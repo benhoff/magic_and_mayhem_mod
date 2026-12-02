@@ -10,9 +10,24 @@ namespace {
 using campaign_detail::signedWord;
 using campaign_detail::wrapped;
 using FeatureSource = CampaignWizardFeatureSource;
+using Spell = CampaignSummonEffectSpell;
 
-bool guardian(CampaignSummonEffectSpell spell) {
-  return spell == CampaignSummonEffectSpell::guardian;
+bool eagerAdvance(Spell spell) {
+  return spell == Spell::guardian || spell == Spell::totemOfFear;
+}
+
+bool usesAlliedActors(Spell spell) {
+  return spell == Spell::totemOfFear || spell == Spell::lorelei;
+}
+
+unsigned taskKind(Spell spell) {
+  switch (spell) {
+    case Spell::totemOfLife: return 34;
+    case Spell::guardian: return 35;
+    case Spell::totemOfFear: return 55;
+    case Spell::lorelei: return 56;
+  }
+  throw std::invalid_argument("campaign summon effect spell");
 }
 
 void resetStand(CampaignSummonEffectEvaluator &task) {
@@ -27,27 +42,68 @@ void nextObservation(CampaignSummonEffectEvaluator &task, const CampaignSummonEf
       return;
     task.regional = false;
   }
-  task.observation = s.nextObservation(task.ownedObservations, task.ownedCursor);
+  if (task.spell != Spell::lorelei)
+    task.observation = s.nextObservation(task.ownedObservations, task.ownedCursor);
 }
 
 struct EffectOverlap {
   bool lorelei = false, alliedGuardian = false, enemyGuardian = false, pestilence = false;
 };
 
+Cell loreleiOrigin(Cell origin, const CampaignWizardActor &actor, const CampaignSummonEffectCandidateServices &s) {
+  const auto radius = s.radius + 1u;
+  for (const auto &site : s.startSites(actor.owner)) {
+    const auto center = wrapped(site.position, s.dimensions);
+    if (!campaign_detail::areaInRange(center, origin, s.dimensions, radius))
+      continue;
+    if (site.ownerMetric >= 60)
+      return origin;
+    const auto initial = origin;
+    auto dx = wrapped_difference(origin.x, center.x, s.dimensions.x);
+    auto dy = wrapped_difference(origin.y, center.y, s.dimensions.y);
+    if (dx == 0 && dy == 0) {
+      dx = campaign_detail::areaOffsetToward(actor.position.x, origin.x, s.dimensions.x);
+      dy = campaign_detail::areaOffsetToward(actor.position.y, origin.y, s.dimensions.y);
+      if (dx == 0 && dy == 0)
+        dx = dy = 1;
+    }
+    dx = (dx > 0) - (dx < 0);
+    dy = (dy > 0) - (dy < 0);
+    const auto step = [&] {
+      origin = wrapped({origin.x + dx, origin.y + dy, origin.z}, s.dimensions);
+    };
+    const auto clearance = site.relatedOwner == actor.owner ? radius : 3u;
+    if (!campaign_detail::areaInRange(center, origin, s.dimensions, clearance))
+      return origin;
+    // Degenerate extents can wrap the entire walk back to its starting cell.
+    do {
+      step();
+    } while (!(origin == initial) && campaign_detail::areaInRange(center, origin, s.dimensions, clearance));
+    return origin;
+  }
+  return origin;
+}
+
 std::optional<EffectOverlap> nearbyEffects(Cell center, unsigned owner, CampaignSummonEffectSpell spell,
                                            const CampaignSummonEffectCandidateServices &s) {
   EffectOverlap overlap;
   const auto selected = static_cast<unsigned>(spell);
-  const auto exclusionRadius = s.radius + (guardian(spell) ? 0u : 5u);
+  const auto exclusionRadius = spell == Spell::totemOfLife ? s.radius + 5u :
+                               usesAlliedActors(spell) ? s.radius * 2u : s.radius;
   for (const auto &effect : s.observedEffects(owner)) {
     if (effect.spell == selected) {
-      if (effect.allied && campaign_detail::areaInRange(center, wrapped(effect.position, s.dimensions), s.dimensions, exclusionRadius))
+      if ((effect.allied || usesAlliedActors(spell)) &&
+          campaign_detail::areaInRange(center, wrapped(effect.position, s.dimensions), s.dimensions, exclusionRadius))
         return std::nullopt;
       continue;
     }
-    if (effect.spell != 92 && (guardian(spell) || (effect.spell != 70 && effect.spell != 65)))
+    if (spell == Spell::totemOfFear)
       continue;
-    if (!campaign_detail::areaInRange(center, wrapped(effect.position, s.dimensions), s.dimensions, s.radius))
+    const bool guardianOrPestilence = effect.spell == 70 || effect.spell == 65;
+    if (effect.spell != 92 && (spell == Spell::guardian || !guardianOrPestilence))
+      continue;
+    const auto radius = spell == Spell::lorelei ? s.loreleiOverlapRadius : s.radius;
+    if (!campaign_detail::areaInRange(center, wrapped(effect.position, s.dimensions), s.dimensions, radius))
       continue;
     switch (effect.spell) {
       case 92: overlap.lorelei = true; break;
@@ -60,6 +116,8 @@ std::optional<EffectOverlap> nearbyEffects(Cell center, unsigned owner, Campaign
       case 65: overlap.pestilence = true; break;
     }
   }
+  if (spell == Spell::lorelei && overlap.enemyGuardian)
+    return std::nullopt;
   return overlap;
 }
 
@@ -86,14 +144,14 @@ CampaignWizardScore scorePlacement(const CampaignSummonEffectEvaluator &task, Ca
   const CampaignWizardFeatureSubject friends{FeatureSource::alliedList, owned};
   const CampaignWizardFeatureSubject enemies{FeatureSource::opponentList, opponents};
   const auto caster = task.scan.caster;
-  if (guardian(task.spell)) {
+  if (task.spell == Spell::guardian) {
     if (task.regional)
       s.features(friends, enemies, {{1,1},{6,1},{7,1},{59,3},{64,2},{65,2},{70,12}}, score);
     else
       s.features(friends, enemies, {{1,1},{6,1},{7,1},{12,12},{59,3},{64,2},{65,2}}, score);
     if (effect.lorelei)
       score.value = float(double(score.value) + 0.1);
-  } else {
+  } else if (task.spell == Spell::totemOfLife) {
     s.features(friends, enemies, {{1,4},{6,2},{7,2},{12,12},{59,1},{64,1},{65,1}}, score);
     if (effect.lorelei)
       score.value = float(double(score.value) - 0.1);
@@ -105,18 +163,34 @@ CampaignWizardScore scorePlacement(const CampaignSummonEffectEvaluator &task, Ca
       score.value = float(double(score.value) + 0.1);
     s.addMetric(-55, s.casterRegionMetric(caster), 2, score);
     s.addMetric(129, totemHealing(owned, s), 2, score);
+  } else if (task.spell == Spell::totemOfFear) {
+    if (task.regional)
+      s.features(friends, enemies, {{1,1},{-6,1},{7,2},{12,10},{59,2},{64,1},{65,1},{85,3},{70,9}}, score);
+    else
+      s.features(friends, enemies, {{1,1},{-6,1},{7,1},{12,10},{59,1},{64,1},{-65,2},{85,3},{70,9}}, score);
+  } else {
+    s.features(friends, enemies, {{-1,3},{-6,1},{7,2},{12,5},{59,4},{64,1},{65,1},{71,3},{70,8}}, score);
+    if (task.hasFollowupSpell)
+      score.value = float(double(score.value) + 0.1);
+    if (effect.alliedGuardian)
+      score.value = float(double(score.value) + 0.1);
+    if (effect.pestilence)
+      score.value = float(double(score.value) + 0.05);
+    if (s.pressured(caster))
+      score.value = float(double(score.value) + 0.1);
   }
   const auto mana = s.mana(caster) >> 8;
   if (double(mana) < s.lowManaThreshold)
     s.addMetric(125, int(mana), score.input * 0.1f, score);
+  if (task.spell == Spell::totemOfFear && s.pressured(caster))
+    score.value = float(double(score.value) + 0.1);
   return score;
 }
 
 } // namespace
 
 CampaignSummonEffectEvaluator::CampaignSummonEffectEvaluator(CampaignSummonEffectSpell selected) : spell(selected) {
-  if (spell != CampaignSummonEffectSpell::guardian && spell != CampaignSummonEffectSpell::totemOfLife)
-    throw std::invalid_argument("campaign summon effect spell");
+  taskKind(spell);
 }
 
 void prepareCampaignSummonEffectTask(CampaignSummonEffectEvaluator &task, const CampaignTaskSource &source,
@@ -125,18 +199,32 @@ void prepareCampaignSummonEffectTask(CampaignSummonEffectEvaluator &task, const 
   if (!campaign_detail::prepareWizard(scan, source, static_cast<unsigned>(task.spell), s.common))
     return;
   const auto owner = s.common.actor(scan.caster).owner;
-  if (guardian(task.spell))
+  const bool regional = task.spell != Spell::totemOfLife;
+  const bool owned = task.spell != Spell::lorelei;
+  if (regional)
     scan.list = s.regionalObservations(owner, tick);
-  task.ownedObservations = s.ownedObservations(owner);
-  if ((!guardian(task.spell) || s.common.count(scan.list) <= 0) && s.common.count(task.ownedObservations) <= 0)
+  if (owned)
+    task.ownedObservations = s.ownedObservations(owner);
+  if ((!regional || s.common.count(scan.list) <= 0) && (!owned || s.common.count(task.ownedObservations) <= 0))
     return;
   scan.eligible = true;
-  if (guardian(task.spell))
+  if (regional)
     scan.cursor = s.common.begin(scan.list);
-  task.ownedCursor = s.common.begin(task.ownedObservations);
+  if (owned)
+    task.ownedCursor = s.common.begin(task.ownedObservations);
+  if (task.spell == Spell::totemOfFear)
+    task.alliedContext = s.alliedContext(owner);
   task.opponentContext = s.common.opponentContext(owner);
+  if (task.spell == Spell::lorelei)
+    task.alliedContext = s.alliedContext(owner);
+  scan.deadline = s.common.deadline(tick, taskKind(task.spell), source.id);
+  if (task.spell == Spell::lorelei) {
+    const auto knownSpells = s.knownSpells(scan.caster);
+    task.hasFollowupSpell = std::any_of(knownSpells.begin(), knownSpells.end(), [](unsigned spell) {
+      return spell == 34 || spell == 58 || spell == 62 || spell == 75 || spell == 88;
+    });
+  }
   task.advance = true;
-  scan.deadline = s.common.deadline(tick, guardian(task.spell) ? 35 : 34, source.id);
 }
 
 std::optional<float> nextCampaignSummonEffectCandidate(CampaignSummonEffectEvaluator &task, int tick,
@@ -146,7 +234,7 @@ std::optional<float> nextCampaignSummonEffectCandidate(CampaignSummonEffectEvalu
     return std::nullopt;
   if (task.advance) {
     task.advance = false;
-    task.regional = guardian(task.spell);
+    task.regional = task.spell != Spell::totemOfLife;
     resetStand(task);
     nextObservation(task, s);
   }
@@ -155,8 +243,10 @@ std::optional<float> nextCampaignSummonEffectCandidate(CampaignSummonEffectEvalu
   while (task.observation && tick <= scan.deadline) {
     const auto actor = s.actor(scan.caster);
     const auto from = wrapped(actor.position, s.dimensions);
-    const auto origin = *task.observation;
-    if (campaign_detail::areaInRange(from, origin, s.dimensions, s.castRange)) {
+    const bool lorelei = task.spell == Spell::lorelei;
+    const auto origin = lorelei ? loreleiOrigin(*task.observation, actor, s) : *task.observation;
+    if (campaign_detail::areaInRange(from, origin, s.dimensions, s.castRange) &&
+        (!lorelei || !campaign_detail::areaInRange(from, origin, s.dimensions, s.radius))) {
       if (const auto effect = nearbyEffects(origin, actor.owner, task.spell, s)) {
         if (const auto place = s.placement(scan.caster, spell, origin)) {
           const auto stand = s.findStand(scan.caster, spell, from, place->aim, budget,
@@ -165,18 +255,22 @@ std::optional<float> nextCampaignSummonEffectCandidate(CampaignSummonEffectEvalu
             return std::nullopt;
           if (stand) {
             task.candidate = CampaignAreaPlan{place->aim, stand->position, stand->travel};
-            const Cell center{place->aim.x, place->aim.y, place->effectHeight};
+            const auto center = usesAlliedActors(task.spell) ? place->aim :
+                Cell{place->aim.x, place->aim.y, place->effectHeight};
             const auto opponents = s.affectedOpponents(actor.owner, center, s.radius);
-            const auto owned = s.affectedOwnedActors(actor.owner, center, s.radius);
-            if (s.count(opponents) > 0 || s.count(owned) > 0) {
-              const auto score = s.finalScore(scan.caster, spell, 1, scorePlacement(task, owned, opponents, *effect, s));
-              if (guardian(task.spell)) {
-                resetStand(task);
-                nextObservation(task, s);
-              } else {
-                task.advance = true;
+            if (!lorelei || s.count(opponents) > 0) {
+              const auto &nearbyAllies = usesAlliedActors(task.spell) ? s.affectedAllies : s.affectedOwnedActors;
+              const auto allies = nearbyAllies(actor.owner, center, s.radius);
+              if (lorelei || s.count(opponents) > 0 || s.count(allies) > 0) {
+                const auto score = s.finalScore(scan.caster, spell, 1, scorePlacement(task, allies, opponents, *effect, s));
+                if (eagerAdvance(task.spell)) {
+                  resetStand(task);
+                  nextObservation(task, s);
+                } else {
+                  task.advance = true;
+                }
+                return score;
               }
-              return score;
             }
           }
           resetStand(task);
@@ -201,7 +295,7 @@ int installCampaignSummonEffectLifetime(CampaignSummonEffectEvaluator &task, con
   const auto actor = s.actor(caster);
   const auto rotation = actor.action == 2 && actor.motionSpeed > 0 ? 4608 / actor.motionSpeed : 0;
   const auto movement = signedWord(std::uint32_t(winner.travel) + std::uint32_t(rotation));
-  return signedWord(std::uint32_t(std::max(movement, task.scan.wait)) + 30u);
+  return signedWord(std::uint32_t(std::max(movement, task.scan.wait)) + (usesAlliedActors(task.spell) ? 50u : 30u));
 }
 
 bool executeCampaignSummonEffectTask(CampaignSummonEffectEvaluator &task, const CampaignAreaExecutionServices &s) {

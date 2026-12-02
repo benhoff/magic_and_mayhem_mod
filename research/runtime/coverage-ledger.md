@@ -39547,3 +39547,20 @@ bodies with supplied World and scoring services. Live World binding,
 the lower placement and search, and spell effects remain open.
 
 [Method mappings and validation scope](wizard-ai.md#portable-guardian-and-totem-of-life-evaluators)
+
+## 2026-12-02 — Portable Totem of Fear and Lorelei planner methods
+
+Added ten C++17 methods for Totem of Fear (kind 55) and Lorelei (kind 56),
+bringing the series to 170. Totem of Fear supports regional and owned
+targets and checks spacing from active Totems of either allegiance.
+Lorelei adjusts placement around start sites and requires an opponent
+in range before scoring. Both retain resumable stand search and cast
+once before restoring the previous order.
+
+Seventeen native suites passed 4,103 checks, including 315 for this
+batch. The isolated No-CD fixture passed 330 assertions across all ten
+entry bodies. Guardian and Totem of Life also passed their isolated
+regression comparison with the shared C++ code. The lower placement
+and search, full scoring, spell effects and live World binding remain open.
+
+[Method mappings and validation scope](wizard-ai.md#portable-totem-of-fear-and-lorelei-evaluators)

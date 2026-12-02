@@ -6,7 +6,9 @@
 
 namespace mnm::reconstruction::combat {
 
-enum class CampaignSummonEffectSpell : unsigned { totemOfLife = 69, guardian = 70 };
+enum class CampaignSummonEffectSpell : unsigned {
+  totemOfLife = 69, guardian = 70, totemOfFear = 91, lorelei = 92
+};
 
 struct CampaignSummonEffectEvaluator {
   explicit CampaignSummonEffectEvaluator(CampaignSummonEffectSpell);
@@ -18,12 +20,16 @@ struct CampaignSummonEffectEvaluator {
   WizardPostMove previousOrder;
   int standGrant = 0;
   bool regional = false, advance = false, resetStandSearch = false, issued = false;
+  CampaignTaskId alliedContext = 0;
+  bool hasFollowupSpell = false;
 };
 
 struct CampaignSummonEffectPreparationServices {
   CampaignWizardPreparationServices common;
   std::function<CampaignTaskId(unsigned owner, int tick)> regionalObservations;
   std::function<CampaignTaskId(unsigned owner)> ownedObservations;
+  std::function<CampaignTaskId(unsigned owner)> alliedContext;
+  std::function<std::vector<unsigned>(CampaignTaskId caster)> knownSpells;
 };
 
 struct CampaignSummonEffectRecord {
@@ -41,6 +47,12 @@ struct CampaignTotemTarget {
   std::uint32_t health = 0;
   unsigned kind = 0;
   bool healingStatusBonus = false;
+};
+
+struct CampaignLoreleiStartSite {
+  Cell position;
+  int ownerMetric = 0;
+  unsigned relatedOwner = 0;
 };
 
 struct CampaignSummonEffectCandidateServices {
@@ -67,6 +79,10 @@ struct CampaignSummonEffectCandidateServices {
                      std::initializer_list<CampaignStatusFeature>, CampaignWizardScore &)> features;
   std::function<void(int feature, int measurement, float weight, CampaignWizardScore &)> addMetric;
   std::function<float(CampaignTaskId caster, unsigned spell, unsigned count, CampaignWizardScore)> finalScore;
+  std::function<CampaignTaskId(unsigned owner, Cell effectCenter, std::uint32_t radius)> affectedAllies;
+  std::function<bool(CampaignTaskId caster)> pressured;
+  std::function<std::vector<CampaignLoreleiStartSite>(unsigned casterOwner)> startSites;
+  std::uint32_t loreleiOverlapRadius = 0;
 };
 
 void prepareCampaignSummonEffectTask(CampaignSummonEffectEvaluator &, const CampaignTaskSource &, int tick,
