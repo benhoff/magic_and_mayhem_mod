@@ -209,7 +209,7 @@ void updateNativeOwnerGroupPlanner(Continuation &c,
       const int initialBudget = budget;
       const auto out = model::executeOwnerSourceGroupTask(
           *g.active, *c.native.ownerKnowledge, tick, s.owner, members, c.world,
-          raw, net, g.excessPercent, threat, budget);
+          raw, net, g.excessPercent, threat, budget, c.native.wizards.has_value());
       if (verify)
         (*visit->verifier)({*before, *g.active, *c.native.ownerKnowledge,
                             c.world, members, raw, net, threat, tick, s.owner,

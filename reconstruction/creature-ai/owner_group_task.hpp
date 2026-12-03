@@ -25,7 +25,8 @@ OwnerSourceGroupResult executeOwnerSourceGroupTask(
     OwnerGroupTask &, const OwnerKnowledge &, int tick, unsigned owner,
     const std::vector<unsigned> &members, const AutonomousWorld &,
     const std::vector<int> &rawDanger, const std::vector<int> &netDanger,
-    int excessPercent, const std::vector<int> &threat, int &budget);
+    int excessPercent, const std::vector<int> &threat, int &budget,
+    bool allowWizardBystanders = false);
 // One ordinary nonranged friendly actor, two live pool slots; anonymous memory
 // leaves may resolve repeatedly to the enemy slot. No opposite task assignment.
 OwnerGroupOrder executeOwnerGroupTask(OwnerGroupTask &, const OwnerKnowledge &,

@@ -203,6 +203,8 @@ def main():
                    help='Require native task-target resolution and a center refresh in the saved battle')
     p.add_argument('--spell-readiness', action='store_true',
                    help='Require native spell mana readiness decisions in the saved battle')
+    p.add_argument('--kind6-journey', choices=('profile', 'shadow', 'host'),
+                   help='Require a kind 6 offer joined to its installed task and creature outcome')
     p.add_argument('--summon-quick-battle', action='store_true', help='Start the documented four-player Quick Battle for summon discovery')
     p.add_argument('--summon-lineage', choices=('stock', 'host'),
                    help='Observe the AI summon chain in a private saved campaign')
@@ -309,11 +311,17 @@ def main():
                            a.hostile_task_replacement or a.hostile_target_probes or
                            a.hostile_task_install or a.hostile_initial_groups or a.hostile_task_execution or
                            a.hostile_task_retirement or a.creature_memory or a.owner_scheduler or
-                           a.task_target_refresh or a.spell_readiness or a.summon_score_host or a.kind13_candidate)
+                           a.task_target_refresh or a.spell_readiness or a.summon_score_host or a.kind13_candidate or
+                           a.kind6_journey)
+    if a.kind6_journey and (a.arm != 'original' or a.production_cadence or a.hostile_task_install
+                            or a.hostile_task_execution or a.hostile_target_probes or a.hostile_preparation):
+        p.error('Kind 6 journey requires the original battle arm and stock install, execute and preparation entry points')
     if a.summon_lineage and (a.production_cadence or a.arm != 'original'
                              or not (a.seed_save or a.summon_quick_battle)
                              or a.summon_score_host):
         p.error('Summon lineage requires a prepared save and the original arm')
+    if a.summon_quick_battle and a.kind6_journey not in (None, 'profile'):
+        p.error('Quick Battle supports stock kind 6 observation alongside the summon workers')
     if a.summon_quick_battle and (not a.summon_lineage or a.seed_save):
         p.error('Quick Battle summon discovery starts without an existing save')
     if a.summon_readiness and (not a.summon_lineage or a.spell_readiness
@@ -666,6 +674,12 @@ def main():
         paths.update(('apps/qt-shell/campaign_smoke_test.cpp', 'apps/qt-shell/healing_smoke_test.cpp',
                       'tools/campaign-healing-input.py', 'runtime/rts-controls/summon_lineage.h',
                       'tools/summon_lineage.py'))
+    if a.kind6_journey:
+        from owner_kind6_launch import SOURCES
+        paths.update((*SOURCES, 'tools/kind6_journey.py', 'tools/owner_kind6_launch.py',
+                      'runtime/rts-controls/owner_kind6_guest.h', 'runtime/rts-controls/owner_kind6_inputs.h',
+                      'runtime/rts-controls/owner_kind6_continuation.h', 'runtime/rts-controls/owner_kind6_journey.h',
+                      'protocols/include/mnm/owner_kind6_v1.h', 'protocols/include/mnm/owner_kind6_v2.h'))
     sources={n:sha(ROOT/n)for n in sorted(paths)}
     snapshot=io.BytesIO()
     with tarfile.open(fileobj=snapshot,mode='w:gz')as archive:
@@ -679,7 +693,9 @@ def main():
               'causal blocker, original-equivalence or broad live integration claim.',
         simulation_writes=False,original_game_executed=False,yielding=a.yielding,navigation=navigation,profiling=a.profile,holding=a.hold_completed_move,
         movement_recovery_verified=False,presentation='independent',actions=[])
-    if a.summon_readiness_inventory:
+    if a.kind6_journey:
+        report['scope'] = 'Observe a primary kind 6 proposal, original installed task and creature outcome. With kind 15 lineage enabled, require a linked summon birth and subsequent kind 6 outcome for that creature.'
+    elif a.summon_readiness_inventory:
         report['scope'] = 'Kind 15 inventory-backed readiness in a private prepared save. Same-call PE32 comparison or a native item-ready reply joined to original item use, mana debit and a unique birth.'
     elif a.summon_readiness:
         report['scope'] = 'Kind 15 immediate mana readiness at original preparation and execution call sites. Compare host replies to PE32 in shadow or count applied replies through mana debit and birth.'
@@ -825,6 +841,9 @@ def main():
         activation['MNM_SPELL_READINESS'] = str(int(a.spell_readiness))
         if a.spell_readiness:
             activation['MNM_SPELL_READINESS_OBSERVE'] = '1'
+        if a.kind6_journey:
+            activation.update(MNM_OWNER_KIND6_JOURNEY='1',
+                              MNM_OWNER_KIND6_NATIVE='1' if a.kind6_journey == 'host' else a.kind6_journey)
         if a.summon_lineage:
             activation['MNM_SUMMON_LINEAGE'] = '1'
         if a.summon_readiness:
@@ -1422,6 +1441,28 @@ raise SystemExit(owned.main())
                     raise ValueError('No unambiguous summon winner, mana debit and creature birth')
             except (OSError, ValueError) as error:
                 report['summon_lineage_error'] = str(error)
+        if a.kind6_journey:
+            try:
+                from kind6_journey import FILE, link, read_rows as read_kind6_rows, summon_links
+                from campaign_gameplay import read_rows as read_gameplay_rows
+                if not session:
+                    raise ValueError('Missing resident kind 6 journey')
+                rows = read_kind6_rows(session / 'game' / FILE, a.kind6_journey)
+                journeys = link(rows, a.kind6_journey)
+                report['kind6_journey'] = dict(arm=a.kind6_journey, rows=len(rows), complete=journeys)
+                if not journeys:
+                    raise ValueError('No matched kind 6 offer, installation and creature outcome')
+                if a.summon_lineage:
+                    complete = report['summon_lineage']['complete']
+                    connected = summon_links(journeys, complete,
+                        read_gameplay_rows(session / 'gameplay-events.bin', complete=True),
+                        require_score=a.summon_lineage == 'host', require_cast=a.summon_cast == 'host',
+                        require_readiness=a.summon_readiness == 'host')
+                    report['kind6_journey']['summon_links'] = connected
+                    if not connected:
+                        raise ValueError('No summon birth linked to a later kind 6 outcome')
+            except (KeyError, OSError, ValueError) as error:
+                report['kind6_journey_error'] = str(error)
         if a.summon_cast:
             try:
                 from summon_cast_launch import FILE, WORKER, read_result
@@ -1444,6 +1485,8 @@ raise SystemExit(owned.main())
         if a.summon_readiness:
             try:
                 from summon_readiness_launch import FILE, WORKER, read_result
+                if not session:
+                    raise ValueError('Missing resident summon readiness observation')
                 shadow = a.summon_readiness == 'shadow'
                 counters = read_result(session / FILE, 1 if shadow else 2)
                 report['summon_readiness'] = dict(arm=a.summon_readiness,
@@ -1488,7 +1531,7 @@ raise SystemExit(owned.main())
                     'hostile_initial_groups_error', 'hostile_task_execution_error',
                     'hostile_task_retirement_error', 'creature_memory_error', 'owner_scheduler_error',
                     'task_target_refresh_error', 'spell_readiness_error', 'kind13_candidate_error',
-                    'summon_score_host_error', 'summon_lineage_error', 'summon_cast_error', 'summon_readiness_error',
+                    'kind6_journey_error', 'summon_score_host_error', 'summon_lineage_error', 'summon_cast_error', 'summon_readiness_error',
                     'hostile_observation_error')))
         if a.production_cadence and session:
             try:
@@ -1693,6 +1736,13 @@ raise SystemExit(owned.main())
                 inputs.append(session / 'spell-readiness.bin')
             if a.summon_lineage:
                 inputs += [session / 'spell-events.bin', session / 'summon-lineage.bin']
+            if a.kind6_journey:
+                from kind6_journey import FILE as KIND6_JOURNEY_FILE
+                from owner_kind6_launch import FILE as KIND6_FILE, WORKER as KIND6_WORKER
+                inputs += [session / 'game' / KIND6_JOURNEY_FILE, session / 'game/owner-kind6-timing-v1.bin',
+                           session / 'game/MnmRtsControls.dll', session / 'rts-controls-build.json']
+                if a.kind6_journey != 'profile':
+                    inputs += [session / KIND6_FILE, session / KIND6_WORKER]
             if a.summon_cast == 'host':
                 inputs += [session / 'summon-cast-v1.bin', session / 'mnm-summon-cast-worker']
             if a.summon_readiness:

@@ -117,6 +117,8 @@ void updateNativeRegionalDanger(Continuation &c,
     std::vector<model::OwnerObservation> observations;
     for (const auto &actor : in.actors) {
       const auto &live = c.world.creatures.at(unsigned(actor.slot));
+      if (c.native.ownerPlanner && c.native.wizards && live.ai.type == 0)
+        continue;
       observations.push_back({actor, live.finePosition, live.ai.visible,
                              p.types.at(actor.type).routeCostFactor});
       if(c.native.ownerPlanner)observations.back().planning=nativeOwnerPlannerActor(c,p,unsigned(actor.slot));

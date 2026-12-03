@@ -42,6 +42,13 @@ void result(const mnm::game::CreatureRuleSession &s) {
               << ',' << a.ai.position.z << "]}";
   }
   std::cout << ']';
+  if (c.native.ownerPlanner && c.native.wizards) {
+    const auto &planner = *c.native.ownerPlanner;
+    std::cout << ",\"owner_planner\":{\"actor\":" << planner.actor
+              << ",\"kind6_active\":" << (planner.active ? "true" : "false")
+              << ",\"active_serial\":" << planner.activeSerial
+              << ",\"next_serial\":" << planner.nextSerial << '}';
+  }
   if(c.native.wizards){const auto &w=*c.native.wizards;
     std::cout<<",\"wizard\":{\"casts\":"<<w.casts<<",\"heals\":"<<w.heals<<",\"impacts\":"<<w.impacts<<",\"bounces\":"<<w.bounces<<",\"expirations\":"<<w.expirations
              <<",\"summons\":"<<w.summons<<",\"decisions\":"<<w.decisions<<",\"refusals\":"<<w.refusedCasts<<",\"mana\":[";
@@ -55,10 +62,12 @@ int main(int argc, char **argv) try {
   using namespace mnm;
   const std::string command=argc>1?argv[1]:"";
   const bool sources=command=="run-sources" || command=="run-autogroups" || command=="run-skirmish";
-  const bool planner=sources || command=="run-planner";
+  const bool combined=command=="run-combined-planner";
+  const bool wizards=combined || command=="run-wizards";
+  const bool planner=sources || combined || command=="run-planner";
   const bool regional=planner || command=="run-regional" || command=="run-danger" || command=="run-knowledge" || command=="run-visibility";
-  if(argc==10 && (command=="run" || command=="run-wizards" || regional)){
-    const unsigned scenario=command=="run-wizards"?10:command=="run-skirmish"?9:sources?8:0;
+  if(argc==10 && (command=="run" || wizards || regional)){
+    const unsigned scenario=wizards?10:command=="run-skirmish"?9:sources?8:0;
     auto p=encounter::decodeInputs(encounter::loadInputs(argv[2],{number(argv[3]),number(argv[4]),number(argv[5]),number(argv[6])},scenario));
     if(regional)encounter::enableRegionalNavigation(p);
     if(command=="run-danger")encounter::enableRegionalDanger(p);
@@ -100,7 +109,7 @@ int main(int argc, char **argv) try {
     result(s);
     return 0;
   }
-  std::cerr << "Usage: native-encounter run|run-regional|run-danger|run-knowledge|run-visibility|run-planner|run-sources|run-autogroups|run-skirmish|run-wizards INSTALL X "
+  std::cerr << "Usage: native-encounter run|run-regional|run-danger|run-knowledge|run-visibility|run-planner|run-sources|run-autogroups|run-skirmish|run-wizards|run-combined-planner INSTALL X "
                "Y WIDTH "
                "HEIGHT SEED "
                "TICKS NEW_SNAPSHOT\n       native-encounter resume SNAPSHOT "

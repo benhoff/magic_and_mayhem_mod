@@ -1,0 +1,106 @@
+#!/usr/bin/env python3
+"""Check the combined ordinary and wizard native planner with installed assets."""
+import argparse
+from hashlib import sha256
+import json
+from pathlib import Path
+import subprocess
+
+from coverage_evidence import write_report
+
+ROOT = Path(__file__).resolve().parents[1]
+SOURCES = (
+    'apps/native-encounter/CMakeLists.txt', 'apps/native-encounter/main.cpp',
+    'apps/native-encounter/navigation.cpp', 'apps/native-encounter/profile.cpp',
+    'apps/native-encounter/combat.cpp', 'apps/native-encounter/wizard_profile.cpp',
+    'apps/native-encounter/wizards.cpp', 'apps/command-session/CMakeLists.txt',
+    'apps/command-session/native_owner_planner.cpp',
+    'apps/command-session/native_owner_group_planner.cpp',
+    'apps/command-session/native_regional_danger.cpp',
+    'apps/command-session/native_wizard_state.cpp',
+    'apps/command-session/native_providers.cpp',
+    'apps/command-session/codec.cpp',
+    'reconstruction/creature-ai/owner_group_task.cpp',
+    'reconstruction/creature-ai/owner_group_task.hpp',
+    'reconstruction/creature-ai/owner_planner.cpp',
+    'reconstruction/creature-ai/owner_task_probe.cpp',
+    'reconstruction/creature-ai/owner_task_lifecycle.cpp',
+    'tests/native-wizard-encounter-test.cpp', 'tests/native-owner-skirmish-test.cpp',
+    'tests/test-kind6-journey.py', 'tools/kind6_journey.py', 'tools/test-combined-planner.py',
+)
+
+
+def fingerprints(sources):
+    return {name: sha256((ROOT / name).read_bytes()).hexdigest() for name in sorted(sources)}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--original-root', required=True, type=Path)
+    parser.add_argument('--output', required=True, type=Path)
+    parser.add_argument('--report', required=True, type=Path)
+    parser.add_argument('--claims', type=Path)
+    args = parser.parse_args()
+    out = args.output.resolve()
+    if not out.is_relative_to(ROOT / 'working') or out.exists() or args.report.exists():
+        parser.error('Require fresh output under working/ and a new report')
+    out.mkdir()
+    install = args.original_root.resolve() / 'working/game-nocd'
+    original = args.original_root.resolve() / 'tools/original-manifest.sh'
+    declaration = json.loads(args.claims.read_text()) if args.claims else dict(sources={}, claims=[])
+    sources = fingerprints(set(SOURCES) | declaration['sources'].keys())
+    if any(sources[name] != expected for name, expected in declaration['sources'].items()):
+        raise ValueError('Combined planner claim sources changed before execution')
+    report = dict(schema=1, success=False, sources=sources, claims=[], commands=[], results={})
+
+    def run(name, *argv, seconds=240):
+        command = list(map(str, argv))
+        report['commands'].append(command)
+        result = subprocess.run(command, cwd=ROOT, text=True, capture_output=True, timeout=seconds)
+        report['results'][name] = dict(stdout=result.stdout, stderr=result.stderr, code=result.returncode)
+        result.check_returncode()
+        return result.stdout
+
+    try:
+        before = run('original_before', original, 'verify')
+        build = out / 'native'
+        run('configure', 'cmake', '-S', ROOT / 'apps/native-encounter', '-B', build,
+            '-G', 'Ninja', '-DCMAKE_CXX_COMPILER=clang++', '-DCMAKE_BUILD_TYPE=Release')
+        run('build', 'cmake', '--build', build, '-j2', '--target', 'native-encounter',
+            'native-wizard-encounter-test', 'native-owner-skirmish-test')
+        run('lineage_controls', 'python3', '-B', ROOT / 'tests/test-kind6-journey.py')
+        run('wizard_regression', build / 'native-wizard-encounter-test', install, out / 'wizard', seconds=420)
+        run('owner_regression', build / 'native-owner-skirmish-test', install, out / 'owner', seconds=420)
+        cli = build / 'native-encounter'
+        start = (cli, 'run-combined-planner', install, 0, 0, 32, 32, 17)
+        halfway = out / 'halfway.snapshot'
+        resumed = out / 'resumed.snapshot'
+        continuous = out / 'continuous.snapshot'
+        first = json.loads(run('combined_halfway', *start, 128, halfway))
+        restored = json.loads(run('combined_resumed', cli, 'resume', halfway, 32, resumed))
+        full = json.loads(run('combined_continuous', *start, 160, continuous))
+        actor = full['owner_planner']['actor']
+        report['continuous_equals_resumed'] = full == restored and resumed.read_bytes() == continuous.read_bytes()
+        report['snapshot_sha256'] = sha256(continuous.read_bytes()).hexdigest()
+        report['ordinary_task_and_spell_delivery'] = (
+            full['owner_planner']['kind6_active'] and full['owner_planner']['next_serial'] > 1
+            and first['owner_planner']['kind6_active']
+            and first['actors'][actor]['position'] != full['actors'][actor]['position']
+            and full['wizard']['summons'] > 0 and full['wizard']['impacts'] > 0)
+        report['original_unchanged'] = run('original_after', original, 'verify') == before
+        report['sources_stable'] = fingerprints(sources) == sources
+        report['success'] = all(report[key] for key in ('continuous_equals_resumed',
+            'ordinary_task_and_spell_delivery', 'original_unchanged', 'sources_stable'))
+        if report['success']:
+            report['claims'] = declaration['claims']
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        report['error'] = str(error)
+        raise
+    finally:
+        payload = (json.dumps(report, indent=2) + '\n').encode()
+        print(write_report(ROOT, args.report, payload))
+    return 0 if report['success'] else 1
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

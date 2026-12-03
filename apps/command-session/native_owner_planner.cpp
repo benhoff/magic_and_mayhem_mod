@@ -61,7 +61,8 @@ void validateNativeOwnerPlanner(const Continuation &c, bool advancing) {
              !c.world.human[s.owner],
          "owner planner actor identity");
     for (const auto &a : c.world.creatures)
-      actorDomain(a);
+      if (!c.native.wizards || a.ai.type != 0 || a.ai.kind != 0)
+        actorDomain(a);
     need(s.model.key == 6 && s.model.dimension == 72 &&
              s.model.layers.size() == 3,
          "owner planner model identity");
