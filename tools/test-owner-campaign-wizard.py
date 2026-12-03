@@ -105,6 +105,13 @@ ENTANGLING_RANGES = {
     0x44f140: 0x44f393,
 }
 
+ACTOR_UTILITY_RANGES = {
+    0x452aa0: 0x452b95, 0x452ba0: 0x453134, 0x453140: 0x453158,
+    0x453160: 0x453282, 0x453290: 0x45349e,
+    0x4618f0: 0x461c08, 0x461c10: 0x462085, 0x462090: 0x4620a8,
+    0x4620b0: 0x462195, 0x4621a0: 0x462358,
+}
+
 GROUND_EFFECT_RANGES = {
     0x45a9c0: 0x45ab24, 0x45ab30: 0x45b277, 0x45b280: 0x45b298,
     0x45b2a0: 0x45b385, 0x45b390: 0x45b5cc, 0x45bc90: 0x45bdf4,
@@ -189,6 +196,8 @@ def main():
                          help='Compare Sloth and Tornado')
     choices.add_argument('--entangling', dest='family', action='store_const', const='entangling',
                          help='Compare Gooey Blob and Tangle Vine')
+    choices.add_argument('--actor-utility', dest='family', action='store_const', const='actor-utility',
+                         help='Compare Lure and Illusion')
     parser.set_defaults(family='wizard')
     parser.add_argument('--original-root', type=Path, default=ROOT)
     parser.add_argument('--output', type=Path, required=True)
@@ -330,6 +339,16 @@ def main():
             'owner_campaign_area.hpp', 'owner_campaign_area_detail.hpp', 'owner_campaign_status.hpp',
             '../pathfinding/route_search.cpp', '../pathfinding/route_search.hpp',
             '../pathfinding/route_request.hpp')),
+        'actor-utility': (ACTOR_UTILITY_RANGES, STATUS_SUPPORT | {
+            0x40e2c0: 0x40e2cd, 0x40e8d0: 0x40e8dd, 0x40eec0: 0x40eecd,
+            0x40e650: 0x40e672, 0x412ab0: 0x412aba, 0x4132e0: 0x413302,
+            0x419920: 0x419984, 0x40a6b0: 0x40a704, 0x40e4e0: 0x40e50d, 0x40eb70: 0x40eb9d,
+            0x5c5bc0: 0x5c5bc4, 0x5c5be0: 0x5c5be8, 0x5c5c10: 0x5c5c18,
+            0x5c56b0: 0x5c56cc, 0x5c58c4: 0x5c58e0,
+        }, ('owner_campaign_actor_utility.cpp', 'owner_campaign_actor_utility.hpp',
+            'owner_campaign_elevation.hpp', 'owner_campaign_status.hpp', 'owner_campaign_area.hpp',
+            'owner_campaign_area_detail.hpp', '../pathfinding/route_search.cpp',
+            '../pathfinding/route_search.hpp', '../pathfinding/route_request.hpp', 'wizard_projectile_task.hpp')),
         'wizard': (RANGES, SUPPORT,
                    ('owner_campaign_wizard.cpp', 'wizard_projectile_task.cpp', 'wizard_projectile_task.hpp')),
         'status': (STATUS_RANGES, STATUS_SUPPORT,

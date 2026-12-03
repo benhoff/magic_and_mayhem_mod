@@ -39771,3 +39771,17 @@ all ten entry bodies. Lower World providers, route-to-aim placement
 and live spell dispatch and outcomes remain open.
 
 [Method mappings and validation scope](wizard-ai.md#portable-gooey-blob-and-tangle-vine-evaluators)
+
+### Portable Lure and Illusion campaign planner methods
+
+Five C++17 methods each for Lure (kind 25) and Illusion (kind 57)
+bring the catalog to 230. Lure checks hostile sentry sight lines and
+restores the previous order if the target dies. Illusion checks spare
+capacity, candidate distance and target activity. Both preserve the
+cast-position search grant across budget pauses.
+
+All 23 native suites passed 6,657 checks, including 232 for this
+batch. The isolated No-CD fixture passed 309 checks across both
+vtables and all ten original bodies. World service bindings and live
+spell outcomes remain open.
+[Method mappings and validation scope](wizard-ai.md#portable-lure-and-illusion-evaluators)

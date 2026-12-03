@@ -1,6 +1,6 @@
 # Portable campaign planner task methods
 
-The C++17 library `mnm-original-creature-ai` exposes two hundred twenty methods from the
+The C++17 library `mnm-original-creature-ai` exposes two hundred thirty methods from the
 No-CD planner as typed functions over logical IDs, coordinates, feature
 vectors and caller-supplied World services.
 
@@ -27,7 +27,8 @@ The [initial comparison](portable-campaign-task-check-20261201.json) and
 [Pestilence and Judgement comparison](portable-campaign-area-damage-check-20261202.json),
 [Fire and Super Fireball comparison](portable-campaign-fire-spells-check-20261202.json),
 [Sloth and Tornado comparison](portable-campaign-sloth-tornado-check-20261202.json),
-and [Gooey Blob and Tangle Vine comparison](portable-campaign-entangling-check-20261202.json)
+[Gooey Blob and Tangle Vine comparison](portable-campaign-entangling-check-20261202.json),
+and [Lure and Illusion comparison](portable-campaign-utility-check-20261202.json)
 pin the entry bytes and reviewed body ranges. The current whole-image inventory
 payload is unavailable locally. These are static component mappings.
 
@@ -253,6 +254,16 @@ payload is unavailable locally. These are static component mappings.
 | 19 | Save Tangle Vine winner | `0x44f030` | Save aim, stand and travel time. |
 | 19 | Install Tangle Vine lifetime | `0x44f050` | Save the order, move to the stand and add 12 ticks to readiness or movement time. |
 | 19 | Execute Tangle Vine | `0x44f140` | Retire under caster pressure or issue one ground cast after readiness, mana and stand checks, then restore the previous order. |
+| 25 | Prepare Lure | `0x452aa0` | Check singleton readiness and begin a scan of nearby opposition. |
+| 25 | Next Lure candidate | `0x452ba0` | Check the target and hostile sentry sight lines, resume stand search and score with the nearby support list when present. |
+| 25 | Save Lure winner | `0x453140` | Save target, stand and travel time. |
+| 25 | Install Lure lifetime | `0x453160` | Capture the order, move to the stand and add the target-height estimate and timing margin. |
+| 25 | Execute Lure | `0x453290` | Restore the previous order when the target dies or after one successful cast. |
+| 57 | Prepare Illusion | `0x4618f0` | Check spare capacity, combine local observations and score the owner population context. |
+| 57 | Next Illusion candidate | `0x461c10` | Check target eligibility and wrapped distance, resume stand search and apply the player penalties to the score. |
+| 57 | Save Illusion winner | `0x462090` | Save target, stand and travel time. |
+| 57 | Install Illusion lifetime | `0x4620b0` | Capture the order, move to the stand and add 30 ticks to the readiness or movement time. |
+| 57 | Execute Illusion | `0x4621a0` | Recheck target activity and health, issue one cast and restore the previous order. |
 
 ## Service boundaries
 
@@ -556,4 +567,13 @@ python3 -B tools/test-owner-campaign-wizard.py --ground-effects --original-root 
 python3 -B tools/test-owner-campaign-wizard.py --entangling --original-root /path/to/main-checkout \
   --output working/campaign-entangling-comparison \
   --report research/runtime/campaign-entangling-comparison-local.json
+```
+
+The Lure and Illusion comparison uses the same pinned executable and isolated
+World fixtures.
+
+```sh
+python3 -B tools/test-owner-campaign-wizard.py --actor-utility --original-root /path/to/main-checkout \
+  --output working/campaign-utility-comparison \
+  --report research/runtime/campaign-utility-comparison-local.json
 ```

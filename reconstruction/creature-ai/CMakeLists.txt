@@ -16,6 +16,7 @@ add_library(mnm-original-creature-ai STATIC
     owner_campaign_fire_spells.cpp
     owner_campaign_ground_effects.cpp
     owner_campaign_entangling.cpp
+    owner_campaign_actor_utility.cpp
     owner_campaign_bombardment.cpp
     owner_campaign_summon_effects.cpp owner_campaign_bolts.cpp owner_campaign_area_damage.cpp
     wizard_target_task.cpp wizard_projectile_task.cpp
@@ -130,3 +131,8 @@ add_executable(owner-campaign-entangling-test ../../tests/owner-campaign-entangl
 target_link_libraries(owner-campaign-entangling-test PRIVATE mnm-original-creature-ai)
 target_compile_options(owner-campaign-entangling-test PRIVATE -Wall -Wextra -Werror -pedantic)
 add_test(NAME owner-campaign-entangling COMMAND owner-campaign-entangling-test)
+
+add_executable(owner-campaign-actor-utility-test ../../tests/owner-campaign-actor-utility-test.cpp)
+target_link_libraries(owner-campaign-actor-utility-test PRIVATE mnm-original-creature-ai)
+target_compile_options(owner-campaign-actor-utility-test PRIVATE -Wall -Wextra -Werror -pedantic)
+add_test(NAME owner-campaign-actor-utility COMMAND owner-campaign-actor-utility-test)

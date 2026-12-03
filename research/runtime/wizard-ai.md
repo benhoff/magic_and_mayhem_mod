@@ -732,6 +732,38 @@ expansion, route-to-aim placement, effect lookup, stand search, score
 reduction and cast delivery are supplied services. Factory and live
 dispatch binding and in-game outcomes remain open.
 
+## Portable Lure and Illusion evaluators
+
+The No-CD vtables at `0x5c56b0` and `0x5c58c4` identify Lure
+(spell 50, kind 25) and Illusion (spell 86, kind 57). The five
+C++17 methods for each preserve preparation, resumable candidate
+evaluation, winner storage, lifetime installation and execution.
+Both carry the selected target, cast stand and travel time between
+evaluation and execution.
+
+Lure checks hostile sentry sight lines using wrapped coordinates and
+definition heights. The candidate score uses different ordered features
+depending on nearby allied support. Its movement lifetime includes a
+target-height estimate and half the effect delay. A dead selected target
+ends the task and restores the previous order even after a cast.
+
+Illusion requires more than two free capacity units and builds its
+candidate list from both local observation pools. Two qualifying wizard
+members of the owner's population disable wizard targets for the scan.
+Illusion checks the wrapped distance inclusively, debits one budget
+unit before scoring a candidate and applies ordered player penalties
+with a floor of −1. At execution it rechecks that the target is
+active and alive.
+
+The paired fixture passed 232 native checks and 309 isolated
+No-CD checks. It exercises both vtables, the exact ten entry bodies,
+the original distance predicate, budget yield and resume, the ordered
+scoring terms and call arguments through cast and order restoration.
+Observation production, line tracing, stand search, score reduction
+and World effects use supplied services. Factory and live dispatch
+binding and in-game outcomes remain open.
+[Paired fixture](portable-campaign-utility-check-20261202.json)
+
 ## Native decision-to-effect admission (NS87)
 
 `native-encounter run-wizards INSTALL 0 0 32 32 SEED TICKS NEW.snapshot`

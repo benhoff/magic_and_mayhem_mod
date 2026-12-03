@@ -10541,11 +10541,17 @@
       "confidence": "provisional",
       "documents": [
         "research/runtime/spell-dispatch-inventory.md",
-        "research/runtime/creature-ai-combat-spells.md"
+        "research/runtime/creature-ai-combat-spells.md",
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md"
       ],
       "evidence": [],
       "id": "SP.050",
-      "implementation": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_actor_utility.cpp",
+        "reconstruction/creature-ai/owner_campaign_actor_utility.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
       "kind": "recovered",
       "original": [
         {
@@ -10554,16 +10560,20 @@
           "scope": "Selected entry/helper only; whole function and its callers are not implied."
         }
       ],
-      "scope": "Pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "scope": "The portable campaign evaluator for spell 50 covers the five slots of AI.portable-campaign-actor-utility-kind25. Cast and effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation.",
       "status": {
         "comparison": "none",
-        "implementation": "none",
+        "implementation": "partial",
         "integration": "none",
         "replacement": "none",
         "understanding": "partial"
       },
       "subsystem": "spell_dispatch",
-      "tests": [],
+      "tests": [
+        "tests/owner-campaign-actor-utility-test.cpp",
+        "tests/owner-campaign-actor-utility-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
       "title": "Spell 50: Lure"
     },
     {
@@ -11784,11 +11794,17 @@
       "confidence": "provisional",
       "documents": [
         "research/runtime/spell-dispatch-inventory.md",
-        "research/runtime/creature-ai-combat-spells.md"
+        "research/runtime/creature-ai-combat-spells.md",
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md"
       ],
       "evidence": [],
       "id": "SP.086",
-      "implementation": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_actor_utility.cpp",
+        "reconstruction/creature-ai/owner_campaign_actor_utility.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
       "kind": "recovered",
       "original": [
         {
@@ -11797,16 +11813,20 @@
           "scope": "Selected entry/helper only; whole function and its callers are not implied."
         }
       ],
-      "scope": "Pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "scope": "The portable campaign evaluator for spell 86 covers the five slots of AI.portable-campaign-actor-utility-kind57. Cast and effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation.",
       "status": {
         "comparison": "none",
-        "implementation": "none",
+        "implementation": "partial",
         "integration": "none",
         "replacement": "none",
         "understanding": "partial"
       },
       "subsystem": "spell_dispatch",
-      "tests": [],
+      "tests": [
+        "tests/owner-campaign-actor-utility-test.cpp",
+        "tests/owner-campaign-actor-utility-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
       "title": "Spell 86: Illusion"
     },
     {
@@ -215080,6 +215100,128 @@
         "integration": "none",
         "replacement": "none"
       }
+    },
+    {
+      "id": "AI.portable-campaign-actor-utility-kind25",
+      "title": "Portable kind 25 Lure planner",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "No-CD 0x5c56b0 at 0x452aa0, 0x452ba0, 0x453140, 0x453160, 0x453290. Singleton readiness, resumable cast-position search, saved target and stand, movement lifetime and one-shot cast with order restoration. Lure scans nearby opposition, filters sentry visibility, scores with or without support, computes a target-height lifetime margin and restores the saved order if the target dies.",
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "original": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_actor_utility.cpp",
+        "reconstruction/creature-ai/owner_campaign_actor_utility.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
+      "tests": [
+        "tests/owner-campaign-actor-utility-test.cpp",
+        "tests/owner-campaign-actor-utility-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
+      "evidence": [
+        "AI.portable-campaign-actor-utility-native-20261202",
+        "AI.portable-campaign-actor-utility-original-20261202"
+      ],
+      "validation_dependencies": [
+        "reconstruction/combat/ai.hpp",
+        "reconstruction/combat/autonomy.hpp",
+        "reconstruction/combat/control.hpp",
+        "reconstruction/combat/melee.hpp",
+        "reconstruction/creature-ai/owner_campaign_area.hpp",
+        "reconstruction/creature-ai/owner_campaign_area_detail.hpp",
+        "reconstruction/creature-ai/owner_campaign_elevation.hpp",
+        "reconstruction/creature-ai/owner_campaign_numeric.hpp",
+        "reconstruction/creature-ai/owner_campaign_status.hpp",
+        "reconstruction/creature-ai/owner_campaign_tasks.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard_detail.hpp",
+        "reconstruction/creature-ai/wizard_projectile_task.hpp",
+        "reconstruction/creature-ai/wizard_target_task.cpp",
+        "reconstruction/creature-ai/wizard_target_task.hpp",
+        "reconstruction/pathfinding/route_request.hpp",
+        "reconstruction/pathfinding/route_search.cpp",
+        "reconstruction/pathfinding/route_search.hpp",
+        "tests/rts-controls-freestanding32.h",
+        "tools/original_x86.py"
+      ],
+      "remaining_gaps": [
+        "The isolated comparison pins the five method bodies and vtable slots. Whole-image inventory and formal dispatch coverage remain open.",
+        "Lure factories, observation production, lower World services, full scoring, spell effects and live dispatch binding remain open."
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      }
+    },
+    {
+      "id": "AI.portable-campaign-actor-utility-kind57",
+      "title": "Portable kind 57 Illusion planner",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "No-CD 0x5c58c4 at 0x4618f0, 0x461c10, 0x462090, 0x4620b0, 0x4621a0. Singleton readiness, resumable cast-position search, saved target and stand, movement lifetime and one-shot cast with order restoration. Illusion checks capacity, merges the local observation pools, gates wizard targets, checks wrapped range, applies player penalties and rechecks target activity at execution.",
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "original": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_actor_utility.cpp",
+        "reconstruction/creature-ai/owner_campaign_actor_utility.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
+      "tests": [
+        "tests/owner-campaign-actor-utility-test.cpp",
+        "tests/owner-campaign-actor-utility-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
+      "evidence": [
+        "AI.portable-campaign-actor-utility-native-20261202",
+        "AI.portable-campaign-actor-utility-original-20261202"
+      ],
+      "validation_dependencies": [
+        "reconstruction/combat/ai.hpp",
+        "reconstruction/combat/autonomy.hpp",
+        "reconstruction/combat/control.hpp",
+        "reconstruction/combat/melee.hpp",
+        "reconstruction/creature-ai/owner_campaign_area.hpp",
+        "reconstruction/creature-ai/owner_campaign_area_detail.hpp",
+        "reconstruction/creature-ai/owner_campaign_elevation.hpp",
+        "reconstruction/creature-ai/owner_campaign_numeric.hpp",
+        "reconstruction/creature-ai/owner_campaign_status.hpp",
+        "reconstruction/creature-ai/owner_campaign_tasks.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard_detail.hpp",
+        "reconstruction/creature-ai/wizard_projectile_task.hpp",
+        "reconstruction/creature-ai/wizard_target_task.cpp",
+        "reconstruction/creature-ai/wizard_target_task.hpp",
+        "reconstruction/pathfinding/route_request.hpp",
+        "reconstruction/pathfinding/route_search.cpp",
+        "reconstruction/pathfinding/route_search.hpp",
+        "tests/rts-controls-freestanding32.h",
+        "tools/original_x86.py"
+      ],
+      "remaining_gaps": [
+        "The isolated comparison pins the five method bodies and vtable slots. Whole-image inventory and formal dispatch coverage remain open.",
+        "Illusion factories, observation production, lower World services, full scoring, spell effects and live dispatch binding remain open."
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -215091,14 +215233,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-b2c0c2c3cce50e3cb6aa7d249aafc5f3e880524caeef3f2ccab9ba040e2a548d.json",
-    "sha256": "b2c0c2c3cce50e3cb6aa7d249aafc5f3e880524caeef3f2ccab9ba040e2a548d"
+    "path": "research/runtime/coverage/evidence-dependencies-a663f20b9c81b44ded1ff6218a92ba364d7c0211807aa0312cb52dfd9259407b.json",
+    "sha256": "a663f20b9c81b44ded1ff6218a92ba364d7c0211807aa0312cb52dfd9259407b"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-f530b0ed291c5fe5bf9ff8dbba8e6d3fdf593047e17438068f7e015b5fbc1fb7.json",
-    "sha256": "f530b0ed291c5fe5bf9ff8dbba8e6d3fdf593047e17438068f7e015b5fbc1fb7"
+    "path": "research/runtime/coverage/source-index-c153f7b4998b76af9578a24124436c918de1726a1063ca062d6f093859046d7e.json",
+    "sha256": "c153f7b4998b76af9578a24124436c918de1726a1063ca062d6f093859046d7e"
   },
   "dispatch_tables": [
     {
@@ -512434,6 +512576,71 @@
             "0x44f030",
             "0x44f050",
             "0x44f140"
+          ]
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256"
+    },
+    {
+      "id": "AI.portable-campaign-actor-utility-native-20261202",
+      "kind": "native_integration",
+      "record": "research/runtime/portable-campaign-utility-check-20261202.json",
+      "sha256": "d3d18a19701687c3c8f06353e7ef1815e419231805310a6c428f1c8798efa6bf",
+      "sources_pointer": "/sources",
+      "scope": "Native Lure and Illusion readiness, target filtering, wrapped cast range, budget continuation, ordered scoring, movement lifetime, one-shot casting and order restoration through supplied World services.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/native_checks",
+          "equals": 232
+        }
+      ]
+    },
+    {
+      "id": "AI.portable-campaign-actor-utility-original-20261202",
+      "kind": "isolated_original",
+      "record": "research/runtime/portable-campaign-utility-check-20261202.json",
+      "sha256": "d3d18a19701687c3c8f06353e7ef1815e419231805310a6c428f1c8798efa6bf",
+      "sources_pointer": "/sources",
+      "scope": "Ten pinned No-CD Lure and Illusion entry bodies and both vtables. The fixture executes the original wrapped distance predicate and checks budget yield and resume, scoring terms, lifetime, cast and order restoration. Observation production, sight tracing, stand search, score reduction and World effects use supplied fixtures.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/original_checks",
+          "equals": 309
+        },
+        {
+          "pointer": "/original_executed",
+          "equals": [
+            "0x452aa0",
+            "0x452ba0",
+            "0x453140",
+            "0x453160",
+            "0x453290",
+            "0x4618f0",
+            "0x461c10",
+            "0x462090",
+            "0x4620b0",
+            "0x4621a0"
           ]
         }
       ],
