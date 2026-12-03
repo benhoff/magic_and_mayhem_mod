@@ -39977,3 +39977,13 @@ after a presentation fallback and report export failure. The attribution
 and rejection controls also exercise synthetic traces. The native encounter uses the existing
 wizard selection policy and starts kind 6 on an authored ordinary actor.
 [Scenario, runtime boundaries and reproduction](owner-task6-composed-loop.md#shared-ordinary-and-wizard-planner-encounter)
+### Controlled Griffin kind 6 handoff through stock movement
+
+The saved No-CD Griffin proposal matched the earlier applied ARM64 result at
+World 17279, including all 72 feature values and 252 RNG words. One controlled
+admission supplied the already-saved proposal to the stock retirement and
+installation path. The stock installer assigned serial 3. Original execution
+issued Attack against actor 21 at World 17280. At World 17284 Griffin slot 6 had
+moved from `(80, 39, 7)` to `(80, 40, 8)` under that serial and order. The
+unforced window recorded two applied offers and no linked installation.
+[Trace, fixture boundary and reproduction](owner-task6-composed-loop.md#controlled-live-handoff-of-the-saved-griffin-proposal)

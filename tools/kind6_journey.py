@@ -8,7 +8,7 @@ FILE = 'owner-kind6-journey-v1.bin'
 HEADER = struct.Struct('<6I')
 ROW = struct.Struct('<101I')
 OFFER, INSTALL, EXECUTE, PREPARE, SLICE = range(1, 6)
-LAST_ROUTE = 15  # Includes the five initial-search routes in the PE32 trace.
+LAST_ROUTE = 16  # Includes the five initial-search routes in the PE32 trace.
 MODE = {'profile': 0, 'shadow': 1, 'host': 2}
 ACCEPTED = {'profile': {0}, 'shadow': {4, 9}, 'host': {6, 11}}
 

@@ -68,15 +68,17 @@ class Attribution(unittest.TestCase):
                 self.assertEqual(link(self.read(events), 'host'), [])
 
     def test_initial_search_slice(self):
-        self.trace.write_bytes(record([row(PREPARE), row(SLICE, route=15), *self.events]))
+        self.trace.write_bytes(record([row(PREPARE), row(SLICE, route=16), *self.events]))
         chain, = link(read_rows(self.trace, 'host'), 'host')
-        self.assertEqual(chain['slices'], [(2, (20, 12), 15)])
+        self.assertEqual(chain['slices'], [(2, (20, 12), 16)])
 
     def test_refuse_bad_capture(self):
         with self.assertRaises(ValueError):
             self.read(dropped=1)
         with self.assertRaises(ValueError):
             self.read(mode=0)
+        with self.assertRaises(ValueError):
+            self.read([row(SLICE, route=17)])
         self.trace.write_bytes(record(self.events)[:-4])
         with self.assertRaises(ValueError):
             read_rows(self.trace, 'host')

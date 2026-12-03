@@ -212690,12 +212690,13 @@
         "AICS.primary-kind6-mixed-bank-20261202",
         "AICS.primary-kind6-live-profile-20261202",
         "AICS.primary-kind6-native-continuation-20261202",
-        "AICS.primary-kind6-first-grant-completion-20261203"
+        "AICS.primary-kind6-first-grant-completion-20261203",
+        "AICS.primary-kind6-griffin-controlled-handoff-20261203"
       ],
-      "scope": "Portable preparation and candidate continuation for a primary ordinary noncasting kind-6 evaluator (No-CD 0x431be0 and 0x431ce0), plus the single-evaluator direct-root 0x423590 composition returning typed install intent. Reuses count admission, logical group and probe state, supplied World/model values, budget and RNG. An opt-in adapter can propose a fresh complete ordinary candidate using its prepared live target and typed snapshots in the original 54-slot bank. The same opt-in adapter also advances a resumed regional search for the member and target already selected by the PE32 count-mode method. It commits logical frontier and predecessor state to PE32 at the path materialization boundary. The adapter accepts a bounded initial search grant that yields after PE32 initializes the frontier. The guarded continuation can subsequently produce a candidate in the original selector.",
+      "scope": "Portable preparation and candidate continuation for a primary ordinary noncasting kind-6 evaluator (No-CD 0x431be0 and 0x431ce0), plus the single-evaluator direct-root 0x423590 composition returning typed install intent. Reuses count admission, logical group and probe state, supplied World/model values, budget and RNG. An opt-in adapter can propose a fresh complete ordinary candidate using its prepared live target and typed snapshots in the original 54-slot bank. The same opt-in adapter also advances a resumed regional search for the member and target already selected by the PE32 count-mode method. It commits logical frontier and predecessor state to PE32 at the path materialization boundary. The adapter accepts a bounded initial search grant that yields after PE32 initializes the frontier. The guarded continuation can subsequently produce a candidate in the original selector. The controlled Griffin admission demonstrates the exact saved native proposal through stock task installation, attack order and movement under the assigned serial.",
       "remaining_gaps": [
         "Live ordinary sources use a 54-slot selector bank. The single-evaluator driver has no admitted live specimens in the observed Forest window.",
-        "PE32 owns preparation, container initialization, unsupported or terminal initial grants, path materialization, other evaluator states, selection and installation. Whole-sweep ownership, ordinary installation following native search, broader stock performance and default eligibility remain open."
+        "PE32 owns preparation, container initialization, unsupported or terminal initial grants, path materialization, other evaluator states, selection and installation. Whole-sweep ownership, automatic admission and installation of the observed resumed ordinary proposal, broader stock performance and default eligibility remain open."
       ],
       "status": {
         "understanding": "scoped",
@@ -215953,7 +215954,7 @@
       "subsystem": "creature_ai",
       "kind": "native_policy",
       "confidence": "provisional",
-      "scope": "Opt-in observation for an ordinary singleton in a guarded No-CD primary campaign bank or local Quick Battle context. Match a unique prepared kind 6 offer to the stock installer and executor, then require movement under the same serial and order on a later World update or an observed stop. Quick Battle can require that source to be the same observed kind 15 summon with native readiness, candidate score, and cast submission.",
+      "scope": "Opt-in observation for an ordinary singleton in a guarded No-CD primary campaign bank or local Quick Battle context. Match a unique prepared kind 6 offer to the stock installer and executor, then require movement under the same serial and order on a later World update or an observed stop. Quick Battle can require that source to be the same observed kind 15 summon with native readiness, candidate score, and cast submission. The controlled Griffin admission demonstrates the exact saved native proposal through stock task installation, attack order and movement under the assigned serial.",
       "original": [],
       "documents": [
         "research/runtime/owner-task6-composed-loop.md",
@@ -215986,11 +215987,12 @@
         "AICS.combined-kind6-replay-20261203",
         "AICS.combined-kind6-quick-host-gate-20261203",
         "AICS.combined-kind6-quick-profile-20261203",
-        "AICS.combined-kind6-kind15-live-witness-20261203"
+        "AICS.combined-kind6-kind15-live-witness-20261203",
+        "AICS.primary-kind6-griffin-controlled-handoff-20261203"
       ],
       "remaining_gaps": [
         "The merged tree has one observed live summon-to-movement lineage. The standard driver reported a presentation fallback and artifact export failure, so its complete acceptance and broader original task rotation remain open.",
-        "Campaign native proposals are confined to the primary bank. Quick Battle observes stock kind 6. Creature identity continuity is confined to available gameplay observations.",
+        "Campaign native proposals are confined to the primary bank. Quick Battle observes stock kind 6. Creature identity continuity is confined to available gameplay observations. Automatic campaign selection of the controlled Griffin proposal remains open.",
         "Original selection, task installation and execution still run in PE32.",
         "The pinned original function inventory is unavailable locally. Build-specific addresses and the checked byte guards are recorded with the probe."
       ],
@@ -216012,14 +216014,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-801b9ddb6be5a9df760d3ccf3eeaf9a5ee019f0684f414ff10215a7728fb4fa6.json",
-    "sha256": "801b9ddb6be5a9df760d3ccf3eeaf9a5ee019f0684f414ff10215a7728fb4fa6"
+    "path": "research/runtime/coverage/evidence-dependencies-050aade5800a242339bbe6e54c49bf86c033da43d9ea685f8ad99aaa20661d79.json",
+    "sha256": "050aade5800a242339bbe6e54c49bf86c033da43d9ea685f8ad99aaa20661d79"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-42642a898e7fd4fc21fb9be6505dc4cecdda6497e34eff201ad12c6b3b071473.json",
-    "sha256": "42642a898e7fd4fc21fb9be6505dc4cecdda6497e34eff201ad12c6b3b071473"
+    "path": "research/runtime/coverage/source-index-58f978da3cdf25a55cb6a95e99aeb715fba2d84b8f8e453dcaa2fbe98ab0dee5.json",
+    "sha256": "58f978da3cdf25a55cb6a95e99aeb715fba2d84b8f8e453dcaa2fbe98ab0dee5"
   },
   "dispatch_tables": [
     {
@@ -513923,6 +513925,100 @@
         }
       ],
       "sources_pointer": "/sources"
+    },
+    {
+      "id": "AICS.primary-kind6-griffin-controlled-handoff-20261203",
+      "record": "research/runtime/owner-kind6-accepted-handoff-20261203.json",
+      "sha256": "15158ee88a58f904716df9b1c6dd5ea2772aead074381edf820bc52bbb00abfe",
+      "kind": "live_observation",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256",
+      "sources_pointer": "/sources",
+      "scope": "One controlled live No-CD Griffin campaign replay reproduces the earlier ARM64 proposal and stock save exactly. The fixture explicitly admits the saved proposal. The stock installer assigns serial 3 and stock execution issues Attack against actor 21, followed by same-serial movement on a later World update.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/normal_shutdown",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/witness/serial",
+          "equals": 3
+        },
+        {
+          "pointer": "/witness/outcome",
+          "equals": "movement"
+        },
+        {
+          "pointer": "/witness/features_matched",
+          "equals": 72
+        },
+        {
+          "pointer": "/witness/random_words_matched",
+          "equals": 252
+        },
+        {
+          "pointer": "/witness/offer_world",
+          "equals": 17279
+        },
+        {
+          "pointer": "/witness/install_world",
+          "equals": 17279
+        },
+        {
+          "pointer": "/witness/issue_world",
+          "equals": 17280
+        },
+        {
+          "pointer": "/witness/movement_world",
+          "equals": 17284
+        },
+        {
+          "pointer": "/witness/issued_order",
+          "equals": [
+            3,
+            0,
+            0,
+            0,
+            21
+          ]
+        },
+        {
+          "pointer": "/witness/position_before",
+          "equals": [
+            80,
+            39,
+            7
+          ]
+        },
+        {
+          "pointer": "/witness/position_after",
+          "equals": [
+            80,
+            40,
+            8
+          ]
+        },
+        {
+          "pointer": "/witness/stock_winner_was_kind6",
+          "equals": false
+        },
+        {
+          "pointer": "/witness/standard_journey_matches",
+          "equals": 1
+        },
+        {
+          "pointer": "/comparisons/stock_window/complete_journeys",
+          "equals": 0
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -548079,6 +548175,22 @@
         "tests/native-wizard-encounter-test.cpp"
       ],
       "scope": "Opt-in installed 32x32 wizard encounter with an ordinary kind 6 singleton and the existing wizard policy on one native World tick. Seed 17 demonstrates kind 6 installation and movement alongside summon delivery and Magic Sphere impacts, including a byte-identical save at tick 128 and resume to tick 160."
+    },
+    {
+      "behaviors": [
+        "AI.owner-kind6-snapshot-planning",
+        "AI.kind6-summoned-source-journey"
+      ],
+      "evidence": [
+        "AICS.primary-kind6-griffin-controlled-handoff-20261203"
+      ],
+      "id": "ai.primary-kind6-griffin-handoff",
+      "level": "live_observation",
+      "scope": "One controlled live No-CD Griffin campaign replay reproduces the earlier ARM64 proposal and stock save exactly. The fixture explicitly admits the saved proposal. The stock installer assigns serial 3 and stock execution issues Attack against actor 21, followed by same-serial movement on a later World update.",
+      "tests": [
+        "tools/test-crowd-navigation-live.py",
+        "tests/test-kind6-journey.py"
+      ]
     }
   ],
   "schema": 1,
