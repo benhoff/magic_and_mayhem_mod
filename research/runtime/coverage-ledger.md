@@ -40069,3 +40069,14 @@ different kind 15 serial through summon delivery and retirement. It
 compares checkpoints in pending planning and completed execution phases.
 Campaign-wide factory bindings and original live replacement remain open.
 [Native lifecycle and reproduction](owner-task6-composed-loop.md#shared-native-task-lifecycle)
+
+### Controlled Griffin kind 6 handoff through stock movement
+
+The saved No-CD Griffin proposal matched the earlier applied ARM64 result at
+World 17279, including all 72 feature values and 252 RNG words. One controlled
+admission supplied the already-saved proposal to the stock retirement and
+installation path. The stock installer assigned serial 3. Original execution
+issued Attack against actor 21 at World 17280. At World 17284 Griffin slot 6 had
+moved from `(80, 39, 7)` to `(80, 40, 8)` under that serial and order. The
+unforced window recorded two applied offers and no linked installation.
+[Trace, fixture boundary and reproduction](owner-task6-composed-loop.md#controlled-live-handoff-of-the-saved-griffin-proposal)

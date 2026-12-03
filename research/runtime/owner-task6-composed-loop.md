@@ -558,3 +558,45 @@ resume against a continuous 160-tick run.
 
 [Proof and reproducible inputs](native-mixed-task-lifecycle-20261203.json) ·
 [Checkpoint fields](../formats/native-wizard-continuation.md#mixed-planner-state-in-cmd1v21)
+
+
+### Controlled live handoff of the saved Griffin proposal
+
+The retained Griffin campaign ran for 740 advancing updates with normal
+planner admission. It produced two applied ARM64 proposals for Griffin slot
+6. Neither appeared at the stock kind 6 installer in that window.
+
+The controlled replay used the same three-expansion first grant as the
+earlier matched run. At World update 17279 the applied ARM64 resume produced
+the same proposal for owner 4, creature slot 6 and target region 532. The
+score, risk, duration, budget, 72 features and 252 RNG words matched the
+earlier retained proposal. The original selector's save at `0x4261b0`
+preserved the proposal fields. Its RNG state separately matched the earlier
+save.
+
+The original planner kept the existing kind 8 task with serial 2. At the
+return from the bounded planning call, a one-shot fixture restored the
+observed kind 6 saved slot and score, then entered the original retirement
+and installation path. The fixture only admitted the targeted proposal. It
+used the stock retirement block at `0x425b45` and the existing installer
+call at `0x425b9a` to `0x4289e0`. The original executor at `0x432900`
+and the original World then supplied the order and movement.
+
+| World update | Observed event |
+| --- | --- |
+| 17279 | The stock installer registered the saved kind 6 proposal as serial 3, with the same 72 features, region 532, risk 43 and duration 742. |
+| 17280 | Serial 3 replaced Move with Attack against actor 21. Griffin slot 6 was at `(80, 39, 7)`. |
+| 17282 | The same task serial and Attack order were still active at the original position. |
+| 17284 | The same task serial and Attack order were active at `(80, 40, 8)`. |
+
+The campaign reached normal shutdown and both original-media manifest checks
+passed. The trace reader accepts route 16 for the applied initial search and
+still refuses out-of-range routes. Two earlier checks at the normal decision
+branches reproduced the proposal and save without reaching the fixture's
+admission point. The combined observation establishes one downstream stock
+handoff under controlled admission. Automatic admission for this proposal
+and broader campaign behavior remain open.
+
+[Recorded result](owner-kind6-accepted-handoff-20261203.json) ·
+[Exact traces, tested guest and worker binaries, and fixture](owner-kind6-accepted-handoff-20261203-inputs.bin) ·
+[Earlier matching proposal](owner-kind6-completion-20261203-initial.bin)
