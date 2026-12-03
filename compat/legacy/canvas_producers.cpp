@@ -152,7 +152,7 @@ static void appendCanvasProducersImpl(CanvasProducerStream &result,
     for(const auto& c:result.operations){if(c.fields[2]==11)++entered;if(c.fields[2]==12)++returned;if(c.fields[2]==27)++ended;}
   }
   const auto recordLimit = word(b, 20);
-  TerrainDrawContext direct{};
+  TerrainDrawContext direct{}, oneWay{};
   std::optional<std::bitset<MNM_TD_MAX_ROWS>> placed;
   for (std::size_t at = 64; at < b.size();) {
     if(ended)throw std::invalid_argument("Producer data after update closure");
@@ -167,23 +167,24 @@ static void appendCanvasProducersImpl(CanvasProducerStream &result,
       if (kind==MNM_TD_CONTEXT || kind==MNM_TA_CONTEXT) {
         const bool cells=kind==MNM_TA_CONTEXT;
         const auto extent=cells?MNM_TA_CONTEXT_BYTES:MNM_TD_CONTEXT_BYTES;
-        if (direct.turn || b.size()-at<extent || word(b,at)!=extent || word(b,at+4))
+        auto& context=cells?oneWay:direct;
+        if (context.turn || b.size()-at<extent || word(b,at)!=extent || word(b,at+4))
           throw std::invalid_argument("Invalid native terrain draw context");
-        direct={word(b,at+12),word(b,at+16),
+        context={word(b,at+12),word(b,at+16),
                 {word(b,at+20),word(b,at+24),word(b,at+28)},
                 {word(b,at+32),word(b,at+36),word(b,at+40),word(b,at+44)},
                 {word(b,at+48),word(b,at+52)}};
-        const auto [width,height,stride]=direct.extent;
-        const auto [left,top,right,bottom]=direct.clip;
-        if (!direct.turn || !direct.canvas || !width || width>2048 || !height ||
+        const auto [width,height,stride]=context.extent;
+        const auto [left,top,right,bottom]=context.clip;
+        if (!context.turn || !context.canvas || !width || width>2048 || !height ||
             height>2048 || stride<width || stride>4096 ||
             left>=right || right>width || top>=bottom || bottom>height)
           throw std::invalid_argument("Invalid native terrain clip or extent");
         if (cells) {
-          direct.grid=direct.turn;
-          direct.start=word(b,at+56);
+          context.grid=context.turn;
+          context.start=word(b,at+56);
           std::int32_t x,y;
-          if (!mnm_ta_project(direct.grid,direct.start,0,&x,&y))
+          if (!mnm_ta_project(context.grid,context.start,0,&x,&y))
             throw std::invalid_argument("Invalid one-way terrain projection");
         } else {
           placed.emplace();
@@ -216,11 +217,11 @@ static void appendCanvasProducersImpl(CanvasProducerStream &result,
         result.nativeTerrainDirectBytes+=MNM_TD_RUN_BYTES;
         at+=MNM_TD_RUN_BYTES;
       } else if (kind==MNM_TA_PLACEMENT) {
-        if (!direct.grid || b.size()-at<MNM_TA_PLACEMENT_BYTES || word(b,at)!=MNM_TA_PLACEMENT_BYTES ||
+        if (!oneWay.grid || b.size()-at<MNM_TA_PLACEMENT_BYTES || word(b,at)!=MNM_TA_PLACEMENT_BYTES ||
             word(b,at+4)!=result.operations.size()+1)
           throw std::invalid_argument("Invalid one-way terrain placement");
-        direct.cell=word(b,at+16);
-        auto draw=terrainDraw(direct,word(b,at+12),word(b,at+4),TerrainPlacement::ordinary);
+        oneWay.cell=word(b,at+16);
+        auto draw=terrainDraw(oneWay,word(b,at+12),word(b,at+4),TerrainPlacement::ordinary);
         result.operations.push_back(std::move(draw));
         ++result.nativeTerrainDraws;
         ++result.nativeTerrainDirectDraws;

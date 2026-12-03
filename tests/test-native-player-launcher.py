@@ -156,6 +156,22 @@ class PlayerLaunch(unittest.TestCase):
                 prepare.assert_not_called()
                 run.assert_not_called()
 
+    def test_one_way_ready_plan_is_opt_in_with_the_legacy_queue(self):
+        from live_terrain_handoff import one_way_options, optional_plan, plan_options, ready_plan_options
+        option = {'MNM_NATIVE_TERRAIN_ONE_WAY_PLAN': '1', 'MNM_NATIVE_TERRAIN_DRAW_BYPASS': '1'}
+        self.assertFalse(ready_plan_options({}, True))
+        with self.launch(environment=option) as (_, _, run):
+            self.assertEqual(player.main([]), 0)
+            env = run.call_args.kwargs['env']
+            one_way = one_way_options(env, plan_options(env, True)[2])
+            self.assertTrue(ready_plan_options(env, one_way))
+            self.assertFalse(optional_plan(env))
+        for conflict in ({'MNM_NATIVE_TERRAIN_ONE_WAY': '0'}, {'MNM_LIVE_TERRAIN_QUEUE': 'auto'}):
+            with self.subTest(conflict=conflict), self.launch(environment=option | conflict) as (prepare, _, run):
+                self.assertEqual(player.main([]), 1)
+                prepare.assert_not_called()
+                run.assert_not_called()
+
     def test_mixed_world_assembly_requires_the_plan_backed_route(self):
         from live_terrain_handoff import one_way_options
         for selection in ('auto-assemble', 'auto-forward', 'auto-ready'):

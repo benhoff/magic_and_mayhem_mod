@@ -83,6 +83,7 @@ PLAN_BYTES = 64 + 10*1024*1024
 SOURCES = 'MNM_NATIVE_TERRAIN_SOURCES'
 DIRECT = 'MNM_NATIVE_TERRAIN_DIRECT'
 ONE_WAY = 'MNM_NATIVE_TERRAIN_ONE_WAY'
+READY_PLAN = 'MNM_NATIVE_TERRAIN_ONE_WAY_PLAN'
 ASSEMBLED = 'MNM_NATIVE_TERRAIN_ASSEMBLY'
 DRAW_BYPASS = 'MNM_NATIVE_TERRAIN_DRAW_BYPASS'
 SOURCE_WIRE = 'MNM_NATIVE_TERRAIN_SOURCE_CHANNEL'
@@ -94,6 +95,7 @@ DIRECT_PLAN_BYTES = SOURCE_BYTES + 16 + 12000*32
 ASSEMBLED_PLAN_BYTES = DIRECT_PLAN_BYTES + 12000*8
 FORWARD_PLAN_BYTES = ASSEMBLED_PLAN_BYTES + 16 + 12000*8
 ASSET_BYTES = SOURCE_BYTES + 40 + 256 + 1024*8 + 16384*4
+READY_PLAN_BYTES = ASSET_BYTES + ASSEMBLED_PLAN_BYTES - SOURCE_BYTES
 PLANNER = 'mnm-verify-live-terrain-world'
 RING = 'MNM_LIVE_TERRAIN_RING'
 RING_NAME = 'channel.bin'
@@ -147,8 +149,8 @@ def mode(environment):
     if queue in ASSEMBLED_QUEUES and environment.get(ASSEMBLED) != '1':
         raise ValueError(f'{WORLD_QUEUE}={queue} requires {ASSEMBLED}=1')
     draw_bypass = environment.get(DRAW_BYPASS, '0')
-    if draw_bypass not in ('0', '1') or (draw_bypass == '1' and queue not in FORWARD_QUEUES):
-        raise ValueError(f'{DRAW_BYPASS} requires {WORLD_QUEUE}=auto-forward or auto-ready')
+    if draw_bypass not in ('0', '1') or (draw_bypass == '1' and queue not in FORWARD_QUEUES and environment.get(READY_PLAN) != '1'):
+        raise ValueError(f'{DRAW_BYPASS} requires {WORLD_QUEUE}=auto-forward or auto-ready, or {READY_PLAN}=1')
     profile = environment.get(QUEUE_PROFILE, '0')
     if profile not in ('0', '1') or (profile == '1' and (value != 'auto' or queue in ('shadow', 'sort'))):
         raise ValueError(f'{QUEUE_PROFILE} requires automatic terrain handoff and an automatic or disabled queue')
@@ -184,7 +186,7 @@ def plan_options(environment, resident_world):
         raise ValueError(f'{PLAN_WAIT} must be traversal or insertion')
     if wait == 'insertion' and (reference != 'cache' or not options[2] or requested_bypass):
         raise ValueError(f'{PLAN_WAIT}=insertion requires automatic direct terrain with a cached plan')
-    one_way_options(environment, options[2])
+    ready_plan_options(environment, one_way_options(environment, options[2]))
     return options
 
 
@@ -205,6 +207,15 @@ def one_way_options(environment, direct):
     return assembled == '0' and eligible and setting != '0'
 
 
+def ready_plan_options(environment, one_way):
+    setting = environment.get(READY_PLAN, '0')
+    if setting not in ('0', '1') or (setting == '1' and (
+            not one_way or environment.get(WORLD_QUEUE, '0') != '0'
+            or environment.get(WORLD_CAPTURE, '0') != '0')):
+        raise ValueError(f'{READY_PLAN} requires one-way terrain with the legacy queue and no World capture')
+    return setting == '1'
+
+
 def planner_map(environment, bypass):
     has_ring_plan = environment.get(MODE) == 'auto' and bypass
     reference = environment.get(PLAN_MAP, 'cache' if has_ring_plan else '0')
@@ -216,7 +227,7 @@ def planner_map(environment, bypass):
 def optional_plan(environment):
     return (mode(environment) == 'auto' and environment.get(DIRECT) != '1'
             and environment.get(BYPASS) != '1' and environment.get(ONE_WAY) != '1'
-            and environment.get(ASSEMBLED) != '1')
+            and environment.get(ASSEMBLED) != '1' and environment.get(READY_PLAN) != '1')
 
 
 def plan_fallback(phase, error):
@@ -357,6 +368,7 @@ def stage(root, original, patched, environment, *, resident_world=False):
     selection = mode(environment)
     bypass, sources, direct = plan_options(environment, resident_world)
     one_way = one_way_options(environment, direct)
+    ready_plan = ready_plan_options(environment, one_way)
     assembled = environment.get(ASSEMBLED) == '1'
     queue = environment.get(WORLD_QUEUE, '0')
     if queue != '0' and not resident_world:
@@ -403,14 +415,14 @@ def stage(root, original, patched, environment, *, resident_world=False):
                 channel.truncate(QUEUE_BYTES)
                 channel.write(struct.pack('<8sIIII', b'MNMWQT01', QUEUE_BYTES, 0, 0, QUEUE_MODES[queue]))
             hashes['world_queue'] = queue
-        if bypass and not one_way:
+        if bypass and (not one_way or ready_plan):
             with (output/PLAN_NAME).open('xb') as channel:
                 os.posix_fallocate(channel.fileno(),0,PLAN_BYTES)
                 channel.write(struct.pack('<8sI',b'MNMWTP01',PLAN_BYTES))
         if sources:
             with (output/SOURCE_NAME).open('xb') as channel:
                 plan_references = direct and selection == 'auto' and environment.get(BYPASS) != '1'
-                extent = FORWARD_PLAN_BYTES if queue in FORWARD_QUEUES else ASSEMBLED_PLAN_BYTES if assembled else ASSET_BYTES if one_way else (
+                extent = READY_PLAN_BYTES if ready_plan else FORWARD_PLAN_BYTES if queue in FORWARD_QUEUES else ASSEMBLED_PLAN_BYTES if assembled else ASSET_BYTES if one_way else (
                     (DIRECT_PLAN_BYTES if plan_references else DIRECT_BYTES) if direct else SOURCE_BYTES)
                 channel.truncate(extent)
                 channel.write(struct.pack('<8sIII',b'MNMWTS02',extent,0,SOURCE_DATA))
@@ -418,11 +430,16 @@ def stage(root, original, patched, environment, *, resident_world=False):
                     channel.seek(SOURCE_BYTES)
                     channel.write(b'MNMWTD04' if queue in FORWARD_QUEUES else b'MNMWTD03' if assembled else b'MNMWTA01' if one_way else
                                   b'MNMWTD02' if plan_references else b'MNMWTD01')
+                if ready_plan:
+                    channel.seek(ASSET_BYTES)
+                    channel.write(b'MNMWTAR1')
             hashes['native_sources'] = True
             if direct:
                 hashes['native_direct'] = True
                 if one_way:
                     hashes['native_terrain_one_way'] = True
+                    if ready_plan:
+                        hashes['native_terrain_ready_plan'] = True
                 elif plan_references:
                     hashes['native_plan_references'] = True
                     if assembled:
@@ -479,6 +496,8 @@ def validate(root, metadata, environment):
     reference = planner_map(environment, expected[0]) if actual[0] else '0'
     if one_way_options(environment, actual[2]) != policy.get('native_terrain_one_way', False):
         raise ValueError('One-way terrain selection differs from the staged session')
+    if ready_plan_options(environment, policy.get('native_terrain_one_way')) != policy.get('native_terrain_ready_plan', False):
+        raise ValueError('One-way ready plan selection differs from the staged session')
     if (environment.get(ASSEMBLED) == '1') != policy.get('native_terrain_assembly', False):
         raise ValueError('Terrain assembly selection differs from the staged session')
     if reference != policy.get('plan_map', '0'):
@@ -550,11 +569,12 @@ def validate_plan(directory, policy):
         raise ValueError('Staged terrain planner changed')
     channel = directory/PLAN_NAME
     one_way = policy.get('native_terrain_one_way')
-    if not one_way and (channel.is_symlink() or not channel.is_file() or channel.stat().st_size != PLAN_BYTES):
+    ready_plan = policy.get('native_terrain_ready_plan')
+    if (not one_way or ready_plan) and (channel.is_symlink() or not channel.is_file() or channel.stat().st_size != PLAN_BYTES):
         raise ValueError('Invalid staged terrain plan channel')
     if policy.get('native_sources'):
         catalog = directory/SOURCE_NAME
-        extent = FORWARD_PLAN_BYTES if policy.get('world_queue') in FORWARD_QUEUES else ASSEMBLED_PLAN_BYTES if policy.get('native_terrain_assembly') else ASSET_BYTES if one_way else (
+        extent = READY_PLAN_BYTES if ready_plan else FORWARD_PLAN_BYTES if policy.get('world_queue') in FORWARD_QUEUES else ASSEMBLED_PLAN_BYTES if policy.get('native_terrain_assembly') else ASSET_BYTES if one_way else (
             (DIRECT_PLAN_BYTES if policy.get('native_plan_references') else DIRECT_BYTES)
             if policy.get('native_direct') else SOURCE_BYTES)
         if catalog.is_symlink() or not catalog.is_file() or catalog.stat().st_size != extent:
@@ -641,7 +661,7 @@ def authorize(root, metadata, environment):
             raise
         plan_fallback('authorization failed', error)
         return
-    if not policy.get('native_terrain_one_way'):
+    if not policy.get('native_terrain_one_way') or policy.get('native_terrain_ready_plan'):
         environment[PLAN_WIRE] = window+PLAN_NAME
     if environment.get(QUEUE_PROFILE) == '1' and (policy.get('native_terrain_one_way') or policy.get('native_terrain_assembly')):
         environment[QUEUE_PROFILE_WIRE] = window+QUEUE_PROFILE_NAME
@@ -728,6 +748,11 @@ def supervise_plan(root, directory, policy, environment, *, shared_light=False):
                 log = stack.enter_context((directory/'planner.log').open('x'))
                 if policy.get('native_terrain_one_way'):
                     arguments = [directory/PLANNER, '--serve-sources', directory/SOURCE_NAME, root/'game']
+                    if policy.get('native_terrain_ready_plan'):
+                        if not shared_light:
+                            raise ValueError('One-way ready plan requires shared published light')
+                        from minimap_host_launch import LIGHT_NAME
+                        arguments.extend((directory/PLAN_NAME, directory/RING_NAME, root/LIGHT_NAME))
                 else:
                     arguments = [directory/PLANNER, '--serve', directory/PLAN_NAME, root/'game']
                     if policy.get('native_sources'):

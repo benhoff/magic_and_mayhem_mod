@@ -570,6 +570,28 @@ traversal, plan pickup, original sort and visibility. The cadence trace
 supplies the full World and pacer boundaries.
 [Reply and commit contract](../../research/formats/world-terrain-queue-v1.md#reuse-a-ready-mixed-order)
 
+#### Use a ready terrain plan on the one-way route
+
+```sh
+MNM_NATIVE_TERRAIN_ONE_WAY_PLAN=1 MNM_NATIVE_TERRAIN_DRAW_BYPASS=1 \
+./run-native.sh --world-delivery independent
+```
+
+The opt-in source worker reads the committed map and published light while
+PE32 traverses view zero. After the original sort, PE32 checks for a complete
+reply once. The current World turn, map generation, terrain revision, light
+serial, game tick and exact ordinary terrain rows must agree. Warm prepared
+sources and matched rows can use the compact placements and guarded raster
+splice. Other draws retain their original queue position. A cold, late or
+stale reply leaves the entire World on the usual one-way placement route.
+
+Keep the original queue for this experiment. PE32 owns append, sort, ground
+picking, visibility and draw-side state, and the resident import still precedes
+HUD. The ready table is available through the World acknowledgement. A
+camera-only redraw creates a fresh turn, map or revision changes require a new
+plan, and worker loss leaves the source fallback available. The launcher
+defaults to shipping one-way terrain.
+
 #### Bypass the ordinary terrain producer callback
 
 ```sh

@@ -39977,3 +39977,84 @@ after a presentation fallback and report export failure. The attribution
 and rejection controls also exercise synthetic traces. The native encounter uses the existing
 wizard selection policy and starts kind 6 on an authored ordinary actor.
 [Scenario, runtime boundaries and reproduction](owner-task6-composed-loop.md#shared-ordinary-and-wizard-planner-encounter)
+
+
+### 2026-12-03. Ready terrain plan on shipping one-way World
+
+The opt-in `MNM_NATIVE_TERRAIN_ONE_WAY_PLAN=1` requests a committed terrain
+and light reference before view-zero traversal. The original owner checks the
+reply once after sort. Every ordinary planned terrain row needs a prepared
+source and a unique match in the current World. The owner publishes ranks
+from the actual mixed order and keeps the accepted lease through World import
+before HUD. Late, stale or cold replies leave the one-way cell placements
+available. PE32 still owns traversal, visibility, picks and draw-side writes.
+
+The initial Forest pairs ran on Apple M1 (G13G B1) OpenGL with polling inside
+the pacer. Each pair matched 57
+contiguous advancing ticks, 248–304, with the same queue fingerprint and 174
+adjacent equal-depth terrain and nonterrain pairs. PE32 CPU ends at pacer
+entry. Native CPU is the Qt process and terrain worker over the matched
+resident source completions. Source bytes per World are resident source
+traffic over the whole launch.
+
+| Order | Terrain route | PE32 CPU mean ms | Native CPU mean ms | To pacer median / p95 ms | Inside pacer median / p95 ms | Whole update p95 ms | Resident bytes / World |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Forward | Shipping one-way | 6.49 | 27.14 | 15.67 / 19.91 | 34.31 / 37.40 | 49.97 | 188,561 |
+| Forward | Ready plan | 9.47 | 30.89 | 16.64 / 25.44 | 33.31 / 36.47 | 49.96 | 181,531 |
+| Reverse | Ready plan | 7.02 | 30.18 | 13.55 / 19.15 | 36.41 / 37.59 | 49.96 | 183,027 |
+| Reverse | Shipping one-way | 6.32 | 26.79 | 12.74 / 16.57 | 37.22 / 38.70 | 49.96 | 189,926 |
+
+Forest used host plans in 15 of 475 Worlds in the forward run and zero of
+456 in the reverse run. The forward run bypassed 20,730 ordinary raster
+dispatches. Plan pickup added no worker wait. Resident acknowledgement p95
+went from 4 to 6 ms in the forward pair and 4 to 5 ms in the reverse pair.
+Time to the pacer rose in both orders as pacing absorbed the difference in
+whole-update time.
+
+Fresh actor-heavy launches used plans in 76 of 395 Worlds and 65 of 375
+Worlds. The actor runs completed Save, Load and normal Quit. Starting both
+arms from one verified actor-heavy save matched camera, tick, terrain
+revision and row counts across 24 and 23 contiguous updates. The queues
+still differed in their order fingerprints. These are descriptive actor
+timings, with the detailed samples retained alongside admission counts.
+The focused GPU fixture matched 480,000 World pixels and 480,000 post-HUD
+pixels using the one-way stream and the stream with a plan placement.
+Independent live pixel comparison remains open. The cost and inconsistent
+Forest admission keep the ready path opt-in.
+
+The isolated terrain reset changed 13 cells at tick 239 and published
+revision 1. The planner was stopped after 50 built replies with no plan
+admitted in that launch. The one-way route completed all 377 resident imports
+and retired through normal Quit. This exercises worker loss before
+commitment.
+
+[Hardware comparisons and limitations](one-way-ready-terrain-plan-m1-20261203.json) ·
+[Raw traces, fixture and reproduction inputs](one-way-ready-terrain-plan-m1-20261203-inputs.bin)
+
+The combined source tree also ran the normal launcher policy with guarded
+pacer sleep. The Forest pairs again matched 57 contiguous advancing updates
+at ticks 248–304. PE32 CPU ends at pacer entry. Native CPU covers Qt and the
+terrain worker. Resident bytes per World cover each launch.
+
+| Order | Terrain route | PE32 CPU mean ms | Native CPU mean ms | To pacer median / p95 ms | Inside pacer median / p95 ms | Whole update p95 ms | Resident bytes / World |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Forward | Shipping one-way | 12.63 | 34.29 | 26.52 / 35.50 | 23.37 / 37.43 | 50.51 | 180,252 |
+| Forward | Ready plan | 7.54 | 33.39 | 14.56 / 20.36 | 35.39 / 36.93 | 49.96 | 178,803 |
+| Reverse | Ready plan | 10.18 | 32.32 | 17.67 / 25.69 | 32.48 / 35.04 | 50.11 | 176,539 |
+| Reverse | Shipping one-way | 7.19 | 28.93 | 15.55 / 28.94 | 34.41 / 37.01 | 49.96 | 180,900 |
+
+The ready path reduced Forest time-to-pacer p95 in both guarded launches.
+Mean PE32 and native CPU fell in the forward pair and rose in the reverse
+pair. The ready mode supplied 34 of 521 Worlds in the forward run and 54
+of 527 Worlds in the reverse run. It bypassed 44,699 and 73,867 raster
+dispatches respectively. The mixed CPU results and the live parity gap
+keep the feature opt-in.
+
+The guarded actor checkpoint admitted 58 of 180
+Worlds in the forward ready run and 69 of 195
+in reverse. The actor pairs shared short row-count windows and differed in
+their mixed order fingerprints. Their timings remain descriptive. Both
+launches loaded the same verified checkpoint and retired normally.
+
+[Guarded pacing comparisons and limits](one-way-ready-terrain-plan-guarded-m1-20261203.json) ·
+[Guarded pacing raw observations](one-way-ready-terrain-plan-guarded-m1-20261203-inputs.bin)

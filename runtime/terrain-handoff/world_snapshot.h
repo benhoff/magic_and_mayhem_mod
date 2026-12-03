@@ -114,7 +114,9 @@ static void world_begin(u32 receiver,u32 viewport,u32 view) {
     const int plan=world_plan && view==0 && (plan_read(MNM_WP_READY)&MNM_WP_READY_BIT) &&
         plan_read(MNM_WP_STATE)==MNM_WP_IDLE &&
         (!world_automatic || (world_sources && __atomic_load_n(
-            (u32*)(world_sources+MNM_TS_READY),__ATOMIC_ACQUIRE)));
+            (u32*)(world_sources+MNM_TS_READY),__ATOMIC_ACQUIRE))) &&
+        (!world_asset_plan || (published_light && assets_load(MNM_TA_READY) &&
+                               assets_load(MNM_TA_GENERATION)==generation));
     const int assets=world_asset_mode && view==0 && assets_load(MNM_TS_READY);
     if (!capture && !plan && !assets) return;
     if (world_automatic) {
@@ -142,8 +144,9 @@ static void world_begin(u32 receiver,u32 viewport,u32 view) {
         world_assets_begin(&g,receiver,receiver+WORLD_QUEUE,frame_count,table,images);
         world_shadow_begin(&g,receiver,viewport,tick,bag,frame_count,table,images,light);
     }
-    if ((!capture && !plan) || !readable(light,light_bytes)) return;
-    const int wants_reference=plan && !capture && (world_plan_map_mode==1 ||
+    if ((!capture && !plan) || !readable(light,light_bytes) ||
+        (world_asset_plan && (world_assets.settings_changed || assets_load(MNM_TA_STATE)))) return;
+    const int wants_reference=plan && !capture && (world_asset_plan || world_plan_map_mode==1 ||
         (world_plan_map_mode==2 && (((tick>>3)^(tick>>4))&1)));
     WorldPlanOverrides overrides={0};
     const u32 light_serial=wants_reference?publish_light(&g,tick,(const u8*)light):0;
@@ -153,7 +156,8 @@ static void world_begin(u32 receiver,u32 viewport,u32 view) {
     const u32 reference=wants_reference?world_reference(&g,light_payload,
         world_plan+MNM_WP_HEADER+MNM_WT_HEADER+light_payload,
         plan_read(MNM_WP_READY)&MNM_WP_READY_SPARSE_FLAGS,&overrides):0;
-    if (world_automatic && !reference) return;
+    if ((world_automatic || world_asset_plan) && !reference) return;
+    if (world_asset_plan && !light_serial) return;
     const u32 arm=reference?MNM_WPR_CACHED:wants_reference?MNM_WPR_FULL_FALLBACK:MNM_WPR_FULL;
     u8* packet;
     u32 map_bytes=0;
@@ -204,14 +208,14 @@ static void world_begin(u32 receiver,u32 viewport,u32 view) {
         world_shadow_begin(&g,receiver,viewport,tick,bag,frame_count,table,images,light);
     else world_layout_begin(&world_snapshot);
     if (plan) {
-        queue_profile_begin(receiver,tick);
+        if (!assets) queue_profile_begin(receiver,tick);
         /* The view-zero caller has finished the viewport and light settings
          * here. Let original traversal begin while native prepares these rows. */
         const u32 previous_turn=world_plan_turn;
         world_plan_submit(&world_snapshot,reference,light,tick,arm);
         if (world_shadow_forward() && world_plan_turn!=previous_turn)
             world_shadow_begin(&g,receiver,viewport,tick,bag,frame_count,table,images,light);
-        if (!world_plan_wait_at_insertion) world_receive_plan(&world_snapshot);
+        if (!world_asset_plan && !world_plan_wait_at_insertion) world_receive_plan(&world_snapshot);
     }
 }
 
@@ -376,6 +380,12 @@ static u32 __attribute__((thiscall)) world_sort(void* queue) {
         if (frame->shadow_turn) {
             world_shadow_sorted(frame,world_assets.base,world_assets.count);
             if (!assembly_queue) world_drop();
+        }
+        if (world_asset_plan && frame->pending_plan.turn) {
+            u32 pickup[2];
+            const int timed=queue_profile_phase_begin((u32)queue,pickup);
+            world_asset_plan_pickup(frame,(u32)queue);
+            queue_profile_phase_end(timed,pickup,MNM_WQA_PROFILE_PLAN_PICKUP);
         }
         queue_profile_sorted((u32)queue,world_assets.base,world_assets.count,request,bypassed,sort_ticks);
         SetLastError(outgoing);

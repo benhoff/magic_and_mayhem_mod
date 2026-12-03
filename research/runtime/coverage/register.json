@@ -216001,6 +216001,68 @@
         "integration": "none",
         "replacement": "none"
       }
+    },
+    {
+      "id": "NP.world-terrain-one-way-ready-plan",
+      "title": "Nonblocking World terrain plans on the one-way route",
+      "kind": "native_policy",
+      "subsystem": "native_rendering",
+      "confidence": "high_within_scope",
+      "scope": "Opt-in current-turn prepared ordinary terrain on the resident one-way route using the original mixed sort, picks and visibility. Fall back to one-way when a complete plan is unavailable at sort return. Compare both launch orders on Apple M1 OpenGL and check bounded World and HUD GPU parity.",
+      "documents": [
+        "apps/scene-session/README.md",
+        "research/formats/world-terrain-queue-v1.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "original": [],
+      "implementation": [
+        "compat/legacy/canvas_producers.cpp",
+        "compat/legacy/world_continuous.cpp",
+        "protocols/include/mnm/world_terrain_assets_v1.h",
+        "runtime/scene/world_terrain_reference.h",
+        "runtime/terrain-handoff/observer.c",
+        "runtime/terrain-handoff/world_plan.h",
+        "runtime/terrain-handoff/world_snapshot.h",
+        "tools/live_terrain_handoff.py",
+        "tools/verify-live-terrain-world.cpp"
+      ],
+      "tests": [
+        "tests/test-native-player-launcher.py",
+        "tests/world-continuous-channel-test.cpp"
+      ],
+      "validation_dependencies": [
+        "apps/qt-shell/resident_world_session.cpp",
+        "apps/world-scene/live_terrain_plan.cpp",
+        "apps/world-scene/live_terrain_world.cpp",
+        "apps/world-scene/terrain_raster_sources.cpp",
+        "runtime/engine-cadence/observer.c",
+        "runtime/terrain-handoff/published_light.h",
+        "runtime/terrain-handoff/world_queue_profile.h",
+        "runtime/terrain-handoff/world_terrain_assets.h",
+        "tools/engine_cadence.py",
+        "tools/menu-game-runner.py",
+        "tools/run-native-game.py",
+        "tools/run-native-owned.py"
+      ],
+      "evidence": [
+        "WTR2.one-way-ready-terrain-plan-m1-20261203",
+        "WTR2.one-way-ready-terrain-plan-guarded-m1-20261203"
+      ],
+      "remaining_gaps": [
+        "PE32 still owns traversal, sorting, visibility, picking and game-side writes. The guarded splice covers sampled ordinary terrain calls.",
+        "The two freshly started actor campaigns diverged in their exact mixed queues. Their timing is not used as a matched comparison.",
+        "Exact independent GPU World and HUD parity covers a focused same-input stream. Exact live World and HUD pixels remain open.",
+        "The terrain-edit and worker-stop trial covers loss before plan admission.",
+        "The performance evidence concerns these bounded Apple M1 workloads. The ready mode remains opt-in.",
+        "The common actor checkpoint does not establish sustained exact-workload timing in both orders. The secondary row-count comparison has different mixed order fingerprints."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -216012,14 +216074,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-801b9ddb6be5a9df760d3ccf3eeaf9a5ee019f0684f414ff10215a7728fb4fa6.json",
-    "sha256": "801b9ddb6be5a9df760d3ccf3eeaf9a5ee019f0684f414ff10215a7728fb4fa6"
+    "path": "research/runtime/coverage/evidence-dependencies-d12f9f577d25678cd9d08478992f78601121cb380cf003ee186ac6b417243d49.json",
+    "sha256": "d12f9f577d25678cd9d08478992f78601121cb380cf003ee186ac6b417243d49"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-42642a898e7fd4fc21fb9be6505dc4cecdda6497e34eff201ad12c6b3b071473.json",
-    "sha256": "42642a898e7fd4fc21fb9be6505dc4cecdda6497e34eff201ad12c6b3b071473"
+    "path": "research/runtime/coverage/source-index-bfb9349cba671e2cf3655692e81aa0764395c13e841d3450e7b0766afdeab646.json",
+    "sha256": "bfb9349cba671e2cf3655692e81aa0764395c13e841d3450e7b0766afdeab646"
   },
   "dispatch_tables": [
     {
@@ -226727,6 +226789,25 @@
     }
   ],
   "evidence": [
+    {
+      "id": "WTR2.one-way-ready-terrain-plan-guarded-m1-20261203",
+      "kind": "live_observation",
+      "record": "research/runtime/one-way-ready-terrain-plan-guarded-m1-20261203.json",
+      "scope": "Deployment launcher default guarded pacing. Paired Forest and actor-heavy checkpoint launches in both orders on Apple M1 OpenGL with the combined source tree.",
+      "sha256": "64253a37f8cc629469eaa4b09e104e181c8d259ae95022a45b9d308e227ab45f",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        }
+      ]
+    },
     {
       "id": "NPCP.combined-native-accepted-20261203",
       "record": "research/runtime/combined-planner-native-accepted-20261203.json",
@@ -513923,6 +514004,25 @@
         }
       ],
       "sources_pointer": "/sources"
+    },
+    {
+      "id": "WTR2.one-way-ready-terrain-plan-m1-20261203",
+      "kind": "live_observation",
+      "record": "research/runtime/one-way-ready-terrain-plan-m1-20261203.json",
+      "scope": "Opt-in current-turn prepared ordinary terrain on the resident one-way route using the original mixed sort, picks and visibility. Fall back to one-way when a complete plan is unavailable at sort return. Compare both launch orders on Apple M1 OpenGL and check bounded World and HUD GPU parity.",
+      "sha256": "8af6caa14762fff31e7e024328259e58ae678c9a1a315e9f9b8c73dc6e5ad292",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -515791,6 +515891,23 @@
     }
   ],
   "scenarios": [
+    {
+      "id": "SCENE.one-way-ready-terrain-plan-guarded-m1-20261203",
+      "scope": "Deployment launcher default guarded pacing. Paired Forest and actor-heavy checkpoint launches in both orders on Apple M1 OpenGL with the combined source tree.",
+      "level": "live_observation",
+      "behaviors": [
+        "NP.world-terrain-one-way-ready-plan"
+      ],
+      "evidence": [
+        "WTR2.one-way-ready-terrain-plan-guarded-m1-20261203"
+      ],
+      "tests": [
+        "tools/run-native-game.py",
+        "tools/menu-game-runner.py",
+        "tools/engine_cadence.py",
+        "tests/world-continuous-channel-test.cpp"
+      ]
+    },
     {
       "id": "combined-kind6-kind15-quick-battle-observation-20261203",
       "level": "live_observation",
@@ -548079,6 +548196,24 @@
         "tests/native-wizard-encounter-test.cpp"
       ],
       "scope": "Opt-in installed 32x32 wizard encounter with an ordinary kind 6 singleton and the existing wizard policy on one native World tick. Seed 17 demonstrates kind 6 installation and movement alongside summon delivery and Magic Sphere impacts, including a byte-identical save at tick 128 and resume to tick 160."
+    },
+    {
+      "id": "SCENE.one-way-ready-terrain-plan-m1-20261203",
+      "scope": "Opt-in current-turn prepared ordinary terrain on the resident one-way route using the original mixed sort, picks and visibility. Fall back to one-way when a complete plan is unavailable at sort return. Compare both launch orders on Apple M1 OpenGL and check bounded World and HUD GPU parity.",
+      "level": "live_observation",
+      "behaviors": [
+        "NP.world-terrain-one-way-ready-plan"
+      ],
+      "evidence": [
+        "WTR2.one-way-ready-terrain-plan-m1-20261203"
+      ],
+      "tests": [
+        "tools/run-native-game.py",
+        "tools/run-native-owned.py",
+        "tools/menu-game-runner.py",
+        "tools/engine_cadence.py",
+        "tests/world-continuous-channel-test.cpp"
+      ]
     }
   ],
   "schema": 1,
