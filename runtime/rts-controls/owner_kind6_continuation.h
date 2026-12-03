@@ -184,12 +184,21 @@ static void kind6_commit_search(u8* task, const struct Kind6Regions* graph,
     put(task + KIND6_BEST_HEURISTIC, state->heuristic);
 }
 
-static int kind6_resume_inputs(MnmKind6Request* input, const u8* task, struct Kind6Regions* graph) {
+static int kind6_initial_checkpoint(const MnmKind6SearchState* state, const struct Kind6Regions* graph) {
+    const MnmKind6SearchRecord* root = state->records;
+    return graph->source != graph->target && state->open_count == 1 && state->record_count == 1 &&
+        state->best == graph->source && root->region == graph->source &&
+        !root->priority && root->predecessor == MNM_KIND6_NO_REGION && !root->cost && !root->danger &&
+        state->open[0].region == graph->source && !state->open[0].priority;
+}
+
+static int kind6_resume_inputs(MnmKind6Request* input, const u8* task,
+                               struct Kind6Regions* graph, int initial) {
     const u8* target = (const u8*)get(task + HOSTILE_TARGET);
     const u8* actor = (const u8*)get(task + PROBE_ACTOR);
     /* The original call frame has already chosen a member and target.
      * This inner search does not depend on whether the source is grouped. */
-    if (task[PROBE_RESET_SEARCH] || get(task + PROBE_MEMBER_PHASE) != 1 ||
+    if (task[PROBE_RESET_SEARCH] || get(task + PROBE_MEMBER_PHASE) != (initial ? 0u : 1u) ||
         task[PREPARATION_WIZARD] > 1 || !owner_task_float_mode() ||
         !readable(actor, FEATURE_ACTOR_SIZE) || !readable(target, 0x8d) ||
         get(actor + FEATURE_OWNER) >= 8)

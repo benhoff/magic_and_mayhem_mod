@@ -18,7 +18,9 @@ KIND6_TRACE = 'game/owner-kind6-timing-v1.bin'
 FILES = (WORLD_TRACE, KIND6_TRACE)
 MAX_BYTES = (64 + 262144 * 96, HEADER.size + 4096 * ROW.size)
 ROUTES = ('original', 'ineligible', 'fallback', 'timed_out', 'shadow_match', 'shadow_diff', 'applied',
-          'resume_fallback', 'resume_timeout', 'resume_shadow_match', 'resume_shadow_diff', 'resume_applied')
+          'resume_fallback', 'resume_timeout', 'resume_shadow_match', 'resume_shadow_diff', 'resume_applied',
+          'initial_fallback', 'initial_timeout', 'initial_shadow_match', 'initial_shadow_diff',
+          'initial_applied')
 
 
 def require(condition, message):
@@ -103,8 +105,10 @@ def compare(baseline, experiment):
     left_applied, right_applied = [], []
     left_resume, right_resume = [], []
     left_resume_ticks, right_resume_ticks = [], []
+    left_initial, right_initial = [], []
     resume_route = 11 if right_mode == 2 else 9
-    examined = (6 if right_mode == 2 else 4, resume_route)
+    initial_route = 16 if right_mode == 2 else 14
+    examined = (6 if right_mode == 2 else 4, resume_route, initial_route)
     for tick in common:
         a, b = left_world[tick], right_world[tick]
         cadence_matches = left_clock[tick][1] == right_clock[tick][1]
@@ -128,6 +132,10 @@ def compare(baseline, experiment):
         for ordinal in resumed:
             left_resume.append(a[ordinal])
             right_resume.append(b[ordinal])
+        for ordinal in ordinals:
+            if b[ordinal][7] == initial_route:
+                left_initial.append(a[ordinal])
+                right_initial.append(b[ordinal])
     require(matched, 'No World ticks have both timing boundaries and matching planner witnesses')
     experiment_next = [row for row in right_steps if row[2] == 2]
     return {
@@ -138,6 +146,9 @@ def compare(baseline, experiment):
         'experiment_only_worlds': len(right_clock) - len(common),
         'baseline_routes': dict(Counter(ROUTES[row[7]] for row in left_steps if row[2] == 2)),
         'experiment_routes': dict(Counter(ROUTES[row[7]] for row in experiment_next)),
+        'paired_initial_calls': len(right_initial),
+        'baseline_initial_calls': step_times(left_initial, frequency),
+        'experiment_initial_calls': step_times(right_initial, frequency),
         'paired_resume_calls': len(right_resume),
         'paired_resume_ticks': len(right_resume_ticks),
         'paired_resumes_yielding_again': sum(row[5] == 0 and row[6] == 0 for row in right_resume),

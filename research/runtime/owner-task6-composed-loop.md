@@ -383,3 +383,62 @@ for two fresh ordinary proposals.
 python3 tools/profile-owner-kind6.py --bundle \
   research/runtime/owner-kind6-continuation-20261202-inputs.bin
 ```
+
+## Initial count grant and live candidate completion
+
+An extended Griffin shadow replay observed 191
+resumed search slices over 1461 advancing
+World updates. The resumed slices in that window yielded or ended without
+a proposal. For a targeted comparison, a private observer then set the
+first grant to three regional expansions for the known Griffin route
+from region 563 to region 532. The same save, cap, observer, owner driver
+and renderer settings were used in each arm.
+
+The original yielded at World tick 17278 and produced
+a proposal at tick 17279. An ARM64 resume of the
+same path matched the target region and coordinates, remaining budget,
+binary32 score, lifetime, risk, all 72 features and the complete RNG.
+The original selector saved the same proposal with the same feature
+vector and RNG. The replay observed no installation of this proposal.
+
+The live opt-in now also runs short initial grants that yield. PE32
+sets up the frontier and record containers before the new `0x4320ab`
+handoff. The guest requires an original one-node checkpoint and a
+grant of at most 32 expansions. The portable search worker applies the
+same count budget and ordering as a resumed call. An accepted result
+must exhaust the grant and retain a resumable frontier. The original
+route handles refused replies, terminal initial grants and unsupported
+state from the initialized checkpoint. PE32 continues to materialize
+paths, issue refunds, select proposals and install tasks.
+
+The initial-slice shadow run matched three initial grants and 33 resumed
+searches, including the controlled candidate. Apply committed two
+initial grants and 27 resumption slices, including both stages of the
+controlled candidate. The selector save matched PE32. A later initial
+exchange timed out at World tick 17523, and the original loop continued
+from its initialized state with the worker disabled. The apply and
+PE32 timing windows below have 324 matching observed workload witnesses.
+Each entry is median / p95 milliseconds.
+
+| Measurement | Samples per arm | PE32 | ARM64 initial and resumed |
+| --- | ---: | ---: | ---: |
+| Time to pacer across all matched World updates | 324 | 25.516 / 36.318 | 25.939 / 39.700 |
+| Inside the pacer across all matched World updates | 324 | 24.349 / 33.804 | 23.976 / 34.078 |
+| Time to pacer on the forced yield and proposal ticks | 2 | 89.433 / 156.288 | 116.224 / 207.336 |
+| Inside the pacer on the forced yield and proposal ticks | 2 | 13.471 / 26.899 | 12.165 / 24.281 |
+
+The focused sample includes the first loaded World update. It measures
+this controlled path. The extension remains opt-in and broader stock
+throughput and successful installation of a resumed ordinary winner
+remain open.
+
+[Completion and timing results](owner-kind6-completion-20261203.json) ·
+[Extended shadow discovery](owner-kind6-completion-20261203-scout.bin) ·
+[Original and continuation-only inputs](owner-kind6-completion-20261203-inputs.bin) ·
+[Initial grant shadow and apply inputs](owner-kind6-completion-20261203-initial.bin)
+
+The inputs retain the exact observer, its guest patch, verified save
+reference and replay commands. The retained `compare-completion.py`
+accepts the PE32 archive followed by the initial-grant archive and
+`--native-arm initial --initial`. Use the repository's SQLite-backed
+evidence reader to extract the script.

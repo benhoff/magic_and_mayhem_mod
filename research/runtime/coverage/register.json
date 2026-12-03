@@ -115585,7 +115585,8 @@
       "evidence": [
         "NS79.owner-planner-probes-original",
         "AICS.primary-kind6-live-probe-shadow-20261202",
-        "AICS.primary-kind6-native-continuation-20261202"
+        "AICS.primary-kind6-native-continuation-20261202",
+        "AICS.primary-kind6-first-grant-completion-20261203"
       ],
       "id": "AI.owner-hostile-task-probes",
       "implementation": [
@@ -212688,12 +212689,13 @@
         "AICS.primary-kind6-resource-live-prefix-20261202",
         "AICS.primary-kind6-mixed-bank-20261202",
         "AICS.primary-kind6-live-profile-20261202",
-        "AICS.primary-kind6-native-continuation-20261202"
+        "AICS.primary-kind6-native-continuation-20261202",
+        "AICS.primary-kind6-first-grant-completion-20261203"
       ],
-      "scope": "Portable preparation and candidate continuation for a primary ordinary noncasting kind-6 evaluator (No-CD 0x431be0 and 0x431ce0), plus the single-evaluator direct-root 0x423590 composition returning typed install intent. Reuses count admission, logical group and probe state, supplied World/model values, budget and RNG. An opt-in adapter can propose a fresh complete ordinary candidate using its prepared live target and typed snapshots in the original 54-slot bank. The same opt-in adapter also advances a resumed regional search for the member and target already selected by the PE32 count-mode method. It commits logical frontier and predecessor state to PE32 at the path materialization boundary.",
+      "scope": "Portable preparation and candidate continuation for a primary ordinary noncasting kind-6 evaluator (No-CD 0x431be0 and 0x431ce0), plus the single-evaluator direct-root 0x423590 composition returning typed install intent. Reuses count admission, logical group and probe state, supplied World/model values, budget and RNG. An opt-in adapter can propose a fresh complete ordinary candidate using its prepared live target and typed snapshots in the original 54-slot bank. The same opt-in adapter also advances a resumed regional search for the member and target already selected by the PE32 count-mode method. It commits logical frontier and predecessor state to PE32 at the path materialization boundary. The adapter accepts a bounded initial search grant that yields after PE32 initializes the frontier. The guarded continuation can subsequently produce a candidate in the original selector.",
       "remaining_gaps": [
         "Live ordinary sources use a 54-slot selector bank. The single-evaluator driver has no admitted live specimens in the observed Forest window.",
-        "PE32 owns preparation, search initialization, unsupported search slices, other evaluator states, selection and installation. Whole-sweep ownership, installation parity, broader live performance and default eligibility remain open."
+        "PE32 owns preparation, container initialization, unsupported or terminal initial grants, path materialization, other evaluator states, selection and installation. Whole-sweep ownership, ordinary installation following native search, broader stock performance and default eligibility remain open."
       ],
       "status": {
         "understanding": "scoped",
@@ -215832,14 +215834,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-32d0e009d4f5f67823ff0f019cb2a4fa2ae9905eb5b9a59b263c34124b5171f4.json",
-    "sha256": "32d0e009d4f5f67823ff0f019cb2a4fa2ae9905eb5b9a59b263c34124b5171f4"
+    "path": "research/runtime/coverage/evidence-dependencies-75bf82688eaff67b22b4effcb3d0509a291e76e0eabfd0db329ffb2d457cd4b6.json",
+    "sha256": "75bf82688eaff67b22b4effcb3d0509a291e76e0eabfd0db329ffb2d457cd4b6"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-dfb6cb6aab985e69e34a4df912f76d24c08b9e10136dd4e179ef15c10294cbfe.json",
-    "sha256": "dfb6cb6aab985e69e34a4df912f76d24c08b9e10136dd4e179ef15c10294cbfe"
+    "path": "research/runtime/coverage/source-index-5c2364298abefdce9d1c618912316d98936f03518f0762f0d640217b2d887aab.json",
+    "sha256": "5c2364298abefdce9d1c618912316d98936f03518f0762f0d640217b2d887aab"
   },
   "dispatch_tables": [
     {
@@ -511274,6 +511276,58 @@
       ],
       "build": "nocd-40209ca7",
       "original_hash_pointer": "/original_sha256"
+    },
+    {
+      "id": "AICS.primary-kind6-first-grant-completion-20261203",
+      "record": "research/runtime/owner-kind6-completion-20261203.json",
+      "sha256": "fd3c1d050347e641762db007c9cdcd9c32ffa14b0a858d23863a97a6452bba78",
+      "kind": "live_observation",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256",
+      "sources_pointer": "/sources",
+      "scope": "One controlled live Griffin route starts with three expansions, yields, resumes and produces a proposal saved by the original selector. Shadow compares the native first-slice checkpoint, and apply covers both search slices with unchanged candidate data and paired engine-loop timing.",
+      "assertions": [
+        {
+          "pointer": "/normal_shutdown",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/resumed_only/exact_completion/terminal_route",
+          "equals": "resume_applied"
+        },
+        {
+          "pointer": "/shadow/exact_completion/initial_route",
+          "equals": "initial_shadow_match"
+        },
+        {
+          "pointer": "/initial/exact_completion/initial_route",
+          "equals": "initial_applied"
+        },
+        {
+          "pointer": "/initial/exact_completion/terminal_route",
+          "equals": "resume_applied"
+        },
+        {
+          "pointer": "/initial/exact_completion/selector_saved",
+          "equals": 1
+        },
+        {
+          "pointer": "/initial/exact_completion/installed",
+          "equals": []
+        },
+        {
+          "pointer": "/initial/exact_completion/state_words_exact",
+          "equals": 324
+        },
+        {
+          "pointer": "/initial/timings/paired_worlds",
+          "equals": 324
+        }
+      ]
     },
     {
       "id": "AICS.primary-kind6-native-continuation-20261202",

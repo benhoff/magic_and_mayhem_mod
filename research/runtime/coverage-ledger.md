@@ -39882,3 +39882,13 @@ the original fixture covers sight rejection and installed movement. The
 paired proof retains the original image and source identities.
 [Method mappings and validation scope](wizard-ai.md#portable-regional-movement-and-final-spell-evaluators)
 [Paired fixture](portable-campaign-final-recheck-20261203.json)
+
+## Initial native kind-6 regional search grant
+
+`AI.owner-kind6-snapshot-planning` advances a guarded initial regional
+search grant after the engine creates the frontier. A controlled
+Griffin replay carries the native first grant and resumption through a
+proposal that matches PE32 and is saved by the original selector.
+Stock-performance qualification and installation of a resumed
+ordinary winner remain open. The worker stays opt-in.
+[Controlled live scope and timing](owner-task6-composed-loop.md#initial-count-grant-and-live-candidate-completion)
