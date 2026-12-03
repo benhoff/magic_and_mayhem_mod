@@ -39755,3 +39755,19 @@ ties, stale forward layout identity and launcher admission.
 
 [Hardware result](world-forward-placements-20261202.json) ·
 [Clock traces, capture samples and reproduction inputs](world-forward-placements-20261202-inputs.bin)
+
+## 2026-12-02 — Portable Gooey Blob and Tangle Vine planner methods
+
+Added ten C++17 methods for Gooey Blob (kind 17) and Tangle
+Vine (kind 19), bringing the catalog to 220. Both resume an
+approach from the nearest observed actor and refund unused search
+units. Gooey Blob can consider two aims per group and cast at an
+occupying actor. Tangle Vine checks pressure, existing effect
+spacing and its ground cast admission.
+
+Twenty-two native suites passed 6,425 checks, including 503 for
+this batch. The isolated No-CD comparison passed 540 checks across
+all ten entry bodies. Lower World providers, route-to-aim placement
+and live spell dispatch and outcomes remain open.
+
+[Method mappings and validation scope](wizard-ai.md#portable-gooey-blob-and-tangle-vine-evaluators)
