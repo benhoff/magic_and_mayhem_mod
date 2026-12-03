@@ -39864,3 +39864,21 @@ default qualification remain open.
 
 [Hardware result](world-ordinary-terrain-bypass-scoped-20261202.json) ·
 [Raw observations and reproduction inputs](world-ordinary-terrain-bypass-20261202-inputs.bin)
+
+
+### Final 24 substantive campaign planner methods
+
+The C++17 method catalog reaches 264 mappings. Against the retained
+277-entry task-specific census, 268 entries have source implementations
+and nine remaining entries are return-only. This batch adds kind 11 group
+regional movement, kind 28 Teleport, kind 37 Lightning, kind 54 group Haste
+and kind 58 script-requested casting. Factory construction, full World
+service binding and live planner replacement remain open.
+
+All 25 native suites passed 7,137 checks, including 282 in the new suite.
+The isolated No-CD fixture passed 360 checks across 24 method bodies and
+five vtables. Kind 11 native budget and route scoring use supplied edges;
+the original fixture covers sight rejection and installed movement. The
+paired proof retains the original image and source identities.
+[Method mappings and validation scope](wizard-ai.md#portable-regional-movement-and-final-spell-evaluators)
+[Paired fixture](portable-campaign-final-recheck-20261203.json)

@@ -1,6 +1,6 @@
 # Portable campaign planner task methods
 
-The C++17 library `mnm-original-creature-ai` exposes two hundred forty methods from the
+The C++17 library `mnm-original-creature-ai` exposes 264 methods from the
 No-CD planner as typed functions over logical IDs, coordinates, feature
 vectors and caller-supplied World services.
 
@@ -29,9 +29,12 @@ The [initial comparison](portable-campaign-task-check-20261201.json) and
 [Sloth and Tornado comparison](portable-campaign-sloth-tornado-check-20261202.json),
 [Gooey Blob and Tangle Vine comparison](portable-campaign-entangling-check-20261202.json),
 [Lure and Illusion comparison](portable-campaign-utility-check-20261202.json),
-and [Spying Eye and Raise Dead comparison](portable-campaign-summoning-check-20261202.json)
+[Spying Eye and Raise Dead comparison](portable-campaign-summoning-check-20261202.json),
+and [final 24-method comparison](portable-campaign-final-recheck-20261203.json)
 pin the entry bytes and reviewed body ranges. The current whole-image inventory
-payload is unavailable locally. These are static component mappings.
+payload is unavailable locally. The retained 277-entry task-source census
+and the catalog account for 268 entries with source implementations. The
+nine remaining entries are return-only bodies.
 
 | Kind | Method | Original | Portable behavior |
 | --- | --- | --- | --- |
@@ -275,6 +278,30 @@ payload is unavailable locally. These are static component mappings.
 | 26 | Save Raise Dead winner | `0x449c10` | Save the corpse or terrain aim, cast stand and travel time. |
 | 26 | Install Raise Dead lifetime | `0x449c30` | Save the order, move to the stand and add 30 ticks to the readiness or movement time. |
 | 26 | Execute Raise Dead | `0x449d20` | Recheck the corpse or terrain aim at the saved stand, cast once and restore the previous order. |
+| 11 | Prepare regional movement | `0x438b90` | Check task weight, ordinary root, group readiness and commander. Initialize five attempts and the source context. |
+| 11 | Next regional movement candidate | `0x438c70` | Draw a region, check friendly sight and competing region claims, resume each group member’s priority-ordered search and score the combined route. |
+| 11 | Save regional movement winner | `0x427650` | Save the region, travel destination, danger threshold, duration and feature vector. |
+| 11 | Install regional movement lifetime | `0x439b40` | Register the saved feature vector and return the planned duration. |
+| 11 | Execute regional movement | `0x439b70` | Debit eight units, stop the group on risk refusal, and issue movement when an eligible member can advance. |
+| 28 | Prepare Teleport | `0x451010` | Check the caster’s active movement order, spell wait and destination placement. |
+| 28 | Next Teleport candidate | `0x4511a0` | Check motion mode and score danger at each end, group and caster conditions, and wrapped travel distance. |
+| 28 | Install Teleport lifetime | `0x451730` | Reset the issued latch and add 25 ticks to the spell wait. |
+| 28 | Execute Teleport | `0x451750` | Wait or replenish mana, reread the current move order and cast once at its fine-coordinate destination when movement still qualifies. |
+| 37 | Prepare Lightning | `0x444990` | Require nearby hostile actors or effects, initialize the actor iterator and gather the effect pool. |
+| 37 | Next Lightning candidate | `0x444b70` | Visit hostile subtype 69 and 70 effects in reverse order, then actors. Apply cast admission, damage gates and feature scoring. |
+| 37 | Save Lightning winner | `0x445350` | Snapshot the selected actor or effect. |
+| 37 | Install Lightning lifetime | `0x445370` | Reset the issued latch and add ten ticks and the pulse interval times pulse count to the wait. |
+| 37 | Execute Lightning | `0x445390` | Check target activity, readiness and mana, then issue one actor or terrain-offset effect cast. |
+| 54 | Prepare group Haste | `0x45d980` | Load the source population and opposing context after wizard and readiness admission. |
+| 54 | Next group Haste candidate | `0x45db60` | Visit groups in reverse and score ready unhurried members with move orders, range and group features. |
+| 54 | Save group Haste winner | `0x45df20` | Rebuild the ordered cast queue from active, living, same-owner unhurried members of the group. |
+| 54 | Install group Haste lifetime | `0x45e1e0` | Combine spell wait, target count and propagation or height delay. |
+| 54 | Execute group Haste | `0x45e2c0` | Consume the first target, retry a refused cast at the tail and cool down for ten ticks after a successful cast. |
+| 58 | Prepare script-requested casting | `0x446820` | Check the global gate, wizard state and absence of another installed script casting task. |
+| 58 | Next script-requested cast | `0x4468a0` | Check binding, script condition, placement and spell knowledge, then write the ground or self-target fields and return script priority. |
+| 58 | Save script-requested cast winner | `0x446f60` | Copy pending target, aim, stand, travel and request fields into the installed slot. |
+| 58 | Install script-requested cast lifetime | `0x446f80` | Save the previous order, move to the stand and combine wait, travel and turning time. |
+| 58 | Execute script-requested cast | `0x447070` | At the saved stand, optionally fund mana, cast, mark the request complete and restore the previous order. |
 
 ## Service boundaries
 
@@ -596,4 +623,16 @@ and isolated World fixtures.
 python3 -B tools/test-owner-campaign-wizard.py --scout-raise --original-root /path/to/main-checkout \
   --output working/campaign-summoning-comparison \
   --report research/runtime/campaign-summoning-comparison-local.json
+```
+
+
+The final comparison exercises selected paths in each of the 24 entries
+and checks the original five vtables. Kind 28 uses the shared return-only
+save slot. World observations, lower edge expansion and effect dispatch
+remain caller services.
+
+```sh
+python3 -B tools/test-owner-campaign-wizard.py --final --original-root /path/to/main-checkout \
+  --output working/campaign-final-comparison \
+  --report research/runtime/campaign-final-comparison-local.json
 ```

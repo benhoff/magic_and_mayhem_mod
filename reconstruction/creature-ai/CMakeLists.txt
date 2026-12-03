@@ -18,6 +18,11 @@ add_library(mnm-original-creature-ai STATIC
     owner_campaign_entangling.cpp
     owner_campaign_actor_utility.cpp
     owner_campaign_scout_raise.cpp
+    owner_campaign_teleport.cpp
+    owner_campaign_lightning.cpp
+    owner_campaign_group_haste.cpp
+    owner_campaign_script_cast.cpp
+    owner_campaign_kind11.cpp
     owner_campaign_bombardment.cpp
     owner_campaign_summon_effects.cpp owner_campaign_bolts.cpp owner_campaign_area_damage.cpp
     wizard_target_task.cpp wizard_projectile_task.cpp
@@ -142,3 +147,8 @@ add_executable(owner-campaign-scout-raise-test ../../tests/owner-campaign-scout-
 target_link_libraries(owner-campaign-scout-raise-test PRIVATE mnm-original-creature-ai)
 target_compile_options(owner-campaign-scout-raise-test PRIVATE -Wall -Wextra -Werror -pedantic)
 add_test(NAME owner-campaign-scout-raise COMMAND owner-campaign-scout-raise-test)
+
+add_executable(owner-campaign-final-test ../../tests/owner-campaign-final-test.cpp)
+target_link_libraries(owner-campaign-final-test PRIVATE mnm-original-creature-ai)
+target_compile_options(owner-campaign-final-test PRIVATE -Wall -Wextra -Werror -pedantic)
+add_test(NAME owner-campaign-final COMMAND owner-campaign-final-test)

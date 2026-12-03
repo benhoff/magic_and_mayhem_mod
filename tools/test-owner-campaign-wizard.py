@@ -147,6 +147,27 @@ AREA_DAMAGE_RANGES = {
     0x456750: 0x45686d, 0x456870: 0x456de1, 0x456df0: 0x456e08,
     0x456e10: 0x456ef5, 0x456f00: 0x45709f,
 }
+FINAL_RANGES = {
+    0x438b90: 0x438c63, 0x438c70: 0x439b34, 0x427650: 0x42780a,
+    0x439b40: 0x439b63, 0x439b70: 0x439e6b,
+    0x451010: 0x451192, 0x4511a0: 0x451722, 0x451730: 0x451741, 0x451750: 0x4518ec,
+    0x444990: 0x444b66, 0x444b70: 0x44534d, 0x445350: 0x445369,
+    0x445370: 0x44538e, 0x445390: 0x4455eb,
+    0x45d980: 0x45db60, 0x45db60: 0x45df15, 0x45df20: 0x45e1d6,
+    0x45e1e0: 0x45e2b5, 0x45e2c0: 0x45e5d3,
+    0x446820: 0x446891, 0x4468a0: 0x446f55, 0x446f60: 0x446f78,
+    0x446f80: 0x447068, 0x447070: 0x447350,
+}
+FINAL_SUPPORT = {
+    0x40e2c0: 0x40e2cd, 0x40e8d0: 0x40e8dd, 0x40eec0: 0x40eecd,
+    0x40e4e0: 0x40e50d, 0x40eb70: 0x40eb9d, 0x4eac10: 0x4eac9f,
+    0x4eaca0: 0x4eacb1, 0x462390: 0x4623a3, 0x464c50: 0x464c78,
+    0x412ab0: 0x412aba, 0x5c5388: 0x5c53a8, 0x5c5a88: 0x5c5a90,
+    0x5c5b98: 0x5c5ba0, 0x5c5bc0: 0x5c5bc4,
+    0x5c59f8: 0x5c5a10, 0x5c565c: 0x5c5674, 0x5c5448: 0x5c5460,
+    0x5c5838: 0x5c5850, 0x5c549c: 0x5c54b4,
+}
+
 STATUS_SUPPORT = {0x40e290: 0x40e2b8, 0x40e8a0: 0x40e8c8, 0x40eeb0: 0x40eebb,
                   0x44d110: 0x44d117}
 SUPPORT = {0x40e2c0: 0x40e2cd, 0x40e8d0: 0x40e8dd, 0x40eec0: 0x40eecd,
@@ -215,6 +236,8 @@ def main():
                          help='Compare Lure and Illusion')
     choices.add_argument('--scout-raise', dest='family', action='store_const', const='scout-raise',
                          help='Compare Spying Eye and Raise Dead')
+    choices.add_argument('--final', dest='family', action='store_const', const='final',
+                         help='Compare regional movement, Teleport, Lightning, group Haste and script casting')
     parser.set_defaults(family='wizard')
     parser.add_argument('--original-root', type=Path, default=ROOT)
     parser.add_argument('--output', type=Path, required=True)
@@ -372,6 +395,16 @@ def main():
                          'owner_campaign_status.hpp', 'wizard_projectile_task.hpp',
                          '../pathfinding/route_search.cpp', '../pathfinding/route_search.hpp',
                          '../pathfinding/route_request.hpp')),
+        'final': (FINAL_RANGES, STATUS_SUPPORT | FINAL_SUPPORT,
+                  (*('owner_campaign_' + name + ext
+                     for name in ('kind11', 'teleport', 'lightning', 'group_haste', 'script_cast')
+                     for ext in ('.cpp', '.hpp')),
+                   'owner_campaign_status.hpp', 'owner_campaign_area.hpp',
+                   'owner_campaign_area_detail.hpp', 'owner_task_lifecycle.hpp',
+                   'owner_kind6_planning.hpp', 'regional_navigation.cpp', 'regional_navigation.hpp',
+                   'owner_campaign_candidates.hpp', '../pathfinding/route_neighbors.hpp',
+                   '../combat/melee.cpp', '../pathfinding/route_search.cpp',
+                   '../pathfinding/route_search.hpp', '../pathfinding/route_request.hpp')),
         'wizard': (RANGES, SUPPORT,
                    ('owner_campaign_wizard.cpp', 'wizard_projectile_task.cpp', 'wizard_projectile_task.hpp')),
         'status': (STATUS_RANGES, STATUS_SUPPORT,

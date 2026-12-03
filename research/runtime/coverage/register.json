@@ -10718,10 +10718,13 @@
       ],
       "evidence": [],
       "id": "SP.055",
-      "implementation": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_teleport.cpp",
+        "reconstruction/creature-ai/owner_campaign_teleport.hpp"
+      ],
       "kind": "recovered",
       "original": [],
-      "scope": "Pending. Cast label: Case; effect label: \u2014. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "scope": "AI.portable-campaign-final-kind28 covers the portable Teleport evaluator. Original cast and effect dispatch, resistance, stacking, duration, cleanup and live binding remain pending.",
       "status": {
         "comparison": "none",
         "implementation": "none",
@@ -10730,7 +10733,11 @@
         "understanding": "unknown"
       },
       "subsystem": "spell_dispatch",
-      "tests": [],
+      "tests": [
+        "tests/owner-campaign-final-test.cpp",
+        "tests/owner-campaign-final-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
       "title": "Spell 55: Teleport"
     },
     {
@@ -11226,7 +11233,10 @@
       ],
       "evidence": [],
       "id": "SP.072",
-      "implementation": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_lightning.cpp",
+        "reconstruction/creature-ai/owner_campaign_lightning.hpp"
+      ],
       "kind": "recovered",
       "original": [
         {
@@ -11235,7 +11245,7 @@
           "scope": "Selected entry/helper only; whole function and its callers are not implied."
         }
       ],
-      "scope": "Pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "scope": "AI.portable-campaign-final-kind37 covers the portable Lightning evaluator. Original cast and effect dispatch, resistance, stacking, duration, cleanup and live binding remain pending.",
       "status": {
         "comparison": "none",
         "implementation": "none",
@@ -11244,7 +11254,11 @@
         "understanding": "partial"
       },
       "subsystem": "spell_dispatch",
-      "tests": [],
+      "tests": [
+        "tests/owner-campaign-final-test.cpp",
+        "tests/owner-campaign-final-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
       "title": "Spell 72: Lightning"
     },
     {
@@ -11658,7 +11672,9 @@
       "id": "SP.082",
       "implementation": [
         "reconstruction/creature-ai/owner_campaign_movement_spells.cpp",
-        "reconstruction/creature-ai/owner_campaign_movement_spells.hpp"
+        "reconstruction/creature-ai/owner_campaign_movement_spells.hpp",
+        "reconstruction/creature-ai/owner_campaign_group_haste.cpp",
+        "reconstruction/creature-ai/owner_campaign_group_haste.hpp"
       ],
       "kind": "recovered",
       "original": [
@@ -11668,7 +11684,7 @@
           "scope": "Selected entry/helper only; whole function and its callers are not implied."
         }
       ],
-      "scope": "AI.portable-campaign-movement-kind53 owns the portable Haste evaluator and self-cast intent. The original effect delivery, stacking, expiry and live binding remain pending.",
+      "scope": "AI.portable-campaign-movement-kind53 owns self-cast intent and AI.portable-campaign-final-kind54 owns group target planning. Original effect delivery, stacking, expiry and live binding remain pending.",
       "status": {
         "comparison": "none",
         "implementation": "partial",
@@ -11680,7 +11696,9 @@
       "tests": [
         "tests/owner-campaign-movement-test.cpp",
         "tests/owner-campaign-movement-original-test.c",
-        "tools/test-owner-campaign-wizard.py"
+        "tools/test-owner-campaign-wizard.py",
+        "tests/owner-campaign-final-test.cpp",
+        "tests/owner-campaign-final-original-test.c"
       ],
       "title": "Spell 82: Haste"
     },
@@ -215433,6 +215451,376 @@
         "integration": "live_observation",
         "replacement": "none"
       }
+    },
+    {
+      "id": "AI.portable-campaign-final-kind11",
+      "title": "Portable kind 11 group regional movement planner",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "No-CD vtable 0x5c59f8 at 0x438b90, 0x438c70, 0x427650, 0x439b40, 0x439b70. Random region attempts, owner sight and claim checks, resumable region search and feature scoring, winner registration and risk-gated group execution.",
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "original": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_kind11.cpp",
+        "reconstruction/creature-ai/owner_campaign_kind11.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
+      "tests": [
+        "tests/owner-campaign-final-test.cpp",
+        "tests/owner-campaign-final-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
+      "evidence": [
+        "AI.portable-campaign-final-native-20261203",
+        "AI.portable-campaign-final-original-20261203"
+      ],
+      "validation_dependencies": [
+        "reconstruction/combat/ai.hpp",
+        "reconstruction/combat/autonomy.hpp",
+        "reconstruction/combat/control.hpp",
+        "reconstruction/combat/melee.cpp",
+        "reconstruction/combat/melee.hpp",
+        "reconstruction/creature-ai/owner_campaign_area.hpp",
+        "reconstruction/creature-ai/owner_campaign_area_detail.hpp",
+        "reconstruction/creature-ai/owner_campaign_candidates.hpp",
+        "reconstruction/creature-ai/owner_campaign_group_haste.cpp",
+        "reconstruction/creature-ai/owner_campaign_group_haste.hpp",
+        "reconstruction/creature-ai/owner_campaign_lightning.cpp",
+        "reconstruction/creature-ai/owner_campaign_lightning.hpp",
+        "reconstruction/creature-ai/owner_campaign_numeric.hpp",
+        "reconstruction/creature-ai/owner_campaign_script_cast.cpp",
+        "reconstruction/creature-ai/owner_campaign_script_cast.hpp",
+        "reconstruction/creature-ai/owner_campaign_status.hpp",
+        "reconstruction/creature-ai/owner_campaign_tasks.hpp",
+        "reconstruction/creature-ai/owner_campaign_teleport.cpp",
+        "reconstruction/creature-ai/owner_campaign_teleport.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard_detail.hpp",
+        "reconstruction/creature-ai/owner_kind6_planning.hpp",
+        "reconstruction/creature-ai/owner_task_lifecycle.hpp",
+        "reconstruction/creature-ai/regional_navigation.cpp",
+        "reconstruction/creature-ai/regional_navigation.hpp",
+        "reconstruction/creature-ai/wizard_target_task.cpp",
+        "reconstruction/creature-ai/wizard_target_task.hpp",
+        "reconstruction/pathfinding/route_neighbors.hpp",
+        "reconstruction/pathfinding/route_request.hpp",
+        "reconstruction/pathfinding/route_search.cpp",
+        "reconstruction/pathfinding/route_search.hpp",
+        "tests/rts-controls-freestanding32.h",
+        "tools/original_x86.py"
+      ],
+      "remaining_gaps": [
+        "The isolated comparison pins selected paths in these method bodies and their vtable slots. Whole-image dispatch accounting remains open.",
+        "Exact original positive search continuation, lower edge and observation production, model reduction and live movement remain open."
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      }
+    },
+    {
+      "id": "AI.portable-campaign-final-kind28",
+      "title": "Portable kind 28 Teleport planner",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "No-CD vtable 0x5c565c at 0x451010, 0x4511a0, 0x451730, 0x451750. Active move-order placement, motion and distance gates, contextual danger scoring, lifetime and one-shot cast from the current order. The save slot at 0x4181c0 is return-only.",
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "original": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_teleport.cpp",
+        "reconstruction/creature-ai/owner_campaign_teleport.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
+      "tests": [
+        "tests/owner-campaign-final-test.cpp",
+        "tests/owner-campaign-final-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
+      "evidence": [
+        "AI.portable-campaign-final-native-20261203",
+        "AI.portable-campaign-final-original-20261203"
+      ],
+      "validation_dependencies": [
+        "reconstruction/combat/ai.hpp",
+        "reconstruction/combat/autonomy.hpp",
+        "reconstruction/combat/control.hpp",
+        "reconstruction/combat/melee.cpp",
+        "reconstruction/combat/melee.hpp",
+        "reconstruction/creature-ai/owner_campaign_area.hpp",
+        "reconstruction/creature-ai/owner_campaign_area_detail.hpp",
+        "reconstruction/creature-ai/owner_campaign_candidates.hpp",
+        "reconstruction/creature-ai/owner_campaign_group_haste.cpp",
+        "reconstruction/creature-ai/owner_campaign_group_haste.hpp",
+        "reconstruction/creature-ai/owner_campaign_kind11.cpp",
+        "reconstruction/creature-ai/owner_campaign_kind11.hpp",
+        "reconstruction/creature-ai/owner_campaign_lightning.cpp",
+        "reconstruction/creature-ai/owner_campaign_lightning.hpp",
+        "reconstruction/creature-ai/owner_campaign_numeric.hpp",
+        "reconstruction/creature-ai/owner_campaign_script_cast.cpp",
+        "reconstruction/creature-ai/owner_campaign_script_cast.hpp",
+        "reconstruction/creature-ai/owner_campaign_status.hpp",
+        "reconstruction/creature-ai/owner_campaign_tasks.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard_detail.hpp",
+        "reconstruction/creature-ai/owner_kind6_planning.hpp",
+        "reconstruction/creature-ai/owner_task_lifecycle.hpp",
+        "reconstruction/creature-ai/regional_navigation.cpp",
+        "reconstruction/creature-ai/regional_navigation.hpp",
+        "reconstruction/creature-ai/wizard_target_task.cpp",
+        "reconstruction/creature-ai/wizard_target_task.hpp",
+        "reconstruction/pathfinding/route_neighbors.hpp",
+        "reconstruction/pathfinding/route_request.hpp",
+        "reconstruction/pathfinding/route_search.cpp",
+        "reconstruction/pathfinding/route_search.hpp",
+        "tests/rts-controls-freestanding32.h",
+        "tools/original_x86.py"
+      ],
+      "remaining_gaps": [
+        "The isolated comparison pins selected paths in these method bodies and their vtable slots. Whole-image dispatch accounting remains open.",
+        "Full placement and danger adapters, feature reduction, spell effects and installed dispatch remain open."
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      }
+    },
+    {
+      "id": "AI.portable-campaign-final-kind37",
+      "title": "Portable kind 37 Lightning planner",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "No-CD vtable 0x5c5448 at 0x444990, 0x444b70, 0x445350, 0x445370, 0x445390. Nearby actor or hostile effect admission, reverse effect traversal then actor scan, damage scoring, saved target, lifetime and revalidated cast.",
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "original": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_lightning.cpp",
+        "reconstruction/creature-ai/owner_campaign_lightning.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
+      "tests": [
+        "tests/owner-campaign-final-test.cpp",
+        "tests/owner-campaign-final-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
+      "evidence": [
+        "AI.portable-campaign-final-native-20261203",
+        "AI.portable-campaign-final-original-20261203"
+      ],
+      "validation_dependencies": [
+        "reconstruction/combat/ai.hpp",
+        "reconstruction/combat/autonomy.hpp",
+        "reconstruction/combat/control.hpp",
+        "reconstruction/combat/melee.cpp",
+        "reconstruction/combat/melee.hpp",
+        "reconstruction/creature-ai/owner_campaign_area.hpp",
+        "reconstruction/creature-ai/owner_campaign_area_detail.hpp",
+        "reconstruction/creature-ai/owner_campaign_candidates.hpp",
+        "reconstruction/creature-ai/owner_campaign_group_haste.cpp",
+        "reconstruction/creature-ai/owner_campaign_group_haste.hpp",
+        "reconstruction/creature-ai/owner_campaign_kind11.cpp",
+        "reconstruction/creature-ai/owner_campaign_kind11.hpp",
+        "reconstruction/creature-ai/owner_campaign_numeric.hpp",
+        "reconstruction/creature-ai/owner_campaign_script_cast.cpp",
+        "reconstruction/creature-ai/owner_campaign_script_cast.hpp",
+        "reconstruction/creature-ai/owner_campaign_status.hpp",
+        "reconstruction/creature-ai/owner_campaign_tasks.hpp",
+        "reconstruction/creature-ai/owner_campaign_teleport.cpp",
+        "reconstruction/creature-ai/owner_campaign_teleport.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard_detail.hpp",
+        "reconstruction/creature-ai/owner_kind6_planning.hpp",
+        "reconstruction/creature-ai/owner_task_lifecycle.hpp",
+        "reconstruction/creature-ai/regional_navigation.cpp",
+        "reconstruction/creature-ai/regional_navigation.hpp",
+        "reconstruction/creature-ai/wizard_target_task.cpp",
+        "reconstruction/creature-ai/wizard_target_task.hpp",
+        "reconstruction/pathfinding/route_neighbors.hpp",
+        "reconstruction/pathfinding/route_request.hpp",
+        "reconstruction/pathfinding/route_search.cpp",
+        "reconstruction/pathfinding/route_search.hpp",
+        "tests/rts-controls-freestanding32.h",
+        "tools/original_x86.py"
+      ],
+      "remaining_gaps": [
+        "The isolated comparison pins selected paths in these method bodies and their vtable slots. Whole-image dispatch accounting remains open.",
+        "Effect lists, spell damage and resistance, full feature reduction and installed dispatch remain open."
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      }
+    },
+    {
+      "id": "AI.portable-campaign-final-kind54",
+      "title": "Portable kind 54 group Haste planner",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "No-CD vtable 0x5c5838 at 0x45d980, 0x45db60, 0x45df20, 0x45e1e0, 0x45e2c0. Group selection and direction features, ordered winner queue, propagation or height lifetime, target retry and cooldown.",
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "original": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_group_haste.cpp",
+        "reconstruction/creature-ai/owner_campaign_group_haste.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
+      "tests": [
+        "tests/owner-campaign-final-test.cpp",
+        "tests/owner-campaign-final-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
+      "evidence": [
+        "AI.portable-campaign-final-native-20261203",
+        "AI.portable-campaign-final-original-20261203"
+      ],
+      "validation_dependencies": [
+        "reconstruction/combat/ai.hpp",
+        "reconstruction/combat/autonomy.hpp",
+        "reconstruction/combat/control.hpp",
+        "reconstruction/combat/melee.cpp",
+        "reconstruction/combat/melee.hpp",
+        "reconstruction/creature-ai/owner_campaign_area.hpp",
+        "reconstruction/creature-ai/owner_campaign_area_detail.hpp",
+        "reconstruction/creature-ai/owner_campaign_candidates.hpp",
+        "reconstruction/creature-ai/owner_campaign_kind11.cpp",
+        "reconstruction/creature-ai/owner_campaign_kind11.hpp",
+        "reconstruction/creature-ai/owner_campaign_lightning.cpp",
+        "reconstruction/creature-ai/owner_campaign_lightning.hpp",
+        "reconstruction/creature-ai/owner_campaign_numeric.hpp",
+        "reconstruction/creature-ai/owner_campaign_script_cast.cpp",
+        "reconstruction/creature-ai/owner_campaign_script_cast.hpp",
+        "reconstruction/creature-ai/owner_campaign_status.hpp",
+        "reconstruction/creature-ai/owner_campaign_tasks.hpp",
+        "reconstruction/creature-ai/owner_campaign_teleport.cpp",
+        "reconstruction/creature-ai/owner_campaign_teleport.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard_detail.hpp",
+        "reconstruction/creature-ai/owner_kind6_planning.hpp",
+        "reconstruction/creature-ai/owner_task_lifecycle.hpp",
+        "reconstruction/creature-ai/regional_navigation.cpp",
+        "reconstruction/creature-ai/regional_navigation.hpp",
+        "reconstruction/creature-ai/wizard_target_task.cpp",
+        "reconstruction/creature-ai/wizard_target_task.hpp",
+        "reconstruction/pathfinding/route_neighbors.hpp",
+        "reconstruction/pathfinding/route_request.hpp",
+        "reconstruction/pathfinding/route_search.cpp",
+        "reconstruction/pathfinding/route_search.hpp",
+        "tests/rts-controls-freestanding32.h",
+        "tools/original_x86.py"
+      ],
+      "remaining_gaps": [
+        "The isolated comparison pins selected paths in these method bodies and their vtable slots. Whole-image dispatch accounting remains open.",
+        "Original propagation-mode timings, effect stacking and expiry, population sources and installed dispatch remain open."
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      }
+    },
+    {
+      "id": "AI.portable-campaign-final-kind58",
+      "title": "Portable kind 58 script-requested casting planner",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "No-CD vtable 0x5c549c at 0x446820, 0x4468a0, 0x446f60, 0x446f80, 0x447070. Script state, caster binding, priority, placement and spell knowledge, distinct ground and self-write ordering, lifetime and cast completion.",
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "original": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_script_cast.cpp",
+        "reconstruction/creature-ai/owner_campaign_script_cast.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
+      "tests": [
+        "tests/owner-campaign-final-test.cpp",
+        "tests/owner-campaign-final-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
+      "evidence": [
+        "AI.portable-campaign-final-native-20261203",
+        "AI.portable-campaign-final-original-20261203"
+      ],
+      "validation_dependencies": [
+        "reconstruction/combat/ai.hpp",
+        "reconstruction/combat/autonomy.hpp",
+        "reconstruction/combat/control.hpp",
+        "reconstruction/combat/melee.cpp",
+        "reconstruction/combat/melee.hpp",
+        "reconstruction/creature-ai/owner_campaign_area.hpp",
+        "reconstruction/creature-ai/owner_campaign_area_detail.hpp",
+        "reconstruction/creature-ai/owner_campaign_candidates.hpp",
+        "reconstruction/creature-ai/owner_campaign_group_haste.cpp",
+        "reconstruction/creature-ai/owner_campaign_group_haste.hpp",
+        "reconstruction/creature-ai/owner_campaign_kind11.cpp",
+        "reconstruction/creature-ai/owner_campaign_kind11.hpp",
+        "reconstruction/creature-ai/owner_campaign_lightning.cpp",
+        "reconstruction/creature-ai/owner_campaign_lightning.hpp",
+        "reconstruction/creature-ai/owner_campaign_numeric.hpp",
+        "reconstruction/creature-ai/owner_campaign_status.hpp",
+        "reconstruction/creature-ai/owner_campaign_tasks.hpp",
+        "reconstruction/creature-ai/owner_campaign_teleport.cpp",
+        "reconstruction/creature-ai/owner_campaign_teleport.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard_detail.hpp",
+        "reconstruction/creature-ai/owner_kind6_planning.hpp",
+        "reconstruction/creature-ai/owner_task_lifecycle.hpp",
+        "reconstruction/creature-ai/regional_navigation.cpp",
+        "reconstruction/creature-ai/regional_navigation.hpp",
+        "reconstruction/creature-ai/wizard_target_task.cpp",
+        "reconstruction/creature-ai/wizard_target_task.hpp",
+        "reconstruction/pathfinding/route_neighbors.hpp",
+        "reconstruction/pathfinding/route_request.hpp",
+        "reconstruction/pathfinding/route_search.cpp",
+        "reconstruction/pathfinding/route_search.hpp",
+        "tests/rts-controls-freestanding32.h",
+        "tools/original_x86.py"
+      ],
+      "remaining_gaps": [
+        "The isolated comparison pins selected paths in these method bodies and their vtable slots. Whole-image dispatch accounting remains open.",
+        "Full script interpreter and placement helpers, runtime spell effects and live dispatch remain open."
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -215444,14 +215832,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-5632c8f698c2b889443f20a977dd92748d8db981ecd47cc1bdffa412b84ea68c.json",
-    "sha256": "5632c8f698c2b889443f20a977dd92748d8db981ecd47cc1bdffa412b84ea68c"
+    "path": "research/runtime/coverage/evidence-dependencies-32d0e009d4f5f67823ff0f019cb2a4fa2ae9905eb5b9a59b263c34124b5171f4.json",
+    "sha256": "32d0e009d4f5f67823ff0f019cb2a4fa2ae9905eb5b9a59b263c34124b5171f4"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-bdf25cc011ecd7b77792d6d78841f1bebac669fdc492076c0e18b10d09202a35.json",
-    "sha256": "bdf25cc011ecd7b77792d6d78841f1bebac669fdc492076c0e18b10d09202a35"
+    "path": "research/runtime/coverage/source-index-dfb6cb6aab985e69e34a4df912f76d24c08b9e10136dd4e179ef15c10294cbfe.json",
+    "sha256": "dfb6cb6aab985e69e34a4df912f76d24c08b9e10136dd4e179ef15c10294cbfe"
   },
   "dispatch_tables": [
     {
@@ -512981,6 +513369,85 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "AI.portable-campaign-final-native-20261203",
+      "kind": "native_integration",
+      "record": "research/runtime/portable-campaign-final-recheck-20261203.json",
+      "sha256": "a04d1d23b3256a35fb3fe142b72d73c2908861dfd6fbfaa9ea529242de569e43",
+      "sources_pointer": "/sources",
+      "scope": "Portable readiness, contextual scoring, saved target state, regional budget continuation, group queue retry, script slot ordering and issued commands through supplied World services.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/native_checks",
+          "equals": 282
+        }
+      ]
+    },
+    {
+      "id": "AI.portable-campaign-final-original-20261203",
+      "kind": "isolated_original",
+      "record": "research/runtime/portable-campaign-final-recheck-20261203.json",
+      "sha256": "a04d1d23b3256a35fb3fe142b72d73c2908861dfd6fbfaa9ea529242de569e43",
+      "sources_pointer": "/sources",
+      "scope": "Twenty-four pinned No-CD method bodies and five vtables. Original placement and move order, actor and effect gates, group queue retry, request completion, regional sight rejection and installed movement. Lower observation, model and command endpoints use fixtures.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_checks",
+          "equals": 360
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/original_executed",
+          "equals": [
+            "0x438b90",
+            "0x438c70",
+            "0x427650",
+            "0x439b40",
+            "0x439b70",
+            "0x451010",
+            "0x4511a0",
+            "0x451730",
+            "0x451750",
+            "0x444990",
+            "0x444b70",
+            "0x445350",
+            "0x445370",
+            "0x445390",
+            "0x45d980",
+            "0x45db60",
+            "0x45df20",
+            "0x45e1e0",
+            "0x45e2c0",
+            "0x446820",
+            "0x4468a0",
+            "0x446f60",
+            "0x446f80",
+            "0x447070"
+          ]
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256"
     }
   ],
   "evidence_applicability": [

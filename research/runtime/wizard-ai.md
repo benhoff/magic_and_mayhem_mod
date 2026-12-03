@@ -795,6 +795,37 @@ search, feature reduction and spell effects use supplied services. Factory
 and live dispatch binding and in-game outcomes remain open.
 [Paired fixture](portable-campaign-summoning-check-20261202.json)
 
+## Portable regional movement and final spell evaluators
+
+The final C++17 batch covers 24 task methods across the following No-CD
+vtables. Callers supply typed observations, World queries, model scoring
+and command delivery.
+
+| Kind | Vtable | Task | Recovered decisions |
+| --- | --- | --- | --- |
+| 11 | `0x5c59f8` | Group regional movement | Five random region attempts, friendly sight and claim checks, per-member search continuation, risk aggregation and installed movement. |
+| 28 | `0x5c565c` | Teleport, spell 55 | Move-order placement, mode and distance gates, danger features and one cast from the live move order. Four substantive slots and a shared return-only save slot. |
+| 37 | `0x5c5448` | Lightning, spell 72 | Reverse effect scan, actor damage and wizard priority, distinct installed target forms and one-shot delivery. |
+| 54 | `0x5c5838` | Group Haste, spell 82 | Source and move-order scoring, save-time queue rebuild, refused casts retried at the tail and ten-tick cooldown. |
+| 58 | `0x5c549c` | Script-requested casting | Request binding, conditions and placement, known-spell scan, optional mana funding, completion and previous-order restoration. |
+
+The group Haste candidate filters restricted members while save rebuilds
+the queue using activity, health, owner and existing Haste. The script
+ground candidate updates installed target and stand fields before the
+separate save callback copies the pending fields. The native fixture
+checks both field updates and the save overwrite, matching their order in
+the original fixture.
+
+The native fixture exercises budget suspension and resumed kind 11 route
+scoring through typed edge expansion. The original fixture checks region
+deadline and sight rejection, winner copy, lifetime, risk stop and movement
+handoff. It also covers Teleport placement and live order execution,
+Lightning actor and effect gates, group Haste queue retry and cooldown,
+and script request completion. Whole-image dispatch, stock World service
+bindings, installed gameplay and live replacement remain open.
+[Paired fixture](portable-campaign-final-recheck-20261203.json)
+[Method catalog](portable-campaign-task-methods.md)
+
 ## Native decision-to-effect admission (NS87)
 
 `native-encounter run-wizards INSTALL 0 0 32 32 SEED TICKS NEW.snapshot`
