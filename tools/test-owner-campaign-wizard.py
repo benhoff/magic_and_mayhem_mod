@@ -105,6 +105,21 @@ ENTANGLING_RANGES = {
     0x44f140: 0x44f393,
 }
 
+SCOUT_RAISE_RANGES = {
+    0x4534a0: 0x453743, 0x453750: 0x453efe, 0x453f00: 0x453f18,
+    0x453f20: 0x454005, 0x454010: 0x45424c,
+    0x449020: 0x44930c, 0x449310: 0x449c03, 0x449c10: 0x449c28,
+    0x449c30: 0x449d15, 0x449d20: 0x44a099,
+}
+
+SCOUT_RAISE_SUPPORT = {
+    0x40e2c0: 0x40e2cd, 0x40e8d0: 0x40e8dd, 0x40eec0: 0x40eecd,
+    0x40e650: 0x40e672, 0x412ab0: 0x412aba, 0x4132e0: 0x413302,
+    0x414880: 0x414883, 0x419920: 0x419984, 0x40a6b0: 0x40a704,
+    0x40e4e0: 0x40e50d, 0x40eb70: 0x40eb9d, 0x4623c0: 0x4623d3, 0x4623e0: 0x4623e3,
+    0x5c5bfc: 0x5c5c10, 0x5c56cc: 0x5c56e8, 0x5c54f0: 0x5c550c,
+}
+
 ACTOR_UTILITY_RANGES = {
     0x452aa0: 0x452b95, 0x452ba0: 0x453134, 0x453140: 0x453158,
     0x453160: 0x453282, 0x453290: 0x45349e,
@@ -198,6 +213,8 @@ def main():
                          help='Compare Gooey Blob and Tangle Vine')
     choices.add_argument('--actor-utility', dest='family', action='store_const', const='actor-utility',
                          help='Compare Lure and Illusion')
+    choices.add_argument('--scout-raise', dest='family', action='store_const', const='scout-raise',
+                         help='Compare Spying Eye and Raise Dead')
     parser.set_defaults(family='wizard')
     parser.add_argument('--original-root', type=Path, default=ROOT)
     parser.add_argument('--output', type=Path, required=True)
@@ -349,6 +366,12 @@ def main():
             'owner_campaign_elevation.hpp', 'owner_campaign_status.hpp', 'owner_campaign_area.hpp',
             'owner_campaign_area_detail.hpp', '../pathfinding/route_search.cpp',
             '../pathfinding/route_search.hpp', '../pathfinding/route_request.hpp', 'wizard_projectile_task.hpp')),
+        'scout-raise': (SCOUT_RAISE_RANGES, STATUS_SUPPORT | SCOUT_RAISE_SUPPORT,
+                        ('owner_campaign_scout_raise.cpp', 'owner_campaign_scout_raise.hpp',
+                         'owner_campaign_area.hpp', 'owner_campaign_area_detail.hpp',
+                         'owner_campaign_status.hpp', 'wizard_projectile_task.hpp',
+                         '../pathfinding/route_search.cpp', '../pathfinding/route_search.hpp',
+                         '../pathfinding/route_request.hpp')),
         'wizard': (RANGES, SUPPORT,
                    ('owner_campaign_wizard.cpp', 'wizard_projectile_task.cpp', 'wizard_projectile_task.hpp')),
         'status': (STATUS_RANGES, STATUS_SUPPORT,

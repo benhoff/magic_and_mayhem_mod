@@ -9699,11 +9699,17 @@
       "confidence": "provisional",
       "documents": [
         "research/runtime/spell-dispatch-inventory.md",
-        "research/runtime/creature-ai-combat-spells.md"
+        "research/runtime/creature-ai-combat-spells.md",
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md"
       ],
       "evidence": [],
       "id": "SP.022",
-      "implementation": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_scout_raise.cpp",
+        "reconstruction/creature-ai/owner_campaign_scout_raise.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
       "kind": "recovered",
       "original": [
         {
@@ -9712,16 +9718,20 @@
           "scope": "Selected entry/helper only; whole function and its callers are not implied."
         }
       ],
-      "scope": "Summon admission path; full placement/creation pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "scope": "Existing summon admission path. Full placement and creation remain pending. The portable campaign evaluator for spell 22 covers the five slots of AI.portable-campaign-scout-raise-kind16. Cast and effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation.",
       "status": {
         "comparison": "none",
-        "implementation": "none",
+        "implementation": "partial",
         "integration": "none",
         "replacement": "none",
         "understanding": "partial"
       },
       "subsystem": "spell_dispatch",
-      "tests": [],
+      "tests": [
+        "tests/owner-campaign-scout-raise-test.cpp",
+        "tests/owner-campaign-scout-raise-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
       "title": "Spell 22: Spying Eye"
     },
     {
@@ -10603,11 +10613,17 @@
       "confidence": "provisional",
       "documents": [
         "research/runtime/spell-dispatch-inventory.md",
-        "research/runtime/creature-ai-combat-spells.md"
+        "research/runtime/creature-ai-combat-spells.md",
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md"
       ],
       "evidence": [],
       "id": "SP.052",
-      "implementation": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_scout_raise.cpp",
+        "reconstruction/creature-ai/owner_campaign_scout_raise.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
       "kind": "recovered",
       "original": [
         {
@@ -10616,16 +10632,20 @@
           "scope": "Selected entry/helper only; whole function and its callers are not implied."
         }
       ],
-      "scope": "Pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "scope": "The portable campaign evaluator for spell 52 covers the five slots of AI.portable-campaign-scout-raise-kind26. Cast and effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation.",
       "status": {
         "comparison": "none",
-        "implementation": "none",
+        "implementation": "partial",
         "integration": "none",
         "replacement": "none",
         "understanding": "partial"
       },
       "subsystem": "spell_dispatch",
-      "tests": [],
+      "tests": [
+        "tests/owner-campaign-scout-raise-test.cpp",
+        "tests/owner-campaign-scout-raise-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
       "title": "Spell 52: Raise Dead"
     },
     {
@@ -215222,6 +215242,126 @@
         "integration": "none",
         "replacement": "none"
       }
+    },
+    {
+      "id": "AI.portable-campaign-scout-raise-kind16",
+      "title": "Portable kind 16 Spying Eye planner",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "No-CD 0x5c56cc at 0x4534a0, 0x453750, 0x453f00, 0x453f20, 0x454010. Capacity, owned population and sight admission, wrapped column traversal, upper placement, cast probe budget and sight-based score. Saved winner, movement lifetime and one-shot cast with previous order restoration.",
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "original": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_scout_raise.cpp",
+        "reconstruction/creature-ai/owner_campaign_scout_raise.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
+      "tests": [
+        "tests/owner-campaign-scout-raise-test.cpp",
+        "tests/owner-campaign-scout-raise-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
+      "evidence": [
+        "AI.portable-campaign-scout-raise-native-20261202",
+        "AI.portable-campaign-scout-raise-original-20261202"
+      ],
+      "validation_dependencies": [
+        "reconstruction/combat/ai.hpp",
+        "reconstruction/combat/autonomy.hpp",
+        "reconstruction/combat/control.hpp",
+        "reconstruction/combat/melee.hpp",
+        "reconstruction/creature-ai/owner_campaign_area.hpp",
+        "reconstruction/creature-ai/owner_campaign_area_detail.hpp",
+        "reconstruction/creature-ai/owner_campaign_numeric.hpp",
+        "reconstruction/creature-ai/owner_campaign_status.hpp",
+        "reconstruction/creature-ai/owner_campaign_tasks.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard_detail.hpp",
+        "reconstruction/creature-ai/wizard_projectile_task.hpp",
+        "reconstruction/creature-ai/wizard_target_task.cpp",
+        "reconstruction/creature-ai/wizard_target_task.hpp",
+        "reconstruction/pathfinding/route_request.hpp",
+        "reconstruction/pathfinding/route_search.cpp",
+        "reconstruction/pathfinding/route_search.hpp",
+        "tests/rts-controls-freestanding32.h",
+        "tools/original_x86.py"
+      ],
+      "remaining_gaps": [
+        "The isolated comparison pins the five method bodies and vtable slots. Whole-image inventory and formal dispatch coverage remain open.",
+        "Spying Eye factories, observation production, lower terrain, visibility and stand services, full scoring, spell effects and live dispatch binding remain open."
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      }
+    },
+    {
+      "id": "AI.portable-campaign-scout-raise-kind26",
+      "title": "Portable kind 26 Raise Dead planner",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "No-CD 0x5c54f0 at 0x449020, 0x449310, 0x449c10, 0x449c30, 0x449d20. Capacity, reverse corpse traversal, terrain fallback, resumable stand search, random terrain profile and target revalidation. Saved winner, movement lifetime and one-shot cast with previous order restoration.",
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "original": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_scout_raise.cpp",
+        "reconstruction/creature-ai/owner_campaign_scout_raise.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
+      "tests": [
+        "tests/owner-campaign-scout-raise-test.cpp",
+        "tests/owner-campaign-scout-raise-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
+      "evidence": [
+        "AI.portable-campaign-scout-raise-native-20261202",
+        "AI.portable-campaign-scout-raise-original-20261202"
+      ],
+      "validation_dependencies": [
+        "reconstruction/combat/ai.hpp",
+        "reconstruction/combat/autonomy.hpp",
+        "reconstruction/combat/control.hpp",
+        "reconstruction/combat/melee.hpp",
+        "reconstruction/creature-ai/owner_campaign_area.hpp",
+        "reconstruction/creature-ai/owner_campaign_area_detail.hpp",
+        "reconstruction/creature-ai/owner_campaign_numeric.hpp",
+        "reconstruction/creature-ai/owner_campaign_status.hpp",
+        "reconstruction/creature-ai/owner_campaign_tasks.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard_detail.hpp",
+        "reconstruction/creature-ai/wizard_projectile_task.hpp",
+        "reconstruction/creature-ai/wizard_target_task.cpp",
+        "reconstruction/creature-ai/wizard_target_task.hpp",
+        "reconstruction/pathfinding/route_request.hpp",
+        "reconstruction/pathfinding/route_search.cpp",
+        "reconstruction/pathfinding/route_search.hpp",
+        "tests/rts-controls-freestanding32.h",
+        "tools/original_x86.py"
+      ],
+      "remaining_gaps": [
+        "The isolated comparison pins the five method bodies and vtable slots. Whole-image inventory and formal dispatch coverage remain open.",
+        "Raise Dead factories, observation production, lower terrain, visibility and stand services, full scoring, spell effects and live dispatch binding remain open."
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -215233,14 +215373,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-a663f20b9c81b44ded1ff6218a92ba364d7c0211807aa0312cb52dfd9259407b.json",
-    "sha256": "a663f20b9c81b44ded1ff6218a92ba364d7c0211807aa0312cb52dfd9259407b"
+    "path": "research/runtime/coverage/evidence-dependencies-4a18d9997c86a6132d0429e3be982815c8ee0930c86f1ea2d72b9befe6b8fec0.json",
+    "sha256": "4a18d9997c86a6132d0429e3be982815c8ee0930c86f1ea2d72b9befe6b8fec0"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-c153f7b4998b76af9578a24124436c918de1726a1063ca062d6f093859046d7e.json",
-    "sha256": "c153f7b4998b76af9578a24124436c918de1726a1063ca062d6f093859046d7e"
+    "path": "research/runtime/coverage/source-index-bf9bee7841b81bccbc5e650f90f9dd598f020ac49db89aaec3892ed0afd9e4df.json",
+    "sha256": "bf9bee7841b81bccbc5e650f90f9dd598f020ac49db89aaec3892ed0afd9e4df"
   },
   "dispatch_tables": [
     {
@@ -512641,6 +512781,71 @@
             "0x462090",
             "0x4620b0",
             "0x4621a0"
+          ]
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256"
+    },
+    {
+      "id": "AI.portable-campaign-scout-raise-native-20261202",
+      "kind": "native_integration",
+      "record": "research/runtime/portable-campaign-summoning-check-20261202.json",
+      "sha256": "806b4103d0653337b348f302e65b45e9a4afa79cc2cac7714b4d8a985a049565",
+      "sources_pointer": "/sources",
+      "scope": "Native Spying Eye and Raise Dead readiness, wrapped range, column and corpse/terrain traversal, budget continuation, feature order, lifetime, cast admission and order restoration through supplied World services.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/native_checks",
+          "equals": 198
+        }
+      ]
+    },
+    {
+      "id": "AI.portable-campaign-scout-raise-original-20261202",
+      "kind": "isolated_original",
+      "record": "research/runtime/portable-campaign-summoning-check-20261202.json",
+      "sha256": "806b4103d0653337b348f302e65b45e9a4afa79cc2cac7714b4d8a985a049565",
+      "sources_pointer": "/sources",
+      "scope": "Ten pinned No-CD Spying Eye and Raise Dead entry bodies and both vtables. Original range, upper column traversal, budget yield and resume, corpse and terrain scoring, movement lifetime and cast handoff. Lower observations, terrain and sight queries, stand search, feature reduction and spell delivery use supplied fixtures.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/original_checks",
+          "equals": 309
+        },
+        {
+          "pointer": "/original_executed",
+          "equals": [
+            "0x4534a0",
+            "0x453750",
+            "0x453f00",
+            "0x453f20",
+            "0x454010",
+            "0x449020",
+            "0x449310",
+            "0x449c10",
+            "0x449c30",
+            "0x449d20"
           ]
         }
       ],

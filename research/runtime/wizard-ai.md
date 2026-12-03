@@ -764,6 +764,37 @@ and World effects use supplied services. Factory and live dispatch
 binding and in-game outcomes remain open.
 [Paired fixture](portable-campaign-utility-check-20261202.json)
 
+## Portable Spying Eye and Raise Dead evaluators
+
+The No-CD vtables at `0x5c56cc` and `0x5c54f0` identify Spying Eye
+(spell 22, kind 16) and Raise Dead (spell 52, kind 26). Each has five
+portable C++17 methods covering preparation, candidate evaluation,
+winner storage, lifetime installation and execution.
+
+Spying Eye checks creature capacity, the owned population and sight lines
+to observed opponents. It traverses the column range across the map seam
+and resumes the current column when the budget expires before cast
+admission. It checks upper placements above a solid run, compares sight
+lines to existing Eyes and applies the original height and terrain terms.
+The accepted cast probe consumes two budget units.
+
+Raise Dead visits observed corpses in reverse order and filters activity,
+health, creature profile, owner relation, range and placement. It preserves
+the cast-position search state on a budget pause. After the corpse list it
+can inspect up to 100 terrain entries and choose a prospective creature
+profile from the original three-way random mapping. Both branches debit
+one budget unit per accepted candidate. Execution rechecks the target at
+the saved stand and restores the prior order after issuing the cast.
+
+The paired fixture passed 198 native checks and 309 isolated
+No-CD checks across all ten bodies and both vtables. The original fixture
+exercises the wrapped distance predicate, column scan and upper placement,
+budget pause and resume, corpse and terrain scoring, lifetime and cast
+handoff. Observation production, terrain and sight queries, lower stand
+search, feature reduction and spell effects use supplied services. Factory
+and live dispatch binding and in-game outcomes remain open.
+[Paired fixture](portable-campaign-summoning-check-20261202.json)
+
 ## Native decision-to-effect admission (NS87)
 
 `native-encounter run-wizards INSTALL 0 0 32 32 SEED TICKS NEW.snapshot`

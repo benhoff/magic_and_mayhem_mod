@@ -1,6 +1,6 @@
 # Portable campaign planner task methods
 
-The C++17 library `mnm-original-creature-ai` exposes two hundred thirty methods from the
+The C++17 library `mnm-original-creature-ai` exposes two hundred forty methods from the
 No-CD planner as typed functions over logical IDs, coordinates, feature
 vectors and caller-supplied World services.
 
@@ -28,7 +28,8 @@ The [initial comparison](portable-campaign-task-check-20261201.json) and
 [Fire and Super Fireball comparison](portable-campaign-fire-spells-check-20261202.json),
 [Sloth and Tornado comparison](portable-campaign-sloth-tornado-check-20261202.json),
 [Gooey Blob and Tangle Vine comparison](portable-campaign-entangling-check-20261202.json),
-and [Lure and Illusion comparison](portable-campaign-utility-check-20261202.json)
+[Lure and Illusion comparison](portable-campaign-utility-check-20261202.json),
+and [Spying Eye and Raise Dead comparison](portable-campaign-summoning-check-20261202.json)
 pin the entry bytes and reviewed body ranges. The current whole-image inventory
 payload is unavailable locally. These are static component mappings.
 
@@ -264,6 +265,16 @@ payload is unavailable locally. These are static component mappings.
 | 57 | Save Illusion winner | `0x462090` | Save target, stand and travel time. |
 | 57 | Install Illusion lifetime | `0x4620b0` | Capture the order, move to the stand and add 30 ticks to the readiness or movement time. |
 | 57 | Execute Illusion | `0x4621a0` | Recheck target activity and health, issue one cast and restore the previous order. |
+| 16 | Prepare Spying Eye | `0x4534a0` | Check creature capacity, the owned population and sight lines to observed opponents before selecting a column range. |
+| 16 | Next Spying Eye candidate | `0x453750` | Scan wrapped columns, check base and upper placements and score the chosen cell. |
+| 16 | Save Spying Eye winner | `0x453f00` | Save the aim, cast stand and travel time. |
+| 16 | Install Spying Eye lifetime | `0x453f20` | Save the order, move to the stand and add 30 ticks to the readiness or movement time. |
+| 16 | Execute Spying Eye | `0x454010` | Check readiness and the saved stand, issue one terrain-adjusted cast and restore the previous order. |
+| 26 | Prepare Raise Dead | `0x449020` | Check capacity, gather corpse observations or admit terrain fallback, and score the owner population. |
+| 26 | Next Raise Dead candidate | `0x449310` | Resume corpse or terrain stand search and score the prospective creature profile. |
+| 26 | Save Raise Dead winner | `0x449c10` | Save the corpse or terrain aim, cast stand and travel time. |
+| 26 | Install Raise Dead lifetime | `0x449c30` | Save the order, move to the stand and add 30 ticks to the readiness or movement time. |
+| 26 | Execute Raise Dead | `0x449d20` | Recheck the corpse or terrain aim at the saved stand, cast once and restore the previous order. |
 
 ## Service boundaries
 
@@ -576,4 +587,13 @@ World fixtures.
 python3 -B tools/test-owner-campaign-wizard.py --actor-utility --original-root /path/to/main-checkout \
   --output working/campaign-utility-comparison \
   --report research/runtime/campaign-utility-comparison-local.json
+```
+
+The Spying Eye and Raise Dead comparison uses the pinned No-CD executable
+and isolated World fixtures.
+
+```sh
+python3 -B tools/test-owner-campaign-wizard.py --scout-raise --original-root /path/to/main-checkout \
+  --output working/campaign-summoning-comparison \
+  --report research/runtime/campaign-summoning-comparison-local.json
 ```

@@ -39785,3 +39785,18 @@ batch. The isolated No-CD fixture passed 309 checks across both
 vtables and all ten original bodies. World service bindings and live
 spell outcomes remain open.
 [Method mappings and validation scope](wizard-ai.md#portable-lure-and-illusion-evaluators)
+
+### Portable Spying Eye and Raise Dead campaign planner methods
+
+Five C++17 methods each for Spying Eye (kind 16) and Raise Dead
+(kind 26) bring the catalog to 240. Spying Eye preserves the wrapped
+column scan, upper placement and sight-based scoring. Raise Dead
+preserves its corpse and terrain candidates, stand search continuation
+and target revalidation. Both install a 30-tick lifetime margin and
+restore the prior order after delivery.
+
+All 24 native suites passed 6,855 checks, including 198 for this
+batch. The isolated No-CD fixture passed 309 checks across both
+vtables and all ten original bodies. Factory and World service bindings
+and in-game spell outcomes remain open.
+[Method mappings and validation scope](wizard-ai.md#portable-spying-eye-and-raise-dead-evaluators)
