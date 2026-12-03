@@ -1,6 +1,6 @@
 # Portable campaign planner task methods
 
-The C++17 library `mnm-original-creature-ai` exposes two hundred ten methods from the
+The C++17 library `mnm-original-creature-ai` exposes two hundred twenty methods from the
 No-CD planner as typed functions over logical IDs, coordinates, feature
 vectors and caller-supplied World services.
 
@@ -26,7 +26,8 @@ The [initial comparison](portable-campaign-task-check-20261201.json) and
 [Fireball and Chain Lightning comparison](portable-campaign-bolts-check-20261202.json),
 [Pestilence and Judgement comparison](portable-campaign-area-damage-check-20261202.json),
 [Fire and Super Fireball comparison](portable-campaign-fire-spells-check-20261202.json),
-and [Sloth and Tornado comparison](portable-campaign-sloth-tornado-check-20261202.json)
+[Sloth and Tornado comparison](portable-campaign-sloth-tornado-check-20261202.json),
+and [Gooey Blob and Tangle Vine comparison](portable-campaign-entangling-check-20261202.json)
 pin the entry bytes and reviewed body ranges. The current whole-image inventory
 payload is unavailable locally. These are static component mappings.
 
@@ -242,6 +243,16 @@ payload is unavailable locally. These are static component mappings.
 | 40 | Save Tornado winner | `0x45c730` | Save the aim, stand and travel time. |
 | 40 | Install Tornado lifetime | `0x45c750` | Save the order, move to the stand and add 60 ticks to readiness or movement time. |
 | 40 | Execute Tornado | `0x45c840` | Cast once at the terrain-adjusted saved aim and restore the previous order. |
+| 17 | Prepare Gooey Blob | `0x443800` | Derive the effect radius and acquire regional opponent groups for a ready singleton wizard. |
+| 17 | Next Gooey Blob candidate | `0x443900` | Probe from the nearest group member toward the caster, check safety and existing effects, and resume either the approach aim or the group-center aim. |
+| 17 | Save Gooey Blob winner | `0x4445a0` | Save aim, stand and travel time. |
+| 17 | Install Gooey Blob lifetime | `0x4445c0` | Save the order, move to the stand and add 50 ticks to readiness or movement time. |
+| 17 | Execute Gooey Blob | `0x4446b0` | Check the stand first, then attempt one cast at an occupying actor or the ground and restore the previous order. |
+| 19 | Prepare Tangle Vine | `0x44e4d0` | Derive the effect radius, check caster pressure and acquire regional opponent groups. |
+| 19 | Next Tangle Vine candidate | `0x44e5e0` | Resume the approach and stand searches, apply spacing against existing vines when appropriate, and score the observation group and the owner's context. |
+| 19 | Save Tangle Vine winner | `0x44f030` | Save aim, stand and travel time. |
+| 19 | Install Tangle Vine lifetime | `0x44f050` | Save the order, move to the stand and add 12 ticks to readiness or movement time. |
+| 19 | Execute Tangle Vine | `0x44f140` | Retire under caster pressure or issue one ground cast after readiness, mana and stand checks, then restore the previous order. |
 
 ## Service boundaries
 
@@ -538,4 +549,11 @@ python3 -B tools/test-owner-campaign-wizard.py --fire-spells --original-root /pa
 python3 -B tools/test-owner-campaign-wizard.py --ground-effects --original-root /path/to/main-checkout \
   --output working/campaign-ground-effects-comparison \
   --report research/runtime/campaign-ground-effects-comparison-local.json
+```
+
+
+```sh
+python3 -B tools/test-owner-campaign-wizard.py --entangling --original-root /path/to/main-checkout \
+  --output working/campaign-entangling-comparison \
+  --report research/runtime/campaign-entangling-comparison-local.json
 ```

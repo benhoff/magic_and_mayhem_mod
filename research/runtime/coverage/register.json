@@ -9982,11 +9982,15 @@
       "confidence": "provisional",
       "documents": [
         "research/runtime/spell-dispatch-inventory.md",
-        "research/runtime/creature-ai-combat-spells.md"
+        "research/runtime/creature-ai-combat-spells.md",
+        "research/runtime/portable-campaign-task-methods.md"
       ],
       "evidence": [],
       "id": "SP.033",
-      "implementation": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_entangling.cpp",
+        "reconstruction/creature-ai/owner_campaign_entangling.hpp"
+      ],
       "kind": "recovered",
       "original": [
         {
@@ -9995,16 +9999,19 @@
           "scope": "Selected entry/helper only; whole function and its callers are not implied."
         }
       ],
-      "scope": "Pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "scope": "The portable campaign evaluator for spell 33 covers the five slots of AI.portable-campaign-entangling-kind17. Cast and effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation.",
       "status": {
         "comparison": "none",
-        "implementation": "none",
+        "implementation": "partial",
         "integration": "none",
         "replacement": "none",
         "understanding": "partial"
       },
       "subsystem": "spell_dispatch",
-      "tests": [],
+      "tests": [
+        "tests/owner-campaign-entangling-test.cpp",
+        "tests/owner-campaign-entangling-original-test.c"
+      ],
       "title": "Spell 33: Gooey Blob"
     },
     {
@@ -10050,11 +10057,15 @@
       "confidence": "provisional",
       "documents": [
         "research/runtime/spell-dispatch-inventory.md",
-        "research/runtime/creature-ai-combat-spells.md"
+        "research/runtime/creature-ai-combat-spells.md",
+        "research/runtime/portable-campaign-task-methods.md"
       ],
       "evidence": [],
       "id": "SP.035",
-      "implementation": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_entangling.cpp",
+        "reconstruction/creature-ai/owner_campaign_entangling.hpp"
+      ],
       "kind": "recovered",
       "original": [
         {
@@ -10063,16 +10074,19 @@
           "scope": "Selected entry/helper only; whole function and its callers are not implied."
         }
       ],
-      "scope": "Pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "scope": "The portable campaign evaluator for spell 35 covers the five slots of AI.portable-campaign-entangling-kind19. Cast and effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation.",
       "status": {
         "comparison": "none",
-        "implementation": "none",
+        "implementation": "partial",
         "integration": "none",
         "replacement": "none",
         "understanding": "partial"
       },
       "subsystem": "spell_dispatch",
-      "tests": [],
+      "tests": [
+        "tests/owner-campaign-entangling-test.cpp",
+        "tests/owner-campaign-entangling-original-test.c"
+      ],
       "title": "Spell 35: Tangle Vine"
     },
     {
@@ -214883,6 +214897,124 @@
         "integration": "none",
         "replacement": "none"
       }
+    },
+    {
+      "id": "AI.portable-campaign-entangling-kind17",
+      "title": "Portable kind 17 Gooey Blob planner",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "No-CD 0x5c542c at 0x443800, 0x443900, 0x4445a0, 0x4445c0, 0x4446b0. Singleton readiness, regional groups, nearest actor, resumable approach and stand search, saved winner, movement lifetime and one-shot cast with order restoration. Gooey Blob checks target group exclusion, ally safety and effect spacing, offers approach and group-center candidates, and selects an actor or ground cast from the saved aim. It adds 50 ticks to lifetime.",
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "original": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_entangling.cpp",
+        "reconstruction/creature-ai/owner_campaign_entangling.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
+      "tests": [
+        "tests/owner-campaign-entangling-test.cpp",
+        "tests/owner-campaign-entangling-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
+      "evidence": [
+        "AI.portable-campaign-entangling-native-20261202",
+        "AI.portable-campaign-entangling-original-20261202"
+      ],
+      "validation_dependencies": [
+        "reconstruction/combat/ai.hpp",
+        "reconstruction/combat/autonomy.hpp",
+        "reconstruction/combat/control.hpp",
+        "reconstruction/combat/melee.hpp",
+        "reconstruction/creature-ai/owner_campaign_area.hpp",
+        "reconstruction/creature-ai/owner_campaign_area_detail.hpp",
+        "reconstruction/creature-ai/owner_campaign_numeric.hpp",
+        "reconstruction/creature-ai/owner_campaign_status.hpp",
+        "reconstruction/creature-ai/owner_campaign_tasks.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard_detail.hpp",
+        "reconstruction/creature-ai/wizard_target_task.cpp",
+        "reconstruction/creature-ai/wizard_target_task.hpp",
+        "reconstruction/pathfinding/route_search.cpp",
+        "reconstruction/pathfinding/route_search.hpp",
+        "tests/rts-controls-freestanding32.h",
+        "tools/original_x86.py",
+        "reconstruction/pathfinding/route_request.hpp"
+      ],
+      "remaining_gaps": [
+        "The isolated comparison pins the five bodies and vtable slots. Full executable inventory and formal dispatch coverage remain open.",
+        "Factories, regional group production, movement expansion, route-to-aim placement, effect lists, stand search, full scoring, spell effects and live World binding remain open."
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      }
+    },
+    {
+      "id": "AI.portable-campaign-entangling-kind19",
+      "title": "Portable kind 19 Tangle Vine planner",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "No-CD 0x5c55d0 at 0x44e4d0, 0x44e5e0, 0x44f030, 0x44f050, 0x44f140. Singleton readiness, regional groups, nearest actor, resumable approach and stand search, saved winner, movement lifetime and one-shot cast with order restoration. Tangle Vine checks pressure, uses the approach aim with conditional vine spacing, and cancels under pressure before issuing its ground cast. It adds 12 ticks to lifetime.",
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "original": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_entangling.cpp",
+        "reconstruction/creature-ai/owner_campaign_entangling.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
+      "tests": [
+        "tests/owner-campaign-entangling-test.cpp",
+        "tests/owner-campaign-entangling-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
+      "evidence": [
+        "AI.portable-campaign-entangling-native-20261202",
+        "AI.portable-campaign-entangling-original-20261202"
+      ],
+      "validation_dependencies": [
+        "reconstruction/combat/ai.hpp",
+        "reconstruction/combat/autonomy.hpp",
+        "reconstruction/combat/control.hpp",
+        "reconstruction/combat/melee.hpp",
+        "reconstruction/creature-ai/owner_campaign_area.hpp",
+        "reconstruction/creature-ai/owner_campaign_area_detail.hpp",
+        "reconstruction/creature-ai/owner_campaign_numeric.hpp",
+        "reconstruction/creature-ai/owner_campaign_status.hpp",
+        "reconstruction/creature-ai/owner_campaign_tasks.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard_detail.hpp",
+        "reconstruction/creature-ai/wizard_target_task.cpp",
+        "reconstruction/creature-ai/wizard_target_task.hpp",
+        "reconstruction/pathfinding/route_search.cpp",
+        "reconstruction/pathfinding/route_search.hpp",
+        "tests/rts-controls-freestanding32.h",
+        "tools/original_x86.py",
+        "reconstruction/pathfinding/route_request.hpp"
+      ],
+      "remaining_gaps": [
+        "The isolated comparison pins the five bodies and vtable slots. Full executable inventory and formal dispatch coverage remain open.",
+        "Factories, regional group production, movement expansion, route-to-aim placement, effect lists, stand search, full scoring, spell effects and live World binding remain open."
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -214894,14 +215026,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-160aa1d613595bf6e4ea8da3d8dde84f80c44dbb5c830329c52248329ace448b.json",
-    "sha256": "160aa1d613595bf6e4ea8da3d8dde84f80c44dbb5c830329c52248329ace448b"
+    "path": "research/runtime/coverage/evidence-dependencies-cd7ad4968d9eba6e2d3163f810e855dbc5c0289af4d8de48701f1060611aa71b.json",
+    "sha256": "cd7ad4968d9eba6e2d3163f810e855dbc5c0289af4d8de48701f1060611aa71b"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-dae8cd4daf45086b7e38e54a7413b7bd05f6b5c0a60c375f26ef18759fca423a.json",
-    "sha256": "dae8cd4daf45086b7e38e54a7413b7bd05f6b5c0a60c375f26ef18759fca423a"
+    "path": "research/runtime/coverage/source-index-9606489b6e9a706f7ac3211ad8ff82c223c6d0c86617be36eaa897a166cdbdba.json",
+    "sha256": "9606489b6e9a706f7ac3211ad8ff82c223c6d0c86617be36eaa897a166cdbdba"
   },
   "dispatch_tables": [
     {
@@ -512153,6 +512285,71 @@
             "0x45c730",
             "0x45c750",
             "0x45c840"
+          ]
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256"
+    },
+    {
+      "id": "AI.portable-campaign-entangling-native-20261202",
+      "kind": "native_integration",
+      "record": "research/runtime/portable-campaign-entangling-check-20261202.json",
+      "sha256": "e62f6d8468cab94c55163a987cfe8265d502f3be7bd86b5e6e96eee859f22319",
+      "sources_pointer": "/sources",
+      "scope": "Native Gooey Blob and Tangle Vine setup, group continuation, nearest member, signed approach search with priority updates and budget refund, placement and spacing, movement lifetime, and actor/ground cast branches through supplied World services.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/native_checks",
+          "equals": 503
+        }
+      ]
+    },
+    {
+      "id": "AI.portable-campaign-entangling-original-20261202",
+      "kind": "isolated_original",
+      "record": "research/runtime/portable-campaign-entangling-check-20261202.json",
+      "sha256": "e62f6d8468cab94c55163a987cfe8265d502f3be7bd86b5e6e96eee859f22319",
+      "sources_pointer": "/sources",
+      "scope": "Ten pinned No-CD Gooey Blob and Tangle Vine entries and both vtables. The fixture exercises original route budget yield, priority relaxation and path reconstruction, target status, scoring input order and cast handoff. Lower grouping, expansion, route-to-aim placement, stand search, scoring and cast delivery use supplied fixtures.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/original_checks",
+          "equals": 540
+        },
+        {
+          "pointer": "/original_executed",
+          "equals": [
+            "0x443800",
+            "0x443900",
+            "0x4445a0",
+            "0x4445c0",
+            "0x4446b0",
+            "0x44e4d0",
+            "0x44e5e0",
+            "0x44f030",
+            "0x44f050",
+            "0x44f140"
           ]
         }
       ],

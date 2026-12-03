@@ -696,6 +696,42 @@ terrain admission, World lists, stand search, score reduction and cast
 delivery. Factory and live dispatcher binding and in-game effect
 outcomes remain open.
 
+## Portable Gooey Blob and Tangle Vine evaluators
+
+The No-CD vtables at `0x5c542c` and `0x5c55d0` identify Gooey
+Blob (spell 33, kind 17) and Tangle Vine (spell 35, kind 19).
+Each has five portable C++17 methods. Both prepare a singleton
+wizard from regional observations, select the nearest actor in
+each group and search from that actor toward the caster. The
+portable search keeps signed priorities, ordered equal-priority
+entries, predecessors and the closest node. It refunds unused
+units to both budgets and retries the queue entry whose expansion
+used the final unit.
+
+Gooey Blob checks the group for the original actor exclusion and
+tries the approach aim before the group-center aim. Nearby allies,
+the caster's projected path and existing effects can veto either
+placement. The evaluator can yield both candidates in the same
+group. It chooses the actor-target stand search when the aim tile
+admits a creature target. Gooey Blob checks its stand before spell
+readiness and continues to cast admission after requesting mana.
+
+Tangle Vine checks caster pressure during preparation and execution.
+When the proposed aim falls within the helper's distance limit,
+Tangle Vine rejects placement strictly inside twice its radius of
+an existing vine. It uses one candidate per group and ground cast
+admission. The lifetime margins are 50 ticks for Gooey Blob and
+12 for Tangle Vine. Both restore the previously captured order.
+
+The [paired fixture](portable-campaign-entangling-check-20261202.json)
+passed 503 native checks and 540 isolated original checks across
+all ten bodies and both vtables. The original comparison exercises
+priority relaxation, a budget yield and resume, path reconstruction,
+the ordered scoring inputs and cast handoff. World grouping, movement
+expansion, route-to-aim placement, effect lookup, stand search, score
+reduction and cast delivery are supplied services. Factory and live
+dispatch binding and in-game outcomes remain open.
+
 ## Native decision-to-effect admission (NS87)
 
 `native-encounter run-wizards INSTALL 0 0 32 32 SEED TICKS NEW.snapshot`
