@@ -50,6 +50,8 @@ public:
   }
   std::uint64_t terrainRuns() const { return terrainRuns_.load(std::memory_order_relaxed); }
   std::uint64_t terrainRunDraws() const { return terrainRunDraws_.load(std::memory_order_relaxed); }
+  std::uint64_t bypassedTerrainDraws() const { return bypassedTerrainDraws_.load(std::memory_order_relaxed); }
+  std::uint64_t shortTerrainPlacements() const { return shortTerrainPlacements_.load(std::memory_order_relaxed); }
   std::uint64_t forwardedTerrainWorlds() const { return forwardedTerrainWorlds_.load(std::memory_order_relaxed); }
   std::uint64_t forwardedTerrainDraws() const { return forwardedTerrainDraws_.load(std::memory_order_relaxed); }
   std::uint64_t nativeBodyAssetDraws() const { return nativeBodyAssetDraws_.load(std::memory_order_relaxed); }
@@ -82,6 +84,7 @@ private:
   std::atomic<std::uint64_t> directTerrainBlueRefreshDraws_{0},oneWayTerrainDraws_{0},plannedTerrainWorlds_{0};
   std::atomic<std::uint64_t> terrainRuns_{0},terrainRunDraws_{0};
   std::atomic<std::uint64_t> forwardedTerrainWorlds_{0},forwardedTerrainDraws_{0};
+  std::atomic<std::uint64_t> bypassedTerrainDraws_{0},shortTerrainPlacements_{0};
   QFile bodyCatalog_;
   std::uint8_t* bodyMap_ = nullptr;
   std::map<unsigned,BodyRasterAsset> bodyEntries_;

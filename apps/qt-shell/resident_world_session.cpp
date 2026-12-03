@@ -426,6 +426,8 @@ QJsonObject ResidentWorldSession::report() const {
         {"native_terrain_direct_draws",QString::number(channel_.directTerrainDraws())},
         {"native_terrain_runs",QString::number(channel_.terrainRuns())},
         {"native_terrain_run_draws",QString::number(channel_.terrainRunDraws())},
+        {"native_terrain_bypassed_draws",QString::number(channel_.bypassedTerrainDraws())},
+        {"native_terrain_short_placements",QString::number(channel_.shortTerrainPlacements())},
         {"native_terrain_forwarded_worlds",QString::number(channel_.forwardedTerrainWorlds())},
         {"native_terrain_forwarded_draws",QString::number(channel_.forwardedTerrainDraws())},
         {"native_terrain_one_way_draws",QString::number(channel_.oneWayTerrainDraws())},

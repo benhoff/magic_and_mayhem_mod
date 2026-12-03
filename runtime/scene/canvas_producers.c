@@ -677,7 +677,7 @@ static int producer_enter_inner(u32* registers,u32 tag,u8* fx,struct TerrainProb
    const u32 terrain_thread=world_thread?world_thread:
       terrain_native_row&&(tag==16||terrain_black_call(&f)||terrain_clipped_call(&f))&&batch_guard_open?GetCurrentThreadId():0;
    struct TerrainStyle* terrain_style=terrain_reference_style(&f,registers,terrain_thread);
-   if(terrain_style && terrain_reference_emit(terrain_style,&f,registers,fx,terrain_thread)){
+   if(terrain_style && terrain_reference_emit(terrain_style,&f,registers,fx,terrain_thread,0)){
     __sync_lock_release(&continuous_raster_lock);SetLastError(error);return 1;
    }
    if (world_body_reference_emit(&f,registers,world_thread,fx)) {
@@ -900,7 +900,7 @@ int canvas_producers_install(void){
  char name[260];u32 i=0;while(directory[i]){name[i]=directory[i];++i;}const char* suffix="\\canvas-producers.bin";while(*suffix)name[i++]=*suffix++;name[i]=0;if(!continuous_map){file=CreateFileA(name,0x40000000,3,0,1,0x80,0);if(file==(HANDLE)-1){file=0;return 0;}}
  u32 header[16]={0};copy(header,session_producers?MNM_PRODUCER_V5_MAGIC:whole_update_capture?MNM_PRODUCER_V4_MAGIC:limit>16?MNM_PRODUCER_V3_MAGIC:minimap_owned?"MNMPRO02":MNM_PRODUCER_MAGIC,8);header[2]=session_producers?5:whole_update_capture?4:limit>16?3:minimap_owned?2:1;header[3]=64;header[4]=MNM_PRODUCER_BUILD;header[5]=producer_record_budget();header[6]=limit;if(session_producers||whole_update_capture){header[7]=session_producers?MNM_PRODUCER_V5_SESSION:MNM_PRODUCER_V4_WHOLE_UPDATE;header[8]=MNM_PRODUCER_V4_MAX_BYTES;}if(!continuous_map&&!write(file,header,64))return 0;bytes=64;
  for(u32 j=0;j<HOOKS;++j){if((j>=53&&j<=56&&!producer_trace_mode)||(j>=57&&!extended_stream()))continue;struct Hook* h=hooks+j;u32 old,unused;if(!VirtualProtect((void*)h->address,h->length,0x40,&old))return 0;u8 patch[10]={0xe9};put(patch+1,(u32)h->entry-h->address-5);for(u32 k=5;k<h->length;++k)patch[k]=0x90;copy((void*)h->address,patch,h->length);FlushInstructionCache(GetCurrentProcess(),(void*)h->address,h->length);VirtualProtect((void*)h->address,h->length,old,&unused);}
- if(!publication_install()||!pal_install()||!fdc_install())return 0;enabled=1;if(glyph)glyph_live_installed();return 1;
+ if(!publication_install()||!pal_install()||!fdc_install()||!terrain_draw_bypass_install())return 0;enabled=1;if(glyph)glyph_live_installed();return 1;
 }
 #include "copy_caller_handoff.h"
 /* Private PE32 hook handoff to the owning native cursor adapter. Only the seven

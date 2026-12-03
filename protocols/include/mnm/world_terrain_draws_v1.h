@@ -67,3 +67,11 @@
  * position: size, first logical sequence, type, first plan rank, count. */
 #define MNM_TD_RUN 0x3152544du
 #define MNM_TD_RUN_BYTES 20u
+
+
+/* Ordinary draws from the pinned compatibility splice carry the ordinal
+ * in the low 16 bits. Consecutive ranks use the usual run extent. */
+#define MNM_TD_SHORT_TAG 0x4d540000u
+#define MNM_TD_SHORT_MASK 0xffff0000u
+#define MNM_TD_SHORT_BYTES 12u
+#define MNM_TD_SHORT_RUN 0x3252544du

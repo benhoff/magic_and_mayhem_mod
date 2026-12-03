@@ -39,6 +39,7 @@ struct CanvasProducerStream {
   std::size_t nativeTerrainDirectDraws = 0, nativeTerrainDirectBytes = 0;
   std::size_t nativeTerrainOneWayDraws = 0;
   std::size_t nativeTerrainRuns = 0, nativeTerrainRunDraws = 0;
+  std::size_t nativeTerrainBypassedDraws = 0, nativeTerrainShortPlacements = 0;
   std::size_t nativeTerrainBlueRefreshDraws = 0;
   std::array<std::uint64_t,MNM_WB_MAX_FAMILIES> nativeBodyFamilyDraws{};
   std::size_t nativeBodyAssetDraws = 0;

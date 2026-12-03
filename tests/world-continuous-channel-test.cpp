@@ -1,4 +1,5 @@
 #include "../compat/legacy/world_continuous.hpp"
+#include "../compat/legacy/world_rolling_session.hpp"
 #include "../protocols/include/mnm/world_continuous_checksum.h"
 #include "../protocols/include/mnm/world_terrain_draws_v1.h"
 #include "../protocols/include/mnm/world_terrain_assets_v1.h"
@@ -10,12 +11,14 @@
 #include "../protocols/include/mnm/world_descriptor_capability_v1.h"
 #include <QCryptographicHash>
 #include <QDir>
+#include <QGuiApplication>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QTemporaryDir>
 #include <cassert>
 #include <cstring>
 #include <csignal>
+#include <iostream>
 #include <sys/resource.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -564,7 +567,64 @@ void oneWayTerrain(const QTemporaryDir& dir) {
   refuses([&]{native.decode(block);});
 }
 
-void directTerrain(const QTemporaryDir& dir, bool planReferences, bool assembled=false) {
+// Render equivalent source streams into separate resident OpenGL surfaces.
+void compareTerrainGpu(const QString& root,const CanvasProducerStream& oldStream,
+                       const CanvasProducerStream& shortStream) {
+  const auto store=resource_test::store(root.toStdString());
+  mnm::render::GlBlitter renderer;
+  const auto driver=renderer.driver();
+  assert(driver.renderer.find("Apple M1")!=std::string::npos);
+  const auto compose=[&](const CanvasProducerStream& decoded) {
+    const auto& a=decoded.operations[1];
+    const auto& b=decoded.operations[3];
+    CanvasProducer base{};
+    base.fields[3]=a.fields[3];
+    base.fields[5]=a.fields[5];
+    base.fields[6]=a.fields[6];
+    base.fields[7]=a.fields[7];
+    auto create=base; create.fields[2]=MNM_PRODUCER_CREATE;
+    auto fill=base; fill.fields[2]=MNM_PRODUCER_FILL;
+    fill.fields[12]=base.fields[5]; fill.fields[13]=base.fields[6]; fill.fields[14]=0x1234;
+    auto entry=base; entry.fields[2]=MNM_PRODUCER_QUEUE_ENTRY; entry.fields[14]=1;
+    auto done=entry; done.fields[2]=MNM_PRODUCER_CHECKPOINT; done.fields[15]=4;
+    auto returned=entry; returned.fields[2]=MNM_PRODUCER_QUEUE_RETURN;
+    auto overlap=b;
+    overlap.fields[8]=a.fields[8]; overlap.fields[9]=a.fields[9];
+    // An interleaved draw replaces the first terrain pixel with another colour.
+    overlap.payload.assign(b.bytes().begin(),b.bytes().end());
+    overlap.ownedPayload.reset();
+    overlap.nativeSourceCrc.reset();
+    overlap.payload[b.fields[19]+2]=0xe0;
+    overlap.payload[b.fields[19]+3]=0x07;
+    CanvasProducerStream world;
+    world.version=3;
+    world.operations={create,fill,entry,a,overlap,b,done,returned};
+    for (unsigned i=0;i<world.operations.size();++i) world.operations[i].fields[1]=i+1;
+    WorldRollingSession session(renderer,store,false,true);
+    assert(session.consumeResident(1,world).valid());
+    auto worldPixels=session.diagnosticReadResident(renderer);
+    // The HUD overlays the second terrain pixel after the World has returned.
+    auto hud=base; hud.fields[2]=MNM_PRODUCER_FILL;
+    hud.fields[10]=b.fields[8]; hud.fields[11]=b.fields[9]+1;
+    hud.fields[12]=hud.fields[10]+1; hud.fields[13]=hud.fields[11]+1; hud.fields[14]=0x1111;
+    CanvasProducerStream ui;
+    ui.version=3; ui.operations={hud};
+    session.consumeSource(ui);
+    auto composed=session.diagnosticReadResident(renderer);
+    const auto offsetA=(a.fields[9]+1)*worldPixels.width+a.fields[8];
+    const auto offsetB=(b.fields[9]+1)*worldPixels.width+b.fields[8];
+    assert(worldPixels.pixels.at(offsetA)==0x07e0 && worldPixels.pixels.at(offsetB)==0xf800);
+    assert(composed.pixels.at(offsetA)==0x07e0 && composed.pixels.at(offsetB)==0x1111);
+    return std::pair{std::move(worldPixels.pixels),std::move(composed.pixels)};
+  };
+  const auto original=compose(oldStream);
+  const auto bypass=compose(shortStream);
+  assert(original==bypass);
+  std::cout<<driver.renderer<<": "<<original.first.size()<<" World and "
+           <<original.second.size()<<" post-HUD pixels match\n";
+}
+
+void directTerrain(const QTemporaryDir& dir, bool planReferences, bool assembled=false,bool gpu=false) {
   const auto root=dir.filePath(assembled?"assembled-terrain":planReferences?"terrain-plan-references":"direct-terrain");
   assert(QDir().mkpath(root+"/terrain-handoff"));
   QFile catalog(root+"/terrain-handoff/" MNM_TS_FILE);
@@ -583,11 +643,18 @@ void directTerrain(const QTemporaryDir& dir, bool planReferences, bool assembled
   WorldContinuousChannel native(path);
   assert(load(map+MNM_TS_READY)==1);
 
-  constexpr unsigned frame=40,payloadSize=frame+MNM_TS_PALETTE;
+  const unsigned frame=assembled?53:40,payloadSize=frame+MNM_TS_PALETTE;
   auto* entry=map+MNM_TS_DATA;
   auto* payload=entry+MNM_TS_ENTRY;
   put(payload,0,frame);
-  payload[frame]=planReferences?0:42;
+  payload[frame]=planReferences || assembled?0:42;
+  if (assembled) {
+    const auto sprite=resource_test::sprite(true);
+    constexpr unsigned base=36+768;
+    std::copy_n(sprite.data()+base,frame,payload);
+    payload[frame+3]=0xf8;
+    if (gpu) resource_test::write(root.toStdString(),"terrain.spr",sprite);
+  }
   const auto crc=fnv(payload,payloadSize);
   put(entry,0,frame);
   put(entry,1,crc);
@@ -662,6 +729,36 @@ void directTerrain(const QTemporaryDir& dir, bool planReferences, bool assembled
            expanded.operations.size()==4 && expanded.operations[1].fields==regular.operations[1].fields &&
            expanded.operations[2].fields[1]==3 && expanded.operations[2].fields[8]==104 &&
            expanded.operations[3].fields[1]==4 && expanded.operations[3].fields[2]==MNM_PRODUCER_FILL);
+    put(run,2,MNM_TD_SHORT_RUN);
+    const auto directRun=native.decode({1,wire,{}},true,4);
+    assert(directRun.nativeTerrainBypassedDraws==2 && !directRun.nativeTerrainShortPlacements &&
+           directRun.operations.size()==expanded.operations.size());
+    for (std::size_t i=0;i<expanded.operations.size();++i)
+      assert(directRun.operations[i].fields==expanded.operations[i].fields &&
+             directRun.operations[i].nativeSourceCrc==expanded.operations[i].nativeSourceCrc);
+    put(run,2,MNM_TD_RUN);
+
+    std::vector<std::uint8_t> shortWire(header,first);
+    const auto placementOffset=shortWire.size();
+    shortWire.resize(placementOffset+2*MNM_TD_SHORT_BYTES+96);
+    auto* compact=shortWire.data()+placementOffset;
+    put(compact,0,MNM_TD_SHORT_BYTES); put(compact,1,2); put(compact,2,MNM_TD_SHORT_TAG|2);
+    std::memcpy(compact+MNM_TD_SHORT_BYTES,other,96);
+    auto* compactLast=compact+MNM_TD_SHORT_BYTES+96;
+    put(compactLast,0,MNM_TD_SHORT_BYTES); put(compactLast,1,4); put(compactLast,2,MNM_TD_SHORT_TAG|1);
+    const auto compacted=native.decode({1,shortWire,{}},true,4);
+    assert(compacted.nativeTerrainBypassedDraws==2 && compacted.nativeTerrainShortPlacements==2 &&
+           compacted.nativeTerrainDirectBytes==MNM_TD_CONTEXT_BYTES+2*MNM_TD_SHORT_BYTES);
+    for (std::size_t i=0;i<regular.operations.size();++i)
+      assert(compacted.operations[i].fields==regular.operations[i].fields &&
+             compacted.operations[i].nativeSourceCrc==regular.operations[i].nativeSourceCrc);
+    if (gpu) compareTerrainGpu(root,regular,compacted);
+    put(compactLast,2,MNM_TD_SHORT_TAG|2);
+    refuses([&]{native.decode({1,shortWire,{}},true,4);});
+    put(compactLast,2,MNM_TD_SHORT_TAG|1);
+    put(compact,0,MNM_TD_PLACEMENT_BYTES);
+    refuses([&]{native.decode({1,shortWire,{}},true,4);});
+    put(compact,0,MNM_TD_SHORT_BYTES);
     auto* runFirst=draws+MNM_TD_ROWS+MNM_TD_PLAN_ROW_BYTES;
     put(runFirst,MNM_TD_PLAN_STYLE/4,MNM_TD_BLACK_SHADE);
     put(entry,3,MNM_TD_BLACK_STYLE);
@@ -878,7 +975,15 @@ void replyWakeFailure(const QTemporaryDir &dir) {
   assert(file.unmap(m));
 }
 } // namespace
-int main() {
+int main(int argc,char** argv) {
+  if (argc==2 && std::string_view(argv[1])=="--terrain-bypass-gpu") {
+    QGuiApplication app(argc,argv);
+    QTemporaryDir dir;
+    assert(dir.isValid());
+    directTerrain(dir,false,true,true);
+    return 0;
+  }
+  assert(argc==1);
   assert(mnm_cont_crc32c(reinterpret_cast<const unsigned char *>("123456789"),
                          9) == 0xe3069283u);
   unsigned char data[8195];

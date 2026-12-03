@@ -39810,3 +39810,57 @@ run matched 32 shadow steps and applied 32 native resumptions.
 Preparation, path materialization, ranking and task installation remain
 in PE32. The worker is opt-in.
 [Scope and matched engine-loop timing](owner-task6-composed-loop.md#live-native-regional-search-continuation)
+
+## Ordinary planned terrain draw bypass on Apple M1
+
+The opt-in resident forward route can splice the ordinary shaded kind-33
+call at `0x005003c3`. The original indirect target and cdecl continuation
+remain available until an admitted placement is emitted. For a prepared
+plan body, the adapter checks the live indexed frame and palette and applies
+the existing family-3 caller workspace, register, floating-state and AX
+model. The generic producer callback is skipped. The compatibility queue
+construction, sort, visibility, picking and clip setup remain original.
+The compact singleton uses 12 bytes and the compact run uses 20. Both
+preserve the ordinary plan source and acknowledged logical raster order
+through the established World import before HUD.
+
+The same-input resident fixture rendered the ordinary and compact packets
+into separate OpenGL surfaces on Apple M1 (G13G B1). All 480,000 World and
+480,000 post-HUD pixels matched, with explicit overlapping raster and HUD
+colour checks. The packet tests compare the decoded descriptor and source
+identity across singleton and run forms and reject mixed variants,
+duplicates and malformed lengths. All 69 launcher checks passed.
+
+Three Apple M1 hardware OpenGL runs loaded the same Forest save and completed
+Save/Load and original Quit. The bypass arm verified 560 returns and imports,
+with 702,448 bypassed callbacks. Its 466,994 shorter singleton records saved
+1,867,976 bytes against the 16-byte representation. All 159 comparable
+consumer-order fingerprints matched the forward control, including 153
+Worlds with mixed equal-depth ties. One earlier acquisition stopped at the
+10 GiB storage floor and carries no timing credit.
+
+The timing window contains 56 common advancing ticks (248 through 303) at
+the 50 ms polling pacer. CPU values are means per update. Native CPU includes
+Qt and the terrain worker. Resident source bytes span the complete runs.
+
+| Forest route | Whole update median / p95 (ms) | Time to pacer median / p95 (ms) | Inside pacer median / p95 (ms) | PE32 CPU before pacer (ms) | Native CPU (ms) | Resident source bytes per World |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Shared plan and forward handoff | 50.00 / 50.02 | 16.27 / 21.35 | 33.65 / 35.74 | 8.04 | 35.69 | 96,735 |
+| Ordinary terrain draw bypass | 50.00 / 50.02 | 16.04 / 19.02 | 33.90 / 35.88 | 8.04 | 28.90 | 95,495 |
+| Shipping native one-way terrain | 50.00 / 50.01 | 12.71 / 16.21 | 37.25 / 38.51 | 5.71 | 31.19 | 182,653 |
+
+The separate private reset run observed a pan across 15 camera positions and
+a committed terrain edit at tick 340. It used 734,885 bypass placements and
+verified all 591 imports through Quit. The physical input helper was
+unavailable, and the camera changes come from the original queue trace.
+Another M1 run stopped its plan worker after 128 observed completions and
+still verified 598 imports through normal Quit. The worker stop confirms
+pre-admission fallback with existing committed work.
+
+The bypass reduces native CPU and time-to-pacer p95 against the forward
+control. The shipping route still reaches the pacer sooner and uses less PE32
+CPU. The bypass stays opt-in. Full live same-input pixel parity and sustained
+default qualification remain open.
+
+[Hardware result](world-ordinary-terrain-bypass-scoped-20261202.json) ·
+[Raw observations and reproduction inputs](world-ordinary-terrain-bypass-20261202-inputs.bin)

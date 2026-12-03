@@ -540,6 +540,25 @@ that World. The existing import preserves the position of legacy draws and
 later HUD commands. The resident report counts forwarded Worlds and draws.
 [Forward assembly contract](../../research/formats/world-terrain-queue-v1.md#forward-mixed-terrain-placements)
 
+#### Bypass the ordinary terrain producer callback
+
+```sh
+MNM_LIVE_TERRAIN_QUEUE=auto-forward MNM_NATIVE_TERRAIN_ASSEMBLY=1 \
+MNM_NATIVE_TERRAIN_PLAN_WAIT=insertion MNM_NATIVE_TERRAIN_DRAW_BYPASS=1 \
+./run-native.sh --world-delivery independent
+```
+
+The checked ordinary shaded kind-33 call can take the prepared plan directly.
+The adapter validates the live frame and palette and applies the recovered
+caller workspace and AX result. The resident renderer expands the ordinal
+with the same plan, at the existing position in the mixed World stream.
+A single ordinary placement uses 12 bytes. Consecutive plan ranks still
+form 20-byte runs. Resident reports count all bypassed draws and the individual
+placements that saved four bytes each. Original traversal, visibility, clip
+setup and the continuation keep their ownership. Cold catalog entries, other
+raster modes and unavailable bindings continue through the ordinary producer.
+[Call, packet and lifetime contract](../../research/formats/world-terrain-queue-v1.md#ordinary-terrain-draw-bypass)
+
 ### Resident live player
 
 Set `MNM_LIVE_SCENE_MANIFEST` to an absolute SceneSession manifest path and use

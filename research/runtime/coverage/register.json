@@ -215369,6 +215369,70 @@
         "integration": "none",
         "replacement": "none"
       }
+    },
+    {
+      "id": "NP.world-terrain-ordinary-draw-bypass",
+      "title": "Prepared ordinary view-zero terrain draw bypass",
+      "kind": "native_policy",
+      "subsystem": "native_rendering",
+      "confidence": "high_within_scope",
+      "scope": "Opt-in resident view-zero ordinary kind-33 shade dispatch at the pinned No-CD call. Check the live frame and palette against a prepared native plan, preserve the recovered caller workspace and return, emit a compact placement or run, and decode the same resident draw before HUD. Compare three Forest routes on Apple M1 hardware OpenGL when the current shipping control is available. Check independent same-input GPU World and post-HUD pixels in the focused fixture.",
+      "documents": [
+        "apps/scene-session/README.md",
+        "research/formats/world-terrain-queue-v1.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "original": [],
+      "implementation": [
+        "apps/qt-shell/resident_world_session.cpp",
+        "compat/legacy/canvas_producers.cpp",
+        "compat/legacy/canvas_producers.hpp",
+        "compat/legacy/world_continuous.cpp",
+        "compat/legacy/world_continuous.hpp",
+        "protocols/include/mnm/world_terrain_draws_v1.h",
+        "runtime/scene/canvas_producers.c",
+        "runtime/scene/canvas_producers.S",
+        "runtime/scene/world_terrain_reference.h",
+        "tools/live_terrain_handoff.py"
+      ],
+      "tests": [
+        "tests/world-continuous-channel-test.cpp",
+        "tests/test-native-player-launcher.py"
+      ],
+      "validation_dependencies": [
+        "runtime/scene/world_generic_state.h",
+        "runtime/scene/world_raster_batch.c",
+        "runtime/scene/world_raster_callers.h",
+        "runtime/terrain-handoff/world_plan.h",
+        "compat/legacy/world_snapshot_queue.cpp",
+        "compat/legacy/world_rolling_session.cpp",
+        "protocols/include/mnm/world_raster_descriptor_crc.h",
+        "tools/build-scene-observer.py",
+        "tests/resource-fixtures.hpp",
+        "tests/live-terrain-edit-driver.c",
+        "tools/prepare-menu-observer.py",
+        "tools/run-native-game.py",
+        "tools/run-native-owned.py",
+        "tools/menu-game-runner.py",
+        "tools/engine_cadence.py",
+        "tools/drawing_engine_windows.py"
+      ],
+      "evidence": [
+        "WTR2.ordinary-terrain-bypass-live-20261202"
+      ],
+      "remaining_gaps": [
+        "Original compatibility row construction, sort, visibility and game-side writes still execute.",
+        "Live same-input World and HUD pixel parity, actor-rich coverage and default qualification remain open.",
+        "The paired timing sample uses one Forest save and the polling pacer.",
+        "The existing No-CD consumer and raster mappings are reused. The archived binary inventory is unavailable locally, so this records the scoped native adapter and fresh runtime observations without adding original binary mappings."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -215380,14 +215444,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-43526c87fe08c93e8f6f1fde839d12d03c0c269454984ac3b73c330dc4eff32a.json",
-    "sha256": "43526c87fe08c93e8f6f1fde839d12d03c0c269454984ac3b73c330dc4eff32a"
+    "path": "research/runtime/coverage/evidence-dependencies-5632c8f698c2b889443f20a977dd92748d8db981ecd47cc1bdffa412b84ea68c.json",
+    "sha256": "5632c8f698c2b889443f20a977dd92748d8db981ecd47cc1bdffa412b84ea68c"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-334bfdb35f84c7d9995ca93b53366adc2a9fd63afd8155b0d5abc6028055bbce.json",
-    "sha256": "334bfdb35f84c7d9995ca93b53366adc2a9fd63afd8155b0d5abc6028055bbce"
+    "path": "research/runtime/coverage/source-index-bdf25cc011ecd7b77792d6d78841f1bebac669fdc492076c0e18b10d09202a35.json",
+    "sha256": "bdf25cc011ecd7b77792d6d78841f1bebac669fdc492076c0e18b10d09202a35"
   },
   "dispatch_tables": [
     {
@@ -512898,6 +512962,25 @@
       ],
       "build": "nocd-40209ca7",
       "original_hash_pointer": "/original_sha256"
+    },
+    {
+      "id": "WTR2.ordinary-terrain-bypass-live-20261202",
+      "kind": "live_observation",
+      "record": "research/runtime/world-ordinary-terrain-bypass-scoped-20261202.json",
+      "scope": "Opt-in resident view-zero ordinary kind-33 shade dispatch at the pinned No-CD call. Check the live frame and palette against a prepared native plan, preserve the recovered caller workspace and return, emit a compact placement or run, and decode the same resident draw before HUD. Compare three Forest routes on Apple M1 hardware OpenGL when the current shipping control is available. Check independent same-input GPU World and post-HUD pixels in the focused fixture.",
+      "sha256": "403638e59860cbe061ffce171c7728db234419ad5384fdd59b99f4d53e790c7c",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -546978,6 +547061,24 @@
       ],
       "evidence": [
         "WQF1.forest-forward-placements-20261202"
+      ],
+      "tests": [
+        "tools/run-native-game.py",
+        "tools/run-native-owned.py",
+        "tools/menu-game-runner.py",
+        "tools/engine_cadence.py",
+        "tools/drawing_engine_windows.py"
+      ]
+    },
+    {
+      "id": "SCENE.ordinary-terrain-bypass-m1-20261202",
+      "scope": "Opt-in resident view-zero ordinary kind-33 shade dispatch at the pinned No-CD call. Check the live frame and palette against a prepared native plan, preserve the recovered caller workspace and return, emit a compact placement or run, and decode the same resident draw before HUD. Compare three Forest routes on Apple M1 hardware OpenGL when the current shipping control is available. Check independent same-input GPU World and post-HUD pixels in the focused fixture.",
+      "level": "live_observation",
+      "behaviors": [
+        "NP.world-terrain-ordinary-draw-bypass"
+      ],
+      "evidence": [
+        "WTR2.ordinary-terrain-bypass-live-20261202"
       ],
       "tests": [
         "tools/run-native-game.py",

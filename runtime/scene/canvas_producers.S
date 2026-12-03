@@ -43,6 +43,37 @@ _producer_enter_\tag:
     ret
 .endif
 .endm
+/* Preserve the real five-argument cdecl frame on either path. */
+.globl _terrain_draw_bypass_entry
+_terrain_draw_bypass_entry:
+    pushl $0x5003c9
+    pushfl
+    pushal
+    movl %esp, %ebx
+    subl $527, %esp
+    andl $-16, %esp
+    fxsave (%esp)
+    cld
+    movl %esp, %eax
+    subl $8, %esp
+    pushl %eax
+    pushl %ebx
+    call _terrain_draw_bypass_observe
+    addl $16, %esp
+    testl %eax, %eax
+    jnz 1f
+    fxrstor (%esp)
+    movl %ebx, %esp
+    popal
+    popfl
+    jmp *0x689b7c
+1:
+    fxrstor (%esp)
+    movl %ebx, %esp
+    popal
+    popfl
+    ret
+
 observe 0
 observe 1
 observe 2

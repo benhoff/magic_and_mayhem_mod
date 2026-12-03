@@ -442,3 +442,35 @@ stream. Original sort and visibility supply the compatibility writes, and
 the original consumer still emits the operation stream, including
 interleaved actor and effect work. Removing those calls needs a separate
 ownership change.
+
+
+## Ordinary terrain draw bypass
+
+`MNM_NATIVE_TERRAIN_DRAW_BYPASS=1` admits the resident `auto-forward` route.
+The private PE32 splice verifies the six-byte indirect CALL at `0x005003c3`
+and the ten-byte continuation at `0x005003c9`. It reconstructs the exact
+five-argument cdecl entry frame with the original return address. It
+checks the selected `0x0059603e` producer, current batch owner, active
+destination, checked plan ordinal and already prepared source. The live
+frame and palette comparison and recovered family-3 workspace, flags,
+floating state and AX contract stay in use. The caller's clip setup and
+AX continuation execute at their original points. Each admitted raster
+contributes the same canonical descriptor and palette/frame checksum to
+the existing World acknowledgment.
+
+The producer sends a V3 packet extension for an ordinary bypass placement.
+The twelve-byte form carries a size, the logical operation sequence, and
+`0x4d54` above the one-based 16-bit plan ordinal. Consecutive ranks from
+the same route use the usual 20-byte run extent tagged `0x3252544d`.
+The decoder requires a resident terrain context, bounded unique ordinals,
+an ordinary raster and its zero AX class. It resolves the same plan frame,
+placement and palette as the established format at the same sequence.
+An interleaved operation closes the current run. The existing World
+import orders the completed World ahead of HUD.
+
+Missing preparation, a stale ordinal, special palette or clipping
+dispatch, source disagreement, and diagnostic hooks use the checked
+original indirect target before the adapter changes the stream.
+Once a placement is emitted, resident validation and the existing
+failure path own completion. Compatibility terrain rows, visibility,
+picking, and game-side history retain their original ownership.

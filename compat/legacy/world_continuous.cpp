@@ -450,6 +450,10 @@ CanvasProducerStream WorldContinuousChannel::decode(const Block& block, bool opt
     forwardedTerrainWorlds_.fetch_add(1,std::memory_order_relaxed);
     forwardedTerrainDraws_.fetch_add(forwardDraws,std::memory_order_relaxed);
   }
+  if (result.nativeTerrainBypassedDraws) {
+    bypassedTerrainDraws_.fetch_add(result.nativeTerrainBypassedDraws,std::memory_order_relaxed);
+    shortTerrainPlacements_.fetch_add(result.nativeTerrainShortPlacements,std::memory_order_relaxed);
+  }
   if (result.nativeTerrainRuns) {
     terrainRuns_.fetch_add(result.nativeTerrainRuns,std::memory_order_relaxed);
     terrainRunDraws_.fetch_add(result.nativeTerrainRunDraws,std::memory_order_relaxed);

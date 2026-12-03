@@ -170,6 +170,16 @@ class PlayerLaunch(unittest.TestCase):
                 self.assertEqual(env['MNM_LIVE_TERRAIN_QUEUE'], selection)
                 self.assertFalse(one_way_options(env, True))
 
+    def test_ordinary_terrain_draw_bypass_requires_forward_assembly(self):
+        bypass = {'MNM_NATIVE_TERRAIN_DRAW_BYPASS': '1', 'MNM_NATIVE_TERRAIN_ASSEMBLY': '1'}
+        with self.launch(environment=bypass) as (prepare, _, run):
+            self.assertEqual(player.main([]), 1)
+            prepare.assert_not_called()
+            run.assert_not_called()
+        with self.launch(environment=bypass | {'MNM_LIVE_TERRAIN_QUEUE': 'auto-forward'}) as (_, _, run):
+            self.assertEqual(player.main([]), 0)
+            self.assertEqual(run.call_args.kwargs['env']['MNM_NATIVE_TERRAIN_DRAW_BYPASS'], '1')
+
     def test_live_queue_auto_can_run_without_shared_light(self):
         from live_terrain_handoff import supervise_queue
         with tempfile.TemporaryDirectory() as scratch, contextlib.redirect_stdout(io.StringIO()):

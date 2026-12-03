@@ -82,6 +82,7 @@ SOURCES = 'MNM_NATIVE_TERRAIN_SOURCES'
 DIRECT = 'MNM_NATIVE_TERRAIN_DIRECT'
 ONE_WAY = 'MNM_NATIVE_TERRAIN_ONE_WAY'
 ASSEMBLED = 'MNM_NATIVE_TERRAIN_ASSEMBLY'
+DRAW_BYPASS = 'MNM_NATIVE_TERRAIN_DRAW_BYPASS'
 SOURCE_WIRE = 'MNM_NATIVE_TERRAIN_SOURCE_CHANNEL'
 SOURCE_NAME = 'sources.bin'
 SOURCE_DATA = 128 + 12000*4
@@ -143,6 +144,9 @@ def mode(environment):
         raise ValueError(f'{WORLD_QUEUE}={queue} requires {MODE}=auto')
     if queue in ('auto-assemble', 'auto-forward') and environment.get(ASSEMBLED) != '1':
         raise ValueError(f'{WORLD_QUEUE}={queue} requires {ASSEMBLED}=1')
+    draw_bypass = environment.get(DRAW_BYPASS, '0')
+    if draw_bypass not in ('0', '1') or (draw_bypass == '1' and queue != 'auto-forward'):
+        raise ValueError(f'{DRAW_BYPASS} requires {WORLD_QUEUE}=auto-forward')
     profile = environment.get(QUEUE_PROFILE, '0')
     if profile not in ('0', '1') or (profile == '1' and (value != 'auto' or queue in ('shadow', 'sort'))):
         raise ValueError(f'{QUEUE_PROFILE} requires automatic terrain handoff and an automatic or disabled queue')

@@ -157,7 +157,9 @@ static void appendCanvasProducersImpl(CanvasProducerStream &result,
   for (std::size_t at = 64; at < b.size();) {
     if(ended)throw std::invalid_argument("Producer data after update closure");
     const auto kind=terrainDraw ? word(b,at+8) : 0;
-    if (kind==MNM_TD_CONTEXT || kind==MNM_TD_PLACEMENT || kind==MNM_TD_CLIPPED_PLACEMENT ||
+    const bool shortPlacement=(kind&MNM_TD_SHORT_MASK)==MNM_TD_SHORT_TAG;
+    const bool shortRun=kind==MNM_TD_SHORT_RUN;
+    if (shortPlacement || shortRun || kind==MNM_TD_CONTEXT || kind==MNM_TD_PLACEMENT || kind==MNM_TD_CLIPPED_PLACEMENT ||
         kind==MNM_TD_BLUE_PLACEMENT || kind==MNM_TA_CONTEXT || kind==MNM_TA_PLACEMENT || kind==MNM_TD_RUN) {
       if (result.version!=3 || entered!=1 || returned ||
           result.operations.size()>=recordLimit)
@@ -188,7 +190,7 @@ static void appendCanvasProducersImpl(CanvasProducerStream &result,
         }
         result.nativeTerrainDirectBytes+=extent;
         at+=extent;
-      } else if (kind==MNM_TD_RUN) {
+      } else if (kind==MNM_TD_RUN || shortRun) {
         if (!terrainOrder || !placed || b.size()-at<MNM_TD_RUN_BYTES ||
             word(b,at)!=MNM_TD_RUN_BYTES || word(b,at+4)!=result.operations.size()+1)
           throw std::invalid_argument("Invalid native terrain run extent, context or sequence");
@@ -210,6 +212,7 @@ static void appendCanvasProducersImpl(CanvasProducerStream &result,
         result.nativeTerrainDirectDraws+=count;
         ++result.nativeTerrainRuns;
         result.nativeTerrainRunDraws+=count;
+        if (shortRun) result.nativeTerrainBypassedDraws+=count;
         result.nativeTerrainDirectBytes+=MNM_TD_RUN_BYTES;
         at+=MNM_TD_RUN_BYTES;
       } else if (kind==MNM_TA_PLACEMENT) {
@@ -225,10 +228,11 @@ static void appendCanvasProducersImpl(CanvasProducerStream &result,
         result.nativeTerrainDirectBytes+=MNM_TA_PLACEMENT_BYTES;
         at+=MNM_TA_PLACEMENT_BYTES;
       } else {
-        if (!placed || b.size()-at<MNM_TD_PLACEMENT_BYTES ||
-            word(b,at)!=MNM_TD_PLACEMENT_BYTES || word(b,at+4)!=result.operations.size()+1)
+        const auto size=shortPlacement?MNM_TD_SHORT_BYTES:MNM_TD_PLACEMENT_BYTES;
+        if (!placed || (shortPlacement && !terrainOrder) || b.size()-at<size ||
+            word(b,at)!=size || word(b,at+4)!=result.operations.size()+1)
           throw std::invalid_argument("Invalid native terrain placement extent or sequence");
-        const auto id=word(b,at+12);
+        const auto id=shortPlacement?kind&~MNM_TD_SHORT_MASK:word(b,at+12);
         if (!id || id>MNM_TD_MAX_ROWS || placed->test(id-1))
           throw std::invalid_argument("Invalid or repeated native terrain plan ordinal");
         placed->set(id-1);
@@ -236,6 +240,12 @@ static void appendCanvasProducersImpl(CanvasProducerStream &result,
         const auto placement=clipped?TerrainPlacement::clipped:
             kind==MNM_TD_BLUE_PLACEMENT?TerrainPlacement::blueRefresh:TerrainPlacement::ordinary;
         auto draw=terrainDraw(direct,id,word(b,at+4),placement);
+        if (shortPlacement) {
+          if (draw.fields[2]!=MNM_PRODUCER_RASTER || draw.fields[15]!=2 || draw.fields[21])
+            throw std::invalid_argument("Short terrain placement contains a non-ordinary raster");
+          ++result.nativeTerrainBypassedDraws;
+          ++result.nativeTerrainShortPlacements;
+        }
         if (clipped) {
           const auto& black=result.operations.back();
           const auto& before=black.fields;
@@ -249,8 +259,8 @@ static void appendCanvasProducersImpl(CanvasProducerStream &result,
         ++result.nativeTerrainDraws;
         ++result.nativeTerrainDirectDraws;
         if (placement==TerrainPlacement::blueRefresh) ++result.nativeTerrainBlueRefreshDraws;
-        result.nativeTerrainDirectBytes+=MNM_TD_PLACEMENT_BYTES;
-        at+=MNM_TD_PLACEMENT_BYTES;
+        result.nativeTerrainDirectBytes+=size;
+        at+=size;
       }
       continue;
     }

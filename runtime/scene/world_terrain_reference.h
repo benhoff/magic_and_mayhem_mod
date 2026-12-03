@@ -13,6 +13,7 @@ static const u8* (*terrain_native_source_v2)(u32,u32,u32,u32,u32,u32,u32,u32*,u3
 static u32 (*terrain_native_rank)(u32,u32);
 static struct {
     u32 offset, end, rank, count, sequence;
+    int direct;
 } terrain_plan_run;
 static u32 terrain_direct_context[MNM_TA_CONTEXT_BYTES/4];
 static u32 terrain_direct_seen[(MNM_TD_MAX_ROWS+31)/32];
@@ -165,7 +166,7 @@ static u32 terrain_definition(struct TerrainStyle* style,u32 handle,u32 crc,u32 
     return style->native_sequence=sequence;
 }
 
-static int terrain_placement_emit(u32 r[24],const u32 plan[4],u32 thread,int refreshed) {
+static int terrain_placement_emit(u32 r[24],const u32 plan[4],u32 thread,int refreshed,int direct) {
     const u32 turn=plan[0],id=plan[1];
     if (!turn || !id || id>MNM_TD_MAX_ROWS || r[21] || (u32)(i32)(short)r[16]!=r[16] ||
         !r[3] || !r[5] || r[5]>2048 || !r[6] || r[6]>2048 || r[7]<r[5] || r[7]>4096 ||
@@ -181,9 +182,12 @@ static int terrain_placement_emit(u32 r[24],const u32 plan[4],u32 thread,int ref
     const u32 kind=r[15]==3?MNM_TD_CLIPPED_PLACEMENT:refreshed?MNM_TD_BLUE_PLACEMENT:MNM_TD_PLACEMENT;
     const u32 rank=terrain_native_rank && r[15]==2 && !refreshed?terrain_native_rank(turn,id):0;
     const int extend=rank && !start && terrain_plan_run.count && terrain_plan_run.end==bytes &&
-        terrain_plan_run.sequence==sequence && rank==terrain_plan_run.rank+terrain_plan_run.count;
-    const u32 needed=extend?(terrain_plan_run.count==1?4u:0u):
-        MNM_TD_PLACEMENT_BYTES+(start?MNM_TD_CONTEXT_BYTES:0);
+        terrain_plan_run.sequence==sequence && rank==terrain_plan_run.rank+terrain_plan_run.count &&
+        terrain_plan_run.direct==direct;
+    const u32 placement_bytes=direct?MNM_TD_SHORT_BYTES:MNM_TD_PLACEMENT_BYTES;
+    const u32 needed=extend?
+        (terrain_plan_run.count==1?MNM_TD_RUN_BYTES-placement_bytes:0):
+        placement_bytes+(start?MNM_TD_CONTEXT_BYTES:0);
     if (stopped || !raster_world_open || !batch_guard_open || thread!=batch_owner ||
         continuous_load(continuous_slot(),0)!=MNM_CONT_WRITING || bytes!=continuous_written ||
         sequence>=producer_record_budget() || bytes>producer_byte_budget()-needed ||
@@ -199,10 +203,11 @@ static int terrain_placement_emit(u32 r[24],const u32 plan[4],u32 thread,int ref
          * advances bytes and seals the previous run at its exact position. */
         u8* record=continuous_slot()+MNM_CONT_SLOT_HEADER+terrain_plan_run.offset;
         if (terrain_plan_run.count==1) {
-            const u32 count=2;
-            if (!continuous_write(&count,sizeof count)) {fail(42,16);ExitProcess(95);}
+            const u32 tail[]={terrain_plan_run.rank,2};
+            const u32 written=direct?0:1;
+            if (!continuous_write(tail+written,(2-written)*4)) {fail(42,16);ExitProcess(95);}
             put(record,MNM_TD_RUN_BYTES);
-            put(record+8,MNM_TD_RUN);
+            put(record+8,direct?MNM_TD_SHORT_RUN:MNM_TD_RUN);
             put(record+12,terrain_plan_run.rank);
         } else {
             put(record+16,terrain_plan_run.count+1);
@@ -211,12 +216,13 @@ static int terrain_placement_emit(u32 r[24],const u32 plan[4],u32 thread,int ref
         terrain_plan_run.end=bytes+needed;
     } else {
         const u32 offset=continuous_written;
-        const u32 placement[]={MNM_TD_PLACEMENT_BYTES,sequence+1,kind,id};
-        if (!continuous_write(placement,sizeof placement)) {fail(42,16);ExitProcess(95);}
+        const u32 placement[]={placement_bytes,sequence+1,direct?(MNM_TD_SHORT_TAG|id):kind,id};
+        if (!continuous_write(placement,placement_bytes)) {fail(42,16);ExitProcess(95);}
         terrain_plan_run.offset=offset;
         terrain_plan_run.end=bytes+needed;
         terrain_plan_run.rank=rank;
         terrain_plan_run.count=rank!=0;
+        terrain_plan_run.direct=direct;
     }
     *seen|=bit;
     r[1]=++sequence;
@@ -257,7 +263,7 @@ static int terrain_cell_placement_emit(u32 r[24],const u32 cell[4],u32 handle,u3
 }
 
 static int terrain_reference_emit(struct TerrainStyle* style,const struct Frame* f,
-                                  u32* regs,u8* fx,u32 thread) {
+                                  u32* regs,u8* fx,u32 thread,int direct) {
     u32 handle=0;
     const int black=terrain_black_call(f),clipped=terrain_clipped_call(f);
     const u32 style_key=black?MNM_TD_BLACK_STYLE:(f->args[4]<<16)|(f->args[3]&0xffff);
@@ -282,6 +288,7 @@ static int terrain_reference_emit(struct TerrainStyle* style,const struct Frame*
             prepared_runs=canonical+size+MNM_TS_PALETTE;
         }
     }
+    if (direct && (!canonical || !prepared_runs || !placement[0])) return 0;
     int refreshed=0;
     if (!canonical && !black && !clipped && f->args[4]==3 && terrain_native_source_v2) {
         u32 candidate_handle=0, candidate_placement[4]={0};
@@ -299,7 +306,7 @@ static int terrain_reference_emit(struct TerrainStyle* style,const struct Frame*
             refreshed=1;
         }
     }
-    const struct SourcePacket* source=style->source;
+    const struct SourcePacket* source=style?style->source:0;
     if (!canonical) {
         if (black || clipped || !source || style->frame!=f->args[0] || style->shade!=f->args[3] ||
             style->palette!=f->args[4] || source->size<552) return 0;
@@ -308,7 +315,7 @@ static int terrain_reference_emit(struct TerrainStyle* style,const struct Frame*
         canonical=source->data;
         if (!terrain_source_matches(f,canonical,size)) return 0;
     }
-    struct Surface* s=bound();
+    struct Surface* s=direct && get((void*)0x658174)==batch_pixel_base?batch_surface:bound();
     if (!batch_identity(s) || batch_count>=MNM_WORLD_BATCH_MAX) return 0;
 
     u32 r[24]={0};
@@ -331,11 +338,12 @@ static int terrain_reference_emit(struct TerrainStyle* style,const struct Frame*
                                             validation?&reuse:0,prepared_runs))
         return 0;
     r[21]=clipped?0:state.eax;
+    if (direct && r[21]) return 0;
     while (__sync_lock_test_and_set(&continuous_emit_lock,1)) {}
     int emitted=handle && prepared_runs &&
-        (placement[0]?terrain_placement_emit(r,placement,thread,refreshed):
+        (placement[0]?terrain_placement_emit(r,placement,thread,refreshed,direct):
          placement[2]?terrain_cell_placement_emit(r,placement,handle,thread):0);
-    if (!emitted) {
+    if (!emitted && !direct) {
         const u32 definition=handle?terrain_definition(style,handle,crc,size):source->sequence;
         emitted=definition && continuous_append_raster_reference(r,definition,size+MNM_TS_PALETTE,thread);
     }
@@ -348,4 +356,48 @@ static int terrain_reference_emit(struct TerrainStyle* style,const struct Frame*
     terrain_native_row(thread,terrain_queue,regs[1],f->args[0],
                        fused&&prepared_runs?MNM_TS_ACCEPT_PREPARED:1);
     return 1;
+}
+
+
+/* The splice replaces only the checked indirect CALL. On refusal the thunk
+ * restores its original return PC and enters the selected general raster. */
+extern void terrain_draw_bypass_entry(void);
+
+static int terrain_draw_bypass_install(void) {
+    char mode[2];
+    if (GetEnvironmentVariableA("MNM_NATIVE_TERRAIN_DRAW_BYPASS",mode,sizeof mode)!=1 || mode[0]!='1')
+        return 1;
+    if (!continuous_map || !continuous_resident || !continuous_public_bind || !batch_enabled)
+        return 1;
+    const u32 site=0x5003c3;
+    const u8 original[]={0xff,0x15,0x7c,0x9b,0x68,0,0x83,0xc4,0x14,0x66,0x3d,1,0,0x0f,0x85,0x72};
+    if (!readable(site,sizeof original) || !continuous_equal((const u8*)site,original,sizeof original))
+        return 1;
+    u32 protect,unused;
+    if (!VirtualProtect((void*)site,6,0x40,&protect)) return 1;
+    u8 jump[]={0xe9,0,0,0,0,0x90};
+    put(jump+1,(u32)terrain_draw_bypass_entry-site-5);
+    copy((void*)site,jump,sizeof jump);
+    FlushInstructionCache(GetCurrentProcess(),(void*)site,sizeof jump);
+    return VirtualProtect((void*)site,6,protect,&unused)!=0;
+}
+
+int terrain_draw_bypass_observe(u32* registers,u8* fx) {
+    if (!enabled || stopped || !raster_world_open || !batch_guard_open ||
+        bypass_completed>=MNM_WORLD_RASTER_MAX || !terrain_native_source_v2 ||
+        !terrain_native_rank || producer_trace_mode || caller_state_file || queue_probe_mode ||
+        pal_file || get((void*)0x689b7c)!=hooks[16].address)
+        return 0;
+    const u32 error=GetLastError();
+    const u32 thread=GetCurrentThreadId();
+    if (thread!=batch_owner || __sync_lock_test_and_set(&continuous_raster_lock,1)) {
+        SetLastError(error);
+        return 0;
+    }
+    const u32* args=registers+9;
+    const struct Frame frame={.tag=16,.caller=args[0],.args={args[1],args[2],args[3],args[4],args[5]}};
+    const int handled=terrain_reference_emit(0,&frame,registers,fx,thread,1);
+    __sync_lock_release(&continuous_raster_lock);
+    SetLastError(error);
+    return handled;
 }
