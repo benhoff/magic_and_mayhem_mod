@@ -583,25 +583,121 @@ void serveQueueShadow(const char* path,const char* root,const char* ring,const c
 }
 
 
-void serveSources(const char* path, const char* root) {
+void buildReadySourcePlan(PlanChannel& request, PlanChannel& catalog,
+                         CommittedMap& committed, mnm::protocol::PublishedLightReader& light,
+                         const assets::VisualResource& resource, const std::string& current,
+                         scene::TerrainRasterSources* sources) {
+    const auto* payload=request.bytes+MNM_WP_HEADER;
+    const auto turn=word(request.bytes+MNM_WP_TURN);
+    const auto size=word(request.bytes+MNM_WP_REQUEST_BYTES);
+    const auto tick=word(request.bytes+MNM_WPR_TICK);
+    const auto revision=word(payload+MNM_WT_MAP_REVISION);
+    const auto generation=word(payload+MNM_WPR_GENERATION);
+    const auto serial=word(payload+MNM_WPR_LIGHT_SERIAL);
+    constexpr unsigned table=MNM_TA_PLAN_OFFSET;
+    std::uint32_t count=0;
+    try {
+        if (!sources || word(catalog.bytes+MNM_TA_GENERATION)!=generation ||
+            !turn || size<MNM_WT_HEADER+MNM_WPR_LIGHT_REFERENCE_BYTES ||
+            size>MNM_WP_BYTES-MNM_WP_HEADER || word(payload+MNM_WT_SIZE)!=size ||
+            word(payload+MNM_WT_WORLD)!=turn || word(payload+MNM_WT_LIGHT_BYTES) ||
+            (std::memcmp(payload,MNM_WPR_SPARSE_MAGIC,8) &&
+             std::memcmp(payload,MNM_WPR_LIGHT_MAGIC,8)))
+            throw std::invalid_argument("One-way terrain plan request is unavailable");
+        const auto& map=committed.bind(revision,generation);
+        auto label=map.mapLabel;
+        std::replace(label.begin(),label.end(),'\\','/');
+        if (label!=current) throw std::invalid_argument("One-way terrain plan art changed");
+        const auto* samples=light.bind(serial,generation,tick,
+            map.geometry.width,map.geometry.height,map.geometry.layers);
+        const auto plan=scene::planLiveTerrainWorld(map,
+            scene::decodeLiveTerrainWorldReference(payload,size,map,revision,samples),
+            word(payload+MNM_WT_FRAME_COUNT),{assets::ResourceKind::terrain,map.mapLabel},resource);
+        if (!light.current(serial) || !committed.current(revision) ||
+            plan.bodies.size()>MNM_TD_MAX_ROWS)
+            throw std::invalid_argument("One-way terrain plan revision changed");
+        unsigned warmBudget=32;
+        bool cold=false;
+        for (const auto& body : plan.bodies) {
+            const auto& draw=body.draw;
+            // Hidden terrain can be absent from the shipping draw dictionary.
+            // Warm its immutable handles here, with a bounded turn cost.
+            if (draw.shade==-127) continue;
+            const auto source=sources->known(body);
+            if (!source || !word(catalog.bytes+source+MNM_TS_PREPARED_ROWS)) {
+                cold=true;
+                if (!source && warmBudget) {
+                    --warmBudget;
+                    sources->prepare(body,false);
+                }
+                continue;
+            }
+            const auto at=table+MNM_TD_ROWS+count*MNM_TD_PLAN_ROW_BYTES;
+            catalog.put(at,source);
+            catalog.put(at+4,draw.anchorX);
+            catalog.put(at+8,draw.anchorY);
+            catalog.put(at+MNM_TD_PLAN_CELL,body.cell);
+            catalog.put(at+MNM_TD_PLAN_FRAME,draw.frame);
+            catalog.put(at+MNM_TD_PLAN_KEY,draw.key);
+            catalog.put(at+MNM_TD_PLAN_STYLE,(std::uint32_t(body.palette)<<16)|std::uint16_t(draw.shade));
+            catalog.put(at+MNM_TD_PLAN_CLIPPED,
+                body.palette==1?sources->known(body,false,true):0);
+            ++count;
+        }
+        if (cold) count=0;
+    } catch (const std::invalid_argument&) {
+        count=0;
+    } catch (const std::runtime_error&) {
+        count=0;
+    }
+    catalog.put(table+MNM_TD_COUNT,count);
+    __atomic_store_n(catalog.atomic(table+MNM_TD_TURN),turn,__ATOMIC_RELEASE);
+    request.put(MNM_WP_COUNT,count);
+    request.put(MNM_WP_COMMIT,turn);
+    if (count) __atomic_add_fetch(request.atomic(MNM_WP_BUILT),1,__ATOMIC_RELAXED);
+    auto state=MNM_WP_REQUEST;
+    __atomic_compare_exchange_n(request.atomic(MNM_WP_STATE),&state,MNM_WP_REPLY,
+                                false,__ATOMIC_RELEASE,__ATOMIC_RELAXED);
+}
+
+void serveSources(const char* path, const char* root,
+                  const char* plan, const char* ring, const char* lightPath) {
     std::signal(SIGTERM, stop);
     std::signal(SIGINT, stop);
-    PlanChannel channel(path,MNM_TA_BYTES);
+    const auto extent=plan?MNM_TA_PLAN_BYTES:MNM_TA_BYTES;
+    PlanChannel channel(path,extent);
     auto* bytes=channel.bytes;
-    if (std::memcmp(bytes,MNM_TS_MAGIC,8) || word(bytes+8)!=MNM_TA_BYTES ||
+    if (std::memcmp(bytes,MNM_TS_MAGIC,8) || word(bytes+8)!=extent ||
         std::memcmp(bytes+MNM_TS_BYTES,MNM_TA_MAGIC,8) || word(bytes+MNM_TS_USED)!=MNM_TS_DATA ||
         word(bytes+MNM_TA_STATE))
         throw std::runtime_error("Invalid one-way terrain source catalog");
     const auto set=[&](unsigned offset, std::uint32_t value) {
         __atomic_store_n(channel.atomic(offset),value,__ATOMIC_RELEASE);
     };
+    std::optional<PlanChannel> request;
+    std::optional<CommittedMap> committed;
+    std::optional<mnm::protocol::PublishedLightReader> light;
+    if (plan) {
+        request.emplace(plan);
+        if (std::memcmp(bytes+MNM_TA_PLAN_OFFSET,MNM_TA_PLAN_MAGIC,8) ||
+            std::memcmp(request->bytes,MNM_WP_MAGIC,8) ||
+            word(request->bytes+8)!=MNM_WP_BYTES || word(request->bytes+MNM_WP_TURN))
+            throw std::runtime_error("Invalid one-way ready terrain plan channels");
+        committed.emplace(ring);
+        light.emplace(lightPath);
+        __atomic_store_n(request->atomic(MNM_WP_READY),
+                         MNM_WP_READY_BIT|MNM_WP_READY_SPARSE_FLAGS,__ATOMIC_RELEASE);
+    }
     set(MNM_TA_READY,1);
     assets::VisualResource resource;
     std::unique_ptr<scene::TerrainRasterSources> sources;
     std::string current;
     while (!stopWorker) {
         if (__atomic_load_n(channel.atomic(MNM_TA_STATE),__ATOMIC_ACQUIRE)!=MNM_TA_REQUEST) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            if (request && __atomic_load_n(request->atomic(MNM_WP_STATE),__ATOMIC_ACQUIRE)==MNM_WP_REQUEST)
+                buildReadySourcePlan(*request,channel,*committed,*light,resource,current,sources.get());
+            else
+                std::this_thread::sleep_for(std::chrono::microseconds(plan?250:1000));
             continue;
         }
         const auto count=word(bytes+MNM_TA_COUNT), size=word(bytes+MNM_TA_LABEL_SIZE);
@@ -648,6 +744,7 @@ void serveSources(const char* path, const char* root) {
         set(MNM_TA_STATE,0);
     }
     set(MNM_TA_READY,0);
+    if (request) __atomic_store_n(request->atomic(MNM_WP_READY),0,__ATOMIC_RELEASE);
 }
 void serve(const char* path, const char* root, const char* sources, const char* ring, bool compare,
            const char* light,const char* forwardQueue) {
@@ -955,8 +1052,9 @@ int main(int argc, char** argv) try {
         serveQueue(argv[2],argv[3],argc==5);
         return 0;
     }
-    if (argc==4 && std::string_view(argv[1])=="--serve-sources") {
-        serveSources(argv[2],argv[3]);
+    if ((argc==4 || argc==7) && std::string_view(argv[1])=="--serve-sources") {
+        serveSources(argv[2],argv[3],argc==7?argv[4]:nullptr,
+                     argc==7?argv[5]:nullptr,argc==7?argv[6]:nullptr);
         return 0;
     }
     if (argc>=4 && std::string_view(argv[1])=="--serve") {

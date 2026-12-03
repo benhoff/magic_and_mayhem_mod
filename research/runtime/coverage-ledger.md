@@ -39955,3 +39955,54 @@ and removal of PE32 compatibility row construction remain open.
 
 [Hardware observations](world-ready-order-m1-20261203.json) ·
 [Raw timing, runtime and test inputs](world-ready-order-m1-20261203-inputs.bin)
+
+### 2026-12-03. Ready terrain plan on shipping one-way World
+
+The opt-in `MNM_NATIVE_TERRAIN_ONE_WAY_PLAN=1` requests a committed terrain
+and light reference before view-zero traversal. The original owner checks the
+reply once after sort. Every ordinary planned terrain row needs a prepared
+source and a unique match in the current World. The owner publishes ranks
+from the actual mixed order and keeps the accepted lease through World import
+before HUD. Late, stale or cold replies leave the one-way cell placements
+available. PE32 still owns traversal, visibility, picks and draw-side writes.
+
+Both Forest pairs ran on Apple M1 (G13G B1) OpenGL. Each pair matched 57
+contiguous advancing ticks, 248–304, with the same queue fingerprint and 174
+adjacent equal-depth terrain and nonterrain pairs. PE32 CPU ends at pacer
+entry. Native CPU is the Qt process and terrain worker over the matched
+resident source completions. Source bytes per World are resident source
+traffic over the whole launch.
+
+| Order | Terrain route | PE32 CPU mean ms | Native CPU mean ms | To pacer median / p95 ms | Inside pacer median / p95 ms | Whole update p95 ms | Resident bytes / World |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Forward | Shipping one-way | 6.49 | 27.14 | 15.67 / 19.91 | 34.31 / 37.40 | 49.97 | 188,561 |
+| Forward | Ready plan | 9.47 | 30.89 | 16.64 / 25.44 | 33.31 / 36.47 | 49.96 | 181,531 |
+| Reverse | Ready plan | 7.02 | 30.18 | 13.55 / 19.15 | 36.41 / 37.59 | 49.96 | 183,027 |
+| Reverse | Shipping one-way | 6.32 | 26.79 | 12.74 / 16.57 | 37.22 / 38.70 | 49.96 | 189,926 |
+
+Forest used host plans in 15 of 475 Worlds in the forward run and zero of
+456 in the reverse run. The forward run bypassed 20,730 ordinary raster
+dispatches. Plan pickup added no worker wait. Resident acknowledgement p95
+went from 4 to 6 ms in the forward pair and 4 to 5 ms in the reverse pair.
+Time to the pacer rose in both orders as pacing absorbed the difference in
+whole-update time.
+
+Fresh actor-heavy launches used plans in 76 of 395 Worlds and 65 of 375
+Worlds. The actor runs completed Save, Load and normal Quit. Starting both
+arms from one verified actor-heavy save matched camera, tick, terrain
+revision and row counts across 24 and 23 contiguous updates. The queues
+still differed in their order fingerprints. These are descriptive actor
+timings, with the detailed samples retained alongside admission counts.
+The focused GPU fixture matched 480,000 World pixels and 480,000 post-HUD
+pixels using the one-way stream and the stream with a plan placement.
+Independent live pixel comparison remains open. The cost and inconsistent
+Forest admission keep the ready path opt-in.
+
+The isolated terrain reset changed 13 cells at tick 239 and published
+revision 1. The planner was stopped after 50 built replies with no plan
+admitted in that launch. The one-way route completed all 377 resident imports
+and retired through normal Quit. This exercises worker loss before
+commitment.
+
+[Hardware comparisons and limitations](one-way-ready-terrain-plan-m1-20261203.json) ·
+[Raw traces, fixture and reproduction inputs](one-way-ready-terrain-plan-m1-20261203-inputs.bin)

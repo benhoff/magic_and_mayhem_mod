@@ -29,6 +29,7 @@ static u8* world_draws;
 static u8* world_forward_draws;
 #include "world_terrain_assets.h"
 static u32 world_draw_stride;
+static int world_asset_plan;
 static u32 world_plan_turn, world_plan_generation, world_plan_reference;
 static int world_automatic;
 static int world_plan_wait_at_insertion;
@@ -105,11 +106,15 @@ static void world_plan_submit(WorldSnapshot* frame,u32 reference,u32 light,u32 t
     put(world_plan+MNM_WP_REQUEST_BYTES,bytes);
     put(world_plan+MNM_WPR_TICK,tick);
     put(world_plan+MNM_WPR_ARM,arm);
-    if (world_sources && __atomic_load_n((u32*)(world_sources+MNM_TS_READY),__ATOMIC_ACQUIRE)) {
+    if (!world_asset_plan && world_sources && __atomic_load_n((u32*)(world_sources+MNM_TS_READY),__ATOMIC_ACQUIRE)) {
         world_source_settings();
         put(world_sources+MNM_TS_REQUEST,world_plan_turn);
     }
     plan_store(MNM_WP_STATE,MNM_WP_REQUEST);
+    if (world_asset_plan) {
+        frame->pending_plan=(PendingWorldPlan){.turn=world_plan_turn,.reference=reference};
+        return;
+    }
     if (world_automatic && (world_plan_generation!=generation ||
         (reference && reference!=world_plan_reference))) {
         /* Warm the native map and assets off the critical path. Traversal and
@@ -298,9 +303,65 @@ static u32 world_native_row(u32 thread,u32 queue,u32 row,u32 sprite) {
     return id;
 }
 
+/* The fallback decision is made once, after the original sort and before
+ * any draw from this World. Never wait on REQUEST and never bind an older turn. */
+static void world_asset_plan_pickup(WorldSnapshot* frame,u32 queue) {
+    const PendingWorldPlan pending=frame->pending_plan;
+    frame->pending_plan.turn=0;
+    if (!pending.turn || !world_assets.count) return;
+    if (plan_read(MNM_WP_STATE)!=MNM_WP_REPLY) {
+        plan_add(MNM_WP_TIMED_OUT);
+        return;
+    }
+    const u32 count=word(world_plan+MNM_WP_COUNT);
+    const u8* request=world_plan+MNM_WP_HEADER;
+    if (!count || count>MNM_TD_MAX_ROWS || pending.turn!=world_plan_turn ||
+        word(world_plan+MNM_WP_COMMIT)!=pending.turn ||
+        word(world_draws+MNM_TD_TURN)!=pending.turn ||
+        word(world_draws+MNM_TD_COUNT)!=count ||
+        word(request+MNM_WPR_GENERATION)!=generation ||
+        assets_load(MNM_TA_GENERATION)!=generation ||
+        word(world_plan+MNM_WPR_TICK)!=word((const void*)TICK) ||
+        mnm_thr_committed(ring)!=pending.reference ||
+        !frame->light_serial ||
+        frame->light_serial!=__atomic_load_n(published_light+MNM_PL_SERIAL,__ATOMIC_ACQUIRE))
+        goto refuse;
+    for (u32 i=0;i<count;++i) {
+        const u8* body=world_draws+MNM_TD_ROWS+i*MNM_TD_PLAN_ROW_BYTES;
+        const u32 art=word(body+MNM_TD_PLAN_FRAME), cell=word(body+MNM_TD_PLAN_CELL);
+        if (art>=world_assets.frame_count || cell>=world_assets.grid.bytes/MNM_TH_CELL) goto refuse;
+        u32* row=native_signatures[i];
+        row[0]=word(body+MNM_TD_PLAN_KEY);
+        row[1]=world_assets.sprite_base+word((const void*)(world_assets.sprite_table+art*4));
+        row[2]=word(body+4);
+        row[3]=word(body+8);
+        row[4]=word(body+MNM_TD_PLAN_STYLE);
+        row[5]=world_assets.grid.cells+cell*MNM_TH_CELL;
+        row[6]=33;
+        native_sources[i]=word(body);
+    }
+    world_native_sorted(queue,world_assets.base,world_assets.count,count);
+    for (u32 i=0;i<count;++i) {
+        if (native_matches[i]!=1) goto refuse;
+    }
+    u32 rank=0;
+    for (u32 i=0;i<native_rows;++i) {
+        const u32 id=native_sorted[i];
+        if (!id) continue;
+        put(world_draws+MNM_TD_ORDER+rank*4,id);
+        put(world_draws+MNM_TD_RANK+(id-1)*4,++rank);
+    }
+    MnmPublishedLightUsedV1(MNM_PL_WORLD,frame->light_serial,frame->light_bytes-MNM_WPR_LIGHT_REFERENCE_BYTES);
+    return;
+refuse:
+    native_rows=0;
+    plan_add(MNM_WP_REFUSED);
+}
+
 __declspec(dllexport) int MnmTerrainNativeRow(u32 thread,u32 queue,u32 row,u32 sprite,u32 reused) {
-    if (world_asset_mode) return world_asset_row(thread,queue,row,sprite);
-    if (!world_native_row(thread,queue,row,sprite)) return 0;
+    if (world_asset_mode && !world_asset_plan) return world_asset_row(thread,queue,row,sprite);
+    if (!world_native_row(thread,queue,row,sprite))
+        return world_asset_mode && world_asset_row(thread,queue,row,sprite);
     if (reused) plan_add(MNM_WP_REFERENCED);
     if (reused==MNM_TS_ACCEPT_PREPARED && world_sources)
         __atomic_add_fetch((u32*)(world_sources+MNM_TS_PREPARED_DRAWS),1,__ATOMIC_RELAXED);
@@ -314,12 +375,13 @@ static const u8* world_native_source(u32 thread,u32 queue,u32 row,u32 sprite,
     u32 at=0, id=0, cell=0;
     int clipped=0, refreshed=0;
     const u8* native=0;
-    if (world_asset_mode) {
+    if (!world_asset_mode || world_asset_plan) id=world_native_row(thread,queue,row,sprite);
+    if (world_asset_mode && !id) {
         if (!world_asset_row(thread,queue,row,sprite)) return 0;
         at=world_asset_handle(row,style,sprite,&cell);
     } else {
-        id=world_native_row(thread,queue,row,sprite);
         if (!id) return 0;
+        if (world_asset_plan && (style==MNM_TD_BLACK_STYLE || (style>>16)<2)) return 0;
         refreshed=style!=MNM_TD_BLACK_STYLE && (style&MNM_TS_BLUE_STYLE);
         if (refreshed && (world_draw_stride!=MNM_TD_PLAN_ROW_BYTES ||
                          ((style&~MNM_TS_BLUE_STYLE)>>16)!=3 ||
@@ -348,7 +410,7 @@ static const u8* world_native_source(u32 thread,u32 queue,u32 row,u32 sprite,
     if (rows && (rows>MNM_TS_MAX_ROWS || rows!=word(entry+MNM_TS_ENTRY+8) ||
         rows*MNM_TS_RUN_BYTES>used-at-MNM_TS_ENTRY-size-MNM_TS_PALETTE)) return 0;
     *handle=at;
-    if (placement && world_asset_mode) {
+    if (placement && world_asset_mode && !id) {
         placement[0]=0;
         placement[1]=cell;
         placement[2]=world_assets.extent;
@@ -391,8 +453,9 @@ static void world_open_sources(const char* path) {
     const u32 size=GetFileSize(file,0);
     const int forward=size==MNM_TD_FORWARD_BYTES;
     const int assembled=forward || size==MNM_TD_ASSEMBLED_BYTES;
+    const int ready=size==MNM_TA_PLAN_BYTES;
     const int plan_reference=assembled || size==MNM_TD_PLAN_BYTES;
-    const int asset_reference=size==MNM_TA_BYTES;
+    const int asset_reference=ready || size==MNM_TA_BYTES;
     HANDLE mapping=(size==MNM_TS_BYTES || size==MNM_TD_BYTES || plan_reference || asset_reference)
         ?CreateFileMappingA(file,0,4,0,0,0):0;
     CloseHandle(file);
@@ -402,6 +465,7 @@ static void world_open_sources(const char* path) {
     if (!channel) return;
     if (!same(channel,(const u8*)MNM_TS_MAGIC,8) || word(channel+8)!=size ||
         (asset_reference && !same(channel+MNM_TS_BYTES,(const u8*)MNM_TA_MAGIC,8)) ||
+        (ready && !same(channel+MNM_TA_PLAN_OFFSET,(const u8*)MNM_TA_PLAN_MAGIC,8)) ||
         ((size==MNM_TD_BYTES || plan_reference) && !same(channel+MNM_TD_OFFSET,
              (const u8*)(forward?MNM_TD_FORWARD_MAGIC:assembled?MNM_TD_ASSEMBLED_MAGIC:
                             plan_reference?MNM_TD_PLAN_MAGIC:MNM_TD_MAGIC),8))) {
@@ -410,11 +474,12 @@ static void world_open_sources(const char* path) {
     }
     world_sources=channel;
     world_asset_mode=asset_reference;
-    world_draws_assembled=assembled;
+    world_asset_plan=ready;
+    world_draws_assembled=assembled || ready;
     if (forward) world_forward_draws=channel+MNM_TF_OFFSET;
-    if (size==MNM_TD_BYTES || plan_reference) {
-        world_draws=channel+MNM_TD_OFFSET;
-        world_draw_stride=plan_reference?MNM_TD_PLAN_ROW_BYTES:MNM_TD_ROW_BYTES;
+    if (size==MNM_TD_BYTES || plan_reference || ready) {
+        world_draws=channel+(ready?MNM_TA_PLAN_OFFSET:MNM_TD_OFFSET);
+        world_draw_stride=(plan_reference || ready)?MNM_TD_PLAN_ROW_BYTES:MNM_TD_ROW_BYTES;
     }
 }
 
@@ -446,6 +511,6 @@ static void world_close_plan(void) {
         UnmapViewOfFile(world_sources);
         world_sources=0;
         world_draws=0;
-        world_asset_mode=0;
+        world_asset_mode=world_asset_plan=0;
     }
 }

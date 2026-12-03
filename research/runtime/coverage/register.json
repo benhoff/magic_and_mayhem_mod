@@ -83,6 +83,67 @@
   ],
   "behaviors": [
     {
+      "id": "NP.world-terrain-one-way-ready-plan",
+      "title": "Nonblocking World terrain plans on the one-way route",
+      "kind": "native_policy",
+      "subsystem": "native_rendering",
+      "confidence": "high_within_scope",
+      "scope": "Opt-in current-turn prepared ordinary terrain on the resident one-way route using the original mixed sort, picks and visibility. Fall back to one-way when a complete plan is unavailable at sort return. Compare both launch orders on Apple M1 OpenGL and check bounded World and HUD GPU parity.",
+      "documents": [
+        "apps/scene-session/README.md",
+        "research/formats/world-terrain-queue-v1.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "original": [],
+      "implementation": [
+        "compat/legacy/canvas_producers.cpp",
+        "compat/legacy/world_continuous.cpp",
+        "protocols/include/mnm/world_terrain_assets_v1.h",
+        "runtime/scene/world_terrain_reference.h",
+        "runtime/terrain-handoff/observer.c",
+        "runtime/terrain-handoff/world_plan.h",
+        "runtime/terrain-handoff/world_snapshot.h",
+        "tools/live_terrain_handoff.py",
+        "tools/verify-live-terrain-world.cpp"
+      ],
+      "tests": [
+        "tests/test-native-player-launcher.py",
+        "tests/world-continuous-channel-test.cpp"
+      ],
+      "validation_dependencies": [
+        "apps/qt-shell/resident_world_session.cpp",
+        "apps/world-scene/live_terrain_plan.cpp",
+        "apps/world-scene/live_terrain_world.cpp",
+        "apps/world-scene/terrain_raster_sources.cpp",
+        "runtime/engine-cadence/observer.c",
+        "runtime/terrain-handoff/published_light.h",
+        "runtime/terrain-handoff/world_queue_profile.h",
+        "runtime/terrain-handoff/world_terrain_assets.h",
+        "tools/engine_cadence.py",
+        "tools/menu-game-runner.py",
+        "tools/run-native-game.py",
+        "tools/run-native-owned.py"
+      ],
+      "evidence": [
+        "WTR2.one-way-ready-terrain-plan-m1-20261203"
+      ],
+      "remaining_gaps": [
+        "PE32 still owns traversal, sorting, visibility, picking and game-side writes. The guarded splice covers sampled ordinary terrain calls.",
+        "The two freshly started actor campaigns diverged in their exact mixed queues. Their timing is not used as a matched comparison.",
+        "Exact independent GPU World and HUD parity covers a focused same-input stream. Exact live World and HUD pixels remain open.",
+        "The terrain-edit and worker-stop trial covers loss before plan admission.",
+        "The performance evidence concerns these bounded Apple M1 workloads. The ready mode remains opt-in.",
+        "The common actor checkpoint does not establish sustained exact-workload timing in both orders. The secondary row-count comparison has different mixed order fingerprints."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      }
+    },
+    {
       "confidence": "high_within_scope",
       "documents": [
         "research/runtime/coverage-ledger.md",
@@ -215901,14 +215962,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-50850b626f99f59a646bd4c770eb581bd7c18c0e454a098c8d9d7c031270690d.json",
-    "sha256": "50850b626f99f59a646bd4c770eb581bd7c18c0e454a098c8d9d7c031270690d"
+    "path": "research/runtime/coverage/evidence-dependencies-6494f380ade6c0ac5d1250021c7a695f81acbd83d12f681d111540d3136077df.json",
+    "sha256": "6494f380ade6c0ac5d1250021c7a695f81acbd83d12f681d111540d3136077df"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-2093df954046d89ad3cc0a71a7b550e1413679e0f57b3003368f060eda2474a9.json",
-    "sha256": "2093df954046d89ad3cc0a71a7b550e1413679e0f57b3003368f060eda2474a9"
+    "path": "research/runtime/coverage/source-index-3df3753e8c520f685916d32c65254533a9a32a95abf8df74e3eb25c12cacd4e7.json",
+    "sha256": "3df3753e8c520f685916d32c65254533a9a32a95abf8df74e3eb25c12cacd4e7"
   },
   "dispatch_tables": [
     {
@@ -226616,6 +226677,25 @@
     }
   ],
   "evidence": [
+    {
+      "id": "WTR2.one-way-ready-terrain-plan-m1-20261203",
+      "kind": "live_observation",
+      "record": "research/runtime/one-way-ready-terrain-plan-m1-20261203.json",
+      "scope": "Opt-in current-turn prepared ordinary terrain on the resident one-way route using the original mixed sort, picks and visibility. Fall back to one-way when a complete plan is unavailable at sort return. Compare both launch orders on Apple M1 OpenGL and check bounded World and HUD GPU parity.",
+      "sha256": "8af6caa14762fff31e7e024328259e58ae678c9a1a315e9f9b8c73dc6e5ad292",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        }
+      ]
+    },
     {
       "id": "MAPWAKE.quick-battle-controls-20261201",
       "kind": "live_observation",
@@ -515456,6 +515536,24 @@
     }
   ],
   "scenarios": [
+    {
+      "id": "SCENE.one-way-ready-terrain-plan-m1-20261203",
+      "scope": "Opt-in current-turn prepared ordinary terrain on the resident one-way route using the original mixed sort, picks and visibility. Fall back to one-way when a complete plan is unavailable at sort return. Compare both launch orders on Apple M1 OpenGL and check bounded World and HUD GPU parity.",
+      "level": "live_observation",
+      "behaviors": [
+        "NP.world-terrain-one-way-ready-plan"
+      ],
+      "evidence": [
+        "WTR2.one-way-ready-terrain-plan-m1-20261203"
+      ],
+      "tests": [
+        "tools/run-native-game.py",
+        "tools/run-native-owned.py",
+        "tools/menu-game-runner.py",
+        "tools/engine_cadence.py",
+        "tests/world-continuous-channel-test.cpp"
+      ]
+    },
     {
       "behaviors": [
         "AI.live-owner-scheduler"

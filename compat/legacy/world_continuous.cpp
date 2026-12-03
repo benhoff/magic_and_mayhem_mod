@@ -132,13 +132,15 @@ void WorldContinuousChannel::openTerrainCatalog(const QString& path) {
   const auto extent=terrainCatalog_.size();
   const bool forward=extent==MNM_TD_FORWARD_BYTES;
   const bool assembled=forward || extent==MNM_TD_ASSEMBLED_BYTES;
+  const bool ready=extent==MNM_TA_PLAN_BYTES;
   const bool planReferences=assembled || extent==MNM_TD_PLAN_BYTES;
-  const bool cells=extent==MNM_TA_BYTES;
+  const bool cells=ready || extent==MNM_TA_BYTES;
   if (extent!=MNM_TS_BYTES && extent!=MNM_TD_BYTES && !planReferences && !cells) return;
   auto* map=terrainCatalog_.map(0,extent);
   if (!map) return;
   if (std::memcmp(map,MNM_TS_MAGIC,8) || word(map,2)!=extent ||
       (cells && std::memcmp(map+MNM_TS_BYTES,MNM_TA_MAGIC,8)) ||
+      (ready && std::memcmp(map+MNM_TA_PLAN_OFFSET,MNM_TA_PLAN_MAGIC,8)) ||
       ((extent==MNM_TD_BYTES || planReferences) &&
        std::memcmp(map+MNM_TD_OFFSET,forward?MNM_TD_FORWARD_MAGIC:assembled?MNM_TD_ASSEMBLED_MAGIC:
                    planReferences?MNM_TD_PLAN_MAGIC:MNM_TD_MAGIC,8)) ||
@@ -148,11 +150,11 @@ void WorldContinuousChannel::openTerrainCatalog(const QString& path) {
   }
   terrainMap_=map;
   terrainCells_=cells;
-  terrainAssembled_=assembled;
+  terrainAssembled_=assembled || ready;
   if (forward) terrainForward_=map+MNM_TF_OFFSET;
-  if (extent==MNM_TD_BYTES || planReferences) {
-    terrainDraws_=map+MNM_TD_OFFSET;
-    terrainDrawStride_=planReferences?MNM_TD_PLAN_ROW_BYTES:MNM_TD_ROW_BYTES;
+  if (extent==MNM_TD_BYTES || planReferences || ready) {
+    terrainDraws_=map+(ready?MNM_TA_PLAN_OFFSET:MNM_TD_OFFSET);
+    terrainDrawStride_=(planReferences || ready)?MNM_TD_PLAN_ROW_BYTES:MNM_TD_ROW_BYTES;
   }
   put(map,MNM_TS_NONCE/4,unsigned(nonce_));
   put(map,MNM_TS_NONCE/4+1,unsigned(nonce_>>32));
@@ -189,7 +191,7 @@ CanvasProducer WorldContinuousChannel::terrainDraw(const TerrainDrawContext& con
   const bool cells=context.grid!=0;
   require(cells?terrainCells_:terrainDraws_!=nullptr,"Unnegotiated native terrain placement");
   const auto used=load(terrainMap_,MNM_TS_USED/4);
-  const bool planReferences=terrainDrawStride_==MNM_TD_PLAN_ROW_BYTES;
+  const bool planReferences=!cells && terrainDrawStride_==MNM_TD_PLAN_ROW_BYTES;
   require(!(clipped || refreshed) || (!cells && planReferences),"Native terrain variant plan layout");
   const std::uint8_t* row=nullptr;
   unsigned handle=id,x,y;

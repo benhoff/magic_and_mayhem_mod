@@ -1,5 +1,5 @@
 #pragma once
-#include "world_terrain_sources_v2.h"
+#include "world_terrain_draws_v1.h"
 #include <stdint.h>
 
 /* Suffix of the nonce-paired terrain source catalog. The World owner submits
@@ -24,6 +24,13 @@
 #define MNM_TA_PROBES 32u
 #define MNM_TA_BYTES (MNM_TA_INDEX+MNM_TA_SLOTS*4u)
 #define MNM_TA_REQUEST 1u
+
+/* Optional plan suffix. The source worker owns rows until REPLY. PE32
+ * binds them to the live sorted queue and supplies ranks before publishing
+ * World commands. The slot stays leased until the resident World ACK. */
+#define MNM_TA_PLAN_MAGIC "MNMWTAR1"
+#define MNM_TA_PLAN_OFFSET MNM_TA_BYTES
+#define MNM_TA_PLAN_BYTES (MNM_TA_PLAN_OFFSET+MNM_TD_RANK+MNM_TD_MAX_ROWS*4u)
 
 static inline uint32_t mnm_ta_bucket(uint32_t frame, uint32_t style) {
     const uint32_t hash=(frame*0x9e3779b1u)^(style*0x85ebca6bu);

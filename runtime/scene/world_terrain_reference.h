@@ -15,7 +15,8 @@ static struct {
     u32 offset, end, rank, count, sequence;
     int direct;
 } terrain_plan_run;
-static u32 terrain_direct_context[MNM_TA_CONTEXT_BYTES/4];
+static u32 terrain_direct_context[MNM_TD_CONTEXT_BYTES/4];
+static u32 terrain_cell_context[MNM_TA_CONTEXT_BYTES/4];
 static u32 terrain_direct_seen[(MNM_TD_MAX_ROWS+31)/32];
 static u32 terrain_queue;
 static int terrain_binding_checked;
@@ -73,7 +74,8 @@ static void terrain_references_begin(u32 receiver) {
                         GetProcAddress(observer,"MnmTerrainNativeSource");
                     terrain_native_source_v2=(const u8*(*)(u32,u32,u32,u32,u32,u32,u32,u32*,u32*))
                         GetProcAddress(observer,"MnmTerrainNativeSourceV2");
-                    if (GetEnvironmentVariableA("MNM_NATIVE_TERRAIN_ASSEMBLY",path,sizeof path)==1 && path[0]=='1')
+                    if ((GetEnvironmentVariableA("MNM_NATIVE_TERRAIN_ASSEMBLY",path,sizeof path)==1 && path[0]=='1') ||
+                        (GetEnvironmentVariableA("MNM_NATIVE_TERRAIN_ONE_WAY_PLAN",path,sizeof path)==1 && path[0]=='1'))
                         terrain_native_rank=(u32(*)(u32,u32))GetProcAddress(observer,"MnmTerrainNativeRankV1");
                 }
             }
@@ -82,7 +84,7 @@ static void terrain_references_begin(u32 receiver) {
     if (!terrain_native_row) return;
     terrain_queue=receiver;
     zero(terrain_styles,sizeof terrain_styles);
-    terrain_direct_context[3]=0;
+    terrain_direct_context[3]=terrain_cell_context[3]=0;
     terrain_plan_run.count=0;
 }
 
@@ -241,8 +243,8 @@ static int terrain_cell_placement_emit(u32 r[24],const u32 cell[4],u32 handle,u3
     if (!mnm_ta_project(cell[2],cell[3],cell[1],&x,&y)) return 0;
     const u32 context[]={MNM_TA_CONTEXT_BYTES,0,MNM_TA_CONTEXT,cell[2],r[3],r[5],r[6],r[7],
         r[10],r[11],r[12],r[13],r[8]-(u32)x,r[9]-(u32)y,cell[3]};
-    const int start=terrain_direct_context[3]==0;
-    if (!start && !continuous_equal((const u8*)terrain_direct_context,(const u8*)context,sizeof context))
+    const int start=terrain_cell_context[3]==0;
+    if (!start && !continuous_equal((const u8*)terrain_cell_context,(const u8*)context,sizeof context))
         return 0;
     const u32 needed=MNM_TA_PLACEMENT_BYTES+(start?MNM_TA_CONTEXT_BYTES:0);
     if (stopped || !raster_world_open || !batch_guard_open || thread!=batch_owner ||
@@ -251,7 +253,7 @@ static int terrain_cell_placement_emit(u32 r[24],const u32 cell[4],u32 handle,u3
         bytes>MNM_CONT_SOURCE_BYTES-needed) return 0;
     if (start) {
         if (!continuous_write(context,sizeof context)) return 0;
-        copy(terrain_direct_context,context,sizeof context);
+        copy(terrain_cell_context,context,sizeof context);
     }
     const u32 placement[]={MNM_TA_PLACEMENT_BYTES,sequence+1,MNM_TA_PLACEMENT,handle,cell[1]};
     if (!continuous_write(placement,sizeof placement)) {fail(42,16);ExitProcess(95);}

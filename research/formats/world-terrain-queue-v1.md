@@ -505,3 +505,25 @@ original indirect target before the adapter changes the stream.
 Once a placement is emitted, resident validation and the existing
 failure path own completion. Compatibility terrain rows, visibility,
 picking, and game-side history retain their original ownership.
+
+### Ready terrain plan on the one-way route
+
+The opt-in one-way catalog keeps the `MNMWTA01` dictionary at its original
+offset and appends a `MNMWTAR1` table at `MNM_TA_PLAN_OFFSET`. The suffix
+uses the V2 draw rows and the two rank tables. A separate `MNMWTP01` slot
+holds the current committed map and published-light reference. The source
+worker is the sole writer of the source dictionary and the plan rows. The
+engine owner supplies the rank tables from the original sorted rows before
+emitting any run. Ranks count the matched terrain rows. An intervening
+record still ends a run.
+
+The original owner submits before view-zero traversal. It checks once at
+sort return for the current turn and exact live row bindings. Every ordinary
+planned row needs a prepared source and a unique live match for depth, frame,
+anchor, shade, palette and cell. Failed or late requests leave the default cell
+route available and in-flight requests remain leased until the worker replies.
+Accepted plan rows remain readable through the resident World acknowledgement.
+The decoder can use one context of each type in the same stream. Both types
+retain their original positions relative to other draws and later HUD
+commands. Original queue construction, sort, visibility, picks and the
+recovered raster side effects remain with PE32.

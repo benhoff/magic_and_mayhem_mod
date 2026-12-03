@@ -624,20 +624,23 @@ void compareTerrainGpu(const QString& root,const CanvasProducerStream& oldStream
            <<original.second.size()<<" post-HUD pixels match\n";
 }
 
-void directTerrain(const QTemporaryDir& dir, bool planReferences, bool assembled=false,bool gpu=false) {
-  const auto root=dir.filePath(assembled?"assembled-terrain":planReferences?"terrain-plan-references":"direct-terrain");
+void directTerrain(const QTemporaryDir& dir, bool planReferences, bool assembled=false,
+                   bool gpu=false,bool ready=false) {
+  const auto root=dir.filePath(ready?"ready-terrain":assembled?"assembled-terrain":planReferences?"terrain-plan-references":"direct-terrain");
   assert(QDir().mkpath(root+"/terrain-handoff"));
   QFile catalog(root+"/terrain-handoff/" MNM_TS_FILE);
   assert(catalog.open(QIODevice::ReadWrite|QIODevice::NewOnly));
-  const unsigned extent=assembled?MNM_TD_ASSEMBLED_BYTES:planReferences?MNM_TD_PLAN_BYTES:MNM_TD_BYTES;
+  const unsigned extent=ready?MNM_TA_PLAN_BYTES:assembled?MNM_TD_ASSEMBLED_BYTES:planReferences?MNM_TD_PLAN_BYTES:MNM_TD_BYTES;
   assert(catalog.resize(extent));
   auto* map=catalog.map(0,extent);
   assert(map);
   std::memcpy(map,MNM_TS_MAGIC,8);
   put(map,2,extent);
   put(map,MNM_TS_USED/4,MNM_TS_DATA);
-  auto* draws=map+MNM_TD_OFFSET;
-  std::memcpy(draws,assembled?MNM_TD_ASSEMBLED_MAGIC:planReferences?MNM_TD_PLAN_MAGIC:MNM_TD_MAGIC,8);
+  auto* draws=map+(ready?MNM_TA_PLAN_OFFSET:MNM_TD_OFFSET);
+  std::memcpy(draws,ready?MNM_TA_PLAN_MAGIC:assembled?MNM_TD_ASSEMBLED_MAGIC:
+              planReferences?MNM_TD_PLAN_MAGIC:MNM_TD_MAGIC,8);
+  if (ready) std::memcpy(map+MNM_TS_BYTES,MNM_TA_MAGIC,8);
   const auto path=root+"/world";
   WorldContinuousChannel::create(path,107,0);
   WorldContinuousChannel native(path);
@@ -665,8 +668,8 @@ void directTerrain(const QTemporaryDir& dir, bool planReferences, bool assembled
   for (unsigned i=0;i<2;++i) {
     auto* row=draws+MNM_TD_ROWS+i*((planReferences||assembled)?MNM_TD_PLAN_ROW_BYTES:MNM_TD_ROW_BYTES);
     put(row,0,MNM_TS_DATA);
-    put(row,1,100+i*7);
-    put(row,2,50+i*9);
+    put(row,1,100+i*(ready?32:7));
+    put(row,2,50+i*(ready?16:9));
     if (planReferences || assembled) {
       put(row,MNM_TD_PLAN_FRAME/4,4);
       put(row,MNM_TD_PLAN_STYLE/4,planReferences?MNM_TD_BLACK_SHADE:0xfffdu);
@@ -707,7 +710,8 @@ void directTerrain(const QTemporaryDir& dir, bool planReferences, bool assembled
            stream->nativeTerrainDefinitions==0 && stream->operations.size()==4);
     const auto& a=stream->operations[1];
     const auto& b=stream->operations[3];
-    assert(a.fields[1]==2 && a.fields[3]==9 && a.fields[8]==111 && a.fields[9]==58 &&
+    assert(a.fields[1]==2 && a.fields[3]==9 && a.fields[8]==(ready?136u:111u) &&
+           a.fields[9]==(ready?65u:58u) &&
            a.fields[12]==800 && a.fields[15]==(planReferences?0u:2u) &&
            a.fields[16]==(planReferences?0u:static_cast<unsigned>(-3)) &&
            a.fields[22]==(planReferences?0x5003b9u:0x5003c9u) && a.nativeSourceCrc==crc &&
@@ -752,7 +756,41 @@ void directTerrain(const QTemporaryDir& dir, bool planReferences, bool assembled
     for (std::size_t i=0;i<regular.operations.size();++i)
       assert(compacted.operations[i].fields==regular.operations[i].fields &&
              compacted.operations[i].nativeSourceCrc==regular.operations[i].nativeSourceCrc);
-    if (gpu) compareTerrainGpu(root,regular,compacted);
+    if (ready) {
+      const auto cellContext=std::array<unsigned,15>{MNM_TA_CONTEXT_BYTES,0,MNM_TA_CONTEXT,
+           8|(6<<8)|(3<<16),9,800,600,800,0,0,800,600,104,49,0};
+      const auto cellPlacement=std::array<unsigned,5>{MNM_TA_PLACEMENT_BYTES,4,MNM_TA_PLACEMENT,MNM_TS_DATA,0};
+      const auto at=placementOffset+MNM_TD_SHORT_BYTES+96;
+      auto mixed=shortWire;
+      mixed.resize(at+MNM_TA_CONTEXT_BYTES+MNM_TA_PLACEMENT_BYTES);
+      for (unsigned i=0;i<cellContext.size();++i) put(mixed.data()+at,i,cellContext[i]);
+      for (unsigned i=0;i<cellPlacement.size();++i) put(mixed.data()+at+MNM_TA_CONTEXT_BYTES,i,cellPlacement[i]);
+      const auto decoded=native.decode({1,mixed,{}},true,4);
+      assert(decoded.nativeTerrainBypassedDraws==1 && decoded.nativeTerrainOneWayDraws==1);
+      for (std::size_t i=0;i<regular.operations.size();++i)
+        assert(decoded.operations[i].fields==regular.operations[i].fields &&
+               decoded.operations[i].nativeSourceCrc==regular.operations[i].nativeSourceCrc);
+      std::vector<std::uint8_t> cells(header,context);
+      const auto cellAt=cells.size();
+      cells.resize(cellAt+MNM_TA_CONTEXT_BYTES+2*MNM_TA_PLACEMENT_BYTES+96);
+      auto* cellStart=cells.data()+cellAt;
+      std::memcpy(cellStart,mixed.data()+at,MNM_TA_CONTEXT_BYTES+MNM_TA_PLACEMENT_BYTES);
+      auto* cellFirst=cellStart+MNM_TA_CONTEXT_BYTES;
+      put(cellFirst,1,2);
+      put(cellFirst,4,1);
+      std::memcpy(cellFirst+MNM_TA_PLACEMENT_BYTES,other,96);
+      std::memcpy(cellFirst+MNM_TA_PLACEMENT_BYTES+96,mixed.data()+at+MNM_TA_CONTEXT_BYTES,
+                  MNM_TA_PLACEMENT_BYTES);
+      const auto shipping=native.decode({1,cells,{}},true,4);
+      assert(shipping.nativeTerrainOneWayDraws==2);
+      for (std::size_t i=0;i<shipping.operations.size();++i)
+        assert(decoded.operations[i].fields==shipping.operations[i].fields &&
+               decoded.operations[i].nativeSourceCrc==shipping.operations[i].nativeSourceCrc);
+      if (gpu) compareTerrainGpu(root,shipping,decoded);
+      state(draws+MNM_TD_TURN,14);
+      refuses([&]{native.decode({1,mixed,{}},true,4);});
+      state(draws+MNM_TD_TURN,13);
+    } else if (gpu) compareTerrainGpu(root,regular,compacted);
     put(compactLast,2,MNM_TD_SHORT_TAG|2);
     refuses([&]{native.decode({1,shortWire,{}},true,4);});
     put(compactLast,2,MNM_TD_SHORT_TAG|1);
@@ -976,11 +1014,12 @@ void replyWakeFailure(const QTemporaryDir &dir) {
 }
 } // namespace
 int main(int argc,char** argv) {
-  if (argc==2 && std::string_view(argv[1])=="--terrain-bypass-gpu") {
+  const auto mode=argc==2?std::string_view(argv[1]):std::string_view{};
+  if (mode=="--terrain-bypass-gpu" || mode=="--terrain-ready-gpu") {
     QGuiApplication app(argc,argv);
     QTemporaryDir dir;
     assert(dir.isValid());
-    directTerrain(dir,false,true,true);
+    directTerrain(dir,false,true,true,mode=="--terrain-ready-gpu");
     return 0;
   }
   assert(argc==1);

@@ -505,6 +505,10 @@ int WIN DllMain(void* instance,u32 reason,void* reserved) {
         const u32 source_size=GetEnvironmentVariableA(MNM_TS_WIRE,path,sizeof(path));
         if (source_size && source_size<sizeof(path)) world_open_sources(path);
         if (world_asset_mode) {
+            if (world_asset_plan) {
+                const u32 size=GetEnvironmentVariableA("MNM_NATIVE_TERRAIN_PLAN_CHANNEL",path,sizeof(path));
+                if (size && size<sizeof(path)) world_open_plan(path);
+            }
             const u32 queue_size=GetEnvironmentVariableA(MNM_WQ_WIRE,path,sizeof(path));
             if (queue_size && queue_size<sizeof(path) && world_open_queue(path) &&
                 (!world_shadow_enabled() || world_shadow_can_assemble() || !queue_read(MNM_WQ_READY)))
