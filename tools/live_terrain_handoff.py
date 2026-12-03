@@ -30,8 +30,8 @@ QUEUE_WIRE = 'MNM_LIVE_TERRAIN_QUEUE_CHANNEL'
 QUEUE_NAME = 'queue.bin'
 QUEUE_BYTES = 128 + 10*1024*1024 + 4*12000
 QUEUE_READY_AT = 16
-QUEUE_MODES = {'shadow': 1, 'sort': 2, 'auto': 3, 'auto-sort': 4, 'auto-assemble': 5}
-AUTOMATIC_QUEUES = ('auto', 'auto-sort', 'auto-assemble')
+QUEUE_MODES = {'shadow': 1, 'sort': 2, 'auto': 3, 'auto-sort': 4, 'auto-assemble': 5, 'auto-forward': 6}
+AUTOMATIC_QUEUES = ('auto', 'auto-sort', 'auto-assemble', 'auto-forward')
 QUEUE_PROFILE = 'MNM_LIVE_TERRAIN_QUEUE_PROFILE'
 QUEUE_PROFILE_WIRE = 'MNM_LIVE_TERRAIN_QUEUE_PROFILE_CHANNEL'
 QUEUE_PROFILE_NAME = 'queue-profile.bin'
@@ -89,6 +89,7 @@ SOURCE_BYTES = SOURCE_DATA + 32*1024*1024
 DIRECT_BYTES = SOURCE_BYTES + 16 + 12000*12
 DIRECT_PLAN_BYTES = SOURCE_BYTES + 16 + 12000*32
 ASSEMBLED_PLAN_BYTES = DIRECT_PLAN_BYTES + 12000*8
+FORWARD_PLAN_BYTES = ASSEMBLED_PLAN_BYTES + 16 + 12000*8
 ASSET_BYTES = SOURCE_BYTES + 40 + 256 + 1024*8 + 16384*4
 PLANNER = 'mnm-verify-live-terrain-world'
 RING = 'MNM_LIVE_TERRAIN_RING'
@@ -137,11 +138,11 @@ def mode(environment):
         raise ValueError(f'{WORLD_LAYOUT} requires {WORLD_ASSEMBLY}=1')
     queue = environment.get(WORLD_QUEUE, '0')
     if queue not in ('0', *QUEUE_MODES):
-        raise ValueError(f'{WORLD_QUEUE} must be 0, auto, auto-sort, auto-assemble, shadow or sort')
+        raise ValueError(f'{WORLD_QUEUE} must be 0, auto, auto-sort, auto-assemble, auto-forward, shadow or sort')
     if queue in AUTOMATIC_QUEUES and value != 'auto':
         raise ValueError(f'{WORLD_QUEUE}={queue} requires {MODE}=auto')
-    if queue == 'auto-assemble' and environment.get(ASSEMBLED) != '1':
-        raise ValueError(f'{WORLD_QUEUE}=auto-assemble requires {ASSEMBLED}=1')
+    if queue in ('auto-assemble', 'auto-forward') and environment.get(ASSEMBLED) != '1':
+        raise ValueError(f'{WORLD_QUEUE}={queue} requires {ASSEMBLED}=1')
     profile = environment.get(QUEUE_PROFILE, '0')
     if profile not in ('0', '1') or (profile == '1' and (value != 'auto' or queue in ('shadow', 'sort'))):
         raise ValueError(f'{QUEUE_PROFILE} requires automatic terrain handoff and an automatic or disabled queue')
@@ -191,7 +192,7 @@ def one_way_options(environment, direct):
     if assembled not in ('0', '1') or (assembled == '1' and (
             not direct or environment.get(MODE) != 'auto' or BYPASS in environment
             or environment.get(PLAN_MAP, 'cache') != 'cache' or setting == '1'
-            or environment.get(WORLD_QUEUE, '0') not in ('0', 'auto-assemble'))):
+            or environment.get(WORLD_QUEUE, '0') not in ('0', 'auto-assemble', 'auto-forward'))):
         raise ValueError(f'{ASSEMBLED} requires automatic resident cached direct terrain and a compatible queue')
     if setting not in ('0', '1', 'auto') or (setting == '1' and not eligible):
         raise ValueError(f'{ONE_WAY} requires automatic resident direct terrain with standard settings')
@@ -386,7 +387,7 @@ def stage(root, original, patched, environment, *, resident_world=False):
             else:
                 hashes = build(output, bypass=True) if bypass else build(output)
         if queue in AUTOMATIC_QUEUES:
-            if one_way or (assembled and queue == 'auto-assemble'):
+            if one_way or (assembled and queue in ('auto-assemble', 'auto-forward')):
                 hashes['queue_worker'] = hashes['planner']
             else:
                 print('Automatic terrain queue shadow requires the direct terrain asset route.', flush=True)
@@ -403,13 +404,13 @@ def stage(root, original, patched, environment, *, resident_world=False):
         if sources:
             with (output/SOURCE_NAME).open('xb') as channel:
                 plan_references = direct and selection == 'auto' and environment.get(BYPASS) != '1'
-                extent = ASSEMBLED_PLAN_BYTES if assembled else ASSET_BYTES if one_way else (
+                extent = FORWARD_PLAN_BYTES if queue == 'auto-forward' else ASSEMBLED_PLAN_BYTES if assembled else ASSET_BYTES if one_way else (
                     (DIRECT_PLAN_BYTES if plan_references else DIRECT_BYTES) if direct else SOURCE_BYTES)
                 channel.truncate(extent)
                 channel.write(struct.pack('<8sIII',b'MNMWTS02',extent,0,SOURCE_DATA))
                 if direct:
                     channel.seek(SOURCE_BYTES)
-                    channel.write(b'MNMWTD03' if assembled else b'MNMWTA01' if one_way else
+                    channel.write(b'MNMWTD04' if queue == 'auto-forward' else b'MNMWTD03' if assembled else b'MNMWTA01' if one_way else
                                   b'MNMWTD02' if plan_references else b'MNMWTD01')
             hashes['native_sources'] = True
             if direct:
@@ -547,7 +548,7 @@ def validate_plan(directory, policy):
         raise ValueError('Invalid staged terrain plan channel')
     if policy.get('native_sources'):
         catalog = directory/SOURCE_NAME
-        extent = ASSEMBLED_PLAN_BYTES if policy.get('native_terrain_assembly') else ASSET_BYTES if one_way else (
+        extent = FORWARD_PLAN_BYTES if policy.get('world_queue') == 'auto-forward' else ASSEMBLED_PLAN_BYTES if policy.get('native_terrain_assembly') else ASSET_BYTES if one_way else (
             (DIRECT_PLAN_BYTES if policy.get('native_plan_references') else DIRECT_BYTES)
             if policy.get('native_direct') else SOURCE_BYTES)
         if catalog.is_symlink() or not catalog.is_file() or catalog.stat().st_size != extent:
@@ -731,6 +732,10 @@ def supervise_plan(root, directory, policy, environment, *, shared_light=False):
                     if shared_light:
                         from minimap_host_launch import LIGHT_NAME
                         arguments.extend(('--published-light', root/LIGHT_NAME))
+                    if policy.get('world_queue') == 'auto-forward':
+                        if not shared_light:
+                            raise RuntimeError('Forward World assembly requires shared published light')
+                        arguments.extend(('--forward-queue', directory/QUEUE_NAME))
                     if reference == 'compare':
                         arguments.append('--compare')
                 process = subprocess.Popen(arguments, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
@@ -753,7 +758,7 @@ def supervise_plan(root, directory, policy, environment, *, shared_light=False):
 
 @contextlib.contextmanager
 def supervise_queue(root, directory, policy, *, shared_light=False):
-    if 'world_queue' not in policy:
+    if policy.get('world_queue', '0') in ('0', 'auto-forward'):
         yield
         return
     channel = directory/QUEUE_NAME

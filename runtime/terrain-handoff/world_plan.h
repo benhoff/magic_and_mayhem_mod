@@ -26,6 +26,7 @@ static u32 world_plan_time_left(u32 now) {
 static u8* world_plan;
 static u8* world_sources;
 static u8* world_draws;
+static u8* world_forward_draws;
 #include "world_terrain_assets.h"
 static u32 world_draw_stride;
 static u32 world_plan_turn, world_plan_generation, world_plan_reference;
@@ -269,6 +270,16 @@ static void world_native_sorted(u32 queue,u32 base,u32 count,u32 bodies) {
             slot=(slot+1)&(WORLD_SIGNATURE_SLOTS-1);
         }
     }
+    if (world_forward_draws) {
+        u8* slots=world_forward_draws+MNM_TF_GUEST_SLOTS;
+        zero(slots,bodies*4);
+        for (u32 i=0;i<count;++i) {
+            const u32 id=native_sorted[i];
+            if (id && native_matches[id-1]==1) put(slots+(id-1)*4,i+1);
+        }
+        put(world_forward_draws+MNM_TF_GUEST_ROWS,count);
+        __atomic_store_n((u32*)world_forward_draws,world_plan_turn,__ATOMIC_RELEASE);
+    }
     native_queue=queue;
     native_base=base;
     native_rows=count;
@@ -378,7 +389,8 @@ static void world_open_sources(const char* path) {
     HANDLE file=CreateFileA(path,0xc0000000,3,0,3,0x80,0);
     if (file==(HANDLE)-1) return;
     const u32 size=GetFileSize(file,0);
-    const int assembled=size==MNM_TD_ASSEMBLED_BYTES;
+    const int forward=size==MNM_TD_FORWARD_BYTES;
+    const int assembled=forward || size==MNM_TD_ASSEMBLED_BYTES;
     const int plan_reference=assembled || size==MNM_TD_PLAN_BYTES;
     const int asset_reference=size==MNM_TA_BYTES;
     HANDLE mapping=(size==MNM_TS_BYTES || size==MNM_TD_BYTES || plan_reference || asset_reference)
@@ -391,13 +403,15 @@ static void world_open_sources(const char* path) {
     if (!same(channel,(const u8*)MNM_TS_MAGIC,8) || word(channel+8)!=size ||
         (asset_reference && !same(channel+MNM_TS_BYTES,(const u8*)MNM_TA_MAGIC,8)) ||
         ((size==MNM_TD_BYTES || plan_reference) && !same(channel+MNM_TD_OFFSET,
-             (const u8*)(assembled?MNM_TD_ASSEMBLED_MAGIC:plan_reference?MNM_TD_PLAN_MAGIC:MNM_TD_MAGIC),8))) {
+             (const u8*)(forward?MNM_TD_FORWARD_MAGIC:assembled?MNM_TD_ASSEMBLED_MAGIC:
+                            plan_reference?MNM_TD_PLAN_MAGIC:MNM_TD_MAGIC),8))) {
         UnmapViewOfFile(channel);
         return;
     }
     world_sources=channel;
     world_asset_mode=asset_reference;
     world_draws_assembled=assembled;
+    if (forward) world_forward_draws=channel+MNM_TF_OFFSET;
     if (size==MNM_TD_BYTES || plan_reference) {
         world_draws=channel+MNM_TD_OFFSET;
         world_draw_stride=plan_reference?MNM_TD_PLAN_ROW_BYTES:MNM_TD_ROW_BYTES;

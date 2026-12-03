@@ -32,6 +32,7 @@ static void queue_profile_consume(u32);
 static void world_layout_begin(const WorldSnapshot*);
 static int world_shadow_enabled(void);
 static int world_shadow_can_assemble(void);
+static int world_shadow_forward(void);
 static void world_shadow_drop(const WorldSnapshot*);
 static void world_shadow_flags(const WorldSnapshot*);
 static void world_shadow_finish(const WorldSnapshot*,const u8*,u32);
@@ -189,14 +190,17 @@ static void world_begin(u32 receiver,u32 viewport,u32 view) {
     world_snapshot=(WorldSnapshot){.grid=g,.packet=packet,.receiver=receiver,.map_bytes=map_bytes,
         .light_bytes=light_bytes,.light_serial=reference?light_serial:0,.frame_count=frame_count,.sprite_table=table,.sprite_base=images,
         .traversing=1,.capture=capture};
-    if (world_shadow_can_assemble())
+    if (world_shadow_can_assemble() && !world_shadow_forward())
         world_shadow_begin(&g,receiver,viewport,tick,bag,frame_count,table,images,light);
     else world_layout_begin(&world_snapshot);
     if (plan) {
         queue_profile_begin(receiver,tick);
         /* The view-zero caller has finished the viewport and light settings
          * here. Let original traversal begin while native prepares these rows. */
+        const u32 previous_turn=world_plan_turn;
         world_plan_submit(&world_snapshot,reference,light,tick,arm);
+        if (world_shadow_forward() && world_plan_turn!=previous_turn)
+            world_shadow_begin(&g,receiver,viewport,tick,bag,frame_count,table,images,light);
         if (!world_plan_wait_at_insertion) world_plan_receive(&world_snapshot);
     }
 }
@@ -375,7 +379,7 @@ static u32 __attribute__((thiscall)) world_sort(void* queue) {
         const u32 start=frame->shadow_turn?queue_cpu_time():0;
         const int requested=frame->shadow_turn && world_queue((u32)queue,&base,&count) &&
             world_shadow_before_sort(frame,base,count);
-        const int bypassed=requested && world_shadow_commit_sort(frame,base,count);
+        const int bypassed=requested && !world_shadow_forward() && world_shadow_commit_sort(frame,base,count);
         if (requested) world_shadow_drop(frame);
         if (start) {
             const u32 done=queue_cpu_time();

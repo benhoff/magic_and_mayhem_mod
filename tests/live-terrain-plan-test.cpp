@@ -253,6 +253,23 @@ unsigned verifyLayout(const assets::Bytes& prefix, std::size_t beforeAt,
         } catch (const std::invalid_argument&) { refused=true; }
         check(refused,"Depth-only mixed assembly accepted an invalid witness");
     }
+    auto forward=assemblyRequest;
+    forward.erase(forward.begin()+keysAt,forward.begin()+keysAt+entries.size()*4);
+    std::copy_n(MNM_WQA_FORWARD_MAGIC,8,forward.begin());
+    put(forward.data()+MNM_WQA_SIZE,forward.size(),4);
+    const auto forwarded=scene::assembleTerrainQueueOrder(
+        forward.data(),forward.size(),reference,plan,planned);
+    check(forwarded.world.drawOrder==observed.world.drawOrder &&
+          forwarded.world.sortedQueue==observed.world.sortedQueue &&
+          forwarded.linkedRows==observed.linkedRows && forwarded.emptyVisits==observed.emptyVisits,
+          "Forward assembly changed a mixed, linked, or skipped slot");
+    auto changed=forward;
+    changed[keysAt+MNM_WL_TICK]^=1;
+    bool refusedForward=false;
+    try {
+        (void)scene::assembleTerrainQueueOrder(changed.data(),changed.size(),reference,plan,planned);
+    } catch (const std::invalid_argument&) { refusedForward=true; }
+    check(refusedForward,"Forward assembly accepted a stale visit tick");
     unsigned refusals=0;
     for (auto offset : {std::size_t(MNM_WL_TICK),std::size_t(MNM_WL_HEADER+8),
                         MNM_WL_HEADER+visits.size()*4+8,

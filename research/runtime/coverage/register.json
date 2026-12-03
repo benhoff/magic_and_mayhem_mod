@@ -214883,6 +214883,71 @@
         "integration": "none",
         "replacement": "none"
       }
+    },
+    {
+      "id": "NP.world-terrain-forward-mixed-placements",
+      "title": "Forward mixed terrain placements to the native resident World",
+      "kind": "native_policy",
+      "subsystem": "native_rendering",
+      "confidence": "high_within_scope",
+      "scope": "Share a single native view-zero terrain plan across plan-backed appends, qualified mixed assembly, and resident placement. Forward body ordinals by mixed slot without the blocking sort reply or pre-sort depth witness. Require matching original slot bindings at resident decode before using that table. Observe Forest Save/Load and normal Quit on Apple M1 hardware OpenGL with cadence tracing.",
+      "documents": [
+        "apps/scene-session/README.md",
+        "research/formats/world-terrain-queue-v1.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "original": [],
+      "implementation": [
+        "apps/world-scene/live_terrain_world.cpp",
+        "apps/qt-shell/resident_world_session.cpp",
+        "compat/legacy/world_continuous.cpp",
+        "compat/legacy/world_continuous.hpp",
+        "protocols/include/mnm/world_terrain_draws_v1.h",
+        "protocols/include/mnm/world_terrain_queue_shadow_v1.h",
+        "runtime/terrain-handoff/world_plan.h",
+        "runtime/terrain-handoff/world_queue_live.h",
+        "runtime/terrain-handoff/world_queue_shadow.h",
+        "runtime/terrain-handoff/world_snapshot.h",
+        "tools/live_terrain_handoff.py",
+        "tools/verify-live-terrain-world.cpp"
+      ],
+      "tests": [
+        "tests/live-terrain-plan-test.cpp",
+        "tests/test-native-player-launcher.py"
+      ],
+      "validation_dependencies": [
+        "apps/world-scene/live_terrain_assembly.cpp",
+        "apps/world-scene/live_terrain_plan.cpp",
+        "compat/legacy/canvas_producers.cpp",
+        "compat/legacy/world_snapshot_queue.cpp",
+        "runtime/scene/world_terrain_reference.h",
+        "runtime/terrain-handoff/world_assembly_shadow.h",
+        "runtime/terrain-handoff/world_layout_shadow.h",
+        "runtime/terrain-handoff/world_queue_profile.h",
+        "runtime/engine-cadence/observer.c",
+        "runtime/engine-cadence/entry.S",
+        "reconstruction/rendering/sprite_queue.cpp",
+        "tools/run-native-game.py",
+        "tools/run-native-owned.py",
+        "tools/menu-game-runner.py",
+        "tools/engine_cadence.py",
+        "tools/drawing_engine_windows.py"
+      ],
+      "evidence": [
+        "WQF1.forest-forward-placements-20261202"
+      ],
+      "remaining_gaps": [
+        "PE32 retains compatibility sort, visibility, picks, caller arguments and the original consumer stream.",
+        "Independent same-input World and HUD pixel parity, terrain edits, worker loss and actor-rich coverage remain open.",
+        "The M1 pair uses one Forest checkpoint and a polling pacer. Forwarding remains opt-in."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -214894,14 +214959,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-160aa1d613595bf6e4ea8da3d8dde84f80c44dbb5c830329c52248329ace448b.json",
-    "sha256": "160aa1d613595bf6e4ea8da3d8dde84f80c44dbb5c830329c52248329ace448b"
+    "path": "research/runtime/coverage/evidence-dependencies-6e2c8019c4d95288381f5d985336e6614621eed08aa571c43db6cb6814e7abdf.json",
+    "sha256": "6e2c8019c4d95288381f5d985336e6614621eed08aa571c43db6cb6814e7abdf"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-dae8cd4daf45086b7e38e54a7413b7bd05f6b5c0a60c375f26ef18759fca423a.json",
-    "sha256": "dae8cd4daf45086b7e38e54a7413b7bd05f6b5c0a60c375f26ef18759fca423a"
+    "path": "research/runtime/coverage/source-index-917f365fd439339190fe6896544e18371e252b82271153138f410e641a634249.json",
+    "sha256": "917f365fd439339190fe6896544e18371e252b82271153138f410e641a634249"
   },
   "dispatch_tables": [
     {
@@ -512158,6 +512223,25 @@
       ],
       "build": "nocd-40209ca7",
       "original_hash_pointer": "/original_sha256"
+    },
+    {
+      "id": "WQF1.forest-forward-placements-20261202",
+      "kind": "live_observation",
+      "record": "research/runtime/world-forward-placements-20261202.json",
+      "scope": "Share a single native view-zero terrain plan across plan-backed appends, qualified mixed assembly, and resident placement. Forward body ordinals by mixed slot without the blocking sort reply or pre-sort depth witness. Require matching original slot bindings at resident decode before using that table. Observe Forest Save/Load and normal Quit on Apple M1 hardware OpenGL with cadence tracing.",
+      "sha256": "b6a07dad03200a7871ae296c54dfccea783031ed838314b74cee6d13c56f4c18",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -546227,6 +546311,24 @@
       ],
       "evidence": [
         "AIHIR.save-host-20261202"
+      ]
+    },
+    {
+      "id": "SCENE.forest-forward-placements-20261202",
+      "scope": "Share a single native view-zero terrain plan across plan-backed appends, qualified mixed assembly, and resident placement. Forward body ordinals by mixed slot without the blocking sort reply or pre-sort depth witness. Require matching original slot bindings at resident decode before using that table. Observe Forest Save/Load and normal Quit on Apple M1 hardware OpenGL with cadence tracing.",
+      "level": "live_observation",
+      "behaviors": [
+        "NP.world-terrain-forward-mixed-placements"
+      ],
+      "evidence": [
+        "WQF1.forest-forward-placements-20261202"
+      ],
+      "tests": [
+        "tools/run-native-game.py",
+        "tools/run-native-owned.py",
+        "tools/menu-game-runner.py",
+        "tools/engine_cadence.py",
+        "tools/drawing_engine_windows.py"
       ]
     }
   ],

@@ -14,6 +14,7 @@
 #define MNM_WQA_AUTO 3u
 #define MNM_WQA_AUTO_SORT 4u
 #define MNM_WQA_AUTO_ASSEMBLE 5u
+#define MNM_WQA_AUTO_FORWARD 6u
 #define MNM_WQA_INPUT 5u
 #define MNM_WQA_COMPLETE 6u
 #define MNM_WQA_DROP 7u
@@ -22,6 +23,12 @@
 #define MNM_WQA_TICK 112u
 #define MNM_WQA_DROPPED 116u
 #define MNM_WQA_OBSERVATION_BYTES 120u
+#define MNM_WQA_PLAN_TURN 124u
+#define MNM_WQA_FORWARD_INPUT 10u
+
+/* Forward layout has the same pick, flags and visit payload. The full
+ * pre-sort witness belongs to qualification. There is no sorter reply. */
+#define MNM_WQA_FORWARD_MAGIC "MNMWQF01"
 
 /* AUTO_SORT first qualifies against the complete original witness. Subsequent
  * MIXED requests use the same header with MNMWQC01, one set of normalized

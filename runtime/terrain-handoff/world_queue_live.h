@@ -40,7 +40,7 @@ static int world_open_queue(const char* path) {
     const u32 mode=word(queue_channel+MNM_WQ_MODE);
     if (!same(queue_channel,(const u8*)MNM_WQ_MAGIC,8) || word(queue_channel+8)!=MNM_WQ_BYTES ||
         (mode!=MNM_WQ_SHADOW && mode!=MNM_WQ_SORT && mode!=MNM_WQA_AUTO &&
-         mode!=MNM_WQA_AUTO_SORT && mode!=MNM_WQA_AUTO_ASSEMBLE) || queue_read(MNM_WQ_STATE)!=MNM_WQ_IDLE ||
+         mode!=MNM_WQA_AUTO_SORT && mode!=MNM_WQA_AUTO_ASSEMBLE && mode!=MNM_WQA_AUTO_FORWARD) || queue_read(MNM_WQ_STATE)!=MNM_WQ_IDLE ||
         queue_read(MNM_WQ_TURN)) {
         world_close_queue();
         return 0;

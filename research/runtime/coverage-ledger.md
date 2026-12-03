@@ -39705,3 +39705,53 @@ all ten bodies and both vtables. Lower World providers, full score
 reduction, dispatcher binding and live spell effects remain open.
 
 [Method mappings and validation scope](wizard-ai.md#portable-sloth-and-tornado-evaluators)
+
+## Shared terrain plan and forward mixed placements on Apple M1
+
+The opt-in `auto-forward` route builds one native plan per terrain turn. The
+planner publishes the usual body and rank catalog and uses its decoded input
+and visit layout for mixed assembly in the same worker. Qualification still
+compares the original queue through consumer entry. Qualified turns omit
+the pre-sort depth witness and forward their mixed-slot body ordinals to
+the resident decoder. PE32 keeps its sort and original consumer for
+compatibility. A matching pair of slot tables lets the decoder resolve plan
+draws through the host table. Late or incompatible tables leave the existing
+resolver available when source decoding begins. World import still precedes HUD.
+
+Three Apple M1 (G13G B1) hardware OpenGL runs loaded the same retained Forest
+save and completed Save/Load and original Quit. The forward run verified 593
+World returns and imports. The native worker built 592 plans and the renderer
+used plan draws in 591 Worlds. In 171 Worlds the renderer used forwarded
+placements, totaling 235,283 draws. The queue recorded 591 leases, one full
+qualification, zero sort-reply wait, zero permutation copies, and 46,322,264
+bytes. Forwarding keeps the visit and flag inputs and the compatibility sort.
+The synchronous arm bypassed 518 original sorts and timed out on 53 requests.
+
+All 158 comparable consumer-order fingerprints matched the synchronous arm,
+including 152 Worlds with mixed equal-depth ties. Five independent native
+framebuffer captures were paired at the same test action. The first pair
+differed at 1,463 pixels and the other four at 16 pixels each in the minimap
+region. Capture ticks and forwarded source admission vary across the arms, leaving
+full same-input pixel parity open.
+
+The three arms share 56 advancing ticks (248 through 303) at the 50 ms polling
+pacer. CPU values are means per update. Native CPU includes Qt and all terrain
+workers. The World source column covers the resident stream across each
+complete session. Queue leases are accounted for separately.
+
+| Forest route | Whole update median / p95 (ms) | Time to pacer median / p95 (ms) | Inside pacer median / p95 (ms) | PE32 CPU before pacer (ms) | Native CPU (ms) | Resident source bytes per World |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Synchronous host assembly | 50.00 / 50.27 | 20.69 / 26.05 | 29.27 / 32.81 | 11.43 | 38.36 | 102,721 |
+| Forward mixed placements | 50.00 / 50.02 | 16.30 / 21.88 | 33.65 / 35.72 | 8.04 | 37.34 | 93,680 |
+| Shipping native one-way terrain | 50.00 / 50.14 | 13.40 / 17.15 | 36.56 / 37.86 | 7.50 | 32.11 | 182,656 |
+
+The forward route recovered engine headroom against synchronous assembly.
+The shipping route still uses less native CPU and reaches the pacer sooner.
+The comparison covers one launch order and one save, and the forward mode
+stays opt-in. Removing original draw preparation, exact same-input World
+and HUD pixels, terrain edits, worker loss, and actor-rich qualification
+remain open. Focused tests cover linked and skipped visits, equal-depth
+ties, stale forward layout identity and launcher admission.
+
+[Hardware result](world-forward-placements-20261202.json) ·
+[Clock traces, capture samples and reproduction inputs](world-forward-placements-20261202-inputs.bin)

@@ -514,10 +514,12 @@ VerifiedTerrainLayout assembleTerrainQueue(const Byte* suffix,std::size_t bytes,
         assets::Bytes* assembly) {
     require(bytes>=MNM_WQA_HEADER && bytes<=MNM_WT_MAX_RECORD &&
             word(suffix+8)==1 && word(suffix+MNM_WQA_SIZE)==bytes, "World queue observation header");
+    const bool forward=!assembly && !std::memcmp(suffix,MNM_WQA_FORWARD_MAGIC,8);
     const bool compact=!assembly && !std::memcmp(suffix,MNM_WQA_ASSEMBLE_MAGIC,8);
-    const auto* magic=assembly?MNM_WQA_MAGIC:compact?MNM_WQA_ASSEMBLE_MAGIC:MNM_WQA_SORT_MAGIC;
+    const auto* magic=assembly?MNM_WQA_MAGIC:forward?MNM_WQA_FORWARD_MAGIC:
+        compact?MNM_WQA_ASSEMBLE_MAGIC:MNM_WQA_SORT_MAGIC;
     require(!std::memcmp(suffix,magic,8), "World queue observation magic");
-    const auto witnessStride=compact?4u:MNM_WT_QUEUE_ROW;
+    const auto witnessStride=forward?0u:compact?4u:MNM_WT_QUEUE_ROW;
     const auto rows=word(suffix+MNM_WQA_ROWS);
     const auto layoutBytes=word(suffix+MNM_WQA_LAYOUT_BYTES);
     const auto assemblyBytes=word(suffix+MNM_WQA_ASSEMBLY_BYTES);
@@ -535,7 +537,7 @@ VerifiedTerrainLayout assembleTerrainQueue(const Byte* suffix,std::size_t bytes,
     const auto* sorted=before+rows*witnessStride;
     const auto* layout=assembly?sorted+rows*MNM_WT_QUEUE_ROW:sorted;
     auto result=assembleTerrainLayout(layout,layoutBytes,input,std::move(plan),planned,rows,
-                                      pickingAt(suffix+MNM_WQA_PICK,rows),compact?nullptr:before,
+                                      pickingAt(suffix+MNM_WQA_PICK,rows),(compact || forward)?nullptr:before,
                                       assembly?sorted:nullptr,compact?before:nullptr);
     if (assembly) assembly->assign(layout+layoutBytes,suffix+bytes);
     return result;

@@ -407,3 +407,38 @@ It also replaces full pre-sort normalization for qualified commits with an
 exact depth witness and legacy-row normalization. The original cell traversal
 still computes its caller arguments. Visibility replacement and removal of
 that argument preparation are separate ownership changes.
+
+
+## Forward mixed terrain placements
+
+`auto-forward` runs the queue observer in the terrain plan process. Both
+operations bind to the same plan turn and exact pre-traversal input bytes,
+apart from the queue lease turn. The captured input includes the committed
+map and light revision, camera and viewport. The worker checks the terrain
+art revision and shares its decoded input, layout and body ordinals. The
+ordinary terrain plan reference tables use those same ordinals.
+
+The worker qualifies each observed map revision with the original full
+queue and consumer witness. Later `MNMWQF01` requests carry the ground
+pick, post-traversal flag bits and visit layout. They have no pre-sort row
+or depth-key array. PE32 continues immediately to compatibility sort,
+visibility and the original consumer after publishing the lease. The
+worker derives the mixed permutation with the recovered assembler and
+verifies the ground result and current map and light before forwarding.
+
+`MNMWTD04` extends the nonce-bound source catalog with two release-stamped
+tables. PE32 records the one-based mixed slot of each uniquely matched
+plan body. The worker publishes body ordinals at the mixed slots it derived
+from committed inputs. When starting plan draw decoding, the resident
+resolver checks both plan stamps, row counts and the entire ordinal binding.
+If the tables are ready and match, the renderer resolves the plan draws
+through the host order table. A late, missing or incompatible table keeps
+the existing plan resolver for the complete source block. Once decoding
+selects the table, the normal source ownership lease and resident failure
+path apply. The imported World still precedes HUD.
+
+The forward route covers plan-backed terrain placements in the mixed
+stream. Original sort and visibility supply the compatibility writes, and
+the original consumer still emits the operation stream, including
+interleaved actor and effect work. Removing those calls needs a separate
+ownership change.

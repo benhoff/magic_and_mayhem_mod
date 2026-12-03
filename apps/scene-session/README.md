@@ -517,6 +517,29 @@ the usual import, before HUD. Set `MNM_LIVE_TERRAIN_QUEUE_PROFILE=1` to
 record committed Worlds, mixed ties, wait and wire bytes.
 [Compact mixed assembly contract](../../research/formats/world-terrain-queue-v1.md#host-mixed-queue-assembly)
 
+#### Forward mixed terrain placements to the resident World
+
+```sh
+MNM_LIVE_TERRAIN_QUEUE=auto-forward MNM_NATIVE_TERRAIN_ASSEMBLY=1 \
+MNM_NATIVE_TERRAIN_PLAN_WAIT=insertion ./run-native.sh --world-delivery independent
+```
+
+The terrain worker builds one plan for the turn. Compatibility appends,
+mixed assembly and the resident terrain resolver share its body ordinals.
+The first qualifying observation for a map revision still compares the full
+queue through original consumer entry. Later requests retain the legacy visit
+layout, ground pick and flag witness. They omit the per-slot depth witness
+and make no synchronous sort request.
+
+The worker publishes terrain body ordinals by mixed slot directly to the
+resident source catalog. PE32 still sorts its compatibility rows and supplies
+the slot bindings for original draw callbacks. The resident decoder uses the
+host placements if the complete plan agrees with those bindings when decoding
+begins. A late or incompatible publication keeps the ordinary plan route for
+that World. The existing import preserves the position of legacy draws and
+later HUD commands. The resident report counts forwarded Worlds and draws.
+[Forward assembly contract](../../research/formats/world-terrain-queue-v1.md#forward-mixed-terrain-placements)
+
 ### Resident live player
 
 Set `MNM_LIVE_SCENE_MANIFEST` to an absolute SceneSession manifest path and use

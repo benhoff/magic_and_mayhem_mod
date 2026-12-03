@@ -33,6 +33,20 @@
 #define MNM_TD_ORDER (MNM_TD_ROWS+MNM_TD_MAX_ROWS*MNM_TD_PLAN_ROW_BYTES)
 #define MNM_TD_RANK (MNM_TD_ORDER+MNM_TD_MAX_ROWS*4u)
 #define MNM_TD_ASSEMBLED_BYTES (MNM_TD_OFFSET+MNM_TD_RANK+MNM_TD_MAX_ROWS*4u)
+/* V4 forwards the admitted host's mixed order to the resident decoder.
+ * Both sides release-stamp their tables with the existing plan turn.
+ * PE32 maps body ordinal to its one-based compatibility slot. The worker
+ * maps mixed slot to body ordinal (zero for rows without a plan draw). */
+#define MNM_TD_FORWARD_MAGIC "MNMWTD04"
+#define MNM_TF_OFFSET MNM_TD_ASSEMBLED_BYTES
+#define MNM_TF_GUEST_TURN 0u
+#define MNM_TF_GUEST_ROWS 4u
+#define MNM_TF_HOST_TURN 8u
+#define MNM_TF_HOST_ROWS 12u
+#define MNM_TF_GUEST_SLOTS 16u
+#define MNM_TF_HOST_ORDER (MNM_TF_GUEST_SLOTS+MNM_TD_MAX_ROWS*4u)
+#define MNM_TD_FORWARD_BYTES (MNM_TF_OFFSET+MNM_TF_HOST_ORDER+MNM_TD_MAX_ROWS*4u)
+
 #define MNM_TD_PLAN_BLUE_REFRESH MNM_TD_PLAN_CLIPPED
 #define MNM_TD_BLACK_SHADE 0xff81u
 #define MNM_TD_BLACK_STYLE 0xffffff81u
