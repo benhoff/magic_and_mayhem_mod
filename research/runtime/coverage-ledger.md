@@ -39800,3 +39800,13 @@ batch. The isolated No-CD fixture passed 309 checks across both
 vtables and all ten original bodies. Factory and World service bindings
 and in-game spell outcomes remain open.
 [Method mappings and validation scope](wizard-ai.md#portable-spying-eye-and-raise-dead-evaluators)
+
+## Native continuation of primary kind-6 regional searches
+
+`AI.owner-kind6-snapshot-planning` now covers resumed regional search
+inside the original count-mode kind-6 evaluator. The engine retains its
+containers and can continue from each committed checkpoint. The Griffin
+run matched 32 shadow steps and applied 32 native resumptions.
+Preparation, path materialization, ranking and task installation remain
+in PE32. The worker is opt-in.
+[Scope and matched engine-loop timing](owner-task6-composed-loop.md#live-native-regional-search-continuation)

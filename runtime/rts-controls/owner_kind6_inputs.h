@@ -150,6 +150,29 @@ static int kind6_capture_model(MnmKind6Request* out) {
     return 0;
 }
 
+static void kind6_capture_movement(MnmKind6Request* out, const u8* actor, const u8* profile) {
+    out->movement[0] = get(profile + 12);
+    out->movement[1] = get(profile + 8);
+    out->movement[2] = get(actor + 0x104);
+    out->movement[3] = get(profile + 0x44);
+    out->movement[4] = 0;
+    out->movement[5] = get(actor + FEATURE_TYPE);
+    out->movement[6] = actor[0x723] || get(actor + 0x5ec) == 14;
+}
+
+static void kind6_capture_regions(MnmKind6Request* out, const u8* actor, const u8* base, u32 count) {
+    const ProbeRisk danger = (ProbeRisk)0x523070;
+    for (u32 i = 0; i < count; ++i) {
+        const u8* old = base + i * 660;
+        MnmKind6Region* value = out->regions + i;
+        for (u32 axis = 0; axis < 3; ++axis)
+            value->xyz[axis] = get(old + 4 + 4 * axis);
+        value->parameter = get(old + 524);
+        value->danger = (u32)danger(actor, old, 0);
+        copy(value->edges, old + 16, sizeof(value->edges));
+    }
+}
+
 static int kind6_capture_input(MnmKind6Request* out, const u8* task, const u8* source,
                                const u8* target, int budget, int tick) {
     const struct FeatureMap map = {get((const void*)0x6c5494), get((const void*)0x6c5498),
@@ -191,25 +214,10 @@ static int kind6_capture_input(MnmKind6Request* out, const u8* task, const u8* s
     out->source_region = region;
     out->target_region = target_region;
     out->uncertainty = get(target + GROUP_UNCERTAINTY);
-    out->movement[0] = get(profile + 12);
-    out->movement[1] = get(profile + 8);
-    out->movement[2] = get(actor + 0x104);
-    out->movement[3] = get(profile + 0x44);
-    out->movement[4] = 0;
-    out->movement[5] = get(actor + FEATURE_TYPE);
-    out->movement[6] = actor[0x723] || get(actor + 0x5ec) == 14;
+    kind6_capture_movement(out, actor, profile);
     out->score_percent = get(commander + 0x936);
     copy(out->score_weights, (const void*)(0x6c48fc + 6 * 12), sizeof(out->score_weights));
     copy(&out->random, (const void*)0x6a29d8, sizeof(out->random));
-    const ProbeRisk danger = (ProbeRisk)0x523070;
-    for (u32 i = 0; i < count; ++i) {
-        const u8* old = base + i * 660;
-        MnmKind6Region* value = out->regions + i;
-        for (u32 axis = 0; axis < 3; ++axis)
-            value->xyz[axis] = get(old + 4 + 4 * axis);
-        value->parameter = get(old + 524);
-        value->danger = (u32)danger(actor, old, 0);
-        copy(value->edges, old + 16, sizeof(value->edges));
-    }
+    kind6_capture_regions(out, actor, base, count);
     return 1;
 }

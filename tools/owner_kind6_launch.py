@@ -9,8 +9,8 @@ READY = 'MNM_OWNER_KIND6_READY'
 CHANNEL = 'MNM_OWNER_KIND6_CHANNEL'
 PROFILE = 'MNM_OWNER_KIND6_PROFILE_ACTIVE'
 WORKER = 'mnm-owner-kind6-worker'
-FILE = 'owner-kind6-v1.bin'
-SIZE = 1167908
+FILE = 'owner-kind6-v2.bin'
+SIZE = 1315432
 MODES = {'0': 0, 'profile': 0, 'shadow': 1, '1': 2}
 SOURCES = (
     'tools/owner-kind6-worker.cpp',
@@ -38,7 +38,7 @@ def selected(metadata, env):
 
 
 def image(mode, ready):
-    header = struct.pack('<7I', 0x314b364d, 1, SIZE, ready, 0, 0, mode)
+    header = struct.pack('<7I', 0x314b364d, 2, SIZE, ready, 0, 0, mode)
     return header + bytes(SIZE - len(header))
 
 

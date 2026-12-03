@@ -17,7 +17,8 @@ WORLD_TRACE = 'engine-cadence.bin'
 KIND6_TRACE = 'game/owner-kind6-timing-v1.bin'
 FILES = (WORLD_TRACE, KIND6_TRACE)
 MAX_BYTES = (64 + 262144 * 96, HEADER.size + 4096 * ROW.size)
-ROUTES = ('original', 'ineligible', 'fallback', 'timed_out', 'shadow_match', 'shadow_diff', 'applied')
+ROUTES = ('original', 'ineligible', 'fallback', 'timed_out', 'shadow_match', 'shadow_diff', 'applied',
+          'resume_fallback', 'resume_timeout', 'resume_shadow_match', 'resume_shadow_diff', 'resume_applied')
 
 
 def require(condition, message):
@@ -100,6 +101,10 @@ def compare(baseline, experiment):
     changed = Counter()
     left_native_ticks, right_native_ticks = [], []
     left_applied, right_applied = [], []
+    left_resume, right_resume = [], []
+    left_resume_ticks, right_resume_ticks = [], []
+    resume_route = 11 if right_mode == 2 else 9
+    examined = (6 if right_mode == 2 else 4, resume_route)
     for tick in common:
         a, b = left_world[tick], right_world[tick]
         cadence_matches = left_clock[tick][1] == right_clock[tick][1]
@@ -109,15 +114,22 @@ def compare(baseline, experiment):
                     'kind6_only' if cadence_matches else 'cadence_and_kind6'] += 1
             continue
         matched.append(tick)
-        ordinals = [ordinal for ordinal, row in enumerate(b) if row[7] in (4, 6)]
+        ordinals = [ordinal for ordinal, row in enumerate(b) if row[7] in examined]
         if ordinals:
             left_native_ticks.append(left_clock[tick][0])
             right_native_ticks.append(right_clock[tick][0])
+        resumed = [ordinal for ordinal in ordinals if b[ordinal][7] == resume_route]
+        if resumed:
+            left_resume_ticks.append(left_clock[tick][0])
+            right_resume_ticks.append(right_clock[tick][0])
         for ordinal in ordinals:
-            left_applied.append(a[ordinal]); right_applied.append(b[ordinal])
+            left_applied.append(a[ordinal])
+            right_applied.append(b[ordinal])
+        for ordinal in resumed:
+            left_resume.append(a[ordinal])
+            right_resume.append(b[ordinal])
     require(matched, 'No World ticks have both timing boundaries and matching planner witnesses')
     experiment_next = [row for row in right_steps if row[2] == 2]
-    examined_route = 6 if right_mode == 2 else 4
     return {
         'mode': 'apply' if right_mode == 2 else 'shadow',
         'frequency': frequency,
@@ -126,9 +138,16 @@ def compare(baseline, experiment):
         'experiment_only_worlds': len(right_clock) - len(common),
         'baseline_routes': dict(Counter(ROUTES[row[7]] for row in left_steps if row[2] == 2)),
         'experiment_routes': dict(Counter(ROUTES[row[7]] for row in experiment_next)),
+        'paired_resume_calls': len(right_resume),
+        'paired_resume_ticks': len(right_resume_ticks),
+        'paired_resumes_yielding_again': sum(row[5] == 0 and row[6] == 0 for row in right_resume),
+        'baseline_resume_worlds': summarize_worlds(left_resume_ticks),
+        'experiment_resume_worlds': summarize_worlds(right_resume_ticks),
+        'baseline_resume_calls': step_times(left_resume, frequency),
+        'experiment_resume_calls': step_times(right_resume, frequency),
         'dropped_steps': [left_dropped, right_dropped],
         'paired_native_calls': len(left_applied),
-        'unpaired_native_calls': sum(row[7] == examined_route for row in experiment_next) - len(right_applied),
+        'unpaired_native_calls': sum(row[7] in examined for row in experiment_next) - len(right_applied),
         'paired_native_ticks': len(left_native_ticks),
         'baseline_world': summarize_worlds([left_clock[tick][0] for tick in matched]),
         'experiment_world': summarize_worlds([right_clock[tick][0] for tick in matched]),
@@ -140,7 +159,8 @@ def compare(baseline, experiment):
         'experiment_paired_calls': step_times(right_applied, frequency),
         'scope': 'Accepted advancing World updates paired with the next pacer on the same engine thread. '
                  'Matches World tick, pacing and call counts, plus ordered kind-6 results, budget, '
-                 'feature and RNG digests. Worker decode and compute exclude guest snapshot and exchange costs. '
+                 'feature and RNG digests. A resumed search is timed inside its PE32 caller. '
+                 'Worker decode and compute exclude guest snapshot and exchange costs. '
                  'Unpaired ticks, rare candidates and observational instrumentation limit the speed inference.',
     }
 

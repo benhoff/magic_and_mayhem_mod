@@ -115566,7 +115566,8 @@
       ],
       "evidence": [
         "NS79.owner-planner-probes-original",
-        "AICS.primary-kind6-live-probe-shadow-20261202"
+        "AICS.primary-kind6-live-probe-shadow-20261202",
+        "AICS.primary-kind6-native-continuation-20261202"
       ],
       "id": "AI.owner-hostile-task-probes",
       "implementation": [
@@ -115604,7 +115605,9 @@
         "tests/owner-task-probe-test.cpp",
         "tools/test-owner-probes.py",
         "tools/owner-kind6-search-replay.cpp",
-        "tools/replay-owner-kind6-search.py"
+        "tools/replay-owner-kind6-search.py",
+        "tools/test-owner-kind6-continuation.py",
+        "tools/profile-owner-kind6.py"
       ],
       "title": "Owner task6 ordinary candidate probe production",
       "validation_dependencies": [
@@ -212631,14 +212634,17 @@
         "runtime/rts-controls/owner_kind6_guest.h",
         "runtime/rts-controls/owner_kind6_inputs.h",
         "tools/owner-kind6-worker.cpp",
-        "tools/owner_kind6_launch.py"
+        "tools/owner_kind6_launch.py",
+        "protocols/include/mnm/owner_kind6_v2.h",
+        "runtime/rts-controls/owner_kind6_continuation.h"
       ],
       "tests": [
         "tests/owner-task6-loop-test.cpp",
         "tools/test-owner-task6-loop.py",
         "tools/owner-kind6-sweep-replay.cpp",
         "tools/replay-owner-kind6-sweep.py",
-        "tools/profile-owner-kind6.py"
+        "tools/profile-owner-kind6.py",
+        "tools/test-owner-kind6-continuation.py"
       ],
       "validation_dependencies": [
         "reconstruction/creature-ai/owner_task_probe.cpp",
@@ -212663,12 +212669,13 @@
         "AICS.primary-kind6-feature-fixture-20261202",
         "AICS.primary-kind6-resource-live-prefix-20261202",
         "AICS.primary-kind6-mixed-bank-20261202",
-        "AICS.primary-kind6-live-profile-20261202"
+        "AICS.primary-kind6-live-profile-20261202",
+        "AICS.primary-kind6-native-continuation-20261202"
       ],
-      "scope": "Portable preparation and candidate continuation for a primary ordinary noncasting kind-6 evaluator (No-CD 0x431be0 and 0x431ce0), plus the single-evaluator direct-root 0x423590 composition returning typed install intent. Reuses count admission, logical group and probe state, supplied World/model values, budget and RNG. An opt-in adapter can propose a fresh complete ordinary candidate using its prepared live target and typed snapshots in the original 54-slot bank.",
+      "scope": "Portable preparation and candidate continuation for a primary ordinary noncasting kind-6 evaluator (No-CD 0x431be0 and 0x431ce0), plus the single-evaluator direct-root 0x423590 composition returning typed install intent. Reuses count admission, logical group and probe state, supplied World/model values, budget and RNG. An opt-in adapter can propose a fresh complete ordinary candidate using its prepared live target and typed snapshots in the original 54-slot bank. The same opt-in adapter also advances a resumed regional search for the member and target already selected by the PE32 count-mode method. It commits logical frontier and predecessor state to PE32 at the path materialization boundary.",
       "remaining_gaps": [
         "Live ordinary sources use a 54-slot selector bank. The single-evaluator driver has no admitted live specimens in the observed Forest window.",
-        "PE32 owns preparation, partial search and other evaluator states, selection and task installation. Whole-sweep continuation, installation parity, broad live performance and default eligibility remain open."
+        "PE32 owns preparation, search initialization, unsupported search slices, other evaluator states, selection and installation. Whole-sweep ownership, installation parity, broader live performance and default eligibility remain open."
       ],
       "status": {
         "understanding": "scoped",
@@ -215373,14 +215380,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-4a18d9997c86a6132d0429e3be982815c8ee0930c86f1ea2d72b9befe6b8fec0.json",
-    "sha256": "4a18d9997c86a6132d0429e3be982815c8ee0930c86f1ea2d72b9befe6b8fec0"
+    "path": "research/runtime/coverage/evidence-dependencies-43526c87fe08c93e8f6f1fde839d12d03c0c269454984ac3b73c330dc4eff32a.json",
+    "sha256": "43526c87fe08c93e8f6f1fde839d12d03c0c269454984ac3b73c330dc4eff32a"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-bf9bee7841b81bccbc5e650f90f9dd598f020ac49db89aaec3892ed0afd9e4df.json",
-    "sha256": "bf9bee7841b81bccbc5e650f90f9dd598f020ac49db89aaec3892ed0afd9e4df"
+    "path": "research/runtime/coverage/source-index-334bfdb35f84c7d9995ca93b53366adc2a9fd63afd8155b0d5abc6028055bbce.json",
+    "sha256": "334bfdb35f84c7d9995ca93b53366adc2a9fd63afd8155b0d5abc6028055bbce"
   },
   "dispatch_tables": [
     {
@@ -510815,6 +510822,46 @@
       ],
       "build": "nocd-40209ca7",
       "original_hash_pointer": "/original_sha256"
+    },
+    {
+      "id": "AICS.primary-kind6-native-continuation-20261202",
+      "record": "research/runtime/owner-kind6-continuation-20261202.json",
+      "sha256": "3a0208004592b05cdfef76002505097645dbf8c92a053d5adf2988935a0b5af4",
+      "kind": "live_observation",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256",
+      "sources_pointer": "/sources",
+      "scope": "One Griffin save exercises guarded primary kind-6 resume across repeated count-budget grants. Shadow compares the original frontier, predecessor values, endpoint and remaining expansions. Apply profiles matched World timing and original caller outcomes with the worker opt-in.",
+      "assertions": [
+        {
+          "pointer": "/normal_shutdown",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/shadow/routes/resume_shadow_match",
+          "equals": 32
+        },
+        {
+          "pointer": "/apply/routes/resume_applied",
+          "equals": 32
+        },
+        {
+          "pointer": "/profile/paired_resume_calls",
+          "equals": 32
+        },
+        {
+          "pointer": "/profile/paired_resumes_yielding_again",
+          "equals": 28
+        },
+        {
+          "pointer": "/profile/paired_worlds",
+          "equals": 328
+        }
+      ]
     },
     {
       "id": "AICS.primary-kind6-live-profile-20261202",

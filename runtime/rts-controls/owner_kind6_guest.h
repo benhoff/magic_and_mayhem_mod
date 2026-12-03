@@ -1,5 +1,5 @@
 /* The kind-6 preparation/next vtable slots of the pinned No-CD build. */
-#include "../../protocols/include/mnm/owner_kind6_v1.h"
+#include "../../protocols/include/mnm/owner_kind6_v2.h"
 #include "owner_kind6_inputs.h"
 
 #define KIND6_PRIMARY 0x690600u
@@ -9,6 +9,8 @@
 enum {
     KIND6_ORIGINAL, KIND6_INELIGIBLE, KIND6_FALLBACK, KIND6_TIMED_OUT,
     KIND6_SHADOW_MATCH, KIND6_SHADOW_DIFF, KIND6_APPLIED,
+    KIND6_RESUME_FALLBACK, KIND6_RESUME_TIMEOUT,
+    KIND6_RESUME_SHADOW_MATCH, KIND6_RESUME_SHADOW_DIFF, KIND6_RESUME_APPLIED,
 };
 
 typedef struct {
@@ -24,8 +26,9 @@ static int kind6_installed, kind6_worker_disabled;
 static Kind6Timing* kind6_original_timing;
 static u32 kind6_search_start, kind6_completion_start;
 static int kind6_search_active, kind6_completion_active;
-static MnmKind6Channel* kind6_wire;
+static MnmKind6ChannelV2* kind6_wire;
 static HANDLE kind6_wake;
+static int kind6_shadow_search;
 
 static u32 kind6_clock(void) {
     u32 clock[2];
@@ -34,6 +37,12 @@ static u32 kind6_clock(void) {
 
 #define KIND6_SEARCH_ENTRY 0x431f69u
 #define KIND6_SEARCH_EXIT 0x43233fu
+#define KIND6_MATERIALIZE 0x432294u
+static const u8 kind6_materialize_bytes[] = {0x8b,0x85,0x39,0x01,0x00,0x00};
+static const u32 kind6_materialize __asm__("mnm_kind6_profile_materialize")
+    __attribute__((used)) = KIND6_MATERIALIZE;
+static int kind6_try_resume(u8*, u8*, u32) __asm__("mnm_kind6_try_resume") __attribute__((used));
+static void kind6_compare_resume(const u8*, const u8*) __asm__("mnm_kind6_compare_resume") __attribute__((used));
 static const u8 kind6_search_entry_bytes[] = {0x8b,0x15,0x0c,0xaf,0x6e,0};
 static const u32 kind6_search_entry_resume __asm__("mnm_kind6_profile_search_in_resume")
     __attribute__((used)) = KIND6_SEARCH_ENTRY + sizeof(kind6_search_entry_bytes);
@@ -73,12 +82,18 @@ static void kind6_mark_complete(void) {
 }
 
 static void __attribute__((naked)) kind6_search_enter(void) {
-    __asm__ volatile("pushfl\n pushal\n call mnm_kind6_profile_search_begin\n popal\n popfl\n"
-                     "movl 0x6eaf0c, %edx\n jmp *mnm_kind6_profile_search_in_resume");
+    __asm__ volatile("pushfl\n pushal\n call mnm_kind6_profile_search_begin\n"
+                     "movl 28(%esp), %eax\n leal 36(%esp), %edx\n"
+                     "pushl %eax\n pushl %edx\n pushl %ebp\n call mnm_kind6_try_resume\n"
+                     "addl $12, %esp\n testl %eax, %eax\n jnz 1f\n popal\n popfl\n"
+                     "movl 0x6eaf0c, %edx\n jmp *mnm_kind6_profile_search_in_resume\n"
+                     "1: popal\n popfl\n jmp *mnm_kind6_profile_materialize");
 }
 
 static void __attribute__((naked)) kind6_search_leave(void) {
-    __asm__ volatile("pushfl\n pushal\n call mnm_kind6_profile_search_end\n popal\n popfl\n"
+    __asm__ volatile("pushfl\n pushal\n call mnm_kind6_profile_search_end\n"
+                     "leal 36(%esp), %edx\n pushl %edx\n pushl %ebp\n"
+                     "call mnm_kind6_compare_resume\n addl $8, %esp\n popal\n popfl\n"
                      "movl 0x28(%esp), %eax\n cmpl %eax, %ecx\n jmp *mnm_kind6_profile_search_out_resume");
 }
 
@@ -199,6 +214,77 @@ static int kind6_equal(const void* a, const void* b, u32 bytes) {
     return 1;
 }
 
+#include "owner_kind6_continuation.h"
+
+static struct Kind6Regions kind6_shadow_graph;
+static MnmKind6SearchState kind6_shadow_result;
+
+static int kind6_try_resume(u8* task, u8* frame, u32 expansions) {
+    Kind6Timing* row = kind6_original_timing;
+    if (!row || (row->route != KIND6_ORIGINAL && row->route != KIND6_INELIGIBLE) ||
+        !kind6_wire || kind6_worker_disabled || !expansions || expansions >= 100 ||
+        task[PROBE_RESET_SEARCH])
+        return 0;
+
+    const u32 error = GetLastError();
+    const u32 capture = kind6_clock();
+    const u32 ordinal = kind6_wire->request + 1;
+    struct Kind6Regions graph;
+    const int captured = ordinal <= MNM_KIND6_REQUEST_LIMIT &&
+        kind6_resume_inputs(&kind6_wire->input,task,&graph) &&
+        kind6_read_search(task,&graph,&kind6_wire->search);
+    const u32 exchange = kind6_clock();
+    row->capture += exchange - capture;
+    row->route = KIND6_RESUME_FALLBACK;
+    int apply = 0;
+    if (captured) {
+        kind6_wire->operation = MNM_KIND6_RESUME_SEARCH;
+        kind6_wire->expansions = expansions;
+        kind6_wire->danger_penalty = task[PREPARATION_WIZARD];
+        const int exchanged = summon_worker_exchange(kind6_wake,kind6_deadline,
+            &kind6_wire->request,&kind6_wire->reply,ordinal,exchange);
+        row->exchange += kind6_clock() - exchange;
+        if (exchanged != SUMMON_WORKER_REPLIED) {
+            kind6_worker_disabled = 1;
+            row->route = KIND6_RESUME_TIMEOUT;
+        } else if (kind6_wire->output.ordinal == ordinal) {
+            const MnmKind6SearchReply* reply = &kind6_wire->resumed;
+            if (kind6_search_reply_valid(reply,&kind6_wire->search,&graph,expansions)) {
+                row->decode_ns = reply->decode_ns;
+                row->evaluate_ns = reply->evaluate_ns;
+                if (kind6_mode == MNM_KIND6_APPLY) {
+                    kind6_commit_search(task,&graph,&kind6_wire->search,&reply->state);
+                    put(frame + KIND6_FRAME_SOURCE,kind6_region_pointer(&graph,graph.source));
+                    put(frame + KIND6_FRAME_TARGET,kind6_region_pointer(&graph,graph.target));
+                    put(frame + KIND6_FRAME_EXPANSIONS,reply->expansions);
+                    row->route = KIND6_RESUME_APPLIED;
+                    apply = 1;
+                } else {
+                    kind6_shadow_graph = graph;
+                    kind6_shadow_search = 1;
+                }
+            }
+        }
+    }
+    SetLastError(error);
+    return apply;
+}
+
+static void kind6_compare_resume(const u8* task, const u8* frame) {
+    if (!kind6_shadow_search)
+        return;
+    kind6_shadow_search = 0;
+    const u32 error = GetLastError();
+    const MnmKind6SearchReply* reply = &kind6_wire->resumed;
+    const int matches = get(frame + KIND6_FRAME_EXPANSIONS) == reply->expansions &&
+        kind6_read_search(task,&kind6_shadow_graph,&kind6_shadow_result) &&
+        kind6_same_search(&kind6_shadow_result,&reply->state);
+    kind6_original_timing->route = matches ? KIND6_RESUME_SHADOW_MATCH : KIND6_RESUME_SHADOW_DIFF;
+    if (!matches)
+        kind6_worker_disabled = 1;
+    SetLastError(error);
+}
+
 static int kind6_matches(const MnmKind6Reply* reply, const struct Kind6Pending* pending,
                          const u8* task, const float* score, const u8* budget, u32 result) {
     const u8* vector = task + HOSTILE_FEATURES;
@@ -259,6 +345,7 @@ static u32 THIS kind6_next(u8* task, float* score, u8* budget, int tick) {
         row->capture = exchange - capture;
         row->route = KIND6_INELIGIBLE;
         if (captured) {
+            kind6_wire->operation = MNM_KIND6_PROPOSE;
             const int exchanged = summon_worker_exchange(kind6_wake,kind6_deadline,
                 &kind6_wire->request,&kind6_wire->reply,ordinal,exchange);
             row->exchange = kind6_clock() - exchange;
@@ -360,6 +447,7 @@ static void kind6_install(void) {
     u32 frequency[2];
     if (GetEnvironmentVariableA("MNM_OWNER_KIND6_PROFILE_ACTIVE", setting, 2) != 1 || setting[0] != '1' ||
         hostile_preparation_enabled || hostile_probes_enabled || hostile_candidate_enabled ||
+        !same(KIND6_MATERIALIZE,kind6_materialize_bytes,sizeof(kind6_materialize_bytes)) ||
         !same(HOSTILE_PREPARATION_SLOT,hostile_preparation_slot_bytes,4) ||
         !same(HOSTILE_PROBES_SLOT,hostile_probes_slot_bytes,4) ||
         !QueryPerformanceFrequency(frequency) || frequency[1] || !frequency[0])
@@ -384,8 +472,8 @@ static void kind6_install(void) {
     }
     kind6_installed = 1;
     kind6_frequency = frequency[0];
-    kind6_wire = summon_worker_open("MNM_OWNER_KIND6_CHANNEL", MNM_KIND6_MAGIC, MNM_KIND6_VERSION,
-                                   MNM_KIND6_BYTES, &kind6_wake, &kind6_deadline);
+    kind6_wire = summon_worker_open("MNM_OWNER_KIND6_CHANNEL", MNM_KIND6_MAGIC, MNM_KIND6_V2_VERSION,
+                                   MNM_KIND6_V2_BYTES, &kind6_wake, &kind6_deadline);
     if (kind6_wire) {
         kind6_mode = kind6_wire->mode;
         /* This opt-in probe decodes a graph and model before evaluating the

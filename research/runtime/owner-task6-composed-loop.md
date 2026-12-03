@@ -288,8 +288,8 @@ with a fresh target, an assigned target region and a reusable candidate buffer.
 The worker runs the portable C++17 next-candidate evaluator with typed snapshots of the
 prepared leaves, regional graph and danger, actor/resource state, trained
 model and RNG. The adapter commits the completed proposal, count budget
-and generation state to the original selector. PE32 handles preparation,
-partial searches, ineligible calls, ranking and installation. The default
+and generation state to the original selector. In this first live comparison,
+PE32 handled preparation, partial searches, ineligible calls, ranking and installation. The default
 `0` leaves this worker disabled. `profile` times the original method and
 `shadow` compares the native result before discarding it.
 
@@ -332,4 +332,54 @@ output checks. Graph and model publication is a separate cost.
 ```sh
 python3 tools/profile-owner-kind6.py --bundle \
   research/runtime/owner-kind6-live-profile-20261202-inputs.bin
+```
+
+## Live native regional search continuation
+
+The existing `MNM_OWNER_KIND6_NATIVE=1` handoff also advances resumed
+regional searches in the original primary kind-6 count-mode method.
+The engine has already selected the source member and target at
+`0x431f69`. The adapter converts the engine's frontier and predecessor
+trees to region indices and copies the current actor-specific danger
+and movement settings. The portable search preserves equal-priority
+insertion order and the discarded final expansion at each budget limit.
+It uses the original wizard danger-penalty flag when that flag is set.
+
+The adapter validates and publishes the result through the original
+container helpers. PE32 materializes the path at `0x432294`, refunds the
+budget, decides whether to yield or move to the next target, and handles
+completion and installation. A refused or late reply leaves the engine
+at the previous checkpoint. The worker remains opt-in.
+
+The Griffin shadow run matched 32 resumed searches, including 28 that
+yielded again. It compared the ordered frontier, predecessor records,
+closest region and remaining expansions. The apply run advanced all 32
+resumptions on separate World updates. Both timing arms used the existing
+primary scorer and the same save, inputs and pacing. All times below are
+median / p95 milliseconds.
+
+| Measurement | Samples per arm | Original | ARM64 continuation |
+| --- | ---: | ---: | ---: |
+| World entry to pacer entry | 328 | 27.272 / 38.436 | 26.244 / 38.058 |
+| Inside the pacer | 328 | 22.651 / 31.800 | 23.664 / 31.740 |
+| World entry to pacer entry on resumed-search ticks | 32 | 25.925 / 36.899 | 26.296 / 36.953 |
+| Inside the pacer on resumed-search ticks | 32 | 23.916 / 35.200 | 23.592 / 33.958 |
+| Next-candidate call containing a resumed search | 32 | 0.165 / 0.217 | 1.260 / 3.510 |
+
+Median guest capture was 0.564 ms. The worker exchange took 0.569 ms
+median, including 0.432 ms to decode and 0.049 ms for the native search.
+On the affected updates the median time to pacer rose by 0.371 ms, while
+the resumed call cost rose by 1.096 ms. The comparison covers one resumed
+save. Search initialization, planner ranking and task installation remain
+in PE32. The whole-window timing also includes the existing native path
+for two fresh ordinary proposals.
+
+[Continuation profile](owner-kind6-continuation-20261202.json) ·
+[Matched timing inputs](owner-kind6-continuation-20261202-inputs.bin) ·
+[Shadow inputs](owner-kind6-continuation-20261202-shadow.bin) ·
+[Initial singleton admission run](owner-kind6-continuation-20261202-admission.bin)
+
+```sh
+python3 tools/profile-owner-kind6.py --bundle \
+  research/runtime/owner-kind6-continuation-20261202-inputs.bin
 ```
