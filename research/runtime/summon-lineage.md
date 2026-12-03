@@ -66,3 +66,10 @@ advancing World updates. The host observed 930 and applied all 15 scores with
 zero timeouts, refusals or disagreements. Neither arm installed a summon task
 during the 45-second window, so this saved campaign validates the scoring
 and winner-save boundary. [Shared-save comparison](wizard-summon-lineage-20261202-saved-pair.json)
+
+## Handoff to ordinary planning
+
+The combined Quick Battle probe joins a complete kind 15 lineage to a
+later kind 6 task and movement or stop on that same summoned creature.
+It can require all three existing native summon handoffs on that lineage.
+[Combined planner acceptance](owner-task6-composed-loop.md#live-link-from-summon-to-kind-6)

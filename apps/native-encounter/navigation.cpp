@@ -4,6 +4,7 @@
 #include "../command-session/native_regional_graph.hpp"
 #include "../command-session/native_owner_visibility.hpp"
 #include "../command-session/native_regional.hpp"
+#include <algorithm>
 #include <charconv>
 #include <sstream>
 #include "encounter.hpp"
@@ -12,15 +13,30 @@ namespace mnm::encounter {
 namespace {
 assets::Config encounterConfig(const Profile &p) {
   const auto &b = p.bytes;
-  std::size_t at = b.at(7) == '2' ? 28 : 24;
-  if (at + 4 > b.size())
-    throw std::invalid_argument("regional CFG input extent");
-  unsigned n = 0;
-  for (unsigned i = 0; i < 4; ++i)
-    n |= unsigned(b[at++]) << (8 * i);
-  if (n > b.size() - at)
+  auto word = [&](std::size_t offset, std::size_t end) {
+    if (offset > end || end - offset < 4)
+      throw std::invalid_argument("regional input word extent");
+    unsigned value = 0;
+    for (unsigned i = 0; i < 4; ++i)
+      value |= unsigned(b[offset + i]) << (8 * i);
+    return value;
+  };
+  std::size_t begin = 0, end = b.size();
+  if (b.size() >= 8 && std::equal(b.begin(), b.begin() + 8, "MNMWIZ01")) {
+    const auto length = word(8, end);
+    begin = 12;
+    if (length > end - begin)
+      throw std::invalid_argument("regional wizard base input extent");
+    end = begin + length;
+  }
+  if (end - begin < 8 || !std::equal(b.begin() + begin, b.begin() + begin + 7, "MNMENC0") ||
+      (b[begin + 7] != '1' && b[begin + 7] != '2'))
+    throw std::invalid_argument("regional encounter input version");
+  const std::size_t at = begin + (b[begin + 7] == '2' ? 28 : 24);
+  const auto n = word(at, end);
+  if (n > end - at - 4)
     throw std::invalid_argument("regional CFG blob extent");
-  std::vector<std::uint8_t> input(b.begin() + at, b.begin() + at + n);
+  std::vector<std::uint8_t> input(b.begin() + at + 4, b.begin() + at + 4 + n);
   auto decoded = assets::decodePackedContainer(input);
   if (!std::holds_alternative<assets::PackedContainer>(decoded))
     throw std::invalid_argument("regional packed CFG");

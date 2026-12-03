@@ -23,8 +23,8 @@ typedef struct {
 
 static Kind6Timing kind6_timings[KIND6_TRACE_LIMIT];
 static u32 kind6_timing_count, kind6_timing_dropped, kind6_frequency, kind6_mode, kind6_deadline;
-static u32 kind6_thread;
-static int kind6_installed, kind6_worker_disabled;
+static u32 kind6_thread, kind6_journey_dropped;
+static int kind6_installed, kind6_worker_disabled, kind6_journey_active;
 static Kind6Timing* kind6_original_timing;
 static u32 kind6_search_start, kind6_completion_start;
 static int kind6_search_active, kind6_completion_active;
@@ -126,6 +126,16 @@ static u32 kind6_hash(const void* data, u32 bytes) {
     return hash;
 }
 
+static int kind6_journey_quick(void) {
+    return kind6_journey_active && summon_quick_world() && !get((const void*)0x6e1f64);
+}
+
+static int kind6_claim_thread(void) {
+    const u32 thread = GetCurrentThreadId();
+    __sync_bool_compare_and_swap(&kind6_thread, 0, thread);
+    return __atomic_load_n(&kind6_thread,__ATOMIC_RELAXED) == thread;
+}
+
 static int kind6_primary_task(const u8* task) {
     if (!world() || get((const void*)0x6e1f64) || !readable(task, 0x1b4))
         return 0;
@@ -134,21 +144,23 @@ static int kind6_primary_task(const u8* task) {
     if (end <= begin || end - begin > 64 * 4 || ((begin | end) & 3) ||
         !readable((const void*)begin, end - begin))
         return 0;
-    for (u32 slot = begin; slot < end; slot += 4) {
-        if (get((const void*)slot) != (u32)task)
-            continue;
-        const u32 thread = GetCurrentThreadId();
-        __sync_bool_compare_and_swap(&kind6_thread, 0, thread);
-        return __atomic_load_n(&kind6_thread,__ATOMIC_RELAXED) == thread;
-    }
+    for (u32 slot = begin; slot < end; slot += 4)
+        if (get((const void*)slot) == (u32)task)
+            return kind6_claim_thread();
     return 0;
 }
 
+static const u8* kind6_journey_actor(const u8* source);
+
 static Kind6Timing* kind6_timing(const u8* task, const u8* source, int tick, u32 method) {
-    if (!kind6_primary_task(task))
+    if (!kind6_primary_task(task) &&
+        !(kind6_journey_quick() && hostile_install_kind(task) == 6 &&
+          kind6_journey_actor(source) && kind6_claim_thread()))
         return 0;
     if (kind6_timing_count == KIND6_TRACE_LIMIT) {
         ++kind6_timing_dropped;
+        if (kind6_journey_active)
+            ++kind6_journey_dropped;
         return 0;
     }
     Kind6Timing* row = kind6_timings + kind6_timing_count++;
@@ -162,6 +174,9 @@ static Kind6Timing* kind6_timing(const u8* task, const u8* source, int tick, u32
     return row;
 }
 
+enum { KIND6_OFFER = 1, KIND6_INSTALL = 2, KIND6_EXECUTE = 3, KIND6_PREPARE = 4, KIND6_SLICE = 5 };
+static void kind6_journey_step(u32 stage, const Kind6Timing*, const u8* source);
+
 static void THIS kind6_prepare(u8* task, u8* source, u8* memories, u32 tick) {
     const u32 error = GetLastError();
     Kind6Timing* row = kind6_timing(task, source, (int)tick, 1);
@@ -172,6 +187,7 @@ static void THIS kind6_prepare(u8* task, u8* source, u8* memories, u32 tick) {
         const u32 original_error = GetLastError();
         row->original = row->total = kind6_clock() - start;
         row->result = task[PREPARATION_ELIGIBLE];
+        kind6_journey_step(KIND6_PREPARE, row, source);
         SetLastError(original_error);
     }
 }
@@ -238,7 +254,7 @@ static MnmKind6SearchState kind6_shadow_result;
 static int kind6_try_search(u8* task, u8* frame, u32 expansions, int initial) {
     Kind6Timing* row = kind6_original_timing;
     if (!row || !kind6_wire || kind6_worker_disabled || !expansions || expansions >= 100 ||
-        task[PROBE_RESET_SEARCH] ||
+        !world() || task[PROBE_RESET_SEARCH] ||
         (row->route != KIND6_ORIGINAL && row->route != KIND6_INELIGIBLE &&
          !(initial && row->route == KIND6_FALLBACK)))
         return 0;
@@ -362,6 +378,9 @@ static void kind6_commit(const MnmKind6Reply* reply, const struct Kind6Pending* 
     task[HOSTILE_EMITTED] = 1;
 }
 
+static int kind6_set_slot(u32 at, u32 value);
+#include "owner_kind6_journey.h"
+
 static u32 THIS kind6_next(u8* task, float* score, u8* budget, int tick) {
     const u32 error = GetLastError();
     const u32 start = kind6_clock();
@@ -375,7 +394,7 @@ static u32 THIS kind6_next(u8* task, float* score, u8* budget, int tick) {
     struct Kind6Pending pending;
     const MnmKind6Reply* reply = 0;
     u32 result;
-    if (kind6_wire && !kind6_worker_disabled) {
+    if (kind6_wire && !kind6_worker_disabled && world()) {
         const u32 ordinal = kind6_wire->request + 1;
         const u32 capture = kind6_clock();
         const int captured = ordinal <= MNM_KIND6_REQUEST_LIMIT &&
@@ -434,9 +453,13 @@ static u32 THIS kind6_next(u8* task, float* score, u8* budget, int tick) {
     if (row->result) {
         row->score = get(score);
         const u8* data;
-        if (kind6_fixed_vector(task + HOSTILE_FEATURES, MNM_KIND6_FEATURES, 4, &data))
+        if (kind6_fixed_vector(task + HOSTILE_FEATURES, MNM_KIND6_FEATURES, 4, &data)) {
             row->proposal = kind6_hash(data, MNM_KIND6_FEATURES * 4);
+            kind6_journey_offer(row, task, source, data);
+        }
         row->rng = kind6_hash((const void*)KIND6_RNG, sizeof(MnmKind6Random));
+    } else {
+        kind6_journey_step(KIND6_SLICE, row, source);
     }
     row->total = kind6_clock() - start;
     SetLastError(end_error);
@@ -523,6 +546,7 @@ static void kind6_install(void) {
     }
     if (kind6_mode != MNM_KIND6_SHADOW && kind6_mode != MNM_KIND6_APPLY)
         kind6_worker_disabled = 1;
+    kind6_journey_begin();
 }
 
 static void kind6_close(void) {
@@ -532,6 +556,7 @@ static void kind6_close(void) {
         CloseHandle(kind6_wake);
     if (!kind6_installed)
         return;
+    kind6_journey_end();
     kind6_set_slot(HOSTILE_PREPARATION_SLOT,HOSTILE_PREPARATION_ORIGINAL);
     kind6_set_slot(HOSTILE_PROBES_SLOT,HOSTILE_PROBES_ORIGINAL);
     for (u32 i = 0; i < KIND6_TIMING_SITES; ++i)

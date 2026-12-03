@@ -14,9 +14,16 @@ void validateNativeWizards(const Continuation &c) {
     if (!b)
       throw std::invalid_argument(why);
   };
-  need(c.native.present && !c.native.ownerPlanner && s.tick == c.native.tick &&
+  need(c.native.present && s.tick == c.native.tick &&
            s.tick <= INT32_MAX && s.controllers.size() >= 1 && s.controllers.size() <= 8 && n <= 8,
        "native wizard host identity");
+  if (c.native.ownerPlanner) {
+    const auto &planner = *c.native.ownerPlanner;
+    need(!c.native.ownerSources && planner.actor < n && planner.members.empty() &&
+             c.world.creatures[planner.actor].ai.type == 17 &&
+             c.world.creatures[planner.actor].ai.kind == 1,
+         "combined owner planner requires an ordinary singleton");
+  }
   need(s.spells.size() == 104 && s.admission.spells.size() == 104 &&
            s.admission.resource.size() == n &&
            s.admission.direction.size() == n &&

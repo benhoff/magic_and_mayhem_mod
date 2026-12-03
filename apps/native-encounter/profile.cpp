@@ -108,10 +108,12 @@ void enableOwnerPlanner(Profile &p, const std::filesystem::path &path,
   }
   auto staged = p;
   if (!staged.initial.native.ownerVisibility) {
-    placeOwnerPlannerEncounter(staged);
+    if (staged.scenario != 10)
+      placeOwnerPlannerEncounter(staged);
     enableOwnerVisibility(staged);
   }
-  cs::prepareNativeOwnerPlanner(staged.initial, std::move(model), 0, 0, seed);
+  const unsigned actor = staged.scenario == 10 ? 1 : 0;
+  cs::prepareNativeOwnerPlanner(staged.initial, std::move(model), 0, actor, seed);
   if(staged.scenario==8 || staged.scenario==9)cs::prepareNativeOwnerSources(staged.initial,staged.scenario==9);
   p = std::move(staged);
 }

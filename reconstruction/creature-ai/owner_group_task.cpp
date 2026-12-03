@@ -24,7 +24,7 @@ OwnerSourceGroupResult executeOwnerSourceGroupTask(
     unsigned owner, const std::vector<unsigned> &members,
     const AutonomousWorld &world, const std::vector<int> &raw,
     const std::vector<int> &net, int percent, const std::vector<int> &threat,
-    int &budget) {
+    int &budget, bool allowWizardBystanders) {
   validateOwnerMemoryGroups(task.groups, world.dimensions);
   const auto size = world.creatures.size();
   if (!size || size > 125 || members.empty() || members.size() > size ||
@@ -42,9 +42,12 @@ OwnerSourceGroupResult executeOwnerSourceGroupTask(
     const auto &a = world.creatures[id].ai;
     if (!a.active || !a.health || a.owner != int(owner))
       throw std::invalid_argument("owner source group inactive member");
+    if (a.kind != 1 || a.ranged || a.health > 46340)
+      throw std::invalid_argument("owner group task ordinary source");
   }
   for (const auto &b : world.creatures)
-    if (b.ai.kind != 1 || b.ai.ranged || b.ai.health > 46340)
+    if ((b.ai.kind != 1 && !(allowWizardBystanders && b.ai.kind == 0)) ||
+        b.ai.ranged || b.ai.health > 46340)
       throw std::invalid_argument("owner group task ordinary actor");
   budget -= 8;
   OwnerSourceGroupResult out;
@@ -86,8 +89,8 @@ OwnerSourceGroupResult executeOwnerSourceGroupTask(
         unsigned(r->memory.actor.slot) >= world.creatures.size())
       throw std::invalid_argument("owner group memory slot");
     const auto &b = world.creatures[unsigned(r->memory.actor.slot)];
-    if (!b.ai.health || b.ai.owner < 0 || b.ai.owner >= 8 ||
-        world.relation[owner][unsigned(b.ai.owner)]) {
+    if (!b.ai.health || b.ai.kind != 1 || b.ai.ranged || b.ai.health > 46340 ||
+        b.ai.owner < 0 || b.ai.owner >= 8 || world.relation[owner][unsigned(b.ai.owner)]) {
       leaf.activity = 0;
       continue;
     }

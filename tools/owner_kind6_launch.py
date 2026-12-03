@@ -8,6 +8,7 @@ MODE = 'MNM_OWNER_KIND6_NATIVE'
 READY = 'MNM_OWNER_KIND6_READY'
 CHANNEL = 'MNM_OWNER_KIND6_CHANNEL'
 PROFILE = 'MNM_OWNER_KIND6_PROFILE_ACTIVE'
+JOURNEY = 'MNM_OWNER_KIND6_JOURNEY'
 WORKER = 'mnm-owner-kind6-worker'
 FILE = 'owner-kind6-v2.bin'
 SIZE = 1315432
@@ -29,6 +30,11 @@ def selected(metadata, env):
     if CHANNEL in env or PROFILE in env:
         raise ValueError('The launcher owns the kind-6 channel and profiling flags')
     choice = env.get(MODE, '0')
+    observe = env.get(JOURNEY, '0')
+    if observe not in ('0', '1') or observe == '1' and (
+            choice == '0' or any(env.get(key, '0') != '0' for key in (
+                'MNM_HOSTILE_TASK_INSTALL', 'MNM_HOSTILE_TASK_EXECUTION'))):
+        raise ValueError('Kind-6 journey observation requires the guarded kind-6 profile and stock installation and execution')
     if choice not in MODES:
         raise ValueError(f'{MODE} must be 0, profile, shadow or 1')
     if choice != '0' and (not supported(metadata, env) or any(env.get(key, '0') != '0' for key in (
@@ -47,6 +53,8 @@ def stage(root, metadata, env):
     if choice == '0':
         return {}
     staged = {'mode': choice}
+    if env.get(JOURNEY) == '1':
+        staged['journey'] = True
     if MODES[choice]:
         worker = stage_worker(root, WORKER, FILE, image(MODES[choice], 0), SOURCES)
         if worker is not None:
@@ -61,7 +69,7 @@ def validate(root, metadata, env, ready):
         if staged is not None:
             raise ValueError('Kind-6 staging differs from launch mode')
         return None
-    if not staged or staged['mode'] != choice:
+    if not staged or staged['mode'] != choice or bool(staged.get('journey')) != (env.get(JOURNEY) == '1'):
         raise ValueError('Kind-6 staging differs from launch mode')
     return validate_worker(root, WORKER, FILE, MODES[choice], staged.get('worker_sha256'),
                            image(MODES[choice], ready))

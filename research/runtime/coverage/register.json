@@ -215890,6 +215890,117 @@
         "integration": "live_observation",
         "replacement": "none"
       }
+    },
+    {
+      "id": "NP.combined-owner-wizard-planners",
+      "title": "Combined ordinary kind 6 and wizard planning in a native World",
+      "subsystem": "native_simulation",
+      "kind": "native_policy",
+      "confidence": "high_within_scope",
+      "scope": "Opt-in installed 32x32 wizard encounter with an ordinary kind 6 singleton and the existing wizard policy on one native World tick. Seed 17 demonstrates kind 6 installation and movement alongside summon delivery and Magic Sphere impacts, including a byte-identical save at tick 128 and resume to tick 160.",
+      "original": [],
+      "documents": [
+        "research/runtime/owner-task6-composed-loop.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "implementation": [
+        "apps/native-encounter/main.cpp",
+        "apps/native-encounter/navigation.cpp",
+        "apps/native-encounter/profile.cpp",
+        "apps/native-encounter/combat.cpp",
+        "apps/command-session/native_owner_planner.cpp",
+        "apps/command-session/native_owner_group_planner.cpp",
+        "apps/command-session/native_regional_danger.cpp",
+        "apps/command-session/native_wizard_state.cpp",
+        "reconstruction/creature-ai/owner_group_task.cpp",
+        "reconstruction/creature-ai/owner_group_task.hpp"
+      ],
+      "tests": [
+        "tools/test-combined-planner.py",
+        "tests/native-owner-skirmish-test.cpp",
+        "tests/native-wizard-encounter-test.cpp"
+      ],
+      "validation_dependencies": [
+        "apps/native-encounter/wizard_profile.cpp",
+        "apps/native-encounter/wizards.cpp",
+        "apps/native-encounter/CMakeLists.txt",
+        "apps/command-session/CMakeLists.txt",
+        "apps/command-session/native_providers.cpp",
+        "apps/command-session/codec.cpp",
+        "reconstruction/creature-ai/owner_task_probe.cpp",
+        "reconstruction/creature-ai/owner_planner.cpp",
+        "reconstruction/creature-ai/owner_task_lifecycle.cpp"
+      ],
+      "evidence": [
+        "NPCP.combined-native-20261203",
+        "NPCP.combined-native-accepted-20261203"
+      ],
+      "remaining_gaps": [
+        "Native scenario planning starts on its authored ordinary actor. It does not establish a kind 15 birth as the source of the kind 6 task.",
+        "General source-group coexistence, the live No-CD planner and equivalence of native wizard candidate selection remain open."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "headless",
+        "replacement": "none"
+      }
+    },
+    {
+      "id": "AI.kind6-summoned-source-journey",
+      "title": "Observed kind 15 birth to kind 6 task and creature outcome",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "confidence": "provisional",
+      "scope": "Opt-in observation for an ordinary singleton in a guarded No-CD primary campaign bank or local Quick Battle context. Match a unique prepared kind 6 offer to the stock installer and executor, then require movement under the same serial and order on a later World update or an observed stop. Quick Battle can require that source to be the same observed kind 15 summon with native readiness, candidate score, and cast submission.",
+      "original": [],
+      "documents": [
+        "research/runtime/owner-task6-composed-loop.md",
+        "research/runtime/coverage-ledger.md",
+        "research/runtime/summon-lineage.md"
+      ],
+      "implementation": [
+        "runtime/rts-controls/owner_kind6_guest.h",
+        "runtime/rts-controls/owner_kind6_journey.h",
+        "tools/owner_kind6_launch.py",
+        "tools/kind6_journey.py",
+        "tools/build-rts-controls.py"
+      ],
+      "tests": [
+        "tests/test-kind6-journey.py",
+        "tools/test-crowd-navigation-live.py",
+        "tools/replay-owner-kind6-sweep.py"
+      ],
+      "validation_dependencies": [
+        "tools/summon_lineage.py",
+        "tools/campaign_gameplay.py",
+        "tools/navigation-scale-controller.py",
+        "runtime/rts-controls/owner_kind6_continuation.h",
+        "runtime/rts-controls/hostile_task_install.h",
+        "runtime/rts-controls/hostile_task_execution.h",
+        "runtime/rts-controls/summon_lineage.h"
+      ],
+      "evidence": [
+        "NPCP.combined-native-20261203",
+        "AICS.combined-kind6-replay-20261203",
+        "AICS.combined-kind6-quick-host-gate-20261203",
+        "AICS.combined-kind6-quick-profile-20261203",
+        "AICS.combined-kind6-kind15-live-witness-20261203"
+      ],
+      "remaining_gaps": [
+        "The merged tree has one observed live summon-to-movement lineage. The standard driver reported a presentation fallback and artifact export failure, so its complete acceptance and broader original task rotation remain open.",
+        "Campaign native proposals are confined to the primary bank. Quick Battle observes stock kind 6. Creature identity continuity is confined to available gameplay observations.",
+        "Original selection, task installation and execution still run in PE32.",
+        "The pinned original function inventory is unavailable locally. Build-specific addresses and the checked byte guards are recorded with the probe."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -215901,14 +216012,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-50850b626f99f59a646bd4c770eb581bd7c18c0e454a098c8d9d7c031270690d.json",
-    "sha256": "50850b626f99f59a646bd4c770eb581bd7c18c0e454a098c8d9d7c031270690d"
+    "path": "research/runtime/coverage/evidence-dependencies-801b9ddb6be5a9df760d3ccf3eeaf9a5ee019f0684f414ff10215a7728fb4fa6.json",
+    "sha256": "801b9ddb6be5a9df760d3ccf3eeaf9a5ee019f0684f414ff10215a7728fb4fa6"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-2093df954046d89ad3cc0a71a7b550e1413679e0f57b3003368f060eda2474a9.json",
-    "sha256": "2093df954046d89ad3cc0a71a7b550e1413679e0f57b3003368f060eda2474a9"
+    "path": "research/runtime/coverage/source-index-42642a898e7fd4fc21fb9be6505dc4cecdda6497e34eff201ad12c6b3b071473.json",
+    "sha256": "42642a898e7fd4fc21fb9be6505dc4cecdda6497e34eff201ad12c6b3b071473"
   },
   "dispatch_tables": [
     {
@@ -226616,6 +226727,93 @@
     }
   ],
   "evidence": [
+    {
+      "id": "NPCP.combined-native-accepted-20261203",
+      "record": "research/runtime/combined-planner-native-accepted-20261203.json",
+      "sha256": "7dd9f2dfb24b2901dd7e7be305a9f01ef05846ed209befe9e34506ebce34c08c",
+      "kind": "native_integration",
+      "scope": "Repeat native qualification on the combined source tree. Exact source binding, original verification, separate encounter regressions, four lineage controls and 160-tick versus 128-plus-32 byte-identical snapshots.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/continuous_equals_resumed",
+          "equals": true
+        },
+        {
+          "pointer": "/ordinary_task_and_spell_delivery",
+          "equals": true
+        },
+        {
+          "pointer": "/results/lineage_controls/code",
+          "equals": 0
+        }
+      ],
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims"
+    },
+    {
+      "id": "AICS.combined-kind6-kind15-live-witness-20261203",
+      "record": "research/runtime/combined-kind6-kind15-merged-live-20261203-recovered.json",
+      "sha256": "9dabb43bb5a3753b71f2b7f0d6a5bc74535b39c992c2e30a6d33e2def5818028",
+      "kind": "live_observation",
+      "scope": "One local No-CD Quick Battle creature links native kind 15 readiness, scoring and cast submission through birth to a matched stock kind 6 preparation, proposal, installation and movement under task serial 26. Recovered from complete traces. The launch driver reported a presentation fallback and a storage error during export.",
+      "assertions": [
+        {
+          "pointer": "/observation_matched",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/original_exit_code",
+          "equals": 0
+        },
+        {
+          "pointer": "/kind6_journeys",
+          "equals": 3
+        },
+        {
+          "pointer": "/joined/0/journey/outcome",
+          "equals": "movement"
+        },
+        {
+          "pointer": "/joined/0/journey/installed/serial",
+          "equals": 26
+        },
+        {
+          "pointer": "/joined/0/summon/host_request",
+          "equals": 13
+        },
+        {
+          "pointer": "/joined/0/summon/readiness_request",
+          "equals": 19
+        },
+        {
+          "pointer": "/joined/0/summon/cast_request",
+          "equals": 10
+        },
+        {
+          "pointer": "/driver_pass",
+          "equals": false
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256",
+      "sources_pointer": "/sources"
+    },
     {
       "id": "MAPWAKE.quick-battle-controls-20261201",
       "kind": "live_observation",
@@ -513588,6 +513786,143 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "AICS.combined-kind6-quick-profile-20261203",
+      "record": "research/runtime/combined-kind6-kind15-quick-profile-20261203.json",
+      "sha256": "dffd7733d8e170920027e7b945a5950f3739739f5555033aac7019ad0afb1e85",
+      "kind": "live_observation",
+      "scope": "Native kind 15 workers and guarded stock kind 6 observation ran in the same local Quick Battle. The kind 6 trace contained preparation and proposal rows with no matched installed task or eventual outcome.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        },
+        {
+          "pointer": "/controller_exit",
+          "equals": 0
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/kind6_journey/rows",
+          "equals": 45
+        },
+        {
+          "pointer": "/kind6_journey/complete",
+          "equals": []
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256",
+      "sources_pointer": "/sources"
+    },
+    {
+      "id": "NPCP.combined-native-20261203",
+      "record": "research/runtime/combined-planner-native-20261203.json",
+      "sha256": "1203e0285737a15320c3bbd1efa42741a2110ffc4b12392dbe0bbd55614987e0",
+      "kind": "native_integration",
+      "scope": "Fresh installed-asset command-session run, separate owner and wizard suites, synthetic live attribution controls, and byte-identical split and continuous native continuation.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/continuous_equals_resumed",
+          "equals": true
+        },
+        {
+          "pointer": "/ordinary_task_and_spell_delivery",
+          "equals": true
+        },
+        {
+          "pointer": "/results/lineage_controls/code",
+          "equals": 0
+        }
+      ],
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims"
+    },
+    {
+      "id": "AICS.combined-kind6-quick-host-gate-20261203",
+      "record": "research/runtime/combined-kind6-kind15-live-final-20261203.json",
+      "sha256": "c1b357794c5ebcc117e351c2eb5b575aa3b11874808d5e0f45706d8f476d5077",
+      "kind": "live_observation",
+      "scope": "Quick Battle executed native kind 15 readiness, scoring and cast submissions and observed births. The campaign-only kind 6 guard recorded zero calls in the Quick Battle context.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        },
+        {
+          "pointer": "/controller_exit",
+          "equals": 0
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/kind6_journey/rows",
+          "equals": 0
+        },
+        {
+          "pointer": "/summon_cast/submitted",
+          "equals": 16
+        },
+        {
+          "pointer": "/summon_readiness/execute_applied",
+          "equals": 16
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256",
+      "sources_pointer": "/sources"
+    },
+    {
+      "id": "AICS.combined-kind6-replay-20261203",
+      "record": "research/runtime/combined-planner-kind6-replay-20261203.json",
+      "sha256": "d6662a7725230e15f28bce621e5a0b180081e533488e3598da1baa7d7eba2af2",
+      "kind": "native_integration",
+      "scope": "Portable replay of the retained pinned No-CD Griffin capture. Three ordinary scores, seven saved winners and one linked wizard-source install. The sampled original World is not executed.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sampled_search_matches",
+          "equals": true
+        },
+        {
+          "pointer": "/sweep/ordinary_scores",
+          "equals": 3
+        },
+        {
+          "pointer": "/sweep/ranking_winners",
+          "equals": 7
+        },
+        {
+          "pointer": "/sweep/installed",
+          "equals": 1
+        },
+        {
+          "pointer": "/search/comparison/compared",
+          "equals": 33
+        }
+      ],
+      "sources_pointer": "/sources"
     }
   ],
   "evidence_applicability": [
@@ -515456,6 +515791,21 @@
     }
   ],
   "scenarios": [
+    {
+      "id": "combined-kind6-kind15-quick-battle-observation-20261203",
+      "level": "live_observation",
+      "behaviors": [
+        "AI.kind6-summoned-source-journey"
+      ],
+      "evidence": [
+        "AICS.combined-kind6-kind15-live-witness-20261203"
+      ],
+      "tests": [
+        "tools/test-crowd-navigation-live.py",
+        "tests/test-kind6-journey.py"
+      ],
+      "scope": "One local No-CD Quick Battle creature links native kind 15 readiness, scoring and cast submission through birth to a matched stock kind 6 preparation, proposal, installation and movement under task serial 26. Recovered from complete traces. The launch driver reported a presentation fallback and a storage error during export."
+    },
     {
       "behaviors": [
         "AI.live-owner-scheduler"
@@ -547712,6 +548062,23 @@
         "tools/engine_cadence.py",
         "tools/compare-live-terrain-queue.py"
       ]
+    },
+    {
+      "id": "combined-native-owner-wizard-planners-20261203",
+      "level": "headless",
+      "behaviors": [
+        "NP.combined-owner-wizard-planners"
+      ],
+      "evidence": [
+        "NPCP.combined-native-20261203",
+        "NPCP.combined-native-accepted-20261203"
+      ],
+      "tests": [
+        "tools/test-combined-planner.py",
+        "tests/native-owner-skirmish-test.cpp",
+        "tests/native-wizard-encounter-test.cpp"
+      ],
+      "scope": "Opt-in installed 32x32 wizard encounter with an ordinary kind 6 singleton and the existing wizard policy on one native World tick. Seed 17 demonstrates kind 6 installation and movement alongside summon delivery and Magic Sphere impacts, including a byte-identical save at tick 128 and resume to tick 160."
     }
   ],
   "schema": 1,

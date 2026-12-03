@@ -269,8 +269,8 @@ public:
       repairPeers(a.ai.slot);
     count(1, before >= a.ai.health ? before - a.ai.health : 0);
     for (auto event : r.events) {
-      if (event.kind == m::Effect::feedback && c.native.ownerPlanner &&
-          c.native.ownerPlanner->grouped &&
+      if (event.kind == m::Effect::feedback && a.ai.type == 17 &&
+          c.native.ownerPlanner && c.native.ownerPlanner->grouped &&
           c.native.ownerPlanner->grouped->replanning &&
           c.native.ownerPlanner->grouped->replanning->eventInputs) {
         // Ordinary empty-mana/rank0 feedback. Lethal cleanup has already

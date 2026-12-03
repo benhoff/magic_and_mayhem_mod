@@ -442,3 +442,93 @@ reference and replay commands. The retained `compare-completion.py`
 accepts the PE32 archive followed by the initial-grant archive and
 `--native-arm initial --initial`. Use the repository's SQLite-backed
 evidence reader to extract the script.
+
+## Shared ordinary and wizard planner encounter
+
+`native-encounter run-combined-planner` starts the installed 32×32 wizard
+encounter with its existing wizard policy and gives owner 0's ordinary
+Crocodile a singleton kind 6 planner. Both advance through the native
+World providers. Regional danger includes wizard presence, and the ordinary
+planner's target memory admits ordinary melee creatures. Wizard casts retain
+their own task admission, effects and damage handling.
+
+The seeded 160-tick scenario checks that a kind 6 task is installed, its
+source changes position, summons arrive and Magic Sphere hits. Saving at
+tick 128 and resuming for 32 ticks must produce the same snapshot bytes
+as continuous execution. The ordinary and wizard encounters also run
+independently as regression controls.
+
+```sh
+python3 tools/test-combined-planner.py --original-root /path/to/installed-checkout \
+  --output working/combined-proof \
+  --report research/runtime/combined-planner-native-NEW.json
+```
+
+The portable kind 6 replay matched 33 sampled search calls, seven ranked
+offers with seven winner saves, and one linked installation in the retained
+No-CD capture. Three offers came from ordinary sources. The linked
+installation came from a wizard source. This replay verifies retained input boundaries. Live World progression is
+covered by the separate battle probe.
+
+[Native encounter and resume](combined-planner-native-accepted-20261203.json) ·
+[Retained kind 6 comparison](combined-planner-kind6-replay-20261203.json)
+
+### Live link from summon to kind 6
+
+The private battle driver can run the established kind 15 scoring,
+readiness and cast workers with stock kind 6 observation in Quick Battle.
+In the campaign context, the guarded primary bank also supports
+`--kind6-journey shadow` and `--kind6-journey host`. The observer records
+preparation, budget slices and the candidate. On the pinned No-CD build,
+`0x431be0` and `0x431ce0` provide those callbacks. The installed-task
+observation wraps the guarded `0x425b9a` call to `0x4289e0`. Execution
+is observed through `0x432900`, with creature orders read at `0x520790`.
+The pinned function inventory is unavailable locally for a formal address
+link refresh. The stock installer and executor report the saved features,
+risk, duration, region, task serial and creature order. The comparator
+requires a unique match and either movement on a later World update under
+the same task serial and order or the task explicitly clearing the order.
+
+With summon lineage enabled, the test also requires the same slot, owner
+and creature type from first observed birth through the kind 6 outcome.
+A later observation of death or slot reuse rejects the attribution.
+When the summon workers are selected, the test requires the requested
+native readiness, scoring and cast submission on the joined summon. Original build addresses and the existing
+kind 15 task and mana-debit boundaries are documented with its lineage.
+[Kind 15 cast and birth attribution](summon-lineage.md)
+
+```sh
+python3 tools/test-crowd-navigation-live.py --main-root /path/to/installed-checkout \
+  --output working/combined-live --report research/runtime/combined-live-NEW.json \
+  --seconds 140 --measure-seconds 32 --arm original \
+  --controller tools/navigation-scale-controller.py --summon-quick-battle \
+  --summon-lineage host --summon-readiness host --summon-cast host --kind6-journey profile
+```
+
+The first Quick Battle recorded eight complete summon lineages, including
+five through all three native workers. Its campaign-only kind 6 guard
+recorded no calls. The Quick Battle observation run then recorded ten
+preparations, 20 slices and 15 stock kind 6 offers. A creature born after
+native readiness and cast submission produced eight offers beginning 12.087
+seconds after birth. Its kind 15 score came from the original evaluator.
+The observed window ended without a matched kind 6 installation and outcome.
+
+[Campaign guard result](combined-kind6-kind15-live-final-20261203.json) ·
+[Quick Battle observation](combined-kind6-kind15-quick-profile-20261203.json)
+
+### Live witness on the combined tree
+
+In the 65-second Quick Battle, the recovered trace matched three kind 6
+tasks through movement. One source was creature slot 8, type 14, owner 3.
+Its kind 15 readiness, scoring and cast submission all used the native
+workers. The game observed the creature's birth 110 ms after casting.
+The stock kind 6 planner made an offer for that creature 19.049 seconds after birth.
+The stock installer assigned serial 26 at World update 444. At World update
+486, the creature had moved from `(83, 14, 5)` to `(82, 13, 5)` under the
+matched task and order.
+
+The game exited normally. The private driver reported a healing presentation
+fallback and hit the temporary-storage quota during report export. The
+linked witness was recovered from the complete gameplay and planner traces.
+The recovery record includes the inputs, source hashes and analysis script.
+[Recovered live witness](combined-kind6-kind15-merged-live-20261203-recovered.json)

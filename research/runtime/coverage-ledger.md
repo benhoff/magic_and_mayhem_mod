@@ -39955,3 +39955,25 @@ and removal of PE32 compatibility row construction remain open.
 
 [Hardware observations](world-ready-order-m1-20261203.json) ·
 [Raw timing, runtime and test inputs](world-ready-order-m1-20261203-inputs.bin)
+
+### Combined ordinary and wizard planner encounter
+
+The native World now has an opt-in encounter with both the ordinary
+singleton kind 6 planner and the existing wizard policy. The reproducible
+scenario installs an ordinary task, advances its actor, delivers summons
+and records Magic Sphere impacts. The 160-tick snapshot matches the
+128-tick save and 32-tick resume byte for byte. The separate ordinary
+and wizard suites also pass. The portable replay of a retained No-CD
+window matches seven candidate saves and one wizard-source installation.
+
+The private Quick Battle probe can require kind 15 readiness, scoring,
+cast submission and birth to join the same creature's later kind 6
+proposal, installation and World outcome. The Quick Battle recorded
+15 kind 6 offers. A creature born after native readiness and cast
+submission produced eight offers. A subsequent run of the combined tree joined native kind 15 readiness,
+scoring and cast through birth to a stock kind 6 proposal, installed
+serial 26 and movement by that same creature. The trace was recovered
+after a presentation fallback and report export failure. The attribution
+and rejection controls also exercise synthetic traces. The native encounter uses the existing
+wizard selection policy and starts kind 6 on an authored ordinary actor.
+[Scenario, runtime boundaries and reproduction](owner-task6-composed-loop.md#shared-ordinary-and-wizard-planner-encounter)
