@@ -1,6 +1,6 @@
 # Portable campaign planner task methods
 
-The C++17 library `mnm-original-creature-ai` exposes two hundred methods from the
+The C++17 library `mnm-original-creature-ai` exposes two hundred ten methods from the
 No-CD planner as typed functions over logical IDs, coordinates, feature
 vectors and caller-supplied World services.
 
@@ -25,7 +25,8 @@ The [initial comparison](portable-campaign-task-check-20261201.json) and
 [Totem of Fear and Lorelei comparison](portable-campaign-totem-lorelei-check-20261202.json),
 [Fireball and Chain Lightning comparison](portable-campaign-bolts-check-20261202.json),
 [Pestilence and Judgement comparison](portable-campaign-area-damage-check-20261202.json),
-and [Fire and Super Fireball comparison](portable-campaign-fire-spells-check-20261202.json)
+[Fire and Super Fireball comparison](portable-campaign-fire-spells-check-20261202.json),
+and [Sloth and Tornado comparison](portable-campaign-sloth-tornado-check-20261202.json)
 pin the entry bytes and reviewed body ranges. The current whole-image inventory
 payload is unavailable locally. These are static component mappings.
 
@@ -231,6 +232,16 @@ payload is unavailable locally. These are static component mappings.
 | 31 | Save Super Fireball winner | `0x45a670` | Save aim, stand and travel time. |
 | 31 | Install Super Fireball lifetime | `0x45a690` | Capture the previous order, move to the stand and add 60 ticks to the greater of readiness or movement. |
 | 31 | Execute Super Fireball | `0x45a780` | Cast once at the terrain-adjusted aim after the readiness, mana and stand checks, then restore the previous order. |
+| 33 | Prepare Sloth | `0x45a9c0` | Check wizard readiness and acquire nearby opponents, filtered caster context and nearby allies. |
+| 33 | Next Sloth candidate | `0x45ab30` | Check target status and terrain, resume stand search and score affected groups, distance and caster pressure. |
+| 33 | Save Sloth winner | `0x45b280` | Save the aim, stand and travel time. |
+| 33 | Install Sloth lifetime | `0x45b2a0` | Save the order, move to the stand and add 50 ticks to readiness or movement time. |
+| 33 | Execute Sloth | `0x45b390` | Cast once at the terrain-adjusted saved aim and restore the previous order. |
+| 40 | Prepare Tornado | `0x45bc90` | Check wizard readiness and acquire nearby opponents, filtered caster context and nearby allies. |
+| 40 | Next Tornado candidate | `0x45be00` | Check caster clearance, resume stand search and score opposing and owned actors at the selected height above the aim. |
+| 40 | Save Tornado winner | `0x45c730` | Save the aim, stand and travel time. |
+| 40 | Install Tornado lifetime | `0x45c750` | Save the order, move to the stand and add 60 ticks to readiness or movement time. |
+| 40 | Execute Tornado | `0x45c840` | Cast once at the terrain-adjusted saved aim and restore the previous order. |
 
 ## Service boundaries
 
@@ -520,4 +531,11 @@ python3 -B tools/test-owner-campaign-wizard.py --area-damage --original-root /pa
 python3 -B tools/test-owner-campaign-wizard.py --fire-spells --original-root /path/to/main-checkout \
   --output working/campaign-fire-spells-comparison \
   --report research/runtime/campaign-fire-spells-comparison-local.json
+```
+
+
+```sh
+python3 -B tools/test-owner-campaign-wizard.py --ground-effects --original-root /path/to/main-checkout \
+  --output working/campaign-ground-effects-comparison \
+  --report research/runtime/campaign-ground-effects-comparison-local.json
 ```

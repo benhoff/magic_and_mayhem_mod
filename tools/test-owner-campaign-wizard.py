@@ -98,6 +98,13 @@ BOLT_RANGES = {
     0x4518f0: 0x451a0d, 0x451a10: 0x452182, 0x452190: 0x4521a8,
     0x4521b0: 0x4522a4, 0x4522b0: 0x4524c6,
 }
+GROUND_EFFECT_RANGES = {
+    0x45a9c0: 0x45ab24, 0x45ab30: 0x45b277, 0x45b280: 0x45b298,
+    0x45b2a0: 0x45b385, 0x45b390: 0x45b5cc, 0x45bc90: 0x45bdf4,
+    0x45be00: 0x45c722, 0x45c730: 0x45c748, 0x45c750: 0x45c835,
+    0x45c840: 0x45ca7c,
+}
+
 FIRE_SPELL_RANGES = {
     0x4583b0: 0x4584cd, 0x458610: 0x45929b, 0x4592a0: 0x4592b8,
     0x4592c0: 0x4593a5, 0x4593b0: 0x4595ec, 0x4595f0: 0x4597d6,
@@ -171,6 +178,8 @@ def main():
                          help='Compare Pestilence and Judgement')
     choices.add_argument('--fire-spells', dest='family', action='store_const', const='fire-spells',
                          help='Compare Fire and Super Fireball')
+    choices.add_argument('--ground-effects', dest='family', action='store_const', const='ground-effects',
+                         help='Compare Sloth and Tornado')
     parser.set_defaults(family='wizard')
     parser.add_argument('--original-root', type=Path, default=ROOT)
     parser.add_argument('--output', type=Path, required=True)
@@ -291,6 +300,15 @@ def main():
             0x5c5b90: 0x5c5b98, 0x5c5774: 0x5c5790, 0x5c5790: 0x5c57ac,
         }, ('owner_campaign_fire_spells.cpp', 'owner_campaign_fire_spells.hpp',
             'owner_campaign_effect_ray.hpp', 'owner_campaign_bombardment.hpp',
+            'owner_campaign_area.hpp', 'owner_campaign_area_detail.hpp', 'owner_campaign_status.hpp',
+            '../pathfinding/route_search.cpp', '../pathfinding/route_search.hpp')),
+        'ground-effects': (GROUND_EFFECT_RANGES, STATUS_SUPPORT | {
+            0x40e250: 0x40e285, 0x40e2c0: 0x40e2cd, 0x40e8d0: 0x40e8dd, 0x40eec0: 0x40eecd,
+            0x40e650: 0x40e672, 0x4132e0: 0x413302, 0x419920: 0x419984,
+            0x40a6b0: 0x40a704, 0x40e4e0: 0x40e50d, 0x40eb70: 0x40eb9d,
+            0x4eac10: 0x4eac9f, 0x4eaca0: 0x4eacb1, 0x51e470: 0x51e497,
+            0x5c5be0: 0x5c5be8, 0x5c57ac: 0x5c57c8, 0x5c57e4: 0x5c5800,
+        }, ('owner_campaign_ground_effects.cpp', 'owner_campaign_ground_effects.hpp',
             'owner_campaign_area.hpp', 'owner_campaign_area_detail.hpp', 'owner_campaign_status.hpp',
             '../pathfinding/route_search.cpp', '../pathfinding/route_search.hpp')),
         'wizard': (RANGES, SUPPORT,

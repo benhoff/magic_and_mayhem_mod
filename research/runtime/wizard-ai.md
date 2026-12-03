@@ -656,6 +656,46 @@ The reference uses supplied observation lists, route and ray services,
 score callbacks and cast delivery. Lower World implementations,
 dispatcher binding and live cast outcomes remain open.
 
+## Portable Sloth and Tornado evaluators
+
+The No-CD vtables at `0x5c57ac` and `0x5c57e4` identify Sloth
+(spell 68, kind 33) and Tornado (spell 75, kind 40). Each has
+five portable C++17 methods. Both require an eligible singleton
+wizard and a nonempty nearby opponent list, then acquire a filtered
+caster context and nearby allies. Each aim starts one wrapped cell
+toward the caster along each horizontal axis. The candidate tries
+three layers in order using tile occupancy, support, validity and
+boundary checks. The first admitted layer goes through the range
+checks. The stand search keeps its grant and frontier across a budget
+yield. A successful stand consumes one candidate from the shared
+budget even if scoring rejects it.
+
+Sloth excludes the actor state represented by the original `+0x77c`
+field. It scores affected allies and opponents within its configured
+radius, the weighted distance to the aim and a caster pressure bonus.
+Tornado excludes the two original actor flags at `+0xde3` and `+0x723`.
+It checks the caster's projected path against the observation with
+radius five and excludes aims within seven cells of the caster.
+Tornado scans the aim column for terrain runs and uses the open tile
+above the last completed run as its scoring center. The saved aim
+remains the tile selected for casting. Tornado weighs opposing and
+owned actor health or fixed values by creature type and rejects a
+nonpositive total.
+
+Both tasks save aim, stand and travel. The lifetime adds 50 ticks for
+Sloth or 60 for Tornado to the greater of readiness or travel plus
+rotation. Execution checks readiness, mana and cast admission at the
+saved stand, then issues one terrain-adjusted ground cast and restores
+the previous wrapped order.
+
+The [paired fixture](portable-campaign-sloth-tornado-check-20261202.json)
+passed 545 native checks and 569 isolated original checks across all
+ten entry bodies and both vtables. It executes original coordinate,
+range, distance and pressure helpers. The fixtures supply the lower
+terrain admission, World lists, stand search, score reduction and cast
+delivery. Factory and live dispatcher binding and in-game effect
+outcomes remain open.
+
 ## Native decision-to-effect admission (NS87)
 
 `native-encounter run-wizards INSTALL 0 0 32 32 SEED TICKS NEW.snapshot`

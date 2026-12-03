@@ -39689,3 +39689,19 @@ complete ordinary proposals in the 54-slot primary bank. The Griffin replay
 matched two shadow proposals exactly. The apply comparison paired two native
 proposals across 327 matched advancing World updates. PE32 handles other calls and task installation. The worker stays opt-in.
 [Live timing and scope](owner-task6-composed-loop.md#live-native-next-candidate-handoff)
+
+## 2026-12-02 — Portable Sloth and Tornado planner methods
+
+Added ten C++17 methods for Sloth (kind 33) and Tornado (kind 40),
+bringing the series to 210. Both use ordered terrain placement,
+resumable stand search and one-shot casting from a saved stand.
+Sloth scores affected groups, distance and caster pressure. Tornado
+checks the caster's clearance and derives a separate scoring center
+from terrain above the saved aim.
+
+Twenty-one native suites passed 5,922 checks, including 545 for
+this batch. The isolated No-CD fixture passed 569 checks across
+all ten bodies and both vtables. Lower World providers, full score
+reduction, dispatcher binding and live spell effects remain open.
+
+[Method mappings and validation scope](wizard-ai.md#portable-sloth-and-tornado-evaluators)

@@ -11025,11 +11025,15 @@
       "confidence": "provisional",
       "documents": [
         "research/runtime/spell-dispatch-inventory.md",
-        "research/runtime/creature-ai-combat-spells.md"
+        "research/runtime/creature-ai-combat-spells.md",
+        "research/runtime/portable-campaign-task-methods.md"
       ],
       "evidence": [],
       "id": "SP.068",
-      "implementation": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_ground_effects.cpp",
+        "reconstruction/creature-ai/owner_campaign_ground_effects.hpp"
+      ],
       "kind": "recovered",
       "original": [
         {
@@ -11038,16 +11042,19 @@
           "scope": "Selected entry/helper only; whole function and its callers are not implied."
         }
       ],
-      "scope": "Pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "scope": "The portable campaign evaluator for spell 68 covers the five slots of AI.portable-campaign-sloth-tornado-kind33. Cast and effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation.",
       "status": {
         "comparison": "none",
-        "implementation": "none",
+        "implementation": "partial",
         "integration": "none",
         "replacement": "none",
         "understanding": "partial"
       },
       "subsystem": "spell_dispatch",
-      "tests": [],
+      "tests": [
+        "tests/owner-campaign-ground-effects-test.cpp",
+        "tests/owner-campaign-ground-effects-original-test.c"
+      ],
       "title": "Spell 68: Sloth"
     },
     {
@@ -11318,11 +11325,15 @@
       "confidence": "provisional",
       "documents": [
         "research/runtime/spell-dispatch-inventory.md",
-        "research/runtime/creature-ai-combat-spells.md"
+        "research/runtime/creature-ai-combat-spells.md",
+        "research/runtime/portable-campaign-task-methods.md"
       ],
       "evidence": [],
       "id": "SP.075",
-      "implementation": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_ground_effects.cpp",
+        "reconstruction/creature-ai/owner_campaign_ground_effects.hpp"
+      ],
       "kind": "recovered",
       "original": [
         {
@@ -11331,16 +11342,19 @@
           "scope": "Selected entry/helper only; whole function and its callers are not implied."
         }
       ],
-      "scope": "Pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "scope": "The portable campaign evaluator for spell 75 covers the five slots of AI.portable-campaign-sloth-tornado-kind40. Cast and effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation.",
       "status": {
         "comparison": "none",
-        "implementation": "none",
+        "implementation": "partial",
         "integration": "none",
         "replacement": "none",
         "understanding": "partial"
       },
       "subsystem": "spell_dispatch",
-      "tests": [],
+      "tests": [
+        "tests/owner-campaign-ground-effects-test.cpp",
+        "tests/owner-campaign-ground-effects-original-test.c"
+      ],
       "title": "Spell 75: Tornado"
     },
     {
@@ -214753,6 +214767,122 @@
         "integration": "none",
         "replacement": "none"
       }
+    },
+    {
+      "id": "AI.portable-campaign-sloth-tornado-kind33",
+      "title": "Portable kind 33 Sloth planner",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "No-CD 0x5c57ac at 0x45a9c0, 0x45ab30, 0x45b280, 0x45b2a0, 0x45b390. Singleton readiness, ordered placement, resumable stand search, candidate count debit, winner save, movement lifetime and one-shot ground cast with order restoration. Sloth filters the target state and weighs affected groups, distance and the caster pressure bonus. Lifetime adds 50 ticks.",
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "original": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_ground_effects.cpp",
+        "reconstruction/creature-ai/owner_campaign_ground_effects.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
+      "tests": [
+        "tests/owner-campaign-ground-effects-test.cpp",
+        "tests/owner-campaign-ground-effects-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
+      "evidence": [
+        "AI.portable-campaign-sloth-tornado-native-20261202",
+        "AI.portable-campaign-sloth-tornado-original-20261202"
+      ],
+      "validation_dependencies": [
+        "reconstruction/combat/ai.hpp",
+        "reconstruction/combat/autonomy.hpp",
+        "reconstruction/combat/control.hpp",
+        "reconstruction/combat/melee.hpp",
+        "reconstruction/creature-ai/owner_campaign_area.hpp",
+        "reconstruction/creature-ai/owner_campaign_area_detail.hpp",
+        "reconstruction/creature-ai/owner_campaign_numeric.hpp",
+        "reconstruction/creature-ai/owner_campaign_status.hpp",
+        "reconstruction/creature-ai/owner_campaign_tasks.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard_detail.hpp",
+        "reconstruction/creature-ai/wizard_target_task.cpp",
+        "reconstruction/creature-ai/wizard_target_task.hpp",
+        "reconstruction/pathfinding/route_search.cpp",
+        "reconstruction/pathfinding/route_search.hpp",
+        "tests/rts-controls-freestanding32.h",
+        "tools/original_x86.py"
+      ],
+      "remaining_gaps": [
+        "The isolated comparison pins the five bodies and vtable slots. Full current executable inventory and formal dispatch coverage remain open.",
+        "Factories, lower World lists, terrain support, occupancy and boundary providers, stand search, complete scoring, spell effects and live World binding remain open."
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      }
+    },
+    {
+      "id": "AI.portable-campaign-sloth-tornado-kind40",
+      "title": "Portable kind 40 Tornado planner",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "No-CD 0x5c57e4 at 0x45bc90, 0x45be00, 0x45c730, 0x45c750, 0x45c840. Singleton readiness, ordered placement, resumable stand search, candidate count debit, winner save, movement lifetime and one-shot ground cast with order restoration. Tornado checks caster clearance, chooses the open tile after the last completed terrain run above the aim and rejects nonpositive opposing-versus-owned impact. Lifetime adds 60 ticks.",
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "original": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_ground_effects.cpp",
+        "reconstruction/creature-ai/owner_campaign_ground_effects.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
+      "tests": [
+        "tests/owner-campaign-ground-effects-test.cpp",
+        "tests/owner-campaign-ground-effects-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
+      "evidence": [
+        "AI.portable-campaign-sloth-tornado-native-20261202",
+        "AI.portable-campaign-sloth-tornado-original-20261202"
+      ],
+      "validation_dependencies": [
+        "reconstruction/combat/ai.hpp",
+        "reconstruction/combat/autonomy.hpp",
+        "reconstruction/combat/control.hpp",
+        "reconstruction/combat/melee.hpp",
+        "reconstruction/creature-ai/owner_campaign_area.hpp",
+        "reconstruction/creature-ai/owner_campaign_area_detail.hpp",
+        "reconstruction/creature-ai/owner_campaign_numeric.hpp",
+        "reconstruction/creature-ai/owner_campaign_status.hpp",
+        "reconstruction/creature-ai/owner_campaign_tasks.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard_detail.hpp",
+        "reconstruction/creature-ai/wizard_target_task.cpp",
+        "reconstruction/creature-ai/wizard_target_task.hpp",
+        "reconstruction/pathfinding/route_search.cpp",
+        "reconstruction/pathfinding/route_search.hpp",
+        "tests/rts-controls-freestanding32.h",
+        "tools/original_x86.py"
+      ],
+      "remaining_gaps": [
+        "The isolated comparison pins the five bodies and vtable slots. Full current executable inventory and formal dispatch coverage remain open.",
+        "Factories, lower World lists, terrain support, occupancy and boundary providers, stand search, complete scoring, spell effects and live World binding remain open."
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -214764,14 +214894,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-c54de4f492c3fdc0b2afe974c72c1c190cf924311aa49e8baa557d83effa4dbd.json",
-    "sha256": "c54de4f492c3fdc0b2afe974c72c1c190cf924311aa49e8baa557d83effa4dbd"
+    "path": "research/runtime/coverage/evidence-dependencies-160aa1d613595bf6e4ea8da3d8dde84f80c44dbb5c830329c52248329ace448b.json",
+    "sha256": "160aa1d613595bf6e4ea8da3d8dde84f80c44dbb5c830329c52248329ace448b"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-5de50846a61e22f74a034ad8ce3c30fd6ceb5bc1f2885243de3fff34057faca7.json",
-    "sha256": "5de50846a61e22f74a034ad8ce3c30fd6ceb5bc1f2885243de3fff34057faca7"
+    "path": "research/runtime/coverage/source-index-dae8cd4daf45086b7e38e54a7413b7bd05f6b5c0a60c375f26ef18759fca423a.json",
+    "sha256": "dae8cd4daf45086b7e38e54a7413b7bd05f6b5c0a60c375f26ef18759fca423a"
   },
   "dispatch_tables": [
     {
@@ -511958,6 +512088,71 @@
             "0x458050",
             "0x458070",
             "0x458160"
+          ]
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256"
+    },
+    {
+      "id": "AI.portable-campaign-sloth-tornado-native-20261202",
+      "kind": "native_integration",
+      "record": "research/runtime/portable-campaign-sloth-tornado-check-20261202.json",
+      "sha256": "a0e5205339eb148eddd8f0f7d7e37af02a930bee24baffdfcd4477b2302456f1",
+      "sources_pointer": "/sources",
+      "scope": "Native Sloth and Tornado preparation, target and placement gates, resumable stand search and candidate debit, ordered score inputs, Tornado upper terrain and actor impact, and one-shot cast handoff through supplied World services.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/native_checks",
+          "equals": 545
+        }
+      ]
+    },
+    {
+      "id": "AI.portable-campaign-sloth-tornado-original-20261202",
+      "kind": "isolated_original",
+      "record": "research/runtime/portable-campaign-sloth-tornado-check-20261202.json",
+      "sha256": "a0e5205339eb148eddd8f0f7d7e37af02a930bee24baffdfcd4477b2302456f1",
+      "sources_pointer": "/sources",
+      "scope": "Ten pinned Sloth and Tornado No-CD entry bodies and both vtables with original coordinate, range, weighted distance and pressure helpers. World lists, terrain support, validity, boundary, route search, score accumulation and cast delivery use fixtures.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/original_checks",
+          "equals": 569
+        },
+        {
+          "pointer": "/original_executed",
+          "equals": [
+            "0x45a9c0",
+            "0x45ab30",
+            "0x45b280",
+            "0x45b2a0",
+            "0x45b390",
+            "0x45bc90",
+            "0x45be00",
+            "0x45c730",
+            "0x45c750",
+            "0x45c840"
           ]
         }
       ],

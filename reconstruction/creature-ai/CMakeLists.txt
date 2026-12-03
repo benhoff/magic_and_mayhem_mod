@@ -14,6 +14,7 @@ add_library(mnm-original-creature-ai STATIC
     owner_campaign_control_spells.cpp
     owner_campaign_terrain_spells.cpp
     owner_campaign_fire_spells.cpp
+    owner_campaign_ground_effects.cpp
     owner_campaign_bombardment.cpp
     owner_campaign_summon_effects.cpp owner_campaign_bolts.cpp owner_campaign_area_damage.cpp
     wizard_target_task.cpp wizard_projectile_task.cpp
@@ -118,3 +119,8 @@ add_executable(owner-campaign-fire-spells-test ../../tests/owner-campaign-fire-s
 target_link_libraries(owner-campaign-fire-spells-test PRIVATE mnm-original-creature-ai)
 target_compile_options(owner-campaign-fire-spells-test PRIVATE -Wall -Wextra -Werror -pedantic)
 add_test(NAME owner-campaign-fire-spells COMMAND owner-campaign-fire-spells-test)
+
+add_executable(owner-campaign-ground-effects-test ../../tests/owner-campaign-ground-effects-test.cpp)
+target_link_libraries(owner-campaign-ground-effects-test PRIVATE mnm-original-creature-ai)
+target_compile_options(owner-campaign-ground-effects-test PRIVATE -Wall -Wextra -Werror -pedantic)
+add_test(NAME owner-campaign-ground-effects COMMAND owner-campaign-ground-effects-test)
