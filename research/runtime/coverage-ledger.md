@@ -39977,3 +39977,14 @@ after a presentation fallback and report export failure. The attribution
 and rejection controls also exercise synthetic traces. The native encounter uses the existing
 wizard selection policy and starts kind 6 on an authored ordinary actor.
 [Scenario, runtime boundaries and reproduction](owner-task6-composed-loop.md#shared-ordinary-and-wizard-planner-encounter)
+
+### Shared native ordinary and summon lifecycle
+
+`NP.native-mixed-task-lifecycle` schedules the combined encounter through
+one recovered count-mode driver with a shared serial sequence. The mixed
+bank admits kind 6 for the ordinary singleton and kind 15 for wizard
+sources. The native proof follows a kind 6 serial through movement and a
+different kind 15 serial through summon delivery and retirement. It
+compares checkpoints in pending planning and completed execution phases.
+Campaign-wide factory bindings and original live replacement remain open.
+[Native lifecycle and reproduction](owner-task6-composed-loop.md#shared-native-task-lifecycle)

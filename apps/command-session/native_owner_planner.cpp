@@ -67,7 +67,11 @@ void validateNativeOwnerPlanner(const Continuation &c, bool advancing) {
              s.model.layers.size() == 3,
          "owner planner model identity");
     model::validateBrainInference(s.model);
-    model::validateOwnerTaskSelection(s.selection, 2);
+    const bool mixed = c.native.wizards && c.native.wizards->mixed;
+    model::validateOwnerTaskSelection(s.selection,
+                                     mixed ? unsigned(MixedEvaluatorCount) : 2u);
+    if (mixed)
+      need(s.selection.selected <= int(MixedHostile), "mixed ordinary evaluator selection");
     need(s.random.left < 250 && s.random.right < 250 &&
              (s.random.right + 250 - s.random.left) % 250 == 103,
          "owner planner RNG");

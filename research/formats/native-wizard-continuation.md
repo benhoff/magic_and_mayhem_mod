@@ -65,3 +65,18 @@ binds immutable wizard/spell/muzzle/actor definitions to the selected profile.
 Exact ANI sequence restoration occurs before wizard work on the next staged step.
 Unsupported spell families, polymorph and reused creature identities are excluded.
 Any provider/verifier exception discards the entire staged frame.
+
+## Mixed planner state in CMD1v21
+
+The combined encounter writes version 21. Each wizard plan appends the
+readiness wait used to install a summon. Each controller appends a task
+execution-complete flag. The optional mixed driver record appends the
+recovered count driver's clock, source phase, current source, execution
+queue and pending roots. Roots name creature slots and execution entries
+name task serials. The ordinary planner's next serial allocates identities
+for both families, while the wizard counter tracks wizard installations.
+
+The codec validates source membership, serial uniqueness and the pending
+phase. A completed summon remains attached to its wizard until the common
+driver retires it. Earlier version 20 snapshots retain their separate
+schedulers on resume. Encoding a mixed driver as version 20 is refused.

@@ -4,9 +4,18 @@
 #include "../../reconstruction/casting/cure_effect.hpp"
 #include "../../reconstruction/casting/projectile.hpp"
 #include "../../reconstruction/creature-ai/owner_planner.hpp"
+#include "../../reconstruction/creature-ai/owner_brain_driver.hpp"
 #include "../../reconstruction/creature-ai/wizard_projectile_task.hpp"
 #include "../../reconstruction/rendering/effect_creature_collision.hpp"
 namespace mnm::command_session {
+enum NativeMixedEvaluator : unsigned {
+  MixedFallback, MixedHostile, MixedCure, MixedSphere, MixedSummon,
+  MixedEvaluatorCount
+};
+struct NativeMixedTaskDriver {
+  reconstruction::combat::OwnerBrainDriver driver;
+  std::vector<unsigned> pendingRoots;
+};
 struct NativeWizardSpell {
   int magnitude = 0, duration = 0, range = 0, speed = 0;
 };
@@ -15,6 +24,7 @@ struct NativeWizardPlan {
   reconstruction::combat::Cell stand, aim;
   float score = -1;
   bool issued = false;
+  int summonWait = 0;
 };
 struct NativeWizardController {
   unsigned actor = 0, maximumMana = 0, cursor = 0, nextThink = 0;
@@ -22,6 +32,7 @@ struct NativeWizardController {
   std::array<bool, 104> learned{};
   reconstruction::combat::OwnerTaskSelection selection;
   std::optional<NativeWizardPlan> candidate, best, active;
+  bool executionComplete = false;
 };
 struct NativeWizardEffect {
   bool active = false;
@@ -33,6 +44,8 @@ struct NativeWizardEffect {
   reconstruction::AnimationControllerState animation;
 };
 struct NativeWizardState {
+  // In the mixed bank this still counts wizard installations. The ordinary
+  // planner's nextSerial provides the shared task identity sequence.
   unsigned tick = 0, nextSerial = 1, casts = 0, heals = 0, impacts = 0,
            summons = 0, retirements = 0, decisions = 0, manaUses = 0,
            regeneration = 0, refusedCasts = 0, bounces = 0, expirations = 0;
@@ -46,5 +59,6 @@ struct NativeWizardState {
   std::array<bool, 8> usedSummonSlots{};
   unsigned cureAsset = 0, cureSequence = 0, projectileAsset = 0,
            projectileSequence = 0;
+  std::optional<NativeMixedTaskDriver> mixed;
 };
 } // namespace mnm::command_session

@@ -83,6 +83,63 @@
   ],
   "behaviors": [
     {
+      "id": "NP.native-mixed-task-lifecycle",
+      "title": "Native mixed ordinary and summon task lifecycle",
+      "subsystem": "native_simulation",
+      "kind": "native_policy",
+      "confidence": "high_within_scope",
+      "scope": "One installed native combined encounter with an ordinary singleton and wizard sources on the recovered count-mode owner driver. A shared evaluator bank, serial allocation and task lifetimes join kind 6 movement and kind 15 birth and retirement. CMD1v21 preserves pending planning, execution and completed summon state through exact resume. Version 20 preserves separate scheduling.",
+      "original": [],
+      "documents": [
+        "research/runtime/owner-task6-composed-loop.md",
+        "research/formats/native-wizard-continuation.md"
+      ],
+      "implementation": [
+        "apps/command-session/codec.cpp",
+        "apps/command-session/native_owner_group_planner.cpp",
+        "apps/command-session/native_owner_planner.cpp",
+        "apps/command-session/native_owner_planner.hpp",
+        "apps/command-session/native_providers.cpp",
+        "apps/command-session/native_wizard_state.cpp",
+        "apps/command-session/native_wizard_state.hpp",
+        "apps/native-encounter/main.cpp",
+        "apps/native-encounter/profile.cpp",
+        "apps/native-encounter/wizards.cpp",
+        "apps/native-encounter/CMakeLists.txt",
+        "reconstruction/creature-ai/owner_task_lifecycle.cpp",
+        "reconstruction/creature-ai/owner_task_lifecycle.hpp",
+        "reconstruction/creature-ai/owner_campaign_summon.cpp",
+        "reconstruction/creature-ai/owner_campaign_summon.hpp"
+      ],
+      "tests": [
+        "tests/native-wizard-encounter-test.cpp",
+        "tests/native-owner-skirmish-test.cpp",
+        "tools/test-combined-planner.py"
+      ],
+      "validation_dependencies": [
+        "reconstruction/creature-ai/owner_brain_driver.cpp",
+        "reconstruction/creature-ai/owner_brain_driver.hpp",
+        "reconstruction/creature-ai/owner_planner.cpp",
+        "apps/native-encounter/wizard_profile.cpp",
+        "apps/native-encounter/combat.cpp",
+        "reconstruction/creature-ai/owner_group_task.cpp"
+      ],
+      "evidence": [
+        "NPCP.native-mixed-task-lifecycle-20261203"
+      ],
+      "remaining_gaps": [
+        "The combined native scenario starts kind 6 on an authored ordinary actor.",
+        "Campaign World factory ownership, specialized queues, native summon placement equivalence and live replacement remain open."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "headless",
+        "replacement": "none"
+      }
+    },
+    {
       "confidence": "high_within_scope",
       "documents": [
         "research/runtime/coverage-ledger.md",
@@ -216012,14 +216069,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-801b9ddb6be5a9df760d3ccf3eeaf9a5ee019f0684f414ff10215a7728fb4fa6.json",
-    "sha256": "801b9ddb6be5a9df760d3ccf3eeaf9a5ee019f0684f414ff10215a7728fb4fa6"
+    "path": "research/runtime/coverage/evidence-dependencies-fb3c47bc466e27c6a7279f1e60d4d37e522f1d69f67c3d881a81ba867f86dbda.json",
+    "sha256": "fb3c47bc466e27c6a7279f1e60d4d37e522f1d69f67c3d881a81ba867f86dbda"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-42642a898e7fd4fc21fb9be6505dc4cecdda6497e34eff201ad12c6b3b071473.json",
-    "sha256": "42642a898e7fd4fc21fb9be6505dc4cecdda6497e34eff201ad12c6b3b071473"
+    "path": "research/runtime/coverage/source-index-9c6a5f8af59bc286d000bf43741ceafb9d1dd519c425ca9ac1b70b0c80fe2662.json",
+    "sha256": "9c6a5f8af59bc286d000bf43741ceafb9d1dd519c425ca9ac1b70b0c80fe2662"
   },
   "dispatch_tables": [
     {
@@ -226727,6 +226784,61 @@
     }
   ],
   "evidence": [
+    {
+      "id": "NPCP.native-mixed-task-lifecycle-20261203",
+      "record": "research/runtime/native-mixed-task-lifecycle-20261203.json",
+      "sha256": "247fafdb5e663d289693561d6b075c504fecd298d1f024cb946e2747cf940b59",
+      "kind": "native_integration",
+      "scope": "One installed native combined encounter with an ordinary singleton and wizard sources on the recovered count-mode owner driver. A shared evaluator bank, serial allocation and task lifetimes join kind 6 movement and kind 15 birth and retirement. CMD1v21 preserves pending planning, execution and completed summon state through exact resume. Version 20 preserves separate scheduling.",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/continuous_equals_resumed",
+          "equals": true
+        },
+        {
+          "pointer": "/ordinary_task_and_spell_delivery",
+          "equals": true
+        },
+        {
+          "pointer": "/mixed_lifecycle/movement_serial",
+          "equals": 6
+        },
+        {
+          "pointer": "/mixed_lifecycle/summon_serial",
+          "equals": 1
+        },
+        {
+          "pointer": "/mixed_lifecycle/summon_retired",
+          "equals": true
+        },
+        {
+          "pointer": "/mixed_lifecycle/pending_restore",
+          "equals": true
+        },
+        {
+          "pointer": "/mixed_lifecycle/completion_restore",
+          "equals": true
+        },
+        {
+          "pointer": "/mixed_lifecycle/legacy_restore",
+          "equals": true
+        }
+      ]
+    },
     {
       "id": "NPCP.combined-native-accepted-20261203",
       "record": "research/runtime/combined-planner-native-accepted-20261203.json",
@@ -515791,6 +515903,22 @@
     }
   ],
   "scenarios": [
+    {
+      "id": "native-mixed-task-lifecycle-20261203",
+      "level": "headless",
+      "behaviors": [
+        "NP.native-mixed-task-lifecycle"
+      ],
+      "evidence": [
+        "NPCP.native-mixed-task-lifecycle-20261203"
+      ],
+      "tests": [
+        "tests/native-wizard-encounter-test.cpp",
+        "tests/native-owner-skirmish-test.cpp",
+        "tools/test-combined-planner.py"
+      ],
+      "scope": "One installed native combined encounter with an ordinary singleton and wizard sources on the recovered count-mode owner driver. A shared evaluator bank, serial allocation and task lifetimes join kind 6 movement and kind 15 birth and retirement. CMD1v21 preserves pending planning, execution and completed summon state through exact resume. Version 20 preserves separate scheduling."
+    },
     {
       "id": "combined-kind6-kind15-quick-battle-observation-20261203",
       "level": "live_observation",

@@ -1,6 +1,7 @@
 #include "owner_task_lifecycle.hpp"
 #include <climits>
 #include <cmath>
+#include <limits>
 #include <stdexcept>
 namespace mnm::reconstruction::combat {
 bool admitOwnerTask6(const OwnerTask6Admission &a) {
@@ -21,6 +22,24 @@ void validateOwnerReplacementPolicy(const OwnerReplacementPolicy &p) {
       p.ownerNumerator < 0 || p.ownerNumerator > 1000000 ||
       p.ownerDenominator < 0 || p.ownerDenominator == INT_MAX)
     throw std::invalid_argument("owner replacement policy domain");
+}
+OwnerTaskInstallation installOwnerTask(unsigned &nextSerial, int tick,
+                                       int duration, float score, bool weighted,
+                                       const OwnerReplacementPolicy &policy) {
+  if (!nextSerial || nextSerial == std::numeric_limits<unsigned>::max() ||
+      tick < 0 || duration < 0 || duration > INT_MAX - tick)
+    throw std::invalid_argument("owner task installation clock/serial domain");
+  validateOwnerReplacementPolicy(policy);
+  OwnerPreviousTask task;
+  task.started = tick;
+  task.expires = tick + duration;
+  task.value = score;
+  task.weighted = weighted;
+  if (policy.ownerAvailable)
+    task.baseline = float(static_cast<long double>(policy.ownerNumerator) /
+                          (policy.ownerDenominator + 1));
+  validateOwnerPreviousTask(task);
+  return {nextSerial++, task};
 }
 long double ownerTaskProgress(const OwnerPreviousTask &a,
                               const OwnerReplacementPolicy &p) {

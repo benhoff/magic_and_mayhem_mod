@@ -16,6 +16,7 @@ target_include_directories(mnm-encounter-input-decoders PRIVATE ../../assets ../
 target_link_libraries(mnm-encounter-input-decoders PUBLIC mnm-native-command-session)
 add_library(mnm-native-encounter STATIC profile.cpp combat.cpp navigation.cpp wizards.cpp wizard_profile.cpp
   ../../reconstruction/combat/health.cpp ../../reconstruction/casting/admission.cpp
+  ../../reconstruction/creature-ai/owner_campaign_summon.cpp
   ../../reconstruction/casting/cure_effect.cpp ../../reconstruction/casting/projectile.cpp
   ../../reconstruction/rendering/effect_motion_initializer.cpp
   ../../reconstruction/rendering/effect_trajectory_initializer.cpp

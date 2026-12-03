@@ -1,9 +1,11 @@
 #include "wizards.hpp"
 #include "../../reconstruction/creature-ai/ownership_helpers.hpp"
+#include "../../reconstruction/creature-ai/owner_campaign_summon.hpp"
 #include "../../reconstruction/creature-ai/wizard_spell_control.hpp"
 #include "../../reconstruction/rendering/creature_footprint.hpp"
 #include "../../reconstruction/rendering/effect_motion_initializer.hpp"
 #include "../command-session/native_geometry.hpp"
+#include "../command-session/native_owner_planner.hpp"
 #include "../command-session/native_wizards.hpp"
 #include <algorithm>
 #include <climits>
@@ -332,11 +334,10 @@ class WizardFrame {
     if (s.casts == before)
       increment(s.refusedCasts);
   }
-  void select(cs::NativeWizardController &v) {
-    int budget = int(s.planningAllocation);
+  void select(cs::NativeWizardController &v, int &budget) {
     m::OwnerTaskSelectionServices lower;
     lower.root = true;
-    lower.count = 4;
+    lower.count = s.mixed ? unsigned(cs::MixedEvaluatorCount) : 4u;
     lower.prepare = [&](unsigned) {
       v.cursor = 0;
       v.candidate.reset();
@@ -347,8 +348,15 @@ class WizardFrame {
           return std::nullopt;
         return -1.f;
       }
-      const unsigned spell = family == 1 ? 41 : family == 2 ? 73 : 17;
-      if (!v.learned[spell] || wait(v.actor, spell, 1) == INT_MAX)
+      if (s.mixed && family == cs::MixedHostile)
+        return std::nullopt;
+      const unsigned cure = s.mixed ? unsigned(cs::MixedCure) : 1u;
+      const unsigned sphere = s.mixed ? unsigned(cs::MixedSphere) : 2u;
+      const unsigned spell = family == cure ? 41 : family == sphere ? 73 : 17;
+      if (!v.learned[spell])
+        return std::nullopt;
+      const int ready = wait(v.actor, spell, 1);
+      if (ready == INT_MAX)
         return std::nullopt;
       while (remaining > 0 && v.cursor < c.world.creatures.size()) {
         const unsigned id = v.cursor++;
@@ -394,6 +402,8 @@ class WizardFrame {
           if (!free || population >= 3 || !enemies)
             continue;
           p.score = .8f;
+          if (s.mixed)
+            p.summonWait = ready;
         }
         v.candidate = p;
         return p.score;
@@ -412,10 +422,9 @@ class WizardFrame {
       increment(s.decisions);
       if (v.best) {
         auto p = *v.best;
-        p.serial = s.nextSerial;
-        increment(s.nextSerial);
-        p.started = s.tick;
-        unsigned life = 10;
+        int life = 10;
+        if (s.mixed && p.spell == 17)
+          life = m::campaignSummonLifetime({p.spell, p.summonWait}, s.random);
         if (p.spell == 73) {
           const auto &target = c.world.creatures.at(p.target);
           life = (unsigned(target.aimZ) - unsigned(target.finePosition.z) +
@@ -433,7 +442,14 @@ class WizardFrame {
           } while (player.tick() == 0);
           life = frames + 5;
         }
-        p.expires = s.tick + life;
+        auto &serial = s.mixed ? c.native.ownerPlanner->nextSerial : s.nextSerial;
+        const auto installed = m::installOwnerTask(
+            serial, int(s.tick), life, v.selection.value, v.selection.weighted, {});
+        if (s.mixed)
+          increment(s.nextSerial);
+        p.serial = installed.serial;
+        p.started = unsigned(installed.task.started);
+        p.expires = unsigned(installed.task.expires);
         v.active = p;
       }
       v.best.reset();
@@ -443,7 +459,7 @@ class WizardFrame {
       v.nextThink = s.tick + 1;
     }
   }
-  void execute(cs::NativeWizardController &v) {
+  bool execute(cs::NativeWizardController &v) {
     auto &p = *v.active;
     m::WizardTargetTaskServices lower;
     lower.wait = [&](unsigned a, unsigned spell, unsigned count) {
@@ -475,16 +491,148 @@ class WizardFrame {
               commands.move(a, after.destination);
           });
       p.issued = task.cast.issued;
+    } else if (s.mixed && !p.issued) {
+      m::CampaignSummonTask task;
+      task.caster = v.actor;
+      task.winner = m::CampaignSummonChoice{p.spell, p.summonWait};
+      m::CampaignSummonExecutionState execution;
+      m::CampaignSummonExecutionServices summonServices;
+      summonServices.actor = [&](unsigned slot) {
+        const auto &a = c.world.creatures.at(slot);
+        m::CampaignSummonActor row;
+        row.position = a.ai.position;
+        row.finePosition = a.finePosition;
+        row.manaFixed = s.admission.resource.at(slot);
+        // This encounter's summon provider places the creature near its caster.
+        row.castAtCaster = true;
+        return row;
+      };
+      summonServices.wait = [&](unsigned a, unsigned spell, unsigned count) {
+        const int ready = wait(a, spell, count);
+        return ready ? ready : prepare(a, spell, a);
+      };
+      summonServices.cost = [&](unsigned spell) { return costs.at(spell); };
+      summonServices.useManaItem = [&](unsigned a) { useMana(a); };
+      summonServices.submit = [&](const m::CampaignSummonCast &cast) {
+        castSpell(cast.caster, cast.spell, v.actor, c.world.creatures[v.actor].ai.position);
+      };
+      continuing = m::executeCampaignSummonTask(task, execution, int(s.tick),
+                                                summonServices);
+      p.issued = task.issued;
     } else if (!p.issued && wait(v.actor, 17, 1) == 0 &&
                prepare(v.actor, 17, v.actor) == 0) {
       castSpell(v.actor, 17, v.actor, p.aim);
       p.issued = true;
     }
-    if (!continuing || (p.spell == 17 && p.issued)) {
-      v.active.reset();
-      increment(s.retirements);
-      v.nextThink = s.tick + 1;
-    }
+    return continuing && (p.spell != 17 || !p.issued);
+  }
+  void retire(cs::NativeWizardController &v) {
+    v.active.reset();
+    v.executionComplete = false;
+    increment(s.retirements);
+  }
+  void clearSelection(cs::NativeWizardController &v) {
+    v.best.reset();
+    v.candidate.reset();
+    v.selection = {};
+    v.cursor = 0;
+  }
+  void runMixed() {
+    auto &planner = *c.native.ownerPlanner;
+    auto &mixed = *s.mixed;
+    const auto ordinary = planner.actor;
+    auto visit = [&](cs::NativeOwnerTaskVisit request) {
+      cs::updateNativeOwnerGroupPlanner(c, profile.native, commands, nullptr,
+                                        !request.plan, &request);
+      return request.continuing;
+    };
+    m::OwnerSourceStorage roots;
+    roots.pendingRoots = std::move(mixed.pendingRoots);
+    m::OwnerBrainDriverServices lower;
+    lower.cleanup = [&] {
+      cs::NativeOwnerTaskVisit cleanup;
+      cleanup.cleanup = true;
+      visit(cleanup);
+      for (auto &v : s.controllers) {
+        const bool alive = living(c.world.creatures.at(v.actor));
+        if (!alive)
+          clearSelection(v);
+        if (!v.active)
+          continue;
+        m::OwnerPreviousTask task;
+        task.started = int(v.active->started);
+        task.expires = int(v.active->expires);
+        task.value = v.active->score;
+        if (!alive || m::retireOwnerTask(task, v.executionComplete, int(s.tick), {})) {
+          const bool finished = v.executionComplete;
+          retire(v);
+          if (finished)
+            v.nextThink = s.tick + 1;
+        }
+      }
+    };
+    lower.snapshot = [](bool) {};  // Evaluators own their saved sweep inputs.
+    lower.sources = [&] {
+      std::vector<unsigned> sources;
+      for (auto v = s.controllers.rbegin(); v != s.controllers.rend(); ++v)
+        if (living(c.world.creatures.at(v->actor)))
+          sources.push_back(v->actor);
+      if (living(c.world.creatures.at(ordinary)))
+        sources.push_back(ordinary);
+      return sources;
+    };
+    lower.hasTask = [&](unsigned source) {
+      return source == ordinary ? planner.activeSerial != 0
+                                : controller(source).active.has_value();
+    };
+    lower.plan = [&](unsigned source, bool, int &budget) {
+      if (source == ordinary) {
+        cs::NativeOwnerTaskVisit request;
+        request.plan = true;
+        request.budget = &budget;
+        visit(request);
+      } else {
+        auto &v = controller(source);
+        if (!v.active && s.tick >= v.nextThink && living(c.world.creatures.at(source)))
+          select(v, budget);
+      }
+    };
+    lower.tasks = [&] {
+      std::vector<unsigned> tasks;
+      if (planner.activeSerial)
+        tasks.push_back(planner.activeSerial);
+      for (const auto &v : s.controllers)
+        if (v.active)
+          tasks.push_back(v.active->serial);
+      std::sort(tasks.begin(), tasks.end());
+      return tasks;
+    };
+    lower.execute = [&](unsigned serial, int &budget) {
+      if (serial == planner.activeSerial) {
+        auto &group = *planner.grouped;
+        if (!group.scheduler->executionComplete &&
+            int(s.tick) < group.replanning->previous->expires) {
+          cs::NativeOwnerTaskVisit request;
+          request.execute = true;
+          request.budget = &budget;
+          request.verifier = &fx.verifyOwnerTask;
+          group.scheduler->executionComplete = !visit(request);
+        }
+        return;
+      }
+      for (auto &v : s.controllers)
+        if (v.active && v.active->serial == serial && !v.executionComplete &&
+            s.tick < v.active->expires && living(c.world.creatures.at(v.actor))) {
+          --budget;
+          v.executionComplete = !execute(v);
+          return;
+        }
+    };
+    // The native encounter supplies its former per-source planning allocations
+    // to one count-mode driver. Wizard execution visits cost one host unit.
+    const int total = 4 + 2 * int(s.planningAllocation * s.controllers.size());
+    m::advanceOwnerBrainDriver(mixed.driver, roots, total, lower);
+    mixed.pendingRoots = std::move(roots.pendingRoots);
   }
   void cure(cs::NativeWizardEffect &e) {
     if (e.cure.type == 77 && animate(e) != 1)
@@ -631,14 +779,9 @@ public:
     for (auto &v : s.controllers) {
       auto &a = c.world.creatures.at(v.actor);
       if (!living(a)) {
-        if (v.active) {
-          v.active.reset();
-          increment(s.retirements);
-        }
-        v.best.reset();
-        v.candidate.reset();
-        v.selection = {};
-        v.cursor = 0;
+        if (!s.mixed && v.active)
+          retire(v);
+        clearSelection(v);
         continue;
       }
       if (s.tick % s.regenerationPeriod == 0) {
@@ -652,15 +795,21 @@ public:
           increment(s.regeneration);
         }
       }
-      if (v.active && s.tick >= v.active->expires) {
-        v.active.reset();
-        increment(s.retirements);
+      if (s.mixed)
+        continue;
+      if (v.active && s.tick >= v.active->expires)
+        retire(v);
+      if (!v.active && s.tick >= v.nextThink) {
+        int budget = int(s.planningAllocation);
+        select(v, budget);
       }
-      if (!v.active && s.tick >= v.nextThink)
-        select(v);
-      if (v.active)
-        execute(v);
+      if (v.active && !execute(v)) {
+        retire(v);
+        v.nextThink = s.tick + 1;
+      }
     }
+    if (s.mixed)
+      runMixed();
     for (auto &e : s.effects)
       if (e.active && e.spell == 41)
         cure(e);

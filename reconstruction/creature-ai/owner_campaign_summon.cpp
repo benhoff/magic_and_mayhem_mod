@@ -167,12 +167,16 @@ void saveCampaignSummonWinner(CampaignSummonTask &task) {
   task.winner = task.candidate;
 }
 
+int campaignSummonLifetime(CampaignSummonChoice choice, RandomState &random) {
+  return truncate(exponential(random, 1) + choice.wait + 20);
+}
+
 int installCampaignSummonLifetime(CampaignSummonTask &task, RandomState &random,
     const std::function<std::array<std::uint32_t, 5>(Id)> &casterOrder) {
   if (!task.caster || !task.winner)
     throw std::invalid_argument("campaign summon lifetime needs a saved choice");
   const auto order = casterOrder(*task.caster);
-  const int lifetime = truncate(exponential(random, 1) + task.winner->wait + 20);
+  const int lifetime = campaignSummonLifetime(*task.winner, random);
   task.savedOrder = order;
   task.issued = false;
   return lifetime;
