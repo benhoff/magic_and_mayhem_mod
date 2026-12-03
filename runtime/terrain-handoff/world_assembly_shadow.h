@@ -144,8 +144,14 @@ static u32 __attribute__((thiscall)) assembly_visibility(void* queue) {
     if (assembly_queue==(u32)queue && GetCurrentThreadId()==owner) {
         if (!assembly_capture_visibility()) assembly_reset();
     }
+    u32 start[2];
+    const int timed=queue_profile_phase_begin((u32)queue,start);
     SetLastError(incoming);
-    return ((Call0)0x5015f0)(queue);
+    const u32 result=((Call0)0x5015f0)(queue);
+    const u32 outgoing=GetLastError();
+    queue_profile_phase_end(timed,start,MNM_WQA_PROFILE_VISIBILITY);
+    SetLastError(outgoing);
+    return result;
 }
 
 static u32 __attribute__((thiscall)) assembly_consumer(void* queue) {

@@ -158,7 +158,7 @@ class PlayerLaunch(unittest.TestCase):
 
     def test_mixed_world_assembly_requires_the_plan_backed_route(self):
         from live_terrain_handoff import one_way_options
-        for selection in ('auto-assemble', 'auto-forward'):
+        for selection in ('auto-assemble', 'auto-forward', 'auto-ready'):
             queue = {'MNM_LIVE_TERRAIN_QUEUE': selection, 'MNM_LIVE_TERRAIN_QUEUE_PROFILE': '1'}
             with self.subTest(selection=selection), self.launch(environment=queue) as (prepare, _, run):
                 self.assertEqual(player.main([]), 1)
@@ -176,9 +176,10 @@ class PlayerLaunch(unittest.TestCase):
             self.assertEqual(player.main([]), 1)
             prepare.assert_not_called()
             run.assert_not_called()
-        with self.launch(environment=bypass | {'MNM_LIVE_TERRAIN_QUEUE': 'auto-forward'}) as (_, _, run):
-            self.assertEqual(player.main([]), 0)
-            self.assertEqual(run.call_args.kwargs['env']['MNM_NATIVE_TERRAIN_DRAW_BYPASS'], '1')
+        for queue in ('auto-forward', 'auto-ready'):
+            with self.subTest(queue=queue), self.launch(environment=bypass | {'MNM_LIVE_TERRAIN_QUEUE': queue}) as (_, _, run):
+                self.assertEqual(player.main([]), 0)
+                self.assertEqual(run.call_args.kwargs['env']['MNM_NATIVE_TERRAIN_DRAW_BYPASS'], '1')
 
     def test_live_queue_auto_can_run_without_shared_light(self):
         from live_terrain_handoff import supervise_queue

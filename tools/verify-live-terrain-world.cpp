@@ -345,7 +345,8 @@ public:
           bytes(channel.bytes),catalog(forwardCatalog) {
         const auto mode=word(bytes+MNM_WQ_MODE);
         assemble=mode==MNM_WQA_AUTO_ASSEMBLE;
-        forward=mode==MNM_WQA_AUTO_FORWARD;
+        readyOrder=mode==MNM_WQA_AUTO_READY;
+        forward=mode==MNM_WQA_AUTO_FORWARD || readyOrder;
         canSort=assemble || mode==MNM_WQA_AUTO_SORT;
         if (std::memcmp(bytes,MNM_WQ_MAGIC,8) || word(bytes+8)!=MNM_WQ_BYTES ||
             (!canSort && !forward && mode!=MNM_WQA_AUTO) || forward!=bool(catalog) ||
@@ -360,7 +361,7 @@ public:
         if (phase==MNM_WQ_IDLE || (forward && phase==MNM_WQA_INPUT)) return;
         if (phase!=MNM_WQA_INPUT && phase!=MNM_WQA_COMPLETE && phase!=MNM_WQA_DROP &&
             !(canSort && (phase==MNM_WQA_SORT_INPUT || phase==MNM_WQA_SORTED)) &&
-            !(forward && phase==MNM_WQA_FORWARD_INPUT))
+            !(forward && phase==MNM_WQA_FORWARD_INPUT) && !(readyOrder && phase==MNM_WQA_REUSED))
             throw std::invalid_argument("Automatic World queue phase");
         const auto turn=word(bytes+MNM_WQ_TURN);
         const auto prefixSize=word(bytes+MNM_WQ_REQUEST_BYTES);
@@ -374,6 +375,10 @@ public:
             if (phase!=MNM_WQA_DROP && !forward) prepare(turn,prefix,prefixSize,phase);
         }
         if (phase==MNM_WQA_INPUT) return;
+        if (readyOrder && phase==MNM_WQA_REUSED) {
+            publish(MNM_WQ_STATE,MNM_WQ_IDLE);
+            return;
+        }
         auto* frame=forward && shared?&shared->input:input?&*input:nullptr;
         auto* pending=forward && shared?&shared->plan:&plan;
         const auto& placements=forward && shared?shared->layout:layout;
@@ -394,7 +399,8 @@ public:
             if (*pending) try {
                 const auto size=word(bytes+MNM_WQA_OBSERVATION_BYTES);
                 const auto serial=word(prefix+MNM_WPR_LIGHT_SERIAL);
-                if (std::uint64_t(prefixSize)+size>MNM_WT_MAX_RECORD ||
+                const auto limit=readyOrder?MNM_WQA_READY_REQUEST_LIMIT:MNM_WT_MAX_RECORD;
+                if (std::uint64_t(prefixSize)+size>limit ||
                     frame->map.generation!=qualifiedGeneration || frame->map.revision!=qualifiedRevision)
                     throw std::invalid_argument("Automatic World queue qualification");
                 const auto* suffix=prefix+prefixSize;
@@ -413,6 +419,7 @@ public:
                     throw std::invalid_argument("Automatic World sort revision changed during preparation");
                 if (forward) {
                     forwardOrder(shared->turn,placed.world);
+                    if (readyOrder) publishReadyOrder(turn,placed.world);
                     publish(MNM_WQ_STATE,MNM_WQ_IDLE);
                     return;
                 }
@@ -436,7 +443,8 @@ public:
         }
         if (phase==MNM_WQA_COMPLETE && *pending) try {
             const auto size=word(bytes+MNM_WQA_OBSERVATION_BYTES);
-            if (std::uint64_t(prefixSize)+size>MNM_WT_MAX_RECORD)
+            const auto limit=readyOrder?MNM_WQA_READY_REQUEST_LIMIT:MNM_WT_MAX_RECORD;
+            if (std::uint64_t(prefixSize)+size>limit)
                 throw std::invalid_argument("Automatic World queue observation extent");
             assets::Bytes assembly;
             auto placed=scene::assembleTerrainQueueShadow(prefix+prefixSize,size,*frame,
@@ -451,6 +459,7 @@ public:
                 publish(MNM_WQ_OBSERVATION_FAILED,0);
             }
             publish(MNM_WQ_OBSERVED_MAP,witness.world.mapGeneration);
+            if (readyOrder) publishReadyOrder(turn,witness.world);
             std::cout<<"Auto shadow "<<turn<<" map "<<witness.world.mapGeneration<<" rows "<<witness.world.queueSize
                      <<" terrain "<<placed.rows<<" linked "<<placed.linkedRows<<" hidden "<<witness.hiddenRows
                      <<" visibility "<<witness.visibilityMode<<" cell writes "<<witness.ownerWrites
@@ -484,6 +493,19 @@ private:
         publish(MNM_WQ_REFUSED,++refused);
         if (refused<=16) std::cerr<<"Forward queue refused: "<<error<<std::endl;
         publish(MNM_WQ_STATE,MNM_WQ_IDLE);
+    }
+
+    void publishReadyOrder(unsigned turn,const scene::VerifiedTerrainWorld& world) {
+        for (std::uint32_t sorted=0;sorted<world.queueSize;++sorted) {
+            const auto slot=world.drawOrder[sorted];
+            channel.put(MNM_WQ_REPLY_DATA+sorted*4,slot);
+            channel.put(MNM_WQA_READY_DEPTH+slot*4,world.sortedQueue[sorted][0]);
+        }
+        channel.put(MNM_WQA_READY_GENERATION,world.mapGeneration);
+        channel.put(MNM_WQA_READY_REVISION,world.mapRevision);
+        channel.put(MNM_WQA_READY_ART,word(bytes+MNM_WQ_ART));
+        channel.put(MNM_WQ_COUNT,world.queueSize);
+        publish(MNM_WQ_COMMIT,turn);
     }
 
     void forwardOrder(unsigned planTurn,const scene::VerifiedTerrainWorld& world) {
@@ -540,7 +562,7 @@ private:
     mnm::protocol::PublishedLightReader published;
     std::uint8_t* bytes;
     PlanChannel* catalog;
-    bool assemble,forward,canSort;
+    bool assemble,forward,canSort,readyOrder;
     assets::ResourceId id{assets::ResourceKind::terrain,{}};
     assets::VisualResource resource;
     std::uint32_t art=0,lastTurn=0,observed=0,refused=0,replyTurn=0;

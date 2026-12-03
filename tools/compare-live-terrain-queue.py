@@ -13,7 +13,7 @@ from engine_cadence import distribution
 
 PROFILE_HEADER = struct.Struct('<8sIIQII')
 PROFILE_ROWS = {b'MNMWQP01':struct.Struct('<16I'), b'MNMWQP02':struct.Struct('<19I'),
-                b'MNMWQP03':struct.Struct('<21I')}
+                b'MNMWQP03':struct.Struct('<21I'), b'MNMWQP04':struct.Struct('<24I')}
 PROFILE_LIMIT = 8192
 QUEUE_HEADER = struct.Struct('<8s30I')
 COMMITTED, REQUESTED, WORKER_READY = 1, 2, 4
@@ -36,9 +36,11 @@ def read_arm(session, mode, *, require_normal_quit=True):
             r[16]>r[11] or (r[8] & COMMITTED and r[16]) or r[17]>r[7] or r[18]>max(r[7]-1,0)
             for r in rows):
         raise ValueError('Invalid original sorter sample or row classification')
-    if magic == b'MNMWQP03' and any(
+    if len(rows[0]) >= 21 and any(
             r[19]>r[11] or (r[20] and not 180<=r[20]<=390324) for r in rows):
         raise ValueError('Invalid scene publication timing or extent')
+    if len(rows[0]) >= 24 and any(any(span>r[11] for span in r[21:24]) for r in rows):
+        raise ValueError('Invalid World phase duration')
     clocks = [r[9] | r[10] << 32 for r in rows]
     if (any(not r[0] or not r[11] or r[7] > 12000 or r[8] & ~7
             or r[8] & COMMITTED and r[8] & (REQUESTED|WORKER_READY) != REQUESTED|WORKER_READY
@@ -67,7 +69,12 @@ def read_arm(session, mode, *, require_normal_quit=True):
               ('completed', 'imports', 'verified_returns', 'native_terrain_one_way_draws')}
     counts['normal_quit_retired']=resident['normal_quit_retired']
     counts['pending']=resident['pending']
-    if not counts['native_terrain_one_way_draws'] or resident['error']:
+    if mode in (6, 7):
+        counts['native_terrain_bypassed_draws'] = int(resident['native_terrain_bypassed_draws'])
+        direct = counts['native_terrain_bypassed_draws']
+    else:
+        direct = counts['native_terrain_one_way_draws']
+    if not direct or resident['error']:
         raise ValueError('Resident direct terrain unavailable')
     if require_normal_quit and (not counts['normal_quit_retired'] or counts['pending']
             or not counts['completed'] == counts['imports'] == counts['verified_returns']):
@@ -188,8 +195,8 @@ def scene_preparation(default, full, compact):
     arms, workloads, frequencies = {}, {}, {}
     for name, session in (('default', default), ('full', full), ('compact', compact)):
         rows, frequency, _, counts = read_arm(session, 0)
-        if any(len(r) != 21 for r in rows):
-            raise ValueError('Scene preparation needs MNMWQP03 in every arm')
+        if any(len(r) < 21 for r in rows):
+            raise ValueError('Scene preparation needs queue profile version 3 or later in every arm')
         published = [r for r in rows if r[20]]
         resident = json.loads((session/'resident-world-report.json').read_bytes())
         scene = resident.get('live_scene', {})
@@ -241,6 +248,39 @@ def scene_preparation(default, full, compact):
 
 
 
+def compare_world_phases(shipping, forward, ready):
+    arms, profiles = {}, {}
+    for name, session, mode in (('shipping', shipping, 0), ('forward', forward, 6), ('ready', ready, 7)):
+        rows, frequency, counters, resident = read_arm(session, mode)
+        if len(rows[0]) < 24:
+            raise ValueError('World phases require queue profile version 4')
+        if name == 'ready' and not counters['committed']:
+            raise ValueError('Ready arm did not bypass any original sorts')
+        if name in ('ready', 'forward') and any(r[13] for r in rows):
+            raise ValueError('Forwarding unexpectedly waited for the sorter')
+        arms[name] = dict(counters=counters, resident=resident)
+        profiles[name] = (rows, frequency)
+    workloads = {name:index([first for first, _ in advancing_pairs(rows)])
+                 for name, (rows, _) in profiles.items()}
+    common = set.intersection(*(set(work) for work in workloads.values()))
+    if not common:
+        raise ValueError('Missing comparable advancing World profiles')
+    for name, arm in arms.items():
+        all_rows, frequency = profiles[name]
+        matched = [workloads[name][key] for key in sorted(common)]
+        arm['matched'] = samples(matched, frequency)
+        arm['matched_phases_ms'] = {
+            phase:distribution([row[lane]*1000/frequency for row in matched])
+            for phase,lane in (('traversal',21), ('plan_pickup',22), ('sort',16), ('visibility',23))
+        }
+        arm['all_mixed_ties_with_ready_order'] = sum(
+            bool(row[8] & COMMITTED) and bool(row[18]) for row in all_rows)
+    return dict(arms=arms, matched_worlds=len(common),
+                scope='Original call brackets measured on the World owner. Insertion-time plan pickup is '
+                      'included in the traversal bracket. A zero sort or visibility span indicates an '
+                      'unobserved or bypassed call. The consumer and the pacer use the separate cadence trace.')
+
+
 def compare_worker_loss(session):
     rows, frequency, counters, resident = read_arm(session, 4, require_normal_quit=False)
     boundary = next((i for i, row in enumerate(rows) if not row[8] & WORKER_READY), len(rows))
@@ -268,8 +308,14 @@ def main():
     parser.add_argument('--sort-cost',type=Path,metavar='SESSION',help='Time the original sorter in a queue 0 session')
     parser.add_argument('--scene-preparation',nargs=3,type=Path,metavar=('DEFAULT','FULL','COMPACT'),
                         help='Compare normal one-way terrain and both SceneSession capture routes')
+    parser.add_argument('--world-phases',nargs=3,type=Path,metavar=('SHIPPING','FORWARD','READY'),
+                        help='Compare exact advancing workloads and profiled phases across the three resident routes')
     args = parser.parse_args()
-    if args.scene_preparation and not any((args.original,args.guarded,args.worker_loss,args.auto,args.sort_cost)):
+    if args.world_phases:
+        if any((args.original,args.guarded,args.worker_loss,args.auto,args.sort_cost,args.scene_preparation)):
+            parser.error('--world-phases is a standalone comparison')
+        result = compare_world_phases(*args.world_phases)
+    elif args.scene_preparation and not any((args.original,args.guarded,args.worker_loss,args.auto,args.sort_cost)):
         result = scene_preparation(*args.scene_preparation)
     elif args.sort_cost and not any((args.original,args.guarded,args.worker_loss,args.auto)):
         result = original_sort_cost(args.sort_cost)

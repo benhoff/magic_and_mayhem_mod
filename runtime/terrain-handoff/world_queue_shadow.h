@@ -2,9 +2,21 @@
  * Only the guarded sorter mode waits, and only after original qualification. */
 static u32 shadow_samples,shadow_generation,shadow_map_samples,shadow_tick;
 static u32 shadow_layout_bytes;
+static int shadow_refresh_order;
+
+static int world_shadow_qualified(const u8* prefix);
+
+static int world_shadow_ready_order(void) {
+    return queue_channel && word(queue_channel+MNM_WQ_MODE)==MNM_WQA_AUTO_READY;
+}
 
 static int world_shadow_forward(void) {
-    return queue_channel && word(queue_channel+MNM_WQ_MODE)==MNM_WQA_AUTO_FORWARD;
+    return world_shadow_ready_order() ||
+        (queue_channel && word(queue_channel+MNM_WQ_MODE)==MNM_WQA_AUTO_FORWARD);
+}
+
+static u32 world_shadow_request_limit(void) {
+    return world_shadow_ready_order()?MNM_WQA_READY_REQUEST_LIMIT:MNM_WT_MAX_RECORD;
 }
 
 static int world_shadow_can_assemble(void) {
@@ -63,6 +75,8 @@ static void world_shadow_begin(const Grid* grid,u32 receiver,u32 viewport,u32 ti
             word(submitted+MNM_WPR_LIGHT_SERIAL)!=world_snapshot.light_serial) return;
         revision=word(submitted+MNM_WT_MAP_REVISION);
         bytes=word(world_plan+MNM_WP_REQUEST_BYTES);
+        const u32 flags=(grid->bytes/MNM_TH_CELL+3)/4;
+        if (bytes>world_shadow_request_limit()-MNM_WQA_HEADER-flags) return;
         copy(prefix,submitted,bytes);
     } else {
         const u32 light_bytes=grid->plane*((grid->layers+1)/2);
@@ -99,8 +113,14 @@ static void world_shadow_begin(const Grid* grid,u32 receiver,u32 viewport,u32 ti
     world_snapshot.shadow_turn=turn;
     world_snapshot.shadow_tick=tick;
     world_snapshot.definitions=word(map+MNM_TH_DEFINITIONS);
-    world_layout_begin(&world_snapshot);
-    if (!world_layout_base) {
+    const int reuse_only=world_shadow_ready_order() && !shadow_refresh_order &&
+        queue_read(MNM_WQ_COMMIT) && world_shadow_qualified(prefix) &&
+        word(queue_channel+MNM_WQA_READY_GENERATION)==generation &&
+        word(queue_channel+MNM_WQA_READY_REVISION)==revision &&
+        word(queue_channel+MNM_WQA_READY_ART)==art;
+    world_snapshot.shadow_reuse_only=reuse_only;
+    if (!reuse_only) world_layout_begin(&world_snapshot);
+    if (!reuse_only && !world_layout_base) {
         world_snapshot.shadow_turn=0;
         return;
     }
@@ -139,7 +159,35 @@ static int world_shadow_qualified(const u8* prefix) {
         queue_read(MNM_WQA_QUALIFIED_REVISION)==word(prefix+MNM_WT_MAP_REVISION);
 }
 
+/* Sort compares only the exact signed depth vector in insertion order.
+ * A match allows current raw rows, including current opaque lanes, to use
+ * the previously assembled order. The owner holds INPUT throughout. */
+static int world_shadow_reuse_order(const WorldSnapshot* frame,u32 base,u32 count) {
+    if (!frame->shadow_reuse_only || queue_read(MNM_WQ_STATE)!=MNM_WQA_INPUT ||
+        !queue_read(MNM_WQ_READY) || frame->refused || frame->traversing ||
+        !frame->plan_count || frame->native_count!=frame->plan_count || !count) return 0;
+    const u8* prefix=queue_channel+MNM_WQ_DATA;
+    const u32 basis=queue_read(MNM_WQ_COMMIT);
+    const u32 revision=word(prefix+MNM_WT_MAP_REVISION);
+    if (!basis || basis>=frame->shadow_turn || word(queue_channel+MNM_WQ_COUNT)!=count ||
+        word(queue_channel+MNM_WQA_READY_GENERATION)!=generation ||
+        word(queue_channel+MNM_WQA_READY_REVISION)!=revision ||
+        word(queue_channel+MNM_WQA_READY_ART)!=word(queue_channel+MNM_WQ_ART) ||
+        !world_shadow_qualified(prefix) || mnm_thr_committed(ring)!=revision ||
+        frame->shadow_tick!=word((const void*)TICK) ||
+        frame->light_serial!=__atomic_load_n(published_light+MNM_PL_SERIAL,__ATOMIC_ACQUIRE) ||
+        !queue_stage_permutation(base,count,queue_channel+MNM_WQA_READY_DEPTH)) return 0;
+    copy((u8*)base,queue_candidate,count*MNM_WT_QUEUE_ROW);
+    queue_add(MNM_WQ_BYPASSED,1);
+    queue_write(MNM_WQ_STATE,MNM_WQA_REUSED);
+    return 1;
+}
+
 static int world_shadow_before_sort(const WorldSnapshot* frame,u32 base,u32 count) {
+    if (frame->shadow_reuse_only) {
+        shadow_refresh_order=1;
+        return 0;
+    }
     if (frame->refused || frame->traversing || !count) return 0;
     u8* suffix=world_shadow_suffix();
     u8* before=suffix+MNM_WQA_HEADER+world_shadow_flag_bytes(frame);
@@ -147,6 +195,12 @@ static int world_shadow_before_sort(const WorldSnapshot* frame,u32 base,u32 coun
     const int compact=qualified && world_shadow_can_assemble();
     const int forward=compact && world_shadow_forward();
     if (compact && (!frame->plan_count || frame->native_count!=frame->plan_count)) return 0;
+    const u32 witness=forward?0:count*(compact?4:MNM_WT_QUEUE_ROW);
+    const u32 reserve=qualified?witness:2*witness;
+    const u32 fixed=(u32)(before-(queue_channel+MNM_WQ_DATA));
+    if (fixed>world_shadow_request_limit()) return 0;
+    const u32 room=world_shadow_request_limit()-fixed;
+    if (reserve>room) return 0;
     zero((u8*)world_token_keys,sizeof world_token_keys);
     world_next_token=0;
     if (compact && !forward) {
@@ -158,7 +212,10 @@ static int world_shadow_before_sort(const WorldSnapshot* frame,u32 base,u32 coun
         world_rows(before,(const u8*)base,count);
     }
     shadow_layout_bytes=world_layout_encode(frame,compact?0:before,base,count);
-    if (!shadow_layout_bytes || frame->refused) return 0;
+    if (!shadow_layout_bytes || shadow_layout_bytes>room-reserve || frame->refused) {
+        shadow_layout_bytes=0;
+        return 0;
+    }
     zero(suffix,MNM_WQA_HEADER);
     put(suffix+8,1);
     put(suffix+MNM_WQA_ROWS,count);
@@ -170,9 +227,8 @@ static int world_shadow_before_sort(const WorldSnapshot* frame,u32 base,u32 coun
         return 0;
     }
 
-    const u32 witness=forward?0:count*(compact?4:MNM_WT_QUEUE_ROW);
     const u32 extent=(u32)(before-suffix)+witness+shadow_layout_bytes;
-    if (extent+word(queue_channel+MNM_WQ_REQUEST_BYTES)>MNM_WT_MAX_RECORD) return 0;
+    if (extent+word(queue_channel+MNM_WQ_REQUEST_BYTES)>world_shadow_request_limit()) return 0;
     copy(suffix,(const u8*)(forward?MNM_WQA_FORWARD_MAGIC:compact?MNM_WQA_ASSEMBLE_MAGIC:MNM_WQA_SORT_MAGIC),8);
     copy(before+witness,world_layout_packet,shadow_layout_bytes);
     put(suffix+MNM_WQA_SIZE,extent);
@@ -180,7 +236,10 @@ static int world_shadow_before_sort(const WorldSnapshot* frame,u32 base,u32 coun
     put(queue_channel+MNM_WQ_MOUSE_X,word((void*)(frame->receiver+0x91)));
     put(queue_channel+MNM_WQ_MOUSE_Y,word((void*)(frame->receiver+0x95)));
     world_shadow_traffic(extent);
-    if (forward) queue_write(MNM_WQ_STATE,MNM_WQA_FORWARD_INPUT);
+    if (forward) {
+        shadow_refresh_order=0;
+        queue_write(MNM_WQ_STATE,MNM_WQA_FORWARD_INPUT);
+    }
     return 1;
 }
 
@@ -209,7 +268,7 @@ static int world_shadow_commit_sort(const WorldSnapshot* frame,u32 base,u32 coun
     u32 current_base,current_count;
     const u8* prefix=queue_channel+MNM_WQ_DATA;
     if (!world_queue(frame->receiver+WORLD_QUEUE,&current_base,&current_count) ||
-        current_base!=base || current_count!=count || !queue_stage_permutation(base,count) ||
+        current_base!=base || current_count!=count || !queue_stage_permutation(base,count,0) ||
         !queue_read(MNM_WQ_READY) || !world_shadow_qualified(prefix) ||
         word(queue_channel+MNM_WQ_GENERATION)!=generation ||
         frame->shadow_tick!=word((const void*)TICK) ||
@@ -244,7 +303,7 @@ static void world_shadow_finish(const WorldSnapshot* frame,const u8* assembly,u3
     const u32 prefix=word(queue_channel+MNM_WQ_REQUEST_BYTES);
     const u32 extent=MNM_WQA_HEADER+world_shadow_flag_bytes(frame)+
         word(suffix+MNM_WQA_ROWS)*2*MNM_WT_QUEUE_ROW+shadow_layout_bytes;
-    if (prefix+extent+bytes>MNM_WT_MAX_RECORD) return;
+    if (prefix+extent+bytes>world_shadow_request_limit()) return;
     copy(suffix+extent,assembly,bytes);
     put(suffix+MNM_WQA_SIZE,extent+bytes);
     put(suffix+MNM_WQA_ASSEMBLY_BYTES,bytes);

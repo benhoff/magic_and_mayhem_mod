@@ -215823,6 +215823,73 @@
         "integration": "none",
         "replacement": "none"
       }
+    },
+    {
+      "id": "NP.world-terrain-ready-mixed-order",
+      "title": "Ready view-zero mixed order reuse",
+      "kind": "native_policy",
+      "subsystem": "native_rendering",
+      "confidence": "high_within_scope",
+      "scope": "Reuse a qualified native mixed permutation only after exact live insertion-order depth matching in a complete cached view-zero plan. Preserve current raw rows, picks, visibility and draw side effects at original sites and import the resident output before HUD. Compare the resident routes in retained Forest runs on Apple M1 OpenGL.",
+      "documents": [
+        "apps/scene-session/README.md",
+        "research/formats/world-terrain-queue-v1.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "original": [],
+      "implementation": [
+        "protocols/include/mnm/world_terrain_queue_shadow_v1.h",
+        "runtime/terrain-handoff/world_assembly_shadow.h",
+        "runtime/terrain-handoff/world_queue_live.h",
+        "runtime/terrain-handoff/world_queue_profile.h",
+        "runtime/terrain-handoff/world_queue_shadow.h",
+        "runtime/terrain-handoff/world_snapshot.h",
+        "tools/compare-live-terrain-queue.py",
+        "tools/live_terrain_handoff.py",
+        "tools/verify-live-terrain-world.cpp"
+      ],
+      "tests": [
+        "tests/test-native-player-launcher.py",
+        "tests/live-terrain-plan-test.cpp",
+        "tests/world-continuous-channel-test.cpp"
+      ],
+      "validation_dependencies": [
+        "apps/qt-shell/resident_world_session.cpp",
+        "apps/world-scene/live_terrain_assembly.cpp",
+        "apps/world-scene/live_terrain_plan.cpp",
+        "apps/world-scene/live_terrain_world.cpp",
+        "compat/legacy/world_continuous.cpp",
+        "protocols/include/mnm/world_terrain_draws_v1.h",
+        "protocols/include/mnm/world_terrain_queue_v1.h",
+        "reconstruction/rendering/sprite_queue.cpp",
+        "runtime/engine-cadence/observer.c",
+        "runtime/scene/world_terrain_reference.h",
+        "runtime/terrain-handoff/observer.c",
+        "runtime/terrain-handoff/world_layout_shadow.h",
+        "runtime/terrain-handoff/world_plan.h",
+        "tests/live-terrain-plan-test.cpp",
+        "tests/world-continuous-channel-test.cpp",
+        "tools/engine_cadence.py",
+        "tools/menu-game-runner.py",
+        "tools/run-native-game.py",
+        "tools/run-native-owned.py"
+      ],
+      "evidence": [
+        "WQR1.ready-mixed-order-m1-20261203"
+      ],
+      "remaining_gaps": [
+        "Compatibility terrain arguments and rows, visibility and game-side writes remain in the original owner.",
+        "The native order adds no wait. Existing cached terrain plan pickup can still block the engine thread.",
+        "The busier live fixture timed out after Load with six ready orders in 248 profiled Worlds.",
+        "Whole-live same-input World and HUD pixels and sustained default qualification remain open."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -215834,14 +215901,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-75bf82688eaff67b22b4effcb3d0509a291e76e0eabfd0db329ffb2d457cd4b6.json",
-    "sha256": "75bf82688eaff67b22b4effcb3d0509a291e76e0eabfd0db329ffb2d457cd4b6"
+    "path": "research/runtime/coverage/evidence-dependencies-50850b626f99f59a646bd4c770eb581bd7c18c0e454a098c8d9d7c031270690d.json",
+    "sha256": "50850b626f99f59a646bd4c770eb581bd7c18c0e454a098c8d9d7c031270690d"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-5c2364298abefdce9d1c618912316d98936f03518f0762f0d640217b2d887aab.json",
-    "sha256": "5c2364298abefdce9d1c618912316d98936f03518f0762f0d640217b2d887aab"
+    "path": "research/runtime/coverage/source-index-2093df954046d89ad3cc0a71a7b550e1413679e0f57b3003368f060eda2474a9.json",
+    "sha256": "2093df954046d89ad3cc0a71a7b550e1413679e0f57b3003368f060eda2474a9"
   },
   "dispatch_tables": [
     {
@@ -513502,6 +513569,25 @@
       ],
       "build": "nocd-40209ca7",
       "original_hash_pointer": "/original_sha256"
+    },
+    {
+      "id": "WQR1.ready-mixed-order-m1-20261203",
+      "kind": "live_observation",
+      "record": "research/runtime/world-ready-order-m1-20261203.json",
+      "scope": "Reuse a qualified native mixed permutation only after exact live insertion-order depth matching in a complete cached view-zero plan. Preserve current raw rows, picks, visibility and draw side effects at original sites and import the resident output before HUD. Compare the resident routes in retained Forest runs on Apple M1 OpenGL.",
+      "sha256": "68d0676a574e047a43b5703ca73980f0bb0b28112def6d1f2a3d3052084212b2",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -547607,6 +547693,24 @@
         "tools/menu-game-runner.py",
         "tools/engine_cadence.py",
         "tools/drawing_engine_windows.py"
+      ]
+    },
+    {
+      "id": "SCENE.forest-ready-order-m1-20261203",
+      "scope": "Reuse a qualified native mixed permutation only after exact live insertion-order depth matching in a complete cached view-zero plan. Preserve current raw rows, picks, visibility and draw side effects at original sites and import the resident output before HUD. Compare the resident routes in retained Forest runs on Apple M1 OpenGL.",
+      "level": "live_observation",
+      "behaviors": [
+        "NP.world-terrain-ready-mixed-order"
+      ],
+      "evidence": [
+        "WQR1.ready-mixed-order-m1-20261203"
+      ],
+      "tests": [
+        "tools/run-native-game.py",
+        "tools/run-native-owned.py",
+        "tools/menu-game-runner.py",
+        "tools/engine_cadence.py",
+        "tools/compare-live-terrain-queue.py"
       ]
     }
   ],

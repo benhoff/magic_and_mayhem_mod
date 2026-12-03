@@ -540,6 +540,36 @@ that World. The existing import preserves the position of legacy draws and
 later HUD commands. The resident report counts forwarded Worlds and draws.
 [Forward assembly contract](../../research/formats/world-terrain-queue-v1.md#forward-mixed-terrain-placements)
 
+#### Reuse a ready mixed order
+
+```sh
+MNM_LIVE_TERRAIN_QUEUE=auto-ready MNM_NATIVE_TERRAIN_ASSEMBLY=1 \
+MNM_NATIVE_TERRAIN_PLAN_WAIT=insertion MNM_NATIVE_TERRAIN_DRAW_BYPASS=1 \
+./run-native.sh --world-delivery independent
+```
+
+After a full comparison for the map revision, the worker can publish the
+mixed permutation for reuse. The original owner checks the ready reply
+against the current insertion-order depth keys, with the full ordered vector
+used to preserve equal-depth ties. A match skips the original sort and the
+new per-visit layout and flag witness. The owner copies the current complete
+rows into that order. Picking, compatibility row construction, visibility
+and draw-time writes still run at the original sites, and the resident import
+still precedes HUD.
+
+A different key, incomplete plan or unavailable lease keeps the original
+sort for that World. A key mismatch requests a fresh qualified observation
+on a later World. Switching modes is opt-in at launch. This mode adds no
+sort-reply wait. Cached terrain plan pickup retains its existing timing
+policy.
+
+Use `MNM_LIVE_TERRAIN_QUEUE_PROFILE=1` and
+`python3 tools/compare-live-terrain-queue.py --world-phases SHIPPING FORWARD READY`
+to compare the same observed advancing workloads. It records elapsed
+traversal, plan pickup, original sort and visibility. The cadence trace
+supplies the full World and pacer boundaries.
+[Reply and commit contract](../../research/formats/world-terrain-queue-v1.md#reuse-a-ready-mixed-order)
+
 #### Bypass the ordinary terrain producer callback
 
 ```sh

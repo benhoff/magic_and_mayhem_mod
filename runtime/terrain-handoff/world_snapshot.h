@@ -20,6 +20,7 @@ typedef struct WorldSnapshot {
     u32 receiver, map_bytes, light_bytes, light_serial, row_count, body_count;
     u32 frame_count, sprite_table, sprite_base, traversing, refused;
     u32 capture, plan_count, native_count, shadow_turn, shadow_tick, definitions;
+    int shadow_reuse_only;
     PendingWorldPlan pending_plan;
 } WorldSnapshot;
 
@@ -29,6 +30,8 @@ static void queue_profile_begin(u32,u32);
 static int queue_profile_scene_begin(u32);
 static void queue_profile_scene_end(int,u32);
 static void queue_profile_consume(u32);
+static int queue_profile_phase_begin(u32,u32[2]);
+static void queue_profile_phase_end(int,const u32[2],u32);
 static void world_layout_begin(const WorldSnapshot*);
 static int world_shadow_enabled(void);
 static int world_shadow_can_assemble(void);
@@ -76,6 +79,13 @@ static void world_pick(u8* pick,u32 receiver) {
     put(pick+8,word((void*)0x6cbb64));
     put(pick+12,word((void*)0x6c3750));
     put(pick+16,word((void*)(receiver+0x1ed)));
+}
+
+static void world_receive_plan(WorldSnapshot* frame) {
+    u32 start[2];
+    const int timed=queue_profile_phase_begin(frame->receiver+WORLD_QUEUE,start);
+    world_plan_receive(frame);
+    queue_profile_phase_end(timed,start,MNM_WQA_PROFILE_PLAN_PICKUP);
 }
 
 static void world_begin(u32 receiver,u32 viewport,u32 view) {
@@ -201,7 +211,7 @@ static void world_begin(u32 receiver,u32 viewport,u32 view) {
         world_plan_submit(&world_snapshot,reference,light,tick,arm);
         if (world_shadow_forward() && world_plan_turn!=previous_turn)
             world_shadow_begin(&g,receiver,viewport,tick,bag,frame_count,table,images,light);
-        if (!world_plan_wait_at_insertion) world_plan_receive(&world_snapshot);
+        if (!world_plan_wait_at_insertion) world_receive_plan(&world_snapshot);
     }
 }
 
@@ -211,13 +221,16 @@ static u32 world_traverse(void* receiver,void* viewport,u32 original,u32 view) {
     const u32 scene_bytes=live_scene_publish((u32)receiver,(u32)viewport,view);
     queue_profile_scene_end(profile_scene,scene_bytes);
     world_begin((u32)receiver,(u32)viewport,view);
+    u32 start[2];
+    const int timed=queue_profile_phase_begin((u32)receiver+WORLD_QUEUE,start);
     SetLastError(incoming);
     const u32 result=((Call1)original)(receiver,(u32)viewport);
     const u32 outgoing=GetLastError();
+    queue_profile_phase_end(timed,start,MNM_WQA_PROFILE_TRAVERSAL);
     WorldSnapshot* frame=&world_snapshot;
     if ((frame->packet || frame->shadow_turn) && frame->receiver==(u32)receiver && GetCurrentThreadId()==owner) {
         frame->traversing=0;
-        if (frame->shadow_turn) {
+        if (frame->shadow_turn && !frame->shadow_reuse_only) {
             Grid g;
             if (grid(&g) && same_grid(&g,&frame->grid)) world_shadow_flags(frame);
             else frame->refused=1;
@@ -254,7 +267,7 @@ static u32 __attribute__((thiscall)) world_body(void* queue,u32 sprite,u32 x,u32
     WorldSnapshot* frame=&world_snapshot;
     const int admitted=frame->packet && frame->traversing && kind==33 &&
                        (u32)queue==frame->receiver+WORLD_QUEUE && GetCurrentThreadId()==owner;
-    if (admitted && frame->pending_plan.turn) world_plan_receive(frame);
+    if (admitted && frame->pending_plan.turn) world_receive_plan(frame);
     const int observe=admitted && frame->capture && !frame->refused;
     const u32 slot=observe?word((u8*)queue+8):0;
     u32 result;
@@ -377,10 +390,12 @@ static u32 __attribute__((thiscall)) world_sort(void* queue) {
     if (!frame->capture) {
         u32 base,count;
         const u32 start=frame->shadow_turn?queue_cpu_time():0;
-        const int requested=frame->shadow_turn && world_queue((u32)queue,&base,&count) &&
-            world_shadow_before_sort(frame,base,count);
-        const int bypassed=requested && !world_shadow_forward() && world_shadow_commit_sort(frame,base,count);
-        if (requested) world_shadow_drop(frame);
+        const int observed=frame->shadow_turn && world_queue((u32)queue,&base,&count);
+        const int reused=observed && world_shadow_reuse_order(frame,base,count);
+        const int requested=reused || (observed && world_shadow_before_sort(frame,base,count));
+        const int bypassed=reused ||
+            (requested && !world_shadow_forward() && world_shadow_commit_sort(frame,base,count));
+        if (requested && !reused) world_shadow_drop(frame);
         if (start) {
             const u32 done=queue_cpu_time();
             if (done) queue_add(MNM_WQ_CPU_100NS,done-start);
@@ -486,11 +501,11 @@ static int world_install(const char* path) {
     /* The one-way route has no request or candidate to reconcile at append. */
     const int auto_shadow=(world_asset_mode && world_shadow_enabled()) || world_shadow_can_assemble();
     const int profile_only=queue_profile && !auto_shadow;
-    const u32 skipped=(world_asset_mode?((1u<<5)|(1u<<6)):0)|(profile_only?1u<<7:0);
+    const u32 skipped=world_asset_mode?((1u<<5)|(1u<<6)):0;
     const u32 count=sizeof(calls)/sizeof(calls[0])-
         (auto_shadow?0:profile_only?2:world_asset_mode?7:layout?0:assembly?2:5);
     u32 consumer=0x5002a0;
-    if (world_draws_assembled && (auto_shadow || profile_only)) {
+    if (auto_shadow || profile_only) {
         void* cadence=GetModuleHandleA("MnmEngineCadence.dll");
         u32 (*entry)(void)=cadence?(u32(*)(void))GetProcAddress(cadence,"EngineCadenceQueueEntryV1"):0;
         const u32 observed=entry?entry():0;

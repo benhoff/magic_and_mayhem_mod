@@ -53,6 +53,15 @@ static void queue_profile_scene_end(int started,u32 bytes) {
     queue_profile_scene_timed=1;
 }
 
+static int queue_profile_phase_begin(u32 queue,u32 start[2]) {
+    return queue_profile_owner==queue && GetCurrentThreadId()==owner && QueryPerformanceCounter(start);
+}
+
+static void queue_profile_phase_end(int timed,const u32 start[2],u32 lane) {
+    u32 end[2];
+    if (timed && QueryPerformanceCounter(end)) queue_profile_next()[lane]=end[0]-start[0];
+}
+
 static void queue_profile_begin(u32 receiver,u32 tick) {
     queue_profile_owner=0;
     if (!queue_profile) return;
@@ -62,6 +71,9 @@ static void queue_profile_begin(u32 receiver,u32 tick) {
     }
     u32* sample=queue_profile_next();
     if (!queue_profile_scene_timed) return;
+    sample[MNM_WQA_PROFILE_TRAVERSAL]=0;
+    sample[MNM_WQA_PROFILE_PLAN_PICKUP]=0;
+    sample[MNM_WQA_PROFILE_VISIBILITY]=0;
     sample[9]=queue_profile_scene_clock[0];
     sample[10]=queue_profile_scene_clock[1];
     sample[19]=queue_profile_scene_ticks;

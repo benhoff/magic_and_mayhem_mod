@@ -40,7 +40,8 @@ static int world_open_queue(const char* path) {
     const u32 mode=word(queue_channel+MNM_WQ_MODE);
     if (!same(queue_channel,(const u8*)MNM_WQ_MAGIC,8) || word(queue_channel+8)!=MNM_WQ_BYTES ||
         (mode!=MNM_WQ_SHADOW && mode!=MNM_WQ_SORT && mode!=MNM_WQA_AUTO &&
-         mode!=MNM_WQA_AUTO_SORT && mode!=MNM_WQA_AUTO_ASSEMBLE && mode!=MNM_WQA_AUTO_FORWARD) || queue_read(MNM_WQ_STATE)!=MNM_WQ_IDLE ||
+         mode!=MNM_WQA_AUTO_SORT && mode!=MNM_WQA_AUTO_ASSEMBLE && mode!=MNM_WQA_AUTO_FORWARD &&
+         mode!=MNM_WQA_AUTO_READY) || queue_read(MNM_WQ_STATE)!=MNM_WQ_IDLE ||
         queue_read(MNM_WQ_TURN)) {
         world_close_queue();
         return 0;
@@ -58,7 +59,7 @@ static u32 queue_cpu_time(void) {
 }
 
 /* Stage only local raw rows. The reply cannot supply any of their lanes. */
-static int queue_stage_permutation(u32 base,u32 count) {
+static int queue_stage_permutation(u32 base,u32 count,const u8* expected_depths) {
     zero(queue_seen,count);
     int previous=0;
     for (u32 i=0;i<count;++i) {
@@ -66,7 +67,7 @@ static int queue_stage_permutation(u32 base,u32 count) {
         if (slot>=count || queue_seen[slot]) return 0;
         const u8* row=(const u8*)(base+slot*MNM_WT_QUEUE_ROW);
         const int key=(int)word(row);
-        if (i && previous>key) return 0;
+        if ((i && previous>key) || (expected_depths && word(row)!=word(expected_depths+slot*4))) return 0;
         previous=key;
         queue_seen[slot]=1;
         copy(queue_candidate+i*MNM_WT_QUEUE_ROW,row,MNM_WT_QUEUE_ROW);
@@ -133,7 +134,7 @@ static int queue_prepare(const WorldSnapshot* frame,const u8* before,u32 base,u3
             world_queue(frame->receiver+WORLD_QUEUE,&current_base,&current_count) &&
             current_base==base && current_count==count) {
             queue_add(MNM_WQ_TRAFFIC,count*4);
-            admitted=queue_stage_permutation(base,count);
+            admitted=queue_stage_permutation(base,count,0);
         }
         queue_write(MNM_WQ_STATE,MNM_WQ_IDLE);
     } else {

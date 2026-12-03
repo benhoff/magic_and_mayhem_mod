@@ -39892,3 +39892,66 @@ proposal that matches PE32 and is saved by the original selector.
 Stock-performance qualification and installation of a resumed
 ordinary winner remain open. The worker stays opt-in.
 [Controlled live scope and timing](owner-task6-composed-loop.md#initial-count-grant-and-live-candidate-completion)
+
+## Ready mixed World ordering on Apple M1
+
+The opt-in resident `auto-ready` route can apply a native permutation from
+an earlier qualified World. The adapter checks the current complete plan,
+map generation and revision, art, light, and exact depth key at every live
+insertion slot before copying current raw rows into that order. Equal
+depths keep the recovered original permutation. A miss uses the original
+sort and allows a fresh native observation. Picking, original visibility,
+draw history, clipping, and workspace writes keep their call sites.
+The complete queue still reaches the resident World import before HUD.
+
+All four measured runs loaded the same Forest save, completed Save/Load,
+and reached original Quit with balanced resident imports on Apple M1
+(G13G B1) OpenGL. The common timing window contains 56 advancing updates
+at ticks 248–303 with the 50 ms polling pacer. PE32 CPU covers the accepted
+update entry through its following pacer entry. Native CPU sums Qt and the
+terrain worker per update across the matched resident imports. The resident
+source bytes cover each complete session. Guest queue bytes cover only the
+matched window and exclude the worker's ready reply.
+
+| Route | PE32 CPU before pacer (ms) | Native CPU (ms) | To pacer median / p95 (ms) | Inside pacer median / p95 (ms) | Whole median / p95 (ms) | Resident source bytes per World | Mean guest queue bytes per World |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Shipping native one-way | 5.89 | 28.36 | 13.23 / 17.76 | 36.72 / 38.20 | 49.95 / 49.96 | 186,859 | 0 |
+| Forward draw bypass | 6.07 | 36.36 | 17.04 / 24.24 | 32.92 / 35.98 | 49.96 / 49.96 | 93,306 | 77,157 |
+| Ready order and draw bypass | 7.14 | 22.36 | 15.76 / 21.65 | 34.18 / 35.91 | 49.95 / 49.96 | 100,485 | 8,522 |
+| Shipping native one-way after ready order | 8.04 | 29.64 | 14.36 / 24.53 | 35.59 / 37.29 | 49.95 / 49.97 | 186,674 | 0 |
+
+All 56 timing-window fingerprints agree. The ready route bypassed 44 sorts
+in that window, all with mixed equal-depth ties, and 356 in 375 completed
+Worlds. The median guest queue payload fell from 77,140 to 284 bytes.
+The median elapsed phase through consumer entry was 0.36 ms for shipping,
+3.46 ms for forwarding and 2.57 ms for ready order. Median terrain plan
+pickup was 2.12 and 1.09 ms on the two forward routes. It is included in
+their traversal span. The original sort median was 0.07 ms on shipping and
+forwarding. Ready order adds no sort-reply wait. The two shipping runs
+straddle the ready route at p95 and both reach the pacer sooner at the
+median. The remaining pickup time and variable tail keep the route opt-in.
+
+A separate ready-order run completed 476 imports with 420 bypassed
+sorts and a pan across 15 camera positions. A concurrent game workload
+excludes that run from the timing comparison.
+
+A private Forest run recorded a committed original terrain reset at tick
+239 with 13 changed cells. The terrain worker then stopped after 110
+ready-order commits. No further oracle replies were used and the session
+verified 466 imports through normal Quit.
+
+The fresh actor fixture supplied up to 481 nonterrain rows in a profiled
+World. Ready ordering applied on six of 248 profiled Worlds. The Save/Load
+harness expired after the original Load, so this run supplies neither
+normal completion nor a busier-workload timing pair.
+
+The current verifier replayed eight retained actor-rich Worlds, including the
+pan captures. It matched the full mixed queue through consumer entry, all
+eight ground picks, 58 hidden rows and seven visibility owner writes.
+The focused hardware fixture matched 480,000 World pixels and 480,000
+post-HUD pixels with two independent resident targets for the original
+and compact draw packets. Whole-live pixel comparison for ready ordering
+and removal of PE32 compatibility row construction remain open.
+
+[Hardware observations](world-ready-order-m1-20261203.json) ·
+[Raw timing, runtime and test inputs](world-ready-order-m1-20261203-inputs.bin)

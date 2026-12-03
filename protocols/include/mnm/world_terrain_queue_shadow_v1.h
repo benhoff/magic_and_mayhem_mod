@@ -15,6 +15,7 @@
 #define MNM_WQA_AUTO_SORT 4u
 #define MNM_WQA_AUTO_ASSEMBLE 5u
 #define MNM_WQA_AUTO_FORWARD 6u
+#define MNM_WQA_AUTO_READY 7u
 #define MNM_WQA_INPUT 5u
 #define MNM_WQA_COMPLETE 6u
 #define MNM_WQA_DROP 7u
@@ -25,6 +26,18 @@
 #define MNM_WQA_OBSERVATION_BYTES 120u
 #define MNM_WQA_PLAN_TURN 124u
 #define MNM_WQA_FORWARD_INPUT 10u
+#define MNM_WQA_REUSED 11u
+
+/* READY can reuse an earlier qualified forward reply. Its depth vector and
+ * identity occupy a reserved tail of the request area. Both arrays are
+ * written only by the worker while it owns FORWARD_INPUT and become
+ * immutable before IDLE. The next owner can read them while holding INPUT.
+ * Keys are stored in original insertion order, including exact tie inputs. */
+#define MNM_WQA_READY_DEPTH (MNM_WQ_REPLY_DATA-4u*MNM_WT_MAX_QUEUE)
+#define MNM_WQA_READY_ART (MNM_WQA_READY_DEPTH-4u)
+#define MNM_WQA_READY_REVISION (MNM_WQA_READY_ART-4u)
+#define MNM_WQA_READY_GENERATION (MNM_WQA_READY_REVISION-4u)
+#define MNM_WQA_READY_REQUEST_LIMIT (MNM_WQA_READY_GENERATION-MNM_WQ_DATA)
 
 /* Forward layout has the same pick, flags and visit payload. The full
  * pre-sort witness belongs to qualification. There is no sorter reply. */
@@ -63,8 +76,13 @@
  * bypassed), nonterrain rows, and adjacent equal-key terrain/legacy pairs
  * at sort return, before original visibility mutates the row kinds. */
 #define MNM_WQA_PROFILE_WIRE "MNM_LIVE_TERRAIN_QUEUE_PROFILE_CHANNEL"
-#define MNM_WQA_PROFILE_MAGIC "MNMWQP03"
-#define MNM_WQA_PROFILE_ROW_BYTES 84u
+#define MNM_WQA_PROFILE_MAGIC "MNMWQP04"
+#define MNM_WQA_PROFILE_ROW_BYTES 96u
+/* V3 appends scene publication timing and bytes. V4 appends three elapsed
+ * QPC spans. Plan pickup can be inside the original traversal span. */
+#define MNM_WQA_PROFILE_TRAVERSAL 21u
+#define MNM_WQA_PROFILE_PLAN_PICKUP 22u
+#define MNM_WQA_PROFILE_VISIBILITY 23u
 #define MNM_WQA_PROFILE_LIMIT 8192u
 #define MNM_WQA_PROFILE_COMMITTED 1u
 #define MNM_WQA_PROFILE_REQUESTED 2u

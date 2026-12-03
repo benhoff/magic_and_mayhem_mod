@@ -444,9 +444,40 @@ interleaved actor and effect work. Removing those calls needs a separate
 ownership change.
 
 
+## Reuse a ready mixed order
+
+Mode 7 uses the forward queue channel and the same full original
+qualification. The worker publishes a complete permutation and its exact
+signed depth vector in original insertion order while it holds the lease.
+Depths and the map generation, revision and terrain art stamp occupy a
+reserved tail of the request area. Slot indices occupy the existing reply
+area. The commit stamp precedes release to idle. Variable-size requests
+stay below the reserved reply data.
+
+A later view-zero World can borrow this reply while it holds the input
+lease, before it publishes a suffix. The adapter requires a complete current
+terrain plan, the current qualified map generation and revision, art, tick
+and light identity, and the same row count. It stages the current local raw
+rows while comparing every exact input key in its submission slot. The
+permutation must contain each slot once in ascending signed depth order.
+The complete insertion-order key sequence determines the original
+quicksort's tie permutation. Raw pointers, row payloads and the tail
+lane always come from the current local queue.
+
+The only store to the compatibility queue is the complete staged
+permutation. The owner then releases the turn with the reused state. It
+runs the original visibility and consumer with the current rows, and the
+existing resident source and world acknowledgement contracts still apply.
+The owner checks an already available reply with a single attempt. When
+the check fails it runs the original sort and permits a fresh observation
+on a later World. An exact key hit skips that frame's legacy layout
+packet and flag witness. Full qualification compares original consumer entry. Refresh checks
+committed terrain, visit layout, flag writes and ground pick. There is no extra worker wait before sort, and no changes to
+the existing terrain plan pickup policy.
+
 ## Ordinary terrain draw bypass
 
-`MNM_NATIVE_TERRAIN_DRAW_BYPASS=1` admits the resident `auto-forward` route.
+`MNM_NATIVE_TERRAIN_DRAW_BYPASS=1` admits the resident `auto-forward` and `auto-ready` routes.
 The private PE32 splice verifies the six-byte indirect CALL at `0x005003c3`
 and the ten-byte continuation at `0x005003c9`. It reconstructs the exact
 five-argument cdecl entry frame with the original return address. It
