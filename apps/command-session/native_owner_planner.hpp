@@ -29,7 +29,7 @@ struct NativeOwnerTaskExecution {
   const model::OwnerSourceGroupResult &result;
 };
 struct NativeOwnerTaskVisit {
-  bool cleanup = false, execute = false, continuing = false;
+  bool cleanup = false, execute = false, continuing = false, plan = false;
   int *budget = nullptr;
   const NativeOwnerTaskVerifier *verifier = nullptr;
 };

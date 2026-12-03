@@ -25,6 +25,10 @@ SOURCES = (
     'reconstruction/creature-ai/owner_planner.cpp',
     'reconstruction/creature-ai/owner_task_probe.cpp',
     'reconstruction/creature-ai/owner_task_lifecycle.cpp',
+    'reconstruction/creature-ai/owner_task_lifecycle.hpp',
+    'reconstruction/creature-ai/owner_brain_driver.cpp', 'reconstruction/creature-ai/owner_brain_driver.hpp',
+    'reconstruction/creature-ai/owner_campaign_summon.cpp', 'reconstruction/creature-ai/owner_campaign_summon.hpp',
+    'apps/command-session/native_wizard_state.hpp', 'apps/command-session/native_owner_planner.hpp',
     'tests/native-wizard-encounter-test.cpp', 'tests/native-owner-skirmish-test.cpp',
     'tests/test-kind6-journey.py', 'tools/kind6_journey.py', 'tools/test-combined-planner.py',
 )
@@ -69,6 +73,9 @@ def main():
         run('build', 'cmake', '--build', build, '-j2', '--target', 'native-encounter',
             'native-wizard-encounter-test', 'native-owner-skirmish-test')
         run('lineage_controls', 'python3', '-B', ROOT / 'tests/test-kind6-journey.py')
+        lifecycle = json.loads(run('mixed_lifecycle', build / 'native-wizard-encounter-test',
+                                   install, '--mixed-lifecycle'))
+        report['mixed_lifecycle'] = lifecycle
         run('wizard_regression', build / 'native-wizard-encounter-test', install, out / 'wizard', seconds=420)
         run('owner_regression', build / 'native-owner-skirmish-test', install, out / 'owner', seconds=420)
         cli = build / 'native-encounter'
@@ -79,13 +86,13 @@ def main():
         first = json.loads(run('combined_halfway', *start, 128, halfway))
         restored = json.loads(run('combined_resumed', cli, 'resume', halfway, 32, resumed))
         full = json.loads(run('combined_continuous', *start, 160, continuous))
-        actor = full['owner_planner']['actor']
         report['continuous_equals_resumed'] = full == restored and resumed.read_bytes() == continuous.read_bytes()
         report['snapshot_sha256'] = sha256(continuous.read_bytes()).hexdigest()
         report['ordinary_task_and_spell_delivery'] = (
-            full['owner_planner']['kind6_active'] and full['owner_planner']['next_serial'] > 1
-            and first['owner_planner']['kind6_active']
-            and first['actors'][actor]['position'] != full['actors'][actor]['position']
+            lifecycle['success'] and lifecycle['movement_serial'] != lifecycle['summon_serial']
+            and lifecycle['summon_retired'] and lifecycle['pending_restore']
+            and lifecycle['completion_restore'] and first['owner_planner']['shared_scheduler']
+            and full['owner_planner']['shared_scheduler'] and full['owner_planner']['kind6_active']
             and full['wizard']['summons'] > 0 and full['wizard']['impacts'] > 0)
         report['original_unchanged'] = run('original_after', original, 'verify') == before
         report['sources_stable'] = fingerprints(sources) == sources
@@ -93,6 +100,14 @@ def main():
             'ordinary_task_and_spell_delivery', 'original_unchanged', 'sources_stable'))
         if report['success']:
             report['claims'] = declaration['claims']
+            report['artifacts'] = {}
+            for artifact in (cli, build / 'native-wizard-encounter-test',
+                             build / 'native-owner-skirmish-test', halfway):
+                record = args.report.with_name(args.report.stem + '-' + artifact.stem + '.bin')
+                payload = artifact.read_bytes()
+                report['artifacts'][artifact.name] = dict(
+                    record=record.as_posix(), bytes=len(payload),
+                    sha256=write_report(ROOT, record, payload))
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         report['error'] = str(error)
         raise

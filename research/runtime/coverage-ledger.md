@@ -40058,3 +40058,14 @@ launches loaded the same verified checkpoint and retired normally.
 
 [Guarded pacing comparisons and limits](one-way-ready-terrain-plan-guarded-m1-20261203.json) ·
 [Guarded pacing raw observations](one-way-ready-terrain-plan-guarded-m1-20261203-inputs.bin)
+
+### Shared native ordinary and summon lifecycle
+
+`NP.native-mixed-task-lifecycle` schedules the combined encounter through
+one recovered count-mode driver with a shared serial sequence. The mixed
+bank admits kind 6 for the ordinary singleton and kind 15 for wizard
+sources. The native proof follows a kind 6 serial through movement and a
+different kind 15 serial through summon delivery and retirement. It
+compares checkpoints in pending planning and completed execution phases.
+Campaign-wide factory bindings and original live replacement remain open.
+[Native lifecycle and reproduction](owner-task6-composed-loop.md#shared-native-task-lifecycle)

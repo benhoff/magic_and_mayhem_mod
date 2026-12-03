@@ -1,13 +1,124 @@
 #include "../apps/command-session/native_geometry.hpp"
 #include "../apps/native-encounter/encounter.hpp"
 #include "../game/persistence/snapshot.hpp"
+#include <algorithm>
 #include <fstream>
 #include <iostream>
 #include <set>
 namespace cs = mnm::command_session;
 namespace en = mnm::encounter;
 namespace game = mnm::game;
+namespace {
+int mixedTaskLifecycle(const std::filesystem::path &install) {
+  auto p = en::decodeInputs(en::loadInputs(install, {0, 0, 32, 32}, 10));
+  en::enableRegionalNavigation(p);
+  const unsigned seed = 31;
+  en::enableOwnerPlanner(p, install / "AI/Brain.dat", seed);
+  auto check = [](bool condition, const char *reason) {
+    if (!condition)
+      throw std::runtime_error(reason);
+  };
+  auto reject = [&](auto action) {
+    bool failed = false;
+    try {
+      action();
+    } catch (const std::invalid_argument &) {
+      failed = true;
+    }
+    check(failed, "invalid mixed continuation was accepted");
+  };
+  check(cs::encode(p.initial).at(4) == 21, "mixed CMD1 version");
+  reject([&] { (void)cs::encode(p.initial, 20); });
+  auto bad = p.initial;
+  bad.native.wizards->mixed->pendingRoots = {99};
+  reject([&] { (void)cs::encode(bad); });
+
+  auto session = en::create(p, seed);
+  auto previous = cs::decode(session.world().state().systems);
+  auto verifyResume = [&](const game::State &state) {
+    game::World world(0);
+    world.restore(game::decodeSnapshot(game::encodeSnapshot(state)));
+    game::CreatureRuleSession resumed(std::move(world), en::runtime(p));
+    auto expected = session;
+    expected.step({});
+    resumed.step({});
+    check(game::encodeSnapshot(expected.world().state()) ==
+              game::encodeSnapshot(resumed.world().state()),
+          "mixed task checkpoint diverged");
+  };
+  auto legacy = p;
+  legacy.initial.native.wizards->mixed.reset();
+  auto legacySession = en::create(legacy, seed);
+  legacySession.step({});
+  game::World oldWorld(0);
+  oldWorld.restore(game::decodeSnapshot(game::encodeSnapshot(legacySession.world().state())));
+  game::CreatureRuleSession oldResume(std::move(oldWorld), en::runtime(p));
+  legacySession.step({});
+  oldResume.step({});
+  check(oldResume.world().state().systems.at(4) == 20 &&
+            game::encodeSnapshot(oldResume.world().state()) ==
+                game::encodeSnapshot(legacySession.world().state()),
+        "v20 combined checkpoint changed scheduling mode");
+
+  unsigned movementSerial = 0, summonSerial = 0;
+  bool pendingRestore = false, completionRestore = false, summonRetired = false;
+  for (unsigned frame = 1; frame <= 192; ++frame) {
+    session.step({});
+    const auto &state = session.world().state();
+    const auto c = cs::decode(state.systems);
+    const auto &planner = *c.native.ownerPlanner;
+    const auto &wizard = *c.native.wizards;
+    check(cs::encode(c) == state.systems, "mixed checkpoint roundtrip");
+    check(wizard.mixed->driver.clock == int(frame), "mixed driver tick drift");
+    std::set<unsigned> active;
+    if (planner.activeSerial)
+      active.insert(planner.activeSerial);
+    for (const auto &source : wizard.controllers)
+      if (source.active)
+        check(active.insert(source.active->serial).second, "mixed serial collision");
+
+    const auto oldSerial = previous.native.ownerPlanner->activeSerial;
+    if (oldSerial && oldSerial == planner.activeSerial &&
+        !(previous.world.creatures[planner.actor].ai.position ==
+          c.world.creatures[planner.actor].ai.position))
+      movementSerial = oldSerial;
+    if (!pendingRestore && wizard.mixed->driver.current) {
+      verifyResume(state);
+      pendingRestore = true;
+    }
+    if (wizard.summons > previous.native.wizards->summons) {
+      const auto completed = std::find_if(wizard.controllers.begin(), wizard.controllers.end(),
+          [](const auto &source) {
+            return source.active && source.active->spell == 17 &&
+                   source.active->issued && source.executionComplete;
+          });
+      check(completed != wizard.controllers.end(), "birth has no completed kind 15 task");
+      if (!summonSerial)
+        summonSerial = completed->active->serial;
+      if (!completionRestore) {
+        verifyResume(state);
+        completionRestore = true;
+      }
+    }
+    if (summonSerial && !active.count(summonSerial))
+      summonRetired = true;
+    previous = c;
+  }
+  check(movementSerial != 0, "mixed kind 6 movement witness missing");
+  check(summonSerial && movementSerial != summonSerial && summonRetired,
+        "mixed kind 15 installation or retirement witness missing");
+  check(pendingRestore, "mixed budget continuation witness missing");
+  check(completionRestore, "mixed summon completion checkpoint missing");
+  std::cout << "{\"success\":true,\"movement_serial\":" << movementSerial
+            << ",\"summon_serial\":" << summonSerial
+            << ",\"summon_retired\":true,\"pending_restore\":true,"
+               "\"completion_restore\":true,\"legacy_restore\":true}\n";
+  return 0;
+}
+} // namespace
 int main(int argc, char **argv) try {
+  if (argc == 3 && std::string(argv[2]) == "--mixed-lifecycle")
+    return mixedTaskLifecycle(argv[1]);
   if (argc != 3) throw std::runtime_error("INSTALL NEW_OUTPUT");
   const std::filesystem::path output = argv[2];
   if (!std::filesystem::create_directories(output)) throw std::runtime_error("output exists");

@@ -24,6 +24,22 @@ void validateNativeWizards(const Continuation &c) {
              c.world.creatures[planner.actor].ai.kind == 1,
          "combined owner planner requires an ordinary singleton");
   }
+  if (s.mixed) {
+    need(c.native.ownerPlanner && c.native.ownerPlanner->grouped &&
+             c.native.ownerPlanner->grouped->scheduler,
+         "mixed planner needs a scheduled ordinary source");
+    model::validateOwnerBrainDriver(s.mixed->driver);
+    const auto &driver = s.mixed->driver;
+    const auto &pending = s.mixed->pendingRoots;
+    need(driver.clock == int(s.tick) && (driver.phase == 0 || driver.phase == MNM_OWNER_QUEUE_ROOT) &&
+             (!driver.current || (!pending.empty() && pending.back() == *driver.current)) &&
+             pending.size() <= s.controllers.size() + 1 &&
+             std::set<unsigned>(pending.begin(), pending.end()).size() == pending.size(),
+         "mixed planner source continuation");
+    for (auto serial : driver.execution)
+      need(serial && serial < c.native.ownerPlanner->nextSerial,
+           "mixed planner execution serial");
+  }
   need(s.spells.size() == 104 && s.admission.spells.size() == 104 &&
            s.admission.resource.size() == n &&
            s.admission.direction.size() == n &&
@@ -66,16 +82,24 @@ void validateNativeWizards(const Continuation &c) {
              s.admission.resource[v.actor] <= v.maximumMana * 256u &&
              v.cursor <= n && v.nextThink <= INT32_MAX,
          "native wizard actor/mana identity");
-    model::validateOwnerTaskSelection(v.selection, 4);
+    model::validateOwnerTaskSelection(v.selection,
+                                      s.mixed ? unsigned(MixedEvaluatorCount) : 4u);
+    need(!v.executionComplete || (s.mixed && v.active), "wizard completion identity");
+    if (s.mixed)
+      need(v.selection.selected != int(MixedHostile), "mixed wizard evaluator selection");
     auto plan = [&](const auto &p, bool active) {
       if (!p)
         return;
       need((p->spell == 17 || p->spell == 41 || p->spell == 73) &&
                v.learned[p->spell] && p->target < n && cell(p->stand) && cell(p->aim) &&
-               std::isfinite(p->score) && p->score >= -1 && p->score <= 1,
+               std::isfinite(p->score) && p->score >= -1 && p->score <= 1 &&
+               p->summonWait >= 0 && p->summonWait < INT32_MAX &&
+               ((s.mixed && p->spell == 17) || !p->summonWait),
            "native wizard plan admission");
       if (active)
-        need(p->serial && p->serial < s.nextSerial &&
+        need(p->serial &&
+                 p->serial < (s.mixed ? c.native.ownerPlanner->nextSerial : s.nextSerial) &&
+                 (!s.mixed || p->serial != c.native.ownerPlanner->activeSerial) &&
                  serials.insert(p->serial).second && p->started <= s.tick &&
                  p->expires <= INT32_MAX && p->expires >= p->started && p->expires - p->started <= 1000000,
              "native wizard active task identity");
@@ -87,6 +111,10 @@ void validateNativeWizards(const Continuation &c) {
     plan(v.best, false);
     plan(v.active, true);
   }
+  if (s.mixed)
+    for (auto source : s.mixed->pendingRoots)
+      need(source == c.native.ownerPlanner->actor || actors.count(source),
+           "mixed planner pending source identity");
   need(s.retirements + serials.size() == s.nextSerial - 1,
        "native wizard task conservation");
   for (const auto &e : s.effects)

@@ -36,6 +36,7 @@ struct CampaignSummonCandidateServices {
 std::optional<float> nextCampaignSummonCandidate(
     CampaignSummonTask &, int tick, int &budget, const CampaignSummonCandidateServices &);
 void saveCampaignSummonWinner(CampaignSummonTask &);
+int campaignSummonLifetime(CampaignSummonChoice, RandomState &);
 int installCampaignSummonLifetime(CampaignSummonTask &, RandomState &,
     const std::function<std::array<std::uint32_t, 5>(CampaignTaskId)> &casterOrder);
 

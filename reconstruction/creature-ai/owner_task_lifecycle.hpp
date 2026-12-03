@@ -23,6 +23,13 @@ struct OwnerReplacementPolicy {
   bool ownerAvailable = false;
   int ownerNumerator = 0, ownerDenominator = 0;
 };
+struct OwnerTaskInstallation {
+  unsigned serial;
+  OwnerPreviousTask task;
+};
+OwnerTaskInstallation installOwnerTask(unsigned &nextSerial, int tick, int duration,
+                                       float score, bool weighted,
+                                       const OwnerReplacementPolicy &);
 void validateOwnerPreviousTask(const OwnerPreviousTask &);
 void validateOwnerReplacementPolicy(const OwnerReplacementPolicy &);
 long double ownerTaskProgress(const OwnerPreviousTask &,

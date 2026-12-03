@@ -268,7 +268,10 @@ void updateNativeOwnerGroupPlanner(Continuation &c,
       s.selection.selected = -1;
       g.best.reset();
     }
+    const bool mixed = c.native.wizards && c.native.wizards->mixed;
     auto prepare = [&](unsigned evaluator) {
+      if (evaluator > MixedHostile)
+        return;
       if (!evaluator) {
         s.fallbackEmitted = false;
         return;
@@ -312,6 +315,8 @@ void updateNativeOwnerGroupPlanner(Continuation &c,
       g.deadline = tick + duration;
     };
     auto next = [&](unsigned evaluator, int &budget) -> std::optional<float> {
+      if (evaluator > MixedHostile)
+        return {};
       if (!evaluator) {
         if (originalFallback) {
           model::OwnerFallbackCandidate candidate{true, s.fallbackEmitted};
@@ -458,7 +463,7 @@ void updateNativeOwnerGroupPlanner(Continuation &c,
       return {};
     };
     model::OwnerTaskSelectionServices services{
-        2,
+        mixed ? unsigned(MixedEvaluatorCount) : 2u,
         true,
         prepare,
         next,
@@ -506,26 +511,18 @@ void updateNativeOwnerGroupPlanner(Continuation &c,
                s.nextSerial < std::numeric_limits<unsigned>::max(),
            "group planner selected task");
       if (replanning) {
-        need(replanning->bestDuration <= std::numeric_limits<int>::max() - tick,
-             "group planner task expiration overflow");
-        model::OwnerPreviousTask previous;
-        previous.started = tick;
-        previous.expires = tick + replanning->bestDuration;
-        previous.value = s.selection.value;
-        previous.weighted = s.selection.weighted;
-        const auto &policy = replanning->policy;
-        previous.baseline =
-            policy.ownerAvailable
-                ? float(static_cast<long double>(policy.ownerNumerator) /
-                        (policy.ownerDenominator + 1))
-                : 0;
-        replanning->previous = previous;
+        const auto installed = model::installOwnerTask(
+            s.nextSerial, tick, replanning->bestDuration, s.selection.value,
+            s.selection.weighted, replanning->policy);
+        s.activeSerial = installed.serial;
+        replanning->previous = installed.task;
+      } else {
+        s.activeSerial = s.nextSerial++;
       }
       g.active = g.best;
       s.active = model::OwnerHostileTask{
           model::ownerGroupKeys(g.active->groups, g.active->root).front(),
           g.active->groups.nodes[g.active->root].position};
-      s.activeSerial = s.nextSerial++;
       if (g.scheduler) {
         g.scheduler->pendingExecution = 0;
         g.scheduler->executionComplete = false;
@@ -554,6 +551,10 @@ void updateNativeOwnerGroupPlanner(Continuation &c,
   if (visit) {
     if (visit->cleanup)
       cleanup();
+    if (visit->plan) {
+      need(visit->budget, "owner planning visit budget");
+      plan(*visit->budget);
+    }
     if (visit->execute) {
       need(visit->budget, "owner task visit budget");
       visit->continuing = execute(*visit->budget);

@@ -47,7 +47,8 @@ void result(const mnm::game::CreatureRuleSession &s) {
     std::cout << ",\"owner_planner\":{\"actor\":" << planner.actor
               << ",\"kind6_active\":" << (planner.active ? "true" : "false")
               << ",\"active_serial\":" << planner.activeSerial
-              << ",\"next_serial\":" << planner.nextSerial << '}';
+              << ",\"next_serial\":" << planner.nextSerial
+              << ",\"shared_scheduler\":" << (c.native.wizards->mixed ? "true" : "false") << '}';
   }
   if(c.native.wizards){const auto &w=*c.native.wizards;
     std::cout<<",\"wizard\":{\"casts\":"<<w.casts<<",\"heals\":"<<w.heals<<",\"impacts\":"<<w.impacts<<",\"bounces\":"<<w.bounces<<",\"expirations\":"<<w.expirations

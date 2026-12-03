@@ -532,3 +532,29 @@ fallback and hit the temporary-storage quota during report export. The
 linked witness was recovered from the complete gameplay and planner traces.
 The recovery record includes the inputs, source hashes and analysis script.
 [Recovered live witness](combined-kind6-kind15-merged-live-20261203-recovered.json)
+
+## Shared native task lifecycle
+
+The combined encounter uses the recovered count-mode driver for one
+ordinary source and the wizard sources. Each source visits the same
+ordered bank of fallback, kind 6, Cure, Magic Sphere and kind 15
+evaluators. Source admission controls which slots can offer candidates.
+The existing selector saves the winner and the common installer assigns
+its serial, start and expiry. The driver then visits installed tasks in
+serial order and retires expired or completed tasks.
+
+The bounded encounter retains its wizard candidate utilities and nearby
+summon placement policy. An installed summon uses the recovered kind 15
+lifetime calculation and execution callback with native readiness, mana
+and cast services. CMD1v21 retains pending source visits, execution
+serials, and completed summons awaiting retirement. Earlier combined
+checkpoints resume using their version 20 scheduling policy.
+
+The integrated test follows a kind 6 task through movement and a distinct
+kind 15 task through birth and retirement. It checks byte-identical resume
+during a pending source visit and with a completed summon still installed.
+The public combined CLI also checks the 128-tick checkpoint and 32-tick
+resume against a continuous 160-tick run.
+
+[Proof and reproducible inputs](native-mixed-task-lifecycle-20261203.json) ·
+[Checkpoint fields](../formats/native-wizard-continuation.md#mixed-planner-state-in-cmd1v21)
