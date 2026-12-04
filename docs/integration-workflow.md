@@ -111,7 +111,8 @@ python3 tools/review-integration.py history --base <last-reviewed-commit> --tip 
 
 Metadata reconciliation requires an actual pending merge. It handles only the
 central register, active review journal and append-only ledger tails, preserving
-whole keyed records. Differing edits to the same record, deletions, unknown
+whole keyed records. The receipt index merges by ID and content hash. Receipts
+imported from legacy parents retain their exact values and relative order. Differing edits to the same record, deletions, unknown
 conflicts and non-append-only ledger edits require manual review. Only resolved
 metadata paths are staged. A conflicted census pointer stays at the first parent
 and is explicitly flagged for regeneration. Review the result and regenerate the

@@ -582,20 +582,26 @@ original source/gap/history/validation checks remain in force.
 
 ### Review journal storage
 
-`change-reviews.json` keeps the active receipts and an ordered `archives` list.
-Each archive is a repository-relative, SHA-256-addressed JSON shard under
-`review-archives/`. The gate loads archived receipts before active receipts,
-verifies their hashes, and enforces the same append-only receipt comparison
-across filesystem, staged and historical Git trees. Archives are journal storage,
-excluded from their own source fingerprints just like the active journal.
-Legacy journals without archives remain supported.
+`change-reviews.json` stores an ordered receipt index. Each entry pins a
+receipt ID and SHA-256. The exact JSON body lives in
+`review-receipts/<sha256>.jsonl`. The gate verifies the body hash and ID and
+preserves the accepted order. Integration merges the small index by ID and
+requires review when parents add different bodies for the same ID. Receipt
+files and the index are excluded from their own source fingerprints.
 
-Run `python3 tools/coverage_reviews.py` to split a growing journal into compact
-32 MiB shards without changing receipt values or their order. Append new receipts
-to the active `reviews` array; retain every referenced archive. This does not
-change evidence reports, source fingerprints, historical claims or validation.
-A deletion at the tip cannot remove an oversized blob from an earlier commit;
-repair unpushed history before retrying a rejected push.
+The index pins the exact pre-cutover journal at `frozen-change-reviews.jsonl`.
+The reader loads its receipts before the indexed additions. Its existing
+`review-archives/` references still identify SQLite-backed shards. The gate
+checks unchanged accepted shard references in scoped runs. Full journal reads
+verify the shard bodies. Historical trees with inline receipts still use the
+legacy reader. The integration helper can import appended receipts from those
+trees during a merge.
+
+To cut over a legacy repository once, run
+`python3 tools/coverage_reviews.py --freeze` in the owned checkout and stage the
+frozen journal and its new index together. The frozen file keeps its exact bytes,
+so a Git tree can reuse the existing blob under the new path. The legacy 32 MiB
+splitter remains available for legacy trees.
 
 ### SQLite review workspace and automatic exports
 
@@ -662,8 +668,8 @@ python3 tools/coverage-bookkeeping.py export
 rewrites, deletions and reordering of imported receipts. Imported records are
 append-only in SQLite. The database is bound to its worktree, preventing receipts
 from another checkout being mixed in accidentally. `export` appends accepted local
-receipts to the active JSON journal with deterministic serialization, preserving
-all archive bytes and journal extension fields. No-op exports preserve every
+receipt bodies and appends their hashes to the ordered index. The exporter
+uses deterministic serialization and preserves journal extension fields. No-op exports preserve every
 byte. Cooperating writers serialize through a worktree lock; changed output bytes
 are checked before atomic replacement. External editors must not modify the
 journal during export. Other completed external appends are imported and retained.

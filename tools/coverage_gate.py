@@ -8,7 +8,7 @@ import json
 from pathlib import Path
 
 from coverage_audit import audit
-from coverage_reviews import load_journal
+from coverage_reviews import load_journal, preserve_storage, storage
 from coverage_evidence import Reader, evidence_digest, read_json
 
 spec = importlib.util.spec_from_file_location('gate_source_index', Path(__file__).with_name('index-coverage-sources.py'))
@@ -142,6 +142,7 @@ def _snapshot(root, register, reader):
                                    if p.relative_to(root).as_posix() not in {BASELINE} | review_paths},
             'builds': {b['id']: b['source_sha256'] for b in register['builds']},
             'historical_reviews': journal['reviews'],
+            'review_storage': storage(journal),
             'claim_bindings_required': register.get('claim_bindings_required', False),
             'gaps': gap_items(report)}, report
 
@@ -414,6 +415,10 @@ def check(before, after, reviews, audit_report, merge_history=None):
     delta = changes(before, after)
     errors = immutable_errors(before, after, merge_history)
     errors.extend((merge_history or {}).get('errors', []))
+    try:
+        preserve_storage(before.get('review_storage', {}), reviews)
+    except ValueError as error:
+        errors.append(str(error))
     covered_files, covered_behaviors, covered_gaps = set(), set(), set()
     validated_stages = {}
     if reviews.get('schema') != SCHEMA:
@@ -421,6 +426,11 @@ def check(before, after, reviews, audit_report, merge_history=None):
     merge_history = merge_history or {'statuses': {}, 'reviews': [], 'parents': []}
     historical_ids = set(merge_history['reviews'])
     current_reviews = {r['id']: r for r in reviews['reviews']}
+    if 'frozen_sha256' in reviews:
+        previous_ids = [r['id'] for r in before['historical_reviews']]
+        accepted_ids = set(previous_ids)
+        if [rid for rid in current_reviews if rid in accepted_ids] != previous_ids:
+            errors.append('Accepted change-review order changed')
     for old in before['historical_reviews']:
         if current_reviews.get(old['id']) != old:
             errors.append(f'Historical change review removed or rewritten: {old["id"]}; append a new receipt')

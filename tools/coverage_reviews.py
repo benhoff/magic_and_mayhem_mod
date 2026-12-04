@@ -2,11 +2,90 @@
 import argparse
 import hashlib
 import json
+import re
 from pathlib import Path
 from coverage_evidence import Reader, read_bytes, write_report, identity
 
 REVIEWS = 'research/runtime/coverage/change-reviews.json'
 ARCHIVES = 'research/runtime/coverage/review-archives/'
+FROZEN = 'research/runtime/coverage/frozen-change-reviews.jsonl'
+RECEIPTS = 'research/runtime/coverage/review-receipts/'
+
+
+def encoded(value):
+    return (json.dumps(value, sort_keys=True, separators=(',', ':'), ensure_ascii=True) + '\n').encode()
+
+
+def sha256(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def receipt_path(digest):
+    if not isinstance(digest, str) or not re.fullmatch('[a-f0-9]{64}', digest):
+        raise ValueError('Invalid review receipt SHA-256')
+    return RECEIPTS + digest + '.jsonl'
+
+
+def frozen_reviews(journal, read):
+    data = read(FROZEN)
+    if sha256(data) != journal['frozen_sha256']:
+        raise ValueError('Frozen change-review journal hash mismatch')
+    frozen = json.loads(data)
+    if frozen.get('schema') != 1 or 'frozen_sha256' in frozen or frozen.get('archives', []) != journal.get('archives', []):
+        raise ValueError('Invalid frozen change-review journal')
+    return frozen['reviews']
+
+
+def storage(journal):
+    return {key: journal[key] for key in ('frozen_sha256', 'receipt_index') if key in journal}
+
+
+def preserve_storage(before, after):
+    if 'frozen_sha256' not in before:
+        return
+    if after.get('frozen_sha256') != before['frozen_sha256']:
+        raise ValueError('Accepted frozen change-review journal changed')
+    previous = before['receipt_index']
+    if after['receipt_index'][:len(previous)] != previous:
+        raise ValueError('Accepted receipt index removed, rewritten or reordered')
+
+
+def store_receipts(root, rows):
+    from coverage_bookkeeping import atomic_replace
+
+    entries = []
+    for row in rows:
+        data = encoded(row)
+        digest = sha256(data)
+        target = Path(root) / receipt_path(digest)
+        if target.parent.is_symlink():
+            raise ValueError('Review receipt directory is a symlink')
+        if target.is_file():
+            if target.is_symlink() or target.read_bytes() != data:
+                raise ValueError(f'Review receipt differs from its address: {target}')
+        else:
+            atomic_replace(target, data, None)
+        entries.append({'id': row['id'], 'sha256': digest})
+    return entries
+
+
+def freeze_journal(root):
+    from coverage_bookkeeping import atomic_replace
+
+    root = Path(root)
+    path = root / REVIEWS
+    previous = path.read_bytes()
+    journal = json.loads(previous)
+    if 'frozen_sha256' in journal:
+        raise ValueError('Change-review journal already frozen')
+    target = root / FROZEN
+    expected = target.read_bytes() if target.is_file() else None
+    if expected is not None and expected != previous:
+        raise ValueError('Existing frozen journal differs from the legacy journal')
+    atomic_replace(target, previous, expected)
+    index = {**journal, 'frozen_sha256': sha256(previous), 'receipt_index': [], 'reviews': []}
+    atomic_replace(path, encoded(index), previous)
+
 
 
 def read_journal(read_bytes, path=REVIEWS, *, trusted_archives=(), raw_bytes=None):
@@ -40,6 +119,28 @@ def read_journal(read_bytes, path=REVIEWS, *, trusted_archives=(), raw_bytes=Non
         reviews.extend(archive['reviews'])
         paths.add(name)
     reviews.extend(journal['reviews'])
+    if 'frozen_sha256' in journal:
+        if journal['reviews'] or not isinstance(journal.get('receipt_index'), list):
+            raise ValueError('Invalid indexed change-review journal')
+        read = raw_bytes or read_bytes
+        reviews.extend(frozen_reviews(journal, read))
+        paths.add(FROZEN)
+        seen = {review['id'] for review in reviews}
+        for item in journal['receipt_index']:
+            if set(item) != {'id', 'sha256'} or not isinstance(item['id'], str) or item['id'] in seen:
+                raise ValueError('Invalid or duplicate indexed review receipt ID')
+            name = receipt_path(item['sha256'])
+            data = read(name)
+            if sha256(data) != item['sha256']:
+                raise ValueError('Review receipt hash mismatch: ' + name)
+            review = json.loads(data)
+            if review['id'] != item['id']:
+                raise ValueError('Review receipt ID mismatch: ' + name)
+            paths.add(name)
+            seen.add(item['id'])
+            reviews.append(review)
+    elif 'receipt_index' in journal:
+        raise ValueError('Receipt index requires a frozen change-review journal')
     if [a for a in journal.get('archives', []) if a['path'] in trusted] != list(trusted_archives):
         raise ValueError('Accepted review archive history removed, rewritten or reordered')
     return dict(journal, reviews=reviews), paths
@@ -60,8 +161,16 @@ def load_journal(root, path=REVIEWS, *, trusted_archives=()):
 def accepted_journal(root):
     """Read source-controlled acceptance metadata, without historical payloads."""
     import subprocess
-    result = subprocess.run(['git', '-C', str(root), 'show', 'HEAD:' + REVIEWS], capture_output=True)
-    return json.loads(result.stdout) if result.returncode == 0 else {'reviews': [], 'archives': []}
+    def raw(path):
+        return subprocess.check_output(['git', '-C', str(root), 'show', 'HEAD:' + path], stderr=subprocess.PIPE)
+
+    try:
+        document = json.loads(raw(REVIEWS))
+    except subprocess.CalledProcessError:
+        return {'reviews': [], 'archives': []}
+    if 'frozen_sha256' not in document:
+        return document
+    return read_journal(raw, trusted_archives=document.get('archives', []), raw_bytes=raw)[0]
 
 
 def split_journal(root, max_bytes=32 * 1024 * 1024):
@@ -72,6 +181,8 @@ def split_journal(root, max_bytes=32 * 1024 * 1024):
     trusted = accepted_journal(root).get('archives', []) if policy(root) else []
     complete, _ = load_journal(root, trusted_archives=trusted)
     journal = json.loads(path.read_bytes())
+    if 'frozen_sha256' in journal:
+        raise ValueError('The indexed change-review journal already stores immutable receipts')
     chunks, chunk, size = [], [], 32
     for review in journal['reviews']:
         length = len(json.dumps(review, ensure_ascii=True, separators=(',', ':')).encode()) + 1
@@ -115,5 +226,6 @@ def split_journal(root, max_bytes=32 * 1024 * 1024):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root', type=Path, default=Path(__file__).resolve().parents[1])
+    parser.add_argument('--freeze', action='store_true', help='Freeze the legacy journal and start an ordered receipt index')
     args = parser.parse_args()
-    split_journal(args.root)
+    (freeze_journal if args.freeze else split_journal)(args.root)
