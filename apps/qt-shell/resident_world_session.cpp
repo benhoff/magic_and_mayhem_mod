@@ -1,11 +1,15 @@
 #include "native_frame_cadence.hpp"
 #include "resident_live_scene.hpp"
 #include "../../protocols/include/mnm/live_scene_world_v1.h"
+#include "../../protocols/include/mnm/world_terrain_append_witness_v1.h"
+#include "../../protocols/include/mnm/world_terrain_snapshot_v1.h"
 #include "../../renderer/failure_diagnostics.hpp"
 #include "resident_world_session.hpp"
 #include "resident_capture_path.hpp"
 #include "resident_profile_capture.hpp"
 #include "gl_viewport.hpp"
+#include <QCryptographicHash>
+#include <QtEndian>
 #include <QJsonDocument>
 #include <QJsonArray>
 #include <QSaveFile>
@@ -68,6 +72,9 @@ ResidentWorldSession::ResidentWorldSession(NativeRenderTarget target,const QStri
         throw std::invalid_argument("Async World requires independent retained images and a dedicated platform target; stage capture profiling is separate");
     displayWhilePending_=qEnvironmentVariableIntValue("MNM_DISPLAY_WHILE_PENDING")==1;
     if(displayWhilePending_ && !asynchronous_)throw std::invalid_argument("Pending World display requires async native production");
+    const auto appendArm=qEnvironmentVariableIntValue(MNM_WAE_SETTING);
+    if(independent_ && !asynchronous_ && (appendArm==MNM_WAE_ORIGINAL || appendArm==MNM_WAE_HOST))
+        terrainAppendWitnessPath_=QFileInfo(game_).dir().filePath("terrain-handoff/early-append.bin");
     const auto manifest=qEnvironmentVariable(MNM_LSW_ENABLE);
     const auto terrainBatch=ResidentLiveScene::terrainBatchMode();
     liveSceneTerrainBatch_=terrainBatch!=ResidentLiveScene::TerrainBatch::disabled;
@@ -94,6 +101,34 @@ ResidentWorldSession::ResidentWorldSession(NativeRenderTarget target,const QStri
             captureScene=[this](auto generation){return liveScene_->capture(generation);};
         snapshotQueue_=std::make_unique<WorldSnapshotQueue>(channel_,bool(capture_),frameTrace_,ackMode,std::move(captureScene));
     }
+}
+void ResidentWorldSession::observeTerrainAppend(std::uint64_t generation) {
+    if(terrainAppendWitnessPath_.isEmpty() || !terrainAppendImage_.isEmpty())return;
+    QFile witness(terrainAppendWitnessPath_);
+    if(!witness.exists())return;
+    if(!witness.open(QIODevice::ReadOnly))throw std::runtime_error("Cannot read terrain append witness");
+    const auto header=witness.read(MNM_WAE_HEADER);
+    // An earlier queued World can be consumed while PE32 is writing the
+    // witness. The target World cannot enter the channel before it closes.
+    if(header.size()<MNM_WAE_HEADER)return;
+    const auto* bytes=header.constData();
+    const auto target=qFromLittleEndian<quint64>(bytes+MNM_WAE_RESIDENT_GENERATION);
+    if(target>generation)return;
+    const auto extent=MNM_WAE_HEADER+qint64(qFromLittleEndian<quint32>(bytes+MNM_WAE_PREFIX_BYTES))+
+           qFromLittleEndian<quint32>(bytes+MNM_WAE_OBSERVATION_BYTES);
+    if(header.first(8)!=MNM_WAE_MAGIC || target!=generation ||
+       qFromLittleEndian<quint64>(bytes+MNM_WAE_RESIDENT_NONCE)!=channel_.nonce() ||
+       witness.size()!=extent || extent>MNM_WAE_HEADER+MNM_WT_MAX_RECORD)
+        throw std::runtime_error("Invalid terrain append witness identity or extent");
+    const auto image=world_->diagnosticReadResident(*renderer_);
+    QByteArray raw(8+qsizetype(image.pixels.size())*2,Qt::Uninitialized);
+    qToLittleEndian<quint32>(image.width,raw.data());
+    qToLittleEndian<quint32>(image.height,raw.data()+4);
+    for(std::size_t i=0;i<image.pixels.size();++i)
+        qToLittleEndian<quint16>(image.pixels[i],raw.data()+8+i*2);
+    terrainAppendImage_={{"generation",QString::number(generation)},
+        {"width",int(image.width)},{"height",int(image.height)},
+        {"image_sha256",QString::fromLatin1(QCryptographicHash::hash(raw,QCryptographicHash::Sha256).toHex())}};
 }
 void ResidentWorldSession::finishCapture(){
     if(!capture_)return;
@@ -261,7 +296,9 @@ void ResidentWorldSession::pollOwned(bool acceptedNormalQuit){
             world_=std::make_unique<WorldRollingSession>(*renderer_,std::get<mnm::assets::AssetStore>(std::move(store)),false,true,true,retainCompletedImage_);
         }};
         OwnedSourceChunk prefix;
-        const auto comparisonReads=[this] {return liveScene_?liveScene_->comparisonReadbacks():0;};
+        const auto comparisonReads=[this] {
+            return (liveScene_?liveScene_->comparisonReadbacks():0)+!terrainAppendImage_.isEmpty();
+        };
         if(snapshotQueue_->takeSource(prefix)){
             mnm::render::DiagnosticCall delivery("source_delivery",{prefix.generation,prefix.ordinal});
             ensureWorld();world_->consumeSource(prefix.stream);
@@ -306,6 +343,7 @@ void ResidentWorldSession::pollOwned(bool acceptedNormalQuit){
         if(frameTrace_){
             lastSourceTiming_={std::chrono::duration<double,std::milli>(sourceTakenAt-source.readyAt).count(),std::chrono::duration<double,std::milli>(source.readyAt-source.acquiredAt).count(),source.decodeMs,source.prepareMs,world_->producerWorkMs(),world_->profile().prepareMs,world_->profile().submitMs,source.ticks};
         }
+        observeTerrainAppend(source.generation);
         if(world_->completed()!=source.generation || world_->worldReadbacks() || renderer_->stats().nativeReadbacks!=world_->cpuReaderSnapshots()+comparisonReads() ||
             renderer_->stats().rgbaReadbacks)
             throw std::runtime_error("Owned native completion/readback contract");
@@ -435,7 +473,7 @@ QJsonObject ResidentWorldSession::report() const {
     const auto stats=asynchronous_?producerStats_:renderer_?renderer_->stats():mnm::render::RenderStats{};
     const auto alternate=asynchronous_?producerAlternate_:world_?world_->alternateStats():CanvasWorld::AlternateStats{};
     const auto cpuSnapshots=!asynchronous_&&world_?world_->cpuReaderSnapshots():0;
-    const auto comparisonReads=liveScene_?liveScene_->comparisonReadbacks():0;
+    const auto comparisonReads=(liveScene_?liveScene_->comparisonReadbacks():0)+!terrainAppendImage_.isEmpty();
     const auto owned=snapshotQueue_?snapshotQueue_->stats():WorldSnapshotQueue::Stats{};
     QJsonObject result{{"completed",QString::number(completed_)},{"imports",QString::number(imports_)},{"verified_returns",QString::number(returns_)},{"rasters",QString::number(rasters_)},
         {"native_alternate_canvas",QJsonObject{{"enabled",alternate.enabled},{"publications",QString::number(alternate.publications)},{"frames",QString::number(alternate.frames)},{"copy_backs",QString::number(alternate.copies)},{"prepared_replays",QString::number(alternate.replays)},{"padding",int(alternate.xPadding)},{"padding_y",int(alternate.yPadding)},{"policy","Native GPU visible World with exclusive generation lease and optional centered padded backing; native history copied at entry and completed World copied back before UI. Original pointer slots are untouched."}}},
@@ -475,6 +513,7 @@ QJsonObject ResidentWorldSession::report() const {
         {"producer_ms_per_world",profiled_?producerMs_/profiled_:0.},{"prepare_ms_per_world",profiled_?prepareMs_/profiled_:0.},{"submit_ms_per_world",profiled_?submitMs_/profiled_:0.},{"max_native_ms",maxNativeMs_},
         {"engine_fps",returns_>64 && lastTick_!=firstTick_?double(returns_-64)*1000/double(std::uint32_t(lastTick_-firstTick_)):0.}};
     if(liveScene_) result["live_scene"]=liveScene_->report();
+    if(!terrainAppendImage_.isEmpty())result["terrain_append_world"]=terrainAppendImage_;
     if(independent_){
         result["pending_world_display"]=QJsonObject{{"enabled",displayWhilePending_},{"policy","last-imported-native-world"},{"generation",QString::number(imports_)},{"redraws",QString::number(pendingRedraws_)},{"scope","Redraw only last imported immutable World with matching sealed UI while newer completed generation awaits command import. No source credit/import/return/order or simulation advance."}};
         if(asynchronous_){const auto p=gpuProduction_?gpuProduction_->stats():mnm::render::GpuProductionQueue::Stats{};

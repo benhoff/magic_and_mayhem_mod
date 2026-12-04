@@ -86,6 +86,9 @@ ONE_WAY = 'MNM_NATIVE_TERRAIN_ONE_WAY'
 READY_PLAN = 'MNM_NATIVE_TERRAIN_ONE_WAY_PLAN'
 ASSEMBLED = 'MNM_NATIVE_TERRAIN_ASSEMBLY'
 DRAW_BYPASS = 'MNM_NATIVE_TERRAIN_DRAW_BYPASS'
+EARLY_APPEND = 'MNM_NATIVE_TERRAIN_APPEND'
+EARLY_APPEND_WIRE = 'MNM_NATIVE_TERRAIN_APPEND_CHANNEL'
+EARLY_APPEND_NAME = 'early-append.bin'
 SOURCE_WIRE = 'MNM_NATIVE_TERRAIN_SOURCE_CHANNEL'
 SOURCE_NAME = 'sources.bin'
 SOURCE_DATA = 128 + 12000*4
@@ -151,6 +154,9 @@ def mode(environment):
     draw_bypass = environment.get(DRAW_BYPASS, '0')
     if draw_bypass not in ('0', '1'):
         raise ValueError(f'{DRAW_BYPASS} must be 0 or 1')
+    early_append = environment.get(EARLY_APPEND, '0')
+    if early_append not in ('0', '1', '2') or (early_append != '0' and queue != 'auto-assemble'):
+        raise ValueError(f'{EARLY_APPEND}=1 (original) or 2 (host) requires {WORLD_QUEUE}=auto-assemble')
     profile = environment.get(QUEUE_PROFILE, '0')
     if profile not in ('0', '1') or (profile == '1' and (value != 'auto' or queue in ('shadow', 'sort'))):
         raise ValueError(f'{QUEUE_PROFILE} requires automatic terrain handoff and an automatic or disabled queue')
@@ -602,6 +608,7 @@ def authorize(root, metadata, environment):
     environment.pop(WORLD_WIRE, None)
     environment.pop(QUEUE_WIRE, None)
     environment.pop(QUEUE_PROFILE_WIRE, None)
+    environment.pop(EARLY_APPEND_WIRE, None)
     environment.pop(REDCAP_WIRE, None)
     environment.pop(REDCAP_CACHE_WIRE, None)
     environment.pop(BODY_FAMILY_WIRE, None)
@@ -650,6 +657,8 @@ def authorize(root, metadata, environment):
     policy = metadata['live_terrain_handoff']
     if 'world_queue' in policy and (policy['world_queue'] not in AUTOMATIC_QUEUES or shared_light):
         environment[QUEUE_WIRE] = window+QUEUE_NAME
+    if shared_light and policy.get('world_queue') == 'auto-assemble' and environment.get(EARLY_APPEND, '0') != '0':
+        environment[EARLY_APPEND_WIRE] = window+EARLY_APPEND_NAME
     if 'planner' not in policy:
         return
     if automatic and ready != '1':

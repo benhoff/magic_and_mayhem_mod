@@ -4,8 +4,6 @@ static u32 shadow_samples,shadow_generation,shadow_map_samples,shadow_tick;
 static u32 shadow_layout_bytes;
 static int shadow_refresh_order;
 
-static int world_shadow_qualified(const u8* prefix);
-
 static int world_shadow_ready_order(void) {
     return queue_channel && word(queue_channel+MNM_WQ_MODE)==MNM_WQA_AUTO_READY;
 }
@@ -159,6 +157,23 @@ static int world_shadow_qualified(const u8* prefix) {
         queue_read(MNM_WQA_QUALIFIED_REVISION)==word(prefix+MNM_WT_MAP_REVISION);
 }
 
+static int world_early_qualified(const WorldSnapshot* frame) {
+    static const u8 forest[]="Realms\\Celtic\\Forest";
+    if (!frame->shadow_turn || !frame->light_serial || !queue_read(MNM_WQ_READY) ||
+        (world_early_tick && frame->shadow_tick!=world_early_tick) ||
+        (!frame->pending_plan.turn && !frame->plan_count) ||
+        queue_read(MNM_WQ_STATE)!=MNM_WQA_INPUT ||
+        !same((const u8*)MAP_LABEL,forest,sizeof forest)) return 0;
+    const u8* prefix=queue_channel+MNM_WQ_DATA;
+    const u32 revision=word(prefix+MNM_WT_MAP_REVISION);
+    return world_shadow_qualified(prefix) && mnm_thr_committed(ring)==revision &&
+        revision==word(frame->packet+MNM_WT_MAP_REVISION) &&
+        same(prefix+MNM_WT_CAMERA,frame->packet+MNM_WT_CAMERA,MNM_WT_PICK-MNM_WT_CAMERA) &&
+        frame->shadow_tick==word((const void*)TICK) &&
+        frame->light_serial==word(prefix+MNM_WPR_LIGHT_SERIAL) &&
+        frame->light_serial==__atomic_load_n(published_light+MNM_PL_SERIAL,__ATOMIC_ACQUIRE);
+}
+
 /* Sort compares only the exact signed depth vector in insertion order.
  * A match allows current raw rows, including current opaque lanes, to use
  * the previously assembled order. The owner holds INPUT throughout. */
@@ -191,7 +206,7 @@ static int world_shadow_before_sort(const WorldSnapshot* frame,u32 base,u32 coun
     if (frame->refused || frame->traversing || !count) return 0;
     u8* suffix=world_shadow_suffix();
     u8* before=suffix+MNM_WQA_HEADER+world_shadow_flag_bytes(frame);
-    const int qualified=world_shadow_qualified(queue_channel+MNM_WQ_DATA);
+    const int qualified=!frame->early_mode && world_shadow_qualified(queue_channel+MNM_WQ_DATA);
     const int compact=qualified && world_shadow_can_assemble();
     const int forward=compact && world_shadow_forward();
     if (compact && (!frame->plan_count || frame->native_count!=frame->plan_count)) return 0;
@@ -309,5 +324,30 @@ static void world_shadow_finish(const WorldSnapshot* frame,const u8* assembly,u3
     put(suffix+MNM_WQA_ASSEMBLY_BYTES,bytes);
     put(queue_channel+MNM_WQA_OBSERVATION_BYTES,extent+bytes);
     world_shadow_traffic(extent+bytes);
+    if (frame->early_mode) {
+        typedef u32 (WIN *ActiveWorld)(u32,u32*,u32);
+        HANDLE scene=GetModuleHandleA("MnmScene.dll");
+        ActiveWorld identity=scene?(ActiveWorld)GetProcAddress(scene,"SceneNextWorldFrameV1"):0;
+        u32 header[MNM_WAE_HEADER/4]={0}, written;
+        if (!identity || !identity(owner,header+MNM_WAE_RESIDENT_GENERATION/4,16)) world_early_fail();
+        copy((u8*)header,(const u8*)MNM_WAE_MAGIC,8);
+        header[MNM_WAE_ARM/4]=frame->early_mode;
+        header[MNM_WAE_COUNT/4]=frame->early_count;
+        header[MNM_WAE_PICKS/4]=frame->early_picks;
+        header[MNM_WAE_BYPASSES/4]=frame->early_mode==MNM_WAE_HOST?frame->early_count:0;
+        header[MNM_WAE_TICK/4]=frame->shadow_tick;
+        header[MNM_WAE_QUEUE_TURN/4]=frame->shadow_turn;
+        header[MNM_WAE_PLAN_TURN/4]=world_plan_turn;
+        header[MNM_WAE_PREFIX_BYTES/4]=prefix;
+        header[MNM_WAE_OBSERVATION_BYTES/4]=extent+bytes;
+        header[MNM_WAE_MAP_GENERATION/4]=generation;
+        HANDLE out=CreateFileA(world_early_path,0x40000000,1,0,1,0x80,0);
+        if (out==(HANDLE)-1) world_early_fail();
+        const int okay=WriteFile(out,header,sizeof header,&written,0) && written==sizeof header &&
+            WriteFile(out,queue_channel+MNM_WQ_DATA,prefix+extent+bytes,&written,0) &&
+            written==prefix+extent+bytes;
+        if (!CloseHandle(out) || !okay) world_early_fail();
+        world_early_done=1;
+    }
     queue_write(MNM_WQ_STATE,MNM_WQA_COMPLETE);
 }

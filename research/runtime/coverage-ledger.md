@@ -40343,3 +40343,45 @@ each subsequent snapshot through both executions. The earlier merge-only
 version remains a separate control.
 
 [Scenario, reproduction and scope](owner-task6-composed-loop.md#automatic-mixed-source-splitting)
+
+### 2026-12-04. One Forest World uses host-built ordinary terrain instructions
+
+The guarded assembler qualified against the original consumer witness.
+For one view-zero Forest World, the host supplied ordinary kind-33
+instructions from the committed map, camera and light. The PE32 owner
+inserted the instructions at their original visits ahead of the mixed
+sort. At the picking site the return slot entered the original depth
+comparison. Original creature and effect production, terrain flags,
+draw history, clipping, visibility and World import kept their original
+call sites.
+
+The retained actor-rich opening and pan replays matched 12,975 ordered
+rows across eight Worlds, including 58 hidden entries. The independent
+visit-layout replay matched another 7,496 rows across eight Worlds,
+including 344 linked rows and visits without terrain. These replays
+exercise active visibility and linked placement.
+
+The unconstrained Apple M1 pair matched the terrain instructions and
+ground pick at tick 55. Six original particle rows differed before
+sorting, which changed the mixed permutation and the pixels. The
+matched pair used the same saved checkpoint and the same initial seed
+at the two original time-based particle initialization sites. Original
+particles still produced and drew their rows in both runs.
+
+The matched tick-55 World skipped all 1,486 ordinary PE32 appends,
+including the one picking-branch append. The entire 1,553-row mixed
+queue matched before sorting, after sorting and at consumer entry, with
+26 terrain/legacy equal-depth neighbors. The placement layout, packed
+terrain flags and ground-pick record matched byte for byte. The live
+World skipped the optional visibility pass in both arms. The older
+active visibility replays cover that comparison path.
+
+The independent GPU readbacks matched across the 800×600 World and the
+1100×781 composed viewport. The composed paints used the same ordered
+command suffix. Both native-only runs verified their World imports and
+returns through normal Quit on the private Apple M1 OpenGL display.
+The raster splice stays opt-in. This is a correctness result for one
+World and carries no new performance or default qualification.
+
+[Paired result](world-terrain-early-append-m1-20261204.json) ·
+[Queue, hardware and viewport evidence](world-terrain-early-append-m1-20261204-inputs.bin)

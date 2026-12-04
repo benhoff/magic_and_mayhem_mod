@@ -72,7 +72,8 @@ protected:
 private:
     friend class GlViewportCanvas;
     AcceptanceCapture acceptance_{"viewport"};
-    const bool referenceHashes_=qEnvironmentVariableIntValue("MNM_RESIDENT_CAPTURE_REFERENCES")==1;
+    const bool referenceHashes_=qEnvironmentVariableIntValue("MNM_RESIDENT_CAPTURE_REFERENCES")==1 ||
+        qEnvironmentVariableIntValue("MNM_NATIVE_TERRAIN_APPEND")>0;
     const unsigned referenceWorldLimit_=qEnvironmentVariable("MNM_RESIDENT_CAPTURE_MAX_WORLDS").toUInt();
     std::uint64_t lastReferenceHashGeneration_=0;
     const bool acceptanceImages_=qEnvironmentVariableIntValue("MNM_ACCEPTANCE_IMAGES")==1;

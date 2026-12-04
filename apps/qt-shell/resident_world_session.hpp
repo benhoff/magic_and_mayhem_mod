@@ -60,6 +60,9 @@ private:
     std::future<void> reportWork_;
     std::optional<ReportSnapshot> latestReport_;
     void finishCapture();
+    void observeTerrainAppend(std::uint64_t generation);
+    QString terrainAppendWitnessPath_;
+    QJsonObject terrainAppendImage_;
     QString referenceCatalogPath_,referenceCatalogError_;
     qint64 referenceCatalogBytes_=0;
     void serviceReport();

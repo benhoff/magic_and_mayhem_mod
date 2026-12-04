@@ -517,6 +517,29 @@ the usual import, before HUD. Set `MNM_LIVE_TERRAIN_QUEUE_PROFILE=1` to
 record committed Worlds, mixed ties, wait and wire bytes.
 [Compact mixed assembly contract](../../research/formats/world-terrain-queue-v1.md#host-mixed-queue-assembly)
 
+#### One Forest World with host-built ordinary terrain instructions
+
+```sh
+MNM_LIVE_TERRAIN_QUEUE=auto-assemble MNM_NATIVE_TERRAIN_ASSEMBLY=1 \
+MNM_NATIVE_TERRAIN_PLAN_WAIT=insertion MNM_NATIVE_TERRAIN_APPEND=2 \
+./run-native.sh --world-delivery independent
+```
+
+The first admitted view-zero Forest World after original qualification
+can use the host plan before the ordinary terrain appender arguments are
+packed. Its original mixed sort and consumer provide the full queue
+witness, including visibility and picking. Mode `1` records a control
+at the same boundary using the original appender. Both capture one World
+in `terrain-handoff/early-append.bin`, with the active resident generation
+and nonce for joining the World and composed frame.
+
+The probe leaves creature, effect, linked terrain and kind-31 appends at
+their existing sites. The original pick continuation receives the
+submission slot from the host-backed append. The original terrain flags,
+draw history, visibility and consumer still apply their writes.
+[Append boundary](../../research/formats/world-terrain-queue-v1.md#ordinary-terrain-argument-cutover) ·
+[Paired Apple M1 result](../../research/runtime/world-terrain-early-append-m1-20261204.json)
+
 #### Forward mixed terrain placements to the resident World
 
 ```sh

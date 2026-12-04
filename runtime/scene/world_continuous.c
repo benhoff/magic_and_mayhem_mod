@@ -50,6 +50,17 @@ __declspec(dllexport) u32 WIN SceneWorldFrameObservationV1(u32 owner,u32* out,u3
  if(owner!=GetCurrentThreadId())return 0;
  return frame_observation_read(owner,out,bytes);
 }
+/* Called by the terrain owner just before the original consumer enters
+ * the resident producer. The current turn still names that upcoming World. */
+__declspec(dllexport) u32 WIN SceneNextWorldFrameV1(u32 owner,u32* out,u32 bytes) {
+  if (!continuous_resident || !out || bytes!=16 || owner!=GetCurrentThreadId() ||
+      (frame_observation_owner && owner!=frame_observation_owner) || frame_observation_phase==1) return 0;
+  out[0]=continuous_generation_low;
+  out[1]=continuous_generation_high;
+  out[2]=continuous_nonce_low;
+  out[3]=continuous_nonce_high;
+  return 1;
+}
 static u32 continuous_load(u8 *p, u32 n) {
   return __atomic_load_n((u32 *)(p + n * 4), __ATOMIC_ACQUIRE);
 }

@@ -409,6 +409,49 @@ still computes its caller arguments. Visibility replacement and removal of
 that argument preparation are separate ownership changes.
 
 
+## Ordinary terrain argument cutover
+
+The one-World Forest pilot builds on `auto-assemble`. Set
+`MNM_NATIVE_TERRAIN_APPEND=1` to observe the original appender or `2`
+to use the host instructions. The option is off by default. Both arms
+qualify the committed terrain revision through an original consumer-entry
+witness. The pilot also requires a ready plan for the current turn, the
+same camera and viewport snapshot, and matching map and published light.
+
+The two sites at `0x004f8b96` and `0x004f8c89` are after the ordinary
+kind-33 admission and shade selection. At each site the plan validates
+the cell, frame, anchors, depth and style. The replacement appends the
+host row at the current visit position and updates the compatibility
+slot, queue extent and original append counter. It resumes at
+`0x004f8d49` or the pick-depth continuation at `0x004f8d2c`.
+The latter receives the submission slot in EAX. Both paths leave the
+physical row tail in place. The original terrain links, kind-31 rows,
+creatures and effects contribute at their original visits.
+
+The bounded comparison uses the full mixed queue witness. The host
+derives insertion positions from the committed terrain inputs and the
+legacy visit layout, checks each row before and after the original
+sorter, then independently replays visibility and ground picking.
+Original game-side writes and World import keep their existing sites.
+A cold plan keeps the original appender. A missing row or witness after
+the first host append takes the existing session failure exit. The
+resident import still precedes HUD composition.
+
+The `MNMWAE01` sidecar has a 64-byte little-endian header followed by the
+unmodified compact request prefix and full `MNMWQS01` observation suffix.
+After the magic, ten 32-bit values record the arm, ordinary append
+count, picking-branch count, bypass count, game tick, queue turn, plan
+turn, prefix size, suffix size and map generation. The last two
+64-bit values bind the resident World generation and session nonce.
+
+The correctness fixture can select one advancing tick with
+`MNM_TERRAIN_APPEND_TICK`. With `MNM_TERRAIN_APPEND_FIXED_PARTICLES=1`,
+the pilot checks the two clock reads at `0x004e4478` and `0x00557802` and
+substitutes the original constant seed used by the other particle
+initializer. This makes the two independent launches comparable while
+the original particle simulation, queue publication and rendering remain
+active. This fixture setting is off unless explicitly selected.
+
 ## Forward mixed terrain placements
 
 `auto-forward` runs the queue observer in the terrain plan process. Both

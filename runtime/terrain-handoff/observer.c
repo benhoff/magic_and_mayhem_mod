@@ -546,10 +546,28 @@ int WIN DllMain(void* instance,u32 reason,void* reserved) {
             const u32 profile_size=GetEnvironmentVariableA(MNM_WQA_PROFILE_WIRE,path,sizeof(path));
             if (profile_size && profile_size<sizeof(path)) queue_profile_open(path);
         }
+        if (automatic && queue_channel && word(queue_channel+MNM_WQ_MODE)==MNM_WQA_AUTO_ASSEMBLE) {
+            char early[2];
+            const u32 length=GetEnvironmentVariableA(MNM_WAE_WIRE,
+                                                      world_early_path,sizeof world_early_path);
+            if (length && length<sizeof world_early_path &&
+                GetEnvironmentVariableA(MNM_WAE_SETTING,early,sizeof early)==1 &&
+                (early[0]=='1' || early[0]=='2')) {
+                world_early_mode=early[0]-'0';
+                char selected[10];
+                const u32 digits=GetEnvironmentVariableA("MNM_TERRAIN_APPEND_TICK",selected,sizeof selected);
+                if (digits>=sizeof selected) return 0;
+                for (u32 i=0;i<digits;++i) {
+                    if (selected[i]<'0' || selected[i]>'9') return 0;
+                    world_early_tick=10*world_early_tick+(u32)(selected[i]-'0');
+                }
+            }
+        }
         int installed=(!automatic || world_draws) && world_install(0);
         if (!installed && (queue_channel || queue_profile)) {
             queue_profile_close();
             world_close_queue();
+            world_early_mode=0;
             installed=world_install(0);
         }
         if (installed) {

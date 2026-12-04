@@ -216395,6 +216395,62 @@
         "integration": "live_observation",
         "replacement": "none"
       }
+    },
+    {
+      "id": "NP.world-terrain-early-append",
+      "title": "Host-built ordinary terrain instructions before PE32 argument packing",
+      "kind": "native_policy",
+      "subsystem": "native_rendering",
+      "confidence": "high_within_scope",
+      "scope": "One qualified view-zero Celtic Forest World on the guarded host terrain assembler. Validate the host plan against the live ordinary terrain caller and append at the original visit position before PE32 argument packing. Preserve the original pick continuation, flags, creature and effect producers, visibility, consumer and resident import. Join the bounded queue witness to its generation and nonce for independent GPU World and viewport observations.",
+      "documents": [
+        "apps/scene-session/README.md",
+        "research/formats/world-terrain-queue-v1.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "original": [],
+      "implementation": [
+        "runtime/terrain-handoff/world_early_append.h",
+        "runtime/terrain-handoff/world_snapshot.h",
+        "runtime/terrain-handoff/world_queue_shadow.h",
+        "runtime/terrain-handoff/observer.c",
+        "runtime/scene/world_continuous.c",
+        "apps/qt-shell/resident_world_session.cpp",
+        "apps/qt-shell/resident_world_session.hpp",
+        "apps/qt-shell/gl_viewport.hpp",
+        "protocols/include/mnm/world_terrain_append_witness_v1.h",
+        "tools/live_terrain_handoff.py",
+        "tools/build-scene-observer.py"
+      ],
+      "tests": [
+        "tests/test-native-player-launcher.py"
+      ],
+      "validation_dependencies": [
+        "runtime/terrain-handoff/world_plan.h",
+        "runtime/terrain-handoff/world_layout_shadow.h",
+        "runtime/terrain-handoff/world_assembly_shadow.h",
+        "apps/world-scene/live_terrain_world.cpp",
+        "apps/world-scene/live_terrain_assembly.cpp",
+        "tools/verify-live-terrain-world.cpp",
+        "reconstruction/rendering/sprite_queue.cpp",
+        "reconstruction/rendering/sprite_visibility.cpp",
+        "reconstruction/rendering/ground_picking.cpp"
+      ],
+      "evidence": [
+        "WAE1.forest-one-world-20261204"
+      ],
+      "remaining_gaps": [
+        "No-CD address accounting uses RS.world-cell-terrain-production and RS.world-cell-queue-publication. The pinned argument blocks at 0x4f8b96 and 0x4f8c89 skip calls at 0x4f8bf0 and 0x4f8d27.",
+        "PE32 continues to choose ordinary terrain admission, test clipping and publish the ground hit. Kind-31 and linked terrain, creature and effect generation, sorting and visibility writes retain their original ownership.",
+        "Sustained performance and the raster splice default have separate gates. Other views, assets and maps remain outside the probe."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -216406,14 +216462,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-8add0fdfee4c2f04ce4be7b945e89540e28d31873d6a2938f59ce54f8b91a58b.json",
-    "sha256": "8add0fdfee4c2f04ce4be7b945e89540e28d31873d6a2938f59ce54f8b91a58b"
+    "path": "research/runtime/coverage/evidence-dependencies-bb8195919cacea499255972459a80ca9d6fe642642551ec8f25ab11f8281ed37.json",
+    "sha256": "bb8195919cacea499255972459a80ca9d6fe642642551ec8f25ab11f8281ed37"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-c54291adeb0cb7ee2ec6b4c1d8810c6fa96b409e7fdc90a0d355bb6ffa00b190.json",
-    "sha256": "c54291adeb0cb7ee2ec6b4c1d8810c6fa96b409e7fdc90a0d355bb6ffa00b190"
+    "path": "research/runtime/coverage/source-index-55d41ab74743f44259ed5392d437e2b14561bf8bac82676d33bd30d2e04f292f.json",
+    "sha256": "55d41ab74743f44259ed5392d437e2b14561bf8bac82676d33bd30d2e04f292f"
   },
   "dispatch_tables": [
     {
@@ -515267,6 +515323,33 @@
           ]
         }
       ]
+    },
+    {
+      "id": "WAE1.forest-one-world-20261204",
+      "kind": "live_observation",
+      "record": "research/runtime/world-terrain-early-append-m1-20261204.json",
+      "scope": "One qualified view-zero Celtic Forest World on the guarded host terrain assembler. Validate the host plan against the live ordinary terrain caller and append at the original visit position before PE32 argument packing. Preserve the original pick continuation, flags, creature and effect producers, visibility, consumer and resident import. Join the bounded queue witness to its generation and nonce for independent GPU World and viewport observations.",
+      "sha256": "80f1b7da5f263341e36249b1d9c2907ac7ed517986cf812950bd3480c1969f45",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/host/skips",
+          "equals": 1486
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -549646,6 +549729,20 @@
         "tools/test-combined-planner.py"
       ],
       "scope": "Bounded headless native 32x32 mixed planner encounter with automatic three-member group formation, one kind 15 birth, old kind 6 task retirement, a pending split decision, and the first execution of two independent kind 6 tasks. The detached source gets one independent planning visit. CMD1v26 reproduces each World snapshot from the pending split through both executions. Retained merge-only format and previous native encounter paths are regression controls."
+    },
+    {
+      "id": "SCENE.forest-one-world-terrain-append",
+      "scope": "One qualified view-zero Celtic Forest World on the guarded host terrain assembler. Validate the host plan against the live ordinary terrain caller and append at the original visit position before PE32 argument packing. Preserve the original pick continuation, flags, creature and effect producers, visibility, consumer and resident import. Join the bounded queue witness to its generation and nonce for independent GPU World and viewport observations.",
+      "level": "live_observation",
+      "behaviors": [
+        "NP.world-terrain-early-append"
+      ],
+      "evidence": [
+        "WAE1.forest-one-world-20261204"
+      ],
+      "tests": [
+        "tests/test-native-player-launcher.py"
+      ]
     }
   ],
   "schema": 1,

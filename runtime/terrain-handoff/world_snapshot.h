@@ -4,6 +4,7 @@
 #include "../../protocols/include/mnm/world_terrain_assembly_v1.h"
 #include "../../protocols/include/mnm/world_terrain_layout_v1.h"
 #include "../../protocols/include/mnm/world_terrain_queue_shadow_v1.h"
+#include "../../protocols/include/mnm/world_terrain_append_witness_v1.h"
 
 #define WORLD_QUEUE 0x229u
 #define WORLD_TOKEN_CAP 65536u
@@ -21,6 +22,7 @@ typedef struct WorldSnapshot {
     u32 frame_count, sprite_table, sprite_base, traversing, refused;
     u32 capture, plan_count, native_count, shadow_turn, shadow_tick, definitions;
     int shadow_reuse_only;
+    u32 early_mode, early_count, early_picks;
     PendingWorldPlan pending_plan;
 } WorldSnapshot;
 
@@ -33,9 +35,13 @@ static void queue_profile_consume(u32);
 static int queue_profile_phase_begin(u32,u32[2]);
 static void queue_profile_phase_end(int,const u32[2],u32);
 static void world_layout_begin(const WorldSnapshot*);
+static void world_receive_plan(WorldSnapshot*);
 static int world_shadow_enabled(void);
 static int world_shadow_can_assemble(void);
 static int world_shadow_forward(void);
+static int world_shadow_qualified(const u8*);
+static u32 world_early_mode, world_early_tick;
+static char world_early_path[1024];
 static void world_shadow_drop(const WorldSnapshot*);
 static void world_shadow_flags(const WorldSnapshot*);
 static void world_shadow_finish(const WorldSnapshot*,const u8*,u32);
@@ -46,6 +52,7 @@ static u32 world_frame_limit=MNM_WT_MAX_FRAMES, world_capture_base;
 static WorldSnapshot world_snapshot;
 static u32 world_tags[MNM_WT_MAX_QUEUE][3];
 #include "world_plan.h"
+#include "world_early_append.h"
 #include "live_scene_world.h"
 #include "redcap_body_shadow.h"
 static u8 reference_header[MNM_WT_HEADER];
@@ -53,6 +60,7 @@ static u8 reference_header[MNM_WT_HEADER];
 static u32 world_token_keys[WORLD_TOKEN_CAP], world_token_ids[WORLD_TOKEN_CAP], world_next_token;
 
 static void world_drop(void) {
+    if (world_snapshot.early_mode==MNM_WAE_HOST && !world_early_done) world_early_fail();
     world_shadow_drop(&world_snapshot);
     if (world_snapshot.packet && world_snapshot.packet!=reference_header)
         HeapFree(GetProcessHeap(),0,world_snapshot.packet);
@@ -239,6 +247,7 @@ static u32 world_traverse(void* receiver,void* viewport,u32 original,u32 view) {
             if (grid(&g) && same_grid(&g,&frame->grid)) world_shadow_flags(frame);
             else frame->refused=1;
         }
+        if (frame->early_mode==MNM_WAE_HOST && frame->early_count!=frame->plan_count) world_early_fail();
         if (frame->plan_count && frame->native_count!=frame->plan_count) plan_add(MNM_WP_REFUSED);
         if (frame->capture) {
             Grid g;
@@ -275,13 +284,15 @@ static u32 __attribute__((thiscall)) world_body(void* queue,u32 sprite,u32 x,u32
     const int observe=admitted && frame->capture && !frame->refused;
     const u32 slot=observe?word((u8*)queue+8):0;
     u32 result;
-    if (admitted && world_native_append(frame,queue,sprite,x,y,z,sx,sy,priority,shade,palette,
+    if (admitted && frame->early_mode==MNM_WAE_HOST) world_early_fail();
+    if (admitted && (!world_early_mode || world_early_done) && world_native_append(frame,queue,sprite,x,y,z,sx,sy,priority,shade,palette,
                                        first,cell,prior,&result)) {
         SetLastError(incoming);
     } else {
         SetLastError(incoming);
         result=((Append)0x4ffd30)(queue,sprite,x,y,z,sx,sy,priority,shade,palette,kind,
                                  first,cell,prior,special);
+        if (admitted && frame->early_mode==MNM_WAE_ORIGINAL) ++frame->early_count;
     }
     if (!observe) return result;
     const u32 outgoing=GetLastError();
@@ -557,7 +568,8 @@ static int world_install(const char* path) {
         if (skipped & (1u<<prepared)) continue;
         if (!VirtualProtect((void*)calls[prepared].address,5,0x40,&calls[prepared].protection)) break;
     }
-    if (prepared==count) {
+    const int early_installed=prepared==count && (!world_early_mode || world_early_install());
+    if (early_installed) {
         assembly_consumer_entry=consumer;
         for (u32 i=0; i<count; ++i) {
             if (skipped & (1u<<i)) continue;
@@ -571,7 +583,7 @@ static int world_install(const char* path) {
         if (skipped & (1u<<(i-1))) continue;
         VirtualProtect((void*)calls[i-1].address,5,calls[i-1].protection,&unused);
     }
-    if (prepared!=count) {
+    if (!early_installed) {
         if (file) CloseHandle(file);
         if (shadow) CloseHandle(shadow);
         if (layout_file) CloseHandle(layout_file);

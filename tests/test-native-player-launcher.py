@@ -186,6 +186,20 @@ class PlayerLaunch(unittest.TestCase):
                 self.assertEqual(env['MNM_LIVE_TERRAIN_QUEUE'], selection)
                 self.assertFalse(one_way_options(env, True))
 
+    def test_early_terrain_append_requires_guarded_mixed_assembly(self):
+        guarded = {'MNM_LIVE_TERRAIN_QUEUE': 'auto-assemble',
+                   'MNM_NATIVE_TERRAIN_ASSEMBLY': '1',
+                   'MNM_NATIVE_TERRAIN_PLAN_WAIT': 'insertion'}
+        for arm in ('1', '2'):
+            setting = {'MNM_NATIVE_TERRAIN_APPEND': arm}
+            with self.subTest(arm=arm), self.launch(environment=guarded | setting) as (_, _, run):
+                self.assertEqual(player.main([]), 0)
+                self.assertEqual(run.call_args.kwargs['env']['MNM_NATIVE_TERRAIN_APPEND'], arm)
+            with self.subTest(arm=arm), self.launch(environment=setting) as (prepare, _, run):
+                self.assertEqual(player.main([]), 1)
+                prepare.assert_not_called()
+                run.assert_not_called()
+
     def test_ordinary_terrain_draw_bypass_admits_shipping_one_way(self):
         bypass = {'MNM_NATIVE_TERRAIN_DRAW_BYPASS': '1'}
         with self.launch(environment=bypass) as (_, _, run):
