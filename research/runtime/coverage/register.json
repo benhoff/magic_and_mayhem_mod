@@ -5239,7 +5239,8 @@
         "N18.three-rendering-native-20261023",
         "N18.three-rendering-original-20261023",
         "N18.three-rendering-native-final-20261023",
-        "N18.three-rendering-original-final-20261023"
+        "N18.three-rendering-original-final-20261023",
+        "SCENE.native-widescreen-sprite-occlusion-20261204"
       ],
       "id": "RE.sprite_visibility",
       "implementation": [
@@ -5266,7 +5267,7 @@
       "remaining_gaps": [
         "N18 closes the existing bounded implementation with fresh source-bound offline execution. Full world producers, original allocation/lifetime, targeting/configuration provenance, live integration/replacement and sustained performance remain separate. Earlier static reconciliation records and original evidence retain their exact historical fingerprints."
       ],
-      "scope": "Selected offline algorithm on owned inputs; full world production, original allocation and live replacement are not covered. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "scope": "Selected offline SPR mask algorithm on owned inputs, with the fixed recovered grid for both original modes and an additional native grid sized from the wider SceneSession viewport. The native grid retains the reverse pass and uses the same mask format with viewport-local origins and bounded edge padding. Original comparison applies to the classic modes only. Full world production, original allocation and live replacement remain outside this scope.",
       "status": {
         "comparison": "recorded",
         "implementation": "scoped",
@@ -138095,7 +138096,8 @@
         "CAMERA.scene-frame-installed-20261026",
         "CAMERA-MASTER.native-20261027",
         "CAMERA-MASTER.sanitized-20261027",
-        "SCENE.native-projection-controls-20261128"
+        "SCENE.native-projection-controls-20261128",
+        "SCENE.native-widescreen-sprite-occlusion-20261204"
       ],
       "id": "NR.runtime-scene-composition",
       "implementation": [
@@ -138112,7 +138114,7 @@
         "Declared owned native source/session consumer implemented and executed with fresh native64 and Clang ASan/UBSan evidence. Original full-scene equivalence, physical GPU acceptance and live replacement remain separate. Native source formats that omit branch-specific camera/link/special/secondary/object-generation fields require identified typed metadata producers; absence refuses instead of guessing. Historical shared-source comparison fingerprints are retained.",
         "2026-10-27 final RGB555 merge: renderer/blit.cpp and renderer/scenes/scene_renderer.cpp/.hpp differ from inherited camera and whole-session palette executions. Those records retain historical hashes; combined-source camera/palette session re-execution is pending. Unchanged numerical mode, chain and provider leaf controls retain their own scope. See rendering-remaining-results-20261026/merge-parent-source-impact-20261027-01.json; source-impact accounting grants no execution, original comparison, physical presentation or replacement credit."
       ],
-      "scope": "Owned production rendering session joining installed MAP/ANI/TTD/profile/resource acquisition, current generation-identified native source snapshots, animation poses/attachments, typed entity lighting, terrain traversal/admission, heterogeneous visibility/depth order and bounded persistent GPU frame delivery. No second simulation/motion clock, invented gameplay balance or original full-scene equivalence is implied. Native entity pose projection uses the terrain view origin and cell window in all four camera orientations.",
+      "scope": "Owned production rendering session joining installed MAP/ANI/TTD/profile/resource acquisition, current generation-identified native source snapshots, animation poses/attachments, typed entity lighting, terrain traversal/admission, heterogeneous visibility/depth order and bounded persistent GPU frame delivery. No second simulation/motion clock, invented gameplay balance or original full-scene equivalence is implied. Wider native viewports use a viewport-sized SPR occlusion grid. Native entity pose projection uses the terrain view origin and cell window in all four camera orientations.",
       "status": {
         "comparison": "none",
         "implementation": "scoped",
@@ -138132,6 +138134,8 @@
         "apps/scene-session/entity_lighting.cpp",
         "apps/scene-session/animation_binding.cpp",
         "apps/scene-session/palette_binding.cpp",
+        "reconstruction/rendering/sprite_visibility.cpp",
+        "reconstruction/rendering/sprite_visibility.hpp",
         "reconstruction/rendering/terrain_traversal.hpp",
         "reconstruction/rendering/terrain_traversal.cpp"
       ]
@@ -216317,14 +216321,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-d893dbd998efb8f4eecf5ab28e9c4e1d42c9aeb2526fe9f7d703acbaf8d282c6.json",
-    "sha256": "d893dbd998efb8f4eecf5ab28e9c4e1d42c9aeb2526fe9f7d703acbaf8d282c6"
+    "path": "research/runtime/coverage/evidence-dependencies-adb299b4b3fc9adb048dcd782f4a7ce99d1d7da5c203cf3f9bd8b9383cbeff32.json",
+    "sha256": "adb299b4b3fc9adb048dcd782f4a7ce99d1d7da5c203cf3f9bd8b9383cbeff32"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-ff3278a48a2ba2eec85c07adfeda0e1c672278cee42a5db89727e72105e0073e.json",
-    "sha256": "ff3278a48a2ba2eec85c07adfeda0e1c672278cee42a5db89727e72105e0073e"
+    "path": "research/runtime/coverage/source-index-bfa379920ae68b750438590bb7933760495e200e455302db837f59751574416b.json",
+    "sha256": "bfa379920ae68b750438590bb7933760495e200e455302db837f59751574416b"
   },
   "dispatch_tables": [
     {
@@ -514764,6 +514768,32 @@
         },
         {
           "pointer": "/shared_group_after_member_loss",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "SCENE.native-widescreen-sprite-occlusion-20261204",
+      "kind": "native_integration",
+      "record": "research/runtime/native-widescreen-sprite-occlusion-20261204.json",
+      "sha256": "8b61bd54a7b6fbe196cea4d4884ad2805f2deeb1f12c851bdce013bb4969e70b",
+      "scope": "Normal and sanitized native mask controls and one 1920\u00d71080 SceneSession mask, depth-order and clipped frame comparison on Apple M1. Synthetic inputs. Larger live-game presentation and picking remain open.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/direct_mask_cases/asan_and_ubsan_pass",
+          "equals": true
+        },
+        {
+          "pointer": "/native_scene_comparisons/exact_widescreen_pixels",
+          "equals": 2073600
+        },
+        {
+          "pointer": "/native_scene_comparisons/rear_sprite_occluded_at_edge",
           "equals": true
         }
       ]

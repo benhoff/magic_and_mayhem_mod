@@ -40246,3 +40246,17 @@ the input probe and both complete storage journeys.
 
 [Results and scope](actor-world-repeatability-m1-20261204.json) ·
 [Paired GPU captures, launch logs and checkpoint](actor-world-repeatability-m1-20261204-inputs.bin)
+
+
+
+### Native widescreen sprite occlusion
+
+SceneSession now sizes the sprite occlusion grid from native viewports beyond
+800×600. Existing SPR masks and reverse depth order work at the expanded edges.
+Classic modes use the fixed recovered grid. Normal and sanitized native mask
+tests cover translated origins, all four edges and the maximum plane row count.
+On Apple M1 the 1920×1080 synthetic scene hid the rear sprite at the lower-right
+edge and matched all 2,073,600 pixels against CPU composition. Larger live game
+viewports, HUD layout and picking remain open.
+
+[Scoped native test results](native-widescreen-sprite-occlusion-20261204.json)

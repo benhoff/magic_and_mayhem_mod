@@ -1,7 +1,46 @@
 #include "sprite_visibility.hpp"
+#include "terrain_traversal.hpp"
 #include <stdexcept>
 using namespace mnm::reconstruction;
 void require(bool ok){if(!ok)throw std::runtime_error("Visibility expectation");}
+static void testViewportGrid() {
+    const TerrainViewport view{27, 19, 1947, 1099};
+    SpriteVisibilityGrid grid(view);
+    SpriteVisibilityGrid originGrid(TerrainViewport{0, 0, 1920, 1080});
+    const std::vector<std::uint32_t> rows(255, 0x80000000);
+    const SpriteVisibilityShape shape{3, -4, rows, rows};
+    // Exercise both last-column and last-row writes at their independent extrema.
+    for (int x : {-32, 0, 1919, 1951}) {
+        for (int y : {-32, 0, 1079, 1111}) {
+            grid.clear();
+            originGrid.clear();
+            SpriteVisibilityEntry draw{shape, view.left + x + shape.originX,
+                                       view.top + y + shape.originY, 33, 1, {}};
+            require(!grid.testAndCover(draw));
+            require(grid.testAndCover(draw));
+            draw.x -= view.left;
+            draw.y -= view.top;
+            require(!originGrid.testAndCover(draw));
+            require(grid.data() == originGrid.data());
+        }
+    }
+
+    grid.clear();
+    const auto empty = grid.data();
+    for (auto point : {std::array<int, 2>{-33, 0}, {1952, 0}, {0, -33}, {0, 1112}}) {
+        const SpriteVisibilityEntry draw{shape, view.left + point[0] + shape.originX,
+                                         view.top + point[1] + shape.originY, 33, 1, {}};
+        require(!grid.testAndCover(draw) && grid.data() == empty);
+    }
+    bool refused = false;
+    try {
+        SpriteVisibilityGrid oversized(TerrainViewport{0, 0, 2049, 1080});
+    } catch (const std::invalid_argument &) {
+        refused = true;
+    }
+    require(refused);
+}
+
 int main(){
     SpriteVisibilityShape shape{0,0,{0x80000000},{0x80000000}};
     SpriteVisibilityEntry draw{shape,0,0,0,1,{}};SpriteVisibilityGrid grid;
@@ -28,4 +67,5 @@ int main(){
         entries[1]=valid;entries[0].shape->coverRows.clear(); // entry zero is deliberately skipped
         applySpriteVisibility(entries,isolated,flags);require(entries[0].kind==0 && entries[1].kind==-2);
     }
+    testViewportGrid();
 }

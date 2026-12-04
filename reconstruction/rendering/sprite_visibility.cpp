@@ -1,4 +1,5 @@
 #include "sprite_visibility.hpp"
+#include "terrain_traversal.hpp"
 #include <algorithm>
 #include <cstring>
 #include <limits>
@@ -20,34 +21,64 @@ std::optional<SpriteVisibilityShape> decodeSpriteVisibility(const std::vector<st
     for(unsigned i=0;i<n;++i){shape.coverRows.push_back(word(cover,4+i*4));shape.testRows.push_back(word(test,i*4));}
     return shape;
 }
+namespace {
+constexpr int anchorPadding = 32;
+constexpr int projectionPadding = 24;
+constexpr int maxMaskRows = 255;
+}
+SpriteVisibilityGrid::SpriteVisibilityGrid(bool expanded)
+    : SpriteVisibilityGrid(Layout{0, 0, expanded ? 800 : 640,
+                                  expanded ? 632 : 512, stride, rows}) {}
+
+SpriteVisibilityGrid::SpriteVisibilityGrid(TerrainViewport viewport)
+    : SpriteVisibilityGrid(viewportLayout(viewport)) {}
+
+SpriteVisibilityGrid::SpriteVisibilityGrid(Layout layout)
+    : layout_(layout), data_(layout.stride * layout.rows, 0) {}
+
+SpriteVisibilityGrid::Layout SpriteVisibilityGrid::viewportLayout(TerrainViewport viewport) {
+    const auto width = std::int64_t(viewport.right) - viewport.left;
+    const auto height = std::int64_t(viewport.bottom) - viewport.top;
+    if (width < 1 || height < 1 || width > 2048 || height > 2048)
+        throw std::invalid_argument("Sprite visibility viewport extent");
+    const auto maxX = width + anchorPadding - 1;
+    const auto maxY = height + anchorPadding - 1;
+    const auto lastColumn = (2 * maxY + maxX) / 8 + projectionPadding;
+    const auto lastRow = (2 * maxY + anchorPadding + width + 7) / 8 + projectionPadding;
+    // Each anchor reads or writes four bytes across up to 255 mask rows.
+    return {viewport.left, viewport.top, int(width), int(height) + anchorPadding,
+            std::size_t(lastColumn / 8 + 4), std::size_t(lastRow + maxMaskRows)};
+}
+
 void SpriteVisibilityGrid::clear(){std::fill(data_.begin(),data_.end(),0);}
 void SpriteVisibilityGrid::seed(std::vector<std::uint8_t> bytes){if(bytes.size()!=data_.size())throw std::invalid_argument("Visibility seed size");data_=std::move(bytes);}
-namespace {
-struct VisibilityFootprint {std::size_t n,row,byte;unsigned shift;};
+
 // Owned admission only: the original assumes well-formed pointers/rows.
-std::optional<VisibilityFootprint> visibilityFootprint(const SpriteVisibilityEntry& entry,bool expanded){
+std::optional<SpriteVisibilityGrid::Footprint>
+SpriteVisibilityGrid::footprint(const SpriteVisibilityEntry& entry) const {
     if(entry.kind==8 || entry.kind==9 || !entry.shape || entry.kind==1)return {};
     const auto& shape=*entry.shape;const auto n=shape.testRows.size();
-    if(n>255 || n!=shape.coverRows.size())throw std::invalid_argument("Visibility row extent");
-    const auto x=bits(std::uint32_t(entry.x)-std::uint32_t(shape.originX));
-    const auto y=bits(std::uint32_t(entry.y)-std::uint32_t(shape.originY));
-    const int width=expanded?800:640,height=expanded?632:512;
-    if(x< -32 || x>=width+32 || y< -32 || y>=height)return {};
-    const auto column=(2*y+x)/8+24,row=(2*y-x+width+7)/8+24;
+    if(n>maxMaskRows || n!=shape.coverRows.size())throw std::invalid_argument("Visibility row extent");
+    const auto x = std::int64_t(bits(std::uint32_t(entry.x) - std::uint32_t(shape.originX))) - layout_.left;
+    const auto y = std::int64_t(bits(std::uint32_t(entry.y) - std::uint32_t(shape.originY))) - layout_.top;
+    if (x < -anchorPadding || x >= layout_.width + anchorPadding ||
+        y < -anchorPadding || y >= layout_.height)
+        return {};
+    const auto column = (2 * y + x) / 8 + projectionPadding;
+    const auto row = (2 * y - x + layout_.width + 7) / 8 + projectionPadding;
     const auto byte=column/8;const auto shift=unsigned(column%8)&31u;
-    if(row<0 || byte<0 || byte+4>int(SpriteVisibilityGrid::stride) || std::size_t(row)+n>SpriteVisibilityGrid::rows)
+    if(row<0 || byte<0 || std::size_t(byte)+4>layout_.stride || std::size_t(row)+n>layout_.rows)
         throw std::out_of_range("Visibility footprint outside recovered grid");
-    return VisibilityFootprint{n,std::size_t(row),std::size_t(byte),shift};
-}
+    return Footprint{n,std::size_t(row),std::size_t(byte),shift};
 }
 bool SpriteVisibilityGrid::testAndCover(const SpriteVisibilityEntry& entry){
-    const auto footprint=visibilityFootprint(entry,expanded_);if(!footprint)return false;
-    const auto& shape=*entry.shape;const auto [n,row,byte,shift]=*footprint;
+    const auto region=footprint(entry);if(!region)return false;
+    const auto& shape=*entry.shape;const auto [n,row,byte,shift]=*region;
     bool hidden=true;
-    for(std::size_t i=0;i<n;++i){const auto at=(std::size_t(row)+i)*stride+std::size_t(byte);const auto mask=reverse(shape.testRows[i]>>shift);
+    for(std::size_t i=0;i<n;++i){const auto at=(row+i)*layout_.stride+byte;const auto mask=reverse(shape.testRows[i]>>shift);
         if((word(data_,at)&mask)!=mask){hidden=false;break;}}
     if(entry.kind==0 || entry.kind==33)for(std::size_t i=0;i<n;++i){
-        const auto at=(std::size_t(row)+i)*stride+std::size_t(byte);const auto value=word(data_,at)|reverse(shape.coverRows[i]>>shift);
+        const auto at=(row+i)*layout_.stride+byte;const auto value=word(data_,at)|reverse(shape.coverRows[i]>>shift);
         for(unsigned b=0;b<4;++b)data_[at+b]=std::uint8_t(value>>(b*8));
     }
     return hidden;
@@ -57,7 +88,7 @@ void applySpriteVisibility(std::vector<SpriteVisibilityEntry>& entries,SpriteVis
     for(const auto& entry:entries)if(entry.owner && *entry.owner>=owners.size())throw std::out_of_range("Visibility owner index");
     // Validate every visited footprint before the first write to the grid,
     // draw kinds or owner flags. Entry zero remains deliberately unvisited.
-    for(std::size_t i=1;i<entries.size();++i)visibilityFootprint(entries[i],grid.expanded_);
+    for(std::size_t i=1;i<entries.size();++i)grid.footprint(entries[i]);
     for(std::size_t i=entries.size();i>1;){auto& entry=entries[--i];const bool hidden=grid.testAndCover(entry);
         if(hidden)entry.kind=-2;
         if(!entry.owner)continue;

@@ -749,8 +749,11 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
     ordered.push_back(std::move(entry));
   }
   if (manifest_.visibility) {
-    reconstruction::SpriteVisibilityGrid grid(manifest_.viewport.right > 640 ||
-                                              manifest_.viewport.bottom > 512);
+    const auto &view = manifest_.viewport;
+    auto grid = view.right > 800 || view.bottom > 600
+                    ? reconstruction::SpriteVisibilityGrid(view)
+                    : reconstruction::SpriteVisibilityGrid(view.right > 640 ||
+                                                           view.bottom > 512);
     reconstruction::applySpriteVisibility(visibility, grid, plan.owners);
   }
   for (std::size_t i = 0; i < ordered.size(); ++i) {
