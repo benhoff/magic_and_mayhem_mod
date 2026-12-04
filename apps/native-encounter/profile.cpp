@@ -117,6 +117,10 @@ void enableOwnerPlanner(Profile &p, const std::filesystem::path &path,
   if (staged.initial.native.wizards) {
     staged.initial.native.wizards->mixed.emplace();
     staged.initial.native.mixedSummonSources.emplace();
+    auto &generations = staged.initial.native.worldSummonGenerations.emplace();
+    for (const auto &actor : staged.initial.world.creatures)
+      if (actor.ai.type == 17 && !actor.ai.active && !actor.ai.health)
+        generations.at(actor.ai.slot) = staged.initial.generations.at(actor.ai.slot);
   }
   if(staged.scenario==8 || staged.scenario==9)cs::prepareNativeOwnerSources(staged.initial,staged.scenario==9);
   p = std::move(staged);

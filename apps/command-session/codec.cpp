@@ -171,6 +171,7 @@ struct Writer {
         value(v.mixedSummonSources);
         compactModels=false;
       }
+      if(version>=23)value(v.worldSummonGenerations);
     }}}
     else if constexpr(std::is_same_v<T,NativeWizardPlan> || std::is_same_v<T,NativeWizardController> || std::is_same_v<T,NativeWizardState>){if(version<21)std::apply([&](auto &...x){(value(x),...);},fieldsV20(v));else std::apply([&](auto &...x){(value(x),...);},fields(v));}
     else if constexpr(std::is_same_v<T,NativeOwnerReplanning>){if(version<15)std::apply([&](auto &...x){(value(x),...);},fieldsV14(v));else std::apply([&](auto &...x){(value(x),...);},fields(v));}
@@ -200,6 +201,7 @@ struct Reader {
         value(v.mixedSummonSources);
         compactModels=false;
       }
+      if(version>=23)value(v.worldSummonGenerations);
     }}}
     else if constexpr(std::is_same_v<T,NativeWizardPlan> || std::is_same_v<T,NativeWizardController> || std::is_same_v<T,NativeWizardState>){if(version<21)std::apply([&](auto &...x){(value(x),...);},fieldsV20(v));else std::apply([&](auto &...x){(value(x),...);},fields(v));}
     else if constexpr(std::is_same_v<T,NativeOwnerReplanning>){if(version<15)std::apply([&](auto &...x){(value(x),...);},fieldsV14(v));else std::apply([&](auto &...x){(value(x),...);},fields(v));}
@@ -352,12 +354,13 @@ game::Bytes encode(const Continuation &input, unsigned version){
       (input.native.ownerSources->automatic || std::any_of(input.native.ownerSources->planners.begin(),input.native.ownerSources->planners.end(),[](const auto &row){return row.planner&&row.planner->grouped&&row.planner->grouped->perMember;}))) ||
       (input.native.ownerPlanner && input.native.ownerPlanner->grouped && input.native.ownerPlanner->grouped->perMember);
   const bool driver=input.native.ownerSources && input.native.ownerSources->driver.has_value();
+  if(!version && input.native.worldSummonGenerations)version=23;
   if(!version && input.native.mixedSummonSources)version=22;
   if(!version && input.native.wizards)version=input.native.wizards->mixed?21:20;
   if(!version && driver)version=19;
   if(!version && extended)version=18;
   if(!version)version=input.native.ownerSources || (input.native.ownerPlanner && !input.native.ownerPlanner->members.empty())?17:16;
-  validate(input);need(version>=1&&version<=22,"unsupported native command write version");
+  validate(input);need(version>=1&&version<=23,"unsupported native command write version");
   if(version<4)need(!input.native.present,"legacy command write loses native providers");
   if(version<3)need(!input.originalBehaviorBindings&&input.actions.callbacks.empty(),"legacy command write loses action state");
   if(version==1)need(input.maintenance.empty()&&input.movement.empty(),"legacy command write loses behavior state");
@@ -367,6 +370,7 @@ game::Bytes encode(const Continuation &input, unsigned version){
     if(input.native.ownerSources->search)need(sameBrainModel(input.native.ownerSources->search->scratch.model,shared),"search model differs from shared v19 model");
   }
   if(version<20)need(!input.native.wizards,"legacy command write loses wizard state");
+  if(version<23)need(!input.native.worldSummonGenerations,"legacy command write loses World summon generations");
   if(version<22)need(!input.native.mixedSummonSources,"legacy command write loses summon planner sources");
   if(version<21&&input.native.wizards)need(!input.native.wizards->mixed,"legacy command write loses mixed task driver");
   if(version<19)need(!driver,"legacy command write loses ordinary brain driver");
@@ -393,7 +397,7 @@ game::Bytes encode(const Continuation &input, unsigned version){
 }
 Continuation decode(const game::Bytes &bytes){
   need(bytes.size()>=8&&bytes.size()<=1024*1024&&game::Bytes(bytes.begin(),bytes.begin()+4)==game::Bytes{'C','M','D','1'},"unknown native command continuation");
-  Reader r{bytes,4};const auto version=r.word();need(version>=1&&version<=22,"unsupported native command continuation version");Continuation c;r.version=version;
+  Reader r{bytes,4};const auto version=r.word();need(version>=1&&version<=23,"unsupported native command continuation version");Continuation c;r.version=version;
   if(version==1)std::apply([&](auto &...x){(r.value(x),...);},fieldsV1(c));
   else if(version==2)std::apply([&](auto &...x){(r.value(x),...);},fieldsV2(c));
   else if(version==3)std::apply([&](auto &...x){(r.value(x),...);},fieldsV3(c));

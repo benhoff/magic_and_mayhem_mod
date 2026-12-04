@@ -16,6 +16,8 @@ SOURCES = (
     'apps/native-encounter/wizards.cpp', 'apps/command-session/CMakeLists.txt',
     'apps/command-session/native_owner_planner.cpp',
     'apps/command-session/native_owner_group_planner.cpp',
+    'apps/command-session/native_owner_sources.cpp',
+    'apps/command-session/native_owner_sources.hpp',
     'apps/command-session/native_owner_task_inputs.cpp',
     'apps/command-session/native_owner_task_inputs.hpp',
     'apps/command-session/native_state.hpp',
@@ -23,6 +25,9 @@ SOURCES = (
     'apps/command-session/native_wizard_state.cpp',
     'apps/command-session/native_providers.cpp',
     'apps/command-session/codec.cpp',
+    'apps/command-session/runtime.cpp',
+    'game/simulation/creature_rules_session.cpp',
+    'game/simulation/world.cpp',
     'reconstruction/creature-ai/owner_group_task.cpp',
     'reconstruction/creature-ai/owner_group_task.hpp',
     'reconstruction/creature-ai/owner_planner.cpp',
@@ -79,6 +84,15 @@ def main():
         lifecycle = json.loads(run('mixed_lifecycle', build / 'native-wizard-encounter-test',
                                    install, '--mixed-lifecycle'))
         report['mixed_lifecycle'] = lifecycle
+        world_sources = json.loads(run('world_source_lifecycle', build / 'native-wizard-encounter-test',
+                                       install, '--world-source-lifecycle'))
+        report['world_source_lifecycle'] = world_sources
+        report['world_source_reuse'] = (
+            world_sources['success'] and world_sources['stale_handle_rejected']
+            and world_sources['byte_identical_resume'] and lifecycle['v22_restore']
+            and world_sources['pending_checkpoint'] < world_sources['death_tick']
+            <= world_sources['release_tick'] < world_sources['rebirth_tick']
+            and world_sources['old_task_serial'] < world_sources['new_task_serial'])
         report['birth_to_kind6_movement'] = (
             lifecycle['success'] and lifecycle['v21_restore']
             and lifecycle['summon_serial'] != lifecycle['summoned_kind6_serial']
@@ -107,6 +121,7 @@ def main():
         report['original_unchanged'] = run('original_after', original, 'verify') == before
         report['sources_stable'] = fingerprints(sources) == sources
         report['success'] = all(report[key] for key in ('continuous_equals_resumed', 'birth_to_kind6_movement',
+            'world_source_reuse',
             'ordinary_task_and_spell_delivery', 'original_unchanged', 'sources_stable'))
         if report['success']:
             report['claims'] = declaration['claims']

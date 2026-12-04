@@ -156,5 +156,8 @@ struct NativeProviderState {
   std::optional<NativeWizardState> wizards;
   // v22: the mixed driver registers ordinary singleton sources at birth.
   std::optional<std::vector<NativeOwnerPlanner>> mixedSummonSources;
+  // v23: World-owned reserved slots, keyed by the current actor generation.
+  // Zero identifies a slot outside this pool.
+  std::optional<std::array<unsigned, 8>> worldSummonGenerations;
 };
 } // namespace mnm::command_session

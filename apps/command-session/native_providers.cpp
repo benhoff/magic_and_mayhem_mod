@@ -1,6 +1,7 @@
 #include "native_facing.hpp"
 #include "native_owner_visibility.hpp"
 #include "native_owner_planner.hpp"
+#include "native_owner_sources.hpp"
 #include "native_owner_task_inputs.hpp"
 #include "native_regional_danger.hpp"
 #include "native_geometry.hpp"
@@ -312,6 +313,7 @@ public:
     if (!c_.native.wizards || !c_.native.wizards->mixed)
       updateNativeOwnerPlanner(c_, *p_, commands,fx_.verifyOwnerTask);
     if(fx_.worldWork)fx_.worldWork(commands);
+    updateNativeWorldPlannerSources(c_);
     for(auto &a:c_.world.creatures)if(a.ai.active){if(!channel(a,false).bound&&c_.execution.at(a.ai.slot).actionCallback)commands.action(a,a.ai.action);
       auto s=fx_.maintenance;s.random=[this]{return random();};s.action=[&commands](auto &actor){commands.tickAction(actor);};s.poll=[this](auto &actor,model::MaintenanceAnimation which){return poll(c_.native.animation.at(actor.ai.slot).auxiliary.at(unsigned(which)));};
       auto env=p_->maintenance;env.tick=c_.native.tick;model::maintainCreature(a,c_.execution.at(a.ai.slot),c_.maintenance.at(a.ai.slot),c_.world,env,s);
@@ -333,6 +335,7 @@ public:
     c_.native.route.active=c_.scheduler.continuation?1u:0u;
     model::creatureEnvironmentPass(c_.world,c_.native.environment,p_->environment,{[this](const auto &,model::Cell p){auto point=normalized(p);const auto d=c_.world.dimensions;auto kind=c_.native.cells.at((std::size_t(point.z)*d.y+point.y)*d.x+point.x).kind;return kind&&(p_->terrain.at(kind).flags_b0&2);},fx_.maintenance.health});
     maintainNativeRegionalGraph(c_, *p_);
+    updateNativeWorldPlannerSources(c_);
     return {{{0,c_.generations[0]},"native-creature-frame",{},std::int32_t(c_.native.tick)}};
   }
 };

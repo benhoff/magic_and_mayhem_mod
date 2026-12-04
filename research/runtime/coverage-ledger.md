@@ -40092,6 +40092,19 @@ CMD1v22 snapshot at birth resumes byte for byte through tick 192. Versions
 bindings, original placement equivalence and live replacement remain open.
 [Native lineage and reproduction](owner-task6-composed-loop.md#native-summon-to-kind-6-movement)
 
+### World-owned source retirement and reuse
+
+CMD1v23 binds the bounded combined encounter's reserved summon slots to
+World generations. The World registers living summons and drops pending
+planner work for dead ones. A controlled lethal hit removes slot 6's
+source while it holds kind 6 serial 5 and a pending planning visit.
+After actor removal a normal kind 15 cast reuses the slot with a new
+generation. The replacement source installs serial 20 and the old
+handle is rejected. A pending checkpoint resumes byte for byte through
+the second installation. Grouped source factory bindings, specialized
+queues, original placement equivalence and live replacement remain open.
+[World source lifecycle and reproduction](owner-task6-composed-loop.md#world-owned-summon-sources)
+
 ### 2026-12-03. Shipping one-way terrain raster splice
 
 The existing checked ordinary raster splice now consumes a warm cell

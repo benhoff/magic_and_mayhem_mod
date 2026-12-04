@@ -215898,7 +215898,7 @@
       "subsystem": "native_simulation",
       "kind": "native_policy",
       "confidence": "high_within_scope",
-      "scope": "Opt-in installed 32x32 wizard encounter with an ordinary kind 6 singleton and the existing wizard policy on one native World tick. Seed 17 demonstrates kind 6 installation and movement alongside summon delivery and Magic Sphere impacts, including a byte-identical save at tick 128 and resume to tick 160. The shared scheduler additionally supports a native kind 15 birth as a kind 6 source.",
+      "scope": "Opt-in installed 32x32 wizard encounter with an ordinary kind 6 singleton and the existing wizard policy on one native World tick. Seed 17 demonstrates kind 6 installation and movement alongside summon delivery and Magic Sphere impacts, including a byte-identical save at tick 128 and resume to tick 160. The shared scheduler additionally supports a native kind 15 birth as a kind 6 source. World-owned summon slots support planned death cleanup and independently identified reuse in the bounded encounter.",
       "original": [],
       "documents": [
         "research/runtime/owner-task6-composed-loop.md",
@@ -215935,7 +215935,8 @@
       "evidence": [
         "NPCP.combined-native-20261203",
         "NPCP.combined-native-accepted-20261203",
-        "NPCP.native-summon-kind6-source-20261203"
+        "NPCP.native-summon-kind6-source-20261203",
+        "NPCP.native-world-planner-sources-20261204"
       ],
       "remaining_gaps": [
         "General source-group coexistence, the live No-CD planner and equivalence of native wizard candidate selection remain open."
@@ -216072,7 +216073,7 @@
       "subsystem": "native_simulation",
       "kind": "native_policy",
       "confidence": "high_within_scope",
-      "scope": "One installed native combined encounter with an ordinary singleton and wizard sources on the recovered count-mode owner driver. A shared evaluator bank, serial allocation and task lifetimes join kind 6 movement and kind 15 birth and retirement. CMD1v21 preserves pending planning, execution and completed summon state through exact resume. Version 20 preserves separate scheduling. CMD1v22 additionally registers reserved AI summons as ordinary singleton sources, preserves their continuations and removes dead sources during driver cleanup.",
+      "scope": "One installed native combined encounter with an ordinary singleton and wizard sources on the recovered count-mode owner driver. A shared evaluator bank, serial allocation and task lifetimes join kind 6 movement and kind 15 birth and retirement. CMD1v21 preserves pending planning, execution and completed summon state through exact resume. Version 20 preserves separate scheduling. CMD1v22 additionally registers reserved AI summons as ordinary singleton sources, preserves their continuations and removes dead sources during driver cleanup. CMD1v23 makes the bounded World responsible for source registration and death cleanup and supports same-slot reuse with a new generation.",
       "original": [],
       "documents": [
         "research/runtime/owner-task6-composed-loop.md",
@@ -216096,7 +216097,10 @@
         "reconstruction/creature-ai/owner_campaign_summon.hpp",
         "apps/command-session/native_owner_task_inputs.cpp",
         "apps/command-session/native_owner_task_inputs.hpp",
-        "apps/command-session/native_state.hpp"
+        "apps/command-session/native_state.hpp",
+        "apps/command-session/native_owner_sources.cpp",
+        "apps/command-session/native_owner_sources.hpp",
+        "apps/command-session/runtime.cpp"
       ],
       "tests": [
         "tests/native-wizard-encounter-test.cpp",
@@ -216109,15 +216113,18 @@
         "reconstruction/creature-ai/owner_planner.cpp",
         "apps/native-encounter/wizard_profile.cpp",
         "apps/native-encounter/combat.cpp",
-        "reconstruction/creature-ai/owner_group_task.cpp"
+        "reconstruction/creature-ai/owner_group_task.cpp",
+        "game/simulation/creature_rules_session.cpp",
+        "game/simulation/world.cpp"
       ],
       "evidence": [
         "NPCP.native-mixed-task-lifecycle-20261203",
         "NPCP.native-mixed-task-lifecycle-combined-20261203",
-        "NPCP.native-summon-kind6-source-20261203"
+        "NPCP.native-summon-kind6-source-20261203",
+        "NPCP.native-world-planner-sources-20261204"
       ],
       "remaining_gaps": [
-        "Campaign World factory ownership, specialized queues, native summon placement equivalence and live replacement remain open."
+        "Campaign-wide grouped source factory bindings, specialized queues, native summon placement equivalence and live replacement remain open. Reuse is bounded to reserved ordinary AI summon slots."
       ],
       "status": {
         "understanding": "scoped",
@@ -216195,14 +216202,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-9767e1a77a560c994f38cf56b19fb2de609892493fc2302ecc7413b67217e30f.json",
-    "sha256": "9767e1a77a560c994f38cf56b19fb2de609892493fc2302ecc7413b67217e30f"
+    "path": "research/runtime/coverage/evidence-dependencies-ef3bd6c9f048389e1ffa268955f3dcdc8ca9cd2cfd214ae816f485c77fc4bb27.json",
+    "sha256": "ef3bd6c9f048389e1ffa268955f3dcdc8ca9cd2cfd214ae816f485c77fc4bb27"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-5302026f54ab16ba1a18d9a9c279d777a2780c3577c27a4073b2ad30d1c4f31a.json",
-    "sha256": "5302026f54ab16ba1a18d9a9c279d777a2780c3577c27a4073b2ad30d1c4f31a"
+    "path": "research/runtime/coverage/source-index-a3927d0c7eab9cc8de7a0a27cf5543a055d45cb3070a95e49d8ed0114587d4e1.json",
+    "sha256": "a3927d0c7eab9cc8de7a0a27cf5543a055d45cb3070a95e49d8ed0114587d4e1"
   },
   "dispatch_tables": [
     {
@@ -514410,6 +514417,81 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "NPCP.native-world-planner-sources-20261204",
+      "record": "research/runtime/native-world-planner-sources-20261204.json",
+      "sha256": "084628895a7f45737cf0b0454cd0fe355aae03496c92507098adfdd20e34b06f",
+      "kind": "native_integration",
+      "scope": "The bounded native combined encounter registers reserved AI summons during the World update. Seed 42 follows kind 15 birth, a kind 6 task and pending visit, controlled lethal damage, World source removal, normal recast into the same slot and a new kind 6 serial. CMD1v23 preserves the slot generation, rejects the old actor handle, and resumes byte for byte from pending work through the second installation. Versions 20 through 22 retain their previous policies.",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/birth_to_kind6_movement",
+          "equals": true
+        },
+        {
+          "pointer": "/continuous_equals_resumed",
+          "equals": true
+        },
+        {
+          "pointer": "/world_source_reuse",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/world_source_lifecycle/slot",
+          "equals": 6
+        },
+        {
+          "pointer": "/world_source_lifecycle/pending_checkpoint",
+          "equals": 12
+        },
+        {
+          "pointer": "/world_source_lifecycle/death_tick",
+          "equals": 24
+        },
+        {
+          "pointer": "/world_source_lifecycle/release_tick",
+          "equals": 37
+        },
+        {
+          "pointer": "/world_source_lifecycle/rebirth_tick",
+          "equals": 96
+        },
+        {
+          "pointer": "/world_source_lifecycle/old_task_serial",
+          "equals": 5
+        },
+        {
+          "pointer": "/world_source_lifecycle/new_task_serial",
+          "equals": 20
+        },
+        {
+          "pointer": "/world_source_lifecycle/stale_handle_rejected",
+          "equals": true
+        },
+        {
+          "pointer": "/world_source_lifecycle/byte_identical_resume",
+          "equals": true
+        },
+        {
+          "pointer": "/mixed_lifecycle/v22_restore",
+          "equals": true
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -548669,6 +548751,23 @@
         "tests/world-continuous-channel-test.cpp",
         "tests/test-native-terrain-default.py"
       ]
+    },
+    {
+      "id": "native-world-planner-sources-20261204",
+      "level": "headless",
+      "behaviors": [
+        "NP.native-mixed-task-lifecycle",
+        "NP.combined-owner-wizard-planners"
+      ],
+      "evidence": [
+        "NPCP.native-world-planner-sources-20261204"
+      ],
+      "tests": [
+        "tests/native-wizard-encounter-test.cpp",
+        "tests/native-owner-skirmish-test.cpp",
+        "tools/test-combined-planner.py"
+      ],
+      "scope": "The bounded native combined encounter registers reserved AI summons during the World update. Seed 42 follows kind 15 birth, a kind 6 task and pending visit, controlled lethal damage, World source removal, normal recast into the same slot and a new kind 6 serial. CMD1v23 preserves the slot generation, rejects the old actor handle, and resumes byte for byte from pending work through the second installation. Versions 20 through 22 retain their previous policies."
     }
   ],
   "schema": 1,

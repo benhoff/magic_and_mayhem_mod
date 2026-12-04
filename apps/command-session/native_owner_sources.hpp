@@ -3,6 +3,10 @@
 namespace mnm::command_session {
 std::vector<unsigned> nativeOwnerSourceActors(const NativeOwnerPlanner &);
 void prepareNativeOwnerSources(Continuation &, bool allOwners = false);
+void updateNativeWorldPlannerSources(Continuation &);
+bool nativeWorldSummonAvailable(const Continuation &, unsigned slot);
+void reuseNativeWorldSummon(Continuation &, const Continuation &initial,
+                           unsigned slot);
 void updateNativeOwnerBrain(Continuation &, const NativeCreatureProfile &,
                             model::OwnedCreatureCommands &,
                             const NativeOwnerTaskVerifier & = {});

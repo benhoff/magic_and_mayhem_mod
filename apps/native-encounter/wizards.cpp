@@ -6,6 +6,7 @@
 #include "../../reconstruction/rendering/effect_motion_initializer.hpp"
 #include "../command-session/native_geometry.hpp"
 #include "../command-session/native_owner_planner.hpp"
+#include "../command-session/native_owner_sources.hpp"
 #include "../command-session/native_wizards.hpp"
 #include <algorithm>
 #include <climits>
@@ -145,8 +146,7 @@ class WizardFrame {
     const auto owner = c.world.creatures.at(actor).ai.owner;
     auto at = std::find_if(
         c.world.creatures.begin(), c.world.creatures.end(), [&](const auto &a) {
-          return a.ai.type == 17 && !a.ai.active && !a.ai.health &&
-                 a.ai.owner == owner && !s.usedSummonSlots.at(a.ai.slot);
+          return a.ai.owner == owner && cs::nativeWorldSummonAvailable(c, a.ai.slot);
         });
     if (at == c.world.creatures.end())
       return false;
@@ -154,6 +154,7 @@ class WizardFrame {
     if (!point)
       return false;
     (void)aim;
+    cs::reuseNativeWorldSummon(c, profile.initial, at->ai.slot);
     at->ai.health = at->ai.maximumHealth;
     at->ai.active = true;
     s.usedSummonSlots.at(at->ai.slot) = true;
@@ -163,7 +164,8 @@ class WizardFrame {
     geometry.snap(*at, *point);
     geometry.reserve(*at, *point, true);
     commands.reset(*at);
-    if (c.native.mixedSummonSources && !c.world.human.at(unsigned(owner))) {
+    if (!c.native.worldSummonGenerations && c.native.mixedSummonSources &&
+        !c.world.human.at(unsigned(owner))) {
       auto &sources = *c.native.mixedSummonSources;
       const auto slot = at->ai.slot;
       const auto atSource = std::lower_bound(
@@ -403,8 +405,7 @@ class WizardFrame {
           for (const auto &member : c.world.creatures) {
             if (member.ai.owner == wizard.ai.owner && member.ai.type == 17) {
               population += living(member);
-              free += !member.ai.active && !member.ai.health &&
-                      !s.usedSummonSlots[member.ai.slot];
+              free += cs::nativeWorldSummonAvailable(c, member.ai.slot);
             } else if (living(member))
               ++enemies;
           }
@@ -575,7 +576,8 @@ class WizardFrame {
       visit(cleanup);
       if (summons) {
         const auto retired = std::remove_if(summons->begin(), summons->end(), [&](auto &summon) {
-          if (!living(c.world.creatures.at(summon.actor))) {
+          if (!living(c.world.creatures.at(summon.actor)) &&
+              !c.native.worldSummonGenerations) {
             auto &pending = roots.pendingRoots;
             pending.erase(std::remove(pending.begin(), pending.end(), summon.actor),
                           pending.end());
@@ -867,7 +869,6 @@ public:
     if (std::any_of(s.effects.begin(), s.effects.end(),
                     [](const auto &e) { return e.active && e.spell == 73; }))
       projectiles();
-    cs::validateNativeWizards(c);
   }
 };
 } // namespace

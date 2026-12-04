@@ -321,6 +321,140 @@ void automatic(Continuation &c, const NativeCreatureProfile &profile,
 std::vector<unsigned> nativeOwnerSourceActors(const NativeOwnerPlanner &s) {
   return s.members.empty() ? std::vector<unsigned>{s.actor} : s.members;
 }
+void updateNativeWorldPlannerSources(Continuation &c) {
+  if (!c.native.worldSummonGenerations)
+    return;
+  auto &generations = *c.native.worldSummonGenerations;
+  auto &summons = *c.native.mixedSummonSources;
+  auto &mixed = *c.native.wizards->mixed;
+  auto eligible = [&](unsigned slot) {
+    const auto &a = c.world.creatures.at(slot).ai;
+    return generations[slot] && a.active && a.health &&
+           !c.world.human.at(unsigned(a.owner));
+  };
+  auto removed = [&](const NativeOwnerPlanner &source) {
+    const auto slot = source.actor;
+    if (eligible(slot) && generations[slot] == c.generations[slot])
+      return false;
+    auto &pending = mixed.pendingRoots;
+    pending.erase(std::remove(pending.begin(), pending.end(), slot), pending.end());
+    if (mixed.driver.current == slot) {
+      mixed.driver.current.reset();
+      mixed.driver.phase = 0;
+    }
+    auto &execution = mixed.driver.execution;
+    execution.erase(std::remove(execution.begin(), execution.end(), source.activeSerial),
+                    execution.end());
+    return true;
+  };
+  summons.erase(std::remove_if(summons.begin(), summons.end(), removed), summons.end());
+  for (unsigned slot = 0; slot < c.world.creatures.size(); ++slot) {
+    if (!generations[slot])
+      continue;
+    generations[slot] = c.generations[slot];
+    if (!eligible(slot))
+      continue;
+    const auto at = std::lower_bound(
+        summons.begin(), summons.end(), slot,
+        [](const auto &source, unsigned id) { return source.actor < id; });
+    if (at == summons.end() || at->actor != slot)
+      summons.insert(at, makeNativeOwnerSingleton(
+                            unsigned(c.world.creatures[slot].ai.owner),
+                            slot, c.seed + slot + generations[slot] - 1));
+  }
+}
+bool nativeWorldSummonAvailable(const Continuation &c, unsigned slot) {
+  const auto &a = c.world.creatures.at(slot).ai;
+  if (a.type != 17 || a.active || a.health)
+    return false;
+  const auto &wizard = *c.native.wizards;
+  if (!c.native.worldSummonGenerations)
+    return !wizard.usedSummonSlots.at(slot);
+  if (!c.native.worldSummonGenerations->at(slot) || c.generations.at(slot) == UINT32_MAX)
+    return false;
+  // Finish deliveries and queued references before making an old index live again.
+  for (const auto &v : wizard.controllers) {
+    for (const auto *p : {&v.candidate, &v.best, &v.active})
+      if (*p && (*p)->target == slot)
+        return false;
+  }
+  for (const auto &e : wizard.effects)
+    if (e.active && (e.spell == 41
+                         ? e.cure.target == slot || e.cure.cachedActor == slot
+                         : e.projectile.target == slot || e.projectile.cachedActor == slot))
+      return false;
+  for (const auto &peer : c.execution)
+    if (std::any_of(peer.orders.begin(), peer.orders.end(),
+                    [&](const auto &order) { return order.target == int(slot); }))
+      return false;
+  for (const auto &peer : c.world.creatures)
+    if (peer.ai.active && peer.ai.behavior == 13 &&
+        c.native.displacementOwners.at(peer.ai.slot) == int(slot))
+      return false;
+  return true;
+}
+void reuseNativeWorldSummon(Continuation &c, const Continuation &initial,
+                           unsigned slot) {
+  if (!c.native.worldSummonGenerations || !c.native.wizards->usedSummonSlots.at(slot))
+    return;
+  need(nativeWorldSummonAvailable(c, slot), "native World summon slot is still referenced");
+  ++c.generations.at(slot);
+  // Reset the incarnation from the immutable profile before placing the birth.
+  c.world.creatures.at(slot) = initial.world.creatures.at(slot);
+  c.execution.at(slot) = initial.execution.at(slot);
+  c.bindings.at(slot) = initial.bindings.at(slot);
+  c.maintenance.at(slot) = initial.maintenance.at(slot);
+  c.movement.at(slot) = initial.movement.at(slot);
+  c.actions.callbacks.at(slot) = initial.actions.callbacks.at(slot);
+  c.actions.motion.at(slot) = initial.actions.motion.at(slot);
+  c.actions.segments.at(slot) = initial.actions.segments.at(slot);
+  c.native.animation.at(slot) = {};
+  c.native.initialization.at(slot) = {};
+  c.native.search.at(slot) = {};
+  if (!c.native.routeMetadata.empty())
+    c.native.routeMetadata.at(slot) = {};
+  c.native.displacementOwners.at(slot) = 0;
+  auto &visibility = *c.native.ownerVisibility;
+  visibility.observers.at(slot).fill(-1);
+  auto &actor = c.world.creatures.at(slot).ai;
+  const unsigned actorOwner = unsigned(actor.owner);
+  for (unsigned observer = 0; observer < 8; ++observer)
+    actor.visible[observer] = (observer == actorOwner ||
+        (c.world.relation[actorOwner][observer] && visibility.sharing[actorOwner][observer])) ? 30 : 0;
+  auto forget = [slot](int &reference) {
+    if (reference == int(slot))
+      reference = -1;
+  };
+  for (auto &peer : c.world.creatures) {
+    forget(peer.ai.target);
+    forget(peer.alternateTarget);
+    forget(peer.castSource);
+    forget(peer.castTarget);
+    forget(c.execution.at(peer.ai.slot).follow);
+    if (peer.ai.recent == slot + 1)
+      peer.ai.recent = 0;
+  }
+  auto &knowledge = *c.native.ownerKnowledge;
+  knowledge.matched.at(slot) = false;
+  for (unsigned owner = 0; owner < knowledge.records.size(); ++owner) {
+    auto &records = knowledge.records[owner];
+    for (auto at = records.begin(); at != records.end();) {
+      if (at->memory.actor.slot != int(slot)) {
+        ++at;
+        continue;
+      }
+      if (knowledge.owner == int(owner) && knowledge.cursor == at->memory.key) {
+        const auto next = at + 1;
+        knowledge.cursor = next == records.end() ? -1 : next->memory.key;
+      }
+      at = records.erase(at);
+    }
+    auto &memories = c.native.regionalDanger->inputs.memories[owner];
+    memories.erase(std::remove_if(memories.begin(), memories.end(),
+                                 [slot](const auto &m) { return m.actor.slot == int(slot); }),
+                   memories.end());
+  }
+}
 void prepareNativeOwnerSources(Continuation &c, bool allOwners) {
   need(c.native.ownerPlanner && !c.native.ownerSources && !c.native.tick,
        "native source setup requires fresh planner");

@@ -91,7 +91,12 @@ void Runtime::publish(game::State &s, const Continuation &c) const {
   need(c.world.creatures.size() == s.slots.size(), "native command publication capacity differs");
   for (unsigned i = 0; i < s.slots.size(); ++i) {
     auto &slot = s.slots[i]; const auto &a = c.world.creatures[i];
-    need(slot.generation == c.generations[i] && slot.entity.has_value(), "native command publication identity differs");
+    const bool reborn = c.native.worldSummonGenerations &&
+        c.native.worldSummonGenerations->at(i) && slot.generation != UINT32_MAX &&
+        c.generations[i] == slot.generation + 1;
+    need((slot.generation == c.generations[i] || reborn) && slot.entity.has_value(),
+         "native command publication identity differs");
+    slot.generation = c.generations[i];
     auto &e = *slot.entity;
     e.family = game::Family::creature; e.type = a.ai.type; e.owner = unsigned(a.ai.owner);
     e.x = a.ai.position.x; e.y = a.ai.position.y; e.z = a.ai.position.z;
@@ -119,6 +124,14 @@ void Runtime::command(game::State &s, const game::CreatureIntent &intent) const 
        "native command actor is stale");
   if (intent.target) need(intent.target->slot < c.generations.size() &&
       c.generations[intent.target->slot] == intent.target->generation, "native command target is stale");
+  if (c.native.worldSummonGenerations) {
+    auto available = [&](unsigned slot) {
+      const auto &a = c.world.creatures.at(slot).ai;
+      return !c.native.worldSummonGenerations->at(slot) || (a.active && a.health);
+    };
+    need(available(intent.actor.slot) && (!intent.target || available(intent.target->slot)),
+         "native command refers to a dormant summon slot");
+  }
   auto h = hooks_(c); auto commands = context(c, h);
   auto &a = c.world.creatures.at(intent.actor.slot);
   const model::Cell p{intent.position.x, intent.position.y, intent.position.z};

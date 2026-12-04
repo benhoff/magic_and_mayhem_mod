@@ -83,7 +83,7 @@ schedulers on resume. Encoding a mixed driver as version 20 is refused.
 
 ## Summoned ordinary sources in CMD1v22
 
-The combined encounter writes version 22. After the wizard record it
+Version 22 added summoned ordinary sources. After the wizard record it
 appends an optional vector of ordinary singleton planner continuations,
 ordered by actor slot. Each source keeps its own selector, search, random
 state and active task. Sources use the primary planner's inference model
@@ -99,3 +99,18 @@ pending roots. This encounter uses each reserved slot once.
 
 Version 21 snapshots keep their original source membership on resume.
 Encoding a version 22 source registry as version 21 is refused.
+
+## World-owned summon sources in CMD1v23
+
+The combined encounter now appends a World summon generation table.
+Zero entries identify slots outside the reserved pool. Each nonzero entry
+must match the actor generation published in the World snapshot. The
+immutable encounter profile determines which slots belong to the pool.
+
+The World registers living AI summons and removes dead sources at its
+update boundaries. Removing a source removes its pending root, any visit
+in progress, and its installed serial from the pending execution queue.
+After actor removal, a later cast can reuse the slot once its outstanding
+target references permit it. Reuse advances the handle generation,
+restores the actor's initial profile state and starts a fresh singleton.
+Older versions preserve their source and slot admission policies.

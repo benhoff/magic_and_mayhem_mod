@@ -11,12 +11,24 @@ void validateNativeWizards(const Continuation &c) {
       throw std::invalid_argument(why);
   };
   const auto &summons = c.native.mixedSummonSources;
+  const auto &generations = c.native.worldSummonGenerations;
+  need(!generations || (summons && c.generations.size() <= generations->size()),
+       "World summon pool requires the mixed source registry");
   need(!summons || (c.native.wizards && c.native.wizards->mixed),
        "summon sources require the mixed planner");
   if (!c.native.wizards)
     return;
   const auto &s = *c.native.wizards;
   const auto n = c.world.creatures.size();
+  if (generations)
+    for (unsigned slot = 0; slot < generations->size(); ++slot) {
+      if (!(*generations)[slot])
+        continue;
+      need(slot < n && slot < c.generations.size() &&
+               (*generations)[slot] == c.generations[slot] &&
+               c.world.creatures[slot].ai.type == 17,
+           "World summon slot generation");
+    }
   need(c.native.present && s.tick == c.native.tick &&
            s.tick <= INT32_MAX && s.controllers.size() >= 1 && s.controllers.size() <= 8 && n <= 8,
        "native wizard host identity");
@@ -129,6 +141,11 @@ void validateNativeWizards(const Continuation &c) {
                  actors.insert(source.actor).second &&
                  (!previous || *previous < source.actor),
              "mixed summon source identity");
+        if (generations) {
+          const auto &actor = c.world.creatures[source.actor].ai;
+          need((*generations)[source.actor] && actor.active && actor.health,
+               "World summon source must be alive");
+        }
         previous = source.actor;
         if (source.activeSerial)
           need(serials.insert(source.activeSerial).second,
@@ -136,6 +153,8 @@ void validateNativeWizards(const Continuation &c) {
       }
       for (unsigned slot = 0; slot < n; ++slot) {
         const auto &a = c.world.creatures[slot].ai;
+        if (generations && (*generations)[slot] && a.active && a.health)
+          need(s.usedSummonSlots[slot], "live World summon needs a birth");
         if (s.usedSummonSlots[slot] && a.active && a.health &&
             a.owner >= 0 && a.owner < 8 && !c.world.human[a.owner])
           need(actors.count(slot), "mixed summon without planner source");
@@ -187,6 +206,14 @@ void validateNativeWizardConfiguration(const Continuation &c, const Continuation
   };
   need(bool(c.native.wizards) == bool(initial.native.wizards));
   if (!c.native.wizards) return;
+  if (const auto &slots = c.native.worldSummonGenerations) {
+    for (unsigned i = 0; i < slots->size(); ++i) {
+      const bool reserved = i < initial.world.creatures.size() &&
+          initial.world.creatures[i].ai.type == 17 &&
+          !initial.world.creatures[i].ai.active && !initial.world.creatures[i].ai.health;
+      need(bool((*slots)[i]) == reserved);
+    }
+  }
   const auto &a=*c.native.wizards, &b=*initial.native.wizards;
   need(a.planningAllocation==b.planningAllocation && a.regenerationRate==b.regenerationRate &&
        a.regenerationPeriod==b.regenerationPeriod && a.effectCapacity==b.effectCapacity &&

@@ -1,6 +1,7 @@
 #include "../apps/command-session/native_geometry.hpp"
 #include "../apps/command-session/native_owner_planner.hpp"
 #include "../apps/native-encounter/encounter.hpp"
+#include "../apps/native-encounter/wizards.hpp"
 #include "../game/persistence/snapshot.hpp"
 #include <algorithm>
 #include <fstream>
@@ -28,11 +29,15 @@ int mixedTaskLifecycle(const std::filesystem::path &install) {
     }
     check(failed, "invalid mixed continuation was accepted");
   };
-  check(cs::encode(p.initial).at(4) == 22, "mixed CMD1 version");
+  check(cs::encode(p.initial).at(4) == 23, "mixed CMD1 version");
+  reject([&] { (void)cs::encode(p.initial, 22); });
   reject([&] { (void)cs::encode(p.initial, 21); });
   reject([&] { (void)cs::encode(p.initial, 20); });
   auto bad = p.initial;
   bad.native.wizards->mixed->pendingRoots = {99};
+  reject([&] { (void)cs::encode(bad); });
+  bad = p.initial;
+  ++bad.native.worldSummonGenerations->at(6);
   reject([&] { (void)cs::encode(bad); });
 
   std::optional<cs::model::OwnerGroupOrder> order;
@@ -55,6 +60,22 @@ int mixedTaskLifecycle(const std::filesystem::path &install) {
           "mixed task checkpoint diverged");
   };
   auto legacy = p;
+  legacy.initial.native.worldSummonGenerations.reset();
+  auto v22 = en::create(legacy, seed);
+  for (unsigned i = 0; i < 8; ++i)
+    v22.step({});
+  game::World v22World(0);
+  v22World.restore(game::decodeSnapshot(game::encodeSnapshot(v22.world().state())));
+  game::CreatureRuleSession v22Resume(std::move(v22World), en::runtime(p));
+  v22.step({});
+  v22Resume.step({});
+  const auto v22State = cs::decode(v22Resume.world().state().systems);
+  check(v22Resume.world().state().systems.at(4) == 22 &&
+            v22State.native.wizards->summons &&
+            !v22State.native.worldSummonGenerations &&
+            game::encodeSnapshot(v22Resume.world().state()) ==
+                game::encodeSnapshot(v22.world().state()),
+        "v22 combined checkpoint changed summon ownership");
   legacy.initial.native.mixedSummonSources.reset();
   auto v21 = en::create(legacy, seed);
   v21.step({});
@@ -218,7 +239,7 @@ int mixedTaskLifecycle(const std::filesystem::path &install) {
   std::cout << "{\"success\":true,\"movement_serial\":" << movementSerial
             << ",\"summon_serial\":" << summonSerial
             << ",\"summon_retired\":true,\"pending_restore\":true,"
-               "\"completion_restore\":true,\"legacy_restore\":true,\"v21_restore\":true"
+               "\"completion_restore\":true,\"legacy_restore\":true,\"v21_restore\":true,\"v22_restore\":true"
             << ",\"born_slot\":" << bornSlot << ",\"birth_tick\":" << birthFrame
             << ",\"summoned_kind6_serial\":" << movingSummonSerial
             << ",\"kind6_install_tick\":" << installedFrame
@@ -227,10 +248,117 @@ int mixedTaskLifecycle(const std::filesystem::path &install) {
             << ",\"birth_resume_ticks\":" << resumedTicks << "}\n";
   return 0;
 }
+
+int worldSourceLifecycle(const std::filesystem::path &install) {
+  auto profile = en::decodeInputs(en::loadInputs(install, {0, 0, 32, 32}, 10));
+  en::enableRegionalNavigation(profile);
+  constexpr unsigned seed = 42, slot = 6;
+  en::enableOwnerPlanner(profile, install / "AI/Brain.dat", seed);
+  auto check = [](bool condition, const char *message) {
+    if (!condition)
+      throw std::runtime_error(message);
+  };
+  auto source = [](const cs::Continuation &c) -> const cs::NativeOwnerPlanner * {
+    for (const auto &p : *c.native.mixedSummonSources)
+      if (p.actor == slot)
+        return &p;
+    return nullptr;
+  };
+  struct Death { unsigned tick = 0, serial = 0; } death;
+  auto runtime = [&](const en::Profile &p) {
+    return std::make_shared<const cs::Runtime>(
+        p.initial, p.bytes,
+        cs::nativeProviders(p.native, [&, lower = en::consequences(p)](auto &c) {
+          auto fx = lower(c);
+          fx.worldWork = [&, effects = fx](auto &commands) {
+            en::advanceWizardWorld(c, p, commands, effects);
+            const auto *planner = source(c);
+            const auto &driver = c.native.wizards->mixed->driver;
+            if (c.generations[slot] == 1 && planner && planner->activeSerial &&
+                driver.current == slot && c.world.creatures[slot].ai.health) {
+              death = {c.native.tick, planner->activeSerial};
+              auto &actor = c.world.creatures[slot];
+              effects.maintenance.health(actor, -int(actor.ai.health), 1, true);
+              check(!actor.ai.health, "controlled native damage did not kill the summon");
+            }
+          };
+          return fx;
+        }));
+  };
+  game::CreatureRuleSession session(runtime(profile), profile.bytes, seed,
+                                    unsigned(profile.initial.world.creatures.size()));
+  const auto coldProfile = en::decodeInputs(profile.bytes);
+  std::optional<game::CreatureRuleSession> resumed;
+  unsigned checkpoint = 0, released = 0, reborn = 0, newSerial = 0;
+  const game::Handle oldHandle{slot, 1};
+  for (unsigned tick = 1; tick <= 240; ++tick) {
+    session.step({});
+    const auto &state = session.world().state();
+    const auto c = cs::decode(state.systems);
+    const auto &mixed = *c.native.wizards->mixed;
+    const auto *planner = source(c);
+    if (resumed) {
+      resumed->step({});
+      check(game::encodeSnapshot(resumed->world().state()) == game::encodeSnapshot(state),
+            "World source resume diverged across death or reuse");
+    } else if (!death.tick && planner && planner->activeSerial &&
+               (mixed.driver.current || !mixed.driver.execution.empty())) {
+      game::World world(0);
+      world.restore(game::decodeSnapshot(game::encodeSnapshot(state)));
+      resumed.emplace(std::move(world), runtime(coldProfile));
+      checkpoint = tick;
+    }
+    if (death.tick == tick) {
+      check(!planner && mixed.driver.current != slot &&
+                std::find(mixed.pendingRoots.begin(), mixed.pendingRoots.end(), slot) ==
+                    mixed.pendingRoots.end() &&
+                std::find(mixed.driver.execution.begin(), mixed.driver.execution.end(), death.serial) ==
+                    mixed.driver.execution.end(),
+            "World retained a dead source or its pending work");
+    }
+    if (death.tick && !released && !c.world.creatures[slot].ai.active)
+      released = tick;
+    if (!reborn && c.generations[slot] == 2) {
+      check(released && released < tick && planner && !planner->activeSerial &&
+                planner->selection.reset && planner->features.empty() &&
+                !planner->grouped->replanning->previous &&
+                c.execution[slot].orders.empty() &&
+                c.world.creatures[slot].ai.active && c.world.creatures[slot].ai.health &&
+                !session.world().find(oldHandle) && session.world().find({slot, 2}),
+            "reused source inherited state from the previous occupant");
+      reborn = tick;
+      game::CreatureIntent stale;
+      stale.actor = oldHandle;
+      stale.kind = game::CreatureOrderKind::clear;
+      bool rejected = false;
+      try {
+        session.command(stale);
+      } catch (const std::invalid_argument &) {
+        rejected = true;
+      }
+      check(rejected, "retired World actor handle accepted a command");
+    }
+    if (reborn && planner && planner->activeSerial) {
+      newSerial = planner->activeSerial;
+      break;
+    }
+  }
+  check(checkpoint && checkpoint < death.tick && death.tick <= released &&
+            released < reborn && newSerial > death.serial,
+        "World source fixture did not complete the death and reuse journey");
+  std::cout << "{\"success\":true,\"slot\":" << slot
+            << ",\"pending_checkpoint\":" << checkpoint << ",\"death_tick\":" << death.tick
+            << ",\"release_tick\":" << released << ",\"rebirth_tick\":" << reborn
+            << ",\"old_task_serial\":" << death.serial << ",\"new_task_serial\":" << newSerial
+            << ",\"stale_handle_rejected\":true,\"byte_identical_resume\":true}\n";
+  return 0;
+}
 } // namespace
 int main(int argc, char **argv) try {
   if (argc == 3 && std::string(argv[2]) == "--mixed-lifecycle")
     return mixedTaskLifecycle(argv[1]);
+  if (argc == 3 && std::string(argv[2]) == "--world-source-lifecycle")
+    return worldSourceLifecycle(argv[1]);
   if (argc != 3) throw std::runtime_error("INSTALL NEW_OUTPUT");
   const std::filesystem::path output = argv[2];
   if (!std::filesystem::create_directories(output)) throw std::runtime_error("output exists");

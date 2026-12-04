@@ -578,6 +578,27 @@ separate native encounters remain covered by the regressions.
 [Proof and reproducible inputs](native-summon-kind6-source-20261203.json) ·
 [Checkpoint fields](../formats/native-wizard-continuation.md#summoned-ordinary-sources-in-cmd1v22)
 
+### World-owned summon sources
+
+In the bounded native combined encounter, the World registers each birth
+with the shared planner after spell work and reconciles deaths before
+publishing the frame. A dead source loses its active task, pending
+planning visit and pending execution entry. After the actor's removal,
+another cast can reuse the slot with a new World handle generation and
+fresh planner state. Outstanding targeted spell work, queued orders and
+peer displacement can delay reuse.
+
+The seed 42 fixture uses the normal summon and planner paths. A controlled
+lethal hit kills slot 6 at tick 24 while kind 6 task 5 is installed and
+the driver has a pending visit for that source. The World clears the
+planner state that tick. Actor removal completes at tick 37. A later
+kind 15 cast reuses slot 6 at tick 96 and the new source installs task 20.
+The prior handle is rejected. Restoring at tick 12 reproduces the remaining
+snapshots byte for byte through the second task installation.
+
+[Proof and reproducible inputs](native-world-planner-sources-20261204.json) ·
+[Checkpoint fields](../formats/native-wizard-continuation.md#world-owned-summon-sources-in-cmd1v23)
+
 ### Controlled live handoff of the saved Griffin proposal
 
 The retained Griffin campaign ran for 740 advancing updates with normal
