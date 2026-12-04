@@ -76,7 +76,7 @@ void bodyCatalog(const QTemporaryDir& dir) {
   resource_test::write(game.toStdString(),"Creatures/Wraith.spr",sprite);
   resource_test::write(game.toStdString(),"Creatures/faun.spr",other);
   resource_test::write(game.toStdString(),MNM_WB_EXCALIBUR_PATH,sprite);
-  WorldContinuousChannel::create(path,nonce,0,true,true);
+  WorldContinuousChannel::create(path,nonce,0,true,true,true);
   WorldContinuousChannel native(path,false,false,game);
   QFile catalog(path+MNM_WB_SUFFIX);
   assert(catalog.open(QIODevice::ReadWrite|QIODevice::ExistingOnly));
@@ -201,6 +201,16 @@ void bodyCatalog(const QTemporaryDir& dir) {
   assert(compatibility.operations[1].bytes()==compact.operations[1].bytes());
   assert((compatibility.nativeExcaliburAssetDrawsByView==std::array<std::uint64_t,4>{}));
   assert(compatibility.inlineRasterSourceBytes==expected.size());
+  const auto bodyArchive=root+"/capture.refs";
+  refuses([&]{native.saveReferenceCapture(bodyArchive);});
+  native.cancel();
+  assert(native.saveReferenceCapture(bodyArchive)>MNM_WB_DATA);
+  WorldContinuousChannel restoredBody({bodyArchive,nonce});
+  const auto restoredStream=restoredBody.decode(block,true,5);
+  assert(restoredStream.nativeBodyAssetDraws==3 &&
+         restoredStream.operations[1].bytes()==expected &&
+         restoredStream.operations[4].bytes()==owned.operations[4].bytes());
+
 
   CanvasProducer create{};
   create.fields[2]=MNM_PRODUCER_CREATE;
@@ -508,7 +518,7 @@ void oneWayTerrain(const QTemporaryDir& dir) {
   put(map,2,MNM_TA_BYTES);
   put(map,MNM_TS_USED/4,MNM_TS_DATA);
   const auto path=root+"/world";
-  WorldContinuousChannel::create(path,109,0);
+  WorldContinuousChannel::create(path,109,0,true,true,true);
   WorldContinuousChannel native(path);
   assert(load(map+MNM_TS_READY)==1);
 
@@ -565,6 +575,21 @@ void oneWayTerrain(const QTemporaryDir& dir) {
   put(last,4,7+8*5);
   put(context,14,8|(5<<8));
   refuses([&]{native.decode(block);});
+  put(context,14,7|(5<<8));
+  put(last,2,MNM_TA_BYPASSED_PLACEMENT);
+  const auto terrainArchive=root+"/capture.refs";
+  native.cancel();
+  assert(native.saveReferenceCapture(terrainArchive)>MNM_TS_DATA);
+  refuses([&]{WorldContinuousChannel wrongNonce({terrainArchive,110});});
+  WorldContinuousChannel restoredTerrain({terrainArchive,109});
+  const auto restored=restoredTerrain.decode(block,true,4);
+  assert(restored.nativeTerrainOneWayDraws==2 && restored.nativeTerrainBypassedDraws==1 &&
+         restored.operations.back().nativeSourceCrc==crc);
+  QFile damaged(terrainArchive);
+  assert(damaged.open(QIODevice::ReadWrite) && damaged.seek(damaged.size()-1));
+  assert(damaged.write("C",1)==1 && damaged.flush());
+  damaged.close();
+  refuses([&]{WorldContinuousChannel wrongChecksum({terrainArchive,109});});
 }
 
 // Render equivalent source streams into separate resident OpenGL surfaces.

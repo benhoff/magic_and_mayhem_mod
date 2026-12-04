@@ -30,8 +30,9 @@ struct WorldGpuJob {
 };
 QString capturePath(const QString& channel){return residentCapturePath(channel,qEnvironmentVariable("MNM_RESIDENT_PROFILE_CAPTURE"),qEnvironmentVariable("MNM_RESIDENT_PROFILE_CAPTURE_DIRECTORY"));}
 QString create(const QString& path,bool owned){const auto capture=capturePath(path);auto nonce=QRandomGenerator::system()->generate64();if(!nonce)nonce=1;WorldContinuousChannel::create(path,nonce,0,true,owned,(!owned || qEnvironmentVariableIntValue("MNM_ASYNC_WORLD_GPU")!=1) && (capture.isEmpty() || qEnvironmentVariableIntValue("MNM_RESIDENT_CAPTURE_SOURCE_CHUNKS")==1));return path;}
+bool captureReferences(){return qEnvironmentVariableIntValue("MNM_RESIDENT_CAPTURE_REFERENCES")==1;}
 QString residentBodyAssets(const QString& path,const QString& game) {
-    if (!capturePath(path).isEmpty() || qEnvironmentVariable("MNM_WORLD_BODY_ASSET_REFERENCE")=="0")
+    if ((!capturePath(path).isEmpty() && !captureReferences()) || qEnvironmentVariable("MNM_WORLD_BODY_ASSET_REFERENCE")=="0")
         return {};
     return game;
 }
@@ -46,12 +47,18 @@ CanvasProducer close(const std::array<std::uint8_t,192>& bytes,unsigned offset){
 }
 }
 ResidentWorldSession::ResidentWorldSession(GlViewport& viewport,const QString& path,const QString& game,bool independent):ResidentWorldSession(viewportRenderTarget(viewport),path,game,independent){}
-ResidentWorldSession::ResidentWorldSession(NativeRenderTarget target,const QString& path,const QString& game,bool independent):target_(std::move(target)),channel_(create(path,independent),enableReplyWake(independent),capturePath(path).isEmpty(),residentBodyAssets(path,game)),game_(game),independent_(independent){
+ResidentWorldSession::ResidentWorldSession(NativeRenderTarget target,const QString& path,const QString& game,bool independent):target_(std::move(target)),channel_(create(path,independent),enableReplyWake(independent),capturePath(path).isEmpty()||captureReferences(),residentBodyAssets(path,game)),game_(game),independent_(independent){
     stageProfile_=qEnvironmentVariableIsSet("MNM_RESIDENT_STAGE_PROFILE");profileClock_.start();
     const auto capture=capturePath(path);
+    if(captureReferences()){
+        if(capture.isEmpty() || !independent_ || !channel_.prefixes() || !channel_.referenceCaptureSupported())
+            throw std::invalid_argument("Resident reference capture requires owned one-way source delivery");
+        referenceCatalogPath_=capture+QStringLiteral(".refs");
+    }
     if(!capture.isEmpty()){
         if(!stageProfile_)throw std::runtime_error("Resident capture requires stage profiling");
-        capture_=std::make_unique<ResidentProfileCapture>(capture,256ull*1024*1024,channel_.prefixes());
+        capture_=std::make_unique<ResidentProfileCapture>(capture,256ull*1024*1024,channel_.prefixes(),
+                                                         captureReferences()?channel_.nonce():0);
     }
     frameTrace_=qEnvironmentVariableIntValue("MNM_NATIVE_FRAME_TRACE")==1;
     retainCompletedImage_=qEnvironmentVariableIntValue("MNM_WORLD_IMAGE_REUSE")==1;
@@ -88,6 +95,17 @@ ResidentWorldSession::ResidentWorldSession(NativeRenderTarget target,const QStri
         snapshotQueue_=std::make_unique<WorldSnapshotQueue>(channel_,bool(capture_),frameTrace_,ackMode,std::move(captureScene));
     }
 }
+void ResidentWorldSession::finishCapture(){
+    if(!capture_)return;
+    capture_->finish();
+    if(referenceCatalogPath_.isEmpty() || !capture_->report()["complete"].toBool())return;
+    try {
+        referenceCatalogBytes_=channel_.saveReferenceCapture(referenceCatalogPath_);
+    } catch(const std::exception& e) {
+        // The optional artifact and an already retired game have separate outcomes.
+        referenceCatalogError_=QString::fromUtf8(e.what());
+    }
+}
 void ResidentWorldSession::collectGpuTimings(){
     if(!stageProfile_ || !renderer_)return;
     for(const auto& timing:renderer_->pollGpuTimings()){
@@ -121,7 +139,7 @@ void ResidentWorldSession::poll(bool acceptedNormalQuit){
         if(normalQuitRetired_)return;
         if(channel_.cancelled()){
             if(acceptedNormalQuit && !pending_ && completed_==imports_ && completed_==returns_){
-                normalQuitRetired_=true;if(capture_)capture_->finish();saveReport(QFileInfo(game_).dir().filePath("resident-world-report.json"));return;
+                normalQuitRetired_=true;finishCapture();saveReport(QFileInfo(game_).dir().filePath("resident-world-report.json"));return;
             }
             throw std::runtime_error("Resident World producer cancelled");
         }
@@ -231,7 +249,7 @@ void ResidentWorldSession::pollOwned(bool acceptedNormalQuit){
         if(channel_.cancelled()){
             const auto p=gpuProduction_?gpuProduction_->stats():mnm::render::GpuProductionQueue::Stats{};
             if(acceptedNormalQuit && productionRetired(asynchronous_,completed_,p) && !ownedPending_ && !queue.outstanding && !queue.sourcePending && completed_==imports_ && completed_==queue.returned && queue.accepted==queue.returned){
-                returns_=queue.returned;normalQuitRetired_=true;if(liveScene_)liveScene_->retire();if(capture_)capture_->finish();saveReport(QFileInfo(game_).dir().filePath("resident-world-report.json"));return;
+                returns_=queue.returned;normalQuitRetired_=true;if(liveScene_)liveScene_->retire();finishCapture();saveReport(QFileInfo(game_).dir().filePath("resident-world-report.json"));return;
             }
             throw std::runtime_error("Owned World producer cancelled before normal Quit (accepted="+std::to_string(queue.accepted)+", returned="+std::to_string(queue.returned)+", imports="+std::to_string(imports_)+", outstanding="+std::to_string(queue.outstanding)+", source_pending="+std::to_string(queue.sourcePending)+")");
         }
@@ -485,6 +503,9 @@ QJsonObject ResidentWorldSession::report() const {
         {"captured_worlds",capture["written_worlds"]},{"capture_truncated",capture["truncated"]},
         {"capture_complete",bool(capture_ && normalQuitRetired_ && capture["complete"].toBool() && std::uint64_t(capture["written_worlds"].toDouble())==completed_ && std::uint64_t(capture["written_source_chunks"].toDouble())==sourceChunks_)},
         {"scope","Opt-in bounded host timings and asynchronous renderer-context GPU timestamps. GPU timeline includes CPU submission gaps, excludes public UI import/paint/scanout. Existing original ticks are uint32 millisecond intervals; pacing and screen-copy fields describe the preceding interval. Non-pacing residual is unclassified original work, not simulation CPU time. Capture I/O and instrumentation affect live cadence."}};
+    if(!referenceCatalogPath_.isEmpty())
+        result["reference_capture"]=QJsonObject{{"path",referenceCatalogPath_},{"bytes",double(referenceCatalogBytes_)},
+            {"complete",referenceCatalogBytes_>0},{"error",referenceCatalogError_}};
     const auto failure=mnm::render::renderFailureDetails(error_);
     if(!failure.isEmpty())result["render_failure"]=failure;
     return result;

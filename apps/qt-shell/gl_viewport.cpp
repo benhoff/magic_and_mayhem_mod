@@ -201,11 +201,17 @@ void GlViewport::paintGL(){
     if(gpuFrame_.valid())try {gpuFrame_.samplingComplete();}
     catch(const std::exception& e){acceptance_.fail("GPU paint failed");error_=QString::fromUtf8(e.what());if(recoverGraphics && recoverGraphics())error_.clear();return;}
     if(frameOverlay && acceptanceGeneration_ && frameNonce_){QPainter painter(canvas_);frameOverlay(painter);}
-    if(acceptance_.enabled() && (gpuFrame_.valid() || (acceptanceImages_ && !frame_.isNull()))){
+    const bool referenceSample=acceptanceGeneration_ && acceptanceGeneration_<=referenceWorldLimit_ &&
+        acceptanceGeneration_>lastReferenceHashGeneration_;
+    if(acceptance_.enabled() && (referenceHashes_ ? gpuFrame_.valid() && referenceSample :
+        gpuFrame_.valid() || (acceptanceImages_ && !frame_.isNull()))){
         QImage observed(width,height,QImage::Format_RGBA8888);
         {HostTimingTrace readback("acceptance-readback");glReadPixels(0,0,width,height,GL_RGBA,GL_UNSIGNED_BYTE,observed.bits());}
         if(glGetError()!=GL_NO_ERROR)acceptance_.fail("Paint readback failed");
-        else observePaint(observed.transformed(QTransform().scale(1,-1)));
+        else {
+            observePaint(observed.transformed(QTransform().scale(1,-1)));
+            if(referenceHashes_)lastReferenceHashGeneration_=acceptanceGeneration_;
+        }
     }else observePaint({});
     if(gpuFrame_.valid() && error_.isEmpty() && framePaintTiming)framePaintTiming(true);
 }
@@ -232,7 +238,13 @@ void GlViewport::observePaint(const QImage& image,bool frameDrawn){
     if(acceptanceImages_)row["image"]=QString::number(acceptanceImage_);
     for(auto i=identity.begin();i!=identity.end();++i)row[i.key()]=i.value();
     if(frameDrawn && gpuFrame_.valid() && row["lease"].toString()=="0")acceptance_.fail("Native paint source identity missing");
-    acceptance_.append("paint",row,image.isNull()?QByteArray():QByteArray(reinterpret_cast<const char*>(image.constBits()),image.sizeInBytes()));
+    const QByteArrayView pixels(reinterpret_cast<const char*>(image.constBits()),image.sizeInBytes());
+    if(referenceHashes_){
+        row["pixels_captured"]=false;
+        if(!image.isNull())
+            row["viewport_sha256"]=QString::fromLatin1(QCryptographicHash::hash(pixels,QCryptographicHash::Sha256).toHex());
+        acceptance_.append("paint",row);
+    }else acceptance_.append("paint",row,pixels.toByteArray());
 }
 NativeRenderTarget viewportRenderTarget(GlViewport& v){
     NativeRenderTarget target{[&v]{return v.ready();},[&v]{return v.context();},

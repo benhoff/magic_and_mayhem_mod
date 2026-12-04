@@ -216191,6 +216191,69 @@
         "integration": "live_observation",
         "replacement": "none"
       }
+    },
+    {
+      "id": "NP.resident-reference-capture",
+      "title": "Paired resident reference tape and catalog for the shipping one-way route",
+      "kind": "native_policy",
+      "subsystem": "native_rendering",
+      "confidence": "high_within_scope",
+      "scope": "Bounded opt-in owned resident capture preserving the shipping one-way terrain and body asset references through GPU replay, with independently captured World inputs and live post-import command and viewport witnesses on Apple M1 OpenGL.",
+      "original": [],
+      "implementation": [
+        "apps/qt-shell/CMakeLists.txt",
+        "apps/qt-shell/gl_viewport.cpp",
+        "apps/qt-shell/gl_viewport.hpp",
+        "apps/qt-shell/resident_profile_capture.cpp",
+        "apps/qt-shell/resident_profile_capture.hpp",
+        "apps/qt-shell/resident_world_session.cpp",
+        "apps/qt-shell/resident_world_session.hpp",
+        "compat/legacy/world_continuous.cpp",
+        "compat/legacy/world_continuous.hpp",
+        "tools/replay-resident-references.cpp"
+      ],
+      "tests": [
+        "tests/campaign-source-capture-test.cpp",
+        "tests/world-continuous-channel-test.cpp"
+      ],
+      "validation_dependencies": [
+        "apps/qt-shell/acceptance_capture.hpp",
+        "apps/qt-shell/native_render_worker.cpp",
+        "apps/qt-shell/profile_capture_codec.hpp",
+        "compat/legacy/canvas_producers.cpp",
+        "compat/legacy/world_snapshot_queue.cpp",
+        "compat/legacy/world_rolling_handoff.cpp",
+        "compat/legacy/world_rolling_session.cpp",
+        "protocols/include/mnm/world_body_assets_v2.h",
+        "protocols/include/mnm/world_terrain_assets_v1.h",
+        "protocols/include/mnm/world_terrain_sources_v2.h",
+        "renderer/command_consumer.cpp",
+        "runtime/scene/world_body_reference.h",
+        "runtime/scene/world_terrain_reference.h",
+        "runtime/terrain-handoff/world_queue_profile.h",
+        "runtime/engine-cadence/observer.c",
+        "tools/engine_cadence.py",
+        "tools/run-native-game.py"
+      ],
+      "documents": [
+        "apps/scene-session/README.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "evidence": [
+        "WTR2.resident-reference-capture-m1-20261204"
+      ],
+      "remaining_gaps": [
+        "The reference tape covers bounded one-way resident source publication and immutable catalogs. Per-turn terrain plans and standalone self-contained streams use separate diagnostic modes.",
+        "Live post-HUD hashes bind completed GUI paint, export lease, and the ordered command suffix after World import; identical inherited earlier UI surface state is not an input assertion.",
+        "The recorded actor workload determines whether exact repeated comparison and default qualification are available. Keep current unqualified domains and timing claims explicit."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -216202,14 +216265,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-ef3bd6c9f048389e1ffa268955f3dcdc8ca9cd2cfd214ae816f485c77fc4bb27.json",
-    "sha256": "ef3bd6c9f048389e1ffa268955f3dcdc8ca9cd2cfd214ae816f485c77fc4bb27"
+    "path": "research/runtime/coverage/evidence-dependencies-880e3d9ce97cc0130fe989c0127b62b2f8bda02e376cd9cd5b986acdb038298a.json",
+    "sha256": "880e3d9ce97cc0130fe989c0127b62b2f8bda02e376cd9cd5b986acdb038298a"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-a3927d0c7eab9cc8de7a0a27cf5543a055d45cb3070a95e49d8ed0114587d4e1.json",
-    "sha256": "a3927d0c7eab9cc8de7a0a27cf5543a055d45cb3070a95e49d8ed0114587d4e1"
+    "path": "research/runtime/coverage/source-index-4af841ce1d5fe57da22592c468ebce88fd3a8ff9de9507dcf1c7aa46984f5be5.json",
+    "sha256": "4af841ce1d5fe57da22592c468ebce88fd3a8ff9de9507dcf1c7aa46984f5be5"
   },
   "dispatch_tables": [
     {
@@ -514492,6 +514555,25 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "WTR2.resident-reference-capture-m1-20261204",
+      "kind": "live_observation",
+      "record": "research/runtime/resident-reference-capture-m1-20261204.json",
+      "scope": "Bounded opt-in owned resident capture preserving the shipping one-way terrain and body asset references through GPU replay, with independently captured World inputs and live post-import command and viewport witnesses on Apple M1 OpenGL.",
+      "sha256": "ae1fdd3c06f2f1c2b4be7bfd29cbec394106e46302f7841f2286bfe35ed16240",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -548768,6 +548850,23 @@
         "tools/test-combined-planner.py"
       ],
       "scope": "The bounded native combined encounter registers reserved AI summons during the World update. Seed 42 follows kind 15 birth, a kind 6 task and pending visit, controlled lethal damage, World source removal, normal recast into the same slot and a new kind 6 serial. CMD1v23 preserves the slot generation, rejects the old actor handle, and resumes byte for byte from pending work through the second installation. Versions 20 through 22 retain their previous policies."
+    },
+    {
+      "id": "SCENE.resident-reference-capture-m1-20261204",
+      "scope": "Bounded opt-in owned resident capture preserving the shipping one-way terrain and body asset references through GPU replay, with independently captured World inputs and live post-import command and viewport witnesses on Apple M1 OpenGL.",
+      "level": "live_observation",
+      "behaviors": [
+        "NP.resident-reference-capture"
+      ],
+      "evidence": [
+        "WTR2.resident-reference-capture-m1-20261204"
+      ],
+      "tests": [
+        "tests/campaign-source-capture-test.cpp",
+        "tests/world-continuous-channel-test.cpp",
+        "tools/replay-resident-references.cpp",
+        "tools/run-native-game.py"
+      ]
     }
   ],
   "schema": 1,

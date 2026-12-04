@@ -18,6 +18,11 @@ public:
                      std::uint64_t target, bool resident = false, bool snapshot = false, bool prefixes = false);
   explicit WorldContinuousChannel(const QString &, bool replyWake = false, bool terrainSources = true,
                                   const QString &bodyAssets = {});
+  // Offline decoder for a paired, bounded resident reference capture.
+  struct ReferenceCapture { QString path; std::uint64_t nonce; };
+  explicit WorldContinuousChannel(const ReferenceCapture&);
+  qint64 saveReferenceCapture(const QString& path) const;
+  bool referenceCaptureSupported() const { return !terrainMap_ || (terrainCells_ && !terrainDraws_); }
   ~WorldContinuousChannel();
   WorldContinuousChannel(const WorldContinuousChannel &) = delete;
   bool resident() const { return resident_; }
@@ -89,7 +94,8 @@ private:
   std::uint8_t* bodyMap_ = nullptr;
   std::map<unsigned,BodyRasterAsset> bodyEntries_;
   std::array<std::uint8_t,MNM_WB_MAX_FRAMES> bodyFrameFamilies_{};
-  unsigned bodyFrameCount_ = 0;
+  unsigned bodyFrameCount_ = 0, bodyCatalogUsed_ = 0;
+  QByteArray capturedTerrain_, capturedBody_;
   std::array<std::atomic<std::uint64_t>,MNM_WB_MAX_FAMILIES> nativeBodyFamilyDraws_{};
   std::atomic<std::uint64_t> nativeBodyAssetDraws_{0};
   std::array<std::array<std::atomic<std::uint64_t>,MNM_WB_EFFECT_ROUTES>,MNM_WB_EFFECT_SHEETS> nativeEffectAssetDraws_{};
