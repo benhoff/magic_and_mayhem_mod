@@ -2,6 +2,7 @@
 #include "native_owner_planner.hpp"
 namespace mnm::command_session {
 std::vector<unsigned> nativeOwnerSourceActors(const NativeOwnerPlanner &);
+std::vector<unsigned> nativeMixedGroupMembers(const Continuation &);
 void prepareNativeOwnerSources(Continuation &, bool allOwners = false);
 void updateNativeWorldPlannerSources(Continuation &);
 bool nativeWorldSummonAvailable(const Continuation &, unsigned slot);

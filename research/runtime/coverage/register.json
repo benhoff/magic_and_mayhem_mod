@@ -215898,7 +215898,7 @@
       "subsystem": "native_simulation",
       "kind": "native_policy",
       "confidence": "high_within_scope",
-      "scope": "Opt-in installed 32x32 wizard encounter with an ordinary kind 6 singleton and the existing wizard policy on one native World tick. Seed 17 demonstrates kind 6 installation and movement alongside summon delivery and Magic Sphere impacts, including a byte-identical save at tick 128 and resume to tick 160. The shared scheduler additionally supports a native kind 15 birth as a kind 6 source. World-owned summon slots support planned death cleanup and independently identified reuse in the bounded encounter.",
+      "scope": "Opt-in installed 32x32 wizard encounter with an ordinary kind 6 singleton and the existing wizard policy on one native World tick. Seed 17 demonstrates kind 6 installation and movement alongside summon delivery and Magic Sphere impacts, including a byte-identical save at tick 128 and resume to tick 160. The shared scheduler additionally supports a native kind 15 birth as a kind 6 source. World-owned summon slots support planned death cleanup and independently identified reuse in the bounded encounter. One opt-in native mixed group shares planning and execution with wizard sources and supports a matching-owner summon and leader loss.",
       "original": [],
       "documents": [
         "research/runtime/owner-task6-composed-loop.md",
@@ -215936,10 +215936,12 @@
         "NPCP.combined-native-20261203",
         "NPCP.combined-native-accepted-20261203",
         "NPCP.native-summon-kind6-source-20261203",
-        "NPCP.native-world-planner-sources-20261204"
+        "NPCP.native-world-planner-sources-20261204",
+        "NPCP.native-mixed-group-20261204",
+        "NPCP.native-mixed-group-combined-20261204"
       ],
       "remaining_gaps": [
-        "General source-group coexistence, the live No-CD planner and equivalence of native wizard candidate selection remain open."
+        "Automatic campaign group formation and broader source graph coexistence, live No-CD selection and native wizard candidate equivalence remain open."
       ],
       "status": {
         "understanding": "scoped",
@@ -216073,7 +216075,7 @@
       "subsystem": "native_simulation",
       "kind": "native_policy",
       "confidence": "high_within_scope",
-      "scope": "One installed native combined encounter with an ordinary singleton and wizard sources on the recovered count-mode owner driver. A shared evaluator bank, serial allocation and task lifetimes join kind 6 movement and kind 15 birth and retirement. CMD1v21 preserves pending planning, execution and completed summon state through exact resume. Version 20 preserves separate scheduling. CMD1v22 additionally registers reserved AI summons as ordinary singleton sources, preserves their continuations and removes dead sources during driver cleanup. CMD1v23 makes the bounded World responsible for source registration and death cleanup and supports same-slot reuse with a new generation.",
+      "scope": "One installed native combined encounter with an ordinary singleton and wizard sources on the recovered count-mode owner driver. A shared evaluator bank, serial allocation and task lifetimes join kind 6 movement and kind 15 birth and retirement. CMD1v21 preserves pending planning, execution and completed summon state through exact resume. Version 20 preserves separate scheduling. CMD1v22 additionally registers reserved AI summons as ordinary singleton sources, preserves their continuations and removes dead sources during driver cleanup. CMD1v23 makes the bounded World responsible for source registration and death cleanup and supports same-slot reuse with a new generation. The opt-in CMD1v24 profile admits a preplaced group and its matching-owner summon on the same driver, restarts partial work on membership changes and preserves the installed task for survivors.",
       "original": [],
       "documents": [
         "research/runtime/owner-task6-composed-loop.md",
@@ -216100,7 +216102,8 @@
         "apps/command-session/native_state.hpp",
         "apps/command-session/native_owner_sources.cpp",
         "apps/command-session/native_owner_sources.hpp",
-        "apps/command-session/runtime.cpp"
+        "apps/command-session/runtime.cpp",
+        "apps/native-encounter/encounter.hpp"
       ],
       "tests": [
         "tests/native-wizard-encounter-test.cpp",
@@ -216121,10 +216124,12 @@
         "NPCP.native-mixed-task-lifecycle-20261203",
         "NPCP.native-mixed-task-lifecycle-combined-20261203",
         "NPCP.native-summon-kind6-source-20261203",
-        "NPCP.native-world-planner-sources-20261204"
+        "NPCP.native-world-planner-sources-20261204",
+        "NPCP.native-mixed-group-20261204",
+        "NPCP.native-mixed-group-combined-20261204"
       ],
       "remaining_gaps": [
-        "Campaign-wide grouped source factory bindings, specialized queues, native summon placement equivalence and live replacement remain open. Reuse is bounded to reserved ordinary AI summon slots."
+        "Automatic campaign group formation and broader source graph coexistence, specialized queues, native summon placement equivalence and live replacement remain open. Grouping is bounded to one two-creature starting source with room for a matching-owner summon."
       ],
       "status": {
         "understanding": "scoped",
@@ -216265,14 +216270,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-880e3d9ce97cc0130fe989c0127b62b2f8bda02e376cd9cd5b986acdb038298a.json",
-    "sha256": "880e3d9ce97cc0130fe989c0127b62b2f8bda02e376cd9cd5b986acdb038298a"
+    "path": "research/runtime/coverage/evidence-dependencies-85f9980549a4deb4664926602f30285b9889695a4035827a0f05b706e4021ad3.json",
+    "sha256": "85f9980549a4deb4664926602f30285b9889695a4035827a0f05b706e4021ad3"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-a825abb54b689b7e213a7fef16d91a46777934cbeb8e2415c0da61f2e21750ac.json",
-    "sha256": "a825abb54b689b7e213a7fef16d91a46777934cbeb8e2415c0da61f2e21750ac"
+    "path": "research/runtime/coverage/source-index-90e51b3f6ad428d2b57017a51d075a7518c3b229316dfcce70f85d35ed1327e6.json",
+    "sha256": "90e51b3f6ad428d2b57017a51d075a7518c3b229316dfcce70f85d35ed1327e6"
   },
   "dispatch_tables": [
     {
@@ -514574,6 +514579,120 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "NPCP.native-mixed-group-20261204",
+      "record": "research/runtime/native-mixed-group-20261204.json",
+      "sha256": "1e24e27819a16c03886bad04c677a9209986e5f9753cfb133b57ea2742bd1c5f",
+      "kind": "native_integration",
+      "scope": "Opt-in headless native combined encounter with one preplaced two-member kind 6 source and wizard kind 15 on the same count-mode driver. The matching-owner summon joins as the third member and participates in the shared task execution with per-member path probes. Controlled leader death while planning is pending resets the candidate, removes the old root and preserves the installed serial for the surviving members. CMD1v24 reproduces that transition byte for byte from the pending checkpoint; the public grouped CLI reproduces its split run.",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/shared_group_after_member_loss",
+          "equals": true
+        },
+        {
+          "pointer": "/grouped_continuous_equals_resumed",
+          "equals": true
+        },
+        {
+          "pointer": "/world_source_reuse",
+          "equals": true
+        },
+        {
+          "pointer": "/birth_to_kind6_movement",
+          "equals": true
+        },
+        {
+          "pointer": "/continuous_equals_resumed",
+          "equals": true
+        },
+        {
+          "pointer": "/ordinary_task_and_spell_delivery",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/mixed_group_lifecycle/joined_at",
+          "equals": 7
+        },
+        {
+          "pointer": "/mixed_group_lifecycle/first_group_task",
+          "equals": 3
+        },
+        {
+          "pointer": "/mixed_group_lifecycle/group_task_installed_at",
+          "equals": 19
+        },
+        {
+          "pointer": "/mixed_group_lifecycle/pending_checkpoint",
+          "equals": 15
+        },
+        {
+          "pointer": "/mixed_group_lifecycle/death_tick",
+          "equals": 45
+        },
+        {
+          "pointer": "/mixed_group_lifecycle/task_at_death",
+          "equals": 3
+        },
+        {
+          "pointer": "/mixed_group_lifecycle/continuing_group_task",
+          "equals": 3
+        },
+        {
+          "pointer": "/mixed_group_lifecycle/per_member_paths",
+          "equals": true
+        },
+        {
+          "pointer": "/mixed_group_lifecycle/resume_ticks",
+          "equals": 32
+        }
+      ]
+    },
+    {
+      "id": "NPCP.native-mixed-group-combined-20261204",
+      "record": "research/runtime/native-mixed-group-combined-20261204.json",
+      "sha256": "ecbd4f6d8f08e9b8bc0566355b22fcba6b8e20bf13798862a32f63df0d8625bb",
+      "kind": "native_integration",
+      "scope": "Fresh execution of the mixed group lifecycle and public grouped CLI on the tree combining the planner and resident reference capture. Standalone and singleton controls retain their source-identical feature evidence.",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/grouped_continuous_equals_resumed",
+          "equals": true
+        },
+        {
+          "pointer": "/shared_group_after_member_loss",
+          "equals": true
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -548867,6 +548986,24 @@
         "tools/replay-resident-references.cpp",
         "tools/run-native-game.py"
       ]
+    },
+    {
+      "id": "native-mixed-group-20261204",
+      "level": "headless",
+      "behaviors": [
+        "NP.native-mixed-task-lifecycle",
+        "NP.combined-owner-wizard-planners"
+      ],
+      "evidence": [
+        "NPCP.native-mixed-group-20261204",
+        "NPCP.native-mixed-group-combined-20261204"
+      ],
+      "tests": [
+        "tests/native-wizard-encounter-test.cpp",
+        "tests/native-owner-skirmish-test.cpp",
+        "tools/test-combined-planner.py"
+      ],
+      "scope": "Opt-in headless native combined encounter with one preplaced two-member kind 6 source and wizard kind 15 on the same count-mode driver. The matching-owner summon joins as the third member and participates in the shared task execution with per-member path probes. Controlled leader death while planning is pending resets the candidate, removes the old root and preserves the installed serial for the surviving members. CMD1v24 reproduces that transition byte for byte from the pending checkpoint; the public grouped CLI reproduces its split run."
     }
   ],
   "schema": 1,

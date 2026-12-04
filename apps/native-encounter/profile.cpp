@@ -125,6 +125,17 @@ void enableOwnerPlanner(Profile &p, const std::filesystem::path &path,
   if(staged.scenario==8 || staged.scenario==9)cs::prepareNativeOwnerSources(staged.initial,staged.scenario==9);
   p = std::move(staged);
 }
+void enableMixedGroupPlanner(Profile &p) {
+  auto staged = p.initial;
+  need(p.scenario == 10 && staged.native.tick == 0 && staged.native.worldSummonGenerations &&
+           !staged.native.mixedGroupBase,
+       "mixed grouping requires a fresh combined encounter");
+  staged.native.mixedGroupBase = std::array<unsigned, 2>{1, 2};
+  staged.native.ownerPlanner->grouped->perMember = true;
+  cs::updateNativeWorldPlannerSources(staged);
+  cs::validate(staged);
+  p.initial = std::move(staged);
+}
 game::Bytes loadInputs(const std::filesystem::path &root, scene::MapCrop crop,
                        unsigned scenario) {
   game::Bytes b{'M', 'N', 'M', 'E', 'N', 'C', '0', '1'};

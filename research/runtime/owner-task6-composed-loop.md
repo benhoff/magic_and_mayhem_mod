@@ -599,6 +599,27 @@ snapshots byte for byte through the second task installation.
 [Proof and reproducible inputs](native-world-planner-sources-20261204.json) ·
 [Checkpoint fields](../formats/native-wizard-continuation.md#world-owned-summon-sources-in-cmd1v23)
 
+### Mixed group and wizard scheduling
+
+`run-combined-group-planner` starts the native mixed encounter with
+one preplaced two-creature source. Its wizard's ordinary kind 15 summon
+can join as a third member. The group uses the existing per-member kind
+6 path evaluator and shares the mixed driver's serial sequence with
+wizard tasks and any remaining singleton sources.
+
+The focused seed 42 fixture uses a smaller planning allocation and
+places one ally in a different navigation region. The summon joins
+at tick 7 and the three-member group installs task 3 at tick 19.
+A controlled lethal hit kills the leader at tick 45 during a pending
+planning visit. The World clears the partial search and removes the
+old root. The two survivors continue with task 3 under the new leader.
+A cold restore from tick 15 matches through tick 47 byte for byte.
+The public CLI also matches a 48-tick save and 32-tick resume with
+an uninterrupted 80-tick grouped run.
+
+[Proof and reproducible inputs](native-mixed-group-20261204.json) ·
+[Checkpoint fields](../formats/native-wizard-continuation.md#mixed-group-source-in-cmd1v24)
+
 ### Controlled live handoff of the saved Griffin proposal
 
 The retained Griffin campaign ran for 740 advancing updates with normal

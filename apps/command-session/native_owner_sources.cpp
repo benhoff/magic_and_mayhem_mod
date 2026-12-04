@@ -26,6 +26,23 @@ void retire(NativeOwnerSources &s, unsigned task) {
     *g.scheduler = {};
   }
 }
+void restartGroupPlanning(NativeOwnerPlanner &p) {
+  auto &group = *p.grouped;
+  p.selection = {};
+  p.candidate = {};
+  p.candidateReady = false;
+  p.features.clear();
+  group.candidate.reset();
+  group.best.reset();
+  group.groups = {};
+  group.observations.clear();
+  group.cursor = 0;
+  group.probe = {};
+  group.from = group.to = -1;
+  group.replanning->prepared = false;
+  group.replanning->eligible = false;
+  group.scheduler->planningPending = false;
+}
 void synchronize(Continuation &c) {
   auto &s = *c.native.ownerSources;
   auto &storage = s.storage;
@@ -65,20 +82,7 @@ void synchronize(Continuation &c) {
       auto &p = *at->planner;
       p.members = members;
       p.actor = members.front();
-      p.selection = {};
-      p.candidate = {};
-      p.candidateReady = false;
-      p.features.clear();
-      p.grouped->candidate.reset();
-      p.grouped->best.reset();
-      p.grouped->groups = {};
-      p.grouped->observations.clear();
-      p.grouped->cursor = 0;
-      p.grouped->probe = {};
-      p.grouped->from = p.grouped->to = -1;
-      p.grouped->replanning->prepared = false;
-      p.grouped->replanning->eligible = false;
-      p.grouped->scheduler->planningPending = false;
+      restartGroupPlanning(p);
     }
   }
 }
@@ -321,30 +325,76 @@ void automatic(Continuation &c, const NativeCreatureProfile &profile,
 std::vector<unsigned> nativeOwnerSourceActors(const NativeOwnerPlanner &s) {
   return s.members.empty() ? std::vector<unsigned>{s.actor} : s.members;
 }
+std::vector<unsigned> nativeMixedGroupMembers(const Continuation &c) {
+  const auto &base = *c.native.mixedGroupBase;
+  const auto &generations = *c.native.worldSummonGenerations;
+  const auto owner = int(c.native.ownerPlanner->owner);
+  auto livingMember = [&](unsigned slot) {
+    const auto &a = c.world.creatures.at(slot).ai;
+    return a.active && a.health && a.owner == owner;
+  };
+  std::vector<unsigned> members;
+  for (auto slot : base)
+    if (livingMember(slot))
+      members.push_back(slot);
+  for (unsigned slot = 0; slot < c.world.creatures.size() && members.size() < 3; ++slot)
+    if (generations[slot] && livingMember(slot))
+      members.push_back(slot);
+  return members;
+}
 void updateNativeWorldPlannerSources(Continuation &c) {
   if (!c.native.worldSummonGenerations)
     return;
   auto &generations = *c.native.worldSummonGenerations;
   auto &summons = *c.native.mixedSummonSources;
   auto &mixed = *c.native.wizards->mixed;
-  auto eligible = [&](unsigned slot) {
-    const auto &a = c.world.creatures.at(slot).ai;
-    return generations[slot] && a.active && a.health &&
-           !c.world.human.at(unsigned(a.owner));
-  };
-  auto removed = [&](const NativeOwnerPlanner &source) {
-    const auto slot = source.actor;
-    if (eligible(slot) && generations[slot] == c.generations[slot])
-      return false;
+  auto forgetRoot = [&](unsigned slot) {
     auto &pending = mixed.pendingRoots;
     pending.erase(std::remove(pending.begin(), pending.end(), slot), pending.end());
     if (mixed.driver.current == slot) {
       mixed.driver.current.reset();
       mixed.driver.phase = 0;
     }
+  };
+  auto forgetTask = [&](unsigned serial) {
     auto &execution = mixed.driver.execution;
-    execution.erase(std::remove(execution.begin(), execution.end(), source.activeSerial),
-                    execution.end());
+    execution.erase(std::remove(execution.begin(), execution.end(), serial), execution.end());
+  };
+  auto &primary = *c.native.ownerPlanner;
+  if (c.native.mixedGroupBase) {
+    auto members = nativeMixedGroupMembers(c);
+    if (members != primary.members) {
+      const auto leader = members.empty() ? c.native.mixedGroupBase->front() : members.front();
+      if (leader != primary.actor || members.empty())
+        forgetRoot(primary.actor);
+      primary.actor = leader;
+      primary.members = std::move(members);
+      restartGroupPlanning(primary);
+      auto &group = *primary.grouped;
+      group.memberCursor = 0;
+      group.paths = {};
+      if (primary.members.empty()) {
+        forgetTask(primary.activeSerial);
+        primary.activeSerial = 0;
+        primary.active.reset();
+        group.active.reset();
+        group.replanning->previous.reset();
+        *group.scheduler = {};
+      }
+    }
+  }
+  auto eligible = [&](unsigned slot) {
+    const auto &a = c.world.creatures.at(slot).ai;
+    return generations[slot] && a.active && a.health &&
+           !c.world.human.at(unsigned(a.owner)) &&
+           std::find(primary.members.begin(), primary.members.end(), slot) == primary.members.end();
+  };
+  auto removed = [&](const NativeOwnerPlanner &source) {
+    const auto slot = source.actor;
+    if (eligible(slot) && generations[slot] == c.generations[slot])
+      return false;
+    forgetRoot(slot);
+    forgetTask(source.activeSerial);
     return true;
   };
   summons.erase(std::remove_if(summons.begin(), summons.end(), removed), summons.end());
