@@ -40206,3 +40206,30 @@ before a default change.
 
 [Results, sources and limits](resident-reference-capture-m1-20261204.json) ·
 [Captured command histories, resident tapes and pacing data](resident-reference-capture-m1-20261204-inputs.bin)
+
+### 2026-12-04. Forest guard roster on a private M1 OpenGL display
+
+The original writer produced a Forest checkpoint with the 22-creature
+guard roster. Two independent shipping launches restored the same save and
+sidecars on one private 1440×1000 KWin virtual output with rootful
+Xwayland. The launcher and replay both reported Apple M1 hardware OpenGL.
+Each launch reached normal Quit, with 330 and 347 completed, imported and
+returned Worlds. Each replay resolved 256 Worlds and 222 body references.
+Each live viewport trace supplied 239 composed GPU images.
+
+The captures shared 47 advancing ticks. All 47 contained mixed equal-depth
+neighbors. The World metadata agreed on every shared tick. The queue
+counts differed on 14 ticks and the mixed-order witness differed on the
+other 33. No shared tick had identical ordered draw inputs. The guard
+fixture produced zero exact World matches, so it supplies no matched
+splice timing sample or default-change evidence.
+
+The earlier Cornelius roster stopped before World publication. The
+Wandering roster produced and restored the retained save before its setup
+run failed at resident retirement. The two measured restores each
+retired cleanly. A rootless Xwayland attempt captured advancing Worlds
+and failed at the automated input boundary. The rootful display passed
+the input probe and both complete storage journeys.
+
+[Results and scope](actor-world-repeatability-m1-20261204.json) ·
+[Paired GPU captures, launch logs and checkpoint](actor-world-repeatability-m1-20261204-inputs.bin)
