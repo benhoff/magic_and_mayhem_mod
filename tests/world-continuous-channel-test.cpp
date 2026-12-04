@@ -787,6 +787,16 @@ void directTerrain(const QTemporaryDir& dir, bool planReferences, bool assembled
         assert(decoded.operations[i].fields==shipping.operations[i].fields &&
                decoded.operations[i].nativeSourceCrc==shipping.operations[i].nativeSourceCrc);
       if (gpu) compareTerrainGpu(root,shipping,decoded);
+      put(cellFirst,2,MNM_TA_BYPASSED_PLACEMENT);
+      put(cellFirst+MNM_TA_PLACEMENT_BYTES+96,2,MNM_TA_BYPASSED_PLACEMENT);
+      const auto spliced=native.decode({1,cells,{}},true,4);
+      assert(spliced.nativeTerrainBypassedDraws==2 && spliced.nativeTerrainOneWayDraws==2 &&
+             spliced.nativeTerrainShortPlacements==0 &&
+             spliced.nativeTerrainDirectBytes==shipping.nativeTerrainDirectBytes);
+      for (std::size_t i=0;i<shipping.operations.size();++i)
+        assert(spliced.operations[i].fields==shipping.operations[i].fields &&
+               spliced.operations[i].nativeSourceCrc==shipping.operations[i].nativeSourceCrc);
+      if (gpu) compareTerrainGpu(root,shipping,spliced);
       state(draws+MNM_TD_TURN,14);
       refuses([&]{native.decode({1,mixed,{}},true,4);});
       state(draws+MNM_TD_TURN,13);

@@ -159,8 +159,9 @@ static void appendCanvasProducersImpl(CanvasProducerStream &result,
     const auto kind=terrainDraw ? word(b,at+8) : 0;
     const bool shortPlacement=(kind&MNM_TD_SHORT_MASK)==MNM_TD_SHORT_TAG;
     const bool shortRun=kind==MNM_TD_SHORT_RUN;
+    const bool cellBypass=kind==MNM_TA_BYPASSED_PLACEMENT;
     if (shortPlacement || shortRun || kind==MNM_TD_CONTEXT || kind==MNM_TD_PLACEMENT || kind==MNM_TD_CLIPPED_PLACEMENT ||
-        kind==MNM_TD_BLUE_PLACEMENT || kind==MNM_TA_CONTEXT || kind==MNM_TA_PLACEMENT || kind==MNM_TD_RUN) {
+        kind==MNM_TD_BLUE_PLACEMENT || kind==MNM_TA_CONTEXT || kind==MNM_TA_PLACEMENT || cellBypass || kind==MNM_TD_RUN) {
       if (result.version!=3 || entered!=1 || returned ||
           result.operations.size()>=recordLimit)
         throw std::invalid_argument("Unnegotiated or misplaced native terrain draw");
@@ -216,7 +217,7 @@ static void appendCanvasProducersImpl(CanvasProducerStream &result,
         if (shortRun) result.nativeTerrainBypassedDraws+=count;
         result.nativeTerrainDirectBytes+=MNM_TD_RUN_BYTES;
         at+=MNM_TD_RUN_BYTES;
-      } else if (kind==MNM_TA_PLACEMENT) {
+      } else if (kind==MNM_TA_PLACEMENT || cellBypass) {
         if (!oneWay.grid || b.size()-at<MNM_TA_PLACEMENT_BYTES || word(b,at)!=MNM_TA_PLACEMENT_BYTES ||
             word(b,at+4)!=result.operations.size()+1)
           throw std::invalid_argument("Invalid one-way terrain placement");
@@ -226,6 +227,7 @@ static void appendCanvasProducersImpl(CanvasProducerStream &result,
         ++result.nativeTerrainDraws;
         ++result.nativeTerrainDirectDraws;
         ++result.nativeTerrainOneWayDraws;
+        if (cellBypass) ++result.nativeTerrainBypassedDraws;
         result.nativeTerrainDirectBytes+=MNM_TA_PLACEMENT_BYTES;
         at+=MNM_TA_PLACEMENT_BYTES;
       } else {

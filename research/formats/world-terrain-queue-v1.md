@@ -527,3 +527,17 @@ The decoder can use one context of each type in the same stream. Both types
 retain their original positions relative to other draws and later HUD
 commands. Original queue construction, sort, visibility, picks and the
 recovered raster side effects remain with PE32.
+
+### One-way cell placements from the raster splice
+
+`MNM_TA_BYPASSED_PLACEMENT` has the same 20-byte record as
+`MNM_TA_PLACEMENT`, with the logical sequence, immutable source handle and
+cell ordinal. The existing one-way context supplies the projection,
+translation, canvas and clip. The tag accounts for successful admission at
+the pinned ordinary raster call site. Both records decode through the
+existing source and projection checks in the same mixed draw order.
+
+The splice validates the live kind-33 queue row, canonical frame and
+palette, prepared runs and recoverable caller state before it can publish
+the compact cell. The native path commits the original zero return and
+workspace effects. Any refusal resumes the selected general raster.
