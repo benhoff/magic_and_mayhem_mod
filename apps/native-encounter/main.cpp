@@ -1,6 +1,7 @@
 #include "../../game/persistence/snapshot.hpp"
 #include "encounter.hpp"
 #include "../command-session/native_owner_sources.hpp"
+#include <algorithm>
 #include <charconv>
 #include <iostream>
 #include <stdexcept>
@@ -43,19 +44,49 @@ void result(const mnm::game::CreatureRuleSession &s) {
   }
   std::cout << ']';
   if (c.native.ownerPlanner && c.native.wizards) {
-    const auto &planner = *c.native.ownerPlanner;
-    std::cout << ",\"owner_planner\":{\"actor\":" << planner.actor
-              << ",\"kind6_active\":" << (planner.active ? "true" : "false")
-              << ",\"active_serial\":" << planner.activeSerial
-              << ",\"next_serial\":" << planner.nextSerial
+    const auto actor = c.native.ownerPlanner->actor;
+    const auto *planner = &*c.native.ownerPlanner;
+    unsigned nextSerial = planner->nextSerial;
+    if (const auto &sources = c.native.ownerSources) {
+      nextSerial = sources->nextSerial;
+      for (const auto &row : sources->planners)
+        if (row.planner &&
+            std::find(row.planner->members.begin(), row.planner->members.end(), actor) !=
+                row.planner->members.end()) {
+          planner = &*row.planner;
+          break;
+        }
+    }
+    std::cout << ",\"owner_planner\":{\"actor\":" << actor
+              << ",\"kind6_active\":" << (planner->active ? "true" : "false")
+              << ",\"active_serial\":" << planner->activeSerial
+              << ",\"next_serial\":" << nextSerial
               << ",\"shared_scheduler\":" << (c.native.wizards->mixed ? "true" : "false");
-    if (c.native.mixedGroupBase) {
+    if (c.native.mixedGroupBase || c.native.ownerSources) {
       std::cout << ",\"group_members\":[";
-      for (unsigned i = 0; i < planner.members.size(); ++i)
-        std::cout << (i ? "," : "") << planner.members[i];
+      for (unsigned i = 0; i < planner->members.size(); ++i)
+        std::cout << (i ? "," : "") << planner->members[i];
       std::cout << ']';
     }
     std::cout << '}';
+  }
+  if (c.native.ownerSources && c.native.wizards) {
+    const auto &sources = *c.native.ownerSources;
+    std::cout << ",\"source_merges\":" << sources.merges << ",\"ordinary_sources\":[";
+    bool first = true;
+    for (const auto &row : sources.planners) {
+      if (!row.planner)
+        continue;
+      const auto &planner = *row.planner;
+      std::cout << (first ? "" : ",") << "{\"owner\":" << planner.owner
+                << ",\"kind6_serial\":" << (planner.active ? planner.activeSerial : 0)
+                << ",\"members\":[";
+      for (unsigned i = 0; i < planner.members.size(); ++i)
+        std::cout << (i ? "," : "") << planner.members[i];
+      std::cout << "]}";
+      first = false;
+    }
+    std::cout << ']';
   }
   if(c.native.wizards){const auto &w=*c.native.wizards;
     std::cout<<",\"wizard\":{\"casts\":"<<w.casts<<",\"heals\":"<<w.heals<<",\"impacts\":"<<w.impacts<<",\"bounces\":"<<w.bounces<<",\"expirations\":"<<w.expirations
@@ -71,7 +102,8 @@ int main(int argc, char **argv) try {
   const std::string command=argc>1?argv[1]:"";
   const bool sources=command=="run-sources" || command=="run-autogroups" || command=="run-skirmish";
   const bool grouped=command=="run-combined-group-planner";
-  const bool combined=grouped || command=="run-combined-planner";
+  const bool automaticMixed=command=="run-combined-auto-planner";
+  const bool combined=grouped || automaticMixed || command=="run-combined-planner";
   const bool wizards=combined || command=="run-wizards";
   const bool planner=sources || combined || command=="run-planner";
   const bool regional=planner || command=="run-regional" || command=="run-danger" || command=="run-knowledge" || command=="run-visibility";
@@ -84,6 +116,7 @@ int main(int argc, char **argv) try {
     if(command=="run-visibility")encounter::enableOwnerVisibility(p);
     if(planner)encounter::enableOwnerPlanner(p,std::filesystem::path(argv[2])/"AI/Brain.dat",number(argv[7]));
     if(grouped)encounter::enableMixedGroupPlanner(p);
+    if(automaticMixed)command_session::prepareNativeMixedAutomaticSources(p.initial);
     if(command=="run-autogroups")mnm::command_session::enableAutomaticOwnerSources(p.initial);
     auto s=encounter::create(p,number(argv[7]));advance(s,number(argv[8]));
     game::writeSnapshot(argv[9],s.world().state());result(s);return 0;
@@ -119,7 +152,7 @@ int main(int argc, char **argv) try {
     result(s);
     return 0;
   }
-  std::cerr << "Usage: native-encounter run|run-regional|run-danger|run-knowledge|run-visibility|run-planner|run-sources|run-autogroups|run-skirmish|run-wizards|run-combined-planner|run-combined-group-planner INSTALL X "
+  std::cerr << "Usage: native-encounter run|run-regional|run-danger|run-knowledge|run-visibility|run-planner|run-sources|run-autogroups|run-skirmish|run-wizards|run-combined-planner|run-combined-group-planner|run-combined-auto-planner INSTALL X "
                "Y WIDTH "
                "HEIGHT SEED "
                "TICKS NEW_SNAPSHOT\n       native-encounter resume SNAPSHOT "

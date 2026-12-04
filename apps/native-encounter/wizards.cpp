@@ -452,7 +452,9 @@ class WizardFrame {
           } while (player.tick() == 0);
           life = frames + 5;
         }
-        auto &serial = s.mixed ? c.native.ownerPlanner->nextSerial : s.nextSerial;
+        auto &serial = !s.mixed ? s.nextSerial :
+            c.native.ownerSources ? c.native.ownerSources->nextSerial
+                                  : c.native.ownerPlanner->nextSerial;
         const auto installed = m::installOwnerTask(
             serial, int(s.tick), life, v.selection.value, v.selection.weighted, {});
         if (s.mixed)
@@ -547,7 +549,56 @@ class WizardFrame {
     v.selection = {};
     v.cursor = 0;
   }
+  void cleanupMixedWizards() {
+    for (auto &v : s.controllers) {
+      const bool alive = living(c.world.creatures.at(v.actor));
+      if (!alive)
+        clearSelection(v);
+      if (!v.active)
+        continue;
+      m::OwnerPreviousTask task;
+      task.started = int(v.active->started);
+      task.expires = int(v.active->expires);
+      task.value = v.active->score;
+      if (!alive || m::retireOwnerTask(task, v.executionComplete, int(s.tick), {})) {
+        const bool finished = v.executionComplete;
+        retire(v);
+        if (finished)
+          v.nextThink = s.tick + 1;
+      }
+    }
+  }
+  void planMixedWizard(unsigned actor, int &budget) {
+    auto &v = controller(actor);
+    if (!v.active && s.tick >= v.nextThink && living(c.world.creatures.at(actor)))
+      select(v, budget);
+  }
+  std::vector<unsigned> mixedWizardTasks() const {
+    std::vector<unsigned> tasks;
+    for (const auto &v : s.controllers)
+      if (v.active)
+        tasks.push_back(v.active->serial);
+    return tasks;
+  }
+  void executeMixedWizard(unsigned serial, int &budget) {
+    for (auto &v : s.controllers)
+      if (v.active && v.active->serial == serial && !v.executionComplete &&
+          s.tick < v.active->expires && living(c.world.creatures.at(v.actor))) {
+        --budget;
+        v.executionComplete = !execute(v);
+        return;
+      }
+  }
   void runMixed() {
+    if (c.native.ownerSources) {
+      const cs::NativeWizardSourceServices wizard{
+          [&] { cleanupMixedWizards(); },
+          [&](unsigned actor, int &budget) { planMixedWizard(actor, budget); },
+          [&] { return mixedWizardTasks(); },
+          [&](unsigned serial, int &budget) { executeMixedWizard(serial, budget); }};
+      cs::updateNativeOwnerBrain(c, profile.native, commands, fx.verifyOwnerTask, &wizard);
+      return;
+    }
     auto &planner = *c.native.ownerPlanner;
     auto &mixed = *s.mixed;
     auto *summons = c.native.mixedSummonSources
@@ -589,23 +640,7 @@ class WizardFrame {
         });
         summons->erase(retired, summons->end());
       }
-      for (auto &v : s.controllers) {
-        const bool alive = living(c.world.creatures.at(v.actor));
-        if (!alive)
-          clearSelection(v);
-        if (!v.active)
-          continue;
-        m::OwnerPreviousTask task;
-        task.started = int(v.active->started);
-        task.expires = int(v.active->expires);
-        task.value = v.active->score;
-        if (!alive || m::retireOwnerTask(task, v.executionComplete, int(s.tick), {})) {
-          const bool finished = v.executionComplete;
-          retire(v);
-          if (finished)
-            v.nextThink = s.tick + 1;
-        }
-      }
+      cleanupMixedWizards();
     };
     lower.snapshot = [](bool) {};  // Evaluators own their saved sweep inputs.
     lower.sources = [&] {
@@ -632,23 +667,17 @@ class WizardFrame {
         request.budget = &budget;
         request.summon = p == &planner ? nullptr : p;
         visit(request);
-      } else {
-        auto &v = controller(source);
-        if (!v.active && s.tick >= v.nextThink && living(c.world.creatures.at(source)))
-          select(v, budget);
-      }
+      } else
+        planMixedWizard(source, budget);
     };
     lower.tasks = [&] {
-      std::vector<unsigned> tasks;
+      auto tasks = mixedWizardTasks();
       if (planner.activeSerial)
         tasks.push_back(planner.activeSerial);
       if (summons)
         for (const auto &summon : *summons)
           if (summon.activeSerial && living(c.world.creatures.at(summon.actor)))
             tasks.push_back(summon.activeSerial);
-      for (const auto &v : s.controllers)
-        if (v.active)
-          tasks.push_back(v.active->serial);
       std::sort(tasks.begin(), tasks.end());
       return tasks;
     };
@@ -673,13 +702,7 @@ class WizardFrame {
         }
         return;
       }
-      for (auto &v : s.controllers)
-        if (v.active && v.active->serial == serial && !v.executionComplete &&
-            s.tick < v.active->expires && living(c.world.creatures.at(v.actor))) {
-          --budget;
-          v.executionComplete = !execute(v);
-          return;
-        }
+      executeMixedWizard(serial, budget);
     };
     // The native encounter supplies its former per-source planning allocations
     // to one count-mode driver. Wizard execution visits cost one host unit.

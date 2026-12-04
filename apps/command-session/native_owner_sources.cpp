@@ -11,12 +11,16 @@ void need(bool b, const char *why) {
   if (!b)
     throw std::invalid_argument(why);
 }
-void retire(NativeOwnerSources &s, unsigned task) {
+void retire(NativeOwnerSources &s, unsigned task, bool discardQueued = false) {
   auto &row = s.planners.at(task);
   if (row.planner) {
     auto &p = *row.planner;
     if (s.driver && p.activeSerial)
       ++s.retirements;
+    if (discardQueued && p.activeSerial) {
+      auto &queue = s.driver->execution;
+      queue.erase(std::remove(queue.begin(), queue.end(), p.activeSerial), queue.end());
+    }
     p.active.reset();
     p.activeSerial = 0;
     auto &g = *p.grouped;
@@ -26,6 +30,17 @@ void retire(NativeOwnerSources &s, unsigned task) {
     *g.scheduler = {};
   }
 }
+std::optional<unsigned> wizardSourceActor(const Continuation &c, unsigned root) {
+  if (!c.native.wizards)
+    return {};
+  const auto actor = c.native.ownerSources->storage.sources.graph.at(root).actor;
+  if (actor &&
+      std::any_of(c.native.wizards->controllers.begin(), c.native.wizards->controllers.end(),
+                  [&](const auto &v) { return v.actor == *actor; }))
+    return actor;
+  return {};
+}
+void maintainOwnerBrainSources(Continuation &);
 void restartGroupPlanning(NativeOwnerPlanner &p) {
   auto &group = *p.grouped;
   p.selection = {};
@@ -58,7 +73,7 @@ void synchronize(Continuation &c) {
       row.planner.reset();
     }
   for (auto root : storage.manager.nodes) {
-    if (storage.sources.graph[root].parent)
+    if (storage.sources.graph[root].parent || wizardSourceActor(c, root))
       continue;
     auto members = model::ownerSourceMembers(storage.sources.graph, root, 3);
     if (members.empty())
@@ -83,6 +98,10 @@ void synchronize(Continuation &c) {
       p.members = members;
       p.actor = members.front();
       restartGroupPlanning(p);
+      if (c.native.wizards) {
+        p.grouped->memberCursor = 0;
+        p.grouped->paths = {};
+      }
     }
   }
 }
@@ -145,6 +164,7 @@ void automatic(Continuation &c, const NativeCreatureProfile &profile,
                                 c.native.regionalRiskPowers, true);
     }
     v.inputs.splitFirst =
+        !c.native.wizards &&
         current->members.size() >= 2 && (!previous || previous->completed) &&
         assigned && netDanger <= 0 &&
         std::count_if(s.planners.begin(), s.planners.end(),
@@ -188,7 +208,8 @@ void automatic(Continuation &c, const NativeCreatureProfile &profile,
       for (auto id : storage.manager.nodes) {
         const auto *p = context(id);
         if (p && id != v.source && p->owner == current->owner &&
-            !p->members.empty())
+            !p->members.empty() &&
+            (!c.native.wizards || p->members.size() + current->members.size() <= 3))
           choices.push_back({id, model::ownerSourceDistance(
                                      from, points(*p), c.world.dimensions)});
       }
@@ -253,11 +274,23 @@ void automatic(Continuation &c, const NativeCreatureProfile &profile,
   unsigned destination = v.source;
   const auto other = v.other;
   s.search.reset();
+  const bool mixed = c.native.wizards.has_value();
   if (winner == 2) {
     const auto change = model::mergeOwnerSources(s.storage, destination, other);
+    if (mixed) {
+      auto discard = [&](auto &queue) {
+        for (auto leaf : {destination, other})
+          if (leaf != change.root)
+            queue.erase(std::remove(queue.begin(), queue.end(), leaf), queue.end());
+      };
+      discard(storage.pending.general);
+      discard(storage.pending.wizard);
+      discard(storage.pending.other);
+      discard(storage.pendingRoots);
+    }
     destination = change.root;
     for (auto task : change.retiredTasks)
-      retire(s, task);
+      retire(s, task, mixed);
     ++s.merges;
   } else if (winner == 4) {
     const auto retained = model::ownerSourceSplitMembers(input);
@@ -276,7 +309,7 @@ void automatic(Continuation &c, const NativeCreatureProfile &profile,
       retire(s, task);
     ++s.splits;
   } else if (auto task = s.storage.sources.information[destination].recipient) {
-    retire(s, *task);
+    retire(s, *task, mixed);
     model::unbindOwnerSourceTask(s.storage, *task);
   }
   synchronize(c);
@@ -342,9 +375,54 @@ std::vector<unsigned> nativeMixedGroupMembers(const Continuation &c) {
       members.push_back(slot);
   return members;
 }
+namespace {
+void refreshMixedSourceStorage(Continuation &c) {
+  auto &storage = c.native.ownerSources->storage;
+  auto &sources = storage.sources;
+  auto living = [](const auto &a) { return a.active && a.health; };
+  for (auto node : storage.manager.nodes) {
+    auto &leaf = sources.graph[node];
+    if (!leaf.actor)
+      continue;
+    const auto &a = c.world.creatures.at(*leaf.actor).ai;
+    leaf.activity = living(a) ? 3 : 0;
+    if (!leaf.activity && leaf.parent)
+      model::detachSourceChild(sources.graph, *leaf.parent, node);
+  }
+  maintainOwnerBrainSources(c);
+  auto &generations = *c.native.worldSummonGenerations;
+  for (const auto &a : c.world.creatures) {
+    const auto slot = a.ai.slot;
+    if (generations[slot])
+      generations[slot] = c.generations[slot];
+    const bool controlledWizard = std::any_of(
+        c.native.wizards->controllers.begin(), c.native.wizards->controllers.end(),
+        [&](const auto &v) { return v.actor == slot; });
+    if (!living(a.ai) || sources.roots[slot][0] ||
+        (!controlledWizard && (a.ai.type != 17 || c.world.human.at(unsigned(a.ai.owner)))))
+      continue;
+    // The World admits births as independent roots. The budgeted evaluator
+    // decides topology after admission.
+    auto &controller = sources.controllers.at(unsigned(a.ai.owner));
+    const int saved = controller;
+    controller = -1;
+    model::updateCreatureSourceController(slot, c.world, sources, storage.manager, {},
+                                          {[](unsigned) { return true; }, [](unsigned) {}});
+    controller = saved;
+    const auto leaf = sources.roots[slot][0];
+    need(leaf.has_value(), "mixed World source registration refused");
+    sources.graph[*leaf].activity = 3;
+  }
+  synchronize(c);
+}
+} // namespace
 void updateNativeWorldPlannerSources(Continuation &c) {
   if (!c.native.worldSummonGenerations)
     return;
+  if (c.native.ownerSources) {
+    refreshMixedSourceStorage(c);
+    return;
+  }
   auto &generations = *c.native.worldSummonGenerations;
   auto &summons = *c.native.mixedSummonSources;
   auto &mixed = *c.native.wizards->mixed;
@@ -540,6 +618,24 @@ void prepareNativeOwnerSources(Continuation &c, bool allOwners) {
   validate(staged);
   c = std::move(staged);
 }
+void prepareNativeMixedAutomaticSources(Continuation &c) {
+  need(c.native.ownerPlanner && c.native.wizards && c.native.wizards->mixed &&
+           c.native.worldSummonGenerations && !c.native.mixedGroupBase &&
+           !c.native.ownerSources && !c.native.tick,
+       "automatic mixed sources require a fresh combined encounter");
+  auto staged = c;
+  auto &s = staged.native.ownerSources.emplace();
+  s.driver.emplace();
+  s.automatic = true;
+  auto &source = s.storage.sources;
+  source.roots.resize(staged.world.creatures.size());
+  source.actorFlag8e5.assign(staged.world.creatures.size(), 1);
+  source.mode = 3;
+  source.random = staged.native.ownerPlanner->random;
+  refreshMixedSourceStorage(staged);
+  validate(staged);
+  c = std::move(staged);
+}
 void validateNativeOwnerSources(const Continuation &c, bool advancing) {
   if (!c.native.ownerSources)
     return;
@@ -616,7 +712,11 @@ void validateNativeOwnerSources(const Continuation &c, bool advancing) {
                  unsigned(
                      c.world.creatures.at(v.inputs.members.front()).ai.owner),
          "automatic source search identity");
-    model::validateOwnerTaskSelection(v.scratch.selection, 2);
+    if (c.native.wizards)
+      need(!v.inputs.splitFirst && v.decision.stage != 4 && expected.size() <= 3,
+           "mixed source search exceeds automatic merge scope");
+    model::validateOwnerTaskSelection(v.scratch.selection,
+        c.native.wizards ? unsigned(MixedEvaluatorCount) : 2u);
     validateNativeOwnerGroupPlanner(c, &v.scratch);
   }
   if (s.driver) {
@@ -645,6 +745,9 @@ void validateNativeOwnerSources(const Continuation &c, bool advancing) {
                      s.storage.manager.nodes.end(),
                      *s.driver->current) != s.storage.manager.nodes.end(),
            "native brain current source");
+    if (c.native.wizards)
+      for (auto serial : s.driver->execution)
+        need(serial && serial < s.nextSerial, "mixed source execution serial");
     need(s.lastDecisions.size() <= 256 && s.lastDecisions.size() % 2 == 0 &&
              s.lastExecutions.size() <= 128,
          "native brain trace bound");
@@ -678,6 +781,9 @@ void validateNativeOwnerSources(const Continuation &c, bool advancing) {
       need(serials.insert(p.activeSerial).second,
            "duplicate native source task serial");
     for (auto actor : p.members) {
+      need(!c.native.wizards || (c.world.creatures.at(actor).ai.type == 17 &&
+                                  c.world.creatures.at(actor).ai.owner == int(p.owner)),
+           "mixed ordinary task membership");
       const auto &roots = c.actions.segments.at(actor).contributionRoots;
       need(!roots[0] && !roots[1],
            "native source member has duplicate contribution roots");
@@ -688,8 +794,25 @@ void validateNativeOwnerSources(const Continuation &c, bool advancing) {
              (!recipient || *recipient == i),
          "native source task ownership");
   }
+  if (c.native.wizards) {
+    for (const auto &actor : c.world.creatures) {
+      const auto &a = actor.ai;
+      const bool wizard = std::any_of(c.native.wizards->controllers.begin(),
+          c.native.wizards->controllers.end(), [&](const auto &v) { return v.actor == a.slot; });
+      const bool admitted = a.active && a.health &&
+          (wizard || (a.type == 17 && !c.world.human.at(unsigned(a.owner))));
+      const auto leaf = s.storage.sources.roots.at(a.slot)[0];
+      need(leaf.has_value() == admitted, "mixed World source roster");
+      if (wizard && leaf)
+        need(!s.storage.sources.graph.at(*leaf).parent &&
+                 !s.storage.sources.information.at(*leaf).recipient,
+             "wizard source belongs to the wizard task bank");
+    }
+    need(s.splits == 0, "mixed source driver admits automatic merges");
+  }
+  const auto wizardInstalls = c.native.wizards ? c.native.wizards->nextSerial - 1 : 0;
   if (s.driver)
-    need(std::uint64_t(s.retirements) + serials.size() ==
+    need(std::uint64_t(s.retirements) + serials.size() + wizardInstalls ==
              std::uint64_t(s.nextSerial) - 1,
          "native task lifecycle conservation");
 }
@@ -773,14 +896,10 @@ void updateNativeOwnerSources(Continuation &c,
     break;
   }
 }
-void updateNativeOwnerBrain(Continuation &c,
-                            const NativeCreatureProfile &profile,
-                            model::OwnedCreatureCommands &commands,
-                            const NativeOwnerTaskVerifier &verifier) {
+namespace {
+void maintainOwnerBrainSources(Continuation &c) {
   auto &s = *c.native.ownerSources;
   auto &storage = s.storage;
-  s.lastDecisions.clear();
-  s.lastExecutions.clear();
   // Actor activity is a native producer. Original source traversal consumes
   // activity words; it does not itself inspect health.
   for (unsigned i = 0; i < s.planners.size(); ++i) {
@@ -788,8 +907,7 @@ void updateNativeOwnerBrain(Continuation &c,
     if (row.planner &&
         model::ownerSourceMembers(storage.sources.graph, row.source, 3)
             .empty()) {
-      if (row.planner->activeSerial)
-        ++s.retirements;
+      retire(s, i, c.native.wizards.has_value());
       if (storage.sources.information[row.source].recipient)
         model::unbindOwnerSourceTask(storage, i);
       row.planner.reset();
@@ -816,6 +934,18 @@ void updateNativeOwnerBrain(Continuation &c,
                                ? std::optional<unsigned>(s.search->other)
                                : std::nullopt);
   synchronize(c);
+}
+} // namespace
+void updateNativeOwnerBrain(Continuation &c,
+                            const NativeCreatureProfile &profile,
+                            model::OwnedCreatureCommands &commands,
+                            const NativeOwnerTaskVerifier &verifier,
+                            const NativeWizardSourceServices *wizard) {
+  auto &s = *c.native.ownerSources;
+  auto &storage = s.storage;
+  s.lastDecisions.clear();
+  s.lastExecutions.clear();
+  maintainOwnerBrainSources(c);
   auto visit = [&](unsigned i, NativeOwnerTaskVisit &request) {
     auto &row = s.planners.at(i);
     auto base = std::move(*c.native.ownerPlanner);
@@ -832,6 +962,8 @@ void updateNativeOwnerBrain(Continuation &c,
   };
   model::OwnerBrainDriverServices lower;
   lower.cleanup = [&] {
+    if (wizard)
+      wizard->cleanup();
     for (unsigned i = 0; i < s.planners.size(); ++i)
       if (s.planners[i].planner) {
         const auto serial = s.planners[i].planner->activeSerial;
@@ -851,11 +983,28 @@ void updateNativeOwnerBrain(Continuation &c,
   // Owned snapshots are retained inside each evaluator. This service has no
   // pointer-backed world to swap; mutable-world cache epochs remain explicit.
   lower.snapshot = [](bool) {};
-  lower.sources = [&] { return storage.manager.nodes; };
+  lower.sources = [&] {
+    if (!wizard)
+      return storage.manager.nodes;
+    std::vector<unsigned> roots;
+    for (auto node : storage.manager.nodes)
+      if (!storage.sources.graph[node].parent && !wizardSourceActor(c, node))
+        roots.push_back(node);
+    const auto &controllers = c.native.wizards->controllers;
+    for (auto at = controllers.rbegin(); at != controllers.rend(); ++at)
+      if (const auto node = storage.sources.roots.at(at->actor)[0])
+        roots.push_back(*node);
+    return roots;
+  };
   lower.hasTask = [&](unsigned root) {
     return storage.sources.information.at(root).recipient.has_value();
   };
   lower.plan = [&](unsigned root, bool specialized, int &budget) {
+    if (wizard)
+      if (const auto actor = wizardSourceActor(c, root)) {
+        wizard->plan(*actor, budget);
+        return;
+      }
     auto row =
         std::find_if(s.planners.begin(), s.planners.end(), [&](const auto &r) {
           return r.planner && r.source == root;
@@ -878,7 +1027,7 @@ void updateNativeOwnerBrain(Continuation &c,
     automatic(c, profile, commands, root, &budget);
   };
   lower.tasks = [&] {
-    std::vector<unsigned> out;
+    auto out = wizard ? wizard->tasks() : std::vector<unsigned>{};
     for (const auto &row : s.planners)
       if (row.planner && row.planner->activeSerial)
         out.push_back(row.planner->activeSerial);
@@ -890,8 +1039,11 @@ void updateNativeOwnerBrain(Continuation &c,
         std::find_if(s.planners.begin(), s.planners.end(), [&](const auto &r) {
           return r.planner && r.planner->activeSerial == serial;
         });
-    if (row == s.planners.end())
+    if (row == s.planners.end()) {
+      if (wizard)
+        wizard->execute(serial, budget);
       return;
+    }
     auto &p = *row->planner;
     auto &g = *p.grouped;
     if (g.scheduler->executionComplete ||
@@ -908,9 +1060,10 @@ void updateNativeOwnerBrain(Continuation &c,
     ++s.executions;
     s.lastExecutions.push_back(serial);
   };
-  (void)model::advanceOwnerBrainDriver(
-      *s.driver, storage,
-      model::ownerWorldBrainAllocation(int(s.worldAllocation)), lower);
+  const auto allocation = wizard
+      ? 4 + 2 * int(c.native.wizards->planningAllocation * c.native.wizards->controllers.size())
+      : model::ownerWorldBrainAllocation(int(s.worldAllocation));
+  (void)model::advanceOwnerBrainDriver(*s.driver, storage, allocation, lower);
 }
 void enableAutomaticOwnerSources(Continuation &c) {
   validate(c);

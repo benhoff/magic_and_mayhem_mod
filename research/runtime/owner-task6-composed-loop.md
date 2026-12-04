@@ -620,6 +620,32 @@ an uninterrupted 80-tick grouped run.
 [Proof and reproducible inputs](native-mixed-group-20261204.json) ·
 [Checkpoint fields](../formats/native-wizard-continuation.md#mixed-group-source-in-cmd1v24)
 
+### Automatic mixed source formation
+
+`run-combined-auto-planner` starts both factions' ordinary creatures as
+independent sources. A kind 15 birth enters the World as another independent
+source. The native encounter uses the recovered `0x415c40` count scheduler
+and the `0x423590` source decision to evaluate same-owner merges. The
+source graph binds the winning task to the merged root and removes the
+obsolete source visits and task serials. Wizard casts and ordinary
+task execution share the graph's driver and task serial sequence.
+
+The focused seed 42 fixture uses allocation 8 to isolate a three-member
+merge. Kind 15 activates slot 6 at tick 2. At tick 14 a merge evaluation is
+pending between a singleton and a source that already contains the summon.
+At tick 15 the merge retires serials 12 and 13 and binds kind 6 serial 14 to
+slots 1, 2 and 6. All three members are visited by the shared task at tick
+16. Restoring the tick 14 checkpoint reproduces both subsequent World
+snapshots byte for byte. The public CLI compares a 48-tick save followed by
+a 32-tick resume against an uninterrupted 80-tick run.
+
+This covers the bounded eight-slot native encounter, with groups of up to
+three ordinary creatures per owner. Automatic splits, specialized queue
+admission, original campaign comparison and live replacement remain open.
+
+[Proof and reproducible inputs](native-auto-mixed-20261204.json) ·
+[Checkpoint fields](../formats/native-wizard-continuation.md#automatic-mixed-source-graph-in-cmd1v25)
+
 ### Controlled live handoff of the saved Griffin proposal
 
 The retained Griffin campaign ran for 740 advancing updates with normal

@@ -40219,3 +40219,21 @@ before a default change.
 
 [Results, sources and limits](resident-reference-capture-m1-20261204.json) ·
 [Captured command histories, resident tapes and pacing data](resident-reference-capture-m1-20261204-inputs.bin)
+
+### 2026-12-04. Automatic native mixed source formation
+
+The opt-in mixed encounter starts ordinary creatures as separate sources.
+The World registers a kind 15 birth as a new source. The recovered count
+driver evaluates a same-owner merge, discards obsolete source work, and
+executes a shared kind 6 task. CMD1v25 holds the graph, pending merge and
+spell tasks in one continuation. The seed 42 fixture saves at tick 14.
+The merge retires serials 12 and 13 at tick 15 and installs shared kind 6
+serial 14 for both starting allies and the summon. The group executes at
+tick 16. Restoring reproduces both World snapshots byte for byte. The
+public CLI also reproduces its split run byte for byte.
+
+The comparison covers the bounded headless encounter. Automatic splits,
+specialized queue admission, campaign equivalence and live replacement
+remain open.
+
+[Scenario, reproduction and scope](owner-task6-composed-loop.md#automatic-mixed-source-formation)
