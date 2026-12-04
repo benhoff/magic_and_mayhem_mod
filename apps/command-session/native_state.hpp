@@ -154,5 +154,7 @@ struct NativeProviderState {
   std::optional<NativeOwnerSources> ownerSources;
   // v20: opt-in owned wizard decisions, mana and secondary continuation.
   std::optional<NativeWizardState> wizards;
+  // v22: the mixed driver registers ordinary singleton sources at birth.
+  std::optional<std::vector<NativeOwnerPlanner>> mixedSummonSources;
 };
 } // namespace mnm::command_session

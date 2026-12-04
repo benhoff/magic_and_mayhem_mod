@@ -1,4 +1,5 @@
 #include "../apps/command-session/native_geometry.hpp"
+#include "../apps/command-session/native_owner_planner.hpp"
 #include "../apps/native-encounter/encounter.hpp"
 #include "../game/persistence/snapshot.hpp"
 #include <algorithm>
@@ -12,7 +13,7 @@ namespace {
 int mixedTaskLifecycle(const std::filesystem::path &install) {
   auto p = en::decodeInputs(en::loadInputs(install, {0, 0, 32, 32}, 10));
   en::enableRegionalNavigation(p);
-  const unsigned seed = 31;
+  const unsigned seed = 42;
   en::enableOwnerPlanner(p, install / "AI/Brain.dat", seed);
   auto check = [](bool condition, const char *reason) {
     if (!condition)
@@ -27,13 +28,20 @@ int mixedTaskLifecycle(const std::filesystem::path &install) {
     }
     check(failed, "invalid mixed continuation was accepted");
   };
-  check(cs::encode(p.initial).at(4) == 21, "mixed CMD1 version");
+  check(cs::encode(p.initial).at(4) == 22, "mixed CMD1 version");
+  reject([&] { (void)cs::encode(p.initial, 21); });
   reject([&] { (void)cs::encode(p.initial, 20); });
   auto bad = p.initial;
   bad.native.wizards->mixed->pendingRoots = {99};
   reject([&] { (void)cs::encode(bad); });
 
-  auto session = en::create(p, seed);
+  std::optional<cs::model::OwnerGroupOrder> order;
+  unsigned bornSlot = 0;
+  auto session = en::create(p, seed, [&](const cs::NativeOwnerTaskExecution &visit) {
+    const auto slot = visit.members.at(0);
+    if (slot == bornSlot && visit.world.creatures.at(slot).ai.action != 8)
+      order = visit.result.orders.at(0);
+  });
   auto previous = cs::decode(session.world().state().systems);
   auto verifyResume = [&](const game::State &state) {
     game::World world(0);
@@ -47,6 +55,23 @@ int mixedTaskLifecycle(const std::filesystem::path &install) {
           "mixed task checkpoint diverged");
   };
   auto legacy = p;
+  legacy.initial.native.mixedSummonSources.reset();
+  auto v21 = en::create(legacy, seed);
+  v21.step({});
+  game::World v21World(0);
+  v21World.restore(game::decodeSnapshot(game::encodeSnapshot(v21.world().state())));
+  game::CreatureRuleSession v21Resume(std::move(v21World), en::runtime(p));
+  for (unsigned i = 0; i < 12; ++i) {
+    v21.step({});
+    v21Resume.step({});
+  }
+  const auto v21State = cs::decode(v21Resume.world().state().systems);
+  check(v21Resume.world().state().systems.at(4) == 21 &&
+            v21State.native.wizards->summons &&
+            !v21State.native.mixedSummonSources &&
+            game::encodeSnapshot(v21Resume.world().state()) ==
+                game::encodeSnapshot(v21.world().state()),
+        "v21 combined checkpoint changed source admission");
   legacy.initial.native.wizards->mixed.reset();
   auto legacySession = en::create(legacy, seed);
   legacySession.step({});
@@ -61,8 +86,22 @@ int mixedTaskLifecycle(const std::filesystem::path &install) {
         "v20 combined checkpoint changed scheduling mode");
 
   unsigned movementSerial = 0, summonSerial = 0;
+  unsigned birthFrame = 0, installedFrame = 0, issuedFrame = 0, movedFrame = 0;
+  unsigned bornGeneration = 0;
+  unsigned movingSummonSerial = 0, resumedTicks = 0;
+  std::optional<game::CreatureRuleSession> bornResume;
+  std::optional<cs::model::OwnerGroupOrder> installedOrder;
+  auto followsOrder = [](const auto &actor, const auto &o) {
+    if (o.stop)
+      return false;
+    if (o.kind == cs::model::OwnerHostileOrderKind::target)
+      return actor.ai.target == o.target;
+    return o.kind == cs::model::OwnerHostileOrderKind::move &&
+           actor.destination == o.position;
+  };
   bool pendingRestore = false, completionRestore = false, summonRetired = false;
   for (unsigned frame = 1; frame <= 192; ++frame) {
+    order.reset();
     session.step({});
     const auto &state = session.world().state();
     const auto c = cs::decode(state.systems);
@@ -76,6 +115,48 @@ int mixedTaskLifecycle(const std::filesystem::path &install) {
     for (const auto &source : wizard.controllers)
       if (source.active)
         check(active.insert(source.active->serial).second, "mixed serial collision");
+    auto bornSource = [&](const auto &state, unsigned slot) {
+      const auto &sources = *state.native.mixedSummonSources;
+      return std::find_if(sources.begin(), sources.end(),
+                          [=](const auto &source) { return source.actor == slot; });
+    };
+    const auto &sources = *c.native.mixedSummonSources;
+    for (const auto &source : sources)
+      if (source.activeSerial)
+        check(active.insert(source.activeSerial).second, "mixed summon serial collision");
+
+    if (bornResume) {
+      bornResume->step({});
+      ++resumedTicks;
+      check(game::encodeSnapshot(bornResume->world().state()) == game::encodeSnapshot(state),
+            "summon-to-movement resume diverged");
+    }
+    if (birthFrame && !movedFrame) {
+      const auto source = bornSource(c, bornSlot);
+      const auto prior = bornSource(previous, bornSlot);
+      const auto &actor = c.world.creatures.at(bornSlot);
+      if (source != sources.end() && source->activeSerial) {
+        const auto serial = source->activeSerial;
+        const bool sameTask = prior != previous.native.mixedSummonSources->end() &&
+                              serial == prior->activeSerial;
+        if (!sameTask) {
+          installedFrame = frame;
+          installedOrder.reset();
+        }
+        if (order && followsOrder(actor, *order)) {
+          installedOrder = order;
+          issuedFrame = frame;
+        }
+        if (sameTask && installedOrder && followsOrder(actor, *installedOrder) &&
+            !(actor.ai.position == previous.world.creatures.at(bornSlot).ai.position)) {
+          check(actor.ai.active && actor.ai.health &&
+                    c.generations.at(bornSlot) == bornGeneration,
+                "summoned actor identity changed");
+          movedFrame = frame;
+          movingSummonSerial = serial;
+        }
+      }
+    }
 
     const auto oldSerial = previous.native.ownerPlanner->activeSerial;
     if (oldSerial && oldSerial == planner.activeSerial &&
@@ -93,6 +174,27 @@ int mixedTaskLifecycle(const std::filesystem::path &install) {
                    source.active->issued && source.executionComplete;
           });
       check(completed != wizard.controllers.end(), "birth has no completed kind 15 task");
+      for (unsigned slot = 0; slot < c.world.creatures.size(); ++slot) {
+        if (!wizard.usedSummonSlots[slot] || previous.native.wizards->usedSummonSlots[slot])
+          continue;
+        const auto &actor = c.world.creatures[slot];
+        check(actor.ai.active && actor.ai.health &&
+                  actor.ai.owner == c.world.creatures[completed->actor].ai.owner &&
+                  bornSource(c, slot) != sources.end() &&
+                  !bornSource(c, slot)->activeSerial,
+              "kind 15 birth did not register its ordinary source");
+        if (!birthFrame) {
+          birthFrame = frame;
+          bornSlot = slot;
+          bornGeneration = c.generations.at(slot);
+          game::World birthWorld(0);
+          birthWorld.restore(game::decodeSnapshot(game::encodeSnapshot(state)));
+          bornResume.emplace(std::move(birthWorld), en::runtime(p));
+          bad = c;
+          bad.native.mixedSummonSources->clear();
+          reject([&] { (void)cs::encode(bad); });
+        }
+      }
       if (!summonSerial)
         summonSerial = completed->active->serial;
       if (!completionRestore) {
@@ -109,10 +211,20 @@ int mixedTaskLifecycle(const std::filesystem::path &install) {
         "mixed kind 15 installation or retirement witness missing");
   check(pendingRestore, "mixed budget continuation witness missing");
   check(completionRestore, "mixed summon completion checkpoint missing");
+  check(birthFrame && installedFrame > birthFrame && issuedFrame >= installedFrame &&
+            movedFrame >= issuedFrame && movedFrame > installedFrame &&
+            resumedTicks >= movedFrame - birthFrame && movingSummonSerial != summonSerial,
+        "native summoned source has no resumed kind 6 movement witness");
   std::cout << "{\"success\":true,\"movement_serial\":" << movementSerial
             << ",\"summon_serial\":" << summonSerial
             << ",\"summon_retired\":true,\"pending_restore\":true,"
-               "\"completion_restore\":true,\"legacy_restore\":true}\n";
+               "\"completion_restore\":true,\"legacy_restore\":true,\"v21_restore\":true"
+            << ",\"born_slot\":" << bornSlot << ",\"birth_tick\":" << birthFrame
+            << ",\"summoned_kind6_serial\":" << movingSummonSerial
+            << ",\"kind6_install_tick\":" << installedFrame
+            << ",\"kind6_order_tick\":" << issuedFrame
+            << ",\"kind6_move_tick\":" << movedFrame
+            << ",\"birth_resume_ticks\":" << resumedTicks << "}\n";
   return 0;
 }
 } // namespace

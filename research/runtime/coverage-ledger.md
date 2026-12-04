@@ -40080,3 +40080,14 @@ issued Attack against actor 21 at World 17280. At World 17284 Griffin slot 6 had
 moved from `(80, 39, 7)` to `(80, 40, 8)` under that serial and order. The
 unforced window recorded two applied offers and no linked installation.
 [Trace, fixture boundary and reproduction](owner-task6-composed-loop.md#controlled-live-handoff-of-the-saved-griffin-proposal)
+
+### Native summon enters the ordinary kind 6 lifecycle
+
+In the combined native encounter, a successful kind 15 birth registers
+the creature's reserved slot for ordinary kind 6 planning and execution.
+At seed 42, slot 6 is born at tick 3 under summon serial 1, installs kind
+6 serial 15 at tick 69 and moves under its issued order at tick 146. A
+CMD1v22 snapshot at birth resumes byte for byte through tick 192. Versions
+20 and 21 retain their previous source membership. Campaign-wide factory
+bindings, original placement equivalence and live replacement remain open.
+[Native lineage and reproduction](owner-task6-composed-loop.md#native-summon-to-kind-6-movement)

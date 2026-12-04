@@ -559,6 +559,24 @@ resume against a continuous 160-tick run.
 [Proof and reproducible inputs](native-mixed-task-lifecycle-20261203.json) ·
 [Checkpoint fields](../formats/native-wizard-continuation.md#mixed-planner-state-in-cmd1v21)
 
+### Native summon to kind 6 movement
+
+The combined encounter registers each AI summon as an ordinary singleton
+when the kind 15 cast activates its reserved actor slot. When the shared
+driver refills its root queue, the summon can evaluate kind 6 using its
+own owner, observations and search state. Its task uses the shared
+serial sequence and the normal native movement and combat providers.
+Cleanup removes dead sources and their pending roots.
+
+With seed 42, the kind 15 task with serial 1 activates slot 6 at tick 3.
+At tick 69, the same creature installs kind 6 serial 15. At tick 146 the
+executor issues an order and the creature changes position with serial 15
+still active. Restoring at the birth tick produces byte-identical
+snapshots through tick 192. The earlier authored ordinary source and the
+separate native encounters remain covered by the regressions.
+
+[Proof and reproducible inputs](native-summon-kind6-source-20261203.json) ·
+[Checkpoint fields](../formats/native-wizard-continuation.md#summoned-ordinary-sources-in-cmd1v22)
 
 ### Controlled live handoff of the saved Griffin proposal
 

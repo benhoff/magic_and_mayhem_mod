@@ -8,6 +8,8 @@ void prepareNativeOwnerPlanner(Continuation &, model::BrainInferenceModel,
                                unsigned owner, unsigned actor, unsigned seed,
                                std::array<float, 3> weights = {{1, 0, 1}},
                                int percent = 100);
+NativeOwnerPlanner makeNativeOwnerSingleton(unsigned owner, unsigned actor,
+                                            unsigned seed);
 void validateNativeOwnerPlanner(const Continuation &, bool advancing = false);
 void validateNativeOwnerGroupPlanner(const Continuation &,
                                      const NativeOwnerPlanner * = nullptr);
@@ -32,6 +34,7 @@ struct NativeOwnerTaskVisit {
   bool cleanup = false, execute = false, continuing = false, plan = false;
   int *budget = nullptr;
   const NativeOwnerTaskVerifier *verifier = nullptr;
+  NativeOwnerPlanner *summon = nullptr;
 };
 void updateNativeOwnerGroupPlanner(Continuation &,
                                    const NativeCreatureProfile &,

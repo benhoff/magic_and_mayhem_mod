@@ -163,6 +163,15 @@ class WizardFrame {
     geometry.snap(*at, *point);
     geometry.reserve(*at, *point, true);
     commands.reset(*at);
+    if (c.native.mixedSummonSources && !c.world.human.at(unsigned(owner))) {
+      auto &sources = *c.native.mixedSummonSources;
+      const auto slot = at->ai.slot;
+      const auto atSource = std::lower_bound(
+          sources.begin(), sources.end(), slot,
+          [](const auto &source, unsigned id) { return source.actor < id; });
+      sources.insert(atSource, cs::makeNativeOwnerSingleton(
+                                  unsigned(owner), slot, c.seed + slot));
+    }
     increment(s.summons);
     return true;
   }
@@ -540,7 +549,18 @@ class WizardFrame {
   void runMixed() {
     auto &planner = *c.native.ownerPlanner;
     auto &mixed = *s.mixed;
-    const auto ordinary = planner.actor;
+    auto *summons = c.native.mixedSummonSources
+                        ? &*c.native.mixedSummonSources
+                        : nullptr;
+    auto ordinary = [&](unsigned source) -> cs::NativeOwnerPlanner * {
+      if (source == planner.actor)
+        return &planner;
+      if (summons)
+        for (auto &summon : *summons)
+          if (summon.actor == source)
+            return &summon;
+      return nullptr;
+    };
     auto visit = [&](cs::NativeOwnerTaskVisit request) {
       cs::updateNativeOwnerGroupPlanner(c, profile.native, commands, nullptr,
                                         !request.plan, &request);
@@ -553,6 +573,20 @@ class WizardFrame {
       cs::NativeOwnerTaskVisit cleanup;
       cleanup.cleanup = true;
       visit(cleanup);
+      if (summons) {
+        const auto retired = std::remove_if(summons->begin(), summons->end(), [&](auto &summon) {
+          if (!living(c.world.creatures.at(summon.actor))) {
+            auto &pending = roots.pendingRoots;
+            pending.erase(std::remove(pending.begin(), pending.end(), summon.actor),
+                          pending.end());
+            return true;
+          }
+          cleanup.summon = &summon;
+          visit(cleanup);
+          return false;
+        });
+        summons->erase(retired, summons->end());
+      }
       for (auto &v : s.controllers) {
         const bool alive = living(c.world.creatures.at(v.actor));
         if (!alive)
@@ -574,22 +608,27 @@ class WizardFrame {
     lower.snapshot = [](bool) {};  // Evaluators own their saved sweep inputs.
     lower.sources = [&] {
       std::vector<unsigned> sources;
+      if (summons)
+        for (auto v = summons->rbegin(); v != summons->rend(); ++v)
+          if (living(c.world.creatures.at(v->actor)))
+            sources.push_back(v->actor);
       for (auto v = s.controllers.rbegin(); v != s.controllers.rend(); ++v)
         if (living(c.world.creatures.at(v->actor)))
           sources.push_back(v->actor);
-      if (living(c.world.creatures.at(ordinary)))
-        sources.push_back(ordinary);
+      if (living(c.world.creatures.at(planner.actor)))
+        sources.push_back(planner.actor);
       return sources;
     };
     lower.hasTask = [&](unsigned source) {
-      return source == ordinary ? planner.activeSerial != 0
-                                : controller(source).active.has_value();
+      const auto *p = ordinary(source);
+      return p ? p->activeSerial != 0 : controller(source).active.has_value();
     };
     lower.plan = [&](unsigned source, bool, int &budget) {
-      if (source == ordinary) {
+      if (auto *p = ordinary(source)) {
         cs::NativeOwnerTaskVisit request;
         request.plan = true;
         request.budget = &budget;
+        request.summon = p == &planner ? nullptr : p;
         visit(request);
       } else {
         auto &v = controller(source);
@@ -601,6 +640,10 @@ class WizardFrame {
       std::vector<unsigned> tasks;
       if (planner.activeSerial)
         tasks.push_back(planner.activeSerial);
+      if (summons)
+        for (const auto &summon : *summons)
+          if (summon.activeSerial && living(c.world.creatures.at(summon.actor)))
+            tasks.push_back(summon.activeSerial);
       for (const auto &v : s.controllers)
         if (v.active)
           tasks.push_back(v.active->serial);
@@ -608,14 +651,22 @@ class WizardFrame {
       return tasks;
     };
     lower.execute = [&](unsigned serial, int &budget) {
-      if (serial == planner.activeSerial) {
-        auto &group = *planner.grouped;
+      auto *p = serial == planner.activeSerial ? &planner : nullptr;
+      if (!p && summons)
+        for (auto &summon : *summons)
+          if (serial == summon.activeSerial) {
+            p = &summon;
+            break;
+          }
+      if (p) {
+        auto &group = *p->grouped;
         if (!group.scheduler->executionComplete &&
             int(s.tick) < group.replanning->previous->expires) {
           cs::NativeOwnerTaskVisit request;
           request.execute = true;
           request.budget = &budget;
           request.verifier = &fx.verifyOwnerTask;
+          request.summon = p == &planner ? nullptr : p;
           group.scheduler->executionComplete = !visit(request);
         }
         return;

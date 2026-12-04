@@ -167,13 +167,14 @@ void updateNativeOwnerGroupPlanner(Continuation &c,
                                    NativeOwnerProposalEvaluation *proposal,
                                    bool executeOnly,
                                    NativeOwnerTaskVisit *visit) {
-  auto &s = *c.native.ownerPlanner;
+  auto &primary = *c.native.ownerPlanner;
+  auto &s = visit && visit->summon ? *visit->summon : primary;
   auto &g = *s.grouped;
   auto &actor = c.world.creatures.at(s.actor);
   const int tick = int(c.native.tick);
   NativeCreatureGeometry geometry(c, p);
   auto *replanning = g.replanning ? &*g.replanning : nullptr;
-  updateNativeOwnerTaskInputs(c);
+  updateNativeOwnerTaskInputs(c, s);
   const bool originalFallback =
       c.native.ownerSources && c.native.ownerSources->driver.has_value();
   auto execute = [&](int &budget) {
@@ -446,7 +447,7 @@ void updateNativeOwnerGroupPlanner(Continuation &c,
             {int(std::sqrt(static_cast<long double>(node.uncertaintySquared))),
              g.paths.travel, g.paths.auxiliary / int(members.size()),
              g.paths.danger / int(members.size()), int(covered)});
-        const auto inference = model::inferOwnerTask(s.model, s.features);
+        const auto inference = model::inferOwnerTask(primary.model, s.features);
         s.candidateScore = model::ownerTaskValue(
             {{inference[0], inference[1], inference[2]}}, s.weights, s.percent);
         g.candidate = model::OwnerGroupTask{g.groups, root, g.paths.risk};
@@ -508,16 +509,16 @@ void updateNativeOwnerGroupPlanner(Continuation &c,
                                                       : nullptr,
                                  tick, replanning->policy))) {
       need(g.best.has_value() &&
-               s.nextSerial < std::numeric_limits<unsigned>::max(),
+               primary.nextSerial < std::numeric_limits<unsigned>::max(),
            "group planner selected task");
       if (replanning) {
         const auto installed = model::installOwnerTask(
-            s.nextSerial, tick, replanning->bestDuration, s.selection.value,
+            primary.nextSerial, tick, replanning->bestDuration, s.selection.value,
             s.selection.weighted, replanning->policy);
         s.activeSerial = installed.serial;
         replanning->previous = installed.task;
       } else {
-        s.activeSerial = s.nextSerial++;
+        s.activeSerial = primary.nextSerial++;
       }
       g.active = g.best;
       s.active = model::OwnerHostileTask{

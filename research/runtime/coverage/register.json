@@ -215898,7 +215898,7 @@
       "subsystem": "native_simulation",
       "kind": "native_policy",
       "confidence": "high_within_scope",
-      "scope": "Opt-in installed 32x32 wizard encounter with an ordinary kind 6 singleton and the existing wizard policy on one native World tick. Seed 17 demonstrates kind 6 installation and movement alongside summon delivery and Magic Sphere impacts, including a byte-identical save at tick 128 and resume to tick 160.",
+      "scope": "Opt-in installed 32x32 wizard encounter with an ordinary kind 6 singleton and the existing wizard policy on one native World tick. Seed 17 demonstrates kind 6 installation and movement alongside summon delivery and Magic Sphere impacts, including a byte-identical save at tick 128 and resume to tick 160. The shared scheduler additionally supports a native kind 15 birth as a kind 6 source.",
       "original": [],
       "documents": [
         "research/runtime/owner-task6-composed-loop.md",
@@ -215934,10 +215934,10 @@
       ],
       "evidence": [
         "NPCP.combined-native-20261203",
-        "NPCP.combined-native-accepted-20261203"
+        "NPCP.combined-native-accepted-20261203",
+        "NPCP.native-summon-kind6-source-20261203"
       ],
       "remaining_gaps": [
-        "Native scenario planning starts on its authored ordinary actor. It does not establish a kind 15 birth as the source of the kind 6 task.",
         "General source-group coexistence, the live No-CD planner and equivalence of native wizard candidate selection remain open."
       ],
       "status": {
@@ -216072,7 +216072,7 @@
       "subsystem": "native_simulation",
       "kind": "native_policy",
       "confidence": "high_within_scope",
-      "scope": "One installed native combined encounter with an ordinary singleton and wizard sources on the recovered count-mode owner driver. A shared evaluator bank, serial allocation and task lifetimes join kind 6 movement and kind 15 birth and retirement. CMD1v21 preserves pending planning, execution and completed summon state through exact resume. Version 20 preserves separate scheduling.",
+      "scope": "One installed native combined encounter with an ordinary singleton and wizard sources on the recovered count-mode owner driver. A shared evaluator bank, serial allocation and task lifetimes join kind 6 movement and kind 15 birth and retirement. CMD1v21 preserves pending planning, execution and completed summon state through exact resume. Version 20 preserves separate scheduling. CMD1v22 additionally registers reserved AI summons as ordinary singleton sources, preserves their continuations and removes dead sources during driver cleanup.",
       "original": [],
       "documents": [
         "research/runtime/owner-task6-composed-loop.md",
@@ -216093,7 +216093,10 @@
         "reconstruction/creature-ai/owner_task_lifecycle.cpp",
         "reconstruction/creature-ai/owner_task_lifecycle.hpp",
         "reconstruction/creature-ai/owner_campaign_summon.cpp",
-        "reconstruction/creature-ai/owner_campaign_summon.hpp"
+        "reconstruction/creature-ai/owner_campaign_summon.hpp",
+        "apps/command-session/native_owner_task_inputs.cpp",
+        "apps/command-session/native_owner_task_inputs.hpp",
+        "apps/command-session/native_state.hpp"
       ],
       "tests": [
         "tests/native-wizard-encounter-test.cpp",
@@ -216110,10 +216113,10 @@
       ],
       "evidence": [
         "NPCP.native-mixed-task-lifecycle-20261203",
-        "NPCP.native-mixed-task-lifecycle-combined-20261203"
+        "NPCP.native-mixed-task-lifecycle-combined-20261203",
+        "NPCP.native-summon-kind6-source-20261203"
       ],
       "remaining_gaps": [
-        "The combined native scenario starts kind 6 on an authored ordinary actor.",
         "Campaign World factory ownership, specialized queues, native summon placement equivalence and live replacement remain open."
       ],
       "status": {
@@ -216134,14 +216137,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-cee797a6871c83896ec47009c1fe27f0ea5351626eecc2170031ec6144237329.json",
-    "sha256": "cee797a6871c83896ec47009c1fe27f0ea5351626eecc2170031ec6144237329"
+    "path": "research/runtime/coverage/evidence-dependencies-e9a17f278e9655611d0f7abad47308365def5d3763b8a1036081e609ea3b1f46.json",
+    "sha256": "e9a17f278e9655611d0f7abad47308365def5d3763b8a1036081e609ea3b1f46"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-e64bdb14a8d70da17da279726d0a8f19de74f848becbea68d7028830fed9f7d8.json",
-    "sha256": "e64bdb14a8d70da17da279726d0a8f19de74f848becbea68d7028830fed9f7d8"
+    "path": "research/runtime/coverage/source-index-4d7966fac6f54c65ce52f857e0d241ff7aaaa05040bc6ab3d0723290abb085d5.json",
+    "sha256": "4d7966fac6f54c65ce52f857e0d241ff7aaaa05040bc6ab3d0723290abb085d5"
   },
   "dispatch_tables": [
     {
@@ -514259,6 +514262,77 @@
           "equals": 0
         }
       ]
+    },
+    {
+      "id": "NPCP.native-summon-kind6-source-20261203",
+      "record": "research/runtime/native-summon-kind6-source-20261203.json",
+      "sha256": "d4f6e0ccde29a3190298cd321f7feff33dab79d2e26e5dc4f7fbd8f4292da4b1",
+      "kind": "native_integration",
+      "scope": "The installed native combined encounter registers a kind 15 AI summon at birth as an ordinary singleton on the shared count-mode owner driver. Seed 42 follows one reserved actor through registration, kind 6 installation, an issued order and movement under the same serial. CMD1v22 resumes byte for byte from birth through movement. Versions 20 and 21 preserve their prior source schedules.",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/birth_to_kind6_movement",
+          "equals": true
+        },
+        {
+          "pointer": "/continuous_equals_resumed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/mixed_lifecycle/summon_serial",
+          "equals": 1
+        },
+        {
+          "pointer": "/mixed_lifecycle/born_slot",
+          "equals": 6
+        },
+        {
+          "pointer": "/mixed_lifecycle/birth_tick",
+          "equals": 3
+        },
+        {
+          "pointer": "/mixed_lifecycle/summoned_kind6_serial",
+          "equals": 15
+        },
+        {
+          "pointer": "/mixed_lifecycle/kind6_install_tick",
+          "equals": 69
+        },
+        {
+          "pointer": "/mixed_lifecycle/kind6_order_tick",
+          "equals": 146
+        },
+        {
+          "pointer": "/mixed_lifecycle/kind6_move_tick",
+          "equals": 146
+        },
+        {
+          "pointer": "/mixed_lifecycle/birth_resume_ticks",
+          "equals": 189
+        },
+        {
+          "pointer": "/mixed_lifecycle/v21_restore",
+          "equals": true
+        },
+        {
+          "pointer": "/mixed_lifecycle/legacy_restore",
+          "equals": true
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -548483,6 +548557,23 @@
         "tools/test-crowd-navigation-live.py",
         "tests/test-kind6-journey.py"
       ]
+    },
+    {
+      "id": "native-summon-kind6-source-20261203",
+      "level": "headless",
+      "behaviors": [
+        "NP.native-mixed-task-lifecycle",
+        "NP.combined-owner-wizard-planners"
+      ],
+      "evidence": [
+        "NPCP.native-summon-kind6-source-20261203"
+      ],
+      "tests": [
+        "tests/native-wizard-encounter-test.cpp",
+        "tests/native-owner-skirmish-test.cpp",
+        "tools/test-combined-planner.py"
+      ],
+      "scope": "The installed native combined encounter registers a kind 15 AI summon at birth as an ordinary singleton on the shared count-mode owner driver. Seed 42 follows one reserved actor through registration, kind 6 installation, an issued order and movement under the same serial. CMD1v22 resumes byte for byte from birth through movement. Versions 20 and 21 preserve their prior source schedules."
     }
   ],
   "schema": 1,

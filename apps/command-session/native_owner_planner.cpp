@@ -51,7 +51,7 @@ model::OwnerPlannerActor nativeOwnerPlannerActor(const Continuation &c,
 void validateNativeOwnerPlanner(const Continuation &c, bool advancing) {
   if (!c.native.ownerPlanner)
     return;
-  auto state = [&](const NativeOwnerPlanner &s) {
+  auto state = [&](const NativeOwnerPlanner &s, bool summon = false) {
     need(c.native.ownerVisibility && c.native.ownerKnowledge &&
              c.native.regionalDanger && c.world.creatures.size() >= 2 &&
              c.world.creatures.size() <= 8,
@@ -63,10 +63,17 @@ void validateNativeOwnerPlanner(const Continuation &c, bool advancing) {
     for (const auto &a : c.world.creatures)
       if (!c.native.wizards || a.ai.type != 0 || a.ai.kind != 0)
         actorDomain(a);
-    need(s.model.key == 6 && s.model.dimension == 72 &&
-             s.model.layers.size() == 3,
-         "owner planner model identity");
-    model::validateBrainInference(s.model);
+    if (!summon) {
+      need(s.model.key == 6 && s.model.dimension == 72 &&
+               s.model.layers.size() == 3,
+           "owner planner model identity");
+      model::validateBrainInference(s.model);
+    } else {
+      need(!s.model.key && !s.model.dimension && s.model.layers.empty() &&
+               s.nextSerial == 1 && s.members.empty() && s.grouped &&
+               s.grouped->scheduler && s.grouped->replanning,
+           "summon uses shared model and task serials");
+    }
     const bool mixed = c.native.wizards && c.native.wizards->mixed;
     model::validateOwnerTaskSelection(s.selection,
                                      mixed ? unsigned(MixedEvaluatorCount) : 2u);
@@ -75,8 +82,10 @@ void validateNativeOwnerPlanner(const Continuation &c, bool advancing) {
     need(s.random.left < 250 && s.random.right < 250 &&
              (s.random.right + 250 - s.random.left) % 250 == 103,
          "owner planner RNG");
-    need(s.nextSerial && s.percent >= 0 && s.percent <= 10000 &&
-             s.activeSerial < s.nextSerial,
+    const unsigned nextSerial =
+        summon ? c.native.ownerPlanner->nextSerial : s.nextSerial;
+    need(nextSerial && s.percent >= 0 && s.percent <= 10000 &&
+             s.activeSerial < nextSerial,
          "owner planner task identity");
     need((s.active.has_value() || (s.grouped && s.grouped->fallbackActive)) ==
              (s.activeSerial != 0),
@@ -103,6 +112,9 @@ void validateNativeOwnerPlanner(const Continuation &c, bool advancing) {
     validateNativeOwnerGroupPlanner(c, &s);
   };
   state(*c.native.ownerPlanner);
+  if (c.native.mixedSummonSources)
+    for (const auto &summon : *c.native.mixedSummonSources)
+      state(summon, true);
   if (c.native.ownerSources) {
     validateNativeOwnerSources(c, advancing);
     for (const auto &row : c.native.ownerSources->planners)
@@ -120,6 +132,19 @@ void validateNativeOwnerPlanner(const Continuation &c, bool advancing) {
            "owner planner snapshot position");
     }
 }
+NativeOwnerPlanner makeNativeOwnerSingleton(unsigned owner, unsigned actor,
+                                            unsigned seed) {
+  NativeOwnerPlanner s;
+  s.grouped.emplace();
+  s.grouped->replanning.emplace();
+  s.grouped->scheduler.emplace();
+  s.grouped->replanning->policy.ownerAvailable = true;
+  s.grouped->replanning->eventInputs = true;
+  s.owner = owner;
+  s.actor = actor;
+  s.random = model::seedRandom(seed);
+  return s;
+}
 void prepareNativeOwnerPlanner(Continuation &c,
                                model::BrainInferenceModel model, unsigned owner,
                                unsigned actor, unsigned seed,
@@ -130,19 +155,11 @@ void prepareNativeOwnerPlanner(Continuation &c,
   for (const auto &records : c.native.ownerKnowledge->records)
     need(records.empty(), "owner planner requires empty initial knowledge");
   auto staged = c;
-  staged.native.ownerPlanner.emplace();
+  staged.native.ownerPlanner = makeNativeOwnerSingleton(owner, actor, seed);
   auto &s = *staged.native.ownerPlanner;
-  s.grouped.emplace();
-  s.grouped->replanning.emplace();
-  s.grouped->scheduler.emplace();
-  s.grouped->replanning->policy.ownerAvailable = true;
-  s.grouped->replanning->eventInputs = true;
-  s.owner = owner;
-  s.actor = actor;
   s.model = std::move(model);
   s.weights = weights;
   s.percent = percent;
-  s.random = model::seedRandom(seed);
   validate(staged);
   c = std::move(staged);
 }

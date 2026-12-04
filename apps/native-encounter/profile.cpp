@@ -114,8 +114,10 @@ void enableOwnerPlanner(Profile &p, const std::filesystem::path &path,
   }
   const unsigned actor = staged.scenario == 10 ? 1 : 0;
   cs::prepareNativeOwnerPlanner(staged.initial, std::move(model), 0, actor, seed);
-  if (staged.initial.native.wizards)
+  if (staged.initial.native.wizards) {
     staged.initial.native.wizards->mixed.emplace();
+    staged.initial.native.mixedSummonSources.emplace();
+  }
   if(staged.scenario==8 || staged.scenario==9)cs::prepareNativeOwnerSources(staged.initial,staged.scenario==9);
   p = std::move(staged);
 }

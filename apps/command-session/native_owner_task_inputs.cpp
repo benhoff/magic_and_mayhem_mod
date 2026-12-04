@@ -3,20 +3,10 @@
 #include <algorithm>
 #include <stdexcept>
 namespace mnm::command_session {
-namespace {
-NativeOwnerReplanning *inputs(Continuation &c) {
-  if (!c.native.ownerPlanner || !c.native.ownerPlanner->grouped ||
-      !c.native.ownerPlanner->grouped->replanning ||
-      !c.native.ownerPlanner->grouped->replanning->eventInputs)
-    return nullptr;
-  return &*c.native.ownerPlanner->grouped->replanning;
-}
-} // namespace
-void updateNativeOwnerTaskInputs(Continuation &c) {
-  auto *r = inputs(c);
-  if (!r)
+void updateNativeOwnerTaskInputs(Continuation &c, NativeOwnerPlanner &s) {
+  if (!s.grouped->replanning || !s.grouped->replanning->eventInputs)
     return;
-  const auto &s = *c.native.ownerPlanner;
+  auto *r = &*s.grouped->replanning;
   const auto members = nativeOwnerSourceActors(s);
   const auto &danger = *c.native.regionalDanger;
   const auto owner = s.owner;
@@ -92,6 +82,9 @@ void creditNativeOwnerDamage(Continuation &c, unsigned victim, int source,
         credit(*row.planner);
   } else if (c.native.ownerPlanner)
     credit(*c.native.ownerPlanner);
+  if (c.native.mixedSummonSources)
+    for (auto &summon : *c.native.mixedSummonSources)
+      credit(summon);
 }
 void creditNativeOwnerMovement(Continuation &c, unsigned actor,
                                unsigned accounted) {
@@ -108,5 +101,8 @@ void creditNativeOwnerMovement(Continuation &c, unsigned actor,
         credit(*row.planner);
   } else if (c.native.ownerPlanner)
     credit(*c.native.ownerPlanner);
+  if (c.native.mixedSummonSources)
+    for (auto &summon : *c.native.mixedSummonSources)
+      credit(summon);
 }
 } // namespace mnm::command_session

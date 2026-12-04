@@ -16,6 +16,9 @@ SOURCES = (
     'apps/native-encounter/wizards.cpp', 'apps/command-session/CMakeLists.txt',
     'apps/command-session/native_owner_planner.cpp',
     'apps/command-session/native_owner_group_planner.cpp',
+    'apps/command-session/native_owner_task_inputs.cpp',
+    'apps/command-session/native_owner_task_inputs.hpp',
+    'apps/command-session/native_state.hpp',
     'apps/command-session/native_regional_danger.cpp',
     'apps/command-session/native_wizard_state.cpp',
     'apps/command-session/native_providers.cpp',
@@ -76,6 +79,13 @@ def main():
         lifecycle = json.loads(run('mixed_lifecycle', build / 'native-wizard-encounter-test',
                                    install, '--mixed-lifecycle'))
         report['mixed_lifecycle'] = lifecycle
+        report['birth_to_kind6_movement'] = (
+            lifecycle['success'] and lifecycle['v21_restore']
+            and lifecycle['summon_serial'] != lifecycle['summoned_kind6_serial']
+            and lifecycle['birth_tick'] < lifecycle['kind6_install_tick']
+            <= lifecycle['kind6_order_tick'] <= lifecycle['kind6_move_tick']
+            and lifecycle['birth_resume_ticks']
+            >= lifecycle['kind6_move_tick'] - lifecycle['birth_tick'])
         run('wizard_regression', build / 'native-wizard-encounter-test', install, out / 'wizard', seconds=420)
         run('owner_regression', build / 'native-owner-skirmish-test', install, out / 'owner', seconds=420)
         cli = build / 'native-encounter'
@@ -96,7 +106,7 @@ def main():
             and full['wizard']['summons'] > 0 and full['wizard']['impacts'] > 0)
         report['original_unchanged'] = run('original_after', original, 'verify') == before
         report['sources_stable'] = fingerprints(sources) == sources
-        report['success'] = all(report[key] for key in ('continuous_equals_resumed',
+        report['success'] = all(report[key] for key in ('continuous_equals_resumed', 'birth_to_kind6_movement',
             'ordinary_task_and_spell_delivery', 'original_unchanged', 'sources_stable'))
         if report['success']:
             report['claims'] = declaration['claims']

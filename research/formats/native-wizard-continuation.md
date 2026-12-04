@@ -68,7 +68,7 @@ Any provider/verifier exception discards the entire staged frame.
 
 ## Mixed planner state in CMD1v21
 
-The combined encounter writes version 21. Each wizard plan appends the
+Version 21 introduced the combined scheduler. Each wizard plan appends the
 readiness wait used to install a summon. Each controller appends a task
 execution-complete flag. The optional mixed driver record appends the
 recovered count driver's clock, source phase, current source, execution
@@ -80,3 +80,22 @@ The codec validates source membership, serial uniqueness and the pending
 phase. A completed summon remains attached to its wizard until the common
 driver retires it. Earlier version 20 snapshots retain their separate
 schedulers on resume. Encoding a mixed driver as version 20 is refused.
+
+## Summoned ordinary sources in CMD1v22
+
+The combined encounter writes version 22. After the wizard record it
+appends an optional vector of ordinary singleton planner continuations,
+ordered by actor slot. Each source keeps its own selector, search, random
+state and active task. Sources use the primary planner's inference model
+and next task serial. The optional marker distinguishes a new encounter
+before its first birth from an older checkpoint.
+
+When a kind 15 cast activates a reserved AI summon slot, the encounter
+registers that slot as a source in the same World update. It enters the
+shared driver's root traversal when the driver next refills the root
+queue. The driver uses the same root and task serial fields for resumed
+planning and execution. Cleanup removes dead summon sources and their
+pending roots. This encounter uses each reserved slot once.
+
+Version 21 snapshots keep their original source membership on resume.
+Encoding a version 22 source registry as version 21 is refused.

@@ -6,14 +6,17 @@
 #include <stdexcept>
 namespace mnm::command_session {
 void validateNativeWizards(const Continuation &c) {
-  if (!c.native.wizards)
-    return;
-  const auto &s = *c.native.wizards;
-  const auto n = c.world.creatures.size();
   auto need = [](bool b, const char *why) {
     if (!b)
       throw std::invalid_argument(why);
   };
+  const auto &summons = c.native.mixedSummonSources;
+  need(!summons || (c.native.wizards && c.native.wizards->mixed),
+       "summon sources require the mixed planner");
+  if (!c.native.wizards)
+    return;
+  const auto &s = *c.native.wizards;
+  const auto n = c.world.creatures.size();
   need(c.native.present && s.tick == c.native.tick &&
            s.tick <= INT32_MAX && s.controllers.size() >= 1 && s.controllers.size() <= 8 && n <= 8,
        "native wizard host identity");
@@ -33,7 +36,7 @@ void validateNativeWizards(const Continuation &c) {
     const auto &pending = s.mixed->pendingRoots;
     need(driver.clock == int(s.tick) && (driver.phase == 0 || driver.phase == MNM_OWNER_QUEUE_ROOT) &&
              (!driver.current || (!pending.empty() && pending.back() == *driver.current)) &&
-             pending.size() <= s.controllers.size() + 1 &&
+             pending.size() <= n &&
              std::set<unsigned>(pending.begin(), pending.end()).size() == pending.size(),
          "mixed planner source continuation");
     for (auto serial : driver.execution)
@@ -111,12 +114,36 @@ void validateNativeWizards(const Continuation &c) {
     plan(v.best, false);
     plan(v.active, true);
   }
-  if (s.mixed)
-    for (auto source : s.mixed->pendingRoots)
-      need(source == c.native.ownerPlanner->actor || actors.count(source),
-           "mixed planner pending source identity");
   need(s.retirements + serials.size() == s.nextSerial - 1,
        "native wizard task conservation");
+  if (s.mixed) {
+    const auto &primary = *c.native.ownerPlanner;
+    actors.insert(primary.actor);
+    if (primary.activeSerial)
+      serials.insert(primary.activeSerial);
+    if (summons) {
+      need(!s.usedSummonSlots[primary.actor], "ordinary root cannot be a summon");
+      std::optional<unsigned> previous;
+      for (const auto &source : *summons) {
+        need(source.actor < n && s.usedSummonSlots[source.actor] &&
+                 actors.insert(source.actor).second &&
+                 (!previous || *previous < source.actor),
+             "mixed summon source identity");
+        previous = source.actor;
+        if (source.activeSerial)
+          need(serials.insert(source.activeSerial).second,
+               "mixed summon task serial collision");
+      }
+      for (unsigned slot = 0; slot < n; ++slot) {
+        const auto &a = c.world.creatures[slot].ai;
+        if (s.usedSummonSlots[slot] && a.active && a.health &&
+            a.owner >= 0 && a.owner < 8 && !c.world.human[a.owner])
+          need(actors.count(slot), "mixed summon without planner source");
+      }
+    }
+    for (auto source : s.mixed->pendingRoots)
+      need(actors.count(source), "mixed planner pending source identity");
+  }
   for (const auto &e : s.effects)
     if (e.active) {
       need(e.generation && (e.spell == 41 || e.spell == 73),
