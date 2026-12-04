@@ -1,5 +1,6 @@
 #include "../../protocols/include/mnm/world_terrain_draws_v1.h"
 #include "../../protocols/include/mnm/world_terrain_assets_v1.h"
+#include "../../protocols/include/mnm/world_terrain_splice_witness_v1.h"
 /* A warm compatible body uses the source definition already committed to
  * this WRITING World. Only a descriptor is emitted. */
 #define TERRAIN_STYLE_SLOTS 1024u
@@ -21,6 +22,39 @@ static u32 terrain_direct_seen[(MNM_TD_MAX_ROWS+31)/32];
 static u32 terrain_queue;
 static int terrain_binding_checked;
 
+static HANDLE terrain_splice_witness_file;
+static u32 (*terrain_splice_witness)[MNM_TSW_WORDS];
+static u32 terrain_splice_witness_count;
+
+static void terrain_splice_witness_open(void) {
+    char mode[2];
+    if (GetEnvironmentVariableA(MNM_TSW_WIRE,mode,sizeof mode)!=1 || mode[0]!='1' ||
+        !continuous_resident || !continuous_public_bind) return;
+    char name[1024];
+    path(name,"terrain-splice-shipping-",0,".bin");
+    HANDLE file=CreateFileA(name,0x40000000,1,0,1,0x80,0);
+    if (file==(HANDLE)-1) return;
+    u32 header[]={0,0,continuous_nonce_low,continuous_nonce_high};
+    copy(header,MNM_TSW_MAGIC,8);
+    terrain_splice_witness=HeapAlloc(producer_heap(),0,MNM_TD_MAX_ROWS*sizeof *terrain_splice_witness);
+    if (!terrain_splice_witness || !write(file,header,sizeof header)) {
+        if (terrain_splice_witness) HeapFree(producer_heap(),0,terrain_splice_witness);
+        terrain_splice_witness=0;
+        CloseHandle(file);
+        return;
+    }
+    terrain_splice_witness_file=file;
+}
+
+static void terrain_splice_witness_close(void) {
+    if (!terrain_splice_witness_file) return;
+    CloseHandle(terrain_splice_witness_file);
+    HeapFree(producer_heap(),0,terrain_splice_witness);
+    terrain_splice_witness_file=0;
+    terrain_splice_witness=0;
+    terrain_splice_witness_count=0;
+}
+
 /* Matched bounded diagnostic of the PE32 queue owner's CPU and wall time.
  * The native batch wait happens after the second timestamp. */
 static HANDLE terrain_profile_file;
@@ -38,6 +72,7 @@ static void terrain_profile_open(void) {
 }
 
 static void terrain_profile_close(void) {
+    terrain_splice_witness_close();
     if (terrain_profile_file) CloseHandle(terrain_profile_file);
     terrain_profile_file=0;
 }
@@ -49,6 +84,12 @@ static void terrain_profile_begin(void) {
 }
 
 static void terrain_profile_end(void) {
+    if (terrain_splice_witness_count && GetCurrentThreadId()==batch_owner) {
+        if (!write(terrain_splice_witness_file,terrain_splice_witness,
+                   terrain_splice_witness_count*sizeof *terrain_splice_witness))
+            terrain_splice_witness_close();
+        terrain_splice_witness_count=0;
+    }
     if (!terrain_profile_active || GetCurrentThreadId()!=batch_owner) return;
     terrain_profile_active=0;
     struct QueueProbeClock end;
@@ -63,6 +104,7 @@ static void terrain_references_begin(u32 receiver) {
     if (!terrain_binding_checked) {
         terrain_binding_checked=1;
         terrain_profile_open();
+        terrain_splice_witness_open();
         char path[2];
         if (GetEnvironmentVariableA("MNM_NATIVE_TERRAIN_PLAN_CHANNEL",path,sizeof path)>sizeof path ||
             GetEnvironmentVariableA(MNM_TS_WIRE,path,sizeof path)>sizeof path) {
@@ -235,7 +277,8 @@ static int terrain_placement_emit(u32 r[24],const u32 plan[4],u32 thread,int ref
     return 1;
 }
 
-static int terrain_cell_placement_emit(u32 r[24],const u32 cell[4],u32 handle,u32 thread,int direct) {
+static int terrain_cell_placement_emit(u32 r[24],const u32 cell[4],u32 handle,u32 thread,int direct,
+                                       u32* shipping) {
     if (r[15]!=2 || r[21] || (u32)(i32)(short)r[16]!=r[16] ||
         !r[3] || !r[5] || r[5]>2048 || !r[6] || r[6]>2048 || r[7]<r[5] || r[7]>4096 ||
         r[10]>=r[12] || r[12]>r[5] || r[11]>=r[13] || r[13]>r[6]) return 0;
@@ -251,6 +294,13 @@ static int terrain_cell_placement_emit(u32 r[24],const u32 cell[4],u32 handle,u3
         continuous_load(continuous_slot(),0)!=MNM_CONT_WRITING || bytes!=continuous_written ||
         sequence>=producer_record_budget() || bytes>producer_byte_budget()-needed ||
         bytes>MNM_CONT_SOURCE_BYTES-needed) return 0;
+    if (shipping) {
+        copy(shipping+2,context,sizeof context);
+        shipping[17]=handle;
+        shipping[18]=cell[1];
+        shipping[19]=r[16];
+        return 1;
+    }
     if (start) {
         if (!continuous_write(context,sizeof context)) return 0;
         copy(terrain_cell_context,context,sizeof context);
@@ -266,7 +316,8 @@ static int terrain_cell_placement_emit(u32 r[24],const u32 cell[4],u32 handle,u3
 }
 
 static int terrain_reference_emit(struct TerrainStyle* style,const struct Frame* f,
-                                  u32* regs,u8* fx,u32 thread,int direct) {
+                                  u32* regs,u8* fx,u32 thread,int direct,u32* shipping,
+                                  MnmWorldGenericState* shipping_state) {
     u32 handle=0;
     const int black=terrain_black_call(f),clipped=terrain_clipped_call(f);
     const u32 style_key=black?MNM_TD_BLACK_STYLE:(f->args[4]<<16)|(f->args[3]&0xffff);
@@ -346,16 +397,45 @@ static int terrain_reference_emit(struct TerrainStyle* style,const struct Frame*
         return 0;
     r[21]=clipped?0:state.eax;
     if (direct && r[21]) return 0;
+    if (shipping) {
+        if (!handle || !prepared_runs || placement[0] || !placement[2]) return 0;
+        while (__sync_lock_test_and_set(&continuous_emit_lock,1)) {}
+        const int ready=terrain_cell_placement_emit(r,placement,handle,thread,0,shipping);
+        __sync_lock_release(&continuous_emit_lock);
+        if (ready) {
+            shipping[20]=crc;
+            *shipping_state=state;
+        }
+        return ready;
+    }
+    u32* witness=0;
+    if (direct && !placement[0] && terrain_splice_witness_file && !continuous_generation_high &&
+        continuous_generation_low<=MNM_TSW_MAX_WORLDS && terrain_splice_witness_count<MNM_TD_MAX_ROWS) {
+        witness=terrain_splice_witness[terrain_splice_witness_count];
+        zero(witness,MNM_TSW_WORDS*4);
+        /* Run the shipping admission and preparation before the splice commits
+         * any writes. The live raster still emits and commits only once. */
+        struct TerrainStyle* shipping_style=terrain_reference_style(f,regs,thread);
+        MnmWorldGenericState expected;
+        if (shipping_style && terrain_reference_emit(shipping_style,f,regs,fx,thread,0,witness,&expected) &&
+            !continuous_equal((const u8*)&expected,(const u8*)&state,sizeof state))
+            witness[4]=1;
+    }
     while (__sync_lock_test_and_set(&continuous_emit_lock,1)) {}
     int emitted=handle && prepared_runs &&
         (placement[0]?terrain_placement_emit(r,placement,thread,refreshed,direct):
-         placement[2]?terrain_cell_placement_emit(r,placement,handle,thread,direct):0);
+         placement[2]?terrain_cell_placement_emit(r,placement,handle,thread,direct,0):0);
     if (!emitted && !direct) {
         const u32 definition=handle?terrain_definition(style,handle,crc,size):source->sequence;
         emitted=definition && continuous_append_raster_reference(r,definition,size+MNM_TS_PALETTE,thread);
     }
     __sync_lock_release(&continuous_emit_lock);
     if (!emitted) return 0;
+    if (witness) {
+        witness[0]=continuous_generation_low;
+        witness[1]=r[1];
+        ++terrain_splice_witness_count;
+    }
     if (!batch_accept_digest(r,s,hooks[f->tag].address,crc)) {fail(42,16);ExitProcess(95);}
     ++s->dirty;
     if (clipped) regs[7]=0;
@@ -403,7 +483,7 @@ int terrain_draw_bypass_observe(u32* registers,u8* fx) {
     }
     const u32* args=registers+9;
     const struct Frame frame={.tag=16,.caller=args[0],.args={args[1],args[2],args[3],args[4],args[5]}};
-    const int handled=terrain_reference_emit(0,&frame,registers,fx,thread,1);
+    const int handled=terrain_reference_emit(0,&frame,registers,fx,thread,1,0,0);
     __sync_lock_release(&continuous_raster_lock);
     SetLastError(error);
     return handled;

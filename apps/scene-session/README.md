@@ -626,6 +626,35 @@ In this mode the acceptance viewport records one GPU image digest per
 captured generation, and the export log identifies its sealed World.
 Keep this instrumentation disabled during timing trials.
 
+#### Compare the cell splice on the same World
+
+Enable `MNM_TERRAIN_SPLICE_WITNESS=1` with the one-way cell splice and a
+reference-enabled resident capture. At an admitted ordinary cell call,
+the diagnostic runs shipping admission and preparation before the splice
+commits. The shipping witness includes the cell and catalog handle,
+projection and clip, shade, and a source checksum. It also reports differences
+in prepared workspace, AX, flags, or saved coordinates. The splice publishes
+one placement and applies the caller state once.
+
+The producer writes `terrain-splice-shipping-0000.bin` under the owned
+resident scene directory. The witness binds to the capture nonce, World
+generation, and producer sequence. It covers up to the first 256 Worlds.
+The paired replayer joins every captured splice to that shipping witness,
+replays the two ordered source streams into separate resident OpenGL
+surfaces, and compares pixels after each World import and composed
+presentation. It reports the first differing World and sequence. Supply the
+straight concatenation of the command collector's decompressed `fragment`
+payloads as `COMMANDS.raw`.
+
+```sh
+mnm-replay-resident-references CAPTURE INSTALLED_ASSETS SHIPPING_WITNESS COMMANDS.raw
+```
+
+Use this mode for correctness runs. Measure timing in separate launches
+with the witness, reference tape, and command collector disabled. The
+paired scope starts at the original raster caller. The one execution of
+PE32 queue assembly, visibility, and ground picking supplies both arms.
+
 #### Qualify an actor-heavy World for a paired hardware run
 
 The Forest guard fixture uses the existing 22 creature placement markers.

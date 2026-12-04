@@ -677,7 +677,7 @@ static int producer_enter_inner(u32* registers,u32 tag,u8* fx,struct TerrainProb
    const u32 terrain_thread=world_thread?world_thread:
       terrain_native_row&&(tag==16||terrain_black_call(&f)||terrain_clipped_call(&f))&&batch_guard_open?GetCurrentThreadId():0;
    struct TerrainStyle* terrain_style=terrain_reference_style(&f,registers,terrain_thread);
-   if(terrain_style && terrain_reference_emit(terrain_style,&f,registers,fx,terrain_thread,0)){
+   if(terrain_style && terrain_reference_emit(terrain_style,&f,registers,fx,terrain_thread,0,0,0)){
     __sync_lock_release(&continuous_raster_lock);SetLastError(error);return 1;
    }
    if (world_body_reference_emit(&f,registers,world_thread,fx)) {

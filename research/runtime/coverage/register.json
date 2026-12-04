@@ -216210,7 +216210,7 @@
       "remaining_gaps": [
         "PE32 owns traversal, row construction, sorting, visibility, ground picking and draw-side caller state.",
         "Actor timing credit requires an exact mixed workload witness, including order and equal-depth ties.",
-        "The focused GPU fixture compares exact World and post-HUD pixels on independent surfaces. The existing resident wire recorder disables native terrain references. Independent live viewport captures are aligned by UI action without an exact GPU input witness.",
+        "The same-World diagnostic pairs ordinary cell placements and GPU command-surface pixels in the actor fixture. Its bounded result is linked through NP.world-terrain-splice-same-world. Fresh independent timing qualification remains separate.",
         "Original No-CD terrain row, raster and dispatch mappings are shared with NP.world-terrain-one-way-delivery, RS.world-cell-terrain-production and RS.world-dispatch-routing."
       ],
       "status": {
@@ -216330,6 +216330,62 @@
         "integration": "live_observation",
         "replacement": "none"
       }
+    },
+    {
+      "id": "NP.world-terrain-splice-same-world",
+      "title": "Same-World shipping and one-way cell splice comparison",
+      "kind": "native_policy",
+      "subsystem": "native_rendering",
+      "confidence": "high_within_scope",
+      "scope": "A bounded same-World diagnostic on Apple M1 OpenGL. For each admitted one-way cell splice, preview shipping raster preparation from the original live call before committing anything. Compare source, placement, caller state and independent World and post-import command surfaces.",
+      "original": [],
+      "implementation": [
+        "runtime/scene/canvas_producers.c",
+        "runtime/scene/world_terrain_reference.h",
+        "protocols/include/mnm/world_terrain_splice_witness_v1.h",
+        "tools/replay-resident-references.cpp"
+      ],
+      "tests": [
+        "tests/stage-actor-world-fixture.py",
+        "tools/replay-resident-references.cpp"
+      ],
+      "validation_dependencies": [
+        "runtime/scene/world_generic_state.h",
+        "runtime/terrain-handoff/world_plan.h",
+        "runtime/terrain-handoff/world_terrain_assets.h",
+        "runtime/terrain-handoff/world_queue_profile.h",
+        "compat/legacy/canvas_producers.cpp",
+        "compat/legacy/world_continuous.cpp",
+        "compat/legacy/world_rolling_session.cpp",
+        "compat/legacy/world_rolling_handoff.cpp",
+        "renderer/command_consumer.cpp",
+        "renderer/commands.cpp",
+        "renderer/blit.cpp",
+        "apps/qt-shell/resident_profile_capture.cpp",
+        "apps/qt-shell/acceptance_capture.hpp",
+        "tools/run-native-game.py",
+        "tools/engine_cadence.py",
+        "tools/qualify-actor-world.py"
+      ],
+      "documents": [
+        "apps/scene-session/README.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "evidence": [
+        "WTR2.world-cell-splice-paired-m1-20261204"
+      ],
+      "remaining_gaps": [
+        "The shared original queue supplies traversal, sort, visibility, ground pick and nonterrain writes. This diagnostic makes no independent assembly or pick replacement claim.",
+        "Replay compares GPU World and composed command-surface pixels. The desktop compositor and physical display are outside this scope.",
+        "Only the one-way cell splice is paired. Planned terrain routes, unsupported calls and unmatched capture-off cohorts have distinct validation limits."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -216341,14 +216397,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-19a6011629f000af170bf959fb1f98e16fbc88c46445d02d0353df533b1f51cc.json",
-    "sha256": "19a6011629f000af170bf959fb1f98e16fbc88c46445d02d0353df533b1f51cc"
+    "path": "research/runtime/coverage/evidence-dependencies-e36f94a8dad42f97c2b05eeb23d801d067f561a490f1b648be14d0c309f74f72.json",
+    "sha256": "e36f94a8dad42f97c2b05eeb23d801d067f561a490f1b648be14d0c309f74f72"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-bd2cb048afded6cb4cda18066d62637948fb83737e9bcbf0706e665bccebbbe4.json",
-    "sha256": "bd2cb048afded6cb4cda18066d62637948fb83737e9bcbf0706e665bccebbbe4"
+    "path": "research/runtime/coverage/source-index-2087d2ab060dfee589aa6d624428cd9bac2f820edf384137e624017cd5c4232b.json",
+    "sha256": "2087d2ab060dfee589aa6d624428cd9bac2f820edf384137e624017cd5c4232b"
   },
   "dispatch_tables": [
     {
@@ -514981,6 +515037,37 @@
           "equals": 2
         }
       ]
+    },
+    {
+      "id": "WTR2.world-cell-splice-paired-m1-20261204",
+      "kind": "live_observation",
+      "record": "research/runtime/world-cell-splice-paired-m1-20261204.json",
+      "scope": "A bounded same-World diagnostic on Apple M1 OpenGL. For each admitted one-way cell splice, preview shipping raster preparation from the original live call before committing anything. Compare source, placement, caller state and independent World and post-import command surfaces.",
+      "sha256": "732cab1d4b00713e3932ac23b3e87c97fc232ac31ce112e6d92b36b9f597d323",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_manifest_verified",
+          "equals": true
+        },
+        {
+          "pointer": "/capture/original_normal_quit",
+          "equals": true
+        },
+        {
+          "pointer": "/capture/pan_compared",
+          "equals": true
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -549327,6 +549414,21 @@
         "tools/test-combined-planner.py"
       ],
       "scope": "Opt-in headless native 32x32 battle that starts with independent ordinary sources and adds the kind 15 birth as a new source. One count-mode driver evaluates a same-owner automatic merge, retires the obsolete task bindings and executes a shared kind 6 task. CMD1v25 restores the pending merge to byte-identical World snapshots. A separate public CLI split run and earlier native modes serve as controls."
+    },
+    {
+      "id": "SCENE.world-cell-splice-paired-m1-20261204",
+      "scope": "A bounded same-World diagnostic on Apple M1 OpenGL. For each admitted one-way cell splice, preview shipping raster preparation from the original live call before committing anything. Compare source, placement, caller state and independent World and post-import command surfaces.",
+      "level": "live_observation",
+      "behaviors": [
+        "NP.world-terrain-splice-same-world"
+      ],
+      "evidence": [
+        "WTR2.world-cell-splice-paired-m1-20261204"
+      ],
+      "tests": [
+        "tests/stage-actor-world-fixture.py",
+        "tools/replay-resident-references.cpp"
+      ]
     }
   ],
   "schema": 1,

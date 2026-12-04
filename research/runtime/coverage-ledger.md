@@ -40278,3 +40278,55 @@ specialized queue admission, campaign equivalence and live replacement
 remain open.
 
 [Scenario, reproduction and scope](owner-task6-composed-loop.md#automatic-mixed-source-formation)
+
+### 2026-12-04. One-way cell splice compared with shipping on the same World
+
+The opt-in producer witness previews the shipping cell admission and
+raster preparation from the live splice caller. It checks the same
+source, frame, palette, cell projection, clip and caller state while the
+original receiver is current. Only the selected production route emits
+the placement and commits workspace, AX, flags and coordinates. The
+sidecar binds each shipping placement to the resident nonce, World
+generation and ordered producer sequence.
+
+The actor-heavy Forest fixture ran on Apple M1 (G13G B1) OpenGL through
+a keyboard pan, original Save/Load and normal Quit. The full session
+completed, imported and returned 507 Worlds. The bounded capture
+compared 257,274 spliced placements, all ordered inputs for 256 Worlds,
+and all 122,880,000 World pixels. All 311 composed display comparisons
+matched through the captured command stream. The paired sample included
+the pan and eleven advancing Worlds after reload. It included 299
+creature-body references and 3,311 observed mixed equal-depth neighbors.
+Changing one shipping catalog handle refused at World 5, sequence 19.
+
+The splice comparison begins at the original raster caller. Both arms
+use the same existing PE32 queue assembly, visibility, picking and
+nonterrain side effects. The paired draw witnesses and command replay
+establish the output of this raster slice. They supply no independent
+proof of native ownership of earlier World assembly.
+
+All four capture-off arms completed normal Quit on the private Apple M1
+OpenGL display with guarded pacing. The forward pair shared 41 advancing
+ticks at 102–142. The reverse pair shared 24 at 102–125. The World, mixed
+queue and equal-depth fingerprints agreed within each window. These
+windows followed the pan and contained 15–18 nonterrain rows. PE32 CPU
+ends at pacer entry. Native CPU sums Qt and the terrain worker.
+Resident bytes cover the complete launches.
+
+| Order | Route | Samples | PE32 CPU mean ms | Native CPU mean ms | To pacer median / p95 ms | Inside pacer median / p95 ms | Whole median / p95 ms | Resident bytes / World | Resident ACK p95 ms |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Forward | Shipping | 41 | 17.80 | 43.50 | 44.68 / 54.45 | 5.21 / 17.39 | 49.94 / 54.70 | 493,728 | 32 |
+| Forward | Splice | 41 | 15.12 | 34.75 | 27.22 / 31.63 | 22.64 / 30.16 | 49.83 / 49.94 | 487,325 | 10 |
+| Reverse | Splice | 24 | 12.50 | 36.96 | 23.85 / 34.55 | 25.98 / 35.30 | 49.88 / 49.96 | 478,466 | 9 |
+| Reverse | Shipping | 24 | 14.17 | 28.26 | 23.56 / 36.87 | 26.30 / 34.50 | 49.89 / 49.95 | 505,537 | 11 |
+
+Both launch orders had only two consecutive exact matches with at least
+20 nonterrain rows. The denser row-count cohorts had 16 samples per
+order and 74–150 nonterrain rows. Mixed order varied. PE32 CPU fell from
+11.88 to 8.75 ms forward and rose from 8.12 to 9.38 ms in reverse.
+The scoped GPU parity result closes the same-input raster check. The
+dense workload still lacks a sustained matched timing window, and the
+splice is opt-in.
+
+[Paired results and timing](world-cell-splice-paired-m1-20261204.json) ·
+[Witness, GPU replay inputs and guarded launch traces](world-cell-splice-paired-m1-20261204-inputs.bin)
