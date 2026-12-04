@@ -164,7 +164,8 @@ void automatic(Continuation &c, const NativeCreatureProfile &profile,
                                 c.native.regionalRiskPowers, true);
     }
     v.inputs.splitFirst =
-        !c.native.wizards &&
+        s.splitReplanRoot != root &&
+        (!c.native.wizards || c.native.mixedSourceSplits) &&
         current->members.size() >= 2 && (!previous || previous->completed) &&
         assigned && netDanger <= 0 &&
         std::count_if(s.planners.begin(), s.planners.end(),
@@ -194,7 +195,8 @@ void automatic(Continuation &c, const NativeCreatureProfile &profile,
   int localBudget = int(s.planningAllocation);
   int &budget = externalBudget ? *externalBudget : localBudget;
   model::OwnerSourceDecisionServices lower;
-  if (s.driver)
+  const bool replanDetachedSource = s.splitReplanRoot == v.source;
+  if (s.driver && !replanDetachedSource)
     lower.chooseOther = [&](model::RandomState &random) {
       std::vector<model::OwnerMergeCandidate> choices;
       auto points = [&](const NativeOwnerPlanner &p) {
@@ -274,6 +276,8 @@ void automatic(Continuation &c, const NativeCreatureProfile &profile,
   unsigned destination = v.source;
   const auto other = v.other;
   s.search.reset();
+  if (replanDetachedSource)
+    s.splitReplanRoot.reset();
   const bool mixed = c.native.wizards.has_value();
   if (winner == 2) {
     const auto change = model::mergeOwnerSources(s.storage, destination, other);
@@ -306,7 +310,11 @@ void automatic(Continuation &c, const NativeCreatureProfile &profile,
     const auto change =
         model::splitOwnerSource(s.storage, c.world, destination, moved);
     for (auto task : change.retiredTasks)
-      retire(s, task);
+      retire(s, task, mixed);
+    if (mixed) {
+      s.splitReplanRoot = change.root;
+      storage.pendingRoots.push_back(change.root);
+    }
     ++s.splits;
   } else if (auto task = s.storage.sources.information[destination].recipient) {
     retire(s, *task, mixed);
@@ -618,12 +626,13 @@ void prepareNativeOwnerSources(Continuation &c, bool allOwners) {
   validate(staged);
   c = std::move(staged);
 }
-void prepareNativeMixedAutomaticSources(Continuation &c) {
+void prepareNativeMixedAutomaticSources(Continuation &c, bool allowSplits) {
   need(c.native.ownerPlanner && c.native.wizards && c.native.wizards->mixed &&
            c.native.worldSummonGenerations && !c.native.mixedGroupBase &&
            !c.native.ownerSources && !c.native.tick,
        "automatic mixed sources require a fresh combined encounter");
   auto staged = c;
+  staged.native.mixedSourceSplits = allowSplits;
   auto &s = staged.native.ownerSources.emplace();
   s.driver.emplace();
   s.automatic = true;
@@ -671,6 +680,20 @@ void validateNativeOwnerSources(const Continuation &c, bool advancing) {
        "automatic source decision counters");
   need(s.automatic || (!s.search && !s.decisions && !s.splits && !s.merges),
        "inactive automatic source continuation");
+  if (const auto root = s.splitReplanRoot) {
+    const auto &storage = s.storage;
+    need(c.native.mixedSourceSplits && s.driver && s.splits &&
+             std::find(storage.pendingRoots.begin(), storage.pendingRoots.end(),
+                       *root) != storage.pendingRoots.end() &&
+             !storage.sources.graph.at(*root).parent &&
+             !storage.sources.graph.at(*root).actor &&
+             !model::ownerSourceMembers(storage.sources.graph, *root, 3).empty() &&
+             !storage.sources.information.at(*root).recipient,
+         "detached source replan identity");
+    if (s.search && s.search->source == *root)
+      need(s.search->decision.stage == 0 && !s.search->hasOther && !s.search->inputs.splitFirst,
+           "detached source must first plan independently");
+  }
   if (s.automatic) {
     unsigned count = 0;
     for (const auto &row : s.planners)
@@ -712,9 +735,12 @@ void validateNativeOwnerSources(const Continuation &c, bool advancing) {
                  unsigned(
                      c.world.creatures.at(v.inputs.members.front()).ai.owner),
          "automatic source search identity");
-    if (c.native.wizards)
-      need(!v.inputs.splitFirst && v.decision.stage != 4 && expected.size() <= 3,
-           "mixed source search exceeds automatic merge scope");
+    if (c.native.wizards) {
+      need(c.native.mixedSourceSplits || (!v.inputs.splitFirst && v.decision.stage != 4),
+           "mixed source continuation has no split decisions");
+      need(v.inputs.splitFirst == (v.decision.stage == 4) && expected.size() <= 3,
+           "mixed source search phase or member count");
+    }
     model::validateOwnerTaskSelection(v.scratch.selection,
         c.native.wizards ? unsigned(MixedEvaluatorCount) : 2u);
     validateNativeOwnerGroupPlanner(c, &v.scratch);
@@ -808,7 +834,8 @@ void validateNativeOwnerSources(const Continuation &c, bool advancing) {
                  !s.storage.sources.information.at(*leaf).recipient,
              "wizard source belongs to the wizard task bank");
     }
-    need(s.splits == 0, "mixed source driver admits automatic merges");
+    need(c.native.mixedSourceSplits || !s.splits,
+         "mixed source continuation has no split history");
   }
   const auto wizardInstalls = c.native.wizards ? c.native.wizards->nextSerial - 1 : 0;
   if (s.driver)
@@ -933,6 +960,10 @@ void maintainOwnerBrainSources(Continuation &c) {
                            s.search && s.search->hasOther
                                ? std::optional<unsigned>(s.search->other)
                                : std::nullopt);
+  if (s.splitReplanRoot &&
+      std::find(storage.manager.nodes.begin(), storage.manager.nodes.end(),
+                *s.splitReplanRoot) == storage.manager.nodes.end())
+    s.splitReplanRoot.reset();
   synchronize(c);
 }
 } // namespace

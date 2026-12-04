@@ -72,7 +72,10 @@ void result(const mnm::game::CreatureRuleSession &s) {
   }
   if (c.native.ownerSources && c.native.wizards) {
     const auto &sources = *c.native.ownerSources;
-    std::cout << ",\"source_merges\":" << sources.merges << ",\"ordinary_sources\":[";
+    std::cout << ",\"source_merges\":" << sources.merges;
+    if (c.native.mixedSourceSplits)
+      std::cout << ",\"source_splits\":" << sources.splits;
+    std::cout << ",\"ordinary_sources\":[";
     bool first = true;
     for (const auto &row : sources.planners) {
       if (!row.planner)

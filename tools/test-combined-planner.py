@@ -39,6 +39,7 @@ SOURCES = (
     'reconstruction/creature-ai/source_controller.cpp', 'reconstruction/creature-ai/source_controller.hpp',
     'reconstruction/creature-ai/source_decision.cpp', 'reconstruction/creature-ai/source_decision.hpp',
     'reconstruction/creature-ai/source_lifecycle.cpp', 'reconstruction/creature-ai/source_lifecycle.hpp',
+    'reconstruction/creature-ai/source_pending.cpp', 'reconstruction/creature-ai/source_pending.hpp',
     'reconstruction/creature-ai/owner_campaign_summon.cpp', 'reconstruction/creature-ai/owner_campaign_summon.hpp',
     'apps/command-session/native_wizard_state.hpp', 'apps/command-session/native_owner_planner.hpp',
     'tests/native-wizard-encounter-test.cpp', 'tests/native-owner-skirmish-test.cpp',
@@ -117,6 +118,20 @@ def main():
             and automatic['birth_tick'] < automatic['merge_checkpoint'] < automatic['merge_tick']
             <= automatic['kind6_execution_tick']
             and automatic['resumed_ticks'] == automatic['kind6_execution_tick'] - automatic['merge_checkpoint'])
+        split_pending = out / 'split-pending.snapshot'
+        split = json.loads(run('automatic_mixed_split', build / 'native-wizard-encounter-test',
+                               install, '--automatic-mixed-split', split_pending))
+        report['automatic_mixed_split'] = split
+        parts = split['sources']
+        report['automatic_split_to_kind6'] = (
+            split['success'] and len(parts) == 2
+            and sorted(member for part in parts for member in part['members']) == [1, 2, 6]
+            and len({part['serial'] for part in parts}) == 2
+            and all(part['serial'] > split['shared_serial'] for part in parts)
+            and split['merge_tick'] < split['retirement_tick'] <= split['split_checkpoint']
+            < split['split_tick'] <= min(part['execution_tick'] for part in parts)
+            and split['resumed_ticks'] == max(part['execution_tick'] for part in parts)
+            - split['split_checkpoint'])
         report['birth_to_kind6_movement'] = (
             lifecycle['success'] and lifecycle['v21_restore']
             and lifecycle['summon_serial'] != lifecycle['summoned_kind6_serial']
@@ -167,19 +182,20 @@ def main():
             original_run == after_restore and automatic_resumed.read_bytes() == automatic_full.read_bytes()
             and original_run['owner_planner']['shared_scheduler']
             and original_run['wizard']['summons'] > 0 and original_run['source_merges'] > 0
+            and 'source_splits' in original_run
             and any(s['kind6_serial'] and len(s['members']) > 1 for s in original_run['ordinary_sources']))
         report['original_unchanged'] = run('original_after', original, 'verify') == before
         report['sources_stable'] = fingerprints(sources) == sources
         report['success'] = all(report[key] for key in ('continuous_equals_resumed', 'birth_to_kind6_movement',
             'world_source_reuse', 'shared_group_after_member_loss', 'grouped_continuous_equals_resumed',
-            'automatic_merge_to_kind6', 'automatic_continuous_equals_resumed',
+            'automatic_merge_to_kind6', 'automatic_split_to_kind6', 'automatic_continuous_equals_resumed',
             'ordinary_task_and_spell_delivery', 'original_unchanged', 'sources_stable'))
         if report['success']:
             report['claims'] = declaration['claims']
             report['artifacts'] = {}
             for artifact in (cli, build / 'native-wizard-encounter-test',
                              build / 'native-owner-skirmish-test', halfway, group_checkpoint,
-                             automatic_halfway, automatic_pending):
+                             automatic_halfway, automatic_pending, split_pending):
                 record = args.report.with_name(args.report.stem + '-' + artifact.stem + '.bin')
                 payload = artifact.read_bytes()
                 report['artifacts'][artifact.name] = dict(

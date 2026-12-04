@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <fstream>
 #include <iostream>
+#include <map>
 #include <set>
 namespace cs = mnm::command_session;
 namespace en = mnm::encounter;
@@ -533,7 +534,7 @@ int automaticMixedLifecycle(const std::filesystem::path &install,
   constexpr unsigned seed = 42, summon = 6, allocation = 8;
   en::enableRegionalNavigation(profile);
   en::enableOwnerPlanner(profile, install / "AI/Brain.dat", seed);
-  cs::prepareNativeMixedAutomaticSources(profile.initial);
+  cs::prepareNativeMixedAutomaticSources(profile.initial, false);
   profile.initial.native.wizards->planningAllocation = allocation;
   auto check = [](bool condition, const char *message) {
     if (!condition)
@@ -688,6 +689,175 @@ int automaticMixedLifecycle(const std::filesystem::path &install,
             << ",\"merges\":" << previousMerges << "}\n";
   return success ? 0 : 1;
 }
+
+int automaticMixedSplit(const std::filesystem::path &install,
+                        const std::filesystem::path &checkpointPath) {
+  constexpr unsigned seed = 42, allocation = 8;
+  const std::set<unsigned> originalMembers{1, 2, 6};
+  auto profile = en::decodeInputs(en::loadInputs(install, {0, 0, 32, 32}, 10));
+  en::enableRegionalNavigation(profile);
+  en::enableOwnerPlanner(profile, install / "AI/Brain.dat", seed);
+  cs::prepareNativeMixedAutomaticSources(profile.initial);
+  profile.initial.native.wizards->planningAllocation = allocation;
+  auto check = [](bool condition, const char *message) {
+    if (!condition)
+      throw std::runtime_error(message);
+  };
+  check(cs::encode(profile.initial).at(4) == 26, "mixed split command version");
+  auto reject = [&](auto operation) {
+    try {
+      operation();
+    } catch (const std::invalid_argument &) {
+      return;
+    }
+    check(false, "invalid mixed split continuation accepted");
+  };
+  reject([&] { (void)cs::encode(profile.initial, 25); });
+  auto malformed = profile.initial;
+  malformed.native.ownerSources->splitReplanRoot = 0;
+  reject([&] { (void)cs::encode(malformed); });
+
+  auto session = en::create(profile, seed);
+  auto coldProfile = en::decodeInputs(profile.bytes);
+  coldProfile.initial.native.wizards->planningAllocation = allocation;
+  std::optional<game::CreatureRuleSession> resumed;
+  struct Source {
+    std::set<unsigned> members;
+    unsigned serial = 0, execution = 0;
+  };
+  std::map<unsigned, Source> partition;
+  std::optional<unsigned> groupRoot;
+  game::Bytes pending;
+  unsigned merged = 0, sharedSerial = 0, retired = 0, checkpoint = 0,
+           split = 0, resumeTicks = 0, previousSplits = 0;
+  bool replanning = false;
+  for (unsigned tick = 1; tick <= 224; ++tick) {
+    session.step({});
+    const auto &state = session.world().state();
+    const auto c = cs::decode(state.systems);
+    const auto &s = *c.native.ownerSources;
+    check(s.driver->clock == int(tick) && !c.native.wizards->mixed->driver.clock,
+          "automatic split ran more than one scheduler");
+    const auto executed = [&](unsigned serial) {
+      return std::find(s.lastExecutions.begin(), s.lastExecutions.end(), serial) !=
+             s.lastExecutions.end();
+    };
+    if (resumed) {
+      resumed->step({});
+      check(game::encodeSnapshot(resumed->world().state()) == game::encodeSnapshot(state),
+            "automatic mixed split continuation diverged");
+      ++resumeTicks;
+    }
+
+    for (const auto &row : s.planners) {
+      if (!row.planner || row.planner->owner != 0)
+        continue;
+      const auto &p = *row.planner;
+      const std::set<unsigned> members(p.members.begin(), p.members.end());
+      if (!split && p.active && members == originalMembers) {
+        if (!merged) {
+          check(s.merges && c.native.wizards->usedSummonSlots[6],
+                "the split fixture must start with an automatically formed group");
+          groupRoot = row.source;
+          merged = tick;
+        }
+        if (row.source == groupRoot && p.activeSerial != sharedSerial) {
+          sharedSerial = p.activeSerial;
+          retired = 0;
+        }
+      }
+      if (groupRoot == row.source && members == originalMembers &&
+          sharedSerial && !retired && !p.activeSerial)
+        retired = tick;
+    }
+    if (!split && !pending.empty() && s.splits > previousSplits) {
+      auto saved = game::decodeSnapshot(pending);
+      if (!checkpointPath.empty())
+        game::writeSnapshot(checkpointPath, saved);
+      game::World world(0);
+      world.restore(std::move(saved));
+      resumed.emplace(std::move(world), en::runtime(coldProfile));
+      resumed->step({});
+      check(game::encodeSnapshot(resumed->world().state()) == game::encodeSnapshot(state),
+            "pending split restore diverged on commit");
+      split = tick;
+      resumeTicks = 1;
+    }
+    if (split) {
+      const auto &storage = s.storage;
+      std::map<unsigned, Source> live;
+      std::set<unsigned> assigned;
+      for (const auto &row : s.planners) {
+        if (!row.planner || row.planner->owner != 0)
+          continue;
+        const auto &p = *row.planner;
+        auto &entry = live[row.source];
+        for (auto actor : p.members) {
+          entry.members.insert(actor);
+          check(assigned.insert(actor).second, "split assigned an actor twice");
+        }
+        check(p.activeSerial != sharedSerial, "split retained the old shared task");
+        if (p.active) {
+          const auto recipient = storage.sources.information.at(row.source).recipient;
+          check(recipient && storage.sources.recipientRoot.at(*recipient) == row.source &&
+                    p.activeSerial > sharedSerial,
+                "new kind 6 task is not bound to its split source");
+          entry.serial = p.activeSerial;
+        }
+      }
+      check(live.size() == 2 && live.count(*groupRoot) && assigned == originalMembers &&
+                !executed(sharedSerial) &&
+                std::find(s.driver->execution.begin(), s.driver->execution.end(), sharedSerial) ==
+                    s.driver->execution.end(),
+            "split did not preserve two independent sources or retire the shared work");
+      if (partition.empty())
+        partition = live;
+      for (auto &[root, entry] : partition) {
+        const auto &current = live.at(root);
+        check(entry.members == current.members, "split roster changed before its first execution");
+        if (!entry.execution && current.serial && executed(current.serial)) {
+          entry.serial = current.serial;
+          entry.execution = tick;
+        }
+      }
+      replanning |= s.splitReplanRoot && live.count(*s.splitReplanRoot);
+      if (std::all_of(partition.begin(), partition.end(),
+                      [](const auto &entry) { return entry.second.execution != 0; }))
+        break;
+    } else if (groupRoot && s.search && s.search->source == *groupRoot &&
+               s.search->decision.stage == 4) {
+      pending = game::encodeSnapshot(state);
+      checkpoint = tick;
+    } else {
+      pending.clear();
+    }
+    previousSplits = s.splits;
+  }
+  const bool success = merged && retired > merged && checkpoint >= retired &&
+                       split > checkpoint && replanning && partition.size() == 2 &&
+                       std::all_of(partition.begin(), partition.end(),
+                                   [](const auto &entry) { return entry.second.execution != 0; });
+  std::cout << "{\"success\":" << (success ? "true" : "false")
+            << ",\"merge_tick\":" << merged << ",\"shared_serial\":" << sharedSerial
+            << ",\"retirement_tick\":" << retired << ",\"split_checkpoint\":" << checkpoint
+            << ",\"split_tick\":" << split << ",\"resumed_ticks\":" << resumeTicks
+            << ",\"sources\":[";
+  bool first = true;
+  for (const auto &[root, source] : partition) {
+    std::cout << (first ? "" : ",") << "{\"root\":" << root
+              << ",\"serial\":" << source.serial << ",\"execution_tick\":" << source.execution
+              << ",\"members\":[";
+    bool firstMember = true;
+    for (auto member : source.members) {
+      std::cout << (firstMember ? "" : ",") << member;
+      firstMember = false;
+    }
+    std::cout << "]}";
+    first = false;
+  }
+  std::cout << "]}\n";
+  return success ? 0 : 1;
+}
 } // namespace
 int main(int argc, char **argv) try {
   if (argc == 3 && std::string(argv[2]) == "--mixed-lifecycle")
@@ -698,6 +868,8 @@ int main(int argc, char **argv) try {
     return mixedGroupLifecycle(argv[1]);
   if ((argc == 3 || argc == 4) && std::string(argv[2]) == "--automatic-mixed-lifecycle")
     return automaticMixedLifecycle(argv[1], argc == 4 ? argv[3] : "");
+  if ((argc == 3 || argc == 4) && std::string(argv[2]) == "--automatic-mixed-split")
+    return automaticMixedSplit(argv[1], argc == 4 ? argv[3] : "");
   if (argc != 3) throw std::runtime_error("INSTALL NEW_OUTPUT");
   const std::filesystem::path output = argv[2];
   if (!std::filesystem::create_directories(output)) throw std::runtime_error("output exists");

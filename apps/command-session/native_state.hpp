@@ -128,6 +128,8 @@ struct NativeOwnerSources {
   std::optional<reconstruction::combat::OwnerBrainDriver> driver;
   unsigned worldAllocation=64,retirements=0,executions=0,fallbacks=0;
   std::vector<unsigned> lastDecisions,lastExecutions;
+  // v26: the detached source is due its first independent task visit.
+  std::optional<unsigned> splitReplanRoot;
 };
 struct NativeProviderState {
   bool present=false,randomSeeded=false,alternate=false;
@@ -161,5 +163,7 @@ struct NativeProviderState {
   std::optional<std::array<unsigned, 8>> worldSummonGenerations;
   // v24: the mixed profile's two preplaced group members, in source order.
   std::optional<std::array<unsigned, 2>> mixedGroupBase;
+  // v26: admit split-first decisions in the shared mixed source graph.
+  bool mixedSourceSplits = false;
 };
 } // namespace mnm::command_session

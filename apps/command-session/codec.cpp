@@ -173,10 +173,24 @@ struct Writer {
       }
       if(version>=23)value(v.worldSummonGenerations);
       if(version>=24)value(v.mixedGroupBase);
+      if(version>=26)value(v.mixedSourceSplits);
     }}}
     else if constexpr(std::is_same_v<T,NativeWizardPlan> || std::is_same_v<T,NativeWizardController> || std::is_same_v<T,NativeWizardState>){if(version<21)std::apply([&](auto &...x){(value(x),...);},fieldsV20(v));else std::apply([&](auto &...x){(value(x),...);},fields(v));}
     else if constexpr(std::is_same_v<T,NativeOwnerReplanning>){if(version<15)std::apply([&](auto &...x){(value(x),...);},fieldsV14(v));else std::apply([&](auto &...x){(value(x),...);},fields(v));}
-    else if constexpr(std::is_same_v<T,NativeOwnerSources>){if(version<18)std::apply([&](auto &...x){(value(x),...);},fieldsV17(v));else if(version<19)std::apply([&](auto &...x){(value(x),...);},fieldsV18(v));else {const bool prior=compactModels;compactModels=true;std::apply([&](auto &...x){(value(x),...);},fields(v));compactModels=prior;}}
+    else if constexpr (std::is_same_v<T, NativeOwnerSources>) {
+      if (version < 18)
+        std::apply([&](auto &...x) { (value(x), ...); }, fieldsV17(v));
+      else if (version < 19)
+        std::apply([&](auto &...x) { (value(x), ...); }, fieldsV18(v));
+      else {
+        const bool prior = compactModels;
+        compactModels = true;
+        std::apply([&](auto &...x) { (value(x), ...); }, fields(v));
+        compactModels = prior;
+        if (version >= 26)
+          value(v.splitReplanRoot);
+      }
+    }
     else if constexpr(std::is_same_v<T,NativeOwnerGroupPlanner>){if(version<14)std::apply([&](auto &...x){(value(x),...);},fieldsV13(v));else if(version<16)std::apply([&](auto &...x){(value(x),...);},fieldsV15(v));else if(version<18)std::apply([&](auto &...x){(value(x),...);},fieldsV17(v));else if(version<19)std::apply([&](auto &...x){(value(x),...);},fieldsV18(v));else std::apply([&](auto &...x){(value(x),...);},fields(v));}
     else if constexpr(std::is_same_v<T,NativeOwnerPlanner>){if(version>=19 && compactModels)std::apply([&](auto &...x){(value(x),...);},fieldsPlannerNoModel(v));else if(version<13)std::apply([&](auto &...x){(value(x),...);},fieldsV12(v));else if(version<17)std::apply([&](auto &...x){(value(x),...);},fieldsV16(v));else std::apply([&](auto &...x){(value(x),...);},fields(v));}
     else if constexpr(std::is_same_v<T,model::OwnerMemory>){if(version<12)std::apply([&](auto &...x){(value(x),...);},fieldsV11(v));else std::apply([&](auto &...x){(value(x),...);},fields(v));}
@@ -204,10 +218,24 @@ struct Reader {
       }
       if(version>=23)value(v.worldSummonGenerations);
       if(version>=24)value(v.mixedGroupBase);
+      if(version>=26)value(v.mixedSourceSplits);
     }}}
     else if constexpr(std::is_same_v<T,NativeWizardPlan> || std::is_same_v<T,NativeWizardController> || std::is_same_v<T,NativeWizardState>){if(version<21)std::apply([&](auto &...x){(value(x),...);},fieldsV20(v));else std::apply([&](auto &...x){(value(x),...);},fields(v));}
     else if constexpr(std::is_same_v<T,NativeOwnerReplanning>){if(version<15)std::apply([&](auto &...x){(value(x),...);},fieldsV14(v));else std::apply([&](auto &...x){(value(x),...);},fields(v));}
-    else if constexpr(std::is_same_v<T,NativeOwnerSources>){if(version<18)std::apply([&](auto &...x){(value(x),...);},fieldsV17(v));else if(version<19)std::apply([&](auto &...x){(value(x),...);},fieldsV18(v));else {const bool prior=compactModels;compactModels=true;std::apply([&](auto &...x){(value(x),...);},fields(v));compactModels=prior;}}
+    else if constexpr (std::is_same_v<T, NativeOwnerSources>) {
+      if (version < 18)
+        std::apply([&](auto &...x) { (value(x), ...); }, fieldsV17(v));
+      else if (version < 19)
+        std::apply([&](auto &...x) { (value(x), ...); }, fieldsV18(v));
+      else {
+        const bool prior = compactModels;
+        compactModels = true;
+        std::apply([&](auto &...x) { (value(x), ...); }, fields(v));
+        compactModels = prior;
+        if (version >= 26)
+          value(v.splitReplanRoot);
+      }
+    }
     else if constexpr(std::is_same_v<T,NativeOwnerGroupPlanner>){if(version<14)std::apply([&](auto &...x){(value(x),...);},fieldsV13(v));else if(version<16)std::apply([&](auto &...x){(value(x),...);},fieldsV15(v));else if(version<18)std::apply([&](auto &...x){(value(x),...);},fieldsV17(v));else if(version<19)std::apply([&](auto &...x){(value(x),...);},fieldsV18(v));else std::apply([&](auto &...x){(value(x),...);},fields(v));}
     else if constexpr(std::is_same_v<T,NativeOwnerPlanner>){if(version>=19 && compactModels)std::apply([&](auto &...x){(value(x),...);},fieldsPlannerNoModel(v));else if(version<13)std::apply([&](auto &...x){(value(x),...);},fieldsV12(v));else if(version<17)std::apply([&](auto &...x){(value(x),...);},fieldsV16(v));else std::apply([&](auto &...x){(value(x),...);},fields(v));}
     else if constexpr(std::is_same_v<T,model::OwnerTaskProbe>){
@@ -357,6 +385,7 @@ game::Bytes encode(const Continuation &input, unsigned version){
       (input.native.ownerPlanner && input.native.ownerPlanner->grouped && input.native.ownerPlanner->grouped->perMember);
   const bool driver=input.native.ownerSources && input.native.ownerSources->driver.has_value();
   const bool mixedGraph=input.native.ownerSources && input.native.wizards;
+  if(!version && input.native.mixedSourceSplits)version=26;
   if(!version && mixedGraph)version=25;
   if(!version && input.native.mixedGroupBase)version=24;
   if(!version && input.native.worldSummonGenerations)version=23;
@@ -365,7 +394,7 @@ game::Bytes encode(const Continuation &input, unsigned version){
   if(!version && driver)version=19;
   if(!version && extended)version=18;
   if(!version)version=input.native.ownerSources || (input.native.ownerPlanner && !input.native.ownerPlanner->members.empty())?17:16;
-  validate(input);need(version>=1&&version<=25,"unsupported native command write version");
+  validate(input);need(version>=1&&version<=26,"unsupported native command write version");
   if(version<4)need(!input.native.present,"legacy command write loses native providers");
   if(version<3)need(!input.originalBehaviorBindings&&input.actions.callbacks.empty(),"legacy command write loses action state");
   if(version==1)need(input.maintenance.empty()&&input.movement.empty(),"legacy command write loses behavior state");
@@ -375,6 +404,7 @@ game::Bytes encode(const Continuation &input, unsigned version){
     if(input.native.ownerSources->search)need(sameBrainModel(input.native.ownerSources->search->scratch.model,shared),"search model differs from shared v19 model");
   }
   if(version<20)need(!input.native.wizards,"legacy command write loses wizard state");
+  if(version<26)need(!input.native.mixedSourceSplits,"legacy command write loses mixed source split decisions");
   if(version<25)need(!mixedGraph,"legacy command write loses the mixed source graph");
   if(version<24)need(!input.native.mixedGroupBase,"legacy command write loses mixed group source ownership");
   if(version<23)need(!input.native.worldSummonGenerations,"legacy command write loses World summon generations");
@@ -404,7 +434,7 @@ game::Bytes encode(const Continuation &input, unsigned version){
 }
 Continuation decode(const game::Bytes &bytes){
   need(bytes.size()>=8&&bytes.size()<=1024*1024&&game::Bytes(bytes.begin(),bytes.begin()+4)==game::Bytes{'C','M','D','1'},"unknown native command continuation");
-  Reader r{bytes,4};const auto version=r.word();need(version>=1&&version<=25,"unsupported native command continuation version");Continuation c;r.version=version;
+  Reader r{bytes,4};const auto version=r.word();need(version>=1&&version<=26,"unsupported native command continuation version");Continuation c;r.version=version;
   if(version==1)std::apply([&](auto &...x){(r.value(x),...);},fieldsV1(c));
   else if(version==2)std::apply([&](auto &...x){(r.value(x),...);},fieldsV2(c));
   else if(version==3)std::apply([&](auto &...x){(r.value(x),...);},fieldsV3(c));

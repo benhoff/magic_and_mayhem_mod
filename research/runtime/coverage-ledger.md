@@ -40278,3 +40278,16 @@ specialized queue admission, campaign equivalence and live replacement
 remain open.
 
 [Scenario, reproduction and scope](owner-task6-composed-loop.md#automatic-mixed-source-formation)
+
+### 2026-12-04. Automatic native mixed source splitting
+
+The shared native graph admits the recovered split-first decision and
+schedules a detached source's independent task evaluation on the same
+driver. CMD1v26 preserves the pending split and detached planning visit.
+In the seed 42 battle, the group formed at tick 15 retires serial 14 at tick
+78 and splits at tick 79. The summon and its two allies execute separate
+kind 6 tasks at ticks 80 and 82. Restoring the tick 78 checkpoint reproduces
+each subsequent snapshot through both executions. The earlier merge-only
+version remains a separate control.
+
+[Scenario, reproduction and scope](owner-task6-composed-loop.md#automatic-mixed-source-splitting)
