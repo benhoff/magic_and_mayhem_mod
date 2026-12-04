@@ -6,7 +6,7 @@ import subprocess
 
 from coverage_bookkeeping import Workspace, atomic_replace, encoded
 from coverage_evidence import Reader, MAGIC, artifact, identity, write_report
-from coverage_reviews import load_journal
+from coverage_reviews import frozen_reviews, load_journal, receipt_path, sha256, store_receipts
 from evidence_local import local_evidence
 from evidence_objects import Sink
 
@@ -82,6 +82,41 @@ def merge_json(base, ours, theirs, *, path='', census=False):
     raise ValueError('Semantic metadata conflict requires review: '+path)
 
 
+def merge_review_journal(root, parents):
+    """Merge exact receipt identities, carrying legacy branch additions forward."""
+    journals = [json.loads(data) for data in parents]
+    indexed = next((journal for journal in journals if 'frozen_sha256' in journal), None)
+    if indexed is None:
+        return encoded(merge_json(*journals)), []
+    frozen = frozen_reviews(indexed, lambda path: (root/path).read_bytes())
+    frozen_by_id = {row['id']: row for row in frozen}
+    additions = {}
+    normalized = []
+    for journal in journals:
+        if journal.get('archives', []) != indexed.get('archives', []):
+            raise ValueError('Review archive rollover requires explicit cross-format reconciliation')
+        if 'frozen_sha256' in journal:
+            if journal['frozen_sha256'] != indexed['frozen_sha256']:
+                raise ValueError('Parents have different frozen review journals')
+            normalized.append(journal)
+            continue
+        entries = []
+        for row in journal['reviews']:
+            previous = frozen_by_id.get(row['id'])
+            if previous is not None:
+                if previous != row:
+                    raise ValueError('Conflicting frozen receipt ID: ' + row['id'])
+                continue
+            digest = sha256(encoded(row))
+            entries.append({'id': row['id'], 'sha256': digest})
+            additions[digest] = row
+        normalized.append(dict(journal, frozen_sha256=indexed['frozen_sha256'],
+                               reviews=[], receipt_index=entries))
+    merged = merge_json(*normalized)
+    return encoded(merged), [additions[entry['sha256']] for entry in merged['receipt_index']
+                             if entry['sha256'] in additions]
+
+
 def reconcile(root, *, execute=False, reason='', report=None):
     root = Path(root).resolve()
     incoming = git(root, 'rev-parse', '--verify', 'MERGE_HEAD').decode().strip()
@@ -91,16 +126,19 @@ def reconcile(root, *, execute=False, reason='', report=None):
     planned = []
     for name in conflicts:
         parents = [git(root, 'show', ':'+str(stage)+':'+name) for stage in (1, 2, 3)]
-        if name == LEDGER:
+        receipts = []
+        if name == JOURNAL:
+            result, receipts = merge_review_journal(root, parents)
+        elif name == LEDGER:
             base, ours, theirs = parents
             if not ours.startswith(base) or not theirs.startswith(base):
                 raise ValueError('Ledger changes are not append-only; resolve manually')
             result = ours + b'\n\n' + theirs[len(base):]
         else:
             value = merge_json(*(json.loads(p) for p in parents), census=name == REGISTER)
-            result = encoded(value) if name == JOURNAL else (json.dumps(value, indent=2)+'\n').encode()
+            result = (json.dumps(value, indent=2)+'\n').encode()
         planned.append(dict(path=name, before=(root/name).read_bytes(), after=result,
-                            parent_sha256=[hashlib.sha256(p).hexdigest() for p in parents]))
+                            receipts=receipts, parent_sha256=[hashlib.sha256(p).hexdigest() for p in parents]))
     value = dict(schema=1, kind='reviewed_merge_metadata_union', dry_run=not execute,
         head=git(root, 'rev-parse', 'HEAD').decode().strip(), incoming=incoming,
         needs_census_refresh=REGISTER in conflicts,
@@ -116,11 +154,13 @@ def reconcile(root, *, execute=False, reason='', report=None):
     for p in planned:
         if (root/p['path']).read_bytes() != p['before']:
             raise ValueError('Merge input changed during metadata review')
+    receipt_paths = []
     for p in planned:
+        receipt_paths.extend(receipt_path(entry['sha256']) for entry in store_receipts(root, p['receipts']))
         atomic_replace(root/p['path'], p['after'], p['before'])
     value['report_sha256'] = write_report(root, report, (json.dumps(value, indent=2)+'\n').encode())
     if planned:
-        subprocess.run(['git', '-C', str(root), 'add', '--', *(p['path'] for p in planned)], check=True)
+        subprocess.run(['git', '-C', str(root), 'add', '--', *(p['path'] for p in planned), *receipt_paths], check=True)
     return value
 
 

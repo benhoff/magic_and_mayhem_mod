@@ -26,7 +26,7 @@ from coverage_gate import (
     changes,
     gap_items,
 )
-from coverage_reviews import read_journal
+from coverage_reviews import FROZEN, RECEIPTS, read_journal, storage
 from coverage_audit import audit, source_hashes, pointer
 
 INDEX = "change_scope_index"
@@ -539,6 +539,10 @@ def scoped_snapshot(view, reg, deps, changed, bids, eids, wide=False, trusted_ar
             names.update(n for n in strings(data) if n in view.entries)
     selected["evidence_applicability"] = refs
     journal, paths = read_journal(view.payload, trusted_archives=trusted_archives, raw_bytes=view.raw)
+    unindexed = {n for n in changed & view.entries.keys()
+                 if (n == FROZEN or n.startswith(RECEIPTS)) and n not in paths}
+    if unindexed:
+        raise ValueError('Unindexed change-review file: ' + min(unindexed))
     names.update(paths)
     for ref in reg.get("register_imports", []):
         names.add(ref["path"])
@@ -685,6 +689,7 @@ def scoped_snapshot(view, reg, deps, changed, bids, eids, wide=False, trusted_ar
                 research_artifacts=artifacts,
                 builds={b["id"]: b["source_sha256"] for b in reg["builds"]},
                 historical_reviews=journal["reviews"],
+                review_storage=storage(journal),
                 claim_bindings_required=reg.get("claim_bindings_required", False),
                 evidence_applicability=reg.get("evidence_applicability", []),
             )

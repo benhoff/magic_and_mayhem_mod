@@ -9,7 +9,12 @@ import unittest
 from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'tools'))
 from coverage_evidence import MAGIC, read_bytes
-from coverage_reviews import REVIEWS, load_journal, split_journal
+from coverage_bookkeeping import Workspace
+from coverage_reviews import (
+    FROZEN, REVIEWS, encoded, freeze_journal, load_journal, preserve_storage,
+    receipt_path, split_journal, store_receipts,
+)
+from integration_review import merge_review_journal
 
 
 class Shards(unittest.TestCase):
@@ -53,6 +58,53 @@ class Shards(unittest.TestCase):
         (self.root/entry['path']).write_text('{}')
         with self.assertRaisesRegex(ValueError, 'hash mismatch'): split_journal(self.root, 1800)
         self.assertEqual(self.path.read_bytes(), before)
+
+    def test_freeze_and_export_preserve_body_bytes_and_order(self):
+        old = [{'id': 'old'}]
+        self.seed(old)
+        previous = self.path.read_bytes()
+        freeze_journal(self.root)
+        self.assertEqual((self.root/FROZEN).read_bytes(), previous)
+        self.assertEqual(load_journal(self.root)[0]['reviews'], old)
+        workspace = Workspace(self.root, self.root/'working/bookkeeping.sqlite3')
+        self.addCleanup(workspace.close)
+        pending = dict(id='new', reason='example',
+                       validation=dict(status='pending', reason='example', evidence=[]))
+        with workspace.locked():
+            workspace.insert(pending)
+            self.assertEqual(workspace.export(), ['new'])
+            self.assertEqual(workspace.export(), [])
+        journal, paths = load_journal(self.root)
+        self.assertEqual(journal['reviews'], [*old, pending])
+        entry, = journal['receipt_index']
+        name = receipt_path(entry['sha256'])
+        self.assertIn(name, paths)
+        self.assertEqual((self.root/name).read_bytes(), encoded(pending))
+        (self.root/name).write_bytes(encoded(dict(pending, reason='changed')))
+        with self.assertRaisesRegex(ValueError, 'receipt hash mismatch'):
+            load_journal(self.root)
+
+    def test_cross_format_merge_preserves_order_and_reports_collisions(self):
+        self.seed([{'id': 'old'}])
+        base = self.path.read_bytes()
+        freeze_journal(self.root)
+        current = json.loads(self.path.read_bytes())
+        current['receipt_index'] = store_receipts(self.root, [{'id': 'ours'}])
+        previous = dict(current)
+        incoming = json.loads(base)
+        incoming['reviews'].append({'id': 'incoming'})
+        merged, rows = merge_review_journal(self.root, [base, encoded(current), encoded(incoming)])
+        self.assertEqual(rows, [{'id': 'incoming'}])
+        store_receipts(self.root, rows)
+        self.path.write_bytes(merged)
+        journal, _ = load_journal(self.root)
+        self.assertEqual([row['id'] for row in journal['reviews']], ['old', 'ours', 'incoming'])
+        preserve_storage(previous, journal)
+        with self.assertRaisesRegex(ValueError, 'index removed, rewritten or reordered'):
+            preserve_storage(previous, dict(journal, receipt_index=journal['receipt_index'][::-1]))
+        incoming['reviews'].append({'id': 'ours', 'reason': 'different'})
+        with self.assertRaisesRegex(ValueError, 'Conflicting keyed addition'):
+            merge_review_journal(self.root, [base, encoded(current), encoded(incoming)])
 
 
 if __name__ == '__main__': unittest.main()

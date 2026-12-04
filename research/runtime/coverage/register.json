@@ -216271,8 +216271,8 @@
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-4af841ce1d5fe57da22592c468ebce88fd3a8ff9de9507dcf1c7aa46984f5be5.json",
-    "sha256": "4af841ce1d5fe57da22592c468ebce88fd3a8ff9de9507dcf1c7aa46984f5be5"
+    "path": "research/runtime/coverage/source-index-a825abb54b689b7e213a7fef16d91a46777934cbeb8e2415c0da61f2e21750ac.json",
+    "sha256": "a825abb54b689b7e213a7fef16d91a46777934cbeb8e2415c0da61f2e21750ac"
   },
   "dispatch_tables": [
     {

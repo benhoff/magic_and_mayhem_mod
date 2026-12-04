@@ -20,14 +20,11 @@ import time
 from coverage_gate import (REGISTER, check, changes, digest, draft, review_errors,
                            snapshot, source_index)
 from coverage_merge_history import inherited_history
-from coverage_reviews import REVIEWS, load_journal
+from coverage_reviews import REVIEWS, encoded, load_journal, preserve_storage, store_receipts
 from coverage_evidence import read_bytes as evidence_bytes, write_report
 
 DEFAULT_DB = 'working/coverage/bookkeeping.sqlite3'
 
-
-def encoded(value):
-    return (json.dumps(value, sort_keys=True, separators=(',', ':'), ensure_ascii=True) + '\n').encode()
 
 
 def atomic_replace(path, data, expected):
@@ -186,6 +183,8 @@ class Workspace:
         with local_evidence(self.root, verify_archives=False):
             journal, _ = load_journal(self.root, trusted_archives=accepted.get('archives', []))
         if finite:
+            if 'frozen_sha256' in accepted:
+                preserve_storage(accepted, journal)
             current = {r['id']: r for r in journal['reviews']}
             if any(current.get(r['id']) != r for r in accepted['reviews']):
                 raise ValueError('Accepted active receipt removed or rewritten')
@@ -227,8 +226,10 @@ class Workspace:
         path = self.root/REVIEWS
         previous = path.read_bytes()
         active = json.loads(previous)
-        # Archives remain byte-for-byte untouched and in their existing order.
-        active['reviews'].extend(pending)
+        if 'frozen_sha256' in active:
+            active['receipt_index'].extend(store_receipts(self.root, pending))
+        else:
+            active['reviews'].extend(pending)
         atomic_replace(path, encoded(active), previous)
         self.sync()
         return [r['id'] for r in pending]
@@ -313,7 +314,7 @@ def _capture(root, base):
 def tree_digest(value):
     # The journal is independently append-only checked/imported; new unrelated
     # receipts may arrive without invalidating an unchanged source draft.
-    return digest({k: v for k, v in value.items() if k != 'historical_reviews'})
+    return digest({k: v for k, v in value.items() if k not in {'historical_reviews', 'review_storage'}})
 
 
 def select_delta(delta, paths=(), behaviors=()):
