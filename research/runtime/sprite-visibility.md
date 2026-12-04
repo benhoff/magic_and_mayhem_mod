@@ -90,3 +90,15 @@ Confidence is high for the selected helper/reverse-pass transformations and
 bounded fixture behavior. Complete mask generation, terrain producers and
 orientation mapping, runtime activation and original whole-scene drawing/live
 equivalence remain unverified. The model is not injected into the game.
+
+## Native viewport extents
+
+SceneSession uses the recovered grid for classic output extents. When the
+viewport extends past 800×600, native scene composition projects the same SPR
+visibility planes relative to the viewport origin and sizes the scratch grid
+for the full projected range. The range includes a 32-pixel anchor margin on
+all sides and room for up to 255 mask rows. The sorted reverse pass, body and
+attachment flags, and mask transforms are shared with the classic path.
+
+This supports wider native scene composition. Live game resolution selection,
+HUD layout, and gameplay picking at larger extents require their own checks.

@@ -3,6 +3,7 @@
 #include <optional>
 #include <vector>
 namespace mnm::reconstruction {
+struct TerrainViewport;
 struct SpriteVisibilityShape {
     std::int32_t originX=0,originY=0;
     std::vector<std::uint32_t> testRows,coverRows;
@@ -23,7 +24,8 @@ struct SpriteVisibilityEntry {
 class SpriteVisibilityGrid {
 public:
     static constexpr std::size_t stride=43,rows=339,bytes=stride*rows;
-    explicit SpriteVisibilityGrid(bool expanded=false):expanded_(expanded),data_(bytes,0){}
+    explicit SpriteVisibilityGrid(bool expanded=false);
+    explicit SpriteVisibilityGrid(TerrainViewport viewport);
     void clear();
     bool testAndCover(const SpriteVisibilityEntry& entry);
     const std::vector<std::uint8_t>& data() const{return data_;}
@@ -31,7 +33,20 @@ public:
     void seed(std::vector<std::uint8_t> bytes);
 private:
     friend void applySpriteVisibility(std::vector<SpriteVisibilityEntry>&,SpriteVisibilityGrid&,std::vector<VisibilityOwner>&);
-    bool expanded_;std::vector<std::uint8_t> data_;
+    struct Layout {
+        std::int32_t left, top;
+        int width, height;
+        std::size_t stride, rows;
+    };
+    struct Footprint {
+        std::size_t count, row, byte;
+        unsigned shift;
+    };
+    explicit SpriteVisibilityGrid(Layout layout);
+    static Layout viewportLayout(TerrainViewport viewport);
+    std::optional<Footprint> footprint(const SpriteVisibilityEntry&) const;
+    Layout layout_;
+    std::vector<std::uint8_t> data_;
 };
 // Mutates draw kinds/owner flags. Original deliberately skips queue entry zero.
 // Native admission validates visited footprints before mutating any owned state.

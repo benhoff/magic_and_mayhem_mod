@@ -68,6 +68,83 @@ static render::Image reference(const scene::SceneSession &session,
   return result;
 }
 
+static void testWideSpriteOcclusion(render::GlBlitter &gl,
+                                    const std::filesystem::path &root,
+                                    scene::SceneManifest manifest) {
+  auto spriteBytes = sprite();
+  constexpr std::size_t base = 36, frameSize = 55;
+  const Bytes planes{32, 1, 0, 0, 0, 0, 0, 128, 0, 0, 0, 128};
+  spriteBytes.insert(spriteBytes.begin() + base + frameSize, planes.begin(), planes.end());
+  word(spriteBytes, 4, spriteBytes.size());
+  word(spriteBytes, base - 8, frameSize + planes.size());
+  word(spriteBytes, base - 4, 2 * frameSize + planes.size());
+  word(spriteBytes, base, frameSize + planes.size());
+  word(spriteBytes, base + 32, frameSize);
+  word(spriteBytes, base + 36, frameSize + 8);
+  write(root, "wide.spr", spriteBytes);
+
+  const auto body = manifest.types.front().layers.front().animation.resource;
+  for (auto &asset : manifest.assets) {
+    if (asset.id == body)
+      asset.recipe.image = "wide.spr";
+  }
+  constexpr int width = 1920, height = 1080;
+  manifest.viewport = {0, 0, width, height};
+  manifest.visibility = true;
+  manifest.useLighting = false;
+  scene::SceneSession session(gl, store(root), manifest, {}, grid());
+  scene::SceneSourceSnapshot source;
+  source.epoch = source.revision = 1;
+  source.dimensions = {32, 32, 3};
+  scene::SceneEntitySource actor;
+  actor.identity = {game::Family::creature, 1, 1};
+  actor.cell = {10, 10, 0};
+  actor.fine = {320, 320, 0};
+  actor.health = 10;
+  scene::SceneLayerSource layer;
+  layer.animation.resource = body;
+  layer.animation.fixedFrame = 0;
+  const reconstruction::TerrainViewProjection projection(32, 32, session.camera());
+  const auto [x, y] = projection.project(336, 336, 0);
+  layer.animation.fixedFrameOffset = reconstruction::AnimationOffset{width - 1 - x, height - 2 - y};
+  layer.kind = 2;
+  layer.priority = 0;
+  actor.layers = {layer};
+  auto beforeOverlap = actor;
+  beforeOverlap.identity.slot = 0;
+  beforeOverlap.layers.front().animation.fixedFrame = 2;
+  beforeOverlap.layers.front().priority = -1;
+  source.entities.push_back(beforeOverlap);
+  source.entities.push_back(actor);
+  actor.identity.slot = 2;
+  actor.layers.front().priority = 1;
+  actor.layers.front().kind = 0;
+  source.entities.push_back(actor);
+
+  const auto plan = session.prepare(source);
+  const auto drawFor = [&](unsigned slot) -> const scene::SceneFrameEntry & {
+    const auto it = std::find_if(plan.queue.begin(), plan.queue.end(),
+                                 [slot](const auto &entry) {
+                                   return entry.actor && entry.actor->slot == slot;
+                                 });
+    require(it != plan.queue.end(), "Wide viewport lost a sprite submission");
+    return *it;
+  };
+  const auto &back = drawFor(1);
+  const auto &front = drawFor(2);
+  require(front.draw.anchorX == width - 1 && front.draw.anchorY == height - 2,
+          "Wide viewport moved the edge sprite");
+  require(!(plan.queue.front().actor == back.actor) && front.key > back.key,
+          "Wide viewport fixture must visit both overlapping sprites in depth order");
+  require(front.draw.visible && !back.draw.visible,
+          "Wide viewport did not occlude the rear sprite at the screen edge");
+  session.render(plan);
+  const auto image = session.read();
+  require(image.pixels.back() == 0xf800 &&
+              image.pixels == reference(session, plan, width, height).pixels,
+          "Wide viewport sprite clipping differs from CPU composition");
+}
+
 static void testActorBodies(render::GlBlitter &gl,
                             const std::filesystem::path &root,
                             scene::SceneManifest manifest) {
@@ -216,6 +293,7 @@ int main(int argc, char **argv) try {
   manifest.useLighting = true;
   manifest.lighting = {-10, 7};
   render::GlBlitter gl;
+  testWideSpriteOcclusion(gl, root, manifest);
   scene::SceneSession session(gl, store(root), manifest, {}, grid());
   scene::SceneSourceSnapshot source;
   source.epoch = 1;
