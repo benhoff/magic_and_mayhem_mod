@@ -40105,6 +40105,19 @@ the second installation. Grouped source factory bindings, specialized
 queues, original placement equivalence and live replacement remain open.
 [World source lifecycle and reproduction](owner-task6-composed-loop.md#world-owned-summon-sources)
 
+### Shared native group and wizard source
+
+CMD1v24 allows a preplaced two-creature group to share the native
+mixed driver with wizard sources. The owner's kind 15 summon joins the
+group as its third member. The group installs one kind 6 task and
+evaluates the member paths separately. A controlled leader death during
+pending planning restarts the candidate with the surviving roster and
+preserves the installed task serial. The pending checkpoint and public
+grouped CLI split run both reproduce the uninterrupted snapshots.
+Automatic campaign formation, specialized queues, original summon
+placement equivalence and live replacement remain open.
+[Grouped encounter proof](owner-task6-composed-loop.md#mixed-group-and-wizard-scheduling)
+
 ### 2026-12-03. Shipping one-way terrain raster splice
 
 The existing checked ordinary raster splice now consumes a warm cell

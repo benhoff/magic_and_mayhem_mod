@@ -114,3 +114,21 @@ After actor removal, a later cast can reuse the slot once its outstanding
 target references permit it. Reuse advances the handle generation,
 restores the actor's initial profile state and starts a fresh singleton.
 Older versions preserve their source and slot admission policies.
+
+## Mixed group source in CMD1v24
+
+The grouped encounter appends two preplaced creature slots to define
+the base membership. The ordinary planner's existing member list stores
+the live roster. A reserved summon from the same owner can fill a third
+place. The World reconciles membership with actor life and the summon
+generation table. A joined summon has one source through the group.
+
+A membership change restarts partial selection and per-member path
+work. The installed group task stays with living members and retains its
+serial. If the first member dies, the next live member becomes the source
+root and the World removes the old pending root. An empty group loses
+its installed task. The remaining wizard and singleton sources keep
+their entries on the shared driver.
+
+The grouped mode writes version 24 and refuses downconversion. Earlier
+versions keep their original singleton and summon admission policies.

@@ -159,5 +159,7 @@ struct NativeProviderState {
   // v23: World-owned reserved slots, keyed by the current actor generation.
   // Zero identifies a slot outside this pool.
   std::optional<std::array<unsigned, 8>> worldSummonGenerations;
+  // v24: the mixed profile's two preplaced group members, in source order.
+  std::optional<std::array<unsigned, 2>> mixedGroupBase;
 };
 } // namespace mnm::command_session

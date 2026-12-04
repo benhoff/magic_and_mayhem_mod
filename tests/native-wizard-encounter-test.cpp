@@ -1,5 +1,6 @@
 #include "../apps/command-session/native_geometry.hpp"
 #include "../apps/command-session/native_owner_planner.hpp"
+#include "../apps/command-session/native_regional.hpp"
 #include "../apps/native-encounter/encounter.hpp"
 #include "../apps/native-encounter/wizards.hpp"
 #include "../game/persistence/snapshot.hpp"
@@ -353,12 +354,185 @@ int worldSourceLifecycle(const std::filesystem::path &install) {
             << ",\"stale_handle_rejected\":true,\"byte_identical_resume\":true}\n";
   return 0;
 }
+
+int mixedGroupLifecycle(const std::filesystem::path &install) {
+  auto profile = en::decodeInputs(en::loadInputs(install, {0, 0, 32, 32}, 10));
+  constexpr unsigned seed = 42, leader = 1, ally = 2, summon = 6;
+  const std::vector<unsigned> initial{leader, ally}, full{leader, ally, summon},
+                              survivors{ally, summon};
+  en::enableRegionalNavigation(profile);
+  auto &setup = profile.initial;
+  auto &wing = setup.world.creatures[ally];
+  cs::NativeCreatureGeometry geometry(setup, profile.native);
+  const auto start = setup.world.creatures[leader].ai.position;
+  const auto query = cs::nativeRegionalQuery(geometry, wing, {ally, wing.ai.owner, 0, 0});
+  const auto services = cs::nativeRegionalServices(setup, profile.native, geometry, wing);
+  auto region = [&](cs::model::Cell at) {
+    return cs::model::lookupNavigationRegion(setup.native.regions, at, query,
+                                            setup.world.dimensions, profile.native.boundary,
+                                            0, 0, services);
+  };
+  geometry.reserve(wing, wing.ai.position, false);
+  const int startRegion = region(start);
+  int nearest = 32;
+  std::optional<cs::model::Cell> stand;
+  for (const auto &candidate : setup.native.regions) {
+    const auto at = candidate.position;
+    const int distance = cs::model::creatureDistance(start, at, setup.world.dimensions);
+    if (distance < 10 || distance >= nearest ||
+        !geometry.legal(wing, at) || !geometry.ground(wing, at))
+      continue;
+    const int memberRegion = region(at);
+    if (memberRegion >= 0 && memberRegion != startRegion) {
+      stand = at;
+      nearest = distance;
+    }
+  }
+  if (!stand)
+    throw std::runtime_error("mixed group fixture needs a distant legal member stand");
+  wing.ai.position = wing.ai.home = wing.destination = *stand;
+  setup.execution[ally].roamHome = *stand;
+  geometry.snap(wing, *stand);
+  geometry.reserve(wing, *stand, true);
+  en::enableOwnerPlanner(profile, install / "AI/Brain.dat", seed);
+  en::enableMixedGroupPlanner(profile);
+  profile.initial.native.wizards->planningAllocation = 1;
+  auto check = [](bool condition, const char *message) {
+    if (!condition)
+      throw std::runtime_error(message);
+  };
+  auto reject = [&](auto action) {
+    try {
+      action();
+    } catch (const std::invalid_argument &) {
+      return;
+    }
+    throw std::runtime_error("invalid mixed group checkpoint was accepted");
+  };
+  check(profile.initial.native.ownerPlanner->members == initial &&
+            cs::encode(profile.initial).at(4) == 24,
+        "mixed group initial membership or wire version differs");
+  reject([&] { (void)cs::encode(profile.initial, 23); });
+  auto bad = profile.initial;
+  bad.native.ownerPlanner->members.pop_back();
+  reject([&] { (void)cs::encode(bad); });
+  bad = profile.initial;
+  bad.native.mixedGroupBase->back() = summon;
+  reject([&] { (void)cs::encode(bad); });
+
+  unsigned deathTick = 0, deathSerial = 0, threeSerial = 0, threeStarted = 0,
+           survivorSerial = 0;
+  auto runtime = [&](const en::Profile &p) {
+    return std::make_shared<const cs::Runtime>(
+        p.initial, p.bytes,
+        cs::nativeProviders(p.native, [&, lower = en::consequences(p)](auto &c) {
+          auto fx = lower(c);
+          fx.verifyOwnerTask = [&](const cs::NativeOwnerTaskExecution &visit) {
+            const auto &planner = *c.native.ownerPlanner;
+            if (!threeSerial && visit.members == full &&
+                visit.result.orders.size() == full.size()) {
+              threeSerial = planner.activeSerial;
+              threeStarted = unsigned(planner.grouped->replanning->previous->started);
+            }
+            if (visit.members == survivors && visit.result.orders.size() == survivors.size())
+              survivorSerial = planner.activeSerial;
+          };
+          fx.worldWork = [&, effects = fx](auto &commands) {
+            en::advanceWizardWorld(c, p, commands, effects);
+            const auto &planner = *c.native.ownerPlanner;
+            const auto &mixed = *c.native.wizards->mixed;
+            if (c.native.tick > 44 && planner.members == full && planner.activeSerial &&
+                mixed.driver.current == leader && !planner.selection.reset) {
+              deathTick = c.native.tick;
+              deathSerial = planner.activeSerial;
+              auto &actor = c.world.creatures[leader];
+              effects.maintenance.health(actor, -int(actor.ai.health), 1, true);
+              check(!actor.ai.health, "controlled native damage did not kill the group leader");
+            }
+          };
+          return fx;
+        }));
+  };
+  game::CreatureRuleSession session(runtime(profile), profile.bytes, seed,
+                                    unsigned(profile.initial.world.creatures.size()));
+  auto coldProfile = en::decodeInputs(profile.bytes);
+  coldProfile.initial.native.wizards->planningAllocation = 1;
+  std::optional<game::CreatureRuleSession> resumed;
+  unsigned joined = 0, checkpoint = 0, firstGroupTask = 0, continuedTicks = 0;
+  bool multiMemberPath = false;
+  for (unsigned tick = 1; tick <= 192; ++tick) {
+    session.step({});
+    const auto &state = session.world().state();
+    const auto c = cs::decode(state.systems);
+    const auto &planner = *c.native.ownerPlanner;
+    const auto &wizard = *c.native.wizards;
+    const auto &mixed = *wizard.mixed;
+    if (resumed) {
+      resumed->step({});
+      check(game::encodeSnapshot(resumed->world().state()) == game::encodeSnapshot(state),
+            "mixed group resume diverged across member loss");
+      ++continuedTicks;
+    }
+    if (!joined && planner.members == full) {
+      check(wizard.usedSummonSlots[summon] && c.world.creatures[summon].ai.active &&
+                std::any_of(wizard.controllers.begin(), wizard.controllers.end(),
+                            [](const auto &v) {
+                              return v.actor == 0 && v.active && v.active->spell == 17 &&
+                                     v.active->issued && v.executionComplete;
+                            }),
+            "kind 15 birth did not join the ordinary source");
+      joined = tick;
+    }
+    if (joined) {
+      const auto &solo = *c.native.mixedSummonSources;
+      check(std::none_of(solo.begin(), solo.end(),
+                        [](const auto &s) { return s.actor == summon; }),
+            "grouped summon also received a singleton source");
+    }
+    if (!deathTick && planner.members == full) {
+      multiMemberPath |= planner.grouped->memberCursor > 0;
+      if (!firstGroupTask && threeSerial)
+        firstGroupTask = threeSerial;
+      if (!resumed && mixed.driver.current == leader && !planner.selection.reset) {
+        game::World world(0);
+        world.restore(game::decodeSnapshot(game::encodeSnapshot(state)));
+        resumed.emplace(std::move(world), runtime(coldProfile));
+        checkpoint = tick;
+      }
+    }
+    if (deathTick == tick) {
+      check(planner.members == survivors && planner.actor == ally &&
+                planner.activeSerial == deathSerial && planner.selection.reset &&
+                !planner.grouped->memberCursor && !planner.grouped->probe.search.initialized &&
+                mixed.driver.current != leader &&
+                std::find(mixed.pendingRoots.begin(), mixed.pendingRoots.end(), leader) ==
+                    mixed.pendingRoots.end(),
+            "World retained the old root or partial search after group member loss");
+    }
+    if (deathTick && survivorSerial == deathSerial)
+      break;
+  }
+  const bool success = joined && firstGroupTask && threeStarted >= joined && multiMemberPath &&
+      checkpoint && checkpoint < deathTick && continuedTicks >= deathTick - checkpoint &&
+      survivorSerial == deathSerial;
+  std::cout << "{\"success\":" << (success ? "true" : "false") << ",\"joined_at\":" << joined
+            << ",\"first_group_task\":" << firstGroupTask
+            << ",\"group_task_installed_at\":" << threeStarted
+            << ",\"pending_checkpoint\":" << checkpoint << ",\"death_tick\":" << deathTick
+            << ",\"task_at_death\":" << deathSerial
+            << ",\"continuing_group_task\":" << survivorSerial
+            << ",\"per_member_paths\":" << (multiMemberPath ? "true" : "false")
+            << ",\"resume_ticks\":" << continuedTicks << "}\n";
+  return success ? 0 : 1;
+}
 } // namespace
 int main(int argc, char **argv) try {
   if (argc == 3 && std::string(argv[2]) == "--mixed-lifecycle")
     return mixedTaskLifecycle(argv[1]);
   if (argc == 3 && std::string(argv[2]) == "--world-source-lifecycle")
     return worldSourceLifecycle(argv[1]);
+  if (argc == 3 && std::string(argv[2]) == "--mixed-group-lifecycle")
+    return mixedGroupLifecycle(argv[1]);
   if (argc != 3) throw std::runtime_error("INSTALL NEW_OUTPUT");
   const std::filesystem::path output = argv[2];
   if (!std::filesystem::create_directories(output)) throw std::runtime_error("output exists");

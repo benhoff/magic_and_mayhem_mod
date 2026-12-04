@@ -1,4 +1,5 @@
 #include "native_wizard_state.hpp"
+#include "native_owner_sources.hpp"
 #include "runtime.hpp"
 #include <algorithm>
 #include <cmath>
@@ -12,6 +13,8 @@ void validateNativeWizards(const Continuation &c) {
   };
   const auto &summons = c.native.mixedSummonSources;
   const auto &generations = c.native.worldSummonGenerations;
+  const auto &mixedBase = c.native.mixedGroupBase;
+  need(!mixedBase || generations, "mixed group needs World summon membership");
   need(!generations || (summons && c.generations.size() <= generations->size()),
        "World summon pool requires the mixed source registry");
   need(!summons || (c.native.wizards && c.native.wizards->mixed),
@@ -34,10 +37,27 @@ void validateNativeWizards(const Continuation &c) {
        "native wizard host identity");
   if (c.native.ownerPlanner) {
     const auto &planner = *c.native.ownerPlanner;
-    need(!c.native.ownerSources && planner.actor < n && planner.members.empty() &&
+    need(!c.native.ownerSources && planner.actor < n &&
              c.world.creatures[planner.actor].ai.type == 17 &&
              c.world.creatures[planner.actor].ai.kind == 1,
-         "combined owner planner requires an ordinary singleton");
+         "combined owner planner requires an ordinary source");
+    if (mixedBase) {
+      need((*mixedBase)[0] < (*mixedBase)[1] && (*mixedBase)[1] < n &&
+               planner.owner < 8 && !c.world.human[planner.owner] &&
+               planner.grouped && planner.grouped->perMember &&
+               planner.grouped->replanning && planner.grouped->scheduler,
+           "mixed group source configuration");
+      for (auto slot : *mixedBase)
+        need(!(*generations)[slot] && c.world.creatures[slot].ai.type == 17 &&
+                 c.world.creatures[slot].ai.owner == int(planner.owner),
+             "mixed group preplaced actor identity");
+      const auto members = nativeMixedGroupMembers(c);
+      need(planner.members == members &&
+               planner.actor == (members.empty() ? mixedBase->front() : members.front()) &&
+               (!members.empty() || !planner.activeSerial),
+           "mixed group current membership");
+    } else
+      need(planner.members.empty(), "legacy mixed source requires a singleton");
   }
   if (s.mixed) {
     need(c.native.ownerPlanner && c.native.ownerPlanner->grouped &&
@@ -134,11 +154,16 @@ void validateNativeWizards(const Continuation &c) {
     if (primary.activeSerial)
       serials.insert(primary.activeSerial);
     if (summons) {
-      need(!s.usedSummonSlots[primary.actor], "ordinary root cannot be a summon");
+      need(mixedBase || !s.usedSummonSlots[primary.actor], "ordinary root cannot be a summon");
+      auto grouped = [&](unsigned slot) {
+        return std::find(primary.members.begin(), primary.members.end(), slot) !=
+               primary.members.end();
+      };
       std::optional<unsigned> previous;
       for (const auto &source : *summons) {
         need(source.actor < n && s.usedSummonSlots[source.actor] &&
                  actors.insert(source.actor).second &&
+                 !grouped(source.actor) &&
                  (!previous || *previous < source.actor),
              "mixed summon source identity");
         if (generations) {
@@ -157,11 +182,13 @@ void validateNativeWizards(const Continuation &c) {
           need(s.usedSummonSlots[slot], "live World summon needs a birth");
         if (s.usedSummonSlots[slot] && a.active && a.health &&
             a.owner >= 0 && a.owner < 8 && !c.world.human[a.owner])
-          need(actors.count(slot), "mixed summon without planner source");
+          need(grouped(slot) || actors.count(slot), "mixed summon without planner source");
       }
     }
     for (auto source : s.mixed->pendingRoots)
-      need(actors.count(source), "mixed planner pending source identity");
+      need(actors.count(source) &&
+               (!mixedBase || source != primary.actor || !primary.members.empty()),
+           "mixed planner pending source identity");
   }
   for (const auto &e : s.effects)
     if (e.active) {
@@ -214,6 +241,13 @@ void validateNativeWizardConfiguration(const Continuation &c, const Continuation
       need(bool((*slots)[i]) == reserved);
     }
   }
+  if (const auto &base = c.native.mixedGroupBase)
+    for (auto slot : *base) {
+      need(slot < initial.world.creatures.size());
+      const auto &actor = initial.world.creatures[slot].ai;
+      need(actor.type == 17 && actor.active && actor.health &&
+           actor.owner == int(c.native.ownerPlanner->owner));
+    }
   const auto &a=*c.native.wizards, &b=*initial.native.wizards;
   need(a.planningAllocation==b.planningAllocation && a.regenerationRate==b.regenerationRate &&
        a.regenerationPeriod==b.regenerationPeriod && a.effectCapacity==b.effectCapacity &&

@@ -48,7 +48,14 @@ void result(const mnm::game::CreatureRuleSession &s) {
               << ",\"kind6_active\":" << (planner.active ? "true" : "false")
               << ",\"active_serial\":" << planner.activeSerial
               << ",\"next_serial\":" << planner.nextSerial
-              << ",\"shared_scheduler\":" << (c.native.wizards->mixed ? "true" : "false") << '}';
+              << ",\"shared_scheduler\":" << (c.native.wizards->mixed ? "true" : "false");
+    if (c.native.mixedGroupBase) {
+      std::cout << ",\"group_members\":[";
+      for (unsigned i = 0; i < planner.members.size(); ++i)
+        std::cout << (i ? "," : "") << planner.members[i];
+      std::cout << ']';
+    }
+    std::cout << '}';
   }
   if(c.native.wizards){const auto &w=*c.native.wizards;
     std::cout<<",\"wizard\":{\"casts\":"<<w.casts<<",\"heals\":"<<w.heals<<",\"impacts\":"<<w.impacts<<",\"bounces\":"<<w.bounces<<",\"expirations\":"<<w.expirations
@@ -63,7 +70,8 @@ int main(int argc, char **argv) try {
   using namespace mnm;
   const std::string command=argc>1?argv[1]:"";
   const bool sources=command=="run-sources" || command=="run-autogroups" || command=="run-skirmish";
-  const bool combined=command=="run-combined-planner";
+  const bool grouped=command=="run-combined-group-planner";
+  const bool combined=grouped || command=="run-combined-planner";
   const bool wizards=combined || command=="run-wizards";
   const bool planner=sources || combined || command=="run-planner";
   const bool regional=planner || command=="run-regional" || command=="run-danger" || command=="run-knowledge" || command=="run-visibility";
@@ -75,6 +83,7 @@ int main(int argc, char **argv) try {
     if(command=="run-knowledge")encounter::enableOwnerKnowledge(p);
     if(command=="run-visibility")encounter::enableOwnerVisibility(p);
     if(planner)encounter::enableOwnerPlanner(p,std::filesystem::path(argv[2])/"AI/Brain.dat",number(argv[7]));
+    if(grouped)encounter::enableMixedGroupPlanner(p);
     if(command=="run-autogroups")mnm::command_session::enableAutomaticOwnerSources(p.initial);
     auto s=encounter::create(p,number(argv[7]));advance(s,number(argv[8]));
     game::writeSnapshot(argv[9],s.world().state());result(s);return 0;
@@ -110,7 +119,7 @@ int main(int argc, char **argv) try {
     result(s);
     return 0;
   }
-  std::cerr << "Usage: native-encounter run|run-regional|run-danger|run-knowledge|run-visibility|run-planner|run-sources|run-autogroups|run-skirmish|run-wizards|run-combined-planner INSTALL X "
+  std::cerr << "Usage: native-encounter run|run-regional|run-danger|run-knowledge|run-visibility|run-planner|run-sources|run-autogroups|run-skirmish|run-wizards|run-combined-planner|run-combined-group-planner INSTALL X "
                "Y WIDTH "
                "HEIGHT SEED "
                "TICKS NEW_SNAPSHOT\n       native-encounter resume SNAPSHOT "

@@ -11,6 +11,7 @@ from coverage_evidence import write_report
 ROOT = Path(__file__).resolve().parents[1]
 SOURCES = (
     'apps/native-encounter/CMakeLists.txt', 'apps/native-encounter/main.cpp',
+    'apps/native-encounter/encounter.hpp',
     'apps/native-encounter/navigation.cpp', 'apps/native-encounter/profile.cpp',
     'apps/native-encounter/combat.cpp', 'apps/native-encounter/wizard_profile.cpp',
     'apps/native-encounter/wizards.cpp', 'apps/command-session/CMakeLists.txt',
@@ -93,6 +94,15 @@ def main():
             and world_sources['pending_checkpoint'] < world_sources['death_tick']
             <= world_sources['release_tick'] < world_sources['rebirth_tick']
             and world_sources['old_task_serial'] < world_sources['new_task_serial'])
+        group = json.loads(run('mixed_group_lifecycle', build / 'native-wizard-encounter-test',
+                               install, '--mixed-group-lifecycle'))
+        report['mixed_group_lifecycle'] = group
+        report['shared_group_after_member_loss'] = (
+            group['success'] and group['per_member_paths']
+            and group['joined_at'] < group['pending_checkpoint'] < group['death_tick']
+            and group['joined_at'] <= group['group_task_installed_at'] < group['death_tick']
+            and group['first_group_task'] == group['task_at_death'] == group['continuing_group_task']
+            and group['resume_ticks'] >= group['death_tick'] - group['pending_checkpoint'])
         report['birth_to_kind6_movement'] = (
             lifecycle['success'] and lifecycle['v21_restore']
             and lifecycle['summon_serial'] != lifecycle['summoned_kind6_serial']
@@ -118,16 +128,29 @@ def main():
             and lifecycle['completion_restore'] and first['owner_planner']['shared_scheduler']
             and full['owner_planner']['shared_scheduler'] and full['owner_planner']['kind6_active']
             and full['wizard']['summons'] > 0 and full['wizard']['impacts'] > 0)
+        grouped = (cli, 'run-combined-group-planner', install, 0, 0, 32, 32, 42)
+        group_checkpoint = out / 'grouped-halfway.snapshot'
+        group_resumed = out / 'grouped-resumed.snapshot'
+        group_full = out / 'grouped-continuous.snapshot'
+        run('grouped_halfway', *grouped, 48, group_checkpoint)
+        after_restore = json.loads(run('grouped_resumed', cli, 'resume',
+                                       group_checkpoint, 32, group_resumed))
+        original_run = json.loads(run('grouped_continuous', *grouped, 80, group_full))
+        report['grouped_continuous_equals_resumed'] = (
+            original_run == after_restore and group_resumed.read_bytes() == group_full.read_bytes()
+            and original_run['owner_planner']['shared_scheduler']
+            and original_run['owner_planner']['kind6_active']
+            and original_run['owner_planner']['group_members'] == [1, 2, 6])
         report['original_unchanged'] = run('original_after', original, 'verify') == before
         report['sources_stable'] = fingerprints(sources) == sources
         report['success'] = all(report[key] for key in ('continuous_equals_resumed', 'birth_to_kind6_movement',
-            'world_source_reuse',
+            'world_source_reuse', 'shared_group_after_member_loss', 'grouped_continuous_equals_resumed',
             'ordinary_task_and_spell_delivery', 'original_unchanged', 'sources_stable'))
         if report['success']:
             report['claims'] = declaration['claims']
             report['artifacts'] = {}
             for artifact in (cli, build / 'native-wizard-encounter-test',
-                             build / 'native-owner-skirmish-test', halfway):
+                             build / 'native-owner-skirmish-test', halfway, group_checkpoint):
                 record = args.report.with_name(args.report.stem + '-' + artifact.stem + '.bin')
                 payload = artifact.read_bytes()
                 report['artifacts'][artifact.name] = dict(
