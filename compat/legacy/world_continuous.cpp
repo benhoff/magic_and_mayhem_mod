@@ -124,6 +124,109 @@ WorldContinuousChannel::WorldContinuousChannel(const QString &path, bool replyWa
     throw;
   }
 }
+namespace {
+constexpr char referenceMagic[] = "MNMREF01";
+constexpr unsigned referenceHeader = 56;
+const std::uint8_t* captureBytes(const QByteArray& bytes) {
+  return reinterpret_cast<const std::uint8_t*>(bytes.constData());
+}
+QByteArray catalogDigest(const QByteArray& terrain,const QByteArray& body) {
+  QCryptographicHash hash(QCryptographicHash::Sha256);
+  hash.addData(terrain);
+  hash.addData(body);
+  return hash.result();
+}
+}
+
+WorldContinuousChannel::WorldContinuousChannel(const ReferenceCapture& capture) : nonce_(capture.nonce) {
+  QFile file(capture.path);
+  require(nonce_ && file.open(QIODevice::ReadOnly),"Resident reference catalog unavailable");
+  const auto header=file.read(referenceHeader);
+  const auto* h=captureBytes(header);
+  require(header.size()==referenceHeader && !std::memcmp(h,referenceMagic,8) &&
+          wide(h,2)==nonce_,"Resident reference catalog identity");
+  const auto terrainSize=word(h,4),bodySize=word(h,5);
+  require((!terrainSize || (terrainSize>=MNM_TS_DATA && terrainSize<=MNM_TS_BYTES)) &&
+          (!bodySize || (bodySize>=MNM_WB_DATA && bodySize<=MNM_WB_BYTES)) &&
+          file.size()==referenceHeader+terrainSize+bodySize,"Resident reference catalog extent");
+  capturedTerrain_=file.read(terrainSize);
+  capturedBody_=file.read(bodySize);
+  require(capturedTerrain_.size()==terrainSize && capturedBody_.size()==bodySize &&
+          catalogDigest(capturedTerrain_,capturedBody_)==header.mid(24),
+          "Resident reference catalog checksum");
+
+  if (terrainSize) {
+    terrainMap_=reinterpret_cast<std::uint8_t*>(capturedTerrain_.data());
+    require(load(terrainMap_,MNM_TS_USED/4)==terrainSize,"Resident captured terrain extent");
+    terrainCells_=true;
+  }
+  if (bodySize) {
+    bodyMap_=reinterpret_cast<std::uint8_t*>(capturedBody_.data());
+    bodyCatalogUsed_=bodySize;
+    bodyFrameCount_=word(bodyMap_,5);
+    require(!std::memcmp(bodyMap_,MNM_WB_MAGIC,8) &&
+            word(bodyMap_,2)==MNM_WB_BYTES && wide(bodyMap_,3)==nonce_ &&
+            bodyFrameCount_ && bodyFrameCount_<=MNM_WB_MAX_FRAMES &&
+            nativeBodyPalettes()<=MNM_WB_MAX_PALETTES,"Resident captured body directory");
+    bodyFrameFamilies_.fill(MNM_WB_MAX_FAMILIES);
+    for (unsigned family=0;family<MNM_WB_MAX_FAMILIES;++family) {
+      const auto* entry=bodyMap_+MNM_WB_FAMILIES+family*MNM_WB_FAMILY_BYTES;
+      const auto first=word(entry,0),count=word(entry,1);
+      require(first<=bodyFrameCount_ && count<=bodyFrameCount_-first,"Resident captured body family extent");
+      for (unsigned frame=first;frame<first+count;++frame) {
+        require(bodyFrameFamilies_[frame]==MNM_WB_MAX_FAMILIES,"Resident captured body family overlap");
+        bodyFrameFamilies_[frame]=std::uint8_t(family);
+      }
+    }
+    require(std::none_of(bodyFrameFamilies_.begin(),bodyFrameFamilies_.begin()+bodyFrameCount_,
+                         [](unsigned family){return family==MNM_WB_MAX_FAMILIES;}),
+            "Resident captured body family gaps");
+  }
+}
+
+qint64 WorldContinuousChannel::saveReferenceCapture(const QString& path) const {
+  require(map_ && snapshot_ && prefixes_ && cancelled() && referenceCaptureSupported(),
+          "Resident reference capture requires retired one-way delivery");
+  QByteArray terrain,body;
+  if (terrainMap_) {
+    const auto size=load(terrainMap_,MNM_TS_USED/4);
+    require(size>=MNM_TS_DATA && size<=MNM_TS_BYTES,"Resident terrain capture extent");
+    terrain=QByteArray(size,0);
+    auto* data=reinterpret_cast<std::uint8_t*>(terrain.data());
+    put(data,MNM_TS_USED/4,size);
+    // Only entries beneath the published extent are immutable.
+    std::memcpy(data+MNM_TS_DATA,terrainMap_+MNM_TS_DATA,size-MNM_TS_DATA);
+  }
+  if (bodyMap_) {
+    const auto palettes=nativeBodyPalettes();
+    require(palettes<=MNM_WB_MAX_PALETTES,"Resident body capture palette extent");
+    body=QByteArray(bodyCatalogUsed_,0);
+    auto* data=reinterpret_cast<std::uint8_t*>(body.data());
+    // Copy immutable spans. The published palette count is a separate word.
+    std::memcpy(data,bodyMap_,MNM_WB_PALETTE_COUNT);
+    std::memcpy(data+MNM_WB_READY,bodyMap_+MNM_WB_READY,
+                MNM_WB_PALETTES-MNM_WB_READY+palettes*MNM_WB_PALETTE_BYTES);
+    put(data,MNM_WB_PALETTE_COUNT/4,palettes);
+    std::memcpy(data+MNM_WB_DATA,bodyMap_+MNM_WB_DATA,bodyCatalogUsed_-MNM_WB_DATA);
+  }
+  QByteArray header(referenceHeader,0);
+  auto* h=reinterpret_cast<std::uint8_t*>(header.data());
+  std::memcpy(h,referenceMagic,8);
+  put(h,2,unsigned(nonce_));
+  put(h,3,unsigned(nonce_>>32));
+  put(h,4,unsigned(terrain.size()));
+  put(h,5,unsigned(body.size()));
+  header.replace(24,32,catalogDigest(terrain,body));
+  QFile file(path);
+  require(file.open(QIODevice::WriteOnly|QIODevice::NewOnly),"Cannot create resident reference catalog");
+  if (file.write(header)!=header.size() || file.write(terrain)!=terrain.size() ||
+      file.write(body)!=body.size() || !file.flush()) {
+    file.remove();
+    throw std::runtime_error("Cannot publish resident reference catalog");
+  }
+  return header.size()+terrain.size()+body.size();
+}
+
 void WorldContinuousChannel::openTerrainCatalog(const QString& path) {
   const auto name=QFileInfo(path).dir().filePath("terrain-handoff/" MNM_TS_FILE);
   if (QFileInfo(name).isSymLink()) return;
@@ -343,6 +446,7 @@ void WorldContinuousChannel::openBodyCatalog(const QString& path,const QString& 
     bodyCatalog_.remove();
     return;
   }
+  bodyCatalogUsed_=used;
   put(bodyMap_,5,bodyFrameCount_);
   store(bodyMap_,MNM_WB_READY/4,1);
 }
@@ -380,7 +484,7 @@ BodyRasterAsset WorldContinuousChannel::bodyAsset(unsigned frame,unsigned palett
   const auto* entry=bodyMap_+MNM_WB_FRAMES+frame*MNM_WB_FRAME_BYTES;
   const auto offset=word(entry,0);
   require(size>=40 && size<=MNM_WB_MAX_FRAME_BYTES && size==word(entry,1) &&
-          offset>=MNM_WB_DATA && offset<=MNM_WB_BYTES-size,"Resident body asset extent");
+          offset>=MNM_WB_DATA && bodyCatalogUsed_>=size && offset<=bodyCatalogUsed_-size,"Resident body asset extent");
   const unsigned id=(palette<<MNM_WB_PALETTE_SHIFT)|frame;
   const auto found=bodyEntries_.find(id);
   if (found!=bodyEntries_.end()) return found->second;
@@ -484,8 +588,8 @@ CanvasProducerStream WorldContinuousChannel::decode(const Block& block, bool opt
   return result;
 }
 WorldContinuousChannel::~WorldContinuousChannel() {
-  if (bodyMap_) bodyCatalog_.unmap(bodyMap_);
-  if (terrainMap_) terrainCatalog_.unmap(terrainMap_);
+  if (bodyMap_ && bodyCatalog_.isOpen()) bodyCatalog_.unmap(bodyMap_);
+  if (terrainMap_ && terrainCatalog_.isOpen()) terrainCatalog_.unmap(terrainMap_);
   if (replyWakeMode_)
     replyWake_.unmap(replyWakeMode_ - MNM_REPLY_WAKE_MODE);
   if (map_)

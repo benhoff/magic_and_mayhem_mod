@@ -83,6 +83,69 @@
   ],
   "behaviors": [
     {
+      "id": "NP.resident-reference-capture",
+      "title": "Paired resident reference tape and catalog for the shipping one-way route",
+      "kind": "native_policy",
+      "subsystem": "native_rendering",
+      "confidence": "high_within_scope",
+      "scope": "Bounded opt-in owned resident capture preserving the shipping one-way terrain and body asset references through GPU replay, with independently captured World inputs and live post-import command and viewport witnesses on Apple M1 OpenGL.",
+      "original": [],
+      "implementation": [
+        "apps/qt-shell/CMakeLists.txt",
+        "apps/qt-shell/gl_viewport.cpp",
+        "apps/qt-shell/gl_viewport.hpp",
+        "apps/qt-shell/resident_profile_capture.cpp",
+        "apps/qt-shell/resident_profile_capture.hpp",
+        "apps/qt-shell/resident_world_session.cpp",
+        "apps/qt-shell/resident_world_session.hpp",
+        "compat/legacy/world_continuous.cpp",
+        "compat/legacy/world_continuous.hpp",
+        "tools/replay-resident-references.cpp"
+      ],
+      "tests": [
+        "tests/campaign-source-capture-test.cpp",
+        "tests/world-continuous-channel-test.cpp"
+      ],
+      "validation_dependencies": [
+        "apps/qt-shell/acceptance_capture.hpp",
+        "apps/qt-shell/native_render_worker.cpp",
+        "apps/qt-shell/profile_capture_codec.hpp",
+        "compat/legacy/canvas_producers.cpp",
+        "compat/legacy/world_snapshot_queue.cpp",
+        "compat/legacy/world_rolling_handoff.cpp",
+        "compat/legacy/world_rolling_session.cpp",
+        "protocols/include/mnm/world_body_assets_v2.h",
+        "protocols/include/mnm/world_terrain_assets_v1.h",
+        "protocols/include/mnm/world_terrain_sources_v2.h",
+        "renderer/command_consumer.cpp",
+        "runtime/scene/world_body_reference.h",
+        "runtime/scene/world_terrain_reference.h",
+        "runtime/terrain-handoff/world_queue_profile.h",
+        "runtime/engine-cadence/observer.c",
+        "tools/engine_cadence.py",
+        "tools/run-native-game.py"
+      ],
+      "documents": [
+        "apps/scene-session/README.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "evidence": [
+        "WTR2.resident-reference-capture-m1-20261204"
+      ],
+      "remaining_gaps": [
+        "The reference tape covers bounded one-way resident source publication and immutable catalogs. Per-turn terrain plans and standalone self-contained streams use separate diagnostic modes.",
+        "Live post-HUD hashes bind completed GUI paint, export lease, and the ordered command suffix after World import; identical inherited earlier UI surface state is not an input assertion.",
+        "The recorded actor workload determines whether exact repeated comparison and default qualification are available. Keep current unqualified domains and timing claims explicit."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      }
+    },
+    {
       "confidence": "high_within_scope",
       "documents": [
         "research/runtime/coverage-ledger.md",
@@ -216195,14 +216258,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-9767e1a77a560c994f38cf56b19fb2de609892493fc2302ecc7413b67217e30f.json",
-    "sha256": "9767e1a77a560c994f38cf56b19fb2de609892493fc2302ecc7413b67217e30f"
+    "path": "research/runtime/coverage/evidence-dependencies-085f93076038e26872d793e730835b8158dae1aa29d98545faf423f58b4d961d.json",
+    "sha256": "085f93076038e26872d793e730835b8158dae1aa29d98545faf423f58b4d961d"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-5302026f54ab16ba1a18d9a9c279d777a2780c3577c27a4073b2ad30d1c4f31a.json",
-    "sha256": "5302026f54ab16ba1a18d9a9c279d777a2780c3577c27a4073b2ad30d1c4f31a"
+    "path": "research/runtime/coverage/source-index-6a912ab5200cdcead1e909b8220d2b180866bf2b1d416a26231aec9d06b0e10f.json",
+    "sha256": "6a912ab5200cdcead1e909b8220d2b180866bf2b1d416a26231aec9d06b0e10f"
   },
   "dispatch_tables": [
     {
@@ -226910,6 +226973,25 @@
     }
   ],
   "evidence": [
+    {
+      "id": "WTR2.resident-reference-capture-m1-20261204",
+      "kind": "live_observation",
+      "record": "research/runtime/resident-reference-capture-m1-20261204.json",
+      "scope": "Bounded opt-in owned resident capture preserving the shipping one-way terrain and body asset references through GPU replay, with independently captured World inputs and live post-import command and viewport witnesses on Apple M1 OpenGL.",
+      "sha256": "ae1fdd3c06f2f1c2b4be7bfd29cbec394106e46302f7841f2286bfe35ed16240",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        }
+      ]
+    },
     {
       "id": "NPCP.native-mixed-task-lifecycle-combined-20261203",
       "record": "research/runtime/native-mixed-task-lifecycle-combined-20261203.json",
@@ -516278,6 +516360,23 @@
     }
   ],
   "scenarios": [
+    {
+      "id": "SCENE.resident-reference-capture-m1-20261204",
+      "scope": "Bounded opt-in owned resident capture preserving the shipping one-way terrain and body asset references through GPU replay, with independently captured World inputs and live post-import command and viewport witnesses on Apple M1 OpenGL.",
+      "level": "live_observation",
+      "behaviors": [
+        "NP.resident-reference-capture"
+      ],
+      "evidence": [
+        "WTR2.resident-reference-capture-m1-20261204"
+      ],
+      "tests": [
+        "tests/campaign-source-capture-test.cpp",
+        "tests/world-continuous-channel-test.cpp",
+        "tools/replay-resident-references.cpp",
+        "tools/run-native-game.py"
+      ]
+    },
     {
       "id": "SCENE.one-way-ready-terrain-plan-guarded-m1-20261203",
       "scope": "Deployment launcher default guarded pacing. Paired Forest and actor-heavy checkpoint launches in both orders on Apple M1 OpenGL with the combined source tree.",

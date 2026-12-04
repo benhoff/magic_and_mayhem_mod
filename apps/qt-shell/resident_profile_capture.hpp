@@ -8,7 +8,8 @@
 // original pointers or channel mappings cross into its bounded worker queue.
 class ResidentProfileCapture final {
 public:
-    explicit ResidentProfileCapture(const QString& path,std::uint64_t queueBytes=256ull*1024*1024,bool sourceChunks=false);
+    explicit ResidentProfileCapture(const QString& path,std::uint64_t queueBytes=256ull*1024*1024,bool sourceChunks=false,
+                                    std::uint64_t referenceNonce=0);
     ~ResidentProfileCapture();
     bool enqueue(std::uint64_t,const std::vector<std::uint8_t>& source,
                  const std::vector<std::uint8_t>& request);

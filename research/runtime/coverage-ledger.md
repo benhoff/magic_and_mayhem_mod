@@ -40148,3 +40148,48 @@ normal, error-free Quit.
 
 [Guarded hardware comparison and limits](one-way-cell-splice-m1-20261203.json) ·
 [Captured measurements and reproduction inputs](one-way-cell-splice-m1-20261203-inputs.bin)
+
+### 2026-12-04. Reference-enabled resident capture on Apple M1
+
+The bounded resident recorder keeps one-way terrain and body references
+enabled. Normal Quit publishes the paired immutable catalog extents. The
+optional OpenGL replay resolves both catalogs and compares the original
+ordered draw inputs. The live composed viewport can record GPU hashes
+joined to the export lease and ordered commands since the World import.
+
+Two independent Forest captures replayed 256
+shipping and 256 splice Worlds. The comparison
+matched the active draw inputs of 248 splice Worlds, and all
+matched 800×600 World surfaces were pixel-identical. The initial live
+command suffixes differed, including a presentation copy rectangle.
+The actor-heavy captures replayed 173 shipping and 192
+splice Worlds with 28 creature references in each.
+The actor active draw streams yielded 0 cross-launch matches.
+
+A second Forest pair supplied the same physical hover inside the game
+viewport. It matched 251 active World streams, with
+251 identical
+World surfaces. It matched 239 independent composed GPU paints by
+World input and ordered post-import commands, with
+239 identical
+viewport images. Earlier inherited UI state was outside the input match.
+
+The uncaptured actor runs used the same saved bytes and the normal
+launcher's guarded pacing. Exact mixed-queue fingerprints matched
+0 advancing ticks forward and
+0 in reverse. The camera,
+revision and row-count cohorts below are descriptive.
+
+| Order | Route | Samples | Mean PE32 CPU ms | Mean native CPU ms | To pacer median / p95 ms | Inside pacer median / p95 ms | Whole p95 ms | Resident bytes / World |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| Forward | Shipping | 24 | 10.83 | 32.61 | 21.33 / 29.52 | 28.62 / 34.22 | 49.96 | 425,503 |
+| Forward | Splice | 24 | 12.08 | 35.65 | 24.12 / 29.45 | 25.70 / 32.38 | 49.96 | 426,998 |
+| Reverse | Splice | 24 | 11.25 | 33.91 | 21.80 / 34.84 | 28.15 / 34.19 | 49.96 | 436,146 |
+| Reverse | Shipping | 24 | 12.08 | 35.22 | 24.39 / 35.45 | 25.55 / 33.18 | 49.96 | 431,092 |
+
+The terrain splice remains opt-in. The actor workload still needs exact
+mixed-order matches, exact live pixel pairs and repeatable PE32 savings
+before a default change.
+
+[Results, sources and limits](resident-reference-capture-m1-20261204.json) ·
+[Captured command histories, resident tapes and pacing data](resident-reference-capture-m1-20261204-inputs.bin)

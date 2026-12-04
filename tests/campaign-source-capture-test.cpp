@@ -15,6 +15,22 @@ int main(int argc,char** argv)try{
     const QString root=argv[1];check(QDir().mkpath(root),"Fixture output");qputenv("MNM_ACCEPTANCE_CAMPAIGN","1");
     std::vector<std::uint8_t> source(1024*1024),request(64,9);quint32 random=0x5198ab29;
     for(auto& byte:source){random^=random<<13;random^=random>>17;random^=random<<5;byte=std::uint8_t(random);}
+    const auto referencePath=root+"/references-v5.bin";
+    qputenv("MNM_RESIDENT_CAPTURE_MAX_WORLDS","1");
+    ResidentProfileCapture reference(referencePath,8ull*1024*1024,true,1324);
+    check(reference.enqueueSource(1,source) && reference.enqueue(1,source,request) &&
+          reference.enqueueSource(2,source) && !reference.enqueue(2,source,request) &&
+          !reference.enqueueSource(2,source),"Reference limit preserves final source history");
+    reference.finish();
+    const auto referenceReport=reference.report();
+    check(referenceReport["complete"].toBool() && referenceReport["format"].toInt()==5 &&
+          referenceReport["written_worlds"].toInt()==1 && referenceReport["written_source_chunks"].toInt()==2,
+          "Reference prefix accounting");
+    QFile referenceFile(referencePath);
+    check(referenceFile.open(QIODevice::ReadOnly) && referenceFile.read(8)=="MNMPROF5","Reference capture marker");
+    const auto nonce=referenceFile.read(8);
+    check(nonce.size()==8 && qFromLittleEndian<quint64>(nonce.constData())==1324,"Reference capture nonce");
+    qunsetenv("MNM_RESIDENT_CAPTURE_MAX_WORLDS");
     ResidentProfileCapture capture(root+"/sources-v4.bin",256ull*1024*1024,true);
     QJsonArray expected;quint64 chunks=0,decoded=0;
     auto append=[&](unsigned generation,bool chunk){

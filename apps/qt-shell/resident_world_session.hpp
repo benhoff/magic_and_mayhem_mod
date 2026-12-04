@@ -59,6 +59,9 @@ private:
     struct ReportSnapshot {QString path;QByteArray bytes;};
     std::future<void> reportWork_;
     std::optional<ReportSnapshot> latestReport_;
+    void finishCapture();
+    QString referenceCatalogPath_,referenceCatalogError_;
+    qint64 referenceCatalogBytes_=0;
     void serviceReport();
     void queueReport(const QString&);
     void launchReport(ReportSnapshot);

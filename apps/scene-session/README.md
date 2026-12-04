@@ -589,6 +589,43 @@ Compare against the same launcher with `MNM_NATIVE_TERRAIN_DRAW_BYPASS=0`.
 The option ships disabled while the hardware performance and live parity
 gates are evaluated.
 
+#### Record the resident reference route
+
+Use the normal resident launcher with stage profiling, source chunks and
+reference recording enabled. Leave `MNM_LIVE_TERRAIN_QUEUE=0` for the
+shipping one-way cell route. Run each arm with its own output file.
+Select the splice with `MNM_NATIVE_TERRAIN_DRAW_BYPASS=1` in the candidate
+and use `0` in the control.
+
+```sh
+MNM_LIVE_TERRAIN_QUEUE=0 \
+MNM_RESIDENT_STAGE_PROFILE=1 \
+MNM_RESIDENT_PROFILE_CAPTURE="$PWD/working/reference-worlds.bin" \
+MNM_RESIDENT_CAPTURE_SOURCE_CHUNKS=1 \
+MNM_RESIDENT_CAPTURE_MAX_WORLDS=128 \
+MNM_RESIDENT_CAPTURE_REFERENCES=1 \
+  ./run-native.sh --world-delivery independent
+```
+
+The `MNMPROF5` tape keeps the original cell, creature and effect references.
+After normal Quit, the renderer publishes a nonce-paired `.refs` file with the
+immutable terrain entries, body frame directory and published palettes. The
+resident report records catalog publication and errors. The tape retains source
+chunks through the final captured World until the next World begins. The mode
+requires a limit of 1–256 Worlds and bounds the tape to 64 MiB stored and
+512 MiB decoded. The standalone capture modes keep their existing behavior.
+
+Build the optional `mnm-replay-resident-references` target in the Qt build.
+Run it with the tape path and the matching installed asset root on hardware
+OpenGL. It checks the pairing, resolves the original references and emits
+ordered input and GPU image digests for the resident World surface and later
+source chunks that write to it. These checkpoints cover the resident canvas.
+For the composed HUD, also set the existing
+`MNM_ACCEPTANCE_CAPTURE_DIRECTORY` and `MNM_ACCEPTANCE_CAPTURE_ID` variables.
+In this mode the acceptance viewport records one GPU image digest per
+captured generation, and the export log identifies its sealed World.
+Keep this instrumentation disabled during timing trials.
+
 #### Use a ready terrain plan on the one-way route
 
 ```sh
