@@ -216259,6 +216259,53 @@
         "integration": "live_observation",
         "replacement": "none"
       }
+    },
+    {
+      "id": "NP.actor-world-repeatability",
+      "title": "Actor-heavy resident World repeatability control",
+      "kind": "native_policy",
+      "subsystem": "native_rendering",
+      "confidence": "high_within_scope",
+      "scope": "Two independent shipping terrain restores from the original Forest guard checkpoint on Apple M1 OpenGL. Match advancing view-zero World observations by engine tick, mixed queue and equal-depth tie fingerprints, ordered draw inputs, and GPU replay image. The recorded result establishes whether this bounded scene repeats.",
+      "original": [],
+      "implementation": [
+        "tools/qualify-actor-world.py"
+      ],
+      "tests": [
+        "tests/stage-actor-world-fixture.py",
+        "tools/qualify-actor-world.py"
+      ],
+      "validation_dependencies": [
+        "apps/qt-shell/campaign_storage_test.cpp",
+        "apps/qt-shell/resident_profile_capture.cpp",
+        "apps/qt-shell/resident_world_session.cpp",
+        "protocols/include/mnm/world_terrain_queue_shadow_v1.h",
+        "runtime/engine-cadence/observer.c",
+        "runtime/terrain-handoff/world_queue_profile.h",
+        "tests/test-live-terrain-session.py",
+        "tools/engine_cadence.py",
+        "tools/replay-resident-references.cpp",
+        "tools/run-native-game.py"
+      ],
+      "documents": [
+        "apps/scene-session/README.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "evidence": [
+        "WTR2.actor-world-repeatability-m1-20261204"
+      ],
+      "remaining_gaps": [
+        "This fixture uses a guarded ground roster. Mobile actors, flyers, combat and transient effects require distinct shared windows.",
+        "The profile fingerprints selected queue lanes. Culled rows, picks, post-consumer writes and source order after the World import have separate proofs.",
+        "Current qualification and any hardware timing apply only to the recorded arms. The SceneSession default remains governed by separate live acceptance."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -216270,14 +216317,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-85f9980549a4deb4664926602f30285b9889695a4035827a0f05b706e4021ad3.json",
-    "sha256": "85f9980549a4deb4664926602f30285b9889695a4035827a0f05b706e4021ad3"
+    "path": "research/runtime/coverage/evidence-dependencies-d893dbd998efb8f4eecf5ab28e9c4e1d42c9aeb2526fe9f7d703acbaf8d282c6.json",
+    "sha256": "d893dbd998efb8f4eecf5ab28e9c4e1d42c9aeb2526fe9f7d703acbaf8d282c6"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-90e51b3f6ad428d2b57017a51d075a7518c3b229316dfcce70f85d35ed1327e6.json",
-    "sha256": "90e51b3f6ad428d2b57017a51d075a7518c3b229316dfcce70f85d35ed1327e6"
+    "path": "research/runtime/coverage/source-index-ff3278a48a2ba2eec85c07adfeda0e1c672278cee42a5db89727e72105e0073e.json",
+    "sha256": "ff3278a48a2ba2eec85c07adfeda0e1c672278cee42a5db89727e72105e0073e"
   },
   "dispatch_tables": [
     {
@@ -514581,6 +514628,33 @@
       ]
     },
     {
+      "id": "WTR2.actor-world-repeatability-m1-20261204",
+      "kind": "live_observation",
+      "record": "research/runtime/actor-world-repeatability-m1-20261204.json",
+      "scope": "Two independent shipping terrain restores from the original Forest guard checkpoint on Apple M1 OpenGL. Match advancing view-zero World observations by engine tick, mixed queue and equal-depth tie fingerprints, ordered draw inputs, and GPU replay image. The recorded result establishes whether this bounded scene repeats.",
+      "sha256": "21eb177c608cd4b2413669198c49238c7ff4fdd8c199833923b1ef30a089a4da",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_manifest_verified",
+          "equals": true
+        },
+        {
+          "pointer": "/qualification/qualified",
+          "equals": false
+        }
+      ]
+    },
+    {
       "id": "NPCP.native-mixed-group-20261204",
       "record": "research/runtime/native-mixed-group-20261204.json",
       "sha256": "1e24e27819a16c03886bad04c677a9209986e5f9753cfb133b57ea2742bd1c5f",
@@ -548983,6 +549057,23 @@
       "tests": [
         "tests/campaign-source-capture-test.cpp",
         "tests/world-continuous-channel-test.cpp",
+        "tools/replay-resident-references.cpp",
+        "tools/run-native-game.py"
+      ]
+    },
+    {
+      "id": "SCENE.actor-world-repeatability-m1-20261204",
+      "scope": "Two independent shipping terrain restores from the original Forest guard checkpoint on Apple M1 OpenGL. Match advancing view-zero World observations by engine tick, mixed queue and equal-depth tie fingerprints, ordered draw inputs, and GPU replay image. The recorded result establishes whether this bounded scene repeats.",
+      "level": "live_observation",
+      "behaviors": [
+        "NP.actor-world-repeatability"
+      ],
+      "evidence": [
+        "WTR2.actor-world-repeatability-m1-20261204"
+      ],
+      "tests": [
+        "tests/stage-actor-world-fixture.py",
+        "tools/qualify-actor-world.py",
         "tools/replay-resident-references.cpp",
         "tools/run-native-game.py"
       ]

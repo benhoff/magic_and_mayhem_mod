@@ -626,6 +626,39 @@ In this mode the acceptance viewport records one GPU image digest per
 captured generation, and the export log identifies its sealed World.
 Keep this instrumentation disabled during timing trials.
 
+#### Qualify an actor-heavy World for a paired hardware run
+
+The Forest guard fixture uses the existing 22 creature placement markers.
+The five flyer placements use ground bodies, and the original script deploys
+the roster as guarded Wandering creatures. Stage it only in a private copy
+of the installed game. The helper checks the script and event file preimages.
+
+```sh
+PYTHONPATH=tools python3 -B tests/stage-actor-world-fixture.py working/actor-world/actor-game
+```
+
+Use the original writer to make a checkpoint, then restore the same save
+and sidecars in two independent shipping launches. Collect the view-zero
+queue profile, advancing update and pacer trace, and resident reference
+capture. Replay each capture on Apple M1 OpenGL. Keep the hover coordinate
+fixed across launches when collecting composed viewport hashes.
+
+`tools/qualify-actor-world.py` reads the compact launch database
+(`arm(arm, payload, sha256)`) and the adjacent `ARM/replay.json` files.
+It joins ordered World generations to view-zero queue rows and advancing
+engine ticks. A matching window requires the same restored checkpoint,
+World and row metadata, mixed order fingerprint, ordered draw digest, and
+GPU image digest. The default actor pilot requires 60 consecutive matches,
+at least 20 nonterrain rows per update, and a mixed terrain/nonterrain
+equal-depth tie in the window. Pass `--splice` to compare a qualified
+shipping capture with a splice capture. Measure performance in separate
+capture-off runs using the qualified window.
+
+The first two independent Forest guard restores on Apple M1 OpenGL
+shared 47 advancing ticks and yielded zero exact matches. Both retired
+normally. The terrain splice remains opt-in. [Forest guard results and
+limits](../../research/runtime/actor-world-repeatability-m1-20261204.json)
+
 #### Use a ready terrain plan on the one-way route
 
 ```sh
