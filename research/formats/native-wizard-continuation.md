@@ -132,3 +132,21 @@ their entries on the shared driver.
 
 The grouped mode writes version 24 and refuses downconversion. Earlier
 versions keep their original singleton and summon admission policies.
+
+## Automatic mixed source graph in CMD1v25
+
+Version 25 permits the existing owner source graph and wizard records to
+appear together. It retains the version 24 field layout. The owner source
+graph owns the driver clock, current visit, queues, proposal scratch and
+shared serial sequence. Its wizard leaves participate in root traversal.
+Wizard spell plans stay in their controller records and ordinary kind 6
+tasks bind to graph roots through the recipient table. The optional mixed
+wizard record identifies the shared task policy and keeps its old driver
+and pending roots empty. The separate summon registry also stays empty.
+
+The World uses the existing summon generation table. Each living admitted
+ordinary creature enters the graph as an independent leaf. A merge can
+bind one task to their shared root and retire the previous bindings and
+execution entries. The decoder checks the combined roster, root ownership,
+task serial uniqueness across the two families and absence of a second
+driver. Writing or reading a combined graph under versions 1–24 is refused.

@@ -1,5 +1,6 @@
 #include "../apps/command-session/native_geometry.hpp"
 #include "../apps/command-session/native_owner_planner.hpp"
+#include "../apps/command-session/native_owner_sources.hpp"
 #include "../apps/command-session/native_regional.hpp"
 #include "../apps/native-encounter/encounter.hpp"
 #include "../apps/native-encounter/wizards.hpp"
@@ -525,6 +526,168 @@ int mixedGroupLifecycle(const std::filesystem::path &install) {
             << ",\"resume_ticks\":" << continuedTicks << "}\n";
   return success ? 0 : 1;
 }
+
+int automaticMixedLifecycle(const std::filesystem::path &install,
+                            const std::filesystem::path &checkpointPath) {
+  auto profile = en::decodeInputs(en::loadInputs(install, {0, 0, 32, 32}, 10));
+  constexpr unsigned seed = 42, summon = 6, allocation = 8;
+  en::enableRegionalNavigation(profile);
+  en::enableOwnerPlanner(profile, install / "AI/Brain.dat", seed);
+  cs::prepareNativeMixedAutomaticSources(profile.initial);
+  profile.initial.native.wizards->planningAllocation = allocation;
+  auto check = [](bool condition, const char *message) {
+    if (!condition)
+      throw std::runtime_error(message);
+  };
+  const auto &initial = *profile.initial.native.ownerSources;
+  for (unsigned slot : {1u, 2u}) {
+    const auto leaf = initial.storage.sources.roots.at(slot)[0];
+    check(leaf && !initial.storage.sources.graph.at(*leaf).parent,
+          "automatic mixed encounter must start with independent sources");
+  }
+  auto encoded = cs::encode(profile.initial);
+  check(!initial.storage.sources.roots.at(summon)[0] && encoded.at(4) == 25,
+        "automatic mixed initial state differs");
+  auto reject = [&](auto operation) {
+    try {
+      operation();
+    } catch (const std::invalid_argument &) {
+      return;
+    }
+    check(false, "legacy continuation accepted an automatic mixed graph");
+  };
+  reject([&] { (void)cs::encode(profile.initial, 24); });
+  encoded.at(4) = 24;
+  reject([&] { (void)cs::decode(encoded); });
+
+  unsigned executedTick = 0;
+  std::vector<unsigned> executedMembers;
+  auto session = en::create(profile, seed, [&](const cs::NativeOwnerTaskExecution &visit) {
+    if (visit.owner == 0 && visit.members.size() >= 2 &&
+        std::find(visit.members.begin(), visit.members.end(), summon) != visit.members.end()) {
+      executedTick = unsigned(visit.tick);
+      executedMembers = visit.members;
+    }
+  });
+  auto coldProfile = en::decodeInputs(profile.bytes);
+  coldProfile.initial.native.wizards->planningAllocation = allocation;
+  std::optional<game::CreatureRuleSession> resumed;
+  struct PendingMerge {
+    unsigned left, right, leftTask, rightTask, retirements;
+    game::Bytes snapshot;
+  };
+  std::optional<PendingMerge> pending;
+  std::vector<unsigned> retired;
+  unsigned born = 0, checkpoint = 0, merged = 0, installed = 0, task = 0,
+           resumeTicks = 0, previousMerges = 0;
+  for (unsigned tick = 1; tick <= 224; ++tick) {
+    session.step({});
+    const auto &state = session.world().state();
+    const auto c = cs::decode(state.systems);
+    const auto &s = *c.native.ownerSources;
+    const auto &wizard = *c.native.wizards;
+    check(s.driver->clock == int(tick) && !wizard.mixed->driver.clock,
+          "automatic mixed encounter ran more than one scheduler");
+    if (resumed) {
+      resumed->step({});
+      check(game::encodeSnapshot(resumed->world().state()) == game::encodeSnapshot(state),
+            "automatic mixed merge continuation diverged");
+      ++resumeTicks;
+    }
+    if (!born && wizard.usedSummonSlots[summon]) {
+      const auto leaf = s.storage.sources.roots.at(summon)[0];
+      check(leaf && !s.storage.sources.graph.at(*leaf).parent &&
+                wizard.summons && c.world.creatures.at(summon).ai.active,
+            "kind 15 birth did not enter as an independent source");
+      born = tick;
+    }
+    if (pending && s.merges > previousMerges && !merged)
+      for (const auto &row : s.planners) {
+        if (!row.planner || row.planner->owner != 0 || !row.planner->active ||
+            std::find(row.planner->members.begin(), row.planner->members.end(), summon) ==
+                row.planner->members.end())
+          continue;
+        const auto &storage = s.storage;
+        const auto recipient = storage.sources.information.at(row.source).recipient;
+        auto belongs = [&](unsigned root) {
+          return root == row.source || storage.sources.graph.at(root).parent == row.source;
+        };
+        if (!belongs(pending->left) || !belongs(pending->right))
+          continue;
+        check(recipient && storage.sources.recipientRoot.at(*recipient) == row.source,
+              "merged kind 6 source lost its task binding");
+        for (auto source : {pending->left, pending->right}) {
+          if (source == row.source)
+            continue;
+          check(!storage.sources.information.at(source).recipient &&
+                    std::find(storage.pendingRoots.begin(), storage.pendingRoots.end(), source) ==
+                        storage.pendingRoots.end(),
+                "obsolete source retained task or queue ownership");
+        }
+        const auto saved = game::decodeSnapshot(pending->snapshot);
+        if (!checkpointPath.empty())
+          game::writeSnapshot(checkpointPath, saved);
+        game::World world(0);
+        world.restore(saved);
+        resumed.emplace(std::move(world), en::runtime(coldProfile));
+        resumed->step({});
+        check(game::encodeSnapshot(resumed->world().state()) == game::encodeSnapshot(state),
+              "automatic mixed checkpoint diverged on the merge tick");
+
+        for (auto serial : {pending->leftTask, pending->rightTask}) {
+          const auto contains = [&](const auto &queue) {
+            return std::find(queue.begin(), queue.end(), serial) != queue.end();
+          };
+          check(serial && !contains(s.driver->execution) && !contains(s.lastExecutions) &&
+                    std::none_of(s.planners.begin(), s.planners.end(), [&](const auto &old) {
+                      return old.planner && old.planner->activeSerial == serial;
+                    }),
+                "automatic merge left obsolete installed or queued work");
+          retired.push_back(serial);
+        }
+        check(s.retirements >= pending->retirements + retired.size(),
+              "automatic merge did not retire both previous tasks");
+        checkpoint = tick - 1;
+        resumeTicks = 1;
+        merged = tick;
+        installed = row.planner->activeSerial;
+        break;
+      }
+    if (merged && executedTick == tick)
+      for (const auto &row : s.planners)
+        if (row.planner && row.planner->members == executedMembers &&
+            row.planner->active && row.planner->activeSerial == installed)
+          task = row.planner->activeSerial;
+    if (!merged && born && s.search && s.search->hasOther &&
+        s.search->decision.stage == 2 && s.search->scratch.owner == 0 &&
+        s.search->currentSerial && s.search->otherSerial &&
+        std::find(s.search->scratch.members.begin(), s.search->scratch.members.end(), summon) !=
+            s.search->scratch.members.end())
+      pending = PendingMerge{s.search->source, s.search->other,
+                             s.search->currentSerial, s.search->otherSerial,
+                             s.retirements, game::encodeSnapshot(state)};
+    else
+      pending.reset();
+    previousMerges = s.merges;
+    if (task)
+      break;
+  }
+  const bool success = born && checkpoint && merged > checkpoint && task && retired.size() == 2 &&
+                       resumeTicks >= merged - checkpoint;
+  std::cout << "{\"success\":" << (success ? "true" : "false")
+            << ",\"birth_tick\":" << born << ",\"merge_checkpoint\":" << checkpoint
+            << ",\"merge_tick\":" << merged << ",\"kind6_serial\":" << task
+            << ",\"kind6_execution_tick\":" << executedTick
+            << ",\"retired_serials\":[";
+  for (unsigned i = 0; i < retired.size(); ++i)
+    std::cout << (i ? "," : "") << retired[i];
+  std::cout << "],\"members\":[";
+  for (unsigned i = 0; i < executedMembers.size(); ++i)
+    std::cout << (i ? "," : "") << executedMembers[i];
+  std::cout << "],\"resumed_ticks\":" << resumeTicks
+            << ",\"merges\":" << previousMerges << "}\n";
+  return success ? 0 : 1;
+}
 } // namespace
 int main(int argc, char **argv) try {
   if (argc == 3 && std::string(argv[2]) == "--mixed-lifecycle")
@@ -533,6 +696,8 @@ int main(int argc, char **argv) try {
     return worldSourceLifecycle(argv[1]);
   if (argc == 3 && std::string(argv[2]) == "--mixed-group-lifecycle")
     return mixedGroupLifecycle(argv[1]);
+  if ((argc == 3 || argc == 4) && std::string(argv[2]) == "--automatic-mixed-lifecycle")
+    return automaticMixedLifecycle(argv[1], argc == 4 ? argv[3] : "");
   if (argc != 3) throw std::runtime_error("INSTALL NEW_OUTPUT");
   const std::filesystem::path output = argv[2];
   if (!std::filesystem::create_directories(output)) throw std::runtime_error("output exists");

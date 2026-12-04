@@ -36,6 +36,9 @@ SOURCES = (
     'reconstruction/creature-ai/owner_task_lifecycle.cpp',
     'reconstruction/creature-ai/owner_task_lifecycle.hpp',
     'reconstruction/creature-ai/owner_brain_driver.cpp', 'reconstruction/creature-ai/owner_brain_driver.hpp',
+    'reconstruction/creature-ai/source_controller.cpp', 'reconstruction/creature-ai/source_controller.hpp',
+    'reconstruction/creature-ai/source_decision.cpp', 'reconstruction/creature-ai/source_decision.hpp',
+    'reconstruction/creature-ai/source_lifecycle.cpp', 'reconstruction/creature-ai/source_lifecycle.hpp',
     'reconstruction/creature-ai/owner_campaign_summon.cpp', 'reconstruction/creature-ai/owner_campaign_summon.hpp',
     'apps/command-session/native_wizard_state.hpp', 'apps/command-session/native_owner_planner.hpp',
     'tests/native-wizard-encounter-test.cpp', 'tests/native-owner-skirmish-test.cpp',
@@ -103,6 +106,17 @@ def main():
             and group['joined_at'] <= group['group_task_installed_at'] < group['death_tick']
             and group['first_group_task'] == group['task_at_death'] == group['continuing_group_task']
             and group['resume_ticks'] >= group['death_tick'] - group['pending_checkpoint'])
+        automatic_pending = out / 'automatic-pending.snapshot'
+        automatic = json.loads(run('automatic_mixed_lifecycle', build / 'native-wizard-encounter-test',
+                                   install, '--automatic-mixed-lifecycle', automatic_pending))
+        report['automatic_mixed_lifecycle'] = automatic
+        report['automatic_merge_to_kind6'] = (
+            automatic['success'] and 6 in automatic['members'] and len(automatic['members']) >= 2
+            and len(set(automatic['retired_serials'])) == 2
+            and automatic['kind6_serial'] > max(automatic['retired_serials'])
+            and automatic['birth_tick'] < automatic['merge_checkpoint'] < automatic['merge_tick']
+            <= automatic['kind6_execution_tick']
+            and automatic['resumed_ticks'] == automatic['kind6_execution_tick'] - automatic['merge_checkpoint'])
         report['birth_to_kind6_movement'] = (
             lifecycle['success'] and lifecycle['v21_restore']
             and lifecycle['summon_serial'] != lifecycle['summoned_kind6_serial']
@@ -141,16 +155,31 @@ def main():
             and original_run['owner_planner']['shared_scheduler']
             and original_run['owner_planner']['kind6_active']
             and original_run['owner_planner']['group_members'] == [1, 2, 6])
+        automatic_start = (cli, 'run-combined-auto-planner', install, 0, 0, 32, 32, 42)
+        automatic_halfway = out / 'automatic-halfway.snapshot'
+        automatic_resumed = out / 'automatic-resumed.snapshot'
+        automatic_full = out / 'automatic-continuous.snapshot'
+        run('automatic_halfway', *automatic_start, 48, automatic_halfway)
+        after_restore = json.loads(run('automatic_resumed', cli, 'resume',
+                                       automatic_halfway, 32, automatic_resumed))
+        original_run = json.loads(run('automatic_continuous', *automatic_start, 80, automatic_full))
+        report['automatic_continuous_equals_resumed'] = (
+            original_run == after_restore and automatic_resumed.read_bytes() == automatic_full.read_bytes()
+            and original_run['owner_planner']['shared_scheduler']
+            and original_run['wizard']['summons'] > 0 and original_run['source_merges'] > 0
+            and any(s['kind6_serial'] and len(s['members']) > 1 for s in original_run['ordinary_sources']))
         report['original_unchanged'] = run('original_after', original, 'verify') == before
         report['sources_stable'] = fingerprints(sources) == sources
         report['success'] = all(report[key] for key in ('continuous_equals_resumed', 'birth_to_kind6_movement',
             'world_source_reuse', 'shared_group_after_member_loss', 'grouped_continuous_equals_resumed',
+            'automatic_merge_to_kind6', 'automatic_continuous_equals_resumed',
             'ordinary_task_and_spell_delivery', 'original_unchanged', 'sources_stable'))
         if report['success']:
             report['claims'] = declaration['claims']
             report['artifacts'] = {}
             for artifact in (cli, build / 'native-wizard-encounter-test',
-                             build / 'native-owner-skirmish-test', halfway, group_checkpoint):
+                             build / 'native-owner-skirmish-test', halfway, group_checkpoint,
+                             automatic_halfway, automatic_pending):
                 record = args.report.with_name(args.report.stem + '-' + artifact.stem + '.bin')
                 payload = artifact.read_bytes()
                 report['artifacts'][artifact.name] = dict(

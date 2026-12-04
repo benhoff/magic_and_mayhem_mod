@@ -215902,7 +215902,7 @@
       "subsystem": "native_simulation",
       "kind": "native_policy",
       "confidence": "high_within_scope",
-      "scope": "Opt-in installed 32x32 wizard encounter with an ordinary kind 6 singleton and the existing wizard policy on one native World tick. Seed 17 demonstrates kind 6 installation and movement alongside summon delivery and Magic Sphere impacts, including a byte-identical save at tick 128 and resume to tick 160. The shared scheduler additionally supports a native kind 15 birth as a kind 6 source. World-owned summon slots support planned death cleanup and independently identified reuse in the bounded encounter. One opt-in native mixed group shares planning and execution with wizard sources and supports a matching-owner summon and leader loss.",
+      "scope": "Opt-in installed 32x32 wizard encounter with an ordinary kind 6 singleton and the existing wizard policy on one native World tick. Seed 17 demonstrates kind 6 installation and movement alongside summon delivery and Magic Sphere impacts, including a byte-identical save at tick 128 and resume to tick 160. The shared scheduler additionally supports a native kind 15 birth as a kind 6 source. World-owned summon slots support planned death cleanup and independently identified reuse in the bounded encounter. One opt-in native mixed group shares planning and execution with wizard sources and supports a matching-owner summon and leader loss. The opt-in automatic mixed graph starts ordinary sources separately and admits a kind 15 birth to the recovered same-owner merge evaluator. The shared graph owns kind 6 task bindings and the sole driver in CMD1v25.",
       "original": [],
       "documents": [
         "research/runtime/owner-task6-composed-loop.md",
@@ -215918,7 +215918,9 @@
         "apps/command-session/native_regional_danger.cpp",
         "apps/command-session/native_wizard_state.cpp",
         "reconstruction/creature-ai/owner_group_task.cpp",
-        "reconstruction/creature-ai/owner_group_task.hpp"
+        "reconstruction/creature-ai/owner_group_task.hpp",
+        "apps/command-session/native_owner_sources.cpp",
+        "apps/command-session/native_owner_sources.hpp"
       ],
       "tests": [
         "tools/test-combined-planner.py",
@@ -215934,7 +215936,15 @@
         "apps/command-session/codec.cpp",
         "reconstruction/creature-ai/owner_task_probe.cpp",
         "reconstruction/creature-ai/owner_planner.cpp",
-        "reconstruction/creature-ai/owner_task_lifecycle.cpp"
+        "reconstruction/creature-ai/owner_task_lifecycle.cpp",
+        "reconstruction/creature-ai/owner_brain_driver.cpp",
+        "reconstruction/creature-ai/owner_brain_driver.hpp",
+        "reconstruction/creature-ai/source_controller.cpp",
+        "reconstruction/creature-ai/source_controller.hpp",
+        "reconstruction/creature-ai/source_decision.cpp",
+        "reconstruction/creature-ai/source_decision.hpp",
+        "reconstruction/creature-ai/source_lifecycle.cpp",
+        "reconstruction/creature-ai/source_lifecycle.hpp"
       ],
       "evidence": [
         "NPCP.combined-native-20261203",
@@ -215942,10 +215952,12 @@
         "NPCP.native-summon-kind6-source-20261203",
         "NPCP.native-world-planner-sources-20261204",
         "NPCP.native-mixed-group-20261204",
-        "NPCP.native-mixed-group-combined-20261204"
+        "NPCP.native-mixed-group-combined-20261204",
+        "NPCP.native-auto-mixed-20261204",
+        "NPCP.native-auto-mixed-combined-v2-20261204"
       ],
       "remaining_gaps": [
-        "Automatic campaign group formation and broader source graph coexistence, live No-CD selection and native wizard candidate equivalence remain open."
+        "The automatic native graph is bounded to the installed eight-slot encounter and three ordinary members per owner. Automatic splits, specialized queue admission, original summon placement and campaign selection equivalence, and live replacement remain open."
       ],
       "status": {
         "understanding": "scoped",
@@ -216079,7 +216091,7 @@
       "subsystem": "native_simulation",
       "kind": "native_policy",
       "confidence": "high_within_scope",
-      "scope": "One installed native combined encounter with an ordinary singleton and wizard sources on the recovered count-mode owner driver. A shared evaluator bank, serial allocation and task lifetimes join kind 6 movement and kind 15 birth and retirement. CMD1v21 preserves pending planning, execution and completed summon state through exact resume. Version 20 preserves separate scheduling. CMD1v22 additionally registers reserved AI summons as ordinary singleton sources, preserves their continuations and removes dead sources during driver cleanup. CMD1v23 makes the bounded World responsible for source registration and death cleanup and supports same-slot reuse with a new generation. The opt-in CMD1v24 profile admits a preplaced group and its matching-owner summon on the same driver, restarts partial work on membership changes and preserves the installed task for survivors.",
+      "scope": "One installed native combined encounter with an ordinary singleton and wizard sources on the recovered count-mode owner driver. A shared evaluator bank, serial allocation and task lifetimes join kind 6 movement and kind 15 birth and retirement. CMD1v21 preserves pending planning, execution and completed summon state through exact resume. Version 20 preserves separate scheduling. CMD1v22 additionally registers reserved AI summons as ordinary singleton sources, preserves their continuations and removes dead sources during driver cleanup. CMD1v23 makes the bounded World responsible for source registration and death cleanup and supports same-slot reuse with a new generation. The opt-in CMD1v24 profile admits a preplaced group and its matching-owner summon on the same driver, restarts partial work on membership changes and preserves the installed task for survivors. The opt-in automatic mixed graph starts ordinary sources separately and admits a kind 15 birth to the recovered same-owner merge evaluator. The shared graph owns kind 6 task bindings and the sole driver in CMD1v25.",
       "original": [],
       "documents": [
         "research/runtime/owner-task6-composed-loop.md",
@@ -216122,7 +216134,13 @@
         "apps/native-encounter/combat.cpp",
         "reconstruction/creature-ai/owner_group_task.cpp",
         "game/simulation/creature_rules_session.cpp",
-        "game/simulation/world.cpp"
+        "game/simulation/world.cpp",
+        "reconstruction/creature-ai/source_controller.cpp",
+        "reconstruction/creature-ai/source_controller.hpp",
+        "reconstruction/creature-ai/source_decision.cpp",
+        "reconstruction/creature-ai/source_decision.hpp",
+        "reconstruction/creature-ai/source_lifecycle.cpp",
+        "reconstruction/creature-ai/source_lifecycle.hpp"
       ],
       "evidence": [
         "NPCP.native-mixed-task-lifecycle-20261203",
@@ -216130,10 +216148,12 @@
         "NPCP.native-summon-kind6-source-20261203",
         "NPCP.native-world-planner-sources-20261204",
         "NPCP.native-mixed-group-20261204",
-        "NPCP.native-mixed-group-combined-20261204"
+        "NPCP.native-mixed-group-combined-20261204",
+        "NPCP.native-auto-mixed-20261204",
+        "NPCP.native-auto-mixed-combined-v2-20261204"
       ],
       "remaining_gaps": [
-        "Automatic campaign group formation and broader source graph coexistence, specialized queues, native summon placement equivalence and live replacement remain open. Grouping is bounded to one two-creature starting source with room for a matching-owner summon."
+        "The automatic native graph is bounded to the installed eight-slot encounter and three ordinary members per owner. Automatic splits, specialized queue admission, original summon placement and campaign selection equivalence, and live replacement remain open."
       ],
       "status": {
         "understanding": "scoped",
@@ -216321,14 +216341,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-adb299b4b3fc9adb048dcd782f4a7ce99d1d7da5c203cf3f9bd8b9383cbeff32.json",
-    "sha256": "adb299b4b3fc9adb048dcd782f4a7ce99d1d7da5c203cf3f9bd8b9383cbeff32"
+    "path": "research/runtime/coverage/evidence-dependencies-19a6011629f000af170bf959fb1f98e16fbc88c46445d02d0353df533b1f51cc.json",
+    "sha256": "19a6011629f000af170bf959fb1f98e16fbc88c46445d02d0353df533b1f51cc"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-bfa379920ae68b750438590bb7933760495e200e455302db837f59751574416b.json",
-    "sha256": "bfa379920ae68b750438590bb7933760495e200e455302db837f59751574416b"
+    "path": "research/runtime/coverage/source-index-bd2cb048afded6cb4cda18066d62637948fb83737e9bcbf0706e665bccebbbe4.json",
+    "sha256": "bd2cb048afded6cb4cda18066d62637948fb83737e9bcbf0706e665bccebbbe4"
   },
   "dispatch_tables": [
     {
@@ -514797,6 +514817,170 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "NPCP.native-auto-mixed-20261204",
+      "record": "research/runtime/native-auto-mixed-20261204.json",
+      "sha256": "56d6493fb9dbd363fa30497546f8f7347e8c687e69b852ded503bac9d35641f4",
+      "kind": "native_integration",
+      "scope": "Opt-in headless native 32x32 battle that starts with independent ordinary sources and adds the kind 15 birth as a new source. One count-mode driver evaluates a same-owner automatic merge, retires the obsolete task bindings and executes a shared kind 6 task. CMD1v25 restores the pending merge to byte-identical World snapshots. A separate public CLI split run and earlier native modes serve as controls.",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/automatic_merge_to_kind6",
+          "equals": true
+        },
+        {
+          "pointer": "/automatic_continuous_equals_resumed",
+          "equals": true
+        },
+        {
+          "pointer": "/continuous_equals_resumed",
+          "equals": true
+        },
+        {
+          "pointer": "/birth_to_kind6_movement",
+          "equals": true
+        },
+        {
+          "pointer": "/world_source_reuse",
+          "equals": true
+        },
+        {
+          "pointer": "/shared_group_after_member_loss",
+          "equals": true
+        },
+        {
+          "pointer": "/grouped_continuous_equals_resumed",
+          "equals": true
+        },
+        {
+          "pointer": "/ordinary_task_and_spell_delivery",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/automatic_mixed_lifecycle/birth_tick",
+          "equals": 2
+        },
+        {
+          "pointer": "/automatic_mixed_lifecycle/merge_checkpoint",
+          "equals": 14
+        },
+        {
+          "pointer": "/automatic_mixed_lifecycle/merge_tick",
+          "equals": 15
+        },
+        {
+          "pointer": "/automatic_mixed_lifecycle/kind6_serial",
+          "equals": 14
+        },
+        {
+          "pointer": "/automatic_mixed_lifecycle/kind6_execution_tick",
+          "equals": 16
+        },
+        {
+          "pointer": "/automatic_mixed_lifecycle/retired_serials",
+          "equals": [
+            13,
+            12
+          ]
+        },
+        {
+          "pointer": "/automatic_mixed_lifecycle/members",
+          "equals": [
+            6,
+            2,
+            1
+          ]
+        },
+        {
+          "pointer": "/automatic_mixed_lifecycle/resumed_ticks",
+          "equals": 2
+        }
+      ]
+    },
+    {
+      "id": "NPCP.native-auto-mixed-combined-v2-20261204",
+      "record": "research/runtime/native-auto-mixed-combined-v2-20261204.json",
+      "sha256": "5a0438b3dd1f752eae5982aba901fc436b959fcf13773afeb2b67e83fb377bd5",
+      "kind": "native_integration",
+      "scope": "Fresh exact combined-candidate execution with the independent renderer work present. Opt-in headless native 32x32 battle that starts with independent ordinary sources and adds the kind 15 birth as a new source. One count-mode driver evaluates a same-owner automatic merge, retires the obsolete task bindings and executes a shared kind 6 task. CMD1v25 restores the pending merge to byte-identical World snapshots. A separate public CLI split run and earlier native modes serve as controls.",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/automatic_merge_to_kind6",
+          "equals": true
+        },
+        {
+          "pointer": "/automatic_continuous_equals_resumed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/automatic_mixed_lifecycle/birth_tick",
+          "equals": 2
+        },
+        {
+          "pointer": "/automatic_mixed_lifecycle/merge_checkpoint",
+          "equals": 14
+        },
+        {
+          "pointer": "/automatic_mixed_lifecycle/merge_tick",
+          "equals": 15
+        },
+        {
+          "pointer": "/automatic_mixed_lifecycle/kind6_serial",
+          "equals": 14
+        },
+        {
+          "pointer": "/automatic_mixed_lifecycle/kind6_execution_tick",
+          "equals": 16
+        },
+        {
+          "pointer": "/automatic_mixed_lifecycle/retired_serials",
+          "equals": [
+            13,
+            12
+          ]
+        },
+        {
+          "pointer": "/automatic_mixed_lifecycle/members",
+          "equals": [
+            6,
+            2,
+            1
+          ]
+        },
+        {
+          "pointer": "/automatic_mixed_lifecycle/resumed_ticks",
+          "equals": 2
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -549125,6 +549309,24 @@
         "tools/test-combined-planner.py"
       ],
       "scope": "Opt-in headless native combined encounter with one preplaced two-member kind 6 source and wizard kind 15 on the same count-mode driver. The matching-owner summon joins as the third member and participates in the shared task execution with per-member path probes. Controlled leader death while planning is pending resets the candidate, removes the old root and preserves the installed serial for the surviving members. CMD1v24 reproduces that transition byte for byte from the pending checkpoint; the public grouped CLI reproduces its split run."
+    },
+    {
+      "id": "native-auto-mixed-20261204",
+      "level": "headless",
+      "behaviors": [
+        "NP.combined-owner-wizard-planners",
+        "NP.native-mixed-task-lifecycle"
+      ],
+      "evidence": [
+        "NPCP.native-auto-mixed-20261204",
+        "NPCP.native-auto-mixed-combined-v2-20261204"
+      ],
+      "tests": [
+        "tests/native-wizard-encounter-test.cpp",
+        "tests/native-owner-skirmish-test.cpp",
+        "tools/test-combined-planner.py"
+      ],
+      "scope": "Opt-in headless native 32x32 battle that starts with independent ordinary sources and adds the kind 15 birth as a new source. One count-mode driver evaluates a same-owner automatic merge, retires the obsolete task bindings and executes a shared kind 6 task. CMD1v25 restores the pending merge to byte-identical World snapshots. A separate public CLI split run and earlier native modes serve as controls."
     }
   ],
   "schema": 1,

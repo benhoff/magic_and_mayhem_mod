@@ -14,6 +14,7 @@ void validateNativeWizards(const Continuation &c) {
   const auto &summons = c.native.mixedSummonSources;
   const auto &generations = c.native.worldSummonGenerations;
   const auto &mixedBase = c.native.mixedGroupBase;
+  const auto &sources = c.native.ownerSources;
   need(!mixedBase || generations, "mixed group needs World summon membership");
   need(!generations || (summons && c.generations.size() <= generations->size()),
        "World summon pool requires the mixed source registry");
@@ -23,6 +24,10 @@ void validateNativeWizards(const Continuation &c) {
     return;
   const auto &s = *c.native.wizards;
   const auto n = c.world.creatures.size();
+  if (sources)
+    need(s.mixed && generations && summons && summons->empty() && !mixedBase &&
+             sources->automatic && sources->driver && c.native.ownerPlanner,
+         "mixed source graph requires a single ordinary and wizard scheduler");
   if (generations)
     for (unsigned slot = 0; slot < generations->size(); ++slot) {
       if (!(*generations)[slot])
@@ -37,7 +42,7 @@ void validateNativeWizards(const Continuation &c) {
        "native wizard host identity");
   if (c.native.ownerPlanner) {
     const auto &planner = *c.native.ownerPlanner;
-    need(!c.native.ownerSources && planner.actor < n &&
+    need(planner.actor < n &&
              c.world.creatures[planner.actor].ai.type == 17 &&
              c.world.creatures[planner.actor].ai.kind == 1,
          "combined owner planner requires an ordinary source");
@@ -66,7 +71,11 @@ void validateNativeWizards(const Continuation &c) {
     model::validateOwnerBrainDriver(s.mixed->driver);
     const auto &driver = s.mixed->driver;
     const auto &pending = s.mixed->pendingRoots;
-    need(driver.clock == int(s.tick) && (driver.phase == 0 || driver.phase == MNM_OWNER_QUEUE_ROOT) &&
+    if (sources)
+      need(!driver.clock && !driver.phase && driver.execution.empty() && pending.empty(),
+           "mixed source graph has a second scheduler");
+    else
+      need(driver.clock == int(s.tick) && (driver.phase == 0 || driver.phase == MNM_OWNER_QUEUE_ROOT) &&
              (!driver.current || (!pending.empty() && pending.back() == *driver.current)) &&
              pending.size() <= n &&
              std::set<unsigned>(pending.begin(), pending.end()).size() == pending.size(),
@@ -108,6 +117,8 @@ void validateNativeWizards(const Continuation &c) {
            p.z < c.world.dimensions.z;
   };
   std::set<unsigned> actors, serials;
+  const unsigned nextSerial = sources ? sources->nextSerial :
+      s.mixed ? c.native.ownerPlanner->nextSerial : s.nextSerial;
   for (const auto &v : s.controllers) {
     need(v.actor < n && actors.insert(v.actor).second &&
              c.world.creatures[v.actor].ai.type == 0 &&
@@ -133,7 +144,7 @@ void validateNativeWizards(const Continuation &c) {
            "native wizard plan admission");
       if (active)
         need(p->serial &&
-                 p->serial < (s.mixed ? c.native.ownerPlanner->nextSerial : s.nextSerial) &&
+                 p->serial < nextSerial &&
                  (!s.mixed || p->serial != c.native.ownerPlanner->activeSerial) &&
                  serials.insert(p->serial).second && p->started <= s.tick &&
                  p->expires <= INT32_MAX && p->expires >= p->started && p->expires - p->started <= 1000000,
@@ -180,7 +191,7 @@ void validateNativeWizards(const Continuation &c) {
         const auto &a = c.world.creatures[slot].ai;
         if (generations && (*generations)[slot] && a.active && a.health)
           need(s.usedSummonSlots[slot], "live World summon needs a birth");
-        if (s.usedSummonSlots[slot] && a.active && a.health &&
+        if (!sources && s.usedSummonSlots[slot] && a.active && a.health &&
             a.owner >= 0 && a.owner < 8 && !c.world.human[a.owner])
           need(grouped(slot) || actors.count(slot), "mixed summon without planner source");
       }
@@ -190,6 +201,11 @@ void validateNativeWizards(const Continuation &c) {
                (!mixedBase || source != primary.actor || !primary.members.empty()),
            "mixed planner pending source identity");
   }
+  if (sources)
+    for (const auto &row : sources->planners)
+      if (row.planner && row.planner->activeSerial)
+        need(serials.insert(row.planner->activeSerial).second,
+             "mixed source graph task serial collision");
   for (const auto &e : s.effects)
     if (e.active) {
       need(e.generation && (e.spell == 41 || e.spell == 73),
