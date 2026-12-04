@@ -149,8 +149,8 @@ def mode(environment):
     if queue in ASSEMBLED_QUEUES and environment.get(ASSEMBLED) != '1':
         raise ValueError(f'{WORLD_QUEUE}={queue} requires {ASSEMBLED}=1')
     draw_bypass = environment.get(DRAW_BYPASS, '0')
-    if draw_bypass not in ('0', '1') or (draw_bypass == '1' and queue not in FORWARD_QUEUES and environment.get(READY_PLAN) != '1'):
-        raise ValueError(f'{DRAW_BYPASS} requires {WORLD_QUEUE}=auto-forward or auto-ready, or {READY_PLAN}=1')
+    if draw_bypass not in ('0', '1'):
+        raise ValueError(f'{DRAW_BYPASS} must be 0 or 1')
     profile = environment.get(QUEUE_PROFILE, '0')
     if profile not in ('0', '1') or (profile == '1' and (value != 'auto' or queue in ('shadow', 'sort'))):
         raise ValueError(f'{QUEUE_PROFILE} requires automatic terrain handoff and an automatic or disabled queue')
@@ -186,7 +186,11 @@ def plan_options(environment, resident_world):
         raise ValueError(f'{PLAN_WAIT} must be traversal or insertion')
     if wait == 'insertion' and (reference != 'cache' or not options[2] or requested_bypass):
         raise ValueError(f'{PLAN_WAIT}=insertion requires automatic direct terrain with a cached plan')
-    ready_plan_options(environment, one_way_options(environment, options[2]))
+    one_way = one_way_options(environment, options[2])
+    ready_plan_options(environment, one_way)
+    if environment.get(DRAW_BYPASS) == '1' and not (
+            one_way or environment.get(WORLD_QUEUE, '0') in FORWARD_QUEUES):
+        raise ValueError(f'{DRAW_BYPASS} requires one-way terrain or {WORLD_QUEUE}=auto-forward or auto-ready')
     return options
 
 

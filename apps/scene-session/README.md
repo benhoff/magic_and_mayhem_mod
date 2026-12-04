@@ -570,6 +570,25 @@ traversal, plan pickup, original sort and visibility. The cadence trace
 supplies the full World and pacer boundaries.
 [Reply and commit contract](../../research/formats/world-terrain-queue-v1.md#reuse-a-ready-mixed-order)
 
+#### Bypass the ordinary raster call on shipping one-way terrain
+
+```sh
+MNM_NATIVE_TERRAIN_DRAW_BYPASS=1 ./run-native.sh --world-delivery independent
+```
+
+The pinned ordinary terrain call can use a prepared one-way source. The
+splice checks the current World owner and row, frame bytes, live palette,
+clip and raster workspace. It publishes the cell placement at the same point
+in the command stream and commits the recovered caller state. A refusal
+returns to the existing call. Cold sources continue through the shipping
+source-miss path.
+
+The resident report counts the spliced placements in
+`native_terrain_bypassed_draws` and includes them in the one-way total.
+Compare against the same launcher with `MNM_NATIVE_TERRAIN_DRAW_BYPASS=0`.
+The option ships disabled while the hardware performance and live parity
+gates are evaluated.
+
 #### Use a ready terrain plan on the one-way route
 
 ```sh

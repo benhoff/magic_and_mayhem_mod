@@ -235,7 +235,7 @@ static int terrain_placement_emit(u32 r[24],const u32 plan[4],u32 thread,int ref
     return 1;
 }
 
-static int terrain_cell_placement_emit(u32 r[24],const u32 cell[4],u32 handle,u32 thread) {
+static int terrain_cell_placement_emit(u32 r[24],const u32 cell[4],u32 handle,u32 thread,int direct) {
     if (r[15]!=2 || r[21] || (u32)(i32)(short)r[16]!=r[16] ||
         !r[3] || !r[5] || r[5]>2048 || !r[6] || r[6]>2048 || r[7]<r[5] || r[7]>4096 ||
         r[10]>=r[12] || r[12]>r[5] || r[11]>=r[13] || r[13]>r[6]) return 0;
@@ -255,7 +255,8 @@ static int terrain_cell_placement_emit(u32 r[24],const u32 cell[4],u32 handle,u3
         if (!continuous_write(context,sizeof context)) return 0;
         copy(terrain_cell_context,context,sizeof context);
     }
-    const u32 placement[]={MNM_TA_PLACEMENT_BYTES,sequence+1,MNM_TA_PLACEMENT,handle,cell[1]};
+    const u32 kind=direct?MNM_TA_BYPASSED_PLACEMENT:MNM_TA_PLACEMENT;
+    const u32 placement[]={MNM_TA_PLACEMENT_BYTES,sequence+1,kind,handle,cell[1]};
     if (!continuous_write(placement,sizeof placement)) {fail(42,16);ExitProcess(95);}
     r[1]=++sequence;
     r[18]=r[19]+r[20];
@@ -277,6 +278,10 @@ static int terrain_reference_emit(struct TerrainStyle* style,const struct Frame*
     else if (terrain_native_source)
         entry=terrain_native_source(thread,terrain_queue,regs[1],f->args[0],
             continuous_nonce_low,continuous_nonce_high,style_key,&handle);
+    /* Plan-backed sessions keep the existing plan-splice admission. The
+     * shipping catalog supplies a cell and projection instead of a rank. */
+    if (direct && (!entry || !get(entry+MNM_TS_PREPARED_ROWS) ||
+        (terrain_native_rank?!placement[0]:placement[0] || !placement[2]))) return 0;
     const u8 *canonical=0,*prepared_runs=0;
     u32 size=0,crc=0;
     if (entry) {
@@ -290,7 +295,7 @@ static int terrain_reference_emit(struct TerrainStyle* style,const struct Frame*
             prepared_runs=canonical+size+MNM_TS_PALETTE;
         }
     }
-    if (direct && (!canonical || !prepared_runs || !placement[0])) return 0;
+    if (direct && !canonical) return 0;
     int refreshed=0;
     if (!canonical && !black && !clipped && f->args[4]==3 && terrain_native_source_v2) {
         u32 candidate_handle=0, candidate_placement[4]={0};
@@ -344,7 +349,7 @@ static int terrain_reference_emit(struct TerrainStyle* style,const struct Frame*
     while (__sync_lock_test_and_set(&continuous_emit_lock,1)) {}
     int emitted=handle && prepared_runs &&
         (placement[0]?terrain_placement_emit(r,placement,thread,refreshed,direct):
-         placement[2]?terrain_cell_placement_emit(r,placement,handle,thread):0);
+         placement[2]?terrain_cell_placement_emit(r,placement,handle,thread,direct):0);
     if (!emitted && !direct) {
         const u32 definition=handle?terrain_definition(style,handle,crc,size):source->sequence;
         emitted=definition && continuous_append_raster_reference(r,definition,size+MNM_TS_PALETTE,thread);
@@ -387,7 +392,7 @@ static int terrain_draw_bypass_install(void) {
 int terrain_draw_bypass_observe(u32* registers,u8* fx) {
     if (!enabled || stopped || !raster_world_open || !batch_guard_open ||
         bypass_completed>=MNM_WORLD_RASTER_MAX || !terrain_native_source_v2 ||
-        !terrain_native_rank || producer_trace_mode || caller_state_file || queue_probe_mode ||
+        !terrain_native_row || producer_trace_mode || caller_state_file || queue_probe_mode ||
         pal_file || get((void*)0x689b7c)!=hooks[16].address)
         return 0;
     const u32 error=GetLastError();

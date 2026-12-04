@@ -216126,6 +216126,64 @@
         "integration": "headless",
         "replacement": "none"
       }
+    },
+    {
+      "id": "NP.world-terrain-one-way-cell-splice",
+      "title": "Guarded ordinary raster splice on shipping one-way cells",
+      "kind": "native_policy",
+      "subsystem": "native_rendering",
+      "confidence": "high_within_scope",
+      "scope": "Opt-in ordinary terrain raster splice on the shipping one-way cell route. Preserve original queue ownership and the resident World import. Compare both launch orders under default guarded pacing on Apple M1 OpenGL.",
+      "documents": [
+        "apps/scene-session/README.md",
+        "research/formats/world-terrain-queue-v1.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "original": [],
+      "implementation": [
+        "compat/legacy/canvas_producers.cpp",
+        "protocols/include/mnm/world_terrain_assets_v1.h",
+        "runtime/scene/world_terrain_reference.h",
+        "tools/live_terrain_handoff.py"
+      ],
+      "tests": [
+        "tests/test-native-player-launcher.py",
+        "tests/world-continuous-channel-test.cpp"
+      ],
+      "validation_dependencies": [
+        "apps/qt-shell/resident_world_session.cpp",
+        "compat/legacy/world_continuous.cpp",
+        "runtime/scene/canvas_producers.c",
+        "compat/legacy/world_rolling_session.cpp",
+        "runtime/engine-cadence/observer.c",
+        "runtime/render/pacer_yield.h",
+        "runtime/scene/canvas_producers.S",
+        "runtime/scene/world_raster_batch.c",
+        "runtime/terrain-handoff/world_plan.h",
+        "runtime/terrain-handoff/world_terrain_assets.h",
+        "tests/live-terrain-edit-driver.c",
+        "tests/test-native-terrain-default.py",
+        "tools/engine_cadence.py",
+        "tools/menu-game-runner.py",
+        "tools/run-native-game.py",
+        "tools/run-native-owned.py"
+      ],
+      "evidence": [
+        "WTR2.one-way-cell-splice-m1-20261203"
+      ],
+      "remaining_gaps": [
+        "PE32 owns traversal, row construction, sorting, visibility, ground picking and draw-side caller state.",
+        "Actor timing credit requires an exact mixed workload witness, including order and equal-depth ties.",
+        "The focused GPU fixture compares exact World and post-HUD pixels on independent surfaces. The existing resident wire recorder disables native terrain references. Independent live viewport captures are aligned by UI action without an exact GPU input witness.",
+        "Original No-CD terrain row, raster and dispatch mappings are shared with NP.world-terrain-one-way-delivery, RS.world-cell-terrain-production and RS.world-dispatch-routing."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -216137,14 +216195,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-e9a17f278e9655611d0f7abad47308365def5d3763b8a1036081e609ea3b1f46.json",
-    "sha256": "e9a17f278e9655611d0f7abad47308365def5d3763b8a1036081e609ea3b1f46"
+    "path": "research/runtime/coverage/evidence-dependencies-9767e1a77a560c994f38cf56b19fb2de609892493fc2302ecc7413b67217e30f.json",
+    "sha256": "9767e1a77a560c994f38cf56b19fb2de609892493fc2302ecc7413b67217e30f"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-4d7966fac6f54c65ce52f857e0d241ff7aaaa05040bc6ab3d0723290abb085d5.json",
-    "sha256": "4d7966fac6f54c65ce52f857e0d241ff7aaaa05040bc6ab3d0723290abb085d5"
+    "path": "research/runtime/coverage/source-index-5302026f54ab16ba1a18d9a9c279d777a2780c3577c27a4073b2ad30d1c4f31a.json",
+    "sha256": "5302026f54ab16ba1a18d9a9c279d777a2780c3577c27a4073b2ad30d1c4f31a"
   },
   "dispatch_tables": [
     {
@@ -514333,6 +514391,25 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "WTR2.one-way-cell-splice-m1-20261203",
+      "kind": "live_observation",
+      "record": "research/runtime/one-way-cell-splice-m1-20261203.json",
+      "scope": "Opt-in ordinary terrain raster splice on the shipping one-way cell route. Preserve original queue ownership and the resident World import. Compare both launch orders under default guarded pacing on Apple M1 OpenGL.",
+      "sha256": "77bac31abac16e9c743a25e5dfb56e4bfb7d4e8c9952fc07dcef4f126fe5aab9",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -548574,6 +548651,24 @@
         "tools/test-combined-planner.py"
       ],
       "scope": "The installed native combined encounter registers a kind 15 AI summon at birth as an ordinary singleton on the shared count-mode owner driver. Seed 42 follows one reserved actor through registration, kind 6 installation, an issued order and movement under the same serial. CMD1v22 resumes byte for byte from birth through movement. Versions 20 and 21 preserve their prior source schedules."
+    },
+    {
+      "id": "SCENE.one-way-cell-splice-m1-20261203",
+      "scope": "Opt-in ordinary terrain raster splice on the shipping one-way cell route. Preserve original queue ownership and the resident World import. Compare both launch orders under default guarded pacing on Apple M1 OpenGL.",
+      "level": "live_observation",
+      "behaviors": [
+        "NP.world-terrain-one-way-cell-splice"
+      ],
+      "evidence": [
+        "WTR2.one-way-cell-splice-m1-20261203"
+      ],
+      "tests": [
+        "tools/run-native-game.py",
+        "tools/menu-game-runner.py",
+        "tools/engine_cadence.py",
+        "tests/world-continuous-channel-test.cpp",
+        "tests/test-native-terrain-default.py"
+      ]
     }
   ],
   "schema": 1,

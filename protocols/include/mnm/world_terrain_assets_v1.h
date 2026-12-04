@@ -45,6 +45,8 @@ static inline uint32_t mnm_ta_bucket(uint32_t frame, uint32_t style) {
 #define MNM_TA_CONTEXT 0x31434154u
 #define MNM_TA_CONTEXT_BYTES 60u
 #define MNM_TA_PLACEMENT 0x31504154u
+/* Same payload and logical raster, emitted at the guarded caller splice. */
+#define MNM_TA_BYPASSED_PLACEMENT 0x31424154u
 #define MNM_TA_PLACEMENT_BYTES 20u
 
 static inline int mnm_ta_project(uint32_t grid, uint32_t start, uint32_t cell,

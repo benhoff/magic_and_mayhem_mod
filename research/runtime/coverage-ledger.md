@@ -40091,3 +40091,60 @@ CMD1v22 snapshot at birth resumes byte for byte through tick 192. Versions
 20 and 21 retain their previous source membership. Campaign-wide factory
 bindings, original placement equivalence and live replacement remain open.
 [Native lineage and reproduction](owner-task6-composed-loop.md#native-summon-to-kind-6-movement)
+
+### 2026-12-03. Shipping one-way terrain raster splice
+
+The existing checked ordinary raster splice now consumes a warm cell
+placement from the shipping one-way catalog. It checks the live kind-33
+row, canonical frame and palette, prepared runs, clip and caller state.
+A successful call publishes the same 20-byte cell placement with a tag
+for dispatch accounting. Refusals resume the selected general raster.
+The engine owns queue construction and mixed order, and the resident
+World import still precedes the HUD. This route creates no World plan.
+
+On Apple M1 hardware OpenGL with the launcher's guarded pacing, both
+Forest comparisons matched 57 advancing ticks from 248 through 304.
+PE32 CPU ends at pacer entry. Native CPU is the Qt process and terrain
+source worker. Resident bytes per World describe the whole launch.
+
+| Order | Route | PE32 CPU mean ms | Native CPU mean ms | To pacer median / p95 ms | Inside pacer median / p95 ms | Whole p95 ms | Resident bytes / World | Resident ACK p95 ms |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| Forward | Shipping | 10.53 | 32.68 | 22.39 / 33.41 | 27.50 / 37.59 | 49.96 | 182,714 | 9 |
+| Forward | Cell splice | 6.49 | 33.93 | 13.47 / 20.35 | 36.48 / 37.82 | 49.96 | 182,947 | 4 |
+| Reverse | Cell splice | 5.44 | 25.00 | 14.18 / 20.86 | 35.77 / 37.47 | 49.96 | 182,778 | 4 |
+| Reverse | Shipping | 7.54 | 25.54 | 15.15 / 44.01 | 34.80 / 37.84 | 52.40 | 183,133 | 12 |
+
+The splice bypassed 631,141 of 667,373 one-way draws in the forward run
+and 661,124 of 704,151 in reverse. The PE32 CPU and time-to-pacer reductions
+repeat in both launch orders. The focused hardware fixture matches 480,000
+World pixels and 480,000 post-HUD pixels.
+
+The actor checkpoint bypassed 275,141 of 280,004 one-way draws forward
+and 272,325 of 277,138 in reverse. It reached up to 1,389 nonterrain rows
+and recorded equal-depth neighbors. Neither order yielded an exact
+mixed-queue match across launches. Matched camera, revision and row counts
+yielded 25 forward updates and 22 reverse updates. On that descriptive
+cohort, shipping to splice PE32 CPU went from 14.00 to 12.00 ms forward
+and from 8.64 to 10.00 ms in reverse. Time-to-pacer p95 went from 38.58
+to 29.38 ms forward and from 26.07 to 31.32 ms in reverse. Whole-update
+p95 was about 49.96 ms in both orders. The actor timing and exact live
+pixel qualification remain open. The splice stays opt-in.
+
+Four independently captured Forest viewport checkpoints in reverse
+launch order matched all 1,831,836 displayed pixels each. The captures
+were aligned by UI action. The bounded same-input GPU fixture checks
+World and later HUD draws separately. The existing resident wire
+recorder disables terrain references, so the profiled captures did not
+exercise the splice. Exact mixed live source and pixel parity remains
+open across both launch orders.
+
+A separate actor run exercised an original terrain reset at cell
+25,762, from 519 to zero, and committed terrain revisions before and
+after Save/Load. The camera changed after a keyboard pan. The harness
+then stopped the source worker in map generation 2 with a warm
+catalog. The session finished with 407 World completions, imports and
+verified returns, 495,940 bypassed of 501,711 one-way draws, and a
+normal, error-free Quit.
+
+[Guarded hardware comparison and limits](one-way-cell-splice-m1-20261203.json) ·
+[Captured measurements and reproduction inputs](one-way-cell-splice-m1-20261203-inputs.bin)
