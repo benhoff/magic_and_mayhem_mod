@@ -150,3 +150,18 @@ bind one task to their shared root and retire the previous bindings and
 execution entries. The decoder checks the combined roster, root ownership,
 task serial uniqueness across the two families and absence of a second
 driver. Writing or reading a combined graph under versions 1–24 is refused.
+
+## Automatic mixed source splitting in CMD1v26
+
+Version 26 adds an optional detached root to the owner source record and
+a split-admission flag to the native provider record. The graph stores
+the existing split proposal stage, member order, partial evaluator and
+recipient bindings. The flag enables the recovered split-first decision
+in the mixed graph. Version 25 snapshots resume with their merge policy.
+
+After a split, the old root retains the selected members and the winning
+proposal. The detached root gets a normal planning visit for its own
+members before it participates in another topology decision. Its pending
+root ID persists even when that visit takes more than one tick. Completing
+the visit or removing the empty root clears the ID. The split retires any
+obsolete task binding and removes its pending execution serial.

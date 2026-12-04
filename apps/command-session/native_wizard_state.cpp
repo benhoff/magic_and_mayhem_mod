@@ -15,6 +15,8 @@ void validateNativeWizards(const Continuation &c) {
   const auto &generations = c.native.worldSummonGenerations;
   const auto &mixedBase = c.native.mixedGroupBase;
   const auto &sources = c.native.ownerSources;
+  need(!c.native.mixedSourceSplits || (sources && c.native.wizards),
+       "split decisions require the mixed source graph");
   need(!mixedBase || generations, "mixed group needs World summon membership");
   need(!generations || (summons && c.generations.size() <= generations->size()),
        "World summon pool requires the mixed source registry");

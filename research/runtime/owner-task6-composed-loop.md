@@ -639,13 +639,40 @@ slots 1, 2 and 6. All three members are visited by the shared task at tick
 snapshots byte for byte. The public CLI compares a 48-tick save followed by
 a 32-tick resume against an uninterrupted 80-tick run.
 
-This covers the bounded eight-slot native encounter, with groups of up to
-three ordinary creatures per owner. Automatic splits, specialized queue
-admission, original campaign comparison and live replacement remain open.
+This proof covers automatic merging in the bounded eight-slot native
+encounter, with groups of up to three ordinary creatures per owner.
 
 [Proof and reproducible inputs](native-auto-mixed-20261204.json) ·
 [Focused checks on the integrated tree](native-auto-mixed-combined-v2-20261204.json) ·
 [Checkpoint fields](../formats/native-wizard-continuation.md#automatic-mixed-source-graph-in-cmd1v25)
+
+### Automatic mixed source splitting
+
+New `run-combined-auto-planner` encounters also admit the recovered
+`0x423590` split-first evaluation. When it wins, the old root keeps the
+selected members and their proposal. The detached source gets an independent
+planning visit on the same count driver before considering another split
+or merge. Each source receives its own task binding and serial.
+
+In the seed 42 fixture with allocation 8, slots 1, 2 and 6 form one group
+at tick 15. The driver retires serial 14 at tick 78 and pauses in the split
+evaluation. At tick 79 the planner separates the summoned creature from
+its two allies. The summon executes kind 6 serial 19 at tick 80. The allies
+execute kind 6 serial 20 at tick 82. A cold restore from tick 78 reproduces
+every World snapshot through both executions. Version 25 snapshots retain
+their merge-only policy.
+
+The public CLI's default-allocation seed 19 run saves at tick 36 and
+resumes across the split. Its tick 40 snapshot matches the uninterrupted
+run. The summon stays paired with an ally under serial 14, and the
+singleton has serial 13.
+
+The fixture covers the bounded headless encounter. Specialized queue
+admission, original campaign comparison and live replacement remain open.
+
+[Proof and reproducible inputs](native-mixed-split-20261204.json) ·
+[Focused checks on the integrated tree](native-mixed-split-combined-20261204.json) ·
+[Checkpoint fields](../formats/native-wizard-continuation.md#automatic-mixed-source-splitting-in-cmd1v26)
 
 ### Controlled live handoff of the saved Griffin proposal
 

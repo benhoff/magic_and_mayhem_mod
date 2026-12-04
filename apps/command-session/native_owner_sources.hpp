@@ -4,7 +4,7 @@ namespace mnm::command_session {
 std::vector<unsigned> nativeOwnerSourceActors(const NativeOwnerPlanner &);
 std::vector<unsigned> nativeMixedGroupMembers(const Continuation &);
 void prepareNativeOwnerSources(Continuation &, bool allOwners = false);
-void prepareNativeMixedAutomaticSources(Continuation &);
+void prepareNativeMixedAutomaticSources(Continuation &, bool allowSplits = true);
 void updateNativeWorldPlannerSources(Continuation &);
 bool nativeWorldSummonAvailable(const Continuation &, unsigned slot);
 void reuseNativeWorldSummon(Continuation &, const Continuation &initial,
