@@ -101,6 +101,9 @@ static void world_plan_submit(WorldSnapshot* frame,u32 reference,u32 light,u32 t
         else copy(request+MNM_WT_HEADER,(const u8*)light,frame->light_bytes);
     } else copy(request,frame->packet,bytes);
     put(request+MNM_WT_SIZE,bytes);
+    if (world_early_mode==MNM_WAE_VISIT && !world_early_done && reference &&
+        (!world_early_tick || tick==world_early_tick) && bytes<=MNM_WPV_OFFSET-MNM_WP_HEADER)
+        arm|=MNM_WPV_REQUEST_V1;
     if (world_automatic && (u32)(now()-start)>=limit) return;
     put(world_plan+MNM_WP_TURN,++world_plan_turn);
     put(world_plan+MNM_WP_REQUEST_BYTES,bytes);
@@ -169,6 +172,15 @@ static void world_plan_receive(WorldSnapshot* frame) {
     if (!count) plan_add(MNM_WP_REFUSED);
 }
 
+/* Install only the caller-owned row. The physical slot's last DWORD stays in place. */
+static void world_write_terrain_row(void* queue,u32 target,u32 slot,const u32 fields[7],u32 markers) {
+    for (u32 i=0;i<7;++i) put((u8*)target+i*4,fields[i]);
+    put((u8*)target+28,markers);
+    put((void*)0x6e8db0,word((void*)0x6e8db0)+1);
+    put((u8*)queue+4,target+MNM_WT_QUEUE_ROW);
+    put((u8*)queue+8,slot+1);
+}
+
 static int world_native_append(WorldSnapshot* frame,void* queue,u32 sprite,u32 x,u32 y,u32 z,
                                u32 sx,u32 sy,u32 priority,u32 shade,u32 palette,u32 first,
                                u32 cell,u32 prior,u32* result) {
@@ -222,11 +234,7 @@ static int world_native_append(WorldSnapshot* frame,void* queue,u32 sprite,u32 x
     /* Only the original caller's compatibility row is written here.
      * Its entire body payload (depth, anchors, shade, palette, frame)
      * comes from the native plan. The previous physical tail stays put. */
-    for (u32 i=0;i<7;++i) put((u8*)target+i*4,signature[i]);
-    put((u8*)target+28,(first&0xffff)|(prior<<16));
-    put((void*)0x6e8db0,word((void*)0x6e8db0)+1);
-    put((u8*)queue+4,target+MNM_WT_QUEUE_ROW);
-    put((u8*)queue+8,slot+1);
+    world_write_terrain_row(queue,target,slot,signature,(first&0xffff)|(prior<<16));
     if (!number && frame->light_serial)
         MnmPublishedLightUsedV1(MNM_PL_WORLD,frame->light_serial,frame->light_bytes-MNM_WPR_LIGHT_REFERENCE_BYTES);
     frame->native_count=number+1;

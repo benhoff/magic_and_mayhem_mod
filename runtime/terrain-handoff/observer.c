@@ -552,8 +552,12 @@ int WIN DllMain(void* instance,u32 reason,void* reserved) {
                                                       world_early_path,sizeof world_early_path);
             if (length && length<sizeof world_early_path &&
                 GetEnvironmentVariableA(MNM_WAE_SETTING,early,sizeof early)==1 &&
-                (early[0]=='1' || early[0]=='2')) {
+                (early[0]>='1' && early[0]<='3')) {
                 world_early_mode=early[0]-'0';
+                char visibility[2];
+                world_early_visibility_fixture=
+                    GetEnvironmentVariableA("MNM_TERRAIN_APPEND_VISIBILITY_FIXTURE",
+                                            visibility,sizeof visibility)==1 && visibility[0]=='1';
                 char selected[10];
                 const u32 digits=GetEnvironmentVariableA("MNM_TERRAIN_APPEND_TICK",selected,sizeof selected);
                 if (digits>=sizeof selected) return 0;

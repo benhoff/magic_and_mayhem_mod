@@ -190,7 +190,7 @@ class PlayerLaunch(unittest.TestCase):
         guarded = {'MNM_LIVE_TERRAIN_QUEUE': 'auto-assemble',
                    'MNM_NATIVE_TERRAIN_ASSEMBLY': '1',
                    'MNM_NATIVE_TERRAIN_PLAN_WAIT': 'insertion'}
-        for arm in ('1', '2'):
+        for arm in ('1', '2', '3'):
             setting = {'MNM_NATIVE_TERRAIN_APPEND': arm}
             with self.subTest(arm=arm), self.launch(environment=guarded | setting) as (_, _, run):
                 self.assertEqual(player.main([]), 0)

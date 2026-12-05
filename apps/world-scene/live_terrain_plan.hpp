@@ -46,9 +46,18 @@ struct LiveTerrainVisitLayout {
     std::uint32_t cell, terrainEnd;
 };
 
+struct LiveTerrainVisitState {
+    std::uint16_t beforeFlags8, beforeFlags10, afterFlags8;
+    bool belowCut, playerBlocked;
+    std::array<std::optional<std::uint32_t>,3> pickFrames;
+    std::int32_t rawShade;
+};
+
 struct LiveTerrainLayout {
     std::vector<LiveTerrainVisitLayout> visits;
     std::vector<LiveTerrainBodyRow> rows;
+    bool includeVisitState = false;
+    std::vector<LiveTerrainVisitState> visitState;
 };
 
 struct LiveTerrainFlagChange {

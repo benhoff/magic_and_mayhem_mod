@@ -334,7 +334,7 @@ static void world_shadow_finish(const WorldSnapshot* frame,const u8* assembly,u3
         header[MNM_WAE_ARM/4]=frame->early_mode;
         header[MNM_WAE_COUNT/4]=frame->early_count;
         header[MNM_WAE_PICKS/4]=frame->early_picks;
-        header[MNM_WAE_BYPASSES/4]=frame->early_mode==MNM_WAE_HOST?frame->early_count:0;
+        header[MNM_WAE_BYPASSES/4]=frame->early_mode>=MNM_WAE_HOST?frame->early_count:0;
         header[MNM_WAE_TICK/4]=frame->shadow_tick;
         header[MNM_WAE_QUEUE_TURN/4]=frame->shadow_turn;
         header[MNM_WAE_PLAN_TURN/4]=world_plan_turn;

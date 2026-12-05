@@ -690,6 +690,17 @@ int main() try {
           cache.current() == committed && committed->geometry.cells[0].flags8 == 0,
           "Caller flag expectations or immutable cache changed");
 
+    scene::LiveTerrainLayout visits;
+    visits.includeVisitState=true;
+    scene::planLiveTerrainBodies(*committed,frame,terrainId,resource,&visits);
+    const auto& firstVisit=visits.visitState.front();
+    check(visits.visits.front().cell==0 && visits.visits.front().terrainEnd==2 && firstVisit.beforeFlags8==0 &&
+          firstVisit.afterFlags8==0x8000 && firstVisit.rawShade==-15 &&
+          firstVisit.pickFrames[0]==1 && firstVisit.pickFrames[1]==2 && !firstVisit.pickFrames[2],
+          "Visit reply lost linked frame bindings, raw shade or ordered flag writes");
+    check(visits.rows.size()==6 && visits.visits.size()==visits.visitState.size() &&
+          visits.visits.back().terrainEnd==visits.rows.size(),
+          "Visit reply omitted terrain rows or visit state");
     const auto worldRefusals = verifyWorld(original, plan, terrainId, resource);
 
     unsigned refusals = 0;

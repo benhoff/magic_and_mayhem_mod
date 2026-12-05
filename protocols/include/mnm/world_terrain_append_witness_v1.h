@@ -6,6 +6,7 @@
 #define MNM_WAE_HEADER 64u
 #define MNM_WAE_ORIGINAL 1u
 #define MNM_WAE_HOST 2u
+#define MNM_WAE_VISIT 3u
 #define MNM_WAE_ARM 8u
 #define MNM_WAE_COUNT 12u
 #define MNM_WAE_PICKS 16u

@@ -540,6 +540,29 @@ draw history, visibility and consumer still apply their writes.
 [Append boundary](../../research/formats/world-terrain-queue-v1.md#ordinary-terrain-argument-cutover) ·
 [Paired Apple M1 result](../../research/runtime/world-terrain-early-append-m1-20261204.json)
 
+#### One Forest World with host-built terrain cell visits
+
+```sh
+MNM_LIVE_TERRAIN_QUEUE=auto-assemble MNM_NATIVE_TERRAIN_ASSEMBLY=1 \
+MNM_NATIVE_TERRAIN_PLAN_WAIT=insertion MNM_NATIVE_TERRAIN_APPEND=3 \
+./run-native.sh --world-delivery independent
+```
+
+Mode `3` extends the one-World pilot to ordinary terrain admission and
+row construction. The host sends one record per visited cell, including
+empty visits and cells with linked terrain. PE32 checks their positions and
+flags, writes the compatibility rows, applies the absent-sprite flags, and
+uses the original mask tests and depth comparison for ground picking. Water,
+actors and effects continue at their original visits. The original visibility,
+consumer, draw-history and resident World import paths remain in use.
+
+A cold or stale plan before the first visit keeps the original route. After
+admission, missing or inconsistent visits end the session through the
+existing failure path. This pilot captures one qualified World and stays
+opt-in.
+[Cell visit contract](../../research/formats/world-terrain-queue-v1.md#ordinary-terrain-cell-visit-cutover) ·
+[Three-arm Apple M1 result](../../research/runtime/world-terrain-cell-visits-m1-20261205.json)
+
 #### Forward mixed terrain placements to the resident World
 
 ```sh

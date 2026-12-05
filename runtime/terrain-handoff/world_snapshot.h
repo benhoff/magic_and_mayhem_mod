@@ -5,6 +5,7 @@
 #include "../../protocols/include/mnm/world_terrain_layout_v1.h"
 #include "../../protocols/include/mnm/world_terrain_queue_shadow_v1.h"
 #include "../../protocols/include/mnm/world_terrain_append_witness_v1.h"
+#include "../../protocols/include/mnm/world_terrain_visits_v1.h"
 
 #define WORLD_QUEUE 0x229u
 #define WORLD_TOKEN_CAP 65536u
@@ -23,6 +24,7 @@ typedef struct WorldSnapshot {
     u32 capture, plan_count, native_count, shadow_turn, shadow_tick, definitions;
     int shadow_reuse_only;
     u32 early_mode, early_count, early_picks;
+    u32 visit_index, visit_rows;
     PendingWorldPlan pending_plan;
 } WorldSnapshot;
 
@@ -41,6 +43,7 @@ static int world_shadow_can_assemble(void);
 static int world_shadow_forward(void);
 static int world_shadow_qualified(const u8*);
 static u32 world_early_mode, world_early_tick;
+static int world_early_visibility_fixture, world_early_done;
 static char world_early_path[1024];
 static void world_shadow_drop(const WorldSnapshot*);
 static void world_shadow_flags(const WorldSnapshot*);
@@ -60,7 +63,7 @@ static u8 reference_header[MNM_WT_HEADER];
 static u32 world_token_keys[WORLD_TOKEN_CAP], world_token_ids[WORLD_TOKEN_CAP], world_next_token;
 
 static void world_drop(void) {
-    if (world_snapshot.early_mode==MNM_WAE_HOST && !world_early_done) world_early_fail();
+    if (world_snapshot.early_mode>=MNM_WAE_HOST && !world_early_done) world_early_fail();
     world_shadow_drop(&world_snapshot);
     if (world_snapshot.packet && world_snapshot.packet!=reference_header)
         HeapFree(GetProcessHeap(),0,world_snapshot.packet);
@@ -248,6 +251,9 @@ static u32 world_traverse(void* receiver,void* viewport,u32 original,u32 view) {
             else frame->refused=1;
         }
         if (frame->early_mode==MNM_WAE_HOST && frame->early_count!=frame->plan_count) world_early_fail();
+        if (frame->early_mode==MNM_WAE_VISIT && (frame->native_count!=frame->plan_count ||
+            frame->visit_index!=world_visit_count() || frame->visit_rows!=world_visit_rows()))
+            world_early_fail();
         if (frame->plan_count && frame->native_count!=frame->plan_count) plan_add(MNM_WP_REFUSED);
         if (frame->capture) {
             Grid g;
@@ -284,7 +290,7 @@ static u32 __attribute__((thiscall)) world_body(void* queue,u32 sprite,u32 x,u32
     const int observe=admitted && frame->capture && !frame->refused;
     const u32 slot=observe?word((u8*)queue+8):0;
     u32 result;
-    if (admitted && frame->early_mode==MNM_WAE_HOST) world_early_fail();
+    if (admitted && frame->early_mode>=MNM_WAE_HOST) world_early_fail();
     if (admitted && (!world_early_mode || world_early_done) && world_native_append(frame,queue,sprite,x,y,z,sx,sy,priority,shade,palette,
                                        first,cell,prior,&result)) {
         SetLastError(incoming);
@@ -409,6 +415,10 @@ static u32 __attribute__((thiscall)) world_sort(void* queue) {
         return ((Call0)0x4fff60)(queue);
     }
     if (!frame->capture) {
+        /* The paired fixture requests the original reverse visibility pass.
+         * Its ordinary caller still clears the grid and applies all writes. */
+        if (frame->early_mode && world_early_visibility_fixture)
+            put((void*)(MAP+0x66ca),1);
         u32 base,count;
         const u32 start=frame->shadow_turn?queue_cpu_time():0;
         const int observed=frame->shadow_turn && world_queue((u32)queue,&base,&count);

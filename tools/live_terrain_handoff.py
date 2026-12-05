@@ -155,8 +155,8 @@ def mode(environment):
     if draw_bypass not in ('0', '1'):
         raise ValueError(f'{DRAW_BYPASS} must be 0 or 1')
     early_append = environment.get(EARLY_APPEND, '0')
-    if early_append not in ('0', '1', '2') or (early_append != '0' and queue != 'auto-assemble'):
-        raise ValueError(f'{EARLY_APPEND}=1 (original) or 2 (host) requires {WORLD_QUEUE}=auto-assemble')
+    if early_append not in ('0', '1', '2', '3') or (early_append != '0' and queue != 'auto-assemble'):
+        raise ValueError(f'{EARLY_APPEND}=1 (original), 2 (host append), or 3 (host visits) requires {WORLD_QUEUE}=auto-assemble')
     profile = environment.get(QUEUE_PROFILE, '0')
     if profile not in ('0', '1') or (profile == '1' and (value != 'auto' or queue in ('shadow', 'sort'))):
         raise ValueError(f'{QUEUE_PROFILE} requires automatic terrain handoff and an automatic or disabled queue')

@@ -452,6 +452,42 @@ initializer. This makes the two independent launches comparable while
 the original particle simulation, queue publication and rendering remain
 active. This fixture setting is off unless explicitly selected.
 
+## Ordinary terrain cell visit cutover
+
+Mode `MNM_NATIVE_TERRAIN_APPEND=3` requests a visit section in the existing
+compact plan request. The request identifies the committed map revision,
+World turn, and published light. The host writes version-1 visit data in the
+reserved end of the mapped plan region. The existing plan release-store
+publishes that section together with the ordinary terrain body plan. It
+contains physical cell ordinals, cumulative terrain row ends, the two
+preimage flag words, the predicted absent-sprite flags, concealment and
+player-gate decisions, the original mask-test frame ordinals, and the
+unquantized shade used by the engine stack. Each planned row carries sprite
+frame ordinal, depth, anchors, packed style, kind, and an optional 1-based
+body ordinal. The reply contains no PE32 pointers.
+
+At the first original cell visit, the owner requires the qualified revision,
+matching World inputs, a complete section for the current turn, and the
+original first cell. The pinned entry at `0x004f89c9` runs after the
+original light sample. Each invocation validates the cell, preimage flags,
+anchors, queue extent and body ordinal. The adapter runs the original mask
+routine at `0x0057dcf0`, writes the terrain rows in order, preserves each
+slot tail and the append counter, and applies the original ground-pick
+coordinates, depth winner and absent-sprite flags. It reconstructs the
+local values read by the original continuations. It resumes at
+`0x004f8e94` (water) or `0x004f8f8d` (concealment). Water, creatures and effects
+continue at their original points, followed by mixed sort, visibility,
+consumer and original World import before HUD. The owner verifies that it
+consumed the complete visit and terrain row ranges before delivery.
+
+The `MNMWAE01` witness in this arm counts all host-built terrain rows,
+including linked and kind-31 rows. The original comparison arm continues
+to count ordinary kind-33 appends. Its layout and queue witnesses cover
+all visits and rows. `MNM_TERRAIN_APPEND_VISIBILITY_FIXTURE=1` asks the
+original sort caller to run the optional visibility pass on the witness
+World via the existing map dirty flag. The normal game still owns the
+visibility grid and writes. The fixture is off unless selected.
+
 ## Forward mixed terrain placements
 
 `auto-forward` runs the queue observer in the terrain plan process. Both

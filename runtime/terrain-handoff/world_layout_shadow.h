@@ -27,7 +27,7 @@ static void world_layout_begin(const WorldSnapshot* frame) {
 
 static u32 __attribute__((thiscall)) world_layout_visit(void* receiver) {
     const u32 incoming=GetLastError();
-    const WorldSnapshot* frame=&world_snapshot;
+    WorldSnapshot* frame=&world_snapshot;
     const int observe=world_layout_base && frame->traversing && frame->receiver==(u32)receiver &&
         GetCurrentThreadId()==owner;
     const u32 queue=(u32)receiver+WORLD_QUEUE;
@@ -35,10 +35,13 @@ static u32 __attribute__((thiscall)) world_layout_visit(void* receiver) {
     if (observe) {
         visit.cell=word((void*)((u32)receiver+0x79));
         visit.begin=word((void*)(queue+8));
+        world_visit_admit(frame,visit.cell);
     }
+    const u32 visit_index=frame->visit_index;
     SetLastError(incoming);
     const u32 result=((Call0)0x4f8960)(receiver);
     if (observe) {
+        if (frame->early_mode==MNM_WAE_VISIT && frame->visit_index!=visit_index+1) world_early_fail();
         visit.end=word((void*)(queue+8));
         if (world_layout_count>=MNM_WL_MAX_VISITS || visit.begin>visit.end ||
             visit.end>world_layout_capacity || word((void*)queue)!=world_layout_base ||

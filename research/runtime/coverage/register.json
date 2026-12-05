@@ -216451,6 +216451,67 @@
         "integration": "live_observation",
         "replacement": "none"
       }
+    },
+    {
+      "id": "NP.world-terrain-cell-visits",
+      "title": "Host-built ordinary terrain cell visits before PE32 terrain production",
+      "kind": "native_policy",
+      "subsystem": "native_rendering",
+      "confidence": "high_within_scope",
+      "scope": "One qualified view-zero Celtic Forest World at tick 55 after an original save restore, with linked terrain, empty visits, an active original visibility pass and equal-depth mixed rows. Compare the original, host ordinary-appender and host cell-visit paths before sort, after sort and at consumer entry. Match the ground pick, terrain flags and independent Apple M1 World and composed viewport GPU observations.",
+      "documents": [
+        "apps/scene-session/README.md",
+        "research/formats/world-terrain-queue-v1.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "original": [],
+      "implementation": [
+        "apps/world-scene/live_terrain_plan.cpp",
+        "apps/world-scene/live_terrain_plan.hpp",
+        "reconstruction/rendering/terrain_submission.cpp",
+        "reconstruction/rendering/terrain_submission.hpp",
+        "runtime/terrain-handoff/world_visit_append.h",
+        "runtime/terrain-handoff/world_early_append.h",
+        "runtime/terrain-handoff/world_snapshot.h",
+        "runtime/terrain-handoff/world_plan.h",
+        "runtime/terrain-handoff/world_layout_shadow.h",
+        "runtime/terrain-handoff/world_queue_shadow.h",
+        "runtime/terrain-handoff/observer.c",
+        "protocols/include/mnm/world_terrain_visits_v1.h",
+        "protocols/include/mnm/world_terrain_append_witness_v1.h",
+        "tools/verify-live-terrain-world.cpp",
+        "tools/live_terrain_handoff.py",
+        "apps/qt-shell/resident_world_session.cpp"
+      ],
+      "tests": [
+        "tests/live-terrain-plan-test.cpp",
+        "tests/test-native-player-launcher.py"
+      ],
+      "validation_dependencies": [
+        "apps/world-scene/live_terrain_world.cpp",
+        "apps/world-scene/live_terrain_assembly.cpp",
+        "runtime/terrain-handoff/world_assembly_shadow.h",
+        "runtime/scene/world_continuous.c",
+        "reconstruction/rendering/ground_picking.cpp",
+        "reconstruction/rendering/sprite_visibility.cpp",
+        "reconstruction/rendering/sprite_queue.cpp",
+        "tools/build-scene-observer.py"
+      ],
+      "evidence": [
+        "WAE1.forest-linked-visits-20261205"
+      ],
+      "remaining_gaps": [
+        "No-CD address accounting uses RS.world-cell-terrain-production and RS.world-cell-queue-publication. The pinned site at 0x004f89c9 runs after the original light sample. The adapter calls 0x0057dcf0 and resumes at 0x004f8e94 or 0x004f8f8d.",
+        "The original owner retains visibility, water, creature and effect production, consumer callbacks and raster return/write ownership. Other views, maps, unsupported rows and continuous native use remain outside the pilot.",
+        "The checkpoint fixture clears saved absent-sprite flags on selected cells of one definition so linked rows are present. The visibility fixture sets the existing dirty flag on the selected World. Sustained matched hardware timing, worker loss in the live cell-visit arm and default qualification are open."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -216462,14 +216523,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-bb8195919cacea499255972459a80ca9d6fe642642551ec8f25ab11f8281ed37.json",
-    "sha256": "bb8195919cacea499255972459a80ca9d6fe642642551ec8f25ab11f8281ed37"
+    "path": "research/runtime/coverage/evidence-dependencies-af143e1ed89f4f5b7675d96384396d70a8767b7c00ea0d9d15eccf09a93cd0cc.json",
+    "sha256": "af143e1ed89f4f5b7675d96384396d70a8767b7c00ea0d9d15eccf09a93cd0cc"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-55d41ab74743f44259ed5392d437e2b14561bf8bac82676d33bd30d2e04f292f.json",
-    "sha256": "55d41ab74743f44259ed5392d437e2b14561bf8bac82676d33bd30d2e04f292f"
+    "path": "research/runtime/coverage/source-index-5026cb4d851d1571abdb113da8ad0450e5b1ef281caf63087ee964b43b7dea1c.json",
+    "sha256": "5026cb4d851d1571abdb113da8ad0450e5b1ef281caf63087ee964b43b7dea1c"
   },
   "dispatch_tables": [
     {
@@ -515350,6 +515411,33 @@
           "equals": 1486
         }
       ]
+    },
+    {
+      "id": "WAE1.forest-linked-visits-20261205",
+      "kind": "live_observation",
+      "record": "research/runtime/world-terrain-cell-visits-m1-20261205.json",
+      "scope": "One qualified view-zero Celtic Forest World at tick 55 after an original save restore, with linked terrain, empty visits, an active original visibility pass and equal-depth mixed rows. Compare the original, host ordinary-appender and host cell-visit paths before sort, after sort and at consumer entry. Match the ground pick, terrain flags and independent Apple M1 World and composed viewport GPU observations.",
+      "sha256": "2160e784fdc8fde5e390ae9c8302de058e87ea63f0075dfe430dce8ca8d45fff",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/host/skips",
+          "equals": 1544
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -549741,6 +549829,21 @@
         "WAE1.forest-one-world-20261204"
       ],
       "tests": [
+        "tests/test-native-player-launcher.py"
+      ]
+    },
+    {
+      "id": "SCENE.forest-linked-terrain-cell-visits",
+      "scope": "One qualified view-zero Celtic Forest World at tick 55 after an original save restore, with linked terrain, empty visits, an active original visibility pass and equal-depth mixed rows. Compare the original, host ordinary-appender and host cell-visit paths before sort, after sort and at consumer entry. Match the ground pick, terrain flags and independent Apple M1 World and composed viewport GPU observations.",
+      "level": "live_observation",
+      "behaviors": [
+        "NP.world-terrain-cell-visits"
+      ],
+      "evidence": [
+        "WAE1.forest-linked-visits-20261205"
+      ],
+      "tests": [
+        "tests/live-terrain-plan-test.cpp",
         "tests/test-native-player-launcher.py"
       ]
     }

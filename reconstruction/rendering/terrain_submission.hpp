@@ -23,6 +23,8 @@ struct TerrainDraw {
     SpriteDepth depth;
     std::int32_t anchorX=0,anchorY=0,key=0,kind=33,shade=0;
 };
+bool terrainBelowConcealmentCut(const TerrainTile&,const TerrainAdmission&);
+
 // Selected ordinary terrain path in 0x4f8960. No map traversal, objects,
 // pointer picking, lighting-palette construction or original pointer ownership.
 // Mutates only the absent-layer flags, as the original producer does.

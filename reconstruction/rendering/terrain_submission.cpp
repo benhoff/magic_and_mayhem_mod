@@ -11,15 +11,18 @@ TerrainDefinition decodeTerrainDefinition(const std::array<std::uint8_t,356>& re
     for(unsigned view=0;view<4;++view){result.body[view]=word(0x84+4*view);result.first[view]=word(0xd0+4*view);result.second[view]=word(0xe0+4*view);}
     return result;
 }
-std::vector<TerrainDraw> submitTerrain(const TerrainDefinition& definition,TerrainTile& tile,
-                                     const TerrainAdmission& admission,std::uint32_t highestFrame){
-    if(admission.view>3 || admission.player>3 || tile.level<0 || tile.level>0x07ffffff)
-        throw std::invalid_argument("Unsupported terrain orientation, player or level");
+bool terrainBelowConcealmentCut(const TerrainTile& tile,const TerrainAdmission& admission){
     const bool concealed=((tile.flags8&(8U<<admission.view)) &&
                           (tile.flags10&(0x200U<<((admission.player-1)&31)))) ||
                          ((tile.flags10&0x40) && (tile.flags8&4) &&
                           (tile.flags8&0x8000) && !admission.forceVisible);
-    if(concealed && std::uint32_t(tile.level)<admission.cutLevel-1)return {};
+    return concealed && std::uint32_t(tile.level)<admission.cutLevel-1;
+}
+std::vector<TerrainDraw> submitTerrain(const TerrainDefinition& definition,TerrainTile& tile,
+                                     const TerrainAdmission& admission,std::uint32_t highestFrame){
+    if(admission.view>3 || admission.player>3 || tile.level<0 || tile.level>0x07ffffff)
+        throw std::invalid_argument("Unsupported terrain orientation, player or level");
+    if(terrainBelowConcealmentCut(tile,admission))return {};
     if(admission.mode==1 && (tile.flags8&3)>admission.player)return {};
     const std::array<std::uint32_t,3> frames{{definition.body[admission.view],definition.first[admission.view],definition.second[admission.view]}};
     if(!frames[0])return {};

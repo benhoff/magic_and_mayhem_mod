@@ -40385,3 +40385,40 @@ World and carries no new performance or default qualification.
 
 [Paired result](world-terrain-early-append-m1-20261204.json) ·
 [Queue, hardware and viewport evidence](world-terrain-early-append-m1-20261204-inputs.bin)
+
+### 2026-12-05 UTC. The native worker supplies ordinary Forest terrain visits
+
+The view-zero Forest pilot now accepts an ordered visit section from the
+native worker on one qualified World. The producer replaces ordinary
+terrain admission and draw argument construction, including linked terrain.
+PE32 validates each visit and inserts its rows ahead of the original water,
+creature and effect work. It uses the original sprite-mask routine and
+updates the ground-pick coordinates and depth winner. The compatibility
+queue tail, append accounting and absent-sprite writes are preserved. World
+import still precedes the HUD.
+
+On a private Apple M1 OpenGL display, the original, ordinary-appender and
+cell-visit arms loaded the same actor-heavy Forest checkpoint. The fixture
+cleared absent-sprite flags on selected cells of definition 893 so the two
+linked frames could contribute. It requested expanded-viewport visibility
+through the original map dirty flag. The original visibility pass ran in
+all three arms. The selected World produced zero hidden rows and zero
+visibility or absent-sprite flag changes. The focused native planner test
+covers an absent-sprite flag transition.
+
+The cell-visit arm consumed all 2,127 visits, including 641 visits without
+terrain. It skipped 1,544 original terrain appends, including 58 linked rows.
+All 1,611 mixed rows matched before sort, after sort and at consumer entry,
+including 19 adjacent terrain/legacy equal-depth pairs. The visit layout,
+post-traversal flags, visibility record and ground pick also matched. The
+800×600 World and 1100×781 composed viewport matched on independently read
+GPU bytes with the same HUD command interval. All three sessions verified
+World import and return counts and retired through normal Quit.
+
+The cell-visit route and raster splice remain opt-in. This result covers one
+restored World with diagnostic capture enabled. Continuous cell-visit
+admission, worker-loss coverage and sustained matched M1 time-to-pacer and
+pacer measurements remain open.
+
+[Three-arm comparison](world-terrain-cell-visits-m1-20261205.json) ·
+[Fixture and queue, visibility, World and viewport witnesses](world-terrain-cell-visits-m1-20261205-inputs.bin)

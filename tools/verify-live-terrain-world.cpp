@@ -7,6 +7,7 @@
 #include "mnm/world_terrain_snapshot_v1.h"
 #include "mnm/world_terrain_layout_v1.h"
 #include "mnm/world_terrain_plan_v1.h"
+#include "mnm/world_terrain_visits_v1.h"
 #include "mnm/terrain_handoff_ring.h"
 #include "mnm/world_terrain_draws_v1.h"
 #include "mnm/world_terrain_assets_v1.h"
@@ -95,6 +96,44 @@ public:
 private:
     std::uint32_t length;
 };
+
+static_assert(MNM_WPV_OFFSET>=MNM_WP_HEADER+MNM_WT_MAX_QUEUE*MNM_WP_ROW);
+
+void publishVisitPlan(PlanChannel& channel, std::uint32_t turn, const scene::LiveTerrainLayout& layout) {
+    if (layout.visits.empty() || layout.visits.size()>MNM_WL_MAX_VISITS ||
+        layout.rows.size()>MNM_WT_MAX_QUEUE || layout.visitState.size()!=layout.visits.size())
+        throw std::invalid_argument("World terrain visit reply extent");
+    std::uint32_t at=MNM_WPV_VISITS;
+    for (std::size_t i=0;i<layout.visits.size();++i) {
+        const auto& visit=layout.visits[i];
+        const auto& state=layout.visitState[i];
+        channel.put(at,visit.cell);
+        channel.put(at+4,visit.terrainEnd);
+        channel.put(at+8,(std::uint32_t(state.beforeFlags10)<<16)|state.beforeFlags8);
+        channel.put(at+12,state.afterFlags8);
+        channel.put(at+16,(state.belowCut?MNM_WPV_CONCEALED:0)|
+                          (state.playerBlocked?MNM_WPV_PLAYER_BLOCKED:0));
+        for (unsigned k=0;k<state.pickFrames.size();++k)
+            channel.put(at+20+4*k,state.pickFrames[k].value_or(MNM_WPV_NO_PICK_FRAME));
+        channel.put(at+32,state.rawShade);
+        at+=MNM_WPV_VISIT_BYTES;
+    }
+    at=MNM_WPV_ROWS;
+    std::uint32_t body=0;
+    for (const auto& row:layout.rows) {
+        channel.put(at,row.draw.frame);
+        channel.put(at+4,row.draw.key);
+        channel.put(at+8,row.draw.anchorX);
+        channel.put(at+12,row.draw.anchorY);
+        channel.put(at+16,(std::uint32_t(row.palette)<<16)|std::uint16_t(row.draw.shade));
+        channel.put(at+20,row.draw.kind);
+        channel.put(at+24,(!row.draw.role && row.draw.kind==33)?++body:0);
+        at+=MNM_WPV_ROW_BYTES;
+    }
+    channel.put(MNM_WPV_OFFSET+MNM_WPV_SIZE,layout.visits.size());
+    channel.put(MNM_WPV_OFFSET+MNM_WPV_ROW_COUNT,layout.rows.size());
+    channel.put(MNM_WPV_OFFSET,turn);
+}
 
 std::uint32_t terrainArtRevision(const assets::Bytes& data,const assets::Sprite& sprite) {
     if (sprite.version!=4) throw std::invalid_argument("World queue requires a version 4 terrain bag");
@@ -818,7 +857,8 @@ void serve(const char* path, const char* root, const char* sources, const char* 
         const auto turn = word(channel.bytes+MNM_WP_TURN);
         const auto size = word(channel.bytes+MNM_WP_REQUEST_BYTES);
         const auto tick = word(channel.bytes+MNM_WPR_TICK);
-        const auto arm = word(channel.bytes+MNM_WPR_ARM);
+        const auto selection = word(channel.bytes+MNM_WPR_ARM);
+        const auto arm = selection&~MNM_WPV_REQUEST_V1;
         auto* payload = channel.bytes+MNM_WP_HEADER;
         std::uint32_t count = 0;
         const bool sparse=std::memcmp(payload,MNM_WPR_SPARSE_MAGIC,8)==0;
@@ -862,13 +902,17 @@ void serve(const char* path, const char* root, const char* sources, const char* 
             if (planReferences && !transfer)
                 throw std::invalid_argument("Native terrain plan reference settings are unavailable");
             if (transfer) rasterSources->settings();
+            const bool visits=sharedLight && planReferences && size<=MNM_WPV_OFFSET-MNM_WP_HEADER &&
+                (selection&MNM_WPV_REQUEST_V1);
             scene::LiveTerrainLayout layout;
+            layout.includeVisitState=visits;
             if (queue && sharedLight)
                 input=scene::decodeTerrainQueueShadowInput(payload,size,map,sequence,tick,lightSamples);
-            auto plan = input?scene::planLiveTerrainWorld(*input,id,resource,queue?&layout:nullptr):
+            auto plan = input?scene::planLiveTerrainWorld(*input,id,resource,(queue || visits)?&layout:nullptr):
                 scene::planLiveTerrainWorld(map,
                     scene::decodeLiveTerrainWorldReference(payload,size,map,sequence,lightSamples),
-                    word(payload+MNM_WT_FRAME_COUNT),id,resource);
+                    word(payload+MNM_WT_FRAME_COUNT),id,resource,visits?&layout:nullptr);
+            if (visits) publishVisitPlan(channel,turn,layout);
             if (sharedLight && !published->current(lightSerial))
                 throw std::invalid_argument("Published light changed during planning");
             if (reference && !committed->current(sequence))
