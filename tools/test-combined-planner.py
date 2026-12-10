@@ -152,6 +152,15 @@ def main():
             guard['success'] and 0 < guard['pending_tick'] < guard['install_tick']
             <= guard['execution_tick'] and guard['serial'] == 1 and guard['orders'] == 2
             and guard['resumed_ticks'] == guard['execution_tick'] - guard['pending_tick'])
+        interaction_pending = out / 'interaction-pending.snapshot'
+        interaction = json.loads(run('mixed_interaction', build / 'native-wizard-encounter-test',
+                                     install, '--mixed-interaction', interaction_pending))
+        report['mixed_interaction'] = interaction
+        report['interaction_to_completion'] = (
+            interaction['success'] and 0 < interaction['pending_tick'] < interaction['install_tick']
+            <= interaction['order_tick'] < interaction['completion_tick'] <= interaction['clear_tick']
+            < interaction['final_tick'] and interaction['serial'] == 1
+            and interaction['resumed_ticks'] == interaction['final_tick'] - interaction['pending_tick'])
         report['birth_to_kind6_movement'] = (
             lifecycle['success'] and lifecycle['v21_restore']
             and lifecycle['summon_serial'] != lifecycle['summoned_kind6_serial']
@@ -232,6 +241,24 @@ def main():
                                       completed_interaction_visits=1)
             and full['owner_planner']['shared_scheduler'] and full == restored
             and guard_resumed.read_bytes() == guard_full.read_bytes())
+        interaction_start = (cli, 'run-combined-interaction-planner', install, 0, 0, 32, 32, 19)
+        interaction_checkpoint = out / 'interaction-cli-pending.snapshot'
+        interaction_resumed = out / 'interaction-cli-resumed.snapshot'
+        interaction_full = out / 'interaction-cli-continuous.snapshot'
+        first = json.loads(run('interaction_cli_pending', *interaction_start,
+                               interaction['pending_tick'], interaction_checkpoint))
+        restored = json.loads(run('interaction_cli_resumed', cli, 'resume', interaction_checkpoint,
+                                  interaction['resumed_ticks'], interaction_resumed))
+        full = json.loads(run('interaction_cli_continuous', *interaction_start,
+                              interaction['final_tick'], interaction_full))
+        report['interaction_cli_equals_resumed'] = (
+            first['interaction'] == dict(pending=True, installations=0, orders=0, active_serial=0,
+                                         completed=False)
+            and full['interaction'] == dict(pending=False, installations=1, orders=1, active_serial=0,
+                                            completed=True)
+            and full['actors'][1]['position'] == interaction['target']
+            and full['owner_planner']['shared_scheduler'] and full == restored
+            and interaction_resumed.read_bytes() == interaction_full.read_bytes())
         report['original_unchanged'] = run('original_after', original, 'verify') == before
         report['sources_stable'] = fingerprints(sources) == sources
         report['success'] = all(report[key] for key in ('continuous_equals_resumed', 'birth_to_kind6_movement',
@@ -239,6 +266,7 @@ def main():
             'automatic_merge_to_kind6', 'automatic_split_to_kind6', 'automatic_continuous_equals_resumed',
             'retreat_to_order', 'retreat_cli_equals_resumed',
             'guard_to_order', 'guard_cli_equals_resumed',
+            'interaction_to_completion', 'interaction_cli_equals_resumed',
             'ordinary_task_and_spell_delivery', 'original_unchanged', 'sources_stable'))
         if report['success']:
             report['claims'] = declaration['claims']
@@ -246,7 +274,8 @@ def main():
             for artifact in (cli, build / 'native-wizard-encounter-test',
                              build / 'native-owner-skirmish-test', halfway, group_checkpoint,
                              automatic_halfway, automatic_pending, split_pending,
-                             retreat_pending, retreat_checkpoint, guard_pending, guard_checkpoint):
+                             retreat_pending, retreat_checkpoint, guard_pending, guard_checkpoint,
+                             interaction_pending, interaction_checkpoint):
                 record = args.report.with_name(args.report.stem + '-' + artifact.stem + '.bin')
                 payload = artifact.read_bytes()
                 report['artifacts'][artifact.name] = dict(

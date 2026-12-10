@@ -2,9 +2,11 @@
 #include "native_owner_sources.hpp"
 
 namespace mnm::command_session {
-void prepareNativeMixedDefence(Continuation &, model::BrainInferenceModel);
+void prepareNativeMixedDefence(Continuation &, model::BrainInferenceModel,
+                               std::optional<model::Cell> interactionTarget = {});
 void validateNativeOwnerDefence(const Continuation &);
 void maintainNativeOwnerDefence(Continuation &);
-void planNativeOwnerDefence(Continuation &, const NativeCreatureProfile &, int &);
+void planNativeOwnerDefence(Continuation &, const NativeCreatureProfile &,
+                           model::OwnedCreatureCommands &, int &);
 bool executeNativeOwnerDefence(Continuation &, model::OwnedCreatureCommands &, int &);
 } // namespace mnm::command_session

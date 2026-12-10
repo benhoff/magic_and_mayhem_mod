@@ -194,3 +194,19 @@ interaction book, so the primary visit has no partial candidate to save.
 Kind 14 uses the shared source binding, task serial and lifetime fields.
 Execution reads the commander's current position. Kind 12 still defaults
 to version 27. A version 28 guard state cannot be written as version 27.
+
+## Scripted coordinate interaction in CMD1v29
+
+Version 29 extends the optional general-task source record with one
+authored coordinate interaction. The record stores the scout slot,
+target and interaction status. A pending task stores the primary
+interaction scan, member cursor and partial regional probe. An installed
+task retains its winner with the scout's original source, the destination
+and execution timing. The shared source record still owns the task serial,
+lifetime and binding.
+
+The fixture reconstructs the fixed coordinate record from its typed
+continuation fields. The finished state survives task retirement so the
+one-shot interaction stays complete on resume. Guard defaults to version
+28 and retreat to version 27. Writing interaction state with an earlier
+version is refused.

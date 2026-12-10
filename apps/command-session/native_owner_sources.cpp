@@ -1043,7 +1043,7 @@ void updateNativeOwnerBrain(Continuation &c,
   lower.plan = [&](unsigned root, bool specialized, int &budget) {
     if (s.defence && root == s.defence->root) {
       if (specialized)
-        planNativeOwnerDefence(c, profile, budget);
+        planNativeOwnerDefence(c, profile, commands, budget);
       return;
     }
     if (wizard)
@@ -1117,7 +1117,7 @@ void updateNativeOwnerBrain(Continuation &c,
     ++s.executions;
     s.lastExecutions.push_back(serial);
   };
-  const auto allocation = wizard && !(s.defence && s.defence->guarding())
+  const auto allocation = wizard && !(s.defence && (s.defence->guarding() || s.defence->interaction))
       ? 4 + 2 * int(c.native.wizards->planningAllocation * c.native.wizards->controllers.size())
       : model::ownerWorldBrainAllocation(int(s.worldAllocation));
   (void)model::advanceOwnerBrainDriver(*s.driver, storage, allocation, lower);

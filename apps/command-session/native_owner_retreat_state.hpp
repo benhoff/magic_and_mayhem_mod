@@ -1,6 +1,7 @@
 #pragma once
 #include "../../reconstruction/creature-ai/brain_inference.hpp"
 #include "../../reconstruction/creature-ai/owner_campaign_defence.hpp"
+#include "../../reconstruction/creature-ai/owner_campaign_interaction.hpp"
 
 namespace mnm::command_session {
 struct NativeRetreatSearch {
@@ -23,6 +24,16 @@ struct NativeDefenceOrder {
   bool complete = false;
 };
 
+// Mutable state for the encounter's one scripted coordinate interaction.
+struct NativeInteraction {
+  enum class State { idle, active, finished };
+  unsigned actor = 0;
+  reconstruction::combat::Cell target;
+  State state = State::idle;
+  std::optional<reconstruction::combat::CampaignInteractionScan> search;
+  std::optional<reconstruction::combat::CampaignInteractionTask> task;
+};
+
 struct NativeOwnerDefence {
   unsigned root = 0, wizard = 0, recipient = 0;
   reconstruction::combat::BrainInferenceModel model;
@@ -31,6 +42,7 @@ struct NativeOwnerDefence {
   unsigned installations = 0, orders = 0;
   std::optional<NativeGuardSearch> guardSearch;
   unsigned completedInteractionVisits = 0;
+  std::optional<NativeInteraction> interaction;
 
   bool guarding() const { return model.key == 14; }
 };

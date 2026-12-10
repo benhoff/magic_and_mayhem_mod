@@ -1050,6 +1050,122 @@ int mixedGuardLifecycle(const std::filesystem::path &install,
             << "}\n";
   return success ? 0 : 1;
 }
+int mixedInteractionLifecycle(const std::filesystem::path &install,
+                              const std::filesystem::path &checkpointPath) {
+  constexpr unsigned seed = 19;
+  auto profile = en::decodeInputs(en::loadInputs(install, {0, 0, 32, 32}, 10));
+  en::enableRegionalNavigation(profile);
+  en::enableOwnerPlanner(profile, install / "AI/Brain.dat", seed);
+  en::enableMixedInteractionPlanner(profile);
+  const auto check = [](bool condition, const char *message) {
+    if (!condition)
+      throw std::runtime_error(message);
+  };
+  check(cs::encode(profile.initial).at(4) == 29, "mixed interaction continuation version");
+  bool refused = false;
+  try {
+    (void)cs::encode(profile.initial, 28);
+  } catch (const std::invalid_argument &) {
+    refused = true;
+  }
+  check(refused, "lossy mixed interaction checkpoint write");
+
+  auto session = en::create(profile, seed);
+  const auto coldProfile = en::decodeInputs(profile.bytes);
+  const auto target = profile.initial.native.ownerSources->defence->interaction->target;
+  std::optional<game::CreatureRuleSession> resumed;
+  unsigned pending = 0, installed = 0, issued = 0, completed = 0, cleared = 0;
+  unsigned serial = 0, resumedTicks = 0, finalTick = 0;
+  for (unsigned tick = 1; tick <= 300; ++tick) {
+    session.step({});
+    const auto &snapshot = session.world().state();
+    const auto c = cs::decode(snapshot.systems);
+    const auto &s = *c.native.ownerSources;
+    const auto &general = *s.defence;
+    const auto &script = *general.interaction;
+    const auto &actor = c.world.creatures.at(script.actor);
+    const auto &storage = s.storage;
+    const auto queued = [&](const auto &queue) {
+      return std::find(queue.begin(), queue.end(), general.root) != queue.end();
+    };
+    check(s.driver->clock == int(tick) && !c.native.wizards->mixed->driver.clock &&
+              !general.guardSearch && !general.completedInteractionVisits,
+          "kind 5 ran outside its primary mixed queue visit");
+    if (resumed) {
+      resumed->step({});
+      check(game::encodeSnapshot(resumed->world().state()) == game::encodeSnapshot(snapshot),
+            "mixed interaction resume diverged");
+      ++resumedTicks;
+    }
+    if (!pending && script.search) {
+      check(script.search->probe.started && s.driver->phase == 1 &&
+                s.driver->current == general.root && queued(storage.pending.general) &&
+                script.state == cs::NativeInteraction::State::idle &&
+                !general.active && !general.installations && !general.orders,
+            "kind 5 must checkpoint inside its primary route probe");
+      const auto saved = game::decodeSnapshot(game::encodeSnapshot(snapshot));
+      if (!checkpointPath.empty())
+        game::writeSnapshot(checkpointPath, saved);
+      game::World world(0);
+      world.restore(saved);
+      resumed.emplace(std::move(world), en::runtime(coldProfile));
+      pending = tick;
+    }
+    if (general.active) {
+      const auto &order = *general.active;
+      const auto &winner = *script.task->winner;
+      check(general.installations == 1 && !script.search && !queued(storage.pending.general) &&
+                storage.sources.information.at(general.root).recipient == general.recipient &&
+                storage.sources.recipientRoot.at(general.recipient) == general.root &&
+                winner.actor == script.actor && winner.actorSource != general.root &&
+                winner.destination == target,
+            "kind 5 must own one winning task bound to its original scout");
+      if (!installed) {
+        installed = tick;
+        serial = order.serial;
+        check(!queued(storage.pending.wizard) && !queued(storage.pending.other) &&
+                  !queued(storage.pendingRoots),
+              "kind 5 installation left obsolete queue work");
+      }
+      check(order.serial == serial, "kind 5 task was unexpectedly replaced");
+    }
+    if (!issued && general.orders) {
+      check(actor.destination == target && actor.ai.behavior == 2,
+            "kind 5 move did not reach the scout");
+      issued = tick;
+    }
+    if (script.state == cs::NativeInteraction::State::finished) {
+      if (!completed) {
+        check(actor.ai.position == target && (!general.active || general.active->complete),
+              "kind 5 completed without the scout arriving");
+        completed = tick;
+      }
+      if (!general.active) {
+        const auto &queue = s.driver->execution;
+        check(!script.task && general.installations == 1 && !queued(storage.pending.general) &&
+                  !storage.sources.information.at(general.root).recipient &&
+                  std::find(queue.begin(), queue.end(), serial) == queue.end(),
+              "completed kind 5 task retained a source or execution binding");
+        if (!cleared)
+          cleared = tick;
+        if (tick == cleared + 2) {
+          finalTick = tick;
+          break;
+        }
+      }
+    }
+  }
+  const bool success = pending && installed > pending && issued >= installed &&
+                       completed > issued && cleared >= completed && finalTick > cleared &&
+                       resumedTicks == finalTick - pending;
+  std::cout << "{\"success\":" << (success ? "true" : "false")
+            << ",\"pending_tick\":" << pending << ",\"install_tick\":" << installed
+            << ",\"order_tick\":" << issued << ",\"completion_tick\":" << completed
+            << ",\"clear_tick\":" << cleared << ",\"final_tick\":" << finalTick
+            << ",\"serial\":" << serial << ",\"resumed_ticks\":" << resumedTicks
+            << ",\"target\":[" << target.x << ',' << target.y << ',' << target.z << "]}\n";
+  return success ? 0 : 1;
+}
 } // namespace
 int main(int argc, char **argv) try {
   if (argc == 3 && std::string(argv[2]) == "--mixed-lifecycle")
@@ -1066,6 +1182,8 @@ int main(int argc, char **argv) try {
     return mixedRetreatLifecycle(argv[1], argc == 4 ? argv[3] : "");
   if ((argc == 3 || argc == 4) && std::string(argv[2]) == "--mixed-guard")
     return mixedGuardLifecycle(argv[1], argc == 4 ? argv[3] : "");
+  if ((argc == 3 || argc == 4) && std::string(argv[2]) == "--mixed-interaction")
+    return mixedInteractionLifecycle(argv[1], argc == 4 ? argv[3] : "");
   if (argc != 3) throw std::runtime_error("INSTALL NEW_OUTPUT");
   const std::filesystem::path output = argv[2];
   if (!std::filesystem::create_directories(output)) throw std::runtime_error("output exists");

@@ -135,14 +135,18 @@ namespace {
 void enableMixedDefencePlanner(Profile &p, const std::filesystem::path &path, unsigned kind) {
   auto staged = p.initial;
   cs::prepareNativeMixedAutomaticSources(staged);
-  cs::prepareNativeMixedDefence(staged, loadOwnerModel(path, kind));
+  constexpr cs::model::Cell interactionTarget{1, 26, 3};
+  if (kind == 5)
+    cs::prepareNativeMixedDefence(staged, {}, interactionTarget);
+  else
+    cs::prepareNativeMixedDefence(staged, loadOwnerModel(path, kind));
   cs::NativeCreatureGeometry geometry(staged, p.native);
   if (kind == 12) {
     // Retreat starts after an injury and with a prior danger observation.
     auto &commander = staged.world.creatures.at(staged.native.ownerSources->defence->wizard).ai;
     commander.health = commander.maximumHealth / 3;
     staged.native.regionalDanger->state.dangerTotals.at(unsigned(commander.owner)) = 120;
-  } else {
+  } else if (kind == 14) {
     // Give the shared count driver a small World grant so the guard probe yields.
     staged.native.ownerSources->worldAllocation = 4;
     const std::array<cs::model::Cell, 2> guardStands{{{23, 1, 4}, {4, 25, 6}}};
@@ -157,6 +161,19 @@ void enableMixedDefencePlanner(Profile &p, const std::filesystem::path &path, un
       geometry.snap(ally, stand);
       geometry.reserve(ally, stand, true);
     }
+  } else {
+    auto &scout = staged.world.creatures.at(staged.native.ownerPlanner->actor);
+    constexpr cs::model::Cell start{4, 25, 6};
+    need(geometry.legal(scout, start) && geometry.ground(scout, start),
+         "scripted interaction scout stand");
+    geometry.reserve(scout, scout.ai.position, false);
+    scout.ai.home = scout.destination = start;
+    staged.execution.at(scout.ai.slot).roamHome = start;
+    geometry.snap(scout, start);
+    geometry.reserve(scout, start, true);
+    need(geometry.legal(scout, interactionTarget) && geometry.ground(scout, interactionTarget),
+         "scripted interaction target stand");
+    staged.native.ownerSources->worldAllocation = 4;
   }
   const auto &s = *staged.native.ownerSources;
   for (auto id : cs::model::ownerSourceMembers(s.storage.sources.graph, s.defence->root, 3)) {
@@ -175,6 +192,9 @@ void enableMixedRetreatPlanner(Profile &p, const std::filesystem::path &path) {
 }
 void enableMixedGuardPlanner(Profile &p, const std::filesystem::path &path) {
   enableMixedDefencePlanner(p, path, 14);
+}
+void enableMixedInteractionPlanner(Profile &p) {
+  enableMixedDefencePlanner(p, {}, 5);
 }
 void enableMixedGroupPlanner(Profile &p) {
   auto staged = p.initial;

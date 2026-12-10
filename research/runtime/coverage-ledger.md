@@ -40560,3 +40560,22 @@ receive no new validation credit. Continuous visits remain opt-in.
 
 [Paired result](world-terrain-continuous-transitions-m1-20261210.json) ·
 [Fixture, witnesses, and reproduction](world-terrain-continuous-transitions-m1-20261210-inputs.bin)
+
+### 2026-12-10. Native mixed planner completes a kind 5 coordinate interaction
+
+One authored coordinate record now wins the primary visit on the shared
+native general queue. The installed 32×32 encounter yields during the
+scout's route probe at tick 1. At tick 2 one kind 5 task binds to its
+group and issues the scout's movement order using the saved leaf source.
+The scout reaches the target at tick 172, completing the record and
+retiring the task binding in the same World update. The record stays
+complete and the single installation is preserved through tick 174.
+CMD1v29 restore matches every resumed snapshot. The public CLI matches
+the final uninterrupted snapshot byte for byte.
+
+The headless fixture covers one coordinate target and actual native
+movement. Campaign script loading, other target modes and effects,
+and live PE32 replacement remain open.
+
+[Executable proof and checkpoints](native-mixed-interaction-20261210.json) ·
+[Planner integration](owner-task6-composed-loop.md#kind-5-coordinate-interaction-on-the-mixed-scheduler)

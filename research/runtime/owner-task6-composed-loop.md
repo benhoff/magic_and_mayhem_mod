@@ -720,6 +720,30 @@ campaign selection and live PE32 replacement remain open.
 [Headless proof](native-mixed-guard-accepted-20261210.json) ·
 [Checkpoint fields](../formats/native-wizard-continuation.md#commander-guard-planning-in-cmd1v28)
 
+### Kind 5 coordinate interaction on the mixed scheduler
+
+`run-combined-interaction-planner` binds one authored coordinate interaction
+to a scout in a wizard-led source. The primary kind 5 visit at `0x421f70`
+finds the scripted actor, tries a route using native navigation, and
+installs the winner through the shared source binding. The task keeps
+the scout's leaf source for execution. The recovered installer issues
+the move order through the native creature command session.
+
+In the seed 19 32×32 encounter, the route probe yields at tick 1 and
+task serial 1 issues the move order at tick 2. At tick 172 the scout
+reaches `(1, 26, 3)`, the interaction completes, and the driver clears
+the source binding and execution serial. The one-shot record stays
+complete through tick 174. Restoring the tick 1 CMD1v29 checkpoint
+reproduces every snapshot in that interval. The public CLI also
+produces the uninterrupted final snapshot byte for byte.
+
+The encounter supplies a single coordinate record and uses the native
+count driver. Campaign script loading, other target modes and interaction
+effects, and live PE32 replacement remain open.
+
+[Headless proof](native-mixed-interaction-20261210.json) ·
+[Checkpoint fields](../formats/native-wizard-continuation.md#scripted-coordinate-interaction-in-cmd1v29)
+
 ### Controlled live handoff of the saved Griffin proposal
 
 The retained Griffin campaign ran for 740 advancing updates with normal
