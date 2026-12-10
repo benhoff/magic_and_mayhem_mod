@@ -40579,3 +40579,28 @@ and live PE32 replacement remain open.
 
 [Executable proof and checkpoints](native-mixed-interaction-20261210.json) ·
 [Planner integration](owner-task6-composed-loop.md#kind-5-coordinate-interaction-on-the-mixed-scheduler)
+
+
+
+### Ordinary Redcap instructions before the PE32 argument block, 2026-12-10
+
+`NP.world-ordinary-body-prepack` admits the first supported stationary,
+one-cell Redcap in an admitted view-zero Celtic Forest traversal. The checked
+splice at `0x4fa55f` is after the original `0x51fa60` draw-history call. It
+reads the current pose, frame, base light and visit-ordering bias, uses the
+host-staged projection and sprite catalog, and writes the body row directly
+into the mixed queue. It resumes at `0x4fa622` with the body ordinal for the
+remaining original work. The bridge runs on the engine thread. The game owns
+animation selection, history, auxiliary draws, sorting, visibility and picks.
+`MNM_REDCAP_BODY=early` opts in and the ordinary appender covers misses.
+
+The paired original and pre-pack Forest starts on the private Apple M1 display
+held the displayed Redcap animation frame during drawing. At ticks 1, 3, 5 and
+7, all four body instructions matched the original PE32 submissions, including
+frame, depth, coordinates, shade, kind and clip flags. The V3 cache recorded four
+pre-pack insertions and no fallbacks in that run. A separate unpinned run
+recorded four pre-pack rows checked against their live pose and recovered sort,
+with one exact row shared across starts. The paired full mixed queues differed.
+The pixel comparison from the earlier checkpoint exercised fallback only.
+There is no timing or default qualification from these captures.
+[Evidence](world-redcap-prepack-m1-20261210.json)

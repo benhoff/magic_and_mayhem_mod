@@ -125,8 +125,8 @@ def mode(environment):
     value = environment.get(MODE, '0')
     if value not in ('0', '1', 'auto'):
         raise ValueError(f'{MODE} must be 0, 1 or auto')
-    if redcap_mode(environment) == '1' and value == '0':
-        raise ValueError(f'{REDCAP_BODY}=1 requires terrain handoff')
+    if redcap_mode(environment) in ('1', 'early') and value == '0':
+        raise ValueError(f'{REDCAP_BODY} requires terrain handoff for explicit body replacement')
     capture = environment.get(WORLD_CAPTURE, '0')
     if capture not in ('0', '1') or (capture == '1' and value != '1'):
         raise ValueError(f'{WORLD_CAPTURE} requires explicit {MODE}=1')
@@ -254,12 +254,12 @@ def plan_fallback(phase, error):
 
 def redcap_mode(environment):
     value = environment.get(REDCAP_BODY, '0')
-    if value not in ('0', '1', 'auto'):
-        raise ValueError(f'{REDCAP_BODY} must be 0, 1 or auto')
+    if value not in ('0', '1', 'auto', 'early'):
+        raise ValueError(f'{REDCAP_BODY} must be 0, 1, auto or early')
     return value
 
 
-def prepare_redcap_cache(output, game):
+def prepare_redcap_cache(output, game, *, early=False):
     model = module('verify-redcap-body-shadow.py')
     projection = b''.join(struct.pack('<2h', *model.relative_projection(x, y, 0))
                           for x in range(32) for y in range(32))
@@ -284,8 +284,9 @@ def prepare_redcap_cache(output, game):
     directory, catalog = b''.join(records), b''.join(slices)
     path = output/REDCAP_CACHE_NAME
     with path.open('xb') as stream:
-        stream.write(struct.pack('<8s8I', b'MNMOBC02', 40+len(projection)+len(directory)+len(catalog),
-                                 2, 0x40209ca7, len(records), 0, 0, 0, 0))
+        magic, version = (b'MNMOBC03', 3) if early else (b'MNMOBC02', 2)
+        stream.write(struct.pack('<8s8I', magic, 40+len(projection)+len(directory)+len(catalog),
+                                 version, 0x40209ca7, len(records), 0, 0, 0, 0))
         stream.write(projection)
         stream.write(directory)
         stream.write(catalog)
@@ -486,11 +487,13 @@ def stage(root, original, patched, environment, *, resident_world=False):
     redcap = redcap_mode(environment)
     if redcap != '0':
         try:
-            policy['redcap_cache'] = prepare_redcap_cache(output, game)
+            policy['redcap_cache'] = prepare_redcap_cache(output, game, early=redcap == 'early')
+            if redcap == 'early':
+                policy['redcap_early'] = True
             source = ROOT/'tools/verify-redcap-body-shadow.py'
             hashes['sources'][source.relative_to(ROOT).as_posix()] = sha(source)
         except (OSError, ValueError) as error:
-            if redcap == '1':
+            if redcap in ('1', 'early'):
                 raise
             print(f'Ordinary body cache unavailable: {error}', flush=True)
     return staged, {'live_terrain_handoff': policy}
@@ -503,6 +506,8 @@ def validate(root, metadata, environment):
     if version not in {'0':(None,), '1':(1,), 'auto':(None,2)}[selection]:
         raise ValueError('Terrain handoff selection differs from the staged session')
     expected = plan_options(environment, metadata.get('resident_world') is True)
+    if (redcap_mode(environment) == 'early') != bool(policy and policy.get('redcap_early')):
+        raise ValueError('Early body selection differs from the staged session')
     if policy is None:
         if expected[0] and not optional_plan(environment):
             raise ValueError('Required terrain planner was not staged')
@@ -639,12 +644,12 @@ def authorize(root, metadata, environment):
             if not proof or path.is_symlink() or sha(path) != proof['cache']:
                 raise ValueError('Missing or changed ordinary body cache')
             mask = admitted_body_families(root/'game', proof)
-            if not mask:
-                raise ValueError('No unchanged ordinary body sprite is available')
+            if not mask or (redcap == 'early' and not mask & (1 << 10)):
+                raise ValueError('Required ordinary body sprite is unavailable')
             environment[REDCAP_CACHE_WIRE] = 'Z:'+str(path.resolve()).replace('/', chr(92))
             environment[BODY_FAMILY_WIRE] = f'{mask:08x}'
         except (OSError, ValueError) as error:
-            if redcap == '1':
+            if redcap in ('1', 'early'):
                 raise
             print(f'Ordinary body cache not admitted: {error}', flush=True)
     automatic = mode(environment) == 'auto'

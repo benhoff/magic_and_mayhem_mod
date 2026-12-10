@@ -47,6 +47,32 @@ class OrdinaryBodyCatalog(unittest.TestCase):
             sprite(redcap, 1)
             self.assertEqual(handoff.admitted_body_families(game, proof), (1<<11)|(1<<14))
 
+    def test_early_cache_requires_an_explicit_matching_selection_and_redcap(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            game = root/'game'
+            redcap = game/handoff.BODY_SPRITES[10]
+            sprite(redcap, 2)
+            sprite(game/handoff.BODY_SPRITES[11], 2)
+            sidecar = root/'terrain-handoff'
+            sidecar.mkdir()
+            proof = handoff.prepare_redcap_cache(sidecar, game, early=True)
+            cache = (sidecar/handoff.REDCAP_CACHE_NAME).read_bytes()
+            self.assertEqual(struct.unpack_from('<8s8I', cache),
+                             (b'MNMOBC03', len(cache), 3, 0x40209ca7, 2, 0, 0, 0, 0))
+            environment = {handoff.MODE: 'auto', handoff.REDCAP_BODY: 'early'}
+            staged = {'live_terrain_handoff': {'version': 2, 'redcap_cache': proof}}
+            with self.assertRaisesRegex(ValueError, 'Early body selection differs'):
+                handoff.validate(root, staged, environment)
+            staged['live_terrain_handoff']['redcap_early'] = True
+            with self.assertRaisesRegex(ValueError, 'Early body selection differs'):
+                handoff.validate(root, staged, {handoff.MODE: 'auto', handoff.REDCAP_BODY: 'auto'})
+            redcap.unlink()
+            with patch.object(handoff, 'validate', return_value=sidecar):
+                with self.assertRaisesRegex(ValueError, 'Required ordinary body sprite'):
+                    handoff.authorize(root, staged, environment)
+            self.assertNotIn(handoff.REDCAP_CACHE_WIRE, environment)
+
     def test_uninstalled_family_keeps_the_other_slice(self):
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory)

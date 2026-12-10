@@ -1,6 +1,6 @@
 /* Included by world_snapshot.h after WorldSnapshot and its state. */
 #include "../../protocols/include/mnm/ordinary_body_shadow_v6.h"
-#include "../../protocols/include/mnm/ordinary_body_cache_v2.h"
+#include "../../protocols/include/mnm/ordinary_body_cache_v3.h"
 #include "../../protocols/include/mnm/world_body_assets_v2.h"
 
 static HANDLE redcap_trace;
@@ -8,7 +8,7 @@ static u32 body_shadow_families;
 static u8* redcap_cache;
 typedef struct {const u8* frames; u32 count;} BodyFamily;
 static BodyFamily body_families[MNM_OBC_MAX_FAMILIES];
-static u32 redcap_installed;
+static u32 redcap_installed, redcap_early, redcap_early_done;
 static u32 redcap_count, redcap_loss;
 static u32 redcap_rows[MNM_RBS_MAX_BODIES][MNM_OBS6_ROW/4], redcap_live[MNM_OBS6_ROW/4];
 
@@ -88,7 +88,7 @@ static int redcap_flying_family(u32 family) {
     return family==4 || family==6 || family==12 || family==15 || family==18;
 }
 
-static u32* redcap_prepare(void* queue,const u32* args,u32 actor,int* observed) {
+static u32* redcap_prepare(void* queue,u32 actor,u32* sprite_frame,int* observed) {
     const WorldSnapshot* frame=&world_snapshot;
     const u32 pool=word((void*)0x6def58), capacity=word((void*)0x6def5c);
     if (!pool || actor<pool || actor>0xffffffffu-0xe4bu) return 0;
@@ -101,7 +101,7 @@ static u32* redcap_prepare(void* queue,const u32* args,u32 actor,int* observed) 
     const int shadow=redcap_trace && frame->capture && frame->traversing &&
         !redcap_loss && (body_shadow_families&(1u<<family)) && (u32)queue==frame->receiver+WORLD_QUEUE;
     if ((!shadow && !body_families[family].frames) || !owner || GetCurrentThreadId()!=owner ||
-        (u32)queue<WORLD_QUEUE || args[8]!=0 ||
+        (u32)queue<WORLD_QUEUE ||
         !word((void*)(actor+4)) || !word((void*)(actor+0xe4)) ||
         word((void*)(actor+0x855)) ||
         (word((void*)(actor+0x798)) && word((void*)(actor+0xa0))!=1)) return 0;
@@ -139,10 +139,11 @@ static u32* redcap_prepare(void* queue,const u32* args,u32 actor,int* observed) 
     if (bound>8192 || !table || number*4>0xffffffffu-table ||
         !readable(table+number*4,4)) return 0;
     const u32 offset=word((void*)(table+number*4));
-    if (!images || offset>0xffffffffu-images || images+offset!=args[0] ||
-        !readable(args[0],40)) return 0;
-    const u32 bytes=word((void*)args[0]);
-    if (bytes<40 || bytes>128*1024 || !readable(args[0],bytes)) return 0;
+    if (!images || offset>0xffffffffu-images) return 0;
+    const u32 frame_address=images+offset;
+    if ((*sprite_frame && *sprite_frame!=frame_address) || !readable(frame_address,40)) return 0;
+    const u32 bytes=word((void*)frame_address);
+    if (bytes<40 || bytes>128*1024 || !readable(frame_address,bytes)) return 0;
     const u32 ordinal=word((u8*)queue+8);
     if (ordinal>=MNM_WT_MAX_QUEUE || ordinal>=word((u8*)queue+12)) return 0;
     if (shadow && redcap_count==MNM_RBS_MAX_BODIES) {
@@ -150,6 +151,7 @@ static u32* redcap_prepare(void* queue,const u32* args,u32 actor,int* observed) 
         return 0;
     }
     *observed=shadow;
+    *sprite_frame=frame_address;
     u32* row=shadow?redcap_rows[redcap_count]:redcap_live;
     row[MNM_RBS_ORDINAL]=ordinal;
     row[MNM_RBS_ACTOR]=slot;
@@ -178,8 +180,7 @@ static u32* redcap_prepare(void* queue,const u32* args,u32 actor,int* observed) 
     row[MNM_RBS_ANI_OFFSET]=word((void*)(display+8));
     row[MNM_RBS_ANI_OFFSET+1]=word((void*)(display+12));
     row[MNM_RBS_SPR_BYTES]=bytes;
-    row[MNM_RBS_SPR_CHECKSUM]=redcap_frame_checksum((const u8*)args[0],bytes);
-    row[MNM_RBS_PRIORITY]=args[6];
+    row[MNM_RBS_SPR_CHECKSUM]=redcap_frame_checksum((const u8*)frame_address,bytes);
     return row;
 }
 
@@ -225,23 +226,21 @@ static u32 scene_body_pose(u32 queue,const u32* row,const u8* output,unsigned in
     return index+1;
 }
 
-static int redcap_native_append(void* queue,const u32* args,const u32* row,u32* result) {
-    if (!redcap_cache || !row || args[11]) return 0;
+typedef struct BodyPlacement {
+    u32 depth_x, depth_y, depth_z, x, y, depth, clip_height;
+} BodyPlacement;
+
+static int redcap_placement(void* queue,const u32* row,BodyPlacement* placement) {
+    if (!redcap_cache || !row) return 0;
     const u32 view=word((u8*)queue+20), family_id=row[MNM_OBS_FAMILY];
     const int flying_family=redcap_flying_family(family_id);
-    const u32 kind=args[9];
-    // These kinds were observed at the guarded ordinary body call.
-    const int supported_kind=kind==3 || kind==4 || kind==5 || (kind==31 && family_id!=13);
-    if (view>=4 || view!=word((u8*)queue-WORLD_QUEUE+0x31) ||
-        !supported_kind) return 0;
+    if (view>=4 || view!=word((u8*)queue-WORLD_QUEUE+0x31)) return 0;
     const u32 frame=row[MNM_RBS_SPR_FRAME], x=row[MNM_RBS_CELL], y=row[MNM_RBS_CELL+1],
         z=row[MNM_RBS_CELL+2], width=row[MNM_OBS3_WIDTH];
     const u32 map_x=word((void*)(MAP+4)), map_y=word((void*)(MAP+8)), map_z=word((void*)(MAP+12));
     const BodyFamily* family=&body_families[family_id];
     if (frame>=family->count || x>=128 || y>=128 || map_x>128 || map_y>128 ||
         x>=map_x || y>=map_y || z>=map_z || z>=32 || row[MNM_RBS_LAYER]>=32) return 0;
-    if ((args[10]&0xffffu)!=
-        ((row[MNM_RBS_FINE+2]-16*row[MNM_OBS4_CLIP_LAYER])&0xffffu)) return 0;
 
     const int high_x=view==0 || view==3, high_y=view<2;
     int depth_x=(int)x, depth_y=(int)y;
@@ -278,7 +277,6 @@ static int redcap_native_append(void* queue,const u32* args,const u32* row,u32* 
             depth_y+=diagonal_y[view];
         }
     }
-    if (args[1]!=(u32)depth_x || args[2]!=(u32)depth_y || args[3]!=depth_z*16) return 0;
     const u8* asset=family->frames+frame*8;
     if (word(asset)!=row[MNM_RBS_SPR_BYTES] ||
         word(asset+4)!=row[MNM_RBS_SPR_CHECKSUM]) return 0;
@@ -299,41 +297,80 @@ static int redcap_native_append(void* queue,const u32* args,const u32* row,u32* 
     const u32 sy=row[MNM_RBS_ANCHOR+1]+(u32)(py+art_y[art_view])+
         row[MNM_RBS_LAYER]*16-row[MNM_RBS_FINE+2]+row[MNM_RBS_ANI_OFFSET+1];
     const u32 height=depth_z*16*82/100;
-    if (sx!=args[4] || sy!=args[5] || height!=word((void*)(0x6e818c+args[3]*4))) return 0;
+    if (height!=word((void*)(0x6e818c+depth_z*16*4))) return 0;
     const int depth=(high_x?depth_x:-depth_x)+(high_y?depth_y:-depth_y);
+    *placement=(BodyPlacement){(u32)depth_x,(u32)depth_y,depth_z*16,sx,sy,
+        (u32)depth+height,(row[MNM_RBS_FINE+2]-16*row[MNM_OBS4_CLIP_LAYER])&0xffffu};
+    return 1;
+}
+
+static int redcap_commit(void* queue,const u32* row,const BodyPlacement* placement,
+                         u32 sprite,int shade,u32 kind,u32 flags,u32* result) {
     const int quantum=(int)word((void*)0x5e41ac);
     if (quantum<=0) return 0;
-    int shade=(short)args[7];
     if (shade!=-127) shade=shade/quantum*quantum;
     const u32 ordinal=row[MNM_RBS_ORDINAL], base=word(queue), target=word((u8*)queue+4);
     if (ordinal*36>0xffffffffu-base || target!=base+ordinal*36 ||
         target>0xffffffffu-36 || !redcap_write_span(target,36)) return 0;
-    put((u8*)target,(u32)depth+height+args[6]);
-    put((u8*)target+4,args[0]);
-    put((u8*)target+8,sx);
-    put((u8*)target+12,sy);
+    put((u8*)target,placement->depth+row[MNM_RBS_PRIORITY]);
+    put((u8*)target+4,sprite);
+    put((u8*)target+8,placement->x);
+    put((u8*)target+12,placement->y);
     put((u8*)target+16,(u32)(unsigned short)shade);
     put((u8*)target+20,0);
-    put((u8*)target+24,args[9]);
-    put((u8*)target+28,(args[10]&0xffffu)|(args[12]<<16));
+    put((u8*)target+24,kind);
+    put((u8*)target+28,placement->clip_height|(flags<<16));
     put((void*)0x6e8db0,word((void*)0x6e8db0)+1);
     put((u8*)queue+4,target+36);
     put((u8*)queue+8,ordinal+1);
     *result=ordinal;
-    if ((u32)queue==body_asset_queue && args[9]>=3 && args[9]<=5 &&
+    if ((u32)queue==body_asset_queue && kind>=3 && kind<=5 &&
         body_asset_count<sizeof body_asset_rows/sizeof *body_asset_rows) {
         const u32 index=body_asset_count++;
         const u32 creature=scene_body_pose((u32)queue,row,(const u8*)target,index);
         body_asset_rows[index]=(struct BodyAssetRow){
-            word((void*)target),args[0],sx,args[9],family_id,frame,creature};
+            word((void*)target),sprite,placement->x,kind,row[MNM_OBS_FAMILY],
+            row[MNM_RBS_SPR_FRAME],creature};
     }
     return 1;
+}
+
+static void redcap_observe(void* queue,u32* row,u32 result,int native) {
+    const u32 ordinal=row[MNM_RBS_ORDINAL];
+    const u32 base=word(queue);
+    if (result!=ordinal || word((u8*)queue+8)!=ordinal+1 ||
+        !readable(base,(ordinal+1)*MNM_WT_QUEUE_ROW)) redcap_loss=1;
+    else {
+        const u8* original=(const u8*)base+ordinal*MNM_WT_QUEUE_ROW;
+        row[MNM_RBS_DRAW]=word(original);
+        for (u32 i=0;i<5;++i) row[MNM_RBS_DRAW+1+i]=word(original+8+4*i);
+        row[MNM_RBS_NATIVE]=(u32)native;
+        row[MNM_RBS_PACKED_FLAGS]=word(original+28);
+        /* The owner lane is fixed zero for this ordinary body call. */
+        if (row[MNM_RBS_DRAW+4]) redcap_loss=1;
+        else ++redcap_count;
+    }
+}
+
+static int redcap_native_append(void* queue,const u32* args,const u32* row,u32* result) {
+    // These kinds were observed at the guarded ordinary body call.
+    const u32 kind=args[9];
+    if (args[11] || !row || (!(kind>=3 && kind<=5) &&
+        (kind!=31 || row[MNM_OBS_FAMILY]==13))) return 0;
+    BodyPlacement placement;
+    if (!redcap_placement(queue,row,&placement) ||
+        placement.depth_x!=args[1] || placement.depth_y!=args[2] ||
+        placement.depth_z!=args[3] || placement.x!=args[4] || placement.y!=args[5] ||
+        placement.clip_height!=(args[10]&0xffffu)) return 0;
+    return redcap_commit(queue,row,&placement,args[0],(short)args[7],kind,args[12],result);
 }
 
 u32 redcap_append(void* queue,const u32* args,u32 actor) {
     const u32 incoming=GetLastError();
     int observed=0;
-    u32* row=redcap_prepare(queue,args,actor,&observed);
+    u32 sprite=args[0];
+    u32* row=!sprite || args[8]?0:redcap_prepare(queue,actor,&sprite,&observed);
+    if (row) row[MNM_RBS_PRIORITY]=args[6];
     u32 result,outgoing=incoming;
     const int native=redcap_native_append(queue,args,row,&result);
     if (native) {
@@ -346,22 +383,7 @@ u32 redcap_append(void* queue,const u32* args,u32 actor) {
             args[4],args[5],args[6],args[7],args[8],args[9],args[10],args[11],args[12],args[13]);
         outgoing=GetLastError();
     }
-    if (observed) {
-        const u32 ordinal=row[MNM_RBS_ORDINAL];
-        const u32 base=word(queue);
-        if (result!=ordinal || word((u8*)queue+8)!=ordinal+1 ||
-            !readable(base,(ordinal+1)*MNM_WT_QUEUE_ROW)) redcap_loss=1;
-        else {
-            const u8* original=(const u8*)base+ordinal*MNM_WT_QUEUE_ROW;
-            row[MNM_RBS_DRAW]=word(original);
-            for (u32 i=0;i<5;++i) row[MNM_RBS_DRAW+1+i]=word(original+8+4*i);
-            row[MNM_RBS_NATIVE]=(u32)native;
-            row[MNM_RBS_PACKED_FLAGS]=word(original+28);
-            /* The owner lane is fixed zero for this ordinary body call. */
-            if (row[MNM_RBS_DRAW+4]) redcap_loss=1;
-            else ++redcap_count;
-        }
-    }
+    if (observed) redcap_observe(queue,row,result,native);
     SetLastError(outgoing);
     return result;
 }
@@ -377,6 +399,104 @@ __attribute__((naked)) static void redcap_body_entry(void) {
             "call _redcap_append\n\t"
             "addl $12, %esp\n\t"
             "retl $56");
+}
+
+/* The body hook is after 51fa60 (draw history) and the jitter branch.
+ * The original continuation consumes the row ordinal in EAX and queue in EDI. */
+#define REDCAP_BODY_PREPARE 0x4fa55fu
+static int world_visit_forest(void);
+
+static int redcap_early_body(EarlyAppendRegisters* saved) {
+    if (GetCurrentThreadId()!=owner) return 0;
+    const u32 actor=saved->edi;
+    if (actor!=word(saved->locals+0x1c) || !readable(actor,0xe4b) ||
+        word((void*)(actor+0xa8))!=10 || word((void*)(actor+0x618)) ||
+        word((void*)(actor+0x798)) || half((const u8*)(actor+0xcfb))) return 0;
+    const u32 animation=word((void*)(actor+0xbf3)), table=word((void*)(actor+0xcf7));
+    if (animation>=30 || table>0xffffffffu-0x2d0 || !readable(table,0x2d0)) return 0;
+    const u32 kind=word((void*)(table+4*animation));
+    if (kind<3 || kind>5) return 0;
+    void* queue=(void*)(saved->esi+WORLD_QUEUE);
+    u32 sprite=0, ordinal;
+    int observed=0;
+    u32* row=redcap_prepare(queue,actor,&sprite,&observed);
+    BodyPlacement placement;
+    if (!row || row[MNM_OBS3_WIDTH]!=1 || !redcap_placement(queue,row,&placement)) return 0;
+
+    u8* locals=saved->locals;
+    /* Check the same pose used by the already-executed history write and
+     * supplementary draws. The new body still comes from the projected pose. */
+    if (placement.x!=saved->ebx+word(locals+0x44) ||
+        placement.y!=saved->ebp+word(locals+0x48) ||
+        placement.clip_height!=word(locals+0x78) ||
+        placement.depth_x!=word(locals+0x18) || placement.depth_y!=word(locals+0x14) ||
+        placement.depth_z!=word(locals+0x20)) return 0;
+
+    /* Committed visit ordering bias and lighting remain game inputs. */
+    row[MNM_RBS_PRIORITY]=word((void*)(saved->esi+0x9d))+word(locals+0x10)+word(locals+0x74)+6;
+    int shade=(int)(word(locals+0x68)+word((void*)(table+0x258+4*animation)));
+    if (shade< -127) shade=-127;
+    if (shade>127) shade=127;
+    u32 flags=word((void*)(actor+0xcff));
+    if (!flags) flags=0xffff8ad0u;
+    if (!redcap_commit(queue,row,&placement,sprite,shade,kind,flags,&ordinal)) return 0;
+    if (observed) redcap_observe(queue,row,ordinal,1);
+    put(redcap_cache+MNM_OBC_APPENDED,word(redcap_cache+MNM_OBC_APPENDED)+1);
+    put(redcap_cache+MNM_OBC3_EARLY_APPENDED,word(redcap_cache+MNM_OBC3_EARLY_APPENDED)+1);
+    redcap_early_done=1;
+    put(locals+0x24,(u32)shade);
+    put(locals+0x58,flags);
+    saved->eax=ordinal;
+    saved->edi=(u32)queue;
+    saved->continuation=0x4fa622;
+    return 1;
+}
+
+static int __attribute__((used,noinline)) redcap_early_append(EarlyAppendRegisters* saved) {
+    const WorldSnapshot* frame=&world_snapshot;
+    if (!redcap_early || redcap_early_done || !frame->traversing ||
+        frame->receiver!=saved->esi || !owner || word((void*)(saved->esi+0x31)) ||
+        !world_visit_forest()) return 0;
+    const u32 incoming=GetLastError();
+    const int appended=redcap_early_body(saved);
+    SetLastError(incoming);
+    return appended;
+}
+
+static void __attribute__((naked)) redcap_early_entry(void) {
+    __asm__ volatile(
+        "pushfl\n\t"
+        "pushal\n\t"
+        "pushl %esp\n\t"
+        "calll _redcap_early_append\n\t"
+        "addl $4, %esp\n\t"
+        "testl %eax, %eax\n\t"
+        "jz 1f\n\t"
+        "popal\n\t"
+        "popfl\n\t"
+        "retl\n"
+        "1:\n\t"
+        "popal\n\t"
+        "popfl\n\t"
+        "movl 0xcff(%edi), %eax\n\t"
+        "retl");
+}
+
+static int redcap_install_early(void) {
+    u8* site=(u8*)REDCAP_BODY_PREPARE;
+    static const u8 original[]={0x8b,0x87,0xff,0x0c,0x00,0x00};
+    u32 protection,unused;
+    if (!readable(REDCAP_BODY_PREPARE,sizeof original) || !same(site,original,sizeof original) ||
+        !VirtualProtect(site,sizeof original,0x40,&protection)) return 0;
+    site[0]=0xe8;
+    put(site+1,(u32)redcap_early_entry-REDCAP_BODY_PREPARE-5);
+    site[5]=0x90;
+    if (FlushInstructionCache(GetCurrentProcess(),site,sizeof original) &&
+        VirtualProtect(site,sizeof original,protection,&unused)) return 1;
+    copy(site,original,sizeof original);
+    FlushInstructionCache(GetCurrentProcess(),site,sizeof original);
+    VirtualProtect(site,sizeof original,protection,&unused);
+    return 0;
 }
 
 static int redcap_patch_call(u32 address,u32 original_target,u32 replacement) {
@@ -419,8 +539,10 @@ static u32 body_family_mask(const char* variable) {
 }
 
 static int read_body_families(const u8* bytes,u32 size,u32 mask) {
-    if (!same(bytes,(const u8*)MNM_OBC_MAGIC,8) || word(bytes+8)!=size ||
-        word(bytes+12)!=MNM_OBC_VERSION || word(bytes+16)!=MNM_OBC_BUILD ||
+    const u32 version=word(bytes+12);
+    const int early=version==MNM_OBC3_VERSION && same(bytes,(const u8*)MNM_OBC3_MAGIC,8);
+    if ((!early && (version!=MNM_OBC_VERSION || !same(bytes,(const u8*)MNM_OBC_MAGIC,8))) ||
+        word(bytes+8)!=size || word(bytes+16)!=MNM_OBC_BUILD ||
         word(bytes+MNM_OBC_READY) || word(bytes+MNM_OBC_APPENDED) ||
         word(bytes+MNM_OBC_FALLBACK) || word(bytes+36)) return 0;
     const u32 count=word(bytes+20);
@@ -442,6 +564,8 @@ static int read_body_families(const u8* bytes,u32 size,u32 mask) {
         next+=frames;
     }
     if (next!=frame_count || !mask || (mask&seen)!=mask || !redcap_install()) return 0;
+    if (early && (!(mask&(1u<<10)) || !redcap_install_early())) return 0;
+    redcap_early=(u32)early;
     copy((u8*)body_families,(const u8*)parsed,sizeof parsed);
     return 1;
 }
