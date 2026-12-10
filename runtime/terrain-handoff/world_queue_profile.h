@@ -4,7 +4,7 @@ API int WIN QueryPerformanceFrequency(void*);
 
 static u32* queue_profile;
 #define QUEUE_PROFILE_HEADER_WORDS 8u
-#define QUEUE_PROFILE_ROW_WORDS (MNM_WQA_PROFILE_ROW_BYTES/4)
+static u32 queue_profile_row_bytes;
 static u32 queue_profile_owner,queue_profile_base,queue_profile_wait,queue_profile_bytes,queue_profile_cpu;
 static u32 queue_profile_scene_clock[2],queue_profile_scene_cpu,queue_profile_scene_ticks,queue_profile_scene_bytes;
 static int queue_profile_scene_timed;
@@ -14,15 +14,17 @@ static void queue_profile_open(const char* path) {
     if (!QueryPerformanceFrequency(frequency)) return;
     HANDLE file=CreateFileA(path,0xc0000000,1,0,1,0x80,0);
     if (file==(HANDLE)-1) return;
-    const u32 extent=QUEUE_PROFILE_HEADER_WORDS*4+MNM_WQA_PROFILE_LIMIT*MNM_WQA_PROFILE_ROW_BYTES;
+    const int visits=world_early_mode==MNM_WAE_CONTINUOUS;
+    queue_profile_row_bytes=visits?MNM_WQA_VISIT_PROFILE_BYTES:MNM_WQA_PROFILE_ROW_BYTES;
+    const u32 extent=QUEUE_PROFILE_HEADER_WORDS*4+MNM_WQA_PROFILE_LIMIT*queue_profile_row_bytes;
     HANDLE mapping=CreateFileMappingA(file,0,4,0,extent,0);
     CloseHandle(file);
     if (!mapping) return;
     queue_profile=MapViewOfFile(mapping,2,0,0,extent);
     CloseHandle(mapping);
     if (!queue_profile) return;
-    copy((u8*)queue_profile,(const u8*)MNM_WQA_PROFILE_MAGIC,8);
-    queue_profile[2]=MNM_WQA_PROFILE_ROW_BYTES;
+    copy((u8*)queue_profile,(const u8*)(visits?MNM_WQA_VISIT_PROFILE_MAGIC:MNM_WQA_PROFILE_MAGIC),8);
+    queue_profile[2]=queue_profile_row_bytes;
     queue_profile[3]=queue_channel?queue_read(MNM_WQ_MODE):0;
     queue_profile[4]=frequency[0];
     queue_profile[5]=frequency[1];
@@ -34,7 +36,7 @@ static void queue_profile_close(void) {
 }
 
 static u32* queue_profile_next(void) {
-    return queue_profile+QUEUE_PROFILE_HEADER_WORDS+queue_profile[6]*QUEUE_PROFILE_ROW_WORDS;
+    return queue_profile+QUEUE_PROFILE_HEADER_WORDS+queue_profile[6]*(queue_profile_row_bytes/4);
 }
 
 static int queue_profile_scene_begin(u32 view) {
@@ -101,6 +103,11 @@ static void queue_profile_sorted(u32 queue,u32 base,u32 count,int requested,int 
     if (sorted) sample[8]|=MNM_WQA_PROFILE_COMMITTED;
     sample[16]=sort_ticks;
     sample[17]=sample[18]=0;
+    if (queue_profile_row_bytes==MNM_WQA_VISIT_PROFILE_BYTES) {
+        const WorldSnapshot* frame=&world_snapshot;
+        sample[MNM_WQA_PROFILE_VISIT_STATUS]=frame->receiver+WORLD_QUEUE==queue?
+            frame->visit_status:MNM_WQA_VISIT_NO_INPUT;
+    }
     const u8* row=(const u8*)base;
     u32 previous_key=0;
     int previous_terrain=0;
@@ -136,5 +143,14 @@ static void queue_profile_consume(u32 queue) {
         hash=(hash^word(row+28))*16777619u;
     }
     sample[15]=hash;
+    if (queue_profile_row_bytes==MNM_WQA_VISIT_PROFILE_BYTES) {
+        const WorldSnapshot* frame=&world_snapshot;
+        const int done=frame->receiver+WORLD_QUEUE==queue && frame->visit_finished;
+        if (done) sample[MNM_WQA_PROFILE_VISIT_STATUS]=MNM_WQA_VISIT_COMPLETE;
+        sample[MNM_WQA_PROFILE_VISITS]=done?frame->visit_index:0;
+        sample[MNM_WQA_PROFILE_VISIT_APPENDS]=done?frame->early_count:0;
+        sample[MNM_WQA_PROFILE_VISIT_BYTES]=done?MNM_WPV_HEADER+frame->visit_index*MNM_WPV_VISIT_BYTES+
+            frame->early_count*MNM_WPV_ROW_BYTES:0;
+    }
     __atomic_store_n(queue_profile+6,queue_profile[6]+1,__ATOMIC_RELEASE);
 }

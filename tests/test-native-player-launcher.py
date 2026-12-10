@@ -190,12 +190,25 @@ class PlayerLaunch(unittest.TestCase):
         guarded = {'MNM_LIVE_TERRAIN_QUEUE': 'auto-assemble',
                    'MNM_NATIVE_TERRAIN_ASSEMBLY': '1',
                    'MNM_NATIVE_TERRAIN_PLAN_WAIT': 'insertion'}
-        for arm in ('1', '2', '3'):
+        for arm in ('1', '2', '3', '4'):
             setting = {'MNM_NATIVE_TERRAIN_APPEND': arm}
             with self.subTest(arm=arm), self.launch(environment=guarded | setting) as (_, _, run):
                 self.assertEqual(player.main([]), 0)
                 self.assertEqual(run.call_args.kwargs['env']['MNM_NATIVE_TERRAIN_APPEND'], arm)
             with self.subTest(arm=arm), self.launch(environment=setting) as (prepare, _, run):
+                self.assertEqual(player.main([]), 1)
+                prepare.assert_not_called()
+                run.assert_not_called()
+
+    def test_continuous_terrain_visits_refuse_one_world_controls(self):
+        visits = {'MNM_LIVE_TERRAIN_QUEUE': 'auto-assemble',
+                  'MNM_NATIVE_TERRAIN_ASSEMBLY': '1',
+                  'MNM_NATIVE_TERRAIN_PLAN_WAIT': 'insertion',
+                  'MNM_NATIVE_TERRAIN_APPEND': '4'}
+        for setting in ({'MNM_NATIVE_TERRAIN_PLAN_WAIT': 'traversal'},
+                        {'MNM_TERRAIN_APPEND_TICK': '55'},
+                        {'MNM_TERRAIN_APPEND_VISIBILITY_FIXTURE': '1'}):
+            with self.subTest(setting=setting), self.launch(environment=visits | setting) as (prepare, _, run):
                 self.assertEqual(player.main([]), 1)
                 prepare.assert_not_called()
                 run.assert_not_called()

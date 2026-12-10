@@ -182,6 +182,7 @@ static u32 __attribute__((thiscall)) assembly_consumer(void* queue) {
         assembly_reset();
         world_drop();
     }
+    world_visit_finish(&world_snapshot,(u32)queue);
     queue_profile_consume((u32)queue);
     SetLastError(incoming);
     /* Keep the original return address for the resident consumer-entry probe. */

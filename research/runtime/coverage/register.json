@@ -216512,6 +216512,69 @@
         "integration": "live_observation",
         "replacement": "none"
       }
+    },
+    {
+      "id": "NP.world-terrain-continuous-visits",
+      "title": "Continuous opt-in Forest terrain cell visit admission",
+      "kind": "native_policy",
+      "subsystem": "native_rendering",
+      "confidence": "high_within_scope",
+      "scope": "Capture-off continuous host terrain cell visits on private Apple M1 OpenGL after restoring the actor-heavy linked Forest fixture. Qualify an original consumer World, admit subsequent Worlds through the existing mixed sort, visibility, consumer and World import, and verify successful original Quit and balanced resident imports and returns.",
+      "documents": [
+        "apps/scene-session/README.md",
+        "research/formats/world-terrain-queue-v1.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "original": [],
+      "implementation": [
+        "apps/world-scene/live_terrain_plan.cpp",
+        "apps/world-scene/live_terrain_plan.hpp",
+        "protocols/include/mnm/world_terrain_append_witness_v1.h",
+        "protocols/include/mnm/world_terrain_queue_shadow_v1.h",
+        "protocols/include/mnm/world_terrain_visits_v1.h",
+        "runtime/terrain-handoff/observer.c",
+        "runtime/terrain-handoff/world_assembly_shadow.h",
+        "runtime/terrain-handoff/world_early_append.h",
+        "runtime/terrain-handoff/world_layout_shadow.h",
+        "runtime/terrain-handoff/world_plan.h",
+        "runtime/terrain-handoff/world_queue_profile.h",
+        "runtime/terrain-handoff/world_queue_shadow.h",
+        "runtime/terrain-handoff/world_snapshot.h",
+        "runtime/terrain-handoff/world_visit_append.h",
+        "tools/compare-live-terrain-queue.py",
+        "tools/live_terrain_handoff.py",
+        "tools/verify-live-terrain-world.cpp"
+      ],
+      "tests": [
+        "tests/live-terrain-plan-test.cpp",
+        "tests/test-native-player-launcher.py"
+      ],
+      "validation_dependencies": [
+        "apps/world-scene/live_terrain_world.cpp",
+        "apps/world-scene/live_terrain_assembly.cpp",
+        "reconstruction/rendering/terrain_submission.cpp",
+        "reconstruction/rendering/terrain_traversal.cpp",
+        "reconstruction/rendering/ground_picking.cpp",
+        "reconstruction/rendering/sprite_visibility.cpp",
+        "runtime/scene/world_continuous.c",
+        "apps/qt-shell/resident_world_session.cpp",
+        "tools/build-scene-observer.py"
+      ],
+      "evidence": [
+        "WAE1.forest-continuous-visits-20261210"
+      ],
+      "remaining_gaps": [
+        "The pinned No-CD terrain block uses the RS.world-cell-terrain-production and RS.world-cell-queue-publication mappings. The original mixed sorter, lighting prologue, picking primitive, water, actor and effect production, visibility and draw consumer remain live.",
+        "Mode 4 requires a freshly qualified Forest revision and art, and a matching visit plan on each World. The exercised run records compact admission outcomes through consumer entry. The prior bounded mode 3 comparison carries the exact queue and GPU image evidence for its historical source.",
+        "Continuous pixel and write comparisons across pan, terrain edit, Save/Load transitions and injected worker loss, and matched dense capture-off performance on M1 remain open."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -216523,14 +216586,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-af143e1ed89f4f5b7675d96384396d70a8767b7c00ea0d9d15eccf09a93cd0cc.json",
-    "sha256": "af143e1ed89f4f5b7675d96384396d70a8767b7c00ea0d9d15eccf09a93cd0cc"
+    "path": "research/runtime/coverage/evidence-dependencies-6ca7bce3650f31e97ba07fe75d8141f16a25faaf3c8909d599ce6a6791527ca5.json",
+    "sha256": "6ca7bce3650f31e97ba07fe75d8141f16a25faaf3c8909d599ce6a6791527ca5"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-5026cb4d851d1571abdb113da8ad0450e5b1ef281caf63087ee964b43b7dea1c.json",
-    "sha256": "5026cb4d851d1571abdb113da8ad0450e5b1ef281caf63087ee964b43b7dea1c"
+    "path": "research/runtime/coverage/source-index-2631e7f0cc584a1666f47b67aa73186553b6c3d7777db4a648f4181d5afa271b.json",
+    "sha256": "2631e7f0cc584a1666f47b67aa73186553b6c3d7777db4a648f4181d5afa271b"
   },
   "dispatch_tables": [
     {
@@ -515438,6 +515501,33 @@
           "equals": 1544
         }
       ]
+    },
+    {
+      "id": "WAE1.forest-continuous-visits-20261210",
+      "kind": "live_observation",
+      "record": "research/runtime/world-terrain-continuous-visits-m1-20261210.json",
+      "sha256": "e95d722d6d8411d7cee8afaf9e43f7b040c2ee6c4f967b1d68b14fe20519fa69",
+      "scope": "Capture-off continuous host terrain cell visits on private Apple M1 OpenGL after restoring the actor-heavy linked Forest fixture. Qualify an original consumer World, admit subsequent Worlds through the existing mixed sort, visibility, consumer and World import, and verify successful original Quit and balanced resident imports and returns.",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/admission/profile_capture_off",
+          "equals": true
+        },
+        {
+          "pointer": "/admission/outcomes/admitted",
+          "equals": 248
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -549841,6 +549931,21 @@
       ],
       "evidence": [
         "WAE1.forest-linked-visits-20261205"
+      ],
+      "tests": [
+        "tests/live-terrain-plan-test.cpp",
+        "tests/test-native-player-launcher.py"
+      ]
+    },
+    {
+      "id": "SCENE.forest-continuous-terrain-visits",
+      "scope": "Capture-off continuous host terrain cell visits on private Apple M1 OpenGL after restoring the actor-heavy linked Forest fixture. Qualify an original consumer World, admit subsequent Worlds through the existing mixed sort, visibility, consumer and World import, and verify successful original Quit and balanced resident imports and returns.",
+      "level": "live_observation",
+      "behaviors": [
+        "NP.world-terrain-continuous-visits"
+      ],
+      "evidence": [
+        "WAE1.forest-continuous-visits-20261210"
       ],
       "tests": [
         "tests/live-terrain-plan-test.cpp",

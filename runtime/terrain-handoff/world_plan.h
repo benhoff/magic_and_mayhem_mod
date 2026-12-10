@@ -101,8 +101,9 @@ static void world_plan_submit(WorldSnapshot* frame,u32 reference,u32 light,u32 t
         else copy(request+MNM_WT_HEADER,(const u8*)light,frame->light_bytes);
     } else copy(request,frame->packet,bytes);
     put(request+MNM_WT_SIZE,bytes);
-    if (world_early_mode==MNM_WAE_VISIT && !world_early_done && reference &&
-        (!world_early_tick || tick==world_early_tick) && bytes<=MNM_WPV_OFFSET-MNM_WP_HEADER)
+    if (reference && bytes<=MNM_WPV_OFFSET-MNM_WP_HEADER &&
+        (frame->visit_revision || (world_early_mode==MNM_WAE_VISIT && !world_early_done &&
+                                   (!world_early_tick || tick==world_early_tick))))
         arm|=MNM_WPV_REQUEST_V1;
     if (world_automatic && (u32)(now()-start)>=limit) return;
     put(world_plan+MNM_WP_TURN,++world_plan_turn);

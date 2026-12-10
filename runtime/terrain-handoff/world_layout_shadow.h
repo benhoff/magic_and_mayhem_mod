@@ -28,20 +28,22 @@ static void world_layout_begin(const WorldSnapshot* frame) {
 static u32 __attribute__((thiscall)) world_layout_visit(void* receiver) {
     const u32 incoming=GetLastError();
     WorldSnapshot* frame=&world_snapshot;
-    const int observe=world_layout_base && frame->traversing && frame->receiver==(u32)receiver &&
-        GetCurrentThreadId()==owner;
+    const int owns_visit=(world_layout_base || frame->visit_revision) && frame->traversing &&
+        frame->receiver==(u32)receiver && GetCurrentThreadId()==owner;
+    const int observe=owns_visit && world_layout_base;
     const u32 queue=(u32)receiver+WORLD_QUEUE;
     WorldLayoutVisit visit={0};
-    if (observe) {
+    if (owns_visit) {
         visit.cell=word((void*)((u32)receiver+0x79));
-        visit.begin=word((void*)(queue+8));
+        if (observe) visit.begin=word((void*)(queue+8));
         world_visit_admit(frame,visit.cell);
     }
     const u32 visit_index=frame->visit_index;
     SetLastError(incoming);
     const u32 result=((Call0)0x4f8960)(receiver);
+    if (owns_visit && world_visit_committed(frame) && frame->visit_index!=visit_index+1)
+        world_early_fail();
     if (observe) {
-        if (frame->early_mode==MNM_WAE_VISIT && frame->visit_index!=visit_index+1) world_early_fail();
         visit.end=word((void*)(queue+8));
         if (world_layout_count>=MNM_WL_MAX_VISITS || visit.begin>visit.end ||
             visit.end>world_layout_capacity || word((void*)queue)!=world_layout_base ||

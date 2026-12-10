@@ -133,10 +133,11 @@ LiveTerrainBodyPlan planLiveTerrainBodies(const LiveTerrain& terrain,
         if (visitState) {
             const auto& refs=map.cells[visit.cell].references;
             const auto view=camera.view;
-            const bool playerBlocked=!belowCut && camera.mode==1 && (flags8&3)>frame.player &&
-                (definition->body[view] || refs[1]!=0xffff || refs[2]!=0xffff);
-            LiveTerrainVisitState entry{flags8,tile.flags10,tile.flags8,
-                                        belowCut,playerBlocked,{},draws.empty()?0:draws.front().shade};
+            const bool playerGate=!belowCut && camera.mode==1 && (flags8&3)>frame.player;
+            const bool playerBlocked=playerGate && (definition->body[view] || refs[1]!=0xffff || refs[2]!=0xffff);
+            LiveTerrainVisitState entry{flags8,tile.flags10,tile.flags8,belowCut,playerBlocked,
+                                        playerGate && !definition->body[view],
+                                        {},draws.empty()?0:draws.front().shade};
             if (!draws.empty()) {
                 const std::array frames{definition->body[view],definition->first[view],definition->second[view]};
                 for (std::size_t k=0;k<frames.size();++k)

@@ -157,13 +157,26 @@ static int world_shadow_qualified(const u8* prefix) {
         queue_read(MNM_WQA_QUALIFIED_REVISION)==word(prefix+MNM_WT_MAP_REVISION);
 }
 
-static int world_early_qualified(const WorldSnapshot* frame) {
+static int world_visit_forest(void) {
     static const u8 forest[]="Realms\\Celtic\\Forest";
+    return same((const u8*)MAP_LABEL,forest,sizeof forest);
+}
+
+static int world_visit_qualified(u32 revision,u32 art) {
+    /* IDLE releases the exact art and original consumer proof together. */
+    return art && queue_read(MNM_WQ_READY) &&
+        queue_read(MNM_WQ_STATE)==MNM_WQ_IDLE &&
+        !queue_read(MNM_WQ_OBSERVATION_FAILED) &&
+        queue_read(MNM_WQ_OBSERVED_MAP)==generation &&
+        queue_read(MNM_WQA_QUALIFIED_REVISION)==revision && queue_read(MNM_WQA_QUALIFIED_ART)==art;
+}
+
+static int world_early_qualified(const WorldSnapshot* frame) {
     if (!frame->shadow_turn || !frame->light_serial || !queue_read(MNM_WQ_READY) ||
         (world_early_tick && frame->shadow_tick!=world_early_tick) ||
         (!frame->pending_plan.turn && !frame->plan_count) ||
         queue_read(MNM_WQ_STATE)!=MNM_WQA_INPUT ||
-        !same((const u8*)MAP_LABEL,forest,sizeof forest)) return 0;
+        !world_visit_forest()) return 0;
     const u8* prefix=queue_channel+MNM_WQ_DATA;
     const u32 revision=word(prefix+MNM_WT_MAP_REVISION);
     return world_shadow_qualified(prefix) && mnm_thr_committed(ring)==revision &&
@@ -206,7 +219,8 @@ static int world_shadow_before_sort(const WorldSnapshot* frame,u32 base,u32 coun
     if (frame->refused || frame->traversing || !count) return 0;
     u8* suffix=world_shadow_suffix();
     u8* before=suffix+MNM_WQA_HEADER+world_shadow_flag_bytes(frame);
-    const int qualified=!frame->early_mode && world_shadow_qualified(queue_channel+MNM_WQ_DATA);
+    const int qualified=!frame->early_mode && !frame->visit_scope &&
+        world_shadow_qualified(queue_channel+MNM_WQ_DATA);
     const int compact=qualified && world_shadow_can_assemble();
     const int forward=compact && world_shadow_forward();
     if (compact && (!frame->plan_count || frame->native_count!=frame->plan_count)) return 0;

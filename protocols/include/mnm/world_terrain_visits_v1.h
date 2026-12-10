@@ -17,4 +17,5 @@
 #define MNM_WPV_ROW_COUNT 8u
 #define MNM_WPV_CONCEALED 1u
 #define MNM_WPV_PLAYER_BLOCKED 2u
+#define MNM_WPV_LIVE_LINK_GATE 4u /* Resolve the player gate using live cell links. */
 #define MNM_WPV_NO_PICK_FRAME 0xffffffffu

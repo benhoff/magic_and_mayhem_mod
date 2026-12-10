@@ -48,7 +48,7 @@ struct LiveTerrainVisitLayout {
 
 struct LiveTerrainVisitState {
     std::uint16_t beforeFlags8, beforeFlags10, afterFlags8;
-    bool belowCut, playerBlocked;
+    bool belowCut, playerBlocked, liveLinkGate;
     std::array<std::optional<std::uint32_t>,3> pickFrames;
     std::int32_t rawShade;
 };

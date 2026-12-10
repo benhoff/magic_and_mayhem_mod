@@ -112,7 +112,8 @@ void publishVisitPlan(PlanChannel& channel, std::uint32_t turn, const scene::Liv
         channel.put(at+8,(std::uint32_t(state.beforeFlags10)<<16)|state.beforeFlags8);
         channel.put(at+12,state.afterFlags8);
         channel.put(at+16,(state.belowCut?MNM_WPV_CONCEALED:0)|
-                          (state.playerBlocked?MNM_WPV_PLAYER_BLOCKED:0));
+                          (state.playerBlocked?MNM_WPV_PLAYER_BLOCKED:0)|
+                          (state.liveLinkGate?MNM_WPV_LIVE_LINK_GATE:0));
         for (unsigned k=0;k<state.pickFrames.size();++k)
             channel.put(at+20+4*k,state.pickFrames[k].value_or(MNM_WPV_NO_PICK_FRAME));
         channel.put(at+32,state.rawShade);
@@ -494,6 +495,7 @@ public:
                 qualifiedGeneration=witness.world.mapGeneration;
                 qualifiedRevision=frame->map.revision;
                 publish(MNM_WQA_QUALIFIED_REVISION,qualifiedRevision);
+                if (assemble && !forward) publish(MNM_WQA_QUALIFIED_ART,art);
                 publish(MNM_WQ_MATCHED,observed);
                 publish(MNM_WQ_OBSERVATION_FAILED,0);
             }

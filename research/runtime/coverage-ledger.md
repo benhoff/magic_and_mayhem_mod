@@ -40422,3 +40422,33 @@ pacer measurements remain open.
 
 [Three-arm comparison](world-terrain-cell-visits-m1-20261205.json) ·
 [Fixture and queue, visibility, World and viewport witnesses](world-terrain-cell-visits-m1-20261205-inputs.bin)
+
+### 2026-12-10. Continuous capture-off Forest terrain visits
+
+Mode 4 qualifies the current terrain revision and art against an original
+consumer observation. Subsequent Forest Worlds request the same bounded
+visit plan before first insertion. A missing, stale or invalid plan before
+the first write leaves the whole World on the original path. Once applying
+visits, PE32 checks each ordinal and completes the plan at original
+consumer entry, with the session failure path for an incomplete committed
+World. Eligible Worlds avoid the full mixed comparison and one-World
+diagnostic capture. Original mixed sorting, visibility, consumption and
+World import still precede HUD composition.
+
+The private Apple M1 OpenGL launch restored the linked Forest checkpoint.
+It admitted 248 of 252 profiled Worlds, including 45 consecutive advancing
+ticks. Across the admitted Worlds, the host supplied 527,448 visits and
+bypassed 381,238 original terrain appends. The four original-route Worlds
+included one unqualified World, one with no plan and two with no current
+input. One original consumer observation qualified the map revision. The
+run wrote no one-World append capture. Resident import, completion and
+verified return counts each totalled 252, and original Quit retired the
+session normally.
+
+The route stays opt-in. This run establishes repeat admission through
+normal retirement on one restored fixture. Paired GPU and write comparisons
+across changes in visibility and terrain, in-session restore and pan,
+worker loss, and matched dense timing remain open.
+
+[Continuous admission result](world-terrain-continuous-visits-m1-20261210.json) ·
+[Fixture and retained profiles](world-terrain-continuous-visits-m1-20261210-inputs.bin)

@@ -25,6 +25,7 @@
 #define MNM_WQA_DROPPED 116u
 #define MNM_WQA_OBSERVATION_BYTES 120u
 #define MNM_WQA_PLAN_TURN 124u
+#define MNM_WQA_QUALIFIED_ART 124u /* AUTO_ASSEMBLE only; worker owns it. */
 #define MNM_WQA_FORWARD_INPUT 10u
 #define MNM_WQA_REUSED 11u
 
@@ -87,3 +88,18 @@
 #define MNM_WQA_PROFILE_COMMITTED 1u
 #define MNM_WQA_PROFILE_REQUESTED 2u
 #define MNM_WQA_PROFILE_READY 4u
+
+/* V5 is used by the continuous visit arm. It appends the outcome at consumer
+ * entry and the number of visits, bypassed appends and visit-reply bytes. */
+#define MNM_WQA_VISIT_PROFILE_MAGIC "MNMWQP05"
+#define MNM_WQA_VISIT_PROFILE_BYTES 112u
+#define MNM_WQA_PROFILE_VISIT_STATUS 24u
+#define MNM_WQA_PROFILE_VISITS 25u
+#define MNM_WQA_PROFILE_VISIT_APPENDS 26u
+#define MNM_WQA_PROFILE_VISIT_BYTES 27u
+#define MNM_WQA_VISIT_NO_INPUT 0u
+#define MNM_WQA_VISIT_UNQUALIFIED 1u
+#define MNM_WQA_VISIT_NO_PLAN 2u
+#define MNM_WQA_VISIT_STALE 3u
+#define MNM_WQA_VISIT_BAD_REPLY 4u
+#define MNM_WQA_VISIT_COMPLETE 5u

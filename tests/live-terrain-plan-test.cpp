@@ -701,6 +701,16 @@ int main() try {
     check(visits.rows.size()==6 && visits.visits.size()==visits.visitState.size() &&
           visits.visits.back().terrainEnd==visits.rows.size(),
           "Visit reply omitted terrain rows or visit state");
+    auto emptyVisitFrame=frame;
+    emptyVisitFrame.camera.mode=1;
+    emptyVisitFrame.liveDefinitions={{0,0}};
+    emptyVisitFrame.liveFlagOverrides={{0,{2,0}}};
+    scene::LiveTerrainLayout emptyVisit;
+    emptyVisit.includeVisitState=true;
+    scene::planLiveTerrainBodies(*committed,emptyVisitFrame,terrainId,resource,&emptyVisit);
+    check(emptyVisit.visits.front().cell==0 && !emptyVisit.visits.front().terrainEnd &&
+          emptyVisit.visitState.front().liveLinkGate && !emptyVisit.visitState.front().playerBlocked,
+          "Empty visit must defer the player gate to live cell links");
     const auto worldRefusals = verifyWorld(original, plan, terrainId, resource);
 
     unsigned refusals = 0;

@@ -563,6 +563,28 @@ opt-in.
 [Cell visit contract](../../research/formats/world-terrain-queue-v1.md#ordinary-terrain-cell-visit-cutover) ·
 [Three-arm Apple M1 result](../../research/runtime/world-terrain-cell-visits-m1-20261205.json)
 
+#### Continuous Forest terrain cell visits
+
+```sh
+MNM_LIVE_TERRAIN_QUEUE=auto-assemble MNM_NATIVE_TERRAIN_ASSEMBLY=1 \
+MNM_NATIVE_TERRAIN_PLAN_WAIT=insertion MNM_NATIVE_TERRAIN_APPEND=4 \
+./run-native.sh --world-delivery independent
+```
+
+Mode `4` qualifies a Forest map revision and terrain art through an original
+consumer observation. Each later World can use a fresh visit reply.
+Unqualified Worlds and candidates with a missing or unsuitable plan follow
+the original terrain path. Once the adapter writes its first visit, a
+failure before consumer entry ends the session. The original mixed sorter,
+visibility, raster consumer and HUD import order serve the admitted Worlds.
+
+This mode skips the per-World comparison and `early-append.bin` capture.
+Optional `MNM_LIVE_TERRAIN_QUEUE_PROFILE=1` records admitted Worlds and
+why other Worlds followed the original route. Run
+`tools/compare-live-terrain-queue.py --visit-admission SESSION` for counts.
+[Admission and profile contract](../../research/formats/world-terrain-queue-v1.md#continuous-forest-terrain-cell-visits) ·
+[Apple M1 admission result](../../research/runtime/world-terrain-continuous-visits-m1-20261210.json)
+
 #### Forward mixed terrain placements to the resident World
 
 ```sh

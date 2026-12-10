@@ -2,7 +2,7 @@
 """Compare completed view-zero Worlds from profiled original and guarded queues."""
 
 import argparse
-from collections import defaultdict
+from collections import Counter, defaultdict
 from itertools import groupby
 import json
 from pathlib import Path
@@ -13,10 +13,12 @@ from engine_cadence import distribution
 
 PROFILE_HEADER = struct.Struct('<8sIIQII')
 PROFILE_ROWS = {b'MNMWQP01':struct.Struct('<16I'), b'MNMWQP02':struct.Struct('<19I'),
-                b'MNMWQP03':struct.Struct('<21I'), b'MNMWQP04':struct.Struct('<24I')}
+                b'MNMWQP03':struct.Struct('<21I'), b'MNMWQP04':struct.Struct('<24I'),
+                b'MNMWQP05':struct.Struct('<28I')}
 PROFILE_LIMIT = 8192
 QUEUE_HEADER = struct.Struct('<8s30I')
 COMMITTED, REQUESTED, WORKER_READY = 1, 2, 4
+VISIT_OUTCOMES = ('no_input', 'unqualified', 'no_plan', 'stale', 'bad_reply', 'admitted')
 
 
 def read_arm(session, mode, *, require_normal_quit=True):
@@ -41,6 +43,12 @@ def read_arm(session, mode, *, require_normal_quit=True):
         raise ValueError('Invalid scene publication timing or extent')
     if len(rows[0]) >= 24 and any(any(span>r[11] for span in r[21:24]) for r in rows):
         raise ValueError('Invalid World phase duration')
+    if magic == b'MNMWQP05' and (mode != 5 or any(
+            r[24] > 5 or (r[24] < 5 and any(r[25:])) or
+            (r[24] == 5 and (not 0 < r[25] <= 16384 or not 0 < r[26] <= r[7] - r[17]
+                             or r[27] != 16 + r[25]*36 + r[26]*28))
+            for r in rows)):
+        raise ValueError('Invalid continuous visit outcome')
     clocks = [r[9] | r[10] << 32 for r in rows]
     if (any(not r[0] or not r[11] or r[7] > 12000 or r[8] & ~7
             or r[8] & COMMITTED and r[8] & (REQUESTED|WORKER_READY) != REQUESTED|WORKER_READY
@@ -74,7 +82,7 @@ def read_arm(session, mode, *, require_normal_quit=True):
         direct = counts['native_terrain_bypassed_draws']
     else:
         direct = counts['native_terrain_one_way_draws']
-    if not direct or resident['error']:
+    if (not direct and magic != b'MNMWQP05') or resident['error']:
         raise ValueError('Resident direct terrain unavailable')
     if require_normal_quit and (not counts['normal_quit_retired'] or counts['pending']
             or not counts['completed'] == counts['imports'] == counts['verified_returns']):
@@ -93,6 +101,20 @@ def samples(rows, frequency):
                 producer_wall_ms=distribution([r[11]*1000/frequency for r in rows]),
                 wait_ms=distribution([r[13]/1000 for r in rows]),
                 payload_bytes=distribution([r[14] for r in rows]))
+
+
+def visit_admission(session):
+    rows, _, counters, resident = read_arm(session, 5)
+    if len(rows[0]) != 28:
+        raise ValueError('Continuous visit profile is required')
+    outcomes = Counter(VISIT_OUTCOMES[row[24]] for row in rows)
+    admitted = [row for row in rows if row[24] == 5]
+    return dict(worlds=len(rows), outcomes=dict(outcomes),
+                qualified_original_observations=counters['qualified'],
+                native_visits=sum(row[25] for row in admitted),
+                bypassed_appends=sum(row[26] for row in admitted),
+                visit_reply_bytes=sum(row[27] for row in admitted),
+                resident=resident)
 
 
 def advancing_pairs(rows):
@@ -306,12 +328,18 @@ def main():
     parser.add_argument('--worker-loss',type=Path,metavar='SESSION')
     parser.add_argument('--auto',action='store_true',help='Compare a queue 0 session with an auto shadow session')
     parser.add_argument('--sort-cost',type=Path,metavar='SESSION',help='Time the original sorter in a queue 0 session')
+    parser.add_argument('--visit-admission',type=Path,metavar='SESSION',
+                        help='Summarize capture-off continuous Forest visits and fallback outcomes')
     parser.add_argument('--scene-preparation',nargs=3,type=Path,metavar=('DEFAULT','FULL','COMPACT'),
                         help='Compare normal one-way terrain and both SceneSession capture routes')
     parser.add_argument('--world-phases',nargs=3,type=Path,metavar=('SHIPPING','FORWARD','READY'),
                         help='Compare exact advancing workloads and profiled phases across the three resident routes')
     args = parser.parse_args()
-    if args.world_phases:
+    if args.visit_admission:
+        if any((args.original,args.guarded,args.worker_loss,args.auto,args.sort_cost,args.scene_preparation,args.world_phases)):
+            parser.error('--visit-admission is a standalone report')
+        result = visit_admission(args.visit_admission)
+    elif args.world_phases:
         if any((args.original,args.guarded,args.worker_loss,args.auto,args.sort_cost,args.scene_preparation)):
             parser.error('--world-phases is a standalone comparison')
         result = compare_world_phases(*args.world_phases)

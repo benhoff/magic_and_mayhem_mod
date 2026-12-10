@@ -488,6 +488,32 @@ original sort caller to run the optional visibility pass on the witness
 World via the existing map dirty flag. The normal game still owns the
 visibility grid and writes. The fixture is off unless selected.
 
+## Continuous Forest terrain cell visits
+
+Mode `MNM_NATIVE_TERRAIN_APPEND=4` uses the same visit reply and pinned
+entry as mode 3. It uses the original sorter and an original consumer
+observation to qualify the current Forest map generation, committed revision
+and terrain art. The queue worker leases offset 124 as the qualified art in
+`auto-assemble` and publishes it on successful observation before releasing
+the queue state to IDLE. Forward modes continue to use offset 124 for the
+request's plan turn.
+
+On a qualified revision the owner requests one visit plan and does the
+existing bounded pickup before the first visit. It checks the echoed plan
+turn, current tick and published light, and the first original cell. A missed
+or rejected plan preserves the original route for the whole World. On a
+body-less visit with a player gate, the adapter resolves the gate against
+the current original cell link words. After the first visit, all visits and
+rows must match, and the worker and plan must still be current at original
+consumer entry. A failure takes the existing session failure path. Admitted
+Worlds avoid the separate queue shadow and the full one-World capture.
+
+With queue profiling enabled, `MNMWQP05` appends four 32-bit fields to the V4
+row. They record the admission outcome, consumed visits, bypassed terrain
+appends and the visit section's reply bytes. The compact profile still stops
+at the original consumer entry. The last three fields are zero for Worlds
+using the original terrain path. Other modes retain V4 output.
+
 ## Forward mixed terrain placements
 
 `auto-forward` runs the queue observer in the terrain plan process. Both

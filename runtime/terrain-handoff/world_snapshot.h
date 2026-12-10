@@ -24,7 +24,8 @@ typedef struct WorldSnapshot {
     u32 capture, plan_count, native_count, shadow_turn, shadow_tick, definitions;
     int shadow_reuse_only;
     u32 early_mode, early_count, early_picks;
-    u32 visit_index, visit_rows;
+    u32 visit_index, visit_rows, visit_revision, visit_status;
+    int visit_scope, visit_attempted, visit_finished;
     PendingWorldPlan pending_plan;
 } WorldSnapshot;
 
@@ -37,15 +38,19 @@ static void queue_profile_consume(u32);
 static int queue_profile_phase_begin(u32,u32[2]);
 static void queue_profile_phase_end(int,const u32[2],u32);
 static void world_layout_begin(const WorldSnapshot*);
+static int world_queue(u32,u32*,u32*);
 static void world_receive_plan(WorldSnapshot*);
 static int world_shadow_enabled(void);
 static int world_shadow_can_assemble(void);
 static int world_shadow_forward(void);
 static int world_shadow_qualified(const u8*);
+static int world_visit_forest(void);
+static int world_visit_qualified(u32 revision,u32 art);
 static u32 world_early_mode, world_early_tick;
 static int world_early_visibility_fixture, world_early_done;
 static char world_early_path[1024];
 static void world_shadow_drop(const WorldSnapshot*);
+static u32 queue_read(u32);
 static void world_shadow_flags(const WorldSnapshot*);
 static void world_shadow_finish(const WorldSnapshot*,const u8*,u32);
 static void world_shadow_begin(const Grid*,u32,u32,u32,u32,u32,u32,u32,u32);
@@ -63,7 +68,9 @@ static u8 reference_header[MNM_WT_HEADER];
 static u32 world_token_keys[WORLD_TOKEN_CAP], world_token_ids[WORLD_TOKEN_CAP], world_next_token;
 
 static void world_drop(void) {
-    if (world_snapshot.early_mode>=MNM_WAE_HOST && !world_early_done) world_early_fail();
+    if (world_snapshot.early_mode==MNM_WAE_CONTINUOUS) {
+        if (!world_snapshot.visit_finished) world_early_fail();
+    } else if (world_snapshot.early_mode>=MNM_WAE_HOST && !world_early_done) world_early_fail();
     world_shadow_drop(&world_snapshot);
     if (world_snapshot.packet && world_snapshot.packet!=reference_header)
         HeapFree(GetProcessHeap(),0,world_snapshot.packet);
@@ -118,6 +125,8 @@ static void world_begin(u32 receiver,u32 viewport,u32 view) {
     if (!active || edit_depth) return;
     if (redcap_cache && view<4) body_asset_queue=receiver+WORLD_QUEUE;
     const u32 tick=word((void*)TICK);
+    const int visit_profile=world_early_mode==MNM_WAE_CONTINUOUS && view==0;
+    if (visit_profile) queue_profile_begin(receiver,tick);
     const int new_map=world_map_generation!=generation;
     const int capture=world_trace && (!world_assembly_trace || view==0) && tick>=world_first_tick &&
         world_count<world_frame_limit && world_attempts<world_frame_limit*4 &&
@@ -215,11 +224,18 @@ static void world_begin(u32 receiver,u32 viewport,u32 view) {
     world_snapshot=(WorldSnapshot){.grid=g,.packet=packet,.receiver=receiver,.map_bytes=map_bytes,
         .light_bytes=light_bytes,.light_serial=reference?light_serial:0,.frame_count=frame_count,.sprite_table=table,.sprite_base=images,
         .traversing=1,.capture=capture};
-    if (world_shadow_can_assemble() && !world_shadow_forward())
+    if (visit_profile && world_visit_forest()) {
+        world_snapshot.visit_scope=1;
+        if (plan && reference && world_visit_qualified(reference,live_scene_art(bag,frame_count))) {
+            world_snapshot.visit_revision=reference;
+            world_snapshot.visit_status=MNM_WQA_VISIT_NO_PLAN;
+        } else world_snapshot.visit_status=MNM_WQA_VISIT_UNQUALIFIED;
+    }
+    if (world_shadow_can_assemble() && !world_shadow_forward() && !world_snapshot.visit_revision)
         world_shadow_begin(&g,receiver,viewport,tick,bag,frame_count,table,images,light);
     else world_layout_begin(&world_snapshot);
     if (plan) {
-        if (!assets) queue_profile_begin(receiver,tick);
+        if (!assets && !visit_profile) queue_profile_begin(receiver,tick);
         /* The view-zero caller has finished the viewport and light settings
          * here. Let original traversal begin while native prepares these rows. */
         const u32 previous_turn=world_plan_turn;
@@ -251,7 +267,7 @@ static u32 world_traverse(void* receiver,void* viewport,u32 original,u32 view) {
             else frame->refused=1;
         }
         if (frame->early_mode==MNM_WAE_HOST && frame->early_count!=frame->plan_count) world_early_fail();
-        if (frame->early_mode==MNM_WAE_VISIT && (frame->native_count!=frame->plan_count ||
+        if (world_visit_committed(frame) && (frame->native_count!=frame->plan_count ||
             frame->visit_index!=world_visit_count() || frame->visit_rows!=world_visit_rows()))
             world_early_fail();
         if (frame->plan_count && frame->native_count!=frame->plan_count) plan_add(MNM_WP_REFUSED);
@@ -291,7 +307,9 @@ static u32 __attribute__((thiscall)) world_body(void* queue,u32 sprite,u32 x,u32
     const u32 slot=observe?word((u8*)queue+8):0;
     u32 result;
     if (admitted && frame->early_mode>=MNM_WAE_HOST) world_early_fail();
-    if (admitted && (!world_early_mode || world_early_done) && world_native_append(frame,queue,sprite,x,y,z,sx,sy,priority,shade,palette,
+    const int ordinary_plan=!world_early_mode || world_early_done ||
+        (world_early_mode==MNM_WAE_CONTINUOUS && !frame->visit_scope);
+    if (admitted && ordinary_plan && world_native_append(frame,queue,sprite,x,y,z,sx,sy,priority,shade,palette,
                                        first,cell,prior,&result)) {
         SetLastError(incoming);
     } else {
@@ -408,7 +426,9 @@ static u32 __attribute__((thiscall)) world_sort(void* queue) {
         SetLastError(outgoing);
         return result;
     }
-    if (!frame->packet || (u32)queue!=frame->receiver+WORLD_QUEUE) return ((Call0)0x4fff60)(queue);
+    if ((!frame->packet || (u32)queue!=frame->receiver+WORLD_QUEUE) &&
+        !(world_early_mode==MNM_WAE_CONTINUOUS && queue_profile_owner==(u32)queue))
+        return ((Call0)0x4fff60)(queue);
     const u32 incoming=GetLastError();
     if (GetCurrentThreadId()!=owner) {
         SetLastError(incoming);
@@ -446,8 +466,11 @@ static u32 __attribute__((thiscall)) world_sort(void* queue) {
             if (complete && frame->native_count) world_native_sorted((u32)queue,base,count,frame->native_count);
             if (!requested && frame->shadow_turn) world_shadow_sorted(frame,base,count);
             queue_profile_sorted((u32)queue,base,count,requested,bypassed,sort_ticks);
-        } else assembly_reset();
-        if (!assembly_queue) world_drop();
+        } else {
+            if (frame->early_mode==MNM_WAE_CONTINUOUS) world_early_fail();
+            assembly_reset();
+        }
+        if (!assembly_queue && frame->early_mode!=MNM_WAE_CONTINUOUS) world_drop();
         SetLastError(error);
         return result;
     }

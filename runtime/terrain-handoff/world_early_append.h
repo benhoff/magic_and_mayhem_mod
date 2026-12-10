@@ -103,7 +103,7 @@ static int world_early_install(void) {
     const int fixed=GetEnvironmentVariableA("MNM_TERRAIN_APPEND_FIXED_PARTICLES",seed,sizeof seed)==1 &&
                     seed[0]=='1';
     const u32 count=fixed?5:3;
-    const u32 skipped=world_early_mode==MNM_WAE_VISIT?3u:4u;
+    const u32 skipped=world_early_mode>=MNM_WAE_VISIT?3u:4u;
     u32 protection[5], prepared=0;
     for (u32 i=0;i<count;++i)
         if (!(skipped&(1u<<i)) && (!readable(sites[i].address,sites[i].bytes) ||
