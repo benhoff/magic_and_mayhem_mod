@@ -73,7 +73,9 @@ ResidentWorldSession::ResidentWorldSession(NativeRenderTarget target,const QStri
     displayWhilePending_=qEnvironmentVariableIntValue("MNM_DISPLAY_WHILE_PENDING")==1;
     if(displayWhilePending_ && !asynchronous_)throw std::invalid_argument("Pending World display requires async native production");
     const auto appendArm=qEnvironmentVariable(MNM_WAE_SETTING).toUInt();
-    if(independent_ && !asynchronous_ && (appendArm>=MNM_WAE_ORIGINAL && appendArm<=MNM_WAE_VISIT))
+    const bool appendWitness=(appendArm>=MNM_WAE_ORIGINAL && appendArm<=MNM_WAE_VISIT) ||
+        (appendArm==MNM_WAE_CONTINUOUS && qEnvironmentVariableIntValue("MNM_TERRAIN_APPEND_TICK")>0);
+    if(independent_ && !asynchronous_ && appendWitness)
         terrainAppendWitnessPath_=QFileInfo(game_).dir().filePath("terrain-handoff/early-append.bin");
     const auto manifest=qEnvironmentVariable(MNM_LSW_ENABLE);
     const auto terrainBatch=ResidentLiveScene::terrainBatchMode();

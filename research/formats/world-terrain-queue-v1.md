@@ -506,7 +506,13 @@ body-less visit with a player gate, the adapter resolves the gate against
 the current original cell link words. After the first visit, all visits and
 rows must match, and the worker and plan must still be current at original
 consumer entry. A failure takes the existing session failure path. Admitted
-Worlds avoid the separate queue shadow and the full one-World capture.
+Worlds avoid the separate queue shadow and the full one-World capture by
+default. With `MNM_TERRAIN_APPEND_TICK` set, the already qualified selected
+World opens a full queue observation before any visit is applied. The
+`MNMWAE01` header identifies mode 4 and the resident nonce and generation. The
+observer writes one completed record through the original visibility and
+consumer sites. The original sorter and the continuous visit completion
+checks still run. Later Worlds use the ordinary continuous admission rules.
 
 With queue profiling enabled, `MNMWQP05` appends four 32-bit fields to the V4
 row. They record the admission outcome, consumed visits, bypassed terrain

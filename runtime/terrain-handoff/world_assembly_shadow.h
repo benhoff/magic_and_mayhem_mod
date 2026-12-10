@@ -180,7 +180,7 @@ static u32 __attribute__((thiscall)) assembly_consumer(void* queue) {
             }
         }
         assembly_reset();
-        world_drop();
+        if (world_snapshot.early_mode!=MNM_WAE_CONTINUOUS) world_drop();
     }
     world_visit_finish(&world_snapshot,(u32)queue);
     queue_profile_consume((u32)queue);

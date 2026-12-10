@@ -552,6 +552,8 @@ int WIN DllMain(void* instance,u32 reason,void* reserved) {
                 world_early_mode=MNM_WAE_CONTINUOUS;
             } else if (length && length<sizeof world_early_path && early[0]>='1' && early[0]<='3') {
                 world_early_mode=early[0]-'0';
+            }
+            if (world_early_mode && length && length<sizeof world_early_path) {
                 char visibility[2];
                 world_early_visibility_fixture=
                     GetEnvironmentVariableA("MNM_TERRAIN_APPEND_VISIBILITY_FIXTURE",

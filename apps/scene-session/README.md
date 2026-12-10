@@ -578,10 +578,18 @@ the original terrain path. Once the adapter writes its first visit, a
 failure before consumer entry ends the session. The original mixed sorter,
 visibility, raster consumer and HUD import order serve the admitted Worlds.
 
-This mode skips the per-World comparison and `early-append.bin` capture.
-Optional `MNM_LIVE_TERRAIN_QUEUE_PROFILE=1` records admitted Worlds and
-why other Worlds followed the original route. Run
+Mode `4` runs without a full World capture by default. Optional
+`MNM_LIVE_TERRAIN_QUEUE_PROFILE=1` records admitted Worlds and why other
+Worlds followed the original route. Run
 `tools/compare-live-terrain-queue.py --visit-admission SESSION` for counts.
+
+For a correctness comparison, set `MNM_TERRAIN_APPEND_TICK` to one positive
+advancing tick. The first qualified World captured at that tick records the
+pre-sort queue, original visibility and consumer input in `early-append.bin`.
+Mode `1` records the original appender control. Both arms can read the
+corresponding native World pixels and join the displayed frame to its HUD
+command interval. Use `MNM_TERRAIN_APPEND_VISIBILITY_FIXTURE=1` on both arms to
+request the original visibility pass at the selected tick.
 [Admission and profile contract](../../research/formats/world-terrain-queue-v1.md#continuous-forest-terrain-cell-visits) ·
 [Apple M1 admission result](../../research/runtime/world-terrain-continuous-visits-m1-20261210.json) ·
 [Paired Apple M1 timings](../../research/runtime/world-terrain-continuous-performance-m1-20261210.json)

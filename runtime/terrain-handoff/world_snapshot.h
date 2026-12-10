@@ -231,7 +231,10 @@ static void world_begin(u32 receiver,u32 viewport,u32 view) {
             world_snapshot.visit_status=MNM_WQA_VISIT_NO_PLAN;
         } else world_snapshot.visit_status=MNM_WQA_VISIT_UNQUALIFIED;
     }
-    if (world_shadow_can_assemble() && !world_shadow_forward() && !world_snapshot.visit_revision)
+    const int visit_witness=world_snapshot.visit_revision && world_early_tick==tick &&
+        world_early_path[0] && !world_early_done;
+    if (world_shadow_can_assemble() && !world_shadow_forward() &&
+        (!world_snapshot.visit_revision || visit_witness))
         world_shadow_begin(&g,receiver,viewport,tick,bag,frame_count,table,images,light);
     else world_layout_begin(&world_snapshot);
     if (plan) {
@@ -307,8 +310,8 @@ static u32 __attribute__((thiscall)) world_body(void* queue,u32 sprite,u32 x,u32
     const u32 slot=observe?word((u8*)queue+8):0;
     u32 result;
     if (admitted && frame->early_mode>=MNM_WAE_HOST) world_early_fail();
-    const int ordinary_plan=!world_early_mode || world_early_done ||
-        (world_early_mode==MNM_WAE_CONTINUOUS && !frame->visit_scope);
+    const int ordinary_plan=!world_early_mode || (world_early_mode==MNM_WAE_CONTINUOUS?
+        !frame->visit_scope:world_early_done);
     if (admitted && ordinary_plan && world_native_append(frame,queue,sprite,x,y,z,sx,sy,priority,shade,palette,
                                        first,cell,prior,&result)) {
         SetLastError(incoming);
@@ -437,7 +440,8 @@ static u32 __attribute__((thiscall)) world_sort(void* queue) {
     if (!frame->capture) {
         /* The paired fixture requests the original reverse visibility pass.
          * Its ordinary caller still clears the grid and applies all writes. */
-        if (frame->early_mode && world_early_visibility_fixture)
+        if (frame->early_mode && world_early_visibility_fixture &&
+            (frame->early_mode!=MNM_WAE_CONTINUOUS || (frame->shadow_turn && frame->shadow_tick==world_early_tick)))
             put((void*)(MAP+0x66ca),1);
         u32 base,count;
         const u32 start=frame->shadow_turn?queue_cpu_time():0;

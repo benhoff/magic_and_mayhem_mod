@@ -40528,3 +40528,35 @@ original campaign comparison and live PE32 replacement remain open.
 
 [Executable proof and checkpoints](native-mixed-guard-accepted-20261210.json) ·
 [Planner integration](owner-task6-composed-loop.md#kind-14-commander-guard-on-the-mixed-scheduler)
+
+
+### 2026-12-10. Continuous Forest visits match after a pan and terrain reset
+
+Two original game sessions restored the same linked Forest checkpoint on the
+private Apple M1 OpenGL display. The test fixture used the original camera
+scroll and terrain reset, then supplied the retained Forest pan's viewer
+and force-visible inputs for the selected comparison. The original
+visibility pass determined the hidden rows. Both arms used the same fixed
+particle seeds and retired by original Quit with balanced World imports
+and returns (272 original-appender and 272 continuous).
+
+The continuous arm admitted 28 earlier Worlds before the measured
+post-transition World. The fixture changed cell 25762 from definition
+519 to 0 at tick 74. The camera moved from column 74 to 0
+at row 71. At tick 85 on revision 2, mode 4 skipped
+all 1,824 planned terrain appends, including 68 linked rows.
+The 1,916 mixed rows matched before sort, after sort, and at consumer
+entry, including 22 terrain/legacy ties. The original visibility pass
+hid 10 rows in each arm. Packed terrain flags, the visibility trace,
+ground picking, and visit layout matched. Independent 800×600 World readbacks
+and the 1100×781 composed viewport with the same ordered HUD commands matched.
+
+The selected World used the diagnostic witness. Other advancing Worlds
+continue through the existing guarded visit path. Earlier paired camera
+positions matched queues and pixels with zero hidden rows. The comparison is
+bounded to one measured World per pair and this restored Forest fixture.
+Capture-off timing, other maps, broader Save/Load equivalence, and worker loss
+receive no new validation credit. Continuous visits remain opt-in.
+
+[Paired result](world-terrain-continuous-transitions-m1-20261210.json) ·
+[Fixture, witnesses, and reproduction](world-terrain-continuous-transitions-m1-20261210-inputs.bin)

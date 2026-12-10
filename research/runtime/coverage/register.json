@@ -216619,6 +216619,69 @@
         "integration": "live_observation",
         "replacement": "none"
       }
+    },
+    {
+      "id": "NP.world-terrain-continuous-transition-witness",
+      "title": "Continuous Forest visit comparison after a camera pan and terrain reset",
+      "kind": "native_policy",
+      "subsystem": "native_rendering",
+      "confidence": "high_within_scope",
+      "scope": "Paired live original-appender and continuous host visits on private Apple M1 OpenGL from the linked Forest checkpoint. Compare a captured World after engine camera pans and an original cell reset, including queue, ground pick, terrain flags and GPU pixels.",
+      "documents": [
+        "apps/scene-session/README.md",
+        "research/formats/world-terrain-queue-v1.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "original": [],
+      "implementation": [
+        "apps/qt-shell/resident_world_session.cpp",
+        "apps/world-scene/live_terrain_plan.cpp",
+        "apps/world-scene/live_terrain_plan.hpp",
+        "protocols/include/mnm/world_terrain_append_witness_v1.h",
+        "protocols/include/mnm/world_terrain_queue_shadow_v1.h",
+        "protocols/include/mnm/world_terrain_visits_v1.h",
+        "runtime/terrain-handoff/observer.c",
+        "runtime/terrain-handoff/world_assembly_shadow.h",
+        "runtime/terrain-handoff/world_early_append.h",
+        "runtime/terrain-handoff/world_layout_shadow.h",
+        "runtime/terrain-handoff/world_plan.h",
+        "runtime/terrain-handoff/world_queue_profile.h",
+        "runtime/terrain-handoff/world_queue_shadow.h",
+        "runtime/terrain-handoff/world_snapshot.h",
+        "runtime/terrain-handoff/world_visit_append.h",
+        "tools/compare-live-terrain-queue.py",
+        "tools/live_terrain_handoff.py",
+        "tools/verify-live-terrain-world.cpp"
+      ],
+      "tests": [
+        "tests/live-terrain-edit-driver.c",
+        "tests/test-native-player-launcher.py"
+      ],
+      "validation_dependencies": [
+        "apps/world-scene/live_terrain_assembly.cpp",
+        "apps/world-scene/live_terrain_world.cpp",
+        "reconstruction/rendering/ground_picking.cpp",
+        "reconstruction/rendering/sprite_visibility.cpp",
+        "reconstruction/rendering/terrain_submission.cpp",
+        "reconstruction/rendering/terrain_traversal.cpp",
+        "runtime/scene/world_continuous.c",
+        "tools/build-scene-observer.py"
+      ],
+      "evidence": [
+        "WAE1.forest-continuous-visit-transitions-20261210"
+      ],
+      "remaining_gaps": [
+        "One post-reset World per matched Forest pair supplies the full row and GPU comparison. Independent uninstrumented timing remains separate. The original game still owns mixed sorting, the occlusion pass, and the consumer.",
+        "The selected fixture exercised an active visibility pass with hidden rows. Broader visibility families remain open.",
+        "General maps, other camera views, a full exact comparison across an in-session Load, worker loss and default qualification are open."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -216630,14 +216693,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-cc03a785ac8f5297dc3f3dcf62454e08b3f741aa80948a1c0b0a403500bc50f2.json",
-    "sha256": "cc03a785ac8f5297dc3f3dcf62454e08b3f741aa80948a1c0b0a403500bc50f2"
+    "path": "research/runtime/coverage/evidence-dependencies-17d9f53604ee9d612bd86e62014fc06850a6f7287472a2a436f08fcc88cac42c.json",
+    "sha256": "17d9f53604ee9d612bd86e62014fc06850a6f7287472a2a436f08fcc88cac42c"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-e7007dbfbfbba7e24a6a13e761f37f7ac1b70b9d4504213ee77a8a581ad7e11f.json",
-    "sha256": "e7007dbfbfbba7e24a6a13e761f37f7ac1b70b9d4504213ee77a8a581ad7e11f"
+    "path": "research/runtime/coverage/source-index-a1141802054c2eb982c473771965e156920b64e17539e3e9e4db06b05c41305c.json",
+    "sha256": "a1141802054c2eb982c473771965e156920b64e17539e3e9e4db06b05c41305c"
   },
   "dispatch_tables": [
     {
@@ -515821,6 +515884,37 @@
           "equals": 0
         }
       ]
+    },
+    {
+      "id": "WAE1.forest-continuous-visit-transitions-20261210",
+      "kind": "live_observation",
+      "record": "research/runtime/world-terrain-continuous-transitions-m1-20261210.json",
+      "scope": "Paired live original-appender and continuous host visits on private Apple M1 OpenGL from the linked Forest checkpoint. Compare a captured World after engine camera pans and an original cell reset, including queue, ground pick, terrain flags and GPU pixels.",
+      "sha256": "876190101997cf8cbd53263d5f92d7ee4357f53ca42ca2c4f2dc00b22d9e6e78",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/host/skips",
+          "equals": 1824
+        },
+        {
+          "pointer": "/comparison/host/hidden",
+          "equals": 10
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -550293,6 +550387,21 @@
         "tools/test-combined-planner.py"
       ],
       "scope": "Installed 32x32 native mixed encounter, seed 19, with one healthy wizard and two allied creatures. The recovered kind 5 evaluator completes with an empty interaction book. Kind 14 yields at tick 1 and resumes through CMD1v28 to one installation and two commander move orders at tick 7. Focused World and public CLI checks compare exact continuation bytes."
+    },
+    {
+      "id": "SCENE.forest-continuous-visit-transitions-20261210",
+      "scope": "Paired live original-appender and continuous host visits on private Apple M1 OpenGL from the linked Forest checkpoint. Compare a captured World after engine camera pans and an original cell reset, including queue, ground pick, terrain flags and GPU pixels.",
+      "level": "live_observation",
+      "behaviors": [
+        "NP.world-terrain-continuous-transition-witness"
+      ],
+      "evidence": [
+        "WAE1.forest-continuous-visit-transitions-20261210"
+      ],
+      "tests": [
+        "tests/live-terrain-edit-driver.c",
+        "tests/test-native-player-launcher.py"
+      ]
     }
   ],
   "schema": 1,

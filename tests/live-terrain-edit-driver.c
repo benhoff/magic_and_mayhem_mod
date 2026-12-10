@@ -8,6 +8,7 @@ typedef u32 (__attribute__((thiscall)) *Call)(void*);
 typedef u32 (__attribute__((thiscall)) *View)(void*,void*);
 static char witness_path[1024];
 static int attempted;
+static int transition_fixture, panned;
 static int body_fixture;
 static u32 flight_view;
 static View original_view;
@@ -226,8 +227,22 @@ static u32 __attribute__((fastcall)) view(void* receiver,void* unused,void* view
         }
         SetLastError(error);
     }
+    const int occlusion_fixture=transition_fixture && tick==85;
+    u32 player=0,force=0;
+    if (occlusion_fixture) {
+        /* Use the viewer and force-visible input of the retained Forest pan.
+         * The subsequent original visibility pass computes which rows hide. */
+        player=word((const u8*)receiver+0x65);
+        force=word((const void*)0x5e41b0);
+        put((u8*)receiver+0x65,2);
+        put((void*)0x5e41b0,1);
+    }
     const u32 result=original_view(receiver,viewport);
     const u32 error=GetLastError();
+    if (occlusion_fixture) {
+        put((u8*)receiver+0x65,player);
+        put((void*)0x5e41b0,force);
+    }
     for (u32 i=0;i<4;++i) if (poses[i].actor) {
         put(poses[i].actor+20,poses[i].x);
         put(poses[i].actor+24,poses[i].y);
@@ -259,7 +274,7 @@ static void install_view_fixture(void) {
 
 static u32 __attribute__((fastcall)) world(void* receiver,void* unused) {
     (void)unused;
-    if (body_fixture && !original_view) {
+    if ((body_fixture || transition_fixture) && !original_view) {
         const u32 error=GetLastError();
         install_view_fixture();
         SetLastError(error);
@@ -274,10 +289,23 @@ static u32 __attribute__((fastcall)) world(void* receiver,void* unused) {
     const u32 result=((Call)0x4724c0)(receiver);
     const u32 error=GetLastError();
     if (receiver==(void*)0x6cbb78 && word((void*)0x6c4830)>=2) {
-        if (!attempted) request_reset();
+        const u32 tick=word((void*)0x6c4830);
+        u8* camera=(void*)0x689930;
+        if (transition_fixture && word(camera+0x21)==0x6c5490 && word(camera+0x31)==0) {
+            typedef void (__attribute__((thiscall)) *Scroll)(void*,int,int);
+            const Scroll scroll=(Scroll)0x4f7c60;
+            if (!panned && tick>=68 && tick<74) {
+                scroll(camera,-256,-256);
+                panned=1;
+            }
+            if (panned==1 && tick==84) {
+                scroll(camera,96,96);
+                panned=2;
+            }
+        }
+        if (!attempted && (!transition_fixture || (panned && tick>=74))) request_reset();
         /* Ask the active original camera to turn after World has initialized.
          * The ordinary queued tail refreshes animations and minimap state. */
-        u8* camera=(void*)0x689930;
         const u32 current=word(camera+0x31);
         if (flight_view && word(camera+0x21)==0x6c5490 && current<4 &&
             current!=flight_view && !word(camera+0x221) && !word(camera+0x225))
@@ -307,6 +335,9 @@ int WIN DllMain(void* instance,u32 reason,void* reserved) {
     char view_mode[2];
     if (GetEnvironmentVariableA("MNM_TERRAIN_FLIGHT_FIXTURE_VIEW",view_mode,sizeof view_mode)==1 &&
         view_mode[0]>='1' && view_mode[0]<='3') flight_view=(u32)(view_mode[0]-'0');
+    char transition[2];
+    transition_fixture=GetEnvironmentVariableA("MNM_TERRAIN_EDIT_FIXTURE_TRANSITION",transition,sizeof transition)==1 &&
+        transition[0]=='1';
     const u32 length=GetEnvironmentVariableA("MNM_TERRAIN_EDIT_FIXTURE_RESULT",witness_path,sizeof(witness_path));
     u8* site=(void*)0x46b7de;
     if (!length || length>=sizeof(witness_path) || GetModuleHandleA(0)!=(void*)0x400000 ||

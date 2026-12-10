@@ -200,18 +200,24 @@ class PlayerLaunch(unittest.TestCase):
                 prepare.assert_not_called()
                 run.assert_not_called()
 
-    def test_continuous_terrain_visits_refuse_one_world_controls(self):
+    def test_continuous_terrain_visits_gate_the_selected_witness(self):
         visits = {'MNM_LIVE_TERRAIN_QUEUE': 'auto-assemble',
                   'MNM_NATIVE_TERRAIN_ASSEMBLY': '1',
                   'MNM_NATIVE_TERRAIN_PLAN_WAIT': 'insertion',
                   'MNM_NATIVE_TERRAIN_APPEND': '4'}
         for setting in ({'MNM_NATIVE_TERRAIN_PLAN_WAIT': 'traversal'},
-                        {'MNM_TERRAIN_APPEND_TICK': '55'},
+                        {'MNM_TERRAIN_APPEND_TICK': '-1'},
+                        {'MNM_TERRAIN_APPEND_TICK': '000'},
                         {'MNM_TERRAIN_APPEND_VISIBILITY_FIXTURE': '1'}):
             with self.subTest(setting=setting), self.launch(environment=visits | setting) as (prepare, _, run):
                 self.assertEqual(player.main([]), 1)
                 prepare.assert_not_called()
                 run.assert_not_called()
+
+        witness = {'MNM_TERRAIN_APPEND_TICK': '55', 'MNM_TERRAIN_APPEND_VISIBILITY_FIXTURE': '1'}
+        with self.launch(environment=visits | witness) as (_, _, run):
+            self.assertEqual(player.main([]), 0)
+            self.assertEqual(run.call_args.kwargs['env']['MNM_TERRAIN_APPEND_TICK'], '55')
 
     def test_ordinary_terrain_draw_bypass_admits_shipping_one_way(self):
         bypass = {'MNM_NATIVE_TERRAIN_DRAW_BYPASS': '1'}
