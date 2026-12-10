@@ -216682,6 +216682,56 @@
         "integration": "live_observation",
         "replacement": "none"
       }
+    },
+    {
+      "id": "NP.world-ordinary-body-prepack",
+      "title": "Pre-pack ordinary Redcap body instruction insertion",
+      "kind": "native_policy",
+      "subsystem": "native_rendering",
+      "confidence": "high_within_scope",
+      "scope": "Opt-in, at most one admitted stationary one-cell Redcap body in each view-zero Forest World traversal. A checked 0x4fa55f splice runs after game draw history and inserts from the current pose, committed lighting and visit ordering bias with the V3 host catalog. Original code resumes at 0x4fa622. The PE32 control uses the original argument block and appender. The paired Forest starts hold the same display frame.",
+      "documents": [
+        "docs/native-player-launch.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "original": [],
+      "implementation": [
+        "protocols/include/mnm/ordinary_body_cache_v3.h",
+        "runtime/terrain-handoff/redcap_body_shadow.h",
+        "runtime/terrain-handoff/world_snapshot.h",
+        "tools/live_terrain_handoff.py"
+      ],
+      "tests": [
+        "tests/live-terrain-edit-driver.c",
+        "tests/test-live-terrain-session.py",
+        "tests/test-native-player-launcher.py",
+        "tests/test-ordinary-body-catalog.py"
+      ],
+      "validation_dependencies": [
+        "apps/qt-shell/resident_world_session.cpp",
+        "protocols/include/mnm/ordinary_body_cache_v2.h",
+        "runtime/terrain-handoff/observer.c",
+        "runtime/terrain-handoff/world_early_append.h",
+        "runtime/terrain-handoff/world_queue_shadow.h",
+        "tools/run-native-game.py",
+        "tools/verify-redcap-body-shadow.py"
+      ],
+      "evidence": [
+        "WORLD-ACTOR.forest-redcap-prepack-insertion-20261210"
+      ],
+      "remaining_gaps": [
+        "RS.world-cell-creature-production accounts for the original 0x4f8960 traversal and 0x51fa60 history service. RS.world-cell-queue-publication accounts for 0x4ffd30. The live adapter stays on the owner engine thread and writes in original insertion order.",
+        "The game owns allocation, animation and frame selection, base lighting, draw history, pick and visibility. Attachments and other draws continue at their existing call sites.",
+        "The exact paired proof compares a pinned displayed frame and the body instruction. The full mixed queues differ between independent starts. World and HUD pixel equality for the moved body was not acquired. An unpinned run covers additional independently reconstructed poses.",
+        "Other families, movement, multiple cutovers in a World, nonzero views, other maps, and independent timing or default qualification remain open."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -216693,14 +216743,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-17d9f53604ee9d612bd86e62014fc06850a6f7287472a2a436f08fcc88cac42c.json",
-    "sha256": "17d9f53604ee9d612bd86e62014fc06850a6f7287472a2a436f08fcc88cac42c"
+    "path": "research/runtime/coverage/evidence-dependencies-3c0ebfce3929a605d1dd2ae512118ee16b041d03e98b2093b55c871be20f0519.json",
+    "sha256": "3c0ebfce3929a605d1dd2ae512118ee16b041d03e98b2093b55c871be20f0519"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-a1141802054c2eb982c473771965e156920b64e17539e3e9e4db06b05c41305c.json",
-    "sha256": "a1141802054c2eb982c473771965e156920b64e17539e3e9e4db06b05c41305c"
+    "path": "research/runtime/coverage/source-index-fafd1f5c7b06091f7645263de37ba9a9ab0d68b5b6b5e7c45282d9fec34a9c3f.json",
+    "sha256": "fafd1f5c7b06091f7645263de37ba9a9ab0d68b5b6b5e7c45282d9fec34a9c3f"
   },
   "dispatch_tables": [
     {
@@ -515915,6 +515965,37 @@
           "equals": 10
         }
       ]
+    },
+    {
+      "id": "WORLD-ACTOR.forest-redcap-prepack-insertion-20261210",
+      "kind": "live_observation",
+      "record": "research/runtime/world-redcap-prepack-m1-20261210.json",
+      "scope": "Opt-in, at most one admitted stationary one-cell Redcap body in each view-zero Forest World traversal. A checked 0x4fa55f splice runs after game draw history and inserts from the current pose, committed lighting and visit ordering bias with the V3 host catalog. Original code resumes at 0x4fa622. The PE32 control uses the original argument block and appender. The paired Forest starts hold the same display frame.",
+      "sha256": "f21831e43049dd42fe82049c8f52b002d96e13e2af2dcf901b9d6276cdebd55f",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/cache/early",
+          "equals": 4
+        },
+        {
+          "pointer": "/comparison/matches/matches",
+          "equals": 4
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -550401,6 +550482,23 @@
       "tests": [
         "tests/live-terrain-edit-driver.c",
         "tests/test-native-player-launcher.py"
+      ]
+    },
+    {
+      "id": "SCENE.forest-redcap-prepack-insertion-20261210",
+      "scope": "Opt-in, at most one admitted stationary one-cell Redcap body in each view-zero Forest World traversal. A checked 0x4fa55f splice runs after game draw history and inserts from the current pose, committed lighting and visit ordering bias with the V3 host catalog. Original code resumes at 0x4fa622. The PE32 control uses the original argument block and appender. The paired Forest starts hold the same display frame.",
+      "level": "live_observation",
+      "behaviors": [
+        "NP.world-ordinary-body-prepack"
+      ],
+      "evidence": [
+        "WORLD-ACTOR.forest-redcap-prepack-insertion-20261210"
+      ],
+      "tests": [
+        "tests/live-terrain-edit-driver.c",
+        "tests/test-live-terrain-session.py",
+        "tests/test-native-player-launcher.py",
+        "tests/test-ordinary-body-catalog.py"
       ]
     }
   ],
