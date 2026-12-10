@@ -4,6 +4,8 @@
 #include "../command-session/native_geometry.hpp"
 #include "../command-session/native_owner_planner.hpp"
 #include "../command-session/native_owner_sources.hpp"
+#include "../command-session/native_owner_retreat.hpp"
+#include "../command-session/native_regional.hpp"
 #include "encounter.hpp"
 #include "wizards.hpp"
 #include <algorithm>
@@ -74,16 +76,14 @@ std::array<int, 28> row(const assets::Config &c, const char *section) {
   need(i == 28, "encounter matrix width");
   return out;
 }
-} // namespace
-void enableOwnerPlanner(Profile &p, const std::filesystem::path &path,
-                        unsigned seed) {
+cs::model::BrainInferenceModel loadOwnerModel(const std::filesystem::path &path, unsigned kind) {
   auto result = assets::decodeBrainDat(read(path));
   need(std::holds_alternative<assets::BrainDat>(result),
        "owner planner DAT input");
   const auto &models = std::get<assets::BrainDat>(result).models;
   const auto found = std::find_if(models.begin(), models.end(),
-                                  [](const auto &v) { return v.key == 6; });
-  need(found != models.end(), "owner planner missing model6");
+                                  [kind](const auto &v) { return v.key == kind; });
+  need(found != models.end(), "owner planner model missing");
   cs::model::BrainInferenceModel model;
   model.key = found->key;
   model.dimension = found->dimension;
@@ -106,6 +106,12 @@ void enableOwnerPlanner(Profile &p, const std::filesystem::path &path,
       out.matrix.push_back(number(v));
     model.layers.push_back(std::move(out));
   }
+  return model;
+}
+} // namespace
+void enableOwnerPlanner(Profile &p, const std::filesystem::path &path,
+                        unsigned seed) {
+  auto model = loadOwnerModel(path, 6);
   auto staged = p;
   if (!staged.initial.native.ownerVisibility) {
     if (staged.scenario != 10)
@@ -124,6 +130,27 @@ void enableOwnerPlanner(Profile &p, const std::filesystem::path &path,
   }
   if(staged.scenario==8 || staged.scenario==9)cs::prepareNativeOwnerSources(staged.initial,staged.scenario==9);
   p = std::move(staged);
+}
+void enableMixedRetreatPlanner(Profile &p, const std::filesystem::path &path) {
+  auto staged = p.initial;
+  cs::prepareNativeMixedAutomaticSources(staged);
+  cs::prepareNativeMixedRetreat(staged, loadOwnerModel(path, 12));
+  // This scenario starts after an injury and with a prior danger observation.
+  // Subsequent regional danger publications replace the scenario's initial total.
+  auto &commander = staged.world.creatures.at(staged.native.ownerSources->retreat->wizard).ai;
+  commander.health = commander.maximumHealth / 3;
+  staged.native.regionalDanger->state.dangerTotals.at(unsigned(commander.owner)) = 120;
+  cs::NativeCreatureGeometry geometry(staged, p.native);
+  const auto &s = *staged.native.ownerSources;
+  for (auto id : cs::model::ownerSourceMembers(s.storage.sources.graph, s.retreat->root, 3)) {
+    auto &member = staged.world.creatures.at(id);
+    const auto query = cs::nativeRegionalQuery(geometry, member, {id, member.ai.owner, 0, 0});
+    member.region = cs::model::lookupNavigationRegion(staged.native.regions,
+        member.ai.position, query, staged.world.dimensions, p.native.boundary, 0, 0,
+        cs::nativeRegionalServices(staged, p.native, geometry, member));
+  }
+  cs::validate(staged);
+  p.initial = std::move(staged);
 }
 void enableMixedGroupPlanner(Profile &p) {
   auto staged = p.initial;

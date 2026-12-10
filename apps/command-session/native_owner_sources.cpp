@@ -1,4 +1,5 @@
 #include "native_owner_sources.hpp"
+#include "native_owner_retreat.hpp"
 #include "../../reconstruction/creature-ai/owner_fallback_task.hpp"
 #include "native_owner_task_inputs.hpp"
 #include <algorithm>
@@ -73,7 +74,8 @@ void synchronize(Continuation &c) {
       row.planner.reset();
     }
   for (auto root : storage.manager.nodes) {
-    if (storage.sources.graph[root].parent || wizardSourceActor(c, root))
+    if (storage.sources.graph[root].parent || wizardSourceActor(c, root) ||
+        (s.retreat && s.retreat->root == root))
       continue;
     auto members = model::ownerSourceMembers(storage.sources.graph, root, 3);
     if (members.empty())
@@ -669,8 +671,9 @@ void validateNativeOwnerSources(const Continuation &c, bool advancing) {
                            int(c.native.ownerPlanner->owner),
            "native source foreign actor");
     if (auto task = s.storage.sources.information[id].recipient)
-      need(*task < s.planners.size() && s.planners[*task].planner &&
-               s.planners[*task].source == id,
+      need(*task < s.planners.size() && s.planners[*task].source == id &&
+               (s.planners[*task].planner ||
+                (s.retreat && s.retreat->root == id && s.retreat->recipient == *task)),
            "native source orphan task binding");
   }
   need(s.planningAllocation >= 1 && s.planningAllocation <= 64,
@@ -829,14 +832,19 @@ void validateNativeOwnerSources(const Continuation &c, bool advancing) {
           (wizard || (a.type == 17 && !c.world.human.at(unsigned(a.owner))));
       const auto leaf = s.storage.sources.roots.at(a.slot)[0];
       need(leaf.has_value() == admitted, "mixed World source roster");
-      if (wizard && leaf)
-        need(!s.storage.sources.graph.at(*leaf).parent &&
+      if (wizard && leaf) {
+        const auto parent = s.storage.sources.graph.at(*leaf).parent;
+        need((!parent || (s.retreat && s.retreat->root == *parent && s.retreat->wizard == a.slot)) &&
                  !s.storage.sources.information.at(*leaf).recipient,
              "wizard source belongs to the wizard task bank");
+      }
     }
     need(c.native.mixedSourceSplits || !s.splits,
          "mixed source continuation has no split history");
   }
+  validateNativeOwnerRetreat(c);
+  if (s.retreat && s.retreat->active)
+    need(serials.insert(s.retreat->active->serial).second, "duplicate retreat task serial");
   const auto wizardInstalls = c.native.wizards ? c.native.wizards->nextSerial - 1 : 0;
   if (s.driver)
     need(std::uint64_t(s.retirements) + serials.size() + wizardInstalls ==
@@ -927,6 +935,7 @@ namespace {
 void maintainOwnerBrainSources(Continuation &c) {
   auto &s = *c.native.ownerSources;
   auto &storage = s.storage;
+  maintainNativeOwnerRetreat(c);
   // Actor activity is a native producer. Original source traversal consumes
   // activity words; it does not itself inspect health.
   for (unsigned i = 0; i < s.planners.size(); ++i) {
@@ -1023,7 +1032,8 @@ void updateNativeOwnerBrain(Continuation &c,
         roots.push_back(node);
     const auto &controllers = c.native.wizards->controllers;
     for (auto at = controllers.rbegin(); at != controllers.rend(); ++at)
-      if (const auto node = storage.sources.roots.at(at->actor)[0])
+      if (const auto node = storage.sources.roots.at(at->actor)[0];
+          node && !storage.sources.graph[*node].parent)
         roots.push_back(*node);
     return roots;
   };
@@ -1031,6 +1041,11 @@ void updateNativeOwnerBrain(Continuation &c,
     return storage.sources.information.at(root).recipient.has_value();
   };
   lower.plan = [&](unsigned root, bool specialized, int &budget) {
+    if (s.retreat && root == s.retreat->root) {
+      if (specialized)
+        planNativeOwnerRetreat(c, profile, budget);
+      return;
+    }
     if (wizard)
       if (const auto actor = wizardSourceActor(c, root)) {
         wizard->plan(*actor, budget);
@@ -1059,6 +1074,8 @@ void updateNativeOwnerBrain(Continuation &c,
   };
   lower.tasks = [&] {
     auto out = wizard ? wizard->tasks() : std::vector<unsigned>{};
+    if (s.retreat && s.retreat->active)
+      out.push_back(s.retreat->active->serial);
     for (const auto &row : s.planners)
       if (row.planner && row.planner->activeSerial)
         out.push_back(row.planner->activeSerial);
@@ -1066,6 +1083,15 @@ void updateNativeOwnerBrain(Continuation &c,
     return out;
   };
   lower.execute = [&](unsigned serial, int &budget) {
+    if (s.retreat && s.retreat->active && s.retreat->active->serial == serial) {
+      if (executeNativeOwnerRetreat(c, commands, budget)) {
+        need(s.executions < std::numeric_limits<unsigned>::max(),
+             "native execution counter overflow");
+        ++s.executions;
+        s.lastExecutions.push_back(serial);
+      }
+      return;
+    }
     auto row =
         std::find_if(s.planners.begin(), s.planners.end(), [&](const auto &r) {
           return r.planner && r.planner->activeSerial == serial;

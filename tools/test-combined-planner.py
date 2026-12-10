@@ -19,6 +19,9 @@ SOURCES = (
     'apps/command-session/native_owner_group_planner.cpp',
     'apps/command-session/native_owner_sources.cpp',
     'apps/command-session/native_owner_sources.hpp',
+    'apps/command-session/native_owner_retreat.cpp',
+    'apps/command-session/native_owner_retreat.hpp',
+    'apps/command-session/native_owner_retreat_state.hpp',
     'apps/command-session/native_owner_task_inputs.cpp',
     'apps/command-session/native_owner_task_inputs.hpp',
     'apps/command-session/native_state.hpp',
@@ -132,6 +135,15 @@ def main():
             < split['split_tick'] <= min(part['execution_tick'] for part in parts)
             and split['resumed_ticks'] == max(part['execution_tick'] for part in parts)
             - split['split_checkpoint'])
+        retreat_pending = out / 'retreat-pending.snapshot'
+        retreat = json.loads(run('mixed_retreat', build / 'native-wizard-encounter-test',
+                                 install, '--mixed-retreat', retreat_pending))
+        report['mixed_retreat'] = retreat
+        report['retreat_to_order'] = (
+            retreat['success'] and retreat['pending_tick'] == 1
+            and retreat['install_tick'] == retreat['execution_tick'] == 4
+            and retreat['serial'] == 1 and retreat['orders'] == 2
+            and retreat['resumed_ticks'] == 3 and retreat['destination'] == [12, 13, 7])
         report['birth_to_kind6_movement'] = (
             lifecycle['success'] and lifecycle['v21_restore']
             and lifecycle['summon_serial'] != lifecycle['summoned_kind6_serial']
@@ -184,18 +196,33 @@ def main():
             and original_run['wizard']['summons'] > 0 and original_run['source_merges'] > 0
             and 'source_splits' in original_run
             and any(s['kind6_serial'] and len(s['members']) > 1 for s in original_run['ordinary_sources']))
+        retreat_start = (cli, 'run-combined-retreat-planner', install, 0, 0, 32, 32, 19)
+        retreat_checkpoint = out / 'retreat-cli-pending.snapshot'
+        retreat_resumed = out / 'retreat-cli-resumed.snapshot'
+        retreat_full = out / 'retreat-cli-continuous.snapshot'
+        first = json.loads(run('retreat_cli_pending', *retreat_start, 1, retreat_checkpoint))
+        restored = json.loads(run('retreat_cli_resumed', cli, 'resume',
+                                  retreat_checkpoint, 3, retreat_resumed))
+        full = json.loads(run('retreat_cli_continuous', *retreat_start, 4, retreat_full))
+        report['retreat_cli_equals_resumed'] = (
+            first['retreat'] == dict(pending=True, installations=0, orders=0, active_serial=0)
+            and full['retreat'] == dict(pending=False, installations=1, orders=2, active_serial=1)
+            and full['owner_planner']['shared_scheduler'] and full == restored
+            and retreat_resumed.read_bytes() == retreat_full.read_bytes())
         report['original_unchanged'] = run('original_after', original, 'verify') == before
         report['sources_stable'] = fingerprints(sources) == sources
         report['success'] = all(report[key] for key in ('continuous_equals_resumed', 'birth_to_kind6_movement',
             'world_source_reuse', 'shared_group_after_member_loss', 'grouped_continuous_equals_resumed',
             'automatic_merge_to_kind6', 'automatic_split_to_kind6', 'automatic_continuous_equals_resumed',
+            'retreat_to_order', 'retreat_cli_equals_resumed',
             'ordinary_task_and_spell_delivery', 'original_unchanged', 'sources_stable'))
         if report['success']:
             report['claims'] = declaration['claims']
             report['artifacts'] = {}
             for artifact in (cli, build / 'native-wizard-encounter-test',
                              build / 'native-owner-skirmish-test', halfway, group_checkpoint,
-                             automatic_halfway, automatic_pending, split_pending):
+                             automatic_halfway, automatic_pending, split_pending,
+                             retreat_pending, retreat_checkpoint):
                 record = args.report.with_name(args.report.stem + '-' + artifact.stem + '.bin')
                 payload = artifact.read_bytes()
                 report['artifacts'][artifact.name] = dict(

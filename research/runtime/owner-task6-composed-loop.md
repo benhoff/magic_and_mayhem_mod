@@ -674,6 +674,29 @@ admission, original campaign comparison and live replacement remain open.
 [Focused checks on the integrated tree](native-mixed-split-combined-20261204.json) ·
 [Checkpoint fields](../formats/native-wizard-continuation.md#automatic-mixed-source-splitting-in-cmd1v26)
 
+### Kind 12 retreat on the mixed scheduler
+
+`run-combined-retreat-planner` starts one wizard-led source with an
+allied creature, an injured wizard and an initial regional danger
+observation. The recovered general queue at `0x421f70` admits that
+source to kind 12. Candidate search uses the live native regions,
+the installed `AI/Brain.dat` model and the shared count budget.
+The native adapter supplies World features and delivers movement
+commands through the same owner scheduler used by kind 6 and kind 15.
+
+In the installed 32×32 encounter with seed 19, the queue yields at
+tick 1. At tick 4 one kind 12 task binds to the source, clears the
+completed queue work and issues move orders for slots 0 and 1 toward
+`(12, 13, 7)`. A cold restore at tick 1 reproduces each subsequent
+World snapshot through task installation and execution. The public
+CLI also reproduces the uninterrupted tick 4 snapshot byte for byte.
+The encounter uses an authored initial injury and danger observation.
+General campaign selection, original feature registration and live
+PE32 replacement remain open.
+
+[Headless proof](native-mixed-retreat-accepted-20261210.json) ·
+[Checkpoint fields](../formats/native-wizard-continuation.md#mixed-retreat-planning-in-cmd1v27)
+
 ### Controlled live handoff of the saved Griffin proposal
 
 The retained Griffin campaign ran for 740 advancing updates with normal

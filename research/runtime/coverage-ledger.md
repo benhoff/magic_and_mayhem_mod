@@ -40452,3 +40452,19 @@ worker loss, and matched dense timing remain open.
 
 [Continuous admission result](world-terrain-continuous-visits-m1-20261210.json) ·
 [Fixture and retained profiles](world-terrain-continuous-visits-m1-20261210-inputs.bin)
+
+### 2026-12-10. Native mixed planner runs kind 12 retreat
+
+One opt-in wizard-led source now runs the recovered general queue's
+kind 12 preparation, region search, installation and execution on the
+shared count-mode driver. Seed 19 in the installed 32×32 encounter
+checkpoints while the queue is pending at tick 1. At tick 4 one task
+binds to the group and both members receive retreat orders. The
+CMD1v27 restore matches the uninterrupted World after each resumed
+tick. The public CLI also produces identical final snapshot bytes.
+The authored injury and danger observation bound this proof to the
+headless encounter. Original campaign comparison and live PE32
+replacement remain open.
+
+[Executable proof and checkpoints](native-mixed-retreat-accepted-20261210.json) ·
+[Planner integration](owner-task6-composed-loop.md#kind-12-retreat-on-the-mixed-scheduler)

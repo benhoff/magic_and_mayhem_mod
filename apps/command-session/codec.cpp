@@ -83,6 +83,14 @@ auto fields(NativeOwnerVisibility &v){return std::tie(v.scan,v.sharing,v.definit
 auto fieldsV11(NativeProviderState &v){return std::tuple_cat(fieldsV10(v),std::tie(v.ownerVisibility));}
 auto fields(model::BrainInferenceLayer &v){return std::tie(v.observations,v.outside,v.nodes,v.matrix);}
 auto fields(model::BrainInferenceModel &v){return std::tie(v.key,v.dimension,v.layers);}
+auto fields(model::CampaignTaskPreparation &v){return std::tie(v.eligible,v.fresh,v.hasWizard,v.deadline,v.cursor,v.context);}
+auto fields(model::CampaignRetreatTask &v){return std::tie(v.owner,v.source,v.prepared);}
+auto fields(model::CampaignCandidateProbe &v){return std::tie(v.search,v.remaining,v.started);}
+auto fields(model::CampaignDefenceScan &v){return std::tie(v.members,v.member,v.probe,v.travel,v.danger,v.startRisk,v.maxRisk,v.influence,v.emitted);}
+auto fields(model::CampaignRetreatScan &v){return std::tie(v.group,v.slots,v.regions,v.destination,v.point);}
+auto fields(NativeRetreatSearch &v){return std::tie(v.task,v.scan,v.origins);}
+auto fields(NativeRetreatOrder &v){return std::tie(v.serial,v.started,v.expires,v.risk,v.destination,v.members,v.complete);}
+auto fields(NativeOwnerRetreat &v){return std::tie(v.root,v.wizard,v.recipient,v.model,v.search,v.active,v.installations,v.orders);}
 auto fields(model::OwnerTaskSelection &v){return std::tie(v.reset,v.weighted,v.evaluator,v.ties,v.selected,v.value,v.weight);}
 auto fields(model::OwnerHostileTask &v){return std::tie(v.memoryKey,v.position);}
 auto fieldsV12(NativeOwnerPlanner &v){return std::tie(v.owner,v.actor,v.nextSerial,v.activeSerial,v.model,v.weights,v.percent,v.random,v.selection,v.fallbackEmitted,v.hostileEmitted,v.candidateReady,v.candidate,v.candidateScore,v.features,v.active);}
@@ -189,6 +197,8 @@ struct Writer {
         compactModels = prior;
         if (version >= 26)
           value(v.splitReplanRoot);
+        if (version >= 27)
+          value(v.retreat);
       }
     }
     else if constexpr(std::is_same_v<T,NativeOwnerGroupPlanner>){if(version<14)std::apply([&](auto &...x){(value(x),...);},fieldsV13(v));else if(version<16)std::apply([&](auto &...x){(value(x),...);},fieldsV15(v));else if(version<18)std::apply([&](auto &...x){(value(x),...);},fieldsV17(v));else if(version<19)std::apply([&](auto &...x){(value(x),...);},fieldsV18(v));else std::apply([&](auto &...x){(value(x),...);},fields(v));}
@@ -198,6 +208,11 @@ struct Writer {
     else if constexpr(std::is_integral_v<T> || std::is_enum_v<T>){
       if constexpr(std::is_integral_v<T> && std::is_unsigned_v<T> && sizeof(T)>4)need(v<=UINT32_MAX,"native command word overflow");
       word(std::uint32_t(v));
+    }
+    else if constexpr(std::is_same_v<T,std::set<int>>){
+      need(v.size()<=4096,"native retreat region set limit");
+      word(unsigned(v.size()));
+      for(int id:v)value(id);
     }
     else if constexpr(optional_type<T>::value){word(v.has_value());if(v)value(*v);}
     else if constexpr(vector_type<T>::value){word(std::uint32_t(v.size()));for(auto &x:v)value(x);}
@@ -234,6 +249,8 @@ struct Reader {
         compactModels = prior;
         if (version >= 26)
           value(v.splitReplanRoot);
+        if (version >= 27)
+          value(v.retreat);
       }
     }
     else if constexpr(std::is_same_v<T,NativeOwnerGroupPlanner>){if(version<14)std::apply([&](auto &...x){(value(x),...);},fieldsV13(v));else if(version<16)std::apply([&](auto &...x){(value(x),...);},fieldsV15(v));else if(version<18)std::apply([&](auto &...x){(value(x),...);},fieldsV17(v));else if(version<19)std::apply([&](auto &...x){(value(x),...);},fieldsV18(v));else std::apply([&](auto &...x){(value(x),...);},fields(v));}
@@ -253,6 +270,9 @@ struct Reader {
         const std::int64_t n=w<=0x7fffffff?std::int64_t(w):-1-std::int64_t(~w);
         need(n>=std::numeric_limits<T>::min()&&n<=std::numeric_limits<T>::max(),"native command signed field overflow");v=T(n);
       }else{need(w<=std::numeric_limits<T>::max(),"native command unsigned field overflow");v=T(w);}
+    }else if constexpr(std::is_same_v<T,std::set<int>>){
+      auto count=word();need(count<=4096,"native retreat region set limit");
+      for(unsigned i=0;i<count;++i){int id=0;value(id);need(v.empty()||id>*v.rbegin(),"native retreat region set order");v.insert(id);}
     }else if constexpr(optional_type<T>::value){auto tag=word();need(tag<=1,"invalid native command optional");if(tag){v.emplace();value(*v);}else v.reset();}
     else if constexpr(vector_type<T>::value){
       auto count=word();
@@ -385,6 +405,8 @@ game::Bytes encode(const Continuation &input, unsigned version){
       (input.native.ownerPlanner && input.native.ownerPlanner->grouped && input.native.ownerPlanner->grouped->perMember);
   const bool driver=input.native.ownerSources && input.native.ownerSources->driver.has_value();
   const bool mixedGraph=input.native.ownerSources && input.native.wizards;
+  const bool retreat=input.native.ownerSources && input.native.ownerSources->retreat;
+  if(!version && retreat)version=27;
   if(!version && input.native.mixedSourceSplits)version=26;
   if(!version && mixedGraph)version=25;
   if(!version && input.native.mixedGroupBase)version=24;
@@ -394,7 +416,7 @@ game::Bytes encode(const Continuation &input, unsigned version){
   if(!version && driver)version=19;
   if(!version && extended)version=18;
   if(!version)version=input.native.ownerSources || (input.native.ownerPlanner && !input.native.ownerPlanner->members.empty())?17:16;
-  validate(input);need(version>=1&&version<=26,"unsupported native command write version");
+  validate(input);need(version>=1&&version<=27,"unsupported native command write version");
   if(version<4)need(!input.native.present,"legacy command write loses native providers");
   if(version<3)need(!input.originalBehaviorBindings&&input.actions.callbacks.empty(),"legacy command write loses action state");
   if(version==1)need(input.maintenance.empty()&&input.movement.empty(),"legacy command write loses behavior state");
@@ -404,6 +426,7 @@ game::Bytes encode(const Continuation &input, unsigned version){
     if(input.native.ownerSources->search)need(sameBrainModel(input.native.ownerSources->search->scratch.model,shared),"search model differs from shared v19 model");
   }
   if(version<20)need(!input.native.wizards,"legacy command write loses wizard state");
+  if(version<27)need(!retreat,"legacy command write loses retreat queue state");
   if(version<26)need(!input.native.mixedSourceSplits,"legacy command write loses mixed source split decisions");
   if(version<25)need(!mixedGraph,"legacy command write loses the mixed source graph");
   if(version<24)need(!input.native.mixedGroupBase,"legacy command write loses mixed group source ownership");
@@ -434,7 +457,7 @@ game::Bytes encode(const Continuation &input, unsigned version){
 }
 Continuation decode(const game::Bytes &bytes){
   need(bytes.size()>=8&&bytes.size()<=1024*1024&&game::Bytes(bytes.begin(),bytes.begin()+4)==game::Bytes{'C','M','D','1'},"unknown native command continuation");
-  Reader r{bytes,4};const auto version=r.word();need(version>=1&&version<=26,"unsupported native command continuation version");Continuation c;r.version=version;
+  Reader r{bytes,4};const auto version=r.word();need(version>=1&&version<=27,"unsupported native command continuation version");Continuation c;r.version=version;
   if(version==1)std::apply([&](auto &...x){(r.value(x),...);},fieldsV1(c));
   else if(version==2)std::apply([&](auto &...x){(r.value(x),...);},fieldsV2(c));
   else if(version==3)std::apply([&](auto &...x){(r.value(x),...);},fieldsV3(c));

@@ -208,6 +208,9 @@ void validateNativeWizards(const Continuation &c) {
       if (row.planner && row.planner->activeSerial)
         need(serials.insert(row.planner->activeSerial).second,
              "mixed source graph task serial collision");
+  if (sources && sources->retreat && sources->retreat->active)
+    need(serials.insert(sources->retreat->active->serial).second,
+         "mixed retreat task serial collision");
   for (const auto &e : s.effects)
     if (e.active) {
       need(e.generation && (e.spell == 41 || e.spell == 73),

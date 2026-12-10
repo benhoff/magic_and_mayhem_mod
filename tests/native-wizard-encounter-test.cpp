@@ -858,6 +858,105 @@ int automaticMixedSplit(const std::filesystem::path &install,
   std::cout << "]}\n";
   return success ? 0 : 1;
 }
+int mixedRetreatLifecycle(const std::filesystem::path &install,
+                          const std::filesystem::path &checkpointPath) {
+  constexpr unsigned seed = 19;
+  auto profile = en::decodeInputs(en::loadInputs(install, {0, 0, 32, 32}, 10));
+  const auto brain = install / "AI/Brain.dat";
+  en::enableRegionalNavigation(profile);
+  en::enableOwnerPlanner(profile, brain, seed);
+  en::enableMixedRetreatPlanner(profile, brain);
+  auto check = [](bool condition, const char *message) {
+    if (!condition)
+      throw std::runtime_error(message);
+  };
+  check(cs::encode(profile.initial).at(4) == 27, "mixed retreat continuation version");
+  bool refused = false;
+  try {
+    (void)cs::encode(profile.initial, 26);
+  } catch (const std::invalid_argument &) {
+    refused = true;
+  }
+  check(refused, "lossy mixed retreat checkpoint write");
+
+  auto session = en::create(profile, seed);
+  const auto coldProfile = en::decodeInputs(profile.bytes);
+  std::optional<game::CreatureRuleSession> resumed;
+  const std::vector<unsigned> members{0, 1};
+  unsigned pending = 0, installed = 0, serial = 0, execution = 0, resumedTicks = 0;
+  unsigned orders = 0;
+  cs::model::Cell destination{};
+  for (unsigned tick = 1; tick <= 80; ++tick) {
+    session.step({});
+    const auto &snapshot = session.world().state();
+    const auto c = cs::decode(snapshot.systems);
+    const auto &s = *c.native.ownerSources;
+    const auto &r = *s.retreat;
+    const auto &storage = s.storage;
+    const auto queued = [&](const auto &queue) {
+      return std::find(queue.begin(), queue.end(), r.root) != queue.end();
+    };
+    check(s.driver->clock == int(tick) && !c.native.wizards->mixed->driver.clock,
+          "retreat ran outside the mixed scheduler");
+    if (resumed) {
+      resumed->step({});
+      check(game::encodeSnapshot(resumed->world().state()) == game::encodeSnapshot(snapshot),
+            "pending retreat continuation diverged");
+      ++resumedTicks;
+    }
+    if (!pending && r.search) {
+      const auto &q = *r.search;
+      check(s.driver->phase == 1 && s.driver->current == r.root &&
+                queued(storage.pending.general) && q.scan.group.members == members &&
+                !r.active && !r.installations && !r.orders,
+            "retreat checkpoint was not a budgeted general queue visit");
+      const auto saved = game::decodeSnapshot(game::encodeSnapshot(snapshot));
+      if (!checkpointPath.empty())
+        game::writeSnapshot(checkpointPath, saved);
+      game::World world(0);
+      world.restore(saved);
+      resumed.emplace(std::move(world), en::runtime(coldProfile));
+      pending = tick;
+    }
+    if (r.active) {
+      const auto &a = *r.active;
+      check(r.installations == 1 && a.members == members &&
+                storage.sources.information.at(r.root).recipient == r.recipient &&
+                storage.sources.recipientRoot.at(r.recipient) == r.root &&
+                !queued(storage.pending.wizard) && !queued(storage.pending.other) &&
+                !queued(storage.pendingRoots),
+            "retreat installation left duplicate bindings or obsolete queue visits");
+      if (!installed) {
+        installed = tick;
+        serial = a.serial;
+        destination = a.destination;
+      }
+      check(a.serial == serial && a.destination == destination,
+            "retreat changed the installed order after resuming");
+      if (r.orders) {
+        check(r.orders == members.size() &&
+                  std::find(s.lastExecutions.begin(), s.lastExecutions.end(), serial) !=
+                      s.lastExecutions.end() && !queued(storage.pending.general),
+              "retreat did not execute both orders from one binding");
+        for (auto id : members)
+          check(c.world.creatures.at(id).destination == destination,
+                "retreat order did not reach the creature command session");
+        orders = r.orders;
+        execution = tick;
+        break;
+      }
+    }
+  }
+  const bool success = pending && installed > pending && execution >= installed &&
+                       resumedTicks == execution - pending;
+  std::cout << "{\"success\":" << (success ? "true" : "false")
+            << ",\"pending_tick\":" << pending << ",\"install_tick\":" << installed
+            << ",\"execution_tick\":" << execution << ",\"serial\":" << serial
+            << ",\"orders\":" << orders << ",\"resumed_ticks\":" << resumedTicks
+            << ",\"destination\":[" << destination.x << ',' << destination.y << ','
+            << destination.z << "]}\n";
+  return success ? 0 : 1;
+}
 } // namespace
 int main(int argc, char **argv) try {
   if (argc == 3 && std::string(argv[2]) == "--mixed-lifecycle")
@@ -870,6 +969,8 @@ int main(int argc, char **argv) try {
     return automaticMixedLifecycle(argv[1], argc == 4 ? argv[3] : "");
   if ((argc == 3 || argc == 4) && std::string(argv[2]) == "--automatic-mixed-split")
     return automaticMixedSplit(argv[1], argc == 4 ? argv[3] : "");
+  if ((argc == 3 || argc == 4) && std::string(argv[2]) == "--mixed-retreat")
+    return mixedRetreatLifecycle(argv[1], argc == 4 ? argv[3] : "");
   if (argc != 3) throw std::runtime_error("INSTALL NEW_OUTPUT");
   const std::filesystem::path output = argv[2];
   if (!std::filesystem::create_directories(output)) throw std::runtime_error("output exists");

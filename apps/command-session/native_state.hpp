@@ -1,4 +1,5 @@
 #pragma once
+#include "native_owner_retreat_state.hpp"
 #include "../../reconstruction/animation/controller.hpp"
 #include "../../reconstruction/creature-ai/actor_route_request.hpp"
 #include "../../reconstruction/combat/melee.hpp"
@@ -130,6 +131,7 @@ struct NativeOwnerSources {
   std::vector<unsigned> lastDecisions,lastExecutions;
   // v26: the detached source is due its first independent task visit.
   std::optional<unsigned> splitReplanRoot;
+  std::optional<NativeOwnerRetreat> retreat;
 };
 struct NativeProviderState {
   bool present=false,randomSeeded=false,alternate=false;

@@ -23,7 +23,8 @@ model::OwnerPlannerActor nativeOwnerPlannerActor(const Continuation &c,
                                                  const NativeCreatureProfile &p,
                                                  unsigned slot) {
   const auto &a = c.world.creatures.at(slot);
-  actorDomain(a);
+  if (!c.native.wizards || a.ai.type != 0 || a.ai.kind != 0)
+    actorDomain(a);
   const auto &e = c.execution.at(slot);
   const auto &type = p.types.at(a.ai.type);
   model::OwnerPlannerActor out;

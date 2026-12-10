@@ -165,3 +165,19 @@ members before it participates in another topology decision. Its pending
 root ID persists even when that visit takes more than one tick. Completing
 the visit or removing the empty root clears the ID. The split retires any
 obsolete task binding and removes its pending execution serial.
+
+## Mixed retreat planning in CMD1v27
+
+Version 27 appends optional retreat state to the owner source record.
+The state identifies the wizard-led root and its task recipient, and
+stores the kind 12 inference model. A pending general queue visit stores
+the prepared evaluator, ordered connection slots, visited and selected
+regions, the current member's regional probe and the members' origin
+regions. Budget, serial allocation and random state stay in the shared
+driver and source records.
+
+Once installed, the task stores its serial, lifetime, risk, destination
+and member IDs. Restore validates the binding against the source graph
+and validates the shared scheduler state. Versions 25 and 26 resume
+their existing policies. Writing retreat state with an older version is
+refused.
