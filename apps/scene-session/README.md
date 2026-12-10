@@ -583,7 +583,8 @@ Optional `MNM_LIVE_TERRAIN_QUEUE_PROFILE=1` records admitted Worlds and
 why other Worlds followed the original route. Run
 `tools/compare-live-terrain-queue.py --visit-admission SESSION` for counts.
 [Admission and profile contract](../../research/formats/world-terrain-queue-v1.md#continuous-forest-terrain-cell-visits) ·
-[Apple M1 admission result](../../research/runtime/world-terrain-continuous-visits-m1-20261210.json)
+[Apple M1 admission result](../../research/runtime/world-terrain-continuous-visits-m1-20261210.json) ·
+[Paired Apple M1 timings](../../research/runtime/world-terrain-continuous-performance-m1-20261210.json)
 
 #### Forward mixed terrain placements to the resident World
 

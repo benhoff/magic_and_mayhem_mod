@@ -216598,12 +216598,13 @@
         "tools/build-scene-observer.py"
       ],
       "evidence": [
-        "WAE1.forest-continuous-visits-20261210"
+        "WAE1.forest-continuous-visits-20261210",
+        "WAE1.forest-continuous-performance-20261210"
       ],
       "remaining_gaps": [
         "The pinned No-CD terrain block uses the RS.world-cell-terrain-production and RS.world-cell-queue-publication mappings. The original mixed sorter, lighting prologue, picking primitive, water, actor and effect production, visibility and draw consumer remain live.",
         "Mode 4 requires a freshly qualified Forest revision and art, and a matching visit plan on each World. The exercised run records compact admission outcomes through consumer entry. The prior bounded mode 3 comparison carries the exact queue and GPU image evidence for its historical source.",
-        "Continuous pixel and write comparisons across pan, terrain edit, Save/Load transitions and injected worker loss, and matched dense capture-off performance on M1 remain open."
+        "Paired dense capture-off M1 timing covers the linked Forest fixture and recorded workload matches. Continuous pixel and write comparisons across pan, terrain edit, Save/Load transitions and injected worker loss remain open."
       ],
       "status": {
         "understanding": "scoped",
@@ -216623,8 +216624,8 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-c633b1bd1888eda7a60b9ce704b66115ffeaa5ef5434bfaa1c7e0370e289d8cf.json",
-    "sha256": "c633b1bd1888eda7a60b9ce704b66115ffeaa5ef5434bfaa1c7e0370e289d8cf"
+    "path": "research/runtime/coverage/evidence-dependencies-bcbed3de07f46d79e71607a65a4a681f53de6e09289592de2eabe27bddd158b4.json",
+    "sha256": "bcbed3de07f46d79e71607a65a4a681f53de6e09289592de2eabe27bddd158b4"
   },
   "claim_bindings_required": true,
   "classifications": [],
@@ -515676,6 +515677,33 @@
           "equals": 0
         }
       ]
+    },
+    {
+      "id": "WAE1.forest-continuous-performance-20261210",
+      "kind": "live_observation",
+      "record": "research/runtime/world-terrain-continuous-performance-m1-20261210.json",
+      "scope": "Capture-off native-launch A/B and reverse-order repeat on a private Apple M1 OpenGL display. Compare the shipping one-way World route against opt-in continuous Forest visits without terrain raster splice. Use one restored actor-heavy linked checkpoint and stationary camera. Repeat with a temporary benchmark-only adapter enabling the same existing fixed particle seeds on both arms. Match advancing update, map revision, camera, queue size and mixed-order fingerprint. Distinguish row-count-only cohorts.",
+      "sha256": "c15329a807513b586f575400d770d3a33483a5bdb10380cb23696151efab7901",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/default_changed",
+          "equals": false
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -550116,6 +550144,21 @@
         "tools/test-combined-planner.py"
       ],
       "scope": "Installed 32x32 native mixed encounter, seed 19. A wizard and ally share a source. The kind 12 general visit yields at tick 1, resumes with CMD1v27, and installs one serial and issues two retreat orders at tick 4. The public CLI and the focused World test both compare exact continuation bytes."
+    },
+    {
+      "id": "SCENE.forest-continuous-visits-performance",
+      "scope": "Capture-off native-launch A/B and reverse-order repeat on a private Apple M1 OpenGL display. Compare the shipping one-way World route against opt-in continuous Forest visits without terrain raster splice. Use one restored actor-heavy linked checkpoint and stationary camera. Repeat with a temporary benchmark-only adapter enabling the same existing fixed particle seeds on both arms. Match advancing update, map revision, camera, queue size and mixed-order fingerprint. Distinguish row-count-only cohorts.",
+      "level": "live_observation",
+      "behaviors": [
+        "NP.world-terrain-continuous-visits"
+      ],
+      "evidence": [
+        "WAE1.forest-continuous-performance-20261210"
+      ],
+      "tests": [
+        "tests/live-terrain-plan-test.cpp",
+        "tests/test-native-player-launcher.py"
+      ]
     }
   ],
   "schema": 1,

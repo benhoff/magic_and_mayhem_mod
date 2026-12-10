@@ -40468,3 +40468,48 @@ replacement remain open.
 
 [Executable proof and checkpoints](native-mixed-retreat-accepted-20261210.json) ·
 [Planner integration](owner-task6-composed-loop.md#kind-12-retreat-on-the-mixed-scheduler)
+
+### 2026-12-10. Continuous Forest visits cost more than shipping one-way terrain
+
+Eight capture-off native launches from `c21bb0e22` on private Apple M1 OpenGL
+used the same restored linked Forest checkpoint and no terrain raster
+splice. Every launch verified resident imports and returns through normal
+Quit. Each configuration ran first and second. The four stock runs
+provided 38 and 35 dense camera and row-count matches. Queue fingerprints
+also differed between stock repeats of the same route. Those cohorts
+describe timing under similar row counts.
+
+The four controlled launches used the same existing fixed particle seeds
+on both arms. A temporary benchmark adapter let the shipping route use the
+seed fixture without installing the visit hooks. The harness and its
+source delta are retained with the inputs. Both orders shared the same 54
+advancing ticks with matching map, camera, row count, mixed-order
+fingerprint and equal-depth tie count. These samples contained 67 to 289
+nonterrain rows. All matched Worlds in the visit arms used host visits.
+
+| Metric | Shipping then visits | Visits then shipping |
+| --- | ---: | ---: |
+| Matching advancing Worlds per route | 54 | 54 |
+| PE32 CPU mean ms per update | 13.33 → 14.07 | 13.33 → 15.37 |
+| Native CPU mean ms per update | 36.82 → 37.95 | 34.09 → 39.09 |
+| Time to pacer median / p95 ms | 27.39 / 41.57 → 27.73 / 44.97 | 25.33 / 37.53 → 31.08 / 44.82 |
+| Inside pacer median / p95 ms | 22.91 / 34.03 → 22.01 / 28.46 | 24.51 / 34.58 → 18.78 / 26.35 |
+| Whole update median / p95 ms | 49.88 / 49.96 → 49.89 / 49.95 | 49.89 / 49.96 → 49.89 / 49.96 |
+| Plan pickup median ms | 0 → 3.02 | 0 → 3.05 |
+| Resident source bytes per World over each launch | 468,049 → 380,720 | 468,886 → 378,445 |
+
+Arrows give shipping and continuous-visit values in that order. PE32 CPU
+ends at pacer entry. Native CPU sums Qt and terrain workers over 44
+intervals of the 45 consecutive matched Worlds, using sampled process CPU
+clocks. The guarded pacer kept whole-update p95 near 50 ms even as the
+visit route took more time before reaching it. The visit reply added about
+120 KB per admitted World on a separate mapping. The resident source byte
+figures cover the completed launches and exclude that mapping.
+
+Continuous visits stay opt-in for Forest. These results measure the whole
+currently launchable route, including its planner handoff and resident
+transport. Repeated matched measurements on other scenes and exact
+game-state and pixel comparisons across transitions remain separate.
+
+[Paired timing results](world-terrain-continuous-performance-m1-20261210.json) ·
+[Eight launches, clock traces and reproduction harness](world-terrain-continuous-performance-m1-20261210-inputs.bin)
