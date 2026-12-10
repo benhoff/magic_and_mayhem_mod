@@ -1,6 +1,7 @@
 #include "native_owner_retreat.hpp"
 #include "native_regional.hpp"
 #include "../../reconstruction/creature-ai/owner_campaign_general_queue.hpp"
+#include "../../reconstruction/creature-ai/owner_campaign_interaction.hpp"
 #include "../../reconstruction/creature-ai/owner_group_features.hpp"
 #include "../../reconstruction/creature-ai/owner_task_inputs.hpp"
 #include <algorithm>
@@ -23,7 +24,16 @@ bool contains(const std::vector<unsigned> &values, unsigned value) {
   return std::find(values.begin(), values.end(), value) != values.end();
 }
 
-std::vector<unsigned> retreatMembers(const Continuation &c,
+int squaredDistance(model::Extent d, model::Cell a, model::Cell b) {
+  const int dx = std::abs(a.x - b.x), dy = std::abs(a.y - b.y), dz = a.z - b.z;
+  const int x = std::min(dx, d.x - dx), y = std::min(dy, d.y - dy);
+  return x * x + y * y + dz * dz;
+}
+
+const model::CampaignGuardObservations noGuardObservations{
+    [](unsigned) { return std::vector<unsigned>{}; }, {}, [](unsigned) { return 0; }};
+
+std::vector<unsigned> defenceMembers(const Continuation &c,
                                      unsigned root, int mode = 3) {
   const auto &storage = c.native.ownerSources->storage;
   if (!contains(storage.manager.nodes, root))
@@ -67,7 +77,7 @@ int danger(const Continuation &c, unsigned slot, int region) {
 }
 
 void retire(NativeOwnerSources &s) {
-  auto &r = *s.retreat;
+  auto &r = *s.defence;
   if (!r.active)
     return;
   model::unbindOwnerSourceTask(s.storage, r.recipient);
@@ -85,10 +95,10 @@ void clearGeneralVisit(NativeOwnerSources &s, unsigned root) {
 }
 } // namespace
 
-void prepareNativeMixedRetreat(Continuation &c, model::BrainInferenceModel inference) {
+void prepareNativeMixedDefence(Continuation &c, model::BrainInferenceModel inference) {
   need(c.native.ownerSources && c.native.wizards && c.native.mixedSourceSplits &&
-           !c.native.ownerSources->retreat && !c.native.tick,
-       "retreat requires a fresh mixed source graph");
+           !c.native.ownerSources->defence && !c.native.tick,
+       "defence requires a fresh mixed source graph");
   auto staged = c;
   auto &s = *staged.native.ownerSources;
   const auto wizard = staged.native.wizards->controllers.front().actor;
@@ -96,11 +106,18 @@ void prepareNativeMixedRetreat(Continuation &c, model::BrainInferenceModel infer
   auto &storage = s.storage;
   const auto group = model::mergeOwnerSources(storage,
       storage.sources.roots.at(wizard)[0].value(), storage.sources.roots.at(ally)[0].value());
-  need(group.retiredTasks.empty(), "retreat group was already assigned work");
+  need(group.retiredTasks.empty(), "defence group was already assigned work");
+  if (inference.key == 14) {
+    const auto second = model::mergeOwnerSources(storage,
+        group.root, storage.sources.roots.at(2)[0].value());
+    need(second.root == group.root && second.retiredTasks.empty(),
+         "guard group was already assigned work");
+  }
+  const auto members = defenceMembers(staged, group.root);
   for (auto &row : s.planners)
-    if (row.planner && row.planner->actor == ally)
+    if (row.planner && contains(members, row.planner->actor))
       row.planner.reset();
-  auto &r = s.retreat.emplace();
+  auto &r = s.defence.emplace();
   r.root = group.root;
   r.wizard = wizard;
   r.recipient = unsigned(s.planners.size());
@@ -112,16 +129,17 @@ void prepareNativeMixedRetreat(Continuation &c, model::BrainInferenceModel infer
   c = std::move(staged);
 }
 
-void maintainNativeOwnerRetreat(Continuation &c) {
+void maintainNativeOwnerDefence(Continuation &c) {
   auto &s = *c.native.ownerSources;
-  if (!s.retreat)
+  if (!s.defence)
     return;
-  auto &r = *s.retreat;
+  auto &r = *s.defence;
   auto &storage = s.storage;
-  const auto members = retreatMembers(c, r.root);
-  if (!contains(members, r.wizard)) {
+  const auto members = defenceMembers(c, r.root);
+  if (!contains(members, r.wizard) || (r.guarding() && members.size() < 2)) {
     retire(s);
     r.search.reset();
+    r.guardSearch.reset();
     clearGeneralVisit(s, r.root);
     if (contains(storage.manager.nodes, r.root))
       model::clearSourceChildren(storage.sources.graph, r.root);
@@ -135,19 +153,29 @@ void maintainNativeOwnerRetreat(Continuation &c) {
     r.search.reset();
     clearGeneralVisit(s, r.root);
   }
-  if (!r.search && !r.active && distressed(c, r.wizard))
+  const auto &wizard = c.world.creatures.at(r.wizard);
+  const bool ready = r.guarding() ? !wizard.block7c && !distressed(c, r.wizard)
+                                   : distressed(c, r.wizard);
+  if (r.guarding() && (!ready || (r.guardSearch &&
+      (r.guardSearch->scan.members != members ||
+       r.guardSearch->origins != origins(c, members))))) {
+    r.guardSearch.reset();
+    clearGeneralVisit(s, r.root);
+  }
+  if (!r.search && !r.guardSearch && !r.active && ready)
     model::registerSourceRoot(c.world, storage.sources, storage.pending, r.root);
 }
 
-void planNativeOwnerRetreat(Continuation &c, const NativeCreatureProfile &profile,
+void planNativeOwnerDefence(Continuation &c, const NativeCreatureProfile &profile,
                             int &budget) {
   auto &s = *c.native.ownerSources;
-  auto &r = *s.retreat;
+  auto &r = *s.defence;
   auto &storage = s.storage;
-  const auto members = retreatMembers(c, r.root);
+  const auto members = defenceMembers(c, r.root);
   if (!contains(members, r.wizard))
     return;
   const unsigned owner = unsigned(c.world.creatures.at(r.wizard).ai.owner);
+  const bool guarding = r.guarding();
   std::vector<model::OwnerPlannerActor> threats;
   for (const auto &memory : c.native.ownerKnowledge->records.at(owner))
     if (memory.planning)
@@ -155,6 +183,7 @@ void planNativeOwnerRetreat(Continuation &c, const NativeCreatureProfile &profil
   if (threats.empty() || std::any_of(members.begin(), members.end(),
       [&](unsigned id) { return c.world.creatures.at(id).region < 0; })) {
     r.search.reset();
+    r.guardSearch.reset();
     return;
   }
 
@@ -162,22 +191,24 @@ void planNativeOwnerRetreat(Continuation &c, const NativeCreatureProfile &profil
   const int tick = int(c.native.tick);
   model::CampaignTaskSource source{r.root, 0, false, false, {}};
   model::CampaignGeneralQueue queue;
-  queue.evaluators = {model::CampaignGeneralSlot{12, 12}};
+  if (guarding)
+    queue.evaluators = {model::CampaignGeneralSlot{5, 5}, model::CampaignGeneralSlot{14, 14}};
+  else
+    queue.evaluators = {model::CampaignGeneralSlot{12, 12}};
   queue.storage.nextSerial = s.nextSerial;
   queue.firstSpecialized.assign(storage.pending.wizard.begin(), storage.pending.wizard.end());
   queue.secondSpecialized.assign(storage.pending.other.begin(), storage.pending.other.end());
   queue.pendingRoots.insert(storage.pendingRoots.begin(), storage.pendingRoots.end());
-  queue.restart = !r.search;
-  if (r.search)
+  queue.restart = !r.search && !r.guardSearch;
+  if (r.guardSearch) {
+    queue.selected = 1;
+    queue.phase = model::CampaignGeneralPhase::secondaryNext;
+  } else if (r.search) {
     queue.phase = model::CampaignGeneralPhase::primaryNext;
-  else
-    r.search.emplace();
-  auto &search = *r.search;
-  auto &task = search.task;
-  auto &scan = search.scan;
+  }
   model::CampaignGeneralServices lower;
   lower.traversalMode = 3;
-  lower.members = [&](unsigned id, unsigned mode) { return retreatMembers(c, id, int(mode)); };
+  lower.members = [&](unsigned id, unsigned mode) { return defenceMembers(c, id, int(mode)); };
   lower.actor = [&](unsigned id) {
     const auto &a = c.world.creatures.at(id);
     return model::CampaignGeneralActor{unsigned(a.ai.owner), a.ai.kind, a.block7c != 0};
@@ -186,7 +217,7 @@ void planNativeOwnerRetreat(Continuation &c, const NativeCreatureProfile &profil
   lower.distressed = [&](unsigned id) { return distressed(c, id); };
 
   model::CampaignTaskPreparationServices prep;
-  prep.weight = [](unsigned kind, unsigned) { return kind == 12 ? 100 : 0; };
+  prep.weight = [&](unsigned kind, unsigned) { return kind == r.model.key ? 100 : 0; };
   prep.allAssigned = [&](unsigned) { return true; };
   prep.offSpecialCells = [&](unsigned) {
     const auto &points = c.native.regionalDanger->inputs.observationPoints;
@@ -220,11 +251,44 @@ void planNativeOwnerRetreat(Continuation &c, const NativeCreatureProfile &profil
   };
   retreatPrep.members = [&](unsigned) { return members; };
   retreatPrep.danger = [&](unsigned id) { return danger(c, id, c.world.creatures.at(id).region); };
-  lower.prepare = [&](model::CampaignGeneralSlot, unsigned, unsigned taskOwner, int now, bool) {
-    task.owner = taskOwner;
-    task.source = r.root;
-    search.origins = origins(c, members);
-    model::prepareCampaignRetreatTask(task, source, now, prep, retreatPrep);
+  model::CampaignInteractionTask interaction;
+  model::CampaignInteractionScan interactionScan;
+  // The installed headless encounter has no scripted interaction records.
+  const model::CampaignInteractionBook interactionBook;
+  const auto interactionActor = [&](unsigned id) {
+    const auto &a = c.world.creatures.at(id);
+    model::CampaignInteractionActor result;
+    result.canInteract = a.ai.active && a.ai.health && a.ai.kind == 0 && !a.block7c;
+    return result;
+  };
+  model::CampaignGuardPreparationServices guardPrep;
+  guardPrep.singletonWizard = [&](unsigned) { return members.size() == 1; };
+  guardPrep.region = [&](unsigned id) { return c.world.creatures.at(id).region; };
+  guardPrep.members = [&](unsigned) { return members; };
+  guardPrep.actorPool = [&] { return members; };
+  guardPrep.owner = [&](unsigned id) { return unsigned(c.world.creatures.at(id).ai.owner); };
+  guardPrep.activeTaskKind = [](unsigned) { return std::optional<unsigned>{}; };
+  guardPrep.observations = [](unsigned, int, bool) { return 0u; };
+  guardPrep.newContext = [&] { return r.root; };
+  lower.prepare = [&](model::CampaignGeneralSlot slot, unsigned, unsigned taskOwner, int now,
+                      bool allowWizard) {
+    if (slot.kind == 5) {
+      model::prepareCampaignInteractionTask(interaction, source,
+          {false, [&](unsigned) { return members; }, interactionActor, prep.beginActors});
+    } else if (slot.kind == 14) {
+      auto &search = r.guardSearch.emplace();
+      search.origins = origins(c, members);
+      search.task.owner = taskOwner;
+      search.task.source = r.root;
+      search.task.allowWizardGroup = allowWizard;
+      model::prepareCampaignGuardTask(search.task, source, now, prep, guardPrep);
+    } else {
+      auto &search = r.search.emplace();
+      search.origins = origins(c, members);
+      search.task.owner = taskOwner;
+      search.task.source = r.root;
+      model::prepareCampaignRetreatTask(search.task, source, now, prep, retreatPrep);
+    }
   };
 
   model::CampaignRetreatCandidateServices retreat;
@@ -245,12 +309,7 @@ void planNativeOwnerRetreat(Continuation &c, const NativeCreatureProfile &profil
     result.region = a.region;
     return result;
   };
-  candidate.distanceSquared = [&](model::Cell a, model::Cell b) {
-    const auto d = c.world.dimensions;
-    const int dx = std::abs(a.x - b.x), dy = std::abs(a.y - b.y), dz = a.z - b.z;
-    const int x = std::min(dx, d.x - dx), y = std::min(dy, d.y - dy);
-    return x * x + y * y + dz * dz;
-  };
+  candidate.distanceSquared = [&](auto a, auto b) { return squaredDistance(c.world.dimensions, a, b); };
   candidate.search = [&](unsigned id, int from, int to, bool retreating, int left,
                          bool reset, model::RegionalSearchState &state) {
     auto services = nativeRegionalServices(c, profile, geometry, c.world.creatures.at(id));
@@ -270,7 +329,8 @@ void planNativeOwnerRetreat(Continuation &c, const NativeCreatureProfile &profil
       result.cost = cost.accumulated_cost;
       result.danger = cost.unknown_18;
       result.regions.assign(path.begin(), std::find(path.begin(), path.end(), -1));
-      std::reverse(result.regions.begin(), result.regions.end());
+      if (!guarding)
+        std::reverse(result.regions.begin(), result.regions.end());
     }
     return result;
   };
@@ -278,6 +338,7 @@ void planNativeOwnerRetreat(Continuation &c, const NativeCreatureProfile &profil
     return model::ownerTaskTravelTime(cost, nativeOwnerPlannerActor(c, profile, id).speed);
   };
   candidate.risk = retreat.rankRisk;
+  candidate.influence = [](unsigned, int) { return 0.f; };
   candidate.destinationBlocked = [&](int region) { return retreat.blocked(owner, region); };
   candidate.features = [&](unsigned, unsigned, int, const auto &) {
     std::vector<model::OwnerPlannerActor> friendly;
@@ -289,30 +350,61 @@ void planNativeOwnerRetreat(Continuation &c, const NativeCreatureProfile &profil
     const auto result = model::inferOwnerTask(r.model, features);
     return model::ownerTaskValue({result[0], result[1], result[2]}, {1, 0, 1});
   };
-  lower.next = [&](model::CampaignGeneralSlot, int now, int &remaining) {
-    return model::nextCampaignRetreatCandidate(task, scan, now, remaining,
+  lower.next = [&](model::CampaignGeneralSlot slot, int now, int &remaining) {
+    if (slot.kind == 5) {
+      model::CampaignInteractionCandidateServices services;
+      services.members = [&](unsigned, unsigned) { return members; };
+      services.actor = interactionActor;
+      return model::nextCampaignInteractionCandidate(interaction, interactionScan, remaining,
+                                                      interactionBook, services);
+    }
+    if (slot.kind == 14) {
+      auto &search = *r.guardSearch;
+      return model::nextCampaignGuardCandidate(search.task, search.scan, remaining,
+          storage.sources.random, candidate, noGuardObservations);
+    }
+    auto &search = *r.search;
+    return model::nextCampaignRetreatCandidate(search.task, search.scan, now, remaining,
                                                storage.sources.random, candidate, retreat);
   };
-  lower.save = [&](model::CampaignGeneralSlot) { model::saveCampaignRetreatWinner(task); };
-  lower.discard = [](model::CampaignGeneralSlot) {};
+  lower.save = [&](model::CampaignGeneralSlot slot) {
+    if (slot.kind == 14)
+      model::saveCampaignGuardWinner(r.guardSearch->task);
+    else
+      model::saveCampaignRetreatWinner(r.search->task);
+  };
+  lower.discard = [&](model::CampaignGeneralSlot slot) {
+    if (slot.kind == 5) {
+      need(interaction.eligible && interactionScan.member == members.size(),
+           "incomplete empty interaction visit");
+      ++r.completedInteractionVisits;
+    }
+  };
   lower.swapSnapshot = [] {};
-  lower.installation.lifetime = [&](unsigned) {
-    return std::max(1, model::installCampaignRetreatLifetime(task,
-        [](unsigned, const auto &) { return 0; }));
+  lower.installation.lifetime = [&](unsigned kind) {
+    const model::CampaignFeatureRegistration registration = [](unsigned, const auto &) { return 0; };
+    return std::max(1, kind == 14 ? model::installCampaignGuardLifetime(r.guardSearch->task, registration)
+                                 : model::installCampaignRetreatLifetime(r.search->task, registration));
   };
   lower.installation.sourceOwner = [&](unsigned, unsigned) { return owner; };
   lower.installation.outcomes = [&](unsigned id) { return std::optional(outcomes(c, id)); };
   lower.installation.factory = [](auto slot) { return std::optional(slot); };
-  need(s.nextSerial < std::numeric_limits<unsigned>::max(), "retreat task serial overflow");
+  need(s.nextSerial < std::numeric_limits<unsigned>::max(), "defence task serial overflow");
   const auto result = model::advanceCampaignGeneralQueue(queue, source, tick, budget, lower);
-  if (result == model::CampaignGeneralResult::yielded &&
-      task.prepared.eligible && !task.prepared.fresh)
-    return;
+  if (result == model::CampaignGeneralResult::yielded) {
+    if (r.guardSearch && r.guardSearch->task.prepared.eligible && !r.guardSearch->task.prepared.fresh)
+      return;
+    if (r.search && r.search->task.prepared.eligible && !r.search->task.prepared.fresh)
+      return;
+  }
   if (result == model::CampaignGeneralResult::installed) {
     const auto &installed = queue.storage.tasks.at(s.nextSerial);
-    need(installed.installed && installed.expires > tick, "invalid installed retreat");
-    r.active = NativeRetreatOrder{s.nextSerial, tick, installed.expires, task.winner.risk,
-                                task.winner.destination, members, false};
+    need(installed.installed && installed.expires > tick && installed.slot.kind == r.model.key,
+         "invalid installed defence task");
+    const auto risk = guarding ? r.guardSearch->task.winner.risk : r.search->task.winner.risk;
+    const auto destination = guarding ? c.world.creatures.at(r.wizard).ai.position
+                                     : r.search->task.winner.destination;
+    r.active = NativeDefenceOrder{s.nextSerial, tick, installed.expires, risk, destination, members, false};
     s.nextSerial = queue.storage.nextSerial;
     model::bindOwnerSourceTask(storage, r.root, r.recipient);
     ++r.installations;
@@ -322,11 +414,12 @@ void planNativeOwnerRetreat(Continuation &c, const NativeCreatureProfile &profil
       remove(storage.pendingRoots, r.root);
   }
   r.search.reset();
+  r.guardSearch.reset();
 }
 
-bool executeNativeOwnerRetreat(Continuation &c, model::OwnedCreatureCommands &commands,
+bool executeNativeOwnerDefence(Continuation &c, model::OwnedCreatureCommands &commands,
                                 int &budget) {
-  auto &r = *c.native.ownerSources->retreat;
+  auto &r = *c.native.ownerSources->defence;
   auto &order = *r.active;
   if (order.complete || int(c.native.tick) >= order.expires)
     return false;
@@ -336,10 +429,12 @@ bool executeNativeOwnerRetreat(Continuation &c, model::OwnedCreatureCommands &co
   task.winner.risk = order.risk;
   task.winner.destination = order.destination;
   model::CampaignTaskExecutionServices lower;
-  lower.actors = [&](unsigned) { return retreatMembers(c, r.root); };
+  lower.actors = [&](unsigned) { return defenceMembers(c, r.root); };
   lower.actor = [&](unsigned id) {
     const auto &a = c.world.creatures.at(id);
     model::CampaignTaskActor result;
+    result.kind = a.ai.kind;
+    result.position = a.ai.position;
     result.movementLocked = a.block7c != 0 || a.block723 != 0;
     return result;
   };
@@ -360,39 +455,95 @@ bool executeNativeOwnerRetreat(Continuation &c, model::OwnedCreatureCommands &co
       ++r.orders;
     }
   };
-  order.complete = !model::executeCampaignRetreatTask(task, budget, lower,
-      [&](unsigned) { return contains(retreatMembers(c, r.root), r.wizard); });
+  if (r.guarding()) {
+    model::CampaignGuardTask guardTask;
+    guardTask.source = task.source;
+    guardTask.owner = task.owner;
+    guardTask.commander = r.wizard;
+    guardTask.installed = true;
+    lower.dimensions = c.world.dimensions;
+    lower.busy = [&](unsigned id) { return lower.actor(id).movementLocked; };
+    lower.distanceSquared = [&](auto a, auto b) { return squaredDistance(c.world.dimensions, a, b); };
+    model::CampaignGuardExecutionServices guard;
+    guard.hasWizard = [&](unsigned) { return true; };
+    guard.guardable = [&](unsigned id) {
+      return commander(c, task.owner) == id && !distressed(c, id) &&
+             !c.world.creatures.at(id).block7c;
+    };
+    guard.count = [&](unsigned) { return int(order.members.size()); };
+    guard.observations = [](unsigned, int, bool) { return 0u; };
+    guard.observation = noGuardObservations;
+    guard.release = [](unsigned) {};
+    guard.moveOrder = [&](unsigned id) -> std::optional<model::Cell> {
+      const auto &a = c.world.creatures.at(id);
+      return a.ai.behavior == 2 ? std::optional(a.destination) : std::nullopt;
+    };
+    guard.move = [&](unsigned id, model::Cell target) {
+      if (!(c.world.creatures.at(id).ai.position == target))
+        lower.move(id, target, false);
+    };
+    order.complete = !model::executeCampaignGuardTask(guardTask, int(c.native.tick), budget, lower, guard);
+  } else {
+    order.complete = !model::executeCampaignRetreatTask(task, budget, lower,
+        [&](unsigned) { return contains(defenceMembers(c, r.root), r.wizard); });
+  }
   return true;
 }
 
-void validateNativeOwnerRetreat(const Continuation &c) {
+void validateNativeOwnerDefence(const Continuation &c) {
   const auto &s = *c.native.ownerSources;
-  if (!s.retreat)
+  if (!s.defence)
     return;
-  const auto &r = *s.retreat;
+  const auto &r = *s.defence;
   const auto &storage = s.storage;
   need(c.native.wizards && c.native.mixedSourceSplits && c.native.regionalDanger &&
            c.native.ownerKnowledge && s.driver && r.wizard < c.world.creatures.size() &&
            r.root < storage.sources.graph.size() && r.recipient < s.planners.size() &&
            s.planners[r.recipient].source == r.root && !s.planners[r.recipient].planner,
-       "mixed retreat source identity");
-  need(r.model.key == 12 && r.model.dimension == 71 && r.model.layers.size() == 3,
-       "native retreat model identity");
+       "mixed defence source identity");
+  need(((r.model.key == 12 && r.model.dimension == 71) ||
+        (r.guarding() && r.model.dimension == 73)) && r.model.layers.size() == 3,
+       "native defence model identity");
   model::validateBrainInference(r.model);
-  const auto members = retreatMembers(c, r.root);
+  const auto members = defenceMembers(c, r.root);
   const auto &node = storage.sources.graph.at(r.root);
   const auto &info = storage.sources.information.at(r.root);
   const auto &wizard = c.world.creatures.at(r.wizard).ai;
-  need(wizard.kind == 0 && wizard.type == 0 && !node.actor && !node.parent && members.size() <= 2 &&
+  need(wizard.kind == 0 && wizard.type == 0 && !node.actor && !node.parent &&
+           members.size() <= (r.guarding() ? 3u : 2u) &&
            (members.empty() || contains(members, r.wizard)) &&
            info.recipient == (r.active ? std::optional(r.recipient) : std::nullopt) &&
-           !(r.search && r.active), "mixed retreat group or binding");
+           !(r.active && (r.search || r.guardSearch)) &&
+           (r.guarding() ? !r.search : !r.guardSearch && !r.completedInteractionVisits),
+       "mixed defence group or binding");
   for (auto id : members)
-    need(c.world.creatures.at(id).ai.owner == wizard.owner, "mixed retreat foreign group member");
+    need(c.world.creatures.at(id).ai.owner == wizard.owner, "mixed defence foreign group member");
   const auto region = [&](int id) { return id >= 0 && unsigned(id) < c.native.regions.size(); };
   const auto cell = [&](model::Cell p) {
     const auto d = c.world.dimensions;
     return p.x >= 0 && p.y >= 0 && p.z >= 0 && p.x < d.x && p.y < d.y && p.z < d.z;
+  };
+  const auto validProbe = [&](const auto &scan, const std::vector<int> &start,
+                              std::optional<int> destination, int limit) {
+    const auto &probe = scan.probe;
+    need(scan.member < members.size() && probe.remaining >= 0 &&
+             probe.remaining <= limit && !scan.emitted,
+         "mixed defence probe continuation");
+    if (!probe.started)
+      return;
+    need(destination && probe.search.initialized && probe.search.destination == *destination &&
+             probe.search.start == start.at(scan.member) && region(probe.search.best),
+         "mixed defence regional probe identity");
+    for (const auto &record : probe.search.records)
+      need(region(record.node) && (record.predecessor == -1 || region(record.predecessor)),
+           "mixed defence regional probe record");
+    for (const auto &entry : probe.search.open)
+      need(region(entry.node), "mixed defence regional probe frontier");
+  };
+  const auto generalVisit = [&] {
+    const auto &pending = storage.pending.general;
+    return s.driver->phase == MNM_OWNER_QUEUE_GENERAL && s.driver->current == r.root &&
+           std::find(pending.begin(), pending.end(), r.root) != pending.end();
   };
   if (r.search) {
     const auto &q = *r.search;
@@ -403,32 +554,34 @@ void validateNativeOwnerRetreat(const Continuation &c) {
              q.task.prepared.context == r.root && q.task.prepared.deadline > 0 &&
              scan.group.members == members &&
              q.origins.size() == members.size() && std::all_of(q.origins.begin(), q.origins.end(), region) &&
-             scan.group.member < members.size() && scan.group.probe.remaining >= 0 &&
-             scan.group.probe.remaining <= 50 && !scan.group.emitted &&
              std::all_of(scan.slots.begin(), scan.slots.end(), [](unsigned n) { return n <= 18; }) &&
              std::all_of(scan.regions.begin(), scan.regions.end(), region) &&
              (!scan.destination || (scan.regions.count(*scan.destination) && cell(scan.point))) &&
-             s.driver->phase == MNM_OWNER_QUEUE_GENERAL && s.driver->current == r.root,
+             generalVisit(),
          "mixed retreat search continuation");
-    const auto &probe = scan.group.probe;
-    if (probe.started) {
-      need(scan.destination && probe.search.initialized && probe.search.destination == *scan.destination &&
-               probe.search.start == q.origins.at(scan.group.member) && region(probe.search.best),
-           "mixed retreat regional probe identity");
-      for (const auto &record : probe.search.records)
-        need(region(record.node) && (record.predecessor == -1 || region(record.predecessor)),
-             "mixed retreat regional probe record");
-      for (const auto &entry : probe.search.open)
-        need(region(entry.node), "mixed retreat regional probe frontier");
-    }
+    validProbe(scan.group, q.origins, scan.destination, 50);
+  }
+  if (r.guardSearch) {
+    const auto &q = *r.guardSearch;
+    const auto &task = q.task;
+    need(r.completedInteractionVisits && members.size() >= 2 && task.commander == r.wizard &&
+             task.source == r.root && task.owner == unsigned(wizard.owner) &&
+             task.prepared.eligible && !task.prepared.fresh && task.prepared.context == r.root &&
+             task.prepared.deadline > 0 && !task.observations && q.scan.members == members &&
+             q.origins.size() == members.size() && std::all_of(q.origins.begin(), q.origins.end(), region) &&
+             generalVisit(),
+         "mixed guard search continuation");
+    validProbe(q.scan, q.origins, q.origins.front(), 20);
   }
   if (r.active) {
     const auto &a = *r.active;
     need(r.installations && a.serial && a.serial < s.nextSerial && a.started >= 0 &&
              unsigned(a.started) <= c.native.tick && a.expires > a.started &&
              a.risk >= 0 && cell(a.destination) && !members.empty() && a.members == members,
-         "native retreat order continuation");
+         "native defence order continuation");
   }
-  need(r.installations < s.nextSerial, "native retreat installation count");
+  need(r.installations < s.nextSerial &&
+           (!r.guarding() || r.installations <= r.completedInteractionVisits),
+       "native defence installation count");
 }
 } // namespace mnm::command_session

@@ -131,7 +131,7 @@ struct NativeOwnerSources {
   std::vector<unsigned> lastDecisions,lastExecutions;
   // v26: the detached source is due its first independent task visit.
   std::optional<unsigned> splitReplanRoot;
-  std::optional<NativeOwnerRetreat> retreat;
+  std::optional<NativeOwnerDefence> defence;
 };
 struct NativeProviderState {
   bool present=false,randomSeeded=false,alternate=false;

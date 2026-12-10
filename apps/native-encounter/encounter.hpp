@@ -31,6 +31,7 @@ void enableOwnerVisibility(Profile &);
 void placeOwnerPlannerEncounter(Profile &);
 void enableOwnerPlanner(Profile &, const std::filesystem::path &brain, unsigned seed);
 void enableMixedRetreatPlanner(Profile &, const std::filesystem::path &brain);
+void enableMixedGuardPlanner(Profile &, const std::filesystem::path &brain);
 void enableMixedGroupPlanner(Profile &);
 void editTerrain(game::CreatureRuleSession &, const Profile &,
                  const std::vector<cs::NativeTerrainEdit> &);

@@ -91,11 +91,15 @@ void result(const mnm::game::CreatureRuleSession &s) {
     }
     std::cout << ']';
   }
-  if (c.native.ownerSources && c.native.ownerSources->retreat) {
-    const auto &retreat = *c.native.ownerSources->retreat;
-    std::cout << ",\"retreat\":{\"pending\":" << (retreat.search ? "true" : "false")
-              << ",\"installations\":" << retreat.installations << ",\"orders\":" << retreat.orders
-              << ",\"active_serial\":" << (retreat.active ? retreat.active->serial : 0) << '}';
+  if (c.native.ownerSources && c.native.ownerSources->defence) {
+    const auto &defence = *c.native.ownerSources->defence;
+    std::cout << (defence.guarding() ? ",\"guard\":{" : ",\"retreat\":{")
+              << "\"pending\":" << (defence.search || defence.guardSearch ? "true" : "false")
+              << ",\"installations\":" << defence.installations << ",\"orders\":" << defence.orders
+              << ",\"active_serial\":" << (defence.active ? defence.active->serial : 0);
+    if (defence.guarding())
+      std::cout << ",\"completed_interaction_visits\":" << defence.completedInteractionVisits;
+    std::cout << '}';
   }
   if(c.native.wizards){const auto &w=*c.native.wizards;
     std::cout<<",\"wizard\":{\"casts\":"<<w.casts<<",\"heals\":"<<w.heals<<",\"impacts\":"<<w.impacts<<",\"bounces\":"<<w.bounces<<",\"expirations\":"<<w.expirations
@@ -113,7 +117,8 @@ int main(int argc, char **argv) try {
   const bool grouped=command=="run-combined-group-planner";
   const bool automaticMixed=command=="run-combined-auto-planner";
   const bool retreat=command=="run-combined-retreat-planner";
-  const bool combined=grouped || automaticMixed || retreat || command=="run-combined-planner";
+  const bool guard=command=="run-combined-guard-planner";
+  const bool combined=grouped || automaticMixed || retreat || guard || command=="run-combined-planner";
   const bool wizards=combined || command=="run-wizards";
   const bool planner=sources || combined || command=="run-planner";
   const bool regional=planner || command=="run-regional" || command=="run-danger" || command=="run-knowledge" || command=="run-visibility";
@@ -128,6 +133,7 @@ int main(int argc, char **argv) try {
     if(grouped)encounter::enableMixedGroupPlanner(p);
     if(automaticMixed)command_session::prepareNativeMixedAutomaticSources(p.initial);
     if(retreat)encounter::enableMixedRetreatPlanner(p,std::filesystem::path(argv[2])/"AI/Brain.dat");
+    if(guard)encounter::enableMixedGuardPlanner(p,std::filesystem::path(argv[2])/"AI/Brain.dat");
     if(command=="run-autogroups")mnm::command_session::enableAutomaticOwnerSources(p.initial);
     auto s=encounter::create(p,number(argv[7]));advance(s,number(argv[8]));
     game::writeSnapshot(argv[9],s.world().state());result(s);return 0;
@@ -163,7 +169,7 @@ int main(int argc, char **argv) try {
     result(s);
     return 0;
   }
-  std::cerr << "Usage: native-encounter run|run-regional|run-danger|run-knowledge|run-visibility|run-planner|run-sources|run-autogroups|run-skirmish|run-wizards|run-combined-planner|run-combined-group-planner|run-combined-auto-planner|run-combined-retreat-planner INSTALL X "
+  std::cerr << "Usage: native-encounter run|run-regional|run-danger|run-knowledge|run-visibility|run-planner|run-sources|run-autogroups|run-skirmish|run-wizards|run-combined-planner|run-combined-group-planner|run-combined-auto-planner|run-combined-retreat-planner|run-combined-guard-planner INSTALL X "
                "Y WIDTH "
                "HEIGHT SEED "
                "TICKS NEW_SNAPSHOT\n       native-encounter resume SNAPSHOT "

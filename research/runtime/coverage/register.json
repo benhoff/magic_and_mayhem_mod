@@ -215902,7 +215902,7 @@
       "subsystem": "native_simulation",
       "kind": "native_policy",
       "confidence": "high_within_scope",
-      "scope": "Opt-in installed 32x32 wizard encounter with an ordinary kind 6 singleton and the existing wizard policy on one native World tick. Seed 17 demonstrates kind 6 installation and movement alongside summon delivery and Magic Sphere impacts, including a byte-identical save at tick 128 and resume to tick 160. The shared scheduler additionally supports a native kind 15 birth as a kind 6 source. World-owned summon slots support planned death cleanup and independently identified reuse in the bounded encounter. One opt-in native mixed group shares planning and execution with wizard sources and supports a matching-owner summon and leader loss. The opt-in automatic mixed graph starts ordinary sources separately and admits a kind 15 birth to the recovered same-owner merge evaluator. The shared graph owns kind 6 task bindings and the sole driver in CMD1v25. CMD1v26 admits automatic split-first decisions in the mixed graph. The old source retains the winning proposal and the detached source receives an independent task visit on the one shared driver. CMD1v27 adds opt-in kind 12 to the same count driver for one wizard-led source. A pending general queue visit resumes through task binding and two retreat orders.",
+      "scope": "Opt-in installed 32x32 wizard encounter with an ordinary kind 6 singleton and the existing wizard policy on one native World tick. Seed 17 demonstrates kind 6 installation and movement alongside summon delivery and Magic Sphere impacts, including a byte-identical save at tick 128 and resume to tick 160. The shared scheduler additionally supports a native kind 15 birth as a kind 6 source. World-owned summon slots support planned death cleanup and independently identified reuse in the bounded encounter. One opt-in native mixed group shares planning and execution with wizard sources and supports a matching-owner summon and leader loss. The opt-in automatic mixed graph starts ordinary sources separately and admits a kind 15 birth to the recovered same-owner merge evaluator. The shared graph owns kind 6 task bindings and the sole driver in CMD1v25. CMD1v26 admits automatic split-first decisions in the mixed graph. The old source retains the winning proposal and the detached source receives an independent task visit on the one shared driver. CMD1v27 adds opt-in kind 12 to the same count driver for one wizard-led source. A pending general queue visit resumes through task binding and two retreat orders. CMD1v28 adds opt-in commander guard for one healthy wizard and two allies. The general queue exhausts the encounter\u2019s empty kind 5 interaction book, yields during the kind 14 regional probes, then installs one guard task and issues two move orders.",
       "original": [],
       "documents": [
         "research/runtime/owner-task6-composed-loop.md",
@@ -215964,7 +215964,9 @@
         "apps/command-session/native_regional.cpp",
         "apps/command-session/native_regional.hpp",
         "apps/native-encounter/encounter.hpp",
-        "reconstruction/creature-ai/regional_navigation.cpp"
+        "reconstruction/creature-ai/regional_navigation.cpp",
+        "reconstruction/creature-ai/owner_campaign_interaction.cpp",
+        "reconstruction/creature-ai/owner_campaign_interaction.hpp"
       ],
       "evidence": [
         "NPCP.combined-native-20261203",
@@ -215977,10 +215979,11 @@
         "NPCP.native-auto-mixed-combined-v2-20261204",
         "NPCP.native-mixed-split-20261204",
         "NPCP.native-mixed-split-combined-20261204",
-        "NPCP.native-mixed-retreat-20261210"
+        "NPCP.native-mixed-retreat-20261210",
+        "NPCP.native-mixed-guard-20261210"
       ],
       "remaining_gaps": [
-        "The automatic native graph is bounded to the installed eight-slot encounter and three ordinary members per owner. Retreat admission is opt-in for one wizard-led group. Other general and specialized campaign tasks, original summon placement and campaign selection equivalence, and live replacement remain open."
+        "The automatic native graph is bounded to the installed eight-slot encounter and three ordinary members per owner. Retreat and guard are opt-in for one wizard-led source. Kind 5 candidate installation, guard observation formation, broader campaign task admission and selection, original summon placement, and live replacement remain open."
       ],
       "status": {
         "understanding": "scoped",
@@ -216114,7 +216117,7 @@
       "subsystem": "native_simulation",
       "kind": "native_policy",
       "confidence": "high_within_scope",
-      "scope": "One installed native combined encounter with an ordinary singleton and wizard sources on the recovered count-mode owner driver. A shared evaluator bank, serial allocation and task lifetimes join kind 6 movement and kind 15 birth and retirement. CMD1v21 preserves pending planning, execution and completed summon state through exact resume. Version 20 preserves separate scheduling. CMD1v22 additionally registers reserved AI summons as ordinary singleton sources, preserves their continuations and removes dead sources during driver cleanup. CMD1v23 makes the bounded World responsible for source registration and death cleanup and supports same-slot reuse with a new generation. The opt-in CMD1v24 profile admits a preplaced group and its matching-owner summon on the same driver, restarts partial work on membership changes and preserves the installed task for survivors. The opt-in automatic mixed graph starts ordinary sources separately and admits a kind 15 birth to the recovered same-owner merge evaluator. The shared graph owns kind 6 task bindings and the sole driver in CMD1v25. CMD1v26 admits automatic split-first decisions in the mixed graph. The old source retains the winning proposal and the detached source receives an independent task visit on the one shared driver. CMD1v27 adds opt-in kind 12 to the same count driver for one wizard-led source. A pending general queue visit resumes through task binding and two retreat orders.",
+      "scope": "One installed native combined encounter with an ordinary singleton and wizard sources on the recovered count-mode owner driver. A shared evaluator bank, serial allocation and task lifetimes join kind 6 movement and kind 15 birth and retirement. CMD1v21 preserves pending planning, execution and completed summon state through exact resume. Version 20 preserves separate scheduling. CMD1v22 additionally registers reserved AI summons as ordinary singleton sources, preserves their continuations and removes dead sources during driver cleanup. CMD1v23 makes the bounded World responsible for source registration and death cleanup and supports same-slot reuse with a new generation. The opt-in CMD1v24 profile admits a preplaced group and its matching-owner summon on the same driver, restarts partial work on membership changes and preserves the installed task for survivors. The opt-in automatic mixed graph starts ordinary sources separately and admits a kind 15 birth to the recovered same-owner merge evaluator. The shared graph owns kind 6 task bindings and the sole driver in CMD1v25. CMD1v26 admits automatic split-first decisions in the mixed graph. The old source retains the winning proposal and the detached source receives an independent task visit on the one shared driver. CMD1v27 adds opt-in kind 12 to the same count driver for one wizard-led source. A pending general queue visit resumes through task binding and two retreat orders. CMD1v28 adds opt-in commander guard for one healthy wizard and two allies. The general queue exhausts the encounter\u2019s empty kind 5 interaction book, yields during the kind 14 regional probes, then installs one guard task and issues two move orders.",
       "original": [],
       "documents": [
         "research/runtime/owner-task6-composed-loop.md",
@@ -216183,7 +216186,9 @@
         "apps/command-session/native_regional.hpp",
         "apps/command-session/CMakeLists.txt",
         "apps/command-session/native_regional_danger.cpp",
-        "reconstruction/creature-ai/regional_navigation.cpp"
+        "reconstruction/creature-ai/regional_navigation.cpp",
+        "reconstruction/creature-ai/owner_campaign_interaction.cpp",
+        "reconstruction/creature-ai/owner_campaign_interaction.hpp"
       ],
       "evidence": [
         "NPCP.native-mixed-task-lifecycle-20261203",
@@ -216196,10 +216201,11 @@
         "NPCP.native-auto-mixed-combined-v2-20261204",
         "NPCP.native-mixed-split-20261204",
         "NPCP.native-mixed-split-combined-20261204",
-        "NPCP.native-mixed-retreat-20261210"
+        "NPCP.native-mixed-retreat-20261210",
+        "NPCP.native-mixed-guard-20261210"
       ],
       "remaining_gaps": [
-        "The automatic native graph is bounded to the installed eight-slot encounter and three ordinary members per owner. Retreat admission is opt-in for one wizard-led group. Other general and specialized campaign tasks, original summon placement and campaign selection equivalence, and live replacement remain open."
+        "The automatic native graph is bounded to the installed eight-slot encounter and three ordinary members per owner. Retreat and guard are opt-in for one wizard-led source. Kind 5 candidate installation, guard observation formation, broader campaign task admission and selection, original summon placement, and live replacement remain open."
       ],
       "status": {
         "understanding": "scoped",
@@ -216624,14 +216630,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-bcbed3de07f46d79e71607a65a4a681f53de6e09289592de2eabe27bddd158b4.json",
-    "sha256": "bcbed3de07f46d79e71607a65a4a681f53de6e09289592de2eabe27bddd158b4"
+    "path": "research/runtime/coverage/evidence-dependencies-cc03a785ac8f5297dc3f3dcf62454e08b3f741aa80948a1c0b0a403500bc50f2.json",
+    "sha256": "cc03a785ac8f5297dc3f3dcf62454e08b3f741aa80948a1c0b0a403500bc50f2"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-dc656544f4268b87f290ef8c61cd8fddc00abef48a2af8e7d3fcf1cc170ee49c.json",
-    "sha256": "dc656544f4268b87f290ef8c61cd8fddc00abef48a2af8e7d3fcf1cc170ee49c"
+    "path": "research/runtime/coverage/source-index-e7007dbfbfbba7e24a6a13e761f37f7ac1b70b9d4504213ee77a8a581ad7e11f.json",
+    "sha256": "e7007dbfbfbba7e24a6a13e761f37f7ac1b70b9d4504213ee77a8a581ad7e11f"
   },
   "dispatch_tables": [
     {
@@ -515704,6 +515710,117 @@
           "equals": false
         }
       ]
+    },
+    {
+      "id": "NPCP.native-mixed-guard-20261210",
+      "record": "research/runtime/native-mixed-guard-accepted-20261210.json",
+      "sha256": "d88e3d5d5e9bb327dde0c216ee159e1a2b45490a3305b53ea204108bbe412daa",
+      "kind": "native_integration",
+      "scope": "Installed 32x32 native mixed encounter, seed 19, with one healthy wizard and two allied creatures. The recovered kind 5 evaluator completes with an empty interaction book. Kind 14 yields at tick 1 and resumes through CMD1v28 to one installation and two commander move orders at tick 7. Focused World and public CLI checks compare exact continuation bytes.",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/guard_to_order",
+          "equals": true
+        },
+        {
+          "pointer": "/guard_cli_equals_resumed",
+          "equals": true
+        },
+        {
+          "pointer": "/retreat_to_order",
+          "equals": true
+        },
+        {
+          "pointer": "/retreat_cli_equals_resumed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/continuous_equals_resumed",
+          "equals": true
+        },
+        {
+          "pointer": "/birth_to_kind6_movement",
+          "equals": true
+        },
+        {
+          "pointer": "/world_source_reuse",
+          "equals": true
+        },
+        {
+          "pointer": "/shared_group_after_member_loss",
+          "equals": true
+        },
+        {
+          "pointer": "/grouped_continuous_equals_resumed",
+          "equals": true
+        },
+        {
+          "pointer": "/automatic_merge_to_kind6",
+          "equals": true
+        },
+        {
+          "pointer": "/automatic_split_to_kind6",
+          "equals": true
+        },
+        {
+          "pointer": "/automatic_continuous_equals_resumed",
+          "equals": true
+        },
+        {
+          "pointer": "/ordinary_task_and_spell_delivery",
+          "equals": true
+        },
+        {
+          "pointer": "/mixed_guard/pending_tick",
+          "equals": 1
+        },
+        {
+          "pointer": "/mixed_guard/install_tick",
+          "equals": 7
+        },
+        {
+          "pointer": "/mixed_guard/execution_tick",
+          "equals": 7
+        },
+        {
+          "pointer": "/mixed_guard/serial",
+          "equals": 1
+        },
+        {
+          "pointer": "/mixed_guard/orders",
+          "equals": 2
+        },
+        {
+          "pointer": "/mixed_guard/resumed_ticks",
+          "equals": 6
+        },
+        {
+          "pointer": "/results/lineage_controls/code",
+          "equals": 0
+        },
+        {
+          "pointer": "/results/wizard_regression/code",
+          "equals": 0
+        },
+        {
+          "pointer": "/results/owner_regression/code",
+          "equals": 0
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -550159,6 +550276,23 @@
         "tests/live-terrain-plan-test.cpp",
         "tests/test-native-player-launcher.py"
       ]
+    },
+    {
+      "id": "native-mixed-guard-20261210",
+      "level": "headless",
+      "behaviors": [
+        "NP.combined-owner-wizard-planners",
+        "NP.native-mixed-task-lifecycle"
+      ],
+      "evidence": [
+        "NPCP.native-mixed-guard-20261210"
+      ],
+      "tests": [
+        "tests/native-wizard-encounter-test.cpp",
+        "tests/native-owner-skirmish-test.cpp",
+        "tools/test-combined-planner.py"
+      ],
+      "scope": "Installed 32x32 native mixed encounter, seed 19, with one healthy wizard and two allied creatures. The recovered kind 5 evaluator completes with an empty interaction book. Kind 14 yields at tick 1 and resumes through CMD1v28 to one installation and two commander move orders at tick 7. Focused World and public CLI checks compare exact continuation bytes."
     }
   ],
   "schema": 1,

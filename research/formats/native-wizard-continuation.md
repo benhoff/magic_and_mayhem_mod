@@ -181,3 +181,16 @@ and member IDs. Restore validates the binding against the source graph
 and validates the shared scheduler state. Versions 25 and 26 resume
 their existing policies. Writing retreat state with an older version is
 refused.
+
+## Commander guard planning in CMD1v28
+
+Version 28 extends the optional defence source record. A kind 14 visit
+stores its prepared evaluator, commander slot, member order, origin
+regions and partial regional probe. The presence of this scan resumes
+the secondary evaluator. The completed primary interaction count records
+that the kind 5 visit already finished. The fixture has an empty
+interaction book, so the primary visit has no partial candidate to save.
+
+Kind 14 uses the shared source binding, task serial and lifetime fields.
+Execution reads the commander's current position. Kind 12 still defaults
+to version 27. A version 28 guard state cannot be written as version 27.

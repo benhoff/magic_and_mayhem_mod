@@ -697,6 +697,29 @@ PE32 replacement remain open.
 [Headless proof](native-mixed-retreat-accepted-20261210.json) ·
 [Checkpoint fields](../formats/native-wizard-continuation.md#mixed-retreat-planning-in-cmd1v27)
 
+### Kind 14 commander guard on the mixed scheduler
+
+`run-combined-guard-planner` puts a healthy wizard and two allies in one
+source. The recovered general queue runs the kind 5 evaluator against
+the encounter's empty interaction book. When it returns no candidate, the
+queue prepares kind 14 and searches each member's route to the commander.
+The candidate uses the installed kind 14 model and native World features.
+
+The seed 19 fixture starts the allies on separate regions and grants the
+shared count driver one planning unit per tick. The first guard probe
+yields at tick 1, with the completed kind 5 visit recorded. At tick 7
+one guard task binds to the source and both allies receive move orders
+toward the commander. A cold restore from tick 1 reproduces each World
+snapshot through order delivery. The public CLI produces the same final
+snapshot bytes.
+
+The fixture uses the commander-position branch of guard execution.
+Scripted interaction winners, observation-led guard formations, original
+campaign selection and live PE32 replacement remain open.
+
+[Headless proof](native-mixed-guard-accepted-20261210.json) ·
+[Checkpoint fields](../formats/native-wizard-continuation.md#commander-guard-planning-in-cmd1v28)
+
 ### Controlled live handoff of the saved Griffin proposal
 
 The retained Griffin campaign ran for 740 advancing updates with normal

@@ -40513,3 +40513,18 @@ game-state and pixel comparisons across transitions remain separate.
 
 [Paired timing results](world-terrain-continuous-performance-m1-20261210.json) ·
 [Eight launches, clock traces and reproduction harness](world-terrain-continuous-performance-m1-20261210-inputs.bin)
+
+### 2026-12-10. Native mixed planner runs kind 14 commander guard
+
+The opt-in native general queue runs an empty-book kind 5 interaction
+visit and hands the source to kind 14 commander guard. The installed
+32×32 fixture starts with a healthy wizard and two allies on separate
+regions. The secondary probe yields at tick 1. At tick 7 one task
+binds to the group and both allies receive move orders to the wizard.
+CMD1v28 restore matches every resumed World snapshot, and the public
+CLI reproduces the uninterrupted final snapshot byte for byte.
+Scripted interaction winners, guard formations around observations,
+original campaign comparison and live PE32 replacement remain open.
+
+[Executable proof and checkpoints](native-mixed-guard-accepted-20261210.json) ·
+[Planner integration](owner-task6-composed-loop.md#kind-14-commander-guard-on-the-mixed-scheduler)

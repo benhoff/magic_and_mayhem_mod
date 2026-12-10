@@ -131,18 +131,35 @@ void enableOwnerPlanner(Profile &p, const std::filesystem::path &path,
   if(staged.scenario==8 || staged.scenario==9)cs::prepareNativeOwnerSources(staged.initial,staged.scenario==9);
   p = std::move(staged);
 }
-void enableMixedRetreatPlanner(Profile &p, const std::filesystem::path &path) {
+namespace {
+void enableMixedDefencePlanner(Profile &p, const std::filesystem::path &path, unsigned kind) {
   auto staged = p.initial;
   cs::prepareNativeMixedAutomaticSources(staged);
-  cs::prepareNativeMixedRetreat(staged, loadOwnerModel(path, 12));
-  // This scenario starts after an injury and with a prior danger observation.
-  // Subsequent regional danger publications replace the scenario's initial total.
-  auto &commander = staged.world.creatures.at(staged.native.ownerSources->retreat->wizard).ai;
-  commander.health = commander.maximumHealth / 3;
-  staged.native.regionalDanger->state.dangerTotals.at(unsigned(commander.owner)) = 120;
+  cs::prepareNativeMixedDefence(staged, loadOwnerModel(path, kind));
   cs::NativeCreatureGeometry geometry(staged, p.native);
+  if (kind == 12) {
+    // Retreat starts after an injury and with a prior danger observation.
+    auto &commander = staged.world.creatures.at(staged.native.ownerSources->defence->wizard).ai;
+    commander.health = commander.maximumHealth / 3;
+    staged.native.regionalDanger->state.dangerTotals.at(unsigned(commander.owner)) = 120;
+  } else {
+    // Give the shared count driver a small World grant so the guard probe yields.
+    staged.native.ownerSources->worldAllocation = 4;
+    const std::array<cs::model::Cell, 2> guardStands{{{23, 1, 4}, {4, 25, 6}}};
+    for (unsigned slot : {1u, 2u}) {
+      auto &ally = staged.world.creatures.at(slot);
+      const auto stand = guardStands[slot - 1];
+      need(geometry.legal(ally, stand) && geometry.ground(ally, stand),
+           "guard encounter ally stand");
+      geometry.reserve(ally, ally.ai.position, false);
+      ally.ai.home = ally.destination = stand;
+      staged.execution.at(slot).roamHome = stand;
+      geometry.snap(ally, stand);
+      geometry.reserve(ally, stand, true);
+    }
+  }
   const auto &s = *staged.native.ownerSources;
-  for (auto id : cs::model::ownerSourceMembers(s.storage.sources.graph, s.retreat->root, 3)) {
+  for (auto id : cs::model::ownerSourceMembers(s.storage.sources.graph, s.defence->root, 3)) {
     auto &member = staged.world.creatures.at(id);
     const auto query = cs::nativeRegionalQuery(geometry, member, {id, member.ai.owner, 0, 0});
     member.region = cs::model::lookupNavigationRegion(staged.native.regions,
@@ -151,6 +168,13 @@ void enableMixedRetreatPlanner(Profile &p, const std::filesystem::path &path) {
   }
   cs::validate(staged);
   p.initial = std::move(staged);
+}
+} // namespace
+void enableMixedRetreatPlanner(Profile &p, const std::filesystem::path &path) {
+  enableMixedDefencePlanner(p, path, 12);
+}
+void enableMixedGuardPlanner(Profile &p, const std::filesystem::path &path) {
+  enableMixedDefencePlanner(p, path, 14);
 }
 void enableMixedGroupPlanner(Profile &p) {
   auto staged = p.initial;

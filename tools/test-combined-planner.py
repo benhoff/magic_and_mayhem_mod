@@ -144,6 +144,14 @@ def main():
             and retreat['install_tick'] == retreat['execution_tick'] == 4
             and retreat['serial'] == 1 and retreat['orders'] == 2
             and retreat['resumed_ticks'] == 3 and retreat['destination'] == [12, 13, 7])
+        guard_pending = out / 'guard-pending.snapshot'
+        guard = json.loads(run('mixed_guard', build / 'native-wizard-encounter-test',
+                                install, '--mixed-guard', guard_pending))
+        report['mixed_guard'] = guard
+        report['guard_to_order'] = (
+            guard['success'] and 0 < guard['pending_tick'] < guard['install_tick']
+            <= guard['execution_tick'] and guard['serial'] == 1 and guard['orders'] == 2
+            and guard['resumed_ticks'] == guard['execution_tick'] - guard['pending_tick'])
         report['birth_to_kind6_movement'] = (
             lifecycle['success'] and lifecycle['v21_restore']
             and lifecycle['summon_serial'] != lifecycle['summoned_kind6_serial']
@@ -209,12 +217,28 @@ def main():
             and full['retreat'] == dict(pending=False, installations=1, orders=2, active_serial=1)
             and full['owner_planner']['shared_scheduler'] and full == restored
             and retreat_resumed.read_bytes() == retreat_full.read_bytes())
+        guard_start = (cli, 'run-combined-guard-planner', install, 0, 0, 32, 32, 19)
+        guard_checkpoint = out / 'guard-cli-pending.snapshot'
+        guard_resumed = out / 'guard-cli-resumed.snapshot'
+        guard_full = out / 'guard-cli-continuous.snapshot'
+        first = json.loads(run('guard_cli_pending', *guard_start, guard['pending_tick'], guard_checkpoint))
+        restored = json.loads(run('guard_cli_resumed', cli, 'resume',
+                                  guard_checkpoint, guard['resumed_ticks'], guard_resumed))
+        full = json.loads(run('guard_cli_continuous', *guard_start, guard['execution_tick'], guard_full))
+        report['guard_cli_equals_resumed'] = (
+            first['guard'] == dict(pending=True, installations=0, orders=0, active_serial=0,
+                                   completed_interaction_visits=1)
+            and full['guard'] == dict(pending=False, installations=1, orders=2, active_serial=1,
+                                      completed_interaction_visits=1)
+            and full['owner_planner']['shared_scheduler'] and full == restored
+            and guard_resumed.read_bytes() == guard_full.read_bytes())
         report['original_unchanged'] = run('original_after', original, 'verify') == before
         report['sources_stable'] = fingerprints(sources) == sources
         report['success'] = all(report[key] for key in ('continuous_equals_resumed', 'birth_to_kind6_movement',
             'world_source_reuse', 'shared_group_after_member_loss', 'grouped_continuous_equals_resumed',
             'automatic_merge_to_kind6', 'automatic_split_to_kind6', 'automatic_continuous_equals_resumed',
             'retreat_to_order', 'retreat_cli_equals_resumed',
+            'guard_to_order', 'guard_cli_equals_resumed',
             'ordinary_task_and_spell_delivery', 'original_unchanged', 'sources_stable'))
         if report['success']:
             report['claims'] = declaration['claims']
@@ -222,7 +246,7 @@ def main():
             for artifact in (cli, build / 'native-wizard-encounter-test',
                              build / 'native-owner-skirmish-test', halfway, group_checkpoint,
                              automatic_halfway, automatic_pending, split_pending,
-                             retreat_pending, retreat_checkpoint):
+                             retreat_pending, retreat_checkpoint, guard_pending, guard_checkpoint):
                 record = args.report.with_name(args.report.stem + '-' + artifact.stem + '.bin')
                 payload = artifact.read_bytes()
                 report['artifacts'][artifact.name] = dict(

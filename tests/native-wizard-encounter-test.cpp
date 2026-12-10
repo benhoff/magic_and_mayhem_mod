@@ -891,7 +891,7 @@ int mixedRetreatLifecycle(const std::filesystem::path &install,
     const auto &snapshot = session.world().state();
     const auto c = cs::decode(snapshot.systems);
     const auto &s = *c.native.ownerSources;
-    const auto &r = *s.retreat;
+    const auto &r = *s.defence;
     const auto &storage = s.storage;
     const auto queued = [&](const auto &queue) {
       return std::find(queue.begin(), queue.end(), r.root) != queue.end();
@@ -957,6 +957,99 @@ int mixedRetreatLifecycle(const std::filesystem::path &install,
             << destination.z << "]}\n";
   return success ? 0 : 1;
 }
+int mixedGuardLifecycle(const std::filesystem::path &install,
+                        const std::filesystem::path &checkpointPath) {
+  constexpr unsigned seed = 19;
+  auto profile = en::decodeInputs(en::loadInputs(install, {0, 0, 32, 32}, 10));
+  const auto brain = install / "AI/Brain.dat";
+  en::enableRegionalNavigation(profile);
+  en::enableOwnerPlanner(profile, brain, seed);
+  en::enableMixedGuardPlanner(profile, brain);
+  const auto check = [](bool condition, const char *message) {
+    if (!condition)
+      throw std::runtime_error(message);
+  };
+  check(cs::encode(profile.initial).at(4) == 28, "mixed guard continuation version");
+  bool refused = false;
+  try {
+    (void)cs::encode(profile.initial, 27);
+  } catch (const std::invalid_argument &) {
+    refused = true;
+  }
+  check(refused, "lossy mixed guard checkpoint write");
+
+  auto session = en::create(profile, seed);
+  const auto coldProfile = en::decodeInputs(profile.bytes);
+  const std::vector<unsigned> members{0, 1, 2};
+  std::optional<game::CreatureRuleSession> resumed;
+  unsigned pending = 0, installed = 0, executed = 0, serial = 0, resumedTicks = 0;
+  for (unsigned tick = 1; tick <= 80; ++tick) {
+    session.step({});
+    const auto &snapshot = session.world().state();
+    const auto c = cs::decode(snapshot.systems);
+    const auto &s = *c.native.ownerSources;
+    const auto &guard = *s.defence;
+    const auto &storage = s.storage;
+    const auto &general = storage.pending.general;
+    const bool queued = std::find(general.begin(), general.end(), guard.root) != general.end();
+    check(s.driver->clock == int(tick) && !c.native.wizards->mixed->driver.clock,
+          "guard ran outside the mixed scheduler");
+    if (resumed) {
+      resumed->step({});
+      check(game::encodeSnapshot(resumed->world().state()) == game::encodeSnapshot(snapshot),
+            "pending guard continuation diverged");
+      ++resumedTicks;
+    }
+    if (!pending && guard.guardSearch) {
+      const auto &q = *guard.guardSearch;
+      const auto &wizard = c.world.creatures.at(guard.wizard).ai;
+      check(guard.guarding() && guard.completedInteractionVisits == 1 &&
+                s.driver->phase == 1 && s.driver->current == guard.root && queued &&
+                q.scan.members == members && q.task.commander == 0 && q.scan.probe.started &&
+                wizard.health > wizard.maximumHealth / 2 &&
+                !guard.active && !guard.installations && !guard.orders,
+            "guard must yield after an exhausted primary interaction visit");
+      const auto saved = game::decodeSnapshot(game::encodeSnapshot(snapshot));
+      if (!checkpointPath.empty())
+        game::writeSnapshot(checkpointPath, saved);
+      game::World world(0);
+      world.restore(saved);
+      resumed.emplace(std::move(world), en::runtime(coldProfile));
+      pending = tick;
+    }
+    if (!guard.active)
+      continue;
+    const auto &order = *guard.active;
+    check(guard.installations == 1 && guard.completedInteractionVisits == 1 && !guard.guardSearch &&
+              order.members == members && !queued &&
+              storage.sources.information.at(guard.root).recipient == guard.recipient &&
+              storage.sources.recipientRoot.at(guard.recipient) == guard.root,
+          "guard must install exactly one task on the source");
+    if (!installed) {
+      installed = tick;
+      serial = order.serial;
+    }
+    check(order.serial == serial, "guard unexpectedly replaced the installed task");
+    if (!guard.orders)
+      continue;
+    check(guard.orders == 2 &&
+              std::find(s.lastExecutions.begin(), s.lastExecutions.end(), serial) != s.lastExecutions.end(),
+          "guard orders did not come from the installed task");
+    for (const auto id : {1u, 2u})
+      check(c.world.creatures.at(id).destination == c.world.creatures.at(0).ai.position,
+            "guard order did not reach the ally");
+    executed = tick;
+    break;
+  }
+  const bool success = pending && installed > pending && executed >= installed &&
+                       resumedTicks == executed - pending;
+  std::cout << "{\"success\":" << (success ? "true" : "false")
+            << ",\"pending_tick\":" << pending << ",\"install_tick\":" << installed
+            << ",\"execution_tick\":" << executed << ",\"serial\":" << serial
+            << ",\"orders\":" << (executed ? 2 : 0) << ",\"resumed_ticks\":" << resumedTicks
+            << "}\n";
+  return success ? 0 : 1;
+}
 } // namespace
 int main(int argc, char **argv) try {
   if (argc == 3 && std::string(argv[2]) == "--mixed-lifecycle")
@@ -971,6 +1064,8 @@ int main(int argc, char **argv) try {
     return automaticMixedSplit(argv[1], argc == 4 ? argv[3] : "");
   if ((argc == 3 || argc == 4) && std::string(argv[2]) == "--mixed-retreat")
     return mixedRetreatLifecycle(argv[1], argc == 4 ? argv[3] : "");
+  if ((argc == 3 || argc == 4) && std::string(argv[2]) == "--mixed-guard")
+    return mixedGuardLifecycle(argv[1], argc == 4 ? argv[3] : "");
   if (argc != 3) throw std::runtime_error("INSTALL NEW_OUTPUT");
   const std::filesystem::path output = argv[2];
   if (!std::filesystem::create_directories(output)) throw std::runtime_error("output exists");

@@ -9,7 +9,13 @@ struct NativeRetreatSearch {
   std::vector<int> origins;
 };
 
-struct NativeRetreatOrder {
+struct NativeGuardSearch {
+  reconstruction::combat::CampaignGuardTask task;
+  reconstruction::combat::CampaignDefenceScan scan;
+  std::vector<int> origins;
+};
+
+struct NativeDefenceOrder {
   unsigned serial = 0;
   int started = 0, expires = 0, risk = 0;
   reconstruction::combat::Cell destination;
@@ -17,11 +23,15 @@ struct NativeRetreatOrder {
   bool complete = false;
 };
 
-struct NativeOwnerRetreat {
+struct NativeOwnerDefence {
   unsigned root = 0, wizard = 0, recipient = 0;
   reconstruction::combat::BrainInferenceModel model;
   std::optional<NativeRetreatSearch> search;
-  std::optional<NativeRetreatOrder> active;
+  std::optional<NativeDefenceOrder> active;
   unsigned installations = 0, orders = 0;
+  std::optional<NativeGuardSearch> guardSearch;
+  unsigned completedInteractionVisits = 0;
+
+  bool guarding() const { return model.key == 14; }
 };
 } // namespace mnm::command_session

@@ -17,6 +17,7 @@ add_library(mnm-native-command-session STATIC runtime.cpp codec.cpp
   ../../reconstruction/creature-ai/owner_brain_driver.cpp
   ../../reconstruction/creature-ai/owner_campaign_candidates.cpp
   ../../reconstruction/creature-ai/owner_campaign_general_queue.cpp
+  ../../reconstruction/creature-ai/owner_campaign_interaction.cpp
   ../../reconstruction/creature-ai/owner_campaign_tasks.cpp
   ../../reconstruction/creature-ai/source_decision.cpp
   ../../reconstruction/creature-ai/source_lifecycle.cpp

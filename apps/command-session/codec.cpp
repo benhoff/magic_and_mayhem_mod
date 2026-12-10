@@ -89,8 +89,10 @@ auto fields(model::CampaignCandidateProbe &v){return std::tie(v.search,v.remaini
 auto fields(model::CampaignDefenceScan &v){return std::tie(v.members,v.member,v.probe,v.travel,v.danger,v.startRisk,v.maxRisk,v.influence,v.emitted);}
 auto fields(model::CampaignRetreatScan &v){return std::tie(v.group,v.slots,v.regions,v.destination,v.point);}
 auto fields(NativeRetreatSearch &v){return std::tie(v.task,v.scan,v.origins);}
-auto fields(NativeRetreatOrder &v){return std::tie(v.serial,v.started,v.expires,v.risk,v.destination,v.members,v.complete);}
-auto fields(NativeOwnerRetreat &v){return std::tie(v.root,v.wizard,v.recipient,v.model,v.search,v.active,v.installations,v.orders);}
+auto fields(model::CampaignGuardTask &v){return std::tie(v.owner,v.source,v.prepared,v.commander,v.observations);}
+auto fields(NativeGuardSearch &v){return std::tie(v.task,v.scan,v.origins);}
+auto fields(NativeDefenceOrder &v){return std::tie(v.serial,v.started,v.expires,v.risk,v.destination,v.members,v.complete);}
+auto fields(NativeOwnerDefence &v){return std::tie(v.root,v.wizard,v.recipient,v.model,v.search,v.active,v.installations,v.orders);}
 auto fields(model::OwnerTaskSelection &v){return std::tie(v.reset,v.weighted,v.evaluator,v.ties,v.selected,v.value,v.weight);}
 auto fields(model::OwnerHostileTask &v){return std::tie(v.memoryKey,v.position);}
 auto fieldsV12(NativeOwnerPlanner &v){return std::tie(v.owner,v.actor,v.nextSerial,v.activeSerial,v.model,v.weights,v.percent,v.random,v.selection,v.fallbackEmitted,v.hostileEmitted,v.candidateReady,v.candidate,v.candidateScore,v.features,v.active);}
@@ -198,7 +200,11 @@ struct Writer {
         if (version >= 26)
           value(v.splitReplanRoot);
         if (version >= 27)
-          value(v.retreat);
+          value(v.defence);
+        if (version >= 28 && v.defence) {
+          value(v.defence->guardSearch);
+          value(v.defence->completedInteractionVisits);
+        }
       }
     }
     else if constexpr(std::is_same_v<T,NativeOwnerGroupPlanner>){if(version<14)std::apply([&](auto &...x){(value(x),...);},fieldsV13(v));else if(version<16)std::apply([&](auto &...x){(value(x),...);},fieldsV15(v));else if(version<18)std::apply([&](auto &...x){(value(x),...);},fieldsV17(v));else if(version<19)std::apply([&](auto &...x){(value(x),...);},fieldsV18(v));else std::apply([&](auto &...x){(value(x),...);},fields(v));}
@@ -250,7 +256,11 @@ struct Reader {
         if (version >= 26)
           value(v.splitReplanRoot);
         if (version >= 27)
-          value(v.retreat);
+          value(v.defence);
+        if (version >= 28 && v.defence) {
+          value(v.defence->guardSearch);
+          value(v.defence->completedInteractionVisits);
+        }
       }
     }
     else if constexpr(std::is_same_v<T,NativeOwnerGroupPlanner>){if(version<14)std::apply([&](auto &...x){(value(x),...);},fieldsV13(v));else if(version<16)std::apply([&](auto &...x){(value(x),...);},fieldsV15(v));else if(version<18)std::apply([&](auto &...x){(value(x),...);},fieldsV17(v));else if(version<19)std::apply([&](auto &...x){(value(x),...);},fieldsV18(v));else std::apply([&](auto &...x){(value(x),...);},fields(v));}
@@ -405,8 +415,10 @@ game::Bytes encode(const Continuation &input, unsigned version){
       (input.native.ownerPlanner && input.native.ownerPlanner->grouped && input.native.ownerPlanner->grouped->perMember);
   const bool driver=input.native.ownerSources && input.native.ownerSources->driver.has_value();
   const bool mixedGraph=input.native.ownerSources && input.native.wizards;
-  const bool retreat=input.native.ownerSources && input.native.ownerSources->retreat;
-  if(!version && retreat)version=27;
+  const bool defence=input.native.ownerSources && input.native.ownerSources->defence;
+  const bool guard=defence && input.native.ownerSources->defence->guarding();
+  if(!version && guard)version=28;
+  if(!version && defence)version=27;
   if(!version && input.native.mixedSourceSplits)version=26;
   if(!version && mixedGraph)version=25;
   if(!version && input.native.mixedGroupBase)version=24;
@@ -416,7 +428,7 @@ game::Bytes encode(const Continuation &input, unsigned version){
   if(!version && driver)version=19;
   if(!version && extended)version=18;
   if(!version)version=input.native.ownerSources || (input.native.ownerPlanner && !input.native.ownerPlanner->members.empty())?17:16;
-  validate(input);need(version>=1&&version<=27,"unsupported native command write version");
+  validate(input);need(version>=1&&version<=28,"unsupported native command write version");
   if(version<4)need(!input.native.present,"legacy command write loses native providers");
   if(version<3)need(!input.originalBehaviorBindings&&input.actions.callbacks.empty(),"legacy command write loses action state");
   if(version==1)need(input.maintenance.empty()&&input.movement.empty(),"legacy command write loses behavior state");
@@ -426,7 +438,8 @@ game::Bytes encode(const Continuation &input, unsigned version){
     if(input.native.ownerSources->search)need(sameBrainModel(input.native.ownerSources->search->scratch.model,shared),"search model differs from shared v19 model");
   }
   if(version<20)need(!input.native.wizards,"legacy command write loses wizard state");
-  if(version<27)need(!retreat,"legacy command write loses retreat queue state");
+  if(version<28)need(!guard,"legacy command write loses guard queue state");
+  if(version<27)need(!defence,"legacy command write loses retreat queue state");
   if(version<26)need(!input.native.mixedSourceSplits,"legacy command write loses mixed source split decisions");
   if(version<25)need(!mixedGraph,"legacy command write loses the mixed source graph");
   if(version<24)need(!input.native.mixedGroupBase,"legacy command write loses mixed group source ownership");
@@ -457,7 +470,7 @@ game::Bytes encode(const Continuation &input, unsigned version){
 }
 Continuation decode(const game::Bytes &bytes){
   need(bytes.size()>=8&&bytes.size()<=1024*1024&&game::Bytes(bytes.begin(),bytes.begin()+4)==game::Bytes{'C','M','D','1'},"unknown native command continuation");
-  Reader r{bytes,4};const auto version=r.word();need(version>=1&&version<=27,"unsupported native command continuation version");Continuation c;r.version=version;
+  Reader r{bytes,4};const auto version=r.word();need(version>=1&&version<=28,"unsupported native command continuation version");Continuation c;r.version=version;
   if(version==1)std::apply([&](auto &...x){(r.value(x),...);},fieldsV1(c));
   else if(version==2)std::apply([&](auto &...x){(r.value(x),...);},fieldsV2(c));
   else if(version==3)std::apply([&](auto &...x){(r.value(x),...);},fieldsV3(c));
