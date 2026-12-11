@@ -117,7 +117,8 @@ static void world_begin(u32 receiver,u32 viewport,u32 view) {
     }
     world_assets_finish();
     world_assets.queue=world_assets.count=0;
-    redcap_count=redcap_loss=redcap_early_done=0;
+    redcap_count=redcap_loss=0;
+    redcap_early_count=redcap_early_first_actor=0;
     native_rows=0;
     assembly_reset();
     world_drop();

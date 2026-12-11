@@ -40655,3 +40655,29 @@ live PE32 replacement remain open.
 
 [Executable proof and checkpoints](native-general-bank-20261210.json) ·
 [Planner integration](owner-task6-composed-loop.md#interaction-guard-and-retreat-on-one-general-evaluator-bank)
+
+### Two Redcap bodies in one rendered Forest World, 2026-12-10
+
+`NP.world-two-redcap-body-prepack` extends `MNM_REDCAP_BODY=early` to two
+distinct eligible stationary one-cell Redcaps in an admitted view-zero Forest
+World. The bridge records the first accepted actor for that traversal so a
+repeat visit cannot consume the second slot. Admission and the V3 aggregate
+counter still use the existing body path at `0x4fa55f`.
+
+The original game deployed a second Redcap from a private Forest section
+fixture. Both controls and the candidate loaded the same original startup
+checkpoint. During drawing, the fixture pinned art frames 214 and 215 and
+added one point to the first Redcap's original caller priority. At tick 7,
+that body and two terrain rows shared depth key 5019. The body held sorted
+ordinal 356 and the terrain held ordinals 358 and 360 in all three runs.
+
+The resident World witness observed two candidate insertions and zero PE32
+argument-block visits for those two actors. Both controls observed one
+argument-block visit per actor. All 1,459 normalized rows matched before
+sorting, after sorting and at the consumer. Original visibility and the
+ground pick matched. The cursor selected no creature in the compared World.
+
+The 800×600 Apple M1 OpenGL World and 1100×781 presented World and HUD matched
+pixel for pixel. The comparison covered one World per arm with both bodies
+visible, a deliberately staged depth tie and fixed display samples.
+[Evidence](world-two-redcap-cutover-m1-20261210.json)

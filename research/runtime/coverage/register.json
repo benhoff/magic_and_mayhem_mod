@@ -216801,6 +216801,55 @@
         "integration": "live_observation",
         "replacement": "none"
       }
+    },
+    {
+      "id": "NP.world-two-redcap-body-prepack",
+      "title": "Two distinct Redcap body cutovers in one rendered Forest World",
+      "kind": "native_policy",
+      "subsystem": "native_rendering",
+      "confidence": "high_within_scope",
+      "scope": "Opt-in V3 pre-pack body insertion admits up to two distinct stationary one-cell Redcaps per admitted view-zero Forest World. The bridge holds the first accepted actor identity for the current traversal and leaves other calls at their ordinary fallback. Two fully PE32 controls and one opt-in launch start from one original checkpoint. The fixture applies one point of caller priority to the first body before argument packing to create a terrain depth tie. Both bodies, mixed order, picks, and GPU output match.",
+      "documents": [
+        "docs/native-player-launch.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "original": [],
+      "implementation": [
+        "runtime/terrain-handoff/redcap_body_shadow.h",
+        "runtime/terrain-handoff/world_snapshot.h",
+        "tools/live_terrain_handoff.py",
+        "protocols/include/mnm/ordinary_body_cache_v3.h"
+      ],
+      "tests": [
+        "tests/live-terrain-edit-driver.c",
+        "tests/test-native-terrain-default.py"
+      ],
+      "validation_dependencies": [
+        "apps/qt-shell/gl_viewport.cpp",
+        "apps/qt-shell/native_render_worker.cpp",
+        "apps/qt-shell/resident_world_session.cpp",
+        "renderer/command_consumer.cpp",
+        "runtime/scene/world_continuous.c",
+        "runtime/terrain-handoff/world_early_append.h",
+        "runtime/terrain-handoff/world_queue_shadow.h",
+        "tools/prepare-menu-observer.py",
+        "tools/run-native-game.py"
+      ],
+      "evidence": [
+        "WORLD-ACTOR.forest-two-redcap-cutover-20261210"
+      ],
+      "remaining_gaps": [
+        "Two stationary one-cell Redcaps and one selected rendered World per arm. The original game deploys both. A private test fixture pins their art frames and the one-point ordering adjustment. Unpinned general coverage remains separate.",
+        "No default change or timing comparison. This case covers two distinct actors. Moving creatures, other families, other views and maps need their own admission and proof.",
+        "The scene witness observes existing No-CD mappings RS.world-cell-creature-production, RS.world-cell-queue-publication, RS.world-queue-sort and RE.world-ground-picking. Pixel evidence uses the existing independent native import and OpenGL presentation."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -216812,14 +216861,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-77109c4ac3eb2b8a1e6e93d51ef91bb07d3525845cecd9df96d3a928448e1f7c.json",
-    "sha256": "77109c4ac3eb2b8a1e6e93d51ef91bb07d3525845cecd9df96d3a928448e1f7c"
+    "path": "research/runtime/coverage/evidence-dependencies-547f6f8b11694a3457fa843c388229138f9aa6ab6181d7839a8fe3ef451e26f5.json",
+    "sha256": "547f6f8b11694a3457fa843c388229138f9aa6ab6181d7839a8fe3ef451e26f5"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-1009ffe070c43c5df8c967604973d3139c5503938f774bc474415981fd228a69.json",
-    "sha256": "1009ffe070c43c5df8c967604973d3139c5503938f774bc474415981fd228a69"
+    "path": "research/runtime/coverage/source-index-6ac8c4f442a5e650c2a66d70a8616e1e4e7a79a28368332bbe8112cc92dfbd96.json",
+    "sha256": "6ac8c4f442a5e650c2a66d70a8616e1e4e7a79a28368332bbe8112cc92dfbd96"
   },
   "dispatch_tables": [
     {
@@ -516414,6 +516463,41 @@
           "equals": 0
         }
       ]
+    },
+    {
+      "id": "WORLD-ACTOR.forest-two-redcap-cutover-20261210",
+      "kind": "live_observation",
+      "record": "research/runtime/world-two-redcap-cutover-m1-20261210.json",
+      "scope": "Opt-in V3 pre-pack body insertion admits up to two distinct stationary one-cell Redcaps per admitted view-zero Forest World. The bridge holds the first accepted actor identity for the current traversal and leaves other calls at their ordinary fallback. Two fully PE32 controls and one opt-in launch start from one original checkpoint. The fixture applies one point of caller priority to the first body before argument packing to create a terrain depth tie. Both bodies, mixed order, picks, and GPU output match.",
+      "sha256": "aea3523d0ed8a4b51afca0ff05dd8b34b1e3b4e12d0e1a0c4181b47d9a317919",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/arms/2/body_witness/early_in_selected_world",
+          "equals": 2
+        },
+        {
+          "pointer": "/comparison/compare/1/world_pixels",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/compare/1/composed_pixels",
+          "equals": true
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -550967,6 +551051,21 @@
         "tools/test-combined-planner.py"
       ],
       "scope": "Seed 19 installed 32x32 native encounter. One wizard-led source completes its coordinate interaction, installs guard while healthy, retires guard when native combat damage triggers distress, then installs retreat and delivers accepted commands to both members. CMD1v30 checkpoints at the guard and retreat probes reproduce every resumed World snapshot and the public CLI final snapshot through tick 460."
+    },
+    {
+      "id": "SCENE.forest-two-redcap-cutover-20261210",
+      "scope": "Opt-in V3 pre-pack body insertion admits up to two distinct stationary one-cell Redcaps per admitted view-zero Forest World. The bridge holds the first accepted actor identity for the current traversal and leaves other calls at their ordinary fallback. Two fully PE32 controls and one opt-in launch start from one original checkpoint. The fixture applies one point of caller priority to the first body before argument packing to create a terrain depth tie. Both bodies, mixed order, picks, and GPU output match.",
+      "level": "live_observation",
+      "behaviors": [
+        "NP.world-two-redcap-body-prepack"
+      ],
+      "evidence": [
+        "WORLD-ACTOR.forest-two-redcap-cutover-20261210"
+      ],
+      "tests": [
+        "tests/live-terrain-edit-driver.c",
+        "tests/test-native-terrain-default.py"
+      ]
     }
   ],
   "schema": 1,

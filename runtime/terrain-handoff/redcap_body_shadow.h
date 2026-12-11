@@ -8,7 +8,8 @@ static u32 body_shadow_families;
 static u8* redcap_cache;
 typedef struct {const u8* frames; u32 count;} BodyFamily;
 static BodyFamily body_families[MNM_OBC_MAX_FAMILIES];
-static u32 redcap_installed, redcap_early, redcap_early_done;
+static u32 redcap_installed, redcap_early;
+static u32 redcap_early_count, redcap_early_first_actor;
 static u32 redcap_count, redcap_loss;
 static u32 redcap_rows[MNM_RBS_MAX_BODIES][MNM_OBS6_ROW/4], redcap_live[MNM_OBS6_ROW/4];
 
@@ -404,12 +405,16 @@ __attribute__((naked)) static void redcap_body_entry(void) {
 /* The body hook is after 51fa60 (draw history) and the jitter branch.
  * The original continuation consumes the row ordinal in EAX and queue in EDI. */
 #define REDCAP_BODY_PREPARE 0x4fa55fu
+#define REDCAP_EARLY_BODIES 2u
 static int world_visit_forest(void);
 
 static int redcap_early_body(EarlyAppendRegisters* saved) {
     if (GetCurrentThreadId()!=owner) return 0;
     const u32 actor=saved->edi;
-    if (actor!=word(saved->locals+0x1c) || !readable(actor,0xe4b) ||
+    /* A later visit can submit the same slot again. Reserve the second
+     * pre-pack insertion for a distinct body. */
+    if ((redcap_early_count && actor==redcap_early_first_actor) ||
+        actor!=word(saved->locals+0x1c) || !readable(actor,0xe4b) ||
         word((void*)(actor+0xa8))!=10 || word((void*)(actor+0x618)) ||
         word((void*)(actor+0x798)) || half((const u8*)(actor+0xcfb))) return 0;
     const u32 animation=word((void*)(actor+0xbf3)), table=word((void*)(actor+0xcf7));
@@ -443,7 +448,8 @@ static int redcap_early_body(EarlyAppendRegisters* saved) {
     if (observed) redcap_observe(queue,row,ordinal,1);
     put(redcap_cache+MNM_OBC_APPENDED,word(redcap_cache+MNM_OBC_APPENDED)+1);
     put(redcap_cache+MNM_OBC3_EARLY_APPENDED,word(redcap_cache+MNM_OBC3_EARLY_APPENDED)+1);
-    redcap_early_done=1;
+    if (!redcap_early_count) redcap_early_first_actor=actor;
+    ++redcap_early_count;
     put(locals+0x24,(u32)shade);
     put(locals+0x58,flags);
     saved->eax=ordinal;
@@ -454,7 +460,7 @@ static int redcap_early_body(EarlyAppendRegisters* saved) {
 
 static int __attribute__((used,noinline)) redcap_early_append(EarlyAppendRegisters* saved) {
     const WorldSnapshot* frame=&world_snapshot;
-    if (!redcap_early || redcap_early_done || !frame->traversing ||
+    if (!redcap_early || redcap_early_count>=REDCAP_EARLY_BODIES || !frame->traversing ||
         frame->receiver!=saved->esi || !owner || word((void*)(saved->esi+0x31)) ||
         !world_visit_forest()) return 0;
     const u32 incoming=GetLastError();
