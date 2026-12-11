@@ -216754,76 +216754,42 @@
       ]
     },
     {
-      "id": "NP.world-ordinary-body-rendered-comparison",
-      "title": "End-to-end Forest ordinary Redcap body comparison",
-      "kind": "native_policy",
-      "subsystem": "native_rendering",
       "confidence": "high_within_scope",
-      "scope": "Two independent PE32 body controls and one pre-pack ordinary body trial from one Forest checkpoint. Pin view zero, pointer, displayed frame 214 and particle timing inputs. Bind the pre-pack counter delta and visible body row to the same resident World by generation and nonce. Compare the complete mixed queues, picks, World pixels and actual presented HUD composition at tick 7.",
       "documents": [
         "docs/native-player-launch.md",
         "research/runtime/coverage-ledger.md"
       ],
-      "original": [],
+      "evidence": [
+        "WORLD-ACTOR.forest-redcap-rendered-comparison-20261210"
+      ],
+      "id": "NP.world-ordinary-body-rendered-comparison",
       "implementation": [
         "runtime/terrain-handoff/redcap_body_shadow.h",
         "runtime/terrain-handoff/world_snapshot.h",
         "tools/live_terrain_handoff.py",
         "protocols/include/mnm/ordinary_body_cache_v3.h"
       ],
-      "tests": [
-        "tests/live-terrain-edit-driver.c",
-        "tests/test-native-terrain-default.py"
-      ],
-      "validation_dependencies": [
-        "apps/qt-shell/gl_viewport.cpp",
-        "apps/qt-shell/native_render_worker.cpp",
-        "apps/qt-shell/resident_world_session.cpp",
-        "renderer/command_consumer.cpp",
-        "runtime/scene/world_continuous.c",
-        "runtime/terrain-handoff/world_early_append.h",
-        "runtime/terrain-handoff/world_queue_shadow.h",
-        "tools/prepare-menu-observer.py",
-        "tools/run-native-game.py"
-      ],
-      "evidence": [
-        "WORLD-ACTOR.forest-redcap-rendered-comparison-20261210"
-      ],
+      "kind": "native_policy",
+      "original": [],
       "remaining_gaps": [
         "One stationary width-one Redcap and one selected World per arm, with a pinned displayed frame. The ground pick matches and all three arms report no picked creature at this cursor position.",
         "No default change or timing comparison. Multiple bodies, moving creatures, other families, views and maps need their own admission and proof.",
         "The scene witness observes existing No-CD mappings RS.world-cell-creature-production, RS.world-cell-queue-publication, RS.world-queue-sort and RE.world-ground-picking. Pixel evidence uses the existing independent native import and OpenGL presentation."
       ],
+      "scope": "Two independent PE32 body controls and one pre-pack ordinary body trial from one Forest checkpoint. Pin view zero, pointer, displayed frame 214 and particle timing inputs. Bind the pre-pack counter delta and visible body row to the same resident World by generation and nonce. Compare the complete mixed queues, picks, World pixels and actual presented HUD composition at tick 7.",
       "status": {
-        "understanding": "scoped",
-        "implementation": "scoped",
         "comparison": "none",
+        "implementation": "scoped",
         "integration": "live_observation",
-        "replacement": "none"
-      }
-    },
-    {
-      "id": "NP.world-two-redcap-body-prepack",
-      "title": "Two distinct Redcap body cutovers in one rendered Forest World",
-      "kind": "native_policy",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
       "subsystem": "native_rendering",
-      "confidence": "high_within_scope",
-      "scope": "Opt-in V3 pre-pack body insertion admits up to two distinct stationary one-cell Redcaps per admitted view-zero Forest World. The bridge holds the first accepted actor identity for the current traversal and leaves other calls at their ordinary fallback. Two fully PE32 controls and one opt-in launch start from one original checkpoint. The fixture applies one point of caller priority to the first body before argument packing to create a terrain depth tie. Both bodies, mixed order, picks, and GPU output match.",
-      "documents": [
-        "docs/native-player-launch.md",
-        "research/runtime/coverage-ledger.md"
-      ],
-      "original": [],
-      "implementation": [
-        "runtime/terrain-handoff/redcap_body_shadow.h",
-        "runtime/terrain-handoff/world_snapshot.h",
-        "tools/live_terrain_handoff.py",
-        "protocols/include/mnm/ordinary_body_cache_v3.h"
-      ],
       "tests": [
         "tests/live-terrain-edit-driver.c",
         "tests/test-native-terrain-default.py"
       ],
+      "title": "End-to-end Forest ordinary Redcap body comparison",
       "validation_dependencies": [
         "apps/qt-shell/gl_viewport.cpp",
         "apps/qt-shell/native_render_worker.cpp",
@@ -216834,22 +216800,118 @@
         "runtime/terrain-handoff/world_queue_shadow.h",
         "tools/prepare-menu-observer.py",
         "tools/run-native-game.py"
+      ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "docs/native-player-launch.md",
+        "research/runtime/coverage-ledger.md"
       ],
       "evidence": [
         "WORLD-ACTOR.forest-two-redcap-cutover-20261210"
       ],
+      "id": "NP.world-two-redcap-body-prepack",
+      "implementation": [
+        "runtime/terrain-handoff/redcap_body_shadow.h",
+        "runtime/terrain-handoff/world_snapshot.h",
+        "tools/live_terrain_handoff.py",
+        "protocols/include/mnm/ordinary_body_cache_v3.h"
+      ],
+      "kind": "native_policy",
+      "original": [],
       "remaining_gaps": [
         "Two stationary one-cell Redcaps and one selected rendered World per arm. The original game deploys both. A private test fixture pins their art frames and the one-point ordering adjustment. Unpinned general coverage remains separate.",
         "No default change or timing comparison. This case covers two distinct actors. Moving creatures, other families, other views and maps need their own admission and proof.",
         "The scene witness observes existing No-CD mappings RS.world-cell-creature-production, RS.world-cell-queue-publication, RS.world-queue-sort and RE.world-ground-picking. Pixel evidence uses the existing independent native import and OpenGL presentation."
       ],
+      "scope": "Opt-in V3 pre-pack body insertion admits up to two distinct stationary one-cell Redcaps per admitted view-zero Forest World. The bridge holds the first accepted actor identity for the current traversal and leaves other calls at their ordinary fallback. Two fully PE32 controls and one opt-in launch start from one original checkpoint. The fixture applies one point of caller priority to the first body before argument packing to create a terrain depth tie. Both bodies, mixed order, picks, and GPU output match.",
       "status": {
-        "understanding": "scoped",
-        "implementation": "scoped",
         "comparison": "none",
+        "implementation": "scoped",
         "integration": "live_observation",
-        "replacement": "none"
-      }
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "native_rendering",
+      "tests": [
+        "tests/live-terrain-edit-driver.c",
+        "tests/test-native-terrain-default.py"
+      ],
+      "title": "Two distinct Redcap body cutovers in one rendered Forest World",
+      "validation_dependencies": [
+        "apps/qt-shell/gl_viewport.cpp",
+        "apps/qt-shell/native_render_worker.cpp",
+        "apps/qt-shell/resident_world_session.cpp",
+        "renderer/command_consumer.cpp",
+        "runtime/scene/world_continuous.c",
+        "runtime/terrain-handoff/world_early_append.h",
+        "runtime/terrain-handoff/world_queue_shadow.h",
+        "tools/prepare-menu-observer.py",
+        "tools/run-native-game.py"
+      ]
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "apps/scene-session/README.md",
+        "research/formats/live-scene-world-v1.md",
+        "research/runtime/coverage-ledger.md",
+        "research/runtime/terrain-traversal-rotations.md",
+        "research/runtime/ray-z-recovery-20261109.md",
+        "research/runtime/sprite-queue-order.md"
+      ],
+      "evidence": [
+        "LSW6.forest-state-controls-20261210-scope-review",
+        "LSW6.forest-state-m1-20261210-scope-review"
+      ],
+      "id": "NR.live-scene-state-shadow",
+      "implementation": [
+        "apps/qt-shell/resident_live_scene.cpp",
+        "apps/scene-session/CMakeLists.txt",
+        "apps/scene-session/live_world_player.cpp",
+        "apps/scene-session/live_world_player.hpp",
+        "apps/scene-session/live_world_source.cpp",
+        "apps/scene-session/live_world_source.hpp",
+        "apps/scene-session/session.cpp",
+        "apps/scene-session/session.hpp",
+        "apps/world-scene/CMakeLists.txt",
+        "protocols/include/mnm/live_scene_world_v1.h",
+        "reconstruction/rendering/CMakeLists.txt",
+        "reconstruction/rendering/ground-picking/CMakeLists.txt",
+        "runtime/scene/live_scene_world.h",
+        "apps/qt-shell/resident_live_scene.hpp",
+        "apps/qt-shell/resident_world_session.cpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "The witness compares row tuples, not source identity within an identical tuple, or the ground winning insertion slot.",
+        "Actor picks, original gameplay writes, full-scene pixel parity and native draw-list cutover remain pending.",
+        "The eight live samples agreed on ground XYZ/depth, diverged in queue rows and pixels and showed zero hidden rows. The original owner stopped before normal Quit.",
+        "Independent camera pan and old-plan rejection are covered by the authored control. Live camera pan and longer shadow runs remain open."
+      ],
+      "scope": "Opt-in view-zero SceneSession shadow comparison using the full pre-traversal game snapshot and copied resident ground/queue witness. Compare depth, anchors and kind at the same consumer ordinal, hidden counts, equal-depth neighbors, ground XYZ and depth, and same-generation RGB565 viewport pixels. The ordinary resident image stays authoritative. The candidate uses an independent OpenGL context and resource budget.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "live_observation",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "native_rendering",
+      "tests": [
+        "tests/live-scene-world-test.cpp"
+      ],
+      "title": "Mixed World scene comparison from an owned game snapshot",
+      "validation_dependencies": [
+        "apps/qt-shell/campaign_storage_test.cpp",
+        "apps/scene-session/profiles/forest-quick-battle.json",
+        "reconstruction/rendering/ground_picking.cpp",
+        "runtime/terrain-handoff/live_scene_world.h",
+        "runtime/scene/canvas_producers.c",
+        "tools/build-scene-observer.py"
+      ]
     }
   ],
   "builds": [
@@ -216861,14 +216923,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-547f6f8b11694a3457fa843c388229138f9aa6ab6181d7839a8fe3ef451e26f5.json",
-    "sha256": "547f6f8b11694a3457fa843c388229138f9aa6ab6181d7839a8fe3ef451e26f5"
+    "path": "research/runtime/coverage/evidence-dependencies-5ac3c1d07161f6cc3abcb967dbd9942b5f6d71288dd1a8b403198a3465afa0db.json",
+    "sha256": "5ac3c1d07161f6cc3abcb967dbd9942b5f6d71288dd1a8b403198a3465afa0db"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-6ac8c4f442a5e650c2a66d70a8616e1e4e7a79a28368332bbe8112cc92dfbd96.json",
-    "sha256": "6ac8c4f442a5e650c2a66d70a8616e1e4e7a79a28368332bbe8112cc92dfbd96"
+    "path": "research/runtime/coverage/source-index-a057752e2afe1273b2af16a5fe668bf19e7ffc62a13410df42bf344bf06368e4.json",
+    "sha256": "a057752e2afe1273b2af16a5fe668bf19e7ffc62a13410df42bf344bf06368e4"
   },
   "dispatch_tables": [
     {
@@ -516251,253 +516313,335 @@
       "sources_pointer": "/sources"
     },
     {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_game_executed"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_unchanged"
+        },
+        {
+          "equals": 1,
+          "pointer": "/comparison/arms/2/redcap/early_in_selected_world"
+        },
+        {
+          "equals": true,
+          "pointer": "/comparison/compare/1/world_pixels"
+        },
+        {
+          "equals": true,
+          "pointer": "/comparison/compare/1/composed_pixels"
+        }
+      ],
+      "claims_pointer": "/claims",
       "id": "WORLD-ACTOR.forest-redcap-rendered-comparison-20261210",
       "kind": "live_observation",
       "record": "research/runtime/world-redcap-rendered-comparison-m1-20261210.json",
       "scope": "Two independent PE32 body controls and one pre-pack ordinary body trial from one Forest checkpoint. Pin view zero, pointer, displayed frame 214 and particle timing inputs. Bind the pre-pack counter delta and visible body row to the same resident World by generation and nonce. Compare the complete mixed queues, picks, World pixels and actual presented HUD composition at tick 7.",
       "sha256": "c836fe9f98758039d20cf5ab5a23ec3acde07dc9e388117f98077bca81a63149",
-      "sources_pointer": "/sources",
-      "claims_pointer": "/claims",
-      "assertions": [
-        {
-          "pointer": "/success",
-          "equals": true
-        },
-        {
-          "pointer": "/original_game_executed",
-          "equals": true
-        },
-        {
-          "pointer": "/original_unchanged",
-          "equals": true
-        },
-        {
-          "pointer": "/comparison/arms/2/redcap/early_in_selected_world",
-          "equals": 1
-        },
-        {
-          "pointer": "/comparison/compare/1/world_pixels",
-          "equals": true
-        },
-        {
-          "pointer": "/comparison/compare/1/composed_pixels",
-          "equals": true
-        }
-      ]
+      "sources_pointer": "/sources"
     },
     {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/general_bank_handoffs"
+        },
+        {
+          "equals": true,
+          "pointer": "/general_bank_cli_equals_resumed"
+        },
+        {
+          "equals": true,
+          "pointer": "/interaction_to_completion"
+        },
+        {
+          "equals": true,
+          "pointer": "/interaction_cli_equals_resumed"
+        },
+        {
+          "equals": true,
+          "pointer": "/guard_to_order"
+        },
+        {
+          "equals": true,
+          "pointer": "/guard_cli_equals_resumed"
+        },
+        {
+          "equals": true,
+          "pointer": "/retreat_to_order"
+        },
+        {
+          "equals": true,
+          "pointer": "/retreat_cli_equals_resumed"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_unchanged"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_stable"
+        },
+        {
+          "equals": true,
+          "pointer": "/continuous_equals_resumed"
+        },
+        {
+          "equals": true,
+          "pointer": "/birth_to_kind6_movement"
+        },
+        {
+          "equals": true,
+          "pointer": "/world_source_reuse"
+        },
+        {
+          "equals": true,
+          "pointer": "/shared_group_after_member_loss"
+        },
+        {
+          "equals": true,
+          "pointer": "/grouped_continuous_equals_resumed"
+        },
+        {
+          "equals": true,
+          "pointer": "/automatic_merge_to_kind6"
+        },
+        {
+          "equals": true,
+          "pointer": "/automatic_split_to_kind6"
+        },
+        {
+          "equals": true,
+          "pointer": "/automatic_continuous_equals_resumed"
+        },
+        {
+          "equals": true,
+          "pointer": "/ordinary_task_and_spell_delivery"
+        },
+        {
+          "equals": 1,
+          "pointer": "/mixed_general_bank/interaction_pending"
+        },
+        {
+          "equals": 2,
+          "pointer": "/mixed_general_bank/interaction_tick"
+        },
+        {
+          "equals": 1,
+          "pointer": "/mixed_general_bank/interaction_serial"
+        },
+        {
+          "equals": 172,
+          "pointer": "/mixed_general_bank/interaction_finished"
+        },
+        {
+          "equals": 212,
+          "pointer": "/mixed_general_bank/guard_pending"
+        },
+        {
+          "equals": 214,
+          "pointer": "/mixed_general_bank/guard_tick"
+        },
+        {
+          "equals": 9,
+          "pointer": "/mixed_general_bank/guard_serial"
+        },
+        {
+          "equals": 217,
+          "pointer": "/mixed_general_bank/guard_orders"
+        },
+        {
+          "equals": 342,
+          "pointer": "/mixed_general_bank/damage_tick"
+        },
+        {
+          "equals": 365,
+          "pointer": "/mixed_general_bank/health_before_damage"
+        },
+        {
+          "equals": 337,
+          "pointer": "/mixed_general_bank/health_after_damage"
+        },
+        {
+          "equals": 343,
+          "pointer": "/mixed_general_bank/guard_retired"
+        },
+        {
+          "equals": 378,
+          "pointer": "/mixed_general_bank/retreat_pending"
+        },
+        {
+          "equals": 441,
+          "pointer": "/mixed_general_bank/retreat_tick"
+        },
+        {
+          "equals": 16,
+          "pointer": "/mixed_general_bank/retreat_serial"
+        },
+        {
+          "equals": 441,
+          "pointer": "/mixed_general_bank/first_retreat_order"
+        },
+        {
+          "equals": 460,
+          "pointer": "/mixed_general_bank/retreat_orders"
+        },
+        {
+          "equals": 248,
+          "pointer": "/mixed_general_bank/guard_replay_ticks"
+        },
+        {
+          "equals": 82,
+          "pointer": "/mixed_general_bank/retreat_replay_ticks"
+        },
+        {
+          "equals": 0,
+          "pointer": "/results/lineage_controls/code"
+        },
+        {
+          "equals": 0,
+          "pointer": "/results/wizard_regression/code"
+        },
+        {
+          "equals": 0,
+          "pointer": "/results/owner_regression/code"
+        }
+      ],
+      "claims_pointer": "/claims",
       "id": "NPCP.native-general-bank-20261210",
-      "record": "research/runtime/native-general-bank-20261210.json",
-      "sha256": "e1978cbd8310545bd44b8a8f1de26f1439e29ac0f46982c66a057ce6f4bd23ef",
       "kind": "native_integration",
+      "record": "research/runtime/native-general-bank-20261210.json",
       "scope": "Seed 19 installed 32x32 native encounter. One wizard-led source completes its coordinate interaction, installs guard while healthy, retires guard when native combat damage triggers distress, then installs retreat and delivers accepted commands to both members. CMD1v30 checkpoints at the guard and retreat probes reproduce every resumed World snapshot and the public CLI final snapshot through tick 460.",
-      "sources_pointer": "/sources",
-      "claims_pointer": "/claims",
-      "assertions": [
-        {
-          "pointer": "/success",
-          "equals": true
-        },
-        {
-          "pointer": "/general_bank_handoffs",
-          "equals": true
-        },
-        {
-          "pointer": "/general_bank_cli_equals_resumed",
-          "equals": true
-        },
-        {
-          "pointer": "/interaction_to_completion",
-          "equals": true
-        },
-        {
-          "pointer": "/interaction_cli_equals_resumed",
-          "equals": true
-        },
-        {
-          "pointer": "/guard_to_order",
-          "equals": true
-        },
-        {
-          "pointer": "/guard_cli_equals_resumed",
-          "equals": true
-        },
-        {
-          "pointer": "/retreat_to_order",
-          "equals": true
-        },
-        {
-          "pointer": "/retreat_cli_equals_resumed",
-          "equals": true
-        },
-        {
-          "pointer": "/original_unchanged",
-          "equals": true
-        },
-        {
-          "pointer": "/sources_stable",
-          "equals": true
-        },
-        {
-          "pointer": "/continuous_equals_resumed",
-          "equals": true
-        },
-        {
-          "pointer": "/birth_to_kind6_movement",
-          "equals": true
-        },
-        {
-          "pointer": "/world_source_reuse",
-          "equals": true
-        },
-        {
-          "pointer": "/shared_group_after_member_loss",
-          "equals": true
-        },
-        {
-          "pointer": "/grouped_continuous_equals_resumed",
-          "equals": true
-        },
-        {
-          "pointer": "/automatic_merge_to_kind6",
-          "equals": true
-        },
-        {
-          "pointer": "/automatic_split_to_kind6",
-          "equals": true
-        },
-        {
-          "pointer": "/automatic_continuous_equals_resumed",
-          "equals": true
-        },
-        {
-          "pointer": "/ordinary_task_and_spell_delivery",
-          "equals": true
-        },
-        {
-          "pointer": "/mixed_general_bank/interaction_pending",
-          "equals": 1
-        },
-        {
-          "pointer": "/mixed_general_bank/interaction_tick",
-          "equals": 2
-        },
-        {
-          "pointer": "/mixed_general_bank/interaction_serial",
-          "equals": 1
-        },
-        {
-          "pointer": "/mixed_general_bank/interaction_finished",
-          "equals": 172
-        },
-        {
-          "pointer": "/mixed_general_bank/guard_pending",
-          "equals": 212
-        },
-        {
-          "pointer": "/mixed_general_bank/guard_tick",
-          "equals": 214
-        },
-        {
-          "pointer": "/mixed_general_bank/guard_serial",
-          "equals": 9
-        },
-        {
-          "pointer": "/mixed_general_bank/guard_orders",
-          "equals": 217
-        },
-        {
-          "pointer": "/mixed_general_bank/damage_tick",
-          "equals": 342
-        },
-        {
-          "pointer": "/mixed_general_bank/health_before_damage",
-          "equals": 365
-        },
-        {
-          "pointer": "/mixed_general_bank/health_after_damage",
-          "equals": 337
-        },
-        {
-          "pointer": "/mixed_general_bank/guard_retired",
-          "equals": 343
-        },
-        {
-          "pointer": "/mixed_general_bank/retreat_pending",
-          "equals": 378
-        },
-        {
-          "pointer": "/mixed_general_bank/retreat_tick",
-          "equals": 441
-        },
-        {
-          "pointer": "/mixed_general_bank/retreat_serial",
-          "equals": 16
-        },
-        {
-          "pointer": "/mixed_general_bank/first_retreat_order",
-          "equals": 441
-        },
-        {
-          "pointer": "/mixed_general_bank/retreat_orders",
-          "equals": 460
-        },
-        {
-          "pointer": "/mixed_general_bank/guard_replay_ticks",
-          "equals": 248
-        },
-        {
-          "pointer": "/mixed_general_bank/retreat_replay_ticks",
-          "equals": 82
-        },
-        {
-          "pointer": "/results/lineage_controls/code",
-          "equals": 0
-        },
-        {
-          "pointer": "/results/wizard_regression/code",
-          "equals": 0
-        },
-        {
-          "pointer": "/results/owner_regression/code",
-          "equals": 0
-        }
-      ]
+      "sha256": "e1978cbd8310545bd44b8a8f1de26f1439e29ac0f46982c66a057ce6f4bd23ef",
+      "sources_pointer": "/sources"
     },
     {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_game_executed"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_unchanged"
+        },
+        {
+          "equals": 2,
+          "pointer": "/comparison/arms/2/body_witness/early_in_selected_world"
+        },
+        {
+          "equals": true,
+          "pointer": "/comparison/compare/1/world_pixels"
+        },
+        {
+          "equals": true,
+          "pointer": "/comparison/compare/1/composed_pixels"
+        }
+      ],
+      "claims_pointer": "/claims",
       "id": "WORLD-ACTOR.forest-two-redcap-cutover-20261210",
       "kind": "live_observation",
       "record": "research/runtime/world-two-redcap-cutover-m1-20261210.json",
       "scope": "Opt-in V3 pre-pack body insertion admits up to two distinct stationary one-cell Redcaps per admitted view-zero Forest World. The bridge holds the first accepted actor identity for the current traversal and leaves other calls at their ordinary fallback. Two fully PE32 controls and one opt-in launch start from one original checkpoint. The fixture applies one point of caller priority to the first body before argument packing to create a terrain depth tie. Both bodies, mixed order, picks, and GPU output match.",
       "sha256": "aea3523d0ed8a4b51afca0ff05dd8b34b1e3b4e12d0e1a0c4181b47d9a317919",
-      "sources_pointer": "/sources",
-      "claims_pointer": "/claims",
+      "sources_pointer": "/sources"
+    },
+    {
       "assertions": [
         {
-          "pointer": "/success",
-          "equals": true
+          "equals": true,
+          "pointer": "/success"
         },
         {
-          "pointer": "/original_game_executed",
-          "equals": true
+          "equals": false,
+          "pointer": "/original_game_executed"
         },
         {
-          "pointer": "/original_unchanged",
-          "equals": true
-        },
-        {
-          "pointer": "/comparison/arms/2/body_witness/early_in_selected_world",
-          "equals": 2
-        },
-        {
-          "pointer": "/comparison/compare/1/world_pixels",
-          "equals": true
-        },
-        {
-          "pointer": "/comparison/compare/1/composed_pixels",
-          "equals": true
+          "equals": true,
+          "pointer": "/source_stable"
         }
-      ]
+      ],
+      "claims_pointer": "/claims",
+      "id": "LSW6.forest-state-controls-20261210-scope-review",
+      "kind": "native_integration",
+      "record": "research/runtime/forest-scene-state-shadow-controls-isolated-20261210-scope-review.json",
+      "scope": "Authored terrain, creature and effect snapshot, version 6 witness, frozen-snapshot ground picking and isolated renderer budget on private Apple M1 OpenGL.",
+      "sha256": "0091e0d82c11f8c5f9e45d1762ef2f36f7a6b5a1f487c3a9bccec11adf0b77bb",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_game_executed"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_unchanged"
+        },
+        {
+          "equals": true,
+          "pointer": "/source_stable"
+        },
+        {
+          "equals": false,
+          "pointer": "/normal_quit"
+        },
+        {
+          "equals": false,
+          "pointer": "/live_replacement"
+        },
+        {
+          "equals": 8,
+          "pointer": "/summary/compared"
+        },
+        {
+          "equals": 8,
+          "pointer": "/summary/ground_matches"
+        },
+        {
+          "equals": 4,
+          "pointer": "/summary/with_terrain_creature_effect"
+        },
+        {
+          "equals": 8,
+          "pointer": "/summary/captured_raw_witnesses"
+        },
+        {
+          "equals": 0,
+          "pointer": "/summary/complete_row_matches"
+        },
+        {
+          "equals": 0,
+          "pointer": "/summary/pixel_matches"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "LSW6.forest-state-m1-20261210-scope-review",
+      "kind": "live_observation",
+      "record": "research/runtime/forest-scene-state-shadow-m1-20261210-scope-review.json",
+      "scope": "Eight same-World shadow samples on private Apple M1 OpenGL from a restored Forest checkpoint. Ground XYZ and depth matched; mixed queues and pixels differed in every sample. The run stopped before normal Quit.",
+      "sha256": "f8311972c35fa526fea59a3974455b2e6d168791e29e233797bec417ab180e6e",
+      "sources_pointer": "/sources"
     }
   ],
   "evidence_applicability": [
@@ -551021,23 +551165,21 @@
       ]
     },
     {
-      "id": "SCENE.forest-redcap-rendered-comparison-20261210",
-      "scope": "Two independent PE32 body controls and one pre-pack ordinary body trial from one Forest checkpoint. Pin view zero, pointer, displayed frame 214 and particle timing inputs. Bind the pre-pack counter delta and visible body row to the same resident World by generation and nonce. Compare the complete mixed queues, picks, World pixels and actual presented HUD composition at tick 7.",
-      "level": "live_observation",
       "behaviors": [
         "NP.world-ordinary-body-rendered-comparison"
       ],
       "evidence": [
         "WORLD-ACTOR.forest-redcap-rendered-comparison-20261210"
       ],
+      "id": "SCENE.forest-redcap-rendered-comparison-20261210",
+      "level": "live_observation",
+      "scope": "Two independent PE32 body controls and one pre-pack ordinary body trial from one Forest checkpoint. Pin view zero, pointer, displayed frame 214 and particle timing inputs. Bind the pre-pack counter delta and visible body row to the same resident World by generation and nonce. Compare the complete mixed queues, picks, World pixels and actual presented HUD composition at tick 7.",
       "tests": [
         "tests/live-terrain-edit-driver.c",
         "tests/test-native-terrain-default.py"
       ]
     },
     {
-      "id": "native-general-bank-20261210",
-      "level": "headless",
       "behaviors": [
         "NP.combined-owner-wizard-planners",
         "NP.native-mixed-task-lifecycle"
@@ -551045,26 +551187,56 @@
       "evidence": [
         "NPCP.native-general-bank-20261210"
       ],
+      "id": "native-general-bank-20261210",
+      "level": "headless",
+      "scope": "Seed 19 installed 32x32 native encounter. One wizard-led source completes its coordinate interaction, installs guard while healthy, retires guard when native combat damage triggers distress, then installs retreat and delivers accepted commands to both members. CMD1v30 checkpoints at the guard and retreat probes reproduce every resumed World snapshot and the public CLI final snapshot through tick 460.",
       "tests": [
         "tests/native-wizard-encounter-test.cpp",
         "tests/native-owner-skirmish-test.cpp",
         "tools/test-combined-planner.py"
-      ],
-      "scope": "Seed 19 installed 32x32 native encounter. One wizard-led source completes its coordinate interaction, installs guard while healthy, retires guard when native combat damage triggers distress, then installs retreat and delivers accepted commands to both members. CMD1v30 checkpoints at the guard and retreat probes reproduce every resumed World snapshot and the public CLI final snapshot through tick 460."
+      ]
     },
     {
-      "id": "SCENE.forest-two-redcap-cutover-20261210",
-      "scope": "Opt-in V3 pre-pack body insertion admits up to two distinct stationary one-cell Redcaps per admitted view-zero Forest World. The bridge holds the first accepted actor identity for the current traversal and leaves other calls at their ordinary fallback. Two fully PE32 controls and one opt-in launch start from one original checkpoint. The fixture applies one point of caller priority to the first body before argument packing to create a terrain depth tie. Both bodies, mixed order, picks, and GPU output match.",
-      "level": "live_observation",
       "behaviors": [
         "NP.world-two-redcap-body-prepack"
       ],
       "evidence": [
         "WORLD-ACTOR.forest-two-redcap-cutover-20261210"
       ],
+      "id": "SCENE.forest-two-redcap-cutover-20261210",
+      "level": "live_observation",
+      "scope": "Opt-in V3 pre-pack body insertion admits up to two distinct stationary one-cell Redcaps per admitted view-zero Forest World. The bridge holds the first accepted actor identity for the current traversal and leaves other calls at their ordinary fallback. Two fully PE32 controls and one opt-in launch start from one original checkpoint. The fixture applies one point of caller priority to the first body before argument packing to create a terrain depth tie. Both bodies, mixed order, picks, and GPU output match.",
       "tests": [
         "tests/live-terrain-edit-driver.c",
         "tests/test-native-terrain-default.py"
+      ]
+    },
+    {
+      "behaviors": [
+        "NR.live-scene-state-shadow"
+      ],
+      "evidence": [
+        "LSW6.forest-state-controls-20261210-scope-review"
+      ],
+      "id": "SCENE.forest-state-controls-20261210",
+      "level": "headless",
+      "scope": "Authored mixed terrain, creature and effect snapshot, rejected malformed witness, queue and ground comparison, and same-tick frozen snapshot camera recomposition with an invalidated old plan. Independent candidate RGB565 readback allocates no resident surfaces.",
+      "tests": [
+        "tests/live-scene-world-test.cpp"
+      ]
+    },
+    {
+      "behaviors": [
+        "NR.live-scene-state-shadow"
+      ],
+      "evidence": [
+        "LSW6.forest-state-m1-20261210-scope-review"
+      ],
+      "id": "SCENE.forest-state-shadow-20261210",
+      "level": "live_observation",
+      "scope": "Restored Celtic Forest under the original No-CD owner with independent resident rendering on private Apple M1 OpenGL. Compare the opt-in candidate against the matching original queue, original ground result and ordinary resident World pixels.",
+      "tests": [
+        "tests/live-scene-world-test.cpp"
       ]
     }
   ],

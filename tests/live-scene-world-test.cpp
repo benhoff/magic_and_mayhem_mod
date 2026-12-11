@@ -152,6 +152,36 @@ static void testResidentTerrain(render::GlBlitter& gl,const std::filesystem::pat
         return visit.anchorX>=8 && visit.anchorX<300 && visit.anchorY>=8 && visit.anchorY<210;
     });
     require(first!=visits.end(),"Resident terrain fixture has no visible cell");
+    {
+        auto picking=manifest;
+        picking.viewport=input.viewport;
+        picking.camera=input.camera;
+        picking.assets.front().recipe.image=cache->mapLabel+"/Terrain.spr";
+        picking.assets.front().recipe.terrainCatalog=cache->mapLabel+"/Terrain.ttd";
+        const std::shared_ptr<const assets::TerrainCatalog> catalog(cache,&cache->catalog);
+        scene::SceneSession frozen(gl,store(root),std::move(picking),{},cache->geometry,
+            scene::SceneMapInputKind::runtimeFrames,input.surface,catalog);
+        frozen.setCamera(input.camera);
+        scene::SceneSourceSnapshot snapshot;
+        snapshot.tick=input.tick;
+        snapshot.dimensions={32,32,3};
+        snapshot.traversalViewport=input.traversalViewport;
+        snapshot.terrainCatalog=catalog;
+        snapshot.committedTerrain={cache,&cache->geometry};
+        const auto before=frozen.prepare(std::move(snapshot));
+        const auto hit=frozen.pickGround(before,first->anchorX,first->anchorY+1);
+        require(hit.ground.has_value(),"Ordinary terrain sprite did not produce a ground pick");
+        auto camera=frozen.camera();
+        camera.f45+=7;
+        frozen.setCamera(camera);
+        rejected([&]{frozen.pickGround(before,first->anchorX,first->anchorY+1);});
+        const auto after=frozen.recompose();
+        const auto moved=frozen.pickGround(after,first->anchorX,first->anchorY+1);
+        require(before.epoch==after.epoch && before.mapRevision==after.mapRevision &&
+                (!moved.ground || moved.ground->column!=hit.ground->column ||
+                 moved.ground->row!=hit.ground->row || moved.ground->layer!=hit.ground->layer),
+                "Camera-only recomposition kept the old ground hit");
+    }
     const auto art=std::make_shared<Bytes>(ground.begin()+857,ground.begin()+910);
     art->resize(53+512);
     (*art)[57]=0xe0;(*art)[58]=0x07;
@@ -444,6 +474,26 @@ int main(int argc,char** argv) try {
     require(input.viewport.left==0 && input.viewport.bottom==192 &&
             input.traversalViewport.left==32 && input.traversalViewport.bottom==272,
             "Traversal margins became the GPU import clip");
+    auto shadowPacket=packet;
+    const auto witness=shadowPacket.size();
+    shadowPacket.resize(witness+MNM_LSW_SHADOW_HEADER+2*MNM_LSW_SHADOW_ROW);
+    word(shadowPacket,8,MNM_LSW_SHADOW_VERSION);
+    word(shadowPacket,MNM_LSW_BYTES_AT,shadowPacket.size());
+    word(shadowPacket,witness+4*MNM_LSW_SHADOW_COUNT,2);
+    word(shadowPacket,witness+4*MNM_LSW_SHADOW_MOUSE_X,0x80000000u);
+    word(shadowPacket,witness+4*MNM_LSW_SHADOW_PICK_X,0xffffffffu);
+    word(shadowPacket,witness+4*MNM_LSW_SHADOW_PICK_DEPTH,std::uint32_t(-2048));
+    const auto row=witness+MNM_LSW_SHADOW_HEADER;
+    word(shadowPacket,row+12,std::uint32_t(-2));
+    const auto decodeShadow=[&] {
+        return scene::decodeLiveSceneWorld(shadowPacket,9,3,cache,std::vector<std::int8_t>(2048,-42));
+    };
+    const auto shadow=decodeShadow();
+    require(!shadow.committedTerrainOnly && shadow.reference && shadow.reference->rows.size()==2 &&
+            shadow.reference->rows[0][3]==-2 && shadow.entities[1].identity==input.entities[1].identity,
+            "Queue witness displaced the semantic scene state");
+    word(shadowPacket,witness+4*MNM_LSW_SHADOW_COUNT,MNM_LSW_SHADOW_ROWS+1);
+    rejected([&]{decodeShadow();});
     testSource(root,packet);
     auto compactPacket=packet;
     compactPacket.resize(MNM_LSW_HEADER);
@@ -536,7 +586,7 @@ int main(int argc,char** argv) try {
     const auto capture=gl.allocate(384,240,{16,{0xf800,0x07e0,0x001f}});
     testResidentTerrain(gl,root,input,manifest);
     scene::LiveSceneWorldPlayer player(gl,store(root),manifest);
-    auto pixels=[&](const scene::LiveSceneWorldInput& source,scene::LiveScenePixelComparison* sample=nullptr) {
+    auto pixels=[&](const scene::LiveSceneWorldInput& source,scene::LiveSceneComparison* sample=nullptr) {
         gl.importGpu565(capture,player.draw(source,legacy,sample));
         return gl.read(capture).pixels;
     };
@@ -564,10 +614,25 @@ int main(int argc,char** argv) try {
     candidate=input;
     candidate.entities.front().display=scene::LiveSceneDisplay::unsupported;
     checkEntityRefusal(candidate,scene::LiveSceneRefusalReason::unsupportedVisual);
-    scene::LiveScenePixelComparison sample;
-    const auto first=pixels(input,&sample);
+    scene::LiveSceneComparison sample;
+    const auto first=pixels(shadow,&sample);
     require(sample.pixels==256*192 && sample.different>0 && sample.different<=sample.pixels,
             "Live SceneSession comparison did not use the World viewport");
+    require(sample.queue && sample.queue->creatureRows==1 && sample.queue->effectRows==1 &&
+            sample.queue->referenceRows==2 && sample.queue->referenceHidden==1 &&
+            sample.queue->referenceTies==1 && sample.queue->differingTieRows>0 &&
+            sample.queue->firstDifference==0 && sample.queue->groundMatches,
+            "Mixed comparison lost a semantic layer, ordinal, visibility or ground result");
+    {
+        render::GlBlitter shadowRenderer;
+        scene::LiveSceneWorldPlayer independent(shadowRenderer,store(root),manifest);
+        const auto residentResources=gl.stats().surfaces;
+        const auto observed=independent.compare(shadow,gl.read(legacy));
+        require(observed.queue && observed.queue->groundMatches &&
+                observed.pixels==sample.pixels && observed.different==sample.different &&
+                gl.stats().surfaces==residentResources && shadowRenderer.stats().nativeReadbacks==1,
+                "Shadow comparison changed resident GPU allocations or its pixel comparison");
+    }
     require(first.back()==0x001f && std::count(first.begin(),first.end(),0xf800)>0,
             "Scene viewport crop lost original outside pixels or live body");
     input.world=4;

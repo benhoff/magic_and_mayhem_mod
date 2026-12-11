@@ -3,20 +3,33 @@
 #include "../../protocols/include/mnm/live_scene_world_v1.h"
 
 static u8* live_scene_channel;
-static u32 live_scene_queue;
+static u32 live_scene_queue, live_scene_shadow_remaining;
 
 static void live_scene_open(char* name,u32 length,u32 capacity) {
+    char setting[3];
+    if (GetEnvironmentVariableA(MNM_LSW_SHADOW,setting,sizeof setting)==1 && setting[0]=='1') {
+        const u32 digits=GetEnvironmentVariableA(MNM_LSW_COMPARE_FRAMES,setting,sizeof setting);
+        u32 frames=0;
+        if (!digits || digits>=sizeof setting) return;
+        for (u32 i=0;i<digits;++i) {
+            if (setting[i]<'0' || setting[i]>'9') return;
+            frames=frames*10+(u32)(setting[i]-'0');
+        }
+        if (!frames || frames>MNM_LSW_SHADOW_FRAMES) return;
+        live_scene_shadow_remaining=frames;
+    }
+    const u32 extent=live_scene_shadow_remaining?MNM_LSW_SHADOW_BYTES:MNM_LSW_BYTES;
     if (sizeof(MNM_LSW_SUFFIX)>capacity-length) return;
     copy(name+length,MNM_LSW_SUFFIX,sizeof(MNM_LSW_SUFFIX));
     HANDLE f=CreateFileA(name,0xc0000000,3,0,3,0x80,0);
     name[length]=0;
     if (f==(HANDLE)-1) return;
     u32 high=0;
-    HANDLE map=GetFileSize(f,&high)==MNM_LSW_BYTES && !high
+    HANDLE map=GetFileSize(f,&high)==extent && !high
         ? CreateFileMappingA(f,0,4,0,0,0) : 0;
     CloseHandle(f);
     if (!map) return;
-    u8* channel=MapViewOfFile(map,2|4,0,0,MNM_LSW_BYTES);
+    u8* channel=MapViewOfFile(map,2|4,0,0,extent);
     CloseHandle(map);
     if (!channel) return;
     if (!continuous_equal(channel,(const u8*)MNM_LSW_MAGIC,8) ||
@@ -44,6 +57,46 @@ __declspec(dllexport) u8* SceneLiveWorldTargetV1(u32 thread,u32 queue,u32* words
     return live_scene_channel;
 }
 
+static void live_scene_witness(u32 queue) {
+    u8* packet=live_scene_channel;
+    if (!live_scene_shadow_remaining || get(packet+8)!=MNM_LSW_VERSION ||
+        get(packet+MNM_LSW_STATUS) || !readable(queue,24)) return;
+    const u32 size=get(packet+MNM_LSW_BYTES_AT);
+    const u32 base=get((void*)queue), count=get((void*)(queue+8));
+    if (size<MNM_LSW_HEADER || size>MNM_LSW_BYTES || count>MNM_LSW_SHADOW_ROWS ||
+        count>get((void*)(queue+12)) || (count && !readable(base,count*36))) return;
+    /* View-zero receiver and ground fields from the pinned No-CD traversal. */
+    const u32 receiver=queue-0x229;
+    const u32 mouse=receiver+0x91, depth=receiver+0x1ed;
+    if (!readable(mouse,8) || !readable(depth,4)) return;
+    u32* serial=(u32*)(packet+MNM_LSW_SERIAL);
+    const u32 prior=__atomic_load_n(serial,__ATOMIC_RELAXED);
+    if (!prior || prior&1 || prior>=0xfffffffeu) return;
+    __atomic_store_n(serial,prior+1,__ATOMIC_SEQ_CST);
+    u8* witness=packet+size;
+    put(witness+4*MNM_LSW_SHADOW_COUNT,count);
+    put(witness+4*MNM_LSW_SHADOW_MOUSE_X,get((void*)mouse));
+    put(witness+4*MNM_LSW_SHADOW_MOUSE_Y,get((void*)(mouse+4)));
+    put(witness+4*MNM_LSW_SHADOW_PICK_X,get((void*)0x6c5488));
+    put(witness+4*MNM_LSW_SHADOW_PICK_Y,get((void*)0x6c5484));
+    put(witness+4*MNM_LSW_SHADOW_PICK_Z,get((void*)0x6cbb64));
+    put(witness+4*MNM_LSW_SHADOW_PICK_DEPTH,get((void*)depth));
+    u8* out=witness+MNM_LSW_SHADOW_HEADER;
+    for (u32 i=0;i<count;++i,out+=MNM_LSW_SHADOW_ROW) {
+        const u8* row=(const u8*)(base+i*36);
+        const u32 kind=get(row+24);
+        put(out,get(row));
+        /* Kind 9 overloads X and leaves Y untouched. Neither is an anchor. */
+        put(out+4,kind==9?0:get(row+8));
+        put(out+8,kind==9?0:get(row+12));
+        put(out+12,kind);
+    }
+    put(packet+8,MNM_LSW_SHADOW_VERSION);
+    put(packet+MNM_LSW_BYTES_AT,(u32)(out-packet));
+    __atomic_store_n(serial,prior+2,__ATOMIC_RELEASE);
+    --live_scene_shadow_remaining;
+}
+
 static void live_scene_enter(u32 queue) {
     if (!live_scene_queue) return;
     if (queue!=live_scene_queue) {
@@ -55,6 +108,6 @@ static void live_scene_enter(u32 queue) {
             put(live_scene_channel+MNM_LSW_STATUS,MNM_LSW_QUEUE_MISMATCH);
             __atomic_store_n(serial,prior+2,__ATOMIC_RELEASE);
         }
-    }
+    } else live_scene_witness(queue);
     live_scene_queue=0;
 }

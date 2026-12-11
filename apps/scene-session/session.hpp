@@ -1,4 +1,5 @@
 #pragma once
+#include "../../reconstruction/rendering/ground_picking.hpp"
 #include "../../reconstruction/rendering/sprite_visibility.hpp"
 #include "../../renderer/scenes/scene_renderer.hpp"
 #include "entity_map.hpp"
@@ -25,6 +26,7 @@ struct SceneFramePlan {
 private:
   friend class SceneSession;
   std::weak_ptr<const int> owner_;
+  reconstruction::TerrainCamera camera_;
 
 public:
   std::uint64_t serial = 0, epoch = 0, mapRevision = 0;
@@ -78,6 +80,7 @@ class SceneSession {
   SceneFramePlan compose(const SceneSourceSnapshot &, State &,
                          SceneAnimationBindings &, const EntityMap &);
   void checkThread() const;
+  void validatePlan(const SceneFramePlan &) const;
   const assets::VisualResource &load(const assets::ResourceId &);
 
 public:
@@ -108,6 +111,7 @@ public:
   const EntityLighting &lighting() const { return *state_.lighting; }
   const assets::ResourceManager &resources() const { return resources_; }
   void render(const SceneFramePlan &, render::SceneBatchBudget = {});
+  reconstruction::GroundPickingResult pickGround(const SceneFramePlan &, int x, int y) const;
   render::Image read();
   QImage present();
   render::GpuFrame presentGpu();

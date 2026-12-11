@@ -575,6 +575,7 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
   }
   SceneFramePlan plan;
   plan.owner_ = identity_;
+  plan.camera_ = camera;
   plan.serial = state.serial;
   plan.epoch = state.epoch;
   plan.mapRevision = owner.revision();
@@ -777,8 +778,7 @@ SceneFramePlan SceneSession::recompose() {
   state_ = std::move(candidate);
   return plan;
 }
-void SceneSession::render(const SceneFramePlan &plan,
-                          render::SceneBatchBudget budget) {
+void SceneSession::validatePlan(const SceneFramePlan &plan) const {
   checkThread();
   if (plan.owner_.lock() != identity_ || plan.serial != state_.serial ||
       plan.epoch != state_.epoch || plan.mapRevision != map_->revision() ||
@@ -787,6 +787,39 @@ void SceneSession::render(const SceneFramePlan &plan,
   for (const auto &p : plan.resources)
     if (resources_.resident(p.first).revision != p.second)
       throw std::invalid_argument("Scene frame resource revision changed");
+}
+
+reconstruction::GroundPickingResult SceneSession::pickGround(
+    const SceneFramePlan &plan, int x, int y) const {
+  validatePlan(plan);
+  const auto &input = *source_;
+  const auto &map = input.committedTerrain ? *input.committedTerrain :
+      input.terrain ? *input.terrain : map_->map();
+  const auto &catalog = input.terrainCatalog ? *input.terrainCatalog : map_->catalog();
+  const auto &sprite = std::get<assets::Sprite>(resources_.resident(manifest_.terrain).image);
+  std::vector<reconstruction::GroundTile> cells;
+  cells.reserve(map.cells.size());
+  for (const auto &cell : map.cells)
+    cells.push_back({cell.definition, cell.flags8, cell.flags10});
+  std::vector<reconstruction::TerrainDefinition> definitions;
+  definitions.reserve(catalog.records.size());
+  for (const auto &record : catalog.records)
+    definitions.push_back(reconstruction::decodeTerrainDefinition(record));
+  std::vector<reconstruction::PickingMask> masks;
+  masks.reserve(sprite.frames.size());
+  for (const auto &frame : sprite.frames)
+    masks.emplace_back(frame.width, frame.height, frame.originX, frame.originY, frame.opaqueMask);
+  const auto forceVisible = input.publishedLight
+      ? input.publishedLight->forceVisible : manifest_.admission.forceVisible;
+  return reconstruction::pickWorldGround(map.width, map.height, map.layers, plan.camera_,
+      input.traversalViewport.value_or(manifest_.viewport),
+      input.terrainPlayer.value_or(manifest_.admission.player), forceVisible,
+      cells, definitions, masks, x, y);
+}
+
+void SceneSession::render(const SceneFramePlan &plan,
+                          render::SceneBatchBudget budget) {
+  validatePlan(plan);
   if (!budget.draws || budget.draws > limits_.draws ||
       budget.uploadBytes < 8192 || budget.time.count() <= 0)
     throw std::invalid_argument("Scene frame batch budget");
