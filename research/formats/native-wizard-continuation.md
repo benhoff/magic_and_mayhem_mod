@@ -210,3 +210,17 @@ continuation fields. The finished state survives task retirement so the
 one-shot interaction stays complete on resume. Guard defaults to version
 28 and retreat to version 27. Writing interaction state with an earlier
 version is refused.
+
+## General evaluator bank in CMD1v30
+
+Version 30 appends the optional bank configuration and the installed kind
+to the general-task source record. The existing model field owns the
+kind 12 inference data and the bank adds the kind 14 model. The three
+possible pending scans identify their evaluator and queue phase. Only one
+scan or installed task can own the source at a time.
+
+The installed kind selects the execution adapter independently of the
+coordinate record's completed state. Restoring a guard scan resumes the
+secondary visit. Restoring a retreat scan resumes the primary visit.
+Separate interaction, guard and retreat profiles keep their existing
+default versions. Writing bank state with an earlier version is refused.

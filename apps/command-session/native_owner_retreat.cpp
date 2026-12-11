@@ -112,6 +112,17 @@ model::CampaignInteractionActor nativeInteractionActor(const Continuation &c,
   return result;
 }
 
+bool issueMove(model::OwnedCreatureCommands &commands, model::AutonomousCreature &actor,
+               model::Cell target) {
+  const auto hasOrder = [&] {
+    return actor.destination == target && (actor.ai.behavior == 2 || actor.ai.pending == 2);
+  };
+  if (hasOrder())
+    return false;
+  commands.move(actor, target);
+  return hasOrder();
+}
+
 model::CampaignInteractionExecutionServices interactionCommands(Continuation &c,
     NativeOwnerDefence &r, model::OwnedCreatureCommands &commands) {
   model::CampaignInteractionExecutionServices services;
@@ -123,12 +134,8 @@ model::CampaignInteractionExecutionServices interactionCommands(Continuation &c,
   services.distanceSquared = [&](auto a, auto b) { return squaredDistance(c.world.dimensions, a, b); };
   services.competingKind = [](unsigned) { return std::optional<unsigned>{}; };
   services.move = [&](unsigned id, model::Cell target) {
-    auto &actor = c.world.creatures.at(id);
-    if (actor.ai.behavior != 2 || !(actor.destination == target)) {
-      commands.move(actor, target);
-      if (id == r.interaction->actor)
-        ++r.orders;
-    }
+    if (issueMove(commands, c.world.creatures.at(id), target) && id == r.interaction->actor)
+      ++r.orders;
   };
   services.stop = [&](unsigned id) { commands.idle(c.world.creatures.at(id)); };
   return services;
@@ -142,7 +149,9 @@ void retire(NativeOwnerSources &s) {
   remove(s.driver->execution, r.active->serial);
   ++s.retirements;
   r.active.reset();
-  if (r.interaction) {
+  if (r.bank)
+    r.bank->activeKind = 0;
+  if (r.interaction && r.interaction->task) {
     auto book = interactionBook(r);
     model::expireCampaignInteractionTask(*r.interaction->task, book);
     r.interaction->state = NativeInteraction::State(book.records.front().state);
@@ -160,7 +169,8 @@ void clearGeneralVisit(NativeOwnerSources &s, unsigned root) {
 } // namespace
 
 void prepareNativeMixedDefence(Continuation &c, model::BrainInferenceModel inference,
-                               std::optional<model::Cell> interactionTarget) {
+                               std::optional<model::Cell> interactionTarget,
+                               std::optional<model::BrainInferenceModel> guardModel) {
   need(c.native.ownerSources && c.native.wizards && c.native.mixedSourceSplits &&
            !c.native.ownerSources->defence && !c.native.tick,
        "defence requires a fresh mixed source graph");
@@ -188,6 +198,8 @@ void prepareNativeMixedDefence(Continuation &c, model::BrainInferenceModel infer
   r.recipient = unsigned(s.planners.size());
   s.planners.push_back({r.root, {}});
   r.model = std::move(inference);
+  if (guardModel)
+    r.bank = NativeGeneralBank{std::move(*guardModel)};
   if (interactionTarget) {
     auto &script = r.interaction.emplace();
     script.actor = ally;
@@ -226,6 +238,32 @@ void maintainNativeOwnerDefence(Continuation &c) {
     clearGeneralVisit(s, r.root);
   }
   const auto &wizard = c.world.creatures.at(r.wizard);
+  if (r.bank) {
+    auto &script = *r.interaction;
+    const bool alarm = distressed(c, r.wizard);
+    const bool healthy = !alarm && !wizard.block7c;
+    const bool guardReady = healthy && members.size() > 1;
+    const bool scriptReady = healthy && contains(members, script.actor) &&
+        script.state == NativeInteraction::State::idle;
+    if (script.search && (!scriptReady || script.search->members != members ||
+        script.search->probe.search.start != c.world.creatures.at(script.actor).region)) {
+      script.search.reset();
+      clearGeneralVisit(s, r.root);
+    }
+    if (r.guardSearch && (!guardReady || r.guardSearch->scan.members != members ||
+        r.guardSearch->origins != origins(c, members))) {
+      r.guardSearch.reset();
+      clearGeneralVisit(s, r.root);
+    }
+    if (r.search && !alarm) {
+      r.search.reset();
+      clearGeneralVisit(s, r.root);
+    }
+    if (!r.active && !script.search && !r.guardSearch && !r.search &&
+        (alarm || guardReady || scriptReady))
+      model::registerSourceRoot(c.world, storage.sources, storage.pending, r.root);
+    return;
+  }
   if (r.interaction) {
     auto &script = *r.interaction;
     const bool ready = contains(members, script.actor) && !wizard.block7c &&
@@ -280,7 +318,10 @@ void planNativeOwnerDefence(Continuation &c, const NativeCreatureProfile &profil
   const int tick = int(c.native.tick);
   model::CampaignTaskSource source{r.root, 0, false, false, {}};
   model::CampaignGeneralQueue queue;
-  if (scripted)
+  if (r.bank)
+    queue.evaluators = {model::CampaignGeneralSlot{5, 5}, model::CampaignGeneralSlot{12, 12},
+                        model::CampaignGeneralSlot{14, 14}};
+  else if (scripted)
     queue.evaluators = {model::CampaignGeneralSlot{5, 5}};
   else if (guarding)
     queue.evaluators = {model::CampaignGeneralSlot{5, 5}, model::CampaignGeneralSlot{14, 14}};
@@ -292,9 +333,10 @@ void planNativeOwnerDefence(Continuation &c, const NativeCreatureProfile &profil
   queue.pendingRoots.insert(storage.pendingRoots.begin(), storage.pendingRoots.end());
   queue.restart = !r.search && !r.guardSearch && !(scripted && r.interaction->search);
   if (r.guardSearch) {
-    queue.selected = 1;
+    queue.selected = r.bank ? 2 : 1;
     queue.phase = model::CampaignGeneralPhase::secondaryNext;
   } else if (!queue.restart) {
+    queue.selected = r.bank && r.search ? 1 : 0;
     queue.phase = model::CampaignGeneralPhase::primaryNext;
   }
   model::CampaignGeneralServices lower;
@@ -308,7 +350,9 @@ void planNativeOwnerDefence(Continuation &c, const NativeCreatureProfile &profil
   lower.distressed = [&](unsigned id) { return distressed(c, id); };
 
   model::CampaignTaskPreparationServices prep;
-  prep.weight = [&](unsigned kind, unsigned) { return kind == r.model.key ? 100 : 0; };
+  prep.weight = [&](unsigned kind, unsigned) {
+    return !threats.empty() && (kind == r.model.key || (r.bank && kind == 14)) ? 100 : 0;
+  };
   prep.allAssigned = [&](unsigned) { return true; };
   prep.offSpecialCells = [&](unsigned) {
     const auto &points = c.native.regionalDanger->inputs.observationPoints;
@@ -424,7 +468,7 @@ void planNativeOwnerDefence(Continuation &c, const NativeCreatureProfile &profil
       result.cost = cost.accumulated_cost;
       result.danger = cost.unknown_18;
       result.regions.assign(path.begin(), std::find(path.begin(), path.end(), -1));
-      if (!guarding)
+      if (retreating)
         std::reverse(result.regions.begin(), result.regions.end());
     }
     return result;
@@ -441,8 +485,9 @@ void planNativeOwnerDefence(Continuation &c, const NativeCreatureProfile &profil
       friendly.push_back(nativeOwnerPlannerActor(c, profile, id));
     return model::hostileTaskGroupFeatures(friendly, threats, c.world.dimensions);
   };
-  candidate.score = [&](unsigned, unsigned, const auto &features, float) {
-    const auto result = model::inferOwnerTask(r.model, features);
+  candidate.score = [&](unsigned kind, unsigned, const auto &features, float) {
+    const auto &inference = r.bank && kind == 14 ? r.bank->guardModel : r.model;
+    const auto result = model::inferOwnerTask(inference, features);
     return model::ownerTaskValue({result[0], result[1], result[2]}, {1, 0, 1});
   };
   lower.next = [&](model::CampaignGeneralSlot slot, int now, int &remaining) {
@@ -499,6 +544,8 @@ void planNativeOwnerDefence(Continuation &c, const NativeCreatureProfile &profil
       need(interaction.eligible && interactionScan.member == members.size(),
            "incomplete interaction visit");
       ++r.completedInteractionVisits;
+      if (scripted)
+        r.interaction->search.reset();
     }
   };
   lower.swapSnapshot = [] {};
@@ -516,7 +563,8 @@ void planNativeOwnerDefence(Continuation &c, const NativeCreatureProfile &profil
   need(s.nextSerial < std::numeric_limits<unsigned>::max(), "defence task serial overflow");
   const auto result = model::advanceCampaignGeneralQueue(queue, source, tick, budget, lower);
   if (result == model::CampaignGeneralResult::yielded) {
-    if (scripted && interactionScan.probe.started) {
+    if (scripted && queue.evaluators.at(queue.selected)->kind == 5 &&
+        interactionScan.probe.started) {
       r.interaction->search = std::move(interactionScan);
       return;
     }
@@ -527,17 +575,18 @@ void planNativeOwnerDefence(Continuation &c, const NativeCreatureProfile &profil
   }
   if (result == model::CampaignGeneralResult::installed) {
     const auto &installed = queue.storage.tasks.at(s.nextSerial);
-    need(installed.expires > tick &&
-             (scripted ? installed.slot.kind == 5 && !installed.installed &&
-                             book.records.front().state == unsigned(NativeInteraction::State::active)
-                       : installed.slot.kind == r.model.key && installed.installed),
+    const auto kind = installed.slot.kind;
+    need(installed.expires > tick && (kind == 5
+             ? scripted && !installed.installed &&
+                 book.records.front().state == unsigned(NativeInteraction::State::active)
+             : installed.installed),
          "invalid installed mixed general task");
     NativeDefenceOrder order{s.nextSerial, tick, installed.expires, 0, {}, members, false};
-    if (scripted) {
+    if (kind == 5) {
       order.destination = interaction.winner->destination;
       r.interaction->task = std::move(interaction);
       r.interaction->state = NativeInteraction::State::active;
-    } else if (guarding) {
+    } else if (kind == 14) {
       order.risk = r.guardSearch->task.winner.risk;
       order.destination = c.world.creatures.at(r.wizard).ai.position;
     } else {
@@ -545,6 +594,8 @@ void planNativeOwnerDefence(Continuation &c, const NativeCreatureProfile &profil
       order.destination = r.search->task.winner.destination;
     }
     r.active = std::move(order);
+    if (r.bank)
+      r.bank->activeKind = kind;
     s.nextSerial = queue.storage.nextSerial;
     model::bindOwnerSourceTask(storage, r.root, r.recipient);
     ++r.installations;
@@ -565,7 +616,8 @@ bool executeNativeOwnerDefence(Continuation &c, model::OwnedCreatureCommands &co
   auto &order = *r.active;
   if (order.complete || int(c.native.tick) >= order.expires)
     return false;
-  if (r.interaction) {
+  const auto kind = r.activeKind();
+  if (kind == 5) {
     auto book = interactionBook(r);
     --budget;
     order.complete = !model::executeCampaignInteractionTask(*r.interaction->task,
@@ -599,13 +651,10 @@ bool executeNativeOwnerDefence(Continuation &c, model::OwnedCreatureCommands &co
   lower.retreat = [](unsigned) { return false; };
   lower.stop = [&](unsigned id, bool) { commands.idle(c.world.creatures.at(id)); };
   lower.move = [&](unsigned id, model::Cell target, bool) {
-    auto &actor = c.world.creatures.at(id);
-    if (actor.ai.behavior != 2 || !(actor.destination == target)) {
-      commands.move(actor, target);
+    if (issueMove(commands, c.world.creatures.at(id), target))
       ++r.orders;
-    }
   };
-  if (r.guarding()) {
+  if (kind == 14) {
     model::CampaignGuardTask guardTask;
     guardTask.source = task.source;
     guardTask.owner = task.owner;
@@ -651,7 +700,7 @@ void validateNativeOwnerDefence(const Continuation &c) {
            r.root < storage.sources.graph.size() && r.recipient < s.planners.size() &&
            s.planners[r.recipient].source == r.root && !s.planners[r.recipient].planner,
        "mixed defence source identity");
-  if (r.interaction) {
+  if (r.interaction && !r.bank) {
     need(!r.model.key && !r.model.dimension && r.model.layers.empty(),
          "scripted interaction has no inference model");
   } else {
@@ -659,6 +708,15 @@ void validateNativeOwnerDefence(const Continuation &c) {
           (r.guarding() && r.model.dimension == 73)) && r.model.layers.size() == 3,
          "native defence model identity");
     model::validateBrainInference(r.model);
+  }
+  if (r.bank) {
+    const auto &bank = *r.bank;
+    need(r.interaction && r.model.key == 12 && bank.guardModel.key == 14 &&
+             bank.guardModel.dimension == 73 && bank.guardModel.layers.size() == 3 &&
+             (r.active ? bank.activeKind == 5 || bank.activeKind == 12 || bank.activeKind == 14
+                       : bank.activeKind == 0),
+         "mixed general evaluator bank identity");
+    model::validateBrainInference(bank.guardModel);
   }
   const auto members = defenceMembers(c, r.root);
   const auto &node = storage.sources.graph.at(r.root);
@@ -669,7 +727,8 @@ void validateNativeOwnerDefence(const Continuation &c) {
            (members.empty() || contains(members, r.wizard)) &&
            info.recipient == (r.active ? std::optional(r.recipient) : std::nullopt) &&
            !(r.active && (r.search || r.guardSearch)) &&
-           (r.guarding() ? !r.search : !r.guardSearch && !r.completedInteractionVisits),
+           (r.bank || (r.guarding() ? !r.search : !r.guardSearch && !r.completedInteractionVisits)) &&
+           !(r.search && r.guardSearch),
        "mixed defence group or binding");
   for (auto id : members)
     need(c.world.creatures.at(id).ai.owner == wizard.owner, "mixed defence foreign group member");
@@ -734,15 +793,16 @@ void validateNativeOwnerDefence(const Continuation &c) {
   if (r.interaction) {
     const auto &script = *r.interaction;
     using State = NativeInteraction::State;
-    need(!r.search && !r.guardSearch && script.actor < c.world.creatures.size() &&
+    need((r.bank || (!r.search && !r.guardSearch)) && script.actor < c.world.creatures.size() &&
              c.world.creatures.at(script.actor).ai.type == 17 &&
              c.world.creatures.at(script.actor).ai.owner == wizard.owner && cell(script.target) &&
-             bool(script.task) == bool(r.active) && !(script.search && script.task) &&
+             bool(script.task) == (r.activeKind() == 5) &&
+             !(script.search && (r.active || r.search || r.guardSearch)) &&
              (script.state == State::idle || script.state == State::active ||
               script.state == State::finished) &&
-             (script.state != State::active || (r.active && !r.active->complete)) &&
-             (script.state != State::idle || !r.active) &&
-             (script.state != State::finished || (r.installations && (!r.active || r.active->complete))),
+             (script.state != State::active || (script.task && !r.active->complete)) &&
+             (script.state != State::idle || !script.task) &&
+             (script.state != State::finished || (r.installations && (!script.task || r.active->complete))),
          "mixed scripted interaction identity");
     if (script.search) {
       const auto &scan = *script.search;

@@ -5,6 +5,7 @@
 #include "../apps/native-encounter/encounter.hpp"
 #include "../apps/native-encounter/wizards.hpp"
 #include "../game/persistence/snapshot.hpp"
+#include "../reconstruction/creature-ai/owner_task_inputs.hpp"
 #include <algorithm>
 #include <fstream>
 #include <iostream>
@@ -1166,6 +1167,205 @@ int mixedInteractionLifecycle(const std::filesystem::path &install,
             << ",\"target\":[" << target.x << ',' << target.y << ',' << target.z << "]}\n";
   return success ? 0 : 1;
 }
+int mixedGeneralBankLifecycle(const std::filesystem::path &install,
+                              const std::filesystem::path &guardCheckpoint,
+                              const std::filesystem::path &retreatCheckpoint) {
+  constexpr unsigned seed = 19;
+  auto p = en::decodeInputs(en::loadInputs(install, {0, 0, 32, 32}, 10));
+  const auto brain = install / "AI/Brain.dat";
+  en::enableRegionalNavigation(p);
+  en::enableOwnerPlanner(p, brain, seed);
+  en::enableMixedGeneralPlanner(p, brain);
+  const auto check = [](bool condition, const char *what) {
+    if (!condition)
+      throw std::runtime_error(what);
+  };
+  check(cs::encode(p.initial).at(4) == 30, "general bank continuation version");
+  bool refused = false;
+  try {
+    (void)cs::encode(p.initial, 29);
+  } catch (const std::invalid_argument &) {
+    refused = true;
+  }
+  check(refused, "lossy general bank checkpoint write");
+
+  auto session = en::create(p, seed);
+  const auto coldProfile = en::decodeInputs(p.bytes);
+  const auto &initial = *p.initial.native.ownerSources->defence;
+  const auto root = initial.root;
+  const auto recipient = initial.recipient;
+  const auto wizard = initial.wizard;
+  const auto scout = initial.interaction->actor;
+  const auto target = initial.interaction->target;
+  const std::vector<unsigned> members{wizard, scout};
+  std::optional<game::CreatureRuleSession> fromGuard, fromRetreat;
+  const auto restore = [&](auto &replay, const game::State &world,
+                           const std::filesystem::path &destination) {
+    const auto saved = game::decodeSnapshot(game::encodeSnapshot(world));
+    if (!destination.empty())
+      game::writeSnapshot(destination, saved);
+    game::World cold(0);
+    cold.restore(saved);
+    replay.emplace(std::move(cold), en::runtime(coldProfile));
+  };
+
+  unsigned firstPending = 0, interactionTick = 0, interactionSerial = 0, interactionFinished = 0;
+  unsigned guardPending = 0, guardTick = 0, guardSerial = 0, guardOrders = 0, guardRetired = 0;
+  unsigned damageTick = 0, healthBeforeDamage = 0, healthAfterDamage = 0;
+  unsigned retreatPending = 0, retreatTick = 0, retreatSerial = 0, firstRetreatOrder = 0, retreatOrders = 0;
+  unsigned guardReplayTicks = 0, retreatReplayTicks = 0;
+  unsigned lastHealth = p.initial.world.creatures.at(wizard).ai.health;
+  unsigned lastDamage = 0;
+  for (unsigned tick = 1; tick <= 620; ++tick) {
+    session.step({});
+    const auto &snapshot = session.world().state();
+    const auto c = cs::decode(snapshot.systems);
+    const auto &s = *c.native.ownerSources;
+    const auto &g = *s.defence;
+    const auto &script = *g.interaction;
+    const auto &storage = s.storage;
+    const auto &commander = c.world.creatures.at(wizard).ai;
+    const auto &danger = c.native.regionalDanger->state;
+    const int pressure = danger.dangerTotals.at(unsigned(commander.owner));
+    const int support = danger.deductionTotals.at(unsigned(commander.owner));
+    const bool distressed = cs::model::ownerTaskDistressed(commander.kind,
+        c.world.creatures.at(wizard).block7c != 0, commander.health,
+        commander.maximumHealth, pressure, support);
+    const auto damage = en::statistics(c).damage;
+    const auto binding = storage.sources.information.at(root).recipient;
+    const auto staged = [&](unsigned serial) {
+      const auto &tasks = s.driver->execution;
+      return std::find(tasks.begin(), tasks.end(), serial) != tasks.end();
+    };
+    const auto pending = [&] {
+      return s.driver->phase == 1 && s.driver->current == root &&
+          std::find(storage.pending.general.begin(), storage.pending.general.end(), root) !=
+              storage.pending.general.end();
+    };
+    check(g.bank && g.root == root && g.recipient == recipient && s.driver->clock == int(tick) &&
+              !c.native.wizards->mixed->driver.clock,
+          "general bank changed source or scheduler");
+    if (fromGuard || fromRetreat) {
+      const auto bytes = game::encodeSnapshot(snapshot);
+      if (fromGuard) {
+        fromGuard->step({});
+        check(game::encodeSnapshot(fromGuard->world().state()) == bytes,
+              "general bank replay diverged after the guard checkpoint");
+        ++guardReplayTicks;
+      }
+      if (fromRetreat) {
+        fromRetreat->step({});
+        check(game::encodeSnapshot(fromRetreat->world().state()) == bytes,
+              "general bank replay diverged after the retreat checkpoint");
+        ++retreatReplayTicks;
+      }
+    }
+    if (script.search && !firstPending) {
+      check(pending() && !g.active && !g.installations, "interaction must yield on the primary visit");
+      firstPending = tick;
+    }
+    if (g.active) {
+      check(binding == recipient && storage.sources.recipientRoot.at(recipient) == root &&
+                g.active->members == members,
+            "general task installed outside the shared group binding");
+      if (g.activeKind() == 5 && !interactionTick) {
+        check(firstPending && g.installations == 1 && g.orders == 1 && script.task &&
+                  script.task->winner->actor == scout && script.task->winner->actorSource != root,
+              "interaction did not install the scout's leaf task");
+        interactionTick = tick;
+        interactionSerial = g.active->serial;
+      }
+      if (g.activeKind() == 14 && !guardTick) {
+        check(interactionFinished && guardPending && !distressed && g.installations == 2 &&
+                  !script.task && !staged(interactionSerial),
+              "guard must follow the retired interaction on a healthy source");
+        guardTick = tick;
+        guardSerial = g.active->serial;
+      }
+      if (g.activeKind() == 14 && g.orders > 1 && !guardOrders) {
+        check(g.orders == 2 && c.world.creatures.at(scout).destination == commander.position,
+              "guard did not issue its owned commander move");
+        guardOrders = tick;
+      }
+      if (g.activeKind() == 12 && !retreatTick) {
+        check(damageTick && guardRetired && retreatPending && distressed && g.installations == 3 &&
+                  !staged(guardSerial),
+              "retreat must follow retirement of the distressed commander's guard");
+        retreatTick = tick;
+        retreatSerial = g.active->serial;
+      }
+      if (g.activeKind() == 12 && g.orders > 2 && !firstRetreatOrder) {
+        check(g.orders == 3 && c.world.creatures.at(scout).destination == g.active->destination &&
+                  commander.behavior == 8,
+              "retreat counted an order refused by the stunned commander");
+        firstRetreatOrder = tick;
+      }
+      if (g.activeKind() == 12 && g.orders >= 4) {
+        check(g.orders == 4 && std::all_of(members.begin(), members.end(), [&](unsigned id) {
+                  return c.world.creatures.at(id).destination == g.active->destination;
+                }),
+              "retreat did not issue both group orders");
+        retreatOrders = tick;
+        break;
+      }
+    }
+    if (script.state == cs::NativeInteraction::State::finished && !interactionFinished) {
+      check(interactionTick && !binding && !staged(interactionSerial) &&
+                c.world.creatures.at(scout).ai.position == target,
+            "interaction did not complete and retire at arrival");
+      interactionFinished = tick;
+    }
+    if (g.guardSearch && !guardPending) {
+      check(interactionFinished && pending() && !g.active && !distressed &&
+                !staged(interactionSerial),
+            "guard should yield with the interaction retired");
+      guardPending = tick;
+      restore(fromGuard, snapshot, guardCheckpoint);
+    }
+    if (distressed && !damageTick) {
+      check(guardOrders && lastHealth > commander.maximumHealth / 2 &&
+                commander.health <= commander.maximumHealth / 2 && damage > lastDamage,
+            "guard handoff did not start with native combat damage crossing the distress threshold");
+      damageTick = tick;
+      healthBeforeDamage = lastHealth;
+      healthAfterDamage = commander.health;
+    }
+    if (guardTick && !guardRetired && g.activeKind() != 14) {
+      check(damageTick && !binding && !staged(guardSerial), "guard retained an obsolete task binding");
+      guardRetired = tick;
+    }
+    if (g.search && !retreatPending) {
+      check(guardRetired && pending() && !g.active && distressed,
+            "retreat should yield after guard retirement");
+      retreatPending = tick;
+      restore(fromRetreat, snapshot, retreatCheckpoint);
+    }
+    lastHealth = commander.health;
+    lastDamage = damage;
+  }
+  const bool success = firstPending && interactionTick > firstPending &&
+      interactionFinished > interactionTick && guardPending > interactionFinished &&
+      guardTick > guardPending && guardOrders >= guardTick && damageTick > guardOrders &&
+      guardRetired >= damageTick && retreatPending > guardRetired && retreatTick > retreatPending &&
+      firstRetreatOrder >= retreatTick && retreatOrders > firstRetreatOrder &&
+      interactionSerial < guardSerial && guardSerial < retreatSerial &&
+      guardReplayTicks == retreatOrders - guardPending &&
+      retreatReplayTicks == retreatOrders - retreatPending;
+  std::cout << "{\"success\":" << (success ? "true" : "false")
+            << ",\"interaction_pending\":" << firstPending << ",\"interaction_tick\":" << interactionTick
+            << ",\"interaction_serial\":" << interactionSerial
+            << ",\"interaction_finished\":" << interactionFinished << ",\"guard_pending\":" << guardPending
+            << ",\"guard_tick\":" << guardTick << ",\"guard_serial\":" << guardSerial
+            << ",\"guard_orders\":" << guardOrders << ",\"damage_tick\":" << damageTick
+            << ",\"health_before_damage\":" << healthBeforeDamage
+            << ",\"health_after_damage\":" << healthAfterDamage << ",\"guard_retired\":" << guardRetired
+            << ",\"retreat_pending\":" << retreatPending << ",\"retreat_tick\":" << retreatTick
+            << ",\"retreat_serial\":" << retreatSerial << ",\"first_retreat_order\":" << firstRetreatOrder
+            << ",\"retreat_orders\":" << retreatOrders
+            << ",\"guard_replay_ticks\":" << guardReplayTicks
+            << ",\"retreat_replay_ticks\":" << retreatReplayTicks << "}\n";
+  return success ? 0 : 1;
+}
 } // namespace
 int main(int argc, char **argv) try {
   if (argc == 3 && std::string(argv[2]) == "--mixed-lifecycle")
@@ -1184,6 +1384,8 @@ int main(int argc, char **argv) try {
     return mixedGuardLifecycle(argv[1], argc == 4 ? argv[3] : "");
   if ((argc == 3 || argc == 4) && std::string(argv[2]) == "--mixed-interaction")
     return mixedInteractionLifecycle(argv[1], argc == 4 ? argv[3] : "");
+  if (argc >= 3 && argc <= 5 && std::string(argv[2]) == "--mixed-general")
+    return mixedGeneralBankLifecycle(argv[1], argc >= 4 ? argv[3] : "", argc == 5 ? argv[4] : "");
   if (argc != 3) throw std::runtime_error("INSTALL NEW_OUTPUT");
   const std::filesystem::path output = argv[2];
   if (!std::filesystem::create_directories(output)) throw std::runtime_error("output exists");

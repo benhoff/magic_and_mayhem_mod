@@ -744,6 +744,36 @@ effects, and live PE32 replacement remain open.
 [Headless proof](native-mixed-interaction-20261210.json) ·
 [Checkpoint fields](../formats/native-wizard-continuation.md#scripted-coordinate-interaction-in-cmd1v29)
 
+### Interaction, guard and retreat on one general evaluator bank
+
+`run-combined-general-planner` gives one source all three slots in the
+recovered general queue. A healthy commander admits the primary kind 5
+visit and permits kind 14 when it finishes without a candidate. A
+distressed commander admits kind 12. The same source and recipient carry
+the coordinate record and both defence models. Every task still receives
+its own serial and lifetime from the shared driver.
+
+In the seed 19 32×32 encounter, kind 5 serial 1 completes and retires
+at tick 172. Kind 14 yields at tick 212, installs serial 9 at tick 214
+and issues the ally's guard order at tick 217. The fixture starts the
+commander at 415 of 700 health. Ordinary combat lowers health from 365
+to 337 at tick 342, crossing the distress threshold with regional
+danger already present. The guard retires at tick 343.
+
+The kind 12 probe is pending at tick 378. It installs serial 16 and
+issues the scout's retreat order at tick 441. The commander is stunned
+and refuses movement until tick 460, when both group members have the
+same accepted retreat destination. CMD1v30 checkpoints at ticks 212 and
+378 reproduce every subsequent World snapshot through tick 460. Both
+public CLI resumes also match the uninterrupted final snapshot.
+
+The fixture exercises one wizard-led source with an authored coordinate
+record and starting injury. Campaign script loading, observation-led
+guard formations, and live PE32 replacement remain open.
+
+[Headless proof](native-general-bank-20261210.json) ·
+[Checkpoint fields](../formats/native-wizard-continuation.md#general-evaluator-bank-in-cmd1v30)
+
 ### Controlled live handoff of the saved Griffin proposal
 
 The retained Griffin campaign ran for 740 advancing updates with normal

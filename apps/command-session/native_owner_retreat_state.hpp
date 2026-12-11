@@ -34,6 +34,11 @@ struct NativeInteraction {
   std::optional<reconstruction::combat::CampaignInteractionTask> task;
 };
 
+struct NativeGeneralBank {
+  reconstruction::combat::BrainInferenceModel guardModel;
+  unsigned activeKind = 0;
+};
+
 struct NativeOwnerDefence {
   unsigned root = 0, wizard = 0, recipient = 0;
   reconstruction::combat::BrainInferenceModel model;
@@ -43,7 +48,13 @@ struct NativeOwnerDefence {
   std::optional<NativeGuardSearch> guardSearch;
   unsigned completedInteractionVisits = 0;
   std::optional<NativeInteraction> interaction;
+  std::optional<NativeGeneralBank> bank;
 
   bool guarding() const { return model.key == 14; }
+  unsigned activeKind() const {
+    if (!active)
+      return 0;
+    return bank ? bank->activeKind : interaction ? 5u : model.key;
+  }
 };
 } // namespace mnm::command_session

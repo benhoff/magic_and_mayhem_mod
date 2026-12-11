@@ -40629,3 +40629,29 @@ export's processed-command count can already include a following World import.
 All three launches returned their resident Worlds and retired normally.
 The comparison covers one stationary body in one advancing scene.
 [Evidence](world-redcap-rendered-comparison-m1-20261210.json)
+
+### 2026-12-10. Native general queue hands one source from interaction to guard to retreat
+
+One opt-in native general evaluator bank now keeps all three slots on
+one count driver. A scripted kind 5 interaction completes at tick 172
+and retires serial 1. The healthy commander admits kind 14, which yields
+at tick 212, installs serial 9 at tick 214 and delivers the guard order
+at tick 217. Combat damage crosses the commander's distress threshold at
+tick 342. The guard binding retires at tick 343.
+
+Kind 12 yields at tick 378 and installs serial 16 at tick 441. The
+scout's retreat order is accepted at installation. The stunned commander
+accepts the same retreat destination at tick 460. The command counter
+reflects accepted orders. CMD1v30 restores both pending probes through
+tick 460 with byte-identical World snapshots. The public CLI resumes
+match the uninterrupted result.
+
+The headless fixture starts with an authored coordinate record and a
+commander above half health. Native combat supplies the threshold-crossing
+damage. Campaign script loading, observation-led guard formations, and
+live PE32 replacement remain open.
+
+[Earlier run stopped by the temporary quota](native-general-bank-quota-20261210.json).
+
+[Executable proof and checkpoints](native-general-bank-20261210.json) ·
+[Planner integration](owner-task6-composed-loop.md#interaction-guard-and-retreat-on-one-general-evaluator-bank)

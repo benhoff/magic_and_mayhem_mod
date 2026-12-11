@@ -161,6 +161,19 @@ def main():
             <= interaction['order_tick'] < interaction['completion_tick'] <= interaction['clear_tick']
             < interaction['final_tick'] and interaction['serial'] == 1
             and interaction['resumed_ticks'] == interaction['final_tick'] - interaction['pending_tick'])
+        bank_guard_checkpoint = out / 'bank-guard-pending.snapshot'
+        bank_retreat_checkpoint = out / 'bank-retreat-pending.snapshot'
+        bank = json.loads(run('mixed_general_bank', build / 'native-wizard-encounter-test', install,
+                              '--mixed-general', bank_guard_checkpoint, bank_retreat_checkpoint))
+        report['mixed_general_bank'] = bank
+        report['general_bank_handoffs'] = (
+            bank['success'] and bank['interaction_finished'] < bank['guard_pending'] < bank['guard_tick']
+            <= bank['guard_orders'] < bank['damage_tick'] <= bank['guard_retired']
+            < bank['retreat_pending'] < bank['retreat_tick'] <= bank['first_retreat_order']
+            < bank['retreat_orders']
+            and bank['interaction_serial'] < bank['guard_serial'] < bank['retreat_serial']
+            and bank['guard_replay_ticks'] == bank['retreat_orders'] - bank['guard_pending']
+            and bank['retreat_replay_ticks'] == bank['retreat_orders'] - bank['retreat_pending'])
         report['birth_to_kind6_movement'] = (
             lifecycle['success'] and lifecycle['v21_restore']
             and lifecycle['summon_serial'] != lifecycle['summoned_kind6_serial']
@@ -259,6 +272,27 @@ def main():
             and full['actors'][1]['position'] == interaction['target']
             and full['owner_planner']['shared_scheduler'] and full == restored
             and interaction_resumed.read_bytes() == interaction_full.read_bytes())
+        bank_start = (cli, 'run-combined-general-planner', install, 0, 0, 32, 32, 19)
+        bank_full = out / 'bank-continuous.snapshot'
+        full = json.loads(run('general_bank_cli_continuous', *bank_start,
+                              bank['retreat_orders'], bank_full))
+        report['general_bank_cli_equals_resumed'] = (
+            full['general'] == dict(pending=False, installations=3, orders=4,
+                                    active_serial=bank['retreat_serial'], active_kind=12, completed=True)
+            and full['owner_planner']['shared_scheduler'])
+        for kind, checkpoint, replay_ticks, orders in (
+            ('guard', bank_guard_checkpoint, bank['guard_replay_ticks'], 1),
+            ('retreat', bank_retreat_checkpoint, bank['retreat_replay_ticks'], 2),
+        ):
+            start = json.loads(run(f'general_bank_cli_{kind}_pending', cli, 'resume', checkpoint, 0,
+                                   out / f'bank-{kind}-zero.snapshot'))
+            resumed = out / f'bank-{kind}-resumed.snapshot'
+            restored = json.loads(run(f'general_bank_cli_{kind}_resumed', cli, 'resume',
+                                      checkpoint, replay_ticks, resumed))
+            report['general_bank_cli_equals_resumed'] &= (
+                start['general'] == dict(pending=True, installations=orders, orders=orders,
+                                         active_serial=0, active_kind=0, completed=True)
+                and full == restored and resumed.read_bytes() == bank_full.read_bytes())
         report['original_unchanged'] = run('original_after', original, 'verify') == before
         report['sources_stable'] = fingerprints(sources) == sources
         report['success'] = all(report[key] for key in ('continuous_equals_resumed', 'birth_to_kind6_movement',
@@ -267,6 +301,7 @@ def main():
             'retreat_to_order', 'retreat_cli_equals_resumed',
             'guard_to_order', 'guard_cli_equals_resumed',
             'interaction_to_completion', 'interaction_cli_equals_resumed',
+            'general_bank_handoffs', 'general_bank_cli_equals_resumed',
             'ordinary_task_and_spell_delivery', 'original_unchanged', 'sources_stable'))
         if report['success']:
             report['claims'] = declaration['claims']
@@ -275,7 +310,8 @@ def main():
                              build / 'native-owner-skirmish-test', halfway, group_checkpoint,
                              automatic_halfway, automatic_pending, split_pending,
                              retreat_pending, retreat_checkpoint, guard_pending, guard_checkpoint,
-                             interaction_pending, interaction_checkpoint):
+                             interaction_pending, interaction_checkpoint,
+                             bank_guard_checkpoint, bank_retreat_checkpoint):
                 record = args.report.with_name(args.report.stem + '-' + artifact.stem + '.bin')
                 payload = artifact.read_bytes()
                 report['artifacts'][artifact.name] = dict(
