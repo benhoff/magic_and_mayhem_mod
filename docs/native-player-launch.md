@@ -201,6 +201,7 @@ pose and lighting to write the body instruction before the original argument
 block. The game records draw history at its original call and continues with
 the remaining draws, sorting, visibility, and picking.
 [Body scope and ownership](../apps/scene-session/README.md#redcap-bodies).
+[Rendered Forest comparison](../research/runtime/coverage-ledger.md#redcap-cutover-in-a-complete-rendered-forest-world-2026-12-10).
 
 `MNM_NATIVE_ROUTE_CATALOG=1 MNM_ORDINARY_ROUTE=auto ./run-native.sh` opts an eligible Move
 into referencing the acknowledged terrain catalog. Each compact request

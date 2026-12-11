@@ -40604,3 +40604,28 @@ with one exact row shared across starts. The paired full mixed queues differed.
 The pixel comparison from the earlier checkpoint exercised fallback only.
 There is no timing or default qualification from these captures.
 [Evidence](world-redcap-prepack-m1-20261210.json)
+
+### Redcap cutover in a complete rendered Forest World, 2026-12-10
+
+`NP.world-ordinary-body-rendered-comparison` uses two independent original
+PE32 body controls and one opt-in pre-pack launch on private Apple M1 OpenGL.
+Each loaded the same original checkpoint. The fixture held the Redcap at its
+existing cell and pinned displayed SPR frame 214 for drawing. All arms used
+view zero, the same verified pointer and original inputs, and fixed particle
+time seeds. The selected tick was 7. An earlier tick-55 probe showed that the
+target Redcap had already left the live body queue by then.
+
+The witness bound the body counter and visible row at insertion ordinal 197 to
+resident World 7 by generation and nonce. The candidate counter advanced from
+5 to 6 during that traversal. Both controls remained at zero. All 1,470
+normalized rows matched at insertion, after sorting and at consumer entry.
+One actor–terrain depth tie, original visibility output, ground pick and
+terrain flags matched. There was no picked creature at that cursor position.
+
+The 800×600 resident GPU World and the 1100×781 displayed World and HUD
+matched bit for bit across all three arms. The display comparison joins the
+actual PRESENT command and completed GPU swap through the frame lease. The
+export's processed-command count can already include a following World import.
+All three launches returned their resident Worlds and retired normally.
+The comparison covers one stationary body in one advancing scene.
+[Evidence](world-redcap-rendered-comparison-m1-20261210.json)

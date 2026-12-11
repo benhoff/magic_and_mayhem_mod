@@ -216742,6 +216742,55 @@
         "tools/run-native-game.py",
         "tools/verify-redcap-body-shadow.py"
       ]
+    },
+    {
+      "id": "NP.world-ordinary-body-rendered-comparison",
+      "title": "End-to-end Forest ordinary Redcap body comparison",
+      "kind": "native_policy",
+      "subsystem": "native_rendering",
+      "confidence": "high_within_scope",
+      "scope": "Two independent PE32 body controls and one pre-pack ordinary body trial from one Forest checkpoint. Pin view zero, pointer, displayed frame 214 and particle timing inputs. Bind the pre-pack counter delta and visible body row to the same resident World by generation and nonce. Compare the complete mixed queues, picks, World pixels and actual presented HUD composition at tick 7.",
+      "documents": [
+        "docs/native-player-launch.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "original": [],
+      "implementation": [
+        "runtime/terrain-handoff/redcap_body_shadow.h",
+        "runtime/terrain-handoff/world_snapshot.h",
+        "tools/live_terrain_handoff.py",
+        "protocols/include/mnm/ordinary_body_cache_v3.h"
+      ],
+      "tests": [
+        "tests/live-terrain-edit-driver.c",
+        "tests/test-native-terrain-default.py"
+      ],
+      "validation_dependencies": [
+        "apps/qt-shell/gl_viewport.cpp",
+        "apps/qt-shell/native_render_worker.cpp",
+        "apps/qt-shell/resident_world_session.cpp",
+        "renderer/command_consumer.cpp",
+        "runtime/scene/world_continuous.c",
+        "runtime/terrain-handoff/world_early_append.h",
+        "runtime/terrain-handoff/world_queue_shadow.h",
+        "tools/prepare-menu-observer.py",
+        "tools/run-native-game.py"
+      ],
+      "evidence": [
+        "WORLD-ACTOR.forest-redcap-rendered-comparison-20261210"
+      ],
+      "remaining_gaps": [
+        "One stationary width-one Redcap and one selected World per arm, with a pinned displayed frame. The ground pick matches and all three arms report no picked creature at this cursor position.",
+        "No default change or timing comparison. Multiple bodies, moving creatures, other families, views and maps need their own admission and proof.",
+        "The scene witness observes existing No-CD mappings RS.world-cell-creature-production, RS.world-cell-queue-publication, RS.world-queue-sort and RE.world-ground-picking. Pixel evidence uses the existing independent native import and OpenGL presentation."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -216753,14 +216802,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-af88e58780d988c795c8994f837f5f739a5169b6703c6465d5912eee4fdb89a8.json",
-    "sha256": "af88e58780d988c795c8994f837f5f739a5169b6703c6465d5912eee4fdb89a8"
+    "path": "research/runtime/coverage/evidence-dependencies-4ab7ef501baf73b184c5c0330beb1871954b09c8728d99919bf172bd0a9cb6e1.json",
+    "sha256": "4ab7ef501baf73b184c5c0330beb1871954b09c8728d99919bf172bd0a9cb6e1"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-7dd0712c4871a0334e8172b4093fcebdf12c9df1184c551a4952040293d969c1.json",
-    "sha256": "7dd0712c4871a0334e8172b4093fcebdf12c9df1184c551a4952040293d969c1"
+    "path": "research/runtime/coverage/source-index-5936853ab56576a31cc85bd43b86cd7268cdf9a58fa17ab42e6410c060ab9bac.json",
+    "sha256": "5936853ab56576a31cc85bd43b86cd7268cdf9a58fa17ab42e6410c060ab9bac"
   },
   "dispatch_tables": [
     {
@@ -516141,6 +516190,41 @@
       "scope": "Opt-in, at most one admitted stationary one-cell Redcap body in each view-zero Forest World traversal. A checked 0x4fa55f splice runs after game draw history and inserts from the current pose, committed lighting and visit ordering bias with the V3 host catalog. Original code resumes at 0x4fa622. The PE32 control uses the original argument block and appender. The paired Forest starts hold the same display frame.",
       "sha256": "f21831e43049dd42fe82049c8f52b002d96e13e2af2dcf901b9d6276cdebd55f",
       "sources_pointer": "/sources"
+    },
+    {
+      "id": "WORLD-ACTOR.forest-redcap-rendered-comparison-20261210",
+      "kind": "live_observation",
+      "record": "research/runtime/world-redcap-rendered-comparison-m1-20261210.json",
+      "scope": "Two independent PE32 body controls and one pre-pack ordinary body trial from one Forest checkpoint. Pin view zero, pointer, displayed frame 214 and particle timing inputs. Bind the pre-pack counter delta and visible body row to the same resident World by generation and nonce. Compare the complete mixed queues, picks, World pixels and actual presented HUD composition at tick 7.",
+      "sha256": "c836fe9f98758039d20cf5ab5a23ec3acde07dc9e388117f98077bca81a63149",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/arms/2/redcap/early_in_selected_world",
+          "equals": 1
+        },
+        {
+          "pointer": "/comparison/compare/1/world_pixels",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/compare/1/composed_pixels",
+          "equals": true
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -550661,6 +550745,21 @@
         "tests/test-live-terrain-session.py",
         "tests/test-native-player-launcher.py",
         "tests/test-ordinary-body-catalog.py"
+      ]
+    },
+    {
+      "id": "SCENE.forest-redcap-rendered-comparison-20261210",
+      "scope": "Two independent PE32 body controls and one pre-pack ordinary body trial from one Forest checkpoint. Pin view zero, pointer, displayed frame 214 and particle timing inputs. Bind the pre-pack counter delta and visible body row to the same resident World by generation and nonce. Compare the complete mixed queues, picks, World pixels and actual presented HUD composition at tick 7.",
+      "level": "live_observation",
+      "behaviors": [
+        "NP.world-ordinary-body-rendered-comparison"
+      ],
+      "evidence": [
+        "WORLD-ACTOR.forest-redcap-rendered-comparison-20261210"
+      ],
+      "tests": [
+        "tests/live-terrain-edit-driver.c",
+        "tests/test-native-terrain-default.py"
       ]
     }
   ],
