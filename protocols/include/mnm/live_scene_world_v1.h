@@ -12,6 +12,9 @@
 #define MNM_LSW_CREATURE_VERSION 3u
 #define MNM_LSW_TERRAIN_DELTA_VERSION 4u
 #define MNM_LSW_CREATURE_DELTA_VERSION 5u
+#define MNM_LSW_SHADOW_VERSION 6u
+#define MNM_LSW_SHADOW "MNM_LIVE_SCENE_SHADOW"
+#define MNM_LSW_COMPARE_FRAMES "MNM_LIVE_SCENE_COMPARE_FRAMES"
 #define MNM_LSW_CREATURE_BATCH "MNM_LIVE_SCENE_CREATURE_BATCH"
 #define MNM_LSW_TERRAIN_BATCH "MNM_LIVE_SCENE_TERRAIN_BATCH"
 /* Version 2 references committed terrain only. The record ends at the
@@ -92,8 +95,22 @@ enum {
 
 #define MNM_LSW_MAX_EDITS 16384u
 #define MNM_LSW_EDIT_BYTES 12u /* ordinal, definition, flags8 | flags10 << 16 */
+/* The shadow version appends a consumer-entry witness after the v1 snapshot.
+ * The scene planner receives only the v1 inputs. Witness values are signed
+ * DWORDs except for the count. Queue rows contain depth, anchor X/Y and kind. */
+#define MNM_LSW_SHADOW_HEADER 28u
+#define MNM_LSW_SHADOW_ROW 16u
+#define MNM_LSW_SHADOW_ROWS 12000u
+#define MNM_LSW_SHADOW_FRAMES 32u
+enum {
+    MNM_LSW_SHADOW_COUNT, MNM_LSW_SHADOW_MOUSE_X, MNM_LSW_SHADOW_MOUSE_Y,
+    MNM_LSW_SHADOW_PICK_X, MNM_LSW_SHADOW_PICK_Y, MNM_LSW_SHADOW_PICK_Z,
+    MNM_LSW_SHADOW_PICK_DEPTH
+};
 #define MNM_LSW_BYTES (MNM_LSW_HEADER + MNM_LSW_MAX_ENTITIES * MNM_LSW_ENTITY_BYTES + \
                        MNM_LSW_MAX_EDITS * MNM_LSW_EDIT_BYTES)
+#define MNM_LSW_SHADOW_BYTES (MNM_LSW_BYTES + MNM_LSW_SHADOW_HEADER + \
+                              MNM_LSW_SHADOW_ROWS * MNM_LSW_SHADOW_ROW)
 
 static inline unsigned mnm_lsw_frame_hash(const unsigned char* data, unsigned size) {
     unsigned hash=2166136261u;

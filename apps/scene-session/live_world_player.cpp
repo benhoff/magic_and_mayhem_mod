@@ -13,6 +13,67 @@ template<class T,class E> T decoded(std::variant<T,E> result) {
 bool sameViewport(reconstruction::TerrainViewport a,reconstruction::TerrainViewport b) {
     return a.left==b.left && a.top==b.top && a.right==b.right && a.bottom==b.bottom;
 }
+
+LiveSceneQueueComparison compareQueue(const SceneSession& scene,const SceneFramePlan& plan,
+        const LiveSceneQueueWitness& reference) {
+    LiveSceneQueueComparison result;
+    result.plannedRows=plan.queue.size();
+    result.referenceRows=reference.rows.size();
+    using Row=LiveSceneQueueWitness::Row;
+    for (std::size_t i=0;i<std::max(result.plannedRows,result.referenceRows);++i) {
+        std::optional<Row> candidate, original;
+        if (i<result.plannedRows) {
+            const auto& entry=plan.queue[i];
+            candidate=Row{entry.key,entry.kind==9?0:entry.draw.anchorX,
+                entry.kind==9?0:entry.draw.anchorY,entry.kind};
+            result.plannedHidden+=!entry.draw.visible;
+            result.terrainRows+=entry.cell.has_value();
+            result.creatureRows+=entry.actor && entry.actor->family==game::Family::creature;
+            result.effectRows+=entry.actor && entry.actor->family==game::Family::missileEffect;
+        }
+        bool tied=false;
+        if (i<result.referenceRows) {
+            original=reference.rows[i];
+            result.referenceHidden+=(*original)[3]==-2;
+            const auto depth=(*original)[0];
+            const bool precedingTie=i && reference.rows[i-1][0]==depth;
+            tied=precedingTie || (i+1<result.referenceRows && reference.rows[i+1][0]==depth);
+            result.referenceTies+=precedingTie;
+        }
+        if (candidate==original) continue;
+        ++result.differingRows;
+        result.differingTieRows+=tied;
+        if (!result.firstDifference) {
+            result.firstDifference=i;
+            result.plannedRow=candidate;
+            result.referenceRow=original;
+        }
+    }
+    const auto pick=scene.pickGround(plan,reference.mouseX,reference.mouseY);
+    result.plannedGround=pick.ground
+        ? game::Point{int(pick.ground->column),int(pick.ground->row),int(pick.ground->layer)}
+        : game::Point{-1,-1,-1};
+    result.referenceGround=reference.ground;
+    result.plannedDepth=pick.terrainDepth;
+    result.referenceDepth=reference.groundDepth;
+    result.groundMatches=result.plannedDepth==result.referenceDepth &&
+        (pick.ground ? result.plannedGround==result.referenceGround : result.referenceGround.x==-1);
+    return result;
+}
+
+void comparePixels(LiveSceneComparison& sample,const render::Image& candidate,
+        const render::Image& reference,reconstruction::TerrainViewport viewport) {
+    if (candidate.width!=reference.width || candidate.height!=reference.height ||
+        candidate.pixels.size()!=reference.pixels.size())
+        throw std::invalid_argument("Live scene reference image extent");
+    for (int y=viewport.top;y<viewport.bottom;++y) {
+        const auto offset=std::size_t(y)*reference.width;
+        for (int x=viewport.left;x<viewport.right;++x) {
+            ++sample.pixels;
+            sample.different+=candidate.pixels[offset+x]!=reference.pixels[offset+x];
+        }
+    }
+}
 } // namespace
 
 const char* liveSceneRefusalName(LiveSceneRefusalReason reason) {
@@ -238,13 +299,16 @@ std::pair<const std::uint8_t*,std::size_t> LiveSceneWorldPlayer::terrainFrame(st
 }
 
 render::GpuFrame LiveSceneWorldPlayer::draw(const LiveSceneWorldInput& input,render::SurfaceId legacy,
-        LiveScenePixelComparison* comparison) {
+        LiveSceneComparison* comparison) {
     const auto [width,height]=input.surface;
     if (!legacy || gl_.dimensions(legacy)!=QSize(width,height))
         throw std::invalid_argument("Live scene completed World destination");
     const auto& v=input.viewport;
     const bool partial=v.left!=0 || v.top!=0 || v.right!=width || v.bottom!=height;
     const auto plan=prepare(input);
+    LiveSceneComparison sample;
+    if (comparison && input.reference)
+        sample.queue=compareQueue(*scene_,plan,*input.reference);
     if (partial && !candidate_) {
         candidate_=gl_.allocate(width,height,{16,{0xf800,0x07e0,0x001f}});
         combined_=gl_.allocate(width,height,{16,{0xf800,0x07e0,0x001f}});
@@ -252,17 +316,8 @@ render::GpuFrame LiveSceneWorldPlayer::draw(const LiveSceneWorldInput& input,ren
     scene_->render(plan);
 
     if (comparison) {
-        const auto scenePixels=scene_->read();
-        const auto reference=gl_.read(legacy);
-        LiveScenePixelComparison sample;
-        for (int y=v.top;y<v.bottom;++y) {
-            const auto offset=std::size_t(y)*width;
-            for (int x=v.left;x<v.right;++x) {
-                ++sample.pixels;
-                sample.different+=scenePixels.pixels[offset+x]!=reference.pixels[offset+x];
-            }
-        }
-        *comparison=sample;
+        comparePixels(sample,scene_->read(),gl_.read(legacy),v);
+        *comparison=std::move(sample);
     }
 
     auto result=scene_->presentGpu();
@@ -279,6 +334,20 @@ render::GpuFrame LiveSceneWorldPlayer::draw(const LiveSceneWorldInput& input,ren
     tick_=input.tick;
     return result;
 }
+
+LiveSceneComparison LiveSceneWorldPlayer::compare(const LiveSceneWorldInput& input,
+        const render::Image& reference) {
+    const auto plan=prepare(input);
+    LiveSceneComparison sample;
+    if (input.reference) sample.queue=compareQueue(*scene_,plan,*input.reference);
+    scene_->render(plan);
+    comparePixels(sample,scene_->read(),reference,input.viewport);
+    epoch_=plan.epoch;
+    world_=input.world;
+    tick_=input.tick;
+    return sample;
+}
+
 void LiveSceneWorldPlayer::retire() {
     scene_.reset();
     if (candidate_) gl_.destroy(std::exchange(candidate_,0));

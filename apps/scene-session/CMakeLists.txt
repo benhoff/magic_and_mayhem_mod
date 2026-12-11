@@ -55,6 +55,7 @@ target_link_libraries(mnm-live-scene-world PUBLIC mnm-scene-session mnm-sprite-q
 target_compile_options(mnm-live-scene-world PRIVATE -Wall -Wextra -Werror -pedantic)
 target_include_directories(mnm-scene-session PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(mnm-scene-session PUBLIC mnm-scene-sources mnm-scene-entity-map mnm-scene-entity-lighting mnm-scene-palette mnm-effect-lighting-loader mnm-persistence-loader mnm-map-loader mnm-mps-loader)
+target_link_libraries(mnm-scene-session PRIVATE mnm-ground-picking)
 target_compile_options(mnm-scene-session PRIVATE -Wall -Wextra -Werror -pedantic)
 add_executable(native-scene-session main.cpp)
 target_link_libraries(native-scene-session PRIVATE mnm-scene-session mnm-combat)

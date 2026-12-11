@@ -19,6 +19,14 @@ struct LiveSceneEntity {
     LiveSceneDisplay display;
 };
 
+struct LiveSceneQueueWitness {
+    using Row=std::array<int,4>;
+    std::vector<Row> rows;
+    int mouseX, mouseY;
+    game::Point ground;
+    int groundDepth;
+};
+
 struct LiveSceneWorldInput {
     std::uint64_t world;
     bool committedTerrainOnly=false, creaturePublication=false, terrainDeltaPublication=false;
@@ -41,11 +49,12 @@ struct LiveSceneWorldInput {
     ScenePublishedLight light;
     struct Edit {std::uint32_t cell, definition, flags;};
     std::vector<Edit> edits;
+    std::optional<LiveSceneQueueWitness> reference;
 };
 
 class LiveSceneWorldSource {
 public:
-    LiveSceneWorldSource(const std::string& path,std::uint64_t session);
+    LiveSceneWorldSource(const std::string& path,std::uint64_t session,bool shadow=false);
     ~LiveSceneWorldSource();
     // The V5 source owner takes this lease before acknowledging the World.
     std::shared_ptr<const LiveSceneWorldInput> capture(std::uint64_t world);

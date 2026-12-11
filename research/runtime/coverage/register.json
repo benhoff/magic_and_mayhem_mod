@@ -216742,6 +216742,68 @@
         "tools/run-native-game.py",
         "tools/verify-redcap-body-shadow.py"
       ]
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "apps/scene-session/README.md",
+        "research/formats/live-scene-world-v1.md",
+        "research/runtime/coverage-ledger.md",
+        "research/runtime/terrain-traversal-rotations.md",
+        "research/runtime/ray-z-recovery-20261109.md",
+        "research/runtime/sprite-queue-order.md"
+      ],
+      "evidence": [
+        "LSW6.forest-state-controls-20261210-scope-review",
+        "LSW6.forest-state-m1-20261210-scope-review"
+      ],
+      "id": "NR.live-scene-state-shadow",
+      "implementation": [
+        "apps/qt-shell/resident_live_scene.cpp",
+        "apps/scene-session/CMakeLists.txt",
+        "apps/scene-session/live_world_player.cpp",
+        "apps/scene-session/live_world_player.hpp",
+        "apps/scene-session/live_world_source.cpp",
+        "apps/scene-session/live_world_source.hpp",
+        "apps/scene-session/session.cpp",
+        "apps/scene-session/session.hpp",
+        "apps/world-scene/CMakeLists.txt",
+        "protocols/include/mnm/live_scene_world_v1.h",
+        "reconstruction/rendering/CMakeLists.txt",
+        "reconstruction/rendering/ground-picking/CMakeLists.txt",
+        "runtime/scene/live_scene_world.h",
+        "apps/qt-shell/resident_live_scene.hpp",
+        "apps/qt-shell/resident_world_session.cpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "The witness compares row tuples, not source identity within an identical tuple, or the ground winning insertion slot.",
+        "Actor picks, original gameplay writes, full-scene pixel parity and native draw-list cutover remain pending.",
+        "The eight live samples agreed on ground XYZ/depth, diverged in queue rows and pixels and showed zero hidden rows. The original owner stopped before normal Quit.",
+        "Independent camera pan and old-plan rejection are covered by the authored control. Live camera pan and longer shadow runs remain open."
+      ],
+      "scope": "Opt-in view-zero SceneSession shadow comparison using the full pre-traversal game snapshot and copied resident ground/queue witness. Compare depth, anchors and kind at the same consumer ordinal, hidden counts, equal-depth neighbors, ground XYZ and depth, and same-generation RGB565 viewport pixels. The ordinary resident image stays authoritative. The candidate uses an independent OpenGL context and resource budget.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "live_observation",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "native_rendering",
+      "tests": [
+        "tests/live-scene-world-test.cpp"
+      ],
+      "title": "Mixed World scene comparison from an owned game snapshot",
+      "validation_dependencies": [
+        "apps/qt-shell/campaign_storage_test.cpp",
+        "apps/scene-session/profiles/forest-quick-battle.json",
+        "reconstruction/rendering/ground_picking.cpp",
+        "runtime/terrain-handoff/live_scene_world.h",
+        "runtime/scene/canvas_producers.c",
+        "tools/build-scene-observer.py"
+      ]
     }
   ],
   "builds": [
@@ -216753,14 +216815,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-af88e58780d988c795c8994f837f5f739a5169b6703c6465d5912eee4fdb89a8.json",
-    "sha256": "af88e58780d988c795c8994f837f5f739a5169b6703c6465d5912eee4fdb89a8"
+    "path": "research/runtime/coverage/evidence-dependencies-845351a38034d140d683ce18afdd74ebacff4f1765a72e50c1c46d4306f9fa5f.json",
+    "sha256": "845351a38034d140d683ce18afdd74ebacff4f1765a72e50c1c46d4306f9fa5f"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-7dd0712c4871a0334e8172b4093fcebdf12c9df1184c551a4952040293d969c1.json",
-    "sha256": "7dd0712c4871a0334e8172b4093fcebdf12c9df1184c551a4952040293d969c1"
+    "path": "research/runtime/coverage/source-index-8453d645d78e928c02309a5afffd0d14041ae22eabc31c95de2796e88221102d.json",
+    "sha256": "8453d645d78e928c02309a5afffd0d14041ae22eabc31c95de2796e88221102d"
   },
   "dispatch_tables": [
     {
@@ -516141,6 +516203,88 @@
       "scope": "Opt-in, at most one admitted stationary one-cell Redcap body in each view-zero Forest World traversal. A checked 0x4fa55f splice runs after game draw history and inserts from the current pose, committed lighting and visit ordering bias with the V3 host catalog. Original code resumes at 0x4fa622. The PE32 control uses the original argument block and appender. The paired Forest starts hold the same display frame.",
       "sha256": "f21831e43049dd42fe82049c8f52b002d96e13e2af2dcf901b9d6276cdebd55f",
       "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": false,
+          "pointer": "/original_game_executed"
+        },
+        {
+          "equals": true,
+          "pointer": "/source_stable"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "LSW6.forest-state-controls-20261210-scope-review",
+      "kind": "native_integration",
+      "record": "research/runtime/forest-scene-state-shadow-controls-isolated-20261210-scope-review.json",
+      "scope": "Authored terrain, creature and effect snapshot, version 6 witness, frozen-snapshot ground picking and isolated renderer budget on private Apple M1 OpenGL.",
+      "sha256": "0091e0d82c11f8c5f9e45d1762ef2f36f7a6b5a1f487c3a9bccec11adf0b77bb",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_game_executed"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_unchanged"
+        },
+        {
+          "equals": true,
+          "pointer": "/source_stable"
+        },
+        {
+          "equals": false,
+          "pointer": "/normal_quit"
+        },
+        {
+          "equals": false,
+          "pointer": "/live_replacement"
+        },
+        {
+          "equals": 8,
+          "pointer": "/summary/compared"
+        },
+        {
+          "equals": 8,
+          "pointer": "/summary/ground_matches"
+        },
+        {
+          "equals": 4,
+          "pointer": "/summary/with_terrain_creature_effect"
+        },
+        {
+          "equals": 8,
+          "pointer": "/summary/captured_raw_witnesses"
+        },
+        {
+          "equals": 0,
+          "pointer": "/summary/complete_row_matches"
+        },
+        {
+          "equals": 0,
+          "pointer": "/summary/pixel_matches"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "LSW6.forest-state-m1-20261210-scope-review",
+      "kind": "live_observation",
+      "record": "research/runtime/forest-scene-state-shadow-m1-20261210-scope-review.json",
+      "scope": "Eight same-World shadow samples on private Apple M1 OpenGL from a restored Forest checkpoint. Ground XYZ and depth matched; mixed queues and pixels differed in every sample. The run stopped before normal Quit.",
+      "sha256": "f8311972c35fa526fea59a3974455b2e6d168791e29e233797bec417ab180e6e",
+      "sources_pointer": "/sources"
     }
   ],
   "evidence_applicability": [
@@ -550661,6 +550805,34 @@
         "tests/test-live-terrain-session.py",
         "tests/test-native-player-launcher.py",
         "tests/test-ordinary-body-catalog.py"
+      ]
+    },
+    {
+      "behaviors": [
+        "NR.live-scene-state-shadow"
+      ],
+      "evidence": [
+        "LSW6.forest-state-controls-20261210-scope-review"
+      ],
+      "id": "SCENE.forest-state-controls-20261210",
+      "level": "headless",
+      "scope": "Authored mixed terrain, creature and effect snapshot, rejected malformed witness, queue and ground comparison, and same-tick frozen snapshot camera recomposition with an invalidated old plan. Independent candidate RGB565 readback allocates no resident surfaces.",
+      "tests": [
+        "tests/live-scene-world-test.cpp"
+      ]
+    },
+    {
+      "behaviors": [
+        "NR.live-scene-state-shadow"
+      ],
+      "evidence": [
+        "LSW6.forest-state-m1-20261210-scope-review"
+      ],
+      "id": "SCENE.forest-state-shadow-20261210",
+      "level": "live_observation",
+      "scope": "Restored Celtic Forest under the original No-CD owner with independent resident rendering on private Apple M1 OpenGL. Compare the opt-in candidate against the matching original queue, original ground result and ordinary resident World pixels.",
+      "tests": [
+        "tests/live-scene-world-test.cpp"
       ]
     }
   ],

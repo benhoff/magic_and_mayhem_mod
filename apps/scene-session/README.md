@@ -968,6 +968,28 @@ terrain and creature pilots validate parts of the plan against PE32's
 existing output and keep the original assembly on the live route. The
 `full` setting selects the rich terrain capture used as a comparison control.
 
+For a bounded comparison of the mixed scene produced from the game snapshot,
+load a Celtic Forest save through the independent resident player:
+
+```sh
+MNM_LIVE_SCENE_MANIFEST="$PWD/apps/scene-session/profiles/forest-quick-battle.json" \
+MNM_LIVE_SCENE_SHADOW=1 MNM_LIVE_SCENE_COMPARE_FRAMES=6 \
+./run-native.sh --world-delivery independent
+```
+
+Leave the separate terrain and creature batch settings unset. The native
+candidate takes the pre-traversal camera, terrain and edits, light, and fixed
+creature and effect frames. It derives the mixed draw plan and ground pick
+from those values. The original queue is observed at consumer entry and the
+resident player presents its ordinary World image. The candidate uses a
+separate OpenGL context and surface budget. The bounded
+`live_scene.shadow.samples` report records the first differing queue
+ordinal, hidden rows, equal-depth neighbors, ground XYZ and maximum depth
+at the same pointer, and the same-generation World RGB565 pixel differences.
+The queue comparison covers depth, anchors and kind in original consumer
+order. A ground pick is an observation and performs no game write.
+See the [shadow witness contract](../../research/formats/live-scene-world-v1.md#mixed-scene-shadow-witness-version-6).
+
 The Forest baseline compares the original renderer in Wine with the native
 resident renderer and the same resident renderer with compact terrain and
 creature preparation enabled. The original-display Qt menu fixture accepts

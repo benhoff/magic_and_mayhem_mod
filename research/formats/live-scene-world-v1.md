@@ -170,3 +170,36 @@ applies the immutable delta overlay only while preparing the ordinary body
 plan for this World. Later publications carry their own delta prefix. Only validated
 resident operations use the prepared terrain. The source remains one-way
 and the resident import keeps the established HUD order.
+
+## Mixed scene shadow witness version 6
+
+`MNM_LIVE_SCENE_SHADOW=1` and a budget of 1 through 32 in
+`MNM_LIVE_SCENE_COMPARE_FRAMES` select the larger diagnostic mapping. The
+terrain owner still publishes the rich version 1 snapshot before traversal.
+At the matching original consumer entry (`0x005002a0`), the resident PE32
+adapter appends the witness and commits version 6 under the same serial and
+session/World identity. Versions 1 through 5 retain their ordinary mapping.
+The witness contains the receiver mouse coordinates, original ground XYZ
+and maximum depth, and at most 12,000 post-visibility rows. Each row is four
+signed little-endian DWORDs in order: depth, anchor X, anchor Y, kind. Kind 9
+publishes zero for both anchors because those fields have different meanings.
+Kind −2 marks a hidden row.
+
+The host derives the candidate queue and ground pick from the snapshot.
+The witness supplies the comparison only. The report records ordinal
+differences, hidden counts, adjacent original depth ties and differences
+at tied ordinals. Identical row tuples can represent different art. A
+separate OpenGL context owns the candidate's GPU allocations and readback.
+The host compares its RGB565 viewport against the
+ordinary resident output for the same World. The renderer presents the
+ordinary resident frame throughout. The native pick reads the frame plan's
+camera and accepted terrain, preserving the original ground XYZ and depth
+distinction. Actor targeting, ground submission-slot identity and
+game-side writes remain outside the witness.
+
+The witness reuses the No-CD addresses registered for
+`RE.terrain_traversal`, `RE.world-ground-picking` and `RE.sprite_queue`.
+The [view-zero traversal](../runtime/terrain-traversal-rotations.md) begins
+at `0x004f83f0`, the [ground receiver](../runtime/ray-z-recovery-20261109.md)
+runs through `0x004f8960`, and the [queue consumer](../runtime/sprite-queue-order.md)
+begins at `0x005002a0`. Those records own the original function mappings.

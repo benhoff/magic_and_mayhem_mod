@@ -9,11 +9,11 @@ add_subdirectory(../../game/navigation/tile-movement tile-movement)
 add_subdirectory(../../renderer/scenes "${CMAKE_CURRENT_BINARY_DIR}/scenes")
 add_subdirectory(../../reconstruction/rendering queue)
 add_library(mnm-live-terrain-plan STATIC live_terrain_cache.cpp live_terrain_plan.cpp live_terrain_world.cpp
-    live_terrain_assembly.cpp ../../reconstruction/rendering/ground_picking.cpp)
+    live_terrain_assembly.cpp)
 target_include_directories(mnm-live-terrain-plan BEFORE PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/../../assets")
 target_include_directories(mnm-live-terrain-plan PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}"
     PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../../protocols/include")
-target_link_libraries(mnm-live-terrain-plan PUBLIC mnm-sprite-queue mnm-terrain-catalog)
+target_link_libraries(mnm-live-terrain-plan PUBLIC mnm-ground-picking mnm-terrain-catalog)
 target_compile_options(mnm-live-terrain-plan PRIVATE -Wall -Wextra -Werror -pedantic)
 add_executable(mnm-verify-live-terrain-world ../../tools/verify-live-terrain-world.cpp terrain_raster_sources.cpp)
 target_include_directories(mnm-verify-live-terrain-world PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../../protocols/include")

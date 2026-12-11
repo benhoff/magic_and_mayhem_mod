@@ -51,11 +51,11 @@ private:
 
 void header(const assets::Bytes& bytes,std::uint64_t session,std::uint64_t world) {
     const auto* p=bytes.data();
-    require(bytes.size()>=MNM_LSW_HEADER && bytes.size()<=MNM_LSW_BYTES &&
+    require(bytes.size()>=MNM_LSW_HEADER && bytes.size()<=MNM_LSW_SHADOW_BYTES &&
         !std::memcmp(p,MNM_LSW_MAGIC,8) &&
         (word(p+8)==MNM_LSW_VERSION || word(p+8)==MNM_LSW_TERRAIN_VERSION ||
          word(p+8)==MNM_LSW_CREATURE_VERSION || word(p+8)==MNM_LSW_TERRAIN_DELTA_VERSION ||
-         word(p+8)==MNM_LSW_CREATURE_DELTA_VERSION) &&
+         word(p+8)==MNM_LSW_CREATURE_DELTA_VERSION || word(p+8)==MNM_LSW_SHADOW_VERSION) &&
         !word(p+MNM_LSW_STATUS) && word(p+MNM_LSW_BYTES_AT)==bytes.size() && word(p+MNM_LSW_BUILD_AT)==MNM_LSW_BUILD &&
         session && wide(p+MNM_LSW_SESSION)==session && world && wide(p+MNM_LSW_WORLD)==world,
         "Live scene header/World identity");
@@ -68,12 +68,15 @@ LiveSceneWorldInput decodeLiveSceneWorld(const assets::Bytes& bytes,std::uint64_
     const auto* p=bytes.data();
     const auto entities=word(p+MNM_LSW_ENTITIES), edits=word(p+MNM_LSW_EDITS);
     const auto version=word(p+8);
+    const bool shadow=version==MNM_LSW_SHADOW_VERSION;
     const bool deltas=version==MNM_LSW_TERRAIN_DELTA_VERSION || version==MNM_LSW_CREATURE_DELTA_VERSION;
     const bool creatures=version==MNM_LSW_CREATURE_VERSION || version==MNM_LSW_CREATURE_DELTA_VERSION;
     const auto rowBytes=creatures?MNM_LSW_CREATURE_BYTES:MNM_LSW_ENTITY_BYTES;
-    require(entities<=(creatures?MNM_LSW_ACTORS:MNM_LSW_MAX_ENTITIES) && edits<=MNM_LSW_MAX_EDITS &&
-        bytes.size()==MNM_LSW_HEADER+entities*rowBytes+edits*MNM_LSW_EDIT_BYTES,
+    require(entities<=(creatures?MNM_LSW_ACTORS:MNM_LSW_MAX_ENTITIES) && edits<=MNM_LSW_MAX_EDITS,
         "Live scene entity/terrain extent");
+    const auto snapshotBytes=MNM_LSW_HEADER+entities*rowBytes+edits*MNM_LSW_EDIT_BYTES;
+    require(shadow?bytes.size()>=snapshotBytes+MNM_LSW_SHADOW_HEADER:bytes.size()==snapshotBytes,
+        "Live scene snapshot extent");
     require(terrain && terrain->generation==word(p+MNM_LSW_MAP) &&
         terrain->revision==word(p+MNM_LSW_TERRAIN), "Live scene terrain identity");
     const auto& map=terrain->geometry;
@@ -84,7 +87,7 @@ LiveSceneWorldInput decodeLiveSceneWorld(const assets::Bytes& bytes,std::uint64_
     input.world=world;
     input.creaturePublication=creatures;
     input.terrainDeltaPublication=deltas;
-    input.committedTerrainOnly=version!=MNM_LSW_VERSION;
+    input.committedTerrainOnly=version!=MNM_LSW_VERSION && !shadow;
     input.wireBytes=bytes.size();
     require(!input.committedTerrainOnly ||
         ((!entities || creatures) && (!edits || deltas) && !word(p+MNM_LSW_TERRAIN_ART)),
@@ -93,6 +96,24 @@ LiveSceneWorldInput decodeLiveSceneWorld(const assets::Bytes& bytes,std::uint64_
     input.terrainFrames=word(p+MNM_LSW_TERRAIN_FRAMES);
     input.terrainArt=word(p+MNM_LSW_TERRAIN_ART);
     input.terrain=std::move(terrain);
+    if (shadow) {
+        const auto* witness=p+snapshotBytes;
+        const auto count=word(witness+4*MNM_LSW_SHADOW_COUNT);
+        require(count<=MNM_LSW_SHADOW_ROWS &&
+            bytes.size()==snapshotBytes+MNM_LSW_SHADOW_HEADER+count*MNM_LSW_SHADOW_ROW,
+            "Live scene queue witness extent");
+        const auto read=[&](unsigned field) {return signedWord(witness+4*field);};
+        LiveSceneQueueWitness reference{{},read(MNM_LSW_SHADOW_MOUSE_X),
+            read(MNM_LSW_SHADOW_MOUSE_Y),
+            {read(MNM_LSW_SHADOW_PICK_X),read(MNM_LSW_SHADOW_PICK_Y),read(MNM_LSW_SHADOW_PICK_Z)},
+            read(MNM_LSW_SHADOW_PICK_DEPTH)};
+        reference.rows.reserve(count);
+        const auto* row=witness+MNM_LSW_SHADOW_HEADER;
+        for (Word i=0;i<count;++i,row+=MNM_LSW_SHADOW_ROW)
+            reference.rows.push_back({signedWord(row),signedWord(row+4),
+                signedWord(row+8),signedWord(row+12)});
+        input.reference=std::move(reference);
+    }
     input.surface={signedWord(p+MNM_LSW_SURFACE),signedWord(p+MNM_LSW_SURFACE+4)};
     const auto* v=p+MNM_LSW_VIEWPORT;
     input.traversalViewport={signedWord(v),signedWord(v+4),signedWord(v+8),signedWord(v+12)};
@@ -199,8 +220,9 @@ LiveSceneWorldInput decodeLiveSceneWorld(const assets::Bytes& bytes,std::uint64_
 
 class LiveSceneWorldSource::Impl {
 public:
-    Impl(const std::string& path,std::uint64_t session):session(session),
-        channel(path+MNM_LSW_SUFFIX,MNM_LSW_BYTES,true), root(std::filesystem::path(path).parent_path()) {
+    Impl(const std::string& path,std::uint64_t session,bool shadow):session(session),
+        extent(shadow?MNM_LSW_SHADOW_BYTES:MNM_LSW_BYTES),
+        channel(path+MNM_LSW_SUFFIX,extent,true), root(std::filesystem::path(path).parent_path()) {
         auto* p=channel.data();
         std::memcpy(p,MNM_LSW_MAGIC,8);
         put(p+8,MNM_LSW_VERSION);
@@ -209,6 +231,7 @@ public:
         put(p+MNM_LSW_SESSION+4,Word(session>>32));
     }
     std::uint64_t session;
+    std::size_t extent;
     Mapping channel;
     std::filesystem::path root;
     std::unique_ptr<Mapping> ring;
@@ -217,8 +240,8 @@ public:
     std::shared_ptr<const LiveTerrain> terrain;
 };
 
-LiveSceneWorldSource::LiveSceneWorldSource(const std::string& path,std::uint64_t session)
-    :impl_(std::make_unique<Impl>(path,session)) {}
+LiveSceneWorldSource::LiveSceneWorldSource(const std::string& path,std::uint64_t session,bool shadow)
+    :impl_(std::make_unique<Impl>(path,session,shadow)) {}
 LiveSceneWorldSource::~LiveSceneWorldSource()=default;
 
 std::shared_ptr<const LiveSceneWorldInput> LiveSceneWorldSource::capture(std::uint64_t world) {
@@ -227,7 +250,7 @@ std::shared_ptr<const LiveSceneWorldInput> LiveSceneWorldSource::capture(std::ui
     const auto* serial=reinterpret_cast<const Word*>(channel+MNM_LSW_SERIAL);
     const auto commit=__atomic_load_n(serial,__ATOMIC_ACQUIRE);
     const auto size=word(channel+MNM_LSW_BYTES_AT);
-    if (!commit || commit&1 || size<MNM_LSW_HEADER || size>MNM_LSW_BYTES ||
+    if (!commit || commit&1 || size<MNM_LSW_HEADER || size>state.extent ||
         wide(channel+MNM_LSW_WORLD)!=world)
         return {};
     try {

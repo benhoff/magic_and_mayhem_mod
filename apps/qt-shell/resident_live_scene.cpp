@@ -24,13 +24,20 @@ public:
 };
 
 unsigned comparisonBudget() {
-    constexpr auto name="MNM_LIVE_SCENE_COMPARE_FRAMES";
+    constexpr auto name=MNM_LSW_COMPARE_FRAMES;
     if (!qEnvironmentVariableIsSet(name)) return 0;
     bool valid=false;
     const auto count=qEnvironmentVariableIntValue(name,&valid);
-    if (!valid || count<1 || count>32)
+    if (!valid || count<1 || unsigned(count)>MNM_LSW_SHADOW_FRAMES)
         throw std::invalid_argument("Live SceneSession comparison requires 1 to 32 frames");
     return unsigned(count);
+}
+
+bool shadowComparison() {
+    const auto value=qEnvironmentVariable(MNM_LSW_SHADOW);
+    if (value.isEmpty() || value=="0") return false;
+    if (value=="1") return true;
+    throw std::invalid_argument("Live SceneSession shadow comparison requires 0 or 1");
 }
 mnm::assets::AssetStore assetStore(const std::string& game) {
     auto result=mnm::assets::AssetStore::create(game);
@@ -291,10 +298,18 @@ ResidentLiveScene::TerrainBatch ResidentLiveScene::terrainBatchMode() {
 class ResidentLiveScene::Impl {
 public:
     Impl(const std::string& channel,std::uint64_t nonce,const std::string& game,const std::string& manifest)
-        :store(assetStore(game)),profile(sceneManifest(manifest,store)),source(channel,nonce) {}
+        :store(assetStore(game)),profile(sceneManifest(manifest,store)),source(channel,nonce,shadow) {
+        if (shadow && (!compareBudget || qEnvironmentVariable(MNM_LSW_COMPARE_FRAMES)!=QString::number(compareBudget) ||
+                       terrainBatch!=TerrainBatch::disabled ||
+                       creatureBatch!=CreatureBatch::disabled))
+            throw std::invalid_argument("Live SceneSession shadow requires a comparison budget and the full snapshot");
+    }
+    const bool shadow=shadowComparison();
+    const unsigned compareBudget=comparisonBudget();
     mnm::assets::AssetStore store;
     mnm::scene::SceneManifest profile;
     mnm::scene::LiveSceneWorldSource source;
+    std::unique_ptr<mnm::render::GlBlitter> shadowRenderer;
     std::unique_ptr<mnm::scene::LiveSceneWorldPlayer> player;
     std::unique_ptr<mnm::scene::LiveSceneWorldPlayer> committedShadow;
     std::uint32_t map=0;
@@ -343,10 +358,11 @@ public:
     std::uint64_t terrainTimingsDropped=0;
 
     std::uint64_t terrainDeltaWorlds=0, terrainDeltaRows=0, scenePublicationBytes=0;
-    const unsigned compareBudget=comparisonBudget();
     unsigned comparedFrames=0, differentFrames=0;
+    unsigned shadowWitnesses=0;
+    QJsonArray shadowComparisons;
     std::uint64_t lastComparedWorld=0;
-    std::uint64_t compareReads=0, comparedPixels=0, differentPixels=0;
+    std::uint64_t compareReads=0, shadowReads=0, comparedPixels=0, differentPixels=0;
     QString refusal;
     QJsonObject refusedEntity, terrainPlacementRefusal, lastStaleTerrain, lastUnresolvedTerrain;
     std::uint64_t terrainBothMatch=0, terrainFixedByLiveEdits=0, terrainLiveOnlyMismatch=0,
@@ -401,7 +417,8 @@ std::shared_ptr<const mnm::scene::LiveSceneWorldInput> ResidentLiveScene::captur
 }
 mnm::render::GpuFrame ResidentLiveScene::draw(mnm::render::GlBlitter& gl,
         const std::shared_ptr<const mnm::scene::LiveSceneWorldInput>& input,
-        const mnm::render::GpuFrame& legacy,mnm::render::SurfaceId legacySurface) {
+        const mnm::render::GpuFrame& legacy,mnm::render::SurfaceId legacySurface,
+        QOffscreenSurface* offscreen) {
     auto& state=*impl_;
     if (!input) {
         retire();
@@ -409,26 +426,69 @@ mnm::render::GpuFrame ResidentLiveScene::draw(mnm::render::GlBlitter& gl,
         return legacy;
     }
     ++state.snapshots;
+    if (state.shadow && !input->reference) return legacy;
+    std::optional<mnm::render::Image> reference;
+    if (state.shadow) {
+        ++state.shadowWitnesses;
+        const auto before=gl.stats().nativeReadbacks;
+        reference=gl.read(legacySurface);
+        state.compareReads+=gl.stats().nativeReadbacks-before;
+    }
     try {
+        if (state.shadow && !state.shadowRenderer)
+            state.shadowRenderer=std::make_unique<mnm::render::GlBlitter>(nullptr,offscreen);
         if (!state.player)
-            state.player=std::make_unique<mnm::scene::LiveSceneWorldPlayer>(gl,state.store,state.profile);
-        mnm::scene::LiveScenePixelComparison comparison;
+            state.player=std::make_unique<mnm::scene::LiveSceneWorldPlayer>(
+                state.shadow?*state.shadowRenderer:gl,state.store,state.profile);
+        mnm::scene::LiveSceneComparison comparison;
         const bool compare=state.comparedFrames<state.compareBudget && state.compareReads+2<=2*state.compareBudget;
-        mnm::render::GpuFrame frame;
-        if (compare) {
-            const auto before=gl.stats().nativeReadbacks;
-            try {
+        auto frame=legacy;
+        if (state.shadow || compare) {
+            if (reference) {
+                const auto before=state.shadowRenderer->stats().nativeReadbacks;
+                const auto reads=qScopeGuard([&]{
+                    state.shadowReads+=state.shadowRenderer->stats().nativeReadbacks-before;
+                });
+                comparison=state.player->compare(*input,*reference);
+            } else {
+                const auto before=gl.stats().nativeReadbacks;
+                const auto reads=qScopeGuard([&]{state.compareReads+=gl.stats().nativeReadbacks-before;});
                 frame=state.player->draw(*input,legacySurface,&comparison);
-            } catch (...) {
-                state.compareReads+=gl.stats().nativeReadbacks-before;
-                throw;
             }
-            state.compareReads+=gl.stats().nativeReadbacks-before;
             ++state.comparedFrames;
             state.lastComparedWorld=input->world;
             state.differentFrames+=comparison.different!=0;
             state.comparedPixels+=comparison.pixels;
             state.differentPixels+=comparison.different;
+            if (comparison.queue) {
+                const auto& queue=*comparison.queue;
+                QJsonObject sample{
+                    {"world",QString::number(input->world)}, {"tick",qint64(input->tick)},
+                    {"camera",QJsonArray{input->camera.column,input->camera.row}},
+                    {"planned_rows",qint64(queue.plannedRows)}, {"original_rows",qint64(queue.referenceRows)},
+                    {"differing_rows",qint64(queue.differingRows)}, {"terrain_rows",qint64(queue.terrainRows)},
+                    {"creature_rows",qint64(queue.creatureRows)}, {"effect_rows",qint64(queue.effectRows)},
+                    {"planned_hidden",qint64(queue.plannedHidden)}, {"original_hidden",qint64(queue.referenceHidden)},
+                    {"original_adjacent_ties",qint64(queue.referenceTies)},
+                    {"differing_tie_rows",qint64(queue.differingTieRows)},
+                    {"pointer",QJsonArray{input->reference->mouseX,input->reference->mouseY}},
+                    {"ground_matches",queue.groundMatches},
+                    {"planned_ground",QJsonArray{queue.plannedGround.x,queue.plannedGround.y,
+                        queue.plannedGround.z,queue.plannedDepth}},
+                    {"original_ground",QJsonArray{queue.referenceGround.x,queue.referenceGround.y,
+                        queue.referenceGround.z,queue.referenceDepth}},
+                    {"pixels",qint64(comparison.pixels)}, {"different_pixels",qint64(comparison.different)}};
+                if (queue.firstDifference) {
+                    sample.insert("first_difference",qint64(*queue.firstDifference));
+                    const auto row=[](const auto& value) -> QJsonValue {
+                        return value?QJsonValue(QJsonArray{(*value)[0],(*value)[1],(*value)[2],(*value)[3]})
+                                    :QJsonValue(QJsonValue::Null);
+                    };
+                    sample.insert("planned_row",row(queue.plannedRow));
+                    sample.insert("original_row",row(queue.referenceRow));
+                }
+                state.shadowComparisons.append(sample);
+            }
         } else {
             frame=state.player->draw(*input,legacySurface);
         }
@@ -436,8 +496,9 @@ mnm::render::GpuFrame ResidentLiveScene::draw(mnm::render::GlBlitter& gl,
         ++state.frames;
         state.longestStreak=std::max(state.longestStreak,++state.streak);
         return frame;
-    } catch (const mnm::render::GraphicsFailure&) {
-        throw;
+    } catch (const mnm::render::GraphicsFailure& error) {
+        if (!state.shadow) throw;
+        state.recordRefusal(LiveSceneRefusalReason::render,error.what());
     } catch (const mnm::scene::LiveSceneRefusal& error) {
         const auto& entity=error.entity;
         state.recordRefusal(error.reason,error.what(),{
@@ -576,6 +637,7 @@ void ResidentLiveScene::pollRetirement() {
 }
 void ResidentLiveScene::retire() {
     impl_->player.reset();
+    impl_->shadowRenderer.reset();
     impl_->committedShadow.reset();
     impl_->compactPlan.reset();
     impl_->plannedInput.reset();
@@ -588,7 +650,7 @@ QJsonObject ResidentLiveScene::report() const {
         if (const auto count=state.refusalCounts[i])
             reasons[mnm::scene::liveSceneRefusalName(LiveSceneRefusalReason(i))]=QString::number(count);
     }
-    return {{"snapshots",QString::number(state.snapshots)},
+    QJsonObject result{{"snapshots",QString::number(state.snapshots)},
         {"frames",QString::number(state.frames)},{"fallbacks",QString::number(state.fallbacks)},
         {"longest_scene_streak",QString::number(state.longestStreak)},{"fallback_reasons",reasons},
         {"creature_batch",QJsonObject{
@@ -630,5 +692,10 @@ QJsonObject ResidentLiveScene::report() const {
             {"pixels",QString::number(state.comparedPixels)},{"different_pixels",QString::number(state.differentPixels)},
             {"readbacks",QString::number(state.compareReads)},
             {"last_world",QString::number(state.lastComparedWorld)}}}};
+    if (state.shadow)
+        result.insert("shadow",QJsonObject{{"witnesses",int(state.shadowWitnesses)},
+            {"candidate_readbacks",QString::number(state.shadowReads)},
+            {"samples",state.shadowComparisons}});
+    return result;
 }
 std::uint64_t ResidentLiveScene::comparisonReadbacks() const {return impl_->compareReads;}

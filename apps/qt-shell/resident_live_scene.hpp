@@ -28,7 +28,7 @@ public:
     std::shared_ptr<const mnm::scene::LiveSceneWorldInput> capture(std::uint64_t world);
     mnm::render::GpuFrame draw(mnm::render::GlBlitter&,
         const std::shared_ptr<const mnm::scene::LiveSceneWorldInput>&,
-        const mnm::render::GpuFrame&,mnm::render::SurfaceId);
+        const mnm::render::GpuFrame&,mnm::render::SurfaceId,QOffscreenSurface*);
     enum class TerrainBatch { disabled, shadow, replace, fullCapture };
     static TerrainBatch terrainBatchMode();
     enum class CreatureBatch { disabled, shadow, replace };

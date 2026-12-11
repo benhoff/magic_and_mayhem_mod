@@ -40604,3 +40604,28 @@ with one exact row shared across starts. The paired full mixed queues differed.
 The pixel comparison from the earlier checkpoint exercised fallback only.
 There is no timing or default qualification from these captures.
 [Evidence](world-redcap-prepack-m1-20261210.json)
+
+### Forest scene from a World snapshot, 2026-12-10
+
+`NR.live-scene-state-shadow` builds the candidate from the accepted
+pre-traversal World snapshot and its local camera. The native scene session
+projects terrain, resolves creature and effect frames, constructs the mixed
+depth queue, queries the ground, and draws into its own OpenGL context.
+The original consumer-entry witness and ordinary resident RGB565 readback
+serve as references. The ordinary resident renderer still presents the game.
+
+At a restored Forest checkpoint with the stock installation, private Apple M1
+OpenGL produced eight same-World comparisons. Ground XYZ and depth agreed
+in all eight. Four candidate queues contained terrain, creatures and effects
+together. All eight mixed queues differed and from 23,238 to 25,007 of the
+480,000 viewport pixels differed per sample. The original witness showed
+adjacent equal-depth entries and no hidden rows. The run ended on a resident
+source acknowledgement timeout before normal Quit.
+
+The authored control reuses one accepted World with a different camera,
+recomputes the pick and rejects the old render plan. Live camera pan,
+actor targeting, hidden-row parity and live replacement remain unvalidated.
+
+[Live observations](forest-scene-state-shadow-m1-20261210.json) ·
+[Witnesses and reproduction inputs](forest-scene-state-shadow-m1-20261210-inputs.bin) ·
+[Authored controls](forest-scene-state-shadow-controls-isolated-20261210.json)

@@ -21,8 +21,21 @@ public:
 
 const char* liveSceneRefusalName(LiveSceneRefusalReason);
 
-struct LiveScenePixelComparison {
+struct LiveSceneQueueComparison {
+    std::size_t plannedRows=0, referenceRows=0, differingRows=0;
+    std::size_t plannedHidden=0, referenceHidden=0;
+    std::size_t referenceTies=0, differingTieRows=0;
+    std::size_t terrainRows=0, creatureRows=0, effectRows=0;
+    std::optional<std::size_t> firstDifference;
+    std::optional<LiveSceneQueueWitness::Row> plannedRow, referenceRow;
+    game::Point plannedGround, referenceGround;
+    int plannedDepth=0, referenceDepth=0;
+    bool groundMatches=false;
+};
+
+struct LiveSceneComparison {
     std::uint64_t pixels=0, different=0;
+    std::optional<LiveSceneQueueComparison> queue;
 };
 
 // Owner-thread adapter. The resident producer retains its legacy frame until
@@ -31,7 +44,8 @@ class LiveSceneWorldPlayer {
 public:
     LiveSceneWorldPlayer(render::GlBlitter&,assets::AssetStore,SceneManifest);
     ~LiveSceneWorldPlayer();
-    render::GpuFrame draw(const LiveSceneWorldInput&,render::SurfaceId legacy,LiveScenePixelComparison* comparison=nullptr);
+    render::GpuFrame draw(const LiveSceneWorldInput&,render::SurfaceId legacy,LiveSceneComparison* comparison=nullptr);
+    LiveSceneComparison compare(const LiveSceneWorldInput&,const render::Image& reference);
     LiveTerrainBodyPlan prepareTerrain(const LiveSceneWorldInput&);
     std::pair<const std::uint8_t*,std::size_t> terrainFrame(std::size_t frame) const;
     void retire();
