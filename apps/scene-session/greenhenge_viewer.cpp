@@ -4,6 +4,7 @@
 #include "../world-sandbox/greenhenge_session.hpp"
 #include "../../reconstruction/pathfinding/route_world.hpp"
 
+#include <QCryptographicHash>
 #include <QFileDialog>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -70,6 +71,35 @@ assets::MapAsset terrain(const std::vector<std::byte>& frozen) {
     return map;
 }
 
+// The observer projects the session's active graph in the same field order
+// as the original startup capture, including unused connection slots.
+QVariantMap graphObservation(const sandbox::GreenhengeSession& session) {
+    QByteArray rows;
+    const auto& graph = session.regions();
+    rows.reserve(qsizetype(graph.size()) * 520);
+    const auto word = [&](std::uint32_t value) {
+        for (unsigned shift = 0; shift < 32; shift += 8)
+            rows.append(char(std::uint8_t(value >> shift)));
+    };
+    int connections = 0;
+    for (const auto& region : graph) {
+        word(region.position.x);
+        word(region.position.y);
+        word(region.position.z);
+        for (const auto& edge : region.connections) {
+            connections += edge.cost != 0;
+            word(edge.cost);
+            word(edge.destination);
+            for (auto byte : edge.clearance)
+                rows.append(char(byte));
+        }
+        word(region.parameter);
+    }
+    return {{"assembled_at_startup", session.assembledAtStartup()}, {"regions", int(graph.size())},
+            {"connections", connections}, {"active_bytes", int(rows.size())},
+            {"sha256", QString::fromLatin1(QCryptographicHash::hash(rows, QCryptographicHash::Sha256).toHex())}};
+}
+
 class GreenhengeScene {
     sandbox::GreenhengeSession location_;
     render::GlBlitter gl_;
@@ -134,7 +164,7 @@ class GreenhengeScene {
 public:
     GreenhengeScene(const std::filesystem::path& install, const std::filesystem::path& frozen)
         : GreenhengeScene(install, sandbox::readFrozenNavigationBytes(frozen.string()),
-                          sandbox::readGreenhengePlanner(frozen)) {}
+                          sandbox::readGreenhengePlanner(install, frozen)) {}
     const sandbox::GreenhengeSession& location() const { return location_; }
     render::Driver driver() const { return gl_.driver(); }
     QImage frame() { return render(location_, epoch_); }
@@ -261,6 +291,7 @@ public:
         : scene_(install, frozen) {
         setWindowTitle("Native Greenhenge · Regus");
         setProperty("openGLRenderer", QString::fromStdString(scene_.driver().renderer));
+        setProperty("campaignStartupGraph", graphObservation(scene_.location()));
         auto* layout = new QVBoxLayout(this);
         auto* controls = new QHBoxLayout;
         auto* loadButton = new QPushButton("Load");

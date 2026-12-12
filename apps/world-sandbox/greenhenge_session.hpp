@@ -38,6 +38,8 @@ public:
     game::Point corneliusPosition() const;
     int activationTick() const { return activationTick_; }
     bool hasOrder() const { return task_.winner.has_value(); }
+    const auto& regions() const { return planner_->regions; }
+    bool assembledAtStartup() const { return planner_->assembledAtStartup; }
     unsigned movesIssued() const { return movesIssued_; }
     int plannerCost() const { return regionalPlan_.cost; }
     const std::vector<int>& regionalPath() const { return regionalPlan_.path; }

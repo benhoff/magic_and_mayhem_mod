@@ -47,10 +47,11 @@ the two placements from the installed MPS files.
 
 The scope is the active graph fields under the recorded Greenhenge
 layout and retained terrain. The original’s per-power-point lookup
-cache at the end of `0x53f710`, arbitrary placement selection, and
-runtime viewer adoption remain open. The independent Regus route
-comparison exercises the finalized graph through the existing native
-lookup and search path.
+cache at the end of `0x53f710` and arbitrary placement selection remain
+open. The independent Regus route comparison exercises the finalized
+graph through the existing native lookup and search path. The
+[Greenhenge viewer startup](campaign-kind5-greenhenge-viewer-native-startup.md)
+also builds and uses this graph from the installed assets.
 
 ## Reproduce
 

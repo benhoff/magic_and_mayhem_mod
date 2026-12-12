@@ -6,11 +6,12 @@
 
 namespace mnm::sandbox {
 
-// Installed one-event fixture with the retained graph and endpoint lookup.
+// Installed one-event fixture with the regional graph and endpoint lookup.
 struct GreenhengePlannerInput {
     reconstruction::combat::Cell goal, triggerLow, triggerHigh;
     unsigned speed = 0;
     float score = 0;
+    bool assembledAtStartup = false;
     reconstruction::combat::RegionalQuery query;
     reconstruction::combat::RegionalServices lookup;
     std::vector<reconstruction::combat::NavigationRegion> regions;
@@ -20,7 +21,8 @@ struct GreenhengeRegionalPlan {
     int cost = -1;
     std::vector<int> path;
 };
-GreenhengePlannerInput readGreenhengePlanner(const std::filesystem::path&);
+GreenhengePlannerInput readGreenhengePlanner(const std::filesystem::path& installation,
+                                            const std::filesystem::path& terrain);
 
 GreenhengeRegionalPlan installGreenhengeOrder(const GreenhengePlannerInput&,
                            reconstruction::combat::CampaignInteractionTask&,

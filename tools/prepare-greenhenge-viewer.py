@@ -3,6 +3,7 @@
 import argparse
 import configparser
 from hashlib import sha256
+from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 import struct
 import subprocess
@@ -20,6 +21,8 @@ CAPTURE = (
     'original-campaign-regus-world-20261211-terrain.bin',
 )
 FROZEN_SHA256 = 'd31a2ea3ca2c22c3456823740e3db23266d2279faeba8a04f4fe63dcf1beadfa'
+STARTUP = RECORDS / 'greenhenge-startup-observation-20261212-startup.bin'
+STARTUP_SHA256 = '1ba43a8c03109a593e7ed895cbadc1efa5f011df4461b110bd113252f38a9351'
 
 
 def trigger_bounds(realm, name, goal, terrain):
@@ -69,7 +72,7 @@ def trigger_bounds(realm, name, goal, terrain):
     return marker, lo, hi
 
 
-def planner_input(realm, goal, graph, terrain):
+def planner_event(realm, goal, terrain, movement):
     script = configparser.ConfigParser(interpolation=None)
     script.read_string((realm / 'CelticScript2.CFG').read_text(encoding='latin-1'))
     event = script['EVENT_8']
@@ -78,14 +81,20 @@ def planner_input(realm, goal, graph, terrain):
          event['dependentlocation']) !=
             (True, 'COMMAND', 'Regus', 'LOCATION', 'CP1 Unicorn2', 'Cornelius', 'CP1 Unicorn Trigger')
             or event.getint('numberofactions', fallback=0)
-            or (goal['event'], goal['actor']) != (7, 1)
-            or (graph['event'], graph['actor']) != (goal['event'], goal['actor'])):
+            or (goal['event'], goal['actor']) != (7, 1)):
         raise ValueError('Installed Greenhenge event differs from the captured LOCATION binding')
     score = event.getint('rating') / 100
     recorded_score = struct.unpack('<f', struct.pack('<I', goal['score']))[0]
     if score != recorded_score:
         raise ValueError('Greenhenge event score differs from the captured candidate input')
     marker, lo, hi = trigger_bounds(realm, event['dependentlocation'], goal, terrain)
+    return (*marker, goal['speed'], score, *movement, *lo, *hi)
+
+
+def planner_input(realm, goal, graph, terrain):
+    if (graph['event'], graph['actor']) != (goal['event'], goal['actor']):
+        raise ValueError('Captured graph does not match the Greenhenge event')
+    event = planner_event(realm, goal, terrain, graph['movement'])
     # This capture exported the original allocation count, not its active
     # search range. Preserve the live node indices and connection order.
     regions = graph['regions'].copy()
@@ -93,32 +102,59 @@ def planner_input(realm, goal, graph, terrain):
         regions.pop()
     if len(regions) != 342 or any(edge[1] >= len(regions) for _, edges in regions for edge in edges):
         raise ValueError('Unexpected populated prefix of the captured regional graph')
-    header = ('MNMREGUS3', len(regions), *marker, goal['speed'], score, *graph['movement'], *lo, *hi)
+    header = ('MNMREGUS3', len(regions), *event)
     rows = [' '.join(map(str, header))]
     for center, edges in regions:
         rows.append(' '.join(map(str, (*center, len(edges), *(value for edge in edges for value in edge)))))
     return '\n'.join(rows) + '\n'
 
 
-def prepare(original_root, output):
+def startup_input(original_root):
+    spec = spec_from_file_location('startup_layout', ROOT/'tools/compare-greenhenge-startup.py')
+    layout = module_from_spec(spec)
+    spec.loader.exec_module(layout)
+    seed = layout.load_tool('startup_seed', 'compare-greenhenge-nod-seed.py')
+    data = read_bytes(STARTUP)
+    if sha256(data).hexdigest() != STARTUP_SHA256:
+        raise ValueError('Unexpected retained Greenhenge startup observation')
+    before, _, _ = layout.read_startup(data)
+    config = original_root/'working/game-nocd/CFG/Encrypted/creature.cfg'
+    shapes = layout.configured_shapes(config)
+    if (before['tick'] != 0 or not before['first_active'] or not before['graph_enabled']
+            or before['adjustment'] or before['shapes'] != shapes):
+        raise ValueError('Unexpected geometry or creature profiles at Greenhenge startup')
+    height, width, kind = shapes[7]
+    # The original bound Regus actor has no free-movement flag.
+    return before, (height, width, 0, kind), seed.PLACEMENTS, layout.graph_terrain
+
+
+def prepare(original_root, output, native_startup=False):
     planner = output.with_name(output.name + '.planner')
     lookup = output.with_name(output.name + '.regional')
+    startup = output.with_name(output.name + '.startup')
     if any(path.resolve().is_relative_to((original_root / 'original').resolve())
-           for path in (output, planner, lookup)):
+           for path in (output, planner, lookup, startup)):
         raise ValueError('Greenhenge preparation outputs must be outside the original installation media')
     verify = [original_root / 'tools/original-manifest.sh', 'verify']
     subprocess.run(verify, cwd=original_root, check=True)
     try:
         with local_evidence(ROOT, verify_archives=False):
-            trace, graph, terrain = (read_bytes(RECORDS / name) for name in CAPTURE)
-        goal, _, install, _ = match(decode(trace), 'Regus', 'CP1 Unicorn2')
-        graph = read_graph(graph)
-        realm = original_root / 'working/game-nocd/Realms/Celtic'
-        planner_text = planner_input(realm, goal, graph, terrain)
-        catalog = realm / 'Plains/Terrain.ttd'
-        ttd = catalog.read_bytes()
-        frozen, _ = make_world(terrain, ttd, install, graph['movement'])
-        regional, _ = make_world(terrain, ttd, install, graph['movement'], lookup_terrain=True)
+            trace, terrain = (read_bytes(RECORDS / name) for name in (CAPTURE[0], CAPTURE[2]))
+            goal, _, install, _ = match(decode(trace), 'Regus', 'CP1 Unicorn2')
+            realm = original_root / 'working/game-nocd/Realms/Celtic'
+            if native_startup:
+                before, movement, placements, project = startup_input(original_root)
+                header = ('MNMREGUS4', before['capacity'], *planner_event(realm, goal, terrain, movement))
+                planner_text = '\n'.join(' '.join(map(str, row)) for row in (header, *placements)) + '\n'
+            else:
+                graph = read_graph(read_bytes(RECORDS / CAPTURE[1]))
+                movement = graph['movement']
+                planner_text = planner_input(realm, goal, graph, terrain)
+        ttd = (realm / 'Plains/Terrain.ttd').read_bytes()
+        frozen, _ = make_world(terrain, ttd, install, movement)
+        regional, _ = make_world(terrain, ttd, install, movement, lookup_terrain=True)
+        if native_startup:
+            startup_terrain = project(regional, before)
         if sha256(frozen).hexdigest() != FROZEN_SHA256:
             raise ValueError('Prepared terrain differs from the validated Greenhenge crop')
     finally:
@@ -126,6 +162,8 @@ def prepare(original_root, output):
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_bytes(frozen)
     lookup.write_bytes(regional)
+    if native_startup:
+        startup.write_bytes(startup_terrain)
     planner.write_text(planner_text, encoding="ascii")
 
 
@@ -133,8 +171,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('output', type=Path)
     parser.add_argument('--original-root', type=Path, default=ROOT)
+    parser.add_argument('--native-startup', action='store_true', help='Build the graph from installed sections when the viewer opens')
     args = parser.parse_args()
-    prepare(args.original_root.resolve(), args.output)
+    prepare(args.original_root.resolve(), args.output, args.native_startup)
 
 
 if __name__ == '__main__':

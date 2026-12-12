@@ -180,7 +180,9 @@ int main(int argc, char** argv) try {
     const QJsonObject report{{"mode", mode}, {"initial", initial}, {"frames", frames},
         {"installation", installation}, {"pre_save_frames", preSaveFrames}, {"outside", outsideFrames},
         {"moves_issued", int(issued)}, {"activation_tick", trigger}, {"regional_cost", searchCost},
-        {"regional_path", selectedPath}, {"invalid_save_rejected", rejected}, {"renderer", QJsonValue::fromVariant(viewer->property("openGLRenderer"))}};
+        {"regional_path", selectedPath}, {"invalid_save_rejected", rejected},
+        {"startup_graph", QJsonValue::fromVariant(viewer->property("campaignStartupGraph"))},
+        {"renderer", QJsonValue::fromVariant(viewer->property("openGLRenderer"))}};
     std::cout << QJsonDocument(report).toJson(QJsonDocument::Compact).toStdString();
     return 0;
 } catch (const std::exception& error) {

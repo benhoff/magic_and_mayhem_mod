@@ -218774,6 +218774,92 @@
         "apps/command-session/native_geometry.cpp",
         "reconstruction/creature-ai/movement_behavior.cpp"
       ]
+    },
+    {
+      "id": "AI.greenhenge-native-startup-viewer",
+      "title": "Greenhenge viewer builds its startup regional graph",
+      "subsystem": "creature-ai",
+      "kind": "native_policy",
+      "confidence": "high_within_scope",
+      "original": [],
+      "scope": "Use the installed NOD/MAP/MPS files, recorded section placements and retained startup terrain to assemble and finalize the graph in the native Greenhenge viewer before the Regus selection. Preserve the bounded trigger, route, movement and checkpoint behavior.",
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "preview",
+        "replacement": "none"
+      },
+      "documents": [
+        "research/runtime/campaign-kind5-greenhenge-viewer-native-startup.md",
+        "research/runtime/campaign-kind5-greenhenge-regional-startup.md",
+        "apps/scene-session/README.md"
+      ],
+      "implementation": [
+        "apps/scene-session/CMakeLists.txt",
+        "apps/scene-session/greenhenge_viewer.cpp",
+        "apps/world-sandbox/greenhenge_planner.cpp",
+        "apps/world-sandbox/greenhenge_planner.hpp",
+        "apps/world-sandbox/greenhenge_session.hpp",
+        "apps/world-sandbox/greenhenge_startup.cpp",
+        "apps/world-sandbox/greenhenge_startup.hpp",
+        "tools/prepare-greenhenge-viewer.py"
+      ],
+      "tests": [
+        "tests/greenhenge-viewer-test.cpp",
+        "tools/test-greenhenge-viewer.py"
+      ],
+      "validation_dependencies": [
+        "apps/command-session/CMakeLists.txt",
+        "apps/command-session/native_geometry.cpp",
+        "apps/command-session/native_regional_graph.cpp",
+        "apps/scene-session/encounter_viewer.cpp",
+        "apps/scene-session/greenhenge_viewer.hpp",
+        "apps/scene-session/session.cpp",
+        "apps/scene-session/source_snapshot.cpp",
+        "apps/world-sandbox/campaign_location_save.cpp",
+        "apps/world-sandbox/frozen_navigation.cpp",
+        "apps/world-sandbox/frozen_regional_routing.cpp",
+        "apps/world-sandbox/frozen_regional_routing.hpp",
+        "apps/world-sandbox/greenhenge_binding.hpp",
+        "apps/world-sandbox/greenhenge_session.cpp",
+        "assets/asset_file.cpp",
+        "assets/config_loader.cpp",
+        "assets/creature_movement.cpp",
+        "assets/map.cpp",
+        "assets/mps.cpp",
+        "assets/nod.cpp",
+        "assets/packed_container.cpp",
+        "game/navigation/tile-movement/CMakeLists.txt",
+        "game/persistence/campaign.cpp",
+        "game/persistence/store_posix.cpp",
+        "game/simulation/movement.cpp",
+        "reconstruction/creature-ai/owner_campaign_general_queue.cpp",
+        "reconstruction/creature-ai/owner_campaign_interaction.cpp",
+        "reconstruction/creature-ai/regional_graph.cpp",
+        "reconstruction/creature-ai/regional_maintenance.cpp",
+        "reconstruction/creature-ai/regional_navigation.cpp",
+        "reconstruction/creature-ai/regional_seed_graph.cpp",
+        "reconstruction/creature-ai/regional_seed_graph.hpp",
+        "reconstruction/creature-ai/regional_startup_graph.cpp",
+        "reconstruction/creature-ai/regional_startup_graph.hpp",
+        "reconstruction/motion/creature_profile.cpp",
+        "reconstruction/pathfinding/route_line.cpp",
+        "reconstruction/pathfinding/route_world.cpp",
+        "renderer/scenes/scene_renderer.cpp",
+        "tools/campaign_kind5_trace.py",
+        "tools/campaign_kind5_world.py",
+        "tools/compare-greenhenge-nod-seed.py",
+        "tools/compare-greenhenge-startup.py",
+        "tools/decode-cfg.py"
+      ],
+      "evidence": [
+        "SCENE.greenhenge-native-startup-viewer-20261212"
+      ],
+      "remaining_gaps": [
+        "The recorded seven-section layout and captured startup grid remain required.",
+        "Original per-point lookup cache and general runtime handoff remain open."
+      ]
     }
   ],
   "builds": [
@@ -218785,14 +218871,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-b8ae9b8b87af7d0d054b57cd3de945c86392babd652ed2a6a5d80a8bdfb73f21.json",
-    "sha256": "b8ae9b8b87af7d0d054b57cd3de945c86392babd652ed2a6a5d80a8bdfb73f21"
+    "path": "research/runtime/coverage/evidence-dependencies-26a00bdd9c4d5452a3347ddcdece76f8d8f6df86e3b198c0f34dbd478e1a66d5.json",
+    "sha256": "26a00bdd9c4d5452a3347ddcdece76f8d8f6df86e3b198c0f34dbd478e1a66d5"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-0beb44421683d26b7f3f1352f1775ffa3abd3f1f9d6cebd85677bdf4a782adc8.json",
-    "sha256": "0beb44421683d26b7f3f1352f1775ffa3abd3f1f9d6cebd85677bdf4a782adc8"
+    "path": "research/runtime/coverage/source-index-690c1414f65ec219aed9c817c45282b0cbf1ceb2acb56ea1b23a4312d1d1a506.json",
+    "sha256": "690c1414f65ec219aed9c817c45282b0cbf1ceb2acb56ea1b23a4312d1d1a506"
   },
   "dispatch_tables": [
     {
@@ -521403,6 +521489,120 @@
       ],
       "sources_pointer": "/sources",
       "claims_pointer": "/claims"
+    },
+    {
+      "id": "SCENE.greenhenge-native-startup-viewer-20261212",
+      "kind": "native_integration",
+      "scope": "Open the installed viewer with the version-four event and section placement package, verify its full active graph projection in every fresh process, and compare Regus selection, arrival and Save/Load against the retained trace and captured-graph control.",
+      "record": "research/runtime/greenhenge-viewer-native-startup-accepted-20261212.json",
+      "sha256": "12ad846bd83452495c4e0ad68fcd574c8140fade9143fc3e355cb945e695dd32",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/startup_graph",
+          "equals": {
+            "active_bytes": 177840,
+            "assembled_at_startup": true,
+            "connections": 3542,
+            "regions": 342,
+            "sha256": "b705daa090d3445b27850cedb1de78a8d264d37446263ae6ff611ea9a6870a97"
+          }
+        },
+        {
+          "pointer": "/captured_control_matches",
+          "equals": true
+        },
+        {
+          "pointer": "/xtest_pointer",
+          "equals": {
+            "requested": [
+              137,
+              181
+            ],
+            "observed": [
+              137,
+              181
+            ]
+          }
+        },
+        {
+          "pointer": "/normal_viewer_opened",
+          "equals": true
+        },
+        {
+          "pointer": "/native_input_is_event_capacity_and_placements",
+          "equals": true
+        },
+        {
+          "pointer": "/input_motion_and_lookup_terrain_match_control",
+          "equals": true
+        },
+        {
+          "pointer": "/arrival_tick",
+          "equals": 74
+        },
+        {
+          "pointer": "/arrival_cell",
+          "equals": [
+            23,
+            29,
+            6
+          ]
+        },
+        {
+          "pointer": "/save_tick",
+          "equals": 33
+        },
+        {
+          "pointer": "/completion_count",
+          "equals": 1
+        },
+        {
+          "pointer": "/identical_frames",
+          "equals": 42
+        },
+        {
+          "pointer": "/reissued_moves",
+          "equals": 0
+        },
+        {
+          "pointer": "/trigger/regional_path",
+          "equals": [
+            62,
+            89,
+            115
+          ]
+        },
+        {
+          "pointer": "/trigger/region_cost",
+          "equals": 172
+        },
+        {
+          "pointer": "/trigger/activation_tick",
+          "equals": 2
+        },
+        {
+          "pointer": "/trigger/moves",
+          "equals": 1
+        },
+        {
+          "pointer": "/delayed/arrival_tick",
+          "equals": 79
+        },
+        {
+          "pointer": "/legacy/reissued_moves",
+          "equals": 0
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -556668,6 +556868,21 @@
         "SCENE.installed-crocodile-queued-move-combined-20261212",
         "SCENE.installed-crocodile-queued-move-forest-combined-20261212",
         "SCENE.installed-crocodile-queued-move-final-20261212"
+      ]
+    },
+    {
+      "id": "SCENE.greenhenge-native-graph-startup-regus",
+      "scope": "Open the installed viewer with the version-four event and section placement package, verify its full active graph projection in every fresh process, and compare Regus selection, arrival and Save/Load against the retained trace and captured-graph control.",
+      "level": "preview",
+      "behaviors": [
+        "AI.greenhenge-native-startup-viewer"
+      ],
+      "tests": [
+        "tests/greenhenge-viewer-test.cpp",
+        "tools/test-greenhenge-viewer.py"
+      ],
+      "evidence": [
+        "SCENE.greenhenge-native-startup-viewer-20261212"
       ]
     }
   ],

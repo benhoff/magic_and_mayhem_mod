@@ -1136,14 +1136,16 @@ Cornelius enters the named area. Two east steps from the opening position
 reach the area at tick 2, and the kind 5 planner issues Regus's Move once.
 **Move west** lets Cornelius leave the area on the same walkable strip.
 
-Preparation writes the frozen movement crop and two adjacent files. The
-`.planner` file contains the event binding and captured active graph. The
-`.regional` file supplies full-map terrain for native region lookup at the
-actor and destination coordinates. Rerun preparation for older viewer
-inputs. Existing `.mnw` checkpoints still load.
+With `--native-startup`, preparation writes the frozen movement crop and
+three adjacent files. The `.planner` file contains the event binding and
+seven section placements. The `.startup` file supplies the retained
+tick-zero terrain for graph finalization, and `.regional` supplies full-map
+terrain for endpoint lookup. The viewer reads the installed NOD, MAP and
+MPS files and builds the active graph when the window opens. Older
+captured-graph preparations and existing `.mnw` checkpoints still load.
 
 ```sh
-python3 -B tools/prepare-greenhenge-viewer.py working/greenhenge/terrain.frozen
+python3 -B tools/prepare-greenhenge-viewer.py --native-startup working/greenhenge/terrain.frozen
 cmake -S apps/scene-session -B working/greenhenge/build -DBUILD_TESTING=OFF
 cmake --build working/greenhenge/build --target native-encounter-viewer
 working/greenhenge/build/native-encounter-viewer --greenhenge working/game-nocd working/greenhenge/terrain.frozen

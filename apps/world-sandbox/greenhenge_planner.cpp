@@ -1,4 +1,5 @@
 #include "greenhenge_planner.hpp"
+#include "greenhenge_startup.hpp"
 #include "frozen_navigation.hpp"
 #include "frozen_regional_routing.hpp"
 
@@ -31,7 +32,8 @@ std::istream& operator>>(std::istream& in, model::Cell& cell) {
 }
 } // namespace
 
-GreenhengePlannerInput readGreenhengePlanner(const std::filesystem::path& terrain) {
+GreenhengePlannerInput readGreenhengePlanner(const std::filesystem::path& installation,
+                                            const std::filesystem::path& terrain) {
     auto plannerPath = terrain;
     plannerPath += ".planner";
     std::ifstream in(plannerPath, std::ios::ate);
@@ -44,7 +46,8 @@ GreenhengePlannerInput readGreenhengePlanner(const std::filesystem::path& terrai
     std::string version;
     int count = 0;
     in >> version;
-    require(version == "MNMREGUS3", "Unsupported Greenhenge planner input. Run prepare-greenhenge-viewer.py");
+    const bool startup = version == "MNMREGUS4";
+    require(startup || version == "MNMREGUS3", "Unsupported Greenhenge planner input. Run prepare-greenhenge-viewer.py");
     in >> count >> input.goal >> input.speed >> input.score
        >> movement.type_0c >> movement.type_08 >> movement.object_104 >> movement.type_44
        >> input.triggerLow >> input.triggerHigh;
@@ -55,23 +58,35 @@ GreenhengePlannerInput readGreenhengePlanner(const std::filesystem::path& terrai
             "Invalid Greenhenge planner header");
     movement.type_index = 7;
     input.query.creature = false;
-    input.regions.resize(unsigned(count));
-    for (auto& region : input.regions) {
-        unsigned degree = 0;
-        in >> region.position >> degree;
-        require(bool(in) && withinMap(region.position) && degree <= region.connections.size(),
-                "Invalid Greenhenge navigation region");
-        for (unsigned edge = 0; edge < degree; ++edge) {
-            auto& connection = region.connections[edge];
-            in >> connection.cost >> connection.destination;
-            require(bool(in) && connection.cost > 0 && connection.cost <= 0xffff &&
-                    connection.destination >= 0 &&
-                    connection.destination < count, "Invalid Greenhenge navigation connection");
-            for (auto& limit : connection.clearance) {
-                int value = 0;
-                in >> value;
-                require(bool(in) && value >= -128 && value <= 127, "Invalid Greenhenge navigation clearance");
-                limit = std::int8_t(value);
+    if (startup) {
+        std::array<GreenhengeSectionPlacement, 7> sections{};
+        for (auto& section : sections)
+            in >> section.section >> section.x >> section.y >> section.rotation;
+        require(bool(in), "Invalid Greenhenge startup section table");
+        auto startupPath = terrain;
+        startupPath += ".startup";
+        input.regions = buildGreenhengeStartupGraph(installation,
+            readFrozenNavigationBytes(startupPath.string()), unsigned(count), sections);
+        input.assembledAtStartup = true;
+    } else {
+        input.regions.resize(unsigned(count));
+        for (auto& region : input.regions) {
+            unsigned degree = 0;
+            in >> region.position >> degree;
+            require(bool(in) && withinMap(region.position) && degree <= region.connections.size(),
+                    "Invalid Greenhenge navigation region");
+            for (unsigned edge = 0; edge < degree; ++edge) {
+                auto& connection = region.connections[edge];
+                in >> connection.cost >> connection.destination;
+                require(bool(in) && connection.cost > 0 && connection.cost <= 0xffff &&
+                        connection.destination >= 0 &&
+                        connection.destination < count, "Invalid Greenhenge navigation connection");
+                for (auto& limit : connection.clearance) {
+                    int value = 0;
+                    in >> value;
+                    require(bool(in) && value >= -128 && value <= 127, "Invalid Greenhenge navigation clearance");
+                    limit = std::int8_t(value);
+                }
             }
         }
     }

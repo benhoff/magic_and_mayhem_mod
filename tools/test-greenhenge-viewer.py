@@ -26,6 +26,12 @@ SOURCES = (
     'game/persistence/store_posix.cpp', 'tests/greenhenge-viewer-test.cpp',
     'tools/campaign_kind5_trace.py', 'tools/campaign_kind5_world.py',
     'tools/prepare-greenhenge-viewer.py', 'tools/test-greenhenge-viewer.py',
+    'tools/compare-greenhenge-startup.py', 'tools/compare-greenhenge-nod-seed.py', 'tools/decode-cfg.py',
+    'apps/command-session/native_geometry.cpp', 'apps/command-session/native_regional_graph.cpp',
+    'apps/command-session/CMakeLists.txt', 'assets/asset_file.cpp', 'assets/map.cpp', 'assets/nod.cpp', 'assets/mps.cpp',
+    'assets/config_loader.cpp', 'assets/packed_container.cpp', 'assets/creature_movement.cpp',
+    'reconstruction/creature-ai/regional_graph.cpp', 'reconstruction/creature-ai/regional_maintenance.cpp',
+    'reconstruction/motion/creature_profile.cpp',
     'reconstruction/creature-ai/owner_campaign_interaction.cpp',
     'reconstruction/creature-ai/owner_campaign_general_queue.cpp',
     'reconstruction/creature-ai/regional_navigation.cpp',
@@ -38,7 +44,7 @@ def require(ok, message):
         raise ValueError(message)
 
 
-def test(build, original, terrain, out, driver):
+def test(build, original, terrain, out, driver, captured_terrain=None):
     with local_evidence(ROOT, verify_archives=False):
         trace = read_bytes(TRACE)
         graph_bytes = read_bytes(GRAPH)
@@ -58,10 +64,15 @@ def test(build, original, terrain, out, driver):
     rejected = out / 'invalid.mnw'
     rejected.write_bytes(b'truncated campaign checkpoint')
 
-    def run(mode, path=checkpoint, *args):
+    def run(mode, path=checkpoint, *args, prepared=terrain):
         return json.loads(subprocess.check_output(
-            [binary, mode, assets, terrain, path, *args], timeout=90, text=True))
+            [binary, mode, assets, prepared, path, *args], timeout=90, text=True))
 
+    expected_graph = {
+        'assembled_at_startup': True, 'regions': 342, 'connections': 3542,
+        'active_bytes': 177840, 'sha256': 'b705daa090d3445b27850cedb1de78a8d264d37446263ae6ff611ea9a6870a97',
+    }
+    native_input = terrain.with_name(terrain.name + '.planner').read_bytes().startswith(b'MNMREGUS4 ')
     # Each save arm exits before its corresponding loader opens a new window.
     saved = run('save')
     loaded = run('load', checkpoint, rejected)
@@ -69,6 +80,24 @@ def test(build, original, terrain, out, driver):
     delayed = run('delayed-save', delayed_checkpoint)
     delayed_loaded = run('delayed-load', delayed_checkpoint, rejected)
     legacy = run('legacy-load', legacy_checkpoint, rejected)
+    arms = (saved, loaded, control, delayed, delayed_loaded, legacy)
+    if native_input:
+        require(all(arm['startup_graph'] == expected_graph for arm in arms),
+                'The viewer did not use the exact native startup graph in every process')
+    else:
+        require(all(not arm['startup_graph']['assembled_at_startup'] for arm in arms),
+                'An older fixture changed graph sources')
+    captured_control_matches = False
+    if captured_terrain is not None:
+        captured = run('control', prepared=captured_terrain)
+        native_graph, old_graph = control['startup_graph'], captured['startup_graph']
+        require(native_input and native_graph == expected_graph and not old_graph['assembled_at_startup'],
+                'Expected one native-startup and one captured-graph control')
+        fields = ('initial', 'outside', 'installation', 'pre_save_frames', 'frames',
+                  'activation_tick', 'moves_issued', 'regional_cost', 'regional_path', 'renderer')
+        require(all(captured[k] == control[k] for k in fields),
+                'The captured-graph and native-startup controls displayed different replays')
+        captured_control_matches = True
 
     def tail(load):
         frames = load['frames']
@@ -134,6 +163,9 @@ def test(build, original, terrain, out, driver):
                 original_trace=dict(path=TRACE.relative_to(ROOT).as_posix(), sha256=sha256(trace).hexdigest()),
                 checkpoint=dict(path=CHECKPOINT.relative_to(ROOT).as_posix(),
                                 sha256=sha256(headless_checkpoint).hexdigest()),
+                startup_graph=control['startup_graph'], captured_control_matches=captured_control_matches,
+                startup_terrain_sha256=(sha256(terrain.with_name(terrain.name + '.startup').read_bytes()).hexdigest()
+                                        if native_input else None),
                 original_graph=dict(path=GRAPH.relative_to(ROOT).as_posix(),
                                     sha256=sha256(graph_bytes).hexdigest(),
                                     start=graph['start'], target=graph['target'],
@@ -151,6 +183,8 @@ def main():
     parser.add_argument('--original-root', type=Path, default=ROOT)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--terrain', type=Path, required=True)
+    parser.add_argument('--captured-terrain', type=Path)
+    parser.add_argument('--xtest-check', type=Path, help='Requested and observed root pointer coordinates')
     parser.add_argument('--glxinfo', type=Path, required=True)
     parser.add_argument('--report', type=Path, required=True)
     args = parser.parse_args()
@@ -160,15 +194,23 @@ def main():
     implementation = [
         *(ROOT / 'apps/scene-session').glob('greenhenge_viewer.*'),
         *(ROOT / 'apps/world-sandbox').glob('greenhenge_*.*'),
+        *(ROOT / 'reconstruction/creature-ai').glob('regional_seed_graph.*'),
+        *(ROOT / 'reconstruction/creature-ai').glob('regional_startup_graph.*'),
     ]
     report = dict(schema=1, success=False, original_game_executed=False,
                   sources={path.relative_to(ROOT).as_posix(): sha256(path.read_bytes()).hexdigest()
                            for path in sorted([*(ROOT / name for name in SOURCES), *implementation])})
     try:
         subprocess.run(verify, cwd=original, check=True)
+        if args.xtest_check is not None:
+            pointer = json.loads(args.xtest_check.read_text())
+            require(pointer['requested'] == pointer['observed'] == [137, 181],
+                    'Private display did not report the requested XTest pointer position')
+            report['xtest_pointer'] = pointer
         with TemporaryDirectory(prefix='greenhenge-', dir=out) as scratch:
             report.update(test(args.build.resolve(), original, args.terrain.resolve(),
-                               Path(scratch), args.glxinfo.read_text()))
+                               Path(scratch), args.glxinfo.read_text(),
+                               args.captured_terrain.resolve() if args.captured_terrain else None))
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         report['error'] = str(error)
         raise

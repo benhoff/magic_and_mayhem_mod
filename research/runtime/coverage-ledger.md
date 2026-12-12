@@ -41563,3 +41563,16 @@ Qt viewer Saves match the same checkpoints.
 The scope of `NR.native-encounter-queued-move` is the fixed two-Crocodile
 fixture and the installed 12×12 Plains crop. Original input and marker
 effects, interrupted routes and longer queues remain open.
+
+## Native Greenhenge graph startup through the viewer, 2026-12-12
+
+`AI.greenhenge-native-startup-viewer` records the version-four preparation
+and viewer boot path. The session assembles and finalizes the graph from
+the installed sections, the retained tick-zero grid and the recorded
+placements. All six native-startup viewer processes used the exact
+342-region, 3,542-connection graph. The native Regus preview selected
+62 → 89 → 115 at cost 172, dispatched one Move and arrived at tick 74.
+Tick-33 Save and cold Load reproduced 42 displayed frames, and the
+captured-graph control matched the uninterrupted replay. The original
+lookup cache and full terrain reconstruction remain open.
+[Contract and replay](campaign-kind5-greenhenge-viewer-native-startup.md)
