@@ -62,7 +62,10 @@ public:
     LiveSceneWorldPlayer(render::GlBlitter&,assets::AssetStore,SceneManifest);
     ~LiveSceneWorldPlayer();
     render::GpuFrame draw(const LiveSceneWorldInput&,render::SurfaceId legacy,LiveSceneComparison* comparison=nullptr);
-    LiveSceneComparison compare(const LiveSceneWorldInput&,const render::Image& reference);
+    using RasterObserver = std::function<void(const SceneFramePlan&, const assets::ResourceManager&,
+                                               const render::Image&)>;
+    LiveSceneComparison compare(const LiveSceneWorldInput&,const render::Image& reference,
+                                const RasterObserver& rasterObserver={});
     LiveTerrainBodyPlan prepareTerrain(const LiveSceneWorldInput&);
     std::pair<const std::uint8_t*,std::size_t> terrainFrame(std::size_t frame) const;
     void retire();

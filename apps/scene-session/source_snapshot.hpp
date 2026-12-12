@@ -131,6 +131,7 @@ struct SceneSourceSnapshot {
   std::optional<SceneCreatureCells> creatureCells;
   std::optional<SceneParticles> particles;
   bool mixedCellOrder = false;
+  std::optional<unsigned> shadowClipLayer;
 };
 struct SceneTypeProfile {
   game::Family family = game::Family::creature;

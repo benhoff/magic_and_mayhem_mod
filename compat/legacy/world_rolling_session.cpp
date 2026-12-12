@@ -72,7 +72,8 @@ render::Image WorldRollingSession::consume(
 }
 render::Image
 WorldRollingSession::consumeOwned(std::uint64_t sequence,
-                                  const CanvasProducerStream &stream) {
+                                  const CanvasProducerStream &stream,
+                                  render::Image* rasterEntry) {
   if (failed_)
     throw std::runtime_error("Terminal rolling session");
   try {
@@ -80,7 +81,11 @@ WorldRollingSession::consumeOwned(std::uint64_t sequence,
     const auto start=ownerProfile_?Clock::now():Clock::time_point{};
     validateRollingQueue(stream);
     if(ownerProfile_)ownerCosts_.validationMs=elapsed(start);
-    auto result=consumeStream(sequence, stream, {}, {});
+    std::function<void(const CanvasProducer&,const render::Image&)> entry;
+    if (rasterEntry) entry=[&](const CanvasProducer&,const render::Image& image) {
+      *rasterEntry=image;
+    };
+    auto result=consumeStream(sequence, stream, {}, entry);
     if(ownerProfile_)ownerCosts_.totalMs=elapsed(start);
     return result;
   } catch (const render::GraphicsFailure& e) {
@@ -127,7 +132,9 @@ render::Image WorldRollingSession::consumeStream(
         if(resident_) {
           producer_.publishWrites();
           producer_.discardCpuWorld(canvas);
-          world_.beginResident(c,mirror_->surface(canvas),sequence);
+          const auto residentSurface=mirror_->surface(canvas);
+          if(entry) entry(c,renderer_.read(residentSurface));
+          world_.beginResident(c,residentSurface,sequence);
           if(ownerProfile_)ownerCosts_.entryMs+=elapsed(phaseStart);
           continue;
         }
@@ -188,11 +195,13 @@ render::Image WorldRollingSession::consumeStream(
   }
 }
 render::GpuFrame WorldRollingSession::consumeResident(std::uint64_t sequence,
-                                                       const CanvasProducerStream &stream) {
+                                                       const CanvasProducerStream &stream,
+                                                       render::Image* rasterEntry) {
   if(!resident_)throw std::logic_error("Session does not own resident canvases");
   render::GpuFrame frame;
   const auto start=ownerProfile_?Clock::now():Clock::time_point{};
-  renderer_.batch([&] { consumeOwned(sequence,stream);
+  renderer_.batch([&] {
+    consumeOwned(sequence,stream,rasterEntry);
     const auto present=ownerProfile_?Clock::now():Clock::time_point{};frame=presentGpu();
     if(ownerProfile_)ownerCosts_.presentMs=elapsed(present);
   });

@@ -1022,6 +1022,14 @@ cell effects and creature rows. Kind-8 particles append after the visits.
 The shadow report compares the candidate and original before sorting and
 at the original raster consumer. See the [mixed queue format](../../research/formats/live-scene-world-v1.md#mixed-cell-queue-versions-13-and-14).
 
+Set `MNM_LIVE_SCENE_CELL_CREATURES=5` to include the original clip layer
+for kind-1 projected shadows. SceneSession derives each shadow's lower
+edge from the actor's fine height and its resolved sprite. The shadow
+comparison can also record the first differing raster prefix. Set
+`MNM_LIVE_SCENE_RASTER_TICK` to one World tick while running mode 4 or 5.
+The diagnostic records the raster comparison and a summary of observed
+RGB565 words in the resident report.
+
 The Forest profile's ordinary type-5 and type-19 effects use the current
 view-zero cell visit. SceneSession derives the anchor and wrap contribution
 from the camera, the effect's cell and fine position, and the displayed ANI

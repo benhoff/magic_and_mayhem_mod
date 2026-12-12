@@ -217299,6 +217299,89 @@
         "tools/inspect-kind8.py",
         "tools/live_terrain_handoff.py"
       ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "apps/scene-session/README.md",
+        "research/formats/live-scene-world-v1.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "evidence": [
+        "LSW.forest-shadow-raster-clip-20261212"
+      ],
+      "id": "NR.forest-shadow-raster-clip",
+      "implementation": [
+        "apps/qt-shell/CMakeLists.txt",
+        "apps/qt-shell/resident_live_scene.cpp",
+        "apps/qt-shell/resident_live_scene.hpp",
+        "apps/qt-shell/resident_raster_comparison.cpp",
+        "apps/qt-shell/resident_raster_comparison.hpp",
+        "apps/qt-shell/resident_world_session.cpp",
+        "apps/scene-session/creature_cell_draw.cpp",
+        "apps/scene-session/creature_cell_draw.hpp",
+        "apps/scene-session/live_world_player.cpp",
+        "apps/scene-session/live_world_player.hpp",
+        "apps/scene-session/live_world_source.cpp",
+        "apps/scene-session/live_world_source.hpp",
+        "apps/scene-session/session.cpp",
+        "apps/scene-session/source_snapshot.hpp",
+        "compat/legacy/world_rolling_session.cpp",
+        "compat/legacy/world_rolling_session.hpp",
+        "protocols/include/mnm/live_scene_world_v1.h",
+        "runtime/scene/live_scene_world.h",
+        "runtime/terrain-handoff/live_scene_world.h",
+        "runtime/terrain-handoff/observer.c"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "No-CD 40209ca7 creature producer at 0x4f8960 passes signed actor fine Z minus 16 times the clip layer to 0x4ffd30. The primary 0x5002a0 consumer at 0x5002e1 through 0x500332 reads the row marker and sets an interior bottom edge. Kind 1 is omitted by auxiliary dispatch. Existing mappings RS.world-cell-creature-production, RS.world-cell-queue-publication and RS.world-dispatch-routing apply.",
+        "Other clipped kinds, the destination history and remaining pixel differences, nonzero horizontal padding, other profiles and live replacement remain open."
+      ],
+      "scope": "For the view-zero Forest RGB565 hardware consumer with zero clip padding, compute the primary kind-1 shadow clip bottom from the World clip layer, actor fine Z, and resolved frame geometry. Compare the same World raster descriptors and common-background pixel prefixes using the resident shadow diagnostic.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "native_rendering",
+      "tests": [
+        "tests/live-scene-world-test.cpp",
+        "tools/analyze-forest-draw-list.cpp"
+      ],
+      "title": "Forest projected shadow lower clipping from World state",
+      "validation_dependencies": [
+        "apps/scene-session/CMakeLists.txt",
+        "apps/scene-session/particle_cell_draw.cpp",
+        "apps/scene-session/particle_cell_draw.hpp",
+        "apps/scene-session/profiles/forest-quick-battle.json",
+        "apps/scene-session/session.hpp",
+        "apps/world-scene/live_terrain_cache.cpp",
+        "assets/sprite_loader.cpp",
+        "compat/legacy/canvas_producers.cpp",
+        "compat/legacy/canvas_world.cpp",
+        "protocols/include/mnm/published_light_v1.h",
+        "reconstruction/rendering/kind8_random.hpp",
+        "reconstruction/rendering/particle_publication.hpp",
+        "reconstruction/rendering/sprite_queue.cpp",
+        "reconstruction/rendering/terrain_traversal.cpp",
+        "reconstruction/rendering/world_cell_producer.hpp",
+        "reconstruction/rendering/world_consumer.hpp",
+        "renderer/canvas_sequence.cpp",
+        "renderer/resources/resource_cache.cpp",
+        "renderer/scenes/scene_renderer.cpp",
+        "runtime/scene/kind8_observer.c",
+        "runtime/scene/observer.c",
+        "runtime/terrain-handoff/live_scene_particles.h",
+        "runtime/terrain-handoff/world_snapshot.h",
+        "tools/build-scene-observer.py",
+        "tools/forest-draw-list/CMakeLists.txt",
+        "tools/inspect-kind8.py",
+        "tools/live_terrain_handoff.py"
+      ]
     }
   ],
   "builds": [
@@ -217310,14 +217393,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-b786aa1bb531ce5c00e6886520ecbcb18a4d91ac30d08f4cbd673f1b233dc400.json",
-    "sha256": "b786aa1bb531ce5c00e6886520ecbcb18a4d91ac30d08f4cbd673f1b233dc400"
+    "path": "research/runtime/coverage/evidence-dependencies-7a4ef301441f1c68a5e57fe5db4aa83ca27beaa848e39e324f077fe831ef1715.json",
+    "sha256": "7a4ef301441f1c68a5e57fe5db4aa83ca27beaa848e39e324f077fe831ef1715"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-979ff85726d023c7f2ce37f084b19eb3b3811a12e13ce22cf52f38a5ccfbdb72.json",
-    "sha256": "979ff85726d023c7f2ce37f084b19eb3b3811a12e13ce22cf52f38a5ccfbdb72"
+    "path": "research/runtime/coverage/source-index-4cb486c75c6a8d089abafe3fd87a7e4336f620fbc774179b0244918e808df046.json",
+    "sha256": "4cb486c75c6a8d089abafe3fd87a7e4336f620fbc774179b0244918e808df046"
   },
   "dispatch_tables": [
     {
@@ -517480,6 +517563,53 @@
       "scope": "Apple M1 resident shadow of the view-zero Forest checkpoint at eight advancing ticks 53 through 60. Independent pre-sort and consumer witnesses match all native rows in order and the recovered sorter reproduces the original consumer sequence from its original pre-sort input. Ground matches. Raster parity stays open.",
       "sha256": "fcf11c64bc00d599175ab3f8badf2049aa1dbd3f39ed4c76aa90b42567c43575",
       "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_game_executed"
+        },
+        {
+          "equals": 12444,
+          "pointer": "/cohort_rows"
+        },
+        {
+          "equals": 0,
+          "pointer": "/cohort_presort_differences"
+        },
+        {
+          "equals": 0,
+          "pointer": "/cohort_consumer_differences"
+        },
+        {
+          "equals": 112,
+          "pointer": "/baseline_trace/first_raster_difference/different_prefix_pixels"
+        },
+        {
+          "equals": 21,
+          "pointer": "/fixed_trace/projected_shadows/matching_with_lower_clip"
+        },
+        {
+          "equals": 164,
+          "pointer": "/fixed_trace/first_raster_difference/position"
+        },
+        {
+          "equals": 12453,
+          "pointer": "/fixed_tick_60/different_pixels"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "LSW.forest-shadow-raster-clip-20261212",
+      "kind": "native_integration",
+      "record": "research/runtime/forest-shadow-raster-clip-20261212.json",
+      "scope": "Apple M1 same-World Forest view-zero resident shadow. Tick 60 original raster descriptors identify a projected shadow clip difference. The fixed snapshot route matches all 21 projected shadows including their lower clip and preserves queue order at eight advancing ticks. The first residual raster difference is the following Brownie body. A later menu timeout follows the captured interval.",
+      "sha256": "84c69cca80b36ce1ac4785b66968c6816f0c71890909998dc118aea1bc9420d2",
+      "sources_pointer": "/sources"
     }
   ],
   "evidence_applicability": [
@@ -552217,6 +552347,21 @@
       "id": "SCENE.forest-mixed-cell-queue-20261212",
       "level": "headless",
       "scope": "Compare mixed snapshot witnesses at the pinned pre-sort and consumer boundaries and check resident frames at Forest advancing ticks 53 through 60.",
+      "tests": [
+        "tests/live-scene-world-test.cpp",
+        "tools/analyze-forest-draw-list.cpp"
+      ]
+    },
+    {
+      "behaviors": [
+        "NR.forest-shadow-raster-clip"
+      ],
+      "evidence": [
+        "LSW.forest-shadow-raster-clip-20261212"
+      ],
+      "id": "SCENE.forest-shadow-raster-clip-20261212",
+      "level": "headless",
+      "scope": "Validate clip-layer source compatibility and bounds, the corresponding native and original same-World Forest shadow rasters, and unchanged queue-order parity at advancing ticks 53 through 60.",
       "tests": [
         "tests/live-scene-world-test.cpp",
         "tools/analyze-forest-draw-list.cpp"

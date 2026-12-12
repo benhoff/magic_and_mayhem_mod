@@ -312,6 +312,7 @@ SceneFramePlan LiveSceneWorldPlayer::prepare(const LiveSceneWorldInput& input) {
     source.creatureCells=input.creatureCells;
     source.particles=input.particles;
     source.mixedCellOrder=input.mixedCellOrder;
+    source.shadowClipLayer=input.shadowClipLayer;
     if (source.particles && source.particles->flies.frames) {
         const auto binding=std::find_if(profile_.assets.begin(),profile_.assets.end(),
             [](const auto& asset) {return asset.id==flyParticles;});
@@ -442,12 +443,14 @@ render::GpuFrame LiveSceneWorldPlayer::draw(const LiveSceneWorldInput& input,ren
 }
 
 LiveSceneComparison LiveSceneWorldPlayer::compare(const LiveSceneWorldInput& input,
-        const render::Image& reference) {
+        const render::Image& reference,const RasterObserver& rasterObserver) {
     const auto plan=prepare(input);
     LiveSceneComparison sample;
     if (input.reference) sample.queue=compareQueue(*scene_,plan,*input.reference);
     scene_->render(plan);
-    comparePixels(sample,scene_->read(),reference,input.viewport);
+    const auto candidate=scene_->read();
+    comparePixels(sample,candidate,reference,input.viewport);
+    if (rasterObserver) rasterObserver(plan,scene_->resources(),candidate);
     epoch_=plan.epoch;
     world_=input.world;
     tick_=input.tick;

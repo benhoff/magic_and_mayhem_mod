@@ -21,8 +21,9 @@ static void live_scene_open(char* name,u32 length,u32 capacity) {
         live_scene_shadow_remaining=frames;
     }
     const int cell_creatures=GetEnvironmentVariableA(MNM_LSW_CELL_CREATURES,setting,sizeof setting)==1 &&
-        (setting[0]>='1' && setting[0]<='4') && live_scene_shadow_remaining;
-    const u32 extent=cell_creatures && setting[0]=='4'?MNM_LSW_MIXED_SHADOW_BYTES:
+        (setting[0]>='1' && setting[0]<='5') && live_scene_shadow_remaining;
+    const u32 extent=cell_creatures && setting[0]=='5'?MNM_LSW_SHADOW_CLIP_WITNESS_BYTES:
+        cell_creatures && setting[0]=='4'?MNM_LSW_MIXED_SHADOW_BYTES:
         cell_creatures && setting[0]=='3'?MNM_LSW_PARTICLE_SHADOW_BYTES:
         cell_creatures && setting[0]=='2'?MNM_LSW_OWNER_ICON_SHADOW_BYTES:
         cell_creatures?MNM_LSW_CELL_CREATURE_SHADOW_BYTES:
@@ -90,7 +91,9 @@ static u8* live_scene_copy_rows(u8* out,u32 base,u32 count) {
 __declspec(dllexport) void SceneLiveWorldPresortV1(u32 queue) {
     const u8* packet=live_scene_channel;
     if (!packet || !live_scene_shadow_remaining || queue!=live_scene_queue ||
-        get(packet+8)!=MNM_LSW_MIXED_VERSION || get(packet+MNM_LSW_STATUS)) return;
+        get(packet+MNM_LSW_STATUS)) return;
+    const u32 version=get(packet+8);
+    if (version!=MNM_LSW_MIXED_VERSION && version!=MNM_LSW_SHADOW_CLIP_VERSION) return;
     const u32 serial=__atomic_load_n((const u32*)(packet+MNM_LSW_SERIAL),__ATOMIC_ACQUIRE);
     u32 base,count;
     if (!serial || serial&1 || !live_scene_rows(queue,&base,&count)) return;
@@ -102,11 +105,13 @@ __declspec(dllexport) void SceneLiveWorldPresortV1(u32 queue) {
 static void live_scene_witness(u32 queue) {
     u8* packet=live_scene_channel;
     const u32 version=get(packet+8);
-    const int mixed=version==MNM_LSW_MIXED_VERSION;
+    const int shadow_clip=version==MNM_LSW_SHADOW_CLIP_VERSION;
+    const int mixed=shadow_clip || version==MNM_LSW_MIXED_VERSION;
     const int particles=mixed || version==MNM_LSW_PARTICLE_VERSION;
     const int icons=particles || version==MNM_LSW_OWNER_ICON_VERSION;
     const int cell_creatures=icons || version==MNM_LSW_CELL_CREATURE_VERSION;
-    const u32 limit=mixed?MNM_LSW_MIXED_BYTES:
+    const u32 limit=shadow_clip?MNM_LSW_SHADOW_CLIP_BYTES:
+        mixed?MNM_LSW_MIXED_BYTES:
         particles?MNM_LSW_PARTICLE_BYTES:
         icons?MNM_LSW_OWNER_ICON_BYTES:
         cell_creatures?MNM_LSW_CELL_CREATURE_BYTES:MNM_LSW_BYTES;
@@ -137,7 +142,8 @@ static void live_scene_witness(u32 queue) {
         copy(out,live_scene_presort_rows,count*MNM_LSW_SHADOW_ROW);
         out+=count*MNM_LSW_SHADOW_ROW;
     }
-    put(packet+8,mixed?MNM_LSW_MIXED_SHADOW_VERSION:
+    put(packet+8,shadow_clip?MNM_LSW_SHADOW_CLIP_WITNESS_VERSION:
+        mixed?MNM_LSW_MIXED_SHADOW_VERSION:
         particles?MNM_LSW_PARTICLE_SHADOW_VERSION:
         icons?MNM_LSW_OWNER_ICON_SHADOW_VERSION:
         cell_creatures?MNM_LSW_CELL_CREATURE_SHADOW_VERSION:MNM_LSW_SHADOW_VERSION);

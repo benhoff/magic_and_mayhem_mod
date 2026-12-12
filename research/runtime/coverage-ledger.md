@@ -40940,3 +40940,34 @@ other views remain outside this queue match. Mode 4 keeps original display.
 
 [Results](forest-mixed-cell-queue-20261212.json) ·
 [Exact snapshots, light publications and replay inputs](forest-mixed-cell-queue-20261212-inputs.bin)
+
+### Forest projected shadow clipping, 2026-12-12
+
+The first differing tick-60 raster in the ordered Forest shadow was the
+Brownie at native queue row 241. Its frame pixels, anchor (557, 106) and
+projected-shadow operation matched. The original bottom was 168 and
+SceneSession used 600. An independent RGB565 prefix replay found 112
+differing words after that operation. The diagnostic pairs SceneSession
+with the original raster descriptors already used by the resident
+renderer. It reads the queue-entry canvas for comparison and uses an
+independently filled background for both prefix replays.
+
+Mode 5 publishes the original clip layer. SceneSession derives the first
+clip marker from the actor's fine height and applies the consumer's
+interior edge rule to resolved kind-1 sprites. The fixed tick-60 capture
+matches all 21 projected shadows and their lower clips. The 12,444 rows
+across ticks 53 through 60 still match both independent ordered queues,
+and the recovered sort reproduces the original consumer order. Ground
+position and depth match.
+
+The fixed tick-60 comparison found 12,453 of 480,000 differing pixels.
+The targeted control measured 16,281 at tick 60 in a separate launch.
+The first remaining raster difference is the Brownie's following kind-31
+body at queue row 242. It has the same source pixels and numeric shade,
+but both its clip and resolved palette differ. Both runs acquired the
+cohort before a later menu adapter timeout. The focused Apple M1
+regression covers signed offsets, interior edges, out-of-range layers,
+software behavior and wire compatibility.
+
+[Results](forest-shadow-raster-clip-20261212.json) ·
+[Snapshots, resident raster diagnostics and replay inputs](forest-shadow-raster-clip-20261212-inputs.bin)

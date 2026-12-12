@@ -317,3 +317,19 @@ sort and visibility, at `0x5002a0`. The producer requires the original
 queue address, publication serial and row count to agree before
 committing version 14. The host shadow requires version 14 before taking
 a snapshot in mode 4. Earlier modes keep their own wire formats.
+
+
+## Projected shadow clip layer, versions 15 and 16
+
+Mode 5 appends one little-endian u32 after the version 13 effect
+ordinals. It carries the original primary consumer's clip layer from
+`0x6c5c80`. The value `0xffffffff` denotes the software consumer, which
+skips this clip step. The primary route here covers zero horizontal clip
+padding. Version 16 appends the same two queue witnesses as version 14.
+
+For kind 1, the native producer computes the signed low word of
+`fineZ - 16 * clipLayer`. The consumer combines it with the shadow
+anchor Y and the resolved SPR height minus origin Y. An edge strictly
+inside the viewport replaces the bottom for this draw. The sentinel
+`0x8ad0` keeps the base viewport. Kind 1 has no auxiliary draw under the
+cut. The source carries the layer, with no per-draw clip or pixel oracle.

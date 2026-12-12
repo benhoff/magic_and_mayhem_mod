@@ -644,8 +644,8 @@ if(BUILD_TESTING)
     set_tests_properties(order-lines PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=xcb;LIBGL_ALWAYS_SOFTWARE=1" TIMEOUT 30)
 endif()
 
-add_library(mnm-resident-live-scene STATIC resident_live_scene.cpp)
-target_link_libraries(mnm-resident-live-scene PRIVATE mnm-live-scene-world)
+add_library(mnm-resident-live-scene STATIC resident_live_scene.cpp resident_raster_comparison.cpp)
+target_link_libraries(mnm-resident-live-scene PRIVATE mnm-live-scene-world mnm-canvas-world)
 target_compile_options(mnm-resident-live-scene PRIVATE -Wall -Wextra -Werror -pedantic)
 foreach(world_consumer mnm-qt-shell menu-resident-quit-test native-render-worker-test
         native-surface-loss-worker-test resident-terminal-restart-test pending-world-display-test

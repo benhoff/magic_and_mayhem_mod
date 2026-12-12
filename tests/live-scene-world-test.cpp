@@ -96,6 +96,11 @@ static void testCreatureCellDraws() {
         rows[2].entity==2 && rows[2].x==127 && rows[2].y==103 && rows[2].depth==415 &&
         rows[3].kind==1 && rows[3].y==119 && rows[3].depth==412,
         "Creature cell admission, route wrap, secondary order or shadow placement");
+    state.shadowClipLayer=3;
+    const auto clippedRows=scene::planCreatureCellDraws(state,map,catalog,visits,camera);
+    require(!clippedRows[0].shadowClipOffset && clippedRows[1].shadowClipOffset==-15,
+        "Projected shadow did not preserve the signed clip-layer offset");
+    state.shadowClipLayer.reset();
     auto& secondary=*state.entities[2].creatureDraw;
     state.creatureCells->ownerIcons=scene::SceneOwnerIconRules{1,38,-31,false};
     for (auto& entity:state.entities)
@@ -738,6 +743,42 @@ int main(int argc,char** argv) try {
                 comparedMixed.queue->presort->referenceRows==5 &&
                 comparedMixed.queue->presort->referenceRow->at(0)==0xdead,
                 "Mixed comparison did not check the independent pre-sort ordinals");
+        auto clipPacket=mixed;
+        clipPacket.insert(clipPacket.begin()+particleWitness+4,4,0);
+        word(clipPacket,8,MNM_LSW_SHADOW_CLIP_WITNESS_VERSION);
+        word(clipPacket,MNM_LSW_BYTES_AT,clipPacket.size());
+        const auto decodeClip=[&] {
+            return scene::decodeLiveSceneWorld(clipPacket,9,3,cache,std::vector<std::int8_t>(2048,-42));
+        };
+        auto clipped=decodeClip();
+        require(clipped.shadowClipLayer==0 && clipped.reference->rows[0][0]==675 &&
+                clipped.reference->presort->at(0)[0]==0xdead,
+                "Shadow clip source did not preserve the queue witness boundaries");
+        const auto checkClip=[&](scene::LiveSceneWorldInput input,bool shouldClip) {
+            input.world=++ordered.world;
+            particlePlayer.compare(input,reference,[&](const auto& plan,const auto& resources,const auto&) {
+                const auto shadow=std::find_if(plan.queue.begin(),plan.queue.end(),[](const auto& row) {
+                    return row.kind==1 && row.actor && row.actor->family==game::Family::creature;
+                });
+                require(shadow!=plan.queue.end() && shadow->draw.viewport,"Projected shadow fixture");
+                const auto& sprite=std::get<assets::Sprite>(resources.resident(shadow->draw.resource).image);
+                const auto& art=sprite.frames.at(shadow->draw.frame);
+                const auto offset=input.entities.front().fine.z-16*int(input.shadowClipLayer.value_or(0));
+                const auto edge=shadow->draw.anchorY+int(art.height)-art.originY+offset;
+                const auto bottom=shadow->draw.viewport->bottom;
+                if (bottom!=(shouldClip?edge:input.viewport.bottom))
+                    throw std::runtime_error("Shadow clip fixture: actual "+std::to_string(bottom)+
+                        ", frame edge "+std::to_string(edge)+", offset "+std::to_string(offset)+", expected "+
+                        std::to_string(shouldClip?edge:input.viewport.bottom));
+            });
+        };
+        checkClip(clipped,true);
+        word(clipPacket,particleWitness+4,2);
+        checkClip(decodeClip(),false);
+        word(clipPacket,particleWitness+4,0xffffffffu);
+        checkClip(decodeClip(),false);
+        word(clipPacket,particleWitness+4,32);
+        rejected([&]{decodeClip();});
         mixed.pop_back();
         word(mixed,MNM_LSW_BYTES_AT,mixed.size());
         rejected([&]{decodeMixed();});

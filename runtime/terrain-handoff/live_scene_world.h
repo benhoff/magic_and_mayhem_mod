@@ -342,7 +342,7 @@ static int live_scene_effect_order(const u8* packet,u32 entities,const Grid* g,u
 }
 
 static void live_scene_before_sort(u32 queue) {
-    if (live_scene_cell_creatures!=4 || GetCurrentThreadId()!=owner) return;
+    if (live_scene_cell_creatures<4 || GetCurrentThreadId()!=owner) return;
     const u32 error=GetLastError();
     static void (*capture)(u32);
     if (!capture) {
@@ -424,8 +424,17 @@ static u32 live_scene_inputs(u8* packet,u32 receiver,u32 viewport) {
         return MNM_LSW_ENTITIES_UNAVAILABLE;
     if (live_scene_cell_creatures>=3 && !live_scene_particle_state(&edit))
         return MNM_LSW_ENTITIES_UNAVAILABLE;
-    if (live_scene_cell_creatures==4 && !live_scene_effect_order(packet,entities,&g,&edit))
+    if (live_scene_cell_creatures>=4 && !live_scene_effect_order(packet,entities,&g,&edit))
         return MNM_LSW_ENTITIES_UNAVAILABLE;
+    if (live_scene_cell_creatures==5) {
+        const int primary=word((void*)0x5e1404)!=0;
+        const u32 layer=word((void*)0x6c5c80);
+        // The Forest profile uses a contiguous destination without clip padding.
+        if (primary && (layer>=MNM_TH_MAX_Z || word((void*)0x6e1f70)))
+            return MNM_LSW_CAMERA_UNAVAILABLE;
+        put(edit,primary?layer:~0u);
+        edit+=4;
+    }
     static const u8 camera_offsets[]={0x31,0x59,0x5d,0x61,0x6d,0x65,0x39,0x3d,
                                      0x11,0x15,0x41,0x45,0x49,0x4d,0x51,0x55};
     for (u32 i=0;i<sizeof(camera_offsets);++i)
@@ -470,6 +479,7 @@ static u32 live_scene_publish(u32 receiver,u32 viewport,u32 view) {
         ? (live_scene_creatures?MNM_LSW_CREATURE_DELTA_VERSION:MNM_LSW_TERRAIN_DELTA_VERSION)
         : (live_scene_creatures?MNM_LSW_CREATURE_VERSION:
             live_scene_terrain_only?MNM_LSW_TERRAIN_VERSION:
+            live_scene_cell_creatures==5?MNM_LSW_SHADOW_CLIP_VERSION:
             live_scene_cell_creatures==4?MNM_LSW_MIXED_VERSION:
             live_scene_cell_creatures==3?MNM_LSW_PARTICLE_VERSION:
             live_scene_cell_creatures==2?MNM_LSW_OWNER_ICON_VERSION:

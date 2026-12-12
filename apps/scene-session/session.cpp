@@ -695,6 +695,13 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
       default: break;
     }
     const auto& resource=resources_.resident(draw.resource);
+    if (row.shadowClipOffset) {
+      const auto& art = std::get<assets::Sprite>(resource.image).frames.at(frame);
+      const auto bottom = std::int64_t(row.y) + art.height - art.originY + *row.shadowClipOffset;
+      // Kind 1 is absent from the auxiliary dispatch below the original cut.
+      if (bottom > viewport.top && bottom < viewport.bottom)
+        draw.viewport->bottom = int(bottom);
+    }
     if (row.kind!=1 && !manifest_.paletteModes.empty()) {
       if (const auto* sprite=std::get_if<assets::Sprite>(&resource.image);
           sprite && sprite->storage==assets::SpriteStorage::indexed8 &&

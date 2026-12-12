@@ -34,6 +34,7 @@ struct LiveSceneWorldInput {
     std::uint64_t world;
     bool committedTerrainOnly=false, creaturePublication=false, terrainDeltaPublication=false;
     bool mixedCellOrder=false;
+    std::optional<unsigned> shadowClipLayer;
     std::uint32_t tick, terrainFrames, terrainArt;
     std::size_t wireBytes=0;
     std::shared_ptr<const LiveTerrain> terrain;
@@ -64,7 +65,7 @@ struct LiveSceneWorldInput {
 class LiveSceneWorldSource {
 public:
     LiveSceneWorldSource(const std::string& path,std::uint64_t session,
-                         bool shadow=false,bool cellCreatures=false,bool ownerIcons=false,bool particles=false,bool mixed=false);
+                         bool shadow=false,bool cellCreatures=false,bool ownerIcons=false,bool particles=false,bool mixed=false,bool shadowClip=false);
     ~LiveSceneWorldSource();
     // The V5 source owner takes this lease before acknowledging the World.
     std::shared_ptr<const LiveSceneWorldInput> capture(std::uint64_t world);

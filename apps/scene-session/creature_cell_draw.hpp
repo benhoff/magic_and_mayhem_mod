@@ -10,6 +10,7 @@ struct SceneCreatureCellDraw {
     int kind, x, y, depth, shade;
     std::optional<std::uint32_t> ownerIconFrame{};
     std::size_t visit = 0;
+    std::optional<int> shadowClipOffset{};
 };
 
 // View-zero bodies, projected shadows, and owner icons from owned cell state.

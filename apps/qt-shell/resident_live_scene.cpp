@@ -1,4 +1,5 @@
 #include "resident_live_scene.hpp"
+#include "resident_raster_comparison.hpp"
 #include "../scene-session/live_world_player.hpp"
 #include <QFile>
 #include <QJsonArray>
@@ -299,7 +300,7 @@ class ResidentLiveScene::Impl {
 public:
     Impl(const std::string& channel,std::uint64_t nonce,const std::string& game,const std::string& manifest)
         :store(assetStore(game)),profile(sceneManifest(manifest,store)),
-         source(channel,nonce,shadow,cellCreatures,ownerIcons,particles,mixed) {
+         source(channel,nonce,shadow,cellCreatures,ownerIcons,particles,mixed,shadowClip) {
         if (shadow && (!compareBudget || qEnvironmentVariable(MNM_LSW_COMPARE_FRAMES)!=QString::number(compareBudget) ||
                        terrainBatch!=TerrainBatch::disabled ||
                        creatureBatch!=CreatureBatch::disabled))
@@ -308,7 +309,9 @@ public:
             throw std::invalid_argument("Live scene cell creature capture requires shadow comparison");
     }
     const bool shadow=shadowComparison();
-    const bool mixed=qEnvironmentVariable(MNM_LSW_CELL_CREATURES)=="4";
+    const bool shadowClip=qEnvironmentVariable(MNM_LSW_CELL_CREATURES)=="5";
+    const bool mixed=shadowClip || qEnvironmentVariable(MNM_LSW_CELL_CREATURES)=="4";
+    const int rasterTick=qEnvironmentVariableIntValue("MNM_LIVE_SCENE_RASTER_TICK");
     const bool particles=mixed || qEnvironmentVariable(MNM_LSW_CELL_CREATURES)=="3";
     const bool ownerIcons=particles || qEnvironmentVariable(MNM_LSW_CELL_CREATURES)=="2";
     const bool cellCreatures=ownerIcons || qEnvironmentVariable(MNM_LSW_CELL_CREATURES)=="1";
@@ -368,6 +371,7 @@ public:
     unsigned comparedFrames=0, differentFrames=0;
     unsigned shadowWitnesses=0;
     QJsonArray shadowComparisons;
+    QJsonObject rasterTraceReport;
     std::uint64_t lastComparedWorld=0;
     std::uint64_t compareReads=0, shadowReads=0, comparedPixels=0, differentPixels=0;
     QString refusal;
@@ -422,11 +426,19 @@ ResidentLiveScene::~ResidentLiveScene()=default;
 std::shared_ptr<const mnm::scene::LiveSceneWorldInput> ResidentLiveScene::capture(std::uint64_t world) {
     return impl_->source.capture(world);
 }
+bool ResidentLiveScene::rasterTrace(
+        const std::shared_ptr<const mnm::scene::LiveSceneWorldInput>& input) const {
+    return impl_->shadow && impl_->mixed && impl_->rasterTick>0 && input &&
+        input->tick==unsigned(impl_->rasterTick) && impl_->rasterTraceReport.isEmpty();
+}
+
 mnm::render::GpuFrame ResidentLiveScene::draw(mnm::render::GlBlitter& gl,
         const std::shared_ptr<const mnm::scene::LiveSceneWorldInput>& input,
         const mnm::render::GpuFrame& legacy,mnm::render::SurfaceId legacySurface,
-        QOffscreenSurface* offscreen) {
+        QOffscreenSurface* offscreen,const mnm::legacy::CanvasProducerStream& stream,
+        const mnm::render::Image* rasterEntry) {
     auto& state=*impl_;
+    if (rasterEntry) ++state.compareReads;
     if (!input) {
         retire();
         state.recordRefusal(LiveSceneRefusalReason::publication,"Pre-traversal scene publication unavailable");
@@ -456,7 +468,19 @@ mnm::render::GpuFrame ResidentLiveScene::draw(mnm::render::GlBlitter& gl,
                 const auto reads=qScopeGuard([&]{
                     state.shadowReads+=state.shadowRenderer->stats().nativeReadbacks-before;
                 });
-                comparison=state.player->compare(*input,*reference);
+                mnm::scene::LiveSceneWorldPlayer::RasterObserver observer;
+                if (rasterEntry) observer=[&](const auto& plan,const auto& resources,const auto& image) {
+                    const auto& v=input->viewport;
+                    try {
+                        state.rasterTraceReport=compareResidentRaster(stream,plan,resources,*rasterEntry,
+                            *reference,image,{v.left,v.top,v.right,v.bottom});
+                    } catch (const std::invalid_argument& error) {
+                        state.rasterTraceReport={{"refusal",QString::fromStdString(error.what())}};
+                    }
+                    state.rasterTraceReport.insert("world",QString::number(input->world));
+                    state.rasterTraceReport.insert("tick",qint64(input->tick));
+                };
+                comparison=state.player->compare(*input,*reference,observer);
             } else {
                 const auto before=gl.stats().nativeReadbacks;
                 const auto reads=qScopeGuard([&]{state.compareReads+=gl.stats().nativeReadbacks-before;});
@@ -723,6 +747,7 @@ QJsonObject ResidentLiveScene::report() const {
         result.insert("shadow",QJsonObject{{"witnesses",int(state.shadowWitnesses)},
             {"candidate_readbacks",QString::number(state.shadowReads)},
             {"samples",state.shadowComparisons}});
+    if (!state.rasterTraceReport.isEmpty()) result.insert("raster_trace",state.rasterTraceReport);
     return result;
 }
 std::uint64_t ResidentLiveScene::comparisonReadbacks() const {return impl_->compareReads;}

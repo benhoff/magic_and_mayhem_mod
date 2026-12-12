@@ -356,12 +356,13 @@ QJsonObject compareParticles(const scene::LiveSceneWorldInput& input,const asset
 
 QJsonObject analyze(const scene::LiveTerrain& savedTerrain,
                     OwnerIconCandidates& iconCandidates, const char* capture) {
-    const auto packet = readFile(capture, MNM_LSW_MIXED_SHADOW_BYTES);
+    const auto packet = readFile(capture, MNM_LSW_SHADOW_CLIP_WITNESS_BYTES);
     const auto version = word(packet,8), revision = word(packet,MNM_LSW_TERRAIN);
     const auto world=wide(packet,MNM_LSW_WORLD);
     const auto directory=std::filesystem::path(capture).parent_path();
     const bool ownerIcons=version==MNM_LSW_OWNER_ICON_SHADOW_VERSION ||
-        version==MNM_LSW_PARTICLE_SHADOW_VERSION || version==MNM_LSW_MIXED_SHADOW_VERSION;
+        version==MNM_LSW_PARTICLE_SHADOW_VERSION || version==MNM_LSW_MIXED_SHADOW_VERSION ||
+        version==MNM_LSW_SHADOW_CLIP_WITNESS_VERSION;
     std::shared_ptr<const scene::LiveTerrain> terrain;
     if (ownerIcons || version==MNM_LSW_CELL_CREATURE_SHADOW_VERSION) {
         const auto record = directory /
