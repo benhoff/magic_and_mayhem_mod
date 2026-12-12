@@ -162,22 +162,45 @@ std::optional<game::Point> EncounterScene::requestMove(SceneIdentity identity,
 }
 
 bool EncounterScene::requestAttack(SceneIdentity attacker, SceneIdentity target) {
+  return orderAttack(attacker, target, false);
+}
+
+std::optional<SceneIdentity> EncounterScene::queueAttack(SceneIdentity attacker,
+                                                         int x, int y) {
+  const auto target = scene_->pickActor(frame_, x, y);
+  return target && orderAttack(attacker, *target, true) ? target : std::nullopt;
+}
+
+bool EncounterScene::orderAttack(SceneIdentity attacker, SceneIdentity target,
+                                 bool queued) {
   if (attacker == target || !selectable(attacker) || !selectable(target))
     return false;
   const auto state = command_session::decode(world().state().systems);
-  const auto &a = state.world.creatures.at(attacker.slot).ai;
+  const auto &from = state.world.creatures.at(attacker.slot);
+  const auto &a = from.ai;
   const auto &b = state.world.creatures.at(target.slot).ai;
   if (state.native.tick != tick_ || state.world.relation.at(a.owner).at(b.owner))
+    return false;
+  if (queued && (a.behavior != 2 || (!a.motion && !from.routePhase) ||
+                 !state.execution.at(attacker.slot).orders.empty()))
     return false;
 
   auto candidate = simulation_;
   candidate.command({{attacker.slot, attacker.generation},
                      game::CreatureOrderKind::attack, {},
-                     game::Handle{target.slot, target.generation}});
+                     game::Handle{target.slot, target.generation}, queued});
   const auto accepted = command_session::decode(candidate.world().state().systems);
   const auto &actor = accepted.world.creatures.at(attacker.slot).ai;
-  if (actor.target != int(target.slot) || (actor.behavior != 3 && actor.pending != 3))
+  if (queued) {
+    const auto &execution = accepted.execution.at(attacker.slot);
+    const auto &orders = execution.orders;
+    if (actor.behavior != 2 || orders.size() != 2 || orders.front().kind != 2 ||
+        execution.orderCursor != orders.front().serial ||
+        orders.back().kind != 3 || orders.back().target != int(target.slot))
+      return false;
+  } else if (actor.target != int(target.slot) || (actor.behavior != 3 && actor.pending != 3)) {
     return false;
+  }
   simulation_ = std::move(candidate);
   return true;
 }

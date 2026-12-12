@@ -17,14 +17,15 @@ using mnm::scene::EncounterScene;
 using mnm::scene::SceneIdentity;
 
 class Canvas final : public QLabel {
-  std::function<void(Qt::MouseButton, int, int)> click_;
+  using Click = std::function<void(Qt::MouseButton, Qt::KeyboardModifiers, int, int)>;
+  Click click_;
   void mousePressEvent(QMouseEvent *event) override {
-    click_(event->button(), int(event->position().x()), int(event->position().y()));
+    click_(event->button(), event->modifiers(),
+           int(event->position().x()), int(event->position().y()));
   }
 
 public:
-  explicit Canvas(std::function<void(Qt::MouseButton, int, int)> click)
-      : click_(std::move(click)) {}
+  explicit Canvas(Click click) : click_(std::move(click)) {}
 };
 
 class Viewer final : public QWidget {
@@ -78,7 +79,8 @@ public:
     controls->addWidget(play_);
     controls->addWidget(save);
     controls->addWidget(status_, 1);
-    canvas_ = new Canvas([this](Qt::MouseButton button, int x, int y) {
+    canvas_ = new Canvas([this](Qt::MouseButton button, Qt::KeyboardModifiers modifiers,
+                               int x, int y) {
       perform([&] {
         if (button == Qt::LeftButton) {
           selection_ = encounter_.pickActor(x, y);
@@ -88,6 +90,11 @@ public:
             status_->setText("Pause playback to issue an order");
           } else if (!selection_) {
             status_->setText("Select a Crocodile first");
+          } else if (modifiers.testFlag(Qt::ShiftModifier)) {
+            if (const auto target = encounter_.queueAttack(*selection_, x, y))
+              status_->setText(QString("Attack Crocodile %1 queued").arg(target->slot));
+            else
+              status_->setText("Queued Attack unavailable here");
           } else if (const auto order = encounter_.requestOrder(*selection_, x, y)) {
             if (const auto *target = std::get_if<SceneIdentity>(&*order)) {
               status_->setText(QString("Attack Crocodile %1 requested").arg(target->slot));
@@ -103,7 +110,9 @@ public:
       });
     });
     layout->addWidget(canvas_, 0, Qt::AlignLeft);
-    layout->addWidget(new QLabel("Arrow keys pan. Left-click selects. While paused, right-click ground to Move or an opponent to Attack."));
+    layout->addWidget(new QLabel(
+        "Arrow keys pan. Left-click selects. While paused, right-click ground to Move or an opponent to Attack.\n"
+        "Shift-right-click an opponent to queue one Attack behind the active Move."));
     const auto advance = [this] {
       perform([&] {
         encounter_.step();

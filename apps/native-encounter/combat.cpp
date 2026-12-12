@@ -365,6 +365,8 @@ public:
     f.callbacks.effect = [self](auto &, unsigned, auto) { self->count(5); };
     f.callbacks.notifyHit = noop;
     f.callbacks.updateOrders = noop;
+    // The encounter owns logical orders without command marker effects.
+    f.execution.deliverQueue = f.callbacks.updateOrders;
     f.callbacks.releaseEngagement = [](auto &a) {
       if (a.ai.incoming)
         --a.ai.incoming;

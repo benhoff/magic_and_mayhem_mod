@@ -41072,3 +41072,26 @@ view-zero Plains crop.
 
 `NR.native-encounter-overlap-attack` records the scoped proof.
 [Installed overlap Attack verification](encounter-overlap-attack-20261212.json).
+
+## Queued Attack after a native Plains Move
+
+While paused at tick 0, right-clicking ground at (284, 96) starts the
+Move for Crocodile (slot 0, generation 1) to (1, 4, 3).
+Shift-right-clicking the opposing Crocodile places a single Attack
+behind the active Move in the owned native queue. This path exposed a
+missing queue notification callback in the installed encounter. The
+combat adapter supplies the encounter's existing effect-free order
+notification, and the recovered logical queue owns delivery.
+
+The tick-12 save preserves the in-flight route, the Move cursor and
+the queued Attack serial. The mover reaches the same stand at tick 39
+as the Move-only run. The scheduler consumes the queued Attack exactly
+once at that endpoint and binds Crocodile (slot 1, generation 1).
+The first hit takes the target from 360 to 348 health at tick 108.
+Live and cold SceneSession runs match checkpoints and Apple M1 pixels
+at ticks 12, 39 and 108. Headless resume reaches the same tick-39
+checkpoint. Pointer-verified viewer inputs and Saves exercise the same
+sequence on the installed view-zero Plains crop.
+
+`NR.native-encounter-queued-attack` covers this single deferred Attack
+in the fixed creature pool. [Installed sequence verification](encounter-queued-attack-20261212.json).

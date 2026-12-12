@@ -1067,6 +1067,13 @@ transparent patch orders an Attack on the rear Crocodile. The paused
 save retains the target handle. A live Step and cold resume match at
 tick 26 and at the first hit on tick 48.
 
+While a Crocodile is executing a Move, pause and Shift-right-click an
+opponent to queue one Attack behind the Move. Save includes the active
+route and the native queue. In the seed-17 test, the Move reaches
+(1, 4, 3) at tick 39 and the Attack starts on that tick against
+Crocodile (slot 1, generation 1). Reopening the mid-route save
+reproduces the same handoff and first hit.
+
 ## Native Greenhenge campaign checkpoint
 
 The viewer opens the captured Greenhenge crop paused before kind 5 planner
