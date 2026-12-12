@@ -2,6 +2,7 @@
 #include "../reconstruction/creature-ai/owner_campaign_interaction.hpp"
 
 #ifdef MNM_KIND5_NATIVE_WORLD
+#include "campaign_location_save.hpp"
 #include "frozen_navigation.hpp"
 #endif
 
@@ -226,12 +227,13 @@ class WorldMovement {
   mnm::game::MovementSession session;
   mnm::game::Handle handle;
 
-  static mnm::game::MovementSession create(const char *map, mnm::game::Point start) {
+  static mnm::game::MovementSession create(const char *map, mnm::game::Point start,
+                                           const std::string &mapId) {
     auto navigation = mnm::sandbox::loadFrozenNavigation(map, {}, true);
     navigation->validateSpawnPosition(start);
     mnm::game::World world(1);
     auto state = world.state();
-    state.map = map;
+    state.map = mapId.empty() ? map : mapId;
     state.navigation = navigation->binding();
     world.restore(std::move(state));
     return mnm::game::MovementSession(std::move(world), std::move(navigation));
@@ -242,8 +244,8 @@ class WorldMovement {
   }
 
 public:
-  WorldMovement(const char *map, Cell offset, Cell start)
-      : origin(offset), session(create(map, local(start))) {
+  WorldMovement(const char *map, Cell offset, Cell start, const std::string &mapId = {})
+      : origin(offset), session(create(map, local(start), mapId)) {
     const auto position = local(start);
     mnm::game::Entity actor;
     actor.type = 7;
@@ -253,14 +255,24 @@ public:
     handle = session.spawn(actor, true, true, true);
   }
 
+  WorldMovement(mnm::sandbox::RestoredCampaignLocation &saved, Cell offset)
+      : origin(offset), session(std::move(saved.movement)), handle(saved.actor) {}
+
   const mnm::game::Entity &entity() const { return *session.world().find(handle); }
+  const mnm::game::State &state() const { return session.world().state(); }
+
+  void saveCampaign(const char *path, const mnm::sandbox::CampaignLocationBinding &binding,
+                    const CampaignInteractionTask &task, const CampaignInteractionRecord &record) const {
+    const auto result = mnm::sandbox::saveCampaignLocation(path, binding, session, handle, task, record);
+    if (!result.durable)
+      throw std::runtime_error(result.detail);
+  }
 
   void move(Cell target) { session.move(handle, local(target)); }
 
   bool arrived() const { return entity().motion->action == mnm::game::Action::arrived; }
 
-  unsigned step(CampaignInteractionActor &actor, Cell destination) {
-    session.step();
+  void observe(CampaignInteractionActor &actor, Cell destination) const {
     const auto &e = entity();
     const auto &motion = *e.motion;
     need(motion.action == mnm::game::Action::moving || arrived(),
@@ -270,14 +282,61 @@ public:
     actor.queued = destination;
     actor.action = arrived() ? 1 : 2;
     actor.motion = arrived() ? 1 : 2;
-    return session.world().state().tick;
+  }
+
+  unsigned step(CampaignInteractionActor &actor, Cell destination) {
+    session.step();
+    observe(actor, destination);
+    return state().tick;
   }
 };
+
+namespace gs = mnm::game;
+namespace ss = mnm::sandbox;
+enum class CampaignRun { full, save, load };
+struct CampaignReplay {
+  CampaignRun mode;
+  ss::CampaignLocationBinding binding;
+  unsigned splitTick;
+  std::ofstream trace;
+  std::optional<ss::RestoredCampaignLocation> loaded;
+};
+
+ss::CampaignLocationBinding campaignBinding(const Input &c, Cell crop) {
+  gs::CampaignState campaign;
+  campaign.identity = {"celtic-greenhenge", "regus-location8-crop-v1"};
+  campaign.difficulty = 1;
+  campaign.transition = 1;
+  campaign.player = "cornelius";
+  campaign.realm = "celtic";
+  campaign.region = "greenhenge";
+  campaign.wizards.push_back({"cornelius", 0, {}, {}, {}});
+  campaign.realms.push_back({"celtic", {{"greenhenge", {}, false}}});
+  campaign.battle = gs::CampaignBattle{"celtic", "greenhenge", "greenhenge-regus-crop-v1",
+                                      {"cornelius"}, 1};
+  return {std::move(campaign), c.event,
+          {c.destination, c.candidateDuration, c.actorId, c.eventId, c.actorId},
+          {crop.x, crop.y, crop.z}, c.actor.kind, c.installTick};
+}
+
+void campaignTrace(CampaignReplay &campaign, const WorldMovement &world,
+                   const CampaignInteractionTask &task, const CampaignInteractionRecord &record,
+                   bool active) {
+  const auto bytes = gs::encodeSnapshot(world.state());
+  const std::array<std::uint32_t, 5> header{
+      std::uint32_t(bytes.size()), std::uint32_t(task.lastTick), std::uint32_t(task.delay),
+      record.state, std::uint32_t(active)};
+  for (const auto word : header)
+    for (unsigned i = 0; i < 4; ++i)
+      campaign.trace.put(char(std::uint8_t(word >> (8 * i))));
+  campaign.trace.write(reinterpret_cast<const char *>(bytes.data()), std::streamsize(bytes.size()));
+  need(bool(campaign.trace), "cannot write native campaign comparison trace");
+}
 #endif
 
 void replay(Input c, const char *mode, const char *checkpoint
 #ifdef MNM_KIND5_NATIVE_WORLD
-            , WorldMovement *world
+            , WorldMovement *world, CampaignReplay *campaign
 #endif
 ) {
   Replay r;
@@ -384,41 +443,64 @@ void replay(Input c, const char *mode, const char *checkpoint
   general.installation.outcomes = [](unsigned) { return std::optional<std::pair<int,int>>{}; };
   general.installation.factory = [](CampaignGeneralSlot slot) { return std::optional<CampaignGeneralSlot>{slot}; };
 
-  const std::string run(mode);
-  if (run == "resume") {
-    std::ifstream in(checkpoint);
-    restore(in, r, c);
-  } else {
-    int budget = c.moving() ? 1 : 0;
-    need(advanceCampaignGeneralQueue(r.queue, source, c.installTick, budget, general) ==
-         CampaignGeneralResult::yielded, "expected suspended original-input search");
-    if (run == "save") {
-      std::ofstream out(checkpoint);
-      save(out, r, c);
-      return;
+#ifdef MNM_KIND5_NATIVE_WORLD
+  const bool loaded = campaign && campaign->loaded;
+  if (loaded) {
+    r.task = campaign->loaded->task;
+    book.records[c.eventId] = campaign->loaded->record;
+    ordered = r.task.winner->destination;
+    world->observe(c.actor, ordered);
+  } else
+#endif
+  {
+    const std::string run(mode);
+    if (run == "resume") {
+      std::ifstream in(checkpoint);
+      restore(in, r, c);
+    } else {
+      int budget = c.moving() ? 1 : 0;
+      need(advanceCampaignGeneralQueue(r.queue, source, c.installTick, budget, general) ==
+           CampaignGeneralResult::yielded, "expected suspended original-input search");
+      if (run == "save") {
+        std::ofstream out(checkpoint);
+        save(out, r, c);
+        return;
+      }
+#ifdef MNM_KIND5_NATIVE_WORLD
+      need(run == "full" || campaign, "unknown replay mode");
+#else
+      need(run == "full", "unknown replay mode");
+#endif
     }
-    need(run == "full", "unknown replay mode");
-  }
 
-  int budget = c.moving() ? 149 : 2;
-  need(advanceCampaignGeneralQueue(r.queue, source, c.installTick, budget, general) ==
-       CampaignGeneralResult::installed, "captured command did not install");
-  need(r.task.winner && r.task.winner->actor == c.actorId &&
-       r.task.winner->interaction == c.eventId && r.task.winner->destination == c.destination &&
-       r.task.winner->duration == c.candidateDuration && selectedCost == c.routeCost &&
-       r.queue.storage.tasks.at(0).slot.kind == 5 &&
-       book.records[c.eventId].state == c.installedState && moves == 1 && ordered == c.destination,
-       "portable selection or installation differs from the original");
+    int budget = c.moving() ? 149 : 2;
+    need(advanceCampaignGeneralQueue(r.queue, source, c.installTick, budget, general) ==
+         CampaignGeneralResult::installed, "captured command did not install");
+    need(r.task.winner && r.task.winner->actor == c.actorId &&
+         r.task.winner->interaction == c.eventId && r.task.winner->destination == c.destination &&
+         r.task.winner->duration == c.candidateDuration && selectedCost == c.routeCost &&
+         r.queue.storage.tasks.at(0).slot.kind == 5 &&
+         book.records[c.eventId].state == c.installedState && moves == 1 && ordered == c.destination,
+         "portable selection or installation differs from the original");
+  }
 
   int completionTick = c.completionTick;
 #ifdef MNM_KIND5_NATIVE_WORLD
   if (world) {
     need(c.moving(), "native World replay requires the observed moving command");
-    // The order is installed in the planner visit at installTick. The first
-    // World step consumes the queued order on the following update.
-    bool active = executeCampaignInteractionTask(r.task, c.installTick,
-                                                  unsigned(c.installTick), book, execution);
-    need(active, "moving interaction completed on installation");
+    auto &record = book.records[c.eventId];
+    bool active = true;
+    if (loaded) {
+      need(world->state().tick == campaign->splitTick, "checkpoint is at a different split");
+      campaignTrace(*campaign, *world, r.task, record, active);
+    } else {
+      // The order is installed during the planner visit. The first World
+      // step consumes the queued order on the following update.
+      active = executeCampaignInteractionTask(r.task, c.installTick,
+                                               unsigned(c.installTick), book, execution);
+      need(active, "moving interaction completed on installation");
+    }
+    unsigned completions = 0;
     for (unsigned steps = 0; steps < 512 && active; ++steps) {
       const auto before = c.actor.position;
       const auto tick = world->step(c.actor, ordered);
@@ -428,9 +510,40 @@ void replay(Input c, const char *mode, const char *checkpoint
                   << c.actor.position.y << ' ' << c.actor.position.z << '\n';
       active = executeCampaignInteractionTask(r.task, completionTick, unsigned(completionTick), book, execution);
       need(active != world->arrived(), "interaction completion differs from native World arrival");
+      if (!active)
+        ++completions;
+      if (campaign && tick >= campaign->splitTick)
+        campaignTrace(*campaign, *world, r.task, record, active);
+      if (campaign && tick == campaign->splitTick && campaign->mode == CampaignRun::save) {
+        const auto &mover = world->entity();
+        const auto &motion = mover.motion.value();
+        need(active && motion.next > 0 && motion.fine && motion.segmentTicks > 0 &&
+             (motion.fine->fine.x != mover.x*32 || motion.fine->fine.y != mover.y*32),
+             "campaign split must be between cells on an active route");
+        world->saveCampaign(checkpoint, campaign->binding, r.task, record);
+        std::cout << "campaign-saved " << completionTick << ' ' << motion.next << ' '
+                  << motion.segmentTicks << ' ' << motion.fine->progress << '\n';
+        return;
+      }
     }
-    need(!active && world->arrived() && c.actor.position == c.destination && moves == 1,
+    need(!active && world->arrived() && c.actor.position == c.destination && moves == (loaded ? 0u : 1u),
          "native World did not fulfill the interaction order");
+    if (campaign) {
+      need(campaign->mode != CampaignRun::save, "campaign finished before its save tick");
+      // An exhausted task is absent from further executor visits. Advance
+      // the World after completion to check that no second move was queued.
+      for (unsigned i = 0; i < 3; ++i) {
+        world->step(c.actor, ordered);
+        campaignTrace(*campaign, *world, r.task, record, false);
+      }
+      need(record.state == c.completeState && record.repeats == c.completeRepeats &&
+           record.remainingDelay == c.completeRemaining && completions == 1,
+           "campaign location did not complete exactly once");
+      std::cout << "campaign-arrival " << completionTick << ' ' << c.actor.position.x << ' '
+                << c.actor.position.y << ' ' << c.actor.position.z << ' '
+                << record.state << ' ' << completions << ' ' << moves << '\n';
+      return;
+    }
   } else
 #endif
   if (c.moving()) {
@@ -464,7 +577,8 @@ void replay(Input c, const char *mode, const char *checkpoint
 int main(int argc, char **argv) {
   try {
 #ifdef MNM_KIND5_NATIVE_WORLD
-    need(argc == 4 || argc == 7, "usage: kind5-replay CASE full|save|resume CHECKPOINT [TERRAIN ORIGIN_X ORIGIN_Y]");
+    need(argc == 4 || argc == 7 || argc == 9,
+         "usage: kind5-replay CASE MODE CHECKPOINT [TERRAIN ORIGIN_X ORIGIN_Y [SPLIT_TICK TRACE]]");
 #else
     need(argc == 4, "usage: kind5-replay CASE full|save|resume CHECKPOINT");
 #endif
@@ -472,11 +586,33 @@ int main(int argc, char **argv) {
     auto scenario = load(input);
 #ifdef MNM_KIND5_NATIVE_WORLD
     std::optional<WorldMovement> world;
-    if (argc == 7 && std::string(argv[2]) != "save") {
+    std::optional<CampaignReplay> campaign;
+    if (argc >= 7 && std::string(argv[2]) != "save") {
       const Cell origin{std::stoi(argv[5]), std::stoi(argv[6]), 0};
-      world.emplace(argv[4], origin, scenario.actor.position);
+      if (argc == 9) {
+        const std::string mode(argv[2]);
+        const int split = std::stoi(argv[7]);
+        need(scenario.moving() && split > 0 && split < scenario.completionTick - scenario.installTick &&
+             (mode == "campaign-full" || mode == "campaign-save" || mode == "campaign-load"),
+             "invalid native campaign checkpoint replay");
+        const auto run = mode == "campaign-full" ? CampaignRun::full :
+                         mode == "campaign-save" ? CampaignRun::save : CampaignRun::load;
+        campaign.emplace(CampaignReplay{run, campaignBinding(scenario, origin), unsigned(split),
+                                         std::ofstream(argv[8], std::ios::binary), {}});
+        need(bool(campaign->trace), "cannot open campaign comparison trace");
+        if (run == CampaignRun::load) {
+          auto navigation = mnm::sandbox::loadFrozenNavigation(argv[4], {}, true);
+          campaign->loaded = ss::loadCampaignLocation(argv[3], campaign->binding, std::move(navigation));
+          world.emplace(*campaign->loaded, origin);
+        } else {
+          world.emplace(argv[4], origin, scenario.actor.position, campaign->binding.campaign.battle->map);
+        }
+      } else {
+        world.emplace(argv[4], origin, scenario.actor.position);
+      }
     }
-    replay(std::move(scenario), argv[2], argv[3], world ? &*world : nullptr);
+    replay(std::move(scenario), argv[2], argv[3], world ? &*world : nullptr,
+           campaign ? &*campaign : nullptr);
 #else
     replay(std::move(scenario), argv[2], argv[3]);
 #endif

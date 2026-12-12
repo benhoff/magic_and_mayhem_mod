@@ -212192,7 +212192,8 @@
         "research/runtime/coverage-ledger.md",
         "research/runtime/campaign-kind5-location-replay.md",
         "research/runtime/campaign-kind5-regus-replay.md",
-        "research/runtime/campaign-kind5-regus-world.md"
+        "research/runtime/campaign-kind5-regus-world.md",
+        "research/runtime/campaign-kind5-regus-save.md"
       ],
       "evidence": [
         "AI.portable-campaign-interaction-native-20261202",
@@ -212202,7 +212203,8 @@
         "AI.original-campaign-regus-20261211",
         "AI.native-campaign-regus-20261211",
         "AI.original-campaign-regus-world-20261211",
-        "AI.native-campaign-regus-world-20261211"
+        "AI.native-campaign-regus-world-20261211",
+        "AI.native-campaign-regus-save-20261211"
       ],
       "id": "AI.portable-campaign-interaction-task",
       "implementation": [
@@ -212215,7 +212217,7 @@
       "remaining_gaps": [
         "The combined pointer report pins exact No-CD function ranges. The current whole-image inventory is locally unavailable for formal links.",
         "Whole original candidate search, live World routing and effects, timed budgeting and wider original execution parity remain open.",
-        "The two shipped LOCATION commands cover a same-cell rearm and a moving one-shot arrival. One Greenhenge replay drives the native World on a sealed captured crop and compares original cell transitions. Whole-map and script import, ANI effects, production campaign checkpointing and live replacement remain open."
+        "One Greenhenge replay drives the native World on captured terrain, compares original cell transitions, and reloads the active one-shot interaction during fine motion. Multiple events, campaign UI and whole-map script loading, other goal/effect modes and live replacement remain open."
       ],
       "scope": "Portable kind 5 fresh evaluator 0x422fc0, prepare 0x4408e0, candidate 0x440960, save 0x4415e0, lifetime 0x441600, execution 0x441770, expiry 0x442040 and shared interaction completion 0x564d60. Recover actor binding, reverse region probe, saved actor source, delays, item admission and completion or repeat decisions.",
       "status": {
@@ -217089,6 +217091,50 @@
         "reconstruction/animation/placement.cpp",
         "renderer/scenes/scene_renderer.cpp"
       ]
+    },
+    {
+      "id": "NP.campaign-location-continuation",
+      "title": "Native one-shot location interaction campaign continuation",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "confidence": "high_within_scope",
+      "original": [],
+      "scope": "Store one active installed coordinate task in a typed native campaign systems payload. Validate the attempt, event, actor handle, destination, terrain binding and clock before restoring the World and active task together.",
+      "status": {
+        "understanding": "scoped",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      },
+      "documents": [
+        "research/runtime/campaign-kind5-regus-save.md",
+        "research/formats/native-world-snapshot.md"
+      ],
+      "implementation": [
+        "apps/world-sandbox/campaign_location_save.cpp",
+        "apps/world-sandbox/campaign_location_save.hpp"
+      ],
+      "validation_dependencies": [
+        "game/CMakeLists.txt",
+        "game/persistence/campaign.cpp",
+        "game/persistence/campaign.hpp",
+        "game/persistence/snapshot.cpp",
+        "game/simulation/movement.cpp",
+        "apps/world-sandbox/frozen_navigation.cpp",
+        "reconstruction/creature-ai/owner_campaign_interaction.cpp"
+      ],
+      "tests": [
+        "tests/owner-campaign-interaction-replay.cpp",
+        "tools/test-kind5-campaign-replay.py"
+      ],
+      "evidence": [
+        "AI.native-campaign-regus-save-20261211"
+      ],
+      "remaining_gaps": [
+        "One active, no-delay one-shot coordinate command on a bounded native World.",
+        "Multiple events, presentation Save/Load and original save formats remain open."
+      ]
     }
   ],
   "builds": [
@@ -217100,14 +217146,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-ef6141618a1ba9f35c0bb7075fd3271777050358801c74d0f85a1eff41339833.json",
-    "sha256": "ef6141618a1ba9f35c0bb7075fd3271777050358801c74d0f85a1eff41339833"
+    "path": "research/runtime/coverage/evidence-dependencies-6b1c80ccec69e33e66f5bc4f7719a57dc9e39e20d3ed00bab123aaa7f7f5434e.json",
+    "sha256": "6b1c80ccec69e33e66f5bc4f7719a57dc9e39e20d3ed00bab123aaa7f7f5434e"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-9a0abb9e10664799dd641dde4e076555d324ee73a634d8271863fac0a3fab074.json",
-    "sha256": "9a0abb9e10664799dd641dde4e076555d324ee73a634d8271863fac0a3fab074"
+    "path": "research/runtime/coverage/source-index-e6ec043cab87b79cba8123421bf2d094073fb9244ab32e6be1a04cb0462eafd9.json",
+    "sha256": "e6ec043cab87b79cba8123421bf2d094073fb9244ab32e6be1a04cb0462eafd9"
   },
   "dispatch_tables": [
     {
@@ -517428,6 +517474,71 @@
           ]
         }
       ]
+    },
+    {
+      "id": "AI.native-campaign-regus-save-20261211",
+      "kind": "native_integration",
+      "scope": "Save the original-input Regus one-shot coordinate order between cells through the native campaign envelope. In a fresh process, restore the active kind 5 task and World motion together, compare the tail and verify one completion at the observed arrival without reissuing the move.",
+      "record": "research/runtime/native-campaign-regus-save-20261211.json",
+      "sha256": "bdca66dbd0a844a5e2235e1c8fee67b6bc7e8d077954b56c8dfc7d41d06521bc",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/campaign_save/save_tick",
+          "equals": 33
+        },
+        {
+          "pointer": "/campaign_save/route_cursor",
+          "equals": 4
+        },
+        {
+          "pointer": "/campaign_save/segment_ticks",
+          "equals": 2
+        },
+        {
+          "pointer": "/campaign_save/fine_progress",
+          "equals": 123
+        },
+        {
+          "pointer": "/campaign_save/arrival_tick",
+          "equals": 74
+        },
+        {
+          "pointer": "/campaign_save/completion_count",
+          "equals": 1
+        },
+        {
+          "pointer": "/campaign_save/reissued_moves",
+          "equals": 0
+        },
+        {
+          "pointer": "/campaign_save/matching_frames",
+          "equals": 45
+        },
+        {
+          "pointer": "/campaign_save/timeline_matches",
+          "equals": true
+        },
+        {
+          "pointer": "/campaign_save/rejected",
+          "equals": [
+            "different event",
+            "different terrain"
+          ]
+        },
+        {
+          "pointer": "/campaign_checkpoint/sha256",
+          "equals": "e6bdc0a0a93239f608db666dd8ee73bb2ee5b43cf25bec140d0255eadd368a7e"
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -552182,6 +552293,23 @@
       ],
       "evidence": [
         "AI.native-campaign-regus-world-20261211"
+      ],
+      "tests": [
+        "tests/owner-campaign-interaction-replay.cpp",
+        "tools/test-kind5-campaign-replay.py"
+      ]
+    },
+    {
+      "id": "ai.native-campaign-regus-save-20261211",
+      "level": "headless",
+      "scope": "Save the original-input Regus one-shot coordinate order between cells through the native campaign envelope. In a fresh process, restore the active kind 5 task and World motion together, compare the tail and verify one completion at the observed arrival without reissuing the move.",
+      "behaviors": [
+        "AI.portable-campaign-interaction-task",
+        "NP.campaign-location-continuation",
+        "NP.campaign-persistence"
+      ],
+      "evidence": [
+        "AI.native-campaign-regus-save-20261211"
       ],
       "tests": [
         "tests/owner-campaign-interaction-replay.cpp",

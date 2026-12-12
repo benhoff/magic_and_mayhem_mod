@@ -132,15 +132,96 @@ def compare_world_motion(output, poses):
                 native_arrival=arrival, matches_original=True)
 
 
+def tick_trace(data):
+    header = struct.Struct('<5I')
+    while data:
+        if len(data) < header.size:
+            raise ValueError('Incomplete campaign comparison frame')
+        size, last_visit, delay, state, active = header.unpack_from(data)
+        end = header.size + size
+        if not size or end > len(data) or data[header.size:header.size+8] != b'MNMNWLD\0':
+            raise ValueError('Invalid campaign comparison frame')
+        yield data[:end], (last_visit, delay, state, active)
+        data = data[end:]
+
+
+def verify_campaign_save(binary, case, out, world_args, installation, completion):
+    install_tick, arrival_tick = installation['tick'], completion['tick']
+    split = 31
+    save_tick = install_tick + split
+    checkpoint = out/'regus.mnw'
+
+    def call(mode, frames):
+        return subprocess.check_output([binary, case, mode, checkpoint, *world_args,
+                                        str(split), frames], text=True)
+
+    whole_trace, split_trace, cold_trace = (out/name for name in
+                                            ('uninterrupted.ticks', 'split.ticks', 'restored.ticks'))
+    whole = call('campaign-full', whole_trace).splitlines()
+    prefix = call('campaign-save', split_trace).splitlines()
+    suffix = call('campaign-load', cold_trace).splitlines()
+    warm, restored = whole_trace.read_bytes(), cold_trace.read_bytes()
+    frames = list(tick_trace(warm))
+    expected_arrival = [arrival_tick, *position(completion, 'actor_'), completion['state'], 1]
+
+    def result(output, label):
+        words = output[-1].split()
+        if words[0] != label:
+            raise ValueError('Missing campaign checkpoint comparison result')
+        return list(map(int, words[1:]))
+
+    if (result(whole, 'campaign-arrival') != [*expected_arrival, 1]
+            or result(suffix, 'campaign-arrival') != [*expected_arrival, 0]
+            or prefix[:-1] + suffix[:-1] != whole[:-1]):
+        raise ValueError('Native Campaign Save/Load reissued or changed the original order')
+    saved_tick, cursor, segment_ticks, fine_progress = result(prefix, 'campaign-saved')
+    if saved_tick != save_tick or min(cursor, segment_ticks, fine_progress) <= 0:
+        raise ValueError('Native Campaign Save/Load did not stop between cells')
+    if (warm != restored or len(frames) != arrival_tick-save_tick+4
+            or split_trace.read_bytes() != frames[0][0]
+            or frames[0][1] != (save_tick, 0, 1, 1)
+            or any(frame[1][2:] != (1, 1) for frame in frames[:-4])
+            or any(frame[1][2:] != (2, 0) for frame in frames[-4:])):
+        raise ValueError('Save/Load changed a native World frame or interaction completion')
+
+    def reject(case_path, terrain, message):
+        rejected = subprocess.run([binary, case_path, 'campaign-load', checkpoint,
+                                   terrain, *world_args[1:], str(split), out/'refused.ticks'],
+                                  capture_output=True, text=True, check=False)
+        if rejected.returncode != 1 or message not in rejected.stderr or (out/'refused.ticks').stat().st_size:
+            raise ValueError(f'Invalid campaign resume was not rejected: {rejected.stderr}')
+
+    wrong_case = out/'wrong-event.txt'
+    header, tail = case.read_text().split('\n', 1)
+    fields = header.split()
+    fields[1] = str(int(fields[1]) + 1)
+    wrong_case.write_text(' '.join(fields) + '\n' + tail, encoding='ascii')
+    reject(wrong_case, world_args[0], 'campaign location continuation does not match')
+    wrong_terrain = out/'wrong-terrain.frozen'
+    terrain = bytearray(world_args[0].read_bytes())
+    struct.pack_into('<I', terrain, 32, 301)  # Same legal geometry, different immutable binding.
+    wrong_terrain.write_bytes(terrain)
+    reject(case, wrong_terrain, 'movement map identity mismatch')
+
+    return dict(save_tick=saved_tick, world_tick=split, route_cursor=cursor, segment_ticks=segment_ticks,
+                fine_progress=fine_progress, arrival_tick=arrival_tick, completion_count=1,
+                reissued_moves=0, matching_frames=len(frames),
+                timeline_sha256=sha256(warm).hexdigest(), timeline_matches=True,
+                rejected=['different event', 'different terrain']), checkpoint
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--original-root', type=Path, required=True)
     parser.add_argument('--trace', type=Path, required=True)
     parser.add_argument('--graph', type=Path, help='Replay the moving Greenhenge command from its captured graph')
     parser.add_argument('--terrain', type=Path, help='Drive Regus through native World movement using captured tiles')
+    parser.add_argument('--campaign-save', action='store_true', help='Compare a mid-move native campaign save in a fresh process')
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--report', type=Path, required=True)
     args = parser.parse_args()
+    if args.campaign_save and not args.terrain:
+        parser.error('Native campaign save comparison requires captured World terrain')
     if args.terrain and not args.graph:
         parser.error('Native World replay requires the captured regional graph')
     out = args.output.resolve()
@@ -169,6 +250,10 @@ def main():
         report['scope'] = ('The shipped Regus LOCATION command through the portable general queue and native World. '
                            'The World plans and advances its own movement on a sealed captured terrain crop. '
                            'Original poses are comparison inputs. The planner checkpoint is test-only.')
+    if args.campaign_save:
+        report['scope'] += (' Save one installed one-shot LOCATION attempt through the native campaign envelope '
+                            'between cells and verify the restored task and World through completion.')
+    campaign_checkpoint = None
     try:
         subprocess.run(verify, check=True)
         rows = decode(trace)
@@ -220,6 +305,9 @@ def main():
             raise ValueError('Portable cold resume differs')
         if terrain is not None:
             report['world_motion'] = compare_world_motion(resumed, poses)
+        if args.campaign_save:
+            report['campaign_save'], campaign_checkpoint = verify_campaign_save(
+                binary, case, out, world_args, journey[2], journey[3])
         report['success'] = True
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         report['error'] = str(error)
@@ -236,6 +324,9 @@ def main():
                 if data is not None:
                     target = report_path.with_name(f'{report_path.stem}-{role}.bin')
                     report[role] = retained_input(path, data, target)
+            if campaign_checkpoint is not None:
+                target = report_path.with_name(report_path.stem + '-checkpoint.bin')
+                report['campaign_checkpoint'] = retained_input(campaign_checkpoint, campaign_checkpoint.read_bytes(), target)
             print(write_report(ROOT, report_path, (json.dumps(report, indent=2)+'\n').encode()))
     return 0
 

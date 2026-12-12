@@ -40899,3 +40899,17 @@ probe repeats the native World result. ANI effects, whole-map loading,
 production campaign Save/Load and live replacement remain open.
 
 [Scope and reproduction](campaign-kind5-regus-world.md)
+
+### Greenhenge kind 5 Save/Load between cells, 2026-12-11
+
+The native campaign checkpoint stores Regus at tick 33 with route
+cursor 4, an in-progress fine movement segment and an active
+one-shot location task. The World snapshot and the bound location
+continuation restore together in a fresh process. All 45 comparison
+frames match byte for byte from the split through post-arrival.
+Regus issues no replacement order and the interaction completes
+once at the observed tick 74. The loader refuses a different event
+or terrain binding. Campaign UI, original save import and other
+interaction modes remain open.
+
+[Scope and reproduction](campaign-kind5-regus-save.md)
