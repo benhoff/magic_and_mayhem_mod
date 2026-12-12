@@ -40746,3 +40746,50 @@ rearmed event state. A paused count probe produced the same result after
 restoring the test checkpoint in a new process.
 
 [Scope and reproduction](campaign-kind5-location-replay.md)
+
+
+
+### Forest effect rows from the World snapshot, 2026-12-11
+
+The Forest type-5 and type-19 effect profiles now place the current ANI
+display relative to the owning view-zero terrain visit. The recovered
+cell producer uses the visit anchor, signed fine-position residual about
+the cell centre, fine height within its layer, and visit wrap priority
+plus seven. The profile selects ordinary kind 31 for type 5 and
+half-blended kind 4 for type 19. An effect whose cell is outside the
+traversal emits no row. Wrapped authored controls check both kinds,
+signed rounding and disappearance after a camera move. The normal
+snapshot/draw suite and ground-picking controls also pass on private
+Apple M1 OpenGL.
+
+Eight retained Forest Worlds at ticks 53–60 compare against the original
+consumer witness. The first four have no captured effect entities. The
+next four contain one, two, three and four type-19 effects, respectively,
+and one type-5 effect each. The former free projection and kind-1 profiles
+match none of these rows. The corrected path matches all ten kind-4 tuples
+and their order within kind 4. It also matches all four type-5 kind-31
+tuples among the original's other kind-31 rows. Both synthetic light planes
+give identical queue comparisons. The replay preserves the map, edits and
+other entities and compares the entire candidate through the membership
+diagnostics. It uses no captured light or original pixel comparison.
+
+In World 9, all 1,486 ordinary terrain tuples still match. The candidate
+emits 25 kind-1 rows against the original's 21, with no anchor match.
+There are six unmatched kind-8 rows and 40 unmatched kind-31 rows. The
+mixed queues have 1,516 and 1,558 rows, respectively.
+
+The full witness contains 21 pairs per World where a kind-1 row shares
+X with a kind-31 row, has Y plus two, and depth minus three. This agrees
+with the primary sprite and shadow relationship in the recovered creature
+producer for the sampled poses. The snapshot supplies the ANI display and
+fine position. It omits the creature's cell-list and secondary admission,
+drawing residuals, route and facing depth, and body and shadow printer
+selectors. The additional kind-31 rows require attachment or icon
+provenance. Six kind-8 virtual rows persist even in the four Worlds
+without captured effect entities. The numeric witness cannot identify
+their individual dispatch receivers. The two kind-3 rows in each of the
+first two Worlds also remain unbound. Whole-queue parity, full effect
+visibility, source art and shade, live pixels and replacement remain pending.
+
+[Replay results](forest-cell-effect-draws-reviewed-20261211.json) ·
+[Retained replay and fixture](forest-cell-effect-draws-20261211-inputs.bin)

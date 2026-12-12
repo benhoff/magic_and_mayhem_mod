@@ -56,6 +56,7 @@ struct SceneEntitySource {
   std::optional<game::Point> lightAdmission;
   bool requiresLightAdmission = false;
   std::array<std::uint32_t, 8> visible{{1, 1, 1, 1, 1, 1, 1, 1}};
+  bool projectEffectFromCell = false;
 };
 // An immutable published light plane from an external simulation owner.
 struct ScenePublishedLight {

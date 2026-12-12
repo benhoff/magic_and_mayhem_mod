@@ -605,6 +605,41 @@ int main(int argc,char** argv) try {
     const auto legacy=gl.create({384,240,std::vector<std::uint32_t>(384*240,0x001f)},{16,{0xf800,0x07e0,0x001f}});
     const auto capture=gl.allocate(384,240,{16,{0xf800,0x07e0,0x001f}});
     testResidentTerrain(gl,root,input,manifest);
+    for (const auto [type,kind]:std::array{std::pair{5u,31},std::pair{19u,4}}) {
+        auto effectManifest=manifest;
+        auto& profile=effectManifest.types.back();
+        profile.type=type;
+        profile.layers.front().kind=kind;
+        profile.layers.front().priority=7;
+        profile.layers.front().composite.mode=kind==4?render::CompositeMode::half:render::CompositeMode::copy;
+        auto effectInput=input;
+        effectInput.entities.erase(effectInput.entities.begin());
+        auto& projectile=effectInput.entities.front();
+        projectile.type=type;
+        projectile.cell={0,9,1};
+        projectile.fine={18,303,19};
+        projectile.offset={-4,6};
+        effectInput.camera.column=1;
+        effectInput.camera.f15=80;
+        auto emptyTerrain=std::make_shared<scene::LiveTerrain>(*cache);
+        auto& definition=emptyTerrain->catalog.records.front();
+        for (const auto field : {0x84,0xd0,0xe0})
+            std::fill_n(definition.begin()+field,4,0);
+        effectInput.terrain=std::move(emptyTerrain);
+        effectInput.reference=scene::LiveSceneQueueWitness{{{1367,127,35,kind}},
+            -256,-256,{-1,0,0},-2048};
+        scene::LiveSceneWorldPlayer effects(gl,store(root),effectManifest);
+        const auto admitted=effects.compare(effectInput,gl.read(legacy));
+        require(admitted.queue && admitted.queue->effectRows==1 &&
+                !admitted.queue->differingRows,
+                "View-zero effect lost its wrapped cell anchor, signed residual or blend kind");
+        ++effectInput.world;
+        effectInput.camera.column=15;
+        effectInput.reference->rows.clear();
+        const auto clipped=effects.compare(effectInput,gl.read(legacy));
+        require(clipped.queue && !clipped.queue->effectRows && !clipped.queue->differingRows,
+                "View-zero effect drew without a visit to its owning cell");
+    }
     scene::LiveSceneWorldPlayer player(gl,store(root),manifest);
     auto pixels=[&](const scene::LiveSceneWorldInput& source,scene::LiveSceneComparison* sample=nullptr) {
         gl.importGpu565(capture,player.draw(source,legacy,sample));

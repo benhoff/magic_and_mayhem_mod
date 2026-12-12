@@ -298,7 +298,10 @@ SceneFramePlan LiveSceneWorldPlayer::prepare(const LiveSceneWorldInput& input) {
         entity.cell=entry.cell;
         entity.fine=entry.fine;
         entity.width=entry.width;
-        entity.layers.push_back(bind(entry));
+        auto layer=bind(entry);
+        entity.projectEffectFromCell=entry.identity.family==game::Family::missileEffect &&
+            ((entry.type==19 && layer.kind==4) || (entry.type==5 && layer.kind==31));
+        entity.layers.push_back(std::move(layer));
         source.entities.push_back(std::move(entity));
     }
     scene_->setCamera(input.camera);

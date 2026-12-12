@@ -677,7 +677,25 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
     const auto centre = entity.identity.family == game::Family::creature ? 16 : 0;
     const auto x = narrow(std::int64_t(entity.fine.x) + centre);
     const auto y = narrow(std::int64_t(entity.fine.y) + centre);
-    const auto [anchorX, anchorY] = projection.project(x, y, entity.fine.z);
+    auto [anchorX, anchorY] = projection.project(x, y, entity.fine.z);
+    int visitPriority = 0;
+    if (entity.projectEffectFromCell) {
+      if (camera.view != 0 || entity.identity.family != game::Family::missileEffect)
+        throw std::invalid_argument("Cell-projected effect requires view zero");
+      const auto visit = std::find_if(visits.begin(), visits.end(), [&](const auto &candidate) {
+        return candidate.column == unsigned(entity.cell.x) &&
+               candidate.row == unsigned(entity.cell.y) &&
+               candidate.layer == unsigned(entity.cell.z);
+      });
+      if (visit == visits.end())
+        continue;
+      const auto dx = std::int64_t(entity.fine.x) - 32 * entity.cell.x - 16;
+      const auto dy = std::int64_t(entity.fine.y) - 32 * entity.cell.y - 16;
+      // The cell traversal has already accounted for the current layer.
+      anchorX = narrow(visit->anchorX + dx - dy);
+      anchorY = narrow(visit->anchorY + (dx + dy) / 2 - (entity.fine.z & 15));
+      visitPriority = visit->priority;
+    }
     for (const auto &layer : entity.layers) {
       if (layer.livingOnly &&
           !reconstruction::modeOneVisible(entity.health ? 1 : 0, 1))
@@ -725,7 +743,7 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
                             manifest_.paletteModes.size() - 1),
                         shade);
       const auto key = reconstruction::spriteDepthKey(
-          {x, y, entity.fine.z, layer.priority}, camera.view);
+          {x, y, entity.fine.z, narrow(std::int64_t(layer.priority) + visitPriority)}, camera.view);
       add({draw, key, layer.kind, shade, entity.identity, {}}, {});
     }
   }

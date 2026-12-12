@@ -216924,6 +216924,57 @@
         "runtime/scene/canvas_producers.c",
         "tools/build-scene-observer.py"
       ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "apps/scene-session/README.md",
+        "research/runtime/coverage-ledger.md",
+        "research/runtime/native-world-cell-producer-20261020.md"
+      ],
+      "evidence": [
+        "LSW.forest-effect-membership-reviewed-20261211"
+      ],
+      "id": "NR.forest-cell-effect-projection",
+      "implementation": [
+        "apps/scene-session/live_world_player.cpp",
+        "apps/scene-session/profiles/forest-quick-battle.json",
+        "apps/scene-session/resource_manifest.cpp",
+        "apps/scene-session/session.cpp",
+        "apps/scene-session/source_snapshot.hpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "The profile supplies the observed printers, kind 4 for type 19 and kind 31 for type 5; live per-effect metadata and full visibility/chain admission are outside this replay.",
+        "The isolated check compares anchor, signed depth and kind. Live light, palette/source identity parity, pixels, mixed order and replacement remain pending."
+      ],
+      "scope": "Forest view-zero snapshot type-19 kind-4 and type-5 kind-31 display rows use the visited cell, fine-position residual, display offset, visit wrap priority and the configured half or normal blend. The replay checks fourteen original queue tuples by kind over eight retained mixed Worlds under two synthetic light fields.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "native_rendering",
+      "tests": [
+        "tests/live-scene-world-test.cpp"
+      ],
+      "title": "Type-5 and type-19 effect queue positions in the Forest snapshot",
+      "validation_dependencies": [
+        "apps/scene-session/CMakeLists.txt",
+        "apps/scene-session/live_world_player.hpp",
+        "apps/scene-session/live_world_source.cpp",
+        "apps/scene-session/live_world_source.hpp",
+        "apps/scene-session/session.hpp",
+        "assets/save_world.cpp",
+        "protocols/include/mnm/live_scene_world_v1.h",
+        "reconstruction/rendering/sprite_queue.cpp",
+        "reconstruction/rendering/terrain_traversal.cpp",
+        "reconstruction/rendering/world_cell_producer.hpp",
+        "renderer/scenes/scene_renderer.cpp"
+      ]
     }
   ],
   "builds": [
@@ -216935,14 +216986,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-14fc3edc3c0eef7658c747b609a2f4382a7e87931263eb5c3191b1fdcd81cd74.json",
-    "sha256": "14fc3edc3c0eef7658c747b609a2f4382a7e87931263eb5c3191b1fdcd81cd74"
+    "path": "research/runtime/coverage/evidence-dependencies-01bfd5c8192a90493adbc4af506b836109644005cbd171f3e1065346f8bca207.json",
+    "sha256": "01bfd5c8192a90493adbc4af506b836109644005cbd171f3e1065346f8bca207"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-a67517e833cde8abe39d2de56b4c63af07d9306fd7cf42da93035b661d53a2ab.json",
-    "sha256": "a67517e833cde8abe39d2de56b4c63af07d9306fd7cf42da93035b661d53a2ab"
+    "path": "research/runtime/coverage/source-index-cfaf9e94f85c8333e1eec6f0f7ff6470ed7ab0e915dd1859837a1973b21348d5.json",
+    "sha256": "cfaf9e94f85c8333e1eec6f0f7ff6470ed7ab0e915dd1859837a1973b21348d5"
   },
   "dispatch_tables": [
     {
@@ -516837,6 +516888,33 @@
           "equals": "14 3 43 27 5 75 0 -1 100"
         }
       ]
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": false,
+          "pointer": "/original_game_executed"
+        },
+        {
+          "equals": 10,
+          "pointer": "/matching_kind4_rows"
+        },
+        {
+          "equals": 4,
+          "pointer": "/matching_kind31_effect_rows"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "LSW.forest-effect-membership-reviewed-20261211",
+      "kind": "native_integration",
+      "record": "research/runtime/forest-cell-effect-draws-reviewed-20261211.json",
+      "scope": "Forest view-zero snapshot type-19 kind-4 and type-5 kind-31 display rows use the visited cell, fine-position residual, display offset, visit wrap priority and the configured half or normal blend. The replay checks fourteen original queue tuples by kind over eight retained mixed Worlds under two synthetic light fields.",
+      "sha256": "adfb12135b8bcab412fbf37178448fd798786fec91f8d24650b46319c69d0594",
+      "sources_pointer": "/sources"
     }
   ],
   "evidence_applicability": [
@@ -551490,6 +551568,20 @@
       "tests": [
         "tests/owner-campaign-interaction-replay.cpp",
         "tools/test-kind5-campaign-replay.py"
+      ]
+    },
+    {
+      "behaviors": [
+        "NR.forest-cell-effect-projection"
+      ],
+      "evidence": [
+        "LSW.forest-effect-membership-reviewed-20261211"
+      ],
+      "id": "SCENE.forest-effect-membership-20261211",
+      "level": "headless",
+      "scope": "Run the snapshot renderer and ground-picking controls on private Apple M1 OpenGL. Compare old and corrected effect rows against kind-4 and kind-31 tuples at Forest ticks 53\u201360 with synthetic light 0 and -64.",
+      "tests": [
+        "tests/live-scene-world-test.cpp"
       ]
     }
   ],
