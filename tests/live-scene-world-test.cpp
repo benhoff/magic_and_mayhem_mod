@@ -1,4 +1,6 @@
 #include "live_world_player.hpp"
+#include "../apps/scene-session/creature_cell_draw.hpp"
+#include "../apps/scene-session/particle_cell_draw.hpp"
 #include "resource-fixtures.hpp"
 #include "../apps/qt-shell/resident_live_scene.hpp"
 #include "../compat/legacy/canvas_world.hpp"
@@ -15,6 +17,125 @@
 
 using namespace mnm;
 using namespace resource_test;
+
+static void testParticleCellDraws() {
+    assets::MapAsset map;
+    map.width=map.height=8;
+    map.layers=2;
+    map.cells.resize(128);
+    map.cells[1].flags8=3;
+    scene::SceneParticles particles{};
+    particles.clip={39,0,80,60};
+    particles.objects={
+        {{0,0,0},4,4,scene::SceneParticleRaster::fly,true},
+        {{32,0,0},4,4,scene::SceneParticleRaster::fly,true},
+        {{255,0,0},4,4,scene::SceneParticleRaster::silent,false},
+        {{80,0,16},4,4,scene::SceneParticleRaster::fly,true}};
+    reconstruction::TerrainCamera camera;
+    camera.f11=0;
+    camera.f41=0;
+    camera.f51=80;
+    camera.f55=60;
+    camera.diagonal=1;
+    const auto rows=scene::planParticleCellDraws(particles,map,camera,2);
+    require(rows.size()==2 && rows[0].slot==2 && rows[0].x==39 && rows[0].y==14 &&
+        rows[0].depth==512 && rows[1].slot==0 && rows[1].x==40 && rows[1].y==14 &&
+        rows[1].depth==544,"World particles lost reverse slot order, wrap, clip or visibility");
+}
+
+static void testCreatureCellDraws() {
+    assets::MapAsset map;
+    map.width=map.height=8;
+    map.layers=4;
+    map.cells.resize(256);
+    assets::TerrainCatalog catalog;
+    catalog.records.resize(2);
+    catalog.records[1][0x94]=3;
+    catalog.records[1][0xb0]=8;
+    const std::size_t cell=2*64+2*8+7;
+    map.cells[cell-64].definition=1;
+    map.cells[cell].flags10=0x2001;
+    map.cells[cell].references[1]=1;
+    scene::SceneSourceSnapshot state;
+    state.terrainPlayer=2;
+    state.publishedLight=scene::ScenePublishedLight{std::vector<std::int8_t>(128,-31),0,4,false};
+    state.creatureCells=scene::SceneCreatureCells{2,1,-20,true,{2,3}};
+    scene::SceneEntitySource actor;
+    actor.identity={game::Family::creature,1,1};
+    actor.owner=2;
+    actor.cell={7,2,2};
+    actor.fine={226,67,33};
+    actor.layers.resize(1);
+    actor.layers[0].animation.fixedFrame=0;
+    actor.layers[0].animation.fixedFrameOffset=reconstruction::AnimationOffset{-3,-4};
+    actor.creatureDraw.emplace();
+    actor.creatureDraw->visible=false;
+    actor.creatureDraw->residual={1,2};
+    actor.creatureDraw->route=game::Point{0,2,3};
+    actor.creatureDraw->facing=2;
+    actor.creatureDraw->shadowKind=1;
+    actor.creatureDraw->shadowBelow=true;
+    state.entities.push_back(actor);
+    actor.identity.slot=2;
+    actor.owner=1;
+    actor.creatureDraw->route.reset();
+    actor.creatureDraw->visible=false;
+    state.entities.push_back(actor);
+    actor.identity.slot=3;
+    actor.creatureDraw->visible=true;
+    actor.width=2;
+    state.entities.push_back(actor);
+    reconstruction::TerrainCamera camera;
+    camera.mode=1;
+    camera.cutLevel=4;
+    const std::vector<reconstruction::TerrainVisit> visits{{7,2,2,100,120,256,unsigned(cell)}};
+    const auto rows=scene::planCreatureCellDraws(state,map,catalog,visits,camera);
+    require(rows.size()==4 && rows[0].entity==0 && rows[0].kind==31 &&
+        rows[0].x==63 && rows[0].y==103 && rows[0].depth==397 && rows[0].shade==-20 &&
+        rows[1].kind==1 && rows[1].y==119 && rows[1].depth==394 &&
+        rows[2].entity==2 && rows[2].x==127 && rows[2].y==103 && rows[2].depth==415 &&
+        rows[3].kind==1 && rows[3].y==119 && rows[3].depth==412,
+        "Creature cell admission, route wrap, secondary order or shadow placement");
+    state.shadowClipLayer=3;
+    const auto clippedRows=scene::planCreatureCellDraws(state,map,catalog,visits,camera);
+    require(!clippedRows[0].shadowClipOffset && clippedRows[1].shadowClipOffset==-15,
+        "Projected shadow did not preserve the signed clip-layer offset");
+    state.shadowClipLayer.reset();
+    auto& secondary=*state.entities[2].creatureDraw;
+    state.creatureCells->ownerIcons=scene::SceneOwnerIconRules{1,38,-31,false};
+    for (auto& entity:state.entities)
+        entity.creatureDraw->ownerIcon=scene::SceneOwnerIconState{{5,8},2,false,false};
+    const auto iconRows=scene::planCreatureCellDraws(state,map,catalog,visits,camera);
+    require(iconRows.size()==5 && iconRows.back().ownerIconFrame==28 &&
+        iconRows.back().x==135 && iconRows.back().y==115 && iconRows.back().depth==421,
+        "Owner icon did not use the wide ANI attachment and full cell priority");
+    state.creatureCells->ownerIcons->shadeFloor=-30;
+    require(scene::planCreatureCellDraws(state,map,catalog,visits,camera).size()==4,
+        "Dim creature should not emit an ordinary owner icon");
+    secondary.ownerIcon->selected=true;
+    state.creatureCells->ownerIcons->force=true;
+    secondary.ownerIcon->markerSelector=300;
+    auto forced=scene::planCreatureCellDraws(state,map,catalog,visits,camera);
+    require(forced.size()==6 && forced.back().ownerIconFrame==0,
+        "Forced owner icon missed selected actor or marker frame fallback");
+    secondary.ownerIcon->actionThree=true;
+    forced=scene::planCreatureCellDraws(state,map,catalog,visits,camera);
+    require(forced.size()==5 && !forced.back().ownerIconFrame,
+        "Action three should suppress even a forced owner icon");
+    state.creatureCells->ownerIcons.reset();
+    secondary.facing=6;
+    secondary.combatLayer=2;
+    const auto combat=scene::planCreatureCellDraws(state,map,catalog,visits,camera);
+    require(combat[2].x==rows[2].x && combat[2].y==rows[2].y &&
+        combat[2].depth==rows[2].depth-2 && combat[3].depth==rows[3].depth-2,
+        "Width-two combat changed the anchor or missed the depth-only correction");
+    map.cells[cell].flags8=3;
+    require(scene::planCreatureCellDraws(state,map,catalog,visits,camera).empty(),
+        "Creature cell ignored player admission");
+    state.entities[0].creatureDraw->airborne=1;
+    require(scene::planCreatureCellDraws(state,map,catalog,visits,camera).size()==2,
+        "Airborne primary should survive player admission without its secondary");
+}
 
 static void publish(const std::filesystem::path& path,std::size_t extent,
                     const Bytes& bytes,std::size_t offset=0) {
@@ -384,6 +505,8 @@ int main(int argc,char** argv) try {
     }
     QGuiApplication app(argc,argv);
     testTerrainFootprint();
+    testParticleCellDraws();
+    testCreatureCellDraws();
     QTemporaryDir directory;
     require(directory.isValid(),"Live scene fixture directory");
     const auto root=std::filesystem::path(directory.path().toStdString());
@@ -487,6 +610,189 @@ int main(int argc,char** argv) try {
         word(packet,row+MNM_LSW_ENTITY_FRAME_HASH,mnm_lsw_frame_hash(body.data()+36,55));
     }
     word(packet,MNM_LSW_HEADER+2*MNM_LSW_ENTITY_BYTES,2);
+    {
+        auto cellPacket=packet;
+        const auto edit=MNM_LSW_HEADER+2*MNM_LSW_ENTITY_BYTES;
+        const auto metadata=edit+MNM_LSW_CELL_EDIT_BYTES;
+        const auto actorState=metadata+MNM_LSW_CELL_CREATURE_HEADER;
+        const auto witnessAt=actorState+MNM_LSW_CC_ROW_BYTES;
+        cellPacket.resize(witnessAt+MNM_LSW_SHADOW_HEADER+2*MNM_LSW_SHADOW_ROW);
+        word(cellPacket,8,MNM_LSW_CELL_CREATURE_SHADOW_VERSION);
+        word(cellPacket,MNM_LSW_BYTES_AT,cellPacket.size());
+        word(cellPacket,edit,10*32+10);
+        word(cellPacket,edit+8,0x00010000);
+        word(cellPacket,edit+12,1);
+        word(cellPacket,metadata+4*MNM_LSW_CC_COUNT,1);
+        word(cellPacket,actorState+4*MNM_LSW_CC_FLAGS,MNM_LSW_CC_COMBAT);
+        word(cellPacket,actorState+4*MNM_LSW_CC_COMBAT_LAYER,0xffffffffu);
+        word(cellPacket,actorState+4*MNM_LSW_CC_KIND,31);
+        word(cellPacket,actorState+4*MNM_LSW_CC_SHADOW_KIND,1);
+        word(cellPacket,actorState+4*MNM_LSW_CC_SLOT,1);
+        word(cellPacket,witnessAt+4*MNM_LSW_SHADOW_COUNT,2);
+        const auto compareAt=witnessAt+MNM_LSW_SHADOW_HEADER;
+        word(cellPacket,compareAt,675);
+        word(cellPacket,compareAt+4,128);
+        word(cellPacket,compareAt+8,2);
+        word(cellPacket,compareAt+12,1);
+        word(cellPacket,compareAt+16,678);
+        word(cellPacket,compareAt+20,128);
+        word(cellPacket,compareAt+28,31);
+        const auto decodeCell=[&] {
+            return scene::decodeLiveSceneWorld(cellPacket,9,3,cache,std::vector<std::int8_t>(2048,-42));
+        };
+        auto enriched=decodeCell();
+        require(enriched.creatureCells && enriched.edits[0].occupant==1 &&
+                enriched.entities[0].creatureDraw->kind==31 &&
+                enriched.entities[0].creatureDraw->combatLayer==-1 && enriched.reference->rows.size()==2,
+                "Creature snapshot did not preserve source fields and separate witness");
+        render::GlBlitter cellGl;
+        auto store=std::get<assets::AssetStore>(assets::AssetStore::create(root.string()));
+        scene::LiveSceneWorldPlayer cellPlayer(cellGl,std::move(store),manifest);
+        const render::Image reference{384,240,std::vector<std::uint32_t>(384*240)};
+        const auto plan=cellPlayer.compare(enriched,reference);
+        require(plan.queue->creatureRows==2 && plan.queue->membership.at(1).matchingRows==1 &&
+                plan.queue->membership.at(31).matchingRows==1,
+                "Native SceneSession did not construct the snapshot body and shadow");
+        auto icons=cellPacket;
+        icons.insert(icons.begin()+witnessAt,MNM_LSW_OI_ROW_BYTES,0);
+        icons.insert(icons.begin()+actorState,MNM_LSW_OI_HEADER_BYTES,0);
+        const auto extra=actorState+MNM_LSW_OI_HEADER_BYTES+MNM_LSW_CC_ROW_BYTES;
+        const auto iconWitness=extra+MNM_LSW_OI_ROW_BYTES;
+        icons.resize(icons.size()+MNM_LSW_SHADOW_ROW);
+        word(icons,8,MNM_LSW_OWNER_ICON_SHADOW_VERSION);
+        word(icons,MNM_LSW_BYTES_AT,icons.size());
+        word(icons,actorState+4*MNM_LSW_OI_ART,bodyArt);
+        word(icons,actorState+4*MNM_LSW_OI_FRAMES,3);
+        word(icons,actorState+4*MNM_LSW_OI_FORCE,1);
+        word(icons,extra+4*MNM_LSW_OI_ATTACH_X,std::uint32_t(-4));
+        word(icons,extra+4*MNM_LSW_OI_ATTACH_Y,8);
+        word(icons,iconWitness+4*MNM_LSW_SHADOW_COUNT,3);
+        const auto last=iconWitness+MNM_LSW_SHADOW_HEADER+2*MNM_LSW_SHADOW_ROW;
+        word(icons,last,683);
+        word(icons,last+4,124);
+        word(icons,last+8,8);
+        word(icons,last+12,31);
+        const auto decodeIcons=[&] {
+            return scene::decodeLiveSceneWorld(icons,9,3,cache,std::vector<std::int8_t>(2048,-42));
+        };
+        auto iconManifest=manifest;
+        iconManifest.assets.push_back({{assets::ResourceKind::ui,"owner-markers"},spr()});
+        auto iconStore=std::get<assets::AssetStore>(assets::AssetStore::create(root.string()));
+        scene::LiveSceneWorldPlayer iconPlayer(cellGl,std::move(iconStore),std::move(iconManifest));
+        const auto compared=iconPlayer.compare(decodeIcons(),reference);
+        require(compared.queue->ownerIconRows==1 && compared.queue->creatureRows==3 &&
+                compared.queue->membership.at(31).matchingRows==2,
+                "Owner icon wire state did not produce a distinct native draw");
+        auto particles=icons;
+        constexpr auto particleBytes=MNM_LSW_PT_HEADER_BYTES+MNM_LSW_PT_RNG_BYTES+2*MNM_LSW_PT_ROW_BYTES;
+        particles.insert(particles.begin()+iconWitness,particleBytes,0);
+        particles.resize(particles.size()+2*MNM_LSW_SHADOW_ROW);
+        const auto particleWitness=iconWitness+particleBytes;
+        const auto object=iconWitness+MNM_LSW_PT_HEADER_BYTES+MNM_LSW_PT_RNG_BYTES;
+        word(particles,8,MNM_LSW_PARTICLE_SHADOW_VERSION);
+        word(particles,MNM_LSW_BYTES_AT,particles.size());
+        word(particles,iconWitness+4*MNM_LSW_PT_COUNT,2);
+        word(particles,iconWitness+4*MNM_LSW_PT_RIGHT,256);
+        word(particles,iconWitness+4*MNM_LSW_PT_BOTTOM,192);
+        word(particles,iconWitness+4*MNM_LSW_PT_FLY_ART,bodyArt);
+        word(particles,iconWitness+4*MNM_LSW_PT_FLY_FRAMES,3);
+        word(particles,iconWitness+4*MNM_LSW_PT_RNG_SECOND,103);
+        for (unsigned i=0;i<2;++i) {
+            const auto state=object+i*MNM_LSW_PT_ROW_BYTES;
+            word(particles,state+4*MNM_LSW_PT_X,336);
+            word(particles,state+4*MNM_LSW_PT_Y,336);
+            word(particles,state+4*MNM_LSW_PT_WIDTH,4);
+            word(particles,state+4*MNM_LSW_PT_HEIGHT,4);
+            word(particles,state+4*MNM_LSW_PT_RASTER,i?MNM_LSW_PT_SILENT:MNM_LSW_PT_FLY);
+            word(particles,state+4*MNM_LSW_PT_VISIBLE,i?0:1);
+            const auto row=particleWitness+MNM_LSW_SHADOW_HEADER+(3+i)*MNM_LSW_SHADOW_ROW;
+            word(particles,row,672);
+            word(particles,row+4,128);
+            word(particles,row+12,8);
+        }
+        word(particles,particleWitness+4*MNM_LSW_SHADOW_COUNT,5);
+        const auto decodeParticles=[&] {
+            return scene::decodeLiveSceneWorld(particles,9,3,cache,std::vector<std::int8_t>(2048,-42));
+        };
+        auto particleManifest=manifest;
+        particleManifest.assets.push_back({{assets::ResourceKind::ui,"owner-markers"},spr()});
+        particleManifest.assets.push_back({{assets::ResourceKind::ui,"fly-particles"},spr()});
+        auto particleStore=std::get<assets::AssetStore>(assets::AssetStore::create(root.string()));
+        scene::LiveSceneWorldPlayer particlePlayer(cellGl,std::move(particleStore),std::move(particleManifest));
+        const auto comparedParticles=particlePlayer.compare(decodeParticles(),reference);
+        require(comparedParticles.queue->membership.at(8).matchingRows==2 &&
+                comparedParticles.queue->ownerIconRows==1,
+                "World fly and zero-raster particle did not preserve both kind-8 queue rows");
+        auto mixed=particles;
+        mixed.insert(mixed.begin()+particleWitness,4,0);
+        const auto consumerEnd=mixed.size();
+        mixed.resize(consumerEnd+5*MNM_LSW_SHADOW_ROW);
+        word(mixed,8,MNM_LSW_MIXED_SHADOW_VERSION);
+        word(mixed,MNM_LSW_BYTES_AT,mixed.size());
+        word(mixed,consumerEnd,0xdead);
+        const auto decodeMixed=[&] {
+            return scene::decodeLiveSceneWorld(mixed,9,3,cache,std::vector<std::int8_t>(2048,-42));
+        };
+        auto ordered=decodeMixed();
+        require(ordered.mixedCellOrder && ordered.entities[1].effectCellOrder==0 &&
+                ordered.reference->rows[0][0]==675 && ordered.reference->presort->at(0)[0]==0xdead,
+                "Mixed wire did not keep linked effects and independent queue witnesses");
+        ++ordered.world;
+        const auto comparedMixed=particlePlayer.compare(ordered,reference);
+        require(comparedMixed.queue->presort && comparedMixed.queue->presort->firstDifference==0 &&
+                comparedMixed.queue->presort->referenceRows==5 &&
+                comparedMixed.queue->presort->referenceRow->at(0)==0xdead,
+                "Mixed comparison did not check the independent pre-sort ordinals");
+        auto clipPacket=mixed;
+        clipPacket.insert(clipPacket.begin()+particleWitness+4,4,0);
+        word(clipPacket,8,MNM_LSW_SHADOW_CLIP_WITNESS_VERSION);
+        word(clipPacket,MNM_LSW_BYTES_AT,clipPacket.size());
+        const auto decodeClip=[&] {
+            return scene::decodeLiveSceneWorld(clipPacket,9,3,cache,std::vector<std::int8_t>(2048,-42));
+        };
+        auto clipped=decodeClip();
+        require(clipped.shadowClipLayer==0 && clipped.reference->rows[0][0]==675 &&
+                clipped.reference->presort->at(0)[0]==0xdead,
+                "Shadow clip source did not preserve the queue witness boundaries");
+        const auto checkClip=[&](scene::LiveSceneWorldInput input,bool shouldClip) {
+            input.world=++ordered.world;
+            particlePlayer.compare(input,reference,[&](const auto& plan,const auto& resources,const auto&) {
+                const auto shadow=std::find_if(plan.queue.begin(),plan.queue.end(),[](const auto& row) {
+                    return row.kind==1 && row.actor && row.actor->family==game::Family::creature;
+                });
+                require(shadow!=plan.queue.end() && shadow->draw.viewport,"Projected shadow fixture");
+                const auto& sprite=std::get<assets::Sprite>(resources.resident(shadow->draw.resource).image);
+                const auto& art=sprite.frames.at(shadow->draw.frame);
+                const auto offset=input.entities.front().fine.z-16*int(input.shadowClipLayer.value_or(0));
+                const auto edge=shadow->draw.anchorY+int(art.height)-art.originY+offset;
+                const auto bottom=shadow->draw.viewport->bottom;
+                if (bottom!=(shouldClip?edge:input.viewport.bottom))
+                    throw std::runtime_error("Shadow clip fixture: actual "+std::to_string(bottom)+
+                        ", frame edge "+std::to_string(edge)+", offset "+std::to_string(offset)+", expected "+
+                        std::to_string(shouldClip?edge:input.viewport.bottom));
+            });
+        };
+        checkClip(clipped,true);
+        word(clipPacket,particleWitness+4,2);
+        checkClip(decodeClip(),false);
+        word(clipPacket,particleWitness+4,0xffffffffu);
+        checkClip(decodeClip(),false);
+        word(clipPacket,particleWitness+4,32);
+        rejected([&]{decodeClip();});
+        mixed.pop_back();
+        word(mixed,MNM_LSW_BYTES_AT,mixed.size());
+        rejected([&]{decodeMixed();});
+        mixed.push_back(0);
+        word(mixed,MNM_LSW_BYTES_AT,mixed.size());
+        word(mixed,particleWitness,MNM_LSW_EFFECTS);
+        rejected([&]{decodeMixed();});
+        word(particles,iconWitness+4*MNM_LSW_PT_COUNT,MNM_LSW_PT_MAX+1);
+        rejected([&]{decodeParticles();});
+        word(icons,extra+4*MNM_LSW_OI_FLAGS,8);
+        rejected([&]{decodeIcons();});
+        word(cellPacket,actorState+4*MNM_LSW_CC_SLOT,2);
+        rejected([&]{decodeCell();});
+    }
     const auto decode=[&](std::uint64_t world) {
         return scene::decodeLiveSceneWorld(packet,9,world,cache,std::vector<std::int8_t>(2048,-42));
     };

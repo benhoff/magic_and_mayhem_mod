@@ -208,3 +208,128 @@ The [view-zero traversal](../runtime/terrain-traversal-rotations.md) begins
 at `0x004f83f0`, the [ground receiver](../runtime/ray-z-recovery-20261109.md)
 runs through `0x004f8960`, and the [queue consumer](../runtime/sprite-queue-order.md)
 begins at `0x005002a0`. Those records own the original function mappings.
+## Cell creature state versions 7 and 8
+
+Version 7 keeps the version-1 entity rows. Each terrain edit gains a fourth
+little-endian word containing the primary creature slot, or `0xffff`.
+Edits retain the cell order and include occupant-only changes relative to the
+same committed terrain revision. After the edits, six words give the actor
+state count, secondary slot count, visibility player (`-1` gives unrestricted
+visibility), fog switch, art view, and the active player's shade floor.
+
+One 56-byte state row is supplied for every creature entity. The words
+are slot, flags, two signed drawing residuals, three signed route-cell
+coordinates, facing, signed airborne state, body and shadow selectors,
+two signed shade adjustments and the signed combat target layer.
+Flags describe recorded visibility, the primary's occupancy update, a
+downward shadow search, usable route state, combat placement, and
+unsupported pose branches. A combat layer of `-1` gives the original
+out-of-pool target case. Inactive combat placement carries zero. A shadow selector of `-1` denotes
+no shadow. The ordered secondary list follows as one slot word per member.
+Actor identities and allocation generations are bound by the base entity rows.
+The consumer checks the extent, active slot references and duplicate members.
+
+Version 8 appends the original version-6 consumer witness after that complete
+version-7 source. The original queue supplies comparison data. SceneSession
+constructs body and shadow rows using only the source snapshot and its
+installed art. The current path is restricted to view-zero shadow use,
+ordinary body printers and kind-1 shadows. Combat relocation uses the
+target layer and facing without changing the projected body anchor. Alternate
+body animation and draws requiring original jitter remain outside this scope. The original owner still supplies the displayed animation and gameplay.
+
+## Creature owner icon state versions 9 and 10
+
+Version 9 adds four words after the version-7 creature state header. They
+supply the normalized marker sprite catalog revision, its frame count, the
+signed owner-icon shade floor and the original force-icons switch. Each
+56-byte creature row grows by four words. Those words contain flags, the army
+marker selector, and the signed X and Y of the first ANI attachment before
+the footprint adjustment. Flags record original selection, action three, and
+unavailable marker data. An unavailable entry supplies zero in the other
+three words. Secondary slots follow the extended actor rows.
+
+SceneSession uses the same per-visit actor admission as for bodies and
+shadows. Without the force switch, the icon requires an unselected actor
+owned by someone other than the visibility player and a cell shade at least
+as high as the threshold. Action three suppresses either path. The marker
+frame is the army selector plus 26 with the original frame-zero fallback.
+The icon uses the projected actor anchor with the first attachment in place
+of the body ANI offset, and cell priority plus eleven without the secondary
+body offset. The installed marker SPR must match the normalized catalog.
+The current capture excludes rectangle selection, where original sprite
+picking can change the shade before the icon gate.
+
+Version 10 appends the separate original consumer witness. Run the shadow
+comparison with `MNM_LIVE_SCENE_CELL_CREATURES=2` for versions 9 and 10.
+Setting it to `1` retains the versions 7 and 8 body and shadow path. A replay
+with owner icons requires the same World's committed light publication.
+
+## World particle pool versions 11 and 12
+
+Version 11 extends version 9 after the ordered secondary creature slots.
+Its header carries the active pool count, the particle emitter clip,
+the normalized fly SPR catalog revision and frame count, and two R250
+indices. The next 250 words are the pre-traversal R250 state. The ordered
+pool rows carry signed fine XYZ and class extents, a raster selector,
+and the owning actor's visibility bit for the current player. The current
+slot ordinal is its identity within the snapshot. Pool slots may be reused
+between snapshots.
+
+SceneSession visits the pool in reverse slot order. It gates each particle
+on the low visibility bits of its terrain cell, clamping the lookup at the
+top layer. It then uses the camera's toroidal projection, class extents and
+clip, and the original wrapped depth priority. The depth uses the fine
+position's cell centre and layer height plus one. The scene keeps a queue
+row when the original method would emit no pixels. The fly renderer binds
+the installed `Sprites/flys.spr` catalog and advances a local copy of the
+R250 state in candidate order. Supported non-raster classes keep their
+queue rows without a draw command. An admitted unsupported raster class
+refuses the shadow candidate.
+
+Version 12 appends the independent consumer witness. Setting
+`MNM_LIVE_SCENE_CELL_CREATURES=3` on the Forest shadow path selects versions
+11 and 12. Modes 1 and 2 retain the previous wire formats. The current
+particle comparison covers view zero and the RGB565 first-table route.
+The candidate's sprite choices depend on its own sort order.
+
+
+## Mixed cell queue, versions 13 and 14
+
+`MNM_LIVE_SCENE_CELL_CREATURES=4` selects the view-zero Forest mixed
+queue shadow. Version 13 extends version 11 with one little-endian u32
+per active effect, in entity record order. Each value gives the effect's
+zero-based position in the original cell list. The producer follows the
+cell's u16 head at offset `+2` and the effect's u16 next slot at
+`+0x1a0`. The list terminator is `0xffff`. An effect absent from its
+cell's list has the wire value `0xffffffff`.
+
+SceneSession groups its terrain, effect and creature draws by traversal
+visit and appends particles after the cell visits. Inside a visit, the
+candidate follows linked-effect and creature row order, then passes its
+complete queue to the recovered signed-depth sorter. The legacy renderer
+continues providing the displayed frame in this mode.
+
+Version 14 first appends the existing consumer witness and then appends
+the same number of independently observed pre-sort rows. Both arrays use
+the existing depth, X, Y and kind tuples. The pre-sort sample is taken at
+the call from `0x4fd3cc` to `0x4fff60`. The consumer sample is after
+sort and visibility, at `0x5002a0`. The producer requires the original
+queue address, publication serial and row count to agree before
+committing version 14. The host shadow requires version 14 before taking
+a snapshot in mode 4. Earlier modes keep their own wire formats.
+
+
+## Projected shadow clip layer, versions 15 and 16
+
+Mode 5 appends one little-endian u32 after the version 13 effect
+ordinals. It carries the original primary consumer's clip layer from
+`0x6c5c80`. The value `0xffffffff` denotes the software consumer, which
+skips this clip step. The primary route here covers zero horizontal clip
+padding. Version 16 appends the same two queue witnesses as version 14.
+
+For kind 1, the native producer computes the signed low word of
+`fineZ - 16 * clipLayer`. The consumer combines it with the shadow
+anchor Y and the resolved SPR height minus origin Y. An edge strictly
+inside the viewport replaces the bottom for this draw. The sentinel
+`0x8ad0` keeps the base viewport. Kind 1 has no auxiliary draw under the
+cut. The source carries the layer, with no per-draw clip or pixel oracle.

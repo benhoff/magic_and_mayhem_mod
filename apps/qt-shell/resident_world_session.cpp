@@ -327,10 +327,14 @@ void ResidentWorldSession::pollOwned(bool acceptedNormalQuit){
         if(liveSceneTerrainBatch_)
             liveScene_->prepareTerrain(*renderer_,source.scene,source.handoff.stream);
         const auto drawStart=liveSceneTerrainBatch_ && frameTrace_?timing.nsecsElapsed():0;
-        ownedFrame_=world_->consumeResident(source.generation,source.handoff.stream);
+        std::optional<mnm::render::Image> rasterEntry;
+        if (liveScene_ && liveScene_->rasterTrace(source.scene)) rasterEntry.emplace();
+        ownedFrame_=world_->consumeResident(source.generation,source.handoff.stream,
+                                            rasterEntry?&*rasterEntry:nullptr);
         const auto drawMs=liveSceneTerrainBatch_ && frameTrace_?(timing.nsecsElapsed()-drawStart)/1000000.:0.;
         if(liveScene_ && !liveSceneTerrainBatch_)
-            ownedFrame_=liveScene_->draw(*renderer_,source.scene,ownedFrame_,world_->residentSurface(),target_.offscreen);
+            ownedFrame_=liveScene_->draw(*renderer_,source.scene,ownedFrame_,world_->residentSurface(),
+                target_.offscreen,source.handoff.stream,rasterEntry?&*rasterEntry:nullptr);
         const auto native=double(timing.nsecsElapsed())/1000000.;nativeMs_+=native;maxNativeMs_=std::max(maxNativeMs_,native);
         if(recordWorldProcessing_){
             const auto& profile=world_->profile();const auto renderAfter=renderer_->stats();

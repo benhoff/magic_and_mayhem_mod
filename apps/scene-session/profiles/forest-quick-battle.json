@@ -3,6 +3,8 @@
   "terrain": {"kind": "terrain", "name": "world"},
   "palette": {"globalConfig": "CFG/Encrypted/chaos.cfg", "preferences": "CFG/prefs.cfg"},
   "assets": [
+    {"id": {"kind": "ui", "name": "fly-particles"}, "image": "Sprites/flys.spr"},
+    {"id": {"kind": "ui", "name": "owner-markers"}, "image": "Sprites/markers.spr"},
     {"id": {"kind": "terrain", "name": "world"}, "image": "Realms/Celtic/Forest/Terrain.spr", "terrainCatalog": "Realms/Celtic/Forest/Terrain.ttd"},
     {"id": {"kind": "creature", "name": "brownie"}, "image": "Creatures/Brownie.spr", "animation": "Creatures/brownie.ani"},
     {"id": {"kind": "creature", "name": "centaur"}, "image": "Creatures/Centaur.spr", "animation": "Creatures/centaur.ani"},

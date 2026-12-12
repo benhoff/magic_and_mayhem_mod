@@ -51,6 +51,9 @@ std::map<int,LiveSceneQueueKindComparison> compareLiveSceneQueueMembership(
 }
 
 namespace {
+const assets::ResourceId ownerMarkers{assets::ResourceKind::ui,"owner-markers"};
+const assets::ResourceId flyParticles{assets::ResourceKind::ui,"fly-particles"};
+
 template<class T,class E> T decoded(std::variant<T,E> result) {
     if (const auto* e=std::get_if<E>(&result)) throw std::invalid_argument(e->detail);
     return std::get<T>(std::move(result));
@@ -71,13 +74,13 @@ LiveSceneQueueComparison compareQueue(const SceneSession& scene,const SceneFrame
         std::optional<Row> candidate, original;
         if (i<result.plannedRows) {
             const auto& entry=plan.queue[i];
-            candidate=Row{entry.key,entry.kind==9?0:entry.draw.anchorX,
-                entry.kind==9?0:entry.draw.anchorY,entry.kind};
+            candidate=entry.queueRow();
             planned.push_back(*candidate);
             result.plannedHidden+=!entry.draw.visible;
             result.terrainRows+=entry.cell.has_value();
             result.creatureRows+=entry.actor && entry.actor->family==game::Family::creature;
             result.effectRows+=entry.actor && entry.actor->family==game::Family::missileEffect;
+            result.ownerIconRows+=entry.draw.resource==ownerMarkers;
         }
         bool tied=false;
         if (i<result.referenceRows) {
@@ -98,6 +101,22 @@ LiveSceneQueueComparison compareQueue(const SceneSession& scene,const SceneFrame
         }
     }
     result.membership=compareLiveSceneQueueMembership(planned,reference.rows);
+    if (reference.presort) {
+        auto& presort=result.presort.emplace();
+        presort.plannedRows=plan.presortRows.size();
+        presort.referenceRows=reference.presort->size();
+        for (std::size_t i=0;i<std::max(presort.plannedRows,presort.referenceRows);++i) {
+            const auto candidate=i<presort.plannedRows?std::optional<Row>(plan.presortRows[i]):std::nullopt;
+            const auto original=i<presort.referenceRows?std::optional<Row>((*reference.presort)[i]):std::nullopt;
+            if (candidate==original) continue;
+            ++presort.differingRows;
+            if (!presort.firstDifference) {
+                presort.firstDifference=i;
+                presort.plannedRow=candidate;
+                presort.referenceRow=original;
+            }
+        }
+    }
     const auto pick=scene.pickGround(plan,reference.mouseX,reference.mouseY);
     result.plannedGround=pick.ground
         ? game::Point{int(pick.ground->column),int(pick.ground->row),int(pick.ground->layer)}
@@ -209,7 +228,8 @@ bool LiveSceneWorldPlayer::prepareResources(const LiveSceneWorldInput& input,boo
         throw std::invalid_argument("Live scene World source/order");
     const auto unsupported=std::find_if(input.entities.begin(),input.entities.end(),
         [](const auto& entity){return entity.display==LiveSceneDisplay::unsupported;});
-    if (!terrainOnly && unsupported!=input.entities.end())
+    if (!terrainOnly && unsupported!=input.entities.end() &&
+        (!input.creatureCells || unsupported->identity.family!=game::Family::creature))
         throw LiveSceneRefusal(LiveSceneRefusalReason::unsupportedVisual,*unsupported);
     const auto& terrain=*input.terrain;
     const auto& raw=terrain.geometry;
@@ -285,11 +305,42 @@ SceneFramePlan LiveSceneWorldPlayer::prepare(const LiveSceneWorldInput& input) {
         cell.definition=std::uint16_t(edit.definition);
         cell.flags8=std::uint16_t(edit.flags);
         cell.flags10=std::uint16_t(edit.flags>>16);
+        if (edit.occupant) cell.references[1]=*edit.occupant;
     }
     source.terrainPlayer=input.player;
     source.publishedLight=input.light;
+    source.creatureCells=input.creatureCells;
+    source.particles=input.particles;
+    source.mixedCellOrder=input.mixedCellOrder;
+    source.shadowClipLayer=input.shadowClipLayer;
+    if (source.particles && source.particles->flies.frames) {
+        const auto binding=std::find_if(profile_.assets.begin(),profile_.assets.end(),
+            [](const auto& asset) {return asset.id==flyParticles;});
+        if (binding==profile_.assets.end() || binding->recipe.format!=assets::ResourceImageFormat::sprite)
+            throw std::invalid_argument("Live scene fly particle binding");
+        auto& flies=source.particles->flies;
+        const auto& art=fingerprints(binding->recipe.image);
+        if (art.hash!=flies.art || art.frames.size()!=flies.frames)
+            throw std::invalid_argument("Live scene fly particle art differs from the original bag");
+        flies.resource=flyParticles;
+        source.specialCatalog.push_back(flyParticles);
+    }
+    if (source.creatureCells && source.creatureCells->ownerIcons) {
+        const auto binding=std::find_if(profile_.assets.begin(),profile_.assets.end(),
+            [](const auto& asset) {return asset.id==ownerMarkers;});
+        auto& rules=*source.creatureCells->ownerIcons;
+        if (binding==profile_.assets.end() || binding->recipe.format!=assets::ResourceImageFormat::sprite)
+            throw std::invalid_argument("Live scene owner marker binding");
+        const auto& art=fingerprints(binding->recipe.image);
+        if (art.hash!=rules.art || art.frames.size()!=rules.frames)
+            throw std::invalid_argument("Live scene owner marker art differs from the original bag");
+        rules.resource=ownerMarkers;
+        source.specialCatalog.push_back(ownerMarkers);
+    }
     for (const auto& entry:input.entities) {
-        if (entry.display==LiveSceneDisplay::absent) continue;
+        if (entry.display==LiveSceneDisplay::absent && !entry.creatureDraw) continue;
+        if (entry.display==LiveSceneDisplay::unsupported && !entry.creatureDraw)
+            throw LiveSceneRefusal(LiveSceneRefusalReason::unsupportedVisual,entry);
         SceneEntitySource entity;
         entity.identity=entry.identity;
         entity.type=entry.type;
@@ -298,10 +349,14 @@ SceneFramePlan LiveSceneWorldPlayer::prepare(const LiveSceneWorldInput& input) {
         entity.cell=entry.cell;
         entity.fine=entry.fine;
         entity.width=entry.width;
-        auto layer=bind(entry);
-        entity.projectEffectFromCell=entry.identity.family==game::Family::missileEffect &&
-            ((entry.type==19 && layer.kind==4) || (entry.type==5 && layer.kind==31));
-        entity.layers.push_back(std::move(layer));
+        entity.creatureDraw=entry.creatureDraw;
+        entity.effectCellOrder=entry.effectCellOrder;
+        if (entry.display==LiveSceneDisplay::frame) {
+            auto layer=bind(entry);
+            entity.projectEffectFromCell=entry.identity.family==game::Family::missileEffect &&
+                ((entry.type==19 && layer.kind==4) || (entry.type==5 && layer.kind==31));
+            entity.layers.push_back(std::move(layer));
+        }
         source.entities.push_back(std::move(entity));
     }
     scene_->setCamera(input.camera);
@@ -388,12 +443,14 @@ render::GpuFrame LiveSceneWorldPlayer::draw(const LiveSceneWorldInput& input,ren
 }
 
 LiveSceneComparison LiveSceneWorldPlayer::compare(const LiveSceneWorldInput& input,
-        const render::Image& reference) {
+        const render::Image& reference,const RasterObserver& rasterObserver) {
     const auto plan=prepare(input);
     LiveSceneComparison sample;
     if (input.reference) sample.queue=compareQueue(*scene_,plan,*input.reference);
     scene_->render(plan);
-    comparePixels(sample,scene_->read(),reference,input.viewport);
+    const auto candidate=scene_->read();
+    comparePixels(sample,candidate,reference,input.viewport);
+    if (rasterObserver) rasterObserver(plan,scene_->resources(),candidate);
     epoch_=plan.epoch;
     world_=input.world;
     tick_=input.tick;

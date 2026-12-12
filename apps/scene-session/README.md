@@ -994,6 +994,42 @@ Within-kind ordinals show ordering differences even when other draws shift
 the whole queue.
 See the [shadow witness contract](../../research/formats/live-scene-world-v1.md#mixed-scene-shadow-witness-version-6).
 
+Set `MNM_LIVE_SCENE_CELL_CREATURES=1` with the shadow settings to exercise
+the creature cell snapshot. The source supplies the terrain occupant and
+ordered secondary pool slots, player visibility, pose residual and route,
+art facing, combat target layer, and the selected body and shadow kinds. SceneSession takes the
+same terrain visits used by the candidate and resolves creature admission
+and draw coordinates from the source fields. The resident renderer continues
+to present the original World during the comparison. See the
+[cell creature format](../../research/formats/live-scene-world-v1.md#cell-creature-state-versions-7-and-8).
+
+Set `MNM_LIVE_SCENE_CELL_CREATURES=2` to include owner icons in the Forest
+shadow comparison. The native planner uses the admitted actor's first ANI
+attachment, selection and action state, current published lighting, and the
+army marker selector. The player binds the installed marker sprite catalog
+against its published revision.
+See the [owner icon format](../../research/formats/live-scene-world-v1.md#creature-owner-icon-state-versions-9-and-10).
+
+Set `MNM_LIVE_SCENE_CELL_CREATURES=3` to include the World particle pool.
+SceneSession derives the kind-8 fly rows from pre-traversal position,
+visibility, camera and clip state. The candidate uses the installed fly
+sprite bank and a copy of the original random state.
+See the [particle pool format](../../research/formats/live-scene-world-v1.md#world-particle-pool-versions-11-and-12).
+
+Set `MNM_LIVE_SCENE_CELL_CREATURES=4` with the Forest shadow settings to
+build the mixed queue by traversal visit. Each visit emits terrain, linked
+cell effects and creature rows. Kind-8 particles append after the visits.
+The shadow report compares the candidate and original before sorting and
+at the original raster consumer. See the [mixed queue format](../../research/formats/live-scene-world-v1.md#mixed-cell-queue-versions-13-and-14).
+
+Set `MNM_LIVE_SCENE_CELL_CREATURES=5` to include the original clip layer
+for kind-1 projected shadows. SceneSession derives each shadow's lower
+edge from the actor's fine height and its resolved sprite. The shadow
+comparison can also record the first differing raster prefix. Set
+`MNM_LIVE_SCENE_RASTER_TICK` to one World tick while running mode 4 or 5.
+The diagnostic records the raster comparison and a summary of observed
+RGB565 words in the resident report.
+
 The Forest profile's ordinary type-5 and type-19 effects use the current
 view-zero cell visit. SceneSession derives the anchor and wrap contribution
 from the camera, the effect's cell and fine position, and the displayed ANI
