@@ -212190,13 +212190,16 @@
       "documents": [
         "research/runtime/portable-campaign-task-methods.md",
         "research/runtime/coverage-ledger.md",
-        "research/runtime/campaign-kind5-location-replay.md"
+        "research/runtime/campaign-kind5-location-replay.md",
+        "research/runtime/campaign-kind5-regus-replay.md"
       ],
       "evidence": [
         "AI.portable-campaign-interaction-native-20261202",
         "AI.portable-campaign-interaction-original-20261202",
         "AI.original-campaign-kind5-20261211",
-        "AI.native-campaign-kind5-20261211"
+        "AI.native-campaign-kind5-20261211",
+        "AI.original-campaign-regus-20261211",
+        "AI.native-campaign-regus-20261211"
       ],
       "id": "AI.portable-campaign-interaction-task",
       "implementation": [
@@ -212209,7 +212212,7 @@
       "remaining_gaps": [
         "The combined pointer report pins exact No-CD function ranges. The current whole-image inventory is locally unavailable for formal links.",
         "Whole original candidate search, live World routing and effects, timed budgeting and wider original execution parity remain open.",
-        "The first shipped LOCATION command comparison covers an actor already at its goal and a harness checkpoint. General map/script import, movement to a new cell and live replacement are open."
+        "Two shipped LOCATION commands cover a same-cell rearm and a moving one-shot arrival. The moving replay uses captured navigation regions, resolved script inputs, observed actor poses and a harness checkpoint. General map/script import, native movement, production checkpointing and live replacement remain open."
       ],
       "scope": "Portable kind 5 fresh evaluator 0x422fc0, prepare 0x4408e0, candidate 0x440960, save 0x4415e0, lifetime 0x441600, execution 0x441770, expiry 0x442040 and shared interaction completion 0x564d60. Recover actor binding, reverse region probe, saved actor source, delays, item admission and completion or repeat decisions.",
       "status": {
@@ -212225,7 +212228,8 @@
         "tests/owner-campaign-tasks-original-test.c",
         "tools/test-owner-campaign-tasks.py",
         "tests/owner-campaign-interaction-replay.cpp",
-        "tools/test-kind5-campaign-replay.py"
+        "tools/test-kind5-campaign-replay.py",
+        "tools/stage-kind5-greenhenge.py"
       ],
       "title": "Portable kind 5 interaction task",
       "validation_dependencies": [
@@ -216935,14 +216939,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-14fc3edc3c0eef7658c747b609a2f4382a7e87931263eb5c3191b1fdcd81cd74.json",
-    "sha256": "14fc3edc3c0eef7658c747b609a2f4382a7e87931263eb5c3191b1fdcd81cd74"
+    "path": "research/runtime/coverage/evidence-dependencies-ec838a6e06ac2edc54fcae2293cc15781f4aeedd93bef1be74de4a5b0d34f232.json",
+    "sha256": "ec838a6e06ac2edc54fcae2293cc15781f4aeedd93bef1be74de4a5b0d34f232"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-a67517e833cde8abe39d2de56b4c63af07d9306fd7cf42da93035b661d53a2ab.json",
-    "sha256": "a67517e833cde8abe39d2de56b4c63af07d9306fd7cf42da93035b661d53a2ab"
+    "path": "research/runtime/coverage/source-index-1bfe69dd2c2fb6d1e9bff30dee2eda7a4374c8917c93a57fa730e5091fbd67a7.json",
+    "sha256": "1bfe69dd2c2fb6d1e9bff30dee2eda7a4374c8917c93a57fa730e5091fbd67a7"
   },
   "dispatch_tables": [
     {
@@ -516837,6 +516841,138 @@
           "equals": "14 3 43 27 5 75 0 -1 100"
         }
       ]
+    },
+    {
+      "id": "AI.original-campaign-regus-20261211",
+      "kind": "live_observation",
+      "scope": "Observe the shipped Regus command from installation to one-shot arrival in a Greenhenge New Game fixture. The player starts inside the trigger. Capture the original navigation graph, motion and interaction states.",
+      "record": "research/runtime/original-campaign-regus-20261211.json",
+      "sha256": "13c8f60a977519f68b21d0683ccdfbc4c59ee58f4645e2991bd3feed93168b06",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/original/event",
+          "equals": 8
+        },
+        {
+          "pointer": "/candidate/actor",
+          "equals": 1
+        },
+        {
+          "pointer": "/candidate/path_cost",
+          "equals": 172
+        },
+        {
+          "pointer": "/candidate/duration",
+          "equals": 141
+        },
+        {
+          "pointer": "/installation/tick",
+          "equals": 2
+        },
+        {
+          "pointer": "/installation/state",
+          "equals": 1
+        },
+        {
+          "pointer": "/movement_rows",
+          "equals": 73
+        },
+        {
+          "pointer": "/completion/tick",
+          "equals": 74
+        },
+        {
+          "pointer": "/completion/state",
+          "equals": 2
+        },
+        {
+          "pointer": "/original_sha256",
+          "equals": "40209ca76705b5db04ea1974543bdec1739c68acdebdbefe2537ed025b8b7168"
+        },
+        {
+          "pointer": "/fixture/relocated_player",
+          "equals": [
+            27,
+            33,
+            6
+          ]
+        },
+        {
+          "pointer": "/navigation/count",
+          "equals": 1345
+        }
+      ]
+    },
+    {
+      "id": "AI.native-campaign-regus-20261211",
+      "kind": "native_integration",
+      "scope": "Replay the moving Regus command in C++17 over the captured graph, with original poses supplied to the executor. Compare a search frontier restored in a fresh process with uninterrupted selection, routing and completion.",
+      "record": "research/runtime/native-campaign-regus-20261211.json",
+      "sha256": "7cb6288d0d202219b87c3aa6040e682e9fb7d231e9c712fb7aa1831a7627da48",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/original/event",
+          "equals": 8
+        },
+        {
+          "pointer": "/candidate/actor",
+          "equals": 1
+        },
+        {
+          "pointer": "/candidate/path_cost",
+          "equals": 172
+        },
+        {
+          "pointer": "/candidate/duration",
+          "equals": 141
+        },
+        {
+          "pointer": "/installation/tick",
+          "equals": 2
+        },
+        {
+          "pointer": "/installation/state",
+          "equals": 1
+        },
+        {
+          "pointer": "/movement_rows",
+          "equals": 73
+        },
+        {
+          "pointer": "/completion/tick",
+          "equals": 74
+        },
+        {
+          "pointer": "/completion/state",
+          "equals": 2
+        },
+        {
+          "pointer": "/resume_matches",
+          "equals": true
+        },
+        {
+          "pointer": "/resumed",
+          "equals": "7 1 23 29 6 141 2 0 0\narrival 74 cost 172 route 62 89 115"
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -551486,6 +551622,36 @@
       ],
       "evidence": [
         "AI.native-campaign-kind5-20261211"
+      ],
+      "tests": [
+        "tests/owner-campaign-interaction-replay.cpp",
+        "tools/test-kind5-campaign-replay.py"
+      ]
+    },
+    {
+      "id": "ai.original-campaign-regus-20261211",
+      "level": "live_observation",
+      "scope": "Observe the shipped Regus command from installation to one-shot arrival in a Greenhenge New Game fixture. The player starts inside the trigger. Capture the original navigation graph, motion and interaction states.",
+      "behaviors": [
+        "AI.portable-campaign-interaction-task"
+      ],
+      "evidence": [
+        "AI.original-campaign-regus-20261211"
+      ],
+      "tests": [
+        "tools/stage-kind5-greenhenge.py",
+        "tools/prepare-kind5-campaign-observer.py"
+      ]
+    },
+    {
+      "id": "ai.native-campaign-regus-20261211",
+      "level": "headless",
+      "scope": "Replay the moving Regus command in C++17 over the captured graph, with original poses supplied to the executor. Compare a search frontier restored in a fresh process with uninterrupted selection, routing and completion.",
+      "behaviors": [
+        "AI.portable-campaign-interaction-task"
+      ],
+      "evidence": [
+        "AI.native-campaign-regus-20261211"
       ],
       "tests": [
         "tests/owner-campaign-interaction-replay.cpp",

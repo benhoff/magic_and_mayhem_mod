@@ -2,9 +2,13 @@
 #include "../shadow/win32_min.h"
 
 enum { record_bytes = 0x47c, actor_bytes = 0xe4b, max_rows = 512 };
-enum { goal = 1, candidate, installed, completed };
+enum { goal = 1, candidate, installed, completed, executing };
 static HANDLE output;
 static u32 count;
+static char graph_path[1024], watch_actor[32];
+static int graph_recorded;
+static u32 bound_event, bound_actor;
+static int binding_present;
 
 typedef struct {
     u32 phase, tick, event, actor, owner, species;
@@ -39,9 +43,31 @@ static u32 event_index(const u8 *record) {
     return offset % record_bytes ? ~0u : offset / record_bytes;
 }
 
+static int watched(const u8 *record) {
+    if (!record || word(record + 0x2f8) != 2)
+        return 0;
+    if (!watch_actor[0])
+        return 1;
+    for (unsigned i = 0; i < sizeof(watch_actor); ++i) {
+        if ((u8)watch_actor[i] != record[0x2cc + i])
+            return 0;
+        if (!watch_actor[i])
+            return 1;
+    }
+    return 0;
+}
+
+static u32 slot(const u8 *actor) {
+    u32 pool = word((void *)0x6def58);
+    u32 offset = (u32)actor - pool;
+    if (!pool || !actor || offset % actor_bytes || offset / actor_bytes >= word((void *)0x6def5c))
+        return ~0u;
+    return offset / actor_bytes;
+}
+
 static void sample(u32 phase, const u8 *record, const u8 *actor,
                    u32 x, u32 y, u32 z, u32 cost, u32 duration) {
-    if (!output || count == max_rows || !record || word(record + 0x2f8) != 2)
+    if (!output || count == max_rows || !watched(record))
         return;
 
     Observation row;
@@ -53,11 +79,9 @@ static void sample(u32 phase, const u8 *record, const u8 *actor,
     row.actor = row.owner = row.species = ~0u;
     row.actor_x = row.actor_y = row.actor_z = row.speed = 0;
     if (actor) {
-        u32 pool = word((void *)0x6def58);
-        u32 offset = (u32)actor - pool;
-        if (!pool || offset % actor_bytes || offset / actor_bytes >= word((void *)0x6def5c))
+        row.actor = slot(actor);
+        if (row.actor == ~0u)
             return;
-        row.actor = offset / actor_bytes;
         row.owner = word(actor + 0x174);
         row.species = word(actor + 0xa8);
         row.actor_x = word(actor + 8);
@@ -124,11 +148,69 @@ static void observe_candidate(const u8 *task) {
 static void observe_installed(const u8 *task) __asm__("observe_installed") __attribute__((used));
 static void observe_installed(const u8 *task) {
     u32 error = GetLastError();
+    const u8 *record = (const u8 *)word(task + 0x186);
+    if (graph_path[0] && watched(record)) {
+        bound_event = event_index(record);
+        bound_actor = slot((const u8 *)word(task + 0x17e));
+        binding_present = bound_actor != ~0u;
+    }
     sample(installed, (const u8 *)word(task + 0x186), (const u8 *)word(task + 0x17e),
            word(task + 0x16e), word(task + 0x172), word(task + 0x176), 0, word(task + 0x17a));
     SetLastError(error);
 }
 
+/* Values only: node coordinates, ordered edge costs, indices and clearance. */
+static int write_bytes(HANDLE file, const void *data, u32 size) {
+    u32 written;
+    return WriteFile(file, data, size, &written, 0) && written == size;
+}
+
+static void capture_graph(const u8 *task, u32 start, u32 end)
+    __asm__("capture_graph") __attribute__((used));
+static void capture_graph(const u8 *task, u32 start, u32 end) {
+    if (graph_recorded || !watched(event_at(word(task + 0x197))))
+        return;
+    const u32 nodes = word((void *)0x6eaf0c);
+    const u32 base = word((void *)0x6eaf08);
+    if (!base || !nodes || nodes > 4096 || start < base || end < base ||
+        (start-base)%660 || (end-base)%660 || (start-base)/660 >= nodes || (end-base)/660 >= nodes)
+        return;
+    const u8 *actor = (const u8 *)word(task + 0x14a);
+    const u32 actor_slot = slot(actor);
+    if (actor_slot == ~0u)
+        return;
+    const u8 *profile = (const u8 *)word(actor + 0xac);
+    if (!profile || word(profile + 8) > 2 || word(profile + 0x44) > 3)
+        return;
+    u32 error = GetLastError();
+    HANDLE graph = CreateFileA(graph_path, 0x40000000, 1, 0, 1, 0x80, 0);
+    if (graph != (HANDLE)-1) {
+        const u32 header[] = {0x4b4d4e4d, 0x31304735, nodes, (start-base)/660, (end-base)/660,
+            word(task + 0x197), actor_slot, word(profile + 12), word(profile + 8),
+            word(actor + 0x104), word(profile + 0x44)};
+        int ok = write_bytes(graph, header, sizeof(header));
+        for (u32 i = 0; i < nodes && ok; ++i)
+            ok = write_bytes(graph, (const void *)(base + i*660 + 4), 12 + 18*28);
+        CloseHandle(graph);
+        graph_recorded = 1;
+    }
+    SetLastError(error);
+}
+
+static void observe_execution(const u8 *task)
+    __asm__("observe_execution") __attribute__((used));
+static void observe_execution(const u8 *task) {
+    const u8 *actor = (const u8 *)word(task + 0x17e);
+    u32 error = GetLastError();
+    if (slot(actor) != ~0u)
+        sample(executing, (const u8 *)word(task + 0x186), actor,
+            word(actor + 0x96b), word(actor + 0x96f), word(actor + 0x973),
+            word(actor + 0x5fc), word(actor + 0x5ec));
+    SetLastError(error);
+}
+
+static const u32 graph_resume __asm__("graph_resume") __attribute__((used)) = 0x440f89;
+static const u32 execution_resume __asm__("execution_resume") __attribute__((used)) = 0x441776;
 static const u32 goal_resume __asm__("goal_resume") __attribute__((used)) = 0x440d11;
 static const u32 candidate_resume __asm__("candidate_resume") __attribute__((used)) = 0x44152a;
 static const u32 installed_resume __asm__("installed_resume") __attribute__((used)) = 0x4416d5;
@@ -154,6 +236,19 @@ static void __attribute__((naked)) installed_hook(void) {
         "popal\n popfl\n movl 0x186(%esi), %edx\n jmp *installed_resume");
 }
 
+static void __attribute__((naked)) graph_hook(void) {
+    __asm__ volatile(
+        "pushfl\n pushal\n pushl %ecx\n pushl %eax\n pushl %ebp\n"
+        "call capture_graph\n addl $12, %esp\n popal\n popfl\n"
+        "movl %eax, 0x30(%esp)\n movb 0xec(%ebp), %al\n jmp *graph_resume");
+}
+
+static void __attribute__((naked)) execution_hook(void) {
+    __asm__ volatile(
+        "pushfl\n pushal\n pushl %ecx\n call observe_execution\n addl $4, %esp\n"
+        "popal\n popfl\n subl $0x144, %esp\n jmp *execution_resume");
+}
+
 typedef u32 (__attribute__((thiscall)) *Complete)(void *, const u8 *);
 static u32 __attribute__((thiscall, naked)) complete_original(void *book __attribute__((unused)),
                            const u8 *record __attribute__((unused))) {
@@ -163,14 +258,21 @@ static u32 __attribute__((thiscall, naked)) complete_original(void *book __attri
 static u32 __attribute__((thiscall)) complete_hook(void *book, const u8 *record) {
     u32 result = ((Complete)complete_original)(book, record);
     u32 error = GetLastError();
-    sample(completed, record, 0, 0, 0, 0, 0, 0);
+    const u8 *actor = 0;
+    if (binding_present && event_at(bound_event) == record &&
+        bound_actor < word((void *)0x6def5c)) {
+        const u32 pool = word((void *)0x6def58);
+        if (pool)
+            actor = (const u8 *)(pool + actor_bytes * bound_actor);
+    }
+    sample(completed, record, actor, 0, 0, 0, 0, 0);
     SetLastError(error);
     return result;
 }
 
 typedef struct {
     u32 address, size;
-    u8 bytes[8];
+    u8 bytes[10];
     void (*entry)(void);
 } Hook;
 
@@ -179,6 +281,8 @@ static const Hook hooks[] = {
     {0x441525, 5, {0xb0, 0x01, 0x5f, 0x5e, 0x5d}, candidate_hook},
     {0x4416cf, 6, {0x8b, 0x96, 0x86, 0x01, 0x00, 0x00}, installed_hook},
     {0x564d60, 6, {0x8b, 0x44, 0x24, 0x04, 0x53, 0x56}, (void (*)(void))complete_hook},
+    {0x440f7f, 10, {0x89, 0x44, 0x24, 0x30, 0x8a, 0x85, 0xec, 0x00, 0x00, 0x00}, graph_hook},
+    {0x441770, 6, {0x81, 0xec, 0x44, 0x01, 0x00, 0x00}, execution_hook},
 };
 
 int WIN DllMain(void *dll, u32 reason, void *reserved) {
@@ -194,7 +298,12 @@ int WIN DllMain(void *dll, u32 reason, void *reserved) {
         return 1;
     if (length >= sizeof(path) || (u32)GetModuleHandleA(0) != 0x400000)
         return 0;
-    for (unsigned i = 0; i < sizeof(hooks) / sizeof(hooks[0]); ++i) {
+    u32 graph_length = GetEnvironmentVariableA("MNM_KIND5_GRAPH", graph_path, sizeof(graph_path));
+    u32 watch_length = GetEnvironmentVariableA("MNM_KIND5_WATCH", watch_actor, sizeof(watch_actor));
+    if (graph_length >= sizeof(graph_path) || watch_length >= sizeof(watch_actor) || (graph_length && !watch_length))
+        return 0;
+    unsigned hook_count = graph_length ? 6 : 4;
+    for (unsigned i = 0; i < hook_count; ++i) {
         const Hook *site = &hooks[i];
         const u8 *p = (const u8 *)site->address;
         for (unsigned j = 0; j < site->size; ++j)
@@ -205,12 +314,12 @@ int WIN DllMain(void *dll, u32 reason, void *reserved) {
     output = CreateFileA(path, 0x40000000, 1, 0, 1, 0x80, 0);
     if (output == (HANDLE)-1)
         return 0;
-    const u32 header[] = {0x4b4d4e4d, 0x31304335, 1, sizeof(Observation)};
+    const u32 header[] = {0x4b4d4e4d, 0x31304335, graph_length ? 2 : 1, sizeof(Observation)};
     u32 written = 0;
     if (!WriteFile(output, header, sizeof(header), &written, 0) || written != sizeof(header))
         return 0;
 
-    for (unsigned i = 0; i < sizeof(hooks) / sizeof(hooks[0]); ++i) {
+    for (unsigned i = 0; i < hook_count; ++i) {
         const Hook *site = &hooks[i];
         u8 *p = (u8 *)site->address;
         u32 protection, ignored;
