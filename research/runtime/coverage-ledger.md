@@ -41124,3 +41124,17 @@ in the fixed creature pool. [Installed sequence verification](encounter-queued-a
 The combined tree with the Cornelius-triggered Greenhenge viewer reproduced
 the installed scene suite, both viewer saves, and all three sequence frames.
 [Combined-tree verification](encounter-queued-attack-combined-20261212.json).
+
+## Greenhenge regional endpoint lookup, 2026-12-12
+
+`AI.native-greenhenge-regional-lookup` covers the native coordinate lookup
+against the captured active regional graph and full occupancy-free terrain.
+With the Cornelius trigger, the viewer resolved Regus to region 62 and
+the EVT marker to 115, then searched [62, 89, 115] at cost 172. The original
+movement crop and native checkpoint bytes matched the earlier trigger replay.
+A cold Load at tick 33 matched 42 frames through one arrival at tick 74,
+with zero reissued Moves. The delayed run and legacy checkpoint also passed.
+
+[Lookup scope](campaign-kind5-regus-regional-viewer.md)
+
+[Accepted replay and regressions](native-campaign-regus-regional-combined-20261212.json)

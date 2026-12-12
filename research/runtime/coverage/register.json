@@ -217114,7 +217114,7 @@
       "kind": "native_policy",
       "confidence": "high_within_scope",
       "original": [],
-      "scope": "Native Greenhenge viewer from the event 8 trigger visit before selection. Resolve Regus and CP1 Unicorn2, search the retained unweighted regional graph through the portable kind 5 general queue, and install one native Move before World advance. Use the existing campaign checkpoint to resume in a fresh viewer without another planner visit or Move. Validate original coarse positions and native displayed continuation.",
+      "scope": "Native Greenhenge viewer from the event 8 trigger visit before selection. Resolve the Regus and CP1 Unicorn2 regions from world coordinates with the captured full-map terrain, search the retained unweighted regional graph through the portable kind 5 general queue, and install one native Move before World advance. Use the existing campaign checkpoint to resume in a fresh viewer without another planner visit or Move. Validate original coarse positions and native displayed continuation.",
       "status": {
         "understanding": "scoped",
         "implementation": "scoped",
@@ -217125,7 +217125,8 @@
       "documents": [
         "apps/scene-session/README.md",
         "research/runtime/campaign-kind5-regus-planner-viewer.md",
-        "research/runtime/campaign-kind5-regus-trigger-viewer.md"
+        "research/runtime/campaign-kind5-regus-trigger-viewer.md",
+        "research/runtime/campaign-kind5-regus-regional-viewer.md"
       ],
       "implementation": [
         "apps/scene-session/CMakeLists.txt",
@@ -217152,7 +217153,12 @@
         "reconstruction/creature-ai/owner_campaign_interaction.cpp",
         "renderer/scenes/scene_renderer.cpp",
         "reconstruction/creature-ai/owner_campaign_general_queue.cpp",
-        "reconstruction/creature-ai/regional_navigation.cpp"
+        "reconstruction/creature-ai/regional_navigation.cpp",
+        "apps/world-sandbox/frozen_regional_routing.cpp",
+        "apps/world-sandbox/frozen_regional_routing.hpp",
+        "game/navigation/tile-movement/CMakeLists.txt",
+        "reconstruction/pathfinding/route_world.cpp",
+        "reconstruction/pathfinding/route_line.cpp"
       ],
       "tests": [
         "tests/greenhenge-viewer-test.cpp",
@@ -217161,11 +217167,13 @@
       "evidence": [
         "SCENE.native-campaign-regus-planner-viewer-20261212",
         "SCENE.native-campaign-regus-trigger-viewer-20261212",
-        "SCENE.native-campaign-regus-trigger-combined-20261212"
+        "SCENE.native-campaign-regus-trigger-combined-20261212",
+        "SCENE.native-campaign-regus-regional-lookup-20261212"
       ],
       "remaining_gaps": [
         "The viewer checks native Cornelius overlap. The fixture still supplies the actor and captured regional endpoints.",
-        "Whole campaign scheduling, arbitrary regional discovery, other scripted orders and live replacement remain open."
+        "Whole campaign scheduling, arbitrary regional discovery, other scripted orders and live replacement remain open.",
+        "The full-map terrain and active graph are captured from the original assembly."
       ]
     },
     {
@@ -217187,7 +217195,8 @@
         "apps/scene-session/README.md",
         "research/runtime/campaign-kind5-regus-viewer.md",
         "research/runtime/campaign-kind5-regus-planner-viewer.md",
-        "research/runtime/campaign-kind5-regus-trigger-viewer.md"
+        "research/runtime/campaign-kind5-regus-trigger-viewer.md",
+        "research/runtime/campaign-kind5-regus-regional-viewer.md"
       ],
       "implementation": [
         "apps/scene-session/CMakeLists.txt",
@@ -217214,7 +217223,12 @@
         "apps/world-sandbox/greenhenge_planner.cpp",
         "apps/world-sandbox/greenhenge_planner.hpp",
         "reconstruction/creature-ai/owner_campaign_general_queue.cpp",
-        "reconstruction/creature-ai/regional_navigation.cpp"
+        "reconstruction/creature-ai/regional_navigation.cpp",
+        "apps/world-sandbox/frozen_regional_routing.cpp",
+        "apps/world-sandbox/frozen_regional_routing.hpp",
+        "game/navigation/tile-movement/CMakeLists.txt",
+        "reconstruction/pathfinding/route_world.cpp",
+        "reconstruction/pathfinding/route_line.cpp"
       ],
       "tests": [
         "tests/greenhenge-viewer-test.cpp",
@@ -217224,7 +217238,8 @@
         "SCENE.native-campaign-regus-viewer-20261212",
         "SCENE.native-campaign-regus-planner-viewer-20261212",
         "SCENE.native-campaign-regus-trigger-viewer-20261212",
-        "SCENE.native-campaign-regus-trigger-combined-20261212"
+        "SCENE.native-campaign-regus-trigger-combined-20261212",
+        "SCENE.native-campaign-regus-regional-lookup-20261212"
       ],
       "remaining_gaps": [
         "The viewer previews Cornelius across the event 8 trigger edge and saves his committed lane position.",
@@ -217537,7 +217552,8 @@
       },
       "documents": [
         "apps/scene-session/README.md",
-        "research/runtime/campaign-kind5-regus-trigger-viewer.md"
+        "research/runtime/campaign-kind5-regus-trigger-viewer.md",
+        "research/runtime/campaign-kind5-regus-regional-viewer.md"
       ],
       "implementation": [
         "apps/scene-session/CMakeLists.txt",
@@ -217566,7 +217582,12 @@
         "renderer/scenes/scene_renderer.cpp",
         "reconstruction/creature-ai/owner_campaign_general_queue.cpp",
         "reconstruction/creature-ai/regional_navigation.cpp",
-        "game/simulation/world.cpp"
+        "game/simulation/world.cpp",
+        "apps/world-sandbox/frozen_regional_routing.cpp",
+        "apps/world-sandbox/frozen_regional_routing.hpp",
+        "game/navigation/tile-movement/CMakeLists.txt",
+        "reconstruction/pathfinding/route_world.cpp",
+        "reconstruction/pathfinding/route_line.cpp"
       ],
       "tests": [
         "tests/greenhenge-viewer-test.cpp",
@@ -217574,7 +217595,8 @@
       ],
       "evidence": [
         "SCENE.native-campaign-regus-trigger-viewer-20261212",
-        "SCENE.native-campaign-regus-trigger-combined-20261212"
+        "SCENE.native-campaign-regus-trigger-combined-20261212",
+        "SCENE.native-campaign-regus-regional-lookup-20261212"
       ],
       "remaining_gaps": [
         "One statically recovered unwrapped area and one four-cell walkable lane.",
@@ -217629,6 +217651,69 @@
         "reconstruction/creature-ai/orders.cpp",
         "reconstruction/creature-ai/transfer_commands_owned.cpp"
       ]
+    },
+    {
+      "id": "AI.native-greenhenge-regional-lookup",
+      "title": "Greenhenge kind 5 terrain-backed regional endpoint lookup",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "confidence": "high_within_scope",
+      "original": [],
+      "scope": "On the retained Greenhenge assembly, derive Regus and the installed CP1 Unicorn2 marker regions with native terrain legality, line and bounded tile lookup. Search the captured active graph through the kind 5 queue, then Save and cold-resume the existing movement to one arrival.",
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "preview",
+        "replacement": "none"
+      },
+      "documents": [
+        "research/runtime/campaign-kind5-regus-regional-viewer.md",
+        "research/runtime/regional-navigation.md"
+      ],
+      "implementation": [
+        "apps/world-sandbox/frozen_regional_routing.cpp",
+        "apps/world-sandbox/frozen_regional_routing.hpp",
+        "apps/world-sandbox/greenhenge_planner.cpp",
+        "apps/world-sandbox/greenhenge_planner.hpp",
+        "tools/campaign_kind5_world.py",
+        "tools/prepare-greenhenge-viewer.py"
+      ],
+      "tests": [
+        "tests/greenhenge-viewer-test.cpp",
+        "tools/test-greenhenge-viewer.py"
+      ],
+      "validation_dependencies": [
+        "apps/scene-session/CMakeLists.txt",
+        "apps/scene-session/encounter_viewer.cpp",
+        "apps/scene-session/greenhenge_viewer.cpp",
+        "apps/scene-session/greenhenge_viewer.hpp",
+        "apps/scene-session/session.cpp",
+        "apps/scene-session/source_snapshot.cpp",
+        "apps/world-sandbox/campaign_location_save.cpp",
+        "apps/world-sandbox/frozen_navigation.cpp",
+        "apps/world-sandbox/greenhenge_binding.hpp",
+        "apps/world-sandbox/greenhenge_session.cpp",
+        "apps/world-sandbox/greenhenge_session.hpp",
+        "game/navigation/tile-movement/CMakeLists.txt",
+        "game/persistence/campaign.cpp",
+        "game/persistence/store_posix.cpp",
+        "game/simulation/movement.cpp",
+        "reconstruction/creature-ai/owner_campaign_general_queue.cpp",
+        "reconstruction/creature-ai/owner_campaign_interaction.cpp",
+        "reconstruction/creature-ai/regional_navigation.cpp",
+        "reconstruction/pathfinding/route_line.cpp",
+        "reconstruction/pathfinding/route_world.cpp",
+        "renderer/scenes/scene_renderer.cpp",
+        "tools/campaign_kind5_trace.py"
+      ],
+      "evidence": [
+        "SCENE.native-campaign-regus-regional-lookup-20261212"
+      ],
+      "remaining_gaps": [
+        "The Greenhenge terrain and active regional graph come from retained original captures.",
+        "Native graph construction and repair for Greenhenge, the shared actor region cache, other events and PE32 replacement remain open."
+      ]
     }
   ],
   "builds": [
@@ -217640,14 +217725,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-decea18e161d66c7b43972332cef5f5362163725815c3d87849a63a82644cfb6.json",
-    "sha256": "decea18e161d66c7b43972332cef5f5362163725815c3d87849a63a82644cfb6"
+    "path": "research/runtime/coverage/evidence-dependencies-70a174e57c3b368a46cf2e93c948ff10e6e576447002db0bff4232de521af964.json",
+    "sha256": "70a174e57c3b368a46cf2e93c948ff10e6e576447002db0bff4232de521af964"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-cff81bec82746cd27340514e908c20fb6e745efa419f21975ee57727aca3dd1b.json",
-    "sha256": "cff81bec82746cd27340514e908c20fb6e745efa419f21975ee57727aca3dd1b"
+    "path": "research/runtime/coverage/source-index-28323ae5be8c5667cb592158a0e09c941e21f9a5ef033bec51a98343031bacea.json",
+    "sha256": "28323ae5be8c5667cb592158a0e09c941e21f9a5ef033bec51a98343031bacea"
   },
   "dispatch_tables": [
     {
@@ -518770,6 +518855,93 @@
       ],
       "sources_pointer": "/sources",
       "claims_pointer": "/claims"
+    },
+    {
+      "id": "SCENE.native-campaign-regus-regional-lookup-20261212",
+      "kind": "native_integration",
+      "scope": "On the retained Greenhenge assembly, derive Regus and the installed CP1 Unicorn2 marker regions with native terrain legality, line and bounded tile lookup. Search the captured active graph through the kind 5 queue, then Save and cold-resume the existing movement to one arrival.",
+      "record": "research/runtime/native-campaign-regus-regional-combined-20261212.json",
+      "sha256": "7e309d623ec453dd2dcb8696cf7bf19ac10734863935f5820f61c2f32423add6",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": false
+        },
+        {
+          "pointer": "/checkpoints_byte_identical",
+          "equals": true
+        },
+        {
+          "pointer": "/original_graph/start",
+          "equals": 62
+        },
+        {
+          "pointer": "/original_graph/target",
+          "equals": 115
+        },
+        {
+          "pointer": "/trigger/regional_path",
+          "equals": [
+            62,
+            89,
+            115
+          ]
+        },
+        {
+          "pointer": "/trigger/region_cost",
+          "equals": 172
+        },
+        {
+          "pointer": "/trigger/moves",
+          "equals": 1
+        },
+        {
+          "pointer": "/save_tick",
+          "equals": 33
+        },
+        {
+          "pointer": "/arrival_tick",
+          "equals": 74
+        },
+        {
+          "pointer": "/completion_count",
+          "equals": 1
+        },
+        {
+          "pointer": "/identical_frames",
+          "equals": 42
+        },
+        {
+          "pointer": "/reissued_moves",
+          "equals": 0
+        },
+        {
+          "pointer": "/delayed/arrival_tick",
+          "equals": 79
+        },
+        {
+          "pointer": "/delayed/reissued_moves",
+          "equals": 0
+        },
+        {
+          "pointer": "/legacy/reissued_moves",
+          "equals": 0
+        },
+        {
+          "pointer": "/headless/matching_frames",
+          "equals": 45
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -553729,6 +553901,24 @@
       "evidence": [
         "SCENE.installed-crocodile-queued-attack-20261212",
         "SCENE.installed-crocodile-queued-attack-combined-20261212"
+      ]
+    },
+    {
+      "id": "SCENE.greenhenge-regus-regional-lookup-checkpoint",
+      "level": "preview",
+      "scope": "On the retained Greenhenge assembly, derive Regus and the installed CP1 Unicorn2 marker regions with native terrain legality, line and bounded tile lookup. Search the captured active graph through the kind 5 queue, then Save and cold-resume the existing movement to one arrival.",
+      "behaviors": [
+        "AI.native-greenhenge-regional-lookup",
+        "AI.native-greenhenge-planner-viewer",
+        "AI.native-greenhenge-location-trigger",
+        "NR.native-greenhenge-location-viewer"
+      ],
+      "evidence": [
+        "SCENE.native-campaign-regus-regional-lookup-20261212"
+      ],
+      "tests": [
+        "tests/greenhenge-viewer-test.cpp",
+        "tools/test-greenhenge-viewer.py"
       ]
     }
   ],

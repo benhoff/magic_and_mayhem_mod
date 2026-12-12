@@ -1,8 +1,15 @@
 #pragma once
 
 #include "navigation/tile-movement/tile_movement.hpp"
+#include "../../reconstruction/creature-ai/regional_navigation.hpp"
 
 namespace mnm::sandbox {
+
+// Bind endpoint lookup to occupancy-free geometry with the specified map extent
+// and boundary. The callbacks own the immutable terrain they read.
+reconstruction::combat::RegionalServices bindFrozenRegionalLookup(
+    const std::vector<std::byte>&, reconstruction::combat::Extent, int boundary,
+    const reconstruction::CreatureMovementParameters&);
 
 struct FrozenRegionalBinding {
     std::shared_ptr<const game::Navigation> navigation;

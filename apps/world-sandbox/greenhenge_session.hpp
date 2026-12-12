@@ -16,7 +16,7 @@ class GreenhengeSession {
     reconstruction::combat::CampaignInteractionBook book_;
 
     unsigned movesIssued_ = 0;
-    int plannerCost_ = -1;
+    GreenhengeRegionalPlan regionalPlan_;
     int activationTick_ = -1;
     void stepCornelius(int direction);
     bool atTrigger() const;
@@ -39,7 +39,8 @@ public:
     int activationTick() const { return activationTick_; }
     bool hasOrder() const { return task_.winner.has_value(); }
     unsigned movesIssued() const { return movesIssued_; }
-    int plannerCost() const { return plannerCost_; }
+    int plannerCost() const { return regionalPlan_.cost; }
+    const std::vector<int>& regionalPath() const { return regionalPlan_.path; }
     bool finished() const;
     bool canSave() const;
 };

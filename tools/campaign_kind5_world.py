@@ -16,7 +16,7 @@ def put_fields(buffer, fields):
         struct.pack_into('<I', buffer, offset, value)
 
 
-def make_world(raw, ttd, installation, movement):
+def make_world(raw, ttd, installation, movement, *, lookup_terrain=False):
     if len(raw) < HEADER.size + SAMPLES.size or len(ttd) < 16:
         raise ValueError('Truncated Greenhenge terrain or terrain catalog')
     (magic, nx, ny, nz, event, actor, tick, sx, sy, sz, tx, ty, tz, species,
@@ -37,7 +37,7 @@ def make_world(raw, ttd, installation, movement):
     ttd_magic, size, version, definitions = struct.unpack_from('<4s3I', ttd)
     if (ttd_magic, size, version) != (b'TTD\0', len(ttd), 4) or size != 16 + 356 * definitions:
         raise ValueError('Invalid installed Plains terrain catalog')
-    x0, y0, w, h, depth = CROP
+    x0, y0, w, h, depth = (0, 0, nx, ny, nz) if lookup_terrain else CROP
     if not all(x0 < x < x0+w-width and y0 < y < y0+h-width and 0 < z <= depth-height
                for x, y, z in ((sx, sy, sz), (tx, ty, tz))):
         raise ValueError('Regus start and goal must fit inside the sealed navigation crop')
@@ -54,16 +54,17 @@ def make_world(raw, ttd, installation, movement):
                 highest_definition = max(highest_definition, cell[0])
                 occupant, flags = cell[2], cell[5]
                 if occupant != 0xffff and flags & 3:
-                    # The World owns Regus's live occupancy. Other captured
-                    # occupants become fixed obstacles in this slice.
+                    # Region lookup probes standing terrain without occupancy.
+                    # The movement crop keeps other actors as fixed obstacles.
                     cell[2] = 0xffff
                     cell[5] &= ~3
                     if occupant == actor:
                         own_cells += 1
                     else:
                         other_cells += 1
-                        cell[5] |= 0x4000
-                if x in (0, w-1) or y in (0, h-1):
+                        if not lookup_terrain:
+                            cell[5] |= 0x4000
+                if not lookup_terrain and (x in (0, w-1) or y in (0, h-1)):
                     cell[5] |= 0x4000
                 grid.extend(CELL.pack(*cell))
     if highest_definition >= definitions or own_cells != width * width * height:
@@ -81,7 +82,7 @@ def make_world(raw, ttd, installation, movement):
               grid, ttd[16:16 + 356*(highest_definition+1)], entity, profile, generator)
     header = words((1, w, h, depth, w*h, boundary, 300, 0, tx-x0, ty-y0, tz, scalar, slope, 0x1000000))
     world = b'MNMWLD01' + header + words(map(len, blocks)) + b''.join(blocks)
-    return world, dict(crop=CROP, dimensions=(nx, ny, nz), actor=actor, installed_tick=tick,
+    return world, dict(crop=(x0, y0, w, h, depth), dimensions=(nx, ny, nz), actor=actor, installed_tick=tick,
                        start=(sx, sy, sz), goal=(tx, ty, tz), species=species, footprint=width,
                        own_cells=own_cells, other_cells=other_cells, acceleration=acceleration,
                        generator_maximum=maximum)

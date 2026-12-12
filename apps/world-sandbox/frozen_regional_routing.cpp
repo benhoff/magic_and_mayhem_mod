@@ -148,10 +148,22 @@ model::RegionalGraphServices services(const Snapshot& s) {
     return result;
 }
 
-Snapshot decode(const std::vector<std::byte>& bytes) {
+model::RegionalServices lookupServices(const model::RegionalGraphServices& s,
+                                       const r::CreatureMovementParameters& p) {
+    return {
+        [legal=s.legal,p](auto q) {return legal(q,p);},
+        [line=s.line,p](auto a,auto b) {return line(a,b,p);},
+        [route=s.route,p](auto a,auto b) {
+            int budget=12;
+            const auto path=route(a,b,p,budget);
+            return !path.empty() && path.back()==b;
+        },{}};
+}
+
+Snapshot decode(const std::vector<std::byte>& bytes,std::uint64_t maxCells=4096) {
     auto s=r::decode_route_world(bytes);
     const auto d=s->dimensions;
-    if(std::uint64_t(d.x)*d.y*d.z>4096 || s->cells.size()>4096 ||
+    if(std::uint64_t(d.x)*d.y*d.z>maxCells || s->cells.size()>maxCells ||
        s->boundary<0 || s->boundary>d.z)
         throw std::invalid_argument("regional routing requires bounded frozen terrain");
     if(std::any_of(s->cells.begin(),s->cells.end(),[](const auto& c) {
@@ -237,6 +249,15 @@ struct FrozenRegionalRouting::Graph {
     }
 };
 
+model::RegionalServices bindFrozenRegionalLookup(const std::vector<std::byte>& bytes,
+    model::Extent extent,int boundary,const r::CreatureMovementParameters& movement) {
+    const auto terrain=decode(bytes,std::uint64_t(extent.x)*extent.y*extent.z);
+    const auto d=terrain->dimensions;
+    if(d.x!=extent.x || d.y!=extent.y || d.z!=extent.z || terrain->boundary!=boundary)
+        throw std::invalid_argument("regional lookup terrain dimensions or boundary mismatch");
+    return lookupServices(services(terrain),movement);
+}
+
 FrozenRegionalBinding bindFrozenRegionalRouting(const std::vector<std::byte>& bytes,
     const std::optional<game::AnimationBinding>& animation) {
     return {loadFrozenNavigationBytes(bytes,animation,true,true),
@@ -256,14 +277,7 @@ std::vector<game::Point> FrozenRegionalRouting::corridor(game::Point from,game::
     const auto s=services(view.terrain);
     const auto p=profile(*view.terrain);
     const model::RegionalQuery query{p,false,false,false};
-    const model::RegionalServices lookup{
-        [&](auto q) {return s.legal(q,p);},
-        [&](auto a,auto b) {return s.line(a,b,p);},
-        [&](auto a,auto b) {
-            int budget=12;
-            const auto path=s.route(a,b,p,budget);
-            return !path.empty() && path.back()==b;
-        },{}};
+    const auto lookup=lookupServices(s,p);
     const auto start=model::lookupNavigationRegion(view.regions,{from.x,from.y,from.z},query,s.dimensions,s.boundary,0,0,lookup);
     const auto end=model::lookupNavigationRegion(view.regions,{to.x,to.y,to.z},query,s.dimensions,s.boundary,0,0,lookup);
     if(start<0 || end<0 || start==end) return {};

@@ -6,6 +6,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QVariant>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
@@ -79,13 +80,14 @@ int main(int argc, char** argv) try {
     const auto initial = observe(*viewer, 0);
     const auto moves = [&] { return viewer->property("campaignMovesIssued").toUInt(); };
     const auto cost = [&] { return viewer->property("campaignPlannerCost").toInt(); };
+    const auto regionPath = [&] { return QJsonArray::fromVariantList(viewer->property("campaignRegionalPath").toList()); };
     const auto activated = [&] { return viewer->property("campaignActivationTick").toInt(); };
     const auto canSave = [&] { return button(*viewer, "Save").isEnabled(); };
     const auto click = [&](const QString& label) { QTest::mouseClick(&button(*viewer, label), Qt::LeftButton); };
     const auto assertOutside = [&](const QJsonObject& current, int tick, int x) {
         require(current["status"].toString() == QString("Tick %1 · Regus waits for Cornelius at (13, 29, 7)").arg(tick)
                 && current["cornelius"].toString() == QString("Cornelius at (%1, 33, 6)").arg(x)
-                && !canSave() && moves() == 0 && cost() == -1 && activated() == -1,
+                && !canSave() && moves() == 0 && cost() == -1 && regionPath().isEmpty() && activated() == -1,
                 "The event activated outside the named area");
     };
     assertOutside(initial, 0, 24);
@@ -99,6 +101,7 @@ int main(int argc, char** argv) try {
     require(loading || saving || mode == "control", "Unknown viewer test mode");
 
     QJsonObject installation;
+    QJsonArray selectedPath;
     QJsonArray outsideFrames;
     QJsonArray preSaveFrames;
     QJsonArray frames;
@@ -114,7 +117,7 @@ int main(int argc, char** argv) try {
         const auto first = observe(*viewer, saveTick, "Loaded · ");
         require(first["cornelius"].toString() ==
                     (legacy ? "Cornelius at (27, 33, 6)" : "Cornelius at (25, 33, 6)") &&
-                moves() == 0 && cost() == -1 && activated() == triggerTick,
+                moves() == 0 && cost() == -1 && regionPath().isEmpty() && activated() == triggerTick,
                 "Fresh Load did not restore both continuations without selection");
         frames.append(first);
     } else {
@@ -128,6 +131,7 @@ int main(int argc, char** argv) try {
         }
         click("Move east");
         installation = observe(*viewer, triggerTick);
+        selectedPath = regionPath();
         require(installation["status"].toString() ==
                     QString("Tick %1 · Planner ordered Regus to (23, 29, 6)").arg(triggerTick) &&
                 installation["cornelius"].toString() == "Cornelius at (26, 33, 6)" &&
@@ -170,12 +174,13 @@ int main(int argc, char** argv) try {
     const auto issued = moves();
     const auto searchCost = cost();
     const auto trigger = activated();
+    require(regionPath() == selectedPath, "The regional path changed after installation");
     require(issued == (loading ? 0u : 1u), "Unexpected Move count after continuation");
     viewer->close();
     const QJsonObject report{{"mode", mode}, {"initial", initial}, {"frames", frames},
         {"installation", installation}, {"pre_save_frames", preSaveFrames}, {"outside", outsideFrames},
         {"moves_issued", int(issued)}, {"activation_tick", trigger}, {"regional_cost", searchCost},
-        {"invalid_save_rejected", rejected}, {"renderer", QJsonValue::fromVariant(viewer->property("openGLRenderer"))}};
+        {"regional_path", selectedPath}, {"invalid_save_rejected", rejected}, {"renderer", QJsonValue::fromVariant(viewer->property("openGLRenderer"))}};
     std::cout << QJsonDocument(report).toJson(QJsonDocument::Compact).toStdString();
     return 0;
 } catch (const std::exception& error) {

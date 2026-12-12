@@ -10,6 +10,7 @@
 #include <QMessageBox>
 #include <QPushButton>
 #include <QTimer>
+#include <QVariant>
 #include <QVBoxLayout>
 #include <algorithm>
 #include <stdexcept>
@@ -133,7 +134,7 @@ class GreenhengeScene {
 public:
     GreenhengeScene(const std::filesystem::path& install, const std::filesystem::path& frozen)
         : GreenhengeScene(install, sandbox::readFrozenNavigationBytes(frozen.string()),
-                          sandbox::readGreenhengePlanner(sandbox::greenhengePlannerPath(frozen))) {}
+                          sandbox::readGreenhengePlanner(frozen)) {}
     const sandbox::GreenhengeSession& location() const { return location_; }
     render::Driver driver() const { return gl_.driver(); }
     QImage frame() { return render(location_, epoch_); }
@@ -216,6 +217,10 @@ class Viewer final : public QWidget {
         setProperty("campaignActivationTick", location.activationTick());
         setProperty("campaignMovesIssued", location.movesIssued());
         setProperty("campaignPlannerCost", location.plannerCost());
+        QVariantList path;
+        for (int region : location.regionalPath())
+            path.append(region);
+        setProperty("campaignRegionalPath", path);
         updateControls();
     }
 

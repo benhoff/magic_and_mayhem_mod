@@ -11,15 +11,18 @@ struct GreenhengePlannerInput {
     reconstruction::combat::Cell goal, triggerLow, triggerHigh;
     unsigned speed = 0;
     float score = 0;
-    int start = 0, target = 0;
     reconstruction::combat::RegionalQuery query;
+    reconstruction::combat::RegionalServices lookup;
     std::vector<reconstruction::combat::NavigationRegion> regions;
 };
 
-std::filesystem::path greenhengePlannerPath(const std::filesystem::path& terrain);
+struct GreenhengeRegionalPlan {
+    int cost = -1;
+    std::vector<int> path;
+};
 GreenhengePlannerInput readGreenhengePlanner(const std::filesystem::path&);
 
-int installGreenhengeOrder(const GreenhengePlannerInput&,
+GreenhengeRegionalPlan installGreenhengeOrder(const GreenhengePlannerInput&,
                            reconstruction::combat::CampaignInteractionTask&,
                            reconstruction::combat::CampaignInteractionBook&,
                            const reconstruction::combat::CampaignTaskSource&,

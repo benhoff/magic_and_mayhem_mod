@@ -7,19 +7,22 @@ from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 
-from campaign_kind5_trace import decode, match, movement_rows
+from campaign_kind5_trace import decode, match, movement_rows, read_graph
 from coverage_evidence import read_bytes, write_report
 from evidence_local import local_evidence
 
 ROOT = Path(__file__).resolve().parents[1]
 RECORDS = ROOT / 'research/runtime'
 TRACE = RECORDS / 'native-campaign-regus-20261211-trace.bin'
+GRAPH = RECORDS / 'original-campaign-regus-world-20261211-graph.bin'
 CHECKPOINT = RECORDS / 'native-campaign-regus-save-20261211-checkpoint.bin'
 SOURCES = (
     'apps/scene-session/CMakeLists.txt', 'apps/scene-session/encounter_viewer.cpp',
     'apps/scene-session/source_snapshot.cpp', 'apps/scene-session/session.cpp',
     'apps/world-sandbox/campaign_location_save.cpp', 'apps/world-sandbox/frozen_navigation.cpp',
-    'game/simulation/movement.cpp', 'game/persistence/campaign.cpp',
+    'apps/world-sandbox/frozen_regional_routing.cpp', 'apps/world-sandbox/frozen_regional_routing.hpp',
+    'game/navigation/tile-movement/CMakeLists.txt', 'reconstruction/pathfinding/route_world.cpp',
+    'reconstruction/pathfinding/route_line.cpp', 'game/simulation/movement.cpp', 'game/persistence/campaign.cpp',
     'game/persistence/store_posix.cpp', 'tests/greenhenge-viewer-test.cpp',
     'tools/campaign_kind5_trace.py', 'tools/campaign_kind5_world.py',
     'tools/prepare-greenhenge-viewer.py', 'tools/test-greenhenge-viewer.py',
@@ -38,7 +41,11 @@ def require(ok, message):
 def test(build, original, terrain, out, driver):
     with local_evidence(ROOT, verify_archives=False):
         trace = read_bytes(TRACE)
+        graph_bytes = read_bytes(GRAPH)
         headless_checkpoint = read_bytes(CHECKPOINT)
+    graph = read_graph(graph_bytes)
+    expected_path = [graph['start'], 89, graph['target']]
+    require(expected_path == [62, 89, 115], 'Unexpected retained graph and replay endpoints')
     rows = decode(trace)
     _, candidate, install, complete = match(rows, 'Regus', 'CP1 Unicorn2')
     poses = movement_rows(rows, install, complete)
@@ -66,7 +73,8 @@ def test(build, original, terrain, out, driver):
     def tail(load):
         frames = load['frames']
         frames[0]['status'] = frames[0]['status'].removeprefix('Loaded · ')
-        require(load['invalid_save_rejected'] and load['moves_issued'] == 0 and load['regional_cost'] == -1,
+        require(load['invalid_save_rejected'] and load['moves_issued'] == 0 and load['regional_cost'] == -1
+                and not load['regional_path'],
                 'A fresh loader selected, issued a Move, or displaced its state after an invalid load')
         return frames
 
@@ -78,8 +86,11 @@ def test(build, original, terrain, out, driver):
             and delayed['activation_tick'] == delayed_loaded['activation_tick'] == install['tick'] + 5,
             'Checkpoint lost the native activation tick')
     require(saved['regional_cost'] == control['regional_cost'] == delayed['regional_cost'] == candidate['path_cost']
-            and saved['moves_issued'] == control['moves_issued'] == delayed['moves_issued'] == 1,
-            'Original and delayed trigger arms did not select the same regional order')
+            and saved['moves_issued'] == control['moves_issued'] == delayed['moves_issued'] == 1
+            and all(arm['regional_path'] == expected_path for arm in (saved, delayed, control)),
+            f"Regional selection differs from the retained route {expected_path}. "
+            f"Observed {[arm['regional_path'] for arm in (saved, delayed, control)]} "
+            f"with costs {[arm['regional_cost'] for arm in (saved, delayed, control)]}")
     require(frames[0] == saved['frames'][0] and delayed_frames[0] == delayed['frames'][0],
             'Fresh-window Load changed a saved pose')
     require(frames == control['frames'], 'Loaded continuation diverges from uninterrupted viewer')
@@ -101,12 +112,15 @@ def test(build, original, terrain, out, driver):
     compare(saved['pre_save_frames'][:-1] + frames, install['tick'] + 1)
     compare(delayed['pre_save_frames'][:-1] + delayed_frames, install['tick'] + 1, 5)
     compare(legacy_frames, 33)
+    completions = sum('arrived' in frame['status'] for frame in frames)
+    require(completions == 1, 'Expected exactly one completion after Load')
     return dict(success=True, save_tick=33, arrival_tick=complete['tick'],
                 arrival_cell=[complete['actor_' + axis] for axis in 'xyz'],
-                completion_count=sum('arrived' in frame['status'] for frame in frames),
+                completion_count=completions,
                 reissued_moves=loaded['moves_issued'], fresh_process=True, invalid_save_rejected=True,
                 trigger=dict(activation_tick=saved['activation_tick'], moves=saved['moves_issued'],
-                             region_cost=saved['regional_cost'], start=saved['initial'],
+                             region_cost=saved['regional_cost'], regional_path=saved['regional_path'],
+                             start=saved['initial'],
                              outside=saved['outside'], activation=saved['installation'],
                              reentry=saved['pre_save_frames'][:3]),
                 delayed=dict(activation_tick=delayed['activation_tick'], arrival_tick=complete['tick']+5,
@@ -120,6 +134,11 @@ def test(build, original, terrain, out, driver):
                 original_trace=dict(path=TRACE.relative_to(ROOT).as_posix(), sha256=sha256(trace).hexdigest()),
                 checkpoint=dict(path=CHECKPOINT.relative_to(ROOT).as_posix(),
                                 sha256=sha256(headless_checkpoint).hexdigest()),
+                original_graph=dict(path=GRAPH.relative_to(ROOT).as_posix(),
+                                    sha256=sha256(graph_bytes).hexdigest(),
+                                    start=graph['start'], target=graph['target'],
+                                    allocated_nodes=graph['count']),
+                regional_terrain_sha256=sha256(terrain.with_name(terrain.name + '.regional').read_bytes()).hexdigest(),
                 terrain_sha256=sha256(terrain.read_bytes()).hexdigest(),
                 planner_input_sha256=sha256(terrain.with_name(terrain.name + '.planner').read_bytes()).hexdigest(),
                 viewport=[768, 432], display=[1440, 1000], renderer=saved['renderer'], glxinfo=driver,

@@ -99,7 +99,6 @@ model::CampaignInteractionActor GreenhengeSession::observe() const {
     model::CampaignInteractionActor actor;
     actor.kind = e.type;
     actor.position = {e.x + origin().x, e.y + origin().y, e.z};
-    actor.region = planner_->start;
     actor.travelSpeed = planner_->speed;
     actor.source = binding_.order.actorSource;
     actor.canInteract = true;
@@ -139,7 +138,7 @@ void GreenhengeSession::install() {
         ++movesIssued_;
     };
     const model::CampaignTaskSource source{binding_.order.actorSource, 0, false, false, {}};
-    plannerCost_ = installGreenhengeOrder(*planner_, task_, book_, source, observe(), services, int(tick()));
+    regionalPlan_ = installGreenhengeOrder(*planner_, task_, book_, source, observe(), services, int(tick()));
     const auto& order = *task_.winner;
     if (movesIssued_ != 1 || order.actor != binding_.order.actor ||
         order.actorSource != binding_.order.actorSource || order.interaction != binding_.order.interaction ||
@@ -226,7 +225,7 @@ void GreenhengeSession::load(const std::filesystem::path& path) {
     task_ = std::move(restored.task);
     book_.records.back() = std::move(restored.record);
     movesIssued_ = 0;
-    plannerCost_ = -1;
+    regionalPlan_ = {};
 }
 
 } // namespace mnm::sandbox

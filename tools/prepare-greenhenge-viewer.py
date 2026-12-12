@@ -42,8 +42,9 @@ def trigger_bounds(realm, name, goal, terrain):
         x, y, z = point
         return y, 39 - x, z
 
+    marker = world(resolve('CP1 Unicorn2')[:3])
     if (world(resolve('CP1 Unicorn Start')[:3]) != tuple(goal['actor_' + c] for c in 'xyz')
-            or world(resolve('CP1 Unicorn2')[:3]) != tuple(goal[c] for c in 'xyz')):
+            or marker != tuple(goal[c] for c in 'xyz')):
         raise ValueError('Greenhenge EVT placement differs from both captured Regus markers')
     mana = world(resolve('CP1 Mana Sprite')[:3])
     base = HEADER.size + SAMPLES.size
@@ -65,7 +66,7 @@ def trigger_bounds(realm, name, goal, terrain):
             raise ValueError('Cornelius lane has no clear standing column')
     if cell(26, 33, 6)[0] != support:
         raise ValueError('Cornelius lane does not reach the captured surface')
-    return lo, hi
+    return marker, lo, hi
 
 
 def planner_input(realm, goal, graph, terrain):
@@ -84,18 +85,26 @@ def planner_input(realm, goal, graph, terrain):
     recorded_score = struct.unpack('<f', struct.pack('<I', goal['score']))[0]
     if score != recorded_score:
         raise ValueError('Greenhenge event score differs from the captured candidate input')
-    lo, hi = trigger_bounds(realm, event['dependentlocation'], goal, terrain)
-    header = ('MNMREGUS2', graph['count'], graph['start'], graph['target'],
-              goal['x'], goal['y'], goal['z'], goal['speed'], score, *graph['movement'], *lo, *hi)
+    marker, lo, hi = trigger_bounds(realm, event['dependentlocation'], goal, terrain)
+    # This capture exported the original allocation count, not its active
+    # search range. Preserve the live node indices and connection order.
+    regions = graph['regions'].copy()
+    while regions and regions[-1] == ((0, 0, 0), []):
+        regions.pop()
+    if len(regions) != 342 or any(edge[1] >= len(regions) for _, edges in regions for edge in edges):
+        raise ValueError('Unexpected populated prefix of the captured regional graph')
+    header = ('MNMREGUS3', len(regions), *marker, goal['speed'], score, *graph['movement'], *lo, *hi)
     rows = [' '.join(map(str, header))]
-    for center, edges in graph['regions']:
+    for center, edges in regions:
         rows.append(' '.join(map(str, (*center, len(edges), *(value for edge in edges for value in edge)))))
     return '\n'.join(rows) + '\n'
 
 
 def prepare(original_root, output):
     planner = output.with_name(output.name + '.planner')
-    if any(path.resolve().is_relative_to((original_root / 'original').resolve()) for path in (output, planner)):
+    lookup = output.with_name(output.name + '.regional')
+    if any(path.resolve().is_relative_to((original_root / 'original').resolve())
+           for path in (output, planner, lookup)):
         raise ValueError('Greenhenge preparation outputs must be outside the original installation media')
     verify = [original_root / 'tools/original-manifest.sh', 'verify']
     subprocess.run(verify, cwd=original_root, check=True)
@@ -107,13 +116,16 @@ def prepare(original_root, output):
         realm = original_root / 'working/game-nocd/Realms/Celtic'
         planner_text = planner_input(realm, goal, graph, terrain)
         catalog = realm / 'Plains/Terrain.ttd'
-        frozen, _ = make_world(terrain, catalog.read_bytes(), install, graph['movement'])
+        ttd = catalog.read_bytes()
+        frozen, _ = make_world(terrain, ttd, install, graph['movement'])
+        regional, _ = make_world(terrain, ttd, install, graph['movement'], lookup_terrain=True)
         if sha256(frozen).hexdigest() != FROZEN_SHA256:
             raise ValueError('Prepared terrain differs from the validated Greenhenge crop')
     finally:
         subprocess.run(verify, cwd=original_root, check=True)
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_bytes(frozen)
+    lookup.write_bytes(regional)
     planner.write_text(planner_text, encoding="ascii")
 
 
