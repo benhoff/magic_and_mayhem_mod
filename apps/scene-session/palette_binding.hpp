@@ -3,6 +3,7 @@
 #include "../../assets/resources/resource_manager.hpp"
 #include "../../renderer/scenes/scene_renderer.hpp"
 #include "../../reconstruction/rendering/palette_effect_chain.hpp"
+#include "../../reconstruction/rendering/blue_palette_refresh.hpp"
 namespace mnm::scene {
 // The existing owned ASCII profile service supplies 255-byte string values.
 // Numeric conversion is locale independent, with the original decimal-prefix
@@ -17,7 +18,12 @@ struct PaletteBindingLimits {
 // Application orchestration. The manager outlives this service. No widgets,
 // original pointers or original pixel snapshots enter the owned palette chains.
 class ScenePaletteBindings {
- struct Binding {std::uint64_t revision;reconstruction::PaletteEffectChain chain;};
+ struct Binding {
+  std::uint64_t revision;
+  reconstruction::PaletteEffectChain chain;
+  std::vector<reconstruction::ShadedPalette> blueTerrain;
+  std::uint64_t blueBytes=0;
+ };
  assets::ResourceManager& resources_;
  PaletteBindingLimits limits_;
  std::map<assets::ResourceId,Binding> bindings_;
@@ -35,7 +41,10 @@ public:
  void clear();
  std::optional<std::size_t> append(const assets::ResourceId&,unsigned,
      reconstruction::PaletteShadingConfig={},const reconstruction::PaletteEffectProfile& = {});
+ void appendBlueTerrain(const assets::ResourceId&,reconstruction::PaletteShadingConfig,
+     const reconstruction::BlueTerrainPaletteConfig&);
  void apply(render::SceneDraw&,std::size_t ordinal,std::int32_t shade) const;
+ void applyBlueTerrain(render::SceneDraw&,std::int32_t shade) const;
  std::uint64_t retainedBytes() const {checkThread();return bytes_;}
 };
 }

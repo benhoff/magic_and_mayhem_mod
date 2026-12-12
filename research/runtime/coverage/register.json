@@ -218184,6 +218184,64 @@
         "renderer/canvas_sequence.cpp",
         "renderer/scenes/scene_renderer.cpp"
       ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/coverage-ledger.md"
+      ],
+      "evidence": [
+        "LSW.forest-raster-residual-20261212"
+      ],
+      "id": "NR.forest-effect-and-underwater-palettes",
+      "implementation": [
+        "apps/scene-session/palette_binding.cpp",
+        "apps/scene-session/palette_binding.hpp",
+        "apps/scene-session/profiles/forest-quick-battle.json",
+        "apps/scene-session/resource_manifest.cpp",
+        "apps/scene-session/resource_manifest.hpp",
+        "apps/scene-session/session.cpp",
+        "reconstruction/rendering/blue_palette_refresh.hpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "Reuses the No-CD World-entry palette refresh at 0x589280 and World consumer at 0x5002a0, as mapped by NP.palette-production-observation and RS.world-raster-batch-return and used by NP.live-kind33-blue-refresh.",
+        "This profile binds the observed Forest World-entry tint. Runtime tint and underwater configuration changes and other profiles need their own data and execution proof.",
+        "The retained original request provides tick-60 raster inputs and a common-background comparison. The supplemental live check has separate acceptance.",
+        "Other views, positive underwater shades, full actor auxiliary clips, and live cutover remain outside this checkpoint."
+      ],
+      "scope": "Use the Forest profile's 16-table effect palette and the verified World-entry underwater tint. Use the published special-layer boundary and shade for eligible kind-33 rows. Validate all visible tick-60 raster descriptors and the common-background viewport against the retained original request.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "native_rendering",
+      "tests": [
+        "tests/live-scene-world-test.cpp"
+      ],
+      "title": "Forest effect palette count and refreshed underwater terrain",
+      "validation_dependencies": [
+        "apps/qt-shell/resident_raster_comparison.cpp",
+        "apps/scene-session/live_world_player.cpp",
+        "apps/scene-session/live_world_source.cpp",
+        "apps/world-scene/live_terrain_plan.cpp",
+        "apps/world-scene/terrain_raster_sources.cpp",
+        "assets/palette_lighting.cpp",
+        "assets/sprite_loader.cpp",
+        "compat/legacy/canvas_producers.cpp",
+        "compat/legacy/canvas_world.cpp",
+        "compat/legacy/world_continuous.cpp",
+        "compat/legacy/world_rolling_handoff.cpp",
+        "reconstruction/rendering/palette_power.hpp",
+        "reconstruction/rendering/palette_shading.cpp",
+        "renderer/canvas_sequence.cpp",
+        "renderer/scenes/scene_renderer.cpp",
+        "runtime/terrain-handoff/world_terrain_assets.h"
+      ]
     }
   ],
   "builds": [
@@ -218195,14 +218253,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-c12ce7cec8ec39c268f3d8cc1224e568b79f0242abdabdee95d2b3f779c31533.json",
-    "sha256": "c12ce7cec8ec39c268f3d8cc1224e568b79f0242abdabdee95d2b3f779c31533"
+    "path": "research/runtime/coverage/evidence-dependencies-30cc8425b1b9d11afdfaa1dbb4cb3f6b38eec4ea1d0bfd068694798cbb80176f.json",
+    "sha256": "30cc8425b1b9d11afdfaa1dbb4cb3f6b38eec4ea1d0bfd068694798cbb80176f"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-166b83d983ca153e3fcacd246095beea0a006e38bc02027632c99bf6ef5e2648.json",
-    "sha256": "166b83d983ca153e3fcacd246095beea0a006e38bc02027632c99bf6ef5e2648"
+    "path": "research/runtime/coverage/source-index-b65a32ae8cd14dd4886b9d9f3a2a96c8776856934562185cd038a84491116c9a.json",
+    "sha256": "b65a32ae8cd14dd4886b9d9f3a2a96c8776856934562185cd038a84491116c9a"
   },
   "dispatch_tables": [
     {
@@ -519853,6 +519911,65 @@
       "scope": "Retained Forest World 9 body palette, lower clip and common-background RGB565 comparison at tick 60. Full queue cohort and visible projected-shadow parity at the stated scope.",
       "sha256": "438d62574c1cceb146980a020f79487f9b72768a77854cba38e5586798468ed3",
       "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": 189,
+          "pointer": "/baseline/pixels"
+        },
+        {
+          "equals": 12,
+          "pointer": "/effect_only/pixels"
+        },
+        {
+          "equals": 0,
+          "pointer": "/fixed/pixels"
+        },
+        {
+          "equals": 0,
+          "pointer": "/fixed/trace/descriptor_differences"
+        },
+        {
+          "equals": 12444,
+          "pointer": "/fixed/rows"
+        },
+        {
+          "equals": 1344,
+          "pointer": "/fixed/trace/native_rasters"
+        },
+        {
+          "equals": 1344,
+          "pointer": "/fixed/trace/original_rasters"
+        },
+        {
+          "equals": 21,
+          "pointer": "/fixed/trace/projected_shadows/matching_with_lower_clip"
+        },
+        {
+          "equals": true,
+          "pointer": "/supplemental_live_observation/normal_quit_retired"
+        },
+        {
+          "equals": "0",
+          "pointer": "/supplemental_live_observation/pixel_comparison/different_pixels"
+        },
+        {
+          "equals": 11,
+          "pointer": "/supplemental_live_observation/pixel_comparison/frames"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "LSW.forest-raster-residual-20261212",
+      "kind": "native_integration",
+      "record": "research/runtime/forest-raster-residual-20261212.json",
+      "scope": "Apple M1 retained Forest raster comparison. The checked tick-60 effects and refreshed underwater terrain match original raster descriptors, with pixel parity from the common background. A separate fresh original shadow run matches 11 frames and observes normal World retirement.",
+      "sha256": "88b8dfed1db74bd36e00ad58d9e00ca6b7898e6b4fc8bc63de32a3fa785f2d61",
+      "sources_pointer": "/sources"
     }
   ],
   "evidence_applicability": [
@@ -554934,6 +555051,20 @@
       "id": "SCENE.forest-creature-body-raster-20261212",
       "level": "headless",
       "scope": "Replay eight retained Forest World snapshots for queue and ground parity. Compare the original tick-60 raster request on Apple M1, including the Brownie clip, all 256 palette entries, projected shadows and remaining World pixels from a common background.",
+      "tests": [
+        "tests/live-scene-world-test.cpp"
+      ]
+    },
+    {
+      "behaviors": [
+        "NR.forest-effect-and-underwater-palettes"
+      ],
+      "evidence": [
+        "LSW.forest-raster-residual-20261212"
+      ],
+      "id": "SCENE.forest-raster-residual-20261212",
+      "level": "headless",
+      "scope": "Retained Forest World 9 Apple M1 A/B with the original pre-return queue. Isolate the 16-table effect setting and underwater terrain palette against the original raster sequence and verify queue rows at ticks 53\u201360.",
       "tests": [
         "tests/live-scene-world-test.cpp"
       ]

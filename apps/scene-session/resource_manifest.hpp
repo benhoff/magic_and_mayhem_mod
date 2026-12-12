@@ -19,7 +19,8 @@ struct SceneManifest {
   reconstruction::PaletteEffectProfile effects;
   std::vector<unsigned> paletteModes{0};
   std::optional<std::size_t> paletteOrdinal;
-  std::optional<unsigned> creaturePaletteCount;
+  std::optional<unsigned> creaturePaletteCount, effectPaletteCount;
+  std::optional<reconstruction::BlueTerrainPaletteConfig> blueTerrainPalette;
   reconstruction::TerrainCamera camera = [] {
     reconstruction::TerrainCamera value;
     value.span = 0;
