@@ -216912,6 +216912,54 @@
         "runtime/scene/canvas_producers.c",
         "tools/build-scene-observer.py"
       ]
+    },
+    {
+      "id": "NP.world-moving-redcap-body-prepack",
+      "title": "View-zero Forest Redcap bodies on a same-height route before PE32 argument packing",
+      "kind": "native_policy",
+      "subsystem": "native_rendering",
+      "confidence": "high_within_scope",
+      "scope": "Opt-in early body insertion for an ordinary one-cell Redcap on a same-height route in view-zero Celtic Forest. The original engine advanced animation and movement from one checkpoint, with a second stationary Redcap. Three World ticks check argument packing, mixed insertion and consumption order, picks, visibility and Apple M1 World and composed World and HUD pixels against two original-body controls.",
+      "documents": [
+        "docs/native-player-launch.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "implementation": [
+        "runtime/terrain-handoff/redcap_body_shadow.h",
+        "runtime/terrain-handoff/world_snapshot.h",
+        "tools/live_terrain_handoff.py",
+        "protocols/include/mnm/ordinary_body_cache_v3.h"
+      ],
+      "validation_dependencies": [
+        "apps/qt-shell/gl_viewport.cpp",
+        "apps/qt-shell/native_render_worker.cpp",
+        "apps/qt-shell/resident_world_session.cpp",
+        "renderer/command_consumer.cpp",
+        "runtime/scene/world_continuous.c",
+        "runtime/terrain-handoff/world_early_append.h",
+        "runtime/terrain-handoff/world_queue_shadow.h",
+        "tools/prepare-menu-observer.py",
+        "tools/run-native-game.py"
+      ],
+      "tests": [
+        "tests/animation-body-placement-test.cpp",
+        "tests/test-ordinary-body-catalog.py"
+      ],
+      "original": [],
+      "evidence": [
+        "WORLD-ACTOR.forest-moving-redcap-cutover-20261211"
+      ],
+      "remaining_gaps": [
+        "One outgoing route and return to stationary at three selected ticks. The private script delays the stock trap and supplies the second Redcap and route. This is a correctness comparison.",
+        "Other families, cross-height routes, other views and maps, general performance and default selection are outside the scope."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -216923,14 +216971,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-5ac3c1d07161f6cc3abcb967dbd9942b5f6d71288dd1a8b403198a3465afa0db.json",
-    "sha256": "5ac3c1d07161f6cc3abcb967dbd9942b5f6d71288dd1a8b403198a3465afa0db"
+    "path": "research/runtime/coverage/evidence-dependencies-d63e08f5f343f08bc5959cc3c451313152e46df6e56f86bde095d607f85c2952.json",
+    "sha256": "d63e08f5f343f08bc5959cc3c451313152e46df6e56f86bde095d607f85c2952"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-a057752e2afe1273b2af16a5fe668bf19e7ffc62a13410df42bf344bf06368e4.json",
-    "sha256": "a057752e2afe1273b2af16a5fe668bf19e7ffc62a13410df42bf344bf06368e4"
+    "path": "research/runtime/coverage/source-index-81addc5977c12206c1d134864a8bb5fdd1155d31a5cd86631013679d17638e04.json",
+    "sha256": "81addc5977c12206c1d134864a8bb5fdd1155d31a5cd86631013679d17638e04"
   },
   "dispatch_tables": [
     {
@@ -516642,6 +516690,85 @@
       "scope": "Eight same-World shadow samples on private Apple M1 OpenGL from a restored Forest checkpoint. Ground XYZ and depth matched; mixed queues and pixels differed in every sample. The run stopped before normal Quit.",
       "sha256": "f8311972c35fa526fea59a3974455b2e6d168791e29e233797bec417ab180e6e",
       "sources_pointer": "/sources"
+    },
+    {
+      "id": "WORLD-ACTOR.forest-moving-redcap-cutover-20261211",
+      "kind": "live_observation",
+      "record": "research/runtime/world-moving-redcap-cutover-m1-20261211.json",
+      "scope": "Opt-in early body insertion for an ordinary one-cell Redcap on a same-height route in view-zero Celtic Forest. The original engine advanced animation and movement from one checkpoint, with a second stationary Redcap. Three World ticks check argument packing, mixed insertion and consumption order, picks, visibility and Apple M1 World and composed World and HUD pixels against two original-body controls.",
+      "sha256": "ef3fe9c4d06f1578f1e1dfec2308aa90e9030d97d43c7163e69a599331ab6671",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/comparisons/start/compare/1/world_pixels",
+          "equals": true
+        },
+        {
+          "pointer": "/comparisons/start/compare/1/composed_pixels",
+          "equals": true
+        },
+        {
+          "pointer": "/comparisons/start/compare/1/actor_pick",
+          "equals": true
+        },
+        {
+          "pointer": "/comparisons/start/compare/1/bodies",
+          "equals": true
+        },
+        {
+          "pointer": "/comparisons/cross/compare/1/world_pixels",
+          "equals": true
+        },
+        {
+          "pointer": "/comparisons/cross/compare/1/composed_pixels",
+          "equals": true
+        },
+        {
+          "pointer": "/comparisons/cross/compare/1/actor_pick",
+          "equals": true
+        },
+        {
+          "pointer": "/comparisons/cross/compare/1/bodies",
+          "equals": true
+        },
+        {
+          "pointer": "/comparisons/stop/compare/1/world_pixels",
+          "equals": true
+        },
+        {
+          "pointer": "/comparisons/stop/compare/1/composed_pixels",
+          "equals": true
+        },
+        {
+          "pointer": "/comparisons/stop/compare/1/actor_pick",
+          "equals": true
+        },
+        {
+          "pointer": "/comparisons/stop/compare/1/bodies",
+          "equals": true
+        },
+        {
+          "pointer": "/comparisons/start/arms/2/redcaps/1/packed",
+          "equals": 0
+        },
+        {
+          "pointer": "/comparisons/cross/arms/2/redcaps/1/packed",
+          "equals": 0
+        },
+        {
+          "pointer": "/comparisons/stop/arms/2/redcaps/1/packed",
+          "equals": 0
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -551237,6 +551364,21 @@
       "scope": "Restored Celtic Forest under the original No-CD owner with independent resident rendering on private Apple M1 OpenGL. Compare the opt-in candidate against the matching original queue, original ground result and ordinary resident World pixels.",
       "tests": [
         "tests/live-scene-world-test.cpp"
+      ]
+    },
+    {
+      "id": "SCENE.forest-moving-redcap-cutover-20261211",
+      "scope": "Opt-in early body insertion for an ordinary one-cell Redcap on a same-height route in view-zero Celtic Forest. The original engine advanced animation and movement from one checkpoint, with a second stationary Redcap. Three World ticks check argument packing, mixed insertion and consumption order, picks, visibility and Apple M1 World and composed World and HUD pixels against two original-body controls.",
+      "level": "live_observation",
+      "behaviors": [
+        "NP.world-moving-redcap-body-prepack"
+      ],
+      "evidence": [
+        "WORLD-ACTOR.forest-moving-redcap-cutover-20261211"
+      ],
+      "tests": [
+        "tests/animation-body-placement-test.cpp",
+        "tests/test-ordinary-body-catalog.py"
       ]
     }
   ],
