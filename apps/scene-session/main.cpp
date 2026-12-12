@@ -1,6 +1,10 @@
 #include "../../game/persistence/snapshot.hpp"
 #include "actor_body_source.hpp"
 #include "session.hpp"
+#ifdef MNM_ENCOUNTER_SCENE
+#include "encounter_scene.hpp"
+#include <QJsonArray>
+#endif
 #include <QGuiApplication>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -26,6 +30,29 @@ mnm::assets::Bytes readInput(const char *path, std::streamoff limit) {
 
 int main(int argc, char **argv) try {
   QGuiApplication app(argc, argv);
+#ifdef MNM_ENCOUNTER_SCENE
+  if (argc == 5 && std::string_view(argv[1]) == "--encounter") {
+    auto encounter = mnm::scene::EncounterScene::open(argv[2], argv[3]);
+    if (!encounter.present().save(QString::fromLocal8Bit(argv[4])))
+      throw std::runtime_error("Could not save encounter scene image");
+    QJsonArray actors;
+    for (const auto &entry : encounter.frame().queue) {
+      if (entry.actor && entry.draw.visible)
+        actors.append(QJsonObject{
+            {"slot", int(entry.actor->slot)},
+            {"generation", qint64(entry.actor->generation)},
+            {"frame", qint64(entry.draw.frame)},
+            {"x", entry.draw.anchorX},
+            {"y", entry.draw.anchorY}});
+    }
+    std::cout << QJsonDocument(QJsonObject{
+                     {"success", true}, {"tick", qint64(encounter.tick())},
+                     {"actors", actors},
+                     {"renderer", QString::fromStdString(encounter.driver().renderer)}})
+                     .toJson(QJsonDocument::Compact).constData() << '\n';
+    return 0;
+  }
+#endif
   const bool actorBodies =
       argc == 6 && std::string_view(argv[1]) == "--actor-bodies";
   if (argc != 5 && !actorBodies) {
@@ -33,6 +60,10 @@ int main(int argc, char **argv) try {
                  "WORLD_CHECKPOINT OUTPUT.png\n"
                  "       native-scene-session --actor-bodies ASSET_ROOT "
                  "MANIFEST_PATH BODY_FRAME.json OUTPUT.png\n";
+#ifdef MNM_ENCOUNTER_SCENE
+    std::cerr << "       native-scene-session --encounter ASSET_ROOT "
+                 "ENCOUNTER_CHECKPOINT OUTPUT.png\n";
+#endif
     return 2;
   }
   const auto first = actorBodies ? 2 : 1;

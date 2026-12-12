@@ -1,0 +1,40 @@
+#pragma once
+#include "native_source.hpp"
+#include "session.hpp"
+#include "../../game/persistence/snapshot.hpp"
+#include "../../game/simulation/creature_rules_session.hpp"
+
+namespace mnm::scene {
+// Installed two-Crocodile Celtic Plains checkpoint and its view-zero scene.
+// The native session owns the tick and continuation. The scene owns the camera.
+class EncounterScene {
+  NativeSceneSourceBindings bindings_;
+  game::CreatureRuleSession simulation_;
+  render::GlBlitter gl_;
+  std::unique_ptr<SceneSession> scene_;
+  SceneFramePlan frame_;
+  std::uint32_t tick_ = 0, preparedTick_ = 0;
+
+  void publish(SceneSourceSnapshot);
+  void redraw(SceneFramePlan);
+
+public:
+  EncounterScene(const std::filesystem::path &install, game::State);
+  static EncounterScene open(const std::filesystem::path &install,
+                             const std::filesystem::path &checkpoint);
+
+  void step();
+  void pan(int horizontal, int vertical);
+  game::CommitResult save(const std::filesystem::path &) const;
+  bool selectable(SceneIdentity) const;
+  std::optional<SceneIdentity> pickActor(int x, int y) const;
+
+  const game::World &world() const { return simulation_.world(); }
+  std::uint32_t tick() const { return tick_; }
+  const SceneFramePlan &frame() const { return frame_; }
+  const SceneSession &scene() const { return *scene_; }
+  QImage present() { return scene_->present(); }
+  render::Image read() { return scene_->read(); }
+  render::Driver driver() const { return gl_.driver(); }
+};
+} // namespace mnm::scene

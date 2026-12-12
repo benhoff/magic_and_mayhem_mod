@@ -678,6 +678,15 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
     const auto x = narrow(std::int64_t(entity.fine.x) + centre);
     const auto y = narrow(std::int64_t(entity.fine.y) + centre);
     auto [anchorX, anchorY] = projection.project(x, y, entity.fine.z);
+    const auto &bodyPlacement = entity.viewZeroBody;
+    if (bodyPlacement) {
+      if (camera.view != 0 || entity.identity.family != game::Family::creature)
+        throw std::invalid_argument("View-zero body placement requires a creature");
+      const auto cell = projection.project(entity.cell.x * 32, entity.cell.y * 32,
+                                           entity.fine.z);
+      anchorX = narrow(std::int64_t(cell[0]) + bodyPlacement->fromCell.x);
+      anchorY = narrow(std::int64_t(cell[1]) + bodyPlacement->fromCell.y);
+    }
     int visitPriority = 0;
     if (entity.projectEffectFromCell) {
       if (camera.view != 0 || entity.identity.family != game::Family::missileEffect)
@@ -742,8 +751,11 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
                         manifest_.paletteOrdinal.value_or(
                             manifest_.paletteModes.size() - 1),
                         shade);
+      const auto depth = bodyPlacement ? bodyPlacement->depthFine
+                                       : game::Point{x, y, entity.fine.z};
       const auto key = reconstruction::spriteDepthKey(
-          {x, y, entity.fine.z, narrow(std::int64_t(layer.priority) + visitPriority)}, camera.view);
+          {depth.x, depth.y, depth.z,
+           narrow(std::int64_t(layer.priority) + visitPriority)}, camera.view);
       add({draw, key, layer.kind, shade, entity.identity, {}}, {});
     }
   }
@@ -835,6 +847,36 @@ reconstruction::GroundPickingResult SceneSession::pickGround(
       cells, definitions, masks, x, y);
 }
 
+std::optional<SceneIdentity>
+SceneSession::pickActor(const SceneFramePlan &plan, int x, int y) const {
+  validatePlan(plan);
+  if (plan.serial != state_.completedSerial)
+    throw std::invalid_argument("Actor picking requires a rendered frame");
+  const auto &viewport = manifest_.viewport;
+  if (x < viewport.left || x >= viewport.right || y < viewport.top ||
+      y >= viewport.bottom)
+    return {};
+  for (auto it = displayedPickDraws_.rbegin();
+       it != displayedPickDraws_.rend(); ++it) {
+    if (it->clip &&
+        (x < it->clip->left || x >= it->clip->right || y < it->clip->top ||
+         y >= it->clip->bottom))
+      continue;
+    const auto &sprite = std::get<assets::Sprite>(
+        resources_.resident(it->resource).image);
+    const auto &mask = sprite.frames.at(it->frame);
+    const auto column = std::int64_t(x) - it->x + mask.originX;
+    const auto row = std::int64_t(y) - it->y + mask.originY;
+    if (column >= 0 && column < mask.width && row >= 0 && row < mask.height &&
+        mask.opaqueMask.at(std::size_t(row) * mask.width + column)) {
+      if (it->actor && it->actor->family == game::Family::creature)
+        return it->actor;
+      return {};
+    }
+  }
+  return {};
+}
+
 void SceneSession::render(const SceneFramePlan &plan,
                           render::SceneBatchBudget budget) {
   validatePlan(plan);
@@ -845,6 +887,21 @@ void SceneSession::render(const SceneFramePlan &plan,
   draws.reserve(plan.queue.size());
   for (const auto &p : plan.queue)
     draws.push_back(p.draw);
+  std::vector<PickDraw> pickDraws;
+  if (std::any_of(plan.queue.begin(), plan.queue.end(), [](const auto &entry) {
+        return entry.actor && entry.actor->family == game::Family::creature;
+      })) {
+    for (const auto &entry : plan.queue) {
+      const auto &draw = entry.draw;
+      if (draw.visible && draw.composite.mode == render::CompositeMode::copy &&
+          !draw.rowEffect && !draw.wholeOpaqueRunClipping &&
+          !draw.additive && !draw.colourRectangle &&
+          std::holds_alternative<assets::Sprite>(
+              resources_.resident(draw.resource).image))
+        pickDraws.push_back({draw.resource, draw.frame, draw.anchorX,
+                             draw.anchorY, draw.viewport, entry.actor});
+    }
+  }
   auto camera = state_.camera;
   // Most frames only finish/decrement scheduling state. Copy controllers and
   // generation-bound view pools only when a queued turn has actual consumers.
@@ -887,6 +944,7 @@ void SceneSession::render(const SceneFramePlan &plan,
         state_.appliedView = camera.camera.view;
         state_.completedSerial = plan.serial;
       }
+      displayedPickDraws_ = std::move(pickDraws);
       return;
     }
     if (auto need = renderer_->uploadNeed())
@@ -929,5 +987,6 @@ void SceneSession::retire() {
   map_ = std::move(map);
   state_ = std::move(fresh);
   source_.reset();
+  displayedPickDraws_.clear();
 }
 } // namespace mnm::scene

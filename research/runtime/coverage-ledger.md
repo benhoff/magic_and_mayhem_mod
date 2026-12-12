@@ -40861,3 +40861,26 @@ executor's movement input. Campaign progression, production Save/Load,
 native movement and live planner replacement remain open.
 
 [Scope and reproduction](campaign-kind5-regus-replay.md)
+## Native SceneSession for the installed Plains encounter
+
+The seed-17 Celtic Plains checkpoint on crop 0,0,12,12 now renders both
+Crocodiles through SceneSession. The first projection used the generic
+cell-centre bias and much of the body was obscured by terrain. The bounded
+view-zero adapter instead projects the checkpoint's cell corner and motion
+residual, then uses its far footprint corner and Crocodile facing correction
+for depth. The earlier Forest body work supplies that rule. The ANI display
+record still follows the committed native controller.
+
+On Apple M1, the installed sprite raster agreed with the SceneSession pixels
+at the initial, in-motion and post-movement checkpoints. The tick-24 Save
+matched the headless snapshot byte-for-byte and a fresh process resume returned
+the same frame, actor handles and draw placements. A paused pan preserved the
+serialized World. Opaque displayed pixels selected both actors. World and
+continuation admission rejected a prior generation in a controlled recycled
+checkpoint and rejected the dying actor at native tick 740. The native
+encounter retains a fixed pool and its dead World descriptor.
+
+The new behavior is `NR.native-encounter-scene`. Its proof covers the authored
+native view-zero presentation and installed data. Original Plains pixel and
+pick comparison, other scene profiles, and the Forest mixed queue are open.
+[Installed encounter scene verification](encounter-scene-installed-20261211-checked.json).

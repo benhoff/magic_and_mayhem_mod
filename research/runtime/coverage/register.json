@@ -217027,6 +217027,62 @@
         "tools/prepare-menu-observer.py",
         "tools/run-native-game.py"
       ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "apps/scene-session/README.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "evidence": [
+        "SCENE.installed-crocodile-encounter-20261211"
+      ],
+      "id": "NR.native-encounter-scene",
+      "implementation": [
+        "apps/scene-session/encounter_scene.cpp",
+        "apps/scene-session/encounter_scene.hpp",
+        "apps/scene-session/encounter_viewer.cpp",
+        "apps/scene-session/main.cpp",
+        "apps/scene-session/native_source.cpp",
+        "apps/scene-session/native_source.hpp",
+        "apps/scene-session/session.cpp",
+        "apps/scene-session/session.hpp",
+        "apps/scene-session/source_snapshot.hpp",
+        "apps/scene-session/CMakeLists.txt",
+        "apps/command-session/CMakeLists.txt"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "No original pixel, mixed-queue or original pick comparison for this Plains checkpoint.",
+        "Other crops, species, views and non-copy pick composites remain outside this integration scope.",
+        "Seed 17 supplies real death in a fixed pool. Slot reuse is covered by a controlled successor-generation checkpoint."
+      ],
+      "scope": "Native seed-17 two-Crocodile encounter on the installed 0,0,12,12 Celtic Plains crop in view zero. Committed terrain, footprint depth, residual and ANI display records feed the same SceneSession for checkpoint render, live native ticks and camera-only redraw. Opaque pick order follows the rendered queue. World generation and live health validate selections.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "native_rendering",
+      "tests": [
+        "tests/encounter-scene-test.cpp",
+        "tests/test-encounter-scene.py"
+      ],
+      "title": "Native Plains encounter SceneSession and generation-bound selection",
+      "validation_dependencies": [
+        "apps/native-encounter/profile.cpp",
+        "apps/native-encounter/combat.cpp",
+        "apps/command-session/runtime.cpp",
+        "game/simulation/creature_rules_session.cpp",
+        "game/simulation/world.cpp",
+        "reconstruction/rendering/terrain_traversal.cpp",
+        "reconstruction/rendering/sprite_queue.cpp",
+        "reconstruction/animation/placement.cpp",
+        "renderer/scenes/scene_renderer.cpp"
+      ]
     }
   ],
   "builds": [
@@ -217038,14 +217094,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-1e79d47c9133b77e913441ece7a3e4443a63e4043274c0e0e82092b08725d2d0.json",
-    "sha256": "1e79d47c9133b77e913441ece7a3e4443a63e4043274c0e0e82092b08725d2d0"
+    "path": "research/runtime/coverage/evidence-dependencies-7609d1189c78134b42f5a80720c6129d48ca1efa656a6eb5546a822184e032aa.json",
+    "sha256": "7609d1189c78134b42f5a80720c6129d48ca1efa656a6eb5546a822184e032aa"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-e72136cc503eeb1ea1d9aa82317c21670a844d6f0e0e269d8a2152c71a2f3379.json",
-    "sha256": "e72136cc503eeb1ea1d9aa82317c21670a844d6f0e0e269d8a2152c71a2f3379"
+    "path": "research/runtime/coverage/source-index-de729aa42e42a68cf62532564b94c6bf12be9501d7a1f17c171c136cc5e671eb.json",
+    "sha256": "de729aa42e42a68cf62532564b94c6bf12be9501d7a1f17c171c136cc5e671eb"
   },
   "dispatch_tables": [
     {
@@ -517178,6 +517234,29 @@
           "equals": "7 1 23 29 6 141 2 0 0\narrival 74 cost 172 route 62 89 115"
         }
       ]
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/scene/cold_resume_identical"
+        },
+        {
+          "equals": false,
+          "pointer": "/original_game_executed"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "SCENE.installed-crocodile-encounter-20261211",
+      "kind": "native_integration",
+      "record": "research/runtime/encounter-scene-installed-20261211-checked.json",
+      "scope": "Native seed-17 two-Crocodile encounter on the installed 0,0,12,12 Celtic Plains crop in view zero. Committed terrain, footprint depth, residual and ANI display records feed the same SceneSession for checkpoint render, live native ticks and camera-only redraw. Opaque pick order follows the rendered queue. World generation and live health validate selections.",
+      "sha256": "529fb24761c022c6be5821a5bce7d7d58a66dc1ee1e4584d34871f345875ddc2",
+      "sources_pointer": "/sources"
     }
   ],
   "evidence_applicability": [
@@ -551890,6 +551969,21 @@
       "tests": [
         "tests/owner-campaign-interaction-replay.cpp",
         "tools/test-kind5-campaign-replay.py"
+      ]
+    },
+    {
+      "behaviors": [
+        "NR.native-encounter-scene"
+      ],
+      "evidence": [
+        "SCENE.installed-crocodile-encounter-20261211"
+      ],
+      "id": "SCENE.native-encounter-plains-seed17",
+      "level": "headless",
+      "scope": "Native seed-17 two-Crocodile encounter on the installed 0,0,12,12 Celtic Plains crop in view zero. Committed terrain, footprint depth, residual and ANI display records feed the same SceneSession for checkpoint render, live native ticks and camera-only redraw. Opaque pick order follows the rendered queue. World generation and live health validate selections.",
+      "tests": [
+        "tests/encounter-scene-test.cpp",
+        "tests/test-encounter-scene.py"
       ]
     }
   ],

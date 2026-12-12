@@ -1,6 +1,8 @@
 cmake_minimum_required(VERSION 3.16)
 project(mnm_native_command_session LANGUAGES CXX)
-add_subdirectory(../../game native-game)
+if(NOT TARGET mnm-world)
+  add_subdirectory(../../game native-game)
+endif()
 add_subdirectory(../../reconstruction/creature-ai/transfer-commands-owned command-core)
 add_library(mnm-native-command-session STATIC runtime.cpp codec.cpp
   native_providers.cpp native_geometry.cpp native_route.cpp native_regional.cpp native_regional_graph.cpp

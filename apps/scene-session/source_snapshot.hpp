@@ -43,6 +43,11 @@ struct SceneLayerSource {
   bool lit = true, livingOnly = false;
   render::SpriteComposite composite;
 };
+// View-zero placement from the producer's committed footprint and fine pose.
+struct SceneViewZeroBody {
+  reconstruction::AnimationOffset fromCell;
+  game::Point depthFine;
+};
 struct SceneEntitySource {
   SceneIdentity identity;
   std::uint32_t type = 0;
@@ -57,6 +62,7 @@ struct SceneEntitySource {
   bool requiresLightAdmission = false;
   std::array<std::uint32_t, 8> visible{{1, 1, 1, 1, 1, 1, 1, 1}};
   bool projectEffectFromCell = false;
+  std::optional<SceneViewZeroBody> viewZeroBody;
 };
 // An immutable published light plane from an external simulation owner.
 struct ScenePublishedLight {

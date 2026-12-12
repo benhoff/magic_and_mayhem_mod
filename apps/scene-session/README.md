@@ -1010,3 +1010,34 @@ diagnostic stages the same no-draw-skipping settings used for the native
 comparison. It keeps original drawing and presentation. The common clock
 samples advancing engine updates, which are distinct from displayed FPS.
 See the [measured baseline and limitations](../../research/runtime/coverage-ledger.md#2026-12-01--scenesession-baseline-against-the-original-renderer).
+
+## Native Crocodile encounter
+
+Build the standalone SceneSession targets and generate the ordinary seed-17
+checkpoint with the existing native encounter executable.
+
+```sh
+cmake -S apps/scene-session -B working/encounter-scene -DBUILD_TESTING=OFF -DMNM_ENCOUNTER_SCENE_CHECKS=ON
+cmake --build working/encounter-scene --target native-encounter native-scene-session native-encounter-viewer encounter-scene-test
+working/encounter-scene/encounter/native-encounter run working/game-clean 0 0 12 12 17 0 working/crocodiles.mnw
+working/encounter-scene/native-scene-session --encounter working/game-clean working/crocodiles.mnw working/crocodiles.png
+working/encounter-scene/native-encounter-viewer working/game-clean working/crocodiles.mnw
+python3 tests/test-encounter-scene.py working/encounter-scene working/game-clean
+```
+
+The viewer opens paused at the checkpoint tick. Step commits one native tick.
+Play starts playback and Pause stops it. Arrow keys pan the camera. Click an
+opaque Crocodile pixel to select the creature. Save pauses playback and writes
+the current simulation to a new checkpoint. Opening that checkpoint restores the
+simulation at the default view-zero camera.
+
+The encounter path admits the sealed 12×12 Celtic Plains CPsec01 crop. It
+matches the checkpoint's embedded MAP, TTD, ANI and creature inputs against the
+installation, then renders the committed terrain and generation-bound creature
+poses with the installed Plains and Crocodile sprites. The view-zero body
+placement uses the Crocodile footprint, direction and saved motion residual.
+Actor picks follow the rendered opaque copy order with clipping and terrain
+coverage. The native World checks the slot and generation, and the current
+continuation checks whether the creature is alive. The comparison script runs
+with an OpenGL-capable Qt display. Its scope is the native encounter and the
+installed assets. Original Forest queue and input equivalence remain open.

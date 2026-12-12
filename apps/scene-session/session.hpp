@@ -63,6 +63,14 @@ class SceneSession {
     State(const State &);
     State &operator=(State &&) = default;
   };
+  struct PickDraw {
+    assets::ResourceId resource;
+    std::size_t frame;
+    int x, y;
+    std::optional<render::Rect> clip;
+    std::optional<SceneIdentity> actor;
+  };
+  std::vector<PickDraw> displayedPickDraws_;
   assets::AssetStore store_;
   SceneManifest manifest_;
   SceneSessionLimits limits_;
@@ -112,6 +120,11 @@ public:
   const assets::ResourceManager &resources() const { return resources_; }
   void render(const SceneFramePlan &, render::SceneBatchBudget = {});
   reconstruction::GroundPickingResult pickGround(const SceneFramePlan &, int x, int y) const;
+  // Frontmost opaque copy draw in the current rendered frame. An opaque
+  // non-creature draw can cover a creature. Effects with other composites
+  // do not claim the pixel.
+  std::optional<SceneIdentity> pickActor(const SceneFramePlan &, int x,
+                                         int y) const;
   render::Image read();
   QImage present();
   render::GpuFrame presentGpu();

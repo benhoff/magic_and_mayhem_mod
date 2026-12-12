@@ -1,5 +1,6 @@
 #include "native_source.hpp"
 #include "../command-session/native_providers.hpp"
+#include <algorithm>
 #include <set>
 #include <stdexcept>
 namespace mnm::scene {
@@ -8,6 +9,46 @@ namespace model = reconstruction::combat;
 game::Point point(model::Cell p) { return {p.x, p.y, p.z}; }
 int signedWord(unsigned n) {
   return n <= 0x7fffffffu ? int(n) : int(std::int64_t(n) - 0x100000000ll);
+}
+SceneViewZeroBody crocodilePlacement(const command_session::Continuation &c,
+                                    unsigned slot) {
+  const auto &a = c.world.creatures[slot];
+  const auto &e = c.execution[slot];
+  const auto &p = a.ai.position;
+  const auto facing = c.actions.motion[slot].direction;
+  const auto &extent = c.world.dimensions;
+  const auto inCrop = [&](model::Cell cell) {
+    return cell.x >= 0 && cell.x < extent.x && cell.y >= 0 && cell.y < extent.y &&
+           cell.z >= 0 && cell.z < extent.z;
+  };
+  if (a.width != 2 || facing >= 8 || !inCrop(p))
+    throw std::invalid_argument("View-zero Crocodile width, facing or cell");
+  auto depth = point(p);
+  int dx = signedWord(std::uint32_t(a.finePosition.x) - std::uint32_t(p.x) * 32u +
+                      e.actionRouteCounters[1]);
+  int dy = signedWord(std::uint32_t(a.finePosition.y) - std::uint32_t(p.y) * 32u +
+                      e.actionRouteCounters[2]);
+  if (a.ai.motion && !e.moveVariant) {
+    const auto &route = c.actions.segments.at(slot);
+    if (route.cursor >= route.count || route.cursor >= route.route.size())
+      throw std::invalid_argument("View-zero Crocodile route cursor");
+    const auto &end = route.route[route.cursor].position;
+    if (!inCrop(end))
+      throw std::invalid_argument("View-zero Crocodile route leaves the crop");
+    // The sealed Plains crop has no wrapped routes.
+    depth = {std::max(p.x, end.x), std::max(p.y, end.y), std::max(p.z, end.z)};
+    static constexpr int stepX[] = {0, -32, -32, -32, 0, 32, 32, 32};
+    static constexpr int stepY[] = {32, 32, 0, -32, -32, -32, 0, 32};
+    dx = signedWord(std::uint32_t(dx) + std::uint32_t(stepX[facing]));
+    dy = signedWord(std::uint32_t(dy) + std::uint32_t(stepY[facing]));
+  }
+  if (dx < -4096 || dx > 4096 || dy < -4096 || dy > 4096)
+    throw std::out_of_range("View-zero Crocodile body offset");
+  // Original width-two depth uses the far footprint corner. Three directions
+  // of the Crocodile add a further facing-dependent depth correction.
+  const int correction = facing == 7 ? 62 : facing == 0 || facing == 6 ? 30 : 0;
+  return {{dx - dy, (dx + dy) / 2},
+          {depth.x * 32 + 48 + correction, depth.y * 32 + 48, depth.z * 16}};
 }
 SceneLayerSource layer(const command_session::NativeAnimationChannel &c,
                        unsigned channel, const NativeSceneSourceBindings &b) {
@@ -51,7 +92,7 @@ SceneSourceSnapshot nativeSceneSnapshot(const command_session::Continuation &c,
       b.profileStamp != c.native.profileStamp || count > 65536 ||
       c.generations.size() != count || c.native.animation.size() != count ||
       c.execution.size() != count || c.actions.motion.size() != count ||
-      sourceView > 3 || dimensions.x < 1 || dimensions.x > 128 ||
+      (b.crocodileViewZero && sourceView != 0) || sourceView > 3 || dimensions.x < 1 || dimensions.x > 128 ||
       dimensions.y < 1 || dimensions.y > 128 || dimensions.z < 1 ||
       dimensions.z > 32 ||
       c.native.cells.size() !=
@@ -100,6 +141,8 @@ SceneSourceSnapshot nativeSceneSnapshot(const command_session::Continuation &c,
     entity.fine = point(a.finePosition);
     entity.width = a.width;
     entity.visible = a.ai.visible;
+    if (b.crocodileViewZero && entity.type == 17)
+      entity.viewZeroBody = crocodilePlacement(c, i);
     auto body = animation.body;
     if (!body.bound)
       body.asset = b.bodyAssets.at(a.ai.type);
