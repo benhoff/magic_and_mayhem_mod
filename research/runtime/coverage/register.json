@@ -212204,7 +212204,8 @@
         "AI.native-campaign-regus-20261211",
         "AI.original-campaign-regus-world-20261211",
         "AI.native-campaign-regus-world-20261211",
-        "AI.native-campaign-regus-save-20261211"
+        "AI.native-campaign-regus-save-20261211",
+        "SCENE.native-campaign-regus-viewer-20261212"
       ],
       "id": "AI.portable-campaign-interaction-task",
       "implementation": [
@@ -212217,7 +212218,7 @@
       "remaining_gaps": [
         "The combined pointer report pins exact No-CD function ranges. The current whole-image inventory is locally unavailable for formal links.",
         "Whole original candidate search, live World routing and effects, timed budgeting and wider original execution parity remain open.",
-        "One Greenhenge replay drives the native World on captured terrain, compares original cell transitions, and reloads the active one-shot interaction during fine motion. Multiple events, campaign UI and whole-map script loading, other goal/effect modes and live replacement remain open."
+        "The Greenhenge replay and preview drive the native World on captured terrain, compare original cell positions and reload the active one-shot interaction during fine motion. Multiple events, whole-map script loading, other goal/effect modes and live replacement remain open."
       ],
       "scope": "Portable kind 5 fresh evaluator 0x422fc0, prepare 0x4408e0, candidate 0x440960, save 0x4415e0, lifetime 0x441600, execution 0x441770, expiry 0x442040 and shared interaction completion 0x564d60. Recover actor binding, reverse region probe, saved actor source, delays, item admission and completion or repeat decisions.",
       "status": {
@@ -217096,6 +217097,60 @@
       ]
     },
     {
+      "id": "NR.native-greenhenge-location-viewer",
+      "title": "Native Greenhenge Regus checkpoint viewer",
+      "subsystem": "native_rendering",
+      "kind": "native_policy",
+      "confidence": "high_within_scope",
+      "original": [],
+      "scope": "Native Qt preview of the selected Greenhenge Regus LOCATION order on the sealed 20\u00d712\u00d716 terrain crop. Save during fine movement, close the window, Load in a fresh process, restore the displayed pose and resume the existing route to one completion.",
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "preview",
+        "replacement": "none"
+      },
+      "documents": [
+        "apps/scene-session/README.md",
+        "research/runtime/campaign-kind5-regus-viewer.md"
+      ],
+      "implementation": [
+        "apps/scene-session/CMakeLists.txt",
+        "apps/scene-session/encounter_viewer.cpp",
+        "apps/scene-session/greenhenge_viewer.cpp",
+        "apps/scene-session/greenhenge_viewer.hpp",
+        "apps/world-sandbox/greenhenge_binding.hpp",
+        "apps/world-sandbox/greenhenge_session.cpp",
+        "apps/world-sandbox/greenhenge_session.hpp",
+        "tools/prepare-greenhenge-viewer.py"
+      ],
+      "validation_dependencies": [
+        "apps/scene-session/source_snapshot.cpp",
+        "apps/scene-session/session.cpp",
+        "apps/world-sandbox/campaign_location_save.cpp",
+        "apps/world-sandbox/frozen_navigation.cpp",
+        "game/simulation/movement.cpp",
+        "game/persistence/campaign.cpp",
+        "game/persistence/store_posix.cpp",
+        "tools/campaign_kind5_trace.py",
+        "tools/campaign_kind5_world.py",
+        "reconstruction/creature-ai/owner_campaign_interaction.cpp",
+        "renderer/scenes/scene_renderer.cpp"
+      ],
+      "tests": [
+        "tests/greenhenge-viewer-test.cpp",
+        "tools/test-greenhenge-viewer.py"
+      ],
+      "evidence": [
+        "SCENE.native-campaign-regus-viewer-20261212"
+      ],
+      "remaining_gaps": [
+        "Starts with the selected CelticScript2 event 8 candidate. Planner selection is exercised in the prior headless replay.",
+        "One fixed installed Unicorn body record in view 3; original ANI and pixel timing, other events, whole campaign maps and PE32 handoff remain open."
+      ]
+    },
+    {
       "id": "NP.campaign-location-continuation",
       "title": "Native one-shot location interaction campaign continuation",
       "subsystem": "creature_ai",
@@ -217132,11 +217187,12 @@
         "tools/test-kind5-campaign-replay.py"
       ],
       "evidence": [
-        "AI.native-campaign-regus-save-20261211"
+        "AI.native-campaign-regus-save-20261211",
+        "SCENE.native-campaign-regus-viewer-20261212"
       ],
       "remaining_gaps": [
         "One active, no-delay one-shot coordinate command on a bounded native World.",
-        "Multiple events, presentation Save/Load and original save formats remain open."
+        "The Greenhenge viewer uses this continuation. Multiple events and original save formats remain open."
       ]
     },
     {
@@ -217238,14 +217294,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-136006f3cc524b95dbd8269adb081b5c8d8b00143c7e1aed8c4cab60e9a3c782.json",
-    "sha256": "136006f3cc524b95dbd8269adb081b5c8d8b00143c7e1aed8c4cab60e9a3c782"
+    "path": "research/runtime/coverage/evidence-dependencies-eff0fe1d845145a40ff64dd6748a33ac1a201c11c0f21018dd0da279363927d2.json",
+    "sha256": "eff0fe1d845145a40ff64dd6748a33ac1a201c11c0f21018dd0da279363927d2"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-43c0ea2897e243b7df2779d5d90f1ec2042dd3b2bfe95c09f3f9da65464c48b7.json",
-    "sha256": "43c0ea2897e243b7df2779d5d90f1ec2042dd3b2bfe95c09f3f9da65464c48b7"
+    "path": "research/runtime/coverage/source-index-fae0318e04d35d99b161babdaef15e08ece372f9bac9c6012fadcfdb15c840df.json",
+    "sha256": "fae0318e04d35d99b161babdaef15e08ece372f9bac9c6012fadcfdb15c840df"
   },
   "dispatch_tables": [
     {
@@ -517633,6 +517689,69 @@
       ]
     },
     {
+      "id": "SCENE.native-campaign-regus-viewer-20261212",
+      "kind": "native_integration",
+      "scope": "Native Qt preview of the selected Greenhenge Regus LOCATION order on the sealed 20\u00d712\u00d716 terrain crop. Save during fine movement, close the window, Load in a fresh process, restore the displayed pose and resume the existing route to one completion.",
+      "record": "research/runtime/native-campaign-regus-viewer-20261212.json",
+      "sha256": "02bedbf26f782564e4c347aff8d5c37d56159623169993c17b162581cee997f4",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": false
+        },
+        {
+          "pointer": "/save_tick",
+          "equals": 33
+        },
+        {
+          "pointer": "/arrival_tick",
+          "equals": 74
+        },
+        {
+          "pointer": "/arrival_cell",
+          "equals": [
+            23,
+            29,
+            6
+          ]
+        },
+        {
+          "pointer": "/identical_frames",
+          "equals": 42
+        },
+        {
+          "pointer": "/completion_count",
+          "equals": 1
+        },
+        {
+          "pointer": "/reissued_moves",
+          "equals": 0
+        },
+        {
+          "pointer": "/fresh_process",
+          "equals": true
+        },
+        {
+          "pointer": "/invalid_save_rejected",
+          "equals": true
+        },
+        {
+          "pointer": "/checkpoint_sha256",
+          "equals": "e6bdc0a0a93239f608db666dd8ee73bb2ee5b43cf25bec140d0255eadd368a7e"
+        }
+      ]
+    },
+    {
       "id": "SCENE.installed-crocodile-ground-move-20261211",
       "kind": "native_integration",
       "scope": "Paused right-click to native Move in the seed-17 Celtic Plains 12x12 view-zero Crocodile encounter. Resolve the picked terrain layer to a legal supported footprint, check the current World handle and health, retain the route request at the current tick, then advance through native Step and exact cold resume. One selected route, one stationary peer and refusal for background, dead and stale handles.",
@@ -552493,6 +552612,23 @@
       "tests": [
         "tests/owner-campaign-interaction-replay.cpp",
         "tools/test-kind5-campaign-replay.py"
+      ]
+    },
+    {
+      "id": "SCENE.greenhenge-regus-campaign-checkpoint",
+      "level": "preview",
+      "scope": "Native Qt preview of the selected Greenhenge Regus LOCATION order on the sealed 20\u00d712\u00d716 terrain crop. Save during fine movement, close the window, Load in a fresh process, restore the displayed pose and resume the existing route to one completion.",
+      "behaviors": [
+        "NR.native-greenhenge-location-viewer",
+        "NP.campaign-location-continuation",
+        "AI.portable-campaign-interaction-task"
+      ],
+      "evidence": [
+        "SCENE.native-campaign-regus-viewer-20261212"
+      ],
+      "tests": [
+        "tests/greenhenge-viewer-test.cpp",
+        "tools/test-greenhenge-viewer.py"
       ]
     },
     {

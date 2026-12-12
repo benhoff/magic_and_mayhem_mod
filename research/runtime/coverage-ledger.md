@@ -40909,8 +40909,8 @@ continuation restore together in a fresh process. All 45 comparison
 frames match byte for byte from the split through post-arrival.
 Regus issues no replacement order and the interaction completes
 once at the observed tick 74. The loader refuses a different event
-or terrain binding. Campaign UI, original save import and other
-interaction modes remain open.
+or terrain binding. Original save import and other interaction
+modes remain open. The later native viewer uses this same checkpoint.
 
 [Scope and reproduction](campaign-kind5-regus-save.md)
 
@@ -40962,3 +40962,21 @@ dying actors and targets.
 installed view-zero Plains crop. Original actor input equivalence and
 overlap cases beyond this replay remain open.
 [Installed Attack verification](encounter-target-attack-20261212.json).
+
+## Greenhenge Regus native viewer Save and Load, 2026-12-12
+
+The native encounter viewer opens the captured Greenhenge crop with
+Regus's selected kind 5 LOCATION order. The Save dialog paused at
+tick 33 and wrote the same checkpoint bytes as the headless campaign
+replay. Load in a fresh viewer process restored the same rendered
+fine pose. All 42 loaded-through-arrival frames matched uninterrupted
+pixels and the original trace's cell positions. Regus arrived once at
+tick 74 at (23, 29, 6), with zero reissued Moves. A truncated
+checkpoint left the prior scene usable.
+
+`NR.native-greenhenge-location-viewer` covers the selected one-shot
+coordinate order on the bounded crop. The preview uses a fixed installed
+Unicorn body record. Whole-map events, ANI parity, original save formats
+and live replacement remain open.
+
+[Scope and reproduction](campaign-kind5-regus-viewer.md)

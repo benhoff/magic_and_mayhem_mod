@@ -1045,3 +1045,23 @@ coverage. The native World checks the slot and generation, and the current
 continuation checks whether the creature is alive. The comparison script runs
 with an OpenGL-capable Qt display. Its scope is the native encounter and the
 installed assets. Original Forest queue and input equivalence remain open.
+
+## Native Greenhenge campaign checkpoint
+
+The viewer can open the captured Greenhenge crop at the installation of
+Regus's scripted LOCATION order. It uses the native World for movement and
+the campaign checkpoint for the active route and interaction. The scene
+shows Regus's fine position using an installed Unicorn sprite pose.
+
+```sh
+python3 -B tools/prepare-greenhenge-viewer.py working/greenhenge/terrain.frozen
+cmake -S apps/scene-session -B working/greenhenge/build -DBUILD_TESTING=OFF
+cmake --build working/greenhenge/build --target native-encounter-viewer
+working/greenhenge/build/native-encounter-viewer --greenhenge working/game-nocd working/greenhenge/terrain.frozen
+```
+
+Use **Step** or **Play** to advance the order. **Save** is available while
+Regus is on the active route. Open another viewer with the same terrain and
+choose **Load** to display the saved tick. Playback stays paused until you
+continue. The scripted interaction completes on arrival, and playback stops.
+The route and save are scoped to the Greenhenge Regus fixture.

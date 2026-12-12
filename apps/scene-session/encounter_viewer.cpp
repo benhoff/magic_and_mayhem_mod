@@ -1,4 +1,5 @@
 #include "encounter_scene.hpp"
+#include "greenhenge_viewer.hpp"
 #include <QApplication>
 #include <QFileDialog>
 #include <QHBoxLayout>
@@ -9,6 +10,7 @@
 #include <QTimer>
 #include <QVBoxLayout>
 #include <iostream>
+#include <string_view>
 
 namespace {
 using mnm::scene::EncounterScene;
@@ -151,8 +153,14 @@ public:
 
 int main(int argc, char **argv) try {
   QApplication app(argc, argv);
+  if (argc == 4 && std::string_view(argv[1]) == "--greenhenge") {
+    auto viewer = mnm::scene::openGreenhengeViewer(argv[2], argv[3]);
+    viewer->show();
+    return app.exec();
+  }
   if (argc != 3) {
-    std::cerr << "Usage: native-encounter-viewer ASSET_ROOT ENCOUNTER_CHECKPOINT\n";
+    std::cerr << "Usage: native-encounter-viewer ASSET_ROOT ENCOUNTER_CHECKPOINT\n"
+                 "       native-encounter-viewer --greenhenge ASSET_ROOT FROZEN_TERRAIN\n";
     return 2;
   }
   Viewer viewer(argv[1], argv[2]);

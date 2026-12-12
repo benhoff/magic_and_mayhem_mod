@@ -1,0 +1,252 @@
+#include "greenhenge_viewer.hpp"
+#include "session.hpp"
+#include "../world-sandbox/frozen_navigation.hpp"
+#include "../world-sandbox/greenhenge_session.hpp"
+#include "../../reconstruction/pathfinding/route_world.hpp"
+
+#include <QFileDialog>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QMessageBox>
+#include <QPushButton>
+#include <QTimer>
+#include <QVBoxLayout>
+#include <stdexcept>
+
+namespace mnm::scene {
+namespace {
+const assets::ResourceId unicorn{assets::ResourceKind::creature, "unicorn"};
+constexpr auto unicornAnimation = "Creatures/unicorn.ani";
+constexpr unsigned view = 3;
+
+SceneLayerSource unicornBody(const assets::AssetStore& store) {
+    auto input = store.open(unicornAnimation);
+    if (const auto* error = std::get_if<assets::Error>(&input))
+        throw std::runtime_error(error->detail);
+    const auto decoded = assets::loadAnimation(*std::get<std::unique_ptr<assets::AssetFile>>(input));
+    if (const auto* error = std::get_if<assets::AnimationError>(&decoded))
+        throw std::runtime_error(error->detail);
+    const auto& animation = std::get<assets::Animation>(decoded);
+    // Greenhenge uses one installed display record at the committed fine
+    // coordinates. The bounded World does not publish an ANI cursor.
+    const auto& record = animation.records.at(animation.starts.at(1));
+    if (record.opcode || record.argument < 0)
+        throw std::runtime_error("Unicorn display record is missing");
+    SceneLayerSource body;
+    body.animation.resource = unicorn;
+    body.animation.fixedFrame = unsigned(record.argument);
+    body.animation.fixedFrameOffset = reconstruction::spriteOffset(record, 2, view);
+    return body;
+}
+
+assets::MapAsset terrain(const std::vector<std::byte>& frozen) {
+    const auto snapshot = reconstruction::decode_route_world(frozen);
+    const auto& d = snapshot->dimensions;
+    assets::MapAsset map;
+    map.width = unsigned(d.x);
+    map.height = unsigned(d.y);
+    map.layers = unsigned(d.z);
+    for (const auto& cell : snapshot->cells) {
+        const auto word = [](std::byte low, std::byte high) {
+            return std::uint16_t(std::to_integer<unsigned>(low) |
+                                 (std::to_integer<unsigned>(high) << 8));
+        };
+        // The crop contains resolved terrain definitions. It has no live
+        // controller for the captured linked-tile or occupant references.
+        map.cells.push_back({word(cell.unknown_00[0], cell.unknown_00[1]),
+                             {0xffff, 0xffff, 0xffff},
+                             word(cell.unknown_06[2], cell.unknown_06[3]),
+                             std::uint16_t(word(std::byte(cell.flags_0a), cell.unknown_0b) & ~8)});
+    }
+    return map;
+}
+
+class GreenhengeScene {
+    sandbox::GreenhengeSession location_;
+    render::GlBlitter gl_;
+    std::unique_ptr<SceneSession> scene_;
+    std::vector<SceneTypeProfile> profiles_;
+    std::uint64_t epoch_ = 1, revision_ = 0;
+
+    GreenhengeScene(const std::filesystem::path& install, const std::vector<std::byte>& frozen)
+        : location_(frozen) {
+        auto store = assets::AssetStore::create(install);
+        if (const auto* error = std::get_if<assets::Error>(&store))
+            throw std::runtime_error(error->detail);
+        auto assets = std::get<mnm::assets::AssetStore>(std::move(store));
+        profiles_.push_back({game::Family::creature, 7, {}, 2, false, {unicornBody(assets)}});
+        auto map = terrain(frozen);
+        SceneManifest manifest;
+        manifest.terrain = {assets::ResourceKind::terrain, "celtic/plains"};
+        manifest.assets = {
+            {manifest.terrain,
+             {assets::ResourceImageFormat::sprite, "Realms/Celtic/Plains/Terrain.spr",
+              {}, "Realms/Celtic/Plains/Terrain.ttd", {}}},
+            {unicorn, {assets::ResourceImageFormat::sprite, "Creatures/Unicorn.spr",
+                       unicornAnimation, {}, {}}}};
+        manifest.viewport = {0, 0, 768, 432};
+        manifest.autoFocus = false;
+        manifest.camera.view = view;
+        manifest.lightPlayer = -1;
+        manifest.admission.forceVisible = true;
+        reconstruction::setTerrainCameraCellPosition(
+            manifest.camera, map.width, map.height, map.layers, map.width / 2, map.height / 2, 6);
+        scene_ = std::make_unique<SceneSession>(
+            gl_, std::move(assets), std::move(manifest),
+            SceneSessionLimits{}, std::move(map));
+    }
+
+    QImage render(const sandbox::GreenhengeSession& location, std::uint64_t epoch) {
+        game::CombatState presence;
+        game::Fighter regus;
+        regus.actor = location.actor();
+        presence.fighters.push_back(regus);
+        auto snapshot = movementSceneSnapshot(location.movement(), presence, profiles_,
+                                              epoch, ++revision_);
+        scene_->render(scene_->prepare(std::move(snapshot)));
+        return scene_->present();
+    }
+
+public:
+    GreenhengeScene(const std::filesystem::path& install, const std::filesystem::path& frozen)
+        : GreenhengeScene(install, sandbox::readFrozenNavigationBytes(frozen.string())) {}
+    const sandbox::GreenhengeSession& location() const { return location_; }
+    render::Driver driver() const { return gl_.driver(); }
+    QImage frame() { return render(location_, epoch_); }
+    QImage step() {
+        location_.step();
+        return frame();
+    }
+    QImage load(const std::filesystem::path& path) {
+        auto restored = location_;
+        restored.load(path);
+        // Rebase scene revision ordering when loading an earlier World tick.
+        auto image = render(restored, ++epoch_);
+        location_ = std::move(restored);
+        return image;
+    }
+};
+
+std::filesystem::path checkpointPath(const QString& path) {
+    return std::filesystem::u8path(path.toUtf8().toStdString());
+}
+
+class Viewer final : public QWidget {
+    GreenhengeScene scene_;
+    QTimer timer_;
+    QLabel* canvas_ = new QLabel;
+    QLabel* status_ = new QLabel;
+    QPushButton* step_ = new QPushButton("Step");
+    QPushButton* play_ = new QPushButton("Play");
+    QPushButton* save_ = new QPushButton("Save");
+
+    void updateControls() {
+        const auto& location = scene_.location();
+        play_->setText(timer_.isActive() ? "Pause" : "Play");
+        play_->setEnabled(!location.finished());
+        step_->setEnabled(!timer_.isActive() && !location.finished());
+        save_->setEnabled(location.canSave());
+    }
+
+    void pause() {
+        timer_.stop();
+        updateControls();
+    }
+
+    template<class Action> void perform(Action action) {
+        try {
+            action();
+        } catch (const std::exception& error) {
+            pause();
+            status_->setText(QString::fromUtf8(error.what()));
+        }
+    }
+
+    void display(const QImage& frame, const QString& action = {}) {
+        const auto& location = scene_.location();
+        canvas_->setFixedSize(frame.size());
+        canvas_->setPixmap(QPixmap::fromImage(frame));
+        if (location.finished())
+            pause();
+        const auto prefix = action.isEmpty() ? QString{} : action + " · ";
+        const auto& actor = *location.movement().world().find(location.actor());
+        const auto origin = location.origin();
+        status_->setText(prefix + QString::fromUtf8(
+            location.finished() ? "Tick %1 · Regus arrived at (%2, %3, %4)"
+                                : "Tick %1 · Regus at (%2, %3, %4)")
+            .arg(location.tick()).arg(actor.x + origin.x).arg(actor.y + origin.y).arg(actor.z));
+        updateControls();
+    }
+
+    void save() {
+        pause();
+        QFileDialog dialog(this, "Save Greenhenge");
+        dialog.setOption(QFileDialog::DontUseNativeDialog);
+        dialog.setOption(QFileDialog::DontConfirmOverwrite);
+        dialog.setAcceptMode(QFileDialog::AcceptSave);
+        dialog.setNameFilter("Native campaign checkpoint (*.mnw)");
+        dialog.setDefaultSuffix("mnw");
+        if (dialog.exec() != QDialog::Accepted)
+            return;
+        const auto path = checkpointPath(dialog.selectedFiles().front());
+        perform([&] {
+            const bool overwrite = std::filesystem::exists(path);
+            if (overwrite && QMessageBox::question(this, "Replace checkpoint?",
+                    "Replace the selected Greenhenge checkpoint?",
+                    QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+                return;
+            const auto result = scene_.location().save(path, overwrite);
+            status_->setText(result.durable ? QString("Saved tick %1").arg(scene_.location().tick())
+                                            : QString::fromStdString(result.detail));
+        });
+    }
+
+    void load() {
+        pause();
+        const auto path = QFileDialog::getOpenFileName(
+            this, "Load Greenhenge", {}, "Native campaign checkpoint (*.mnw)", nullptr,
+            QFileDialog::DontUseNativeDialog);
+        if (!path.isEmpty())
+            perform([&] { display(scene_.load(checkpointPath(path)), "Loaded"); });
+    }
+
+public:
+    Viewer(const std::filesystem::path& install, const std::filesystem::path& frozen)
+        : scene_(install, frozen) {
+        setWindowTitle("Native Greenhenge · Regus");
+        setProperty("openGLRenderer", QString::fromStdString(scene_.driver().renderer));
+        auto* layout = new QVBoxLayout(this);
+        auto* controls = new QHBoxLayout;
+        auto* loadButton = new QPushButton("Load");
+        canvas_->setObjectName("greenhengeCanvas");
+        status_->setObjectName("greenhengeStatus");
+        controls->addWidget(step_);
+        controls->addWidget(play_);
+        controls->addWidget(save_);
+        controls->addWidget(loadButton);
+        controls->addWidget(status_, 1);
+        layout->addLayout(controls);
+        layout->addWidget(canvas_, 0, Qt::AlignLeft);
+        const auto advance = [this] { perform([&] { display(scene_.step()); }); };
+        connect(step_, &QPushButton::clicked, this, advance);
+        connect(&timer_, &QTimer::timeout, this, advance);
+        connect(play_, &QPushButton::clicked, this, [this] {
+            if (timer_.isActive())
+                pause();
+            else {
+                timer_.start(50);
+                updateControls();
+            }
+        });
+        connect(save_, &QPushButton::clicked, this, [this] { save(); });
+        connect(loadButton, &QPushButton::clicked, this, [this] { load(); });
+        display(scene_.frame());
+    }
+};
+} // namespace
+
+std::unique_ptr<QWidget> openGreenhengeViewer(const std::filesystem::path& install,
+                                            const std::filesystem::path& terrain) {
+    return std::make_unique<Viewer>(install, terrain);
+}
+} // namespace mnm::scene

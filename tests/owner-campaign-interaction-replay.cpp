@@ -2,7 +2,7 @@
 #include "../reconstruction/creature-ai/owner_campaign_interaction.hpp"
 
 #ifdef MNM_KIND5_NATIVE_WORLD
-#include "campaign_location_save.hpp"
+#include "greenhenge_binding.hpp"
 #include "frozen_navigation.hpp"
 #endif
 
@@ -303,20 +303,9 @@ struct CampaignReplay {
 };
 
 ss::CampaignLocationBinding campaignBinding(const Input &c, Cell crop) {
-  gs::CampaignState campaign;
-  campaign.identity = {"celtic-greenhenge", "regus-location8-crop-v1"};
-  campaign.difficulty = 1;
-  campaign.transition = 1;
-  campaign.player = "cornelius";
-  campaign.realm = "celtic";
-  campaign.region = "greenhenge";
-  campaign.wizards.push_back({"cornelius", 0, {}, {}, {}});
-  campaign.realms.push_back({"celtic", {{"greenhenge", {}, false}}});
-  campaign.battle = gs::CampaignBattle{"celtic", "greenhenge", "greenhenge-regus-crop-v1",
-                                      {"cornelius"}, 1};
-  return {std::move(campaign), c.event,
-          {c.destination, c.candidateDuration, c.actorId, c.eventId, c.actorId},
-          {crop.x, crop.y, crop.z}, c.actor.kind, c.installTick};
+  return ss::greenhengeRegusBinding(
+      c.event, {c.destination, c.candidateDuration, c.actorId, c.eventId, c.actorId},
+      {crop.x, crop.y, crop.z}, c.actor.kind, c.installTick);
 }
 
 void campaignTrace(CampaignReplay &campaign, const WorldMovement &world,
