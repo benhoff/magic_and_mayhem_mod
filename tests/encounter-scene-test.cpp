@@ -140,6 +140,7 @@ int checkMove(const char *install, const char *checkpoint, const char *pendingPa
   const auto before = command_session::decode(beforeState.systems);
   require(!encounter.requestMove(id, 0, initial.pixels.height - 1) &&
               !encounter.requestMove({game::Family::creature, 0, 2}, moveX, moveY) &&
+              !encounter.requestOrder(id, moveX, moveY, true) &&
               game::encodeSnapshot(encounter.world().state()) == game::encodeSnapshot(beforeState),
           "Background or stale selection admitted a Move");
   const auto ground = encounter.scene().pickGround(encounter.frame(), moveX, moveY).ground;
@@ -655,7 +656,7 @@ int checkQueuedAttack(const char *install, const char *checkpoint,
                 !encounter.queueAttack(*selected, mx, my) &&
                 game::encodeSnapshot(encounter.world().state()) == moving,
             "Shift-click admitted a second Move or self-Attack");
-    require(encounter.queueAttack(*selected, tx, ty) == opponent,
+    require(encounter.requestOrder(*selected, tx, ty, true) == scene::EncounterOrderTarget{opponent},
             "Shift-click did not queue the displayed opponent behind the Move");
     waiting(read());
     const auto queued = game::encodeSnapshot(encounter.world().state());
@@ -925,6 +926,132 @@ int checkAttackRedirect(const char *install, const char *checkpoint,
       .toJson(QJsonDocument::Compact).constData() << '\n';
   return 0;
 }
+
+int checkQueuedMove(const char *install, const char *checkpoint,
+                     const std::filesystem::path &output, bool resume) {
+  constexpr unsigned queueTick = 12, tickLimit = 192;
+  constexpr int secondX = 312, secondY = 108;
+  const SceneIdentity mover{game::Family::creature, 0, 1};
+  const SceneIdentity opponent{game::Family::creature, 1, 1};
+  const command_session::model::Cell first{1, 4, 3}, second{2, 4, 3};
+  auto encounter = EncounterScene::open(install, checkpoint);
+  const auto frame = inspect(encounter);
+  const auto &[mx, my] = frame.picks.at(mover);
+  const auto &[tx, ty] = frame.picks.at(opponent);
+  const int invalidY = frame.pixels.height - 1;
+  const auto read = [&] { return command_session::decode(encounter.world().state().systems); };
+  const auto initial = read();
+  const auto &moving = initial.world.creatures.at(mover.slot);
+  require(encounter.tick() == queueTick && moving.ai.behavior == 2 && moving.ai.motion &&
+              moving.destination == first && !(moving.ai.position == first),
+          "Queued Move requires the first Move in flight at tick 12");
+  if (!resume) {
+    const auto &before = initial.execution.at(mover.slot);
+    require(before.orders.empty(), "Queued Move requires an empty queue");
+    const auto selected = encounter.pickActor(mx, my);
+    require(selected == mover && !encounter.scene().pickActor(encounter.frame(), secondX, secondY),
+            "The fixture pixels did not pick the mover and bare ground");
+    const auto beforeBytes = game::encodeSnapshot(encounter.world().state());
+    require(!encounter.requestOrder(*selected, 0, invalidY, true) &&
+                !encounter.requestOrder(*selected, mx, my, true) &&
+                !encounter.requestOrder(*selected, moveX, moveY, true) &&
+                game::encodeSnapshot(encounter.world().state()) == beforeBytes,
+            "A refused queued click mutated the first route or queue");
+    require(encounter.requestOrder(*selected, secondX, secondY, true) ==
+                scene::EncounterOrderTarget{game::Point{second.x, second.y, second.z}},
+            "Shift-right-click did not append the ground Move");
+    const auto queued = game::encodeSnapshot(encounter.world().state());
+    require(!encounter.requestOrder(*selected, secondX, secondY, true) &&
+                !encounter.requestOrder(*selected, tx, ty, true) &&
+                game::encodeSnapshot(encounter.world().state()) == queued &&
+                encounter.tick() == queueTick && encounter.read().pixels == frame.pixels.pixels,
+            "A third order was admitted or queueing changed the paused frame");
+  }
+
+  const auto pending = read();
+  const auto &initialQueue = pending.execution.at(mover.slot);
+  require(initialQueue.orders.size() == 2, "Saved Move queue has the wrong length");
+  const auto firstSerial = initialQueue.orders.front().serial;
+  const auto secondSerial = initialQueue.orders.back().serial;
+  const auto nextSerial = initialQueue.nextOrderSerial;
+  if (!resume) {
+    const auto oldNext = initial.execution.at(mover.slot).nextOrderSerial;
+    require(firstSerial == oldNext && secondSerial == oldNext + 1 && nextSerial == oldNext + 2,
+            "Queueing did not allocate exactly two native records");
+  }
+  const auto waiting = [&](const auto &c) {
+    const auto &actor = c.world.creatures.at(mover.slot);
+    const auto &e = c.execution.at(mover.slot);
+    require(actor.ai.behavior == 2 && actor.destination == first &&
+                e.queuedCount == 2 && !e.queuedFlag && e.orders.size() == 2 &&
+                e.nextOrderSerial == nextSerial && e.orderCursor == firstSerial &&
+                e.orders.front().kind == 2 && e.orders.front().destination == first &&
+                e.orders.front().serial == firstSerial && e.orders.back().kind == 2 &&
+                e.orders.back().destination == second && e.orders.back().serial == secondSerial,
+            "The second Move did not wait behind the first");
+  };
+  waiting(pending);
+  const auto &start = pending.world.creatures.at(mover.slot);
+  require(start.ai.motion && start.finePosition == moving.finePosition,
+          "Queueing moved the actor before Step");
+  const auto save = [&](const char *name) {
+    const auto path = output / name;
+    inspect(encounter);
+    require(encounter.save(path.string() + ".mnw").durable &&
+                encounter.present().save(QString::fromStdString(path.string() + ".png")),
+            "Could not save the queued Move checkpoint and frame");
+  };
+  save("queued");
+
+  const auto atStand = [](const auto &actor, const auto &stand) {
+    return actor.ai.position == stand && actor.finePosition.x == 32 * stand.x &&
+           actor.finePosition.y == 32 * stand.y;
+  };
+  unsigned firstArrival = 0, handoff = 0, secondArrival = 0;
+  while (encounter.tick() < tickLimit && !secondArrival) {
+    encounter.step();
+    const auto c = read();
+    const auto &actor = c.world.creatures.at(mover.slot);
+    const auto &e = c.execution.at(mover.slot);
+    require(encounter.world().find({mover.slot, mover.generation}) &&
+                e.nextOrderSerial == nextSerial,
+            "The queued Move changed actor identity or allocated another command");
+    if (!firstArrival && atStand(actor, first)) {
+      firstArrival = encounter.tick();
+      save("first");
+    }
+    if (!firstArrival)
+      waiting(c);
+    if (!handoff && actor.destination == second) {
+      require(firstArrival && actor.ai.behavior == 2,
+              "The second Move started before the first arrival");
+      handoff = encounter.tick();
+    }
+    if (handoff && atStand(actor, second)) {
+      require(e.orders.empty() && !e.queuedCount && !e.queuedFlag && !e.orderCursor,
+              "The queue did not drain at the second arrival");
+      secondArrival = encounter.tick();
+      save("second");
+    } else if (handoff) {
+      require(actor.destination == second && e.orders.size() == 1 && e.queuedCount == 1 &&
+                  e.orderCursor == secondSerial && e.orders.front().serial == secondSerial,
+              "The second Move did not retain its active queue record");
+    }
+  }
+  require(firstArrival && handoff >= firstArrival && secondArrival > handoff,
+          "The queued Moves did not reach both stands");
+  std::cout << QJsonDocument(QJsonObject{
+      {"actor", QJsonArray{int(mover.slot), int(mover.generation)}},
+      {"actor_pixel", QJsonArray{mx, my}}, {"invalid_pixel", QJsonArray{0, invalidY}},
+      {"ground_pixel", QJsonArray{secondX, secondY}},
+      {"first_stand", QJsonArray{first.x, first.y, first.z}},
+      {"second_stand", QJsonArray{second.x, second.y, second.z}},
+      {"queue_tick", int(queueTick)}, {"first_arrival_tick", int(firstArrival)},
+      {"handoff_tick", int(handoff)}, {"second_arrival_tick", int(secondArrival)},
+      {"renderer", QString::fromStdString(encounter.driver().renderer)}})
+      .toJson(QJsonDocument::Compact).constData() << '\n';
+  return 0;
+}
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -951,6 +1078,10 @@ int main(int argc, char **argv) try {
     return checkAttackRedirect(argv[2], argv[3], argv[4], false);
   if (argc == 5 && std::string_view(argv[1]) == "--resume-attack-redirect")
     return checkAttackRedirect(argv[2], argv[3], argv[4], true);
+  if (argc == 5 && std::string_view(argv[1]) == "--queued-move")
+    return checkQueuedMove(argv[2], argv[3], argv[4], false);
+  if (argc == 5 && std::string_view(argv[1]) == "--resume-queued-move")
+    return checkQueuedMove(argv[2], argv[3], argv[4], true);
   if (argc != 5)
     throw std::invalid_argument(
         "encounter-scene-test INSTALL INITIAL_CHECKPOINT MOVED_CHECKPOINT SAVE_PATH");

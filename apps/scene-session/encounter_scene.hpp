@@ -20,6 +20,7 @@ class EncounterScene {
 
   void publish(SceneSourceSnapshot);
   void redraw(SceneFramePlan);
+  std::optional<game::Point> orderMove(SceneIdentity, int x, int y, bool queued);
   bool orderAttack(SceneIdentity attacker, SceneIdentity target, bool queued);
 
 public:
@@ -37,7 +38,9 @@ public:
   bool requestAttack(SceneIdentity attacker, SceneIdentity target);
   // Append one Attack behind an active Move in the native command queue.
   std::optional<SceneIdentity> queueAttack(SceneIdentity attacker, int x, int y);
-  std::optional<EncounterOrderTarget> requestOrder(SceneIdentity, int x, int y);
+  // Queue one picked order behind an active Move when queued is true.
+  std::optional<EncounterOrderTarget> requestOrder(SceneIdentity, int x, int y,
+                                                    bool queued = false);
   std::optional<SceneIdentity> pickActor(int x, int y) const;
 
   const game::World &world() const { return simulation_.world(); }
