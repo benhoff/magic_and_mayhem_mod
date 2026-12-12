@@ -22,8 +22,10 @@ public:
       const std::function<void(const CanvasProducer &, const render::Image &)>
           &entry = {});
   render::Image consumeOwned(std::uint64_t sequence,
-                             const CanvasProducerStream &);
-  render::GpuFrame consumeResident(std::uint64_t, const CanvasProducerStream &);
+                             const CanvasProducerStream &,
+                             render::Image* rasterEntry=nullptr);
+  render::GpuFrame consumeResident(std::uint64_t, const CanvasProducerStream &,
+                                   render::Image* rasterEntry=nullptr);
   void consumeSource(const CanvasProducerStream &);
   render::GpuFrame replayPrepared();
   // Borrowed by the same GL owner until the next resident update.

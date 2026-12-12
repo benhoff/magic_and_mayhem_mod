@@ -1,0 +1,8 @@
+cmake_minimum_required(VERSION 3.16)
+project(mnm_forest_draw_list LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+add_subdirectory(../../apps/scene-session scene-session EXCLUDE_FROM_ALL)
+add_executable(analyze-forest-draw-list ../analyze-forest-draw-list.cpp)
+target_link_libraries(analyze-forest-draw-list PRIVATE mnm-live-scene-world)
+target_compile_options(analyze-forest-draw-list PRIVATE -Wall -Wextra -Werror -pedantic)

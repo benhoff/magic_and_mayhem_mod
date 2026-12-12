@@ -21,6 +21,12 @@ struct SceneFrameEntry {
   std::optional<SceneIdentity> actor;
   std::optional<std::size_t> cell;
   bool ordinaryTerrainBody = false;
+  bool rasterize = true;
+  std::optional<std::size_t> particleSlot{};
+  using QueueRow = std::array<int, 4>;
+  QueueRow queueRow() const {
+    return {key, kind == 9 ? 0 : draw.anchorX, kind == 9 ? 0 : draw.anchorY, kind};
+  }
 };
 struct SceneFramePlan {
 private:
@@ -31,6 +37,7 @@ private:
 public:
   std::uint64_t serial = 0, epoch = 0, mapRevision = 0;
   std::vector<SceneFrameEntry> queue;
+  std::vector<SceneFrameEntry::QueueRow> presortRows;
   std::map<assets::ResourceId, std::uint64_t> resources;
   std::vector<reconstruction::VisibilityOwner> owners;
 };

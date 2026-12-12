@@ -13,6 +13,17 @@
 #define MNM_LSW_TERRAIN_DELTA_VERSION 4u
 #define MNM_LSW_CREATURE_DELTA_VERSION 5u
 #define MNM_LSW_SHADOW_VERSION 6u
+#define MNM_LSW_CELL_CREATURE_VERSION 7u
+#define MNM_LSW_CELL_CREATURE_SHADOW_VERSION 8u
+#define MNM_LSW_OWNER_ICON_VERSION 9u
+#define MNM_LSW_OWNER_ICON_SHADOW_VERSION 10u
+#define MNM_LSW_PARTICLE_VERSION 11u
+#define MNM_LSW_PARTICLE_SHADOW_VERSION 12u
+#define MNM_LSW_MIXED_VERSION 13u
+#define MNM_LSW_MIXED_SHADOW_VERSION 14u
+#define MNM_LSW_SHADOW_CLIP_VERSION 15u
+#define MNM_LSW_SHADOW_CLIP_WITNESS_VERSION 16u
+#define MNM_LSW_CELL_CREATURES "MNM_LIVE_SCENE_CELL_CREATURES"
 #define MNM_LSW_SHADOW "MNM_LIVE_SCENE_SHADOW"
 #define MNM_LSW_COMPARE_FRAMES "MNM_LIVE_SCENE_COMPARE_FRAMES"
 #define MNM_LSW_CREATURE_BATCH "MNM_LIVE_SCENE_CREATURE_BATCH"
@@ -95,6 +106,60 @@ enum {
 
 #define MNM_LSW_MAX_EDITS 16384u
 #define MNM_LSW_EDIT_BYTES 12u /* ordinal, definition, flags8 | flags10 << 16 */
+/* Versions 7/8 extend the v1 source with an occupant slot on each edit and
+ * a trailer of pre-traversal creature state. These records contain no
+ * queue coordinates or original admission decisions. */
+#define MNM_LSW_CELL_EDIT_BYTES 16u
+#define MNM_LSW_CELL_CREATURE_HEADER 24u
+enum {
+    MNM_LSW_CC_COUNT, MNM_LSW_CC_SECONDARY_COUNT, MNM_LSW_CC_PLAYER,
+    MNM_LSW_CC_FOG, MNM_LSW_CC_ART_VIEW, MNM_LSW_CC_OWN_SHADE_FLOOR
+};
+enum {
+    MNM_LSW_CC_SLOT, MNM_LSW_CC_FLAGS, MNM_LSW_CC_RESIDUAL_X, MNM_LSW_CC_RESIDUAL_Y,
+    MNM_LSW_CC_ROUTE_X, MNM_LSW_CC_ROUTE_Y, MNM_LSW_CC_ROUTE_Z, MNM_LSW_CC_FACING,
+    MNM_LSW_CC_AIRBORNE, MNM_LSW_CC_KIND, MNM_LSW_CC_SHADOW_KIND,
+    MNM_LSW_CC_SHADE_BIAS, MNM_LSW_CC_SHADE_DAMAGE, MNM_LSW_CC_COMBAT_LAYER, MNM_LSW_CC_WORDS
+};
+#define MNM_LSW_CC_VISIBLE 1u
+#define MNM_LSW_CC_MARK_OCCUPIED 2u
+#define MNM_LSW_CC_SHADOW_BELOW 4u
+#define MNM_LSW_CC_MOVING 8u
+#define MNM_LSW_CC_UNSUPPORTED_POSE 16u
+#define MNM_LSW_CC_COMBAT 32u
+#define MNM_LSW_CC_ALL_FLAGS 63u
+#define MNM_LSW_CC_ROW_BYTES (4u*MNM_LSW_CC_WORDS)
+/* Version 9 extends the cell header and each actor row. Secondary slots
+ * still follow the actor rows. Version 10 adds the separate v6 witness. */
+#define MNM_LSW_OI_HEADER_BYTES 16u
+enum { MNM_LSW_OI_ART, MNM_LSW_OI_FRAMES, MNM_LSW_OI_SHADE_FLOOR, MNM_LSW_OI_FORCE };
+#define MNM_LSW_OI_ROW_BYTES 16u
+enum { MNM_LSW_OI_FLAGS, MNM_LSW_OI_SELECTOR, MNM_LSW_OI_ATTACH_X, MNM_LSW_OI_ATTACH_Y };
+#define MNM_LSW_OI_SELECTED 1u
+#define MNM_LSW_OI_ACTION_THREE 2u
+#define MNM_LSW_OI_UNAVAILABLE 4u
+#define MNM_LSW_OI_ALL_FLAGS 7u
+/* Version 11 appends the World particle pool in current slot order. Raw
+ * fine position, class extents and owned raster values are source facts.
+ * Version 12 appends the independent original consumer witness. */
+#define MNM_LSW_PT_MAX 1792u
+#define MNM_LSW_PT_HEADER_BYTES 36u
+#define MNM_LSW_PT_RNG_WORDS 250u
+#define MNM_LSW_PT_RNG_BYTES (4u*MNM_LSW_PT_RNG_WORDS)
+enum {
+    MNM_LSW_PT_COUNT, MNM_LSW_PT_LEFT, MNM_LSW_PT_TOP, MNM_LSW_PT_RIGHT, MNM_LSW_PT_BOTTOM,
+    MNM_LSW_PT_FLY_ART, MNM_LSW_PT_FLY_FRAMES, MNM_LSW_PT_RNG_FIRST, MNM_LSW_PT_RNG_SECOND
+};
+enum {
+    MNM_LSW_PT_X, MNM_LSW_PT_Y, MNM_LSW_PT_Z, MNM_LSW_PT_WIDTH, MNM_LSW_PT_HEIGHT,
+    MNM_LSW_PT_RASTER, MNM_LSW_PT_VISIBLE, MNM_LSW_PT_WORDS
+};
+#define MNM_LSW_PT_ROW_BYTES (4u*MNM_LSW_PT_WORDS)
+#define MNM_LSW_PT_UNSUPPORTED 0u
+#define MNM_LSW_PT_FLY 1u
+#define MNM_LSW_PT_SILENT 2u
+
+
 /* The shadow version appends a consumer-entry witness after the v1 snapshot.
  * The scene planner receives only the v1 inputs. Witness values are signed
  * DWORDs except for the count. Queue rows contain depth, anchor X/Y and kind. */
@@ -111,6 +176,31 @@ enum {
                        MNM_LSW_MAX_EDITS * MNM_LSW_EDIT_BYTES)
 #define MNM_LSW_SHADOW_BYTES (MNM_LSW_BYTES + MNM_LSW_SHADOW_HEADER + \
                               MNM_LSW_SHADOW_ROWS * MNM_LSW_SHADOW_ROW)
+#define MNM_LSW_CELL_CREATURE_BYTES (MNM_LSW_BYTES + MNM_LSW_MAX_EDITS*4u + \
+    MNM_LSW_CELL_CREATURE_HEADER + MNM_LSW_ACTORS*(MNM_LSW_CC_ROW_BYTES+4u))
+#define MNM_LSW_CELL_CREATURE_SHADOW_BYTES (MNM_LSW_CELL_CREATURE_BYTES + \
+    MNM_LSW_SHADOW_HEADER + MNM_LSW_SHADOW_ROWS*MNM_LSW_SHADOW_ROW)
+#define MNM_LSW_OWNER_ICON_BYTES (MNM_LSW_CELL_CREATURE_BYTES + \
+    MNM_LSW_OI_HEADER_BYTES + MNM_LSW_ACTORS*MNM_LSW_OI_ROW_BYTES)
+#define MNM_LSW_OWNER_ICON_SHADOW_BYTES (MNM_LSW_OWNER_ICON_BYTES + \
+    MNM_LSW_SHADOW_HEADER + MNM_LSW_SHADOW_ROWS*MNM_LSW_SHADOW_ROW)
+
+#define MNM_LSW_PARTICLE_BYTES (MNM_LSW_OWNER_ICON_BYTES + \
+    MNM_LSW_PT_HEADER_BYTES + MNM_LSW_PT_RNG_BYTES + MNM_LSW_PT_MAX*MNM_LSW_PT_ROW_BYTES)
+/* Mixed inputs append a u32 linked-list ordinal per active effect, in
+ * entity-row order. Unlinked effects use UINT32_MAX. Mixed shadow packets
+ * append the original pre-sort rows after the same-count consumer rows. */
+#define MNM_LSW_MIXED_BYTES (MNM_LSW_PARTICLE_BYTES + 4u*MNM_LSW_EFFECTS)
+#define MNM_LSW_MIXED_SHADOW_BYTES (MNM_LSW_MIXED_BYTES + \
+    MNM_LSW_SHADOW_HEADER + 2u*MNM_LSW_SHADOW_ROWS*MNM_LSW_SHADOW_ROW)
+
+/* Version 15 appends the creature clip layer after the effect ordinals.
+ * UINT32_MAX marks the software consumer, which skips this clip step. */
+#define MNM_LSW_SHADOW_CLIP_BYTES (MNM_LSW_MIXED_BYTES + 4u)
+#define MNM_LSW_SHADOW_CLIP_WITNESS_BYTES (MNM_LSW_MIXED_SHADOW_BYTES + 4u)
+
+#define MNM_LSW_PARTICLE_SHADOW_BYTES (MNM_LSW_PARTICLE_BYTES + \
+    MNM_LSW_SHADOW_HEADER + MNM_LSW_SHADOW_ROWS*MNM_LSW_SHADOW_ROW)
 
 static inline unsigned mnm_lsw_frame_hash(const unsigned char* data, unsigned size) {
     unsigned hash=2166136261u;

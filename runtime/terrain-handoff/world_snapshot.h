@@ -394,6 +394,7 @@ static int world_queue(u32 receiver,u32* base,u32* count) {
 #include "world_queue_shadow.h"
 
 static u32 __attribute__((thiscall)) world_sort(void* queue) {
+    live_scene_before_sort((u32)queue);
     WorldSnapshot* frame=&world_snapshot;
     if (world_asset_mode && (u32)queue==world_assets.queue && GetCurrentThreadId()==owner) {
         const u32 incoming=GetLastError();

@@ -1,4 +1,7 @@
 #include "session.hpp"
+#include "creature_cell_draw.hpp"
+#include "particle_cell_draw.hpp"
+#include "../../reconstruction/rendering/kind8_random.hpp"
 #include "../../reconstruction/animation/attachment.hpp"
 #include "../../reconstruction/rendering/terrain_traversal.hpp"
 #include <algorithm>
@@ -262,7 +265,8 @@ SceneFramePlan SceneSession::prepare(SceneSourceSnapshot source,
         entity.width > 128 || entity.cell.x < 0 || entity.cell.y < 0 ||
         entity.cell.z < 0 || unsigned(entity.cell.x) >= base.width ||
         unsigned(entity.cell.y) >= base.height ||
-        unsigned(entity.cell.z) >= base.layers || entity.layers.empty() ||
+        unsigned(entity.cell.z) >= base.layers ||
+        (entity.layers.empty() && !entity.creatureDraw) ||
         entity.layers.size() > 16)
       throw std::invalid_argument("Scene entity identity/cell/layer bounds");
     std::set<unsigned> channels;
@@ -580,14 +584,16 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
   plan.epoch = state.epoch;
   plan.mapRevision = owner.revision();
   std::vector<reconstruction::SpriteQueueEntry> queue;
+  auto* lane = &queue;
   std::vector<std::optional<std::size_t>> owners;
   const auto add = [&](SceneFrameEntry entry,
                        std::optional<std::size_t> ownerIndex) {
     if (plan.queue.size() >= limits_.draws)
       throw std::length_error("Scene draw budget");
-    plan.resources[entry.draw.resource] =
-        resources_.resident(entry.draw.resource).revision;
-    queue.push_back({entry.key, std::uint32_t(plan.queue.size())});
+    if (entry.rasterize)
+      plan.resources[entry.draw.resource] =
+          resources_.resident(entry.draw.resource).revision;
+    lane->push_back({entry.key, std::uint32_t(plan.queue.size())});
     plan.queue.push_back(std::move(entry));
     owners.push_back(ownerIndex);
   };
@@ -601,11 +607,16 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
             map.cells[(std::size_t(z) * map.height + y) * map.width + x];
         return std::array<std::uint16_t, 2>{c.flags8, c.flags10};
       });
+  enum CellPhase { terrainPhase, effectPhase, creaturePhase };
+  using QueueEntries = std::vector<reconstruction::SpriteQueueEntry>;
+  std::vector<std::array<QueueEntries, 3>> cells(source.mixedCellOrder ? visits.size() : 0);
   std::map<std::size_t, std::size_t> cellOwners;
   const render::Rect viewport{manifest_.viewport.left, manifest_.viewport.top,
                               manifest_.viewport.right,
                               manifest_.viewport.bottom};
-  for (const auto &visit : visits) {
+  for (std::size_t i = 0; i < visits.size(); ++i) {
+    const auto &visit = visits[i];
+    if (source.mixedCellOrder) lane = &cells[i][terrainPhase];
     const auto &cell = map.cells[visit.cell];
     auto definition = reconstruction::decodeTerrainDefinition(
         catalog.records[cell.definition]);
@@ -667,12 +678,45 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
     plan.owners[index].flags8 = tile.flags8;
     plan.owners[index].flags10 = tile.flags10;
   }
+  for (const auto& row:planCreatureCellDraws(source,map,catalog,visits,camera)) {
+    if (source.mixedCellOrder) lane = &cells[row.visit][creaturePhase];
+    const auto& entity=source.entities[row.entity];
+    const auto& layer=entity.layers.front();
+    const auto& resourceId=row.ownerIconFrame?source.creatureCells->ownerIcons->resource.value()
+        :layer.animation.resource;
+    const auto frame=row.ownerIconFrame.value_or(*layer.animation.fixedFrame);
+    render::SceneDraw draw{resourceId,frame,row.x,row.y};
+    draw.viewport=viewport;
+    switch (row.kind) {
+      case 1: draw.composite.mode=render::CompositeMode::projectedShadow; break;
+      case 3: draw.composite.mode=render::CompositeMode::quarterSource; break;
+      case 4: draw.composite.mode=render::CompositeMode::half; break;
+      case 5: draw.composite.mode=render::CompositeMode::quarterDestination; break;
+      default: break;
+    }
+    const auto& resource=resources_.resident(draw.resource);
+    if (row.shadowClipOffset) {
+      const auto& art = std::get<assets::Sprite>(resource.image).frames.at(frame);
+      const auto bottom = std::int64_t(row.y) + art.height - art.originY + *row.shadowClipOffset;
+      // Kind 1 is absent from the auxiliary dispatch below the original cut.
+      if (bottom > viewport.top && bottom < viewport.bottom)
+        draw.viewport->bottom = int(bottom);
+    }
+    if (row.kind!=1 && !manifest_.paletteModes.empty()) {
+      if (const auto* sprite=std::get_if<assets::Sprite>(&resource.image);
+          sprite && sprite->storage==assets::SpriteStorage::indexed8 &&
+          !sprite->frames.at(draw.frame).empty())
+        palettes_.apply(draw,manifest_.paletteOrdinal.value_or(manifest_.paletteModes.size()-1),row.shade);
+    }
+    add({draw,row.depth,row.kind,row.shade,entity.identity,{}},{});
+  }
   const reconstruction::TerrainViewProjection projection(map.width, map.height,
                                                          camera);
-  for (const auto &entity : source.entities) {
+  const auto drawEntity = [&](const SceneEntitySource& entity,
+                              const reconstruction::TerrainVisit* visit) {
     if (manifest_.lightPlayer >= 0 &&
         !entity.visible.at(unsigned(manifest_.lightPlayer)))
-      continue;
+      return;
     std::optional<assets::AnimationRecord> body;
     const auto centre = entity.identity.family == game::Family::creature ? 16 : 0;
     const auto x = narrow(std::int64_t(entity.fine.x) + centre);
@@ -691,13 +735,8 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
     if (entity.projectEffectFromCell) {
       if (camera.view != 0 || entity.identity.family != game::Family::missileEffect)
         throw std::invalid_argument("Cell-projected effect requires view zero");
-      const auto visit = std::find_if(visits.begin(), visits.end(), [&](const auto &candidate) {
-        return candidate.column == unsigned(entity.cell.x) &&
-               candidate.row == unsigned(entity.cell.y) &&
-               candidate.layer == unsigned(entity.cell.z);
-      });
-      if (visit == visits.end())
-        continue;
+      if (!visit)
+        return;
       const auto dx = std::int64_t(entity.fine.x) - 32 * entity.cell.x - 16;
       const auto dy = std::int64_t(entity.fine.y) - 32 * entity.cell.y - 16;
       // The cell traversal has already accounted for the current layer.
@@ -758,6 +797,84 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
            narrow(std::int64_t(layer.priority) + visitPriority)}, camera.view);
       add({draw, key, layer.kind, shade, entity.identity, {}}, {});
     }
+  };
+  lane = &queue;
+  std::map<std::size_t, std::vector<const SceneEntitySource*>> effectsByCell;
+  for (const auto& entity : source.entities) {
+    if (source.creatureCells && entity.identity.family == game::Family::creature)
+      continue;
+    if (!entity.projectEffectFromCell) {
+      drawEntity(entity, nullptr);
+      continue;
+    }
+    if (source.mixedCellOrder) {
+      if (!entity.effectCellOrder) continue;
+      const auto& c = entity.cell;
+      const auto cell = (std::size_t(c.z)*map.height+c.y)*map.width+c.x;
+      effectsByCell[cell].push_back(&entity);
+      continue;
+    }
+    const auto visit = std::find_if(visits.begin(), visits.end(), [&](const auto& candidate) {
+      return candidate.column == unsigned(entity.cell.x) &&
+             candidate.row == unsigned(entity.cell.y) &&
+             candidate.layer == unsigned(entity.cell.z);
+    });
+    if (visit != visits.end()) drawEntity(entity, &*visit);
+  }
+  for (auto& [cell, effects] : effectsByCell)
+    std::sort(effects.begin(), effects.end(), [](const auto* a, const auto* b) {
+      return a->effectCellOrder < b->effectCellOrder;
+    });
+  if (source.mixedCellOrder) {
+    for (std::size_t i = 0; i < visits.size(); ++i) {
+      const auto found = effectsByCell.find(visits[i].cell);
+      if (found == effectsByCell.end()) continue;
+      lane = &cells[i][effectPhase];
+      for (const auto* entity : found->second) drawEntity(*entity, &visits[i]);
+    }
+    QueueEntries mixed;
+    mixed.reserve(plan.queue.size());
+    for (const auto& cell : cells)
+      for (const auto& phase : cell)
+        mixed.insert(mixed.end(), phase.begin(), phase.end());
+    mixed.insert(mixed.end(), queue.begin(), queue.end());
+    queue.swap(mixed);
+    lane = &queue;
+  }
+  std::optional<reconstruction::Kind8Random> particleRandom;
+  if (source.particles) {
+    const auto& particles=*source.particles;
+    const auto& flies=particles.flies;
+    if (!source.terrainPlayer || flies.randomFirst>=flies.randomWords.size() ||
+        flies.randomSecond>=flies.randomWords.size())
+      throw std::invalid_argument("Incomplete World particle projection source");
+    particleRandom.emplace(0);
+    particleRandom->first=flies.randomFirst;
+    particleRandom->second=flies.randomSecond;
+    particleRandom->words=flies.randomWords;
+    const auto rows=planParticleCellDraws(particles,map,camera,*source.terrainPlayer);
+    const auto& region=particles.clip;
+    for (const auto& row:rows) {
+      const auto& particle=particles.objects[row.slot];
+      if (particle.raster==SceneParticleRaster::unsupported)
+        throw std::invalid_argument("Admitted World particle has unsupported raster state");
+      const bool rasterize=particle.raster==SceneParticleRaster::fly && particle.ownerVisible;
+      render::SceneDraw draw{};
+      if (rasterize) {
+        if (!flies.resource || !flies.frames)
+          throw std::invalid_argument("Visible World fly lacks a bound sprite bank");
+        draw.resource=*flies.resource;
+      }
+      draw.anchorX=row.x;
+      draw.anchorY=row.y;
+      draw.viewport=render::Rect{region.left,region.top,region.right,region.bottom};
+      add({draw,row.depth,8,0,{},{},false,rasterize,row.slot},{});
+    }
+  }
+  if (source.mixedCellOrder) {
+    plan.presortRows.reserve(queue.size());
+    for (const auto& item : queue)
+      plan.presortRows.push_back(plan.queue[item.payload].queueRow());
   }
   reconstruction::sortSpriteQueue(queue);
   std::vector<SceneFrameEntry> ordered;
@@ -765,15 +882,28 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
   ordered.reserve(queue.size());
   for (const auto &item : queue) {
     auto entry = plan.queue[item.payload];
-    const auto &resource = resources_.resident(entry.draw.resource);
     std::optional<reconstruction::SpriteVisibilityShape> shape;
     std::uint32_t identity = 0;
-    if (const auto *sprite = std::get_if<assets::Sprite>(&resource.image)) {
-      const auto &frame = sprite->frames.at(entry.draw.frame);
-      shape = reconstruction::decodeSpriteVisibility(
-          frame.auxiliaryData[0], frame.auxiliaryData[1], frame.originX,
-          frame.originY);
-      identity = frame.sourceOffset;
+    if (entry.rasterize) {
+      const auto &resource = resources_.resident(entry.draw.resource);
+      if (entry.particleSlot) {
+        // The original chooses a fly frame in the draw method, not while
+        // appending the row. Advance the copied RNG in candidate sort order.
+        const auto frames=source.particles->flies.frames;
+        if (frames!=resource.frameCount())
+          throw std::invalid_argument("Bound World fly frame count changed");
+        entry.draw.frame=(particleRandom->next()&0x7fffffffu)%frames;
+        if (const auto* sprite=std::get_if<assets::Sprite>(&resource.image);
+            sprite && sprite->storage==assets::SpriteStorage::indexed8 &&
+            !sprite->frames.at(entry.draw.frame).empty() && !manifest_.paletteModes.empty())
+          palettes_.apply(entry.draw,manifest_.paletteOrdinal.value_or(manifest_.paletteModes.size()-1),0);
+      } else if (const auto *sprite = std::get_if<assets::Sprite>(&resource.image)) {
+        const auto &frame = sprite->frames.at(entry.draw.frame);
+        shape = reconstruction::decodeSpriteVisibility(
+            frame.auxiliaryData[0], frame.auxiliaryData[1], frame.originX,
+            frame.originY);
+        identity = frame.sourceOffset;
+      }
     }
     visibility.push_back({shape, entry.draw.anchorX, entry.draw.anchorY,
                           entry.kind, identity, owners[item.payload]});
@@ -886,14 +1016,15 @@ void SceneSession::render(const SceneFramePlan &plan,
   std::vector<render::SceneDraw> draws;
   draws.reserve(plan.queue.size());
   for (const auto &p : plan.queue)
-    draws.push_back(p.draw);
+    if (p.rasterize)
+      draws.push_back(p.draw);
   std::vector<PickDraw> pickDraws;
   if (std::any_of(plan.queue.begin(), plan.queue.end(), [](const auto &entry) {
         return entry.actor && entry.actor->family == game::Family::creature;
       })) {
     for (const auto &entry : plan.queue) {
       const auto &draw = entry.draw;
-      if (draw.visible && draw.composite.mode == render::CompositeMode::copy &&
+      if (entry.rasterize && draw.visible && draw.composite.mode == render::CompositeMode::copy &&
           !draw.rowEffect && !draw.wholeOpaqueRunClipping &&
           !draw.additive && !draw.colourRectangle &&
           std::holds_alternative<assets::Sprite>(

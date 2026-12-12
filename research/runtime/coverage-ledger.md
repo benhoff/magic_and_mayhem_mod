@@ -41138,3 +41138,216 @@ with zero reissued Moves. The delayed run and legacy checkpoint also passed.
 [Lookup scope](campaign-kind5-regus-regional-viewer.md)
 
 [Accepted replay and regressions](native-campaign-regus-regional-combined-20261212.json)
+
+
+
+
+
+### Forest body, shadow and owner-icon draw attribution, 2026-12-11
+
+An offline analyzer reads the eight retained World witnesses, restores the
+saved map with each packet's edits, and checks a stated body geometry
+hypothesis against the consumer queue. It finds 21 candidate body/shadow
+pairs per World, with a single captured actor candidate for 121 of 168
+pairs. Installed ANI first attachment points match 113 candidate owner icons.
+At tick 60 the 1,558 original rows contain 1,486 ordinary terrain rows,
+42 body/shadow rows, five previously matched effect rows, 14 owner-icon
+candidates, five other kind-31 rows, and six kind-8 virtual rows. Four early
+kind-3 rows remain unbound across ticks 53 and 54.
+
+The numeric matches narrow the source fields and original producer sites to
+observe. Body and icon admission, exact actor and virtual receiver provenance,
+palette and art, full insertion and sorted order, pixels, and cutover remain
+open. The tool is read-only and has no live draw input path.
+[Analysis and next capture fields](forest-draw-list-attribution-20261211.md) ·
+[Retained result](forest-draw-list-attribution-20261211.json).
+
+### Forest creature bodies and shadows from the World snapshot, 2026-12-11
+
+SceneSession now constructs view-zero creature bodies and projected shadows
+from an opt-in pre-traversal snapshot. The source carries primary occupants,
+ordered secondary slots, visibility, drawing residuals, route history, facing,
+combat target layer and printer selectors. Native traversal decides which
+actors emit rows and computes the anchors and signed depth. The version-8
+original consumer witness remains separate from these inputs. The current
+No-CD mappings for `0x4f8960` and the combat call at `0x4fa102` are recorded in
+`RS.world-cell-creature-production`. The depth-only relocation at `0x4eadf0`
+uses the contract recorded in `NP.live-world-special-visuals`.
+
+At ticks 53–60, replay using each packet's committed terrain revision matches
+all 168 ordinary body and 168 paired shadow tuples. It also matches all four
+early kind-3 bodies, two each at ticks 53 and 54. In World 9, the resident
+Apple M1 shadow plan contains 21 matching bodies and 21 matching shadows.
+Adding the five previously recovered effect rows and 1,486 terrain rows gives
+1,533 candidate rows out of 1,558 original rows. The missing rows are 19 kind-31
+rows and six kind-8 rows. Within kind 1, 15 of 21 ordinals agree. Ground XYZ
+and depth agree. The World differs at 17,091 of 480,000 RGB565 pixels.
+
+The private display produced 11 compared Worlds. Two transient destinations
+were rejected by the existing surface bounds. The final run reached the
+checkpoint and recorded the target Worlds before a later menu adapter timeout
+ended the run. The first run retired normally and exposed the missing combat
+depth rule. A separate OpenGL test exercises packet decoding, route wrap,
+combat depth, primary and secondary admission, shadow height and normal
+SceneSession emission. Original manifests verified before and after execution.
+Owner icons and other auxiliary rows, virtual objects, mixed queue order,
+raster equivalence and cutover remain open.
+
+[Results](forest-cell-creature-rows-verified-20261211.json) ·
+[Exact captures and replay inputs](forest-cell-creature-rows-verified-20261211-inputs.bin)
+
+### Forest owner icons from the World snapshot, 2026-12-11
+
+The opt-in version-9/10 creature publication carries the first animation
+attachment, actor selection and action state, army marker selector, and
+the marker catalog revision. SceneSession uses the creature's existing
+admission and projected actor origin. It evaluates the icon gate against
+the same World's light publication and uses cell priority plus eleven.
+The recovered append at `0x4fb345` uses the first attachment helper
+`0x507250` and the `Sprites/markers.spr` bag at `0x6593e0`. These are within
+the original mapping already owned by `RS.world-cell-creature-production`.
+
+Across Forest ticks 53–60, the candidate matches all 154 icon rows, with
+20 in each of the first two Worlds and 19 in each of the next six.
+The same comparison preserves all 168 body and 168 shadow tuples and
+the four early kind-3 body rows. Six kind-8 rows are the only remaining
+membership gap in each of these Worlds. Replaying the earlier version-6
+and version-8 inputs preserves the prior attribution and body/shadow
+results.
+
+The live Apple M1 shadow candidate at tick 60 matches 1,552 of 1,558
+original tuples by kind, signed depth and anchors. This includes all
+41 kind-31 rows, all 21 shadows, all four kind-4 effects, and all 1,486
+ordinary terrain rows. Ground XYZ and depth agree. Mixed queue order
+differs at 1,380 ordinals, including 1,251 tied positions, and 16,348 of
+480,000 RGB565 pixels differ. The private run compared nine Worlds,
+refused two transient destinations, and retired through original Quit.
+The numeric witness gives no original marker or actor identity.
+Rectangle selection, kind-8 receiver state, full mixed queue order,
+pixel equivalence and cutover remain open.
+
+[Results](forest-owner-icon-rows-20261211.json) ·
+[Exact captures, light publications and replay inputs](forest-owner-icon-rows-20261211-inputs.bin)
+
+### Forest fly particles from the World snapshot, 2026-12-12
+
+The same-World receiver diagnostic identifies all six kind-8 rows at each
+tick from 53 through 60 as fly particles, No-CD vtable `0x5c74e4` and draw
+method `0x5492b0`. Their fine positions agree with the corresponding
+pre-traversal pool slots. The original caller at `0x4fd146` publishes the
+pool at `0x6cbb8a` through `0x545990` after cell traversal. The source
+publishes the active slots, class extents, actor visibility, clip,
+normalized fly sprite catalog and copied random state. SceneSession
+decides admission, anchors and depth using the existing recovered
+projection and priority rules. The original queue and diagnostic remain
+independent of candidate construction.
+
+The live Apple M1 shadow matches all 12,444 tuples across the eight sampled
+Worlds, including all 48 kind-8 rows. At tick 60 it matches 1,558 of 1,558
+rows by kind, anchors and signed depth. The same comparison preserves
+ground XYZ and depth. At that tick 1,115 ordered positions differ, all in
+equal-depth groups, and 16,304 of 480,000 RGB565 pixels differ. Sprite
+choices advance a copied R250 state in candidate order. Exact original
+draw-time RNG consumption, mixed order, palette and pixel parity,
+other raster particle classes, other views and cutover remain open.
+
+The focused test covers the v12 wire, pool order, toroidal placement,
+visibility, clipping and an admitted zero-raster kind-8 row. The final
+live run compared 11 shadow Worlds and refused two transient destinations.
+It acquired the target Worlds before a later menu adapter timeout. The
+separate receiver trace retired through original Quit. Original manifests
+verified before and after the successful captures.
+
+[Results](forest-fly-particle-rows-20261212.json) ·
+[Exact snapshots, receiver observations and replay inputs](forest-fly-particle-rows-20261212-inputs.bin)
+
+### Forest mixed cell queue order, 2026-12-12
+
+The World snapshot now includes each effect's ordinal in its original
+cell list. SceneSession emits terrain, linked effects and creature draws
+for each traversal visit, then appends particles. The engine-side observer
+captures original rows at the call to the sorter from `0x4fd3cc` and at the
+`0x5002a0` consumer. The witnesses share the same World and original queue.
+The native producer uses snapshot state and the witnesses are used by the
+comparison.
+
+The Apple M1 resident shadow matched all 12,444 rows in order across
+advancing ticks 53 through 60, before sorting and at the raster consumer.
+All 1,558 rows matched at tick 60. Replaying the original pre-sort tuples
+with the recovered sorter reproduced the original consumer order in all
+eight Worlds. Ground XYZ and depth matched in each World.
+
+At tick 60, 16,278 of 480,000 RGB565 pixels differed. The earlier run
+measured 16,304 differing pixels and 1,115 differing queue positions at
+the same checkpoint and tick. Six original fly placements changed between
+runs, so the pixel counts describe their respective captures. The fresh
+run retired through original Quit and the manifest verified before and
+after. The focused native test checked the two independent wire witnesses,
+effect ordinal validation and compatibility with the earlier snapshot
+mode. Frame identity, shade, draw-time RNG, compositing, palette and
+other views remain outside this queue match. Mode 4 keeps original display.
+
+[Results](forest-mixed-cell-queue-20261212.json) ·
+[Exact snapshots, light publications and replay inputs](forest-mixed-cell-queue-20261212-inputs.bin)
+
+### Forest projected shadow clipping, 2026-12-12
+
+The first differing tick-60 raster in the ordered Forest shadow was the
+Brownie at native queue row 241. Its frame pixels, anchor (557, 106) and
+projected-shadow operation matched. The original bottom was 168 and
+SceneSession used 600. An independent RGB565 prefix replay found 112
+differing words after that operation. The diagnostic pairs SceneSession
+with the original raster descriptors already used by the resident
+renderer. It reads the queue-entry canvas for comparison and uses an
+independently filled background for both prefix replays.
+
+Mode 5 publishes the original clip layer. SceneSession derives the first
+clip marker from the actor's fine height and applies the consumer's
+interior edge rule to resolved kind-1 sprites. The fixed tick-60 capture
+matches all 21 projected shadows and their lower clips. The 12,444 rows
+across ticks 53 through 60 still match both independent ordered queues,
+and the recovered sort reproduces the original consumer order. Ground
+position and depth match.
+
+The fixed tick-60 comparison found 12,453 of 480,000 differing pixels.
+The targeted control measured 16,281 at tick 60 in a separate launch.
+The first remaining raster difference is the Brownie's following kind-31
+body at queue row 242. It has the same source pixels and numeric shade,
+but both its clip and resolved palette differ. Both runs acquired the
+cohort before a later menu adapter timeout. The focused Apple M1
+regression covers signed offsets, interior edges, out-of-range layers,
+software behavior and wire compatibility.
+
+[Results](forest-shadow-raster-clip-20261212.json) ·
+[Snapshots, resident raster diagnostics and replay inputs](forest-shadow-raster-clip-20261212-inputs.bin)
+
+### Forest World snapshot merge validation (2026-12-12)
+
+The combined SceneSession keeps rendered actor picking and the Forest
+non-raster draw rows. Apple M1 replay of the retained original Worlds at
+ticks 53–60 matched all 12,444 pre-sort and consumer tuples, including ground
+routing. The plan contained 21 projected shadows per World and the Brownie
+shadow used bottom 168 at tick 60. The focused snapshot, redraw and resync tests
+passed. The draw-list analyzer reproduced the earlier attribution result and
+the retained consumer sort stayed exact.
+
+The live retry accepted a restored World and matched ticks 53–58. The command
+producer then interrupted campaign storage before the requested raster trace.
+The feature branch's original tick-60 trace remains the raster comparison for
+that checkpoint. RGB565 equivalence and normal retirement remain open.
+The combined build also passed the Crocodile displayed pick, Attack cold
+resume and queued Attack checks and the Greenhenge trigger, delayed activation and
+42-frame save/load comparisons.
+
+[Combined result](forest-world-combined-20261212.json) ·
+[Replay harness, live attempt and companion check records](forest-world-combined-20261212-inputs.bin)
+
+The checked Forest parent was combined with native Regus regional routing.
+A fresh Apple M1 replay again matched the 12,444 Forest draw tuples and
+the projected shadow plan across ticks 53–60. The Greenhenge viewer selected
+regional path 62, 89, 115 at cost 172 and matched 42 frames in each of the
+normal and delayed save/load checks. The preceding Crocodile results use
+unchanged encounter code and controls.
+
+[Regional combined result](forest-world-regional-combined-20261212.json) ·
+[Fresh check records](forest-world-regional-combined-20261212-inputs.bin)
