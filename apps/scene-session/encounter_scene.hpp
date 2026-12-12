@@ -4,9 +4,15 @@
 #include "../../game/persistence/snapshot.hpp"
 #include "../../game/simulation/creature_rules_session.hpp"
 #include <variant>
+#include <vector>
 
 namespace mnm::scene {
 using EncounterOrderTarget = std::variant<game::Point, SceneIdentity>;
+struct EncounterOrders {
+  std::optional<EncounterOrderTarget> active;
+  std::vector<EncounterOrderTarget> queued;
+  bool pending = false;
+};
 // Installed two-Crocodile Celtic Plains checkpoint and its view-zero scene.
 // The native session owns the tick and continuation. The scene owns the camera.
 class EncounterScene {
@@ -32,6 +38,7 @@ public:
   void pan(int horizontal, int vertical);
   game::CommitResult save(const std::filesystem::path &) const;
   bool selectable(SceneIdentity) const;
+  std::optional<EncounterOrders> ordersFor(SceneIdentity) const;
   // Install a native Move request from the displayed ground pixel. The
   // scheduler processes the route on a subsequent tick.
   std::optional<game::Point> requestMove(SceneIdentity, int x, int y);

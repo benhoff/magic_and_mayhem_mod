@@ -7,14 +7,25 @@
 #include <QMouseEvent>
 #include <QPushButton>
 #include <QShortcut>
+#include <QStringList>
 #include <QTimer>
 #include <QVBoxLayout>
 #include <iostream>
 #include <string_view>
 
 namespace {
+using mnm::scene::EncounterOrderTarget;
 using mnm::scene::EncounterScene;
 using mnm::scene::SceneIdentity;
+
+QString describeOrder(const EncounterOrderTarget &order) {
+  if (const auto *target = std::get_if<SceneIdentity>(&order)) {
+    return QString("Attack Crocodile %1 (generation %2)")
+        .arg(target->slot).arg(target->generation);
+  }
+  const auto cell = std::get<mnm::game::Point>(order);
+  return QString("Move to (%1, %2, %3)").arg(cell.x).arg(cell.y).arg(cell.z);
+}
 
 class Canvas final : public QLabel {
   using Click = std::function<void(Qt::MouseButton, Qt::KeyboardModifiers, int, int)>;
@@ -33,7 +44,7 @@ class Viewer final : public QWidget {
   std::optional<SceneIdentity> selection_;
   QTimer timer_;
   Canvas *canvas_;
-  QLabel *status_;
+  QLabel *status_, *orders_;
   QPushButton *step_, *play_;
 
   void pause() {
@@ -42,12 +53,27 @@ class Viewer final : public QWidget {
     step_->setEnabled(true);
   }
 
+  void showOrders() {
+    const auto orders = selection_ ? encounter_.ordersFor(*selection_) : std::nullopt;
+    if (!orders) {
+      selection_.reset();
+      orders_->setText(QStringLiteral("Active  —\nQueued  —"));
+      return;
+    }
+    QStringList queued;
+    for (const auto &order : orders->queued)
+      queued.append(describeOrder(order));
+    orders_->setText(QString("%1  %2\nQueued  %3")
+                         .arg(orders->pending ? "Pending" : "Active")
+                         .arg(orders->active ? describeOrder(*orders->active) : "None")
+                         .arg(queued.isEmpty() ? "None" : queued.join(" / ")));
+  }
+
   void showFrame() {
     const auto image = encounter_.present();
     canvas_->setFixedSize(image.size());
     canvas_->setPixmap(QPixmap::fromImage(image));
-    if (selection_ && !encounter_.selectable(*selection_))
-      selection_.reset();
+    showOrders();
     auto text = QString("Tick %1").arg(encounter_.tick());
     if (selection_)
       text += QString("   Crocodile %1 (generation %2)")
@@ -75,10 +101,15 @@ public:
     play_ = new QPushButton("Play");
     auto *save = new QPushButton("Save");
     status_ = new QLabel;
+    orders_ = new QLabel;
+    orders_->setObjectName("encounterOrders");
+    orders_->setAccessibleName("Crocodile orders");
+    orders_->setTextFormat(Qt::PlainText);
     controls->addWidget(step_);
     controls->addWidget(play_);
     controls->addWidget(save);
     controls->addWidget(status_, 1);
+    controls->addWidget(orders_);
     canvas_ = new Canvas([this](Qt::MouseButton button, Qt::KeyboardModifiers modifiers,
                                int x, int y) {
       perform([&] {
@@ -92,6 +123,7 @@ public:
           } else if (!selection_) {
             status_->setText("Select a Crocodile first");
           } else if (const auto order = encounter_.requestOrder(*selection_, x, y, queued)) {
+            showOrders();
             const auto status = queued ? "queued" : "requested";
             if (const auto *target = std::get_if<SceneIdentity>(&*order)) {
               status_->setText(QString("Attack Crocodile %1 %2").arg(target->slot).arg(status));

@@ -2,6 +2,8 @@
 #include "../native-encounter/encounter.hpp"
 #include "../command-session/native_geometry.hpp"
 #include "../../reconstruction/rendering/terrain_camera.hpp"
+#include <algorithm>
+#include <iterator>
 #include <stdexcept>
 
 namespace mnm::scene {
@@ -14,6 +16,17 @@ game::CreatureRuleSession restore(game::State saved,
   game::World world(0);
   world.restore(std::move(saved));
   return {std::move(world), encounter::runtime(profile)};
+}
+
+const command_session::model::AutonomousCreature *
+liveCreature(const game::World &world, const command_session::Continuation &state,
+             SceneIdentity identity) {
+  const auto *entity = world.find({identity.slot, identity.generation});
+  if (!entity || identity.family != game::Family::creature ||
+      entity->family != identity.family)
+    return nullptr;
+  const auto &actor = state.world.creatures.at(identity.slot);
+  return actor.ai.active && actor.ai.health > 0 ? &actor : nullptr;
 }
 
 bool canQueueBehindMove(const command_session::Continuation &state, unsigned slot) {
@@ -121,13 +134,48 @@ game::CommitResult EncounterScene::save(const std::filesystem::path &path) const
 }
 
 bool EncounterScene::selectable(SceneIdentity identity) const {
-  const auto *entity = world().find({identity.slot, identity.generation});
-  if (!entity || identity.family != game::Family::creature ||
-      entity->family != identity.family)
-    return false;
-  const auto c = command_session::decode(world().state().systems);
-  const auto &actor = c.world.creatures.at(identity.slot).ai;
-  return actor.active && actor.health > 0;
+  const auto state = command_session::decode(world().state().systems);
+  return liveCreature(world(), state, identity) != nullptr;
+}
+
+std::optional<EncounterOrders> EncounterScene::ordersFor(SceneIdentity identity) const {
+  const auto state = command_session::decode(world().state().systems);
+  const auto *actor = liveCreature(world(), state, identity);
+  if (!actor || state.native.tick != tick_)
+    return {};
+
+  const auto describe = [&](unsigned kind, command_session::model::Cell cell,
+                            int target) -> std::optional<EncounterOrderTarget> {
+    if (kind == 2)
+      return game::Point{cell.x, cell.y, cell.z};
+    if (kind == 3 && target >= 0 && std::size_t(target) < state.generations.size()) {
+      const game::Handle handle{unsigned(target), state.generations.at(target)};
+      const auto *entity = world().find(handle);
+      if (entity && entity->family == game::Family::creature)
+        return SceneIdentity{entity->family, handle.slot, handle.generation};
+    }
+    return {};
+  };
+
+  EncounterOrders result;
+  const auto &ai = actor->ai;
+  result.active = describe(ai.pending, actor->destination, ai.target);
+  result.pending = result.active.has_value();
+  if (!result.pending)
+    result.active = describe(ai.behavior, actor->destination, ai.target);
+
+  const auto &execution = state.execution.at(identity.slot);
+  const auto &queue = execution.orders;
+  const auto current = std::find_if(queue.begin(), queue.end(), [&](const auto &order) {
+    return execution.orderCursor == order.serial;
+  });
+  // The cursor names the active queue record, which is displayed above.
+  for (auto next = current == queue.end() ? queue.begin() : std::next(current);
+       next != queue.end(); ++next) {
+    if (const auto order = describe(next->kind, next->destination, next->target))
+      result.queued.push_back(*order);
+  }
+  return result;
 }
 
 std::optional<game::Point> EncounterScene::requestMove(SceneIdentity identity,

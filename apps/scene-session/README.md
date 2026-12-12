@@ -1128,6 +1128,12 @@ Move to (1, 4, 3). The first Move arrives and hands off at tick 39,
 and the second arrives and drains the queue at tick 55. A tick-12 Save
 resumes both legs. A refused click leaves the current order and queue intact.
 
+Select a Crocodile to see its active and queued orders beside the
+controls. When you open a checkpoint, selecting the Crocodile shows the
+orders saved in it. A direct order waiting for the current movement
+segment to finish is marked Pending. The readout updates as you step
+through the handoff and arrival.
+
 ## Native Greenhenge campaign checkpoint
 
 The viewer opens Greenhenge with Cornelius outside the event 8 area. Use
