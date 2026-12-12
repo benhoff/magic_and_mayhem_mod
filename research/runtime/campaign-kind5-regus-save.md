@@ -54,3 +54,8 @@ python3 tools/test-kind5-campaign-replay.py --original-root . \
 ```
 
 [Native Save/Load evidence](native-campaign-regus-save-20261211.json)
+
+The later [Cornelius trigger preview](campaign-kind5-regus-trigger-viewer.md)
+writes `MNMLOC02` to persist native activation time and Cornelius's committed
+position alongside the same Regus route. The viewer also reads the
+`MNMLOC01` checkpoints documented here.

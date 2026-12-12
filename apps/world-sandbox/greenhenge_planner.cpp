@@ -45,12 +45,14 @@ GreenhengePlannerInput readGreenhengePlanner(const std::filesystem::path& path) 
     std::string version;
     int count = 0;
     in >> version >> count >> input.start >> input.target >> input.goal >> input.speed >> input.score
-       >> movement.type_0c >> movement.type_08 >> movement.object_104 >> movement.type_44;
-    require(bool(in) && version == "MNMREGUS1" && count > 1 && count <= 4096 &&
+       >> movement.type_0c >> movement.type_08 >> movement.object_104 >> movement.type_44
+       >> input.triggerLow >> input.triggerHigh;
+    require(bool(in) && version == "MNMREGUS2" && count > 1 && count <= 4096 &&
             input.start >= 0 && input.start < count && input.target >= 0 && input.target < count &&
             input.start != input.target && withinMap(input.goal) && input.score == 1 &&
             input.speed == 742 && movement.type_0c == 3 && movement.type_08 == 2 &&
-            movement.object_104 == 0 && movement.type_44 == 1,
+            movement.object_104 == 0 && movement.type_44 == 1 &&
+            input.triggerLow == model::Cell{26, 28, 5} && input.triggerHigh == model::Cell{31, 35, 7},
             "Invalid Greenhenge planner header");
     input.query.creature = false;
     input.regions.resize(unsigned(count));

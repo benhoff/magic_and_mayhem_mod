@@ -8,7 +8,7 @@ import struct
 import subprocess
 
 from campaign_kind5_trace import decode, match, read_graph
-from campaign_kind5_world import make_world
+from campaign_kind5_world import CELL, HEADER, SAMPLES, make_world
 from coverage_evidence import read_bytes
 from evidence_local import local_evidence
 
@@ -22,13 +22,60 @@ CAPTURE = (
 FROZEN_SHA256 = 'd31a2ea3ca2c22c3456823740e3db23266d2279faeba8a04f4fe63dcf1beadfa'
 
 
-def planner_input(realm, goal, graph):
+def trigger_bounds(realm, name, goal, terrain):
+    raw = (realm / 'Plains/CPsec01.evt').read_bytes()
+    magic, _, version, count = struct.unpack_from('<4sIII', raw)
+    record = struct.Struct('<6i48s')
+    if (magic, version, len(raw)) != (b'EVT\0', 1, 16 + record.size * count):
+        raise ValueError('Invalid Greenhenge EVT')
+
+    def resolve(label):
+        hits = [points for *points, key in record.iter_unpack(raw[16:])
+                if key.split(b'\0', 1)[0] == label.encode('ascii')]
+        if len(hits) != 1:
+            raise ValueError('Missing or ambiguous Greenhenge EVT name ' + label)
+        return hits[0]
+
+    # The retained assembly rotates this 40x40 section by a quarter turn.
+    # Both independent Regus markers and Cornelius's footprint bind the placement.
+    def world(point):
+        x, y, z = point
+        return y, 39 - x, z
+
+    if (world(resolve('CP1 Unicorn Start')[:3]) != tuple(goal['actor_' + c] for c in 'xyz')
+            or world(resolve('CP1 Unicorn2')[:3]) != tuple(goal[c] for c in 'xyz')):
+        raise ValueError('Greenhenge EVT placement differs from both captured Regus markers')
+    mana = world(resolve('CP1 Mana Sprite')[:3])
+    base = HEADER.size + SAMPLES.size
+    def cell(x, y, z):
+        return CELL.unpack_from(terrain, base + ((z * 80 + y) * 80 + x) * CELL.size)
+    if mana != (27, 33, 6) or any(cell(27, 33, z)[2] != 0 or not cell(27, 33, z)[5] & 3
+                                  for z in range(6, 10)):
+        raise ValueError('Captured Cornelius footprint does not bind the trigger section')
+    ends = resolve(name)
+    a, b = world(ends[:3]), world(ends[3:])
+    lo, hi = tuple(map(min, a, b)), tuple(map(max, a, b))
+    if not (lo == (26, 28, 5) and hi == (31, 35, 7)):
+        raise ValueError('Unexpected Greenhenge trigger area')
+    # Bounded native West/East steps stay on the same captured standing
+    # surface and clear vertical lane as the known inside placement.
+    support = cell(27, 33, 6)[0]
+    for x in range(24, 27):
+        if not cell(x, 33, 6)[0] or any(cell(x, 33, z)[0] for z in range(7, 10)):
+            raise ValueError('Cornelius lane has no clear standing column')
+    if cell(26, 33, 6)[0] != support:
+        raise ValueError('Cornelius lane does not reach the captured surface')
+    return lo, hi
+
+
+def planner_input(realm, goal, graph, terrain):
     script = configparser.ConfigParser(interpolation=None)
     script.read_string((realm / 'CelticScript2.CFG').read_text(encoding='latin-1'))
     event = script['EVENT_8']
     if ((event.getboolean('valid'), event['eventtype'], event['commandcharacter'],
-         event['destinationtype'], event['destinationlocation']) !=
-            (True, 'COMMAND', 'Regus', 'LOCATION', 'CP1 Unicorn2')
+         event['destinationtype'], event['destinationlocation'], event['dependentcharacter'],
+         event['dependentlocation']) !=
+            (True, 'COMMAND', 'Regus', 'LOCATION', 'CP1 Unicorn2', 'Cornelius', 'CP1 Unicorn Trigger')
             or event.getint('numberofactions', fallback=0)
             or (goal['event'], goal['actor']) != (7, 1)
             or (graph['event'], graph['actor']) != (goal['event'], goal['actor'])):
@@ -37,8 +84,9 @@ def planner_input(realm, goal, graph):
     recorded_score = struct.unpack('<f', struct.pack('<I', goal['score']))[0]
     if score != recorded_score:
         raise ValueError('Greenhenge event score differs from the captured candidate input')
-    header = ('MNMREGUS1', graph['count'], graph['start'], graph['target'],
-              goal['x'], goal['y'], goal['z'], goal['speed'], score, *graph['movement'])
+    lo, hi = trigger_bounds(realm, event['dependentlocation'], goal, terrain)
+    header = ('MNMREGUS2', graph['count'], graph['start'], graph['target'],
+              goal['x'], goal['y'], goal['z'], goal['speed'], score, *graph['movement'], *lo, *hi)
     rows = [' '.join(map(str, header))]
     for center, edges in graph['regions']:
         rows.append(' '.join(map(str, (*center, len(edges), *(value for edge in edges for value in edge)))))
@@ -57,7 +105,7 @@ def prepare(original_root, output):
         goal, _, install, _ = match(decode(trace), 'Regus', 'CP1 Unicorn2')
         graph = read_graph(graph)
         realm = original_root / 'working/game-nocd/Realms/Celtic'
-        planner_text = planner_input(realm, goal, graph)
+        planner_text = planner_input(realm, goal, graph, terrain)
         catalog = realm / 'Plains/Terrain.ttd'
         frozen, _ = make_world(terrain, catalog.read_bytes(), install, graph['movement'])
         if sha256(frozen).hexdigest() != FROZEN_SHA256:

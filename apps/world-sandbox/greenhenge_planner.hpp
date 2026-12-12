@@ -8,7 +8,7 @@ namespace mnm::sandbox {
 
 // Installed one-event fixture with the retained graph and endpoint lookup.
 struct GreenhengePlannerInput {
-    reconstruction::combat::Cell goal;
+    reconstruction::combat::Cell goal, triggerLow, triggerHigh;
     unsigned speed = 0;
     float score = 0;
     int start = 0, target = 0;

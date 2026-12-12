@@ -45,53 +45,77 @@ def test(build, original, terrain, out, driver):
     binary = build / 'greenhenge-viewer-test'
     assets = original / 'working/game-nocd'
     checkpoint = out / 'regus.mnw'
+    delayed_checkpoint = out / 'regus-delayed.mnw'
+    legacy_checkpoint = out / 'regus-v1.mnw'
+    legacy_checkpoint.write_bytes(headless_checkpoint)
     rejected = out / 'invalid.mnw'
     rejected.write_bytes(b'truncated campaign checkpoint')
 
-    def run(mode, *args):
+    def run(mode, path=checkpoint, *args):
         return json.loads(subprocess.check_output(
-            [binary, mode, assets, terrain, checkpoint, *args], timeout=90, text=True))
+            [binary, mode, assets, terrain, path, *args], timeout=90, text=True))
 
-    # Closing the saving process and observing its exit precedes starting the loader.
+    # Each save arm exits before its corresponding loader opens a new window.
     saved = run('save')
-    checkpoint_bytes = checkpoint.read_bytes()
-    require(checkpoint_bytes == headless_checkpoint, 'Viewer Save differs from the headless campaign checkpoint')
-    loaded = run('load', rejected)
+    loaded = run('load', checkpoint, rejected)
     control = run('control')
+    delayed = run('delayed-save', delayed_checkpoint)
+    delayed_loaded = run('delayed-load', delayed_checkpoint, rejected)
+    legacy = run('legacy-load', legacy_checkpoint, rejected)
+
+    def tail(load):
+        frames = load['frames']
+        frames[0]['status'] = frames[0]['status'].removeprefix('Loaded · ')
+        require(load['invalid_save_rejected'] and load['moves_issued'] == 0 and load['regional_cost'] == -1,
+                'A fresh loader selected, issued a Move, or displaced its state after an invalid load')
+        return frames
+
+    frames, delayed_frames, legacy_frames = (tail(arm) for arm in (loaded, delayed_loaded, legacy))
     require(saved['installation'] == control['installation']
             and saved['pre_save_frames'] == control['pre_save_frames'],
-            'Two fresh planner runs did not select and move Regus identically')
-    require(saved['regional_cost'] == control['regional_cost'] == candidate['path_cost']
-            and saved['moves_issued'] == control['moves_issued'] == 1
-            and loaded['moves_issued'] == 0 and loaded['regional_cost'] == -1,
-            'Planner output or loaded Move count differs from the captured command')
-    frames = loaded['frames']
-    frames[0]['status'] = frames[0]['status'].removeprefix('Loaded · ')
-    require(frames[0] == saved['frames'][0], 'Fresh-window Load changed the saved pose')
+            'Two fresh trigger runs did not select and move Regus identically')
+    require(saved['activation_tick'] == loaded['activation_tick'] == legacy['activation_tick'] == install['tick']
+            and delayed['activation_tick'] == delayed_loaded['activation_tick'] == install['tick'] + 5,
+            'Checkpoint lost the native activation tick')
+    require(saved['regional_cost'] == control['regional_cost'] == delayed['regional_cost'] == candidate['path_cost']
+            and saved['moves_issued'] == control['moves_issued'] == delayed['moves_issued'] == 1,
+            'Original and delayed trigger arms did not select the same regional order')
+    require(frames[0] == saved['frames'][0] and delayed_frames[0] == delayed['frames'][0],
+            'Fresh-window Load changed a saved pose')
     require(frames == control['frames'], 'Loaded continuation diverges from uninterrupted viewer')
-    require(loaded['invalid_save_rejected'], 'Truncated save was not rejected safely')
-    require(len({state['pixels_sha256'] for state in frames}) > 10 and
-            saved['initial']['pixels_sha256'] != frames[0]['pixels_sha256'],
+    require([f['pixels_sha256'] for f in delayed_frames] == [f['pixels_sha256'] for f in frames],
+            'Delaying the trigger changed the resumed display sequence')
+    require(len({state['pixels_sha256'] for state in frames}) > 10,
             'The visible pose failed to move')
     require('direct rendering: Yes' in driver and 'Accelerated: yes' in driver and
             all('Apple M1' in arm['renderer'] and arm['renderer'] in driver
-                for arm in (saved, loaded, control)), 'Viewer and display must use the same Apple M1 renderer')
-    for frame, pose in zip(saved['pre_save_frames'][:-1] + frames,
-                           (p for p in poses if p['tick'] > install['tick']), strict=True):
-        x, y, z = (pose['actor_' + axis] for axis in 'xyz')
-        action = 'arrived at' if pose['tick'] == complete['tick'] else 'at'
-        require(frame['status'] == f"Tick {pose['tick']} · Regus {action} ({x}, {y}, {z})",
-                'Viewer tick or coarse cell differs from original trace')
+                for arm in (saved, loaded, control, delayed, delayed_loaded, legacy)),
+            'Viewer and display must use the same Apple M1 renderer')
+
+    def compare(frames, minimum, delay=0):
+        for frame, pose in zip(frames, (p for p in poses if p['tick'] >= minimum), strict=True):
+            x, y, z = (pose['actor_' + axis] for axis in 'xyz')
+            action = 'arrived at' if pose['tick'] == complete['tick'] else 'at'
+            require(frame['status'] == f"Tick {pose['tick']+delay} · Regus {action} ({x}, {y}, {z})",
+                    'Viewer tick or coarse cell differs from original trace')
+    compare(saved['pre_save_frames'][:-1] + frames, install['tick'] + 1)
+    compare(delayed['pre_save_frames'][:-1] + delayed_frames, install['tick'] + 1, 5)
+    compare(legacy_frames, 33)
     return dict(success=True, save_tick=33, arrival_tick=complete['tick'],
                 arrival_cell=[complete['actor_' + axis] for axis in 'xyz'],
                 completion_count=sum('arrived' in frame['status'] for frame in frames),
                 reissued_moves=loaded['moves_issued'], fresh_process=True, invalid_save_rejected=True,
-                planner=dict(install_tick=install['tick'], event=install['event'], actor=install['actor'],
-                             destination=[candidate[axis] for axis in 'xyz'], duration=candidate['duration'],
-                             regional_cost=saved['regional_cost'], original_moves=saved['moves_issued'],
-                             load_ran_planner=loaded['regional_cost'] >= 0, initial=saved['initial'],
-                             installation=saved['installation'], pre_save_frames=saved['pre_save_frames']),
-                checkpoint_sha256=sha256(checkpoint_bytes).hexdigest(),
+                trigger=dict(activation_tick=saved['activation_tick'], moves=saved['moves_issued'],
+                             region_cost=saved['regional_cost'], start=saved['initial'],
+                             outside=saved['outside'], activation=saved['installation'],
+                             reentry=saved['pre_save_frames'][:3]),
+                delayed=dict(activation_tick=delayed['activation_tick'], arrival_tick=complete['tick']+5,
+                             outside=delayed['outside'], frames=len(delayed_frames),
+                             moves=delayed['moves_issued'], reissued_moves=delayed_loaded['moves_issued'],
+                             checkpoint_sha256=sha256(delayed_checkpoint.read_bytes()).hexdigest()),
+                legacy=dict(checkpoint_sha256=sha256(headless_checkpoint).hexdigest(),
+                            frames=len(legacy_frames), reissued_moves=legacy['moves_issued']),
+                checkpoint_sha256=sha256(checkpoint.read_bytes()).hexdigest(),
                 identical_frames=len(frames), frames=frames, before_save=saved['frames'][0],
                 original_trace=dict(path=TRACE.relative_to(ROOT).as_posix(), sha256=sha256(trace).hexdigest()),
                 checkpoint=dict(path=CHECKPOINT.relative_to(ROOT).as_posix(),

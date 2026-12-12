@@ -212194,7 +212194,8 @@
         "research/runtime/campaign-kind5-regus-replay.md",
         "research/runtime/campaign-kind5-regus-world.md",
         "research/runtime/campaign-kind5-regus-save.md",
-        "research/runtime/campaign-kind5-regus-planner-viewer.md"
+        "research/runtime/campaign-kind5-regus-planner-viewer.md",
+        "research/runtime/campaign-kind5-regus-trigger-viewer.md"
       ],
       "evidence": [
         "AI.portable-campaign-interaction-native-20261202",
@@ -212207,7 +212208,9 @@
         "AI.native-campaign-regus-world-20261211",
         "AI.native-campaign-regus-save-20261211",
         "SCENE.native-campaign-regus-viewer-20261212",
-        "SCENE.native-campaign-regus-planner-viewer-20261212"
+        "SCENE.native-campaign-regus-planner-viewer-20261212",
+        "SCENE.native-campaign-regus-trigger-viewer-20261212",
+        "SCENE.native-campaign-regus-trigger-combined-20261212"
       ],
       "id": "AI.portable-campaign-interaction-task",
       "implementation": [
@@ -217119,7 +217122,8 @@
       },
       "documents": [
         "apps/scene-session/README.md",
-        "research/runtime/campaign-kind5-regus-planner-viewer.md"
+        "research/runtime/campaign-kind5-regus-planner-viewer.md",
+        "research/runtime/campaign-kind5-regus-trigger-viewer.md"
       ],
       "implementation": [
         "apps/scene-session/CMakeLists.txt",
@@ -217153,10 +217157,12 @@
         "tools/test-greenhenge-viewer.py"
       ],
       "evidence": [
-        "SCENE.native-campaign-regus-planner-viewer-20261212"
+        "SCENE.native-campaign-regus-planner-viewer-20261212",
+        "SCENE.native-campaign-regus-trigger-viewer-20261212",
+        "SCENE.native-campaign-regus-trigger-combined-20261212"
       ],
       "remaining_gaps": [
-        "The fixture supplies the event 8 trigger moment, actor and marker-to-region mapping.",
+        "The viewer checks native Cornelius overlap. The fixture still supplies the actor and captured regional endpoints.",
         "Whole campaign scheduling, arbitrary regional discovery, other scripted orders and live replacement remain open."
       ]
     },
@@ -217178,7 +217184,8 @@
       "documents": [
         "apps/scene-session/README.md",
         "research/runtime/campaign-kind5-regus-viewer.md",
-        "research/runtime/campaign-kind5-regus-planner-viewer.md"
+        "research/runtime/campaign-kind5-regus-planner-viewer.md",
+        "research/runtime/campaign-kind5-regus-trigger-viewer.md"
       ],
       "implementation": [
         "apps/scene-session/CMakeLists.txt",
@@ -217213,10 +217220,12 @@
       ],
       "evidence": [
         "SCENE.native-campaign-regus-viewer-20261212",
-        "SCENE.native-campaign-regus-planner-viewer-20261212"
+        "SCENE.native-campaign-regus-planner-viewer-20261212",
+        "SCENE.native-campaign-regus-trigger-viewer-20261212",
+        "SCENE.native-campaign-regus-trigger-combined-20261212"
       ],
       "remaining_gaps": [
-        "The kind 5 preview uses the event 8 trigger visit and the retained marker-to-region binding. See AI.native-greenhenge-planner-viewer.",
+        "The viewer previews Cornelius across the event 8 trigger edge and saves his committed lane position.",
         "One fixed installed Unicorn body record in view 3; original ANI and pixel timing, other events, whole campaign maps and PE32 handoff remain open."
       ]
     },
@@ -217238,7 +217247,8 @@
       "documents": [
         "research/runtime/campaign-kind5-regus-save.md",
         "research/formats/native-world-snapshot.md",
-        "research/runtime/campaign-kind5-regus-planner-viewer.md"
+        "research/runtime/campaign-kind5-regus-planner-viewer.md",
+        "research/runtime/campaign-kind5-regus-trigger-viewer.md"
       ],
       "implementation": [
         "apps/world-sandbox/campaign_location_save.cpp",
@@ -217260,10 +217270,12 @@
       "evidence": [
         "AI.native-campaign-regus-save-20261211",
         "SCENE.native-campaign-regus-viewer-20261212",
-        "SCENE.native-campaign-regus-planner-viewer-20261212"
+        "SCENE.native-campaign-regus-planner-viewer-20261212",
+        "SCENE.native-campaign-regus-trigger-viewer-20261212",
+        "SCENE.native-campaign-regus-trigger-combined-20261212"
       ],
       "remaining_gaps": [
-        "One active, no-delay one-shot coordinate command on a bounded native World.",
+        "One active no-delay coordinate command. The newer trigger payload adds the activation tick and dependent actor position.",
         "The Greenhenge viewer uses this continuation. Multiple events and original save formats remain open."
       ]
     },
@@ -217495,6 +217507,67 @@
         "reconstruction/creature-ai/orders.cpp",
         "reconstruction/creature-ai/transfer_commands_owned.cpp"
       ]
+    },
+    {
+      "id": "AI.native-greenhenge-location-trigger",
+      "title": "Greenhenge Cornelius named location trigger",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "confidence": "high_within_scope",
+      "original": [],
+      "scope": "Native Cornelius cell movement across the named event 8 CP1 Unicorn Trigger in the Greenhenge viewer, with the original unwrapped inclusive footprint overlap. Hold Regus outside, fire once on entry, reject repeats after re-entry, and cold-resume the existing route and activation clock with Cornelius back outside.",
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "preview",
+        "replacement": "none"
+      },
+      "documents": [
+        "apps/scene-session/README.md",
+        "research/runtime/campaign-kind5-regus-trigger-viewer.md"
+      ],
+      "implementation": [
+        "apps/scene-session/CMakeLists.txt",
+        "apps/scene-session/encounter_viewer.cpp",
+        "apps/scene-session/greenhenge_viewer.cpp",
+        "apps/scene-session/greenhenge_viewer.hpp",
+        "apps/world-sandbox/greenhenge_binding.hpp",
+        "apps/world-sandbox/greenhenge_session.cpp",
+        "apps/world-sandbox/greenhenge_session.hpp",
+        "tools/prepare-greenhenge-viewer.py",
+        "apps/world-sandbox/greenhenge_planner.cpp",
+        "apps/world-sandbox/greenhenge_planner.hpp",
+        "apps/world-sandbox/campaign_location_save.cpp",
+        "apps/world-sandbox/campaign_location_save.hpp"
+      ],
+      "validation_dependencies": [
+        "apps/scene-session/source_snapshot.cpp",
+        "apps/scene-session/session.cpp",
+        "apps/world-sandbox/frozen_navigation.cpp",
+        "game/simulation/movement.cpp",
+        "game/persistence/campaign.cpp",
+        "game/persistence/store_posix.cpp",
+        "tools/campaign_kind5_trace.py",
+        "tools/campaign_kind5_world.py",
+        "reconstruction/creature-ai/owner_campaign_interaction.cpp",
+        "renderer/scenes/scene_renderer.cpp",
+        "reconstruction/creature-ai/owner_campaign_general_queue.cpp",
+        "reconstruction/creature-ai/regional_navigation.cpp",
+        "game/simulation/world.cpp"
+      ],
+      "tests": [
+        "tests/greenhenge-viewer-test.cpp",
+        "tools/test-greenhenge-viewer.py"
+      ],
+      "evidence": [
+        "SCENE.native-campaign-regus-trigger-viewer-20261212",
+        "SCENE.native-campaign-regus-trigger-combined-20261212"
+      ],
+      "remaining_gaps": [
+        "One statically recovered unwrapped area and one four-cell walkable lane.",
+        "Full original trigger scheduler, other areas and script predicates, general wizard movement and live replacement remain open."
+      ]
     }
   ],
   "builds": [
@@ -217506,14 +217579,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-8056c26123d6ec830e714e56037f9d0cf869ca0edc842442802a62a01e1a3266.json",
-    "sha256": "8056c26123d6ec830e714e56037f9d0cf869ca0edc842442802a62a01e1a3266"
+    "path": "research/runtime/coverage/evidence-dependencies-db1a9b4dd5e5bb34e8aeb4faa4401f2ecf313c942dbe4ee878b95090daaf6836.json",
+    "sha256": "db1a9b4dd5e5bb34e8aeb4faa4401f2ecf313c942dbe4ee878b95090daaf6836"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-7411c5798f8f310b20c60663c7e79857a99f555a8372622f16be3375616f6923.json",
-    "sha256": "7411c5798f8f310b20c60663c7e79857a99f555a8372622f16be3375616f6923"
+    "path": "research/runtime/coverage/source-index-eb2d10b1f819659ac8fb0cb142b134915b887eeed19556b16e54bb27ace0dc42.json",
+    "sha256": "eb2d10b1f819659ac8fb0cb142b134915b887eeed19556b16e54bb27ace0dc42"
   },
   "dispatch_tables": [
     {
@@ -518346,6 +518419,196 @@
       ],
       "sources_pointer": "/sources",
       "claims_pointer": "/claims"
+    },
+    {
+      "id": "SCENE.native-campaign-regus-trigger-viewer-20261212",
+      "kind": "native_integration",
+      "scope": "Native Cornelius cell movement across the named event 8 CP1 Unicorn Trigger in the Greenhenge viewer, with the original unwrapped inclusive footprint overlap. Hold Regus outside, fire once on entry, reject repeats after re-entry, and cold-resume the existing route and activation clock with Cornelius back outside.",
+      "record": "research/runtime/native-campaign-regus-trigger-viewer-20261212.json",
+      "sha256": "eb99254e1c0b1d1474a37daa7e1cf5028bab01338607ef8d9c8ea11578d0891b",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": false
+        },
+        {
+          "pointer": "/trigger/activation_tick",
+          "equals": 2
+        },
+        {
+          "pointer": "/trigger/moves",
+          "equals": 1
+        },
+        {
+          "pointer": "/trigger/region_cost",
+          "equals": 172
+        },
+        {
+          "pointer": "/save_tick",
+          "equals": 33
+        },
+        {
+          "pointer": "/arrival_tick",
+          "equals": 74
+        },
+        {
+          "pointer": "/arrival_cell",
+          "equals": [
+            23,
+            29,
+            6
+          ]
+        },
+        {
+          "pointer": "/identical_frames",
+          "equals": 42
+        },
+        {
+          "pointer": "/completion_count",
+          "equals": 1
+        },
+        {
+          "pointer": "/reissued_moves",
+          "equals": 0
+        },
+        {
+          "pointer": "/delayed/activation_tick",
+          "equals": 7
+        },
+        {
+          "pointer": "/delayed/arrival_tick",
+          "equals": 79
+        },
+        {
+          "pointer": "/delayed/frames",
+          "equals": 42
+        },
+        {
+          "pointer": "/delayed/reissued_moves",
+          "equals": 0
+        },
+        {
+          "pointer": "/legacy/frames",
+          "equals": 42
+        },
+        {
+          "pointer": "/legacy/reissued_moves",
+          "equals": 0
+        },
+        {
+          "pointer": "/headless_legacy/matching_frames",
+          "equals": 45
+        },
+        {
+          "pointer": "/invalid_save_rejected",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "SCENE.native-campaign-regus-trigger-combined-20261212",
+      "kind": "native_integration",
+      "scope": "Native Cornelius cell movement across the named event 8 CP1 Unicorn Trigger in the Greenhenge viewer, with the original unwrapped inclusive footprint overlap. Hold Regus outside, fire once on entry, reject repeats after re-entry, and cold-resume the existing route and activation clock with Cornelius back outside.",
+      "record": "research/runtime/native-campaign-regus-trigger-combined-20261212.json",
+      "sha256": "2e0d8f4d46df562c6dd017f81093e4ff119e83185eeb7541ead80174c6a7c738",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": false
+        },
+        {
+          "pointer": "/trigger/activation_tick",
+          "equals": 2
+        },
+        {
+          "pointer": "/trigger/moves",
+          "equals": 1
+        },
+        {
+          "pointer": "/trigger/region_cost",
+          "equals": 172
+        },
+        {
+          "pointer": "/save_tick",
+          "equals": 33
+        },
+        {
+          "pointer": "/arrival_tick",
+          "equals": 74
+        },
+        {
+          "pointer": "/arrival_cell",
+          "equals": [
+            23,
+            29,
+            6
+          ]
+        },
+        {
+          "pointer": "/identical_frames",
+          "equals": 42
+        },
+        {
+          "pointer": "/completion_count",
+          "equals": 1
+        },
+        {
+          "pointer": "/reissued_moves",
+          "equals": 0
+        },
+        {
+          "pointer": "/delayed/activation_tick",
+          "equals": 7
+        },
+        {
+          "pointer": "/delayed/arrival_tick",
+          "equals": 79
+        },
+        {
+          "pointer": "/delayed/frames",
+          "equals": 42
+        },
+        {
+          "pointer": "/delayed/reissued_moves",
+          "equals": 0
+        },
+        {
+          "pointer": "/legacy/frames",
+          "equals": 42
+        },
+        {
+          "pointer": "/legacy/reissued_moves",
+          "equals": 0
+        },
+        {
+          "pointer": "/headless_legacy/matching_frames",
+          "equals": 45
+        },
+        {
+          "pointer": "/invalid_save_rejected",
+          "equals": true
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -553124,7 +553387,9 @@
         "NP.campaign-location-continuation"
       ],
       "evidence": [
-        "SCENE.native-campaign-regus-planner-viewer-20261212"
+        "SCENE.native-campaign-regus-planner-viewer-20261212",
+        "SCENE.native-campaign-regus-trigger-viewer-20261212",
+        "SCENE.native-campaign-regus-trigger-combined-20261212"
       ],
       "tests": [
         "tests/greenhenge-viewer-test.cpp",
@@ -553142,7 +553407,9 @@
       ],
       "evidence": [
         "SCENE.native-campaign-regus-viewer-20261212",
-        "SCENE.native-campaign-regus-planner-viewer-20261212"
+        "SCENE.native-campaign-regus-planner-viewer-20261212",
+        "SCENE.native-campaign-regus-trigger-viewer-20261212",
+        "SCENE.native-campaign-regus-trigger-combined-20261212"
       ],
       "tests": [
         "tests/greenhenge-viewer-test.cpp",
@@ -553253,6 +553520,26 @@
       ],
       "evidence": [
         "SCENE.installed-crocodile-overlap-attack-20261212"
+      ]
+    },
+    {
+      "id": "SCENE.greenhenge-cornelius-regus-trigger-checkpoint",
+      "level": "preview",
+      "scope": "Native Cornelius cell movement across the named event 8 CP1 Unicorn Trigger in the Greenhenge viewer, with the original unwrapped inclusive footprint overlap. Hold Regus outside, fire once on entry, reject repeats after re-entry, and cold-resume the existing route and activation clock with Cornelius back outside.",
+      "behaviors": [
+        "AI.native-greenhenge-location-trigger",
+        "AI.native-greenhenge-planner-viewer",
+        "NR.native-greenhenge-location-viewer",
+        "NP.campaign-location-continuation",
+        "AI.portable-campaign-interaction-task"
+      ],
+      "evidence": [
+        "SCENE.native-campaign-regus-trigger-viewer-20261212",
+        "SCENE.native-campaign-regus-trigger-combined-20261212"
+      ],
+      "tests": [
+        "tests/greenhenge-viewer-test.cpp",
+        "tools/test-greenhenge-viewer.py"
       ]
     }
   ],
