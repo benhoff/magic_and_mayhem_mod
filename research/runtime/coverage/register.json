@@ -212189,11 +212189,14 @@
       "confidence": "provisional",
       "documents": [
         "research/runtime/portable-campaign-task-methods.md",
-        "research/runtime/coverage-ledger.md"
+        "research/runtime/coverage-ledger.md",
+        "research/runtime/campaign-kind5-location-replay.md"
       ],
       "evidence": [
         "AI.portable-campaign-interaction-native-20261202",
-        "AI.portable-campaign-interaction-original-20261202"
+        "AI.portable-campaign-interaction-original-20261202",
+        "AI.original-campaign-kind5-20261211",
+        "AI.native-campaign-kind5-20261211"
       ],
       "id": "AI.portable-campaign-interaction-task",
       "implementation": [
@@ -212205,7 +212208,8 @@
       "original": [],
       "remaining_gaps": [
         "The combined pointer report pins exact No-CD function ranges. The current whole-image inventory is locally unavailable for formal links.",
-        "Whole original candidate search, live World routing and effects, timed budgeting and wider original execution parity remain open."
+        "Whole original candidate search, live World routing and effects, timed budgeting and wider original execution parity remain open.",
+        "The first shipped LOCATION command comparison covers an actor already at its goal and a harness checkpoint. General map/script import, movement to a new cell and live replacement are open."
       ],
       "scope": "Portable kind 5 fresh evaluator 0x422fc0, prepare 0x4408e0, candidate 0x440960, save 0x4415e0, lifetime 0x441600, execution 0x441770, expiry 0x442040 and shared interaction completion 0x564d60. Recover actor binding, reverse region probe, saved actor source, delays, item admission and completion or repeat decisions.",
       "status": {
@@ -212219,7 +212223,9 @@
       "tests": [
         "tests/owner-campaign-interaction-test.cpp",
         "tests/owner-campaign-tasks-original-test.c",
-        "tools/test-owner-campaign-tasks.py"
+        "tools/test-owner-campaign-tasks.py",
+        "tests/owner-campaign-interaction-replay.cpp",
+        "tools/test-kind5-campaign-replay.py"
       ],
       "title": "Portable kind 5 interaction task",
       "validation_dependencies": [
@@ -212228,7 +212234,10 @@
         "reconstruction/creature-ai/owner_campaign_numeric.hpp",
         "reconstruction/creature-ai/regional_navigation.hpp",
         "tests/rts-controls-freestanding32.h",
-        "tools/original_x86.py"
+        "tools/original_x86.py",
+        "runtime/campaign-interaction/observe.c",
+        "tools/prepare-kind5-campaign-observer.py",
+        "tools/campaign_kind5_trace.py"
       ]
     },
     {
@@ -216926,14 +216935,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-48e076deecb715c88ec33094fec67bc79d4f98c545538807bba2f3d043641525.json",
-    "sha256": "48e076deecb715c88ec33094fec67bc79d4f98c545538807bba2f3d043641525"
+    "path": "research/runtime/coverage/evidence-dependencies-14fc3edc3c0eef7658c747b609a2f4382a7e87931263eb5c3191b1fdcd81cd74.json",
+    "sha256": "14fc3edc3c0eef7658c747b609a2f4382a7e87931263eb5c3191b1fdcd81cd74"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-34724bf3f493812b2b09a5f5c7c44b5c809514b17b72e18fdff2c58f1b7d5f85.json",
-    "sha256": "34724bf3f493812b2b09a5f5c7c44b5c809514b17b72e18fdff2c58f1b7d5f85"
+    "path": "research/runtime/coverage/source-index-a67517e833cde8abe39d2de56b4c63af07d9306fd7cf42da93035b661d53a2ab.json",
+    "sha256": "a67517e833cde8abe39d2de56b4c63af07d9306fd7cf42da93035b661d53a2ab"
   },
   "dispatch_tables": [
     {
@@ -516692,6 +516701,142 @@
       "scope": "One offline queue comparison on private Apple M1. Saved geometry plus retained same-World edits and entity state. Two synthetic light fields yield identical queue observations. No pixel comparison against the game.",
       "sha256": "f578c449ed326bb7304dc6ebf971e4dfe58e5fc8ace825c2237c729adcf14fd4",
       "sources_pointer": "/sources"
+    },
+    {
+      "id": "AI.original-campaign-kind5-20261211",
+      "kind": "live_observation",
+      "scope": "Observe the shipped Camulos LOCATION command in Forest of Pain on Apprentice. Capture its original resolved coordinates, actor slot, published cost and duration, installation and repeat rearming at World tick 501.",
+      "record": "research/runtime/original-campaign-kind5-20261211.json",
+      "sha256": "9135bc9b9ea9c7d5d8d3526fb3cabafc16340ccd0c2515d5a9ecc1f5fd05abf5",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/goal/tick",
+          "equals": 501
+        },
+        {
+          "pointer": "/candidate/actor",
+          "equals": 3
+        },
+        {
+          "pointer": "/candidate/x",
+          "equals": 43
+        },
+        {
+          "pointer": "/candidate/y",
+          "equals": 27
+        },
+        {
+          "pointer": "/candidate/z",
+          "equals": 5
+        },
+        {
+          "pointer": "/candidate/path_cost",
+          "equals": 0
+        },
+        {
+          "pointer": "/candidate/duration",
+          "equals": 75
+        },
+        {
+          "pointer": "/installation/state",
+          "equals": 1
+        },
+        {
+          "pointer": "/completion/state",
+          "equals": 0
+        },
+        {
+          "pointer": "/completion/repeats",
+          "equals": 4294967295
+        },
+        {
+          "pointer": "/completion/remaining_post",
+          "equals": 100
+        },
+        {
+          "pointer": "/original_sha256",
+          "equals": "40209ca76705b5db04ea1974543bdec1739c68acdebdbefe2537ed025b8b7168"
+        }
+      ]
+    },
+    {
+      "id": "AI.native-campaign-kind5-20261211",
+      "kind": "native_integration",
+      "scope": "Replay the observed same-cell Camulos LOCATION command through the portable general queue and regional search. Force the count-stage yield and compare cold checkpoint resume, then match the original recipient, target, candidate duration and rearmed event state.",
+      "record": "research/runtime/native-campaign-kind5-20261211.json",
+      "sha256": "08f787d5918cbfeb8fb8444088ca7b717004174cf7ad79d95bc06879dbb15c08",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/goal/tick",
+          "equals": 501
+        },
+        {
+          "pointer": "/candidate/actor",
+          "equals": 3
+        },
+        {
+          "pointer": "/candidate/x",
+          "equals": 43
+        },
+        {
+          "pointer": "/candidate/y",
+          "equals": 27
+        },
+        {
+          "pointer": "/candidate/z",
+          "equals": 5
+        },
+        {
+          "pointer": "/candidate/path_cost",
+          "equals": 0
+        },
+        {
+          "pointer": "/candidate/duration",
+          "equals": 75
+        },
+        {
+          "pointer": "/installation/state",
+          "equals": 1
+        },
+        {
+          "pointer": "/completion/state",
+          "equals": 0
+        },
+        {
+          "pointer": "/completion/repeats",
+          "equals": 4294967295
+        },
+        {
+          "pointer": "/completion/remaining_post",
+          "equals": 100
+        },
+        {
+          "pointer": "/resume_matches",
+          "equals": true
+        },
+        {
+          "pointer": "/resumed",
+          "equals": "14 3 43 27 5 75 0 -1 100"
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -551315,6 +551460,36 @@
       "scope": "Rebuild the candidate queue for a retained Forest World using decoded checkpoint geometry, captured terrain edits and entity snapshots with two synthetic light fields. Compare placement, depth and order against the retained queue. The live light plane and reference pixels are outside the replay.",
       "tests": [
         "tests/live-scene-world-test.cpp"
+      ]
+    },
+    {
+      "id": "ai.original-campaign-kind5-20261211",
+      "level": "live_observation",
+      "scope": "Observe the shipped Camulos LOCATION command in Forest of Pain on Apprentice. Capture its original resolved coordinates, actor slot, published cost and duration, installation and repeat rearming at World tick 501.",
+      "behaviors": [
+        "AI.portable-campaign-interaction-task"
+      ],
+      "evidence": [
+        "AI.original-campaign-kind5-20261211"
+      ],
+      "tests": [
+        "tools/prepare-kind5-campaign-observer.py",
+        "tools/test-kind5-campaign-replay.py"
+      ]
+    },
+    {
+      "id": "ai.native-campaign-kind5-20261211",
+      "level": "headless",
+      "scope": "Replay the observed same-cell Camulos LOCATION command through the portable general queue and regional search. Force the count-stage yield and compare cold checkpoint resume, then match the original recipient, target, candidate duration and rearmed event state.",
+      "behaviors": [
+        "AI.portable-campaign-interaction-task"
+      ],
+      "evidence": [
+        "AI.native-campaign-kind5-20261211"
+      ],
+      "tests": [
+        "tests/owner-campaign-interaction-replay.cpp",
+        "tools/test-kind5-campaign-replay.py"
       ]
     }
   ],

@@ -40734,3 +40734,15 @@ remain open.
 
 [Replay and native controls](forest-queue-membership-20261211.json) ·
 [Harness and bounded observations](forest-queue-membership-20261211-inputs.bin)
+
+### Forest of Pain kind 5 location replay, 2026-12-11
+
+The Apprentice campaign's shipped Camulos command selected actor slot 3
+at World tick 501 and installed a kind 5 interaction at (43, 27, 5).
+The actor already occupied the cell. Original completion returned the
+repeatable record to idle, retained repeats -1, and rearmed its post-delay
+to 100. The portable queue matched the actor, destination, duration and
+rearmed event state. A paused count probe produced the same result after
+restoring the test checkpoint in a new process.
+
+[Scope and reproduction](campaign-kind5-location-replay.md)
