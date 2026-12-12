@@ -41523,3 +41523,18 @@ descriptors and 480,000 tick-60 pixels matched. The source and test inputs
 from the fresh live shadow run are byte-identical in the final candidate.
 
 [Final integration checks](forest-raster-parity-final-20261212.json)
+
+
+
+## Greenhenge regional graph startup finalization, 2026-12-12
+
+`AI.greenhenge-regional-startup-finalizer` records the graph-producing
+stages of the No-CD `0x53f710` branch. The portable path reads the
+installed NOD, MAP and MPS assets and uses retained tick-zero terrain
+and recorded section placement. It appends the two authored points,
+sorts and remaps connections, relocates 33 seed nodes in place, and
+reconnects section boundaries. The output matches all 177,840 bytes of
+the retained finalized graph. Native Regus lookup and search match
+62 → 89 → 115 at cost 172. General placement selection, the per-point
+lookup cache and viewer switching remain open.
+[Contract and reproduction](campaign-kind5-greenhenge-regional-startup.md)

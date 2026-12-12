@@ -218582,6 +218582,118 @@
         "renderer/scenes/scene_renderer.cpp",
         "runtime/terrain-handoff/world_terrain_assets.h"
       ]
+    },
+    {
+      "id": "AI.greenhenge-regional-startup-finalizer",
+      "title": "Greenhenge regional startup finalizer",
+      "subsystem": "creature-ai",
+      "kind": "native_policy",
+      "confidence": "high_within_scope",
+      "original": [],
+      "scope": "Portable active graph projection for the graph-producing stages of No-CD 53f710 in the retained Greenhenge layout. Append authored points, reindex destinations, relocate centers in place and update selected section connections from installed assets and captured startup terrain.",
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "headless",
+        "replacement": "none"
+      },
+      "documents": [
+        "research/runtime/campaign-kind5-greenhenge-regional-startup.md",
+        "research/runtime/regional-graph-maintenance.md",
+        "research/runtime/campaign-kind5-greenhenge-nod-seed.md"
+      ],
+      "implementation": [
+        "reconstruction/creature-ai/regional_startup_graph.cpp",
+        "reconstruction/creature-ai/regional_startup_graph.hpp",
+        "tools/greenhenge-regional-startup/CMakeLists.txt",
+        "tools/greenhenge-regional-startup/main.cpp"
+      ],
+      "tests": [
+        "tools/compare-greenhenge-regional-startup.py"
+      ],
+      "validation_dependencies": [
+        "apps/command-session/CMakeLists.txt",
+        "apps/command-session/native_geometry.cpp",
+        "apps/command-session/native_geometry.hpp",
+        "apps/command-session/native_regional_graph.cpp",
+        "apps/command-session/native_regional_graph.hpp",
+        "apps/command-session/native_state.hpp",
+        "assets/CMakeLists.txt",
+        "assets/asset_file.cpp",
+        "assets/asset_file.hpp",
+        "assets/config_loader.cpp",
+        "assets/creature_movement.cpp",
+        "assets/creature_movement.hpp",
+        "assets/map.cpp",
+        "assets/map.hpp",
+        "assets/mps.cpp",
+        "assets/mps.hpp",
+        "assets/nod.cpp",
+        "assets/nod.hpp",
+        "assets/packed_container.cpp",
+        "assets/path_resolver.cpp",
+        "assets/path_resolver.hpp",
+        "assets/persistence.hpp",
+        "assets/persistence_internal.hpp",
+        "reconstruction/combat/ai.hpp",
+        "reconstruction/combat/autonomy.hpp",
+        "reconstruction/combat/control.hpp",
+        "reconstruction/creature-ai/action_callbacks.hpp",
+        "reconstruction/creature-ai/actor_route_request.hpp",
+        "reconstruction/creature-ai/actor_routing.hpp",
+        "reconstruction/creature-ai/death_behavior.hpp",
+        "reconstruction/creature-ai/execution.hpp",
+        "reconstruction/creature-ai/full_motion_action.hpp",
+        "reconstruction/creature-ai/full_segment_setup.hpp",
+        "reconstruction/creature-ai/maintenance.hpp",
+        "reconstruction/creature-ai/movement_behavior.hpp",
+        "reconstruction/creature-ai/regional_graph.cpp",
+        "reconstruction/creature-ai/regional_graph.hpp",
+        "reconstruction/creature-ai/regional_maintenance.cpp",
+        "reconstruction/creature-ai/regional_maintenance.hpp",
+        "reconstruction/creature-ai/regional_navigation.cpp",
+        "reconstruction/creature-ai/regional_navigation.hpp",
+        "reconstruction/creature-ai/regional_seed_graph.cpp",
+        "reconstruction/creature-ai/regional_seed_graph.hpp",
+        "reconstruction/creature-ai/segment_completion.hpp",
+        "reconstruction/motion/creature_profile.cpp",
+        "reconstruction/motion/creature_profile.hpp",
+        "reconstruction/pathfinding/route_boundary.cpp",
+        "reconstruction/pathfinding/route_cell_support.cpp",
+        "reconstruction/pathfinding/route_cell_validity.cpp",
+        "reconstruction/pathfinding/route_clearance.cpp",
+        "reconstruction/pathfinding/route_creature_acceptance.hpp",
+        "reconstruction/pathfinding/route_line.cpp",
+        "reconstruction/pathfinding/route_movement.cpp",
+        "reconstruction/pathfinding/route_neighbors.cpp",
+        "reconstruction/pathfinding/route_neighbors.hpp",
+        "reconstruction/pathfinding/route_record_query.cpp",
+        "reconstruction/pathfinding/route_request.hpp",
+        "reconstruction/pathfinding/route_search.cpp",
+        "reconstruction/pathfinding/route_search.hpp",
+        "reconstruction/pathfinding/route_validity.cpp",
+        "reconstruction/pathfinding/route_world.cpp",
+        "tools/campaign_kind5_trace.py",
+        "tools/campaign_kind5_world.py",
+        "tools/compare-greenhenge-nod-seed.py",
+        "tools/compare-greenhenge-regional-graph.py",
+        "tools/compare-greenhenge-startup.py",
+        "tools/decode-cfg.py",
+        "tools/greenhenge-nod-seed/CMakeLists.txt",
+        "tools/greenhenge-nod-seed/main.cpp",
+        "tools/greenhenge-regional-graph/CMakeLists.txt",
+        "tools/greenhenge-regional-graph/main.cpp",
+        "tools/original-manifest.sh",
+        "tools/prepare-greenhenge-viewer.py"
+      ],
+      "evidence": [
+        "AI.greenhenge-regional-startup-native-20261212"
+      ],
+      "remaining_gaps": [
+        "Original map-point lookup cache writes and nonempty startup queue are outside the recorded comparison.",
+        "The captured Greenhenge layout and terrain are explicit inputs. Viewer adoption remains open."
+      ]
     }
   ],
   "builds": [
@@ -218593,14 +218705,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-c62a2481c26f98007b39c8d93e299ff63c98e3c65a12bc35dd894dcdd670f894.json",
-    "sha256": "c62a2481c26f98007b39c8d93e299ff63c98e3c65a12bc35dd894dcdd670f894"
+    "path": "research/runtime/coverage/evidence-dependencies-1876b2c9c7f23e8d94f59ed935f875fc6ab262f44d3245c86d5d8ac8f3c900bf.json",
+    "sha256": "1876b2c9c7f23e8d94f59ed935f875fc6ab262f44d3245c86d5d8ac8f3c900bf"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-f6e7a63a27b87ac97801c93cee2aafde47696e3b60b1c69c054cf94f7e32832e.json",
-    "sha256": "f6e7a63a27b87ac97801c93cee2aafde47696e3b60b1c69c054cf94f7e32832e"
+    "path": "research/runtime/coverage/source-index-7a072e395be8c7ff7663d5459197f0564e10f7957c1378ce436099b44566d1a8.json",
+    "sha256": "7a072e395be8c7ff7663d5459197f0564e10f7957c1378ce436099b44566d1a8"
   },
   "dispatch_tables": [
     {
@@ -520878,6 +520990,107 @@
       "scope": "Fresh retained Forest replay and focused test on the final integration tree. The earlier original-game shadow result has identical Forest source and test inputs.",
       "sha256": "aeeb5e0f8ed0c6846be936ac09fad05c60bbf44431665fb81771b6a5962991bf",
       "sources_pointer": "/sources"
+    },
+    {
+      "id": "AI.greenhenge-regional-startup-native-20261212",
+      "kind": "native_integration",
+      "scope": "Assemble the captured seven-section NOD seed, select the two authored MPS power points, finalize using the retained No-CD startup grid, compare all active graph fields with the post-branch and first-plan records, and run native Regus lookup and search.",
+      "record": "research/runtime/greenhenge-regional-startup-headless-20261212.json",
+      "sha256": "84cf11c22a55db2660eb379ae74d26210667af86b7f6d9c5d0bf09ce2735665f",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/seed_matches",
+          "equals": true
+        },
+        {
+          "pointer": "/exact_finalized_bytes",
+          "equals": true
+        },
+        {
+          "pointer": "/finalized_equals_first_plan",
+          "equals": true
+        },
+        {
+          "pointer": "/active_bytes",
+          "equals": 177840
+        },
+        {
+          "pointer": "/regions",
+          "equals": 342
+        },
+        {
+          "pointer": "/connections",
+          "equals": 3542
+        },
+        {
+          "pointer": "/seed_regions",
+          "equals": 340
+        },
+        {
+          "pointer": "/seed_connections",
+          "equals": 2892
+        },
+        {
+          "pointer": "/relocated_seed_positions",
+          "equals": 33
+        },
+        {
+          "pointer": "/power_points",
+          "equals": [
+            [
+              18,
+              16,
+              10
+            ],
+            [
+              20,
+              59,
+              3
+            ]
+          ]
+        },
+        {
+          "pointer": "/refuses_insufficient_capacity",
+          "equals": true
+        },
+        {
+          "pointer": "/finalized_sha256",
+          "equals": "b705daa090d3445b27850cedb1de78a8d264d37446263ae6ff611ea9a6870a97"
+        },
+        {
+          "pointer": "/seed_sha256",
+          "equals": "65d32b12697c8fd3167612a66dd0b4026f6788a4929c7c0151c90074d710ca7e"
+        },
+        {
+          "pointer": "/route",
+          "equals": {
+            "start": 62,
+            "target": 115,
+            "cost": 172,
+            "path": [
+              62,
+              89,
+              115
+            ],
+            "first_edge": 84,
+            "second_edge": 88
+          }
+        },
+        {
+          "pointer": "/repeat_identical",
+          "equals": true
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -556084,6 +556297,20 @@
       "scope": "Retained Forest World 9 Apple M1 A/B with the original pre-return queue. Isolate the 16-table effect setting and underwater terrain palette against the original raster sequence and verify queue rows at ticks 53\u201360.",
       "tests": [
         "tests/live-scene-world-test.cpp"
+      ]
+    },
+    {
+      "id": "AI.greenhenge-regional-startup-retained-campaign",
+      "scope": "Assemble the captured seven-section NOD seed, select the two authored MPS power points, finalize using the retained No-CD startup grid, compare all active graph fields with the post-branch and first-plan records, and run native Regus lookup and search.",
+      "level": "headless",
+      "behaviors": [
+        "AI.greenhenge-regional-startup-finalizer"
+      ],
+      "tests": [
+        "tools/compare-greenhenge-regional-startup.py"
+      ],
+      "evidence": [
+        "AI.greenhenge-regional-startup-native-20261212"
       ]
     }
   ],
