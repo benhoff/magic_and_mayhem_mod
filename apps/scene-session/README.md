@@ -1061,6 +1061,12 @@ generation 1). The picker follows both pixels when the paused camera pans.
 The regression reopens the overlap checkpoint in a fresh process and
 compares picks and pixels at the default camera and after the same pan.
 
+With the front Crocodile selected at tick 25, right-clicking the shared
+opaque pixel refuses the self-attack. Right-clicking through the
+transparent patch orders an Attack on the rear Crocodile. The paused
+save retains the target handle. A live Step and cold resume match at
+tick 26 and at the first hit on tick 48.
+
 ## Native Greenhenge campaign checkpoint
 
 The viewer opens the captured Greenhenge crop paused before kind 5 planner

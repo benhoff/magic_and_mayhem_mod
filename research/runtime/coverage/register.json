@@ -217052,7 +217052,8 @@
         "SCENE.installed-crocodile-target-attack-20261212",
         "SCENE.installed-crocodile-attack-cleanup-20261212",
         "SCENE.installed-crocodile-attack-cleanup-combined-20261212",
-        "SCENE.installed-crocodile-overlap-20261212"
+        "SCENE.installed-crocodile-overlap-20261212",
+        "SCENE.installed-crocodile-overlap-attack-20261212"
       ],
       "id": "NR.native-encounter-scene",
       "implementation": [
@@ -217278,7 +217279,8 @@
         "SCENE.installed-crocodile-target-attack-20261212",
         "SCENE.installed-crocodile-attack-cleanup-20261212",
         "SCENE.installed-crocodile-attack-cleanup-combined-20261212",
-        "SCENE.installed-crocodile-overlap-20261212"
+        "SCENE.installed-crocodile-overlap-20261212",
+        "SCENE.installed-crocodile-overlap-attack-20261212"
       ],
       "id": "NR.native-encounter-ground-move",
       "implementation": [
@@ -217325,7 +217327,8 @@
         "SCENE.installed-crocodile-target-attack-20261212",
         "SCENE.installed-crocodile-attack-cleanup-20261212",
         "SCENE.installed-crocodile-attack-cleanup-combined-20261212",
-        "SCENE.installed-crocodile-overlap-20261212"
+        "SCENE.installed-crocodile-overlap-20261212",
+        "SCENE.installed-crocodile-overlap-attack-20261212"
       ],
       "id": "NR.native-encounter-target-attack",
       "implementation": [
@@ -217370,7 +217373,8 @@
       "evidence": [
         "SCENE.installed-crocodile-attack-cleanup-20261212",
         "SCENE.installed-crocodile-attack-cleanup-combined-20261212",
-        "SCENE.installed-crocodile-overlap-20261212"
+        "SCENE.installed-crocodile-overlap-20261212",
+        "SCENE.installed-crocodile-overlap-attack-20261212"
       ],
       "id": "NR.native-encounter-attack-cleanup",
       "implementation": [
@@ -217413,7 +217417,8 @@
         "research/runtime/coverage-ledger.md"
       ],
       "evidence": [
-        "SCENE.installed-crocodile-overlap-20261212"
+        "SCENE.installed-crocodile-overlap-20261212",
+        "SCENE.installed-crocodile-overlap-attack-20261212"
       ],
       "id": "NR.native-encounter-overlap-picking",
       "implementation": [
@@ -217447,6 +217452,49 @@
         "reconstruction/rendering/terrain_traversal.cpp",
         "renderer/sprites/sprite.cpp"
       ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "apps/scene-session/README.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "evidence": [
+        "SCENE.installed-crocodile-overlap-attack-20261212"
+      ],
+      "id": "NR.native-encounter-overlap-attack",
+      "implementation": [
+        "apps/scene-session/encounter_scene.cpp",
+        "apps/scene-session/encounter_viewer.cpp",
+        "apps/scene-session/session.cpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "Original-game overlap dispatch and combat equivalence remain unverified.",
+        "Other sprite composites, views and order types remain outside this scope."
+      ],
+      "scope": "At tick 25 of the ordered seed-17 two-Crocodile Celtic Plains encounter, select the front actor and right-click the shared opaque pixel and the transparent patch in view zero. Check refusal of the opaque self-attack, binding of the rear World handle through transparency, the paused save, and exact live and cold replay through the first committed step and first hit.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "native_rendering",
+      "tests": [
+        "tests/encounter-scene-test.cpp",
+        "tests/test-encounter-scene.py"
+      ],
+      "title": "Native Crocodile Attack through the displayed sprite overlap",
+      "validation_dependencies": [
+        "apps/command-session/runtime.cpp",
+        "apps/native-encounter/combat.cpp",
+        "game/simulation/creature_rules_session.cpp",
+        "reconstruction/creature-ai/orders.cpp",
+        "reconstruction/creature-ai/transfer_commands_owned.cpp"
+      ]
     }
   ],
   "builds": [
@@ -217458,14 +217506,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-4fa0656ee2d9899ae5b966cc892de7312d86dea00ee598cc18b6f28c5267e0c5.json",
-    "sha256": "4fa0656ee2d9899ae5b966cc892de7312d86dea00ee598cc18b6f28c5267e0c5"
+    "path": "research/runtime/coverage/evidence-dependencies-8056c26123d6ec830e714e56037f9d0cf869ca0edc842442802a62a01e1a3266.json",
+    "sha256": "8056c26123d6ec830e714e56037f9d0cf869ca0edc842442802a62a01e1a3266"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-fbf18da4d1f6762d1ad838f1c3ff2980966f04e0f367ca40049d529e18ac2514.json",
-    "sha256": "fbf18da4d1f6762d1ad838f1c3ff2980966f04e0f367ca40049d529e18ac2514"
+    "path": "research/runtime/coverage/source-index-7411c5798f8f310b20c60663c7e79857a99f555a8372622f16be3375616f6923.json",
+    "sha256": "7411c5798f8f310b20c60663c7e79857a99f555a8372622f16be3375616f6923"
   },
   "dispatch_tables": [
     {
@@ -518245,6 +518293,59 @@
       ],
       "sources_pointer": "/sources",
       "claims_pointer": "/claims"
+    },
+    {
+      "id": "SCENE.installed-crocodile-overlap-attack-20261212",
+      "kind": "native_integration",
+      "scope": "At tick 25 of the ordered seed-17 two-Crocodile Celtic Plains encounter, select the front actor and right-click the shared opaque pixel and the transparent patch in view zero. Check refusal of the opaque self-attack, binding of the rear World handle through transparency, the paused save, and exact live and cold replay through the first committed step and first hit.",
+      "record": "research/runtime/encounter-overlap-attack-20261212.json",
+      "sha256": "0308382f1434c2ad6737525d0be11cecf7e7da875ffdc9900b603d43cbc003d9",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/scene/overlap_attack/cold_resume_identical",
+          "equals": true
+        },
+        {
+          "pointer": "/scene/overlap_attack/pending_tick",
+          "equals": 25
+        },
+        {
+          "pointer": "/scene/overlap_attack/step_tick",
+          "equals": 26
+        },
+        {
+          "pointer": "/scene/overlap_attack/hit_tick",
+          "equals": 48
+        },
+        {
+          "pointer": "/scene/overlap_attack/attacker",
+          "equals": [
+            1,
+            1
+          ]
+        },
+        {
+          "pointer": "/scene/overlap_attack/target",
+          "equals": [
+            0,
+            1
+          ]
+        },
+        {
+          "pointer": "/widget/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": false
+        }
+      ],
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims"
     }
   ],
   "evidence_applicability": [
@@ -552970,7 +553071,8 @@
         "SCENE.installed-crocodile-target-attack-20261212",
         "SCENE.installed-crocodile-attack-cleanup-20261212",
         "SCENE.installed-crocodile-attack-cleanup-combined-20261212",
-        "SCENE.installed-crocodile-overlap-20261212"
+        "SCENE.installed-crocodile-overlap-20261212",
+        "SCENE.installed-crocodile-overlap-attack-20261212"
       ],
       "id": "SCENE.native-encounter-plains-seed17",
       "level": "headless",
@@ -553081,7 +553183,8 @@
         "SCENE.installed-crocodile-target-attack-20261212",
         "SCENE.installed-crocodile-attack-cleanup-20261212",
         "SCENE.installed-crocodile-attack-cleanup-combined-20261212",
-        "SCENE.installed-crocodile-overlap-20261212"
+        "SCENE.installed-crocodile-overlap-20261212",
+        "SCENE.installed-crocodile-overlap-attack-20261212"
       ]
     },
     {
@@ -553099,7 +553202,8 @@
         "SCENE.installed-crocodile-target-attack-20261212",
         "SCENE.installed-crocodile-attack-cleanup-20261212",
         "SCENE.installed-crocodile-attack-cleanup-combined-20261212",
-        "SCENE.installed-crocodile-overlap-20261212"
+        "SCENE.installed-crocodile-overlap-20261212",
+        "SCENE.installed-crocodile-overlap-attack-20261212"
       ]
     },
     {
@@ -553116,7 +553220,8 @@
       "evidence": [
         "SCENE.installed-crocodile-attack-cleanup-20261212",
         "SCENE.installed-crocodile-attack-cleanup-combined-20261212",
-        "SCENE.installed-crocodile-overlap-20261212"
+        "SCENE.installed-crocodile-overlap-20261212",
+        "SCENE.installed-crocodile-overlap-attack-20261212"
       ]
     },
     {
@@ -553131,7 +553236,23 @@
         "tests/test-encounter-scene.py"
       ],
       "evidence": [
-        "SCENE.installed-crocodile-overlap-20261212"
+        "SCENE.installed-crocodile-overlap-20261212",
+        "SCENE.installed-crocodile-overlap-attack-20261212"
+      ]
+    },
+    {
+      "id": "SCENE.native-encounter-plains-overlap-attack-seed17",
+      "scope": "At tick 25 of the ordered seed-17 two-Crocodile Celtic Plains encounter, select the front actor and right-click the shared opaque pixel and the transparent patch in view zero. Check refusal of the opaque self-attack, binding of the rear World handle through transparency, the paused save, and exact live and cold replay through the first committed step and first hit.",
+      "level": "headless",
+      "behaviors": [
+        "NR.native-encounter-overlap-attack"
+      ],
+      "tests": [
+        "tests/encounter-scene-test.cpp",
+        "tests/test-encounter-scene.py"
+      ],
+      "evidence": [
+        "SCENE.installed-crocodile-overlap-attack-20261212"
       ]
     }
   ],

@@ -517,6 +517,96 @@ int checkOverlap(const char *install, const char *checkpoint,
       .toJson(QJsonDocument::Compact).constData() << '\n';
   return 0;
 }
+
+int checkOverlapAttack(const char *install, const char *checkpoint,
+                       const std::filesystem::path &output, bool resume) {
+  auto encounter = EncounterScene::open(install, checkpoint);
+  const SceneIdentity front{game::Family::creature, 1, 1};
+  const SceneIdentity rear{game::Family::creature, 0, 1};
+  const game::Handle attacker{front.slot, front.generation};
+  const game::Handle target{rear.slot, rear.generation};
+  const auto tick = encounter.tick();
+  require(tick == 25, "Overlap Attack requires the tick-25 encounter");
+
+  if (!resume) {
+    const auto overlap = findOverlap(encounter);
+    require(overlap && overlap->front == front && overlap->rear == rear,
+            "Overlap Attack requires the displayed front and rear Crocodiles");
+    const auto &[ox, oy] = overlap->opaque;
+    const auto &[tx, ty] = overlap->transparent;
+    const auto selected = encounter.pickActor(ox, oy);
+    require(selected == front, "Opaque overlap did not select the front Crocodile");
+    const auto beforeBytes = game::encodeSnapshot(encounter.world().state());
+    const auto before = command_session::decode(encounter.world().state().systems);
+    const auto &from = before.world.creatures.at(front.slot);
+    const auto &to = before.world.creatures.at(rear.slot);
+    const auto pixels = encounter.read().pixels;
+    require(from.ai.behavior != 3 && from.ai.pending != 3,
+            "The front Crocodile already has an explicit Attack");
+    require(!encounter.requestOrder(*selected, ox, oy) &&
+                game::encodeSnapshot(encounter.world().state()) == beforeBytes &&
+                encounter.read().pixels == pixels,
+            "Opaque self-click admitted an order or changed the paused state");
+    require(encounter.requestOrder(*selected, tx, ty) == scene::EncounterOrderTarget{rear},
+            "Transparent overlap did not order an Attack on the rear Crocodile");
+    const auto changed = command_session::decode(encounter.world().state().systems);
+    const auto &peer = changed.world.creatures.at(rear.slot);
+    require(encounter.tick() == tick && changed.native.tick == tick &&
+                changed.world.creatures.at(front.slot).finePosition == from.finePosition &&
+                peer.finePosition == to.finePosition && peer.ai.target == to.ai.target &&
+                peer.ai.behavior == to.ai.behavior && encounter.read().pixels == pixels,
+            "Admitting the transparent Attack advanced the frame or ordered its target");
+  }
+
+  const auto checkTarget = [&] {
+    auto c = command_session::decode(encounter.world().state().systems);
+    const auto &a = c.world.creatures.at(front.slot).ai;
+    const auto *entity = encounter.world().find(attacker);
+    require(entity && entity->target == target && a.target == int(rear.slot) &&
+                (a.behavior == 3 || a.pending == 3),
+            "The Attack lost the rear Crocodile's native slot or World handle");
+    return c;
+  };
+  const auto save = [&](const char *name) {
+    const auto path = output / name;
+    require(encounter.save(path.string() + ".mnw").durable &&
+                encounter.present().save(QString::fromStdString(path.string() + ".png")),
+            "Could not save the overlap Attack checkpoint and frame");
+  };
+  const auto pending = checkTarget();
+  const auto beforeHealth = pending.world.creatures.at(rear.slot).ai.health;
+  const auto beforeHits = encounter::statistics(pending).hits;
+  save("pending");
+
+  encounter.step();
+  require(encounter.tick() == tick + 1, "Step did not commit one overlap Attack tick");
+  checkTarget();
+  inspect(encounter);
+  save("step");
+  unsigned hitTick = 0, health = beforeHealth;
+  while (encounter.tick() < tick + 128) {
+    const auto current = checkTarget();
+    health = current.world.creatures.at(rear.slot).ai.health;
+    const auto &a = current.world.creatures.at(front.slot).ai;
+    if (health < beforeHealth && encounter::statistics(current).hits > beforeHits &&
+        a.behavior == 3 && a.action == 10) {
+      hitTick = encounter.tick();
+      break;
+    }
+    encounter.step();
+  }
+  require(hitTick, "The ordered front Crocodile did not strike the rear Crocodile");
+  inspect(encounter);
+  save("hit");
+  std::cout << QJsonDocument(QJsonObject{
+      {"attacker", QJsonArray{int(front.slot), int(front.generation)}},
+      {"target", QJsonArray{int(rear.slot), int(rear.generation)}},
+      {"pending_tick", int(tick)}, {"step_tick", int(tick + 1)}, {"hit_tick", int(hitTick)},
+      {"target_health_before", int(beforeHealth)}, {"target_health_after", int(health)},
+      {"renderer", QString::fromStdString(encounter.driver().renderer)}})
+      .toJson(QJsonDocument::Compact).constData() << '\n';
+  return 0;
+}
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -529,6 +619,10 @@ int main(int argc, char **argv) try {
     return checkAttackCleanup(argv[2], argv[3], argv[4]);
   if (argc == 5 && std::string_view(argv[1]) == "--overlap")
     return checkOverlap(argv[2], argv[3], argv[4]);
+  if (argc == 5 && std::string_view(argv[1]) == "--overlap-attack")
+    return checkOverlapAttack(argv[2], argv[3], argv[4], false);
+  if (argc == 5 && std::string_view(argv[1]) == "--resume-overlap-attack")
+    return checkOverlapAttack(argv[2], argv[3], argv[4], true);
   if (argc != 5)
     throw std::invalid_argument(
         "encounter-scene-test INSTALL INITIAL_CHECKPOINT MOVED_CHECKPOINT SAVE_PATH");

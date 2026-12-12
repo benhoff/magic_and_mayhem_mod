@@ -41052,3 +41052,23 @@ Plains crop.
 
 `NR.native-encounter-overlap-picking` records the scoped proof.
 [Installed overlap verification](encounter-overlap-20261212.json).
+
+## Attack through the displayed Crocodile overlap
+
+The ordered Plains encounter at tick 25 selects Crocodile (slot 1,
+generation 1) from the shared opaque pixel (452, 96). Right-clicking
+that same pixel refuses a self-attack and preserves the checkpoint
+bytes. At pixel (455, 96), transparency exposes Crocodile (slot 0,
+generation 1). A right-click binds that target's slot and generation
+in the World and sets the corresponding native Attack.
+
+The Attack save stays at tick 25. A live Step and cold resume match at
+tick 26 and through the first hit at tick 48, when the rear Crocodile
+drops from 360 to 351 health. Both SceneSession processes match saved
+World bytes and Apple M1 pixels at all three milestones. The viewer
+clicks and Saves match the refusal, pending Attack and Step bytes.
+This scope covers the ordered two-Crocodile case on the installed
+view-zero Plains crop.
+
+`NR.native-encounter-overlap-attack` records the scoped proof.
+[Installed overlap Attack verification](encounter-overlap-attack-20261212.json).

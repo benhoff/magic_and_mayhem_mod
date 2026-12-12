@@ -45,6 +45,28 @@ def check_overlap(build, install, pending_attack, root):
     return overlap
 
 
+def check_overlap_attack(build, install, overlap_checkpoint, root):
+    live, cold = root / "overlap-attack-live", root / "overlap-attack-cold"
+    live.mkdir()
+    cold.mkdir()
+    test = build / "encounter-scene-test"
+    attack = json.loads(run(test, "--overlap-attack", install, overlap_checkpoint, live))
+    replay = json.loads(run(test, "--resume-overlap-attack", install, live / "pending.mnw", cold))
+    require(attack == replay, "Cold resume changed the overlap Attack target or timing")
+    milestones = ("pending", "step", "hit")
+    hashes = {f"{name}.{ext}": sha(live / f"{name}.{ext}")
+              for name in milestones for ext in ("mnw", "png")}
+    require(all(sha(cold / name) == digest for name, digest in hashes.items()),
+            "Cold resume changed the overlap Attack checkpoints or rendered frames")
+    headless_step = root / "overlap-attack-headless-step.mnw"
+    run(build / "encounter/native-encounter", "resume", live / "pending.mnw", "1", headless_step)
+    require(sha(headless_step) == hashes["step.mnw"],
+            "Headless resume committed different state on the first step")
+    attack["sha256"] = hashes
+    attack["cold_resume_identical"] = True
+    return attack
+
+
 def check_attack_cleanup(build, install, checkpoint, root):
     live, cold = root / "cleanup-live", root / "cleanup-cold"
     live.mkdir()
@@ -182,6 +204,7 @@ def main():
         attack["cold_resume_identical"] = True
         cleanup = check_attack_cleanup(build, install, checkpoints[0], root)
         overlap = check_overlap(build, install, pending_attack, root)
+        overlap_attack = check_overlap_attack(build, install, root / "overlap-live/overlap.mnw", root)
         print(json.dumps({
             "success": True,
             "controls": controls,
@@ -192,7 +215,8 @@ def main():
             "move": move,
             "attack": attack,
             "attack_cleanup": cleanup,
-            "overlap": overlap
+            "overlap": overlap,
+            "overlap_attack": overlap_attack
         }, indent=2))
 
 
