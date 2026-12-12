@@ -217061,7 +217061,9 @@
         "SCENE.installed-crocodile-queued-attack-20261212",
         "SCENE.installed-crocodile-queued-attack-combined-20261212",
         "SCENE.installed-crocodile-move-redirect-20261212",
-        "SCENE.installed-crocodile-move-redirect-combined-20261212"
+        "SCENE.installed-crocodile-move-redirect-combined-20261212",
+        "SCENE.installed-crocodile-attack-redirect-20261212",
+        "SCENE.installed-crocodile-attack-redirect-combined-20261212"
       ],
       "id": "NR.native-encounter-scene",
       "implementation": [
@@ -217316,7 +217318,9 @@
         "SCENE.installed-crocodile-queued-attack-20261212",
         "SCENE.installed-crocodile-queued-attack-combined-20261212",
         "SCENE.installed-crocodile-move-redirect-20261212",
-        "SCENE.installed-crocodile-move-redirect-combined-20261212"
+        "SCENE.installed-crocodile-move-redirect-combined-20261212",
+        "SCENE.installed-crocodile-attack-redirect-20261212",
+        "SCENE.installed-crocodile-attack-redirect-combined-20261212"
       ],
       "id": "NR.native-encounter-ground-move",
       "implementation": [
@@ -217368,7 +217372,9 @@
         "SCENE.installed-crocodile-queued-attack-20261212",
         "SCENE.installed-crocodile-queued-attack-combined-20261212",
         "SCENE.installed-crocodile-move-redirect-20261212",
-        "SCENE.installed-crocodile-move-redirect-combined-20261212"
+        "SCENE.installed-crocodile-move-redirect-combined-20261212",
+        "SCENE.installed-crocodile-attack-redirect-20261212",
+        "SCENE.installed-crocodile-attack-redirect-combined-20261212"
       ],
       "id": "NR.native-encounter-target-attack",
       "implementation": [
@@ -217418,7 +217424,9 @@
         "SCENE.installed-crocodile-queued-attack-20261212",
         "SCENE.installed-crocodile-queued-attack-combined-20261212",
         "SCENE.installed-crocodile-move-redirect-20261212",
-        "SCENE.installed-crocodile-move-redirect-combined-20261212"
+        "SCENE.installed-crocodile-move-redirect-combined-20261212",
+        "SCENE.installed-crocodile-attack-redirect-20261212",
+        "SCENE.installed-crocodile-attack-redirect-combined-20261212"
       ],
       "id": "NR.native-encounter-attack-cleanup",
       "implementation": [
@@ -217466,7 +217474,9 @@
         "SCENE.installed-crocodile-queued-attack-20261212",
         "SCENE.installed-crocodile-queued-attack-combined-20261212",
         "SCENE.installed-crocodile-move-redirect-20261212",
-        "SCENE.installed-crocodile-move-redirect-combined-20261212"
+        "SCENE.installed-crocodile-move-redirect-combined-20261212",
+        "SCENE.installed-crocodile-attack-redirect-20261212",
+        "SCENE.installed-crocodile-attack-redirect-combined-20261212"
       ],
       "id": "NR.native-encounter-overlap-picking",
       "implementation": [
@@ -217512,7 +217522,9 @@
         "SCENE.installed-crocodile-queued-attack-20261212",
         "SCENE.installed-crocodile-queued-attack-combined-20261212",
         "SCENE.installed-crocodile-move-redirect-20261212",
-        "SCENE.installed-crocodile-move-redirect-combined-20261212"
+        "SCENE.installed-crocodile-move-redirect-combined-20261212",
+        "SCENE.installed-crocodile-attack-redirect-20261212",
+        "SCENE.installed-crocodile-attack-redirect-combined-20261212"
       ],
       "id": "NR.native-encounter-overlap-attack",
       "implementation": [
@@ -217627,7 +217639,9 @@
         "SCENE.installed-crocodile-queued-attack-20261212",
         "SCENE.installed-crocodile-queued-attack-combined-20261212",
         "SCENE.installed-crocodile-move-redirect-20261212",
-        "SCENE.installed-crocodile-move-redirect-combined-20261212"
+        "SCENE.installed-crocodile-move-redirect-combined-20261212",
+        "SCENE.installed-crocodile-attack-redirect-20261212",
+        "SCENE.installed-crocodile-attack-redirect-combined-20261212"
       ],
       "id": "NR.native-encounter-queued-attack",
       "implementation": [
@@ -218151,7 +218165,9 @@
       ],
       "evidence": [
         "SCENE.installed-crocodile-move-redirect-20261212",
-        "SCENE.installed-crocodile-move-redirect-combined-20261212"
+        "SCENE.installed-crocodile-move-redirect-combined-20261212",
+        "SCENE.installed-crocodile-attack-redirect-20261212",
+        "SCENE.installed-crocodile-attack-redirect-combined-20261212"
       ],
       "id": "NR.native-encounter-move-redirect",
       "implementation": [
@@ -218325,6 +218341,53 @@
         "Original pre-branch graph producer and individual authored-region finalizer stages remain open.",
         "Native static builder differs from the finalized original graph. No native startup switching or PE32 replacement."
       ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "apps/scene-session/README.md",
+        "research/runtime/coverage-ledger.md",
+        "research/runtime/creature-execution.md"
+      ],
+      "evidence": [
+        "SCENE.installed-crocodile-attack-redirect-20261212",
+        "SCENE.installed-crocodile-attack-redirect-combined-20261212"
+      ],
+      "id": "NR.native-encounter-attack-redirect",
+      "implementation": [
+        "apps/scene-session/encounter_scene.cpp",
+        "apps/scene-session/encounter_viewer.cpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "Original input replacement, queue markers and original pixel equivalence remain untested.",
+        "The fixture covers a single active Move and one queued Attack in the fixed two-Crocodile pool."
+      ],
+      "scope": "From the installed seed-17 view-zero Plains tick-12 checkpoint, refuse a self-click without mutation. A plain click on the opposing Crocodile commits its World handle and a pending Attack with the Move and Attack queue cleared. The native in-flight segment finishes before the replacement Attack takes over. Match live and fresh-process SceneSession checkpoints and pixels through the first hit and the discarded sequence, confirm headless hit state, and verify the Qt viewer Saves.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "native_rendering",
+      "tests": [
+        "tests/encounter-scene-test.cpp",
+        "tests/test-encounter-scene.py"
+      ],
+      "title": "Native Crocodile Attack replacement with atomic queue cancellation",
+      "validation_dependencies": [
+        "apps/command-session/runtime.cpp",
+        "apps/command-session/native_providers.cpp",
+        "apps/scene-session/session.cpp",
+        "game/simulation/creature_rules_session.cpp",
+        "reconstruction/creature-ai/execution.cpp",
+        "reconstruction/creature-ai/transfer_commands_owned.cpp",
+        "reconstruction/creature-ai/movement_behavior.cpp",
+        "reconstruction/creature-ai/orders.cpp"
+      ]
     }
   ],
   "builds": [
@@ -218336,14 +218399,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-3676e7c59cceac17b39eeaa32ae2789b48342b3dabec953668133cedf789a56a.json",
-    "sha256": "3676e7c59cceac17b39eeaa32ae2789b48342b3dabec953668133cedf789a56a"
+    "path": "research/runtime/coverage/evidence-dependencies-4f31cf44c236b7652bdbdde9280b9c1eee048a64b5fd2784ba9dcf10ea938ccb.json",
+    "sha256": "4f31cf44c236b7652bdbdde9280b9c1eee048a64b5fd2784ba9dcf10ea938ccb"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-4d0a370ec255de3d0bc6187d50bbb16707f5dbb0711a306e9f619e868afe561a.json",
-    "sha256": "4d0a370ec255de3d0bc6187d50bbb16707f5dbb0711a306e9f619e868afe561a"
+    "path": "research/runtime/coverage/source-index-979cee5ffabe114996cbbf52a369f0eeac30a06ad3b83765945af3072bad968d.json",
+    "sha256": "979cee5ffabe114996cbbf52a369f0eeac30a06ad3b83765945af3072bad968d"
   },
   "dispatch_tables": [
     {
@@ -520270,6 +520333,110 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "SCENE.installed-crocodile-attack-redirect-20261212",
+      "kind": "native_integration",
+      "scope": "From the installed seed-17 view-zero Plains tick-12 checkpoint, refuse a self-click without mutation. A plain click on the opposing Crocodile commits its World handle and a pending Attack with the Move and Attack queue cleared. The native in-flight segment finishes before the replacement Attack takes over. Match live and fresh-process SceneSession checkpoints and pixels through the first hit and the discarded sequence, confirm headless hit state, and verify the Qt viewer Saves.",
+      "record": "research/runtime/encounter-attack-redirect-20261212.json",
+      "sha256": "189822fc5a530bfec6d4b9ede5c68a731ad0f5b97bb80d8e6874b4a22b96dff5",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/scene/attack_redirect/cold_resume_identical",
+          "equals": true
+        },
+        {
+          "pointer": "/scene/attack_redirect/request_tick",
+          "equals": 12
+        },
+        {
+          "pointer": "/scene/attack_redirect/activation_tick",
+          "equals": 17
+        },
+        {
+          "pointer": "/scene/attack_redirect/hit_tick",
+          "equals": 74
+        },
+        {
+          "pointer": "/scene/attack_redirect/checked_through_tick",
+          "equals": 108
+        },
+        {
+          "pointer": "/scene/attack_redirect/target",
+          "equals": [
+            1,
+            1
+          ]
+        },
+        {
+          "pointer": "/widget/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": false
+        }
+      ],
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims"
+    },
+    {
+      "id": "SCENE.installed-crocodile-attack-redirect-combined-20261212",
+      "kind": "native_integration",
+      "scope": "From the installed seed-17 view-zero Plains tick-12 checkpoint, refuse a self-click without mutation. A plain click on the opposing Crocodile commits its World handle and a pending Attack with the Move and Attack queue cleared. The native in-flight segment finishes before the replacement Attack takes over. Match live and fresh-process SceneSession checkpoints and pixels through the first hit and the discarded sequence, confirm headless hit state, and verify the Qt viewer Saves.",
+      "record": "research/runtime/encounter-attack-redirect-combined-20261212.json",
+      "sha256": "25655ad63997ba8fdc7a9c7e234eed17651a59af5194e666959fd1a929bd8f1d",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/combined_results_match_feature",
+          "equals": true
+        },
+        {
+          "pointer": "/scene/attack_redirect/cold_resume_identical",
+          "equals": true
+        },
+        {
+          "pointer": "/scene/attack_redirect/request_tick",
+          "equals": 12
+        },
+        {
+          "pointer": "/scene/attack_redirect/activation_tick",
+          "equals": 17
+        },
+        {
+          "pointer": "/scene/attack_redirect/hit_tick",
+          "equals": 74
+        },
+        {
+          "pointer": "/scene/attack_redirect/checked_through_tick",
+          "equals": 108
+        },
+        {
+          "pointer": "/scene/attack_redirect/target",
+          "equals": [
+            1,
+            1
+          ]
+        },
+        {
+          "pointer": "/widget/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": false
+        }
+      ],
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims"
     }
   ],
   "evidence_applicability": [
@@ -555000,7 +555167,9 @@
         "SCENE.installed-crocodile-queued-attack-20261212",
         "SCENE.installed-crocodile-queued-attack-combined-20261212",
         "SCENE.installed-crocodile-move-redirect-20261212",
-        "SCENE.installed-crocodile-move-redirect-combined-20261212"
+        "SCENE.installed-crocodile-move-redirect-combined-20261212",
+        "SCENE.installed-crocodile-attack-redirect-20261212",
+        "SCENE.installed-crocodile-attack-redirect-combined-20261212"
       ],
       "id": "SCENE.native-encounter-plains-seed17",
       "level": "headless",
@@ -555120,7 +555289,9 @@
         "SCENE.installed-crocodile-queued-attack-20261212",
         "SCENE.installed-crocodile-queued-attack-combined-20261212",
         "SCENE.installed-crocodile-move-redirect-20261212",
-        "SCENE.installed-crocodile-move-redirect-combined-20261212"
+        "SCENE.installed-crocodile-move-redirect-combined-20261212",
+        "SCENE.installed-crocodile-attack-redirect-20261212",
+        "SCENE.installed-crocodile-attack-redirect-combined-20261212"
       ]
     },
     {
@@ -555143,7 +555314,9 @@
         "SCENE.installed-crocodile-queued-attack-20261212",
         "SCENE.installed-crocodile-queued-attack-combined-20261212",
         "SCENE.installed-crocodile-move-redirect-20261212",
-        "SCENE.installed-crocodile-move-redirect-combined-20261212"
+        "SCENE.installed-crocodile-move-redirect-combined-20261212",
+        "SCENE.installed-crocodile-attack-redirect-20261212",
+        "SCENE.installed-crocodile-attack-redirect-combined-20261212"
       ]
     },
     {
@@ -555165,7 +555338,9 @@
         "SCENE.installed-crocodile-queued-attack-20261212",
         "SCENE.installed-crocodile-queued-attack-combined-20261212",
         "SCENE.installed-crocodile-move-redirect-20261212",
-        "SCENE.installed-crocodile-move-redirect-combined-20261212"
+        "SCENE.installed-crocodile-move-redirect-combined-20261212",
+        "SCENE.installed-crocodile-attack-redirect-20261212",
+        "SCENE.installed-crocodile-attack-redirect-combined-20261212"
       ]
     },
     {
@@ -555185,7 +555360,9 @@
         "SCENE.installed-crocodile-queued-attack-20261212",
         "SCENE.installed-crocodile-queued-attack-combined-20261212",
         "SCENE.installed-crocodile-move-redirect-20261212",
-        "SCENE.installed-crocodile-move-redirect-combined-20261212"
+        "SCENE.installed-crocodile-move-redirect-combined-20261212",
+        "SCENE.installed-crocodile-attack-redirect-20261212",
+        "SCENE.installed-crocodile-attack-redirect-combined-20261212"
       ]
     },
     {
@@ -555204,7 +555381,9 @@
         "SCENE.installed-crocodile-queued-attack-20261212",
         "SCENE.installed-crocodile-queued-attack-combined-20261212",
         "SCENE.installed-crocodile-move-redirect-20261212",
-        "SCENE.installed-crocodile-move-redirect-combined-20261212"
+        "SCENE.installed-crocodile-move-redirect-combined-20261212",
+        "SCENE.installed-crocodile-attack-redirect-20261212",
+        "SCENE.installed-crocodile-attack-redirect-combined-20261212"
       ]
     },
     {
@@ -555242,7 +555421,9 @@
         "SCENE.installed-crocodile-queued-attack-20261212",
         "SCENE.installed-crocodile-queued-attack-combined-20261212",
         "SCENE.installed-crocodile-move-redirect-20261212",
-        "SCENE.installed-crocodile-move-redirect-combined-20261212"
+        "SCENE.installed-crocodile-move-redirect-combined-20261212",
+        "SCENE.installed-crocodile-attack-redirect-20261212",
+        "SCENE.installed-crocodile-attack-redirect-combined-20261212"
       ]
     },
     {
@@ -555368,7 +555549,9 @@
       ],
       "evidence": [
         "SCENE.installed-crocodile-move-redirect-20261212",
-        "SCENE.installed-crocodile-move-redirect-combined-20261212"
+        "SCENE.installed-crocodile-move-redirect-combined-20261212",
+        "SCENE.installed-crocodile-attack-redirect-20261212",
+        "SCENE.installed-crocodile-attack-redirect-combined-20261212"
       ]
     },
     {
@@ -555398,6 +555581,22 @@
       ],
       "tests": [
         "tools/compare-greenhenge-startup.py"
+      ]
+    },
+    {
+      "id": "SCENE.native-encounter-plains-attack-redirect-seed17",
+      "scope": "From the installed seed-17 view-zero Plains tick-12 checkpoint, refuse a self-click without mutation. A plain click on the opposing Crocodile commits its World handle and a pending Attack with the Move and Attack queue cleared. The native in-flight segment finishes before the replacement Attack takes over. Match live and fresh-process SceneSession checkpoints and pixels through the first hit and the discarded sequence, confirm headless hit state, and verify the Qt viewer Saves.",
+      "level": "headless",
+      "behaviors": [
+        "NR.native-encounter-attack-redirect"
+      ],
+      "tests": [
+        "tests/encounter-scene-test.cpp",
+        "tests/test-encounter-scene.py"
+      ],
+      "evidence": [
+        "SCENE.installed-crocodile-attack-redirect-20261212",
+        "SCENE.installed-crocodile-attack-redirect-combined-20261212"
       ]
     }
   ],

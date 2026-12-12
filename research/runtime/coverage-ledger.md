@@ -41408,3 +41408,26 @@ The fresh native static build from the observed startup terrain and
 matching installed profiles produces 306 nodes at cost 180. Import
 and finalization of the populated original startup graph remain the
 relevant engine boundary. [Observation and reproduction](campaign-kind5-greenhenge-startup-graph.md)
+
+
+## Direct Crocodile Attack replaces a Move and queued Attack
+
+On the installed Celtic Plains 12×12 seed-17 encounter at view zero,
+the tick-12 save contains an in-flight Move to (1, 4, 3) and a queued
+Attack on Crocodile (slot 1, generation 1). The baseline admits a plain
+right-click on the opponent and retains that queue. The viewer now
+commits the native target order and the cleared queue together after
+admission. A self-click preserves the checkpoint and frame.
+
+The accepted request preserves the in-flight position and publishes
+the selected World target at tick 12. Attack takes over at the segment
+boundary at tick 17, before the old Move would arrive at tick 39, and
+first damages the opponent at tick 74. Live and fresh-process SceneSession
+replays produce identical checkpoint and PNG bytes at ticks 12, 17, 74
+and 108. The queue remains empty through the discarded sequence's first-hit
+tick 108. The headless native encounter reaches the same first-hit state,
+and pointer-verified Qt clicks and Saves reproduce the test checkpoints.
+
+This covers the fixed two-Crocodile fixture and the installed asset inputs
+under `NR.native-encounter-attack-redirect`. Original input replacement,
+queue markers and original pixel equivalence remain open.

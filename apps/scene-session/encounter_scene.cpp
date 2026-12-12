@@ -188,9 +188,9 @@ bool EncounterScene::orderAttack(SceneIdentity attacker, SceneIdentity target,
                  !state.execution.at(attacker.slot).orders.empty()))
     return false;
 
+  const game::Handle handle{attacker.slot, attacker.generation};
   auto candidate = simulation_;
-  candidate.command({{attacker.slot, attacker.generation},
-                     game::CreatureOrderKind::attack, {},
+  candidate.command({handle, game::CreatureOrderKind::attack, {},
                      game::Handle{target.slot, target.generation}, queued});
   const auto accepted = command_session::decode(candidate.world().state().systems);
   const auto &actor = accepted.world.creatures.at(attacker.slot).ai;
@@ -201,8 +201,12 @@ bool EncounterScene::orderAttack(SceneIdentity attacker, SceneIdentity target,
         execution.orderCursor != orders.front().serial ||
         orders.back().kind != 3 || orders.back().target != int(target.slot))
       return false;
-  } else if (actor.target != int(target.slot) || (actor.behavior != 3 && actor.pending != 3)) {
-    return false;
+  } else {
+    if (actor.target != int(target.slot) || (actor.behavior != 3 && actor.pending != 3))
+      return false;
+    // Commit the admitted Attack and the cleared queue together.
+    if (!accepted.execution.at(attacker.slot).orders.empty())
+      candidate.command({handle, game::CreatureOrderKind::clear, {}, {}});
   }
   simulation_ = std::move(candidate);
   return true;

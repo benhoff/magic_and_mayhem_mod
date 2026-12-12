@@ -111,6 +111,30 @@ def check_move_redirect(build, install, mid_move, root):
     return redirect
 
 
+def check_attack_redirect(build, install, mid_move, root, queued):
+    live, cold = root / "attack-redirect-live", root / "attack-redirect-cold"
+    live.mkdir()
+    cold.mkdir()
+    test = build / "encounter-scene-test"
+    direct = json.loads(run(test, "--attack-redirect", install, mid_move, live))
+    replay = json.loads(run(test, "--resume-attack-redirect", install, live / "pending.mnw", cold))
+    require(direct == replay, "Cold resume changed the selected target or Attack timing")
+    require(direct["request_tick"] < direct["activation_tick"] < queued["attack_tick"] and
+            direct["hit_tick"] < queued["hit_tick"] <= direct["checked_through_tick"],
+            "The direct Attack did not take over from the old Move and queued Attack")
+    hashes = {f"{stage}.{ext}": sha(live / f"{stage}.{ext}")
+              for stage in ("pending", "active", "hit", "later") for ext in ("mnw", "png")}
+    require(all(sha(cold / name) == digest for name, digest in hashes.items()),
+            "Cold resume changed the direct Attack checkpoints or rendered frames")
+    headless = root / "attack-redirect-headless-hit.mnw"
+    elapsed = direct["hit_tick"] - direct["request_tick"]
+    run(build / "encounter/native-encounter", "resume", live / "pending.mnw", str(elapsed), headless)
+    require(sha(headless) == hashes["hit.mnw"], "Headless resume changed the direct Attack hit")
+    direct["sha256"] = hashes
+    direct["cold_resume_identical"] = True
+    return direct
+
+
 def check_attack_cleanup(build, install, checkpoint, root):
     live, cold = root / "cleanup-live", root / "cleanup-cold"
     live.mkdir()
@@ -253,6 +277,8 @@ def main():
         require(queued_attack["arrival_tick"] == move["arrived_tick"],
                 "Queueing the Attack changed when the first Move reached its stand")
         redirect = check_move_redirect(build, install, root / "queued-attack-live/mid-move.mnw", root)
+        attack_redirect = check_attack_redirect(build, install, root / "queued-attack-live/mid-move.mnw",
+                                                root, queued_attack)
         print(json.dumps({
             "success": True,
             "controls": controls,
@@ -266,7 +292,8 @@ def main():
             "overlap": overlap,
             "overlap_attack": overlap_attack,
             "queued_attack": queued_attack,
-            "move_redirect": redirect
+            "move_redirect": redirect,
+            "attack_redirect": attack_redirect
         }, indent=2))
 
 

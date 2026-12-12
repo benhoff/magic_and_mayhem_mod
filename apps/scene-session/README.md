@@ -1116,6 +1116,12 @@ movement boundary. A refused click preserves the active route and queue.
 The installed check redirects the tick-12 save to (2, 4, 3) and compares
 the live and cold-resumed arrival.
 
+Plain right-click on the opposing Crocodile replaces an active Move with
+an Attack and clears the queue. The current movement segment finishes first.
+Right-clicking the selected Crocodile preserves the route and queue. From
+the seed-17 tick-12 save, the replacement Attack takes over at tick 17 and
+first hits at tick 74. Reopening the paused save reproduces both transitions.
+
 ## Native Greenhenge campaign checkpoint
 
 The viewer opens Greenhenge with Cornelius outside the event 8 area. Use
