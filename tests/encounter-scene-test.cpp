@@ -811,6 +811,120 @@ int checkMoveRedirect(const char *install, const char *checkpoint,
       .toJson(QJsonDocument::Compact).constData() << '\n';
   return 0;
 }
+
+int checkAttackRedirect(const char *install, const char *checkpoint,
+                        const std::filesystem::path &output, bool resume) {
+  constexpr unsigned requestTick = 12, discardedHitTick = 108;
+  const SceneIdentity mover{game::Family::creature, 0, 1};
+  const SceneIdentity opponent{game::Family::creature, 1, 1};
+  const game::Handle moverHandle{mover.slot, mover.generation};
+  const game::Handle target{opponent.slot, opponent.generation};
+  const command_session::model::Cell oldStand{1, 4, 3};
+  auto encounter = EncounterScene::open(install, checkpoint);
+  const auto frame = inspect(encounter);
+  const auto &[mx, my] = frame.picks.at(mover);
+  const auto &[tx, ty] = frame.picks.at(opponent);
+  const auto read = [&] { return command_session::decode(encounter.world().state().systems); };
+  const auto initial = read();
+  const auto &from = initial.world.creatures.at(mover.slot);
+  const auto &queue = initial.execution.at(mover.slot);
+  require(encounter.tick() == requestTick && from.ai.behavior == 2 &&
+              from.ai.motion && from.destination == oldStand,
+          "Attack replacement requires the tick-12 in-flight Move");
+  if (!resume) {
+    require(queue.queuedCount == 2 && queue.orders.size() == 2 &&
+                queue.orders.front().kind == 2 &&
+                queue.orderCursor == queue.orders.front().serial &&
+                queue.orders.back().kind == 3 && queue.orders.back().target == int(target.slot),
+            "Attack replacement requires the queued Attack behind the Move");
+    const auto selected = encounter.pickActor(mx, my);
+    require(selected == mover && encounter.pickActor(tx, ty) == opponent,
+            "Displayed bodies did not expose their checkpoint handles");
+    const auto before = game::encodeSnapshot(encounter.world().state());
+    require(!encounter.requestOrder(*selected, mx, my) &&
+                game::encodeSnapshot(encounter.world().state()) == before &&
+                encounter.read().pixels == frame.pixels.pixels,
+            "Self-click changed the active Move, queue or displayed frame");
+    require(encounter.requestOrder(*selected, tx, ty) == scene::EncounterOrderTarget{opponent},
+            "Plain opponent click did not replace the Move with an Attack");
+    require(encounter.tick() == requestTick && encounter.read().pixels == frame.pixels.pixels,
+            "Requesting an Attack changed the paused frame");
+  }
+
+  const auto checkQueue = [&](const auto &c) {
+    const auto &e = c.execution.at(mover.slot);
+    require(e.orders.empty() && !e.queuedCount && !e.queuedFlag &&
+                e.nextOrderSerial == queue.nextOrderSerial,
+            "The direct Attack retained or dispatched the old queue");
+  };
+  const auto checkTarget = [&](const auto &a) {
+    const auto *entity = encounter.world().find(moverHandle);
+    require(entity && entity->target == target && a.target == int(target.slot),
+            "The direct Attack lost the displayed target handle");
+  };
+  const auto pending = read();
+  const auto &start = pending.world.creatures.at(mover.slot);
+  checkQueue(pending);
+  checkTarget(start.ai);
+  require(start.ai.behavior == 2 && start.ai.pending == 3 && start.ai.motion &&
+              start.ai.position == from.ai.position && start.finePosition == from.finePosition,
+          "Attack did not wait for the in-flight segment");
+  const auto save = [&](const char *name) {
+    const auto path = output / name;
+    inspect(encounter);
+    require(encounter.save(path.string() + ".mnw").durable &&
+                encounter.present().save(QString::fromStdString(path.string() + ".png")),
+            "Could not save the replacement Attack checkpoint and frame");
+  };
+  save("pending");
+
+  unsigned activation = 0, hit = 0, healthAtHit = 0;
+  auto health = pending.world.creatures.at(target.slot).ai.health;
+  auto hits = encounter::statistics(pending).hits;
+  while (encounter.tick() < discardedHitTick) {
+    encounter.step();
+    const auto c = read();
+    checkQueue(c);
+    const auto &a = c.world.creatures.at(mover.slot).ai;
+    const auto nextHealth = c.world.creatures.at(target.slot).ai.health;
+    const auto nextHits = encounter::statistics(c).hits;
+    if (!activation) {
+      checkTarget(a);
+      require(!(a.position == oldStand), "Attack waited for the old Move destination");
+      if (a.behavior == 3) {
+        require(!(a.position == from.ai.position), "Attack started before the segment completed");
+        activation = encounter.tick();
+        save("active");
+      } else {
+        require(a.behavior == 2 && a.pending == 3 && a.motion &&
+                    a.position == from.ai.position,
+                "The Attack did not wait at the native movement boundary");
+      }
+    }
+    if (activation && !hit && nextHealth < health) {
+      checkTarget(a);
+      require(nextHits > hits && a.behavior == 3 && a.action == 10,
+              "The first health change did not come from the direct Attack");
+      hit = encounter.tick();
+      healthAtHit = nextHealth;
+      save("hit");
+    }
+    health = nextHealth;
+    hits = nextHits;
+  }
+  require(activation && hit > activation, "The direct Attack did not activate and hit");
+  save("later");
+  std::cout << QJsonDocument(QJsonObject{
+      {"attacker", QJsonArray{int(mover.slot), int(mover.generation)}},
+      {"target", QJsonArray{int(target.slot), int(target.generation)}},
+      {"attacker_pixel", QJsonArray{mx, my}}, {"target_pixel", QJsonArray{tx, ty}},
+      {"request_tick", int(requestTick)}, {"activation_tick", int(activation)},
+      {"hit_tick", int(hit)}, {"target_health_at_hit", int(healthAtHit)},
+      {"checked_through_tick", int(discardedHitTick)},
+      {"renderer", QString::fromStdString(encounter.driver().renderer)}})
+      .toJson(QJsonDocument::Compact).constData() << '\n';
+  return 0;
+}
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -833,6 +947,10 @@ int main(int argc, char **argv) try {
     return checkMoveRedirect(argv[2], argv[3], argv[4], false);
   if (argc == 5 && std::string_view(argv[1]) == "--resume-move-redirect")
     return checkMoveRedirect(argv[2], argv[3], argv[4], true);
+  if (argc == 5 && std::string_view(argv[1]) == "--attack-redirect")
+    return checkAttackRedirect(argv[2], argv[3], argv[4], false);
+  if (argc == 5 && std::string_view(argv[1]) == "--resume-attack-redirect")
+    return checkAttackRedirect(argv[2], argv[3], argv[4], true);
   if (argc != 5)
     throw std::invalid_argument(
         "encounter-scene-test INSTALL INITIAL_CHECKPOINT MOVED_CHECKPOINT SAVE_PATH");
