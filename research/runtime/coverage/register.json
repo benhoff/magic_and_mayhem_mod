@@ -217047,7 +217047,8 @@
         "SCENE.installed-crocodile-encounter-20261211",
         "SCENE.installed-crocodile-ground-move-20261211",
         "SCENE.installed-crocodile-ground-move-combined-20261211",
-        "SCENE.installed-crocodile-target-attack-20261212"
+        "SCENE.installed-crocodile-target-attack-20261212",
+        "SCENE.installed-crocodile-attack-cleanup-20261212"
       ],
       "id": "NR.native-encounter-scene",
       "implementation": [
@@ -217204,7 +217205,8 @@
       "evidence": [
         "SCENE.installed-crocodile-ground-move-20261211",
         "SCENE.installed-crocodile-ground-move-combined-20261211",
-        "SCENE.installed-crocodile-target-attack-20261212"
+        "SCENE.installed-crocodile-target-attack-20261212",
+        "SCENE.installed-crocodile-attack-cleanup-20261212"
       ],
       "id": "NR.native-encounter-ground-move",
       "implementation": [
@@ -217248,7 +217250,8 @@
         "research/runtime/coverage-ledger.md"
       ],
       "evidence": [
-        "SCENE.installed-crocodile-target-attack-20261212"
+        "SCENE.installed-crocodile-target-attack-20261212",
+        "SCENE.installed-crocodile-attack-cleanup-20261212"
       ],
       "id": "NR.native-encounter-target-attack",
       "implementation": [
@@ -217283,6 +217286,49 @@
         "game/simulation/creature_rules_session.cpp",
         "reconstruction/creature-ai/orders.cpp"
       ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "apps/scene-session/README.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "evidence": [
+        "SCENE.installed-crocodile-attack-cleanup-20261212"
+      ],
+      "id": "NR.native-encounter-attack-cleanup",
+      "implementation": [
+        "apps/scene-session/encounter_scene.cpp",
+        "apps/scene-session/encounter_viewer.cpp",
+        "apps/native-encounter/combat.cpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "Original death timing, corpse input and cleanup equivalence remain unverified.",
+        "Mixed species, views beyond view zero, spawn and slot reuse remain outside this cleanup proof."
+      ],
+      "scope": "Follow the ordered seed-17 view-zero Crocodile encounter on the installed 12x12 Celtic Plains crop from a displayed opponent click through lethal cleanup, retained unselectable corpse, body removal and a ground Move to arrival. Reopen the immediately pre-lethal checkpoint in a fresh SceneSession process and match world state, pick transitions, body placement and pixels.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "native_rendering",
+      "tests": [
+        "tests/encounter-scene-test.cpp",
+        "tests/test-encounter-scene.py"
+      ],
+      "title": "Ordered native Crocodile Attack through death, cleanup and ground Move",
+      "validation_dependencies": [
+        "apps/scene-session/session.cpp",
+        "apps/scene-session/native_source.cpp",
+        "apps/command-session/runtime.cpp",
+        "game/simulation/creature_rules_session.cpp",
+        "reconstruction/creature-ai/orders.cpp"
+      ]
     }
   ],
   "builds": [
@@ -217294,14 +217340,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-eff0fe1d845145a40ff64dd6748a33ac1a201c11c0f21018dd0da279363927d2.json",
-    "sha256": "eff0fe1d845145a40ff64dd6748a33ac1a201c11c0f21018dd0da279363927d2"
+    "path": "research/runtime/coverage/evidence-dependencies-89b1b9357f679b6eefd73376e5d5d25729b9f36de0ca9fb64a6664d5f5f066a5.json",
+    "sha256": "89b1b9357f679b6eefd73376e5d5d25729b9f36de0ca9fb64a6664d5f5f066a5"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-fae0318e04d35d99b161babdaef15e08ece372f9bac9c6012fadcfdb15c840df.json",
-    "sha256": "fae0318e04d35d99b161babdaef15e08ece372f9bac9c6012fadcfdb15c840df"
+    "path": "research/runtime/coverage/source-index-a4685619099547587ebca20efb629f85a46559ecbc79b9808eaa6b28c6d6221f.json",
+    "sha256": "a4685619099547587ebca20efb629f85a46559ecbc79b9808eaa6b28c6d6221f"
   },
   "dispatch_tables": [
     {
@@ -517851,6 +517897,49 @@
       ],
       "sources_pointer": "/sources",
       "claims_pointer": "/claims"
+    },
+    {
+      "id": "SCENE.installed-crocodile-attack-cleanup-20261212",
+      "kind": "native_integration",
+      "scope": "Follow the ordered seed-17 view-zero Crocodile encounter on the installed 12x12 Celtic Plains crop from a displayed opponent click through lethal cleanup, retained unselectable corpse, body removal and a ground Move to arrival. Reopen the immediately pre-lethal checkpoint in a fresh SceneSession process and match world state, pick transitions, body placement and pixels.",
+      "record": "research/runtime/encounter-attack-cleanup-20261212.json",
+      "sha256": "d1bdd35d6df59b744fa1a19e48e9c9a1f0aa507da848982a464e2b56ee5528ec",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/scene/attack_cleanup/cold_resume_identical",
+          "equals": true
+        },
+        {
+          "pointer": "/scene/attack_cleanup/pre_lethal_tick",
+          "equals": 757
+        },
+        {
+          "pointer": "/scene/attack_cleanup/lethal_tick",
+          "equals": 758
+        },
+        {
+          "pointer": "/scene/attack_cleanup/removal_tick",
+          "equals": 771
+        },
+        {
+          "pointer": "/scene/attack_cleanup/move_arrived_tick",
+          "equals": 826
+        },
+        {
+          "pointer": "/widget/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": false
+        }
+      ],
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims"
     }
   ],
   "evidence_applicability": [
@@ -552573,7 +552662,8 @@
         "SCENE.installed-crocodile-encounter-20261211",
         "SCENE.installed-crocodile-ground-move-20261211",
         "SCENE.installed-crocodile-ground-move-combined-20261211",
-        "SCENE.installed-crocodile-target-attack-20261212"
+        "SCENE.installed-crocodile-target-attack-20261212",
+        "SCENE.installed-crocodile-attack-cleanup-20261212"
       ],
       "id": "SCENE.native-encounter-plains-seed17",
       "level": "headless",
@@ -552662,7 +552752,8 @@
       "evidence": [
         "SCENE.installed-crocodile-ground-move-20261211",
         "SCENE.installed-crocodile-ground-move-combined-20261211",
-        "SCENE.installed-crocodile-target-attack-20261212"
+        "SCENE.installed-crocodile-target-attack-20261212",
+        "SCENE.installed-crocodile-attack-cleanup-20261212"
       ]
     },
     {
@@ -552677,7 +552768,23 @@
         "tests/test-encounter-scene.py"
       ],
       "evidence": [
-        "SCENE.installed-crocodile-target-attack-20261212"
+        "SCENE.installed-crocodile-target-attack-20261212",
+        "SCENE.installed-crocodile-attack-cleanup-20261212"
+      ]
+    },
+    {
+      "id": "SCENE.native-encounter-plains-attack-cleanup-seed17",
+      "scope": "Follow the ordered seed-17 view-zero Crocodile encounter on the installed 12x12 Celtic Plains crop from a displayed opponent click through lethal cleanup, retained unselectable corpse, body removal and a ground Move to arrival. Reopen the immediately pre-lethal checkpoint in a fresh SceneSession process and match world state, pick transitions, body placement and pixels.",
+      "level": "headless",
+      "behaviors": [
+        "NR.native-encounter-attack-cleanup"
+      ],
+      "tests": [
+        "tests/encounter-scene-test.cpp",
+        "tests/test-encounter-scene.py"
+      ],
+      "evidence": [
+        "SCENE.installed-crocodile-attack-cleanup-20261212"
       ]
     }
   ],

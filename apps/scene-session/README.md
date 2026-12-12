@@ -1046,6 +1046,14 @@ continuation checks whether the creature is alive. The comparison script runs
 with an OpenGL-capable Qt display. Its scope is the native encounter and the
 installed assets. Original Forest queue and input equivalence remain open.
 
+The ordered seed-17 Attack kills Crocodile (slot 1, generation 1) on tick 758.
+The survivor's target clears on that tick, and clicks on the dying sprite
+refuse selection and orders. The death animation remains visible through
+tick 770. After the sprite is removed on tick 771, the survivor can take a
+ground Move and reaches (1, 4, 3) on tick 826. The comparison script saves
+at tick 757 and verifies the same transitions, checkpoints, actor draws and
+pixels after reopening that save in a fresh process.
+
 ## Native Greenhenge campaign checkpoint
 
 The viewer can open the captured Greenhenge crop at the installation of

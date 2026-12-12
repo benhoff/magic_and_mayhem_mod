@@ -40980,3 +40980,26 @@ Unicorn body record. Whole-map events, ANI parity, original save formats
 and live replacement remain open.
 
 [Scope and reproduction](campaign-kind5-regus-viewer.md)
+
+## Ordered Attack through death and Move in the native Plains encounter
+
+The seed-17 Attack targets Crocodile (slot 1, generation 1) from (slot 0,
+generation 1). The tick-757 pre-lethal save has both displayed actors and
+24 health on the target. At tick 758 the target reaches zero health and
+the survivor clears its continuation target, pending Attack and World
+target handle. The dying actor keeps its fixed-pool World descriptor.
+Opaque corpse pixels still identify the body in the displayed frame, while
+the encounter refuses selection and orders against the corpse.
+
+The body draws through tick 770 and leaves the draw and pick lists at
+tick 771. The survivor then takes a Move from ground pixel (284, 96)
+and reaches (1, 4, 3) at tick 826. Separate SceneSession processes replay
+the same save and compare six milestone checkpoints, actor draws and Apple M1
+pixels. Pointer-verified viewer clicks confirmed the selected actor clears
+on death, the corpse refuses orders and the saved survivor Move matches
+the SceneSession checkpoint. The regression covers the installed 12×12
+crop in view zero.
+Original death timing, input parity and other actor lifetimes remain open.
+
+`NR.native-encounter-attack-cleanup` records the native journey.
+[Installed cleanup verification](encounter-attack-cleanup-20261212.json).
