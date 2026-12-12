@@ -353,11 +353,13 @@ static void redcap_observe(void* queue,u32* row,u32 result,int native) {
     }
 }
 
+static int redcap_ordinary_kind(u32 family,u32 kind) {
+    return (kind>=3 && kind<=5) || (kind==31 && family!=13);
+}
+
 static int redcap_native_append(void* queue,const u32* args,const u32* row,u32* result) {
-    // These kinds were observed at the guarded ordinary body call.
     const u32 kind=args[9];
-    if (args[11] || !row || (!(kind>=3 && kind<=5) &&
-        (kind!=31 || row[MNM_OBS_FAMILY]==13))) return 0;
+    if (args[11] || !row || !redcap_ordinary_kind(row[MNM_OBS_FAMILY],kind)) return 0;
     BodyPlacement placement;
     if (!redcap_placement(queue,row,&placement) ||
         placement.depth_x!=args[1] || placement.depth_y!=args[2] ||
@@ -415,18 +417,21 @@ static int redcap_early_body(EarlyAppendRegisters* saved) {
      * pre-pack insertion for a distinct body. */
     if ((redcap_early_count && actor==redcap_early_first_actor) ||
         actor!=word(saved->locals+0x1c) || !readable(actor,0xe4b) ||
-        word((void*)(actor+0xa8))!=10 || word((void*)(actor+0x618)) ||
+        word((void*)(actor+0xa8))!=10 ||
+        (word((void*)(actor+0x618)) && word((void*)(actor+0x610))) ||
         word((void*)(actor+0x798)) || half((const u8*)(actor+0xcfb))) return 0;
     const u32 animation=word((void*)(actor+0xbf3)), table=word((void*)(actor+0xcf7));
     if (animation>=30 || table>0xffffffffu-0x2d0 || !readable(table,0x2d0)) return 0;
     const u32 kind=word((void*)(table+4*animation));
-    if (kind<3 || kind>5) return 0;
+    if (!redcap_ordinary_kind(10,kind)) return 0;
     void* queue=(void*)(saved->esi+WORLD_QUEUE);
     u32 sprite=0, ordinal;
     int observed=0;
     u32* row=redcap_prepare(queue,actor,&sprite,&observed);
     BodyPlacement placement;
-    if (!row || row[MNM_OBS3_WIDTH]!=1 || !redcap_placement(queue,row,&placement)) return 0;
+    if (!row || row[MNM_OBS3_WIDTH]!=1 ||
+        (row[MNM_OBS5_ROUTE_MOTION] && row[MNM_OBS4_ROUTE+2]!=row[MNM_RBS_CELL+2]) ||
+        !redcap_placement(queue,row,&placement)) return 0;
 
     u8* locals=saved->locals;
     /* Check the same pose used by the already-executed history write and

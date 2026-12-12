@@ -195,11 +195,12 @@ family is checked independently.
 Set `MNM_REDCAP_BODY=0` to use the original appender for every body or
 `MNM_REDCAP_BODY=1` to require a valid body cache when terrain handoff stages.
 `MNM_REDCAP_BODY=early` enables pre-pack body insertion for the first two
-distinct eligible stationary, one-cell Redcaps in each admitted view-zero
-Celtic Forest traversal. The bridge uses the host-staged frame and projection catalog and the current game
-pose and lighting to write the body instruction before the original argument
-block. The game records draw history at its original call and continues with
-the remaining draws, sorting, visibility, and picking.
+distinct eligible one-cell Redcaps in each admitted view-zero Celtic Forest
+traversal. The bridge accepts stationary poses and ordinary routes on the
+same terrain layer. It uses the host-staged frame and projection catalog and
+the current game pose and lighting to write the body instruction before the
+original argument block. The game records draw history at its original call
+and continues with the remaining draws, sorting, visibility, and picking.
 [Body scope and ownership](../apps/scene-session/README.md#redcap-bodies).
 [Two-Redcap rendered Forest comparison](../research/runtime/coverage-ledger.md#two-redcap-bodies-in-one-rendered-forest-world-2026-12-10).
 

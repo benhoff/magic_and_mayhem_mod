@@ -216975,6 +216975,54 @@
         "reconstruction/rendering/world_cell_producer.hpp",
         "renderer/scenes/scene_renderer.cpp"
       ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "docs/native-player-launch.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "evidence": [
+        "WORLD-ACTOR.forest-moving-redcap-cutover-20261211"
+      ],
+      "id": "NP.world-moving-redcap-body-prepack",
+      "implementation": [
+        "runtime/terrain-handoff/redcap_body_shadow.h",
+        "runtime/terrain-handoff/world_snapshot.h",
+        "tools/live_terrain_handoff.py",
+        "protocols/include/mnm/ordinary_body_cache_v3.h"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "One outgoing route and return to stationary at three selected ticks. The private script delays the stock trap and supplies the second Redcap and route. This is a correctness comparison.",
+        "Other families, cross-height routes, other views and maps, general performance and default selection are outside the scope."
+      ],
+      "scope": "Opt-in early body insertion for an ordinary one-cell Redcap on a same-height route in view-zero Celtic Forest. The original engine advanced animation and movement from one checkpoint, with a second stationary Redcap. Three World ticks check argument packing, mixed insertion and consumption order, picks, visibility and Apple M1 World and composed World and HUD pixels against two original-body controls.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "live_observation",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "native_rendering",
+      "tests": [
+        "tests/animation-body-placement-test.cpp",
+        "tests/test-ordinary-body-catalog.py"
+      ],
+      "title": "View-zero Forest Redcap bodies on a same-height route before PE32 argument packing",
+      "validation_dependencies": [
+        "apps/qt-shell/gl_viewport.cpp",
+        "apps/qt-shell/native_render_worker.cpp",
+        "apps/qt-shell/resident_world_session.cpp",
+        "renderer/command_consumer.cpp",
+        "runtime/scene/world_continuous.c",
+        "runtime/terrain-handoff/world_early_append.h",
+        "runtime/terrain-handoff/world_queue_shadow.h",
+        "tools/prepare-menu-observer.py",
+        "tools/run-native-game.py"
+      ]
     }
   ],
   "builds": [
@@ -216986,14 +217034,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-01bfd5c8192a90493adbc4af506b836109644005cbd171f3e1065346f8bca207.json",
-    "sha256": "01bfd5c8192a90493adbc4af506b836109644005cbd171f3e1065346f8bca207"
+    "path": "research/runtime/coverage/evidence-dependencies-a3e55ca3c3210196534afd426502921ec789c7f75313b0d30f6ef1cc9d1bff09.json",
+    "sha256": "a3e55ca3c3210196534afd426502921ec789c7f75313b0d30f6ef1cc9d1bff09"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-cfaf9e94f85c8333e1eec6f0f7ff6470ed7ab0e915dd1859837a1973b21348d5.json",
-    "sha256": "cfaf9e94f85c8333e1eec6f0f7ff6470ed7ab0e915dd1859837a1973b21348d5"
+    "path": "research/runtime/coverage/source-index-030b931ee798c6e367438b708cc70fd2112f5668673d3ab6e550369582cdc8c1.json",
+    "sha256": "030b931ee798c6e367438b708cc70fd2112f5668673d3ab6e550369582cdc8c1"
   },
   "dispatch_tables": [
     {
@@ -516754,140 +516802,140 @@
       "sources_pointer": "/sources"
     },
     {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_unchanged"
+        },
+        {
+          "equals": 501,
+          "pointer": "/goal/tick"
+        },
+        {
+          "equals": 3,
+          "pointer": "/candidate/actor"
+        },
+        {
+          "equals": 43,
+          "pointer": "/candidate/x"
+        },
+        {
+          "equals": 27,
+          "pointer": "/candidate/y"
+        },
+        {
+          "equals": 5,
+          "pointer": "/candidate/z"
+        },
+        {
+          "equals": 0,
+          "pointer": "/candidate/path_cost"
+        },
+        {
+          "equals": 75,
+          "pointer": "/candidate/duration"
+        },
+        {
+          "equals": 1,
+          "pointer": "/installation/state"
+        },
+        {
+          "equals": 0,
+          "pointer": "/completion/state"
+        },
+        {
+          "equals": 4294967295,
+          "pointer": "/completion/repeats"
+        },
+        {
+          "equals": 100,
+          "pointer": "/completion/remaining_post"
+        },
+        {
+          "equals": "40209ca76705b5db04ea1974543bdec1739c68acdebdbefe2537ed025b8b7168",
+          "pointer": "/original_sha256"
+        }
+      ],
       "id": "AI.original-campaign-kind5-20261211",
       "kind": "live_observation",
-      "scope": "Observe the shipped Camulos LOCATION command in Forest of Pain on Apprentice. Capture its original resolved coordinates, actor slot, published cost and duration, installation and repeat rearming at World tick 501.",
       "record": "research/runtime/original-campaign-kind5-20261211.json",
+      "scope": "Observe the shipped Camulos LOCATION command in Forest of Pain on Apprentice. Capture its original resolved coordinates, actor slot, published cost and duration, installation and repeat rearming at World tick 501.",
       "sha256": "9135bc9b9ea9c7d5d8d3526fb3cabafc16340ccd0c2515d5a9ecc1f5fd05abf5",
-      "sources_pointer": "/sources",
-      "assertions": [
-        {
-          "pointer": "/success",
-          "equals": true
-        },
-        {
-          "pointer": "/original_unchanged",
-          "equals": true
-        },
-        {
-          "pointer": "/goal/tick",
-          "equals": 501
-        },
-        {
-          "pointer": "/candidate/actor",
-          "equals": 3
-        },
-        {
-          "pointer": "/candidate/x",
-          "equals": 43
-        },
-        {
-          "pointer": "/candidate/y",
-          "equals": 27
-        },
-        {
-          "pointer": "/candidate/z",
-          "equals": 5
-        },
-        {
-          "pointer": "/candidate/path_cost",
-          "equals": 0
-        },
-        {
-          "pointer": "/candidate/duration",
-          "equals": 75
-        },
-        {
-          "pointer": "/installation/state",
-          "equals": 1
-        },
-        {
-          "pointer": "/completion/state",
-          "equals": 0
-        },
-        {
-          "pointer": "/completion/repeats",
-          "equals": 4294967295
-        },
-        {
-          "pointer": "/completion/remaining_post",
-          "equals": 100
-        },
-        {
-          "pointer": "/original_sha256",
-          "equals": "40209ca76705b5db04ea1974543bdec1739c68acdebdbefe2537ed025b8b7168"
-        }
-      ]
+      "sources_pointer": "/sources"
     },
     {
-      "id": "AI.native-campaign-kind5-20261211",
-      "kind": "native_integration",
-      "scope": "Replay the observed same-cell Camulos LOCATION command through the portable general queue and regional search. Force the count-stage yield and compare cold checkpoint resume, then match the original recipient, target, candidate duration and rearmed event state.",
-      "record": "research/runtime/native-campaign-kind5-20261211.json",
-      "sha256": "08f787d5918cbfeb8fb8444088ca7b717004174cf7ad79d95bc06879dbb15c08",
-      "sources_pointer": "/sources",
       "assertions": [
         {
-          "pointer": "/success",
-          "equals": true
+          "equals": true,
+          "pointer": "/success"
         },
         {
-          "pointer": "/original_unchanged",
-          "equals": true
+          "equals": true,
+          "pointer": "/original_unchanged"
         },
         {
-          "pointer": "/goal/tick",
-          "equals": 501
+          "equals": 501,
+          "pointer": "/goal/tick"
         },
         {
-          "pointer": "/candidate/actor",
-          "equals": 3
+          "equals": 3,
+          "pointer": "/candidate/actor"
         },
         {
-          "pointer": "/candidate/x",
-          "equals": 43
+          "equals": 43,
+          "pointer": "/candidate/x"
         },
         {
-          "pointer": "/candidate/y",
-          "equals": 27
+          "equals": 27,
+          "pointer": "/candidate/y"
         },
         {
-          "pointer": "/candidate/z",
-          "equals": 5
+          "equals": 5,
+          "pointer": "/candidate/z"
         },
         {
-          "pointer": "/candidate/path_cost",
-          "equals": 0
+          "equals": 0,
+          "pointer": "/candidate/path_cost"
         },
         {
-          "pointer": "/candidate/duration",
-          "equals": 75
+          "equals": 75,
+          "pointer": "/candidate/duration"
         },
         {
-          "pointer": "/installation/state",
-          "equals": 1
+          "equals": 1,
+          "pointer": "/installation/state"
         },
         {
-          "pointer": "/completion/state",
-          "equals": 0
+          "equals": 0,
+          "pointer": "/completion/state"
         },
         {
-          "pointer": "/completion/repeats",
-          "equals": 4294967295
+          "equals": 4294967295,
+          "pointer": "/completion/repeats"
         },
         {
-          "pointer": "/completion/remaining_post",
-          "equals": 100
+          "equals": 100,
+          "pointer": "/completion/remaining_post"
         },
         {
-          "pointer": "/resume_matches",
-          "equals": true
+          "equals": true,
+          "pointer": "/resume_matches"
         },
         {
-          "pointer": "/resumed",
-          "equals": "14 3 43 27 5 75 0 -1 100"
+          "equals": "14 3 43 27 5 75 0 -1 100",
+          "pointer": "/resumed"
         }
-      ]
+      ],
+      "id": "AI.native-campaign-kind5-20261211",
+      "kind": "native_integration",
+      "record": "research/runtime/native-campaign-kind5-20261211.json",
+      "scope": "Replay the observed same-cell Camulos LOCATION command through the portable general queue and regional search. Force the count-stage yield and compare cold checkpoint resume, then match the original recipient, target, candidate duration and rearmed event state.",
+      "sha256": "08f787d5918cbfeb8fb8444088ca7b717004174cf7ad79d95bc06879dbb15c08",
+      "sources_pointer": "/sources"
     },
     {
       "assertions": [
@@ -516914,6 +516962,85 @@
       "record": "research/runtime/forest-cell-effect-draws-reviewed-20261211.json",
       "scope": "Forest view-zero snapshot type-19 kind-4 and type-5 kind-31 display rows use the visited cell, fine-position residual, display offset, visit wrap priority and the configured half or normal blend. The replay checks fourteen original queue tuples by kind over eight retained mixed Worlds under two synthetic light fields.",
       "sha256": "adfb12135b8bcab412fbf37178448fd798786fec91f8d24650b46319c69d0594",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_game_executed"
+        },
+        {
+          "equals": true,
+          "pointer": "/comparisons/start/compare/1/world_pixels"
+        },
+        {
+          "equals": true,
+          "pointer": "/comparisons/start/compare/1/composed_pixels"
+        },
+        {
+          "equals": true,
+          "pointer": "/comparisons/start/compare/1/actor_pick"
+        },
+        {
+          "equals": true,
+          "pointer": "/comparisons/start/compare/1/bodies"
+        },
+        {
+          "equals": true,
+          "pointer": "/comparisons/cross/compare/1/world_pixels"
+        },
+        {
+          "equals": true,
+          "pointer": "/comparisons/cross/compare/1/composed_pixels"
+        },
+        {
+          "equals": true,
+          "pointer": "/comparisons/cross/compare/1/actor_pick"
+        },
+        {
+          "equals": true,
+          "pointer": "/comparisons/cross/compare/1/bodies"
+        },
+        {
+          "equals": true,
+          "pointer": "/comparisons/stop/compare/1/world_pixels"
+        },
+        {
+          "equals": true,
+          "pointer": "/comparisons/stop/compare/1/composed_pixels"
+        },
+        {
+          "equals": true,
+          "pointer": "/comparisons/stop/compare/1/actor_pick"
+        },
+        {
+          "equals": true,
+          "pointer": "/comparisons/stop/compare/1/bodies"
+        },
+        {
+          "equals": 0,
+          "pointer": "/comparisons/start/arms/2/redcaps/1/packed"
+        },
+        {
+          "equals": 0,
+          "pointer": "/comparisons/cross/arms/2/redcaps/1/packed"
+        },
+        {
+          "equals": 0,
+          "pointer": "/comparisons/stop/arms/2/redcaps/1/packed"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "WORLD-ACTOR.forest-moving-redcap-cutover-20261211",
+      "kind": "live_observation",
+      "record": "research/runtime/world-moving-redcap-cutover-m1-20261211.json",
+      "scope": "Opt-in early body insertion for an ordinary one-cell Redcap on a same-height route in view-zero Celtic Forest. The original engine advanced animation and movement from one checkpoint, with a second stationary Redcap. Three World ticks check argument packing, mixed insertion and consumption order, picks, visibility and Apple M1 World and composed World and HUD pixels against two original-body controls.",
+      "sha256": "ef3fe9c4d06f1578f1e1dfec2308aa90e9030d97d43c7163e69a599331ab6671",
       "sources_pointer": "/sources"
     }
   ],
@@ -551541,30 +551668,30 @@
       ]
     },
     {
-      "id": "ai.original-campaign-kind5-20261211",
-      "level": "live_observation",
-      "scope": "Observe the shipped Camulos LOCATION command in Forest of Pain on Apprentice. Capture its original resolved coordinates, actor slot, published cost and duration, installation and repeat rearming at World tick 501.",
       "behaviors": [
         "AI.portable-campaign-interaction-task"
       ],
       "evidence": [
         "AI.original-campaign-kind5-20261211"
       ],
+      "id": "ai.original-campaign-kind5-20261211",
+      "level": "live_observation",
+      "scope": "Observe the shipped Camulos LOCATION command in Forest of Pain on Apprentice. Capture its original resolved coordinates, actor slot, published cost and duration, installation and repeat rearming at World tick 501.",
       "tests": [
         "tools/prepare-kind5-campaign-observer.py",
         "tools/test-kind5-campaign-replay.py"
       ]
     },
     {
-      "id": "ai.native-campaign-kind5-20261211",
-      "level": "headless",
-      "scope": "Replay the observed same-cell Camulos LOCATION command through the portable general queue and regional search. Force the count-stage yield and compare cold checkpoint resume, then match the original recipient, target, candidate duration and rearmed event state.",
       "behaviors": [
         "AI.portable-campaign-interaction-task"
       ],
       "evidence": [
         "AI.native-campaign-kind5-20261211"
       ],
+      "id": "ai.native-campaign-kind5-20261211",
+      "level": "headless",
+      "scope": "Replay the observed same-cell Camulos LOCATION command through the portable general queue and regional search. Force the count-stage yield and compare cold checkpoint resume, then match the original recipient, target, candidate duration and rearmed event state.",
       "tests": [
         "tests/owner-campaign-interaction-replay.cpp",
         "tools/test-kind5-campaign-replay.py"
@@ -551582,6 +551709,21 @@
       "scope": "Run the snapshot renderer and ground-picking controls on private Apple M1 OpenGL. Compare old and corrected effect rows against kind-4 and kind-31 tuples at Forest ticks 53\u201360 with synthetic light 0 and -64.",
       "tests": [
         "tests/live-scene-world-test.cpp"
+      ]
+    },
+    {
+      "behaviors": [
+        "NP.world-moving-redcap-body-prepack"
+      ],
+      "evidence": [
+        "WORLD-ACTOR.forest-moving-redcap-cutover-20261211"
+      ],
+      "id": "SCENE.forest-moving-redcap-cutover-20261211",
+      "level": "live_observation",
+      "scope": "Opt-in early body insertion for an ordinary one-cell Redcap on a same-height route in view-zero Celtic Forest. The original engine advanced animation and movement from one checkpoint, with a second stationary Redcap. Three World ticks check argument packing, mixed insertion and consumption order, picks, visibility and Apple M1 World and composed World and HUD pixels against two original-body controls.",
+      "tests": [
+        "tests/animation-body-placement-test.cpp",
+        "tests/test-ordinary-body-catalog.py"
       ]
     }
   ],

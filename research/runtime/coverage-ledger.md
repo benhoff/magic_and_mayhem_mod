@@ -40793,3 +40793,55 @@ visibility, source art and shade, live pixels and replacement remain pending.
 
 [Replay results](forest-cell-effect-draws-reviewed-20261211.json) ·
 [Retained replay and fixture](forest-cell-effect-draws-20261211-inputs.bin)
+
+
+
+### Moving Redcap pre-pack admission in Forest, 2026-12-11
+
+`NP.world-moving-redcap-body-prepack` prepares the opt-in bridge at `0x4fa55f`
+to accept a one-cell Redcap on a same-height ground route. It uses the
+existing route projection and checks the screen coordinates, clip height and
+three depth coordinates against the values already calculated by PE32. The
+cap remains two distinct Redcaps in an admitted view-zero Forest World.
+
+The staged Forest script deploys the second Redcap at `(8,66,4)` and gives
+it an original route command to `(9,66,4)`. The body witness reads each
+actor's live animation state and observes the original argument-block call.
+The PE32 bridge and witness compile. Ten catalog and animation tests passed.
+Replay of retained Forest captures confirmed two previously observed
+same-height moving poses on the existing body appender.
+
+The private Apple M1 display and pointer checks passed. The first launcher
+attempt stopped at the legacy display's keymap because of a temporary quota
+failure. Subsequent attempts stopped at the 10 GiB floor.
+[Setup and refusal evidence](moving-redcap-live-setup-20261211.json)
+
+After the storage recovery, the two-cell fixture traversed from `(8,66,4)`
+through `(9,66,4)` to `(10,66,4)`. It used the original route command and
+natural animation. It began at tick 9, crossed at tick 34 and stopped at
+tick 58. The other Redcap stayed at `(7,67,4)` throughout those samples.
+The first adapter passed the start comparison against two original-body
+controls. The candidate skipped both argument packs, and all 1,469 queued
+rows, the picks, visibility and the World and HUD pixels matched. It fell
+back at both later checkpoints, where the selected original draw is kind 31.
+The early bridge now uses the same ordinary-kind check as the existing
+post-pack path.
+[Start comparison and later fallbacks](moving-redcap-start-checkpoint-20261211.json)
+
+With kind 31 admitted, both original-body controls and the opt-in arm
+matched at all three checkpoints. The matched queues contained 1,469 rows
+at start, 1,479 at crossing and 1,470 at stop. Insertion order, sorted order,
+consumer rows, visibility, ground and actor picks, and the Apple M1 World
+and composed World and HUD pixels all matched. Both Redcaps bypassed the
+original argument pack at each checkpoint. The 50 advancing Worlds from
+ticks 9–58 also agreed on both Redcaps' poses and captured body row fields.
+Each control packed the moving Redcap's body 50 times. The opt-in arm
+packed it zero times.
+[Three-checkpoint live comparison](world-moving-redcap-cutover-m1-20261211.json)
+
+Both combined Qt builds repeated the crossing against the two original-body
+controls using the same checkpoint and PE32 observer bytes. Each matched all
+1,479 queued rows, visibility, picks and World and HUD pixels. The final
+candidate also repeated all 50 body poses with zero moving-body packs.
+[First combined comparison](moving-redcap-combined-crossing-20261211.json) ·
+[Final combined comparison](moving-redcap-final-crossing-20261211.json)
