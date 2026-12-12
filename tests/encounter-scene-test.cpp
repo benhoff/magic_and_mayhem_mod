@@ -726,6 +726,91 @@ int checkQueuedAttack(const char *install, const char *checkpoint,
       .toJson(QJsonDocument::Compact).constData() << '\n';
   return 0;
 }
+
+int checkMoveRedirect(const char *install, const char *checkpoint,
+                      const std::filesystem::path &output, bool resume) {
+  constexpr unsigned redirectTick = 12, discardedHitTick = 108;
+  constexpr int redirectX = 312, redirectY = 108;
+  const SceneIdentity mover{game::Family::creature, 0, 1};
+  const game::Point destination{2, 4, 3};
+  const command_session::model::Cell stand{destination.x, destination.y, destination.z};
+  const command_session::model::Cell oldStand{1, 4, 3};
+  auto encounter = EncounterScene::open(install, checkpoint);
+  const auto frame = inspect(encounter);
+  require(encounter.tick() == redirectTick, "Redirect requires the tick-12 route checkpoint");
+  const auto &[mx, my] = frame.picks.at(mover);
+  const int invalidY = frame.pixels.height - 1;
+  const auto read = [&] { return command_session::decode(encounter.world().state().systems); };
+  const auto initial = read();
+  const auto &from = initial.world.creatures.at(mover.slot);
+  const auto &queue = initial.execution.at(mover.slot);
+  const auto checkDiscarded = [&](const auto &c) {
+    const auto &a = c.world.creatures.at(mover.slot).ai;
+    const auto &e = c.execution.at(mover.slot);
+    require(e.orders.empty() && e.queuedCount == 0 && e.queuedFlag == 0 &&
+                e.nextOrderSerial == queue.nextOrderSerial &&
+                a.behavior != 3 && a.pending != 3,
+            "The redirect retained or ran the discarded Attack");
+  };
+  if (!resume) {
+    require(from.ai.behavior == 2 && from.ai.motion && from.destination == oldStand &&
+                queue.orders.size() == 2 && queue.orders.back().kind == 3 &&
+                queue.orders.back().target == 1,
+            "Redirect requires a moving Crocodile with a queued Attack");
+    const auto selected = encounter.pickActor(mx, my);
+    require(selected == mover, "Displayed mover did not select its checkpoint handle");
+    const auto before = game::encodeSnapshot(encounter.world().state());
+    require(!encounter.requestOrder(*selected, 0, invalidY) &&
+                game::encodeSnapshot(encounter.world().state()) == before &&
+                encounter.read().pixels == frame.pixels.pixels,
+            "Invalid redirect changed the active Move, queue or displayed frame");
+    const auto order = encounter.requestOrder(*selected, redirectX, redirectY);
+    require(order == scene::EncounterOrderTarget{destination},
+            "The redirect pixel did not admit the new stand");
+    require(encounter.read().pixels == frame.pixels.pixels,
+            "Requesting a redirect changed the paused frame");
+  }
+
+  const auto pending = read();
+  const auto &a = pending.world.creatures.at(mover.slot);
+  checkDiscarded(pending);
+  require(encounter.tick() == redirectTick && a.destination == stand && a.ai.pending == 2 &&
+              a.ai.motion && a.finePosition == from.finePosition,
+          "The redirect did not replace the Move at the current tick");
+  const auto save = [&](const char *name) {
+    const auto path = output / name;
+    inspect(encounter);
+    require(encounter.save(path.string() + ".mnw").durable &&
+                encounter.present().save(QString::fromStdString(path.string() + ".png")),
+            "Could not save the redirected checkpoint and frame");
+  };
+  save("redirected");
+
+  unsigned arrival = 0;
+  while (encounter.tick() < discardedHitTick) {
+    encounter.step();
+    const auto c = read();
+    checkDiscarded(c);
+    const auto &actor = c.world.creatures.at(mover.slot);
+    if (!arrival && actor.ai.position == stand &&
+        actor.finePosition.x == stand.x * 32 && actor.finePosition.y == stand.y * 32) {
+      arrival = encounter.tick();
+      save("arrived");
+    }
+  }
+  require(arrival, "The redirected Move did not reach the new stand");
+  save("later");
+  std::cout << QJsonDocument(QJsonObject{
+      {"actor", QJsonArray{int(mover.slot), int(mover.generation)}},
+      {"actor_pixel", QJsonArray{mx, my}}, {"invalid_pixel", QJsonArray{0, invalidY}},
+      {"ground_pixel", QJsonArray{redirectX, redirectY}},
+      {"destination", QJsonArray{destination.x, destination.y, destination.z}},
+      {"redirect_tick", int(redirectTick)}, {"arrival_tick", int(arrival)},
+      {"checked_through_tick", int(discardedHitTick)},
+      {"renderer", QString::fromStdString(encounter.driver().renderer)}})
+      .toJson(QJsonDocument::Compact).constData() << '\n';
+  return 0;
+}
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -744,6 +829,10 @@ int main(int argc, char **argv) try {
     return checkOverlapAttack(argv[2], argv[3], argv[4], true);
   if (argc == 5 && std::string_view(argv[1]) == "--queued-attack")
     return checkQueuedAttack(argv[2], argv[3], argv[4]);
+  if (argc == 5 && std::string_view(argv[1]) == "--move-redirect")
+    return checkMoveRedirect(argv[2], argv[3], argv[4], false);
+  if (argc == 5 && std::string_view(argv[1]) == "--resume-move-redirect")
+    return checkMoveRedirect(argv[2], argv[3], argv[4], true);
   if (argc != 5)
     throw std::invalid_argument(
         "encounter-scene-test INSTALL INITIAL_CHECKPOINT MOVED_CHECKPOINT SAVE_PATH");
