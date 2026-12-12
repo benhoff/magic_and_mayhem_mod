@@ -41393,3 +41393,18 @@ bytes. Two fresh executions produced identical reports.
 `AI.native-greenhenge-graph-comparison` covers the reproducible offline
 comparison. Graph parity remains open and the viewer uses the captured
 graph. [Results and reproduction](campaign-kind5-greenhenge-native-graph.md)
+
+## Greenhenge original startup graph finalization, 2026-12-12
+
+`AI.greenhenge-startup-graph-observation` records the live No-CD
+startup branch and native terrain comparison. Greenhenge takes the
+`0x53f710` existing-graph path at tick 0, from 340 active nodes and
+2,892 directed connections to 342 nodes and 3,542 connections. The
+captured active records remain byte-identical through Regus's first
+planning visit at tick 2. It selects 62 → 89 → 115 at cost 172 and
+arrives once at tick 74.
+
+The fresh native static build from the observed startup terrain and
+matching installed profiles produces 306 nodes at cost 180. Import
+and finalization of the populated original startup graph remain the
+relevant engine boundary. [Observation and reproduction](campaign-kind5-greenhenge-startup-graph.md)

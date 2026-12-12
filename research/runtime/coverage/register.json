@@ -111963,7 +111963,8 @@
     {
       "confidence": "provisional",
       "documents": [
-        "research/runtime/regional-graph-maintenance.md"
+        "research/runtime/regional-graph-maintenance.md",
+        "research/runtime/campaign-kind5-greenhenge-startup-graph.md"
       ],
       "evidence": [],
       "id": "AI.regional-graph-finalization",
@@ -218204,7 +218205,8 @@
       },
       "documents": [
         "research/runtime/campaign-kind5-greenhenge-native-graph.md",
-        "research/runtime/regional-graph-construction.md"
+        "research/runtime/regional-graph-construction.md",
+        "research/runtime/campaign-kind5-greenhenge-startup-graph.md"
       ],
       "implementation": [
         "tools/greenhenge-regional-graph/main.cpp",
@@ -218252,6 +218254,77 @@
         "Startup versus first-planning graph changes remain unobserved on Greenhenge.",
         "The rebuilt graph has not been admitted to the Greenhenge viewer or PE32 runtime."
       ]
+    },
+    {
+      "id": "AI.greenhenge-startup-graph-observation",
+      "title": "Greenhenge original startup regional graph observation",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "confidence": "high_within_scope",
+      "original": [],
+      "scope": "Observe the selected No-CD Greenhenge startup graph branch before and after it on the retained near-trigger fixture and compare it with the first Regus plan and portable static construction from the captured grid, validity fields and installed creature profiles.",
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      },
+      "documents": [
+        "research/runtime/campaign-kind5-greenhenge-startup-graph.md",
+        "research/runtime/regional-graph-maintenance.md"
+      ],
+      "implementation": [
+        "runtime/campaign-interaction/observe.c",
+        "runtime/campaign-interaction/startup_graph.h"
+      ],
+      "tests": [
+        "tools/compare-greenhenge-startup.py"
+      ],
+      "validation_dependencies": [
+        "apps/command-session/CMakeLists.txt",
+        "apps/command-session/native_geometry.cpp",
+        "apps/command-session/native_geometry.hpp",
+        "apps/command-session/native_regional_graph.cpp",
+        "apps/command-session/native_regional_graph.hpp",
+        "apps/command-session/native_state.hpp",
+        "assets/config_loader.cpp",
+        "assets/creature_movement.cpp",
+        "assets/packed_container.cpp",
+        "reconstruction/creature-ai/regional_graph.cpp",
+        "reconstruction/creature-ai/regional_graph.hpp",
+        "reconstruction/creature-ai/regional_navigation.cpp",
+        "reconstruction/creature-ai/regional_navigation.hpp",
+        "reconstruction/motion/creature_profile.cpp",
+        "reconstruction/pathfinding/route_boundary.cpp",
+        "reconstruction/pathfinding/route_cell_support.cpp",
+        "reconstruction/pathfinding/route_cell_validity.cpp",
+        "reconstruction/pathfinding/route_clearance.cpp",
+        "reconstruction/pathfinding/route_line.cpp",
+        "reconstruction/pathfinding/route_movement.cpp",
+        "reconstruction/pathfinding/route_neighbors.cpp",
+        "reconstruction/pathfinding/route_record_query.cpp",
+        "reconstruction/pathfinding/route_search.cpp",
+        "reconstruction/pathfinding/route_validity.cpp",
+        "reconstruction/pathfinding/route_world.cpp",
+        "runtime/shadow/win32_min.h",
+        "tools/campaign_kind5_trace.py",
+        "tools/campaign_kind5_world.py",
+        "tools/compare-greenhenge-regional-graph.py",
+        "tools/decode-cfg.py",
+        "tools/greenhenge-regional-graph/CMakeLists.txt",
+        "tools/greenhenge-regional-graph/main.cpp",
+        "tools/prepare-greenhenge-viewer.py",
+        "tools/prepare-kind5-campaign-observer.py",
+        "tools/stage-kind5-greenhenge.py"
+      ],
+      "evidence": [
+        "AI.greenhenge-startup-graph-live-20261212"
+      ],
+      "remaining_gaps": [
+        "Original pre-branch graph producer and individual authored-region finalizer stages remain open.",
+        "Native static builder differs from the finalized original graph. No native startup switching or PE32 replacement."
+      ]
     }
   ],
   "builds": [
@@ -218263,14 +218336,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-c65859d1bc4fdac2b58f7f1d488803309bb0203ab4a58cafcba13a74d2fb1bbc.json",
-    "sha256": "c65859d1bc4fdac2b58f7f1d488803309bb0203ab4a58cafcba13a74d2fb1bbc"
+    "path": "research/runtime/coverage/evidence-dependencies-3676e7c59cceac17b39eeaa32ae2789b48342b3dabec953668133cedf789a56a.json",
+    "sha256": "3676e7c59cceac17b39eeaa32ae2789b48342b3dabec953668133cedf789a56a"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-28ea9d3cd325b03f92942d804e827ca0c11f3293ea4d2b1a566262bcec7b53ed.json",
-    "sha256": "28ea9d3cd325b03f92942d804e827ca0c11f3293ea4d2b1a566262bcec7b53ed"
+    "path": "research/runtime/coverage/source-index-4d0a370ec255de3d0bc6187d50bbb16707f5dbb0711a306e9f619e868afe561a.json",
+    "sha256": "4d0a370ec255de3d0bc6187d50bbb16707f5dbb0711a306e9f619e868afe561a"
   },
   "dispatch_tables": [
     {
@@ -520102,6 +520175,101 @@
           ]
         }
       ]
+    },
+    {
+      "id": "AI.greenhenge-startup-graph-live-20261212",
+      "kind": "live_observation",
+      "scope": "Observe the selected No-CD Greenhenge startup graph branch before and after it on the retained near-trigger fixture and compare it with the first Regus plan and portable static construction from the captured grid, validity fields and installed creature profiles.",
+      "record": "research/runtime/greenhenge-startup-observation-accepted-20261212.json",
+      "sha256": "f868ffc0825d8a37fb58084f3a887d8656e0c39649a72a3d7fe230e666db9c35",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/branch",
+          "equals": "finalize"
+        },
+        {
+          "pointer": "/phase_before/nodes",
+          "equals": 340
+        },
+        {
+          "pointer": "/phase_before/connections",
+          "equals": 2892
+        },
+        {
+          "pointer": "/phase_after/nodes",
+          "equals": 342
+        },
+        {
+          "pointer": "/phase_after/connections",
+          "equals": 3542
+        },
+        {
+          "pointer": "/from_after_to_first_plan/active_records_byte_identical",
+          "equals": true
+        },
+        {
+          "pointer": "/original_route/path",
+          "equals": [
+            62,
+            89,
+            115
+          ]
+        },
+        {
+          "pointer": "/original_route/cost",
+          "equals": 172
+        },
+        {
+          "pointer": "/original_route/edges/0/cost",
+          "equals": 84
+        },
+        {
+          "pointer": "/original_route/install_tick",
+          "equals": 2
+        },
+        {
+          "pointer": "/original_route/arrival_tick",
+          "equals": 74
+        },
+        {
+          "pointer": "/native/before/native_graph/positions/rebuilt",
+          "equals": 306
+        },
+        {
+          "pointer": "/native/before/route/cost",
+          "equals": 180
+        },
+        {
+          "pointer": "/installed_shapes_agree",
+          "equals": true
+        },
+        {
+          "pointer": "/inputs/trace/byte_identical_to_retained",
+          "equals": true
+        },
+        {
+          "pointer": "/launch/xtest_positions_verified",
+          "equals": true
+        },
+        {
+          "pointer": "/launch/analysis_repeated_identically",
+          "equals": true
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -555216,6 +555384,20 @@
       "evidence": [
         "AI.native-greenhenge-graph-comparison-20261212",
         "AI.native-greenhenge-graph-combined-20261212"
+      ]
+    },
+    {
+      "id": "AI.greenhenge-original-startup-graph-and-regus-plan",
+      "level": "live_observation",
+      "scope": "Observe the selected No-CD Greenhenge startup graph branch before and after it on the retained near-trigger fixture and compare it with the first Regus plan and portable static construction from the captured grid, validity fields and installed creature profiles.",
+      "behaviors": [
+        "AI.greenhenge-startup-graph-observation"
+      ],
+      "evidence": [
+        "AI.greenhenge-startup-graph-live-20261212"
+      ],
+      "tests": [
+        "tools/compare-greenhenge-startup.py"
       ]
     }
   ],

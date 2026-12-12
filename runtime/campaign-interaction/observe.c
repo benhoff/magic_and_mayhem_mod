@@ -150,6 +150,8 @@ static int write_bytes(HANDLE file, const void *data, u32 size) {
     return WriteFile(file, data, size, &written, 0) && written == size;
 }
 
+#include "startup_graph.h"
+
 /* Capture the assembled grid at installation. Actor/profile pointers are
    used only here. The file carries coordinates, indices and scalar values. */
 static void capture_terrain(const u8 *task, const u8 *actor) {
@@ -225,6 +227,8 @@ static void capture_graph(const u8 *task, u32 start, u32 end) {
     if (!profile || word(profile + 8) > 2 || word(profile + 0x44) > 3)
         return;
     u32 error = GetLastError();
+    if (startup_path[0])
+        capture_startup(2);
     HANDLE graph = CreateFileA(graph_path, 0x40000000, 1, 0, 1, 0x80, 0);
     if (graph != (HANDLE)-1) {
         const u32 header[] = {0x4b4d4e4d, 0x31304735, nodes, (start-base)/660, (end-base)/660,
@@ -325,13 +329,19 @@ static const Hook hooks[] = {
     {0x564d60, 6, {0x8b, 0x44, 0x24, 0x04, 0x53, 0x56}, (void (*)(void))complete_hook},
     {0x440f7f, 10, {0x89, 0x44, 0x24, 0x30, 0x8a, 0x85, 0xec, 0x00, 0x00, 0x00}, graph_hook},
     {0x441770, 6, {0x81, 0xec, 0x44, 0x01, 0x00, 0x00}, execution_hook},
+    {0x470bbc, 6, {0x39, 0x1d, 0x3c, 0x1f, 0x6e, 0x00}, graph_pre_hook},
+    {0x470c0d, 5, {0xb9, 0x48, 0x12, 0x6b, 0x00}, graph_post_hook},
 };
 
 int WIN DllMain(void *dll, u32 reason, void *reserved) {
     (void)dll;
     (void)reserved;
-    if (reason == 0 && output)
-        CloseHandle(output);
+    if (reason == 0) {
+        if (output)
+            CloseHandle(output);
+        if (startup_output)
+            CloseHandle(startup_output);
+    }
     if (reason != 1)
         return 1;
     char path[1024];
@@ -346,7 +356,10 @@ int WIN DllMain(void *dll, u32 reason, void *reserved) {
     if (graph_length >= sizeof(graph_path) || watch_length >= sizeof(watch_actor) ||
         terrain_length >= sizeof(terrain_path) || (terrain_length && !graph_length) || (graph_length && !watch_length))
         return 0;
-    unsigned hook_count = graph_length ? 6 : 4;
+    u32 startup_length = GetEnvironmentVariableA("MNM_KIND5_STARTUP", startup_path, sizeof(startup_path));
+    if (startup_length >= sizeof(startup_path) || (startup_length && !terrain_length))
+        return 0;
+    unsigned hook_count = startup_length ? 8 : graph_length ? 6 : 4;
     for (unsigned i = 0; i < hook_count; ++i) {
         const Hook *site = &hooks[i];
         const u8 *p = (const u8 *)site->address;
