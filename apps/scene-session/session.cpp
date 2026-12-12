@@ -50,6 +50,11 @@ const assets::AnimationRecord &record(const assets::VisualResource &resource,
 bool sameId(const assets::ResourceId &a, const assets::ResourceId &b) {
   return a == b;
 }
+bool usesBlueTerrainPalette(const SceneManifest &manifest) {
+  const auto count = manifest.shading.count;
+  return manifest.blueTerrainPalette && count >= 2 && count <= 256 &&
+         (count & (count - 1)) == 0;
+}
 } // namespace
 SceneSession::State::State(const State &other)
     : lights(other.lights), lightSlots(other.lightSlots),
@@ -75,8 +80,15 @@ const assets::VisualResource &SceneSession::load(const assets::ResourceId &id) {
     if (previous == paletteRevisions_.end() ||
         previous->second != resource.revision) {
       palettes_.bind(id);
+      auto shading = manifest_.shading;
+      if (id.kind == assets::ResourceKind::creature && manifest_.creaturePaletteCount)
+        shading.count = *manifest_.creaturePaletteCount;
+      if (id.kind == assets::ResourceKind::effect && manifest_.effectPaletteCount)
+        shading.count = *manifest_.effectPaletteCount;
       for (auto mode : manifest_.paletteModes)
-        palettes_.append(id, mode, manifest_.shading, manifest_.effects);
+        palettes_.append(id, mode, shading, manifest_.effects);
+      if (id == manifest_.terrain && usesBlueTerrainPalette(manifest_))
+        palettes_.appendBlueTerrain(id, shading, *manifest_.blueTerrainPalette);
       paletteRevisions_[id] = resource.revision;
     }
   }
@@ -667,11 +679,15 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
       command.viewport = viewport;
       if (terrainSprite.storage == assets::SpriteStorage::indexed8 &&
           !manifest_.paletteModes.empty() &&
-          !terrainSprite.frames.at(draw.frame).empty())
-        palettes_.apply(command,
-                        manifest_.paletteOrdinal.value_or(
-                            manifest_.paletteModes.size() - 1),
-                        draw.shade);
+          !terrainSprite.frames.at(draw.frame).empty()) {
+        if (usesBlueTerrainPalette(manifest_) && published && visit.layer < camera.specialLayer &&
+            draw.kind == 33 && draw.shade != -127 && draw.shade <= 0)
+          palettes_.applyBlueTerrain(command, draw.shade);
+        else
+          palettes_.apply(command,
+                          manifest_.paletteOrdinal.value_or(manifest_.paletteModes.size() - 1),
+                          draw.shade);
+      }
       add({command, draw.key, draw.kind, draw.shade, {}, visit.cell,
            !draw.role && draw.kind == 33}, index);
     }
@@ -695,10 +711,11 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
       default: break;
     }
     const auto& resource=resources_.resident(draw.resource);
-    if (row.shadowClipOffset) {
+    if (row.rasterClipOffset) {
       const auto& art = std::get<assets::Sprite>(resource.image).frames.at(frame);
-      const auto bottom = std::int64_t(row.y) + art.height - art.originY + *row.shadowClipOffset;
-      // Kind 1 is absent from the auxiliary dispatch below the original cut.
+      const auto bottom = std::int64_t(row.y) + art.height - art.originY + *row.rasterClipOffset;
+      // Shadows have no auxiliary dispatch. Ordinary bodies use this single
+      // clip only when the auxiliary half cannot intersect the sprite.
       if (bottom > viewport.top && bottom < viewport.bottom)
         draw.viewport->bottom = int(bottom);
     }

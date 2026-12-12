@@ -41431,3 +41431,75 @@ and pointer-verified Qt clicks and Saves reproduce the test checkpoints.
 This covers the fixed two-Crocodile fixture and the installed asset inputs
 under `NR.native-encounter-attack-redirect`. Original input replacement,
 queue markers and original pixel equivalence remain open.
+
+
+
+### Forest creature body palettes and primary lower clip (2026-12-12)
+
+The No-CD creature SPR loader at `0x505730` requests 16 shading tables.
+SceneSession had also used the terrain preference, 256 tables in this fixture,
+for the creature bodies. The Forest profile now binds a separate 16-table
+creature palette. The kind-31 primary clip uses the same snapshot marker as
+the projected shadow when the resolved body lies entirely above the cut.
+Bodies that span the cut still need the auxiliary draw and palette.
+
+A retained World 9 producer request supplied the original tick-60 raster
+commands. In the Apple M1 replay, the Brownie at queue row 242 matches all 256
+RGB565 palette entries and the original clip bottom at y=166. Both palette
+arms use the same clip and background. The viewport mismatch drops from
+12,452 to 189 pixels in this replay. The first remaining prefix difference
+is the kind-3 `effects1` draw at native queue row 740. Both arms match all
+12,444 ordered tuples across ticks 53–60 and all 21 tick-60 projected shadows.
+The retained request ends before the live World return. This records the
+independent raster replay and leaves fresh live completion open.
+
+[Results](forest-creature-body-raster-20261212.json) ·
+[Original request, raster inputs and replay harness](forest-creature-body-raster-20261212-inputs.bin)
+
+### Forest effect and underwater palette parity (2026-12-12)
+
+Five tick-60 effect rasters from `effects1` and `effects2` use the 16-table
+palette count. Their palette entries match the retained original commands
+after SceneSession gives effect resources their own count. The viewport
+mismatch falls from 189 to 12 pixels with that change alone.
+
+Four visible terrain descriptors differ after the effect correction.
+They use the original refreshed blue palette below the published special
+layer. The Forest profile carries the observed World-entry tint and
+underwater lighting levels, and SceneSession builds the blue tables with
+the recovered World-entry operation. This covers nonpositive, nonblack
+kind-33 shades in the verified Forest profile. It reuses the No-CD palette
+refresh at `0x589280` and World consumer at `0x5002a0` documented under
+`NP.live-kind33-blue-refresh`. Runtime changes to the tint and other
+underwater configurations remain outside the proof.
+
+The final Apple M1 replay matches all 1,344 visible raster descriptors
+and all 480,000 RGB565 pixels in the retained tick-60 viewport from the
+same background. Both staged changes retain all 12,444 queue tuples
+across ticks 53–60 and all 21 tick-60 projected shadows. This comparison
+uses the retained pre-return producer request.
+
+A fresh original run of the verified Forest save also compared 11 shadow
+frames on Apple M1. All 5,280,000 pixels matched. At tick 60 the 1,558
+draw tuples matched before sort and in consumption order, with matching
+ground picks. The original completed 194 verified World returns and the
+World retired on normal quit. The original remained the displayed renderer
+during this comparison.
+
+[Results](forest-raster-residual-20261212.json) ·
+[Palette settings, checks and replay harness](forest-raster-residual-20261212-inputs.bin)
+
+### Combined Forest raster parity (2026-12-12)
+
+The two Forest palette and primary clip commits were tested together against
+master `8b4f7fbbe`. The Apple M1 focused SceneSession test passed, and the
+retained replay again matched all 12,444 draws across ticks 53–60 and all
+480,000 tick-60 pixels. The fresh original Forest run matched
+5,280,000 pixels across 11 shadow frames.
+Both tick-60 queue orders and the ground pick also matched. The retained
+tick-60 trace matched 1,344 visible raster descriptors. The original completed 165 verified
+World returns and retired normally. This comparison uses the original World
+as the display source.
+
+[Combined result](forest-raster-parity-combined-20261212.json) ·
+[Checks and live inputs](forest-raster-parity-combined-20261212-inputs.bin)

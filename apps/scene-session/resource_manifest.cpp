@@ -266,11 +266,40 @@ SceneManifest decodeSceneManifest(const assets::Bytes &bytes,
   if (root.contains("palette")) {
     auto o = object(root["palette"]);
     keys(o,
-         {"modes", "ordinal", "globalConfig", "effectProfile", "preferences"});
+         {"modes", "ordinal", "globalConfig", "effectProfile", "preferences",
+          "creatureCount", "effectCount", "blueTerrain"});
     if (o.contains("modes")) {
       result.paletteModes.clear();
       for (auto mode : array(o["modes"], 10))
         result.paletteModes.push_back(integer(mode, 0, 9));
+    }
+    const auto paletteCount = [&](const char *key) -> std::optional<unsigned> {
+      if (!o.contains(key))
+        return {};
+      const auto count = unsigned(integer(o[key], 2, 256));
+      if (count & (count - 1))
+        throw std::invalid_argument("Scene asset palette count must be a power of two");
+      return count;
+    };
+    result.creaturePaletteCount = paletteCount("creatureCount");
+    result.effectPaletteCount = paletteCount("effectCount");
+    if (o.contains("blueTerrain")) {
+      const auto blue = object(o["blueTerrain"]);
+      keys(blue, {"intensityLevel", "saturationLevel", "saturationPower", "tint"});
+      const auto boundedReal = [](QJsonValue value, double lo) {
+        if (!value.isDouble() || !std::isfinite(value.toDouble()) ||
+            value.toDouble() < lo || value.toDouble() > 1000.)
+          throw std::invalid_argument("Scene blue terrain palette value");
+        return value.toDouble();
+      };
+      const auto tint = array(blue["tint"], 3);
+      if (tint.size() != 3)
+        throw std::invalid_argument("Scene blue terrain tint requires three channels");
+      result.blueTerrainPalette = reconstruction::BlueTerrainPaletteConfig{
+          integer(blue["intensityLevel"], 1, 1000),
+          integer(blue["saturationLevel"], 1, 1000),
+          boundedReal(blue["saturationPower"], 0.),
+          {boundedReal(tint[0], -1000.), boundedReal(tint[1], -1000.), boundedReal(tint[2], -1000.)}};
     }
     if (o.contains("ordinal"))
       result.paletteOrdinal = integer(o["ordinal"], 0, 9);
