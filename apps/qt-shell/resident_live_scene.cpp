@@ -462,6 +462,13 @@ mnm::render::GpuFrame ResidentLiveScene::draw(mnm::render::GlBlitter& gl,
             state.differentPixels+=comparison.different;
             if (comparison.queue) {
                 const auto& queue=*comparison.queue;
+                QJsonArray membership;
+                for (const auto& [kind,counts]:queue.membership)
+                    membership.append(QJsonObject{{"kind",kind},
+                        {"planned_rows",qint64(counts.plannedRows)}, {"original_rows",qint64(counts.referenceRows)},
+                        {"matching_placements",qint64(counts.matchingPlacements)}, {"matching_rows",qint64(counts.matchingRows)},
+                        {"matching_ordinals",qint64(counts.matchingOrdinals)},
+                        {"matching_kind_ordinals",qint64(counts.matchingKindOrdinals)}});
                 QJsonObject sample{
                     {"world",QString::number(input->world)}, {"tick",qint64(input->tick)},
                     {"camera",QJsonArray{input->camera.column,input->camera.row}},
@@ -471,6 +478,7 @@ mnm::render::GpuFrame ResidentLiveScene::draw(mnm::render::GlBlitter& gl,
                     {"planned_hidden",qint64(queue.plannedHidden)}, {"original_hidden",qint64(queue.referenceHidden)},
                     {"original_adjacent_ties",qint64(queue.referenceTies)},
                     {"differing_tie_rows",qint64(queue.differingTieRows)},
+                    {"queue_membership",membership},
                     {"pointer",QJsonArray{input->reference->mouseX,input->reference->mouseY}},
                     {"ground_matches",queue.groundMatches},
                     {"planned_ground",QJsonArray{queue.plannedGround.x,queue.plannedGround.y,

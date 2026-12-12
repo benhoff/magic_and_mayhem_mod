@@ -988,6 +988,10 @@ ordinal, hidden rows, equal-depth neighbors, ground XYZ and maximum depth
 at the same pointer, and the same-generation World RGB565 pixel differences.
 The queue comparison covers depth, anchors and kind in original consumer
 order. A ground pick is an observation and performs no game write.
+The per-kind membership report counts matching anchors and matching
+depth-and-anchor tuples before comparing original and candidate order.
+Within-kind ordinals show ordering differences even when other draws shift
+the whole queue.
 See the [shadow witness contract](../../research/formats/live-scene-world-v1.md#mixed-scene-shadow-witness-version-6).
 
 The Forest baseline compares the original renderer in Wine with the native

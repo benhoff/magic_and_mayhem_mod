@@ -21,6 +21,16 @@ public:
 
 const char* liveSceneRefusalName(LiveSceneRefusalReason);
 
+struct LiveSceneQueueKindComparison {
+    std::size_t plannedRows=0, referenceRows=0;
+    std::size_t matchingPlacements=0, matchingRows=0;
+    std::size_t matchingOrdinals=0, matchingKindOrdinals=0;
+};
+
+std::map<int,LiveSceneQueueKindComparison> compareLiveSceneQueueMembership(
+    const std::vector<LiveSceneQueueWitness::Row>& planned,
+    const std::vector<LiveSceneQueueWitness::Row>& reference);
+
 struct LiveSceneQueueComparison {
     std::size_t plannedRows=0, referenceRows=0, differingRows=0;
     std::size_t plannedHidden=0, referenceHidden=0;
@@ -28,6 +38,7 @@ struct LiveSceneQueueComparison {
     std::size_t terrainRows=0, creatureRows=0, effectRows=0;
     std::optional<std::size_t> firstDifference;
     std::optional<LiveSceneQueueWitness::Row> plannedRow, referenceRow;
+    std::map<int,LiveSceneQueueKindComparison> membership;
     game::Point plannedGround, referenceGround;
     int plannedDepth=0, referenceDepth=0;
     bool groundMatches=false;

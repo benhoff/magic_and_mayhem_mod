@@ -5,6 +5,51 @@
 #include <stdexcept>
 
 namespace mnm::scene {
+std::map<int,LiveSceneQueueKindComparison> compareLiveSceneQueueMembership(
+        const std::vector<LiveSceneQueueWitness::Row>& planned,
+        const std::vector<LiveSceneQueueWitness::Row>& reference) {
+    // One bucket per dispatch kind and normalized anchor. Repeated draws
+    // at one anchor match at most once apiece, including equal depth rows.
+    using Placement=std::array<int,3>;
+    struct Depths { std::vector<int> planned, reference; };
+    std::map<Placement,Depths> placements;
+    std::map<int,std::vector<LiveSceneQueueWitness::Row>> referenceKinds;
+    std::map<int,LiveSceneQueueKindComparison> result;
+    for (const auto& row:reference) {
+        placements[{row[3],row[1],row[2]}].reference.push_back(row[0]);
+        ++result[row[3]].referenceRows;
+        referenceKinds[row[3]].push_back(row);
+    }
+    for (const auto& row:planned) {
+        placements[{row[3],row[1],row[2]}].planned.push_back(row[0]);
+        auto& counts=result[row[3]];
+        const auto ordinal=counts.plannedRows++;
+        const auto original=referenceKinds.find(row[3]);
+        if (original!=referenceKinds.end() && ordinal<original->second.size() &&
+                row==original->second[ordinal])
+            ++counts.matchingKindOrdinals;
+    }
+    for (auto& [placement,depths]:placements) {
+        auto& counts=result.at(placement[0]);
+        counts.matchingPlacements+=std::min(depths.planned.size(),depths.reference.size());
+        std::sort(depths.planned.begin(),depths.planned.end());
+        std::sort(depths.reference.begin(),depths.reference.end());
+        auto candidate=depths.planned.begin(), original=depths.reference.begin();
+        while (candidate!=depths.planned.end() && original!=depths.reference.end()) {
+            if (*candidate<*original) ++candidate;
+            else if (*original<*candidate) ++original;
+            else {
+                ++candidate;
+                ++original;
+                ++counts.matchingRows;
+            }
+        }
+    }
+    for (std::size_t i=0;i<std::min(planned.size(),reference.size());++i)
+        if (planned[i]==reference[i]) ++result.at(planned[i][3]).matchingOrdinals;
+    return result;
+}
+
 namespace {
 template<class T,class E> T decoded(std::variant<T,E> result) {
     if (const auto* e=std::get_if<E>(&result)) throw std::invalid_argument(e->detail);
@@ -20,12 +65,15 @@ LiveSceneQueueComparison compareQueue(const SceneSession& scene,const SceneFrame
     result.plannedRows=plan.queue.size();
     result.referenceRows=reference.rows.size();
     using Row=LiveSceneQueueWitness::Row;
+    std::vector<Row> planned;
+    planned.reserve(result.plannedRows);
     for (std::size_t i=0;i<std::max(result.plannedRows,result.referenceRows);++i) {
         std::optional<Row> candidate, original;
         if (i<result.plannedRows) {
             const auto& entry=plan.queue[i];
             candidate=Row{entry.key,entry.kind==9?0:entry.draw.anchorX,
                 entry.kind==9?0:entry.draw.anchorY,entry.kind};
+            planned.push_back(*candidate);
             result.plannedHidden+=!entry.draw.visible;
             result.terrainRows+=entry.cell.has_value();
             result.creatureRows+=entry.actor && entry.actor->family==game::Family::creature;
@@ -49,6 +97,7 @@ LiveSceneQueueComparison compareQueue(const SceneSession& scene,const SceneFrame
             result.referenceRow=original;
         }
     }
+    result.membership=compareLiveSceneQueueMembership(planned,reference.rows);
     const auto pick=scene.pickGround(plan,reference.mouseX,reference.mouseY);
     result.plannedGround=pick.ground
         ? game::Point{int(pick.ground->column),int(pick.ground->row),int(pick.ground->layer)}

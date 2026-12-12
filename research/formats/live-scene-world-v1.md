@@ -188,7 +188,12 @@ Kind −2 marks a hidden row.
 The host derives the candidate queue and ground pick from the snapshot.
 The witness supplies the comparison only. The report records ordinal
 differences, hidden counts, adjacent original depth ties and differences
-at tied ordinals. Identical row tuples can represent different art. A
+at tied ordinals. Each `queue_membership` entry counts rows of one kind.
+Placement matches use normalized anchors. Row matches also require equal
+signed depth. Both counts preserve multiplicity and ignore order. The report
+also counts complete tuple matches at the same overall ordinal and at the
+same ordinal within that kind. Kind 9 retains its normalized zero anchors.
+Identical row tuples can represent different art. A
 separate OpenGL context owns the candidate's GPU allocations and readback.
 The host compares its RGB565 viewport against the
 ordinary resident output for the same World. The renderer presents the

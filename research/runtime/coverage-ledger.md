@@ -40708,3 +40708,29 @@ actor targeting, hidden-row parity and live replacement remain unvalidated.
 [Live observations](forest-scene-state-shadow-m1-20261210.json) ·
 [Witnesses and reproduction inputs](forest-scene-state-shadow-m1-20261210-inputs.bin) ·
 [Authored controls](forest-scene-state-shadow-controls-isolated-20261210.json)
+
+### Forest queue membership before ordering, 2026-12-11
+
+The SceneSession shadow report now counts placements and complete queue
+tuples within each draw kind. Both counts preserve multiplicity. The report
+also tracks overall ordinals and ordinals within a kind.
+
+On private Apple M1 OpenGL, an offline replay used the retained World 9,
+tick 60, packet and the corresponding saved Forest checkpoint. The checkpoint
+supplied the 80×80×24 geometry. The packet supplied the current terrain
+edits, view and visual entity inputs. Two synthetic light fields produced
+the same queue comparison. All 1,486 kind-33 tuples matched in anchors
+and signed depth. Of these, 453 matched their kind-33 ordinal. The candidate
+had 30 kind-1 rows and none shared a placement with the 21 original kind-1
+rows. The original also had 4 kind-4, 6 kind-8 and 41 kind-31 rows outside
+the candidate's coverage. Ground XYZ and depth agreed.
+
+The existing witness records queue tuples and gives no frame identity or
+pixel reference for this replay. The native body, shadow, effect and
+auxiliary draw inputs remain incomplete. The two live acquisition attempts
+ended during setup on temporary storage quota and the repository's free
+space floor. Current live pixels, normal Quit, camera pan and actor picking
+remain open.
+
+[Replay and native controls](forest-queue-membership-20261211.json) ·
+[Harness and bounded observations](forest-queue-membership-20261211-inputs.bin)

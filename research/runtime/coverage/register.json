@@ -216863,7 +216863,8 @@
       ],
       "evidence": [
         "LSW6.forest-state-controls-20261210-scope-review",
-        "LSW6.forest-state-m1-20261210-scope-review"
+        "LSW6.forest-state-m1-20261210-scope-review",
+        "LSW6.forest-queue-membership-20261211"
       ],
       "id": "NR.live-scene-state-shadow",
       "implementation": [
@@ -216889,9 +216890,11 @@
         "The witness compares row tuples, not source identity within an identical tuple, or the ground winning insertion slot.",
         "Actor picks, original gameplay writes, full-scene pixel parity and native draw-list cutover remain pending.",
         "The eight live samples agreed on ground XYZ/depth, diverged in queue rows and pixels and showed zero hidden rows. The original owner stopped before normal Quit.",
-        "Independent camera pan and old-plan rejection are covered by the authored control. Live camera pan and longer shadow runs remain open."
+        "Independent camera pan and old-plan rejection are covered by the authored control. Live camera pan and longer shadow runs remain open.",
+        "Membership uses the existing wire tuples and does not establish cell, sprite frame or actor identity. The placement count can isolate key differences within one kind and anchor.",
+        "The frozen replay matched all 1,486 kind-33 tuples but only 453 within-kind ordinals. Additional body, shadow, effect and auxiliary draws remain open. Fresh live acquisition ended during setup."
       ],
-      "scope": "Opt-in view-zero SceneSession shadow comparison using the full pre-traversal game snapshot and copied resident ground/queue witness. Compare depth, anchors and kind at the same consumer ordinal, hidden counts, equal-depth neighbors, ground XYZ and depth, and same-generation RGB565 viewport pixels. The ordinary resident image stays authoritative. The candidate uses an independent OpenGL context and resource budget.",
+      "scope": "Opt-in view-zero SceneSession shadow comparison using the full pre-traversal game snapshot and copied resident ground/queue witness. Compare depth, anchors and kind at the same consumer ordinal, per-kind placement and complete tuple membership independent of ordinal, and compare full and within-kind order, hidden counts, equal-depth neighbors, ground XYZ and depth, and same-generation RGB565 viewport pixels. The ordinary resident image stays authoritative. The candidate uses an independent OpenGL context and resource budget.",
       "status": {
         "comparison": "none",
         "implementation": "partial",
@@ -216923,14 +216926,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-5ac3c1d07161f6cc3abcb967dbd9942b5f6d71288dd1a8b403198a3465afa0db.json",
-    "sha256": "5ac3c1d07161f6cc3abcb967dbd9942b5f6d71288dd1a8b403198a3465afa0db"
+    "path": "research/runtime/coverage/evidence-dependencies-48e076deecb715c88ec33094fec67bc79d4f98c545538807bba2f3d043641525.json",
+    "sha256": "48e076deecb715c88ec33094fec67bc79d4f98c545538807bba2f3d043641525"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-a057752e2afe1273b2af16a5fe668bf19e7ffc62a13410df42bf344bf06368e4.json",
-    "sha256": "a057752e2afe1273b2af16a5fe668bf19e7ffc62a13410df42bf344bf06368e4"
+    "path": "research/runtime/coverage/source-index-34724bf3f493812b2b09a5f5c7c44b5c809514b17b72e18fdff2c58f1b7d5f85.json",
+    "sha256": "34724bf3f493812b2b09a5f5c7c44b5c809514b17b72e18fdff2c58f1b7d5f85"
   },
   "dispatch_tables": [
     {
@@ -516642,6 +516645,53 @@
       "scope": "Eight same-World shadow samples on private Apple M1 OpenGL from a restored Forest checkpoint. Ground XYZ and depth matched; mixed queues and pixels differed in every sample. The run stopped before normal Quit.",
       "sha256": "f8311972c35fa526fea59a3974455b2e6d168791e29e233797bec417ab180e6e",
       "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_unchanged"
+        },
+        {
+          "equals": true,
+          "pointer": "/source_stable"
+        },
+        {
+          "equals": false,
+          "pointer": "/original_executed_in_replay"
+        },
+        {
+          "equals": true,
+          "pointer": "/analysis/ground_matches"
+        },
+        {
+          "equals": 1486,
+          "pointer": "/analysis/membership/33/matching_tuples"
+        },
+        {
+          "equals": 453,
+          "pointer": "/analysis/membership/33/matching_kind_ordinals"
+        },
+        {
+          "equals": false,
+          "pointer": "/analysis/pixel_comparison"
+        },
+        {
+          "equals": false,
+          "pointer": "/live_acquisition/success"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "LSW6.forest-queue-membership-20261211",
+      "kind": "native_integration",
+      "record": "research/runtime/forest-queue-membership-20261211.json",
+      "scope": "One offline queue comparison on private Apple M1. Saved geometry plus retained same-World edits and entity state. Two synthetic light fields yield identical queue observations. No pixel comparison against the game.",
+      "sha256": "f578c449ed326bb7304dc6ebf971e4dfe58e5fc8ace825c2237c729adcf14fd4",
+      "sources_pointer": "/sources"
     }
   ],
   "evidence_applicability": [
@@ -551235,6 +551285,34 @@
       "id": "SCENE.forest-state-shadow-20261210",
       "level": "live_observation",
       "scope": "Restored Celtic Forest under the original No-CD owner with independent resident rendering on private Apple M1 OpenGL. Compare the opt-in candidate against the matching original queue, original ground result and ordinary resident World pixels.",
+      "tests": [
+        "tests/live-scene-world-test.cpp"
+      ]
+    },
+    {
+      "behaviors": [
+        "NR.live-scene-state-shadow"
+      ],
+      "evidence": [
+        "LSW6.forest-queue-membership-20261211"
+      ],
+      "id": "SCENE.forest-queue-membership-controls-20261211",
+      "level": "headless",
+      "scope": "Authored shadow queue tuples exercise duplicate counts, independent placement and depth counts, different dispatch kinds and an ordinal change.",
+      "tests": [
+        "tests/live-scene-world-test.cpp"
+      ]
+    },
+    {
+      "behaviors": [
+        "NR.live-scene-state-shadow"
+      ],
+      "evidence": [
+        "LSW6.forest-queue-membership-20261211"
+      ],
+      "id": "SCENE.forest-queue-membership-replay-20261211",
+      "level": "headless",
+      "scope": "Rebuild the candidate queue for a retained Forest World using decoded checkpoint geometry, captured terrain edits and entity snapshots with two synthetic light fields. Compare placement, depth and order against the retained queue. The live light plane and reference pixels are outside the replay.",
       "tests": [
         "tests/live-scene-world-test.cpp"
       ]

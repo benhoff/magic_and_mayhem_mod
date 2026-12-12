@@ -362,6 +362,26 @@ static void testResidentTerrain(render::GlBlitter& gl,const std::filesystem::pat
 }
 
 int main(int argc,char** argv) try {
+    {
+        using Row=scene::LiveSceneQueueWitness::Row;
+        const Row terrain{10,20,30,33}, sameAnchor{11,20,30,33}, shadow{9,20,30,1},
+            hidden{10,20,30,-2};
+        const auto counts=scene::compareLiveSceneQueueMembership(
+            {terrain,terrain,shadow,sameAnchor},{shadow,terrain,hidden});
+        const auto& ground=counts.at(33);
+        require(ground.plannedRows==3 && ground.referenceRows==1 &&
+            ground.matchingPlacements==1 && ground.matchingRows==1 &&
+            ground.matchingOrdinals==1 && counts.at(1).matchingOrdinals==0 &&
+            counts.at(1).matchingRows==1 && counts.at(1).matchingKindOrdinals==1 &&
+            counts.at(-2).matchingRows==0,
+            "Queue membership reused duplicates or conflated a kind or order change");
+        const auto depth=scene::compareLiveSceneQueueMembership({terrain},{sameAnchor}).at(33);
+        require(depth.matchingPlacements==1 && depth.matchingRows==0 && depth.matchingOrdinals==0,
+            "Queue membership hid a depth change at the same anchor");
+        const auto lane=scene::compareLiveSceneQueueMembership({terrain,sameAnchor},{sameAnchor,terrain}).at(33);
+        require(lane.matchingRows==2 && lane.matchingKindOrdinals==0,
+            "Queue membership hid order differences within a dispatch kind");
+    }
     QGuiApplication app(argc,argv);
     testTerrainFootprint();
     QTemporaryDir directory;
