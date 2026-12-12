@@ -41589,3 +41589,25 @@ tick-74 arrival match. The retained-terrain and captured-graph
 controls, tick-33 Save and cold Load also match. The endpoint lookup
 and movement crop still use the retained replay terrain.
 [Scope and comparison](campaign-kind5-greenhenge-installed-startup-terrain.md)
+
+
+## Selected Crocodile order readout
+
+The installed seed-17 Celtic Plains viewer projects the selected live
+Crocodile's active and queued orders from the committed native checkpoint.
+The queue cursor identifies the active record. The readout lists the
+orders waiting after that record and marks a direct replacement Pending
+while the in-flight segment finishes. It preserves the slot and generation
+when describing an Attack target.
+
+Reopening the tick-12 two-Move checkpoint and selecting Crocodile 0 shows
+the Move to (1, 4, 3) and the queued Move to (2, 4, 3). The readout is
+unchanged during a paused pan and return, and Save reproduces the same
+checkpoint. At tick 39 it shows only the Move to (2, 4, 3). At tick 55 the
+active Move and queue have cleared. Pointer-checked viewer Steps, Saves,
+and screenshots cover those ticks. The installed suite also checks the
+queued Attack and the pending and active phases of a direct Attack.
+
+The validation for `NR.native-encounter-order-readout` covers the installed
+view-zero two-Crocodile fixture. Original queue markers and additional
+command types remain open.

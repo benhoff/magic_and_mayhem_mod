@@ -20,6 +20,16 @@ void require(bool condition, const char *message) {
     throw std::runtime_error(message);
 }
 
+void requireOrders(const EncounterScene &encounter, SceneIdentity actor,
+                   std::optional<scene::EncounterOrderTarget> active,
+                   const std::vector<scene::EncounterOrderTarget> &queued,
+                   bool pending = false) {
+  const auto orders = encounter.ordersFor(actor);
+  require(orders && orders->active == active && orders->queued == queued &&
+              orders->pending == pending,
+          "The selected actor's order readout does not match the committed orders");
+}
+
 struct FrameResult {
   render::Image pixels;
   std::map<SceneIdentity, std::array<int, 2>> picks;
@@ -675,6 +685,7 @@ int checkQueuedAttack(const char *install, const char *checkpoint,
   require(encounter.tick() == midTick && midActor.ai.motion && !(midActor.ai.position == stand),
           "The queued Attack checkpoint is not mid-route");
   waiting(mid);
+  requireOrders(encounter, mover, scene::EncounterOrderTarget{destination}, {opponent});
   const auto serial = mid.execution.at(mover.slot).orders.back().serial;
   const auto nextSerial = mid.execution.at(mover.slot).nextOrderSerial;
   save("mid-move");
@@ -867,6 +878,7 @@ int checkAttackRedirect(const char *install, const char *checkpoint,
   const auto &start = pending.world.creatures.at(mover.slot);
   checkQueue(pending);
   checkTarget(start.ai);
+  requireOrders(encounter, mover, scene::EncounterOrderTarget{opponent}, {}, true);
   require(start.ai.behavior == 2 && start.ai.pending == 3 && start.ai.motion &&
               start.ai.position == from.ai.position && start.finePosition == from.finePosition,
           "Attack did not wait for the in-flight segment");
@@ -895,6 +907,7 @@ int checkAttackRedirect(const char *install, const char *checkpoint,
       if (a.behavior == 3) {
         require(!(a.position == from.ai.position), "Attack started before the segment completed");
         activation = encounter.tick();
+        requireOrders(encounter, mover, scene::EncounterOrderTarget{opponent}, {});
         save("active");
       } else {
         require(a.behavior == 2 && a.pending == 3 && a.motion &&
@@ -991,6 +1004,9 @@ int checkQueuedMove(const char *install, const char *checkpoint,
             "The second Move did not wait behind the first");
   };
   waiting(pending);
+  const scene::EncounterOrderTarget firstMove = game::Point{first.x, first.y, first.z};
+  const scene::EncounterOrderTarget secondMove = game::Point{second.x, second.y, second.z};
+  requireOrders(encounter, mover, firstMove, {secondMove});
   const auto &start = pending.world.creatures.at(mover.slot);
   require(start.ai.motion && start.finePosition == moving.finePosition,
           "Queueing moved the actor before Step");
@@ -1026,11 +1042,13 @@ int checkQueuedMove(const char *install, const char *checkpoint,
       require(firstArrival && actor.ai.behavior == 2,
               "The second Move started before the first arrival");
       handoff = encounter.tick();
+      requireOrders(encounter, mover, secondMove, {});
     }
     if (handoff && atStand(actor, second)) {
       require(e.orders.empty() && !e.queuedCount && !e.queuedFlag && !e.orderCursor,
               "The queue did not drain at the second arrival");
       secondArrival = encounter.tick();
+      requireOrders(encounter, mover, std::nullopt, {});
       save("second");
     } else if (handoff) {
       require(actor.destination == second && e.orders.size() == 1 && e.queuedCount == 1 &&
@@ -1167,7 +1185,8 @@ int main(int argc, char **argv) try {
     auto newId = id;
     ++newId.generation;
     const auto beforeMove = game::encodeSnapshot(successor.world().state());
-    require(!successor.selectable(id) && successor.selectable(newId) &&
+    require(!successor.selectable(id) && !successor.ordersFor(id) &&
+                successor.selectable(newId) &&
                 next.picks.count(newId) && !successor.requestMove(id, moveX, moveY) &&
                 !successor.requestAttack({game::Family::creature, 1, 1}, id) &&
                 game::encodeSnapshot(successor.world().state()) == beforeMove,
