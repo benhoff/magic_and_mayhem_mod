@@ -217670,7 +217670,8 @@
       "confidence": "high_within_scope",
       "documents": [
         "research/runtime/campaign-kind5-regus-regional-viewer.md",
-        "research/runtime/regional-navigation.md"
+        "research/runtime/regional-navigation.md",
+        "research/runtime/campaign-kind5-greenhenge-native-graph.md"
       ],
       "evidence": [
         "SCENE.native-campaign-regus-regional-lookup-20261212"
@@ -218185,6 +218186,72 @@
         "reconstruction/creature-ai/movement_behavior.cpp",
         "reconstruction/creature-ai/transfer_commands_owned.cpp"
       ]
+    },
+    {
+      "id": "AI.native-greenhenge-graph-comparison",
+      "title": "Offline native Greenhenge regional graph comparison",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "confidence": "high_within_scope",
+      "original": [],
+      "scope": "Offline native placement and connection construction over the captured 80 by 80 by 23 Greenhenge terrain and installed creature profiles. Compare by center coordinates with the retained first-planning graph, repeat with captured placements and rebuilt edges, and report the selected Regus corridor and cost in each arm.",
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "headless",
+        "replacement": "none"
+      },
+      "documents": [
+        "research/runtime/campaign-kind5-greenhenge-native-graph.md",
+        "research/runtime/regional-graph-construction.md"
+      ],
+      "implementation": [
+        "tools/greenhenge-regional-graph/main.cpp",
+        "tools/greenhenge-regional-graph/CMakeLists.txt"
+      ],
+      "tests": [
+        "tools/compare-greenhenge-regional-graph.py"
+      ],
+      "validation_dependencies": [
+        "apps/command-session/CMakeLists.txt",
+        "apps/command-session/native_geometry.cpp",
+        "apps/command-session/native_geometry.hpp",
+        "apps/command-session/native_regional_graph.cpp",
+        "apps/command-session/native_regional_graph.hpp",
+        "apps/command-session/native_state.hpp",
+        "assets/config_loader.cpp",
+        "assets/creature_movement.cpp",
+        "assets/packed_container.cpp",
+        "reconstruction/creature-ai/regional_graph.cpp",
+        "reconstruction/creature-ai/regional_graph.hpp",
+        "reconstruction/creature-ai/regional_navigation.cpp",
+        "reconstruction/creature-ai/regional_navigation.hpp",
+        "reconstruction/motion/creature_profile.cpp",
+        "reconstruction/pathfinding/route_boundary.cpp",
+        "reconstruction/pathfinding/route_cell_support.cpp",
+        "reconstruction/pathfinding/route_cell_validity.cpp",
+        "reconstruction/pathfinding/route_clearance.cpp",
+        "reconstruction/pathfinding/route_line.cpp",
+        "reconstruction/pathfinding/route_movement.cpp",
+        "reconstruction/pathfinding/route_neighbors.cpp",
+        "reconstruction/pathfinding/route_record_query.cpp",
+        "reconstruction/pathfinding/route_search.cpp",
+        "reconstruction/pathfinding/route_validity.cpp",
+        "reconstruction/pathfinding/route_world.cpp",
+        "tools/campaign_kind5_trace.py",
+        "tools/campaign_kind5_world.py",
+        "tools/prepare-greenhenge-viewer.py"
+      ],
+      "evidence": [
+        "AI.native-greenhenge-graph-comparison-20261212",
+        "AI.native-greenhenge-graph-combined-20261212"
+      ],
+      "remaining_gaps": [
+        "Full native build differs from the retained first-planning graph by position, connection and cost.",
+        "Startup versus first-planning graph changes remain unobserved on Greenhenge.",
+        "The rebuilt graph has not been admitted to the Greenhenge viewer or PE32 runtime."
+      ]
     }
   ],
   "builds": [
@@ -218196,14 +218263,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-e40c26cd2206e722813a8a68781e4daae7da64b60826c2bc431c63b3d2d7a908.json",
-    "sha256": "e40c26cd2206e722813a8a68781e4daae7da64b60826c2bc431c63b3d2d7a908"
+    "path": "research/runtime/coverage/evidence-dependencies-c65859d1bc4fdac2b58f7f1d488803309bb0203ab4a58cafcba13a74d2fb1bbc.json",
+    "sha256": "c65859d1bc4fdac2b58f7f1d488803309bb0203ab4a58cafcba13a74d2fb1bbc"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-f1a68f4f3f9f699381a7e8244cc0e505e5e1b22cc71bc0731409118dc7b8129d.json",
-    "sha256": "f1a68f4f3f9f699381a7e8244cc0e505e5e1b22cc71bc0731409118dc7b8129d"
+    "path": "research/runtime/coverage/source-index-28ea9d3cd325b03f92942d804e827ca0c11f3293ea4d2b1a566262bcec7b53ed.json",
+    "sha256": "28ea9d3cd325b03f92942d804e827ca0c11f3293ea4d2b1a566262bcec7b53ed"
   },
   "dispatch_tables": [
     {
@@ -519909,6 +519976,132 @@
       ],
       "sources_pointer": "/sources",
       "claims_pointer": "/claims"
+    },
+    {
+      "id": "AI.native-greenhenge-graph-comparison-20261212",
+      "kind": "native_integration",
+      "scope": "Offline native placement and connection construction over the captured 80 by 80 by 23 Greenhenge terrain and installed creature profiles. Compare by center coordinates with the retained first-planning graph, repeat with captured placements and rebuilt edges, and report the selected Regus corridor and cost in each arm.",
+      "record": "research/runtime/greenhenge-native-graph-accepted-20261212.json",
+      "sha256": "fa61018b7123a7ba3d0e13ec948a73aea361c6fc137ee341602eecb6dd3bf905",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": false
+        },
+        {
+          "pointer": "/parity",
+          "equals": false
+        },
+        {
+          "pointer": "/capture/cost",
+          "equals": 172
+        },
+        {
+          "pointer": "/built_cost",
+          "equals": 180
+        },
+        {
+          "pointer": "/fixed_centers_cost",
+          "equals": 188
+        },
+        {
+          "pointer": "/built_nodes",
+          "equals": 308
+        },
+        {
+          "pointer": "/matched_centers",
+          "equals": 232
+        },
+        {
+          "pointer": "/captured_first_edge",
+          "equals": 84
+        },
+        {
+          "pointer": "/rebuilt_first_edge",
+          "equals": 100
+        },
+        {
+          "pointer": "/fixed_routing_ids",
+          "equals": [
+            62,
+            89,
+            115
+          ]
+        }
+      ]
+    },
+    {
+      "id": "AI.native-greenhenge-graph-combined-20261212",
+      "kind": "native_integration",
+      "scope": "Offline native placement and connection construction over the captured 80 by 80 by 23 Greenhenge terrain and installed creature profiles. Compare by center coordinates with the retained first-planning graph, repeat with captured placements and rebuilt edges, and report the selected Regus corridor and cost in each arm.",
+      "record": "research/runtime/greenhenge-native-graph-combined-20261212.json",
+      "sha256": "a0694f6de9194c458eb77dc46791d8b5d35ad5520cb2b8aa69250e70271cbdf9",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": false
+        },
+        {
+          "pointer": "/parity",
+          "equals": false
+        },
+        {
+          "pointer": "/capture/cost",
+          "equals": 172
+        },
+        {
+          "pointer": "/built_cost",
+          "equals": 180
+        },
+        {
+          "pointer": "/fixed_centers_cost",
+          "equals": 188
+        },
+        {
+          "pointer": "/built_nodes",
+          "equals": 308
+        },
+        {
+          "pointer": "/matched_centers",
+          "equals": 232
+        },
+        {
+          "pointer": "/captured_first_edge",
+          "equals": 84
+        },
+        {
+          "pointer": "/rebuilt_first_edge",
+          "equals": 100
+        },
+        {
+          "pointer": "/fixed_routing_ids",
+          "equals": [
+            62,
+            89,
+            115
+          ]
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -555008,6 +555201,21 @@
       "evidence": [
         "SCENE.installed-crocodile-move-redirect-20261212",
         "SCENE.installed-crocodile-move-redirect-combined-20261212"
+      ]
+    },
+    {
+      "id": "AI.greenhenge-captured-terrain-graph-comparison",
+      "level": "headless",
+      "scope": "Offline native placement and connection construction over the captured 80 by 80 by 23 Greenhenge terrain and installed creature profiles. Compare by center coordinates with the retained first-planning graph, repeat with captured placements and rebuilt edges, and report the selected Regus corridor and cost in each arm.",
+      "behaviors": [
+        "AI.native-greenhenge-graph-comparison"
+      ],
+      "tests": [
+        "tools/compare-greenhenge-regional-graph.py"
+      ],
+      "evidence": [
+        "AI.native-greenhenge-graph-comparison-20261212",
+        "AI.native-greenhenge-graph-combined-20261212"
       ]
     }
   ],

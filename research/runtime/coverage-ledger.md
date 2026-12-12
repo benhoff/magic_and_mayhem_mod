@@ -41379,3 +41379,17 @@ The combined tree with Greenhenge regional routing and the Forest
 SceneSession draw list reproduces the full installed Plains suite and
 all three pointer-verified viewer Saves.
 [Combined-tree verification](encounter-move-redirect-combined-20261212.json).
+
+## Native Greenhenge graph comparison, 2026-12-12
+
+The portable C++ builder ran on the full retained Greenhenge terrain and
+installed creature profiles. It placed 308 nodes versus 342 in the
+planning-time capture, with 232 centers in common. Its Regus route cost
+180 versus 172 in the capture. Rebuilding only the connections on the
+342 captured centers restored path 62 → 89 → 115 at cost 188. The first
+edge accounts for that 16-point increase and retains all 20 clearance
+bytes. Two fresh executions produced identical reports.
+
+`AI.native-greenhenge-graph-comparison` covers the reproducible offline
+comparison. Graph parity remains open and the viewer uses the captured
+graph. [Results and reproduction](campaign-kind5-greenhenge-native-graph.md)
