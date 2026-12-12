@@ -69,8 +69,9 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     target_compile_definitions(native-scene-session PRIVATE MNM_ENCOUNTER_SCENE)
     find_package(Qt6 6.8 REQUIRED COMPONENTS Widgets)
     add_library(mnm-greenhenge-viewer STATIC greenhenge_viewer.cpp
-        ../world-sandbox/greenhenge_session.cpp
-        ../../reconstruction/creature-ai/owner_campaign_interaction.cpp)
+        ../world-sandbox/greenhenge_session.cpp ../world-sandbox/greenhenge_planner.cpp
+        ../../reconstruction/creature-ai/owner_campaign_interaction.cpp
+        ../../reconstruction/creature-ai/owner_campaign_general_queue.cpp)
     target_link_libraries(mnm-greenhenge-viewer PUBLIC Qt6::Widgets PRIVATE
         mnm-scene-session mnm-frozen-navigation mnm-campaign-location-save mnm_pathfinding)
     target_compile_options(mnm-greenhenge-viewer PRIVATE -Wall -Wextra -Werror -pedantic)

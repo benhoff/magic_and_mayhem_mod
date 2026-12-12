@@ -1048,10 +1048,14 @@ installed assets. Original Forest queue and input equivalence remain open.
 
 ## Native Greenhenge campaign checkpoint
 
-The viewer can open the captured Greenhenge crop at the installation of
-Regus's scripted LOCATION order. It uses the native World for movement and
-the campaign checkpoint for the active route and interaction. The scene
-shows Regus's fine position using an installed Unicorn sprite pose.
+The viewer opens the captured Greenhenge crop paused before kind 5 planner
+selection. The first Step selects and installs Regus's scripted LOCATION
+order at tick 2. The native World takes its first movement step on the next
+Step. The scene shows Regus's fine position using an installed Unicorn pose.
+
+Preparation writes the frozen terrain and an adjacent `.planner` file from
+the retained regional graph and the installed event. Run preparation again
+for terrain produced before the planner was wired in.
 
 ```sh
 python3 -B tools/prepare-greenhenge-viewer.py working/greenhenge/terrain.frozen
@@ -1060,8 +1064,8 @@ cmake --build working/greenhenge/build --target native-encounter-viewer
 working/greenhenge/build/native-encounter-viewer --greenhenge working/game-nocd working/greenhenge/terrain.frozen
 ```
 
-Use **Step** or **Play** to advance the order. **Save** is available while
-Regus is on the active route. Open another viewer with the same terrain and
-choose **Load** to display the saved tick. Playback stays paused until you
-continue. The scripted interaction completes on arrival, and playback stops.
-The route and save are scoped to the Greenhenge Regus fixture.
+Use **Step** or **Play** to run selection and advance the order. **Save**
+is available while Regus is on the route. Open another viewer with the same
+files and choose **Load** to restore the saved tick directly. Playback stays
+paused until you continue. The interaction completes on arrival and playback
+stops. The preview is scoped to CelticScript2 event 8 at its trigger visit.

@@ -68,8 +68,9 @@ class GreenhengeScene {
     std::vector<SceneTypeProfile> profiles_;
     std::uint64_t epoch_ = 1, revision_ = 0;
 
-    GreenhengeScene(const std::filesystem::path& install, const std::vector<std::byte>& frozen)
-        : location_(frozen) {
+    GreenhengeScene(const std::filesystem::path& install, const std::vector<std::byte>& frozen,
+                    sandbox::GreenhengePlannerInput planner)
+        : location_(frozen, std::move(planner)) {
         auto store = assets::AssetStore::create(install);
         if (const auto* error = std::get_if<assets::Error>(&store))
             throw std::runtime_error(error->detail);
@@ -109,7 +110,8 @@ class GreenhengeScene {
 
 public:
     GreenhengeScene(const std::filesystem::path& install, const std::filesystem::path& frozen)
-        : GreenhengeScene(install, sandbox::readFrozenNavigationBytes(frozen.string())) {}
+        : GreenhengeScene(install, sandbox::readFrozenNavigationBytes(frozen.string()),
+                          sandbox::readGreenhengePlanner(sandbox::greenhengePlannerPath(frozen))) {}
     const sandbox::GreenhengeSession& location() const { return location_; }
     render::Driver driver() const { return gl_.driver(); }
     QImage frame() { return render(location_, epoch_); }
@@ -171,10 +173,19 @@ class Viewer final : public QWidget {
         const auto prefix = action.isEmpty() ? QString{} : action + " · ";
         const auto& actor = *location.movement().world().find(location.actor());
         const auto origin = location.origin();
-        status_->setText(prefix + QString::fromUtf8(
-            location.finished() ? "Tick %1 · Regus arrived at (%2, %3, %4)"
-                                : "Tick %1 · Regus at (%2, %3, %4)")
-            .arg(location.tick()).arg(actor.x + origin.x).arg(actor.y + origin.y).arg(actor.z));
+        if (location.movesIssued() && !location.movement().world().state().tick) {
+            const auto destination = location.movement().world().state().pending.front().destination.value();
+            status_->setText(QString::fromUtf8("Tick %1 · Planner ordered Regus to (%2, %3, %4)")
+                .arg(location.tick()).arg(destination.x + origin.x).arg(destination.y + origin.y).arg(destination.z));
+        } else {
+            const auto pose = !location.hasOrder() ? "Tick %1 · Regus awaits planner at (%2, %3, %4)" :
+                location.finished() ? "Tick %1 · Regus arrived at (%2, %3, %4)" :
+                                      "Tick %1 · Regus at (%2, %3, %4)";
+            status_->setText(prefix + QString::fromUtf8(pose)
+                .arg(location.tick()).arg(actor.x + origin.x).arg(actor.y + origin.y).arg(actor.z));
+        }
+        setProperty("campaignMovesIssued", location.movesIssued());
+        setProperty("campaignPlannerCost", location.plannerCost());
         updateControls();
     }
 

@@ -75,6 +75,13 @@ int main(int argc, char** argv) try {
     require(QTest::qWaitForWindowExposed(viewer.get()), "Viewer window was not exposed");
     auto& step = button(*viewer, "Step");
     const auto initial = observe(*viewer, 2);
+    const auto moves = [&] { return viewer->property("campaignMovesIssued").toUInt(); };
+    const auto cost = [&] { return viewer->property("campaignPlannerCost").toInt(); };
+    require(initial["status"].toString() == "Tick 2 · Regus awaits planner at (13, 29, 7)" &&
+            !button(*viewer, "Save").isEnabled() && moves() == 0 && cost() == -1,
+            "The fresh viewer ran the planner before Step");
+    QJsonObject installation;
+    QJsonArray preSaveFrames;
     QJsonArray frames;
     bool rejected = false;
     if (mode == "load") {
@@ -86,11 +93,18 @@ int main(int argc, char** argv) try {
         require(rejected, "A rejected checkpoint displaced the current frame");
         choose(*viewer, "Load", argv[4]);
         frames.append(observe(*viewer, 33, "Loaded · "));
+        require(moves() == 0 && cost() == -1, "Fresh Load ran selection or issued a Move");
     } else {
         require(mode == "save" || mode == "control", "Unknown viewer test mode");
+        QTest::mouseClick(&step, Qt::LeftButton);
+        installation = observe(*viewer, 2);
+        require(installation["status"].toString() == "Tick 2 · Planner ordered Regus to (23, 29, 6)" &&
+                installation["pixels_sha256"] == initial["pixels_sha256"] && moves() == 1 && cost() > 0 &&
+                !button(*viewer, "Save").isEnabled(), "The planner did not install one Move before World advance");
         for (int tick = 3; tick <= 33; ++tick) {
             QTest::mouseClick(&step, Qt::LeftButton);
             const auto current = observe(*viewer, tick);
+            preSaveFrames.append(current);
             if (tick == 33)
                 frames.append(current);
         }
@@ -111,9 +125,13 @@ int main(int argc, char** argv) try {
         QTest::mouseClick(&step, Qt::LeftButton);
         require(frame(*viewer) == frames.last().toObject(), "Completed interaction advanced again");
     }
+    const auto issued = moves();
+    const auto searchCost = cost();
+    require(issued == (mode == "load" ? 0u : 1u), "Unexpected Move count after continuation");
     viewer->close();
     const QJsonObject report{{"mode", mode}, {"initial", initial}, {"frames", frames},
-        {"invalid_save_rejected", rejected},
+        {"installation", installation}, {"pre_save_frames", preSaveFrames},
+        {"moves_issued", int(issued)}, {"regional_cost", searchCost}, {"invalid_save_rejected", rejected},
         {"renderer", QJsonValue::fromVariant(viewer->property("openGLRenderer"))}};
     std::cout << QJsonDocument(report).toJson(QJsonDocument::Compact).toStdString();
     return 0;

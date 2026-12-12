@@ -8,14 +8,15 @@ namespace mnm::sandbox {
 namespace {
 namespace model = reconstruction::combat;
 
-CampaignLocationBinding binding() {
-    // The captured CelticScript2 event 8 candidate at its selected coordinates.
+CampaignLocationBinding binding(const GreenhengePlannerInput& input) {
+    // The previously accepted checkpoint contract validates the independently
+    // selected order. A direct Load can check it without running the planner.
     model::CampaignInteractionRecord script;
     script.enabled = true;
     script.trigger = 1;
     script.goal = model::CampaignInteractionGoal::coordinate;
     script.actorName = "Regus";
-    script.score = 1;
+    script.score = input.score;
     return greenhengeRegusBinding(std::move(script), {{23, 29, 6}, 141, 1, 7, 1},
                                  {8, 23, 0}, 7, 2);
 }
@@ -37,8 +38,13 @@ game::MovementSession start(const CampaignLocationBinding& bound,
 }
 } // namespace
 
-GreenhengeSession::GreenhengeSession(const std::vector<std::byte>& frozen)
-    : binding_(binding()), navigation_(navigation(frozen)), movement_(start(binding_, navigation_)) {
+GreenhengeSession::GreenhengeSession(const std::vector<std::byte>& frozen, GreenhengePlannerInput planner)
+    : binding_(binding(planner)), planner_(std::make_shared<GreenhengePlannerInput>(std::move(planner))),
+      navigation_(navigation(frozen)), movement_(start(binding_, navigation_)) {
+    if (!(planner_->goal == binding_.order.destination))
+        throw std::invalid_argument("Greenhenge marker differs from the bound campaign event");
+    const auto goal = planner_->goal;
+    navigation_->validateSpawnPosition({goal.x - origin().x, goal.y - origin().y, goal.z});
     game::Entity regus;
     regus.type = binding_.creatureType;
     regus.x = 13 - origin().x;
@@ -46,12 +52,9 @@ GreenhengeSession::GreenhengeSession(const std::vector<std::byte>& frozen)
     regus.z = 7;
     navigation_->validateSpawnPosition({regus.x, regus.y, regus.z});
     actor_ = movement_.spawn(regus, true, true, true);
-    task_.source = task_.cursor = binding_.order.actorSource;
-    task_.eligible = true;
-    task_.candidate = task_.winner = binding_.order;
     book_.records.resize(binding_.order.interaction + 1);
     book_.records.back() = binding_.script;
-    visit(true);
+    book_.bindings.push_back({true, binding_.script.actorName, binding_.order.actor});
 }
 
 bool GreenhengeSession::canSave() const {
@@ -62,37 +65,60 @@ bool GreenhengeSession::finished() const {
     return book_.records.back().state == 2;
 }
 
-void GreenhengeSession::visit(bool installing) {
+model::CampaignInteractionActor GreenhengeSession::observe() const {
+    const auto& e = *movement_.world().find(actor_);
+    model::CampaignInteractionActor actor;
+    actor.kind = e.type;
+    actor.position = {e.x + origin().x, e.y + origin().y, e.z};
+    actor.region = planner_->start;
+    actor.travelSpeed = planner_->speed;
+    actor.source = binding_.order.actorSource;
+    actor.canInteract = true;
+    const auto& motion = *e.motion;
+    actor.queued = {motion.destination.x + origin().x, motion.destination.y + origin().y,
+                    motion.destination.z};
+    if (motion.action == game::Action::arrived)
+        actor.action = actor.motion = 1;
+    else if (motion.action == game::Action::moving)
+        actor.action = actor.motion = 2;
+    return actor;
+}
+
+model::CampaignInteractionExecutionServices GreenhengeSession::execution() {
     model::CampaignInteractionExecutionServices services;
     services.dimensions = {80, 80, 23};
-    services.members = [&](model::CampaignTaskId) {
-        return std::vector<model::CampaignTaskId>{binding_.order.actor};
+    services.members = [&](model::CampaignTaskId source) {
+        return source == binding_.order.actorSource ? std::vector{binding_.order.actor}
+                                                     : std::vector<model::CampaignTaskId>{};
     };
-    services.actor = [&](model::CampaignTaskId) {
-        const auto& e = *movement_.world().find(actor_);
-        model::CampaignInteractionActor actor;
-        actor.kind = e.type;
-        actor.position = {e.x + origin().x, e.y + origin().y, e.z};
-        const auto queued = e.motion->destination;
-        actor.queued = installing ? binding_.order.destination :
-                                    model::Cell{queued.x + origin().x, queued.y + origin().y, queued.z};
-        if (!installing)
-            actor.action = actor.motion = e.motion->action == game::Action::arrived ? 1 : 2;
-        return actor;
-    };
-    bool mayIssue = installing;
-    services.move = [&](model::CampaignTaskId actor, model::Cell target) {
-        if (!mayIssue || actor != binding_.order.actor || !(target == binding_.order.destination))
-            throw std::logic_error("Greenhenge tried to reissue or change the installed Move");
-        mayIssue = false;
-        movement_.move(actor_, {target.x - origin().x, target.y - origin().y, target.z});
-    };
+    services.actor = [&](model::CampaignTaskId) { return observe(); };
     services.shouldRememberDestination = [](model::CampaignTaskId) { return false; };
-    if (installing) {
-        model::installCampaignInteractionLifetime(task_, book_, services);
-        if (mayIssue)
-            throw std::logic_error("Greenhenge did not issue the initial Move");
-    }
+    services.move = [](model::CampaignTaskId, model::Cell) {
+        throw std::logic_error("Greenhenge tried to reissue the installed Move");
+    };
+    return services;
+}
+
+void GreenhengeSession::install() {
+    auto services = execution();
+    services.move = [&](model::CampaignTaskId actor, model::Cell target) {
+        if (movesIssued_ || actor != binding_.order.actor || !(target == binding_.order.destination))
+            throw std::logic_error("Greenhenge tried to repeat or change the selected Move");
+        movement_.move(actor_, {target.x - origin().x, target.y - origin().y, target.z});
+        ++movesIssued_;
+    };
+    const model::CampaignTaskSource source{binding_.order.actorSource, 0, false, false, {}};
+    plannerCost_ = installGreenhengeOrder(*planner_, task_, book_, source, observe(), services, int(tick()));
+    const auto& order = *task_.winner;
+    if (movesIssued_ != 1 || order.actor != binding_.order.actor ||
+        order.actorSource != binding_.order.actorSource || order.interaction != binding_.order.interaction ||
+        !(order.destination == binding_.order.destination) || order.duration != binding_.order.duration)
+        throw std::runtime_error("Greenhenge selected a different campaign order");
+    visit();
+}
+
+void GreenhengeSession::visit() {
+    const auto services = execution();
     const auto active = model::executeCampaignInteractionTask(task_, int(tick()), tick(), book_, services);
     const auto arrived = movement_.world().find(actor_)->motion->action == game::Action::arrived;
     if (active == arrived || finished() != arrived)
@@ -102,6 +128,12 @@ void GreenhengeSession::visit(bool installing) {
 void GreenhengeSession::step() {
     if (finished())
         return;
+    if (!hasOrder()) {
+        auto next = *this;
+        next.install();
+        *this = std::move(next);
+        return;
+    }
     movement_.step();
     const auto& motion = *movement_.world().find(actor_)->motion;
     if (motion.action != game::Action::moving && motion.action != game::Action::arrived)
@@ -119,6 +151,8 @@ void GreenhengeSession::load(const std::filesystem::path& path) {
     actor_ = restored.actor;
     task_ = std::move(restored.task);
     book_.records.back() = std::move(restored.record);
+    movesIssued_ = 0;
+    plannerCost_ = -1;
 }
 
 } // namespace mnm::sandbox

@@ -212193,7 +212193,8 @@
         "research/runtime/campaign-kind5-location-replay.md",
         "research/runtime/campaign-kind5-regus-replay.md",
         "research/runtime/campaign-kind5-regus-world.md",
-        "research/runtime/campaign-kind5-regus-save.md"
+        "research/runtime/campaign-kind5-regus-save.md",
+        "research/runtime/campaign-kind5-regus-planner-viewer.md"
       ],
       "evidence": [
         "AI.portable-campaign-interaction-native-20261202",
@@ -212205,7 +212206,8 @@
         "AI.original-campaign-regus-world-20261211",
         "AI.native-campaign-regus-world-20261211",
         "AI.native-campaign-regus-save-20261211",
-        "SCENE.native-campaign-regus-viewer-20261212"
+        "SCENE.native-campaign-regus-viewer-20261212",
+        "SCENE.native-campaign-regus-planner-viewer-20261212"
       ],
       "id": "AI.portable-campaign-interaction-task",
       "implementation": [
@@ -217097,6 +217099,64 @@
       ]
     },
     {
+      "id": "AI.native-greenhenge-planner-viewer",
+      "title": "Native Greenhenge kind 5 planner and installation preview",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "confidence": "high_within_scope",
+      "original": [],
+      "scope": "Native Greenhenge viewer from the event 8 trigger visit before selection. Resolve Regus and CP1 Unicorn2, search the retained unweighted regional graph through the portable kind 5 general queue, and install one native Move before World advance. Use the existing campaign checkpoint to resume in a fresh viewer without another planner visit or Move. Validate original coarse positions and native displayed continuation.",
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "preview",
+        "replacement": "none"
+      },
+      "documents": [
+        "apps/scene-session/README.md",
+        "research/runtime/campaign-kind5-regus-planner-viewer.md"
+      ],
+      "implementation": [
+        "apps/scene-session/CMakeLists.txt",
+        "apps/scene-session/encounter_viewer.cpp",
+        "apps/scene-session/greenhenge_viewer.cpp",
+        "apps/scene-session/greenhenge_viewer.hpp",
+        "apps/world-sandbox/greenhenge_binding.hpp",
+        "apps/world-sandbox/greenhenge_session.cpp",
+        "apps/world-sandbox/greenhenge_session.hpp",
+        "tools/prepare-greenhenge-viewer.py",
+        "apps/world-sandbox/greenhenge_planner.cpp",
+        "apps/world-sandbox/greenhenge_planner.hpp"
+      ],
+      "validation_dependencies": [
+        "apps/scene-session/source_snapshot.cpp",
+        "apps/scene-session/session.cpp",
+        "apps/world-sandbox/campaign_location_save.cpp",
+        "apps/world-sandbox/frozen_navigation.cpp",
+        "game/simulation/movement.cpp",
+        "game/persistence/campaign.cpp",
+        "game/persistence/store_posix.cpp",
+        "tools/campaign_kind5_trace.py",
+        "tools/campaign_kind5_world.py",
+        "reconstruction/creature-ai/owner_campaign_interaction.cpp",
+        "renderer/scenes/scene_renderer.cpp",
+        "reconstruction/creature-ai/owner_campaign_general_queue.cpp",
+        "reconstruction/creature-ai/regional_navigation.cpp"
+      ],
+      "tests": [
+        "tests/greenhenge-viewer-test.cpp",
+        "tools/test-greenhenge-viewer.py"
+      ],
+      "evidence": [
+        "SCENE.native-campaign-regus-planner-viewer-20261212"
+      ],
+      "remaining_gaps": [
+        "The fixture supplies the event 8 trigger moment, actor and marker-to-region mapping.",
+        "Whole campaign scheduling, arbitrary regional discovery, other scripted orders and live replacement remain open."
+      ]
+    },
+    {
       "id": "NR.native-greenhenge-location-viewer",
       "title": "Native Greenhenge Regus checkpoint viewer",
       "subsystem": "native_rendering",
@@ -217113,7 +217173,8 @@
       },
       "documents": [
         "apps/scene-session/README.md",
-        "research/runtime/campaign-kind5-regus-viewer.md"
+        "research/runtime/campaign-kind5-regus-viewer.md",
+        "research/runtime/campaign-kind5-regus-planner-viewer.md"
       ],
       "implementation": [
         "apps/scene-session/CMakeLists.txt",
@@ -217136,17 +217197,22 @@
         "tools/campaign_kind5_trace.py",
         "tools/campaign_kind5_world.py",
         "reconstruction/creature-ai/owner_campaign_interaction.cpp",
-        "renderer/scenes/scene_renderer.cpp"
+        "renderer/scenes/scene_renderer.cpp",
+        "apps/world-sandbox/greenhenge_planner.cpp",
+        "apps/world-sandbox/greenhenge_planner.hpp",
+        "reconstruction/creature-ai/owner_campaign_general_queue.cpp",
+        "reconstruction/creature-ai/regional_navigation.cpp"
       ],
       "tests": [
         "tests/greenhenge-viewer-test.cpp",
         "tools/test-greenhenge-viewer.py"
       ],
       "evidence": [
-        "SCENE.native-campaign-regus-viewer-20261212"
+        "SCENE.native-campaign-regus-viewer-20261212",
+        "SCENE.native-campaign-regus-planner-viewer-20261212"
       ],
       "remaining_gaps": [
-        "Starts with the selected CelticScript2 event 8 candidate. Planner selection is exercised in the prior headless replay.",
+        "The kind 5 preview uses the event 8 trigger visit and the retained marker-to-region binding. See AI.native-greenhenge-planner-viewer.",
         "One fixed installed Unicorn body record in view 3; original ANI and pixel timing, other events, whole campaign maps and PE32 handoff remain open."
       ]
     },
@@ -217167,7 +217233,8 @@
       },
       "documents": [
         "research/runtime/campaign-kind5-regus-save.md",
-        "research/formats/native-world-snapshot.md"
+        "research/formats/native-world-snapshot.md",
+        "research/runtime/campaign-kind5-regus-planner-viewer.md"
       ],
       "implementation": [
         "apps/world-sandbox/campaign_location_save.cpp",
@@ -217188,7 +217255,8 @@
       ],
       "evidence": [
         "AI.native-campaign-regus-save-20261211",
-        "SCENE.native-campaign-regus-viewer-20261212"
+        "SCENE.native-campaign-regus-viewer-20261212",
+        "SCENE.native-campaign-regus-planner-viewer-20261212"
       ],
       "remaining_gaps": [
         "One active, no-delay one-shot coordinate command on a bounded native World.",
@@ -217294,14 +217362,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-eff0fe1d845145a40ff64dd6748a33ac1a201c11c0f21018dd0da279363927d2.json",
-    "sha256": "eff0fe1d845145a40ff64dd6748a33ac1a201c11c0f21018dd0da279363927d2"
+    "path": "research/runtime/coverage/evidence-dependencies-242a9ffe1ee8610d23402d3b70b740dbec8edb4824246557baf9d22dc62a215f.json",
+    "sha256": "242a9ffe1ee8610d23402d3b70b740dbec8edb4824246557baf9d22dc62a215f"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-fae0318e04d35d99b161babdaef15e08ece372f9bac9c6012fadcfdb15c840df.json",
-    "sha256": "fae0318e04d35d99b161babdaef15e08ece372f9bac9c6012fadcfdb15c840df"
+    "path": "research/runtime/coverage/source-index-f426168850bbaf9ae3c8fa28b332bc5dac3f9c017d17fa9397385f6be5c755f2.json",
+    "sha256": "f426168850bbaf9ae3c8fa28b332bc5dac3f9c017d17fa9397385f6be5c755f2"
   },
   "dispatch_tables": [
     {
@@ -517689,6 +517757,105 @@
       ]
     },
     {
+      "id": "SCENE.native-campaign-regus-planner-viewer-20261212",
+      "kind": "native_integration",
+      "scope": "Native Greenhenge viewer from the event 8 trigger visit before selection. Resolve Regus and CP1 Unicorn2, search the retained unweighted regional graph through the portable kind 5 general queue, and install one native Move before World advance. Use the existing campaign checkpoint to resume in a fresh viewer without another planner visit or Move. Validate original coarse positions and native displayed continuation.",
+      "record": "research/runtime/native-campaign-regus-planner-viewer-20261212.json",
+      "sha256": "8c4019a554e45320e54a05469991ae27338e39a036d0acfc33371e325354d639",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": false
+        },
+        {
+          "pointer": "/planner/install_tick",
+          "equals": 2
+        },
+        {
+          "pointer": "/planner/event",
+          "equals": 7
+        },
+        {
+          "pointer": "/planner/actor",
+          "equals": 1
+        },
+        {
+          "pointer": "/planner/destination",
+          "equals": [
+            23,
+            29,
+            6
+          ]
+        },
+        {
+          "pointer": "/planner/duration",
+          "equals": 141
+        },
+        {
+          "pointer": "/planner/regional_cost",
+          "equals": 172
+        },
+        {
+          "pointer": "/planner/original_moves",
+          "equals": 1
+        },
+        {
+          "pointer": "/planner/load_ran_planner",
+          "equals": false
+        },
+        {
+          "pointer": "/save_tick",
+          "equals": 33
+        },
+        {
+          "pointer": "/arrival_tick",
+          "equals": 74
+        },
+        {
+          "pointer": "/arrival_cell",
+          "equals": [
+            23,
+            29,
+            6
+          ]
+        },
+        {
+          "pointer": "/identical_frames",
+          "equals": 42
+        },
+        {
+          "pointer": "/completion_count",
+          "equals": 1
+        },
+        {
+          "pointer": "/reissued_moves",
+          "equals": 0
+        },
+        {
+          "pointer": "/fresh_process",
+          "equals": true
+        },
+        {
+          "pointer": "/invalid_save_rejected",
+          "equals": true
+        },
+        {
+          "pointer": "/checkpoint_sha256",
+          "equals": "e6bdc0a0a93239f608db666dd8ee73bb2ee5b43cf25bec140d0255eadd368a7e"
+        }
+      ]
+    },
+    {
       "id": "SCENE.native-campaign-regus-viewer-20261212",
       "kind": "native_integration",
       "scope": "Native Qt preview of the selected Greenhenge Regus LOCATION order on the sealed 20\u00d712\u00d716 terrain crop. Save during fine movement, close the window, Load in a fresh process, restore the displayed pose and resume the existing route to one completion.",
@@ -552615,6 +552782,24 @@
       ]
     },
     {
+      "id": "SCENE.greenhenge-regus-planner-campaign-checkpoint",
+      "level": "preview",
+      "scope": "Native Greenhenge viewer from the event 8 trigger visit before selection. Resolve Regus and CP1 Unicorn2, search the retained unweighted regional graph through the portable kind 5 general queue, and install one native Move before World advance. Use the existing campaign checkpoint to resume in a fresh viewer without another planner visit or Move. Validate original coarse positions and native displayed continuation.",
+      "behaviors": [
+        "AI.native-greenhenge-planner-viewer",
+        "NR.native-greenhenge-location-viewer",
+        "AI.portable-campaign-interaction-task",
+        "NP.campaign-location-continuation"
+      ],
+      "evidence": [
+        "SCENE.native-campaign-regus-planner-viewer-20261212"
+      ],
+      "tests": [
+        "tests/greenhenge-viewer-test.cpp",
+        "tools/test-greenhenge-viewer.py"
+      ]
+    },
+    {
       "id": "SCENE.greenhenge-regus-campaign-checkpoint",
       "level": "preview",
       "scope": "Native Qt preview of the selected Greenhenge Regus LOCATION order on the sealed 20\u00d712\u00d716 terrain crop. Save during fine movement, close the window, Load in a fresh process, restore the displayed pose and resume the existing route to one completion.",
@@ -552624,7 +552809,8 @@
         "AI.portable-campaign-interaction-task"
       ],
       "evidence": [
-        "SCENE.native-campaign-regus-viewer-20261212"
+        "SCENE.native-campaign-regus-viewer-20261212",
+        "SCENE.native-campaign-regus-planner-viewer-20261212"
       ],
       "tests": [
         "tests/greenhenge-viewer-test.cpp",

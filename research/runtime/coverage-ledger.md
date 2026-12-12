@@ -40980,3 +40980,24 @@ Unicorn body record. Whole-map events, ANI parity, original save formats
 and live replacement remain open.
 
 [Scope and reproduction](campaign-kind5-regus-viewer.md)
+
+## Greenhenge planner selection through native viewer Save and Load, 2026-12-12
+
+The first Step in the Greenhenge preview now visits the recovered general
+queue at tick 2 before the World advances. Kind 5 resolves Regus's one-shot
+LOCATION order through the retained regional graph, computes cost 172 and
+duration 141, and queues exactly one Move to (23, 29, 6). The prepared fixture
+uses the installed CelticScript2 event 8 and the recorded marker and region
+endpoints at the trigger visit.
+
+The original-aligned cell positions matched from tick 3 through tick 74.
+The in-window tick-33 checkpoint matches the headless bytes. A fresh viewer
+loaded the saved fine pose, skipped selection, and completed the same route
+at tick 74. All 42 rendered frames from Load through arrival matched the
+uninterrupted viewer. No Move was issued after Load.
+
+`AI.native-greenhenge-planner-viewer` covers selection and installation in
+this preview. General script-trigger scheduling, live region discovery,
+additional campaign events and original-game replacement remain open.
+
+[Scope and reproduction](campaign-kind5-regus-planner-viewer.md)

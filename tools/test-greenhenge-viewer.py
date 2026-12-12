@@ -24,6 +24,8 @@ SOURCES = (
     'tools/campaign_kind5_trace.py', 'tools/campaign_kind5_world.py',
     'tools/prepare-greenhenge-viewer.py', 'tools/test-greenhenge-viewer.py',
     'reconstruction/creature-ai/owner_campaign_interaction.cpp',
+    'reconstruction/creature-ai/owner_campaign_general_queue.cpp',
+    'reconstruction/creature-ai/regional_navigation.cpp',
     'renderer/scenes/scene_renderer.cpp',
 )
 
@@ -38,7 +40,7 @@ def test(build, original, terrain, out, driver):
         trace = read_bytes(TRACE)
         headless_checkpoint = read_bytes(CHECKPOINT)
     rows = decode(trace)
-    _, _, install, complete = match(rows, 'Regus', 'CP1 Unicorn2')
+    _, candidate, install, complete = match(rows, 'Regus', 'CP1 Unicorn2')
     poses = movement_rows(rows, install, complete)
     binary = build / 'greenhenge-viewer-test'
     assets = original / 'working/game-nocd'
@@ -56,6 +58,13 @@ def test(build, original, terrain, out, driver):
     require(checkpoint_bytes == headless_checkpoint, 'Viewer Save differs from the headless campaign checkpoint')
     loaded = run('load', rejected)
     control = run('control')
+    require(saved['installation'] == control['installation']
+            and saved['pre_save_frames'] == control['pre_save_frames'],
+            'Two fresh planner runs did not select and move Regus identically')
+    require(saved['regional_cost'] == control['regional_cost'] == candidate['path_cost']
+            and saved['moves_issued'] == control['moves_issued'] == 1
+            and loaded['moves_issued'] == 0 and loaded['regional_cost'] == -1,
+            'Planner output or loaded Move count differs from the captured command')
     frames = loaded['frames']
     frames[0]['status'] = frames[0]['status'].removeprefix('Loaded · ')
     require(frames[0] == saved['frames'][0], 'Fresh-window Load changed the saved pose')
@@ -67,7 +76,8 @@ def test(build, original, terrain, out, driver):
     require('direct rendering: Yes' in driver and 'Accelerated: yes' in driver and
             all('Apple M1' in arm['renderer'] and arm['renderer'] in driver
                 for arm in (saved, loaded, control)), 'Viewer and display must use the same Apple M1 renderer')
-    for frame, pose in zip(frames, (p for p in poses if p['tick'] >= 33), strict=True):
+    for frame, pose in zip(saved['pre_save_frames'][:-1] + frames,
+                           (p for p in poses if p['tick'] > install['tick']), strict=True):
         x, y, z = (pose['actor_' + axis] for axis in 'xyz')
         action = 'arrived at' if pose['tick'] == complete['tick'] else 'at'
         require(frame['status'] == f"Tick {pose['tick']} · Regus {action} ({x}, {y}, {z})",
@@ -75,13 +85,19 @@ def test(build, original, terrain, out, driver):
     return dict(success=True, save_tick=33, arrival_tick=complete['tick'],
                 arrival_cell=[complete['actor_' + axis] for axis in 'xyz'],
                 completion_count=sum('arrived' in frame['status'] for frame in frames),
-                reissued_moves=0, fresh_process=True, invalid_save_rejected=True,
+                reissued_moves=loaded['moves_issued'], fresh_process=True, invalid_save_rejected=True,
+                planner=dict(install_tick=install['tick'], event=install['event'], actor=install['actor'],
+                             destination=[candidate[axis] for axis in 'xyz'], duration=candidate['duration'],
+                             regional_cost=saved['regional_cost'], original_moves=saved['moves_issued'],
+                             load_ran_planner=loaded['regional_cost'] >= 0, initial=saved['initial'],
+                             installation=saved['installation'], pre_save_frames=saved['pre_save_frames']),
                 checkpoint_sha256=sha256(checkpoint_bytes).hexdigest(),
                 identical_frames=len(frames), frames=frames, before_save=saved['frames'][0],
                 original_trace=dict(path=TRACE.relative_to(ROOT).as_posix(), sha256=sha256(trace).hexdigest()),
                 checkpoint=dict(path=CHECKPOINT.relative_to(ROOT).as_posix(),
                                 sha256=sha256(headless_checkpoint).hexdigest()),
                 terrain_sha256=sha256(terrain.read_bytes()).hexdigest(),
+                planner_input_sha256=sha256(terrain.with_name(terrain.name + '.planner').read_bytes()).hexdigest(),
                 viewport=[768, 432], display=[1440, 1000], renderer=saved['renderer'], glxinfo=driver,
                 input='QtTest mouse clicks on visible viewer controls and keyboard input to Qt file dialogs')
 
