@@ -86,25 +86,22 @@ public:
           selection_ = encounter_.pickActor(x, y);
           showFrame();
         } else if (button == Qt::RightButton) {
+          const bool queued = modifiers.testFlag(Qt::ShiftModifier);
           if (timer_.isActive()) {
             status_->setText("Pause playback to issue an order");
           } else if (!selection_) {
             status_->setText("Select a Crocodile first");
-          } else if (modifiers.testFlag(Qt::ShiftModifier)) {
-            if (const auto target = encounter_.queueAttack(*selection_, x, y))
-              status_->setText(QString("Attack Crocodile %1 queued").arg(target->slot));
-            else
-              status_->setText("Queued Attack unavailable here");
-          } else if (const auto order = encounter_.requestOrder(*selection_, x, y)) {
+          } else if (const auto order = encounter_.requestOrder(*selection_, x, y, queued)) {
+            const auto status = queued ? "queued" : "requested";
             if (const auto *target = std::get_if<SceneIdentity>(&*order)) {
-              status_->setText(QString("Attack Crocodile %1 requested").arg(target->slot));
+              status_->setText(QString("Attack Crocodile %1 %2").arg(target->slot).arg(status));
             } else {
               const auto point = std::get<mnm::game::Point>(*order);
-              status_->setText(QString("Move to (%1, %2, %3) requested")
-                                   .arg(point.x).arg(point.y).arg(point.z));
+              status_->setText(QString("Move to (%1, %2, %3) %4")
+                                   .arg(point.x).arg(point.y).arg(point.z).arg(status));
             }
           } else {
-            status_->setText("Order unavailable here");
+            status_->setText(queued ? "Queued order unavailable here" : "Order unavailable here");
           }
         }
       });
@@ -112,7 +109,7 @@ public:
     layout->addWidget(canvas_, 0, Qt::AlignLeft);
     layout->addWidget(new QLabel(
         "Arrow keys pan. Left-click selects. While paused, right-click ground to Move or an opponent to Attack.\n"
-        "Shift-right-click an opponent to queue one Attack behind the active Move."));
+        "Shift-right-click to queue one Move or Attack behind the active Move."));
     const auto advance = [this] {
       perform([&] {
         encounter_.step();

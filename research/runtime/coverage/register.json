@@ -217063,7 +217063,10 @@
         "SCENE.installed-crocodile-move-redirect-20261212",
         "SCENE.installed-crocodile-move-redirect-combined-20261212",
         "SCENE.installed-crocodile-attack-redirect-20261212",
-        "SCENE.installed-crocodile-attack-redirect-combined-20261212"
+        "SCENE.installed-crocodile-attack-redirect-combined-20261212",
+        "SCENE.installed-crocodile-queued-move-20261212",
+        "SCENE.installed-crocodile-queued-move-combined-20261212",
+        "SCENE.installed-crocodile-queued-move-forest-combined-20261212"
       ],
       "id": "NR.native-encounter-scene",
       "implementation": [
@@ -217320,7 +217323,10 @@
         "SCENE.installed-crocodile-move-redirect-20261212",
         "SCENE.installed-crocodile-move-redirect-combined-20261212",
         "SCENE.installed-crocodile-attack-redirect-20261212",
-        "SCENE.installed-crocodile-attack-redirect-combined-20261212"
+        "SCENE.installed-crocodile-attack-redirect-combined-20261212",
+        "SCENE.installed-crocodile-queued-move-20261212",
+        "SCENE.installed-crocodile-queued-move-combined-20261212",
+        "SCENE.installed-crocodile-queued-move-forest-combined-20261212"
       ],
       "id": "NR.native-encounter-ground-move",
       "implementation": [
@@ -217374,7 +217380,10 @@
         "SCENE.installed-crocodile-move-redirect-20261212",
         "SCENE.installed-crocodile-move-redirect-combined-20261212",
         "SCENE.installed-crocodile-attack-redirect-20261212",
-        "SCENE.installed-crocodile-attack-redirect-combined-20261212"
+        "SCENE.installed-crocodile-attack-redirect-combined-20261212",
+        "SCENE.installed-crocodile-queued-move-20261212",
+        "SCENE.installed-crocodile-queued-move-combined-20261212",
+        "SCENE.installed-crocodile-queued-move-forest-combined-20261212"
       ],
       "id": "NR.native-encounter-target-attack",
       "implementation": [
@@ -217426,7 +217435,10 @@
         "SCENE.installed-crocodile-move-redirect-20261212",
         "SCENE.installed-crocodile-move-redirect-combined-20261212",
         "SCENE.installed-crocodile-attack-redirect-20261212",
-        "SCENE.installed-crocodile-attack-redirect-combined-20261212"
+        "SCENE.installed-crocodile-attack-redirect-combined-20261212",
+        "SCENE.installed-crocodile-queued-move-20261212",
+        "SCENE.installed-crocodile-queued-move-combined-20261212",
+        "SCENE.installed-crocodile-queued-move-forest-combined-20261212"
       ],
       "id": "NR.native-encounter-attack-cleanup",
       "implementation": [
@@ -217476,7 +217488,10 @@
         "SCENE.installed-crocodile-move-redirect-20261212",
         "SCENE.installed-crocodile-move-redirect-combined-20261212",
         "SCENE.installed-crocodile-attack-redirect-20261212",
-        "SCENE.installed-crocodile-attack-redirect-combined-20261212"
+        "SCENE.installed-crocodile-attack-redirect-combined-20261212",
+        "SCENE.installed-crocodile-queued-move-20261212",
+        "SCENE.installed-crocodile-queued-move-combined-20261212",
+        "SCENE.installed-crocodile-queued-move-forest-combined-20261212"
       ],
       "id": "NR.native-encounter-overlap-picking",
       "implementation": [
@@ -217524,7 +217539,10 @@
         "SCENE.installed-crocodile-move-redirect-20261212",
         "SCENE.installed-crocodile-move-redirect-combined-20261212",
         "SCENE.installed-crocodile-attack-redirect-20261212",
-        "SCENE.installed-crocodile-attack-redirect-combined-20261212"
+        "SCENE.installed-crocodile-attack-redirect-combined-20261212",
+        "SCENE.installed-crocodile-queued-move-20261212",
+        "SCENE.installed-crocodile-queued-move-combined-20261212",
+        "SCENE.installed-crocodile-queued-move-forest-combined-20261212"
       ],
       "id": "NR.native-encounter-overlap-attack",
       "implementation": [
@@ -217641,7 +217659,10 @@
         "SCENE.installed-crocodile-move-redirect-20261212",
         "SCENE.installed-crocodile-move-redirect-combined-20261212",
         "SCENE.installed-crocodile-attack-redirect-20261212",
-        "SCENE.installed-crocodile-attack-redirect-combined-20261212"
+        "SCENE.installed-crocodile-attack-redirect-combined-20261212",
+        "SCENE.installed-crocodile-queued-move-20261212",
+        "SCENE.installed-crocodile-queued-move-combined-20261212",
+        "SCENE.installed-crocodile-queued-move-forest-combined-20261212"
       ],
       "id": "NR.native-encounter-queued-attack",
       "implementation": [
@@ -218167,7 +218188,10 @@
         "SCENE.installed-crocodile-move-redirect-20261212",
         "SCENE.installed-crocodile-move-redirect-combined-20261212",
         "SCENE.installed-crocodile-attack-redirect-20261212",
-        "SCENE.installed-crocodile-attack-redirect-combined-20261212"
+        "SCENE.installed-crocodile-attack-redirect-combined-20261212",
+        "SCENE.installed-crocodile-queued-move-20261212",
+        "SCENE.installed-crocodile-queued-move-combined-20261212",
+        "SCENE.installed-crocodile-queued-move-forest-combined-20261212"
       ],
       "id": "NR.native-encounter-move-redirect",
       "implementation": [
@@ -218351,7 +218375,10 @@
       ],
       "evidence": [
         "SCENE.installed-crocodile-attack-redirect-20261212",
-        "SCENE.installed-crocodile-attack-redirect-combined-20261212"
+        "SCENE.installed-crocodile-attack-redirect-combined-20261212",
+        "SCENE.installed-crocodile-queued-move-20261212",
+        "SCENE.installed-crocodile-queued-move-combined-20261212",
+        "SCENE.installed-crocodile-queued-move-forest-combined-20261212"
       ],
       "id": "NR.native-encounter-attack-redirect",
       "implementation": [
@@ -218694,6 +218721,59 @@
         "Original map-point lookup cache writes and nonempty startup queue are outside the recorded comparison.",
         "The captured Greenhenge layout and terrain are explicit inputs. Viewer adoption remains open."
       ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "apps/scene-session/README.md",
+        "research/runtime/coverage-ledger.md",
+        "research/runtime/creature-execution.md"
+      ],
+      "evidence": [
+        "SCENE.installed-crocodile-queued-move-20261212",
+        "SCENE.installed-crocodile-queued-move-combined-20261212",
+        "SCENE.installed-crocodile-queued-move-forest-combined-20261212",
+        "SCENE.installed-crocodile-queued-move-final-20261212"
+      ],
+      "id": "NR.native-encounter-queued-move",
+      "implementation": [
+        "apps/scene-session/encounter_scene.cpp",
+        "apps/scene-session/encounter_scene.hpp",
+        "apps/scene-session/encounter_viewer.cpp",
+        "apps/native-encounter/combat.cpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "Original input and marker effects and original pixel equivalence remain open.",
+        "The fixture covers one queued Move after one active Move. Interrupted paths and additional queued commands are outside this proof."
+      ],
+      "scope": "From the seed-17 view-zero Celtic Plains tick-12 checkpoint, Shift-right-click a supported ground stand behind the Crocodile\u2019s active Move. Match the first arrival to the Move-only run, deliver the queued Move once, and drain the queue at the second stand. Compare live and cold SceneSession saves and pixels, headless arrivals and the Qt viewer Saves.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "native_rendering",
+      "tests": [
+        "tests/encounter-scene-test.cpp",
+        "tests/test-encounter-scene.py"
+      ],
+      "title": "Single queued Crocodile Move after a viewer ground Move",
+      "validation_dependencies": [
+        "apps/command-session/codec.cpp",
+        "apps/command-session/runtime.cpp",
+        "apps/command-session/native_providers.cpp",
+        "apps/scene-session/session.cpp",
+        "game/simulation/creature_rules_session.cpp",
+        "reconstruction/creature-ai/execution.cpp",
+        "reconstruction/creature-ai/orders.cpp",
+        "reconstruction/creature-ai/transfer_commands_owned.cpp",
+        "apps/command-session/native_geometry.cpp",
+        "reconstruction/creature-ai/movement_behavior.cpp"
+      ]
     }
   ],
   "builds": [
@@ -218705,14 +218785,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-1876b2c9c7f23e8d94f59ed935f875fc6ab262f44d3245c86d5d8ac8f3c900bf.json",
-    "sha256": "1876b2c9c7f23e8d94f59ed935f875fc6ab262f44d3245c86d5d8ac8f3c900bf"
+    "path": "research/runtime/coverage/evidence-dependencies-b8ae9b8b87af7d0d054b57cd3de945c86392babd652ed2a6a5d80a8bdfb73f21.json",
+    "sha256": "b8ae9b8b87af7d0d054b57cd3de945c86392babd652ed2a6a5d80a8bdfb73f21"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-7a072e395be8c7ff7663d5459197f0564e10f7957c1378ce436099b44566d1a8.json",
-    "sha256": "7a072e395be8c7ff7663d5459197f0564e10f7957c1378ce436099b44566d1a8"
+    "path": "research/runtime/coverage/source-index-0beb44421683d26b7f3f1352f1775ffa3abd3f1f9d6cebd85677bdf4a782adc8.json",
+    "sha256": "0beb44421683d26b7f3f1352f1775ffa3abd3f1f9d6cebd85677bdf4a782adc8"
   },
   "dispatch_tables": [
     {
@@ -521091,6 +521171,238 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "SCENE.installed-crocodile-queued-move-20261212",
+      "kind": "native_integration",
+      "scope": "From the seed-17 view-zero Celtic Plains tick-12 checkpoint, Shift-right-click a supported ground stand behind the Crocodile\u2019s active Move. Match the first arrival to the Move-only run, deliver the queued Move once, and drain the queue at the second stand. Compare live and cold SceneSession saves and pixels, headless arrivals and the Qt viewer Saves.",
+      "record": "research/runtime/encounter-queued-move-20261212.json",
+      "sha256": "9cea7ffda37419adb22590597572556e1764aac90c9d8b3cd41f5d5df209f485",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/scene/queued_move/cold_resume_identical",
+          "equals": true
+        },
+        {
+          "pointer": "/scene/queued_move/queue_tick",
+          "equals": 12
+        },
+        {
+          "pointer": "/scene/queued_move/first_arrival_tick",
+          "equals": 39
+        },
+        {
+          "pointer": "/scene/queued_move/handoff_tick",
+          "equals": 39
+        },
+        {
+          "pointer": "/scene/queued_move/second_arrival_tick",
+          "equals": 55
+        },
+        {
+          "pointer": "/scene/queued_move/first_stand",
+          "equals": [
+            1,
+            4,
+            3
+          ]
+        },
+        {
+          "pointer": "/scene/queued_move/second_stand",
+          "equals": [
+            2,
+            4,
+            3
+          ]
+        },
+        {
+          "pointer": "/widget/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": false
+        }
+      ],
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims"
+    },
+    {
+      "id": "SCENE.installed-crocodile-queued-move-combined-20261212",
+      "kind": "native_integration",
+      "scope": "From the seed-17 view-zero Celtic Plains tick-12 checkpoint, Shift-right-click a supported ground stand behind the Crocodile\u2019s active Move. Match the first arrival to the Move-only run, deliver the queued Move once, and drain the queue at the second stand. Compare live and cold SceneSession saves and pixels, headless arrivals and the Qt viewer Saves.",
+      "record": "research/runtime/encounter-queued-move-combined-20261212.json",
+      "sha256": "8962a419aa0d40c7d36a963dc0fffb1487a3e161c5f68802bfca81642248b1f6",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/scene/queued_move/cold_resume_identical",
+          "equals": true
+        },
+        {
+          "pointer": "/scene/queued_move/queue_tick",
+          "equals": 12
+        },
+        {
+          "pointer": "/scene/queued_move/first_arrival_tick",
+          "equals": 39
+        },
+        {
+          "pointer": "/scene/queued_move/handoff_tick",
+          "equals": 39
+        },
+        {
+          "pointer": "/scene/queued_move/second_arrival_tick",
+          "equals": 55
+        },
+        {
+          "pointer": "/scene/queued_move/first_stand",
+          "equals": [
+            1,
+            4,
+            3
+          ]
+        },
+        {
+          "pointer": "/scene/queued_move/second_stand",
+          "equals": [
+            2,
+            4,
+            3
+          ]
+        },
+        {
+          "pointer": "/widget/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": false
+        },
+        {
+          "pointer": "/combined_results_match_feature",
+          "equals": true
+        }
+      ],
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims"
+    },
+    {
+      "id": "SCENE.installed-crocodile-queued-move-forest-combined-20261212",
+      "kind": "native_integration",
+      "scope": "From the seed-17 view-zero Celtic Plains tick-12 checkpoint, Shift-right-click a supported ground stand behind the Crocodile\u2019s active Move. Match the first arrival to the Move-only run, deliver the queued Move once, and drain the queue at the second stand. Compare live and cold SceneSession saves and pixels, headless arrivals and the Qt viewer Saves.",
+      "record": "research/runtime/encounter-queued-move-forest-combined-20261212.json",
+      "sha256": "8dcb99569ba7159773e44da04df14ec068cd09f6c3c1b1a1fe47865ae34df278",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/scene/queued_move/cold_resume_identical",
+          "equals": true
+        },
+        {
+          "pointer": "/scene/queued_move/queue_tick",
+          "equals": 12
+        },
+        {
+          "pointer": "/scene/queued_move/first_arrival_tick",
+          "equals": 39
+        },
+        {
+          "pointer": "/scene/queued_move/handoff_tick",
+          "equals": 39
+        },
+        {
+          "pointer": "/scene/queued_move/second_arrival_tick",
+          "equals": 55
+        },
+        {
+          "pointer": "/scene/queued_move/first_stand",
+          "equals": [
+            1,
+            4,
+            3
+          ]
+        },
+        {
+          "pointer": "/scene/queued_move/second_stand",
+          "equals": [
+            2,
+            4,
+            3
+          ]
+        },
+        {
+          "pointer": "/widget/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": false
+        },
+        {
+          "pointer": "/combined_results_match_feature",
+          "equals": true
+        }
+      ],
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims"
+    },
+    {
+      "id": "SCENE.installed-crocodile-queued-move-final-20261212",
+      "kind": "native_integration",
+      "scope": "Fresh focused native queued Move replay and Qt viewer checks on the combined Greenhenge finalizer tree. Installed seed-17 view-zero Celtic Plains profile.",
+      "record": "research/runtime/encounter-queued-move-final-20261212.json",
+      "sha256": "66a38afacf9408c33f5287762defac7a7cea497c3c1cbe0df103121d0be0e9dd",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/queued_move/cold_resume_identical",
+          "equals": true
+        },
+        {
+          "pointer": "/queued_move/headless_arrivals_identical",
+          "equals": true
+        },
+        {
+          "pointer": "/queued_move/queue_tick",
+          "equals": 12
+        },
+        {
+          "pointer": "/queued_move/first_arrival_tick",
+          "equals": 39
+        },
+        {
+          "pointer": "/queued_move/handoff_tick",
+          "equals": 39
+        },
+        {
+          "pointer": "/queued_move/second_arrival_tick",
+          "equals": 55
+        },
+        {
+          "pointer": "/widget/success",
+          "equals": true
+        },
+        {
+          "pointer": "/prior_full_installed_suite/current_attested_sources_identical",
+          "equals": true
+        }
+      ],
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims"
     }
   ],
   "evidence_applicability": [
@@ -555823,7 +556135,10 @@
         "SCENE.installed-crocodile-move-redirect-20261212",
         "SCENE.installed-crocodile-move-redirect-combined-20261212",
         "SCENE.installed-crocodile-attack-redirect-20261212",
-        "SCENE.installed-crocodile-attack-redirect-combined-20261212"
+        "SCENE.installed-crocodile-attack-redirect-combined-20261212",
+        "SCENE.installed-crocodile-queued-move-20261212",
+        "SCENE.installed-crocodile-queued-move-combined-20261212",
+        "SCENE.installed-crocodile-queued-move-forest-combined-20261212"
       ],
       "id": "SCENE.native-encounter-plains-seed17",
       "level": "headless",
@@ -555922,8 +556237,15 @@
       ]
     },
     {
+      "id": "SCENE.native-encounter-plains-move-seed17",
+      "scope": "Paused right-click to native Move in the seed-17 Celtic Plains 12x12 view-zero Crocodile encounter. Resolve the picked terrain layer to a legal supported footprint, check the current World handle and health, retain the route request at the current tick, then advance through native Step and exact cold resume. One selected route, one stationary peer and refusal for background, dead and stale handles.",
+      "level": "headless",
       "behaviors": [
         "NR.native-encounter-ground-move"
+      ],
+      "tests": [
+        "tests/encounter-scene-test.cpp",
+        "tests/test-encounter-scene.py"
       ],
       "evidence": [
         "SCENE.installed-crocodile-ground-move-20261211",
@@ -555938,19 +556260,22 @@
         "SCENE.installed-crocodile-move-redirect-20261212",
         "SCENE.installed-crocodile-move-redirect-combined-20261212",
         "SCENE.installed-crocodile-attack-redirect-20261212",
-        "SCENE.installed-crocodile-attack-redirect-combined-20261212"
-      ],
-      "id": "SCENE.native-encounter-plains-move-seed17",
-      "level": "headless",
-      "scope": "Paused right-click to native Move in the seed-17 Celtic Plains 12x12 view-zero Crocodile encounter. Resolve the picked terrain layer to a legal supported footprint, check the current World handle and health, retain the route request at the current tick, then advance through native Step and exact cold resume. One selected route, one stationary peer and refusal for background, dead and stale handles.",
-      "tests": [
-        "tests/encounter-scene-test.cpp",
-        "tests/test-encounter-scene.py"
+        "SCENE.installed-crocodile-attack-redirect-combined-20261212",
+        "SCENE.installed-crocodile-queued-move-20261212",
+        "SCENE.installed-crocodile-queued-move-combined-20261212",
+        "SCENE.installed-crocodile-queued-move-forest-combined-20261212"
       ]
     },
     {
+      "id": "SCENE.native-encounter-plains-attack-seed17",
+      "scope": "Paused displayed opponent click to the existing native Attack on the seed-17 12x12 Celtic Plains Crocodile encounter in view zero. Preserve native handle and target ownership through a pending save, Step, pursuit, first hit and exact cold replay. Compare at the hit tick against the untouched encounter. Self, stale and dying actors and targets refuse without a state change.",
+      "level": "headless",
       "behaviors": [
         "NR.native-encounter-target-attack"
+      ],
+      "tests": [
+        "tests/encounter-scene-test.cpp",
+        "tests/test-encounter-scene.py"
       ],
       "evidence": [
         "SCENE.installed-crocodile-target-attack-20261212",
@@ -555963,19 +556288,22 @@
         "SCENE.installed-crocodile-move-redirect-20261212",
         "SCENE.installed-crocodile-move-redirect-combined-20261212",
         "SCENE.installed-crocodile-attack-redirect-20261212",
-        "SCENE.installed-crocodile-attack-redirect-combined-20261212"
-      ],
-      "id": "SCENE.native-encounter-plains-attack-seed17",
-      "level": "headless",
-      "scope": "Paused displayed opponent click to the existing native Attack on the seed-17 12x12 Celtic Plains Crocodile encounter in view zero. Preserve native handle and target ownership through a pending save, Step, pursuit, first hit and exact cold replay. Compare at the hit tick against the untouched encounter. Self, stale and dying actors and targets refuse without a state change.",
-      "tests": [
-        "tests/encounter-scene-test.cpp",
-        "tests/test-encounter-scene.py"
+        "SCENE.installed-crocodile-attack-redirect-combined-20261212",
+        "SCENE.installed-crocodile-queued-move-20261212",
+        "SCENE.installed-crocodile-queued-move-combined-20261212",
+        "SCENE.installed-crocodile-queued-move-forest-combined-20261212"
       ]
     },
     {
+      "id": "SCENE.native-encounter-plains-attack-cleanup-seed17",
+      "scope": "Follow the ordered seed-17 view-zero Crocodile encounter on the installed 12x12 Celtic Plains crop from a displayed opponent click through lethal cleanup, retained unselectable corpse, body removal and a ground Move to arrival. Reopen the immediately pre-lethal checkpoint in a fresh SceneSession process and match world state, pick transitions, body placement and pixels.",
+      "level": "headless",
       "behaviors": [
         "NR.native-encounter-attack-cleanup"
+      ],
+      "tests": [
+        "tests/encounter-scene-test.cpp",
+        "tests/test-encounter-scene.py"
       ],
       "evidence": [
         "SCENE.installed-crocodile-attack-cleanup-20261212",
@@ -555987,19 +556315,22 @@
         "SCENE.installed-crocodile-move-redirect-20261212",
         "SCENE.installed-crocodile-move-redirect-combined-20261212",
         "SCENE.installed-crocodile-attack-redirect-20261212",
-        "SCENE.installed-crocodile-attack-redirect-combined-20261212"
-      ],
-      "id": "SCENE.native-encounter-plains-attack-cleanup-seed17",
-      "level": "headless",
-      "scope": "Follow the ordered seed-17 view-zero Crocodile encounter on the installed 12x12 Celtic Plains crop from a displayed opponent click through lethal cleanup, retained unselectable corpse, body removal and a ground Move to arrival. Reopen the immediately pre-lethal checkpoint in a fresh SceneSession process and match world state, pick transitions, body placement and pixels.",
-      "tests": [
-        "tests/encounter-scene-test.cpp",
-        "tests/test-encounter-scene.py"
+        "SCENE.installed-crocodile-attack-redirect-combined-20261212",
+        "SCENE.installed-crocodile-queued-move-20261212",
+        "SCENE.installed-crocodile-queued-move-combined-20261212",
+        "SCENE.installed-crocodile-queued-move-forest-combined-20261212"
       ]
     },
     {
+      "id": "SCENE.native-encounter-plains-overlap-seed17",
+      "scope": "Opaque and transparent overlap in the ordered seed-17 Crocodile encounter on the installed Celtic Plains 12x12 crop in view zero. At the first overlap of interest, compare clipped CPU SPR composition to the Apple M1 frame and revalidate the front and rear handles. Reapply a paused vertical pan in a fresh SceneSession process and match the checkpoint, picks and pixels at both camera positions.",
+      "level": "headless",
       "behaviors": [
         "NR.native-encounter-overlap-picking"
+      ],
+      "tests": [
+        "tests/encounter-scene-test.cpp",
+        "tests/test-encounter-scene.py"
       ],
       "evidence": [
         "SCENE.installed-crocodile-overlap-20261212",
@@ -556009,19 +556340,22 @@
         "SCENE.installed-crocodile-move-redirect-20261212",
         "SCENE.installed-crocodile-move-redirect-combined-20261212",
         "SCENE.installed-crocodile-attack-redirect-20261212",
-        "SCENE.installed-crocodile-attack-redirect-combined-20261212"
-      ],
-      "id": "SCENE.native-encounter-plains-overlap-seed17",
-      "level": "headless",
-      "scope": "Opaque and transparent overlap in the ordered seed-17 Crocodile encounter on the installed Celtic Plains 12x12 crop in view zero. At the first overlap of interest, compare clipped CPU SPR composition to the Apple M1 frame and revalidate the front and rear handles. Reapply a paused vertical pan in a fresh SceneSession process and match the checkpoint, picks and pixels at both camera positions.",
-      "tests": [
-        "tests/encounter-scene-test.cpp",
-        "tests/test-encounter-scene.py"
+        "SCENE.installed-crocodile-attack-redirect-combined-20261212",
+        "SCENE.installed-crocodile-queued-move-20261212",
+        "SCENE.installed-crocodile-queued-move-combined-20261212",
+        "SCENE.installed-crocodile-queued-move-forest-combined-20261212"
       ]
     },
     {
+      "id": "SCENE.native-encounter-plains-overlap-attack-seed17",
+      "scope": "At tick 25 of the ordered seed-17 two-Crocodile Celtic Plains encounter, select the front actor and right-click the shared opaque pixel and the transparent patch in view zero. Check refusal of the opaque self-attack, binding of the rear World handle through transparency, the paused save, and exact live and cold replay through the first committed step and first hit.",
+      "level": "headless",
       "behaviors": [
         "NR.native-encounter-overlap-attack"
+      ],
+      "tests": [
+        "tests/encounter-scene-test.cpp",
+        "tests/test-encounter-scene.py"
       ],
       "evidence": [
         "SCENE.installed-crocodile-overlap-attack-20261212",
@@ -556030,14 +556364,10 @@
         "SCENE.installed-crocodile-move-redirect-20261212",
         "SCENE.installed-crocodile-move-redirect-combined-20261212",
         "SCENE.installed-crocodile-attack-redirect-20261212",
-        "SCENE.installed-crocodile-attack-redirect-combined-20261212"
-      ],
-      "id": "SCENE.native-encounter-plains-overlap-attack-seed17",
-      "level": "headless",
-      "scope": "At tick 25 of the ordered seed-17 two-Crocodile Celtic Plains encounter, select the front actor and right-click the shared opaque pixel and the transparent patch in view zero. Check refusal of the opaque self-attack, binding of the rear World handle through transparency, the paused save, and exact live and cold replay through the first committed step and first hit.",
-      "tests": [
-        "tests/encounter-scene-test.cpp",
-        "tests/test-encounter-scene.py"
+        "SCENE.installed-crocodile-attack-redirect-combined-20261212",
+        "SCENE.installed-crocodile-queued-move-20261212",
+        "SCENE.installed-crocodile-queued-move-combined-20261212",
+        "SCENE.installed-crocodile-queued-move-forest-combined-20261212"
       ]
     },
     {
@@ -556061,8 +556391,15 @@
       ]
     },
     {
+      "id": "SCENE.native-encounter-plains-queued-attack-seed17",
+      "scope": "In the installed view-zero Celtic Plains seed-17 encounter, queue one Attack from the displayed live opponent pixel behind the selected Crocodile's active Move. The fixed creature pool preserves the target generation. Verified paused viewer input, a mid-route native checkpoint, one delivery at the Move endpoint, and byte-identical native and SceneSession replay through the Attack and first hit.",
+      "level": "headless",
       "behaviors": [
         "NR.native-encounter-queued-attack"
+      ],
+      "tests": [
+        "tests/encounter-scene-test.cpp",
+        "tests/test-encounter-scene.py"
       ],
       "evidence": [
         "SCENE.installed-crocodile-queued-attack-20261212",
@@ -556070,14 +556407,10 @@
         "SCENE.installed-crocodile-move-redirect-20261212",
         "SCENE.installed-crocodile-move-redirect-combined-20261212",
         "SCENE.installed-crocodile-attack-redirect-20261212",
-        "SCENE.installed-crocodile-attack-redirect-combined-20261212"
-      ],
-      "id": "SCENE.native-encounter-plains-queued-attack-seed17",
-      "level": "headless",
-      "scope": "In the installed view-zero Celtic Plains seed-17 encounter, queue one Attack from the displayed live opponent pixel behind the selected Crocodile's active Move. The fixed creature pool preserves the target generation. Verified paused viewer input, a mid-route native checkpoint, one delivery at the Move endpoint, and byte-identical native and SceneSession replay through the Attack and first hit.",
-      "tests": [
-        "tests/encounter-scene-test.cpp",
-        "tests/test-encounter-scene.py"
+        "SCENE.installed-crocodile-attack-redirect-combined-20261212",
+        "SCENE.installed-crocodile-queued-move-20261212",
+        "SCENE.installed-crocodile-queued-move-combined-20261212",
+        "SCENE.installed-crocodile-queued-move-forest-combined-20261212"
       ]
     },
     {
@@ -556191,21 +556524,24 @@
       ]
     },
     {
+      "id": "SCENE.native-encounter-plains-move-redirect-seed17",
+      "scope": "From the installed seed-17 view-zero Plains tick-12 checkpoint with an active Crocodile Move and one queued Attack, check invalid ground-click refusal and atomic replacement by a valid ground Move with the native queue cleared. Verify the new stand and absence of queued Attack execution through the earlier sequence's first-hit tick, including live and cold SceneSession checkpoints, rendered pixels, headless arrival and pointer-verified viewer Saves.",
+      "level": "headless",
       "behaviors": [
         "NR.native-encounter-move-redirect"
+      ],
+      "tests": [
+        "tests/encounter-scene-test.cpp",
+        "tests/test-encounter-scene.py"
       ],
       "evidence": [
         "SCENE.installed-crocodile-move-redirect-20261212",
         "SCENE.installed-crocodile-move-redirect-combined-20261212",
         "SCENE.installed-crocodile-attack-redirect-20261212",
-        "SCENE.installed-crocodile-attack-redirect-combined-20261212"
-      ],
-      "id": "SCENE.native-encounter-plains-move-redirect-seed17",
-      "level": "headless",
-      "scope": "From the installed seed-17 view-zero Plains tick-12 checkpoint with an active Crocodile Move and one queued Attack, check invalid ground-click refusal and atomic replacement by a valid ground Move with the native queue cleared. Verify the new stand and absence of queued Attack execution through the earlier sequence's first-hit tick, including live and cold SceneSession checkpoints, rendered pixels, headless arrival and pointer-verified viewer Saves.",
-      "tests": [
-        "tests/encounter-scene-test.cpp",
-        "tests/test-encounter-scene.py"
+        "SCENE.installed-crocodile-attack-redirect-combined-20261212",
+        "SCENE.installed-crocodile-queued-move-20261212",
+        "SCENE.installed-crocodile-queued-move-combined-20261212",
+        "SCENE.installed-crocodile-queued-move-forest-combined-20261212"
       ]
     },
     {
@@ -556238,19 +556574,22 @@
       ]
     },
     {
+      "id": "SCENE.native-encounter-plains-attack-redirect-seed17",
+      "scope": "From the installed seed-17 view-zero Plains tick-12 checkpoint, refuse a self-click without mutation. A plain click on the opposing Crocodile commits its World handle and a pending Attack with the Move and Attack queue cleared. The native in-flight segment finishes before the replacement Attack takes over. Match live and fresh-process SceneSession checkpoints and pixels through the first hit and the discarded sequence, confirm headless hit state, and verify the Qt viewer Saves.",
+      "level": "headless",
       "behaviors": [
         "NR.native-encounter-attack-redirect"
       ],
-      "evidence": [
-        "SCENE.installed-crocodile-attack-redirect-20261212",
-        "SCENE.installed-crocodile-attack-redirect-combined-20261212"
-      ],
-      "id": "SCENE.native-encounter-plains-attack-redirect-seed17",
-      "level": "headless",
-      "scope": "From the installed seed-17 view-zero Plains tick-12 checkpoint, refuse a self-click without mutation. A plain click on the opposing Crocodile commits its World handle and a pending Attack with the Move and Attack queue cleared. The native in-flight segment finishes before the replacement Attack takes over. Match live and fresh-process SceneSession checkpoints and pixels through the first hit and the discarded sequence, confirm headless hit state, and verify the Qt viewer Saves.",
       "tests": [
         "tests/encounter-scene-test.cpp",
         "tests/test-encounter-scene.py"
+      ],
+      "evidence": [
+        "SCENE.installed-crocodile-attack-redirect-20261212",
+        "SCENE.installed-crocodile-attack-redirect-combined-20261212",
+        "SCENE.installed-crocodile-queued-move-20261212",
+        "SCENE.installed-crocodile-queued-move-combined-20261212",
+        "SCENE.installed-crocodile-queued-move-forest-combined-20261212"
       ]
     },
     {
@@ -556311,6 +556650,24 @@
       ],
       "evidence": [
         "AI.greenhenge-regional-startup-native-20261212"
+      ]
+    },
+    {
+      "id": "SCENE.native-encounter-plains-queued-move-seed17",
+      "scope": "From the seed-17 view-zero Celtic Plains tick-12 checkpoint, Shift-right-click a supported ground stand behind the Crocodile\u2019s active Move. Match the first arrival to the Move-only run, deliver the queued Move once, and drain the queue at the second stand. Compare live and cold SceneSession saves and pixels, headless arrivals and the Qt viewer Saves.",
+      "level": "headless",
+      "behaviors": [
+        "NR.native-encounter-queued-move"
+      ],
+      "tests": [
+        "tests/encounter-scene-test.cpp",
+        "tests/test-encounter-scene.py"
+      ],
+      "evidence": [
+        "SCENE.installed-crocodile-queued-move-20261212",
+        "SCENE.installed-crocodile-queued-move-combined-20261212",
+        "SCENE.installed-crocodile-queued-move-forest-combined-20261212",
+        "SCENE.installed-crocodile-queued-move-final-20261212"
       ]
     }
   ],

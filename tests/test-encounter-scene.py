@@ -90,6 +90,34 @@ def check_queued_attack(build, install, initial, root):
     return sequence
 
 
+def check_queued_move(build, install, pending_move, root, first_arrival):
+    live, cold = root / "queued-move-live", root / "queued-move-cold"
+    live.mkdir()
+    cold.mkdir()
+    encounter = build / "encounter/native-encounter"
+    test = build / "encounter-scene-test"
+    mid_move = root / "move-only-tick12.mnw"
+    run(encounter, "resume", pending_move, "12", mid_move)
+    sequence = json.loads(run(test, "--queued-move", install, mid_move, live))
+    replay = json.loads(run(test, "--resume-queued-move", install, live / "queued.mnw", cold))
+    require(sequence == replay, "Cold resume changed the queued Move handoff or arrivals")
+    require(sequence["first_arrival_tick"] == first_arrival,
+            "Queueing moved the first arrival compared with the Move-only run")
+    hashes = {f"{stage}.{ext}": sha(live / f"{stage}.{ext}")
+              for stage in ("queued", "first", "second") for ext in ("mnw", "png")}
+    require(all(sha(cold / name) == digest for name, digest in hashes.items()),
+            "Cold resume changed the queued Move checkpoints or frames")
+    for stage in ("first", "second"):
+        headless = root / f"queued-move-headless-{stage}.mnw"
+        elapsed = sequence[f"{stage}_arrival_tick"] - sequence["queue_tick"]
+        run(encounter, "resume", live / "queued.mnw", str(elapsed), headless)
+        require(sha(headless) == hashes[f"{stage}.mnw"], f"Headless {stage} arrival differs")
+    sequence["input_checkpoint_sha256"] = sha(mid_move)
+    sequence["sha256"] = hashes
+    sequence["cold_resume_identical"] = True
+    return sequence
+
+
 def check_move_redirect(build, install, mid_move, root):
     live, cold = root / "redirect-live", root / "redirect-cold"
     live.mkdir()
@@ -279,6 +307,7 @@ def main():
         redirect = check_move_redirect(build, install, root / "queued-attack-live/mid-move.mnw", root)
         attack_redirect = check_attack_redirect(build, install, root / "queued-attack-live/mid-move.mnw",
                                                 root, queued_attack)
+        queued_move = check_queued_move(build, install, pending_move, root, move["arrived_tick"])
         print(json.dumps({
             "success": True,
             "controls": controls,
@@ -293,7 +322,8 @@ def main():
             "overlap_attack": overlap_attack,
             "queued_attack": queued_attack,
             "move_redirect": redirect,
-            "attack_redirect": attack_redirect
+            "attack_redirect": attack_redirect,
+            "queued_move": queued_move
         }, indent=2))
 
 
