@@ -29,7 +29,7 @@ public:
     std::shared_ptr<const mnm::scene::LiveSceneWorldInput> capture(std::uint64_t world);
     mnm::render::GpuFrame draw(mnm::render::GlBlitter&,
         const std::shared_ptr<const mnm::scene::LiveSceneWorldInput>&,
-        const mnm::render::GpuFrame&,mnm::render::SurfaceId,QOffscreenSurface*,
+        const mnm::render::GpuFrame&,mnm::render::SurfaceId,QOpenGLContext*,QOffscreenSurface*,
         const mnm::legacy::CanvasProducerStream&,const mnm::render::Image* rasterEntry=nullptr);
     bool rasterTrace(const std::shared_ptr<const mnm::scene::LiveSceneWorldInput>&) const;
     enum class TerrainBatch { disabled, shadow, replace, fullCapture };

@@ -218640,6 +218640,64 @@
         "tools/run-native-game.py",
         "tools/original-manifest.sh"
       ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/coverage-ledger.md",
+        "apps/scene-session/README.md"
+      ],
+      "evidence": [
+        "LSW.forest-post-load-presentation-20261212"
+      ],
+      "id": "NR.forest-post-load-viewport",
+      "implementation": [
+        "apps/qt-shell/resident_live_scene.cpp",
+        "apps/qt-shell/resident_live_scene.hpp",
+        "apps/qt-shell/resident_world_session.cpp",
+        "apps/scene-session/live_world_player.cpp",
+        "apps/scene-session/live_world_player.hpp",
+        "apps/scene-session/profiles/forest-quick-battle.json"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "Admitted non-fly particle rasters in the restored combat view still require owned snapshot inputs.",
+        "A later combat reload reached RGB565 comparison with 1,082 differing pixels before unsupported particles appeared.",
+        "Other owner, visual, map, and resolution combinations need separate validation.",
+        "Compatibility raster supplies the per-World reference and original picking remains active."
+      ],
+      "scope": "The bounded Celtic Forest 800\u00d7600 checkpoint restores owner-0 Hermes art and ordinary type-4 projectile cell placement. Compare version-16 queue witnesses and version-15 scene presentation against the original draw stream on Apple M1. Give the candidate a separate surface budget and record refusals by map generation.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "live_observation",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "native_rendering",
+      "tests": [
+        "tests/live-scene-world-test.cpp",
+        "tools/campaign-order-input.py"
+      ],
+      "title": "Forest restored World draw planning and presentation",
+      "validation_dependencies": [
+        "apps/qt-shell/campaign_storage_test.cpp",
+        "apps/qt-shell/native_frame_trace.hpp",
+        "apps/qt-shell/resident_raster_comparison.cpp",
+        "apps/scene-session/live_world_source.cpp",
+        "apps/qt-shell/native_render_worker.cpp",
+        "renderer/blit.cpp",
+        "renderer/resources/resource_cache.cpp",
+        "compat/legacy/world_rolling_session.cpp",
+        "assets/sprite_loader.cpp",
+        "apps/scene-session/session.cpp",
+        "protocols/include/mnm/live_scene_world_v1.h",
+        "runtime/terrain-handoff/live_scene_world.h",
+        "runtime/terrain-handoff/live_scene_particles.h",
+        "tools/run-native-game.py",
+        "tools/original-manifest.sh"
+      ]
     }
   ],
   "builds": [
@@ -218651,14 +218709,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-0164eab0caea367fca4e4887ef7032519925f4b0d7a328f151b5ae5bc720f3de.json",
-    "sha256": "0164eab0caea367fca4e4887ef7032519925f4b0d7a328f151b5ae5bc720f3de"
+    "path": "research/runtime/coverage/evidence-dependencies-ba272a5f367169d101ce46efffc3af982bd0d87d54940d08ff5f0322968cc455.json",
+    "sha256": "ba272a5f367169d101ce46efffc3af982bd0d87d54940d08ff5f0322968cc455"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-ffbed6441d959c9799867107a97ac96909ade0eaf5d4fca7e0a7305e3b3f719f.json",
-    "sha256": "ffbed6441d959c9799867107a97ac96909ade0eaf5d4fca7e0a7305e3b3f719f"
+    "path": "research/runtime/coverage/source-index-8ec0ce7cbc0f869d0a209be76f4ffcdd8e73682a366fbbd4d5ea42c57e9468ed.json",
+    "sha256": "8ec0ce7cbc0f869d0a209be76f4ffcdd8e73682a366fbbd4d5ea42c57e9468ed"
   },
   "dispatch_tables": [
     {
@@ -520991,6 +521049,64 @@
       "scope": "Apple M1 private Xwayland Forest version-15 viewport import with Qt frame-swap observations, normal original input and save/load, fallback recovery and normal quit.",
       "sha256": "b012977aeb0241311fa9e9b5e0bf1f75ff6b285d5beea0dde46ec0b18dc8cbf7",
       "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_game_executed"
+        },
+        {
+          "equals": 0,
+          "pointer": "/queue_replay/different_consumer_rows"
+        },
+        {
+          "equals": 0,
+          "pointer": "/queue_replay/different_presort_rows"
+        },
+        {
+          "equals": [
+            2,
+            3,
+            4,
+            5
+          ],
+          "pointer": "/updated/native_initial_swaps"
+        },
+        {
+          "equals": true,
+          "pointer": "/updated/normal_quit_retired"
+        },
+        {
+          "equals": true,
+          "pointer": "/roundtrip/normal_quit_retired"
+        },
+        {
+          "equals": [
+            51,
+            52,
+            53,
+            54,
+            55,
+            56,
+            57,
+            58,
+            59
+          ],
+          "pointer": "/roundtrip/native_reload_swaps"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "LSW.forest-post-load-presentation-20261212",
+      "kind": "live_observation",
+      "record": "research/runtime/forest-post-load-presentation-20261212.json",
+      "scope": "The bounded Celtic Forest 800\u00d7600 checkpoint restores owner-0 Hermes art and ordinary type-4 projectile cell placement. Compare version-16 queue witnesses and version-15 scene presentation against the original draw stream on Apple M1. Give the candidate a separate surface budget and record refusals by map generation.",
+      "sha256": "0c2255f9badef096214aee0e616b39e1f971330de864efbd360b10f21048de3f",
+      "sources_pointer": "/sources"
     }
   ],
   "evidence_applicability": [
@@ -556209,6 +556325,21 @@
       "id": "SCENE.forest-native-viewport-presentation-20261212",
       "level": "live_observation",
       "scope": "Apple M1 private Xwayland Forest version-15 viewport import with Qt frame-swap observations, normal original input and save/load, fallback recovery and normal quit.",
+      "tests": [
+        "tests/live-scene-world-test.cpp",
+        "tools/campaign-order-input.py"
+      ]
+    },
+    {
+      "behaviors": [
+        "NR.forest-post-load-viewport"
+      ],
+      "evidence": [
+        "LSW.forest-post-load-presentation-20261212"
+      ],
+      "id": "SCENE.forest-post-load-viewport-20261212",
+      "level": "live_observation",
+      "scope": "The bounded Celtic Forest 800\u00d7600 checkpoint restores owner-0 Hermes art and ordinary type-4 projectile cell placement. Compare version-16 queue witnesses and version-15 scene presentation against the original draw stream on Apple M1. Give the candidate a separate surface budget and record refusals by map generation.",
       "tests": [
         "tests/live-scene-world-test.cpp",
         "tools/campaign-order-input.py"

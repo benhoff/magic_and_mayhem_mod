@@ -41545,3 +41545,34 @@ The restored scene used compatibility frames for later unsupported actor visuals
 
 [Presentation result](forest-native-presentation-20261212.json) ·
 [Checks and source samples](forest-native-presentation-20261212-inputs.bin)
+
+### Forest restored World draw planning (2026-12-12)
+
+The retained map generation 2, World 210 identifies owner-0 creature type 27
+as Hermes. Its installed sprite matches the 55-frame catalog and the
+displayed frame 44. The new binding clears the missing profile refusal.
+The same packet then exposes an unsupported particle raster.
+
+The saved checkpoint resumed at tick 81 in a fresh original session. The
+first four complete candidates differed at 179, 197, 196 and 202 pixels.
+At tick 82 the observed type-4 projectile emitted kind 31 during its cell
+visit. The scoped profile and planner changes reproduce that placement.
+Retained ticks 82, 84 and 85 now match all 1,563 queue rows per World before
+sorting and at the consumer, with matching ground picks.
+
+The live rerun recorded 4 native and
+77 compatibility imports. These World
+generations had pixel-exact native frames and an observed Qt swap: 2, 3, 4, 5.
+Later combat includes particle draws outside the current source contract.
+The original raster and picking remain active.
+
+The in-session control hit the renderer surface limit after Load. The
+candidate now has its own surface budget in a shared OpenGL context.
+The later combat reload reached the pixel check and differed by 1,082
+pixels in each of its first two comparable Worlds. An earlier Save and
+Load used compatibility for its first three comparable Worlds, then
+produced pixel-exact native Qt swaps for Worlds 51, 52, 53, 54, 55, 56, 57, 58, 59.
+Both runs retired the original World normally.
+
+[Result](forest-post-load-presentation-20261212.json) ·
+[Checks and bounded inputs](forest-post-load-presentation-20261212-inputs.bin)

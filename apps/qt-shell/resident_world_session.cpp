@@ -336,7 +336,7 @@ void ResidentWorldSession::pollOwned(bool acceptedNormalQuit){
         const auto drawMs=liveSceneTerrainBatch_ && frameTrace_?(timing.nsecsElapsed()-drawStart)/1000000.:0.;
         if(liveScene_ && !liveSceneTerrainBatch_)
             ownedFrame_=liveScene_->draw(*renderer_,source.scene,ownedFrame_,world_->residentSurface(),
-                target_.offscreen,source.handoff.stream,rasterEntry?&*rasterEntry:nullptr);
+                target_.context(),target_.offscreen,source.handoff.stream,rasterEntry?&*rasterEntry:nullptr);
         const auto native=double(timing.nsecsElapsed())/1000000.;nativeMs_+=native;maxNativeMs_=std::max(maxNativeMs_,native);
         if(recordWorldProcessing_){
             const auto& profile=world_->profile();const auto renderAfter=renderer_->stats();

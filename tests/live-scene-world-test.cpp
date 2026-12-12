@@ -1021,6 +1021,19 @@ int main(int argc,char** argv) try {
     require(composition.pixels==sample.pixels && composition.different==sample.different &&
             composition.outsidePixels==384*240-256*192 && !composition.differentOutside && !composition.queue,
             "Comparison of the actual viewport composite lost HUD pixels or required a queue witness");
+    {
+        render::GlBlitter candidateRenderer;
+        scene::LiveSceneWorldPlayer independent(candidateRenderer,store(root),manifest);
+        const auto residentResources=gl.stats().surfaces;
+        const auto referenceReads=gl.stats().nativeReadbacks;
+        scene::LiveSceneComparison separate;
+        const auto frame=independent.drawComposed(input,[&]{return gl.read(legacy);},separate);
+        require(frame.valid() && separate.pixels==composition.pixels &&
+                separate.different==composition.different && separate.outsidePixels==composition.outsidePixels &&
+                !separate.differentOutside && gl.stats().surfaces==residentResources &&
+                gl.stats().nativeReadbacks==referenceReads+1 && candidateRenderer.stats().nativeReadbacks==1,
+                "Independent candidate composition changed resident allocations or the pixel gate");
+    }
     input.world=5;
     ++input.camera.column;
     const auto panned=pixels(input);

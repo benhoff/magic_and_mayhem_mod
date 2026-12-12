@@ -855,13 +855,19 @@ frame against the same World’s compatibility frame before selecting it for
 import. Each eligible check uses two GPU readbacks. An unavailable or refused
 snapshot, or any pixel difference, selects the compatibility frame for that
 World. The next World can retry with its own snapshot. The compatibility
-renderer supplies the reference frame. PE32 owns game-side picking. Later HUD
+renderer supplies the reference frame. The candidate uses its own OpenGL
+surface budget and shares its completed frame with the resident consumer.
+For a partial viewport, the candidate uses the readback to preserve
+pixels outside it. PE32 owns game-side picking. Later HUD
 commands use the World import and presentation order.
 
 `live_scene.forest_presentation` in the resident report records native,
 compatibility and resumed imports. `MNM_LIVE_SCENE_COMPARE_FRAMES` retains 1–32
-per-World import records. The frame check runs on every eligible World. Leave
-the shadow and the terrain and creature batch options off for this pilot.
+per-World import records for the initial map generation in `samples` and for
+the latest reload in `reload_samples`. Compatibility entries include the
+refusal and the entity identity when available. The frame check runs on every
+eligible World. Leave the shadow and the terrain and creature batch options
+off for this pilot.
 
 #### SceneSession terrain in the resident draw stream
 
@@ -1060,6 +1066,10 @@ from the camera, the effect's cell and fine position, and the displayed ANI
 offset. The profile selects ordinary kind 31 for type 5 and half-blended
 kind 4 for type 19. Eight retained Forest Worlds match all 14 rows in these
 two effect cohorts. See the [scoped replay](../../research/runtime/coverage-ledger.md#forest-effect-rows-from-the-world-snapshot-2026-12-11).
+
+Owner-0 type-4 projectiles in the restored Forest checkpoint also use kind
+31 and the current cell visit. The restored-World replay checks the entire
+queue for those frames, including the projectile's placement and order.
 
 The Forest baseline compares the original renderer in Wine with the native
 resident renderer and the same resident renderer with compact terrain and

@@ -64,6 +64,9 @@ public:
     ~LiveSceneWorldPlayer();
     render::GpuFrame draw(const LiveSceneWorldInput&,render::SurfaceId legacy,
                           LiveSceneComparison* comparison=nullptr,bool compareComposition=false);
+    using ReferenceReader = std::function<render::Image()>;
+    render::GpuFrame drawComposed(const LiveSceneWorldInput&,const ReferenceReader&,
+                                  LiveSceneComparison&);
     using RasterObserver = std::function<void(const SceneFramePlan&, const assets::ResourceManager&,
                                                const render::Image&)>;
     LiveSceneComparison compare(const LiveSceneWorldInput&,const render::Image& reference,
@@ -76,6 +79,8 @@ private:
     struct ArtRevision {std::uint32_t hash; std::vector<Fingerprint> frames;};
     const ArtRevision& fingerprints(const std::string&);
     bool prepareResources(const LiveSceneWorldInput&, bool terrainOnly);
+    render::GpuFrame draw(const LiveSceneWorldInput&,render::SurfaceId,
+                          const ReferenceReader*,LiveSceneComparison*,bool);
     SceneFramePlan prepare(const LiveSceneWorldInput&);
     SceneLayerSource bind(const LiveSceneEntity&);
     render::GlBlitter& gl_;

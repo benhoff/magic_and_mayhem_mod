@@ -367,8 +367,9 @@ SceneFramePlan LiveSceneWorldPlayer::prepare(const LiveSceneWorldInput& input) {
         entity.effectCellOrder=entry.effectCellOrder;
         if (entry.display==LiveSceneDisplay::frame) {
             auto layer=bind(entry);
+            const bool projectile=(entry.type==4 && entry.owner==0) || entry.type==5;
             entity.projectEffectFromCell=entry.identity.family==game::Family::missileEffect &&
-                ((entry.type==19 && layer.kind==4) || (entry.type==5 && layer.kind==31));
+                ((entry.type==19 && layer.kind==4) || (projectile && layer.kind==31));
             entity.layers.push_back(std::move(layer));
         }
         source.entities.push_back(std::move(entity));
@@ -421,8 +422,18 @@ std::pair<const std::uint8_t*,std::size_t> LiveSceneWorldPlayer::terrainFrame(st
 
 render::GpuFrame LiveSceneWorldPlayer::draw(const LiveSceneWorldInput& input,render::SurfaceId legacy,
         LiveSceneComparison* comparison,bool compareComposition) {
+    return draw(input,legacy,nullptr,comparison,compareComposition);
+}
+
+render::GpuFrame LiveSceneWorldPlayer::drawComposed(const LiveSceneWorldInput& input,
+        const ReferenceReader& readReference,LiveSceneComparison& comparison) {
+    return draw(input,0,&readReference,&comparison,true);
+}
+
+render::GpuFrame LiveSceneWorldPlayer::draw(const LiveSceneWorldInput& input,render::SurfaceId legacy,
+        const ReferenceReader* readReference,LiveSceneComparison* comparison,bool compareComposition) {
     const auto [width,height]=input.surface;
-    if (!legacy || gl_.dimensions(legacy)!=QSize(width,height))
+    if (!readReference && (!legacy || gl_.dimensions(legacy)!=QSize(width,height)))
         throw std::invalid_argument("Live scene completed World destination");
     const auto& v=input.viewport;
     const bool partial=v.left!=0 || v.top!=0 || v.right!=width || v.bottom!=height;
@@ -435,6 +446,13 @@ render::GpuFrame LiveSceneWorldPlayer::draw(const LiveSceneWorldInput& input,ren
         combined_=gl_.allocate(width,height,{16,{0xf800,0x07e0,0x001f}});
     }
     scene_->render(plan);
+    std::optional<render::Image> reference;
+    if (readReference) {
+        reference=(*readReference)();
+        if (reference->width!=width || reference->height!=height ||
+                reference->pixels.size()!=std::size_t(width)*height)
+            throw std::invalid_argument("Live scene reference image extent");
+    }
 
     if (comparison && !compareComposition) {
         comparePixels(sample,scene_->read(),gl_.read(legacy),v);
@@ -443,14 +461,20 @@ render::GpuFrame LiveSceneWorldPlayer::draw(const LiveSceneWorldInput& input,ren
     auto result=scene_->presentGpu();
     if (partial) {
         gl_.importGpu565(candidate_,result);
-        // Preserve untouched pixels on the producer context. The legacy
-        // presentation lease can already belong to the command consumer.
-        gl_.restoreSurface(legacy,combined_);
+        if (reference) {
+            gl_.update(combined_,0,0,*reference);
+        } else {
+            // The legacy presentation lease can already belong to the command consumer.
+            gl_.restoreSurface(legacy,combined_);
+        }
         gl_.copy(candidate_,combined_,{v.left,v.top,v.right,v.bottom},v.left,v.top);
         result=gl_.presentGpu(combined_);
     }
-    if (comparison && compareComposition)
-        comparePixels(sample,partial?gl_.read(combined_):scene_->read(),gl_.read(legacy),v,true);
+    if (comparison && compareComposition) {
+        const auto composed=partial?gl_.read(combined_):scene_->read();
+        if (reference) comparePixels(sample,composed,*reference,v,true);
+        else comparePixels(sample,composed,gl_.read(legacy),v,true);
+    }
     if (comparison)
         *comparison=std::move(sample);
     epoch_=plan.epoch;
