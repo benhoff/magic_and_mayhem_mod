@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.16)
+project(mnm_greenhenge_graph_comparison LANGUAGES CXX)
+add_subdirectory(../../apps/command-session command-session EXCLUDE_FROM_ALL)
+add_subdirectory(../../assets assets EXCLUDE_FROM_ALL)
+add_executable(greenhenge-regional-graph main.cpp)
+target_link_libraries(greenhenge-regional-graph PRIVATE mnm-native-command-session mnm-persistence-loader)
+target_compile_options(greenhenge-regional-graph PRIVATE -Wall -Wextra -Werror -pedantic)
