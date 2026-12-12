@@ -34,9 +34,10 @@ The portable static builder starts from terrain. This comparison identifies
 the missing startup input and operation without attributing the graph
 difference to a terrain change or to the first two gameplay ticks.
 
-The earlier producer of the populated graph and the individual effects
-of the finalizer's authored-boundary and reconnection passes remain
-open. The viewer continues to use the captured planning graph.
+The [portable NOD importer](campaign-kind5-greenhenge-nod-seed.md)
+reproduces the populated input graph for this launch. The individual
+effects of the finalizer's authored-boundary and reconnection passes
+remain open. The viewer continues to use the captured planning graph.
 
 ## Capture and comparison
 

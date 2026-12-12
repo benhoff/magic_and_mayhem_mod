@@ -218388,6 +218388,79 @@
         "reconstruction/creature-ai/movement_behavior.cpp",
         "reconstruction/creature-ai/orders.cpp"
       ]
+    },
+    {
+      "id": "AI.greenhenge-regional-seed-import",
+      "title": "Greenhenge regional graph seed import from NOD sections",
+      "subsystem": "creature-ai",
+      "kind": "native_policy",
+      "confidence": "high_within_scope",
+      "original": [],
+      "scope": "Assemble the ordered active regional graph from decoded installed Plains NOD sections, paired MAP dimensions and supplied placements. Reproduce the complete active node projection for the retained pre-finalization Greenhenge launch.",
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "headless",
+        "replacement": "none"
+      },
+      "documents": [
+        "research/runtime/campaign-kind5-greenhenge-nod-seed.md",
+        "research/runtime/campaign-kind5-greenhenge-startup-graph.md",
+        "research/runtime/nod-node-loading.md"
+      ],
+      "implementation": [
+        "reconstruction/creature-ai/regional_seed_graph.cpp",
+        "reconstruction/creature-ai/regional_seed_graph.hpp",
+        "tools/greenhenge-nod-seed/CMakeLists.txt",
+        "tools/greenhenge-nod-seed/main.cpp"
+      ],
+      "tests": [
+        "tools/compare-greenhenge-nod-seed.py"
+      ],
+      "validation_dependencies": [
+        "assets/CMakeLists.txt",
+        "assets/asset_file.cpp",
+        "assets/asset_file.hpp",
+        "assets/map.cpp",
+        "assets/map.hpp",
+        "assets/nod.cpp",
+        "assets/nod.hpp",
+        "assets/packed_container.cpp",
+        "assets/path_resolver.cpp",
+        "assets/path_resolver.hpp",
+        "assets/persistence.hpp",
+        "assets/persistence_internal.hpp",
+        "reconstruction/combat/ai.hpp",
+        "reconstruction/combat/autonomy.hpp",
+        "reconstruction/combat/control.hpp",
+        "reconstruction/creature-ai/action_callbacks.hpp",
+        "reconstruction/creature-ai/actor_route_request.hpp",
+        "reconstruction/creature-ai/actor_routing.hpp",
+        "reconstruction/creature-ai/death_behavior.hpp",
+        "reconstruction/creature-ai/execution.hpp",
+        "reconstruction/creature-ai/full_motion_action.hpp",
+        "reconstruction/creature-ai/full_segment_setup.hpp",
+        "reconstruction/creature-ai/maintenance.hpp",
+        "reconstruction/creature-ai/movement_behavior.hpp",
+        "reconstruction/creature-ai/regional_navigation.hpp",
+        "reconstruction/creature-ai/segment_completion.hpp",
+        "reconstruction/pathfinding/route_creature_acceptance.hpp",
+        "reconstruction/pathfinding/route_neighbors.hpp",
+        "reconstruction/pathfinding/route_request.hpp",
+        "reconstruction/pathfinding/route_search.hpp",
+        "tools/campaign_kind5_trace.py",
+        "tools/campaign_kind5_world.py",
+        "tools/compare-greenhenge-startup.py",
+        "tools/decode-cfg.py"
+      ],
+      "evidence": [
+        "AI.greenhenge-nod-seed-native-20261212"
+      ],
+      "remaining_gaps": [
+        "Section selection and boundary registration remain open.",
+        "Startup finalization and viewer adoption remain open."
+      ]
     }
   ],
   "builds": [
@@ -218399,14 +218472,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-4f31cf44c236b7652bdbdde9280b9c1eee048a64b5fd2784ba9dcf10ea938ccb.json",
-    "sha256": "4f31cf44c236b7652bdbdde9280b9c1eee048a64b5fd2784ba9dcf10ea938ccb"
+    "path": "research/runtime/coverage/evidence-dependencies-e9c4eccdac3a87323aa5d56c96aed3af6d179f7aa4ae662e6087a67e4def1ff9.json",
+    "sha256": "e9c4eccdac3a87323aa5d56c96aed3af6d179f7aa4ae662e6087a67e4def1ff9"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-979cee5ffabe114996cbbf52a369f0eeac30a06ad3b83765945af3072bad968d.json",
-    "sha256": "979cee5ffabe114996cbbf52a369f0eeac30a06ad3b83765945af3072bad968d"
+    "path": "research/runtime/coverage/source-index-4034c4c3f0856c37cc8ceafdcd1410dfbb25cc33e3c290ab19bddc0772299fd3.json",
+    "sha256": "4034c4c3f0856c37cc8ceafdcd1410dfbb25cc33e3c290ab19bddc0772299fd3"
   },
   "dispatch_tables": [
     {
@@ -520437,6 +520510,77 @@
       ],
       "sources_pointer": "/sources",
       "claims_pointer": "/claims"
+    },
+    {
+      "id": "AI.greenhenge-nod-seed-native-20261212",
+      "kind": "native_integration",
+      "scope": "Load seven installed No-CD NOD/MAP pairs in captured section order at supplied origins and rotations. Compare all active region fields to the retained startup snapshot, corroborate placement with terrain columns, and exercise half-turn wrapping and the one-slot capacity requirement.",
+      "record": "research/runtime/greenhenge-nod-seed-headless-20261212.json",
+      "sha256": "68dd3450e0e74ca1fa92ad88ba102fd9df0057d19409a532191086d47acd4141",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/exact_active_record_bytes",
+          "equals": true
+        },
+        {
+          "pointer": "/allocated_regions",
+          "equals": 1345
+        },
+        {
+          "pointer": "/regions",
+          "equals": 340
+        },
+        {
+          "pointer": "/directed_connections",
+          "equals": 2892
+        },
+        {
+          "pointer": "/complete_slots",
+          "equals": 6120
+        },
+        {
+          "pointer": "/emitted_bytes",
+          "equals": 176800
+        },
+        {
+          "pointer": "/active_records_sha256",
+          "equals": "65d32b12697c8fd3167612a66dd0b4026f6788a4929c7c0151c90074d710ca7e"
+        },
+        {
+          "pointer": "/top_columns",
+          "equals": 6382
+        },
+        {
+          "pointer": "/half_turn_wrapped_nodes",
+          "equals": 95
+        },
+        {
+          "pointer": "/rejects_full_capacity",
+          "equals": true
+        },
+        {
+          "pointer": "/repeat_identical",
+          "equals": true
+        },
+        {
+          "pointer": "/startup/sha256",
+          "equals": "1ba43a8c03109a593e7ed895cbadc1efa5f011df4461b110bd113252f38a9351"
+        },
+        {
+          "pointer": "/comparison_record/sha256",
+          "equals": "b2f8b329d7456ce3069d5399948dfb45fb8449d8050a7b6207a15d1f92ecff7a"
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -555597,6 +555741,20 @@
       "evidence": [
         "SCENE.installed-crocodile-attack-redirect-20261212",
         "SCENE.installed-crocodile-attack-redirect-combined-20261212"
+      ]
+    },
+    {
+      "id": "AI.greenhenge-nod-seed-capture",
+      "scope": "Load seven installed No-CD NOD/MAP pairs in captured section order at supplied origins and rotations. Compare all active region fields to the retained startup snapshot, corroborate placement with terrain columns, and exercise half-turn wrapping and the one-slot capacity requirement.",
+      "level": "headless",
+      "behaviors": [
+        "AI.greenhenge-regional-seed-import"
+      ],
+      "tests": [
+        "tools/compare-greenhenge-nod-seed.py"
+      ],
+      "evidence": [
+        "AI.greenhenge-nod-seed-native-20261212"
       ]
     }
   ],

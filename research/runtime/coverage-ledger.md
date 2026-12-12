@@ -41431,3 +41431,14 @@ and pointer-verified Qt clicks and Saves reproduce the test checkpoints.
 This covers the fixed two-Crocodile fixture and the installed asset inputs
 under `NR.native-encounter-attack-redirect`. Original input replacement,
 queue markers and original pixel equivalence remain open.
+
+## Greenhenge NOD seed import, 2026-12-12
+
+`AI.greenhenge-regional-seed-import` records a headless C++ importer
+for the installed NOD sections used by the retained Greenhenge launch.
+Seven ordered sections reproduce all 340 active regions, all 2,892
+directed connections, and all 176,800 projected bytes before the
+original startup finalizer. The proof uses the retained original capture
+and the installed assets. The portable path covers section placement and
+append. Boundary registration, finalization and viewer adoption remain
+open. [Contract, comparison and reproduction](campaign-kind5-greenhenge-nod-seed.md)
