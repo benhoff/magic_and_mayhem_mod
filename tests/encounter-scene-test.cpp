@@ -607,6 +607,125 @@ int checkOverlapAttack(const char *install, const char *checkpoint,
       .toJson(QJsonDocument::Compact).constData() << '\n';
   return 0;
 }
+
+int checkQueuedAttack(const char *install, const char *checkpoint,
+                      const std::filesystem::path &output) {
+  constexpr unsigned midTick = 12, tickLimit = 192;
+  const SceneIdentity mover{game::Family::creature, 0, 1};
+  const SceneIdentity opponent{game::Family::creature, 1, 1};
+  const game::Handle moverHandle{mover.slot, mover.generation};
+  const game::Handle target{opponent.slot, opponent.generation};
+  const game::Point destination{1, 4, 3};
+  const command_session::model::Cell stand{destination.x, destination.y, destination.z};
+  auto encounter = EncounterScene::open(install, checkpoint);
+  const auto save = [&](const char *name) {
+    const auto path = output / name;
+    inspect(encounter);
+    require(encounter.save(path.string() + ".mnw").durable &&
+                encounter.present().save(QString::fromStdString(path.string() + ".png")),
+            "Could not save the queued Attack checkpoint and frame");
+  };
+  const auto read = [&] { return command_session::decode(encounter.world().state().systems); };
+  const auto waiting = [&](const auto &c) {
+    const auto &a = c.world.creatures.at(mover.slot);
+    const auto &e = c.execution.at(mover.slot);
+    require(a.ai.behavior == 2 && a.ai.target == -1 && a.destination == stand &&
+                c.generations.at(target.slot) == target.generation &&
+                e.orders.size() == 2 && e.queuedCount == 2 &&
+                e.orders.front().kind == 2 && e.orders.front().destination == stand &&
+                e.orderCursor == e.orders.front().serial && e.orders.back().kind == 3 &&
+                e.orders.back().target == int(target.slot),
+            "Attack did not stay in the native queue behind the Move");
+  };
+  if (encounter.tick() == 0) {
+    const auto frame = inspect(encounter);
+    const auto &[mx, my] = frame.picks.at(mover);
+    const auto &[tx, ty] = frame.picks.at(opponent);
+    const auto selected = encounter.pickActor(mx, my);
+    require(selected == mover, "Queued Attack test did not select the mover");
+    const auto before = game::encodeSnapshot(encounter.world().state());
+    require(!encounter.queueAttack(*selected, tx, ty) &&
+                game::encodeSnapshot(encounter.world().state()) == before,
+            "Queueing without an active Move changed the checkpoint");
+    require(encounter.requestOrder(*selected, moveX, moveY) ==
+                scene::EncounterOrderTarget{destination},
+            "Ground click did not start the queued Attack fixture's Move");
+    const auto moving = game::encodeSnapshot(encounter.world().state());
+    require(!encounter.queueAttack(*selected, moveX, moveY) &&
+                !encounter.queueAttack(*selected, mx, my) &&
+                game::encodeSnapshot(encounter.world().state()) == moving,
+            "Shift-click admitted a second Move or self-Attack");
+    require(encounter.queueAttack(*selected, tx, ty) == opponent,
+            "Shift-click did not queue the displayed opponent behind the Move");
+    waiting(read());
+    const auto queued = game::encodeSnapshot(encounter.world().state());
+    require(!encounter.queueAttack(*selected, tx, ty) &&
+                game::encodeSnapshot(encounter.world().state()) == queued &&
+                encounter.tick() == 0 && encounter.read().pixels == frame.pixels.pixels,
+            "Queueing changed the paused frame or accepted a duplicate Attack");
+    while (encounter.tick() < midTick) {
+      encounter.step();
+      waiting(read());
+    }
+  }
+
+  const auto mid = read();
+  const auto &midActor = mid.world.creatures.at(mover.slot);
+  require(encounter.tick() == midTick && midActor.ai.motion && !(midActor.ai.position == stand),
+          "The queued Attack checkpoint is not mid-route");
+  waiting(mid);
+  const auto serial = mid.execution.at(mover.slot).orders.back().serial;
+  const auto nextSerial = mid.execution.at(mover.slot).nextOrderSerial;
+  save("mid-move");
+
+  unsigned arrival = 0, delivery = 0, hit = 0;
+  auto health = mid.world.creatures.at(opponent.slot).ai.health;
+  auto hits = encounter::statistics(mid).hits;
+  while (encounter.tick() < tickLimit && !hit) {
+    encounter.step();
+    const auto c = read();
+    const auto &actor = c.world.creatures.at(mover.slot);
+    const auto &a = actor.ai;
+    const auto &e = c.execution.at(mover.slot);
+    const auto *entity = encounter.world().find(moverHandle);
+    require(entity && e.nextOrderSerial == nextSerial, "Queued Attack identity or serial changed");
+    // The scheduler can start the Attack's pursuit in the same tick that
+    // commits the Move endpoint, so use the committed cell and fine position.
+    if (!arrival && a.position == stand && actor.finePosition.x == stand.x * 32 &&
+        actor.finePosition.y == stand.y * 32)
+      arrival = encounter.tick();
+    if (!delivery && !e.orders.empty()) {
+      require(e.orders.back().serial == serial && !entity->target &&
+                  a.behavior != 3 && a.pending != 3,
+              "The queued target changed or Attack started before delivery");
+    } else {
+      require(arrival && e.orders.empty() && !e.orderCursor && e.queuedCount == 0 &&
+                  entity->target == target && a.target == int(target.slot) &&
+                  (a.behavior == 3 || a.pending == 3),
+              "The Attack was delivered before arrival, repeated, or lost its target");
+      if (!delivery) {
+        delivery = encounter.tick();
+        save("attack");
+      }
+      if (c.world.creatures.at(opponent.slot).ai.health < health &&
+          encounter::statistics(c).hits > hits && a.behavior == 3 && a.action == 10)
+        hit = encounter.tick();
+    }
+    health = c.world.creatures.at(opponent.slot).ai.health;
+    hits = encounter::statistics(c).hits;
+  }
+  require(arrival && delivery && hit, "The Move and queued Attack did not reach their milestones");
+  save("hit");
+  std::cout << QJsonDocument(QJsonObject{
+      {"attacker", QJsonArray{int(mover.slot), int(mover.generation)}},
+      {"target", QJsonArray{int(opponent.slot), int(opponent.generation)}},
+      {"destination", QJsonArray{destination.x, destination.y, destination.z}},
+      {"serial", int(serial)}, {"mid_tick", int(midTick)}, {"arrival_tick", int(arrival)},
+      {"attack_tick", int(delivery)}, {"hit_tick", int(hit)}, {"target_health", int(health)},
+      {"renderer", QString::fromStdString(encounter.driver().renderer)}})
+      .toJson(QJsonDocument::Compact).constData() << '\n';
+  return 0;
+}
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -623,6 +742,8 @@ int main(int argc, char **argv) try {
     return checkOverlapAttack(argv[2], argv[3], argv[4], false);
   if (argc == 5 && std::string_view(argv[1]) == "--resume-overlap-attack")
     return checkOverlapAttack(argv[2], argv[3], argv[4], true);
+  if (argc == 5 && std::string_view(argv[1]) == "--queued-attack")
+    return checkQueuedAttack(argv[2], argv[3], argv[4]);
   if (argc != 5)
     throw std::invalid_argument(
         "encounter-scene-test INSTALL INITIAL_CHECKPOINT MOVED_CHECKPOINT SAVE_PATH");

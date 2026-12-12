@@ -67,6 +67,29 @@ def check_overlap_attack(build, install, overlap_checkpoint, root):
     return attack
 
 
+def check_queued_attack(build, install, initial, root):
+    live, cold = root / "queued-attack-live", root / "queued-attack-cold"
+    live.mkdir()
+    cold.mkdir()
+    test = build / "encounter-scene-test"
+    sequence = json.loads(run(test, "--queued-attack", install, initial, live))
+    replay = json.loads(run(test, "--queued-attack", install, live / "mid-move.mnw", cold))
+    require(sequence == replay, "Cold resume changed the queued target or delivery timing")
+    require(sequence["mid_tick"] < sequence["arrival_tick"] <= sequence["attack_tick"] <
+            sequence["hit_tick"], "The queued Attack did not follow the Move")
+    hashes = {f"{stage}.{ext}": sha(live / f"{stage}.{ext}")
+              for stage in ("mid-move", "attack", "hit") for ext in ("mnw", "png")}
+    require(all(sha(cold / name) == digest for name, digest in hashes.items()),
+            "Cold resume changed the sequence checkpoints or rendered frames")
+    headless = root / "queued-attack-headless.mnw"
+    elapsed = sequence["attack_tick"] - sequence["mid_tick"]
+    run(build / "encounter/native-encounter", "resume", live / "mid-move.mnw", str(elapsed), headless)
+    require(sha(headless) == hashes["attack.mnw"], "Headless resume changed queued Attack delivery")
+    sequence["sha256"] = hashes
+    sequence["cold_resume_identical"] = True
+    return sequence
+
+
 def check_attack_cleanup(build, install, checkpoint, root):
     live, cold = root / "cleanup-live", root / "cleanup-cold"
     live.mkdir()
@@ -205,6 +228,9 @@ def main():
         cleanup = check_attack_cleanup(build, install, checkpoints[0], root)
         overlap = check_overlap(build, install, pending_attack, root)
         overlap_attack = check_overlap_attack(build, install, root / "overlap-live/overlap.mnw", root)
+        queued_attack = check_queued_attack(build, install, checkpoints[0], root)
+        require(queued_attack["arrival_tick"] == move["arrived_tick"],
+                "Queueing the Attack changed when the first Move reached its stand")
         print(json.dumps({
             "success": True,
             "controls": controls,
@@ -216,7 +242,8 @@ def main():
             "attack": attack,
             "attack_cleanup": cleanup,
             "overlap": overlap,
-            "overlap_attack": overlap_attack
+            "overlap_attack": overlap_attack,
+            "queued_attack": queued_attack
         }, indent=2))
 
 

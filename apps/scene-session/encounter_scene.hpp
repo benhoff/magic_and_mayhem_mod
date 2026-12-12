@@ -20,6 +20,7 @@ class EncounterScene {
 
   void publish(SceneSourceSnapshot);
   void redraw(SceneFramePlan);
+  bool orderAttack(SceneIdentity attacker, SceneIdentity target, bool queued);
 
 public:
   EncounterScene(const std::filesystem::path &install, game::State);
@@ -34,6 +35,8 @@ public:
   // scheduler processes the route on a subsequent tick.
   std::optional<game::Point> requestMove(SceneIdentity, int x, int y);
   bool requestAttack(SceneIdentity attacker, SceneIdentity target);
+  // Append one Attack behind an active Move in the native command queue.
+  std::optional<SceneIdentity> queueAttack(SceneIdentity attacker, int x, int y);
   std::optional<EncounterOrderTarget> requestOrder(SceneIdentity, int x, int y);
   std::optional<SceneIdentity> pickActor(int x, int y) const;
 

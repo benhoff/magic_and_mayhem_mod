@@ -217056,7 +217056,9 @@
         "SCENE.installed-crocodile-attack-cleanup-20261212",
         "SCENE.installed-crocodile-attack-cleanup-combined-20261212",
         "SCENE.installed-crocodile-overlap-20261212",
-        "SCENE.installed-crocodile-overlap-attack-20261212"
+        "SCENE.installed-crocodile-overlap-attack-20261212",
+        "SCENE.installed-crocodile-queued-attack-20261212",
+        "SCENE.installed-crocodile-queued-attack-combined-20261212"
       ],
       "id": "NR.native-encounter-scene",
       "implementation": [
@@ -217292,7 +217294,9 @@
         "SCENE.installed-crocodile-attack-cleanup-20261212",
         "SCENE.installed-crocodile-attack-cleanup-combined-20261212",
         "SCENE.installed-crocodile-overlap-20261212",
-        "SCENE.installed-crocodile-overlap-attack-20261212"
+        "SCENE.installed-crocodile-overlap-attack-20261212",
+        "SCENE.installed-crocodile-queued-attack-20261212",
+        "SCENE.installed-crocodile-queued-attack-combined-20261212"
       ],
       "id": "NR.native-encounter-ground-move",
       "implementation": [
@@ -217340,7 +217344,9 @@
         "SCENE.installed-crocodile-attack-cleanup-20261212",
         "SCENE.installed-crocodile-attack-cleanup-combined-20261212",
         "SCENE.installed-crocodile-overlap-20261212",
-        "SCENE.installed-crocodile-overlap-attack-20261212"
+        "SCENE.installed-crocodile-overlap-attack-20261212",
+        "SCENE.installed-crocodile-queued-attack-20261212",
+        "SCENE.installed-crocodile-queued-attack-combined-20261212"
       ],
       "id": "NR.native-encounter-target-attack",
       "implementation": [
@@ -217386,7 +217392,9 @@
         "SCENE.installed-crocodile-attack-cleanup-20261212",
         "SCENE.installed-crocodile-attack-cleanup-combined-20261212",
         "SCENE.installed-crocodile-overlap-20261212",
-        "SCENE.installed-crocodile-overlap-attack-20261212"
+        "SCENE.installed-crocodile-overlap-attack-20261212",
+        "SCENE.installed-crocodile-queued-attack-20261212",
+        "SCENE.installed-crocodile-queued-attack-combined-20261212"
       ],
       "id": "NR.native-encounter-attack-cleanup",
       "implementation": [
@@ -217430,7 +217438,9 @@
       ],
       "evidence": [
         "SCENE.installed-crocodile-overlap-20261212",
-        "SCENE.installed-crocodile-overlap-attack-20261212"
+        "SCENE.installed-crocodile-overlap-attack-20261212",
+        "SCENE.installed-crocodile-queued-attack-20261212",
+        "SCENE.installed-crocodile-queued-attack-combined-20261212"
       ],
       "id": "NR.native-encounter-overlap-picking",
       "implementation": [
@@ -217472,7 +217482,9 @@
         "research/runtime/coverage-ledger.md"
       ],
       "evidence": [
-        "SCENE.installed-crocodile-overlap-attack-20261212"
+        "SCENE.installed-crocodile-overlap-attack-20261212",
+        "SCENE.installed-crocodile-queued-attack-20261212",
+        "SCENE.installed-crocodile-queued-attack-combined-20261212"
       ],
       "id": "NR.native-encounter-overlap-attack",
       "implementation": [
@@ -217568,6 +217580,55 @@
         "One statically recovered unwrapped area and one four-cell walkable lane.",
         "Full original trigger scheduler, other areas and script predicates, general wizard movement and live replacement remain open."
       ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "apps/scene-session/README.md",
+        "research/runtime/coverage-ledger.md",
+        "research/runtime/creature-execution.md"
+      ],
+      "evidence": [
+        "SCENE.installed-crocodile-queued-attack-20261212",
+        "SCENE.installed-crocodile-queued-attack-combined-20261212"
+      ],
+      "id": "NR.native-encounter-queued-attack",
+      "implementation": [
+        "apps/scene-session/encounter_scene.cpp",
+        "apps/scene-session/encounter_scene.hpp",
+        "apps/scene-session/encounter_viewer.cpp",
+        "apps/native-encounter/combat.cpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "Original queue presentation and full 512220 marker-effect equivalence remain unverified.",
+        "Additional pending commands, interrupted routes and slot recycling during a queued command are outside this proof."
+      ],
+      "scope": "In the installed view-zero Celtic Plains seed-17 encounter, queue one Attack from the displayed live opponent pixel behind the selected Crocodile's active Move. The fixed creature pool preserves the target generation. Verified paused viewer input, a mid-route native checkpoint, one delivery at the Move endpoint, and byte-identical native and SceneSession replay through the Attack and first hit.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "native_rendering",
+      "tests": [
+        "tests/encounter-scene-test.cpp",
+        "tests/test-encounter-scene.py"
+      ],
+      "title": "Single queued Crocodile Attack after a viewer ground Move",
+      "validation_dependencies": [
+        "apps/command-session/codec.cpp",
+        "apps/command-session/runtime.cpp",
+        "apps/command-session/native_providers.cpp",
+        "apps/scene-session/session.cpp",
+        "game/simulation/creature_rules_session.cpp",
+        "reconstruction/creature-ai/execution.cpp",
+        "reconstruction/creature-ai/orders.cpp",
+        "reconstruction/creature-ai/transfer_commands_owned.cpp"
+      ]
     }
   ],
   "builds": [
@@ -217579,14 +217640,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-db1a9b4dd5e5bb34e8aeb4faa4401f2ecf313c942dbe4ee878b95090daaf6836.json",
-    "sha256": "db1a9b4dd5e5bb34e8aeb4faa4401f2ecf313c942dbe4ee878b95090daaf6836"
+    "path": "research/runtime/coverage/evidence-dependencies-decea18e161d66c7b43972332cef5f5362163725815c3d87849a63a82644cfb6.json",
+    "sha256": "decea18e161d66c7b43972332cef5f5362163725815c3d87849a63a82644cfb6"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-eb2d10b1f819659ac8fb0cb142b134915b887eeed19556b16e54bb27ace0dc42.json",
-    "sha256": "eb2d10b1f819659ac8fb0cb142b134915b887eeed19556b16e54bb27ace0dc42"
+    "path": "research/runtime/coverage/source-index-cff81bec82746cd27340514e908c20fb6e745efa419f21975ee57727aca3dd1b.json",
+    "sha256": "cff81bec82746cd27340514e908c20fb6e745efa419f21975ee57727aca3dd1b"
   },
   "dispatch_tables": [
     {
@@ -518609,6 +518670,106 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "SCENE.installed-crocodile-queued-attack-20261212",
+      "kind": "native_integration",
+      "scope": "In the installed view-zero Celtic Plains seed-17 encounter, queue one Attack from the displayed live opponent pixel behind the selected Crocodile's active Move. The fixed creature pool preserves the target generation. Verified paused viewer input, a mid-route native checkpoint, one delivery at the Move endpoint, and byte-identical native and SceneSession replay through the Attack and first hit.",
+      "record": "research/runtime/encounter-queued-attack-20261212.json",
+      "sha256": "16a394cf4fcc7616d345021c635502f87f1b429ca35a9a4a62cb86a097ff755e",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/scene/queued_attack/cold_resume_identical",
+          "equals": true
+        },
+        {
+          "pointer": "/scene/queued_attack/mid_tick",
+          "equals": 12
+        },
+        {
+          "pointer": "/scene/queued_attack/arrival_tick",
+          "equals": 39
+        },
+        {
+          "pointer": "/scene/queued_attack/attack_tick",
+          "equals": 39
+        },
+        {
+          "pointer": "/scene/queued_attack/hit_tick",
+          "equals": 108
+        },
+        {
+          "pointer": "/scene/queued_attack/target",
+          "equals": [
+            1,
+            1
+          ]
+        },
+        {
+          "pointer": "/widget/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": false
+        }
+      ],
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims"
+    },
+    {
+      "id": "SCENE.installed-crocodile-queued-attack-combined-20261212",
+      "kind": "native_integration",
+      "scope": "In the installed view-zero Celtic Plains seed-17 encounter, queue one Attack from the displayed live opponent pixel behind the selected Crocodile's active Move. The fixed creature pool preserves the target generation. Verified paused viewer input, a mid-route native checkpoint, one delivery at the Move endpoint, and byte-identical native and SceneSession replay through the Attack and first hit.",
+      "record": "research/runtime/encounter-queued-attack-combined-20261212.json",
+      "sha256": "e20187d810a55fe908acdef13696d0b817f0f6971f186b509f13e32dc7b7657e",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/scene/queued_attack/cold_resume_identical",
+          "equals": true
+        },
+        {
+          "pointer": "/scene/queued_attack/mid_tick",
+          "equals": 12
+        },
+        {
+          "pointer": "/scene/queued_attack/arrival_tick",
+          "equals": 39
+        },
+        {
+          "pointer": "/scene/queued_attack/attack_tick",
+          "equals": 39
+        },
+        {
+          "pointer": "/scene/queued_attack/hit_tick",
+          "equals": 108
+        },
+        {
+          "pointer": "/scene/queued_attack/target",
+          "equals": [
+            1,
+            1
+          ]
+        },
+        {
+          "pointer": "/widget/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": false
+        }
+      ],
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims"
     }
   ],
   "evidence_applicability": [
@@ -553335,7 +553496,9 @@
         "SCENE.installed-crocodile-attack-cleanup-20261212",
         "SCENE.installed-crocodile-attack-cleanup-combined-20261212",
         "SCENE.installed-crocodile-overlap-20261212",
-        "SCENE.installed-crocodile-overlap-attack-20261212"
+        "SCENE.installed-crocodile-overlap-attack-20261212",
+        "SCENE.installed-crocodile-queued-attack-20261212",
+        "SCENE.installed-crocodile-queued-attack-combined-20261212"
       ],
       "id": "SCENE.native-encounter-plains-seed17",
       "level": "headless",
@@ -553451,7 +553614,9 @@
         "SCENE.installed-crocodile-attack-cleanup-20261212",
         "SCENE.installed-crocodile-attack-cleanup-combined-20261212",
         "SCENE.installed-crocodile-overlap-20261212",
-        "SCENE.installed-crocodile-overlap-attack-20261212"
+        "SCENE.installed-crocodile-overlap-attack-20261212",
+        "SCENE.installed-crocodile-queued-attack-20261212",
+        "SCENE.installed-crocodile-queued-attack-combined-20261212"
       ]
     },
     {
@@ -553470,7 +553635,9 @@
         "SCENE.installed-crocodile-attack-cleanup-20261212",
         "SCENE.installed-crocodile-attack-cleanup-combined-20261212",
         "SCENE.installed-crocodile-overlap-20261212",
-        "SCENE.installed-crocodile-overlap-attack-20261212"
+        "SCENE.installed-crocodile-overlap-attack-20261212",
+        "SCENE.installed-crocodile-queued-attack-20261212",
+        "SCENE.installed-crocodile-queued-attack-combined-20261212"
       ]
     },
     {
@@ -553488,7 +553655,9 @@
         "SCENE.installed-crocodile-attack-cleanup-20261212",
         "SCENE.installed-crocodile-attack-cleanup-combined-20261212",
         "SCENE.installed-crocodile-overlap-20261212",
-        "SCENE.installed-crocodile-overlap-attack-20261212"
+        "SCENE.installed-crocodile-overlap-attack-20261212",
+        "SCENE.installed-crocodile-queued-attack-20261212",
+        "SCENE.installed-crocodile-queued-attack-combined-20261212"
       ]
     },
     {
@@ -553504,7 +553673,9 @@
       ],
       "evidence": [
         "SCENE.installed-crocodile-overlap-20261212",
-        "SCENE.installed-crocodile-overlap-attack-20261212"
+        "SCENE.installed-crocodile-overlap-attack-20261212",
+        "SCENE.installed-crocodile-queued-attack-20261212",
+        "SCENE.installed-crocodile-queued-attack-combined-20261212"
       ]
     },
     {
@@ -553519,7 +553690,9 @@
         "tests/test-encounter-scene.py"
       ],
       "evidence": [
-        "SCENE.installed-crocodile-overlap-attack-20261212"
+        "SCENE.installed-crocodile-overlap-attack-20261212",
+        "SCENE.installed-crocodile-queued-attack-20261212",
+        "SCENE.installed-crocodile-queued-attack-combined-20261212"
       ]
     },
     {
@@ -553540,6 +553713,22 @@
       "tests": [
         "tests/greenhenge-viewer-test.cpp",
         "tools/test-greenhenge-viewer.py"
+      ]
+    },
+    {
+      "id": "SCENE.native-encounter-plains-queued-attack-seed17",
+      "scope": "In the installed view-zero Celtic Plains seed-17 encounter, queue one Attack from the displayed live opponent pixel behind the selected Crocodile's active Move. The fixed creature pool preserves the target generation. Verified paused viewer input, a mid-route native checkpoint, one delivery at the Move endpoint, and byte-identical native and SceneSession replay through the Attack and first hit.",
+      "level": "headless",
+      "behaviors": [
+        "NR.native-encounter-queued-attack"
+      ],
+      "tests": [
+        "tests/encounter-scene-test.cpp",
+        "tests/test-encounter-scene.py"
+      ],
+      "evidence": [
+        "SCENE.installed-crocodile-queued-attack-20261212",
+        "SCENE.installed-crocodile-queued-attack-combined-20261212"
       ]
     }
   ],
