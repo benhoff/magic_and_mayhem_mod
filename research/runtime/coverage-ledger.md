@@ -41030,3 +41030,24 @@ Original death timing, input parity and other actor lifetimes remain open.
 The combined tree with the Greenhenge planner viewer reproduced all six
 checkpoints and frames and the pointer-verified survivor Move.
 [Combined-tree verification](encounter-attack-cleanup-combined-20261212.json).
+
+## Cornelius activates the Greenhenge Regus order, 2026-12-12
+
+The original named-location check `0x56b790` compares the actor's
+occupied footprint to inclusive EVT bounds. The native Greenhenge
+viewer applies the unwrapped event 8 area to Cornelius's committed
+position on a four-cell lane. Regus stays idle outside. Entry at
+tick 2 or tick 7 installs one Move, and leaving and re-entering the
+area cannot install a second order.
+
+The corresponding arrivals were ticks 74 and 79. Mid-route Save and
+fresh Load restored the activation clock, Cornelius outside the area
+and Regus's fine position and active route. Each tail has 42 matching
+rendered frames through arrival with zero reissued Moves. The older
+`MNMLOC01` checkpoint remains readable and the headless 45-frame
+comparison retains the earlier bytes.
+
+`AI.native-greenhenge-location-trigger` covers the bounded preview and
+its named-area and checkpoint integration.
+
+[Scope and reproduction](campaign-kind5-regus-trigger-viewer.md)

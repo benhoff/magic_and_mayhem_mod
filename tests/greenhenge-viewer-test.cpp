@@ -49,13 +49,15 @@ void choose(QWidget& widget, const QString& action, const QString& path) {
 QJsonObject frame(QWidget& viewer) {
     auto* canvas = viewer.findChild<QLabel*>("greenhengeCanvas");
     auto* status = viewer.findChild<QLabel*>("greenhengeStatus");
-    require(canvas && status, "Missing viewer frame or status");
+    auto* cornelius = viewer.findChild<QLabel*>("greenhengeCornelius");
+    require(canvas && status && cornelius, "Missing viewer frame or status");
     const auto image = canvas->pixmap().toImage().convertToFormat(QImage::Format_RGBA8888);
     require(!image.isNull(), "The viewer did not display a frame");
     const auto pixels = QByteArrayView(reinterpret_cast<const char*>(image.constBits()),
                                        image.sizeInBytes());
     const auto hash = QCryptographicHash::hash(pixels, QCryptographicHash::Sha256);
-    return {{"status", status->text()}, {"pixels_sha256", QString::fromLatin1(hash.toHex())}};
+    return {{"status", status->text()}, {"cornelius", cornelius->text()},
+            {"pixels_sha256", QString::fromLatin1(hash.toHex())}};
 }
 
 QJsonObject observe(QWidget& viewer, int tick, const QString& prefix = {}) {
@@ -74,17 +76,34 @@ int main(int argc, char** argv) try {
     viewer->show();
     require(QTest::qWaitForWindowExposed(viewer.get()), "Viewer window was not exposed");
     auto& step = button(*viewer, "Step");
-    const auto initial = observe(*viewer, 2);
+    const auto initial = observe(*viewer, 0);
     const auto moves = [&] { return viewer->property("campaignMovesIssued").toUInt(); };
     const auto cost = [&] { return viewer->property("campaignPlannerCost").toInt(); };
-    require(initial["status"].toString() == "Tick 2 · Regus awaits planner at (13, 29, 7)" &&
-            !button(*viewer, "Save").isEnabled() && moves() == 0 && cost() == -1,
-            "The fresh viewer ran the planner before Step");
+    const auto activated = [&] { return viewer->property("campaignActivationTick").toInt(); };
+    const auto canSave = [&] { return button(*viewer, "Save").isEnabled(); };
+    const auto click = [&](const QString& label) { QTest::mouseClick(&button(*viewer, label), Qt::LeftButton); };
+    const auto assertOutside = [&](const QJsonObject& current, int tick, int x) {
+        require(current["status"].toString() == QString("Tick %1 · Regus waits for Cornelius at (13, 29, 7)").arg(tick)
+                && current["cornelius"].toString() == QString("Cornelius at (%1, 33, 6)").arg(x)
+                && !canSave() && moves() == 0 && cost() == -1 && activated() == -1,
+                "The event activated outside the named area");
+    };
+    assertOutside(initial, 0, 24);
+    const bool legacy = mode == "legacy-load";
+    const bool loading = mode.endsWith("load");
+    const bool saving = mode.endsWith("save");
+    const int delay = mode.startsWith("delayed-") ? 5 : 0;
+    const int triggerTick = 2 + delay;
+    const int saveTick = 33 + delay;
+    const int arrivalTick = 74 + delay;
+    require(loading || saving || mode == "control", "Unknown viewer test mode");
+
     QJsonObject installation;
+    QJsonArray outsideFrames;
     QJsonArray preSaveFrames;
     QJsonArray frames;
     bool rejected = false;
-    if (mode == "load") {
+    if (loading) {
         require(argc == 6, "Missing invalid checkpoint");
         choose(*viewer, "Load", argv[5]);
         const auto refused = frame(*viewer);
@@ -92,47 +111,71 @@ int main(int argc, char** argv) try {
                    refused["status"] != initial["status"] && step.isEnabled();
         require(rejected, "A rejected checkpoint displaced the current frame");
         choose(*viewer, "Load", argv[4]);
-        frames.append(observe(*viewer, 33, "Loaded · "));
-        require(moves() == 0 && cost() == -1, "Fresh Load ran selection or issued a Move");
+        const auto first = observe(*viewer, saveTick, "Loaded · ");
+        require(first["cornelius"].toString() ==
+                    (legacy ? "Cornelius at (27, 33, 6)" : "Cornelius at (25, 33, 6)") &&
+                moves() == 0 && cost() == -1 && activated() == triggerTick,
+                "Fresh Load did not restore both continuations without selection");
+        frames.append(first);
     } else {
-        require(mode == "save" || mode == "control", "Unknown viewer test mode");
-        QTest::mouseClick(&step, Qt::LeftButton);
-        installation = observe(*viewer, 2);
-        require(installation["status"].toString() == "Tick 2 · Planner ordered Regus to (23, 29, 6)" &&
-                installation["pixels_sha256"] == initial["pixels_sha256"] && moves() == 1 && cost() > 0 &&
-                !button(*viewer, "Save").isEnabled(), "The planner did not install one Move before World advance");
-        for (int tick = 3; tick <= 33; ++tick) {
-            QTest::mouseClick(&step, Qt::LeftButton);
+        click("Move east");
+        for (int tick = 1; tick < triggerTick; ++tick) {
+            if (tick > 1)
+                click("Step");
             const auto current = observe(*viewer, tick);
+            assertOutside(current, tick, 25);
+            outsideFrames.append(current);
+        }
+        click("Move east");
+        installation = observe(*viewer, triggerTick);
+        require(installation["status"].toString() ==
+                    QString("Tick %1 · Planner ordered Regus to (23, 29, 6)").arg(triggerTick) &&
+                installation["cornelius"].toString() == "Cornelius at (26, 33, 6)" &&
+                installation["pixels_sha256"] != outsideFrames.last().toObject()["pixels_sha256"] &&
+                moves() == 1 && cost() > 0 && activated() == triggerTick && !canSave(),
+                "Crossing into the area did not install one Move before World advance");
+        for (int tick = triggerTick + 1; tick <= saveTick; ++tick) {
+            // Leave, re-enter, then park Cornelius outside before Save.
+            if (tick == triggerTick + 1 || tick == triggerTick + 3)
+                click("Move west");
+            else if (tick == triggerTick + 2)
+                click("Move east");
+            else
+                click("Step");
+            const auto current = observe(*viewer, tick);
+            require(moves() == 1 && activated() == triggerTick, "Regus was dispatched more than once");
             preSaveFrames.append(current);
-            if (tick == 33)
+            if (tick == saveTick)
                 frames.append(current);
         }
     }
-    if (mode == "save") {
+    if (saving) {
         choose(*viewer, "Save", argv[4]);
-        require(frame(*viewer)["status"].toString() == "Saved tick 33", "Save was not committed");
+        require(frame(*viewer)["status"].toString() == QString("Saved tick %1").arg(saveTick),
+                "Save was not committed");
         require(frame(*viewer)["pixels_sha256"] == frames[0].toObject()["pixels_sha256"],
-                "Save displaced the displayed actor");
+                "Save displaced the displayed actors");
     } else {
-        for (int tick = 34; tick <= 74; ++tick) {
-            QTest::mouseClick(&step, Qt::LeftButton);
+        for (int tick = saveTick + 1; tick <= arrivalTick; ++tick) {
+            click("Step");
             frames.append(observe(*viewer, tick));
         }
         require(!step.isEnabled() && !button(*viewer, "Play").isEnabled() &&
-                frames.last().toObject()["status"].toString() == "Tick 74 · Regus arrived at (23, 29, 6)",
-                "Regus did not complete the interaction once at tick 74");
-        QTest::mouseClick(&step, Qt::LeftButton);
+                frames.last().toObject()["status"].toString() ==
+                    QString("Tick %1 · Regus arrived at (23, 29, 6)").arg(arrivalTick),
+                "Regus did not complete the interaction once after the trigger");
+        click("Step");
         require(frame(*viewer) == frames.last().toObject(), "Completed interaction advanced again");
     }
     const auto issued = moves();
     const auto searchCost = cost();
-    require(issued == (mode == "load" ? 0u : 1u), "Unexpected Move count after continuation");
+    const auto trigger = activated();
+    require(issued == (loading ? 0u : 1u), "Unexpected Move count after continuation");
     viewer->close();
     const QJsonObject report{{"mode", mode}, {"initial", initial}, {"frames", frames},
-        {"installation", installation}, {"pre_save_frames", preSaveFrames},
-        {"moves_issued", int(issued)}, {"regional_cost", searchCost}, {"invalid_save_rejected", rejected},
-        {"renderer", QJsonValue::fromVariant(viewer->property("openGLRenderer"))}};
+        {"installation", installation}, {"pre_save_frames", preSaveFrames}, {"outside", outsideFrames},
+        {"moves_issued", int(issued)}, {"activation_tick", trigger}, {"regional_cost", searchCost},
+        {"invalid_save_rejected", rejected}, {"renderer", QJsonValue::fromVariant(viewer->property("openGLRenderer"))}};
     std::cout << QJsonDocument(report).toJson(QJsonDocument::Compact).toStdString();
     return 0;
 } catch (const std::exception& error) {

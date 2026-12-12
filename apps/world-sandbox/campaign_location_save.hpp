@@ -16,17 +16,25 @@ struct CampaignLocationBinding {
     int installedAt = 0;
 };
 
+// Present in a location save made after a native dependent actor activated it.
+struct CampaignLocationActivation {
+    int tick = 0;
+    game::Point dependentPosition;
+};
+
 struct RestoredCampaignLocation {
     game::MovementSession movement;
     game::Handle actor;
     reconstruction::combat::CampaignInteractionTask task;
     reconstruction::combat::CampaignInteractionRecord record;
+    std::optional<CampaignLocationActivation> activation;
 };
 
 game::CommitResult saveCampaignLocation(
     const std::filesystem::path&, const CampaignLocationBinding&, const game::MovementSession&,
     game::Handle, const reconstruction::combat::CampaignInteractionTask&,
-    const reconstruction::combat::CampaignInteractionRecord&, bool overwrite = false);
+    const reconstruction::combat::CampaignInteractionRecord&, bool overwrite = false,
+    const std::optional<CampaignLocationActivation>& activation = {});
 
 RestoredCampaignLocation loadCampaignLocation(
     const std::filesystem::path&, const CampaignLocationBinding&,

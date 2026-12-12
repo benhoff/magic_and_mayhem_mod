@@ -11,16 +11,20 @@
 #include <QPushButton>
 #include <QTimer>
 #include <QVBoxLayout>
+#include <algorithm>
 #include <stdexcept>
 
 namespace mnm::scene {
 namespace {
 const assets::ResourceId unicorn{assets::ResourceKind::creature, "unicorn"};
+const assets::ResourceId cornelius{assets::ResourceKind::creature, "cornelius"};
 constexpr auto unicornAnimation = "Creatures/unicorn.ani";
+constexpr auto wizardAnimation = "Creatures/celticwizard.ani";
 constexpr unsigned view = 3;
 
-SceneLayerSource unicornBody(const assets::AssetStore& store) {
-    auto input = store.open(unicornAnimation);
+SceneLayerSource fixedBody(const assets::AssetStore& store, const assets::ResourceId& id,
+                           const char* path, unsigned width) {
+    auto input = store.open(path);
     if (const auto* error = std::get_if<assets::Error>(&input))
         throw std::runtime_error(error->detail);
     const auto decoded = assets::loadAnimation(*std::get<std::unique_ptr<assets::AssetFile>>(input));
@@ -29,13 +33,17 @@ SceneLayerSource unicornBody(const assets::AssetStore& store) {
     const auto& animation = std::get<assets::Animation>(decoded);
     // Greenhenge uses one installed display record at the committed fine
     // coordinates. The bounded World does not publish an ANI cursor.
-    const auto& record = animation.records.at(animation.starts.at(1));
-    if (record.opcode || record.argument < 0)
-        throw std::runtime_error("Unicorn display record is missing");
+    const auto first = animation.records.begin() + animation.starts.at(1);
+    const auto end = animation.records.begin() + animation.starts.at(2);
+    const auto record = std::find_if(first, end, [](const auto& item) {
+        return item.opcode == 0 && item.argument >= 0;
+    });
+    if (record == end)
+        throw std::runtime_error("Greenhenge display record is missing");
     SceneLayerSource body;
-    body.animation.resource = unicorn;
-    body.animation.fixedFrame = unsigned(record.argument);
-    body.animation.fixedFrameOffset = reconstruction::spriteOffset(record, 2, view);
+    body.animation.resource = id;
+    body.animation.fixedFrame = unsigned(record->argument);
+    body.animation.fixedFrameOffset = reconstruction::spriteOffset(*record, width, view);
     return body;
 }
 
@@ -66,6 +74,7 @@ class GreenhengeScene {
     render::GlBlitter gl_;
     std::unique_ptr<SceneSession> scene_;
     std::vector<SceneTypeProfile> profiles_;
+    SceneLayerSource wizardBody_;
     std::uint64_t epoch_ = 1, revision_ = 0;
 
     GreenhengeScene(const std::filesystem::path& install, const std::vector<std::byte>& frozen,
@@ -75,7 +84,9 @@ class GreenhengeScene {
         if (const auto* error = std::get_if<assets::Error>(&store))
             throw std::runtime_error(error->detail);
         auto assets = std::get<mnm::assets::AssetStore>(std::move(store));
-        profiles_.push_back({game::Family::creature, 7, {}, 2, false, {unicornBody(assets)}});
+        profiles_.push_back({game::Family::creature, 7, {}, 2, false,
+                             {fixedBody(assets, unicorn, unicornAnimation, 2)}});
+        wizardBody_ = fixedBody(assets, cornelius, wizardAnimation, 1);
         auto map = terrain(frozen);
         SceneManifest manifest;
         manifest.terrain = {assets::ResourceKind::terrain, "celtic/plains"};
@@ -84,7 +95,9 @@ class GreenhengeScene {
              {assets::ResourceImageFormat::sprite, "Realms/Celtic/Plains/Terrain.spr",
               {}, "Realms/Celtic/Plains/Terrain.ttd", {}}},
             {unicorn, {assets::ResourceImageFormat::sprite, "Creatures/Unicorn.spr",
-                       unicornAnimation, {}, {}}}};
+                       unicornAnimation, {}, {}}},
+            {cornelius, {assets::ResourceImageFormat::sprite, "Creatures/celticwizard.spr",
+                         wizardAnimation, {}, {}}}};
         manifest.viewport = {0, 0, 768, 432};
         manifest.autoFocus = false;
         manifest.camera.view = view;
@@ -104,6 +117,15 @@ class GreenhengeScene {
         presence.fighters.push_back(regus);
         auto snapshot = movementSceneSnapshot(location.movement(), presence, profiles_,
                                               epoch, ++revision_);
+        const auto p = location.corneliusPosition();
+        const auto origin = location.origin();
+        SceneEntitySource wizard;
+        wizard.identity = {game::Family::creature, 1, 1};
+        wizard.health = 1;
+        wizard.cell = {p.x - origin.x, p.y - origin.y, p.z};
+        wizard.fine = {wizard.cell.x * 32, wizard.cell.y * 32, wizard.cell.z * 16};
+        wizard.layers.push_back(wizardBody_);
+        snapshot.entities.push_back(std::move(wizard));
         scene_->render(scene_->prepare(std::move(snapshot)));
         return scene_->present();
     }
@@ -115,8 +137,8 @@ public:
     const sandbox::GreenhengeSession& location() const { return location_; }
     render::Driver driver() const { return gl_.driver(); }
     QImage frame() { return render(location_, epoch_); }
-    QImage step() {
-        location_.step();
+    QImage step(int direction = 0) {
+        location_.step(direction);
         return frame();
     }
     QImage load(const std::filesystem::path& path) {
@@ -141,6 +163,9 @@ class Viewer final : public QWidget {
     QPushButton* step_ = new QPushButton("Step");
     QPushButton* play_ = new QPushButton("Play");
     QPushButton* save_ = new QPushButton("Save");
+    QPushButton* west_ = new QPushButton("Move west");
+    QPushButton* east_ = new QPushButton("Move east");
+    QLabel* cornelius_ = new QLabel;
 
     void updateControls() {
         const auto& location = scene_.location();
@@ -148,6 +173,8 @@ class Viewer final : public QWidget {
         play_->setEnabled(!location.finished());
         step_->setEnabled(!timer_.isActive() && !location.finished());
         save_->setEnabled(location.canSave());
+        west_->setEnabled(!timer_.isActive() && !location.finished());
+        east_->setEnabled(west_->isEnabled());
     }
 
     void pause() {
@@ -178,12 +205,15 @@ class Viewer final : public QWidget {
             status_->setText(QString::fromUtf8("Tick %1 · Planner ordered Regus to (%2, %3, %4)")
                 .arg(location.tick()).arg(destination.x + origin.x).arg(destination.y + origin.y).arg(destination.z));
         } else {
-            const auto pose = !location.hasOrder() ? "Tick %1 · Regus awaits planner at (%2, %3, %4)" :
+            const auto pose = !location.hasOrder() ? "Tick %1 · Regus waits for Cornelius at (%2, %3, %4)" :
                 location.finished() ? "Tick %1 · Regus arrived at (%2, %3, %4)" :
                                       "Tick %1 · Regus at (%2, %3, %4)";
             status_->setText(prefix + QString::fromUtf8(pose)
                 .arg(location.tick()).arg(actor.x + origin.x).arg(actor.y + origin.y).arg(actor.z));
         }
+        const auto p = location.corneliusPosition();
+        cornelius_->setText(QString("Cornelius at (%1, %2, %3)").arg(p.x).arg(p.y).arg(p.z));
+        setProperty("campaignActivationTick", location.activationTick());
         setProperty("campaignMovesIssued", location.movesIssued());
         setProperty("campaignPlannerCost", location.plannerCost());
         updateControls();
@@ -237,9 +267,21 @@ public:
         controls->addWidget(loadButton);
         controls->addWidget(status_, 1);
         layout->addLayout(controls);
+        auto* movement = new QHBoxLayout;
+        cornelius_->setObjectName("greenhengeCornelius");
+        movement->addWidget(west_);
+        movement->addWidget(east_);
+        movement->addWidget(cornelius_, 1);
+        layout->addLayout(movement);
         layout->addWidget(canvas_, 0, Qt::AlignLeft);
         const auto advance = [this] { perform([&] { display(scene_.step()); }); };
         connect(step_, &QPushButton::clicked, this, advance);
+        connect(west_, &QPushButton::clicked, this, [this] {
+            perform([&] { display(scene_.step(-1)); });
+        });
+        connect(east_, &QPushButton::clicked, this, [this] {
+            perform([&] { display(scene_.step(1)); });
+        });
         connect(&timer_, &QTimer::timeout, this, advance);
         connect(play_, &QPushButton::clicked, this, [this] {
             if (timer_.isActive())

@@ -1056,14 +1056,15 @@ pixels after reopening that save in a fresh process.
 
 ## Native Greenhenge campaign checkpoint
 
-The viewer opens the captured Greenhenge crop paused before kind 5 planner
-selection. The first Step selects and installs Regus's scripted LOCATION
-order at tick 2. The native World takes its first movement step on the next
-Step. The scene shows Regus's fine position using an installed Unicorn pose.
+The viewer opens Greenhenge with Cornelius outside the event 8 area. Use
+**Move east** to move him one cell and advance one tick. Regus waits until
+Cornelius enters the named area. Two east steps from the opening position
+reach the area at tick 2, and the kind 5 planner issues Regus's Move once.
+**Move west** lets Cornelius leave the area on the same walkable strip.
 
-Preparation writes the frozen terrain and an adjacent `.planner` file from
-the retained regional graph and the installed event. Run preparation again
-for terrain produced before the planner was wired in.
+Preparation writes frozen terrain and an adjacent `.planner` file with the
+installed event and area binding and the retained regional graph. Rerun
+preparation for files created before the location trigger was added.
 
 ```sh
 python3 -B tools/prepare-greenhenge-viewer.py working/greenhenge/terrain.frozen
@@ -1072,8 +1073,8 @@ cmake --build working/greenhenge/build --target native-encounter-viewer
 working/greenhenge/build/native-encounter-viewer --greenhenge working/game-nocd working/greenhenge/terrain.frozen
 ```
 
-Use **Step** or **Play** to run selection and advance the order. **Save**
-is available while Regus is on the route. Open another viewer with the same
-files and choose **Load** to restore the saved tick directly. Playback stays
-paused until you continue. The interaction completes on arrival and playback
-stops. The preview is scoped to CelticScript2 event 8 at its trigger visit.
+Use **Step** or **Play** to advance time while Cornelius stays in place.
+**Save** is available while Regus is on the route. Open another viewer with
+the same files and choose **Load** to restore both positions and the saved
+route. The interaction completes on arrival and playback stops. The preview
+covers CelticScript2 event 8 and Cornelius's four-cell east–west lane.
