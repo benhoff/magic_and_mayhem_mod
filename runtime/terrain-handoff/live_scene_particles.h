@@ -1,6 +1,8 @@
 /* No-CD particle producer 545990, called at 4fd146 after cell traversal.
  * Snapshot the pool before traversal. Renderer state must never consume the
  * original RNG or dereference an original object on the host. */
+#include "../../reconstruction/rendering/kind8_class.h"
+
 static int live_scene_particle_extent(u32 object,u32 method,u32* result) {
     u32 offset=0;
     switch (method) {
@@ -24,7 +26,47 @@ static int live_scene_particle_extent(u32 object,u32 method,u32* result) {
     return 1;
 }
 
-static int live_scene_particle_state(u8** end) {
+static int live_scene_particle_colour(u32 object,u32 width,u32 height,u8* result) {
+    const u32 shape=object+0x1c;
+    if (!width || width>2 || !height || height>2 || !readable(shape,22) || word((void*)shape))
+        return 0;
+    const u32 count=width*height, plane=word((void*)(shape+18));
+    if (plane && !readable(plane,count*6)) return 0;
+    u32 values[2]={0,0};
+    for (u32 i=0;i<count;++i) {
+        const u8* source=(const u8*)(plane?plane+i*6:shape+12);
+        const u32 r=half(source),g=half(source+2),b=half(source+4);
+        if (r>31 || g>63 || b>31) return 0;
+        values[i/2]|=(r<<11|g<<5|b)<<(16*(i%2));
+    }
+    put(result,values[0]);put(result+4,values[1]);
+    return 1;
+}
+
+static u32 live_scene_particle_additive(u32 object,u32 player,
+        const struct MnmKind8Class type,u32 width,u32 height,u8* result) {
+    const u32 shape=object+type.shape_offset;
+    if (!width || width>2 || !height || height>2 || !readable(shape,20))
+        return MNM_LSW_PT_UNSUPPORTED;
+    if (type.method==MNM_K8_OWNER) {
+        if (!readable(object+0x60,4)) return MNM_LSW_PT_UNSUPPORTED;
+        const u32 owner=word((void*)(object+0x60));
+        if (owner) {
+            if (!readable(owner+0xe4,4)) return MNM_LSW_PT_UNSUPPORTED;
+            if (word((void*)(owner+0xe4))) {
+                if (player>=8) return MNM_LSW_PT_SILENT;
+                const u32 visibility=owner+0x24+4*player;
+                if (!readable(visibility,4)) return MNM_LSW_PT_UNSUPPORTED;
+                if (!word((void*)visibility)) return MNM_LSW_PT_SILENT;
+            }
+        }
+    }
+    put(result,half((const u8*)(shape+8)) | half((const u8*)(shape+12))<<16);
+    put(result+4,half((const u8*)(shape+16)));
+    return MNM_LSW_PT_ADDITIVE;
+}
+
+static int live_scene_particle_state(u8** end,int raster_words) {
     const u32 pool=0x6cbb8a, rng=0x6574c8, bag=0x6f2150;
     const u32 count=word((void*)(pool+MNM_LSW_PT_MAX*4));
     if (count>MNM_LSW_PT_MAX || !word((void*)0x5e1404) || word((void*)0x6e1f88))
@@ -51,7 +93,8 @@ static int live_scene_particle_state(u8** end) {
     copy(out,(const u8*)(rng+8),MNM_LSW_PT_RNG_BYTES);
     out+=MNM_LSW_PT_RNG_BYTES;
     const u32 player=word((void*)0x644520);
-    for (u32 slot=0;slot<count;++slot,out+=MNM_LSW_PT_ROW_BYTES) {
+    const u32 row_bytes=raster_words?MNM_LSW_PT_RASTER_ROW_BYTES:MNM_LSW_PT_ROW_BYTES;
+    for (u32 slot=0;slot<count;++slot,out+=row_bytes) {
         const u32 object=word((void*)(pool+slot*4));
         if (!readable(object,16)) return 0;
         const u32 table=word((void*)object);
@@ -61,6 +104,7 @@ static int live_scene_particle_state(u8** end) {
         if (!live_scene_particle_extent(object,word((void*)(table+4)),&width) ||
             !live_scene_particle_extent(object,word((void*)(table+8)),&height)) return 0;
         u32 raster=MNM_LSW_PT_UNSUPPORTED, visible=0;
+        if (raster_words) zero(out+MNM_LSW_PT_ROW_BYTES,row_bytes-MNM_LSW_PT_ROW_BYTES);
         if (table==0x5c74e4 && method==0x5492b0) {
             if (!readable(object+0x1c,4)) return 0;
             raster=MNM_LSW_PT_FLY;
@@ -73,6 +117,13 @@ static int live_scene_particle_state(u8** end) {
                    (table==0x5c7438 && method==0x54ac30) ||
                    ((table==0x5c7450 || table==0x5c7470) && method==0x54ac40)) {
             raster=MNM_LSW_PT_SILENT;
+        } else if (raster_words) {
+            const struct MnmKind8Class type=mnm_kind8_class(table,method);
+            if (type.method==MNM_K8_COLOUR &&
+                live_scene_particle_colour(object,width,height,out+MNM_LSW_PT_ROW_BYTES))
+                raster=MNM_LSW_PT_COLOUR_COPY;
+            if (type.method==MNM_K8_ADDITIVE || type.method==MNM_K8_INHERITED || type.method==MNM_K8_OWNER)
+                raster=live_scene_particle_additive(object,player,type,width,height,out+MNM_LSW_PT_ROW_BYTES);
         }
         copy(out+4*MNM_LSW_PT_X,(const u8*)(object+4),12);
         put(out+4*MNM_LSW_PT_WIDTH,width);

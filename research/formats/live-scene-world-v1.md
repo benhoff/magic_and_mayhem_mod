@@ -327,18 +327,32 @@ ordinals. It carries the original primary consumer's clip layer from
 skips this clip step. The primary route here covers zero horizontal clip
 padding. Version 16 appends the same two queue witnesses as version 14.
 
-`MNM_LIVE_SCENE_FOREST_PRESENT=1` selects a version-15-sized mapping for the
-800×600 Forest viewport pilot. The publisher selects the same mode-5 fields
-and commits each accepted snapshot before traversal. The reader requires
-version 15 on this path. The ordinary World queue identity, transport
-acknowledgement and original raster work supply the per-World compatibility
-frame. The host checks the composed frame in RGB565 before using it for World
-import. Missing publications, unsupported inputs and pixel mismatches use
-the compatibility frame for that import.
-
 For kind 1, the native producer computes the signed low word of
 `fineZ - 16 * clipLayer`. The consumer combines it with the shadow
 anchor Y and the resolved SPR height minus origin Y. An edge strictly
 inside the viewport replaces the bottom for this draw. The sentinel
 `0x8ad0` keeps the base viewport. Kind 1 has no auxiliary draw under the
 cut. The source carries the layer, with no per-draw clip or pixel oracle.
+
+## Colour copy and additive particles, version 17
+
+`MNM_LIVE_SCENE_FOREST_PRESENT=1` selects version 17 for the 800×600
+Forest pilot. It retains the version 15 fields and adds eight bytes to each
+particle row. Raster tag 3 carries a 1×1, 1×2, 2×1 or 2×2 RGB565 copy
+rectangle as four little-endian pixel words in row-major order. The publisher
+reads the uniform channels or the current per-pixel colour plane before
+traversal. Raster tag 4 carries an equally bounded additive rectangle using
+three low-16-bit RGB channel increments. The fourth word is zero. Other
+raster tags leave the complete extension zero.
+SceneSession derives clipping, anchors and order from the same particle
+placement inputs as the fly rows.
+
+The PE32 publisher admits the recovered colour draw method `0x54ab60`
+for the class tables `0x5c7494` and `0x5c74b0` in the primary RGB565
+path. It also admits additive methods `0x54ab00`, `0x54aaa0` and
+`0x546540` through their recovered class bindings. It reads the current
+owner visibility gate for `0x546540`, retaining rows whose gate suppresses
+the raster as silent rows. Other particle raster states use compatibility when
+admitted to the viewport. Versions 15 and 16 retain their original layouts.
+The original raster supplies the same-World RGB565 reference for the
+host's composed-frame check before import.

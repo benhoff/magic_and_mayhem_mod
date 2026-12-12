@@ -218698,6 +218698,68 @@
         "tools/run-native-game.py",
         "tools/original-manifest.sh"
       ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/coverage-ledger.md",
+        "research/formats/live-scene-world-v1.md",
+        "apps/scene-session/README.md"
+      ],
+      "evidence": [
+        "LSW.forest-combat-particle-rasters-20261212"
+      ],
+      "id": "NR.forest-combat-particle-rasters",
+      "implementation": [
+        "apps/scene-session/session.cpp",
+        "apps/scene-session/source_snapshot.hpp",
+        "apps/scene-session/live_world_source.cpp",
+        "apps/scene-session/live_world_source.hpp",
+        "apps/qt-shell/resident_live_scene.cpp",
+        "protocols/include/mnm/live_scene_world_v1.h",
+        "runtime/scene/live_scene_world.h",
+        "runtime/terrain-handoff/live_scene_particles.h",
+        "runtime/terrain-handoff/live_scene_world.h",
+        "runtime/terrain-handoff/observer.c"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "Reuses RS.world-kind8-colour, RS.world-kind8-additive and RS.particle-world-publication at 0x545990.",
+        "Other particle modes, larger planes, later reload mismatches and other maps or views remain outside this proof.",
+        "The original game still owns object state, picking and compatibility raster production."
+      ],
+      "scope": "Opt-in 800\u00d7600 view-zero Celtic Forest presentation from version-17 World snapshots. Derive colour copy and additive particle placement and order from the pre-traversal pool for recovered rectangles with 1\u20132 pixels per axis, including RGB565 planes, low-16-bit increments and the additive owner visibility gate. Compare independently captured original raster commands, composed pixels, and Qt swaps after checkpoint load.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "live_observation",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "native_rendering",
+      "tests": [
+        "tests/live-scene-world-test.cpp"
+      ],
+      "title": "Forest snapshot colour and additive particles",
+      "validation_dependencies": [
+        "apps/scene-session/particle_cell_draw.cpp",
+        "apps/scene-session/live_world_player.cpp",
+        "apps/scene-session/profiles/forest-quick-battle.json",
+        "apps/qt-shell/campaign_storage_test.cpp",
+        "apps/qt-shell/native_frame_trace.hpp",
+        "apps/qt-shell/resident_world_session.cpp",
+        "reconstruction/rendering/kind8_class.h",
+        "reconstruction/rendering/particle_publication.hpp",
+        "reconstruction/rendering/sprite_queue.cpp",
+        "runtime/scene/canvas_producers.c",
+        "compat/legacy/canvas_world.cpp",
+        "protocols/include/mnm/canvas_producers_v3.h",
+        "renderer/scenes/scene_renderer.cpp",
+        "renderer/blit.cpp",
+        "tools/run-native-game.py",
+        "tools/original-manifest.sh"
+      ]
     }
   ],
   "builds": [
@@ -218709,14 +218771,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-ba272a5f367169d101ce46efffc3af982bd0d87d54940d08ff5f0322968cc455.json",
-    "sha256": "ba272a5f367169d101ce46efffc3af982bd0d87d54940d08ff5f0322968cc455"
+    "path": "research/runtime/coverage/evidence-dependencies-721ea6f57c2f048daa7433f5705a1e65dbee0bfe37941acaafbb5a33543234b8.json",
+    "sha256": "721ea6f57c2f048daa7433f5705a1e65dbee0bfe37941acaafbb5a33543234b8"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-8ec0ce7cbc0f869d0a209be76f4ffcdd8e73682a366fbbd4d5ea42c57e9468ed.json",
-    "sha256": "8ec0ce7cbc0f869d0a209be76f4ffcdd8e73682a366fbbd4d5ea42c57e9468ed"
+    "path": "research/runtime/coverage/source-index-205b1fb457d8d2db249644510cc0ebccb5a050d061381e6d36782414943043dc.json",
+    "sha256": "205b1fb457d8d2db249644510cc0ebccb5a050d061381e6d36782414943043dc"
   },
   "dispatch_tables": [
     {
@@ -521107,6 +521169,226 @@
       "scope": "The bounded Celtic Forest 800\u00d7600 checkpoint restores owner-0 Hermes art and ordinary type-4 projectile cell placement. Compare version-16 queue witnesses and version-15 scene presentation against the original draw stream on Apple M1. Give the candidate a separate surface budget and record refusals by map generation.",
       "sha256": "0c2255f9badef096214aee0e616b39e1f971330de864efbd360b10f21048de3f",
       "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_game_executed"
+        },
+        {
+          "equals": [
+            60,
+            61
+          ],
+          "pointer": "/baseline/worlds"
+        },
+        {
+          "equals": false,
+          "pointer": "/cases/0/normal_quit"
+        },
+        {
+          "equals": true,
+          "pointer": "/cases/1/normal_quit"
+        },
+        {
+          "equals": false,
+          "pointer": "/cases/2/normal_quit"
+        },
+        {
+          "equals": [
+            {
+              "map": 1,
+              "tick": 73,
+              "world": 3
+            },
+            {
+              "map": 1,
+              "tick": 78,
+              "world": 8
+            },
+            {
+              "map": 1,
+              "tick": 79,
+              "world": 9
+            },
+            {
+              "map": 1,
+              "tick": 80,
+              "world": 10
+            },
+            {
+              "map": 1,
+              "tick": 81,
+              "world": 11
+            },
+            {
+              "map": 1,
+              "tick": 82,
+              "world": 12
+            },
+            {
+              "map": 1,
+              "tick": 83,
+              "world": 13
+            },
+            {
+              "map": 1,
+              "tick": 84,
+              "world": 14
+            }
+          ],
+          "pointer": "/cases/2/combat_swaps"
+        },
+        {
+          "equals": [
+            {
+              "additive": 0,
+              "map": 1,
+              "native_pixel_match": true,
+              "qt_swap": true,
+              "rectangles": 60,
+              "run": "live-reference",
+              "tick": 87,
+              "varying_planes": 15,
+              "world": 14
+            },
+            {
+              "additive": 0,
+              "map": 1,
+              "native_pixel_match": true,
+              "qt_swap": false,
+              "rectangles": 112,
+              "run": "live-reference",
+              "tick": 88,
+              "varying_planes": 28,
+              "world": 15
+            },
+            {
+              "additive": 0,
+              "map": 1,
+              "native_pixel_match": true,
+              "qt_swap": false,
+              "rectangles": 156,
+              "run": "live-reference",
+              "tick": 89,
+              "varying_planes": 39,
+              "world": 16
+            },
+            {
+              "additive": 0,
+              "map": 1,
+              "native_pixel_match": false,
+              "qt_swap": false,
+              "rectangles": 192,
+              "run": "live-reference",
+              "tick": 90,
+              "varying_planes": 48,
+              "world": 17
+            },
+            {
+              "additive": 6,
+              "map": 1,
+              "native_pixel_match": true,
+              "qt_swap": true,
+              "rectangles": 6,
+              "run": "live-direct-combat",
+              "tick": 80,
+              "varying_planes": 0,
+              "world": 10
+            },
+            {
+              "additive": 5,
+              "map": 1,
+              "native_pixel_match": true,
+              "qt_swap": true,
+              "rectangles": 5,
+              "run": "live-direct-combat",
+              "tick": 81,
+              "varying_planes": 0,
+              "world": 11
+            },
+            {
+              "additive": 6,
+              "map": 1,
+              "native_pixel_match": false,
+              "qt_swap": false,
+              "rectangles": 6,
+              "run": "live-direct-combat",
+              "tick": 74,
+              "varying_planes": 0,
+              "world": 4
+            },
+            {
+              "additive": 6,
+              "map": 1,
+              "native_pixel_match": false,
+              "qt_swap": false,
+              "rectangles": 6,
+              "run": "live-direct-combat",
+              "tick": 75,
+              "varying_planes": 0,
+              "world": 5
+            },
+            {
+              "additive": 6,
+              "map": 1,
+              "native_pixel_match": false,
+              "qt_swap": false,
+              "rectangles": 6,
+              "run": "live-direct-combat",
+              "tick": 76,
+              "varying_planes": 0,
+              "world": 6
+            },
+            {
+              "additive": 6,
+              "map": 1,
+              "native_pixel_match": false,
+              "qt_swap": false,
+              "rectangles": 6,
+              "run": "live-direct-combat",
+              "tick": 77,
+              "varying_planes": 0,
+              "world": 7
+            },
+            {
+              "additive": 6,
+              "map": 1,
+              "native_pixel_match": true,
+              "qt_swap": true,
+              "rectangles": 6,
+              "run": "live-direct-combat",
+              "tick": 78,
+              "varying_planes": 0,
+              "world": 8
+            },
+            {
+              "additive": 6,
+              "map": 1,
+              "native_pixel_match": true,
+              "qt_swap": true,
+              "rectangles": 6,
+              "run": "live-direct-combat",
+              "tick": 79,
+              "varying_planes": 0,
+              "world": 9
+            }
+          ],
+          "pointer": "/descriptor_comparisons"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "LSW.forest-combat-particle-rasters-20261212",
+      "kind": "live_observation",
+      "record": "research/runtime/forest-combat-particle-rasters-20261212.json",
+      "scope": "Opt-in 800\u00d7600 view-zero Celtic Forest presentation from version-17 World snapshots. Derive colour copy and additive particle placement and order from the pre-traversal pool for recovered rectangles with 1\u20132 pixels per axis, including RGB565 planes, low-16-bit increments and the additive owner visibility gate. Compare independently captured original raster commands, composed pixels, and Qt swaps after checkpoint load.",
+      "sha256": "6a2b0ede60c1ec4d9bd83f59f2bc121ba18afcbdb5970fffe526f43badb428e6",
+      "sources_pointer": "/sources"
     }
   ],
   "evidence_applicability": [
@@ -556343,6 +556625,20 @@
       "tests": [
         "tests/live-scene-world-test.cpp",
         "tools/campaign-order-input.py"
+      ]
+    },
+    {
+      "behaviors": [
+        "NR.forest-combat-particle-rasters"
+      ],
+      "evidence": [
+        "LSW.forest-combat-particle-rasters-20261212"
+      ],
+      "id": "SCENE.forest-combat-particle-rasters-20261212",
+      "level": "live_observation",
+      "scope": "Opt-in 800\u00d7600 view-zero Celtic Forest presentation from version-17 World snapshots. Derive colour copy and additive particle placement and order from the pre-traversal pool for recovered rectangles with 1\u20132 pixels per axis, including RGB565 planes, low-16-bit increments and the additive owner visibility gate. Compare independently captured original raster commands, composed pixels, and Qt swaps after checkpoint load.",
+      "tests": [
+        "tests/live-scene-world-test.cpp"
       ]
     }
   ],

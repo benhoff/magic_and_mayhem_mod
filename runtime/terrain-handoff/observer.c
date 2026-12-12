@@ -496,7 +496,7 @@ int WIN DllMain(void* instance,u32 reason,void* reserved) {
                 live_scene_cell_creatures=mode;
         }
         if (forest_present && !live_scene_terrain_only)
-            live_scene_cell_creatures=5;
+            live_scene_cell_creatures=6;
         if (live_scene_terrain_only) {
             char creature_mode[7];
             const u32 size=GetEnvironmentVariableA(MNM_LSW_CREATURE_BATCH,creature_mode,sizeof creature_mode);

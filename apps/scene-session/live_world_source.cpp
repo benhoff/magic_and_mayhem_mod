@@ -61,7 +61,8 @@ void header(const assets::Bytes& bytes,std::uint64_t session,std::uint64_t world
          word(p+8)==MNM_LSW_OWNER_ICON_VERSION || word(p+8)==MNM_LSW_OWNER_ICON_SHADOW_VERSION ||
          word(p+8)==MNM_LSW_PARTICLE_VERSION || word(p+8)==MNM_LSW_PARTICLE_SHADOW_VERSION ||
          word(p+8)==MNM_LSW_MIXED_VERSION || word(p+8)==MNM_LSW_MIXED_SHADOW_VERSION ||
-         word(p+8)==MNM_LSW_SHADOW_CLIP_VERSION || word(p+8)==MNM_LSW_SHADOW_CLIP_WITNESS_VERSION) &&
+         word(p+8)==MNM_LSW_SHADOW_CLIP_VERSION || word(p+8)==MNM_LSW_SHADOW_CLIP_WITNESS_VERSION ||
+         word(p+8)==MNM_LSW_PARTICLE_RASTER_VERSION) &&
         !word(p+MNM_LSW_STATUS) && word(p+MNM_LSW_BYTES_AT)==bytes.size() && word(p+MNM_LSW_BUILD_AT)==MNM_LSW_BUILD &&
         session && wide(p+MNM_LSW_SESSION)==session && world && wide(p+MNM_LSW_WORLD)==world,
         "Live scene header/World identity");
@@ -74,7 +75,8 @@ LiveSceneWorldInput decodeLiveSceneWorld(const assets::Bytes& bytes,std::uint64_
     const auto* p=bytes.data();
     const auto entities=word(p+MNM_LSW_ENTITIES), edits=word(p+MNM_LSW_EDITS);
     const auto version=word(p+8);
-    const bool shadowClip=version==MNM_LSW_SHADOW_CLIP_VERSION ||
+    const bool particleRaster=version==MNM_LSW_PARTICLE_RASTER_VERSION;
+    const bool shadowClip=particleRaster || version==MNM_LSW_SHADOW_CLIP_VERSION ||
         version==MNM_LSW_SHADOW_CLIP_WITNESS_VERSION;
     const bool mixed=shadowClip || version==MNM_LSW_MIXED_VERSION || version==MNM_LSW_MIXED_SHADOW_VERSION;
     const bool particles=mixed || version==MNM_LSW_PARTICLE_VERSION || version==MNM_LSW_PARTICLE_SHADOW_VERSION;
@@ -107,12 +109,13 @@ LiveSceneWorldInput decodeLiveSceneWorld(const assets::Bytes& bytes,std::uint64_
         snapshotBytes+=cellHeader+actorCount*actorBytes+4*secondaryCount;
     }
     const auto particlesAt=snapshotBytes;
+    const auto particleBytes=particleRaster?MNM_LSW_PT_RASTER_ROW_BYTES:MNM_LSW_PT_ROW_BYTES;
     Word particleCount=0;
     if (particles) {
         require(bytes.size()>=snapshotBytes+MNM_LSW_PT_HEADER_BYTES+MNM_LSW_PT_RNG_BYTES,"Live scene particle header extent");
         particleCount=word(p+particlesAt+4*MNM_LSW_PT_COUNT);
         require(particleCount<=MNM_LSW_PT_MAX,"Live scene particle pool extent");
-        snapshotBytes+=MNM_LSW_PT_HEADER_BYTES+MNM_LSW_PT_RNG_BYTES+particleCount*MNM_LSW_PT_ROW_BYTES;
+        snapshotBytes+=MNM_LSW_PT_HEADER_BYTES+MNM_LSW_PT_RNG_BYTES+particleCount*particleBytes;
     }
     const auto orderAt=snapshotBytes;
     if (mixed) {
@@ -399,21 +402,36 @@ LiveSceneWorldInput decodeLiveSceneWorld(const assets::Bytes& bytes,std::uint64_
         auto& objects=state.objects;
         objects.reserve(particleCount);
         auto* row=random+MNM_LSW_PT_RNG_BYTES;
-        for (Word i=0;i<particleCount;++i,row+=MNM_LSW_PT_ROW_BYTES) {
+        for (Word i=0;i<particleCount;++i,row+=particleBytes) {
             const auto read=[&](unsigned field){return signedWord(row+4*field);};
             const game::Point fine{read(MNM_LSW_PT_X),read(MNM_LSW_PT_Y),read(MNM_LSW_PT_Z)};
             const auto w=read(MNM_LSW_PT_WIDTH),h=read(MNM_LSW_PT_HEIGHT);
             const auto raster=word(row+4*MNM_LSW_PT_RASTER);
             const auto visible=word(row+4*MNM_LSW_PT_VISIBLE);
+            const bool colourCopy=raster==MNM_LSW_PT_COLOUR_COPY;
+            const bool additive=raster==MNM_LSW_PT_ADDITIVE;
             require(fine.x>=0 && unsigned(fine.x)/32<map.width &&
                     fine.y>=0 && unsigned(fine.y)/32<map.height && fine.z>=0 && fine.z<=65535 &&
                     w>=-2048 && w<=2048 && h>=-2048 && h<=2048 &&
-                    raster<=MNM_LSW_PT_SILENT && visible<=1 &&
+                    (raster<=MNM_LSW_PT_SILENT ||
+                     (particleRaster && (colourCopy || additive) && w>=1 && w<=2 && h>=1 && h<=2)) && visible<=1 &&
                     (!visible || (raster==MNM_LSW_PT_FLY && flies.frames)),
                     "Live scene particle state");
             static constexpr SceneParticleRaster styles[]{SceneParticleRaster::unsupported,
-                SceneParticleRaster::fly,SceneParticleRaster::silent};
-            objects.push_back({fine,w,h,styles[raster],visible!=0});
+                SceneParticleRaster::fly,SceneParticleRaster::silent,SceneParticleRaster::colourCopy,
+                SceneParticleRaster::additive};
+            SceneParticleSource object{fine,w,h,styles[raster],visible!=0};
+            if (particleRaster) {
+                const auto used=colourCopy?std::size_t(w*h):additive?3u:0u;
+                static_assert(MNM_LSW_PT_RASTER_WORDS==object.rasterWords.size());
+                const auto* pixels=row+MNM_LSW_PT_ROW_BYTES;
+                for (std::size_t px=0;px<object.rasterWords.size();++px) {
+                    const auto value=pixels[2*px]|Word(pixels[2*px+1])<<8;
+                    require(px<used || !value,"Unused World particle raster word");
+                    object.rasterWords[px]=value;
+                }
+            }
+            objects.push_back(object);
         }
     }
     return input;
@@ -421,10 +439,13 @@ LiveSceneWorldInput decodeLiveSceneWorld(const assets::Bytes& bytes,std::uint64_
 
 class LiveSceneWorldSource::Impl {
 public:
-    Impl(const std::string& path,std::uint64_t session,bool shadow,bool cellCreatures,bool ownerIcons,bool particles,bool mixed,bool shadowClip)
-        :session(session), requiredVersion(shadowClip?(shadow?MNM_LSW_SHADOW_CLIP_WITNESS_VERSION:MNM_LSW_SHADOW_CLIP_VERSION):
+    Impl(const std::string& path,std::uint64_t session,bool shadow,bool cellCreatures,bool ownerIcons,
+         bool particles,bool mixed,bool shadowClip,bool particleRaster)
+        :session(session), requiredVersion(particleRaster?MNM_LSW_PARTICLE_RASTER_VERSION:
+            shadowClip?(shadow?MNM_LSW_SHADOW_CLIP_WITNESS_VERSION:MNM_LSW_SHADOW_CLIP_VERSION):
             mixed?(shadow?MNM_LSW_MIXED_SHADOW_VERSION:MNM_LSW_MIXED_VERSION):0),
-        extent(shadowClip?(shadow?MNM_LSW_SHADOW_CLIP_WITNESS_BYTES:MNM_LSW_SHADOW_CLIP_BYTES):
+        extent(particleRaster?MNM_LSW_PARTICLE_RASTER_BYTES:
+            shadowClip?(shadow?MNM_LSW_SHADOW_CLIP_WITNESS_BYTES:MNM_LSW_SHADOW_CLIP_BYTES):
             mixed?(shadow?MNM_LSW_MIXED_SHADOW_BYTES:MNM_LSW_MIXED_BYTES):
             particles?(shadow?MNM_LSW_PARTICLE_SHADOW_BYTES:MNM_LSW_PARTICLE_BYTES):
             ownerIcons?(shadow?MNM_LSW_OWNER_ICON_SHADOW_BYTES:MNM_LSW_OWNER_ICON_BYTES):
@@ -450,8 +471,8 @@ public:
 };
 
 LiveSceneWorldSource::LiveSceneWorldSource(const std::string& path,std::uint64_t session,
-        bool shadow,bool cellCreatures,bool ownerIcons,bool particles,bool mixed,bool shadowClip)
-    :impl_(std::make_unique<Impl>(path,session,shadow,cellCreatures,ownerIcons,particles,mixed,shadowClip)) {}
+        bool shadow,bool cellCreatures,bool ownerIcons,bool particles,bool mixed,bool shadowClip,bool particleRaster)
+    :impl_(std::make_unique<Impl>(path,session,shadow,cellCreatures,ownerIcons,particles,mixed,shadowClip,particleRaster)) {}
 LiveSceneWorldSource::~LiveSceneWorldSource()=default;
 
 std::shared_ptr<const LiveSceneWorldInput> LiveSceneWorldSource::capture(std::uint64_t world) {

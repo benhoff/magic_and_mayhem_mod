@@ -23,6 +23,7 @@
 #define MNM_LSW_MIXED_SHADOW_VERSION 14u
 #define MNM_LSW_SHADOW_CLIP_VERSION 15u
 #define MNM_LSW_SHADOW_CLIP_WITNESS_VERSION 16u
+#define MNM_LSW_PARTICLE_RASTER_VERSION 17u
 #define MNM_LSW_CELL_CREATURES "MNM_LIVE_SCENE_CELL_CREATURES"
 #define MNM_LSW_SHADOW "MNM_LIVE_SCENE_SHADOW"
 #define MNM_LSW_FOREST_PRESENT "MNM_LIVE_SCENE_FOREST_PRESENT"
@@ -159,6 +160,13 @@ enum {
 #define MNM_LSW_PT_UNSUPPORTED 0u
 #define MNM_LSW_PT_FLY 1u
 #define MNM_LSW_PT_SILENT 2u
+#define MNM_LSW_PT_COLOUR_COPY 3u
+#define MNM_LSW_PT_ADDITIVE 4u
+/* V17 extends each row with four little-endian raster words. Both tags
+ * admit 1–2 pixels per axis. Copy uses row-major RGB565 pixels, additive
+ * uses three low-16-bit channel increments. Unused words are zero. */
+#define MNM_LSW_PT_RASTER_WORDS 4u
+#define MNM_LSW_PT_RASTER_ROW_BYTES (MNM_LSW_PT_ROW_BYTES + 2u*MNM_LSW_PT_RASTER_WORDS)
 
 
 /* The shadow version appends a consumer-entry witness after the v1 snapshot.
@@ -199,6 +207,8 @@ enum {
  * UINT32_MAX marks the software consumer, which skips this clip step. */
 #define MNM_LSW_SHADOW_CLIP_BYTES (MNM_LSW_MIXED_BYTES + 4u)
 #define MNM_LSW_SHADOW_CLIP_WITNESS_BYTES (MNM_LSW_MIXED_SHADOW_BYTES + 4u)
+#define MNM_LSW_PARTICLE_RASTER_BYTES (MNM_LSW_SHADOW_CLIP_BYTES + \
+    MNM_LSW_PT_MAX*(MNM_LSW_PT_RASTER_ROW_BYTES-MNM_LSW_PT_ROW_BYTES))
 
 #define MNM_LSW_PARTICLE_SHADOW_BYTES (MNM_LSW_PARTICLE_BYTES + \
     MNM_LSW_SHADOW_HEADER + MNM_LSW_SHADOW_ROWS*MNM_LSW_SHADOW_ROW)

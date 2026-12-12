@@ -41576,3 +41576,33 @@ Both runs retired the original World normally.
 
 [Result](forest-post-load-presentation-20261212.json) ·
 [Checks and bounded inputs](forest-post-load-presentation-20261212-inputs.bin)
+
+### Forest combat particle rasters from the World snapshot (2026-12-12)
+
+The earlier Forest reload first refused particles in Worlds 60 and 61 at
+ticks 87 and 88. The verified World 61 compatibility request held 15
+one-pixel colour copies and five 2×2 copies. The 2×2 planes contained
+varying RGB565 words. An in-session replay with colour copy alone exposed
+37 additive rectangles alongside 12 colour copies at tick 87.
+
+Version 17 carries the current pre-traversal colour data for the
+`0x5c7494` and `0x5c74b0` classes through `0x54ab60`. In the 800×600
+pilot, the additive wrappers also supply low-16-bit RGB increments.
+SceneSession appends both types of kind-8 rows and derives their clip,
+anchors and ordered rendering from the World. A replay matched
+567 ordered raster descriptors across 12 retained
+Worlds against independently captured compatibility commands.
+
+Loading the retained later save directly produced native Qt swaps
+during mixed-particle combat for Worlds 3, 8, 9, 10, 11, 12, 13, 14 at ticks 73, 78, 79, 80, 81, 82, 83, 84. Each swap
+matched the full 480,000-pixel RGB565 reference. The direct-load Qt evidence precedes a failed menu handoff during Quit.
+The colour-only run on the exact earlier save presented tick 87 and
+matched the next two imported Worlds. The final implementation replayed
+the retained colour commands. Its fresh exact-save run lost the original
+command producer before reaching that burst. The in-session menu fixture
+also stalled before Save with the final implementation.
+Other particle modes and larger planes still use the compatibility path when
+present. PE32 retains original picking and raster ownership.
+
+[Result](forest-combat-particle-rasters-20261212.json) ·
+[Bounded inputs](forest-combat-particle-rasters-20261212-inputs.bin)

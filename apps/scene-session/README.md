@@ -849,8 +849,9 @@ MNM_LIVE_SCENE_MANIFEST="$PWD/apps/scene-session/profiles/forest-quick-battle.js
 MNM_LIVE_SCENE_FOREST_PRESENT=1 ./run-native.sh --world-delivery independent
 ```
 
-The pilot publishes version 15, including the mixed-cell plan inputs and
-shadow clipping data. The native player checks the complete composed RGB565
+The pilot publishes version 17, including the mixed-cell plan inputs,
+shadow clipping and small RGB565 copy and additive particles.
+The native player checks the complete composed RGB565
 frame against the same World’s compatibility frame before selecting it for
 import. Each eligible check uses two GPU readbacks. An unavailable or refused
 snapshot, or any pixel difference, selects the compatibility frame for that

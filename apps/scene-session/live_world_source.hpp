@@ -65,7 +65,8 @@ struct LiveSceneWorldInput {
 class LiveSceneWorldSource {
 public:
     LiveSceneWorldSource(const std::string& path,std::uint64_t session,
-                         bool shadow=false,bool cellCreatures=false,bool ownerIcons=false,bool particles=false,bool mixed=false,bool shadowClip=false);
+                         bool shadow=false,bool cellCreatures=false,bool ownerIcons=false,
+                         bool particles=false,bool mixed=false,bool shadowClip=false,bool particleRaster=false);
     ~LiveSceneWorldSource();
     // The V5 source owner takes this lease before acknowledging the World.
     std::shared_ptr<const LiveSceneWorldInput> capture(std::uint64_t world);

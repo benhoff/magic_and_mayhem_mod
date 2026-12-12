@@ -769,6 +769,54 @@ int main(int argc,char** argv) try {
         require(snapshot.mixedCellOrder && snapshot.shadowClipLayer==0 && !snapshot.reference &&
                 snapshot.creatureCells && snapshot.particles && snapshot.entities[1].effectCellOrder==0,
                 "Forest presentation snapshot depends on a queue witness");
+        auto colourPacket=presentation;
+        constexpr auto colourBytes=MNM_LSW_PT_RASTER_ROW_BYTES-MNM_LSW_PT_ROW_BYTES;
+        const auto colourRow=object+MNM_LSW_PT_RASTER_ROW_BYTES;
+        colourPacket.insert(colourPacket.begin()+particleWitness,colourBytes,0);
+        colourPacket.insert(colourPacket.begin()+object+MNM_LSW_PT_ROW_BYTES,colourBytes,0);
+        word(colourPacket,8,MNM_LSW_PARTICLE_RASTER_VERSION);
+        word(colourPacket,MNM_LSW_BYTES_AT,colourPacket.size());
+        word(colourPacket,colourRow+4*MNM_LSW_PT_WIDTH,2);
+        word(colourPacket,colourRow+4*MNM_LSW_PT_HEIGHT,2);
+        word(colourPacket,colourRow+4*MNM_LSW_PT_RASTER,MNM_LSW_PT_COLOUR_COPY);
+        word(colourPacket,colourRow+MNM_LSW_PT_ROW_BYTES,0x07e0f800);
+        word(colourPacket,colourRow+MNM_LSW_PT_ROW_BYTES+4,0xffff001f);
+        const auto decodeColours=[&] {
+            return scene::decodeLiveSceneWorld(colourPacket,9,3,cache,std::vector<std::int8_t>(2048,-42));
+        };
+        auto coloured=decodeColours();
+        coloured.world=++ordered.world;
+        particlePlayer.compare(coloured,reference,[&](const auto& plan,const auto&,const auto&) {
+            const auto colour=std::find_if(plan.queue.begin(),plan.queue.end(),[](const auto& row) {
+                return row.particleSlot==1;
+            });
+            require(colour!=plan.queue.end() && colour->kind==8 && colour->rasterize &&
+                    colour->draw.colourRectangle && colour->draw.composite.mode==render::CompositeMode::copy &&
+                    colour->draw.colourRectangle->pixels.pixels==std::vector<std::uint32_t>{0xf800,0x07e0,0x001f,0xffff},
+                    "World colour particle lost its ordered RGB565 plane");
+        });
+        word(colourPacket,colourRow+4*MNM_LSW_PT_WIDTH,3);
+        rejected([&]{decodeColours();});
+        word(colourPacket,colourRow+4*MNM_LSW_PT_WIDTH,1);
+        rejected([&]{decodeColours();});
+        word(colourPacket,colourRow+MNM_LSW_PT_ROW_BYTES+4,0);
+        require(decodeColours().particles->objects[1].rasterWords[1]==0x07e0,
+                "World colour particle rejected a canonical narrow plane");
+        word(colourPacket,colourRow+4*MNM_LSW_PT_RASTER,MNM_LSW_PT_ADDITIVE);
+        word(colourPacket,colourRow+MNM_LSW_PT_ROW_BYTES+4,0xffff001f);
+        rejected([&]{decodeColours();});
+        word(colourPacket,colourRow+MNM_LSW_PT_ROW_BYTES+4,0x001f);
+        auto added=decodeColours();
+        added.world=++ordered.world;
+        particlePlayer.compare(added,reference,[&](const auto& plan,const auto&,const auto&) {
+            const auto particle=std::find_if(plan.queue.begin(),plan.queue.end(),[](const auto& row) {
+                return row.particleSlot==1;
+            });
+            require(particle!=plan.queue.end() && particle->kind==8 && particle->rasterize &&
+                    particle->draw.additive && !particle->draw.colourRectangle &&
+                    particle->draw.additive->channels==std::array<std::uint16_t,3>{0xf800,0x07e0,0x001f},
+                    "World additive particle lost its low-16-bit channel increments");
+        });
         presentation.push_back(0);
         word(presentation,MNM_LSW_BYTES_AT,presentation.size());
         rejected([&]{decodePresentation();});

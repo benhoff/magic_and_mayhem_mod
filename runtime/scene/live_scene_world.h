@@ -25,7 +25,7 @@ static void live_scene_open(char* name,u32 length,u32 capacity) {
     const char cell_mode=cell_creatures?setting[0]:0;
     const int forest_present=!live_scene_shadow_remaining &&
         GetEnvironmentVariableA(MNM_LSW_FOREST_PRESENT,setting,sizeof setting)==1 && setting[0]=='1';
-    const u32 extent=forest_present?MNM_LSW_SHADOW_CLIP_BYTES:
+    const u32 extent=forest_present?MNM_LSW_PARTICLE_RASTER_BYTES:
         cell_mode=='5'?MNM_LSW_SHADOW_CLIP_WITNESS_BYTES:
         cell_mode=='4'?MNM_LSW_MIXED_SHADOW_BYTES:
         cell_mode=='3'?MNM_LSW_PARTICLE_SHADOW_BYTES:

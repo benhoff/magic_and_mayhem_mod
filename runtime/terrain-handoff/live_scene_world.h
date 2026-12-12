@@ -422,11 +422,11 @@ static u32 live_scene_inputs(u8* packet,u32 receiver,u32 viewport) {
     }
     if (live_scene_cell_creatures && !live_scene_cell_state(packet,entities,&edit))
         return MNM_LSW_ENTITIES_UNAVAILABLE;
-    if (live_scene_cell_creatures>=3 && !live_scene_particle_state(&edit))
+    if (live_scene_cell_creatures>=3 && !live_scene_particle_state(&edit,live_scene_cell_creatures>=6))
         return MNM_LSW_ENTITIES_UNAVAILABLE;
     if (live_scene_cell_creatures>=4 && !live_scene_effect_order(packet,entities,&g,&edit))
         return MNM_LSW_ENTITIES_UNAVAILABLE;
-    if (live_scene_cell_creatures==5) {
+    if (live_scene_cell_creatures>=5) {
         const int primary=word((void*)0x5e1404)!=0;
         const u32 layer=word((void*)0x6c5c80);
         // The Forest profile uses a contiguous destination without clip padding.
@@ -479,6 +479,7 @@ static u32 live_scene_publish(u32 receiver,u32 viewport,u32 view) {
         ? (live_scene_creatures?MNM_LSW_CREATURE_DELTA_VERSION:MNM_LSW_TERRAIN_DELTA_VERSION)
         : (live_scene_creatures?MNM_LSW_CREATURE_VERSION:
             live_scene_terrain_only?MNM_LSW_TERRAIN_VERSION:
+            live_scene_cell_creatures==6?MNM_LSW_PARTICLE_RASTER_VERSION:
             live_scene_cell_creatures==5?MNM_LSW_SHADOW_CLIP_VERSION:
             live_scene_cell_creatures==4?MNM_LSW_MIXED_VERSION:
             live_scene_cell_creatures==3?MNM_LSW_PARTICLE_VERSION:

@@ -602,7 +602,7 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
                        std::optional<std::size_t> ownerIndex) {
     if (plan.queue.size() >= limits_.draws)
       throw std::length_error("Scene draw budget");
-    if (entry.rasterize)
+    if (entry.rasterize && !entry.draw.colourRectangle && !entry.draw.additive)
       plan.resources[entry.draw.resource] =
           resources_.resident(entry.draw.resource).revision;
     lane->push_back({entry.key, std::uint32_t(plan.queue.size())});
@@ -875,17 +875,30 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
       const auto& particle=particles.objects[row.slot];
       if (particle.raster==SceneParticleRaster::unsupported)
         throw std::invalid_argument("Admitted World particle has unsupported raster state");
-      const bool rasterize=particle.raster==SceneParticleRaster::fly && particle.ownerVisible;
+      const bool fly=particle.raster==SceneParticleRaster::fly && particle.ownerVisible;
+      const bool colour=particle.raster==SceneParticleRaster::colourCopy;
+      const bool additive=particle.raster==SceneParticleRaster::additive;
+      if ((colour || additive) &&
+          (particle.width<1 || particle.width>2 || particle.height<1 || particle.height>2))
+        throw std::invalid_argument("World particle rectangle extent");
       render::SceneDraw draw{};
-      if (rasterize) {
+      if (fly) {
         if (!flies.resource || !flies.frames)
           throw std::invalid_argument("Visible World fly lacks a bound sprite bank");
         draw.resource=*flies.resource;
       }
+      if (colour) {
+        const auto begin=particle.rasterWords.begin();
+        draw.colourRectangle=render::ColourRectangle{{particle.width,particle.height,
+            {begin,begin+particle.width*particle.height}}};
+      }
+      if (additive)
+        draw.additive=render::AdditiveRectangle{particle.width,particle.height,
+            {particle.rasterWords[0],particle.rasterWords[1],particle.rasterWords[2]}};
       draw.anchorX=row.x;
       draw.anchorY=row.y;
       draw.viewport=render::Rect{region.left,region.top,region.right,region.bottom};
-      add({draw,row.depth,8,0,{},{},false,rasterize,row.slot},{});
+      add({draw,row.depth,8,0,{},{},false,fly || colour || additive,row.slot},{});
     }
   }
   if (source.mixedCellOrder) {
@@ -901,7 +914,7 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
     auto entry = plan.queue[item.payload];
     std::optional<reconstruction::SpriteVisibilityShape> shape;
     std::uint32_t identity = 0;
-    if (entry.rasterize) {
+    if (entry.rasterize && !entry.draw.colourRectangle && !entry.draw.additive) {
       const auto &resource = resources_.resident(entry.draw.resource);
       if (entry.particleSlot) {
         // The original chooses a fly frame in the draw method, not while

@@ -307,7 +307,7 @@ class ResidentLiveScene::Impl {
 public:
     Impl(const std::string& channel,std::uint64_t nonce,const std::string& game,const std::string& manifest)
         :store(assetStore(game)),profile(sceneManifest(manifest,store)),
-         source(channel,nonce,shadow,cellCreatures,ownerIcons,particles,mixed,shadowClip) {
+         source(channel,nonce,shadow,cellCreatures,ownerIcons,particles,mixed,shadowClip,forestPresent) {
         if (shadow && (!compareBudget || qEnvironmentVariable(MNM_LSW_COMPARE_FRAMES)!=QString::number(compareBudget) ||
                        terrainBatch!=TerrainBatch::disabled ||
                        creatureBatch!=CreatureBatch::disabled))
