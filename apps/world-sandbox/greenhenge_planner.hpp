@@ -14,14 +14,28 @@ struct GreenhengePlannerInput {
     float score = 0;
     bool assembledAtStartup = false;
     bool installedStartupTerrain = false;
+    bool installedEndpointLookup = false;
     reconstruction::combat::RegionalQuery query;
     reconstruction::combat::RegionalServices lookup;
     std::vector<reconstruction::combat::NavigationRegion> regions;
 };
 
+enum class GreenhengeLookupKind { legality, line, boundedRoute };
+struct GreenhengeLookupProbe {
+    GreenhengeLookupKind kind;
+    reconstruction::combat::Cell from, to;
+    bool accepted;
+};
+struct GreenhengeRegionEndpoint {
+    reconstruction::combat::Cell point;
+    int region;
+};
+
 struct GreenhengeRegionalPlan {
     int cost = -1;
     std::vector<int> path;
+    std::vector<GreenhengeLookupProbe> probes;
+    std::vector<GreenhengeRegionEndpoint> endpoints;
 };
 GreenhengePlannerInput readGreenhengePlanner(const std::filesystem::path& installation,
                                             const std::filesystem::path& terrain,

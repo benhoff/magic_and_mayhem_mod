@@ -3,6 +3,8 @@
 #include "navigation/tile-movement/tile_movement.hpp"
 #include "../../reconstruction/creature-ai/regional_navigation.hpp"
 
+namespace mnm::reconstruction { struct RouteWorldSnapshot; }
+
 namespace mnm::sandbox {
 
 // Bind endpoint lookup to occupancy-free geometry with the specified map extent
@@ -10,6 +12,11 @@ namespace mnm::sandbox {
 reconstruction::combat::RegionalServices bindFrozenRegionalLookup(
     const std::vector<std::byte>&, reconstruction::combat::Extent, int boundary,
     const reconstruction::CreatureMovementParameters&);
+// Use the same endpoint rules on an owned, canonical full-grid terrain projection.
+reconstruction::combat::RegionalServices bindOwnedRegionalLookup(
+    std::shared_ptr<const reconstruction::RouteWorldSnapshot>,
+    const reconstruction::CreatureMovementParameters&);
+
 
 struct FrozenRegionalBinding {
     std::shared_ptr<const game::Navigation> navigation;

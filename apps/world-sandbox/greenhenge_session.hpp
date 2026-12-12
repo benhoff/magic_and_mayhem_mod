@@ -41,6 +41,8 @@ public:
     const auto& regions() const { return planner_->regions; }
     bool assembledAtStartup() const { return planner_->assembledAtStartup; }
     bool installedStartupTerrain() const { return planner_->installedStartupTerrain; }
+    bool installedEndpointLookup() const { return planner_->installedEndpointLookup; }
+    const auto& regionalPlan() const { return regionalPlan_; }
     unsigned movesIssued() const { return movesIssued_; }
     int plannerCost() const { return regionalPlan_.cost; }
     const std::vector<int>& regionalPath() const { return regionalPlan_.path; }

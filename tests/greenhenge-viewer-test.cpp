@@ -1,4 +1,5 @@
 #include "../apps/scene-session/greenhenge_viewer.hpp"
+#include "../apps/world-sandbox/greenhenge_planner.hpp"
 
 #include <QApplication>
 #include <QCryptographicHash>
@@ -66,6 +67,17 @@ QJsonObject observe(QWidget& viewer, int tick, const QString& prefix = {}) {
     require(current["status"].toString().startsWith(prefix + QString("Tick %1 · ").arg(tick)),
             "The viewer displayed a different tick");
     return current;
+}
+QJsonArray boundedRouteControls(const char* installation, const char* terrain) {
+    using mnm::reconstruction::combat::Cell;
+    const auto lookup = mnm::sandbox::readGreenhengePlanner(installation, terrain).lookup;
+    const auto point = [](Cell p) { return QJsonArray{p.x, p.y, p.z}; };
+    const auto probe = [&](Cell from, Cell to) {
+        return QJsonObject{{"from", point(from)}, {"to", point(to)},
+                           {"accepted", lookup.boundedRoute(from, to)}};
+    };
+    return {probe({13, 29, 7}, {14, 29, 7}), probe({23, 29, 6}, {23, 30, 6}),
+            probe({23, 29, 6}, {27, 27, 9}), probe({13, 29, 7}, {80, 29, 7})};
 }
 } // namespace
 
@@ -177,12 +189,16 @@ int main(int argc, char** argv) try {
     require(regionPath() == selectedPath, "The regional path changed after installation");
     require(issued == (loading ? 0u : 1u), "Unexpected Move count after continuation");
     viewer->close();
+    const auto boundedRoutes = mode == "control" ? boundedRouteControls(argv[2], argv[3]) : QJsonArray{};
     const QJsonObject report{{"mode", mode}, {"initial", initial}, {"frames", frames},
         {"installation", installation}, {"pre_save_frames", preSaveFrames}, {"outside", outsideFrames},
         {"moves_issued", int(issued)}, {"activation_tick", trigger}, {"regional_cost", searchCost},
         {"regional_path", selectedPath}, {"invalid_save_rejected", rejected},
         {"startup_graph", QJsonValue::fromVariant(viewer->property("campaignStartupGraph"))},
         {"installed_startup_terrain", viewer->property("campaignInstalledStartupTerrain").toBool()},
+        {"installed_endpoint_lookup", viewer->property("campaignInstalledEndpointLookup").toBool()},
+        {"endpoint_lookup", QJsonValue::fromVariant(viewer->property("campaignEndpointLookupTrace"))},
+        {"bounded_route_controls", boundedRoutes},
         {"startup_terrain_sha256", viewer->property("campaignStartupTerrainSha256").toString()},
         {"renderer", QJsonValue::fromVariant(viewer->property("openGLRenderer"))}};
     std::cout << QJsonDocument(report).toJson(QJsonDocument::Compact).toStdString();

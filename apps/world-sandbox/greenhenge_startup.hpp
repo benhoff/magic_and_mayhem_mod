@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <filesystem>
 #include <functional>
+#include <optional>
 
 namespace mnm::sandbox {
 
@@ -15,10 +16,16 @@ struct GreenhengeSectionPlacement {
 
 using GreenhengeTerrainObserver = std::function<void(const std::vector<std::byte>&)>;
 
+struct GreenhengeStartupGraph {
+    std::vector<reconstruction::combat::NavigationRegion> regions;
+    reconstruction::combat::RegionalServices lookup;
+};
+
 // An empty retained terrain payload selects the installed section assembly.
-std::vector<reconstruction::combat::NavigationRegion> buildGreenhengeStartupGraph(
+GreenhengeStartupGraph buildGreenhengeStartupGraph(
     const std::filesystem::path& installation, const std::vector<std::byte>& terrain,
     unsigned capacity, const std::array<GreenhengeSectionPlacement, 7>&,
-    const GreenhengeTerrainObserver& observeTerrain = {});
+    const GreenhengeTerrainObserver& observeTerrain,
+    const std::optional<reconstruction::CreatureMovementParameters>& lookupMovement);
 
 } // namespace mnm::sandbox

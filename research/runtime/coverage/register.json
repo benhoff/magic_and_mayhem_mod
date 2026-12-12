@@ -218973,6 +218973,107 @@
       ]
     },
     {
+      "id": "AI.greenhenge-installed-endpoint-lookup",
+      "title": "Greenhenge endpoint lookup uses assembled startup terrain",
+      "subsystem": "creature-ai",
+      "kind": "native_policy",
+      "confidence": "high_within_scope",
+      "original": [],
+      "scope": "The version-six installed Greenhenge preview supplies the navigation terrain assembled at startup to the existing endpoint legality, line and 12-expansion bounded-route services. The shipped event 8 Regus order uses the same rules and graph as the version-five retained endpoint terrain control.",
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "preview",
+        "replacement": "none"
+      },
+      "documents": [
+        "research/runtime/campaign-kind5-greenhenge-installed-endpoint-lookup.md",
+        "research/runtime/campaign-kind5-greenhenge-startup-graph.md",
+        "research/runtime/campaign-kind5-greenhenge-installed-startup-terrain.md",
+        "apps/scene-session/README.md"
+      ],
+      "implementation": [
+        "apps/scene-session/greenhenge_viewer.cpp",
+        "apps/world-sandbox/frozen_regional_routing.cpp",
+        "apps/world-sandbox/frozen_regional_routing.hpp",
+        "apps/world-sandbox/greenhenge_planner.cpp",
+        "apps/world-sandbox/greenhenge_planner.hpp",
+        "apps/world-sandbox/greenhenge_session.hpp",
+        "apps/world-sandbox/greenhenge_startup.cpp",
+        "apps/world-sandbox/greenhenge_startup.hpp",
+        "tools/prepare-greenhenge-viewer.py"
+      ],
+      "tests": [
+        "tests/greenhenge-viewer-test.cpp",
+        "tools/test-greenhenge-viewer.py"
+      ],
+      "validation_dependencies": [
+        "apps/command-session/CMakeLists.txt",
+        "apps/command-session/native_geometry.cpp",
+        "apps/command-session/native_regional_graph.cpp",
+        "apps/scene-session/CMakeLists.txt",
+        "apps/scene-session/encounter_viewer.cpp",
+        "apps/scene-session/greenhenge_viewer.hpp",
+        "apps/scene-session/session.cpp",
+        "apps/scene-session/source_snapshot.cpp",
+        "apps/world-sandbox/campaign_location_save.cpp",
+        "apps/world-sandbox/frozen_navigation.cpp",
+        "apps/world-sandbox/greenhenge_binding.hpp",
+        "apps/world-sandbox/greenhenge_session.cpp",
+        "assets/animation.cpp",
+        "assets/animation.hpp",
+        "assets/asset_file.cpp",
+        "assets/config_loader.cpp",
+        "assets/creature_movement.cpp",
+        "assets/map.cpp",
+        "assets/mps.cpp",
+        "assets/nod.cpp",
+        "assets/packed_container.cpp",
+        "assets/terrain_catalog.cpp",
+        "assets/terrain_catalog.hpp",
+        "game/navigation/tile-movement/CMakeLists.txt",
+        "game/persistence/campaign.cpp",
+        "game/persistence/store_posix.cpp",
+        "game/simulation/movement.cpp",
+        "reconstruction/creature-ai/owner_campaign_general_queue.cpp",
+        "reconstruction/creature-ai/owner_campaign_interaction.cpp",
+        "reconstruction/creature-ai/regional_graph.cpp",
+        "reconstruction/creature-ai/regional_maintenance.cpp",
+        "reconstruction/creature-ai/regional_navigation.cpp",
+        "reconstruction/creature-ai/regional_seed_graph.cpp",
+        "reconstruction/creature-ai/regional_seed_graph.hpp",
+        "reconstruction/creature-ai/regional_startup_graph.cpp",
+        "reconstruction/creature-ai/regional_startup_graph.hpp",
+        "reconstruction/motion/creature_profile.cpp",
+        "reconstruction/pathfinding/route_line.cpp",
+        "reconstruction/pathfinding/route_world.cpp",
+        "reconstruction/rendering/CMakeLists.txt",
+        "reconstruction/rendering/terrain_entity_updates.cpp",
+        "reconstruction/rendering/terrain_entity_updates.hpp",
+        "reconstruction/rendering/terrain_map.cpp",
+        "reconstruction/rendering/terrain_map.hpp",
+        "reconstruction/rendering/terrain_power_points.cpp",
+        "reconstruction/rendering/terrain_power_points.hpp",
+        "reconstruction/rendering/terrain_sections.cpp",
+        "reconstruction/rendering/terrain_sections.hpp",
+        "renderer/scenes/scene_renderer.cpp",
+        "tools/campaign_kind5_trace.py",
+        "tools/campaign_kind5_world.py",
+        "tools/compare-greenhenge-nod-seed.py",
+        "tools/compare-greenhenge-startup.py",
+        "tools/decode-cfg.py"
+      ],
+      "evidence": [
+        "SCENE.greenhenge-installed-endpoint-lookup-20261212"
+      ],
+      "remaining_gaps": [
+        "The preview uses the startup terrain and the recorded seven section placements.",
+        "The original regional lookup cache and changing actor occupancy are outside the preview.",
+        "Tile movement and the displayed scene still use the frozen replay crop."
+      ]
+    },
+    {
       "confidence": "high_within_scope",
       "documents": [
         "apps/scene-session/README.md",
@@ -219031,14 +219132,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-5470bf292055d08a1b0d596e5b09cdb54d4796b0a3e3c3bed80767ad28e70711.json",
-    "sha256": "5470bf292055d08a1b0d596e5b09cdb54d4796b0a3e3c3bed80767ad28e70711"
+    "path": "research/runtime/coverage/evidence-dependencies-72d88990ddb94bee70b404e3073250fac31bcc25920645af2257fe3f309ffc5d.json",
+    "sha256": "72d88990ddb94bee70b404e3073250fac31bcc25920645af2257fe3f309ffc5d"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-a48a45e93c058bd37df28c93433bf806b2a987cb3d679bd3f0d950d8d438cad4.json",
-    "sha256": "a48a45e93c058bd37df28c93433bf806b2a987cb3d679bd3f0d950d8d438cad4"
+    "path": "research/runtime/coverage/source-index-99b6744a24b878e8848063eff5e29d6b5f5c308a6034c89b20cedd7302503e7a.json",
+    "sha256": "99b6744a24b878e8848063eff5e29d6b5f5c308a6034c89b20cedd7302503e7a"
   },
   "dispatch_tables": [
     {
@@ -521949,6 +522050,240 @@
       ],
       "sources_pointer": "/sources",
       "claims_pointer": "/claims"
+    },
+    {
+      "id": "SCENE.greenhenge-installed-endpoint-lookup-20261212",
+      "kind": "native_integration",
+      "scope": "Open the installed-assets viewer with no terrain sidecars, compare its actual Regus endpoint decision probes and direct bounded-route controls against version five, and verify region IDs, path selection, movement and fresh-window Save/Load against the retained replay. Compare the captured-graph preparation.",
+      "record": "research/runtime/greenhenge-installed-endpoint-lookup-accepted-20261212.json",
+      "sha256": "a33759118aaafd252a6f250cdd0ec8380f8fa45a07ff3aeebd0a6da7ea01f5b2",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/normal_viewer_opened",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/installed_startup_terrain",
+          "equals": true
+        },
+        {
+          "pointer": "/installed_endpoint_lookup",
+          "equals": true
+        },
+        {
+          "pointer": "/retained_lookup_control_matches",
+          "equals": true
+        },
+        {
+          "pointer": "/native_package_has_startup_sidecar",
+          "equals": false
+        },
+        {
+          "pointer": "/native_package_has_lookup_sidecar",
+          "equals": false
+        },
+        {
+          "pointer": "/startup_navigation_terrain",
+          "equals": {
+            "sha256": "86ed8807773e49749e6db3418172be632f647e0a907b23510a9579b94234310c",
+            "bytes": 1191040,
+            "cells": 147200,
+            "validity_records": 1680,
+            "original_capture_sha256": "1ba43a8c03109a593e7ed895cbadc1efa5f011df4461b110bd113252f38a9351"
+          }
+        },
+        {
+          "pointer": "/startup_graph",
+          "equals": {
+            "active_bytes": 177840,
+            "assembled_at_startup": true,
+            "connections": 3542,
+            "regions": 342,
+            "sha256": "b705daa090d3445b27850cedb1de78a8d264d37446263ae6ff611ea9a6870a97"
+          }
+        },
+        {
+          "pointer": "/captured_control_matches",
+          "equals": true
+        },
+        {
+          "pointer": "/terrain_sha256",
+          "equals": "d31a2ea3ca2c22c3456823740e3db23266d2279faeba8a04f4fe63dcf1beadfa"
+        },
+        {
+          "pointer": "/lookup_probe_comparison/counts",
+          "equals": {
+            "legality": 10,
+            "line": 3,
+            "bounded_route": 0
+          }
+        },
+        {
+          "pointer": "/lookup_probe_comparison/endpoints",
+          "equals": [
+            {
+              "point": [
+                13,
+                29,
+                7
+              ],
+              "region": 62
+            },
+            {
+              "point": [
+                23,
+                29,
+                6
+              ],
+              "region": 115
+            },
+            {
+              "point": [
+                23,
+                29,
+                6
+              ],
+              "region": 115
+            }
+          ]
+        },
+        {
+          "pointer": "/lookup_probe_comparison/bounded_route_controls",
+          "equals": [
+            {
+              "accepted": true,
+              "from": [
+                13,
+                29,
+                7
+              ],
+              "to": [
+                14,
+                29,
+                7
+              ]
+            },
+            {
+              "accepted": true,
+              "from": [
+                23,
+                29,
+                6
+              ],
+              "to": [
+                23,
+                30,
+                6
+              ]
+            },
+            {
+              "accepted": false,
+              "from": [
+                23,
+                29,
+                6
+              ],
+              "to": [
+                27,
+                27,
+                9
+              ]
+            },
+            {
+              "accepted": false,
+              "from": [
+                13,
+                29,
+                7
+              ],
+              "to": [
+                80,
+                29,
+                7
+              ]
+            }
+          ]
+        },
+        {
+          "pointer": "/xtest_pointer",
+          "equals": {
+            "requested": [
+              137,
+              181
+            ],
+            "observed": [
+              137,
+              181
+            ]
+          }
+        },
+        {
+          "pointer": "/arrival_tick",
+          "equals": 74
+        },
+        {
+          "pointer": "/arrival_cell",
+          "equals": [
+            23,
+            29,
+            6
+          ]
+        },
+        {
+          "pointer": "/save_tick",
+          "equals": 33
+        },
+        {
+          "pointer": "/reissued_moves",
+          "equals": 0
+        },
+        {
+          "pointer": "/completion_count",
+          "equals": 1
+        },
+        {
+          "pointer": "/identical_frames",
+          "equals": 42
+        },
+        {
+          "pointer": "/trigger/regional_path",
+          "equals": [
+            62,
+            89,
+            115
+          ]
+        },
+        {
+          "pointer": "/trigger/region_cost",
+          "equals": 172
+        },
+        {
+          "pointer": "/trigger/activation_tick",
+          "equals": 2
+        },
+        {
+          "pointer": "/trigger/moves",
+          "equals": 1
+        },
+        {
+          "pointer": "/delayed/arrival_tick",
+          "equals": 79
+        },
+        {
+          "pointer": "/invalid_save_rejected",
+          "equals": true
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -557270,6 +557605,21 @@
       "evidence": [
         "SCENE.installed-crocodile-order-readout-20261212",
         "SCENE.installed-crocodile-order-readout-latest-20261212"
+      ]
+    },
+    {
+      "id": "SCENE.greenhenge-installed-endpoint-lookup-regus",
+      "scope": "Open the installed-assets viewer with no terrain sidecars, compare its actual Regus endpoint decision probes and direct bounded-route controls against version five, and verify region IDs, path selection, movement and fresh-window Save/Load against the retained replay. Compare the captured-graph preparation.",
+      "level": "preview",
+      "behaviors": [
+        "AI.greenhenge-installed-endpoint-lookup"
+      ],
+      "tests": [
+        "tests/greenhenge-viewer-test.cpp",
+        "tools/test-greenhenge-viewer.py"
+      ],
+      "evidence": [
+        "SCENE.greenhenge-installed-endpoint-lookup-20261212"
       ]
     }
   ],

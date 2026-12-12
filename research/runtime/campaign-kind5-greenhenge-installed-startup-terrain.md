@@ -6,7 +6,8 @@ the navigation terrain for graph startup when it opens. This mode takes
 no `.startup` sidecar. Version-three captured-graph and version-four
 retained-terrain preparations are still readable. The movement crop and
 the full-map endpoint lookup input `.regional` still come from the
-retained replay terrain.
+retained replay terrain. The [version-six viewer](campaign-kind5-greenhenge-installed-endpoint-lookup.md)
+also uses installed startup terrain for endpoint lookup.
 
 ## Base terrain and authored power points
 
@@ -53,7 +54,8 @@ display.
 ## Reproduce
 
 From the main checkout with the stock No-CD assets and retained movement
-and lookup inputs available, prepare the viewer as follows.
+and lookup inputs available, run the following commands at commit
+`ee687c28f` to reproduce the version-five path.
 
 ```sh
 python3 -B tools/prepare-greenhenge-viewer.py --native-startup working/greenhenge/installed.frozen

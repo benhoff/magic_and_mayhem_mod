@@ -41611,3 +41611,20 @@ queued Attack and the pending and active phases of a direct Attack.
 The validation for `NR.native-encounter-order-readout` covers the installed
 view-zero two-Crocodile fixture. Original queue markers and additional
 command types remain open.
+
+## Installed endpoint lookup for Greenhenge, 2026-12-12
+
+`AI.greenhenge-installed-endpoint-lookup` binds the version-six planner
+preview to the same assembled navigation terrain used for graph startup.
+The old tick-2 lookup and the new startup lookup produce identical
+coordinates, order and outcomes for ten legality and three line probes,
+and resolve Regus and the destination to regions 62 and 115. Direct
+12-expansion route controls agree on two successes and two rejections.
+The event selected 62 → 89 → 115 at cost 172, dispatched once at tick 2
+and arrived once at tick 74. Tick-33 Save and cold Load match 42 frames.
+The captured-graph control matches the uninterrupted replay.
+
+The frozen movement and rendering crop remains required. Changing
+actor occupancy and the original regional lookup cache are outside the
+preview. This comparison validates the version-six viewer path.
+[Scope and comparison](campaign-kind5-greenhenge-installed-endpoint-lookup.md)

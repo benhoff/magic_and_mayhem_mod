@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Compare Save and fresh-window Load using the installed native Greenhenge viewer."""
 import argparse
+from collections import Counter
 from hashlib import sha256
 from importlib.util import module_from_spec, spec_from_file_location
 import json
@@ -70,9 +71,16 @@ def startup_navigation_projection(original):
                 validity_records=highest+1, original_capture_sha256=STARTUP_SHA256)
 
 
-def test(build, original, terrain, out, driver, captured_terrain=None, retained_terrain=None):
+def test(build, original, terrain, out, driver, captured_terrain=None, retained_terrain=None,
+         retained_lookup_terrain=None):
     version = terrain.with_name(terrain.name + '.planner').read_bytes().split(maxsplit=1)[0]
-    installed_startup = version == b'MNMREGUS5'
+    installed_lookup = version == b'MNMREGUS6'
+    installed_startup = installed_lookup or version == b'MNMREGUS5'
+    lookup_file = terrain.with_name(terrain.name + '.regional')
+    if installed_lookup:
+        require(retained_lookup_terrain is not None and not lookup_file.exists()
+                and not terrain.with_name(terrain.name + '.startup').exists(),
+                'Installed lookup proof needs a sidecar-free primary fixture and a retained lookup control')
     with local_evidence(ROOT, verify_archives=False):
         trace = read_bytes(TRACE)
         graph_bytes = read_bytes(GRAPH)
@@ -101,7 +109,7 @@ def test(build, original, terrain, out, driver, captured_terrain=None, retained_
         'assembled_at_startup': True, 'regions': 342, 'connections': 3542,
         'active_bytes': 177840, 'sha256': 'b705daa090d3445b27850cedb1de78a8d264d37446263ae6ff611ea9a6870a97',
     }
-    native_input = version in (b'MNMREGUS4', b'MNMREGUS5')
+    native_input = installed_startup or version == b'MNMREGUS4'
     # Each save arm exits before its corresponding loader opens a new window.
     saved = run('save')
     loaded = run('load', checkpoint, rejected)
@@ -119,6 +127,8 @@ def test(build, original, terrain, out, driver, captured_terrain=None, retained_
     if installed_startup:
         require(all(arm['installed_startup_terrain'] and arm['startup_terrain_sha256'] == expected_terrain['sha256']
                     for arm in arms), 'The viewer did not build the exact captured navigation terrain from assets')
+    require(all(arm['installed_endpoint_lookup'] == installed_lookup for arm in arms),
+            'A viewer process used the wrong endpoint terrain source')
     captured_control_matches = False
     retained_control_matches = False
     replay_fields = ('initial', 'outside', 'installation', 'pre_save_frames', 'frames',
@@ -140,11 +150,45 @@ def test(build, original, terrain, out, driver, captured_terrain=None, retained_
                 'Retained-startup terrain and installed terrain control arms diverged')
         retained_control_matches = True
 
+    lookup_comparison = None
+    if retained_lookup_terrain is not None:
+        retained_planner = retained_lookup_terrain.with_name(retained_lookup_terrain.name + '.planner')
+        retained_lookup = retained_lookup_terrain.with_name(retained_lookup_terrain.name + '.regional')
+        require(installed_lookup and retained_planner.read_bytes().split(maxsplit=1)[0] == b'MNMREGUS5'
+                and retained_lookup_terrain.read_bytes() == terrain.read_bytes(),
+                'The lookup control must use the version 5 input with the same frozen movement crop')
+        prior = run('control', prepared=retained_lookup_terrain)
+        require(prior['installed_startup_terrain'] and not prior['installed_endpoint_lookup']
+                and prior['startup_graph'] == expected_graph
+                and prior['startup_terrain_sha256'] == expected_terrain['sha256']
+                and all(prior[k] == control[k] for k in replay_fields),
+                'Installed and retained endpoint terrain changed the viewer replay')
+        actual = control['endpoint_lookup']
+        require(actual == prior['endpoint_lookup'] == saved['endpoint_lookup'] == delayed['endpoint_lookup'],
+                f'Installed and retained endpoint terrain changed planner probes: {actual} vs {prior["endpoint_lookup"]}')
+        endpoints = {(tuple(row['point']), row['region']) for row in actual['endpoints']}
+        require(endpoints == {((13, 29, 7), 62), ((23, 29, 6), 115)},
+                'The Greenhenge endpoints resolved to unexpected regions')
+        counts = Counter(probe['kind'] for probe in actual['probes'])
+        require(counts['legality'] and counts['line'], 'Missing live endpoint probes')
+        bounded_routes = control['bounded_route_controls']
+        require(bounded_routes == prior['bounded_route_controls']
+                and [probe['accepted'] for probe in bounded_routes] == [True, True, False, False],
+                f'Bounded-route control outcomes differ: {bounded_routes} vs {prior["bounded_route_controls"]}')
+        lookup_comparison = dict(
+            endpoints=actual['endpoints'], probes=actual['probes'],
+            counts={kind: counts[kind] for kind in ('legality', 'line', 'bounded_route')},
+            bounded_route_controls=bounded_routes,
+            retained_lookup_sha256=sha256(retained_lookup.read_bytes()).hexdigest(),
+            retained_planner_sha256=sha256(retained_planner.read_bytes()).hexdigest(),
+        )
+
     def tail(load):
         frames = load['frames']
         frames[0]['status'] = frames[0]['status'].removeprefix('Loaded · ')
         require(load['invalid_save_rejected'] and load['moves_issued'] == 0 and load['regional_cost'] == -1
-                and not load['regional_path'],
+                and not load['regional_path'] and not load['endpoint_lookup']['probes']
+                and not load['endpoint_lookup']['endpoints'],
                 'A fresh loader selected, issued a Move, or displaced its state after an invalid load')
         return frames
 
@@ -207,13 +251,16 @@ def test(build, original, terrain, out, driver, captured_terrain=None, retained_
                 startup_graph=control['startup_graph'], captured_control_matches=captured_control_matches,
                 installed_startup_terrain=installed_startup, startup_navigation_terrain=expected_terrain,
                 retained_terrain_control_matches=retained_control_matches,
+                installed_endpoint_lookup=installed_lookup,
+                retained_lookup_control_matches=lookup_comparison is not None,
+                lookup_probe_comparison=lookup_comparison,
                 startup_terrain_sha256=(sha256(terrain.with_name(terrain.name + '.startup').read_bytes()).hexdigest()
                                         if version == b'MNMREGUS4' else None),
                 original_graph=dict(path=GRAPH.relative_to(ROOT).as_posix(),
                                     sha256=sha256(graph_bytes).hexdigest(),
                                     start=graph['start'], target=graph['target'],
                                     allocated_nodes=graph['count']),
-                regional_terrain_sha256=sha256(terrain.with_name(terrain.name + '.regional').read_bytes()).hexdigest(),
+                regional_terrain_sha256=None if installed_lookup else sha256(lookup_file.read_bytes()).hexdigest(),
                 terrain_sha256=sha256(terrain.read_bytes()).hexdigest(),
                 planner_input_sha256=sha256(terrain.with_name(terrain.name + '.planner').read_bytes()).hexdigest(),
                 viewport=[768, 432], display=[1440, 1000], renderer=saved['renderer'], glxinfo=driver,
@@ -228,6 +275,7 @@ def main():
     parser.add_argument('--terrain', type=Path, required=True)
     parser.add_argument('--captured-terrain', type=Path)
     parser.add_argument('--retained-startup-terrain', type=Path)
+    parser.add_argument('--retained-lookup-terrain', type=Path)
     parser.add_argument('--xtest-check', type=Path, help='Requested and observed root pointer coordinates')
     parser.add_argument('--glxinfo', type=Path, required=True)
     parser.add_argument('--report', type=Path, required=True)
@@ -256,7 +304,8 @@ def main():
             report.update(test(args.build.resolve(), original, args.terrain.resolve(),
                                Path(scratch), args.glxinfo.read_text(),
                                args.captured_terrain.resolve() if args.captured_terrain else None,
-                               args.retained_startup_terrain.resolve() if args.retained_startup_terrain else None))
+                               args.retained_startup_terrain.resolve() if args.retained_startup_terrain else None,
+                               args.retained_lookup_terrain.resolve() if args.retained_lookup_terrain else None))
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         report['error'] = str(error)
         raise

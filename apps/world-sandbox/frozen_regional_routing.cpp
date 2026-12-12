@@ -258,6 +258,29 @@ model::RegionalServices bindFrozenRegionalLookup(const std::vector<std::byte>& b
     return lookupServices(services(terrain),movement);
 }
 
+model::RegionalServices bindOwnedRegionalLookup(Snapshot terrain,
+    const r::CreatureMovementParameters& movement) {
+    if (!terrain)
+        throw std::invalid_argument("Missing owned regional lookup terrain");
+    const auto d = terrain->dimensions;
+    if (d.x < 1 || d.x > 128 || d.y < 1 || d.y > 128 || d.z < 1 || d.z > 32 ||
+        terrain->boundary < 0 || terrain->boundary > d.z || terrain->window.side ||
+        terrain->plane_stride != d.x*d.y || terrain->cells.size() != unsigned(d.x*d.y*d.z) ||
+        terrain->rows.size() != unsigned(d.y) || terrain->layers.size() != unsigned(d.z))
+        throw std::invalid_argument("Invalid owned regional lookup terrain extent");
+    for (int y = 0; y < d.y; ++y)
+        if (terrain->rows[y] != y*d.x)
+            throw std::invalid_argument("Invalid owned regional lookup row offsets");
+    for (int z = 0; z < d.z; ++z)
+        if (terrain->layers[z] != z*d.x*d.y)
+            throw std::invalid_argument("Invalid owned regional lookup layer offsets");
+    for (const auto& c : terrain->cells)
+        if (((c.flags_0a & 3) && c.occupant_04 != 0xffff) ||
+            read<std::uint16_t>(c.unknown_00.data()) >= terrain->terrain.size())
+            throw std::invalid_argument("Invalid owned regional lookup cell");
+    return lookupServices(services(terrain), movement);
+}
+
 FrozenRegionalBinding bindFrozenRegionalRouting(const std::vector<std::byte>& bytes,
     const std::optional<game::AnimationBinding>& animation) {
     return {loadFrozenNavigationBytes(bytes,animation,true,true),

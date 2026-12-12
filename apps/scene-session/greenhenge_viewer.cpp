@@ -100,6 +100,20 @@ QVariantMap graphObservation(const sandbox::GreenhengeSession& session) {
             {"sha256", QString::fromLatin1(QCryptographicHash::hash(rows, QCryptographicHash::Sha256).toHex())}};
 }
 
+QVariantMap endpointObservation(const sandbox::GreenhengeRegionalPlan& plan) {
+    const auto point = [](reconstruction::combat::Cell p) { return QVariantList{p.x, p.y, p.z}; };
+    QVariantList endpoints, probes;
+    for (const auto& e : plan.endpoints)
+        endpoints.push_back(QVariantMap{{"point", point(e.point)}, {"region", e.region}});
+    for (const auto& p : plan.probes) {
+        const auto* kind = p.kind == sandbox::GreenhengeLookupKind::legality ? "legality" :
+            p.kind == sandbox::GreenhengeLookupKind::line ? "line" : "bounded_route";
+        probes.push_back(QVariantMap{{"kind", QString::fromLatin1(kind)}, {"from", point(p.from)},
+                                     {"to", point(p.to)}, {"accepted", p.accepted}});
+    }
+    return {{"endpoints", endpoints}, {"probes", probes}};
+}
+
 class GreenhengeScene {
     QString startupTerrainHash_;
     sandbox::GreenhengeSession location_;
@@ -254,6 +268,9 @@ class Viewer final : public QWidget {
         QVariantList path;
         for (int region : location.regionalPath())
             path.append(region);
+        if (property("campaignRegionalPath").toList() != path ||
+            !property("campaignEndpointLookupTrace").isValid())
+            setProperty("campaignEndpointLookupTrace", endpointObservation(location.regionalPlan()));
         setProperty("campaignRegionalPath", path);
         updateControls();
     }
@@ -297,6 +314,7 @@ public:
         setProperty("openGLRenderer", QString::fromStdString(scene_.driver().renderer));
         setProperty("campaignStartupGraph", graphObservation(scene_.location()));
         setProperty("campaignInstalledStartupTerrain", scene_.location().installedStartupTerrain());
+        setProperty("campaignInstalledEndpointLookup", scene_.location().installedEndpointLookup());
         setProperty("campaignStartupTerrainSha256", scene_.startupTerrainHash());
         auto* layout = new QVBoxLayout(this);
         auto* controls = new QHBoxLayout;

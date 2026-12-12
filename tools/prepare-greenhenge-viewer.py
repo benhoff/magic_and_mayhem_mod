@@ -134,7 +134,7 @@ def prepare(original_root, output, native_startup=False):
             realm = original_root / 'working/game-nocd/Realms/Celtic'
             if native_startup:
                 movement, placements = startup_input(original_root)
-                header = ('MNMREGUS5', STARTUP_CAPACITY, *planner_event(realm, goal, terrain, movement))
+                header = ('MNMREGUS6', STARTUP_CAPACITY, *planner_event(realm, goal, terrain, movement))
                 planner_text = '\n'.join(' '.join(map(str, row)) for row in (header, *placements)) + '\n'
             else:
                 graph = read_graph(read_bytes(RECORDS / CAPTURE[1]))
@@ -142,14 +142,16 @@ def prepare(original_root, output, native_startup=False):
                 planner_text = planner_input(realm, goal, graph, terrain)
         ttd = (realm / 'Plains/Terrain.ttd').read_bytes()
         frozen, _ = make_world(terrain, ttd, install, movement)
-        regional, _ = make_world(terrain, ttd, install, movement, lookup_terrain=True)
+        if not native_startup:
+            regional, _ = make_world(terrain, ttd, install, movement, lookup_terrain=True)
         if sha256(frozen).hexdigest() != FROZEN_SHA256:
             raise ValueError('Prepared terrain differs from the validated Greenhenge crop')
     finally:
         subprocess.run(verify, cwd=original_root, check=True)
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_bytes(frozen)
-    lookup.write_bytes(regional)
+    if not native_startup:
+        lookup.write_bytes(regional)
     planner.write_text(planner_text, encoding="ascii")
 
 

@@ -1,4 +1,5 @@
 #include "greenhenge_startup.hpp"
+#include "frozen_regional_routing.hpp"
 
 #include "../command-session/native_regional_graph.hpp"
 #include "../../assets/animation.hpp"
@@ -12,6 +13,7 @@
 #include "../../reconstruction/rendering/terrain_sections.hpp"
 
 #include <algorithm>
+#include <cstring>
 #include <stdexcept>
 
 namespace mnm::sandbox {
@@ -170,12 +172,40 @@ std::vector<std::byte> terrainProjection(const cs::Continuation& world,
     return projection;
 }
 
+std::shared_ptr<const r::RouteWorldSnapshot> lookupTerrain(const cs::Continuation& world,
+                                                            const cs::NativeCreatureProfile& profile) {
+    auto terrain = std::make_shared<r::RouteWorldSnapshot>();
+    const auto d = world.world.dimensions;
+    terrain->dimensions = {d.x, d.y, d.z};
+    terrain->plane_stride = d.x*d.y;
+    terrain->boundary = profile.boundary;
+    for (int y = 0; y < d.y; ++y)
+        terrain->rows.push_back(y*d.x);
+    for (int z = 0; z < d.z; ++z)
+        terrain->layers.push_back(z*terrain->plane_stride);
+    terrain->terrain = profile.terrain;
+    terrain->cells.reserve(world.native.cells.size());
+    for (const auto& cell : world.native.cells) {
+        r::OccupancyCell projected{};
+        // The route validity helpers read the kind as an in-memory word.
+        std::memcpy(projected.unknown_00.data(), &cell.kind, sizeof(cell.kind));
+        projected.occupant_04 = cell.occupant;
+        projected.unknown_06[2] = std::byte(std::uint8_t(cell.links));
+        projected.unknown_06[3] = std::byte(std::uint8_t(cell.links >> 8));
+        projected.flags_0a = std::uint8_t(cell.flags);
+        projected.unknown_0b = std::byte(std::uint8_t(cell.flags >> 8));
+        terrain->cells.push_back(projected);
+    }
+    return terrain;
+}
+
 } // namespace
 
-std::vector<m::NavigationRegion> buildGreenhengeStartupGraph(
+GreenhengeStartupGraph buildGreenhengeStartupGraph(
     const std::filesystem::path& installation, const std::vector<std::byte>& bytes,
     unsigned capacity, const std::array<GreenhengeSectionPlacement, 7>& placements,
-    const GreenhengeTerrainObserver& observeTerrain) {
+    const GreenhengeTerrainObserver& observeTerrain,
+    const std::optional<r::CreatureMovementParameters>& lookupMovement) {
     const auto store = unpack(a::AssetStore::create(installation), installation.string());
     std::array<a::NodAsset, 7> files;
     std::array<a::MapAsset, 7> maps;
@@ -228,7 +258,10 @@ std::vector<m::NavigationRegion> buildGreenhengeStartupGraph(
     auto graph = m::importRegionalSeed(seed, dimensions, capacity);
     m::NavigationMaintenance maintenance;
     m::finalizeRegionalGraph(graph, capacity, bounds, points, shapes, maintenance, services);
-    return graph;
+    m::RegionalServices lookup;
+    if (lookupMovement)
+        lookup = bindOwnedRegionalLookup(lookupTerrain(world, profile), *lookupMovement);
+    return {std::move(graph), std::move(lookup)};
 }
 
 } // namespace mnm::sandbox

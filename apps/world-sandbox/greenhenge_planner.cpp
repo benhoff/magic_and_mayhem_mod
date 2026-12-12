@@ -46,7 +46,8 @@ GreenhengePlannerInput readGreenhengePlanner(const std::filesystem::path& instal
     std::string version;
     int count = 0;
     in >> version;
-    const bool installedTerrain = version == "MNMREGUS5";
+    const bool installedLookup = version == "MNMREGUS6";
+    const bool installedTerrain = installedLookup || version == "MNMREGUS5";
     const bool startup = installedTerrain || version == "MNMREGUS4";
     require(startup || version == "MNMREGUS3", "Unsupported Greenhenge planner input. Run prepare-greenhenge-viewer.py");
     in >> count >> input.goal >> input.speed >> input.score
@@ -70,9 +71,13 @@ GreenhengePlannerInput readGreenhengePlanner(const std::filesystem::path& instal
             startupPath += ".startup";
             retained = readFrozenNavigationBytes(startupPath.string());
         }
-        input.regions = buildGreenhengeStartupGraph(installation, retained, unsigned(count), sections, observeTerrain);
+        auto graph = buildGreenhengeStartupGraph(installation, retained, unsigned(count), sections, observeTerrain,
+                                                 installedLookup ? std::optional{movement} : std::nullopt);
+        input.regions = std::move(graph.regions);
+        input.lookup = std::move(graph.lookup);
         input.assembledAtStartup = true;
         input.installedStartupTerrain = installedTerrain;
+        input.installedEndpointLookup = installedLookup;
     } else {
         input.regions.resize(unsigned(count));
         for (auto& region : input.regions) {
@@ -97,12 +102,14 @@ GreenhengePlannerInput readGreenhengePlanner(const std::filesystem::path& instal
     }
     in >> std::ws;
     require(in.eof(), "Unexpected trailing Greenhenge planner input");
-    auto lookupPath = terrain;
-    lookupPath += ".regional";
-    require(std::filesystem::exists(lookupPath),
-            "Missing Greenhenge lookup terrain. Run prepare-greenhenge-viewer.py");
-    input.lookup = bindFrozenRegionalLookup(readFrozenNavigationBytes(lookupPath.string()),
-                                            greenhengeDimensions, greenhengeBoundary, movement);
+    if (!installedLookup) {
+        auto lookupPath = terrain;
+        lookupPath += ".regional";
+        require(std::filesystem::exists(lookupPath),
+                "Missing Greenhenge lookup terrain. Run prepare-greenhenge-viewer.py");
+        input.lookup = bindFrozenRegionalLookup(readFrozenNavigationBytes(lookupPath.string()),
+                                                greenhengeDimensions, greenhengeBoundary, movement);
+    }
     return input;
 }
 
@@ -114,9 +121,21 @@ GreenhengeRegionalPlan installGreenhengeOrder(const GreenhengePlannerInput& inpu
                            const model::CampaignInteractionExecutionServices& execution,
                            int tick) {
     using Id = model::CampaignTaskId;
+    GreenhengeRegionalPlan plan;
+    const auto observe = [&](GreenhengeLookupKind kind, model::Cell from, model::Cell to, bool result) {
+        plan.probes.push_back({kind, from, to, result});
+        return result;
+    };
+    const model::RegionalServices lookup{
+        [&](auto p) { return observe(GreenhengeLookupKind::legality, p, p, input.lookup.legal(p)); },
+        [&](auto a, auto b) { return observe(GreenhengeLookupKind::line, a, b, input.lookup.line(a, b)); },
+        [&](auto a, auto b) { return observe(GreenhengeLookupKind::boundedRoute, a, b, input.lookup.boundedRoute(a, b)); },
+        input.lookup.danger};
     const auto regionAt = [&](model::Cell point) {
-        return model::lookupNavigationRegion(input.regions, point, input.query,
-            greenhengeDimensions, greenhengeBoundary, 0, 0, input.lookup);
+        const int region = model::lookupNavigationRegion(input.regions, point, input.query,
+            greenhengeDimensions, greenhengeBoundary, 0, 0, lookup);
+        plan.endpoints.push_back({point, region});
+        return region;
     };
     auto actor = observed;
     actor.region = regionAt(actor.position);
@@ -139,9 +158,8 @@ GreenhengeRegionalPlan installGreenhengeOrder(const GreenhengePlannerInput& inpu
         return goal == model::CampaignInteractionGoal::coordinate
                    ? std::optional<model::Cell>(input.goal) : std::nullopt;
     };
-    candidates.passable = [&](Id, model::Cell point) { return input.lookup.legal(point); };
+    candidates.passable = [&](Id, model::Cell point) { return lookup.legal(point); };
     candidates.regionAt = [&](Id, model::Cell point) { return regionAt(point); };
-    GreenhengeRegionalPlan plan;
     auto regions = input.regions;
     candidates.search = [&](Id id, int start, int target, int budget, bool reset,
                             model::RegionalSearchState& state) {
@@ -153,7 +171,7 @@ GreenhengeRegionalPlan installGreenhengeOrder(const GreenhengePlannerInput& inpu
             budget = std::min(budget, 2);
         std::array<int, 50> path{};
         const bool reached = model::searchNavigationRegions(
-            regions, start, target, input.query, greenhengeDimensions, path, budget, reset, state, input.lookup);
+            regions, start, target, input.query, greenhengeDimensions, path, budget, reset, state, lookup);
         const auto last = std::find(path.begin(), path.end(), -1);
         require(last != path.begin() && path[0] == start && (!reached || last[-1] == target),
                 "Greenhenge regional search returned an invalid path");
@@ -162,8 +180,10 @@ GreenhengeRegionalPlan installGreenhengeOrder(const GreenhengePlannerInput& inpu
         require(node != state.records.end(), "Greenhenge regional search returned no path cost");
         const auto pathCost = reconstruction::neighbor_movement(node->movement).accumulated_cost;
         std::vector<int> chain(path.begin(), last);
-        if (reached)
-            plan = {pathCost, chain};
+        if (reached) {
+            plan.cost = pathCost;
+            plan.path = chain;
+        }
         return model::CampaignCandidatePath{reached, budget, pathCost, 0, std::move(chain)};
     };
 
