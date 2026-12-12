@@ -173,8 +173,14 @@ SceneManifest decodeSceneManifest(const assets::Bytes &bytes,
                 "Static scene frame and ANI sequence conflict");
           layer.animation.fixedFrame = integer(l["frame"], 0, 65535);
         }
-        if (l.contains("kind"))
-          layer.kind = integer(l["kind"], 0, 2);
+        if (l.contains("kind")) {
+          layer.kind = integer(l["kind"], 0, 31);
+          if (layer.kind > 2 && (p.family != game::Family::missileEffect ||
+                                (layer.kind != 4 && layer.kind != 31)))
+            throw std::invalid_argument("Unsupported scene layer kind");
+          if (layer.kind == 4)
+            layer.composite.mode = render::CompositeMode::half;
+        }
         if (l.contains("priority"))
           layer.priority = integer(l["priority"], 0, 255);
         if (l.contains("lit"))

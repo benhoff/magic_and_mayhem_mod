@@ -994,6 +994,13 @@ Within-kind ordinals show ordering differences even when other draws shift
 the whole queue.
 See the [shadow witness contract](../../research/formats/live-scene-world-v1.md#mixed-scene-shadow-witness-version-6).
 
+The Forest profile's ordinary type-5 and type-19 effects use the current
+view-zero cell visit. SceneSession derives the anchor and wrap contribution
+from the camera, the effect's cell and fine position, and the displayed ANI
+offset. The profile selects ordinary kind 31 for type 5 and half-blended
+kind 4 for type 19. Eight retained Forest Worlds match all 14 rows in these
+two effect cohorts. See the [scoped replay](../../research/runtime/coverage-ledger.md#forest-effect-rows-from-the-world-snapshot-2026-12-11).
+
 The Forest baseline compares the original renderer in Wine with the native
 resident renderer and the same resident renderer with compact terrain and
 creature preparation enabled. The original-display Qt menu fixture accepts

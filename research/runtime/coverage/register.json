@@ -216915,6 +216915,57 @@
         "runtime/scene/canvas_producers.c",
         "tools/build-scene-observer.py"
       ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "apps/scene-session/README.md",
+        "research/runtime/coverage-ledger.md",
+        "research/runtime/native-world-cell-producer-20261020.md"
+      ],
+      "evidence": [
+        "LSW.forest-effect-membership-reviewed-20261211"
+      ],
+      "id": "NR.forest-cell-effect-projection",
+      "implementation": [
+        "apps/scene-session/live_world_player.cpp",
+        "apps/scene-session/profiles/forest-quick-battle.json",
+        "apps/scene-session/resource_manifest.cpp",
+        "apps/scene-session/session.cpp",
+        "apps/scene-session/source_snapshot.hpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "The profile supplies the observed printers, kind 4 for type 19 and kind 31 for type 5; live per-effect metadata and full visibility/chain admission are outside this replay.",
+        "The isolated check compares anchor, signed depth and kind. Live light, palette/source identity parity, pixels, mixed order and replacement remain pending."
+      ],
+      "scope": "Forest view-zero snapshot type-19 kind-4 and type-5 kind-31 display rows use the visited cell, fine-position residual, display offset, visit wrap priority and the configured half or normal blend. The replay checks fourteen original queue tuples by kind over eight retained mixed Worlds under two synthetic light fields.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "native_rendering",
+      "tests": [
+        "tests/live-scene-world-test.cpp"
+      ],
+      "title": "Type-5 and type-19 effect queue positions in the Forest snapshot",
+      "validation_dependencies": [
+        "apps/scene-session/CMakeLists.txt",
+        "apps/scene-session/live_world_player.hpp",
+        "apps/scene-session/live_world_source.cpp",
+        "apps/scene-session/live_world_source.hpp",
+        "apps/scene-session/session.hpp",
+        "assets/save_world.cpp",
+        "protocols/include/mnm/live_scene_world_v1.h",
+        "reconstruction/rendering/sprite_queue.cpp",
+        "reconstruction/rendering/terrain_traversal.cpp",
+        "reconstruction/rendering/world_cell_producer.hpp",
+        "renderer/scenes/scene_renderer.cpp"
+      ]
     }
   ],
   "builds": [
@@ -216926,14 +216977,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-48e076deecb715c88ec33094fec67bc79d4f98c545538807bba2f3d043641525.json",
-    "sha256": "48e076deecb715c88ec33094fec67bc79d4f98c545538807bba2f3d043641525"
+    "path": "research/runtime/coverage/evidence-dependencies-78cf4a066bb3d89f4642a5f3dee1a1cffe699da8373503246155045eebaf90ba.json",
+    "sha256": "78cf4a066bb3d89f4642a5f3dee1a1cffe699da8373503246155045eebaf90ba"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-34724bf3f493812b2b09a5f5c7c44b5c809514b17b72e18fdff2c58f1b7d5f85.json",
-    "sha256": "34724bf3f493812b2b09a5f5c7c44b5c809514b17b72e18fdff2c58f1b7d5f85"
+    "path": "research/runtime/coverage/source-index-9db83ac77fbf98e3b44dc9f297c436713ee1dcc6e4184fbe9af41e25a97d6cf1.json",
+    "sha256": "9db83ac77fbf98e3b44dc9f297c436713ee1dcc6e4184fbe9af41e25a97d6cf1"
   },
   "dispatch_tables": [
     {
@@ -516692,6 +516743,33 @@
       "scope": "One offline queue comparison on private Apple M1. Saved geometry plus retained same-World edits and entity state. Two synthetic light fields yield identical queue observations. No pixel comparison against the game.",
       "sha256": "f578c449ed326bb7304dc6ebf971e4dfe58e5fc8ace825c2237c729adcf14fd4",
       "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": false,
+          "pointer": "/original_game_executed"
+        },
+        {
+          "equals": 10,
+          "pointer": "/matching_kind4_rows"
+        },
+        {
+          "equals": 4,
+          "pointer": "/matching_kind31_effect_rows"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "LSW.forest-effect-membership-reviewed-20261211",
+      "kind": "native_integration",
+      "record": "research/runtime/forest-cell-effect-draws-reviewed-20261211.json",
+      "scope": "Forest view-zero snapshot type-19 kind-4 and type-5 kind-31 display rows use the visited cell, fine-position residual, display offset, visit wrap priority and the configured half or normal blend. The replay checks fourteen original queue tuples by kind over eight retained mixed Worlds under two synthetic light fields.",
+      "sha256": "adfb12135b8bcab412fbf37178448fd798786fec91f8d24650b46319c69d0594",
+      "sources_pointer": "/sources"
     }
   ],
   "evidence_applicability": [
@@ -551313,6 +551391,20 @@
       "id": "SCENE.forest-queue-membership-replay-20261211",
       "level": "headless",
       "scope": "Rebuild the candidate queue for a retained Forest World using decoded checkpoint geometry, captured terrain edits and entity snapshots with two synthetic light fields. Compare placement, depth and order against the retained queue. The live light plane and reference pixels are outside the replay.",
+      "tests": [
+        "tests/live-scene-world-test.cpp"
+      ]
+    },
+    {
+      "behaviors": [
+        "NR.forest-cell-effect-projection"
+      ],
+      "evidence": [
+        "LSW.forest-effect-membership-reviewed-20261211"
+      ],
+      "id": "SCENE.forest-effect-membership-20261211",
+      "level": "headless",
+      "scope": "Run the snapshot renderer and ground-picking controls on private Apple M1 OpenGL. Compare old and corrected effect rows against kind-4 and kind-31 tuples at Forest ticks 53\u201360 with synthetic light 0 and -64.",
       "tests": [
         "tests/live-scene-world-test.cpp"
       ]
