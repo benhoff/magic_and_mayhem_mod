@@ -1,5 +1,6 @@
 #include "../apps/scene-session/encounter_scene.hpp"
 #include "../apps/command-session/runtime.hpp"
+#include "../apps/native-encounter/encounter.hpp"
 #include "../renderer/sprites/sprite.hpp"
 #include <QGuiApplication>
 #include <QJsonArray>
@@ -136,7 +137,8 @@ int checkMove(const char *install, const char *checkpoint, const char *pendingPa
   require(ground && ground->column == 1 && ground->row == 4 && ground->layer == 3,
           "The ground pixel no longer picks its fixture tile");
   const game::Point destination{1, 4, 3};
-  require(encounter.requestMove(*selected, moveX, moveY) == destination,
+  const auto order = encounter.requestOrder(*selected, moveX, moveY);
+  require(order && std::get_if<game::Point>(&*order) && std::get<game::Point>(*order) == destination,
           "Ground click did not admit the expected native Move");
 
   const auto &pendingState = encounter.world().state();
@@ -181,12 +183,95 @@ int checkMove(const char *install, const char *checkpoint, const char *pendingPa
       .toJson(QJsonDocument::Compact).constData() << '\n';
   return 0;
 }
+int checkAttack(const char *install, const char *checkpoint, const char *pendingPath,
+                const char *hitPath) {
+  auto scene = EncounterScene::open(install, checkpoint);
+  const auto initial = inspect(scene);
+  require(scene.tick() == 0 && initial.picks.size() == 2,
+          "Attack test requires the initial two-Crocodile frame");
+  const SceneIdentity attacker{game::Family::creature, 0, 1};
+  const SceneIdentity target{game::Family::creature, 1, 1};
+  const auto &[actorX, actorY] = initial.picks.at(attacker);
+  const auto &[targetX, targetY] = initial.picks.at(target);
+  const auto selected = scene.pickActor(actorX, actorY);
+  require(selected == attacker, "Displayed attacker did not select its World handle");
+
+  const auto beforeBytes = game::encodeSnapshot(scene.world().state());
+  const auto before = command_session::decode(scene.world().state().systems);
+  auto staleTarget = target;
+  ++staleTarget.generation;
+  require(!scene.requestOrder(*selected, actorX, actorY) &&
+              !scene.requestAttack(*selected, staleTarget) &&
+              !scene.requestOrder(staleTarget, targetX, targetY) &&
+              game::encodeSnapshot(scene.world().state()) == beforeBytes,
+          "Self or stale handle accepted an order or fell through to Move");
+
+  const auto order = scene.requestOrder(*selected, targetX, targetY);
+  require(order && std::get_if<SceneIdentity>(&*order) && std::get<SceneIdentity>(*order) == target,
+          "Right-click did not acquire the displayed opponent");
+  const auto pending = command_session::decode(scene.world().state().systems);
+  const game::Handle targetHandle{target.slot, target.generation};
+  const game::Handle attackerHandle{attacker.slot, attacker.generation};
+  const auto *actor = scene.world().find(attackerHandle);
+  require(actor && actor->target == targetHandle && !before.world.creatures[0].ai.motion &&
+              before.world.creatures[0].ai.target == -1 &&
+              pending.world.creatures[0].ai.behavior == 3 &&
+              pending.world.creatures[0].ai.target == int(target.slot) &&
+              pending.world.creatures[1].ai.target == before.world.creatures[1].ai.target &&
+              pending.world.creatures[1].ai.behavior == before.world.creatures[1].ai.behavior,
+          "Pending Attack did not bind only the selected Crocodile to its opponent");
+  require(pending.native.tick == 0 && scene.world().state().tick == 0 &&
+              pending.world.creatures[0].finePosition == before.world.creatures[0].finePosition &&
+              scene.read().pixels == initial.pixels.pixels,
+          "Requesting an Attack advanced the paused scene");
+  require(scene.save(pendingPath).durable, "Pending Attack save was not durable");
+
+  unsigned pursuitTick = 0, hitTick = 0;
+  const auto initialHealth = pending.world.creatures[1].ai.health;
+  unsigned health = initialHealth;
+  auto hits = encounter::statistics(pending).hits;
+  while (scene.tick() < 192 && !hitTick) {
+    scene.step();
+    const auto c = command_session::decode(scene.world().state().systems);
+    const auto &from = c.world.creatures[0];
+    const auto &to = c.world.creatures[1];
+    const auto *worldActor = scene.world().find(attackerHandle);
+    if (!pursuitTick && worldActor && worldActor->target == targetHandle &&
+        from.ai.behavior == 3 && from.ai.motion &&
+        !(from.finePosition == before.world.creatures[0].finePosition))
+      pursuitTick = scene.tick();
+    const auto nextHits = encounter::statistics(c).hits;
+    if (to.ai.health < health && nextHits > hits && worldActor &&
+        worldActor->target == targetHandle && from.ai.action == 10)
+      hitTick = scene.tick();
+    health = to.ai.health;
+    hits = nextHits;
+  }
+  require(pursuitTick && hitTick > pursuitTick, "No target-bound pursuit followed by a hit");
+  const auto hit = inspect(scene);
+  require(hit.picks.count(attacker) && hit.picks.count(target) &&
+              hit.bodies.at(attacker) != initial.bodies.at(attacker) &&
+              hit.pixels.pixels != initial.pixels.pixels,
+          "Combat did not change the committed actor pose and rendered scene");
+  require(scene.save(hitPath).durable, "Attack hit save was not durable");
+  std::cout << QJsonDocument(QJsonObject{
+      {"attacker", QJsonArray{int(attacker.slot), int(attacker.generation)}},
+      {"target", QJsonArray{int(target.slot), int(target.generation)}},
+      {"actor_pixel", QJsonArray{actorX, actorY}}, {"target_pixel", QJsonArray{targetX, targetY}},
+      {"pending_tick", int(pending.native.tick)}, {"pursuit_tick", int(pursuitTick)},
+      {"hit_tick", int(hitTick)}, {"target_health", int(health)},
+      {"renderer", QString::fromStdString(scene.driver().renderer)}})
+      .toJson(QJsonDocument::Compact).constData() << '\n';
+  return 0;
+}
 } // namespace
 
 int main(int argc, char **argv) try {
   QGuiApplication app(argc, argv);
   if (argc == 6 && std::string_view(argv[1]) == "--move")
     return checkMove(argv[2], argv[3], argv[4], argv[5]);
+  if (argc == 6 && std::string_view(argv[1]) == "--attack")
+    return checkAttack(argv[2], argv[3], argv[4], argv[5]);
   if (argc != 5)
     throw std::invalid_argument(
         "encounter-scene-test INSTALL INITIAL_CHECKPOINT MOVED_CHECKPOINT SAVE_PATH");
@@ -274,6 +359,7 @@ int main(int argc, char **argv) try {
     const auto beforeMove = game::encodeSnapshot(successor.world().state());
     require(!successor.selectable(id) && successor.selectable(newId) &&
                 next.picks.count(newId) && !successor.requestMove(id, moveX, moveY) &&
+                !successor.requestAttack({game::Family::creature, 1, 1}, id) &&
                 game::encodeSnapshot(successor.world().state()) == beforeMove,
             "A recycled slot accepted a selection from its prior generation");
   }
@@ -290,9 +376,12 @@ int main(int argc, char **argv) try {
                     !encounter.pickActor(point[0], point[1]),
                 "An opaque dying actor remained selectable");
         const auto beforeMove = game::encodeSnapshot(encounter.world().state());
+        const SceneIdentity survivor{game::Family::creature, 1 - id.slot, 1};
         require(!encounter.requestMove(id, moveX, moveY) &&
+                    !encounter.requestAttack(survivor, id) &&
+                    !encounter.requestAttack(id, survivor) &&
                     game::encodeSnapshot(encounter.world().state()) == beforeMove,
-                "A dying Crocodile accepted a Move");
+                "A dying Crocodile accepted or became the target of an order");
         death = encounter.tick();
       }
     }

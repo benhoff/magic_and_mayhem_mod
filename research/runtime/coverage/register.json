@@ -217045,7 +217045,8 @@
       "evidence": [
         "SCENE.installed-crocodile-encounter-20261211",
         "SCENE.installed-crocodile-ground-move-20261211",
-        "SCENE.installed-crocodile-ground-move-combined-20261211"
+        "SCENE.installed-crocodile-ground-move-combined-20261211",
+        "SCENE.installed-crocodile-target-attack-20261212"
       ],
       "id": "NR.native-encounter-scene",
       "implementation": [
@@ -217146,7 +217147,8 @@
       ],
       "evidence": [
         "SCENE.installed-crocodile-ground-move-20261211",
-        "SCENE.installed-crocodile-ground-move-combined-20261211"
+        "SCENE.installed-crocodile-ground-move-combined-20261211",
+        "SCENE.installed-crocodile-target-attack-20261212"
       ],
       "id": "NR.native-encounter-ground-move",
       "implementation": [
@@ -217182,6 +217184,49 @@
         "reconstruction/rendering/ground_picking.cpp",
         "reconstruction/creature-ai/execution.cpp"
       ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "apps/scene-session/README.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "evidence": [
+        "SCENE.installed-crocodile-target-attack-20261212"
+      ],
+      "id": "NR.native-encounter-target-attack",
+      "implementation": [
+        "apps/scene-session/encounter_scene.cpp",
+        "apps/scene-session/encounter_scene.hpp",
+        "apps/scene-session/encounter_viewer.cpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "Original target cursor and attack-command equivalence remain unverified.",
+        "Other scene profiles and mixed-sprite overlap and lifetime cases remain outside this proof."
+      ],
+      "scope": "Paused displayed opponent click to the existing native Attack on the seed-17 12x12 Celtic Plains Crocodile encounter in view zero. Preserve native handle and target ownership through a pending save, Step, pursuit, first hit and exact cold replay. Compare at the hit tick against the untouched encounter. Self, stale and dying actors and targets refuse without a state change.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "native_rendering",
+      "tests": [
+        "tests/encounter-scene-test.cpp",
+        "tests/test-encounter-scene.py"
+      ],
+      "title": "Displayed native encounter opponent click to a persistent Attack",
+      "validation_dependencies": [
+        "apps/scene-session/session.cpp",
+        "apps/command-session/runtime.cpp",
+        "apps/native-encounter/combat.cpp",
+        "game/simulation/creature_rules_session.cpp",
+        "reconstruction/creature-ai/orders.cpp"
+      ]
     }
   ],
   "builds": [
@@ -217193,14 +217238,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-fe63bb642912d51cdcef6ed4b4f4152a69b54ea336db934a62c34348d2d489b1.json",
-    "sha256": "fe63bb642912d51cdcef6ed4b4f4152a69b54ea336db934a62c34348d2d489b1"
+    "path": "research/runtime/coverage/evidence-dependencies-136006f3cc524b95dbd8269adb081b5c8d8b00143c7e1aed8c4cab60e9a3c782.json",
+    "sha256": "136006f3cc524b95dbd8269adb081b5c8d8b00143c7e1aed8c4cab60e9a3c782"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-795c1251356bd547e2a209ae3d426a89449daa29083fb6c3fd6456792a8b9f69.json",
-    "sha256": "795c1251356bd547e2a209ae3d426a89449daa29083fb6c3fd6456792a8b9f69"
+    "path": "research/runtime/coverage/source-index-43c0ea2897e243b7df2779d5d90f1ec2042dd3b2bfe95c09f3f9da65464c48b7.json",
+    "sha256": "43c0ea2897e243b7df2779d5d90f1ec2042dd3b2bfe95c09f3f9da65464c48b7"
   },
   "dispatch_tables": [
     {
@@ -517648,6 +517693,45 @@
       ],
       "sources_pointer": "/sources",
       "claims_pointer": "/claims"
+    },
+    {
+      "id": "SCENE.installed-crocodile-target-attack-20261212",
+      "kind": "native_integration",
+      "scope": "Paused displayed opponent click to the existing native Attack on the seed-17 12x12 Celtic Plains Crocodile encounter in view zero. Preserve native handle and target ownership through a pending save, Step, pursuit, first hit and exact cold replay. Compare at the hit tick against the untouched encounter. Self, stale and dying actors and targets refuse without a state change.",
+      "record": "research/runtime/encounter-target-attack-20261212.json",
+      "sha256": "6f48bc0a7e61344d55dbbcd79dee1914685b8d92a872ceda0ced9fb07b1008d1",
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/scene/attack/cold_resume_identical"
+        },
+        {
+          "equals": 3,
+          "pointer": "/scene/attack/pursuit_tick"
+        },
+        {
+          "equals": 34,
+          "pointer": "/scene/attack/hit_tick"
+        },
+        {
+          "equals": 23,
+          "pointer": "/scene/attack/ordered/damage"
+        },
+        {
+          "equals": 9,
+          "pointer": "/scene/attack/control/damage"
+        },
+        {
+          "equals": false,
+          "pointer": "/original_game_executed"
+        }
+      ],
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims"
     }
   ],
   "evidence_applicability": [
@@ -552369,7 +552453,8 @@
       "evidence": [
         "SCENE.installed-crocodile-encounter-20261211",
         "SCENE.installed-crocodile-ground-move-20261211",
-        "SCENE.installed-crocodile-ground-move-combined-20261211"
+        "SCENE.installed-crocodile-ground-move-combined-20261211",
+        "SCENE.installed-crocodile-target-attack-20261212"
       ],
       "id": "SCENE.native-encounter-plains-seed17",
       "level": "headless",
@@ -552440,7 +552525,23 @@
       ],
       "evidence": [
         "SCENE.installed-crocodile-ground-move-20261211",
-        "SCENE.installed-crocodile-ground-move-combined-20261211"
+        "SCENE.installed-crocodile-ground-move-combined-20261211",
+        "SCENE.installed-crocodile-target-attack-20261212"
+      ]
+    },
+    {
+      "id": "SCENE.native-encounter-plains-attack-seed17",
+      "scope": "Paused displayed opponent click to the existing native Attack on the seed-17 12x12 Celtic Plains Crocodile encounter in view zero. Preserve native handle and target ownership through a pending save, Step, pursuit, first hit and exact cold replay. Compare at the hit tick against the untouched encounter. Self, stale and dying actors and targets refuse without a state change.",
+      "level": "headless",
+      "behaviors": [
+        "NR.native-encounter-target-attack"
+      ],
+      "tests": [
+        "tests/encounter-scene-test.cpp",
+        "tests/test-encounter-scene.py"
+      ],
+      "evidence": [
+        "SCENE.installed-crocodile-target-attack-20261212"
       ]
     }
   ],

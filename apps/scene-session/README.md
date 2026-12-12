@@ -1028,10 +1028,11 @@ python3 tests/test-encounter-scene.py working/encounter-scene working/game-clean
 The viewer opens paused at the checkpoint tick. Step commits one native tick.
 Play starts playback and Pause stops it. Arrow keys pan the camera. Click an
 opaque Crocodile pixel to select the creature. While paused, right-click
-ground to request a Move for that selection. The click resolves a legal stand
-for the Crocodile's footprint and records the native route request at the
-current tick. Step or Play advances it. Save pauses playback and writes the
-current simulation, including any pending route request, to a new checkpoint.
+ground to request a Move or an opposing Crocodile's visible sprite to Attack.
+A ground click resolves a legal stand for the selected Crocodile's footprint.
+An Attack validates both World handles and records the target at the current
+tick. Step or Play advances the order. Save pauses playback and writes the
+current simulation, including pending orders, to a new checkpoint.
 Opening that checkpoint restores the simulation at the default view-zero camera.
 
 The encounter path admits the sealed 12×12 Celtic Plains CPsec01 crop. It

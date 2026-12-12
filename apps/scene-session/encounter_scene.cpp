@@ -161,6 +161,39 @@ std::optional<game::Point> EncounterScene::requestMove(SceneIdentity identity,
   return destination;
 }
 
+bool EncounterScene::requestAttack(SceneIdentity attacker, SceneIdentity target) {
+  if (attacker == target || !selectable(attacker) || !selectable(target))
+    return false;
+  const auto state = command_session::decode(world().state().systems);
+  const auto &a = state.world.creatures.at(attacker.slot).ai;
+  const auto &b = state.world.creatures.at(target.slot).ai;
+  if (state.native.tick != tick_ || state.world.relation.at(a.owner).at(b.owner))
+    return false;
+
+  auto candidate = simulation_;
+  candidate.command({{attacker.slot, attacker.generation},
+                     game::CreatureOrderKind::attack, {},
+                     game::Handle{target.slot, target.generation}});
+  const auto accepted = command_session::decode(candidate.world().state().systems);
+  const auto &actor = accepted.world.creatures.at(attacker.slot).ai;
+  if (actor.target != int(target.slot) || (actor.behavior != 3 && actor.pending != 3))
+    return false;
+  simulation_ = std::move(candidate);
+  return true;
+}
+
+std::optional<EncounterOrderTarget>
+EncounterScene::requestOrder(SceneIdentity actor, int x, int y) {
+  if (const auto target = scene_->pickActor(frame_, x, y)) {
+    if (requestAttack(actor, *target))
+      return *target;
+    return {};
+  }
+  if (const auto destination = requestMove(actor, x, y))
+    return *destination;
+  return {};
+}
+
 std::optional<SceneIdentity> EncounterScene::pickActor(int x, int y) const {
   const auto identity = scene_->pickActor(frame_, x, y);
   return identity && selectable(*identity) ? identity : std::nullopt;

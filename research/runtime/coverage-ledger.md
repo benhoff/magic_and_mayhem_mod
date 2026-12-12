@@ -40940,3 +40940,25 @@ After combining with the Greenhenge campaign-save changes, the installed
 encounter regression and verified viewer clicks reproduced the Move, tick-39
 checkpoint and frame on Apple M1. The two runs retain separate build records.
 [Combined-tree verification](encounter-ground-move-combined-20261211.json).
+
+## Right-click Attack in the native Plains encounter
+
+In the paused seed-17 viewer, right-clicking a visible opposing Crocodile
+uses the displayed actor pick. Both handles are checked against the native
+World and living continuation. A refused actor click leaves state intact.
+A ground click still reaches Move through the same order entry point.
+
+Crocodile (slot 0, generation 1) acquired (slot 1, generation 1) at tick 0.
+The pending save retained the target. Pursuit under the explicit attack
+behavior began at tick 3. At tick 34 the ordered run had dealt 23 damage,
+leaving the target with 337 health. The untouched run at the same tick
+had dealt 9 damage and retained its autonomous behavior. A fresh headless
+resume and SceneSession process reproduced the ordered hit checkpoint,
+draws and Apple M1 pixels. Verified XTest clicks exercised selection,
+self refusal, Attack, Save and Step. The fixture also refused stale and
+dying actors and targets.
+
+`NR.native-encounter-target-attack` covers this native input path for the
+installed view-zero Plains crop. Original actor input equivalence and
+overlap cases beyond this replay remain open.
+[Installed Attack verification](encounter-target-attack-20261212.json).

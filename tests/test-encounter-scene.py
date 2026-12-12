@@ -84,6 +84,38 @@ def main():
                 "Cold resume of pending Move changed scene pixels or placements")
         move["pending_checkpoint_sha256"] = sha(pending_move)
         move["cold_resume_identical"] = True
+        pending_attack = root / "pending-attack.mnw"
+        hit_attack = root / "hit-attack.mnw"
+        attack = json.loads(run(build / "encounter-scene-test", "--attack", install,
+                                checkpoints[0], pending_attack, hit_attack))
+        require(attack["pending_tick"] == 0 and attack["attacker"] == [0, 1]
+                and attack["target"] == [1, 1]
+                and 0 < attack["pursuit_tick"] < attack["hit_tick"],
+                "Wrong saved Attack or no ordered pursuit")
+        cold_attack = root / "cold-attack.mnw"
+        hit = json.loads(run(encounter, "resume", pending_attack,
+                             str(attack["hit_tick"]), cold_attack))
+        attack["hit_checkpoint_sha256"] = sha(hit_attack)
+        require(sha(cold_attack) == attack["hit_checkpoint_sha256"]
+                and hit["actors"][attack["target"][0]]["health"] == attack["target_health"],
+                "Cold resume of pending Attack changed the hit state")
+        control = root / "untouched-attack-control.mnw"
+        control_result = json.loads(run(encounter, "resume", checkpoints[0],
+                                        str(attack["hit_tick"]), control))
+        require(hit["actors"][0]["behavior"] != control_result["actors"][0]["behavior"]
+                and attack["target_health"] < control_result["actors"][1]["health"],
+                "Ordered pursuit and hit did not differ from the untouched encounter")
+        attack["control"] = control_result
+        attack["ordered"] = hit
+        hit_image = root / "hit-attack.png"
+        cold_hit_image = root / "cold-attack.png"
+        live_hit_draws = json.loads(run(scene, "--encounter", install, hit_attack, hit_image))
+        cold_hit_draws = json.loads(run(scene, "--encounter", install, cold_attack, cold_hit_image))
+        attack["hit_frame_sha256"] = sha(hit_image)
+        require(sha(cold_hit_image) == attack["hit_frame_sha256"] and live_hit_draws == cold_hit_draws,
+                "Cold resume of pending Attack changed pixels or actor placement")
+        attack["pending_checkpoint_sha256"] = sha(pending_attack)
+        attack["cold_resume_identical"] = True
         print(json.dumps({
             "success": True,
             "controls": controls,
@@ -91,7 +123,8 @@ def main():
             "frame_sha256": hashes,
             "checkpoint_sha256": {tick: sha(path) for tick, path in checkpoints.items()},
             "cold_resume_identical": True,
-            "move": move
+            "move": move,
+            "attack": attack
         }, indent=2))
 
 

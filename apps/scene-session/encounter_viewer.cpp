@@ -83,20 +83,25 @@ public:
           showFrame();
         } else if (button == Qt::RightButton) {
           if (timer_.isActive()) {
-            status_->setText("Pause playback to issue a Move");
+            status_->setText("Pause playback to issue an order");
           } else if (!selection_) {
             status_->setText("Select a Crocodile first");
-          } else if (const auto target = encounter_.requestMove(*selection_, x, y)) {
-            status_->setText(QString("Move to (%1, %2, %3) requested")
-                                 .arg(target->x).arg(target->y).arg(target->z));
+          } else if (const auto order = encounter_.requestOrder(*selection_, x, y)) {
+            if (const auto *target = std::get_if<SceneIdentity>(&*order)) {
+              status_->setText(QString("Attack Crocodile %1 requested").arg(target->slot));
+            } else {
+              const auto point = std::get<mnm::game::Point>(*order);
+              status_->setText(QString("Move to (%1, %2, %3) requested")
+                                   .arg(point.x).arg(point.y).arg(point.z));
+            }
           } else {
-            status_->setText("Move unavailable here");
+            status_->setText("Order unavailable here");
           }
         }
       });
     });
     layout->addWidget(canvas_, 0, Qt::AlignLeft);
-    layout->addWidget(new QLabel("Arrow keys pan. Left-click selects. Right-click ground to Move while paused."));
+    layout->addWidget(new QLabel("Arrow keys pan. Left-click selects. While paused, right-click ground to Move or an opponent to Attack."));
     const auto advance = [this] {
       perform([&] {
         encounter_.step();

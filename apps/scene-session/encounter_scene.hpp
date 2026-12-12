@@ -3,8 +3,10 @@
 #include "session.hpp"
 #include "../../game/persistence/snapshot.hpp"
 #include "../../game/simulation/creature_rules_session.hpp"
+#include <variant>
 
 namespace mnm::scene {
+using EncounterOrderTarget = std::variant<game::Point, SceneIdentity>;
 // Installed two-Crocodile Celtic Plains checkpoint and its view-zero scene.
 // The native session owns the tick and continuation. The scene owns the camera.
 class EncounterScene {
@@ -31,6 +33,8 @@ public:
   // Install a native Move request from the displayed ground pixel. The
   // scheduler processes the route on a subsequent tick.
   std::optional<game::Point> requestMove(SceneIdentity, int x, int y);
+  bool requestAttack(SceneIdentity attacker, SceneIdentity target);
+  std::optional<EncounterOrderTarget> requestOrder(SceneIdentity, int x, int y);
   std::optional<SceneIdentity> pickActor(int x, int y) const;
 
   const game::World &world() const { return simulation_.world(); }
