@@ -15,14 +15,14 @@ using mnm::scene::EncounterScene;
 using mnm::scene::SceneIdentity;
 
 class Canvas final : public QLabel {
-  std::function<void(int, int)> pick_;
+  std::function<void(Qt::MouseButton, int, int)> click_;
   void mousePressEvent(QMouseEvent *event) override {
-    if (event->button() == Qt::LeftButton)
-      pick_(int(event->position().x()), int(event->position().y()));
+    click_(event->button(), int(event->position().x()), int(event->position().y()));
   }
 
 public:
-  explicit Canvas(std::function<void(int, int)> pick) : pick_(std::move(pick)) {}
+  explicit Canvas(std::function<void(Qt::MouseButton, int, int)> click)
+      : click_(std::move(click)) {}
 };
 
 class Viewer final : public QWidget {
@@ -76,14 +76,27 @@ public:
     controls->addWidget(play_);
     controls->addWidget(save);
     controls->addWidget(status_, 1);
-    canvas_ = new Canvas([this](int x, int y) {
+    canvas_ = new Canvas([this](Qt::MouseButton button, int x, int y) {
       perform([&] {
-        selection_ = encounter_.pickActor(x, y);
-        showFrame();
+        if (button == Qt::LeftButton) {
+          selection_ = encounter_.pickActor(x, y);
+          showFrame();
+        } else if (button == Qt::RightButton) {
+          if (timer_.isActive()) {
+            status_->setText("Pause playback to issue a Move");
+          } else if (!selection_) {
+            status_->setText("Select a Crocodile first");
+          } else if (const auto target = encounter_.requestMove(*selection_, x, y)) {
+            status_->setText(QString("Move to (%1, %2, %3) requested")
+                                 .arg(target->x).arg(target->y).arg(target->z));
+          } else {
+            status_->setText("Move unavailable here");
+          }
+        }
       });
     });
     layout->addWidget(canvas_, 0, Qt::AlignLeft);
-    layout->addWidget(new QLabel("Arrow keys pan. Click a Crocodile to select it."));
+    layout->addWidget(new QLabel("Arrow keys pan. Left-click selects. Right-click ground to Move while paused."));
     const auto advance = [this] {
       perform([&] {
         encounter_.step();

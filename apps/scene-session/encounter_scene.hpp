@@ -9,6 +9,7 @@ namespace mnm::scene {
 // The native session owns the tick and continuation. The scene owns the camera.
 class EncounterScene {
   NativeSceneSourceBindings bindings_;
+  std::shared_ptr<const command_session::NativeCreatureProfile> profile_;
   game::CreatureRuleSession simulation_;
   render::GlBlitter gl_;
   std::unique_ptr<SceneSession> scene_;
@@ -27,6 +28,9 @@ public:
   void pan(int horizontal, int vertical);
   game::CommitResult save(const std::filesystem::path &) const;
   bool selectable(SceneIdentity) const;
+  // Install a native Move request from the displayed ground pixel. The
+  // scheduler processes the route on a subsequent tick.
+  std::optional<game::Point> requestMove(SceneIdentity, int x, int y);
   std::optional<SceneIdentity> pickActor(int x, int y) const;
 
   const game::World &world() const { return simulation_.world(); }

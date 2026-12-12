@@ -40913,3 +40913,30 @@ or terrain binding. Campaign UI, original save import and other
 interaction modes remain open.
 
 [Scope and reproduction](campaign-kind5-regus-save.md)
+
+
+
+## Right-click Move in the native Plains encounter
+
+A paused right-click resolves the displayed SceneSession ground hit to a
+supported stand for the selected creature's footprint. The encounter rechecks
+its World slot, generation and health before admitting the native Move. The
+route request uses the existing continuation and survives Save at the current
+tick. The scheduler advances it when the session steps.
+
+On the seed-17 crop in view zero, pixel (284, 96) selected stand (1, 4, 3).
+Only Crocodile (slot 0, generation 1) received the Move at tick 0. The second
+Crocodile remained at (5, 1, 3) when the selected Crocodile arrived at tick 39.
+Verified private-display clicks exercised selection, Move, Save and Step. The
+tick-0 save preserved the pending route. Headless cold resume reproduced
+the live tick-39 checkpoint, draw placement and Apple M1 frame pixels.
+Background, dead and prior-generation selections left state unchanged.
+
+`NR.native-encounter-ground-move` records this native path for the one crop
+and species. Original cursor and route equivalence remain open.
+[Installed Move verification](encounter-ground-move-20261211.json).
+
+After combining with the Greenhenge campaign-save changes, the installed
+encounter regression and verified viewer clicks reproduced the Move, tick-39
+checkpoint and frame on Apple M1. The two runs retain separate build records.
+[Combined-tree verification](encounter-ground-move-combined-20261211.json).
