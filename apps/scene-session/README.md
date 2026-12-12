@@ -839,6 +839,30 @@ that viewport. Later HUD and UI commands run in their existing order.
 See the [wire and lifecycle contract](../../research/formats/live-scene-world-v1.md)
 for the currently admitted paths and validation limits.
 
+#### Forest viewport presentation pilot
+
+For the verified Celtic Forest save at 800×600, enable the full snapshot
+presentation path with the Forest manifest and independent World delivery.
+
+```sh
+MNM_LIVE_SCENE_MANIFEST="$PWD/apps/scene-session/profiles/forest-quick-battle.json" \
+MNM_LIVE_SCENE_FOREST_PRESENT=1 ./run-native.sh --world-delivery independent
+```
+
+The pilot publishes version 15, including the mixed-cell plan inputs and
+shadow clipping data. The native player checks the complete composed RGB565
+frame against the same World’s compatibility frame before selecting it for
+import. Each eligible check uses two GPU readbacks. An unavailable or refused
+snapshot, or any pixel difference, selects the compatibility frame for that
+World. The next World can retry with its own snapshot. The compatibility
+renderer supplies the reference frame. PE32 owns game-side picking. Later HUD
+commands use the World import and presentation order.
+
+`live_scene.forest_presentation` in the resident report records native,
+compatibility and resumed imports. `MNM_LIVE_SCENE_COMPARE_FRAMES` retains 1–32
+per-World import records. The frame check runs on every eligible World. Leave
+the shadow and the terrain and creature batch options off for this pilot.
+
 #### SceneSession terrain in the resident draw stream
 
 Set `MNM_LIVE_SCENE_TERRAIN_BATCH=shadow` with the manifest to compare an

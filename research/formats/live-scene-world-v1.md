@@ -327,6 +327,15 @@ ordinals. It carries the original primary consumer's clip layer from
 skips this clip step. The primary route here covers zero horizontal clip
 padding. Version 16 appends the same two queue witnesses as version 14.
 
+`MNM_LIVE_SCENE_FOREST_PRESENT=1` selects a version-15-sized mapping for the
+800×600 Forest viewport pilot. The publisher selects the same mode-5 fields
+and commits each accepted snapshot before traversal. The reader requires
+version 15 on this path. The ordinary World queue identity, transport
+acknowledgement and original raster work supply the per-World compatibility
+frame. The host checks the composed frame in RGB565 before using it for World
+import. Missing publications, unsupported inputs and pixel mismatches use
+the compatibility frame for that import.
+
 For kind 1, the native producer computes the signed low word of
 `fineZ - 16 * clipLayer`. The consumer combines it with the shadow
 anchor Y and the resolved SPR height minus origin Y. An edge strictly

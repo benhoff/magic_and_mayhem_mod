@@ -14,7 +14,7 @@ struct NativeFrameSourceTiming {
 // are protected by the worker mutex. No wire clocks, host pointers or pixels.
 class NativeFrameTrace {
 public:
-    static constexpr std::size_t TurnLimit=16384,GuiLimit=8192,HitchLimit=8,HitchTurnLimit=2048,HitchGuiLimit=512,GuiActivityCount=13;
+    static constexpr std::size_t TurnLimit=16384,GuiLimit=8192,OpeningSwapLimit=64,HitchLimit=8,HitchTurnLimit=2048,HitchGuiLimit=512,GuiActivityCount=13;
     struct Turn {
         std::uint64_t turn=0,sourceBefore=0,sourceAfter=0,framesBefore=0,framesAfter=0,commands=0,presents=0,imports=0,exportSerial=0;
         std::int64_t begin=0,worldEnd=0,commandEnd=0,extraEnd=0,exportEnd=0,statusEnd=0,waitEnd=0,deadline=0,published=0;
@@ -71,6 +71,8 @@ public:
         if(g.kind==3&&paintBegin_){paintTiming_.add(double(g.time-paintBegin_)/1000.);paintBegin_=0;}
         if(g.kind==8)composeBegin_=g.time;
         if(g.kind==1&&composeBegin_){composeTiming_.add(double(g.time-composeBegin_)/1000.);composeBegin_=0;}
+        if(g.kind==1 && g.generation && g.draw && !g.paused && openingSwaps_.size()<OpeningSwapLimit &&
+           (openingSwaps_.empty() || openingSwaps_.back().generation!=g.generation))openingSwaps_.push_back(g);
         if(g.kind==6)heartbeatTiming_.add(double(g.duration)/1000.);
         gui_[guiCount_%GuiLimit]=g;++guiCount_;if(hitches_)recordHitchGui(g);
     }}
@@ -81,9 +83,10 @@ public:
         for(std::uint64_t i=savedTurns_-count;i<savedTurns_;++i){const auto& t=turns_[i%TurnLimit];rows.append(turnRow(t));}
 
         QJsonArray gui;const auto n=std::min(guiCount_,std::uint64_t(GuiLimit));for(std::uint64_t i=guiCount_-n;i<guiCount_;++i){const auto& g=gui_[i%GuiLimit];gui.append(guiRow(g));}
+        QJsonArray openingSwaps;for(const auto& g:openingSwaps_)openingSwaps.append(guiRow(g));
         return QJsonObject{{"enabled",true},{"schema",4},{"gui_delivery",guiDeliveryReport()},{"host_origin_us",QString::number(origin_)},{"hitch_capture",hitchReport()},{"turn_limit",int(TurnLimit)},{"gui_limit",int(GuiLimit)},{"all_turns",QString::number(allTurns_)},{"saved_turns",QString::number(savedTurns_)},{"overwritten_turns",QString::number(savedTurns_-count)},{"all_gui_events",QString::number(allGuiEvents_)},{"sampled_out_gui_events",QString::number(sampledGuiEvents_)},{"gui_events",QString::number(guiCount_)},{"overwritten_gui_events",QString::number(guiCount_-n)},{"timings",summary(timings_)},{"visible_timings",summary(activeTimings_)},{"visible_owner_seconds",double(activeUs_)/1000000.},{"visible_native_world_frames",QString::number(activeFrames_)},{"visible_native_world_fps",activeUs_?double(activeFrames_)*1000000./activeUs_:0.},
             {"columns",QJsonArray{"turn","begin_us","world_end_us","commands_end_us","extra_end_us","export_end_us","status_end_us","wait_end_us","deadline_us","source_before","source_after","frames_before","frames_after","commands","presents","imports","export_serial","reason","draw_allowed","paused","pending_after","source_queue_ms","source_ready_ms","source_decode_ms","source_handoff_ms","native_producer_ms","native_prepare_ms","native_submit_ms","original_tick","original_capture_ms","original_ack_wait_ms","original_return_ms","published_us","source_accepted","source_returned","source_outstanding","source_ready","gpu_submitted","gpu_produced","gpu_taken","gpu_outstanding","ui_generation","prepared_generation","sealed_source_generation","ui_sealed","world_output","export_blocked"}},
-            {"rows",rows},{"gui_columns",QJsonArray{"kind","serial","generation","time_us","draw_allowed","paused","activity","duration_us"}},{"gui_rows",gui},
+            {"rows",rows},{"gui_columns",QJsonArray{"kind","serial","generation","time_us","draw_allowed","paused","activity","duration_us"}},{"gui_rows",gui},{"opening_world_swaps",openingSwaps},
             {"scope","Opt-in bounded native host timeline. GUI kind0 is frame pickup,1 is Qt frameSwapped tagged by completed paint,2/3 are GPU widget paint begin/end; swaps are not physical scanout or distinct simulation updates. Steady-clock microseconds are relative to the exported native host origin; campaign host_us fields use this same clock. Optional bounded hitch windows preserve all owner polls around warm active paint gaps. Original clocks remain separate. Original uint32 millisecond durations are separate, coarse and wrap-subtracted; no cross-clock timestamp subtraction or original CPU attribution. CPU wall spans include driver waits. Source ready includes decode/ACK/return verification; queue delay begins only after verification. Tail samples may overwrite; aggregate timings include all turns. Full functional and60FPS validation remain separate."}};
     }
 private:
@@ -151,7 +154,7 @@ private:
     bool lastDraw_=false,lastPaused_=false;
     bool enabled_;std::int64_t origin_,previousEnd_=0,lastSaved_=0,activeUs_=0;
     std::uint64_t allTurns_=0,savedTurns_=0,guiCount_=0,activeFrames_=0;
-    std::vector<Turn> turns_;std::vector<Gui> gui_;
+    std::vector<Turn> turns_;std::vector<Gui> gui_,openingSwaps_;
     std::array<RenderStageTiming,7> timings_{},activeTimings_{};
     std::array<RenderStageTiming,GuiActivityCount> activityTimings_{};
     std::array<std::int64_t,GuiActivityCount> activityBegin_{};

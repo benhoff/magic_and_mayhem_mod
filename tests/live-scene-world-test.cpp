@@ -758,6 +758,20 @@ int main(int argc,char** argv) try {
         require(clipped.shadowClipLayer==0 && clipped.reference->rows[0][0]==675 &&
                 clipped.reference->presort->at(0)[0]==0xdead,
                 "Shadow clip source did not preserve the queue witness boundaries");
+        auto presentation=clipPacket;
+        presentation.resize(particleWitness+8);
+        word(presentation,8,MNM_LSW_SHADOW_CLIP_VERSION);
+        word(presentation,MNM_LSW_BYTES_AT,presentation.size());
+        const auto decodePresentation=[&] {
+            return scene::decodeLiveSceneWorld(presentation,9,3,cache,std::vector<std::int8_t>(2048,-42));
+        };
+        const auto snapshot=decodePresentation();
+        require(snapshot.mixedCellOrder && snapshot.shadowClipLayer==0 && !snapshot.reference &&
+                snapshot.creatureCells && snapshot.particles && snapshot.entities[1].effectCellOrder==0,
+                "Forest presentation snapshot depends on a queue witness");
+        presentation.push_back(0);
+        word(presentation,MNM_LSW_BYTES_AT,presentation.size());
+        rejected([&]{decodePresentation();});
         const auto checkClip=[&](scene::LiveSceneWorldInput input,bool shouldClip) {
             input.world=++ordered.world;
             particlePlayer.compare(input,reference,[&](const auto& plan,const auto& resources,const auto&) {
@@ -951,8 +965,9 @@ int main(int argc,char** argv) try {
                 "View-zero effect drew without a visit to its owning cell");
     }
     scene::LiveSceneWorldPlayer player(gl,store(root),manifest);
-    auto pixels=[&](const scene::LiveSceneWorldInput& source,scene::LiveSceneComparison* sample=nullptr) {
-        gl.importGpu565(capture,player.draw(source,legacy,sample));
+    auto pixels=[&](const scene::LiveSceneWorldInput& source,scene::LiveSceneComparison* sample=nullptr,
+                    bool compareComposition=false) {
+        gl.importGpu565(capture,player.draw(source,legacy,sample,compareComposition));
         return gl.read(capture).pixels;
     };
     const auto checkEntityRefusal=[&](scene::LiveSceneWorldInput candidate,
@@ -1001,7 +1016,11 @@ int main(int argc,char** argv) try {
     require(first.back()==0x001f && std::count(first.begin(),first.end(),0xf800)>0,
             "Scene viewport crop lost original outside pixels or live body");
     input.world=4;
-    require(pixels(input)==first,"Paused redraw advanced a presentation clock");
+    scene::LiveSceneComparison composition;
+    require(pixels(input,&composition,true)==first,"Paused redraw advanced a presentation clock");
+    require(composition.pixels==sample.pixels && composition.different==sample.different &&
+            composition.outsidePixels==384*240-256*192 && !composition.differentOutside && !composition.queue,
+            "Comparison of the actual viewport composite lost HUD pixels or required a queue witness");
     input.world=5;
     ++input.camera.column;
     const auto panned=pixels(input);

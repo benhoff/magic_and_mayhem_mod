@@ -218582,6 +218582,64 @@
         "renderer/scenes/scene_renderer.cpp",
         "runtime/terrain-handoff/world_terrain_assets.h"
       ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/coverage-ledger.md",
+        "research/formats/live-scene-world-v1.md",
+        "apps/scene-session/README.md"
+      ],
+      "evidence": [
+        "LSW.forest-native-presentation-20261212"
+      ],
+      "id": "NR.forest-native-viewport-presentation",
+      "implementation": [
+        "apps/qt-shell/resident_live_scene.cpp",
+        "apps/qt-shell/resident_live_scene.hpp",
+        "apps/qt-shell/resident_world_session.cpp",
+        "apps/scene-session/live_world_player.cpp",
+        "apps/scene-session/live_world_player.hpp",
+        "apps/scene-session/live_world_source.cpp",
+        "protocols/include/mnm/live_scene_world_v1.h",
+        "runtime/scene/live_scene_world.h",
+        "runtime/terrain-handoff/observer.c"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "Reuses the No-CD pre-traversal capture, view-zero queue and World owner from NR.live-scene-world-v1 and RS.world-raster-batch-return.",
+        "Original compatibility raster work supplies the same-World RGB565 reference. The pilot uses two readbacks per eligible World and does not claim a cadence or performance result.",
+        "Evidence covers the verified Celtic Forest save and exact presentation checks. Other maps, unsupported visuals and original raster bypass need separate execution proof."
+      ],
+      "scope": "Opt-in 800\u00d7600 Celtic Forest presentation from a complete version-15 snapshot. Choose the native viewport for the verified World import only when its composed RGB565 frame matches the compatibility frame. Validate version-15 transport, import and Qt swaps, fallback and recovery, original input, save/load and normal quit.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "live_observation",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "native_rendering",
+      "tests": [
+        "tests/live-scene-world-test.cpp",
+        "tools/campaign-order-input.py"
+      ],
+      "title": "Forest version-15 snapshot viewport presentation",
+      "validation_dependencies": [
+        "apps/qt-shell/campaign_storage_test.cpp",
+        "apps/qt-shell/native_frame_trace.hpp",
+        "apps/qt-shell/native_render_worker.cpp",
+        "apps/qt-shell/live_command_renderer.cpp",
+        "apps/scene-session/session.cpp",
+        "apps/scene-session/profiles/forest-quick-battle.json",
+        "compat/legacy/world_snapshot_queue.cpp",
+        "renderer/command_consumer.cpp",
+        "runtime/terrain-handoff/live_scene_world.h",
+        "tools/menu-game-runner.py",
+        "tools/run-native-game.py",
+        "tools/original-manifest.sh"
+      ]
     }
   ],
   "builds": [
@@ -218593,14 +218651,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-c62a2481c26f98007b39c8d93e299ff63c98e3c65a12bc35dd894dcdd670f894.json",
-    "sha256": "c62a2481c26f98007b39c8d93e299ff63c98e3c65a12bc35dd894dcdd670f894"
+    "path": "research/runtime/coverage/evidence-dependencies-0164eab0caea367fca4e4887ef7032519925f4b0d7a328f151b5ae5bc720f3de.json",
+    "sha256": "0164eab0caea367fca4e4887ef7032519925f4b0d7a328f151b5ae5bc720f3de"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-f6e7a63a27b87ac97801c93cee2aafde47696e3b60b1c69c054cf94f7e32832e.json",
-    "sha256": "f6e7a63a27b87ac97801c93cee2aafde47696e3b60b1c69c054cf94f7e32832e"
+    "path": "research/runtime/coverage/source-index-ffbed6441d959c9799867107a97ac96909ade0eaf5d4fca7e0a7305e3b3f719f.json",
+    "sha256": "ffbed6441d959c9799867107a97ac96909ade0eaf5d4fca7e0a7305e3b3f719f"
   },
   "dispatch_tables": [
     {
@@ -520878,6 +520936,61 @@
       "scope": "Fresh retained Forest replay and focused test on the final integration tree. The earlier original-game shadow result has identical Forest source and test inputs.",
       "sha256": "aeeb5e0f8ed0c6846be936ac09fad05c60bbf44431665fb81771b6a5962991bf",
       "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_game_executed"
+        },
+        {
+          "equals": 11,
+          "pointer": "/native_imports"
+        },
+        {
+          "equals": 199,
+          "pointer": "/compatibility_imports"
+        },
+        {
+          "equals": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            11,
+            12,
+            13
+          ],
+          "pointer": "/native_swap_worlds"
+        },
+        {
+          "equals": true,
+          "pointer": "/reload_kept_compatibility"
+        },
+        {
+          "equals": true,
+          "pointer": "/ground_probe/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/normal_quit_retired"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "LSW.forest-native-presentation-20261212",
+      "kind": "live_observation",
+      "record": "research/runtime/forest-native-presentation-20261212.json",
+      "scope": "Apple M1 private Xwayland Forest version-15 viewport import with Qt frame-swap observations, normal original input and save/load, fallback recovery and normal quit.",
+      "sha256": "b012977aeb0241311fa9e9b5e0bf1f75ff6b285d5beea0dde46ec0b18dc8cbf7",
+      "sources_pointer": "/sources"
     }
   ],
   "evidence_applicability": [
@@ -556084,6 +556197,21 @@
       "scope": "Retained Forest World 9 Apple M1 A/B with the original pre-return queue. Isolate the 16-table effect setting and underwater terrain palette against the original raster sequence and verify queue rows at ticks 53\u201360.",
       "tests": [
         "tests/live-scene-world-test.cpp"
+      ]
+    },
+    {
+      "behaviors": [
+        "NR.forest-native-viewport-presentation"
+      ],
+      "evidence": [
+        "LSW.forest-native-presentation-20261212"
+      ],
+      "id": "SCENE.forest-native-viewport-presentation-20261212",
+      "level": "live_observation",
+      "scope": "Apple M1 private Xwayland Forest version-15 viewport import with Qt frame-swap observations, normal original input and save/load, fallback recovery and normal quit.",
+      "tests": [
+        "tests/live-scene-world-test.cpp",
+        "tools/campaign-order-input.py"
       ]
     }
   ],

@@ -22,10 +22,14 @@ static void live_scene_open(char* name,u32 length,u32 capacity) {
     }
     const int cell_creatures=GetEnvironmentVariableA(MNM_LSW_CELL_CREATURES,setting,sizeof setting)==1 &&
         (setting[0]>='1' && setting[0]<='5') && live_scene_shadow_remaining;
-    const u32 extent=cell_creatures && setting[0]=='5'?MNM_LSW_SHADOW_CLIP_WITNESS_BYTES:
-        cell_creatures && setting[0]=='4'?MNM_LSW_MIXED_SHADOW_BYTES:
-        cell_creatures && setting[0]=='3'?MNM_LSW_PARTICLE_SHADOW_BYTES:
-        cell_creatures && setting[0]=='2'?MNM_LSW_OWNER_ICON_SHADOW_BYTES:
+    const char cell_mode=cell_creatures?setting[0]:0;
+    const int forest_present=!live_scene_shadow_remaining &&
+        GetEnvironmentVariableA(MNM_LSW_FOREST_PRESENT,setting,sizeof setting)==1 && setting[0]=='1';
+    const u32 extent=forest_present?MNM_LSW_SHADOW_CLIP_BYTES:
+        cell_mode=='5'?MNM_LSW_SHADOW_CLIP_WITNESS_BYTES:
+        cell_mode=='4'?MNM_LSW_MIXED_SHADOW_BYTES:
+        cell_mode=='3'?MNM_LSW_PARTICLE_SHADOW_BYTES:
+        cell_mode=='2'?MNM_LSW_OWNER_ICON_SHADOW_BYTES:
         cell_creatures?MNM_LSW_CELL_CREATURE_SHADOW_BYTES:
         live_scene_shadow_remaining?MNM_LSW_SHADOW_BYTES:MNM_LSW_BYTES;
     if (sizeof(MNM_LSW_SUFFIX)>capacity-length) return;

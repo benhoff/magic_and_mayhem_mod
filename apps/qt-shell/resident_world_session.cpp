@@ -85,6 +85,8 @@ ResidentWorldSession::ResidentWorldSession(NativeRenderTarget target,const QStri
         throw std::invalid_argument("Live scene creature batch requires compact terrain mode 1");
     if(liveSceneTerrainBatch_ && manifest.isEmpty())
         throw std::invalid_argument("Live scene terrain batch requires a SceneSession manifest");
+    if(ResidentLiveScene::forestPresentationEnabled() && manifest.isEmpty())
+        throw std::invalid_argument("Forest SceneSession presentation requires the Forest scene manifest");
     if(!manifest.isEmpty()){
         if(!independent_ || asynchronous_)
             throw std::invalid_argument("Live SceneSession requires synchronous owned World production");
@@ -439,6 +441,7 @@ mnm::render::GpuFrame ResidentWorldSession::import(std::uint64_t generation,std:
     if(independent_){
         if(!ready(generation,nonce))throw std::runtime_error("Owned World command/import identity");
         auto frame=ownedFrame_;snapshotQueue_->imported(generation);++imports_;ownedPending_.reset();
+        if(liveScene_)liveScene_->viewportImported(generation);
         if(liveSceneTerrainBatch_ && frameTrace_)liveScene_->terrainImported(generation);
         if(displayWhilePending_){
             displayedFrame_=frame;

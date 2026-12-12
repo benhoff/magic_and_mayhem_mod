@@ -422,10 +422,10 @@ LiveSceneWorldInput decodeLiveSceneWorld(const assets::Bytes& bytes,std::uint64_
 class LiveSceneWorldSource::Impl {
 public:
     Impl(const std::string& path,std::uint64_t session,bool shadow,bool cellCreatures,bool ownerIcons,bool particles,bool mixed,bool shadowClip)
-        :session(session), witness(shadowClip?MNM_LSW_SHADOW_CLIP_WITNESS_VERSION:
-            mixed?MNM_LSW_MIXED_SHADOW_VERSION:0),
-        extent(shadowClip?MNM_LSW_SHADOW_CLIP_WITNESS_BYTES:
-            mixed?MNM_LSW_MIXED_SHADOW_BYTES:
+        :session(session), requiredVersion(shadowClip?(shadow?MNM_LSW_SHADOW_CLIP_WITNESS_VERSION:MNM_LSW_SHADOW_CLIP_VERSION):
+            mixed?(shadow?MNM_LSW_MIXED_SHADOW_VERSION:MNM_LSW_MIXED_VERSION):0),
+        extent(shadowClip?(shadow?MNM_LSW_SHADOW_CLIP_WITNESS_BYTES:MNM_LSW_SHADOW_CLIP_BYTES):
+            mixed?(shadow?MNM_LSW_MIXED_SHADOW_BYTES:MNM_LSW_MIXED_BYTES):
             particles?(shadow?MNM_LSW_PARTICLE_SHADOW_BYTES:MNM_LSW_PARTICLE_BYTES):
             ownerIcons?(shadow?MNM_LSW_OWNER_ICON_SHADOW_BYTES:MNM_LSW_OWNER_ICON_BYTES):
             cellCreatures?(shadow?MNM_LSW_CELL_CREATURE_SHADOW_BYTES:MNM_LSW_CELL_CREATURE_BYTES):
@@ -439,7 +439,7 @@ public:
         put(p+MNM_LSW_SESSION+4,Word(session>>32));
     }
     std::uint64_t session;
-    Word witness;
+    Word requiredVersion;
     std::size_t extent;
     Mapping channel;
     std::filesystem::path root;
@@ -468,8 +468,8 @@ std::shared_ptr<const LiveSceneWorldInput> LiveSceneWorldSource::capture(std::ui
         __atomic_thread_fence(__ATOMIC_ACQ_REL);
         require(__atomic_load_n(serial,__ATOMIC_ACQUIRE)==commit,"Live scene publication changed");
         header(packet,state.session,world);
-        require(!state.witness || word(packet.data()+8)==state.witness,
-                "Live scene mixed queue witness unavailable");
+        require(!state.requiredVersion || word(packet.data()+8)==state.requiredVersion,
+                "Live scene mixed publication version unavailable");
         if (!state.ring) {
             state.ring=std::make_unique<Mapping>(state.root/"terrain-handoff"/"channel.bin",MNM_THR_BYTES);
             state.publishedRing.store(state.ring->data(),std::memory_order_release);

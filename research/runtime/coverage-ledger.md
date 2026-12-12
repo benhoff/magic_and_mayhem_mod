@@ -41523,3 +41523,25 @@ descriptors and 480,000 tick-60 pixels matched. The source and test inputs
 from the fresh live shadow run are byte-identical in the final candidate.
 
 [Final integration checks](forest-raster-parity-final-20261212.json)
+
+### Opt-in Forest viewport presentation (2026-12-12)
+
+`MNM_LIVE_SCENE_FOREST_PRESENT=1` selects the full version-15 World snapshot
+for the 800×600 Celtic Forest pilot. SceneSession builds the viewport,
+preserves surrounding pixels where present, and checks the composed RGB565
+frame against the compatibility frame for the same World. A missing,
+unsupported or mismatching candidate uses compatibility for that World.
+PE32 owns game-side picking and the original raster work supplies the
+reference. The comparison costs two readbacks per eligible World.
+
+The Apple M1 checkpoint run selected 11 native imports and 199
+compatibility imports. Native presentation resumed 2
+times. The save and subsequent load used the original storage path.
+The import records match Qt swaps for 11 sampled native
+Worlds. The focused test covers the partial viewport’s surrounding pixels.
+Both physical pointer probes produced an original callback and a fresh World
+ground pick after save/load. The original World retired normally on quit.
+The restored scene used compatibility frames for later unsupported actor visuals.
+
+[Presentation result](forest-native-presentation-20261212.json) ·
+[Checks and source samples](forest-native-presentation-20261212-inputs.bin)
