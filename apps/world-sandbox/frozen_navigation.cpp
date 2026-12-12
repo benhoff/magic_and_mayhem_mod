@@ -1,6 +1,7 @@
 #include "frozen_navigation.hpp"
 #include "route_world.hpp"
 #include "route_cell_support.hpp"
+#include "route_footprint_height.hpp"
 #include "simulation/occupancy.hpp"
 #include "creature_motion.hpp"
 #include "segment_setup.hpp"
@@ -127,13 +128,26 @@ public:
     g::NavigationBinding binding() const override {return binding_;}
     int terrainOffset(g::Point at) const {
         if(!g::contains(at,binding_)) throw std::invalid_argument("terrain height coordinate outside map");
-        // Generator type +8 selects the special 004f3260 snap branch, not modeled here.
-        if(read<int>(frozen_->generator_type.data(),8)==2) throw std::invalid_argument("special creature terrain height profile unavailable");
-        const auto index=std::int64_t(frozen_->layers.at(at.z))+frozen_->rows.at(at.y)+at.x;
-        if(index<0 || std::uint64_t(index)>=frozen_->cells.size()) throw std::invalid_argument("terrain height cell outside owned storage");
-        const auto id=read<std::uint16_t>(&frozen_->cells.at(index),0);
-        if(id>=frozen_->terrain.size()) throw std::invalid_argument("terrain height definition unavailable");
-        const auto height=id?frozen_->terrain.at(id).classification_94:0;
+        const auto kind = [&](g::Point p) {
+            const auto index = std::int64_t(frozen_->layers.at(p.z)) + frozen_->rows.at(p.y) + p.x;
+            if (index < 0 || std::uint64_t(index) >= frozen_->cells.size())
+                throw std::invalid_argument("terrain height cell outside owned storage");
+            return read<std::uint16_t>(&frozen_->cells.at(index), 0);
+        };
+        const auto classification = [&](std::uint16_t id) {
+            if (id >= frozen_->terrain.size())
+                throw std::invalid_argument("terrain height definition unavailable");
+            return id ? frozen_->terrain.at(id).classification_94 : 0;
+        };
+        if (read<int>(frozen_->generator_type.data(), 8) == 2) {
+            if (creatureFootprint().x != 2)
+                throw std::invalid_argument("four-cell terrain height requires a two-cell footprint");
+            const auto x = (at.x + 1) % binding_.dimensions.x;
+            const auto y = (at.y + 1) % binding_.dimensions.y;
+            return r::large_footprint_height({kind(at), kind({x, at.y, at.z}),
+                kind({at.x, y, at.z}), kind({x, y, at.z})}, classification);
+        }
+        const auto height = classification(kind(at));
         if(height<-16 || height>16) throw std::invalid_argument("terrain height outside bounded ordinary profile");
         return height;
     }

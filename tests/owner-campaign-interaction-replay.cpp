@@ -1,6 +1,10 @@
 #include "../reconstruction/creature-ai/owner_campaign_general_queue.hpp"
 #include "../reconstruction/creature-ai/owner_campaign_interaction.hpp"
 
+#ifdef MNM_KIND5_NATIVE_WORLD
+#include "frozen_navigation.hpp"
+#endif
+
 #include <algorithm>
 #include <cstring>
 #include <fstream>
@@ -214,7 +218,68 @@ void restore(std::istream &in, Replay &r, const Input &c) {
   r.queue.restart = false;
 }
 
-void replay(Input c, const char *mode, const char *checkpoint) {
+#ifdef MNM_KIND5_NATIVE_WORLD
+// The crop has its own bounded coordinates. The planner and trace retain
+// original World coordinates throughout.
+class WorldMovement {
+  Cell origin;
+  mnm::game::MovementSession session;
+  mnm::game::Handle handle;
+
+  static mnm::game::MovementSession create(const char *map, mnm::game::Point start) {
+    auto navigation = mnm::sandbox::loadFrozenNavigation(map, {}, true);
+    navigation->validateSpawnPosition(start);
+    mnm::game::World world(1);
+    auto state = world.state();
+    state.map = map;
+    state.navigation = navigation->binding();
+    world.restore(std::move(state));
+    return mnm::game::MovementSession(std::move(world), std::move(navigation));
+  }
+
+  mnm::game::Point local(Cell p) const {
+    return {p.x - origin.x, p.y - origin.y, p.z};
+  }
+
+public:
+  WorldMovement(const char *map, Cell offset, Cell start)
+      : origin(offset), session(create(map, local(start))) {
+    const auto position = local(start);
+    mnm::game::Entity actor;
+    actor.type = 7;
+    actor.x = position.x;
+    actor.y = position.y;
+    actor.z = position.z;
+    handle = session.spawn(actor, true, true, true);
+  }
+
+  const mnm::game::Entity &entity() const { return *session.world().find(handle); }
+
+  void move(Cell target) { session.move(handle, local(target)); }
+
+  bool arrived() const { return entity().motion->action == mnm::game::Action::arrived; }
+
+  unsigned step(CampaignInteractionActor &actor, Cell destination) {
+    session.step();
+    const auto &e = entity();
+    const auto &motion = *e.motion;
+    need(motion.action == mnm::game::Action::moving || arrived(),
+         "native World blocked or failed to plan the interaction order");
+    need(motion.destination == local(destination), "native World queued a different destination");
+    actor.position = {e.x + origin.x, e.y + origin.y, e.z};
+    actor.queued = destination;
+    actor.action = arrived() ? 1 : 2;
+    actor.motion = arrived() ? 1 : 2;
+    return session.world().state().tick;
+  }
+};
+#endif
+
+void replay(Input c, const char *mode, const char *checkpoint
+#ifdef MNM_KIND5_NATIVE_WORLD
+            , WorldMovement *world
+#endif
+) {
   Replay r;
   r.queue.evaluators = {CampaignGeneralSlot{5, 5}, CampaignGeneralSlot{12, 12},
                         CampaignGeneralSlot{14, 14}};
@@ -288,6 +353,10 @@ void replay(Input c, const char *mode, const char *checkpoint) {
     ++moves;
     ordered = point;
     c.actor.queued = point;
+#ifdef MNM_KIND5_NATIVE_WORLD
+    if (world)
+      world->move(point);
+#endif
   };
   execution.mark = [](Id) {};
   execution.stop = [](Id) {};
@@ -341,6 +410,29 @@ void replay(Input c, const char *mode, const char *checkpoint) {
        book.records[c.eventId].state == c.installedState && moves == 1 && ordered == c.destination,
        "portable selection or installation differs from the original");
 
+  int completionTick = c.completionTick;
+#ifdef MNM_KIND5_NATIVE_WORLD
+  if (world) {
+    need(c.moving(), "native World replay requires the observed moving command");
+    // The order is installed in the planner visit at installTick. The first
+    // World step consumes the queued order on the following update.
+    bool active = executeCampaignInteractionTask(r.task, c.installTick,
+                                                  unsigned(c.installTick), book, execution);
+    need(active, "moving interaction completed on installation");
+    for (unsigned steps = 0; steps < 512 && active; ++steps) {
+      const auto before = c.actor.position;
+      const auto tick = world->step(c.actor, ordered);
+      completionTick = c.installTick + int(tick);
+      if (!(before == c.actor.position))
+        std::cout << "step " << completionTick << ' ' << c.actor.position.x << ' '
+                  << c.actor.position.y << ' ' << c.actor.position.z << '\n';
+      active = executeCampaignInteractionTask(r.task, completionTick, unsigned(completionTick), book, execution);
+      need(active != world->arrived(), "interaction completion differs from native World arrival");
+    }
+    need(!active && world->arrived() && c.actor.position == c.destination && moves == 1,
+         "native World did not fulfill the interaction order");
+  } else
+#endif
   if (c.moving()) {
     for (const auto &pose : c.poses) {
       need(c.actor.queued == pose.queued, "original queued order diverged");
@@ -361,7 +453,7 @@ void replay(Input c, const char *mode, const char *checkpoint) {
             << ordered.y << ' ' << ordered.z << ' ' << r.task.winner->duration << ' '
             << result.state << ' ' << result.repeats << ' ' << result.remainingDelay << '\n';
   if (c.moving()) {
-    std::cout << "arrival " << c.completionTick << " cost " << selectedCost << " route";
+    std::cout << "arrival " << completionTick << " cost " << selectedCost << " route";
     for (int node : selectedPath)
       std::cout << ' ' << node;
     std::cout << '\n';
@@ -371,9 +463,23 @@ void replay(Input c, const char *mode, const char *checkpoint) {
 
 int main(int argc, char **argv) {
   try {
+#ifdef MNM_KIND5_NATIVE_WORLD
+    need(argc == 4 || argc == 7, "usage: kind5-replay CASE full|save|resume CHECKPOINT [TERRAIN ORIGIN_X ORIGIN_Y]");
+#else
     need(argc == 4, "usage: kind5-replay CASE full|save|resume CHECKPOINT");
+#endif
     std::ifstream input(argv[1]);
-    replay(load(input), argv[2], argv[3]);
+    auto scenario = load(input);
+#ifdef MNM_KIND5_NATIVE_WORLD
+    std::optional<WorldMovement> world;
+    if (argc == 7 && std::string(argv[2]) != "save") {
+      const Cell origin{std::stoi(argv[5]), std::stoi(argv[6]), 0};
+      world.emplace(argv[4], origin, scenario.actor.position);
+    }
+    replay(std::move(scenario), argv[2], argv[3], world ? &*world : nullptr);
+#else
+    replay(std::move(scenario), argv[2], argv[3]);
+#endif
     return 0;
   } catch (const std::exception &error) {
     std::cerr << error.what() << '\n';

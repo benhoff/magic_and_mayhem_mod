@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.16)
 project(mnm_pathfinding_reconstruction LANGUAGES CXX)
 
 add_library(mnm_pathfinding STATIC route_request.cpp route_search.cpp route_neighbors.cpp
-    route_creature_acceptance.cpp route_movement.cpp route_cell.cpp route_occupancy.cpp route_validity.cpp route_cell_validity.cpp route_record_query.cpp route_cell_support.cpp route_boundary.cpp route_clearance.cpp route_scalar.cpp route_world.cpp)
+    route_creature_acceptance.cpp route_movement.cpp route_cell.cpp route_occupancy.cpp route_validity.cpp route_cell_validity.cpp route_record_query.cpp route_cell_support.cpp route_boundary.cpp route_clearance.cpp route_footprint_height.cpp route_scalar.cpp route_world.cpp)
 target_include_directories(mnm_pathfinding PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_features(mnm_pathfinding PUBLIC cxx_std_17)
 set_target_properties(mnm_pathfinding PROPERTIES CXX_EXTENSIONS OFF)

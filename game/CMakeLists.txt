@@ -48,6 +48,13 @@ target_link_libraries(mnm-combat-sandbox PRIVATE mnm-combat mnm-frozen-navigatio
 target_compile_options(mnm-combat-sandbox PRIVATE -Wall -Wextra -Werror -pedantic)
 include(CTest)
 if(BUILD_TESTING)
+    add_executable(native-campaign-interaction-replay ../tests/owner-campaign-interaction-replay.cpp
+        ../reconstruction/creature-ai/owner_campaign_general_queue.cpp
+        ../reconstruction/creature-ai/owner_campaign_interaction.cpp
+        ../reconstruction/creature-ai/regional_navigation.cpp)
+    target_compile_definitions(native-campaign-interaction-replay PRIVATE MNM_KIND5_NATIVE_WORLD)
+    target_link_libraries(native-campaign-interaction-replay PRIVATE mnm-frozen-navigation mnm_pathfinding)
+    target_compile_options(native-campaign-interaction-replay PRIVATE -Wall -Wextra -Werror -pedantic)
     add_executable(skirmish-mission-test ../tests/skirmish-mission-test.cpp)
     target_link_libraries(skirmish-mission-test PRIVATE mnm-skirmish-core)
     target_compile_options(skirmish-mission-test PRIVATE -Wall -Wextra -Werror -pedantic)

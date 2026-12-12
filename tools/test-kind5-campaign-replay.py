@@ -9,7 +9,8 @@ import struct
 import subprocess
 
 from campaign_kind5_trace import decode, match, movement_rows, read_graph
-from coverage_evidence import read_bytes, write_report
+from campaign_kind5_world import CROP, make_world
+from coverage_evidence import artifact, identity, read_bytes, write_report
 from evidence_local import local_evidence
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -84,14 +85,64 @@ def make_case(journey, event, graph=None, poses=()):
     return '\n'.join(' '.join(map(str, line)) for line in lines) + '\n'
 
 
+def retained_input(path, payload, output):
+    path = path.resolve()
+    if path.is_relative_to(ROOT):
+        name = path.relative_to(ROOT).as_posix()
+        if artifact(name) and path.stat().st_size <= 160 and identity(path.read_bytes()):
+            return dict(path=name, sha256=sha256(payload).hexdigest())
+    return dict(path=output.relative_to(ROOT).as_posix(), sha256=write_report(ROOT, output, payload))
+
+
+def world_replay_build(out, report):
+    build = out/'build'
+    subprocess.run(['cmake', '-S', ROOT/'game', '-B', build, '-G', 'Ninja',
+                    '-DCMAKE_CXX_COMPILER=clang++', '-DCMAKE_BUILD_TYPE=Release',
+                    '-DBUILD_TESTING=ON'], check=True, stdout=subprocess.DEVNULL)
+    target = 'native-campaign-interaction-replay'
+    subprocess.run(['cmake', '--build', build, '--target', target, '--parallel', '4'],
+                   check=True, stdout=subprocess.DEVNULL)
+    sources = {'game/CMakeLists.txt', 'reconstruction/pathfinding/CMakeLists.txt',
+               'reconstruction/animation/CMakeLists.txt', 'reconstruction/motion/CMakeLists.txt',
+               'tools/campaign_kind5_world.py'}
+    dependencies = subprocess.check_output(['ninja', '-C', build, '-t', 'deps'], text=True)
+    for line in dependencies.splitlines():
+        if line.startswith('    '):
+            path = (build/line.strip()).resolve()
+            if path.is_relative_to(ROOT) and not path.is_relative_to(out):
+                sources.add(path.relative_to(ROOT).as_posix())
+    report['sources'].update({name: sha256((ROOT/name).read_bytes()).hexdigest() for name in sorted(sources)})
+    return build/target
+
+
+def compare_world_motion(output, poses):
+    transitions = []
+    previous = position(poses[0], 'actor_')
+    for row in poses[1:]:
+        current = position(row, 'actor_')
+        if current != previous:
+            transitions.append([row['tick'], *current])
+        previous = current
+    lines = output.splitlines()
+    steps = [[int(v) for v in line.split()[1:]] for line in lines if line.startswith('step ')]
+    arrival = int(lines[-1].split()[1])
+    if not steps or steps != transitions or arrival != poses[-1]['tick']:
+        raise ValueError(f'Native World steps or arrival differ from original: {steps!r}')
+    return dict(steps=steps, position_transitions=len(steps), original_arrival=poses[-1]['tick'],
+                native_arrival=arrival, matches_original=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--original-root', type=Path, required=True)
     parser.add_argument('--trace', type=Path, required=True)
     parser.add_argument('--graph', type=Path, help='Replay the moving Greenhenge command from its captured graph')
+    parser.add_argument('--terrain', type=Path, help='Drive Regus through native World movement using captured tiles')
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--report', type=Path, required=True)
     args = parser.parse_args()
+    if args.terrain and not args.graph:
+        parser.error('Native World replay requires the captured regional graph')
     out = args.output.resolve()
     report_path = args.report.resolve()
     if out.exists() or not out.is_relative_to(ROOT/'working') or report_path.exists():
@@ -101,6 +152,7 @@ def main():
     with local_evidence(original_root, verify_archives=False):
         trace = read_bytes(args.trace.absolute())
         graph_bytes = read_bytes(args.graph.absolute()) if args.graph else None
+        terrain = read_bytes(args.terrain.absolute()) if args.terrain else None
     actor, marker, script_file, sector_file, event_number = REGUS if args.graph else CAMULOS
     script_name = REALM + script_file
     sector_name = REALM + sector_file
@@ -113,6 +165,10 @@ def main():
                           + ('The replay searches captured navigation regions and feeds observed actor poses '
                              'back into the executor. A test checkpoint retains the pending regional frontier.'
                              if args.graph else 'The replay uses a one-region graph and test checkpoint.'))
+    if args.terrain:
+        report['scope'] = ('The shipped Regus LOCATION command through the portable general queue and native World. '
+                           'The World plans and advances its own movement on a sealed captured terrain crop. '
+                           'Original poses are comparison inputs. The planner checkpoint is test-only.')
     try:
         subprocess.run(verify, check=True)
         rows = decode(trace)
@@ -135,13 +191,25 @@ def main():
         report.update(original=dict(script=script_name, event=event_number, script_sha256=sha256(script_bytes).hexdigest(),
                                     marker=marker, sector=sector_name, sector_sha256=sha256(sector.read_bytes()).hexdigest()),
                       goal=journey[0], candidate=journey[1], installation=journey[2], completion=journey[3])
-        binary = out/'kind5-replay'
-        subprocess.run(['clang++', '-std=c++17', '-O2', '-Wall', '-Wextra', '-Werror', ROOT/REPLAY,
-                        *(ROOT/name for name in IMPLEMENTATION), '-o', binary], check=True)
+        world_args = ()
+        if terrain is not None:
+            catalog = original_root/'working/game-nocd'/REALM/'Plains/Terrain.ttd'
+            ttd = catalog.read_bytes()
+            world, projection = make_world(terrain, ttd, journey[2], graph['movement'])
+            frozen = out/'terrain.frozen'
+            frozen.write_bytes(world)
+            report['world_input'] = dict(projection, catalog_sha256=sha256(ttd).hexdigest(),
+                                         frozen_sha256=sha256(world).hexdigest())
+            binary = world_replay_build(out, report)
+            world_args = (frozen, *map(str, CROP[:2]))
+        else:
+            binary = out/'kind5-replay'
+            subprocess.run(['clang++', '-std=c++17', '-O2', '-Wall', '-Wextra', '-Werror', ROOT/REPLAY,
+                            *(ROOT/name for name in IMPLEMENTATION), '-o', binary], check=True)
         checkpoint = out/'pending.txt'
 
         def run(mode):
-            return subprocess.check_output([binary, case, mode, checkpoint], text=True)
+            return subprocess.check_output([binary, case, mode, checkpoint, *world_args], text=True)
 
         uninterrupted = run('full')
         run('save')
@@ -150,6 +218,8 @@ def main():
                       pending=checkpoint.read_text(), resume_matches=uninterrupted == resumed)
         if uninterrupted != resumed:
             raise ValueError('Portable cold resume differs')
+        if terrain is not None:
+            report['world_motion'] = compare_world_motion(resumed, poses)
         report['success'] = True
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         report['error'] = str(error)
@@ -161,13 +231,11 @@ def main():
             report['original_unchanged'] = report['success'] = False
             raise
         finally:
-            trace_ref = report_path.with_name(report_path.stem + '-trace.bin')
-            report['trace'] = dict(path=trace_ref.relative_to(ROOT).as_posix(),
-                                   sha256=write_report(ROOT, trace_ref, trace))
-            if graph_bytes is not None:
-                graph_ref = report_path.with_name(report_path.stem + '-graph.bin')
-                report['graph'] = dict(path=graph_ref.relative_to(ROOT).as_posix(),
-                                       sha256=write_report(ROOT, graph_ref, graph_bytes))
+            for role, path, data in (('trace', args.trace, trace), ('graph', args.graph, graph_bytes),
+                                     ('terrain', args.terrain, terrain)):
+                if data is not None:
+                    target = report_path.with_name(f'{report_path.stem}-{role}.bin')
+                    report[role] = retained_input(path, data, target)
             print(write_report(ROOT, report_path, (json.dumps(report, indent=2)+'\n').encode()))
     return 0
 
