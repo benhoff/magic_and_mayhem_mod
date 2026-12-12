@@ -141,7 +141,7 @@ public:
     layout->addWidget(canvas_, 0, Qt::AlignLeft);
     layout->addWidget(new QLabel(
         "Arrow keys pan. Left-click selects. While paused, right-click ground to Move or an opponent to Attack.\n"
-        "Shift-right-click to queue one Move or Attack behind the active Move."));
+        "Shift-right-click to queue a Move or Attack behind the active Move."));
     const auto advance = [this] {
       perform([&] {
         encounter_.step();

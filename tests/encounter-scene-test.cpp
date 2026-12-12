@@ -945,12 +945,10 @@ int checkQueuedMove(const char *install, const char *checkpoint,
   constexpr unsigned queueTick = 12, tickLimit = 192;
   constexpr int secondX = 312, secondY = 108;
   const SceneIdentity mover{game::Family::creature, 0, 1};
-  const SceneIdentity opponent{game::Family::creature, 1, 1};
   const command_session::model::Cell first{1, 4, 3}, second{2, 4, 3};
   auto encounter = EncounterScene::open(install, checkpoint);
   const auto frame = inspect(encounter);
   const auto &[mx, my] = frame.picks.at(mover);
-  const auto &[tx, ty] = frame.picks.at(opponent);
   const int invalidY = frame.pixels.height - 1;
   const auto read = [&] { return command_session::decode(encounter.world().state().systems); };
   const auto initial = read();
@@ -975,10 +973,9 @@ int checkQueuedMove(const char *install, const char *checkpoint,
             "Shift-right-click did not append the ground Move");
     const auto queued = game::encodeSnapshot(encounter.world().state());
     require(!encounter.requestOrder(*selected, secondX, secondY, true) &&
-                !encounter.requestOrder(*selected, tx, ty, true) &&
                 game::encodeSnapshot(encounter.world().state()) == queued &&
                 encounter.tick() == queueTick && encounter.read().pixels == frame.pixels.pixels,
-            "A third order was admitted or queueing changed the paused frame");
+            "A duplicate Move was admitted or queueing changed the paused frame");
   }
 
   const auto pending = read();
@@ -1070,6 +1067,143 @@ int checkQueuedMove(const char *install, const char *checkpoint,
       .toJson(QJsonDocument::Compact).constData() << '\n';
   return 0;
 }
+
+int checkMoveMoveAttack(const char *install, const char *checkpoint,
+                        const std::filesystem::path &output, bool resume) {
+  constexpr unsigned queueTick = 12, tickLimit = 192;
+  const SceneIdentity mover{game::Family::creature, 0, 1};
+  const SceneIdentity opponent{game::Family::creature, 1, 1};
+  const game::Handle moverHandle{mover.slot, mover.generation};
+  const game::Handle target{opponent.slot, opponent.generation};
+  const command_session::model::Cell first{1, 4, 3}, second{2, 4, 3};
+  const scene::EncounterOrderTarget firstMove = game::Point{first.x, first.y, first.z};
+  const scene::EncounterOrderTarget secondMove = game::Point{second.x, second.y, second.z};
+  const scene::EncounterOrderTarget attack = opponent;
+  auto encounter = EncounterScene::open(install, checkpoint);
+  const auto frame = inspect(encounter);
+  const auto &[mx, my] = frame.picks.at(mover);
+  const auto &[tx, ty] = frame.picks.at(opponent);
+  const auto read = [&] { return command_session::decode(encounter.world().state().systems); };
+  const auto initial = read();
+  const auto &original = initial.world.creatures.at(mover.slot);
+  require(encounter.tick() == queueTick && original.ai.motion &&
+              original.destination == first,
+          "The Attack append needs the tick-12 in-flight Move");
+  if (!resume) {
+    requireOrders(encounter, mover, firstMove, {secondMove});
+    const auto selected = encounter.pickActor(mx, my);
+    require(selected == mover && encounter.pickActor(tx, ty) == opponent,
+            "The displayed bodies did not expose their checkpoint handles");
+    require(encounter.requestOrder(*selected, tx, ty, true) == attack,
+            "Shift-right-click did not append the Attack after both Moves");
+    const auto queued = game::encodeSnapshot(encounter.world().state());
+    require(!encounter.requestOrder(*selected, tx, ty, true) &&
+                game::encodeSnapshot(encounter.world().state()) == queued &&
+                encounter.tick() == queueTick && encounter.read().pixels == frame.pixels.pixels,
+            "A repeated Attack changed the paused checkpoint or frame");
+  }
+
+  requireOrders(encounter, mover, firstMove, {secondMove, attack});
+  const auto queued = read();
+  const auto &start = queued.world.creatures.at(mover.slot);
+  const auto &execution = queued.execution.at(mover.slot);
+  require(start.ai.behavior == 2 && start.ai.target < 0 &&
+              start.finePosition == original.finePosition &&
+              execution.orders.size() == 3 && execution.queuedCount == 3 &&
+              !execution.queuedFlag && execution.orderCursor == execution.orders.front().serial,
+          "Appending an Attack changed the current Move");
+  const auto firstSerial = execution.orders[0].serial;
+  const auto secondSerial = execution.orders[1].serial;
+  const auto attackSerial = execution.orders[2].serial;
+  const auto nextSerial = execution.nextOrderSerial;
+  if (!resume) {
+    const auto &before = initial.execution.at(mover.slot);
+    require(before.orders.size() == 2 && before.orders[0].serial == firstSerial &&
+                before.orders[1].serial == secondSerial &&
+                attackSerial == before.nextOrderSerial && nextSerial == attackSerial + 1,
+            "Appending the Attack replaced a Move or allocated an extra record");
+  }
+  const auto save = [&](const char *name) {
+    const auto path = output / name;
+    inspect(encounter);
+    require(encounter.save(path.string() + ".mnw").durable &&
+                encounter.present().save(QString::fromStdString(path.string() + ".png")),
+            "Could not save the Move, Move, Attack checkpoint and frame");
+  };
+  save("queued");
+  const auto atStand = [](const auto &actor, const auto &stand) {
+    return actor.ai.position == stand && actor.finePosition.x == 32 * stand.x &&
+           actor.finePosition.y == 32 * stand.y;
+  };
+  const auto waiting = [&](const auto &c, bool afterFirst) {
+    const auto &e = c.execution.at(mover.slot);
+    const auto &actor = c.world.creatures.at(mover.slot);
+    require(actor.ai.behavior == 2 && actor.ai.pending != 3 && actor.ai.target < 0 &&
+                actor.destination == (afterFirst ? second : first) &&
+                e.orders.size() == (afterFirst ? 2u : 3u) &&
+                e.queuedCount == e.orders.size() &&
+                e.orderCursor == (afterFirst ? secondSerial : firstSerial) &&
+                e.orders.back().kind == 3 && e.orders.back().serial == attackSerial &&
+                e.orders.back().target == int(target.slot),
+            "The Attack did not wait behind both native Moves");
+  };
+  waiting(queued, false);
+
+  unsigned firstArrival = 0, secondArrival = 0, delivery = 0, hit = 0;
+  auto health = queued.world.creatures.at(target.slot).ai.health;
+  auto hits = encounter::statistics(queued).hits;
+  while (encounter.tick() < tickLimit && !hit) {
+    encounter.step();
+    const auto c = read();
+    const auto &actor = c.world.creatures.at(mover.slot);
+    const auto &a = actor.ai;
+    const auto &e = c.execution.at(mover.slot);
+    const auto *entity = encounter.world().find(moverHandle);
+    require(entity && e.nextOrderSerial == nextSerial,
+            "The Move, Move, Attack sequence changed actor identity or allocated another record");
+    if (!firstArrival && atStand(actor, first)) {
+      firstArrival = encounter.tick();
+      requireOrders(encounter, mover, secondMove, {attack});
+      save("first");
+    }
+    if (!secondArrival && atStand(actor, second)) {
+      require(firstArrival, "The second Move completed before the first");
+      secondArrival = encounter.tick();
+      save("second");
+    }
+    if (!secondArrival || (!delivery && !entity->target)) {
+      require(!entity->target, "The queued Attack selected its target before the second stand");
+      waiting(c, firstArrival != 0);
+    } else {
+      require(e.orders.empty() && !e.queuedCount && !e.orderCursor &&
+                  entity->target == target && a.target == int(target.slot) &&
+                  (a.behavior == 3 || a.pending == 3),
+              "The final Attack did not consume its queue record and bind its World target");
+      if (!delivery) {
+        delivery = encounter.tick();
+        requireOrders(encounter, mover, attack, {}, a.pending == 3);
+      }
+      if (c.world.creatures.at(target.slot).ai.health < health &&
+          encounter::statistics(c).hits > hits && a.behavior == 3 && a.action == 10)
+        hit = encounter.tick();
+    }
+    health = c.world.creatures.at(target.slot).ai.health;
+    hits = encounter::statistics(c).hits;
+  }
+  require(firstArrival && secondArrival > firstArrival && delivery >= secondArrival && hit > delivery,
+          "The sequence did not reach both stands and the first hit in order");
+  save("hit");
+  std::cout << QJsonDocument(QJsonObject{
+      {"actor", QJsonArray{int(mover.slot), int(mover.generation)}},
+      {"target", QJsonArray{int(opponent.slot), int(opponent.generation)}},
+      {"actor_pixel", QJsonArray{mx, my}}, {"target_pixel", QJsonArray{tx, ty}},
+      {"queue_tick", int(queueTick)}, {"first_arrival_tick", int(firstArrival)},
+      {"second_arrival_tick", int(secondArrival)}, {"attack_tick", int(delivery)},
+      {"hit_tick", int(hit)}, {"target_health", int(health)}, {"attack_serial", int(attackSerial)},
+      {"renderer", QString::fromStdString(encounter.driver().renderer)}})
+      .toJson(QJsonDocument::Compact).constData() << '\n';
+  return 0;
+}
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -1100,6 +1234,10 @@ int main(int argc, char **argv) try {
     return checkQueuedMove(argv[2], argv[3], argv[4], false);
   if (argc == 5 && std::string_view(argv[1]) == "--resume-queued-move")
     return checkQueuedMove(argv[2], argv[3], argv[4], true);
+  if (argc == 5 && std::string_view(argv[1]) == "--move-move-attack")
+    return checkMoveMoveAttack(argv[2], argv[3], argv[4], false);
+  if (argc == 5 && std::string_view(argv[1]) == "--resume-move-move-attack")
+    return checkMoveMoveAttack(argv[2], argv[3], argv[4], true);
   if (argc != 5)
     throw std::invalid_argument(
         "encounter-scene-test INSTALL INITIAL_CHECKPOINT MOVED_CHECKPOINT SAVE_PATH");

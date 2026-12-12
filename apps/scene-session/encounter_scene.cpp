@@ -29,10 +29,23 @@ liveCreature(const game::World &world, const command_session::Continuation &stat
   return actor.ai.active && actor.ai.health > 0 ? &actor : nullptr;
 }
 
-bool canQueueBehindMove(const command_session::Continuation &state, unsigned slot) {
-  const auto &actor = state.world.creatures.at(slot);
-  return actor.ai.behavior == 2 && (actor.ai.motion || actor.routePhase) &&
-         state.execution.at(slot).orders.empty();
+bool hasActiveMove(const command_session::model::AutonomousCreature &actor) {
+  return actor.ai.behavior == 2 && (actor.ai.motion || actor.routePhase);
+}
+
+bool canQueueAttack(const command_session::model::AutonomousCreature &actor,
+                    const command_session::model::CreatureExecution &execution) {
+  if (!hasActiveMove(actor))
+    return false;
+  const auto &orders = execution.orders;
+  // Extend the two-Move sequence once. The cursor already names its first Move.
+  return orders.empty() ||
+         (orders.size() == 2 && !execution.queuedFlag &&
+          (actor.ai.pending == 0 || actor.ai.pending == 2) &&
+          execution.orderCursor == orders.front().serial &&
+          orders.front().kind == 2 && orders.back().kind == 2 &&
+          !orders.front().repeat && !orders.back().repeat &&
+          orders.front().destination == actor.destination);
 }
 
 assets::AssetStore assetStore(const std::filesystem::path &root) {
@@ -198,7 +211,7 @@ std::optional<game::Point> EncounterScene::orderMove(SceneIdentity identity,
   command_session::model::Cell cell{int(pick->column), int(pick->row),
                                     int(pick->layer)};
   const auto &actor = state.world.creatures.at(identity.slot);
-  if (queued && (!canQueueBehindMove(state, identity.slot) ||
+  if (queued && (!hasActiveMove(actor) || !state.execution.at(identity.slot).orders.empty() ||
                  (actor.ai.pending != 0 && actor.ai.pending != 2)))
     return {};
   const auto index = (std::size_t(cell.z) * d.y + cell.y) * d.x + cell.x;
@@ -258,7 +271,8 @@ bool EncounterScene::orderAttack(SceneIdentity attacker, SceneIdentity target,
   const auto &b = state.world.creatures.at(target.slot).ai;
   if (state.native.tick != tick_ || state.world.relation.at(a.owner).at(b.owner))
     return false;
-  if (queued && !canQueueBehindMove(state, attacker.slot))
+  const auto &before = state.execution.at(attacker.slot);
+  if (queued && !canQueueAttack(from, before))
     return false;
 
   const game::Handle handle{attacker.slot, attacker.generation};
@@ -270,9 +284,18 @@ bool EncounterScene::orderAttack(SceneIdentity attacker, SceneIdentity target,
   if (queued) {
     const auto &execution = accepted.execution.at(attacker.slot);
     const auto &orders = execution.orders;
-    if (actor.behavior != 2 || orders.size() != 2 || orders.front().kind != 2 ||
+    const auto &oldOrders = before.orders;
+    const auto expectedSize = oldOrders.empty() ? 2 : oldOrders.size() + 1;
+    if (actor.behavior != 2 || orders.size() != expectedSize || orders.front().kind != 2 ||
         execution.orderCursor != orders.front().serial ||
+        !(accepted.world.creatures.at(attacker.slot).destination == from.destination) ||
         orders.back().kind != 3 || orders.back().target != int(target.slot))
+      return false;
+    if (!std::equal(oldOrders.begin(), oldOrders.end(), orders.begin(),
+                    [](const auto &oldOrder, const auto &retained) {
+                      return oldOrder.kind == retained.kind && oldOrder.serial == retained.serial &&
+                             oldOrder.destination == retained.destination;
+                    }))
       return false;
   } else {
     if (actor.target != int(target.slot) || (actor.behavior != 3 && actor.pending != 3))

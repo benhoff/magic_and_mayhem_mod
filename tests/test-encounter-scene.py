@@ -118,6 +118,30 @@ def check_queued_move(build, install, pending_move, root, first_arrival):
     return sequence
 
 
+def check_move_move_attack(build, install, queued_moves, root, move_only):
+    live, cold = root / "move-move-attack-live", root / "move-move-attack-cold"
+    live.mkdir()
+    cold.mkdir()
+    test = build / "encounter-scene-test"
+    sequence = json.loads(run(test, "--move-move-attack", install, queued_moves, live))
+    replay = json.loads(run(test, "--resume-move-move-attack", install, live / "queued.mnw", cold))
+    require(sequence == replay, "Cold resume changed the Move, Move, Attack sequence")
+    require(all(sequence[key] == move_only[key] for key in ("first_arrival_tick", "second_arrival_tick")),
+            "Appending the Attack changed either Move's arrival")
+    hashes = {f"{stage}.{ext}": sha(live / f"{stage}.{ext}")
+              for stage in ("queued", "first", "second", "hit") for ext in ("mnw", "png")}
+    require(all(sha(cold / name) == digest for name, digest in hashes.items()),
+            "Cold resume changed the staged sequence checkpoints or frames")
+    headless = root / "move-move-attack-headless-hit.mnw"
+    elapsed = sequence["hit_tick"] - sequence["queue_tick"]
+    run(build / "encounter/native-encounter", "resume", live / "queued.mnw", str(elapsed), headless)
+    require(sha(headless) == hashes["hit.mnw"], "Headless resume changed the first hit")
+    sequence["input_checkpoint_sha256"] = sha(queued_moves)
+    sequence["sha256"] = hashes
+    sequence["cold_resume_identical"] = True
+    return sequence
+
+
 def check_move_redirect(build, install, mid_move, root):
     live, cold = root / "redirect-live", root / "redirect-cold"
     live.mkdir()
@@ -308,6 +332,9 @@ def main():
         attack_redirect = check_attack_redirect(build, install, root / "queued-attack-live/mid-move.mnw",
                                                 root, queued_attack)
         queued_move = check_queued_move(build, install, pending_move, root, move["arrived_tick"])
+        move_move_attack = check_move_move_attack(build, install,
+                                                  root / "queued-move-live/queued.mnw",
+                                                  root, queued_move)
         print(json.dumps({
             "success": True,
             "controls": controls,
@@ -323,7 +350,8 @@ def main():
             "queued_attack": queued_attack,
             "move_redirect": redirect,
             "attack_redirect": attack_redirect,
-            "queued_move": queued_move
+            "queued_move": queued_move,
+            "move_move_attack": move_move_attack
         }, indent=2))
 
 
