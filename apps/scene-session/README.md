@@ -1010,6 +1010,12 @@ army marker selector. The player binds the installed marker sprite catalog
 against its published revision.
 See the [owner icon format](../../research/formats/live-scene-world-v1.md#creature-owner-icon-state-versions-9-and-10).
 
+Set `MNM_LIVE_SCENE_CELL_CREATURES=3` to include the World particle pool.
+SceneSession derives the kind-8 fly rows from pre-traversal position,
+visibility, camera and clip state. The candidate uses the installed fly
+sprite bank and a copy of the original random state.
+See the [particle pool format](../../research/formats/live-scene-world-v1.md#world-particle-pool-versions-11-and-12).
+
 The Forest profile's ordinary type-5 and type-19 effects use the current
 view-zero cell visit. SceneSession derives the anchor and wrap contribution
 from the camera, the effect's cell and fine position, and the displayed ANI

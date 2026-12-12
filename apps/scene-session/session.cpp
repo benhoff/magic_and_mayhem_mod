@@ -1,5 +1,7 @@
 #include "session.hpp"
 #include "creature_cell_draw.hpp"
+#include "particle_cell_draw.hpp"
+#include "../../reconstruction/rendering/kind8_random.hpp"
 #include "../../reconstruction/animation/attachment.hpp"
 #include "../../reconstruction/rendering/terrain_traversal.hpp"
 #include <algorithm>
@@ -587,8 +589,9 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
                        std::optional<std::size_t> ownerIndex) {
     if (plan.queue.size() >= limits_.draws)
       throw std::length_error("Scene draw budget");
-    plan.resources[entry.draw.resource] =
-        resources_.resident(entry.draw.resource).revision;
+    if (entry.rasterize)
+      plan.resources[entry.draw.resource] =
+          resources_.resident(entry.draw.resource).revision;
     queue.push_back({entry.key, std::uint32_t(plan.queue.size())});
     plan.queue.push_back(std::move(entry));
     owners.push_back(ownerIndex);
@@ -775,21 +778,64 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
       add({draw, key, layer.kind, shade, entity.identity, {}}, {});
     }
   }
+  std::optional<reconstruction::Kind8Random> particleRandom;
+  if (source.particles) {
+    const auto& particles=*source.particles;
+    const auto& flies=particles.flies;
+    if (!source.terrainPlayer || flies.randomFirst>=flies.randomWords.size() ||
+        flies.randomSecond>=flies.randomWords.size())
+      throw std::invalid_argument("Incomplete World particle projection source");
+    particleRandom.emplace(0);
+    particleRandom->first=flies.randomFirst;
+    particleRandom->second=flies.randomSecond;
+    particleRandom->words=flies.randomWords;
+    const auto rows=planParticleCellDraws(particles,map,camera,*source.terrainPlayer);
+    const auto& region=particles.clip;
+    for (const auto& row:rows) {
+      const auto& particle=particles.objects[row.slot];
+      if (particle.raster==SceneParticleRaster::unsupported)
+        throw std::invalid_argument("Admitted World particle has unsupported raster state");
+      const bool rasterize=particle.raster==SceneParticleRaster::fly && particle.ownerVisible;
+      render::SceneDraw draw{};
+      if (rasterize) {
+        if (!flies.resource || !flies.frames)
+          throw std::invalid_argument("Visible World fly lacks a bound sprite bank");
+        draw.resource=*flies.resource;
+      }
+      draw.anchorX=row.x;
+      draw.anchorY=row.y;
+      draw.viewport=render::Rect{region.left,region.top,region.right,region.bottom};
+      add({draw,row.depth,8,0,{},{},false,rasterize,row.slot},{});
+    }
+  }
   reconstruction::sortSpriteQueue(queue);
   std::vector<SceneFrameEntry> ordered;
   std::vector<reconstruction::SpriteVisibilityEntry> visibility;
   ordered.reserve(queue.size());
   for (const auto &item : queue) {
     auto entry = plan.queue[item.payload];
-    const auto &resource = resources_.resident(entry.draw.resource);
     std::optional<reconstruction::SpriteVisibilityShape> shape;
     std::uint32_t identity = 0;
-    if (const auto *sprite = std::get_if<assets::Sprite>(&resource.image)) {
-      const auto &frame = sprite->frames.at(entry.draw.frame);
-      shape = reconstruction::decodeSpriteVisibility(
-          frame.auxiliaryData[0], frame.auxiliaryData[1], frame.originX,
-          frame.originY);
-      identity = frame.sourceOffset;
+    if (entry.rasterize) {
+      const auto &resource = resources_.resident(entry.draw.resource);
+      if (entry.particleSlot) {
+        // The original chooses a fly frame in the draw method, not while
+        // appending the row. Advance the copied RNG in candidate sort order.
+        const auto frames=source.particles->flies.frames;
+        if (frames!=resource.frameCount())
+          throw std::invalid_argument("Bound World fly frame count changed");
+        entry.draw.frame=(particleRandom->next()&0x7fffffffu)%frames;
+        if (const auto* sprite=std::get_if<assets::Sprite>(&resource.image);
+            sprite && sprite->storage==assets::SpriteStorage::indexed8 &&
+            !sprite->frames.at(entry.draw.frame).empty() && !manifest_.paletteModes.empty())
+          palettes_.apply(entry.draw,manifest_.paletteOrdinal.value_or(manifest_.paletteModes.size()-1),0);
+      } else if (const auto *sprite = std::get_if<assets::Sprite>(&resource.image)) {
+        const auto &frame = sprite->frames.at(entry.draw.frame);
+        shape = reconstruction::decodeSpriteVisibility(
+            frame.auxiliaryData[0], frame.auxiliaryData[1], frame.originX,
+            frame.originY);
+        identity = frame.sourceOffset;
+      }
     }
     visibility.push_back({shape, entry.draw.anchorX, entry.draw.anchorY,
                           entry.kind, identity, owners[item.payload]});
@@ -872,7 +918,8 @@ void SceneSession::render(const SceneFramePlan &plan,
   std::vector<render::SceneDraw> draws;
   draws.reserve(plan.queue.size());
   for (const auto &p : plan.queue)
-    draws.push_back(p.draw);
+    if (p.rasterize)
+      draws.push_back(p.draw);
   auto camera = state_.camera;
   // Most frames only finish/decrement scheduling state. Copy controllers and
   // generation-bound view pools only when a queued turn has actual consumers.

@@ -56,6 +56,7 @@ void scene_observe(u32* registers){
     u32 error=GetLastError();if(!__sync_bool_compare_and_swap(&busy,0,1)){SetLastError(error);return;}
     u8* bytes=0;u32 saved_sample=0;
     if(canvas_producers_continuous()){
+        kind8_queue(registers);
         canvas_producers_queue(registers);canvas_producers_protect();
         __sync_lock_release(&busy);SetLastError(error);return;
     }

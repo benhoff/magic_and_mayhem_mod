@@ -188,6 +188,8 @@ static int live_scene_entities(u8* packet,u32* count) {
     return 1;
 }
 
+#include "live_scene_particles.h"
+
 /* The original attachment helper reads the first pair from the active ANI
  * controller and applies the footprint correction. Publish the raw pair. */
 static void live_scene_icon_actor(u8* out,u32 actor,u32 owner,u32 action) {
@@ -227,7 +229,7 @@ static int live_scene_cell_state(u8* packet,u32 count,u8** end) {
     const u32 player=word((void*)0x644520), art_view=word((void*)0x6e9850);
     if (player>=8 && player!=~0u) return 0;
     u8* header=*end, *out=header+MNM_LSW_CELL_CREATURE_HEADER;
-    const int icons=live_scene_cell_creatures==2;
+    const int icons=live_scene_cell_creatures>=2;
     if (icons) {
         if (!live_scene_icon_catalog(out)) return 0;
         out+=MNM_LSW_OI_HEADER_BYTES;
@@ -379,6 +381,8 @@ static u32 live_scene_inputs(u8* packet,u32 receiver,u32 viewport) {
     }
     if (live_scene_cell_creatures && !live_scene_cell_state(packet,entities,&edit))
         return MNM_LSW_ENTITIES_UNAVAILABLE;
+    if (live_scene_cell_creatures==3 && !live_scene_particle_state(&edit))
+        return MNM_LSW_ENTITIES_UNAVAILABLE;
     static const u8 camera_offsets[]={0x31,0x59,0x5d,0x61,0x6d,0x65,0x39,0x3d,
                                      0x11,0x15,0x41,0x45,0x49,0x4d,0x51,0x55};
     for (u32 i=0;i<sizeof(camera_offsets);++i)
@@ -423,6 +427,7 @@ static u32 live_scene_publish(u32 receiver,u32 viewport,u32 view) {
         ? (live_scene_creatures?MNM_LSW_CREATURE_DELTA_VERSION:MNM_LSW_TERRAIN_DELTA_VERSION)
         : (live_scene_creatures?MNM_LSW_CREATURE_VERSION:
             live_scene_terrain_only?MNM_LSW_TERRAIN_VERSION:
+            live_scene_cell_creatures==3?MNM_LSW_PARTICLE_VERSION:
             live_scene_cell_creatures==2?MNM_LSW_OWNER_ICON_VERSION:
             live_scene_cell_creatures?MNM_LSW_CELL_CREATURE_VERSION:MNM_LSW_VERSION);
     put(packet+8,version);

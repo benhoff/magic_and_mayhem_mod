@@ -1,5 +1,6 @@
 #include "live_world_player.hpp"
 #include "../apps/scene-session/creature_cell_draw.hpp"
+#include "../apps/scene-session/particle_cell_draw.hpp"
 #include "resource-fixtures.hpp"
 #include "../apps/qt-shell/resident_live_scene.hpp"
 #include "../compat/legacy/canvas_world.hpp"
@@ -16,6 +17,31 @@
 
 using namespace mnm;
 using namespace resource_test;
+
+static void testParticleCellDraws() {
+    assets::MapAsset map;
+    map.width=map.height=8;
+    map.layers=2;
+    map.cells.resize(128);
+    map.cells[1].flags8=3;
+    scene::SceneParticles particles{};
+    particles.clip={39,0,80,60};
+    particles.objects={
+        {{0,0,0},4,4,scene::SceneParticleRaster::fly,true},
+        {{32,0,0},4,4,scene::SceneParticleRaster::fly,true},
+        {{255,0,0},4,4,scene::SceneParticleRaster::silent,false},
+        {{80,0,16},4,4,scene::SceneParticleRaster::fly,true}};
+    reconstruction::TerrainCamera camera;
+    camera.f11=0;
+    camera.f41=0;
+    camera.f51=80;
+    camera.f55=60;
+    camera.diagonal=1;
+    const auto rows=scene::planParticleCellDraws(particles,map,camera,2);
+    require(rows.size()==2 && rows[0].slot==2 && rows[0].x==39 && rows[0].y==14 &&
+        rows[0].depth==512 && rows[1].slot==0 && rows[1].x==40 && rows[1].y==14 &&
+        rows[1].depth==544,"World particles lost reverse slot order, wrap, clip or visibility");
+}
 
 static void testCreatureCellDraws() {
     assets::MapAsset map;
@@ -474,6 +500,7 @@ int main(int argc,char** argv) try {
     }
     QGuiApplication app(argc,argv);
     testTerrainFootprint();
+    testParticleCellDraws();
     testCreatureCellDraws();
     QTemporaryDir directory;
     require(directory.isValid(),"Live scene fixture directory");
@@ -651,6 +678,48 @@ int main(int argc,char** argv) try {
         require(compared.queue->ownerIconRows==1 && compared.queue->creatureRows==3 &&
                 compared.queue->membership.at(31).matchingRows==2,
                 "Owner icon wire state did not produce a distinct native draw");
+        auto particles=icons;
+        constexpr auto particleBytes=MNM_LSW_PT_HEADER_BYTES+MNM_LSW_PT_RNG_BYTES+2*MNM_LSW_PT_ROW_BYTES;
+        particles.insert(particles.begin()+iconWitness,particleBytes,0);
+        particles.resize(particles.size()+2*MNM_LSW_SHADOW_ROW);
+        const auto particleWitness=iconWitness+particleBytes;
+        const auto object=iconWitness+MNM_LSW_PT_HEADER_BYTES+MNM_LSW_PT_RNG_BYTES;
+        word(particles,8,MNM_LSW_PARTICLE_SHADOW_VERSION);
+        word(particles,MNM_LSW_BYTES_AT,particles.size());
+        word(particles,iconWitness+4*MNM_LSW_PT_COUNT,2);
+        word(particles,iconWitness+4*MNM_LSW_PT_RIGHT,256);
+        word(particles,iconWitness+4*MNM_LSW_PT_BOTTOM,192);
+        word(particles,iconWitness+4*MNM_LSW_PT_FLY_ART,bodyArt);
+        word(particles,iconWitness+4*MNM_LSW_PT_FLY_FRAMES,3);
+        word(particles,iconWitness+4*MNM_LSW_PT_RNG_SECOND,103);
+        for (unsigned i=0;i<2;++i) {
+            const auto state=object+i*MNM_LSW_PT_ROW_BYTES;
+            word(particles,state+4*MNM_LSW_PT_X,336);
+            word(particles,state+4*MNM_LSW_PT_Y,336);
+            word(particles,state+4*MNM_LSW_PT_WIDTH,4);
+            word(particles,state+4*MNM_LSW_PT_HEIGHT,4);
+            word(particles,state+4*MNM_LSW_PT_RASTER,i?MNM_LSW_PT_SILENT:MNM_LSW_PT_FLY);
+            word(particles,state+4*MNM_LSW_PT_VISIBLE,i?0:1);
+            const auto row=particleWitness+MNM_LSW_SHADOW_HEADER+(3+i)*MNM_LSW_SHADOW_ROW;
+            word(particles,row,672);
+            word(particles,row+4,128);
+            word(particles,row+12,8);
+        }
+        word(particles,particleWitness+4*MNM_LSW_SHADOW_COUNT,5);
+        const auto decodeParticles=[&] {
+            return scene::decodeLiveSceneWorld(particles,9,3,cache,std::vector<std::int8_t>(2048,-42));
+        };
+        auto particleManifest=manifest;
+        particleManifest.assets.push_back({{assets::ResourceKind::ui,"owner-markers"},spr()});
+        particleManifest.assets.push_back({{assets::ResourceKind::ui,"fly-particles"},spr()});
+        auto particleStore=std::get<assets::AssetStore>(assets::AssetStore::create(root.string()));
+        scene::LiveSceneWorldPlayer particlePlayer(cellGl,std::move(particleStore),std::move(particleManifest));
+        const auto comparedParticles=particlePlayer.compare(decodeParticles(),reference);
+        require(comparedParticles.queue->membership.at(8).matchingRows==2 &&
+                comparedParticles.queue->ownerIconRows==1,
+                "World fly and zero-raster particle did not preserve both kind-8 queue rows");
+        word(particles,iconWitness+4*MNM_LSW_PT_COUNT,MNM_LSW_PT_MAX+1);
+        rejected([&]{decodeParticles();});
         word(icons,extra+4*MNM_LSW_OI_FLAGS,8);
         rejected([&]{decodeIcons();});
         word(cellPacket,actorState+4*MNM_LSW_CC_SLOT,2);

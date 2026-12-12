@@ -263,3 +263,31 @@ Version 10 appends the separate original consumer witness. Run the shadow
 comparison with `MNM_LIVE_SCENE_CELL_CREATURES=2` for versions 9 and 10.
 Setting it to `1` retains the versions 7 and 8 body and shadow path. A replay
 with owner icons requires the same World's committed light publication.
+
+## World particle pool versions 11 and 12
+
+Version 11 extends version 9 after the ordered secondary creature slots.
+Its header carries the active pool count, the particle emitter clip,
+the normalized fly SPR catalog revision and frame count, and two R250
+indices. The next 250 words are the pre-traversal R250 state. The ordered
+pool rows carry signed fine XYZ and class extents, a raster selector,
+and the owning actor's visibility bit for the current player. The current
+slot ordinal is its identity within the snapshot. Pool slots may be reused
+between snapshots.
+
+SceneSession visits the pool in reverse slot order. It gates each particle
+on the low visibility bits of its terrain cell, clamping the lookup at the
+top layer. It then uses the camera's toroidal projection, class extents and
+clip, and the original wrapped depth priority. The depth uses the fine
+position's cell centre and layer height plus one. The scene keeps a queue
+row when the original method would emit no pixels. The fly renderer binds
+the installed `Sprites/flys.spr` catalog and advances a local copy of the
+R250 state in candidate order. Supported non-raster classes keep their
+queue rows without a draw command. An admitted unsupported raster class
+refuses the shadow candidate.
+
+Version 12 appends the independent consumer witness. Setting
+`MNM_LIVE_SCENE_CELL_CREATURES=3` on the Forest shadow path selects versions
+11 and 12. Modes 1 and 2 retain the previous wire formats. The current
+particle comparison covers view zero and the RGB565 first-table route.
+The candidate's sprite choices depend on its own sort order.

@@ -89,6 +89,23 @@ struct SceneEntitySource {
   bool projectEffectFromCell = false;
   std::optional<SceneCreatureDrawState> creatureDraw;
 };
+enum class SceneParticleRaster { fly, silent, unsupported };
+struct SceneParticleSource {
+  game::Point fine;
+  int width, height;
+  SceneParticleRaster raster;
+  bool ownerVisible = false;
+};
+struct SceneParticleFlyBank {
+  std::uint32_t art = 0, frames = 0, randomFirst = 0, randomSecond = 0;
+  std::array<std::uint32_t,250> randomWords{};
+  std::optional<assets::ResourceId> resource;
+};
+struct SceneParticles {
+  reconstruction::TerrainViewport clip;
+  std::vector<SceneParticleSource> objects;
+  SceneParticleFlyBank flies;
+};
 // An immutable published light plane from an external simulation owner.
 struct ScenePublishedLight {
   std::vector<std::int8_t> samples;
@@ -111,6 +128,7 @@ struct SceneSourceSnapshot {
   std::optional<ScenePublishedLight> publishedLight;
   std::optional<reconstruction::TerrainViewport> traversalViewport;
   std::optional<SceneCreatureCells> creatureCells;
+  std::optional<SceneParticles> particles;
 };
 struct SceneTypeProfile {
   game::Family family = game::Family::creature;

@@ -217158,6 +217158,75 @@
         "tools/forest-draw-list/CMakeLists.txt",
         "tools/live_terrain_handoff.py"
       ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "apps/scene-session/README.md",
+        "research/formats/live-scene-world-v1.md",
+        "research/runtime/coverage-ledger.md",
+        "research/runtime/native-world-kind8.md"
+      ],
+      "evidence": [
+        "LSW.forest-fly-particle-rows-20261212"
+      ],
+      "id": "NR.forest-fly-particle-rows",
+      "implementation": [
+        "apps/qt-shell/resident_live_scene.cpp",
+        "apps/scene-session/live_world_player.cpp",
+        "apps/scene-session/live_world_source.cpp",
+        "apps/scene-session/live_world_source.hpp",
+        "apps/scene-session/particle_cell_draw.cpp",
+        "apps/scene-session/particle_cell_draw.hpp",
+        "apps/scene-session/profiles/forest-quick-battle.json",
+        "apps/scene-session/session.cpp",
+        "apps/scene-session/session.hpp",
+        "apps/scene-session/source_snapshot.hpp",
+        "protocols/include/mnm/live_scene_world_v1.h",
+        "runtime/scene/live_scene_world.h",
+        "runtime/scene/observer.c",
+        "runtime/terrain-handoff/live_scene_particles.h",
+        "runtime/terrain-handoff/live_scene_world.h",
+        "runtime/terrain-handoff/observer.c"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "Uses the existing mappings RS.particle-world-publication (0x545990, 0x4f80f0, 0x4f7ff0) and RS.world-kind8-sprite-methods (flies at 0x5492b0, sprite bag 0x6f2150).",
+        "Other active raster classes, original random consumption through full traversal and sorting, other views, mixed order, pixel parity and cutover remain open. Source slot identity lasts one immutable World publication."
+      ],
+      "scope": "Opt-in view-zero Forest SceneSession kind-8 fly membership from the original particle pool before traversal. The native planner computes visibility, toroidal projection, clip admission and signed depth from fine positions and dimensions. Fly presentation uses the bound asset and a copied R250 state in candidate order. The original consumer tuples and class diagnostic remain independent.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "native_rendering",
+      "tests": [
+        "tests/live-scene-world-test.cpp",
+        "tools/analyze-forest-draw-list.cpp"
+      ],
+      "title": "Forest fly particle draw rows from World snapshot state",
+      "validation_dependencies": [
+        "apps/qt-shell/CMakeLists.txt",
+        "apps/scene-session/CMakeLists.txt",
+        "apps/world-scene/live_terrain_cache.cpp",
+        "assets/sprite_loader.cpp",
+        "protocols/include/mnm/published_light_v1.h",
+        "reconstruction/rendering/particle_publication.hpp",
+        "reconstruction/rendering/kind8_random.hpp",
+        "reconstruction/rendering/sprite_queue.cpp",
+        "reconstruction/rendering/terrain_traversal.cpp",
+        "renderer/scenes/scene_renderer.cpp",
+        "runtime/scene/kind8_observer.c",
+        "runtime/terrain-handoff/world_snapshot.h",
+        "tools/build-scene-observer.py",
+        "tools/forest-draw-list/CMakeLists.txt",
+        "tools/inspect-kind8.py",
+        "tools/live_terrain_handoff.py"
+      ]
     }
   ],
   "builds": [
@@ -217169,14 +217238,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-caef480f9e43d5c856cac9860ce26ef57c68351c2a896a598957b115ac3a05be.json",
-    "sha256": "caef480f9e43d5c856cac9860ce26ef57c68351c2a896a598957b115ac3a05be"
+    "path": "research/runtime/coverage/evidence-dependencies-4403cbdcceb7da23778d852574aafc76771eb7a25353f9c2e3e23e2a115f444e.json",
+    "sha256": "4403cbdcceb7da23778d852574aafc76771eb7a25353f9c2e3e23e2a115f444e"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-5532c9250f236e51100c2d3fdd43b9181e0b810145e1da53d54cdaf7a19c92c2.json",
-    "sha256": "5532c9250f236e51100c2d3fdd43b9181e0b810145e1da53d54cdaf7a19c92c2"
+    "path": "research/runtime/coverage/source-index-d2db0063ef7260dfeecfc881769abe3873c2a617a8a308ecff9c9ab8e182b7c6.json",
+    "sha256": "d2db0063ef7260dfeecfc881769abe3873c2a617a8a308ecff9c9ab8e182b7c6"
   },
   "dispatch_tables": [
     {
@@ -517241,6 +517310,57 @@
       "scope": "Forest view-zero owner icon placement from the same World creature state, terrain and committed light. Eight ticks compare exact owner-icon, body and shadow membership, with a live resident GPU shadow comparison on Apple M1 and original Quit. Whole-queue order, pixels and presentation authority remain separate.",
       "sha256": "9e352f31d309337a4823037909441df411b6ee2f9e8e8d7141f047fea99391b1",
       "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_game_executed"
+        },
+        {
+          "equals": true,
+          "pointer": "/checks/focused_native_scene_test"
+        },
+        {
+          "equals": true,
+          "pointer": "/checks/same_world_resident_shadow"
+        },
+        {
+          "equals": true,
+          "pointer": "/checks/all_eight_world_memberships"
+        },
+        {
+          "equals": true,
+          "pointer": "/checks/same_world_original_receivers"
+        },
+        {
+          "equals": 48,
+          "pointer": "/cohort_particle_matches"
+        },
+        {
+          "equals": 12444,
+          "pointer": "/cohort_total_matches"
+        },
+        {
+          "equals": 6,
+          "pointer": "/target_world/matching_particles"
+        },
+        {
+          "equals": 1558,
+          "pointer": "/target_resident_shadow/planned_rows"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "LSW.forest-fly-particle-rows-20261212",
+      "kind": "native_integration",
+      "record": "research/runtime/forest-fly-particle-rows-20261212.json",
+      "scope": "View-zero Forest World particle pool reaches native SceneSession through version 11/12. The eight sampled advancing Worlds at ticks 53 through 60 have full kind, anchor and depth multiset equality, with all 48 kind-8 rows correlated independently to their original fly class and matching fine positions. The live Apple M1 resident shadow compares all eight complete queues.",
+      "sha256": "58d20009ed8d027b482f76a63ec61801ff3d0e5fd8b445e68732a9564cd296d8",
+      "sources_pointer": "/sources"
     }
   ],
   "evidence_applicability": [
@@ -551948,6 +552068,21 @@
       "id": "SCENE.forest-owner-icon-rows-20261211",
       "level": "headless",
       "scope": "Verify owner marker inputs, installed atlas binding, native icon eligibility and cell attachment placement, exact Forest witness membership under the captured light field, and preservation of body and shadow tuples.",
+      "tests": [
+        "tests/live-scene-world-test.cpp",
+        "tools/analyze-forest-draw-list.cpp"
+      ]
+    },
+    {
+      "behaviors": [
+        "NR.forest-fly-particle-rows"
+      ],
+      "evidence": [
+        "LSW.forest-fly-particle-rows-20261212"
+      ],
+      "id": "SCENE.forest-fly-particle-rows-20261212",
+      "level": "headless",
+      "scope": "Check particle wire, projection and clip controls, typed fly and zero-raster publication, original class attribution and same-World Forest queue membership.",
       "tests": [
         "tests/live-scene-world-test.cpp",
         "tools/analyze-forest-draw-list.cpp"

@@ -47,7 +47,7 @@ add_library(mnm-scene-sources STATIC source_snapshot.cpp native_source.cpp actor
 target_include_directories(mnm-scene-sources PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(mnm-scene-sources PUBLIC mnm-scene-camera mnm-world)
 target_compile_options(mnm-scene-sources PRIVATE -Wall -Wextra -Werror -pedantic)
-add_library(mnm-scene-session STATIC session.cpp resource_manifest.cpp creature_cell_draw.cpp)
+add_library(mnm-scene-session STATIC session.cpp resource_manifest.cpp creature_cell_draw.cpp particle_cell_draw.cpp)
 add_library(mnm-live-scene-world STATIC live_world_source.cpp live_world_player.cpp
     ../world-scene/live_terrain_cache.cpp ../world-scene/live_terrain_plan.cpp)
 target_include_directories(mnm-live-scene-world PRIVATE ../../protocols/include)

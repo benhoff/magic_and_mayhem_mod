@@ -40879,3 +40879,35 @@ pixel equivalence and cutover remain open.
 
 [Results](forest-owner-icon-rows-20261211.json) ·
 [Exact captures, light publications and replay inputs](forest-owner-icon-rows-20261211-inputs.bin)
+
+### Forest fly particles from the World snapshot, 2026-12-12
+
+The same-World receiver diagnostic identifies all six kind-8 rows at each
+tick from 53 through 60 as fly particles, No-CD vtable `0x5c74e4` and draw
+method `0x5492b0`. Their fine positions agree with the corresponding
+pre-traversal pool slots. The original caller at `0x4fd146` publishes the
+pool at `0x6cbb8a` through `0x545990` after cell traversal. The source
+publishes the active slots, class extents, actor visibility, clip,
+normalized fly sprite catalog and copied random state. SceneSession
+decides admission, anchors and depth using the existing recovered
+projection and priority rules. The original queue and diagnostic remain
+independent of candidate construction.
+
+The live Apple M1 shadow matches all 12,444 tuples across the eight sampled
+Worlds, including all 48 kind-8 rows. At tick 60 it matches 1,558 of 1,558
+rows by kind, anchors and signed depth. The same comparison preserves
+ground XYZ and depth. At that tick 1,115 ordered positions differ, all in
+equal-depth groups, and 16,304 of 480,000 RGB565 pixels differ. Sprite
+choices advance a copied R250 state in candidate order. Exact original
+draw-time RNG consumption, mixed order, palette and pixel parity,
+other raster particle classes, other views and cutover remain open.
+
+The focused test covers the v12 wire, pool order, toroidal placement,
+visibility, clipping and an admitted zero-raster kind-8 row. The final
+live run compared 11 shadow Worlds and refused two transient destinations.
+It acquired the target Worlds before a later menu adapter timeout. The
+separate receiver trace retired through original Quit. Original manifests
+verified before and after the successful captures.
+
+[Results](forest-fly-particle-rows-20261212.json) ·
+[Exact snapshots, receiver observations and replay inputs](forest-fly-particle-rows-20261212-inputs.bin)

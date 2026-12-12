@@ -19,8 +19,9 @@ static void live_scene_open(char* name,u32 length,u32 capacity) {
         live_scene_shadow_remaining=frames;
     }
     const int cell_creatures=GetEnvironmentVariableA(MNM_LSW_CELL_CREATURES,setting,sizeof setting)==1 &&
-        (setting[0]=='1' || setting[0]=='2') && live_scene_shadow_remaining;
-    const u32 extent=cell_creatures && setting[0]=='2'?MNM_LSW_OWNER_ICON_SHADOW_BYTES:
+        (setting[0]>='1' && setting[0]<='3') && live_scene_shadow_remaining;
+    const u32 extent=cell_creatures && setting[0]=='3'?MNM_LSW_PARTICLE_SHADOW_BYTES:
+        cell_creatures && setting[0]=='2'?MNM_LSW_OWNER_ICON_SHADOW_BYTES:
         cell_creatures?MNM_LSW_CELL_CREATURE_SHADOW_BYTES:
         live_scene_shadow_remaining?MNM_LSW_SHADOW_BYTES:MNM_LSW_BYTES;
     if (sizeof(MNM_LSW_SUFFIX)>capacity-length) return;
@@ -64,9 +65,11 @@ __declspec(dllexport) u8* SceneLiveWorldTargetV1(u32 thread,u32 queue,u32* words
 static void live_scene_witness(u32 queue) {
     u8* packet=live_scene_channel;
     const u32 version=get(packet+8);
-    const int icons=version==MNM_LSW_OWNER_ICON_VERSION;
+    const int particles=version==MNM_LSW_PARTICLE_VERSION;
+    const int icons=particles || version==MNM_LSW_OWNER_ICON_VERSION;
     const int cell_creatures=icons || version==MNM_LSW_CELL_CREATURE_VERSION;
-    const u32 limit=icons?MNM_LSW_OWNER_ICON_BYTES:
+    const u32 limit=particles?MNM_LSW_PARTICLE_BYTES:
+        icons?MNM_LSW_OWNER_ICON_BYTES:
         cell_creatures?MNM_LSW_CELL_CREATURE_BYTES:MNM_LSW_BYTES;
     if (!live_scene_shadow_remaining || (!cell_creatures && version!=MNM_LSW_VERSION) ||
         get(packet+MNM_LSW_STATUS) || !readable(queue,24)) return;
@@ -101,7 +104,8 @@ static void live_scene_witness(u32 queue) {
         put(out+8,kind==9?0:get(row+12));
         put(out+12,kind);
     }
-    put(packet+8,icons?MNM_LSW_OWNER_ICON_SHADOW_VERSION:
+    put(packet+8,particles?MNM_LSW_PARTICLE_SHADOW_VERSION:
+        icons?MNM_LSW_OWNER_ICON_SHADOW_VERSION:
         cell_creatures?MNM_LSW_CELL_CREATURE_SHADOW_VERSION:MNM_LSW_SHADOW_VERSION);
     put(packet+MNM_LSW_BYTES_AT,(u32)(out-packet));
     __atomic_store_n(serial,prior+2,__ATOMIC_RELEASE);

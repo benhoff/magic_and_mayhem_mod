@@ -21,6 +21,8 @@ struct SceneFrameEntry {
   std::optional<SceneIdentity> actor;
   std::optional<std::size_t> cell;
   bool ordinaryTerrainBody = false;
+  bool rasterize = true;
+  std::optional<std::size_t> particleSlot{};
 };
 struct SceneFramePlan {
 private:

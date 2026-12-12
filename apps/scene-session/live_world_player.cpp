@@ -52,6 +52,7 @@ std::map<int,LiveSceneQueueKindComparison> compareLiveSceneQueueMembership(
 
 namespace {
 const assets::ResourceId ownerMarkers{assets::ResourceKind::ui,"owner-markers"};
+const assets::ResourceId flyParticles{assets::ResourceKind::ui,"fly-particles"};
 
 template<class T,class E> T decoded(std::variant<T,E> result) {
     if (const auto* e=std::get_if<E>(&result)) throw std::invalid_argument(e->detail);
@@ -294,6 +295,19 @@ SceneFramePlan LiveSceneWorldPlayer::prepare(const LiveSceneWorldInput& input) {
     source.terrainPlayer=input.player;
     source.publishedLight=input.light;
     source.creatureCells=input.creatureCells;
+    source.particles=input.particles;
+    if (source.particles && source.particles->flies.frames) {
+        const auto binding=std::find_if(profile_.assets.begin(),profile_.assets.end(),
+            [](const auto& asset) {return asset.id==flyParticles;});
+        if (binding==profile_.assets.end() || binding->recipe.format!=assets::ResourceImageFormat::sprite)
+            throw std::invalid_argument("Live scene fly particle binding");
+        auto& flies=source.particles->flies;
+        const auto& art=fingerprints(binding->recipe.image);
+        if (art.hash!=flies.art || art.frames.size()!=flies.frames)
+            throw std::invalid_argument("Live scene fly particle art differs from the original bag");
+        flies.resource=flyParticles;
+        source.specialCatalog.push_back(flyParticles);
+    }
     if (source.creatureCells && source.creatureCells->ownerIcons) {
         const auto binding=std::find_if(profile_.assets.begin(),profile_.assets.end(),
             [](const auto& asset) {return asset.id==ownerMarkers;});

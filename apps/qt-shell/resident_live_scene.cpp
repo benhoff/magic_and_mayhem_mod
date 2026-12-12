@@ -299,7 +299,7 @@ class ResidentLiveScene::Impl {
 public:
     Impl(const std::string& channel,std::uint64_t nonce,const std::string& game,const std::string& manifest)
         :store(assetStore(game)),profile(sceneManifest(manifest,store)),
-         source(channel,nonce,shadow,cellCreatures,ownerIcons) {
+         source(channel,nonce,shadow,cellCreatures,ownerIcons,particles) {
         if (shadow && (!compareBudget || qEnvironmentVariable(MNM_LSW_COMPARE_FRAMES)!=QString::number(compareBudget) ||
                        terrainBatch!=TerrainBatch::disabled ||
                        creatureBatch!=CreatureBatch::disabled))
@@ -308,7 +308,8 @@ public:
             throw std::invalid_argument("Live scene cell creature capture requires shadow comparison");
     }
     const bool shadow=shadowComparison();
-    const bool ownerIcons=qEnvironmentVariable(MNM_LSW_CELL_CREATURES)=="2";
+    const bool particles=qEnvironmentVariable(MNM_LSW_CELL_CREATURES)=="3";
+    const bool ownerIcons=particles || qEnvironmentVariable(MNM_LSW_CELL_CREATURES)=="2";
     const bool cellCreatures=ownerIcons || qEnvironmentVariable(MNM_LSW_CELL_CREATURES)=="1";
     const unsigned compareBudget=comparisonBudget();
     mnm::assets::AssetStore store;

@@ -1,0 +1,85 @@
+/* No-CD particle producer 545990, called at 4fd146 after cell traversal.
+ * Snapshot the pool before traversal. Renderer state must never consume the
+ * original RNG or dereference an original object on the host. */
+static int live_scene_particle_extent(u32 object,u32 method,u32* result) {
+    u32 offset=0;
+    switch (method) {
+        case 0x54a9e0: case 0x54a9f0: *result=4; return 1;
+        case 0x54aa60: case 0x54aad0: offset=0x34; break;
+        case 0x54aa70: offset=0x38; break;
+        case 0x54aac0: offset=0x30; break;
+        case 0x54ab20: offset=0x20; break;
+        case 0x54ab30: offset=0x24; break;
+        case 0x54ad10: case 0x54ad20: {
+            if (!readable(object+0x5a,4)) return 0;
+            const u32 frame=word((void*)(object+0x5a));
+            if (frame && !readable(frame,12)) return 0;
+            *result=frame?word((void*)(frame+(method==0x54ad10?4:8))):0;
+            return 1;
+        }
+        default: return 0;
+    }
+    if (!readable(object+offset,4)) return 0;
+    *result=word((void*)(object+offset));
+    return 1;
+}
+
+static int live_scene_particle_state(u8** end) {
+    const u32 pool=0x6cbb8a, rng=0x6574c8, bag=0x6f2150;
+    const u32 count=word((void*)(pool+MNM_LSW_PT_MAX*4));
+    if (count>MNM_LSW_PT_MAX || !word((void*)0x5e1404) || word((void*)0x6e1f88))
+        return 0;
+    const u32 art_header=word((void*)bag);
+    if (art_header && (!readable(art_header,16) || word((void*)(art_header+8))!=4))
+        return 0;
+    const u32 frames=art_header?word((void*)(art_header+12)):0;
+    const u32 art=frames?live_scene_art(bag,frames):0;
+    if ((frames && !art) || !readable(rng,8+MNM_LSW_PT_RNG_BYTES) ||
+        word((void*)rng)>=MNM_LSW_PT_RNG_WORDS || word((void*)(rng+4))>=MNM_LSW_PT_RNG_WORDS)
+        return 0;
+    u8* out=*end;
+    put(out+4*MNM_LSW_PT_COUNT,count);
+    put(out+4*MNM_LSW_PT_LEFT,word((void*)0x6e0008));
+    put(out+4*MNM_LSW_PT_TOP,word((void*)0x6cbb6c));
+    put(out+4*MNM_LSW_PT_RIGHT,word((void*)0x6a49b8));
+    put(out+4*MNM_LSW_PT_BOTTOM,word((void*)0x656618));
+    put(out+4*MNM_LSW_PT_FLY_ART,art);
+    put(out+4*MNM_LSW_PT_FLY_FRAMES,frames);
+    put(out+4*MNM_LSW_PT_RNG_FIRST,word((void*)rng));
+    put(out+4*MNM_LSW_PT_RNG_SECOND,word((void*)(rng+4)));
+    out+=MNM_LSW_PT_HEADER_BYTES;
+    copy(out,(const u8*)(rng+8),MNM_LSW_PT_RNG_BYTES);
+    out+=MNM_LSW_PT_RNG_BYTES;
+    const u32 player=word((void*)0x644520);
+    for (u32 slot=0;slot<count;++slot,out+=MNM_LSW_PT_ROW_BYTES) {
+        const u32 object=word((void*)(pool+slot*4));
+        if (!readable(object,16)) return 0;
+        const u32 table=word((void*)object);
+        if (!readable(table,16)) return 0;
+        const u32 method=word((void*)(table+12));
+        u32 width,height;
+        if (!live_scene_particle_extent(object,word((void*)(table+4)),&width) ||
+            !live_scene_particle_extent(object,word((void*)(table+8)),&height)) return 0;
+        u32 raster=MNM_LSW_PT_UNSUPPORTED, visible=0;
+        if (table==0x5c74e4 && method==0x5492b0) {
+            if (!readable(object+0x1c,4)) return 0;
+            raster=MNM_LSW_PT_FLY;
+            if (player<8 && frames) {
+                const u32 actor=word((void*)(object+0x1c));
+                if (!readable(actor+0x24+player*4,4) || !actor) return 0;
+                visible=word((void*)(actor+0x24+player*4))!=0;
+            }
+        } else if ((table==0x5c74cc && method==0x54ac00) ||
+                   (table==0x5c7438 && method==0x54ac30) ||
+                   ((table==0x5c7450 || table==0x5c7470) && method==0x54ac40)) {
+            raster=MNM_LSW_PT_SILENT;
+        }
+        copy(out+4*MNM_LSW_PT_X,(const u8*)(object+4),12);
+        put(out+4*MNM_LSW_PT_WIDTH,width);
+        put(out+4*MNM_LSW_PT_HEIGHT,height);
+        put(out+4*MNM_LSW_PT_RASTER,raster);
+        put(out+4*MNM_LSW_PT_VISIBLE,visible);
+    }
+    *end=out;
+    return 1;
+}
