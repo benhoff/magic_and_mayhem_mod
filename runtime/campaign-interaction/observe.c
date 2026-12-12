@@ -5,8 +5,8 @@ enum { record_bytes = 0x47c, actor_bytes = 0xe4b, max_rows = 512 };
 enum { goal = 1, candidate, installed, completed, executing };
 static HANDLE output;
 static u32 count;
-static char graph_path[1024], watch_actor[32];
-static int graph_recorded;
+static char graph_path[1024], terrain_path[1024], watch_actor[32];
+static int graph_recorded, terrain_recorded;
 static u32 bound_event, bound_actor;
 static int binding_present;
 
@@ -145,14 +145,61 @@ static void observe_candidate(const u8 *task) {
     SetLastError(error);
 }
 
+static int write_bytes(HANDLE file, const void *data, u32 size) {
+    u32 written;
+    return WriteFile(file, data, size, &written, 0) && written == size;
+}
+
+/* Capture the assembled grid at installation. Actor/profile pointers are
+   used only here. The file carries coordinates, indices and scalar values. */
+static void capture_terrain(const u8 *task, const u8 *actor) {
+    if (!terrain_path[0] || terrain_recorded || bound_actor == ~0u)
+        return;
+    const u32 width = word((void *)0x6c5494), height = word((void *)0x6c5498);
+    const u32 layers = word((void *)0x5e1780), plane = word((void *)0x6c54a0);
+    const u8 *cells = (const u8 *)word((void *)0x6c54dc);
+    const u8 *profile = (const u8 *)word(actor + 0xac);
+    const u32 species = word(actor + 0xa8);
+    if (!cells || !profile || !width || width > 128 || !height || height > 128 ||
+        !layers || layers > 32 || plane != width * height || species >= 28)
+        return;
+    for (u32 i = 0; i < height; ++i)
+        if (word((void *)(0x6cb942 + i * 4)) != i * width)
+            return;
+    for (u32 i = 0; i < layers; ++i)
+        if (word((void *)(0x6cb8c2 + i * 4)) != i * plane)
+            return;
+
+    HANDLE file = CreateFileA(terrain_path, 0x40000000, 1, 0, 1, 0x80, 0);
+    if (file == (HANDLE)-1)
+        return;
+    const u8 *generator = (const u8 *)(0x6a5f80 + species * 0x5c9);
+    const u32 header[] = {0x4b4d4e4d, 0x31305435, width, height, layers,
+        bound_event, bound_actor, word((void *)0x6c4830),
+        word(actor + 8), word(actor + 12), word(actor + 16),
+        word(task + 0x16e), word(task + 0x172), word(task + 0x176),
+        species, word(profile + 8), word(profile + 12), word(profile + 16),
+        word(profile + 0x3c), word(profile + 0x44), word(actor + 0x104),
+        word(actor + 0x108), actor[0x722], word(actor + 0x778), word(actor + 0x77c),
+        word(generator + 8), word(generator + 0x589), word((void *)0x6c5c80),
+        word((void *)0x6c007d), word((void *)0x5e15f0)};
+    if (write_bytes(file, header, sizeof(header)) &&
+        write_bytes(file, profile + 0xd8, 48 * sizeof(u32)))
+        write_bytes(file, cells, plane * layers * 12);
+    CloseHandle(file);
+    terrain_recorded = 1;
+}
+
 static void observe_installed(const u8 *task) __asm__("observe_installed") __attribute__((used));
 static void observe_installed(const u8 *task) {
     u32 error = GetLastError();
     const u8 *record = (const u8 *)word(task + 0x186);
+    const u8 *actor = (const u8 *)word(task + 0x17e);
     if (graph_path[0] && watched(record)) {
         bound_event = event_index(record);
-        bound_actor = slot((const u8 *)word(task + 0x17e));
+        bound_actor = slot(actor);
         binding_present = bound_actor != ~0u;
+        capture_terrain(task, actor);
     }
     sample(installed, (const u8 *)word(task + 0x186), (const u8 *)word(task + 0x17e),
            word(task + 0x16e), word(task + 0x172), word(task + 0x176), 0, word(task + 0x17a));
@@ -160,11 +207,6 @@ static void observe_installed(const u8 *task) {
 }
 
 /* Values only: node coordinates, ordered edge costs, indices and clearance. */
-static int write_bytes(HANDLE file, const void *data, u32 size) {
-    u32 written;
-    return WriteFile(file, data, size, &written, 0) && written == size;
-}
-
 static void capture_graph(const u8 *task, u32 start, u32 end)
     __asm__("capture_graph") __attribute__((used));
 static void capture_graph(const u8 *task, u32 start, u32 end) {
@@ -299,8 +341,10 @@ int WIN DllMain(void *dll, u32 reason, void *reserved) {
     if (length >= sizeof(path) || (u32)GetModuleHandleA(0) != 0x400000)
         return 0;
     u32 graph_length = GetEnvironmentVariableA("MNM_KIND5_GRAPH", graph_path, sizeof(graph_path));
+    u32 terrain_length = GetEnvironmentVariableA("MNM_KIND5_TERRAIN", terrain_path, sizeof(terrain_path));
     u32 watch_length = GetEnvironmentVariableA("MNM_KIND5_WATCH", watch_actor, sizeof(watch_actor));
-    if (graph_length >= sizeof(graph_path) || watch_length >= sizeof(watch_actor) || (graph_length && !watch_length))
+    if (graph_length >= sizeof(graph_path) || watch_length >= sizeof(watch_actor) ||
+        terrain_length >= sizeof(terrain_path) || (terrain_length && !graph_length) || (graph_length && !watch_length))
         return 0;
     unsigned hook_count = graph_length ? 6 : 4;
     for (unsigned i = 0; i < hook_count; ++i) {

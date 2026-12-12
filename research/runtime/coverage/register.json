@@ -212191,7 +212191,8 @@
         "research/runtime/portable-campaign-task-methods.md",
         "research/runtime/coverage-ledger.md",
         "research/runtime/campaign-kind5-location-replay.md",
-        "research/runtime/campaign-kind5-regus-replay.md"
+        "research/runtime/campaign-kind5-regus-replay.md",
+        "research/runtime/campaign-kind5-regus-world.md"
       ],
       "evidence": [
         "AI.portable-campaign-interaction-native-20261202",
@@ -212199,7 +212200,9 @@
         "AI.original-campaign-kind5-20261211",
         "AI.native-campaign-kind5-20261211",
         "AI.original-campaign-regus-20261211",
-        "AI.native-campaign-regus-20261211"
+        "AI.native-campaign-regus-20261211",
+        "AI.original-campaign-regus-world-20261211",
+        "AI.native-campaign-regus-world-20261211"
       ],
       "id": "AI.portable-campaign-interaction-task",
       "implementation": [
@@ -212212,7 +212215,7 @@
       "remaining_gaps": [
         "The combined pointer report pins exact No-CD function ranges. The current whole-image inventory is locally unavailable for formal links.",
         "Whole original candidate search, live World routing and effects, timed budgeting and wider original execution parity remain open.",
-        "Two shipped LOCATION commands cover a same-cell rearm and a moving one-shot arrival. The moving replay uses captured navigation regions, resolved script inputs, observed actor poses and a harness checkpoint. General map/script import, native movement, production checkpointing and live replacement remain open."
+        "The two shipped LOCATION commands cover a same-cell rearm and a moving one-shot arrival. One Greenhenge replay drives the native World on a sealed captured crop and compares original cell transitions. Whole-map and script import, ANI effects, production campaign checkpointing and live replacement remain open."
       ],
       "scope": "Portable kind 5 fresh evaluator 0x422fc0, prepare 0x4408e0, candidate 0x440960, save 0x4415e0, lifetime 0x441600, execution 0x441770, expiry 0x442040 and shared interaction completion 0x564d60. Recover actor binding, reverse region probe, saved actor source, delays, item admission and completion or repeat decisions.",
       "status": {
@@ -212241,7 +212244,10 @@
         "tools/original_x86.py",
         "runtime/campaign-interaction/observe.c",
         "tools/prepare-kind5-campaign-observer.py",
-        "tools/campaign_kind5_trace.py"
+        "tools/campaign_kind5_trace.py",
+        "tools/campaign_kind5_world.py",
+        "game/CMakeLists.txt",
+        "apps/world-sandbox/frozen_navigation.cpp"
       ]
     },
     {
@@ -217094,14 +217100,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-7609d1189c78134b42f5a80720c6129d48ca1efa656a6eb5546a822184e032aa.json",
-    "sha256": "7609d1189c78134b42f5a80720c6129d48ca1efa656a6eb5546a822184e032aa"
+    "path": "research/runtime/coverage/evidence-dependencies-ef6141618a1ba9f35c0bb7075fd3271777050358801c74d0f85a1eff41339833.json",
+    "sha256": "ef6141618a1ba9f35c0bb7075fd3271777050358801c74d0f85a1eff41339833"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-de729aa42e42a68cf62532564b94c6bf12be9501d7a1f17c171c136cc5e671eb.json",
-    "sha256": "de729aa42e42a68cf62532564b94c6bf12be9501d7a1f17c171c136cc5e671eb"
+    "path": "research/runtime/coverage/source-index-9a0abb9e10664799dd641dde4e076555d324ee73a634d8271863fac0a3fab074.json",
+    "sha256": "9a0abb9e10664799dd641dde4e076555d324ee73a634d8271863fac0a3fab074"
   },
   "dispatch_tables": [
     {
@@ -517257,6 +517263,171 @@
       "scope": "Native seed-17 two-Crocodile encounter on the installed 0,0,12,12 Celtic Plains crop in view zero. Committed terrain, footprint depth, residual and ANI display records feed the same SceneSession for checkpoint render, live native ticks and camera-only redraw. Opaque pick order follows the rendered queue. World generation and live health validate selections.",
       "sha256": "529fb24761c022c6be5821a5bce7d7d58a66dc1ee1e4584d34871f345875ddc2",
       "sources_pointer": "/sources"
+    },
+    {
+      "id": "AI.original-campaign-regus-world-20261211",
+      "kind": "live_observation",
+      "scope": "Acquire the assembled Greenhenge terrain, regional search inputs and Unicorn profile at installation of shipped Regus event 8 in the disposable New Game fixture.",
+      "record": "research/runtime/original-campaign-regus-world-20261211.json",
+      "sha256": "f4dbf5edec46f5a81103c5ae94e96cf03faa51b0c2528608ffdd081dd925a2ab",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/candidate/actor",
+          "equals": 1
+        },
+        {
+          "pointer": "/candidate/path_cost",
+          "equals": 172
+        },
+        {
+          "pointer": "/completion/state",
+          "equals": 2
+        },
+        {
+          "pointer": "/installation/tick",
+          "equals": 2
+        },
+        {
+          "pointer": "/completion/tick",
+          "equals": 74
+        },
+        {
+          "pointer": "/terrain_projection/dimensions",
+          "equals": [
+            80,
+            80,
+            23
+          ]
+        },
+        {
+          "pointer": "/terrain_projection/species",
+          "equals": 7
+        },
+        {
+          "pointer": "/terrain_projection/footprint",
+          "equals": 2
+        }
+      ]
+    },
+    {
+      "id": "AI.native-campaign-regus-world-20261211",
+      "kind": "native_integration",
+      "scope": "Drive the shipped Regus order through portable kind 5 planning and native World tile search and movement on the captured crop. Compare every cell transition and the one-shot arrival, including replay after restoring the pending planner frontier.",
+      "record": "research/runtime/native-campaign-regus-world-20261211.json",
+      "sha256": "31504c20cbe58f7027c6d17cdc385ee7427d56e3ed8eded9baa1fe79a18a3ee2",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/candidate/actor",
+          "equals": 1
+        },
+        {
+          "pointer": "/candidate/path_cost",
+          "equals": 172
+        },
+        {
+          "pointer": "/completion/state",
+          "equals": 2
+        },
+        {
+          "pointer": "/resume_matches",
+          "equals": true
+        },
+        {
+          "pointer": "/world_motion/matches_original",
+          "equals": true
+        },
+        {
+          "pointer": "/world_motion/position_transitions",
+          "equals": 10
+        },
+        {
+          "pointer": "/world_motion/native_arrival",
+          "equals": 74
+        },
+        {
+          "pointer": "/world_motion/steps",
+          "equals": [
+            [
+              16,
+              14,
+              29,
+              7
+            ],
+            [
+              21,
+              15,
+              29,
+              6
+            ],
+            [
+              26,
+              16,
+              29,
+              6
+            ],
+            [
+              31,
+              17,
+              29,
+              6
+            ],
+            [
+              36,
+              18,
+              29,
+              6
+            ],
+            [
+              46,
+              19,
+              28,
+              6
+            ],
+            [
+              52,
+              20,
+              28,
+              6
+            ],
+            [
+              58,
+              21,
+              28,
+              6
+            ],
+            [
+              64,
+              22,
+              28,
+              6
+            ],
+            [
+              74,
+              23,
+              29,
+              6
+            ]
+          ]
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -551984,6 +552155,37 @@
       "tests": [
         "tests/encounter-scene-test.cpp",
         "tests/test-encounter-scene.py"
+      ]
+    },
+    {
+      "id": "ai.original-campaign-regus-world-20261211",
+      "level": "live_observation",
+      "scope": "Acquire the assembled Greenhenge terrain, regional search inputs and Unicorn profile at installation of shipped Regus event 8 in the disposable New Game fixture.",
+      "behaviors": [
+        "AI.portable-campaign-interaction-task"
+      ],
+      "evidence": [
+        "AI.original-campaign-regus-world-20261211"
+      ],
+      "tests": [
+        "tools/stage-kind5-greenhenge.py",
+        "tools/prepare-kind5-campaign-observer.py"
+      ]
+    },
+    {
+      "id": "ai.native-campaign-regus-world-20261211",
+      "level": "headless",
+      "scope": "Drive the shipped Regus order through portable kind 5 planning and native World tile search and movement on the captured crop. Compare every cell transition and the one-shot arrival, including replay after restoring the pending planner frontier.",
+      "behaviors": [
+        "AI.portable-campaign-interaction-task",
+        "PF.large-footprint-height-4f3260"
+      ],
+      "evidence": [
+        "AI.native-campaign-regus-world-20261211"
+      ],
+      "tests": [
+        "tests/owner-campaign-interaction-replay.cpp",
+        "tools/test-kind5-campaign-replay.py"
       ]
     }
   ],

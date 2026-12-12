@@ -51,7 +51,6 @@ add_library(mnm-native-command-session STATIC runtime.cpp codec.cpp
   ../../reconstruction/creature-ai/coarse_route.cpp
   ../../reconstruction/creature-ai/motion_response.cpp
   ../../reconstruction/rendering/effect_trajectory.cpp
-  ../../reconstruction/pathfinding/route_footprint_height.cpp
   ../../reconstruction/animation/controller.cpp
   ../../reconstruction/pathfinding/route_line.cpp
   ../../reconstruction/creature-ai/maintenance.cpp

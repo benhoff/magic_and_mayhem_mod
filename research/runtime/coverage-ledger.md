@@ -40884,3 +40884,18 @@ The new behavior is `NR.native-encounter-scene`. Its proof covers the authored
 native view-zero presentation and installed data. Original Plains pixel and
 pick comparison, other scene profiles, and the Forest mixed queue are open.
 [Installed encounter scene verification](encounter-scene-installed-20261211-checked.json).
+
+
+
+### Greenhenge kind 5 native World movement, 2026-12-11
+
+The original's shipped Regus command supplies the goal, assembled tiles,
+regional graph and Unicorn movement samples. A sealed native crop uses
+the recovered four-cell height rule for Regus. The native World computes
+and advances the route and the kind 5 task reads the resulting pose.
+All ten cell transitions match the original ticks and cells. Both runs
+reach (23, 29, 6) and complete at tick 74. A restored pending planner
+probe repeats the native World result. ANI effects, whole-map loading,
+production campaign Save/Load and live replacement remain open.
+
+[Scope and reproduction](campaign-kind5-regus-world.md)
