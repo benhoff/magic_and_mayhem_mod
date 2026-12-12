@@ -1,9 +1,11 @@
 #pragma once
 #include "palette_power.hpp"
+#include "palette_shading.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <stdexcept>
 
 namespace mnm::reconstruction {
 
@@ -72,4 +74,37 @@ void writeRefreshedBluePalette(unsigned half, double intensityPower, double inte
       }
     }
 }
+struct BlueTerrainPaletteConfig {
+    int intensityLevel, saturationLevel;
+    double saturationPower;
+    std::array<double,3> tint;
+};
+
+inline ShadedPalette buildRefreshedBlueTerrainPalette(
+    const PaletteRgb& rgb, PaletteShadingConfig terrain, const BlueTerrainPaletteConfig& blue) {
+    if (terrain.count<2 || terrain.count>256 || (terrain.count&(terrain.count-1)) ||
+        !std::isfinite(terrain.intensityPower) || terrain.intensityPower<0 || terrain.intensityPower>1000 ||
+        !std::isfinite(blue.saturationPower) || blue.saturationPower<0 || blue.saturationPower>1000 ||
+        blue.intensityLevel<1 || blue.intensityLevel>1000 || blue.saturationLevel<1 || blue.saturationLevel>1000 ||
+        !std::all_of(blue.tint.begin(),blue.tint.end(),[](double value) {
+            return std::isfinite(value) && std::abs(value)<=1000.;
+        }))
+        throw std::invalid_argument("Unsupported refreshed terrain palette configuration");
+    // World entry uses the normal intensity exponent and the underwater
+    // intensity level, saturation level and saturation exponent.
+    const auto intensity=double(paletteDarkPower(blue.intensityLevel,terrain.intensityPower));
+    const auto saturation=double(paletteDarkPower(blue.saturationLevel,blue.saturationPower));
+    if (!std::isfinite(intensity) || intensity<=0 || !std::isfinite(saturation) || saturation<=0)
+        throw std::invalid_argument("Invalid refreshed terrain palette powers");
+    ShadedPalette result;
+    result.neutral=(terrain.count-1)/2;
+    for (auto count=terrain.count;count<256;count*=2) ++result.shift;
+    result.tables.resize(result.neutral+1);
+    writeRefreshedBluePalette(unsigned(result.neutral),terrain.intensityPower,intensity,saturation,
+        blue.tint,true,false,true,
+        [&](unsigned colour,unsigned channel){return rgb[colour][channel];},
+        [&](unsigned table,unsigned colour,std::uint16_t value){result.tables[table][colour]=value;});
+    return result;
+}
+
 }

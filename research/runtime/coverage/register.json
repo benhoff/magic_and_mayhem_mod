@@ -218205,32 +218205,41 @@
       ]
     },
     {
-      "id": "AI.native-greenhenge-graph-comparison",
-      "title": "Offline native Greenhenge regional graph comparison",
-      "subsystem": "creature_ai",
-      "kind": "native_policy",
       "confidence": "high_within_scope",
-      "original": [],
-      "scope": "Offline native placement and connection construction over the captured 80 by 80 by 23 Greenhenge terrain and installed creature profiles. Compare by center coordinates with the retained first-planning graph, repeat with captured placements and rebuilt edges, and report the selected Regus corridor and cost in each arm.",
-      "status": {
-        "understanding": "scoped",
-        "implementation": "scoped",
-        "comparison": "none",
-        "integration": "headless",
-        "replacement": "none"
-      },
       "documents": [
         "research/runtime/campaign-kind5-greenhenge-native-graph.md",
         "research/runtime/regional-graph-construction.md",
         "research/runtime/campaign-kind5-greenhenge-startup-graph.md"
       ],
+      "evidence": [
+        "AI.native-greenhenge-graph-comparison-20261212",
+        "AI.native-greenhenge-graph-combined-20261212"
+      ],
+      "id": "AI.native-greenhenge-graph-comparison",
       "implementation": [
         "tools/greenhenge-regional-graph/main.cpp",
         "tools/greenhenge-regional-graph/CMakeLists.txt"
       ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "Full native build differs from the retained first-planning graph by position, connection and cost.",
+        "Startup versus first-planning graph changes remain unobserved on Greenhenge.",
+        "The rebuilt graph has not been admitted to the Greenhenge viewer or PE32 runtime."
+      ],
+      "scope": "Offline native placement and connection construction over the captured 80 by 80 by 23 Greenhenge terrain and installed creature profiles. Compare by center coordinates with the retained first-planning graph, repeat with captured placements and rebuilt edges, and report the selected Regus corridor and cost in each arm.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "creature_ai",
       "tests": [
         "tools/compare-greenhenge-regional-graph.py"
       ],
+      "title": "Offline native Greenhenge regional graph comparison",
       "validation_dependencies": [
         "apps/command-session/CMakeLists.txt",
         "apps/command-session/native_geometry.cpp",
@@ -218260,43 +218269,41 @@
         "tools/campaign_kind5_trace.py",
         "tools/campaign_kind5_world.py",
         "tools/prepare-greenhenge-viewer.py"
-      ],
-      "evidence": [
-        "AI.native-greenhenge-graph-comparison-20261212",
-        "AI.native-greenhenge-graph-combined-20261212"
-      ],
-      "remaining_gaps": [
-        "Full native build differs from the retained first-planning graph by position, connection and cost.",
-        "Startup versus first-planning graph changes remain unobserved on Greenhenge.",
-        "The rebuilt graph has not been admitted to the Greenhenge viewer or PE32 runtime."
       ]
     },
     {
-      "id": "AI.greenhenge-startup-graph-observation",
-      "title": "Greenhenge original startup regional graph observation",
-      "subsystem": "creature_ai",
-      "kind": "native_policy",
       "confidence": "high_within_scope",
-      "original": [],
-      "scope": "Observe the selected No-CD Greenhenge startup graph branch before and after it on the retained near-trigger fixture and compare it with the first Regus plan and portable static construction from the captured grid, validity fields and installed creature profiles.",
-      "status": {
-        "understanding": "scoped",
-        "implementation": "scoped",
-        "comparison": "none",
-        "integration": "live_observation",
-        "replacement": "none"
-      },
       "documents": [
         "research/runtime/campaign-kind5-greenhenge-startup-graph.md",
         "research/runtime/regional-graph-maintenance.md"
       ],
+      "evidence": [
+        "AI.greenhenge-startup-graph-live-20261212"
+      ],
+      "id": "AI.greenhenge-startup-graph-observation",
       "implementation": [
         "runtime/campaign-interaction/observe.c",
         "runtime/campaign-interaction/startup_graph.h"
       ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "Original pre-branch graph producer and individual authored-region finalizer stages remain open.",
+        "Native static builder differs from the finalized original graph. No native startup switching or PE32 replacement."
+      ],
+      "scope": "Observe the selected No-CD Greenhenge startup graph branch before and after it on the retained near-trigger fixture and compare it with the first Regus plan and portable static construction from the captured grid, validity fields and installed creature profiles.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "live_observation",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "creature_ai",
       "tests": [
         "tools/compare-greenhenge-startup.py"
       ],
+      "title": "Greenhenge original startup regional graph observation",
       "validation_dependencies": [
         "apps/command-session/CMakeLists.txt",
         "apps/command-session/native_geometry.cpp",
@@ -218333,13 +218340,6 @@
         "tools/prepare-greenhenge-viewer.py",
         "tools/prepare-kind5-campaign-observer.py",
         "tools/stage-kind5-greenhenge.py"
-      ],
-      "evidence": [
-        "AI.greenhenge-startup-graph-live-20261212"
-      ],
-      "remaining_gaps": [
-        "Original pre-branch graph producer and individual authored-region finalizer stages remain open.",
-        "Native static builder differs from the finalized original graph. No native startup switching or PE32 replacement."
       ]
     },
     {
@@ -218390,34 +218390,41 @@
       ]
     },
     {
-      "id": "AI.greenhenge-regional-seed-import",
-      "title": "Greenhenge regional graph seed import from NOD sections",
-      "subsystem": "creature-ai",
-      "kind": "native_policy",
       "confidence": "high_within_scope",
-      "original": [],
-      "scope": "Assemble the ordered active regional graph from decoded installed Plains NOD sections, paired MAP dimensions and supplied placements. Reproduce the complete active node projection for the retained pre-finalization Greenhenge launch.",
-      "status": {
-        "understanding": "scoped",
-        "implementation": "scoped",
-        "comparison": "none",
-        "integration": "headless",
-        "replacement": "none"
-      },
       "documents": [
         "research/runtime/campaign-kind5-greenhenge-nod-seed.md",
         "research/runtime/campaign-kind5-greenhenge-startup-graph.md",
         "research/runtime/nod-node-loading.md"
       ],
+      "evidence": [
+        "AI.greenhenge-nod-seed-native-20261212"
+      ],
+      "id": "AI.greenhenge-regional-seed-import",
       "implementation": [
         "reconstruction/creature-ai/regional_seed_graph.cpp",
         "reconstruction/creature-ai/regional_seed_graph.hpp",
         "tools/greenhenge-nod-seed/CMakeLists.txt",
         "tools/greenhenge-nod-seed/main.cpp"
       ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "Section selection and boundary registration remain open.",
+        "Startup finalization and viewer adoption remain open."
+      ],
+      "scope": "Assemble the ordered active regional graph from decoded installed Plains NOD sections, paired MAP dimensions and supplied placements. Reproduce the complete active node projection for the retained pre-finalization Greenhenge launch.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "creature-ai",
       "tests": [
         "tools/compare-greenhenge-nod-seed.py"
       ],
+      "title": "Greenhenge regional graph seed import from NOD sections",
       "validation_dependencies": [
         "assets/CMakeLists.txt",
         "assets/asset_file.cpp",
@@ -218453,13 +218460,127 @@
         "tools/campaign_kind5_world.py",
         "tools/compare-greenhenge-startup.py",
         "tools/decode-cfg.py"
+      ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/coverage-ledger.md",
+        "research/runtime/terrain-palette-shading.md"
       ],
       "evidence": [
-        "AI.greenhenge-nod-seed-native-20261212"
+        "LSW.forest-creature-body-raster-20261212",
+        "LSW.forest-raster-parity-combined-20261212",
+        "LSW.forest-raster-parity-final-20261212"
       ],
+      "id": "NR.forest-creature-body-raster",
+      "implementation": [
+        "apps/scene-session/creature_cell_draw.cpp",
+        "apps/scene-session/creature_cell_draw.hpp",
+        "apps/scene-session/profiles/forest-quick-battle.json",
+        "apps/scene-session/resource_manifest.cpp",
+        "apps/scene-session/resource_manifest.hpp",
+        "apps/scene-session/session.cpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
       "remaining_gaps": [
-        "Section selection and boundary registration remain open.",
-        "Startup finalization and viewer adoption remain open."
+        "No-CD 40209ca7 creature SPR load at 0x505730 requests 16 tables. The cell producer at 0x4f8960 passes the signed marker to 0x4ffd30 and the consumer around 0x5002e1 clips the primary draw.",
+        "A body that spans the cut needs the auxiliary dispatch and palette. Dynamic creature palette ordinals and the remaining effect mismatch are outside this replay.",
+        "The retained original producer request covers World 9 through its queue rasters. A new live tick-60 completion, original canvas history, other views and live replacement remain open."
+      ],
+      "scope": "Use distinct Forest creature and terrain palette counts and recover the primary kind-31 body clip when its auxiliary half cannot intersect the frame. Validate the tick-60 Brownie palette and clip and compare the retained producer raster sequence from a common RGB565 background.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "native_rendering",
+      "tests": [
+        "tests/live-scene-world-test.cpp"
+      ],
+      "title": "Forest creature body palette and primary lower clip",
+      "validation_dependencies": [
+        "apps/qt-shell/resident_raster_comparison.cpp",
+        "apps/qt-shell/resident_raster_comparison.hpp",
+        "apps/scene-session/live_world_player.cpp",
+        "apps/scene-session/live_world_source.cpp",
+        "apps/scene-session/palette_binding.cpp",
+        "apps/scene-session/palette_binding.hpp",
+        "assets/palette_lighting.cpp",
+        "assets/sprite_loader.cpp",
+        "compat/legacy/canvas_world.cpp",
+        "compat/legacy/canvas_producers.cpp",
+        "compat/legacy/world_continuous.cpp",
+        "compat/legacy/world_rolling_handoff.cpp",
+        "reconstruction/rendering/palette_effect_chain.cpp",
+        "reconstruction/rendering/palette_shading.cpp",
+        "reconstruction/rendering/world_cell_producer.hpp",
+        "reconstruction/rendering/world_consumer.hpp",
+        "renderer/canvas_sequence.cpp",
+        "renderer/scenes/scene_renderer.cpp"
+      ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/coverage-ledger.md"
+      ],
+      "evidence": [
+        "LSW.forest-raster-residual-20261212",
+        "LSW.forest-raster-parity-combined-20261212",
+        "LSW.forest-raster-parity-final-20261212"
+      ],
+      "id": "NR.forest-effect-and-underwater-palettes",
+      "implementation": [
+        "apps/scene-session/palette_binding.cpp",
+        "apps/scene-session/palette_binding.hpp",
+        "apps/scene-session/profiles/forest-quick-battle.json",
+        "apps/scene-session/resource_manifest.cpp",
+        "apps/scene-session/resource_manifest.hpp",
+        "apps/scene-session/session.cpp",
+        "reconstruction/rendering/blue_palette_refresh.hpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "Reuses the No-CD World-entry palette refresh at 0x589280 and World consumer at 0x5002a0, as mapped by NP.palette-production-observation and RS.world-raster-batch-return and used by NP.live-kind33-blue-refresh.",
+        "This profile binds the observed Forest World-entry tint. Runtime tint and underwater configuration changes and other profiles need their own data and execution proof.",
+        "The retained original request provides tick-60 raster inputs and a common-background comparison. The supplemental live check has separate acceptance.",
+        "Other views, positive underwater shades, full actor auxiliary clips, and live cutover remain outside this checkpoint."
+      ],
+      "scope": "Use the Forest profile's 16-table effect palette and the verified World-entry underwater tint. Use the published special-layer boundary and shade for eligible kind-33 rows. Validate all visible tick-60 raster descriptors and the common-background viewport against the retained original request.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "native_rendering",
+      "tests": [
+        "tests/live-scene-world-test.cpp"
+      ],
+      "title": "Forest effect palette count and refreshed underwater terrain",
+      "validation_dependencies": [
+        "apps/qt-shell/resident_raster_comparison.cpp",
+        "apps/scene-session/live_world_player.cpp",
+        "apps/scene-session/live_world_source.cpp",
+        "apps/world-scene/live_terrain_plan.cpp",
+        "apps/world-scene/terrain_raster_sources.cpp",
+        "assets/palette_lighting.cpp",
+        "assets/sprite_loader.cpp",
+        "compat/legacy/canvas_producers.cpp",
+        "compat/legacy/canvas_world.cpp",
+        "compat/legacy/world_continuous.cpp",
+        "compat/legacy/world_rolling_handoff.cpp",
+        "reconstruction/rendering/palette_power.hpp",
+        "reconstruction/rendering/palette_shading.cpp",
+        "renderer/canvas_sequence.cpp",
+        "renderer/scenes/scene_renderer.cpp",
+        "runtime/terrain-handoff/world_terrain_assets.h"
       ]
     }
   ],
@@ -218472,14 +218593,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-e9c4eccdac3a87323aa5d56c96aed3af6d179f7aa4ae662e6087a67e4def1ff9.json",
-    "sha256": "e9c4eccdac3a87323aa5d56c96aed3af6d179f7aa4ae662e6087a67e4def1ff9"
+    "path": "research/runtime/coverage/evidence-dependencies-c62a2481c26f98007b39c8d93e299ff63c98e3c65a12bc35dd894dcdd670f894.json",
+    "sha256": "c62a2481c26f98007b39c8d93e299ff63c98e3c65a12bc35dd894dcdd670f894"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-4034c4c3f0856c37cc8ceafdcd1410dfbb25cc33e3c290ab19bddc0772299fd3.json",
-    "sha256": "4034c4c3f0856c37cc8ceafdcd1410dfbb25cc33e3c290ab19bddc0772299fd3"
+    "path": "research/runtime/coverage/source-index-f6e7a63a27b87ac97801c93cee2aafde47696e3b60b1c69c054cf94f7e32832e.json",
+    "sha256": "f6e7a63a27b87ac97801c93cee2aafde47696e3b60b1c69c054cf94f7e32832e"
   },
   "dispatch_tables": [
     {
@@ -520093,494 +520214,670 @@
       "sources_pointer": "/sources"
     },
     {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/scene/move_redirect/cold_resume_identical"
+        },
+        {
+          "equals": 12,
+          "pointer": "/scene/move_redirect/redirect_tick"
+        },
+        {
+          "equals": 106,
+          "pointer": "/scene/move_redirect/arrival_tick"
+        },
+        {
+          "equals": 108,
+          "pointer": "/scene/move_redirect/checked_through_tick"
+        },
+        {
+          "equals": [
+            2,
+            4,
+            3
+          ],
+          "pointer": "/scene/move_redirect/destination"
+        },
+        {
+          "equals": true,
+          "pointer": "/widget/success"
+        },
+        {
+          "equals": false,
+          "pointer": "/original_game_executed"
+        }
+      ],
+      "claims_pointer": "/claims",
       "id": "SCENE.installed-crocodile-move-redirect-20261212",
       "kind": "native_integration",
-      "scope": "From the installed seed-17 view-zero Plains tick-12 checkpoint with an active Crocodile Move and one queued Attack, check invalid ground-click refusal and atomic replacement by a valid ground Move with the native queue cleared. Verify the new stand and absence of queued Attack execution through the earlier sequence's first-hit tick, including live and cold SceneSession checkpoints, rendered pixels, headless arrival and pointer-verified viewer Saves.",
       "record": "research/runtime/encounter-move-redirect-20261212.json",
+      "scope": "From the installed seed-17 view-zero Plains tick-12 checkpoint with an active Crocodile Move and one queued Attack, check invalid ground-click refusal and atomic replacement by a valid ground Move with the native queue cleared. Verify the new stand and absence of queued Attack execution through the earlier sequence's first-hit tick, including live and cold SceneSession checkpoints, rendered pixels, headless arrival and pointer-verified viewer Saves.",
       "sha256": "23dcedf4e2efd7b316952e4741f9dc5c7e4f6a0186af8806596ec36f928aa6fc",
+      "sources_pointer": "/sources"
+    },
+    {
       "assertions": [
         {
-          "pointer": "/success",
-          "equals": true
+          "equals": true,
+          "pointer": "/success"
         },
         {
-          "pointer": "/scene/move_redirect/cold_resume_identical",
-          "equals": true
+          "equals": true,
+          "pointer": "/scene/move_redirect/cold_resume_identical"
         },
         {
-          "pointer": "/scene/move_redirect/redirect_tick",
-          "equals": 12
+          "equals": 12,
+          "pointer": "/scene/move_redirect/redirect_tick"
         },
         {
-          "pointer": "/scene/move_redirect/arrival_tick",
-          "equals": 106
+          "equals": 106,
+          "pointer": "/scene/move_redirect/arrival_tick"
         },
         {
-          "pointer": "/scene/move_redirect/checked_through_tick",
-          "equals": 108
+          "equals": 108,
+          "pointer": "/scene/move_redirect/checked_through_tick"
         },
         {
-          "pointer": "/scene/move_redirect/destination",
           "equals": [
             2,
             4,
             3
-          ]
+          ],
+          "pointer": "/scene/move_redirect/destination"
         },
         {
-          "pointer": "/widget/success",
-          "equals": true
+          "equals": true,
+          "pointer": "/widget/success"
         },
         {
-          "pointer": "/original_game_executed",
-          "equals": false
+          "equals": false,
+          "pointer": "/original_game_executed"
         }
       ],
-      "sources_pointer": "/sources",
-      "claims_pointer": "/claims"
-    },
-    {
+      "claims_pointer": "/claims",
       "id": "SCENE.installed-crocodile-move-redirect-combined-20261212",
       "kind": "native_integration",
-      "scope": "From the installed seed-17 view-zero Plains tick-12 checkpoint with an active Crocodile Move and one queued Attack, check invalid ground-click refusal and atomic replacement by a valid ground Move with the native queue cleared. Verify the new stand and absence of queued Attack execution through the earlier sequence's first-hit tick, including live and cold SceneSession checkpoints, rendered pixels, headless arrival and pointer-verified viewer Saves.",
       "record": "research/runtime/encounter-move-redirect-combined-20261212.json",
+      "scope": "From the installed seed-17 view-zero Plains tick-12 checkpoint with an active Crocodile Move and one queued Attack, check invalid ground-click refusal and atomic replacement by a valid ground Move with the native queue cleared. Verify the new stand and absence of queued Attack execution through the earlier sequence's first-hit tick, including live and cold SceneSession checkpoints, rendered pixels, headless arrival and pointer-verified viewer Saves.",
       "sha256": "c8d0db4244f26053949f71b68975279c0b1813fcd53f795ae3660a1f9a112d28",
-      "assertions": [
-        {
-          "pointer": "/success",
-          "equals": true
-        },
-        {
-          "pointer": "/scene/move_redirect/cold_resume_identical",
-          "equals": true
-        },
-        {
-          "pointer": "/scene/move_redirect/redirect_tick",
-          "equals": 12
-        },
-        {
-          "pointer": "/scene/move_redirect/arrival_tick",
-          "equals": 106
-        },
-        {
-          "pointer": "/scene/move_redirect/checked_through_tick",
-          "equals": 108
-        },
-        {
-          "pointer": "/scene/move_redirect/destination",
-          "equals": [
-            2,
-            4,
-            3
-          ]
-        },
-        {
-          "pointer": "/widget/success",
-          "equals": true
-        },
-        {
-          "pointer": "/original_game_executed",
-          "equals": false
-        }
-      ],
-      "sources_pointer": "/sources",
-      "claims_pointer": "/claims"
+      "sources_pointer": "/sources"
     },
     {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_unchanged"
+        },
+        {
+          "equals": false,
+          "pointer": "/original_game_executed"
+        },
+        {
+          "equals": false,
+          "pointer": "/parity"
+        },
+        {
+          "equals": 172,
+          "pointer": "/capture/cost"
+        },
+        {
+          "equals": 180,
+          "pointer": "/built_cost"
+        },
+        {
+          "equals": 188,
+          "pointer": "/fixed_centers_cost"
+        },
+        {
+          "equals": 308,
+          "pointer": "/built_nodes"
+        },
+        {
+          "equals": 232,
+          "pointer": "/matched_centers"
+        },
+        {
+          "equals": 84,
+          "pointer": "/captured_first_edge"
+        },
+        {
+          "equals": 100,
+          "pointer": "/rebuilt_first_edge"
+        },
+        {
+          "equals": [
+            62,
+            89,
+            115
+          ],
+          "pointer": "/fixed_routing_ids"
+        }
+      ],
+      "claims_pointer": "/claims",
       "id": "AI.native-greenhenge-graph-comparison-20261212",
       "kind": "native_integration",
-      "scope": "Offline native placement and connection construction over the captured 80 by 80 by 23 Greenhenge terrain and installed creature profiles. Compare by center coordinates with the retained first-planning graph, repeat with captured placements and rebuilt edges, and report the selected Regus corridor and cost in each arm.",
       "record": "research/runtime/greenhenge-native-graph-accepted-20261212.json",
+      "scope": "Offline native placement and connection construction over the captured 80 by 80 by 23 Greenhenge terrain and installed creature profiles. Compare by center coordinates with the retained first-planning graph, repeat with captured placements and rebuilt edges, and report the selected Regus corridor and cost in each arm.",
       "sha256": "fa61018b7123a7ba3d0e13ec948a73aea361c6fc137ee341602eecb6dd3bf905",
-      "sources_pointer": "/sources",
-      "claims_pointer": "/claims",
+      "sources_pointer": "/sources"
+    },
+    {
       "assertions": [
         {
-          "pointer": "/success",
-          "equals": true
+          "equals": true,
+          "pointer": "/success"
         },
         {
-          "pointer": "/original_unchanged",
-          "equals": true
+          "equals": true,
+          "pointer": "/original_unchanged"
         },
         {
-          "pointer": "/original_game_executed",
-          "equals": false
+          "equals": false,
+          "pointer": "/original_game_executed"
         },
         {
-          "pointer": "/parity",
-          "equals": false
+          "equals": false,
+          "pointer": "/parity"
         },
         {
-          "pointer": "/capture/cost",
-          "equals": 172
+          "equals": 172,
+          "pointer": "/capture/cost"
         },
         {
-          "pointer": "/built_cost",
-          "equals": 180
+          "equals": 180,
+          "pointer": "/built_cost"
         },
         {
-          "pointer": "/fixed_centers_cost",
-          "equals": 188
+          "equals": 188,
+          "pointer": "/fixed_centers_cost"
         },
         {
-          "pointer": "/built_nodes",
-          "equals": 308
+          "equals": 308,
+          "pointer": "/built_nodes"
         },
         {
-          "pointer": "/matched_centers",
-          "equals": 232
+          "equals": 232,
+          "pointer": "/matched_centers"
         },
         {
-          "pointer": "/captured_first_edge",
-          "equals": 84
+          "equals": 84,
+          "pointer": "/captured_first_edge"
         },
         {
-          "pointer": "/rebuilt_first_edge",
-          "equals": 100
+          "equals": 100,
+          "pointer": "/rebuilt_first_edge"
         },
         {
-          "pointer": "/fixed_routing_ids",
           "equals": [
             62,
             89,
             115
-          ]
+          ],
+          "pointer": "/fixed_routing_ids"
         }
-      ]
-    },
-    {
+      ],
+      "claims_pointer": "/claims",
       "id": "AI.native-greenhenge-graph-combined-20261212",
       "kind": "native_integration",
-      "scope": "Offline native placement and connection construction over the captured 80 by 80 by 23 Greenhenge terrain and installed creature profiles. Compare by center coordinates with the retained first-planning graph, repeat with captured placements and rebuilt edges, and report the selected Regus corridor and cost in each arm.",
       "record": "research/runtime/greenhenge-native-graph-combined-20261212.json",
+      "scope": "Offline native placement and connection construction over the captured 80 by 80 by 23 Greenhenge terrain and installed creature profiles. Compare by center coordinates with the retained first-planning graph, repeat with captured placements and rebuilt edges, and report the selected Regus corridor and cost in each arm.",
       "sha256": "a0694f6de9194c458eb77dc46791d8b5d35ad5520cb2b8aa69250e70271cbdf9",
-      "sources_pointer": "/sources",
-      "claims_pointer": "/claims",
+      "sources_pointer": "/sources"
+    },
+    {
       "assertions": [
         {
-          "pointer": "/success",
-          "equals": true
+          "equals": true,
+          "pointer": "/success"
         },
         {
-          "pointer": "/original_unchanged",
-          "equals": true
+          "equals": true,
+          "pointer": "/original_game_executed"
         },
         {
-          "pointer": "/original_game_executed",
-          "equals": false
+          "equals": true,
+          "pointer": "/original_unchanged"
         },
         {
-          "pointer": "/parity",
-          "equals": false
+          "equals": "finalize",
+          "pointer": "/branch"
         },
         {
-          "pointer": "/capture/cost",
-          "equals": 172
+          "equals": 340,
+          "pointer": "/phase_before/nodes"
         },
         {
-          "pointer": "/built_cost",
-          "equals": 180
+          "equals": 2892,
+          "pointer": "/phase_before/connections"
         },
         {
-          "pointer": "/fixed_centers_cost",
-          "equals": 188
+          "equals": 342,
+          "pointer": "/phase_after/nodes"
         },
         {
-          "pointer": "/built_nodes",
-          "equals": 308
+          "equals": 3542,
+          "pointer": "/phase_after/connections"
         },
         {
-          "pointer": "/matched_centers",
-          "equals": 232
+          "equals": true,
+          "pointer": "/from_after_to_first_plan/active_records_byte_identical"
         },
         {
-          "pointer": "/captured_first_edge",
-          "equals": 84
-        },
-        {
-          "pointer": "/rebuilt_first_edge",
-          "equals": 100
-        },
-        {
-          "pointer": "/fixed_routing_ids",
           "equals": [
             62,
             89,
             115
-          ]
+          ],
+          "pointer": "/original_route/path"
+        },
+        {
+          "equals": 172,
+          "pointer": "/original_route/cost"
+        },
+        {
+          "equals": 84,
+          "pointer": "/original_route/edges/0/cost"
+        },
+        {
+          "equals": 2,
+          "pointer": "/original_route/install_tick"
+        },
+        {
+          "equals": 74,
+          "pointer": "/original_route/arrival_tick"
+        },
+        {
+          "equals": 306,
+          "pointer": "/native/before/native_graph/positions/rebuilt"
+        },
+        {
+          "equals": 180,
+          "pointer": "/native/before/route/cost"
+        },
+        {
+          "equals": true,
+          "pointer": "/installed_shapes_agree"
+        },
+        {
+          "equals": true,
+          "pointer": "/inputs/trace/byte_identical_to_retained"
+        },
+        {
+          "equals": true,
+          "pointer": "/launch/xtest_positions_verified"
+        },
+        {
+          "equals": true,
+          "pointer": "/launch/analysis_repeated_identically"
         }
-      ]
-    },
-    {
+      ],
+      "claims_pointer": "/claims",
       "id": "AI.greenhenge-startup-graph-live-20261212",
       "kind": "live_observation",
-      "scope": "Observe the selected No-CD Greenhenge startup graph branch before and after it on the retained near-trigger fixture and compare it with the first Regus plan and portable static construction from the captured grid, validity fields and installed creature profiles.",
       "record": "research/runtime/greenhenge-startup-observation-accepted-20261212.json",
+      "scope": "Observe the selected No-CD Greenhenge startup graph branch before and after it on the retained near-trigger fixture and compare it with the first Regus plan and portable static construction from the captured grid, validity fields and installed creature profiles.",
       "sha256": "f868ffc0825d8a37fb58084f3a887d8656e0c39649a72a3d7fe230e666db9c35",
-      "sources_pointer": "/sources",
-      "claims_pointer": "/claims",
-      "assertions": [
-        {
-          "pointer": "/success",
-          "equals": true
-        },
-        {
-          "pointer": "/original_game_executed",
-          "equals": true
-        },
-        {
-          "pointer": "/original_unchanged",
-          "equals": true
-        },
-        {
-          "pointer": "/branch",
-          "equals": "finalize"
-        },
-        {
-          "pointer": "/phase_before/nodes",
-          "equals": 340
-        },
-        {
-          "pointer": "/phase_before/connections",
-          "equals": 2892
-        },
-        {
-          "pointer": "/phase_after/nodes",
-          "equals": 342
-        },
-        {
-          "pointer": "/phase_after/connections",
-          "equals": 3542
-        },
-        {
-          "pointer": "/from_after_to_first_plan/active_records_byte_identical",
-          "equals": true
-        },
-        {
-          "pointer": "/original_route/path",
-          "equals": [
-            62,
-            89,
-            115
-          ]
-        },
-        {
-          "pointer": "/original_route/cost",
-          "equals": 172
-        },
-        {
-          "pointer": "/original_route/edges/0/cost",
-          "equals": 84
-        },
-        {
-          "pointer": "/original_route/install_tick",
-          "equals": 2
-        },
-        {
-          "pointer": "/original_route/arrival_tick",
-          "equals": 74
-        },
-        {
-          "pointer": "/native/before/native_graph/positions/rebuilt",
-          "equals": 306
-        },
-        {
-          "pointer": "/native/before/route/cost",
-          "equals": 180
-        },
-        {
-          "pointer": "/installed_shapes_agree",
-          "equals": true
-        },
-        {
-          "pointer": "/inputs/trace/byte_identical_to_retained",
-          "equals": true
-        },
-        {
-          "pointer": "/launch/xtest_positions_verified",
-          "equals": true
-        },
-        {
-          "pointer": "/launch/analysis_repeated_identically",
-          "equals": true
-        }
-      ]
+      "sources_pointer": "/sources"
     },
     {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/scene/attack_redirect/cold_resume_identical"
+        },
+        {
+          "equals": 12,
+          "pointer": "/scene/attack_redirect/request_tick"
+        },
+        {
+          "equals": 17,
+          "pointer": "/scene/attack_redirect/activation_tick"
+        },
+        {
+          "equals": 74,
+          "pointer": "/scene/attack_redirect/hit_tick"
+        },
+        {
+          "equals": 108,
+          "pointer": "/scene/attack_redirect/checked_through_tick"
+        },
+        {
+          "equals": [
+            1,
+            1
+          ],
+          "pointer": "/scene/attack_redirect/target"
+        },
+        {
+          "equals": true,
+          "pointer": "/widget/success"
+        },
+        {
+          "equals": false,
+          "pointer": "/original_game_executed"
+        }
+      ],
+      "claims_pointer": "/claims",
       "id": "SCENE.installed-crocodile-attack-redirect-20261212",
       "kind": "native_integration",
-      "scope": "From the installed seed-17 view-zero Plains tick-12 checkpoint, refuse a self-click without mutation. A plain click on the opposing Crocodile commits its World handle and a pending Attack with the Move and Attack queue cleared. The native in-flight segment finishes before the replacement Attack takes over. Match live and fresh-process SceneSession checkpoints and pixels through the first hit and the discarded sequence, confirm headless hit state, and verify the Qt viewer Saves.",
       "record": "research/runtime/encounter-attack-redirect-20261212.json",
+      "scope": "From the installed seed-17 view-zero Plains tick-12 checkpoint, refuse a self-click without mutation. A plain click on the opposing Crocodile commits its World handle and a pending Attack with the Move and Attack queue cleared. The native in-flight segment finishes before the replacement Attack takes over. Match live and fresh-process SceneSession checkpoints and pixels through the first hit and the discarded sequence, confirm headless hit state, and verify the Qt viewer Saves.",
       "sha256": "189822fc5a530bfec6d4b9ede5c68a731ad0f5b97bb80d8e6874b4a22b96dff5",
+      "sources_pointer": "/sources"
+    },
+    {
       "assertions": [
         {
-          "pointer": "/success",
-          "equals": true
+          "equals": true,
+          "pointer": "/success"
         },
         {
-          "pointer": "/scene/attack_redirect/cold_resume_identical",
-          "equals": true
+          "equals": true,
+          "pointer": "/combined_results_match_feature"
         },
         {
-          "pointer": "/scene/attack_redirect/request_tick",
-          "equals": 12
+          "equals": true,
+          "pointer": "/scene/attack_redirect/cold_resume_identical"
         },
         {
-          "pointer": "/scene/attack_redirect/activation_tick",
-          "equals": 17
+          "equals": 12,
+          "pointer": "/scene/attack_redirect/request_tick"
         },
         {
-          "pointer": "/scene/attack_redirect/hit_tick",
-          "equals": 74
+          "equals": 17,
+          "pointer": "/scene/attack_redirect/activation_tick"
         },
         {
-          "pointer": "/scene/attack_redirect/checked_through_tick",
-          "equals": 108
+          "equals": 74,
+          "pointer": "/scene/attack_redirect/hit_tick"
         },
         {
-          "pointer": "/scene/attack_redirect/target",
+          "equals": 108,
+          "pointer": "/scene/attack_redirect/checked_through_tick"
+        },
+        {
           "equals": [
             1,
             1
-          ]
+          ],
+          "pointer": "/scene/attack_redirect/target"
         },
         {
-          "pointer": "/widget/success",
-          "equals": true
+          "equals": true,
+          "pointer": "/widget/success"
         },
         {
-          "pointer": "/original_game_executed",
-          "equals": false
+          "equals": false,
+          "pointer": "/original_game_executed"
         }
       ],
-      "sources_pointer": "/sources",
-      "claims_pointer": "/claims"
-    },
-    {
+      "claims_pointer": "/claims",
       "id": "SCENE.installed-crocodile-attack-redirect-combined-20261212",
       "kind": "native_integration",
-      "scope": "From the installed seed-17 view-zero Plains tick-12 checkpoint, refuse a self-click without mutation. A plain click on the opposing Crocodile commits its World handle and a pending Attack with the Move and Attack queue cleared. The native in-flight segment finishes before the replacement Attack takes over. Match live and fresh-process SceneSession checkpoints and pixels through the first hit and the discarded sequence, confirm headless hit state, and verify the Qt viewer Saves.",
       "record": "research/runtime/encounter-attack-redirect-combined-20261212.json",
+      "scope": "From the installed seed-17 view-zero Plains tick-12 checkpoint, refuse a self-click without mutation. A plain click on the opposing Crocodile commits its World handle and a pending Attack with the Move and Attack queue cleared. The native in-flight segment finishes before the replacement Attack takes over. Match live and fresh-process SceneSession checkpoints and pixels through the first hit and the discarded sequence, confirm headless hit state, and verify the Qt viewer Saves.",
       "sha256": "25655ad63997ba8fdc7a9c7e234eed17651a59af5194e666959fd1a929bd8f1d",
-      "assertions": [
-        {
-          "pointer": "/success",
-          "equals": true
-        },
-        {
-          "pointer": "/combined_results_match_feature",
-          "equals": true
-        },
-        {
-          "pointer": "/scene/attack_redirect/cold_resume_identical",
-          "equals": true
-        },
-        {
-          "pointer": "/scene/attack_redirect/request_tick",
-          "equals": 12
-        },
-        {
-          "pointer": "/scene/attack_redirect/activation_tick",
-          "equals": 17
-        },
-        {
-          "pointer": "/scene/attack_redirect/hit_tick",
-          "equals": 74
-        },
-        {
-          "pointer": "/scene/attack_redirect/checked_through_tick",
-          "equals": 108
-        },
-        {
-          "pointer": "/scene/attack_redirect/target",
-          "equals": [
-            1,
-            1
-          ]
-        },
-        {
-          "pointer": "/widget/success",
-          "equals": true
-        },
-        {
-          "pointer": "/original_game_executed",
-          "equals": false
-        }
-      ],
-      "sources_pointer": "/sources",
-      "claims_pointer": "/claims"
+      "sources_pointer": "/sources"
     },
     {
-      "id": "AI.greenhenge-nod-seed-native-20261212",
-      "kind": "native_integration",
-      "scope": "Load seven installed No-CD NOD/MAP pairs in captured section order at supplied origins and rotations. Compare all active region fields to the retained startup snapshot, corroborate placement with terrain columns, and exercise half-turn wrapping and the one-slot capacity requirement.",
-      "record": "research/runtime/greenhenge-nod-seed-headless-20261212.json",
-      "sha256": "68dd3450e0e74ca1fa92ad88ba102fd9df0057d19409a532191086d47acd4141",
-      "sources_pointer": "/sources",
-      "claims_pointer": "/claims",
       "assertions": [
         {
-          "pointer": "/success",
-          "equals": true
+          "equals": true,
+          "pointer": "/success"
         },
         {
-          "pointer": "/original_unchanged",
-          "equals": true
+          "equals": true,
+          "pointer": "/original_unchanged"
         },
         {
-          "pointer": "/exact_active_record_bytes",
-          "equals": true
+          "equals": true,
+          "pointer": "/exact_active_record_bytes"
         },
         {
-          "pointer": "/allocated_regions",
-          "equals": 1345
+          "equals": 1345,
+          "pointer": "/allocated_regions"
         },
         {
-          "pointer": "/regions",
-          "equals": 340
+          "equals": 340,
+          "pointer": "/regions"
         },
         {
-          "pointer": "/directed_connections",
-          "equals": 2892
+          "equals": 2892,
+          "pointer": "/directed_connections"
         },
         {
-          "pointer": "/complete_slots",
-          "equals": 6120
+          "equals": 6120,
+          "pointer": "/complete_slots"
         },
         {
-          "pointer": "/emitted_bytes",
-          "equals": 176800
+          "equals": 176800,
+          "pointer": "/emitted_bytes"
         },
         {
-          "pointer": "/active_records_sha256",
-          "equals": "65d32b12697c8fd3167612a66dd0b4026f6788a4929c7c0151c90074d710ca7e"
+          "equals": "65d32b12697c8fd3167612a66dd0b4026f6788a4929c7c0151c90074d710ca7e",
+          "pointer": "/active_records_sha256"
         },
         {
-          "pointer": "/top_columns",
-          "equals": 6382
+          "equals": 6382,
+          "pointer": "/top_columns"
         },
         {
-          "pointer": "/half_turn_wrapped_nodes",
-          "equals": 95
+          "equals": 95,
+          "pointer": "/half_turn_wrapped_nodes"
         },
         {
-          "pointer": "/rejects_full_capacity",
-          "equals": true
+          "equals": true,
+          "pointer": "/rejects_full_capacity"
         },
         {
-          "pointer": "/repeat_identical",
-          "equals": true
+          "equals": true,
+          "pointer": "/repeat_identical"
         },
         {
-          "pointer": "/startup/sha256",
-          "equals": "1ba43a8c03109a593e7ed895cbadc1efa5f011df4461b110bd113252f38a9351"
+          "equals": "1ba43a8c03109a593e7ed895cbadc1efa5f011df4461b110bd113252f38a9351",
+          "pointer": "/startup/sha256"
         },
         {
-          "pointer": "/comparison_record/sha256",
-          "equals": "b2f8b329d7456ce3069d5399948dfb45fb8449d8050a7b6207a15d1f92ecff7a"
+          "equals": "b2f8b329d7456ce3069d5399948dfb45fb8449d8050a7b6207a15d1f92ecff7a",
+          "pointer": "/comparison_record/sha256"
         }
-      ]
+      ],
+      "claims_pointer": "/claims",
+      "id": "AI.greenhenge-nod-seed-native-20261212",
+      "kind": "native_integration",
+      "record": "research/runtime/greenhenge-nod-seed-headless-20261212.json",
+      "scope": "Load seven installed No-CD NOD/MAP pairs in captured section order at supplied origins and rotations. Compare all active region fields to the retained startup snapshot, corroborate placement with terrain columns, and exercise half-turn wrapping and the one-slot capacity requirement.",
+      "sha256": "68dd3450e0e74ca1fa92ad88ba102fd9df0057d19409a532191086d47acd4141",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": 12444,
+          "pointer": "/fixed/rows"
+        },
+        {
+          "equals": 0,
+          "pointer": "/fixed/brownie_palette_differences"
+        },
+        {
+          "equals": 166,
+          "pointer": "/fixed/brownie_clip_bottom"
+        },
+        {
+          "equals": 12452,
+          "pointer": "/baseline/pixels"
+        },
+        {
+          "equals": 189,
+          "pointer": "/fixed/pixels"
+        },
+        {
+          "equals": 21,
+          "pointer": "/fixed/trace/projected_shadows/matching_with_lower_clip"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "LSW.forest-creature-body-raster-20261212",
+      "kind": "native_integration",
+      "record": "research/runtime/forest-creature-body-raster-20261212.json",
+      "scope": "Retained Forest World 9 body palette, lower clip and common-background RGB565 comparison at tick 60. Full queue cohort and visible projected-shadow parity at the stated scope.",
+      "sha256": "438d62574c1cceb146980a020f79487f9b72768a77854cba38e5586798468ed3",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": 189,
+          "pointer": "/baseline/pixels"
+        },
+        {
+          "equals": 12,
+          "pointer": "/effect_only/pixels"
+        },
+        {
+          "equals": 0,
+          "pointer": "/fixed/pixels"
+        },
+        {
+          "equals": 0,
+          "pointer": "/fixed/trace/descriptor_differences"
+        },
+        {
+          "equals": 12444,
+          "pointer": "/fixed/rows"
+        },
+        {
+          "equals": 1344,
+          "pointer": "/fixed/trace/native_rasters"
+        },
+        {
+          "equals": 1344,
+          "pointer": "/fixed/trace/original_rasters"
+        },
+        {
+          "equals": 21,
+          "pointer": "/fixed/trace/projected_shadows/matching_with_lower_clip"
+        },
+        {
+          "equals": true,
+          "pointer": "/supplemental_live_observation/normal_quit_retired"
+        },
+        {
+          "equals": "0",
+          "pointer": "/supplemental_live_observation/pixel_comparison/different_pixels"
+        },
+        {
+          "equals": 11,
+          "pointer": "/supplemental_live_observation/pixel_comparison/frames"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "LSW.forest-raster-residual-20261212",
+      "kind": "native_integration",
+      "record": "research/runtime/forest-raster-residual-20261212.json",
+      "scope": "Apple M1 retained Forest raster comparison. The checked tick-60 effects and refreshed underwater terrain match original raster descriptors, with pixel parity from the common background. A separate fresh original shadow run matches 11 frames and observes normal World retirement.",
+      "sha256": "88b8dfed1db74bd36e00ad58d9e00ca6b7898e6b4fc8bc63de32a3fa785f2d61",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": 12444,
+          "pointer": "/retained/queue_rows"
+        },
+        {
+          "equals": 0,
+          "pointer": "/retained/different_pixels"
+        },
+        {
+          "equals": 0,
+          "pointer": "/retained/raster/descriptor_differences"
+        },
+        {
+          "equals": true,
+          "pointer": "/live/normal_quit_retired"
+        },
+        {
+          "equals": "0",
+          "pointer": "/live/pixels/different_pixels"
+        },
+        {
+          "equals": 0,
+          "pointer": "/live/tick_60/different_pixels"
+        },
+        {
+          "equals": 0,
+          "pointer": "/live/tick_60/differing_rows"
+        },
+        {
+          "equals": 0,
+          "pointer": "/live/tick_60/presort/differing_rows"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "LSW.forest-raster-parity-combined-20261212",
+      "kind": "native_integration",
+      "record": "research/runtime/forest-raster-parity-combined-20261212.json",
+      "scope": "Combined source checked with the retained Forest scene and a fresh original Forest save. SceneSession assembles the World draw list in shadow mode. The original World remains the presentation source.",
+      "sha256": "74109e5f1866b0df6e2ab0a101befdf9d4de189b7a179a1c3eb03cc53846b46d",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": 12444,
+          "pointer": "/retained_queue_rows"
+        },
+        {
+          "equals": 0,
+          "pointer": "/tick60_different_pixels"
+        },
+        {
+          "equals": 0,
+          "pointer": "/raster/descriptor_differences"
+        },
+        {
+          "equals": true,
+          "pointer": "/live_parent/source_inputs_identical"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "LSW.forest-raster-parity-final-20261212",
+      "kind": "native_integration",
+      "record": "research/runtime/forest-raster-parity-final-20261212.json",
+      "scope": "Fresh retained Forest replay and focused test on the final integration tree. The earlier original-game shadow result has identical Forest source and test inputs.",
+      "sha256": "aeeb5e0f8ed0c6846be936ac09fad05c60bbf44431665fb81771b6a5962991bf",
+      "sources_pointer": "/sources"
     }
   ],
   "evidence_applicability": [
@@ -555412,15 +555709,8 @@
       ]
     },
     {
-      "id": "SCENE.native-encounter-plains-move-seed17",
-      "scope": "Paused right-click to native Move in the seed-17 Celtic Plains 12x12 view-zero Crocodile encounter. Resolve the picked terrain layer to a legal supported footprint, check the current World handle and health, retain the route request at the current tick, then advance through native Step and exact cold resume. One selected route, one stationary peer and refusal for background, dead and stale handles.",
-      "level": "headless",
       "behaviors": [
         "NR.native-encounter-ground-move"
-      ],
-      "tests": [
-        "tests/encounter-scene-test.cpp",
-        "tests/test-encounter-scene.py"
       ],
       "evidence": [
         "SCENE.installed-crocodile-ground-move-20261211",
@@ -555436,18 +555726,18 @@
         "SCENE.installed-crocodile-move-redirect-combined-20261212",
         "SCENE.installed-crocodile-attack-redirect-20261212",
         "SCENE.installed-crocodile-attack-redirect-combined-20261212"
-      ]
-    },
-    {
-      "id": "SCENE.native-encounter-plains-attack-seed17",
-      "scope": "Paused displayed opponent click to the existing native Attack on the seed-17 12x12 Celtic Plains Crocodile encounter in view zero. Preserve native handle and target ownership through a pending save, Step, pursuit, first hit and exact cold replay. Compare at the hit tick against the untouched encounter. Self, stale and dying actors and targets refuse without a state change.",
-      "level": "headless",
-      "behaviors": [
-        "NR.native-encounter-target-attack"
       ],
+      "id": "SCENE.native-encounter-plains-move-seed17",
+      "level": "headless",
+      "scope": "Paused right-click to native Move in the seed-17 Celtic Plains 12x12 view-zero Crocodile encounter. Resolve the picked terrain layer to a legal supported footprint, check the current World handle and health, retain the route request at the current tick, then advance through native Step and exact cold resume. One selected route, one stationary peer and refusal for background, dead and stale handles.",
       "tests": [
         "tests/encounter-scene-test.cpp",
         "tests/test-encounter-scene.py"
+      ]
+    },
+    {
+      "behaviors": [
+        "NR.native-encounter-target-attack"
       ],
       "evidence": [
         "SCENE.installed-crocodile-target-attack-20261212",
@@ -555461,18 +555751,18 @@
         "SCENE.installed-crocodile-move-redirect-combined-20261212",
         "SCENE.installed-crocodile-attack-redirect-20261212",
         "SCENE.installed-crocodile-attack-redirect-combined-20261212"
-      ]
-    },
-    {
-      "id": "SCENE.native-encounter-plains-attack-cleanup-seed17",
-      "scope": "Follow the ordered seed-17 view-zero Crocodile encounter on the installed 12x12 Celtic Plains crop from a displayed opponent click through lethal cleanup, retained unselectable corpse, body removal and a ground Move to arrival. Reopen the immediately pre-lethal checkpoint in a fresh SceneSession process and match world state, pick transitions, body placement and pixels.",
-      "level": "headless",
-      "behaviors": [
-        "NR.native-encounter-attack-cleanup"
       ],
+      "id": "SCENE.native-encounter-plains-attack-seed17",
+      "level": "headless",
+      "scope": "Paused displayed opponent click to the existing native Attack on the seed-17 12x12 Celtic Plains Crocodile encounter in view zero. Preserve native handle and target ownership through a pending save, Step, pursuit, first hit and exact cold replay. Compare at the hit tick against the untouched encounter. Self, stale and dying actors and targets refuse without a state change.",
       "tests": [
         "tests/encounter-scene-test.cpp",
         "tests/test-encounter-scene.py"
+      ]
+    },
+    {
+      "behaviors": [
+        "NR.native-encounter-attack-cleanup"
       ],
       "evidence": [
         "SCENE.installed-crocodile-attack-cleanup-20261212",
@@ -555485,18 +555775,18 @@
         "SCENE.installed-crocodile-move-redirect-combined-20261212",
         "SCENE.installed-crocodile-attack-redirect-20261212",
         "SCENE.installed-crocodile-attack-redirect-combined-20261212"
-      ]
-    },
-    {
-      "id": "SCENE.native-encounter-plains-overlap-seed17",
-      "scope": "Opaque and transparent overlap in the ordered seed-17 Crocodile encounter on the installed Celtic Plains 12x12 crop in view zero. At the first overlap of interest, compare clipped CPU SPR composition to the Apple M1 frame and revalidate the front and rear handles. Reapply a paused vertical pan in a fresh SceneSession process and match the checkpoint, picks and pixels at both camera positions.",
-      "level": "headless",
-      "behaviors": [
-        "NR.native-encounter-overlap-picking"
       ],
+      "id": "SCENE.native-encounter-plains-attack-cleanup-seed17",
+      "level": "headless",
+      "scope": "Follow the ordered seed-17 view-zero Crocodile encounter on the installed 12x12 Celtic Plains crop from a displayed opponent click through lethal cleanup, retained unselectable corpse, body removal and a ground Move to arrival. Reopen the immediately pre-lethal checkpoint in a fresh SceneSession process and match world state, pick transitions, body placement and pixels.",
       "tests": [
         "tests/encounter-scene-test.cpp",
         "tests/test-encounter-scene.py"
+      ]
+    },
+    {
+      "behaviors": [
+        "NR.native-encounter-overlap-picking"
       ],
       "evidence": [
         "SCENE.installed-crocodile-overlap-20261212",
@@ -555507,18 +555797,18 @@
         "SCENE.installed-crocodile-move-redirect-combined-20261212",
         "SCENE.installed-crocodile-attack-redirect-20261212",
         "SCENE.installed-crocodile-attack-redirect-combined-20261212"
-      ]
-    },
-    {
-      "id": "SCENE.native-encounter-plains-overlap-attack-seed17",
-      "scope": "At tick 25 of the ordered seed-17 two-Crocodile Celtic Plains encounter, select the front actor and right-click the shared opaque pixel and the transparent patch in view zero. Check refusal of the opaque self-attack, binding of the rear World handle through transparency, the paused save, and exact live and cold replay through the first committed step and first hit.",
-      "level": "headless",
-      "behaviors": [
-        "NR.native-encounter-overlap-attack"
       ],
+      "id": "SCENE.native-encounter-plains-overlap-seed17",
+      "level": "headless",
+      "scope": "Opaque and transparent overlap in the ordered seed-17 Crocodile encounter on the installed Celtic Plains 12x12 crop in view zero. At the first overlap of interest, compare clipped CPU SPR composition to the Apple M1 frame and revalidate the front and rear handles. Reapply a paused vertical pan in a fresh SceneSession process and match the checkpoint, picks and pixels at both camera positions.",
       "tests": [
         "tests/encounter-scene-test.cpp",
         "tests/test-encounter-scene.py"
+      ]
+    },
+    {
+      "behaviors": [
+        "NR.native-encounter-overlap-attack"
       ],
       "evidence": [
         "SCENE.installed-crocodile-overlap-attack-20261212",
@@ -555528,6 +555818,13 @@
         "SCENE.installed-crocodile-move-redirect-combined-20261212",
         "SCENE.installed-crocodile-attack-redirect-20261212",
         "SCENE.installed-crocodile-attack-redirect-combined-20261212"
+      ],
+      "id": "SCENE.native-encounter-plains-overlap-attack-seed17",
+      "level": "headless",
+      "scope": "At tick 25 of the ordered seed-17 two-Crocodile Celtic Plains encounter, select the front actor and right-click the shared opaque pixel and the transparent patch in view zero. Check refusal of the opaque self-attack, binding of the rear World handle through transparency, the paused save, and exact live and cold replay through the first committed step and first hit.",
+      "tests": [
+        "tests/encounter-scene-test.cpp",
+        "tests/test-encounter-scene.py"
       ]
     },
     {
@@ -555551,15 +555848,8 @@
       ]
     },
     {
-      "id": "SCENE.native-encounter-plains-queued-attack-seed17",
-      "scope": "In the installed view-zero Celtic Plains seed-17 encounter, queue one Attack from the displayed live opponent pixel behind the selected Crocodile's active Move. The fixed creature pool preserves the target generation. Verified paused viewer input, a mid-route native checkpoint, one delivery at the Move endpoint, and byte-identical native and SceneSession replay through the Attack and first hit.",
-      "level": "headless",
       "behaviors": [
         "NR.native-encounter-queued-attack"
-      ],
-      "tests": [
-        "tests/encounter-scene-test.cpp",
-        "tests/test-encounter-scene.py"
       ],
       "evidence": [
         "SCENE.installed-crocodile-queued-attack-20261212",
@@ -555568,6 +555858,13 @@
         "SCENE.installed-crocodile-move-redirect-combined-20261212",
         "SCENE.installed-crocodile-attack-redirect-20261212",
         "SCENE.installed-crocodile-attack-redirect-combined-20261212"
+      ],
+      "id": "SCENE.native-encounter-plains-queued-attack-seed17",
+      "level": "headless",
+      "scope": "In the installed view-zero Celtic Plains seed-17 encounter, queue one Attack from the displayed live opponent pixel behind the selected Crocodile's active Move. The fixed creature pool preserves the target generation. Verified paused viewer input, a mid-route native checkpoint, one delivery at the Move endpoint, and byte-identical native and SceneSession replay through the Attack and first hit.",
+      "tests": [
+        "tests/encounter-scene-test.cpp",
+        "tests/test-encounter-scene.py"
       ]
     },
     {
@@ -555681,80 +555978,112 @@
       ]
     },
     {
-      "id": "SCENE.native-encounter-plains-move-redirect-seed17",
-      "scope": "From the installed seed-17 view-zero Plains tick-12 checkpoint with an active Crocodile Move and one queued Attack, check invalid ground-click refusal and atomic replacement by a valid ground Move with the native queue cleared. Verify the new stand and absence of queued Attack execution through the earlier sequence's first-hit tick, including live and cold SceneSession checkpoints, rendered pixels, headless arrival and pointer-verified viewer Saves.",
-      "level": "headless",
       "behaviors": [
         "NR.native-encounter-move-redirect"
-      ],
-      "tests": [
-        "tests/encounter-scene-test.cpp",
-        "tests/test-encounter-scene.py"
       ],
       "evidence": [
         "SCENE.installed-crocodile-move-redirect-20261212",
         "SCENE.installed-crocodile-move-redirect-combined-20261212",
         "SCENE.installed-crocodile-attack-redirect-20261212",
         "SCENE.installed-crocodile-attack-redirect-combined-20261212"
+      ],
+      "id": "SCENE.native-encounter-plains-move-redirect-seed17",
+      "level": "headless",
+      "scope": "From the installed seed-17 view-zero Plains tick-12 checkpoint with an active Crocodile Move and one queued Attack, check invalid ground-click refusal and atomic replacement by a valid ground Move with the native queue cleared. Verify the new stand and absence of queued Attack execution through the earlier sequence's first-hit tick, including live and cold SceneSession checkpoints, rendered pixels, headless arrival and pointer-verified viewer Saves.",
+      "tests": [
+        "tests/encounter-scene-test.cpp",
+        "tests/test-encounter-scene.py"
       ]
     },
     {
-      "id": "AI.greenhenge-captured-terrain-graph-comparison",
-      "level": "headless",
-      "scope": "Offline native placement and connection construction over the captured 80 by 80 by 23 Greenhenge terrain and installed creature profiles. Compare by center coordinates with the retained first-planning graph, repeat with captured placements and rebuilt edges, and report the selected Regus corridor and cost in each arm.",
       "behaviors": [
         "AI.native-greenhenge-graph-comparison"
-      ],
-      "tests": [
-        "tools/compare-greenhenge-regional-graph.py"
       ],
       "evidence": [
         "AI.native-greenhenge-graph-comparison-20261212",
         "AI.native-greenhenge-graph-combined-20261212"
+      ],
+      "id": "AI.greenhenge-captured-terrain-graph-comparison",
+      "level": "headless",
+      "scope": "Offline native placement and connection construction over the captured 80 by 80 by 23 Greenhenge terrain and installed creature profiles. Compare by center coordinates with the retained first-planning graph, repeat with captured placements and rebuilt edges, and report the selected Regus corridor and cost in each arm.",
+      "tests": [
+        "tools/compare-greenhenge-regional-graph.py"
       ]
     },
     {
-      "id": "AI.greenhenge-original-startup-graph-and-regus-plan",
-      "level": "live_observation",
-      "scope": "Observe the selected No-CD Greenhenge startup graph branch before and after it on the retained near-trigger fixture and compare it with the first Regus plan and portable static construction from the captured grid, validity fields and installed creature profiles.",
       "behaviors": [
         "AI.greenhenge-startup-graph-observation"
       ],
       "evidence": [
         "AI.greenhenge-startup-graph-live-20261212"
       ],
+      "id": "AI.greenhenge-original-startup-graph-and-regus-plan",
+      "level": "live_observation",
+      "scope": "Observe the selected No-CD Greenhenge startup graph branch before and after it on the retained near-trigger fixture and compare it with the first Regus plan and portable static construction from the captured grid, validity fields and installed creature profiles.",
       "tests": [
         "tools/compare-greenhenge-startup.py"
       ]
     },
     {
-      "id": "SCENE.native-encounter-plains-attack-redirect-seed17",
-      "scope": "From the installed seed-17 view-zero Plains tick-12 checkpoint, refuse a self-click without mutation. A plain click on the opposing Crocodile commits its World handle and a pending Attack with the Move and Attack queue cleared. The native in-flight segment finishes before the replacement Attack takes over. Match live and fresh-process SceneSession checkpoints and pixels through the first hit and the discarded sequence, confirm headless hit state, and verify the Qt viewer Saves.",
-      "level": "headless",
       "behaviors": [
         "NR.native-encounter-attack-redirect"
-      ],
-      "tests": [
-        "tests/encounter-scene-test.cpp",
-        "tests/test-encounter-scene.py"
       ],
       "evidence": [
         "SCENE.installed-crocodile-attack-redirect-20261212",
         "SCENE.installed-crocodile-attack-redirect-combined-20261212"
+      ],
+      "id": "SCENE.native-encounter-plains-attack-redirect-seed17",
+      "level": "headless",
+      "scope": "From the installed seed-17 view-zero Plains tick-12 checkpoint, refuse a self-click without mutation. A plain click on the opposing Crocodile commits its World handle and a pending Attack with the Move and Attack queue cleared. The native in-flight segment finishes before the replacement Attack takes over. Match live and fresh-process SceneSession checkpoints and pixels through the first hit and the discarded sequence, confirm headless hit state, and verify the Qt viewer Saves.",
+      "tests": [
+        "tests/encounter-scene-test.cpp",
+        "tests/test-encounter-scene.py"
       ]
     },
     {
-      "id": "AI.greenhenge-nod-seed-capture",
-      "scope": "Load seven installed No-CD NOD/MAP pairs in captured section order at supplied origins and rotations. Compare all active region fields to the retained startup snapshot, corroborate placement with terrain columns, and exercise half-turn wrapping and the one-slot capacity requirement.",
-      "level": "headless",
       "behaviors": [
         "AI.greenhenge-regional-seed-import"
       ],
-      "tests": [
-        "tools/compare-greenhenge-nod-seed.py"
-      ],
       "evidence": [
         "AI.greenhenge-nod-seed-native-20261212"
+      ],
+      "id": "AI.greenhenge-nod-seed-capture",
+      "level": "headless",
+      "scope": "Load seven installed No-CD NOD/MAP pairs in captured section order at supplied origins and rotations. Compare all active region fields to the retained startup snapshot, corroborate placement with terrain columns, and exercise half-turn wrapping and the one-slot capacity requirement.",
+      "tests": [
+        "tools/compare-greenhenge-nod-seed.py"
+      ]
+    },
+    {
+      "behaviors": [
+        "NR.forest-creature-body-raster"
+      ],
+      "evidence": [
+        "LSW.forest-creature-body-raster-20261212",
+        "LSW.forest-raster-parity-combined-20261212",
+        "LSW.forest-raster-parity-final-20261212"
+      ],
+      "id": "SCENE.forest-creature-body-raster-20261212",
+      "level": "headless",
+      "scope": "Replay eight retained Forest World snapshots for queue and ground parity. Compare the original tick-60 raster request on Apple M1, including the Brownie clip, all 256 palette entries, projected shadows and remaining World pixels from a common background.",
+      "tests": [
+        "tests/live-scene-world-test.cpp"
+      ]
+    },
+    {
+      "behaviors": [
+        "NR.forest-effect-and-underwater-palettes"
+      ],
+      "evidence": [
+        "LSW.forest-raster-residual-20261212",
+        "LSW.forest-raster-parity-combined-20261212",
+        "LSW.forest-raster-parity-final-20261212"
+      ],
+      "id": "SCENE.forest-raster-residual-20261212",
+      "level": "headless",
+      "scope": "Retained Forest World 9 Apple M1 A/B with the original pre-return queue. Isolate the 16-table effect setting and underwater terrain palette against the original raster sequence and verify queue rows at ticks 53\u201360.",
+      "tests": [
+        "tests/live-scene-world-test.cpp"
       ]
     }
   ],
