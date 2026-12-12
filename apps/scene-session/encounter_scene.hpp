@@ -43,9 +43,9 @@ public:
   // scheduler processes the route on a subsequent tick.
   std::optional<game::Point> requestMove(SceneIdentity, int x, int y);
   bool requestAttack(SceneIdentity attacker, SceneIdentity target);
-  // Append one Attack behind an active Move in the native command queue.
+  // Append one Attack behind the active Move and any waiting Move.
   std::optional<SceneIdentity> queueAttack(SceneIdentity attacker, int x, int y);
-  // Queue one picked order behind an active Move when queued is true.
+  // Append a picked order behind an active Move when queued is true.
   std::optional<EncounterOrderTarget> requestOrder(SceneIdentity, int x, int y,
                                                     bool queued = false);
   std::optional<SceneIdentity> pickActor(int x, int y) const;

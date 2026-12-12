@@ -1134,6 +1134,12 @@ orders saved in it. A direct order waiting for the current movement
 segment to finish is marked Pending. The readout updates as you step
 through the handoff and arrival.
 
+With an active Move and a waiting Move, Shift-right-click an opponent to
+append one Attack. The readout lists both waiting orders in sequence. A
+repeat click leaves the queue intact. The seed-17 tick-12 save reaches
+(1, 4, 3) at tick 39 and (2, 4, 3) at tick 55, then starts the Attack and
+first hits at tick 120.
+
 ## Native Greenhenge campaign checkpoint
 
 The viewer opens Greenhenge with Cornelius outside the event 8 area. Use

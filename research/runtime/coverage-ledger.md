@@ -41611,3 +41611,23 @@ queued Attack and the pending and active phases of a direct Attack.
 The validation for `NR.native-encounter-order-readout` covers the installed
 view-zero two-Crocodile fixture. Original queue markers and additional
 command types remain open.
+
+## Crocodile Attack after two Moves
+
+In the installed seed-17 Celtic Plains viewer, Shift-right-click an
+opponent from the paused checkpoint containing an active Move and a
+waiting Move. The native Attack append keeps both Move serials and the
+current cursor. The readout shows the second Move followed by the Attack.
+A repeated click preserves the paused frame and checkpoint.
+
+The first stand (1, 4, 3) commits at tick 39 and the second stand (2, 4, 3)
+at tick 55, matching the Move-only run. The scheduler consumes the Attack
+at the second arrival and binds Crocodile slot 1, generation 1. The first
+hit occurs at tick 120. Live and cold SceneSession saves and pixels match
+at queueing, both arrivals and the first hit. Headless resume produces
+the same hit checkpoint. Pointer-checked viewer Saves match those
+checkpoints, including the refused repeated click.
+
+`NR.native-encounter-move-move-attack` covers two Moves and a single
+targeted Attack in the fixed view-zero fixture. Original queue markers
+and longer sequences remain open.
