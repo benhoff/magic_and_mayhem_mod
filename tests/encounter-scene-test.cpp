@@ -106,9 +106,13 @@ FrameResult inspect(EncounterScene &encounter) {
     if (hits[i])
       result.picks.try_emplace(*hits[i], std::array<int, 2>{
           int(i % image.width), int(i / image.width)});
-  for (const auto &[id, point] : result.picks)
-    require(encounter.pickActor(point[0], point[1]) == id,
-            "Displayed opaque Crocodile pixel did not pick its checkpoint handle");
+  for (const auto &[id, point] : result.picks) {
+    require(encounter.scene().pickActor(encounter.frame(), point[0], point[1]) == id,
+            "Displayed opaque Crocodile pixel did not identify its drawn body");
+    const auto expected = encounter.selectable(id) ? std::optional{id} : std::nullopt;
+    require(encounter.pickActor(point[0], point[1]) == expected,
+            "Displayed Crocodile pixel did not honor World revalidation");
+  }
   require(!encounter.pickActor(0, image.height - 1) &&
               !encounter.pickActor(-1, 0),
           "Outside or background pixel selected an actor");
@@ -264,6 +268,118 @@ int checkAttack(const char *install, const char *checkpoint, const char *pending
       .toJson(QJsonDocument::Compact).constData() << '\n';
   return 0;
 }
+
+int checkAttackCleanup(const char *install, const char *checkpoint,
+                       const std::filesystem::path &output) {
+  constexpr unsigned lethalTick = 758, removalTick = 771;
+  const SceneIdentity attacker{game::Family::creature, 0, 1};
+  const SceneIdentity target{game::Family::creature, 1, 1};
+  const game::Handle attackerHandle{attacker.slot, attacker.generation};
+  const game::Handle targetHandle{target.slot, target.generation};
+  auto scene = EncounterScene::open(install, checkpoint);
+  const auto save = [&](const char *name) {
+    require(scene.save(output / name).durable, "Cleanup checkpoint was not durable");
+  };
+  if (scene.tick() == 0) {
+    const auto initial = inspect(scene);
+    const auto &[ax, ay] = initial.picks.at(attacker);
+    const auto &[tx, ty] = initial.picks.at(target);
+    const auto selected = scene.pickActor(ax, ay);
+    require(selected == attacker &&
+                scene.requestOrder(*selected, tx, ty) == scene::EncounterOrderTarget{target},
+            "Cleanup test could not order the displayed Crocodile to Attack");
+    while (scene.tick() < lethalTick - 1)
+      scene.step();
+  }
+
+  require(scene.tick() == lethalTick - 1, "Resume must start just before the lethal tick");
+  const auto before = inspect(scene);
+  const auto preHit = command_session::decode(scene.world().state().systems);
+  const auto *actor = scene.world().find(attackerHandle);
+  require(before.picks.count(target) && scene.selectable(target) && actor &&
+              actor->target == targetHandle &&
+              preHit.world.creatures.at(attacker.slot).ai.target == int(target.slot),
+          "Pre-lethal target was not visible, selectable and bound to the attacker");
+  save("pre-lethal.mnw");
+
+  std::array<int, 2> lastBodyPixel{};
+  QJsonArray lethalPixel, lastCorpsePixel;
+  for (unsigned tick = lethalTick; tick <= removalTick; ++tick) {
+    scene.step();
+    const auto state = command_session::decode(scene.world().state().systems);
+    const auto &from = state.world.creatures.at(attacker.slot).ai;
+    const auto &to = state.world.creatures.at(target.slot).ai;
+    const auto *survivor = scene.world().find(attackerHandle);
+    require(scene.tick() == tick && scene.world().find(targetHandle) &&
+                !to.health && !scene.selectable(target) && scene.selectable(attacker),
+            "The target did not become stale at death with its descriptor retained");
+    require(survivor && !survivor->target && from.target == -1 &&
+                from.behavior != 3 && from.pending != 3,
+            "Lethal damage left an Attack target or order on the survivor");
+    const bool hasBody = std::any_of(scene.frame().queue.begin(), scene.frame().queue.end(),
+        [&](const auto &entry) { return entry.actor == target && entry.draw.visible; });
+    require(to.active == (tick < removalTick) && hasBody == to.active,
+            "Displayed corpse lifetime did not match native removal");
+
+    if (tick == lethalTick || tick == removalTick - 1) {
+      const auto frame = inspect(scene);
+      const auto &[x, y] = frame.picks.at(target);
+      const auto bytes = game::encodeSnapshot(scene.world().state());
+      require(!scene.requestOrder(attacker, x, y) &&
+                  !scene.requestAttack(attacker, target) &&
+                  !scene.requestAttack(target, attacker) &&
+                  !scene.requestMove(target, moveX, moveY) &&
+                  game::encodeSnapshot(scene.world().state()) == bytes,
+              "A corpse click or stale selection admitted an order");
+      lastBodyPixel = {x, y};
+      if (tick == lethalTick) {
+        lethalPixel = QJsonArray{x, y};
+        save("lethal.mnw");
+      } else {
+        lastCorpsePixel = QJsonArray{x, y};
+        save("last-corpse.mnw");
+      }
+    }
+  }
+
+  const auto removed = inspect(scene);
+  require(!removed.bodies.count(target) &&
+              !(scene.scene().pickActor(scene.frame(), lastBodyPixel[0], lastBodyPixel[1]) == target),
+          "Removed corpse remained in the draw list or pick buffer");
+  save("removed.mnw");
+  const auto &[x, y] = removed.picks.at(attacker);
+  const auto selected = scene.pickActor(x, y);
+  const game::Point destination{1, 4, 3};
+  require(selected == attacker &&
+              scene.requestOrder(*selected, moveX, moveY) == scene::EncounterOrderTarget{destination} &&
+              scene.tick() == removalTick && scene.read().pixels == removed.pixels.pixels,
+          "Post-combat ground click did not admit the survivor's paused Move");
+  save("move-pending.mnw");
+  while (scene.tick() < removalTick + 128) {
+    const auto *mover = scene.world().find(attackerHandle);
+    require(mover && !mover->target, "Moving survivor reacquired a dead target");
+    if (game::Point{mover->x, mover->y, mover->z} == destination)
+      break;
+    scene.step();
+  }
+  require(scene.tick() < removalTick + 128, "The survivor did not reach the picked stand");
+  const auto arrived = inspect(scene);
+  require(arrived.picks.count(attacker) && !arrived.bodies.count(target) &&
+              arrived.bodies.at(attacker) != removed.bodies.at(attacker) &&
+              arrived.pixels.pixels != removed.pixels.pixels,
+          "The survivor's Move did not reach the displayed scene");
+  save("move-arrived.mnw");
+  std::cout << QJsonDocument(QJsonObject{
+      {"pre_lethal_tick", int(lethalTick - 1)}, {"lethal_tick", int(lethalTick)},
+      {"removal_tick", int(removalTick)}, {"move_arrived_tick", int(scene.tick())},
+      {"pre_lethal_target_health", int(preHit.world.creatures.at(target.slot).ai.health)},
+      {"lethal_corpse_pixel", lethalPixel}, {"last_corpse_pixel", lastCorpsePixel},
+      {"survivor_pixel", QJsonArray{x, y}}, {"move_ground_pixel", QJsonArray{moveX, moveY}},
+      {"destination", QJsonArray{destination.x, destination.y, destination.z}},
+      {"renderer", QString::fromStdString(scene.driver().renderer)}})
+      .toJson(QJsonDocument::Compact).constData() << '\n';
+  return 0;
+}
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -272,6 +388,8 @@ int main(int argc, char **argv) try {
     return checkMove(argv[2], argv[3], argv[4], argv[5]);
   if (argc == 6 && std::string_view(argv[1]) == "--attack")
     return checkAttack(argv[2], argv[3], argv[4], argv[5]);
+  if (argc == 5 && std::string_view(argv[1]) == "--attack-cleanup")
+    return checkAttackCleanup(argv[2], argv[3], argv[4]);
   if (argc != 5)
     throw std::invalid_argument(
         "encounter-scene-test INSTALL INITIAL_CHECKPOINT MOVED_CHECKPOINT SAVE_PATH");

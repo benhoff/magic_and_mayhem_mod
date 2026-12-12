@@ -24,6 +24,49 @@ def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def check_attack_cleanup(build, install, checkpoint, root):
+    live, cold = root / "cleanup-live", root / "cleanup-cold"
+    live.mkdir()
+    cold.mkdir()
+    test = build / "encounter-scene-test"
+    cleanup = json.loads(run(test, "--attack-cleanup", install, checkpoint, live))
+    replay = json.loads(run(test, "--attack-cleanup", install, live / "pre-lethal.mnw", cold))
+    require(cleanup == replay, "Cold resume changed cleanup clicks or Move timing")
+
+    scene = build / "native-scene-session"
+    milestones = {
+        "pre-lethal": (cleanup["pre_lethal_tick"], {(0, 1), (1, 1)}),
+        "lethal": (cleanup["lethal_tick"], {(0, 1), (1, 1)}),
+        "last-corpse": (cleanup["removal_tick"] - 1, {(0, 1), (1, 1)}),
+        "removed": (cleanup["removal_tick"], {(0, 1)}),
+        "move-pending": (cleanup["removal_tick"], {(0, 1)}),
+        "move-arrived": (cleanup["move_arrived_tick"], {(0, 1)}),
+    }
+    cleanup["milestones"] = {}
+    for name, (tick, actors) in milestones.items():
+        checkpoint_sha = sha(live / f"{name}.mnw")
+        require(checkpoint_sha == sha(cold / f"{name}.mnw"),
+                f"Cold resume changed the {name} checkpoint")
+        frames = [json.loads(run(scene, "--encounter", install, arm / f"{name}.mnw",
+                                 arm / f"{name}.png")) for arm in (live, cold)]
+        frame_sha = sha(live / f"{name}.png")
+        require(frames[0] == frames[1] and frame_sha == sha(cold / f"{name}.png"),
+                f"Cold resume changed {name} draws or pixels")
+        require(frames[0]["tick"] == tick and
+                {(a["slot"], a["generation"]) for a in frames[0]["actors"]} == actors,
+                f"Wrong displayed handles or tick at {name}")
+        cleanup["milestones"][name] = {
+            "checkpoint_sha256": checkpoint_sha,
+            "frame_sha256": frame_sha,
+            "frame": frames[0],
+        }
+    require(cleanup["milestones"]["last-corpse"]["frame_sha256"] !=
+            cleanup["milestones"]["removed"]["frame_sha256"],
+            "Native removal did not change the displayed pixels")
+    cleanup["cold_resume_identical"] = True
+    return cleanup
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("build", type=Path)
@@ -116,6 +159,7 @@ def main():
                 "Cold resume of pending Attack changed pixels or actor placement")
         attack["pending_checkpoint_sha256"] = sha(pending_attack)
         attack["cold_resume_identical"] = True
+        cleanup = check_attack_cleanup(build, install, checkpoints[0], root)
         print(json.dumps({
             "success": True,
             "controls": controls,
@@ -124,7 +168,8 @@ def main():
             "checkpoint_sha256": {tick: sha(path) for tick, path in checkpoints.items()},
             "cold_resume_identical": True,
             "move": move,
-            "attack": attack
+            "attack": attack,
+            "attack_cleanup": cleanup
         }, indent=2))
 
 
