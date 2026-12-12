@@ -51,7 +51,7 @@ private:
 
 void header(const assets::Bytes& bytes,std::uint64_t session,std::uint64_t world) {
     const auto* p=bytes.data();
-    require(bytes.size()>=MNM_LSW_HEADER && bytes.size()<=MNM_LSW_PARTICLE_SHADOW_BYTES &&
+    require(bytes.size()>=MNM_LSW_HEADER && bytes.size()<=MNM_LSW_MIXED_SHADOW_BYTES &&
         !std::memcmp(p,MNM_LSW_MAGIC,8) &&
         (word(p+8)==MNM_LSW_VERSION || word(p+8)==MNM_LSW_TERRAIN_VERSION ||
          word(p+8)==MNM_LSW_CREATURE_VERSION || word(p+8)==MNM_LSW_TERRAIN_DELTA_VERSION ||
@@ -59,7 +59,8 @@ void header(const assets::Bytes& bytes,std::uint64_t session,std::uint64_t world
          word(p+8)==MNM_LSW_CELL_CREATURE_VERSION ||
          word(p+8)==MNM_LSW_CELL_CREATURE_SHADOW_VERSION ||
          word(p+8)==MNM_LSW_OWNER_ICON_VERSION || word(p+8)==MNM_LSW_OWNER_ICON_SHADOW_VERSION ||
-         word(p+8)==MNM_LSW_PARTICLE_VERSION || word(p+8)==MNM_LSW_PARTICLE_SHADOW_VERSION) &&
+         word(p+8)==MNM_LSW_PARTICLE_VERSION || word(p+8)==MNM_LSW_PARTICLE_SHADOW_VERSION ||
+         word(p+8)==MNM_LSW_MIXED_VERSION || word(p+8)==MNM_LSW_MIXED_SHADOW_VERSION) &&
         !word(p+MNM_LSW_STATUS) && word(p+MNM_LSW_BYTES_AT)==bytes.size() && word(p+MNM_LSW_BUILD_AT)==MNM_LSW_BUILD &&
         session && wide(p+MNM_LSW_SESSION)==session && world && wide(p+MNM_LSW_WORLD)==world,
         "Live scene header/World identity");
@@ -72,12 +73,13 @@ LiveSceneWorldInput decodeLiveSceneWorld(const assets::Bytes& bytes,std::uint64_
     const auto* p=bytes.data();
     const auto entities=word(p+MNM_LSW_ENTITIES), edits=word(p+MNM_LSW_EDITS);
     const auto version=word(p+8);
-    const bool particles=version==MNM_LSW_PARTICLE_VERSION || version==MNM_LSW_PARTICLE_SHADOW_VERSION;
+    const bool mixed=version==MNM_LSW_MIXED_VERSION || version==MNM_LSW_MIXED_SHADOW_VERSION;
+    const bool particles=mixed || version==MNM_LSW_PARTICLE_VERSION || version==MNM_LSW_PARTICLE_SHADOW_VERSION;
     const bool ownerIcons=particles || version==MNM_LSW_OWNER_ICON_VERSION ||
         version==MNM_LSW_OWNER_ICON_SHADOW_VERSION;
     const bool cellCreatures=ownerIcons || version==MNM_LSW_CELL_CREATURE_VERSION ||
         version==MNM_LSW_CELL_CREATURE_SHADOW_VERSION;
-    const bool shadow=version==MNM_LSW_SHADOW_VERSION ||
+    const bool shadow=version==MNM_LSW_MIXED_SHADOW_VERSION || version==MNM_LSW_SHADOW_VERSION ||
         version==MNM_LSW_CELL_CREATURE_SHADOW_VERSION || version==MNM_LSW_OWNER_ICON_SHADOW_VERSION ||
         version==MNM_LSW_PARTICLE_SHADOW_VERSION;
     const bool deltas=version==MNM_LSW_TERRAIN_DELTA_VERSION || version==MNM_LSW_CREATURE_DELTA_VERSION;
@@ -108,6 +110,12 @@ LiveSceneWorldInput decodeLiveSceneWorld(const assets::Bytes& bytes,std::uint64_
         require(particleCount<=MNM_LSW_PT_MAX,"Live scene particle pool extent");
         snapshotBytes+=MNM_LSW_PT_HEADER_BYTES+MNM_LSW_PT_RNG_BYTES+particleCount*MNM_LSW_PT_ROW_BYTES;
     }
+    const auto orderAt=snapshotBytes;
+    if (mixed) {
+        require(bytes.size()>=baseBytes,"Live scene source extent");
+        for (Word i=0;i<entities;++i)
+            if (word(p+MNM_LSW_HEADER+i*rowBytes+MNM_LSW_ENTITY_FAMILY)==1) snapshotBytes+=4;
+    }
     require(shadow?bytes.size()>=snapshotBytes+MNM_LSW_SHADOW_HEADER:bytes.size()==snapshotBytes,
         "Live scene snapshot extent");
     require(terrain && terrain->generation==word(p+MNM_LSW_MAP) &&
@@ -120,6 +128,7 @@ LiveSceneWorldInput decodeLiveSceneWorld(const assets::Bytes& bytes,std::uint64_
     input.world=world;
     input.creaturePublication=creatures;
     input.terrainDeltaPublication=deltas;
+    input.mixedCellOrder=mixed;
     input.committedTerrainOnly=version!=MNM_LSW_VERSION && !shadow && !cellCreatures;
     input.wireBytes=bytes.size();
     require(!input.committedTerrainOnly ||
@@ -133,18 +142,22 @@ LiveSceneWorldInput decodeLiveSceneWorld(const assets::Bytes& bytes,std::uint64_
         const auto* witness=p+snapshotBytes;
         const auto count=word(witness+4*MNM_LSW_SHADOW_COUNT);
         require(count<=MNM_LSW_SHADOW_ROWS &&
-            bytes.size()==snapshotBytes+MNM_LSW_SHADOW_HEADER+count*MNM_LSW_SHADOW_ROW,
+            bytes.size()==snapshotBytes+MNM_LSW_SHADOW_HEADER+(mixed?2:1)*count*MNM_LSW_SHADOW_ROW,
             "Live scene queue witness extent");
         const auto read=[&](unsigned field) {return signedWord(witness+4*field);};
         LiveSceneQueueWitness reference{{},read(MNM_LSW_SHADOW_MOUSE_X),
             read(MNM_LSW_SHADOW_MOUSE_Y),
             {read(MNM_LSW_SHADOW_PICK_X),read(MNM_LSW_SHADOW_PICK_Y),read(MNM_LSW_SHADOW_PICK_Z)},
             read(MNM_LSW_SHADOW_PICK_DEPTH)};
-        reference.rows.reserve(count);
         const auto* row=witness+MNM_LSW_SHADOW_HEADER;
-        for (Word i=0;i<count;++i,row+=MNM_LSW_SHADOW_ROW)
-            reference.rows.push_back({signedWord(row),signedWord(row+4),
-                signedWord(row+8),signedWord(row+12)});
+        const auto readRows=[&](auto& rows) {
+            rows.reserve(count);
+            for (Word i=0;i<count;++i,row+=MNM_LSW_SHADOW_ROW)
+                rows.push_back({signedWord(row),signedWord(row+4),
+                    signedWord(row+8),signedWord(row+12)});
+        };
+        readRows(reference.rows);
+        if (mixed) readRows(reference.presort.emplace());
         input.reference=std::move(reference);
     }
     input.surface={signedWord(p+MNM_LSW_SURFACE),signedWord(p+MNM_LSW_SURFACE+4)};
@@ -252,6 +265,21 @@ LiveSceneWorldInput decodeLiveSceneWorld(const assets::Bytes& bytes,std::uint64_
             require(!entity.frame && !entity.bytes && !entity.hash && !entity.art && !entity.frames &&
                 !entity.offset.x && !entity.offset.y,"Unexpected live scene frame data");
         input.entities.push_back(entity);
+    }
+    if (mixed) {
+        const auto* order=p+orderAt;
+        std::map<std::array<int,3>,std::set<Word>> ranks;
+        for (auto& entity:input.entities) {
+            if (entity.identity.family!=game::Family::missileEffect) continue;
+            const auto rank=word(order);
+            order+=4;
+            if (rank==~Word(0)) continue;
+            const auto& c=entity.cell;
+            require(rank<MNM_LSW_EFFECTS && unsigned(c.x)<map.width &&
+                    unsigned(c.y)<map.height && unsigned(c.z)<map.layers &&
+                    ranks[{c.x,c.y,c.z}].insert(rank).second,"Live scene effect cell links");
+            entity.effectCellOrder=rank;
+        }
     }
     if (cellCreatures) {
         const auto* metadata=p+baseBytes;
@@ -382,9 +410,10 @@ LiveSceneWorldInput decodeLiveSceneWorld(const assets::Bytes& bytes,std::uint64_
 
 class LiveSceneWorldSource::Impl {
 public:
-    Impl(const std::string& path,std::uint64_t session,bool shadow,bool cellCreatures,bool ownerIcons,bool particles)
-        :session(session),
-        extent(particles?(shadow?MNM_LSW_PARTICLE_SHADOW_BYTES:MNM_LSW_PARTICLE_BYTES):
+    Impl(const std::string& path,std::uint64_t session,bool shadow,bool cellCreatures,bool ownerIcons,bool particles,bool mixed)
+        :session(session), mixed(mixed),
+        extent(mixed?MNM_LSW_MIXED_SHADOW_BYTES:
+            particles?(shadow?MNM_LSW_PARTICLE_SHADOW_BYTES:MNM_LSW_PARTICLE_BYTES):
             ownerIcons?(shadow?MNM_LSW_OWNER_ICON_SHADOW_BYTES:MNM_LSW_OWNER_ICON_BYTES):
             cellCreatures?(shadow?MNM_LSW_CELL_CREATURE_SHADOW_BYTES:MNM_LSW_CELL_CREATURE_BYTES):
             (shadow?MNM_LSW_SHADOW_BYTES:MNM_LSW_BYTES)),
@@ -397,6 +426,7 @@ public:
         put(p+MNM_LSW_SESSION+4,Word(session>>32));
     }
     std::uint64_t session;
+    bool mixed;
     std::size_t extent;
     Mapping channel;
     std::filesystem::path root;
@@ -407,8 +437,8 @@ public:
 };
 
 LiveSceneWorldSource::LiveSceneWorldSource(const std::string& path,std::uint64_t session,
-        bool shadow,bool cellCreatures,bool ownerIcons,bool particles)
-    :impl_(std::make_unique<Impl>(path,session,shadow,cellCreatures,ownerIcons,particles)) {}
+        bool shadow,bool cellCreatures,bool ownerIcons,bool particles,bool mixed)
+    :impl_(std::make_unique<Impl>(path,session,shadow,cellCreatures,ownerIcons,particles,mixed)) {}
 LiveSceneWorldSource::~LiveSceneWorldSource()=default;
 
 std::shared_ptr<const LiveSceneWorldInput> LiveSceneWorldSource::capture(std::uint64_t world) {
@@ -425,6 +455,8 @@ std::shared_ptr<const LiveSceneWorldInput> LiveSceneWorldSource::capture(std::ui
         __atomic_thread_fence(__ATOMIC_ACQ_REL);
         require(__atomic_load_n(serial,__ATOMIC_ACQUIRE)==commit,"Live scene publication changed");
         header(packet,state.session,world);
+        require(!state.mixed || word(packet.data()+8)==MNM_LSW_MIXED_SHADOW_VERSION,
+                "Live scene mixed queue witness unavailable");
         if (!state.ring) {
             state.ring=std::make_unique<Mapping>(state.root/"terrain-handoff"/"channel.bin",MNM_THR_BYTES);
             state.publishedRing.store(state.ring->data(),std::memory_order_release);

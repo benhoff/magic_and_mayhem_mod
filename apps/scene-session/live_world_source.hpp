@@ -18,6 +18,7 @@ struct LiveSceneEntity {
     reconstruction::AnimationOffset offset;
     LiveSceneDisplay display;
     std::optional<SceneCreatureDrawState> creatureDraw{};
+    std::optional<std::uint32_t> effectCellOrder{};
 };
 
 struct LiveSceneQueueWitness {
@@ -26,11 +27,13 @@ struct LiveSceneQueueWitness {
     int mouseX, mouseY;
     game::Point ground;
     int groundDepth;
+    std::optional<std::vector<Row>> presort{};
 };
 
 struct LiveSceneWorldInput {
     std::uint64_t world;
     bool committedTerrainOnly=false, creaturePublication=false, terrainDeltaPublication=false;
+    bool mixedCellOrder=false;
     std::uint32_t tick, terrainFrames, terrainArt;
     std::size_t wireBytes=0;
     std::shared_ptr<const LiveTerrain> terrain;
@@ -61,7 +64,7 @@ struct LiveSceneWorldInput {
 class LiveSceneWorldSource {
 public:
     LiveSceneWorldSource(const std::string& path,std::uint64_t session,
-                         bool shadow=false,bool cellCreatures=false,bool ownerIcons=false,bool particles=false);
+                         bool shadow=false,bool cellCreatures=false,bool ownerIcons=false,bool particles=false,bool mixed=false);
     ~LiveSceneWorldSource();
     // The V5 source owner takes this lease before acknowledging the World.
     std::shared_ptr<const LiveSceneWorldInput> capture(std::uint64_t world);

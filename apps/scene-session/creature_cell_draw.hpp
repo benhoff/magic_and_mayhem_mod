@@ -9,6 +9,7 @@ struct SceneCreatureCellDraw {
     std::size_t entity;
     int kind, x, y, depth, shade;
     std::optional<std::uint32_t> ownerIconFrame{};
+    std::size_t visit = 0;
 };
 
 // View-zero bodies, projected shadows, and owner icons from owned cell state.

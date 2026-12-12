@@ -291,3 +291,29 @@ Version 12 appends the independent consumer witness. Setting
 11 and 12. Modes 1 and 2 retain the previous wire formats. The current
 particle comparison covers view zero and the RGB565 first-table route.
 The candidate's sprite choices depend on its own sort order.
+
+
+## Mixed cell queue, versions 13 and 14
+
+`MNM_LIVE_SCENE_CELL_CREATURES=4` selects the view-zero Forest mixed
+queue shadow. Version 13 extends version 11 with one little-endian u32
+per active effect, in entity record order. Each value gives the effect's
+zero-based position in the original cell list. The producer follows the
+cell's u16 head at offset `+2` and the effect's u16 next slot at
+`+0x1a0`. The list terminator is `0xffff`. An effect absent from its
+cell's list has the wire value `0xffffffff`.
+
+SceneSession groups its terrain, effect and creature draws by traversal
+visit and appends particles after the cell visits. Inside a visit, the
+candidate follows linked-effect and creature row order, then passes its
+complete queue to the recovered signed-depth sorter. The legacy renderer
+continues providing the displayed frame in this mode.
+
+Version 14 first appends the existing consumer witness and then appends
+the same number of independently observed pre-sort rows. Both arrays use
+the existing depth, X, Y and kind tuples. The pre-sort sample is taken at
+the call from `0x4fd3cc` to `0x4fff60`. The consumer sample is after
+sort and visibility, at `0x5002a0`. The producer requires the original
+queue address, publication serial and row count to agree before
+committing version 14. The host shadow requires version 14 before taking
+a snapshot in mode 4. Earlier modes keep their own wire formats.

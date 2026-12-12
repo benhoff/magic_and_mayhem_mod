@@ -356,11 +356,12 @@ QJsonObject compareParticles(const scene::LiveSceneWorldInput& input,const asset
 
 QJsonObject analyze(const scene::LiveTerrain& savedTerrain,
                     OwnerIconCandidates& iconCandidates, const char* capture) {
-    const auto packet = readFile(capture, MNM_LSW_PARTICLE_SHADOW_BYTES);
+    const auto packet = readFile(capture, MNM_LSW_MIXED_SHADOW_BYTES);
     const auto version = word(packet,8), revision = word(packet,MNM_LSW_TERRAIN);
     const auto world=wide(packet,MNM_LSW_WORLD);
     const auto directory=std::filesystem::path(capture).parent_path();
-    const bool ownerIcons=version==MNM_LSW_OWNER_ICON_SHADOW_VERSION || version==MNM_LSW_PARTICLE_SHADOW_VERSION;
+    const bool ownerIcons=version==MNM_LSW_OWNER_ICON_SHADOW_VERSION ||
+        version==MNM_LSW_PARTICLE_SHADOW_VERSION || version==MNM_LSW_MIXED_SHADOW_VERSION;
     std::shared_ptr<const scene::LiveTerrain> terrain;
     if (ownerIcons || version==MNM_LSW_CELL_CREATURE_SHADOW_VERSION) {
         const auto record = directory /
@@ -444,6 +445,17 @@ QJsonObject analyze(const scene::LiveTerrain& savedTerrain,
         {"unpaired_nonterrain_rows", remaining}};
     if (input.creatureCells) result["snapshot_creatures"]=compareCellCreatures(input,map,pairs,consumed);
     if (input.particles) result["snapshot_particles"]=compareParticles(input,map);
+    if (const auto& presort=input.reference->presort) {
+        std::vector<reconstruction::SpriteQueueEntry> order;
+        order.reserve(presort->size());
+        for (std::uint32_t i=0;i<presort->size();++i) order.push_back({(*presort)[i][0],i});
+        reconstruction::sortSpriteQueue(order);
+        int differences=0;
+        for (std::size_t i=0;i<rows.size();++i)
+            differences+=rows[i]!=(*presort)[order[i].payload];
+        result["original_presort_rows"]=int(presort->size());
+        result["sort_to_consumer_differences"]=differences;
+    }
     return result;
 }
 }

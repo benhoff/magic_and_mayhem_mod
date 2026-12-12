@@ -1016,6 +1016,12 @@ visibility, camera and clip state. The candidate uses the installed fly
 sprite bank and a copy of the original random state.
 See the [particle pool format](../../research/formats/live-scene-world-v1.md#world-particle-pool-versions-11-and-12).
 
+Set `MNM_LIVE_SCENE_CELL_CREATURES=4` with the Forest shadow settings to
+build the mixed queue by traversal visit. Each visit emits terrain, linked
+cell effects and creature rows. Kind-8 particles append after the visits.
+The shadow report compares the candidate and original before sorting and
+at the original raster consumer. See the [mixed queue format](../../research/formats/live-scene-world-v1.md#mixed-cell-queue-versions-13-and-14).
+
 The Forest profile's ordinary type-5 and type-19 effects use the current
 view-zero cell visit. SceneSession derives the anchor and wrap contribution
 from the camera, the effect's cell and fine position, and the displayed ANI

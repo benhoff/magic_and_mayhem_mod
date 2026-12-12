@@ -38,6 +38,12 @@ struct LiveSceneQueueComparison {
     std::size_t terrainRows=0, creatureRows=0, effectRows=0, ownerIconRows=0;
     std::optional<std::size_t> firstDifference;
     std::optional<LiveSceneQueueWitness::Row> plannedRow, referenceRow;
+    struct Presort {
+        std::size_t plannedRows=0, referenceRows=0, differingRows=0;
+        std::optional<std::size_t> firstDifference;
+        std::optional<LiveSceneQueueWitness::Row> plannedRow, referenceRow;
+    };
+    std::optional<Presort> presort;
     std::map<int,LiveSceneQueueKindComparison> membership;
     game::Point plannedGround, referenceGround;
     int plannedDepth=0, referenceDepth=0;

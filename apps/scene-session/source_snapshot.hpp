@@ -87,6 +87,7 @@ struct SceneEntitySource {
   bool requiresLightAdmission = false;
   std::array<std::uint32_t, 8> visible{{1, 1, 1, 1, 1, 1, 1, 1}};
   bool projectEffectFromCell = false;
+  std::optional<std::uint32_t> effectCellOrder{};
   std::optional<SceneCreatureDrawState> creatureDraw;
 };
 enum class SceneParticleRaster { fly, silent, unsupported };
@@ -129,6 +130,7 @@ struct SceneSourceSnapshot {
   std::optional<reconstruction::TerrainViewport> traversalViewport;
   std::optional<SceneCreatureCells> creatureCells;
   std::optional<SceneParticles> particles;
+  bool mixedCellOrder = false;
 };
 struct SceneTypeProfile {
   game::Family family = game::Family::creature;

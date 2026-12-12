@@ -173,11 +173,15 @@ std::vector<SceneCreatureCellDraw> planCreatureCellDraws(
     terrain.forceVisible=source.publishedLight->forceVisible;
     std::set<std::size_t> newlyOccupied;
     std::vector<SceneCreatureCellDraw> rows;
-    for (const auto& visit:visits) {
+    for (std::size_t i=0;i<visits.size();++i) {
+        const auto& visit=visits[i];
         const auto& tile=map.cells.at(visit.cell);
         const auto emit=[&](std::uint32_t slot,int extra,int& wrap) {
-            if (!cells.fog || cells.player<0 || visible.count(slot))
+            if (!cells.fog || cells.player<0 || visible.count(slot)) {
+                const auto first=rows.size();
                 appendCreature(rows,slots.at(slot),source,map,catalog,visit,extra,wrap);
+                for (auto j=first;j<rows.size();++j) rows[j].visit=i;
+            }
         };
         int wrap=visit.priority;
         if (tile.references[1]!=0xffff) {

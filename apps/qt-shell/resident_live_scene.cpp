@@ -299,7 +299,7 @@ class ResidentLiveScene::Impl {
 public:
     Impl(const std::string& channel,std::uint64_t nonce,const std::string& game,const std::string& manifest)
         :store(assetStore(game)),profile(sceneManifest(manifest,store)),
-         source(channel,nonce,shadow,cellCreatures,ownerIcons,particles) {
+         source(channel,nonce,shadow,cellCreatures,ownerIcons,particles,mixed) {
         if (shadow && (!compareBudget || qEnvironmentVariable(MNM_LSW_COMPARE_FRAMES)!=QString::number(compareBudget) ||
                        terrainBatch!=TerrainBatch::disabled ||
                        creatureBatch!=CreatureBatch::disabled))
@@ -308,7 +308,8 @@ public:
             throw std::invalid_argument("Live scene cell creature capture requires shadow comparison");
     }
     const bool shadow=shadowComparison();
-    const bool particles=qEnvironmentVariable(MNM_LSW_CELL_CREATURES)=="3";
+    const bool mixed=qEnvironmentVariable(MNM_LSW_CELL_CREATURES)=="4";
+    const bool particles=mixed || qEnvironmentVariable(MNM_LSW_CELL_CREATURES)=="3";
     const bool ownerIcons=particles || qEnvironmentVariable(MNM_LSW_CELL_CREATURES)=="2";
     const bool cellCreatures=ownerIcons || qEnvironmentVariable(MNM_LSW_CELL_CREATURES)=="1";
     const unsigned compareBudget=comparisonBudget();
@@ -493,12 +494,23 @@ mnm::render::GpuFrame ResidentLiveScene::draw(mnm::render::GlBlitter& gl,
                     {"original_ground",QJsonArray{queue.referenceGround.x,queue.referenceGround.y,
                         queue.referenceGround.z,queue.referenceDepth}},
                     {"pixels",qint64(comparison.pixels)}, {"different_pixels",qint64(comparison.different)}};
+                const auto row=[](const auto& value) -> QJsonValue {
+                    return value?QJsonValue(QJsonArray{(*value)[0],(*value)[1],(*value)[2],(*value)[3]})
+                                :QJsonValue(QJsonValue::Null);
+                };
+                if (queue.presort) {
+                    const auto& pre=*queue.presort;
+                    QJsonObject presort{{"planned_rows",qint64(pre.plannedRows)},
+                        {"original_rows",qint64(pre.referenceRows)},{"differing_rows",qint64(pre.differingRows)}};
+                    if (pre.firstDifference) {
+                        presort.insert("first_difference",qint64(*pre.firstDifference));
+                        presort.insert("planned_row",row(pre.plannedRow));
+                        presort.insert("original_row",row(pre.referenceRow));
+                    }
+                    sample.insert("presort",presort);
+                }
                 if (queue.firstDifference) {
                     sample.insert("first_difference",qint64(*queue.firstDifference));
-                    const auto row=[](const auto& value) -> QJsonValue {
-                        return value?QJsonValue(QJsonArray{(*value)[0],(*value)[1],(*value)[2],(*value)[3]})
-                                    :QJsonValue(QJsonValue::Null);
-                    };
                     sample.insert("planned_row",row(queue.plannedRow));
                     sample.insert("original_row",row(queue.referenceRow));
                 }

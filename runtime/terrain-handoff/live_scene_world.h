@@ -312,6 +312,47 @@ static int live_scene_cell_state(u8* packet,u32 count,u8** end) {
 }
 
 
+/* This is the cell's linked effect list before traversal, independent of
+ * whether the original traversal admits a particular effect for drawing. */
+static int live_scene_effect_order(const u8* packet,u32 entities,const Grid* g,u8** end) {
+    const struct LiveScenePool* pool=live_scene_pools+1;
+    const u32 base=word((void*)pool->manager), capacity=word((void*)(pool->manager+4));
+    for (u32 i=0;i<entities;++i) {
+        const u8* row=packet+MNM_LSW_HEADER+i*MNM_LSW_ENTITY_BYTES;
+        if (!word(row+MNM_LSW_ENTITY_FAMILY)) continue;
+        const u32 slot=word(row+MNM_LSW_ENTITY_SLOT);
+        const u32 x=word(row+MNM_LSW_ENTITY_CELL), y=word(row+MNM_LSW_ENTITY_CELL+4);
+        const u32 z=word(row+MNM_LSW_ENTITY_CELL+8);
+        u32 rank=~0u;
+        if (x<g->width && y<g->height && z<g->layers) {
+            const u32 cell=z*g->plane+y*g->width+x;
+            u32 current=half((void*)(g->cells+cell*MNM_TH_CELL+2)), ordinal=0;
+            while (current!=0xffff && current!=slot) {
+                if (current>=capacity || ordinal>=MNM_LSW_EFFECTS ||
+                    !readable(base+current*pool->stride+0x1a0,2)) return 0;
+                current=half((void*)(base+current*pool->stride+0x1a0));
+                ++ordinal;
+            }
+            if (current==slot) rank=ordinal;
+        }
+        put(*end,rank);
+        *end+=4;
+    }
+    return 1;
+}
+
+static void live_scene_before_sort(u32 queue) {
+    if (live_scene_cell_creatures!=4 || GetCurrentThreadId()!=owner) return;
+    const u32 error=GetLastError();
+    static void (*capture)(u32);
+    if (!capture) {
+        HANDLE module=GetModuleHandleA("MnmScene.dll");
+        if (module) capture=(void(*)(u32))GetProcAddress(module,"SceneLiveWorldPresortV1");
+    }
+    if (capture) capture(queue);
+    SetLastError(error);
+}
+
 static u32 live_scene_inputs(u8* packet,u32 receiver,u32 viewport) {
     const u32 thread=GetCurrentThreadId();
     if (!admit() || !active || edit_depth || !published_light ||
@@ -381,7 +422,9 @@ static u32 live_scene_inputs(u8* packet,u32 receiver,u32 viewport) {
     }
     if (live_scene_cell_creatures && !live_scene_cell_state(packet,entities,&edit))
         return MNM_LSW_ENTITIES_UNAVAILABLE;
-    if (live_scene_cell_creatures==3 && !live_scene_particle_state(&edit))
+    if (live_scene_cell_creatures>=3 && !live_scene_particle_state(&edit))
+        return MNM_LSW_ENTITIES_UNAVAILABLE;
+    if (live_scene_cell_creatures==4 && !live_scene_effect_order(packet,entities,&g,&edit))
         return MNM_LSW_ENTITIES_UNAVAILABLE;
     static const u8 camera_offsets[]={0x31,0x59,0x5d,0x61,0x6d,0x65,0x39,0x3d,
                                      0x11,0x15,0x41,0x45,0x49,0x4d,0x51,0x55};
@@ -427,6 +470,7 @@ static u32 live_scene_publish(u32 receiver,u32 viewport,u32 view) {
         ? (live_scene_creatures?MNM_LSW_CREATURE_DELTA_VERSION:MNM_LSW_TERRAIN_DELTA_VERSION)
         : (live_scene_creatures?MNM_LSW_CREATURE_VERSION:
             live_scene_terrain_only?MNM_LSW_TERRAIN_VERSION:
+            live_scene_cell_creatures==4?MNM_LSW_MIXED_VERSION:
             live_scene_cell_creatures==3?MNM_LSW_PARTICLE_VERSION:
             live_scene_cell_creatures==2?MNM_LSW_OWNER_ICON_VERSION:
             live_scene_cell_creatures?MNM_LSW_CELL_CREATURE_VERSION:MNM_LSW_VERSION);

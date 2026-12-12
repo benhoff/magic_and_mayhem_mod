@@ -74,8 +74,7 @@ LiveSceneQueueComparison compareQueue(const SceneSession& scene,const SceneFrame
         std::optional<Row> candidate, original;
         if (i<result.plannedRows) {
             const auto& entry=plan.queue[i];
-            candidate=Row{entry.key,entry.kind==9?0:entry.draw.anchorX,
-                entry.kind==9?0:entry.draw.anchorY,entry.kind};
+            candidate=entry.queueRow();
             planned.push_back(*candidate);
             result.plannedHidden+=!entry.draw.visible;
             result.terrainRows+=entry.cell.has_value();
@@ -102,6 +101,22 @@ LiveSceneQueueComparison compareQueue(const SceneSession& scene,const SceneFrame
         }
     }
     result.membership=compareLiveSceneQueueMembership(planned,reference.rows);
+    if (reference.presort) {
+        auto& presort=result.presort.emplace();
+        presort.plannedRows=plan.presortRows.size();
+        presort.referenceRows=reference.presort->size();
+        for (std::size_t i=0;i<std::max(presort.plannedRows,presort.referenceRows);++i) {
+            const auto candidate=i<presort.plannedRows?std::optional<Row>(plan.presortRows[i]):std::nullopt;
+            const auto original=i<presort.referenceRows?std::optional<Row>((*reference.presort)[i]):std::nullopt;
+            if (candidate==original) continue;
+            ++presort.differingRows;
+            if (!presort.firstDifference) {
+                presort.firstDifference=i;
+                presort.plannedRow=candidate;
+                presort.referenceRow=original;
+            }
+        }
+    }
     const auto pick=scene.pickGround(plan,reference.mouseX,reference.mouseY);
     result.plannedGround=pick.ground
         ? game::Point{int(pick.ground->column),int(pick.ground->row),int(pick.ground->layer)}
@@ -296,6 +311,7 @@ SceneFramePlan LiveSceneWorldPlayer::prepare(const LiveSceneWorldInput& input) {
     source.publishedLight=input.light;
     source.creatureCells=input.creatureCells;
     source.particles=input.particles;
+    source.mixedCellOrder=input.mixedCellOrder;
     if (source.particles && source.particles->flies.frames) {
         const auto binding=std::find_if(profile_.assets.begin(),profile_.assets.end(),
             [](const auto& asset) {return asset.id==flyParticles;});
@@ -333,6 +349,7 @@ SceneFramePlan LiveSceneWorldPlayer::prepare(const LiveSceneWorldInput& input) {
         entity.fine=entry.fine;
         entity.width=entry.width;
         entity.creatureDraw=entry.creatureDraw;
+        entity.effectCellOrder=entry.effectCellOrder;
         if (entry.display==LiveSceneDisplay::frame) {
             auto layer=bind(entry);
             entity.projectEffectFromCell=entry.identity.family==game::Family::missileEffect &&

@@ -40911,3 +40911,32 @@ verified before and after the successful captures.
 
 [Results](forest-fly-particle-rows-20261212.json) ·
 [Exact snapshots, receiver observations and replay inputs](forest-fly-particle-rows-20261212-inputs.bin)
+
+### Forest mixed cell queue order, 2026-12-12
+
+The World snapshot now includes each effect's ordinal in its original
+cell list. SceneSession emits terrain, linked effects and creature draws
+for each traversal visit, then appends particles. The engine-side observer
+captures original rows at the call to the sorter from `0x4fd3cc` and at the
+`0x5002a0` consumer. The witnesses share the same World and original queue.
+The native producer uses snapshot state and the witnesses are used by the
+comparison.
+
+The Apple M1 resident shadow matched all 12,444 rows in order across
+advancing ticks 53 through 60, before sorting and at the raster consumer.
+All 1,558 rows matched at tick 60. Replaying the original pre-sort tuples
+with the recovered sorter reproduced the original consumer order in all
+eight Worlds. Ground XYZ and depth matched in each World.
+
+At tick 60, 16,278 of 480,000 RGB565 pixels differed. The earlier run
+measured 16,304 differing pixels and 1,115 differing queue positions at
+the same checkpoint and tick. Six original fly placements changed between
+runs, so the pixel counts describe their respective captures. The fresh
+run retired through original Quit and the manifest verified before and
+after. The focused native test checked the two independent wire witnesses,
+effect ordinal validation and compatibility with the earlier snapshot
+mode. Frame identity, shade, draw-time RNG, compositing, palette and
+other views remain outside this queue match. Mode 4 keeps original display.
+
+[Results](forest-mixed-cell-queue-20261212.json) ·
+[Exact snapshots, light publications and replay inputs](forest-mixed-cell-queue-20261212-inputs.bin)

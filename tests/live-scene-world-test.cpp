@@ -718,6 +718,33 @@ int main(int argc,char** argv) try {
         require(comparedParticles.queue->membership.at(8).matchingRows==2 &&
                 comparedParticles.queue->ownerIconRows==1,
                 "World fly and zero-raster particle did not preserve both kind-8 queue rows");
+        auto mixed=particles;
+        mixed.insert(mixed.begin()+particleWitness,4,0);
+        const auto consumerEnd=mixed.size();
+        mixed.resize(consumerEnd+5*MNM_LSW_SHADOW_ROW);
+        word(mixed,8,MNM_LSW_MIXED_SHADOW_VERSION);
+        word(mixed,MNM_LSW_BYTES_AT,mixed.size());
+        word(mixed,consumerEnd,0xdead);
+        const auto decodeMixed=[&] {
+            return scene::decodeLiveSceneWorld(mixed,9,3,cache,std::vector<std::int8_t>(2048,-42));
+        };
+        auto ordered=decodeMixed();
+        require(ordered.mixedCellOrder && ordered.entities[1].effectCellOrder==0 &&
+                ordered.reference->rows[0][0]==675 && ordered.reference->presort->at(0)[0]==0xdead,
+                "Mixed wire did not keep linked effects and independent queue witnesses");
+        ++ordered.world;
+        const auto comparedMixed=particlePlayer.compare(ordered,reference);
+        require(comparedMixed.queue->presort && comparedMixed.queue->presort->firstDifference==0 &&
+                comparedMixed.queue->presort->referenceRows==5 &&
+                comparedMixed.queue->presort->referenceRow->at(0)==0xdead,
+                "Mixed comparison did not check the independent pre-sort ordinals");
+        mixed.pop_back();
+        word(mixed,MNM_LSW_BYTES_AT,mixed.size());
+        rejected([&]{decodeMixed();});
+        mixed.push_back(0);
+        word(mixed,MNM_LSW_BYTES_AT,mixed.size());
+        word(mixed,particleWitness,MNM_LSW_EFFECTS);
+        rejected([&]{decodeMixed();});
         word(particles,iconWitness+4*MNM_LSW_PT_COUNT,MNM_LSW_PT_MAX+1);
         rejected([&]{decodeParticles();});
         word(icons,extra+4*MNM_LSW_OI_FLAGS,8);
