@@ -1,4 +1,5 @@
 #include "session.hpp"
+#include "creature_cell_draw.hpp"
 #include "../../reconstruction/animation/attachment.hpp"
 #include "../../reconstruction/rendering/terrain_traversal.hpp"
 #include <algorithm>
@@ -262,7 +263,8 @@ SceneFramePlan SceneSession::prepare(SceneSourceSnapshot source,
         entity.width > 128 || entity.cell.x < 0 || entity.cell.y < 0 ||
         entity.cell.z < 0 || unsigned(entity.cell.x) >= base.width ||
         unsigned(entity.cell.y) >= base.height ||
-        unsigned(entity.cell.z) >= base.layers || entity.layers.empty() ||
+        unsigned(entity.cell.z) >= base.layers ||
+        (entity.layers.empty() && !entity.creatureDraw) ||
         entity.layers.size() > 16)
       throw std::invalid_argument("Scene entity identity/cell/layer bounds");
     std::set<unsigned> channels;
@@ -667,9 +669,32 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
     plan.owners[index].flags8 = tile.flags8;
     plan.owners[index].flags10 = tile.flags10;
   }
+  for (const auto& row:planCreatureCellDraws(source,map,catalog,visits,camera)) {
+    const auto& entity=source.entities[row.entity];
+    const auto& layer=entity.layers.front();
+    render::SceneDraw draw{layer.animation.resource,*layer.animation.fixedFrame,row.x,row.y};
+    draw.viewport=viewport;
+    switch (row.kind) {
+      case 1: draw.composite.mode=render::CompositeMode::projectedShadow; break;
+      case 3: draw.composite.mode=render::CompositeMode::quarterSource; break;
+      case 4: draw.composite.mode=render::CompositeMode::half; break;
+      case 5: draw.composite.mode=render::CompositeMode::quarterDestination; break;
+      default: break;
+    }
+    const auto& resource=resources_.resident(draw.resource);
+    if (row.kind!=1 && !manifest_.paletteModes.empty()) {
+      if (const auto* sprite=std::get_if<assets::Sprite>(&resource.image);
+          sprite && sprite->storage==assets::SpriteStorage::indexed8 &&
+          !sprite->frames.at(draw.frame).empty())
+        palettes_.apply(draw,manifest_.paletteOrdinal.value_or(manifest_.paletteModes.size()-1),row.shade);
+    }
+    add({draw,row.depth,row.kind,row.shade,entity.identity,{}},{});
+  }
   const reconstruction::TerrainViewProjection projection(map.width, map.height,
                                                          camera);
   for (const auto &entity : source.entities) {
+    if (source.creatureCells && entity.identity.family==game::Family::creature)
+      continue;
     if (manifest_.lightPlayer >= 0 &&
         !entity.visible.at(unsigned(manifest_.lightPlayer)))
       continue;

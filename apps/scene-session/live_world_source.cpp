@@ -51,11 +51,13 @@ private:
 
 void header(const assets::Bytes& bytes,std::uint64_t session,std::uint64_t world) {
     const auto* p=bytes.data();
-    require(bytes.size()>=MNM_LSW_HEADER && bytes.size()<=MNM_LSW_SHADOW_BYTES &&
+    require(bytes.size()>=MNM_LSW_HEADER && bytes.size()<=MNM_LSW_CELL_CREATURE_SHADOW_BYTES &&
         !std::memcmp(p,MNM_LSW_MAGIC,8) &&
         (word(p+8)==MNM_LSW_VERSION || word(p+8)==MNM_LSW_TERRAIN_VERSION ||
          word(p+8)==MNM_LSW_CREATURE_VERSION || word(p+8)==MNM_LSW_TERRAIN_DELTA_VERSION ||
-         word(p+8)==MNM_LSW_CREATURE_DELTA_VERSION || word(p+8)==MNM_LSW_SHADOW_VERSION) &&
+         word(p+8)==MNM_LSW_CREATURE_DELTA_VERSION || word(p+8)==MNM_LSW_SHADOW_VERSION ||
+         word(p+8)==MNM_LSW_CELL_CREATURE_VERSION ||
+         word(p+8)==MNM_LSW_CELL_CREATURE_SHADOW_VERSION) &&
         !word(p+MNM_LSW_STATUS) && word(p+MNM_LSW_BYTES_AT)==bytes.size() && word(p+MNM_LSW_BUILD_AT)==MNM_LSW_BUILD &&
         session && wide(p+MNM_LSW_SESSION)==session && world && wide(p+MNM_LSW_WORLD)==world,
         "Live scene header/World identity");
@@ -68,13 +70,28 @@ LiveSceneWorldInput decodeLiveSceneWorld(const assets::Bytes& bytes,std::uint64_
     const auto* p=bytes.data();
     const auto entities=word(p+MNM_LSW_ENTITIES), edits=word(p+MNM_LSW_EDITS);
     const auto version=word(p+8);
-    const bool shadow=version==MNM_LSW_SHADOW_VERSION;
+    const bool cellCreatures=version==MNM_LSW_CELL_CREATURE_VERSION ||
+        version==MNM_LSW_CELL_CREATURE_SHADOW_VERSION;
+    const bool shadow=version==MNM_LSW_SHADOW_VERSION ||
+        version==MNM_LSW_CELL_CREATURE_SHADOW_VERSION;
     const bool deltas=version==MNM_LSW_TERRAIN_DELTA_VERSION || version==MNM_LSW_CREATURE_DELTA_VERSION;
     const bool creatures=version==MNM_LSW_CREATURE_VERSION || version==MNM_LSW_CREATURE_DELTA_VERSION;
     const auto rowBytes=creatures?MNM_LSW_CREATURE_BYTES:MNM_LSW_ENTITY_BYTES;
     require(entities<=(creatures?MNM_LSW_ACTORS:MNM_LSW_MAX_ENTITIES) && edits<=MNM_LSW_MAX_EDITS,
         "Live scene entity/terrain extent");
-    const auto snapshotBytes=MNM_LSW_HEADER+entities*rowBytes+edits*MNM_LSW_EDIT_BYTES;
+    const auto editBytes=cellCreatures?MNM_LSW_CELL_EDIT_BYTES:MNM_LSW_EDIT_BYTES;
+    const auto baseBytes=MNM_LSW_HEADER+entities*rowBytes+edits*editBytes;
+    auto snapshotBytes=baseBytes;
+    Word actorCount=0, secondaryCount=0;
+    if (cellCreatures) {
+        require(bytes.size()>=baseBytes+MNM_LSW_CELL_CREATURE_HEADER,
+                "Live scene creature state header extent");
+        actorCount=word(p+baseBytes+4*MNM_LSW_CC_COUNT);
+        secondaryCount=word(p+baseBytes+4*MNM_LSW_CC_SECONDARY_COUNT);
+        require(actorCount<=MNM_LSW_ACTORS && actorCount<=entities && secondaryCount<=actorCount,
+                "Live scene creature state count");
+        snapshotBytes+=MNM_LSW_CELL_CREATURE_HEADER+actorCount*MNM_LSW_CC_ROW_BYTES+4*secondaryCount;
+    }
     require(shadow?bytes.size()>=snapshotBytes+MNM_LSW_SHADOW_HEADER:bytes.size()==snapshotBytes,
         "Live scene snapshot extent");
     require(terrain && terrain->generation==word(p+MNM_LSW_MAP) &&
@@ -87,7 +104,7 @@ LiveSceneWorldInput decodeLiveSceneWorld(const assets::Bytes& bytes,std::uint64_
     input.world=world;
     input.creaturePublication=creatures;
     input.terrainDeltaPublication=deltas;
-    input.committedTerrainOnly=version!=MNM_LSW_VERSION && !shadow;
+    input.committedTerrainOnly=version!=MNM_LSW_VERSION && !shadow && !cellCreatures;
     input.wireBytes=bytes.size();
     require(!input.committedTerrainOnly ||
         ((!entities || creatures) && (!edits || deltas) && !word(p+MNM_LSW_TERRAIN_ART)),
@@ -144,10 +161,15 @@ LiveSceneWorldInput decodeLiveSceneWorld(const assets::Bytes& bytes,std::uint64_
 
     const auto* editRow=p+MNM_LSW_HEADER+(deltas?0:entities*rowBytes);
     input.edits.reserve(edits);
-    for (Word i=0;i<edits;++i,editRow+=MNM_LSW_EDIT_BYTES) {
-        LiveSceneWorldInput::Edit edit{word(editRow),word(editRow+4),word(editRow+8)};
+    for (Word i=0;i<edits;++i,editRow+=editBytes) {
+        LiveSceneWorldInput::Edit edit{word(editRow),word(editRow+4),word(editRow+8),{}};
         require(edit.cell<map.cells.size() && edit.definition<input.terrain->catalog.records.size() &&
             (input.edits.empty() || edit.cell>input.edits.back().cell),"Live scene terrain edits");
+        if (cellCreatures) {
+            const auto occupant=word(editRow+12);
+            require(occupant<MNM_LSW_ACTORS || occupant==0xffff,"Live scene creature occupant");
+            edit.occupant=std::uint16_t(occupant);
+        }
         input.edits.push_back(edit);
     }
 
@@ -215,13 +237,75 @@ LiveSceneWorldInput decodeLiveSceneWorld(const assets::Bytes& bytes,std::uint64_
                 !entity.offset.x && !entity.offset.y,"Unexpected live scene frame data");
         input.entities.push_back(entity);
     }
+    if (cellCreatures) {
+        const auto* metadata=p+baseBytes;
+        const auto player=signedWord(metadata+4*MNM_LSW_CC_PLAYER);
+        const auto artView=word(metadata+4*MNM_LSW_CC_ART_VIEW);
+        const auto fog=word(metadata+4*MNM_LSW_CC_FOG);
+        const auto shadeFloor=signedWord(metadata+4*MNM_LSW_CC_OWN_SHADE_FLOOR);
+        require(player>=-1 && player<8 && artView<4 && fog<=1 &&
+                shadeFloor>=-32768 && shadeFloor<=32767,"Live scene creature view state");
+        input.creatureCells=SceneCreatureCells{player,artView,shadeFloor,fog!=0,{}};
+        std::array<LiveSceneEntity*,MNM_LSW_ACTORS> actors{};
+        unsigned seen=0;
+        for (auto& entity:input.entities) {
+            if (entity.identity.family!=game::Family::creature) continue;
+            actors[entity.identity.slot]=&entity;
+            ++seen;
+        }
+        require(seen==actorCount,"Live scene creature state entity count");
+        const auto inMap=[&](game::Point c) {
+            return unsigned(c.x)<map.width && unsigned(c.y)<map.height && unsigned(c.z)<map.layers;
+        };
+        const auto* draw=metadata+MNM_LSW_CELL_CREATURE_HEADER;
+        for (Word i=0;i<actorCount;++i,draw+=MNM_LSW_CC_ROW_BYTES) {
+            const auto value=[&](unsigned field) {return signedWord(draw+4*field);};
+            const auto slot=unsigned(value(MNM_LSW_CC_SLOT)), flags=unsigned(value(MNM_LSW_CC_FLAGS));
+            const auto facing=unsigned(value(MNM_LSW_CC_FACING));
+            require(slot<actors.size() && actors[slot] && !actors[slot]->creatureDraw &&
+                    !(flags&~MNM_LSW_CC_ALL_FLAGS) && facing<8 && inMap(actors[slot]->cell),
+                    "Live scene creature state identity");
+            SceneCreatureDrawState state;
+            state.residual={value(MNM_LSW_CC_RESIDUAL_X),value(MNM_LSW_CC_RESIDUAL_Y)};
+            const game::Point route{value(MNM_LSW_CC_ROUTE_X),value(MNM_LSW_CC_ROUTE_Y),
+                                    value(MNM_LSW_CC_ROUTE_Z)};
+            if (flags&MNM_LSW_CC_MOVING) {
+                require(inMap(route),"Live scene creature route cell");
+                state.route=route;
+            } else require(route==game::Point{},"Live scene creature inactive route");
+            const int combatLayer=value(MNM_LSW_CC_COMBAT_LAYER);
+            if (flags&MNM_LSW_CC_COMBAT) {
+                require(combatLayer>=-1 && combatLayer<int(map.layers),"Live scene creature combat layer");
+                state.combatLayer=combatLayer;
+            } else require(!combatLayer,"Live scene creature inactive combat layer");
+            state.facing=facing;
+            state.airborne=value(MNM_LSW_CC_AIRBORNE);
+            state.kind=value(MNM_LSW_CC_KIND);
+            state.shadowKind=value(MNM_LSW_CC_SHADOW_KIND);
+            state.shadeBias=value(MNM_LSW_CC_SHADE_BIAS);
+            state.shadeDamage=value(MNM_LSW_CC_SHADE_DAMAGE);
+            state.visible=flags&MNM_LSW_CC_VISIBLE;
+            state.markOccupied=flags&MNM_LSW_CC_MARK_OCCUPIED;
+            state.shadowBelow=flags&MNM_LSW_CC_SHADOW_BELOW;
+            state.unsupportedPose=flags&MNM_LSW_CC_UNSUPPORTED_POSE;
+            actors[slot]->creatureDraw=state;
+        }
+        std::set<Word> secondary;
+        for (Word i=0;i<secondaryCount;++i,draw+=4) {
+            const auto slot=word(draw);
+            require(slot<actors.size() && actors[slot] && secondary.insert(slot).second,
+                    "Live scene secondary creature slot");
+            input.creatureCells->secondary.push_back(slot);
+        }
+    }
     return input;
 }
 
 class LiveSceneWorldSource::Impl {
 public:
-    Impl(const std::string& path,std::uint64_t session,bool shadow):session(session),
-        extent(shadow?MNM_LSW_SHADOW_BYTES:MNM_LSW_BYTES),
+    Impl(const std::string& path,std::uint64_t session,bool shadow,bool cellCreatures):session(session),
+        extent(cellCreatures?(shadow?MNM_LSW_CELL_CREATURE_SHADOW_BYTES:MNM_LSW_CELL_CREATURE_BYTES):
+            (shadow?MNM_LSW_SHADOW_BYTES:MNM_LSW_BYTES)),
         channel(path+MNM_LSW_SUFFIX,extent,true), root(std::filesystem::path(path).parent_path()) {
         auto* p=channel.data();
         std::memcpy(p,MNM_LSW_MAGIC,8);
@@ -240,8 +324,9 @@ public:
     std::shared_ptr<const LiveTerrain> terrain;
 };
 
-LiveSceneWorldSource::LiveSceneWorldSource(const std::string& path,std::uint64_t session,bool shadow)
-    :impl_(std::make_unique<Impl>(path,session,shadow)) {}
+LiveSceneWorldSource::LiveSceneWorldSource(const std::string& path,std::uint64_t session,
+        bool shadow,bool cellCreatures)
+    :impl_(std::make_unique<Impl>(path,session,shadow,cellCreatures)) {}
 LiveSceneWorldSource::~LiveSceneWorldSource()=default;
 
 std::shared_ptr<const LiveSceneWorldInput> LiveSceneWorldSource::capture(std::uint64_t world) {

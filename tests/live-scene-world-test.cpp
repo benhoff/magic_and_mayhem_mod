@@ -1,4 +1,5 @@
 #include "live_world_player.hpp"
+#include "../apps/scene-session/creature_cell_draw.hpp"
 #include "resource-fixtures.hpp"
 #include "../apps/qt-shell/resident_live_scene.hpp"
 #include "../compat/legacy/canvas_world.hpp"
@@ -15,6 +16,74 @@
 
 using namespace mnm;
 using namespace resource_test;
+
+static void testCreatureCellDraws() {
+    assets::MapAsset map;
+    map.width=map.height=8;
+    map.layers=4;
+    map.cells.resize(256);
+    assets::TerrainCatalog catalog;
+    catalog.records.resize(2);
+    catalog.records[1][0x94]=3;
+    catalog.records[1][0xb0]=8;
+    const std::size_t cell=2*64+2*8+7;
+    map.cells[cell-64].definition=1;
+    map.cells[cell].flags10=0x2001;
+    map.cells[cell].references[1]=1;
+    scene::SceneSourceSnapshot state;
+    state.terrainPlayer=2;
+    state.publishedLight=scene::ScenePublishedLight{std::vector<std::int8_t>(128,-31),0,4,false};
+    state.creatureCells=scene::SceneCreatureCells{2,1,-20,true,{2,3}};
+    scene::SceneEntitySource actor;
+    actor.identity={game::Family::creature,1,1};
+    actor.owner=2;
+    actor.cell={7,2,2};
+    actor.fine={226,67,33};
+    actor.layers.resize(1);
+    actor.layers[0].animation.fixedFrame=0;
+    actor.layers[0].animation.fixedFrameOffset=reconstruction::AnimationOffset{-3,-4};
+    actor.creatureDraw.emplace();
+    actor.creatureDraw->visible=false;
+    actor.creatureDraw->residual={1,2};
+    actor.creatureDraw->route=game::Point{0,2,3};
+    actor.creatureDraw->facing=2;
+    actor.creatureDraw->shadowKind=1;
+    actor.creatureDraw->shadowBelow=true;
+    state.entities.push_back(actor);
+    actor.identity.slot=2;
+    actor.owner=1;
+    actor.creatureDraw->route.reset();
+    actor.creatureDraw->visible=false;
+    state.entities.push_back(actor);
+    actor.identity.slot=3;
+    actor.creatureDraw->visible=true;
+    actor.width=2;
+    state.entities.push_back(actor);
+    reconstruction::TerrainCamera camera;
+    camera.mode=1;
+    camera.cutLevel=4;
+    const std::vector<reconstruction::TerrainVisit> visits{{7,2,2,100,120,256,unsigned(cell)}};
+    const auto rows=scene::planCreatureCellDraws(state,map,catalog,visits,camera);
+    require(rows.size()==4 && rows[0].entity==0 && rows[0].kind==31 &&
+        rows[0].x==63 && rows[0].y==103 && rows[0].depth==397 && rows[0].shade==-20 &&
+        rows[1].kind==1 && rows[1].y==119 && rows[1].depth==394 &&
+        rows[2].entity==2 && rows[2].x==127 && rows[2].y==103 && rows[2].depth==415 &&
+        rows[3].kind==1 && rows[3].y==119 && rows[3].depth==412,
+        "Creature cell admission, route wrap, secondary order or shadow placement");
+    auto& secondary=*state.entities[2].creatureDraw;
+    secondary.facing=6;
+    secondary.combatLayer=2;
+    const auto combat=scene::planCreatureCellDraws(state,map,catalog,visits,camera);
+    require(combat[2].x==rows[2].x && combat[2].y==rows[2].y &&
+        combat[2].depth==rows[2].depth-2 && combat[3].depth==rows[3].depth-2,
+        "Width-two combat changed the anchor or missed the depth-only correction");
+    map.cells[cell].flags8=3;
+    require(scene::planCreatureCellDraws(state,map,catalog,visits,camera).empty(),
+        "Creature cell ignored player admission");
+    state.entities[0].creatureDraw->airborne=1;
+    require(scene::planCreatureCellDraws(state,map,catalog,visits,camera).size()==2,
+        "Airborne primary should survive player admission without its secondary");
+}
 
 static void publish(const std::filesystem::path& path,std::size_t extent,
                     const Bytes& bytes,std::size_t offset=0) {
@@ -384,6 +453,7 @@ int main(int argc,char** argv) try {
     }
     QGuiApplication app(argc,argv);
     testTerrainFootprint();
+    testCreatureCellDraws();
     QTemporaryDir directory;
     require(directory.isValid(),"Live scene fixture directory");
     const auto root=std::filesystem::path(directory.path().toStdString());
@@ -487,6 +557,52 @@ int main(int argc,char** argv) try {
         word(packet,row+MNM_LSW_ENTITY_FRAME_HASH,mnm_lsw_frame_hash(body.data()+36,55));
     }
     word(packet,MNM_LSW_HEADER+2*MNM_LSW_ENTITY_BYTES,2);
+    {
+        auto cellPacket=packet;
+        const auto edit=MNM_LSW_HEADER+2*MNM_LSW_ENTITY_BYTES;
+        const auto metadata=edit+MNM_LSW_CELL_EDIT_BYTES;
+        const auto actorState=metadata+MNM_LSW_CELL_CREATURE_HEADER;
+        const auto witnessAt=actorState+MNM_LSW_CC_ROW_BYTES;
+        cellPacket.resize(witnessAt+MNM_LSW_SHADOW_HEADER+2*MNM_LSW_SHADOW_ROW);
+        word(cellPacket,8,MNM_LSW_CELL_CREATURE_SHADOW_VERSION);
+        word(cellPacket,MNM_LSW_BYTES_AT,cellPacket.size());
+        word(cellPacket,edit,10*32+10);
+        word(cellPacket,edit+8,0x00010000);
+        word(cellPacket,edit+12,1);
+        word(cellPacket,metadata+4*MNM_LSW_CC_COUNT,1);
+        word(cellPacket,actorState+4*MNM_LSW_CC_FLAGS,MNM_LSW_CC_COMBAT);
+        word(cellPacket,actorState+4*MNM_LSW_CC_COMBAT_LAYER,0xffffffffu);
+        word(cellPacket,actorState+4*MNM_LSW_CC_KIND,31);
+        word(cellPacket,actorState+4*MNM_LSW_CC_SHADOW_KIND,1);
+        word(cellPacket,actorState+4*MNM_LSW_CC_SLOT,1);
+        word(cellPacket,witnessAt+4*MNM_LSW_SHADOW_COUNT,2);
+        const auto compareAt=witnessAt+MNM_LSW_SHADOW_HEADER;
+        word(cellPacket,compareAt,675);
+        word(cellPacket,compareAt+4,128);
+        word(cellPacket,compareAt+8,2);
+        word(cellPacket,compareAt+12,1);
+        word(cellPacket,compareAt+16,678);
+        word(cellPacket,compareAt+20,128);
+        word(cellPacket,compareAt+28,31);
+        const auto decodeCell=[&] {
+            return scene::decodeLiveSceneWorld(cellPacket,9,3,cache,std::vector<std::int8_t>(2048,-42));
+        };
+        auto enriched=decodeCell();
+        require(enriched.creatureCells && enriched.edits[0].occupant==1 &&
+                enriched.entities[0].creatureDraw->kind==31 &&
+                enriched.entities[0].creatureDraw->combatLayer==-1 && enriched.reference->rows.size()==2,
+                "Creature snapshot did not preserve source fields and separate witness");
+        render::GlBlitter cellGl;
+        auto store=std::get<assets::AssetStore>(assets::AssetStore::create(root.string()));
+        scene::LiveSceneWorldPlayer cellPlayer(cellGl,std::move(store),manifest);
+        const render::Image reference{384,240,std::vector<std::uint32_t>(384*240)};
+        const auto plan=cellPlayer.compare(enriched,reference);
+        require(plan.queue->creatureRows==2 && plan.queue->membership.at(1).matchingRows==1 &&
+                plan.queue->membership.at(31).matchingRows==1,
+                "Native SceneSession did not construct the snapshot body and shadow");
+        word(cellPacket,actorState+4*MNM_LSW_CC_SLOT,2);
+        rejected([&]{decodeCell();});
+    }
     const auto decode=[&](std::uint64_t world) {
         return scene::decodeLiveSceneWorld(packet,9,world,cache,std::vector<std::int8_t>(2048,-42));
     };

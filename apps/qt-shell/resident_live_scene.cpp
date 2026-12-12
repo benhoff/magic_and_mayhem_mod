@@ -298,13 +298,17 @@ ResidentLiveScene::TerrainBatch ResidentLiveScene::terrainBatchMode() {
 class ResidentLiveScene::Impl {
 public:
     Impl(const std::string& channel,std::uint64_t nonce,const std::string& game,const std::string& manifest)
-        :store(assetStore(game)),profile(sceneManifest(manifest,store)),source(channel,nonce,shadow) {
+        :store(assetStore(game)),profile(sceneManifest(manifest,store)),
+         source(channel,nonce,shadow,cellCreatures) {
         if (shadow && (!compareBudget || qEnvironmentVariable(MNM_LSW_COMPARE_FRAMES)!=QString::number(compareBudget) ||
                        terrainBatch!=TerrainBatch::disabled ||
                        creatureBatch!=CreatureBatch::disabled))
             throw std::invalid_argument("Live SceneSession shadow requires a comparison budget and the full snapshot");
+        if (cellCreatures && !shadow)
+            throw std::invalid_argument("Live scene cell creature capture requires shadow comparison");
     }
     const bool shadow=shadowComparison();
+    const bool cellCreatures=qEnvironmentVariable(MNM_LSW_CELL_CREATURES)=="1";
     const unsigned compareBudget=comparisonBudget();
     mnm::assets::AssetStore store;
     mnm::scene::SceneManifest profile;

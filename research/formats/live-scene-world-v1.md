@@ -208,3 +208,31 @@ The [view-zero traversal](../runtime/terrain-traversal-rotations.md) begins
 at `0x004f83f0`, the [ground receiver](../runtime/ray-z-recovery-20261109.md)
 runs through `0x004f8960`, and the [queue consumer](../runtime/sprite-queue-order.md)
 begins at `0x005002a0`. Those records own the original function mappings.
+## Cell creature state versions 7 and 8
+
+Version 7 keeps the version-1 entity rows. Each terrain edit gains a fourth
+little-endian word containing the primary creature slot, or `0xffff`.
+Edits retain the cell order and include occupant-only changes relative to the
+same committed terrain revision. After the edits, six words give the actor
+state count, secondary slot count, visibility player (`-1` gives unrestricted
+visibility), fog switch, art view, and the active player's shade floor.
+
+One 56-byte state row is supplied for every creature entity. The words
+are slot, flags, two signed drawing residuals, three signed route-cell
+coordinates, facing, signed airborne state, body and shadow selectors,
+two signed shade adjustments and the signed combat target layer.
+Flags describe recorded visibility, the primary's occupancy update, a
+downward shadow search, usable route state, combat placement, and
+unsupported pose branches. A combat layer of `-1` gives the original
+out-of-pool target case. Inactive combat placement carries zero. A shadow selector of `-1` denotes
+no shadow. The ordered secondary list follows as one slot word per member.
+Actor identities and allocation generations are bound by the base entity rows.
+The consumer checks the extent, active slot references and duplicate members.
+
+Version 8 appends the original version-6 consumer witness after that complete
+version-7 source. The original queue supplies comparison data. SceneSession
+constructs body and shadow rows using only the source snapshot and its
+installed art. The current path is restricted to view-zero shadow use,
+ordinary body printers and kind-1 shadows. Combat relocation uses the
+target layer and facing without changing the projected body anchor. Alternate
+body animation and draws requiring original jitter remain outside this scope. The original owner still supplies the displayed animation and gameplay.

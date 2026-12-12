@@ -40812,3 +40812,37 @@ palette and art, full insertion and sorted order, pixels, and cutover remain
 open. The tool is read-only and has no live draw input path.
 [Analysis and next capture fields](forest-draw-list-attribution-20261211.md) ·
 [Retained result](forest-draw-list-attribution-20261211.json).
+
+### Forest creature bodies and shadows from the World snapshot, 2026-12-11
+
+SceneSession now constructs view-zero creature bodies and projected shadows
+from an opt-in pre-traversal snapshot. The source carries primary occupants,
+ordered secondary slots, visibility, drawing residuals, route history, facing,
+combat target layer and printer selectors. Native traversal decides which
+actors emit rows and computes the anchors and signed depth. The version-8
+original consumer witness remains separate from these inputs. The current
+No-CD mappings for `0x4f8960` and the combat call at `0x4fa102` are recorded in
+`RS.world-cell-creature-production`. The depth-only relocation at `0x4eadf0`
+uses the contract recorded in `NP.live-world-special-visuals`.
+
+At ticks 53–60, replay using each packet's committed terrain revision matches
+all 168 ordinary body and 168 paired shadow tuples. It also matches all four
+early kind-3 bodies, two each at ticks 53 and 54. In World 9, the resident
+Apple M1 shadow plan contains 21 matching bodies and 21 matching shadows.
+Adding the five previously recovered effect rows and 1,486 terrain rows gives
+1,533 candidate rows out of 1,558 original rows. The missing rows are 19 kind-31
+rows and six kind-8 rows. Within kind 1, 15 of 21 ordinals agree. Ground XYZ
+and depth agree. The World differs at 17,091 of 480,000 RGB565 pixels.
+
+The private display produced 11 compared Worlds. Two transient destinations
+were rejected by the existing surface bounds. The final run reached the
+checkpoint and recorded the target Worlds before a later menu adapter timeout
+ended the run. The first run retired normally and exposed the missing combat
+depth rule. A separate OpenGL test exercises packet decoding, route wrap,
+combat depth, primary and secondary admission, shadow height and normal
+SceneSession emission. Original manifests verified before and after execution.
+Owner icons and other auxiliary rows, virtual objects, mixed queue order,
+raster equivalence and cutover remain open.
+
+[Results](forest-cell-creature-rows-verified-20261211.json) ·
+[Exact captures and replay inputs](forest-cell-creature-rows-verified-20261211-inputs.bin)

@@ -994,6 +994,15 @@ Within-kind ordinals show ordering differences even when other draws shift
 the whole queue.
 See the [shadow witness contract](../../research/formats/live-scene-world-v1.md#mixed-scene-shadow-witness-version-6).
 
+Set `MNM_LIVE_SCENE_CELL_CREATURES=1` with the shadow settings to exercise
+the creature cell snapshot. The source supplies the terrain occupant and
+ordered secondary pool slots, player visibility, pose residual and route,
+art facing, combat target layer, and the selected body and shadow kinds. SceneSession takes the
+same terrain visits used by the candidate and resolves creature admission
+and draw coordinates from the source fields. The resident renderer continues
+to present the original World during the comparison. See the
+[cell creature format](../../research/formats/live-scene-world-v1.md#cell-creature-state-versions-7-and-8).
+
 The Forest profile's ordinary type-5 and type-19 effects use the current
 view-zero cell visit. SceneSession derives the anchor and wrap contribution
 from the camera, the effect's cell and fine position, and the displayed ANI

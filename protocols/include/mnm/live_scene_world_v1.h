@@ -13,6 +13,9 @@
 #define MNM_LSW_TERRAIN_DELTA_VERSION 4u
 #define MNM_LSW_CREATURE_DELTA_VERSION 5u
 #define MNM_LSW_SHADOW_VERSION 6u
+#define MNM_LSW_CELL_CREATURE_VERSION 7u
+#define MNM_LSW_CELL_CREATURE_SHADOW_VERSION 8u
+#define MNM_LSW_CELL_CREATURES "MNM_LIVE_SCENE_CELL_CREATURES"
 #define MNM_LSW_SHADOW "MNM_LIVE_SCENE_SHADOW"
 #define MNM_LSW_COMPARE_FRAMES "MNM_LIVE_SCENE_COMPARE_FRAMES"
 #define MNM_LSW_CREATURE_BATCH "MNM_LIVE_SCENE_CREATURE_BATCH"
@@ -95,6 +98,29 @@ enum {
 
 #define MNM_LSW_MAX_EDITS 16384u
 #define MNM_LSW_EDIT_BYTES 12u /* ordinal, definition, flags8 | flags10 << 16 */
+/* Versions 7/8 extend the v1 source with an occupant slot on each edit and
+ * a trailer of pre-traversal creature state. These records contain no
+ * queue coordinates or original admission decisions. */
+#define MNM_LSW_CELL_EDIT_BYTES 16u
+#define MNM_LSW_CELL_CREATURE_HEADER 24u
+enum {
+    MNM_LSW_CC_COUNT, MNM_LSW_CC_SECONDARY_COUNT, MNM_LSW_CC_PLAYER,
+    MNM_LSW_CC_FOG, MNM_LSW_CC_ART_VIEW, MNM_LSW_CC_OWN_SHADE_FLOOR
+};
+enum {
+    MNM_LSW_CC_SLOT, MNM_LSW_CC_FLAGS, MNM_LSW_CC_RESIDUAL_X, MNM_LSW_CC_RESIDUAL_Y,
+    MNM_LSW_CC_ROUTE_X, MNM_LSW_CC_ROUTE_Y, MNM_LSW_CC_ROUTE_Z, MNM_LSW_CC_FACING,
+    MNM_LSW_CC_AIRBORNE, MNM_LSW_CC_KIND, MNM_LSW_CC_SHADOW_KIND,
+    MNM_LSW_CC_SHADE_BIAS, MNM_LSW_CC_SHADE_DAMAGE, MNM_LSW_CC_COMBAT_LAYER, MNM_LSW_CC_WORDS
+};
+#define MNM_LSW_CC_VISIBLE 1u
+#define MNM_LSW_CC_MARK_OCCUPIED 2u
+#define MNM_LSW_CC_SHADOW_BELOW 4u
+#define MNM_LSW_CC_MOVING 8u
+#define MNM_LSW_CC_UNSUPPORTED_POSE 16u
+#define MNM_LSW_CC_COMBAT 32u
+#define MNM_LSW_CC_ALL_FLAGS 63u
+#define MNM_LSW_CC_ROW_BYTES (4u*MNM_LSW_CC_WORDS)
 /* The shadow version appends a consumer-entry witness after the v1 snapshot.
  * The scene planner receives only the v1 inputs. Witness values are signed
  * DWORDs except for the count. Queue rows contain depth, anchor X/Y and kind. */
@@ -111,6 +137,10 @@ enum {
                        MNM_LSW_MAX_EDITS * MNM_LSW_EDIT_BYTES)
 #define MNM_LSW_SHADOW_BYTES (MNM_LSW_BYTES + MNM_LSW_SHADOW_HEADER + \
                               MNM_LSW_SHADOW_ROWS * MNM_LSW_SHADOW_ROW)
+#define MNM_LSW_CELL_CREATURE_BYTES (MNM_LSW_BYTES + MNM_LSW_MAX_EDITS*4u + \
+    MNM_LSW_CELL_CREATURE_HEADER + MNM_LSW_ACTORS*(MNM_LSW_CC_ROW_BYTES+4u))
+#define MNM_LSW_CELL_CREATURE_SHADOW_BYTES (MNM_LSW_CELL_CREATURE_BYTES + \
+    MNM_LSW_SHADOW_HEADER + MNM_LSW_SHADOW_ROWS*MNM_LSW_SHADOW_ROW)
 
 static inline unsigned mnm_lsw_frame_hash(const unsigned char* data, unsigned size) {
     unsigned hash=2166136261u;

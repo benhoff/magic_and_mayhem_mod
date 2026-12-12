@@ -1,7 +1,9 @@
 #include "../apps/scene-session/live_world_source.hpp"
+#include "../apps/scene-session/creature_cell_draw.hpp"
 #include "../apps/scene-session/resource_manifest.hpp"
 #include "../assets/save_world.hpp"
 #include "../protocols/include/mnm/live_scene_world_v1.h"
+#include "../protocols/include/mnm/terrain_handoff_v1.h"
 #include "../reconstruction/rendering/sprite_queue.hpp"
 #include "../reconstruction/rendering/terrain_traversal.hpp"
 #include <QJsonArray>
@@ -9,6 +11,7 @@
 #include <QJsonObject>
 #include <algorithm>
 #include <fstream>
+#include <filesystem>
 #include <iostream>
 #include <limits>
 #include <map>
@@ -241,11 +244,79 @@ private:
     std::map<std::string, assets::Animation> animations_;
 };
 
-QJsonObject analyze(const std::shared_ptr<scene::LiveTerrain>& terrain,
+QJsonObject compareCellCreatures(const scene::LiveSceneWorldInput& input,
+        const assets::MapAsset& map,const std::vector<BodyPair>& pairs) {
+    scene::SceneSourceSnapshot source;
+    source.creatureCells=input.creatureCells;
+    source.terrainPlayer=input.player;
+    source.publishedLight=input.light;
+    for (const auto& entry:input.entities) {
+        if (entry.identity.family!=game::Family::creature) continue;
+        scene::SceneEntitySource actor;
+        actor.identity=entry.identity;
+        actor.type=entry.type;
+        actor.owner=entry.owner;
+        actor.cell=entry.cell;
+        actor.fine=entry.fine;
+        actor.width=entry.width;
+        actor.creatureDraw=entry.creatureDraw;
+        if (entry.display==scene::LiveSceneDisplay::frame) {
+            actor.layers.resize(1);
+            actor.layers[0].animation.fixedFrame=entry.frame;
+            actor.layers[0].animation.fixedFrameOffset=entry.offset;
+        }
+        source.entities.push_back(std::move(actor));
+    }
+    const auto visits=reconstruction::traverseTerrain(
+        map.width,map.height,map.layers,input.camera,input.traversalViewport,
+        [&](unsigned x,unsigned y,unsigned z) {
+            const auto& tile=map.cell(x,y,z);
+            return std::array<std::uint16_t,2>{tile.flags8,tile.flags10};
+        });
+    const auto rows=scene::planCreatureCellDraws(source,map,input.terrain->catalog,visits,input.camera);
+    std::map<Row,std::size_t> original,pairBodies,pairShadows;
+    for (const auto& row:input.reference->rows) ++original[row];
+    for (const auto& pair:pairs) {
+        ++pairBodies[pair.body];
+        ++pairShadows[input.reference->rows[pair.shadowOrdinal]];
+    }
+    const auto take=[](auto& remaining,const Row& row) {
+        const auto at=remaining.find(row);
+        if (at==remaining.end() || !at->second) return false;
+        --at->second;
+        return true;
+    };
+    int matched=0, matchedBodies=0, matchedShadows=0;
+    QJsonArray planned, unmatched;
+    for (const auto& row:rows) {
+        const Row key{row.depth,row.x,row.y,row.kind};
+        const QJsonObject entry{{"row",tuple(key)},{"slot",int(source.entities[row.entity].identity.slot)}};
+        planned.append(entry);
+        if (take(original,key)) ++matched;
+        else unmatched.append(entry);
+        matchedBodies+=take(pairBodies,key);
+        matchedShadows+=take(pairShadows,key);
+    }
+    return {{"planned",planned},{"unmatched",unmatched},{"matched_rows",matched},
+        {"matched_paired_bodies",matchedBodies},{"matched_paired_shadows",matchedShadows}};
+}
+
+QJsonObject analyze(const scene::LiveTerrain& savedTerrain,
                     OwnerIconCandidates& iconCandidates, const char* capture) {
-    const auto packet = readFile(capture, MNM_LSW_SHADOW_BYTES);
-    terrain->generation = word(packet, MNM_LSW_MAP);
-    terrain->revision = word(packet, MNM_LSW_TERRAIN);
+    const auto packet = readFile(capture, MNM_LSW_CELL_CREATURE_SHADOW_BYTES);
+    const auto revision = word(packet, MNM_LSW_TERRAIN);
+    std::shared_ptr<const scene::LiveTerrain> terrain;
+    if (word(packet, 8) == MNM_LSW_CELL_CREATURE_SHADOW_VERSION) {
+        const auto record = std::filesystem::path(capture).parent_path() /
+            ("terrain-" + std::to_string(revision) + ".bin");
+        terrain = scene::LiveTerrainCache::readPublished(
+            readFile(record.c_str(), MNM_TH_MAX_BYTES), revision);
+    } else {
+        auto checkpoint = std::make_shared<scene::LiveTerrain>(savedTerrain);
+        checkpoint->generation = word(packet, MNM_LSW_MAP);
+        checkpoint->revision = revision;
+        terrain = std::move(checkpoint);
+    }
     const auto input = scene::decodeLiveSceneWorld(packet, wide(packet, MNM_LSW_SESSION),
         wide(packet, MNM_LSW_WORLD), terrain, std::vector<std::int8_t>(
             terrain->geometry.width * terrain->geometry.height * ((terrain->geometry.layers + 1) / 2)));
@@ -256,6 +327,7 @@ QJsonObject analyze(const std::shared_ptr<scene::LiveTerrain>& terrain,
         cell.definition = std::uint16_t(edit.definition);
         cell.flags8 = std::uint16_t(edit.flags);
         cell.flags10 = std::uint16_t(edit.flags >> 16);
+        if (edit.occupant) cell.references[1]=*edit.occupant;
     }
     const auto& rows = input.reference->rows;
     const auto visits = terrainVisits(input, map);
@@ -298,10 +370,12 @@ QJsonObject analyze(const std::shared_ptr<scene::LiveTerrain>& terrain,
         remaining.append(QJsonObject{{"row", tuple(row)}, {"ordinal", int(i)},
             {"body_ordinals_at_depth_minus_five", peers}, {"owner_icon_slot_candidates", slots}});
     }
-    return {{"world", QString::number(input.world)}, {"tick", int(input.tick)},
+    QJsonObject result{{"world", QString::number(input.world)}, {"tick", int(input.tick)},
         {"queue_count", int(rows.size())}, {"unique_actor_candidates", int(unique)},
         {"actors", actors}, {"paired_rows", paired}, {"known_effect_rows", effects},
         {"unpaired_nonterrain_rows", remaining}};
+    if (input.creatureCells) result["snapshot_creatures"]=compareCellCreatures(input,map,pairs);
+    return result;
 }
 }
 
@@ -317,7 +391,7 @@ int main(int argc, char** argv) try {
     auto catalog = checked(store.open(terrain->mapLabel + "/Terrain.ttd"));
     terrain->catalog = checked(assets::loadTerrainCatalog(*catalog));
     QJsonArray worlds;
-    for (int i = 4; i < argc; ++i) worlds.append(analyze(terrain, icons, argv[i]));
+    for (int i = 4; i < argc; ++i) worlds.append(analyze(*terrain, icons, argv[i]));
     std::cout << QJsonDocument(QJsonObject{
         {"map", QJsonArray{int(terrain->geometry.width), int(terrain->geometry.height), int(terrain->geometry.layers)}},
         {"worlds", worlds}}).toJson(QJsonDocument::Compact).constData() << '\n';

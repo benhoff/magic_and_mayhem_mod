@@ -25,6 +25,23 @@ struct SceneCreatureBodyPose {
 struct SceneCreatureBodyPlacement {
   int x, y, depth;
 };
+struct SceneCreatureDrawState {
+  reconstruction::AnimationOffset residual;
+  std::optional<game::Point> route;
+  std::optional<int> combatLayer; // -1 means no target within the original pool
+  unsigned facing = 0;
+  int airborne = 0, kind = 31, shadowKind = -1;
+  int shadeBias = 0, shadeDamage = 0;
+  bool visible = true, markOccupied = false, shadowBelow = false;
+  bool unsupportedPose = false;
+};
+struct SceneCreatureCells {
+  int player = -1;
+  unsigned artView = 0;
+  int ownShadeFloor = -127;
+  bool fog = false;
+  std::vector<std::uint32_t> secondary;
+};
 struct SceneAnimationSource {
   assets::ResourceId resource;
   std::uint32_t sequence = 0;
@@ -57,6 +74,7 @@ struct SceneEntitySource {
   bool requiresLightAdmission = false;
   std::array<std::uint32_t, 8> visible{{1, 1, 1, 1, 1, 1, 1, 1}};
   bool projectEffectFromCell = false;
+  std::optional<SceneCreatureDrawState> creatureDraw;
 };
 // An immutable published light plane from an external simulation owner.
 struct ScenePublishedLight {
@@ -79,6 +97,7 @@ struct SceneSourceSnapshot {
   std::optional<unsigned> terrainPlayer;
   std::optional<ScenePublishedLight> publishedLight;
   std::optional<reconstruction::TerrainViewport> traversalViewport;
+  std::optional<SceneCreatureCells> creatureCells;
 };
 struct SceneTypeProfile {
   game::Family family = game::Family::creature;

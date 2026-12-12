@@ -18,7 +18,10 @@ static void live_scene_open(char* name,u32 length,u32 capacity) {
         if (!frames || frames>MNM_LSW_SHADOW_FRAMES) return;
         live_scene_shadow_remaining=frames;
     }
-    const u32 extent=live_scene_shadow_remaining?MNM_LSW_SHADOW_BYTES:MNM_LSW_BYTES;
+    const int cell_creatures=GetEnvironmentVariableA(MNM_LSW_CELL_CREATURES,setting,sizeof setting)==1 &&
+        setting[0]=='1' && live_scene_shadow_remaining;
+    const u32 extent=cell_creatures?MNM_LSW_CELL_CREATURE_SHADOW_BYTES:
+        live_scene_shadow_remaining?MNM_LSW_SHADOW_BYTES:MNM_LSW_BYTES;
     if (sizeof(MNM_LSW_SUFFIX)>capacity-length) return;
     copy(name+length,MNM_LSW_SUFFIX,sizeof(MNM_LSW_SUFFIX));
     HANDLE f=CreateFileA(name,0xc0000000,3,0,3,0x80,0);
@@ -59,11 +62,14 @@ __declspec(dllexport) u8* SceneLiveWorldTargetV1(u32 thread,u32 queue,u32* words
 
 static void live_scene_witness(u32 queue) {
     u8* packet=live_scene_channel;
-    if (!live_scene_shadow_remaining || get(packet+8)!=MNM_LSW_VERSION ||
+    const u32 version=get(packet+8);
+    const int cell_creatures=version==MNM_LSW_CELL_CREATURE_VERSION;
+    if (!live_scene_shadow_remaining || (!cell_creatures && version!=MNM_LSW_VERSION) ||
         get(packet+MNM_LSW_STATUS) || !readable(queue,24)) return;
     const u32 size=get(packet+MNM_LSW_BYTES_AT);
     const u32 base=get((void*)queue), count=get((void*)(queue+8));
-    if (size<MNM_LSW_HEADER || size>MNM_LSW_BYTES || count>MNM_LSW_SHADOW_ROWS ||
+    if (size<MNM_LSW_HEADER || size>(cell_creatures?MNM_LSW_CELL_CREATURE_BYTES:MNM_LSW_BYTES) ||
+        count>MNM_LSW_SHADOW_ROWS ||
         count>get((void*)(queue+12)) || (count && !readable(base,count*36))) return;
     /* View-zero receiver and ground fields from the pinned No-CD traversal. */
     const u32 receiver=queue-0x229;
@@ -91,7 +97,7 @@ static void live_scene_witness(u32 queue) {
         put(out+8,kind==9?0:get(row+12));
         put(out+12,kind);
     }
-    put(packet+8,MNM_LSW_SHADOW_VERSION);
+    put(packet+8,cell_creatures?MNM_LSW_CELL_CREATURE_SHADOW_VERSION:MNM_LSW_SHADOW_VERSION);
     put(packet+MNM_LSW_BYTES_AT,(u32)(out-packet));
     __atomic_store_n(serial,prior+2,__ATOMIC_RELEASE);
     --live_scene_shadow_remaining;

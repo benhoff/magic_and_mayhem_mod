@@ -17,6 +17,7 @@ struct LiveSceneEntity {
     std::uint32_t frame, bytes, hash, art, frames;
     reconstruction::AnimationOffset offset;
     LiveSceneDisplay display;
+    std::optional<SceneCreatureDrawState> creatureDraw{};
 };
 
 struct LiveSceneQueueWitness {
@@ -47,14 +48,19 @@ struct LiveSceneWorldInput {
     reconstruction::TerrainCamera camera;
     unsigned player;
     ScenePublishedLight light;
-    struct Edit {std::uint32_t cell, definition, flags;};
+    struct Edit {
+        std::uint32_t cell, definition, flags;
+        std::optional<std::uint16_t> occupant{};
+    };
     std::vector<Edit> edits;
+    std::optional<SceneCreatureCells> creatureCells;
     std::optional<LiveSceneQueueWitness> reference;
 };
 
 class LiveSceneWorldSource {
 public:
-    LiveSceneWorldSource(const std::string& path,std::uint64_t session,bool shadow=false);
+    LiveSceneWorldSource(const std::string& path,std::uint64_t session,
+                         bool shadow=false,bool cellCreatures=false);
     ~LiveSceneWorldSource();
     // The V5 source owner takes this lease before acknowledging the World.
     std::shared_ptr<const LiveSceneWorldInput> capture(std::uint64_t world);

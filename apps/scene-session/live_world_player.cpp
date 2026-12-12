@@ -209,7 +209,8 @@ bool LiveSceneWorldPlayer::prepareResources(const LiveSceneWorldInput& input,boo
         throw std::invalid_argument("Live scene World source/order");
     const auto unsupported=std::find_if(input.entities.begin(),input.entities.end(),
         [](const auto& entity){return entity.display==LiveSceneDisplay::unsupported;});
-    if (!terrainOnly && unsupported!=input.entities.end())
+    if (!terrainOnly && unsupported!=input.entities.end() &&
+        (!input.creatureCells || unsupported->identity.family!=game::Family::creature))
         throw LiveSceneRefusal(LiveSceneRefusalReason::unsupportedVisual,*unsupported);
     const auto& terrain=*input.terrain;
     const auto& raw=terrain.geometry;
@@ -285,11 +286,15 @@ SceneFramePlan LiveSceneWorldPlayer::prepare(const LiveSceneWorldInput& input) {
         cell.definition=std::uint16_t(edit.definition);
         cell.flags8=std::uint16_t(edit.flags);
         cell.flags10=std::uint16_t(edit.flags>>16);
+        if (edit.occupant) cell.references[1]=*edit.occupant;
     }
     source.terrainPlayer=input.player;
     source.publishedLight=input.light;
+    source.creatureCells=input.creatureCells;
     for (const auto& entry:input.entities) {
-        if (entry.display==LiveSceneDisplay::absent) continue;
+        if (entry.display==LiveSceneDisplay::absent && !entry.creatureDraw) continue;
+        if (entry.display==LiveSceneDisplay::unsupported && !entry.creatureDraw)
+            throw LiveSceneRefusal(LiveSceneRefusalReason::unsupportedVisual,entry);
         SceneEntitySource entity;
         entity.identity=entry.identity;
         entity.type=entry.type;
@@ -298,10 +303,13 @@ SceneFramePlan LiveSceneWorldPlayer::prepare(const LiveSceneWorldInput& input) {
         entity.cell=entry.cell;
         entity.fine=entry.fine;
         entity.width=entry.width;
-        auto layer=bind(entry);
-        entity.projectEffectFromCell=entry.identity.family==game::Family::missileEffect &&
-            ((entry.type==19 && layer.kind==4) || (entry.type==5 && layer.kind==31));
-        entity.layers.push_back(std::move(layer));
+        entity.creatureDraw=entry.creatureDraw;
+        if (entry.display==LiveSceneDisplay::frame) {
+            auto layer=bind(entry);
+            entity.projectEffectFromCell=entry.identity.family==game::Family::missileEffect &&
+                ((entry.type==19 && layer.kind==4) || (entry.type==5 && layer.kind==31));
+            entity.layers.push_back(std::move(layer));
+        }
         source.entities.push_back(std::move(entity));
     }
     scene_->setCamera(input.camera);

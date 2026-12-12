@@ -487,6 +487,9 @@ int WIN DllMain(void* instance,u32 reason,void* reserved) {
         live_scene_terrain_deltas=terrain_mode_size==1 && terrain_mode[0]=='1';
         live_scene_terrain_only=live_scene_terrain_deltas ||
             (terrain_mode_size==9 && same((const u8*)terrain_mode,(const u8*)"committed",9));
+        live_scene_cell_creatures=!live_scene_terrain_only &&
+            GetEnvironmentVariableA(MNM_LSW_CELL_CREATURES,live_flag,sizeof live_flag)==1 && live_flag[0]=='1' &&
+            GetEnvironmentVariableA(MNM_LSW_SHADOW,live_flag,sizeof live_flag)==1 && live_flag[0]=='1';
         if (live_scene_terrain_only) {
             char creature_mode[7];
             const u32 size=GetEnvironmentVariableA(MNM_LSW_CREATURE_BATCH,creature_mode,sizeof creature_mode);
