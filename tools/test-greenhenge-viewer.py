@@ -2,8 +2,10 @@
 """Compare Save and fresh-window Load using the installed native Greenhenge viewer."""
 import argparse
 from hashlib import sha256
+from importlib.util import module_from_spec, spec_from_file_location
 import json
 from pathlib import Path
+import struct
 import subprocess
 from tempfile import TemporaryDirectory
 
@@ -16,6 +18,8 @@ RECORDS = ROOT / 'research/runtime'
 TRACE = RECORDS / 'native-campaign-regus-20261211-trace.bin'
 GRAPH = RECORDS / 'original-campaign-regus-world-20261211-graph.bin'
 CHECKPOINT = RECORDS / 'native-campaign-regus-save-20261211-checkpoint.bin'
+STARTUP = RECORDS / 'greenhenge-startup-observation-20261212-startup.bin'
+STARTUP_SHA256 = '1ba43a8c03109a593e7ed895cbadc1efa5f011df4461b110bd113252f38a9351'
 SOURCES = (
     'apps/scene-session/CMakeLists.txt', 'apps/scene-session/encounter_viewer.cpp',
     'apps/scene-session/source_snapshot.cpp', 'apps/scene-session/session.cpp',
@@ -32,6 +36,11 @@ SOURCES = (
     'assets/config_loader.cpp', 'assets/packed_container.cpp', 'assets/creature_movement.cpp',
     'reconstruction/creature-ai/regional_graph.cpp', 'reconstruction/creature-ai/regional_maintenance.cpp',
     'reconstruction/motion/creature_profile.cpp',
+    'assets/animation.cpp', 'assets/animation.hpp', 'assets/terrain_catalog.cpp', 'assets/terrain_catalog.hpp',
+    'reconstruction/rendering/terrain_sections.cpp', 'reconstruction/rendering/terrain_sections.hpp',
+    'reconstruction/rendering/terrain_map.cpp', 'reconstruction/rendering/terrain_map.hpp',
+    'reconstruction/rendering/terrain_entity_updates.cpp', 'reconstruction/rendering/terrain_entity_updates.hpp',
+    'reconstruction/rendering/CMakeLists.txt',
     'reconstruction/creature-ai/owner_campaign_interaction.cpp',
     'reconstruction/creature-ai/owner_campaign_general_queue.cpp',
     'reconstruction/creature-ai/regional_navigation.cpp',
@@ -44,11 +53,31 @@ def require(ok, message):
         raise ValueError(message)
 
 
-def test(build, original, terrain, out, driver, captured_terrain=None):
+def startup_navigation_projection(original):
+    require(sha256(original).hexdigest() == STARTUP_SHA256, 'Unexpected original startup observation')
+    spec = spec_from_file_location('startup_capture', ROOT/'tools/compare-greenhenge-startup.py')
+    capture = module_from_spec(spec)
+    spec.loader.exec_module(capture)
+    before, _, _ = capture.read_startup(original)
+    projected = bytearray()
+    highest = 0
+    for kind, _, occupant, _, links, flags in capture.CELL.iter_unpack(before['cells']):
+        projected.extend(struct.pack('<4H', kind, occupant, links, flags))
+        highest = max(highest, kind)
+    for classification, validity_flags in before['catalog'][:highest+1]:
+        projected.extend(struct.pack('<iI', classification, validity_flags))
+    return dict(sha256=sha256(projected).hexdigest(), bytes=len(projected), cells=len(before['cells'])//12,
+                validity_records=highest+1, original_capture_sha256=STARTUP_SHA256)
+
+
+def test(build, original, terrain, out, driver, captured_terrain=None, retained_terrain=None):
+    version = terrain.with_name(terrain.name + '.planner').read_bytes().split(maxsplit=1)[0]
+    installed_startup = version == b'MNMREGUS5'
     with local_evidence(ROOT, verify_archives=False):
         trace = read_bytes(TRACE)
         graph_bytes = read_bytes(GRAPH)
         headless_checkpoint = read_bytes(CHECKPOINT)
+        expected_terrain = startup_navigation_projection(read_bytes(STARTUP)) if installed_startup else None
     graph = read_graph(graph_bytes)
     expected_path = [graph['start'], 89, graph['target']]
     require(expected_path == [62, 89, 115], 'Unexpected retained graph and replay endpoints')
@@ -72,7 +101,7 @@ def test(build, original, terrain, out, driver, captured_terrain=None):
         'assembled_at_startup': True, 'regions': 342, 'connections': 3542,
         'active_bytes': 177840, 'sha256': 'b705daa090d3445b27850cedb1de78a8d264d37446263ae6ff611ea9a6870a97',
     }
-    native_input = terrain.with_name(terrain.name + '.planner').read_bytes().startswith(b'MNMREGUS4 ')
+    native_input = version in (b'MNMREGUS4', b'MNMREGUS5')
     # Each save arm exits before its corresponding loader opens a new window.
     saved = run('save')
     loaded = run('load', checkpoint, rejected)
@@ -87,17 +116,29 @@ def test(build, original, terrain, out, driver, captured_terrain=None):
     else:
         require(all(not arm['startup_graph']['assembled_at_startup'] for arm in arms),
                 'An older fixture changed graph sources')
+    if installed_startup:
+        require(all(arm['installed_startup_terrain'] and arm['startup_terrain_sha256'] == expected_terrain['sha256']
+                    for arm in arms), 'The viewer did not build the exact captured navigation terrain from assets')
     captured_control_matches = False
+    retained_control_matches = False
+    replay_fields = ('initial', 'outside', 'installation', 'pre_save_frames', 'frames',
+                     'activation_tick', 'moves_issued', 'regional_cost', 'regional_path', 'renderer')
     if captured_terrain is not None:
         captured = run('control', prepared=captured_terrain)
         native_graph, old_graph = control['startup_graph'], captured['startup_graph']
         require(native_input and native_graph == expected_graph and not old_graph['assembled_at_startup'],
                 'Expected one native-startup and one captured-graph control')
-        fields = ('initial', 'outside', 'installation', 'pre_save_frames', 'frames',
-                  'activation_tick', 'moves_issued', 'regional_cost', 'regional_path', 'renderer')
-        require(all(captured[k] == control[k] for k in fields),
+        require(all(captured[k] == control[k] for k in replay_fields),
                 'The captured-graph and native-startup controls displayed different replays')
         captured_control_matches = True
+    if retained_terrain is not None:
+        retained = run('control', prepared=retained_terrain)
+        require(installed_startup and not retained['installed_startup_terrain'] and
+                retained['startup_graph'] == expected_graph and
+                retained['startup_terrain_sha256'] == expected_terrain['sha256'] and
+                all(retained[k] == control[k] for k in replay_fields),
+                'Retained-startup terrain and installed terrain control arms diverged')
+        retained_control_matches = True
 
     def tail(load):
         frames = load['frames']
@@ -164,8 +205,10 @@ def test(build, original, terrain, out, driver, captured_terrain=None):
                 checkpoint=dict(path=CHECKPOINT.relative_to(ROOT).as_posix(),
                                 sha256=sha256(headless_checkpoint).hexdigest()),
                 startup_graph=control['startup_graph'], captured_control_matches=captured_control_matches,
+                installed_startup_terrain=installed_startup, startup_navigation_terrain=expected_terrain,
+                retained_terrain_control_matches=retained_control_matches,
                 startup_terrain_sha256=(sha256(terrain.with_name(terrain.name + '.startup').read_bytes()).hexdigest()
-                                        if native_input else None),
+                                        if version == b'MNMREGUS4' else None),
                 original_graph=dict(path=GRAPH.relative_to(ROOT).as_posix(),
                                     sha256=sha256(graph_bytes).hexdigest(),
                                     start=graph['start'], target=graph['target'],
@@ -184,6 +227,7 @@ def main():
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--terrain', type=Path, required=True)
     parser.add_argument('--captured-terrain', type=Path)
+    parser.add_argument('--retained-startup-terrain', type=Path)
     parser.add_argument('--xtest-check', type=Path, help='Requested and observed root pointer coordinates')
     parser.add_argument('--glxinfo', type=Path, required=True)
     parser.add_argument('--report', type=Path, required=True)
@@ -196,6 +240,7 @@ def main():
         *(ROOT / 'apps/world-sandbox').glob('greenhenge_*.*'),
         *(ROOT / 'reconstruction/creature-ai').glob('regional_seed_graph.*'),
         *(ROOT / 'reconstruction/creature-ai').glob('regional_startup_graph.*'),
+        *(ROOT / 'reconstruction/rendering').glob('terrain_power_points.*'),
     ]
     report = dict(schema=1, success=False, original_game_executed=False,
                   sources={path.relative_to(ROOT).as_posix(): sha256(path.read_bytes()).hexdigest()
@@ -210,7 +255,8 @@ def main():
         with TemporaryDirectory(prefix='greenhenge-', dir=out) as scratch:
             report.update(test(args.build.resolve(), original, args.terrain.resolve(),
                                Path(scratch), args.glxinfo.read_text(),
-                               args.captured_terrain.resolve() if args.captured_terrain else None))
+                               args.captured_terrain.resolve() if args.captured_terrain else None,
+                               args.retained_startup_terrain.resolve() if args.retained_startup_terrain else None))
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         report['error'] = str(error)
         raise

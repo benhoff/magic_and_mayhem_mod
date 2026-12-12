@@ -218860,6 +218860,107 @@
         "The recorded seven-section layout and captured startup grid remain required.",
         "Original per-point lookup cache and general runtime handoff remain open."
       ]
+    },
+    {
+      "id": "AI.greenhenge-installed-startup-terrain",
+      "title": "Greenhenge assembles startup navigation terrain from installed sections",
+      "subsystem": "creature-ai",
+      "kind": "native_policy",
+      "confidence": "high_within_scope",
+      "original": [],
+      "scope": "The version-five native Greenhenge preview assembles the recorded MAP layout, derives ordinary geometry and stamps the two authored power points. It supplies the resulting cell kind, occupant, links, flags and TTD validity prefix to native graph startup.",
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "preview",
+        "replacement": "none"
+      },
+      "documents": [
+        "research/runtime/campaign-kind5-greenhenge-installed-startup-terrain.md",
+        "research/runtime/terrain-map-initialization.md",
+        "research/runtime/campaign-kind5-greenhenge-viewer-native-startup.md",
+        "apps/scene-session/README.md"
+      ],
+      "implementation": [
+        "apps/scene-session/CMakeLists.txt",
+        "apps/scene-session/greenhenge_viewer.cpp",
+        "apps/world-sandbox/greenhenge_planner.cpp",
+        "apps/world-sandbox/greenhenge_planner.hpp",
+        "apps/world-sandbox/greenhenge_session.hpp",
+        "apps/world-sandbox/greenhenge_startup.cpp",
+        "apps/world-sandbox/greenhenge_startup.hpp",
+        "reconstruction/rendering/terrain_power_points.cpp",
+        "reconstruction/rendering/terrain_power_points.hpp",
+        "tools/prepare-greenhenge-viewer.py"
+      ],
+      "tests": [
+        "tests/greenhenge-viewer-test.cpp",
+        "tools/test-greenhenge-viewer.py"
+      ],
+      "validation_dependencies": [
+        "apps/command-session/CMakeLists.txt",
+        "apps/command-session/native_geometry.cpp",
+        "apps/command-session/native_regional_graph.cpp",
+        "apps/scene-session/encounter_viewer.cpp",
+        "apps/scene-session/greenhenge_viewer.hpp",
+        "apps/scene-session/session.cpp",
+        "apps/scene-session/source_snapshot.cpp",
+        "apps/world-sandbox/campaign_location_save.cpp",
+        "apps/world-sandbox/frozen_navigation.cpp",
+        "apps/world-sandbox/frozen_regional_routing.cpp",
+        "apps/world-sandbox/frozen_regional_routing.hpp",
+        "apps/world-sandbox/greenhenge_binding.hpp",
+        "apps/world-sandbox/greenhenge_session.cpp",
+        "assets/animation.cpp",
+        "assets/animation.hpp",
+        "assets/asset_file.cpp",
+        "assets/config_loader.cpp",
+        "assets/creature_movement.cpp",
+        "assets/map.cpp",
+        "assets/mps.cpp",
+        "assets/nod.cpp",
+        "assets/packed_container.cpp",
+        "assets/terrain_catalog.cpp",
+        "assets/terrain_catalog.hpp",
+        "game/navigation/tile-movement/CMakeLists.txt",
+        "game/persistence/campaign.cpp",
+        "game/persistence/store_posix.cpp",
+        "game/simulation/movement.cpp",
+        "reconstruction/creature-ai/owner_campaign_general_queue.cpp",
+        "reconstruction/creature-ai/owner_campaign_interaction.cpp",
+        "reconstruction/creature-ai/regional_graph.cpp",
+        "reconstruction/creature-ai/regional_maintenance.cpp",
+        "reconstruction/creature-ai/regional_navigation.cpp",
+        "reconstruction/creature-ai/regional_seed_graph.cpp",
+        "reconstruction/creature-ai/regional_seed_graph.hpp",
+        "reconstruction/creature-ai/regional_startup_graph.cpp",
+        "reconstruction/creature-ai/regional_startup_graph.hpp",
+        "reconstruction/motion/creature_profile.cpp",
+        "reconstruction/pathfinding/route_line.cpp",
+        "reconstruction/pathfinding/route_world.cpp",
+        "reconstruction/rendering/CMakeLists.txt",
+        "reconstruction/rendering/terrain_entity_updates.cpp",
+        "reconstruction/rendering/terrain_entity_updates.hpp",
+        "reconstruction/rendering/terrain_map.cpp",
+        "reconstruction/rendering/terrain_map.hpp",
+        "reconstruction/rendering/terrain_sections.cpp",
+        "reconstruction/rendering/terrain_sections.hpp",
+        "renderer/scenes/scene_renderer.cpp",
+        "tools/campaign_kind5_trace.py",
+        "tools/campaign_kind5_world.py",
+        "tools/compare-greenhenge-nod-seed.py",
+        "tools/compare-greenhenge-startup.py",
+        "tools/decode-cfg.py"
+      ],
+      "evidence": [
+        "SCENE.greenhenge-installed-startup-terrain-20261212"
+      ],
+      "remaining_gaps": [
+        "Recorded section placements constrain the admitted world.",
+        "Artifact-list slots and the original per-power-point cache are outside the native projection.",
+        "Endpoint lookup and movement still use separate retained terrain."
+      ]
     }
   ],
   "builds": [
@@ -218871,14 +218972,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-26a00bdd9c4d5452a3347ddcdece76f8d8f6df86e3b198c0f34dbd478e1a66d5.json",
-    "sha256": "26a00bdd9c4d5452a3347ddcdece76f8d8f6df86e3b198c0f34dbd478e1a66d5"
+    "path": "research/runtime/coverage/evidence-dependencies-abb051a0a2a4a7605db43c8c95d503603f2fadbd920b9ee53c7befac70141a1f.json",
+    "sha256": "abb051a0a2a4a7605db43c8c95d503603f2fadbd920b9ee53c7befac70141a1f"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-690c1414f65ec219aed9c817c45282b0cbf1ceb2acb56ea1b23a4312d1d1a506.json",
-    "sha256": "690c1414f65ec219aed9c817c45282b0cbf1ceb2acb56ea1b23a4312d1d1a506"
+    "path": "research/runtime/coverage/source-index-487f8985fe0830d203c109a147f4e0d59d572ec02b724295074d59a7fceb25c0.json",
+    "sha256": "487f8985fe0830d203c109a147f4e0d59d572ec02b724295074d59a7fceb25c0"
   },
   "dispatch_tables": [
     {
@@ -521603,6 +521704,122 @@
           "equals": 0
         }
       ]
+    },
+    {
+      "id": "SCENE.greenhenge-installed-startup-terrain-20261212",
+      "kind": "native_integration",
+      "scope": "Open the installed-assets viewer without a startup capture sidecar, compare all selected navigation terrain and active graph bytes to the retained launch, and replay the Regus trigger, Save, Load and arrival. Compare both older preparation types.",
+      "record": "research/runtime/greenhenge-installed-startup-terrain-accepted-20261212.json",
+      "sha256": "1297dbdc3d8b097929ce6f4ae82e7d6015ff2cfb75b4088667b735f5d1e91581",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/installed_startup_terrain",
+          "equals": true
+        },
+        {
+          "pointer": "/native_package_has_startup_sidecar",
+          "equals": false
+        },
+        {
+          "pointer": "/normal_viewer_opened",
+          "equals": true
+        },
+        {
+          "pointer": "/startup_navigation_terrain",
+          "equals": {
+            "sha256": "86ed8807773e49749e6db3418172be632f647e0a907b23510a9579b94234310c",
+            "bytes": 1191040,
+            "cells": 147200,
+            "validity_records": 1680,
+            "original_capture_sha256": "1ba43a8c03109a593e7ed895cbadc1efa5f011df4461b110bd113252f38a9351"
+          }
+        },
+        {
+          "pointer": "/startup_graph",
+          "equals": {
+            "active_bytes": 177840,
+            "assembled_at_startup": true,
+            "connections": 3542,
+            "regions": 342,
+            "sha256": "b705daa090d3445b27850cedb1de78a8d264d37446263ae6ff611ea9a6870a97"
+          }
+        },
+        {
+          "pointer": "/retained_terrain_control_matches",
+          "equals": true
+        },
+        {
+          "pointer": "/captured_control_matches",
+          "equals": true
+        },
+        {
+          "pointer": "/xtest_pointer",
+          "equals": {
+            "requested": [
+              137,
+              181
+            ],
+            "observed": [
+              137,
+              181
+            ]
+          }
+        },
+        {
+          "pointer": "/arrival_tick",
+          "equals": 74
+        },
+        {
+          "pointer": "/save_tick",
+          "equals": 33
+        },
+        {
+          "pointer": "/completion_count",
+          "equals": 1
+        },
+        {
+          "pointer": "/identical_frames",
+          "equals": 42
+        },
+        {
+          "pointer": "/reissued_moves",
+          "equals": 0
+        },
+        {
+          "pointer": "/trigger/regional_path",
+          "equals": [
+            62,
+            89,
+            115
+          ]
+        },
+        {
+          "pointer": "/trigger/region_cost",
+          "equals": 172
+        },
+        {
+          "pointer": "/trigger/activation_tick",
+          "equals": 2
+        },
+        {
+          "pointer": "/trigger/moves",
+          "equals": 1
+        },
+        {
+          "pointer": "/delayed/arrival_tick",
+          "equals": 79
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -556883,6 +557100,21 @@
       ],
       "evidence": [
         "SCENE.greenhenge-native-startup-viewer-20261212"
+      ]
+    },
+    {
+      "id": "SCENE.greenhenge-installed-terrain-startup-regus",
+      "scope": "Open the installed-assets viewer without a startup capture sidecar, compare all selected navigation terrain and active graph bytes to the retained launch, and replay the Regus trigger, Save, Load and arrival. Compare both older preparation types.",
+      "level": "preview",
+      "behaviors": [
+        "AI.greenhenge-installed-startup-terrain"
+      ],
+      "tests": [
+        "tests/greenhenge-viewer-test.cpp",
+        "tools/test-greenhenge-viewer.py"
+      ],
+      "evidence": [
+        "SCENE.greenhenge-installed-startup-terrain-20261212"
       ]
     }
   ],

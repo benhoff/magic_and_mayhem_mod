@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <filesystem>
+#include <functional>
 
 namespace mnm::sandbox {
 
@@ -12,8 +13,12 @@ struct GreenhengeSectionPlacement {
     unsigned rotation;
 };
 
+using GreenhengeTerrainObserver = std::function<void(const std::vector<std::byte>&)>;
+
+// An empty retained terrain payload selects the installed section assembly.
 std::vector<reconstruction::combat::NavigationRegion> buildGreenhengeStartupGraph(
     const std::filesystem::path& installation, const std::vector<std::byte>& terrain,
-    unsigned capacity, const std::array<GreenhengeSectionPlacement, 7>&);
+    unsigned capacity, const std::array<GreenhengeSectionPlacement, 7>&,
+    const GreenhengeTerrainObserver& observeTerrain = {});
 
 } // namespace mnm::sandbox

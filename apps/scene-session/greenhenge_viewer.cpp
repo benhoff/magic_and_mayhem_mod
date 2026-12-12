@@ -101,6 +101,7 @@ QVariantMap graphObservation(const sandbox::GreenhengeSession& session) {
 }
 
 class GreenhengeScene {
+    QString startupTerrainHash_;
     sandbox::GreenhengeSession location_;
     render::GlBlitter gl_;
     std::unique_ptr<SceneSession> scene_;
@@ -109,8 +110,11 @@ class GreenhengeScene {
     std::uint64_t epoch_ = 1, revision_ = 0;
 
     GreenhengeScene(const std::filesystem::path& install, const std::vector<std::byte>& frozen,
-                    sandbox::GreenhengePlannerInput planner)
-        : location_(frozen, std::move(planner)) {
+                    const std::filesystem::path& terrainFile)
+        : location_(frozen, sandbox::readGreenhengePlanner(install, terrainFile, [this](const auto& projection) {
+            const QByteArrayView bytes(reinterpret_cast<const char*>(projection.data()), qsizetype(projection.size()));
+            startupTerrainHash_ = QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex());
+        })) {
         auto store = assets::AssetStore::create(install);
         if (const auto* error = std::get_if<assets::Error>(&store))
             throw std::runtime_error(error->detail);
@@ -163,8 +167,8 @@ class GreenhengeScene {
 
 public:
     GreenhengeScene(const std::filesystem::path& install, const std::filesystem::path& frozen)
-        : GreenhengeScene(install, sandbox::readFrozenNavigationBytes(frozen.string()),
-                          sandbox::readGreenhengePlanner(install, frozen)) {}
+        : GreenhengeScene(install, sandbox::readFrozenNavigationBytes(frozen.string()), frozen) {}
+    const QString& startupTerrainHash() const { return startupTerrainHash_; }
     const sandbox::GreenhengeSession& location() const { return location_; }
     render::Driver driver() const { return gl_.driver(); }
     QImage frame() { return render(location_, epoch_); }
@@ -292,6 +296,8 @@ public:
         setWindowTitle("Native Greenhenge · Regus");
         setProperty("openGLRenderer", QString::fromStdString(scene_.driver().renderer));
         setProperty("campaignStartupGraph", graphObservation(scene_.location()));
+        setProperty("campaignInstalledStartupTerrain", scene_.location().installedStartupTerrain());
+        setProperty("campaignStartupTerrainSha256", scene_.startupTerrainHash());
         auto* layout = new QVBoxLayout(this);
         auto* controls = new QHBoxLayout;
         auto* loadButton = new QPushButton("Load");

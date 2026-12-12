@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../../reconstruction/creature-ai/owner_campaign_interaction.hpp"
+#include "greenhenge_startup.hpp"
 
 #include <filesystem>
 
@@ -12,6 +13,7 @@ struct GreenhengePlannerInput {
     unsigned speed = 0;
     float score = 0;
     bool assembledAtStartup = false;
+    bool installedStartupTerrain = false;
     reconstruction::combat::RegionalQuery query;
     reconstruction::combat::RegionalServices lookup;
     std::vector<reconstruction::combat::NavigationRegion> regions;
@@ -22,7 +24,8 @@ struct GreenhengeRegionalPlan {
     std::vector<int> path;
 };
 GreenhengePlannerInput readGreenhengePlanner(const std::filesystem::path& installation,
-                                            const std::filesystem::path& terrain);
+                                            const std::filesystem::path& terrain,
+                                            const GreenhengeTerrainObserver& observeTerrain = {});
 
 GreenhengeRegionalPlan installGreenhengeOrder(const GreenhengePlannerInput&,
                            reconstruction::combat::CampaignInteractionTask&,

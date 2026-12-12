@@ -1,5 +1,9 @@
 # Greenhenge viewer startup from installed sections
 
+[Installed terrain startup](campaign-kind5-greenhenge-installed-startup-terrain.md)
+now supplies the startup grid from assets in version-five preparations.
+This page records the earlier version-four viewer replay.
+
 The native Greenhenge viewer can build the active regional graph when the
 window opens. Preparation in native startup mode writes a version-four
 `.planner` sidecar with the installed event binding, graph capacity and
@@ -40,8 +44,10 @@ remain separate.
 
 ## Reproduce
 
-Prepare both viewer inputs from the main checkout with the stock No-CD
-installation and the retained evidence available.
+Use the preparation script at commit `a0f493b58` for a version-four
+comparison. The current `--native-startup` preparation writes a
+version-five package. Supply the stock No-CD installation and retained
+evidence in either case.
 
 ```sh
 python3 -B tools/prepare-greenhenge-viewer.py --native-startup working/greenhenge/native.frozen

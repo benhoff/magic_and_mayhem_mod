@@ -1,5 +1,4 @@
 #include "greenhenge_planner.hpp"
-#include "greenhenge_startup.hpp"
 #include "frozen_navigation.hpp"
 #include "frozen_regional_routing.hpp"
 
@@ -33,7 +32,8 @@ std::istream& operator>>(std::istream& in, model::Cell& cell) {
 } // namespace
 
 GreenhengePlannerInput readGreenhengePlanner(const std::filesystem::path& installation,
-                                            const std::filesystem::path& terrain) {
+                                            const std::filesystem::path& terrain,
+                                            const GreenhengeTerrainObserver& observeTerrain) {
     auto plannerPath = terrain;
     plannerPath += ".planner";
     std::ifstream in(plannerPath, std::ios::ate);
@@ -46,7 +46,8 @@ GreenhengePlannerInput readGreenhengePlanner(const std::filesystem::path& instal
     std::string version;
     int count = 0;
     in >> version;
-    const bool startup = version == "MNMREGUS4";
+    const bool installedTerrain = version == "MNMREGUS5";
+    const bool startup = installedTerrain || version == "MNMREGUS4";
     require(startup || version == "MNMREGUS3", "Unsupported Greenhenge planner input. Run prepare-greenhenge-viewer.py");
     in >> count >> input.goal >> input.speed >> input.score
        >> movement.type_0c >> movement.type_08 >> movement.object_104 >> movement.type_44
@@ -63,11 +64,15 @@ GreenhengePlannerInput readGreenhengePlanner(const std::filesystem::path& instal
         for (auto& section : sections)
             in >> section.section >> section.x >> section.y >> section.rotation;
         require(bool(in), "Invalid Greenhenge startup section table");
-        auto startupPath = terrain;
-        startupPath += ".startup";
-        input.regions = buildGreenhengeStartupGraph(installation,
-            readFrozenNavigationBytes(startupPath.string()), unsigned(count), sections);
+        std::vector<std::byte> retained;
+        if (!installedTerrain) {
+            auto startupPath = terrain;
+            startupPath += ".startup";
+            retained = readFrozenNavigationBytes(startupPath.string());
+        }
+        input.regions = buildGreenhengeStartupGraph(installation, retained, unsigned(count), sections, observeTerrain);
         input.assembledAtStartup = true;
+        input.installedStartupTerrain = installedTerrain;
     } else {
         input.regions.resize(unsigned(count));
         for (auto& region : input.regions) {

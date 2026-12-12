@@ -182,6 +182,8 @@ int main(int argc, char** argv) try {
         {"moves_issued", int(issued)}, {"activation_tick", trigger}, {"regional_cost", searchCost},
         {"regional_path", selectedPath}, {"invalid_save_rejected", rejected},
         {"startup_graph", QJsonValue::fromVariant(viewer->property("campaignStartupGraph"))},
+        {"installed_startup_terrain", viewer->property("campaignInstalledStartupTerrain").toBool()},
+        {"startup_terrain_sha256", viewer->property("campaignStartupTerrainSha256").toString()},
         {"renderer", QJsonValue::fromVariant(viewer->property("openGLRenderer"))}};
     std::cout << QJsonDocument(report).toJson(QJsonDocument::Compact).toStdString();
     return 0;

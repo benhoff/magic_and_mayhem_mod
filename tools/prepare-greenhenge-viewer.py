@@ -21,8 +21,7 @@ CAPTURE = (
     'original-campaign-regus-world-20261211-terrain.bin',
 )
 FROZEN_SHA256 = 'd31a2ea3ca2c22c3456823740e3db23266d2279faeba8a04f4fe63dcf1beadfa'
-STARTUP = RECORDS / 'greenhenge-startup-observation-20261212-startup.bin'
-STARTUP_SHA256 = '1ba43a8c03109a593e7ed895cbadc1efa5f011df4461b110bd113252f38a9351'
+STARTUP_CAPACITY = 1345
 
 
 def trigger_bounds(realm, name, goal, terrain):
@@ -114,26 +113,17 @@ def startup_input(original_root):
     layout = module_from_spec(spec)
     spec.loader.exec_module(layout)
     seed = layout.load_tool('startup_seed', 'compare-greenhenge-nod-seed.py')
-    data = read_bytes(STARTUP)
-    if sha256(data).hexdigest() != STARTUP_SHA256:
-        raise ValueError('Unexpected retained Greenhenge startup observation')
-    before, _, _ = layout.read_startup(data)
     config = original_root/'working/game-nocd/CFG/Encrypted/creature.cfg'
-    shapes = layout.configured_shapes(config)
-    if (before['tick'] != 0 or not before['first_active'] or not before['graph_enabled']
-            or before['adjustment'] or before['shapes'] != shapes):
-        raise ValueError('Unexpected geometry or creature profiles at Greenhenge startup')
-    height, width, kind = shapes[7]
+    height, width, kind = layout.configured_shapes(config)[7]
     # The original bound Regus actor has no free-movement flag.
-    return before, (height, width, 0, kind), seed.PLACEMENTS, layout.graph_terrain
+    return (height, width, 0, kind), seed.PLACEMENTS
 
 
 def prepare(original_root, output, native_startup=False):
     planner = output.with_name(output.name + '.planner')
     lookup = output.with_name(output.name + '.regional')
-    startup = output.with_name(output.name + '.startup')
     if any(path.resolve().is_relative_to((original_root / 'original').resolve())
-           for path in (output, planner, lookup, startup)):
+           for path in (output, planner, lookup)):
         raise ValueError('Greenhenge preparation outputs must be outside the original installation media')
     verify = [original_root / 'tools/original-manifest.sh', 'verify']
     subprocess.run(verify, cwd=original_root, check=True)
@@ -143,8 +133,8 @@ def prepare(original_root, output, native_startup=False):
             goal, _, install, _ = match(decode(trace), 'Regus', 'CP1 Unicorn2')
             realm = original_root / 'working/game-nocd/Realms/Celtic'
             if native_startup:
-                before, movement, placements, project = startup_input(original_root)
-                header = ('MNMREGUS4', before['capacity'], *planner_event(realm, goal, terrain, movement))
+                movement, placements = startup_input(original_root)
+                header = ('MNMREGUS5', STARTUP_CAPACITY, *planner_event(realm, goal, terrain, movement))
                 planner_text = '\n'.join(' '.join(map(str, row)) for row in (header, *placements)) + '\n'
             else:
                 graph = read_graph(read_bytes(RECORDS / CAPTURE[1]))
@@ -153,8 +143,6 @@ def prepare(original_root, output, native_startup=False):
         ttd = (realm / 'Plains/Terrain.ttd').read_bytes()
         frozen, _ = make_world(terrain, ttd, install, movement)
         regional, _ = make_world(terrain, ttd, install, movement, lookup_terrain=True)
-        if native_startup:
-            startup_terrain = project(regional, before)
         if sha256(frozen).hexdigest() != FROZEN_SHA256:
             raise ValueError('Prepared terrain differs from the validated Greenhenge crop')
     finally:
@@ -162,8 +150,6 @@ def prepare(original_root, output, native_startup=False):
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_bytes(frozen)
     lookup.write_bytes(regional)
-    if native_startup:
-        startup.write_bytes(startup_terrain)
     planner.write_text(planner_text, encoding="ascii")
 
 
@@ -171,7 +157,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('output', type=Path)
     parser.add_argument('--original-root', type=Path, default=ROOT)
-    parser.add_argument('--native-startup', action='store_true', help='Build the graph from installed sections when the viewer opens')
+    parser.add_argument('--native-startup', action='store_true', help='Build startup terrain and the graph from installed sections when the viewer opens')
     args = parser.parse_args()
     prepare(args.original_root.resolve(), args.output, args.native_startup)
 

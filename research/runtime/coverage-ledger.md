@@ -41576,3 +41576,16 @@ Tick-33 Save and cold Load reproduced 42 displayed frames, and the
 captured-graph control matched the uninterrupted replay. The original
 lookup cache and full terrain reconstruction remain open.
 [Contract and replay](campaign-kind5-greenhenge-viewer-native-startup.md)
+
+## Installed startup terrain for the Greenhenge viewer, 2026-12-12
+
+`AI.greenhenge-installed-startup-terrain` records the version-five
+Greenhenge preview. The viewer assembles the recorded seven MAP
+placements, applies TTD rotation and base geometry, and reproduces
+the two authored power-point patches from the MPS and terrain ANI
+data. Its graph startup consumes the assembled navigation fields.
+The original terrain projection, finalized graph, Regus route and
+tick-74 arrival match. The retained-terrain and captured-graph
+controls, tick-33 Save and cold Load also match. The endpoint lookup
+and movement crop still use the retained replay terrain.
+[Scope and comparison](campaign-kind5-greenhenge-installed-startup-terrain.md)
