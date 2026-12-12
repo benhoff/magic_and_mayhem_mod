@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Replay one original Forest of Pain LOCATION command through the portable queue."""
+"""Replay an observed original campaign LOCATION command through the portable queue."""
 import argparse
 import configparser
 from hashlib import sha256
@@ -8,14 +8,14 @@ from pathlib import Path
 import struct
 import subprocess
 
-from campaign_kind5_trace import decode, match
-from coverage_evidence import write_report
+from campaign_kind5_trace import decode, match, movement_rows, read_graph
+from coverage_evidence import read_bytes, write_report
+from evidence_local import local_evidence
 
 ROOT = Path(__file__).resolve().parents[1]
-ACTOR = 'Camulos'
-LOCATION = 'CF54 PoP'
-SCRIPT = 'Realms/Celtic/CelticScript1.CFG'
-SECTOR = 'Realms/Celtic/Forest/CFsec54.evt'
+CAMULOS = ('Camulos', 'CF54 PoP', 'CelticScript1.CFG', 'Forest/CFsec54.evt', 15)
+REGUS = ('Regus', 'CP1 Unicorn2', 'CelticScript2.CFG', 'Plains/CPsec01.evt', 8)
+REALM = 'Realms/Celtic/'
 REPLAY = 'tests/owner-campaign-interaction-replay.cpp'
 MODULE = 'reconstruction/creature-ai/'
 PATHFINDING = 'reconstruction/pathfinding/'
@@ -44,19 +44,20 @@ def position(row, prefix=''):
     return [signed(row[prefix+axis]) for axis in ('x', 'y', 'z')]
 
 
-def make_case(journey, event):
+def make_case(journey, event, graph=None, poses=()):
     goal, candidate, install, completion = journey
     for key in ('enabled', 'trigger', 'width', 'height'):
         if not goal[key] or any(row[key] != goal[key] for row in journey):
             raise ValueError('Inconsistent observed ' + key)
-    if (position(goal, 'actor_') != position(goal) or position(goal) != position(candidate) or position(candidate) != position(install)
-            or signed(goal['repeats']) != int(event['numberofactions'])
+    if (position(goal) != position(candidate) or position(candidate) != position(install)
+            or (graph is None and position(goal, 'actor_') != position(goal))
+            or signed(goal['repeats']) != int(event.get('numberofactions', 0))
             or goal['start_delay'] or goal['deferred']
             or not candidate['speed'] or install['state'] != 1
             or completion['state'] not in (0, 2)):
         raise ValueError('Trace is outside the resolved LOCATION arrival replay scope')
     values = [
-        'KIND5CASE1', goal['event'], ACTOR, goal['actor'], goal['owner'], goal['species'], goal['width'], goal['height'],
+        'KIND5CASE2' if graph else 'KIND5CASE1', goal['event'], goal['actor_name'], goal['actor'], goal['owner'], goal['species'], goal['width'], goal['height'],
         *position(goal), *position(goal, 'actor_'), candidate['speed'],
         *(goal[key] for key in ('enabled', 'trigger', 'state')),
         *(signed(goal[key]) for key in ('repeats', 'start_delay', 'post_delay', 'secondary_delay',
@@ -66,13 +67,28 @@ def make_case(journey, event):
         install['tick'], install['state'], completion['tick'], completion['state'],
         signed(completion['repeats']), signed(completion['remaining_post']),
     ]
-    return ' '.join(map(str, values)) + '\n'
+    lines = [values]
+    if graph is not None:
+        if ((graph['event'], graph['actor']) != (goal['event'], goal['actor'])
+                or graph['start'] == graph['target']
+                or [row['tick'] for row in poses] != list(range(install['tick'], completion['tick'] + 1))
+                or position(completion, 'actor_') != position(goal)
+                or position(poses[-1], 'actor_') != position(goal)):
+            raise ValueError('Moving capture and navigation graph disagree')
+        lines.append([graph['count'], graph['start'], graph['target'], *graph['movement'], len(poses)])
+        for center, edges in graph['regions']:
+            lines.append([*center, len(edges), *(value for edge in edges for value in edge)])
+        for row in poses:
+            # Version 2 reuses path_cost and duration for action and motion in phase 5.
+            lines.append([row['tick'], *position(row, 'actor_'), *position(row), row['path_cost'], row['duration']])
+    return '\n'.join(' '.join(map(str, line)) for line in lines) + '\n'
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--original-root', type=Path, required=True)
     parser.add_argument('--trace', type=Path, required=True)
+    parser.add_argument('--graph', type=Path, help='Replay the moving Greenhenge command from its captured graph')
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--report', type=Path, required=True)
     args = parser.parse_args()
@@ -81,32 +97,43 @@ def main():
     if out.exists() or not out.is_relative_to(ROOT/'working') or report_path.exists():
         parser.error('Require fresh owned working output and a fresh report')
     out.mkdir(parents=True)
-    trace = args.trace.read_bytes()
     original_root = args.original_root.resolve()
+    with local_evidence(original_root, verify_archives=False):
+        trace = read_bytes(args.trace.absolute())
+        graph_bytes = read_bytes(args.graph.absolute()) if args.graph else None
+    actor, marker, script_file, sector_file, event_number = REGUS if args.graph else CAMULOS
+    script_name = REALM + script_file
+    sector_name = REALM + sector_file
     verify = [original_root/'tools/original-manifest.sh', 'verify']
-    script = original_root/'working/game-nocd'/SCRIPT
-    sector = original_root/'original/MagicMayhem_CD'/SECTOR
+    script = original_root/'working/game-nocd'/script_name
+    sector = original_root/'original/MagicMayhem_CD'/sector_name
     report = dict(schema=1, success=False, sources={
         name: sha256((ROOT/name).read_bytes()).hexdigest() for name in SOURCES
     }, trace_rows=0, scope='One observed original LOCATION command through the portable general queue. '
-                         'The replay supplies the observed position and resolved goal in a one-region navigation graph. '
-                         'It exercises a test-only pending search checkpoint.')
+                          + ('The replay searches captured navigation regions and feeds observed actor poses '
+                             'back into the executor. A test checkpoint retains the pending regional frontier.'
+                             if args.graph else 'The replay uses a one-region graph and test checkpoint.'))
     try:
         subprocess.run(verify, check=True)
         rows = decode(trace)
         report['trace_rows'] = len(rows)
-        journey = match(rows, ACTOR, LOCATION)
+        journey = match(rows, actor, marker)
+        graph = read_graph(graph_bytes) if graph_bytes is not None else None
+        poses = movement_rows(rows, journey[2], journey[3]) if graph is not None else ()
+        if graph is not None:
+            report['navigation'] = {key: value for key, value in graph.items() if key != 'regions'}
+            report['movement_rows'] = len(poses)
         config = configparser.ConfigParser(interpolation=None)
         script_bytes = script.read_bytes()
         config.read_string(script_bytes.decode('latin-1'))
-        event = config['EVENT_15']
+        event = config[f'EVENT_{event_number}']
         if ((event['commandcharacter'], event['destinationlocation'], event['destinationtype'], event['eventtype'])
-                != (ACTOR, LOCATION, 'LOCATION', 'COMMAND')):
+                != (actor, marker, 'LOCATION', 'COMMAND') or journey[0]['event'] != event_number - 1):
             raise ValueError('Shipped command changed')
         case = out/'input.txt'
-        case.write_text(make_case(journey, event), encoding='ascii')
-        report.update(original=dict(script=SCRIPT, event=15, script_sha256=sha256(script_bytes).hexdigest(),
-                                    marker=LOCATION, sector=SECTOR, sector_sha256=sha256(sector.read_bytes()).hexdigest()),
+        case.write_text(make_case(journey, event, graph, poses), encoding='ascii')
+        report.update(original=dict(script=script_name, event=event_number, script_sha256=sha256(script_bytes).hexdigest(),
+                                    marker=marker, sector=sector_name, sector_sha256=sha256(sector.read_bytes()).hexdigest()),
                       goal=journey[0], candidate=journey[1], installation=journey[2], completion=journey[3])
         binary = out/'kind5-replay'
         subprocess.run(['clang++', '-std=c++17', '-O2', '-Wall', '-Wextra', '-Werror', ROOT/REPLAY,
@@ -137,6 +164,10 @@ def main():
             trace_ref = report_path.with_name(report_path.stem + '-trace.bin')
             report['trace'] = dict(path=trace_ref.relative_to(ROOT).as_posix(),
                                    sha256=write_report(ROOT, trace_ref, trace))
+            if graph_bytes is not None:
+                graph_ref = report_path.with_name(report_path.stem + '-graph.bin')
+                report['graph'] = dict(path=graph_ref.relative_to(ROOT).as_posix(),
+                                       sha256=write_report(ROOT, graph_ref, graph_bytes))
             print(write_report(ROOT, report_path, (json.dumps(report, indent=2)+'\n').encode()))
     return 0
 

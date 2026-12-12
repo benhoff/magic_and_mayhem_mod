@@ -40845,3 +40845,19 @@ controls using the same checkpoint and PE32 observer bytes. Each matched all
 candidate also repeated all 50 body poses with zero moving-body packs.
 [First combined comparison](moving-redcap-combined-crossing-20261211.json) ·
 [Final combined comparison](moving-redcap-final-crossing-20261211.json)
+
+
+
+### Greenhenge kind 5 moving command replay, 2026-12-11
+
+In a disposable Greenhenge New Game fixture with Cornelius placed inside
+the shipped trigger, the original Regus command installed at tick 2 and
+completed at tick 74 after moving from (13, 29, 7) to (23, 29, 6).
+The portable general queue searched the 1,345 captured regions and
+matched original cost 172, duration 141, the move destination and final
+one-shot state 2. A cold restart from a pending regional frontier matched
+the uninterrupted result. The original actor poses supplied the portable
+executor's movement input. Campaign progression, production Save/Load,
+native movement and live planner replacement remain open.
+
+[Scope and reproduction](campaign-kind5-regus-replay.md)

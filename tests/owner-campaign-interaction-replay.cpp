@@ -1,6 +1,7 @@
 #include "../reconstruction/creature-ai/owner_campaign_general_queue.hpp"
 #include "../reconstruction/creature-ai/owner_campaign_interaction.hpp"
 
+#include <algorithm>
 #include <cstring>
 #include <fstream>
 #include <iostream>
@@ -16,6 +17,16 @@ void need(bool condition, const char *message) {
     throw std::runtime_error(message);
 }
 
+struct Pose {
+  int tick = 0;
+  Cell position{}, queued{};
+  unsigned action = 0, motion = 0;
+};
+
+std::istream &operator>>(std::istream &in, Cell &cell) {
+  return in >> cell.x >> cell.y >> cell.z;
+}
+
 struct Input {
   CampaignInteractionRecord event;
   CampaignInteractionActor actor;
@@ -26,7 +37,54 @@ struct Input {
   int routeCost = 0, candidateDuration = 0, installTick = 0, completionTick = 0;
   unsigned installedState = 0, completeState = 0;
   int completeRepeats = 0, completeRemaining = 0;
+  std::vector<NavigationRegion> regions;
+  RegionalQuery query{};
+  int start = 0, end = 0;
+  std::vector<Pose> poses;
+
+  bool moving() const { return !poses.empty(); }
+  bool node(int id) const { return id >= 0 && unsigned(id) < regions.size(); }
 };
+
+void loadMoving(std::istream &data, Input &c) {
+  unsigned count = 0, poseCount = 0;
+  auto &movement = c.query.movement;
+  data >> count >> c.start >> c.end >> movement.type_0c >> movement.type_08
+       >> movement.object_104 >> movement.type_44 >> poseCount;
+  need(bool(data) && count && count <= 4096 && poseCount > 1 && poseCount <= 512 &&
+       c.start != c.end && movement.type_08 >= 0 && movement.type_08 <= 2 &&
+       movement.type_44 >= 0 && movement.type_44 <= 3, "invalid moving replay header");
+  c.regions.resize(count);
+  need(c.node(c.start) && c.node(c.end), "invalid replay endpoints");
+  for (auto &region : c.regions) {
+    unsigned edges = 0;
+    data >> region.position >> edges;
+    need(bool(data) && edges <= region.connections.size(), "invalid captured region");
+    for (unsigned i = 0; i < edges; ++i) {
+      auto &edge = region.connections[i];
+      data >> edge.cost >> edge.destination;
+      need(bool(data) && edge.cost > 0 && c.node(edge.destination), "invalid captured edge");
+      for (auto &limit : edge.clearance) {
+        int value = 0;
+        data >> value;
+        need(bool(data) && value >= -128 && value <= 127, "invalid captured clearance");
+        limit = static_cast<std::int8_t>(value);
+      }
+    }
+  }
+  c.poses.resize(poseCount);
+  int previous = c.installTick - 1;
+  for (auto &pose : c.poses) {
+    data >> pose.tick >> pose.position >> pose.queued >> pose.action >> pose.motion;
+    need(bool(data) && pose.tick > previous && pose.queued == c.destination, "invalid actor pose sequence");
+    previous = pose.tick;
+  }
+  need(c.poses.front().tick == c.installTick && c.poses.front().position == c.actor.position &&
+       c.poses.back().tick == c.completionTick && c.poses.back().position == c.destination &&
+       !(c.actor.position == c.destination) && c.routeCost > 0, "independent movement and arrival required");
+  // Regus uses the unweighted cost domain exercised by this captured case.
+  c.query.creature = false;
+}
 
 Input load(std::istream &data) {
   Input c;
@@ -44,18 +102,26 @@ Input load(std::istream &data) {
        >> c.destination.x >> c.destination.y >> c.destination.z >> c.routeCost >> c.candidateDuration
        >> c.installTick >> c.installedState >> c.completionTick >> c.completeState
        >> c.completeRepeats >> c.completeRemaining;
-  need(bool(data) && magic == "KIND5CASE1" && c.eventId < 4096 && c.actorId < 1024 &&
+  need(bool(data) && (magic == "KIND5CASE1" || magic == "KIND5CASE2") &&
+       c.eventId < 4096 && c.actorId < 1024 &&
        c.owner < 8 && c.dimensions.x > 0 && c.dimensions.y > 0 && actor.travelSpeed &&
        event.enabled && event.trigger == 1 && !event.state && c.routeCost >= 0 &&
-       c.completionTick >= c.installTick && actor.position == c.goal && !c.routeCost,
-       "invalid captured same-cell interaction input");
+       c.completionTick >= c.installTick, "invalid captured interaction input");
+  if (magic == "KIND5CASE2") {
+    loadMoving(data, c);
+  } else {
+    need(actor.position == c.goal && !c.routeCost, "invalid captured same-cell interaction input");
+    c.regions.resize(1);
+    c.regions.front().position = c.goal;
+  }
   data >> std::ws;
   need(data.eof(), "extra capture input");
   static_assert(sizeof(float) == sizeof(scoreBits));
   std::memcpy(&event.score, &scoreBits, sizeof(scoreBits));
   event.goal = CampaignInteractionGoal::coordinate;
   actor.canInteract = true;
-  actor.region = 0;
+  actor.region = c.start;
+  actor.queued = actor.position;
   actor.source = c.actorId;
   return c;
 }
@@ -66,44 +132,84 @@ struct Replay {
   CampaignInteractionScan scan;
 };
 
-void save(std::ostream &out, const Replay &r) {
+void save(std::ostream &out, const Replay &r, const Input &c) {
   const auto &probe = r.scan.probe;
+  const auto &search = probe.search;
   need(!r.queue.restart && r.queue.phase == CampaignGeneralPhase::primaryNext &&
        r.queue.selected == 0 && r.queue.storage.tasks.empty() && r.scan.members.size() == 1 &&
        r.task.eligible && !r.task.fresh && !r.task.candidate && !r.task.winner &&
-       probe.started && probe.search.initialized && probe.search.dirty &&
-       probe.search.open.size() == 1 && probe.search.records.size() == 1 &&
-       probe.search.open.front().node == 0 && !probe.search.open.front().priority &&
-       probe.search.records.front().node == 0 && !probe.search.records.front().priority &&
-       probe.search.records.front().predecessor == -1, "checkpoint requires the suspended one-record replay");
-  out << "KIND5PENDING1 " << r.task.source << ' ' << r.task.cursor << ' '
+       probe.started && search.initialized && !search.open.empty(), "checkpoint requires a suspended probe");
+  if (c.moving())
+    need(!search.dirty && search.records.size() > 1, "moving checkpoint requires progress in the regional search");
+  out << (c.moving() ? "KIND5PENDING2 " : "KIND5PENDING1 ") << r.task.source << ' ' << r.task.cursor << ' '
       << r.scan.members.front() << ' ' << r.scan.member << ' ' << r.scan.interaction << ' '
-      << r.scan.cap << ' ' << probe.remaining << ' ' << probe.search.start << ' '
-      << probe.search.destination << '\n';
+      << r.scan.cap << ' ' << probe.remaining << ' ' << search.start << ' ' << search.destination << '\n';
+  if (c.moving()) {
+    out << search.best << ' ' << search.bestHeuristic << ' ' << search.open.size()
+        << ' ' << search.records.size() << '\n';
+    for (const auto &node : search.open)
+      out << node.priority << ' ' << node.node << '\n';
+    for (const auto &node : search.records) {
+      const auto movement = neighbor_movement(node.movement);
+      out << node.node << ' ' << node.priority << ' ' << node.predecessor << ' '
+          << movement.accumulated_cost << ' ' << movement.unknown_18 << '\n';
+    }
+  }
   need(bool(out), "cannot write pending interaction");
+}
+
+void restoreGraph(std::istream &in, RegionalSearchState &search, const Input &c) {
+  unsigned open = 0, records = 0;
+  in >> search.best >> search.bestHeuristic >> open >> records;
+  need(bool(in) && c.node(search.best) && open && open <= 18*c.regions.size() &&
+       records > 1 && records <= c.regions.size(), "invalid saved regional frontier");
+  search.open.resize(open);
+  search.records.resize(records);
+  for (auto &node : search.open) {
+    in >> node.priority >> node.node;
+    need(bool(in) && c.node(node.node), "invalid pending region");
+  }
+  std::vector<bool> seen(c.regions.size());
+  for (auto &node : search.records) {
+    mnm::reconstruction::NeighborMovement movement;
+    in >> node.node >> node.priority >> node.predecessor >> movement.accumulated_cost >> movement.unknown_18;
+    need(bool(in) && c.node(node.node) && !seen[node.node] &&
+         (node.predecessor == -1 || c.node(node.predecessor)), "invalid saved regional record");
+    seen[node.node] = true;
+    node.movement = movement_payload(movement);
+  }
+  need(seen[c.start] && seen[search.best] &&
+       std::all_of(search.open.begin(), search.open.end(), [&](const auto &node) { return seen[node.node]; }),
+       "saved frontier references missing records");
 }
 
 void restore(std::istream &in, Replay &r, const Input &c) {
   auto &probe = r.scan.probe;
+  auto &search = probe.search;
   std::string magic;
   Id actor;
   in >> magic >> r.task.source >> r.task.cursor >> actor >> r.scan.member >> r.scan.interaction
-     >> r.scan.cap >> probe.remaining >> probe.search.start >> probe.search.destination;
-  need(bool(in) && magic == "KIND5PENDING1" && r.task.source == c.actorId &&
-       r.task.cursor == c.actorId && actor == c.actorId && !r.scan.member &&
-       r.scan.interaction == c.eventId && r.scan.cap == 150 && probe.remaining == 150 &&
-       probe.search.start == 0 && probe.search.destination == 0, "invalid saved interaction probe");
-  in >> std::ws;
-  need(in.eof(), "extra checkpoint input");
+     >> r.scan.cap >> probe.remaining >> search.start >> search.destination;
+  need(bool(in) && magic == (c.moving() ? "KIND5PENDING2" : "KIND5PENDING1") &&
+       r.task.source == c.actorId && r.task.cursor == c.actorId && actor == c.actorId &&
+       !r.scan.member && r.scan.interaction == c.eventId && r.scan.cap == 150 &&
+       probe.remaining > 0 && probe.remaining <= r.scan.cap &&
+       search.start == c.start && search.destination == c.end, "invalid saved interaction probe");
   r.task.eligible = true;
   r.task.fresh = false;
   r.scan.members.push_back(actor);
   probe.started = true;
-  probe.search.initialized = true;
-  probe.search.dirty = true;
-  probe.search.best = 0;
-  probe.search.open.push_back({0, 0});
-  probe.search.records.push_back({0, 0, -1, {}});
+  search.initialized = true;
+  search.dirty = !c.moving();
+  if (c.moving()) {
+    restoreGraph(in, search, c);
+  } else {
+    search.best = 0;
+    search.open.push_back({0, 0});
+    search.records.push_back({0, 0, -1, {}});
+  }
+  in >> std::ws;
+  need(in.eof(), "extra checkpoint input");
   r.queue.phase = CampaignGeneralPhase::primaryNext;
   r.queue.restart = false;
 }
@@ -142,21 +248,33 @@ void replay(Input c, const char *mode, const char *checkpoint) {
     return c.goal;
   };
   inputs.passable = [&](Id, Cell point) { return point == c.goal; };
-  inputs.regionAt = [](Id, Cell) { return 0; };
-  std::vector<NavigationRegion> regions(1);
-  regions.front().position = c.goal;
-  const RegionalQuery query{};
+  inputs.regionAt = [&](Id, Cell) { return c.end; };
   const RegionalServices regional{};
+  int selectedCost = -1;
+  std::vector<int> selectedPath;
   inputs.search = [&](Id id, int start, int end, int expansions, bool reset, RegionalSearchState &state) {
-    need(id == c.actorId && start == 0 && end == 0 &&
+    need(id == c.actorId && start == c.start && end == c.end &&
          (reset ? !state.initialized : state.initialized && state.start == start && state.destination == end),
          "invalid probe continuation");
+    // Leave one committed expansion and the remaining frontier for cold resume.
+    if (c.moving() && reset)
+      expansions = std::min(expansions, 2);
     std::array<int, 50> path{};
-    const bool reached = searchNavigationRegions(regions, start, end, query, c.dimensions,
-                                                  path, expansions, reset, state, regional);
-    need(path[0] == 0 && path[1] == -1, "unexpected same-region path");
-    const auto movement = neighbor_movement(state.records.front().movement);
-    return CampaignCandidatePath{reached, expansions, movement.accumulated_cost, 0, {path[0]}};
+    const bool reached = searchNavigationRegions(c.regions, start, end, c.query, c.dimensions,
+                                                path, expansions, reset, state, regional);
+    const auto last = std::find(path.begin(), path.end(), -1);
+    need(path[0] == start && last != path.begin() && (!reached || last[-1] == end),
+         "unexpected regional path");
+    const auto record = std::find_if(state.records.begin(), state.records.end(),
+                                    [&](const auto &row) { return row.node == last[-1]; });
+    need(record != state.records.end(), "missing regional route cost");
+    const auto movement = neighbor_movement(record->movement);
+    if (reached) {
+      selectedPath.assign(path.begin(), last);
+      selectedCost = movement.accumulated_cost;
+    }
+    return CampaignCandidatePath{reached, expansions, movement.accumulated_cost, 0,
+                                std::vector<int>(path.begin(), last)};
   };
 
   unsigned moves = 0;
@@ -169,9 +287,13 @@ void replay(Input c, const char *mode, const char *checkpoint) {
     need(id == c.actorId, "movement sent to another actor");
     ++moves;
     ordered = point;
+    c.actor.queued = point;
   };
   execution.mark = [](Id) {};
   execution.stop = [](Id) {};
+  execution.movementDistance = [&](Cell a, Cell b) {
+    return regionHeuristic(a,b,c.dimensions) / 4;
+  };
   execution.shouldRememberDestination = [](Id) { return false; };
 
   CampaignGeneralServices general;
@@ -198,34 +320,52 @@ void replay(Input c, const char *mode, const char *checkpoint) {
     std::ifstream in(checkpoint);
     restore(in, r, c);
   } else {
-    int budget = 0;
+    int budget = c.moving() ? 1 : 0;
     need(advanceCampaignGeneralQueue(r.queue, source, c.installTick, budget, general) ==
          CampaignGeneralResult::yielded, "expected suspended original-input search");
     if (run == "save") {
       std::ofstream out(checkpoint);
-      save(out, r);
+      save(out, r, c);
       return;
     }
     need(run == "full", "unknown replay mode");
   }
 
-  int budget = 2;
+  int budget = c.moving() ? 149 : 2;
   need(advanceCampaignGeneralQueue(r.queue, source, c.installTick, budget, general) ==
        CampaignGeneralResult::installed, "captured command did not install");
   need(r.task.winner && r.task.winner->actor == c.actorId &&
        r.task.winner->interaction == c.eventId && r.task.winner->destination == c.destination &&
-       r.task.winner->duration == c.candidateDuration && r.queue.storage.tasks.at(0).slot.kind == 5 &&
+       r.task.winner->duration == c.candidateDuration && selectedCost == c.routeCost &&
+       r.queue.storage.tasks.at(0).slot.kind == 5 &&
        book.records[c.eventId].state == c.installedState && moves == 1 && ordered == c.destination,
        "portable selection or installation differs from the original");
 
-  const auto worldTick = unsigned(c.completionTick);
-  executeCampaignInteractionTask(r.task, c.completionTick, worldTick, book, execution);
+  if (c.moving()) {
+    for (const auto &pose : c.poses) {
+      need(c.actor.queued == pose.queued, "original queued order diverged");
+      c.actor.position = pose.position;
+      c.actor.action = pose.action;
+      c.actor.motion = pose.motion;
+      const bool active = executeCampaignInteractionTask(r.task, pose.tick, unsigned(pose.tick), book, execution);
+      need(active == (pose.tick < c.completionTick), "original completion tick diverged");
+    }
+    need(moves == 1 && selectedPath.size() > 1, "moving replay must use the planned route and one order");
+  } else {
+    executeCampaignInteractionTask(r.task, c.completionTick, unsigned(c.completionTick), book, execution);
+  }
   const auto &result = book.records[c.eventId];
   need(result.state == c.completeState && result.repeats == c.completeRepeats &&
        result.remainingDelay == c.completeRemaining, "portable completion differs from the original");
   std::cout << c.eventId << ' ' << r.task.winner->actor << ' ' << ordered.x << ' '
             << ordered.y << ' ' << ordered.z << ' ' << r.task.winner->duration << ' '
             << result.state << ' ' << result.repeats << ' ' << result.remainingDelay << '\n';
+  if (c.moving()) {
+    std::cout << "arrival " << c.completionTick << " cost " << selectedCost << " route";
+    for (int node : selectedPath)
+      std::cout << ' ' << node;
+    std::cout << '\n';
+  }
 }
 } // namespace
 
