@@ -40793,3 +40793,22 @@ visibility, source art and shade, live pixels and replacement remain pending.
 
 [Replay results](forest-cell-effect-draws-reviewed-20261211.json) ·
 [Retained replay and fixture](forest-cell-effect-draws-20261211-inputs.bin)
+
+### Forest body, shadow and owner-icon draw attribution, 2026-12-11
+
+An offline analyzer reads the eight retained World witnesses, restores the
+saved map with each packet's edits, and checks a stated body geometry
+hypothesis against the consumer queue. It finds 21 candidate body/shadow
+pairs per World, with a single captured actor candidate for 121 of 168
+pairs. Installed ANI first attachment points match 113 candidate owner icons.
+At tick 60 the 1,558 original rows contain 1,486 ordinary terrain rows,
+42 body/shadow rows, five previously matched effect rows, 14 owner-icon
+candidates, five other kind-31 rows, and six kind-8 virtual rows. Four early
+kind-3 rows remain unbound across ticks 53 and 54.
+
+The numeric matches narrow the source fields and original producer sites to
+observe. Body and icon admission, exact actor and virtual receiver provenance,
+palette and art, full insertion and sorted order, pixels, and cutover remain
+open. The tool is read-only and has no live draw input path.
+[Analysis and next capture fields](forest-draw-list-attribution-20261211.md) ·
+[Retained result](forest-draw-list-attribution-20261211.json).

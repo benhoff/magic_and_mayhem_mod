@@ -216975,6 +216975,59 @@
         "reconstruction/rendering/world_cell_producer.hpp",
         "renderer/scenes/scene_renderer.cpp"
       ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/forest-draw-list-attribution-20261211.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "evidence": [
+        "LSW.forest-draw-list-attribution-20261211"
+      ],
+      "id": "NR.forest-draw-list-attribution",
+      "implementation": [
+        "tools/analyze-forest-draw-list.cpp",
+        "tools/forest-draw-list/CMakeLists.txt"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "The numeric consumer witness omits producer identity and state. Geometry matches leave actor, icon selector, receiver and selected source asset uncertain.",
+        "Live snapshot admission and raster state, remaining body and auxiliary geometry, concrete kind-8 receiver association, early kind-3 rows, mixed order and pixels remain open."
+      ],
+      "scope": "Offline Forest view-zero draw-list attribution for eight retained Worlds at ticks 53\u201360. Pair the original ordinary body/shadow numeric signatures, apply native cell traversal and the explicit zero-residual body hypothesis, and retain exact installed-ANI owner-icon anchor candidates. Track known type-5 and type-19 rows and preserve all unassigned ordinals.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "native_rendering",
+      "tests": [
+        "tools/analyze-forest-draw-list.cpp"
+      ],
+      "title": "Forest draw-list geometry and ownership candidates from retained Worlds",
+      "validation_dependencies": [
+        "apps/scene-session/CMakeLists.txt",
+        "apps/scene-session/live_world_source.cpp",
+        "apps/scene-session/live_world_source.hpp",
+        "apps/scene-session/profiles/forest-quick-battle.json",
+        "apps/scene-session/resource_manifest.cpp",
+        "apps/scene-session/resource_manifest.hpp",
+        "assets/animation.cpp",
+        "assets/animation_decode.cpp",
+        "assets/packed_container.cpp",
+        "assets/save_loader.cpp",
+        "assets/save_world.cpp",
+        "assets/terrain_catalog.cpp",
+        "protocols/include/mnm/live_scene_world_v1.h",
+        "reconstruction/animation/placement.cpp",
+        "reconstruction/rendering/sprite_queue.cpp",
+        "reconstruction/rendering/terrain_traversal.cpp",
+        "reconstruction/rendering/world_cell_producer.hpp"
+      ]
     }
   ],
   "builds": [
@@ -216986,14 +217039,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-01bfd5c8192a90493adbc4af506b836109644005cbd171f3e1065346f8bca207.json",
-    "sha256": "01bfd5c8192a90493adbc4af506b836109644005cbd171f3e1065346f8bca207"
+    "path": "research/runtime/coverage/evidence-dependencies-4eaa5797643e941b64793ce9e24321ae1b4d4f8d3881febd7db8eaed31f749b5.json",
+    "sha256": "4eaa5797643e941b64793ce9e24321ae1b4d4f8d3881febd7db8eaed31f749b5"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-cfaf9e94f85c8333e1eec6f0f7ff6470ed7ab0e915dd1859837a1973b21348d5.json",
-    "sha256": "cfaf9e94f85c8333e1eec6f0f7ff6470ed7ab0e915dd1859837a1973b21348d5"
+    "path": "research/runtime/coverage/source-index-4593ce97fdc74ce7684aa22273fbb7909b95cca3d3b99839b55ee26b7c29591d.json",
+    "sha256": "4593ce97fdc74ce7684aa22273fbb7909b95cca3d3b99839b55ee26b7c29591d"
   },
   "dispatch_tables": [
     {
@@ -516915,6 +516968,49 @@
       "scope": "Forest view-zero snapshot type-19 kind-4 and type-5 kind-31 display rows use the visited cell, fine-position residual, display offset, visit wrap priority and the configured half or normal blend. The replay checks fourteen original queue tuples by kind over eight retained mixed Worlds under two synthetic light fields.",
       "sha256": "adfb12135b8bcab412fbf37178448fd798786fec91f8d24650b46319c69d0594",
       "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": false,
+          "pointer": "/original_game_executed"
+        },
+        {
+          "equals": true,
+          "pointer": "/checks/duplicate_shadow_capacity"
+        },
+        {
+          "equals": true,
+          "pointer": "/checks/truncated_witness_refused"
+        },
+        {
+          "equals": 168,
+          "pointer": "/totals/body_shadow_pairs"
+        },
+        {
+          "equals": 121,
+          "pointer": "/totals/body_slot_candidates"
+        },
+        {
+          "equals": 113,
+          "pointer": "/totals/owner_icon_candidates"
+        },
+        {
+          "equals": 48,
+          "pointer": "/totals/kind8"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "LSW.forest-draw-list-attribution-20261211",
+      "kind": "native_integration",
+      "record": "research/runtime/forest-draw-list-attribution-20261211.json",
+      "scope": "Offline Forest view-zero draw-list attribution for eight retained Worlds at ticks 53\u201360. Pair the original ordinary body/shadow numeric signatures, apply native cell traversal and the explicit zero-residual body hypothesis, and retain exact installed-ANI owner-icon anchor candidates. Track known type-5 and type-19 rows and preserve all unassigned ordinals.",
+      "sha256": "12ab03e468e214c51365e8d08c0bd1d203c488641b36bfa0316238ffc3d7fdc2",
+      "sources_pointer": "/sources"
     }
   ],
   "evidence_applicability": [
@@ -551582,6 +551678,20 @@
       "scope": "Run the snapshot renderer and ground-picking controls on private Apple M1 OpenGL. Compare old and corrected effect rows against kind-4 and kind-31 tuples at Forest ticks 53\u201360 with synthetic light 0 and -64.",
       "tests": [
         "tests/live-scene-world-test.cpp"
+      ]
+    },
+    {
+      "behaviors": [
+        "NR.forest-draw-list-attribution"
+      ],
+      "evidence": [
+        "LSW.forest-draw-list-attribution-20261211"
+      ],
+      "id": "SCENE.forest-draw-list-attribution-20261211",
+      "level": "headless",
+      "scope": "Offline Forest view-zero draw-list attribution for eight retained Worlds at ticks 53\u201360. Pair the original ordinary body/shadow numeric signatures, apply native cell traversal and the explicit zero-residual body hypothesis, and retain exact installed-ANI owner-icon anchor candidates. Track known type-5 and type-19 rows and preserve all unassigned ordinals.",
+      "tests": [
+        "tools/analyze-forest-draw-list.cpp"
       ]
     }
   ],
