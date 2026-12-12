@@ -114,8 +114,27 @@ QVariantMap endpointObservation(const sandbox::GreenhengeRegionalPlan& plan) {
     return {{"endpoints", endpoints}, {"probes", probes}};
 }
 
+struct GreenhengeSceneInput {
+    QString startupTerrainHash;
+    sandbox::GreenhengePlannerInput planner;
+    std::vector<std::byte> crop;
+    bool installedCrop;
+};
+
+GreenhengeSceneInput readSceneInput(const std::filesystem::path& install, const std::filesystem::path& terrainFile) {
+    QString terrainHash;
+    auto planner = sandbox::readGreenhengePlanner(install, terrainFile, [&](const auto& projection) {
+        const QByteArrayView bytes(reinterpret_cast<const char*>(projection.data()), qsizetype(projection.size()));
+        terrainHash = QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex());
+    });
+    const bool installed = !planner.movementCrop.empty();
+    auto crop = installed ? std::move(planner.movementCrop) : sandbox::readFrozenNavigationBytes(terrainFile.string());
+    return {std::move(terrainHash), std::move(planner), std::move(crop), installed};
+}
+
 class GreenhengeScene {
     QString startupTerrainHash_;
+    bool installedCrop_;
     sandbox::GreenhengeSession location_;
     render::GlBlitter gl_;
     std::unique_ptr<SceneSession> scene_;
@@ -123,12 +142,9 @@ class GreenhengeScene {
     SceneLayerSource wizardBody_;
     std::uint64_t epoch_ = 1, revision_ = 0;
 
-    GreenhengeScene(const std::filesystem::path& install, const std::vector<std::byte>& frozen,
-                    const std::filesystem::path& terrainFile)
-        : location_(frozen, sandbox::readGreenhengePlanner(install, terrainFile, [this](const auto& projection) {
-            const QByteArrayView bytes(reinterpret_cast<const char*>(projection.data()), qsizetype(projection.size()));
-            startupTerrainHash_ = QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex());
-        })) {
+    GreenhengeScene(const std::filesystem::path& install, GreenhengeSceneInput input)
+        : startupTerrainHash_(std::move(input.startupTerrainHash)),
+          installedCrop_(input.installedCrop), location_(input.crop, std::move(input.planner), installedCrop_) {
         auto store = assets::AssetStore::create(install);
         if (const auto* error = std::get_if<assets::Error>(&store))
             throw std::runtime_error(error->detail);
@@ -136,7 +152,7 @@ class GreenhengeScene {
         profiles_.push_back({game::Family::creature, 7, {}, 2, false,
                              {fixedBody(assets, unicorn, unicornAnimation, 2)}});
         wizardBody_ = fixedBody(assets, cornelius, wizardAnimation, 1);
-        auto map = terrain(frozen);
+        auto map = terrain(input.crop);
         SceneManifest manifest;
         manifest.terrain = {assets::ResourceKind::terrain, "celtic/plains"};
         manifest.assets = {
@@ -181,7 +197,8 @@ class GreenhengeScene {
 
 public:
     GreenhengeScene(const std::filesystem::path& install, const std::filesystem::path& frozen)
-        : GreenhengeScene(install, sandbox::readFrozenNavigationBytes(frozen.string()), frozen) {}
+        : GreenhengeScene(install, readSceneInput(install, frozen)) {}
+    bool installedCrop() const { return installedCrop_; }
     const QString& startupTerrainHash() const { return startupTerrainHash_; }
     const sandbox::GreenhengeSession& location() const { return location_; }
     render::Driver driver() const { return gl_.driver(); }
@@ -314,6 +331,7 @@ public:
         setProperty("openGLRenderer", QString::fromStdString(scene_.driver().renderer));
         setProperty("campaignStartupGraph", graphObservation(scene_.location()));
         setProperty("campaignInstalledStartupTerrain", scene_.location().installedStartupTerrain());
+        setProperty("campaignInstalledMovementCrop", scene_.installedCrop());
         setProperty("campaignInstalledEndpointLookup", scene_.location().installedEndpointLookup());
         setProperty("campaignStartupTerrainSha256", scene_.startupTerrainHash());
         auto* layout = new QVBoxLayout(this);

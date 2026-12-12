@@ -48,10 +48,12 @@ CampaignLocationBinding binding(const GreenhengePlannerInput& input) {
                                  {8, 23, 0}, 7, 2);
 }
 
-std::shared_ptr<const game::Navigation> navigation(const std::vector<std::byte>& frozen) {
-    if (frozenNavigationFingerprint(frozen) != 0x6460fd6140362f9aULL)
-        throw std::invalid_argument("Terrain differs from the captured Greenhenge crop");
-    return loadFrozenNavigationBytes(frozen, {}, true);
+std::shared_ptr<const game::Navigation> navigation(const std::vector<std::byte>& crop, bool installed) {
+    constexpr std::uint64_t retained = 0x6460fd6140362f9aULL;
+    constexpr std::uint64_t assembled = 0x9ee9e933f9589ffeULL;
+    // Only renderer cache bits and two legacy actor references differ in the
+    // verified crop. Keep the established stationary-occupancy checkpoint binding.
+    return loadEquivalentFrozenNavigationBytes(crop, installed ? assembled : retained, retained);
 }
 
 game::MovementSession start(const CampaignLocationBinding& bound,
@@ -65,9 +67,10 @@ game::MovementSession start(const CampaignLocationBinding& bound,
 }
 } // namespace
 
-GreenhengeSession::GreenhengeSession(const std::vector<std::byte>& frozen, GreenhengePlannerInput planner)
+GreenhengeSession::GreenhengeSession(const std::vector<std::byte>& frozen, GreenhengePlannerInput planner,
+                                     bool installedCrop)
     : binding_(binding(planner)), planner_(std::make_shared<GreenhengePlannerInput>(std::move(planner))),
-      navigation_(navigation(frozen)), movement_(start(binding_, navigation_)),
+      navigation_(navigation(frozen, installedCrop)), movement_(start(binding_, navigation_)),
       corneliusWorld_(corneliusWorld(laneStart, 0)) {
     if (!(planner_->goal == binding_.order.destination))
         throw std::invalid_argument("Greenhenge marker differs from the bound campaign event");

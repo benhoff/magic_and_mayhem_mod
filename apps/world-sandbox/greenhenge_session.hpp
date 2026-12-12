@@ -26,7 +26,7 @@ class GreenhengeSession {
     reconstruction::combat::CampaignInteractionExecutionServices execution();
 
 public:
-    GreenhengeSession(const std::vector<std::byte>& frozen, GreenhengePlannerInput planner);
+    GreenhengeSession(const std::vector<std::byte>& frozen, GreenhengePlannerInput planner, bool installedCrop);
     void step(int corneliusDirection = 0);
     game::CommitResult save(const std::filesystem::path&, bool overwrite) const;
     void load(const std::filesystem::path&);

@@ -13,6 +13,7 @@
 #include <QPushButton>
 #include <QTest>
 #include <QTimer>
+#include <fstream>
 #include <iostream>
 #include <stdexcept>
 
@@ -82,6 +83,16 @@ QJsonArray boundedRouteControls(const char* installation, const char* terrain) {
 } // namespace
 
 int main(int argc, char** argv) try {
+    if (argc == 5 && std::string_view(argv[1]) == "crop") {
+        const auto planner = mnm::sandbox::readGreenhengePlanner(argv[2], argv[3]);
+        require(!planner.movementCrop.empty(), "The planner did not assemble a movement crop");
+        std::ofstream output(argv[4], std::ios::binary);
+        output.write(reinterpret_cast<const char*>(planner.movementCrop.data()), planner.movementCrop.size());
+        output.close();
+        require(bool(output), "Could not write generated crop for comparison");
+        return 0;
+    }
+
     QApplication application(argc, argv);
     require(argc == 5 || argc == 6, "Usage: greenhenge-viewer-test MODE INSTALL TERRAIN SAVE [INVALID_SAVE]");
     const QString mode = argv[1];
@@ -196,6 +207,7 @@ int main(int argc, char** argv) try {
         {"regional_path", selectedPath}, {"invalid_save_rejected", rejected},
         {"startup_graph", QJsonValue::fromVariant(viewer->property("campaignStartupGraph"))},
         {"installed_startup_terrain", viewer->property("campaignInstalledStartupTerrain").toBool()},
+        {"installed_movement_crop", viewer->property("campaignInstalledMovementCrop").toBool()},
         {"installed_endpoint_lookup", viewer->property("campaignInstalledEndpointLookup").toBool()},
         {"endpoint_lookup", QJsonValue::fromVariant(viewer->property("campaignEndpointLookupTrace"))},
         {"bounded_route_controls", boundedRoutes},

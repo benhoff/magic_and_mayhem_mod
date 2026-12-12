@@ -219084,6 +219084,108 @@
       ]
     },
     {
+      "id": "AI.greenhenge-installed-movement-crop",
+      "title": "Greenhenge preview assembles its movement and rendering crop from installed terrain",
+      "subsystem": "creature-ai",
+      "kind": "native_policy",
+      "confidence": "high_within_scope",
+      "original": [],
+      "scope": "The version-seven event-8 Greenhenge preview builds the 20 by 12 by 16 movement crop from the assembled startup terrain, with sealed edges, the fixed Cornelius column and the installed Unicorn movement profile. The verified installed crop uses the established checkpoint binding. The planner file is the only preparation output.",
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "preview",
+        "replacement": "none"
+      },
+      "documents": [
+        "research/runtime/campaign-kind5-greenhenge-installed-movement-crop.md",
+        "research/runtime/campaign-kind5-greenhenge-installed-endpoint-lookup.md",
+        "research/runtime/campaign-kind5-regus-world.md",
+        "apps/scene-session/README.md"
+      ],
+      "implementation": [
+        "apps/scene-session/greenhenge_viewer.cpp",
+        "apps/world-sandbox/frozen_navigation.cpp",
+        "apps/world-sandbox/frozen_navigation.hpp",
+        "apps/world-sandbox/greenhenge_planner.cpp",
+        "apps/world-sandbox/greenhenge_planner.hpp",
+        "apps/world-sandbox/greenhenge_session.cpp",
+        "apps/world-sandbox/greenhenge_session.hpp",
+        "apps/world-sandbox/greenhenge_startup.cpp",
+        "apps/world-sandbox/greenhenge_startup.hpp",
+        "tools/prepare-greenhenge-viewer.py"
+      ],
+      "tests": [
+        "tests/greenhenge-viewer-test.cpp",
+        "tools/test-greenhenge-viewer.py"
+      ],
+      "validation_dependencies": [
+        "apps/command-session/CMakeLists.txt",
+        "apps/command-session/native_geometry.cpp",
+        "apps/command-session/native_regional_graph.cpp",
+        "apps/scene-session/CMakeLists.txt",
+        "apps/scene-session/encounter_viewer.cpp",
+        "apps/scene-session/greenhenge_viewer.hpp",
+        "apps/scene-session/session.cpp",
+        "apps/scene-session/source_snapshot.cpp",
+        "apps/world-sandbox/campaign_location_save.cpp",
+        "apps/world-sandbox/frozen_regional_routing.cpp",
+        "apps/world-sandbox/frozen_regional_routing.hpp",
+        "apps/world-sandbox/greenhenge_binding.hpp",
+        "assets/animation.cpp",
+        "assets/animation.hpp",
+        "assets/asset_file.cpp",
+        "assets/config_loader.cpp",
+        "assets/creature_movement.cpp",
+        "assets/map.cpp",
+        "assets/mps.cpp",
+        "assets/nod.cpp",
+        "assets/packed_container.cpp",
+        "assets/terrain_catalog.cpp",
+        "assets/terrain_catalog.hpp",
+        "game/navigation/tile-movement/CMakeLists.txt",
+        "game/persistence/campaign.cpp",
+        "game/persistence/store_posix.cpp",
+        "game/simulation/movement.cpp",
+        "reconstruction/creature-ai/owner_campaign_general_queue.cpp",
+        "reconstruction/creature-ai/owner_campaign_interaction.cpp",
+        "reconstruction/creature-ai/regional_graph.cpp",
+        "reconstruction/creature-ai/regional_maintenance.cpp",
+        "reconstruction/creature-ai/regional_navigation.cpp",
+        "reconstruction/creature-ai/regional_seed_graph.cpp",
+        "reconstruction/creature-ai/regional_seed_graph.hpp",
+        "reconstruction/creature-ai/regional_startup_graph.cpp",
+        "reconstruction/creature-ai/regional_startup_graph.hpp",
+        "reconstruction/motion/creature_profile.cpp",
+        "reconstruction/pathfinding/route_line.cpp",
+        "reconstruction/pathfinding/route_world.cpp",
+        "reconstruction/rendering/CMakeLists.txt",
+        "reconstruction/rendering/terrain_entity_updates.cpp",
+        "reconstruction/rendering/terrain_entity_updates.hpp",
+        "reconstruction/rendering/terrain_map.cpp",
+        "reconstruction/rendering/terrain_map.hpp",
+        "reconstruction/rendering/terrain_power_points.cpp",
+        "reconstruction/rendering/terrain_power_points.hpp",
+        "reconstruction/rendering/terrain_sections.cpp",
+        "reconstruction/rendering/terrain_sections.hpp",
+        "renderer/scenes/scene_renderer.cpp",
+        "tools/campaign_kind5_trace.py",
+        "tools/campaign_kind5_world.py",
+        "tools/compare-greenhenge-nod-seed.py",
+        "tools/compare-greenhenge-startup.py",
+        "tools/decode-cfg.py"
+      ],
+      "evidence": [
+        "SCENE.greenhenge-installed-movement-crop-20261212"
+      ],
+      "remaining_gaps": [
+        "The recorded section placements and fixed event constants still bind the admitted world.",
+        "Regus's movement uses the bounded crop and fixed Cornelius column.",
+        "The original regional lookup cache and general dynamic actor occupancy remain outside this preview."
+      ]
+    },
+    {
       "confidence": "high_within_scope",
       "documents": [
         "apps/scene-session/README.md",
@@ -219193,14 +219295,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-da734583a8f2e6b660f1c52769d5f4e8dfb2773abb776073e4955421d17c47c0.json",
-    "sha256": "da734583a8f2e6b660f1c52769d5f4e8dfb2773abb776073e4955421d17c47c0"
+    "path": "research/runtime/coverage/evidence-dependencies-3eb5f5a9bc053e99cb87e6ee5eef39954512a7abac992698bb54ead9619aca53.json",
+    "sha256": "3eb5f5a9bc053e99cb87e6ee5eef39954512a7abac992698bb54ead9619aca53"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-5fefc60b96d15c15ccee29231b9f80c4af257f0c35664ff3d4bcc641061403d1.json",
-    "sha256": "5fefc60b96d15c15ccee29231b9f80c4af257f0c35664ff3d4bcc641061403d1"
+    "path": "research/runtime/coverage/source-index-0bfe2daefc3fb5a670ce87271edc66df58959a881c8e1b3c38230dc28f7d251c.json",
+    "sha256": "0bfe2daefc3fb5a670ce87271edc66df58959a881c8e1b3c38230dc28f7d251c"
   },
   "dispatch_tables": [
     {
@@ -522445,6 +522547,199 @@
       ],
       "sources_pointer": "/sources",
       "claims_pointer": "/claims"
+    },
+    {
+      "id": "SCENE.greenhenge-installed-movement-crop-20261212",
+      "kind": "native_integration",
+      "scope": "Compare all installed crop cells, offsets, profile and TTD with version six through the headless builder. Open the installed viewer with only the planner file, compare trigger, graph, endpoint probes and accelerated Regus replay with the retained crop and captured graph controls, compare checkpoint bytes and load the retained headless checkpoint.",
+      "record": "research/runtime/greenhenge-installed-movement-crop-accepted-20261212.json",
+      "sha256": "25148b5cf2b00f7d957afa6825e30060b311337c4ef4a181faa6878b07919be9",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/normal_viewer_opened",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/installed_startup_terrain",
+          "equals": true
+        },
+        {
+          "pointer": "/installed_endpoint_lookup",
+          "equals": true
+        },
+        {
+          "pointer": "/installed_movement_crop",
+          "equals": true
+        },
+        {
+          "pointer": "/installed_preparation_files",
+          "equals": [
+            "regus-native.frozen.planner"
+          ]
+        },
+        {
+          "pointer": "/asset_only_preparation_matches",
+          "equals": true
+        },
+        {
+          "pointer": "/crop_comparison/cells",
+          "equals": 3840
+        },
+        {
+          "pointer": "/crop_comparison/terrain_records",
+          "equals": 1675
+        },
+        {
+          "pointer": "/crop_comparison/producer_cache_cells",
+          "equals": 231
+        },
+        {
+          "pointer": "/crop_comparison/retained_actor_references",
+          "equals": [
+            {
+              "point": [
+                27,
+                33,
+                6
+              ],
+              "retained": [
+                65535,
+                5
+              ]
+            },
+            {
+              "point": [
+                13,
+                29,
+                7
+              ],
+              "retained": [
+                125,
+                65535
+              ]
+            }
+          ]
+        },
+        {
+          "pointer": "/crop_comparison/retained_viewer_matches",
+          "equals": true
+        },
+        {
+          "pointer": "/crop_comparison/checkpoint_bytes_match",
+          "equals": true
+        },
+        {
+          "pointer": "/crop_comparison/installed_sha256",
+          "equals": "994a213de3305abd86220b1f7ddcf8470d7c1672c303622761c6b30b70c309d7"
+        },
+        {
+          "pointer": "/crop_comparison/retained_sha256",
+          "equals": "d31a2ea3ca2c22c3456823740e3db23266d2279faeba8a04f4fe63dcf1beadfa"
+        },
+        {
+          "pointer": "/startup_navigation_terrain",
+          "equals": {
+            "sha256": "86ed8807773e49749e6db3418172be632f647e0a907b23510a9579b94234310c",
+            "bytes": 1191040,
+            "cells": 147200,
+            "validity_records": 1680,
+            "original_capture_sha256": "1ba43a8c03109a593e7ed895cbadc1efa5f011df4461b110bd113252f38a9351"
+          }
+        },
+        {
+          "pointer": "/startup_graph",
+          "equals": {
+            "active_bytes": 177840,
+            "assembled_at_startup": true,
+            "connections": 3542,
+            "regions": 342,
+            "sha256": "b705daa090d3445b27850cedb1de78a8d264d37446263ae6ff611ea9a6870a97"
+          }
+        },
+        {
+          "pointer": "/captured_control_matches",
+          "equals": true
+        },
+        {
+          "pointer": "/xtest_pointer",
+          "equals": {
+            "requested": [
+              137,
+              181
+            ],
+            "observed": [
+              137,
+              181
+            ]
+          }
+        },
+        {
+          "pointer": "/arrival_tick",
+          "equals": 74
+        },
+        {
+          "pointer": "/arrival_cell",
+          "equals": [
+            23,
+            29,
+            6
+          ]
+        },
+        {
+          "pointer": "/save_tick",
+          "equals": 33
+        },
+        {
+          "pointer": "/reissued_moves",
+          "equals": 0
+        },
+        {
+          "pointer": "/completion_count",
+          "equals": 1
+        },
+        {
+          "pointer": "/identical_frames",
+          "equals": 42
+        },
+        {
+          "pointer": "/trigger/regional_path",
+          "equals": [
+            62,
+            89,
+            115
+          ]
+        },
+        {
+          "pointer": "/trigger/region_cost",
+          "equals": 172
+        },
+        {
+          "pointer": "/trigger/activation_tick",
+          "equals": 2
+        },
+        {
+          "pointer": "/trigger/moves",
+          "equals": 1
+        },
+        {
+          "pointer": "/delayed/arrival_tick",
+          "equals": 79
+        },
+        {
+          "pointer": "/invalid_save_rejected",
+          "equals": true
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -557808,6 +558103,21 @@
       "evidence": [
         "SCENE.installed-crocodile-move-move-attack-20261212",
         "SCENE.installed-crocodile-move-move-attack-combined-20261212"
+      ]
+    },
+    {
+      "id": "SCENE.greenhenge-installed-movement-crop-regus",
+      "scope": "Compare all installed crop cells, offsets, profile and TTD with version six through the headless builder. Open the installed viewer with only the planner file, compare trigger, graph, endpoint probes and accelerated Regus replay with the retained crop and captured graph controls, compare checkpoint bytes and load the retained headless checkpoint.",
+      "level": "preview",
+      "behaviors": [
+        "AI.greenhenge-installed-movement-crop"
+      ],
+      "tests": [
+        "tests/greenhenge-viewer-test.cpp",
+        "tools/test-greenhenge-viewer.py"
+      ],
+      "evidence": [
+        "SCENE.greenhenge-installed-movement-crop-20261212"
       ]
     }
   ],

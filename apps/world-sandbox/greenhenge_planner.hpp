@@ -18,6 +18,7 @@ struct GreenhengePlannerInput {
     reconstruction::combat::RegionalQuery query;
     reconstruction::combat::RegionalServices lookup;
     std::vector<reconstruction::combat::NavigationRegion> regions;
+    std::vector<std::byte> movementCrop;
 };
 
 enum class GreenhengeLookupKind { legality, line, boundedRoute };

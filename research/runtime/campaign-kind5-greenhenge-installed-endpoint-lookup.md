@@ -17,7 +17,8 @@ before the native kind 5 candidate search. The graph and lookup share the
 assembled terrain fields. This preview uses the scene's startup terrain
 through the one event. Its tile movement and rendering still use the
 frozen crop, and the original regional lookup cache remains outside the
-preview.
+preview. The [version-seven viewer](campaign-kind5-greenhenge-installed-movement-crop.md)
+also generates the crop from installed assets.
 
 ## Viewer replay
 
@@ -37,7 +38,7 @@ Load match 42 displayed frames and issue zero additional Moves.
 
 ## Reproduce
 
-Use the current preparation for the version-six and captured-graph
+At commit `9a27b7b81`, use the preparation for the version-six and captured-graph
 fixtures. Generate the version-five lookup control with the preparation
 script pinned to the prior installed-terrain commit.
 

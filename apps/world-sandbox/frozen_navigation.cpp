@@ -427,4 +427,12 @@ std::shared_ptr<const game::Navigation> loadFrozenNavigationBytes(const std::vec
     return std::make_shared<FrozenNavigation>(reconstruction::decode_route_world(bytes),frozenNavigationFingerprint(bytes),
         animation,stationaryOccupancy,multiMovement);
 }
+std::shared_ptr<const game::Navigation> loadEquivalentFrozenNavigationBytes(
+    const std::vector<std::byte>& bytes, std::uint64_t expectedFingerprint, std::uint64_t checkpointFingerprint) {
+    if (frozenNavigationFingerprint(bytes) != expectedFingerprint)
+        throw std::invalid_argument("Frozen navigation differs from the verified equivalent snapshot");
+    return std::make_shared<FrozenNavigation>(reconstruction::decode_route_world(bytes), checkpointFingerprint,
+        std::nullopt, true, false);
+}
+
 }

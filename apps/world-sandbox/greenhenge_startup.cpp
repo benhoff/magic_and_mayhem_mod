@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <cstring>
 #include <stdexcept>
+#include <string_view>
 
 namespace mnm::sandbox {
 namespace {
@@ -100,12 +101,11 @@ r::TerrainValidityRecord validity(const std::array<std::uint8_t, 356>& record) {
     return result;
 }
 
-void assembleTerrain(const a::AssetStore& store, const std::array<a::MapAsset, 7>& maps,
+void assembleTerrain(const a::AssetStore& store, const a::TerrainCatalog& catalog,
+                     const std::array<a::MapAsset, 7>& maps,
                      const std::array<GreenhengeSectionPlacement, 7>& placements,
                      const std::vector<AuthoredPowerPoint>& points, cs::Continuation& world,
                      cs::NativeCreatureProfile& profile) {
-    const std::string path = "Realms/Celtic/Plains/Terrain.ttd";
-    const auto catalog = unpack(a::loadTerrainCatalog(*open(store, path)), path);
     a::MapAsset map;
     map.width = dimensions.x;
     map.height = dimensions.y;
@@ -199,13 +199,106 @@ std::shared_ptr<const r::RouteWorldSnapshot> lookupTerrain(const cs::Continuatio
     return terrain;
 }
 
+void putWord(std::vector<std::byte>& data, std::size_t offset, std::uint32_t value, unsigned length = 4) {
+    for (unsigned index = 0; index < length; ++index)
+        data.at(offset + index) = std::byte(std::uint8_t(value >> (8 * index)));
+}
+
+void appendWord(std::vector<std::byte>& data, std::uint32_t value, unsigned length = 4) {
+    const auto offset = data.size();
+    data.resize(offset + length);
+    putWord(data, offset, value, length);
+}
+
+std::vector<std::byte> movementCrop(const a::AssetStore& store, const a::TerrainCatalog& catalog,
+                                    const cs::Continuation& world, const a::CreatureMovementConfig& unicorn,
+                                    const GreenhengeCropPlacement& places) {
+    constexpr m::Cell origin{8, 23, 0};
+    constexpr m::Extent extent{20, 12, 16};
+    constexpr unsigned plane = extent.x * extent.y;
+    constexpr std::uint16_t blocked = 0x4000;
+    const std::string animation = "Creatures/unicorn.ani";
+    const auto samples = r::groundMovementSamples(unpack(a::loadAnimation(*open(store, animation)), animation));
+    const auto maximum = r::groundMovementMaximum(samples);
+    if (unicorn.type != 7 || unicorn.width != 2 || unicorn.height != 3 || unicorn.canFly ||
+        unicorn.swimming != 1 || maximum != 742)
+        throw std::runtime_error("Unexpected installed Greenhenge Unicorn movement profile");
+
+    std::array<std::vector<std::byte>, 7> blocks;
+    auto& [rows, layers, cells, definitions, object, scalarType, generator] = blocks;
+    for (int y = 0; y < extent.y; ++y)
+        appendWord(rows, y * extent.x);
+    for (int z = 0; z < extent.z; ++z)
+        appendWord(layers, z * plane);
+
+    cells.reserve(plane * extent.z * 12);
+    unsigned highest = 0;
+    for (int z = 0; z < extent.z; ++z)
+        for (int y = 0; y < extent.y; ++y)
+            for (int x = 0; x < extent.x; ++x) {
+                const auto& cell = world.native.cells.at((z * dimensions.y + origin.y + y) * dimensions.x + origin.x + x);
+                highest = std::max(highest, unsigned(cell.kind));
+                std::uint16_t flags = cell.flags;
+                const bool edge = x == 0 || y == 0 || x == extent.x - 1 || y == extent.y - 1;
+                const bool wizard = origin.x + x == places.cornelius.x && origin.y + y == places.cornelius.y &&
+                    z >= places.cornelius.z && z < places.cornelius.z + 4;
+                if (edge || wizard)
+                    flags |= blocked;
+                appendWord(cells, cell.kind, 2);
+                // The installed crop owns terrain and reserves actors in the native World.
+                for (unsigned i = 0; i < 3; ++i)
+                    appendWord(cells, 0xffff, 2);
+                appendWord(cells, cell.links, 2);
+                appendWord(cells, flags, 2);
+            }
+    definitions.reserve((highest + 1) * 356);
+    for (unsigned index = 0; index <= highest; ++index)
+        for (auto byte : catalog.records.at(index))
+            definitions.push_back(std::byte(byte));
+
+    object.resize(0xd07);
+    putWord(object, 0, 1);
+    putWord(object, 8, places.regus.x - origin.x);
+    putWord(object, 12, places.regus.y - origin.y);
+    putWord(object, 16, places.regus.z);
+    putWord(object, 0xa8, unicorn.type);
+    scalarType.resize(0x198);
+    putWord(scalarType, 8, unicorn.width);
+    putWord(scalarType, 12, unicorn.height);
+    putWord(scalarType, 16, unicorn.acceleration);
+    putWord(scalarType, 0x44, unicorn.swimming);
+    for (unsigned i = 0; i < samples.size(); ++i)
+        putWord(scalarType, 0xd8 + i * 4, samples[i]);
+    generator.resize(0x5c9);
+    putWord(generator, 8, unicorn.width);
+    putWord(generator, 0x589, maximum);
+
+    // Serialize the established bounded navigation adapter's input layout.
+    std::vector<std::byte> result;
+    for (char c : std::string_view("MNMWLD01"))
+        result.push_back(std::byte(c));
+    const float slope = 0.969F;
+    std::uint32_t slopeBits;
+    std::memcpy(&slopeBits, &slope, sizeof(slopeBits));
+    for (auto field : std::array<std::uint32_t, 14>{1, extent.x, extent.y, extent.z, plane, 0, 300, 0,
+            unsigned(places.destination.x - origin.x), unsigned(places.destination.y - origin.y),
+            unsigned(places.destination.z), 400, slopeBits, 0x1000000})
+        appendWord(result, field);
+    for (const auto& block : blocks)
+        appendWord(result, block.size());
+    for (const auto& block : blocks)
+        result.insert(result.end(), block.begin(), block.end());
+    return result;
+}
+
 } // namespace
 
 GreenhengeStartupGraph buildGreenhengeStartupGraph(
     const std::filesystem::path& installation, const std::vector<std::byte>& bytes,
     unsigned capacity, const std::array<GreenhengeSectionPlacement, 7>& placements,
     const GreenhengeTerrainObserver& observeTerrain,
-    const std::optional<r::CreatureMovementParameters>& lookupMovement) {
+    const std::optional<r::CreatureMovementParameters>& lookupMovement,
+    const std::optional<GreenhengeCropPlacement>& crop) {
     const auto store = unpack(a::AssetStore::create(installation), installation.string());
     std::array<a::NodAsset, 7> files;
     std::array<a::MapAsset, 7> maps;
@@ -247,10 +340,17 @@ GreenhengeStartupGraph buildGreenhengeStartupGraph(
 
     cs::Continuation world;
     cs::NativeCreatureProfile profile;
-    if (bytes.empty())
-        assembleTerrain(store, maps, placements, authored, world, profile);
-    else
+    std::vector<std::byte> movement;
+    if (bytes.empty()) {
+        const std::string path = "Realms/Celtic/Plains/Terrain.ttd";
+        const auto catalog = unpack(a::loadTerrainCatalog(*open(store, path)), path);
+        assembleTerrain(store, catalog, maps, placements, authored, world, profile);
+        if (crop)
+            movement = movementCrop(store, catalog, world,
+                r::normalizeCreatureMovementConfig(a::creatureMovementConfig(cfg, 7)), *crop);
+    } else {
         projectTerrain(*r::decode_route_world(bytes), world, profile);
+    }
     if (observeTerrain)
         observeTerrain(terrainProjection(world, profile));
     cs::NativeCreatureGeometry geometry(world, profile);
@@ -261,7 +361,7 @@ GreenhengeStartupGraph buildGreenhengeStartupGraph(
     m::RegionalServices lookup;
     if (lookupMovement)
         lookup = bindOwnedRegionalLookup(lookupTerrain(world, profile), *lookupMovement);
-    return {std::move(graph), std::move(lookup)};
+    return {std::move(graph), std::move(lookup), std::move(movement)};
 }
 
 } // namespace mnm::sandbox

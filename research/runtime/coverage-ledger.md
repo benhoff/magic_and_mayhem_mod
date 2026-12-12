@@ -41649,3 +41649,22 @@ checkpoints, including the refused repeated click.
 `NR.native-encounter-move-move-attack` covers two Moves and a single
 targeted Attack in the fixed view-zero fixture. Original queue markers
 and longer sequences remain open.
+
+## Installed movement crop for Greenhenge, 2026-12-12
+
+`AI.greenhenge-installed-movement-crop` records the version-seven viewer.
+Preparation needs the installed assets and produces only the planner
+file. The startup assembler generates the graph, endpoint terrain, and
+bounded 20 × 12 × 16 movement and rendering crop. All 3,840 movement
+cells and 1,675 TTD records match the retained reference in the fields
+used by movement. The headless comparison accounts for missing-child
+cache flags in 231 cells and two legacy actor references. The installed
+Unicorn configuration and ANI give the identical movement profile.
+
+The verified crop keeps the established stationary-occupancy checkpoint
+binding. New and retained viewer Saves match byte for byte. Regus takes
+62 → 89 → 115 at cost 172, activates at tick 2 and arrives once at tick 74.
+The fresh Load matches 42 displayed frames and the retained headless
+checkpoint loads. The preview keeps its recorded section placements,
+fixed blocker column and four-cell Cornelius lane.
+[Scope and comparison](campaign-kind5-greenhenge-installed-movement-crop.md)

@@ -46,7 +46,8 @@ GreenhengePlannerInput readGreenhengePlanner(const std::filesystem::path& instal
     std::string version;
     int count = 0;
     in >> version;
-    const bool installedLookup = version == "MNMREGUS6";
+    const bool installedCrop = version == "MNMREGUS7";
+    const bool installedLookup = installedCrop || version == "MNMREGUS6";
     const bool installedTerrain = installedLookup || version == "MNMREGUS5";
     const bool startup = installedTerrain || version == "MNMREGUS4";
     require(startup || version == "MNMREGUS3", "Unsupported Greenhenge planner input. Run prepare-greenhenge-viewer.py");
@@ -61,6 +62,15 @@ GreenhengePlannerInput readGreenhengePlanner(const std::filesystem::path& instal
     movement.type_index = 7;
     input.query.creature = false;
     if (startup) {
+        std::optional<GreenhengeCropPlacement> crop;
+        if (installedCrop) {
+            crop.emplace();
+            crop->destination = input.goal;
+            in >> crop->regus >> crop->cornelius;
+            require(bool(in) && crop->regus == model::Cell{13, 29, 7} &&
+                    input.goal == model::Cell{23, 29, 6} && crop->cornelius == model::Cell{27, 33, 6},
+                    "Invalid Greenhenge crop placements");
+        }
         std::array<GreenhengeSectionPlacement, 7> sections{};
         for (auto& section : sections)
             in >> section.section >> section.x >> section.y >> section.rotation;
@@ -72,9 +82,10 @@ GreenhengePlannerInput readGreenhengePlanner(const std::filesystem::path& instal
             retained = readFrozenNavigationBytes(startupPath.string());
         }
         auto graph = buildGreenhengeStartupGraph(installation, retained, unsigned(count), sections, observeTerrain,
-                                                 installedLookup ? std::optional{movement} : std::nullopt);
+                                                 installedLookup ? std::optional{movement} : std::nullopt, crop);
         input.regions = std::move(graph.regions);
         input.lookup = std::move(graph.lookup);
+        input.movementCrop = std::move(graph.movementCrop);
         input.assembledAtStartup = true;
         input.installedStartupTerrain = installedTerrain;
         input.installedEndpointLookup = installedLookup;
