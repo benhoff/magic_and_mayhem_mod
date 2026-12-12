@@ -24,6 +24,27 @@ def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def check_overlap(build, install, pending_attack, root):
+    live, cold = root / "overlap-live", root / "overlap-cold"
+    live.mkdir()
+    cold.mkdir()
+    test = build / "encounter-scene-test"
+    overlap = json.loads(run(test, "--overlap", install, pending_attack, live))
+    replay = json.loads(run(test, "--overlap", install, live / "overlap.mnw", cold))
+    require(overlap == replay, "Cold resume changed the overlap tick or displayed picks")
+    require(overlap["tick"] > 0 and
+            {tuple(overlap["front"]), tuple(overlap["rear"])} == {(0, 1), (1, 1)},
+            "The ordered encounter did not find a two-Crocodile overlap")
+    hashes = {name: sha(live / name) for name in ("overlap.mnw", "overlap.png", "panned.png")}
+    require(all(sha(cold / name) == digest for name, digest in hashes.items()),
+            "Cold resume changed the saved World or the frame at the same camera")
+    require(hashes["overlap.png"] != hashes["panned.png"],
+            "The paused pan did not change the rendered image")
+    overlap["sha256"] = hashes
+    overlap["cold_resume_identical"] = True
+    return overlap
+
+
 def check_attack_cleanup(build, install, checkpoint, root):
     live, cold = root / "cleanup-live", root / "cleanup-cold"
     live.mkdir()
@@ -160,6 +181,7 @@ def main():
         attack["pending_checkpoint_sha256"] = sha(pending_attack)
         attack["cold_resume_identical"] = True
         cleanup = check_attack_cleanup(build, install, checkpoints[0], root)
+        overlap = check_overlap(build, install, pending_attack, root)
         print(json.dumps({
             "success": True,
             "controls": controls,
@@ -169,7 +191,8 @@ def main():
             "cold_resume_identical": True,
             "move": move,
             "attack": attack,
-            "attack_cleanup": cleanup
+            "attack_cleanup": cleanup,
+            "overlap": overlap
         }, indent=2))
 
 

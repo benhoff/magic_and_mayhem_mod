@@ -25,7 +25,8 @@ struct FrameResult {
   std::map<SceneIdentity, std::array<int, 2>> picks;
   std::map<SceneIdentity, std::tuple<int, int, std::size_t>> bodies;
 };
-FrameResult inspect(EncounterScene &encounter) {
+FrameResult inspect(EncounterScene &encounter,
+                    std::vector<std::optional<SceneIdentity>> *ownership = nullptr) {
   FrameResult result{encounter.read(), {}, {}};
   const auto &image = result.pixels;
   const auto c = command_session::decode(encounter.world().state().systems);
@@ -59,10 +60,12 @@ FrameResult inspect(EncounterScene &encounter) {
           c.execution[id.slot].actionRouteCounters[1] == 0 &&
           c.execution[id.slot].actionRouteCounters[2] == 0) {
         const auto p = actor.ai.position;
-        // The frame's fixed view-zero camera starts at crop cell (0,0).
+        // View zero starts at crop cell (0,0), including the subcell pan.
         require(camera.view == 0 && camera.column == 6 && camera.row == 6 &&
-                    draw.anchorX == 384 + 32 * (p.x - p.y) + std::int32_t(record.metadata[0]) &&
-                    draw.anchorY == 72 + 16 * (p.x + p.y) - actor.finePosition.z +
+                    draw.anchorX == 384 + 32 * (p.x - p.y) - camera.f45 + camera.f49 +
+                                        std::int32_t(record.metadata[0]) &&
+                    draw.anchorY == 72 + 16 * (p.x + p.y) - actor.finePosition.z -
+                                        (camera.f45 + camera.f49) / 2 +
                                         std::int32_t(record.metadata[1]),
                 "Stationary body anchor does not match the crop and ANI record");
         const auto facing = c.actions.motion[id.slot].direction;
@@ -116,6 +119,8 @@ FrameResult inspect(EncounterScene &encounter) {
   require(!encounter.pickActor(0, image.height - 1) &&
               !encounter.pickActor(-1, 0),
           "Outside or background pixel selected an actor");
+  if (ownership)
+    *ownership = std::move(hits);
   return result;
 }
 constexpr int moveX = 284, moveY = 96;
@@ -380,6 +385,138 @@ int checkAttackCleanup(const char *install, const char *checkpoint,
       .toJson(QJsonDocument::Compact).constData() << '\n';
   return 0;
 }
+
+using Pixel = std::array<int, 2>;
+struct ActorMask {
+  SceneIdentity actor;
+  render::PreparedSpriteFrame sprite;
+  render::Rect clip;
+  int left, top;
+
+  std::size_t index(int x, int y) const {
+    return std::size_t(y - top) * sprite.pixels.width + (x - left);
+  }
+};
+
+struct Overlap {
+  SceneIdentity front, rear;
+  Pixel opaque, transparent;
+};
+
+std::optional<Overlap> findOverlap(EncounterScene &encounter) {
+  std::vector<ActorMask> bodies;
+  for (const auto &entry : encounter.frame().queue) {
+    const auto &draw = entry.draw;
+    if (!entry.actor || !draw.visible || !encounter.selectable(*entry.actor))
+      continue;
+    require(draw.viewport && draw.composite.mode == render::CompositeMode::copy,
+            "Overlap test requires clipped copy draws");
+    const auto &resource = encounter.scene().resources().resident(draw.resource);
+    auto sprite = render::prepareSpriteFrame(std::get<assets::Sprite>(resource.image),
+        draw.frame, draw.colours ? &*draw.colours : nullptr);
+    const int left = draw.anchorX - sprite.originX, top = draw.anchorY - sprite.originY;
+    const auto &clip = *draw.viewport;
+    const render::Rect bounds{std::max(left, clip.left), std::max(top, clip.top),
+                              std::min(left + sprite.pixels.width, clip.right),
+                              std::min(top + sprite.pixels.height, clip.bottom)};
+    bodies.push_back({*entry.actor, std::move(sprite), bounds, left, top});
+  }
+  if (bodies.size() != 2)
+    return {};
+  const auto &rear = bodies.front(), &front = bodies.back();
+  std::vector<Pixel> opaque, transparent;
+  for (int y = std::max(rear.clip.top, front.clip.top);
+       y < std::min(rear.clip.bottom, front.clip.bottom); ++y) {
+    for (int x = std::max(rear.clip.left, front.clip.left);
+         x < std::min(rear.clip.right, front.clip.right); ++x) {
+      const auto backIndex = rear.index(x, y), frontIndex = front.index(x, y);
+      if (!rear.sprite.mask.pixels[backIndex])
+        continue;
+      if (!front.sprite.mask.pixels[frontIndex])
+        transparent.push_back({x, y});
+      else if (front.sprite.pixels.pixels[frontIndex] != rear.sprite.pixels.pixels[backIndex])
+        opaque.push_back({x, y});
+    }
+  }
+  if (opaque.empty() || transparent.empty())
+    return {};
+
+  std::vector<std::optional<SceneIdentity>> ownership;
+  const auto frame = inspect(encounter, &ownership);
+  // Terrain may cover a geometrically overlapping pair. Use the final CPU
+  // raster to choose pixels where the expected actor really reaches the frame.
+  const auto coveredBy = [&](const auto &candidates, SceneIdentity actor)
+      -> std::optional<Pixel> {
+    for (const auto &p : candidates)
+      if (ownership[std::size_t(p[1]) * frame.pixels.width + p[0]] == actor)
+        return p;
+    return {};
+  };
+  const auto shared = coveredBy(opaque, front.actor);
+  const auto through = coveredBy(transparent, rear.actor);
+  if (!shared || !through)
+    return {};
+  return Overlap{front.actor, rear.actor, *shared, *through};
+}
+
+int checkOverlap(const char *install, const char *checkpoint,
+                 const std::filesystem::path &output) {
+  auto encounter = EncounterScene::open(install, checkpoint);
+  auto overlap = findOverlap(encounter);
+  if (encounter.tick() == 0) {
+    const auto *attacker = encounter.world().find({0, 1});
+    require(attacker && attacker->target == game::Handle{1, 1},
+            "Overlap search requires the pending seed-17 Attack");
+    while (!overlap && encounter.tick() < 757) {
+      encounter.step();
+      overlap = findOverlap(encounter);
+    }
+  }
+  require(overlap.has_value(), "No opaque and transparent overlap before the lethal hit");
+  const auto checkPicks = [&](const Overlap &p) {
+    require(encounter.pickActor(p.opaque[0], p.opaque[1]) == p.front,
+            "The opaque overlap selected the wrong Crocodile");
+    require(encounter.pickActor(p.transparent[0], p.transparent[1]) == p.rear,
+            "The transparent overlap did not select the rear Crocodile");
+  };
+  checkPicks(*overlap);
+  const auto tick = encounter.tick();
+  const auto state = game::encodeSnapshot(encounter.world().state());
+  const auto original = encounter.read().pixels;
+  require(encounter.save(output / "overlap.mnw").durable &&
+              encounter.present().save(QString::fromStdString((output / "overlap.png").string())),
+          "Could not save the overlap checkpoint and frame");
+
+  constexpr int verticalPan = 8;
+  encounter.pan(0, verticalPan);
+  const auto panned = findOverlap(encounter);
+  const auto translate = [](Pixel p) { return Pixel{p[0], p[1] - verticalPan}; };
+  require(panned && panned->front == overlap->front && panned->rear == overlap->rear &&
+              panned->opaque == translate(overlap->opaque) &&
+              panned->transparent == translate(overlap->transparent),
+          "The paused pan changed opaque or transparent ownership");
+  checkPicks(*panned);
+  require(encounter.tick() == tick && game::encodeSnapshot(encounter.world().state()) == state &&
+              encounter.read().pixels != original,
+          "Paused pan changed the World or left the original pixels on screen");
+  require(encounter.present().save(QString::fromStdString((output / "panned.png").string())),
+          "Could not save the panned frame");
+  encounter.pan(0, -verticalPan);
+  checkPicks(*overlap);
+  require(encounter.read().pixels == original && game::encodeSnapshot(encounter.world().state()) == state,
+          "Returning the camera changed the overlap frame or its checkpoint");
+
+  const auto handle = [](SceneIdentity id) { return QJsonArray{int(id.slot), int(id.generation)}; };
+  const auto point = [](Pixel p) { return QJsonArray{p[0], p[1]}; };
+  std::cout << QJsonDocument(QJsonObject{
+      {"tick", int(tick)}, {"front", handle(overlap->front)}, {"rear", handle(overlap->rear)},
+      {"opaque", point(overlap->opaque)}, {"transparent", point(overlap->transparent)},
+      {"panned_opaque", point(panned->opaque)}, {"panned_transparent", point(panned->transparent)},
+      {"pan", QJsonArray{0, verticalPan}},
+      {"renderer", QString::fromStdString(encounter.driver().renderer)}})
+      .toJson(QJsonDocument::Compact).constData() << '\n';
+  return 0;
+}
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -390,6 +527,8 @@ int main(int argc, char **argv) try {
     return checkAttack(argv[2], argv[3], argv[4], argv[5]);
   if (argc == 5 && std::string_view(argv[1]) == "--attack-cleanup")
     return checkAttackCleanup(argv[2], argv[3], argv[4]);
+  if (argc == 5 && std::string_view(argv[1]) == "--overlap")
+    return checkOverlap(argv[2], argv[3], argv[4]);
   if (argc != 5)
     throw std::invalid_argument(
         "encounter-scene-test INSTALL INITIAL_CHECKPOINT MOVED_CHECKPOINT SAVE_PATH");

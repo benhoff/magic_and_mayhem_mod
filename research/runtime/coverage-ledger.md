@@ -41030,3 +41030,25 @@ Original death timing, input parity and other actor lifetimes remain open.
 The combined tree with the Greenhenge planner viewer reproduced all six
 checkpoints and frames and the pointer-verified survivor Move.
 [Combined-tree verification](encounter-attack-cleanup-combined-20261212.json).
+
+## Overlapping Crocodile picks in the native Plains encounter
+
+At tick 25 of the ordered seed-17 Attack, both opaque bodies cover pixel
+(452, 96). The later draw in the displayed copy queue, Crocodile (slot 1,
+generation 1), supplies the visible color and the selected World handle.
+At pixel (455, 96), its SPR mask is transparent and the opaque rear
+Crocodile (slot 0, generation 1) supplies the color and selection. The CPU
+reference composes the clipped installed SPR draws and checks the Apple M1
+pixel readback before using either point.
+
+A paused eight-pixel vertical pan moves the points to (452, 88) and
+(455, 88). It preserves the checkpoint bytes and tick. A fresh process
+opens the saved tick at the default camera and reapplies the pan. Both
+processes produce matching checkpoint bytes, picks and pixels at both
+camera positions. Pointer-verified viewer clicks reproduced all four
+selections and its canvas matched both exported frames. The scope is a
+single view-zero copy queue with two living Crocodiles on the installed
+Plains crop.
+
+`NR.native-encounter-overlap-picking` records the scoped proof.
+[Installed overlap verification](encounter-overlap-20261212.json).

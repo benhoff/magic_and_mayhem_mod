@@ -1054,6 +1054,13 @@ ground Move and reaches (1, 4, 3) on tick 826. The comparison script saves
 at tick 757 and verifies the same transitions, checkpoints, actor draws and
 pixels after reopening that save in a fresh process.
 
+At tick 25 of the ordered Attack, the Crocodiles overlap. An opaque pixel
+shared by both sprites selects the front actor (slot 1, generation 1).
+A transparent pixel in that body exposes the rear actor (slot 0,
+generation 1). The picker follows both pixels when the paused camera pans.
+The regression reopens the overlap checkpoint in a fresh process and
+compares picks and pixels at the default camera and after the same pan.
+
 ## Native Greenhenge campaign checkpoint
 
 The viewer opens the captured Greenhenge crop paused before kind 5 planner
