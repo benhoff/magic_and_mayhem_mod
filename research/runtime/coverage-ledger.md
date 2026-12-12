@@ -41442,3 +41442,16 @@ original startup finalizer. The proof uses the retained original capture
 and the installed assets. The portable path covers section placement and
 append. Boundary registration, finalization and viewer adoption remain
 open. [Contract, comparison and reproduction](campaign-kind5-greenhenge-nod-seed.md)
+
+## Greenhenge regional graph startup finalization, 2026-12-12
+
+`AI.greenhenge-regional-startup-finalizer` records the graph-producing
+stages of the No-CD `0x53f710` branch. The portable path reads the
+installed NOD, MAP and MPS assets and uses retained tick-zero terrain
+and recorded section placement. It appends the two authored points,
+sorts and remaps connections, relocates 33 seed nodes in place, and
+reconnects section boundaries. The output matches all 177,840 bytes of
+the retained finalized graph. Native Regus lookup and search match
+62 → 89 → 115 at cost 172. General placement selection, the per-point
+lookup cache and viewer switching remain open.
+[Contract and reproduction](campaign-kind5-greenhenge-regional-startup.md)

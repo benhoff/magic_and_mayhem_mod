@@ -57,9 +57,11 @@ little-endian field projection as the observer. Separate controls cover
 half-turn wrapping on both axes and rejection when an append would fill
 the original capacity.
 
-Random section selection, boundary registration at `0x53faf0`, and
-startup finalization at `0x53f710` remain open. The viewer continues to
-use the verified captured planning graph.
+The [portable startup finalizer](campaign-kind5-greenhenge-regional-startup.md)
+uses this seed and the recorded section bounds to reproduce the graph
+at the end of `0x53f710`. Random section selection and general
+boundary registration at `0x53faf0` remain open. The viewer continues
+to use the verified captured planning graph.
 
 ## Reproduce
 
