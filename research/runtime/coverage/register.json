@@ -218125,6 +218125,65 @@
         "tools/inspect-kind8.py",
         "tools/live_terrain_handoff.py"
       ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/coverage-ledger.md",
+        "research/runtime/terrain-palette-shading.md"
+      ],
+      "evidence": [
+        "LSW.forest-creature-body-raster-20261212"
+      ],
+      "id": "NR.forest-creature-body-raster",
+      "implementation": [
+        "apps/scene-session/creature_cell_draw.cpp",
+        "apps/scene-session/creature_cell_draw.hpp",
+        "apps/scene-session/profiles/forest-quick-battle.json",
+        "apps/scene-session/resource_manifest.cpp",
+        "apps/scene-session/resource_manifest.hpp",
+        "apps/scene-session/session.cpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "No-CD 40209ca7 creature SPR load at 0x505730 requests 16 tables. The cell producer at 0x4f8960 passes the signed marker to 0x4ffd30 and the consumer around 0x5002e1 clips the primary draw.",
+        "A body that spans the cut needs the auxiliary dispatch and palette. Dynamic creature palette ordinals and the remaining effect mismatch are outside this replay.",
+        "The retained original producer request covers World 9 through its queue rasters. A new live tick-60 completion, original canvas history, other views and live replacement remain open."
+      ],
+      "scope": "Use distinct Forest creature and terrain palette counts and recover the primary kind-31 body clip when its auxiliary half cannot intersect the frame. Validate the tick-60 Brownie palette and clip and compare the retained producer raster sequence from a common RGB565 background.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "native_rendering",
+      "tests": [
+        "tests/live-scene-world-test.cpp"
+      ],
+      "title": "Forest creature body palette and primary lower clip",
+      "validation_dependencies": [
+        "apps/qt-shell/resident_raster_comparison.cpp",
+        "apps/qt-shell/resident_raster_comparison.hpp",
+        "apps/scene-session/live_world_player.cpp",
+        "apps/scene-session/live_world_source.cpp",
+        "apps/scene-session/palette_binding.cpp",
+        "apps/scene-session/palette_binding.hpp",
+        "assets/palette_lighting.cpp",
+        "assets/sprite_loader.cpp",
+        "compat/legacy/canvas_world.cpp",
+        "compat/legacy/canvas_producers.cpp",
+        "compat/legacy/world_continuous.cpp",
+        "compat/legacy/world_rolling_handoff.cpp",
+        "reconstruction/rendering/palette_effect_chain.cpp",
+        "reconstruction/rendering/palette_shading.cpp",
+        "reconstruction/rendering/world_cell_producer.hpp",
+        "reconstruction/rendering/world_consumer.hpp",
+        "renderer/canvas_sequence.cpp",
+        "renderer/scenes/scene_renderer.cpp"
+      ]
     }
   ],
   "builds": [
@@ -218136,14 +218195,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-4ac7537ef5e4d296e7b985cb8c8279665007548e943490449e8de8693fa7b5bb.json",
-    "sha256": "4ac7537ef5e4d296e7b985cb8c8279665007548e943490449e8de8693fa7b5bb"
+    "path": "research/runtime/coverage/evidence-dependencies-c12ce7cec8ec39c268f3d8cc1224e568b79f0242abdabdee95d2b3f779c31533.json",
+    "sha256": "c12ce7cec8ec39c268f3d8cc1224e568b79f0242abdabdee95d2b3f779c31533"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-9ab52c2a956b4a050feeb37c4c77a0b259c89ff10d2be2b24bb2dd38cc89d188.json",
-    "sha256": "9ab52c2a956b4a050feeb37c4c77a0b259c89ff10d2be2b24bb2dd38cc89d188"
+    "path": "research/runtime/coverage/source-index-166b83d983ca153e3fcacd246095beea0a006e38bc02027632c99bf6ef5e2648.json",
+    "sha256": "166b83d983ca153e3fcacd246095beea0a006e38bc02027632c99bf6ef5e2648"
   },
   "dispatch_tables": [
     {
@@ -519755,6 +519814,45 @@
       "scope": "Fresh combined-candidate Apple M1 native replay of original Forest Worlds 53\u201360. Queue tuples and ground route match. The native shadow plan retains its clip.",
       "sha256": "59cd9e81c57b5c77b1c8dd4b60b994d09c564b89af30e59bc4f59bb1d0a63d2b",
       "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": 12444,
+          "pointer": "/fixed/rows"
+        },
+        {
+          "equals": 0,
+          "pointer": "/fixed/brownie_palette_differences"
+        },
+        {
+          "equals": 166,
+          "pointer": "/fixed/brownie_clip_bottom"
+        },
+        {
+          "equals": 12452,
+          "pointer": "/baseline/pixels"
+        },
+        {
+          "equals": 189,
+          "pointer": "/fixed/pixels"
+        },
+        {
+          "equals": 21,
+          "pointer": "/fixed/trace/projected_shadows/matching_with_lower_clip"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "LSW.forest-creature-body-raster-20261212",
+      "kind": "native_integration",
+      "record": "research/runtime/forest-creature-body-raster-20261212.json",
+      "scope": "Retained Forest World 9 body palette, lower clip and common-background RGB565 comparison at tick 60. Full queue cohort and visible projected-shadow parity at the stated scope.",
+      "sha256": "438d62574c1cceb146980a020f79487f9b72768a77854cba38e5586798468ed3",
+      "sources_pointer": "/sources"
     }
   ],
   "evidence_applicability": [
@@ -554824,6 +554922,20 @@
       "tests": [
         "tests/live-scene-world-test.cpp",
         "tools/analyze-forest-draw-list.cpp"
+      ]
+    },
+    {
+      "behaviors": [
+        "NR.forest-creature-body-raster"
+      ],
+      "evidence": [
+        "LSW.forest-creature-body-raster-20261212"
+      ],
+      "id": "SCENE.forest-creature-body-raster-20261212",
+      "level": "headless",
+      "scope": "Replay eight retained Forest World snapshots for queue and ground parity. Compare the original tick-60 raster request on Apple M1, including the Brownie clip, all 256 palette entries, projected shadows and remaining World pixels from a common background.",
+      "tests": [
+        "tests/live-scene-world-test.cpp"
       ]
     }
   ],

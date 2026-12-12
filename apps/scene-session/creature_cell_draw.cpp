@@ -118,17 +118,21 @@ void appendCreature(std::vector<SceneCreatureCellDraw>& rows,std::size_t index,
     const auto quantize=[&](int value) {
         return value==-127?value:value/light.quantum*light.quantum;
     };
+    std::optional<int> clipOffset;
+    if (source.shadowClipLayer) {
+        const auto offset=(std::uint32_t(actor.fine.z)-16u*(*source.shadowClipLayer))&0xffffu;
+        if (offset!=0x8ad0u)
+            clipOffset=int(offset)-(offset>=0x8000u?0x10000:0);
+    }
     rows.push_back({index,style.kind,x,y,reconstruction::spriteDepthKey(depth,0),quantize(int(bodyShade))});
+    if (style.kind==31 && clipOffset && *clipOffset>=0)
+        rows.back().rasterClipOffset=clipOffset;
     if (style.shadowKind==1) {
         auto shadow=depth;
         shadow.priority=checkedInt(std::int64_t(priority)+3);
         rows.push_back({index,1,x,checkedInt(std::int64_t(y)+shadowOffset(map,catalog,visit,actor)),
             reconstruction::spriteDepthKey(shadow,0),quantize(shade)});
-        if (source.shadowClipLayer) {
-            const auto offset=(std::uint32_t(actor.fine.z)-16u*(*source.shadowClipLayer))&0xffffu;
-            if (offset!=0x8ad0u)
-                rows.back().shadowClipOffset=int(offset)-(offset>=0x8000u?0x10000:0);
-        }
+        rows.back().rasterClipOffset=clipOffset;
     }
     if (!cells.ownerIcons) return;
     if (!style.ownerIcon) throw std::invalid_argument("Creature cell owner icon state unavailable");

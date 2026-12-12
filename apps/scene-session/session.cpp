@@ -75,8 +75,11 @@ const assets::VisualResource &SceneSession::load(const assets::ResourceId &id) {
     if (previous == paletteRevisions_.end() ||
         previous->second != resource.revision) {
       palettes_.bind(id);
+      auto shading = manifest_.shading;
+      if (id.kind == assets::ResourceKind::creature && manifest_.creaturePaletteCount)
+        shading.count = *manifest_.creaturePaletteCount;
       for (auto mode : manifest_.paletteModes)
-        palettes_.append(id, mode, manifest_.shading, manifest_.effects);
+        palettes_.append(id, mode, shading, manifest_.effects);
       paletteRevisions_[id] = resource.revision;
     }
   }
@@ -695,10 +698,11 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
       default: break;
     }
     const auto& resource=resources_.resident(draw.resource);
-    if (row.shadowClipOffset) {
+    if (row.rasterClipOffset) {
       const auto& art = std::get<assets::Sprite>(resource.image).frames.at(frame);
-      const auto bottom = std::int64_t(row.y) + art.height - art.originY + *row.shadowClipOffset;
-      // Kind 1 is absent from the auxiliary dispatch below the original cut.
+      const auto bottom = std::int64_t(row.y) + art.height - art.originY + *row.rasterClipOffset;
+      // Shadows have no auxiliary dispatch. Ordinary bodies use this single
+      // clip only when the auxiliary half cannot intersect the sprite.
       if (bottom > viewport.top && bottom < viewport.bottom)
         draw.viewport->bottom = int(bottom);
     }

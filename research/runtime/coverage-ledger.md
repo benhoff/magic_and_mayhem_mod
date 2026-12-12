@@ -41351,3 +41351,25 @@ unchanged encounter code and controls.
 
 [Regional combined result](forest-world-regional-combined-20261212.json) ·
 [Fresh check records](forest-world-regional-combined-20261212-inputs.bin)
+
+### Forest creature body palettes and primary lower clip (2026-12-12)
+
+The No-CD creature SPR loader at `0x505730` requests 16 shading tables.
+SceneSession had also used the terrain preference, 256 tables in this fixture,
+for the creature bodies. The Forest profile now binds a separate 16-table
+creature palette. The kind-31 primary clip uses the same snapshot marker as
+the projected shadow when the resolved body lies entirely above the cut.
+Bodies that span the cut still need the auxiliary draw and palette.
+
+A retained World 9 producer request supplied the original tick-60 raster
+commands. In the Apple M1 replay, the Brownie at queue row 242 matches all 256
+RGB565 palette entries and the original clip bottom at y=166. Both palette
+arms use the same clip and background. The viewport mismatch drops from
+12,452 to 189 pixels in this replay. The first remaining prefix difference
+is the kind-3 `effects1` draw at native queue row 740. Both arms match all
+12,444 ordered tuples across ticks 53–60 and all 21 tick-60 projected shadows.
+The retained request ends before the live World return. This records the
+independent raster replay and leaves fresh live completion open.
+
+[Results](forest-creature-body-raster-20261212.json) ·
+[Original request, raster inputs and replay harness](forest-creature-body-raster-20261212-inputs.bin)

@@ -266,11 +266,18 @@ SceneManifest decodeSceneManifest(const assets::Bytes &bytes,
   if (root.contains("palette")) {
     auto o = object(root["palette"]);
     keys(o,
-         {"modes", "ordinal", "globalConfig", "effectProfile", "preferences"});
+         {"modes", "ordinal", "globalConfig", "effectProfile", "preferences",
+          "creatureCount"});
     if (o.contains("modes")) {
       result.paletteModes.clear();
       for (auto mode : array(o["modes"], 10))
         result.paletteModes.push_back(integer(mode, 0, 9));
+    }
+    if (o.contains("creatureCount")) {
+      const auto count = unsigned(integer(o["creatureCount"], 2, 256));
+      if (count & (count - 1))
+        throw std::invalid_argument("Scene creature palette count must be a power of two");
+      result.creaturePaletteCount = count;
     }
     if (o.contains("ordinal"))
       result.paletteOrdinal = integer(o["ordinal"], 0, 9);

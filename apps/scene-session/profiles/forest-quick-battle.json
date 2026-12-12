@@ -1,7 +1,7 @@
 {
   "version": 1,
   "terrain": {"kind": "terrain", "name": "world"},
-  "palette": {"globalConfig": "CFG/Encrypted/chaos.cfg", "preferences": "CFG/prefs.cfg"},
+  "palette": {"globalConfig": "CFG/Encrypted/chaos.cfg", "preferences": "CFG/prefs.cfg", "creatureCount": 16},
   "assets": [
     {"id": {"kind": "ui", "name": "fly-particles"}, "image": "Sprites/flys.spr"},
     {"id": {"kind": "ui", "name": "owner-markers"}, "image": "Sprites/markers.spr"},

@@ -98,8 +98,12 @@ static void testCreatureCellDraws() {
         "Creature cell admission, route wrap, secondary order or shadow placement");
     state.shadowClipLayer=3;
     const auto clippedRows=scene::planCreatureCellDraws(state,map,catalog,visits,camera);
-    require(!clippedRows[0].shadowClipOffset && clippedRows[1].shadowClipOffset==-15,
+    require(!clippedRows[0].rasterClipOffset && clippedRows[1].rasterClipOffset==-15,
         "Projected shadow did not preserve the signed clip-layer offset");
+    state.shadowClipLayer=1;
+    const auto clippedBodies=scene::planCreatureCellDraws(state,map,catalog,visits,camera);
+    require(clippedBodies[0].rasterClipOffset==17 && clippedBodies[1].rasterClipOffset==17,
+        "Ordinary body and projected shadow did not share the recovered lower clip marker");
     state.shadowClipLayer.reset();
     auto& secondary=*state.entities[2].creatureDraw;
     state.creatureCells->ownerIcons=scene::SceneOwnerIconRules{1,38,-31,false};
