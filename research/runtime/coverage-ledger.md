@@ -41124,3 +41124,24 @@ in the fixed creature pool. [Installed sequence verification](encounter-queued-a
 The combined tree with the Cornelius-triggered Greenhenge viewer reproduced
 the installed scene suite, both viewer saves, and all three sequence frames.
 [Combined-tree verification](encounter-queued-attack-combined-20261212.json).
+
+## Ground Move redirect clears a queued Crocodile Attack
+
+The tick-12 Plains save contains Crocodile (slot 0, generation 1)
+moving toward (1, 4, 3) with an Attack queued against slot 1,
+generation 1. A background click at (0, 431) leaves the snapshot
+byte-for-byte intact. The ground click at (312, 108) admits a Move to
+(2, 4, 3). In the prior viewer, that valid click changed the destination
+and retained the queued Attack. The accepted replacement now commits
+with the native queue clear in the same paused transaction.
+
+The mover begins the redirected course at the next segment boundary,
+tick 17. It reaches the new stand at tick 106. The queue stays empty and
+the ordered Attack behavior stays clear through tick 108, the first-hit
+tick of the earlier queued sequence. Live and cold SceneSession runs
+match checkpoint bytes and Apple M1 pixels at the redirect, arrival
+and tick 108. Headless resume matches the arrival checkpoint.
+
+`NR.native-encounter-move-redirect` covers this single redirect in the
+installed, fixed-pool Plains encounter.
+[Installed redirect verification](encounter-move-redirect-20261212.json).

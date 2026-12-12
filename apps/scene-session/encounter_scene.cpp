@@ -149,14 +149,17 @@ std::optional<game::Point> EncounterScene::requestMove(SceneIdentity identity,
       !geometry.legal(actor, cell) || !geometry.ground(actor, cell))
     return {};
   const game::Point destination{cell.x, cell.y, cell.z};
+  const game::Handle handle{identity.slot, identity.generation};
   auto candidate = simulation_;
-  candidate.command({{identity.slot, identity.generation},
-                     game::CreatureOrderKind::move, destination, {}});
+  candidate.command({handle, game::CreatureOrderKind::move, destination, {}});
   const auto accepted = command_session::decode(candidate.world().state().systems);
   const auto &mover = accepted.world.creatures.at(identity.slot);
   if (!(mover.destination == cell) ||
       (mover.ai.pending != 2 && (mover.ai.behavior != 2 || !mover.routePhase)))
     return {};
+  // Commit the admitted Move and the cleared queue together.
+  if (!accepted.execution.at(identity.slot).orders.empty())
+    candidate.command({handle, game::CreatureOrderKind::clear, {}, {}});
   simulation_ = std::move(candidate);
   return destination;
 }

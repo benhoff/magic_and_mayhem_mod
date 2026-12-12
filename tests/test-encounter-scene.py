@@ -90,6 +90,27 @@ def check_queued_attack(build, install, initial, root):
     return sequence
 
 
+def check_move_redirect(build, install, mid_move, root):
+    live, cold = root / "redirect-live", root / "redirect-cold"
+    live.mkdir()
+    cold.mkdir()
+    test = build / "encounter-scene-test"
+    redirect = json.loads(run(test, "--move-redirect", install, mid_move, live))
+    replay = json.loads(run(test, "--resume-move-redirect", install, live / "redirected.mnw", cold))
+    require(redirect == replay, "Cold resume changed the new stand or arrival timing")
+    hashes = {f"{stage}.{ext}": sha(live / f"{stage}.{ext}")
+              for stage in ("redirected", "arrived", "later") for ext in ("mnw", "png")}
+    require(all(sha(cold / name) == digest for name, digest in hashes.items()),
+            "Cold resume changed the redirect checkpoints or rendered frames")
+    headless = root / "redirect-headless-arrived.mnw"
+    elapsed = redirect["arrival_tick"] - redirect["redirect_tick"]
+    run(build / "encounter/native-encounter", "resume", live / "redirected.mnw", str(elapsed), headless)
+    require(sha(headless) == hashes["arrived.mnw"], "Headless resume reached a different stand state")
+    redirect["sha256"] = hashes
+    redirect["cold_resume_identical"] = True
+    return redirect
+
+
 def check_attack_cleanup(build, install, checkpoint, root):
     live, cold = root / "cleanup-live", root / "cleanup-cold"
     live.mkdir()
@@ -231,6 +252,7 @@ def main():
         queued_attack = check_queued_attack(build, install, checkpoints[0], root)
         require(queued_attack["arrival_tick"] == move["arrived_tick"],
                 "Queueing the Attack changed when the first Move reached its stand")
+        redirect = check_move_redirect(build, install, root / "queued-attack-live/mid-move.mnw", root)
         print(json.dumps({
             "success": True,
             "controls": controls,
@@ -243,7 +265,8 @@ def main():
             "attack_cleanup": cleanup,
             "overlap": overlap,
             "overlap_attack": overlap_attack,
-            "queued_attack": queued_attack
+            "queued_attack": queued_attack,
+            "move_redirect": redirect
         }, indent=2))
 
 

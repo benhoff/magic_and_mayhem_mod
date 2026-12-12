@@ -1074,6 +1074,12 @@ route and the native queue. In the seed-17 test, the Move reaches
 Crocodile (slot 1, generation 1). Reopening the mid-route save
 reproduces the same handoff and first hit.
 
+A new accepted ground Move replaces the current destination and clears the
+selected Crocodile's queued Attack. The redirect takes effect at the native
+movement boundary. A refused click preserves the active route and queue.
+The installed check redirects the tick-12 save to (2, 4, 3) and compares
+the live and cold-resumed arrival.
+
 ## Native Greenhenge campaign checkpoint
 
 The viewer opens Greenhenge with Cornelius outside the event 8 area. Use
