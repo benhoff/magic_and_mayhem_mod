@@ -1,11 +1,13 @@
 #include "encounter_scene.hpp"
 #include "../native-encounter/encounter.hpp"
+#include "../command-session/native_geometry.hpp"
 #include "../../reconstruction/rendering/terrain_camera.hpp"
 #include <stdexcept>
 
 namespace mnm::scene {
 namespace {
 const assets::ResourceId body{assets::ResourceKind::creature, "crocodile"};
+constexpr reconstruction::TerrainViewport viewport{0, 0, 768, 432};
 
 game::CreatureRuleSession restore(game::State saved,
                                   const encounter::Profile &profile) {
@@ -34,11 +36,14 @@ EncounterScene::EncounterScene(const std::filesystem::path &install,
         if (saved.campaign != installed)
           throw std::invalid_argument(
               "Checkpoint does not match the installed 12x12 Plains encounter profile");
-        const auto profile = encounter::decodeInputs(std::move(installed));
+        auto profile = encounter::decodeInputs(std::move(installed));
         bindings_ = nativeSceneBindings(profile.native, {body},
                                         profile.initial.native.profileStamp);
         bindings_.crocodileViewZero = true;
-        return restore(std::move(saved), profile);
+        auto session = restore(std::move(saved), profile);
+        profile_ = std::make_shared<const command_session::NativeCreatureProfile>(
+            std::move(profile.native));
+        return session;
       }()) {
   SceneManifest manifest;
   manifest.terrain = {assets::ResourceKind::terrain, "celtic/plains"};
@@ -50,7 +55,7 @@ EncounterScene::EncounterScene(const std::filesystem::path &install,
        {assets::ResourceImageFormat::sprite, "Creatures/Crocodile.spr",
         "Creatures/crocodile.ani", {}, {}}}};
   manifest.terrainAnimation = "Realms/Celtic/Plains/terrain.ani";
-  manifest.viewport = {0, 0, 768, 432};
+  manifest.viewport = viewport;
   manifest.autoFocus = false;
   manifest.lightPlayer = -1;
   manifest.admission.forceVisible = true;
@@ -117,6 +122,43 @@ bool EncounterScene::selectable(SceneIdentity identity) const {
   const auto c = command_session::decode(world().state().systems);
   const auto &actor = c.world.creatures.at(identity.slot).ai;
   return actor.active && actor.health > 0;
+}
+
+std::optional<game::Point> EncounterScene::requestMove(SceneIdentity identity,
+                                                        int x, int y) {
+  if (!selectable(identity) || x < viewport.left || x >= viewport.right ||
+      y < viewport.top || y >= viewport.bottom)
+    return {};
+  auto state = command_session::decode(world().state().systems);
+  if (state.native.tick != tick_)
+    return {};
+  const auto pick = scene_->pickGround(frame_, x, y).ground;
+  if (!pick)
+    return {};
+  const auto d = state.world.dimensions;
+  command_session::model::Cell cell{int(pick->column), int(pick->row),
+                                    int(pick->layer)};
+  const auto &actor = state.world.creatures.at(identity.slot);
+  const auto index = (std::size_t(cell.z) * d.y + cell.y) * d.x + cell.x;
+  // A full-height terrain tile supports a stand in the cell immediately above
+  // it. Other ground hits retain their picked layer.
+  if (profile_->terrain.at(state.native.cells.at(index).kind).classification_94 == 16)
+    ++cell.z;
+  command_session::NativeCreatureGeometry geometry(state, *profile_);
+  if (cell.z >= d.z || cell == actor.ai.position ||
+      !geometry.legal(actor, cell) || !geometry.ground(actor, cell))
+    return {};
+  const game::Point destination{cell.x, cell.y, cell.z};
+  auto candidate = simulation_;
+  candidate.command({{identity.slot, identity.generation},
+                     game::CreatureOrderKind::move, destination, {}});
+  const auto accepted = command_session::decode(candidate.world().state().systems);
+  const auto &mover = accepted.world.creatures.at(identity.slot);
+  if (!(mover.destination == cell) ||
+      (mover.ai.pending != 2 && (mover.ai.behavior != 2 || !mover.routePhase)))
+    return {};
+  simulation_ = std::move(candidate);
+  return destination;
 }
 
 std::optional<SceneIdentity> EncounterScene::pickActor(int x, int y) const {

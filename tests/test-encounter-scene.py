@@ -64,13 +64,34 @@ def main():
                 "Cold resume changed world bytes, actor draws or frame pixels")
         require(hashes[0] != hashes[24] and frames[0]["actors"] != frames[24]["actors"],
                 "Movement did not change draws and pixels")
+        pending_move = root / "pending-move.mnw"
+        arrived_move = root / "arrived-move.mnw"
+        move = json.loads(run(build / "encounter-scene-test", "--move", install,
+                              checkpoints[0], pending_move, arrived_move))
+        require(move["pending_tick"] == 0 and move["destination"] == [1, 4, 3],
+                "Wrong saved Move request")
+        cold_move = root / "cold-move.mnw"
+        run(encounter, "resume", pending_move, str(move["arrived_tick"]), cold_move)
+        move["arrived_checkpoint_sha256"] = sha(arrived_move)
+        require(sha(cold_move) == move["arrived_checkpoint_sha256"],
+                "Cold resume of pending Move changed committed state")
+        move_image = root / "move.png"
+        cold_move_image = root / "cold-move.png"
+        live_draws = json.loads(run(scene, "--encounter", install, arrived_move, move_image))
+        cold_draws = json.loads(run(scene, "--encounter", install, cold_move, cold_move_image))
+        move["arrived_frame_sha256"] = sha(move_image)
+        require(sha(cold_move_image) == move["arrived_frame_sha256"] and live_draws == cold_draws,
+                "Cold resume of pending Move changed scene pixels or placements")
+        move["pending_checkpoint_sha256"] = sha(pending_move)
+        move["cold_resume_identical"] = True
         print(json.dumps({
             "success": True,
             "controls": controls,
             "frames": frames,
             "frame_sha256": hashes,
             "checkpoint_sha256": {tick: sha(path) for tick, path in checkpoints.items()},
-            "cold_resume_identical": True
+            "cold_resume_identical": True,
+            "move": move
         }, indent=2))
 
 

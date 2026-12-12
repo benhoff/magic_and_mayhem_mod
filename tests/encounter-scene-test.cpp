@@ -2,6 +2,9 @@
 #include "../apps/command-session/runtime.hpp"
 #include "../renderer/sprites/sprite.hpp"
 #include <QGuiApplication>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <algorithm>
 #include <iostream>
 #include <limits>
@@ -110,10 +113,80 @@ FrameResult inspect(EncounterScene &encounter) {
           "Outside or background pixel selected an actor");
   return result;
 }
+constexpr int moveX = 284, moveY = 96;
+
+int checkMove(const char *install, const char *checkpoint, const char *pendingPath,
+              const char *arrivedPath) {
+  auto encounter = EncounterScene::open(install, checkpoint);
+  const auto initial = inspect(encounter);
+  require(encounter.tick() == 0 && initial.picks.size() == 2,
+          "Move test requires the initial two-Crocodile frame");
+  const SceneIdentity id{game::Family::creature, 0, 1};
+  const auto &[actorX, actorY] = initial.picks.at(id);
+  const auto selected = encounter.pickActor(actorX, actorY);
+  require(selected == id, "Visible Crocodile did not select its World handle");
+
+  const auto beforeState = encounter.world().state();
+  const auto before = command_session::decode(beforeState.systems);
+  require(!encounter.requestMove(id, 0, initial.pixels.height - 1) &&
+              !encounter.requestMove({game::Family::creature, 0, 2}, moveX, moveY) &&
+              game::encodeSnapshot(encounter.world().state()) == game::encodeSnapshot(beforeState),
+          "Background or stale selection admitted a Move");
+  const auto ground = encounter.scene().pickGround(encounter.frame(), moveX, moveY).ground;
+  require(ground && ground->column == 1 && ground->row == 4 && ground->layer == 3,
+          "The ground pixel no longer picks its fixture tile");
+  const game::Point destination{1, 4, 3};
+  require(encounter.requestMove(*selected, moveX, moveY) == destination,
+          "Ground click did not admit the expected native Move");
+
+  const auto &pendingState = encounter.world().state();
+  const auto pending = command_session::decode(pendingState.systems);
+  const auto &mover = pending.world.creatures.at(id.slot);
+  const auto &peer = pending.world.creatures.at(1);
+  require(pendingState.tick == beforeState.tick && encounter.tick() == 0 &&
+              mover.finePosition == before.world.creatures[0].finePosition &&
+              encounter.read().pixels == initial.pixels.pixels,
+          "Issuing the Move advanced the paused scene");
+  require(mover.destination == command_session::model::Cell{1, 4, 3} &&
+              mover.ai.behavior == 2 && mover.routePhase &&
+              peer.destination == before.world.creatures[1].destination &&
+              peer.ai.behavior == before.world.creatures[1].ai.behavior &&
+              pending.execution[1].orders.empty(),
+          "A pending route was missing or the peer received the order");
+  require(encounter.save(pendingPath).durable, "Pending Move save was not durable");
+
+  encounter.step();
+  require(encounter.tick() == 1, "Step did not commit one native tick");
+  while (encounter.tick() < 64) {
+    const auto *entity = encounter.world().find({id.slot, id.generation});
+    require(entity, "Selected World handle disappeared during the Move");
+    if (game::Point{entity->x, entity->y, entity->z} == destination)
+      break;
+    encounter.step();
+  }
+  require(encounter.tick() < 64, "The Crocodile did not reach the picked stand");
+  const auto arrived = inspect(encounter);
+  const auto &[x, y, bitmap] = arrived.bodies.at(id);
+  const auto &[initialX, initialY, initialBitmap] = initial.bodies.at(id);
+  require(arrived.picks.count(id) && (x != initialX || y != initialY) &&
+              arrived.pixels.pixels != initial.pixels.pixels,
+          "The selected Crocodile's visible placement did not change");
+  require(encounter.save(arrivedPath).durable, "Arrival save was not durable");
+  std::cout << QJsonDocument(QJsonObject{
+      {"slot", int(id.slot)}, {"generation", int(id.generation)},
+      {"actor_pixel", QJsonArray{actorX, actorY}}, {"ground_pixel", QJsonArray{moveX, moveY}},
+      {"destination", QJsonArray{destination.x, destination.y, destination.z}},
+      {"pending_tick", int(pending.native.tick)}, {"arrived_tick", int(encounter.tick())},
+      {"renderer", QString::fromStdString(encounter.driver().renderer)}})
+      .toJson(QJsonDocument::Compact).constData() << '\n';
+  return 0;
+}
 } // namespace
 
 int main(int argc, char **argv) try {
   QGuiApplication app(argc, argv);
+  if (argc == 6 && std::string_view(argv[1]) == "--move")
+    return checkMove(argv[2], argv[3], argv[4], argv[5]);
   if (argc != 5)
     throw std::invalid_argument(
         "encounter-scene-test INSTALL INITIAL_CHECKPOINT MOVED_CHECKPOINT SAVE_PATH");
@@ -198,8 +271,10 @@ int main(int argc, char **argv) try {
     const auto next = inspect(successor);
     auto newId = id;
     ++newId.generation;
+    const auto beforeMove = game::encodeSnapshot(successor.world().state());
     require(!successor.selectable(id) && successor.selectable(newId) &&
-                next.picks.count(newId),
+                next.picks.count(newId) && !successor.requestMove(id, moveX, moveY) &&
+                game::encodeSnapshot(successor.world().state()) == beforeMove,
             "A recycled slot accepted a selection from its prior generation");
   }
 
@@ -214,6 +289,10 @@ int main(int argc, char **argv) try {
         require(!(encounter.scene().pickActor(plan, point[0], point[1]) == id) ||
                     !encounter.pickActor(point[0], point[1]),
                 "An opaque dying actor remained selectable");
+        const auto beforeMove = game::encodeSnapshot(encounter.world().state());
+        require(!encounter.requestMove(id, moveX, moveY) &&
+                    game::encodeSnapshot(encounter.world().state()) == beforeMove,
+                "A dying Crocodile accepted a Move");
         death = encounter.tick();
       }
     }

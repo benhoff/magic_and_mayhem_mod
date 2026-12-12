@@ -217041,7 +217041,8 @@
         "research/runtime/coverage-ledger.md"
       ],
       "evidence": [
-        "SCENE.installed-crocodile-encounter-20261211"
+        "SCENE.installed-crocodile-encounter-20261211",
+        "SCENE.installed-crocodile-ground-move-20261211"
       ],
       "id": "NR.native-encounter-scene",
       "implementation": [
@@ -217089,6 +217090,50 @@
         "reconstruction/animation/placement.cpp",
         "renderer/scenes/scene_renderer.cpp"
       ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "apps/scene-session/README.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "evidence": [
+        "SCENE.installed-crocodile-ground-move-20261211"
+      ],
+      "id": "NR.native-encounter-ground-move",
+      "implementation": [
+        "apps/scene-session/encounter_scene.cpp",
+        "apps/scene-session/encounter_scene.hpp",
+        "apps/scene-session/encounter_viewer.cpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "Original click, cursor, footprint destination and route equivalence remain unverified.",
+        "Other crops, views, species and order types remain outside this validation."
+      ],
+      "scope": "Paused right-click to native Move in the seed-17 Celtic Plains 12x12 view-zero Crocodile encounter. Resolve the picked terrain layer to a legal supported footprint, check the current World handle and health, retain the route request at the current tick, then advance through native Step and exact cold resume. One selected route, one stationary peer and refusal for background, dead and stale handles.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "native_rendering",
+      "tests": [
+        "tests/encounter-scene-test.cpp",
+        "tests/test-encounter-scene.py"
+      ],
+      "title": "Displayed native encounter ground click to a persistent Move",
+      "validation_dependencies": [
+        "apps/scene-session/session.cpp",
+        "apps/command-session/runtime.cpp",
+        "apps/command-session/native_geometry.cpp",
+        "game/simulation/creature_rules_session.cpp",
+        "reconstruction/rendering/ground_picking.cpp",
+        "reconstruction/creature-ai/execution.cpp"
+      ]
     }
   ],
   "builds": [
@@ -217100,14 +217145,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-ef6141618a1ba9f35c0bb7075fd3271777050358801c74d0f85a1eff41339833.json",
-    "sha256": "ef6141618a1ba9f35c0bb7075fd3271777050358801c74d0f85a1eff41339833"
+    "path": "research/runtime/coverage/evidence-dependencies-0e933581c5810186cebe77deb93847f490b3d5ec31b46b12e09fb30481d50c69.json",
+    "sha256": "0e933581c5810186cebe77deb93847f490b3d5ec31b46b12e09fb30481d50c69"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-9a0abb9e10664799dd641dde4e076555d324ee73a634d8271863fac0a3fab074.json",
-    "sha256": "9a0abb9e10664799dd641dde4e076555d324ee73a634d8271863fac0a3fab074"
+    "path": "research/runtime/coverage/source-index-9c6fe40cd5af984fef937fef19d15bdd6874a380f0d711309219933dfd7cda56.json",
+    "sha256": "9c6fe40cd5af984fef937fef19d15bdd6874a380f0d711309219933dfd7cda56"
   },
   "dispatch_tables": [
     {
@@ -517428,6 +517473,37 @@
           ]
         }
       ]
+    },
+    {
+      "id": "SCENE.installed-crocodile-ground-move-20261211",
+      "kind": "native_integration",
+      "scope": "Paused right-click to native Move in the seed-17 Celtic Plains 12x12 view-zero Crocodile encounter. Resolve the picked terrain layer to a legal supported footprint, check the current World handle and health, retain the route request at the current tick, then advance through native Step and exact cold resume. One selected route, one stationary peer and refusal for background, dead and stale handles.",
+      "record": "research/runtime/encounter-ground-move-20261211.json",
+      "sha256": "ab75565303900bbcc84f0f9b339fa1a385078775a2b6b3132f6e38ec4918e78d",
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/scene/move/cold_resume_identical"
+        },
+        {
+          "equals": 0,
+          "pointer": "/scene/move/pending_tick"
+        },
+        {
+          "equals": 39,
+          "pointer": "/scene/move/arrived_tick"
+        },
+        {
+          "equals": false,
+          "pointer": "/original_game_executed"
+        }
+      ],
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims"
     }
   ],
   "evidence_applicability": [
@@ -552147,7 +552223,8 @@
         "NR.native-encounter-scene"
       ],
       "evidence": [
-        "SCENE.installed-crocodile-encounter-20261211"
+        "SCENE.installed-crocodile-encounter-20261211",
+        "SCENE.installed-crocodile-ground-move-20261211"
       ],
       "id": "SCENE.native-encounter-plains-seed17",
       "level": "headless",
@@ -552186,6 +552263,21 @@
       "tests": [
         "tests/owner-campaign-interaction-replay.cpp",
         "tools/test-kind5-campaign-replay.py"
+      ]
+    },
+    {
+      "id": "SCENE.native-encounter-plains-move-seed17",
+      "scope": "Paused right-click to native Move in the seed-17 Celtic Plains 12x12 view-zero Crocodile encounter. Resolve the picked terrain layer to a legal supported footprint, check the current World handle and health, retain the route request at the current tick, then advance through native Step and exact cold resume. One selected route, one stationary peer and refusal for background, dead and stale handles.",
+      "level": "headless",
+      "behaviors": [
+        "NR.native-encounter-ground-move"
+      ],
+      "tests": [
+        "tests/encounter-scene-test.cpp",
+        "tests/test-encounter-scene.py"
+      ],
+      "evidence": [
+        "SCENE.installed-crocodile-ground-move-20261211"
       ]
     }
   ],
