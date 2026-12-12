@@ -16,6 +16,12 @@ game::CreatureRuleSession restore(game::State saved,
   return {std::move(world), encounter::runtime(profile)};
 }
 
+bool canQueueBehindMove(const command_session::Continuation &state, unsigned slot) {
+  const auto &actor = state.world.creatures.at(slot);
+  return actor.ai.behavior == 2 && (actor.ai.motion || actor.routePhase) &&
+         state.execution.at(slot).orders.empty();
+}
+
 assets::AssetStore assetStore(const std::filesystem::path &root) {
   auto result = assets::AssetStore::create(root);
   if (const auto *error = std::get_if<assets::Error>(&result))
@@ -126,6 +132,11 @@ bool EncounterScene::selectable(SceneIdentity identity) const {
 
 std::optional<game::Point> EncounterScene::requestMove(SceneIdentity identity,
                                                         int x, int y) {
+  return orderMove(identity, x, y, false);
+}
+
+std::optional<game::Point> EncounterScene::orderMove(SceneIdentity identity,
+                                                      int x, int y, bool queued) {
   if (!selectable(identity) || x < viewport.left || x >= viewport.right ||
       y < viewport.top || y >= viewport.bottom)
     return {};
@@ -139,6 +150,9 @@ std::optional<game::Point> EncounterScene::requestMove(SceneIdentity identity,
   command_session::model::Cell cell{int(pick->column), int(pick->row),
                                     int(pick->layer)};
   const auto &actor = state.world.creatures.at(identity.slot);
+  if (queued && (!canQueueBehindMove(state, identity.slot) ||
+                 (actor.ai.pending != 0 && actor.ai.pending != 2)))
+    return {};
   const auto index = (std::size_t(cell.z) * d.y + cell.y) * d.x + cell.x;
   // A full-height terrain tile supports a stand in the cell immediately above
   // it. Other ground hits retain their picked layer.
@@ -146,20 +160,32 @@ std::optional<game::Point> EncounterScene::requestMove(SceneIdentity identity,
     ++cell.z;
   command_session::NativeCreatureGeometry geometry(state, *profile_);
   if (cell.z >= d.z || cell == actor.ai.position ||
+      (queued && cell == actor.destination) ||
       !geometry.legal(actor, cell) || !geometry.ground(actor, cell))
     return {};
   const game::Point destination{cell.x, cell.y, cell.z};
   const game::Handle handle{identity.slot, identity.generation};
   auto candidate = simulation_;
-  candidate.command({handle, game::CreatureOrderKind::move, destination, {}});
+  candidate.command({handle, game::CreatureOrderKind::move, destination, {}, queued});
   const auto accepted = command_session::decode(candidate.world().state().systems);
   const auto &mover = accepted.world.creatures.at(identity.slot);
-  if (!(mover.destination == cell) ||
-      (mover.ai.pending != 2 && (mover.ai.behavior != 2 || !mover.routePhase)))
-    return {};
-  // Commit the admitted Move and the cleared queue together.
-  if (!accepted.execution.at(identity.slot).orders.empty())
-    candidate.command({handle, game::CreatureOrderKind::clear, {}, {}});
+  const auto &execution = accepted.execution.at(identity.slot);
+  if (queued) {
+    const auto &orders = execution.orders;
+    if (mover.ai.behavior != 2 || !(mover.destination == actor.destination) ||
+        orders.size() != 2 || orders.front().kind != 2 ||
+        !(orders.front().destination == actor.destination) ||
+        execution.orderCursor != orders.front().serial ||
+        orders.back().kind != 2 || !(orders.back().destination == cell))
+      return {};
+  } else {
+    if (!(mover.destination == cell) ||
+        (mover.ai.pending != 2 && (mover.ai.behavior != 2 || !mover.routePhase)))
+      return {};
+    // Commit the admitted Move and the cleared queue together.
+    if (!execution.orders.empty())
+      candidate.command({handle, game::CreatureOrderKind::clear, {}, {}});
+  }
   simulation_ = std::move(candidate);
   return destination;
 }
@@ -184,8 +210,7 @@ bool EncounterScene::orderAttack(SceneIdentity attacker, SceneIdentity target,
   const auto &b = state.world.creatures.at(target.slot).ai;
   if (state.native.tick != tick_ || state.world.relation.at(a.owner).at(b.owner))
     return false;
-  if (queued && (a.behavior != 2 || (!a.motion && !from.routePhase) ||
-                 !state.execution.at(attacker.slot).orders.empty()))
+  if (queued && !canQueueBehindMove(state, attacker.slot))
     return false;
 
   const game::Handle handle{attacker.slot, attacker.generation};
@@ -213,13 +238,13 @@ bool EncounterScene::orderAttack(SceneIdentity attacker, SceneIdentity target,
 }
 
 std::optional<EncounterOrderTarget>
-EncounterScene::requestOrder(SceneIdentity actor, int x, int y) {
+EncounterScene::requestOrder(SceneIdentity actor, int x, int y, bool queued) {
   if (const auto target = scene_->pickActor(frame_, x, y)) {
-    if (requestAttack(actor, *target))
+    if (orderAttack(actor, *target, queued))
       return *target;
     return {};
   }
-  if (const auto destination = requestMove(actor, x, y))
+  if (const auto destination = orderMove(actor, x, y, queued))
     return *destination;
   return {};
 }

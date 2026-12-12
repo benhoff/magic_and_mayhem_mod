@@ -41431,3 +41431,25 @@ and pointer-verified Qt clicks and Saves reproduce the test checkpoints.
 This covers the fixed two-Crocodile fixture and the installed asset inputs
 under `NR.native-encounter-attack-redirect`. Original input replacement,
 queue markers and original pixel equivalence remain open.
+
+## Queued ground Move after a Crocodile Move
+
+The installed view-zero seed-17 Celtic Plains encounter now accepts
+Shift-right-click on a supported ground stand while the selected Crocodile
+is already moving. The actor and ground picks use the displayed frame.
+Admission commits the existing native queue with one active Move record
+and one queued Move record. Background, self-click, the active destination
+and a third order refuse without mutating the committed route or queue.
+
+From the Move-only checkpoint at tick 12, queue (2, 4, 3) behind (1, 4, 3).
+The first arrival and queue handoff occur at tick 39, the same arrival
+tick as the Move-only control. The active record advances to the second
+Move without another click. Its arrival at tick 55 consumes the record
+and leaves an empty queue and cursor. Live and fresh-process SceneSession
+checkpoints and PNGs are identical at queueing and both arrivals.
+Headless native resume matches both arrival states, and the pointer-verified
+Qt viewer Saves match the same checkpoints.
+
+The scope of `NR.native-encounter-queued-move` is the fixed two-Crocodile
+fixture and the installed 12×12 Plains crop. Original input and marker
+effects, interrupted routes and longer queues remain open.
