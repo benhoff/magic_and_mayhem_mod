@@ -1122,6 +1122,12 @@ Right-clicking the selected Crocodile preserves the route and queue. From
 the seed-17 tick-12 save, the replacement Attack takes over at tick 17 and
 first hits at tick 74. Reopening the paused save reproduces both transitions.
 
+Shift-right-click a supported ground stand to queue one Move behind the
+active Move. In the seed-17 encounter, queue (2, 4, 3) during the first
+Move to (1, 4, 3). The first Move arrives and hands off at tick 39,
+and the second arrives and drains the queue at tick 55. A tick-12 Save
+resumes both legs. A refused click leaves the current order and queue intact.
+
 ## Native Greenhenge campaign checkpoint
 
 The viewer opens Greenhenge with Cornelius outside the event 8 area. Use

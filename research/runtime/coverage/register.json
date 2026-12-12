@@ -217063,7 +217063,9 @@
         "SCENE.installed-crocodile-move-redirect-20261212",
         "SCENE.installed-crocodile-move-redirect-combined-20261212",
         "SCENE.installed-crocodile-attack-redirect-20261212",
-        "SCENE.installed-crocodile-attack-redirect-combined-20261212"
+        "SCENE.installed-crocodile-attack-redirect-combined-20261212",
+        "SCENE.installed-crocodile-queued-move-20261212",
+        "SCENE.installed-crocodile-queued-move-combined-20261212"
       ],
       "id": "NR.native-encounter-scene",
       "implementation": [
@@ -217320,7 +217322,9 @@
         "SCENE.installed-crocodile-move-redirect-20261212",
         "SCENE.installed-crocodile-move-redirect-combined-20261212",
         "SCENE.installed-crocodile-attack-redirect-20261212",
-        "SCENE.installed-crocodile-attack-redirect-combined-20261212"
+        "SCENE.installed-crocodile-attack-redirect-combined-20261212",
+        "SCENE.installed-crocodile-queued-move-20261212",
+        "SCENE.installed-crocodile-queued-move-combined-20261212"
       ],
       "id": "NR.native-encounter-ground-move",
       "implementation": [
@@ -217374,7 +217378,9 @@
         "SCENE.installed-crocodile-move-redirect-20261212",
         "SCENE.installed-crocodile-move-redirect-combined-20261212",
         "SCENE.installed-crocodile-attack-redirect-20261212",
-        "SCENE.installed-crocodile-attack-redirect-combined-20261212"
+        "SCENE.installed-crocodile-attack-redirect-combined-20261212",
+        "SCENE.installed-crocodile-queued-move-20261212",
+        "SCENE.installed-crocodile-queued-move-combined-20261212"
       ],
       "id": "NR.native-encounter-target-attack",
       "implementation": [
@@ -217426,7 +217432,9 @@
         "SCENE.installed-crocodile-move-redirect-20261212",
         "SCENE.installed-crocodile-move-redirect-combined-20261212",
         "SCENE.installed-crocodile-attack-redirect-20261212",
-        "SCENE.installed-crocodile-attack-redirect-combined-20261212"
+        "SCENE.installed-crocodile-attack-redirect-combined-20261212",
+        "SCENE.installed-crocodile-queued-move-20261212",
+        "SCENE.installed-crocodile-queued-move-combined-20261212"
       ],
       "id": "NR.native-encounter-attack-cleanup",
       "implementation": [
@@ -217476,7 +217484,9 @@
         "SCENE.installed-crocodile-move-redirect-20261212",
         "SCENE.installed-crocodile-move-redirect-combined-20261212",
         "SCENE.installed-crocodile-attack-redirect-20261212",
-        "SCENE.installed-crocodile-attack-redirect-combined-20261212"
+        "SCENE.installed-crocodile-attack-redirect-combined-20261212",
+        "SCENE.installed-crocodile-queued-move-20261212",
+        "SCENE.installed-crocodile-queued-move-combined-20261212"
       ],
       "id": "NR.native-encounter-overlap-picking",
       "implementation": [
@@ -217524,7 +217534,9 @@
         "SCENE.installed-crocodile-move-redirect-20261212",
         "SCENE.installed-crocodile-move-redirect-combined-20261212",
         "SCENE.installed-crocodile-attack-redirect-20261212",
-        "SCENE.installed-crocodile-attack-redirect-combined-20261212"
+        "SCENE.installed-crocodile-attack-redirect-combined-20261212",
+        "SCENE.installed-crocodile-queued-move-20261212",
+        "SCENE.installed-crocodile-queued-move-combined-20261212"
       ],
       "id": "NR.native-encounter-overlap-attack",
       "implementation": [
@@ -217641,7 +217653,9 @@
         "SCENE.installed-crocodile-move-redirect-20261212",
         "SCENE.installed-crocodile-move-redirect-combined-20261212",
         "SCENE.installed-crocodile-attack-redirect-20261212",
-        "SCENE.installed-crocodile-attack-redirect-combined-20261212"
+        "SCENE.installed-crocodile-attack-redirect-combined-20261212",
+        "SCENE.installed-crocodile-queued-move-20261212",
+        "SCENE.installed-crocodile-queued-move-combined-20261212"
       ],
       "id": "NR.native-encounter-queued-attack",
       "implementation": [
@@ -218167,7 +218181,9 @@
         "SCENE.installed-crocodile-move-redirect-20261212",
         "SCENE.installed-crocodile-move-redirect-combined-20261212",
         "SCENE.installed-crocodile-attack-redirect-20261212",
-        "SCENE.installed-crocodile-attack-redirect-combined-20261212"
+        "SCENE.installed-crocodile-attack-redirect-combined-20261212",
+        "SCENE.installed-crocodile-queued-move-20261212",
+        "SCENE.installed-crocodile-queued-move-combined-20261212"
       ],
       "id": "NR.native-encounter-move-redirect",
       "implementation": [
@@ -218351,7 +218367,9 @@
       ],
       "evidence": [
         "SCENE.installed-crocodile-attack-redirect-20261212",
-        "SCENE.installed-crocodile-attack-redirect-combined-20261212"
+        "SCENE.installed-crocodile-attack-redirect-combined-20261212",
+        "SCENE.installed-crocodile-queued-move-20261212",
+        "SCENE.installed-crocodile-queued-move-combined-20261212"
       ],
       "id": "NR.native-encounter-attack-redirect",
       "implementation": [
@@ -218461,6 +218479,57 @@
         "Section selection and boundary registration remain open.",
         "Startup finalization and viewer adoption remain open."
       ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "apps/scene-session/README.md",
+        "research/runtime/coverage-ledger.md",
+        "research/runtime/creature-execution.md"
+      ],
+      "evidence": [
+        "SCENE.installed-crocodile-queued-move-20261212",
+        "SCENE.installed-crocodile-queued-move-combined-20261212"
+      ],
+      "id": "NR.native-encounter-queued-move",
+      "implementation": [
+        "apps/scene-session/encounter_scene.cpp",
+        "apps/scene-session/encounter_scene.hpp",
+        "apps/scene-session/encounter_viewer.cpp",
+        "apps/native-encounter/combat.cpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "Original input and marker effects and original pixel equivalence remain open.",
+        "The fixture covers one queued Move after one active Move. Interrupted paths and additional queued commands are outside this proof."
+      ],
+      "scope": "From the seed-17 view-zero Celtic Plains tick-12 checkpoint, Shift-right-click a supported ground stand behind the Crocodile\u2019s active Move. Match the first arrival to the Move-only run, deliver the queued Move once, and drain the queue at the second stand. Compare live and cold SceneSession saves and pixels, headless arrivals and the Qt viewer Saves.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "native_rendering",
+      "tests": [
+        "tests/encounter-scene-test.cpp",
+        "tests/test-encounter-scene.py"
+      ],
+      "title": "Single queued Crocodile Move after a viewer ground Move",
+      "validation_dependencies": [
+        "apps/command-session/codec.cpp",
+        "apps/command-session/runtime.cpp",
+        "apps/command-session/native_providers.cpp",
+        "apps/scene-session/session.cpp",
+        "game/simulation/creature_rules_session.cpp",
+        "reconstruction/creature-ai/execution.cpp",
+        "reconstruction/creature-ai/orders.cpp",
+        "reconstruction/creature-ai/transfer_commands_owned.cpp",
+        "apps/command-session/native_geometry.cpp",
+        "reconstruction/creature-ai/movement_behavior.cpp"
+      ]
     }
   ],
   "builds": [
@@ -218472,14 +218541,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-e9c4eccdac3a87323aa5d56c96aed3af6d179f7aa4ae662e6087a67e4def1ff9.json",
-    "sha256": "e9c4eccdac3a87323aa5d56c96aed3af6d179f7aa4ae662e6087a67e4def1ff9"
+    "path": "research/runtime/coverage/evidence-dependencies-db161ed3529f72d4d0d791a21969f618901479902b30e7a9414650076d036e9e.json",
+    "sha256": "db161ed3529f72d4d0d791a21969f618901479902b30e7a9414650076d036e9e"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-4034c4c3f0856c37cc8ceafdcd1410dfbb25cc33e3c290ab19bddc0772299fd3.json",
-    "sha256": "4034c4c3f0856c37cc8ceafdcd1410dfbb25cc33e3c290ab19bddc0772299fd3"
+    "path": "research/runtime/coverage/source-index-8a915341b1e40740257c4f1552aaf597db6384a63a174b656542560cddef21ec.json",
+    "sha256": "8a915341b1e40740257c4f1552aaf597db6384a63a174b656542560cddef21ec"
   },
   "dispatch_tables": [
     {
@@ -520581,6 +520650,128 @@
           "equals": "b2f8b329d7456ce3069d5399948dfb45fb8449d8050a7b6207a15d1f92ecff7a"
         }
       ]
+    },
+    {
+      "id": "SCENE.installed-crocodile-queued-move-20261212",
+      "kind": "native_integration",
+      "scope": "From the seed-17 view-zero Celtic Plains tick-12 checkpoint, Shift-right-click a supported ground stand behind the Crocodile\u2019s active Move. Match the first arrival to the Move-only run, deliver the queued Move once, and drain the queue at the second stand. Compare live and cold SceneSession saves and pixels, headless arrivals and the Qt viewer Saves.",
+      "record": "research/runtime/encounter-queued-move-20261212.json",
+      "sha256": "9cea7ffda37419adb22590597572556e1764aac90c9d8b3cd41f5d5df209f485",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/scene/queued_move/cold_resume_identical",
+          "equals": true
+        },
+        {
+          "pointer": "/scene/queued_move/queue_tick",
+          "equals": 12
+        },
+        {
+          "pointer": "/scene/queued_move/first_arrival_tick",
+          "equals": 39
+        },
+        {
+          "pointer": "/scene/queued_move/handoff_tick",
+          "equals": 39
+        },
+        {
+          "pointer": "/scene/queued_move/second_arrival_tick",
+          "equals": 55
+        },
+        {
+          "pointer": "/scene/queued_move/first_stand",
+          "equals": [
+            1,
+            4,
+            3
+          ]
+        },
+        {
+          "pointer": "/scene/queued_move/second_stand",
+          "equals": [
+            2,
+            4,
+            3
+          ]
+        },
+        {
+          "pointer": "/widget/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": false
+        }
+      ],
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims"
+    },
+    {
+      "id": "SCENE.installed-crocodile-queued-move-combined-20261212",
+      "kind": "native_integration",
+      "scope": "From the seed-17 view-zero Celtic Plains tick-12 checkpoint, Shift-right-click a supported ground stand behind the Crocodile\u2019s active Move. Match the first arrival to the Move-only run, deliver the queued Move once, and drain the queue at the second stand. Compare live and cold SceneSession saves and pixels, headless arrivals and the Qt viewer Saves.",
+      "record": "research/runtime/encounter-queued-move-combined-20261212.json",
+      "sha256": "8962a419aa0d40c7d36a963dc0fffb1487a3e161c5f68802bfca81642248b1f6",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/scene/queued_move/cold_resume_identical",
+          "equals": true
+        },
+        {
+          "pointer": "/scene/queued_move/queue_tick",
+          "equals": 12
+        },
+        {
+          "pointer": "/scene/queued_move/first_arrival_tick",
+          "equals": 39
+        },
+        {
+          "pointer": "/scene/queued_move/handoff_tick",
+          "equals": 39
+        },
+        {
+          "pointer": "/scene/queued_move/second_arrival_tick",
+          "equals": 55
+        },
+        {
+          "pointer": "/scene/queued_move/first_stand",
+          "equals": [
+            1,
+            4,
+            3
+          ]
+        },
+        {
+          "pointer": "/scene/queued_move/second_stand",
+          "equals": [
+            2,
+            4,
+            3
+          ]
+        },
+        {
+          "pointer": "/widget/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": false
+        },
+        {
+          "pointer": "/combined_results_match_feature",
+          "equals": true
+        }
+      ],
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims"
     }
   ],
   "evidence_applicability": [
@@ -555313,7 +555504,9 @@
         "SCENE.installed-crocodile-move-redirect-20261212",
         "SCENE.installed-crocodile-move-redirect-combined-20261212",
         "SCENE.installed-crocodile-attack-redirect-20261212",
-        "SCENE.installed-crocodile-attack-redirect-combined-20261212"
+        "SCENE.installed-crocodile-attack-redirect-combined-20261212",
+        "SCENE.installed-crocodile-queued-move-20261212",
+        "SCENE.installed-crocodile-queued-move-combined-20261212"
       ],
       "id": "SCENE.native-encounter-plains-seed17",
       "level": "headless",
@@ -555435,7 +555628,9 @@
         "SCENE.installed-crocodile-move-redirect-20261212",
         "SCENE.installed-crocodile-move-redirect-combined-20261212",
         "SCENE.installed-crocodile-attack-redirect-20261212",
-        "SCENE.installed-crocodile-attack-redirect-combined-20261212"
+        "SCENE.installed-crocodile-attack-redirect-combined-20261212",
+        "SCENE.installed-crocodile-queued-move-20261212",
+        "SCENE.installed-crocodile-queued-move-combined-20261212"
       ]
     },
     {
@@ -555460,7 +555655,9 @@
         "SCENE.installed-crocodile-move-redirect-20261212",
         "SCENE.installed-crocodile-move-redirect-combined-20261212",
         "SCENE.installed-crocodile-attack-redirect-20261212",
-        "SCENE.installed-crocodile-attack-redirect-combined-20261212"
+        "SCENE.installed-crocodile-attack-redirect-combined-20261212",
+        "SCENE.installed-crocodile-queued-move-20261212",
+        "SCENE.installed-crocodile-queued-move-combined-20261212"
       ]
     },
     {
@@ -555484,7 +555681,9 @@
         "SCENE.installed-crocodile-move-redirect-20261212",
         "SCENE.installed-crocodile-move-redirect-combined-20261212",
         "SCENE.installed-crocodile-attack-redirect-20261212",
-        "SCENE.installed-crocodile-attack-redirect-combined-20261212"
+        "SCENE.installed-crocodile-attack-redirect-combined-20261212",
+        "SCENE.installed-crocodile-queued-move-20261212",
+        "SCENE.installed-crocodile-queued-move-combined-20261212"
       ]
     },
     {
@@ -555506,7 +555705,9 @@
         "SCENE.installed-crocodile-move-redirect-20261212",
         "SCENE.installed-crocodile-move-redirect-combined-20261212",
         "SCENE.installed-crocodile-attack-redirect-20261212",
-        "SCENE.installed-crocodile-attack-redirect-combined-20261212"
+        "SCENE.installed-crocodile-attack-redirect-combined-20261212",
+        "SCENE.installed-crocodile-queued-move-20261212",
+        "SCENE.installed-crocodile-queued-move-combined-20261212"
       ]
     },
     {
@@ -555527,7 +555728,9 @@
         "SCENE.installed-crocodile-move-redirect-20261212",
         "SCENE.installed-crocodile-move-redirect-combined-20261212",
         "SCENE.installed-crocodile-attack-redirect-20261212",
-        "SCENE.installed-crocodile-attack-redirect-combined-20261212"
+        "SCENE.installed-crocodile-attack-redirect-combined-20261212",
+        "SCENE.installed-crocodile-queued-move-20261212",
+        "SCENE.installed-crocodile-queued-move-combined-20261212"
       ]
     },
     {
@@ -555567,7 +555770,9 @@
         "SCENE.installed-crocodile-move-redirect-20261212",
         "SCENE.installed-crocodile-move-redirect-combined-20261212",
         "SCENE.installed-crocodile-attack-redirect-20261212",
-        "SCENE.installed-crocodile-attack-redirect-combined-20261212"
+        "SCENE.installed-crocodile-attack-redirect-combined-20261212",
+        "SCENE.installed-crocodile-queued-move-20261212",
+        "SCENE.installed-crocodile-queued-move-combined-20261212"
       ]
     },
     {
@@ -555695,7 +555900,9 @@
         "SCENE.installed-crocodile-move-redirect-20261212",
         "SCENE.installed-crocodile-move-redirect-combined-20261212",
         "SCENE.installed-crocodile-attack-redirect-20261212",
-        "SCENE.installed-crocodile-attack-redirect-combined-20261212"
+        "SCENE.installed-crocodile-attack-redirect-combined-20261212",
+        "SCENE.installed-crocodile-queued-move-20261212",
+        "SCENE.installed-crocodile-queued-move-combined-20261212"
       ]
     },
     {
@@ -555740,7 +555947,9 @@
       ],
       "evidence": [
         "SCENE.installed-crocodile-attack-redirect-20261212",
-        "SCENE.installed-crocodile-attack-redirect-combined-20261212"
+        "SCENE.installed-crocodile-attack-redirect-combined-20261212",
+        "SCENE.installed-crocodile-queued-move-20261212",
+        "SCENE.installed-crocodile-queued-move-combined-20261212"
       ]
     },
     {
@@ -555755,6 +555964,22 @@
       ],
       "evidence": [
         "AI.greenhenge-nod-seed-native-20261212"
+      ]
+    },
+    {
+      "id": "SCENE.native-encounter-plains-queued-move-seed17",
+      "scope": "From the seed-17 view-zero Celtic Plains tick-12 checkpoint, Shift-right-click a supported ground stand behind the Crocodile\u2019s active Move. Match the first arrival to the Move-only run, deliver the queued Move once, and drain the queue at the second stand. Compare live and cold SceneSession saves and pixels, headless arrivals and the Qt viewer Saves.",
+      "level": "headless",
+      "behaviors": [
+        "NR.native-encounter-queued-move"
+      ],
+      "tests": [
+        "tests/encounter-scene-test.cpp",
+        "tests/test-encounter-scene.py"
+      ],
+      "evidence": [
+        "SCENE.installed-crocodile-queued-move-20261212",
+        "SCENE.installed-crocodile-queued-move-combined-20261212"
       ]
     }
   ],
