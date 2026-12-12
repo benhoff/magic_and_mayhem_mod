@@ -8,9 +8,10 @@ namespace mnm::scene {
 struct SceneCreatureCellDraw {
     std::size_t entity;
     int kind, x, y, depth, shade;
+    std::optional<std::uint32_t> ownerIconFrame{};
 };
 
-// View-zero ordinary bodies and their projected shadows from owned cell state.
+// View-zero bodies, projected shadows, and owner icons from owned cell state.
 std::vector<SceneCreatureCellDraw> planCreatureCellDraws(
     const SceneSourceSnapshot&, const assets::MapAsset&, const assets::TerrainCatalog&,
     const std::vector<reconstruction::TerrainVisit>&, const reconstruction::TerrainCamera&);

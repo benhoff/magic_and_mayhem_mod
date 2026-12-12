@@ -71,6 +71,27 @@ static void testCreatureCellDraws() {
         rows[3].kind==1 && rows[3].y==119 && rows[3].depth==412,
         "Creature cell admission, route wrap, secondary order or shadow placement");
     auto& secondary=*state.entities[2].creatureDraw;
+    state.creatureCells->ownerIcons=scene::SceneOwnerIconRules{1,38,-31,false};
+    for (auto& entity:state.entities)
+        entity.creatureDraw->ownerIcon=scene::SceneOwnerIconState{{5,8},2,false,false};
+    const auto iconRows=scene::planCreatureCellDraws(state,map,catalog,visits,camera);
+    require(iconRows.size()==5 && iconRows.back().ownerIconFrame==28 &&
+        iconRows.back().x==135 && iconRows.back().y==115 && iconRows.back().depth==421,
+        "Owner icon did not use the wide ANI attachment and full cell priority");
+    state.creatureCells->ownerIcons->shadeFloor=-30;
+    require(scene::planCreatureCellDraws(state,map,catalog,visits,camera).size()==4,
+        "Dim creature should not emit an ordinary owner icon");
+    secondary.ownerIcon->selected=true;
+    state.creatureCells->ownerIcons->force=true;
+    secondary.ownerIcon->markerSelector=300;
+    auto forced=scene::planCreatureCellDraws(state,map,catalog,visits,camera);
+    require(forced.size()==6 && forced.back().ownerIconFrame==0,
+        "Forced owner icon missed selected actor or marker frame fallback");
+    secondary.ownerIcon->actionThree=true;
+    forced=scene::planCreatureCellDraws(state,map,catalog,visits,camera);
+    require(forced.size()==5 && !forced.back().ownerIconFrame,
+        "Action three should suppress even a forced owner icon");
+    state.creatureCells->ownerIcons.reset();
     secondary.facing=6;
     secondary.combatLayer=2;
     const auto combat=scene::planCreatureCellDraws(state,map,catalog,visits,camera);
@@ -600,6 +621,38 @@ int main(int argc,char** argv) try {
         require(plan.queue->creatureRows==2 && plan.queue->membership.at(1).matchingRows==1 &&
                 plan.queue->membership.at(31).matchingRows==1,
                 "Native SceneSession did not construct the snapshot body and shadow");
+        auto icons=cellPacket;
+        icons.insert(icons.begin()+witnessAt,MNM_LSW_OI_ROW_BYTES,0);
+        icons.insert(icons.begin()+actorState,MNM_LSW_OI_HEADER_BYTES,0);
+        const auto extra=actorState+MNM_LSW_OI_HEADER_BYTES+MNM_LSW_CC_ROW_BYTES;
+        const auto iconWitness=extra+MNM_LSW_OI_ROW_BYTES;
+        icons.resize(icons.size()+MNM_LSW_SHADOW_ROW);
+        word(icons,8,MNM_LSW_OWNER_ICON_SHADOW_VERSION);
+        word(icons,MNM_LSW_BYTES_AT,icons.size());
+        word(icons,actorState+4*MNM_LSW_OI_ART,bodyArt);
+        word(icons,actorState+4*MNM_LSW_OI_FRAMES,3);
+        word(icons,actorState+4*MNM_LSW_OI_FORCE,1);
+        word(icons,extra+4*MNM_LSW_OI_ATTACH_X,std::uint32_t(-4));
+        word(icons,extra+4*MNM_LSW_OI_ATTACH_Y,8);
+        word(icons,iconWitness+4*MNM_LSW_SHADOW_COUNT,3);
+        const auto last=iconWitness+MNM_LSW_SHADOW_HEADER+2*MNM_LSW_SHADOW_ROW;
+        word(icons,last,683);
+        word(icons,last+4,124);
+        word(icons,last+8,8);
+        word(icons,last+12,31);
+        const auto decodeIcons=[&] {
+            return scene::decodeLiveSceneWorld(icons,9,3,cache,std::vector<std::int8_t>(2048,-42));
+        };
+        auto iconManifest=manifest;
+        iconManifest.assets.push_back({{assets::ResourceKind::ui,"owner-markers"},spr()});
+        auto iconStore=std::get<assets::AssetStore>(assets::AssetStore::create(root.string()));
+        scene::LiveSceneWorldPlayer iconPlayer(cellGl,std::move(iconStore),std::move(iconManifest));
+        const auto compared=iconPlayer.compare(decodeIcons(),reference);
+        require(compared.queue->ownerIconRows==1 && compared.queue->creatureRows==3 &&
+                compared.queue->membership.at(31).matchingRows==2,
+                "Owner icon wire state did not produce a distinct native draw");
+        word(icons,extra+4*MNM_LSW_OI_FLAGS,8);
+        rejected([&]{decodeIcons();});
         word(cellPacket,actorState+4*MNM_LSW_CC_SLOT,2);
         rejected([&]{decodeCell();});
     }

@@ -103,8 +103,9 @@ void appendCreature(std::vector<SceneCreatureCellDraw>& rows,std::size_t index,
     static constexpr int artX[]{0,32,0,-32},artY[]{0,-16,-32,-16};
     const auto art=actor.width==2?cells.artView:0;
     const auto offset=actor.layers.front().animation.fixedFrameOffset.value_or(reconstruction::AnimationOffset{});
-    const int x=checkedInt(visit.anchorX+dx-dy+artX[art]+offset.x);
-    const int y=checkedInt(visit.anchorY+(dx+dy)/2+16*visit.layer-actor.fine.z+artY[art]+offset.y);
+    const auto anchorX=visit.anchorX+dx-dy+artX[art];
+    const auto anchorY=visit.anchorY+(dx+dy)/2+16*visit.layer-actor.fine.z+artY[art];
+    const int x=checkedInt(anchorX+offset.x), y=checkedInt(anchorY+offset.y);
     const int priority=checkedInt(std::int64_t(wrap)+extra);
     const reconstruction::SpriteDepth depth{depthX,depthY,depthZ,checkedInt(std::int64_t(priority)+6)};
     const auto& light=*source.publishedLight;
@@ -124,6 +125,20 @@ void appendCreature(std::vector<SceneCreatureCellDraw>& rows,std::size_t index,
         rows.push_back({index,1,x,checkedInt(std::int64_t(y)+shadowOffset(map,catalog,visit,actor)),
             reconstruction::spriteDepthKey(shadow,0),quantize(shade)});
     }
+    if (!cells.ownerIcons) return;
+    if (!style.ownerIcon) throw std::invalid_argument("Creature cell owner icon state unavailable");
+    const auto& icon=*style.ownerIcon;
+    const auto& rules=*cells.ownerIcons;
+    if (icon.actionThree || (!rules.force &&
+            (icon.selected || actor.owner==cells.player || shade<rules.shadeFloor))) return;
+    if (!icon.markerSelector || !rules.frames)
+        throw std::invalid_argument("Admitted creature owner icon lacks a marker");
+    const auto selector=*icon.markerSelector+26u;
+    const auto frame=selector<rules.frames?selector:0;
+    auto iconDepth=depth;
+    iconDepth.priority=checkedInt(std::int64_t(wrap)+11);
+    rows.push_back({index,31,checkedInt(anchorX+icon.attachment.x),checkedInt(anchorY+icon.attachment.y),
+        reconstruction::spriteDepthKey(iconDepth,0),quantize(shade+32),frame});
 }
 }
 

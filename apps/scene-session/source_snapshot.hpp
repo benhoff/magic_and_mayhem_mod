@@ -25,6 +25,17 @@ struct SceneCreatureBodyPose {
 struct SceneCreatureBodyPlacement {
   int x, y, depth;
 };
+struct SceneOwnerIconState {
+  reconstruction::AnimationOffset attachment;
+  std::optional<std::uint32_t> markerSelector;
+  bool selected, actionThree;
+};
+struct SceneOwnerIconRules {
+  std::uint32_t art, frames;
+  int shadeFloor;
+  bool force;
+  std::optional<assets::ResourceId> resource{};
+};
 struct SceneCreatureDrawState {
   reconstruction::AnimationOffset residual;
   std::optional<game::Point> route;
@@ -34,6 +45,7 @@ struct SceneCreatureDrawState {
   int shadeBias = 0, shadeDamage = 0;
   bool visible = true, markOccupied = false, shadowBelow = false;
   bool unsupportedPose = false;
+  std::optional<SceneOwnerIconState> ownerIcon;
 };
 struct SceneCreatureCells {
   int player = -1;
@@ -41,6 +53,7 @@ struct SceneCreatureCells {
   int ownShadeFloor = -127;
   bool fog = false;
   std::vector<std::uint32_t> secondary;
+  std::optional<SceneOwnerIconRules> ownerIcons{};
 };
 struct SceneAnimationSource {
   assets::ResourceId resource;

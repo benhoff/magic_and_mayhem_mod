@@ -236,3 +236,30 @@ installed art. The current path is restricted to view-zero shadow use,
 ordinary body printers and kind-1 shadows. Combat relocation uses the
 target layer and facing without changing the projected body anchor. Alternate
 body animation and draws requiring original jitter remain outside this scope. The original owner still supplies the displayed animation and gameplay.
+
+## Creature owner icon state versions 9 and 10
+
+Version 9 adds four words after the version-7 creature state header. They
+supply the normalized marker sprite catalog revision, its frame count, the
+signed owner-icon shade floor and the original force-icons switch. Each
+56-byte creature row grows by four words. Those words contain flags, the army
+marker selector, and the signed X and Y of the first ANI attachment before
+the footprint adjustment. Flags record original selection, action three, and
+unavailable marker data. An unavailable entry supplies zero in the other
+three words. Secondary slots follow the extended actor rows.
+
+SceneSession uses the same per-visit actor admission as for bodies and
+shadows. Without the force switch, the icon requires an unselected actor
+owned by someone other than the visibility player and a cell shade at least
+as high as the threshold. Action three suppresses either path. The marker
+frame is the army selector plus 26 with the original frame-zero fallback.
+The icon uses the projected actor anchor with the first attachment in place
+of the body ANI offset, and cell priority plus eleven without the secondary
+body offset. The installed marker SPR must match the normalized catalog.
+The current capture excludes rectangle selection, where original sprite
+picking can change the shade before the icon gate.
+
+Version 10 appends the separate original consumer witness. Run the shadow
+comparison with `MNM_LIVE_SCENE_CELL_CREATURES=2` for versions 9 and 10.
+Setting it to `1` retains the versions 7 and 8 body and shadow path. A replay
+with owner icons requires the same World's committed light publication.

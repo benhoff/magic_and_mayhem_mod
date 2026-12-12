@@ -188,6 +188,38 @@ static int live_scene_entities(u8* packet,u32* count) {
     return 1;
 }
 
+/* The original attachment helper reads the first pair from the active ANI
+ * controller and applies the footprint correction. Publish the raw pair. */
+static void live_scene_icon_actor(u8* out,u32 actor,u32 owner,u32 action) {
+    const u32 display=word((void*)(actor+0xb4));
+    u32 flags=0;
+    if (word((void*)(actor+0x68)) || word((void*)(actor+0x70))) flags|=MNM_LSW_OI_SELECTED;
+    if (action==3) flags|=MNM_LSW_OI_ACTION_THREE;
+    zero(out,MNM_LSW_OI_ROW_BYTES);
+    if (owner>=8 || !readable(display,0x24)) flags|=MNM_LSW_OI_UNAVAILABLE;
+    else {
+        put(out+4*MNM_LSW_OI_SELECTOR,word((void*)(0x643a80+owner*0x154+0x150)));
+        copy(out+4*MNM_LSW_OI_ATTACH_X,(const u8*)(display+0x1c),8);
+    }
+    put(out+4*MNM_LSW_OI_FLAGS,flags);
+}
+
+static int live_scene_icon_catalog(u8* out) {
+    const u32 bag=0x6593e0, header=word((void*)bag);
+    /* The rectangle-selection branch may add 32 to an actor's shade after
+       original picking. This opt-in input covers the ordinary pointer mode. */
+    if (word((void*)0x6903e8)==3 || !readable(header,20) ||
+        word((void*)(header+8))!=4 || word((void*)(header+16))) return 0;
+    const u32 frames=word((void*)(header+12));
+    const u32 revision=live_scene_art(bag,frames);
+    if (!revision) return 0;
+    put(out+4*MNM_LSW_OI_ART,revision);
+    put(out+4*MNM_LSW_OI_FRAMES,frames);
+    put(out+4*MNM_LSW_OI_SHADE_FLOOR,word((void*)0x5e18f4));
+    put(out+4*MNM_LSW_OI_FORCE,word((void*)0x6e1f0c)!=0);
+    return 1;
+}
+
 /* Translate selector and list state at the same pre-traversal boundary as
  * the base snapshot. Draw admission, anchors and depth are host decisions. */
 static int live_scene_cell_state(u8* packet,u32 count,u8** end) {
@@ -195,6 +227,11 @@ static int live_scene_cell_state(u8* packet,u32 count,u8** end) {
     const u32 player=word((void*)0x644520), art_view=word((void*)0x6e9850);
     if (player>=8 && player!=~0u) return 0;
     u8* header=*end, *out=header+MNM_LSW_CELL_CREATURE_HEADER;
+    const int icons=live_scene_cell_creatures==2;
+    if (icons) {
+        if (!live_scene_icon_catalog(out)) return 0;
+        out+=MNM_LSW_OI_HEADER_BYTES;
+    }
     u8 active_slots[MNM_LSW_ACTORS];
     zero(active_slots,sizeof active_slots);
     u32 actors=0, secondary=0;
@@ -245,6 +282,10 @@ static int live_scene_cell_state(u8* packet,u32 count,u8** end) {
         put(out+4*MNM_LSW_CC_AIRBORNE,airborne);
         put(out+4*MNM_LSW_CC_SHADE_DAMAGE,word((void*)(actor+0xddf)));
         out+=MNM_LSW_CC_ROW_BYTES;
+        if (icons) {
+            live_scene_icon_actor(out,actor,word(row+MNM_LSW_ENTITY_OWNER),action);
+            out+=MNM_LSW_OI_ROW_BYTES;
+        }
         ++actors;
     }
     const u32 list=word((void*)(manager+0x94));
@@ -382,6 +423,7 @@ static u32 live_scene_publish(u32 receiver,u32 viewport,u32 view) {
         ? (live_scene_creatures?MNM_LSW_CREATURE_DELTA_VERSION:MNM_LSW_TERRAIN_DELTA_VERSION)
         : (live_scene_creatures?MNM_LSW_CREATURE_VERSION:
             live_scene_terrain_only?MNM_LSW_TERRAIN_VERSION:
+            live_scene_cell_creatures==2?MNM_LSW_OWNER_ICON_VERSION:
             live_scene_cell_creatures?MNM_LSW_CELL_CREATURE_VERSION:MNM_LSW_VERSION);
     put(packet+8,version);
     copy(packet+MNM_LSW_WORLD,(const u8*)target,8);

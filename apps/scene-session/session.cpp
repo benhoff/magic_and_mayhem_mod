@@ -672,7 +672,10 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
   for (const auto& row:planCreatureCellDraws(source,map,catalog,visits,camera)) {
     const auto& entity=source.entities[row.entity];
     const auto& layer=entity.layers.front();
-    render::SceneDraw draw{layer.animation.resource,*layer.animation.fixedFrame,row.x,row.y};
+    const auto& resourceId=row.ownerIconFrame?source.creatureCells->ownerIcons->resource.value()
+        :layer.animation.resource;
+    const auto frame=row.ownerIconFrame.value_or(*layer.animation.fixedFrame);
+    render::SceneDraw draw{resourceId,frame,row.x,row.y};
     draw.viewport=viewport;
     switch (row.kind) {
       case 1: draw.composite.mode=render::CompositeMode::projectedShadow; break;

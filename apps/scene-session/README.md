@@ -1003,6 +1003,13 @@ and draw coordinates from the source fields. The resident renderer continues
 to present the original World during the comparison. See the
 [cell creature format](../../research/formats/live-scene-world-v1.md#cell-creature-state-versions-7-and-8).
 
+Set `MNM_LIVE_SCENE_CELL_CREATURES=2` to include owner icons in the Forest
+shadow comparison. The native planner uses the admitted actor's first ANI
+attachment, selection and action state, current published lighting, and the
+army marker selector. The player binds the installed marker sprite catalog
+against its published revision.
+See the [owner icon format](../../research/formats/live-scene-world-v1.md#creature-owner-icon-state-versions-9-and-10).
+
 The Forest profile's ordinary type-5 and type-19 effects use the current
 view-zero cell visit. SceneSession derives the anchor and wrap contribution
 from the camera, the effect's cell and fine position, and the displayed ANI

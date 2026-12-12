@@ -40846,3 +40846,36 @@ raster equivalence and cutover remain open.
 
 [Results](forest-cell-creature-rows-verified-20261211.json) ·
 [Exact captures and replay inputs](forest-cell-creature-rows-verified-20261211-inputs.bin)
+
+### Forest owner icons from the World snapshot, 2026-12-11
+
+The opt-in version-9/10 creature publication carries the first animation
+attachment, actor selection and action state, army marker selector, and
+the marker catalog revision. SceneSession uses the creature's existing
+admission and projected actor origin. It evaluates the icon gate against
+the same World's light publication and uses cell priority plus eleven.
+The recovered append at `0x4fb345` uses the first attachment helper
+`0x507250` and the `Sprites/markers.spr` bag at `0x6593e0`. These are within
+the original mapping already owned by `RS.world-cell-creature-production`.
+
+Across Forest ticks 53–60, the candidate matches all 154 icon rows, with
+20 in each of the first two Worlds and 19 in each of the next six.
+The same comparison preserves all 168 body and 168 shadow tuples and
+the four early kind-3 body rows. Six kind-8 rows are the only remaining
+membership gap in each of these Worlds. Replaying the earlier version-6
+and version-8 inputs preserves the prior attribution and body/shadow
+results.
+
+The live Apple M1 shadow candidate at tick 60 matches 1,552 of 1,558
+original tuples by kind, signed depth and anchors. This includes all
+41 kind-31 rows, all 21 shadows, all four kind-4 effects, and all 1,486
+ordinary terrain rows. Ground XYZ and depth agree. Mixed queue order
+differs at 1,380 ordinals, including 1,251 tied positions, and 16,348 of
+480,000 RGB565 pixels differ. The private run compared nine Worlds,
+refused two transient destinations, and retired through original Quit.
+The numeric witness gives no original marker or actor identity.
+Rectangle selection, kind-8 receiver state, full mixed queue order,
+pixel equivalence and cutover remain open.
+
+[Results](forest-owner-icon-rows-20261211.json) ·
+[Exact captures, light publications and replay inputs](forest-owner-icon-rows-20261211-inputs.bin)

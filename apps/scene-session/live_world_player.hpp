@@ -35,7 +35,7 @@ struct LiveSceneQueueComparison {
     std::size_t plannedRows=0, referenceRows=0, differingRows=0;
     std::size_t plannedHidden=0, referenceHidden=0;
     std::size_t referenceTies=0, differingTieRows=0;
-    std::size_t terrainRows=0, creatureRows=0, effectRows=0;
+    std::size_t terrainRows=0, creatureRows=0, effectRows=0, ownerIconRows=0;
     std::optional<std::size_t> firstDifference;
     std::optional<LiveSceneQueueWitness::Row> plannedRow, referenceRow;
     std::map<int,LiveSceneQueueKindComparison> membership;

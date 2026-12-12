@@ -15,6 +15,8 @@
 #define MNM_LSW_SHADOW_VERSION 6u
 #define MNM_LSW_CELL_CREATURE_VERSION 7u
 #define MNM_LSW_CELL_CREATURE_SHADOW_VERSION 8u
+#define MNM_LSW_OWNER_ICON_VERSION 9u
+#define MNM_LSW_OWNER_ICON_SHADOW_VERSION 10u
 #define MNM_LSW_CELL_CREATURES "MNM_LIVE_SCENE_CELL_CREATURES"
 #define MNM_LSW_SHADOW "MNM_LIVE_SCENE_SHADOW"
 #define MNM_LSW_COMPARE_FRAMES "MNM_LIVE_SCENE_COMPARE_FRAMES"
@@ -121,6 +123,17 @@ enum {
 #define MNM_LSW_CC_COMBAT 32u
 #define MNM_LSW_CC_ALL_FLAGS 63u
 #define MNM_LSW_CC_ROW_BYTES (4u*MNM_LSW_CC_WORDS)
+/* Version 9 extends the cell header and each actor row. Secondary slots
+ * still follow the actor rows. Version 10 adds the separate v6 witness. */
+#define MNM_LSW_OI_HEADER_BYTES 16u
+enum { MNM_LSW_OI_ART, MNM_LSW_OI_FRAMES, MNM_LSW_OI_SHADE_FLOOR, MNM_LSW_OI_FORCE };
+#define MNM_LSW_OI_ROW_BYTES 16u
+enum { MNM_LSW_OI_FLAGS, MNM_LSW_OI_SELECTOR, MNM_LSW_OI_ATTACH_X, MNM_LSW_OI_ATTACH_Y };
+#define MNM_LSW_OI_SELECTED 1u
+#define MNM_LSW_OI_ACTION_THREE 2u
+#define MNM_LSW_OI_UNAVAILABLE 4u
+#define MNM_LSW_OI_ALL_FLAGS 7u
+
 /* The shadow version appends a consumer-entry witness after the v1 snapshot.
  * The scene planner receives only the v1 inputs. Witness values are signed
  * DWORDs except for the count. Queue rows contain depth, anchor X/Y and kind. */
@@ -140,6 +153,10 @@ enum {
 #define MNM_LSW_CELL_CREATURE_BYTES (MNM_LSW_BYTES + MNM_LSW_MAX_EDITS*4u + \
     MNM_LSW_CELL_CREATURE_HEADER + MNM_LSW_ACTORS*(MNM_LSW_CC_ROW_BYTES+4u))
 #define MNM_LSW_CELL_CREATURE_SHADOW_BYTES (MNM_LSW_CELL_CREATURE_BYTES + \
+    MNM_LSW_SHADOW_HEADER + MNM_LSW_SHADOW_ROWS*MNM_LSW_SHADOW_ROW)
+#define MNM_LSW_OWNER_ICON_BYTES (MNM_LSW_CELL_CREATURE_BYTES + \
+    MNM_LSW_OI_HEADER_BYTES + MNM_LSW_ACTORS*MNM_LSW_OI_ROW_BYTES)
+#define MNM_LSW_OWNER_ICON_SHADOW_BYTES (MNM_LSW_OWNER_ICON_BYTES + \
     MNM_LSW_SHADOW_HEADER + MNM_LSW_SHADOW_ROWS*MNM_LSW_SHADOW_ROW)
 
 static inline unsigned mnm_lsw_frame_hash(const unsigned char* data, unsigned size) {

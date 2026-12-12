@@ -51,13 +51,14 @@ private:
 
 void header(const assets::Bytes& bytes,std::uint64_t session,std::uint64_t world) {
     const auto* p=bytes.data();
-    require(bytes.size()>=MNM_LSW_HEADER && bytes.size()<=MNM_LSW_CELL_CREATURE_SHADOW_BYTES &&
+    require(bytes.size()>=MNM_LSW_HEADER && bytes.size()<=MNM_LSW_OWNER_ICON_SHADOW_BYTES &&
         !std::memcmp(p,MNM_LSW_MAGIC,8) &&
         (word(p+8)==MNM_LSW_VERSION || word(p+8)==MNM_LSW_TERRAIN_VERSION ||
          word(p+8)==MNM_LSW_CREATURE_VERSION || word(p+8)==MNM_LSW_TERRAIN_DELTA_VERSION ||
          word(p+8)==MNM_LSW_CREATURE_DELTA_VERSION || word(p+8)==MNM_LSW_SHADOW_VERSION ||
          word(p+8)==MNM_LSW_CELL_CREATURE_VERSION ||
-         word(p+8)==MNM_LSW_CELL_CREATURE_SHADOW_VERSION) &&
+         word(p+8)==MNM_LSW_CELL_CREATURE_SHADOW_VERSION ||
+         word(p+8)==MNM_LSW_OWNER_ICON_VERSION || word(p+8)==MNM_LSW_OWNER_ICON_SHADOW_VERSION) &&
         !word(p+MNM_LSW_STATUS) && word(p+MNM_LSW_BYTES_AT)==bytes.size() && word(p+MNM_LSW_BUILD_AT)==MNM_LSW_BUILD &&
         session && wide(p+MNM_LSW_SESSION)==session && world && wide(p+MNM_LSW_WORLD)==world,
         "Live scene header/World identity");
@@ -70,10 +71,12 @@ LiveSceneWorldInput decodeLiveSceneWorld(const assets::Bytes& bytes,std::uint64_
     const auto* p=bytes.data();
     const auto entities=word(p+MNM_LSW_ENTITIES), edits=word(p+MNM_LSW_EDITS);
     const auto version=word(p+8);
-    const bool cellCreatures=version==MNM_LSW_CELL_CREATURE_VERSION ||
+    const bool ownerIcons=version==MNM_LSW_OWNER_ICON_VERSION ||
+        version==MNM_LSW_OWNER_ICON_SHADOW_VERSION;
+    const bool cellCreatures=ownerIcons || version==MNM_LSW_CELL_CREATURE_VERSION ||
         version==MNM_LSW_CELL_CREATURE_SHADOW_VERSION;
     const bool shadow=version==MNM_LSW_SHADOW_VERSION ||
-        version==MNM_LSW_CELL_CREATURE_SHADOW_VERSION;
+        version==MNM_LSW_CELL_CREATURE_SHADOW_VERSION || version==MNM_LSW_OWNER_ICON_SHADOW_VERSION;
     const bool deltas=version==MNM_LSW_TERRAIN_DELTA_VERSION || version==MNM_LSW_CREATURE_DELTA_VERSION;
     const bool creatures=version==MNM_LSW_CREATURE_VERSION || version==MNM_LSW_CREATURE_DELTA_VERSION;
     const auto rowBytes=creatures?MNM_LSW_CREATURE_BYTES:MNM_LSW_ENTITY_BYTES;
@@ -82,15 +85,17 @@ LiveSceneWorldInput decodeLiveSceneWorld(const assets::Bytes& bytes,std::uint64_
     const auto editBytes=cellCreatures?MNM_LSW_CELL_EDIT_BYTES:MNM_LSW_EDIT_BYTES;
     const auto baseBytes=MNM_LSW_HEADER+entities*rowBytes+edits*editBytes;
     auto snapshotBytes=baseBytes;
+    const auto cellHeader=MNM_LSW_CELL_CREATURE_HEADER+(ownerIcons?MNM_LSW_OI_HEADER_BYTES:0);
+    const auto actorBytes=MNM_LSW_CC_ROW_BYTES+(ownerIcons?MNM_LSW_OI_ROW_BYTES:0);
     Word actorCount=0, secondaryCount=0;
     if (cellCreatures) {
-        require(bytes.size()>=baseBytes+MNM_LSW_CELL_CREATURE_HEADER,
+        require(bytes.size()>=baseBytes+cellHeader,
                 "Live scene creature state header extent");
         actorCount=word(p+baseBytes+4*MNM_LSW_CC_COUNT);
         secondaryCount=word(p+baseBytes+4*MNM_LSW_CC_SECONDARY_COUNT);
         require(actorCount<=MNM_LSW_ACTORS && actorCount<=entities && secondaryCount<=actorCount,
                 "Live scene creature state count");
-        snapshotBytes+=MNM_LSW_CELL_CREATURE_HEADER+actorCount*MNM_LSW_CC_ROW_BYTES+4*secondaryCount;
+        snapshotBytes+=cellHeader+actorCount*actorBytes+4*secondaryCount;
     }
     require(shadow?bytes.size()>=snapshotBytes+MNM_LSW_SHADOW_HEADER:bytes.size()==snapshotBytes,
         "Live scene snapshot extent");
@@ -246,6 +251,15 @@ LiveSceneWorldInput decodeLiveSceneWorld(const assets::Bytes& bytes,std::uint64_
         require(player>=-1 && player<8 && artView<4 && fog<=1 &&
                 shadeFloor>=-32768 && shadeFloor<=32767,"Live scene creature view state");
         input.creatureCells=SceneCreatureCells{player,artView,shadeFloor,fog!=0,{}};
+        if (ownerIcons) {
+            const auto* icon=metadata+MNM_LSW_CELL_CREATURE_HEADER;
+            const auto art=word(icon+4*MNM_LSW_OI_ART), frames=word(icon+4*MNM_LSW_OI_FRAMES);
+            const auto force=word(icon+4*MNM_LSW_OI_FORCE);
+            const auto floor=signedWord(icon+4*MNM_LSW_OI_SHADE_FLOOR);
+            require(art && frames && frames<=8192 && force<=1 && floor>=-32768 && floor<=32767,
+                    "Live scene owner icon catalog or rules");
+            input.creatureCells->ownerIcons=SceneOwnerIconRules{art,frames,floor,force!=0};
+        }
         std::array<LiveSceneEntity*,MNM_LSW_ACTORS> actors{};
         unsigned seen=0;
         for (auto& entity:input.entities) {
@@ -257,8 +271,8 @@ LiveSceneWorldInput decodeLiveSceneWorld(const assets::Bytes& bytes,std::uint64_
         const auto inMap=[&](game::Point c) {
             return unsigned(c.x)<map.width && unsigned(c.y)<map.height && unsigned(c.z)<map.layers;
         };
-        const auto* draw=metadata+MNM_LSW_CELL_CREATURE_HEADER;
-        for (Word i=0;i<actorCount;++i,draw+=MNM_LSW_CC_ROW_BYTES) {
+        const auto* draw=metadata+cellHeader;
+        for (Word i=0;i<actorCount;++i,draw+=actorBytes) {
             const auto value=[&](unsigned field) {return signedWord(draw+4*field);};
             const auto slot=unsigned(value(MNM_LSW_CC_SLOT)), flags=unsigned(value(MNM_LSW_CC_FLAGS));
             const auto facing=unsigned(value(MNM_LSW_CC_FACING));
@@ -288,6 +302,20 @@ LiveSceneWorldInput decodeLiveSceneWorld(const assets::Bytes& bytes,std::uint64_
             state.markOccupied=flags&MNM_LSW_CC_MARK_OCCUPIED;
             state.shadowBelow=flags&MNM_LSW_CC_SHADOW_BELOW;
             state.unsupportedPose=flags&MNM_LSW_CC_UNSUPPORTED_POSE;
+            if (ownerIcons) {
+                const auto* icon=draw+MNM_LSW_CC_ROW_BYTES;
+                const auto bits=word(icon+4*MNM_LSW_OI_FLAGS);
+                const auto selector=word(icon+4*MNM_LSW_OI_SELECTOR);
+                const reconstruction::AnimationOffset attachment{
+                    signedWord(icon+4*MNM_LSW_OI_ATTACH_X),signedWord(icon+4*MNM_LSW_OI_ATTACH_Y)};
+                require(!(bits&~MNM_LSW_OI_ALL_FLAGS),"Live scene owner icon actor flags");
+                const bool unavailable=bits&MNM_LSW_OI_UNAVAILABLE;
+                require(!unavailable || (!selector && !attachment.x && !attachment.y),
+                        "Live scene owner icon unavailable actor state");
+                state.ownerIcon=SceneOwnerIconState{attachment,
+                    unavailable?std::nullopt:std::optional<Word>{selector},
+                    (bits&MNM_LSW_OI_SELECTED)!=0,(bits&MNM_LSW_OI_ACTION_THREE)!=0};
+            }
             actors[slot]->creatureDraw=state;
         }
         std::set<Word> secondary;
@@ -303,8 +331,10 @@ LiveSceneWorldInput decodeLiveSceneWorld(const assets::Bytes& bytes,std::uint64_
 
 class LiveSceneWorldSource::Impl {
 public:
-    Impl(const std::string& path,std::uint64_t session,bool shadow,bool cellCreatures):session(session),
-        extent(cellCreatures?(shadow?MNM_LSW_CELL_CREATURE_SHADOW_BYTES:MNM_LSW_CELL_CREATURE_BYTES):
+    Impl(const std::string& path,std::uint64_t session,bool shadow,bool cellCreatures,bool ownerIcons)
+        :session(session),
+        extent(ownerIcons?(shadow?MNM_LSW_OWNER_ICON_SHADOW_BYTES:MNM_LSW_OWNER_ICON_BYTES):
+            cellCreatures?(shadow?MNM_LSW_CELL_CREATURE_SHADOW_BYTES:MNM_LSW_CELL_CREATURE_BYTES):
             (shadow?MNM_LSW_SHADOW_BYTES:MNM_LSW_BYTES)),
         channel(path+MNM_LSW_SUFFIX,extent,true), root(std::filesystem::path(path).parent_path()) {
         auto* p=channel.data();
@@ -325,8 +355,8 @@ public:
 };
 
 LiveSceneWorldSource::LiveSceneWorldSource(const std::string& path,std::uint64_t session,
-        bool shadow,bool cellCreatures)
-    :impl_(std::make_unique<Impl>(path,session,shadow,cellCreatures)) {}
+        bool shadow,bool cellCreatures,bool ownerIcons)
+    :impl_(std::make_unique<Impl>(path,session,shadow,cellCreatures,ownerIcons)) {}
 LiveSceneWorldSource::~LiveSceneWorldSource()=default;
 
 std::shared_ptr<const LiveSceneWorldInput> LiveSceneWorldSource::capture(std::uint64_t world) {

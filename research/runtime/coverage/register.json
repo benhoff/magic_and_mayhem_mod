@@ -217093,6 +217093,71 @@
         "tools/forest-draw-list/CMakeLists.txt",
         "tools/live_terrain_handoff.py"
       ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "apps/scene-session/README.md",
+        "research/formats/live-scene-world-v1.md",
+        "research/runtime/coverage-ledger.md",
+        "research/runtime/forest-draw-list-attribution-20261211.md"
+      ],
+      "evidence": [
+        "LSW.forest-owner-icon-rows-20261211"
+      ],
+      "id": "NR.forest-owner-icon-rows",
+      "implementation": [
+        "apps/qt-shell/resident_live_scene.cpp",
+        "apps/scene-session/creature_cell_draw.cpp",
+        "apps/scene-session/creature_cell_draw.hpp",
+        "apps/scene-session/live_world_player.cpp",
+        "apps/scene-session/live_world_player.hpp",
+        "apps/scene-session/live_world_source.cpp",
+        "apps/scene-session/live_world_source.hpp",
+        "apps/scene-session/profiles/forest-quick-battle.json",
+        "apps/scene-session/session.cpp",
+        "apps/scene-session/source_snapshot.hpp",
+        "protocols/include/mnm/live_scene_world_v1.h",
+        "runtime/scene/live_scene_world.h",
+        "runtime/terrain-handoff/live_scene_world.h",
+        "runtime/terrain-handoff/observer.c"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "Uses the existing No-CD relationship in RS.world-cell-creature-production, 0x4f8960, attachment call 0x507250 and owner-icon append 0x4fb345. The marker resource is the bag at 0x6593e0, installed as Sprites/markers.spr.",
+        "Rectangle-selection shade increments, exact original actor/marker identity at consumer entry, auxiliary producers, virtual receivers, mixed order, pixels and cutover remain open."
+      ],
+      "scope": "Opt-in view-zero Forest SceneSession owner icons for the admitted creature cohort. Version 9/10 source carries selection and action flags, the current first ANI attachment, the army marker selector and atlas scope. Native planning uses current shade, visibility ownership and cell depth. The independent original consumer witness supplies membership comparison.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "native_rendering",
+      "tests": [
+        "tests/live-scene-world-test.cpp",
+        "tools/analyze-forest-draw-list.cpp"
+      ],
+      "title": "Forest creature owner icons from World snapshot state",
+      "validation_dependencies": [
+        "apps/qt-shell/CMakeLists.txt",
+        "apps/scene-session/CMakeLists.txt",
+        "apps/scene-session/session.hpp",
+        "apps/world-scene/live_terrain_cache.cpp",
+        "assets/sprite_loader.cpp",
+        "protocols/include/mnm/published_light_reader.hpp",
+        "protocols/include/mnm/published_light_v1.h",
+        "reconstruction/rendering/sprite_queue.cpp",
+        "reconstruction/rendering/terrain_traversal.cpp",
+        "reconstruction/rendering/world_cell_producer.hpp",
+        "runtime/terrain-handoff/world_snapshot.h",
+        "tools/build-scene-observer.py",
+        "tools/forest-draw-list/CMakeLists.txt",
+        "tools/live_terrain_handoff.py"
+      ]
     }
   ],
   "builds": [
@@ -217104,14 +217169,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-8edac2a4cee17696e152d042b7f293ea17352ae1c1d4321e9c3383f29bb3a4ab.json",
-    "sha256": "8edac2a4cee17696e152d042b7f293ea17352ae1c1d4321e9c3383f29bb3a4ab"
+    "path": "research/runtime/coverage/evidence-dependencies-caef480f9e43d5c856cac9860ce26ef57c68351c2a896a598957b115ac3a05be.json",
+    "sha256": "caef480f9e43d5c856cac9860ce26ef57c68351c2a896a598957b115ac3a05be"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-8ef4bcd11fd59c34d9843525a52a803754da4ff7ad76e71b7bace1554bf7fa30.json",
-    "sha256": "8ef4bcd11fd59c34d9843525a52a803754da4ff7ad76e71b7bace1554bf7fa30"
+    "path": "research/runtime/coverage/source-index-5532c9250f236e51100c2d3fdd43b9181e0b810145e1da53d54cdaf7a19c92c2.json",
+    "sha256": "5532c9250f236e51100c2d3fdd43b9181e0b810145e1da53d54cdaf7a19c92c2"
   },
   "dispatch_tables": [
     {
@@ -517119,6 +517184,63 @@
       "scope": "View-zero Forest SceneSession body and shadow generation from pre-traversal World snapshots. Replay against the same-World original witness uses committed terrain; the Apple M1 session also rendered and compared eleven live shadow candidates. The comparison covers exact kind, signed depth and anchors within the creature scope.",
       "sha256": "9dcf8657e80bef313175d79f49898f673f4f880a446ecb90db70976d81ae588d",
       "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_game_executed"
+        },
+        {
+          "equals": true,
+          "pointer": "/checks/focused_native_scene_test"
+        },
+        {
+          "equals": true,
+          "pointer": "/checks/same_world_captured_light"
+        },
+        {
+          "equals": true,
+          "pointer": "/checks/same_world_resident_shadow"
+        },
+        {
+          "equals": true,
+          "pointer": "/checks/tick_53_through_60_all_pairs"
+        },
+        {
+          "equals": true,
+          "pointer": "/checks/normal_quit"
+        },
+        {
+          "equals": 19,
+          "pointer": "/target_world/matching_icon_rows"
+        },
+        {
+          "equals": 154,
+          "pointer": "/target_ticks_matching_icons"
+        },
+        {
+          "equals": [],
+          "pointer": "/target_world/unmatched_icons"
+        },
+        {
+          "equals": {
+            "8": 6
+          },
+          "pointer": "/target_world/remaining_original_auxiliary_by_kind"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "LSW.forest-owner-icon-rows-20261211",
+      "kind": "native_integration",
+      "record": "research/runtime/forest-owner-icon-rows-20261211.json",
+      "scope": "Forest view-zero owner icon placement from the same World creature state, terrain and committed light. Eight ticks compare exact owner-icon, body and shadow membership, with a live resident GPU shadow comparison on Apple M1 and original Quit. Whole-queue order, pixels and presentation authority remain separate.",
+      "sha256": "9e352f31d309337a4823037909441df411b6ee2f9e8e8d7141f047fea99391b1",
+      "sources_pointer": "/sources"
     }
   ],
   "evidence_applicability": [
@@ -551814,6 +551936,21 @@
       "scope": "Check versioned decoding, witness separation, primary and secondary admission, owner visibility, wrapped movement, combat depth, wide art placement, projected shadow keys and native SceneSession body/shadow emission.",
       "tests": [
         "tests/live-scene-world-test.cpp"
+      ]
+    },
+    {
+      "behaviors": [
+        "NR.forest-owner-icon-rows"
+      ],
+      "evidence": [
+        "LSW.forest-owner-icon-rows-20261211"
+      ],
+      "id": "SCENE.forest-owner-icon-rows-20261211",
+      "level": "headless",
+      "scope": "Verify owner marker inputs, installed atlas binding, native icon eligibility and cell attachment placement, exact Forest witness membership under the captured light field, and preservation of body and shadow tuples.",
+      "tests": [
+        "tests/live-scene-world-test.cpp",
+        "tools/analyze-forest-draw-list.cpp"
       ]
     }
   ],

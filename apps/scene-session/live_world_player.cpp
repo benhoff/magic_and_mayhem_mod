@@ -51,6 +51,8 @@ std::map<int,LiveSceneQueueKindComparison> compareLiveSceneQueueMembership(
 }
 
 namespace {
+const assets::ResourceId ownerMarkers{assets::ResourceKind::ui,"owner-markers"};
+
 template<class T,class E> T decoded(std::variant<T,E> result) {
     if (const auto* e=std::get_if<E>(&result)) throw std::invalid_argument(e->detail);
     return std::get<T>(std::move(result));
@@ -78,6 +80,7 @@ LiveSceneQueueComparison compareQueue(const SceneSession& scene,const SceneFrame
             result.terrainRows+=entry.cell.has_value();
             result.creatureRows+=entry.actor && entry.actor->family==game::Family::creature;
             result.effectRows+=entry.actor && entry.actor->family==game::Family::missileEffect;
+            result.ownerIconRows+=entry.draw.resource==ownerMarkers;
         }
         bool tied=false;
         if (i<result.referenceRows) {
@@ -291,6 +294,18 @@ SceneFramePlan LiveSceneWorldPlayer::prepare(const LiveSceneWorldInput& input) {
     source.terrainPlayer=input.player;
     source.publishedLight=input.light;
     source.creatureCells=input.creatureCells;
+    if (source.creatureCells && source.creatureCells->ownerIcons) {
+        const auto binding=std::find_if(profile_.assets.begin(),profile_.assets.end(),
+            [](const auto& asset) {return asset.id==ownerMarkers;});
+        auto& rules=*source.creatureCells->ownerIcons;
+        if (binding==profile_.assets.end() || binding->recipe.format!=assets::ResourceImageFormat::sprite)
+            throw std::invalid_argument("Live scene owner marker binding");
+        const auto& art=fingerprints(binding->recipe.image);
+        if (art.hash!=rules.art || art.frames.size()!=rules.frames)
+            throw std::invalid_argument("Live scene owner marker art differs from the original bag");
+        rules.resource=ownerMarkers;
+        source.specialCatalog.push_back(ownerMarkers);
+    }
     for (const auto& entry:input.entities) {
         if (entry.display==LiveSceneDisplay::absent && !entry.creatureDraw) continue;
         if (entry.display==LiveSceneDisplay::unsupported && !entry.creatureDraw)

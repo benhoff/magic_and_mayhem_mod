@@ -4,6 +4,7 @@
 #include "../assets/save_world.hpp"
 #include "../protocols/include/mnm/live_scene_world_v1.h"
 #include "../protocols/include/mnm/terrain_handoff_v1.h"
+#include "../protocols/include/mnm/published_light_v1.h"
 #include "../reconstruction/rendering/sprite_queue.hpp"
 #include "../reconstruction/rendering/terrain_traversal.hpp"
 #include <QJsonArray>
@@ -12,6 +13,7 @@
 #include <algorithm>
 #include <fstream>
 #include <filesystem>
+#include <cstring>
 #include <iostream>
 #include <limits>
 #include <map>
@@ -245,7 +247,7 @@ private:
 };
 
 QJsonObject compareCellCreatures(const scene::LiveSceneWorldInput& input,
-        const assets::MapAsset& map,const std::vector<BodyPair>& pairs) {
+        const assets::MapAsset& map,const std::vector<BodyPair>& pairs,const std::vector<bool>& consumed) {
     scene::SceneSourceSnapshot source;
     source.creatureCells=input.creatureCells;
     source.terrainPlayer=input.player;
@@ -274,8 +276,12 @@ QJsonObject compareCellCreatures(const scene::LiveSceneWorldInput& input,
             return std::array<std::uint16_t,2>{tile.flags8,tile.flags10};
         });
     const auto rows=scene::planCreatureCellDraws(source,map,input.terrain->catalog,visits,input.camera);
-    std::map<Row,std::size_t> original,pairBodies,pairShadows;
-    for (const auto& row:input.reference->rows) ++original[row];
+    std::map<Row,std::size_t> original,pairBodies,pairShadows,remainingAuxiliary;
+    for (std::size_t i=0;i<input.reference->rows.size();++i) {
+        const auto& row=input.reference->rows[i];
+        ++original[row];
+        if (!consumed[i] && row[3]!=33) ++remainingAuxiliary[row];
+    }
     for (const auto& pair:pairs) {
         ++pairBodies[pair.body];
         ++pairShadows[input.reference->rows[pair.shadowOrdinal]];
@@ -289,25 +295,49 @@ QJsonObject compareCellCreatures(const scene::LiveSceneWorldInput& input,
     int matched=0, matchedBodies=0, matchedShadows=0;
     QJsonArray planned, unmatched;
     for (const auto& row:rows) {
+        if (row.ownerIconFrame) continue;
         const Row key{row.depth,row.x,row.y,row.kind};
         const QJsonObject entry{{"row",tuple(key)},{"slot",int(source.entities[row.entity].identity.slot)}};
         planned.append(entry);
         if (take(original,key)) ++matched;
         else unmatched.append(entry);
-        matchedBodies+=take(pairBodies,key);
-        matchedShadows+=take(pairShadows,key);
+        const bool body=take(pairBodies,key), shadow=take(pairShadows,key);
+        matchedBodies+=body;
+        matchedShadows+=shadow;
+        if (!body && !shadow) take(remainingAuxiliary,key);
     }
-    return {{"planned",planned},{"unmatched",unmatched},{"matched_rows",matched},
+    QJsonObject result{{"planned",planned},{"unmatched",unmatched},{"matched_rows",matched},
         {"matched_paired_bodies",matchedBodies},{"matched_paired_shadows",matchedShadows}};
+    if (input.creatureCells->ownerIcons) {
+        QJsonArray icons, missing, left;
+        int matchedIcons=0;
+        for (const auto& row:rows) {
+            if (!row.ownerIconFrame) continue;
+            const Row key{row.depth,row.x,row.y,row.kind};
+            const QJsonObject entry{{"row",tuple(key)},{"slot",int(source.entities[row.entity].identity.slot)},
+                {"marker_frame",int(*row.ownerIconFrame)}};
+            icons.append(entry);
+            if (take(remainingAuxiliary,key)) ++matchedIcons;
+            else missing.append(entry);
+        }
+        for (const auto& [tupleKey,count]:remainingAuxiliary)
+            for (std::size_t i=0;i<count;++i) left.append(tuple(tupleKey));
+        result["owner_icons"]=QJsonObject{{"planned",icons},{"unmatched",missing},
+            {"matched_rows",matchedIcons},{"remaining_original_auxiliary",left}};
+    }
+    return result;
 }
 
 QJsonObject analyze(const scene::LiveTerrain& savedTerrain,
                     OwnerIconCandidates& iconCandidates, const char* capture) {
-    const auto packet = readFile(capture, MNM_LSW_CELL_CREATURE_SHADOW_BYTES);
-    const auto revision = word(packet, MNM_LSW_TERRAIN);
+    const auto packet = readFile(capture, MNM_LSW_OWNER_ICON_SHADOW_BYTES);
+    const auto version = word(packet,8), revision = word(packet,MNM_LSW_TERRAIN);
+    const auto world=wide(packet,MNM_LSW_WORLD);
+    const auto directory=std::filesystem::path(capture).parent_path();
+    const bool ownerIcons=version==MNM_LSW_OWNER_ICON_SHADOW_VERSION;
     std::shared_ptr<const scene::LiveTerrain> terrain;
-    if (word(packet, 8) == MNM_LSW_CELL_CREATURE_SHADOW_VERSION) {
-        const auto record = std::filesystem::path(capture).parent_path() /
+    if (ownerIcons || version==MNM_LSW_CELL_CREATURE_SHADOW_VERSION) {
+        const auto record = directory /
             ("terrain-" + std::to_string(revision) + ".bin");
         terrain = scene::LiveTerrainCache::readPublished(
             readFile(record.c_str(), MNM_TH_MAX_BYTES), revision);
@@ -317,9 +347,21 @@ QJsonObject analyze(const scene::LiveTerrain& savedTerrain,
         checkpoint->revision = revision;
         terrain = std::move(checkpoint);
     }
-    const auto input = scene::decodeLiveSceneWorld(packet, wide(packet, MNM_LSW_SESSION),
-        wide(packet, MNM_LSW_WORLD), terrain, std::vector<std::int8_t>(
-            terrain->geometry.width * terrain->geometry.height * ((terrain->geometry.layers + 1) / 2)));
+    const auto& grid=terrain->geometry;
+    std::vector<std::int8_t> light(grid.width*grid.height*((grid.layers+1)/2));
+    if (ownerIcons) {
+        const auto path=directory/("light-"+std::to_string(world)+".bin");
+        const auto bytes=readFile(path.c_str(),MNM_PL_BYTES);
+        const auto read=[&](unsigned ordinal) {return word(bytes,ordinal*4);};
+        if (bytes.size()!=MNM_PL_HEADER+light.size() || std::memcmp(bytes.data(),MNM_PL_MAGIC,8) ||
+            read(MNM_PL_SIZE)!=MNM_PL_BYTES || read(MNM_PL_SERIAL)!=word(packet,MNM_LSW_LIGHT) ||
+            read(MNM_PL_GENERATION)!=terrain->generation || read(MNM_PL_TICK)!=word(packet,MNM_LSW_TICK) ||
+            read(MNM_PL_WIDTH)!=grid.width || read(MNM_PL_HEIGHT)!=grid.height || read(MNM_PL_LAYERS)!=grid.layers)
+            throw std::invalid_argument("Owner icon replay requires the committed light from that World");
+        std::memcpy(light.data(),bytes.data()+MNM_PL_HEADER,light.size());
+    }
+    const auto input = scene::decodeLiveSceneWorld(packet,wide(packet,MNM_LSW_SESSION),world,
+        terrain,std::move(light));
     if (!input.reference) throw std::invalid_argument("A consumer witness is required");
     auto map = terrain->geometry;
     for (const auto& edit : input.edits) {
@@ -374,7 +416,7 @@ QJsonObject analyze(const scene::LiveTerrain& savedTerrain,
         {"queue_count", int(rows.size())}, {"unique_actor_candidates", int(unique)},
         {"actors", actors}, {"paired_rows", paired}, {"known_effect_rows", effects},
         {"unpaired_nonterrain_rows", remaining}};
-    if (input.creatureCells) result["snapshot_creatures"]=compareCellCreatures(input,map,pairs);
+    if (input.creatureCells) result["snapshot_creatures"]=compareCellCreatures(input,map,pairs,consumed);
     return result;
 }
 }

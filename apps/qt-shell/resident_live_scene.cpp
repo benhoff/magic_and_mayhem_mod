@@ -299,7 +299,7 @@ class ResidentLiveScene::Impl {
 public:
     Impl(const std::string& channel,std::uint64_t nonce,const std::string& game,const std::string& manifest)
         :store(assetStore(game)),profile(sceneManifest(manifest,store)),
-         source(channel,nonce,shadow,cellCreatures) {
+         source(channel,nonce,shadow,cellCreatures,ownerIcons) {
         if (shadow && (!compareBudget || qEnvironmentVariable(MNM_LSW_COMPARE_FRAMES)!=QString::number(compareBudget) ||
                        terrainBatch!=TerrainBatch::disabled ||
                        creatureBatch!=CreatureBatch::disabled))
@@ -308,7 +308,8 @@ public:
             throw std::invalid_argument("Live scene cell creature capture requires shadow comparison");
     }
     const bool shadow=shadowComparison();
-    const bool cellCreatures=qEnvironmentVariable(MNM_LSW_CELL_CREATURES)=="1";
+    const bool ownerIcons=qEnvironmentVariable(MNM_LSW_CELL_CREATURES)=="2";
+    const bool cellCreatures=ownerIcons || qEnvironmentVariable(MNM_LSW_CELL_CREATURES)=="1";
     const unsigned compareBudget=comparisonBudget();
     mnm::assets::AssetStore store;
     mnm::scene::SceneManifest profile;
@@ -479,6 +480,7 @@ mnm::render::GpuFrame ResidentLiveScene::draw(mnm::render::GlBlitter& gl,
                     {"planned_rows",qint64(queue.plannedRows)}, {"original_rows",qint64(queue.referenceRows)},
                     {"differing_rows",qint64(queue.differingRows)}, {"terrain_rows",qint64(queue.terrainRows)},
                     {"creature_rows",qint64(queue.creatureRows)}, {"effect_rows",qint64(queue.effectRows)},
+                    {"owner_icon_rows",qint64(queue.ownerIconRows)},
                     {"planned_hidden",qint64(queue.plannedHidden)}, {"original_hidden",qint64(queue.referenceHidden)},
                     {"original_adjacent_ties",qint64(queue.referenceTies)},
                     {"differing_tie_rows",qint64(queue.differingTieRows)},
