@@ -42022,3 +42022,24 @@ the pacer it was 21.167 / 30.203 ms and 24.155 / 31.933 ms respectively.
 There is no speedup claim. Live transition equivalence, callbacks, randomness,
 task installation and independent ranking remain outside this milestone.
 The default is unchanged.
+
+
+
+## 2026-12-12 — Acceptance storage, verification and merge review
+
+`TOOL.finite-evidence-retention` shares verified ordered payload lists across
+new SQLite acceptances and reads historical inline records unchanged. The
+read-only review groups accepted digests across clocks, separates metadata
+and flags checkout holds. Elapsed windows alone grant no deletion authority.
+
+`TOOL.parallel-agents` bounds snapshot admission using available host and
+cgroup memory. `TOOL.integration-throughput` preserves independent retrospective
+receipts and combines compatible verified dependency index additions during
+metadata reconciliation. `TOOL.proportionate-merges` keeps exact contract
+accounting for linked Markdown and selects scenario tests directly. Provenance
+and executable inputs retain shared closure across both revisions.
+
+Host Git and SQLite controls cover round trips, rollback, pending consumers,
+pins, memory limits, disjoint and incompatible metadata, and scoped selection.
+Historical engine validation remains at its accepted fingerprints. These
+tooling changes establish no new engine, recovery or throughput milestone.

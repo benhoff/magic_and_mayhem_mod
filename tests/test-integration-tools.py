@@ -180,6 +180,40 @@ class Repository(unittest.TestCase):
         self.assertIn('feature tail', (self.root/self.ledger).read_text())
         self.assertTrue((self.root/'research/runtime/integration-test/resolution.json').read_bytes().startswith(MAGIC))
 
+    def test_disjoint_provenance_indexes_union_only_verified_rows(self):
+        from coverage_scoped import INDEX, decode_index, encode_index
+        from coverage_evidence import read_bytes, write_report
+        from coverage_gate import digest
+        from integration_review import merge_register
+        def register(ids, path):
+            evidence = [dict(id=eid) for eid in ids]
+            rows = {ev['id']: dict(definition_sha256=digest(ev), paths=(path,)) for ev in evidence}
+            body = encode_index(rows)
+            sha = hashlib.sha256(body).hexdigest()
+            name = 'research/runtime/coverage/dep-' + sha + '.json'
+            write_report(self.root, name, body)
+            return dict(evidence=evidence, **{INDEX: dict(path=name, sha256=sha)})
+        base, left, right = [register(ids, 'tests/check.py') for ids in ('a', 'ab', 'ac')]
+        bad = register('ac', 'other.py')
+        with self.assertRaisesRegex(ValueError, 'Conflicting dependency'):
+            merge_register(self.root, list(map(json.dumps, [base, left, bad])))
+        for branch, reg in [('master', base), ('feature', right), ('master', left)]:
+            if reg is right:
+                self.git('switch', '-qc', branch)
+            elif reg is left:
+                self.git('switch', '-q', branch)
+            self.write(self.register, reg)
+            self.git('add', '.')
+            self.git('commit', '-qm', 'provenance')
+        self.git('merge', '--no-ff', '--no-commit', 'feature', check=False)
+        name = reconcile(self.root)['dependency_index']
+        self.assertFalse((self.root/name).exists())
+        reconcile(self.root, execute=True, reason='Reviewed independent evidence additions',
+                  report='research/runtime/integration-test/dependency.json')
+        body = read_bytes(self.root/name, root=self.root)
+        self.assertEqual(set(decode_index(json.loads(body))), set('abc'))
+        self.assertEqual(self.git('show', ':' + name), (self.root/name).read_bytes())
+
     def test_same_record_semantic_changes_are_not_synthesized(self):
         b = [dict(id='same',scope='base',confidence='old')]
         o = [dict(id='same',scope='ours',confidence='old')]
@@ -219,6 +253,11 @@ class Repository(unittest.TestCase):
             behaviors=['base'])
         self.assertEqual(len(value['exported_receipts']),1)
         self.assertEqual(review_history(self.root,base,[tip])['missing_receipt_count'],0)
+        (self.root/self.journal).write_bytes(before)
+        other = review_history(self.root, base, [tip], record=True, reason='Independent gap review',
+            database=Path('working/coverage/other.sqlite3'), report='research/runtime/integration-test/other.json',
+            behaviors=['base'])
+        self.assertNotEqual(value['exported_receipts'], other['exported_receipts'])
 
     def test_unreceipted_pointer_requires_payload_before_history_record(self):
         base=self.git('rev-parse','HEAD').decode().strip()

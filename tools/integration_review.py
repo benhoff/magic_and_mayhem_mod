@@ -5,7 +5,7 @@ from pathlib import Path
 import subprocess
 
 from coverage_bookkeeping import Workspace, atomic_replace, encoded
-from coverage_evidence import Reader, MAGIC, artifact, identity, write_report
+from coverage_evidence import Reader, MAGIC, artifact, identity, read_bytes, write_report
 from coverage_reviews import frozen_reviews, load_journal, receipt_path, sha256, store_receipts
 from evidence_local import local_evidence
 from evidence_objects import Sink
@@ -82,6 +82,47 @@ def merge_json(base, ours, theirs, *, path='', census=False):
     raise ValueError('Semantic metadata conflict requires review: '+path)
 
 
+def merge_register(root, parents):
+    """Rebuild a contested provenance index only for compatible additions."""
+    from coverage_scoped import INDEX, decode_index, encode_index
+    from coverage_gate import digest
+    registers = [json.loads(data) for data in parents]
+    base, left, right = [r.get(INDEX) for r in registers]
+    if not all((base, left, right)) or left == right or base in (left, right):
+        return merge_json(*registers, census=True), None
+
+    # Verify all three maps before deriving a new pointer. Never combine
+    # diverging path sets or allow an edit to an existing evidence definition.
+    rows = {}
+    with local_evidence(root, verify_archives=False):
+        for register in registers:
+            ref = register.pop(INDEX)
+            path = ref['path']
+            if (set(ref) != {'path', 'sha256'} or not path.startswith('research/runtime/coverage/')
+                    or '..' in Path(path).parts or (root/path).resolve() != root.resolve()/path):
+                raise ValueError('Unsafe dependency index path')
+            body = read_bytes(root/path, root=root)
+            if sha256(body) != ref['sha256']:
+                raise ValueError('Dependency index hash mismatch')
+            catalog = decode_index(json.loads(body))
+            definitions = register['evidence']
+            if len(catalog) != len(definitions) or set(catalog) != {ev['id'] for ev in definitions}:
+                raise ValueError('Dependency index membership differs')
+            for ev in definitions:
+                eid = ev['id']
+                row = catalog[eid]
+                if row['definition_sha256'] != digest(ev) or rows.setdefault(eid, row) != row:
+                    raise ValueError('Conflicting dependency definition or paths: ' + eid)
+    result = merge_json(*registers, census=True)
+    if set(rows) != {ev['id'] for ev in result['evidence']}:
+        raise ValueError('Dependency deletion requires review')
+    body = encode_index(rows)
+    fingerprint = sha256(body)
+    name = 'research/runtime/coverage/evidence-dependencies-' + fingerprint + '.json'
+    result[INDEX] = dict(path=name, sha256=fingerprint)
+    return result, (name, body)
+
+
 def merge_review_journal(root, parents):
     """Merge exact receipt identities, carrying legacy branch additions forward."""
     journals = [json.loads(data) for data in parents]
@@ -124,6 +165,7 @@ def reconcile(root, *, execute=False, reason='', report=None):
     if not set(conflicts) <= ALLOWED:
         raise ValueError('Nonmetadata conflicts require manual resolution: '+str(sorted(set(conflicts)-ALLOWED)))
     planned = []
+    dependency = None
     for name in conflicts:
         parents = [git(root, 'show', ':'+str(stage)+':'+name) for stage in (1, 2, 3)]
         receipts = []
@@ -133,15 +175,16 @@ def reconcile(root, *, execute=False, reason='', report=None):
             base, ours, theirs = parents
             if not ours.startswith(base) or not theirs.startswith(base):
                 raise ValueError('Ledger changes are not append-only; resolve manually')
-            result = ours + b'\n\n' + theirs[len(base):]
+            result = ours if ours == theirs else ours + b'\n\n' + theirs[len(base):]
         else:
-            value = merge_json(*(json.loads(p) for p in parents), census=name == REGISTER)
+            value, dependency = merge_register(root, parents)
             result = (json.dumps(value, indent=2)+'\n').encode()
         planned.append(dict(path=name, before=(root/name).read_bytes(), after=result,
                             receipts=receipts, parent_sha256=[hashlib.sha256(p).hexdigest() for p in parents]))
     value = dict(schema=1, kind='reviewed_merge_metadata_union', dry_run=not execute,
         head=git(root, 'rev-parse', 'HEAD').decode().strip(), incoming=incoming,
         needs_census_refresh=REGISTER in conflicts,
+        dependency_index=dependency[0] if dependency else None,
         files=[dict(path=p['path'],parent_sha256=p['parent_sha256'],
                     before_sha256=hashlib.sha256(p['before']).hexdigest(),
                     after_sha256=hashlib.sha256(p['after']).hexdigest()) for p in planned],
@@ -155,6 +198,9 @@ def reconcile(root, *, execute=False, reason='', report=None):
         if (root/p['path']).read_bytes() != p['before']:
             raise ValueError('Merge input changed during metadata review')
     receipt_paths = []
+    if dependency:
+        write_report(root, *dependency)
+        receipt_paths.append(dependency[0])
     for p in planned:
         receipt_paths.extend(receipt_path(entry['sha256']) for entry in store_receipts(root, p['receipts']))
         atomic_replace(root/p['path'], p['after'], p['before'])
@@ -225,12 +271,14 @@ def review_history(root, base, tips, *, record=False, reason='', database=None, 
                             reader.resolver.copy(sha, refs[sha], Sink())
                     missing.append(dict(path=name,before_sha256=before,after_sha256=after))
                 if missing:
-                    rid = hashlib.sha256(encoded(dict(commit=commit, files=missing))).hexdigest()
-                    review = dict(id='retrospective-integration-'+rid,files=missing,
+                    review = dict(files=missing,
                         behaviors=[],affected_behavior_ids=list(dict.fromkeys(behaviors)),
                         pending_gaps=list(pending_gaps),
                         reason=reason+' Exact committed transition '+parent+'..'+commit+'; no past gate pass inferred.',
                         validation=dict(status='pending',reason='Retrospective custody only; no new execution or status promotion.',evidence=[]))
+                    # Independent reviewers can cover the same transition
+                    # with different reasons, owners or explicit limitations.
+                    review['id'] = 'retrospective-integration-' + sha256(encoded(review))
                     reviews.append(review)
                     receipts.update((f['path'],f['before_sha256'],f['after_sha256']) for f in missing)
                 rows.append(dict(commit=commit,parent=parent,transitions=count,missing_files=missing))

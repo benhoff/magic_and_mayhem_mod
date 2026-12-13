@@ -48,6 +48,50 @@ class Lifecycle(unittest.TestCase):
         with patch.object(lifecycle, 'now', return_value=self.start):
             lifecycle.integrated(self.root, [self.commit])
 
+    def test_ordered_sets_are_shared_verified_and_legacy_compatible(self):
+        p = dict(path='a', sha256='a' * 64, size=123)
+        q = dict(p, path='b')
+        for key, payloads in [('first', [p, q, p]), ('same', [p, q, p]), ('other', [q, p])]:
+            record = lifecycle.acceptance(self.root, key, 'tree', 'base', [], 'pending', payloads)
+            with closing(lifecycle.connect(self.root)) as db:
+                self.assertEqual(lifecycle.read_acceptance(db, key), record)
+        with self.assertRaises(sqlite3.IntegrityError):
+            lifecycle.acceptance(self.root, 'first', 'tree', 'base', [], 'pending', [q])
+        with closing(lifecycle.connect(self.root)) as db, db:
+            for table, count in [('payload_refs', 2), ('payload_sets', 2), ('payload_items', 5)]:
+                self.assertEqual(db.execute('SELECT COUNT(*) FROM ' + table).fetchone()[0], count)
+                with self.assertRaisesRegex(sqlite3.IntegrityError, 'Append-only'):
+                    db.execute('DELETE FROM ' + table)
+            legacy = dict(record, commit='legacy')
+            db.execute('INSERT INTO acceptances VALUES(?,?)', ('legacy', json.dumps(legacy)))
+            self.assertEqual(lifecycle.read_acceptance(db, 'legacy'), legacy)
+            db.execute('INSERT INTO payload_items VALUES(1,4,1)')
+            with self.assertRaisesRegex(ValueError, 'hash mismatch'):
+                lifecycle.read_acceptance(db, 'first')
+
+    def test_review_groups_consumers_holds_pending_and_never_removes(self):
+        from retention_review import review
+        ev = self.f.f.register['evidence'][0]
+        p = dict(path=ev['record'], sha256=ev['sha256'], size=37)
+        lifecycle.acceptance(self.root, self.commit, 'tree', 'base', [], 'pending', [p])
+        checkout = self.root/'working/linked'
+        self.f.git('worktree', 'add', '-qb', 'review', str(checkout))
+        (checkout/'working').mkdir(exist_ok=True)
+        (checkout/'working/.retain').touch()
+        with patch('retention_review.now', return_value=self.start + timedelta(days=14)):
+            result = review(self.root, [checkout])
+            self.assertEqual(result['evidence']['logical_bytes'], {'consumer_review': 37})
+            self.assertEqual(result['evidence']['largest'][0]['evidence'], [ev['id']])
+            self.assertIn('pin', result['worktrees'][0]['holds'])
+            self.assertTrue((checkout/'working/.retain').exists())
+            lifecycle.acceptance(self.root, 'pending', 'tree', 'base', [], 'pending', [dict(p, path='alias')])
+            held = review(self.root)
+            self.assertEqual(held['evidence']['objects'], {'pending_integration': 1})
+            self.assertEqual(held['evidence']['largest'], [])
+            self.assertIn('not_inspected', held['worktrees'][0]['holds'])
+            with self.assertRaises(ValueError):
+                review(self.root, [self.root])
+
     def plan(self):
         return lifecycle.prepare_retirement(self.root, ['old-original'], self.commit,
             owner='fixture task', reason='Review complete; expire supporting report',

@@ -9,7 +9,8 @@ import json
 from pathlib import Path
 import subprocess
 import sys
-from integration_review import ALLOWED, REGISTER, JOURNAL, LEDGER, merge_json, merge_review_journal
+from integration_review import ALLOWED, JOURNAL, LEDGER, merge_register, merge_review_journal
+from coverage_evidence import write_report
 from coverage_reviews import receipt_path, store_receipts
 
 
@@ -24,6 +25,7 @@ def resolve_metadata():
             continue
         values = [git('show', ':'+str(stage)+':'+name) for stage in (1, 2, 3)]
         receipts = []
+        dependency = None
         if name == JOURNAL:
             result, receipts = merge_review_journal(Path.cwd(), values)
         elif name == LEDGER:
@@ -32,10 +34,13 @@ def resolve_metadata():
                 raise ValueError('Batch ledger changes must be append-only')
             result = ours if ours == theirs else ours+b'\n\n'+theirs[len(base):]
         else:
-            value = merge_json(*(json.loads(v) for v in values), census=name == REGISTER)
+            value, dependency = merge_register(Path.cwd(), values)
             result = (json.dumps(value, indent=2)+'\n').encode()
         # These are authored central metadata, rather than generated reports.
         paths = [receipt_path(row['sha256']) for row in store_receipts(Path.cwd(), receipts)]
+        if dependency:
+            write_report(Path.cwd(), *dependency)
+            paths.append(dependency[0])
         Path(name).write_bytes(result)
         subprocess.run(['git', 'add', '--', name, *paths], check=True)
         print(json.dumps(dict(metadata_union=name, parent_sha256=[hashlib.sha256(v).hexdigest() for v in values],

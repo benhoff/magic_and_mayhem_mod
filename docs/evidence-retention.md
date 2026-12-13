@@ -44,6 +44,34 @@ Do not automatically snapshot every review database, duplicate every source
 batch, seal every execution tree or retain every historical executable forever.
 Backups and external archives are optional deliberate recovery choices.
 
+### Review storage without deleting it
+
+```sh
+python3 tools/evidence-lifecycle.py show --commit <exact-commit>
+python3 tools/evidence-lifecycle.py review --limit 20
+python3 tools/evidence-lifecycle.py review --inspect-worktree <linked-path>
+```
+
+New acceptances share ordered payload lists and individual path, SHA-256
+and size tuples in the lifecycle database. The reader verifies the list hash
+and expands it in order. Existing inline acceptances remain readable and
+unchanged. The shared references carry no validation or recovery credit.
+
+Review groups accepted payloads by digest, counts logical bytes once and uses
+the latest applicable deadline. A pending integration holds every alias. Review
+lists the largest elapsed registered objects needing consumer checks separately
+from unclassified objects that may include operational metadata. Missing
+acceptances, stores and untracked inputs make the inventory incomplete.
+Check live consumers, pins and original payload availability before planning
+retirement. A declaration still needs normal integration before pruning.
+
+The default checkout scan reads Git registrations and ancestry. Repeat
+`--inspect-worktree` for owned checkouts to inspect local changes, ignored
+files, pins, activity and allocated file blocks. A clean result still needs
+owner review and the exact [closeout procedure](storage-consolidation.md).
+Shared extents and compression affect actual savings. Neither review command
+changes registrations, starts clocks, exports declarations or deletes bytes.
+
 ## Expiry and holds
 
 Expiry permits review; it never deletes data automatically. A reference, evidence
