@@ -26,6 +26,8 @@
 #define MNM_LSW_PARTICLE_RASTER_VERSION 17u
 #define MNM_LSW_CREATURE_PALETTE_VERSION 18u
 #define MNM_LSW_PARTICLE_BLEND_VERSION 19u
+#define MNM_LSW_CREATURE_HIT_VERSION 20u
+#define MNM_LSW_ARTIFACT_VERSION 21u
 #define MNM_LSW_CELL_CREATURES "MNM_LIVE_SCENE_CELL_CREATURES"
 #define MNM_LSW_SHADOW "MNM_LIVE_SCENE_SHADOW"
 #define MNM_LSW_FOREST_PRESENT "MNM_LIVE_SCENE_FOREST_PRESENT"
@@ -217,6 +219,23 @@ enum {
 #define MNM_LSW_SHADOW_CLIP_WITNESS_BYTES (MNM_LSW_MIXED_SHADOW_BYTES + 4u)
 #define MNM_LSW_PARTICLE_RASTER_BYTES (MNM_LSW_SHADOW_CLIP_BYTES + \
     MNM_LSW_PT_MAX*(MNM_LSW_PT_RASTER_ROW_BYTES-MNM_LSW_PT_ROW_BYTES))
+
+/* Version 20 appends one word after the clip layer. The World queue entry
+ * replaces UINT32_MAX with zero (no creature) or the picked creature slot + 1. */
+#define MNM_LSW_CREATURE_HIT_BYTES (MNM_LSW_PARTICLE_RASTER_BYTES + 4u)
+
+/* Version 21 inserts a count and signed exclusive light threshold after
+ * the clip layer, followed by displayed artifacts in cell/chain order.
+ * The last two words are the artifact and creature hits (slot + 1 or 0).
+ * A threshold of -129 disables the light gate for signed byte samples. */
+#define MNM_LSW_ARTIFACTS 2048u
+#define MNM_LSW_ARTIFACT_HEADER 8u
+enum { MNM_LSW_AF_SLOT, MNM_LSW_AF_CELL, MNM_LSW_AF_KIND, MNM_LSW_AF_LIFT,
+    MNM_LSW_AF_FRAME, MNM_LSW_AF_X, MNM_LSW_AF_Y, MNM_LSW_AF_BYTES,
+    MNM_LSW_AF_HASH, MNM_LSW_AF_ART, MNM_LSW_AF_FRAMES, MNM_LSW_AF_WORDS };
+#define MNM_LSW_ARTIFACT_ROW (4u*MNM_LSW_AF_WORDS)
+#define MNM_LSW_ARTIFACT_BYTES (MNM_LSW_CREATURE_HIT_BYTES + MNM_LSW_ARTIFACT_HEADER + \
+    MNM_LSW_ARTIFACTS*MNM_LSW_ARTIFACT_ROW + 4u)
 
 #define MNM_LSW_PARTICLE_SHADOW_BYTES (MNM_LSW_PARTICLE_BYTES + \
     MNM_LSW_SHADOW_HEADER + MNM_LSW_SHADOW_ROWS*MNM_LSW_SHADOW_ROW)

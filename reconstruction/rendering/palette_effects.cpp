@@ -45,16 +45,17 @@ std::array<int,3> tint(std::array<int,3> c,unsigned mode,double reducer){
   c[0]=before[0]?integer(roundedProduct(red,Real(before[0])/total)+before[0]):0;
   c[1]=before[1]?integer(roundedProduct(Real(before[1])/total,green)+before[1]):0;
   if(before[0]||before[1])c[2]=integer(roundedProduct(Real(before[2])/total,Real(blue))+before[2]);
- }else if(mode==2||mode==3){
+ }else if(mode==2){
+  const Real total=Real(sum),half=total*Real(.5);
+  const auto part=[&](int channel){return roundedProduct(Real(channel)/total,half);};
+  c[2]=before[2]?integer(before[2]-part(before[2])):0;
+  c[1]=before[1]?integer(before[1]-part(before[1])):0;
+  if(before[1]||before[2]){const auto gain=part(before[0]);c[0]=integer(gain+gain+before[0]);}
+ }else if(mode==3){
   const auto half=sum*double(.5);
   c[2]=before[2]?integer(before[2]-(static_cast<long double>(before[2])/sum)*half):0;
-  if(mode==2){
-   c[1]=before[1]?integer(before[1]-(static_cast<long double>(before[1])/sum)*half):0;
-   if(before[1]||before[2]){const auto gain=(static_cast<long double>(before[0])/sum)*half;c[0]=integer(gain+gain+before[0]);}
-  }else{
-   if(before[1])c[0]=integer(before[0]-(static_cast<long double>(before[0])/sum)*half);
-   if(before[1]||before[2]){const auto gain=(static_cast<long double>(before[1])/sum)*half;c[1]=integer(gain+gain+before[1]);}
-  }
+  if(before[1])c[0]=integer(before[0]-(static_cast<long double>(before[0])/sum)*half);
+  if(before[1]||before[2]){const auto gain=(static_cast<long double>(before[1])/sum)*half;c[1]=integer(gain+gain+before[1]);}
  }else if(mode==7){
   const auto gain=sum*reducer;
   c[0]=integer((static_cast<long double>(before[0])/sum)*gain+before[0]);

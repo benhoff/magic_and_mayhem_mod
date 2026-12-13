@@ -87,6 +87,9 @@ const assets::VisualResource &SceneSession::load(const assets::ResourceId &id) {
         shading.count = *manifest_.effectPaletteCount;
       for (auto mode : manifest_.paletteModes)
         palettes_.append(id, mode, shading, manifest_.effects);
+      if (id.kind == assets::ResourceKind::creature && manifest_.creatureRedBoost)
+        palettes_.append(id, unsigned(reconstruction::PaletteEffect::redBoost), shading, manifest_.effects,
+                         reconstruction::PaletteEffectPrecision::binary64);
       if (id.kind == assets::ResourceKind::creature && manifest_.creatureBlueTint) {
         const auto &blue = manifest_.blueTerrainPalette.value();
         shading.intensityLevel = blue.intensityLevel;
@@ -627,9 +630,19 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
             map.cells[(std::size_t(z) * map.height + y) * map.width + x];
         return std::array<std::uint16_t, 2>{c.flags8, c.flags10};
       });
-  enum CellPhase { terrainPhase, effectPhase, creaturePhase };
+  enum CellPhase { terrainPhase, effectPhase, artifactPhase, creaturePhase, phaseCount };
+  std::map<std::uint32_t, std::vector<const SceneArtifact*>> artifactsByCell;
+  if (!source.artifacts.empty()) {
+    if (!source.mixedCellOrder || !published || camera.view!=0)
+      throw std::invalid_argument("Artifacts require a mixed view-zero World with published light");
+    for (const auto& item : source.artifacts) {
+      if (item.cell>=map.cells.size() || item.lift>=16)
+        throw std::invalid_argument("Artifact cell or fine height");
+      artifactsByCell[item.cell].push_back(&item);
+    }
+  }
   using QueueEntries = std::vector<reconstruction::SpriteQueueEntry>;
-  std::vector<std::array<QueueEntries, 3>> cells(source.mixedCellOrder ? visits.size() : 0);
+  std::vector<std::array<QueueEntries, phaseCount>> cells(source.mixedCellOrder ? visits.size() : 0);
   std::map<std::size_t, std::size_t> cellOwners;
   const render::Rect viewport{manifest_.viewport.left, manifest_.viewport.top,
                               manifest_.viewport.right,
@@ -676,6 +689,41 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
       index = found->second;
       tile.flags8 = plan.owners[index].flags8;
       tile.flags10 = plan.owners[index].flags10;
+    }
+    // Terrain can return above the fog test. In that case the cell stays
+    // admitted for artifacts even when the terrain body is concealed.
+    const auto items=artifactsByCell.find(visit.cell);
+    if (items!=artifactsByCell.end() && shade>source.artifactLightThreshold &&
+        (admission.mode!=1 || (tile.flags8&3u)<=admission.player ||
+         reconstruction::terrainBelowConcealmentCut(tile,admission))) {
+      lane=&cells[i][artifactPhase];
+      for (const auto* item : items->second) {
+        if (item->kind!=31 && item->kind!=33)
+          throw std::invalid_argument("Unsupported artifact printer "+std::to_string(item->kind));
+        const auto& resource=load(item->resource);
+        const auto& sprite=std::get<assets::Sprite>(resource.image);
+        const auto& frame=sprite.frames.at(item->frame);
+        render::SceneDraw draw{item->resource,item->frame,
+            narrow(std::int64_t(visit.anchorX)+item->offset.x),
+            narrow(std::int64_t(visit.anchorY)+item->offset.y-item->lift)};
+        draw.viewport=viewport;
+        int light=shade+(item->pointerHit?32:0);
+        if (light!=-127) light=light/published->quantum*published->quantum;
+        if (sprite.storage==assets::SpriteStorage::indexed8 && !frame.empty()) {
+          if (manifest_.paletteModes.empty() || (source.shadowClipLayer &&
+              visit.layer<*source.shadowClipLayer && light!=-127))
+            throw std::invalid_argument("Unbound artifact palette");
+          palettes_.apply(draw,manifest_.paletteOrdinal.value_or(manifest_.paletteModes.size()-1),light);
+        }
+        // The original submits even offscreen anchors. Dropping one here
+        // changes the order of equal-depth rows in the full queue.
+        const auto plane=map.width*map.height;
+        const auto key=reconstruction::spriteDepthKey(
+            {int(item->cell%map.width)*32+16, int(item->cell%plane/map.width)*32+16,
+             int(item->cell/plane)*16,narrow(std::int64_t(visit.priority)+2)},camera.view);
+        add({draw,key,int(item->kind),light,{},{}},{});
+      }
+      lane=&cells[i][terrainPhase];
     }
     for (auto draw : reconstruction::submitTerrain(
              definition, tile, admission,
@@ -731,11 +779,16 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
       if (const auto* sprite=std::get_if<assets::Sprite>(&resource.image);
           sprite && sprite->storage==assets::SpriteStorage::indexed8 &&
           !sprite->frames.at(draw.frame).empty()) {
-        const bool blue=!row.ownerIconFrame && entity.creatureDraw->bluePalette && row.shade!=-127;
+        const bool red=!row.ownerIconFrame && entity.creatureDraw->pointerHit &&
+                       entity.owner!=source.creatureCells->player;
+        const bool blue=!red && !row.ownerIconFrame && entity.creatureDraw->bluePalette && row.shade!=-127;
+        if (red && !manifest_.creatureRedBoost)
+          throw std::invalid_argument("World creature red palette is unbound");
         if (blue && !manifest_.creatureBlueTint)
           throw std::invalid_argument("World creature blue palette is unbound");
         if (!manifest_.paletteModes.empty()) {
-          const auto ordinal=blue?manifest_.paletteModes.size():
+          const auto ordinal=red?manifest_.paletteModes.size():
+              blue?manifest_.paletteModes.size()+unsigned(manifest_.creatureRedBoost):
               manifest_.paletteOrdinal.value_or(manifest_.paletteModes.size()-1);
           palettes_.apply(draw,ordinal,row.shade);
         }
