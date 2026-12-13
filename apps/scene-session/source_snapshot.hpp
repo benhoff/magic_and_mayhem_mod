@@ -152,6 +152,7 @@ struct SceneSourceSnapshot {
   int artifactLightThreshold = -129;
   bool mixedCellOrder = false;
   std::optional<unsigned> shadowClipLayer;
+  std::optional<std::array<double,3>> terrainTint;
 };
 struct SceneTypeProfile {
   game::Family family = game::Family::creature;

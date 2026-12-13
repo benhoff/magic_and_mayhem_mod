@@ -99,8 +99,8 @@ const assets::VisualResource &SceneSession::load(const assets::ResourceId &id) {
         palettes_.append(id, unsigned(reconstruction::PaletteEffect::blueTint), shading, manifest_.effects,
                          reconstruction::PaletteEffectPrecision::binary64);
       }
-      if (id == manifest_.terrain && usesBlueTerrainPalette(manifest_))
-        palettes_.appendBlueTerrain(id, shading, *manifest_.blueTerrainPalette);
+      if (id == manifest_.terrain)
+        boundTerrainTint_.reset();
       paletteRevisions_[id] = resource.revision;
     }
   }
@@ -625,6 +625,17 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
   };
   const auto &terrain = load(manifest_.terrain);
   const auto &terrainSprite = std::get<assets::Sprite>(terrain.image);
+  if (published && usesBlueTerrainPalette(manifest_) && !manifest_.paletteModes.empty() &&
+      terrainSprite.storage == assets::SpriteStorage::indexed8) {
+    // A World can change the tint independently of the sprite or map.
+    // Older packets and recompositions must also restore their own tint.
+    auto blue = *manifest_.blueTerrainPalette;
+    if (source.terrainTint) blue.tint = *source.terrainTint;
+    if (boundTerrainTint_ != blue.tint) {
+      palettes_.appendBlueTerrain(manifest_.terrain, manifest_.shading, blue);
+      boundTerrainTint_ = blue.tint;
+    }
+  }
   const auto visits = reconstruction::traverseTerrain(
       map.width, map.height, map.layers, camera,
       source.traversalViewport.value_or(manifest_.viewport),
@@ -739,8 +750,13 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
       if (terrainSprite.storage == assets::SpriteStorage::indexed8 &&
           !manifest_.paletteModes.empty() &&
           !terrainSprite.frames.at(draw.frame).empty()) {
+        // Kind 33 uses the black fast copy at -127. A horizontal retry
+        // passes the layer palette selector to clippedCopy, even at -127.
+        const auto &frame = terrainSprite.frames.at(draw.frame);
+        const auto left = std::int64_t(draw.anchorX) - frame.originX;
+        const bool clipped = left < viewport.left || left + frame.width >= viewport.right;
         if (usesBlueTerrainPalette(manifest_) && published && visit.layer < camera.specialLayer &&
-            draw.kind == 33 && draw.shade != -127 && draw.shade <= 0)
+            draw.kind == 33 && draw.shade <= 0 && (draw.shade != -127 || clipped))
           palettes_.applyBlueTerrain(command, draw.shade);
         else
           palettes_.apply(command,

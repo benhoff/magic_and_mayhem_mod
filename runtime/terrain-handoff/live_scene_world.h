@@ -492,6 +492,10 @@ static u32 live_scene_inputs(u8* packet,u32 receiver,u32 viewport) {
         edit+=4;
     }
     if (live_scene_cell_creatures==6) {
+        /* Same World-entry parameters as world_source_settings. The tint
+         * can change while the terrain sprite revision stays constant. */
+        copy(edit,(const u8*)0x5e15d8,MNM_LSW_TINT_BYTES);
+        edit+=MNM_LSW_TINT_BYTES;
         if (!live_scene_artifacts(&g,&edit)) return MNM_LSW_ENTITIES_UNAVAILABLE;
         put(edit,~0u);
         put(edit+4,~0u);
@@ -541,7 +545,7 @@ static u32 live_scene_publish(u32 receiver,u32 viewport,u32 view) {
         ? (live_scene_creatures?MNM_LSW_CREATURE_DELTA_VERSION:MNM_LSW_TERRAIN_DELTA_VERSION)
         : (live_scene_creatures?MNM_LSW_CREATURE_VERSION:
             live_scene_terrain_only?MNM_LSW_TERRAIN_VERSION:
-            live_scene_cell_creatures==6?MNM_LSW_CREATURE_WAVE_VERSION:
+            live_scene_cell_creatures==6?MNM_LSW_TERRAIN_TINT_VERSION:
             live_scene_cell_creatures==5?MNM_LSW_SHADOW_CLIP_VERSION:
             live_scene_cell_creatures==4?MNM_LSW_MIXED_VERSION:
             live_scene_cell_creatures==3?MNM_LSW_PARTICLE_VERSION:

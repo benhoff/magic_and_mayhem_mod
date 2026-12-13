@@ -460,7 +460,7 @@ bindings refuse native presentation. Older versions supply no artifacts.
 
 ## Secondary creature printers, version 22
 
-`MNM_LIVE_SCENE_FOREST_PRESENT=1` selects version 22. Each creature state
+In version 22 each creature state
 row grows from 72 to 80 bytes. Immediately after the 16-byte owner icon
 state, read two signed little-endian 32-bit printer kinds. The separate
 creature traversal list and both trailing pointer hits keep their previous
@@ -481,3 +481,24 @@ sample retains the destination word under the native edge policy.
 Other secondary kinds on admitted creatures are unsupported. Comparison
 covers the observed amplitudes 3 and 6, with no general claim about
 other floating-point environments or a split crossing a visible body.
+
+## World terrain tint, version 23
+
+`MNM_LIVE_SCENE_FOREST_PRESENT=1` selects version 23. After the signed
+clip layer and before the artifact count, read 24 bytes containing red,
+green and blue coefficients in that order. Each is a little-endian IEEE
+754 binary64 value. Reject truncated packets, nonfinite values and
+magnitudes above 1,000, consistent with the terrain source catalog.
+Both picked slots remain the final two words.
+
+The No-CD publisher samples the same three doubles starting at
+`0x005e15d8` as the terrain source channel. This is World input, so
+neither the tick nor the map revision determines the tint. The opening
+captures use (-0.1, 0.1, 0.6). The later checkpoint and combat captures
+use (-0.3, 0.1, 0.7).
+
+SceneSession applies the three values to the existing refreshed terrain
+palette below the camera's special layer for eligible kind-33 draws.
+The profile still supplies the intensity and saturation settings and the
+fallback tint for earlier versions. Returning to an older packet restores
+that profile tint even if the resident sprite has not changed.

@@ -220849,6 +220849,92 @@
         "runtime/terrain-handoff/observer.c",
         "tests/resource-fixtures.hpp"
       ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/coverage-ledger.md",
+        "research/formats/live-scene-world-v1.md",
+        "apps/scene-session/README.md"
+      ],
+      "evidence": [
+        "LSW.forest-corner-20261213"
+      ],
+      "id": "NR.forest-terrain-tint",
+      "implementation": [
+        "apps/qt-shell/resident_live_scene.cpp",
+        "apps/qt-shell/resident_live_scene.hpp",
+        "apps/qt-shell/resident_world_session.cpp",
+        "apps/scene-session/live_world_player.cpp",
+        "apps/scene-session/live_world_player.hpp",
+        "apps/scene-session/live_world_source.cpp",
+        "apps/scene-session/live_world_source.hpp",
+        "apps/scene-session/palette_binding.cpp",
+        "apps/scene-session/session.cpp",
+        "apps/scene-session/session.hpp",
+        "apps/scene-session/source_snapshot.hpp",
+        "protocols/include/mnm/live_scene_world_v1.h",
+        "runtime/scene/live_scene_world.h",
+        "runtime/terrain-handoff/live_scene_world.h",
+        "runtime/terrain-handoff/observer.c"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "No-CD 40209ca7 World-entry palette refresh at 0x584430/0x589280 uses the coefficients at 0x5e15d8 through 0x5e15ef. At -127, the horizontal fallback at return 0x5003eb still selects the underwater palette. Scoped to the observed Forest configuration and RGB565. No general palette arithmetic equivalence.",
+        "Older packets lack the coefficients. Two retained World 8 inputs are supplemented, including the earlier secondary selectors. Combat replays use prior controls. Both live runs timed out in the menu adapter. No Save or Load transition, sustained play, other map, or general replacement claim."
+      ],
+      "scope": "Use current World underwater RGB coefficients in the Forest native draw list. Observe the original and native packed frames and import decisions on the opening, including the clipped kind 33 shade -127 retry.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "live_observation",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "native_rendering",
+      "tests": [
+        "tests/live-scene-world-test.cpp",
+        "tests/native-render-worker-test.cpp",
+        "tools/campaign-order-input.py"
+      ],
+      "title": "Refresh underwater terrain palettes from the current Forest World",
+      "validation_dependencies": [
+        "apps/qt-shell/campaign_storage_test.cpp",
+        "apps/qt-shell/live_command_renderer.cpp",
+        "apps/qt-shell/native_frame_trace.hpp",
+        "apps/qt-shell/native_render_worker.cpp",
+        "apps/qt-shell/resident_raster_comparison.cpp",
+        "apps/scene-session/creature_cell_draw.cpp",
+        "apps/scene-session/palette_binding.hpp",
+        "apps/scene-session/profiles/forest-quick-battle.json",
+        "apps/scene-session/resource_manifest.cpp",
+        "apps/scene-session/resource_manifest.hpp",
+        "apps/world-scene/live_terrain_plan.cpp",
+        "apps/world-scene/terrain_raster_sources.cpp",
+        "assets/palette_lighting.cpp",
+        "assets/sprite_loader.cpp",
+        "compat/legacy/canvas_producers.cpp",
+        "compat/legacy/canvas_world.cpp",
+        "compat/legacy/world_continuous.cpp",
+        "compat/legacy/world_rolling_handoff.cpp",
+        "compat/legacy/world_snapshot_queue.cpp",
+        "reconstruction/rendering/blue_palette_refresh.hpp",
+        "reconstruction/rendering/palette_power.hpp",
+        "reconstruction/rendering/palette_shading.cpp",
+        "reconstruction/rendering/raster_pixels.c",
+        "reconstruction/rendering/startup_canvas.hpp",
+        "reconstruction/rendering/world_dispatch.hpp",
+        "renderer/canvas_sequence.cpp",
+        "renderer/command_consumer.cpp",
+        "renderer/scenes/scene_renderer.cpp",
+        "runtime/terrain-handoff/world_terrain_assets.h",
+        "tests/native-render-worker-test.cpp",
+        "tests/resource-fixtures.hpp",
+        "tools/menu-game-runner.py",
+        "tools/original-manifest.sh",
+        "tools/run-native-game.py"
+      ]
     }
   ],
   "builds": [
@@ -220862,8 +220948,8 @@
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-9ca81f76449f407cd2924608174218965437a9459543fbaa71dfc86c88928ca6.json",
-    "sha256": "9ca81f76449f407cd2924608174218965437a9459543fbaa71dfc86c88928ca6"
+    "path": "research/runtime/coverage/source-index-75072d9e6398fe8f8d77a6de00abfbdcb3fddbea17efbb208d99fd7ee794b2c9.json",
+    "sha256": "75072d9e6398fe8f8d77a6de00abfbdcb3fddbea17efbb208d99fd7ee794b2c9"
   },
   "dispatch_tables": [
     {
@@ -528807,6 +528893,232 @@
           }
         }
       ]
+    },
+    {
+      "id": "LSW.forest-corner-20261213",
+      "kind": "live_observation",
+      "scope": "Use current World underwater RGB coefficients in the Forest native draw list. Observe the original and native packed frames and import decisions on the opening, including the clipped kind 33 shade -127 retry.",
+      "record": "research/runtime/forest-corner-20261213.json",
+      "sha256": "b1a0faa16aa46769f4c25e12579420e518de77d6c22bccfc0b2f0b1ec468521e",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/observations",
+          "equals": {
+            "packed_pixels_per_frame": 480000,
+            "opening_tint": [
+              -0.1,
+              0.1,
+              0.6
+            ],
+            "later_tint": [
+              -0.3,
+              0.1,
+              0.7
+            ],
+            "retained_world_8_before": [
+              4,
+              4
+            ],
+            "retained_world_8_after": [
+              0,
+              0
+            ],
+            "same_session_mismatch": [
+              0,
+              4,
+              0
+            ],
+            "matched_worlds": [
+              1,
+              5,
+              6,
+              7,
+              8,
+              9
+            ],
+            "matched_differences": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "later_exact": [
+              18
+            ],
+            "combat_controls_exact": [
+              32,
+              39,
+              41,
+              43
+            ],
+            "live_columns": [
+              "world",
+              "tick",
+              "different_pixels",
+              "native"
+            ],
+            "initial": [
+              [
+                1,
+                1,
+                10,
+                false
+              ],
+              [
+                2,
+                2,
+                0,
+                true
+              ],
+              [
+                3,
+                3,
+                0,
+                true
+              ],
+              [
+                4,
+                4,
+                0,
+                true
+              ],
+              [
+                5,
+                5,
+                0,
+                true
+              ],
+              [
+                6,
+                6,
+                0,
+                true
+              ],
+              [
+                7,
+                7,
+                0,
+                true
+              ],
+              [
+                8,
+                8,
+                0,
+                true
+              ]
+            ],
+            "final": [
+              [
+                1,
+                1,
+                0,
+                true
+              ],
+              [
+                2,
+                2,
+                0,
+                true
+              ],
+              [
+                3,
+                3,
+                0,
+                true
+              ],
+              [
+                4,
+                4,
+                0,
+                true
+              ],
+              [
+                5,
+                5,
+                0,
+                true
+              ],
+              [
+                6,
+                6,
+                0,
+                true
+              ],
+              [
+                7,
+                7,
+                0,
+                true
+              ],
+              [
+                8,
+                8,
+                0,
+                true
+              ],
+              [
+                9,
+                9,
+                0,
+                true
+              ],
+              [
+                10,
+                10,
+                0,
+                true
+              ],
+              [
+                11,
+                11,
+                0,
+                true
+              ],
+              [
+                12,
+                12,
+                0,
+                true
+              ],
+              [
+                13,
+                13,
+                0,
+                true
+              ],
+              [
+                14,
+                14,
+                0,
+                true
+              ],
+              [
+                15,
+                15,
+                0,
+                true
+              ],
+              [
+                16,
+                16,
+                0,
+                true
+              ]
+            ],
+            "native_imports": 16,
+            "compatibility_imports": 0,
+            "menu_success": false
+          }
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -564540,12 +564852,28 @@
       "tests": [
         "tests/live-scene-world-test.cpp"
       ]
+    },
+    {
+      "id": "SCENE.forest-corner-20261213",
+      "level": "live_observation",
+      "scope": "Use current World underwater RGB coefficients in the Forest native draw list. Observe the original and native packed frames and import decisions on the opening, including the clipped kind 33 shade -127 retry.",
+      "behaviors": [
+        "NR.forest-terrain-tint"
+      ],
+      "evidence": [
+        "LSW.forest-corner-20261213"
+      ],
+      "tests": [
+        "tests/live-scene-world-test.cpp",
+        "tests/native-render-worker-test.cpp",
+        "tools/campaign-order-input.py"
+      ]
     }
   ],
   "schema": 1,
   "scope": "Initial movement checklist; deliberately incomplete whole-game inventory. Original comparisons are historical scoped evidence; freshness is audited independently.",
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-cee5027a75a4263cb8d4dae9ffa292bfd657a69335c862b2938010ee47a91e8c.json",
-    "sha256": "cee5027a75a4263cb8d4dae9ffa292bfd657a69335c862b2938010ee47a91e8c"
+    "path": "research/runtime/coverage/evidence-dependencies-404cc5fd840434214bd246cc9c39326565a6543a1f20ccacfbc8fe351cad374e.json",
+    "sha256": "404cc5fd840434214bd246cc9c39326565a6543a1f20ccacfbc8fe351cad374e"
   }
 }

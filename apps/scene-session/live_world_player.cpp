@@ -345,6 +345,7 @@ SceneFramePlan LiveSceneWorldPlayer::prepare(const LiveSceneWorldInput& input) {
     source.particles=input.particles;
     source.mixedCellOrder=input.mixedCellOrder;
     source.shadowClipLayer=input.shadowClipLayer;
+    source.terrainTint=input.terrainTint;
     if (source.particles && source.particles->flies.frames) {
         const auto binding=std::find_if(profile_.assets.begin(),profile_.assets.end(),
             [](const auto& asset) {return asset.id==flyParticles;});

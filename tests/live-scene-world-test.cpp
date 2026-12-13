@@ -1010,6 +1010,28 @@ int main(int argc,char** argv) try {
                     wave->draw.composite.rowOffsets==std::array<int,16>{1,2,3,4,5,6,7,8,7,6,5,4,3,2,1,0},
                     "Clipped creature wave lost the triangular phase or second slot");
         });
+        require(!waveWorld.terrainTint,"Version 22 must leave terrain tint to the profile");
+        word(items,8,MNM_LSW_TERRAIN_TINT_VERSION);
+        rejected([&]{decodeItems();});
+        const auto tintAt=hitAt+MNM_LSW_CC_SECONDARY_BYTES;
+        items.insert(items.begin()+tintAt,MNM_LSW_TINT_BYTES,0);
+        word(items,MNM_LSW_BYTES_AT,items.size());
+        const auto coefficient=[&](unsigned i,std::uint64_t bits) {
+            word(items,tintAt+8*i,std::uint32_t(bits));
+            word(items,tintAt+8*i+4,std::uint32_t(bits>>32));
+        };
+        coefficient(0,0xbfb999999999999aULL); // -0.1
+        coefficient(1,0x3fb999999999999aULL); //  0.1
+        coefficient(2,0x3fe3333333333333ULL); //  0.6
+        const auto tintedWorld=decodeItems();
+        require(tintedWorld.terrainTint==std::array<double,3>{-0.1,0.1,0.6} &&
+                tintedWorld.artifacts.size()==2 && tintedWorld.artifacts.back().pose.pointerHit &&
+                tintedWorld.entities.front().creatureDraw->secondaryKinds==std::array<int,2>{20,17},
+                "Version 23 terrain tint or adjacent fields");
+        for (const auto invalid:{0x7ff0000000000000ULL,0x7ff8000000000000ULL,0x4090000000000000ULL}) {
+            coefficient(2,invalid);
+            rejected([&]{decodeItems();});
+        }
         items=legacyItems;
         items.pop_back();
         word(items,MNM_LSW_BYTES_AT,items.size());

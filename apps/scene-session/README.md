@@ -849,7 +849,7 @@ MNM_LIVE_SCENE_MANIFEST="$PWD/apps/scene-session/profiles/forest-quick-battle.js
 MNM_LIVE_SCENE_FOREST_PRESENT=1 ./run-native.sh --world-delivery independent
 ```
 
-The pilot publishes version 22, including the mixed-cell plan inputs,
+The pilot publishes version 23, including the mixed-cell plan inputs,
 shadow clipping, small RGB565 copy, blended and additive particles, and each
 creature body's normal or blue-tinted palette selection. At World queue
 entry the game also supplies the picked creature slot, if any. SceneSession
@@ -871,6 +871,15 @@ uses them to queue distortion passes with the body's frame and anchor. It
 computes the row offsets from the snapshot tick. Earlier packets leave both
 printers absent. An unsupported secondary printer on a submitted creature
 refuses the candidate for that World.
+
+[Version 23](../../research/formats/live-scene-world-v1.md#world-terrain-tint-version-23)
+supplies the current underwater terrain tint. The same Forest sprite bank
+can use different coefficients at the opening and at later checkpoints.
+SceneSession refreshes the terrain tables when the tint or terrain sprite
+revision changes. At shade −127 the fast terrain copy stays black unless
+horizontal clipping triggers a retry with the underwater palette selector.
+Earlier packets use the profile's tint. This leaves
+creature and effect palette selection unchanged.
 
 The native player checks the complete composed RGB565
 frame against the same World’s compatibility frame before selecting it for

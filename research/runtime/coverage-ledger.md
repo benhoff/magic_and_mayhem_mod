@@ -42549,3 +42549,42 @@ general floating-point equivalence, full-frame parity or live replacement
 is claimed. A general applicability scan hit an unavailable historical
 archive. Direct checks verified the prior 27 opening source identities
 before editing. The new record carries its own source hashes.
+
+## Forest opening terrain tint and clipped retry — 2026-12-13
+
+[Scoped observation](forest-corner-20261213.json) ·
+[Original commands, packets and run results](forest-corner-20261213-inputs.bin) ·
+[Version 23](../formats/live-scene-world-v1.md#world-terrain-tint-version-23)
+
+On No-CD 40209ca7 the World-entry palette refresh at `0x584430` and
+`0x589280` uses three coefficients at `0x5e15d8` through `0x5e15ef`.
+The Forest opening used (−0.1, 0.1, 0.6). The later checkpoint used
+(−0.3, 0.1, 0.7). The snapshot now carries these parameters. SceneSession
+rebuilds the native tables when the tint or sprite revision changes.
+The original queue and output pixels serve only as comparison inputs.
+
+Both retained World 8 replays went from four differing RGB565 pixels
+to zero of 480,000 after adding each capture's matching tint. The older
+one still needs its secondary printer selectors supplied separately.
+Switching each session to the legacy profile tint and back reproduced
+four differences and restored zero. World 18 and four supplemented
+combat controls at tick 101 remained exact.
+
+The first v23 launch selected native frames for Worlds 2–8. World 1
+fell back with ten differences at x 0–4, y 596–599. Kind 33 at shade
+−127 tries a black copy first. Horizontal clipping retries with the
+layer palette selector at return `0x5003eb`. All 256 observed palette
+words at draw 4809 matched the darkest refreshed opening table.
+After handling the retry, all six paired replays from this run matched
+(Worlds 1 and 5–9).
+
+The second run on Apple M1 imported native frames for Worlds 1–16
+with zero differing RGB565 pixels on every check and zero compatibility
+imports. The menu adapter timed out at stage 4 in the first run and
+at stage 7 after the second run reached the after-save checkpoint.
+This establishes live acceptance for the sampled opening only.
+A complete Save/Load round trip, sustained gameplay
+and general replacement remain open. The general applicability scan
+hit a historical archive digest failure. Direct verification checked
+the prior distortion claim and all 44 source identities before editing.
+The new observation has its own source hashes.
