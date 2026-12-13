@@ -42809,3 +42809,30 @@ capture and commit, timing, and installation remain unverified. Seven
 retained profiles reproduced. A wider archive hash mismatch limited
 applicability review to individually verified payloads.
 [History review](sweep-kind6-history-20261213.json) grants no prior execution credit.
+
+
+
+## SM09 — Native-owned visual history, attachments and target markers, 2026-12-13
+
+[NR.scene-visual](scene-visual.md) moves No-CD 40209ca7 visual history
+(`+0x754..+0x777`, `0x51fa60`/`0x51faa0`), attachment and corner geometry
+(`0x507250`, `0x5072c0`, `0x520540`, `0x505aa0`), target marker counts
+(`+0x6e4`, `0x51e260`/`0x52ab80`) and selected health-bar placement
+(`+0x6b4+8/+12`, `scene+0xf5..+0x1e5`, `0x58f7d0`) into native-owned state
+outside PE32 memory while retaining simulation-required occupancy, local
+sighting and particle R250 jitter (`0x54e200` on `0x6574c8`).
+
+The [isolated comparison](scene-visual-20261213.json) matched 283 guarded
+boundaries and 131 pristine reference points over 18 updates per arm across
+six scenarios, withholding 63 original queue rows and verifying 17 afterimage
+attachments (including pre-jitter Y=80 under jittered body Y=77, `0x6899c9`
+suppression, `+0x8c` kind-3 override and generation-2 spawn reset), 12 target
+corner markers across all three `0x505aa0` orientation tables, 10 selection
+corners/task icons (2×2 art views), 4 `0x520540` attachment/shadow rows, 2
+`0x58f7d0` bar placements, 1 suppressed same-tick repeat rotation, 3
+original inactive-target `+0x6e4` leaks avoided natively, 45 guard refusals,
+1 downstream `0x545e90` particle sensitivity check and 12 corrupted-trace
+rejections. Native ASan/UBSan controls and SM03–SM08 replays passed. Terrain
+flags/occlusion, picking, remaining overlays, save/load persistence of native
+history, consumer callbacks, pacing and live bypass remain open. No historical
+or replacement status is promoted.

@@ -221010,6 +221010,48 @@
       "remaining_gaps": [
         "Single actor, one supported tile, view zero, supplied route, admission, rate, samples and assets. Direct commands between Worlds and explicit release. Other interrupts, natural scenario frequency, pathfinding after redirect, terrain transformations, other footprints, consumer, pacing and live bypass pending. Historical inventory unavailable for formal mapping."
       ]
+    },
+    {
+      "id": "NR.scene-visual",
+      "title": "Native-owned visual history, attachments, target markers and selected health bars",
+      "kind": "native_policy",
+      "confidence": "provisional",
+      "original": [],
+      "scope": "Isolated No-CD 40209ca7 World 46afc0, scene prepare 4fd28e..4fd313 (52a710/51e260), cell visit 4f8960 (51fa60, 54e200, 51faa0, 507250, 5072c0, 520540, 505aa0, 58f7d0) and post-draw finish 52ab80. Move visual history (+754..+777), afterimage attachments, target markers (+6e4), corner/special attachments and selected bar placements (+6b4+8/+12, scene+f5..+1e5) into native-owned state outside PE32 memory while preserving simulation-required occupancy, sighting and particle R250 jitter across repeat presentation, inactive targets and slot reuse.",
+      "documents": [
+        "research/runtime/scene-visual.md"
+      ],
+      "implementation": [
+        "reconstruction/rendering/scene_visual_state.h"
+      ],
+      "tests": [
+        "tests/scene-visual.c",
+        "tests/scene-visual-state.cpp",
+        "tools/test-scene-visual.py"
+      ],
+      "validation_dependencies": [
+        "tests/scene-phase-probe.c",
+        "tests/scene-phase-cases.h",
+        "tests/rts-controls-freestanding32.h",
+        "reconstruction/rendering/creature_drawing.h",
+        "tests/scene-advance.c",
+        "tests/scene-reuse.c",
+        "tests/scene-spawn.c",
+        "reconstruction/rendering/scene_state_visit.h"
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      },
+      "evidence": [
+        "SM09.scene-visual-20261213"
+      ],
+      "remaining_gaps": [
+        "Isolated i386 fixture with supplied sprite banks, corner tables, single-cell view-zero visits, up to three actor slots and restricted World services. Terrain flags, reverse visibility, ground/actor picking, remaining status overlays, save/load persistence of native history across process restarts, full consumer callbacks, pacing and live bypass remain pending. Historical inventory unavailable for formal mapping."
+      ]
     }
   ],
   "builds": [
@@ -221023,8 +221065,8 @@
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-44767b17080d4ab4bc7720037796babecca360acd874810cd0ae3c867144d9eb.json",
-    "sha256": "44767b17080d4ab4bc7720037796babecca360acd874810cd0ae3c867144d9eb"
+    "path": "research/runtime/coverage/source-index-63c203648e779afce1b18d2a7d0463676a90fe82046a6e6c0b7efe9958d25006.json",
+    "sha256": "63c203648e779afce1b18d2a7d0463676a90fe82046a6e6c0b7efe9958d25006"
   },
   "dispatch_tables": [
     {
@@ -530661,6 +530703,87 @@
           "equals": 3
         }
       ]
+    },
+    {
+      "id": "SM09.scene-visual-20261213",
+      "kind": "isolated_original",
+      "scope": "Isolated No-CD 40209ca7 World 46afc0, scene prepare 4fd28e..4fd313 (52a710/51e260), cell visit 4f8960 (51fa60, 54e200, 51faa0, 507250, 5072c0, 520540, 505aa0, 58f7d0) and post-draw finish 52ab80. Move visual history (+754..+777), afterimage attachments, target markers (+6e4), corner/special attachments and selected bar placements (+6b4+8/+12, scene+f5..+1e5) into native-owned state outside PE32 memory while preserving simulation-required occupancy, sighting and particle R250 jitter across repeat presentation, inactive targets and slot reuse.",
+      "build": "nocd-40209ca7",
+      "record": "research/runtime/scene-visual-20261213.json",
+      "sha256": "74d11b82de680d2269ca2d712ef9b328b16bd6b73fbd5c3764347e9a1b2f39eb",
+      "original_hash_pointer": "/original_sha256",
+      "claims_pointer": "/claims",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/cases",
+          "equals": 6
+        },
+        {
+          "pointer": "/comparison/updates_per_arm",
+          "equals": 18
+        },
+        {
+          "pointer": "/comparison/boundaries",
+          "equals": 283
+        },
+        {
+          "pointer": "/comparison/pristine_matches",
+          "equals": 131
+        },
+        {
+          "pointer": "/comparison/rows_withheld",
+          "equals": 63
+        },
+        {
+          "pointer": "/comparison/afterimage_matches",
+          "equals": 17
+        },
+        {
+          "pointer": "/comparison/target_marker_matches",
+          "equals": 12
+        },
+        {
+          "pointer": "/comparison/selection_marker_matches",
+          "equals": 10
+        },
+        {
+          "pointer": "/comparison/special7cc_matches",
+          "equals": 4
+        },
+        {
+          "pointer": "/comparison/bar_matches",
+          "equals": 2
+        },
+        {
+          "pointer": "/comparison/repeat_suppressed",
+          "equals": 1
+        },
+        {
+          "pointer": "/comparison/inactive_leaks_original",
+          "equals": 3
+        },
+        {
+          "pointer": "/comparison/guard_refusals",
+          "equals": 45
+        },
+        {
+          "pointer": "/comparison/particle_velocity_matched",
+          "equals": 1
+        },
+        {
+          "pointer": "/comparison/particle_velocity_omitted_diff",
+          "equals": 1
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -566432,7 +566555,7 @@
   "schema": 1,
   "scope": "Initial movement checklist; deliberately incomplete whole-game inventory. Original comparisons are historical scoped evidence; freshness is audited independently.",
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-531a6c1761a239e0c76bfa48d14cc6da8e568cf1c4b19c49b1e1296ab917328f.json",
-    "sha256": "531a6c1761a239e0c76bfa48d14cc6da8e568cf1c4b19c49b1e1296ab917328f"
+    "path": "research/runtime/coverage/evidence-dependencies-96e938408c3b0186e3302bc9d4d0dbaeae2d64b1a20645c41eb24e4522c902c1.json",
+    "sha256": "96e938408c3b0186e3302bc9d4d0dbaeae2d64b1a20645c41eb24e4522c902c1"
   }
 }
