@@ -42517,3 +42517,26 @@ produced byte-identical mid and end saves and frames with the combined session
 code. The [test inputs and results](forest-opening-merge-20261213-inputs.bin)
 cover those paths only. Original game execution and live replacement remain
 outside this check.
+
+
+
+
+
+## SM06 — Effect-driven creature spawning and occupancy, 2026-12-13
+
+[NR.scene-spawn](scene-spawn.md) exercised the creatorless No-CD 40209ca7
+spawn branch 48f690 twice per case. Original 509230 sets occupancy before
+activation publishes the slot. The healthy World preserves it. All ten
+duplicate requests were refused. Skipping traversal left no stale index
+on the intact paths. Deliberately removing bit 0 reproduced the SM05 alias
+only on omission. Baseline 5065e0 sets all 36 history bytes to ff while
++750 survives reuse and suppresses a second expiry-effect request.
+
+The [isolated comparison](scene-spawn-20261213.json) matched 524 guarded
+points and 160 shared reference points over 30 World updates per arm.
+Six publications were withheld and eleven damaged traces were rejected.
+The SM03–SM05 replays passed. Fixed support, supplied services and expiry,
+and a pool without eligible expiry effects bound the result. Other map
+writers, natural scenario reachability, scene consumption and live cutover
+remain open. Historical archive verification failed during applicability
+planning. No inventory or replacement promotion.
