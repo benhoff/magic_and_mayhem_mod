@@ -42266,3 +42266,16 @@ screenshots. All 13 veteran files matched the feature run, including
 both HUD images. Only the player and test script changed among the 578
 declared sources. The standard and mana regression measurements above
 retain their feature-run test hashes.
+
+
+
+## Cell state across creature and effect slot reuse, 2026-12-13
+
+[SM05](scene-reuse.md) adds `NR.scene-reuse`. The guarded visit matched
+370 boundaries in 24 isolated World updates, including twelve original
+creature releases, six active effect updates and four effect releases.
+Omitting occupancy repair left an old cell pointing to a reused slot two
+cells away. Omitting stale-head cleanup changed how a replacement effect
+was linked. Original actor reset cleared history before reuse. Actor
+activation remains authored, with fixed allocations and an inert action
+callback. Full scene phases and live cutover remain open.
