@@ -476,8 +476,16 @@ std::shared_ptr<const cs::Runtime> runtime(const Profile &p,cs::NativeOwnerTaskV
   cs::NativeConsequenceFactory checked=[lower,verifier,owned,wizardVerifier](auto &c){auto fx=lower(c);fx.verifyOwnerTask=verifier;
     if(c.native.wizards){const auto effects=fx;fx.worldWork=[&c,owned,effects,wizardVerifier](auto &commands){advanceWizardWorld(c,*owned,commands,effects);if(wizardVerifier)wizardVerifier(c);};}
     return fx;};
+  auto providers = cs::nativeProviders(p.native, std::move(checked));
   return std::make_shared<const cs::Runtime>(
-      p.initial, p.bytes, cs::nativeProviders(p.native, std::move(checked)));
+      p.initial, p.bytes, [providers, owned, lower](cs::Continuation &c) {
+        auto hooks = providers(c);
+        if (c.native.wizards && c.world.human[0])
+          hooks.cast = [&c, owned, lower](auto &commands, const auto &intent) {
+            castPlayerSpell(c, *owned, commands, lower(c), intent);
+          };
+        return hooks;
+      });
 }
 game::CreatureRuleSession create(const Profile &p, unsigned seed,cs::NativeOwnerTaskVerifier verifier, WizardVerifier wizardVerifier) {
   return {runtime(p,std::move(verifier),std::move(wizardVerifier)), p.bytes, seed, unsigned(p.initial.world.creatures.size())};

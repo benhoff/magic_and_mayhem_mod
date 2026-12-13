@@ -134,6 +134,13 @@ void Runtime::command(game::State &s, const game::CreatureIntent &intent) const 
   }
   auto h = hooks_(c); auto commands = context(c, h);
   auto &a = c.world.creatures.at(intent.actor.slot);
+  if (c.native.wizards && c.world.human[0]) {
+    need(a.ai.owner == 0 && a.ai.active && a.ai.health, "battle actor is not under player control");
+    if (intent.kind == game::CreatureOrderKind::attack && intent.target) {
+      const auto &victim = c.world.creatures.at(intent.target->slot).ai;
+      need(victim.owner != 0 && victim.active && victim.health, "battle attack requires a living enemy");
+    }
+  }
   const model::Cell p{intent.position.x, intent.position.y, intent.position.z};
   if (intent.kind == game::CreatureOrderKind::move ||
       intent.kind == game::CreatureOrderKind::coordinateAttack) {
@@ -155,6 +162,10 @@ void Runtime::command(game::State &s, const game::CreatureIntent &intent) const 
   } else {
     need(!intent.repeat, "repeat requires a queued native command");
     switch (intent.kind) {
+    case game::CreatureOrderKind::cast:
+      need(bool(h.cast), "this session cannot cast spells");
+      h.cast(commands, intent);
+      break;
     case game::CreatureOrderKind::move: commands.move(a, p); break;
     case game::CreatureOrderKind::attack: commands.target(a, target); break;
     case game::CreatureOrderKind::coordinateAttack: commands.coordinate(a, p); break;

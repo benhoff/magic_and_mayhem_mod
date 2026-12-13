@@ -1,0 +1,427 @@
+// Opt-in driver for a disposable Xwayland display. Uses the production widget
+// and real XTest pointer input. Session access below is read-only.
+#include "../apps/scene-session/battle_viewer.hpp"
+#include "../apps/native-encounter/encounter.hpp"
+#include <QApplication>
+#include <QElapsedTimer>
+#include <QFileDialog>
+#include <QLabel>
+#include <QLibrary>
+#include <QLineEdit>
+#include <QPushButton>
+#include <QThread>
+#include <QTimer>
+#include <algorithm>
+#include <iostream>
+#include <set>
+#include <X11/Xlib.h>
+#include <X11/keysym.h>
+
+namespace {
+using namespace mnm;
+using namespace mnm::scene;
+namespace fs = std::filesystem;
+
+void check(bool condition, const std::string &reason) {
+  if (!condition)
+    throw std::runtime_error(reason);
+}
+
+void saveFrame(const EncounterScene &scene, const fs::path &dir, const char *name) {
+  const auto base = (dir / name).string();
+  check(scene.save(base + ".mnw").durable, "save failed");
+  check(scene.present().save(QString::fromStdString(base + ".png")), "image failed");
+}
+
+void reference(const fs::path &install, const fs::path &save, const fs::path &out) {
+  auto scene = EncounterScene::open(install, save);
+  std::cout << scene.driver().renderer << std::endl;
+  check(!scene.battle(), "AI fixture acquired player control");
+  std::set<unsigned> bodies, spells, wizardFrames;
+  const auto first = scene.tick();
+  for (;;) {
+    const auto &c = scene.committed();
+    const auto &w = *c.native.wizards;
+    for (const auto &entry : scene.frame().queue) {
+      if (!entry.actor || !entry.draw.visible)
+        continue;
+      const auto id = *entry.actor;
+      const bool creature = id.family == game::Family::creature;
+      const auto pose = scene.scene().animationSnapshot(id, creature ? 0 : 3);
+      check(pose.frame == entry.draw.frame, "ANI frame");
+      if (creature) {
+        const auto &a = c.world.creatures.at(id.slot).ai;
+        const auto &body = c.native.animation.at(id.slot).body;
+        const auto record = body.state.forward.displayedRecord;
+        check(id.generation == c.generations.at(id.slot) && a.active &&
+              entry.draw.resource.name == (a.type == 0 ? "greek-male" : "crocodile") &&
+              pose.sequence == (record ? body.sequence : 288 + c.execution.at(id.slot).animationFacing) &&
+              (!record || record == pose.state.forward.displayedRecord), "body identity or pose");
+        bodies.insert(id.slot);
+        if (a.type == 0)
+          wizardFrames.insert(*pose.frame);
+      } else {
+        const auto &effect = w.effects.at(id.slot);
+        check(effect.active && effect.generation == id.generation &&
+              effect.animationSequence == pose.sequence &&
+              effect.animation.forward.displayedRecord == pose.state.forward.displayedRecord &&
+              entry.draw.resource.name == "effects" + std::to_string(effect.animationAsset - 2),
+              "effect identity or pose");
+        if (spells.insert(effect.spell).second)
+          saveFrame(scene, out, "projectile");
+      }
+    }
+    if (scene.tick() == 0 || scene.tick() == 128)
+      saveFrame(scene, out, scene.tick() ? "mid" : "start");
+    if (scene.tick() == 160) {
+      check(first || (bodies.size() == 8 && wizardFrames.size() > 1 && spells.count(73) &&
+                      w.summons == 2 && w.impacts), "missing mixed draws");
+      saveFrame(scene, out, "end");
+      std::cout << "mixed through " << scene.tick() << " wizard frames " << wizardFrames.size()
+                << " impacts " << w.impacts << std::endl;
+      return;
+    }
+    check(scene.tick() < 160, "unexpected start");
+    scene.step();
+  }
+}
+
+class Player : public QObject {
+  bool released = false;
+  bool eventFilter(QObject *, QEvent *event) override {
+    if (event->type() == QEvent::MouseButtonRelease)
+      released = true;
+    return false;
+  }
+  BattleViewer &viewer;
+  fs::path out;
+  QLabel *canvas;
+  Display *display = XOpenDisplay(nullptr);
+  QLibrary xtst{"Xtst", 6};
+  using Motion = int (*)(Display *, int, int, int, unsigned long);
+  using Input = int (*)(Display *, unsigned, int, unsigned long);
+  Motion motion = reinterpret_cast<Motion>(xtst.resolve("XTestFakeMotionEvent"));
+  Input button = reinterpret_cast<Input>(xtst.resolve("XTestFakeButtonEvent"));
+  Input key = reinterpret_cast<Input>(xtst.resolve("XTestFakeKeyEvent"));
+  unsigned clicks = 0;
+
+  const EncounterScene &scene() const { return viewer.session(); }
+  std::string feedback() const {
+    return viewer.findChild<QLabel *>("feedback")->text().toStdString();
+  }
+  void click(QWidget *widget, QPoint point, bool right = false, bool shift = false) {
+    check(widget && widget->isEnabled() && widget->isVisible(), "unavailable control " + feedback());
+    released = false;
+    widget->installEventFilter(this);
+    const auto p = widget->mapToGlobal(point);
+    motion(display, -1, p.x(), p.y(), 0);
+    Window root, child;
+    int x, y, u, v;
+    unsigned mask;
+    check(XQueryPointer(display, DefaultRootWindow(display), &root, &child, &x, &y, &u, &v, &mask)
+          && x == p.x() && y == p.y(), "private pointer mismatch");
+    const auto modifier = XKeysymToKeycode(display, XK_Shift_L);
+    if (shift)
+      key(display, modifier, True, 0);
+    button(display, right ? 3 : 1, True, 0);
+    button(display, right ? 3 : 1, False, 0);
+    if (shift)
+      key(display, modifier, False, 0);
+    XSync(display, False);
+    ++clicks;
+    QElapsedTimer wait;
+    wait.start();
+    do {
+      QGuiApplication::sync();
+      QThread::msleep(2);
+    } while (!released && wait.elapsed() < 15000);
+    widget->removeEventFilter(this);
+    check(released, "missing release on " + widget->objectName().toStdString());
+  }
+  QPushButton *control(const char *name) {
+    auto *b = viewer.findChild<QPushButton *>(name);
+    check(b, name);
+    return b;
+  }
+  void press(const char *name) {
+    auto *b = control(name);
+    click(b, b->rect().center());
+  }
+  void actor(unsigned slot, bool right = false, bool shift = false) {
+    for (const auto &row : scene().frame().queue) {
+      const auto &draw = row.draw;
+      if (!row.actor || row.actor->family != game::Family::creature ||
+          row.actor->slot != slot || !draw.visible)
+        continue;
+      const auto &art = scene().scene().resources().resident(draw.resource);
+      const auto &f = std::get<assets::Sprite>(art.image).frames.at(draw.frame);
+      // Aim inside a solid run, away from the moving edge of the pose.
+      auto runs = f.opaqueRuns;
+      std::stable_sort(runs.begin(), runs.end(), [](auto lhs, auto rhs) {
+        return lhs.right - lhs.left > rhs.right - rhs.left;
+      });
+      for (auto run : runs) {
+        int y = draw.anchorY - f.originY + int(run.row);
+        for (unsigned i = 0; i < run.right - run.left; ++i) {
+          const auto column = run.left + (run.right - run.left) / 2;
+          int x = draw.anchorX - f.originX + int(column) + (i % 2 ? -int(i+1)/2 : int(i)/2);
+          if (scene().pickActor(x, y) == row.actor) {
+            click(canvas, {x, y}, right, shift);
+            return;
+          }
+        }
+      }
+    }
+    throw std::runtime_error("no exposed actor pixel for " + std::to_string(slot));
+  }
+  void move() {
+    for (const auto &row : scene().frame().queue) {
+      if (!row.cell || *row.cell % 1024 != 4 * 32 + 1 || !row.ordinaryTerrainBody)
+        continue;
+      for (int dy = -32; dy <= 32; dy += 4) {
+        const int x = row.draw.anchorX, y = row.draw.anchorY + dy;
+        if (scene().pickActor(x, y))
+          continue;
+        const auto g = scene().scene().pickGround(scene().frame(), x, y).ground;
+        if (g && g->column == 1 && g->row == 4) {
+          click(canvas, {x, y}, true);
+          if (scene().committed().world.creatures.at(6).ai.behavior == 2)
+            return;
+        }
+      }
+    }
+    throw std::runtime_error("no picked move to (1,4) " + feedback());
+  }
+  void file(const char *action, const fs::path &path) {
+    bool submitted = false;
+    std::cout << action << " dialog" << std::endl;
+    QTimer timer;
+    QElapsedTimer deadline;
+    deadline.start();
+    const QFileInfo desired(QString::fromStdString(fs::absolute(path).string()));
+    QObject::connect(&timer, &QTimer::timeout, [&] {
+      auto *dialog = qobject_cast<QFileDialog *>(QApplication::activeModalWidget());
+      if (!dialog)
+        return;
+      if (deadline.elapsed() > 10000) {
+        dialog->reject();
+        return;
+      }
+      if (dialog->directory().absolutePath() != desired.absolutePath())
+        dialog->setDirectory(desired.absolutePath());
+      auto *field = dialog->findChild<QLineEdit *>("fileNameEdit");
+      if (!field)
+        return;
+      field->setText(desired.fileName());
+      if (dialog->selectedFiles() == QStringList{desired.absoluteFilePath()}) {
+        submitted = QMetaObject::invokeMethod(dialog, "accept", Qt::QueuedConnection);
+      }
+    });
+    timer.start(100);
+    press(action);
+    check(submitted, "file dialog was not submitted");
+  }
+  void order(unsigned slot) {
+    actor(slot);
+    check(viewer.selection() && viewer.selection()->slot == slot, "select #" + std::to_string(slot) + " " + feedback());
+    actor(3, true);
+    check(feedback() == "Ordered Attack #3", "attack " + feedback());
+  }
+  void spell(const char *name, unsigned target, unsigned cost) {
+    auto mana = scene().battle()->mana;
+    press(name);
+    actor(target);
+    check(scene().battle()->mana + cost == mana, std::string(name) + " " + feedback());
+  }
+public:
+  Player(BattleViewer &v, fs::path dir)
+      : viewer(v), out(std::move(dir)), canvas(v.findChild<QLabel *>("battlefield")) {
+    check(display && motion && key && button && canvas, "XTest display");
+    std::cout << scene().driver().renderer << std::endl;
+    check(scene().driver().renderer.find("Apple M1") != std::string::npos, "private renderer");
+  }
+  ~Player() { XCloseDisplay(display); }
+  void finishDefeat() {
+    const auto wizard = scene().battle()->wizard;
+    check(scene().selectable(wizard), "wizard died early");
+    press("Step");
+    check(scene().battle()->result == BattleResult::defeat && !viewer.selection() &&
+          !scene().selectable(wizard) && !control("Play")->isEnabled() &&
+          !control("Step")->isEnabled() && feedback().find("Defeat") == 0,
+          "defeat or stale selection " + feedback());
+    saveFrame(scene(), out, "lost");
+    std::cout << "defeat " << scene().tick() << std::endl;
+  }
+  void controls() {
+    const auto start = game::encodeSnapshot(scene().world().state());
+    const auto image = scene().present();
+    XSetInputFocus(display, viewer.winId(), RevertToParent, CurrentTime);
+    XSync(display, False);
+    QGuiApplication::sync();
+    const auto arrow = [this](KeySym code) {
+      const auto initial = scene().frame().serial;
+      const auto scancode = XKeysymToKeycode(display, code);
+      key(display, scancode, True, 0);
+      key(display, scancode, False, 0);
+      XSync(display, False);
+      for (unsigned i = 0; i < 100 && initial == scene().frame().serial; ++i) {
+        QThread::msleep(5);
+        QGuiApplication::sync();
+      }
+      check(initial != scene().frame().serial, "arrow input " + feedback());
+    };
+    arrow(XK_Right);
+    check(image != scene().present() && start == game::encodeSnapshot(scene().world().state()),
+          "paused pan");
+    arrow(XK_Left);
+    check(image == scene().present(), "pan back");
+    press("Magic Sphere");
+    actor(0);
+    check(start == game::encodeSnapshot(scene().world().state()), "friendly fire");
+    press("Summon Crocodile");
+    const auto summoned = game::encodeSnapshot(scene().world().state());
+    press("Summon Crocodile");
+    check(summoned == game::encodeSnapshot(scene().world().state()), "unavailable summon spent mana");
+    actor(6);
+    press("Play");
+    move();
+    actor(3, true, true);
+    check(control("Play")->text() == "Pause" &&
+          scene().committed().execution.at(6).orders.size() == 2, "live queue " + feedback());
+    actor(3, true);
+    check(control("Play")->text() == "Pause" && feedback() == "Ordered Attack #3",
+          "live attack " + feedback());
+    press("Play");
+    check(control("Play")->text() == "Play", "pause");
+    const auto frozen = game::encodeSnapshot(scene().world().state());
+    QThread::msleep(120);
+    QGuiApplication::sync();
+    check(frozen == game::encodeSnapshot(scene().world().state()), "pause advanced");
+    press("Restart");
+    check(start == game::encodeSnapshot(scene().world().state()) && image == scene().present(),
+          "restart state");
+    press("Step");
+    press("New battle");
+    check(start == game::encodeSnapshot(scene().world().state()), "new battle");
+    std::cout << "pan, refusals, live orders, pause, restart and new battle" << std::endl;
+  }
+  void fight(const std::optional<fs::path> &load) {
+    if (load) {
+      file("Load", *load);
+      check(feedback() == "Battle loaded", "load " + feedback());
+    } else {
+      const auto start = game::encodeSnapshot(scene().world().state());
+      actor(3);
+      actor(0, true);
+      check(game::encodeSnapshot(scene().world().state()) == start &&
+            feedback().find("blue units") != std::string::npos, "enemy control");
+      press("Summon Crocodile");
+      check(scene().battle()->mana == 94 && scene().committed().world.creatures.at(6).ai.active,
+            "summon " + feedback());
+      actor(6);
+      check(viewer.selection() && viewer.selection()->slot == 6, "select summon");
+      move();
+      actor(3, true, true);
+      check(scene().committed().execution.at(6).orders.size() == 2, "queue " + feedback());
+      std::cout << "summon, move and queued attack" << std::endl;
+      for (unsigned tick = 0; tick <= 54; ++tick) {
+        check(scene().tick() == tick, "step " + std::to_string(tick) + " " + feedback());
+        if (tick == 4 || tick == 32) {
+          order(1);
+          order(2);
+        }
+        if (tick % 6 == 0)
+          spell("Magic Sphere", 3, 8);
+        if (tick == 18) {
+          spell("Cure", 1, 10);
+          const auto &effects = scene().committed().native.wizards->effects;
+          const auto drawn = std::any_of(scene().frame().queue.begin(), scene().frame().queue.end(),
+              [&](const auto &row) {
+                if (!row.actor || row.actor->family != game::Family::missileEffect || !row.draw.visible)
+                  return false;
+                const auto &effect = effects.at(row.actor->slot);
+                return effect.spell == 41 && effect.generation == row.actor->generation &&
+                       scene().scene().animationSnapshot(*row.actor, 3).frame == row.draw.frame;
+              });
+          check(drawn, "Cure missing from cast frame");
+          saveFrame(scene(), out, "cure");
+        }
+        if (tick < 54)
+          press("Step");
+      }
+      const auto &c = scene().committed();
+      check(c.native.wizards->heals && c.native.wizards->impacts &&
+            c.world.creatures.at(6).ai.target == 3 && c.execution.at(6).orders.empty(),
+            "Cure, impact or queue execution");
+      file("Save", out / "fight.mnw");
+      check(fs::exists(out / "fight.mnw"), "save " + feedback());
+    }
+    check(scene().tick() == 54, "mid-fight tick");
+    saveFrame(scene(), out, "mid");
+    std::cout << "mid-fight with " << scene().battle()->mana << " mana" << std::endl;
+    check(viewer.grab().save(QString::fromStdString((out / "hud.png").string())), "HUD capture");
+    press("Play");
+    QElapsedTimer deadline;
+    deadline.start();
+    unsigned report = 0;
+    while (scene().battle()->result == BattleResult::playing) {
+      QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+      QThread::msleep(2);
+      if (scene().tick() >= report + 200) {
+        report = scene().tick();
+        std::cout << "battle " << report << std::endl;
+      }
+      check(control("Play")->text() == "Pause" || scene().battle()->result != BattleResult::playing,
+            "playback stopped " + feedback());
+      check(deadline.elapsed() < 600000 && scene().tick() < 1800, "battle deadline");
+    }
+    check(!control("Play")->isEnabled() && !control("Step")->isEnabled() &&
+          scene().tick() == 1086 && scene().battle()->result == BattleResult::victory && feedback().find("Victory") == 0,
+          "terminal " + feedback());
+    saveFrame(scene(), out, "end");
+    std::cout << "victory " << scene().tick() << " clicks " << clicks << std::endl;
+  }
+};
+} // namespace
+int main(int argc, char **argv) try {
+  QApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
+  QApplication app(argc, argv);
+  check(argc == 5 || argc == 6, "MODE INSTALL OUTPUT PRIVATE_DISPLAY [SAVE]");
+  check(qEnvironmentVariable("DISPLAY") == argv[4] &&
+        qEnvironmentVariable("WAYLAND_DISPLAY") == "battle-test", "private display required");
+  const std::string mode = argv[1];
+  fs::create_directories(argv[3]);
+  if (mode == "defeat") {
+    // Leave the player idle. Preserve the actual fight and render its last
+    // tick in the viewer instead of manufacturing a dead wizard.
+    auto initial = encounter::newBattle(argv[2]);
+    auto profile = encounter::decodeInputs(initial.campaign);
+    game::World world(0);
+    world.restore(std::move(initial));
+    game::CreatureRuleSession session(std::move(world), encounter::runtime(profile));
+    for (unsigned tick = 0; tick < 2253; ++tick)
+      session.step();
+    const auto path = fs::path(argv[3]) / "last.mnw";
+    check(game::writeSnapshot(path, session.world().state()).durable, "defeat save");
+    BattleViewer viewer(argv[2], path);
+    viewer.show();
+    QGuiApplication::sync();
+    Player player(viewer, argv[3]);
+    player.finishDefeat();
+  } else if (mode == "reference" && argc == 6)
+    reference(argv[2], argv[5], argv[3]);
+  else {
+    check(mode == "play" || mode == "controls", "mode");
+    BattleViewer viewer(argv[2]);
+    viewer.show();
+    QGuiApplication::sync();
+    Player player(viewer, argv[3]);
+    if (mode == "controls")
+      player.controls();
+    else
+      player.fight(argc == 6 ? std::optional<fs::path>(argv[5]) : std::nullopt);
+  }
+} catch (const std::exception &e) {
+  std::cerr << e.what() << std::endl;
+  return 1;
+}

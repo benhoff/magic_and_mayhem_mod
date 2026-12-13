@@ -109,6 +109,15 @@ cs::model::BrainInferenceModel loadOwnerModel(const std::filesystem::path &path,
   return model;
 }
 } // namespace
+game::State newBattle(const std::filesystem::path &install) {
+  constexpr unsigned seed = 17;
+  auto profile = decodeInputs(loadInputs(install, {0, 0, 32, 32}, 10));
+  profile.initial.world.human[0] = true;
+  enableRegionalNavigation(profile);
+  enableOwnerPlanner(profile, install / "AI/Brain.dat", seed);
+  return create(profile, seed).world().state();
+}
+
 void enableOwnerPlanner(Profile &p, const std::filesystem::path &path,
                         unsigned seed) {
   auto model = loadOwnerModel(path, 6);
@@ -118,8 +127,9 @@ void enableOwnerPlanner(Profile &p, const std::filesystem::path &path,
       placeOwnerPlannerEncounter(staged);
     enableOwnerVisibility(staged);
   }
-  const unsigned actor = staged.scenario == 10 ? 1 : 0;
-  cs::prepareNativeOwnerPlanner(staged.initial, std::move(model), 0, actor, seed);
+  const bool player = staged.scenario == 10 && staged.initial.world.human[0];
+  const unsigned actor = player ? 4 : staged.scenario == 10 ? 1 : 0;
+  cs::prepareNativeOwnerPlanner(staged.initial, std::move(model), player ? 1 : 0, actor, seed);
   if (staged.initial.native.wizards) {
     staged.initial.native.wizards->mixed.emplace();
     staged.initial.native.mixedSummonSources.emplace();
@@ -290,6 +300,7 @@ Profile decodeInputs(game::Bytes bytes) {
   auto catalog = std::get<assets::TerrainCatalog>(std::move(t));
   auto map =
       scene::projectMapNavigation(std::get<assets::MapAsset>(m), catalog, crop);
+  p.navigationSeal = std::move(map.navigationSeal);
   p.projectedObjects = map.projectedObjects;
   p.projectedReferences = map.projectedReferences;
   p.native.terrain.resize(catalog.records.size());
@@ -371,15 +382,7 @@ Profile decodeInputs(game::Bytes bytes) {
         c.native.cells[(z * 12 + y) * 12 + 5].flags |= 0x4000;
   }
   cs::NativeCreatureGeometry g(c, p.native);
-  std::vector<cs::model::Cell> standing;
-  for (int z = 1; z < c.world.dimensions.z - 1; ++z)
-    for (int y = 1; y < c.world.dimensions.y - 2; ++y)
-      for (int x = 1; x < c.world.dimensions.x - 2; ++x) {
-        cs::model::Cell q{x, y, z};
-        if (g.legal(c.world.creatures[0], q) &&
-            g.ground(c.world.creatures[0], q))
-          standing.push_back(q);
-      }
+  const auto standing = g.initialStands(0);
   bool found = false;
   if (!scenario) {
     for (auto x : standing) {

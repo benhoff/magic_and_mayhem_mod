@@ -11,6 +11,8 @@ struct MapNavigation {
     assets::MapAsset geometry;
     assets::Bytes frozen;
     std::vector<std::array<int,3>> standing;
+    // Cells where only the navigation seal added the hidden flag.
+    std::vector<std::size_t> navigationSeal;
     unsigned projectedObjects=0,projectedReferences=0,sealedCells=0;
 };
 // Native policy: ordinary full-source geometry, then crop all layers and seal

@@ -13,12 +13,23 @@ struct EncounterOrders {
   std::vector<EncounterOrderTarget> queued;
   bool pending = false;
 };
-// Installed two-Crocodile Celtic Plains checkpoint and its view-zero scene.
+enum class BattleResult { playing, victory, defeat };
+struct BattleStatus {
+  BattleResult result;
+  SceneIdentity wizard;
+  unsigned health, enemyHealth, mana, maximumMana;
+  unsigned summonCost, cureCost, sphereCost;
+};
+// Installed Celtic Plains checkpoint and its view-zero scene.
 // The native session owns the tick and continuation. The scene owns the camera.
 class EncounterScene {
+  SceneManifest manifest_;
+  std::uint64_t revision_ = 0;
   NativeSceneSourceBindings bindings_;
   std::shared_ptr<const command_session::NativeCreatureProfile> profile_;
   game::CreatureRuleSession simulation_;
+  // Read-only view shared by rendering, input and HUD until the next commit.
+  mutable std::shared_ptr<const command_session::Continuation> current_;
   render::GlBlitter gl_;
   std::unique_ptr<SceneSession> scene_;
   SceneFramePlan frame_;
@@ -34,6 +45,10 @@ public:
   static EncounterScene open(const std::filesystem::path &install,
                              const std::filesystem::path &checkpoint);
 
+  const command_session::Continuation &committed() const;
+  std::optional<BattleStatus> battle() const;
+  // A rejected request leaves both the displayed frame and the World unchanged.
+  void cast(SceneIdentity wizard, unsigned spell, std::optional<SceneIdentity> target = {});
   void step();
   void pan(int horizontal, int vertical);
   game::CommitResult save(const std::filesystem::path &) const;
@@ -54,7 +69,7 @@ public:
   std::uint32_t tick() const { return tick_; }
   const SceneFramePlan &frame() const { return frame_; }
   const SceneSession &scene() const { return *scene_; }
-  QImage present() { return scene_->present(); }
+  QImage present() const { return scene_->present(); }
   render::Image read() { return scene_->read(); }
   render::Driver driver() const { return gl_.driver(); }
 };

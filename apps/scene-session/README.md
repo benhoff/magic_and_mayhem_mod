@@ -1083,6 +1083,58 @@ comparison. It keeps original drawing and presentation. The common clock
 samples advancing engine updates, which are distinct from displayed FPS.
 See the [measured baseline and limitations](../../research/runtime/coverage-ledger.md#2026-12-01--scenesession-baseline-against-the-original-renderer).
 
+## Celtic Plains wizard battle
+
+Build the viewer with Qt 6.8 and the installed assets. All commands run from
+the repository root. The last command resumes a previously saved battle.
+
+```sh
+cmake -S apps/scene-session -B working/battle -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=clang++ -DBUILD_TESTING=OFF -DMNM_ENCOUNTER_SCENE_CHECKS=ON -DMNM_BATTLE_PLAYER=ON
+cmake --build working/battle --target native-encounter native-encounter-viewer native-scene-session battle-player encounter-scene-test
+working/battle/native-encounter-viewer --battle working/game-clean
+working/battle/native-encounter-viewer --battle working/game-clean working/fight.mnw
+```
+
+The battle starts paused. Press **Play** to run, **Pause** to inspect a frame
+or **Step** for one tick. Arrow keys pan. Click an exposed unit to inspect it.
+Blue units are yours. Right-click a reachable stand to move, or an exposed
+enemy to attack. Shift-right-click while moving to append another move or an
+attack. You can issue orders during playback. A plain accepted order replaces
+the queue. A gold border marks the selected unit.
+
+**Summon Crocodile** calls a creature to a legal stand near your wizard.
+**Cure** needs an injured ally and **Magic Sphere** needs an enemy in range
+with a clear shot. Click the target after choosing the spell. Escape cancels
+aiming. Costs come from the installed spell data. This scenario has one
+reserved summon slot per side and no active mana producer. Spend accordingly.
+Victory and defeat depend on which wizard dies. The final frame stays available
+for inspection and saving.
+
+**Save** and **Load** pause play. A battle save includes the simulation,
+orders, mana, effects and AI continuation. Loading starts at the default
+camera with your wizard selected if alive. **New battle** and **Restart** both
+reset to seed 17 because this viewer has one scenario. The player is owner 0.
+Owner 1 keeps the wizard planner and the ordinary planner rooted at creature 4.
+The human wizard retains spell and mana state but receives no automated tasks.
+The normal mixed planner command still runs both sides automatically.
+
+The 32×32 CPsec01 crop retains its sealed navigation boundary. The renderer
+restores art hidden solely by the seal. The wrapped crop can still show seams
+where the heights at opposite edges differ. Lighting, camera rotation,
+original interface parity and the rest of the spellbook are outside this view.
+
+To inspect an AI reference frame or run the automated player on the Asahi
+workstation, use a fresh output directory. The X11 driver is optional for
+interactive use. The test starts private KWin and Xwayland, checks the M1
+renderer, and verifies pointer motion before every click. It needs X11
+development headers, libXtst, glxinfo and the installed game.
+
+```sh
+working/battle/encounter/native-encounter run-combined-planner working/game-clean 0 0 32 32 17 128 working/reference.mnw
+working/battle/native-scene-session --encounter working/game-clean working/reference.mnw working/reference.png
+tests/test-native-battle.sh working/battle working/game-clean working/battle-check
+```
+
 ## Native Crocodile encounter
 
 Build the standalone SceneSession targets and generate the ordinary seed-17

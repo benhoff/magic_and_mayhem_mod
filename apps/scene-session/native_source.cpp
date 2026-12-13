@@ -123,6 +123,9 @@ SceneSourceSnapshot nativeSceneSnapshot(const command_session::Continuation &c,
     cell.flags10 = source.flags;
     cell.references = {0xffff, 0xffff, 0xffff};
   }
+  // Do not hide the edge art just because this crop disallows crossing it.
+  for (auto index : b.navigationSeal)
+    map.cells.at(index).flags10 &= ~0x4000u;
   result.terrain = std::move(map);
   for (unsigned i = 0; i < count; ++i) {
     const auto &a = c.world.creatures[i];
@@ -229,6 +232,16 @@ SceneSourceSnapshot nativeSceneSnapshot(const command_session::Continuation &c,
       entity.fine = {signedWord(effect.placement.units[0]),
                      signedWord(effect.placement.units[1]),
                      signedWord(effect.placement.units[2])};
+      if (effect.spell == 41) {
+        // Cure owns a cast position, not a moving projectile record.
+        const auto &q = effect.cure.position;
+        if (q.x < 0 || q.y < 0 || q.z < 0 || q.x >= dimensions.x * 32 ||
+            q.y >= dimensions.y * 32 || q.z >= dimensions.z * 16)
+          throw std::out_of_range("Native Cure coordinates");
+        entity.type = effect.cure.type;
+        entity.fine = {q.x, q.y, q.z};
+        entity.cell = {q.x / 32, q.y / 32, q.z / 16};
+      }
       SceneLayerSource visual;
       visual.channel = 3;
       visual.kind = 0;
@@ -237,7 +250,12 @@ SceneSourceSnapshot nativeSceneSnapshot(const command_session::Continuation &c,
       visual.animation.sequence = effect.animationSequence;
       visual.animation.continuation = effect.animation;
       entity.layers.push_back(std::move(visual));
-      if (effect.placement.initialized) {
+      // Placement initializes both recount coordinates to -1. The first
+      // movement refresh supplies them. Lit emitters still require admission
+      // in SceneSession, while an unlit launch already has a valid position.
+      if (effect.placement.initialized &&
+          (effect.placement.sentinels[6] != UINT32_MAX ||
+           effect.placement.sentinels[7] != UINT32_MAX)) {
         auto x = effect.placement.sentinels[6],
              y = effect.placement.sentinels[7];
         if (x >= unsigned(dimensions.x) || y >= unsigned(dimensions.y))

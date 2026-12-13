@@ -62,7 +62,11 @@ MapNavigation projectMapNavigation(const assets::MapAsset& source,const assets::
     auto& m=result.geometry;m.width=crop.width;m.height=crop.height;m.layers=source.layers;
     for(unsigned z=0;z<m.layers;++z)for(unsigned y=0;y<m.height;++y)for(unsigned x=0;x<m.width;++x){
         auto c=prepared.map.cell(crop.x+x,crop.y+y,z);
-        if(!x || !y || x+1==m.width || y+1==m.height){c.flags10|=0x4000;++result.sealedCells;}
+        if(!x || !y || x+1==m.width || y+1==m.height){
+            if(!(c.flags10&0x4000))result.navigationSeal.push_back(m.cells.size());
+            c.flags10|=0x4000;
+            ++result.sealedCells;
+        }
         m.cells.push_back(c);
     }
     bounds(m);

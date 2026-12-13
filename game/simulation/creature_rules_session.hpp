@@ -2,13 +2,14 @@
 #include "world.hpp"
 #include <memory>
 namespace mnm::game {
-enum class CreatureOrderKind { move, attack, coordinateAttack, follow, clear };
+enum class CreatureOrderKind { move, attack, coordinateAttack, follow, clear, cast };
 struct CreatureIntent {
   Handle actor;
   CreatureOrderKind kind = CreatureOrderKind::move;
   Point position;
   std::optional<Handle> target;
   bool queued = false, repeat = false;
+  unsigned spell = 0;
 };
 struct CreatureRuleEvent {
   Handle actor;

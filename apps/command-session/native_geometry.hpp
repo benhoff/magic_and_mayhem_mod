@@ -15,6 +15,7 @@ public:
   reconstruction::CreatureAcceptanceState actor(unsigned) const;
   reconstruction::MovementHelpers movement();
   reconstruction::CreatureAcceptanceHelpers acceptance();
+  std::vector<model::Cell> initialStands(unsigned slot);
   bool cell(const model::AutonomousCreature &,model::Cell);
   bool legal(const model::AutonomousCreature &,model::Cell);
   bool ground(const model::AutonomousCreature &,model::Cell);

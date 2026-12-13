@@ -8,6 +8,7 @@ namespace mnm::scene {
 struct NativeSceneSourceBindings {
   std::array<std::uint32_t, 2> profileStamp{};
   std::vector<assets::ResourceId> animations;
+  std::vector<std::size_t> navigationSeal;
   bool crocodileViewZero = false;
   std::array<unsigned, 28> bodyAssets{}, fallbackBases{};
   std::array<reconstruction::AttachmentPoint, 28> overlayPoints{};

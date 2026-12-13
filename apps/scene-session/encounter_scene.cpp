@@ -9,7 +9,37 @@
 namespace mnm::scene {
 namespace {
 const assets::ResourceId body{assets::ResourceKind::creature, "crocodile"};
-constexpr reconstruction::TerrainViewport viewport{0, 0, 768, 432};
+SceneManifest plainsManifest(std::size_t animations) {
+  SceneManifest manifest;
+  manifest.terrain = {assets::ResourceKind::terrain, "celtic/plains"};
+  manifest.assets = {
+      {manifest.terrain,
+       {assets::ResourceImageFormat::sprite, "Realms/Celtic/Plains/Terrain.spr",
+        {}, "Realms/Celtic/Plains/Terrain.ttd", {}}},
+      {body,
+       {assets::ResourceImageFormat::sprite, "Creatures/Crocodile.spr",
+        "Creatures/crocodile.ani", {}, {}}}};
+  manifest.terrainAnimation = "Realms/Celtic/Plains/terrain.ani";
+  manifest.nativeAnimations.push_back(body);
+  manifest.viewport = {0, 0, 768, 432};
+  if (animations > 1) {
+    manifest.viewport = {0, 0, 1120, 640};
+    // Match the exact registry order in decodeWizardInputs.
+    for (unsigned i = 1; i < animations; ++i) {
+      const auto path = i == 1 ? "Creatures/Greek Male" : "Sprites/Effects" + std::to_string(i - 2);
+      const assets::ResourceId id{i == 1 ? assets::ResourceKind::creature : assets::ResourceKind::effect,
+                                  i == 1 ? "greek-male" : "effects" + std::to_string(i - 2)};
+      manifest.nativeAnimations.push_back(id);
+      manifest.assets.push_back({id, {assets::ResourceImageFormat::sprite,
+                                      path + ".spr", path + ".ani", {}, {}}});
+    }
+  }
+  manifest.autoFocus = false;
+  manifest.lightPlayer = -1;
+  manifest.admission.forceVisible = true;
+
+  return manifest;
+}
 
 game::CreatureRuleSession restore(game::State saved,
                                   const encounter::Profile &profile) {
@@ -64,47 +94,47 @@ EncounterScene EncounterScene::open(const std::filesystem::path &install,
 EncounterScene::EncounterScene(const std::filesystem::path &install,
                                game::State saved)
     : simulation_([&] {
-        auto installed = encounter::loadInputs(install, {0, 0, 12, 12});
+        const bool mixed = saved.campaign.size() >= 8 &&
+            std::equal(saved.campaign.begin(), saved.campaign.begin() + 8, "MNMWIZ01");
+        auto installed = mixed ? encounter::loadInputs(install, {0, 0, 32, 32}, 10)
+                               : encounter::loadInputs(install, {0, 0, 12, 12});
         if (saved.campaign != installed)
           throw std::invalid_argument(
+              mixed ? "Checkpoint does not match the installed 32x32 wizard profile" :
               "Checkpoint does not match the installed 12x12 Plains encounter profile");
         auto profile = encounter::decodeInputs(std::move(installed));
-        bindings_ = nativeSceneBindings(profile.native, {body},
+        manifest_ = plainsManifest(profile.native.animation.size());
+        bindings_ = nativeSceneBindings(profile.native, manifest_.nativeAnimations,
                                         profile.initial.native.profileStamp);
         bindings_.crocodileViewZero = true;
+        if (mixed)
+          bindings_.navigationSeal = std::move(profile.navigationSeal);
         auto session = restore(std::move(saved), profile);
         profile_ = std::make_shared<const command_session::NativeCreatureProfile>(
             std::move(profile.native));
         return session;
       }()) {
-  SceneManifest manifest;
-  manifest.terrain = {assets::ResourceKind::terrain, "celtic/plains"};
-  manifest.assets = {
-      {manifest.terrain,
-       {assets::ResourceImageFormat::sprite, "Realms/Celtic/Plains/Terrain.spr",
-        {}, "Realms/Celtic/Plains/Terrain.ttd", {}}},
-      {body,
-       {assets::ResourceImageFormat::sprite, "Creatures/Crocodile.spr",
-        "Creatures/crocodile.ani", {}, {}}}};
-  manifest.terrainAnimation = "Realms/Celtic/Plains/terrain.ani";
-  manifest.viewport = viewport;
-  manifest.autoFocus = false;
-  manifest.lightPlayer = -1;
-  manifest.admission.forceVisible = true;
-
-  const auto c = command_session::decode(world().state().systems);
-  auto source = nativeSceneSnapshot(c, bindings_, 1, std::uint64_t(c.native.tick) + 1);
+  auto &manifest = manifest_;
+  const auto &c = committed();
+  auto source = nativeSceneSnapshot(c, bindings_, 1, ++revision_);
   const auto &d = source.dimensions;
   reconstruction::setTerrainCameraCellPosition(
-      manifest.camera, d.x, d.y, d.z, d.x / 2, d.y / 2, 3);
+      manifest.camera, d.x, d.y, d.z, c.native.wizards ? 5 : d.x / 2, c.native.wizards ? 4 : d.y / 2, 3);
+  SceneSessionLimits limits;
+  limits.rendering.cache.indexedAtlas = bool(c.native.wizards);
   scene_ = std::make_unique<SceneSession>(
-      gl_, assetStore(install), std::move(manifest), SceneSessionLimits{},
+      gl_, assetStore(install), manifest, limits,
       source.terrain, SceneMapInputKind::assetSequences);
   publish(std::move(source));
 }
 
 void EncounterScene::redraw(SceneFramePlan next) {
-  scene_->render(next);
+  render::SceneBatchBudget budget;
+  if (bindings_.animations.size() > 1) {
+    budget.draws = 4096;
+    budget.time = std::chrono::milliseconds(50);
+  }
+  scene_->render(next, budget);
   frame_ = std::move(next);
 }
 
@@ -116,14 +146,67 @@ void EncounterScene::publish(SceneSourceSnapshot source) {
   tick_ = tick;
 }
 
+const command_session::Continuation &EncounterScene::committed() const {
+  if (!current_)
+    current_ = std::make_shared<const command_session::Continuation>(
+        command_session::decode(world().state().systems));
+  return *current_;
+}
+
+std::optional<BattleStatus> EncounterScene::battle() const {
+  const auto &c = committed();
+  if (!c.native.wizards || !c.world.human[0])
+    return {};
+  const auto &w = *c.native.wizards;
+  if (!w.mixed || !c.native.ownerPlanner || c.native.ownerPlanner->owner != 1 ||
+      !c.native.worldSummonGenerations || c.native.ownerSources || c.world.human[1] ||
+      c.world.localOwner != 0 || w.controllers.at(0).actor != 0 || w.controllers.at(1).actor != 3 ||
+      w.controllers[0].active)
+    throw std::invalid_argument("Expected a human versus AI Plains battle");
+  const auto health = [&](unsigned i) {
+    const auto &a = c.world.creatures.at(i).ai;
+    return a.active ? unsigned(a.health) : 0u;
+  };
+  const auto result = !health(0) ? BattleResult::defeat :
+                      !health(3) ? BattleResult::victory : BattleResult::playing;
+  return BattleStatus{result, {game::Family::creature, 0, c.generations.at(0)},
+                      health(0), health(3), w.admission.resource.at(0) / 256u,
+                      w.controllers[0].maximumMana, w.admission.spells.at(17).cost,
+                      w.admission.spells.at(41).cost, w.admission.spells.at(73).cost};
+}
+
+void EncounterScene::cast(SceneIdentity wizard, unsigned spell,
+                          std::optional<SceneIdentity> target) {
+  const auto status = battle();
+  if (!status || status->result != BattleResult::playing || !(wizard == status->wizard) ||
+      (target && !selectable(*target)) || tick_ != world().state().tick)
+    throw std::invalid_argument("Cast requires a live wizard and current target");
+  game::CreatureIntent intent{{wizard.slot, wizard.generation}, game::CreatureOrderKind::cast, {}, {}};
+  intent.spell = spell;
+  if (target)
+    intent.target = game::Handle{target->slot, target->generation};
+  auto candidate = simulation_;
+  candidate.command(intent);
+  auto state = std::make_shared<const command_session::Continuation>(
+      command_session::decode(candidate.world().state().systems));
+  publish(nativeSceneSnapshot(*state, bindings_, 1, ++revision_));
+  simulation_ = std::move(candidate);
+  current_ = std::move(state);
+}
+
 void EncounterScene::step() {
+  if (auto status = battle(); status && status->result != BattleResult::playing &&
+      committed().native.tick == tick_)
+    return;
   // If a previous step committed but presentation failed, the scene must
   // recover that tick before another simulation step can be admitted.
-  const auto before = command_session::decode(world().state().systems).native.tick;
-  if (before == tick_)
+  const auto before = committed().native.tick;
+  if (before == tick_) {
     simulation_.step();
-  const auto c = command_session::decode(world().state().systems);
-  const auto revision = std::uint64_t(c.native.tick) + 1;
+    current_.reset();
+  }
+  const auto &c = committed();
+  const auto revision = ++revision_;
   if (preparedTick_ == c.native.tick) {
     redraw(scene_->recompose());
     tick_ = c.native.tick;
@@ -147,12 +230,12 @@ game::CommitResult EncounterScene::save(const std::filesystem::path &path) const
 }
 
 bool EncounterScene::selectable(SceneIdentity identity) const {
-  const auto state = command_session::decode(world().state().systems);
+  const auto &state = committed();
   return liveCreature(world(), state, identity) != nullptr;
 }
 
 std::optional<EncounterOrders> EncounterScene::ordersFor(SceneIdentity identity) const {
-  const auto state = command_session::decode(world().state().systems);
+  const auto &state = committed();
   const auto *actor = liveCreature(world(), state, identity);
   if (!actor || state.native.tick != tick_)
     return {};
@@ -198,10 +281,10 @@ std::optional<game::Point> EncounterScene::requestMove(SceneIdentity identity,
 
 std::optional<game::Point> EncounterScene::orderMove(SceneIdentity identity,
                                                       int x, int y, bool queued) {
-  if (!selectable(identity) || x < viewport.left || x >= viewport.right ||
-      y < viewport.top || y >= viewport.bottom)
+  if (!selectable(identity) || x < manifest_.viewport.left || x >= manifest_.viewport.right ||
+      y < manifest_.viewport.top || y >= manifest_.viewport.bottom)
     return {};
-  auto state = command_session::decode(world().state().systems);
+  auto state = committed();
   if (state.native.tick != tick_)
     return {};
   const auto pick = scene_->pickGround(frame_, x, y).ground;
@@ -211,6 +294,9 @@ std::optional<game::Point> EncounterScene::orderMove(SceneIdentity identity,
   command_session::model::Cell cell{int(pick->column), int(pick->row),
                                     int(pick->layer)};
   const auto &actor = state.world.creatures.at(identity.slot);
+  if (const auto status = battle(); status &&
+      (actor.ai.owner != 0 || status->result != BattleResult::playing))
+    return {};
   if (queued && (!hasActiveMove(actor) || !state.execution.at(identity.slot).orders.empty() ||
                  (actor.ai.pending != 0 && actor.ai.pending != 2)))
     return {};
@@ -248,6 +334,7 @@ std::optional<game::Point> EncounterScene::orderMove(SceneIdentity identity,
       candidate.command({handle, game::CreatureOrderKind::clear, {}, {}});
   }
   simulation_ = std::move(candidate);
+  current_.reset();
   return destination;
 }
 
@@ -265,11 +352,14 @@ bool EncounterScene::orderAttack(SceneIdentity attacker, SceneIdentity target,
                                  bool queued) {
   if (attacker == target || !selectable(attacker) || !selectable(target))
     return false;
-  const auto state = command_session::decode(world().state().systems);
+  const auto &state = committed();
   const auto &from = state.world.creatures.at(attacker.slot);
   const auto &a = from.ai;
   const auto &b = state.world.creatures.at(target.slot).ai;
   if (state.native.tick != tick_ || state.world.relation.at(a.owner).at(b.owner))
+    return false;
+  if (const auto status = battle(); status &&
+      (a.owner != 0 || status->result != BattleResult::playing))
     return false;
   const auto &before = state.execution.at(attacker.slot);
   if (queued && !canQueueAttack(from, before))
@@ -305,6 +395,7 @@ bool EncounterScene::orderAttack(SceneIdentity attacker, SceneIdentity target,
       candidate.command({handle, game::CreatureOrderKind::clear, {}, {}});
   }
   simulation_ = std::move(candidate);
+  current_.reset();
   return true;
 }
 
