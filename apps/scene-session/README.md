@@ -1219,7 +1219,29 @@ Progress lasts for one battle.
 
 ### Automated checks
 
-The installed check exercises all three modes. In the power battle it clicks
+Run the smoke check first on the private display and inspect the session
+logs for display or portal failures. Use `tactics` for the two extended
+battles, or omit the suite argument for all battle checks. Each run needs
+a new output directory.
+
+The tactical player starts two seed-17 Commander battles. In the first,
+it sends the summon to the Place of Power, directs the other two Crocodiles
+to attack the enemy wizard together and spends mana on Cure and Magic Sphere.
+At tick 175 it saves while both attackers still target the wizard and the
+holder has reached Veteran. It holds back spells until the holder dies and
+the AI takes over. The player then summons a new recruit, uses **Select all**
+to include the replacement, orders a group attack and resumes casting.
+A fresh viewer loads the fight and repeats these decisions. The test compares
+World bytes and battlefield pixels at the save, the loss of the holder,
+the replacement order and victory.
+
+In the second battle the summon guards the wizard. The other two Crocodiles
+move into line and queue an attack. After confirming delivery the player
+lets the fight run through defeat. Play drives the long stretches of both
+battles. Pause and Step allow precise input at decision ticks. Both runs
+use the normal viewer controls, including the Save and Load dialogs.
+
+The full check also covers earlier modes. In the power battle it clicks
 the diamond, spends the last mana, saves just before the first payout,
 loads in a fresh process and uses earned mana to win. A second continuation
 checks the cap, death of the holder, neutral time and recapture by the AI.
@@ -1236,6 +1258,8 @@ development headers, libXtst, glxinfo and the installed game.
 ```sh
 working/battle/encounter/native-encounter run-combined-planner working/game-clean 0 0 32 32 17 128 working/reference.mnw
 working/battle/native-scene-session --encounter working/game-clean working/reference.mnw working/reference.png
+tests/test-native-battle.sh working/battle working/game-clean working/battle-smoke smoke
+tests/test-native-battle.sh working/battle working/game-clean working/battle-tactics tactics
 tests/test-native-battle.sh working/battle working/game-clean working/battle-check
 ```
 
