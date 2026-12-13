@@ -1,6 +1,7 @@
 #pragma once
 #include "native_source.hpp"
 #include "session.hpp"
+#include "../native-encounter/commander.hpp"
 #include "../../game/persistence/snapshot.hpp"
 #include "../../game/simulation/creature_rules_session.hpp"
 #include <variant>
@@ -11,7 +12,8 @@ using EncounterOrderTarget = std::variant<game::Point, SceneIdentity>;
 struct EncounterOrders {
   std::optional<EncounterOrderTarget> active;
   std::vector<EncounterOrderTarget> queued;
-  bool pending = false;
+  bool pending = false, patrol = false;
+  std::optional<SceneIdentity> guard;
 };
 enum class BattleResult { playing, victory, defeat };
 struct BattlePower {
@@ -43,7 +45,7 @@ class EncounterScene {
 
   void publish(SceneSourceSnapshot);
   void redraw(SceneFramePlan);
-  std::optional<game::Point> orderMove(SceneIdentity, int x, int y, bool queued);
+  std::optional<game::Point> pickedStand(int x, int y) const;
   bool orderAttack(SceneIdentity attacker, SceneIdentity target, bool queued);
 
 public:
@@ -69,6 +71,8 @@ public:
   // Append a picked order behind an active Move when queued is true.
   std::optional<EncounterOrderTarget> requestOrder(SceneIdentity, int x, int y,
                                                     bool queued = false);
+  std::optional<EncounterOrderTarget> requestGroup(const std::vector<SceneIdentity> &,
+      int x, int y, encounter::Formation, encounter::Directive, bool queued = false);
   std::optional<SceneIdentity> pickActor(int x, int y) const;
 
   const game::World &world() const { return simulation_.world(); }

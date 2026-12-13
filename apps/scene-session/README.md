@@ -1107,6 +1107,7 @@ cmake --build working/battle --target native-encounter native-encounter-viewer n
 working/battle/native-encounter-viewer --battle working/game-clean
 working/battle/native-encounter-viewer --mana-battle working/game-clean
 working/battle/native-encounter-viewer --veterancy-battle working/game-clean
+working/battle/native-encounter-viewer --commander-battle working/game-clean
 working/battle/native-encounter-viewer --battle working/game-clean working/fight.mnw
 ```
 
@@ -1159,6 +1160,36 @@ The 32×32 CPsec01 crop retains its sealed navigation boundary. The renderer
 restores art hidden solely by the seal. The wrapped crop can still show seams
 where the heights at opposite edges differ. Lighting, camera rotation,
 original interface parity and the rest of the spellbook are outside this view.
+
+### Commander controls
+
+Start with `--commander-battle` for the veterancy battle with the command
+bar open. **C** toggles the bar in any human wizard battle. A loaded save
+keeps its own rules.
+
+- Drag over exposed Crocodile sprites to select a group. Shift-click adds or
+  removes a blue Crocodile. **Select all** includes your living summon and
+  offscreen Crocodiles. Gold outlines show the current selection.
+- Choose **Line** along map X or **Column** along map Y, then right-click
+  ground. Destinations share the clicked elevation, include the clicked stand
+  and are spaced one creature width apart. Pathfinding, obstacles and combat
+  can separate the group. Arrival times can differ.
+- Right-click an enemy to focus attacks. Shift-right-click appends a Move or
+  Attack behind active movement. If anyone cannot accept the order, the
+  entire group keeps its previous orders.
+- Choose **Guard** and click another blue unit. Guards follow and can engage
+  a visible enemy targeting their ally. A guard cannot serve as a new guard
+  target. Choose **Patrol** and click ground to cycle between the assigned
+  destination and each Crocodile’s starting stand. Combat can interrupt a leg.
+- Guard and Patrol replace orders. Escape cancels aiming. An accepted plain
+  Move or Attack replaces Guard or Patrol. Casting selects the wizard.
+  The simulation saves orders. Load selects the wizard and clears targeting.
+
+The private display test uses the installed battle and real pointer input.
+It checks rejected groups, both formations, focus fire, a guarded wizard,
+two obstructed patrols, and a return trip after a fresh-process Load. These
+are native controls for the Plains fixture. They make no comparison claim
+for the original game's commander interface.
 
 ### Creature veterancy
 

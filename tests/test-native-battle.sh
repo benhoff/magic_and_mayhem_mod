@@ -79,4 +79,8 @@ cmp veteran/rank.png resumed/rank.png
 cmp veteran/branch.png power/branch.png
 cmp veteran/end.png power/end.png
 player turnover reuse veteran/branch.mnw
+player commander command
+player commander restored-command command/fight.mnw
+cmp command/fight.mnw command/mid.mnw
+compare command restored-command
 touch passed

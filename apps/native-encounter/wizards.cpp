@@ -108,6 +108,58 @@ class WizardFrame {
            (owner == 1 && site.control == ManaControl::enemy);
   }
 
+  // The existing follow reference persists across combat and is repaired
+  // by death cleanup. An escort can intercept a nearby attacker of its ward.
+  void guardAllies() {
+    for (auto &guard : c.world.creatures) {
+      const auto slot = c.execution.at(guard.ai.slot).follow;
+      if (slot < 0 || guard.ai.owner != 0 || guard.ai.type != 17 || !living(guard) ||
+          guard.ai.motion || guard.ai.engaged || guard.ai.pending || guard.mode ||
+          guard.ai.behavior == 8 || guard.blockDE3 || guard.block71c || guard.block723)
+        continue;
+      const auto &ward = c.world.creatures.at(unsigned(slot));
+      if (!living(ward) || ward.ai.owner != guard.ai.owner)
+        continue;
+      const auto center = ward.ai.position;
+      const auto distance = [&](m::Cell p) {
+        return std::max(std::abs(p.x - center.x), std::abs(p.y - center.y));
+      };
+      if (distance(guard.ai.position) <= 4) {
+        const auto enemy = std::find_if(c.world.creatures.begin(), c.world.creatures.end(),
+            [&](const auto &other) {
+              return living(other) && other.ai.owner == 1 && other.ai.target == slot &&
+                     other.ai.visible[0] && distance(other.ai.position) <= 4;
+            });
+        if (enemy != c.world.creatures.end()) {
+          if (guard.ai.target != int(enemy->ai.slot) || guard.ai.behavior != 3)
+            commands.target(guard, int(enemy->ai.slot));
+          continue;
+        }
+      }
+      // The occupied ward cell cannot be the destination of a width-two
+      // escort. Choose a legal neighboring stand when the ward moves away.
+      if (distance(guard.ai.position) < 3 ||
+          (guard.ai.behavior == 2 && distance(guard.destination) <= 2))
+        continue;
+      std::optional<m::Cell> best;
+      int cost = INT_MAX;
+      for (int x = center.x - 2; x <= center.x + 2; ++x)
+        for (int y = center.y - 2; y <= center.y + 2; ++y) {
+          const m::Cell p{x, y, center.z};
+          if (x < 1 || x >= c.world.dimensions.x - 2 || y < 1 || y >= c.world.dimensions.y - 2 ||
+              distance(p) != 2 || !geometry.legal(guard, p) || !geometry.ground(guard, p))
+            continue;
+          const int next = std::abs(x - guard.ai.position.x) + std::abs(y - guard.ai.position.y);
+          if (next < cost) {
+            best = p;
+            cost = next;
+          }
+        }
+      if (best)
+        commands.move(guard, *best);
+    }
+  }
+
   void contest(const ManaSite &site) {
     // The ordinary planner owns #4, the wizard owns #3. Send the second
     // starting Crocodile via the same native Move / Attack commands.
@@ -926,6 +978,8 @@ public:
     need(s.tick != UINT32_MAX && s.tick + 1 == c.native.tick,
          "native wizard frame clock");
     s.tick = c.native.tick;
+    if (c.world.human[0] && s.tick % 5 == 1)
+      guardAllies();
     if (isManaBattle(profile.bytes) && s.tick % 20 == 1)
       contest(manaSite(c));
     for (auto &v : s.controllers) {

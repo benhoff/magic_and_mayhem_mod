@@ -144,7 +144,19 @@ void OwnedCreatureCommands::idle(AutonomousCreature &a) {
     follow.move = [&](auto &mover, Cell p) { move(mover, p); };
     return followReference(actor, execution_.at(actor.ai.slot), world_, follow);
   };
-  s.queue = [&](auto &actor) { return queue(actor); };
+  s.queue = [&](auto &actor) {
+    // A failed route can cycle back to the stand still occupied by this
+    // actor. The Move finishes synchronously. Defer the next leg to idle
+    // instead of advancing the same cursor inside its delivery callback.
+    const auto &q = execution_.at(actor.ai.slot);
+    if (queueActive_.at(actor.ai.slot) && q.queuedFlag && q.orders.size() == 2 &&
+        q.orders.front().kind == 2 && q.orders.back().kind == 2) {
+      const auto &leg = q.orderCursor == q.orders.front().serial ? q.orders.front() : q.orders.back();
+      if (leg.serial == q.orderCursor && leg.destination == actor.ai.position)
+        return false;
+    }
+    return queue(actor);
+  };
   idleBehavior(a, s);
 }
 bool OwnedCreatureCommands::queue(AutonomousCreature &a) {

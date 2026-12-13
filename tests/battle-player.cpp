@@ -169,10 +169,36 @@ void turnover(const fs::path &checkpoint) {
       rejected = true;
     }
     check(rejected && game::encodeSnapshot(session.world().state()) == fresh, "retired order accepted");
+    check(!encounter::targetGroup(session, {replacement, original}, {0, c.generations.at(0)}, false, true)
+          && game::encodeSnapshot(session.world().state()) == fresh, "stale guard group accepted");
     std::cout << "slot 6 reused at " << tick << " retired XP " << retired->xp
               << " replacement XP 0" << std::endl;
   }
   std::cout << "cap 145, holder died at 699, AI recaptured at 754, two more pulses" << std::endl;
+}
+
+// Fork the actual post-summon state. Combat can block a patrol and send
+// the queue back to a stand the actor still occupies (ticks 56 and 62).
+void blockedPatrols(const game::State &initial) {
+  const auto profile = encounter::decodeInputs(initial.campaign);
+  const auto c = command_session::decode(initial.systems);
+  const auto handle = [&](unsigned slot) { return game::Handle{slot, c.generations.at(slot)}; };
+  for (unsigned slot : {1u, 6u}) {
+    game::World world(0);
+    world.restore(initial);
+    game::CreatureRuleSession session(std::move(world), encounter::runtime(profile));
+    const game::Point stand = slot == 1 ? game::Point{4, 2, 3} : game::Point{2, 3, 3};
+    check(encounter::targetGroup(session, {handle(2)}, handle(0), false, true) &&
+          encounter::moveGroup(session, profile.native, {handle(slot)}, stand,
+                               encounter::Formation::line, false, true), "blocked branch orders");
+    for (int tick = 0; tick < 80; ++tick)
+      session.step();
+    const auto after = command_session::decode(session.world().state().systems);
+    check(after.execution.at(slot).queuedFlag && after.execution.at(slot).orders.size() == 2 &&
+          after.execution.at(2).follow == 0 && after.world.creatures.at(2).ai.position.x < 7,
+          "blocked loop or escort");
+  }
+  std::cout << "blocked patrols 1 and 6, escort 2 through tick 80" << std::endl;
 }
 
 class Player : public QObject {
@@ -198,17 +224,20 @@ class Player : public QObject {
   std::string feedback() const {
     return viewer.findChild<QLabel *>("feedback")->text().toStdString();
   }
-  void click(QWidget *widget, QPoint point, bool right = false, bool shift = false) {
-    check(widget && widget->isEnabled() && widget->isVisible(), "unavailable control " + feedback());
-    released = false;
-    widget->installEventFilter(this);
-    const auto p = widget->mapToGlobal(point);
+  void pointAt(QPoint p) {
     motion(display, -1, p.x(), p.y(), 0);
     Window root, child;
     int x, y, u, v;
     unsigned mask;
     check(XQueryPointer(display, DefaultRootWindow(display), &root, &child, &x, &y, &u, &v, &mask)
           && x == p.x() && y == p.y(), "private pointer mismatch");
+  }
+  void click(QWidget *widget, QPoint point, bool right = false, bool shift = false) {
+    check(widget && widget->isEnabled() && widget->isVisible(), "unavailable control " + feedback());
+    released = false;
+    widget->installEventFilter(this);
+    const auto p = widget->mapToGlobal(point);
+    pointAt(p);
     const auto modifier = XKeysymToKeycode(display, XK_Shift_L);
     if (shift)
       key(display, modifier, True, 0);
@@ -262,6 +291,23 @@ class Player : public QObject {
       }
     }
     throw std::runtime_error("no exposed actor pixel for " + std::to_string(slot));
+  }
+  void ground(int column, int row) {
+    for (const auto &entry : scene().frame().queue) {
+      if (!entry.cell || int(*entry.cell % 1024) != row * 32 + column || !entry.ordinaryTerrainBody)
+        continue;
+      for (int dy = -32; dy <= 32; dy += 4) {
+        const int x = entry.draw.anchorX, y = entry.draw.anchorY + dy;
+        if (!canvas->rect().contains(x, y) || scene().pickActor(x, y))
+          continue;
+        const auto g = scene().scene().pickGround(scene().frame(), x, y).ground;
+        if (g && int(g->column) == column && int(g->row) == row) {
+          click(canvas, {x, y}, true);
+          return;
+        }
+      }
+    }
+    throw std::runtime_error("no exposed stand " + std::to_string(column) + "," + std::to_string(row));
   }
   void move() {
     for (const auto &row : scene().frame().queue) {
@@ -330,6 +376,118 @@ public:
     check(scene().driver().renderer.find("Apple M1") != std::string::npos, "private renderer");
   }
   ~Player() { XCloseDisplay(display); }
+  void commander(std::optional<fs::path> resume) {
+    auto state = [&] { return game::encodeSnapshot(scene().world().state()); };
+    if (resume) {
+      file("Load", *resume);
+      check(viewer.selection() == scene().battle()->wizard && viewer.members().size() == 1,
+            "selection persisted");
+    } else {
+      press("Summon Crocodile");
+      const auto initial = state();
+      const auto start = canvas->mapToGlobal(QPoint(4, 4));
+      const auto end = canvas->mapToGlobal(canvas->rect().bottomRight() - QPoint(4, 4));
+      pointAt(start);
+      button(display, 1, True, 0);
+      pointAt(end);
+      button(display, 1, False, 0);
+      XSync(display, False);
+      QGuiApplication::sync();
+      auto selected = [&] {
+        std::set<unsigned> slots;
+        for (auto id : viewer.members())
+          slots.insert(id.slot);
+        return slots;
+      };
+      check(selected() == std::set<unsigned>{1, 2, 6}, "drag group");
+      actor(6, false, true);
+      actor(3, false, true);
+      check(selected() == std::set<unsigned>{1, 2}, "toggle and enemy filter");
+      press("Select all");
+      check(selected() == std::set<unsigned>{1, 2, 6} && state() == initial, "selection changed World");
+      actor(1);
+      ground(5, 2);
+      check(feedback().find("Ordered Move") == 0, "first move " + feedback());
+      actor(2, false, true);
+      const auto before = state();
+      actor(3, true, true);
+      check(state() == before && feedback() == "Order unavailable here", "partial queue");
+      ground(8, 4);
+      check(state() == before && feedback() == "Order unavailable here", "invalid line");
+      ground(5, 2);
+      auto destination = [&](unsigned slot) { return scene().committed().world.creatures.at(slot).destination; };
+      check(destination(1).y == 2 && destination(2).y == 2 &&
+            destination(2).x - destination(1).x == 2, "line " + feedback());
+      press("Column");
+      ground(10, 5);
+      check(destination(1).x == 10 && destination(2).x == 10 &&
+            destination(2).y - destination(1).y == 2, "column " + feedback());
+      actor(3, true, true);
+      for (auto id : viewer.members()) {
+        const auto q = scene().ordersFor(id);
+        check(q && q->queued.size() == 1 && std::get<SceneIdentity>(q->queued.front()).slot == 3,
+              "queued group attack " + feedback());
+      }
+      actor(3, true);
+      for (auto id : viewer.members()) {
+        const auto q = scene().ordersFor(id);
+        check(q && q->queued.empty() && q->active && std::get<SceneIdentity>(*q->active).slot == 3,
+              "group attack " + feedback());
+      }
+      press("Guard");
+      actor(0);
+      for (auto id : viewer.members())
+        check(scene().ordersFor(id)->guard == scene().battle()->wizard, "group guard");
+      actor(3, true);
+      for (auto id : viewer.members())
+        check(!scene().ordersFor(id)->guard && scene().committed().world.creatures.at(id.slot).ai.target == 3,
+              "attack did not replace guard");
+      press("Restart");
+      press("Summon Crocodile");
+      blockedPatrols(scene().world().state());
+      actor(6);
+      const auto unguarded = state();
+      press("Guard");
+      actor(3);
+      check(state() == unguarded, "guarded enemy");
+      press("Guard");
+      actor(0);
+      check(scene().ordersFor(*viewer.selection())->guard == scene().battle()->wizard,
+            "guard " + feedback());
+      actor(2);
+      press("Patrol");
+      ground(6, 1);
+      check(scene().ordersFor(*viewer.selection())->patrol, "patrol " + feedback());
+      for (int i = 0; i < 20; ++i)
+        press("Step");
+      press("Select all");
+      viewer.layout()->activate();
+      const auto summary = viewer.findChild<QLabel *>("selection")->text();
+      check(summary.contains("3 selected") && summary.contains("Guard #0") &&
+            summary.contains("Patrol"), "commander HUD " + summary.toStdString());
+      check(viewer.grab().save(QString::fromStdString((out / "hud.png").string())), "commander capture");
+      file("Save", out / "fight.mnw");
+    }
+    saveFrame(scene(), out, "mid");
+    check(scene().tick() == 20 && scene().committed().execution.at(6).follow == 0 &&
+          scene().committed().world.creatures.at(2).ai.position.x == 6, "guard or patrol save");
+    unsigned home = 0, next = 0;
+    for (unsigned tick = 21; tick <= 160; ++tick) {
+      press("Step");
+      check(scene().tick() == tick, "step " + feedback());
+      const auto &c = scene().committed();
+      const auto &q = c.execution.at(2);
+      const auto position = c.world.creatures.at(2).ai.position;
+      check(q.queuedFlag && q.orders.size() == 2, "lost patrol");
+      if (!home && position == q.orders.back().destination)
+        home = tick;
+      if (home && !next && position == q.orders.front().destination)
+        next = tick;
+    }
+    check(home == 143 && next == 159, "patrol did not complete a round trip");
+    saveFrame(scene(), out, "end");
+    std::cout << "commander save 20, patrol home 143, next lap 159" << std::endl;
+  }
   void finishDefeat() {
     const auto wizard = scene().battle()->wizard;
     check(scene().selectable(wizard), "wizard died early");
@@ -654,16 +812,20 @@ int main(int argc, char **argv) try {
   } else if (mode == "reference" && argc == 6)
     reference(argv[2], argv[5], argv[3]);
   else {
-    check(mode == "play" || mode == "controls" || mode == "mana" || mode == "veterancy", "mode");
+    check(mode == "commander" || mode == "play" || mode == "controls" || mode == "mana" || mode == "veterancy", "mode");
     using encounter::BattleMode;
     const auto initial = argc == 6 ? BattleMode::standard :
-                         mode == "veterancy" ? BattleMode::veterancy :
+                         mode == "veterancy" || mode == "commander" ? BattleMode::veterancy :
                          mode == "mana" ? BattleMode::power : BattleMode::standard;
     BattleViewer viewer(argv[2], {}, initial);
+    if (mode == "commander")
+      viewer.setCommander(true);
     viewer.show();
     QGuiApplication::sync();
     Player player(viewer, argv[3]);
-    if (mode == "mana" || mode == "veterancy")
+    if (mode == "commander")
+      player.commander(argc == 6 ? std::optional<fs::path>(argv[5]) : std::nullopt);
+    else if (mode == "mana" || mode == "veterancy")
       player.manaBattle(argc == 6 ? std::optional<fs::path>(argv[5]) : std::nullopt, mode == "veterancy");
     else if (mode == "controls")
       player.controls();

@@ -1,4 +1,8 @@
 #include "battle_viewer.hpp"
+#include <algorithm>
+#include <QApplication>
+#include <QButtonGroup>
+#include <QRubberBand>
 #include <QFileDialog>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -57,6 +61,33 @@ BattleViewer::BattleViewer(std::filesystem::path install,
   canvas_->setObjectName("battlefield");
   canvas_->installEventFilter(this);
   layout->addWidget(canvas_, 0, Qt::AlignLeft);
+  band_ = new QRubberBand(QRubberBand::Rectangle, canvas_);
+  commands_ = new QWidget;
+  auto *row = new QHBoxLayout(commands_);
+  row->setContentsMargins(0, 0, 0, 0);
+  button(row, "Select all", [this] { selectGroup({}); });
+  auto *formations = new QButtonGroup(this);
+  auto *line = button(row, "Line", [this] { formation_ = encounter::Formation::line; });
+  auto *column = button(row, "Column", [this] { formation_ = encounter::Formation::column; });
+  for (auto *choice : {line, column}) {
+    choice->setCheckable(true);
+    formations->addButton(choice);
+  }
+  line->setChecked(true);
+  button(row, "Guard", [this] {
+    cancel();
+    directive_ = encounter::Directive::guard;
+    message_->setText("Guard • Click another blue unit to protect");
+  });
+  button(row, "Patrol", [this] {
+    cancel();
+    directive_ = encounter::Directive::patrol;
+    message_->setText("Patrol • Click ground for the turnaround point");
+  });
+  row->addWidget(new QLabel("Drag to select Crocodiles   •   Shift-click to toggle   •   C to hide"));
+  row->addStretch();
+  layout->addWidget(commands_);
+  commands_->hide();
   layout->addLayout(spells);
   summon_ = button(spells, "Summon Crocodile", [this] { choose(17); });
   cure_ = button(spells, "Cure", [this] { choose(41); });
@@ -86,7 +117,9 @@ BattleViewer::BattleViewer(std::filesystem::path install,
   pan(Qt::Key_Up, 0, -32);
   pan(Qt::Key_Down, 0, 32);
   connect(new QShortcut(QKeySequence(Qt::Key_Escape), this), &QShortcut::activated, this,
-          [this] { aiming_ = 0; message_->clear(); });
+          [this] { cancel(); });
+  connect(new QShortcut(QKeySequence(Qt::Key_C), this), &QShortcut::activated, this,
+          [this] { setCommander(commands_->isHidden()); });
   start(checkpoint);
   display();
 }
@@ -107,8 +140,8 @@ void BattleViewer::start(std::optional<std::filesystem::path> checkpoint) {
   setWindowTitle(mode_ == encounter::BattleMode::veterancy
                      ? "Celtic Plains • Creature veterancy" : "Celtic Plains • Wizard battle");
   session_ = std::move(next);
-  selected_ = status->wizard;
-  aiming_ = 0;
+  members_ = {status->wizard};
+  cancel();
   message_->setText(checkpoint ? "Battle loaded" : "Defeat the red wizard. Protect your blue wizard.");
 }
 
@@ -145,8 +178,8 @@ void BattleViewer::file(bool save) {
 
 void BattleViewer::choose(unsigned spell) {
   const auto wizard = session_->battle()->wizard;
-  selected_ = wizard;
-  aiming_ = 0;
+  members_ = {wizard};
+  cancel();
   if (spell == 17) {
     try {
       session_->cast(wizard, spell);
@@ -161,10 +194,97 @@ void BattleViewer::choose(unsigned spell) {
   }
 }
 
+void BattleViewer::cancel() {
+  aiming_ = 0;
+  directive_ = encounter::Directive::automatic;
+  drag_.reset();
+  band_->hide();
+  message_->clear();
+}
+
+void BattleViewer::setCommander(bool enabled) {
+  cancel();
+  commands_->setVisible(enabled);
+  if (!enabled && members_.size() > 1)
+    members_.resize(1);
+  display();
+}
+
+bool BattleViewer::friendlyCreature(SceneIdentity id) const {
+  if (!session_->selectable(id))
+    return false;
+  const auto &a = session_->committed().world.creatures.at(id.slot).ai;
+  return !a.owner && a.type == 17;
+}
+
+void BattleViewer::selectGroup(std::optional<QRect> bounds) {
+  cancel();
+  members_.clear();
+  if (!bounds) {
+    const auto &state = session_->committed();
+    for (unsigned slot = 0; slot < state.world.creatures.size(); ++slot) {
+      const SceneIdentity id{game::Family::creature, slot, state.generations.at(slot)};
+      if (friendlyCreature(id))
+        members_.push_back(id);
+    }
+    return;
+  }
+  // Require an exposed pixel in the rectangle. A buried sprite or transparent
+  // part of the frame must not pick an extra actor.
+  const auto area = bounds->intersected(canvas_->rect());
+  for (const auto &entry : session_->frame().queue) {
+    const auto &id = entry.actor;
+    if (!id || !entry.draw.visible || !friendlyCreature(*id) ||
+        std::find(members_.begin(), members_.end(), *id) != members_.end())
+      continue;
+    const auto &art = session_->scene().resources().resident(entry.draw.resource);
+    const auto &f = std::get<assets::Sprite>(art.image).frames.at(entry.draw.frame);
+    const int left = entry.draw.anchorX - f.originX;
+    const auto exposed = [&](const auto &run) {
+      const int y = entry.draw.anchorY - f.originY + int(run.row);
+      if (y < area.top() || y > area.bottom())
+        return false;
+      for (int x = std::max(left + int(run.left), area.left());
+           x < left + int(run.right) && x <= area.right(); ++x)
+        if (session_->pickActor(x, y) == id)
+          return true;
+      return false;
+    };
+    if (std::any_of(f.opaqueRuns.begin(), f.opaqueRuns.end(), exposed))
+      members_.push_back(*id);
+  }
+}
+
 bool BattleViewer::eventFilter(QObject *object, QEvent *event) {
+  if (object == canvas_ && drag_ && (event->type() == QEvent::MouseMove ||
+                                     event->type() == QEvent::MouseButtonRelease)) {
+    const auto *mouse = static_cast<QMouseEvent *>(event);
+    const auto end = mouse->position().toPoint();
+    const auto area = QRect(*drag_, end).normalized();
+    const bool box = (end - *drag_).manhattanLength() >= QApplication::startDragDistance();
+    if (event->type() == QEvent::MouseMove) {
+      band_->setGeometry(area);
+      band_->setVisible(box);
+    } else if (mouse->button() == Qt::LeftButton) {
+      drag_.reset();
+      band_->hide();
+      action([&] {
+        if (box)
+          selectGroup(area);
+        else
+          click(end.x(), end.y(), false, mouse->modifiers().testFlag(Qt::ShiftModifier));
+      });
+    }
+    return true;
+  }
   if (object == canvas_ && (event->type() == QEvent::MouseButtonPress ||
                             event->type() == QEvent::MouseButtonDblClick)) {
     const auto *mouse = static_cast<QMouseEvent *>(event);
+    if (!commands_->isHidden() && mouse->button() == Qt::LeftButton && !aiming_ &&
+        directive_ == encounter::Directive::automatic) {
+      drag_ = mouse->position().toPoint();
+      return true;
+    }
     if (mouse->button() == Qt::LeftButton || mouse->button() == Qt::RightButton)
       action([&] {
         click(int(mouse->position().x()), int(mouse->position().y()),
@@ -179,16 +299,24 @@ void BattleViewer::click(int x, int y, bool right, bool queued) {
   const auto status = *session_->battle();
   if (status.result != BattleResult::playing)
     return;
-  if (right) {
+  const auto selected = selection();
+  const auto directive = std::exchange(directive_, encounter::Directive::automatic);
+  if (right || directive != encounter::Directive::automatic) {
     aiming_ = 0;
-    if (!selected_ || !session_->selectable(*selected_) ||
-        session_->committed().world.creatures.at(selected_->slot).ai.owner != 0) {
+    if (!selected || !session_->selectable(*selected) ||
+        session_->committed().world.creatures.at(selected->slot).ai.owner != 0) {
       message_->setText("Select one of your blue units first");
       return;
     }
-    auto order = session_->requestOrder(*selected_, x, y, queued);
-    message_->setText(order ? (queued ? "Queued " : "Ordered ") + describe(*order)
-                            : "Order unavailable here");
+    auto order = session_->requestGroup(members_, x, y, formation_, directive, queued);
+    if (!order)
+      message_->setText("Order unavailable here");
+    else if (directive == encounter::Directive::guard)
+      message_->setText(QString("Guarding #%1").arg(std::get<SceneIdentity>(*order).slot));
+    else if (directive == encounter::Directive::patrol)
+      message_->setText("Patrol ordered");
+    else
+      message_->setText((queued ? "Queued " : "Ordered ") + describe(*order));
     return;
   }
   const auto hit = session_->pickActor(x, y);
@@ -202,7 +330,21 @@ void BattleViewer::click(int x, int y, bool right, bool queued) {
     }
     message_->setText(spell == 41 ? "Cure cast" : "Magic Sphere cast");
   } else {
-    selected_ = hit;
+    if (queued && !commands_->isHidden()) {
+      if (!hit || !friendlyCreature(*hit))
+        return;
+      if (selected && !friendlyCreature(*selected))
+        members_.clear();
+      const auto it = std::find(members_.begin(), members_.end(), *hit);
+      if (it == members_.end())
+        members_.push_back(*hit);
+      else
+        members_.erase(it);
+    } else {
+      members_.clear();
+      if (hit)
+        members_.push_back(*hit);
+    }
     message_->clear();
   }
 }
@@ -211,9 +353,10 @@ void BattleViewer::display() {
   const auto status = *session_->battle();
   const auto &actors = session_->committed().world.creatures;
   const bool playing = status.result == BattleResult::playing;
+  commands_->setEnabled(playing);
   if (!playing) {
     pause();
-    aiming_ = 0;
+    cancel();
     message_->setText(status.result == BattleResult::victory
         ? "Victory • The enemy wizard has fallen" : "Defeat • Your wizard has fallen");
   }
@@ -229,23 +372,44 @@ void BattleViewer::display() {
   price(summon_, status.summonCost);
   price(cure_, status.cureCost);
   price(sphere_, status.sphereCost);
-  if (selected_ && !session_->selectable(*selected_))
-    selected_.reset();
+  members_.erase(std::remove_if(members_.begin(), members_.end(),
+               [this](auto id) { return !session_->selectable(id); }), members_.end());
+  const auto selected = selection();
   details_->clear();
-  if (selected_) {
-    const auto &a = actors.at(selected_->slot).ai;
+  if (members_.size() > 1) {
+    QString label = QString("%1 selected").arg(members_.size());
+    for (auto id : members_) {
+      label += QString("   #%1").arg(id.slot);
+      if (const auto orders = session_->ordersFor(id)) {
+        if (orders->guard)
+          label += QString(" Guard #%1").arg(orders->guard->slot);
+        else if (orders->patrol)
+          label += " Patrol";
+        else if (orders->active)
+          label += " " + describe(*orders->active);
+        if (!orders->queued.empty())
+          label += QString(" +%1").arg(orders->queued.size());
+      }
+    }
+    details_->setText(label);
+  } else if (selected) {
+    const auto &a = actors.at(selected->slot).ai;
     auto label = QString("%1 %2 #%3   %4 / %5 HP")
                      .arg(a.owner ? "Enemy" : "Your", a.type == 0 ? "wizard" : "Crocodile")
-                     .arg(selected_->slot).arg(a.health).arg(a.maximumHealth);
+                     .arg(selected->slot).arg(a.health).arg(a.maximumHealth);
     if (const auto progress = encounter::veterancy(
-            session_->committed(), {selected_->slot, selected_->generation})) {
+            session_->committed(), {selected->slot, selected->generation})) {
       static constexpr const char *ranks[] = {"Recruit", "Blooded", "Veteran", "Elite"};
       label += QString("   %1  ·  %2 XP").arg(ranks[progress->rank]).arg(progress->xp);
       if (progress->next)
         label += QString("  ·  %1 to %2").arg(progress->next - progress->xp)
                      .arg(ranks[progress->rank + 1]);
     }
-    if (const auto orders = session_->ordersFor(*selected_)) {
+    if (const auto orders = session_->ordersFor(*selected)) {
+      if (orders->guard)
+        label += QString("   Guard #%1").arg(orders->guard->slot);
+      if (orders->patrol)
+        label += "   Patrol";
       if (orders->active)
         label += "   " + describe(*orders->active);
       for (const auto &order : orders->queued)
@@ -322,7 +486,7 @@ void BattleViewer::display() {
         painter.restore();
       }
     }
-    if (id == selected_) {
+    if (std::find(members_.begin(), members_.end(), *id) != members_.end()) {
       painter.setPen(QPen(QColor("#ffe086"), 2));
       painter.drawRect(bar.adjusted(-2, -2, 2, 2));
     }

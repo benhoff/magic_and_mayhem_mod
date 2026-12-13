@@ -7,13 +7,22 @@
 class QLabel;
 class QPushButton;
 class QTimer;
+class QRubberBand;
 namespace mnm::scene {
 // The widget owns presentation and control state only. Every action is
 // admitted by the same EncounterScene used for checkpoint rendering.
 class BattleViewer final : public QWidget {
   std::filesystem::path install_;
   std::unique_ptr<EncounterScene> session_;
-  std::optional<SceneIdentity> selected_;
+  std::vector<SceneIdentity> members_;
+  QWidget *commands_;
+  QRubberBand *band_;
+  std::optional<QPoint> drag_;
+  encounter::Formation formation_ = encounter::Formation::line;
+  encounter::Directive directive_ = encounter::Directive::automatic;
+  bool friendlyCreature(SceneIdentity) const;
+  void selectGroup(std::optional<QRect> bounds);
+  void cancel();
   encounter::BattleMode mode_;
   unsigned aiming_ = 0;
   QLabel *canvas_, *summary_, *details_, *message_, *power_;
@@ -34,6 +43,10 @@ public:
                         std::optional<std::filesystem::path> checkpoint = {},
                         encounter::BattleMode = encounter::BattleMode::standard);
   const EncounterScene &session() const { return *session_; }
-  std::optional<SceneIdentity> selection() const { return selected_; }
+  void setCommander(bool);
+  const auto &members() const { return members_; }
+  std::optional<SceneIdentity> selection() const {
+    return members_.empty() ? std::nullopt : std::optional{members_.front()};
+  }
 };
 } // namespace mnm::scene

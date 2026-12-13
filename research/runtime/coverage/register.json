@@ -8990,27 +8990,99 @@
       "title": "Campaign completion and progression"
     },
     {
-      "confidence": "unknown",
+      "confidence": "high_within_scope",
       "documents": [
         "AGENTS.md",
-        "docs/architecture.md"
+        "docs/architecture.md",
+        "apps/scene-session/README.md",
+        "research/runtime/creature-execution.md",
+        "research/runtime/native-scene-orders.md",
+        "research/runtime/coverage-ledger.md"
       ],
-      "evidence": [],
+      "evidence": [
+        "SCENE.plains-commander-20261213"
+      ],
       "id": "GP.commander",
-      "implementation": [],
+      "implementation": [
+        "apps/command-session/runtime.cpp",
+        "apps/native-encounter/commander.cpp",
+        "apps/native-encounter/commander.hpp",
+        "apps/native-encounter/wizards.cpp",
+        "apps/scene-session/battle_viewer.cpp",
+        "apps/scene-session/battle_viewer.hpp",
+        "apps/scene-session/encounter_scene.cpp",
+        "apps/scene-session/encounter_scene.hpp",
+        "apps/scene-session/encounter_viewer.cpp"
+      ],
       "kind": "native_policy",
       "original": [],
-      "scope": "Outstanding gameplay objective; separate from recovering and validating baseline engine behavior. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "scope": "Native Crocodile group commands on installed 32x32 Celtic Plains seed 17. Private M1 pointer input, exposed-pixel selection, atomic formation and attack orders, escort, cyclic patrol and deterministic checkpoint continuation.",
       "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "integration": "headless",
         "comparison": "none",
-        "implementation": "none",
-        "integration": "none",
-        "replacement": "none",
-        "understanding": "partial"
+        "replacement": "none"
       },
       "subsystem": "intentional_gameplay_changes",
-      "tests": [],
-      "title": "Commander orders"
+      "tests": [
+        "tests/battle-player.cpp",
+        "tests/test-native-battle.sh",
+        "tests/creature-transfer-commands-owned-test.cpp",
+        "tests/native-command-session-test.cpp",
+        "tests/native-wizard-encounter-test.cpp"
+      ],
+      "title": "Commander orders",
+      "validation_dependencies": [
+        "apps/command-session/codec.cpp",
+        "apps/command-session/native_geometry.cpp",
+        "apps/command-session/native_geometry.hpp",
+        "apps/command-session/native_owner_planner.cpp",
+        "apps/command-session/native_owner_sources.cpp",
+        "apps/command-session/native_providers.cpp",
+        "apps/command-session/native_wizard_state.cpp",
+        "apps/command-session/native_wizard_state.hpp",
+        "apps/command-session/runtime.hpp",
+        "apps/native-encounter/CMakeLists.txt",
+        "apps/native-encounter/combat.cpp",
+        "apps/native-encounter/encounter.hpp",
+        "apps/native-encounter/main.cpp",
+        "apps/native-encounter/navigation.cpp",
+        "apps/native-encounter/profile.cpp",
+        "apps/native-encounter/wizard_profile.cpp",
+        "apps/native-encounter/wizards.hpp",
+        "apps/scene-session/CMakeLists.txt",
+        "apps/scene-session/animation_binding.cpp",
+        "apps/scene-session/native_source.cpp",
+        "apps/scene-session/native_source.hpp",
+        "apps/scene-session/session.cpp",
+        "apps/world-scene/map_navigation.cpp",
+        "apps/world-scene/map_navigation.hpp",
+        "game/persistence/store_posix.cpp",
+        "game/simulation/creature_rules_session.cpp",
+        "game/simulation/creature_rules_session.hpp",
+        "reconstruction/casting/admission.cpp",
+        "reconstruction/casting/cure_effect.cpp",
+        "reconstruction/casting/projectile.cpp",
+        "reconstruction/combat/melee.cpp",
+        "reconstruction/combat/melee.hpp",
+        "reconstruction/creature-ai/execution.cpp",
+        "reconstruction/creature-ai/orders.cpp",
+        "reconstruction/creature-ai/ownership_helpers.cpp",
+        "reconstruction/creature-ai/transfer_commands_owned.cpp",
+        "reconstruction/creature-ai/wizard_spell_control.cpp",
+        "reconstruction/creature-ai/wizard_spell_control.hpp",
+        "reconstruction/rendering/actor_service_collections.hpp",
+        "reconstruction/rendering/effect_placement.cpp",
+        "reconstruction/rendering/effect_transition.cpp",
+        "renderer/resources/resource_cache.cpp",
+        "tests/owner-brain-inference-test.cpp",
+        "tools/decode-cfg.py"
+      ],
+      "remaining_gaps": [
+        "Native policy. Formation assigns destinations only, with ordinary pathfinding and combat interruptions. No synchronized arrival or continued spacing.",
+        "No original commander equivalence, other unit types, campaign, live replacement or balance change."
+      ]
     },
     {
       "confidence": "high_within_scope",
@@ -9025,7 +9097,8 @@
       ],
       "evidence": [
         "SCENE.plains-veterancy-20261213",
-        "SCENE.plains-veterancy-joined-20261213"
+        "SCENE.plains-veterancy-joined-20261213",
+        "SCENE.plains-commander-20261213"
       ],
       "id": "GP.veterancy",
       "implementation": [
@@ -9115,7 +9188,8 @@
       ],
       "evidence": [
         "SCENE.plains-mana-battle-20261213",
-        "SCENE.plains-veterancy-20261213"
+        "SCENE.plains-veterancy-20261213",
+        "SCENE.plains-commander-20261213"
       ],
       "id": "GP.mana",
       "implementation": [
@@ -220124,7 +220198,8 @@
         "SCENE.installed-plains-wizard-battle-20261212",
         "SCENE.installed-plains-wizard-battle-forest-20261212",
         "SCENE.plains-mana-battle-20261213",
-        "SCENE.plains-veterancy-20261213"
+        "SCENE.plains-veterancy-20261213",
+        "SCENE.plains-commander-20261213"
       ],
       "id": "NR.native-plains-wizard-battle",
       "implementation": [
@@ -220647,8 +220722,8 @@
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-2aaa2e303cc0801f09f6ef27b6f18c7206b5200dbc692a5c8338375fc367be51.json",
-    "sha256": "2aaa2e303cc0801f09f6ef27b6f18c7206b5200dbc692a5c8338375fc367be51"
+    "path": "research/runtime/coverage/source-index-a738289208ce0ab2f66e2c7ec94f7a985c1d9599292833efd223bc61166026c6.json",
+    "sha256": "a738289208ce0ab2f66e2c7ec94f7a985c1d9599292833efd223bc61166026c6"
   },
   "dispatch_tables": [
     {
@@ -528428,6 +528503,61 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "SCENE.plains-commander-20261213",
+      "kind": "native_integration",
+      "scope": "Native Crocodile group commands on installed 32x32 Celtic Plains seed 17. Private M1 pointer input, exposed-pixel selection, atomic formation and attack orders, escort, cyclic patrol and deterministic checkpoint continuation.",
+      "record": "research/runtime/native-commander-20261213.json",
+      "sha256": "4ee22dad999715f622922595e9ef41f37d6e2d85000a855a56c00038fdf64466",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/baseline/unchanged_files",
+          "equals": 59
+        },
+        {
+          "pointer": "/commander/save",
+          "equals": 20
+        },
+        {
+          "pointer": "/commander/cold_exact",
+          "equals": true
+        },
+        {
+          "pointer": "/commander/home",
+          "equals": 143
+        },
+        {
+          "pointer": "/commander/next",
+          "equals": 159
+        },
+        {
+          "pointer": "/commander/atomic_refusal",
+          "equals": true
+        },
+        {
+          "pointer": "/controls/queue/success",
+          "equals": true
+        },
+        {
+          "pointer": "/turnover/stale_refused",
+          "equals": true
+        },
+        {
+          "pointer": "/controls/command/success",
+          "equals": true
+        },
+        {
+          "pointer": "/controls/sources/success",
+          "equals": true
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -563998,7 +564128,8 @@
         "SCENE.installed-plains-wizard-battle-20261212",
         "SCENE.installed-plains-wizard-battle-forest-20261212",
         "SCENE.plains-mana-battle-20261213",
-        "SCENE.plains-veterancy-20261213"
+        "SCENE.plains-veterancy-20261213",
+        "SCENE.plains-commander-20261213"
       ]
     },
     {
@@ -564062,7 +564193,8 @@
       ],
       "evidence": [
         "SCENE.plains-mana-battle-20261213",
-        "SCENE.plains-veterancy-20261213"
+        "SCENE.plains-veterancy-20261213",
+        "SCENE.plains-commander-20261213"
       ]
     },
     {
@@ -564080,7 +564212,8 @@
       ],
       "evidence": [
         "SCENE.plains-veterancy-20261213",
-        "SCENE.plains-veterancy-joined-20261213"
+        "SCENE.plains-veterancy-joined-20261213",
+        "SCENE.plains-commander-20261213"
       ]
     },
     {
@@ -564112,12 +564245,30 @@
         "tests/live-scene-world-test.cpp",
         "tests/native-render-worker-test.cpp"
       ]
+    },
+    {
+      "id": "SCENE.plains-commander-seed17",
+      "level": "headless",
+      "scope": "Native Crocodile group commands on installed 32x32 Celtic Plains seed 17. Private M1 pointer input, exposed-pixel selection, atomic formation and attack orders, escort, cyclic patrol and deterministic checkpoint continuation.",
+      "behaviors": [
+        "GP.commander"
+      ],
+      "tests": [
+        "tests/battle-player.cpp",
+        "tests/test-native-battle.sh",
+        "tests/creature-transfer-commands-owned-test.cpp",
+        "tests/native-command-session-test.cpp",
+        "tests/native-wizard-encounter-test.cpp"
+      ],
+      "evidence": [
+        "SCENE.plains-commander-20261213"
+      ]
     }
   ],
   "schema": 1,
   "scope": "Initial movement checklist; deliberately incomplete whole-game inventory. Original comparisons are historical scoped evidence; freshness is audited independently.",
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-19418b3a8e04c25c68dac7fdfcfbc5ae49ba70e6e6b66eed2f67b1acb3a08d5d.json",
-    "sha256": "19418b3a8e04c25c68dac7fdfcfbc5ae49ba70e6e6b66eed2f67b1acb3a08d5d"
+    "path": "research/runtime/coverage/evidence-dependencies-f45c8cd9ebba43198fc9c074c1d90f2b7c51535c45282a1bf018cbf0b074fb11.json",
+    "sha256": "f45c8cd9ebba43198fc9c074c1d90f2b7c51535c45282a1bf018cbf0b074fb11"
   }
 }

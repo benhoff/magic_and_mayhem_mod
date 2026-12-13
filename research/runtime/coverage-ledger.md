@@ -42428,3 +42428,41 @@ The opt-in comparison and fallback stay active. No new replacement claim.
 The [combined recheck](forest-artifacts-v4-checks-20261213.json) after coverage index retirement changes reproduced the snapshot and worker controls and the four exact combat replays. All 60 source fingerprints and the three executable hashes matched. The opening differences and menu timeouts remain open.
 
 The [final combined check](forest-artifacts-v5-checks-20261213.json) after the guarded slot reuse merge reproduced the snapshot and worker controls and the four exact combat replays. All 60 source fingerprints and the three executable hashes matched. The opening differences and menu timeouts remain open.
+
+## 2026-12-13 • Native Plains commander controls
+
+`GP.commander` adds [group commands](../../apps/scene-session/README.md#commander-controls)
+to the human wizard battle. The viewer resolves drag hits through exposed frame
+pixels. The encounter admits distinct live player handles together on a staged
+session. Line and column assign legal stands around the selected anchor.
+Movement and combat remain per actor. Guard uses the existing follow reference
+and checks every five ticks for an escort stand or a visible attacker within
+four cells of the protected ally. Patrol appends a return Move and repeats the
+outbound destination. Neither command adds a save field or changes unit stats.
+
+The [execution notes](creature-execution.md) cover follow and removal repair
+at `513850` and `508b00`, plus append and queue delivery at `523be0` and
+`524130`. Two installed patrols encountered recursive queue delivery at ticks
+56 and 62 when blocked movement cycled to the stand still occupied. The owned
+idle callback now defers that already-reached leg of a two-Move cycle.
+`NP.command-reentry-admission` still rejects recursive queue entry and changes
+to the cursor or topology during delivery. Existing original comparisons for
+`AI.owned-owner-transfer-commands-chain` and `AI.owned-command-ingress` retain
+their historical source hashes. Fresh PE comparison and live replacement are
+pending. Guard tactics, spacing and player ownership are native policy.
+
+The [private M1 player](native-commander-20261213.json) drove the installed
+32×32 Plains battle with seed 17. Selection included the new summon, excluded
+the enemy and left World bytes intact. Line, Column, grouped Guard, Attack,
+queued Attack, rejection without partial orders and both blocked branches
+passed. After saving at tick 20 the patroller reached home at 143 and the
+other endpoint again at 159. A fresh viewer reproduced World bytes and pixels
+at 20 and 160. All 59 prior battle files matched, including victory at 1086,
+defeat at 2254 and the mana and veterancy wins at 196. Slot reuse rejected
+the retired guard handle. The owned command control ran 20,480 cases.
+
+The [two-Crocodile controls](native-commander-scene-20261213.json) also passed,
+including overlap picks at 25, Move → Move → Attack delivery at 55, the hit
+at 120, redirection, generation rejection and death at 740. The
+[history review](native-commander-history-20261213.json) records four receipt
+gaps across 392 transitions separately from execution proof.
