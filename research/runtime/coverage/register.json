@@ -220634,6 +220634,68 @@
         "tools/original-manifest.sh",
         "tools/run-native-game.py"
       ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "apps/scene-session/README.md",
+        "research/runtime/coverage-ledger.md",
+        "research/runtime/native-world-cell-producer-20261020.md"
+      ],
+      "evidence": [
+        "LSW.forest-opening-20261213"
+      ],
+      "id": "NR.forest-packed-effect",
+      "implementation": [
+        "apps/qt-shell/resident_raster_comparison.cpp",
+        "apps/scene-session/live_world_player.cpp",
+        "apps/scene-session/profiles/forest-quick-battle.json",
+        "apps/scene-session/resource_manifest.cpp",
+        "apps/scene-session/session.cpp",
+        "apps/scene-session/session.hpp",
+        "apps/scene-session/source_snapshot.hpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "The profile selects the four-frame blend branch of No-CD 0x57e8e0 under RS.world-special-helpers. The snapshot does not publish the global at 0x6de6e1 or the printer. Other branches, assets and views are outside this replay.",
+        "View-zero placement follows the No-CD 0x4f8960 cell producer. The original World 8 raster stream does not prove its queue depth. Tests cover the synthetic depth and wrap cases.",
+        "World 8 retains 1,560 different pixels. Missing creature displacement passes and underwater palette differences remain open. No fresh live execution, Save or Load success, speed measurement or replacement."
+      ],
+      "scope": "Build the Forest view-zero type-8 kind-2 effect as a single cell queue row with four consecutive indexed sprite passes. Test cell and boundary depth and compare the four raster descriptors against World 8 on Apple M1.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "native_rendering",
+      "tests": [
+        "tests/live-scene-world-test.cpp"
+      ],
+      "title": "Draw the packed Forest opening effect in one sorted row",
+      "validation_dependencies": [
+        "apps/scene-session/CMakeLists.txt",
+        "apps/scene-session/live_world_player.hpp",
+        "apps/scene-session/live_world_source.cpp",
+        "apps/scene-session/live_world_source.hpp",
+        "apps/scene-session/palette_binding.cpp",
+        "assets/save_world.cpp",
+        "assets/sprite_loader.cpp",
+        "compat/legacy/canvas_world.cpp",
+        "compat/legacy/world_continuous.cpp",
+        "protocols/include/mnm/live_scene_world_v1.h",
+        "reconstruction/rendering/sprite_queue.cpp",
+        "reconstruction/rendering/terrain_traversal.cpp",
+        "reconstruction/rendering/world_cell_producer.hpp",
+        "reconstruction/rendering/world_dispatch.hpp",
+        "reconstruction/rendering/world_opaque.hpp",
+        "renderer/blit.hpp",
+        "renderer/scenes/scene_renderer.cpp",
+        "renderer/scenes/scene_renderer.hpp",
+        "tests/resource-fixtures.hpp"
+      ]
     }
   ],
   "builds": [
@@ -220647,8 +220709,8 @@
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-2aaa2e303cc0801f09f6ef27b6f18c7206b5200dbc692a5c8338375fc367be51.json",
-    "sha256": "2aaa2e303cc0801f09f6ef27b6f18c7206b5200dbc692a5c8338375fc367be51"
+    "path": "research/runtime/coverage/source-index-52966546160b34ca82b51d3eaa8a656ff243659288275e303779a89f171bc9a9.json",
+    "sha256": "52966546160b34ca82b51d3eaa8a656ff243659288275e303779a89f171bc9a9"
   },
   "dispatch_tables": [
     {
@@ -528428,6 +528490,62 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "LSW.forest-opening-20261213",
+      "kind": "native_integration",
+      "scope": "Build the Forest view-zero type-8 kind-2 effect as a single cell queue row with four consecutive indexed sprite passes. Test cell and boundary depth and compare the four raster descriptors against World 8 on Apple M1.",
+      "record": "research/runtime/forest-opening-20261213.json",
+      "sha256": "747977223737340393d85dda63bc5f1e07ff7793e2bcdda588cc87de8063acb7",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/observations",
+          "equals": {
+            "opening_mismatch": [
+              4366,
+              3718,
+              1560
+            ],
+            "original_ordinals": [
+              392,
+              393,
+              394,
+              395
+            ],
+            "frames": [
+              24,
+              25,
+              26,
+              27
+            ],
+            "anchor": [
+              432,
+              173
+            ],
+            "matched_passes": 4,
+            "remaining_regions": {
+              "redcap": 329,
+              "wizard": 1227,
+              "terrain_corner": 4,
+              "elsewhere": 0
+            },
+            "checkpoint_world18_tick69_mismatch": 0,
+            "combat_zero_difference_worlds": [
+              32,
+              39,
+              41,
+              43
+            ],
+            "viewport_pixels": 480000
+          }
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -564112,12 +564230,26 @@
         "tests/live-scene-world-test.cpp",
         "tests/native-render-worker-test.cpp"
       ]
+    },
+    {
+      "id": "SCENE.forest-opening-20261213",
+      "level": "headless",
+      "scope": "Build the Forest view-zero type-8 kind-2 effect as a single cell queue row with four consecutive indexed sprite passes. Test cell and boundary depth and compare the four raster descriptors against World 8 on Apple M1.",
+      "behaviors": [
+        "NR.forest-packed-effect"
+      ],
+      "evidence": [
+        "LSW.forest-opening-20261213"
+      ],
+      "tests": [
+        "tests/live-scene-world-test.cpp"
+      ]
     }
   ],
   "schema": 1,
   "scope": "Initial movement checklist; deliberately incomplete whole-game inventory. Original comparisons are historical scoped evidence; freshness is audited independently.",
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-19418b3a8e04c25c68dac7fdfcfbc5ae49ba70e6e6b66eed2f67b1acb3a08d5d.json",
-    "sha256": "19418b3a8e04c25c68dac7fdfcfbc5ae49ba70e6e6b66eed2f67b1acb3a08d5d"
+    "path": "research/runtime/coverage/evidence-dependencies-6173221a9f07b613fe35ccfccb46f8181a3bae47df9be36c1d299ed4a358d642.json",
+    "sha256": "6173221a9f07b613fe35ccfccb46f8181a3bae47df9be36c1d299ed4a358d642"
   }
 }

@@ -1115,7 +1115,7 @@ int main(int argc,char** argv) try {
     const auto legacy=gl.create({384,240,std::vector<std::uint32_t>(384*240,0x001f)},{16,{0xf800,0x07e0,0x001f}});
     const auto capture=gl.allocate(384,240,{16,{0xf800,0x07e0,0x001f}});
     testResidentTerrain(gl,root,input,manifest);
-    for (const auto [type,kind]:std::array{std::pair{5u,31},std::pair{19u,4}}) {
+    for (const auto [type,kind]:std::array{std::pair{5u,31},std::pair{8u,2},std::pair{19u,4}}) {
         auto effectManifest=manifest;
         auto& profile=effectManifest.types.back();
         profile.type=type;
@@ -1126,6 +1126,30 @@ int main(int argc,char** argv) try {
         effectInput.entities.erase(effectInput.entities.begin());
         auto& projectile=effectInput.entities.front();
         projectile.type=type;
+        std::uint32_t secondHash=0;
+        if (type==8) {
+            // Four adjacent indexed frames with independent SPR origins.
+            const auto indexed=sprite(true);
+            constexpr unsigned table=24+768, base=table+16;
+            Bytes packed(indexed.begin(),indexed.begin()+table);
+            packed.resize(base);
+            projectile.art=2166136261u;
+            projectile.frames=4;
+            projectile.bytes=53;
+            for (unsigned i=0;i<4;++i) {
+                word(packed,table+i*4,i*53);
+                packed.insert(packed.end(),indexed.begin()+table+12,indexed.begin()+table+12+53);
+                word(packed,base+i*53+12,i);
+                const auto hash=mnm_lsw_frame_hash(packed.data()+base+i*53,53);
+                if (!i) projectile.hash=hash;
+                if (i==1) secondHash=hash;
+                projectile.art=((projectile.art^53u)*16777619u^hash)*16777619u;
+            }
+            word(packed,4,packed.size());
+            word(packed,12,4);
+            write(root,"packed.spr",packed);
+            effectManifest.assets.back().recipe.image="packed.spr";
+        }
         projectile.cell={0,9,1};
         projectile.fine={18,303,19};
         projectile.offset={-4,6};
@@ -1136,13 +1160,40 @@ int main(int argc,char** argv) try {
         for (const auto field : {0x84,0xd0,0xe0})
             std::fill_n(definition.begin()+field,4,0);
         effectInput.terrain=std::move(emptyTerrain);
-        effectInput.reference=scene::LiveSceneQueueWitness{{{1367,127,35,kind}},
+        effectInput.reference=scene::LiveSceneQueueWitness{{{type==8?1364:1367,127,35,kind}},
             -256,-256,{-1,0,0},-2048};
         scene::LiveSceneWorldPlayer effects(gl,store(root),effectManifest);
-        const auto admitted=effects.compare(effectInput,gl.read(legacy));
+        const auto admitted=effects.compare(effectInput,gl.read(legacy),[&](const auto& plan,const auto&,const auto&) {
+            if (projectile.type!=8) return;
+            require(plan.queue.size()==1,"Packed effect must sort as one row");
+            const auto& row=plan.queue.front();
+            using Mode=render::CompositeMode;
+            const std::array modes{Mode::copy,Mode::quarterDestination,Mode::half,Mode::quarterSource};
+            unsigned pass=0;
+            row.forEachRaster([&](const auto& draw) {
+                require(draw.frame==pass && draw.composite.mode==modes.at(pass) &&
+                        draw.anchorX==127 && draw.anchorY==35,"Packed effect pass order or anchor");
+                ++pass;
+            });
+            require(pass==4,"Packed effect omitted continuation frames");
+        });
         require(admitted.queue && admitted.queue->effectRows==1 &&
                 !admitted.queue->differingRows,
                 "View-zero effect lost its wrapped cell anchor, signed residual or blend kind");
+        if (type==8) {
+            auto incomplete=effectInput;
+            auto& last=incomplete.entities.front();
+            last.frame=1;
+            last.hash=secondHash;
+            scene::LiveSceneWorldPlayer truncated(gl,store(root),effectManifest);
+            rejected([&]{truncated.compare(incomplete,gl.read(legacy));});
+            ++effectInput.world;
+            projectile.fine={0,288,16};
+            effectInput.reference->rows={{{1428,124,22,kind}}};
+            const auto boundary=effects.compare(effectInput,gl.read(legacy));
+            require(boundary.queue && !boundary.queue->differingRows,
+                    "Type 8 boundary must advance depth without moving the raster anchor");
+        }
         ++effectInput.world;
         effectInput.camera.column=15;
         effectInput.reference->rows.clear();

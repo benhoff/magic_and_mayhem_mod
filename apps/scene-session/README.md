@@ -1082,6 +1082,15 @@ offset. The profile selects ordinary kind 31 for type 5 and half-blended
 kind 4 for type 19. Eight retained Forest Worlds match all 14 rows in these
 two effect cohorts. See the [scoped replay](../../research/runtime/coverage-ledger.md#forest-effect-rows-from-the-world-snapshot-2026-12-11).
 
+The Forest type-8 effect uses one kind-2 queue row. Its screen anchor
+follows the same visit and fine residual. Depth uses the cell centre and
+layer height, advancing each axis that lands on a 32-unit boundary.
+The profile assumes the four-frame blend setting. SceneSession validates
+a contiguous indexed group, sorts and tests visibility once, then draws
+the base and three more frames with 75%, 50% and 25% source weight.
+Each frame keeps its own origin and palette. The packet does not identify
+the global blend setting. The comparison gate still controls presentation.
+
 Owner-0 type-4 projectiles in the restored Forest checkpoint also use kind
 31 and the current cell visit. The restored-World replay checks the entire
 queue for those frames, including the projectile's placement and order.

@@ -42428,3 +42428,41 @@ The opt-in comparison and fallback stay active. No new replacement claim.
 The [combined recheck](forest-artifacts-v4-checks-20261213.json) after coverage index retirement changes reproduced the snapshot and worker controls and the four exact combat replays. All 60 source fingerprints and the three executable hashes matched. The opening differences and menu timeouts remain open.
 
 The [final combined check](forest-artifacts-v5-checks-20261213.json) after the guarded slot reuse merge reproduced the snapshot and worker controls and the four exact combat replays. All 60 source fingerprints and the three executable hashes matched. The opening differences and menu timeouts remain open.
+
+### Forest opening effect from the World snapshot, 2026-12-13
+
+`NR.forest-packed-effect` covers the type-8 pose in the view-zero Forest
+profile. The No-CD cell producer at `0x4f8960` uses fine residuals for the
+anchor and grid-adjusted cell coordinates for depth. The four indexed
+passes follow the enabled branch of `0x57e8e0` in `RS.world-special-helpers`.
+The profile assumes this setting. Version 21 does not publish the effect
+printer or the global blend flag at `0x6de6e1`.
+
+On Apple M1, replaying the retained opening World 8 over a common zero
+background gave 4,366 different pixels out of 480,000 on the parent.
+Moving the single draw from (432, 189) to (432, 173) and correcting depth
+left 3,718. Drawing frames 24–27 as one sorted entry left 1,560. Each pass
+matched the corresponding original raster at ordinals 392–395 in decoded
+pixels, origin, anchor, palette, clip and blend. Synthetic tests cover
+wrapped and boundary depth, omitted visits and incomplete groups.
+
+The Redcap and Wizard distortion bounds contain 329 and 1,227 remaining
+differences respectively. The original calls the displacement backend
+at ordinals 388 and 715. The snapshot lacks those secondary draw settings.
+Four more differences lie near the lower-left terrain, where the original
+and native underwater tables differ. These regions localize the residual
+without establishing the cause of each pixel.
+
+The recovered checkpoint World 18 at tick 69 matched all pixels. It came
+after the last imported World and does not resolve ticks 67–68. The four
+supplemented combat controls at tick 101 still match all viewport pixels
+and ordered particle rectangles. Snapshot and worker tests passed.
+Both archive applicability scans stopped on a digest mismatch. The
+individual parent records and input members were verified separately.
+This is offline evidence only. The two prior Save attempts reached the
+Mini request and timed out before writing. No fresh live run, full audit,
+menu fix or replacement claim. Pixel comparison and fallback stay active.
+
+[Replay results](forest-opening-20261213.json) ·
+[Harness and checkpoint inputs](forest-opening-20261213-inputs.bin) ·
+[Opening capture](forest-artifacts-combined-20261213-inputs.bin)

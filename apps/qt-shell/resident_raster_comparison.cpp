@@ -132,13 +132,14 @@ QJsonObject compareResidentRaster(const mnm::legacy::CanvasProducerStream& strea
     for (std::size_t i=0;i<plan.queue.size();++i) {
         const auto& row=plan.queue[i];
         if (!row.rasterize || !row.draw.visible) continue;
-        const auto& draw=row.draw;
-        requireOrdinary(draw.composite.mode);
-        const auto& sprite=std::get<assets::Sprite>(resources.resident(draw.resource).image);
-        const auto& frame=sprite.frames.at(draw.frame);
-        Draw record{&frame,colours(sprite,frame,draw.colours),draw.viewport.value_or(viewport),
-            draw.anchorX,draw.anchorY,row.shade,draw.composite.mode,-1,i,draw.frame,draw.resource.name};
-        if (visible(record)) native.push_back(std::move(record));
+        row.forEachRaster([&](const auto& draw) {
+            requireOrdinary(draw.composite.mode);
+            const auto& sprite=std::get<assets::Sprite>(resources.resident(draw.resource).image);
+            const auto& frame=sprite.frames.at(draw.frame);
+            Draw record{&frame,colours(sprite,frame,draw.colours),draw.viewport.value_or(viewport),
+                draw.anchorX,draw.anchorY,row.shade,draw.composite.mode,-1,i,draw.frame,draw.resource.name};
+            if (visible(record)) native.push_back(std::move(record));
+        });
     }
     render::CanvasSequence replay;
     constexpr unsigned observed=1, planned=2;
