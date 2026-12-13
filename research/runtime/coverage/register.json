@@ -9002,7 +9002,8 @@
       "evidence": [
         "SCENE.plains-commander-20261213",
         "SCENE.plains-tactics-20261213",
-        "SCENE.plains-tactics-combined-20261213"
+        "SCENE.plains-tactics-combined-20261213",
+        "SCENE.plains-seeded-skirmishes-20261213"
       ],
       "id": "GP.commander",
       "implementation": [
@@ -9032,7 +9033,10 @@
         "tests/test-native-battle.sh",
         "tests/creature-transfer-commands-owned-test.cpp",
         "tests/native-command-session-test.cpp",
-        "tests/native-wizard-encounter-test.cpp"
+        "tests/native-wizard-encounter-test.cpp",
+        "tests/skirmish-policy.hpp",
+        "tests/skirmish-player.cpp",
+        "tests/run-skirmishes.py"
       ],
       "title": "Commander orders",
       "validation_dependencies": [
@@ -9102,7 +9106,8 @@
         "SCENE.plains-veterancy-joined-20261213",
         "SCENE.plains-commander-20261213",
         "SCENE.plains-tactics-20261213",
-        "SCENE.plains-tactics-combined-20261213"
+        "SCENE.plains-tactics-combined-20261213",
+        "SCENE.plains-seeded-skirmishes-20261213"
       ],
       "id": "GP.veterancy",
       "implementation": [
@@ -9133,7 +9138,10 @@
         "tests/battle-player.cpp",
         "tests/test-native-battle.sh",
         "tests/native-command-session-test.cpp",
-        "tests/native-wizard-encounter-test.cpp"
+        "tests/native-wizard-encounter-test.cpp",
+        "tests/skirmish-policy.hpp",
+        "tests/skirmish-player.cpp",
+        "tests/run-skirmishes.py"
       ],
       "title": "Per-creature veterancy",
       "validation_dependencies": [
@@ -9195,7 +9203,8 @@
         "SCENE.plains-veterancy-20261213",
         "SCENE.plains-commander-20261213",
         "SCENE.plains-tactics-20261213",
-        "SCENE.plains-tactics-combined-20261213"
+        "SCENE.plains-tactics-combined-20261213",
+        "SCENE.plains-seeded-skirmishes-20261213"
       ],
       "id": "GP.mana",
       "implementation": [
@@ -9224,7 +9233,10 @@
       "tests": [
         "tests/battle-player.cpp",
         "tests/test-native-battle.sh",
-        "tests/wizard-spell-control-test.cpp"
+        "tests/wizard-spell-control-test.cpp",
+        "tests/skirmish-policy.hpp",
+        "tests/skirmish-player.cpp",
+        "tests/run-skirmishes.py"
       ],
       "title": "More active mana economy",
       "validation_dependencies": [
@@ -220209,7 +220221,8 @@
         "SCENE.plains-veterancy-20261213",
         "SCENE.plains-commander-20261213",
         "SCENE.plains-tactics-20261213",
-        "SCENE.plains-tactics-combined-20261213"
+        "SCENE.plains-tactics-combined-20261213",
+        "SCENE.plains-seeded-skirmishes-20261213"
       ],
       "id": "NR.native-plains-wizard-battle",
       "implementation": [
@@ -220238,9 +220251,10 @@
       "original": [],
       "remaining_gaps": [
         "No original-game comparison, replacement, new balance rules or general scenario loader.",
-        "Single view, sealed crop with visible wrap seams, no lighting or original UI parity."
+        "Single view, sealed crop with visible wrap seams, no lighting or original UI parity.",
+        "The multi-seed player is a test policy. No new map, spawn layout, opposing planner or balance validation."
       ],
-      "scope": "Installed CPsec01 crop (0,0,32,32), scenario 10, seed 17. Match AI-only mixed poses, summons, effects and headless state through tick 160. Human owner 0 against owner 1 using native commands, Move and Attack queues, summon, Cure, Magic Sphere, mana, combat and wizard death. Private XTest viewer controls, mid-fight Save, fresh-process Load and terminal replay.",
+      "scope": "Installed CPsec01 crop (0,0,32,32), scenario 10, seed 17. Match AI-only mixed poses, summons, effects and headless state through tick 160. Human owner 0 against owner 1 using native commands, Move and Attack queues, summon, Cure, Magic Sphere, mana, combat and wizard death. Private XTest viewer controls, mid-fight Save, fresh-process Load and terminal replay. Accept an unsigned seed for new battles. Restart and loading recover the saved command seed. A separate adaptive test uses owner sight, health, mana, occupation and legal footprints on this crop.",
       "status": {
         "comparison": "none",
         "implementation": "scoped",
@@ -220254,7 +220268,10 @@
         "tests/test-native-battle.sh",
         "tests/encounter-scene-test.cpp",
         "tests/test-encounter-scene.py",
-        "tests/native-wizard-encounter-test.cpp"
+        "tests/native-wizard-encounter-test.cpp",
+        "tests/skirmish-policy.hpp",
+        "tests/skirmish-player.cpp",
+        "tests/run-skirmishes.py"
       ],
       "title": "Playable native Celtic Plains wizard battle and deterministic viewer replay",
       "validation_dependencies": [
@@ -220834,8 +220851,8 @@
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-b8b8f80f2397c9ab093be9f962460bbc611c1695a2eff60310d49b482a884da7.json",
-    "sha256": "b8b8f80f2397c9ab093be9f962460bbc611c1695a2eff60310d49b482a884da7"
+    "path": "research/runtime/coverage/source-index-b451c07513f55b021c71c47829527f1286737a42b31acd70ef7149048818173c.json",
+    "sha256": "b451c07513f55b021c71c47829527f1286737a42b31acd70ef7149048818173c"
   },
   "dispatch_tables": [
     {
@@ -529099,6 +529116,53 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "SCENE.plains-seeded-skirmishes-20261213",
+      "kind": "native_integration",
+      "scope": "Installed 32x32 Celtic Plains, scenario 10. Human versus AI veterancy battles with variable seed. Native command player, cold continuation and selected private M1 viewer replays. No new combat rules.",
+      "record": "research/runtime/native-skirmish-20261213.json",
+      "sha256": "f1027d4a53ab807288299d89b7e10812cc6ad9e254c3f6d960617be8a7731562",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/aggregate/seeds",
+          "equals": 100
+        },
+        {
+          "pointer": "/aggregate/exact_cold",
+          "equals": 100
+        },
+        {
+          "pointer": "/aggregate/failed",
+          "equals": 0
+        },
+        {
+          "pointer": "/aggregate/victories",
+          "equals": 100
+        },
+        {
+          "pointer": "/seed3/tick",
+          "equals": 732
+        },
+        {
+          "pointer": "/controls/command/success",
+          "equals": true
+        },
+        {
+          "pointer": "/controls/queue/success",
+          "equals": true
+        },
+        {
+          "pointer": "/controls/sources/success",
+          "equals": true
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -564839,12 +564903,33 @@
         "SCENE.plains-tactics-20261213",
         "SCENE.plains-tactics-combined-20261213"
       ]
+    },
+    {
+      "id": "SCENE.plains-seeded-skirmishes",
+      "scope": "Installed 32x32 Celtic Plains, scenario 10. Human versus AI veterancy battles with variable seed. Native command player, cold continuation and selected private M1 viewer replays. No new combat rules.",
+      "level": "headless",
+      "behaviors": [
+        "GP.commander",
+        "GP.mana",
+        "GP.veterancy",
+        "NR.native-plains-wizard-battle"
+      ],
+      "tests": [
+        "tests/skirmish-policy.hpp",
+        "tests/skirmish-player.cpp",
+        "tests/run-skirmishes.py",
+        "tests/battle-player.cpp",
+        "tests/test-native-battle.sh"
+      ],
+      "evidence": [
+        "SCENE.plains-seeded-skirmishes-20261213"
+      ]
     }
   ],
   "schema": 1,
   "scope": "Initial movement checklist; deliberately incomplete whole-game inventory. Original comparisons are historical scoped evidence; freshness is audited independently.",
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-54d067ce5ead829b236affb0c8f05847d21137445d36e2c8cd46b86b10cd78d6.json",
-    "sha256": "54d067ce5ead829b236affb0c8f05847d21137445d36e2c8cd46b86b10cd78d6"
+    "path": "research/runtime/coverage/evidence-dependencies-6c9c100012ffe7ffd2984de0a0f79eafaab792b38a15ee5596ac835efedf57ee.json",
+    "sha256": "6c9c100012ffe7ffd2984de0a0f79eafaab792b38a15ee5596ac835efedf57ee"
   }
 }

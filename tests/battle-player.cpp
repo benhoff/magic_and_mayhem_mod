@@ -1,6 +1,7 @@
 // Opt-in driver for a disposable Xwayland display. Uses the production widget
 // and real XTest pointer input. Session access below is read-only.
 #include "../apps/scene-session/battle_viewer.hpp"
+#include "skirmish-policy.hpp"
 #include "../apps/native-encounter/encounter.hpp"
 #include "../apps/command-session/native_owner_sources.hpp"
 #include <QApplication>
@@ -585,6 +586,103 @@ public:
     saveFrame(scene(), out, "lost");
     std::cout << "defeat " << scene().tick() << std::endl;
   }
+  void enterSeed(const std::string &digits) {
+    auto *field = viewer.findChild<QLineEdit *>("seed");
+    check(field, "seed control");
+    click(field, field->rect().center());
+    auto type = [&](KeySym symbol, bool down) {
+      key(display, XKeysymToKeycode(display, symbol), down, 0);
+    };
+    type(XK_Control_L, true);
+    type(XK_a, true);
+    type(XK_a, false);
+    type(XK_Control_L, false);
+    for (char digit : digits) {
+      type(XK_0 + digit - '0', true);
+      type(XK_0 + digit - '0', false);
+    }
+    XSync(display, False);
+    QGuiApplication::sync();
+    check(field->text().toStdString() == digits, "seed entry");
+  }
+  void inspect(const fs::path &path) {
+    file("Load", path);
+    check(feedback() == "Battle loaded", "diagnostic load " + feedback());
+    const auto &c = scene().committed();
+    auto profile = encounter::decodeInputs(scene().world().state().campaign);
+    const auto decision = skirmish::result(c) ? skirmish::Decision{} : skirmish::decide(c, profile.native);
+    saveFrame(scene(), out, "diagnostic");
+    std::cout << "diagnostic seed " << c.seed << " tick " << scene().tick()
+              << " decision " << int(decision.action) << std::endl;
+  }
+  void skirmishBattle(const fs::path &dir) {
+    const auto start = game::readSnapshot(dir / "start.mnw");
+    const auto seed = command_session::decode(start.systems).seed;
+    const auto profile = encounter::decodeInputs(start.campaign);
+    const auto fight = game::readSnapshot(dir / "fight.mnw");
+    const auto end = game::readSnapshot(dir / "end.mnw");
+    auto matches = [&](const game::State &expected) {
+      return game::encodeSnapshot(expected) == game::encodeSnapshot(scene().world().state());
+    };
+    enterSeed(std::to_string(seed));
+    press("New battle");
+    check(matches(start), "new seed " + feedback());
+    advance(1);
+    enterSeed(std::to_string(seed ^ 1u));
+    press("Restart");
+    check(matches(start), "restart used uncommitted seed");
+    while (scene().battle()->result == BattleResult::playing) {
+      const auto tick = scene().tick();
+      check(tick < end.tick, "viewer missed terminal tick");
+      if (tick == fight.tick) {
+        check(matches(fight), "viewer diverged before save");
+        saveFrame(scene(), out, "mid");
+      }
+      if (tick % 2 == 0) {
+        using skirmish::Action;
+        const auto d = skirmish::decide(scene().committed(), profile.native);
+        const auto status = *scene().battle();
+        switch (d.action) {
+        case Action::wait:
+          break;
+        case Action::summon:
+          press("Summon Crocodile");
+          check(scene().battle()->mana + status.summonCost == status.mana, "summon " + feedback());
+          break;
+        case Action::capture:
+          actor(d.units.front().slot);
+          ground(status.power->stand.x, status.power->stand.y);
+          check(feedback().find("Ordered Move") == 0, "capture " + feedback());
+          break;
+        case Action::attack:
+          for (unsigned i = 0; i < d.units.size(); ++i)
+            actor(d.units[i].slot, false, i != 0);
+          check(viewer.members().size() == d.units.size(), "attack selection");
+          actor(d.target.slot, true);
+          check(feedback() == "Ordered Attack #" + std::to_string(d.target.slot), "attack " + feedback());
+          break;
+        case Action::cure:
+          spell("Cure", d.target.slot, status.cureCost);
+          break;
+        case Action::sphere:
+          spell("Magic Sphere", d.target.slot, status.sphereCost);
+          break;
+        }
+      }
+      advance(tick + 1);
+    }
+    saveFrame(scene(), out, "end");
+    check(matches(end), "viewer diverged at result");
+    enterSeed(std::to_string(seed ^ 1u));
+    press("New battle");
+    check(scene().committed().seed != seed, "seed did not change");
+    file("Load", dir / "fight.mnw");
+    check(matches(fight), "loaded skirmish");
+    saveFrame(scene(), out, "loaded");
+    press("Restart");
+    check(matches(start), "restart after load");
+    std::cout << "adaptive seed " << seed << " save " << fight.tick << " end " << end.tick << std::endl;
+  }
   void controls() {
     const auto start = game::encodeSnapshot(scene().world().state());
     const auto image = scene().present();
@@ -636,7 +734,20 @@ public:
     press("Step");
     press("New battle");
     check(start == game::encodeSnapshot(scene().world().state()), "new battle");
-    std::cout << "pan, refusals, live orders, pause, restart and new battle" << std::endl;
+    enterSeed("4294967296");
+    press("New battle");
+    check(start == game::encodeSnapshot(scene().world().state()) &&
+          feedback().find("Enter a seed") == 0, "seed overflow accepted");
+    for (const auto seed : {0u, UINT32_MAX}) {
+      enterSeed(std::to_string(seed));
+      press("New battle");
+      check(scene().committed().seed == seed, "seed boundary");
+      const auto initial = game::encodeSnapshot(scene().world().state());
+      press("Step");
+      press("Restart");
+      check(initial == game::encodeSnapshot(scene().world().state()), "seed restart");
+    }
+    std::cout << "pan, refusals, live orders, pause, restart and new battle, uint32 seed limits" << std::endl;
   }
   void defensiveLine() {
     press("Summon Crocodile");
@@ -934,10 +1045,11 @@ int main(int argc, char **argv) try {
     reference(argv[2], argv[5], argv[3]);
   else {
     const bool tactics = mode == "recovery" || mode == "line";
-    const bool commander = tactics || mode == "commander";
+    const bool adaptive = argc == 6 && (mode == "skirmish" || mode == "inspect");
+    const bool commander = adaptive || tactics || mode == "commander";
     check(commander || mode == "play" || mode == "controls" || mode == "mana" || mode == "veterancy", "mode");
     using encounter::BattleMode;
-    const auto initial = argc == 6 ? BattleMode::standard :
+    const auto initial = argc == 6 && !adaptive ? BattleMode::standard :
                          mode == "veterancy" || commander ? BattleMode::veterancy :
                          mode == "mana" ? BattleMode::power : BattleMode::standard;
     BattleViewer viewer(argv[2], {}, initial);
@@ -947,7 +1059,11 @@ int main(int argc, char **argv) try {
     QGuiApplication::sync();
     Player player(viewer, argv[3]);
     const auto load = argc == 6 ? std::optional<fs::path>(argv[5]) : std::nullopt;
-    if (mode == "commander")
+    if (mode == "skirmish")
+      player.skirmishBattle(*load);
+    else if (mode == "inspect")
+      player.inspect(*load);
+    else if (mode == "commander")
       player.commander(load);
     else if (mode == "line")
       player.defensiveLine();

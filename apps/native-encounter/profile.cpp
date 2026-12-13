@@ -130,8 +130,7 @@ game::Bytes battleInputs(const std::filesystem::path &install, BattleMode mode) 
   return bytes;
 }
 
-game::State newBattle(const std::filesystem::path &install, BattleMode mode) {
-  constexpr unsigned seed = 17;
+game::State newBattle(const std::filesystem::path &install, BattleMode mode, std::uint32_t seed) {
   auto profile = decodeInputs(battleInputs(install, mode));
   profile.initial.world.human[0] = true;
   enableRegionalNavigation(profile);

@@ -5,6 +5,7 @@
 #include <functional>
 
 class QLabel;
+class QLineEdit;
 class QPushButton;
 class QTimer;
 class QRubberBand;
@@ -28,8 +29,9 @@ class BattleViewer final : public QWidget {
   QLabel *canvas_, *summary_, *details_, *message_, *power_;
   QPushButton *play_, *step_, *summon_, *cure_, *sphere_;
   QTimer *timer_;
+  QLineEdit *seed_;
 
-  void start(std::optional<std::filesystem::path>);
+  void start(std::optional<std::filesystem::path>, std::uint32_t seed);
   void pause();
   void display();
   void action(const std::function<void()> &);
@@ -41,7 +43,8 @@ class BattleViewer final : public QWidget {
 public:
   explicit BattleViewer(std::filesystem::path install,
                         std::optional<std::filesystem::path> checkpoint = {},
-                        encounter::BattleMode = encounter::BattleMode::standard);
+                        encounter::BattleMode = encounter::BattleMode::standard,
+                        std::uint32_t seed = 17);
   const EncounterScene &session() const { return *session_; }
   void setCommander(bool);
   const auto &members() const { return members_; }

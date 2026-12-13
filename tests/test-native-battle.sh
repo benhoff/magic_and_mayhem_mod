@@ -1,9 +1,16 @@
 #!/usr/bin/env bash
 # Installed integration check for the Asahi workstation. No desktop input.
 set -euo pipefail
-if (( $# == 3 || $# == 4 )); then
+if (( $# >= 3 && $# <= 5 )); then
     export BATTLE_SUITE=${4:-all}
-    case "$BATTLE_SUITE" in all|smoke|tactics) ;; *) echo "Unknown battle suite" >&2; exit 2 ;; esac
+    case "$BATTLE_SUITE" in
+        all|smoke|tactics) (( $# <= 4 )) || exit 2 ;;
+        skirmish)
+            (( $# == 5 )) && [[ -f $5/runs.sqlite3 ]] || exit 2
+            export BATTLE_CASES=$(realpath "$5")
+            ;;
+        *) echo "Unknown battle suite" >&2; exit 2 ;;
+    esac
     export BATTLE_BUILD=$(realpath "$1") BATTLE_INSTALL=$(realpath "$2")
     mkdir "$3"
     export BATTLE_OUT=$(realpath "$3")
@@ -34,7 +41,7 @@ if (( $# == 3 || $# == 4 )); then
     exit
 fi
 if (( $# )) || [[ ${WAYLAND_DISPLAY:-} != battle-test || -z ${BATTLE_OUT:-} ]]; then
-    echo "Usage: $0 BUILD INSTALL NEW_OUTPUT_DIRECTORY [all|smoke|tactics]" >&2
+    echo "Usage: $0 BUILD INSTALL NEW_OUTPUT_DIRECTORY [all|smoke|tactics|skirmish RUN_DIRECTORY]" >&2
     exit 2
 fi
 coproc SERVER { exec Xwayland -displayfd 1 -fullscreen -geometry 1440x1000 -nolisten tcp; }
@@ -66,6 +73,31 @@ compare() {
 }
 if [[ $BATTLE_SUITE == smoke ]]; then
     player controls controls
+    touch passed
+    exit
+fi
+if [[ $BATTLE_SUITE == skirmish ]]; then
+    count=0
+    for dir in "$BATTLE_CASES"/[0-9]*; do
+        [[ -d $dir ]] || continue
+        name=${dir##*/}
+        if [[ -f $dir/failure.mnw || -f $dir/cold.mnw || ! -f $dir/end.mnw ]]; then
+            for stage in failure cold end fight start; do
+                [[ -f $dir/$stage.mnw ]] || continue
+                player inspect "$name" "$dir/$stage.mnw"
+                cmp "$dir/$stage.mnw" "$name/diagnostic.mnw"
+                break
+            done
+            test -f "$name/diagnostic.png"
+        else
+            player skirmish "$name" "$dir"
+            cmp "$name/mid.mnw" "$dir/fight.mnw"
+            cmp "$name/mid.png" "$name/loaded.png"
+            cmp "$name/end.mnw" "$dir/end.mnw"
+        fi
+        (( ++count ))
+    done
+    (( count > 0 ))
     touch passed
     exit
 fi

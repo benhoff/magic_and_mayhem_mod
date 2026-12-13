@@ -42615,3 +42615,34 @@ through victory. The native CLI reproduced defeat from the tick-50 line.
 The [metadata merge](native-tactics-join-metadata-20261213.json) retained
 both research records. The [history review](native-tactics-join-history-20261213.json)
 covered 45 transitions with seven journal and receipt gaps.
+
+## 2026-12-13 • Seeded native Plains skirmishes
+
+The [skirmish player](../../apps/scene-session/README.md#seeded-skirmishes)
+uses the existing human-versus-AI battle. New battle passes an unsigned
+seed to both the owner planner and the native World. Restart reads the
+committed command seed even after Load. The existing continuation carries
+that value. The default remains 17. No change to save format, combat, AI
+rules, mana costs, map or unit stats.
+
+The [seeded checks](native-skirmish-20261213.json) cover scenario 10 in
+veterancy mode on the installed 32×32 Celtic Plains crop. All 100 seeds
+from 1 through 100 won in 136–732 ticks, with 50 distinct finish ticks.
+All reached the damage and capture checkpoint at tick 19. A fresh process
+repeated every subsequent decision and produced identical final World
+bytes for each seed. The adaptive test policy uses owner sight, mana,
+health, range and site control. The single opening and its 100 victories
+do not establish balance or performance on other maps.
+
+The first player tried to move onto a neutral stand at tick 372 of seed 3.
+The footprint was blocked despite ground support. The native command
+correctly refused. The player now checks the footprint before moving.
+Loading the failure through the viewer preserved its bytes. The revised
+player issued Attack and eventually won at 732. The private Apple M1
+viewer repeated seeds 1, 3, 8, 17 and 100 with real controls. Start, save
+and terminal bytes matched the native runs. Mid-battle images matched
+after Load. Seed zero, the unsigned maximum, overflow refusal and restart
+also passed. The [prior review](native-skirmish-prior-history-20261213.json)
+accounts for four journal and receipt gaps across 59 transitions. Other
+shared-source links retain their earlier fingerprints and scope. No new
+original comparison, inventory or live replacement claim.
