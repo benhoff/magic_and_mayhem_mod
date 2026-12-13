@@ -32,7 +32,7 @@ def selector(data, channel, mode):
         require(channel is None, 'Unexpected local worker')
         return summary
     version = {148: 1, 2208: 2}.get(len(channel))
-    require(version, 'Wrong selector channel size')
+    require(version and (mode != 3 or version == 2), 'Wrong selector channel size or mode')
     wire = struct.unpack_from('<37I', channel)
     require(wire[:4] == (0x31534f4d, version, len(channel), 1) and wire[6] == mode,
             'Wrong selector version, readiness or mode')
@@ -51,6 +51,9 @@ def selector(data, channel, mode):
     summary.update(requests=request, replies=reply, matched=matched, applied=applied,
                    refused=refused, failed=failed, mismatched=mismatched)
     if version == 2:
+        if mode == 3 and not (refused or failed or mismatched):
+            require(request - offers == calls, 'Missing native slice entry')
+            summary.update(native_transitions=applied - offers, checked_rankings=offers)
         return summary
     # Each admitted call starts at most once. Each generated candidate
     # can yield at most one offer after previous-task filtering. This
@@ -118,7 +121,12 @@ def analyze(bundle):
     counters = {}
     names = bundle.namelist()
     require(len(names) == len(set(names)), 'Ambiguous campaign inputs')
-    for name, mode in MODES.items():
+    modes = MODES.copy()
+    if any(entry.startswith('transitions/') for entry in names):
+        require(not any(entry.startswith('apply/') for entry in names), 'Ambiguous apply modes')
+        del modes['apply']
+        modes['transitions'] = 3
+    for name, mode in modes.items():
         def read(file):
             info = bundle.getinfo(f'{name}/{file}')
             require(info.file_size <= 64 + 262144 * 96, 'Oversized campaign input')
@@ -139,7 +147,7 @@ def analyze(bundle):
                 and not flow['native_command_fallback'] and not flow['native_recoveries']
                 and flow['native_command_frames'] > 0 and 'Apple M1' in flow['renderer'], 'Unconfirmed private campaign route')
         config = dict(line.split('=', 1) for line in read('config').decode().splitlines())
-        require(config.pop('MNM_OWNER_SELECTOR_NATIVE') == ('0', 'shadow', '1')[mode]
+        require(config.pop('MNM_OWNER_SELECTOR_NATIVE') == ('0', 'shadow', '1', 'transitions')[mode]
                 and config['MNM_ENEMY_TASK_SELECTION'] == config['MNM_ENEMY_TASK_SELECTION_OBSERVE'] == '1'
                 and flow['saved_sha256'] == config['MNM_CAMPAIGN_CHECKPOINT_SEED_SHA256'],
                 'Wrong mode or save')

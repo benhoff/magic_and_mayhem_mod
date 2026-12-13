@@ -42003,3 +42003,22 @@ live-replacement, lighting, timing, full-map or spellbook parity claim.
 No balance settings or save format changed.
 
 The [combined Forest renderer run](native-battle-forest-20261212.json) on fa35fa6fd reproduced all 31 captured frames and saves byte for byte. The two-Crocodile regression passed on the feature sources after retrying a timeout. A [fresh continuation](native-battle-index-recheck-20261212.json) on 73a08605b0 verified the unchanged native inputs, resumed the tick 54 save and matched the tick 1086 victory save.
+
+## Native authority over count-selector transitions, 2026-12-12
+
+`AI.host-owner-selector` now supports opt-in `transitions` mode. The
+[dispatcher and controls](owner-selector-native.md#native-transition-authority-2026-12-12)
+skip local computation on successful entry and exhaustion, check action
+and slot safety, and retain PE32 ranking checks and single-step failover.
+Fresh i386 traces matched the retained inputs. The external replay checked
+91,375 transitions per mode, and the corrected test driver exercised the
+previously omitted batch controls.
+
+In [one live campaign](owner-selector-native.md#native-transitions-in-a-live-campaign)
+the worker controlled 18,373 transitions and PE32 verified 402 rankings.
+Over 292 matched advancing ticks, median / p95 time to pacer was 28.640 /
+73.723 ms with native transitions and 25.692 / 39.144 ms locally. Inside
+the pacer it was 21.167 / 30.203 ms and 24.155 / 31.933 ms respectively.
+There is no speedup claim. Live transition equivalence, callbacks, randomness,
+task installation and independent ranking remain outside this milestone.
+The default is unchanged.

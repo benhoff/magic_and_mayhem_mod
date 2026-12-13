@@ -38,7 +38,7 @@ def main():
     # The channel peer and launcher tests are separate from the trace producer.
     for name in ('tests/owner-selector-trace.h', 'tests/enemy-task-selection-test.c',
                  'tests/hostile-grouped-selector-pe32-test.c', 'tests/rts-controls-freestanding32.h',
-                 'runtime/rts-controls/owner_task_selection.h', 'runtime/rts-controls/owner_task_hook.h',
+                 'runtime/rts-controls/owner_selector_step.h', 'runtime/rts-controls/owner_task_selection.h', 'runtime/rts-controls/owner_task_hook.h',
                  'tools/test-owner-selector.py', 'tools/test-enemy-task-selection.py',
                  'protocols/include/mnm/owner_selector_v1.h', 'tools/original_x86.py'):
         if comparison['sources'][name] != sources[name]:
@@ -72,7 +72,7 @@ def main():
         row, {}), scenarios={scenario['id']: scenario_contract(scenario)})],
         comparison=str(args.comparison), steps=len(payload)//100, scope=scenario['scope'])
     subprocess.run(['python3', '-B', ROOT/'tests/test-owner-selector.py'], check=True)
-    for mode in ('shadow', '1'):
+    for mode in ('shadow', '1', 'transitions'):
         with TemporaryDirectory(dir=ROOT/'working') as temp:
             root = Path(temp)
             env = {launch.MODE: mode, 'MNM_ENEMY_TASK_SELECTION': '1', 'MNM_ENEMY_TASK_SELECTION_ACTIVE': '1'}
@@ -98,7 +98,7 @@ def main():
                 expected = (accepted, 0) if mode == 'shadow' else (0, accepted)
                 if counters != (*expected, result['steps']-accepted, 0, 0):
                     raise ValueError(f'Unexpected worker counters {counters}')
-                result['shadow' if mode == 'shadow' else 'apply'] = dict(zip(
+                result['apply' if mode == '1' else mode] = dict(zip(
                     ('matched', 'applied', 'refused', 'failed', 'mismatched'), counters),
                     requests=requests, batched=batched, offers=ranked)
     if any(hashlib.sha256((ROOT/p).read_bytes()).hexdigest() != h for p, h in sources.items()):
@@ -108,7 +108,7 @@ def main():
     if not retained:
         write_report(ROOT, result['inputs'], gzip.compress(payload, mtime=0))
     write_report(ROOT, report, (json.dumps(result, indent=2) + '\n').encode())
-    print(result['shadow'], result['apply'])
+    print(result['shadow'], result['apply'], result['transitions'])
 
 
 if __name__ == '__main__':

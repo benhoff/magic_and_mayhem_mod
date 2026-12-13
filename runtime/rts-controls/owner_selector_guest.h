@@ -3,6 +3,7 @@
 #include "summon_worker_guest.h"
 
 #define MNM_SELECTOR_GUEST 1
+#define MNM_SELECTOR_NATIVE_TRANSITIONS 1
 static MnmOwnerSelectorV2* selector_wire;
 static HANDLE selector_wake;
 static u32 selector_deadline, selector_thread, selector_mode, selector_stopped;
@@ -24,7 +25,7 @@ static void selector_open(void) {
     if (!selector_wire)
         return;
     selector_mode = selector_wire->mode;
-    if (selector_mode != 1 && selector_mode != 2)
+    if (selector_mode < SELECTOR_SHADOW || selector_mode > SELECTOR_TRANSITIONS)
         selector_close();
 }
 
@@ -43,12 +44,38 @@ static int selector_valid(const MnmOwnerSelectorV2* wire, u32 sequence) {
            wire->ready == 1 && wire->request == sequence && wire->reply == sequence;
 }
 
-/* The local decision is already available on every failure path. Never
- * restart a slice, repeat a callback or request a second random word. */
-static void selector_exchange(const MnmSelectorInput* input, MnmSelectorResult* decision) {
+/* Validate the shape of the chosen transition before using it as an
+ * evaluator index. Only the worker decides whether the grant permits
+ * progress. No local budget calculation or reference result is required. */
+static int selector_safe_transition(const MnmSelectorInput* in, const MnmSelectorResult* out) {
+    if (in->count > MNM_SELECTOR_SLOTS || in->slot > in->count ||
+        in->reset > 1 || in->root > 1 || out->slot > in->count ||
+        out->score || out->best || out->ties || out->weight || out->consume || out->save)
+        return 0;
+    if (out->action != SELECTOR_VISIT && out->action != SELECTOR_YIELD &&
+        out->action != SELECTOR_FINISH)
+        return 0;
+    if ((out->action == SELECTOR_VISIT && out->slot == in->count) ||
+        (out->action == SELECTOR_FINISH && out->slot != in->count))
+        return 0;
+    if (in->event == SELECTOR_BEGIN)
+        return out->slot == (in->reset ? 0 : in->slot) &&
+               out->debit == (in->reset && in->root) &&
+               out->prepare == (in->reset && in->count) &&
+               (out->action != SELECTOR_YIELD || out->debit);
+    return in->event == SELECTOR_EXHAUSTED && !in->reset && in->slot < in->count &&
+           !out->debit && out->slot == in->slot + (out->action != SELECTOR_YIELD) &&
+           out->prepare == (out->action == SELECTOR_VISIT);
+}
+
+/* Return true only after committing a worker decision. The caller can then
+ * skip the local transition. Never repeat a callback or consume entropy. */
+static int selector_exchange(const MnmSelectorInput* input, MnmSelectorResult* decision) {
     MnmOwnerSelectorV2* wire = selector_wire;
     if (!wire)
-        return;
+        return 0;
+    int applied = 0;
+    const int native = selector_mode == SELECTOR_TRANSITIONS && input->event != SELECTOR_OFFER;
     const u32 error = GetLastError();
     const u32 thread = GetCurrentThreadId();
     __sync_bool_compare_and_swap(&selector_thread, 0, thread);
@@ -90,7 +117,10 @@ static void selector_exchange(const MnmSelectorInput* input, MnmSelectorResult* 
             goto done;
         }
     }
-    if (!selector_equal(&reply, decision, sizeof(reply))) {
+    if (native) {
+        if (!selector_safe_transition(input, &reply))
+            goto failed;
+    } else if (!selector_equal(&reply, decision, sizeof(reply))) {
         ++wire->mismatched;
         selector_stopped = 1;
         goto done;
@@ -108,9 +138,10 @@ static void selector_exchange(const MnmSelectorInput* input, MnmSelectorResult* 
             selector_slot = reply.slot;
         }
     }
-    if (selector_mode == 2) {
+    if (selector_mode != SELECTOR_SHADOW) {
         copy(decision, &reply, sizeof(reply));
         ++wire->applied;
+        applied = 1;
     } else {
         ++wire->matched;
     }
@@ -120,4 +151,5 @@ failed:
     ++wire->failed;
 done:
     SetLastError(error);
+    return applied;
 }

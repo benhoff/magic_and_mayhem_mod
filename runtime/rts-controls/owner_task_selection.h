@@ -124,14 +124,7 @@ static int task_passes_previous(const u8* previous, const float* score, u32 tick
 
 #include "../../protocols/include/mnm/owner_selector_v1.h"
 
-static void task_checked_step(const MnmSelectorInput* input, MnmSelectorResult* result) {
-#ifdef MNM_SELECTOR_GUEST
-    selector_exchange(input, result);
-#else
-    (void)input;
-    (void)result;
-#endif
-}
+#include "owner_selector_step.h"
 
 /* Keep a PE32 reference for shadow and failover. Read entropy on the World
  * thread exactly once. No chooser fields or save callbacks are published
@@ -210,16 +203,7 @@ static int task_select(u8* brain, u8* source, u8* budget, float bias, const u8* 
     float score;
     put(&score, (u32)source);
     for (;;) {
-        const int starting = input.event == SELECTOR_BEGIN;
-        const u32 debit = input.reset && input.root;
-        const int yield = (!starting || debit) && (int)(input.budget - debit) <= 0;
-        const u32 slot = input.slot + (!starting && !yield);
-        MnmSelectorResult out = {
-            yield ? SELECTOR_YIELD : slot == count ? SELECTOR_FINISH : SELECTOR_VISIT,
-            slot, slot < count && (input.reset || (!starting && !yield)), debit,
-            0, 0, 0, 0, 0, 0
-        };
-        task_checked_step(&input, &out);
+        const MnmSelectorResult out = task_transition_step(&input);
         const u32 cursor = first + 4 * out.slot;
         if (input.reset) {
             brain[TASK_RESET] = 0;

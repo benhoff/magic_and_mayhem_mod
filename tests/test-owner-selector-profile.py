@@ -61,6 +61,18 @@ class ProfileTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 decode(wire[:-3] + last)
 
+    def test_native_transitions(self):
+        data = struct.pack('<8s5I', b'MNMATS01', 4, 1, 2, 1, 3)
+        wire = [0x31534f4d, 2, 2208, 1, 6, 6, 3] + [0]*25 + [0, 26, 0, 0, 0, 20, 2, 3]
+        def decode(words):
+            return profile['selector'](data, struct.pack('<40I', *words) + bytes(2048), 3)
+        self.assertEqual(decode(wire)['native_transitions'], 24)
+        self.assertEqual(decode(wire)['checked_rankings'], 2)
+        with self.assertRaises(ValueError):
+            decode(wire[:-2] + [1, 3])
+        wire[33:35] = [25, 1]
+        self.assertNotIn('native_transitions', decode(wire))
+
     def test_counters(self):
         data = struct.pack('<8s5I', b'MNMATS01', 4, 1, 2, 1, 3)
         wire = [0x31534f4d, 1, 148, 1, 8, 8, 2] + [0]*25 + [0, 7, 1, 0, 0]

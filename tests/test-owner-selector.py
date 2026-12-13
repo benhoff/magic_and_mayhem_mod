@@ -36,7 +36,10 @@ class Selector(unittest.TestCase):
             self.assertNotIn(launch.CHANNEL, env)
 
     def test_exchange(self):
-        for mode, args in (('1', []), ('shadow', []), ('1', ['--batch']), ('shadow', ['--batch'])):
+        for mode, args in (('1', []), ('shadow', []), ('1', ['--batch']), ('shadow', ['--batch']),
+                           ('transitions', []), ('transitions', ['--batch']),
+                           ('transitions', ['--timeout']), ('transitions', ['--stale']),
+                           ('transitions', ['--invalid']), ('transitions', ['--refusal'])):
             with TemporaryDirectory(dir=ROOT/'working') as directory:
                 root = Path(directory)
                 env = self.env | {launch.MODE: mode}
@@ -50,7 +53,7 @@ class Selector(unittest.TestCase):
                     self.assertEqual(env[launch.READY], '1')
                     launch.authorize(root, meta, env)
                     self.assertTrue(env[launch.CHANNEL].endswith(launch.FILE))
-                    subprocess.run([root/'guest', root/launch.FILE, root/(launch.FILE + '.wake')],
+                    subprocess.run([root/'guest', root/launch.FILE, root/(launch.FILE + '.wake'), *args],
                                    check=True, timeout=5)
                 env.pop(launch.CHANNEL)
                 with self.assertRaises(ValueError):

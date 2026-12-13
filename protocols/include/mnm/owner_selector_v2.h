@@ -6,6 +6,9 @@
  * may be 256 at FINISH. All multibyte fields are little endian. */
 #define MNM_SELECTOR_V2_BYTES 2208u
 #define MNM_SELECTOR_SLOTS 256u
+/* Only mode 3 accepts transitions without a PE32 reference. Offers always
+ * require comparison. The V2 layout and counter meanings stay unchanged. */
+enum { SELECTOR_SHADOW = 1, SELECTOR_APPLY, SELECTOR_TRANSITIONS };
 typedef struct {
     uint16_t slot;
     uint8_t action, prepare;

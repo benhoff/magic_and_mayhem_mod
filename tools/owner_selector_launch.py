@@ -10,7 +10,7 @@ CHANNEL = 'MNM_OWNER_SELECTOR_CHANNEL'
 WORKER = 'mnm-owner-selector-worker'
 FILE = 'owner-selector-v2.bin'
 SIZE = 2208
-MODES = {'0': 0, 'shadow': 1, '1': 2}
+MODES = {'0': 0, 'shadow': 1, '1': 2, 'transitions': 3}
 
 
 def selected(metadata, env):
@@ -18,7 +18,7 @@ def selected(metadata, env):
         raise ValueError('The launcher owns the selector channel')
     mode = env.get(MODE, '0')
     if mode not in MODES:
-        raise ValueError(f'{MODE} must be 0, shadow or 1')
+        raise ValueError(f'{MODE} must be 0, shadow, 1 or transitions')
     if mode != '0' and (not supported(metadata, env) or metadata.get('rts_controls_mode') != '1'
                         or env.get('MNM_ENEMY_TASK_SELECTION') != '1'
                         or env.get('MNM_NAV_PERFORMANCE_TRACE')):

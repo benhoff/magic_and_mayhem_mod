@@ -31,7 +31,9 @@ try [PE32 enemy selection](../research/runtime/grouped-enemy-task-selection-pe32
 for eligible current, split and merge proposals in the No-CD campaign.
 On supported Linux ARM64 launches, add `MNM_OWNER_SELECTOR_NATIVE=shadow`
 to compare the C++ worker or `MNM_OWNER_SELECTOR_NATIVE=1` to apply checked
-decisions. Both experiments default off. See [worker scope and limits](../research/runtime/owner-selector-native.md).
+decisions. Use `MNM_OWNER_SELECTOR_NATIVE=transitions` to delegate slice
+entry and evaluator transitions while retaining PE32 ranking checks.
+All worker modes are opt-in. See [worker scope and limits](../research/runtime/owner-selector-native.md).
 
 In campaign gameplay, **Idle: N (F2)** shows the count of eligible waiting
 summons. Click it or press **F2** to select and center on the next one; feedback

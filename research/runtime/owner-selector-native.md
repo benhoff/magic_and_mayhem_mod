@@ -6,8 +6,16 @@ On the pinned resident Linux ARM64 No-CD launch with full RTS controls, start in
 MNM_RTS_CONTROLS=1 MNM_ENEMY_TASK_SELECTION=1 MNM_OWNER_SELECTOR_NATIVE=shadow ./run-native.sh
 ```
 
-Set `MNM_OWNER_SELECTOR_NATIVE=1` to use matching worker decisions. The
-default `0` leaves the worker off. The existing PE32 selector also needs
+Choose the worker mode with `MNM_OWNER_SELECTOR_NATIVE`.
+
+| Value | Slice entry and evaluator exhaustion | Offer ranking |
+| --- | --- | --- |
+| `0` (default) | Local | Local |
+| `shadow` | Compare and keep local | Compare and keep local |
+| `1` | Apply matching worker reply | Apply matching worker reply |
+| `transitions` | Use native transition with structural checks | Apply matching worker reply |
+
+The existing PE32 selector also needs
 its own opt-in. This experiment does not change the public primary scorer
 default or the separate owner count scheduler.
 
@@ -21,13 +29,14 @@ strategic draw. The worker compares the binary64 biased value before storing
 binary32, checks the exact-one filter and decides whether to save. A slot
 is an index into the current evaluator bank. The wire carries no engine pointers.
 
-PE32 still runs a reference calculation on every step. It owns the source
+PE32 runs a reference calculation on every step in shadow and checked
+apply. In all modes it owns the source
 iterators, previous-task checks, evaluator callbacks, RNG consumption,
 persistent cursor, save callback, installation and execution. Shadow
 keeps the local result. Apply copies a complete matching worker reply
 before publishing chooser fields or invoking save. A refusal keeps the
 local result for that step. Transport failure, an 8 ms timeout, changed
-request or mismatch stops further exchanges. The local decision is ready
+request or mismatch stops further exchanges. Fallback uses a local decision for the current step
 without repeating the slice or consuming more entropy.
 
 ## V2 evaluator batches
@@ -94,9 +103,9 @@ same retained stream and command above with a fresh report path. Each mode
 needed 141,744 exchanges for 193,756 steps. The 52,012 table lookups saved
 26.84% of exchanges. All 102,381 offers still crossed the channel, including
 72,636 nonfinite refusals. Both modes agreed on 121,120 decisions without
-a mismatch or transport failure. The controls in `tests/test-owner-selector.py`
-exercise resumed visits, a negative budget, finish at 256, stale tags and
-corrupt entries. This checks the new transport on retained inputs. The
+a mismatch or transport failure. The earlier test driver omitted its `--batch` argument
+when starting the guest. The dedicated batch controls first ran in the
+corrected transition suite below. This checks the new transport on retained inputs. The
 original comparison belongs to the earlier fixture. Archive verification
 reported a catalog hash mismatch during applicability planning, so the
 affected SQLite payloads were verified individually and the changed
@@ -214,4 +223,94 @@ step. Neither the counters nor the timing prove downstream task installation.
 
 ```sh
 python3 -B tools/profile-owner-selector.py research/runtime/owner-selector-batch-campaign-20261212-inputs.bin
+```
+
+
+## Native transition authority, 2026-12-12
+
+V2 mode 3 (`transitions`) asks the worker first. On success the PE32
+[dispatcher](../../runtime/rts-controls/owner_selector_step.h) returns
+before computing the local debit, yield decision or next slot. For a
+batched exhaustion it selects the column from the actual remaining grant.
+The guest still validates the session and batch identity, legal actions,
+bank bounds, forward progress, debit and preparation flags. It never
+dereferences the finish sentinel. A malformed transition or failed
+exchange disables further requests. A refusal falls back for that step.
+PE32 computes the current transition once on fallback. It retains every
+callback, cursor write, RNG draw, winner publication and installation.
+Offer ranking still requires exact comparison.
+
+Structural checks cannot catch a legal but incorrect choice such as an
+early yield. The new control injects that choice and requires the guest to
+honor it. Other controls force a stale batch, nonadvancing visit, invalid
+entry, refusal, timeout and ranking disagreement. The launcher now passes
+the test arguments to the guest for every mode.
+
+The [new isolated comparison](owner-selector-transition-comparison-20261212.json)
+reproduced the retained direct and grouped trace hashes in 4,096 and 2,048
+cases. The [three-mode replay](owner-selector-transition-stream-20261212.json)
+compares each transition **after** dispatch against the captured reference.
+Each mode processed 193,756 steps, with 39,363 starts, 52,012 batched
+exhaustions, 29,745 accepted rankings and 72,636 refused nonfinite offers.
+All 91,375 transitions agreed. There were zero transport failures or
+disagreements. These file-backed peers used the 500 ms test deadline.
+The applicability planner encountered an archive hash mismatch. The
+individual input hashes were checked through SQLite and the affected
+comparisons rerun. No earlier execution is promoted.
+
+```sh
+python3 -B tests/test-owner-selector.py
+python3 -B tests/test-owner-selector-profile.py
+python3 -B tools/replay-owner-selector.py \
+  --comparison research/runtime/owner-selector-transition-comparison-20261212.json \
+  --traces research/runtime/owner-selector-stream-verified-20261212.gz \
+  --report research/runtime/owner-selector-transition-stream-NEW.json
+```
+
+### Native transitions in a live campaign
+
+The [campaign profile](owner-selector-transition-campaign-20261212.json)
+covers the selector changes with the resident host built on `3d84bb4ad`.
+The checkout advanced to `73a08605b` for storage tooling before the measured
+runs. All pinned sources matched. The [inputs](owner-selector-transition-campaign-20261212-inputs.bin)
+include the driver, seed, configurations, manifests, raw cadence and selector
+channels. Two earlier startup attempts lacked the checkout's input catalog
+and installation manifest respectively. They reached no gameplay and are
+excluded. All 2,927 original files verified before and after the campaign.
+
+The three measured launches loaded the same save in shadow, transitions
+and local order, ran with the same primary scorer and a requested 12 second
+World dwell, then exited through the Realm normally. The production deadline
+was 8 ms. Counts cover the entire session.
+
+| Mode | Admitted calls | Forwarded | Candidates | Table lookups | Offers sent | Exchanges | Updates |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Local | 636 | 322 | 440 | 0 | 0 | 0 | 309 |
+| Shadow | 602 | 305 | 423 | 17,087 | 390 | 992 | 292 |
+| Transitions | 626 | 317 | 435 | 17,747 | 402 | 1,028 | 304 |
+
+Shadow matched 18,079 decisions. Native authority covered 626 starts and
+17,747 exhausted evaluators. PE32 still verified all 402 rankings. Neither
+worker reported a refusal, failure or mismatch. In transitions mode the
+mismatch counter applies to rankings. No independent PE32 comparison ran
+for the 18,373 native transitions. The 317 forwarded calls stayed with the
+original selector.
+
+All **292 common advancing ticks**, 17,215 through 17,506, passed the workload
+checks above. Each cell shows median / p95 in milliseconds.
+
+| Mode | Update to pacer | Inside pacer | Scheduler |
+| --- | ---: | ---: | ---: |
+| Local | 25.6924 / 39.1440 | 24.1546 / 31.9327 | 0.0231 / 1.2113 |
+| Shadow | 27.1071 / 62.8084 | 22.6991 / 31.8286 | 0.0259 / 0.6501 |
+| Transitions | 28.6397 / 73.7228 | 21.1667 / 30.2029 | 0.0178 / 0.9982 |
+
+Paired differences in time to pacer against local were +1.660 / +21.058 ms
+for shadow and +4.161 / +44.106 ms for transitions. This run showed longer
+time to pacer with the worker. A single launch per mode under variable load
+cannot isolate the cause or establish a repeatable performance effect.
+Installer delivery, unverified ranking and general mission parity remain open.
+
+```sh
+python3 -B tools/profile-owner-selector.py research/runtime/owner-selector-transition-campaign-20261212-inputs.bin
 ```

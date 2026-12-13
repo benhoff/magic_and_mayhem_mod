@@ -219596,7 +219596,9 @@
         "AI.host-owner-selector-20261212",
         "AI.host-owner-selector-campaign-20261212",
         "AI.host-owner-selector-batch-stream-20261212",
-        "AI.host-owner-selector-batch-campaign-20261212"
+        "AI.host-owner-selector-batch-campaign-20261212",
+        "AI.host-owner-selector-transition-stream-20261212",
+        "AI.host-owner-selector-transition-campaign-20261212"
       ],
       "id": "AI.host-owner-selector",
       "implementation": [
@@ -219604,6 +219606,7 @@
         "protocols/include/mnm/owner_selector_v2.h",
         "reconstruction/creature-ai/owner_selector.hpp",
         "runtime/rts-controls/owner_selector_guest.h",
+        "runtime/rts-controls/owner_selector_step.h",
         "runtime/rts-controls/owner_task_selection.h",
         "runtime/rts-controls/owner_task_hook.h",
         "runtime/rts-controls/bridge.c",
@@ -219617,9 +219620,9 @@
       "kind": "native_policy",
       "original": [],
       "remaining_gaps": [
-        "PE32 keeps all engine effects and checks each exchanged decision. No proof of installer delivery, unverified ranking, full mission coverage or default activation. Nonfinite operands, timed budgets and unsupported callers remain outside the native domain."
+        "PE32 keeps all engine effects and verifies every ranking. Legal but semantically wrong transition choices are only detected in checked modes or external comparisons. No proof of installer delivery, unverified ranking, full mission coverage or default activation. Nonfinite operands, timed budgets and unsupported callers remain outside the native domain."
       ],
-      "scope": "Opt-in checked ARM64 steps for the No-CD AI.owner-task-selection count selector at 0x4284e0 through AI.live-grouped-enemy-task-selection sites 0x423aba, 0x424390 and 0x4246a7. Begin, prepare, yield, resume, finish and rank finite offers after previous-task filtering. Exact-one gate, binary64 bias comparison, binary32 storage, weighted and maximum ranking with a supplied draw. Keep callbacks, strategic RNG mutation, previous-task power, installation and execution in PE32. Shadow compares only. Apply consumes matching decisions. Refused steps retain PE32 results, timeout or disagreement disables the channel. V2 batches exhaustion transitions for both budget classes at slice start. Each transition is checked before consumption, including across intervening offers. Stale batches disable the channel.",
+      "scope": "Opt-in checked ARM64 steps for the No-CD AI.owner-task-selection count selector at 0x4284e0 through AI.live-grouped-enemy-task-selection sites 0x423aba, 0x424390 and 0x4246a7. Begin, prepare, yield, resume, finish and rank finite offers after previous-task filtering. Exact-one gate, binary64 bias comparison, binary32 storage, weighted and maximum ranking with a supplied draw. Keep callbacks, strategic RNG mutation, previous-task power, installation and execution in PE32. Shadow compares only. Apply consumes matching decisions. Refused steps retain PE32 results, timeout or disagreement disables the channel. V2 batches exhaustion transitions for both budget classes at slice start. In transitions mode the native worker decides entry and exhaustion without a PE32 reference. The guest enforces valid action, slot, preparation and debit shape, checks every ranking and computes a local transition only on fallback. Stale batches disable the channel.",
       "status": {
         "comparison": "none",
         "implementation": "scoped",
@@ -219638,7 +219641,7 @@
         "tests/owner-selector-channel.c",
         "tools/replay-owner-selector.py"
       ],
-      "title": "Checked host enemy selector for count-budget sweeps",
+      "title": "Host enemy selector for count-budget sweeps",
       "validation_dependencies": [
         "tests/rts-controls-freestanding32.h",
         "tools/original_x86.py",
@@ -220054,14 +220057,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-1a85875e5f7a5006980531d6f4f8b375e07a9bb6391e7cfeafd4df50b1d34fa6.json",
-    "sha256": "1a85875e5f7a5006980531d6f4f8b375e07a9bb6391e7cfeafd4df50b1d34fa6"
+    "path": "research/runtime/coverage/evidence-dependencies-6a529ab086c3a4b4b1ea073c99d35418085f78a2b1811c8f9c4bf2d8c52f6670.json",
+    "sha256": "6a529ab086c3a4b4b1ea073c99d35418085f78a2b1811c8f9c4bf2d8c52f6670"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-a612cca51ab492bc427ff6b364ee9b9a9728bcd410b5ff2c35c19d55da9c5910.json",
-    "sha256": "a612cca51ab492bc427ff6b364ee9b9a9728bcd410b5ff2c35c19d55da9c5910"
+    "path": "research/runtime/coverage/source-index-a55f302eb49d8f904364859026d796e4f89bd833b9ae94db341b6b95e0789fd7.json",
+    "sha256": "a55f302eb49d8f904364859026d796e4f89bd833b9ae94db341b6b95e0789fd7"
   },
   "dispatch_tables": [
     {
@@ -525041,6 +525044,204 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "AI.host-owner-selector-transition-stream-20261212",
+      "kind": "native_integration",
+      "scope": "Run every isolated direct and grouped count-selector transition through the production guest exchange and native C++ worker in shadow, checked apply and native transitions modes with Linux file API peers and extended synthetic deadline. Compare transitions to independent i386 trace results. Check session shutdown, refusal, timeout and disagreement independently. No original World launch.",
+      "record": "research/runtime/owner-selector-transition-stream-20261212.json",
+      "sha256": "09027aeee8210b61d715f6b5c6c84d1192a8742ce7756a167fb791294263d8ab",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/steps",
+          "equals": 193756
+        },
+        {
+          "pointer": "/shadow/matched",
+          "equals": 121120
+        },
+        {
+          "pointer": "/shadow/applied",
+          "equals": 0
+        },
+        {
+          "pointer": "/shadow/refused",
+          "equals": 72636
+        },
+        {
+          "pointer": "/shadow/failed",
+          "equals": 0
+        },
+        {
+          "pointer": "/shadow/mismatched",
+          "equals": 0
+        },
+        {
+          "pointer": "/shadow/requests",
+          "equals": 141744
+        },
+        {
+          "pointer": "/shadow/batched",
+          "equals": 52012
+        },
+        {
+          "pointer": "/shadow/offers",
+          "equals": 102381
+        },
+        {
+          "pointer": "/apply/matched",
+          "equals": 0
+        },
+        {
+          "pointer": "/apply/applied",
+          "equals": 121120
+        },
+        {
+          "pointer": "/apply/refused",
+          "equals": 72636
+        },
+        {
+          "pointer": "/apply/failed",
+          "equals": 0
+        },
+        {
+          "pointer": "/apply/mismatched",
+          "equals": 0
+        },
+        {
+          "pointer": "/apply/requests",
+          "equals": 141744
+        },
+        {
+          "pointer": "/apply/batched",
+          "equals": 52012
+        },
+        {
+          "pointer": "/apply/offers",
+          "equals": 102381
+        },
+        {
+          "pointer": "/transitions/matched",
+          "equals": 0
+        },
+        {
+          "pointer": "/transitions/applied",
+          "equals": 121120
+        },
+        {
+          "pointer": "/transitions/refused",
+          "equals": 72636
+        },
+        {
+          "pointer": "/transitions/failed",
+          "equals": 0
+        },
+        {
+          "pointer": "/transitions/mismatched",
+          "equals": 0
+        },
+        {
+          "pointer": "/transitions/requests",
+          "equals": 141744
+        },
+        {
+          "pointer": "/transitions/batched",
+          "equals": 52012
+        },
+        {
+          "pointer": "/transitions/offers",
+          "equals": 102381
+        }
+      ]
+    },
+    {
+      "id": "AI.host-owner-selector-transition-campaign-20261212",
+      "kind": "live_observation",
+      "scope": "Native entry and exhaustion with verified rankings. Load one retained campaign save on the Apple M1 resident No-CD route with full RTS controls. Compare selector-off (local PE32 adapter), shadow and native transitions with checked rankings with a common scorer. Observe aggregate selector counters, advancing World time to pacer, scheduler and pacer duration. No installer, command or original equivalence claim.",
+      "record": "research/runtime/owner-selector-transition-campaign-20261212.json",
+      "sha256": "86452584c59b67d769001d5e8a40bc47fc0f4450ddfe5dc4ab04a37491b009b2",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/timing/matched",
+          "equals": 292
+        },
+        {
+          "pointer": "/counters/shadow/matched",
+          "equals": 18079
+        },
+        {
+          "pointer": "/counters/shadow/failed",
+          "equals": 0
+        },
+        {
+          "pointer": "/counters/shadow/mismatched",
+          "equals": 0
+        },
+        {
+          "pointer": "/counters/shadow/refused",
+          "equals": 0
+        },
+        {
+          "pointer": "/counters/shadow/requests",
+          "equals": 992
+        },
+        {
+          "pointer": "/counters/shadow/batched",
+          "equals": 17087
+        },
+        {
+          "pointer": "/counters/shadow/offers",
+          "equals": 390
+        },
+        {
+          "pointer": "/counters/transitions/applied",
+          "equals": 18775
+        },
+        {
+          "pointer": "/counters/transitions/failed",
+          "equals": 0
+        },
+        {
+          "pointer": "/counters/transitions/mismatched",
+          "equals": 0
+        },
+        {
+          "pointer": "/counters/transitions/refused",
+          "equals": 0
+        },
+        {
+          "pointer": "/counters/transitions/requests",
+          "equals": 1028
+        },
+        {
+          "pointer": "/counters/transitions/batched",
+          "equals": 17747
+        },
+        {
+          "pointer": "/counters/transitions/offers",
+          "equals": 402
+        },
+        {
+          "pointer": "/counters/transitions/native_transitions",
+          "equals": 18373
+        },
+        {
+          "pointer": "/counters/transitions/checked_rankings",
+          "equals": 402
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -560481,7 +560682,7 @@
     },
     {
       "id": "ai.host-owner-selector-stream",
-      "scope": "Run every isolated direct and grouped count-selector transition through the production guest exchange and native C++ worker in shadow and checked apply modes with Linux file API peers and extended synthetic deadline. Check session shutdown, refusal, timeout and disagreement independently. No original World launch.",
+      "scope": "Run every isolated direct and grouped count-selector transition through the production guest exchange and native C++ worker in shadow, checked apply and native transitions modes with Linux file API peers and extended synthetic deadline. Compare transitions to independent i386 trace results. Check session shutdown, refusal, timeout and disagreement independently. No original World launch.",
       "level": "headless",
       "behaviors": [
         "AI.host-owner-selector"
@@ -560493,7 +560694,8 @@
       ],
       "evidence": [
         "AI.host-owner-selector-20261212",
-        "AI.host-owner-selector-batch-stream-20261212"
+        "AI.host-owner-selector-batch-stream-20261212",
+        "AI.host-owner-selector-transition-stream-20261212"
       ]
     },
     {
@@ -560606,6 +560808,22 @@
       "evidence": [
         "SCENE.installed-plains-wizard-battle-20261212",
         "SCENE.installed-plains-wizard-battle-forest-20261212"
+      ]
+    },
+    {
+      "id": "ai.host-owner-selector-transition-campaign",
+      "scope": "Load one retained campaign save on the Apple M1 resident No-CD route with full RTS controls. Compare selector-off (local PE32 adapter), shadow and native transitions with checked rankings with a common scorer. Observe aggregate selector counters, advancing World time to pacer, scheduler and pacer duration. No installer, command or original equivalence claim.",
+      "level": "live_observation",
+      "behaviors": [
+        "AI.host-owner-selector"
+      ],
+      "tests": [
+        "tools/profile-owner-selector.py",
+        "tests/test-owner-selector-profile.py",
+        "apps/qt-shell/campaign_storage_test.cpp"
+      ],
+      "evidence": [
+        "AI.host-owner-selector-transition-campaign-20261212"
       ]
     }
   ],
