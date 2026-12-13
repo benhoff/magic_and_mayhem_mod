@@ -110,17 +110,26 @@ static int WriteFile(HANDLE h, const void* p, u32 size, u32* written, void* asyn
     return *written == size;
 }
 
+#include "owner-selector-kind6.h"
+
 int main(int argc, char** argv) {
-    assert(argc == 3 || argc == 4);
+    assert(argc == 3 || argc == 4 || argc == 5);
     const int fd = open(argv[1], O_RDWR);
     wake_fd = open(argv[2], O_WRONLY);
     assert(fd >= 0 && wake_fd >= 0);
-    selector_wire = mmap(0, MNM_SELECTOR_V6_BYTES, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    const off_t size = lseek(fd, 0, SEEK_END);
+    assert(size == MNM_SELECTOR_V6_BYTES || size == MNM_SELECTOR_V7_BYTES);
+    selector_wire = mmap(0, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
     assert(selector_wire != MAP_FAILED);
     selector_mode = selector_wire->mode;
     selector_wake = &wake_fd;
     selector_wire->frequency = 1000000;
     selector_wire->deadline = selector_deadline = 500000;
+    if (argc == 5) {
+        assert(size == MNM_SELECTOR_V7_BYTES && selector_mode == SELECTOR_SWEEP_KIND6);
+        combined_test(argv[3], argv[4]);
+        return 0;
+    }
     if (argc == 4 && selector_mode == SELECTOR_SWEEP && strcmp(argv[3], "--stream")) {
         MnmSelectorInput in = {.event = SELECTOR_BEGIN, .count = 2, .reset = 1, .budget = 2};
         selector_mirror = (MnmSweepState){2, 0xc0000000u, 0, 0, 256, 0};
@@ -398,7 +407,7 @@ int main(int argc, char** argv) {
             MnmSelectorResult decision = reference;
             const u32 before = selector_wire->request;
             const u32 previous = draws;
-            const int sweep = selector_mode == SELECTOR_SWEEP;
+            const int sweep = selector_mode >= SELECTOR_SWEEP;
             if (sweep && step.event == SELECTOR_BEGIN) {
                 /* The trace packs the pre-reset World snapshot into unused
                  * BEGIN fields. Offer results rebuild the guest's mirror. */

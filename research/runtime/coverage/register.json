@@ -212938,13 +212938,18 @@
         "tools/owner-kind6-worker.cpp",
         "tools/owner_kind6_launch.py",
         "protocols/include/mnm/owner_kind6_v2.h",
-        "runtime/rts-controls/owner_kind6_continuation.h"
+        "runtime/rts-controls/owner_kind6_continuation.h",
+        "runtime/rts-controls/owner_kind6_reply.h",
+        "tools/owner_kind6_evaluation.hpp",
+        "protocols/include/mnm/owner_selector_v7.h",
+        "tools/owner-sweep-kind6-worker.cpp"
       ],
       "kind": "native_policy",
       "original": [],
       "remaining_gaps": [
         "Live ordinary sources use a 54-slot selector bank. The single-evaluator driver has no admitted live specimens in the observed Forest window.",
-        "PE32 owns preparation, container initialization, unsupported or terminal initial grants, path materialization, other evaluator states, selection and installation. Whole-sweep ownership, automatic admission and installation of the observed resumed ordinary proposal, broader stock performance and default eligibility remain open."
+        "PE32 owns preparation, container initialization, unsupported or terminal initial grants, path materialization, other evaluator states, selection and installation. Whole-sweep ownership, automatic admission and installation of the observed resumed ordinary proposal, broader stock performance and default eligibility remain open.",
+        "The separate selector experiment AI.host-owner-selector shares the snapshot evaluator. V7 completion and ranking have synthetic controls only. New live comparison of the shared implementation remains open."
       ],
       "scope": "Portable preparation and candidate continuation for a primary ordinary noncasting kind-6 evaluator (No-CD 0x431be0 and 0x431ce0), plus the single-evaluator direct-root 0x423590 composition returning typed install intent. Reuses count admission, logical group and probe state, supplied World/model values, budget and RNG. An opt-in adapter can propose a fresh complete ordinary candidate using its prepared live target and typed snapshots in the original 54-slot bank. The same opt-in adapter also advances a resumed regional search for the member and target already selected by the PE32 count-mode method. It commits logical frontier and predecessor state to PE32 at the path materialization boundary. The adapter accepts a bounded initial search grant that yields after PE32 initializes the frontier. The guarded continuation can subsequently produce a candidate in the original selector. The controlled Griffin admission demonstrates the exact saved native proposal through stock task installation, attack order and movement under the assigned serial.",
       "status": {
@@ -212961,7 +212966,8 @@
         "tools/owner-kind6-sweep-replay.cpp",
         "tools/replay-owner-kind6-sweep.py",
         "tools/profile-owner-kind6.py",
-        "tools/test-owner-kind6-continuation.py"
+        "tools/test-owner-kind6-continuation.py",
+        "tests/owner-selector-kind6.h"
       ],
       "title": "Kind-6 ordinary grouped planning with caller-supplied World inputs",
       "validation_dependencies": [
@@ -219834,7 +219840,8 @@
         "AI.host-owner-selector-sustain-navigation90-20261213",
         "AI.host-owner-selector-sustain-temple90-20261213",
         "AI.host-owner-selector-clock-20261213",
-        "AI.host-owner-selector-sweep-20261213"
+        "AI.host-owner-selector-sweep-20261213",
+        "AI.host-owner-selector-sweep-kind6-20261213"
       ],
       "id": "AI.host-owner-selector",
       "implementation": [
@@ -219859,16 +219866,24 @@
         "tools/prepare-menu-observer.py",
         "tools/run-menu-observer.py",
         "tools/owner_selector_diagnostics.py",
-        "tools/profile-owner-selector.py"
+        "tools/profile-owner-selector.py",
+        "runtime/rts-controls/owner_kind6_reply.h",
+        "tools/owner_kind6_evaluation.hpp",
+        "protocols/include/mnm/owner_selector_v7.h",
+        "tools/owner-sweep-kind6-worker.cpp",
+        "tools/owner_selector_worker.hpp",
+        "runtime/rts-controls/owner_kind6_guest.h",
+        "runtime/rts-controls/owner_kind6_inputs.h"
       ],
       "kind": "native_policy",
       "original": [],
       "remaining_gaps": [
         "PE32 retains all engine effects. Ranking and transitions in ranking mode have structural validation only. Valid but incorrect choices or draw requests require independent comparison to detect. No proof of installer delivery, full mission coverage or default activation. Nonfinite operands, timed budgets and unsupported callers remain outside the native domain.",
         "V5 has headless controls only. The preliminary V4 shadow deadline and older V3 failure lack worker stamps. Their causes, clock stability under Wine and sustained V5 reliability remain unresolved.",
-        "Sweep orchestration covers admitted count-selector slices only. The World services still run the callback loop, previous-task filter, saves and draw service. Whole 0x423590 proposal scheduling, installation, execution, live Wine validation and timing remain open."
+        "Sweep orchestration covers admitted count-selector slices only. The World services still run the callback loop, previous-task filter, saves and draw service. Whole 0x423590 proposal scheduling, installation, execution, live Wine validation and timing remain open.",
+        "V7 snapshot capture, commit and reachability in a live World, end-to-end save, timing and prevalence remain unverified. Partial probes and conditional replacement tests stay local. The paired trace contains selector steps, not kind-6 World snapshots."
       ],
-      "scope": "Opt-in checked ARM64 steps for the No-CD AI.owner-task-selection count selector at 0x4284e0 through AI.live-grouped-enemy-task-selection sites 0x423aba, 0x424390 and 0x4246a7. Begin, prepare, yield, resume, finish and rank finite offers after previous-task filtering. Exact-one gate, binary64 bias comparison, binary32 storage, weighted and maximum ranking with a supplied draw. Keep callbacks, strategic RNG mutation, previous-task power, installation and execution in PE32. Shadow compares only. Apply consumes matching decisions. Refused steps retain PE32 results, timeout or disagreement disables the channel. V2 batches exhaustion transitions for both budget classes at slice start. In transitions mode the native worker decides entry and exhaustion without a PE32 reference. The guest enforces valid action, slot, preparation and debit shape, checks every ranking and computes a local transition only on fallback. Stale batches disable the channel. V3 ranking mode delegates finite offers to the C++ worker. It requests a single strategic draw only if needed. Only a complete rank may publish. The guest guards shape and preserves callback timing and the draw on fallback. Earlier modes still check rankings. V4 preserves the guest stop reason, attempted event and phase, sequence, observed reply, deadline and draw state, counts later local decisions and measures reply latency by event. A per-offer refusal keeps the channel open. V5 retains the last 16 request sequences, guest poll times and worker receipt and publication bounds. The closed-channel profiler estimates the clock offset using completed exchanges. No timing estimate enters the decision path. V6 sweep mode owns the count selector continuation per player, guards resume against the guest mirror, ranks eligible offers, delegates only the requested draw and returns native yield and finish checkpoints after batched traversal.",
+      "scope": "Opt-in checked ARM64 steps for the No-CD AI.owner-task-selection count selector at 0x4284e0 through AI.live-grouped-enemy-task-selection sites 0x423aba, 0x424390 and 0x4246a7. Begin, prepare, yield, resume, finish and rank finite offers after previous-task filtering. Exact-one gate, binary64 bias comparison, binary32 storage, weighted and maximum ranking with a supplied draw. Keep callbacks, strategic RNG mutation, previous-task power, installation and execution in PE32. Shadow compares only. Apply consumes matching decisions. Refused steps retain PE32 results, timeout or disagreement disables the channel. V2 batches exhaustion transitions for both budget classes at slice start. In transitions mode the native worker decides entry and exhaustion without a PE32 reference. The guest enforces valid action, slot, preparation and debit shape, checks every ranking and computes a local transition only on fallback. Stale batches disable the channel. V3 ranking mode delegates finite offers to the C++ worker. It requests a single strategic draw only if needed. Only a complete rank may publish. The guest guards shape and preserves callback timing and the draw on fallback. Earlier modes still check rankings. V4 preserves the guest stop reason, attempted event and phase, sequence, observed reply, deadline and draw state, counts later local decisions and measures reply latency by event. A per-offer refusal keeps the channel open. V5 retains the last 16 request sequences, guest poll times and worker receipt and publication bounds. The closed-channel profiler estimates the clock offset using completed exchanges. No timing estimate enters the decision path. V6 sweep mode owns the count selector continuation per player, guards resume against the guest mirror, ranks eligible offers, delegates only the requested draw and returns native yield and finish checkpoints after batched traversal. V7 sweep6 combines AI.owner-kind6-snapshot-planning fresh primary ordinary Next (0x431ce0), finite ranking and the optional strategic draw (0x54e200) on a private RNG copy. Commit only a complete positive-budget proposal with an unconditional previous-task pass. Worker refusal leaves the original callback available.",
       "status": {
         "comparison": "none",
         "implementation": "scoped",
@@ -219886,7 +219901,8 @@
         "tests/hostile-grouped-selector-pe32-test.c",
         "tests/owner-selector-channel.c",
         "tools/replay-owner-selector.py",
-        "tests/test-owner-selector-profile.py"
+        "tests/test-owner-selector-profile.py",
+        "tests/owner-selector-kind6.h"
       ],
       "title": "Host enemy selector for count-budget sweeps",
       "validation_dependencies": [
@@ -219897,7 +219913,63 @@
         "tools/summon_worker_transport.hpp",
         "tools/primary_ai_launch.py",
         "tools/summon_worker_launch.py",
-        "tools/rts_controls_launch.py"
+        "tools/rts_controls_launch.py",
+        "protocols/include/mnm/owner_kind6_v1.h",
+        "protocols/include/mnm/owner_kind6_v2.h",
+        "reconstruction/combat/ai.hpp",
+        "reconstruction/combat/autonomy.hpp",
+        "reconstruction/combat/control.hpp",
+        "reconstruction/combat/melee.cpp",
+        "reconstruction/combat/melee.hpp",
+        "reconstruction/creature-ai/action_callbacks.hpp",
+        "reconstruction/creature-ai/actor_route_request.hpp",
+        "reconstruction/creature-ai/actor_routing.hpp",
+        "reconstruction/creature-ai/brain_inference.cpp",
+        "reconstruction/creature-ai/brain_inference.hpp",
+        "reconstruction/creature-ai/death_behavior.hpp",
+        "reconstruction/creature-ai/execution.hpp",
+        "reconstruction/creature-ai/full_motion_action.hpp",
+        "reconstruction/creature-ai/full_segment_setup.hpp",
+        "reconstruction/creature-ai/maintenance.hpp",
+        "reconstruction/creature-ai/movement_behavior.hpp",
+        "reconstruction/creature-ai/owner_group_features.cpp",
+        "reconstruction/creature-ai/owner_group_features.hpp",
+        "reconstruction/creature-ai/owner_group_task.hpp",
+        "reconstruction/creature-ai/owner_hostile_task.hpp",
+        "reconstruction/creature-ai/owner_kind6_planning.cpp",
+        "reconstruction/creature-ai/owner_kind6_planning.hpp",
+        "reconstruction/creature-ai/owner_knowledge.hpp",
+        "reconstruction/creature-ai/owner_memory_groups.cpp",
+        "reconstruction/creature-ai/owner_memory_groups.hpp",
+        "reconstruction/creature-ai/owner_planner.cpp",
+        "reconstruction/creature-ai/owner_planner.hpp",
+        "reconstruction/creature-ai/owner_planner_features.cpp",
+        "reconstruction/creature-ai/owner_planner_features.hpp",
+        "reconstruction/creature-ai/owner_task6_feature_inputs.cpp",
+        "reconstruction/creature-ai/owner_task6_feature_inputs.hpp",
+        "reconstruction/creature-ai/owner_task_lifecycle.cpp",
+        "reconstruction/creature-ai/owner_task_lifecycle.hpp",
+        "reconstruction/creature-ai/owner_task_probe.cpp",
+        "reconstruction/creature-ai/owner_task_probe.hpp",
+        "reconstruction/creature-ai/ownership_helpers.cpp",
+        "reconstruction/creature-ai/ownership_helpers.hpp",
+        "reconstruction/creature-ai/regional_danger.cpp",
+        "reconstruction/creature-ai/regional_danger.hpp",
+        "reconstruction/creature-ai/regional_navigation.cpp",
+        "reconstruction/creature-ai/regional_navigation.hpp",
+        "reconstruction/creature-ai/segment_completion.hpp",
+        "reconstruction/creature-ai/wizard_spell_control.cpp",
+        "reconstruction/creature-ai/wizard_spell_control.hpp",
+        "reconstruction/pathfinding/route_creature_acceptance.hpp",
+        "reconstruction/pathfinding/route_neighbors.cpp",
+        "reconstruction/pathfinding/route_neighbors.hpp",
+        "reconstruction/pathfinding/route_request.hpp",
+        "reconstruction/pathfinding/route_search.cpp",
+        "reconstruction/pathfinding/route_search.hpp",
+        "runtime/rts-controls/hostile_preparation.h",
+        "runtime/rts-controls/hostile_target_probes.h",
+        "tools/owner-kind6-worker.cpp",
+        "tools/owner_kind6_launch.py"
       ]
     },
     {
@@ -220903,8 +220975,8 @@
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-ae2c3bd0605d68e0185bed01ea00ec2c5f3cc3b997d8b39e4a8e7d13eeac0b64.json",
-    "sha256": "ae2c3bd0605d68e0185bed01ea00ec2c5f3cc3b997d8b39e4a8e7d13eeac0b64"
+    "path": "research/runtime/coverage/source-index-9a94599f18e38851fcc55681077788a9b208f258cee948bfa4930ecffc519eaf.json",
+    "sha256": "9a94599f18e38851fcc55681077788a9b208f258cee948bfa4930ecffc519eaf"
   },
   "dispatch_tables": [
     {
@@ -530001,6 +530073,493 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "AI.host-owner-selector-sweep-kind6-20261213",
+      "kind": "native_integration",
+      "scope": "Run every isolated direct and grouped count-selector transition through the production guest exchange and native C++ worker in shadow, checked apply, native transitions and native ranking modes with Linux file API peers and extended synthetic deadline. Compare transitions, finite ranks and draw consumption to independent i386 trace results. Check session shutdown, refusal, timeout and disagreement independently. No original World launch. Check V4 guest timing and first-stop diagnostics with injected clock, notification, reply, batch and draw failures. Exercise V6 and V7 continuation on the same stream. Separately compare synthetic V7 combined offers against the V2 evaluator and guest ranking, checking the candidate, budget, RNG, chooser, refusal and retry. Six modes replayed on 193756 i386 steps each. Synthetic combined controls compare four staged proposals including three draws and three refused attempts with retry. No live V7 claim.",
+      "record": "research/runtime/sweep-kind6-stream-20261213.json",
+      "sha256": "eddce0cf96d38a718dee5097a35cdd0d9277b779b4450a677d8bc46f716255b2",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/steps",
+          "equals": 193756
+        },
+        {
+          "pointer": "/shadow/matched",
+          "equals": 121120
+        },
+        {
+          "pointer": "/shadow/applied",
+          "equals": 0
+        },
+        {
+          "pointer": "/shadow/refused",
+          "equals": 72636
+        },
+        {
+          "pointer": "/shadow/failed",
+          "equals": 0
+        },
+        {
+          "pointer": "/shadow/mismatched",
+          "equals": 0
+        },
+        {
+          "pointer": "/shadow/requests",
+          "equals": 141744
+        },
+        {
+          "pointer": "/shadow/batched",
+          "equals": 52012
+        },
+        {
+          "pointer": "/shadow/offers",
+          "equals": 102381
+        },
+        {
+          "pointer": "/shadow/draw_requests",
+          "equals": 0
+        },
+        {
+          "pointer": "/shadow/native_rankings",
+          "equals": 0
+        },
+        {
+          "pointer": "/apply/matched",
+          "equals": 0
+        },
+        {
+          "pointer": "/apply/applied",
+          "equals": 121120
+        },
+        {
+          "pointer": "/apply/refused",
+          "equals": 72636
+        },
+        {
+          "pointer": "/apply/failed",
+          "equals": 0
+        },
+        {
+          "pointer": "/apply/mismatched",
+          "equals": 0
+        },
+        {
+          "pointer": "/apply/requests",
+          "equals": 141744
+        },
+        {
+          "pointer": "/apply/batched",
+          "equals": 52012
+        },
+        {
+          "pointer": "/apply/offers",
+          "equals": 102381
+        },
+        {
+          "pointer": "/apply/draw_requests",
+          "equals": 0
+        },
+        {
+          "pointer": "/apply/native_rankings",
+          "equals": 0
+        },
+        {
+          "pointer": "/transitions/matched",
+          "equals": 0
+        },
+        {
+          "pointer": "/transitions/applied",
+          "equals": 121120
+        },
+        {
+          "pointer": "/transitions/refused",
+          "equals": 72636
+        },
+        {
+          "pointer": "/transitions/failed",
+          "equals": 0
+        },
+        {
+          "pointer": "/transitions/mismatched",
+          "equals": 0
+        },
+        {
+          "pointer": "/transitions/requests",
+          "equals": 141744
+        },
+        {
+          "pointer": "/transitions/batched",
+          "equals": 52012
+        },
+        {
+          "pointer": "/transitions/offers",
+          "equals": 102381
+        },
+        {
+          "pointer": "/transitions/draw_requests",
+          "equals": 0
+        },
+        {
+          "pointer": "/transitions/native_rankings",
+          "equals": 0
+        },
+        {
+          "pointer": "/ranking/matched",
+          "equals": 0
+        },
+        {
+          "pointer": "/ranking/applied",
+          "equals": 121120
+        },
+        {
+          "pointer": "/ranking/refused",
+          "equals": 72636
+        },
+        {
+          "pointer": "/ranking/failed",
+          "equals": 0
+        },
+        {
+          "pointer": "/ranking/mismatched",
+          "equals": 0
+        },
+        {
+          "pointer": "/ranking/requests",
+          "equals": 155560
+        },
+        {
+          "pointer": "/ranking/batched",
+          "equals": 52012
+        },
+        {
+          "pointer": "/ranking/offers",
+          "equals": 102381
+        },
+        {
+          "pointer": "/ranking/draw_requests",
+          "equals": 13816
+        },
+        {
+          "pointer": "/ranking/native_rankings",
+          "equals": 29745
+        },
+        {
+          "pointer": "/shadow/diagnostics/timing/begin/samples",
+          "equals": 39363
+        },
+        {
+          "pointer": "/shadow/diagnostics/timing/exhausted/samples",
+          "equals": 0
+        },
+        {
+          "pointer": "/shadow/diagnostics/timing/offer/samples",
+          "equals": 102381
+        },
+        {
+          "pointer": "/shadow/diagnostics/timing/resolve/samples",
+          "equals": 0
+        },
+        {
+          "pointer": "/shadow/diagnostics/local_after_stop",
+          "equals": 0
+        },
+        {
+          "pointer": "/apply/diagnostics/timing/begin/samples",
+          "equals": 39363
+        },
+        {
+          "pointer": "/apply/diagnostics/timing/exhausted/samples",
+          "equals": 0
+        },
+        {
+          "pointer": "/apply/diagnostics/timing/offer/samples",
+          "equals": 102381
+        },
+        {
+          "pointer": "/apply/diagnostics/timing/resolve/samples",
+          "equals": 0
+        },
+        {
+          "pointer": "/apply/diagnostics/local_after_stop",
+          "equals": 0
+        },
+        {
+          "pointer": "/transitions/diagnostics/timing/begin/samples",
+          "equals": 39363
+        },
+        {
+          "pointer": "/transitions/diagnostics/timing/exhausted/samples",
+          "equals": 0
+        },
+        {
+          "pointer": "/transitions/diagnostics/timing/offer/samples",
+          "equals": 102381
+        },
+        {
+          "pointer": "/transitions/diagnostics/timing/resolve/samples",
+          "equals": 0
+        },
+        {
+          "pointer": "/transitions/diagnostics/local_after_stop",
+          "equals": 0
+        },
+        {
+          "pointer": "/ranking/diagnostics/timing/begin/samples",
+          "equals": 39363
+        },
+        {
+          "pointer": "/ranking/diagnostics/timing/exhausted/samples",
+          "equals": 0
+        },
+        {
+          "pointer": "/ranking/diagnostics/timing/offer/samples",
+          "equals": 102381
+        },
+        {
+          "pointer": "/ranking/diagnostics/timing/resolve/samples",
+          "equals": 13816
+        },
+        {
+          "pointer": "/ranking/diagnostics/local_after_stop",
+          "equals": 0
+        },
+        {
+          "pointer": "/shadow/diagnostics/history/anchors",
+          "equals": 16
+        },
+        {
+          "pointer": "/apply/diagnostics/history/anchors",
+          "equals": 16
+        },
+        {
+          "pointer": "/transitions/diagnostics/history/anchors",
+          "equals": 16
+        },
+        {
+          "pointer": "/ranking/diagnostics/history/anchors",
+          "equals": 16
+        },
+        {
+          "pointer": "/delay_controls/poll/outcome",
+          "equals": "published_before_deadline"
+        },
+        {
+          "pointer": "/delay_controls/poll/stop/reason",
+          "equals": "deadline"
+        },
+        {
+          "pointer": "/delay_controls/poll/stop/sequence",
+          "equals": 25
+        },
+        {
+          "pointer": "/delay_controls/poll/stop/reply_at_stop",
+          "equals": 25
+        },
+        {
+          "pointer": "/delay_controls/worker/outcome",
+          "equals": "published_after_deadline"
+        },
+        {
+          "pointer": "/delay_controls/worker/stop/reason",
+          "equals": "deadline"
+        },
+        {
+          "pointer": "/delay_controls/worker/stop/sequence",
+          "equals": 25
+        },
+        {
+          "pointer": "/delay_controls/worker/stop/reply_at_stop",
+          "equals": 24
+        },
+        {
+          "pointer": "/sweep/matched",
+          "equals": 0
+        },
+        {
+          "pointer": "/sweep/applied",
+          "equals": 121120
+        },
+        {
+          "pointer": "/sweep/refused",
+          "equals": 72636
+        },
+        {
+          "pointer": "/sweep/failed",
+          "equals": 0
+        },
+        {
+          "pointer": "/sweep/mismatched",
+          "equals": 0
+        },
+        {
+          "pointer": "/sweep/requests",
+          "equals": 193388
+        },
+        {
+          "pointer": "/sweep/batched",
+          "equals": 14184
+        },
+        {
+          "pointer": "/sweep/offers",
+          "equals": 102381
+        },
+        {
+          "pointer": "/sweep/draw_requests",
+          "equals": 13816
+        },
+        {
+          "pointer": "/sweep/native_rankings",
+          "equals": 29745
+        },
+        {
+          "pointer": "/sweep/diagnostics/timing/begin/samples",
+          "equals": 39363
+        },
+        {
+          "pointer": "/sweep/diagnostics/timing/exhausted/samples",
+          "equals": 37828
+        },
+        {
+          "pointer": "/sweep/diagnostics/timing/offer/samples",
+          "equals": 102381
+        },
+        {
+          "pointer": "/sweep/diagnostics/timing/resolve/samples",
+          "equals": 13816
+        },
+        {
+          "pointer": "/sweep/diagnostics/local_after_stop",
+          "equals": 0
+        },
+        {
+          "pointer": "/sweep/diagnostics/history/anchors",
+          "equals": 16
+        },
+        {
+          "pointer": "/sweep/diagnostics/sweeps/started",
+          "equals": 5695
+        },
+        {
+          "pointer": "/sweep/diagnostics/sweeps/resumed",
+          "equals": 33668
+        },
+        {
+          "pointer": "/sweep/diagnostics/sweeps/imported",
+          "equals": 0
+        },
+        {
+          "pointer": "/sweep/diagnostics/sweeps/yielded",
+          "equals": 33668
+        },
+        {
+          "pointer": "/sweep/diagnostics/sweeps/finished",
+          "equals": 5695
+        },
+        {
+          "pointer": "/sweep6/matched",
+          "equals": 0
+        },
+        {
+          "pointer": "/sweep6/applied",
+          "equals": 121120
+        },
+        {
+          "pointer": "/sweep6/refused",
+          "equals": 72636
+        },
+        {
+          "pointer": "/sweep6/failed",
+          "equals": 0
+        },
+        {
+          "pointer": "/sweep6/mismatched",
+          "equals": 0
+        },
+        {
+          "pointer": "/sweep6/requests",
+          "equals": 193388
+        },
+        {
+          "pointer": "/sweep6/batched",
+          "equals": 14184
+        },
+        {
+          "pointer": "/sweep6/offers",
+          "equals": 102381
+        },
+        {
+          "pointer": "/sweep6/draw_requests",
+          "equals": 13816
+        },
+        {
+          "pointer": "/sweep6/native_rankings",
+          "equals": 29745
+        },
+        {
+          "pointer": "/sweep6/diagnostics/timing/begin/samples",
+          "equals": 39363
+        },
+        {
+          "pointer": "/sweep6/diagnostics/timing/exhausted/samples",
+          "equals": 37828
+        },
+        {
+          "pointer": "/sweep6/diagnostics/timing/offer/samples",
+          "equals": 102381
+        },
+        {
+          "pointer": "/sweep6/diagnostics/timing/resolve/samples",
+          "equals": 13816
+        },
+        {
+          "pointer": "/sweep6/diagnostics/local_after_stop",
+          "equals": 0
+        },
+        {
+          "pointer": "/sweep6/diagnostics/history/anchors",
+          "equals": 16
+        },
+        {
+          "pointer": "/sweep6/diagnostics/sweeps/started",
+          "equals": 5695
+        },
+        {
+          "pointer": "/sweep6/diagnostics/sweeps/resumed",
+          "equals": 33668
+        },
+        {
+          "pointer": "/sweep6/diagnostics/sweeps/imported",
+          "equals": 0
+        },
+        {
+          "pointer": "/sweep6/diagnostics/sweeps/yielded",
+          "equals": 33668
+        },
+        {
+          "pointer": "/sweep6/diagnostics/sweeps/finished",
+          "equals": 5695
+        },
+        {
+          "pointer": "/kind6_control/completed",
+          "equals": 4
+        },
+        {
+          "pointer": "/kind6_control/declined",
+          "equals": 3
+        },
+        {
+          "pointer": "/kind6_control/draws",
+          "equals": 3
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -565441,7 +566000,7 @@
     },
     {
       "id": "ai.host-owner-selector-stream",
-      "scope": "Run every isolated direct and grouped count-selector transition through the production guest exchange and native C++ worker in shadow, checked apply, native transitions and native ranking modes with Linux file API peers and extended synthetic deadline. Compare transitions, finite ranks and draw consumption to independent i386 trace results. Check session shutdown, refusal, timeout and disagreement independently. No original World launch. Check V4 guest timing and first-stop diagnostics with injected clock, notification, reply, batch and draw failures.",
+      "scope": "Run every isolated direct and grouped count-selector transition through the production guest exchange and native C++ worker in shadow, checked apply, native transitions and native ranking modes with Linux file API peers and extended synthetic deadline. Compare transitions, finite ranks and draw consumption to independent i386 trace results. Check session shutdown, refusal, timeout and disagreement independently. No original World launch. Check V4 guest timing and first-stop diagnostics with injected clock, notification, reply, batch and draw failures. Exercise V6 and V7 continuation on the same stream. Separately compare synthetic V7 combined offers against the V2 evaluator and guest ranking, checking the candidate, budget, RNG, chooser, refusal and retry.",
       "level": "headless",
       "behaviors": [
         "AI.host-owner-selector"
@@ -565450,7 +566009,8 @@
         "tests/owner-selector-channel.c",
         "tests/test-owner-selector.py",
         "tools/replay-owner-selector.py",
-        "tests/test-owner-selector-profile.py"
+        "tests/test-owner-selector-profile.py",
+        "tests/owner-selector-kind6.h"
       ],
       "evidence": [
         "AI.host-owner-selector-20261212",
@@ -565459,7 +566019,8 @@
         "AI.host-owner-selector-rank-stream-20261213",
         "AI.host-owner-selector-diagnostics-20261213",
         "AI.host-owner-selector-clock-20261213",
-        "AI.host-owner-selector-sweep-20261213"
+        "AI.host-owner-selector-sweep-20261213",
+        "AI.host-owner-selector-sweep-kind6-20261213"
       ]
     },
     {
@@ -565770,7 +566331,7 @@
   "schema": 1,
   "scope": "Initial movement checklist; deliberately incomplete whole-game inventory. Original comparisons are historical scoped evidence; freshness is audited independently.",
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-4f8b91c76e7d37e5b86f623751ff7ed2d45bdc7b0f1b9f33c60c18e0b4dce458.json",
-    "sha256": "4f8b91c76e7d37e5b86f623751ff7ed2d45bdc7b0f1b9f33c60c18e0b4dce458"
+    "path": "research/runtime/coverage/evidence-dependencies-ecc94474eee9ec65c30a1c9fa649de0be221083bc4b325d5091660493ac2271c.json",
+    "sha256": "ecc94474eee9ec65c30a1c9fa649de0be221083bc4b325d5091660493ac2271c"
   }
 }
