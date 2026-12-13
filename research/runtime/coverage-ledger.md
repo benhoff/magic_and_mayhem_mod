@@ -42540,3 +42540,51 @@ and a pool without eligible expiry effects bound the result. Other map
 writers, natural scenario reachability, scene consumption and live cutover
 remain open. Historical archive verification failed during applicability
 planning. No inventory or replacement promotion.
+
+
+## 2026-12-13 • Tactical Plains battle through viewer input
+
+The [tactical player](../../apps/scene-session/README.md#automated-checks)
+links the installed seed-17 Commander battle to `GP.commander`, `GP.mana`,
+`GP.veterancy` and `NR.native-plains-wizard-battle`. This is a new integration
+scenario for the existing native policies. The driver reads committed state
+for decisions and assertions. It acts through the viewer, using XTest on the
+private Apple M1 display. The launcher disables portal backends in its disposable
+configuration and updates only the private session bus.
+
+At tick 175, both attackers still targeted the enemy wizard and the mana
+holder had 57 XP. The save matched the previous veterancy branch. The player
+paused casting to expose the turnover path. The holder died at 699 and left
+the selection. With the enemy on the site at 760, the wizard spent 51 of 145
+mana on the next generation of slot 6. **Select all** included the new
+recruit with zero XP. All three living allies received the attack order.
+Magic Sphere finished the fight at tick 776. The cold replay matched the
+World bytes and battlefield pixels at 175, 699, 760 and 776.
+
+The normal native CLI also advanced that save 524 ticks to identical loss
+bytes. A further 61 ticks reproduced the takeover state before summoning.
+The [history review](native-tactics-history-20261213.json) accounts for
+the previous commit's journal and three receipt exports across 25 exact
+transitions. It supplies no execution credit. The tests leave original
+comparison, live replacement, unit stats and spell costs unchanged.
+
+The [tactical run](native-tactics-20261213.json) also tested an independent
+defensive opening. The summoned Crocodile guarded the wizard. At 50, the
+first member of the line had reached (3, 2) and targeted the opposing wizard
+from its queued order. Normal Play reached defeat at 3140 with both clock
+controls disabled. The test budget is 3500 ticks for this seed and opening.
+
+The [combined rerun](native-tactics-combined-20261213.json) used the
+SceneSession implementation and header from c9e6fe484. These were the
+only two changes across 581 recorded source inputs. All 40 asset hashes
+matched. A new private smoke check and both tactical openings passed.
+All 21 tactical checkpoints and images matched the feature run. On the
+feature branch the full suite had retained all 69 earlier files unchanged
+after a clean rerun following a host memory interruption. The combined
+native CLI independently matched the viewer at loss and defeat.
+
+The [merge review](native-tactics-combined-metadata-20261213.json)
+records the three accounting conflicts. The duplicate receipt rule
+was unused. The [history review](native-tactics-combined-history-20261213.json)
+covered 126 transitions and accounted for seven journal and receipt gaps
+across the two tips. Neither review adds original-game comparison coverage.

@@ -9000,7 +9000,9 @@
         "research/runtime/coverage-ledger.md"
       ],
       "evidence": [
-        "SCENE.plains-commander-20261213"
+        "SCENE.plains-commander-20261213",
+        "SCENE.plains-tactics-20261213",
+        "SCENE.plains-tactics-combined-20261213"
       ],
       "id": "GP.commander",
       "implementation": [
@@ -9098,7 +9100,9 @@
       "evidence": [
         "SCENE.plains-veterancy-20261213",
         "SCENE.plains-veterancy-joined-20261213",
-        "SCENE.plains-commander-20261213"
+        "SCENE.plains-commander-20261213",
+        "SCENE.plains-tactics-20261213",
+        "SCENE.plains-tactics-combined-20261213"
       ],
       "id": "GP.veterancy",
       "implementation": [
@@ -9189,7 +9193,9 @@
       "evidence": [
         "SCENE.plains-mana-battle-20261213",
         "SCENE.plains-veterancy-20261213",
-        "SCENE.plains-commander-20261213"
+        "SCENE.plains-commander-20261213",
+        "SCENE.plains-tactics-20261213",
+        "SCENE.plains-tactics-combined-20261213"
       ],
       "id": "GP.mana",
       "implementation": [
@@ -220199,7 +220205,9 @@
         "SCENE.installed-plains-wizard-battle-forest-20261212",
         "SCENE.plains-mana-battle-20261213",
         "SCENE.plains-veterancy-20261213",
-        "SCENE.plains-commander-20261213"
+        "SCENE.plains-commander-20261213",
+        "SCENE.plains-tactics-20261213",
+        "SCENE.plains-tactics-combined-20261213"
       ],
       "id": "NR.native-plains-wizard-battle",
       "implementation": [
@@ -220824,8 +220832,8 @@
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-ca47d39edacb2b512d0cbf9e491bb256ec74874965d942a9bea584f7c74f705b.json",
-    "sha256": "ca47d39edacb2b512d0cbf9e491bb256ec74874965d942a9bea584f7c74f705b"
+    "path": "research/runtime/coverage/source-index-b8b8f80f2397c9ab093be9f962460bbc611c1695a2eff60310d49b482a884da7.json",
+    "sha256": "b8b8f80f2397c9ab093be9f962460bbc611c1695a2eff60310d49b482a884da7"
   },
   "dispatch_tables": [
     {
@@ -528773,6 +528781,108 @@
           "equals": 0
         }
       ]
+    },
+    {
+      "id": "SCENE.plains-tactics-20261213",
+      "kind": "native_integration",
+      "scope": "Installed 32x32 Celtic Plains seed 17. Private Apple M1 viewer input exercises creature groups, wizard casting, mana control, experience, loss and replacement, battle outcomes and deterministic continuation from an in-combat save.",
+      "record": "research/runtime/native-tactics-20261213.json",
+      "sha256": "121a43aedba7038628ff246caa5688df26bd88ace34823ceb79c0615f68e4772",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/baseline/unchanged_files",
+          "equals": 69
+        },
+        {
+          "pointer": "/tactics/save",
+          "equals": 175
+        },
+        {
+          "pointer": "/tactics/cold_exact",
+          "equals": true
+        },
+        {
+          "pointer": "/tactics/recruit",
+          "equals": 760
+        },
+        {
+          "pointer": "/tactics/victory",
+          "equals": 776
+        },
+        {
+          "pointer": "/tactics/defeat",
+          "equals": 3140
+        },
+        {
+          "pointer": "/controls/queue/success",
+          "equals": true
+        },
+        {
+          "pointer": "/controls/command/success",
+          "equals": true
+        },
+        {
+          "pointer": "/controls/sources/success",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "SCENE.plains-tactics-combined-20261213",
+      "kind": "native_integration",
+      "scope": "Installed 32x32 Celtic Plains seed 17. Private Apple M1 viewer input exercises creature groups, wizard casting, mana control, experience, loss and replacement, battle outcomes and deterministic continuation from an in-combat save.",
+      "record": "research/runtime/native-tactics-combined-20261213.json",
+      "sha256": "b77b26161166a608667b5b0e65ef05c196c9258835fb3246c0b514c86c52d656",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/baseline/unchanged_files",
+          "equals": 21
+        },
+        {
+          "pointer": "/tactics/save",
+          "equals": 175
+        },
+        {
+          "pointer": "/tactics/cold_exact",
+          "equals": true
+        },
+        {
+          "pointer": "/tactics/recruit",
+          "equals": 760
+        },
+        {
+          "pointer": "/tactics/victory",
+          "equals": 776
+        },
+        {
+          "pointer": "/tactics/defeat",
+          "equals": 3140
+        },
+        {
+          "pointer": "/controls/queue/success",
+          "equals": true
+        },
+        {
+          "pointer": "/controls/command/success",
+          "equals": true
+        },
+        {
+          "pointer": "/controls/sources/success",
+          "equals": true
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -564492,12 +564602,31 @@
       "tests": [
         "tests/live-scene-world-test.cpp"
       ]
+    },
+    {
+      "id": "SCENE.plains-tactics-seed17",
+      "scope": "Installed 32x32 Celtic Plains seed 17. Private Apple M1 viewer input exercises creature groups, wizard casting, mana control, experience, loss and replacement, battle outcomes and deterministic continuation from an in-combat save.",
+      "level": "headless",
+      "behaviors": [
+        "GP.commander",
+        "GP.mana",
+        "GP.veterancy",
+        "NR.native-plains-wizard-battle"
+      ],
+      "tests": [
+        "tests/battle-player.cpp",
+        "tests/test-native-battle.sh"
+      ],
+      "evidence": [
+        "SCENE.plains-tactics-20261213",
+        "SCENE.plains-tactics-combined-20261213"
+      ]
     }
   ],
   "schema": 1,
   "scope": "Initial movement checklist; deliberately incomplete whole-game inventory. Original comparisons are historical scoped evidence; freshness is audited independently.",
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-2cec9ae562a8d57447aa9337be288ca3070df2a525c7f067b1476e5c282573da.json",
-    "sha256": "2cec9ae562a8d57447aa9337be288ca3070df2a525c7f067b1476e5c282573da"
+    "path": "research/runtime/coverage/evidence-dependencies-c6c28a5d7df994eb42c45fcb1f168427facfd1c7aa2417dd02453aaf0631566f.json",
+    "sha256": "c6c28a5d7df994eb42c45fcb1f168427facfd1c7aa2417dd02453aaf0631566f"
   }
 }
