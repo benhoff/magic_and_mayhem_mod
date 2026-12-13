@@ -15,6 +15,7 @@ import subprocess
 import tempfile
 from functools import lru_cache
 
+import evidence_manifest as manifests
 from coverage_evidence import Reader, decode_bytes, identity, shared_cache, write_report
 from coverage_gate import (
     REGISTER,
@@ -107,6 +108,7 @@ class View:
         )
         self.cache = {}
         self.working_stamps = {}
+        self.directories = {}
         self.reader = Reader(self.root)
 
     def close(self):
@@ -115,8 +117,26 @@ class View:
         self.batch.wait()
         self.reader.close()
 
+    def virtual(self, name):
+        directory, _, filename = name.rpartition('/')
+        index = directory + '/' + manifests.NAME
+        if not filename.endswith('.bin') or not manifests.is_manifest(index) or index not in self.entries:
+            return None
+        if index not in self.directories:
+            self.directories[index] = manifests.decode(self.raw(index))
+        elif not self.revision and not self.staged:
+            if manifests.stamp(self.working_path(index)) != self.working_stamps[index]:
+                raise ValueError('Input changed during coverage snapshot: ' + index)
+        return self.directories[index].get(filename)
+
     def raw(self, name):
         name = canonical_path(name)
+        if name.endswith('.bin'):
+            data = self.virtual(name)
+            if data is not None:
+                if name in self.entries:
+                    raise ValueError('Physical file shadows evidence manifest: ' + name)
+                return data
         if not safe(name) or name not in self.entries:
             raise ValueError("Missing scoped input: " + name)
         if not self.revision and not self.staged:
@@ -314,6 +334,7 @@ def affected(before, after, oldreg, newreg, olddeps, newdeps):
         changed.update(set(before.entries) ^ set(after.entries))
     if any(Path(n).parts[0] == "original" for n in changed):
         raise ValueError("Immutable original inputs changed")
+    changed -= manifests.check_transition(before, after, changed)
     selected = set()
     evs = set()
     # An existing Markdown document is still fingerprinted in every linked
@@ -570,13 +591,14 @@ def scoped_snapshot(view, reg, deps, changed, bids, eids, wide=False, trusted_ar
     if INDEX in reg:
         names.add(reg[INDEX]["path"])
     names = {canonical_path(n) for n in names}
-    missing = names - view.entries.keys()
+    missing = {n for n in names - view.entries.keys() if view.virtual(n) is None}
     if missing:
         raise ValueError("Missing scoped input: " + min(missing))
 
     def snapshot_file(name):
         name = canonical_path(name)
-        if name not in names or (not view.revision and not view.staged and not view.working_path(name).is_file()):
+        if name not in names or (not view.revision and not view.staged and not view.working_path(name).is_file()
+                                and view.virtual(name) is None):
             raise ValueError("Missing scoped input: " + name)
         return name
 

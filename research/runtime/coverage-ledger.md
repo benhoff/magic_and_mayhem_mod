@@ -42653,3 +42653,15 @@ replays passed. Supplied route and landing services, held action and explicit
 completion limit the result. Natural interruption, consumption, pacing and
 live cutover remain open. Historical applicability lookup failed archive
 verification. No historical or replacement promotion.
+
+### 2026-12-13 Git storage and binary pointer representation
+
+TOOL.proportionate-merges groups skipped, unlinked runtime binary pointers
+by directory. The working and staged checks reconstruct each original Git
+blob from its path, SHA-256 and size. Committed-history review repeats the
+comparison. Physical reports and logical entries both resolve through the
+same SQLite verification. TOOL.finite-evidence-retention lists integrated
+checkout candidates and initial holds for owner review. No report is retired,
+revalidated or published by these controls. Direct filesystem enumeration
+sees only physical files. The manifest controls and synthetic SQLite replay
+tests grant no engine validation or status promotion.

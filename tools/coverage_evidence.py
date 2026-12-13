@@ -23,6 +23,8 @@ import tempfile
 import urllib.request
 import zlib
 
+import evidence_manifest as manifests
+
 MAGIC = b'magic-and-mayhem-evidence-v1 '
 CONFIG = '.evidence-store.json'
 COMMIT_MAP = '.evidence-commits.json'
@@ -516,8 +518,10 @@ class Reader:
     def _stamp(self, target):
         if self._read_snapshot is not None:
             return None  # The provider supplies one fixed view for this reader.
-        s = target.stat()
-        return (s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns, s.st_ctime_ns)
+        index = manifests.location(target)
+        if index is not None and not target.exists():
+            return ('manifest', manifests.stamp(index))
+        return manifests.stamp(target)
 
     def _observed(self, target):
         if not self._memoize:
@@ -563,7 +567,7 @@ class Reader:
         if known is not None and target in self._bodies:
             self._bodies.move_to_end(target)
             return self._bodies[target]
-        data = self._read_snapshot(relative) if self._read_snapshot is not None else target.read_bytes()
+        data = self._read_snapshot(relative) if self._read_snapshot is not None else manifests.raw(target)
         if len(data) > 160 or not data.startswith(MAGIC):
             if self._memoize:
                 self._remember(target, stamp, hashlib.sha256(data).hexdigest(), data)
@@ -597,8 +601,7 @@ class Reader:
             body = self._read_snapshot(relative)
             head = body[:161]
         else:
-            with target.open('rb') as stream:
-                head = stream.read(161)
+            head = manifests.raw(target, head=True)
         if len(head) > 160 or not head.startswith(MAGIC):
             if body is not None or (self._memoize and target.stat().st_size <= self._cache_limit):
                 if body is None:
@@ -639,8 +642,7 @@ class Reader:
             stamp, known = self._observed(target)
             if known is not None:
                 continue
-            with target.open('rb') as stream:
-                head = stream.read(161)
+            head = manifests.raw(target, head=True)
             if len(head) > 160 or not head.startswith(MAGIC):
                 continue  # Ordinary source/document hashing keeps its normal path.
             ident = identity(head)
@@ -702,7 +704,7 @@ def read_bytes(path, *, root=None):
     if current is not None and path.resolve().is_relative_to(current.root) and (
             root is None or Path(root).resolve() == current.root):
         return current.read_bytes(path.absolute())
-    data = path.read_bytes()
+    data = manifests.raw(path)
     if len(data) > 160 or not data.startswith(MAGIC):
         return data
     with Reader(_reader_root(path, root)) as reader:
@@ -729,8 +731,7 @@ def evidence_digest(path, *, root=None):
     if current is not None and path.resolve().is_relative_to(current.root) and (
             root is None or Path(root).resolve() == current.root):
         return current.digest(path.absolute())
-    with path.open('rb') as stream:
-        head = stream.read(161)
+    head = manifests.raw(path, head=True)
     if len(head) > 160 or not head.startswith(MAGIC):
         return digest_file(path)
     with Reader(_reader_root(path, root)) as reader:
@@ -750,7 +751,7 @@ def write_report(root, path, data):
     if (target.is_symlink() or target.absolute().is_relative_to(root/'original')
             or target.resolve().is_relative_to((root/'original').resolve())):
         raise ValueError('Unsafe report output: '+str(path))
-    if target.exists():
+    if target.exists() or manifests.lookup(target) is not None:
         if read_bytes(target, root=root if target.resolve().is_relative_to(root) else None) != data:
             raise ValueError('Refusing to overwrite immutable report: '+str(path))
         return hashlib.sha256(data).hexdigest()
@@ -928,6 +929,10 @@ def verify_push(root, updates):
                                            '--not', '--remotes=origin']).splitlines()
         for row in objects:
             parts = row.split(b' ', 1)
+            if len(parts) == 2 and manifests.is_manifest(parts[1].decode('utf-8')):
+                data = subprocess.check_output(['git', '-C', str(root), 'cat-file', 'blob', parts[0]])
+                checked += len(manifests.decode(data))
+                continue
             if len(parts) != 2 or not artifact(parts[1].decode('utf-8')) or parts[0] in seen:
                 continue
             seen.add(parts[0])

@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import subprocess
 
+import evidence_manifest as manifests
 from coverage_bookkeeping import Workspace, atomic_replace, encoded
 from coverage_evidence import Reader, MAGIC, artifact, identity, read_bytes, write_report
 from coverage_reviews import frozen_reviews, load_journal, receipt_path, sha256, store_receipts
@@ -258,9 +259,34 @@ def review_history(root, base, tips, *, record=False, reason='', database=None, 
             for commit in commits:
                 parent = git(root, 'rev-parse', commit+'^1').decode().strip()
                 raw = git(root, 'diff-tree', '--no-commit-id', '--raw', '--no-abbrev', '--no-renames', '-r', '-z', parent, commit).split(b'\0')
+                # A manifest receipt covers the exact old Git pointer blobs
+                # it reconstructs. Verify each pair before grouping its rows.
+                indexes = [i for i in range(0, len(raw)-1, 2)
+                           if manifests.is_manifest(raw[i+1].decode())]
+                grouped = set()
+                if indexes:
+                    removed = {}
+                    for i in range(0, len(raw)-1, 2):
+                        fields = raw[i].split()
+                        if fields[4] == b'D' and raw[i+1].endswith(b'.bin'):
+                            directory, _, filename = raw[i+1].decode().rpartition('/')
+                            removed.setdefault(directory, {})[filename] = (fields[0][1:], fields[2])
+                    for i in indexes:
+                        name = raw[i+1].decode()
+                        directory = name.rpartition('/')[0]
+                        fields = raw[i].split()
+                        old = None if fields[4] == b'A' else git(root, 'cat-file', 'blob', fields[2])
+                        if fields[1] != b'100644':
+                            raise ValueError('Missing or invalid historical evidence manifest')
+                        new = git(root, 'cat-file', 'blob', fields[3])
+                        moved = manifests.exact_moves(old, new, removed.get(directory, {}))
+                        grouped.update(directory + '/' + n for n in moved)
                 missing = []; count = 0
                 for n in range(0, len(raw)-1, 2):
                     fields = raw[n].split();name = raw[n+1].decode()
+                    if name in grouped:
+                        count += 1
+                        continue
                     if name.startswith('original/'):
                         raise ValueError('Original-file transition requires separate review')
                     before, after = (file_hash(o.decode(), name) for o in fields[2:4]);count += 1
@@ -281,7 +307,7 @@ def review_history(root, base, tips, *, record=False, reason='', database=None, 
                     review['id'] = 'retrospective-integration-' + sha256(encoded(review))
                     reviews.append(review)
                     receipts.update((f['path'],f['before_sha256'],f['after_sha256']) for f in missing)
-                rows.append(dict(commit=commit,parent=parent,transitions=count,missing_files=missing))
+                rows.append(dict(commit=commit,parent=parent,transitions=count,manifest_moves=len(grouped),missing_files=missing))
     finally:
         process.stdin.close();process.stdout.close();process.wait()
     result = dict(schema=1,kind='integration_committed_history_review',dry_run=not record,
