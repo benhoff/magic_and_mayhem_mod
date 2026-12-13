@@ -387,9 +387,10 @@ SceneFramePlan LiveSceneWorldPlayer::prepare(const LiveSceneWorldInput& input) {
         if (entry.display==LiveSceneDisplay::frame) {
             auto layer=bind(entry);
             const bool projectile=(entry.type==4 && entry.owner==0) || entry.type==5;
+            const bool packed=entry.type==2 || entry.type==8 || entry.type==13;
             entity.projectEffectFromCell=entry.identity.family==game::Family::missileEffect &&
                 ((entry.type==19 && layer.kind==4) || (projectile && layer.kind==31) ||
-                 (entry.type==8 && layer.kind==2));
+                 (packed && layer.kind==2));
             entity.layers.push_back(std::move(layer));
         }
         source.entities.push_back(std::move(entity));

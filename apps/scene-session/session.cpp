@@ -928,7 +928,7 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
           {depth.x, depth.y, depth.z,
            narrow(std::int64_t(layer.priority) + visitPriority)}, camera.view);
       SceneFrameEntry entry{draw, key, layer.kind, shade, entity.identity, {}};
-      if (entity.projectEffectFromCell && entity.type == 8 && layer.kind == 2) {
+      if (entity.projectEffectFromCell && layer.kind == 2) {
         // The Forest profile selects the four-frame branch of 0x57e8e0.
         // It walks by encoded size, with a separate origin for each pass.
         const auto &sprite = std::get<assets::Sprite>(resource.image);

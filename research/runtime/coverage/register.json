@@ -220718,7 +220718,8 @@
         "research/runtime/native-world-cell-producer-20261020.md"
       ],
       "evidence": [
-        "LSW.forest-opening-20261213"
+        "LSW.forest-opening-20261213",
+        "LSW.forest-packed-fireball-20261213"
       ],
       "id": "NR.forest-packed-effect",
       "implementation": [
@@ -220733,15 +220734,14 @@
       "kind": "native_policy",
       "original": [],
       "remaining_gaps": [
-        "The profile selects the four-frame blend branch of No-CD 0x57e8e0 under RS.world-special-helpers. The snapshot does not publish the global at 0x6de6e1 or the printer. Other branches, assets and views are outside this replay.",
-        "View-zero placement follows the No-CD 0x4f8960 cell producer. The original World 8 raster stream does not prove its queue depth. Tests cover the synthetic depth and wrap cases.",
-        "World 8 retains 1,560 different pixels. Missing creature displacement passes and underwater palette differences remain open. No fresh live execution, Save or Load success, speed measurement or replacement."
+        "The Forest profile selects the four-frame blend branch of No-CD 0x57e8e0 under RS.world-special-helpers and assigns kind 2 for types 2, 8 and 13 (with lit=false for types 2 and 13 matching effects.cfg). The snapshot does not publish the global blend flag at 0x6de6e1 or per-instance effect printer at +0x21e.",
+        "Applies to the Forest quick-battle profile with active pixel comparison and compatibility fallback. Other profiles, non-Fireball type-2 spells with differing printers, cross-session save persistence and full replacement remain open."
       ],
-      "scope": "Build the Forest view-zero type-8 kind-2 effect as a single cell queue row with four consecutive indexed sprite passes. Test cell and boundary depth and compare the four raster descriptors against World 8 on Apple M1.",
+      "scope": "Build the Forest view-zero type-8 (lit, cell-centre depth), type-2 and type-13 (unlit, fine-position depth) kind-2 packed effects as single cell queue rows with four consecutive indexed sprite passes (0x57e8e0). Verify offline Worlds 26-31 (ticks 19-24) and live Forest Save/Load/Resume/Quit on Apple M1.",
       "status": {
         "comparison": "none",
         "implementation": "scoped",
-        "integration": "headless",
+        "integration": "live_observation",
         "replacement": "none",
         "understanding": "scoped"
       },
@@ -220780,7 +220780,8 @@
         "apps/scene-session/README.md"
       ],
       "evidence": [
-        "LSW.forest-distortion-20261213"
+        "LSW.forest-distortion-20261213",
+        "LSW.forest-packed-fireball-20261213"
       ],
       "id": "NR.forest-creature-distortion",
       "implementation": [
@@ -220858,7 +220859,8 @@
         "apps/scene-session/README.md"
       ],
       "evidence": [
-        "LSW.forest-corner-20261213"
+        "LSW.forest-corner-20261213",
+        "LSW.forest-packed-fireball-20261213"
       ],
       "id": "NR.forest-terrain-tint",
       "implementation": [
@@ -220943,7 +220945,8 @@
         "apps/qt-shell/README.md"
       ],
       "evidence": [
-        "HOST.forest-load-20261213"
+        "HOST.forest-load-20261213",
+        "LSW.forest-packed-fireball-20261213"
       ],
       "id": "HOST.forest-storage-world-import",
       "implementation": [
@@ -221072,8 +221075,8 @@
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-376d3e27d18baabdbd2813ee463604fc9be08780dd332a0b363079ad9ca9af3c.json",
-    "sha256": "376d3e27d18baabdbd2813ee463604fc9be08780dd332a0b363079ad9ca9af3c"
+    "path": "research/runtime/coverage/source-index-19d0818d9b566572b0261130420afbcf3bb0a9fd514243929c375d3801440448.json",
+    "sha256": "19d0818d9b566572b0261130420afbcf3bb0a9fd514243929c375d3801440448"
   },
   "dispatch_tables": [
     {
@@ -529329,6 +529332,45 @@
           }
         }
       ]
+    },
+    {
+      "id": "LSW.forest-packed-fireball-20261213",
+      "kind": "live_observation",
+      "scope": "Project and expand Forest view-zero unlit type-2 (Fireball missile) and type-13 (Fireball explosion) kind-2 effects into four-pass indexed groups under 0x57e8e0. Verify zero pixel differences on retained Worlds 26-31 offline and 30/30 native frames through Save, Load, resumed play and normal Quit on Apple M1.",
+      "record": "research/runtime/forest-packed-fireball-20261213.json",
+      "sha256": "b6adc4224b28c67332e8dea0ca592da6428ae045c948338534c195adc35f739a",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/observations/offline_after_differences",
+          "equals": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "pointer": "/observations/live_imports",
+          "equals": {
+            "native_imports": 30,
+            "compatibility_imports": 0,
+            "native_map_changes": 1,
+            "resumed_imports": 0
+          }
+        },
+        {
+          "pointer": "/observations/live_fallback_reasons",
+          "equals": {}
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -565097,12 +565139,34 @@
         "tools/campaign-order-input.py",
         "tools/menu-storage-input.py"
       ]
+    },
+    {
+      "id": "SCENE.forest-packed-fireball-20261213",
+      "level": "live_observation",
+      "scope": "Project and expand Forest view-zero unlit type-2 (Fireball missile) and type-13 (Fireball explosion) kind-2 effects into four-pass indexed groups under 0x57e8e0. Verify zero pixel differences on retained Worlds 26-31 offline and 30/30 native frames through Save, Load, resumed play and normal Quit on Apple M1.",
+      "behaviors": [
+        "NR.forest-packed-effect",
+        "NR.forest-creature-distortion",
+        "NR.forest-terrain-tint",
+        "HOST.forest-storage-world-import"
+      ],
+      "evidence": [
+        "LSW.forest-packed-fireball-20261213"
+      ],
+      "tests": [
+        "tests/live-scene-world-test.cpp",
+        "tests/menu-resident-quit-test.cpp",
+        "tests/menu-storage-bridge-test.cpp",
+        "tests/native-render-worker-test.cpp",
+        "tools/campaign-order-input.py",
+        "tools/menu-storage-input.py"
+      ]
     }
   ],
   "schema": 1,
   "scope": "Initial movement checklist; deliberately incomplete whole-game inventory. Original comparisons are historical scoped evidence; freshness is audited independently.",
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-e73ffc16e0beaec2ce2873be4d081536484370f16be8433e55f090b74f2a150e.json",
-    "sha256": "e73ffc16e0beaec2ce2873be4d081536484370f16be8433e55f090b74f2a150e"
+    "path": "research/runtime/coverage/evidence-dependencies-0450101cdef67e8728c813fdcd284c83e37054247d4f8fe0d8f1cdd230779f15.json",
+    "sha256": "0450101cdef67e8728c813fdcd284c83e37054247d4f8fe0d8f1cdd230779f15"
   }
 }

@@ -42638,3 +42638,47 @@ acceptance. It leaves cross-session persistence and full replacement open.
 A historical archive digest failure prevented general applicability
 planning. The targeted check verified all 51 prior source identities
 and the scoped terrain-tint claims before editing.
+
+
+## Forest unlit packed Fireball effects (types 2 and 13) — 2026-12-13
+
+[Live and offline verification](forest-packed-fireball-20261213.json) ·
+[Logs, reports and scripts](forest-packed-fireball-20261213-inputs.bin) ·
+[Retained roundtrip captures](forest-load-20261213-inputs.bin)
+
+Offline replay of retained post-load Worlds 26–31 (ticks 19–24) reproduced
+all five mismatches: 0, 910, 1,509, 1,477, 1,593 and 2,071 differing pixels
+out of 480,000. Decoding the World 27–31 snapshots and original draw streams
+identified effect `type=2` (Fireball missile, ticks 20–23, `effects3.spr`
+frames 576–587) and `type=13` (Fireball explosion, tick 24, `effects3.spr`
+frames 660–663). On No-CD `40209ca7`, both use `LightSourceAffected = FALSE`
+in `effects.cfg` (unlit `shade=0` via `0x49a5f0`), `SpritePrinter = TRANSPARENT`
+(`kind=2`, four-frame `0x57e8e0` passes `0x57e940`/`0x57e985`/`0x57e9a8`/`0x57e9c7`),
+and cell-projected view-zero anchors with fine-position depth (unlike `type=8`,
+which overrides depth to the cell centre in `0x4f8960`). Previously, the Forest
+profile lacked `kind: 2`, `priority: 7`, `lit: false` for types 2 and 13, and
+`SceneSession` restricted four-pass expansion to `type == 8`.
+
+Updating `apps/scene-session/profiles/forest-quick-battle.json`,
+`apps/scene-session/live_world_player.cpp` and `apps/scene-session/session.cpp`
+brought all six offline replay frames (Worlds 26–31) to 0 of 480,000 differing
+pixels. Synthetic unit tests in `tests/live-scene-world-test.cpp` cover unlit
+shading, fine-position depth, wrapped anchors, four-pass order and truncated
+group refusal for types 2 and 13 alongside type 8.
+
+A fresh live Forest Save, Load, resumed play and normal Quit run on Apple M1
+(`Apple M1 (G13G B1)`) matched all 30 imported Worlds pixel-for-pixel (ticks
+1–15 before Load and ticks 8–22 after Load, including the Fireball at ticks
+20–22; `native_imports=30`, `compatibility_imports=0`, zero fallback reasons).
+All 12 Mini request IDs acknowledged once, normal Quit retired cleanly, all
+four unit tests passed, no session crashes occurred, and all 2,927 immutable
+original files verified before and after.
+
+This updates `NR.forest-packed-effect` and supplies current-source live
+observation evidence across `NR.forest-packed-effect`,
+`NR.forest-creature-distortion`, `NR.forest-terrain-tint` and
+`HOST.forest-storage-world-import`. Remaining limits: the profile assumes
+enabled blending at `0x6de6e1` and fixed kind-2 printers for types 2, 8 and 13
+rather than wire-published per-instance printers; pixel comparison and
+compatibility fallback remain active; cross-session persistence and full
+replacement remain open.
