@@ -1,6 +1,6 @@
-/* Count-mode projection of 0x4284e0. The original evaluator
- * methods own candidate generation and save. Source iterators and the shared
- * strategic RNG remain in the original World. */
+/* Count-mode projection of 0x4284e0. In a combined sweep a completed
+ * kind-6 proposal can include the ranking draw. The World owns the
+ * committed strategic RNG, source iterators and winner save callback. */
 enum {
     TASK_EVALUATORS_BEGIN = 8,
     TASK_EVALUATORS_END = 12,
@@ -128,16 +128,7 @@ static int task_passes_previous(const u8* previous, const float* score, u32 tick
 #include "owner_selector_rank.h"
 
 /* Publish only the final result. Weighted saves see the prior incumbent. */
-static int task_offer(u8* brain, u32 cursor, float* score, float bias, int save, int reject_one) {
-    const u32 begin = get(brain + TASK_EVALUATORS_BEGIN);
-    MnmSelectorInput input = {
-        SELECTOR_OFFER, (get(brain + TASK_EVALUATORS_END) - begin) / 4,
-        (cursor - begin) / 4, 0, 0, 0, get(score), get(&bias),
-        get(brain + TASK_BEST), get(brain + TASK_TIES), get(brain + TASK_WEIGHT),
-        brain[TASK_WEIGHTED] != 0, save != 0, reject_one != 0, 0
-    };
-    int weighted;
-    const MnmSelectorResult out = task_rank_step(input, score, bias, &weighted);
+static int task_publish(u8* brain, u32 cursor, float* score, MnmSelectorResult out, int weighted) {
     put(score, out.score);
     put(brain + TASK_TIES, out.ties);
     put(brain + TASK_WEIGHT, out.weight);
@@ -153,6 +144,28 @@ static int task_offer(u8* brain, u32 cursor, float* score, float bias, int save,
         task_write_score(brain + TASK_BEST, *score);
     return 1;
 }
+
+static MnmSelectorInput task_offer_input(u8* brain, u32 cursor, float* score, float bias, int save, int reject_one) {
+    const u32 begin = get(brain + TASK_EVALUATORS_BEGIN);
+    return (MnmSelectorInput){
+        SELECTOR_OFFER, (get(brain + TASK_EVALUATORS_END) - begin) / 4,
+        (cursor - begin) / 4, 0, 0, 0, get(score), get(&bias),
+        get(brain + TASK_BEST), get(brain + TASK_TIES), get(brain + TASK_WEIGHT),
+        brain[TASK_WEIGHTED] != 0, save != 0, reject_one != 0, 0
+    };
+}
+
+static int task_offer(u8* brain, u32 cursor, float* score, float bias, int save, int reject_one) {
+    MnmSelectorInput input = task_offer_input(brain, cursor, score, bias, save, reject_one);
+    int weighted;
+    const MnmSelectorResult out = task_rank_step(input, score, bias, &weighted);
+    return task_publish(brain, cursor, score, out, weighted);
+}
+
+#ifdef MNM_SELECTOR_NATIVE_TRANSITIONS
+static int task_kind6(u8* brain, u8* task, u8* source, u8* budget, float* score,
+                      MnmSelectorInput offer, MnmSelectorResult* decision, int* weighted);
+#endif
 
 #ifdef MNM_SELECTOR_GUEST
 /* Convert the World winner pointer to an evaluator index before transport.
@@ -210,6 +223,20 @@ static int task_select(u8* brain, u8* source, u8* budget, float bias, const u8* 
         for (;;) {
             u8* evaluator = (u8*)get((void*)cursor);
             const u8* vtable = (const u8*)get(evaluator);
+#ifdef MNM_SELECTOR_NATIVE_TRANSITIONS
+            if (sweep && selector_mode == SELECTOR_SWEEP_KIND6 && !selector_stopped &&
+                (!previous || previous[0x15])) {
+                MnmSelectorResult decision;
+                int weighted;
+                const MnmSelectorInput offer = task_offer_input(brain, cursor, &score, bias, save, reject_one);
+                if (task_kind6(brain, evaluator, source, budget, &score, offer, &decision, &weighted)) {
+                    ++*candidates;
+                    saved |= task_publish(brain, cursor, &score, decision, weighted);
+                    task_mirror(brain, first, count, saved);
+                    continue;
+                }
+            }
+#endif
             if (!(((TaskNext)get(vtable + 8))(evaluator, &score, budget,
                                              get(brain + TASK_TICK)) & 255))
                 break;

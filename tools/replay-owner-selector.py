@@ -72,6 +72,35 @@ def delay_control(root, guest, hold_worker):
                 exchange=info['history']['exchanges'][-1])
 
 
+def combined_control(root, meta, env):
+    """Compare V7 against the separate V2 candidate worker and local guest rank."""
+    import owner_kind6_launch as kind6
+    from summon_worker_launch import worker_session
+
+    # Reuse the staged V7 executable with an independent, initially blank
+    # mapping so the i386 stream starts with the original owner state.
+    channel = root / 'combined-control.bin'
+    wake = root / 'combined-control.bin.wake'
+    channel.write_bytes(launch.image(6, 0))
+    wake.write_bytes(bytes(4))
+    other = root / 'reference'
+    other.mkdir()
+    ref_env = {kind6.MODE: '1'}
+    ref_meta = meta | kind6.stage(other, meta, ref_env)
+    paths = kind6.validate(other, ref_meta, ref_env, 0)
+    if paths is None:
+        raise ValueError('Missing kind-6 reference worker')
+    with worker_session((root/launch.WORKER, channel, wake), launch.READY, env), kind6.supervise(
+            other, ref_meta, ref_env):
+        if not env.get(launch.READY) or not ref_env.get(kind6.READY):
+            raise ValueError('Missing combined or reference worker')
+        subprocess.run([root/'guest', channel, wake, *paths[1:]], check=True, timeout=10)
+    info = diagnostics(channel.read_bytes())
+    if info['stop'] or info['kind6'] != dict(completed=4, declined=3, draws=3):
+        raise ValueError('Incomplete kind-6 comparison')
+    return info['kind6']
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--comparison', type=Path, required=True)
@@ -138,7 +167,7 @@ def main():
     terminal = sum(row[0] == 2 and row[15] != 1 for row in struct.iter_unpack('<25I', payload))
     starts = sum(row[0] == 1 and row[3] == 1 for row in struct.iter_unpack('<25I', payload))
     yields = sum(comparison[n]['host']['yielded'] for n in ('direct', 'grouped'))
-    for mode in ('shadow', '1', 'transitions', 'ranking', 'sweep'):
+    for mode in ('shadow', '1', 'transitions', 'ranking', 'sweep', 'sweep6'):
         with TemporaryDirectory(dir=ROOT/'working') as temp:
             root = Path(temp)
             env = {launch.MODE: mode, 'MNM_ENEMY_TASK_SELECTION': '1', 'MNM_ENEMY_TASK_SELECTION_ACTIVE': '1'}
@@ -151,24 +180,28 @@ def main():
             if mode == 'ranking':
                 result['delay_controls'] = {case: delay_control(root, root/'guest', case == 'worker')
                                             for case in ('poll', 'worker')}
+            combined = mode == 'sweep6'
+            file = launch.KIND6_FILE if combined else launch.FILE
+            if combined:
+                result['kind6_control'] = combined_control(root, meta, env)
             with launch.supervise(root, meta, env):
                 launch.authorize(root, meta, env)
-                if launch.CHANNEL not in env:
+                if (launch.KIND6_CHANNEL if combined else launch.CHANNEL) not in env:
                     raise ValueError('Missing worker')
-                subprocess.run([root/'guest', root/launch.FILE, root/(launch.FILE+'.wake'), '--stream'],
+                subprocess.run([root/'guest', root/file, root/(file+'.wake'), '--stream'],
                                input=payload, check=True, timeout=180)
-            wire = (root/launch.FILE).read_bytes()
+            wire = (root/file).read_bytes()
             observation = diagnostics(wire)
             history = observation['history']
             if (history['anchors'] != 16 or history['offset_width_ms'] is None
                     or history.get('clock_conflict')):
                 raise ValueError('Missing or inconsistent worker timing history')
             samples = tuple(t['samples'] for t in observation['timing'].values())
-            closes = terminal if mode == 'sweep' else 0
-            ranks = mode in ('ranking', 'sweep')
+            closes = terminal if mode in ('sweep', 'sweep6') else 0
+            ranks = mode in ('ranking', 'sweep', 'sweep6')
             if observation['stop'] or samples != (events.count(1), closes, offers, expected_draws if ranks else 0):
                 raise ValueError('Unexpected selector diagnostic counts')
-            if mode == 'sweep':
+            if mode in ('sweep', 'sweep6'):
                 expected_sweeps = dict(started=starts, resumed=events.count(1)-starts, imported=0,
                                        yielded=yields, finished=events.count(1)-yields)
                 if observation['sweeps'] != expected_sweeps:
@@ -196,7 +229,7 @@ def main():
     if not retained:
         write_report(ROOT, result['inputs'], gzip.compress(payload, mtime=0))
     write_report(ROOT, report, (json.dumps(result, indent=2) + '\n').encode())
-    for mode in ('shadow', 'apply', 'transitions', 'ranking', 'sweep'):
+    for mode in ('shadow', 'apply', 'transitions', 'ranking', 'sweep', 'sweep6'):
         print(mode, {k: v for k, v in result[mode].items() if k != 'diagnostics'})
 
 

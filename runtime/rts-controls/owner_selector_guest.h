@@ -1,5 +1,6 @@
 #pragma once
-#include "../../protocols/include/mnm/owner_selector_v6.h"
+#include "../../protocols/include/mnm/owner_selector_v7.h"
+#include "owner_kind6_reply.h"
 #include "summon_worker_guest.h"
 
 #define MNM_SELECTOR_GUEST 1
@@ -12,7 +13,7 @@ static u32 selector_sequence, selector_batch, selector_count, selector_slot;
 static MnmSweepState selector_mirror;
 
 static int selector_owns_sweep(void) {
-    if (!selector_wire || selector_mode != SELECTOR_SWEEP)
+    if (!selector_wire || selector_mode < SELECTOR_SWEEP)
         return 0;
     const u32 thread = GetCurrentThreadId();
     __sync_bool_compare_and_swap(&selector_thread, 0, thread);
@@ -31,14 +32,19 @@ static void selector_close(void) {
 
 static void selector_open(void) {
     u32 frequency;
-    selector_wire = summon_worker_open_timed("MNM_OWNER_SELECTOR_CHANNEL", MNM_SELECTOR_MAGIC,
-        6, MNM_SELECTOR_V6_BYTES, &selector_wake, &selector_deadline, &frequency);
+    char flag[2];
+    const int combined = GetEnvironmentVariableA("MNM_OWNER_SELECTOR_KIND6_CHANNEL", flag, 2) != 0;
+    selector_wire = summon_worker_open_timed(
+        combined ? "MNM_OWNER_SELECTOR_KIND6_CHANNEL" : "MNM_OWNER_SELECTOR_CHANNEL",
+        MNM_SELECTOR_MAGIC, combined ? 7 : 6, combined ? MNM_SELECTOR_V7_BYTES : MNM_SELECTOR_V6_BYTES,
+        &selector_wake, &selector_deadline, &frequency);
     if (!selector_wire)
         return;
     selector_wire->frequency = frequency;
     selector_wire->deadline = selector_deadline;
     selector_mode = selector_wire->mode;
-    if (selector_mode < SELECTOR_SHADOW || selector_mode > SELECTOR_SWEEP)
+    if (combined ? selector_mode != SELECTOR_SWEEP_KIND6 :
+        (selector_mode < SELECTOR_SHADOW || selector_mode > SELECTOR_SWEEP))
         selector_close();
 }
 
@@ -52,8 +58,9 @@ static int selector_equal(const void* a, const void* b, u32 size) {
 }
 
 static int selector_valid(const MnmOwnerSelectorV6* wire, u32 sequence) {
-    return wire->magic == MNM_SELECTOR_MAGIC && wire->version == 6 &&
-           wire->bytes == sizeof(*wire) && wire->mode == selector_mode &&
+    const int combined = selector_mode == SELECTOR_SWEEP_KIND6;
+    return wire->magic == MNM_SELECTOR_MAGIC && wire->version == (combined ? 7u : 6u) &&
+           wire->bytes == (combined ? MNM_SELECTOR_V7_BYTES : MNM_SELECTOR_V6_BYTES) && wire->mode == selector_mode &&
            wire->ready == 1 && wire->request == sequence && wire->reply == sequence;
 }
 
@@ -90,7 +97,7 @@ static u32 selector_request(const MnmSelectorInput* input, MnmSelectorResult* re
     if (!QueryPerformanceCounter(clock))
         return SELECTOR_START_CLOCK;
     MnmSelectorInput request = *input;
-    if (selector_mode == SELECTOR_SWEEP) {
+    if (selector_mode >= SELECTOR_SWEEP) {
         /* Ranking consumes the planner's incumbent, never an offer-supplied
          * incumbent. The mirror is checked independently on both sides. */
         if (input->event == SELECTOR_OFFER || input->event == SELECTOR_RESOLVE) {
@@ -103,7 +110,7 @@ static u32 selector_request(const MnmSelectorInput* input, MnmSelectorResult* re
     const u32 next = ++selector_sequence;
     detail->phase = SELECTOR_SENT;
     copy(&wire->input, &request, sizeof(request));
-    if (selector_mode == SELECTOR_SWEEP)
+    if (selector_mode >= SELECTOR_SWEEP)
         copy(&wire->mirror, &selector_mirror, sizeof(selector_mirror));
     wire->result.action = 0;
     wire->weighted = 0;
@@ -149,7 +156,7 @@ static u32 selector_request(const MnmSelectorInput* input, MnmSelectorResult* re
         return SELECTOR_REPLY_HEADER;
     if (!selector_equal(&request, &wire->input, sizeof(request)))
         return SELECTOR_CHANGED_INPUT;
-    if (selector_mode == SELECTOR_SWEEP) {
+    if (selector_mode >= SELECTOR_SWEEP) {
         if (!selector_equal(&wire->mirror, &selector_mirror, sizeof(selector_mirror)))
             return SELECTOR_CHANGED_INPUT;
         MnmSweepState expected = selector_mirror;
@@ -205,8 +212,8 @@ static int selector_safe_rank(const MnmSelectorInput* in, const MnmSelectorResul
 
 /* Return true only after committing a worker decision. The caller can then
  * skip local computation. Never repeat a callback or draw. */
-static int selector_step(const MnmSelectorInput* input, MnmSelectorResult* decision,
-                         SelectorRankContext* rank) {
+static int selector_dispatch(const MnmSelectorInput* input, MnmSelectorResult* decision,
+                             SelectorRankContext* rank, MnmOwnerSelectorV7* proposal) {
     MnmOwnerSelectorV6* wire = selector_wire;
     if (!wire)
         return 0;
@@ -240,7 +247,7 @@ static int selector_step(const MnmSelectorInput* input, MnmSelectorResult* decis
             goto failed;
         const u32 positive = input->budget != 0 && input->budget <= 0x7fffffffu;
         const MnmSelectorTransition next = wire->exhausted[input->slot][positive];
-        if (selector_mode != SELECTOR_SWEEP || next.action == SELECTOR_VISIT) {
+        if (selector_mode < SELECTOR_SWEEP || next.action == SELECTOR_VISIT) {
             reply.action = next.action;
             reply.slot = next.slot;
             reply.prepare = next.prepare;
@@ -250,9 +257,29 @@ static int selector_step(const MnmSelectorInput* input, MnmSelectorResult* decis
         }
     }
     if (!cached) {
+        if (selector_mode == SELECTOR_SWEEP_KIND6)
+            ((MnmOwnerSelectorV7*)wire)->proposal_request = proposal ? selector_sequence + 1 : 0;
         reason = selector_request(input, &reply, &detail);
         if (reason)
             goto failed;
+        if (proposal) {
+            reason = SELECTOR_RANK_SHAPE;
+            const MnmKind6Reply* candidate = &proposal->candidate;
+            if (proposal->proposal_request != selector_sequence || candidate->ordinal != selector_sequence)
+                goto failed;
+            if (reply.action) {
+                if (reply.action != SELECTOR_RANK || reply.consume > 1 ||
+                    !kind6_reply_valid(candidate, selector_sequence, input->budget) ||
+                    (candidate->random.right + MNM_KIND6_RANDOM - candidate->random.left) %
+                        MNM_KIND6_RANDOM != 103)
+                    goto failed;
+                rank->drawn = reply.consume;
+            } else {
+                if (candidate->accepted)
+                    goto failed;
+                ++proposal->declined;
+            }
+        }
         if (!reply.action) {
             ++wire->refused;
             goto done;
@@ -293,6 +320,10 @@ static int selector_step(const MnmSelectorInput* input, MnmSelectorResult* decis
             goto failed;
         rank->weighted = weighted;
         ++wire->ranked;
+        if (proposal) {
+            ++proposal->completed;
+            proposal->draws += reply.consume;
+        }
     } else if (native) {
         reason = SELECTOR_TRANSITION_SHAPE;
         if (!selector_safe_transition(input, &reply))
@@ -315,7 +346,7 @@ static int selector_step(const MnmSelectorInput* input, MnmSelectorResult* decis
             selector_slot = reply.slot;
         }
     }
-    if (selector_mode == SELECTOR_SWEEP) {
+    if (selector_mode >= SELECTOR_SWEEP) {
         if (input->event == SELECTOR_BEGIN) {
             if (wire->disposition == SWEEP_STARTED)
                 ++wire->started;
@@ -350,6 +381,11 @@ failed:
 done:
     SetLastError(error);
     return applied;
+}
+
+static int selector_step(const MnmSelectorInput* input, MnmSelectorResult* decision,
+                         SelectorRankContext* rank) {
+    return selector_dispatch(input, decision, rank, 0);
 }
 
 static int selector_exchange(const MnmSelectorInput* input, MnmSelectorResult* decision) {
