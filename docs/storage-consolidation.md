@@ -236,3 +236,33 @@ Transient game/prefix reuse remains a separate lifecycle policy described in
 [working retention](working-retention.md). A historical private prefix is not a
 shared writable template. Keep exclusive leases, clean reset and exact retained
 state before reusing an environment.
+
+## Git maintenance and binary pointer manifests
+
+For the local repository, enable incremental packing on automatic maintenance
+with `git config --local maintenance.loose-objects.enabled true` and
+`git config --local maintenance.loose-objects.auto 1000`. Check the storage
+floor before a manual run. Use `git maintenance run --no-detach --task=loose-objects`
+and inspect `git count-objects -vH`. A subsequent pass removes already packed
+loose copies. Preserve recovery refs, reflogs and concurrent writers.
+
+Run `python3 -B tools/review-task-worktrees.py` for a read-only list of
+integrated candidates and initial holds. Apply the full retirement procedure
+above even for a clean candidate. Keep its branch.
+
+A version 1 `research/runtime/**/evidence.manifest` groups same-directory
+binary SQLite pointers in sorted filename order. Each LF-terminated row holds
+the lowercase SHA-256, decimal size and basename separated by single spaces.
+Read a logical path using `coverage_evidence.read_bytes` or `Reader`. Direct
+filesystem enumeration and in-place hydration only see physical files. For
+a legacy filesystem consumer, export the required verified bytes to an owned
+staging directory under `working/`. A missing payload still fails verification.
+
+To consolidate more pointers, preview `python3 -B tools/compact-evidence-pointers.py`
+in a clean, owned sparse checkout. The script selects only absent skipped
+runtime binary pointers outside the register and pinned dependencies.
+`--execute` stages the exact moves. Finish and integrate normally.
+Existing rows are immutable. The manifest receipt binds every moved path
+through the original Git pointer bytes, independently checked against each
+deleted blob by the staged gate and committed history review. No SQLite bytes,
+evidence clocks or validation statuses move with these metadata changes.

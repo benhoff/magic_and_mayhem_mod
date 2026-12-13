@@ -7,6 +7,7 @@ from pathlib import Path
 import subprocess
 import sys
 
+import evidence_manifest as manifests
 from coverage_evidence import Resolver, Store, artifact, config, fetch_archive, identity
 from coverage_bookkeeping import Workspace, finish
 
@@ -28,13 +29,14 @@ def collect_missing(root, revision, database):
         candidates = {}
         for row in objects.splitlines():
             fields = row.split(b' ', 1)
-            if len(fields) == 2 and artifact(fields[1].decode()):
+            if len(fields) == 2 and (artifact(fields[1].decode()) or manifests.is_manifest(fields[1].decode())):
                 candidates[fields[0].decode()] = fields[1].decode()
         checks = subprocess.check_output(['git', '-C', str(root), 'cat-file', '--batch-check'],
                                          input=('\n'.join(candidates) + '\n').encode() if candidates else b'')
         for line in checks.splitlines():
             fields = line.split()
-            if len(fields) != 3 or fields[1] != b'blob' or int(fields[2]) > 160:
+            limit = manifests.LIMIT if manifests.is_manifest(candidates[fields[0].decode()]) else 160
+            if len(fields) != 3 or fields[1] != b'blob' or int(fields[2]) > limit:
                 raise ValueError('Unconverted evidence in outgoing history; install the evidence filter')
         target = Store(database)
         process = subprocess.Popen(['git', '-C', str(root), 'cat-file', '--batch'],
@@ -48,18 +50,20 @@ def collect_missing(root, revision, database):
             data = process.stdout.read(int(header[2]))
             if process.stdout.read(1) != b'\n':
                 raise ValueError('Invalid evidence object framing')
-            ident = identity(data)
-            if ident is None:
-                raise ValueError('Invalid evidence pointer: ' + candidates[oid])
-            sha, size = ident
-            if sha in missing or any(store.has(sha, size) for store in published):
-                continue
-            payload = io.BytesIO()
-            resolver.copy(sha, size, payload); payload.seek(0)
-            with target.db:
-                if target.put(payload, size) != sha:
-                    raise ValueError('Evidence changed while synchronizing')
-            missing.add(sha)
+            pointers = manifests.decode(data).values() if manifests.is_manifest(candidates[oid]) else (data,)
+            for ref in pointers:
+                ident = identity(ref)
+                if ident is None:
+                    raise ValueError('Invalid evidence pointer: ' + candidates[oid])
+                sha, size = ident
+                if sha in missing or any(store.has(sha, size) for store in published):
+                    continue
+                payload = io.BytesIO()
+                resolver.copy(sha, size, payload); payload.seek(0)
+                with target.db:
+                    if target.put(payload, size) != sha:
+                        raise ValueError('Evidence changed while synchronizing')
+                missing.add(sha)
         verified = target.verify()
         return {'missing_objects': len(missing), 'objects_verified': verified}
     finally:

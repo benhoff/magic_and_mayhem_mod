@@ -42738,3 +42738,17 @@ The [merge record](native-skirmish-joined-metadata-20261213.json) and
 [history review](native-skirmish-joined-history-20261213.json) account
 for the selector sweep integration and eight journal and receipt gaps
 across 81 transitions. The skirmish does not exercise the V6 channel.
+
+
+
+### 2026-12-13 Git storage and binary pointer representation
+
+TOOL.proportionate-merges groups skipped, unlinked runtime binary pointers
+by directory. The working and staged checks reconstruct each original Git
+blob from its path, SHA-256 and size. Committed-history review repeats the
+comparison. Physical reports and logical entries both resolve through the
+same SQLite verification. TOOL.finite-evidence-retention lists integrated
+checkout candidates and initial holds for owner review. No report is retired,
+revalidated or published by these controls. Direct filesystem enumeration
+sees only physical files. The manifest controls and synthetic SQLite replay
+tests grant no engine validation or status promotion.

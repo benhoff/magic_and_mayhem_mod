@@ -191480,7 +191480,9 @@
         "tools/finish-work.py",
         "tools/integration_batch.py",
         ".githooks/pre-commit",
-        ".github/workflows/re-coverage.yml"
+        ".github/workflows/re-coverage.yml",
+        "tools/evidence_manifest.py",
+        "tools/compact-evidence-pointers.py"
       ],
       "kind": "native_policy",
       "original": [],
@@ -191491,7 +191493,7 @@
         "Actual storage retirement remains explicit and requires its original consumer, survivor and restore checks.",
         "2026-11-14: CI additionally runs the independent worktree report-compaction controls. The workflow file changed; MERGE14.controls03 remains the exact historical 332-test source-bound result and is not renewed by WORKTREES14 controls."
       ],
-      "scope": "Fresh actual Git/index source census, immutable history and affected evidence/scenario/dispatch closure; provenance-only dependency index cannot hide historical paths; changed-batch essential custody and complete checkpoint-only review retention; invocation-bound checked commit/tree/base with validation outside admission and guarded promotion. No source-only gate authorizes storage retirement or renews unrelated engine proof. Optional sparse task creation preserves the pinned tree and named inputs while omitting unlinked historical binary report pointers. Existing Markdown content edits retain exact accounting without selecting execution proof through documents links alone. Scenario test edits seed the shared dependency closure.",
+      "scope": "Fresh actual Git/index source census, immutable history and affected evidence/scenario/dispatch closure; provenance-only dependency index cannot hide historical paths; changed-batch essential custody and complete checkpoint-only review retention; invocation-bound checked commit/tree/base with validation outside admission and guarded promotion. No source-only gate authorizes storage retirement or renews unrelated engine proof. Optional sparse task creation preserves the pinned tree and named inputs while omitting unlinked historical binary report pointers. Existing Markdown content edits retain exact accounting without selecting execution proof through documents links alone. Scenario test edits seed the shared dependency closure. Directory manifests group binary pointers with exact same-path Git blob checks and verified SQLite reads.",
       "status": {
         "comparison": "none",
         "implementation": "scoped",
@@ -191517,7 +191519,8 @@
         "tests/test-integration-tools.py",
         "tests/test-local-evidence-workflow.py",
         "tests/test-parallel-agent-tools.py",
-        "tests/test-scoped-coverage.py"
+        "tests/test-scoped-coverage.py",
+        "tests/test-evidence-manifest.py"
       ],
       "title": "Affected-claim commit checks and checked candidate promotion",
       "validation_dependencies": [
@@ -192142,11 +192145,12 @@
         "tools/retention_review.py",
         "tools/index_retirement.py",
         "tools/index_expiry_store.py",
-        "tools/index-retirements.json"
+        "tools/index-retirements.json",
+        "tools/review-task-worktrees.py"
       ],
       "kind": "native_policy",
       "original": [],
-      "scope": "Exact source acceptance, observed integration clocks, fourteen-day supporting evidence window, reviewed retirement declarations and plain-store pruning; historical unavailable proof never grants current validation credit. Full audits and explicit archive recovery remain strict. Ordered acceptance payload references share SQLite rows. Read-only digest and worktree review identifies deadlines and holds without authorizing deletion. Integrated declarations can release superseded census and dependency indexes after clock, consumer and survivor checks. Historical replay may require retired inputs.",
+      "scope": "Exact source acceptance, observed integration clocks, fourteen-day supporting evidence window, reviewed retirement declarations and plain-store pruning; historical unavailable proof never grants current validation credit. Full audits and explicit archive recovery remain strict. Ordered acceptance payload references share SQLite rows. Read-only digest and worktree review identifies deadlines and holds without authorizing deletion. Integrated declarations can release superseded census and dependency indexes after clock, consumer and survivor checks. Historical replay may require retired inputs. Worktree triage lists initial integration and checkout holds without removing files or branches.",
       "status": {
         "comparison": "none",
         "implementation": "partial",
@@ -220903,8 +220907,8 @@
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-ae2c3bd0605d68e0185bed01ea00ec2c5f3cc3b997d8b39e4a8e7d13eeac0b64.json",
-    "sha256": "ae2c3bd0605d68e0185bed01ea00ec2c5f3cc3b997d8b39e4a8e7d13eeac0b64"
+    "path": "research/runtime/coverage/source-index-4e6ef7a073b27696b92982d1ffb8f68c77aecbec414eedbb9ce4a8a570c0fb6b.json",
+    "sha256": "4e6ef7a073b27696b92982d1ffb8f68c77aecbec414eedbb9ce4a8a570c0fb6b"
   },
   "dispatch_tables": [
     {

@@ -96,7 +96,7 @@ def _snapshot(root, register, reader):
     fingerprint = cache(reader.digest)
     sources = {item['path']: item for item in source_index.index(root, register)['files']}
     documents = [p for name in ('research', 'docs') for p in sorted((root/name).rglob('*'))
-                 if p.is_file() and p.suffix in {'.md', '.json'}
+                 if p.is_file() and (p.suffix in {'.md', '.json'} or p.name == 'evidence.manifest')
                  and p.relative_to(root).as_posix() not in {BASELINE} | review_paths]
     # The audit already verified registered inputs. Freshly verify the remaining
     # immutable report payloads concurrently, with a bounded chunk per worker.
