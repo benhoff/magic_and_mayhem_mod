@@ -220823,6 +220823,48 @@
       "remaining_gaps": [
         "Private single-tile inputs, fixed support and assets, limited registrations and actions, authored expiry, no eligible expiry effect slot. Other spawn paths, movement, normal scenario reachability, consumer, pacer and live bypass pending. No formal mapping while historical inventory is unavailable."
       ]
+    },
+    {
+      "id": "NR.scene-movement",
+      "title": "Guarded cell visits during a reserved movement segment",
+      "kind": "native_policy",
+      "confidence": "provisional",
+      "original": [],
+      "scope": "Isolated No-CD 40209ca7 move 50fae0, step 510010/510e80, detach 5093e0, attachment 509230, deferred reset 50ab30, World 46afc0 visit 4f8960, completion 512460, adjusted landing 510352 through 51041b, position 5070e0 and release 506d30. Compare guarded and omitted visits including placement 4f13f0 with current and saved XYZ distinct.",
+      "documents": [
+        "research/runtime/scene-movement.md",
+        "research/runtime/scene-movement-development-20261213.json"
+      ],
+      "implementation": [
+        "reconstruction/rendering/scene_motion_visit.h"
+      ],
+      "tests": [
+        "tests/scene-movement.c",
+        "tools/test-scene-movement.py"
+      ],
+      "validation_dependencies": [
+        "tests/scene-phase-probe.c",
+        "tests/scene-phase-cases.h",
+        "tests/rts-controls-freestanding32.h",
+        "reconstruction/rendering/creature_drawing.h",
+        "tests/scene-advance.c",
+        "tests/scene-reuse.c",
+        "tests/scene-spawn.c",
+        "reconstruction/rendering/scene_state_visit.h"
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      },
+      "evidence": [
+        "SM07.scene-movement-20261213"
+      ],
+      "remaining_gaps": [
+        "Private one-tile westbound view-zero step. Supplied route, admission, rate, animation and landing services, held action and direct completion/release. Forced idle during movement is a control. Natural reachability, other directions, interruption, multi-tile ownership, scene consumption, pacing and live replacement pending. No formal mapping while historical inventory is unavailable."
+      ]
     }
   ],
   "builds": [
@@ -220836,8 +220878,8 @@
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-d90f0006628d7309ef119e37fe6910f8249c3b4c1c98a5ffcf625e07718137d7.json",
-    "sha256": "d90f0006628d7309ef119e37fe6910f8249c3b4c1c98a5ffcf625e07718137d7"
+    "path": "research/runtime/coverage/source-index-e4ee651d30c9ae9cb25191816383213e223400626522795957736fc97d634e6e.json",
+    "sha256": "e4ee651d30c9ae9cb25191816383213e223400626522795957736fc97d634e6e"
   },
   "dispatch_tables": [
     {
@@ -529408,6 +529450,59 @@
           "equals": 24
         }
       ]
+    },
+    {
+      "id": "SM07.scene-movement-20261213",
+      "kind": "isolated_original",
+      "scope": "Isolated No-CD 40209ca7 move 50fae0, step 510010/510e80, detach 5093e0, attachment 509230, deferred reset 50ab30, World 46afc0 visit 4f8960, completion 512460, adjusted landing 510352 through 51041b, position 5070e0 and release 506d30. Compare guarded and omitted visits including placement 4f13f0 with current and saved XYZ distinct.",
+      "build": "nocd-40209ca7",
+      "record": "research/runtime/scene-movement-20261213.json",
+      "sha256": "608269180bb661bbf646eb76acf59d7689d400364f688508b5ca815d2c270dd9",
+      "original_hash_pointer": "/original_sha256",
+      "claims_pointer": "/claims",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/updates_per_arm",
+          "equals": 6
+        },
+        {
+          "pointer": "/comparison/boundaries",
+          "equals": 170
+        },
+        {
+          "pointer": "/comparison/pristine_matches",
+          "equals": 66
+        },
+        {
+          "pointer": "/comparison/rows_withheld",
+          "equals": 5
+        },
+        {
+          "pointer": "/comparison/placement_reads_per_arm",
+          "equals": 90
+        },
+        {
+          "pointer": "/comparison/guard_refusals",
+          "equals": 24
+        },
+        {
+          "pointer": "/comparison/unforced_stale_cells",
+          "equals": 0
+        },
+        {
+          "pointer": "/comparison/forced_stale_cells",
+          "equals": 1
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -565154,7 +565249,7 @@
   "schema": 1,
   "scope": "Initial movement checklist; deliberately incomplete whole-game inventory. Original comparisons are historical scoped evidence; freshness is audited independently.",
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-79e81592f877ae1f5182139375944c7dc67e4bd1fe9eb345ffc60efc8ad97ef7.json",
-    "sha256": "79e81592f877ae1f5182139375944c7dc67e4bd1fe9eb345ffc60efc8ad97ef7"
+    "path": "research/runtime/coverage/evidence-dependencies-2ef7eff90a852c58887d8070124241322ba2d315437bc37ef986254ce7398b86.json",
+    "sha256": "2ef7eff90a852c58887d8070124241322ba2d315437bc37ef986254ce7398b86"
   }
 }
