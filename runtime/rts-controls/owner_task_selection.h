@@ -121,38 +121,72 @@ static int task_passes_previous(const u8* previous, const float* score, u32 tick
            !(replacement_compare(score, (void*)0x5c5380) & (REPLACEMENT_X87_LESS | REPLACEMENT_X87_EQUAL));
 }
 
+
+#include "../../protocols/include/mnm/owner_selector_v1.h"
+
+static void task_checked_step(const MnmSelectorInput* input, MnmSelectorResult* result) {
+#ifdef MNM_SELECTOR_GUEST
+    selector_exchange(input, result);
+#else
+    (void)input;
+    (void)result;
+#endif
+}
+
+/* Keep a PE32 reference for shadow and failover. Read entropy on the World
+ * thread exactly once. No chooser fields or save callbacks are published
+ * until the decision has been checked. */
 static int task_offer(u8* brain, u32 cursor, float* score, float bias, int save, int reject_one) {
+    const u32 begin = get(brain + TASK_EVALUATORS_BEGIN);
+    MnmSelectorInput input = {
+        SELECTOR_OFFER, (get(brain + TASK_EVALUATORS_END) - begin) / 4,
+        (cursor - begin) / 4, 0, 0, 0, get(score), get(&bias),
+        get(brain + TASK_BEST), get(brain + TASK_TIES), get(brain + TASK_WEIGHT),
+        brain[TASK_WEIGHTED] != 0, save != 0, reject_one != 0, 0
+    };
+    MnmSelectorResult out = {SELECTOR_RANK, input.slot, 0, 0, input.score,
+                             input.best, input.ties, input.weight, 0, 0};
     /* FCOM's equality bit is also set for unordered operands. */
-    if (reject_one && (replacement_compare(score, (void*)0x5c5390) & REPLACEMENT_X87_EQUAL))
-        return 0;
-
-    const float original_best = task_read_score(brain + TASK_BEST);
-    /* The original stores the biased score but uses the live x87 sum to
-     * choose the ranking branch and compare the maximum or the weight. */
-    const double value = (double)*score + bias;
-    *score = (float)value;
-    const int weighted = brain[TASK_WEIGHTED] && value == value &&
-                         original_best == original_best && value != 1.0 &&
-                         original_best != 1.0f;
-    if (weighted) {
-        const float weight = value > -1.0 ? 1.0f : 0.0f;
-        const double total = (double)task_read_score(brain + TASK_WEIGHT) + weight;
-        task_write_score(brain + TASK_WEIGHT, (float)total);
-        if (total != 0.0 &&
-            !((double)task_draw() * 0x1p-31 < (double)weight / task_read_score(brain + TASK_WEIGHT)))
-            return 0;
-    } else {
-        if (!(value >= original_best))
-            return 0;
-        const u32 ties = value > original_best ? 1 : get(brain + TASK_TIES) + 1;
-        put(brain + TASK_TIES, ties);
-        if ((int)task_draw() % (int)ties)
-            return 0;
-        task_write_score(brain + TASK_BEST, *score);
+    const int rejected = reject_one && (replacement_compare(score, (void*)0x5c5390) & REPLACEMENT_X87_EQUAL);
+    int weighted = 0;
+    if (!rejected) {
+        const float original_best = task_read_score(&input.best);
+        const double value = (double)*score + bias;
+        task_write_score(&out.score, (float)value);
+        weighted = input.weighted && value == value && original_best == original_best &&
+                   value != 1.0 && original_best != 1.0f;
+        if (weighted) {
+            const float weight = value > -1.0 ? 1.0f : 0.0f;
+            const double total = (double)task_read_score(&input.weight) + weight;
+            task_write_score(&out.weight, (float)total);
+            if (total != 0.0) {
+                out.consume = 1;
+                input.draw = task_draw();
+            }
+            if (save && (!out.consume ||
+                (double)input.draw * 0x1p-31 < (double)weight / task_read_score(&out.weight))) {
+                out.save = 1;
+                if (task_read_score(&out.score) > original_best)
+                    out.best = out.score;
+            }
+        } else if (value >= original_best) {
+            out.ties = value > original_best ? 1 : input.ties + 1;
+            out.consume = 1;
+            input.draw = task_draw();
+            if (!((int)input.draw % (int)out.ties)) {
+                out.best = out.score;
+                out.save = input.save;
+            }
+        }
     }
-    if (!save)
+    task_checked_step(&input, &out);
+    put(score, out.score);
+    put(brain + TASK_TIES, out.ties);
+    put(brain + TASK_WEIGHT, out.weight);
+    if (!weighted)
+        put(brain + TASK_BEST, out.best);
+    if (!out.save)
         return 0;
-
     u8* evaluator = (u8*)get((void*)cursor);
     const u8* vtable = (const u8*)get(evaluator);
     ((TaskSave)get(vtable + 12))(evaluator);
@@ -164,29 +198,44 @@ static int task_offer(u8* brain, u32 cursor, float* score, float bias, int save,
 
 static int task_select(u8* brain, u8* source, u8* budget, float bias, const u8* previous,
                        int save, int reject_one, u32* candidates) {
-    if (brain[TASK_RESET]) {
-        brain[TASK_RESET] = 0;
-        const u32 first = get(brain + TASK_EVALUATORS_BEGIN);
-        put(brain + TASK_CURSOR, first);
-        put(brain + TASK_WEIGHT, 0);
-        if (first != get(brain + TASK_EVALUATORS_END))
-            task_prepare(brain, source, (u8*)get((void*)first), 1);
-        if (!get(source + TASK_SOURCE_PARENT)) {
-            const u32 remaining = get(budget + 8) - 1;
-            put(budget + 8, remaining);
-            if ((int)remaining <= 0)
-                return 0;
-        }
-    }
-
+    const u32 first = get(brain + TASK_EVALUATORS_BEGIN);
+    const u32 count = (get(brain + TASK_EVALUATORS_END) - first) / 4;
+    const u32 reset = brain[TASK_RESET] != 0;
+    MnmSelectorInput input = {
+        SELECTOR_BEGIN, count, reset ? 0 : (get(brain + TASK_CURSOR) - first) / 4,
+        reset, !get(source + TASK_SOURCE_PARENT), get(budget + 8),
+        0, 0, 0, 0, 0, 0, 0, 0, 0
+    };
     int saved = 0;
     float score;
     put(&score, (u32)source);
-    for (u32 cursor = get(brain + TASK_CURSOR);
-         cursor != get(brain + TASK_EVALUATORS_END); cursor += 4) {
-        if (cursor != get(brain + TASK_CURSOR))
-            task_prepare(brain, source, (u8*)get((void*)cursor), 0);
-
+    for (;;) {
+        const int starting = input.event == SELECTOR_BEGIN;
+        const u32 debit = input.reset && input.root;
+        const int yield = (!starting || debit) && (int)(input.budget - debit) <= 0;
+        const u32 slot = input.slot + (!starting && !yield);
+        MnmSelectorResult out = {
+            yield ? SELECTOR_YIELD : slot == count ? SELECTOR_FINISH : SELECTOR_VISIT,
+            slot, slot < count && (input.reset || (!starting && !yield)), debit,
+            0, 0, 0, 0, 0, 0
+        };
+        task_checked_step(&input, &out);
+        const u32 cursor = first + 4 * out.slot;
+        if (input.reset) {
+            brain[TASK_RESET] = 0;
+            put(brain + TASK_CURSOR, cursor);
+            put(brain + TASK_WEIGHT, 0);
+        }
+        if (out.prepare)
+            task_prepare(brain, source, (u8*)get((void*)cursor), input.reset);
+        if (out.debit)
+            put(budget + 8, input.budget - out.debit);
+        if (out.action == SELECTOR_YIELD) {
+            put(brain + TASK_CURSOR, cursor);
+            return saved;
+        }
+        if (out.action == SELECTOR_FINISH)
+            break;
         for (;;) {
             u8* evaluator = (u8*)get((void*)cursor);
             const u8* vtable = (const u8*)get(evaluator);
@@ -197,10 +246,10 @@ static int task_select(u8* brain, u8* source, u8* budget, float bias, const u8* 
             if (task_passes_previous(previous, &score, get(brain + TASK_TICK)))
                 saved |= task_offer(brain, cursor, &score, bias, save, reject_one);
         }
-        if ((int)get(budget + 8) <= 0) {
-            put(brain + TASK_CURSOR, cursor);
-            return saved;
-        }
+        input.event = SELECTOR_EXHAUSTED;
+        input.reset = 0;
+        input.slot = out.slot;
+        input.budget = get(budget + 8);
     }
     put(brain + TASK_CURSOR, 0);
     ((TaskSourceRewind)0x407b10)(source);

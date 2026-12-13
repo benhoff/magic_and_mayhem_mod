@@ -219574,6 +219574,66 @@
         "apps/native-encounter/combat.cpp",
         "reconstruction/creature-ai/orders.cpp"
       ]
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/owner-selector-native.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "evidence": [
+        "AI.host-owner-selector-20261212"
+      ],
+      "id": "AI.host-owner-selector",
+      "implementation": [
+        "protocols/include/mnm/owner_selector_v1.h",
+        "reconstruction/creature-ai/owner_selector.hpp",
+        "runtime/rts-controls/owner_selector_guest.h",
+        "runtime/rts-controls/owner_task_selection.h",
+        "runtime/rts-controls/owner_task_hook.h",
+        "runtime/rts-controls/bridge.c",
+        "tools/owner-selector-worker.cpp",
+        "tools/owner_selector_launch.py",
+        "tools/build-rts-controls.py",
+        "tools/menu-game-runner.py",
+        "tools/prepare-menu-observer.py",
+        "tools/run-menu-observer.py"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "PE32 retains a decision check and all engine-side effects. Live campaign admission, timing, delivery to the installer and automated activation remain unverified. Nonfinite operands, timed budgets and unsupported callers are outside the native domain."
+      ],
+      "scope": "Opt-in checked ARM64 steps for the No-CD AI.owner-task-selection count selector at 0x4284e0 through AI.live-grouped-enemy-task-selection sites 0x423aba, 0x424390 and 0x4246a7. Begin, prepare, yield, resume, finish and rank finite offers after previous-task filtering. Exact-one gate, binary64 bias comparison, binary32 storage, weighted and maximum ranking with a supplied draw. Keep callbacks, strategic RNG mutation, previous-task power, installation and execution in PE32. Shadow compares only. Apply consumes matching decisions. Refused steps retain PE32 results, timeout or disagreement disables the channel.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "creature_ai",
+      "tests": [
+        "tests/owner-selector-replay.cpp",
+        "tests/owner-selector-trace.h",
+        "tests/test-owner-selector.py",
+        "tools/test-owner-selector.py",
+        "tests/enemy-task-selection-test.c",
+        "tests/hostile-grouped-selector-pe32-test.c",
+        "tests/owner-selector-channel.c",
+        "tools/replay-owner-selector.py"
+      ],
+      "title": "Checked host enemy selector for count-budget sweeps",
+      "validation_dependencies": [
+        "tests/rts-controls-freestanding32.h",
+        "tools/original_x86.py",
+        "tools/test-enemy-task-selection.py",
+        "runtime/rts-controls/summon_worker_guest.h",
+        "tools/summon_worker_transport.hpp",
+        "tools/primary_ai_launch.py",
+        "tools/summon_worker_launch.py",
+        "tools/rts_controls_launch.py"
+      ]
     }
   ],
   "builds": [
@@ -219585,14 +219645,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-cdce4809c4ee4ca0cfb30e91a83428672a5965baf9a14230c1f270baf4f3bc54.json",
-    "sha256": "cdce4809c4ee4ca0cfb30e91a83428672a5965baf9a14230c1f270baf4f3bc54"
+    "path": "research/runtime/coverage/evidence-dependencies-04273fa5db2eeb19f76041055a89297d3bed369555e07f823bfc4e373dd94f31.json",
+    "sha256": "04273fa5db2eeb19f76041055a89297d3bed369555e07f823bfc4e373dd94f31"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-772180987f991125b1256395361884f560c38751734368bd993d3c251308db1d.json",
-    "sha256": "772180987f991125b1256395361884f560c38751734368bd993d3c251308db1d"
+    "path": "research/runtime/coverage/source-index-55523ec08adb07127831c0bb358ed2c3e7a6f7578b1a78c3a680732907489e9e.json",
+    "sha256": "55523ec08adb07127831c0bb358ed2c3e7a6f7578b1a78c3a680732907489e9e"
   },
   "dispatch_tables": [
     {
@@ -523550,6 +523610,45 @@
       ],
       "sources_pointer": "/sources",
       "claims_pointer": "/claims"
+    },
+    {
+      "id": "AI.host-owner-selector-20261212",
+      "kind": "native_integration",
+      "scope": "Run every isolated direct and grouped count-selector transition through the production guest exchange and native C++ worker in shadow and checked apply modes with Linux file API peers and extended synthetic deadline. Check session shutdown, refusal, timeout and disagreement independently. No original World launch.",
+      "record": "research/runtime/owner-selector-stream-combined-20261212.json",
+      "sha256": "6928c0151f55fab3a679fb0246f59c4e508f85dfe5c84395d1954d7fdb17fd8a",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/steps",
+          "equals": 193756
+        },
+        {
+          "pointer": "/shadow/matched",
+          "equals": 121120
+        },
+        {
+          "pointer": "/apply/applied",
+          "equals": 121120
+        },
+        {
+          "pointer": "/apply/refused",
+          "equals": 72636
+        },
+        {
+          "pointer": "/apply/mismatched",
+          "equals": 0
+        },
+        {
+          "pointer": "/apply/failed",
+          "equals": 0
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -558986,6 +559085,22 @@
       "evidence": [
         "SCENE.installed-crocodile-sequence-redirect-latest-20261212",
         "SCENE.installed-crocodile-sequence-redirect-20261212"
+      ]
+    },
+    {
+      "id": "ai.host-owner-selector-stream",
+      "scope": "Run every isolated direct and grouped count-selector transition through the production guest exchange and native C++ worker in shadow and checked apply modes with Linux file API peers and extended synthetic deadline. Check session shutdown, refusal, timeout and disagreement independently. No original World launch.",
+      "level": "headless",
+      "behaviors": [
+        "AI.host-owner-selector"
+      ],
+      "tests": [
+        "tests/owner-selector-channel.c",
+        "tests/test-owner-selector.py",
+        "tools/replay-owner-selector.py"
+      ],
+      "evidence": [
+        "AI.host-owner-selector-20261212"
       ]
     }
   ],

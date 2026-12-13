@@ -1,0 +1,116 @@
+/* Run the production guest exchange against a real worker with Linux file
+ * operations in place of Win32 and deterministic timeout/corruption controls. */
+#define _POSIX_C_SOURCE 200809L
+#include <assert.h>
+#include <fcntl.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include <sys/mman.h>
+#include <time.h>
+#include <unistd.h>
+
+typedef unsigned char u8;
+typedef uint32_t u32;
+typedef void* HANDLE;
+static u32 error = 19, thread = 1;
+static int wake_fd, fault;
+static u32 GetLastError(void) { return error; }
+static void SetLastError(u32 n) { error = n; }
+static u32 GetCurrentThreadId(void) { return thread; }
+static int QueryPerformanceCounter(u32* now) {
+    struct timespec t;
+    assert(!clock_gettime(CLOCK_MONOTONIC, &t));
+    now[0] = (u32)(t.tv_sec * 1000000 + t.tv_nsec / 1000);
+    now[1] = 0;
+    return 1;
+}
+static u32 SetFilePointer(HANDLE h, u32 a, u32 b, u32 c) {
+    assert(h && !a && !b && !c);
+    error = 47;
+    return 0;
+}
+static int WriteFile(HANDLE, const void*, u32, u32*, void*);
+extern u32 GetEnvironmentVariableA(const char*, char*, u32);
+extern int QueryPerformanceFrequency(u32*);
+extern HANDLE CreateFileA(const char*, u32, u32, void*, u32, u32, HANDLE);
+extern HANDLE CreateFileMappingA(HANDLE, void*, u32, u32, u32, void*);
+extern int CloseHandle(HANDLE);
+extern void* MapViewOfFile(HANDLE, u32, u32, u32, u32);
+extern int UnmapViewOfFile(void*);
+#define copy memcpy
+#include "../runtime/rts-controls/owner_selector_guest.h"
+
+static int WriteFile(HANDLE h, const void* p, u32 size, u32* written, void* async) {
+    assert(h && !async && size == 4);
+    if (fault) {
+        *written = size;
+        if (fault == 2) {
+            selector_wire->result.action = SELECTOR_FINISH;
+            selector_wire->reply = selector_wire->request;
+        }
+        return 1;
+    }
+    *written = pwrite(wake_fd, p, size, 0);
+    return *written == size;
+}
+
+int main(int argc, char** argv) {
+    assert(argc == 3 || argc == 4);
+    const int fd = open(argv[1], O_RDWR);
+    wake_fd = open(argv[2], O_WRONLY);
+    assert(fd >= 0 && wake_fd >= 0);
+    selector_wire = mmap(0, MNM_SELECTOR_BYTES, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    assert(selector_wire != MAP_FAILED);
+    selector_mode = selector_wire->mode;
+    selector_wake = &wake_fd;
+    selector_deadline = 500000;
+    if (argc == 4) {
+        /* The replay stream contains complete i386 requests and reference
+         * replies. Run the normal guest compare and commit path per step. */
+        assert(!strcmp(argv[3], "--stream"));
+        MnmSelectorInput step;
+        MnmSelectorResult reference;
+        while (fread(&step, sizeof step, 1, stdin)) {
+            assert(fread(&reference, sizeof reference, 1, stdin) == 1);
+            MnmSelectorResult decision = reference;
+            selector_exchange(&step, &decision);
+            assert(!selector_stopped && error == 19 && !memcmp(&decision, &reference, sizeof decision));
+        }
+        assert(feof(stdin));
+        return 0;
+    }
+    MnmSelectorInput input = {.event = SELECTOR_BEGIN, .count = 54, .reset = 1, .root = 1, .budget = 1};
+    MnmSelectorResult expected = {.action = SELECTOR_YIELD, .prepare = 1, .debit = 1};
+    selector_exchange(&input, &expected);
+    assert(error == 19 && !selector_stopped && selector_wire->reply == 1);
+    thread = 2;
+    selector_exchange(&input, &expected);
+    assert(selector_wire->request == 1);
+    thread = 1;
+    input = (MnmSelectorInput){.event = SELECTOR_OFFER, .count = 54, .slot = 7, .best = 0x3f800000,
+                               .score = 0x3f800000, .bias = 0xb2800000, .save = 1};
+    expected = (MnmSelectorResult){.action = SELECTOR_RANK, .slot = 7, .score = input.score, .best = input.best};
+    selector_exchange(&input, &expected); /* Rounded one is still below the incumbent. */
+    input.bias = 0;
+    input.ties = 2;
+    input.draw = 3;
+    expected.ties = 3;
+    expected.save = expected.consume = 1;
+    selector_exchange(&input, &expected);
+    input.count = 257;
+    selector_exchange(&input, &expected);
+    assert(selector_wire->refused == 1 && !selector_stopped);
+    assert(selector_wire->matched == (selector_mode == 1 ? 3u : 0u));
+    assert(selector_wire->applied == (selector_mode == 2 ? 3u : 0u));
+    input.count = 54;
+    fault = selector_mode;
+    selector_deadline = 100;
+    selector_exchange(&input, &expected);
+    assert(expected.action == SELECTOR_RANK && expected.save && selector_stopped);
+    assert(selector_wire->failed == (selector_mode == 1));
+    assert(selector_wire->mismatched == (selector_mode == 2));
+    selector_exchange(&input, &expected);
+    assert(selector_wire->request == 5 && error == 19);
+    return 0;
+}

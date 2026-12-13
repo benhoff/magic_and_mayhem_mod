@@ -41719,3 +41719,14 @@ arrival and tick 120. The pointer-checked viewer Saves match the same
 states. Headless replay matches the arrival and tick-120 Saves. The
 check covers the fixed native fixture and leaves original-game
 queue-marker and command-replacement behavior open.
+
+## Checked ARM64 count selector for enemy tasks, 2026-12-12
+
+`AI.host-owner-selector` connects the guarded current, split and merge
+calls of `AI.live-grouped-enemy-task-selection` to a portable C++17 worker
+for slice entry, evaluator continuation and offer ranking. The direct and
+grouped PE32 comparisons covered 41,664 calls. A separate headless channel
+replay in each mode matched 121,120 steps and retained PE32 decisions on
+72,636 nonfinite stress inputs. The opt-in adapter verifies every decision
+against PE32. Campaign execution, timing and independent replacement remain
+open. [Scope, controls and reproduction](owner-selector-native.md)

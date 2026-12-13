@@ -61,6 +61,7 @@ def main():
         from primary_ai_launch import supervise as primary_ai_session
         from owner_count_slice_launch import supervise as owner_count_slice_session
         from owner_kind6_launch import supervise as owner_kind6_session
+        from owner_selector_launch import supervise as owner_selector_session
         from summon_score_launch import supervise as summon_score_session
         from summon_cast_launch import supervise as summon_cast_session
         from summon_readiness_launch import supervise as summon_readiness_session
@@ -72,7 +73,8 @@ def main():
               terrain_handoff_session(root,metadata,env), control_limit_session(root,metadata,env),
               primary_ai_session(root,metadata,env), owner_count_slice_session(root,metadata,env),
               summon_score_session(root,metadata,env), summon_cast_session(root,metadata,env),
-              summon_readiness_session(root,metadata,env), owner_kind6_session(root,metadata,env)):
+              summon_readiness_session(root,metadata,env), owner_kind6_session(root,metadata,env),
+              owner_selector_session(root,metadata,env)):
             result=subprocess.run(command,env=env)
         if metadata.get('directplay_dx6') is not None:
             from directplay_dx6_launch import check as check_directplay,check_prefix

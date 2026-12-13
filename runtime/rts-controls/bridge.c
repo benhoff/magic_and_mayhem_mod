@@ -164,6 +164,7 @@ static int viewport(u32 x,u32 y) {
            (int)x<(int)get(camera+0x19)&&(int)y<(int)get(camera+0x1d);
 }
 #include "../crowd-navigation/adapter.h"
+#include "owner_selector_guest.h"
 #include "owner_task_hook.h"
 #include "hostile_candidate_hook.h"
 #include "hostile_preparation.h"
@@ -419,6 +420,7 @@ static int install(void) {
     if(selection_only)for(u32 i=0;i<9;++i)if(activation[i]!=mode[i])return 0;
     if((!selection_only&&(n!=1||activation[0]!='1'))||(u32)GetModuleHandleA(0)!=0x400000||!crowd_configure()||!nav_perf_configure())return 0;
     owner_task_configure();
+    if (owner_task_enabled) selector_open();
     hostile_candidate_configure();
     hostile_features_configure();
     hostile_preparation_configure();
@@ -990,6 +992,6 @@ int WIN DllMain(void* dll,u32 reason,void* reserved) {
 #ifdef _WIN32
         nav_energy_host_close();
 #endif
-        crowd_close();nav_perf_close();nav_energy_close_live();owner_task_close();hostile_features_close();hostile_candidate_close();hostile_preparation_close();hostile_grouping_close();hostile_winner_close();hostile_replacement_close();hostile_probes_close();hostile_install_close();hostile_initial_groups_close();hostile_execution_close();hostile_retirement_close();creature_memory_close();owner_scheduler_close();task_target_refresh_close();spell_readiness_close();wizard_availability_close();kind13_candidate_close();source_queue_close();friendly_commit_close();friendly_formation_close();friendly_proposals_close();general_evaluator_close();wizard_candidates_close();wizard_features_close();general_candidates_close();wizard_execution_close();regional_threat_close();candidate_scoring_close();summon_lineage_close();kind6_close();summon_ready_close();summon_cast_close();summon_candidate_close();task_valuation_close();group_execution_close();actor_support_close();owner_snapshot_close();}
+        crowd_close();nav_perf_close();nav_energy_close_live();selector_close();owner_task_close();hostile_features_close();hostile_candidate_close();hostile_preparation_close();hostile_grouping_close();hostile_winner_close();hostile_replacement_close();hostile_probes_close();hostile_install_close();hostile_initial_groups_close();hostile_execution_close();hostile_retirement_close();creature_memory_close();owner_scheduler_close();task_target_refresh_close();spell_readiness_close();wizard_availability_close();kind13_candidate_close();source_queue_close();friendly_commit_close();friendly_formation_close();friendly_proposals_close();general_evaluator_close();wizard_candidates_close();wizard_features_close();general_candidates_close();wizard_execution_close();regional_threat_close();candidate_scoring_close();summon_lineage_close();kind6_close();summon_ready_close();summon_cast_close();summon_candidate_close();task_valuation_close();group_execution_close();actor_support_close();owner_snapshot_close();}
     int ok=reason!=1||install();SetLastError(error);return ok;
 }

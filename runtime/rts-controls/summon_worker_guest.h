@@ -50,6 +50,10 @@ static int summon_worker_exchange(HANDLE wake, u32 deadline, u32* request, u32* 
             return SUMMON_WORKER_TIMEOUT;
         if (__atomic_load_n(reply, __ATOMIC_ACQUIRE) == next)
             return SUMMON_WORKER_REPLIED;
+#if defined(__aarch64__)
+        __asm__ volatile("yield");
+#else
         __asm__ volatile("pause");
+#endif
     }
 }

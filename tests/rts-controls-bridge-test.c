@@ -8,6 +8,20 @@
 #include <string.h>
 #include <sys/mman.h>
 #endif
+/* File-backed workers are absent in this synthetic installer fixture. */
+#ifndef _WIN32
+#include "../runtime/shadow/win32_min.h"
+static HANDLE WIN CreateFileMappingA(HANDLE file,void* security,u32 protection,u32 high,u32 low,const char* name){
+    (void)file;(void)security;(void)protection;(void)high;(void)low;(void)name;return 0;
+}
+static void* WIN MapViewOfFile(HANDLE file,u32 access,u32 high,u32 low,u32 size){
+    (void)file;(void)access;(void)high;(void)low;(void)size;return 0;
+}
+static int WIN UnmapViewOfFile(const void* view){(void)view;return 0;}
+static u32 WIN SetFilePointer(HANDLE file,i32 offset,i32* high,u32 method){
+    (void)file;(void)offset;(void)high;(void)method;return -1u;
+}
+#endif
 #include "../runtime/rts-controls/bridge.c"
 static unsigned perf_requested,perf_clock,perf_control_requested,perf_stage_requested,perf_early_requested,perf_evaluator_requested,perf_energy_requested;
 static unsigned owner_task_requested, formation_requested, proposals_requested, general_evaluator_requested, wizard_availability_requested, flush_refused_site;

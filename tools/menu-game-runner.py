@@ -58,6 +58,8 @@ authorize_owner_count_slice(root,metadata,os.environ)
 from owner_kind6_launch import authorize as authorize_owner_kind6
 authorize_owner_kind6(root,metadata,os.environ)
 authorize_enemy_task_selection(root,metadata,os.environ)
+from owner_selector_launch import authorize as authorize_owner_selector
+authorize_owner_selector(root,metadata,os.environ)
 authorize_hostile_candidate(root,metadata,os.environ)
 authorize_hostile_features(root,metadata,os.environ)
 authorize_hostile_winner_save(root,metadata,os.environ)
