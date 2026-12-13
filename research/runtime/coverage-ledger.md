@@ -42158,3 +42158,40 @@ visits artifacts between effects and creatures. The native mixed plan
 has no artifact phase. Testing that phase against the observed order
 is the next comparison. The asset match alone does not establish which
 producer emitted the row or explain every pixel difference.
+
+## Forest linked artifacts, 2026-12-13
+
+`NR.forest-artifacts` adds the ordinary linked artifact phase from
+`RS.world-cell-artifact-production` to the opt-in 800×600 Forest pilot.
+[Version 21](../formats/live-scene-world-v1.md#linked-artifacts-version-21)
+supplies ordered poses and picker state. SceneSession resolves the sprite
+bank and inserts eligible draws after effects and before creatures, including
+offscreen rows that affect equal-depth ordering. The snapshot supplies no
+reference draw list.
+
+The combat save reload on Apple M1 produced **92 exact native World imports
+and zero compatibility imports** across ticks 71–117. All 46 Worlds at
+tick 101 matched. Each snapshot carried 11 displayed artifacts of kind 31.
+The artifact fields stayed identical throughout tick 101. The trace recorded
+90 corresponding Qt swaps, with none observed for ticks 115 and 116.
+The run quit normally.
+
+For a controlled comparison, insert the tick 101 artifact fields from the
+new World 39 into the retained version 20 snapshots, preserving their other
+inputs, including camera and creature selection. Worlds 38–49, 62, 63 and
+66 matched all 480,000 pixels each and all 2,880 ordered particle rectangles
+in total. This covers the eleven retained failures at Worlds 39–49 and four
+matching controls. In Worlds 39, 41 and 43 the previous 163, 166 and 170
+particle order differences all fell to zero. Worlds 50–61 lack retained
+command streams. The new run covered these numbers with its own input timing.
+
+The original still simulates, picks and supplies comparison frames. Synthetic
+tests cover artifact highlighting, linked order, offscreen membership, light
+thresholds and malformed packets. No live artifact hit, special map object,
+general queue identity or replacement claim. The launcher refused a prefix
+path and a later attempt exposed an unresolved PE32 memset dependency.
+Only the corrected run counts. A historical applicability scan stopped on
+an archive hash mismatch. The parent report, input bundle and consumed
+members were verified separately. No full audit.
+
+[Observation](forest-artifacts-20261213.json) · [Replay inputs](forest-artifacts-20261213-inputs.bin)

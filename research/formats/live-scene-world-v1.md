@@ -407,7 +407,7 @@ tag 0 and force compatibility if the row is admitted for drawing.
 
 ## Creature under the pointer, version 20
 
-`MNM_LIVE_SCENE_FOREST_PRESENT=1` selects version 20. The final word
+In version 20 the final word
 after the clip layer is zero for no hit or the creature slot plus one.
 Traversal reserves it as `UINT32_MAX`. The matching World queue entry
 publishes the resolved value and destination dimensions under the same
@@ -428,3 +428,32 @@ quantization and leaves the shadow, owner marker and depth unchanged.
 The Forest profile builds the red table with binary64 rounding. An own
 creature keeps its previous palette. Simulation and picking remain in the
 original game.
+
+## Linked artifacts, version 21
+
+`MNM_LIVE_SCENE_FOREST_PRESENT=1` selects version 21. After the clip
+layer and before the final creature hit, read the following little-endian
+32-bit words.
+
+| Words | Meaning |
+| --- | --- |
+| 2 | Number of displayed artifacts (0–2048), signed exclusive light threshold (−129 when disabled) |
+| 11 per artifact | Slot, linear cell index, printer kind, fine lift (0–15), frame, signed X and Y animation offsets, frame bytes, normalized frame hash, art hash, frame count |
+| 1 | Picked artifact slot plus one, or zero |
+
+The producer walks cells in physical index order and preserves each
+chain's link order. NoCD traversal at `0x004f8960` starts at cell +6.
+Slots index the pool at `0x006b1248` with stride `0x7e`. Follow the
+16-bit link at +0x28 as in `0x005437f0`. Stop at 0xffff or an inactive
+slot. Leave any repair to the game. Validate membership and reject repeated
+active slots. Objects without a display contribute no pose. The artifact
+candidate at `0x006dbea4` is independent of the final creature hit class.
+Both hit words start at UINT32_MAX and resolve at matching queue entry.
+Unknown or unresolved picks invalidate the snapshot.
+
+The view-zero planner applies the cell fog and light gates and inserts
+artifacts between effects and creatures at visit priority +2. It uses
+cell centers for depth and keeps offscreen submissions in the sort.
+A pointer hit adds 32 before light quantization. The player checks the
+bank and frame fingerprints. Unsupported printers and missing palette
+bindings refuse native presentation. Older versions supply no artifacts.

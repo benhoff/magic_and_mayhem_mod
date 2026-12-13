@@ -220276,6 +220276,104 @@
         "tools/original-manifest.sh",
         "tools/run-native-game.py"
       ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/coverage-ledger.md",
+        "research/formats/live-scene-world-v1.md",
+        "apps/scene-session/README.md"
+      ],
+      "evidence": [
+        "LSW.forest-artifacts-20261213"
+      ],
+      "id": "NR.forest-artifacts",
+      "implementation": [
+        "apps/scene-session/live_world_player.cpp",
+        "apps/scene-session/live_world_source.cpp",
+        "apps/scene-session/live_world_source.hpp",
+        "apps/scene-session/session.cpp",
+        "apps/scene-session/source_snapshot.hpp",
+        "protocols/include/mnm/live_scene_world_v1.h",
+        "runtime/scene/live_scene_world.h",
+        "runtime/terrain-handoff/live_scene_world.h"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "The opt-in pilot keeps original simulation, selection, animation state and full-frame compatibility comparison. No general replacement. The original cell comparison is separate under RS.world-cell-artifact-production.",
+        "Only ordinary displayed linked artifacts in the tested view-zero domain. Special map objects, multiple simultaneous picks and unbound palettes or printers remain outside the claim.",
+        "A first launch refused the cloned prefix path. A later launch was stopped after the freestanding adapter could not link memset. Neither run contributes validation. The observed producer uses its own zero routine.",
+        "Controlled replays supplement retained v20 packets with newly observed v21 artifact state. These are not fresh live observations of the older run. Only retained command sets support direct replay.",
+        "No observed Qt swap at ticks 115 or 116. No live coverage beyond 117 here. No live artifact pick. Only printer 31 observed.",
+        "The old run lacks retained commands for Worlds 50\u201361. The new run covers all 23 formerly failing World numbers with its own input timing. No general draw-list equivalence."
+      ],
+      "scope": "In the opt-in Forest view-zero 800\u00d7600 pilot, carry displayed artifact poses in cell link order and resolved pointer state in version 21. Resolve matching sprite banks and build the artifact phase in SceneSession. Observe the combat reload on Apple M1.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "live_observation",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "native_rendering",
+      "tests": [
+        "tests/live-scene-world-test.cpp",
+        "tests/native-render-worker-test.cpp"
+      ],
+      "title": "Build linked artifact draws in the native Forest World queue",
+      "validation_dependencies": [
+        "apps/qt-shell/campaign_storage_test.cpp",
+        "apps/qt-shell/command_channel.cpp",
+        "apps/qt-shell/command_channel.hpp",
+        "apps/qt-shell/live_command_renderer.cpp",
+        "apps/qt-shell/live_command_renderer.hpp",
+        "apps/qt-shell/live_command_session.cpp",
+        "apps/qt-shell/live_command_session.hpp",
+        "apps/qt-shell/native_frame_trace.hpp",
+        "apps/qt-shell/native_render_worker.cpp",
+        "apps/qt-shell/native_render_worker.hpp",
+        "apps/qt-shell/resident_live_scene.cpp",
+        "apps/qt-shell/resident_live_scene.hpp",
+        "apps/qt-shell/resident_raster_comparison.cpp",
+        "apps/qt-shell/resident_world_session.cpp",
+        "apps/qt-shell/resident_world_session.hpp",
+        "apps/scene-session/creature_cell_draw.cpp",
+        "apps/scene-session/palette_binding.cpp",
+        "apps/scene-session/palette_profile.cpp",
+        "apps/scene-session/particle_cell_draw.cpp",
+        "apps/scene-session/profiles/forest-quick-battle.json",
+        "apps/scene-session/resource_manifest.cpp",
+        "apps/scene-session/resource_manifest.hpp",
+        "compat/legacy/canvas_world.cpp",
+        "compat/legacy/world_continuous.cpp",
+        "compat/legacy/world_snapshot_queue.cpp",
+        "protocols/include/mnm/canvas_producers_v3.h",
+        "protocols/include/mnm/render_command_ring.h",
+        "protocols/include/mnm/render_commands_v3.h",
+        "reconstruction/rendering/kind8_class.h",
+        "reconstruction/rendering/palette_effects.cpp",
+        "reconstruction/rendering/palette_effects.hpp",
+        "reconstruction/rendering/particle_publication.hpp",
+        "reconstruction/rendering/sprite_queue.cpp",
+        "reconstruction/rendering/terrain_submission.cpp",
+        "reconstruction/rendering/terrain_traversal.cpp",
+        "reconstruction/rendering/world_cell_producer.hpp",
+        "renderer/blit.cpp",
+        "renderer/blit.hpp",
+        "renderer/scenes/scene_renderer.cpp",
+        "runtime/render/command_queue.h",
+        "runtime/render/command_scheduler.h",
+        "runtime/scene/canvas_producers.c",
+        "runtime/scene/world_continuous.c",
+        "runtime/scene/world_reply_wake.h",
+        "runtime/terrain-handoff/live_scene_particles.h",
+        "runtime/terrain-handoff/observer.c",
+        "tools/campaign-order-input.py",
+        "tools/menu-storage-input.py",
+        "tools/original-manifest.sh",
+        "tools/run-native-game.py"
+      ]
     }
   ],
   "builds": [
@@ -220289,8 +220387,8 @@
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-f62882c35f76a78f915606e90f565a16e7723119275ee88b2e6a8b86bceb2cb8.json",
-    "sha256": "f62882c35f76a78f915606e90f565a16e7723119275ee88b2e6a8b86bceb2cb8"
+    "path": "research/runtime/coverage/source-index-46cea8b4c85b0177ec8f1416a05fe4c4dd6e2050d0f3885e605677de0e26a14c.json",
+    "sha256": "46cea8b4c85b0177ec8f1416a05fe4c4dd6e2050d0f3885e605677de0e26a14c"
   },
   "dispatch_tables": [
     {
@@ -526495,6 +526593,748 @@
       "scope": "In the opt-in Forest 800\u00d7600 pilot, carry a checked NoCD picker slot from the matching World through version 20. Apply the pre-sort body shade adjustment and different-owner red palette in SceneSession. Observe the combat reload on Apple M1.",
       "sha256": "fcf853071cd6a4f6b2eb21baa87f6263d1a318e2157b77cf310c86e68b756100",
       "sources_pointer": "/sources"
+    },
+    {
+      "id": "LSW.forest-artifacts-20261213",
+      "kind": "live_observation",
+      "record": "research/runtime/forest-artifacts-20261213.json",
+      "sha256": "a256914499c4d402959ec66a1617d0317cf89a5a8df268f3fb33952feb8562f2",
+      "scope": "In the opt-in Forest view-zero 800\u00d7600 pilot, carry displayed artifact poses in cell link order and resolved pointer state in version 21. Resolve matching sprite banks and build the artifact phase in SceneSession. Observe the combat reload on Apple M1.",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/exact_qt_ticks",
+          "equals": [
+            71,
+            72,
+            73,
+            74,
+            75,
+            76,
+            77,
+            78,
+            79,
+            80,
+            81,
+            82,
+            83,
+            84,
+            85,
+            86,
+            87,
+            88,
+            89,
+            90,
+            91,
+            92,
+            93,
+            94,
+            95,
+            96,
+            97,
+            98,
+            99,
+            100,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            102,
+            103,
+            104,
+            105,
+            106,
+            107,
+            108,
+            109,
+            110,
+            111,
+            112,
+            113,
+            114,
+            117
+          ]
+        },
+        {
+          "pointer": "/observations",
+          "equals": {
+            "artifact_states": {
+              "1": {
+                "count": 11,
+                "items": [
+                  [
+                    0,
+                    26568,
+                    31,
+                    1,
+                    61,
+                    -41,
+                    -26,
+                    1208,
+                    663201253,
+                    604862445,
+                    120
+                  ],
+                  [
+                    7,
+                    27267,
+                    31,
+                    1,
+                    73,
+                    -2,
+                    2,
+                    852,
+                    2418326733,
+                    604862445,
+                    120
+                  ],
+                  [
+                    1,
+                    28006,
+                    31,
+                    1,
+                    61,
+                    -41,
+                    -26,
+                    1208,
+                    663201253,
+                    604862445,
+                    120
+                  ],
+                  [
+                    8,
+                    28708,
+                    31,
+                    1,
+                    73,
+                    -2,
+                    2,
+                    852,
+                    2418326733,
+                    604862445,
+                    120
+                  ],
+                  [
+                    5,
+                    28847,
+                    31,
+                    1,
+                    73,
+                    -2,
+                    2,
+                    852,
+                    2418326733,
+                    604862445,
+                    120
+                  ],
+                  [
+                    3,
+                    29622,
+                    31,
+                    1,
+                    61,
+                    -41,
+                    -26,
+                    1208,
+                    663201253,
+                    604862445,
+                    120
+                  ],
+                  [
+                    2,
+                    29854,
+                    31,
+                    1,
+                    73,
+                    -2,
+                    2,
+                    852,
+                    2418326733,
+                    604862445,
+                    120
+                  ],
+                  [
+                    10,
+                    31278,
+                    31,
+                    1,
+                    73,
+                    -2,
+                    2,
+                    852,
+                    2418326733,
+                    604862445,
+                    120
+                  ],
+                  [
+                    4,
+                    33324,
+                    31,
+                    1,
+                    73,
+                    -2,
+                    2,
+                    852,
+                    2418326733,
+                    604862445,
+                    120
+                  ],
+                  [
+                    6,
+                    33344,
+                    31,
+                    1,
+                    73,
+                    -2,
+                    2,
+                    852,
+                    2418326733,
+                    604862445,
+                    120
+                  ],
+                  [
+                    9,
+                    42787,
+                    31,
+                    1,
+                    73,
+                    -2,
+                    2,
+                    852,
+                    2418326733,
+                    604862445,
+                    120
+                  ]
+                ],
+                "picked": -1,
+                "threshold": -90
+              },
+              "39": {
+                "count": 11,
+                "items": [
+                  [
+                    0,
+                    26568,
+                    31,
+                    1,
+                    61,
+                    -41,
+                    -26,
+                    1208,
+                    663201253,
+                    604862445,
+                    120
+                  ],
+                  [
+                    7,
+                    27267,
+                    31,
+                    1,
+                    73,
+                    -2,
+                    2,
+                    852,
+                    2418326733,
+                    604862445,
+                    120
+                  ],
+                  [
+                    1,
+                    28006,
+                    31,
+                    1,
+                    61,
+                    -41,
+                    -26,
+                    1208,
+                    663201253,
+                    604862445,
+                    120
+                  ],
+                  [
+                    8,
+                    28708,
+                    31,
+                    1,
+                    73,
+                    -2,
+                    2,
+                    852,
+                    2418326733,
+                    604862445,
+                    120
+                  ],
+                  [
+                    5,
+                    28847,
+                    31,
+                    1,
+                    73,
+                    -2,
+                    2,
+                    852,
+                    2418326733,
+                    604862445,
+                    120
+                  ],
+                  [
+                    3,
+                    29622,
+                    31,
+                    1,
+                    61,
+                    -41,
+                    -26,
+                    1208,
+                    663201253,
+                    604862445,
+                    120
+                  ],
+                  [
+                    2,
+                    29854,
+                    31,
+                    1,
+                    73,
+                    -2,
+                    2,
+                    852,
+                    2418326733,
+                    604862445,
+                    120
+                  ],
+                  [
+                    10,
+                    31278,
+                    31,
+                    1,
+                    73,
+                    -2,
+                    2,
+                    852,
+                    2418326733,
+                    604862445,
+                    120
+                  ],
+                  [
+                    4,
+                    33324,
+                    31,
+                    1,
+                    73,
+                    -2,
+                    2,
+                    852,
+                    2418326733,
+                    604862445,
+                    120
+                  ],
+                  [
+                    6,
+                    33344,
+                    31,
+                    1,
+                    73,
+                    -2,
+                    2,
+                    852,
+                    2418326733,
+                    604862445,
+                    120
+                  ],
+                  [
+                    9,
+                    42787,
+                    31,
+                    1,
+                    73,
+                    -2,
+                    2,
+                    852,
+                    2418326733,
+                    604862445,
+                    120
+                  ]
+                ],
+                "picked": -1,
+                "threshold": -90
+              },
+              "92": {
+                "count": 11,
+                "items": [
+                  [
+                    0,
+                    26568,
+                    31,
+                    1,
+                    61,
+                    -41,
+                    -26,
+                    1208,
+                    663201253,
+                    604862445,
+                    120
+                  ],
+                  [
+                    7,
+                    27267,
+                    31,
+                    1,
+                    73,
+                    -2,
+                    2,
+                    852,
+                    2418326733,
+                    604862445,
+                    120
+                  ],
+                  [
+                    1,
+                    28006,
+                    31,
+                    1,
+                    61,
+                    -41,
+                    -26,
+                    1208,
+                    663201253,
+                    604862445,
+                    120
+                  ],
+                  [
+                    8,
+                    28708,
+                    31,
+                    1,
+                    73,
+                    -2,
+                    2,
+                    852,
+                    2418326733,
+                    604862445,
+                    120
+                  ],
+                  [
+                    5,
+                    28847,
+                    31,
+                    1,
+                    73,
+                    -2,
+                    2,
+                    852,
+                    2418326733,
+                    604862445,
+                    120
+                  ],
+                  [
+                    3,
+                    29622,
+                    31,
+                    1,
+                    61,
+                    -41,
+                    -26,
+                    1208,
+                    663201253,
+                    604862445,
+                    120
+                  ],
+                  [
+                    2,
+                    29854,
+                    31,
+                    1,
+                    73,
+                    -2,
+                    2,
+                    852,
+                    2418326733,
+                    604862445,
+                    120
+                  ],
+                  [
+                    10,
+                    31278,
+                    31,
+                    1,
+                    73,
+                    -2,
+                    2,
+                    852,
+                    2418326733,
+                    604862445,
+                    120
+                  ],
+                  [
+                    4,
+                    33324,
+                    31,
+                    1,
+                    73,
+                    -2,
+                    2,
+                    852,
+                    2418326733,
+                    604862445,
+                    120
+                  ],
+                  [
+                    6,
+                    33344,
+                    31,
+                    1,
+                    73,
+                    -2,
+                    2,
+                    852,
+                    2418326733,
+                    604862445,
+                    120
+                  ],
+                  [
+                    9,
+                    42787,
+                    31,
+                    1,
+                    73,
+                    -2,
+                    2,
+                    852,
+                    2418326733,
+                    604862445,
+                    120
+                  ]
+                ],
+                "picked": -1,
+                "threshold": -90
+              }
+            },
+            "fallback": [],
+            "held_clicks": 4,
+            "last_ring": {
+              "ack": 37940666,
+              "cancel": 1,
+              "events": 174,
+              "final": 97374972,
+              "first": 118189538684930,
+              "last": 118195583116201,
+              "reason": 0,
+              "status": 2,
+              "tick": 117,
+              "unread": 36474,
+              "world": 92
+            },
+            "ordered_particle_rectangles": 2880,
+            "paused_worlds": 46,
+            "prior_inputs": "f671fd88b5d38ec3fa6a05eefbaccb6c89e87c96a16af081a4adcb8b32b09ffb",
+            "prior_record": "research/runtime/forest-creature-highlight-20261213.json",
+            "rectangles": {
+              "38": {
+                "count": 192,
+                "extra": 0,
+                "missing": 0,
+                "native_count": 192,
+                "ordered_differences": 0
+              },
+              "39": {
+                "count": 192,
+                "extra": 0,
+                "missing": 0,
+                "native_count": 192,
+                "ordered_differences": 0
+              },
+              "40": {
+                "count": 192,
+                "extra": 0,
+                "missing": 0,
+                "native_count": 192,
+                "ordered_differences": 0
+              },
+              "41": {
+                "count": 192,
+                "extra": 0,
+                "missing": 0,
+                "native_count": 192,
+                "ordered_differences": 0
+              },
+              "42": {
+                "count": 192,
+                "extra": 0,
+                "missing": 0,
+                "native_count": 192,
+                "ordered_differences": 0
+              },
+              "43": {
+                "count": 192,
+                "extra": 0,
+                "missing": 0,
+                "native_count": 192,
+                "ordered_differences": 0
+              },
+              "44": {
+                "count": 192,
+                "extra": 0,
+                "missing": 0,
+                "native_count": 192,
+                "ordered_differences": 0
+              },
+              "45": {
+                "count": 192,
+                "extra": 0,
+                "missing": 0,
+                "native_count": 192,
+                "ordered_differences": 0
+              },
+              "46": {
+                "count": 192,
+                "extra": 0,
+                "missing": 0,
+                "native_count": 192,
+                "ordered_differences": 0
+              },
+              "47": {
+                "count": 192,
+                "extra": 0,
+                "missing": 0,
+                "native_count": 192,
+                "ordered_differences": 0
+              },
+              "48": {
+                "count": 192,
+                "extra": 0,
+                "missing": 0,
+                "native_count": 192,
+                "ordered_differences": 0
+              },
+              "49": {
+                "count": 192,
+                "extra": 0,
+                "missing": 0,
+                "native_count": 192,
+                "ordered_differences": 0
+              },
+              "62": {
+                "count": 192,
+                "extra": 0,
+                "missing": 0,
+                "native_count": 192,
+                "ordered_differences": 0
+              },
+              "63": {
+                "count": 192,
+                "extra": 0,
+                "missing": 0,
+                "native_count": 192,
+                "ordered_differences": 0
+              },
+              "66": {
+                "count": 192,
+                "extra": 0,
+                "missing": 0,
+                "native_count": 192,
+                "ordered_differences": 0
+              }
+            },
+            "replayed": {
+              "38": 0,
+              "39": 0,
+              "40": 0,
+              "41": 0,
+              "42": 0,
+              "43": 0,
+              "44": 0,
+              "45": 0,
+              "46": 0,
+              "47": 0,
+              "48": 0,
+              "49": 0,
+              "62": 0,
+              "63": 0,
+              "66": 0
+            },
+            "replayed_failures": [
+              39,
+              40,
+              41,
+              42,
+              43,
+              44,
+              45,
+              46,
+              47,
+              48,
+              49
+            ],
+            "stable_artifacts_tick_101": true,
+            "without_observed_swap": [
+              [
+                90,
+                115
+              ],
+              [
+                91,
+                116
+              ]
+            ]
+          }
+        },
+        {
+          "pointer": "/live/native_imports",
+          "equals": 92
+        },
+        {
+          "pointer": "/live/normal_quit",
+          "equals": true
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -562108,12 +562948,27 @@
         "tests/live-scene-world-test.cpp",
         "tests/native-render-worker-test.cpp"
       ]
+    },
+    {
+      "id": "SCENE.forest-artifacts-20261213",
+      "level": "live_observation",
+      "scope": "In the opt-in Forest view-zero 800\u00d7600 pilot, carry displayed artifact poses in cell link order and resolved pointer state in version 21. Resolve matching sprite banks and build the artifact phase in SceneSession. Observe the combat reload on Apple M1.",
+      "behaviors": [
+        "NR.forest-artifacts"
+      ],
+      "evidence": [
+        "LSW.forest-artifacts-20261213"
+      ],
+      "tests": [
+        "tests/live-scene-world-test.cpp",
+        "tests/native-render-worker-test.cpp"
+      ]
     }
   ],
   "schema": 1,
   "scope": "Initial movement checklist; deliberately incomplete whole-game inventory. Original comparisons are historical scoped evidence; freshness is audited independently.",
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-4c79d33878e69ba7be950bd4c4f2e62de77333a996ad1018c5c9645b713f121d.json",
-    "sha256": "4c79d33878e69ba7be950bd4c4f2e62de77333a996ad1018c5c9645b713f121d"
+    "path": "research/runtime/coverage/evidence-dependencies-7bf4e59e5ba9d52a1334e3c2c0b419590c379a36f4ea19743e6773680277ca3e.json",
+    "sha256": "7bf4e59e5ba9d52a1334e3c2c0b419590c379a36f4ea19743e6773680277ca3e"
   }
 }
