@@ -94,9 +94,10 @@ EncounterScene EncounterScene::open(const std::filesystem::path &install,
 EncounterScene::EncounterScene(const std::filesystem::path &install,
                                game::State saved)
     : simulation_([&] {
-        const bool mixed = saved.campaign.size() >= 8 &&
-            std::equal(saved.campaign.begin(), saved.campaign.begin() + 8, "MNMWIZ01");
-        auto installed = mixed ? encounter::loadInputs(install, {0, 0, 32, 32}, 10)
+        const bool mana = encounter::isManaBattle(saved.campaign);
+        const bool mixed = mana || (saved.campaign.size() >= 8 &&
+            std::equal(saved.campaign.begin(), saved.campaign.begin() + 8, "MNMWIZ01"));
+        auto installed = mixed ? encounter::battleInputs(install, mana)
                                : encounter::loadInputs(install, {0, 0, 12, 12});
         if (saved.campaign != installed)
           throw std::invalid_argument(
@@ -169,10 +170,18 @@ std::optional<BattleStatus> EncounterScene::battle() const {
   };
   const auto result = !health(0) ? BattleResult::defeat :
                       !health(3) ? BattleResult::victory : BattleResult::playing;
-  return BattleStatus{result, {game::Family::creature, 0, c.generations.at(0)},
+  BattleStatus status{result, {game::Family::creature, 0, c.generations.at(0)},
                       health(0), health(3), w.admission.resource.at(0) / 256u,
                       w.controllers[0].maximumMana, w.admission.spells.at(17).cost,
                       w.admission.spells.at(41).cost, w.admission.spells.at(73).cost};
+  if (encounter::isManaBattle(world().state().campaign)) {
+    const auto site = encounter::manaSite(c);
+    const auto point = site.center;
+    status.power = BattlePower{{point.x, point.y, point.z}, site.player, site.enemy,
+                                w.regenerationRate, w.regenerationPeriod,
+                                w.regenerationPeriod - w.tick % w.regenerationPeriod};
+  }
+  return status;
 }
 
 void EncounterScene::cast(SceneIdentity wizard, unsigned spell,

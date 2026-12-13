@@ -13,8 +13,9 @@ class BattleViewer final : public QWidget {
   std::filesystem::path install_;
   std::unique_ptr<EncounterScene> session_;
   std::optional<SceneIdentity> selected_;
+  bool manaBattle_;
   unsigned aiming_ = 0;
-  QLabel *canvas_, *summary_, *details_, *message_;
+  QLabel *canvas_, *summary_, *details_, *message_, *power_;
   QPushButton *play_, *step_, *summon_, *cure_, *sphere_;
   QTimer *timer_;
 
@@ -29,7 +30,7 @@ class BattleViewer final : public QWidget {
 
 public:
   explicit BattleViewer(std::filesystem::path install,
-                        std::optional<std::filesystem::path> checkpoint = {});
+                        std::optional<std::filesystem::path> checkpoint = {}, bool mana = false);
   const EncounterScene &session() const { return *session_; }
   std::optional<SceneIdentity> selection() const { return selected_; }
 };

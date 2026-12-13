@@ -86,6 +86,36 @@ void reference(const fs::path &install, const fs::path &save, const fs::path &ou
   }
 }
 
+// Stop issuing spells at tick 175 and let the same battle run on. Verify
+// generation-independent occupation, including a dead body still on the tile.
+void turnover(const fs::path &checkpoint) {
+  auto saved = game::readSnapshot(checkpoint);
+  check(saved.tick == 175 && encounter::isManaBattle(saved.campaign), "turnover input");
+  auto profile = encounter::decodeInputs(saved.campaign);
+  game::World world(0);
+  world.restore(std::move(saved));
+  game::CreatureRuleSession session(std::move(world), encounter::runtime(profile));
+  const auto at = [&](unsigned tick) {
+    while (session.world().state().tick < tick)
+      session.step();
+    return command_session::decode(session.world().state().systems);
+  };
+  auto c = at(300);
+  check(encounter::manaSite(c).player == 6 && c.native.wizards->admission.resource[0] == 145 * 256,
+        "mana maximum");
+  c = at(699);
+  check(!c.world.creatures[6].ai.health && c.world.creatures[6].ai.position == encounter::ManaSite::center &&
+        encounter::manaSite(c).control == encounter::ManaControl::neutral, "dead holder");
+  const auto pulses = c.native.wizards->regeneration;
+  c = at(754);
+  check(encounter::manaSite(c).enemy == 5 && c.native.wizards->regeneration == pulses,
+        "AI recapture or neutral income");
+  c = at(760);
+  check(c.native.wizards->regeneration == pulses + 2 && encounter::manaSite(c).enemy == 5,
+        "income after recapture");
+  std::cout << "cap 145, holder died at 699, AI recaptured at 754, two more pulses" << std::endl;
+}
+
 class Player : public QObject {
   bool released = false;
   bool eventFilter(QObject *, QEvent *event) override {
@@ -305,6 +335,104 @@ public:
     check(start == game::encodeSnapshot(scene().world().state()), "new battle");
     std::cout << "pan, refusals, live orders, pause, restart and new battle" << std::endl;
   }
+  void manaBattle(const std::optional<fs::path> &load) {
+    auto hud = [&] {
+      auto *label = viewer.findChild<QLabel *>("manaSource");
+      check(label && label->isVisible(), "missing mana objective");
+      return label->text();
+    };
+    auto advance = [&](unsigned tick) {
+      while (scene().tick() < tick) {
+        const auto before = scene().tick();
+        press("Step");
+        check(scene().tick() == before + 1, "mana step " + feedback());
+      }
+      check(scene().tick() == tick, "unexpected mana tick");
+    };
+    if (load) {
+      file("Load", *load);
+      check(feedback() == "Battle loaded", "mana load " + feedback());
+    } else {
+      const auto initial = game::encodeSnapshot(scene().world().state());
+      check(hud().contains("Unclaimed"), "source initially occupied");
+      check(viewer.grab().save(QString::fromStdString((out / "neutral.png").string())), "source HUD");
+      advance(1);
+      const auto &guard = scene().committed().world.creatures.at(5);
+      check(guard.ai.behavior == 2 && guard.destination == encounter::ManaSite::center,
+            "AI did not order a move to the source");
+      advance(32);
+      check(hud().contains("Enemy") && scene().battle()->power->enemy == 5, "enemy capture");
+      advance(35);
+      const auto &w = *scene().committed().native.wizards;
+      check(w.regeneration == 1 && w.admission.resource[3] == 91 * 256 &&
+            scene().battle()->mana == 145, "enemy income");
+      check(viewer.grab().save(QString::fromStdString((out / "enemy.png").string())), "enemy HUD");
+      advance(60);
+      check(hud().contains("Unclaimed") && scene().committed().native.wizards->regeneration == 5,
+            "income did not stop on departure");
+      press("Restart");
+      check(game::encodeSnapshot(scene().world().state()) == initial, "mana restart");
+      std::cout << "AI captured at 32, earned 25, lost control by 60" << std::endl;
+      press("Summon Crocodile");
+      actor(6);
+      const auto stand = scene().battle()->power->stand;
+      const auto d = scene().committed().world.dimensions;
+      const reconstruction::TerrainViewProjection projection(d.x, d.y, scene().scene().camera());
+      const auto [x, y] = projection.project(stand.x * 32, stand.y * 32, stand.z * 16);
+      const auto picked = scene().scene().pickGround(scene().frame(), x, y).ground;
+      check(picked && int(picked->column) == stand.x && int(picked->row) == stand.y &&
+            int(picked->layer) == stand.z && !scene().pickActor(x, y) &&
+            canvas->pixmap().toImage().pixelColor(x, y) == QColor("#ffda82"), "diamond center");
+      click(canvas, {x, y}, true);
+      check(scene().committed().world.creatures.at(6).destination == encounter::ManaSite::center,
+            "diamond pick " + feedback());
+      for (unsigned tick = 0; tick <= 14; tick += 2) {
+        advance(tick);
+        if (tick == 4) {
+          order(1);
+          order(2);
+        }
+        spell("Magic Sphere", 3, 8);
+        if (tick >= 10)
+          spell("Cure", 1, 10);
+      }
+      check(scene().battle()->mana == 0 && !control("Magic Sphere")->isEnabled() &&
+            hud().contains("Unclaimed"), "depletion before capture");
+      advance(17);
+      check(scene().battle()->power->player == 6 && hud().contains("Yours"),
+            "summon did not capture");
+      advance(19);
+      file("Save", out / "fight.mnw");
+    }
+    check(scene().tick() == 19 && scene().battle()->power && scene().battle()->power->player == 6 &&
+          scene().battle()->mana == 0 && hud().contains("+5 mana") &&
+          scene().battle()->power->nextPulse == 1, "resumed ownership or clock");
+    saveFrame(scene(), out, "mid");
+    check(viewer.grab().save(QString::fromStdString((out / "captured.png").string())), "capture HUD");
+    advance(20);
+    check(scene().battle()->mana == 5 && !control("Magic Sphere")->isEnabled(), "first pulse");
+    advance(25);
+    check(scene().battle()->mana == 10 && control("Magic Sphere")->isEnabled() &&
+          scene().committed().world.creatures.at(5).ai.target == 6, "second pulse or AI contest");
+    spell("Magic Sphere", 3, 8);
+    check(scene().battle()->mana == 2, "funded cast");
+    std::cout << "empty at 14, summon captured at 17, saved at 19, mana 5 then 10, cast at 25" << std::endl;
+    advance(32);
+    order(1);
+    order(2);
+    for (unsigned tick = 35; tick <= 195; tick += tick < 175 ? 10 : 5) {
+      advance(tick);
+      spell("Magic Sphere", 3, 8);
+      if (tick == 175 && !load)
+        saveFrame(scene(), out, "branch");
+    }
+    advance(196);
+    check(scene().battle()->result == BattleResult::victory && feedback().find("Victory") == 0 &&
+          scene().battle()->mana == 20 && scene().committed().native.wizards->regeneration == 36,
+          "mana victory " + feedback());
+    saveFrame(scene(), out, "end");
+    std::cout << "mana victory 196, 36 pulses, 20 remaining" << std::endl;
+  }
   void fight(const std::optional<fs::path> &load) {
     if (load) {
       file("Load", *load);
@@ -391,7 +519,9 @@ int main(int argc, char **argv) try {
         qEnvironmentVariable("WAYLAND_DISPLAY") == "battle-test", "private display required");
   const std::string mode = argv[1];
   fs::create_directories(argv[3]);
-  if (mode == "defeat") {
+  if (mode == "turnover" && argc == 6) {
+    turnover(argv[5]);
+  } else if (mode == "defeat") {
     // Leave the player idle. Preserve the actual fight and render its last
     // tick in the viewer instead of manufacturing a dead wizard.
     auto initial = encounter::newBattle(argv[2]);
@@ -411,12 +541,14 @@ int main(int argc, char **argv) try {
   } else if (mode == "reference" && argc == 6)
     reference(argv[2], argv[5], argv[3]);
   else {
-    check(mode == "play" || mode == "controls", "mode");
-    BattleViewer viewer(argv[2]);
+    check(mode == "play" || mode == "controls" || mode == "mana", "mode");
+    BattleViewer viewer(argv[2], {}, mode == "mana" && argc == 5);
     viewer.show();
     QGuiApplication::sync();
     Player player(viewer, argv[3]);
-    if (mode == "controls")
+    if (mode == "mana")
+      player.manaBattle(argc == 6 ? std::optional<fs::path>(argv[5]) : std::nullopt);
+    else if (mode == "controls")
       player.controls();
     else
       player.fight(argc == 6 ? std::optional<fs::path>(argv[5]) : std::nullopt);

@@ -1092,6 +1092,7 @@ the repository root. The last command resumes a previously saved battle.
 cmake -S apps/scene-session -B working/battle -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=clang++ -DBUILD_TESTING=OFF -DMNM_ENCOUNTER_SCENE_CHECKS=ON -DMNM_BATTLE_PLAYER=ON
 cmake --build working/battle --target native-encounter native-encounter-viewer native-scene-session battle-player encounter-scene-test
 working/battle/native-encounter-viewer --battle working/game-clean
+working/battle/native-encounter-viewer --mana-battle working/game-clean
 working/battle/native-encounter-viewer --battle working/game-clean working/fight.mnw
 ```
 
@@ -1105,23 +1106,52 @@ the queue. A gold border marks the selected unit.
 **Summon Crocodile** calls a creature to a legal stand near your wizard.
 **Cure** needs an injured ally and **Magic Sphere** needs an enemy in range
 with a clear shot. Click the target after choosing the spell. Escape cancels
-aiming. Costs come from the installed spell data. This scenario has one
-reserved summon slot per side and no active mana producer. Spend accordingly.
+aiming. Costs come from the installed spell data. Each side has one reserved
+summon slot. The original `--battle` mode has no active mana producer.
 Victory and defeat depend on which wizard dies. The final frame stays available
 for inspection and saving.
 
 **Save** and **Load** pause play. A battle save includes the simulation,
 orders, mana, effects and AI continuation. Loading starts at the default
 camera with your wizard selected if alive. **New battle** and **Restart** both
-reset to seed 17 because this viewer has one scenario. The player is owner 0.
+reset the current mode to seed 17. A save selects its own mode when loaded. The player is owner 0.
 Owner 1 keeps the wizard planner and the ordinary planner rooted at creature 4.
 The human wizard retains spell and mana state but receives no automated tasks.
 The normal mixed planner command still runs both sides automatically.
+
+### Controlling the Place of Power
+
+In `--mana-battle`, select a friendly unit and right-click the center of
+the gold diamond at (1, 4). Try summoning a Crocodile and sending it there
+before pressing Play. The diamond turns blue when one of your units holds it
+and red when the enemy does. The bar below the spells shows the holder,
+income and ticks to the next payout. You can attack an enemy holder.
+
+A living unit must have its position on the marked stand (1, 4, 3). A large
+body merely overlapping it does not count. Leaving or dying releases the
+stand immediately. The sole controlling side earns five mana every five
+simulation ticks, capped at the wizard's maximum. Control is sampled before
+movement on each payout tick. Pausing, panning and loading do not pay mana.
+The enemy assigns its second starting Crocodile to the objective, checking
+every 20 ticks starting on tick one. Movement and combat still use native
+orders. This is an authored rule for the installed crop.
+
+The checkpoint identifies this mode with `MNMPOW01`. It carries the same
+installed inputs and command state as the standard wizard format. The
+saved positions, health and wizard clock determine ownership and the next
+payout. Use a viewer that understands this mode to open these saves.
 
 The 32×32 CPsec01 crop retains its sealed navigation boundary. The renderer
 restores art hidden solely by the seal. The wrapped crop can still show seams
 where the heights at opposite edges differ. Lighting, camera rotation,
 original interface parity and the rest of the spellbook are outside this view.
+
+### Automated checks
+
+The installed check exercises both modes. In the power battle it clicks
+the diamond, spends the last mana, saves just before the first payout,
+loads in a fresh process and uses earned mana to win. A second continuation
+checks the cap, death of the holder, neutral time and recapture by the AI.
 
 To inspect an AI reference frame or run the automated player on the Asahi
 workstation, use a fresh output directory. The X11 driver is optional for

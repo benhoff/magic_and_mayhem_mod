@@ -42108,3 +42108,31 @@ passed both streaming ring versions, the render worker and the native
 snapshot, draw, redraw and resync controls. All declared sources for the
 prior live read-ahead observation matched. The combined build adds no
 new live tick, dialogue or highlight result.
+
+## Celtic Plains Place of Power — 2026-12-13
+
+`GP.mana` covers the [optional native battle](../../apps/scene-session/README.md#controlling-the-place-of-power)
+on the installed 32×32 crop with seed 17. The recovered
+[spell readiness check](wizard-ai.md#shared-spell-readiness) at `51e530`
+counts eligible producers supplied by the caller. The original
+[assignment of the +FC flag](idle-creature-finder.md#assignment-boundary)
+remains open. The stand at (1, 4, 3), capture by a living unit, five mana
+every five ticks up to the wizard maximum and the enemy guard orders are
+native policy. The HUD and the simulation derive control from the same
+positions and health. The new save signature selects this rule on load.
+
+The [installed M1 run](native-mana-20261213.json) checks the painted
+diamond and clicks it through the displayed frame. An earlier marker
+offset picked a neighboring stand. Using the terrain draw anchor fixed
+that miss. The player spent its last mana at tick 14, captured with a
+summon at 17 and saved at 19. Payouts at 20 and 25 funded another cast.
+A fresh process reproduced the mid-fight and victory (196) checkpoints
+and frames byte for byte. A separate continuation reached the cap of
+145, lost the holder at 699 and saw the AI take the stand at 754 and
+earn two payouts by 760.
+
+All 31 prior battle frames and saves matched the retained hashes. The
+standard battle still reached victory at 1086 and defeat at 2254.
+The native readiness test passed 32,768 cases. These results establish
+native integration only. Original production cadence, campaign balance,
+live replacement and timing remain outside the claim.

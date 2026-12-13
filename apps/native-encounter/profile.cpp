@@ -109,9 +109,20 @@ cs::model::BrainInferenceModel loadOwnerModel(const std::filesystem::path &path,
   return model;
 }
 } // namespace
-game::State newBattle(const std::filesystem::path &install) {
+bool isManaBattle(const game::Bytes &inputs) {
+  return inputs.size() >= 8 && std::equal(inputs.begin(), inputs.begin() + 8, "MNMPOW01");
+}
+
+game::Bytes battleInputs(const std::filesystem::path &install, bool mana) {
+  auto bytes = loadInputs(install, {0, 0, 32, 32}, 10);
+  if (mana)
+    std::copy_n("MNMPOW01", 8, bytes.begin());
+  return bytes;
+}
+
+game::State newBattle(const std::filesystem::path &install, bool mana) {
   constexpr unsigned seed = 17;
-  auto profile = decodeInputs(loadInputs(install, {0, 0, 32, 32}, 10));
+  auto profile = decodeInputs(battleInputs(install, mana));
   profile.initial.world.human[0] = true;
   enableRegionalNavigation(profile);
   enableOwnerPlanner(profile, install / "AI/Brain.dat", seed);
@@ -250,7 +261,9 @@ game::Bytes loadInputs(const std::filesystem::path &root, scene::MapCrop crop,
   return scenario==10 ? loadWizardInputs(std::move(b),root) : b;
 }
 Profile decodeInputs(game::Bytes bytes) {
-  if(bytes.size()>=8&&std::equal(bytes.begin(),bytes.begin()+8,"MNMWIZ01"))return decodeWizardInputs(std::move(bytes));
+  if (isManaBattle(bytes) ||
+      (bytes.size() >= 8 && std::equal(bytes.begin(), bytes.begin()+8, "MNMWIZ01")))
+    return decodeWizardInputs(std::move(bytes));
   need(bytes.size() >= 24 &&
            std::equal(bytes.begin(), bytes.begin() + 7, "MNMENC0") &&
            (bytes[7] == '1' || bytes[7] == '2'),

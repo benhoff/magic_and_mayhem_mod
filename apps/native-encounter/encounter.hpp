@@ -32,7 +32,17 @@ void enableOwnerVisibility(Profile &);
 void placeOwnerPlannerEncounter(Profile &);
 void enableOwnerPlanner(Profile &, const std::filesystem::path &brain, unsigned seed);
 // Installed Plains battle. Keep the autonomous fixture as the default.
-game::State newBattle(const std::filesystem::path &install);
+enum class ManaControl { neutral, player, enemy, contested };
+struct ManaSite {
+  // Actor stands, in cell coordinates, on the installed 32x32 Plains crop.
+  static constexpr cs::model::Cell center{1, 4, 3};
+  ManaControl control = ManaControl::neutral;
+  int player = -1, enemy = -1;
+};
+ManaSite manaSite(const cs::Continuation &);
+bool isManaBattle(const game::Bytes &inputs);
+game::Bytes battleInputs(const std::filesystem::path &install, bool mana);
+game::State newBattle(const std::filesystem::path &install, bool mana = false);
 void enableMixedRetreatPlanner(Profile &, const std::filesystem::path &brain);
 void enableMixedGuardPlanner(Profile &, const std::filesystem::path &brain);
 void enableMixedInteractionPlanner(Profile &);

@@ -22,7 +22,7 @@ assets::Config encounterConfig(const Profile &p) {
     return value;
   };
   std::size_t begin = 0, end = b.size();
-  if (b.size() >= 8 && std::equal(b.begin(), b.begin() + 8, "MNMWIZ01")) {
+  if (isManaBattle(b) || (b.size() >= 8 && std::equal(b.begin(), b.begin() + 8, "MNMWIZ01"))) {
     const auto length = word(8, end);
     begin = 12;
     if (length > end - begin)

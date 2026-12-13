@@ -66,4 +66,9 @@ compare live cold
 "$encounter" resume live/fight.mnw 1032 continued.mnw
 cmp continued.mnw live/end.mnw
 player defeat idle
+player mana power
+player mana reloaded power/fight.mnw
+cmp power/fight.mnw power/mid.mnw
+compare power reloaded
+player turnover turnover power/branch.mnw
 touch passed
