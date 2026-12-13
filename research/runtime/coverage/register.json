@@ -220821,6 +220821,48 @@
       "remaining_gaps": [
         "Private single-tile inputs, fixed support and assets, limited registrations and actions, authored expiry, no eligible expiry effect slot. Other spawn paths, movement, normal scenario reachability, consumer, pacer and live bypass pending. No formal mapping while historical inventory is unavailable."
       ]
+    },
+    {
+      "id": "NR.scene-movement",
+      "title": "Guarded cell visits during a reserved movement segment",
+      "kind": "native_policy",
+      "confidence": "provisional",
+      "original": [],
+      "scope": "Isolated No-CD 40209ca7 move 50fae0, step 510010/510e80, detach 5093e0, attachment 509230, deferred reset 50ab30, World 46afc0 visit 4f8960, completion 512460, adjusted landing 510352 through 51041b, position 5070e0 and release 506d30. Compare guarded and omitted visits including placement 4f13f0 with current and saved XYZ distinct.",
+      "documents": [
+        "research/runtime/scene-movement.md",
+        "research/runtime/scene-movement-development-20261213.json"
+      ],
+      "implementation": [
+        "reconstruction/rendering/scene_motion_visit.h"
+      ],
+      "tests": [
+        "tests/scene-movement.c",
+        "tools/test-scene-movement.py"
+      ],
+      "validation_dependencies": [
+        "tests/scene-phase-probe.c",
+        "tests/scene-phase-cases.h",
+        "tests/rts-controls-freestanding32.h",
+        "reconstruction/rendering/creature_drawing.h",
+        "tests/scene-advance.c",
+        "tests/scene-reuse.c",
+        "tests/scene-spawn.c",
+        "reconstruction/rendering/scene_state_visit.h"
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      },
+      "evidence": [
+        "SM07.scene-movement-20261213"
+      ],
+      "remaining_gaps": [
+        "Private one-tile westbound view-zero step. Supplied route, admission, rate, animation and landing services, held action and direct completion/release. Forced idle during movement is a control. Natural reachability, other directions, interruption, multi-tile ownership, scene consumption, pacing and live replacement pending. No formal mapping while historical inventory is unavailable."
+      ]
     }
   ],
   "builds": [
@@ -220834,8 +220876,8 @@
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-b8b8f80f2397c9ab093be9f962460bbc611c1695a2eff60310d49b482a884da7.json",
-    "sha256": "b8b8f80f2397c9ab093be9f962460bbc611c1695a2eff60310d49b482a884da7"
+    "path": "research/runtime/coverage/source-index-09c470fdab356cd41ea4adacc4ddce8ccbe5162309783ac32317a97bab2a1ff2.json",
+    "sha256": "09c470fdab356cd41ea4adacc4ddce8ccbe5162309783ac32317a97bab2a1ff2"
   },
   "dispatch_tables": [
     {
@@ -528785,6 +528827,59 @@
       ]
     },
     {
+      "id": "SM07.scene-movement-20261213",
+      "kind": "isolated_original",
+      "scope": "Isolated No-CD 40209ca7 move 50fae0, step 510010/510e80, detach 5093e0, attachment 509230, deferred reset 50ab30, World 46afc0 visit 4f8960, completion 512460, adjusted landing 510352 through 51041b, position 5070e0 and release 506d30. Compare guarded and omitted visits including placement 4f13f0 with current and saved XYZ distinct.",
+      "build": "nocd-40209ca7",
+      "record": "research/runtime/scene-movement-20261213.json",
+      "sha256": "608269180bb661bbf646eb76acf59d7689d400364f688508b5ca815d2c270dd9",
+      "original_hash_pointer": "/original_sha256",
+      "claims_pointer": "/claims",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/updates_per_arm",
+          "equals": 6
+        },
+        {
+          "pointer": "/comparison/boundaries",
+          "equals": 170
+        },
+        {
+          "pointer": "/comparison/pristine_matches",
+          "equals": 66
+        },
+        {
+          "pointer": "/comparison/rows_withheld",
+          "equals": 5
+        },
+        {
+          "pointer": "/comparison/placement_reads_per_arm",
+          "equals": 90
+        },
+        {
+          "pointer": "/comparison/guard_refusals",
+          "equals": 24
+        },
+        {
+          "pointer": "/comparison/unforced_stale_cells",
+          "equals": 0
+        },
+        {
+          "pointer": "/comparison/forced_stale_cells",
+          "equals": 1
+        }
+      ]
+    },
+    {
       "id": "AI.host-owner-selector-sustain-navigation90-20261213",
       "kind": "live_observation",
       "scope": "90-second V4 observation from navigation with the production 8 ms deadline. Both channels ran without fallback. Load one retained campaign save on the Apple M1 resident No-CD route with full RTS controls. Compare selector-off (local PE32 adapter), shadow and native ranking using a common scorer and PE32 strategic draws. Observe aggregate selector counters, advancing World time to pacer, scheduler and pacer duration. No installer, command or original equivalence claim.",
@@ -564844,7 +564939,7 @@
   "schema": 1,
   "scope": "Initial movement checklist; deliberately incomplete whole-game inventory. Original comparisons are historical scoped evidence; freshness is audited independently.",
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-54d067ce5ead829b236affb0c8f05847d21137445d36e2c8cd46b86b10cd78d6.json",
-    "sha256": "54d067ce5ead829b236affb0c8f05847d21137445d36e2c8cd46b86b10cd78d6"
+    "path": "research/runtime/coverage/evidence-dependencies-d2036a16c4978df63bf5eb894a9ffde2508eacbfe4b182201f5910ecb9f9412d.json",
+    "sha256": "d2036a16c4978df63bf5eb894a9ffde2508eacbfe4b182201f5910ecb9f9412d"
   }
 }

@@ -42615,3 +42615,22 @@ through victory. The native CLI reproduced defeat from the tick-50 line.
 The [metadata merge](native-tactics-join-metadata-20261213.json) retained
 both research records. The [history review](native-tactics-join-history-20261213.json)
 covered 45 transitions with seven journal and receipt gaps.
+
+## SM07 — Movement reservations across a cell visit, 2026-12-13
+
+[NR.scene-movement](scene-movement.md) follows No-CD 40209ca7 move 50fae0
+and step 510e80 through World 46afc0. Detach and attachment reserve the
+destination while XYZ still names the free source. Reset 50ab30 defers
+idle. Completion 512460 snaps to the reservation. Adjusted landing detaches
+the saved row before attaching a third cell. Release 506d30 leaves all three
+cells available to 4f13f0 in the five unforced cases with or without visits.
+Forcing +5ec to idle early makes 4f8960 set the old cell's bit without an
+index. Placement then refuses that cell even after release.
+
+The [isolated comparison](scene-movement-20261213.json) matched 170 guarded
+boundaries and 66 reference points with five rows withheld, 90 placement
+reads per arm, 24 guard refusals and ten rejected trace mutations. SM03–SM06
+replays passed. Supplied route and landing services, held action and explicit
+completion limit the result. Natural interruption, consumption, pacing and
+live cutover remain open. Historical applicability lookup failed archive
+verification. No historical or replacement promotion.
