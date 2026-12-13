@@ -220894,6 +220894,50 @@
       "remaining_gaps": [
         "Private one-tile westbound view-zero step. Supplied route, admission, rate, animation and landing services, held action and direct completion/release. Forced idle during movement is a control. Natural reachability, other directions, interruption, multi-tile ownership, scene consumption, pacing and live replacement pending. No formal mapping while historical inventory is unavailable."
       ]
+    },
+    {
+      "id": "NR.scene-interrupt",
+      "title": "Guarded cell visits through original motion dispatch and interruption",
+      "kind": "native_policy",
+      "confidence": "provisional",
+      "original": [],
+      "scope": "Isolated No-CD 40209ca7 World 46afc0, maintenance 509e50 and dispatch 50a8b7 to 5104b0 over a westbound step. Observe reset 50ab30 or redirect 50fae0, completion 512460, position 5070e0, pending selection 510c35 to 50aa30, legality 4f4900, visit 4f8960, placement 4f13f0 and release 506d30. Compare guarded and omitted visits through the next World.",
+      "documents": [
+        "research/runtime/scene-interrupt.md",
+        "research/runtime/scene-interrupt-development-20261213.json"
+      ],
+      "implementation": [
+        "reconstruction/rendering/scene_step_visit.h"
+      ],
+      "tests": [
+        "tests/scene-interrupt.c",
+        "tools/test-scene-interrupt.py"
+      ],
+      "validation_dependencies": [
+        "tests/scene-phase-probe.c",
+        "tests/scene-phase-cases.h",
+        "tests/rts-controls-freestanding32.h",
+        "reconstruction/rendering/creature_drawing.h",
+        "tests/scene-advance.c",
+        "tests/scene-reuse.c",
+        "tests/scene-spawn.c",
+        "reconstruction/rendering/scene_state_visit.h",
+        "tests/scene-movement.c",
+        "reconstruction/rendering/scene_motion_visit.h"
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      },
+      "evidence": [
+        "SM08.scene-interrupt-20261213"
+      ],
+      "remaining_gaps": [
+        "Single actor, one supported tile, view zero, supplied route, admission, rate, samples and assets. Direct commands between Worlds and explicit release. Other interrupts, natural scenario frequency, pathfinding after redirect, terrain transformations, other footprints, consumer, pacing and live bypass pending. Historical inventory unavailable for formal mapping."
+      ]
     }
   ],
   "builds": [
@@ -220907,8 +220951,8 @@
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-4e6ef7a073b27696b92982d1ffb8f68c77aecbec414eedbb9ce4a8a570c0fb6b.json",
-    "sha256": "4e6ef7a073b27696b92982d1ffb8f68c77aecbec414eedbb9ce4a8a570c0fb6b"
+    "path": "research/runtime/coverage/source-index-64f13cb8ee545d61eea967c4aa486c732c8fffd6f24a50b7805093444c0c521c.json",
+    "sha256": "64f13cb8ee545d61eea967c4aa486c732c8fffd6f24a50b7805093444c0c521c"
   },
   "dispatch_tables": [
     {
@@ -530005,6 +530049,59 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "SM08.scene-interrupt-20261213",
+      "kind": "isolated_original",
+      "scope": "Isolated No-CD 40209ca7 World 46afc0, maintenance 509e50 and dispatch 50a8b7 to 5104b0 over a westbound step. Observe reset 50ab30 or redirect 50fae0, completion 512460, position 5070e0, pending selection 510c35 to 50aa30, legality 4f4900, visit 4f8960, placement 4f13f0 and release 506d30. Compare guarded and omitted visits through the next World.",
+      "build": "nocd-40209ca7",
+      "record": "research/runtime/scene-interrupt-20261213.json",
+      "sha256": "516ee67eb94cae729b0769fddd2afdca83571207bba4d4a1d332e0f6362bebd4",
+      "original_hash_pointer": "/original_sha256",
+      "claims_pointer": "/claims",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/updates_per_arm",
+          "equals": 30
+        },
+        {
+          "pointer": "/comparison/boundaries",
+          "equals": 568
+        },
+        {
+          "pointer": "/comparison/pristine_matches",
+          "equals": 210
+        },
+        {
+          "pointer": "/comparison/rows_withheld",
+          "equals": 25
+        },
+        {
+          "pointer": "/comparison/pending_dispatches",
+          "equals": 5
+        },
+        {
+          "pointer": "/comparison/guard_refusals",
+          "equals": 60
+        },
+        {
+          "pointer": "/comparison/placement_reads_per_arm",
+          "equals": 144
+        },
+        {
+          "pointer": "/comparison/premature_idle_visits",
+          "equals": 0
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -565774,7 +565871,7 @@
   "schema": 1,
   "scope": "Initial movement checklist; deliberately incomplete whole-game inventory. Original comparisons are historical scoped evidence; freshness is audited independently.",
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-4f8b91c76e7d37e5b86f623751ff7ed2d45bdc7b0f1b9f33c60c18e0b4dce458.json",
-    "sha256": "4f8b91c76e7d37e5b86f623751ff7ed2d45bdc7b0f1b9f33c60c18e0b4dce458"
+    "path": "research/runtime/coverage/evidence-dependencies-d9fd7af600778acd6e1e6cc3b206081fed29b074294180b82e765842f6f3a531.json",
+    "sha256": "d9fd7af600778acd6e1e6cc3b206081fed29b074294180b82e765842f6f3a531"
   }
 }

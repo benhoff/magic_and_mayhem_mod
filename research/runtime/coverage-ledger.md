@@ -42752,3 +42752,28 @@ checkout candidates and initial holds for owner review. No report is retired,
 revalidated or published by these controls. Direct filesystem enumeration
 sees only physical files. The manifest controls and synthetic SQLite replay
 tests grant no engine validation or status promotion.
+
+
+
+
+
+
+
+## SM08 — Original movement dispatch through interruption, 2026-12-13
+
+[NR.scene-interrupt](scene-interrupt.md) restores the No-CD 40209ca7
+motion callback 5104b0 through World maintenance 509e50. Four idle requests
+and one redirect remain pending through completion 512460 and position
+5070e0. Only after arrival does 510c35 apply the pending behavior. No
+visit reproduces SM07's forced idle on the free source. Placement 4f13f0
+rejects only the reserved destination until release in all six cases.
+
+The [isolated run](scene-interrupt-20261213.json) matched 568 guarded
+boundaries and 210 reference points over 30 updates and 144 placement
+reads per arm. The guard withheld 25 rows. Omission changed only history
+and submission attempts in these cases. Sixty guard refusals, ten trace
+corruption checks and SM03–SM07 replay passed. Direct command entry,
+supplied route, admission, rate, samples and one supported destination
+limit the result. Other interrupts, natural reachability, redirect routing,
+scene consumption and live bypass remain open. Historical applicability
+lookup failed archive verification. No historical or replacement promotion.
