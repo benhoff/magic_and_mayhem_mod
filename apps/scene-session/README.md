@@ -1140,6 +1140,13 @@ repeat click leaves the queue intact. The seed-17 tick-12 save reaches
 (1, 4, 3) at tick 39 and (2, 4, 3) at tick 55, then starts the Attack and
 first hits at tick 120.
 
+Reopen that three-order save, select the mover, and plain right-click the
+ground at (2, 4, 3). The readout immediately shows the pending replacement
+Move and an empty queue. The current segment finishes at tick 17, and the
+Crocodile reaches (2, 4, 3) at tick 106. The installed check compares the
+live and cold-resumed saves and frames at the request, arrival and tick
+120. An invalid ground click preserves the original save byte for byte.
+
 ## Native Greenhenge campaign checkpoint
 
 The viewer opens Greenhenge with Cornelius outside the event 8 area. Use
