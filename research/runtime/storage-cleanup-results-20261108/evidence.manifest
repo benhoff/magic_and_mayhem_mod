@@ -1,0 +1,9 @@
+magic-and-mayhem-manifest-v1
+faca70b69a79f2add0cdd15203e70c8b25f7161bd604afc16c513e5a31aff085 117 test-storage-cleanup.py-02.log.bin
+efbaad885fa1ad5440f11b00c6e90a68d4d1cbd32720be2899156a8c589cc298 117 test-storage-cleanup.py-03.log.bin
+4de28ec04d7397c07385ae44a9ebb787092ac146ca1c56881594cdb960a4da47 118 test-storage-cleanup.py-04.log.bin
+8a5a9d8b921c9c7d0aa5b2940b8650613d166d905663d302a2733774d8c3376c 116 test-storage-cleanup.py.log.bin
+4c39b098498fad3e2663127edd07413acf71cc1105b18f788ee4b73c9d969285 1316 test-working-retention.py-02.log.bin
+167ac6d8c166f707b9d4aba71fc21fa4b4e97521ae7f2c4a78fca28e304bab03 1316 test-working-retention.py-03.log.bin
+0f100cbcc14049de010d2c79a651110391104385530a40fcee8779ef374eb210 1316 test-working-retention.py-04.log.bin
+9594bc4ef7ee0c6c711efb5b0ec253567373a0b06f0d21c97757adf0b2b33fe5 1308 test-working-retention.py.log.bin
