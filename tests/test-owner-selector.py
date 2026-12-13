@@ -39,7 +39,10 @@ class Selector(unittest.TestCase):
         for mode, args in (('1', []), ('shadow', []), ('1', ['--batch']), ('shadow', ['--batch']),
                            ('transitions', []), ('transitions', ['--batch']),
                            ('transitions', ['--timeout']), ('transitions', ['--stale']),
-                           ('transitions', ['--invalid']), ('transitions', ['--refusal'])):
+                           ('transitions', ['--invalid']), ('transitions', ['--refusal']),
+                           ('ranking', ['--authority']), ('ranking', ['--weighted']),
+                           ('ranking', ['--pending']), ('ranking', ['--after-draw']),
+                           ('ranking', ['--reuse']), ('ranking', ['--bad-rank']), ('ranking', ['--refusal'])):
             with TemporaryDirectory(dir=ROOT/'working') as directory:
                 root = Path(directory)
                 env = self.env | {launch.MODE: mode}

@@ -33,7 +33,9 @@ On supported Linux ARM64 launches, add `MNM_OWNER_SELECTOR_NATIVE=shadow`
 to compare the C++ worker or `MNM_OWNER_SELECTOR_NATIVE=1` to apply checked
 decisions. Use `MNM_OWNER_SELECTOR_NATIVE=transitions` to delegate slice
 entry and evaluator transitions while retaining PE32 ranking checks.
-All worker modes are opt-in. See [worker scope and limits](../research/runtime/owner-selector-native.md).
+Use `MNM_OWNER_SELECTOR_NATIVE=ranking` to delegate both transitions and
+finite offer ranking. PE32 still supplies strategic draws and executes the
+callbacks. All worker modes are opt-in. See [worker scope and limits](../research/runtime/owner-selector-native.md).
 
 In campaign gameplay, **Idle: N (F2)** shows the count of eligible waiting
 summons. Click it or press **F2** to select and center on the next one; feedback

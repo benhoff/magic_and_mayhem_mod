@@ -8,9 +8,9 @@ MODE = 'MNM_OWNER_SELECTOR_NATIVE'
 READY = 'MNM_OWNER_SELECTOR_READY'
 CHANNEL = 'MNM_OWNER_SELECTOR_CHANNEL'
 WORKER = 'mnm-owner-selector-worker'
-FILE = 'owner-selector-v2.bin'
-SIZE = 2208
-MODES = {'0': 0, 'shadow': 1, '1': 2, 'transitions': 3}
+FILE = 'owner-selector-v3.bin'
+SIZE = 2220
+MODES = {'0': 0, 'shadow': 1, '1': 2, 'transitions': 3, 'ranking': 4}
 
 
 def selected(metadata, env):
@@ -18,7 +18,7 @@ def selected(metadata, env):
         raise ValueError('The launcher owns the selector channel')
     mode = env.get(MODE, '0')
     if mode not in MODES:
-        raise ValueError(f'{MODE} must be 0, shadow, 1 or transitions')
+        raise ValueError(f'{MODE} must be 0, shadow, 1, transitions or ranking')
     if mode != '0' and (not supported(metadata, env) or metadata.get('rts_controls_mode') != '1'
                         or env.get('MNM_ENEMY_TASK_SELECTION') != '1'
                         or env.get('MNM_NAV_PERFORMANCE_TRACE')):
@@ -27,7 +27,7 @@ def selected(metadata, env):
 
 
 def image(mode, ready):
-    return struct.pack('<7I', 0x31534f4d, 2, SIZE, ready, 0, 0, mode) + bytes(SIZE - 28)
+    return struct.pack('<7I', 0x31534f4d, 3, SIZE, ready, 0, 0, mode) + bytes(SIZE - 28)
 
 
 def stage(root, metadata, env):

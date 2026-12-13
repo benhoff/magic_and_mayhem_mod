@@ -38,7 +38,8 @@ def main():
     # The channel peer and launcher tests are separate from the trace producer.
     for name in ('tests/owner-selector-trace.h', 'tests/enemy-task-selection-test.c',
                  'tests/hostile-grouped-selector-pe32-test.c', 'tests/rts-controls-freestanding32.h',
-                 'runtime/rts-controls/owner_selector_step.h', 'runtime/rts-controls/owner_task_selection.h', 'runtime/rts-controls/owner_task_hook.h',
+                 'runtime/rts-controls/owner_selector_rank.h', 'runtime/rts-controls/owner_selector_step.h',
+                 'runtime/rts-controls/owner_task_selection.h', 'runtime/rts-controls/owner_task_hook.h',
                  'tools/test-owner-selector.py', 'tools/test-enemy-task-selection.py',
                  'protocols/include/mnm/owner_selector_v1.h', 'tools/original_x86.py'):
         if comparison['sources'][name] != sources[name]:
@@ -72,7 +73,13 @@ def main():
         row, {}), scenarios={scenario['id']: scenario_contract(scenario)})],
         comparison=str(args.comparison), steps=len(payload)//100, scope=scenario['scope'])
     subprocess.run(['python3', '-B', ROOT/'tests/test-owner-selector.py'], check=True)
-    for mode in ('shadow', '1', 'transitions'):
+    # Only admitted finite offers may prompt a second exchange. The
+    # reference's consume bit includes zero-valued draws.
+    expected_draws = sum(r[23] for r in struct.iter_unpack('<25I', payload)
+                         if r[0] == 3 and all(r[i] & 0x7f800000 != 0x7f800000 for i in (6, 8)))
+    if not expected_draws:
+        raise ValueError('Missing strategic draw coverage')
+    for mode in ('shadow', '1', 'transitions', 'ranking'):
         with TemporaryDirectory(dir=ROOT/'working') as temp:
             root = Path(temp)
             env = {launch.MODE: mode, 'MNM_ENEMY_TASK_SELECTION': '1', 'MNM_ENEMY_TASK_SELECTION_ACTIVE': '1'}
@@ -91,16 +98,19 @@ def main():
                 wire = (root/launch.FILE).read_bytes()
                 requests, replies = struct.unpack_from('<2I', wire, 16)
                 counters = struct.unpack_from('<5I', wire, 128)
-                batched, ranked = struct.unpack_from('<2I', wire, 148)
-                if (requests != replies or requests + batched != result['steps']
-                        or (batched, ranked) != (exhausted, offers)):
-                    raise ValueError('Expected one exchange per slice start and offer')
+                batched, offered = struct.unpack_from('<2I', wire, 148)
+                draws, ranked = struct.unpack_from('<2I', wire, 2212)
+                expected_ranked = sum(comparison[n]['host']['ranked'] for n in ('direct', 'grouped'))
+                if (requests != replies or requests + batched != result['steps'] + draws
+                        or (batched, offered) != (exhausted, offers)
+                        or (draws, ranked) != ((expected_draws, expected_ranked) if mode == 'ranking' else (0, 0))):
+                    raise ValueError('Wrong transition, ranking or draw count')
                 expected = (accepted, 0) if mode == 'shadow' else (0, accepted)
                 if counters != (*expected, result['steps']-accepted, 0, 0):
                     raise ValueError(f'Unexpected worker counters {counters}')
                 result['apply' if mode == '1' else mode] = dict(zip(
                     ('matched', 'applied', 'refused', 'failed', 'mismatched'), counters),
-                    requests=requests, batched=batched, offers=ranked)
+                    requests=requests, batched=batched, offers=offered, draw_requests=draws, native_rankings=ranked)
     if any(hashlib.sha256((ROOT/p).read_bytes()).hexdigest() != h for p, h in sources.items()):
         raise ValueError('Changed sources during execution')
     result['success'] = True
@@ -108,7 +118,7 @@ def main():
     if not retained:
         write_report(ROOT, result['inputs'], gzip.compress(payload, mtime=0))
     write_report(ROOT, report, (json.dumps(result, indent=2) + '\n').encode())
-    print(result['shadow'], result['apply'], result['transitions'])
+    print(result['shadow'], result['apply'], result['transitions'], result['ranking'])
 
 
 if __name__ == '__main__':

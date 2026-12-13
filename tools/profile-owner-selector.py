@@ -31,26 +31,37 @@ def selector(data, channel, mode):
     if mode == 0:
         require(channel is None, 'Unexpected local worker')
         return summary
-    version = {148: 1, 2208: 2}.get(len(channel))
-    require(version and (mode != 3 or version == 2), 'Wrong selector channel size or mode')
+    version = {148: 1, 2208: 2, 2220: 3}.get(len(channel))
+    require(version and (mode < 3 or version >= mode - 1), 'Wrong selector channel size or mode')
     wire = struct.unpack_from('<37I', channel)
     require(wire[:4] == (0x31534f4d, version, len(channel), 1) and wire[6] == mode,
             'Wrong selector version, readiness or mode')
     request, reply = wire[4:6]
     matched, applied, refused, failed, mismatched = wire[-5:]
     batched = 0
-    if version == 2:
+    if version >= 2:
         batched, offers, batch_request = struct.unpack_from('<3I', channel, 148)
         require(batch_request <= request and (not batched or batch_request)
                 and offers <= min(request, candidates) and batched <= calls * 256,
                 'Invalid selector batch counters')
         summary.update(batched=batched, offers=offers)
-    require(0 < request <= 1000000 and request + batched == sum(wire[-5:])
+    draws = 0
+    if version == 3:
+        weighted, draws, ranked = struct.unpack_from('<3I', channel, 2208)
+        require(weighted <= 1 and draws <= offers and ranked <= min(offers, applied)
+                and draws + offers <= request and (mode == 4 or not (weighted or draws or ranked)),
+                'Invalid native ranking counters')
+        summary.update(draw_requests=draws, native_rankings=ranked)
+    require(0 < request <= 1000000 and request + batched == sum(wire[-5:]) + draws
             and request - failed <= reply <= request and failed + mismatched <= 1
             and (matched and not applied if mode == 1 else applied and not matched), 'Inconsistent selector counters')
     summary.update(requests=request, replies=reply, matched=matched, applied=applied,
                    refused=refused, failed=failed, mismatched=mismatched)
-    if version == 2:
+    if version >= 2:
+        if mode == 4 and not (failed or mismatched):
+            require(request - offers - draws == calls and ranked + refused == offers
+                    and draws <= ranked, 'Missing native decision')
+            summary.update(native_transitions=applied - ranked)
         if mode == 3 and not (refused or failed or mismatched):
             require(request - offers == calls, 'Missing native slice entry')
             summary.update(native_transitions=applied - offers, checked_rankings=offers)
@@ -122,10 +133,12 @@ def analyze(bundle):
     names = bundle.namelist()
     require(len(names) == len(set(names)), 'Ambiguous campaign inputs')
     modes = MODES.copy()
-    if any(entry.startswith('transitions/') for entry in names):
-        require(not any(entry.startswith('apply/') for entry in names), 'Ambiguous apply modes')
-        del modes['apply']
-        modes['transitions'] = 3
+    for candidate, number in (('transitions', 3), ('ranking', 4)):
+        if any(entry.startswith(candidate + '/') for entry in names):
+            require('apply' in modes and not any(entry.startswith('apply/') for entry in names),
+                    'Ambiguous apply modes')
+            del modes['apply']
+            modes[candidate] = number
     for name, mode in modes.items():
         def read(file):
             info = bundle.getinfo(f'{name}/{file}')
@@ -147,7 +160,7 @@ def analyze(bundle):
                 and not flow['native_command_fallback'] and not flow['native_recoveries']
                 and flow['native_command_frames'] > 0 and 'Apple M1' in flow['renderer'], 'Unconfirmed private campaign route')
         config = dict(line.split('=', 1) for line in read('config').decode().splitlines())
-        require(config.pop('MNM_OWNER_SELECTOR_NATIVE') == ('0', 'shadow', '1', 'transitions')[mode]
+        require(config.pop('MNM_OWNER_SELECTOR_NATIVE') == ('0', 'shadow', '1', 'transitions', 'ranking')[mode]
                 and config['MNM_ENEMY_TASK_SELECTION'] == config['MNM_ENEMY_TASK_SELECTION_OBSERVE'] == '1'
                 and flow['saved_sha256'] == config['MNM_CAMPAIGN_CHECKPOINT_SEED_SHA256'],
                 'Wrong mode or save')
@@ -167,13 +180,13 @@ def analyze(bundle):
             workers.add(staged['worker_sha256'])
         configs.append((config, seed, meta['primary_ai_scoring'], meta['engine_cadence_sha256'],
                         meta['rts_controls_dll_sha256'], meta['rts_controls_config_sha256']))
-        files = [file for file in ('owner-selector-v1.bin', 'owner-selector-v2.bin')
+        files = [file for file in ('owner-selector-v1.bin', 'owner-selector-v2.bin', 'owner-selector-v3.bin')
                  if f'{name}/{file}' in names]
         require(len(files) == int(bool(mode)), 'Missing or unexpected selector channel')
         channel = read(files[0]) if mode else None
         counters[name] = selector(read('enemy-task-selection.bin'), channel, mode)
         if mode:
-            version = 2 if 'batched' in counters[name] else 1
+            version = 3 if 'draw_requests' in counters[name] else 2 if 'batched' in counters[name] else 1
             require(files[0] == f'owner-selector-v{version}.bin', 'Mislabeled selector version')
         clocks[name] = worlds(read('engine-cadence.bin'))
     require(len(workers) == 1, 'Different selector binaries')

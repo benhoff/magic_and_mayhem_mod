@@ -42,11 +42,38 @@ extern int UnmapViewOfFile(void*);
 #include "../runtime/rts-controls/owner_selector_guest.h"
 #include "../runtime/rts-controls/owner_selector_step.h"
 
+static u32 draws, draw_word, fail_after_draw;
+static u32 task_draw(void) {
+    ++draws;
+    if (fail_after_draw)
+        fault = 5;
+    return draw_word;
+}
+static float task_read_score(const u32* p) {
+    float value;
+    memcpy(&value, p, sizeof value);
+    return value;
+}
+static void task_write_score(u32* p, float value) { memcpy(p, &value, sizeof value); }
+enum { REPLACEMENT_X87_EQUAL = 0x4000 };
+static unsigned replacement_compare(const float* score, const void* one) {
+    assert((uintptr_t)one == 0x5c5390);
+    return *score == 1 || *score != *score ? REPLACEMENT_X87_EQUAL : 0;
+}
+#include "../runtime/rts-controls/owner_selector_rank.h"
+
 static int WriteFile(HANDLE h, const void* p, u32 size, u32* written, void* async) {
     assert(h && !async && size == 4);
     if (fault) {
         *written = size;
-        if (fault == 3) {
+        if (fault == 5)
+            return 0; // fail the write after entropy was sampled
+        if (fault == 6) {
+            // Structurally valid skip even though PE32 would draw.
+            selector_wire->result = (MnmSelectorResult){.action = SELECTOR_RANK,
+                .score = selector_wire->input.score, .best = selector_wire->input.best};
+            selector_wire->reply = selector_wire->request;
+        } else if (fault == 3) {
             selector_wire->result.action = SELECTOR_VISIT;
             selector_wire->result.slot = 257;
             selector_wire->reply = selector_wire->request;
@@ -67,11 +94,78 @@ int main(int argc, char** argv) {
     const int fd = open(argv[1], O_RDWR);
     wake_fd = open(argv[2], O_WRONLY);
     assert(fd >= 0 && wake_fd >= 0);
-    selector_wire = mmap(0, MNM_SELECTOR_V2_BYTES, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    selector_wire = mmap(0, MNM_SELECTOR_V3_BYTES, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
     assert(selector_wire != MAP_FAILED);
     selector_mode = selector_wire->mode;
     selector_wake = &wake_fd;
     selector_deadline = 500000;
+    if (argc == 4 && selector_mode == SELECTOR_RANKING && strcmp(argv[3], "--stream")) {
+        MnmSelectorInput in = {.event = SELECTOR_OFFER, .count = 1, .score = 0x40000000, .save = 1};
+        float score = 2;
+        int weighted = -1;
+        if (!strcmp(argv[3], "--pending")) {
+            MnmSelectorResult reply;
+            assert(selector_request(&in, &reply) && reply.action == SELECTOR_NEED_DRAW);
+            in.event = SELECTOR_RESOLVE;
+            ++in.ties;
+            assert(selector_request(&in, &reply) && !reply.action);
+            --in.ties;
+            assert(selector_request(&in, &reply) && !reply.action);
+            return 0;
+        }
+        if (!strcmp(argv[3], "--authority")) {
+            fault = 6;
+            MnmSelectorResult out = task_rank_step(in, &score, 0, &weighted);
+            assert(!out.save && !out.consume && !draws && !weighted && selector_wire->ranked == 1);
+        } else if (!strcmp(argv[3], "--weighted")) {
+            in.weighted = 1;
+            in.weight = 0x3f800000;
+            draw_word = 0x40000000;
+            MnmSelectorResult out = task_rank_step(in, &score, 0, &weighted);
+            assert(weighted && draws == 1 && !out.save && out.weight == 0x40000000);
+            --draw_word;
+            out = task_rank_step(in, &score, 0, &weighted);
+            assert(weighted && draws == 2 && out.save && out.best == in.score);
+            // A value just below one rounds up on spill. It is still weighted.
+            score = 1;
+            in.score = 0x3f800000;
+            in.bias = 0xb2800000;
+            out = task_rank_step(in, &score, task_read_score(&in.bias), &weighted);
+            assert(weighted && draws == 3 && out.score == in.score);
+            in.reject_one = 1;
+            out = task_rank_step(in, &score, task_read_score(&in.bias), &weighted);
+            assert(!weighted && draws == 3 && !out.consume && !out.save);
+            assert(selector_wire->ranked == 4 && selector_wire->draw_requests == 3);
+        } else if (!strcmp(argv[3], "--reuse")) {
+            in.best = in.score;
+            in.ties = 1;
+            draw_word = 1;
+            fail_after_draw = 1;
+            MnmSelectorResult out = task_rank_step(in, &score, 0, &weighted);
+            assert(!weighted && out.consume && !out.save && out.ties == 2 && draws == 1);
+            assert(selector_stopped && selector_wire->failed == 1 && !selector_wire->ranked);
+        } else if (!strcmp(argv[3], "--refusal")) {
+            in.best = 0xff800000; // outside the worker domain
+            MnmSelectorResult out = task_rank_step(in, &score, 0, &weighted);
+            assert(!weighted && out.save && draws == 1 && selector_wire->refused == 1);
+            assert(!selector_stopped && selector_wire->request == 1 && !selector_wire->ranked);
+        } else {
+            int after = !strcmp(argv[3], "--after-draw");
+            assert(after || !strcmp(argv[3], "--bad-rank"));
+            if (after)
+                fail_after_draw = 1;
+            else
+                fault = 3;
+            MnmSelectorResult out = task_rank_step(in, &score, 0, &weighted);
+            assert(!weighted && out.save && out.consume && out.best == in.score && draws == 1);
+            assert(selector_stopped && selector_wire->failed == 1 && !selector_wire->ranked);
+            assert(selector_wire->request == (after ? 2u : 1u));
+            out = task_rank_step(in, &score, 0, &weighted);
+            assert(out.save && draws == 2 && selector_wire->offers == 1);
+        }
+        assert(error == 19);
+        return 0;
+    }
     if (argc == 4 && selector_mode == SELECTOR_TRANSITIONS && strcmp(argv[3], "--stream")) {
         MnmSelectorInput in = {.event = SELECTOR_BEGIN, .count = 2, .root = 1, .reset = 1, .budget = 3};
         if (!strcmp(argv[3], "--timeout") || !strcmp(argv[3], "--invalid") || !strcmp(argv[3], "--refusal")) {
@@ -171,11 +265,29 @@ int main(int argc, char** argv) {
             assert(fread(&reference, sizeof reference, 1, stdin) == 1);
             MnmSelectorResult decision = reference;
             const u32 before = selector_wire->request;
-            if (step.event == SELECTOR_OFFER)
+            const u32 previous = draws;
+            if (step.event == SELECTOR_OFFER && selector_mode == SELECTOR_RANKING) {
+                draw_word = step.draw;
+                step.draw = 0;
+                SelectorRankContext rank = {task_draw, 0, 0, 0};
+                memset(&decision, 0, sizeof decision);
+                if (selector_step(&step, &decision, &rank)) {
+                    assert(draws == previous + reference.consume);
+                    const float raw = task_read_score(&step.score);
+                    const double value = (double)raw + task_read_score(&step.bias);
+                    assert(rank.weighted == (step.weighted && !(step.reject_one && raw == 1) &&
+                           value != 1 && task_read_score(&step.best) != 1));
+                } else {
+                    assert(!selector_stopped && draws == previous);
+                    assert((step.score & 0x7f800000u) == 0x7f800000u ||
+                           (step.best & 0x7f800000u) == 0x7f800000u);
+                    decision = reference; // retained PE32 result for refused inputs
+                }
+            } else if (step.event == SELECTOR_OFFER)
                 task_checked_step(&step, &decision);
             else
                 decision = task_transition_step(&step);
-            assert(selector_wire->request == before + (step.event != SELECTOR_EXHAUSTED));
+            assert(selector_wire->request == before + (step.event != SELECTOR_EXHAUSTED) + (draws - previous));
             assert(!selector_stopped && error == 19 && !memcmp(&decision, &reference, sizeof decision));
         }
         assert(feof(stdin));

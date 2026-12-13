@@ -1,4 +1,4 @@
-# Checked ARM64 enemy task selection
+# ARM64 enemy task selection
 
 On the pinned resident Linux ARM64 No-CD launch with full RTS controls, start in shadow mode.
 
@@ -14,9 +14,9 @@ Choose the worker mode with `MNM_OWNER_SELECTOR_NATIVE`.
 | `shadow` | Compare and keep local | Compare and keep local |
 | `1` | Apply matching worker reply | Apply matching worker reply |
 | `transitions` | Use native transition with structural checks | Apply matching worker reply |
+| `ranking` | Use native transition with structural checks | Native finite ranking with PE32 draw service |
 
-The existing PE32 selector also needs
-its own opt-in. This experiment does not change the public primary scorer
+The existing PE32 selector also needs its own opt-in. This experiment does not change the public primary scorer
 default or the separate owner count scheduler.
 
 The original owner driver calls the count selector at `0x4284e0` for
@@ -39,6 +39,33 @@ local result for that step. Transport failure, an 8 ms timeout, changed
 request or mismatch stops further exchanges. Fallback uses a local decision for the current step
 without repeating the slice or consuming more entropy.
 
+## V3 native offer ranking
+
+The [V3 channel](../../protocols/include/mnm/owner_selector_v3.h)
+`owner-selector-v3.bin` is 2,220 bytes. It retains the V2 prefix and adds
+three little-endian words at offset 2,208. These describe whether the
+final save uses weighted callback ordering, the number of draw follow-ups
+and the number of native ranks accepted. Request numbers count both
+round trips. Logical decision counters count a completed offer once.
+
+Mode 4 sends the raw offer with a zero draw field. The worker checks the
+domain and computes the exact-one filter, biased comparison, weight or tie
+update and need for entropy. A complete reply can be applied immediately.
+If the worker requests entropy, the engine thread draws once. The worker
+accepts only the next request for that same offer with a 31-bit draw. It
+uses its pending comparison to decide whether to save and update the
+incumbent. No request contains a pointer or a callback.
+
+A refusal uses the PE32 calculation for that offer. A malformed final
+reply, stale sequence or timeout stops the channel. If the draw already
+happened, fallback reuses it even if its value is zero. The adapter
+publishes chooser state and runs any save callback just once. A weighted
+save observes the old incumbent before the post-callback comparison.
+A maximum-score save observes the new incumbent. The guest checks the
+reply's structure without recalculating the rank. A plausible but wrong
+choice or draw request can escape these checks. Only the checked modes
+or an external reference can establish agreement.
+
 ## V2 evaluator batches
 
 At slice entry the C++ worker publishes both exhaustion outcomes for each
@@ -56,7 +83,7 @@ applications, refusals, failures and mismatches. Byte 148 starts the batched
 lookup count, offer request count and originating slice request. At byte
 160 the 256 pairs of four-byte entries encode a 16-bit next slot (including
 256 for finish), action and preparation flag. V1 captures remain readable
-by the profiler. The launch requires a matching V2 adapter and worker.
+by the profiler. New launches use V3 for all worker modes. The profiler still accepts V2.
 
 ## V1 headless validation on 2026-12-12
 
@@ -313,4 +340,100 @@ Installer delivery, unverified ranking and general mission parity remain open.
 
 ```sh
 python3 -B tools/profile-owner-selector.py research/runtime/owner-selector-transition-campaign-20261212-inputs.bin
+```
+
+## Native ranking validation, 2026-12-13
+
+The [direct and grouped comparison](owner-selector-rank-comparison-20261213.json)
+reran 4,096 direct and 2,048 grouped i386 fixture cases. Both traces had
+the same SHA-256 as the retained comparison. The applicability planner
+reported an archive hash mismatch. The input and report payloads were
+checked individually through SQLite. Both affected scenarios were selected
+for fresh execution.
+
+The [four-mode replay](owner-selector-rank-stream-20261213.json) checked
+193,756 logical steps per mode. It compared final native results against
+the captured PE32 reference **after** dispatch. For ranking mode, the
+guest withheld each draw until the worker requested it. The test checked
+the number consumed on each admitted offer, the weighted save flag and
+all result words. Nonfinite stress inputs checked refusal without a draw
+and retained the captured local result. The peer deadline was 500 ms.
+
+| Mode | Transitions | Finite ranks | Refusals | Draw follow-ups | Exchanges |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Shadow | 91,375 | 29,745 | 72,636 | 0 | 141,744 |
+| Checked apply | 91,375 | 29,745 | 72,636 | 0 | 141,744 |
+| Transitions | 91,375 | 29,745 | 72,636 | 0 | 141,744 |
+| Ranking | 91,375 | 29,745 | 72,636 | 13,816 | 155,560 |
+
+There were no failures or mismatches. The earlier modes send an offer
+after the PE32 reference has determined whether to draw. Ranking mode
+uses an extra exchange for each requested draw. The controls include a
+structurally valid alternative decision, an invalid rank, refusal,
+a stale or changed follow-up, a weighted boundary that rounds to one
+on spill, and failed writes after zero and nonzero draws.
+
+```sh
+python3 -B tests/test-owner-selector.py
+python3 -B tests/test-owner-selector-profile.py
+python3 -B tools/replay-owner-selector.py \
+  --comparison research/runtime/owner-selector-rank-comparison-20261213.json \
+  --traces research/runtime/owner-selector-stream-verified-20261212.gz \
+  --report research/runtime/owner-selector-rank-stream-NEW.json
+```
+
+### Live ranking observations
+
+Each comparison used the same navigation save, primary scorer, private
+1440 × 1000 Apple M1 display and 12-second World dwell across its three
+launches. The channel deadline stayed at 8 ms per exchange. Mode order was
+shadow, ranking, local. Counts cover the session. Timings below use only
+common advancing World ticks and the following pacer on the same engine
+thread. Each cell gives the median and p95 in milliseconds.
+
+In the [first comparison](owner-selector-rank-fallback-campaign-20261213.json)
+on base `e37804372`, shadow matched 18,717 decisions including 401 offers.
+Ranking applied 6,072 transitions and 160 offers with 116 draw follow-ups.
+The channel recorded one failure and stopped. Its final snapshot contained
+a slice start with request and reply 476. The snapshot cannot establish
+when that reply arrived or which check failed. The local selector continued
+through normal exit. The [first inputs](owner-selector-rank-fallback-campaign-20261213-inputs.bin)
+preserve that failure. These timings include the fallback.
+
+| Mode | Ticks 17215–17506 | World to pacer | Inside pacer | Scheduler |
+| --- | ---: | ---: | ---: | ---: |
+| Local | 292 | 25.702 / 54.242 | 24.076 / 34.763 | 0.021 / 0.783 |
+| Shadow | 292 | 19.135 / 34.829 | 30.813 / 36.134 | 0.017 / 0.512 |
+| Ranking with fallback | 292 | 24.635 / 52.870 | 25.294 / 33.363 | 0.019 / 0.554 |
+
+The [repeat](owner-selector-rank-campaign-20261213.json) used a rebuilt
+host on base `4d9d95eae` following the Forest read-ahead integration.
+The campaign fixture's dwell limit changed from 60 to 120 seconds.
+Both comparisons used 12 seconds. Shadow matched 19,297 decisions including
+411 offers. Ranking applied 17,119 transitions (16,537 from batches)
+and 380 offers, including 318 draw requests. Both modes finished with
+zero recorded refusals, mismatches or failures. All six launches quit
+normally. Original manifest checks verified 2,927 files before and after
+each comparison.
+
+| Mode | Ticks 17215–17496 | World to pacer | Inside pacer | Scheduler |
+| --- | ---: | ---: | ---: | ---: |
+| Local | 282 | 24.340 / 46.897 | 25.461 / 33.670 | 0.020 / 0.584 |
+| Shadow | 282 | 23.531 / 43.311 | 26.267 / 35.437 | 0.019 / 0.558 |
+| Ranking | 282 | 23.751 / 54.474 | 26.202 / 33.877 | 0.020 / 0.731 |
+
+The paired ranking minus local time to pacer had median −0.686 ms and
+p95 +18.406 ms. Local, shadow and ranking provided 318, 313 and 282
+advancing updates respectively. With one save, different session lengths
+and a higher ranking p95, the result does not establish a speedup.
+Native ranking skips the local reference. Its counters establish application
+and channel health within this run only. They cannot confirm semantic
+equivalence, task installation or command delivery.
+
+Replay the [repeat inputs](owner-selector-rank-campaign-20261213-inputs.bin)
+and the earlier observation with the same profiler.
+
+```sh
+python3 -B tools/profile-owner-selector.py research/runtime/owner-selector-rank-campaign-20261213-inputs.bin
+python3 -B tools/profile-owner-selector.py research/runtime/owner-selector-rank-fallback-campaign-20261213-inputs.bin
 ```

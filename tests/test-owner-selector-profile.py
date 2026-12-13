@@ -73,6 +73,22 @@ class ProfileTests(unittest.TestCase):
         wire[33:35] = [25, 1]
         self.assertNotIn('native_transitions', decode(wire))
 
+    def test_native_ranking(self):
+        data = struct.pack('<8s5I', b'MNMATS01', 4, 1, 2, 1, 3)
+        wire = [0x31534f4d, 3, 2220, 1, 7, 7, 4] + [0]*25 + [0, 26, 0, 0, 0, 20, 2, 3]
+        def decode(words, tail):
+            image = struct.pack('<40I', *words) + bytes(2048) + struct.pack('<3I', *tail)
+            return profile['selector'](data, image, 4)
+        result = decode(wire, (1, 1, 2))
+        self.assertEqual(result['native_transitions'], 24)
+        self.assertEqual(result['native_rankings'], 2)
+        self.assertEqual(result['draw_requests'], 1)
+        for tail in ((2, 1, 2), (0, 0, 2), (1, 1, 1), (0, 3, 2)):
+            with self.assertRaises(ValueError):
+                decode(wire, tail)
+        wire[33:35] = [25, 1]
+        self.assertEqual(decode(wire, (0, 1, 1))['refused'], 1)
+
     def test_counters(self):
         data = struct.pack('<8s5I', b'MNMATS01', 4, 1, 2, 1, 3)
         wire = [0x31534f4d, 1, 148, 1, 8, 8, 2] + [0]*25 + [0, 7, 1, 0, 0]

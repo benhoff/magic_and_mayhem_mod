@@ -14,7 +14,7 @@ static void task_checked_step(const MnmSelectorInput* input, MnmSelectorResult* 
  * refusal or fault, calculate this step locally without a second request. */
 static MnmSelectorResult task_transition_step(const MnmSelectorInput* input) {
 #ifdef MNM_SELECTOR_NATIVE_TRANSITIONS
-    const int native = selector_wire && selector_mode == SELECTOR_TRANSITIONS;
+    const int native = selector_wire && selector_mode >= SELECTOR_TRANSITIONS;
     if (native) {
         MnmSelectorResult result;
         if (selector_exchange(input, &result))

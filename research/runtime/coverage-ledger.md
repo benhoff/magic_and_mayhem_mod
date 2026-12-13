@@ -42121,3 +42121,27 @@ The visibility timer alone missed the observer difference. Original services
 are retained. General cell admission, natural reader timing and an advancing
 World without drawing remain open. No live dispatch, formal inventory mapping
 or historical validation status changed.
+
+### Native owner-selector ranking (2026-12-13)
+
+[AI.host-owner-selector](owner-selector-native.md#native-ranking-validation-2026-12-13)
+now has an opt-in V3 ranking mode for the count selector at `0x4284e0`.
+Portable C++ chooses finite offers and slice transitions. PE32 supplies
+a requested strategic draw once, preserves it on fallback, and retains
+callbacks, task installation and execution. Defaults are unchanged.
+
+The [fresh i386 comparison](owner-selector-rank-comparison-20261213.json)
+reproduced both original traces. The [four-mode replay](owner-selector-rank-stream-20261213.json)
+matched 29,745 finite offers per mode. Native ranking requested 13,816 draws
+and refused 72,636 nonfinite stress offers without requesting a draw.
+Historical archive verification failed, so the affected payloads were
+verified individually and the comparisons rerun.
+
+The [first live observation](owner-selector-rank-fallback-campaign-20261213.json)
+recorded one unexplained channel failure after 160 native rankings and
+continued locally. In the [repeat](owner-selector-rank-campaign-20261213.json)
+for `ai.host-owner-selector-rank-campaign`, native ranking applied 17,119
+transitions and 380 rankings with 318 requested draws and no channel failure.
+The [timings and limits](owner-selector-native.md#live-ranking-observations)
+cover one save. Live native decisions have structural guards only. Equivalence
+across campaigns, sustained reliability and full planner replacement remain open.

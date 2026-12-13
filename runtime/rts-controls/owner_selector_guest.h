@@ -1,10 +1,10 @@
 #pragma once
-#include "../../protocols/include/mnm/owner_selector_v2.h"
+#include "../../protocols/include/mnm/owner_selector_v3.h"
 #include "summon_worker_guest.h"
 
 #define MNM_SELECTOR_GUEST 1
 #define MNM_SELECTOR_NATIVE_TRANSITIONS 1
-static MnmOwnerSelectorV2* selector_wire;
+static MnmOwnerSelectorV3* selector_wire;
 static HANDLE selector_wake;
 static u32 selector_deadline, selector_thread, selector_mode, selector_stopped;
 static u32 selector_sequence, selector_batch, selector_count, selector_slot;
@@ -21,11 +21,11 @@ static void selector_close(void) {
 
 static void selector_open(void) {
     selector_wire = summon_worker_open("MNM_OWNER_SELECTOR_CHANNEL", MNM_SELECTOR_MAGIC,
-                                       2, MNM_SELECTOR_V2_BYTES, &selector_wake, &selector_deadline);
+                                       3, MNM_SELECTOR_V3_BYTES, &selector_wake, &selector_deadline);
     if (!selector_wire)
         return;
     selector_mode = selector_wire->mode;
-    if (selector_mode < SELECTOR_SHADOW || selector_mode > SELECTOR_TRANSITIONS)
+    if (selector_mode < SELECTOR_SHADOW || selector_mode > SELECTOR_RANKING)
         selector_close();
 }
 
@@ -38,8 +38,8 @@ static int selector_equal(const void* a, const void* b, u32 size) {
     return 1;
 }
 
-static int selector_valid(const MnmOwnerSelectorV2* wire, u32 sequence) {
-    return wire->magic == MNM_SELECTOR_MAGIC && wire->version == 2 &&
+static int selector_valid(const MnmOwnerSelectorV3* wire, u32 sequence) {
+    return wire->magic == MNM_SELECTOR_MAGIC && wire->version == 3 &&
            wire->bytes == sizeof(*wire) && wire->mode == selector_mode &&
            wire->ready == 1 && wire->request == sequence && wire->reply == sequence;
 }
@@ -68,14 +68,57 @@ static int selector_safe_transition(const MnmSelectorInput* in, const MnmSelecto
            out->prepare == (out->action == SELECTOR_VISIT);
 }
 
+static int selector_request(const MnmSelectorInput* input, MnmSelectorResult* reply) {
+    MnmOwnerSelectorV3* wire = selector_wire;
+    u32 clock[2];
+    if (selector_sequence >= MNM_SELECTOR_LIMIT || !QueryPerformanceCounter(clock))
+        return 0;
+    const u32 next = ++selector_sequence;
+    copy(&wire->input, input, sizeof(*input));
+    wire->result.action = 0;
+    wire->weighted = 0;
+    if (input->event == SELECTOR_OFFER)
+        ++wire->offers;
+    if (input->event == SELECTOR_RESOLVE)
+        ++wire->draw_requests;
+    if (summon_worker_exchange(selector_wake, selector_deadline,
+            &wire->request, &wire->reply, next, clock[0]) != SUMMON_WORKER_REPLIED ||
+        !selector_valid(wire, next) || !selector_equal(input, &wire->input, sizeof(*input)))
+        return 0;
+    copy(reply, &wire->result, sizeof(*reply));
+    return 1;
+}
+
+typedef struct {
+    u32 (*draw)(void);
+    u32 word;
+    int drawn, weighted;
+} SelectorRankContext;
+
+static int selector_safe_rank(const MnmSelectorInput* in, const MnmSelectorResult* out,
+                              u32 weighted, int drawn) {
+    if (out->action != SELECTOR_RANK || out->slot != in->slot || out->prepare || out->debit ||
+        out->consume != (u32)drawn || out->save > in->save || weighted > in->weighted ||
+        (out->score & 0x7f800000u) == 0x7f800000u || (out->best & 0x7f800000u) == 0x7f800000u ||
+        (out->weight >= 0x7f800000u && out->weight != 0x80000000u))
+        return 0;
+    if (weighted)
+        return out->ties == in->ties && drawn == ((out->weight & 0x7fffffffu) != 0);
+    if (out->weight != in->weight)
+        return 0;
+    return drawn ? (out->ties == 1 || out->ties == in->ties + 1)
+                 : (out->ties == in->ties && !out->save);
+}
+
 /* Return true only after committing a worker decision. The caller can then
- * skip the local transition. Never repeat a callback or consume entropy. */
-static int selector_exchange(const MnmSelectorInput* input, MnmSelectorResult* decision) {
-    MnmOwnerSelectorV2* wire = selector_wire;
+ * skip local computation. Never repeat a callback or draw. */
+static int selector_step(const MnmSelectorInput* input, MnmSelectorResult* decision,
+                         SelectorRankContext* rank) {
+    MnmOwnerSelectorV3* wire = selector_wire;
     if (!wire)
         return 0;
     int applied = 0;
-    const int native = selector_mode == SELECTOR_TRANSITIONS && input->event != SELECTOR_OFFER;
+    const int native = selector_mode >= SELECTOR_TRANSITIONS && input->event != SELECTOR_OFFER;
     const u32 error = GetLastError();
     const u32 thread = GetCurrentThreadId();
     __sync_bool_compare_and_swap(&selector_thread, 0, thread);
@@ -99,25 +142,36 @@ static int selector_exchange(const MnmSelectorInput* input, MnmSelectorResult* d
         reply.prepare = next.prepare;
         ++wire->batched;
     } else {
-        u32 clock[2];
-        if (selector_sequence >= MNM_SELECTOR_LIMIT || !QueryPerformanceCounter(clock))
+        if (!selector_request(input, &reply))
             goto failed;
-        const u32 next = ++selector_sequence;
-        copy(&wire->input, input, sizeof(*input));
-        wire->result.action = 0;
-        if (input->event == SELECTOR_OFFER)
-            ++wire->offers;
-        if (summon_worker_exchange(selector_wake, selector_deadline,
-                &wire->request, &wire->reply, next, clock[0]) != SUMMON_WORKER_REPLIED ||
-            !selector_valid(wire, next) || !selector_equal(input, &wire->input, sizeof(*input)))
-            goto failed;
-        copy(&reply, &wire->result, sizeof(reply));
         if (!reply.action) {
             ++wire->refused;
             goto done;
         }
     }
-    if (native) {
+    if (rank) {
+        if (selector_mode != SELECTOR_RANKING || input->event != SELECTOR_OFFER ||
+            input->slot >= input->count || input->count > MNM_SELECTOR_SLOTS)
+            goto failed;
+        if (reply.action == SELECTOR_NEED_DRAW) {
+            const MnmSelectorResult request = {SELECTOR_NEED_DRAW, input->slot, 0, 0, 0, 0, 0, 0, 0, 0};
+            if (!selector_equal(&reply, &request, sizeof(reply)) || wire->weighted ||
+                selector_sequence >= MNM_SELECTOR_LIMIT)
+                goto failed;
+            MnmSelectorInput resolve = *input;
+            resolve.event = SELECTOR_RESOLVE;
+            SetLastError(error);
+            resolve.draw = rank->word = rank->draw();
+            rank->drawn = 1;
+            if (!selector_valid(wire, selector_sequence) || !selector_request(&resolve, &reply))
+                goto failed;
+        }
+        const u32 weighted = wire->weighted;
+        if (!selector_safe_rank(input, &reply, weighted, rank->drawn))
+            goto failed;
+        rank->weighted = weighted;
+        ++wire->ranked;
+    } else if (native) {
         if (!selector_safe_transition(input, &reply))
             goto failed;
     } else if (!selector_equal(&reply, decision, sizeof(reply))) {
@@ -152,4 +206,8 @@ failed:
 done:
     SetLastError(error);
     return applied;
+}
+
+static int selector_exchange(const MnmSelectorInput* input, MnmSelectorResult* decision) {
+    return selector_step(input, decision, 0);
 }
