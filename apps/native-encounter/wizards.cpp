@@ -32,6 +32,27 @@ int wrap(int n, int period) {
 bool living(const m::AutonomousCreature &a) {
   return a.ai.active && a.ai.health;
 }
+} // namespace
+
+ManaSite manaSite(const cs::Continuation &c) {
+  ManaSite site;
+  for (const auto &a : c.world.creatures) {
+    const auto p = a.ai.position;
+    if (!living(a) || !(p == ManaSite::center))
+      continue;
+    if (a.ai.owner == 0)
+      site.player = int(a.ai.slot);
+    if (a.ai.owner == 1)
+      site.enemy = int(a.ai.slot);
+  }
+  if (site.player >= 0)
+    site.control = site.enemy >= 0 ? ManaControl::contested : ManaControl::player;
+  else if (site.enemy >= 0)
+    site.control = ManaControl::enemy;
+  return site;
+}
+
+namespace {
 class WizardFrame {
   cs::Continuation &c;
   const Profile &profile;
@@ -76,6 +97,33 @@ class WizardFrame {
     // 507f00's ordinary bounded resource admission is owned by this host.
     value = next & 0x80000000u ? 0 : std::min(maximum, next);
   }
+  // Only the power variant has a dynamic producer. Derive it at World
+  // entry so checkpoints need no second owner or independently ticking clock.
+  bool produces(const cs::NativeWizardController &v) const {
+    if (!isManaBattle(profile.bytes))
+      return v.producing;
+    const auto owner = c.world.creatures.at(v.actor).ai.owner;
+    const auto site = manaSite(c);
+    return (owner == 0 && site.control == ManaControl::player) ||
+           (owner == 1 && site.control == ManaControl::enemy);
+  }
+
+  void contest(const ManaSite &site) {
+    // The ordinary planner owns #4, the wizard owns #3. Send the second
+    // starting Crocodile via the same native Move / Attack commands.
+    auto &guard = c.world.creatures.at(5);
+    if (!living(guard) || guard.ai.owner != 1 || guard.ai.motion || guard.ai.engaged ||
+        guard.mode || guard.ai.behavior == 8 || guard.blockDE3 || guard.block71c || guard.block723)
+      return;
+    if (site.player >= 0) {
+      if (guard.ai.target != site.player)
+        commands.target(guard, site.player);
+    } else if (site.enemy < 0 && !(guard.ai.behavior == 2 && guard.destination == ManaSite::center) &&
+               geometry.legal(guard, ManaSite::center) && geometry.ground(guard, ManaSite::center)) {
+      commands.move(guard, ManaSite::center);
+    }
+  }
+
   int wait(unsigned actor, unsigned spell, unsigned count) {
     const auto &a = c.world.creatures.at(actor);
     m::WizardMana input{a.ai.kind, unsigned(a.ai.owner),
@@ -85,7 +133,7 @@ class WizardFrame {
     for (const auto &v : s.controllers) {
       const auto &p = c.world.creatures.at(v.actor);
       producers.push_back(
-          {unsigned(p.ai.owner), p.ai.active, living(p), v.producing});
+          {unsigned(p.ai.owner), p.ai.active, living(p), produces(v)});
     }
     return m::wizardSpellWait(input, costs.at(spell), count, producers,
                               int(s.regenerationRate),
@@ -876,6 +924,8 @@ public:
     need(s.tick != UINT32_MAX && s.tick + 1 == c.native.tick,
          "native wizard frame clock");
     s.tick = c.native.tick;
+    if (isManaBattle(profile.bytes) && s.tick % 20 == 1)
+      contest(manaSite(c));
     for (auto &v : s.controllers) {
       auto &a = c.world.creatures.at(v.actor);
       if (!living(a)) {
@@ -887,7 +937,7 @@ public:
       if (s.tick % s.regenerationPeriod == 0) {
         unsigned producers = 0;
         for (const auto &other : s.controllers)
-          if (other.producing && living(c.world.creatures.at(other.actor)) &&
+          if (produces(other) && living(c.world.creatures.at(other.actor)) &&
               c.world.creatures.at(other.actor).ai.owner == a.ai.owner)
             ++producers;
         if (producers) {

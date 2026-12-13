@@ -22,8 +22,8 @@ QString describe(const EncounterOrderTarget &order) {
 } // namespace
 
 BattleViewer::BattleViewer(std::filesystem::path install,
-                           std::optional<std::filesystem::path> checkpoint)
-    : install_(std::move(install)), timer_(new QTimer(this)) {
+                           std::optional<std::filesystem::path> checkpoint, bool mana)
+    : install_(std::move(install)), manaBattle_(mana), timer_(new QTimer(this)) {
   setWindowTitle("Celtic Plains • Wizard battle");
   auto *layout = new QVBoxLayout(this);
   auto *top = new QHBoxLayout;
@@ -67,6 +67,10 @@ BattleViewer::BattleViewer(std::filesystem::path install,
   details_ = new QLabel;
   details_->setObjectName("selection");
   spells->addWidget(details_);
+  power_ = new QLabel;
+  power_->setObjectName("manaSource");
+  power_->setAlignment(Qt::AlignCenter);
+  layout->addWidget(power_);
   message_ = new QLabel;
   message_->setTextFormat(Qt::PlainText);
   message_->setObjectName("feedback");
@@ -97,10 +101,11 @@ void BattleViewer::pause() {
 void BattleViewer::start(std::optional<std::filesystem::path> checkpoint) {
   pause();
   auto next = std::make_unique<EncounterScene>(
-      install_, checkpoint ? game::readSnapshot(*checkpoint) : encounter::newBattle(install_));
+      install_, checkpoint ? game::readSnapshot(*checkpoint) : encounter::newBattle(install_, manaBattle_));
   const auto status = next->battle();
   if (!status)
     throw std::invalid_argument("Load a human versus AI battle save");
+  manaBattle_ = status->power.has_value();
   session_ = std::move(next);
   selected_ = status->wizard;
   aiming_ = 0;
@@ -242,6 +247,46 @@ void BattleViewer::display() {
   }
   auto image = session_->present();
   QPainter painter(&image);
+  power_->setVisible(bool(status.power));
+  if (status.power) {
+    const auto &site = *status.power;
+    const bool blue = site.player >= 0, red = site.enemy >= 0;
+    const QColor tint(blue == red ? "#ffda82" : blue ? "#78dafa" : "#ff8e75");
+    const QString holder = blue && red ? "Contested" : blue ? QString("Yours • #%1").arg(site.player)
+                                   : red ? QString("Enemy • #%1").arg(site.enemy) : "Unclaimed";
+    const QString income = !playing ? "Battle ended" : blue == red ?
+        QString("Hold the diamond to earn %1 mana every %2 ticks").arg(site.rate).arg(site.period) :
+        QString("+%1 mana every %2 ticks   •   Next pulse in %3").arg(site.rate).arg(site.period)
+                                                                  .arg(site.nextPulse);
+    const auto style = QString("background:#132433; color:%1; font-weight:600; padding:5px;")
+                           .arg(tint.name());
+    if (power_->styleSheet() != style)
+      power_->setStyleSheet(style);
+    power_->setText(QString("◆   Place of Power (%1, %2)     •     %3     •     %4")
+                        .arg(site.stand.x).arg(site.stand.y).arg(holder, income));
+
+    // Use the same submitted terrain anchor as ground picking. Fine creature
+    // coordinates include a half-cell offset which belongs to the sprite only.
+    const auto d = session_->committed().world.dimensions;
+    const auto cell = std::size_t((site.stand.z * d.y + site.stand.y) * d.x + site.stand.x);
+    for (const auto &row : session_->frame().queue) {
+      if (!row.ordinaryTerrainBody || row.cell != cell || !row.draw.visible)
+        continue;
+      const int x = row.draw.anchorX, y = row.draw.anchorY;
+      const QPolygon diamond{{x, y-15}, {x+30, y}, {x, y+15}, {x-30, y}};
+      painter.save();
+      painter.setRenderHint(QPainter::Antialiasing);
+      painter.setPen(QPen(QColor("#101724"), 5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+      painter.drawPolygon(diamond);
+      painter.setPen(QPen(tint, 2, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+      painter.drawPolygon(diamond);
+      if (!blue && !red) {
+        painter.setBrush(tint);
+        painter.drawPolygon(QPolygon{{x, y-6}, {x+7, y}, {x, y+6}, {x-7, y}});
+      }
+      painter.restore();
+    }
+  }
   for (const auto &entry : session_->frame().queue) {
     const auto &id = entry.actor;
     if (!id || id->family != game::Family::creature || !entry.draw.visible ||

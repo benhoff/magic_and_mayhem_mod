@@ -126,8 +126,8 @@ game::Bytes loadWizardInputs(game::Bytes base,
   return out;
 }
 Profile decodeWizardInputs(game::Bytes bytes) {
-  need(bytes.size() >= 8 &&
-           std::equal(bytes.begin(), bytes.begin() + 8, "MNMWIZ01"),
+  need(isManaBattle(bytes) || (bytes.size() >= 8 &&
+           std::equal(bytes.begin(), bytes.begin() + 8, "MNMWIZ01")),
        "wizard input version");
   std::size_t at = 8;
   auto base = blob(bytes, at);
@@ -295,6 +295,13 @@ Profile decodeWizardInputs(game::Bytes bytes) {
           }
       need(found, "wizard encounter legal stand");
     }
+  if (isManaBattle(bytes)) {
+    need(c.world.dimensions.x == 32 && c.world.dimensions.y == 32 &&
+             geometry.legal(c.world.creatures[6], ManaSite::center) &&
+             geometry.ground(c.world.creatures[6], ManaSite::center),
+         "mana battle requires the open Plains stand");
+    c.world.human[0] = true;
+  }
   cs::prepareNativeContinuation(c, p.native);
   p.bytes = std::move(bytes);
   return p;

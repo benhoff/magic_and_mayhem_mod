@@ -9036,27 +9036,88 @@
       "title": "Per-creature veterancy"
     },
     {
-      "confidence": "unknown",
+      "confidence": "high_within_scope",
       "documents": [
         "AGENTS.md",
-        "docs/architecture.md"
+        "docs/architecture.md",
+        "apps/scene-session/README.md",
+        "research/runtime/wizard-ai.md",
+        "research/runtime/idle-creature-finder.md",
+        "research/runtime/coverage-ledger.md"
       ],
-      "evidence": [],
+      "evidence": [
+        "SCENE.plains-mana-battle-20261213"
+      ],
       "id": "GP.mana",
-      "implementation": [],
+      "implementation": [
+        "apps/native-encounter/encounter.hpp",
+        "apps/native-encounter/navigation.cpp",
+        "apps/native-encounter/profile.cpp",
+        "apps/native-encounter/wizard_profile.cpp",
+        "apps/native-encounter/wizards.cpp",
+        "apps/scene-session/battle_viewer.cpp",
+        "apps/scene-session/battle_viewer.hpp",
+        "apps/scene-session/encounter_scene.cpp",
+        "apps/scene-session/encounter_scene.hpp",
+        "apps/scene-session/encounter_viewer.cpp"
+      ],
       "kind": "native_policy",
       "original": [],
-      "scope": "Outstanding gameplay objective; separate from recovering and validating baseline engine behavior. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "scope": "Opt-in MNMPOW01 native policy for the installed 32x32 Celtic Plains encounter at seed 17. One stand at (1,4,3) pays the sole living holder\u2019s side at the wizard clock rate before movement. AI contest orders, producer readiness, capped mana, funded casting, HUD, pause, capture, loss, recapture and Save/Load to victory on the private display.",
       "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "integration": "headless",
         "comparison": "none",
-        "implementation": "none",
-        "integration": "none",
-        "replacement": "none",
-        "understanding": "partial"
+        "replacement": "none"
       },
       "subsystem": "intentional_gameplay_changes",
-      "tests": [],
-      "title": "More active mana economy"
+      "tests": [
+        "tests/battle-player.cpp",
+        "tests/test-native-battle.sh",
+        "tests/wizard-spell-control-test.cpp"
+      ],
+      "title": "More active mana economy",
+      "validation_dependencies": [
+        "apps/command-session/codec.cpp",
+        "apps/command-session/native_geometry.cpp",
+        "apps/command-session/native_geometry.hpp",
+        "apps/command-session/native_owner_planner.cpp",
+        "apps/command-session/native_owner_sources.cpp",
+        "apps/command-session/native_providers.cpp",
+        "apps/command-session/native_wizard_state.cpp",
+        "apps/command-session/native_wizard_state.hpp",
+        "apps/command-session/runtime.cpp",
+        "apps/command-session/runtime.hpp",
+        "apps/native-encounter/combat.cpp",
+        "apps/native-encounter/main.cpp",
+        "apps/native-encounter/wizards.hpp",
+        "apps/scene-session/CMakeLists.txt",
+        "apps/scene-session/animation_binding.cpp",
+        "apps/scene-session/native_source.cpp",
+        "apps/scene-session/native_source.hpp",
+        "apps/scene-session/session.cpp",
+        "apps/world-scene/map_navigation.cpp",
+        "apps/world-scene/map_navigation.hpp",
+        "game/persistence/store_posix.cpp",
+        "game/simulation/creature_rules_session.cpp",
+        "game/simulation/creature_rules_session.hpp",
+        "reconstruction/casting/admission.cpp",
+        "reconstruction/casting/cure_effect.cpp",
+        "reconstruction/casting/projectile.cpp",
+        "reconstruction/creature-ai/ownership_helpers.cpp",
+        "reconstruction/creature-ai/transfer_commands_owned.cpp",
+        "reconstruction/creature-ai/wizard_spell_control.cpp",
+        "reconstruction/creature-ai/wizard_spell_control.hpp",
+        "reconstruction/rendering/effect_placement.cpp",
+        "reconstruction/rendering/effect_transition.cpp",
+        "renderer/resources/resource_cache.cpp",
+        "tests/owner-brain-inference-test.cpp"
+      ],
+      "remaining_gaps": [
+        "The original producer flag transition, 412aa0 eligibility and Place of Power capture are not reconstructed by this native policy.",
+        "One authored site and one enemy Crocodile assignment on a bounded crop. No wider campaign, balance or replacement claim."
+      ]
     },
     {
       "confidence": "provisional",
@@ -219983,7 +220044,8 @@
       ],
       "evidence": [
         "SCENE.installed-plains-wizard-battle-20261212",
-        "SCENE.installed-plains-wizard-battle-forest-20261212"
+        "SCENE.installed-plains-wizard-battle-forest-20261212",
+        "SCENE.plains-mana-battle-20261213"
       ],
       "id": "NR.native-plains-wizard-battle",
       "implementation": [
@@ -220236,8 +220298,8 @@
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-d346e1e81f86631498c4bae59d05c39a8ba767eb36f195cc2639d159a0ba150e.json",
-    "sha256": "d346e1e81f86631498c4bae59d05c39a8ba767eb36f195cc2639d159a0ba150e"
+    "path": "research/runtime/coverage/source-index-3be13b1a782af68e50caecc7faa284b91ffff56d0080cdf13cc24dccd970f9e2.json",
+    "sha256": "3be13b1a782af68e50caecc7faa284b91ffff56d0080cdf13cc24dccd970f9e2"
   },
   "dispatch_tables": [
     {
@@ -525901,6 +525963,61 @@
           "equals": 318
         }
       ]
+    },
+    {
+      "id": "SCENE.plains-mana-battle-20261213",
+      "kind": "native_integration",
+      "scope": "Opt-in MNMPOW01 native policy for the installed 32x32 Celtic Plains encounter at seed 17. One stand at (1,4,3) pays the sole living holder\u2019s side at the wizard clock rate before movement. AI contest orders, producer readiness, capped mana, funded casting, HUD, pause, capture, loss, recapture and Save/Load to victory on the private display.",
+      "record": "research/runtime/native-mana-20261213.json",
+      "sha256": "c917d06ec87bc300a7400933021eeb62c50604d6774d5950e9e189ddd5d6ade8",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/readiness/checks",
+          "equals": 32768
+        },
+        {
+          "pointer": "/baseline/unchanged_files",
+          "equals": 31
+        },
+        {
+          "pointer": "/power/marker_picked",
+          "equals": true
+        },
+        {
+          "pointer": "/power/empty",
+          "equals": 14
+        },
+        {
+          "pointer": "/power/summon_capture",
+          "equals": 17
+        },
+        {
+          "pointer": "/power/cast",
+          "equals": 25
+        },
+        {
+          "pointer": "/power/fresh_process_exact",
+          "equals": true
+        },
+        {
+          "pointer": "/power/victory",
+          "equals": 196
+        },
+        {
+          "pointer": "/turnover/dead_holder",
+          "equals": 699
+        },
+        {
+          "pointer": "/turnover/ai_recapture",
+          "equals": 754
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -561467,7 +561584,8 @@
       ],
       "evidence": [
         "SCENE.installed-plains-wizard-battle-20261212",
-        "SCENE.installed-plains-wizard-battle-forest-20261212"
+        "SCENE.installed-plains-wizard-battle-forest-20261212",
+        "SCENE.plains-mana-battle-20261213"
       ]
     },
     {
@@ -561516,12 +561634,28 @@
       "evidence": [
         "AI.host-owner-selector-rank-campaign-20261213"
       ]
+    },
+    {
+      "id": "SCENE.plains-mana-battle-seed17",
+      "level": "headless",
+      "scope": "Opt-in MNMPOW01 native policy for the installed 32x32 Celtic Plains encounter at seed 17. One stand at (1,4,3) pays the sole living holder\u2019s side at the wizard clock rate before movement. AI contest orders, producer readiness, capped mana, funded casting, HUD, pause, capture, loss, recapture and Save/Load to victory on the private display.",
+      "behaviors": [
+        "GP.mana"
+      ],
+      "tests": [
+        "tests/battle-player.cpp",
+        "tests/test-native-battle.sh",
+        "tests/wizard-spell-control-test.cpp"
+      ],
+      "evidence": [
+        "SCENE.plains-mana-battle-20261213"
+      ]
     }
   ],
   "schema": 1,
   "scope": "Initial movement checklist; deliberately incomplete whole-game inventory. Original comparisons are historical scoped evidence; freshness is audited independently.",
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-b1956e608a19caa33159e6f4c048aa6a433f782fcd989e96f7b763371dde39ad.json",
-    "sha256": "b1956e608a19caa33159e6f4c048aa6a433f782fcd989e96f7b763371dde39ad"
+    "path": "research/runtime/coverage/evidence-dependencies-93a8f26b763674ad9c4578b8950bcbd5afcc5d4b9f5664ff8786c1380e0eb683.json",
+    "sha256": "93a8f26b763674ad9c4578b8950bcbd5afcc5d4b9f5664ff8786c1380e0eb683"
   }
 }
