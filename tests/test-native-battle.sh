@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Installed integration check for the Asahi workstation. No desktop input.
 set -euo pipefail
-if (( $# == 3 )); then
+if (( $# == 3 || $# == 4 )); then
+    export BATTLE_SUITE=${4:-all}
+    case "$BATTLE_SUITE" in all|smoke|tactics) ;; *) echo "Unknown battle suite" >&2; exit 2 ;; esac
     export BATTLE_BUILD=$(realpath "$1") BATTLE_INSTALL=$(realpath "$2")
     mkdir "$3"
     export BATTLE_OUT=$(realpath "$3")
@@ -19,14 +21,20 @@ if (( $# == 3 )); then
     export TMPDIR=$private XDG_RUNTIME_DIR=$private/run XDG_CONFIG_HOME=$private/config
     export XDG_DATA_HOME=$private/data XDG_CACHE_HOME=$private/cache
     mkdir -m 700 "$XDG_RUNTIME_DIR" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME"
+    # Keep portal activation and service display variables inside this test bus.
+    mkdir -m 700 "$XDG_CONFIG_HOME/xdg-desktop-portal"
+    printf '[preferred]\ndefault=none\n' >"$XDG_CONFIG_HOME/xdg-desktop-portal/portals.conf"
     dbus-run-session -- kwin_wayland --virtual --width 1440 --height 1000 \
         --no-lockscreen --no-global-shortcuts --socket battle-test \
         --exit-with-session "$(realpath "$0")" >"$BATTLE_OUT/kwin.log" 2>&1
+    if grep -Ei 'core dumped|segmentation fault|could not connect to display|aborted' "$BATTLE_OUT/kwin.log"; then
+        exit 1
+    fi
     test -f "$BATTLE_OUT/passed"
     exit
 fi
 if (( $# )) || [[ ${WAYLAND_DISPLAY:-} != battle-test || -z ${BATTLE_OUT:-} ]]; then
-    echo "Usage: $0 BUILD INSTALL NEW_OUTPUT_DIRECTORY" >&2
+    echo "Usage: $0 BUILD INSTALL NEW_OUTPUT_DIRECTORY [all|smoke|tactics]" >&2
     exit 2
 fi
 coproc SERVER { exec Xwayland -displayfd 1 -fullscreen -geometry 1440x1000 -nolisten tcp; }
@@ -34,7 +42,11 @@ pid=$SERVER_PID
 trap 'kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true' EXIT
 read -r -t 30 screen <&"${SERVER[0]}"
 export DISPLAY=:$screen QT_QPA_PLATFORM=xcb QT_XCB_GL_INTEGRATION=xcb_glx QT_QPA_PLATFORMTHEME=generic
+activation=(WAYLAND_DISPLAY DISPLAY)
+if [[ -n ${XAUTHORITY:-} ]]; then activation+=(XAUTHORITY); fi
+dbus-update-activation-environment "${activation[@]}"
 cd "$BATTLE_OUT"
+printf 'driver %s parent %s Xwayland %s display %s\n' "$$" "$PPID" "$pid" "$DISPLAY" >session.log
 exec >player.log 2>&1
 glxinfo -B >glxinfo.txt
 grep -q 'direct rendering: Yes' glxinfo.txt
@@ -43,6 +55,7 @@ grep -q 'OpenGL renderer string: Apple M1' glxinfo.txt
 player() {
     local mode=$1 dir=$2
     shift 2
+    printf 'player %s %s\n' "$mode" "$dir" >>session.log
     timeout 660 "$BATTLE_BUILD/battle-player" "$mode" "$BATTLE_INSTALL" "$dir" "$DISPLAY" "$@"
 }
 compare() {
@@ -51,6 +64,25 @@ compare() {
         cmp "$1/$stage.png" "$2/$stage.png"
     done
 }
+if [[ $BATTLE_SUITE == smoke ]]; then
+    player controls controls
+    touch passed
+    exit
+fi
+player recovery recovery
+cmp recovery/fight.mnw recovery/mid.mnw
+player recovery replay recovery/fight.mnw
+compare recovery replay
+for stage in loss replacement; do
+    for ext in mnw png; do
+        cmp "recovery/$stage.$ext" "replay/$stage.$ext"
+    done
+done
+player line line
+if [[ $BATTLE_SUITE == tactics ]]; then
+    touch passed
+    exit
+fi
 encounter=$BATTLE_BUILD/encounter/native-encounter
 "$encounter" run-combined-planner "$BATTLE_INSTALL" 0 0 32 32 17 0 base.mnw
 player reference reference base.mnw

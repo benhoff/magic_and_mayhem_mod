@@ -201,6 +201,8 @@ void blockedPatrols(const game::State &initial) {
   std::cout << "blocked patrols 1 and 6, escort 2 through tick 80" << std::endl;
 }
 
+enum class ManaPlan { capture, promotion, recovery };
+
 class Player : public QObject {
   bool released = false;
   bool eventFilter(QObject *, QEvent *event) override {
@@ -368,6 +370,90 @@ class Player : public QObject {
     actor(target);
     check(scene().battle()->mana + cost == mana, std::string(name) + " " + feedback());
   }
+  void advance(unsigned tick) {
+    while (scene().tick() < tick) {
+      const auto before = scene().tick();
+      press("Step");
+      check(scene().tick() == before + 1, "step " + feedback());
+    }
+    check(scene().tick() == tick, "unexpected tick");
+  }
+
+  // Run long stretches on the viewer clock. Pause early, then use the
+  // ordinary Step button for precise decisions independent of frame rate.
+  void playThrough(unsigned limit, bool terminal) {
+    press("Play");
+    QElapsedTimer deadline;
+    deadline.start();
+    unsigned report = scene().tick();
+    while (scene().battle()->result == BattleResult::playing) {
+      if (!terminal && scene().tick() + 20 >= limit) {
+        press("Play");
+        check(control("Play")->text() == "Play", "pause failed");
+        advance(limit);
+        return;
+      }
+      QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+      QThread::msleep(2);
+      if (scene().tick() >= report + 200) {
+        report = scene().tick();
+        std::cout << "battle " << report << std::endl;
+      }
+      check(control("Play")->text() == "Pause" || scene().battle()->result != BattleResult::playing,
+            "playback stopped " + feedback());
+      check(deadline.elapsed() < 600000 && scene().tick() <= limit, "battle deadline");
+    }
+    check(terminal, "unexpected early result");
+  }
+
+  void focusFire(unsigned count) {
+    check(viewer.members().size() == count, "attack group size");
+    actor(3, true);
+    check(feedback() == "Ordered Attack #3", "focus fire " + feedback());
+    for (const auto &id : viewer.members()) {
+      const auto &a = scene().committed().world.creatures.at(id.slot).ai;
+      check(a.owner == 0 && a.type == 17 && a.target == 3 &&
+            (a.behavior == 3 || a.pending == 3), "missing group attack");
+    }
+  }
+
+  void recoverBattle() {
+    const auto veteran = *viewer.selection();
+    check(veteran.slot == 6 && scene().tick() == 175, "veteran at fork");
+    press("Select all");
+    check(viewer.members().size() == 3, "initial group");
+    playThrough(699, false);
+    check(!scene().selectable(veteran) && viewer.members().size() == 2 &&
+          std::find(viewer.members().begin(), viewer.members().end(), veteran) == viewer.members().end() &&
+          scene().battle()->power->player < 0 && scene().battle()->power->enemy < 0,
+          "dead holder retained selection or income");
+    saveFrame(scene(), out, "loss");
+    advance(760);
+    check(scene().battle()->power->enemy == 5 && scene().battle()->mana == 145,
+          "enemy recapture or stored mana");
+    press("Summon Crocodile");
+    check(scene().battle()->mana == 94, "replacement " + feedback());
+    press("Select all");
+    const SceneIdentity recruit{game::Family::creature, 6, veteran.generation + 1};
+    check(!scene().selectable(veteran) && scene().selectable(recruit) &&
+          std::find(viewer.members().begin(), viewer.members().end(), recruit) != viewer.members().end(),
+          "replacement selection");
+    const auto rank = encounter::veterancy(scene().committed(), {6, recruit.generation});
+    check(rank && !rank->xp && !rank->rank, "replacement inherited rank");
+    focusFire(3);
+    saveFrame(scene(), out, "replacement");
+    std::cout << "holder lost 699, AI control and fresh recruit 760, three attackers" << std::endl;
+    for (unsigned tick = 762; tick < 776; tick += 2) {
+      advance(tick);
+      spell("Magic Sphere", 3, 8);
+    }
+    advance(776);
+    check(scene().battle()->result == BattleResult::victory && feedback().find("Victory") == 0 &&
+          !control("Play")->isEnabled() && !control("Step")->isEnabled(), "recovery " + feedback());
+    saveFrame(scene(), out, "end");
+    std::cout << "tactical victory 776" << std::endl;
+  }
+
 public:
   Player(BattleViewer &v, fs::path dir)
       : viewer(v), out(std::move(dir)), canvas(v.findChild<QLabel *>("battlefield")) {
@@ -552,19 +638,54 @@ public:
     check(start == game::encodeSnapshot(scene().world().state()), "new battle");
     std::cout << "pan, refusals, live orders, pause, restart and new battle" << std::endl;
   }
-  void manaBattle(const std::optional<fs::path> &load, bool ranks) {
+  void defensiveLine() {
+    press("Summon Crocodile");
+    actor(6);
+    press("Guard");
+    actor(0);
+    check(scene().ordersFor(*viewer.selection())->guard == scene().battle()->wizard, "wizard escort");
+    actor(1);
+    actor(2, false, true);
+    press("Line");
+    ground(5, 2);
+    check(viewer.members().size() == 2 &&
+          scene().committed().world.creatures.at(1).destination.x == 3 &&
+          scene().committed().world.creatures.at(2).destination.x == 5, "line assignment " + feedback());
+    actor(3, true, true);
+    for (auto id : viewer.members()) {
+      const auto q = scene().ordersFor(id);
+      check(q && q->queued.size() == 1 && std::get<SceneIdentity>(q->queued.front()).slot == 3,
+            "line queue " + feedback());
+    }
+    advance(50);
+    const auto &a = scene().committed().world.creatures.at(1).ai;
+    check(a.position.x == 3 && a.position.y == 2 && a.target == 3 &&
+          scene().committed().execution.at(6).follow == 0, "line delivery or guard");
+    saveFrame(scene(), out, "line");
+    playThrough(3500, true);
+    check(scene().battle()->result == BattleResult::defeat && feedback().find("Defeat") == 0 &&
+          !control("Play")->isEnabled() && !control("Step")->isEnabled(), "line " + feedback());
+    saveFrame(scene(), out, "end");
+    std::cout << "tactical defeat " << scene().tick() << std::endl;
+  }
+
+  void manaBattle(const std::optional<fs::path> &load, ManaPlan plan) {
+    const bool ranks = plan != ManaPlan::capture;
+    const bool recovery = plan == ManaPlan::recovery;
+    auto attack = [&] {
+      if (recovery) {
+        actor(1);
+        actor(2, false, true);
+        focusFire(2);
+      } else {
+        order(1);
+        order(2);
+      }
+    };
     auto hud = [&] {
       auto *label = viewer.findChild<QLabel *>("manaSource");
       check(label && label->isVisible(), "missing mana objective");
       return label->text();
-    };
-    auto advance = [&](unsigned tick) {
-      while (scene().tick() < tick) {
-        const auto before = scene().tick();
-        press("Step");
-        check(scene().tick() == before + 1, "mana step " + feedback());
-      }
-      check(scene().tick() == tick, "unexpected mana tick");
     };
     auto progress = [&](unsigned xp, unsigned rank, const char *name) {
       const auto &c = scene().committed();
@@ -626,10 +747,8 @@ public:
             "diamond pick " + feedback());
       for (unsigned tick = 0; tick <= 14; tick += 2) {
         advance(tick);
-        if (tick == 4) {
-          order(1);
-          order(2);
-        }
+        if (tick == 4)
+          attack();
         spell("Magic Sphere", 3, 8);
         if (tick >= 10)
           spell("Cure", 1, 10);
@@ -661,16 +780,32 @@ public:
       if (!ranks)
         std::cout << "empty at 14, summon captured at 17, saved at 19, mana 5 then 10, cast at 25" << std::endl;
       advance(32);
-      order(1);
-      order(2);
+      attack();
       for (unsigned tick = 35; tick <= 95; tick += 10) {
         advance(tick);
         spell("Magic Sphere", 3, 8);
       }
-      if (ranks) {
+      if (ranks && !recovery) {
         advance(100);
         file("Save", out / "fight.mnw");
       }
+    }
+    if (recovery) {
+      if (!load) {
+        for (unsigned tick = 105; tick <= 175; tick += 10) {
+          advance(tick);
+          spell("Magic Sphere", 3, 8);
+        }
+        file("Save", out / "fight.mnw");
+      }
+      check(scene().tick() == 175 && scene().battle()->power->player == 6, "tactical save");
+      for (unsigned slot : {1u, 2u})
+        check(scene().committed().world.creatures.at(slot).ai.target == 3, "lost focus target");
+      actor(6);
+      progress(57, 2, "Veteran");
+      saveFrame(scene(), out, "mid");
+      recoverBattle();
+      return;
     }
     if (ranks) {
       check(scene().tick() == 100, "veterancy save tick");
@@ -759,21 +894,7 @@ public:
     saveFrame(scene(), out, "mid");
     std::cout << "mid-fight with " << scene().battle()->mana << " mana" << std::endl;
     check(viewer.grab().save(QString::fromStdString((out / "hud.png").string())), "HUD capture");
-    press("Play");
-    QElapsedTimer deadline;
-    deadline.start();
-    unsigned report = 0;
-    while (scene().battle()->result == BattleResult::playing) {
-      QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
-      QThread::msleep(2);
-      if (scene().tick() >= report + 200) {
-        report = scene().tick();
-        std::cout << "battle " << report << std::endl;
-      }
-      check(control("Play")->text() == "Pause" || scene().battle()->result != BattleResult::playing,
-            "playback stopped " + feedback());
-      check(deadline.elapsed() < 600000 && scene().tick() < 1800, "battle deadline");
-    }
+    playThrough(1800, true);
     check(!control("Play")->isEnabled() && !control("Step")->isEnabled() &&
           scene().tick() == 1086 && scene().battle()->result == BattleResult::victory && feedback().find("Victory") == 0,
           "terminal " + feedback());
@@ -812,25 +933,31 @@ int main(int argc, char **argv) try {
   } else if (mode == "reference" && argc == 6)
     reference(argv[2], argv[5], argv[3]);
   else {
-    check(mode == "commander" || mode == "play" || mode == "controls" || mode == "mana" || mode == "veterancy", "mode");
+    const bool tactics = mode == "recovery" || mode == "line";
+    const bool commander = tactics || mode == "commander";
+    check(commander || mode == "play" || mode == "controls" || mode == "mana" || mode == "veterancy", "mode");
     using encounter::BattleMode;
     const auto initial = argc == 6 ? BattleMode::standard :
-                         mode == "veterancy" || mode == "commander" ? BattleMode::veterancy :
+                         mode == "veterancy" || commander ? BattleMode::veterancy :
                          mode == "mana" ? BattleMode::power : BattleMode::standard;
     BattleViewer viewer(argv[2], {}, initial);
-    if (mode == "commander")
+    if (commander)
       viewer.setCommander(true);
     viewer.show();
     QGuiApplication::sync();
     Player player(viewer, argv[3]);
+    const auto load = argc == 6 ? std::optional<fs::path>(argv[5]) : std::nullopt;
     if (mode == "commander")
-      player.commander(argc == 6 ? std::optional<fs::path>(argv[5]) : std::nullopt);
-    else if (mode == "mana" || mode == "veterancy")
-      player.manaBattle(argc == 6 ? std::optional<fs::path>(argv[5]) : std::nullopt, mode == "veterancy");
+      player.commander(load);
+    else if (mode == "line")
+      player.defensiveLine();
+    else if (mode == "mana" || mode == "veterancy" || mode == "recovery")
+      player.manaBattle(load, mode == "mana" ? ManaPlan::capture :
+                              mode == "recovery" ? ManaPlan::recovery : ManaPlan::promotion);
     else if (mode == "controls")
       player.controls();
     else
-      player.fight(argc == 6 ? std::optional<fs::path>(argv[5]) : std::nullopt);
+      player.fight(load);
   }
 } catch (const std::exception &e) {
   std::cerr << e.what() << std::endl;
