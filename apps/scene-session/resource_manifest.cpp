@@ -267,7 +267,7 @@ SceneManifest decodeSceneManifest(const assets::Bytes &bytes,
     auto o = object(root["palette"]);
     keys(o,
          {"modes", "ordinal", "globalConfig", "effectProfile", "preferences",
-          "creatureCount", "effectCount", "blueTerrain"});
+          "creatureCount", "creatureBlueTint", "effectCount", "blueTerrain"});
     if (o.contains("modes")) {
       result.paletteModes.clear();
       for (auto mode : array(o["modes"], 10))
@@ -300,6 +300,12 @@ SceneManifest decodeSceneManifest(const assets::Bytes &bytes,
           integer(blue["saturationLevel"], 1, 1000),
           boundedReal(blue["saturationPower"], 0.),
           {boundedReal(tint[0], -1000.), boundedReal(tint[1], -1000.), boundedReal(tint[2], -1000.)}};
+    }
+    if (o.contains("creatureBlueTint")) {
+      result.creatureBlueTint = boolean(o["creatureBlueTint"]);
+      if (result.creatureBlueTint &&
+          (!result.creaturePaletteCount || result.paletteModes.empty() || !result.blueTerrainPalette))
+        throw std::invalid_argument("Scene creature tint requires blue lighting and a creature palette chain");
     }
     if (o.contains("ordinal"))
       result.paletteOrdinal = integer(o["ordinal"], 0, 9);

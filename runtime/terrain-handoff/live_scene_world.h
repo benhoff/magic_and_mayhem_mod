@@ -278,6 +278,11 @@ static int live_scene_cell_state(u8* packet,u32 count,u8** end) {
             put(out+4*MNM_LSW_CC_SHADOW_KIND,word((void*)(table+0x168+4*mode)));
             put(out+4*MNM_LSW_CC_SHADE_BIAS,word((void*)(table+600+4*mode)));
         } else flags|=MNM_LSW_CC_UNSUPPORTED_POSE;
+        if (live_scene_cell_creatures==6) {
+            const u32 palette=half((void*)(actor+0xcfb));
+            if (palette==1) flags|=MNM_LSW_CC_BLUE_PALETTE;
+            else if (palette) flags|=MNM_LSW_CC_UNSUPPORTED_POSE;
+        }
         put(out+4*MNM_LSW_CC_FLAGS,flags);
         copy(out+4*MNM_LSW_CC_RESIDUAL_X,(const u8*)(actor+0xb7b),8);
         put(out+4*MNM_LSW_CC_FACING,facing&7);
@@ -479,7 +484,7 @@ static u32 live_scene_publish(u32 receiver,u32 viewport,u32 view) {
         ? (live_scene_creatures?MNM_LSW_CREATURE_DELTA_VERSION:MNM_LSW_TERRAIN_DELTA_VERSION)
         : (live_scene_creatures?MNM_LSW_CREATURE_VERSION:
             live_scene_terrain_only?MNM_LSW_TERRAIN_VERSION:
-            live_scene_cell_creatures==6?MNM_LSW_PARTICLE_RASTER_VERSION:
+            live_scene_cell_creatures==6?MNM_LSW_CREATURE_PALETTE_VERSION:
             live_scene_cell_creatures==5?MNM_LSW_SHADOW_CLIP_VERSION:
             live_scene_cell_creatures==4?MNM_LSW_MIXED_VERSION:
             live_scene_cell_creatures==3?MNM_LSW_PARTICLE_VERSION:

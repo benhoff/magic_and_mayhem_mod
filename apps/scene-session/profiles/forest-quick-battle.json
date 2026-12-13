@@ -1,7 +1,7 @@
 {
   "version": 1,
   "terrain": {"kind": "terrain", "name": "world"},
-  "palette": {"globalConfig": "CFG/Encrypted/chaos.cfg", "preferences": "CFG/prefs.cfg", "creatureCount": 16, "effectCount": 16,
+  "palette": {"globalConfig": "CFG/Encrypted/chaos.cfg", "preferences": "CFG/prefs.cfg", "creatureCount": 16, "creatureBlueTint": true, "effectCount": 16,
     "blueTerrain": {"intensityLevel": 40, "saturationLevel": 60, "saturationPower": 2.2, "tint": [-0.3, 0.1, 0.7]}},
   "assets": [
     {"id": {"kind": "ui", "name": "fly-particles"}, "image": "Sprites/flys.spr"},

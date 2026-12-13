@@ -336,8 +336,8 @@ cut. The source carries the layer, with no per-draw clip or pixel oracle.
 
 ## Colour copy and additive particles, version 17
 
-`MNM_LIVE_SCENE_FOREST_PRESENT=1` selects version 17 for the 800×600
-Forest pilot. It retains the version 15 fields and adds eight bytes to each
+Version 17 was introduced for the 800×600 Forest pilot. It retains the version
+15 fields and adds eight bytes to each
 particle row. Raster tag 3 carries a 1×1, 1×2, 2×1 or 2×2 RGB565 copy
 rectangle as four little-endian pixel words in row-major order. The publisher
 reads the uniform channels or the current per-pixel colour plane before
@@ -356,3 +356,23 @@ the raster as silent rows. Other particle raster states use compatibility when
 admitted to the viewport. Versions 15 and 16 retain their original layouts.
 The original raster supplies the same-World RGB565 reference for the
 host's composed-frame check before import.
+
+
+## Creature body palette, version 18
+
+`MNM_LIVE_SCENE_FOREST_PRESENT=1` selects version 18. It keeps the version 17
+layout and admits bit 6 in each creature draw-state flag word. The publisher
+sets the bit when the pre-traversal creature's 16-bit palette selector at
+`+0xcfb` equals one. The No-CD body append reads this field at `0x4fa5cd`.
+`0x4ffd99` stores it in the queue entry and the primary draw loads it at
+`0x5004a4`. Zero selects the normal palette. Other selector values mark the
+pose unsupported in this publication. Versions 7–17 still reserve that bit
+where they include creature draw-state flags.
+
+The Forest profile binds the installed creature's blue-tint palette using the
+same 16-table shade count as its normal palette, with the blue lighting levels
+and the original session's binary64 arithmetic. SceneSession applies the
+selected palette to the creature body in its existing queue position.
+The independently recorded original compatibility raster serves as the
+comparison. This field covers primary creature body selection. A sprite
+crossing the roof clip still requires the separate lower pass.

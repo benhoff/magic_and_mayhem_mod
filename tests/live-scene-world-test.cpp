@@ -817,6 +817,17 @@ int main(int argc,char** argv) try {
                     particle->draw.additive->channels==std::array<std::uint16_t,3>{0xf800,0x07e0,0x001f},
                     "World additive particle lost its low-16-bit channel increments");
         });
+        const auto paletteFlags=actorState+MNM_LSW_OI_HEADER_BYTES+4*MNM_LSW_CC_FLAGS;
+        word(colourPacket,paletteFlags,MNM_LSW_CC_COMBAT|MNM_LSW_CC_BLUE_PALETTE);
+        rejected([&]{decodeColours();});
+        word(colourPacket,8,MNM_LSW_CREATURE_PALETTE_VERSION);
+        const auto tinted=decodeColours();
+        require(tinted.entities.front().creatureDraw->bluePalette && !tinted.reference &&
+                tinted.particles->objects[1].rasterWords==added.particles->objects[1].rasterWords,
+                "World creature tint changed the particle plane or depends on a draw witness");
+        word(colourPacket,paletteFlags,MNM_LSW_CC_COMBAT);
+        require(!decodeColours().entities.front().creatureDraw->bluePalette,
+                "World creature tint persisted into a normal palette snapshot");
         presentation.push_back(0);
         word(presentation,MNM_LSW_BYTES_AT,presentation.size());
         rejected([&]{decodePresentation();});

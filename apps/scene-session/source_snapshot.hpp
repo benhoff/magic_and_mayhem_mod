@@ -44,7 +44,7 @@ struct SceneCreatureDrawState {
   int airborne = 0, kind = 31, shadowKind = -1;
   int shadeBias = 0, shadeDamage = 0;
   bool visible = true, markOccupied = false, shadowBelow = false;
-  bool unsupportedPose = false;
+  bool unsupportedPose = false, bluePalette = false;
   std::optional<SceneOwnerIconState> ownerIcon;
 };
 struct SceneCreatureCells {

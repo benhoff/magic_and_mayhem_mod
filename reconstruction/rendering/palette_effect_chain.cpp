@@ -26,7 +26,7 @@ PaletteEffectChain& PaletteEffectChain::operator=(PaletteEffectChain other){
  sources_.swap(other.sources_);entries_.swap(other.entries_);
  std::swap(limits_,other.limits_);std::swap(bytes_,other.bytes_);return *this;
 }
-std::optional<std::size_t> PaletteEffectChain::append(unsigned mode,PaletteShadingConfig config,const PaletteEffectProfile& profile,bool rgb555){
+std::optional<std::size_t> PaletteEffectChain::append(unsigned mode,PaletteShadingConfig config,const PaletteEffectProfile& profile,bool rgb555,PaletteEffectPrecision precision){
  if(mode>9||sources_.empty())return {};
  if(entries_.size()>=limits_.effects)throw std::length_error("Palette effect ordinal budget");
  if(config.count<2||config.count>256||(mode!=0&&mode!=8&&(config.count&(config.count-1))))throw std::invalid_argument("Palette effect chain count");
@@ -39,7 +39,7 @@ std::optional<std::size_t> PaletteEffectChain::append(unsigned mode,PaletteShadi
  Entry next;next.mode=mode;next.entryBytes=mode>=8?4:2;next.palettes.reserve(sources_.size());auto sources=sources_;
  std::uint64_t charge=std::uint64_t(next.palettes.capacity())*sizeof(ShadedPalette);
  for(std::size_t i=0;i<sources.size();++i){
-  auto result=buildPaletteEffect(sources[i],mode,config,profile,rgb555);sources[i]=result.source;
+  auto result=buildPaletteEffect(sources[i],mode,config,profile,rgb555,precision);sources[i]=result.source;
   charge+=std::uint64_t(result.palette.tables.capacity())*sizeof(PaletteWords);
   next.palettes.push_back(std::move(result.palette));
  }

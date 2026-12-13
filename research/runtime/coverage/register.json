@@ -218760,6 +218760,73 @@
         "tools/run-native-game.py",
         "tools/original-manifest.sh"
       ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/coverage-ledger.md",
+        "research/formats/live-scene-world-v1.md",
+        "apps/scene-session/README.md"
+      ],
+      "evidence": [
+        "LSW.forest-loaded-creature-palette-20261212"
+      ],
+      "id": "NR.forest-loaded-creature-palette",
+      "implementation": [
+        "apps/scene-session/session.cpp",
+        "apps/scene-session/source_snapshot.hpp",
+        "apps/scene-session/live_world_source.cpp",
+        "apps/scene-session/live_world_source.hpp",
+        "apps/scene-session/palette_binding.cpp",
+        "apps/scene-session/palette_binding.hpp",
+        "apps/scene-session/resource_manifest.cpp",
+        "apps/scene-session/resource_manifest.hpp",
+        "apps/scene-session/profiles/forest-quick-battle.json",
+        "protocols/include/mnm/live_scene_world_v1.h",
+        "runtime/terrain-handoff/live_scene_world.h",
+        "reconstruction/rendering/palette_effects.cpp",
+        "reconstruction/rendering/palette_effects.hpp",
+        "reconstruction/rendering/palette_effect_chain.cpp",
+        "reconstruction/rendering/palette_effect_chain.hpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "Existing No-CD links are RS.world-cell-creature-production (0x4fa5cd and 0x4fa61d), RS.world-cell-queue-publication (0x4ffd99), RS.world-dispatch-routing (0x5004a4 and 0x500512), and RE.palette-effect-modes (0x582a80).",
+        "The lower roof pass, other palette ordinals and arbitrary lighting or host arithmetic remain outside the tested scope.",
+        "PE32 still supplies object simulation, picking and compatibility output.",
+        "Full in-session native continuity through tick 87 remains open."
+      ],
+      "scope": "Recover a pre-traversal creature body palette selector for the opt-in 800\u00d7600 view-zero Celtic Forest World snapshot and use the regular or blue-tinted 16-table body chain. Compare the recovered binary64 mode-1 palette against captured original output and replay the first mismatching Forest frames from independently defined RGB565 history.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "live_observation",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "native_rendering",
+      "tests": [
+        "tests/live-scene-world-test.cpp",
+        "tests/palette-effects-test.cpp",
+        "tests/palette-effect-chain-reference.cpp"
+      ],
+      "title": "Forest creature body blue palette selection from World state",
+      "validation_dependencies": [
+        "apps/scene-session/live_world_player.cpp",
+        "apps/scene-session/creature_cell_draw.cpp",
+        "apps/qt-shell/resident_live_scene.cpp",
+        "apps/qt-shell/campaign_storage_test.cpp",
+        "apps/qt-shell/native_frame_trace.hpp",
+        "apps/qt-shell/resident_world_session.cpp",
+        "runtime/menu/palette_cache.h",
+        "runtime/menu/palette_cache_store.h",
+        "compat/legacy/canvas_world.cpp",
+        "compat/legacy/world_continuous.cpp",
+        "renderer/scenes/scene_renderer.cpp",
+        "tools/run-native-game.py",
+        "tools/original-manifest.sh"
+      ]
     }
   ],
   "builds": [
@@ -218771,14 +218838,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-721ea6f57c2f048daa7433f5705a1e65dbee0bfe37941acaafbb5a33543234b8.json",
-    "sha256": "721ea6f57c2f048daa7433f5705a1e65dbee0bfe37941acaafbb5a33543234b8"
+    "path": "research/runtime/coverage/evidence-dependencies-48134e0a276ba6d31abcede5e0fa8bb2f670f2ad9c44b18c788b1112a83bd5b9.json",
+    "sha256": "48134e0a276ba6d31abcede5e0fa8bb2f670f2ad9c44b18c788b1112a83bd5b9"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-205b1fb457d8d2db249644510cc0ebccb5a050d061381e6d36782414943043dc.json",
-    "sha256": "205b1fb457d8d2db249644510cc0ebccb5a050d061381e6d36782414943043dc"
+    "path": "research/runtime/coverage/source-index-a112f33e7bbf10e1dc60c81d99ce395240f8cafbdf402a1459fe55b660113b32.json",
+    "sha256": "a112f33e7bbf10e1dc60c81d99ce395240f8cafbdf402a1459fe55b660113b32"
   },
   "dispatch_tables": [
     {
@@ -521389,6 +521456,203 @@
       "scope": "Opt-in 800\u00d7600 view-zero Celtic Forest presentation from version-17 World snapshots. Derive colour copy and additive particle placement and order from the pre-traversal pool for recovered rectangles with 1\u20132 pixels per axis, including RGB565 planes, low-16-bit increments and the additive owner visibility gate. Compare independently captured original raster commands, composed pixels, and Qt swaps after checkpoint load.",
       "sha256": "6a2b0ede60c1ec4d9bd83f59f2bc121ba18afcbdb5970fffe526f43badb428e6",
       "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": [
+            1031,
+            1028,
+            995,
+            1012
+          ],
+          "pointer": "/baseline/different_pixels"
+        },
+        {
+          "equals": 119040,
+          "pointer": "/original_source_comparison/matching_words"
+        },
+        {
+          "equals": [
+            {
+              "baseline_different": 1031,
+              "corrected_different": 0,
+              "extended_different": 51,
+              "final_rgb565_sha256": "9c11389cce6a46a0c038dd4e229b6b32bba9dc600470fd52fbfc3396d6706809",
+              "pixels": 480000,
+              "tick": 74,
+              "world": 4
+            },
+            {
+              "baseline_different": 1028,
+              "corrected_different": 0,
+              "extended_different": 53,
+              "final_rgb565_sha256": "0e7fb83c349fb9fc00c7fbda16c66920a8f379173b5699e32879515ba8b59683",
+              "pixels": 480000,
+              "tick": 75,
+              "world": 5
+            },
+            {
+              "baseline_different": 995,
+              "corrected_different": 0,
+              "extended_different": 38,
+              "final_rgb565_sha256": "519586aaf3c48b535b65c0fed2699492654c09e13837777d8759e8866391b850",
+              "pixels": 480000,
+              "tick": 76,
+              "world": 6
+            },
+            {
+              "baseline_different": 1012,
+              "corrected_different": 0,
+              "extended_different": 38,
+              "final_rgb565_sha256": "78ff720b8010ad4855fd9e844f2e12ce744ac5c9895bc0277a7f08983e09c23e",
+              "pixels": 480000,
+              "tick": 77,
+              "world": 7
+            },
+            {
+              "baseline_different": 0,
+              "corrected_different": 0,
+              "extended_different": 0,
+              "final_rgb565_sha256": "9f8e1f245a9b1466baa38fc433226ecba0a4dc805e9869521335adde9b24f020",
+              "pixels": 480000,
+              "tick": 78,
+              "world": 8
+            },
+            {
+              "baseline_different": 0,
+              "corrected_different": 0,
+              "extended_different": 0,
+              "final_rgb565_sha256": "6d98b2b1bdaaba3c3ddd65559f106a313ff8d0a9aa44404cb6cfd19270a0ba13",
+              "pixels": 480000,
+              "tick": 79,
+              "world": 9
+            },
+            {
+              "baseline_different": 0,
+              "corrected_different": 0,
+              "extended_different": 0,
+              "final_rgb565_sha256": "586343f117a36697e3ab25028f18dfd362e51f345fc530e6b806383bbb25f392",
+              "pixels": 480000,
+              "tick": 80,
+              "world": 10
+            },
+            {
+              "baseline_different": 0,
+              "corrected_different": 0,
+              "extended_different": 0,
+              "final_rgb565_sha256": "6ea0c30f89b066329aae25428d782a8eea85ebdc4a41d2a2cd0e78572887ba9d",
+              "pixels": 480000,
+              "tick": 81,
+              "world": 11
+            }
+          ],
+          "pointer": "/replay"
+        },
+        {
+          "equals": [
+            {
+              "different_outside_pixels": 0,
+              "different_pixels": 0,
+              "map": 1,
+              "native": true,
+              "outside_pixels": 0,
+              "pixels": 480000,
+              "qt_swap": true,
+              "run": "direct-final",
+              "tick": 74,
+              "world": "4"
+            },
+            {
+              "different_outside_pixels": 0,
+              "different_pixels": 0,
+              "map": 1,
+              "native": true,
+              "outside_pixels": 0,
+              "pixels": 480000,
+              "qt_swap": true,
+              "run": "direct-final",
+              "tick": 75,
+              "world": "5"
+            },
+            {
+              "different_outside_pixels": 0,
+              "different_pixels": 0,
+              "map": 1,
+              "native": true,
+              "outside_pixels": 0,
+              "pixels": 480000,
+              "qt_swap": true,
+              "run": "direct-final",
+              "tick": 76,
+              "world": "6"
+            },
+            {
+              "different_outside_pixels": 0,
+              "different_pixels": 0,
+              "map": 1,
+              "native": true,
+              "outside_pixels": 0,
+              "pixels": 480000,
+              "qt_swap": true,
+              "run": "direct-final",
+              "tick": 77,
+              "world": "7"
+            }
+          ],
+          "pointer": "/live_tinted_qt_swaps"
+        },
+        {
+          "equals": [
+            73,
+            74,
+            75,
+            76,
+            77,
+            78,
+            79,
+            80,
+            81,
+            82,
+            83,
+            84,
+            85,
+            86,
+            87,
+            88,
+            89,
+            90,
+            91,
+            92,
+            93,
+            94,
+            95,
+            96,
+            97,
+            98
+          ],
+          "pointer": "/direct_exact_qt_ticks"
+        },
+        {
+          "equals": 99,
+          "pointer": "/direct_first_unsupported_world/tick"
+        },
+        {
+          "equals": false,
+          "pointer": "/roundtrip_native_through_tick_87"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "LSW.forest-loaded-creature-palette-20261212",
+      "kind": "live_observation",
+      "record": "research/runtime/forest-loaded-creature-palette-20261212.json",
+      "scope": "Recover a pre-traversal creature body palette selector for the opt-in 800\u00d7600 view-zero Celtic Forest World snapshot and use the regular or blue-tinted 16-table body chain. Compare the recovered binary64 mode-1 palette against captured original output and replay the first mismatching Forest frames from independently defined RGB565 history.",
+      "sha256": "4472babee780dddb4f3126a8479d93d3db6b6b5c0089e285e59fa95fe0094e73",
+      "sources_pointer": "/sources"
     }
   ],
   "evidence_applicability": [
@@ -556639,6 +556903,22 @@
       "scope": "Opt-in 800\u00d7600 view-zero Celtic Forest presentation from version-17 World snapshots. Derive colour copy and additive particle placement and order from the pre-traversal pool for recovered rectangles with 1\u20132 pixels per axis, including RGB565 planes, low-16-bit increments and the additive owner visibility gate. Compare independently captured original raster commands, composed pixels, and Qt swaps after checkpoint load.",
       "tests": [
         "tests/live-scene-world-test.cpp"
+      ]
+    },
+    {
+      "behaviors": [
+        "NR.forest-loaded-creature-palette"
+      ],
+      "evidence": [
+        "LSW.forest-loaded-creature-palette-20261212"
+      ],
+      "id": "SCENE.forest-loaded-creature-palette-20261212",
+      "level": "live_observation",
+      "scope": "Recover a pre-traversal creature body palette selector for the opt-in 800\u00d7600 view-zero Celtic Forest World snapshot and use the regular or blue-tinted 16-table body chain. Compare the recovered binary64 mode-1 palette against captured original output and replay the first mismatching Forest frames from independently defined RGB565 history.",
+      "tests": [
+        "tests/live-scene-world-test.cpp",
+        "tests/palette-effects-test.cpp",
+        "tests/palette-effect-chain-reference.cpp"
       ]
     }
   ],

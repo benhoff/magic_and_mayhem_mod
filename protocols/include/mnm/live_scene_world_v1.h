@@ -24,6 +24,7 @@
 #define MNM_LSW_SHADOW_CLIP_VERSION 15u
 #define MNM_LSW_SHADOW_CLIP_WITNESS_VERSION 16u
 #define MNM_LSW_PARTICLE_RASTER_VERSION 17u
+#define MNM_LSW_CREATURE_PALETTE_VERSION 18u
 #define MNM_LSW_CELL_CREATURES "MNM_LIVE_SCENE_CELL_CREATURES"
 #define MNM_LSW_SHADOW "MNM_LIVE_SCENE_SHADOW"
 #define MNM_LSW_FOREST_PRESENT "MNM_LIVE_SCENE_FOREST_PRESENT"
@@ -130,6 +131,8 @@ enum {
 #define MNM_LSW_CC_UNSUPPORTED_POSE 16u
 #define MNM_LSW_CC_COMBAT 32u
 #define MNM_LSW_CC_ALL_FLAGS 63u
+/* Version 18 adds the original creature body palette selection to flags. */
+#define MNM_LSW_CC_BLUE_PALETTE 64u
 #define MNM_LSW_CC_ROW_BYTES (4u*MNM_LSW_CC_WORDS)
 /* Version 9 extends the cell header and each actor row. Secondary slots
  * still follow the actor rows. Version 10 adds the separate v6 witness. */

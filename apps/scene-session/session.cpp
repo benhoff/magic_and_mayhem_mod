@@ -87,6 +87,14 @@ const assets::VisualResource &SceneSession::load(const assets::ResourceId &id) {
         shading.count = *manifest_.effectPaletteCount;
       for (auto mode : manifest_.paletteModes)
         palettes_.append(id, mode, shading, manifest_.effects);
+      if (id.kind == assets::ResourceKind::creature && manifest_.creatureBlueTint) {
+        const auto &blue = manifest_.blueTerrainPalette.value();
+        shading.intensityLevel = blue.intensityLevel;
+        shading.saturationLevel = blue.saturationLevel;
+        shading.saturationPower = blue.saturationPower;
+        palettes_.append(id, unsigned(reconstruction::PaletteEffect::blueTint), shading, manifest_.effects,
+                         reconstruction::PaletteEffectPrecision::binary64);
+      }
       if (id == manifest_.terrain && usesBlueTerrainPalette(manifest_))
         palettes_.appendBlueTerrain(id, shading, *manifest_.blueTerrainPalette);
       paletteRevisions_[id] = resource.revision;
@@ -719,11 +727,19 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
       if (bottom > viewport.top && bottom < viewport.bottom)
         draw.viewport->bottom = int(bottom);
     }
-    if (row.kind!=1 && !manifest_.paletteModes.empty()) {
+    if (row.kind!=1) {
       if (const auto* sprite=std::get_if<assets::Sprite>(&resource.image);
           sprite && sprite->storage==assets::SpriteStorage::indexed8 &&
-          !sprite->frames.at(draw.frame).empty())
-        palettes_.apply(draw,manifest_.paletteOrdinal.value_or(manifest_.paletteModes.size()-1),row.shade);
+          !sprite->frames.at(draw.frame).empty()) {
+        const bool blue=!row.ownerIconFrame && entity.creatureDraw->bluePalette && row.shade!=-127;
+        if (blue && !manifest_.creatureBlueTint)
+          throw std::invalid_argument("World creature blue palette is unbound");
+        if (!manifest_.paletteModes.empty()) {
+          const auto ordinal=blue?manifest_.paletteModes.size():
+              manifest_.paletteOrdinal.value_or(manifest_.paletteModes.size()-1);
+          palettes_.apply(draw,ordinal,row.shade);
+        }
+      }
     }
     add({draw,row.depth,row.kind,row.shade,entity.identity,{}},{});
   }

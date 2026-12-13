@@ -41606,3 +41606,42 @@ present. PE32 retains original picking and raster ownership.
 
 [Result](forest-combat-particle-rasters-20261212.json) ·
 [Bounded inputs](forest-combat-particle-rasters-20261212-inputs.bin)
+
+
+### Forest creature palette restoration after load (2026-12-12)
+
+The retained Forest tick-74 through tick-77 compatibility queues reproduce
+the live differences of 1,031, 1,028, 995 and 1,012 RGB565 pixels from a
+common starting canvas. The differing region lies inside the slot-zero wizard.
+The original `0x500512` draw uses the blue-tinted palette in all four frames.
+The later exact tick-78 control uses the normal palette for that same upper
+pass. Both halves use the same frame and retain their original complementary
+clips. The lower pass is outside the occupied part of the sprite here.
+
+Version 18 carries the creature's palette selector read from `+0xcfb` before
+traversal. The No-CD append reads it at `0x4fa5cd`, stores it at `0x4ffd99`
+and the primary dispatcher reads that queue field at `0x5004a4`.
+SceneSession selects the corresponding installed creature palette in the
+existing sorted body row. Unknown selector values remain outside the pilot.
+
+A palette-only ablation using extended arithmetic leaves 51, 53, 38 and 38
+pixels. The checked original cache identifies binary64 precision and the blue
+lighting profile. The binary64 mode-1 replay matches 119,040 entries from
+31 original palettes. With that arithmetic and the reconstructed
+selector, retained Worlds 4–11 each match all 480,000 RGB565 pixels. These
+eight historical packets lack the version-18 bit. The replay supplies it as
+a scoped ablation for the four wizard mismatches.
+
+The original combat save loaded directly and quit normally. All 26 Worlds
+from ticks 73–98 reached Qt with exact pixels. The live version-18 snapshots
+carry the wizard's blue flag at ticks 74–77 and clear it at tick 78. The first
+subsequent fallback at tick 99 has two unsupported 2×2 particles in the
+pre-traversal pool. The storage guard and staging quota interrupted two earlier
+direct-load attempts before producing a World.
+
+The first in-session attempt stopped on an original producer interruption
+before Save. It also recorded 419 and 388 differing pixels at ticks 67 and
+68, when the snapshots carried no blue actor flag. In-session Save and Load remain open. Both bounded attempts are recorded in the report.
+A body intersecting the roof cut still needs native lower-pass rendering.
+
+[Result](forest-loaded-creature-palette-20261212.json) · [Focused inputs](forest-loaded-creature-palette-20261212-inputs.bin)
