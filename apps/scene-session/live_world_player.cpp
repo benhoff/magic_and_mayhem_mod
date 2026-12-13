@@ -324,6 +324,24 @@ SceneFramePlan LiveSceneWorldPlayer::prepare(const LiveSceneWorldInput& input) {
     source.terrainPlayer=input.player;
     source.publishedLight=input.light;
     source.creatureCells=input.creatureCells;
+    source.artifactLightThreshold=input.artifactLightThreshold;
+    for (const auto& item:input.artifacts) {
+        const SceneAssetBinding* binding=nullptr;
+        for (const auto& asset:profile_.assets) {
+            if (asset.id.kind!=assets::ResourceKind::effect ||
+                asset.recipe.format!=assets::ResourceImageFormat::sprite) continue;
+            const auto& revision=fingerprints(asset.recipe.image);
+            if (revision.hash!=item.art || revision.frames.size()!=item.frames ||
+                item.pose.frame>=revision.frames.size() ||
+                !(revision.frames[item.pose.frame]==Fingerprint{item.bytes,item.hash})) continue;
+            if (binding) throw std::invalid_argument("Ambiguous live artifact sprite");
+            binding=&asset;
+        }
+        if (!binding) throw std::invalid_argument("Live artifact differs from the registered sprite banks");
+        auto pose=item.pose;
+        pose.resource=binding->id;
+        source.artifacts.push_back(std::move(pose));
+    }
     source.particles=input.particles;
     source.mixedCellOrder=input.mixedCellOrder;
     source.shadowClipLayer=input.shadowClipLayer;

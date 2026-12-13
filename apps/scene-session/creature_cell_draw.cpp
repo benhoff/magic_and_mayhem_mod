@@ -124,7 +124,10 @@ void appendCreature(std::vector<SceneCreatureCellDraw>& rows,std::size_t index,
         if (offset!=0x8ad0u)
             clipOffset=int(offset)-(offset>=0x8000u?0x10000:0);
     }
-    rows.push_back({index,style.kind,x,y,reconstruction::spriteDepthKey(depth,0),quantize(int(bodyShade))});
+    // The picker adjusts the queued body after light quantization.
+    const auto queuedShade=quantize(int(bodyShade));
+    const auto finalShade=style.pointerHit?std::min(127,queuedShade+32):queuedShade;
+    rows.push_back({index,style.kind,x,y,reconstruction::spriteDepthKey(depth,0),finalShade});
     if (style.kind==31 && clipOffset && *clipOffset>=0)
         rows.back().rasterClipOffset=clipOffset;
     if (style.shadowKind==1) {

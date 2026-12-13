@@ -113,6 +113,21 @@ static void testCreatureCellDraws() {
     require(iconRows.size()==5 && iconRows.back().ownerIconFrame==28 &&
         iconRows.back().x==135 && iconRows.back().y==115 && iconRows.back().depth==421,
         "Owner icon did not use the wide ANI attachment and full cell priority");
+    secondary.pointerHit=true;
+    const auto hitRows=scene::planCreatureCellDraws(state,map,catalog,visits,camera);
+    require(hitRows.size()==5 && hitRows[2].shade==4 && hitRows[2].depth==iconRows[2].depth &&
+            hitRows[0].shade==iconRows[0].shade && hitRows[3].shade==iconRows[3].shade &&
+            hitRows[4].shade==iconRows[4].shade,
+            "Pointer hit must brighten only the quantized body");
+    secondary.shadeBias=150;
+    require(scene::planCreatureCellDraws(state,map,catalog,visits,camera)[2].shade==127,
+            "Pointer hit exceeded maximum body shade");
+    secondary.shadeBias=0;
+    secondary.pointerHit=false;
+    state.entities.front().creatureDraw->pointerHit=true;
+    require(scene::planCreatureCellDraws(state,map,catalog,visits,camera)[0].shade==12,
+            "Own creature lost its pointer highlight");
+    state.entities.front().creatureDraw->pointerHit=false;
     state.creatureCells->ownerIcons->shadeFloor=-30;
     require(scene::planCreatureCellDraws(state,map,catalog,visits,camera).size()==4,
         "Dim creature should not emit an ordinary owner icon");
@@ -856,6 +871,88 @@ int main(int argc,char** argv) try {
                         "World particle lost its blend mode or ordered RGB565 plane");
             });
         }
+        require(!decodeColours().entities.front().creatureDraw->pointerHit,"Legacy packet implied a hit");
+        const auto hitAt=colourPacket.size();
+        colourPacket.resize(hitAt+4);
+        word(colourPacket,MNM_LSW_BYTES_AT,colourPacket.size());
+        rejected([&]{decodeColours();}); // Version 19 has no slot suffix.
+        word(colourPacket,8,MNM_LSW_CREATURE_HIT_VERSION);
+        for (auto invalid:{1u,3u,MNM_LSW_ACTORS+1,~0u}) {
+            word(colourPacket,hitAt,invalid);
+            rejected([&]{decodeColours();});
+        }
+        word(colourPacket,hitAt,2);
+        const auto picked=decodeColours();
+        require(picked.entities.front().creatureDraw->pointerHit &&
+                picked.entities.front().creatureDraw->bluePalette && !picked.reference,
+                "Picked slot lost its underlying tint or needed a queue witness");
+        word(colourPacket,hitAt,0);
+        require(!decodeColours().entities.front().creatureDraw->pointerHit,"Stale hit after pointer moved");
+        auto items=colourPacket;
+        const auto itemAt=hitAt+MNM_LSW_ARTIFACT_HEADER;
+        const auto second=itemAt+MNM_LSW_ARTIFACT_ROW;
+        const auto itemHit=second+MNM_LSW_ARTIFACT_ROW;
+        items.resize(itemHit+8);
+        word(items,MNM_LSW_BYTES_AT,items.size());
+        word(items,paletteFlags,MNM_LSW_CC_COMBAT);
+        word(items,hitAt,2);
+        word(items,hitAt+4,unsigned(-43));
+        for (auto at:{itemAt,second}) {
+            word(items,at+4*MNM_LSW_AF_SLOT,at==itemAt?7:2);
+            word(items,at+4*MNM_LSW_AF_CELL,10*32+10);
+            word(items,at+4*MNM_LSW_AF_KIND,31);
+            word(items,at+4*MNM_LSW_AF_LIFT,3);
+            word(items,at+4*MNM_LSW_AF_X,at==itemAt?700:4);
+            word(items,at+4*MNM_LSW_AF_Y,9);
+            word(items,at+4*MNM_LSW_AF_BYTES,55);
+            word(items,at+4*MNM_LSW_AF_HASH,mnm_lsw_frame_hash(body.data()+36,55));
+            word(items,at+4*MNM_LSW_AF_ART,bodyArt);
+            word(items,at+4*MNM_LSW_AF_FRAMES,3);
+        }
+        const auto decodeItems=[&] {
+            return scene::decodeLiveSceneWorld(items,9,3,cache,std::vector<std::int8_t>(2048,-42));
+        };
+        rejected([&]{decodeItems();}); // V20 does not carry artifacts.
+        word(items,8,MNM_LSW_ARTIFACT_VERSION);
+        word(items,itemHit,3);
+        auto artifactWorld=decodeItems();
+        require(artifactWorld.artifacts.size()==2 && artifactWorld.artifacts[1].pose.pointerHit &&
+                !artifactWorld.artifacts[0].pose.pointerHit && !artifactWorld.reference,
+                "Artifact hit or chain order was not preserved");
+        artifactWorld.world=++ordered.world;
+        particlePlayer.compare(artifactWorld,reference,[&](const auto& plan,const auto&,const auto&) {
+            const auto& rows=plan.presortRows;
+            const auto first=std::find_if(rows.begin(),rows.end(),[](const auto& r) {return r[1]==828;});
+            require(first!=rows.end() && first+1!=rows.end() && first->at(0)==674 &&
+                    first->at(2)==6 && (first+1)->at(1)==132,
+                    "Artifact chain lost its offscreen row, depth, lift or link order");
+            require(std::any_of(plan.queue.begin(),plan.queue.end(),[](const auto& r) {
+                return r.key==674 && r.draw.anchorX==132 && r.shade==-10;
+            }),"Picked artifact light adjustment");
+        });
+        artifactWorld.world=++ordered.world;
+        artifactWorld.artifactLightThreshold=-42;
+        particlePlayer.compare(artifactWorld,reference,[&](const auto& plan,const auto&,const auto&) {
+            require(std::none_of(plan.queue.begin(),plan.queue.end(),[](const auto& r) {
+                return r.key==674 && (r.draw.anchorX==132 || r.draw.anchorX==828);
+            }),"Artifact light threshold must be exclusive");
+        });
+        for (const auto& [at,value]:std::initializer_list<std::pair<std::size_t,unsigned>>{
+                 {hitAt,MNM_LSW_ARTIFACTS+1},{itemAt,2},{second+4*MNM_LSW_AF_CELL,1},
+                 {itemAt+4*MNM_LSW_AF_LIFT,16},{itemAt+4*MNM_LSW_AF_FRAME,3},
+                 {itemHit,1},{itemHit,~0u},{itemHit+4,~0u}}) {
+            auto saved=items;
+            word(items,at,value);
+            rejected([&]{decodeItems();});
+            items=std::move(saved);
+        }
+        items.pop_back();
+        word(items,MNM_LSW_BYTES_AT,items.size());
+        rejected([&]{decodeItems();});
+        colourPacket.resize(hitAt);
+        word(colourPacket,MNM_LSW_BYTES_AT,colourPacket.size());
+        rejected([&]{decodeColours();});
+        word(colourPacket,8,MNM_LSW_PARTICLE_BLEND_VERSION);
         word(colourPacket,colourRow+4*MNM_LSW_PT_RASTER,MNM_LSW_PT_QUARTER_SOURCE+1);
         rejected([&]{decodeColours();});
         presentation.push_back(0);

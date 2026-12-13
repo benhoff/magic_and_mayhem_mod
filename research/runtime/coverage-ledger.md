@@ -42303,3 +42303,128 @@ cells away. Omitting stale-head cleanup changed how a replacement effect
 was linked. Original actor reset cleared history before reuse. Actor
 activation remains authored, with fixed allocations and an inert action
 callback. Full scene phases and live cutover remain open.
+
+
+
+
+
+
+
+### Forest creature under the pointer (2026-12-13)
+
+`NR.forest-creature-highlight` carries the original picker's slot in the
+version 20 World snapshot. At the matching queue entry the NoCD adapter
+checks the slot against the active creature pool and the captured type
+and owner. SceneSession adjusts the queued body shade and selects mode 2
+for a different owner. Picking, simulation and the compatibility reference
+remain in the original game. See the [wire contract](../formats/live-scene-world-v1.md).
+
+On Apple M1 the eleven retained version 19 controls, extended with five
+known hits and six misses, matched all 480,000 pixels each and all 2,112
+ordered particle rectangles. These controls test rendering only. The
+fresh combat reload selected the five expected hits automatically and
+matched their reference frames. Of the 27 previously failing World
+numbers, five matched and 22 still differed. The two runs have different
+pointer and dialogue timing.
+
+The live run covered 94 Worlds from tick 71 through 120 and quit normally.
+There were 71 exact native imports, including 22 of the 45 Worlds at
+tick 101. All 23 compatibility imports occurred at tick 101 in Worlds
+39–61. Native imports resumed at World 62. The trace shows 69 native Qt
+swaps. Ticks 118 and 119 had exact imports without an observed swap.
+
+At World 39 the first 31 differing pixels coincide with an unmatched
+owner marker (frame 29 at 238,164) and two exchanged fly frames. In
+Worlds 39, 41 and 43 the two outputs contain the same 192 particle
+rectangles but differ in order at 163, 166 and 170 positions. The latter
+two Worlds have an unmatched 22×23 sprite. The cause of the queue
+membership difference and its effect on tie order remain open. Focused
+replays also matched the live pixel counts at Worlds 63, 66, 79 and 93.
+
+The storage guard stopped one launch and a compiler quota error prevented
+terrain staging on a second. Neither contributes validation. The earlier
+applicability scan stopped on an archive hash mismatch. The retained
+controls were checked against their named payload hashes separately.
+No full audit or general replacement claim.
+
+[Observation](forest-creature-highlight-20261213.json) · [Replay inputs](forest-creature-highlight-20261213-inputs.bin)
+
+A byte comparison identifies the 22×23 sprite as frame 73 of
+`Sprites/Effects6.spr`. In the retained command streams for Worlds 41
+and 43, raster ordinals 316 and 291 reference payloads 315 and 290.
+Their first 852 payload bytes match that entire frame. World 39 already
+requests the same sprite at (827,162), outside the viewport. The
+[recovered cell producer](../../reconstruction/rendering/world_cell_producer.hpp)
+visits artifacts between effects and creatures. The native mixed plan
+has no artifact phase. Testing that phase against the observed order
+is the next comparison. The asset match alone does not establish which
+producer emitted the row or explain every pixel difference.
+
+## Forest linked artifacts, 2026-12-13
+
+`NR.forest-artifacts` adds the ordinary linked artifact phase from
+`RS.world-cell-artifact-production` to the opt-in 800×600 Forest pilot.
+[Version 21](../formats/live-scene-world-v1.md#linked-artifacts-version-21)
+supplies ordered poses and picker state. SceneSession resolves the sprite
+bank and inserts eligible draws after effects and before creatures, including
+offscreen rows that affect equal-depth ordering. The snapshot supplies no
+reference draw list.
+
+The combat save reload on Apple M1 produced **92 exact native World imports
+and zero compatibility imports** across ticks 71–117. All 46 Worlds at
+tick 101 matched. Each snapshot carried 11 displayed artifacts of kind 31.
+The artifact fields stayed identical throughout tick 101. The trace recorded
+90 corresponding Qt swaps, with none observed for ticks 115 and 116.
+The run quit normally.
+
+For a controlled comparison, insert the tick 101 artifact fields from the
+new World 39 into the retained version 20 snapshots, preserving their other
+inputs, including camera and creature selection. Worlds 38–49, 62, 63 and
+66 matched all 480,000 pixels each and all 2,880 ordered particle rectangles
+in total. This covers the eleven retained failures at Worlds 39–49 and four
+matching controls. In Worlds 39, 41 and 43 the previous 163, 166 and 170
+particle order differences all fell to zero. Worlds 50–61 lack retained
+command streams. The new run covered these numbers with its own input timing.
+
+The original still simulates, picks and supplies comparison frames. Synthetic
+tests cover artifact highlighting, linked order, offscreen membership, light
+thresholds and malformed packets. No live artifact hit, special map object,
+general queue identity or replacement claim. The launcher refused a prefix
+path and a later attempt exposed an unresolved PE32 memset dependency.
+Only the corrected run counts. A historical applicability scan stopped on
+an archive hash mismatch. The parent report, input bundle and consumed
+members were verified separately. No full audit.
+
+[Observation](forest-artifacts-20261213.json) · [Replay inputs](forest-artifacts-20261213-inputs.bin)
+
+### Forest highlight and artifact integration checks, 2026-12-13
+
+The combined Release build passed the M1 worker and snapshot controls.
+Both PE32 adapters compiled. Controlled replays for Worlds 32, 39, 41
+and 43 at tick 101 matched every pixel and the ordered particle draws.
+The controls use the same verified version 20 inputs and stable artifact
+supplement described above. All 60 declared artifact sources matched.
+The version 20 highlight report predates the artifact edits. Its original
+hashes remain historical. Two applicability scans stopped at an archive
+hash mismatch. The individual parent reports and replay inputs were
+verified separately.
+
+Two additional routes reached the Save menu request and timed out before
+writing. Neither validates a Save and Load cycle. From the actor checkpoint,
+ticks 52–66 produced 15 pixel-exact imports with Qt swaps. Ticks 67 and 68
+used compatibility after differences of 412 and 431 pixels. A separate new
+game used compatibility for all seven opening imports. Its shell and test
+binary hashes matched the combined builds. The last complete command slot
+was World 8, outside the seven imports. Replaying that slot on the combined
+code produced 4,366 differing pixels both with version 21 and with the
+artifact and hit fields removed for version 19. This comparison measures
+the effect of omitting those fields on one snapshot. It does not isolate
+the menu timeout or prove the cause of the opening differences.
+
+The opt-in comparison and fallback stay active. No new replacement claim.
+[Combined results](forest-artifacts-combined-20261213.json) ·
+[Inputs and diagnostics](forest-artifacts-combined-20261213-inputs.bin)
+
+The [combined recheck](forest-artifacts-v4-checks-20261213.json) after coverage index retirement changes reproduced the snapshot and worker controls and the four exact combat replays. All 60 source fingerprints and the three executable hashes matched. The opening differences and menu timeouts remain open.
+
+The [final combined check](forest-artifacts-v5-checks-20261213.json) after the guarded slot reuse merge reproduced the snapshot and worker controls and the four exact combat replays. All 60 source fingerprints and the three executable hashes matched. The opening differences and menu timeouts remain open.

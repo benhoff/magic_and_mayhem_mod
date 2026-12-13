@@ -220441,6 +220441,199 @@
       "remaining_gaps": [
         "Private fixed inputs, stub actor action, fixed reset allocations and authored reactivation. No original spawn, full AI, general effects, consumer, natural scenario frequency or live bypass. No formal mapping while historical inventory is unavailable."
       ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/coverage-ledger.md",
+        "research/formats/live-scene-world-v1.md",
+        "apps/scene-session/README.md"
+      ],
+      "evidence": [
+        "LSW.forest-creature-highlight-20261213"
+      ],
+      "id": "NR.forest-creature-highlight",
+      "implementation": [
+        "apps/qt-shell/resident_live_scene.cpp",
+        "apps/scene-session/creature_cell_draw.cpp",
+        "apps/scene-session/live_world_source.cpp",
+        "apps/scene-session/profiles/forest-quick-battle.json",
+        "apps/scene-session/resource_manifest.cpp",
+        "apps/scene-session/resource_manifest.hpp",
+        "apps/scene-session/session.cpp",
+        "apps/scene-session/source_snapshot.hpp",
+        "protocols/include/mnm/live_scene_world_v1.h",
+        "reconstruction/rendering/palette_effects.cpp",
+        "runtime/scene/live_scene_world.h",
+        "runtime/terrain-handoff/live_scene_world.h"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "The original owns picking and simulation. No native hit test or general draw-list replacement. The opt-in pilot retains the compatibility frame and checks all pixels before import.",
+        "The retained v19 controls supply hits for five mismatches and no hit for six matching frames. Only live v20 observations exercise automatic selection.",
+        "The storage guard stopped the first launch before any World sample. The next run was cancelled after a temporary quota error prevented terrain staging. Neither supplies validation. The observed run used separate compiler scratch space.",
+        "The fresh run covers all 27 previously failing World numbers. Camera and pointer input timing can change between runs. Historical v19 packets lack the picked slot and only 11 retained command sets support direct controls.",
+        "23 pixel fallbacks at tick 101, Worlds 39\u201361. Recovery from World 62 through tick 120. Ticks 118 and 119 have exact native imports without an observed Qt swap. No later tick claim.",
+        "The first residual replay lacks a matching owner marker and exchanges two fly frames. Worlds 41 and 43 include an unmatched 22\u00d723 sprite. The effect of queue membership on tie ordering remains to be tested."
+      ],
+      "scope": "In the opt-in Forest 800\u00d7600 pilot, carry a checked NoCD picker slot from the matching World through version 20. Apply the pre-sort body shade adjustment and different-owner red palette in SceneSession. Observe the combat reload on Apple M1.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "live_observation",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "native_rendering",
+      "tests": [
+        "tests/live-scene-world-test.cpp",
+        "tests/native-render-worker-test.cpp"
+      ],
+      "title": "Render the original Forest picker result from a World snapshot",
+      "validation_dependencies": [
+        "apps/qt-shell/campaign_storage_test.cpp",
+        "apps/qt-shell/command_channel.cpp",
+        "apps/qt-shell/command_channel.hpp",
+        "apps/qt-shell/live_command_renderer.cpp",
+        "apps/qt-shell/live_command_renderer.hpp",
+        "apps/qt-shell/live_command_session.cpp",
+        "apps/qt-shell/live_command_session.hpp",
+        "apps/qt-shell/native_frame_trace.hpp",
+        "apps/qt-shell/native_render_worker.cpp",
+        "apps/qt-shell/native_render_worker.hpp",
+        "apps/qt-shell/resident_live_scene.hpp",
+        "apps/qt-shell/resident_raster_comparison.cpp",
+        "apps/qt-shell/resident_world_session.cpp",
+        "apps/qt-shell/resident_world_session.hpp",
+        "apps/scene-session/live_world_player.cpp",
+        "apps/scene-session/live_world_source.hpp",
+        "apps/scene-session/palette_binding.cpp",
+        "apps/scene-session/palette_profile.cpp",
+        "apps/scene-session/particle_cell_draw.cpp",
+        "compat/legacy/canvas_world.cpp",
+        "compat/legacy/world_continuous.cpp",
+        "compat/legacy/world_snapshot_queue.cpp",
+        "protocols/include/mnm/canvas_producers_v3.h",
+        "protocols/include/mnm/render_command_ring.h",
+        "protocols/include/mnm/render_commands_v3.h",
+        "reconstruction/rendering/kind8_class.h",
+        "reconstruction/rendering/palette_effects.hpp",
+        "reconstruction/rendering/particle_publication.hpp",
+        "reconstruction/rendering/sprite_queue.cpp",
+        "renderer/blit.cpp",
+        "renderer/blit.hpp",
+        "renderer/scenes/scene_renderer.cpp",
+        "runtime/render/command_queue.h",
+        "runtime/render/command_scheduler.h",
+        "runtime/scene/canvas_producers.c",
+        "runtime/scene/world_continuous.c",
+        "runtime/scene/world_reply_wake.h",
+        "runtime/terrain-handoff/live_scene_particles.h",
+        "runtime/terrain-handoff/observer.c",
+        "tools/campaign-order-input.py",
+        "tools/menu-storage-input.py",
+        "tools/original-manifest.sh",
+        "tools/run-native-game.py"
+      ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/coverage-ledger.md",
+        "research/formats/live-scene-world-v1.md",
+        "apps/scene-session/README.md"
+      ],
+      "evidence": [
+        "LSW.forest-artifacts-20261213"
+      ],
+      "id": "NR.forest-artifacts",
+      "implementation": [
+        "apps/scene-session/live_world_player.cpp",
+        "apps/scene-session/live_world_source.cpp",
+        "apps/scene-session/live_world_source.hpp",
+        "apps/scene-session/session.cpp",
+        "apps/scene-session/source_snapshot.hpp",
+        "protocols/include/mnm/live_scene_world_v1.h",
+        "runtime/scene/live_scene_world.h",
+        "runtime/terrain-handoff/live_scene_world.h"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "The opt-in pilot keeps original simulation, selection, animation state and full-frame compatibility comparison. No general replacement. The original cell comparison is separate under RS.world-cell-artifact-production.",
+        "Only ordinary displayed linked artifacts in the tested view-zero domain. Special map objects, multiple simultaneous picks and unbound palettes or printers remain outside the claim.",
+        "A first launch refused the cloned prefix path. A later launch was stopped after the freestanding adapter could not link memset. Neither run contributes validation. The observed producer uses its own zero routine.",
+        "Controlled replays supplement retained v20 packets with newly observed v21 artifact state. These are not fresh live observations of the older run. Only retained command sets support direct replay.",
+        "No observed Qt swap at ticks 115 or 116. No live coverage beyond 117 here. No live artifact pick. Only printer 31 observed.",
+        "The old run lacks retained commands for Worlds 50\u201361. The new run covers all 23 formerly failing World numbers with its own input timing. No general draw-list equivalence."
+      ],
+      "scope": "In the opt-in Forest view-zero 800\u00d7600 pilot, carry displayed artifact poses in cell link order and resolved pointer state in version 21. Resolve matching sprite banks and build the artifact phase in SceneSession. Observe the combat reload on Apple M1.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "live_observation",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "native_rendering",
+      "tests": [
+        "tests/live-scene-world-test.cpp",
+        "tests/native-render-worker-test.cpp"
+      ],
+      "title": "Build linked artifact draws in the native Forest World queue",
+      "validation_dependencies": [
+        "apps/qt-shell/campaign_storage_test.cpp",
+        "apps/qt-shell/command_channel.cpp",
+        "apps/qt-shell/command_channel.hpp",
+        "apps/qt-shell/live_command_renderer.cpp",
+        "apps/qt-shell/live_command_renderer.hpp",
+        "apps/qt-shell/live_command_session.cpp",
+        "apps/qt-shell/live_command_session.hpp",
+        "apps/qt-shell/native_frame_trace.hpp",
+        "apps/qt-shell/native_render_worker.cpp",
+        "apps/qt-shell/native_render_worker.hpp",
+        "apps/qt-shell/resident_live_scene.cpp",
+        "apps/qt-shell/resident_live_scene.hpp",
+        "apps/qt-shell/resident_raster_comparison.cpp",
+        "apps/qt-shell/resident_world_session.cpp",
+        "apps/qt-shell/resident_world_session.hpp",
+        "apps/scene-session/creature_cell_draw.cpp",
+        "apps/scene-session/palette_binding.cpp",
+        "apps/scene-session/palette_profile.cpp",
+        "apps/scene-session/particle_cell_draw.cpp",
+        "apps/scene-session/profiles/forest-quick-battle.json",
+        "apps/scene-session/resource_manifest.cpp",
+        "apps/scene-session/resource_manifest.hpp",
+        "compat/legacy/canvas_world.cpp",
+        "compat/legacy/world_continuous.cpp",
+        "compat/legacy/world_snapshot_queue.cpp",
+        "protocols/include/mnm/canvas_producers_v3.h",
+        "protocols/include/mnm/render_command_ring.h",
+        "protocols/include/mnm/render_commands_v3.h",
+        "reconstruction/rendering/kind8_class.h",
+        "reconstruction/rendering/palette_effects.cpp",
+        "reconstruction/rendering/palette_effects.hpp",
+        "reconstruction/rendering/particle_publication.hpp",
+        "reconstruction/rendering/sprite_queue.cpp",
+        "reconstruction/rendering/terrain_submission.cpp",
+        "reconstruction/rendering/terrain_traversal.cpp",
+        "reconstruction/rendering/world_cell_producer.hpp",
+        "renderer/blit.cpp",
+        "renderer/blit.hpp",
+        "renderer/scenes/scene_renderer.cpp",
+        "runtime/render/command_queue.h",
+        "runtime/render/command_scheduler.h",
+        "runtime/scene/canvas_producers.c",
+        "runtime/scene/world_continuous.c",
+        "runtime/scene/world_reply_wake.h",
+        "runtime/terrain-handoff/live_scene_particles.h",
+        "runtime/terrain-handoff/observer.c",
+        "tools/campaign-order-input.py",
+        "tools/menu-storage-input.py",
+        "tools/original-manifest.sh",
+        "tools/run-native-game.py"
+      ]
     }
   ],
   "builds": [
@@ -220454,8 +220647,8 @@
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-fb349ff3f7b8d532f24baaca1ecaf10fc4fc99ba591906ab120ffa169bcdeac4.json",
-    "sha256": "fb349ff3f7b8d532f24baaca1ecaf10fc4fc99ba591906ab120ffa169bcdeac4"
+    "path": "research/runtime/coverage/source-index-2aaa2e303cc0801f09f6ef27b6f18c7206b5200dbc692a5c8338375fc367be51.json",
+    "sha256": "2aaa2e303cc0801f09f6ef27b6f18c7206b5200dbc692a5c8338375fc367be51"
   },
   "dispatch_tables": [
     {
@@ -526633,6 +526826,1608 @@
           "equals": 4
         }
       ]
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": [
+            71,
+            72,
+            73,
+            74,
+            75,
+            76,
+            77,
+            78,
+            79,
+            80,
+            81,
+            82,
+            83,
+            84,
+            85,
+            86,
+            87,
+            88,
+            89,
+            90,
+            91,
+            92,
+            93,
+            94,
+            95,
+            96,
+            97,
+            98,
+            99,
+            100,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            102,
+            103,
+            104,
+            105,
+            106,
+            107,
+            108,
+            109,
+            110,
+            111,
+            112,
+            113,
+            114,
+            115,
+            116,
+            117,
+            120
+          ],
+          "pointer": "/exact_qt_ticks"
+        },
+        {
+          "equals": {
+            "automatic_hits": {
+              "32": 18,
+              "33": 11,
+              "34": 11,
+              "37": 16,
+              "38": 16,
+              "39": 16,
+              "40": 16,
+              "43": 22,
+              "44": 22,
+              "45": 22,
+              "46": 22,
+              "47": 22,
+              "48": 22,
+              "49": 22,
+              "50": 22,
+              "51": 22,
+              "63": 19,
+              "64": 19,
+              "65": 19,
+              "66": 19,
+              "67": 14,
+              "68": 14,
+              "69": 3,
+              "70": 5,
+              "71": 13,
+              "72": 13,
+              "73": 13,
+              "74": 13,
+              "75": 13
+            },
+            "fallback": [
+              [
+                "39",
+                101,
+                "Forest SceneSession frame differs from the compatibility frame",
+                31
+              ],
+              [
+                "40",
+                101,
+                "Forest SceneSession frame differs from the compatibility frame",
+                96
+              ],
+              [
+                "41",
+                101,
+                "Forest SceneSession frame differs from the compatibility frame",
+                426
+              ],
+              [
+                "42",
+                101,
+                "Forest SceneSession frame differs from the compatibility frame",
+                406
+              ],
+              [
+                "43",
+                101,
+                "Forest SceneSession frame differs from the compatibility frame",
+                407
+              ],
+              [
+                "44",
+                101,
+                "Forest SceneSession frame differs from the compatibility frame",
+                407
+              ],
+              [
+                "45",
+                101,
+                "Forest SceneSession frame differs from the compatibility frame",
+                407
+              ],
+              [
+                "46",
+                101,
+                "Forest SceneSession frame differs from the compatibility frame",
+                407
+              ],
+              [
+                "47",
+                101,
+                "Forest SceneSession frame differs from the compatibility frame",
+                407
+              ],
+              [
+                "48",
+                101,
+                "Forest SceneSession frame differs from the compatibility frame",
+                407
+              ],
+              [
+                "49",
+                101,
+                "Forest SceneSession frame differs from the compatibility frame",
+                407
+              ],
+              [
+                "50",
+                101,
+                "Forest SceneSession frame differs from the compatibility frame",
+                407
+              ],
+              [
+                "51",
+                101,
+                "Forest SceneSession frame differs from the compatibility frame",
+                407
+              ],
+              [
+                "52",
+                101,
+                "Forest SceneSession frame differs from the compatibility frame",
+                408
+              ],
+              [
+                "53",
+                101,
+                "Forest SceneSession frame differs from the compatibility frame",
+                407
+              ],
+              [
+                "54",
+                101,
+                "Forest SceneSession frame differs from the compatibility frame",
+                407
+              ],
+              [
+                "55",
+                101,
+                "Forest SceneSession frame differs from the compatibility frame",
+                407
+              ],
+              [
+                "56",
+                101,
+                "Forest SceneSession frame differs from the compatibility frame",
+                408
+              ],
+              [
+                "57",
+                101,
+                "Forest SceneSession frame differs from the compatibility frame",
+                408
+              ],
+              [
+                "58",
+                101,
+                "Forest SceneSession frame differs from the compatibility frame",
+                407
+              ],
+              [
+                "59",
+                101,
+                "Forest SceneSession frame differs from the compatibility frame",
+                407
+              ],
+              [
+                "60",
+                101,
+                "Forest SceneSession frame differs from the compatibility frame",
+                412
+              ],
+              [
+                "61",
+                101,
+                "Forest SceneSession frame differs from the compatibility frame",
+                97
+              ]
+            ],
+            "forced_slot_replay": {
+              "28": 0,
+              "29": 0,
+              "30": 0,
+              "31": 0,
+              "32": 0,
+              "33": 0,
+              "34": 0,
+              "35": 0,
+              "36": 0,
+              "37": 0,
+              "38": 0
+            },
+            "held_clicks": 4,
+            "last_ring": {
+              "ack": 35821516,
+              "cancel": 0,
+              "events": 1,
+              "final": 35821516,
+              "first": 116476893685494,
+              "last": 116476893685494,
+              "reason": 0,
+              "status": 1,
+              "tick": 101,
+              "unread": 36494,
+              "world": 49
+            },
+            "old_failure_world_numbers": {
+              "32": true,
+              "33": true,
+              "34": true,
+              "37": true,
+              "38": true,
+              "39": false,
+              "40": false,
+              "41": false,
+              "42": false,
+              "43": false,
+              "44": false,
+              "45": false,
+              "46": false,
+              "47": false,
+              "48": false,
+              "49": false,
+              "50": false,
+              "51": false,
+              "52": false,
+              "53": false,
+              "54": false,
+              "55": false,
+              "56": false,
+              "57": false,
+              "58": false,
+              "59": false,
+              "60": false
+            },
+            "ordered_particle_rectangles": 2112,
+            "paused_worlds": 45,
+            "prior_inputs": "f4db105df01c1f5f05a9c29ccd16845411fab2951533dc91d084d6cf370e9930",
+            "prior_record": "research/runtime/forest-command-read-ahead-20261212.json",
+            "rectangles": {
+              "39": {
+                "extra": 0,
+                "missing": 0,
+                "native": 192,
+                "ordered_differences": 163,
+                "original": 192
+              },
+              "41": {
+                "extra": 0,
+                "missing": 0,
+                "native": 192,
+                "ordered_differences": 166,
+                "original": 192
+              },
+              "43": {
+                "extra": 0,
+                "missing": 0,
+                "native": 192,
+                "ordered_differences": 170,
+                "original": 192
+              },
+              "63": {
+                "extra": 0,
+                "missing": 0,
+                "native": 192,
+                "ordered_differences": 0,
+                "original": 192
+              },
+              "66": {
+                "extra": 0,
+                "missing": 0,
+                "native": 192,
+                "ordered_differences": 0,
+                "original": 192
+              },
+              "79": {
+                "extra": 0,
+                "missing": 0,
+                "native": 192,
+                "ordered_differences": 0,
+                "original": 192
+              },
+              "93": {
+                "extra": 0,
+                "missing": 0,
+                "native": 48,
+                "ordered_differences": 0,
+                "original": 48
+              }
+            },
+            "replayed": {
+              "39": 31,
+              "41": 426,
+              "43": 407,
+              "63": 0,
+              "66": 0,
+              "79": 0,
+              "93": 0
+            },
+            "sprite_membership": {
+              "39": {
+                "extra": [
+                  {
+                    "anchor": [
+                      62,
+                      344
+                    ],
+                    "backend": -1,
+                    "clip": [
+                      0,
+                      0,
+                      800,
+                      600
+                    ],
+                    "composite": 0,
+                    "frame_number": 2,
+                    "ordinal": 935,
+                    "origin": [
+                      3,
+                      1
+                    ],
+                    "resource": "fly-particles",
+                    "shade": 0,
+                    "size": [
+                      7,
+                      3
+                    ],
+                    "source_bytes": 136
+                  },
+                  {
+                    "anchor": [
+                      64,
+                      348
+                    ],
+                    "backend": -1,
+                    "clip": [
+                      0,
+                      0,
+                      800,
+                      600
+                    ],
+                    "composite": 0,
+                    "frame_number": 0,
+                    "ordinal": 940,
+                    "origin": [
+                      3,
+                      3
+                    ],
+                    "resource": "fly-particles",
+                    "shade": 0,
+                    "size": [
+                      7,
+                      5
+                    ],
+                    "source_bytes": 156
+                  }
+                ],
+                "missing": [
+                  {
+                    "anchor": [
+                      238,
+                      164
+                    ],
+                    "art": "owner-markers",
+                    "art_frame": 29,
+                    "backend": 8,
+                    "clip": [
+                      0,
+                      0,
+                      800,
+                      600
+                    ],
+                    "composite": 0,
+                    "example": {
+                      "anchor": [
+                        311,
+                        173
+                      ],
+                      "backend": -1,
+                      "clip": [
+                        0,
+                        0,
+                        800,
+                        600
+                      ],
+                      "composite": 0,
+                      "frame_number": 29,
+                      "ordinal": 441,
+                      "origin": [
+                        6,
+                        9
+                      ],
+                      "resource": "owner-markers",
+                      "shade": -11,
+                      "size": [
+                        7,
+                        10
+                      ],
+                      "source_bytes": 400
+                    },
+                    "frame_number": 0,
+                    "ordinal": 619,
+                    "origin": [
+                      6,
+                      9
+                    ],
+                    "resource": "",
+                    "shade": 0,
+                    "size": [
+                      7,
+                      10
+                    ],
+                    "source_bytes": 400
+                  },
+                  {
+                    "anchor": [
+                      64,
+                      348
+                    ],
+                    "art": "fly-particles",
+                    "art_frame": 2,
+                    "backend": 1,
+                    "clip": [
+                      0,
+                      0,
+                      800,
+                      600
+                    ],
+                    "composite": 0,
+                    "example": {
+                      "anchor": [
+                        62,
+                        344
+                      ],
+                      "backend": -1,
+                      "clip": [
+                        0,
+                        0,
+                        800,
+                        600
+                      ],
+                      "composite": 0,
+                      "frame_number": 2,
+                      "ordinal": 935,
+                      "origin": [
+                        3,
+                        1
+                      ],
+                      "resource": "fly-particles",
+                      "shade": 0,
+                      "size": [
+                        7,
+                        3
+                      ],
+                      "source_bytes": 136
+                    },
+                    "frame_number": 0,
+                    "ordinal": 1199,
+                    "origin": [
+                      3,
+                      1
+                    ],
+                    "resource": "",
+                    "shade": 0,
+                    "size": [
+                      7,
+                      3
+                    ],
+                    "source_bytes": 136
+                  },
+                  {
+                    "anchor": [
+                      62,
+                      344
+                    ],
+                    "art": "fly-particles",
+                    "art_frame": 0,
+                    "backend": 1,
+                    "clip": [
+                      0,
+                      0,
+                      800,
+                      600
+                    ],
+                    "composite": 0,
+                    "example": {
+                      "anchor": [
+                        64,
+                        348
+                      ],
+                      "backend": -1,
+                      "clip": [
+                        0,
+                        0,
+                        800,
+                        600
+                      ],
+                      "composite": 0,
+                      "frame_number": 0,
+                      "ordinal": 940,
+                      "origin": [
+                        3,
+                        3
+                      ],
+                      "resource": "fly-particles",
+                      "shade": 0,
+                      "size": [
+                        7,
+                        5
+                      ],
+                      "source_bytes": 156
+                    },
+                    "frame_number": 0,
+                    "ordinal": 1207,
+                    "origin": [
+                      3,
+                      3
+                    ],
+                    "resource": "",
+                    "shade": 0,
+                    "size": [
+                      7,
+                      5
+                    ],
+                    "source_bytes": 156
+                  }
+                ],
+                "native_rasters": 1326,
+                "original_rasters": 1327
+              },
+              "41": {
+                "extra": [
+                  {
+                    "anchor": [
+                      20,
+                      364
+                    ],
+                    "backend": -1,
+                    "clip": [
+                      0,
+                      0,
+                      800,
+                      600
+                    ],
+                    "composite": 0,
+                    "frame_number": 0,
+                    "ordinal": 950,
+                    "origin": [
+                      3,
+                      3
+                    ],
+                    "resource": "fly-particles",
+                    "shade": 0,
+                    "size": [
+                      7,
+                      5
+                    ],
+                    "source_bytes": 156
+                  },
+                  {
+                    "anchor": [
+                      18,
+                      360
+                    ],
+                    "backend": -1,
+                    "clip": [
+                      0,
+                      0,
+                      800,
+                      600
+                    ],
+                    "composite": 0,
+                    "frame_number": 1,
+                    "ordinal": 954,
+                    "origin": [
+                      4,
+                      1
+                    ],
+                    "resource": "fly-particles",
+                    "shade": 0,
+                    "size": [
+                      9,
+                      3
+                    ],
+                    "source_bytes": 132
+                  }
+                ],
+                "missing": [
+                  {
+                    "anchor": [
+                      783,
+                      178
+                    ],
+                    "backend": 1,
+                    "clip": [
+                      0,
+                      0,
+                      800,
+                      600
+                    ],
+                    "composite": 0,
+                    "frame_number": 0,
+                    "ordinal": 316,
+                    "origin": [
+                      10,
+                      19
+                    ],
+                    "resource": "",
+                    "shade": -78,
+                    "size": [
+                      22,
+                      23
+                    ],
+                    "source_bytes": 852
+                  },
+                  {
+                    "anchor": [
+                      18,
+                      360
+                    ],
+                    "art": "fly-particles",
+                    "art_frame": 0,
+                    "backend": 1,
+                    "clip": [
+                      0,
+                      0,
+                      800,
+                      600
+                    ],
+                    "composite": 0,
+                    "example": {
+                      "anchor": [
+                        20,
+                        397
+                      ],
+                      "backend": -1,
+                      "clip": [
+                        0,
+                        0,
+                        800,
+                        600
+                      ],
+                      "composite": 0,
+                      "frame_number": 0,
+                      "ordinal": 889,
+                      "origin": [
+                        3,
+                        3
+                      ],
+                      "resource": "fly-particles",
+                      "shade": 0,
+                      "size": [
+                        7,
+                        5
+                      ],
+                      "source_bytes": 156
+                    },
+                    "frame_number": 0,
+                    "ordinal": 1208,
+                    "origin": [
+                      3,
+                      3
+                    ],
+                    "resource": "",
+                    "shade": 0,
+                    "size": [
+                      7,
+                      5
+                    ],
+                    "source_bytes": 156
+                  },
+                  {
+                    "anchor": [
+                      20,
+                      364
+                    ],
+                    "art": "fly-particles",
+                    "art_frame": 1,
+                    "backend": 1,
+                    "clip": [
+                      0,
+                      0,
+                      800,
+                      600
+                    ],
+                    "composite": 0,
+                    "example": {
+                      "anchor": [
+                        18,
+                        360
+                      ],
+                      "backend": -1,
+                      "clip": [
+                        0,
+                        0,
+                        800,
+                        600
+                      ],
+                      "composite": 0,
+                      "frame_number": 1,
+                      "ordinal": 954,
+                      "origin": [
+                        4,
+                        1
+                      ],
+                      "resource": "fly-particles",
+                      "shade": 0,
+                      "size": [
+                        9,
+                        3
+                      ],
+                      "source_bytes": 132
+                    },
+                    "frame_number": 0,
+                    "ordinal": 1210,
+                    "origin": [
+                      4,
+                      1
+                    ],
+                    "resource": "",
+                    "shade": 0,
+                    "size": [
+                      9,
+                      3
+                    ],
+                    "source_bytes": 132
+                  }
+                ],
+                "native_rasters": 1312,
+                "original_rasters": 1313
+              },
+              "43": {
+                "extra": [],
+                "missing": [
+                  {
+                    "anchor": [
+                      750,
+                      189
+                    ],
+                    "backend": 1,
+                    "clip": [
+                      0,
+                      0,
+                      800,
+                      600
+                    ],
+                    "composite": 0,
+                    "frame_number": 0,
+                    "ordinal": 291,
+                    "origin": [
+                      10,
+                      19
+                    ],
+                    "resource": "",
+                    "shade": -78,
+                    "size": [
+                      22,
+                      23
+                    ],
+                    "source_bytes": 852
+                  }
+                ],
+                "native_rasters": 1278,
+                "original_rasters": 1279
+              }
+            }
+          },
+          "pointer": "/observations"
+        },
+        {
+          "equals": 71,
+          "pointer": "/live/native_imports"
+        },
+        {
+          "equals": true,
+          "pointer": "/live/normal_quit"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "LSW.forest-creature-highlight-20261213",
+      "kind": "live_observation",
+      "record": "research/runtime/forest-creature-highlight-20261213.json",
+      "scope": "In the opt-in Forest 800\u00d7600 pilot, carry a checked NoCD picker slot from the matching World through version 20. Apply the pre-sort body shade adjustment and different-owner red palette in SceneSession. Observe the combat reload on Apple M1.",
+      "sha256": "fcf853071cd6a4f6b2eb21baa87f6263d1a318e2157b77cf310c86e68b756100",
+      "sources_pointer": "/sources"
+    },
+    {
+      "id": "LSW.forest-artifacts-20261213",
+      "kind": "live_observation",
+      "record": "research/runtime/forest-artifacts-20261213.json",
+      "sha256": "a256914499c4d402959ec66a1617d0317cf89a5a8df268f3fb33952feb8562f2",
+      "scope": "In the opt-in Forest view-zero 800\u00d7600 pilot, carry displayed artifact poses in cell link order and resolved pointer state in version 21. Resolve matching sprite banks and build the artifact phase in SceneSession. Observe the combat reload on Apple M1.",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/exact_qt_ticks",
+          "equals": [
+            71,
+            72,
+            73,
+            74,
+            75,
+            76,
+            77,
+            78,
+            79,
+            80,
+            81,
+            82,
+            83,
+            84,
+            85,
+            86,
+            87,
+            88,
+            89,
+            90,
+            91,
+            92,
+            93,
+            94,
+            95,
+            96,
+            97,
+            98,
+            99,
+            100,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            101,
+            102,
+            103,
+            104,
+            105,
+            106,
+            107,
+            108,
+            109,
+            110,
+            111,
+            112,
+            113,
+            114,
+            117
+          ]
+        },
+        {
+          "pointer": "/observations",
+          "equals": {
+            "artifact_states": {
+              "1": {
+                "count": 11,
+                "items": [
+                  [
+                    0,
+                    26568,
+                    31,
+                    1,
+                    61,
+                    -41,
+                    -26,
+                    1208,
+                    663201253,
+                    604862445,
+                    120
+                  ],
+                  [
+                    7,
+                    27267,
+                    31,
+                    1,
+                    73,
+                    -2,
+                    2,
+                    852,
+                    2418326733,
+                    604862445,
+                    120
+                  ],
+                  [
+                    1,
+                    28006,
+                    31,
+                    1,
+                    61,
+                    -41,
+                    -26,
+                    1208,
+                    663201253,
+                    604862445,
+                    120
+                  ],
+                  [
+                    8,
+                    28708,
+                    31,
+                    1,
+                    73,
+                    -2,
+                    2,
+                    852,
+                    2418326733,
+                    604862445,
+                    120
+                  ],
+                  [
+                    5,
+                    28847,
+                    31,
+                    1,
+                    73,
+                    -2,
+                    2,
+                    852,
+                    2418326733,
+                    604862445,
+                    120
+                  ],
+                  [
+                    3,
+                    29622,
+                    31,
+                    1,
+                    61,
+                    -41,
+                    -26,
+                    1208,
+                    663201253,
+                    604862445,
+                    120
+                  ],
+                  [
+                    2,
+                    29854,
+                    31,
+                    1,
+                    73,
+                    -2,
+                    2,
+                    852,
+                    2418326733,
+                    604862445,
+                    120
+                  ],
+                  [
+                    10,
+                    31278,
+                    31,
+                    1,
+                    73,
+                    -2,
+                    2,
+                    852,
+                    2418326733,
+                    604862445,
+                    120
+                  ],
+                  [
+                    4,
+                    33324,
+                    31,
+                    1,
+                    73,
+                    -2,
+                    2,
+                    852,
+                    2418326733,
+                    604862445,
+                    120
+                  ],
+                  [
+                    6,
+                    33344,
+                    31,
+                    1,
+                    73,
+                    -2,
+                    2,
+                    852,
+                    2418326733,
+                    604862445,
+                    120
+                  ],
+                  [
+                    9,
+                    42787,
+                    31,
+                    1,
+                    73,
+                    -2,
+                    2,
+                    852,
+                    2418326733,
+                    604862445,
+                    120
+                  ]
+                ],
+                "picked": -1,
+                "threshold": -90
+              },
+              "39": {
+                "count": 11,
+                "items": [
+                  [
+                    0,
+                    26568,
+                    31,
+                    1,
+                    61,
+                    -41,
+                    -26,
+                    1208,
+                    663201253,
+                    604862445,
+                    120
+                  ],
+                  [
+                    7,
+                    27267,
+                    31,
+                    1,
+                    73,
+                    -2,
+                    2,
+                    852,
+                    2418326733,
+                    604862445,
+                    120
+                  ],
+                  [
+                    1,
+                    28006,
+                    31,
+                    1,
+                    61,
+                    -41,
+                    -26,
+                    1208,
+                    663201253,
+                    604862445,
+                    120
+                  ],
+                  [
+                    8,
+                    28708,
+                    31,
+                    1,
+                    73,
+                    -2,
+                    2,
+                    852,
+                    2418326733,
+                    604862445,
+                    120
+                  ],
+                  [
+                    5,
+                    28847,
+                    31,
+                    1,
+                    73,
+                    -2,
+                    2,
+                    852,
+                    2418326733,
+                    604862445,
+                    120
+                  ],
+                  [
+                    3,
+                    29622,
+                    31,
+                    1,
+                    61,
+                    -41,
+                    -26,
+                    1208,
+                    663201253,
+                    604862445,
+                    120
+                  ],
+                  [
+                    2,
+                    29854,
+                    31,
+                    1,
+                    73,
+                    -2,
+                    2,
+                    852,
+                    2418326733,
+                    604862445,
+                    120
+                  ],
+                  [
+                    10,
+                    31278,
+                    31,
+                    1,
+                    73,
+                    -2,
+                    2,
+                    852,
+                    2418326733,
+                    604862445,
+                    120
+                  ],
+                  [
+                    4,
+                    33324,
+                    31,
+                    1,
+                    73,
+                    -2,
+                    2,
+                    852,
+                    2418326733,
+                    604862445,
+                    120
+                  ],
+                  [
+                    6,
+                    33344,
+                    31,
+                    1,
+                    73,
+                    -2,
+                    2,
+                    852,
+                    2418326733,
+                    604862445,
+                    120
+                  ],
+                  [
+                    9,
+                    42787,
+                    31,
+                    1,
+                    73,
+                    -2,
+                    2,
+                    852,
+                    2418326733,
+                    604862445,
+                    120
+                  ]
+                ],
+                "picked": -1,
+                "threshold": -90
+              },
+              "92": {
+                "count": 11,
+                "items": [
+                  [
+                    0,
+                    26568,
+                    31,
+                    1,
+                    61,
+                    -41,
+                    -26,
+                    1208,
+                    663201253,
+                    604862445,
+                    120
+                  ],
+                  [
+                    7,
+                    27267,
+                    31,
+                    1,
+                    73,
+                    -2,
+                    2,
+                    852,
+                    2418326733,
+                    604862445,
+                    120
+                  ],
+                  [
+                    1,
+                    28006,
+                    31,
+                    1,
+                    61,
+                    -41,
+                    -26,
+                    1208,
+                    663201253,
+                    604862445,
+                    120
+                  ],
+                  [
+                    8,
+                    28708,
+                    31,
+                    1,
+                    73,
+                    -2,
+                    2,
+                    852,
+                    2418326733,
+                    604862445,
+                    120
+                  ],
+                  [
+                    5,
+                    28847,
+                    31,
+                    1,
+                    73,
+                    -2,
+                    2,
+                    852,
+                    2418326733,
+                    604862445,
+                    120
+                  ],
+                  [
+                    3,
+                    29622,
+                    31,
+                    1,
+                    61,
+                    -41,
+                    -26,
+                    1208,
+                    663201253,
+                    604862445,
+                    120
+                  ],
+                  [
+                    2,
+                    29854,
+                    31,
+                    1,
+                    73,
+                    -2,
+                    2,
+                    852,
+                    2418326733,
+                    604862445,
+                    120
+                  ],
+                  [
+                    10,
+                    31278,
+                    31,
+                    1,
+                    73,
+                    -2,
+                    2,
+                    852,
+                    2418326733,
+                    604862445,
+                    120
+                  ],
+                  [
+                    4,
+                    33324,
+                    31,
+                    1,
+                    73,
+                    -2,
+                    2,
+                    852,
+                    2418326733,
+                    604862445,
+                    120
+                  ],
+                  [
+                    6,
+                    33344,
+                    31,
+                    1,
+                    73,
+                    -2,
+                    2,
+                    852,
+                    2418326733,
+                    604862445,
+                    120
+                  ],
+                  [
+                    9,
+                    42787,
+                    31,
+                    1,
+                    73,
+                    -2,
+                    2,
+                    852,
+                    2418326733,
+                    604862445,
+                    120
+                  ]
+                ],
+                "picked": -1,
+                "threshold": -90
+              }
+            },
+            "fallback": [],
+            "held_clicks": 4,
+            "last_ring": {
+              "ack": 37940666,
+              "cancel": 1,
+              "events": 174,
+              "final": 97374972,
+              "first": 118189538684930,
+              "last": 118195583116201,
+              "reason": 0,
+              "status": 2,
+              "tick": 117,
+              "unread": 36474,
+              "world": 92
+            },
+            "ordered_particle_rectangles": 2880,
+            "paused_worlds": 46,
+            "prior_inputs": "f671fd88b5d38ec3fa6a05eefbaccb6c89e87c96a16af081a4adcb8b32b09ffb",
+            "prior_record": "research/runtime/forest-creature-highlight-20261213.json",
+            "rectangles": {
+              "38": {
+                "count": 192,
+                "extra": 0,
+                "missing": 0,
+                "native_count": 192,
+                "ordered_differences": 0
+              },
+              "39": {
+                "count": 192,
+                "extra": 0,
+                "missing": 0,
+                "native_count": 192,
+                "ordered_differences": 0
+              },
+              "40": {
+                "count": 192,
+                "extra": 0,
+                "missing": 0,
+                "native_count": 192,
+                "ordered_differences": 0
+              },
+              "41": {
+                "count": 192,
+                "extra": 0,
+                "missing": 0,
+                "native_count": 192,
+                "ordered_differences": 0
+              },
+              "42": {
+                "count": 192,
+                "extra": 0,
+                "missing": 0,
+                "native_count": 192,
+                "ordered_differences": 0
+              },
+              "43": {
+                "count": 192,
+                "extra": 0,
+                "missing": 0,
+                "native_count": 192,
+                "ordered_differences": 0
+              },
+              "44": {
+                "count": 192,
+                "extra": 0,
+                "missing": 0,
+                "native_count": 192,
+                "ordered_differences": 0
+              },
+              "45": {
+                "count": 192,
+                "extra": 0,
+                "missing": 0,
+                "native_count": 192,
+                "ordered_differences": 0
+              },
+              "46": {
+                "count": 192,
+                "extra": 0,
+                "missing": 0,
+                "native_count": 192,
+                "ordered_differences": 0
+              },
+              "47": {
+                "count": 192,
+                "extra": 0,
+                "missing": 0,
+                "native_count": 192,
+                "ordered_differences": 0
+              },
+              "48": {
+                "count": 192,
+                "extra": 0,
+                "missing": 0,
+                "native_count": 192,
+                "ordered_differences": 0
+              },
+              "49": {
+                "count": 192,
+                "extra": 0,
+                "missing": 0,
+                "native_count": 192,
+                "ordered_differences": 0
+              },
+              "62": {
+                "count": 192,
+                "extra": 0,
+                "missing": 0,
+                "native_count": 192,
+                "ordered_differences": 0
+              },
+              "63": {
+                "count": 192,
+                "extra": 0,
+                "missing": 0,
+                "native_count": 192,
+                "ordered_differences": 0
+              },
+              "66": {
+                "count": 192,
+                "extra": 0,
+                "missing": 0,
+                "native_count": 192,
+                "ordered_differences": 0
+              }
+            },
+            "replayed": {
+              "38": 0,
+              "39": 0,
+              "40": 0,
+              "41": 0,
+              "42": 0,
+              "43": 0,
+              "44": 0,
+              "45": 0,
+              "46": 0,
+              "47": 0,
+              "48": 0,
+              "49": 0,
+              "62": 0,
+              "63": 0,
+              "66": 0
+            },
+            "replayed_failures": [
+              39,
+              40,
+              41,
+              42,
+              43,
+              44,
+              45,
+              46,
+              47,
+              48,
+              49
+            ],
+            "stable_artifacts_tick_101": true,
+            "without_observed_swap": [
+              [
+                90,
+                115
+              ],
+              [
+                91,
+                116
+              ]
+            ]
+          }
+        },
+        {
+          "pointer": "/live/native_imports",
+          "equals": 92
+        },
+        {
+          "pointer": "/live/normal_quit",
+          "equals": true
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -562287,12 +564082,42 @@
         "SCENE.plains-veterancy-20261213",
         "SCENE.plains-veterancy-joined-20261213"
       ]
+    },
+    {
+      "behaviors": [
+        "NR.forest-creature-highlight"
+      ],
+      "evidence": [
+        "LSW.forest-creature-highlight-20261213"
+      ],
+      "id": "SCENE.forest-creature-highlight-20261213",
+      "level": "live_observation",
+      "scope": "In the opt-in Forest 800\u00d7600 pilot, carry a checked NoCD picker slot from the matching World through version 20. Apply the pre-sort body shade adjustment and different-owner red palette in SceneSession. Observe the combat reload on Apple M1.",
+      "tests": [
+        "tests/live-scene-world-test.cpp",
+        "tests/native-render-worker-test.cpp"
+      ]
+    },
+    {
+      "id": "SCENE.forest-artifacts-20261213",
+      "level": "live_observation",
+      "scope": "In the opt-in Forest view-zero 800\u00d7600 pilot, carry displayed artifact poses in cell link order and resolved pointer state in version 21. Resolve matching sprite banks and build the artifact phase in SceneSession. Observe the combat reload on Apple M1.",
+      "behaviors": [
+        "NR.forest-artifacts"
+      ],
+      "evidence": [
+        "LSW.forest-artifacts-20261213"
+      ],
+      "tests": [
+        "tests/live-scene-world-test.cpp",
+        "tests/native-render-worker-test.cpp"
+      ]
     }
   ],
   "schema": 1,
   "scope": "Initial movement checklist; deliberately incomplete whole-game inventory. Original comparisons are historical scoped evidence; freshness is audited independently.",
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-8b83f21313dbc8dfc88032c9aeff93d7df6a91f660a7fc73eaf0029ac684ccbf.json",
-    "sha256": "8b83f21313dbc8dfc88032c9aeff93d7df6a91f660a7fc73eaf0029ac684ccbf"
+    "path": "research/runtime/coverage/evidence-dependencies-19418b3a8e04c25c68dac7fdfcfbc5ae49ba70e6e6b66eed2f67b1acb3a08d5d.json",
+    "sha256": "19418b3a8e04c25c68dac7fdfcfbc5ae49ba70e6e6b66eed2f67b1acb3a08d5d"
   }
 }

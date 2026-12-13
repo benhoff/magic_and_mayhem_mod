@@ -59,6 +59,12 @@ struct LiveSceneWorldInput {
     std::vector<Edit> edits;
     std::optional<SceneCreatureCells> creatureCells;
     std::optional<SceneParticles> particles;
+    struct Artifact {
+        SceneArtifact pose;
+        std::uint32_t bytes, hash, art, frames;
+    };
+    std::vector<Artifact> artifacts;
+    int artifactLightThreshold = -129;
     std::optional<LiveSceneQueueWitness> reference;
 };
 

@@ -30,7 +30,7 @@ unsigned comparisonBudget(bool forestPresent) {
     bool valid=false;
     const auto count=qEnvironmentVariableIntValue(name,&valid);
     // Forest checks every eligible frame. Only the retained report grows here.
-    const unsigned limit=forestPresent?64u:MNM_LSW_SHADOW_FRAMES;
+    const unsigned limit=forestPresent?96u:MNM_LSW_SHADOW_FRAMES;
     if (!valid || count<1 || unsigned(count)>limit)
         throw std::invalid_argument("Live SceneSession comparison requires 1 to "+std::to_string(limit)+" frames");
     return unsigned(count);

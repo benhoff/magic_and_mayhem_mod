@@ -46,6 +46,7 @@ struct SceneCreatureDrawState {
   bool visible = true, markOccupied = false, shadowBelow = false;
   bool unsupportedPose = false, bluePalette = false;
   std::optional<SceneOwnerIconState> ownerIcon;
+  bool pointerHit = false;
 };
 struct SceneCreatureCells {
   int player = -1;
@@ -99,6 +100,13 @@ struct SceneEntitySource {
 enum class SceneParticleRaster {
   fly, silent, unsupported, colourCopy, additive, quarterDestination, half, quarterSource
 };
+// Displayed artifacts retain the order of the original links within a cell.
+struct SceneArtifact {
+  std::uint32_t slot, cell, frame, kind, lift;
+  reconstruction::AnimationOffset offset;
+  bool pointerHit = false;
+  assets::ResourceId resource{};
+};
 struct SceneParticleSource {
   game::Point fine;
   int width, height;
@@ -139,6 +147,8 @@ struct SceneSourceSnapshot {
   std::optional<reconstruction::TerrainViewport> traversalViewport;
   std::optional<SceneCreatureCells> creatureCells;
   std::optional<SceneParticles> particles;
+  std::vector<SceneArtifact> artifacts;
+  int artifactLightThreshold = -129;
   bool mixedCellOrder = false;
   std::optional<unsigned> shadowClipLayer;
 };
