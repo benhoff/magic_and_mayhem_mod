@@ -154,6 +154,19 @@ static int task_offer(u8* brain, u32 cursor, float* score, float bias, int save,
     return 1;
 }
 
+#ifdef MNM_SELECTOR_GUEST
+/* Convert the World winner pointer to an evaluator index before transport.
+ * A proposal may enter with a winner outside the current bank. */
+static void task_mirror(const u8* brain, u32 first, u32 count, int saved) {
+    const u32 offset = get(brain + TASK_WINNER) - first;
+    selector_mirror.best = get(brain + TASK_BEST);
+    selector_mirror.ties = get(brain + TASK_TIES);
+    selector_mirror.weight = get(brain + TASK_WEIGHT);
+    selector_mirror.winner = !(offset % 4) && offset / 4 < count ? offset / 4 : MNM_SELECTOR_SLOTS;
+    selector_mirror.saved = saved;
+}
+#endif
+
 static int task_select(u8* brain, u8* source, u8* budget, float bias, const u8* previous,
                        int save, int reject_one, u32* candidates) {
     const u32 first = get(brain + TASK_EVALUATORS_BEGIN);
@@ -165,6 +178,11 @@ static int task_select(u8* brain, u8* source, u8* budget, float bias, const u8* 
         0, 0, 0, 0, 0, 0, 0, 0, 0
     };
     int saved = 0;
+#ifdef MNM_SELECTOR_GUEST
+    const int sweep = selector_owns_sweep();
+    if (sweep)
+        task_mirror(brain, first, count, saved);
+#endif
     float score;
     put(&score, (u32)source);
     for (;;) {
@@ -174,6 +192,10 @@ static int task_select(u8* brain, u8* source, u8* budget, float bias, const u8* 
             brain[TASK_RESET] = 0;
             put(brain + TASK_CURSOR, cursor);
             put(brain + TASK_WEIGHT, 0);
+#ifdef MNM_SELECTOR_GUEST
+            if (sweep)
+                selector_mirror.weight = 0;
+#endif
         }
         if (out.prepare)
             task_prepare(brain, source, (u8*)get((void*)cursor), input.reset);
@@ -192,8 +214,13 @@ static int task_select(u8* brain, u8* source, u8* budget, float bias, const u8* 
                                              get(brain + TASK_TICK)) & 255))
                 break;
             ++*candidates;
-            if (task_passes_previous(previous, &score, get(brain + TASK_TICK)))
+            if (task_passes_previous(previous, &score, get(brain + TASK_TICK))) {
                 saved |= task_offer(brain, cursor, &score, bias, save, reject_one);
+#ifdef MNM_SELECTOR_GUEST
+                if (sweep)
+                    task_mirror(brain, first, count, saved);
+#endif
+            }
         }
         input.event = SELECTOR_EXHAUSTED;
         input.reset = 0;

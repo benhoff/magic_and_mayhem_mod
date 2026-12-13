@@ -87,8 +87,13 @@ static int owner_task_admitted(const u8* brain, const u8* source) {
         return 0;
     u32 remaining = 512;
     const u8* leaf = owner_task_first_leaf(source, (int)get((void*)0x5d854c), &remaining);
-    if (!leaf || !owner_task_hostile_actor(leaf))
+    const u8* actor = leaf ? owner_task_hostile_actor(leaf) : 0;
+    if (!actor)
         return 0;
+#ifdef MNM_SELECTOR_GUEST
+    if (selector_owns_sweep())
+        selector_mirror.owner = get(actor + 0x174);
+#endif
 
     const u32 begin = get(brain + TASK_EVALUATORS_BEGIN);
     const u32 end = get(brain + TASK_EVALUATORS_END);

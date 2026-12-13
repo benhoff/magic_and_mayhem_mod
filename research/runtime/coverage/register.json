@@ -219818,7 +219818,8 @@
         "AI.host-owner-selector-diagnostics-20261213",
         "AI.host-owner-selector-sustain-navigation90-20261213",
         "AI.host-owner-selector-sustain-temple90-20261213",
-        "AI.host-owner-selector-clock-20261213"
+        "AI.host-owner-selector-clock-20261213",
+        "AI.host-owner-selector-sweep-20261213"
       ],
       "id": "AI.host-owner-selector",
       "implementation": [
@@ -219827,6 +219828,8 @@
         "protocols/include/mnm/owner_selector_v3.h",
         "protocols/include/mnm/owner_selector_v4.h",
         "protocols/include/mnm/owner_selector_v5.h",
+        "reconstruction/creature-ai/owner_sweep.hpp",
+        "protocols/include/mnm/owner_selector_v6.h",
         "runtime/rts-controls/owner_selector_rank.h",
         "reconstruction/creature-ai/owner_selector.hpp",
         "runtime/rts-controls/owner_selector_guest.h",
@@ -219847,9 +219850,10 @@
       "original": [],
       "remaining_gaps": [
         "PE32 retains all engine effects. Ranking and transitions in ranking mode have structural validation only. Valid but incorrect choices or draw requests require independent comparison to detect. No proof of installer delivery, full mission coverage or default activation. Nonfinite operands, timed budgets and unsupported callers remain outside the native domain.",
-        "V5 has headless controls only. The preliminary V4 shadow deadline and older V3 failure lack worker stamps. Their causes, clock stability under Wine and sustained V5 reliability remain unresolved."
+        "V5 has headless controls only. The preliminary V4 shadow deadline and older V3 failure lack worker stamps. Their causes, clock stability under Wine and sustained V5 reliability remain unresolved.",
+        "Sweep orchestration covers admitted count-selector slices only. The World services still run the callback loop, previous-task filter, saves and draw service. Whole 0x423590 proposal scheduling, installation, execution, live Wine validation and timing remain open."
       ],
-      "scope": "Opt-in checked ARM64 steps for the No-CD AI.owner-task-selection count selector at 0x4284e0 through AI.live-grouped-enemy-task-selection sites 0x423aba, 0x424390 and 0x4246a7. Begin, prepare, yield, resume, finish and rank finite offers after previous-task filtering. Exact-one gate, binary64 bias comparison, binary32 storage, weighted and maximum ranking with a supplied draw. Keep callbacks, strategic RNG mutation, previous-task power, installation and execution in PE32. Shadow compares only. Apply consumes matching decisions. Refused steps retain PE32 results, timeout or disagreement disables the channel. V2 batches exhaustion transitions for both budget classes at slice start. In transitions mode the native worker decides entry and exhaustion without a PE32 reference. The guest enforces valid action, slot, preparation and debit shape, checks every ranking and computes a local transition only on fallback. Stale batches disable the channel. V3 ranking mode delegates finite offers to the C++ worker. It requests a single strategic draw only if needed. Only a complete rank may publish. The guest guards shape and preserves callback timing and the draw on fallback. Earlier modes still check rankings. V4 preserves the guest stop reason, attempted event and phase, sequence, observed reply, deadline and draw state, counts later local decisions and measures reply latency by event. A per-offer refusal keeps the channel open. V5 retains the last 16 request sequences, guest poll times and worker receipt and publication bounds. The closed-channel profiler estimates the clock offset using completed exchanges. No timing estimate enters the decision path.",
+      "scope": "Opt-in checked ARM64 steps for the No-CD AI.owner-task-selection count selector at 0x4284e0 through AI.live-grouped-enemy-task-selection sites 0x423aba, 0x424390 and 0x4246a7. Begin, prepare, yield, resume, finish and rank finite offers after previous-task filtering. Exact-one gate, binary64 bias comparison, binary32 storage, weighted and maximum ranking with a supplied draw. Keep callbacks, strategic RNG mutation, previous-task power, installation and execution in PE32. Shadow compares only. Apply consumes matching decisions. Refused steps retain PE32 results, timeout or disagreement disables the channel. V2 batches exhaustion transitions for both budget classes at slice start. In transitions mode the native worker decides entry and exhaustion without a PE32 reference. The guest enforces valid action, slot, preparation and debit shape, checks every ranking and computes a local transition only on fallback. Stale batches disable the channel. V3 ranking mode delegates finite offers to the C++ worker. It requests a single strategic draw only if needed. Only a complete rank may publish. The guest guards shape and preserves callback timing and the draw on fallback. Earlier modes still check rankings. V4 preserves the guest stop reason, attempted event and phase, sequence, observed reply, deadline and draw state, counts later local decisions and measures reply latency by event. A per-offer refusal keeps the channel open. V5 retains the last 16 request sequences, guest poll times and worker receipt and publication bounds. The closed-channel profiler estimates the clock offset using completed exchanges. No timing estimate enters the decision path. V6 sweep mode owns the count selector continuation per player, guards resume against the guest mirror, ranks eligible offers, delegates only the requested draw and returns native yield and finish checkpoints after batched traversal.",
       "status": {
         "comparison": "none",
         "implementation": "scoped",
@@ -220878,8 +220882,8 @@
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-e4ee651d30c9ae9cb25191816383213e223400626522795957736fc97d634e6e.json",
-    "sha256": "e4ee651d30c9ae9cb25191816383213e223400626522795957736fc97d634e6e"
+    "path": "research/runtime/coverage/source-index-13a251ffd5e58cf276b6c0b3b80c7019c3cbd949d368b1b2c22d82eced1b1b98.json",
+    "sha256": "13a251ffd5e58cf276b6c0b3b80c7019c3cbd949d368b1b2c22d82eced1b1b98"
   },
   "dispatch_tables": [
     {
@@ -529503,6 +529507,397 @@
           "equals": 1
         }
       ]
+    },
+    {
+      "id": "AI.host-owner-selector-sweep-20261213",
+      "kind": "native_integration",
+      "scope": "Run every isolated direct and grouped count-selector transition through the production guest exchange and native C++ worker in shadow, checked apply, native transitions and native ranking modes with Linux file API peers and extended synthetic deadline. Compare transitions, finite ranks and draw consumption to independent i386 trace results. Check session shutdown, refusal, timeout and disagreement independently. No original World launch. Check V4 guest timing and first-stop diagnostics with injected clock, notification, reply, batch and draw failures. V6 sweep adds owner-specific continuation and winner checkpoints. Compare all five modes with fresh i386 direct and grouped step traces, including 33668 resumes, and check cross-owner isolation, changed-state import and fallback after a draw.",
+      "record": "research/runtime/owner-sweep-stream-20261213.json",
+      "sha256": "178b27eecb25b3ce7865297db4463a4f24d47d32db621e6ca1a1f8a646c5e803",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/steps",
+          "equals": 193756
+        },
+        {
+          "pointer": "/shadow/matched",
+          "equals": 121120
+        },
+        {
+          "pointer": "/shadow/applied",
+          "equals": 0
+        },
+        {
+          "pointer": "/shadow/refused",
+          "equals": 72636
+        },
+        {
+          "pointer": "/shadow/failed",
+          "equals": 0
+        },
+        {
+          "pointer": "/shadow/mismatched",
+          "equals": 0
+        },
+        {
+          "pointer": "/shadow/requests",
+          "equals": 141744
+        },
+        {
+          "pointer": "/shadow/batched",
+          "equals": 52012
+        },
+        {
+          "pointer": "/shadow/offers",
+          "equals": 102381
+        },
+        {
+          "pointer": "/shadow/draw_requests",
+          "equals": 0
+        },
+        {
+          "pointer": "/shadow/native_rankings",
+          "equals": 0
+        },
+        {
+          "pointer": "/apply/matched",
+          "equals": 0
+        },
+        {
+          "pointer": "/apply/applied",
+          "equals": 121120
+        },
+        {
+          "pointer": "/apply/refused",
+          "equals": 72636
+        },
+        {
+          "pointer": "/apply/failed",
+          "equals": 0
+        },
+        {
+          "pointer": "/apply/mismatched",
+          "equals": 0
+        },
+        {
+          "pointer": "/apply/requests",
+          "equals": 141744
+        },
+        {
+          "pointer": "/apply/batched",
+          "equals": 52012
+        },
+        {
+          "pointer": "/apply/offers",
+          "equals": 102381
+        },
+        {
+          "pointer": "/apply/draw_requests",
+          "equals": 0
+        },
+        {
+          "pointer": "/apply/native_rankings",
+          "equals": 0
+        },
+        {
+          "pointer": "/transitions/matched",
+          "equals": 0
+        },
+        {
+          "pointer": "/transitions/applied",
+          "equals": 121120
+        },
+        {
+          "pointer": "/transitions/refused",
+          "equals": 72636
+        },
+        {
+          "pointer": "/transitions/failed",
+          "equals": 0
+        },
+        {
+          "pointer": "/transitions/mismatched",
+          "equals": 0
+        },
+        {
+          "pointer": "/transitions/requests",
+          "equals": 141744
+        },
+        {
+          "pointer": "/transitions/batched",
+          "equals": 52012
+        },
+        {
+          "pointer": "/transitions/offers",
+          "equals": 102381
+        },
+        {
+          "pointer": "/transitions/draw_requests",
+          "equals": 0
+        },
+        {
+          "pointer": "/transitions/native_rankings",
+          "equals": 0
+        },
+        {
+          "pointer": "/ranking/matched",
+          "equals": 0
+        },
+        {
+          "pointer": "/ranking/applied",
+          "equals": 121120
+        },
+        {
+          "pointer": "/ranking/refused",
+          "equals": 72636
+        },
+        {
+          "pointer": "/ranking/failed",
+          "equals": 0
+        },
+        {
+          "pointer": "/ranking/mismatched",
+          "equals": 0
+        },
+        {
+          "pointer": "/ranking/requests",
+          "equals": 155560
+        },
+        {
+          "pointer": "/ranking/batched",
+          "equals": 52012
+        },
+        {
+          "pointer": "/ranking/offers",
+          "equals": 102381
+        },
+        {
+          "pointer": "/ranking/draw_requests",
+          "equals": 13816
+        },
+        {
+          "pointer": "/ranking/native_rankings",
+          "equals": 29745
+        },
+        {
+          "pointer": "/shadow/diagnostics/timing/begin/samples",
+          "equals": 39363
+        },
+        {
+          "pointer": "/shadow/diagnostics/timing/exhausted/samples",
+          "equals": 0
+        },
+        {
+          "pointer": "/shadow/diagnostics/timing/offer/samples",
+          "equals": 102381
+        },
+        {
+          "pointer": "/shadow/diagnostics/timing/resolve/samples",
+          "equals": 0
+        },
+        {
+          "pointer": "/shadow/diagnostics/local_after_stop",
+          "equals": 0
+        },
+        {
+          "pointer": "/apply/diagnostics/timing/begin/samples",
+          "equals": 39363
+        },
+        {
+          "pointer": "/apply/diagnostics/timing/exhausted/samples",
+          "equals": 0
+        },
+        {
+          "pointer": "/apply/diagnostics/timing/offer/samples",
+          "equals": 102381
+        },
+        {
+          "pointer": "/apply/diagnostics/timing/resolve/samples",
+          "equals": 0
+        },
+        {
+          "pointer": "/apply/diagnostics/local_after_stop",
+          "equals": 0
+        },
+        {
+          "pointer": "/transitions/diagnostics/timing/begin/samples",
+          "equals": 39363
+        },
+        {
+          "pointer": "/transitions/diagnostics/timing/exhausted/samples",
+          "equals": 0
+        },
+        {
+          "pointer": "/transitions/diagnostics/timing/offer/samples",
+          "equals": 102381
+        },
+        {
+          "pointer": "/transitions/diagnostics/timing/resolve/samples",
+          "equals": 0
+        },
+        {
+          "pointer": "/transitions/diagnostics/local_after_stop",
+          "equals": 0
+        },
+        {
+          "pointer": "/ranking/diagnostics/timing/begin/samples",
+          "equals": 39363
+        },
+        {
+          "pointer": "/ranking/diagnostics/timing/exhausted/samples",
+          "equals": 0
+        },
+        {
+          "pointer": "/ranking/diagnostics/timing/offer/samples",
+          "equals": 102381
+        },
+        {
+          "pointer": "/ranking/diagnostics/timing/resolve/samples",
+          "equals": 13816
+        },
+        {
+          "pointer": "/ranking/diagnostics/local_after_stop",
+          "equals": 0
+        },
+        {
+          "pointer": "/shadow/diagnostics/history/anchors",
+          "equals": 16
+        },
+        {
+          "pointer": "/apply/diagnostics/history/anchors",
+          "equals": 16
+        },
+        {
+          "pointer": "/transitions/diagnostics/history/anchors",
+          "equals": 16
+        },
+        {
+          "pointer": "/ranking/diagnostics/history/anchors",
+          "equals": 16
+        },
+        {
+          "pointer": "/delay_controls/poll/outcome",
+          "equals": "published_before_deadline"
+        },
+        {
+          "pointer": "/delay_controls/poll/stop/reason",
+          "equals": "deadline"
+        },
+        {
+          "pointer": "/delay_controls/poll/stop/sequence",
+          "equals": 25
+        },
+        {
+          "pointer": "/delay_controls/poll/stop/reply_at_stop",
+          "equals": 25
+        },
+        {
+          "pointer": "/delay_controls/worker/outcome",
+          "equals": "published_after_deadline"
+        },
+        {
+          "pointer": "/delay_controls/worker/stop/reason",
+          "equals": "deadline"
+        },
+        {
+          "pointer": "/delay_controls/worker/stop/sequence",
+          "equals": 25
+        },
+        {
+          "pointer": "/delay_controls/worker/stop/reply_at_stop",
+          "equals": 24
+        },
+        {
+          "pointer": "/sweep/matched",
+          "equals": 0
+        },
+        {
+          "pointer": "/sweep/applied",
+          "equals": 121120
+        },
+        {
+          "pointer": "/sweep/refused",
+          "equals": 72636
+        },
+        {
+          "pointer": "/sweep/failed",
+          "equals": 0
+        },
+        {
+          "pointer": "/sweep/mismatched",
+          "equals": 0
+        },
+        {
+          "pointer": "/sweep/requests",
+          "equals": 193388
+        },
+        {
+          "pointer": "/sweep/batched",
+          "equals": 14184
+        },
+        {
+          "pointer": "/sweep/offers",
+          "equals": 102381
+        },
+        {
+          "pointer": "/sweep/draw_requests",
+          "equals": 13816
+        },
+        {
+          "pointer": "/sweep/native_rankings",
+          "equals": 29745
+        },
+        {
+          "pointer": "/sweep/diagnostics/timing/begin/samples",
+          "equals": 39363
+        },
+        {
+          "pointer": "/sweep/diagnostics/timing/exhausted/samples",
+          "equals": 37828
+        },
+        {
+          "pointer": "/sweep/diagnostics/timing/offer/samples",
+          "equals": 102381
+        },
+        {
+          "pointer": "/sweep/diagnostics/timing/resolve/samples",
+          "equals": 13816
+        },
+        {
+          "pointer": "/sweep/diagnostics/local_after_stop",
+          "equals": 0
+        },
+        {
+          "pointer": "/sweep/diagnostics/history/anchors",
+          "equals": 16
+        },
+        {
+          "pointer": "/sweep/diagnostics/sweeps/started",
+          "equals": 5695
+        },
+        {
+          "pointer": "/sweep/diagnostics/sweeps/resumed",
+          "equals": 33668
+        },
+        {
+          "pointer": "/sweep/diagnostics/sweeps/imported",
+          "equals": 0
+        },
+        {
+          "pointer": "/sweep/diagnostics/sweeps/yielded",
+          "equals": 33668
+        },
+        {
+          "pointer": "/sweep/diagnostics/sweeps/finished",
+          "equals": 5695
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -564960,7 +565355,8 @@
         "AI.host-owner-selector-transition-stream-20261212",
         "AI.host-owner-selector-rank-stream-20261213",
         "AI.host-owner-selector-diagnostics-20261213",
-        "AI.host-owner-selector-clock-20261213"
+        "AI.host-owner-selector-clock-20261213",
+        "AI.host-owner-selector-sweep-20261213"
       ]
     },
     {
@@ -565249,7 +565645,7 @@
   "schema": 1,
   "scope": "Initial movement checklist; deliberately incomplete whole-game inventory. Original comparisons are historical scoped evidence; freshness is audited independently.",
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-2ef7eff90a852c58887d8070124241322ba2d315437bc37ef986254ce7398b86.json",
-    "sha256": "2ef7eff90a852c58887d8070124241322ba2d315437bc37ef986254ce7398b86"
+    "path": "research/runtime/coverage/evidence-dependencies-97be9dea3f962936e667a97f68f8ec2b1fda4234b640aca6ee78ea978cdb184a.json",
+    "sha256": "97be9dea3f962936e667a97f68f8ec2b1fda4234b640aca6ee78ea978cdb184a"
   }
 }

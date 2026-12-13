@@ -42653,3 +42653,27 @@ replays passed. Supplied route and landing services, held action and explicit
 completion limit the result. Natural interruption, consumption, pacing and
 live cutover remain open. Historical applicability lookup failed archive
 verification. No historical or replacement promotion.
+
+### Native owner sweep continuation — 2026-12-13
+
+[AI.host-owner-selector](owner-selector-native.md#native-owner-sweeps)
+now has an opt-in V6 sweep mode. The C++ worker owns count-mode
+continuation, ranking and winner checkpoints for eight owner indices.
+PE32 supplies evaluator, previous-task, save and draw services, mirrors
+state for fallback and still installs and executes tasks.
+
+[Fresh isolated comparisons](owner-sweep-comparison-20261213.json) yielded
+[193,756 steps](owner-sweep-stream-20261213.gz). The [five-mode replay](owner-sweep-stream-20261213.json)
+completed 5,695 sweeps and resumed 33,668 yields without state imports,
+transport failures or disagreements. Unsupported offers used 72,636
+reference replies. Terminal checkpoints cost 37,828 additional exchanges
+over ranking mode. Separate controls covered owner interleaving, changed
+state, wrong-owner refusal and fallback after a draw.
+
+The replay verified the isolated trace producer inputs. The guest batching
+path, profiler, profiler controls and replay driver changed after capture
+and were checked on the final replay. The PE32 adapter compiled and seven
+retained campaign profiles reproduced their results. The archive-wide
+applicability query reported a database hash mismatch. Only individual
+SQLite payloads were verified. No live V6 run, timing, default change,
+installation or replacement promotion.

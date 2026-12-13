@@ -15,6 +15,7 @@ Choose the worker mode with `MNM_OWNER_SELECTOR_NATIVE`.
 | `1` | Apply matching worker reply | Apply matching worker reply |
 | `transitions` | Use native transition with structural checks | Apply matching worker reply |
 | `ranking` | Use native transition with structural checks | Native finite ranking with PE32 draw service |
+| `sweep` | Native per-owner continuation and terminal checkpoints | Native chooser state with PE32 draw service |
 
 The existing PE32 selector also needs its own opt-in. This experiment does not change the public primary scorer
 default or the separate owner count scheduler.
@@ -32,16 +33,91 @@ is an index into the current evaluator bank. The wire carries no engine pointers
 PE32 runs a reference calculation on every step in shadow and checked
 apply. In all modes it owns the source
 iterators, previous-task checks, evaluator callbacks, RNG consumption,
-persistent cursor, save callback, installation and execution. Shadow
+cursor storage for fallback, save callback, installation and execution. Shadow
 keeps the local result. Apply copies a complete matching worker reply
 before publishing chooser fields or invoking save. A refusal keeps the
 local result for that step. Transport failure, an 8 ms timeout, changed
 request or mismatch stops further exchanges. Fallback uses a local decision for the current step
 without repeating the slice or consuming more entropy.
 
+## Native owner sweeps
+
+```sh
+MNM_RTS_CONTROLS=1 MNM_ENEMY_TASK_SELECTION=1 MNM_OWNER_SELECTOR_NATIVE=sweep ./run-native.sh
+```
+
+The [portable planner](../../reconstruction/creature-ai/owner_sweep.hpp)
+controls admitted count-selector slices at the current, split and merge
+call sites. The World runs the callback loop. Its requests identify one
+of eight owners and an evaluator slot. The native planner carries the
+cursor, incumbent, tie count, weight and winner across a yield.
+
+* On reset, begin a fresh sweep with the supplied incumbent and clear the
+  accumulated weight. A resumed call must match the yielded owner, bank
+  size, slot and chooser fields. First contact or an external change
+  imports the World snapshot. The saved flag covers one call only.
+* The worker returns a start command and a table for exhausted evaluators.
+  The guest follows intermediate visits locally. When the table indicates
+  yield or finish, it sends that exhaustion and remaining grant to the
+  worker to checkpoint the owner before returning to the engine.
+* The worker ranks from its stored incumbent. An offer cannot set its own
+  best, tie count or weight. The guest checks a separate mirror before
+  publishing any result. Unsupported scores take the local path. The next
+  callback synchronizes the result of that local decision. Only a matching
+  pending offer can consume the single draw supplied by PE32.
+* A stopped exchange falls back at the current step. PE32 already has the
+  completed effects and reuses any draw taken for that step. The controller
+  does not replace proposal construction, the previous-task filter, engine
+  callbacks, installation or execution.
+
+All new selector sessions use the [V6 channel](../../protocols/include/mnm/owner_selector_v6.h).
+Its 3,432 bytes retain the V5 timing prefix and append a guest mirror,
+worker checkpoint, disposition and five guest counters. The winner is a
+slot, or 256 when no winner belongs to the bank. No pointer crosses the
+channel. After shutdown, inspect `sweeps` and the timing history.
+
+```sh
+python3 -B tools/profile-owner-selector.py --channel /path/to/session/owner-selector-v6.bin
+```
+
+### Headless comparison on 2026-12-13
+
+The [isolated i386 comparisons](owner-sweep-comparison-20261213.json)
+covered 4,096 direct and 2,048 grouped cases. The trace records the initial
+winner, owner and incumbent in unused BEGIN fields. The [five-mode replay](owner-sweep-stream-20261213.json)
+checked each admitted step against the paired trace. The native worker
+and Linux guest peer used an extended 500 ms deadline for the stream.
+
+| Sweep result | Direct | Grouped | Total |
+| --- | ---: | ---: | ---: |
+| Finished | 4,096 | 1,599 | 5,695 |
+| Yielded and resumed | 26,793 | 6,875 | 33,668 |
+| Admitted slices | 30,889 | 8,474 | 39,363 |
+
+All five modes handled 193,756 steps without disagreement or transport
+failure. Of these, 121,120 were accepted. The 72,636 nonfinite offers
+used the retained PE32 answer in the replay. Sweep mode completed all
+resumes without importing a changed owner. Separate controls interleaved
+two owners, changed a suspended incumbent, rejected a wrong owner during
+a slice and forced fallback after a draw.
+
+Sweep mode used 193,388 exchanges, versus 155,560 in ranking mode.
+The 37,828 additional exchanges confirmed terminal exhaustion. Another
+14,184 exhaustion steps used the local table. This is a request count.
+No live campaign timing, speedup or additional replacement is claimed.
+
+Replay the [retained stream](owner-sweep-stream-20261213.gz) on this revision.
+
+```sh
+python3 -B tools/replay-owner-selector.py \
+  --comparison research/runtime/owner-sweep-comparison-20261213.json \
+  --traces research/runtime/owner-sweep-stream-20261213.gz \
+  --report research/runtime/owner-sweep-recheck.json
+```
+
 ## V5 channel diagnostics
 
-All opt-in modes use [V5](../../protocols/include/mnm/owner_selector_v5.h).
+The profiler also reads retained channels using [V5](../../protocols/include/mnm/owner_selector_v5.h).
 After shutdown, inspect the closed channel in the session directory.
 
 ```sh
@@ -97,6 +173,7 @@ Both counted one subsequent local decision. The report retains both raw
 channels. All seven older campaign profiles reproduced their counters
 and timings. No original campaign has run under V5 in this validation.
 Neither earlier V3 nor V4 stops can be attributed retroactively.
+Run this historical command on `5d7a7a94d`, before the trace format change.
 
 ```sh
 python3 -B tools/replay-owner-selector.py \
@@ -220,7 +297,7 @@ applications, refusals, failures and mismatches. Byte 148 starts the batched
 lookup count, offer request count and originating slice request. At byte
 160 the 256 pairs of four-byte entries encode a 16-bit next slot (including
 256 for finish), action and preparation flag. V1 captures remain readable
-by the profiler. New launches use V5. The profiler still accepts V2 through V4.
+by the profiler. New launches use V6. The profiler still accepts V2 through V5.
 
 ## V1 headless validation on 2026-12-12
 

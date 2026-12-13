@@ -1,13 +1,23 @@
 #pragma once
-#include "../../protocols/include/mnm/owner_selector_v5.h"
+#include "../../protocols/include/mnm/owner_selector_v6.h"
 #include "summon_worker_guest.h"
 
 #define MNM_SELECTOR_GUEST 1
 #define MNM_SELECTOR_NATIVE_TRANSITIONS 1
-static MnmOwnerSelectorV5* selector_wire;
+static MnmOwnerSelectorV6* selector_wire;
 static HANDLE selector_wake;
 static u32 selector_deadline, selector_thread, selector_mode, selector_stopped;
 static u32 selector_sequence, selector_batch, selector_count, selector_slot;
+
+static MnmSweepState selector_mirror;
+
+static int selector_owns_sweep(void) {
+    if (!selector_wire || selector_mode != SELECTOR_SWEEP)
+        return 0;
+    const u32 thread = GetCurrentThreadId();
+    __sync_bool_compare_and_swap(&selector_thread, 0, thread);
+    return __atomic_load_n(&selector_thread, __ATOMIC_RELAXED) == thread;
+}
 
 static void selector_close(void) {
     if (selector_wire)
@@ -22,13 +32,13 @@ static void selector_close(void) {
 static void selector_open(void) {
     u32 frequency;
     selector_wire = summon_worker_open_timed("MNM_OWNER_SELECTOR_CHANNEL", MNM_SELECTOR_MAGIC,
-        5, MNM_SELECTOR_V5_BYTES, &selector_wake, &selector_deadline, &frequency);
+        6, MNM_SELECTOR_V6_BYTES, &selector_wake, &selector_deadline, &frequency);
     if (!selector_wire)
         return;
     selector_wire->frequency = frequency;
     selector_wire->deadline = selector_deadline;
     selector_mode = selector_wire->mode;
-    if (selector_mode < SELECTOR_SHADOW || selector_mode > SELECTOR_RANKING)
+    if (selector_mode < SELECTOR_SHADOW || selector_mode > SELECTOR_SWEEP)
         selector_close();
 }
 
@@ -41,8 +51,8 @@ static int selector_equal(const void* a, const void* b, u32 size) {
     return 1;
 }
 
-static int selector_valid(const MnmOwnerSelectorV5* wire, u32 sequence) {
-    return wire->magic == MNM_SELECTOR_MAGIC && wire->version == 5 &&
+static int selector_valid(const MnmOwnerSelectorV6* wire, u32 sequence) {
+    return wire->magic == MNM_SELECTOR_MAGIC && wire->version == 6 &&
            wire->bytes == sizeof(*wire) && wire->mode == selector_mode &&
            wire->ready == 1 && wire->request == sequence && wire->reply == sequence;
 }
@@ -73,15 +83,28 @@ static int selector_safe_transition(const MnmSelectorInput* in, const MnmSelecto
 
 static u32 selector_request(const MnmSelectorInput* input, MnmSelectorResult* reply,
                             MnmSelectorStop* detail) {
-    MnmOwnerSelectorV5* wire = selector_wire;
+    MnmOwnerSelectorV6* wire = selector_wire;
     u32 clock[2];
     if (selector_sequence >= MNM_SELECTOR_LIMIT)
         return SELECTOR_LIMIT_REACHED;
     if (!QueryPerformanceCounter(clock))
         return SELECTOR_START_CLOCK;
+    MnmSelectorInput request = *input;
+    if (selector_mode == SELECTOR_SWEEP) {
+        /* Ranking consumes the planner's incumbent, never an offer-supplied
+         * incumbent. The mirror is checked independently on both sides. */
+        if (input->event == SELECTOR_OFFER || input->event == SELECTOR_RESOLVE) {
+            if (input->best != selector_mirror.best || input->ties != selector_mirror.ties ||
+                input->weight != selector_mirror.weight)
+                return SELECTOR_RANK_CONTEXT;
+            request.best = request.ties = request.weight = 0;
+        }
+    }
     const u32 next = ++selector_sequence;
     detail->phase = SELECTOR_SENT;
-    copy(&wire->input, input, sizeof(*input));
+    copy(&wire->input, &request, sizeof(request));
+    if (selector_mode == SELECTOR_SWEEP)
+        copy(&wire->mirror, &selector_mirror, sizeof(selector_mirror));
     wire->result.action = 0;
     wire->weighted = 0;
     if (input->event == SELECTOR_OFFER)
@@ -124,8 +147,37 @@ static u32 selector_request(const MnmSelectorInput* input, MnmSelectorResult* re
     }
     if (!selector_valid(wire, next))
         return SELECTOR_REPLY_HEADER;
-    if (!selector_equal(input, &wire->input, sizeof(*input)))
+    if (!selector_equal(&request, &wire->input, sizeof(request)))
         return SELECTOR_CHANGED_INPUT;
+    if (selector_mode == SELECTOR_SWEEP) {
+        if (!selector_equal(&wire->mirror, &selector_mirror, sizeof(selector_mirror)))
+            return SELECTOR_CHANGED_INPUT;
+        MnmSweepState expected = selector_mirror;
+        const u32 status = wire->disposition;
+        if (input->event == SELECTOR_BEGIN) {
+            if (input->reset ? status != SWEEP_STARTED :
+                (status != SWEEP_RESUMED && status != SWEEP_IMPORTED))
+                return SELECTOR_BATCH_CONTEXT;
+            if (input->reset)
+                expected.weight = 0;
+        } else if (status == SWEEP_LOCAL) {
+            if (input->event != SELECTOR_OFFER || wire->result.action)
+                return SELECTOR_RANK_CONTEXT;
+        } else if (status != SWEEP_CONTINUED || !wire->result.action) {
+            return SELECTOR_BATCH_CONTEXT;
+        }
+        if (wire->result.action == SELECTOR_RANK) {
+            expected.best = wire->result.best;
+            expected.ties = wire->result.ties;
+            expected.weight = wire->result.weight;
+            if (wire->result.save) {
+                expected.winner = input->slot;
+                expected.saved = 1;
+            }
+        }
+        if (!selector_equal(&wire->checkpoint, &expected, sizeof(expected)))
+            return SELECTOR_BATCH_CONTEXT;
+    }
     copy(reply, &wire->result, sizeof(*reply));
     return SELECTOR_OK;
 }
@@ -155,7 +207,7 @@ static int selector_safe_rank(const MnmSelectorInput* in, const MnmSelectorResul
  * skip local computation. Never repeat a callback or draw. */
 static int selector_step(const MnmSelectorInput* input, MnmSelectorResult* decision,
                          SelectorRankContext* rank) {
-    MnmOwnerSelectorV5* wire = selector_wire;
+    MnmOwnerSelectorV6* wire = selector_wire;
     if (!wire)
         return 0;
     int applied = 0;
@@ -177,6 +229,9 @@ static int selector_step(const MnmSelectorInput* input, MnmSelectorResult* decis
         goto failed;
     if (input->event == SELECTOR_BEGIN)
         selector_batch = 0;
+    /* Empty intermediate slots use the published program. Return the
+     * terminal exhaustion to the owner so it can persist yield or finish. */
+    int cached = 0;
     if (input->event == SELECTOR_EXHAUSTED && selector_batch) {
         reason = SELECTOR_BATCH_CONTEXT;
         if (wire->batch_request != selector_batch || input->count != selector_count ||
@@ -185,12 +240,16 @@ static int selector_step(const MnmSelectorInput* input, MnmSelectorResult* decis
             goto failed;
         const u32 positive = input->budget != 0 && input->budget <= 0x7fffffffu;
         const MnmSelectorTransition next = wire->exhausted[input->slot][positive];
-        reply.action = next.action;
-        reply.slot = next.slot;
-        reply.prepare = next.prepare;
-        detail.phase = SELECTOR_FROM_BATCH;
-        ++wire->batched;
-    } else {
+        if (selector_mode != SELECTOR_SWEEP || next.action == SELECTOR_VISIT) {
+            reply.action = next.action;
+            reply.slot = next.slot;
+            reply.prepare = next.prepare;
+            detail.phase = SELECTOR_FROM_BATCH;
+            ++wire->batched;
+            cached = 1;
+        }
+    }
+    if (!cached) {
         reason = selector_request(input, &reply, &detail);
         if (reason)
             goto failed;
@@ -201,7 +260,7 @@ static int selector_step(const MnmSelectorInput* input, MnmSelectorResult* decis
     }
     if (rank) {
         reason = SELECTOR_RANK_CONTEXT;
-        if (selector_mode != SELECTOR_RANKING || input->event != SELECTOR_OFFER ||
+        if (selector_mode < SELECTOR_RANKING || input->event != SELECTOR_OFFER ||
             input->slot >= input->count || input->count > MNM_SELECTOR_SLOTS)
             goto failed;
         if (reply.action == SELECTOR_NEED_DRAW) {
@@ -255,6 +314,20 @@ static int selector_step(const MnmSelectorInput* input, MnmSelectorResult* decis
             }
             selector_slot = reply.slot;
         }
+    }
+    if (selector_mode == SELECTOR_SWEEP) {
+        if (input->event == SELECTOR_BEGIN) {
+            if (wire->disposition == SWEEP_STARTED)
+                ++wire->started;
+            else if (wire->disposition == SWEEP_RESUMED)
+                ++wire->resumed;
+            else
+                ++wire->imported;
+        }
+        if (reply.action == SELECTOR_YIELD)
+            ++wire->yielded;
+        if (reply.action == SELECTOR_FINISH)
+            ++wire->finished;
     }
     if (selector_mode != SELECTOR_SHADOW) {
         copy(decision, &reply, sizeof(reply));

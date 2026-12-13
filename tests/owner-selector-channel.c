@@ -115,12 +115,70 @@ int main(int argc, char** argv) {
     const int fd = open(argv[1], O_RDWR);
     wake_fd = open(argv[2], O_WRONLY);
     assert(fd >= 0 && wake_fd >= 0);
-    selector_wire = mmap(0, MNM_SELECTOR_V5_BYTES, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    selector_wire = mmap(0, MNM_SELECTOR_V6_BYTES, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
     assert(selector_wire != MAP_FAILED);
     selector_mode = selector_wire->mode;
     selector_wake = &wake_fd;
     selector_wire->frequency = 1000000;
     selector_wire->deadline = selector_deadline = 500000;
+    if (argc == 4 && selector_mode == SELECTOR_SWEEP && strcmp(argv[3], "--stream")) {
+        MnmSelectorInput in = {.event = SELECTOR_BEGIN, .count = 2, .reset = 1, .budget = 2};
+        selector_mirror = (MnmSweepState){2, 0xc0000000u, 0, 0, 256, 0};
+        assert(task_transition_step(&in).prepare);
+        if (!strcmp(argv[3], "--wrong-owner")) {
+            selector_mirror.owner = 4;
+            in.event = SELECTOR_EXHAUSTED;
+            in.reset = in.budget = 0;
+            assert(task_transition_step(&in).action == SELECTOR_YIELD);
+            assert(selector_stopped && selector_wire->stop.reason == SELECTOR_BATCH_CONTEXT);
+            return 0;
+        }
+        const int fail = !strcmp(argv[3], "--sweep-draw");
+        fail_after_draw = fail;
+        float score = 2;
+        int weighted = 0;
+        MnmSelectorInput offer = {.event = SELECTOR_OFFER, .count = 2, .score = 0x40000000,
+                                  .best = selector_mirror.best, .save = 1};
+        const MnmSelectorResult rank = task_rank_step(offer, &score, 0, &weighted);
+        assert(rank.save && rank.best == offer.score && draws == 1 && !weighted);
+        if (fail) {
+            assert(selector_stopped && selector_wire->stop.drawn && !selector_wire->ranked);
+            return 0;
+        }
+        assert(!strcmp(argv[3], "--owners") && !selector_stopped);
+        selector_mirror = (MnmSweepState){2, rank.best, rank.ties, rank.weight, 0, 1};
+        in.event = SELECTOR_EXHAUSTED;
+        in.reset = 0;
+        assert(task_transition_step(&in).slot == 1);
+        assert(selector_wire->batched == 1);
+        in.slot = 1;
+        in.budget = 0;
+        assert(task_transition_step(&in).action == SELECTOR_YIELD);
+        assert(selector_wire->checkpoint.saved && selector_wire->checkpoint.winner == 0);
+        selector_mirror.saved = 0;
+        MnmSweepState owner2 = selector_mirror;
+        selector_mirror = (MnmSweepState){5, 0, 0, 0, 256, 0};
+        in = (MnmSelectorInput){.event = SELECTOR_BEGIN, .count = 2, .root = 1, .reset = 1, .budget = 1};
+        assert(task_transition_step(&in).action == SELECTOR_YIELD);
+        selector_mirror = owner2;
+        in.slot = 1;
+        in.reset = 0;
+        const MnmSelectorResult resume = task_transition_step(&in);
+        assert(resume.action == SELECTOR_VISIT && !resume.prepare && resume.slot == 1);
+        assert(selector_wire->resumed == 1 && selector_wire->checkpoint.winner == 0);
+        in.event = SELECTOR_EXHAUSTED;
+        assert(task_transition_step(&in).action == SELECTOR_FINISH);
+        selector_mirror = (MnmSweepState){5, 0x3f000000, 0, 0, 256, 0};
+        in.event = SELECTOR_BEGIN;
+        in.slot = 0;
+        assert(task_transition_step(&in).action == SELECTOR_VISIT);
+        assert(selector_wire->imported == 1 && selector_wire->checkpoint.best == 0x3f000000);
+        in.event = SELECTOR_EXHAUSTED;
+        in.budget = 0;
+        assert(task_transition_step(&in).action == SELECTOR_YIELD);
+        assert(!selector_stopped && error == 19);
+        return 0;
+    }
     if (argc == 4 && (!strcmp(argv[3], "--delay-poll") || !strcmp(argv[3], "--delay-worker"))) {
         MnmSelectorInput in = {.event = SELECTOR_BEGIN, .count = 54, .slot = 3, .budget = 1};
         selector_wire->deadline = selector_deadline = 8000;
@@ -340,7 +398,15 @@ int main(int argc, char** argv) {
             MnmSelectorResult decision = reference;
             const u32 before = selector_wire->request;
             const u32 previous = draws;
-            if (step.event == SELECTOR_OFFER && selector_mode == SELECTOR_RANKING) {
+            const int sweep = selector_mode == SELECTOR_SWEEP;
+            if (sweep && step.event == SELECTOR_BEGIN) {
+                /* The trace packs the pre-reset World snapshot into unused
+                 * BEGIN fields. Offer results rebuild the guest's mirror. */
+                selector_mirror = (MnmSweepState){step.bias, step.best, step.ties,
+                                                  step.weight, step.score, 0};
+                step.score = step.bias = step.best = step.ties = step.weight = 0;
+            }
+            if (step.event == SELECTOR_OFFER && selector_mode >= SELECTOR_RANKING) {
                 draw_word = step.draw;
                 step.draw = 0;
                 SelectorRankContext rank = {task_draw, 0, 0, 0};
@@ -361,7 +427,19 @@ int main(int argc, char** argv) {
                 task_checked_step(&step, &decision);
             else
                 decision = task_transition_step(&step);
-            assert(selector_wire->request == before + (step.event != SELECTOR_EXHAUSTED) + (draws - previous));
+            if (sweep && step.reset)
+                selector_mirror.weight = 0;
+            if (sweep && step.event == SELECTOR_OFFER) {
+                selector_mirror.best = decision.best;
+                selector_mirror.ties = decision.ties;
+                selector_mirror.weight = decision.weight;
+                if (decision.save) {
+                    selector_mirror.winner = step.slot;
+                    selector_mirror.saved = 1;
+                }
+            }
+            const int sent = step.event != SELECTOR_EXHAUSTED || (sweep && reference.action != SELECTOR_VISIT);
+            assert(selector_wire->request == before + sent + (draws - previous));
             assert(!selector_stopped && error == 19 && !memcmp(&decision, &reference, sizeof decision));
         }
         assert(feof(stdin));

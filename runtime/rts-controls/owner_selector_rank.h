@@ -7,7 +7,7 @@ static MnmSelectorResult task_rank_step(MnmSelectorInput input, float* score, fl
     int native = 0, drawn = 0;
     u32 word = 0;
 #ifdef MNM_SELECTOR_NATIVE_TRANSITIONS
-    native = selector_wire && selector_mode == SELECTOR_RANKING;
+    native = selector_wire && selector_mode >= SELECTOR_RANKING;
     if (native) {
         SelectorRankContext rank = {task_draw, 0, 0, 0};
         MnmSelectorResult result;

@@ -137,6 +137,24 @@ class ProfileTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 profile['diagnostics'](channel)
 
+    def test_v6_sweep_counts(self):
+        data = struct.pack('<8s5I', b'MNMATS01', 1, 0, 0, 0, 1)
+        wire = bytearray(3432)
+        struct.pack_into('<7I', wire, 0, 0x31534f4d, 6, len(wire), 1, 1, 1, 5)
+        struct.pack_into('<I', wire, 132, 1)
+        struct.pack_into('<2I', wire, 2220, 1000000, 8000)
+        struct.pack_into('<4I', wire, 2228, 1, 20, 20, 0)
+        struct.pack_into('<2IQ6I3Q', wire, 2336, 1, 1, 50, 1, 20, 0, 20, 24, 1, 52000, 57000, 58000)
+        struct.pack_into('<5I', wire, 3412, 1, 0, 0, 0, 1)
+        result = profile['selector'](data, wire, 5)
+        self.assertEqual(result['diagnostics']['sweeps']['finished'], 1)
+        self.assertEqual(result['native_transitions'], 1)
+        for offset in (3412, 3416, 3420, 3424, 3428):
+            changed = wire.copy()
+            struct.pack_into('<I', changed, offset, 2)
+            with self.assertRaises(ValueError):
+                profile['selector'](data, changed, 5)
+
     def test_v4_first_stop(self):
         data = struct.pack('<8s5I', b'MNMATS01', 4, 1, 2, 1, 3)
         wire = bytearray(2336)

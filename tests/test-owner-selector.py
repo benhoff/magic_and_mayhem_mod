@@ -78,6 +78,7 @@ class Selector(unittest.TestCase):
                            ('transitions', []), ('transitions', ['--batch']),
                            ('transitions', ['--timeout']), ('transitions', ['--stale']),
                            ('transitions', ['--invalid']), ('transitions', ['--refusal']),
+                           ('sweep', ['--owners']), ('sweep', ['--wrong-owner']), ('sweep', ['--sweep-draw']),
                            ('ranking', ['--authority']), ('ranking', ['--weighted']),
                            ('ranking', ['--pending']), ('ranking', ['--after-draw']),
                            ('ranking', ['--reuse']), ('ranking', ['--bad-rank']), ('ranking', ['--refusal'])):
@@ -96,7 +97,12 @@ class Selector(unittest.TestCase):
                                    check=True, timeout=5)
                 if args != ['--pending']:  # raw requests outside the step protocol
                     info = diagnostics((root/launch.FILE).read_bytes())
-                    if args in (['--reuse'], ['--after-draw']):
+                    if args == ['--owners']:
+                        self.assertEqual(info['sweeps'], dict(started=2, resumed=1, imported=1,
+                                                             yielded=3, finished=1))
+                    elif args == ['--wrong-owner']:
+                        self.assertEqual(info['stop']['reason'], 'batch_context')
+                    elif args in (['--reuse'], ['--after-draw'], ['--sweep-draw']):
                         self.assertTrue(info['stop']['draw_already_taken'])
                         self.assertEqual(info['stop']['event'], 'resolve')
                         self.assertEqual(info['stop']['reason'], 'wake_write')

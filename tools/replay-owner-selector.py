@@ -95,7 +95,8 @@ def main():
                  'runtime/rts-controls/owner_selector_rank.h', 'runtime/rts-controls/owner_selector_step.h',
                  'runtime/rts-controls/owner_task_selection.h', 'runtime/rts-controls/owner_task_hook.h',
                  'tools/test-owner-selector.py', 'tools/test-enemy-task-selection.py',
-                 'protocols/include/mnm/owner_selector_v1.h', 'tools/original_x86.py'):
+                 'protocols/include/mnm/owner_selector_v1.h', 'protocols/include/mnm/owner_selector_v6.h',
+                 'tools/original_x86.py'):
         if comparison['sources'][name] != sources[name]:
             raise ValueError('Changed trace producer ' + name)
     payload = bytearray()
@@ -134,7 +135,10 @@ def main():
                          if r[0] == 3 and all(r[i] & 0x7f800000 != 0x7f800000 for i in (6, 8)))
     if not expected_draws:
         raise ValueError('Missing strategic draw coverage')
-    for mode in ('shadow', '1', 'transitions', 'ranking'):
+    terminal = sum(row[0] == 2 and row[15] != 1 for row in struct.iter_unpack('<25I', payload))
+    starts = sum(row[0] == 1 and row[3] == 1 for row in struct.iter_unpack('<25I', payload))
+    yields = sum(comparison[n]['host']['yielded'] for n in ('direct', 'grouped'))
+    for mode in ('shadow', '1', 'transitions', 'ranking', 'sweep'):
         with TemporaryDirectory(dir=ROOT/'working') as temp:
             root = Path(temp)
             env = {launch.MODE: mode, 'MNM_ENEMY_TASK_SELECTION': '1', 'MNM_ENEMY_TASK_SELECTION_ACTIVE': '1'}
@@ -160,16 +164,23 @@ def main():
                     or history.get('clock_conflict')):
                 raise ValueError('Missing or inconsistent worker timing history')
             samples = tuple(t['samples'] for t in observation['timing'].values())
-            if observation['stop'] or samples != (events.count(1), 0, offers, expected_draws if mode == 'ranking' else 0):
+            closes = terminal if mode == 'sweep' else 0
+            ranks = mode in ('ranking', 'sweep')
+            if observation['stop'] or samples != (events.count(1), closes, offers, expected_draws if ranks else 0):
                 raise ValueError('Unexpected selector diagnostic counts')
+            if mode == 'sweep':
+                expected_sweeps = dict(started=starts, resumed=events.count(1)-starts, imported=0,
+                                       yielded=yields, finished=events.count(1)-yields)
+                if observation['sweeps'] != expected_sweeps:
+                    raise ValueError('Lost native owner continuation')
             requests, replies = struct.unpack_from('<2I', wire, 16)
             counters = struct.unpack_from('<5I', wire, 128)
             batched, offered = struct.unpack_from('<2I', wire, 148)
             draws, ranked = struct.unpack_from('<2I', wire, 2212)
             expected_ranked = sum(comparison[n]['host']['ranked'] for n in ('direct', 'grouped'))
             if (requests != replies or requests + batched != result['steps'] + draws
-                    or (batched, offered) != (exhausted, offers)
-                    or (draws, ranked) != ((expected_draws, expected_ranked) if mode == 'ranking' else (0, 0))):
+                    or (batched, offered) != (exhausted - closes, offers)
+                    or (draws, ranked) != ((expected_draws, expected_ranked) if ranks else (0, 0))):
                 raise ValueError('Wrong transition, ranking or draw count')
             expected = (accepted, 0) if mode == 'shadow' else (0, accepted)
             if counters != (*expected, result['steps']-accepted, 0, 0):
@@ -185,7 +196,7 @@ def main():
     if not retained:
         write_report(ROOT, result['inputs'], gzip.compress(payload, mtime=0))
     write_report(ROOT, report, (json.dumps(result, indent=2) + '\n').encode())
-    for mode in ('shadow', 'apply', 'transitions', 'ranking'):
+    for mode in ('shadow', 'apply', 'transitions', 'ranking', 'sweep'):
         print(mode, {k: v for k, v in result[mode].items() if k != 'diagnostics'})
 
 
