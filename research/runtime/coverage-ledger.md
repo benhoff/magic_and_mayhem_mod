@@ -42108,3 +42108,16 @@ passed both streaming ring versions, the render worker and the native
 snapshot, draw, redraw and resync controls. All declared sources for the
 prior live read-ahead observation matched. The combined build adds no
 new live tick, dialogue or highlight result.
+
+
+
+## Guarded cell traversal and original readers, 2026-12-13
+
+[SM03](scene-state-visit.md) adds `NR.scene-state-visit` in an isolated
+i386 fixture. Withholding ten body rows matched all 116 SM02 service
+boundaries and 32 subsequent reader checks. Omitting visits changed six
+effect-list results, six sight observer results and six particle velocities.
+The visibility timer alone missed the observer difference. Original services
+are retained. General cell admission, natural reader timing and an advancing
+World without drawing remain open. No live dispatch, formal inventory mapping
+or historical validation status changed.

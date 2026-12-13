@@ -220181,6 +220181,44 @@
         "tools/original-manifest.sh",
         "tools/run-native-game.py"
       ]
+    },
+    {
+      "id": "NR.scene-state-visit",
+      "title": "Guarded cell traversal without body publication and isolated reader continuations",
+      "kind": "native_policy",
+      "confidence": "provisional",
+      "original": [],
+      "scope": "Isolated No-CD 40209ca7 cell at origin on SM02 fixture inputs. Preserve occupancy and submission attempts, call original effect, sight and RNG services, rotate history natively and withhold publication. Compare original 488330, 52b540 and 545e90 continuations after each of two visits. No live dispatch.",
+      "documents": [
+        "research/runtime/scene-state-visit.md",
+        "research/runtime/scene-state-entry-negative-20261213.json"
+      ],
+      "implementation": [
+        "reconstruction/rendering/scene_state_visit.h"
+      ],
+      "tests": [
+        "tests/scene-state-readers.c",
+        "tools/test-scene-state.py"
+      ],
+      "validation_dependencies": [
+        "tests/scene-phase-probe.c",
+        "tests/scene-phase-cases.h",
+        "tests/rts-controls-freestanding32.h",
+        "reconstruction/rendering/creature_drawing.h"
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      },
+      "evidence": [
+        "SM03.scene-state-readers-20261213"
+      ],
+      "remaining_gaps": [
+        "No complete World, consumer callbacks, real scenario frequency, general layers, picking or live bypass. Time and order of natural readers unknown. No new address mapping or formal comparison status while the historical inventory is unavailable."
+      ]
     }
   ],
   "builds": [
@@ -220194,8 +220232,8 @@
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-d57655971d7bf278bc47ae3de3fea3906d6e5929fedbb269b1535b1ce2fc8cf5.json",
-    "sha256": "d57655971d7bf278bc47ae3de3fea3906d6e5929fedbb269b1535b1ce2fc8cf5"
+    "path": "research/runtime/coverage/source-index-fef37b42d48c50764e36c76af6bcda6e9231a9444e167a990e74e887308f53ef.json",
+    "sha256": "fef37b42d48c50764e36c76af6bcda6e9231a9444e167a990e74e887308f53ef"
   },
   "dispatch_tables": [
     {
@@ -525540,6 +525578,55 @@
       "scope": "In the opt-in 800\u00d7600 Forest pilot, copy up to one additional v2/v3 ring fragment per importing poll within its byte budget. Bound all undecoded read-ahead to 1 MiB, preserve decoder order and drain before END. Observe the recorded combat checkpoint on the private M1 display.",
       "sha256": "8b5ca2c02e78c4a15ff2c6ace981a005d461d84c752d9adda16fe3405bc96f4b",
       "sources_pointer": "/sources"
+    },
+    {
+      "id": "SM03.scene-state-readers-20261213",
+      "kind": "isolated_original",
+      "scope": "Isolated No-CD 40209ca7 cell at origin on SM02 fixture inputs. Preserve occupancy and submission attempts, call original effect, sight and RNG services, rotate history natively and withhold publication. Compare original 488330, 52b540 and 545e90 continuations after each of two visits. No live dispatch.",
+      "build": "nocd-40209ca7",
+      "record": "research/runtime/scene-state-readers-20261213.json",
+      "sha256": "e8274d1263ce9f15a5f3bddb9d9763d52b3e98b594f33dc095904109c4a1fab8",
+      "original_hash_pointer": "/original_sha256",
+      "claims_pointer": "/claims",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/visits",
+          "equals": 32
+        },
+        {
+          "pointer": "/comparison/service_boundaries",
+          "equals": 116
+        },
+        {
+          "pointer": "/comparison/rows_withheld",
+          "equals": 10
+        },
+        {
+          "pointer": "/comparison/reader_matches",
+          "equals": 32
+        },
+        {
+          "pointer": "/comparison/changed_when_omitted/effect",
+          "equals": 6
+        },
+        {
+          "pointer": "/comparison/changed_when_omitted/visibility",
+          "equals": 6
+        },
+        {
+          "pointer": "/comparison/changed_when_omitted/particle",
+          "equals": 6
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -561143,7 +561230,7 @@
   "schema": 1,
   "scope": "Initial movement checklist; deliberately incomplete whole-game inventory. Original comparisons are historical scoped evidence; freshness is audited independently.",
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-08b286d8ebfe568f889b57ab9990e7e9b7d9531c2655efc84936ade5be1dee62.json",
-    "sha256": "08b286d8ebfe568f889b57ab9990e7e9b7d9531c2655efc84936ade5be1dee62"
+    "path": "research/runtime/coverage/evidence-dependencies-4d3e195b8d50d939a27e22ccd45dea3acfe73f5672fcb297d1305f795d4b55a4.json",
+    "sha256": "4d3e195b8d50d939a27e22ccd45dea3acfe73f5672fcb297d1305f795d4b55a4"
   }
 }
