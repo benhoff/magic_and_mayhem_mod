@@ -390,6 +390,10 @@ def extra_pending_paths(root):
 
 
 class Resolver:
+    # Avoid scanning metadata for one-off reads and bound each worker's index.
+    ROUTE_LIMIT = 100_000
+    ROUTE_AFTER = 8
+
     def __init__(self, root):
         self.root, self.stores = Path(root), []
         self.spec = config(root)
@@ -400,13 +404,40 @@ class Resolver:
         for pending in (self.root/'working/coverage/evidence-pending.sqlite3', pending_path(self.root)):
             if pending.is_file() and not any(s.path.resolve() == pending.resolve() for s in self.stores):
                 self.stores.append(Store(pending, readonly=True))
+        self._pending_count = self._indexed = len(self.stores)
+        self._routes = {}
+        self._lookups = 0
 
     def close(self):
+        self._routes.clear()
         for store in self.stores:
             store.close()
 
+    def _index_open_stores(self):
+        # Only legacy read-only stores and archives already reached through
+        # normal lookup participate. Preserve the first matching store. Never
+        # cache absence, payloads or verification results.
+        while self._indexed < len(self.stores) and len(self._routes) < self.ROUTE_LIMIT:
+            store = self.stores[self._indexed]
+            for key in store.db.execute('SELECT sha256, size FROM objects'):
+                self._routes.setdefault(key, store)
+                if len(self._routes) == self.ROUTE_LIMIT:
+                    break
+            self._indexed += 1
+
     def find(self, sha, size):
-        for store in self.stores:
+        for store in self.stores[:self._pending_count]:
+            if store.has(sha, size):
+                return store
+        self._lookups += 1
+        if self._lookups >= self.ROUTE_AFTER and len(self.stores) > self._pending_count + 1:
+            self._index_open_stores()
+            route = self._routes.get((sha, size))
+            if route is not None and route.has(sha, size):
+                return route
+        # New objects, changed metadata and index overflow retain the complete
+        # ordered search, including archive availability and corruption checks.
+        for store in self.stores[self._pending_count:]:
             if store.has(sha, size):
                 return store
         opened = None

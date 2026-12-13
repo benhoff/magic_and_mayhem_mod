@@ -41719,3 +41719,18 @@ arrival and tick 120. The pointer-checked viewer Saves match the same
 states. Headless replay matches the arrival and tick-120 Saves. The
 check covers the fixed native fixture and leaves original-game
 queue-marker and command-replacement behavior open.
+
+## Evidence lookup and lightweight task checkouts, 2026-12-12
+
+`TOOL.sqlite-evidence-storage` indexes SHA-256 and size within one resolver
+after repeated reads. Pending stores have priority. A failed lookup still
+searches the configured stores. The existing copy path verifies each payload.
+Synthetic controls cover duplicate keys, corruption, index overflow, late
+appends and pending-store priority.
+
+`TOOL.proportionate-merges` adds optional sparse task creation. The starting
+commit's register and dependency index identify inputs to retain. Git fixtures
+exercise nested results, literal paths, raw binaries, unchanged tree identity,
+space refusal and expansion. Later replay inputs or base changes can require
+expansion. These tooling checks leave historical engine and throughput
+evidence at its original source hashes and grant no status promotion.

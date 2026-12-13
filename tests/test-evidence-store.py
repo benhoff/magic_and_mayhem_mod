@@ -10,6 +10,7 @@ import sys
 import tarfile
 import tempfile
 import unittest
+import zlib
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -105,6 +106,53 @@ class EvidenceTests(unittest.TestCase):
                     reader.resolver.find('0' * 64, 1)
                 has.assert_called_once_with('0' * 64, 1)
             self.assertEqual(len(reader.resolver.stores), 1)
+
+    def test_indexed_lookup_preserves_order_and_checks_every_copy(self):
+        from coverage_evidence import Resolver
+        paths = [self.root/f'legacy-{i}.sqlite3' for i in range(4)]
+        for i, path in enumerate(paths):
+            store = Store(path)
+            self.addCleanup(store.close)
+            with store.db:
+                data = bytes([i])
+                key = store.put(io.BytesIO(data), 1)
+                duplicate = store.put(io.BytesIO(b'shared'), 6)
+        with patch.dict(os.environ, MM_EVIDENCE_EXTRA_DB=json.dumps(list(map(str, paths)))), \
+                Reader(self.root) as reader:
+            resolver = reader.resolver
+            for _ in range(Resolver.ROUTE_AFTER):
+                self.assertEqual(resolver.find(key, 1).path, paths[-1])
+            self.assertEqual(resolver.find(duplicate, 6).path, paths[0])
+            with patch.object(resolver.stores[1], 'has', side_effect=AssertionError('linear scan')):
+                out = io.BytesIO()
+                resolver.copy(key, 1, out)
+                self.assertEqual(out.getvalue(), data)
+            with self.assertRaises(UnavailableEvidence):
+                resolver.find(key, 2)
+            with store.db:
+                store.db.execute('DROP TRIGGER chunks_no_update')
+                store.db.execute('UPDATE chunks SET payload=? WHERE sha256=?', (zlib.compress(b'x'), key))
+            with self.assertRaisesRegex(ValueError, 'hash mismatch'):
+                resolver.copy(key, 1, io.BytesIO())
+            self.assertEqual(self.put(data), key)
+            self.assertEqual(resolver.find(key, 1).path, self.store.path)
+
+    def test_index_overflow_and_late_append_keep_ordered_fallback(self):
+        from coverage_evidence import Resolver
+        paths = [self.root/f'legacy-{i}.sqlite3' for i in range(2)]
+        for path in paths:
+            store = Store(path)
+            self.addCleanup(store.close)
+            with store.db:
+                key = store.put(io.BytesIO(path.name.encode()), len(path.name))
+        with patch.dict(os.environ, MM_EVIDENCE_EXTRA_DB=json.dumps(list(map(str, paths)))), \
+                patch.object(Resolver, 'ROUTE_LIMIT', 1), Reader(self.root) as reader:
+            for _ in range(Resolver.ROUTE_AFTER + 1):
+                self.assertEqual(reader.resolver.find(key, len(path.name)).path, path)
+            self.assertEqual(len(reader.resolver._routes), 1)
+            with store.db:
+                appended = store.put(io.BytesIO(b'new'), 3)
+            self.assertEqual(reader.resolver.find(appended, 3).path, path)
 
     def test_shared_pending_path_refuses_original_and_relative_paths(self):
         from coverage_evidence import pending_path
