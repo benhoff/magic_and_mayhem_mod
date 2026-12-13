@@ -42540,3 +42540,20 @@ and a pool without eligible expiry effects bound the result. Other map
 writers, natural scenario reachability, scene consumption and live cutover
 remain open. Historical archive verification failed during applicability
 planning. No inventory or replacement promotion.
+
+### V4 native planner ranking in two campaigns — 2026-12-13
+
+The [controlled trials](owner-selector-native.md#sustained-v4-campaigns-on-2026-12-13)
+on `da0db751a` ran local, shadow and ranking for 90 seconds each on
+[navigation](owner-selector-sustain-navigation90-20261213.json) and
+[Temple](owner-selector-sustain-temple90-20261213.json). All six quit
+normally. Shadow matched 254,669 decisions and ranking applied 253,642
+without fallback. The paired median time to pacer increased by 0.834 ms
+over 1,855 matched navigation ticks and 1.456 ms over 1,861 Temple ticks.
+The linked tables include p95, pacer and scheduler results.
+
+[Excluded runs](owner-selector-sustain-interruption-20261213.json) include
+a storage interruption and an unstable display series with a shadow
+slice-start deadline at 8.4841 ms. The reply was visible at the stop.
+Worker versus guest delay remains unknown. No live promotion, speedup,
+full audit or default change. Ranking skips the local comparison.

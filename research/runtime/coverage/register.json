@@ -219809,7 +219809,9 @@
         "AI.host-owner-selector-transition-campaign-20261212",
         "AI.host-owner-selector-rank-stream-20261213",
         "AI.host-owner-selector-rank-campaign-20261213",
-        "AI.host-owner-selector-diagnostics-20261213"
+        "AI.host-owner-selector-diagnostics-20261213",
+        "AI.host-owner-selector-sustain-navigation90-20261213",
+        "AI.host-owner-selector-sustain-temple90-20261213"
       ],
       "id": "AI.host-owner-selector",
       "implementation": [
@@ -219837,7 +219839,7 @@
       "original": [],
       "remaining_gaps": [
         "PE32 retains all engine effects. Ranking and transitions in ranking mode have structural validation only. Valid but incorrect choices or draw requests require independent comparison to detect. No proof of installer delivery, full mission coverage or default activation. Nonfinite operands, timed budgets and unsupported callers remain outside the native domain.",
-        "V4 transport diagnostics are exercised with controlled faults and a real host worker in a headless peer. The V3 campaign failure has no stop snapshot. Its cause, V4 live timing and sustained reliability remain unresolved."
+        "Two 90-second V4 campaign comparisons ran through normal quit. A separate unstable display series recorded a shadow slice-start deadline with the reply already visible. Worker publication versus guest delay, longer-session reliability and the cause of the V3 failure remain unresolved. V3 had no stop snapshot."
       ],
       "scope": "Opt-in checked ARM64 steps for the No-CD AI.owner-task-selection count selector at 0x4284e0 through AI.live-grouped-enemy-task-selection sites 0x423aba, 0x424390 and 0x4246a7. Begin, prepare, yield, resume, finish and rank finite offers after previous-task filtering. Exact-one gate, binary64 bias comparison, binary32 storage, weighted and maximum ranking with a supplied draw. Keep callbacks, strategic RNG mutation, previous-task power, installation and execution in PE32. Shadow compares only. Apply consumes matching decisions. Refused steps retain PE32 results, timeout or disagreement disables the channel. V2 batches exhaustion transitions for both budget classes at slice start. In transitions mode the native worker decides entry and exhaustion without a PE32 reference. The guest enforces valid action, slot, preparation and debit shape, checks every ranking and computes a local transition only on fallback. Stale batches disable the channel. V3 ranking mode delegates finite offers to the C++ worker. It requests a single strategic draw only if needed. Only a complete rank may publish. The guest guards shape and preserves callback timing and the draw on fallback. Earlier modes still check rankings. V4 preserves the guest stop reason, attempted event and phase, sequence, observed reply, deadline and draw state, counts later local decisions and measures reply latency by event. A per-offer refusal keeps the channel open.",
       "status": {
@@ -528773,6 +528775,220 @@
           "equals": 0
         }
       ]
+    },
+    {
+      "id": "AI.host-owner-selector-sustain-navigation90-20261213",
+      "kind": "live_observation",
+      "scope": "90-second V4 observation from navigation with the production 8 ms deadline. Both channels ran without fallback. Load one retained campaign save on the Apple M1 resident No-CD route with full RTS controls. Compare selector-off (local PE32 adapter), shadow and native ranking using a common scorer and PE32 strategic draws. Observe aggregate selector counters, advancing World time to pacer, scheduler and pacer duration. No installer, command or original equivalence claim.",
+      "record": "research/runtime/owner-selector-sustain-navigation90-20261213.json",
+      "sha256": "817f28736669e54bd82753a6361ca59c3a4671ec53ee77315e4765839f9f6569",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/timing/matched",
+          "equals": 1855
+        },
+        {
+          "pointer": "/counters/shadow/matched",
+          "equals": 123652
+        },
+        {
+          "pointer": "/counters/shadow/failed",
+          "equals": 0
+        },
+        {
+          "pointer": "/counters/shadow/mismatched",
+          "equals": 0
+        },
+        {
+          "pointer": "/counters/shadow/refused",
+          "equals": 0
+        },
+        {
+          "pointer": "/counters/shadow/requests",
+          "equals": 6453
+        },
+        {
+          "pointer": "/counters/shadow/batched",
+          "equals": 117199
+        },
+        {
+          "pointer": "/counters/shadow/offers",
+          "equals": 2592
+        },
+        {
+          "pointer": "/counters/ranking/applied",
+          "equals": 121878
+        },
+        {
+          "pointer": "/counters/ranking/failed",
+          "equals": 0
+        },
+        {
+          "pointer": "/counters/ranking/mismatched",
+          "equals": 0
+        },
+        {
+          "pointer": "/counters/ranking/refused",
+          "equals": 0
+        },
+        {
+          "pointer": "/counters/ranking/requests",
+          "equals": 8722
+        },
+        {
+          "pointer": "/counters/ranking/batched",
+          "equals": 115508
+        },
+        {
+          "pointer": "/counters/ranking/offers",
+          "equals": 2557
+        },
+        {
+          "pointer": "/counters/shadow/diagnostics/deadline_ms",
+          "equals": 8.0
+        },
+        {
+          "pointer": "/counters/shadow/diagnostics/local_after_stop",
+          "equals": 0
+        },
+        {
+          "pointer": "/counters/ranking/diagnostics/deadline_ms",
+          "equals": 8.0
+        },
+        {
+          "pointer": "/counters/ranking/diagnostics/local_after_stop",
+          "equals": 0
+        },
+        {
+          "pointer": "/worker_uninterrupted",
+          "equals": true
+        },
+        {
+          "pointer": "/counters/ranking/native_transitions",
+          "equals": 119321
+        },
+        {
+          "pointer": "/counters/ranking/native_rankings",
+          "equals": 2557
+        },
+        {
+          "pointer": "/counters/ranking/draw_requests",
+          "equals": 2352
+        }
+      ]
+    },
+    {
+      "id": "AI.host-owner-selector-sustain-temple90-20261213",
+      "kind": "live_observation",
+      "scope": "90-second V4 observation from temple with the production 8 ms deadline. Both channels ran without fallback. Load one retained campaign save on the Apple M1 resident No-CD route with full RTS controls. Compare selector-off (local PE32 adapter), shadow and native ranking using a common scorer and PE32 strategic draws. Observe aggregate selector counters, advancing World time to pacer, scheduler and pacer duration. No installer, command or original equivalence claim.",
+      "record": "research/runtime/owner-selector-sustain-temple90-20261213.json",
+      "sha256": "0df1a8378f2e2fcab56b41293ab562ef0626600a6b9d8092b77544365c7f4d62",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/timing/matched",
+          "equals": 1861
+        },
+        {
+          "pointer": "/counters/shadow/matched",
+          "equals": 131017
+        },
+        {
+          "pointer": "/counters/shadow/failed",
+          "equals": 0
+        },
+        {
+          "pointer": "/counters/shadow/mismatched",
+          "equals": 0
+        },
+        {
+          "pointer": "/counters/shadow/refused",
+          "equals": 0
+        },
+        {
+          "pointer": "/counters/shadow/requests",
+          "equals": 6397
+        },
+        {
+          "pointer": "/counters/shadow/batched",
+          "equals": 124620
+        },
+        {
+          "pointer": "/counters/shadow/offers",
+          "equals": 2893
+        },
+        {
+          "pointer": "/counters/ranking/applied",
+          "equals": 131764
+        },
+        {
+          "pointer": "/counters/ranking/failed",
+          "equals": 0
+        },
+        {
+          "pointer": "/counters/ranking/mismatched",
+          "equals": 0
+        },
+        {
+          "pointer": "/counters/ranking/refused",
+          "equals": 0
+        },
+        {
+          "pointer": "/counters/ranking/requests",
+          "equals": 9170
+        },
+        {
+          "pointer": "/counters/ranking/batched",
+          "equals": 125333
+        },
+        {
+          "pointer": "/counters/ranking/offers",
+          "equals": 2908
+        },
+        {
+          "pointer": "/counters/shadow/diagnostics/deadline_ms",
+          "equals": 8.0
+        },
+        {
+          "pointer": "/counters/shadow/diagnostics/local_after_stop",
+          "equals": 0
+        },
+        {
+          "pointer": "/counters/ranking/diagnostics/deadline_ms",
+          "equals": 8.0
+        },
+        {
+          "pointer": "/counters/ranking/diagnostics/local_after_stop",
+          "equals": 0
+        },
+        {
+          "pointer": "/worker_uninterrupted",
+          "equals": true
+        },
+        {
+          "pointer": "/counters/ranking/native_transitions",
+          "equals": 128856
+        },
+        {
+          "pointer": "/counters/ranking/native_rankings",
+          "equals": 2908
+        },
+        {
+          "pointer": "/counters/ranking/draw_requests",
+          "equals": 2739
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -564391,7 +564607,9 @@
         "apps/qt-shell/campaign_storage_test.cpp"
       ],
       "evidence": [
-        "AI.host-owner-selector-rank-campaign-20261213"
+        "AI.host-owner-selector-rank-campaign-20261213",
+        "AI.host-owner-selector-sustain-navigation90-20261213",
+        "AI.host-owner-selector-sustain-temple90-20261213"
       ]
     },
     {
@@ -564497,7 +564715,7 @@
   "schema": 1,
   "scope": "Initial movement checklist; deliberately incomplete whole-game inventory. Original comparisons are historical scoped evidence; freshness is audited independently.",
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-2cec9ae562a8d57447aa9337be288ca3070df2a525c7f067b1476e5c282573da.json",
-    "sha256": "2cec9ae562a8d57447aa9337be288ca3070df2a525c7f067b1476e5c282573da"
+    "path": "research/runtime/coverage/evidence-dependencies-e06f964d9194f3e085bac53517203de089409415f97429349c2af89a9306d0e4.json",
+    "sha256": "e06f964d9194f3e085bac53517203de089409415f97429349c2af89a9306d0e4"
   }
 }

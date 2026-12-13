@@ -508,3 +508,106 @@ and the earlier observation with the same profiler.
 python3 -B tools/profile-owner-selector.py research/runtime/owner-selector-rank-campaign-20261213-inputs.bin
 python3 -B tools/profile-owner-selector.py research/runtime/owner-selector-rank-fallback-campaign-20261213-inputs.bin
 ```
+
+## Sustained V4 campaigns on 2026-12-13
+
+Two saves ran for 90 seconds each in local, shadow and ranking modes on
+`da0db751a`. Shadow kept the PE32 decision and checked the worker.
+Ranking used the worker result without evaluating a local reference.
+The counts below cover the whole session, including entry and exit.
+Across the two saves, shadow matched 254,669 decisions. Ranking applied
+253,642 decisions, including 5,465 offer rankings. No channel recorded
+a refusal, mismatch or failure at the production 8 ms deadline.
+
+After an OpenGL and XTest smoke check, each trio used one private KWin
+1440 × 1000 output with rootful Xwayland, disposable settings and desktop
+portal backends disabled. All six runs confirmed Apple M1 rendering,
+loaded the requested save from a fresh store, returned from Realm and
+quit normally. Both batches verified 2,927 original files before and after.
+Each input bundle includes the seed, driver, environment, manifests,
+closed channels and low-frequency samples. The profiler reads the closed
+channels. Live samples roughly one second apart cannot time an exchange.
+
+Times are median / p95 in milliseconds. Each sample runs from entry of an
+accepted advancing World update to the next pacer entry on the same
+engine thread. The table gives time inside the pacer and scheduler
+duration separately. Comparisons keep only common ticks with matching
+World and scheduler witnesses. That filter does not prove identical game
+state or align individual requests across modes.
+
+### Navigation
+
+[Results](owner-selector-sustain-navigation90-20261213.json) · [Replay inputs](owner-selector-sustain-navigation90-20261213-inputs.bin)
+
+Save `d82d3edd8827`, local, shadow, ranking in that order.
+Matched 1,855 of 1,855 common ticks within 17,215–19,069.
+
+| Mode | Available | Matched | World to pacer | Inside pacer | Scheduler |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Local | 1,855 | 1,855 | 22.167 / 37.362 | 27.660 / 35.398 | 0.017 / 0.182 |
+| Shadow | 1,891 | 1,855 | 22.738 / 44.823 | 27.096 / 35.206 | 0.017 / 0.162 |
+| Ranking | 1,864 | 1,855 | 22.818 / 34.780 | 27.031 / 35.441 | 0.017 / 0.178 |
+
+The median paired difference in time to pacer (ranking minus local) was +0.834 ms, with p95 +11.228 ms.
+
+Shadow matched 123,652 decisions across 6,453 exchanges.
+The largest observed exchange time was 6.3438 ms.
+
+Ranking applied 121,878 decisions, including 119,321 transitions and 2,557 ranks.
+It made 8,722 exchanges and requested 2,352 draws.
+The largest observed exchange time was 4.0370 ms.
+
+### Temple
+
+[Results](owner-selector-sustain-temple90-20261213.json) · [Replay inputs](owner-selector-sustain-temple90-20261213-inputs.bin)
+
+Save `9239ec5f24fb`, ranking, shadow, local in that order.
+Matched 1,861 of 1,861 common ticks within 20,335–22,195.
+
+| Mode | Available | Matched | World to pacer | Inside pacer | Scheduler |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Local | 1,868 | 1,861 | 34.182 / 43.572 | 15.708 / 29.577 | 0.032 / 0.062 |
+| Shadow | 1,861 | 1,861 | 31.099 / 41.518 | 18.814 / 27.711 | 0.020 / 0.084 |
+| Ranking | 1,873 | 1,861 | 34.474 / 51.036 | 15.400 / 27.826 | 0.020 / 0.104 |
+
+The median paired difference in time to pacer (ranking minus local) was +1.456 ms, with p95 +21.857 ms.
+
+Shadow matched 131,017 decisions across 6,397 exchanges.
+The largest observed exchange time was 3.1213 ms.
+
+Ranking applied 131,764 decisions, including 128,856 transitions and 2,908 ranks.
+It made 9,170 exchanges and requested 2,739 draws.
+The largest observed exchange time was 3.6629 ms.
+
+### Exclusions and scope
+
+The [interruption record](owner-selector-sustain-interruption-20261213.json)
+preserves separate attempts outside both comparisons. An earlier ranking run
+stopped at the 10 GiB storage guard before cadence flushed. It had applied
+8,613 decisions. No paired timing is available.
+
+A preliminary navigation series had desktop portal startup crashes.
+The local control lost its input channel and a separate retry reported an
+interrupted presentation producer. The preliminary ranking run applied
+121,822 decisions. After 73,027 matches the preliminary shadow run
+stopped checking at slice start 3,808. The guest measured 8.4841 ms and
+saw reply 3,808 at the stop. It counted 45,250 later local steps. This
+identifies a deadline check. It cannot separate late worker publication
+from a delay in guest polling, connect the stop to the display issues or
+explain the older V3 failure.
+
+Two clean 90-second comparisons cannot establish a speedup, long-session
+reliability, task installation or command delivery. Ranking remains opt-in.
+The next diagnostic should distinguish worker receipt and publication
+times from guest wake and poll times using a verified common clock.
+
+Replay both input bundles with the checked profiler. The archive-wide
+applicability check still reported a database hash mismatch. These results
+use fresh trials and individually verified SQLite payloads. The recorded
+revision and host hash identify the tested build. Later changes to the
+renderer and other subsystems received no live coverage from this run.
+
+```sh
+python3 -B tools/profile-owner-selector.py research/runtime/owner-selector-sustain-navigation90-20261213-inputs.bin
+python3 -B tools/profile-owner-selector.py research/runtime/owner-selector-sustain-temple90-20261213-inputs.bin
+```
