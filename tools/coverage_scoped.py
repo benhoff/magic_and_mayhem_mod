@@ -767,6 +767,9 @@ def _capture(root, base, staged=False):
         from evidence_lifecycle import POLICY, validate_policy
         if POLICY in after.entries:
             validate_policy(after.value(POLICY))
+        if "tools/index-retirements.json" in before.entries or "tools/index-retirements.json" in after.entries:
+            from index_retirement import check_changes
+            check_changes(before, after)
         from evidence_lifecycle import retired, check_history
         old_retired, new_retired = retired(before, old), retired(after, new)
         check_history(old_retired, new_retired)

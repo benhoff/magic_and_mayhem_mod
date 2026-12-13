@@ -47,6 +47,9 @@ def evidence_review(root, master, db, limit):
     active.update(row['inventory_sha256'] for row in register.get('builds', []))
     active.update(row['sha256'] for row in register.get('evidence_applicability', []))
     retired = declarations(read) if git(root, 'ls-tree', master, '--', RETIREMENTS) else {}
+    from index_retirement import JOURNAL, parse
+    batches = parse(read(JOURNAL)) if git(root, 'ls-tree', master, '--', JOURNAL) else []
+    expired_indexes = {row['sha256'] for batch in batches for row in batch['indexes']}
     ids = defaultdict(list)
     for evidence in register['evidence']:
         ids[evidence['sha256']].append(evidence['id'])
@@ -57,6 +60,8 @@ def evidence_review(root, master, db, limit):
         if state == 'elapsed':
             if sha in active:
                 state = 'operational'
+            elif sha in expired_indexes and not ids[sha]:
+                state = 'index_retirement_declared'
             elif not ids[sha]:
                 state = 'unregistered_or_metadata'
                 unknown.append(dict(row, state=state))

@@ -191975,11 +191975,14 @@
         "tools/coverage_merge_history.py",
         "tools/coverage_applicability.py",
         "tools/integration_batch.py",
-        "tools/retention_review.py"
+        "tools/retention_review.py",
+        "tools/index_retirement.py",
+        "tools/index_expiry_store.py",
+        "tools/index-retirements.json"
       ],
       "kind": "native_policy",
       "original": [],
-      "scope": "Exact source acceptance, observed integration clocks, fourteen-day supporting evidence window, reviewed retirement declarations and plain-store pruning; historical unavailable proof never grants current validation credit. Full audits and explicit archive recovery remain strict. Ordered acceptance payload references share SQLite rows. Read-only digest and worktree review identifies deadlines and holds without authorizing deletion.",
+      "scope": "Exact source acceptance, observed integration clocks, fourteen-day supporting evidence window, reviewed retirement declarations and plain-store pruning; historical unavailable proof never grants current validation credit. Full audits and explicit archive recovery remain strict. Ordered acceptance payload references share SQLite rows. Read-only digest and worktree review identifies deadlines and holds without authorizing deletion. Integrated declarations can release superseded census and dependency indexes after clock, consumer and survivor checks. Historical replay may require retired inputs.",
       "status": {
         "comparison": "none",
         "implementation": "partial",
@@ -220336,8 +220339,8 @@
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-07c9db50aa6a54b4a8736bd4639d6a163989c19ea3927cc361f22bdffecdb1e5.json",
-    "sha256": "07c9db50aa6a54b4a8736bd4639d6a163989c19ea3927cc361f22bdffecdb1e5"
+    "path": "research/runtime/coverage/source-index-c45729da2265ea786f1b92e857d2125a01a9d1805b3ff4ed3909e67e007a83d4.json",
+    "sha256": "c45729da2265ea786f1b92e857d2125a01a9d1805b3ff4ed3909e67e007a83d4"
   },
   "dispatch_tables": [
     {

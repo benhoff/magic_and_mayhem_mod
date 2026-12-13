@@ -42193,3 +42193,21 @@ Guarded traversal withheld ten rows across 128 cell visits and matched all
 discovery cases on updates 2 and 4 despite identical sight timers. Original
 actor maintenance, active effect updates and full scene orchestration remain
 outside the fixture. No live dispatch or historical status changed.
+
+
+
+
+
+## 2026-12-13 — Superseded coverage index custody
+
+`TOOL.finite-evidence-retention` records separate, append-only retirement
+decisions for content-addressed censuses and evidence path maps. New decisions
+verify existing pointers and original payloads. Physical release requires
+integrated declarations, elapsed acceptance windows, current consumer checks
+and a verified replacement for each eligible plain store. The local SQLite
+receipts distinguish actual releases from held or already absent objects.
+
+Git and SQLite fixtures cover pending aliases, active register selections,
+changed inputs, pins, survivor verification and immutable history. Retired
+indexes may preclude historical replay or old-base validation. Current
+operational inputs remain mandatory. No new engine execution or status claim.
