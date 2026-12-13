@@ -220323,6 +220323,45 @@
       "remaining_gaps": [
         "Isolated authored World only. No original creature maintenance, active effect update, full scene, consumer, pacer or live cutover. No new original inventory mapping while historical inventory is unavailable."
       ]
+    },
+    {
+      "id": "NR.scene-reuse",
+      "title": "Guarded cell visits across creature expiry, active effect release and slot reuse",
+      "kind": "native_policy",
+      "confidence": "provisional",
+      "original": [],
+      "scope": "Isolated No-CD 40209ca7 World 46afc0. Original 509e50 maintenance, 51f5e0 cleanup, 506d30 release, 5093e0 detach, 4970e0 type 66, 4943f0 release, 488330 unlink. Compare guarded and omitted cell visits with and without original probes. Reuse via 52a640, 5060a0, authored actor activation, 509230, 49cec0 and 493f20. Six four-update cases.",
+      "documents": [
+        "research/runtime/scene-reuse.md",
+        "research/runtime/scene-reuse-development-20261213.json"
+      ],
+      "implementation": [
+        "reconstruction/rendering/scene_state_visit.h"
+      ],
+      "tests": [
+        "tests/scene-reuse.c",
+        "tools/test-scene-reuse.py"
+      ],
+      "validation_dependencies": [
+        "tests/scene-phase-probe.c",
+        "tests/scene-phase-cases.h",
+        "tests/rts-controls-freestanding32.h",
+        "reconstruction/rendering/creature_drawing.h",
+        "tests/scene-advance.c"
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      },
+      "evidence": [
+        "SM05.scene-reuse-20261213"
+      ],
+      "remaining_gaps": [
+        "Private fixed inputs, stub actor action, fixed reset allocations and authored reactivation. No original spawn, full AI, general effects, consumer, natural scenario frequency or live bypass. No formal mapping while historical inventory is unavailable."
+      ]
     }
   ],
   "builds": [
@@ -220336,8 +220375,8 @@
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-07c9db50aa6a54b4a8736bd4639d6a163989c19ea3927cc361f22bdffecdb1e5.json",
-    "sha256": "07c9db50aa6a54b4a8736bd4639d6a163989c19ea3927cc361f22bdffecdb1e5"
+    "path": "research/runtime/coverage/source-index-2137214f5e74c7eaa539f4f201b96d778148a4f0511ef569f0bb7e260d69d64a.json",
+    "sha256": "2137214f5e74c7eaa539f4f201b96d778148a4f0511ef569f0bb7e260d69d64a"
   },
   "dispatch_tables": [
     {
@@ -526105,6 +526144,55 @@
           "equals": 64
         }
       ]
+    },
+    {
+      "id": "SM05.scene-reuse-20261213",
+      "kind": "isolated_original",
+      "scope": "Isolated No-CD 40209ca7 World 46afc0. Original 509e50 maintenance, 51f5e0 cleanup, 506d30 release, 5093e0 detach, 4970e0 type 66, 4943f0 release, 488330 unlink. Compare guarded and omitted cell visits with and without original probes. Reuse via 52a640, 5060a0, authored actor activation, 509230, 49cec0 and 493f20. Six four-update cases.",
+      "build": "nocd-40209ca7",
+      "record": "research/runtime/scene-reuse-20261213.json",
+      "sha256": "f33beafe9829847ad34cf42e50bd46fd1c72125bb64622659c584c8bd7823ecb",
+      "original_hash_pointer": "/original_sha256",
+      "claims_pointer": "/claims",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/updates_per_arm",
+          "equals": 24
+        },
+        {
+          "pointer": "/comparison/boundaries",
+          "equals": 370
+        },
+        {
+          "pointer": "/comparison/pristine_matches",
+          "equals": 126
+        },
+        {
+          "pointer": "/comparison/rows_withheld",
+          "equals": 5
+        },
+        {
+          "pointer": "/comparison/actor_releases",
+          "equals": 12
+        },
+        {
+          "pointer": "/comparison/active_effect_updates",
+          "equals": 6
+        },
+        {
+          "pointer": "/comparison/effect_releases",
+          "equals": 4
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -561742,7 +561830,7 @@
   "schema": 1,
   "scope": "Initial movement checklist; deliberately incomplete whole-game inventory. Original comparisons are historical scoped evidence; freshness is audited independently.",
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-9232efabb504aa7aa0a3ffcd9cd89af9ed7f697d7c61a4fe6e9b80a1ac902526.json",
-    "sha256": "9232efabb504aa7aa0a3ffcd9cd89af9ed7f697d7c61a4fe6e9b80a1ac902526"
+    "path": "research/runtime/coverage/evidence-dependencies-1087be6e2ec0fd4dd03960fd16e9f8e44d61ecc1bec61236895817e52f9fbc88.json",
+    "sha256": "1087be6e2ec0fd4dd03960fd16e9f8e44d61ecc1bec61236895817e52f9fbc88"
   }
 }

@@ -42193,3 +42193,14 @@ Guarded traversal withheld ten rows across 128 cell visits and matched all
 discovery cases on updates 2 and 4 despite identical sight timers. Original
 actor maintenance, active effect updates and full scene orchestration remain
 outside the fixture. No live dispatch or historical status changed.
+
+## Cell state across creature and effect slot reuse, 2026-12-13
+
+[SM05](scene-reuse.md) adds `NR.scene-reuse`. The guarded visit matched
+370 boundaries in 24 isolated World updates, including twelve original
+creature releases, six active effect updates and four effect releases.
+Omitting occupancy repair left an old cell pointing to a reused slot two
+cells away. Omitting stale-head cleanup changed how a replacement effect
+was linked. Original actor reset cleared history before reuse. Actor
+activation remains authored, with fixed allocations and an inert action
+callback. Full scene phases and live cutover remain open.
