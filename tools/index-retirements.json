@@ -1,0 +1,3195 @@
+{
+  "schema": 1,
+  "batches": [
+    {
+      "review_sha256": "7883a29d94210162766adfe5424ad6ea4573a679239e1f5632975ee2dc0f55f3",
+      "reviewed_at": "2026-12-13T12:11:05.615879+00:00",
+      "owner": "Repository storage maintenance / retire-indexes-20261213",
+      "reason": "Reclaim superseded generated census and provenance indexes after observed integration plus fourteen days, retaining the Git identities, receipts and active inputs.",
+      "consumer_review": "Reviewed the acceptance inventory, aliases, report and source references, active worktrees, branch tips and common bases. Excluded pins, held consumers, mixed schemas and unresolved history. Recheck store activity, clocks and register selections at application. Unavailable historical reports and indirect consumers limit retrospective replay.",
+      "result": "Superseded source census or evidence path map. Original content and Git pointer verified.",
+      "reproduction": "Use the accepted source revision and its retained inputs with tools/index-coverage-sources.py or tools/index-coverage-evidence.py. Exact historical reconstruction may require unavailable inputs.",
+      "lost_capability": "The historical index may no longer be loaded for replay, old-base checks or a complete audit. No validation credit.",
+      "indexes": [
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "019d30c7bea83e8b210fb25954591486e62c503e86ea3118c46023a35a76393b",
+          "size": 7727052,
+          "commit": "f2e5d601318be42b58ac256a07bffbf318313ca5",
+          "integrated_at": "2026-11-27T16:53:47.649323+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "021f690b8b64a20300f583e7978989a5a6ee6c6cc1465b207f495ba5319e9a50",
+          "size": 7849604,
+          "commit": "d453ff4efcae087088943f3b6a7c5dc0ff79877c",
+          "integrated_at": "2026-11-28T01:38:49.123494+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "03820d21a6561d617e366d14c2590a3e57ca4a754cd45d9cf83fea6fcd6dfa77",
+          "size": 13459027,
+          "commit": "614e6982f31d77cdd8512aa969ac555b11b2a2e9",
+          "integrated_at": "2026-11-21T01:41:49.321091+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "038b26c8aabc0cbf4794e69f62351b26796a2cfc75d4fe17274162bc76eb0202",
+          "size": 7410980,
+          "commit": "b22ee1cc973d4cdb02d23c18f69af9b5c4aaf0e2",
+          "integrated_at": "2026-11-25T13:34:10.271989+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "03bcc47967fe7af3689b98e1105ba5f802b91a88075a1bcdf2e7926942a470c4",
+          "size": 7833458,
+          "commit": "0bf763f07b369c7238f9c20226f2914bad620c02",
+          "integrated_at": "2026-11-28T00:28:51.228705+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "04014984199fe5525b632261a8eeee6cbba023247a3710a0183caeef33500c8d",
+          "size": 14040853,
+          "commit": "500e7f5cca8ad74ea6143291f7f59efd4200026d",
+          "integrated_at": "2026-11-26T20:29:36.767207+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "0431b5e3f67e4268644bc149054928d6097c99147c8da1ac4448dfcade1161f0",
+          "size": 14098735,
+          "commit": "952716aa4d01838710ef6a283234750a65bdaf50",
+          "integrated_at": "2026-11-27T02:18:57.729416+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "04d918871b4286fc6a600043c313e39856a1f4e233e44a9249df231fb96a9f8f",
+          "size": 14160281,
+          "commit": "7e261a6a2f0bf20fde37d051af41a5b38e64f229",
+          "integrated_at": "2026-11-27T03:17:57.536740+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "04eecc74fba985b9f664a01b7de3d6fc18f0b5e0bb401ae97c2f4833325e66ee",
+          "size": 14431975,
+          "commit": "ff9cb6ecedabf07c031f827ca406d10e03822af0",
+          "integrated_at": "2026-11-28T19:19:58.828592+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "051261ee71aedd48a20dfca73884787a0282b41424e72114eccda5ca3356e2a5",
+          "size": 7409473,
+          "commit": "f582d609f9a16bd50834b394802cbf555707e2b1",
+          "integrated_at": "2026-11-25T12:47:00.195920+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "058d17dd0dea0cb7216c7b3241dff42b699afcbab7253952c79f9b79289e5a66",
+          "size": 7770358,
+          "commit": "aaf744fc23d61a1df050ca25f0f9a23e46cde250",
+          "integrated_at": "2026-11-27T20:46:07.814054+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "058ea36992cce84e640a3a47a797d89db019ba85e957b5252d036422aa86101d",
+          "size": 7761050,
+          "commit": "9bcfa3fa37395b44371d4310b5d83c5f5a74e500",
+          "integrated_at": "2026-11-27T20:02:28.491506+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "05e2a3c416506280db822914f45f24a5157c3b30b6810c3be1d7f15f435cede1",
+          "size": 13475869,
+          "commit": "6203eeb3c6534bc7c8bd18c385934f21675fc780",
+          "integrated_at": "2026-11-23T21:30:45.491682+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "060b034ed5bcc2facdede8ee947d8f7aa3b5d2924fa632529f25918035ff4d05",
+          "size": 7568022,
+          "commit": "7ac1eddcbd0fa0ec0c1016ee8e8a4eafcfe78120",
+          "integrated_at": "2026-11-26T00:29:06.635973+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "064bf033dc964796eccac78f1ef94cabfbbf120baffe30dd2021c2b196a9ce61",
+          "size": 7765388,
+          "commit": "e3dc72c10bc580d8f2ef841b47ca1db04eec4a62",
+          "integrated_at": "2026-11-27T20:46:07.814492+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "08a5d5f08e4d4bf1bc22896c9dd73bd7b354725a4a25b2645c51439b947d45c3",
+          "size": 7568022,
+          "commit": "7ac1eddcbd0fa0ec0c1016ee8e8a4eafcfe78120",
+          "integrated_at": "2026-11-26T00:29:06.635973+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "09164ccbd6fc9c37dedd719ca86064be12b39d2129a27fa7e55f2f59c6fdf2fd",
+          "size": 7905344,
+          "commit": "d4253db996af17a4615214adf1ec793ce5bc14c1",
+          "integrated_at": "2026-11-29T02:46:37.097802+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "09d028963a39aee73389f1c24c0e1c9b2a80747010a14d072b0c193dabe59e0f",
+          "size": 7840361,
+          "commit": "928fa73cfbfc90c90c4c72729eaa67010767631d",
+          "integrated_at": "2026-11-28T00:34:47.771887+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "09eb019cda4e994ef8a095ddf2d91393b22c13608b36fb6de9c5f33115f2f15d",
+          "size": 7583288,
+          "commit": "712d966c55c1a45a4061645e28042ceb16bc4b2c",
+          "integrated_at": "2026-11-26T12:28:14.086497+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "0c2aa727a4beb18002212c8aa40d63a997c079d2f77118d56031c5cbb34bf3d8",
+          "size": 7439323,
+          "commit": "becb56464658b3a6cf5cc6713c9506b4e821df74",
+          "integrated_at": "2026-11-25T15:24:43.263606+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "0c6cfb28eeb21d596951e8f4595396e5cdf6b2badf67c829a749b1a5bde09113",
+          "size": 7765059,
+          "commit": "72f860ceae079194958c3a66f12875ec4202782d",
+          "integrated_at": "2026-11-27T20:46:07.814687+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "0ce1939b62e7477e8b375c21462f096e9add49b473f2083860f92cb3dc8f08da",
+          "size": 7687985,
+          "commit": "4210ad99cceb12b8cc009514e96563601f6cc245",
+          "integrated_at": "2026-11-27T12:19:51.876422+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "0dfe05e7dac1ce2816fae5d1d705ab823d7ec6d2c18e35a13a242fc0253de78d",
+          "size": 7565291,
+          "commit": "4bfdb083626c2dc387dbeaeefdf2a82056ba37f5",
+          "integrated_at": "2026-11-25T23:26:44.197414+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "0e08dfabadd2f086dc64a30fee99f86788a19ff4f715eadea08f71cbe0a68d9e",
+          "size": 7407472,
+          "commit": "69e8661502aebbf334702fd5bf3b04cd8f0a0a2a",
+          "integrated_at": "2026-11-25T02:01:40.914783+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "0e5429fa0dcc356ce7e125d1fad8bfbbd3b3537ece08ad18d7e9dba68c3d1813",
+          "size": 14134502,
+          "commit": "cb8b9f3d46a7551c75dbc5e02e586006a872e213",
+          "integrated_at": "2026-11-27T03:07:59.748659+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "0e559c6a55783aeb18acfb5ef369c878822369d8c0d09ba4da5dd435dae04ff3",
+          "size": 14464577,
+          "commit": "d4253db996af17a4615214adf1ec793ce5bc14c1",
+          "integrated_at": "2026-11-29T02:46:37.097802+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "0f94a4f1d0aff59a85536143ad999abbc20555ee9772009035a90bf13258261c",
+          "size": 7398174,
+          "commit": "2d00ea1bc34c6c1b325002b92f74b90e1e181d41",
+          "integrated_at": "2026-11-23T14:53:17.940645+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "0faf957aab8dd68114409a02d1f435cd95ccbe11a4c67781d5a6c36deb4f1ad3",
+          "size": 14504962,
+          "commit": "902d7b067a033e91dcda2f73cf62524974b386e5",
+          "integrated_at": "2026-11-29T08:56:38.224041+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "100218870f12e89b72b792dd788803dcf77c80e5e1230fe3eac317ef2e7fd28f",
+          "size": 7780062,
+          "commit": "65a7fd2fcdf1106eb790085f069e844c95864c41",
+          "integrated_at": "2026-11-27T21:07:52.605373+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "1070a9475931d03bbc785b5bb8e9cedb048601c51e1c76622076dc81b2b2c5c5",
+          "size": 14402766,
+          "commit": "6bd1f93288761683b596fed7ca4ae802f155d0a4",
+          "integrated_at": "2026-11-28T13:13:41.632599+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "108c5f28b39de92fabed60305f370960c8af9ca7288d6208355cbb249a2af643",
+          "size": 7842227,
+          "commit": "32aa8bd302bdc59e200c554715398c4f09c189c3",
+          "integrated_at": "2026-11-28T00:43:06.417713+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "11e86ac694473aff26d6e12aef628c27109b5fb901db111d150ce91087a7e94e",
+          "size": 14475569,
+          "commit": "89b2035e0679d0142b0095faea72c894511dc3c5",
+          "integrated_at": "2026-11-29T03:11:37.228244+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "1201c37f49235c1b685d519c94d0839705724c79e8dcf56a4c36ed41a7b09736",
+          "size": 14422805,
+          "commit": "7308cd5cb4460e2da3b6e89e6f1a4a7c4218fc38",
+          "integrated_at": "2026-11-28T18:08:59.931524+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "12210a04b6dcb7384cf8f765decdfba66ed315b89904ae0e4a3bda89c1643d97",
+          "size": 14371526,
+          "commit": "b92705501154c9b61e4f4bb8eccd939ac97a5644",
+          "integrated_at": "2026-11-27T23:59:17.046742+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "12e78117f466383e13b56f73748cf5484a7f3e912b47da87300458588e54f9f3",
+          "size": 7749372,
+          "commit": "90694d60091a1a45b9a1efc52703f7d25ec745f5",
+          "integrated_at": "2026-11-27T20:46:07.815104+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "14167b459ba7e7bdf790acb7e98c56b780e5c7b20eafbdc9fb39ed6cc596471d",
+          "size": 13875550,
+          "commit": "712d966c55c1a45a4061645e28042ceb16bc4b2c",
+          "integrated_at": "2026-11-26T12:28:14.086497+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "143e7309ea120389a9dda0c13e4845179ed46c17ae3554794c2e7044a498f7cb",
+          "size": 7448846,
+          "commit": "2bd95e5d19d081c018e490be36d9dc091e0e8694",
+          "integrated_at": "2026-11-25T16:02:07.888944+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "15ec1a47101e68701b18a48d22dc366fc3b1256271eb5ac529b849c13c35fb10",
+          "size": 13503099,
+          "commit": "08108bab382da88f1e0a4acbae185789d82e096f",
+          "integrated_at": "2026-11-25T13:08:55.737911+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "161c12bb163b22350d15f14960dca55d5d49d56dac9c83d16df88fe5b7be1c56",
+          "size": 7880518,
+          "commit": "1aefa32024fae98b8c3bcd6f6adc7c1ab884f6b2",
+          "integrated_at": "2026-11-28T19:32:07.583959+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "163c923a913e93591974eb0d1a4d0416983e5fc4e5c1c16784f67929b9bc4833",
+          "size": 13212685,
+          "commit": "6d49e07db88d1f620ae88643a0a2ef63b861b5b2",
+          "integrated_at": "2026-11-16T08:04:11.868875+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "18bc605d897191ca9139b2d819ea969b4f010c385a27d7d43d091e5a79f59be6",
+          "size": 14375399,
+          "commit": "928fa73cfbfc90c90c4c72729eaa67010767631d",
+          "integrated_at": "2026-11-28T00:34:47.771887+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "1935befa6563c382a417a59eb3d667557b713cfd976b8e50ec6662a00feae40d",
+          "size": 7696806,
+          "commit": "396fad402fa3109988dd05731a331a72ae76700a",
+          "integrated_at": "2026-11-27T12:43:53.703005+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "1941013958001637031517f1669dd313140dcc75c76aa5e0c7b9e9dfa533e25a",
+          "size": 14044200,
+          "commit": "d2f5f10af050f16774460dde1608dd4dbe23d032",
+          "integrated_at": "2026-11-27T00:07:18.398245+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "197bcd65be4b120bc4ce5732658e0ed9559da6f9bdf09473c7d330527fe21b15",
+          "size": 7669264,
+          "commit": "84910b0e3d817a3a707ba068cfc7700c0097cfcb",
+          "integrated_at": "2026-11-27T02:42:02.318347+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "1a974dd9efec8225f0b426528e02166e63a6fd5981a17f674f38a74631d95529",
+          "size": 7391334,
+          "commit": "ea209a207a83f719c149dd98fd68bafdf7b91773",
+          "integrated_at": "2026-11-20T18:21:05.632360+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "1b84b667fbb25bccdd1ac8d066be10e70bc4365ee1ade5c60f1dc461517b5ba3",
+          "size": 13860893,
+          "commit": "26bc26eca60265bb0eaa9927899a3a51e3252113",
+          "integrated_at": "2026-11-25T23:15:55.943437+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "1bf3b15081f8d4121ddfafcce3daf0d70989b6597874612bb8eac742201278af",
+          "size": 14404736,
+          "commit": "c804eaf3f0a140f7021abd2555a16f2891907cef",
+          "integrated_at": "2026-11-28T13:35:17.143329+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "1cd576f8d91790349022bd02a357b2facd20d74f615a380e77e9ae26e01a103f",
+          "size": 14367058,
+          "commit": "00a66998e8dc3afb0690aa9c01489469fda227a4",
+          "integrated_at": "2026-11-27T22:50:03.216922+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "1e453234b7ad4026b8f1667fa7c94741bd2fe6bdfacb932df74635785bde0113",
+          "size": 14357019,
+          "commit": "bf7ad8cbf35c1a5d6780a9172bf54304ab085205",
+          "integrated_at": "2026-11-27T20:21:58.249625+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "1e6c7e5a559f457cd7e588f892d314c9e0c97d699dbdc3d326fe4101e6108489",
+          "size": 7672697,
+          "commit": "6cab0a29374b54c2df354e875776bd5a90509616",
+          "integrated_at": "2026-11-27T03:39:06.366244+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "1f19d3b2147bd69d95284ea8735f7e95c022fdb8b5e5b9afc7ab3ae2b370b3c2",
+          "size": 7765675,
+          "commit": "32983495fbf2d87534dcf976c760dd07430c0b00",
+          "integrated_at": "2026-11-27T20:34:06.151911+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "1f57d896b54eb83b93d6aae58e2febf33d9f8cb458c2ec7ad9b0cd5e674b5dda",
+          "size": 13982651,
+          "commit": "8696dccb616b91a10442fc3d9775324990a03df0",
+          "integrated_at": "2026-11-26T17:40:43.786650+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "208941c6c405b050d41311048a6c16b56741fe0731536df097b1c8238163edbd",
+          "size": 13501982,
+          "commit": "69e8661502aebbf334702fd5bf3b04cd8f0a0a2a",
+          "integrated_at": "2026-11-25T02:01:40.914783+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "21135bd920ac9a902678217943d427c89cf6c04fe9ac2bec934611ecf3afd966",
+          "size": 14118608,
+          "commit": "af63598383b34110e6c6f4793ebfed6d98ed0efc",
+          "integrated_at": "2026-11-27T03:24:39.499661+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "22ceaad83a5d3a3746b92699c452fae7e70f218abdf58c797704e528b38c436a",
+          "size": 14021940,
+          "commit": "556dd8206bb3e82a6a8c362b2cc6fc65a6359577",
+          "integrated_at": "2026-11-26T20:09:25.235592+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "22cef577eb3c32129543e56051a188eb60c258e948cb24fb24b78c1c25be3af5",
+          "size": 14350758,
+          "commit": "2c333de49b5dd43ab1d5103f4d3dc584251677dc",
+          "integrated_at": "2026-11-27T18:45:30.270723+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "22e62e2f10af77d3a9313e8029f8f0cf3715dd1e1135a5a99745cc5e7b50569d",
+          "size": 7484178,
+          "commit": "434084de2c0a1e82ac71d1d63b622f25079167d5",
+          "integrated_at": "2026-11-25T17:50:04.762045+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "236f6cbbab4ae35588f4b8e6fa9e76512885cd6a91fb14afc12d9337e64abbfa",
+          "size": 7637060,
+          "commit": "117e893755acb64ffdcb9cf298a9901f7df6c8c6",
+          "integrated_at": "2026-11-26T18:28:14.859550+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "23e113e2bdcec2508d2aee26cea9c142d9a00362f89747894a597f4592f6365b",
+          "size": 7761341,
+          "commit": "c55734b72606d9fa365d1e5ca05531755d5cad26",
+          "integrated_at": "2026-11-27T20:02:28.491357+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "25b07f6f258e0a385c97fc83b83910b80738d563c78a81bc4710e7012fc40a53",
+          "size": 14204898,
+          "commit": "686e207c9cb688485af4fe08e893d2af35dc0aa6",
+          "integrated_at": "2026-11-27T03:39:06.365281+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "26d254c6b8524cf67a792aeb1e9f1b96cd99ca671166fe6fc67e0fe560124dd1",
+          "size": 7699255,
+          "commit": "b7b178b3833d282a568912ed3338f0b01fa70c0a",
+          "integrated_at": "2026-11-27T13:09:28.563379+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "27d707fdf4715403da3b301631ab1fab1ecf5f6f730141fe9911111f476ef608",
+          "size": 7747581,
+          "commit": "2a6b8d80ac9a67d56db0f13e042cf6ab36515f17",
+          "integrated_at": "2026-11-27T19:49:55.623216+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "28aef6194c222dbe965787c16ae6eb9cc36b1e79fbde4170c02fca7a6d3e3e1e",
+          "size": 7741463,
+          "commit": "eb20c163c5f2c765bd00bb759f623ec08675bdd9",
+          "integrated_at": "2026-11-27T18:45:30.269028+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "298cfd0a3d291b917eb3c5c648a524741770ee0c4ac08a1da54655b854f88773",
+          "size": 13217548,
+          "commit": "68df9630284c399585441cf45555742c782fb914",
+          "integrated_at": "2026-11-20T02:02:00.672515+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "2ac465b6e998ad6dabeb13aa774006b32b7fd18f335ddadafaf0e56f74c92fb6",
+          "size": 7861253,
+          "commit": "130c57db8ca339f6c42f50a08e465f79f53663e3",
+          "integrated_at": "2026-11-28T12:16:30.883502+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "2ad996bafb8917794c0aaf82d0e371d37e8695454117b8288e379b96678d5bfb",
+          "size": 13509460,
+          "commit": "f582d609f9a16bd50834b394802cbf555707e2b1",
+          "integrated_at": "2026-11-25T12:47:00.195920+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "2b62f1df89920a7ad8e583dbae656d68a006e38a3f163a6153a823c21ec6da00",
+          "size": 7624660,
+          "commit": "6fecbd383a3bf0965762957e343c325b9225d18f",
+          "integrated_at": "2026-11-26T17:15:15.856792+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "2b9a3a07b89a2434c344a797fbb4b3470c184453a9ed1846766e6fba892f319b",
+          "size": 14478450,
+          "commit": "914cbc2c2f38a7091f7dc9f0798a3de232ae81ad",
+          "integrated_at": "2026-11-29T03:25:49.541341+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "2b9be6bf070da5dc398eaf79d2191aa7b1ddca59f0f0d95406e30272e3f23214",
+          "size": 14379758,
+          "commit": "f19f4879e9c78286f7d6e22be3385bbe60a8e3c5",
+          "integrated_at": "2026-11-28T01:06:56.320305+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "2cdaa75b187e2463c0f2c569b1684f408f0af072d0bd97dff614a221e00a734f",
+          "size": 7486105,
+          "commit": "f72770bccf068a8d1d26621732536e06d0278a8d",
+          "integrated_at": "2026-11-25T18:21:29.001540+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "2d1840c24db3dfbafdeda0ac70ed3cd08690204d2c9163c31a540a39001ebe66",
+          "size": 7923566,
+          "commit": "cd91cdc6d106b87117d5257c2b503d3feaee3627",
+          "integrated_at": "2026-11-29T09:30:05.426940+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "2d518c210f7f682c8599fd2c4335d718d8b4acf910f163d97a3ab21133649f19",
+          "size": 13537690,
+          "commit": "becb56464658b3a6cf5cc6713c9506b4e821df74",
+          "integrated_at": "2026-11-25T15:24:43.263606+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "2de7fcdac1cd008951a08f643021e56ff75f04750bc801c3156820292e2f206b",
+          "size": 14054439,
+          "commit": "d1127378a692e8db698507523330d4659793ecb2",
+          "integrated_at": "2026-11-27T00:21:48.966265+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "2dfc0f531719604315d08728f55dacd5dde0fb2d55b2c1ea7fd3d83f1fe015d8",
+          "size": 14381467,
+          "commit": "c9751905367c923502fbed9ca8d152b5e657a3df",
+          "integrated_at": "2026-11-28T01:50:32.351229+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "2e6306c79536708141c8cb115916554607ef62b0e7617976d5d470aad42b74ec",
+          "size": 7611970,
+          "commit": "129d0b55ad42b9ae37a0e7f0e40d245996e0f57b",
+          "integrated_at": "2026-11-26T14:01:52.037241+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "2e9dbed9dabd57e6fd2c65c56fc13b5a5497d1b5ea8ec66ff5415ed7fac8384f",
+          "size": 7638078,
+          "commit": "99b465855f4bb78f74bc3341dce6d7864e4db852",
+          "integrated_at": "2026-11-26T18:46:08.262976+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "2f0d92217fb6b1f5afb4fefdb48c9b51a96c69eb06627c3c9bd28aebc2e0f682",
+          "size": 7911331,
+          "commit": "189f7b0f12dbdcb59c065c2c49442a4a24f4fe42",
+          "integrated_at": "2026-11-29T03:25:49.540924+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "2f517765339c3a392044b08d3ae6dd2cf4d93dacc4b79c54a7d3faa72defee35",
+          "size": 7909610,
+          "commit": "85920c3e21412a25aed6100f6c73660e9084b97a",
+          "integrated_at": "2026-11-29T02:55:15.306163+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "2f7ee043c8f4c0965802be186669670d3df366c45a52afedec40695bbbe135de",
+          "size": 14368807,
+          "commit": "0a2d4f23773cc9c31f7156d621529329c346d0b9",
+          "integrated_at": "2026-11-27T22:50:03.215793+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "2f86f2d6d894f6604865e972335f03b1f56c4ccd3c823f2a13817b9beaa543a4",
+          "size": 7651668,
+          "commit": "cc9b9359c97d649be21e49eca35d77957a9969bd",
+          "integrated_at": "2026-11-26T20:17:13.069226+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "2f97e48edc79db24165e053617befbe249105e28deae52f941b85c25ddf268be",
+          "size": 13523452,
+          "commit": "37b9f82c099e041d376a84e163748af69f60eaaa",
+          "integrated_at": "2026-11-25T13:34:10.271654+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "2fb194d60c2c94e7a0d7fb9a0b16a86fe65e422482ba43fd605110ca53127018",
+          "size": 14166936,
+          "commit": "6cab0a29374b54c2df354e875776bd5a90509616",
+          "integrated_at": "2026-11-27T03:39:06.366244+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "305d5f591329542433162029bcef1adfb369d3ed5403b6ddad4ec20148afffbe",
+          "size": 7832697,
+          "commit": "133f3a151e3469ca4ca6a0a48cb4c34dd4fc77b6",
+          "integrated_at": "2026-11-27T23:59:17.043746+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "30ace0a98f15b133cb21a2240a03a951c0b72355e44f7a0fb81c41c9a4c58f30",
+          "size": 7437576,
+          "commit": "b9455e8003ca17ca1518a92c5361227cdd276609",
+          "integrated_at": "2026-11-25T15:11:24.876431+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "31c1c7151449989288bdbe7309377e1d0544178e85157ad6b418f71dfa8bb41f",
+          "size": 14461108,
+          "commit": "fd369f0cfd2a816db1ad685b7cd9793cb8ce1f38",
+          "integrated_at": "2026-11-29T02:46:37.210409+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "333cb69847a71e6f193bb9dcd2bd8887c6ba8c8c478b8585b9bf2d9fdb8b9912",
+          "size": 13521322,
+          "commit": "ed7161285fb363c40f7f3534493ae04597854ad1",
+          "integrated_at": "2026-11-25T13:42:28.929622+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "345944a564134949acc0591997a429a3a463f2a79b9e2f4e5b9ee59dfa8f526d",
+          "size": 14373416,
+          "commit": "0bf763f07b369c7238f9c20226f2914bad620c02",
+          "integrated_at": "2026-11-28T00:28:51.228705+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "349bd98b38a918a3dcbcc07a46dede2ba8ade31de2283b143e90b59c6490fd5f",
+          "size": 7353636,
+          "commit": "d7ceceaadf68d4cfa8ca45afa706eb75d6529c2d",
+          "integrated_at": "2026-11-16T10:31:36.903057+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "34f873923aa26b721e50aec9b62bbb7653ad6825983c6603e94be048fa8781ed",
+          "size": 14338663,
+          "commit": "f2e5d601318be42b58ac256a07bffbf318313ca5",
+          "integrated_at": "2026-11-27T16:53:47.649323+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "3716a7c2b19727798c74a0c5e4d7983282596af3db9f47c6f43a0e73b1056019",
+          "size": 13546055,
+          "commit": "b9455e8003ca17ca1518a92c5361227cdd276609",
+          "integrated_at": "2026-11-25T15:11:24.876431+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "37cfbea664f079118cc7a1931eb937cd355b921a35dd8715ca3d0c3e94eb30ae",
+          "size": 7825836,
+          "commit": "b92705501154c9b61e4f4bb8eccd939ac97a5644",
+          "integrated_at": "2026-11-27T23:59:17.046742+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "38a73246379a22eede6e32b9cc70faa27d9165351cb3384a70b247cf1741a871",
+          "size": 13672164,
+          "commit": "434084de2c0a1e82ac71d1d63b622f25079167d5",
+          "integrated_at": "2026-11-25T17:50:04.762045+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "38cbe6a90f9be5a78b76922ba41522663aab93a25391f8965c668a2026e65f7c",
+          "size": 14495219,
+          "commit": "da10ea46e08fa0ed5c3185724babf52173438f76",
+          "integrated_at": "2026-11-29T03:18:26.997772+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "38f24788b1f09a234cedc07a5defcf238115421db42005879e574ca3eb12b46c",
+          "size": 14195522,
+          "commit": "b10c0e84c4464bf59e9d1f50c87c90a07fc4d7b4",
+          "integrated_at": "2026-11-27T03:39:06.366033+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "3905fc4e8adb347e2475a0ac1e7fbc6d5f757d76b84f08de207ba94c4797da69",
+          "size": 7559084,
+          "commit": "26bc26eca60265bb0eaa9927899a3a51e3252113",
+          "integrated_at": "2026-11-25T23:15:55.943437+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "3970c336222b0ce9a5ad7f038628539a809e0a58874c8abfe6aa4cb2598e9823",
+          "size": 7581894,
+          "commit": "712d966c55c1a45a4061645e28042ceb16bc4b2c",
+          "integrated_at": "2026-11-26T12:28:14.086497+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "39879d7d0760f77301f148b8967c247427f8b40d4b7f16e07339deb2ef2db482",
+          "size": 14454440,
+          "commit": "0bb9734e354478188f83aaed45b97429a9e86510",
+          "integrated_at": "2026-11-28T21:45:40.213447+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "3a25a462f970cb911c4096598656373e1bc4b2fd112eecd777dc9fde4ed3dd13",
+          "size": 14361624,
+          "commit": "65a7fd2fcdf1106eb790085f069e844c95864c41",
+          "integrated_at": "2026-11-27T21:07:52.605373+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "3a31b51884e3fe49416bd92c8e7ce00a22bf11ce0c5ee1200a59ff58cb1a9e11",
+          "size": 7924864,
+          "commit": "a8d096e90737096891090f25136f8f219aee708f",
+          "integrated_at": "2026-11-29T09:34:17.088389+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "3afc03b77b35f8499f1c326d54722c912ed553e07b6592ec9353df20fb88c15f",
+          "size": 7907709,
+          "commit": "99cbe83f992f887f03b9f448b6dc25e84921a47c",
+          "integrated_at": "2026-11-29T02:55:15.306612+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "3b24d4d45a82554b036dd6abacf8fd02d66dcd4fa89a7ce2f0e53163a069e6cc",
+          "size": 7864053,
+          "commit": "6bd1f93288761683b596fed7ca4ae802f155d0a4",
+          "integrated_at": "2026-11-28T13:13:41.632599+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "3c3eb530acd0f46dccf1d7a8ab0b48b5a6c57d9c96d0ae37c4bd50205b9b563d",
+          "size": 13477867,
+          "commit": "14aa945241c6ab77d66ae38c8110afbf2278d1e9",
+          "integrated_at": "2026-11-25T01:43:30.505764+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "3d26e305e886de1b651e8f22e630347ca76779e29a03bbd5116dd4a58ea0ead1",
+          "size": 7354713,
+          "commit": "6d49e07db88d1f620ae88643a0a2ef63b861b5b2",
+          "integrated_at": "2026-11-16T08:04:11.868875+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "3e859b95af4b72443ec5b3dfd30cd8696b9f67a360211c7788a2578e53fb99b2",
+          "size": 14511270,
+          "commit": "cd91cdc6d106b87117d5257c2b503d3feaee3627",
+          "integrated_at": "2026-11-29T09:30:05.426940+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "3e9fc55cd7509b1b96648a44cfc86ca30e7ecca89d71b3bc86202d3486ead0e0",
+          "size": 7423319,
+          "commit": "ed7161285fb363c40f7f3534493ae04597854ad1",
+          "integrated_at": "2026-11-25T13:42:28.929622+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "3fb2199cc718c414e154e60e80ba75c5e7a10edc33131c0539183937074d9197",
+          "size": 13981604,
+          "commit": "6ce8d3df7c195f3e428af687d0566b62048a8aca",
+          "integrated_at": "2026-11-26T17:57:56.481886+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "403455fbb18ad056af42923916cfe2676105433d4e9771cea6211a59a5bbb4dc",
+          "size": 7740177,
+          "commit": "6ad9dac22d2291ebc433653be4340ef53faffdea",
+          "integrated_at": "2026-11-27T18:01:35.496260+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "408cf60d4bb96dd3dab77d49b0db0fc254744fce475e3e358bd2510ce4db46ca",
+          "size": 13212685,
+          "commit": "3185479edd11f2064366715529357d74decc18a1",
+          "integrated_at": "2026-11-16T10:49:03.192015+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "41655b67433c975eab6cdbda82fdcb9dfed5f2e0650b488f320e90819aa65a0e",
+          "size": 7870581,
+          "commit": "f0808293796a1591d047d34d1a65b7178713e8f2",
+          "integrated_at": "2026-11-28T20:35:21.104199+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "41829af2967eba56d77edfafec3f5bf6c0327ce3cceecef18e7573e9e768d096",
+          "size": 7693626,
+          "commit": "b08df170dac152ad1c3e7d61f00603feb774f111",
+          "integrated_at": "2026-11-27T12:56:09.483202+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "41f01f3ed061f438b421b7ce2a28de7ddc46372d252ddc2ad579b1a9eb9aa7fc",
+          "size": 7662578,
+          "commit": "2a72a406f4907ae874c753491e5b172c76d1d7a4",
+          "integrated_at": "2026-11-27T01:45:03.386390+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "426ffe56ba85be7a599983d01944d5ad477e8809f4742cd3d343b1d483a9106b",
+          "size": 7720123,
+          "commit": "96171065771be942f779c9f61ceb5bc3cb06ddde",
+          "integrated_at": "2026-11-27T15:00:23.898287+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "42924ded26ec806efd689683953fe480736d823db670539adc0bbfe91a09772b",
+          "size": 7860030,
+          "commit": "ca099f7df364fee832e88343725e0d2722542330",
+          "integrated_at": "2026-11-28T03:38:26.922449+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "42c038ffa46c9cacb6f9a0040a3e1af754e6c2853305ba12e14000b845f30cee",
+          "size": 7660245,
+          "commit": "fc55d84d0c066f86db2a56e679b6dadb8f8b1916",
+          "integrated_at": "2026-11-27T01:20:56.647628+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "42f93e131a71ab8e0a53c990ff24c128d56c4f782f4517deb9576f619d28c304",
+          "size": 7730688,
+          "commit": "a436f544e166484e6db102c3ed4ede3e51f86cac",
+          "integrated_at": "2026-11-27T17:09:33.226618+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "43a6b40ef0575d28e7c46bcddd0ca719f0214a4200e0e308956174f024e950ee",
+          "size": 14005348,
+          "commit": "117e893755acb64ffdcb9cf298a9901f7df6c8c6",
+          "integrated_at": "2026-11-26T18:28:14.859550+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "442c96238b0007744554aa0bb4b0b7509d54d4cef71134daeadb9d42e71873cc",
+          "size": 14338663,
+          "commit": "ff9260ee0ca4f83fa5013e20851c0bbab417ec0b",
+          "integrated_at": "2026-11-27T17:09:33.226226+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "445447282455ce15779876bef435328f62b46df42626dfd57e8d9b46992dfd4c",
+          "size": 14498294,
+          "commit": "e54a63c509e666740a46d055d0358547cda23147",
+          "integrated_at": "2026-11-29T03:25:49.540017+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "450bebfc965d0189e85e734d1d2ef31859ec4a7d1e9e3c190fa522213e45a19e",
+          "size": 7899133,
+          "commit": "fd369f0cfd2a816db1ad685b7cd9793cb8ce1f38",
+          "integrated_at": "2026-11-29T02:46:37.210409+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "45303de2420597500342a057d64cc986ce58cae19c4bb4f1ea83d827dbb74b4d",
+          "size": 7369711,
+          "commit": "39566e1f0e73d83611167d205fb4faecd4464f83",
+          "integrated_at": "2026-11-20T01:44:53.426599+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "453ea28afbf26e214671f44d438d5db93d23db9b895dbd1c542c0fda4bca7bf8",
+          "size": 7682858,
+          "commit": "5994a58c2839eeba2a62223284be915bd96339fd",
+          "integrated_at": "2026-11-27T12:02:35.279829+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "46af3e85c95b094d69991d8264591db30c034df9d92578eb77ae59e983aa4da4",
+          "size": 13975658,
+          "commit": "f878e2bb2fbb9a329907dee46ea383d2c8eaef04",
+          "integrated_at": "2026-11-26T16:32:15.446481+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "46bad645db1cde5379a176c0560041e6eb413d6b2f84bef17a7843cb29c76061",
+          "size": 7881932,
+          "commit": "df68d38b5fb425c42cebfff34521aa741f789228",
+          "integrated_at": "2026-11-28T19:54:13.787450+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "46c0bf38eab53e5e11621a37217df0a14b065ec6d62009e7e3fed2ac06241e60",
+          "size": 7902512,
+          "commit": "da32abaf309d75b650f802c5571710a9a28e71dc",
+          "integrated_at": "2026-11-29T02:21:54.106773+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "48849619ffcf3dd53a22fe300d412d4571afa02f7871ebbf473bb7f1b66f3a86",
+          "size": 7645336,
+          "commit": "a7a056ec2bf8c39c81a75018a5f6ae0070fe5e56",
+          "integrated_at": "2026-11-26T19:27:44.584340+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "48926c2d44e88f68af0bc2da2ba2f8ef56f9c589a3c8e5c39186d5ff3b142ec0",
+          "size": 13585195,
+          "commit": "8b394516f3ec222efc942cf68f3ff6b72b3c8cdb",
+          "integrated_at": "2026-11-25T17:50:04.764138+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "48c6a0715519bf648656d9d79f05ecf0f61a690bb48027ced7a457f00f9888e1",
+          "size": 13455345,
+          "commit": "daece41992406f35d34afa4520da739a7a99c450",
+          "integrated_at": "2026-11-20T18:21:05.632606+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "4935b6918adeee6e32922a290a16224c50371a129032164572c89f2effdc3a7a",
+          "size": 7835488,
+          "commit": "4ea3d023f144b67b0bc0d1da0e3ba583e6f40b1f",
+          "integrated_at": "2026-11-28T00:28:51.226714+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "493ec4d578095b923c6539d1eee167299d1ce221abbf8910dfe6ca71f8bdd3ff",
+          "size": 7686938,
+          "commit": "e6e878c08ef6a0e7f7f0108020e52f77a84b2e26",
+          "integrated_at": "2026-11-27T12:10:47.112196+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "496551c92e916da1b9c710653012f849fce4a26f530ebdac4229ace3dcd8e7dd",
+          "size": 7740257,
+          "commit": "2c333de49b5dd43ab1d5103f4d3dc584251677dc",
+          "integrated_at": "2026-11-27T18:45:30.270723+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "4b829ccf2bd70901f2ef2163f74afbe3073376e1aa9ec9eb05c3f66145e5f437",
+          "size": 7910715,
+          "commit": "914cbc2c2f38a7091f7dc9f0798a3de232ae81ad",
+          "integrated_at": "2026-11-29T03:25:49.541341+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "4b8e034e1a9ab8d2ea89846c870bd03b0defb67df521acd154b8f6cab1113418",
+          "size": 7863053,
+          "commit": "885fe73b5e823222c23b7f1a273454ec92df310b",
+          "integrated_at": "2026-11-28T12:53:32.826603+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "4bc6b7080b00d820fda271a1e65fc18c5717a129e8d1b7c492712b78e1a9e6e3",
+          "size": 14353443,
+          "commit": "bfe9566e529032688ed971112c3bf438117d1983",
+          "integrated_at": "2026-11-27T18:21:32.512497+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "4c226af57d71a5c4752e757dc17f655cab932e6bf90ccde1d94d3ccabf19e46f",
+          "size": 14086622,
+          "commit": "06319f2a4bea70b844f27feff6bb5d275c001036",
+          "integrated_at": "2026-11-27T01:53:03.280104+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "4df1ff7065e6350b4c533e5f773476959cf30b973769962f7abd0c9b3b943c69",
+          "size": 14018855,
+          "commit": "fa8618e9de44b08d5e9363db86c51eea75cb2741",
+          "integrated_at": "2026-11-26T19:07:14.911687+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "4df812dfbbe056b74659c07bc4065305ee1a9d9d478de0d7cea711d20f36e4b7",
+          "size": 7428044,
+          "commit": "37b9f82c099e041d376a84e163748af69f60eaaa",
+          "integrated_at": "2026-11-25T13:34:10.271654+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "4f63401f95b1957fff5e92a22dd24e0b12ba74d45b613b779467f3a4ada8f7ef",
+          "size": 14354143,
+          "commit": "a9271dd1e0ec1eb94442daac93b223de3c104942",
+          "integrated_at": "2026-11-27T20:46:07.815108+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "50892ea2dc187583a72ecd0aae1ff9b018d70de9080d0d1377a54795bdbaa3ad",
+          "size": 7771003,
+          "commit": "18b61dbbf913bd9eb22355e696144c1dd9f67296",
+          "integrated_at": "2026-11-27T20:57:15.490140+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "50f647aadc9203d8aa9483469153b507430704a5337efdee5405b22867c9cc05",
+          "size": 7486575,
+          "commit": "60952951495813718e15c5f4b0a60b546710da1d",
+          "integrated_at": "2026-11-25T18:30:41.441132+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "5257378ad37de860459edc36bc3bc752d3b931580ce11950f28656b445455dbb",
+          "size": 14276274,
+          "commit": "b08df170dac152ad1c3e7d61f00603feb774f111",
+          "integrated_at": "2026-11-27T12:56:09.483202+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "525cf69807e58310600f4204c50c5aa650c9f809dc92a09c3fdc72ed859b0c69",
+          "size": 7393352,
+          "commit": "614e6982f31d77cdd8512aa969ac555b11b2a2e9",
+          "integrated_at": "2026-11-21T01:41:49.321091+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "529178fdc59654c4ece202465b43dd50c955789a568527a2c6711df602d326d0",
+          "size": 7877719,
+          "commit": "d4f406fcc665a881751c987ee8abd9b2942e0f5b",
+          "integrated_at": "2026-11-28T18:53:21.842361+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "5374744453834eb3a4af7786456e1330188b82bb58cddd02f88be4944fc7830d",
+          "size": 7890735,
+          "commit": "29066a29fb66c2b214d723be491898a67ecc49d0",
+          "integrated_at": "2026-11-29T00:12:32.450859+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "540f810bcf322d7ab32624ba52014b18117367ecf4862473830b9d8ca971d353",
+          "size": 13504833,
+          "commit": "08108bab382da88f1e0a4acbae185789d82e096f",
+          "integrated_at": "2026-11-25T13:08:55.737911+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "546e97c5661f8a1598789dc90415a71c4e80f6d16267f4c0691f7afdf8640afa",
+          "size": 7368707,
+          "commit": "39566e1f0e73d83611167d205fb4faecd4464f83",
+          "integrated_at": "2026-11-20T01:44:53.426599+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "54dd2429b03237dbd36fbb9f0128be7059caa04abf076119743c7259e0c2d200",
+          "size": 7413905,
+          "commit": "617bd1be43ef24c8e6685eb1ba5926e7f8158a72",
+          "integrated_at": "2026-11-25T13:08:55.737904+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "5517233d86d4c5c6385c441e7199bbc459f86c9b1a5113be0024aa7951de7afc",
+          "size": 7406373,
+          "commit": "ffe4802f33ebd7dfb92c38e6f7f4d8bb75504d0c",
+          "integrated_at": "2026-11-25T02:01:40.914915+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "55402ee7c849d9ac68d236c468d5ebd7991510a698455654c2e364cb0956dc4b",
+          "size": 14505083,
+          "commit": "f68701bf1740ba06c374bc95823f219c21adfed0",
+          "integrated_at": "2026-11-29T08:56:38.222628+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "55b6ad5504ee0ecab0947ac61da4c54b116e998c2df7027d3b0bc5760b7b2744",
+          "size": 7406042,
+          "commit": "62f7cf0365b7440f457a87d9956439e393be9f4e",
+          "integrated_at": "2026-11-25T01:43:30.504753+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "5644c7c61964798921255faedd03b283abd953e0a69f4feb3aa91cfbd392b103",
+          "size": 7409269,
+          "commit": "f582d609f9a16bd50834b394802cbf555707e2b1",
+          "integrated_at": "2026-11-25T12:47:00.195920+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "566f203fa21d30e0e77e6d10b78b7cc417c7fe3f8ab47798e9c4339087b4f880",
+          "size": 14369491,
+          "commit": "b92705501154c9b61e4f4bb8eccd939ac97a5644",
+          "integrated_at": "2026-11-27T23:59:17.046742+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "57798432bf2c074b92d1dd7c7bcf8759bc5ed1370222ede2e195d0449a26509e",
+          "size": 14265791,
+          "commit": "31d63ee1e7b3942c335eb860aca39b2127f32fcc",
+          "integrated_at": "2026-11-27T12:30:35.596808+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "579f97709dc8110d05c1e419e85e2b460ba82b918e55774580679e44495e50de",
+          "size": 7610513,
+          "commit": "40975fb0f749018560fff76df32877dca39a7ef3",
+          "integrated_at": "2026-11-26T13:47:49.645213+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "57abb1d09cfef3bbe09c6469bfd7d7c75c8eba0c700a087bab8a17fcda1bc25c",
+          "size": 7412158,
+          "commit": "c1ac1687f6890b93e5a9a6fba7e696682ba5204f",
+          "integrated_at": "2026-11-25T13:24:49.444475+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "57c714ab29317d4e933fb47938965232d5c6371d920e65f6b3d08c5422ed7584",
+          "size": 7396114,
+          "commit": "25a5c2151b6a78b0e764adee7f837887658f32bb",
+          "integrated_at": "2026-11-23T12:37:24.710894+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "57cd0c9c57bcdfb55944050a7aca3a85c2b4fbc98e3ed45535a7744d11a3f143",
+          "size": 13583757,
+          "commit": "6027ca30b9327bb2ab95acf23ff3942adcb2bbec",
+          "integrated_at": "2026-11-25T16:10:09.151563+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "5820e730b47788c107ce46729cb455a34a3e711b86a1041b8fe96907c549a2dc",
+          "size": 7611130,
+          "commit": "ebd9f3b5c1f03a31b24f6764f89b5977d172db07",
+          "integrated_at": "2026-11-26T14:01:52.038690+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "5858c41125f91ad46f39161706ac51eaa4e274e1398b04e3f3d3e57a09b3ca3f",
+          "size": 14248382,
+          "commit": "5994a58c2839eeba2a62223284be915bd96339fd",
+          "integrated_at": "2026-11-27T12:02:35.279829+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "59264077f6cac0b0c78b5957a27e2e2547b0a62f087e8b2ac7a4a21b4c98514f",
+          "size": 13518985,
+          "commit": "ed7161285fb363c40f7f3534493ae04597854ad1",
+          "integrated_at": "2026-11-25T13:42:28.929622+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "593a2f86a7ed83aea2229107ab7bab4914f7115fab3105471726f1b3bbdd90d9",
+          "size": 7913687,
+          "commit": "e54a63c509e666740a46d055d0358547cda23147",
+          "integrated_at": "2026-11-29T03:25:49.540017+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "5966c358c332ff98c090f5eb641451ed5ae5b82b34066d793db4bea14d1998d9",
+          "size": 13972981,
+          "commit": "568db45696849b31daef9ef0f4f5b8ed0341120a",
+          "integrated_at": "2026-11-26T14:28:19.816944+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "59cb281c54902d20376afaff8694f24a7d03ccfddc9eb87e8e5bb9493ef32be6",
+          "size": 14395539,
+          "commit": "ca099f7df364fee832e88343725e0d2722542330",
+          "integrated_at": "2026-11-28T03:38:26.922449+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "5af54d001dace87466355e9bacbb88a8564890e9b035bc2a5ca9d0477d243310",
+          "size": 7608350,
+          "commit": "2633349a2d5b4c68d7170ede2004a5151f6a27eb",
+          "integrated_at": "2026-11-26T12:36:18.200461+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "5bccfeb5e2e1604f2bc62bc784c2a6369007578b42ba94ef0d18beb2ba3949c8",
+          "size": 7914684,
+          "commit": "2fcd8e95e5fae65a8f000e6e9df25b1fedb8098b",
+          "integrated_at": "2026-11-29T09:19:54.608233+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "5bd921f9c2c14f009c32fea905b6b5c872b9d57912bd64b82b2346dd792d21b0",
+          "size": 13453286,
+          "commit": "026aaaaa151e5db677e8130249798eb8e5081b46",
+          "integrated_at": "2026-11-20T17:31:35.929222+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "5bfbf2fb10fe91d79b75edbd09be35487ee2195087bf2d0480e3367fbfb90209",
+          "size": 7743189,
+          "commit": "a9271dd1e0ec1eb94442daac93b223de3c104942",
+          "integrated_at": "2026-11-27T20:46:07.815108+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "5c0a0ac99e53840446015d8358fb773930971fbb95daf84d2499b9d88f4cdec1",
+          "size": 14364836,
+          "commit": "af887fde2883052901aa923455f9664a638a27be",
+          "integrated_at": "2026-11-27T22:31:37.571287+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "5fdecab6532f291c8bc59258f7ffa5c920b653e9d6bfe009d0f0e47cf0cd003c",
+          "size": 14452948,
+          "commit": "812e1499835bec82f29bae626370c399f10cf72c",
+          "integrated_at": "2026-11-28T21:32:13.594185+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "6052c0d78012af98d557b829879fa2e5a4111193cd5d8431a6a5b9f4023e190d",
+          "size": 7630400,
+          "commit": "170363125442a3c779ad32b94a79fe34ec6ec819",
+          "integrated_at": "2026-11-26T17:57:56.480868+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "61051b98d276ea78787f0d69a57bafd2229a46c1992940d9eaa64e4410d87474",
+          "size": 14381841,
+          "commit": "d453ff4efcae087088943f3b6a7c5dc0ff79877c",
+          "integrated_at": "2026-11-28T01:38:49.123494+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "6184f2192260fbce3e2614c51c93647f89bab3d313ee6c84e18021b3ae73787c",
+          "size": 13505562,
+          "commit": "12a0b9a503cea9fade611c5c81cdaa2b9899af57",
+          "integrated_at": "2026-11-25T12:56:39.144164+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "62e223e4068ce8e11951004927ffb24ebd7a751dc5a61ddde2c521475fc498ed",
+          "size": 7437576,
+          "commit": "b9455e8003ca17ca1518a92c5361227cdd276609",
+          "integrated_at": "2026-11-25T15:11:24.876431+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "637c03542936af4d4cc07da4611735fef98d0c2d3fb2952acb5ceb7a9b82a462",
+          "size": 7616338,
+          "commit": "2d2907643a93cc6fdc575ce1908df4ed9e41f0c6",
+          "integrated_at": "2026-11-26T16:04:33.865176+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "637c411bf3b94e7c6023415ea085d471fda4b9aae4d34806c4b0ef08c3b1f5ec",
+          "size": 7661638,
+          "commit": "06319f2a4bea70b844f27feff6bb5d275c001036",
+          "integrated_at": "2026-11-27T01:53:03.280104+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "63874b0b6bacd7f48a8e3a6367ebe3c5832af110daffa891b3bf46b00b281fef",
+          "size": 7747258,
+          "commit": "3db11c26f0c567fe3e6ade5b59cdcf4169c048ee",
+          "integrated_at": "2026-11-27T19:02:28.546403+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "63c4154de520f79f047bb244562fd12c382c164050c49c14621174b4f633c077",
+          "size": 14471850,
+          "commit": "7e9d625a309492006d0e1e82427665ab0ae444eb",
+          "integrated_at": "2026-11-29T02:46:37.025605+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "6414d82bbc5386cacdce41e169e647115c550b11819ed47d3fab5852c1fc9948",
+          "size": 14500585,
+          "commit": "2fcd8e95e5fae65a8f000e6e9df25b1fedb8098b",
+          "integrated_at": "2026-11-29T09:19:54.608233+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "65a98a120d00e097806e32e0c0b69deaf454f0cc7f54dd041e24477305d84184",
+          "size": 13501982,
+          "commit": "2365dcafe35ce3625838f826fd4da990edddb404",
+          "integrated_at": "2026-11-25T12:35:42.538860+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "6686f4ef0d9bf206654f6f21025cee7f8b528152bcab2c8b3d027715aa21b33a",
+          "size": 7761870,
+          "commit": "33ee051536bdf83109692d25b3472db92d7dadf5",
+          "integrated_at": "2026-11-27T20:02:28.490782+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "66e8a22456c976b820fc5fd04ce64f96471743b8911635bc3de8871c7872f577",
+          "size": 13211008,
+          "commit": "6d49e07db88d1f620ae88643a0a2ef63b861b5b2",
+          "integrated_at": "2026-11-16T08:04:11.868875+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "684e3eb7af89f7aade3c4ef1659a0405148919d1abf5e54868a44d48b4f86a55",
+          "size": 7905810,
+          "commit": "d22c77b58bfed76035067c6dfbb4dec2a1563616",
+          "integrated_at": "2026-11-29T02:37:41.069821+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "68dd6b442f6c36206905852bb8189fd0ee51a2f848953b9d234354271499b04f",
+          "size": 13223982,
+          "commit": "62201d0e54af4126ddced7bfc870431d0821f119",
+          "integrated_at": "2026-11-20T02:02:00.672016+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "6921a9ddb63a5e062ecccd7b450c3c6218e429bbda30aef1a5f98a1f404c1156",
+          "size": 14226593,
+          "commit": "6c3cd3b81dc58cd2642b88d3e6b062291f7a0606",
+          "integrated_at": "2026-11-27T03:53:06.564706+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "696843edf283a619a2a4aa4060f4007c3fca48a19283b2230c3b1674efd11c9e",
+          "size": 14356038,
+          "commit": "bc2e1afcfd388b353772c81f62de54577fffa2d1",
+          "integrated_at": "2026-11-27T19:34:02.238917+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "698801077463e733075cf8774e7d3c54af0c69c213c5b876232f124066633513",
+          "size": 14392708,
+          "commit": "22d0d48334793b08b2a82f4d56ad745b166af5c0",
+          "integrated_at": "2026-11-28T03:11:00.790669+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "699a8324c4f0579d878f776a0ab40d5f5236a7302d32ec63cdc9f026ef735f26",
+          "size": 7613453,
+          "commit": "dafc8259730a764487171d7e870d2389a95ee9ab",
+          "integrated_at": "2026-11-26T14:35:39.308589+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "6a61cbd1889d89760e7c2cefb6c11b795b83ebe0b32948e2987611dd01768e2d",
+          "size": 14254533,
+          "commit": "86220c1a79adf0eab355cec36caa0754b1d33b84",
+          "integrated_at": "2026-11-27T12:02:35.279185+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "6aac820ae4e443ba8685e56be58a2f5cdaad9fd0d12f84f568fdfe1e3bf32ddd",
+          "size": 7797566,
+          "commit": "9fefddb8f601672e731e5a72ec5209b821ab358f",
+          "integrated_at": "2026-11-27T21:21:29.605381+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "6ad145c9a887803c525cf0b2abc6544cf8f56338b3667d65d37085b12616d690",
+          "size": 7656429,
+          "commit": "d2f5f10af050f16774460dde1608dd4dbe23d032",
+          "integrated_at": "2026-11-27T00:07:18.398245+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "6ad9f07ee46c2f233b81da0fb2e54dc29aa9b3a2fe0628f21311eca23a12ea3a",
+          "size": 14357719,
+          "commit": "72f860ceae079194958c3a66f12875ec4202782d",
+          "integrated_at": "2026-11-27T20:46:07.814687+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "6b30bfc6d1d3eabbcc2def4e14498895d9634fbdc92dd45f90b7b35e166d6311",
+          "size": 13674791,
+          "commit": "60952951495813718e15c5f4b0a60b546710da1d",
+          "integrated_at": "2026-11-25T18:30:41.441132+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "6baab1d8200f278cf2b2950f95915e3a675db69a109841ac2cf93f6c1aea03cf",
+          "size": 13875550,
+          "commit": "712d966c55c1a45a4061645e28042ceb16bc4b2c",
+          "integrated_at": "2026-11-26T12:28:14.086497+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "6bff72f2aa50cdde396fafbf8eab6f64b7fab4a04461c24a09778e737c12eaea",
+          "size": 7438308,
+          "commit": "663535fd5e58fb8dba75f03bc94f8443fa129971",
+          "integrated_at": "2026-11-25T15:44:47.121481+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "6c28f5f16106ee9be5fe1073cfc6a5d053bb7572d9202ab26e545b9a5bd5d064",
+          "size": 7677534,
+          "commit": "94d436a9308eebbbd1443e47b0890bf5fb102998",
+          "integrated_at": "2026-11-27T03:31:02.262250+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "6c2b91a1e30a5a95c13f523272c98de5491f55ca37c66fba46d963d2142c20fd",
+          "size": 7794128,
+          "commit": "65a7fd2fcdf1106eb790085f069e844c95864c41",
+          "integrated_at": "2026-11-27T21:07:52.605373+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "6c39f8a01539a28cfe76b8c4b4e9c03c8f3b4dba7e67c3cf271c0902798c2b7e",
+          "size": 7409444,
+          "commit": "12a0b9a503cea9fade611c5c81cdaa2b9899af57",
+          "integrated_at": "2026-11-25T12:56:39.144164+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "6de741d1ed9f950449fce908cc4368b4647157415d8cac2f8d74e5361c1a2f4b",
+          "size": 13862931,
+          "commit": "4bfdb083626c2dc387dbeaeefdf2a82056ba37f5",
+          "integrated_at": "2026-11-25T23:26:44.197414+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "6f0a9502e50f405aae135cef996b353013652c07e2e9f24d5f344c040e40963d",
+          "size": 7635432,
+          "commit": "c5f7a4d5289205356dc7ccfbe32546414bc617cb",
+          "integrated_at": "2026-11-26T18:20:22.354922+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "6f40a9782e94d32f080abc38e72d348e9d712930a1d1de8d2ecf1617172d96e5",
+          "size": 7409444,
+          "commit": "12a0b9a503cea9fade611c5c81cdaa2b9899af57",
+          "integrated_at": "2026-11-25T12:56:39.144164+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "6f90769eb9d682dd130bb1773565b235ff5c6f25b2e908825fa5833ab68f90ee",
+          "size": 7644287,
+          "commit": "fa8618e9de44b08d5e9363db86c51eea75cb2741",
+          "integrated_at": "2026-11-26T19:07:14.911687+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "70d7bd0c925cfd3578a7409d03dccae35cc974eaf6379b48d4801384ac8306e4",
+          "size": 7865041,
+          "commit": "c804eaf3f0a140f7021abd2555a16f2891907cef",
+          "integrated_at": "2026-11-28T13:35:17.143329+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "724b6a802a7978698415361213934a641adddd48bb77b7c55e744f9f6255ebbd",
+          "size": 7403661,
+          "commit": "153d7cef1f16b9517fca67562941849192c6e414",
+          "integrated_at": "2026-11-25T01:27:00.818163+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "7440e10711ca14589b641e793b1cba0e5aefeee3c68425d9ac0178b0a8d3f8b5",
+          "size": 7692814,
+          "commit": "31d63ee1e7b3942c335eb860aca39b2127f32fcc",
+          "integrated_at": "2026-11-27T12:30:35.596808+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "74db20a736ba71be75206b31e38dc142ade370fe76f1f8e2d0dca57cef0eac49",
+          "size": 7410980,
+          "commit": "b22ee1cc973d4cdb02d23c18f69af9b5c4aaf0e2",
+          "integrated_at": "2026-11-25T13:34:10.271989+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "7594bbc42af683587e70ed4a27ea622142bee3baad59844d9af69d400bfd25d7",
+          "size": 13581253,
+          "commit": "107cba8ba1e999b4838605c4f8e0ab7582c3f2ef",
+          "integrated_at": "2026-11-25T16:10:09.154423+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "75a207eda4b2d1cfab4a6351ebccb167710cdc3663b20de21cb2a1f0800161bc",
+          "size": 7803506,
+          "commit": "ef92f519c32e34f9d82cab60949abfdcfbb4c5c0",
+          "integrated_at": "2026-11-27T22:38:43.125508+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "765f784ac7fdfdd48cfa9f0cad1d7fa2442bfa92c6e72ec8ee7cc07ae7d1a1e8",
+          "size": 13583363,
+          "commit": "2bd95e5d19d081c018e490be36d9dc091e0e8694",
+          "integrated_at": "2026-11-25T16:02:07.888944+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "76ed0e850fe234c6ee49eab5aca0f4f96ab22ad80684e6fc26806c888b80fb91",
+          "size": 14390957,
+          "commit": "d656288326e3be6a6f072227867194bfd028c689",
+          "integrated_at": "2026-11-28T02:55:56.867284+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "7796395aa9ef8ba9b739559e499a062a9001fdefd8f5d3195870e82fa4c52159",
+          "size": 13223982,
+          "commit": "c5d18b60785376956332db55b61867a6d90d3052",
+          "integrated_at": "2026-11-20T02:07:00.411140+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "7799be655c4b36e25cb8444d6a473df452e5340227882326218b77832a1c9fb7",
+          "size": 14472044,
+          "commit": "93a7483d323b87a0b6da888c4d33a95990a036b2",
+          "integrated_at": "2026-11-29T03:11:37.229267+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "77d90030fcc5d37d10f487939861139ba9288b83df81a042bf9c0d7f73fb99ef",
+          "size": 14500356,
+          "commit": "cd91cdc6d106b87117d5257c2b503d3feaee3627",
+          "integrated_at": "2026-11-29T09:30:05.426940+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "77e2511dd5d68b2c9d06e54656d092d5ea4ca50d614439faa6864cd58c30c269",
+          "size": 13768623,
+          "commit": "418d9cd1ff2185782a72b399574fae0ef5eaa489",
+          "integrated_at": "2026-11-25T23:15:55.946122+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "7865ed217c38f1a4039334b911361b7fb2fafd439cb034d0eff2176c3a49131c",
+          "size": 14370842,
+          "commit": "a15c643d2f182475338eb5f4ed44a35f31f1594c",
+          "integrated_at": "2026-11-27T23:34:24.770490+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "78b83c831328075c4a652a96d6978ec9caa4dc538769c45ab75e4315de797328",
+          "size": 7911937,
+          "commit": "da10ea46e08fa0ed5c3185724babf52173438f76",
+          "integrated_at": "2026-11-29T03:18:26.997772+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "794833680530931b592f38f3d4997d1680f5d89d47d3fa3241a55274fcc7fecb",
+          "size": 7356660,
+          "commit": "221e5419c24320a1ade4a036157cc46b0265a500",
+          "integrated_at": "2026-11-16T10:49:03.191899+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "79c8e72bca217a93024bdeb75653cbbefdef24580e69c2c76a46c522594f34ad",
+          "size": 14478644,
+          "commit": "189f7b0f12dbdcb59c065c2c49442a4a24f4fe42",
+          "integrated_at": "2026-11-29T03:25:49.540924+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "79f879817ae235fa07685305e1904c648a086262738a643de618027dc7d83388",
+          "size": 14474913,
+          "commit": "99cbe83f992f887f03b9f448b6dc25e84921a47c",
+          "integrated_at": "2026-11-29T02:55:15.306612+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "7be4114305ce0d9eccc030bec3a9e206d5d627870f8985fd114442a4a3b5b5b7",
+          "size": 14031973,
+          "commit": "556dd8206bb3e82a6a8c362b2cc6fc65a6359577",
+          "integrated_at": "2026-11-26T20:09:25.235592+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "7c8828b65719e0f2525a5f277474b29ae621912de2a9241fcb6b696ca2ce8324",
+          "size": 13984306,
+          "commit": "170363125442a3c779ad32b94a79fe34ec6ec819",
+          "integrated_at": "2026-11-26T17:57:56.480868+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "7d5915211126f912b6290717c84974480b6ed8e706fcbe0fbb3b6481bbe230ae",
+          "size": 13476287,
+          "commit": "153d7cef1f16b9517fca67562941849192c6e414",
+          "integrated_at": "2026-11-25T01:27:00.818163+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "7d66a694071eba9e8326ca497d5c5dbde945e94170553353775f67286dd7ac4e",
+          "size": 7639694,
+          "commit": "0d99e822c48841211904c3e0eb02011d784a86fb",
+          "integrated_at": "2026-11-26T18:57:42.469067+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "7ea6163925a1e4d056cce9fe09ee76fe35ac5a0284a10dda4d049da72b3ee4cc",
+          "size": 7857778,
+          "commit": "22d0d48334793b08b2a82f4d56ad745b166af5c0",
+          "integrated_at": "2026-11-28T03:11:00.790669+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "7efd1111d358670b1d5d899f00acb1fd5f096d0df92b928367bf93beb38a029f",
+          "size": 13537690,
+          "commit": "becb56464658b3a6cf5cc6713c9506b4e821df74",
+          "integrated_at": "2026-11-25T15:24:43.263606+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "7fb7506b2f831fbb1338dc6bfff096094089e9c9d749a487e73d5ccf43d00bd4",
+          "size": 7679903,
+          "commit": "686e207c9cb688485af4fe08e893d2af35dc0aa6",
+          "integrated_at": "2026-11-27T03:39:06.365281+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "7fea3fa739f41c43b2c3a95ee3d4357ee2fcf20b278f9aceb9f1f94988034a95",
+          "size": 7916966,
+          "commit": "06f4c8122df9734e79a4a7ed6bb75e27f450e18d",
+          "integrated_at": "2026-11-29T09:19:54.608184+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "805238035ffa861e10beabf939200f00ffcf397e04b1bd9caa4ac3b233c979a0",
+          "size": 14169385,
+          "commit": "6cab0a29374b54c2df354e875776bd5a90509616",
+          "integrated_at": "2026-11-27T03:39:06.366244+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "8087471b1c4be8a4aab56b3ce8ab97a0912084e3b73243d06fd95fb7a792657c",
+          "size": 7673562,
+          "commit": "cb8b9f3d46a7551c75dbc5e02e586006a872e213",
+          "integrated_at": "2026-11-27T03:07:59.748659+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "809b786fb2ec91444e40c116a0c13077eac04b239fb3f67778e0d66ed2c7c588",
+          "size": 13221143,
+          "commit": "67dde84492f7fb5416f6b85cbba37b9fb156f5af",
+          "integrated_at": "2026-11-20T01:30:55.497506+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "80c7628a358872ffc1fac6991add810712cef209f609f3c4b9357f57b3fe81e8",
+          "size": 7402100,
+          "commit": "4d4a659801d2aa44ec4b0052fcb781005b0fcee9",
+          "integrated_at": "2026-11-23T18:52:30.738277+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "8161333273dc0812c1410fb7d93bf7ed0ed434950f47267c7fb1022562f1f207",
+          "size": 7373016,
+          "commit": "c5d18b60785376956332db55b61867a6d90d3052",
+          "integrated_at": "2026-11-20T02:07:00.411140+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "825cb20748c5c355f04d08c88ce61e56fd9e5853c257cf0115a0ae21611b896c",
+          "size": 13975421,
+          "commit": "dafc8259730a764487171d7e870d2389a95ee9ab",
+          "integrated_at": "2026-11-26T14:35:39.308589+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "827a92ce73911362055bbad3d65ff0f1086648f9d74048bd5d71174ba68128da",
+          "size": 7675220,
+          "commit": "7e261a6a2f0bf20fde37d051af41a5b38e64f229",
+          "integrated_at": "2026-11-27T03:17:57.536740+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "82b89cbdfb466a6ff2fc63a8f1d925c9333309019ffbee1c0231b0f82f5c21b7",
+          "size": 7374849,
+          "commit": "e0466c5eae6f703a38b8b1ce96d0023be69ca8ba",
+          "integrated_at": "2026-11-20T07:55:58.690195+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "82d70c2f430f03fa18b0b343fe4c8a77b3d7f54aa861d7cb6ab20b8a95c530ab",
+          "size": 7410555,
+          "commit": "ed7161285fb363c40f7f3534493ae04597854ad1",
+          "integrated_at": "2026-11-25T13:42:28.929622+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "832e37f61e8a3b1a4c69ea01c0c8b3006e1e68b8d77158ff25503064f9004dbf",
+          "size": 7571301,
+          "commit": "6b5654143a9c17979ab8b50b6e161f8a2ae50693",
+          "integrated_at": "2026-11-26T00:29:06.634242+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "8454c912dbc63a7daa29dc6789c23107312f52bfb77d6162cf00753b11ebbb45",
+          "size": 7697618,
+          "commit": "624fa873f7042101ed06f72c97f1b20846fab0b7",
+          "integrated_at": "2026-11-27T12:56:09.433170+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "8468838b01c45296ab147e6021bfdf3a9cdde64f7e036960d27b1ad640106306",
+          "size": 13485652,
+          "commit": "62f7cf0365b7440f457a87d9956439e393be9f4e",
+          "integrated_at": "2026-11-25T01:43:30.504753+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "849af111b4ff2ba7f180e007d949e731b712dab596ec3a5be76467457c076105",
+          "size": 7798790,
+          "commit": "3a543ac54d3e2f8bbe058dbb2c90b32c481f70a0",
+          "integrated_at": "2026-11-27T21:49:48.293733+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "8531c8b8f9703bef964b1641dbf30516dbd33b31a84c817cb1490857daf47642",
+          "size": 7605323,
+          "commit": "12a10b39e0b38edf0160db804a1d49524a131e06",
+          "integrated_at": "2026-11-26T12:27:34.092631+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "85e2f1f940e73ab90accdc677f0170a8016c76f087ac2366fff7c6d994c8cf11",
+          "size": 14406732,
+          "commit": "bc20495ebb25c227638e7cb5af1406084ce9911e",
+          "integrated_at": "2026-11-28T13:35:17.142362+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "869c7c6c9204b1b63f2c4521de670d3d5dfa8f290ced5520ae4fe1f068d9fbe3",
+          "size": 7871155,
+          "commit": "e911ab7a8fa919579e3c02f53cb26c3daa11b536",
+          "integrated_at": "2026-11-28T16:51:26.653722+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "877267a4e153b0f8a5363a061685bb046f8f5d937d8be99e584ceea841a00aaa",
+          "size": 14356738,
+          "commit": "90694d60091a1a45b9a1efc52703f7d25ec745f5",
+          "integrated_at": "2026-11-27T20:46:07.815104+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "87d5ebd4b1286cdb08f7215e7b16e9ee86bf29a3fbf64296ea28c43813bbac34",
+          "size": 7622767,
+          "commit": "ed939d3b92f246f6e60bd94815706b87b862d7d2",
+          "integrated_at": "2026-11-26T17:15:15.857560+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "8a8213c68613261210b4aeeba387491cc1955be4270ff00070fe96adc93d3b68",
+          "size": 7376388,
+          "commit": "0df9abe930d4d0a867e4e945bbeba150d6e37d6c",
+          "integrated_at": "2026-11-20T09:57:27.068546+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "8b3cc76896931f4c985cebe00195dea41dc0e77fc1f73a78b52fd745f621350d",
+          "size": 13452290,
+          "commit": "0df9abe930d4d0a867e4e945bbeba150d6e37d6c",
+          "integrated_at": "2026-11-20T09:57:27.068546+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "8b8218b6c9e4dd5a1916cee7c9319564b733cda5b46410a4c7467d8921bef142",
+          "size": 7868638,
+          "commit": "f1ba90f4b238b5b0d9c7dd227663b58f11915984",
+          "integrated_at": "2026-11-28T16:39:25.910129+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "8b9a532b01a2e16c64a02cc34addaf0ace9da1e81ea198230c569ec52d324721",
+          "size": 7873708,
+          "commit": "24455052584524a2df8585ef1223a8d8597db533",
+          "integrated_at": "2026-11-28T17:35:55.489005+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "8c92a5f9907f69b0f773cfa7c364704979954ffb43620b464d1e8a4e9b9f556d",
+          "size": 13499984,
+          "commit": "ffe4802f33ebd7dfb92c38e6f7f4d8bb75504d0c",
+          "integrated_at": "2026-11-25T02:01:40.914915+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "8cda66afa967b5c8ad42b07e2a0a853598518bc183b647191dca0800f73fabba",
+          "size": 7679014,
+          "commit": "b10c0e84c4464bf59e9d1f50c87c90a07fc4d7b4",
+          "integrated_at": "2026-11-27T03:39:06.366033+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "8ece0bf0e0da1e67077f9819bca12c564c89c4e03ddfe06b21e497977e7a4441",
+          "size": 14425050,
+          "commit": "ce04d15bc1f107fce0ae40921dd0eaa4e14be36f",
+          "integrated_at": "2026-11-28T18:35:29.944837+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "8f3cc8983d2b64b87340fe28e3fd2b0bdb33c10c523dd8614297ee8a4a31f83c",
+          "size": 14417488,
+          "commit": "e911ab7a8fa919579e3c02f53cb26c3daa11b536",
+          "integrated_at": "2026-11-28T16:51:26.653722+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "8f81c84d3f5968eb3d63f630ae8e034c2d4ab4d9e9c97e7886f81d7ea38c6c21",
+          "size": 7670675,
+          "commit": "af63598383b34110e6c6f4793ebfed6d98ed0efc",
+          "integrated_at": "2026-11-27T03:24:39.499661+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "8fbf39d8747cd000d260bedbfa045fce43da54a853d8aace6366d9760f303233",
+          "size": 7900170,
+          "commit": "6164c57a1fd60ef2d5aad0bcafe695fbfcd6e18b",
+          "integrated_at": "2026-11-29T01:14:28.346849+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "8fbf80dd688dc75a8945a4cd4b0e0d1e915558f5b6ad76c063ce3312cb99fbad",
+          "size": 7650818,
+          "commit": "a28c5c3d267bb9bda0843dfcca4aff8890c5a8fb",
+          "integrated_at": "2026-11-26T20:09:25.234758+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "9276ff7fd12b12211d0b996157a134055324e67a2f443771142f60a3893f1371",
+          "size": 14375399,
+          "commit": "d1d5857963dc0e3d80fdd148d657f348c8d78698",
+          "integrated_at": "2026-11-28T00:11:20.888211+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "9494f8af5018203d73ee1c8c62911e68ab288082fa892c470152ef5a9c64a67a",
+          "size": 7888315,
+          "commit": "812e1499835bec82f29bae626370c399f10cf72c",
+          "integrated_at": "2026-11-28T21:32:13.594185+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "94e31cfccc3beded6a438006774d82cc088cda7f5fe7eb83994ef62b1ae1360d",
+          "size": 14440839,
+          "commit": "48b4ede60e8bb4ed9a33d70196b58eeb356f246b",
+          "integrated_at": "2026-11-28T20:48:00.177588+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "95a771aa28df4b7f50766fedd5b84b9af32f7c867d1821511d076cd590567b70",
+          "size": 13537690,
+          "commit": "becb56464658b3a6cf5cc6713c9506b4e821df74",
+          "integrated_at": "2026-11-25T15:24:43.263606+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "95b3ce77fbb3818e269198009170e399a13fd60381922caab7fba48ea5855109",
+          "size": 14361624,
+          "commit": "82c9a703ee4f9ef3ba1ec3760db80baa5359208a",
+          "integrated_at": "2026-11-27T21:07:52.604613+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "95f02aa69f5384ffa05ad69c5e274600a88b82aac4427a0dedf557874ab3e0b0",
+          "size": 7373333,
+          "commit": "4d3c33b668644365bd5562d7743a0949d044b99f",
+          "integrated_at": "2026-11-20T02:07:00.411005+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "960844d28cd4c377fbdc309bcdeb7faa49f46c3c27b73a643efc848e20875e0c",
+          "size": 14399632,
+          "commit": "885fe73b5e823222c23b7f1a273454ec92df310b",
+          "integrated_at": "2026-11-28T12:53:32.826603+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "960f6928b0c3e7c6eb63f24b3b01ef1197f5403e7b66ac16fd4e8faa65c54e2d",
+          "size": 7437576,
+          "commit": "b9455e8003ca17ca1518a92c5361227cdd276609",
+          "integrated_at": "2026-11-25T15:11:24.876431+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "975bc195e1869abd0dfc2ec495932f72fcc03540fe4371b59f9ea84fbc6e520e",
+          "size": 7367113,
+          "commit": "68df9630284c399585441cf45555742c782fb914",
+          "integrated_at": "2026-11-20T02:02:00.672515+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "99adf818cfa4c923857538137774137c87d0e62d7fba7c58a60c719b7604dd00",
+          "size": 7843923,
+          "commit": "c9751905367c923502fbed9ca8d152b5e657a3df",
+          "integrated_at": "2026-11-28T01:50:32.351229+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "9a2ce2dbbe21d7801344e288cdde6d7d458b365f9be273d4fb6af5aae3d5d462",
+          "size": 13481751,
+          "commit": "c2d9fc0a2e5fdb5db8414b4c00490b53f6dbedc9",
+          "integrated_at": "2026-11-25T01:01:12.865841+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "9a789c621ca5e285cc176a72d0b44c2f52685e7e01620d745b6e0c8c9f012453",
+          "size": 7657512,
+          "commit": "d1127378a692e8db698507523330d4659793ecb2",
+          "integrated_at": "2026-11-27T00:21:48.966265+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "9b0eaa894a664c527f8d3d9398321519ab8df8641686af944fcc7d0dcd47dbc7",
+          "size": 14454440,
+          "commit": "2a14523a6a7c8090c865509b0d843d4774de358a",
+          "integrated_at": "2026-11-28T23:54:55.557010+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "9be58c6c0171a8a0cbefe18ee7eb29448911e84cd754d7d21e92eb34eec91c33",
+          "size": 13506555,
+          "commit": "b22ee1cc973d4cdb02d23c18f69af9b5c4aaf0e2",
+          "integrated_at": "2026-11-25T13:34:10.271989+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "9d2a775955ea666549c4afdb78ea1a3e0e291662c705d7a3d8b52badaed5455a",
+          "size": 13485234,
+          "commit": "1f95b7984ef036dbcd86787b9acc7694f9d75ad6",
+          "integrated_at": "2026-11-25T01:43:30.505616+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "9d5d0d8b818393a1719feaadb94b468cecfb0833d0a79236257dda3d6559d63b",
+          "size": 14353217,
+          "commit": "eb20c163c5f2c765bd00bb759f623ec08675bdd9",
+          "integrated_at": "2026-11-27T18:45:30.269028+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "9e9da6be056760e7e52eb7d390da7f103f49f9ac061512b6bcb5f0e070140f58",
+          "size": 14359849,
+          "commit": "18b61dbbf913bd9eb22355e696144c1dd9f67296",
+          "integrated_at": "2026-11-27T20:57:15.490140+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "9ebc9b9e45108caa86792ead2fe82ccf3e9715cd10f5330cd17527502522b13e",
+          "size": 14360924,
+          "commit": "65a7fd2fcdf1106eb790085f069e844c95864c41",
+          "integrated_at": "2026-11-27T21:07:52.605373+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "9f9a08d6ac094e932ecbc50a278f2c7b9e6ee5401debccf9f04d886cb591fb2d",
+          "size": 7626732,
+          "commit": "8696dccb616b91a10442fc3d9775324990a03df0",
+          "integrated_at": "2026-11-26T17:40:43.786650+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "9fb0fac4039dd3e628145ad72d42a152fa3da4dde087ed6203ddb61bdf887363",
+          "size": 7820018,
+          "commit": "a15c643d2f182475338eb5f4ed44a35f31f1594c",
+          "integrated_at": "2026-11-27T23:34:24.770490+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "9ff6c40234094b081f348245c89a90dac32aa32b3ed3b3a3b92b9d40f2d88829",
+          "size": 13993231,
+          "commit": "506136f329695a9995b95b4a612aedd19321732a",
+          "integrated_at": "2026-11-26T18:08:48.426185+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "a21c1f23d9a58fc7d271a608477c29b3432af01ccba9b203895e2766bc264b5a",
+          "size": 14257583,
+          "commit": "94f52f272a91ada50cb22a181da41b336b76c572",
+          "integrated_at": "2026-11-27T12:30:35.599321+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "a2f329f67dd7f10eaf25a2074993a997823f19db1e1728eaa25ed7a226f3ecc2",
+          "size": 14502191,
+          "commit": "bfb50d29249a24d8bae3c9f2b414625abcdc9e7f",
+          "integrated_at": "2026-11-29T09:11:55.335140+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "a311b8e7744d153eb11cd56633bad881978497e9441a8ee7d857022b630896bb",
+          "size": 7648555,
+          "commit": "556dd8206bb3e82a6a8c362b2cc6fc65a6359577",
+          "integrated_at": "2026-11-26T20:09:25.235592+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "a3bb82c972b1ad4d22e305d87f46bd15c6a6d8367c41c60b4083d2cba3536ce5",
+          "size": 13509460,
+          "commit": "f582d609f9a16bd50834b394802cbf555707e2b1",
+          "integrated_at": "2026-11-25T12:47:00.195920+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "a3f977dcd16d674df4d7442ef82ce9a88fe4dbf33d9b10297b596f4ae206d770",
+          "size": 14511150,
+          "commit": "79577662a08f19f2d2e3aa5ad43352960ebf8b27",
+          "integrated_at": "2026-11-29T09:19:54.605373+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "a40b435ea61ce7dfaac157ec5ec7abe2e267556a62f9e8c09e5e256f6faf109d",
+          "size": 7916544,
+          "commit": "f68701bf1740ba06c374bc95823f219c21adfed0",
+          "integrated_at": "2026-11-29T08:56:38.222628+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "a42c6ce40689c5942e444fae72045627ca84c1a1b72c2e31a81e7d5f6abe2a28",
+          "size": 7393352,
+          "commit": "614e6982f31d77cdd8512aa969ac555b11b2a2e9",
+          "integrated_at": "2026-11-21T01:41:49.321091+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "a4324c20c80c239b06bc3fc88d1ecfc4c6f0f6c8585a7dd7d46bfa5b8807c89b",
+          "size": 14372732,
+          "commit": "32a0d17306aba2d05e5766333d7d99daa1f97f02",
+          "integrated_at": "2026-11-27T23:45:42.605222+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "a879319b047528e66aae65b9dec2b792841b563b129b2ae50a60e08a8d032313",
+          "size": 13463382,
+          "commit": "571372be29b7b6e3fd37baa0067e40e411076b65",
+          "integrated_at": "2026-11-23T10:32:16.025446+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "a8df0057cf1abdc7627cf78f99d5ef5c4f2a2272237ed1ed0b4f68f87d358195",
+          "size": 14356038,
+          "commit": "e4e75ae1192cb58d7c83d0447af73ecac91637d4",
+          "integrated_at": "2026-11-27T20:21:58.250382+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "aac2d24a71d3441f911fe6f650e823674c39ae37a971a12e0c78a5c413f04728",
+          "size": 13474895,
+          "commit": "a6b04fcf39b698ec31ac4b84c22fd5fa7b597ceb",
+          "integrated_at": "2026-11-23T18:23:01.382526+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "abb516b976a54aa37bb27545986327742fcb26c7d0aacdd088137a30d4342e2d",
+          "size": 7524701,
+          "commit": "418d9cd1ff2185782a72b399574fae0ef5eaa489",
+          "integrated_at": "2026-11-25T23:15:55.946122+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "abe2f0224b0fade1c879318da6b2652d9a4f6673e536fb1865dc846ea950b04e",
+          "size": 13479352,
+          "commit": "a6d84b5ff79037a246a6ac8133ff434ea9f1ea05",
+          "integrated_at": "2026-11-25T01:43:30.505689+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "ac48bab66f9e1d776ca67e4f5eb198f0bd177af1223c1124c968774eda9649fe",
+          "size": 7420912,
+          "commit": "df26cff7834cbd3dd809a48166dd4d4e736901b9",
+          "integrated_at": "2026-11-25T13:08:55.736741+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "ac98279d7b4f6639ffae38b564821c14bf50fe6955a2026b7440fcf79528495a",
+          "size": 7739541,
+          "commit": "c924af56ea6264beae427d73dc0593e33c9a0e72",
+          "integrated_at": "2026-11-27T17:37:13.725315+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "acd0633d2a1ca56554f1af972af3400eef1d28936275401117023eaeb1ae82ea",
+          "size": 14420716,
+          "commit": "24455052584524a2df8585ef1223a8d8597db533",
+          "integrated_at": "2026-11-28T17:35:55.489005+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "acfc15365323f2b405359752edbccd8deef2d80b003462f96bb8940f56c0d3f0",
+          "size": 13213600,
+          "commit": "221e5419c24320a1ade4a036157cc46b0265a500",
+          "integrated_at": "2026-11-16T10:49:03.191899+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "adca1d116590773a4f1bcbbfdaa92b3efbacee27d4c64f7040c9912fa4d12f37",
+          "size": 13547130,
+          "commit": "663535fd5e58fb8dba75f03bc94f8443fa129971",
+          "integrated_at": "2026-11-25T15:44:47.121481+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "af50964679c5ea5bd204122f734a34dad896db70792d86c5a69cf6ab2b198a61",
+          "size": 7431917,
+          "commit": "663535fd5e58fb8dba75f03bc94f8443fa129971",
+          "integrated_at": "2026-11-25T15:44:47.121481+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "af90a8a170bb3abcd68542902bd1dc913f943617a15abdc2ca7d76ef55b11a7c",
+          "size": 7907711,
+          "commit": "7e9d625a309492006d0e1e82427665ab0ae444eb",
+          "integrated_at": "2026-11-29T02:46:37.025605+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "b0cf89c59551932fba701645644d7063ecd3f8c85cdf6eb97fd77a4f84d923e7",
+          "size": 7741599,
+          "commit": "bfe9566e529032688ed971112c3bf438117d1983",
+          "integrated_at": "2026-11-27T18:21:32.512497+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "b15117e1873ed83c0e5cfcfaced86b4435851d157e302bce3015e4c651bba3a1",
+          "size": 7676851,
+          "commit": "19eb7c44a9a749bc20aac7d0672303def2c6495b",
+          "integrated_at": "2026-11-27T03:24:39.498534+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "b1747eafc4cccf304a370dab5da495ff17aebfc9d4f20f9190ca7c400b3df1d3",
+          "size": 7403688,
+          "commit": "c2d9fc0a2e5fdb5db8414b4c00490b53f6dbedc9",
+          "integrated_at": "2026-11-25T01:01:12.865841+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "b255ceaae071138b4337602fbafe9e4388cd4b5dae590a027897b95728913e0f",
+          "size": 7764842,
+          "commit": "72f860ceae079194958c3a66f12875ec4202782d",
+          "integrated_at": "2026-11-27T20:46:07.814687+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "b2645980d27a0c8aacbe65e26254741ba6f9265cb1290528a68d4fc1ab4210c9",
+          "size": 7354905,
+          "commit": "3185479edd11f2064366715529357d74decc18a1",
+          "integrated_at": "2026-11-16T10:49:03.192015+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "b280123c1f99db8234bbaddefdfb304615b807924f7a8c9f555036d1e7c8fae1",
+          "size": 13971984,
+          "commit": "40975fb0f749018560fff76df32877dca39a7ef3",
+          "integrated_at": "2026-11-26T13:47:49.645213+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "b2c6825e3effd1f3e7d1313bc182b38d829d74bf603f02937fa5962b7d0f5b61",
+          "size": 13515377,
+          "commit": "c1ac1687f6890b93e5a9a6fba7e696682ba5204f",
+          "integrated_at": "2026-11-25T13:24:49.444475+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "b2c89d1a95359106b02156b9cead7eb5b53ed117795bda6552bcde0a9fc69d71",
+          "size": 14282857,
+          "commit": "b7b178b3833d282a568912ed3338f0b01fa70c0a",
+          "integrated_at": "2026-11-27T13:09:28.563379+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "b35b473406cebb8a3dd38f56a382b0e7d57e03ab21d37ac12a43a502920ce330",
+          "size": 13872986,
+          "commit": "6b5654143a9c17979ab8b50b6e161f8a2ae50693",
+          "integrated_at": "2026-11-26T00:29:06.634242+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "b3df9ea7e3b8008cca2ed237d3d8bc463afb3f5a0a39241ab9f4880210e0695d",
+          "size": 14264775,
+          "commit": "4210ad99cceb12b8cc009514e96563601f6cc245",
+          "integrated_at": "2026-11-27T12:19:51.876422+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "b3f5a4db8ad7c85ba325fa044362d27f89bea63e17a2a57416af3180f29189e2",
+          "size": 14015253,
+          "commit": "0d99e822c48841211904c3e0eb02011d784a86fb",
+          "integrated_at": "2026-11-26T18:57:42.469067+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "b4161925486e6de32c03c97948562382613bb569840c467b057da95210e8d50a",
+          "size": 13474895,
+          "commit": "4d4a659801d2aa44ec4b0052fcb781005b0fcee9",
+          "integrated_at": "2026-11-23T18:52:30.738277+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "b51decc1a02c8e292c81a5d7b46b9e8637214904c82c461f8464d53e7c821863",
+          "size": 14412584,
+          "commit": "894a4d5f04d9f962384138df77b5f68d7eb03b03",
+          "integrated_at": "2026-11-28T16:24:03.424018+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "b6b017268886a7b14874bbdc1c3464dcb6341912a0a1f847b90ca7e85bf54779",
+          "size": 14350758,
+          "commit": "c924af56ea6264beae427d73dc0593e33c9a0e72",
+          "integrated_at": "2026-11-27T17:37:13.725315+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "b70a8adfe2391268e11170b6136b0f3de5630e18e582aac6dce6969d3320ac85",
+          "size": 14134860,
+          "commit": "af63598383b34110e6c6f4793ebfed6d98ed0efc",
+          "integrated_at": "2026-11-27T03:24:39.499661+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "b76ca5068e4227c36756d0f713bb6614e54ce066a568af9aef586294f924bfe3",
+          "size": 13521322,
+          "commit": "ed7161285fb363c40f7f3534493ae04597854ad1",
+          "integrated_at": "2026-11-25T13:42:28.929622+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "b7700e2b5523329b5d1855fce6fdd01ed406f50ccf65b7f99bf3a972f0d6e230",
+          "size": 7452904,
+          "commit": "8b394516f3ec222efc942cf68f3ff6b72b3c8cdb",
+          "integrated_at": "2026-11-25T17:50:04.764138+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "b884acd3bda0bad19ed99d6cc131098681f8bc200038117f3814267942a4a541",
+          "size": 7865957,
+          "commit": "bc20495ebb25c227638e7cb5af1406084ce9911e",
+          "integrated_at": "2026-11-28T13:35:17.142362+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "b8bd14aa2e1e39e91dbb1d5558c116ccd24624279567d4a4a06da79fcf0383dd",
+          "size": 13516542,
+          "commit": "df26cff7834cbd3dd809a48166dd4d4e736901b9",
+          "integrated_at": "2026-11-25T13:08:55.736741+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "b9c22306ce05a43822dad217694d912ec27617bbad70b263ff123b85c69eec69",
+          "size": 7887252,
+          "commit": "e935fb6aa0d62fd47a23fec9c1544fa0b65a8ddb",
+          "integrated_at": "2026-11-28T21:16:54.224932+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "ba3572359c6b6f03aff5c1a210d713851f924457141d9e4a8c3e6200dc0cbb21",
+          "size": 13540888,
+          "commit": "663535fd5e58fb8dba75f03bc94f8443fa129971",
+          "integrated_at": "2026-11-25T15:44:47.121481+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "ba700739fb37fb9457d55abfff267fc8d47ba8b5e44c726f5fb193201a50942a",
+          "size": 13976605,
+          "commit": "dc4edcc69fc3efc4838ad02b42bfdd2fc9a2768c",
+          "integrated_at": "2026-11-26T16:21:25.777997+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "baf6c9fc230d8c8e79a524388c370300edf3037b97e92e1f7755d67f715d0be2",
+          "size": 13456341,
+          "commit": "ea209a207a83f719c149dd98fd68bafdf7b91773",
+          "integrated_at": "2026-11-20T18:21:05.632360+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "bc371e94f672ef508207fff89a165606968dc2f3e3f489a65ec31ca4197bf5b3",
+          "size": 7681711,
+          "commit": "6c3cd3b81dc58cd2642b88d3e6b062291f7a0606",
+          "integrated_at": "2026-11-27T03:53:06.564706+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "bc54d424dd4d56311bf09893b8cfe93c2353958dfe7c1d8f2f2690abf846932d",
+          "size": 7889288,
+          "commit": "0bb9734e354478188f83aaed45b97429a9e86510",
+          "integrated_at": "2026-11-28T21:45:40.213447+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "bcbdc2cf62270d2cd641f44523079c9db1447736bd7cc9ff8dc19eaa5826fa5c",
+          "size": 14031973,
+          "commit": "a28c5c3d267bb9bda0843dfcca4aff8890c5a8fb",
+          "integrated_at": "2026-11-26T20:09:25.234758+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "bcc1cd3097bccf42d291ebfc73a5302444ef912ee2cf92ab0fd0dc69cf21550c",
+          "size": 13546055,
+          "commit": "b9455e8003ca17ca1518a92c5361227cdd276609",
+          "integrated_at": "2026-11-25T15:11:24.876431+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "bd2653000b85b0b792577bfe08175da101b650c1dfe9e612130d8dda5db0c586",
+          "size": 13968672,
+          "commit": "2633349a2d5b4c68d7170ede2004a5151f6a27eb",
+          "integrated_at": "2026-11-26T12:36:18.200461+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "bd2943a497ebad798af525a3950d48bf6136f9aa70d12ff4b7af090137712bae",
+          "size": 7422195,
+          "commit": "ed7161285fb363c40f7f3534493ae04597854ad1",
+          "integrated_at": "2026-11-25T13:42:28.929622+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "bd4b72211fed87064e8e6cff7be673f177c035e9584342fb76cd3c30057e5ed9",
+          "size": 13471172,
+          "commit": "2d32fb8b48d88cc52a79f3370c98bf711465dc94",
+          "integrated_at": "2026-11-23T16:17:34.982983+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "be4da46df5a1639f005370b22728bc1445e0b5e075146abcc3f319a5da9e7649",
+          "size": 14514360,
+          "commit": "a8d096e90737096891090f25136f8f219aee708f",
+          "integrated_at": "2026-11-29T09:34:17.088389+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "becd53d4910e0de73e933c66baa90970ad099cf46beba273492724e53e50a956",
+          "size": 7662833,
+          "commit": "06319f2a4bea70b844f27feff6bb5d275c001036",
+          "integrated_at": "2026-11-27T01:53:03.280104+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "bf307679171e96fb0d529b899c950030d585f11612574faa9513c31c663ce01e",
+          "size": 7663971,
+          "commit": "2a9e224d039ab4974eba2e3ef8a819f43d32ae93",
+          "integrated_at": "2026-11-27T01:53:03.279268+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "c08f068315ddb8b27b71289de2ce6cd5cb762368e12bdda46734562827e00b4d",
+          "size": 14450766,
+          "commit": "e935fb6aa0d62fd47a23fec9c1544fa0b65a8ddb",
+          "integrated_at": "2026-11-28T21:16:54.224932+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "c0e7e81a5aa0ca65c9daf91dbc36c111181df4bd677848fa203cfd966763da3e",
+          "size": 7422036,
+          "commit": "7d037e7b3ee023feb6784464aea79f8fe4496a3a",
+          "integrated_at": "2026-11-25T13:24:49.443479+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "c197f1e8567828df507428c62b7734ef4d7983c6aa964799b7cc161489c75904",
+          "size": 13996776,
+          "commit": "c5f7a4d5289205356dc7ccfbe32546414bc617cb",
+          "integrated_at": "2026-11-26T18:20:22.354922+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "c1ae37c60777b1c31ea2512b8ba777f533fd2c2c3e2fa4cdcc902498e8bb7191",
+          "size": 7407665,
+          "commit": "2365dcafe35ce3625838f826fd4da990edddb404",
+          "integrated_at": "2026-11-25T12:35:42.538860+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "c1c00e67291c75948ff598de86b0eeb5cd5aebc1ccf998199a138c482a0e8a86",
+          "size": 14356738,
+          "commit": "90694d60091a1a45b9a1efc52703f7d25ec745f5",
+          "integrated_at": "2026-11-27T20:46:07.815104+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "c29b5e513549795ce7660c032220412b44ff2cd7d308faa10b4a94fcfc2cb758",
+          "size": 14118250,
+          "commit": "84910b0e3d817a3a707ba068cfc7700c0097cfcb",
+          "integrated_at": "2026-11-27T02:42:02.318347+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "c29e88473c594a8bce150031bbf06452db53105612a398bcc970f9f133eb2b94",
+          "size": 13518879,
+          "commit": "7d037e7b3ee023feb6784464aea79f8fe4496a3a",
+          "integrated_at": "2026-11-25T13:24:49.443479+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "c34db0034fb4a598215ebb6fd0da1f16f834862a94cbc28269f5b8f8fa953e63",
+          "size": 13212685,
+          "commit": "6d49e07db88d1f620ae88643a0a2ef63b861b5b2",
+          "integrated_at": "2026-11-16T08:04:11.868875+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "c39532e4651453571faf48fe17153c25a5012ebdd6b93b4497c4b1d136a3cf48",
+          "size": 14475375,
+          "commit": "85920c3e21412a25aed6100f6c73660e9084b97a",
+          "integrated_at": "2026-11-29T02:55:15.306163+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "c3a912528807808447b8f0f9b22dd56d6ea613dfdbdb7d4a0dc99eadaf7fa9b0",
+          "size": 7675193,
+          "commit": "af63598383b34110e6c6f4793ebfed6d98ed0efc",
+          "integrated_at": "2026-11-27T03:24:39.499661+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "c49412daaee3c9ab6cfe07b0723d0859b2e05b0c2a7a1311b1962f0d12dedd37",
+          "size": 7683931,
+          "commit": "86220c1a79adf0eab355cec36caa0754b1d33b84",
+          "integrated_at": "2026-11-27T12:02:35.279185+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "c49c11b5ec8f130cc57340834498f1cb87fc1ba886206134ea2c433eb247e2c2",
+          "size": 7431500,
+          "commit": "663535fd5e58fb8dba75f03bc94f8443fa129971",
+          "integrated_at": "2026-11-25T15:44:47.121481+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "c4aa715eb50eae244331f63f7794d51633b43fbcafc696e804e0fcf47bcdc2f1",
+          "size": 13987851,
+          "commit": "4d0ab98728a756794ca7519cdc840c4c8b4e7e34",
+          "integrated_at": "2026-11-26T18:20:22.357240+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "c5e42755f100b2114d26da9ca56b21d16d218adfa9c40761bf9c916f186bfaf4",
+          "size": 13505484,
+          "commit": "617bd1be43ef24c8e6685eb1ba5926e7f8158a72",
+          "integrated_at": "2026-11-25T13:08:55.737904+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "c602c3b4a4e6bdead89618d872aa8f6bb7dc298cbcbe5a70eec7a77b726f1645",
+          "size": 7364183,
+          "commit": "d6023c567b9977f9b3e7a8c9ed928b43dac5e1d9",
+          "integrated_at": "2026-11-16T19:44:00.892076+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "c6836d966d3ce867bfccbe1b8a9ccc2a34f3fa8fba7d320bc147346211531f7a",
+          "size": 13483236,
+          "commit": "b36a5776166d99600246547f9ae7dc04af95a829",
+          "integrated_at": "2026-11-25T01:01:12.865733+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "c6bc6fa919d39fb7b07133b0a79191872925ebfc83f35cf3bfc660ff6fce15b1",
+          "size": 7665698,
+          "commit": "952716aa4d01838710ef6a283234750a65bdaf50",
+          "integrated_at": "2026-11-27T02:18:57.729416+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "c6bc7f313ed6cfb774bd19babe3f5b98923806bd8f5ffee0e91636625959cf0c",
+          "size": 13211008,
+          "commit": "6d49e07db88d1f620ae88643a0a2ef63b861b5b2",
+          "integrated_at": "2026-11-16T08:04:11.868875+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "c7170244010bb22ca4b237e6fa390e9890a795f4ecffe23b40549937941441b2",
+          "size": 13963505,
+          "commit": "12a10b39e0b38edf0160db804a1d49524a131e06",
+          "integrated_at": "2026-11-26T12:27:34.092631+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "c7e0f452c6189ef441c20ca2aad13a0895eb66e112d47a248265657ea1fcda2d",
+          "size": 13540888,
+          "commit": "663535fd5e58fb8dba75f03bc94f8443fa129971",
+          "integrated_at": "2026-11-25T15:44:47.121481+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "c8c9886713c266e09799002f4b95e08ecc72fb6c394a914030645c862c677f40",
+          "size": 13211008,
+          "commit": "6d49e07db88d1f620ae88643a0a2ef63b861b5b2",
+          "integrated_at": "2026-11-16T08:04:11.868875+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "c8fba6283293262e1e1c733edda005435531a0d7526403399ab7aeaee30dd21c",
+          "size": 13513040,
+          "commit": "b8710158c7f1343c40a0666108466f28bceb007f",
+          "integrated_at": "2026-11-25T12:56:39.143671+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "c9ed48cdd00c26521a5a4392276cc7261c43656a2e7b13a64924abbf3acc06de",
+          "size": 14005348,
+          "commit": "99b465855f4bb78f74bc3341dce6d7864e4db852",
+          "integrated_at": "2026-11-26T18:46:08.262976+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "cb252a0e48f1fcd726d90889ab5d7511d18bf5fe8197fffd70cf40f6a600503d",
+          "size": 7856376,
+          "commit": "d656288326e3be6a6f072227867194bfd028c689",
+          "integrated_at": "2026-11-28T02:55:56.867284+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "cbf920bf62360b20ae901c00d0330f9d9637bea479745ce71144e927f8fb7fe8",
+          "size": 13220387,
+          "commit": "39566e1f0e73d83611167d205fb4faecd4464f83",
+          "integrated_at": "2026-11-20T01:44:53.426599+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "cc6dc7a1a0bba4ee663fea6aeae661cf56423b4c2f6bb95e46239188982b4f88",
+          "size": 14028888,
+          "commit": "bbac60ce4c4142a3f4b8eac67a011b5d2814cd0e",
+          "integrated_at": "2026-11-26T19:47:27.262437+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "cd5af747db35b6018cfa00827f59181b8c5c97c7e0f24ee9e1272d83341874f1",
+          "size": 14487298,
+          "commit": "ce137e9ff0e27b7750ae3f41e3bf270c82a264f5",
+          "integrated_at": "2026-11-29T03:18:26.999372+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "ce2843542fdd761a815c046fe6b356ea92718d566602bc6caee51729393522e5",
+          "size": 14279152,
+          "commit": "624fa873f7042101ed06f72c97f1b20846fab0b7",
+          "integrated_at": "2026-11-27T12:56:09.433170+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "cea836765479e5e0b3b98a36ef2d1c6e67f36b6507eda49ecb7e188dbe2c1773",
+          "size": 7736973,
+          "commit": "ff9260ee0ca4f83fa5013e20851c0bbab417ec0b",
+          "integrated_at": "2026-11-27T17:09:33.226226+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "cecdad98885ca9d6ba8ca7ae464941e9802b859432883576e885c77d28c177dc",
+          "size": 7404754,
+          "commit": "034697b085b4d961dde854c262e62e6cd96c1c6f",
+          "integrated_at": "2026-11-25T01:27:00.760005+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "cf105e95290f4ab8232fbf9d2d101ee55e7b49ec22f2362df262d9bd9c14aa0b",
+          "size": 13213200,
+          "commit": "027437bca1b8da493615508723930284a90219bd",
+          "integrated_at": "2026-11-16T08:36:25.345755+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "cf2698c9789528752d3c641205be27cecd1858e0f84df001117e0b5adac14ef9",
+          "size": 13210541,
+          "commit": "d7ceceaadf68d4cfa8ca45afa706eb75d6529c2d",
+          "integrated_at": "2026-11-16T10:31:36.903057+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "cf8f01aa197134683130d04ae5acb56f24242573b230d443da76c9bb044ca8a8",
+          "size": 14357019,
+          "commit": "9bcfa3fa37395b44371d4310b5d83c5f5a74e500",
+          "integrated_at": "2026-11-27T20:02:28.491506+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "d0ba245ed43d5fe363757e25cc4ea5ef097f7b10aaee4d7d62c0e9c36e467e7d",
+          "size": 7803400,
+          "commit": "00a66998e8dc3afb0690aa9c01489469fda227a4",
+          "integrated_at": "2026-11-27T22:50:03.216922+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "d0f75c9c3e47b9b0379bec843858b0367c6a3cac0c5fbb3b9ee6e9cded22aa2a",
+          "size": 13211008,
+          "commit": "6d49e07db88d1f620ae88643a0a2ef63b861b5b2",
+          "integrated_at": "2026-11-16T08:04:11.868875+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "d16abefe997588f79270d6489b0389160f2893a2c27297335a9f7a0f34692905",
+          "size": 7628089,
+          "commit": "6ce8d3df7c195f3e428af687d0566b62048a8aca",
+          "integrated_at": "2026-11-26T17:57:56.481886+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "d1eea7bc212be55f492999b51dfcce8236d5bb30251fce906681d356fcc21342",
+          "size": 7632801,
+          "commit": "4d0ab98728a756794ca7519cdc840c4c8b4e7e34",
+          "integrated_at": "2026-11-26T18:20:22.357240+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "d23b73552b0649c9918bc97b8a4872e4e90af85608a5317664510aa9c4f20eb9",
+          "size": 14256567,
+          "commit": "e6e878c08ef6a0e7f7f0108020e52f77a84b2e26",
+          "integrated_at": "2026-11-27T12:10:47.112196+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "d25dda78899e1d7fbc05a811bb983a49435c8de5deb5b275d22cfc6a293040f1",
+          "size": 7745762,
+          "commit": "7a3247cb2df71f6bfb6f9024c62e16663012dc56",
+          "integrated_at": "2026-11-27T19:02:28.557911+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "d38c55da139788828ce91da0e6a6b37adeccd94b58ab705c5090197e3dbeb0f5",
+          "size": 7818720,
+          "commit": "0a2d4f23773cc9c31f7156d621529329c346d0b9",
+          "integrated_at": "2026-11-27T22:50:03.215793+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "d4495aeb8b95e137d632f8c131805b61b61bab3537f98b9844ca4f75b683b921",
+          "size": 13217548,
+          "commit": "d6023c567b9977f9b3e7a8c9ed928b43dac5e1d9",
+          "integrated_at": "2026-11-16T19:44:00.892076+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "d4729be8e30238feea9921a9977f77325aae7a3567141e62baf5a349295b7894",
+          "size": 13674327,
+          "commit": "f72770bccf068a8d1d26621732536e06d0278a8d",
+          "integrated_at": "2026-11-25T18:21:29.001540+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "d4dba65e762b9536bc2d3bcf0a9071d543f65ce1e33af67ffc09090f71f8b92c",
+          "size": 7661440,
+          "commit": "f76aef346b8e27cdcc59e61cac7978ecd77cc695",
+          "integrated_at": "2026-11-27T01:36:07.908289+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "d6386b7102af3ea03e85f3707bcbd183e067001b203f30415badf0c3f255123c",
+          "size": 7879110,
+          "commit": "ff9cb6ecedabf07c031f827ca406d10e03822af0",
+          "integrated_at": "2026-11-28T19:19:58.828592+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "d7e419a65e40b76ebc619178545c642b636efca64cc37fe0e5171025343bb936",
+          "size": 7641329,
+          "commit": "2ebf0cf9c97c146ba1d1076e85d094d0050d671f",
+          "integrated_at": "2026-11-26T19:07:14.912308+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "d802607068f2617074d1ca62f4bcc6708f3ffc77af48f2a28a51dd060fc493a3",
+          "size": 13452290,
+          "commit": "d79dca97bd78a82c155d5b120546c30ff9cac1dd",
+          "integrated_at": "2026-11-20T17:31:35.929350+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "d8749e4bc982d0bb49061b9cab5af58a8fcb9f8a19dbe96f1d340073351d1534",
+          "size": 14008950,
+          "commit": "2ebf0cf9c97c146ba1d1076e85d094d0050d671f",
+          "integrated_at": "2026-11-26T19:07:14.912308+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "d88068fe3190b83b6763461f36f225fdaf3f094e2bdd15c2dc139925ae60bff9",
+          "size": 14434632,
+          "commit": "1aefa32024fae98b8c3bcd6f6adc7c1ab884f6b2",
+          "integrated_at": "2026-11-28T19:32:07.583959+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "d88476ff917a2e71b4bb32c907e836f301b53858899aaa5947f730c31bedba66",
+          "size": 14170015,
+          "commit": "94d436a9308eebbbd1443e47b0890bf5fb102998",
+          "integrated_at": "2026-11-27T03:31:02.262250+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "d8aed0b38095683e12b9c9ff741e43ff10a68b2e8ce77c70f118fda18a13524d",
+          "size": 7627878,
+          "commit": "6ce8d3df7c195f3e428af687d0566b62048a8aca",
+          "integrated_at": "2026-11-26T17:57:56.481886+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "da2be95ed2b76c31b6f238d7db24bb0e0b7521f340e3486174ac42ffd982a301",
+          "size": 7423530,
+          "commit": "ed7161285fb363c40f7f3534493ae04597854ad1",
+          "integrated_at": "2026-11-25T13:42:28.929622+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "da58e454da0e254beda1ddb2b4c3c45b671b526b3c9503b3a7660e7c8de16824",
+          "size": 7395049,
+          "commit": "571372be29b7b6e3fd37baa0067e40e411076b65",
+          "integrated_at": "2026-11-23T10:32:16.025446+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "da99bcc800ba84e74ffdeab5a8c676977cb2339e893ff6eb4dd034284e2f47c3",
+          "size": 13225050,
+          "commit": "7630196378b58cd430591878762763c576f057eb",
+          "integrated_at": "2026-11-20T07:55:58.689915+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "db39dad4a5601a27d4dc6dab3c58102124a1c14dbc27040592d8d1e4537c9c39",
+          "size": 13986196,
+          "commit": "26b5b847e9584d5aa0c6ca0ecb2a88059a5e3d81",
+          "integrated_at": "2026-11-26T18:20:22.357267+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "dc0f2f58e260ed041e323b142b77e467ef3383ddf7cd636e66ab7e265e6807bc",
+          "size": 13511903,
+          "commit": "ed7161285fb363c40f7f3534493ae04597854ad1",
+          "integrated_at": "2026-11-25T13:42:28.929622+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "dc63d67d88505af7b02ca6dcf19e36fb4a49b139af91c37988ad09ccf08c5f42",
+          "size": 14500706,
+          "commit": "06f4c8122df9734e79a4a7ed6bb75e27f450e18d",
+          "integrated_at": "2026-11-29T09:19:54.608184+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "dc79176ea6b1a5468bdcc1a6008cd7b0ebe2c4f06a4d3eb9ee835907dd261744",
+          "size": 7632908,
+          "commit": "506136f329695a9995b95b4a612aedd19321732a",
+          "integrated_at": "2026-11-26T18:08:48.426185+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "dc91fa0dde6898b1c1ba82e51fefd24005cde363eb9f7769cb31a776dd492f04",
+          "size": 7649593,
+          "commit": "556dd8206bb3e82a6a8c362b2cc6fc65a6359577",
+          "integrated_at": "2026-11-26T20:09:25.235592+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "ddab3dd0e1918d2d9082028ce4f508d1e9a2f659e51da53df3ccd5e6574ccd1e",
+          "size": 14268669,
+          "commit": "396fad402fa3109988dd05731a331a72ae76700a",
+          "integrated_at": "2026-11-27T12:43:53.703005+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "ddc165dd430a6803b078d1ae072d2bd9144d2cfea405b3c3094be84bdab92443",
+          "size": 7874766,
+          "commit": "7308cd5cb4460e2da3b6e89e6f1a4a7c4218fc38",
+          "integrated_at": "2026-11-28T18:08:59.931524+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "de1d1ad35fedaa9ccc27327672b1384a1b48e368772bb1671d15efa2f921f8e6",
+          "size": 7903860,
+          "commit": "d0e16c81e95ea10e3786977b4c472624feae3595",
+          "integrated_at": "2026-11-29T02:46:37.153167+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "de3c1aa129805f84ab8616a45fd1d67af89e4648018fa85d5b7778fba41bac5f",
+          "size": 14356038,
+          "commit": "7a3247cb2df71f6bfb6f9024c62e16663012dc56",
+          "integrated_at": "2026-11-27T19:02:28.557911+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "e09f8de62b0cc3e388d3ec4524a98529298a991273eb50a5e6ea16e21ba2dd0b",
+          "size": 7908120,
+          "commit": "93a7483d323b87a0b6da888c4d33a95990a036b2",
+          "integrated_at": "2026-11-29T03:11:37.229267+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "e0ba516e775c17b319e7debb312252737d02b5d429503164eeb7decbee817e6d",
+          "size": 7796392,
+          "commit": "9dee1a2a83f465294340767d43b3b956252e616e",
+          "integrated_at": "2026-11-27T21:16:07.490448+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "e198cf92c4407078faf945bf8083b3d55bcdf7312aa92311f9520300407d71f5",
+          "size": 7366796,
+          "commit": "6e6955e4bf2e166073a807a2cc73233c3217246b",
+          "integrated_at": "2026-11-20T00:42:55.519355+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "e1e3f33b5b812e34f4bc48fdb12bf461d12eadac4d1fe4d416089b551f43b08a",
+          "size": 7826536,
+          "commit": "32a0d17306aba2d05e5766333d7d99daa1f97f02",
+          "integrated_at": "2026-11-27T23:45:42.605222+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "e23eb80d057135da0c6479a2999d1aa32ed0ac2b49073316523fa7354aafa018",
+          "size": 13477354,
+          "commit": "70ff195d18124084ad2e22c784688b384f49462f",
+          "integrated_at": "2026-11-25T00:49:33.576679+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "e2b50603c331e97d9c9ac2fcb7f5e02ef0e93d77e716ef9f38da82c539dfb134",
+          "size": 7354292,
+          "commit": "027437bca1b8da493615508723930284a90219bd",
+          "integrated_at": "2026-11-16T08:36:25.345755+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "e3e066f3fa32211c39b3a80845e46e0bc7cc2786295b82c718974f74a12ce4e7",
+          "size": 7883480,
+          "commit": "48b4ede60e8bb4ed9a33d70196b58eeb356f246b",
+          "integrated_at": "2026-11-28T20:48:00.177588+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "e5065ca0a69aecdeb549a0ef22363e5f846005f930ce92af6d2de1ab42339b71",
+          "size": 14088081,
+          "commit": "2a9e224d039ab4974eba2e3ef8a819f43d32ae93",
+          "integrated_at": "2026-11-27T01:53:03.279268+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "e57a782e666f80a6700e4efa5b6fd12584fe06c0b56be3b58045a64ffe77545d",
+          "size": 7368729,
+          "commit": "67dde84492f7fb5416f6b85cbba37b9fb156f5af",
+          "integrated_at": "2026-11-20T01:30:55.497506+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "e5c1e7175c67c535e56e8660da86bc447302497b2b24384c0b0d3e00a6ec9329",
+          "size": 13225050,
+          "commit": "e0466c5eae6f703a38b8b1ce96d0023be69ca8ba",
+          "integrated_at": "2026-11-20T07:55:58.690195+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "e65b093992a6b69e1b855d55dfbf1d81110675e7660d1cec6a63d485599e7688",
+          "size": 14336445,
+          "commit": "a436f544e166484e6db102c3ed4ede3e51f86cac",
+          "integrated_at": "2026-11-27T17:09:33.226618+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "e6fad5bdaede8d487d7f059b9e3fa6962705dd4f6aaaf820131f5d84f6245ea1",
+          "size": 7439539,
+          "commit": "becb56464658b3a6cf5cc6713c9506b4e821df74",
+          "integrated_at": "2026-11-25T15:24:43.263606+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "e758c5caca633ddcb34a62f806b1f6ddbdb70f2d0ef116bba2319ccec093252e",
+          "size": 7747872,
+          "commit": "638c0ccda6230a25f30bfd099cf59ebe07f95070",
+          "integrated_at": "2026-11-27T19:49:55.621588+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "e782f8c5133788a478024544b57398c5d8ce61026c16139ae2a1017b1f510c84",
+          "size": 7356117,
+          "commit": "027437bca1b8da493615508723930284a90219bd",
+          "integrated_at": "2026-11-16T08:36:25.345755+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "e7d8173fcd0487fcae83c1ed4e78006380d57755a872825a196c0e2226733a4d",
+          "size": 13546055,
+          "commit": "b9455e8003ca17ca1518a92c5361227cdd276609",
+          "integrated_at": "2026-11-25T15:11:24.876431+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "e7e19fcc36d872ecf43875d1be47d66623faf158f8b1510698e98a81c53fde89",
+          "size": 7431706,
+          "commit": "663535fd5e58fb8dba75f03bc94f8443fa129971",
+          "integrated_at": "2026-11-25T15:44:47.121481+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "e87cc8cd8c0178b837c67febf1cfabfd3e69afe807c2b40406c2efbbab5e158e",
+          "size": 13483654,
+          "commit": "034697b085b4d961dde854c262e62e6cd96c1c6f",
+          "integrated_at": "2026-11-25T01:27:00.760005+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "e87ee103d65fc30cd7d1ca9b28079454dfc1c47c9ca5ce1773ac4b967085fbc6",
+          "size": 7399453,
+          "commit": "2d32fb8b48d88cc52a79f3370c98bf711465dc94",
+          "integrated_at": "2026-11-23T16:17:34.982983+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "e9ac48e8bd5b247f8076dba28fce0f6fb66cfee1abea1944bdffd8a55cac287b",
+          "size": 7915095,
+          "commit": "2fcd8e95e5fae65a8f000e6e9df25b1fedb8098b",
+          "integrated_at": "2026-11-29T09:19:54.608233+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "ea18c3f8d861f56cda092b3d8591d9e03640073e20e5caaa9e128dd31d407374",
+          "size": 14359849,
+          "commit": "aaf744fc23d61a1df050ca25f0f9a23e46cde250",
+          "integrated_at": "2026-11-27T20:46:07.814054+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "ea4fda01315bf5d601d55a3a94f3b6a40a1c6cbbefc7845e973c1419c7e3aaf6",
+          "size": 7794773,
+          "commit": "82c9a703ee4f9ef3ba1ec3760db80baa5359208a",
+          "integrated_at": "2026-11-27T21:07:52.604613+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "ea5923d839dda7ace74f505f34ada7a00a79687a7e8eff04935ca9443be75dfc",
+          "size": 13865948,
+          "commit": "7ac1eddcbd0fa0ec0c1016ee8e8a4eafcfe78120",
+          "integrated_at": "2026-11-26T00:29:06.635973+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "ebc1cd04ee1f77e662fed6502a2ace3b6ba04e7e51d0233fc6bae443aafbdf90",
+          "size": 7893996,
+          "commit": "2a14523a6a7c8090c865509b0d843d4774de358a",
+          "integrated_at": "2026-11-28T23:54:55.557010+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "ebd9260604bd669545420419efd2a820a9b86fc51e583caa5cc1233d125d77f9",
+          "size": 14414499,
+          "commit": "f1ba90f4b238b5b0d9c7dd227663b58f11915984",
+          "integrated_at": "2026-11-28T16:39:25.910129+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "ec192636fc6bce84fcd538c99c9144c3c1450aeaa5f991feb68c71a98fc41b42",
+          "size": 7388003,
+          "commit": "026aaaaa151e5db677e8130249798eb8e5081b46",
+          "integrated_at": "2026-11-20T17:31:35.929222+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "ec1c4427cea795b222ec0463524e3359b994f291c5c8ac1609add4143a660b20",
+          "size": 14353217,
+          "commit": "6ad9dac22d2291ebc433653be4340ef53faffdea",
+          "integrated_at": "2026-11-27T18:01:35.496260+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "ec5839f7a0799b2bb3dd2d285b23956c307849ea6c0f7fee07527a04e9bff58d",
+          "size": 7691570,
+          "commit": "94f52f272a91ada50cb22a181da41b336b76c572",
+          "integrated_at": "2026-11-27T12:30:35.599321+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "ecbdf7cfcc54e7d00fcd27dea810ef8dd8d70c6e532d695cd45b5d037ad73dd2",
+          "size": 7834727,
+          "commit": "d1d5857963dc0e3d80fdd148d657f348c8d78698",
+          "integrated_at": "2026-11-28T00:11:20.888211+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "ecc8f4c15b5d2f4f73d38d751546cfaa391c385ac880fbde8eb22385bf8bf441",
+          "size": 7717145,
+          "commit": "664ae146a17be0e185d889ce52c53b55ea82c3e6",
+          "integrated_at": "2026-11-27T14:53:37.140486+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "ee76fdc122581aa31e0f2182cdaf93cb91269652abe58051cdd7b000dc2e69fa",
+          "size": 7628343,
+          "commit": "26b5b847e9584d5aa0c6ca0ecb2a88059a5e3d81",
+          "integrated_at": "2026-11-26T18:20:22.357267+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "ee91e82431932d64e6bb61cc381f18c64737931eb22eebe4a83a92ccf012ee53",
+          "size": 7867437,
+          "commit": "894a4d5f04d9f962384138df77b5f68d7eb03b03",
+          "integrated_at": "2026-11-28T16:24:03.424018+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "eea21175dc95a116b8f466ce6e7f1d24b28230115e1e9c6f7e0005d57be140b4",
+          "size": 13972650,
+          "commit": "ebd9f3b5c1f03a31b24f6764f89b5977d172db07",
+          "integrated_at": "2026-11-26T14:01:52.038690+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "eecb2c62a1ee3d95e572267b0404e6ce640e1a9bc17db72d5e2b181cf4dd24f7",
+          "size": 14397062,
+          "commit": "130c57db8ca339f6c42f50a08e465f79f53663e3",
+          "integrated_at": "2026-11-28T12:16:30.883502+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "ef02e4961098e74bf14ae841b08a365abfc11cd393b62045b48d7da1074fd393",
+          "size": 7802118,
+          "commit": "af887fde2883052901aa923455f9664a638a27be",
+          "integrated_at": "2026-11-27T22:31:37.571287+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "f0097caad5e993760313c2bc6ca6e951f3f7d8d29a8c06d0a14b598abd759e21",
+          "size": 7410552,
+          "commit": "ed7161285fb363c40f7f3534493ae04597854ad1",
+          "integrated_at": "2026-11-25T13:42:28.929622+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "f12b4df0c9d7e1baff226c3aa92c16944e0fea4d7a347835e462a6a08a9bbc3d",
+          "size": 7876249,
+          "commit": "ce04d15bc1f107fce0ae40921dd0eaa4e14be36f",
+          "integrated_at": "2026-11-28T18:35:29.944837+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "f140ddf984f380d18630927081b9b065d6f3b78e3ec283fd7127f7148eff1453",
+          "size": 14071656,
+          "commit": "0ce90a9fb462ece0a47c9318833d6718b20575dd",
+          "integrated_at": "2026-11-27T01:53:03.280082+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "f21fa51f02842be45b23be8d3362d3cd30fe56fce4374ccb12068bab7408d225",
+          "size": 7386634,
+          "commit": "0df9abe930d4d0a867e4e945bbeba150d6e37d6c",
+          "integrated_at": "2026-11-20T09:57:27.068546+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "f2200bb83b50734b1b061769e65b0cf039d75e03b5a1d45fe8421a64a91ae582",
+          "size": 14471388,
+          "commit": "d22c77b58bfed76035067c6dfbb4dec2a1563616",
+          "integrated_at": "2026-11-29T02:37:41.069821+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "f3576c74bd162a770c88f5887070e6384f3cc0b345f5a33035e0c934c8c5fa0f",
+          "size": 7843564,
+          "commit": "f19f4879e9c78286f7d6e22be3385bbe60a8e3c5",
+          "integrated_at": "2026-11-28T01:06:56.320305+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "f3793ab0ec74f80246cdd38de7ff66389032e72fc57e07c72ccb463c6e739987",
+          "size": 7675519,
+          "commit": "6cab0a29374b54c2df354e875776bd5a90509616",
+          "integrated_at": "2026-11-27T03:39:06.366244+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "f4602c733e3063ae988010f22aa85fde188e0856753a3e6ec53dc00cb82179a5",
+          "size": 14320487,
+          "commit": "664ae146a17be0e185d889ce52c53b55ea82c3e6",
+          "integrated_at": "2026-11-27T14:53:37.140486+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "f4841d9fedd22e8fde3da5099ca7702d3f04432c003cff4034201c46112f3b1a",
+          "size": 7750844,
+          "commit": "90694d60091a1a45b9a1efc52703f7d25ec745f5",
+          "integrated_at": "2026-11-27T20:46:07.815104+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "f4ae25b03360f4f33c0170fe5807f63c9327d335895ec0a8ea9133a1214c7055",
+          "size": 13467994,
+          "commit": "2d00ea1bc34c6c1b325002b92f74b90e1e181d41",
+          "integrated_at": "2026-11-23T14:53:17.940645+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "f5268caf5416cefa9ae37e27f8199e73d99b3a93518f544e4b5fb17ebb934d0c",
+          "size": 14437575,
+          "commit": "df68d38b5fb425c42cebfff34521aa741f789228",
+          "integrated_at": "2026-11-28T19:54:13.787450+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "f68a8ddcad6772701599c410143c0feb96fe55fe3ce1d547582f9d4b5aa661b8",
+          "size": 7821680,
+          "commit": "b92705501154c9b61e4f4bb8eccd939ac97a5644",
+          "integrated_at": "2026-11-27T23:59:17.046742+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "f7550dd8ea1e1d91b087adb43208b318548df5fe862aae5d976ecc7258c7e597",
+          "size": 14322676,
+          "commit": "96171065771be942f779c9f61ceb5bc3cb06ddde",
+          "integrated_at": "2026-11-27T15:00:23.898287+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "f7574cea67cbab870a2e8aa27ff3a828ce70d27a9bed58e59dae84919625e4a5",
+          "size": 14160639,
+          "commit": "19eb7c44a9a749bc20aac7d0672303def2c6495b",
+          "integrated_at": "2026-11-27T03:24:39.498534+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "f7858fb1dbc8aeef7f3ccd801ec7f6af695f3271ec7ae98241fc7fba7bf322e8",
+          "size": 7389382,
+          "commit": "daece41992406f35d34afa4520da739a7a99c450",
+          "integrated_at": "2026-11-20T18:21:05.632606+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "f8b5a6633e4086c2ea9c28bd012d7eac0536fc8d28fdc8525f2358f6bb4b3185",
+          "size": 14361624,
+          "commit": "9dee1a2a83f465294340767d43b3b956252e616e",
+          "integrated_at": "2026-11-27T21:16:07.490448+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "f8e39586fb9b44fcdad1dcee1ca95bf8a195026315bc80e53d0dfef54d97d971",
+          "size": 7446449,
+          "commit": "107cba8ba1e999b4838605c4f8e0ab7582c3f2ef",
+          "integrated_at": "2026-11-25T16:10:09.154423+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "f9502343f9341d26ff387e20a69fb369b31894d0697ceaa72fc279a7e45bcaa1",
+          "size": 7439106,
+          "commit": "becb56464658b3a6cf5cc6713c9506b4e821df74",
+          "integrated_at": "2026-11-25T15:24:43.263606+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "fa2a6688b6832e751c318ef48cced3c4d46eb0972affa351d2f7dc24508db1e8",
+          "size": 14428517,
+          "commit": "d4f406fcc665a881751c987ee8abd9b2942e0f5b",
+          "integrated_at": "2026-11-28T18:53:21.842361+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "fa3df2b40853c6bbabc2b4567b24edd4d3567d04123f63a51e4fd7cc603ac3dd",
+          "size": 7646270,
+          "commit": "bbac60ce4c4142a3f4b8eac67a011b5d2814cd0e",
+          "integrated_at": "2026-11-26T19:47:27.262437+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "fad547b1040aeb5de77284a0bc58b1026462b6707f83fe05444f527a1076c5cd",
+          "size": 7403692,
+          "commit": "c2d9fc0a2e5fdb5db8414b4c00490b53f6dbedc9",
+          "integrated_at": "2026-11-25T01:01:12.865841+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "fb0d885fab9390dbfbb6de9c09068a759e3f1746ce3ad5ec63a4abcc82b14916",
+          "size": 13227665,
+          "commit": "0df9abe930d4d0a867e4e945bbeba150d6e37d6c",
+          "integrated_at": "2026-11-20T09:57:27.068546+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "fc0e83fb6da435dd1591c69d7660d291a234b1e9f374ed53373aead079f7b06f",
+          "size": 14373416,
+          "commit": "133f3a151e3469ca4ca6a0a48cb4c34dd4fc77b6",
+          "integrated_at": "2026-11-27T23:59:17.043746+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "fcccd18192e18a7610e784a067e5633237faa300c50637514cdbbfc73c194467",
+          "size": 7354521,
+          "commit": "6d49e07db88d1f620ae88643a0a2ef63b861b5b2",
+          "integrated_at": "2026-11-16T08:04:11.868875+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "fd16220adcb15234f4ed3ac270c7b88ea2ba7cfc701dc9767a65d5fde0c91aa2",
+          "size": 14363187,
+          "commit": "9fefddb8f601672e731e5a72ec5209b821ab358f",
+          "integrated_at": "2026-11-27T21:21:29.605381+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "fd40cd7cde280ac856d6b932cee22e8d26c8a06706579326e7c0c2c0c7e27816",
+          "size": 14457797,
+          "commit": "29066a29fb66c2b214d723be491898a67ecc49d0",
+          "integrated_at": "2026-11-29T00:12:32.450859+00:00"
+        },
+        {
+          "kind": "source-index",
+          "sha256": "fdec6ab55ed48b22437999f51b0086ecf95de5d51879861961dd4f10980a348f",
+          "size": 14018855,
+          "commit": "a7a056ec2bf8c39c81a75018a5f6ae0070fe5e56",
+          "integrated_at": "2026-11-26T19:27:44.584340+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "ff2dbf15376efa090c3fc04c2a64c9abab9617965ddb4c72a70cd30c508fd653",
+          "size": 7387657,
+          "commit": "d79dca97bd78a82c155d5b120546c30ff9cac1dd",
+          "integrated_at": "2026-11-20T17:31:35.929350+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "ff4c80d96aa5468a0a964d38f0f0b111d48f71dd00f3734fe6ed2d87b0042f39",
+          "size": 7652962,
+          "commit": "500e7f5cca8ad74ea6143291f7f59efd4200026d",
+          "integrated_at": "2026-11-26T20:29:36.767207+00:00"
+        },
+        {
+          "kind": "evidence-dependencies",
+          "sha256": "ffcc3ee92b475dacd479815ec8a3d47e13d26fb71079f943a3415fc45daabfd2",
+          "size": 7412333,
+          "commit": "08108bab382da88f1e0a4acbae185789d82e096f",
+          "integrated_at": "2026-11-25T13:08:55.737911+00:00"
+        }
+      ]
+    }
+  ]
+}

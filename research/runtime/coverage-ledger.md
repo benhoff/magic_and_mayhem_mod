@@ -42266,3 +42266,25 @@ screenshots. All 13 veteran files matched the feature run, including
 both HUD images. Only the player and test script changed among the 578
 declared sources. The standard and mana regression measurements above
 retain their feature-run test hashes.
+
+
+
+
+
+
+
+
+
+## 2026-12-13 — Superseded coverage index custody
+
+`TOOL.finite-evidence-retention` records separate, append-only retirement
+decisions for content-addressed censuses and evidence path maps. New decisions
+verify existing pointers and original payloads. Physical release requires
+integrated declarations, elapsed acceptance windows, current consumer checks
+and a verified replacement for each eligible plain store. The local SQLite
+receipts distinguish actual releases from held or already absent objects.
+
+Git and SQLite fixtures cover pending aliases, active register selections,
+changed inputs, pins, survivor verification and immutable history. Retired
+indexes may preclude historical replay or old-base validation. Current
+operational inputs remain mandatory. No new engine execution or status claim.
