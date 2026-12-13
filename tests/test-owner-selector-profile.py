@@ -89,6 +89,44 @@ class ProfileTests(unittest.TestCase):
         wire[33:35] = [25, 1]
         self.assertEqual(decode(wire, (0, 1, 1))['refused'], 1)
 
+    def test_v4_first_stop(self):
+        data = struct.pack('<8s5I', b'MNMATS01', 4, 1, 2, 1, 3)
+        wire = bytearray(2336)
+        struct.pack_into('<7I', wire, 0, 0x31534f4d, 4, len(wire), 1, 1, 1, 4)
+        struct.pack_into('<I', wire, 140, 1)
+        struct.pack_into('<2I', wire, 2220, 1000000, 8000)
+        struct.pack_into('<11I', wire, 2292, 7, 1, 54, 3, 1, 0, 1, 8200, 0, 0, 6)
+        info = profile['selector'](data, wire, 4)['diagnostics']
+        self.assertEqual(info['stop']['reason'], 'deadline')
+        self.assertEqual(info['stop']['elapsed_ms'], 8.2)
+        self.assertEqual(info['stop']['reply_at_stop'], 0)
+        self.assertEqual(info['final_reply'], 1)
+        self.assertEqual(info['local_after_stop'], 6)
+        for offset, value in ((2220, 0), (2292, 42), (2296, 5), (2320, 7999), (140, 0)):
+            changed = wire.copy()
+            struct.pack_into('<I', changed, offset, value)
+            with self.assertRaises(ValueError):
+                profile['selector'](data, changed, 4)
+        # A failed first clock read stops before any request has been published.
+        struct.pack_into('<2I', wire, 16, 0, 0)
+        struct.pack_into('<11I', wire, 2292, 2, 1, 54, 3, 0, 0, 0, 0, 0, 0, 6)
+        self.assertEqual(profile['selector'](data, wire, 4)['requests'], 0)
+
+    def test_v4_totals(self):
+        wire = bytearray(2336)
+        struct.pack_into('<7I', wire, 0, 0x31534f4d, 4, len(wire), 1, 100000, 100000, 4)
+        struct.pack_into('<2I', wire, 2220, 10000000, 80000)
+        struct.pack_into('<4I', wire, 2228, 100000, 60000, 5000000000 - 2**32, 1)
+        info = profile['diagnostics'](wire)
+        self.assertEqual(info['timing']['begin'], dict(samples=100000, mean_ms=5, peak_ms=6))
+        self.assertIsNone(info['timing']['resolve']['mean_ms'])
+        self.assertIsNone(info['stop'])
+        for offset, value in ((2228, 99000), (2232, 80000), (2240, 2), (2332, 1)):
+            changed = wire.copy()
+            struct.pack_into('<I', changed, offset, value)
+            with self.assertRaises(ValueError):
+                profile['diagnostics'](changed)
+
     def test_counters(self):
         data = struct.pack('<8s5I', b'MNMATS01', 4, 1, 2, 1, 3)
         wire = [0x31534f4d, 1, 148, 1, 8, 8, 2] + [0]*25 + [0, 7, 1, 0, 0]

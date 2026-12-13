@@ -2,14 +2,14 @@
 import struct
 
 from primary_ai_launch import supported
+from owner_selector_diagnostics import SIZE
 from summon_worker_launch import stage_worker, validate_worker, worker_session
 
 MODE = 'MNM_OWNER_SELECTOR_NATIVE'
 READY = 'MNM_OWNER_SELECTOR_READY'
 CHANNEL = 'MNM_OWNER_SELECTOR_CHANNEL'
 WORKER = 'mnm-owner-selector-worker'
-FILE = 'owner-selector-v3.bin'
-SIZE = 2220
+FILE = 'owner-selector-v4.bin'
 MODES = {'0': 0, 'shadow': 1, '1': 2, 'transitions': 3, 'ranking': 4}
 
 
@@ -27,7 +27,7 @@ def selected(metadata, env):
 
 
 def image(mode, ready):
-    return struct.pack('<7I', 0x31534f4d, 3, SIZE, ready, 0, 0, mode) + bytes(SIZE - 28)
+    return struct.pack('<7I', 0x31534f4d, 4, SIZE, ready, 0, 0, mode) + bytes(SIZE - 28)
 
 
 def stage(root, metadata, env):

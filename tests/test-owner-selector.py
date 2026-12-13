@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import subprocess
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -10,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT/'tools'))
 import owner_selector_launch as launch
 from primary_ai_launch import SOURCE
+from owner_selector_diagnostics import diagnostics
 
 
 class Selector(unittest.TestCase):
@@ -35,6 +37,42 @@ class Selector(unittest.TestCase):
             launch.authorize(ROOT, meta, env)
             self.assertNotIn(launch.CHANNEL, env)
 
+    def test_stop_snapshot(self):
+        with TemporaryDirectory(dir=ROOT/'working') as directory:
+            guest = Path(directory)/'guest'
+            self.compile_peer(guest)
+            for case in ('start_clock', 'wait_clock', 'wake_seek', 'wake_short',
+                         'changed_input', 'deadline', 'late'):
+                with self.subTest(case=case), TemporaryDirectory(dir=directory) as session:
+                    root = Path(session)
+                    env = self.env | {launch.MODE: 'ranking'}
+                    meta = self.metadata | launch.stage(root, self.metadata, env)
+                    channel = root/launch.FILE
+                    with launch.supervise(root, meta, env):
+                        subprocess.run([guest, channel, root/(launch.FILE + '.wake'),
+                                        '--diagnose-' + case], check=True, timeout=5)
+                    decoded = json.loads(subprocess.check_output(
+                        [sys.executable, '-B', ROOT/'tools/profile-owner-selector.py', '--channel', channel]))
+                    self.assertEqual(decoded['local_after_stop'], 1)
+                    self.assertEqual(decoded['deadline_ms'], 8)
+                    detail = decoded['stop']
+                    self.assertEqual(detail['reason'], 'deadline' if case == 'late' else case)
+                    self.assertEqual((detail['event'], detail['count'], detail['slot']), ('begin', 54, 3))
+                    self.assertEqual(detail['sequence'], int(case != 'start_clock'))
+                    self.assertEqual(detail['win32_error'], 47 if case == 'wake_seek' else 0)
+                    if case in ('late', 'deadline'):
+                        self.assertEqual(decoded['final_reply'], 1)
+                        self.assertEqual(detail['reply_at_stop'], int(case == 'deadline'))
+                        self.assertEqual(detail['elapsed_ms'], 8)
+                    elif case != 'changed_input':
+                        self.assertIsNone(detail['elapsed_ms'])
+
+    @staticmethod
+    def compile_peer(executable):
+        subprocess.run(['clang', '-O2', '-std=c11', '-Wall', '-Wextra', '-Werror',
+                        '-Wno-unused-function', ROOT/'tests/owner-selector-channel.c',
+                        '-o', executable], check=True)
+
     def test_exchange(self):
         for mode, args in (('1', []), ('shadow', []), ('1', ['--batch']), ('shadow', ['--batch']),
                            ('transitions', []), ('transitions', ['--batch']),
@@ -49,15 +87,31 @@ class Selector(unittest.TestCase):
                 meta = self.metadata | launch.stage(root, self.metadata, env)
                 with self.assertRaises(ValueError):
                     launch.validate(root, meta, env | {launch.MODE: '0'}, 0)
-                subprocess.run(['clang', '-O2', '-std=c11', '-Wall', '-Wextra', '-Werror',
-                                '-Wno-unused-function', ROOT/'tests/owner-selector-channel.c',
-                                '-o', root/'guest'], check=True)
+                self.compile_peer(root/'guest')
                 with launch.supervise(root, meta, env):
                     self.assertEqual(env[launch.READY], '1')
                     launch.authorize(root, meta, env)
                     self.assertTrue(env[launch.CHANNEL].endswith(launch.FILE))
                     subprocess.run([root/'guest', root/launch.FILE, root/(launch.FILE + '.wake'), *args],
                                    check=True, timeout=5)
+                if args != ['--pending']:  # raw requests outside the step protocol
+                    info = diagnostics((root/launch.FILE).read_bytes())
+                    if args in (['--reuse'], ['--after-draw']):
+                        self.assertTrue(info['stop']['draw_already_taken'])
+                        self.assertEqual(info['stop']['event'], 'resolve')
+                        self.assertEqual(info['stop']['reason'], 'wake_write')
+                        self.assertEqual(info['timing']['offer']['samples'], 1)
+                    elif args == ['--weighted']:
+                        self.assertIsNone(info['stop'])
+                        self.assertEqual(info['timing']['resolve']['samples'], 3)
+                    elif args == ['--refusal']:
+                        self.assertIsNone(info['stop'])
+                    elif args == ['--stale']:
+                        self.assertEqual(info['stop']['reason'], 'batch_context')
+                        self.assertEqual(info['stop']['event'], 'exhausted')
+                    elif args == ['--batch'] and mode == '1':
+                        self.assertEqual(info['stop']['reason'], 'disagreement')
+                        self.assertEqual(info['stop']['phase'], 'batch')
                 env.pop(launch.CHANNEL)
                 with self.assertRaises(ValueError):
                     launch.validate(root, meta, env, 0)

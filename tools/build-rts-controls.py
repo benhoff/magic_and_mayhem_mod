@@ -87,6 +87,7 @@ def build(output=None, config=DEFAULT):
                 'runtime/rts-controls/wizard_candidate_features.h',
                 'runtime/rts-controls/owner_selector_guest.h','protocols/include/mnm/owner_selector_v1.h',
                 'protocols/include/mnm/owner_selector_v2.h','protocols/include/mnm/owner_selector_v3.h',
+                'protocols/include/mnm/owner_selector_v4.h',
                 'runtime/rts-controls/owner_selector_rank.h','runtime/rts-controls/owner_selector_step.h',
                 'runtime/rts-controls/owner_task_hook.h','runtime/rts-controls/owner_task_selection.h','protocols/include/mnm/idle_creatures_v1.h','protocols/include/mnm/rts_identity_v1.h',
                 'game/input/rts_controls.h','game/navigation/crowd_navigation.h',

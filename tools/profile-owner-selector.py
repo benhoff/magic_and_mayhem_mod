@@ -12,6 +12,7 @@ from coverage_evidence import read_bytes
 from engine_cadence import decode_bytes, distribution, update_pacer_samples
 from evidence_local import local_evidence
 from primary_ai_launch import SOURCE
+from owner_selector_diagnostics import SIZE, diagnostics
 
 ROOT = Path(__file__).resolve().parents[1]
 MODES = {'local': 0, 'shadow': 1, 'apply': 2}
@@ -31,7 +32,7 @@ def selector(data, channel, mode):
     if mode == 0:
         require(channel is None, 'Unexpected local worker')
         return summary
-    version = {148: 1, 2208: 2, 2220: 3}.get(len(channel))
+    version = {148: 1, 2208: 2, 2220: 3, SIZE: 4}.get(len(channel))
     require(version and (mode < 3 or version >= mode - 1), 'Wrong selector channel size or mode')
     wire = struct.unpack_from('<37I', channel)
     require(wire[:4] == (0x31534f4d, version, len(channel), 1) and wire[6] == mode,
@@ -46,15 +47,25 @@ def selector(data, channel, mode):
                 'Invalid selector batch counters')
         summary.update(batched=batched, offers=offers)
     draws = 0
-    if version == 3:
+    if version >= 3:
         weighted, draws, ranked = struct.unpack_from('<3I', channel, 2208)
         require(weighted <= 1 and draws <= offers and ranked <= min(offers, applied)
                 and draws + offers <= request and (mode == 4 or not (weighted or draws or ranked)),
                 'Invalid native ranking counters')
         summary.update(draw_requests=draws, native_rankings=ranked)
-    require(0 < request <= 1000000 and request + batched == sum(wire[-5:]) + draws
+    # A preflight stop can occur before the first request or before a
+    # cached step is counted. A failed resolve still has its initial offer.
+    early = 0
+    stopped = False
+    if version == 4:
+        summary['diagnostics'] = diagnostics(channel)
+        stop = summary['diagnostics']['stop']
+        if stop:
+            stopped = True
+            early = int(stop['phase'] == 'before_send' and stop['event'] != 'resolve')
+    require((request or early) and request <= 1000000 and request + batched + early == sum(wire[-5:]) + draws
             and request - failed <= reply <= request and failed + mismatched <= 1
-            and (matched and not applied if mode == 1 else applied and not matched), 'Inconsistent selector counters')
+            and (matched or applied or stopped) and (not applied if mode == 1 else not matched), 'Inconsistent selector counters')
     summary.update(requests=request, replies=reply, matched=matched, applied=applied,
                    refused=refused, failed=failed, mismatched=mismatched)
     if version >= 2:
@@ -180,13 +191,13 @@ def analyze(bundle):
             workers.add(staged['worker_sha256'])
         configs.append((config, seed, meta['primary_ai_scoring'], meta['engine_cadence_sha256'],
                         meta['rts_controls_dll_sha256'], meta['rts_controls_config_sha256']))
-        files = [file for file in ('owner-selector-v1.bin', 'owner-selector-v2.bin', 'owner-selector-v3.bin')
-                 if f'{name}/{file}' in names]
+        files = [f'owner-selector-v{v}.bin' for v in range(1, 5)
+                 if f'{name}/owner-selector-v{v}.bin' in names]
         require(len(files) == int(bool(mode)), 'Missing or unexpected selector channel')
         channel = read(files[0]) if mode else None
         counters[name] = selector(read('enemy-task-selection.bin'), channel, mode)
         if mode:
-            version = 3 if 'draw_requests' in counters[name] else 2 if 'batched' in counters[name] else 1
+            version = struct.unpack_from('<I', channel, 4)[0]
             require(files[0] == f'owner-selector-v{version}.bin', 'Mislabeled selector version')
         clocks[name] = worlds(read('engine-cadence.bin'))
     require(len(workers) == 1, 'Different selector binaries')
@@ -197,7 +208,11 @@ def analyze(bundle):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('inputs', type=Path)
+    parser.add_argument('--channel', action='store_true', help='Decode a closed V4 channel directly')
     args = parser.parse_args()
+    if args.channel:
+        print(json.dumps(diagnostics(args.inputs.read_bytes()), indent=2))
+        return
     with local_evidence(ROOT, verify_archives=False):
         raw = read_bytes(args.inputs, root=ROOT)
     with ZipFile(BytesIO(raw)) as bundle:

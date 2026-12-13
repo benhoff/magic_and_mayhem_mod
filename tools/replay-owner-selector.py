@@ -13,6 +13,7 @@ from coverage_claims import behavior_contract, required_sources, scenario_contra
 from coverage_evidence import read_bytes, read_json, write_report
 from evidence_local import local_evidence
 import owner_selector_launch as launch
+from owner_selector_diagnostics import diagnostics
 from primary_ai_launch import SOURCE
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -72,7 +73,8 @@ def main():
     result = dict(sources=sources, claims=[dict(behavior=row['id'], contract_sha256=behavior_contract(
         row, {}), scenarios={scenario['id']: scenario_contract(scenario)})],
         comparison=str(args.comparison), steps=len(payload)//100, scope=scenario['scope'])
-    subprocess.run(['python3', '-B', ROOT/'tests/test-owner-selector.py'], check=True)
+    for control in ('test-owner-selector.py', 'test-owner-selector-profile.py'):
+        subprocess.run(['python3', '-B', ROOT/'tests'/control], check=True)
     # Only admitted finite offers may prompt a second exchange. The
     # reference's consume bit includes zero-valued draws.
     expected_draws = sum(r[23] for r in struct.iter_unpack('<25I', payload)
@@ -96,6 +98,10 @@ def main():
                 subprocess.run([root/'guest', root/launch.FILE, root/(launch.FILE+'.wake'), '--stream'],
                                input=payload, check=True, timeout=180)
                 wire = (root/launch.FILE).read_bytes()
+                observation = diagnostics(wire)
+                samples = tuple(t['samples'] for t in observation['timing'].values())
+                if observation['stop'] or samples != (events.count(1), 0, offers, expected_draws if mode == 'ranking' else 0):
+                    raise ValueError('Unexpected selector diagnostic counts')
                 requests, replies = struct.unpack_from('<2I', wire, 16)
                 counters = struct.unpack_from('<5I', wire, 128)
                 batched, offered = struct.unpack_from('<2I', wire, 148)
@@ -110,7 +116,8 @@ def main():
                     raise ValueError(f'Unexpected worker counters {counters}')
                 result['apply' if mode == '1' else mode] = dict(zip(
                     ('matched', 'applied', 'refused', 'failed', 'mismatched'), counters),
-                    requests=requests, batched=batched, offers=offered, draw_requests=draws, native_rankings=ranked)
+                    requests=requests, batched=batched, offers=offered, draw_requests=draws, native_rankings=ranked,
+                    diagnostics=observation)
     if any(hashlib.sha256((ROOT/p).read_bytes()).hexdigest() != h for p, h in sources.items()):
         raise ValueError('Changed sources during execution')
     result['success'] = True
@@ -118,7 +125,8 @@ def main():
     if not retained:
         write_report(ROOT, result['inputs'], gzip.compress(payload, mtime=0))
     write_report(ROOT, report, (json.dumps(result, indent=2) + '\n').encode())
-    print(result['shadow'], result['apply'], result['transitions'], result['ranking'])
+    for mode in ('shadow', 'apply', 'transitions', 'ranking'):
+        print(mode, {k: v for k, v in result[mode].items() if k != 'diagnostics'})
 
 
 if __name__ == '__main__':

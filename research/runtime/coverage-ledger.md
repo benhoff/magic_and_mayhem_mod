@@ -42193,3 +42193,23 @@ Guarded traversal withheld ten rows across 128 cell visits and matched all
 discovery cases on updates 2 and 4 despite identical sight timers. Original
 actor maintenance, active effect updates and full scene orchestration remain
 outside the fixture. No live dispatch or historical status changed.
+
+
+
+### Owner selector channel diagnostics (2026-12-13)
+
+[AI.host-owner-selector](owner-selector-native.md#v4-channel-diagnostics)
+now records the first terminal stop separately from the final reply,
+including the event, phase, sequence, slot, draw state, available timing
+and subsequent local steps. V4 leaves the 8 ms production deadline,
+selection policy and opt-in defaults unchanged. The original selector at
+`0x4284e0` gains no new replacement coverage.
+
+The [four-mode replay](owner-selector-diagnostics-20261213.json) for
+`ai.host-owner-selector-stream` accounted for 155,560 ranking exchanges
+and 52,012 table lookups. Controlled faults distinguished equal final
+request and reply counts with different deadline observations. The
+PE32 build, sibling worker checks and five historical profile replays
+passed. The applicability archive hash mismatch limited verification to
+individual retained payloads. The earlier V3 stop remains unexplained.
+V4 live observation and sustained reliability remain pending.

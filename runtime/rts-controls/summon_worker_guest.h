@@ -3,8 +3,8 @@
 /* Shared file-backed transport for the summon intent and readiness workers. */
 enum { SUMMON_WORKER_REFUSED, SUMMON_WORKER_TIMEOUT, SUMMON_WORKER_REPLIED };
 
-static void* summon_worker_open(const char* name, u32 magic, u32 version, u32 size,
-                                HANDLE* notification, u32* deadline) {
+static void* summon_worker_open_timed(const char* name, u32 magic, u32 version, u32 size,
+                                HANDLE* notification, u32* deadline, u32* frequency_out) {
     char path[2048];
     const u32 length = GetEnvironmentVariableA(name, path, sizeof(path));
     const char suffix[] = ".wake";
@@ -34,26 +34,58 @@ static void* summon_worker_open(const char* name, u32 magic, u32 version, u32 si
         return 0;
     }
     *notification = wake;
+    if (frequency_out)
+        *frequency_out = frequency[0];
     *deadline = frequency[0] / 125;
     return wire;
 }
 
-static int summon_worker_exchange(HANDLE wake, u32 deadline, u32* request, u32* reply,
-                                  u32 next, u32 begin) {
+static inline void* summon_worker_open(const char* name, u32 magic, u32 version, u32 size,
+                                       HANDLE* notification, u32* deadline) {
+    return summon_worker_open_timed(name, magic, version, size, notification, deadline, 0);
+}
+
+enum { SUMMON_WAKE_SEEK, SUMMON_WAKE_WRITE, SUMMON_WAKE_SHORT, SUMMON_WAIT_CLOCK,
+       SUMMON_WAIT_DEADLINE, SUMMON_WAIT_REPLY };
+
+/* Sample the same clock as the deadline check. A reply observed later
+ * cannot change which condition ended the wait. */
+static int summon_worker_wait(HANDLE wake, u32 deadline, u32* request, u32* reply,
+                              u32 next, u32 begin, u32* elapsed) {
     u32 written, now[2];
     __atomic_store_n(request, next, __ATOMIC_RELEASE);
-    if (SetFilePointer(wake, 0, 0, 0) != 0 ||
-        !WriteFile(wake, &next, sizeof(next), &written, 0) || written != sizeof(next))
-        return SUMMON_WORKER_REFUSED;
+    if (SetFilePointer(wake, 0, 0, 0) != 0)
+        return SUMMON_WAKE_SEEK;
+    if (!WriteFile(wake, &next, sizeof(next), &written, 0))
+        return SUMMON_WAKE_WRITE;
+    if (written != sizeof(next))
+        return SUMMON_WAKE_SHORT;
     for (;;) {
-        if (!QueryPerformanceCounter(now) || now[0] - begin >= deadline)
-            return SUMMON_WORKER_TIMEOUT;
-        if (__atomic_load_n(reply, __ATOMIC_ACQUIRE) == next)
-            return SUMMON_WORKER_REPLIED;
+        if (!QueryPerformanceCounter(now))
+            return SUMMON_WAIT_CLOCK;
+        if (now[0] - begin >= deadline) {
+            *elapsed = now[0] - begin;
+            return SUMMON_WAIT_DEADLINE;
+        }
+        if (__atomic_load_n(reply, __ATOMIC_ACQUIRE) == next) {
+            *elapsed = now[0] - begin;
+            return SUMMON_WAIT_REPLY;
+        }
 #if defined(__aarch64__)
         __asm__ volatile("yield");
 #else
         __asm__ volatile("pause");
 #endif
+    }
+}
+
+static inline int summon_worker_exchange(HANDLE wake, u32 deadline, u32* request, u32* reply,
+                                         u32 next, u32 begin) {
+    u32 elapsed;
+    switch (summon_worker_wait(wake, deadline, request, reply, next, begin, &elapsed)) {
+    case SUMMON_WAIT_REPLY: return SUMMON_WORKER_REPLIED;
+    case SUMMON_WAIT_DEADLINE:
+    case SUMMON_WAIT_CLOCK: return SUMMON_WORKER_TIMEOUT;
+    default: return SUMMON_WORKER_REFUSED;
     }
 }

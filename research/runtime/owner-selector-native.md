@@ -39,6 +39,77 @@ local result for that step. Transport failure, an 8 ms timeout, changed
 request or mismatch stops further exchanges. Fallback uses a local decision for the current step
 without repeating the slice or consuming more entropy.
 
+## V4 channel diagnostics
+
+All worker modes now use [V4](../../protocols/include/mnm/owner_selector_v4.h).
+After the worker exits, inspect the channel in the session directory.
+
+```sh
+python3 -B tools/profile-owner-selector.py --channel /path/to/session/owner-selector-v4.bin
+```
+
+The same diagnostics appear under each worker's counters in a V4 campaign
+profile. A null `stop` means the guest recorded no terminal fault. An
+unsupported offer can still fall back for one step without closing the
+channel. A worker that never opened has no timing configuration. The
+decoder rejects that file.
+
+When the channel stops, read `stop.reason` and `stop.event` first.
+For example, a deadline at `begin` concerns slice entry. A deadline at
+`resolve` concerns a follow-up after the guest drew a strategic word.
+`draw_already_taken` tracks that V4 ranking handshake, including a zero
+draw. The guest reuses the draw if the local calculation calls for one.
+`local_after_stop` counts later selection steps on the same World thread
+that bypassed the stopped worker. It excludes the triggering step.
+
+| Observation | Interpretation |
+| --- | --- |
+| `before_send` | The sequence is the last issued request. No new exchange started for this event. |
+| `sent` | The guest published that sequence, even if notifying the worker failed. |
+| `batch` | The guest read an exhaustion decision from the current table without a new exchange. |
+| `wake_seek`, `wake_write`, `wake_short` | Notification failed. The first two include the Win32 error. |
+| `start_clock`, `wait_clock`, `deadline` | Initial clock failure, polling clock failure or elapsed time at least the deadline. |
+| `stale_header`, `reply_header`, `draw_header`, `changed_input` | The channel or request failed validation before sending, after replying or across a draw. |
+| `batch_context`, `batch_missing` | The guest rejected a stale table context or a missing table for a new slice. |
+| `rank_context`, `draw_shape`, `rank_shape`, `transition_shape` | An offer or reply failed structural validation. |
+| `sequence_limit`, `disagreement` | The session exhausted its request allowance or a checked decision differed. |
+
+The guest checks elapsed time **before** accepting a reply. It snapshots
+`reply_at_stop` on the failure path. A larger `final_reply` shows subsequent
+publication. Equal values cannot establish when the worker replied.
+A deadline observation alone cannot distinguish host scheduling delay,
+notification latency or worker processing time.
+
+V4 adds 116 bytes to the V3 layout. The guest writes frequency and deadline
+in counter ticks at byte 2,220. From 2,228 it keeps four groups of sample
+count, peak and low/high total ticks, in event order. Timings cover the
+initial guest clock read through the poll that observed the matching
+sequence, including notification. They include refused and subsequently
+rejected replies. A batch lookup makes no exchange. The decoder reports
+means and peaks in milliseconds. At 2,292 the guest preserves ten words
+describing the first stop and one counter for later local steps. The stop
+time is unavailable for unsent requests, failed notifications, clock
+errors and table lookups. The worker never writes this suffix.
+
+### Diagnostic validation on 2026-12-13
+
+The [headless replay](owner-selector-diagnostics-20261213.json) checked
+193,756 logical steps in each of four modes using the retained i386 traces.
+Ranking timed 39,363 slice starts, 102,381 offers and 13,816 follow-ups.
+All 52,012 exhausted transitions used the table. No mode stopped.
+The Linux peer used a 500 ms test deadline. Separate controlled cases used
+an 8 ms boundary across clock wrap and distinguished an already visible
+reply from a later publication. Other controls covered clock and wake
+failures, altered input, stale batches, checked disagreement and fallback
+after a draw. These cases use the production guest code with simulated
+Win32 calls. They do not establish live reliability.
+
+The previous V3 failure remains unresolved. Five retained campaign
+profiles reproduced their prior counters and timings, including that
+failure. The archive-wide applicability check reported a database hash
+mismatch. The replay used individually verified SQLite payloads.
+No new original-game run or live promotion is claimed.
+
 ## V3 native offer ranking
 
 The [V3 channel](../../protocols/include/mnm/owner_selector_v3.h)
@@ -83,7 +154,7 @@ applications, refusals, failures and mismatches. Byte 148 starts the batched
 lookup count, offer request count and originating slice request. At byte
 160 the 256 pairs of four-byte entries encode a 16-bit next slot (including
 256 for finish), action and preparation flag. V1 captures remain readable
-by the profiler. New launches use V3 for all worker modes. The profiler still accepts V2.
+by the profiler. New launches use V4. The profiler still accepts V2 and V3.
 
 ## V1 headless validation on 2026-12-12
 

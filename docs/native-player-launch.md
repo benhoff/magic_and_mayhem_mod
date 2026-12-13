@@ -35,7 +35,9 @@ decisions. Use `MNM_OWNER_SELECTOR_NATIVE=transitions` to delegate slice
 entry and evaluator transitions while retaining PE32 ranking checks.
 Use `MNM_OWNER_SELECTOR_NATIVE=ranking` to delegate both transitions and
 finite offer ranking. PE32 still supplies strategic draws and executes the
-callbacks. All worker modes are opt-in. See [worker scope and limits](../research/runtime/owner-selector-native.md).
+callbacks. All worker modes are opt-in. After a run, inspect
+[selector timing and fallback diagnostics](../research/runtime/owner-selector-native.md#v4-channel-diagnostics)
+in the session's `owner-selector-v4.bin`.
 
 In campaign gameplay, **Idle: N (F2)** shows the count of eligible waiting
 summons. Click it or press **F2** to select and center on the next one; feedback
