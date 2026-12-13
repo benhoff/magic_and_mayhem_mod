@@ -1,4 +1,5 @@
 #include "native_render_worker.hpp"
+#include "command_channel.hpp"
 #include "../renderer/failure_diagnostics.hpp"
 #include "gl_viewport.hpp"
 #include "../protocols/include/mnm/render_command_ring.h"
@@ -16,6 +17,38 @@ namespace {
 QJsonArray pixelHashes;
 unsigned diagnosticFramebufferChecks=0;
 void require(bool ok,const char* message){if(!ok)throw std::runtime_error(message);}
+void checkCommandReadAhead(unsigned version){
+    QTemporaryDir dir;
+    const auto path=dir.filePath("ahead");
+    CommandChannel reader;
+    require(reader.create(path,123,version),"Read-ahead channel");
+    QFile file(path);
+    require(file.open(QIODevice::ReadWrite),"Read-ahead mapping");
+    auto* map=file.map(0,MNM_RENDER_COMMANDS_V2_SIZE);
+    mnm_ring_writer writer{};
+    require(map && mnm_ring_writer_bind(&writer,map,MNM_RENDER_COMMANDS_V2_SIZE),"Read-ahead claim");
+    constexpr auto cap=MNM_RENDER_COMMANDS_V1_POLL_BYTES;
+    QByteArray input;
+    for(unsigned i=0;i<cap+9;++i)input.append(char(i%251));
+    require(mnm_ring_write(&writer,input.data(),cap)==MNM_RING_WRITTEN,"Read-ahead write");
+    const auto ack=[&]{return mnm_ring_load(writer.map+9);};
+    reader.prefetch(0);
+    require(!ack(),"Zero budget acknowledged data");
+    reader.prefetch(7);
+    require(ack()==7 && !reader.consumed() && !reader.drained(),"Read-ahead budget");
+    reader.prefetch(cap);
+    require(ack()==7+MNM_RENDER_COMMANDS_V2_POLL_BYTES,"Read-ahead fragment bound");
+    for(unsigned i=0;i<20;++i)reader.prefetch(cap);
+    require(ack()==cap && !reader.consumed(),"Read-ahead storage bound");
+    QByteArray output=reader.poll(5);
+    require(output==input.left(5) && reader.consumed()==5 && ack()==cap,"Buffered bytes acknowledged twice");
+    require(mnm_ring_write(&writer,input.data()+cap,9)==MNM_RING_WRITTEN,"Read-ahead ring wrap");
+    require(mnm_ring_end(&writer),"Read-ahead end");
+    reader.prefetch(cap);
+    require(ack()==cap+5 && !reader.drained(),"Early END lost buffered bytes");
+    for(int i=0;i<20 && !reader.drained();++i)output+=reader.poll();
+    require(reader.drained() && output==input && reader.consumed()==input.size(),"Read-ahead FIFO or final drain");
+}
 void word(QByteArray& out,unsigned v){char b[4];qToLittleEndian(v,b);out.append(b,4);}
 void record(QByteArray& out,unsigned op,unsigned& sequence,std::initializer_list<unsigned> fields,QByteArray pixels={}){
     word(out,op);word(out,++sequence);word(out,unsigned(fields.size()*4+pixels.size()));
@@ -37,6 +70,7 @@ int main(int argc,char** argv){
     QSurfaceFormat format;format.setVersion(3,3);format.setProfile(QSurfaceFormat::CoreProfile);QSurfaceFormat::setDefaultFormat(format);
     QApplication app(argc,argv);
     try{
+        checkCommandReadAhead(2);checkCommandReadAhead(3);
         {
             NativeWorkerStatusGate gate;unsigned builds=0;for(int us=0;us<1000000;us+=1000)if(gate.due(us,false))++builds;
             require(builds==63,"Status cadence busy-polled diagnostic construction");

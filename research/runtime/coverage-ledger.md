@@ -42059,3 +42059,52 @@ Host Git and SQLite controls cover round trips, rollback, pending consumers,
 pins, memory limits, disjoint and incompatible metadata, and scoped selection.
 Historical engine validation remains at its accepted fingerprints. These
 tooling changes establish no new engine, recovery or throughput milestone.
+
+
+
+### Forest command acknowledgements and paused redraws (2026-12-12)
+
+Five interrupted combat reloads had an unchanged command acknowledgement
+for 5,000–5,009 ms with unread published bytes. On the last one the
+watchdog saw 129,696 bytes outstanding and cancelled the World wait after
+2,739 ms. A trial giving the command reader extra turns after each import
+still stalled at World 19 with 68,675 bytes unread. One decoded fragment
+can span several Worlds.
+
+`HOST.forest-command-read-ahead` copies at most one extra 64 KiB fragment
+after an importing poll in the opt-in pilot, subject to the remaining
+byte budget and a 1 MiB buffer cap. The v2 and v3 controls check short
+reads, wrap, ordered delivery, acknowledgement and END. The watchdog and
+World timeout are unchanged. A long individual comparison can still stall.
+
+The private Apple M1 combat reload displayed every tick from 71 through
+101 natively. The first 31 Worlds matched, as did Worlds 35 and 36 while
+the simulation stayed at tick 101. The resident report counted 33 native
+and 27 compatibility imports. The reader continued through the dialogue
+without reason 4. Eight attempts to reach Mini included six observed
+Hermes dismissal attempts. The harness timed out and cancelled the run.
+No normal quit, later tick or in-session Save and Load is established.
+
+Replay of Worlds 28–38 reproduced all live differences and matched 2,112
+ordered particle rectangles. The first different sprite on Worlds 32–34
+and 37–38 was a crocodile, troll or dog with identical source pixels and
+clip but a different palette. Raising shade by 32 alone failed on all five.
+A diagnostic replay with that bias and mode 2 red boost using double
+precision for the tint arithmetic matched all 480,000 pixels on each.
+The comparison supplied the three actor slots for this experiment.
+Automatic hit selection, the later paused redraws and continuity through
+tick 105 remain open. The original retains simulation and picking.
+
+The applicability scan encountered a historical archive hash mismatch.
+The prior report and the specific retained inputs were checked individually.
+This is a scoped observation with no full audit or inherited validation.
+
+[Result](forest-command-read-ahead-20261212.json) · [Focused inputs](forest-command-read-ahead-20261212-inputs.bin)
+
+### Forest read-ahead integration (2026-12-13)
+
+The [combined M1 checks](forest-read-ahead-combined-20261213.json)
+passed both streaming ring versions, the render worker and the native
+snapshot, draw, redraw and resync controls. All declared sources for the
+prior live read-ahead observation matched. The combined build adds no
+new live tick, dialogue or highlight result.
