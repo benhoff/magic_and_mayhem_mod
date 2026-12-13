@@ -1,4 +1,4 @@
-"""Decode guest observations from a closed owner-selector V4 channel."""
+"""Decode guest observations from a closed owner-selector V4 or V5 channel."""
 import struct
 
 EVENTS = ('begin', 'exhausted', 'offer', 'resolve')
@@ -10,13 +10,99 @@ REASONS = (
     'transition_shape', 'disagreement', 'batch_missing',
 )
 UNTIMED = {'wake_seek', 'wake_write', 'wake_short', 'wait_clock'}
-SIZE = 2336
+V4_SIZE = 2336
+SIZE = 3360
+HISTORY = 16
+NS = 1_000_000_000
+
+
+def exchange_history(channel, frequency, deadline, requests, reply, stop):
+    """Align monotonic ns to QPC using causal bounds, without assuming a common epoch."""
+    rows = []
+    anchors = []
+    for seq in range(max(1, requests - HISTORY + 1), requests + 1):
+        offset = V4_SIZE + (seq - 1) % HISTORY * 64
+        (guest, event, start, polls, first, previous, last, ack,
+         worker, received, before, after) = struct.unpack_from('<2IQ6I3Q', channel, offset)
+        if (guest != seq or not 1 <= event <= 4
+                or (not polls and (first or previous or last or ack))
+                or (polls == 1 and (previous or first != last))
+                or (polls >= 2 and not first <= previous <= last)
+                or (polls == 2 and first != previous)
+                or (ack and (ack - 1 < last or last >= deadline or seq > reply))):
+            raise ValueError('Inconsistent selector poll history')
+        row = dict(sequence=seq, event=EVENTS[event-1], start_qpc=start, polls=polls,
+                   first_poll_ms=first * 1000 / frequency if polls else None,
+                   previous_poll_ms=previous * 1000 / frequency if polls > 1 else None,
+                   last_poll_ms=last * 1000 / frequency if polls else None,
+                   acquired_ms=(ack-1) * 1000 / frequency if ack else None,
+                   worker=None)
+        rows.append(row)
+        # The worker can be stopped after releasing the reply but before
+        # completing this slot. Never consume old or partially replaced stamps.
+        if worker != seq or not (received and before and after):
+            continue
+        if worker > reply or not received <= before <= after:
+            raise ValueError('Inconsistent selector worker history')
+        row['worker'] = dict(received_ns=received, publishing_ns=before, published_ns=after,
+                             processing_ms=(before-received) / 1e6,
+                             publication_window_ms=(after-before) / 1e6)
+        if ack:
+            # start <= receipt <= pre-release <= post-acquire. Poll time is
+            # sampled BEFORE acquire, and post-release can follow post-acquire.
+            # Keep integer arithmetic in ns * frequency, with one QPC tick slack.
+            anchors.append((before * frequency - (start + ack) * NS,
+                            received * frequency - (start - 1) * NS))
+
+    result = dict(exchanges=rows, anchors=len(anchors), offset_width_ms=None)
+    timed_out = stop and stop['reason'] == 'deadline'
+    if timed_out:
+        if (not rows or stop['sequence'] != requests or stop['event'] != rows[-1]['event']
+                or rows[-1]['last_poll_ms'] != stop['elapsed_ms'] or rows[-1]['acquired_ms'] is not None):
+            raise ValueError('Deadline does not match last selector poll')
+        result['deadline_outcome'] = 'unknown'
+    if not anchors:
+        return result
+    low = max(a[0] for a in anchors)
+    high = min(a[1] for a in anchors)
+    if low > high or any(a['start_qpc'] > b['start_qpc'] for a, b in zip(rows, rows[1:])):
+        result['clock_conflict'] = True
+        return result
+    scale = frequency * 1_000_000
+    result['offset_width_ms'] = (high-low) / scale
+    if any(row['worker'] and row['worker']['received_ns'] * frequency
+           < row['start_qpc'] * NS + low - NS for row in rows):
+        result['clock_conflict'] = True
+        return result
+    for row in rows:
+        worker = row['worker']
+        if not worker:
+            continue
+        origin = row['start_qpc'] * NS
+        earliest = worker['received_ns'] * frequency - origin - high - NS
+        latest = worker['received_ns'] * frequency - origin - low + NS
+        worker['receipt_ms'] = [max(0, earliest) / scale, latest / scale]
+        start = worker['publishing_ns'] * frequency - origin - high - NS
+        end = worker['published_ns'] * frequency - origin - low + NS
+        worker['publication_ms'] = [max(0, start) / scale, end / scale]
+        if timed_out and row is rows[-1] and len(anchors) >= 2:
+            if end < deadline * NS:
+                if stop['reply_at_stop'] != requests:
+                    result['clock_conflict'] = True
+                    return result
+                result['deadline_outcome'] = 'published_before_deadline'
+            elif start >= deadline * NS:
+                result['deadline_outcome'] = 'published_after_deadline'
+            else:
+                result['deadline_outcome'] = 'overlap'
+    return result
 
 
 def diagnostics(channel):
     """Preserve the reply at stop independently of a later worker publication."""
-    if len(channel) != SIZE or struct.unpack_from('<3I', channel) != (0x31534f4d, 4, SIZE):
-        raise ValueError('Expected an owner-selector V4 channel')
+    version = {V4_SIZE: 4, SIZE: 5}.get(len(channel))
+    if not version or struct.unpack_from('<3I', channel) != (0x31534f4d, version, len(channel)):
+        raise ValueError('Expected an owner-selector V4 or V5 channel')
     requests, final_reply, mode = struct.unpack_from('<3I', channel, 16)
     failed, mismatched = struct.unpack_from('<2I', channel, 140)
     frequency, deadline = struct.unpack_from('<2I', channel, 2220)
@@ -44,7 +130,7 @@ def diagnostics(channel):
                     slot=slot, sequence=sequence, reply_at_stop=reply,
                     elapsed_ms=ticks * 1000 / frequency if measured else None,
                     win32_error=error, draw_already_taken=bool(drawn))
-    elif any(channel[2292:]):
+    elif any(channel[2292:V4_SIZE]):
         raise ValueError('Unexpected selector failure details')
     timing = {}
     for name, (samples, peak, low, high) in zip(EVENTS, struct.iter_unpack('<4I', channel[2228:2292])):
@@ -56,6 +142,9 @@ def diagnostics(channel):
     if (REASONS[reason] not in ('stale_header', 'reply_header', 'draw_header')
             and sum(t['samples'] for t in timing.values()) + missing != requests):
         raise ValueError('Missing selector reply timings')
-    return dict(mode=mode, requests=requests, final_reply=final_reply, frequency=frequency,
-                deadline_ms=deadline * 1000 / frequency, timing=timing, stop=stop,
-                local_after_stop=local)
+    result = dict(mode=mode, requests=requests, final_reply=final_reply, frequency=frequency,
+                  deadline_ms=deadline * 1000 / frequency, timing=timing, stop=stop,
+                  local_after_stop=local)
+    if version == 5:
+        result['history'] = exchange_history(channel, frequency, deadline, requests, final_reply, stop)
+    return result

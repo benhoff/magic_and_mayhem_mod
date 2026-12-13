@@ -42615,3 +42615,20 @@ through victory. The native CLI reproduced defeat from the tick-50 line.
 The [metadata merge](native-tactics-join-metadata-20261213.json) retained
 both research records. The [history review](native-tactics-join-history-20261213.json)
 covered 45 transitions with seven journal and receipt gaps.
+
+### Native planner reply timing — 2026-12-13
+
+[AI.host-owner-selector V5](owner-selector-native.md#v5-channel-diagnostics)
+records guest polls and worker receipt and publication on the opt-in
+selector. The [headless replay](owner-selector-clock-20261213.json)
+processed 193,756 steps per mode across four modes. Separate 8 ms
+controls distinguished a first poll at 25.081 ms after early publication
+from worker publication after 8.265 ms. Both retained local fallback.
+The PE32 adapter compiled and the shared readiness controls passed.
+The profiler reproduced all seven retained campaign reports.
+
+The archive-wide applicability check reported a database hash mismatch.
+The comparisons used individually verified SQLite inputs. Historical live
+observations predate V5. Clock stability and overhead under Wine, the cause
+of the earlier stops and sustained live reliability remain open. The
+deadline, opt-in default and replacement status are unchanged.

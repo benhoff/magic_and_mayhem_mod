@@ -39,10 +39,76 @@ local result for that step. Transport failure, an 8 ms timeout, changed
 request or mismatch stops further exchanges. Fallback uses a local decision for the current step
 without repeating the slice or consuming more entropy.
 
+## V5 channel diagnostics
+
+All opt-in modes use [V5](../../protocols/include/mnm/owner_selector_v5.h).
+After shutdown, inspect the closed channel in the session directory.
+
+```sh
+python3 -B tools/profile-owner-selector.py --channel /path/to/session/owner-selector-v5.bin
+```
+
+For a deadline, first check `stop`, then `history.deadline_outcome` and
+the last row in `history.exchanges`. Receipt and publication intervals are
+milliseconds from the guest's request start. The worker samples receipt
+after acquiring the request, then brackets its reply store with two
+timestamps. Guest poll times come from the existing deadline checks.
+`first_poll_ms` includes notification time. A large gap from
+`previous_poll_ms` to `last_poll_ms` can indicate a delayed guest check.
+
+| Outcome | What the timestamps support |
+| --- | --- |
+| `published_before_deadline` | The worker published before expiry. The guest missed the reply within its budget. |
+| `published_after_deadline` | Publication was at or beyond expiry. Check receipt and processing time to distinguish late pickup from time spent handling the request. |
+| `overlap` | The publication interval spans the deadline. |
+| `unknown` | Missing worker stamps, too few anchors or conflicting clock evidence prevent attribution. |
+
+The 3,360-byte channel retains the [V4](../../protocols/include/mnm/owner_selector_v4.h)
+field offsets and adds sixteen 64-byte records indexed by request sequence.
+Cached exhaustion decisions consume no records. Guest and worker write
+separate words. Only a matching worker sequence written after the final
+timestamp admits a worker sample. A stopped worker can leave it missing.
+The guest does no cross-clock arithmetic and never waits for this stamp.
+
+The decoder estimates the offset between guest QPC and worker
+`CLOCK_MONOTONIC`. It assumes both clocks run at their declared rates with
+a stable offset over the retained history. For each completed exchange,
+guest start precedes worker receipt and the worker's pre-publication
+sample precedes guest acknowledgment. A separate QPC read after the
+guest acquires the reply supplies that upper bound. The last poll alone
+would be too early. The decoder intersects these constraints with one
+guest tick of slack and requires at least two anchors to classify a stop.
+This bounds publication under the clock assumptions. It cannot establish
+why a thread ran late or measure the cost of instrumentation in Wine.
+
+### V5 headless validation on 2026-12-13
+
+The [replay and delay controls](owner-selector-clock-20261213.json)
+used the production worker and guest exchange with Linux stand-ins for
+Win32 calls. Each mode processed 193,756 retained steps with the extended
+500 ms replay deadline. Each had 121,120 accepted steps, 72,636 expected
+refusals, no failures or mismatches and 16 usable clock anchors at close.
+
+Two independent controls forced an 8 ms stop on request 25 after ring
+reuse. Holding the guest after notification delayed the first poll until
+25.081 ms. Publication fell within 0.001909–0.011740 ms. Holding the
+worker through guest fallback put publication within 8.265754–8.277334 ms.
+Both counted one subsequent local decision. The report retains both raw
+channels. All seven older campaign profiles reproduced their counters
+and timings. No original campaign has run under V5 in this validation.
+Neither earlier V3 nor V4 stops can be attributed retroactively.
+
+```sh
+python3 -B tools/replay-owner-selector.py \
+  --comparison research/runtime/owner-selector-rank-comparison-20261213.json \
+  --traces research/runtime/owner-selector-stream-verified-20261212.gz \
+  --report research/runtime/owner-selector-clock-recheck.json
+```
+
 ## V4 channel diagnostics
 
-All worker modes now use [V4](../../protocols/include/mnm/owner_selector_v4.h).
-After the worker exits, inspect the channel in the session directory.
+The profiler also decodes retained V4 channels. V5 preserves the following
+guest stop and aggregate timing fields.
 
 ```sh
 python3 -B tools/profile-owner-selector.py --channel /path/to/session/owner-selector-v4.bin
@@ -154,7 +220,7 @@ applications, refusals, failures and mismatches. Byte 148 starts the batched
 lookup count, offer request count and originating slice request. At byte
 160 the 256 pairs of four-byte entries encode a 16-bit next slot (including
 256 for finish), action and preparation flag. V1 captures remain readable
-by the profiler. New launches use V4. The profiler still accepts V2 and V3.
+by the profiler. New launches use V5. The profiler still accepts V2 through V4.
 
 ## V1 headless validation on 2026-12-12
 
@@ -598,8 +664,8 @@ explain the older V3 failure.
 
 Two clean 90-second comparisons cannot establish a speedup, long-session
 reliability, task installation or command delivery. Ranking remains opt-in.
-The next diagnostic should distinguish worker receipt and publication
-times from guest wake and poll times using a verified common clock.
+[V5 diagnostics](#v5-channel-diagnostics) now bound publication and
+record poll times. A fresh campaign is needed to test them under Wine.
 
 Replay both input bundles with the checked profiler. The archive-wide
 applicability check still reported a database hash mismatch. These results

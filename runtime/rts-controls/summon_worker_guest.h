@@ -48,10 +48,14 @@ static inline void* summon_worker_open(const char* name, u32 magic, u32 version,
 enum { SUMMON_WAKE_SEEK, SUMMON_WAKE_WRITE, SUMMON_WAKE_SHORT, SUMMON_WAIT_CLOCK,
        SUMMON_WAIT_DEADLINE, SUMMON_WAIT_REPLY };
 
+typedef struct {
+    u32 samples, first, previous, last;
+} SummonWorkerPolls;
+
 /* Sample the same clock as the deadline check. A reply observed later
  * cannot change which condition ended the wait. */
 static int summon_worker_wait(HANDLE wake, u32 deadline, u32* request, u32* reply,
-                              u32 next, u32 begin, u32* elapsed) {
+                              u32 next, u32 begin, u32* elapsed, SummonWorkerPolls* polls) {
     u32 written, now[2];
     __atomic_store_n(request, next, __ATOMIC_RELEASE);
     if (SetFilePointer(wake, 0, 0, 0) != 0)
@@ -63,6 +67,12 @@ static int summon_worker_wait(HANDLE wake, u32 deadline, u32* request, u32* repl
     for (;;) {
         if (!QueryPerformanceCounter(now))
             return SUMMON_WAIT_CLOCK;
+        if (polls) {
+            if (!polls->samples++)
+                polls->first = now[0] - begin;
+            polls->previous = polls->last;
+            polls->last = now[0] - begin;
+        }
         if (now[0] - begin >= deadline) {
             *elapsed = now[0] - begin;
             return SUMMON_WAIT_DEADLINE;
@@ -82,7 +92,7 @@ static int summon_worker_wait(HANDLE wake, u32 deadline, u32* request, u32* repl
 static inline int summon_worker_exchange(HANDLE wake, u32 deadline, u32* request, u32* reply,
                                          u32 next, u32 begin) {
     u32 elapsed;
-    switch (summon_worker_wait(wake, deadline, request, reply, next, begin, &elapsed)) {
+    switch (summon_worker_wait(wake, deadline, request, reply, next, begin, &elapsed, 0)) {
     case SUMMON_WAIT_REPLY: return SUMMON_WORKER_REPLIED;
     case SUMMON_WAIT_DEADLINE:
     case SUMMON_WAIT_CLOCK: return SUMMON_WORKER_TIMEOUT;

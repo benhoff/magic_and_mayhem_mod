@@ -1,16 +1,42 @@
-#include "../protocols/include/mnm/owner_selector_v4.h"
+#include "../protocols/include/mnm/owner_selector_v5.h"
 #include "../reconstruction/creature-ai/owner_selector.hpp"
 #include "summon_worker_transport.hpp"
 #include <cfenv>
+#include <time.h>
 
 namespace selector = mnm::reconstruction::combat::selector;
+
+// Timing is observational. A clock failure leaves an unavailable timestamp.
+static void stamp(uint32_t words[2]) {
+  timespec now{};
+  const uint64_t ns = clock_gettime(CLOCK_MONOTONIC, &now) == 0
+                          ? uint64_t(now.tv_sec) * 1000000000 + now.tv_nsec
+                          : 0;
+  words[0] = uint32_t(ns);
+  words[1] = uint32_t(ns >> 32);
+}
+
+static void published(MnmOwnerSelectorV5 &wire, uint32_t request) {
+  auto &entry = wire.history[(request - 1) % MNM_SELECTOR_HISTORY];
+  // Bound the release store before sampling the far side of publication.
+  __atomic_thread_fence(__ATOMIC_SEQ_CST);
+  stamp(entry.published);
+  __atomic_store_n(&entry.worker_sequence, request, __ATOMIC_RELEASE);
+}
 
 struct Worker {
   selector::RankPlan pending{};
   MnmSelectorInput offer{};
   uint32_t expected = 0;
 
-  void operator()(MnmOwnerSelectorV4 &wire, uint32_t request) {
+  void operator()(MnmOwnerSelectorV5 &wire, uint32_t request) {
+    auto &entry = wire.history[(request - 1) % MNM_SELECTOR_HISTORY];
+    stamp(entry.received);
+    evaluate(wire, request);
+    stamp(entry.publishing);
+  }
+
+  void evaluate(MnmOwnerSelectorV5 &wire, uint32_t request) {
     using selector::advance;
     const auto in = wire.input;
     wire.weighted = 0;
@@ -64,6 +90,6 @@ struct Worker {
 int main(int argc, char **argv) {
   if (std::fesetenv(FE_DFL_ENV))
     return 2;
-  return runSummonWorker<MnmOwnerSelectorV4>(
-      argc, argv, MNM_SELECTOR_MAGIC, 4, MNM_SELECTOR_LIMIT, Worker{});
+  return runSummonWorker<MnmOwnerSelectorV5>(
+      argc, argv, MNM_SELECTOR_MAGIC, 5, MNM_SELECTOR_LIMIT, Worker{}, published);
 }

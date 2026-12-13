@@ -12,7 +12,7 @@ from coverage_evidence import read_bytes
 from engine_cadence import decode_bytes, distribution, update_pacer_samples
 from evidence_local import local_evidence
 from primary_ai_launch import SOURCE
-from owner_selector_diagnostics import SIZE, diagnostics
+from owner_selector_diagnostics import SIZE, V4_SIZE, diagnostics
 
 ROOT = Path(__file__).resolve().parents[1]
 MODES = {'local': 0, 'shadow': 1, 'apply': 2}
@@ -32,7 +32,7 @@ def selector(data, channel, mode):
     if mode == 0:
         require(channel is None, 'Unexpected local worker')
         return summary
-    version = {148: 1, 2208: 2, 2220: 3, SIZE: 4}.get(len(channel))
+    version = {148: 1, 2208: 2, 2220: 3, V4_SIZE: 4, SIZE: 5}.get(len(channel))
     require(version and (mode < 3 or version >= mode - 1), 'Wrong selector channel size or mode')
     wire = struct.unpack_from('<37I', channel)
     require(wire[:4] == (0x31534f4d, version, len(channel), 1) and wire[6] == mode,
@@ -57,7 +57,7 @@ def selector(data, channel, mode):
     # cached step is counted. A failed resolve still has its initial offer.
     early = 0
     stopped = False
-    if version == 4:
+    if version >= 4:
         summary['diagnostics'] = diagnostics(channel)
         stop = summary['diagnostics']['stop']
         if stop:
@@ -191,7 +191,7 @@ def analyze(bundle):
             workers.add(staged['worker_sha256'])
         configs.append((config, seed, meta['primary_ai_scoring'], meta['engine_cadence_sha256'],
                         meta['rts_controls_dll_sha256'], meta['rts_controls_config_sha256']))
-        files = [f'owner-selector-v{v}.bin' for v in range(1, 5)
+        files = [f'owner-selector-v{v}.bin' for v in range(1, 6)
                  if f'{name}/owner-selector-v{v}.bin' in names]
         require(len(files) == int(bool(mode)), 'Missing or unexpected selector channel')
         channel = read(files[0]) if mode else None
@@ -208,7 +208,7 @@ def analyze(bundle):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('inputs', type=Path)
-    parser.add_argument('--channel', action='store_true', help='Decode a closed V4 channel directly')
+    parser.add_argument('--channel', action='store_true', help='Decode a closed V4 or V5 channel directly')
     args = parser.parse_args()
     if args.channel:
         print(json.dumps(diagnostics(args.inputs.read_bytes()), indent=2))

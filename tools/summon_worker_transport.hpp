@@ -12,7 +12,8 @@
 // Each worker evaluates its own immutable request before publishing a reply.
 template<class Wire, class Respond>
 int runSummonWorker(int argc, char **argv, std::uint32_t magic, std::uint32_t version,
-                    std::uint32_t limit, Respond respond) {
+                    std::uint32_t limit, Respond respond,
+                    void (*published)(Wire &, std::uint32_t) = nullptr) {
   if (argc != 3)
     return 2;
   const int fd = open(argv[1], O_RDWR | O_NOFOLLOW | O_CLOEXEC);
@@ -43,6 +44,8 @@ int runSummonWorker(int argc, char **argv, std::uint32_t magic, std::uint32_t ve
     }
     respond(*wire, next);
     __atomic_store_n(&wire->reply, next, __ATOMIC_RELEASE);
+    if (published)
+      published(*wire, next);
   }
   close(notify);
   munmap(wire, sizeof(Wire));

@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 """Drive the native selector channel from a complete isolated comparison."""
 import argparse
+import os
+import select
+import signal
+import time
 import hashlib
 import json
 from pathlib import Path
@@ -17,6 +21,55 @@ from owner_selector_diagnostics import diagnostics
 from primary_ai_launch import SOURCE
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def delay_control(root, guest, hold_worker):
+    """Force opposite deadline causes without changing production worker code."""
+    case = 'worker' if hold_worker else 'poll'
+    channel = root / (case + '.bin')
+    wake = root / (case + '.wake')
+    channel.write_bytes(launch.image(4, 0))
+    wake.write_bytes(bytes(4))
+
+    def wait_for_word(offset, value):
+        limit = time.monotonic() + 3
+        while struct.unpack_from('<I', channel.read_bytes(), offset)[0] != value:
+            if time.monotonic() > limit:
+                raise TimeoutError('Missing worker timing control signal')
+            time.sleep(.001)
+
+    with subprocess.Popen([root/launch.WORKER, channel, wake]) as worker:
+        try:
+            wait_for_word(12, 1)
+            with subprocess.Popen([guest, channel, wake, '--delay-' + case],
+                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE) as peer:
+                try:
+                    if not select.select([peer.stdout], [], [], 5)[0] or peer.stdout.readline() != b'ready\n':
+                        raise RuntimeError('Missing selector warmup')
+                    if hold_worker:
+                        worker.send_signal(signal.SIGSTOP)
+                        _, status = os.waitpid(worker.pid, os.WUNTRACED)
+                        if not os.WIFSTOPPED(status):
+                            raise RuntimeError('Could not hold selector worker')
+                    peer.communicate(b'x', timeout=5)
+                    if peer.returncode:
+                        raise RuntimeError('Guest timing control failed')
+                finally:
+                    peer.kill()
+                    if hold_worker:
+                        worker.send_signal(signal.SIGCONT)
+            # Wait for the post-release commit, even for the late publication.
+            wait_for_word(2336 + (24 % 16) * 64 + 36, 25)
+        finally:
+            worker.kill()
+    raw = channel.read_bytes()
+    info = diagnostics(raw)
+    expected = 'published_after_deadline' if hold_worker else 'published_before_deadline'
+    if (info['history']['deadline_outcome'] != expected or info['local_after_stop'] != 1
+            or info['stop']['reply_at_stop'] != (24 if hold_worker else 25)):
+        raise ValueError(f'Unexpected {case} control: {info["history"]["exchanges"][-1]}')
+    return dict(outcome=expected, channel_hex=raw.hex(), stop=info['stop'],
+                exchange=info['history']['exchanges'][-1])
 
 
 def main():
@@ -91,33 +144,40 @@ def main():
             subprocess.run(['clang', '-O2', '-std=c11', '-Wall', '-Wextra', '-Werror',
                             '-Wno-unused-function', ROOT/'tests/owner-selector-channel.c',
                             '-o', root/'guest'], check=True)
+            if mode == 'ranking':
+                result['delay_controls'] = {case: delay_control(root, root/'guest', case == 'worker')
+                                            for case in ('poll', 'worker')}
             with launch.supervise(root, meta, env):
                 launch.authorize(root, meta, env)
                 if launch.CHANNEL not in env:
                     raise ValueError('Missing worker')
                 subprocess.run([root/'guest', root/launch.FILE, root/(launch.FILE+'.wake'), '--stream'],
                                input=payload, check=True, timeout=180)
-                wire = (root/launch.FILE).read_bytes()
-                observation = diagnostics(wire)
-                samples = tuple(t['samples'] for t in observation['timing'].values())
-                if observation['stop'] or samples != (events.count(1), 0, offers, expected_draws if mode == 'ranking' else 0):
-                    raise ValueError('Unexpected selector diagnostic counts')
-                requests, replies = struct.unpack_from('<2I', wire, 16)
-                counters = struct.unpack_from('<5I', wire, 128)
-                batched, offered = struct.unpack_from('<2I', wire, 148)
-                draws, ranked = struct.unpack_from('<2I', wire, 2212)
-                expected_ranked = sum(comparison[n]['host']['ranked'] for n in ('direct', 'grouped'))
-                if (requests != replies or requests + batched != result['steps'] + draws
-                        or (batched, offered) != (exhausted, offers)
-                        or (draws, ranked) != ((expected_draws, expected_ranked) if mode == 'ranking' else (0, 0))):
-                    raise ValueError('Wrong transition, ranking or draw count')
-                expected = (accepted, 0) if mode == 'shadow' else (0, accepted)
-                if counters != (*expected, result['steps']-accepted, 0, 0):
-                    raise ValueError(f'Unexpected worker counters {counters}')
-                result['apply' if mode == '1' else mode] = dict(zip(
-                    ('matched', 'applied', 'refused', 'failed', 'mismatched'), counters),
-                    requests=requests, batched=batched, offers=offered, draw_requests=draws, native_rankings=ranked,
-                    diagnostics=observation)
+            wire = (root/launch.FILE).read_bytes()
+            observation = diagnostics(wire)
+            history = observation['history']
+            if (history['anchors'] != 16 or history['offset_width_ms'] is None
+                    or history.get('clock_conflict')):
+                raise ValueError('Missing or inconsistent worker timing history')
+            samples = tuple(t['samples'] for t in observation['timing'].values())
+            if observation['stop'] or samples != (events.count(1), 0, offers, expected_draws if mode == 'ranking' else 0):
+                raise ValueError('Unexpected selector diagnostic counts')
+            requests, replies = struct.unpack_from('<2I', wire, 16)
+            counters = struct.unpack_from('<5I', wire, 128)
+            batched, offered = struct.unpack_from('<2I', wire, 148)
+            draws, ranked = struct.unpack_from('<2I', wire, 2212)
+            expected_ranked = sum(comparison[n]['host']['ranked'] for n in ('direct', 'grouped'))
+            if (requests != replies or requests + batched != result['steps'] + draws
+                    or (batched, offered) != (exhausted, offers)
+                    or (draws, ranked) != ((expected_draws, expected_ranked) if mode == 'ranking' else (0, 0))):
+                raise ValueError('Wrong transition, ranking or draw count')
+            expected = (accepted, 0) if mode == 'shadow' else (0, accepted)
+            if counters != (*expected, result['steps']-accepted, 0, 0):
+                raise ValueError(f'Unexpected worker counters {counters}')
+            result['apply' if mode == '1' else mode] = dict(zip(
+                ('matched', 'applied', 'refused', 'failed', 'mismatched'), counters),
+                requests=requests, batched=batched, offers=offered, draw_requests=draws, native_rankings=ranked,
+                diagnostics=observation)
     if any(hashlib.sha256((ROOT/p).read_bytes()).hexdigest() != h for p, h in sources.items()):
         raise ValueError('Changed sources during execution')
     result['success'] = True

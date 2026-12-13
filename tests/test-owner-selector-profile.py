@@ -89,6 +89,54 @@ class ProfileTests(unittest.TestCase):
         wire[33:35] = [25, 1]
         self.assertEqual(decode(wire, (0, 1, 1))['refused'], 1)
 
+    @staticmethod
+    def clock_channel(publication_us):
+        # Guest QPC starts near low-word wrap. The host has a different epoch.
+        wire = bytearray(3360)
+        struct.pack_into('<7I', wire, 0, 0x31534f4d, 5, len(wire), 1, 3, 3, 4)
+        struct.pack_into('<I', wire, 132, 2)
+        struct.pack_into('<I', wire, 140, 1)
+        struct.pack_into('<2I', wire, 2220, 1000000, 8000)
+        struct.pack_into('<4I', wire, 2228, 2, 20, 40, 0)
+        struct.pack_into('<11I', wire, 2292, 7, 1, 54, 3, 3, 3, 1, 8500, 0, 0, 6)
+        for i in range(3):
+            start = 2**32 - 41000 + i * 20000
+            host = start * 1000 + 13000000000000
+            before = host + (publication_us if i == 2 else 15) * 1000
+            poll = (3, 8, 200, 8500, 0) if i == 2 else (1, 20, 0, 20, 26)
+            struct.pack_into('<2IQ6I3Q', wire, 2336 + 64*i, i+1, 1, start, *poll, i+1,
+                             host + 5000, before, before + 400)
+        return wire
+
+    def test_v5_clock_bounds(self):
+        data = struct.pack('<8s5I', b'MNMATS01', 4, 1, 2, 1, 3)
+        for us, outcome in ((7800, 'published_before_deadline'), (8000, 'overlap'),
+                            (8300, 'published_after_deadline')):
+            decoded = profile['selector'](data, self.clock_channel(us), 4)['diagnostics']
+            history = decoded['history']
+            self.assertEqual(history['deadline_outcome'], outcome)
+            self.assertEqual(history['anchors'], 2)
+            row = history['exchanges'][-1]
+            self.assertEqual(row['previous_poll_ms'], 0.2)
+            low, high = row['worker']['publication_ms']
+            self.assertLess(low, us / 1000)
+            self.assertGreater(high, us / 1000)
+
+    def test_v5_missing_or_conflicting_clocks(self):
+        last = 2336 + 128
+        for offset, value in ((last+36, 2), (last+40, 0), (2336+32, 0),
+                              (2336+8, 42), (2292+20, 2)):
+            channel = self.clock_channel(7800)
+            struct.pack_into('<Q' if offset == last+40 else '<I', channel, offset, value)
+            info = profile['diagnostics'](channel)['history']
+            self.assertEqual(info['deadline_outcome'], 'unknown')
+        for offset, value in ((last, 2), (last+24, 9000), (last+28, 8100),
+                              (last+32, 9001), (last+4, 2), (4, 4)):
+            channel = self.clock_channel(7800)
+            struct.pack_into('<I', channel, offset, value)
+            with self.assertRaises(ValueError):
+                profile['diagnostics'](channel)
+
     def test_v4_first_stop(self):
         data = struct.pack('<8s5I', b'MNMATS01', 4, 1, 2, 1, 3)
         wire = bytearray(2336)

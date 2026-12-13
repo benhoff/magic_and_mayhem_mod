@@ -1,10 +1,10 @@
 #pragma once
-#include "../../protocols/include/mnm/owner_selector_v4.h"
+#include "../../protocols/include/mnm/owner_selector_v5.h"
 #include "summon_worker_guest.h"
 
 #define MNM_SELECTOR_GUEST 1
 #define MNM_SELECTOR_NATIVE_TRANSITIONS 1
-static MnmOwnerSelectorV4* selector_wire;
+static MnmOwnerSelectorV5* selector_wire;
 static HANDLE selector_wake;
 static u32 selector_deadline, selector_thread, selector_mode, selector_stopped;
 static u32 selector_sequence, selector_batch, selector_count, selector_slot;
@@ -22,7 +22,7 @@ static void selector_close(void) {
 static void selector_open(void) {
     u32 frequency;
     selector_wire = summon_worker_open_timed("MNM_OWNER_SELECTOR_CHANNEL", MNM_SELECTOR_MAGIC,
-        4, MNM_SELECTOR_V4_BYTES, &selector_wake, &selector_deadline, &frequency);
+        5, MNM_SELECTOR_V5_BYTES, &selector_wake, &selector_deadline, &frequency);
     if (!selector_wire)
         return;
     selector_wire->frequency = frequency;
@@ -41,8 +41,8 @@ static int selector_equal(const void* a, const void* b, u32 size) {
     return 1;
 }
 
-static int selector_valid(const MnmOwnerSelectorV4* wire, u32 sequence) {
-    return wire->magic == MNM_SELECTOR_MAGIC && wire->version == 4 &&
+static int selector_valid(const MnmOwnerSelectorV5* wire, u32 sequence) {
+    return wire->magic == MNM_SELECTOR_MAGIC && wire->version == 5 &&
            wire->bytes == sizeof(*wire) && wire->mode == selector_mode &&
            wire->ready == 1 && wire->request == sequence && wire->reply == sequence;
 }
@@ -73,7 +73,7 @@ static int selector_safe_transition(const MnmSelectorInput* in, const MnmSelecto
 
 static u32 selector_request(const MnmSelectorInput* input, MnmSelectorResult* reply,
                             MnmSelectorStop* detail) {
-    MnmOwnerSelectorV4* wire = selector_wire;
+    MnmOwnerSelectorV5* wire = selector_wire;
     u32 clock[2];
     if (selector_sequence >= MNM_SELECTOR_LIMIT)
         return SELECTOR_LIMIT_REACHED;
@@ -88,8 +88,23 @@ static u32 selector_request(const MnmSelectorInput* input, MnmSelectorResult* re
         ++wire->offers;
     if (input->event == SELECTOR_RESOLVE)
         ++wire->draw_requests;
+    MnmSelectorExchange* entry = &wire->history[(next - 1) % MNM_SELECTOR_HISTORY];
+    entry->sequence = next;
+    entry->event = input->event;
+    entry->start[0] = clock[0];
+    entry->start[1] = clock[1];
+    SummonWorkerPolls polls = {0};
     const int status = summon_worker_wait(selector_wake, selector_deadline,
-        &wire->request, &wire->reply, next, clock[0], &detail->elapsed);
+        &wire->request, &wire->reply, next, clock[0], &detail->elapsed, &polls);
+    /* The last poll clock precedes the acquire. Only a new sample after
+     * the acquire can bound the worker publication from above. */
+    u32 ack[2];
+    entry->acknowledged = status == SUMMON_WAIT_REPLY && QueryPerformanceCounter(ack)
+                            ? ack[0] - clock[0] + 1 : 0;
+    entry->polls = polls.samples;
+    entry->first = polls.first;
+    entry->previous = polls.previous;
+    entry->last = polls.last;
     switch (status) {
     case SUMMON_WAKE_SEEK:
     case SUMMON_WAKE_WRITE:
@@ -140,7 +155,7 @@ static int selector_safe_rank(const MnmSelectorInput* in, const MnmSelectorResul
  * skip local computation. Never repeat a callback or draw. */
 static int selector_step(const MnmSelectorInput* input, MnmSelectorResult* decision,
                          SelectorRankContext* rank) {
-    MnmOwnerSelectorV4* wire = selector_wire;
+    MnmOwnerSelectorV5* wire = selector_wire;
     if (!wire)
         return 0;
     int applied = 0;

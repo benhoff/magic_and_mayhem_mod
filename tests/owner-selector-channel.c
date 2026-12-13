@@ -17,6 +17,7 @@ static u32 error = 19, thread = 1;
 static int wake_fd, fault;
 static int fail_start, fail_wait, fail_seek, short_write, change_input, clock_calls;
 static u32 fixed_deadline;
+static int delay_poll;
 static u32 GetLastError(void) { return error; }
 static void SetLastError(u32 n) { error = n; }
 static u32 GetCurrentThreadId(void) { return thread; }
@@ -30,8 +31,9 @@ static int QueryPerformanceCounter(u32* now) {
     }
     struct timespec t;
     assert(!clock_gettime(CLOCK_MONOTONIC, &t));
-    now[0] = (u32)(t.tv_sec * 1000000 + t.tv_nsec / 1000);
-    now[1] = 0;
+    uint64_t ticks = (uint64_t)t.tv_sec * 1000000 + t.tv_nsec / 1000;
+    now[0] = (u32)ticks;
+    now[1] = (u32)(ticks >> 32);
     return 1;
 }
 static u32 SetFilePointer(HANDLE h, u32 a, u32 b, u32 c) {
@@ -101,6 +103,10 @@ static int WriteFile(HANDLE h, const void* p, u32 size, u32* written, void* asyn
         return 1;
     }
     *written = pwrite(wake_fd, p, size, 0);
+    if (delay_poll) {
+        const struct timespec pause = {0, 25000000};
+        assert(!nanosleep(&pause, NULL));
+    }
     return *written == size;
 }
 
@@ -109,12 +115,31 @@ int main(int argc, char** argv) {
     const int fd = open(argv[1], O_RDWR);
     wake_fd = open(argv[2], O_WRONLY);
     assert(fd >= 0 && wake_fd >= 0);
-    selector_wire = mmap(0, MNM_SELECTOR_V4_BYTES, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    selector_wire = mmap(0, MNM_SELECTOR_V5_BYTES, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
     assert(selector_wire != MAP_FAILED);
     selector_mode = selector_wire->mode;
     selector_wake = &wake_fd;
     selector_wire->frequency = 1000000;
     selector_wire->deadline = selector_deadline = 500000;
+    if (argc == 4 && (!strcmp(argv[3], "--delay-poll") || !strcmp(argv[3], "--delay-worker"))) {
+        MnmSelectorInput in = {.event = SELECTOR_BEGIN, .count = 54, .slot = 3, .budget = 1};
+        selector_wire->deadline = selector_deadline = 8000;
+        for (unsigned i = 0; i < 24; ++i) {
+            assert(task_transition_step(&in).action == SELECTOR_VISIT);
+            assert(!selector_stopped);
+        }
+        /* Let the supervisor hold the real worker before the final request.
+         * A separate control holds the guest after notification instead. */
+        puts("ready");
+        fflush(stdout);
+        assert(getchar() == 'x');
+        delay_poll = !strcmp(argv[3], "--delay-poll");
+        assert(task_transition_step(&in).action == SELECTOR_VISIT);
+        assert(selector_stopped && selector_wire->stop.reason == SELECTOR_DEADLINE);
+        assert(task_transition_step(&in).action == SELECTOR_VISIT);
+        assert(selector_wire->local_after_stop == 1 && error == 19);
+        return 0;
+    }
     if (argc == 4 && !strncmp(argv[3], "--diagnose-", 11)) {
         const char* test = argv[3] + 11;
         selector_wire->deadline = selector_deadline = 8000;
