@@ -34,8 +34,10 @@ model::OwnedCreatureCommands context(Continuation &s, const Hooks &h) {
   return commands;
 }
 } // namespace
-Runtime::Runtime(Continuation initial, game::Bytes profile, HookFactory hooks)
-    : initial_(std::move(initial)), profile_(std::move(profile)), hooks_(std::move(hooks)) {
+Runtime::Runtime(Continuation initial, game::Bytes profile, HookFactory hooks,
+                 std::function<void(const Continuation &)> validateBackend)
+    : initial_(std::move(initial)), profile_(std::move(profile)), hooks_(std::move(hooks)),
+      validateBackend_(std::move(validateBackend)) {
   need(bool(hooks_), "native command providers are missing");
   command_session::validate(initial_);
 }
@@ -55,6 +57,8 @@ void Runtime::initialize(game::State &s, std::uint32_t seed) const {
 Continuation Runtime::read(const game::State &s) const {
   need(s.campaign == profile_ && s.map == "native-command-session-v1", "native command profile differs");
   auto c = decode(s.systems);
+  if (validateBackend_)
+    validateBackend_(c);
   need(c.world.creatures.size() == initial_.world.creatures.size() &&
        c.world.dimensions.x == initial_.world.dimensions.x &&
        c.world.dimensions.y == initial_.world.dimensions.y &&
@@ -88,6 +92,8 @@ Continuation Runtime::read(const game::State &s) const {
 void Runtime::validate(const game::State &s) const { (void)read(s); }
 void Runtime::publish(game::State &s, const Continuation &c) const {
   command_session::validate(c);
+  if (validateBackend_)
+    validateBackend_(c);
   need(c.world.creatures.size() == s.slots.size(), "native command publication capacity differs");
   for (unsigned i = 0; i < s.slots.size(); ++i) {
     auto &slot = s.slots[i]; const auto &a = c.world.creatures[i];

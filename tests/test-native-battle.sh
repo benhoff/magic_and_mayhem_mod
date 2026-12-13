@@ -71,4 +71,12 @@ player mana reloaded power/fight.mnw
 cmp power/fight.mnw power/mid.mnw
 compare power reloaded
 player turnover turnover power/branch.mnw
+player veterancy veteran
+player veterancy resumed veteran/fight.mnw
+cmp veteran/fight.mnw veteran/mid.mnw
+compare veteran resumed
+cmp veteran/rank.png resumed/rank.png
+cmp veteran/branch.png power/branch.png
+cmp veteran/end.png power/end.png
+player turnover reuse veteran/branch.mnw
 touch passed

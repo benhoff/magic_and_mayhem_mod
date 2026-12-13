@@ -40,9 +40,19 @@ struct ManaSite {
   int player = -1, enemy = -1;
 };
 ManaSite manaSite(const cs::Continuation &);
+enum class BattleMode { standard, power, veterancy };
+BattleMode battleMode(const game::Bytes &inputs);
 bool isManaBattle(const game::Bytes &inputs);
-game::Bytes battleInputs(const std::filesystem::path &install, bool mana);
-game::State newBattle(const std::filesystem::path &install, bool mana = false);
+
+struct Veterancy {
+  unsigned xp, rank, next; // Next threshold is zero at the highest rank.
+};
+void initializeVeterancy(cs::Continuation &);
+void resetVeterancy(cs::Continuation &, unsigned slot);
+std::optional<Veterancy> veterancy(const cs::Continuation &, game::Handle);
+
+game::Bytes battleInputs(const std::filesystem::path &install, BattleMode);
+game::State newBattle(const std::filesystem::path &install, BattleMode = BattleMode::standard);
 void enableMixedRetreatPlanner(Profile &, const std::filesystem::path &brain);
 void enableMixedGuardPlanner(Profile &, const std::filesystem::path &brain);
 void enableMixedInteractionPlanner(Profile &);

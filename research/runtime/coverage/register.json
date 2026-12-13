@@ -9013,27 +9013,95 @@
       "title": "Commander orders"
     },
     {
-      "confidence": "unknown",
+      "confidence": "high_within_scope",
       "documents": [
         "AGENTS.md",
-        "docs/architecture.md"
+        "docs/architecture.md",
+        "apps/scene-session/README.md",
+        "research/runtime/ordinary-melee.md",
+        "research/runtime/ordinary-health.md",
+        "research/runtime/owner-task-inputs.md",
+        "research/runtime/coverage-ledger.md"
       ],
-      "evidence": [],
+      "evidence": [
+        "SCENE.plains-veterancy-20261213",
+        "SCENE.plains-veterancy-joined-20261213"
+      ],
       "id": "GP.veterancy",
-      "implementation": [],
+      "implementation": [
+        "apps/command-session/runtime.cpp",
+        "apps/command-session/runtime.hpp",
+        "apps/native-encounter/combat.cpp",
+        "apps/native-encounter/encounter.hpp",
+        "apps/native-encounter/profile.cpp",
+        "apps/native-encounter/wizard_profile.cpp",
+        "apps/native-encounter/wizards.cpp",
+        "apps/scene-session/battle_viewer.cpp",
+        "apps/scene-session/battle_viewer.hpp",
+        "apps/scene-session/encounter_scene.cpp",
+        "apps/scene-session/encounter_viewer.cpp"
+      ],
       "kind": "native_policy",
       "original": [],
-      "scope": "Outstanding gameplay objective; separate from recovering and validating baseline engine behavior. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "scope": "Opt-in MNMVET01 native progression on the installed 32x32 Plains battle, seed 17. Crocodiles earn the positive requested hostile melee amount. Short-battle ranks affect presentation only. Versioned backend validation, selection, experience, real summon slot reuse, Save/Load, victory and regression controls on the private M1 display.",
       "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "integration": "headless",
         "comparison": "none",
-        "implementation": "none",
-        "integration": "none",
-        "replacement": "none",
-        "understanding": "partial"
+        "replacement": "none"
       },
       "subsystem": "intentional_gameplay_changes",
-      "tests": [],
-      "title": "Per-creature veterancy"
+      "tests": [
+        "tests/battle-player.cpp",
+        "tests/test-native-battle.sh",
+        "tests/native-command-session-test.cpp",
+        "tests/native-wizard-encounter-test.cpp"
+      ],
+      "title": "Per-creature veterancy",
+      "validation_dependencies": [
+        "apps/command-session/codec.cpp",
+        "apps/command-session/native_geometry.cpp",
+        "apps/command-session/native_geometry.hpp",
+        "apps/command-session/native_owner_planner.cpp",
+        "apps/command-session/native_owner_sources.cpp",
+        "apps/command-session/native_providers.cpp",
+        "apps/command-session/native_wizard_state.cpp",
+        "apps/command-session/native_wizard_state.hpp",
+        "apps/native-encounter/main.cpp",
+        "apps/native-encounter/navigation.cpp",
+        "apps/native-encounter/wizards.hpp",
+        "apps/scene-session/CMakeLists.txt",
+        "apps/scene-session/animation_binding.cpp",
+        "apps/scene-session/encounter_scene.hpp",
+        "apps/scene-session/native_source.cpp",
+        "apps/scene-session/native_source.hpp",
+        "apps/scene-session/session.cpp",
+        "apps/world-scene/map_navigation.cpp",
+        "apps/world-scene/map_navigation.hpp",
+        "game/persistence/store_posix.cpp",
+        "game/simulation/creature_rules_session.cpp",
+        "game/simulation/creature_rules_session.hpp",
+        "reconstruction/casting/admission.cpp",
+        "reconstruction/casting/cure_effect.cpp",
+        "reconstruction/casting/projectile.cpp",
+        "reconstruction/combat/melee.cpp",
+        "reconstruction/combat/melee.hpp",
+        "reconstruction/creature-ai/ownership_helpers.cpp",
+        "reconstruction/creature-ai/transfer_commands_owned.cpp",
+        "reconstruction/creature-ai/wizard_spell_control.cpp",
+        "reconstruction/creature-ai/wizard_spell_control.hpp",
+        "reconstruction/rendering/actor_service_collections.hpp",
+        "reconstruction/rendering/effect_placement.cpp",
+        "reconstruction/rendering/effect_transition.cpp",
+        "renderer/resources/resource_cache.cpp",
+        "tests/owner-brain-inference-test.cpp",
+        "tools/decode-cfg.py"
+      ],
+      "remaining_gaps": [
+        "Original 514e40 Lord and King bonuses, King occupancy gate and other credit producers are outside these native battle ranks.",
+        "No original runtime parity, balance change, other creature types, campaign transfers or live replacement."
+      ]
     },
     {
       "confidence": "high_within_scope",
@@ -9046,7 +9114,8 @@
         "research/runtime/coverage-ledger.md"
       ],
       "evidence": [
-        "SCENE.plains-mana-battle-20261213"
+        "SCENE.plains-mana-battle-20261213",
+        "SCENE.plains-veterancy-20261213"
       ],
       "id": "GP.mana",
       "implementation": [
@@ -220051,7 +220120,8 @@
       "evidence": [
         "SCENE.installed-plains-wizard-battle-20261212",
         "SCENE.installed-plains-wizard-battle-forest-20261212",
-        "SCENE.plains-mana-battle-20261213"
+        "SCENE.plains-mana-battle-20261213",
+        "SCENE.plains-veterancy-20261213"
       ],
       "id": "NR.native-plains-wizard-battle",
       "implementation": [
@@ -220342,8 +220412,8 @@
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-d5bff1382e6dd8f9a96c5d9a7fb0dd677f55b305d94cff4f73781e826265aeb8.json",
-    "sha256": "d5bff1382e6dd8f9a96c5d9a7fb0dd677f55b305d94cff4f73781e826265aeb8"
+    "path": "research/runtime/coverage/source-index-2f6eceed6e564f97305af194228126d924482cceeb84e17f47cd97efb00f09b4.json",
+    "sha256": "2f6eceed6e564f97305af194228126d924482cceeb84e17f47cd97efb00f09b4"
   },
   "dispatch_tables": [
     {
@@ -526370,6 +526440,108 @@
           "equals": 0
         }
       ]
+    },
+    {
+      "id": "SCENE.plains-veterancy-20261213",
+      "kind": "native_integration",
+      "scope": "Opt-in MNMVET01 native progression on the installed 32x32 Plains battle, seed 17. Crocodiles earn the positive requested hostile melee amount. Short-battle ranks affect presentation only. Versioned backend validation, selection, experience, real summon slot reuse, Save/Load, victory and regression controls on the private M1 display.",
+      "record": "research/runtime/native-veterancy-20261213.json",
+      "sha256": "cc86cf8d2faad7746920aa2c7350be14934d887eb686731e6abf2ed85860f21c",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/baseline/unchanged_files",
+          "equals": 46
+        },
+        {
+          "pointer": "/veteran/save",
+          "equals": 100
+        },
+        {
+          "pointer": "/veteran/cold_exact",
+          "equals": true
+        },
+        {
+          "pointer": "/veteran/terminal_xp",
+          "equals": 80
+        },
+        {
+          "pointer": "/veteran/victory",
+          "equals": 196
+        },
+        {
+          "pointer": "/turnover/stale_refused",
+          "equals": true
+        },
+        {
+          "pointer": "/turnover/fresh_xp",
+          "equals": 0
+        },
+        {
+          "pointer": "/turnover/invalid_saves",
+          "equals": 3
+        },
+        {
+          "pointer": "/controls/command/success",
+          "equals": true
+        },
+        {
+          "pointer": "/controls/sources/success",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "SCENE.plains-veterancy-joined-20261213",
+      "kind": "native_integration",
+      "scope": "Opt-in MNMVET01 native progression on the installed 32x32 Plains battle, seed 17. Crocodiles earn the positive requested hostile melee amount. Short-battle ranks affect presentation only. Versioned backend validation, selection, experience, real summon slot reuse, Save/Load, victory and regression controls on the private M1 display.",
+      "record": "research/runtime/native-veterancy-joined-20261213.json",
+      "sha256": "5ff1626622848b85738492a6597cdac27192cdba349c74ce7d4028dacd46d5f3",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/capture/matched_huds",
+          "equals": true
+        },
+        {
+          "pointer": "/capture/matched_files",
+          "equals": 13
+        },
+        {
+          "pointer": "/veteran/cold_exact",
+          "equals": true
+        },
+        {
+          "pointer": "/veteran/terminal_xp",
+          "equals": 80
+        },
+        {
+          "pointer": "/veteran/victory",
+          "equals": 196
+        },
+        {
+          "pointer": "/turnover/stale_refused",
+          "equals": true
+        },
+        {
+          "pointer": "/turnover/fresh_xp",
+          "equals": 0
+        },
+        {
+          "pointer": "/turnover/invalid_saves",
+          "equals": 3
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -561939,7 +562111,8 @@
       "evidence": [
         "SCENE.installed-plains-wizard-battle-20261212",
         "SCENE.installed-plains-wizard-battle-forest-20261212",
-        "SCENE.plains-mana-battle-20261213"
+        "SCENE.plains-mana-battle-20261213",
+        "SCENE.plains-veterancy-20261213"
       ]
     },
     {
@@ -562002,14 +562175,33 @@
         "tests/wizard-spell-control-test.cpp"
       ],
       "evidence": [
-        "SCENE.plains-mana-battle-20261213"
+        "SCENE.plains-mana-battle-20261213",
+        "SCENE.plains-veterancy-20261213"
+      ]
+    },
+    {
+      "id": "SCENE.plains-veterancy-seed17",
+      "level": "headless",
+      "scope": "Opt-in MNMVET01 native progression on the installed 32x32 Plains battle, seed 17. Crocodiles earn the positive requested hostile melee amount. Short-battle ranks affect presentation only. Versioned backend validation, selection, experience, real summon slot reuse, Save/Load, victory and regression controls on the private M1 display.",
+      "behaviors": [
+        "GP.veterancy"
+      ],
+      "tests": [
+        "tests/battle-player.cpp",
+        "tests/test-native-battle.sh",
+        "tests/native-command-session-test.cpp",
+        "tests/native-wizard-encounter-test.cpp"
+      ],
+      "evidence": [
+        "SCENE.plains-veterancy-20261213",
+        "SCENE.plains-veterancy-joined-20261213"
       ]
     }
   ],
   "schema": 1,
   "scope": "Initial movement checklist; deliberately incomplete whole-game inventory. Original comparisons are historical scoped evidence; freshness is audited independently.",
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-3ce8b9b5ae82add00b3b6f80ed3d5c4fb8ec51dce80c041bc87477b4818b3411.json",
-    "sha256": "3ce8b9b5ae82add00b3b6f80ed3d5c4fb8ec51dce80c041bc87477b4818b3411"
+    "path": "research/runtime/coverage/evidence-dependencies-c3efd0e70213b5cabe61225c41bc58a7bd41b5865421ba8ecb51e155283b3805.json",
+    "sha256": "c3efd0e70213b5cabe61225c41bc58a7bd41b5865421ba8ecb51e155283b3805"
   }
 }

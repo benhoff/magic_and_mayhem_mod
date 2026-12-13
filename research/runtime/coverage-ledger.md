@@ -42213,3 +42213,56 @@ PE32 build, sibling worker checks and five historical profile replays
 passed. The applicability archive hash mismatch limited verification to
 individual retained payloads. The earlier V3 stop remains unexplained.
 V4 live observation and sustained reliability remain pending.
+
+
+## Native Crocodile veterancy on Celtic Plains — 2026-12-13
+
+`GP.veterancy` adds an [opt-in battle](../../apps/scene-session/README.md#creature-veterancy)
+on the installed 32×32 seed 17 crop. Both sides' Crocodiles earn XP from
+the [ordinary melee](ordinary-melee.md) hostile credit event. The award
+is the positive amount requested, including overkill. Spells, healing,
+movement and [AI task accounting](owner-task-inputs.md) are separate.
+
+For the pinned No-CD image `40209ca7`, the melee caller loads the amount
+from the same stack slot for defended health at `515e9c` and the credit
+call at `515ef6`. The existing `RS.actor-downstream-collection-services`
+[projection](../../reconstruction/rendering/actor_service_collections.hpp)
+at `514e40` adds to actor `+128` and branches on the pre-call mode
+at `+124`. Promotion requires strictly exceeding the respective signed
+catalog threshold. The second promotion also checks a per-type gate.
+The installed CREATURE_17 fields LordExperienceLevel and KingExperienceLevel
+decode to 904 and 2,260. This static cross-check leaves the loader mapping,
+other producers and original campaign behavior open.
+
+The short encounter uses native display ranks at 20, 50 and 100 XP.
+No rank feeds the original [health bonus](ordinary-health.md), melee
+modifiers or AI planner. `MNMVET01` enables the Place of Power rules
+and `MNMECB02` appends one little-endian generation and XP pair (two
+32-bit words) per slot after the combat statistics. The command runtime
+calls the provider validator at restore and publication. Rebirth resets
+the record after the generation advances. The other modes retain their
+existing signatures and bytes. This feature covers one battle only.
+
+The [installed private M1 test](native-veterancy-20261213.json) took a
+new summon from Recruit to Blooded at the tick 100 checkpoint (27 XP),
+Veteran by 175 (57 XP) and victory at 196 (80 XP). A fresh viewer loaded
+the save through the dialog and matched the checkpoint and scene pixels
+at 100 and 196. The two battle profiles also matched scene pixels at 175
+and 196. All 46 prior frames and saves retained their hashes.
+
+Without further spells after tick 175 the same holder died at 699 with
+319 XP. A real summon reused slot 6 at 760 with zero XP. The retired
+handle failed both the XP lookup and command admission. The runtime
+refused stale generations, wizard XP and a truncated record. The command
+session and independent World source lifecycle controls passed. These
+are native integration results only.
+
+The [combined replay](native-veterancy-joined-20261213.json) repeated
+the veteran journey, summon reuse, command and World source controls.
+A preliminary cold-load capture clipped the XP label to the previous
+wizard selection's width. The driver now activates Qt layout before
+capture, checks that the label fits and requires identical full-window
+screenshots. All 13 veteran files matched the feature run, including
+both HUD images. Only the player and test script changed among the 578
+declared sources. The standard and mana regression measurements above
+retain their feature-run test hashes.

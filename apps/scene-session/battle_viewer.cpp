@@ -1,5 +1,4 @@
 #include "battle_viewer.hpp"
-#include "../native-encounter/encounter.hpp"
 #include <QFileDialog>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -22,9 +21,8 @@ QString describe(const EncounterOrderTarget &order) {
 } // namespace
 
 BattleViewer::BattleViewer(std::filesystem::path install,
-                           std::optional<std::filesystem::path> checkpoint, bool mana)
-    : install_(std::move(install)), manaBattle_(mana), timer_(new QTimer(this)) {
-  setWindowTitle("Celtic Plains • Wizard battle");
+                           std::optional<std::filesystem::path> checkpoint, encounter::BattleMode mode)
+    : install_(std::move(install)), mode_(mode), timer_(new QTimer(this)) {
   auto *layout = new QVBoxLayout(this);
   auto *top = new QHBoxLayout;
   auto *spells = new QHBoxLayout;
@@ -101,11 +99,13 @@ void BattleViewer::pause() {
 void BattleViewer::start(std::optional<std::filesystem::path> checkpoint) {
   pause();
   auto next = std::make_unique<EncounterScene>(
-      install_, checkpoint ? game::readSnapshot(*checkpoint) : encounter::newBattle(install_, manaBattle_));
+      install_, checkpoint ? game::readSnapshot(*checkpoint) : encounter::newBattle(install_, mode_));
   const auto status = next->battle();
   if (!status)
     throw std::invalid_argument("Load a human versus AI battle save");
-  manaBattle_ = status->power.has_value();
+  mode_ = encounter::battleMode(next->world().state().campaign);
+  setWindowTitle(mode_ == encounter::BattleMode::veterancy
+                     ? "Celtic Plains • Creature veterancy" : "Celtic Plains • Wizard battle");
   session_ = std::move(next);
   selected_ = status->wizard;
   aiming_ = 0;
@@ -237,6 +237,14 @@ void BattleViewer::display() {
     auto label = QString("%1 %2 #%3   %4 / %5 HP")
                      .arg(a.owner ? "Enemy" : "Your", a.type == 0 ? "wizard" : "Crocodile")
                      .arg(selected_->slot).arg(a.health).arg(a.maximumHealth);
+    if (const auto progress = encounter::veterancy(
+            session_->committed(), {selected_->slot, selected_->generation})) {
+      static constexpr const char *ranks[] = {"Recruit", "Blooded", "Veteran", "Elite"};
+      label += QString("   %1  ·  %2 XP").arg(ranks[progress->rank]).arg(progress->xp);
+      if (progress->next)
+        label += QString("  ·  %1 to %2").arg(progress->next - progress->xp)
+                     .arg(ranks[progress->rank + 1]);
+    }
     if (const auto orders = session_->ordersFor(*selected_)) {
       if (orders->active)
         label += "   " + describe(*orders->active);
@@ -301,6 +309,19 @@ void BattleViewer::display() {
     painter.fillRect(bar.adjusted(-1, -1, 1, 1), Qt::black);
     painter.fillRect(bar.left(), bar.top(), int(38 * a.health / a.maximumHealth), bar.height(),
                      a.owner ? QColor("#ff675a") : QColor("#4fcaff"));
+    if (mode_ == encounter::BattleMode::veterancy) {
+      const auto progress = encounter::veterancy(session_->committed(), {id->slot, id->generation});
+      if (progress) {
+        painter.save();
+        painter.setPen(QPen(Qt::black, 1));
+        painter.setBrush(QColor("#ffda82"));
+        for (unsigned i = 0; i < progress->rank; ++i) {
+          const int x = bar.left() - 8 - int(i) * 8, y = bar.center().y();
+          painter.drawPolygon(QPolygon{{x, y-4}, {x+4, y}, {x, y+4}, {x-4, y}});
+        }
+        painter.restore();
+      }
+    }
     if (id == selected_) {
       painter.setPen(QPen(QColor("#ffe086"), 2));
       painter.drawRect(bar.adjusted(-2, -2, 2, 2));

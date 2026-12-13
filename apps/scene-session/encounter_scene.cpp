@@ -97,7 +97,7 @@ EncounterScene::EncounterScene(const std::filesystem::path &install,
         const bool mana = encounter::isManaBattle(saved.campaign);
         const bool mixed = mana || (saved.campaign.size() >= 8 &&
             std::equal(saved.campaign.begin(), saved.campaign.begin() + 8, "MNMWIZ01"));
-        auto installed = mixed ? encounter::battleInputs(install, mana)
+        auto installed = mixed ? encounter::battleInputs(install, encounter::battleMode(saved.campaign))
                                : encounter::loadInputs(install, {0, 0, 12, 12});
         if (saved.campaign != installed)
           throw std::invalid_argument(

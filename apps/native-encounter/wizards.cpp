@@ -203,6 +203,8 @@ class WizardFrame {
       return false;
     (void)aim;
     cs::reuseNativeWorldSummon(c, profile.initial, at->ai.slot);
+    if (battleMode(profile.bytes) == BattleMode::veterancy)
+      resetVeterancy(c, at->ai.slot);
     at->ai.health = at->ai.maximumHealth;
     at->ai.active = true;
     s.usedSummonSlots.at(at->ai.slot) = true;
