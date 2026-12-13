@@ -155,12 +155,37 @@ and is explicitly flagged for regeneration. Review the result and regenerate the
 combined census before the gate. No semantic coverage or evidence-ID collision
 resolution is inferred, and nothing is committed.
 
+When both sides add evidence, the single and batch merge tools can rebuild
+a contested dependency index. Each input must match its pinned hash, evidence
+membership and definition hashes. Shared IDs must agree on paths and definitions.
+The preview names the derived report. Execution stores it in SQLite and stages
+its reference with the union. Regenerate the census and check the combined tree
+as usual. New retrospective IDs include the complete review content so separate
+reviews of one transition retain both explanations.
+
 History review deduplicates Git blob reads. Repeat `--behavior` for every affected
 registered contract and `--pending-gap` for new limitations. Existing exact receipt
 pairs retain their pinned hashes; previously unreceipted pointers are verified
 against retained payloads before recording. New receipts explicitly carry pending
 retrospective validation. They assert neither a past gate pass nor new execution.
 The normal combined-tree review and staged gate remain required.
+
+## Verification under load
+
+Full snapshots, scoped captures and dependency indexing share up to four
+kernel slots. At each attempt the host and visible cgroup v2 memory limits
+bound snapshot concurrency. Each snapshot budgets 5 GiB with 2 GiB reserved
+for the host. Low or unknown headroom permits one snapshot to make progress.
+This estimate cannot guarantee available memory throughout a run. Nested
+prefetch can borrow idle slots without waiting for another snapshot to finish.
+
+An edit to an existing non-executable Markdown document keeps exact file
+and linked contract review. A documents link alone no longer selects historical
+execution checks. The scoped report lists these links under
+`accounting_only_behaviors`. Changes to provenance inputs, behavior definitions,
+scenario tests and executable dependencies still select their linked checks
+across both revisions, including shared scenarios and evidence. Full audits
+keep their original scope.
 
 ## Acceptance and finite retention
 

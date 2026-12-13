@@ -4,6 +4,7 @@ Accepted retirement declarations are authored control records in Git. Temporary
 plans and observations belong in SQLite. Full audits deliberately ignore these
 exemptions and still require the original payloads.
 """
+from contextlib import closing
 from datetime import datetime, timedelta, timezone
 import hashlib
 import json
@@ -62,11 +63,19 @@ def database(root):
 def connect(root):
     path = database(root)
     path.parent.mkdir(parents=True, exist_ok=True)
-    db = sqlite3.connect(path)
+    db = sqlite3.connect(path, timeout=30)
+    db.execute('PRAGMA foreign_keys=ON')
     db.execute('CREATE TABLE IF NOT EXISTS integrations(commit_id TEXT PRIMARY KEY, observed_at TEXT NOT NULL)')
     db.execute('CREATE TABLE IF NOT EXISTS acceptances(commit_id TEXT PRIMARY KEY, record BLOB NOT NULL)')
     db.execute('CREATE TABLE IF NOT EXISTS plans(id TEXT PRIMARY KEY, record BLOB NOT NULL)')
-    for table in ('integrations', 'acceptances', 'plans'):
+    db.execute('CREATE TABLE IF NOT EXISTS payload_refs('
+               'id INTEGER PRIMARY KEY, path TEXT NOT NULL, sha256 TEXT NOT NULL, size INTEGER NOT NULL, '
+               'UNIQUE(path,sha256,size))')
+    db.execute('CREATE TABLE IF NOT EXISTS payload_sets(id INTEGER PRIMARY KEY, sha256 TEXT NOT NULL UNIQUE)')
+    db.execute('CREATE TABLE IF NOT EXISTS payload_items('
+               'set_id INTEGER REFERENCES payload_sets, ordinal INTEGER, ref_id INTEGER NOT NULL REFERENCES payload_refs, '
+               'PRIMARY KEY(set_id,ordinal)) WITHOUT ROWID')
+    for table in ('integrations', 'acceptances', 'plans', 'payload_refs', 'payload_sets', 'payload_items'):
         for operation in ('UPDATE', 'DELETE'):
             db.execute(f"CREATE TRIGGER IF NOT EXISTS {table}_no_{operation} BEFORE {operation} ON {table} BEGIN SELECT RAISE(ABORT,'Append-only lifecycle record'); END")
     return db
@@ -97,9 +106,44 @@ def acceptance(root, commit, tree, base, receipts, validation_reason, payloads, 
                   accepted_at=now().isoformat(), review_days=policy(root)['review_days'],
                   limitations=limitations or {},
                   scope='Exact source acceptance; supporting payloads remain required through integration and the review window.')
-    with connect(root) as db:
-        db.execute('INSERT INTO acceptances VALUES(?,?)', (commit, encoded(record)))
-    db.close()
+    # Preserve the public schema and historical rows. Only the stored form
+    # uses an ordered set of integer references shared across acceptances.
+    fingerprint = hashlib.sha256(encoded(payloads)).hexdigest()
+    compact = dict(record, schema=2, payload_set=fingerprint)
+    del compact['payloads']
+    with closing(connect(root)) as db, db:
+        inserted = db.execute('INSERT INTO payload_sets(sha256) VALUES(?) ON CONFLICT DO NOTHING',
+                              (fingerprint,))
+        if inserted.rowcount:
+            keys = [(p['path'], p['sha256'], p['size']) for p in payloads]
+            db.executemany('INSERT INTO payload_refs(path,sha256,size) VALUES(?,?,?) ON CONFLICT DO NOTHING', keys)
+            db.executemany('INSERT INTO payload_items SELECT ?,?,id FROM payload_refs '
+                           'WHERE path=? AND sha256=? AND size=?',
+                           ((inserted.lastrowid, i, *key) for i, key in enumerate(keys)))
+        db.execute('INSERT INTO acceptances VALUES(?,?)', (commit, encoded(compact)))
+        if read_acceptance(db, commit) != record:
+            raise ValueError('Acceptance payload round trip failed')
+    return record
+
+
+def read_acceptance(db, commit):
+    row = db.execute('SELECT record FROM acceptances WHERE commit_id=?', (commit,)).fetchone()
+    if row is None:
+        raise ValueError('No acceptance for ' + commit)
+    record = json.loads(row[0])
+    if record['commit'] != commit or record['schema'] not in (1, 2):
+        raise ValueError('Invalid acceptance identity or schema')
+    if record['schema'] == 2:
+        fingerprint = record.pop('payload_set')
+        group = db.execute('SELECT id FROM payload_sets WHERE sha256=?', (fingerprint,)).fetchone()
+        if group is None:
+            raise ValueError('Missing acceptance payload set')
+        rows = db.execute('SELECT path,sha256,size FROM payload_items i JOIN payload_refs r ON r.id=i.ref_id '
+                          'WHERE set_id=? ORDER BY ordinal', group)
+        payloads = [dict(path=path, sha256=sha, size=size) for path, sha, size in rows]
+        if hashlib.sha256(encoded(payloads)).hexdigest() != fingerprint:
+            raise ValueError('Acceptance payload set hash mismatch')
+        record.update(schema=1, payloads=payloads)
     return record
 
 

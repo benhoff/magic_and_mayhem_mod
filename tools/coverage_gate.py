@@ -70,7 +70,7 @@ def gap_items(report):
 
 def snapshot(root, register=None):
     from verification_budget import workers
-    with workers(root), Reader(root, memoize=True) as reader:
+    with workers(root, snapshot=True), Reader(root, memoize=True) as reader:
         return _snapshot(root, register, reader)
 
 

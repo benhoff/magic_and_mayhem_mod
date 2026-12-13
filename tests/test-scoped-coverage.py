@@ -65,6 +65,48 @@ class Scoped(unittest.TestCase):
         self.assertEqual(r["checked_scope"]["evidence"], [])
         self.assertEqual([v["path"] for v in changes(a, b)["files"]], ["docs/note.md"])
 
+    def test_linked_prose_keeps_exact_review_without_reopening_history(self):
+        self.f.write("research/finding.md", "Edited observations\n")
+        self.git("add", "research")
+        for staged in (False, True):
+            a, b, report, journal, _ = capture(self.root, "HEAD", staged)
+            self.assertEqual(report["checked_scope"]["accounting_only_behaviors"], ["MV.test"])
+            self.assertEqual(report["checked_scope"]["evidence"], [])
+            self.assertTrue(changes(a, b)["behaviors"])
+            self.assertTrue(check(a, b, journal, report)["errors"])
+        self.f.write("assets/model.cpp", "new implementation\n")
+        self.update()
+        report = capture(self.root, "HEAD")[2]
+        self.assertIn("old-original", report["checked_scope"]["evidence"])
+
+    def test_markdown_provenance_keeps_semantic_audit(self):
+        from coverage_scoped import affected, View
+        self.f.write("research/finding.md", "updated observation\n")
+        reg = self.f.register
+        deps = {"old-original": dict(paths=("research/finding.md",))}
+        before, after = View(self.root, "HEAD"), View(self.root)
+        try:
+            _, bids, eids = affected(before, after, reg, reg, deps, deps)
+            self.assertEqual((bids, eids), ({"MV.test"}, {"old-original"}))
+        finally:
+            before.close()
+            after.close()
+
+    def test_scenario_only_test_change_selects_linked_evidence(self):
+        from coverage_scoped import affected, View
+        self.f.write("tests/scenario.py", "changed test\n")
+        reg = self.f.register
+        reg["scenarios"] = [dict(id="case", behaviors=["MV.test"],
+                                 evidence=["old-original"], tests=["tests/scenario.py"])]
+        deps = {"old-original": dict(paths=())}
+        before, after = View(self.root, "HEAD"), View(self.root)
+        try:
+            _, bids, eids = affected(before, after, reg, reg, deps, deps)
+            self.assertEqual((bids, eids), ({"MV.test"}, {"old-original"}))
+        finally:
+            before.close()
+            after.close()
+
     def test_affected_engine_change_keeps_stale_proof_and_requires_receipt(self):
         self.f.write("assets/model.cpp", "new engine code\n")
         self.update()
