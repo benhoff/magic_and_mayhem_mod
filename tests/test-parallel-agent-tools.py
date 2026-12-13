@@ -54,6 +54,36 @@ class Concurrent(unittest.TestCase):
         self.addCleanup(cleanup)
         return child
 
+    def test_snapshot_headroom_and_fallback(self):
+        from verification_budget import GIB, snapshot_limit
+        for budget, expected in [(None, 1), ((40, 1), 1), ((40, 8), 1), ((16, 15), 2), ((40, 30), 4)]:
+            values = tuple(x * GIB for x in budget) if budget else None
+            with patch('verification_budget.memory_budget', return_value=values):
+                self.assertEqual(snapshot_limit(), expected)
+                with workers(self.root, 4, snapshot=True) as count:
+                    self.assertEqual(count, expected)
+
+    def test_parent_cgroup_headroom_constrains_snapshot(self):
+        from verification_budget import GIB, memory_budget
+        files = {'/proc/meminfo': 'MemTotal: 33554432 kB\nMemAvailable: 25165824 kB',
+                 '/proc/self/cgroup': '0::/tasks/test',
+                 '/sys/fs/cgroup/tasks/test/memory.max': 'max',
+                 '/sys/fs/cgroup/tasks/memory.max': str(12 * GIB),
+                 '/sys/fs/cgroup/tasks/memory.current': str(9 * GIB)}
+        with patch.object(Path, 'read_text', lambda p: files.get(str(p), 'max')):
+            self.assertEqual(memory_budget(), (12 * GIB, 3 * GIB))
+
+    def test_pressure_counts_busy_slots_even_after_first_worker_leaves(self):
+        first = self.child("from verification_budget import workers;\nwith workers(sys.argv[2]) as n:print(n,flush=True);sys.stdin.readline()")
+        self.assertEqual(first.stdout.readline().strip(), '1')
+        second = self.child("from verification_budget import workers;\nwith workers(sys.argv[2]) as n:print(n,flush=True);sys.stdin.readline()")
+        self.assertEqual(second.stdout.readline().strip(), '1')
+        first.communicate(timeout=10)
+        with patch('verification_budget.snapshot_limit', side_effect=[1, 2]) as probe:
+            with workers(self.root, 4, snapshot=True) as count:
+                self.assertEqual(count, 1)
+                self.assertEqual(probe.call_count, 2)
+
     def test_six_processes_share_four_slots_and_all_make_progress(self):
         db = self.root/'counter.sqlite3'
         with closing(sqlite3.connect(db)) as connection, connection:

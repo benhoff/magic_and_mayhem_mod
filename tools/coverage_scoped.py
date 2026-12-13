@@ -316,6 +316,22 @@ def affected(before, after, oldreg, newreg, olddeps, newdeps):
         raise ValueError("Immutable original inputs changed")
     selected = set()
     evs = set()
+    # An existing Markdown document is still fingerprinted in every linked
+    # contract and needs exact review. Its text alone does not change the
+    # execution inputs. Other roles and evidence provenance take precedence.
+    mapped = set(CONTROL_FILES)
+    for reg in (oldreg, newreg):
+        for section in ("recovered_ranges", "dispatch_tables"):
+            mapped.update(canonical_path(row["document"]) for row in reg[section])
+        for row in reg["classifications"]:
+            mapped.update(canonical_path(n) for n in row["documents"])
+    prose = {
+        name for name in changed & before.entries.keys() & after.entries.keys()
+        if name.endswith(".md") and name not in mapped
+        and before.entries[name][0] == after.entries[name][0] == b"100644"
+        and not (not after.revision and not after.staged and (after.root / name).stat().st_mode & 0o111)
+    }
+    semantic = changed - prose
     oldb = {b["id"]: b for b in oldreg["behaviors"]}
     newb = {b["id"]: b for b in newreg["behaviors"]}
     selected.update(k for k in set(oldb) | set(newb) if oldb.get(k) != newb.get(k))
@@ -331,7 +347,8 @@ def affected(before, after, oldreg, newreg, olddeps, newdeps):
                 evs.add(e["id"])
         for b in reg["behaviors"]:
             if any(
-                {canonical_path(n) for n in b.get(role, [])} & changed for role in ROLES
+                {canonical_path(n) for n in b.get(role, [])}
+                & (semantic if role == "documents" else changed) for role in ROLES
             ):
                 selected.add(b["id"])
     # Metadata outside behavior rows can change claims too. Conservatively
@@ -353,7 +370,9 @@ def affected(before, after, oldreg, newreg, olddeps, newdeps):
     olds = {s["id"]: s for s in oldreg["scenarios"]}
     news = {s["id"]: s for s in newreg["scenarios"]}
     for sid in set(olds) | set(news):
-        if olds.get(sid) != news.get(sid):
+        if olds.get(sid) != news.get(sid) or any(
+            canonical_path(name) in changed for name in news[sid].get("tests", [])
+        ):
             for s in (olds.get(sid), news.get(sid)):
                 if s:
                     selected.update(s["behaviors"])
@@ -638,9 +657,12 @@ def scoped_snapshot(view, reg, deps, changed, bids, eids, wide=False, trusted_ar
             builds = {b["id"]: b for b in reg["builds"]}
             evidence = {e["id"]: e for e in reg["evidence"]}
             behaviors = {}
+            scenarios = {}
+            for scenario in reg["scenarios"]:
+                for bid in scenario["behaviors"]:
+                    scenarios.setdefault(bid, []).append(scenario)
             for b in reg["behaviors"]:
-                # Only affected contracts need fresh source fingerprints. Every
-                # directly linked changed path has already entered the scope.
+                # Keep exact fingerprints even for accounting-only changes.
                 contract_paths = {p for role in ROLES for p in b.get(role, [])}
                 fingerprints = {p: view.sha(p) for p in contract_paths}
                 contract = dict(
@@ -653,7 +675,7 @@ def scoped_snapshot(view, reg, deps, changed, bids, eids, wide=False, trusted_ar
                         (evidence[e] for e in b["evidence"]), key=lambda e: e["id"]
                     ),
                     scenarios=sorted(
-                        (s for s in reg["scenarios"] if b["id"] in s["behaviors"]),
+                        scenarios.get(b["id"], []),
                         key=lambda s: s["id"],
                     ),
                 )
@@ -704,6 +726,10 @@ def scoped_snapshot(view, reg, deps, changed, bids, eids, wide=False, trusted_ar
     report["checked_evidence"] = sorted(eids)
     report["checked_scope"] = dict(
         behaviors=sorted(bids),
+        accounting_only_behaviors=sorted(
+            b["id"] for b in reg["behaviors"] if b["id"] not in bids
+            and any(canonical_path(n) in changed for n in b["documents"])
+        ),
         evidence=sorted(eids),
         changed_paths=sorted(changed),
         full_corpus=False,
@@ -800,6 +826,37 @@ def _capture(root, base, staged=False):
         after.close()
 
 
+def encode_index(rows):
+    path_sets = {}
+    compact = {}
+    for eid, row in rows.items():
+        key = digest(row["paths"])
+        path_sets.setdefault(key, list(row["paths"]))
+        compact[eid] = dict(
+            definition_sha256=row["definition_sha256"], path_set=key
+        )
+    paths = sorted({n for row in rows.values() for n in row["paths"]})
+    ids = {n: i for i, n in enumerate(paths)}
+    encoded_sets = {
+        sha: [ids[n] for n in names] for sha, names in path_sets.items()
+    }
+    body = (
+        json.dumps(
+            dict(
+                schema=3,
+                scope="Provenance dependency paths only; original source hashes are verified in consumed reports, never cached validation.",
+                evidence=compact,
+                paths=paths,
+                path_sets=encoded_sets,
+            ),
+            sort_keys=True,
+            separators=(",", ":"),
+        )
+        + "\n"
+    ).encode()
+    return body
+
+
 def _write_index(root):
     view = View(root)
     try:
@@ -814,33 +871,7 @@ def _write_index(root):
             )
             for e in reg["evidence"]
         }
-        path_sets = {}
-        compact = {}
-        for eid, row in rows.items():
-            key = digest(row["paths"])
-            path_sets.setdefault(key, list(row["paths"]))
-            compact[eid] = dict(
-                definition_sha256=row["definition_sha256"], path_set=key
-            )
-        paths = sorted({n for row in rows.values() for n in row["paths"]})
-        ids = {n: i for i, n in enumerate(paths)}
-        encoded_sets = {
-            sha: [ids[n] for n in names] for sha, names in path_sets.items()
-        }
-        body = (
-            json.dumps(
-                dict(
-                    schema=3,
-                    scope="Provenance dependency paths only; original source hashes are verified in consumed reports, never cached validation.",
-                    evidence=compact,
-                    paths=paths,
-                    path_sets=encoded_sets,
-                ),
-                sort_keys=True,
-                separators=(",", ":"),
-            )
-            + "\n"
-        ).encode()
+        body = encode_index(rows)
         sha = hashlib.sha256(body).hexdigest()
         name = "research/runtime/coverage/evidence-dependencies-" + sha + ".json"
         if name not in view.entries:
@@ -861,7 +892,7 @@ def capture(root, base, staged=False):
 
     from verification_budget import workers
 
-    with workers(root), local_evidence(root, verify_archives=False):
+    with workers(root, snapshot=True), local_evidence(root, verify_archives=False):
         return _capture(root, base, staged)
 
 
@@ -882,5 +913,5 @@ def write_index(root):
 
     from verification_budget import workers
 
-    with workers(root), local_evidence(root, verify_archives=False):
+    with workers(root, snapshot=True), local_evidence(root, verify_archives=False):
         return _write_index(root)

@@ -174537,7 +174537,7 @@
         "Benchmarks use bounded RAM-primary/disk-replica fixtures. End-to-end integration timing and reuse on the large machine legacy database remain unmeasured.",
         "Earlier evidence/statuses for consumers of changed shared source retain their original hashes; broad historical current-code validation is not renewed."
       ],
-      "scope": "Host tooling only: cooperative Git-common-directory admission through child lifetime and expected-master refusal; dry-first union of disjoint whole metadata records and append-only ledger tails; exact retrospective file custody with explicit affected IDs and pending semantic validation; fresh-source-checksummed sealed SQLite restore-proof reuse with both-copy object closure and codec binding; bulk incremental object/version catalog comparison; bounded verified reads shared within one fresh audit/snapshot only. Synthetic two-filesystem Git/SQLite controls and bounded performance measurements. No automatic semantic reconciliation, gate-pass caching, full repository timing guarantee, engine validation or physical SQLite page-image claim.",
+      "scope": "Host tooling only: cooperative Git-common-directory admission through child lifetime and expected-master refusal; dry-first union of disjoint whole metadata records and append-only ledger tails; exact retrospective file custody with explicit affected IDs and pending semantic validation; fresh-source-checksummed sealed SQLite restore-proof reuse with both-copy object closure and codec binding; bulk incremental object/version catalog comparison; bounded verified reads shared within one fresh audit/snapshot only. Synthetic two-filesystem Git/SQLite controls and bounded performance measurements. No automatic semantic reconciliation, gate-pass caching, full repository timing guarantee, engine validation or physical SQLite page-image claim. Verified compatible evidence dependency indexes can be combined. Independent retrospective reviews retain content-specific identities.",
       "status": {
         "comparison": "none",
         "implementation": "scoped",
@@ -174808,7 +174808,7 @@
         "Scratch capacity is checked at acquisition but other writers can change availability; outer machine storage guards and reserves remain required.",
         "Worker admission bounds concurrency without FIFO fairness or a full multi-agent throughput guarantee. No engine/current-code historical equivalence is inferred."
       ],
-      "scope": "Host tooling policy for four to six independent task worktrees: installed shared reference hook requires inherited active admission before every master update; queued explicit ready-tip integration pins inputs, reads master after admission, preserves task branches/dirty work/conflicts, performs exact history custody and normal finish/backups/staged hooks before conditional promotion. Compatible batches union disjoint keyed register/journal additions and append-only ledger tails through a candidate-tree Git strategy, with standard text merging for other paths and no intermediate commits; overlapping records and unresolved code conflicts refuse. Single-tip metadata union remains conservative. Four repository-wide kernel slots bound sequential snapshot audits and borrowed prefetch workers, including linked worktrees and temporary Git copies, with owner-exit release. Scratch checks estimated allocated bytes, inode headroom and write access. Fresh two-copy canonical root reads occur outside the exclusive archive writer lease; newly arrived roots are verified after admission and catalog divergence still refuses. Independent-process, corruption, refusal and real isolated batch-finish controls only; no original/game execution, accepted rendering promotion or end-to-end concurrency speed guarantee.",
+      "scope": "Host tooling policy for four to six independent task worktrees: installed shared reference hook requires inherited active admission before every master update; queued explicit ready-tip integration pins inputs, reads master after admission, preserves task branches/dirty work/conflicts, performs exact history custody and normal finish/backups/staged hooks before conditional promotion. Compatible batches union disjoint keyed register/journal additions and append-only ledger tails through a candidate-tree Git strategy, with standard text merging for other paths and no intermediate commits; overlapping records and unresolved code conflicts refuse. Single-tip metadata union remains conservative. Four repository-wide kernel slots bound sequential snapshot audits and borrowed prefetch workers, including linked worktrees and temporary Git copies, with owner-exit release. Scratch checks estimated allocated bytes, inode headroom and write access. Fresh two-copy canonical root reads occur outside the exclusive archive writer lease; newly arrived roots are verified after admission and catalog divergence still refuses. Independent-process, corruption, refusal and real isolated batch-finish controls only; no original/game execution, accepted rendering promotion or end-to-end concurrency speed guarantee. Snapshot admission estimates host and visible cgroup memory before borrowing repository slots.",
       "status": {
         "comparison": "none",
         "implementation": "scoped",
@@ -191266,7 +191266,7 @@
         "Actual storage retirement remains explicit and requires its original consumer, survivor and restore checks.",
         "2026-11-14: CI additionally runs the independent worktree report-compaction controls. The workflow file changed; MERGE14.controls03 remains the exact historical 332-test source-bound result and is not renewed by WORKTREES14 controls."
       ],
-      "scope": "Fresh actual Git/index source census, immutable history and affected evidence/scenario/dispatch closure; provenance-only dependency index cannot hide historical paths; changed-batch essential custody and complete checkpoint-only review retention; invocation-bound checked commit/tree/base with validation outside admission and guarded promotion. No source-only gate authorizes storage retirement or renews unrelated engine proof. Optional sparse task creation preserves the pinned tree and named inputs while omitting unlinked historical binary report pointers.",
+      "scope": "Fresh actual Git/index source census, immutable history and affected evidence/scenario/dispatch closure; provenance-only dependency index cannot hide historical paths; changed-batch essential custody and complete checkpoint-only review retention; invocation-bound checked commit/tree/base with validation outside admission and guarded promotion. No source-only gate authorizes storage retirement or renews unrelated engine proof. Optional sparse task creation preserves the pinned tree and named inputs while omitting unlinked historical binary report pointers. Existing Markdown content edits retain exact accounting without selecting execution proof through documents links alone. Scenario test edits seed the shared dependency closure.",
       "status": {
         "comparison": "none",
         "implementation": "scoped",
@@ -191913,11 +191913,12 @@
         "tools/coverage_bookkeeping.py",
         "tools/coverage_merge_history.py",
         "tools/coverage_applicability.py",
-        "tools/integration_batch.py"
+        "tools/integration_batch.py",
+        "tools/retention_review.py"
       ],
       "kind": "native_policy",
       "original": [],
-      "scope": "Exact source acceptance, observed integration clocks, fourteen-day supporting evidence window, reviewed retirement declarations and plain-store pruning; historical unavailable proof never grants current validation credit. Full audits and explicit archive recovery remain strict.",
+      "scope": "Exact source acceptance, observed integration clocks, fourteen-day supporting evidence window, reviewed retirement declarations and plain-store pruning; historical unavailable proof never grants current validation credit. Full audits and explicit archive recovery remain strict. Ordered acceptance payload references share SQLite rows. Read-only digest and worktree review identifies deadlines and holds without authorizing deletion.",
       "status": {
         "comparison": "none",
         "implementation": "partial",
@@ -219981,8 +219982,8 @@
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-6dc46ac47f8e0437a485cba9fd5fe5e3b9be558360444e8b9011edf780eaf329.json",
-    "sha256": "6dc46ac47f8e0437a485cba9fd5fe5e3b9be558360444e8b9011edf780eaf329"
+    "path": "research/runtime/coverage/source-index-75eaeddc7eef60ade6491ebe076d3d2c57b69d965fc48aad789e43a7b9134d07.json",
+    "sha256": "75eaeddc7eef60ade6491ebe076d3d2c57b69d965fc48aad789e43a7b9134d07"
   },
   "dispatch_tables": [
     {

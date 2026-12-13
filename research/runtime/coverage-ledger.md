@@ -41964,3 +41964,22 @@ exercise nested results, literal paths, raw binaries, unchanged tree identity,
 space refusal and expansion. Later replay inputs or base changes can require
 expansion. These tooling checks leave historical engine and throughput
 evidence at its original source hashes and grant no status promotion.
+
+## 2026-12-12 — Acceptance storage, verification and merge review
+
+`TOOL.finite-evidence-retention` shares verified ordered payload lists across
+new SQLite acceptances and reads historical inline records unchanged. The
+read-only review groups accepted digests across clocks, separates metadata
+and flags checkout holds. Elapsed windows alone grant no deletion authority.
+
+`TOOL.parallel-agents` bounds snapshot admission using available host and
+cgroup memory. `TOOL.integration-throughput` preserves independent retrospective
+receipts and combines compatible verified dependency index additions during
+metadata reconciliation. `TOOL.proportionate-merges` keeps exact contract
+accounting for linked Markdown and selects scenario tests directly. Provenance
+and executable inputs retain shared closure across both revisions.
+
+Host Git and SQLite controls cover round trips, rollback, pending consumers,
+pins, memory limits, disjoint and incompatible metadata, and scoped selection.
+Historical engine validation remains at its accepted fingerprints. These
+tooling changes establish no new engine, recovery or throughput milestone.
