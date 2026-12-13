@@ -21,6 +21,7 @@ struct SceneManifest {
   std::optional<std::size_t> paletteOrdinal;
   std::optional<unsigned> creaturePaletteCount, effectPaletteCount;
   bool creatureBlueTint = false;
+  bool creatureRedBoost = false;
   std::optional<reconstruction::BlueTerrainPaletteConfig> blueTerrainPalette;
   reconstruction::TerrainCamera camera = [] {
     reconstruction::TerrainCamera value;

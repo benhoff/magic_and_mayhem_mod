@@ -267,7 +267,7 @@ SceneManifest decodeSceneManifest(const assets::Bytes &bytes,
     auto o = object(root["palette"]);
     keys(o,
          {"modes", "ordinal", "globalConfig", "effectProfile", "preferences",
-          "creatureCount", "creatureBlueTint", "effectCount", "blueTerrain"});
+          "creatureCount", "creatureBlueTint", "creatureRedBoost", "effectCount", "blueTerrain"});
     if (o.contains("modes")) {
       result.paletteModes.clear();
       for (auto mode : array(o["modes"], 10))
@@ -300,6 +300,11 @@ SceneManifest decodeSceneManifest(const assets::Bytes &bytes,
           integer(blue["saturationLevel"], 1, 1000),
           boundedReal(blue["saturationPower"], 0.),
           {boundedReal(tint[0], -1000.), boundedReal(tint[1], -1000.), boundedReal(tint[2], -1000.)}};
+    }
+    if (o.contains("creatureRedBoost")) {
+      result.creatureRedBoost = boolean(o["creatureRedBoost"]);
+      if (result.creatureRedBoost && (!result.creaturePaletteCount || result.paletteModes.empty()))
+        throw std::invalid_argument("Creature red boost requires creature palette tables");
     }
     if (o.contains("creatureBlueTint")) {
       result.creatureBlueTint = boolean(o["creatureBlueTint"]);

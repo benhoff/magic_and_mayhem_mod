@@ -317,6 +317,49 @@ static int live_scene_cell_state(u8* packet,u32 count,u8** end) {
 }
 
 
+/* NoCD 4f8960 walks the artifact chain from cell +6. Follow the active
+ * link at +28 like 5437f0, leaving its stale-link repair to the game. */
+static int live_scene_artifacts(const Grid* g,u8** end) {
+    const u32 pool=word((void*)0x6b1248), capacity=word((void*)0x6b124c);
+    u8 seen[MNM_LSW_ARTIFACTS];
+    zero(seen,sizeof(seen));
+    u8* header=*end;
+    u8* out=header+MNM_LSW_ARTIFACT_HEADER;
+    u32 count=0;
+    const int gate=word((void*)0x5e1404) && word((void*)0x644520)!=~0u;
+    put(header+4,gate?word((void*)0x5e18f8):(u32)-129);
+    for (u32 cell=0;cell<g->bytes/MNM_TH_CELL;++cell) {
+        u32 slot=half((void*)(g->cells+cell*MNM_TH_CELL+6));
+        while (slot!=0xffff) {
+            if (!pool || slot>=capacity || slot>=MNM_LSW_ARTIFACTS ||
+                pool>~0u-(slot+1)*0x7e || seen[slot]) return 0;
+            const u8* object=(const u8*)(pool+slot*0x7e);
+            if (!readable((u32)object,0x7e)) return 0;
+            if (!word(object+4)) break;
+            if (word(object)!=slot || word(object+8)!=cell%g->width ||
+                word(object+12)!=cell%g->plane/g->width || word(object+16)!=cell/g->plane) return 0;
+            seen[slot]=1;
+            const u32 display=word(object+0x32);
+            if (display) {
+                u8 pose[MNM_LSW_ENTITY_BYTES];
+                if (!live_scene_frame(display,word(object+0x4a),pose)) return 0;
+                put(out+4*MNM_LSW_AF_SLOT,slot);
+                put(out+4*MNM_LSW_AF_CELL,cell);
+                put(out+4*MNM_LSW_AF_KIND,word(object+0x5e));
+                put(out+4*MNM_LSW_AF_LIFT,word(object+28)&15);
+                copy(out+4*MNM_LSW_AF_FRAME,pose+MNM_LSW_ENTITY_FRAME,20);
+                copy(out+4*MNM_LSW_AF_ART,pose+MNM_LSW_ENTITY_ART,8);
+                out+=MNM_LSW_ARTIFACT_ROW;
+                ++count;
+            }
+            slot=half(object+0x28);
+        }
+    }
+    put(header,count);
+    *end=out;
+    return 1;
+}
+
 /* This is the cell's linked effect list before traversal, independent of
  * whether the original traversal admits a particular effect for drawing. */
 static int live_scene_effect_order(const u8* packet,u32 entities,const Grid* g,u8** end) {
@@ -440,6 +483,12 @@ static u32 live_scene_inputs(u8* packet,u32 receiver,u32 viewport) {
         put(edit,primary?layer:~0u);
         edit+=4;
     }
+    if (live_scene_cell_creatures==6) {
+        if (!live_scene_artifacts(&g,&edit)) return MNM_LSW_ENTITIES_UNAVAILABLE;
+        put(edit,~0u);
+        put(edit+4,~0u);
+        edit+=8;
+    }
     static const u8 camera_offsets[]={0x31,0x59,0x5d,0x61,0x6d,0x65,0x39,0x3d,
                                      0x11,0x15,0x41,0x45,0x49,0x4d,0x51,0x55};
     for (u32 i=0;i<sizeof(camera_offsets);++i)
@@ -484,7 +533,7 @@ static u32 live_scene_publish(u32 receiver,u32 viewport,u32 view) {
         ? (live_scene_creatures?MNM_LSW_CREATURE_DELTA_VERSION:MNM_LSW_TERRAIN_DELTA_VERSION)
         : (live_scene_creatures?MNM_LSW_CREATURE_VERSION:
             live_scene_terrain_only?MNM_LSW_TERRAIN_VERSION:
-            live_scene_cell_creatures==6?MNM_LSW_PARTICLE_BLEND_VERSION:
+            live_scene_cell_creatures==6?MNM_LSW_ARTIFACT_VERSION:
             live_scene_cell_creatures==5?MNM_LSW_SHADOW_CLIP_VERSION:
             live_scene_cell_creatures==4?MNM_LSW_MIXED_VERSION:
             live_scene_cell_creatures==3?MNM_LSW_PARTICLE_VERSION:

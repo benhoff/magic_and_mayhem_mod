@@ -26,7 +26,7 @@ static void live_scene_open(char* name,u32 length,u32 capacity) {
     const char cell_mode=cell_creatures?setting[0]:0;
     const int forest_present=!live_scene_shadow_remaining &&
         GetEnvironmentVariableA(MNM_LSW_FOREST_PRESENT,setting,sizeof setting)==1 && setting[0]=='1';
-    const u32 extent=forest_present?MNM_LSW_PARTICLE_RASTER_BYTES:
+    const u32 extent=forest_present?MNM_LSW_ARTIFACT_BYTES:
         cell_mode=='5'?MNM_LSW_SHADOW_CLIP_WITNESS_BYTES:
         cell_mode=='4'?MNM_LSW_MIXED_SHADOW_BYTES:
         cell_mode=='3'?MNM_LSW_PARTICLE_SHADOW_BYTES:
@@ -63,7 +63,7 @@ __declspec(dllexport) u8* SceneLiveWorldTargetV1(u32 thread,u32 queue,u32* words
         thread!=GetCurrentThreadId() ||
         continuous_load(continuous_slot(),0)!=MNM_CONT_WRITING) return 0;
     /* The prior HUD or dialogue can still be bound before traversal.
-     * V19 takes its destination from the matching World queue entry. */
+     * V19 and later take its destination from the matching World queue entry. */
     struct Surface* target=live_scene_forest_present?0:bound();
     if (!live_scene_forest_present && !target) return 0;
     live_scene_queue=queue;
@@ -160,6 +160,47 @@ static void live_scene_witness(u32 queue) {
     --live_scene_shadow_remaining;
 }
 
+/* NoCD 004fd35e uses the picker result after traversal. Only publish a
+ * pool slot that still agrees with this World, never a pointer or draw row. */
+static int live_scene_pointer_hits(u8* packet) {
+    const u32 size=get(packet+MNM_LSW_BYTES_AT);
+    if (size<MNM_LSW_HEADER+8 || size>MNM_LSW_ARTIFACT_BYTES ||
+        get(packet+size-4)!=~0u || get(packet+size-8)!=~0u) return 0;
+    /* Artifact shade is set during the cell visit, before the final
+     * hit-class choice. The traversal clears this candidate at 4fcf96. */
+    const u32 item=get((void*)0x6dbea4);
+    u32 artifact=0;
+    if (item) {
+        const u32 base=get((void*)0x6b1248);
+        if (!base || item<base || (item-base)%0x7e) return 0;
+        const u32 index=(item-base)/0x7e;
+        if (index>=MNM_LSW_ARTIFACTS || index>=get((void*)0x6b124c) ||
+            !readable(item,8) || get((void*)item)!=index || !get((void*)(item+4))) return 0;
+        artifact=index+1;
+    }
+    put(packet+size-8,artifact);
+    if (get((void*)0x6a5134)!=2 || get((void*)0x6903e8)==3) {
+        put(packet+size-4,0);
+        return 1;
+    }
+    const u32 pool=get((void*)0x6def58),capacity=get((void*)0x6def5c),hit=get((void*)0x656600);
+    if (!pool || capacity>MNM_LSW_ACTORS || hit<pool || (hit-pool)%0xe4b) return 0;
+    const u32 slot=(hit-pool)/0xe4b;
+    if (slot>=capacity || !readable(hit,0x178) || get((void*)hit)!=slot || !get((void*)(hit+4)))
+        return 0;
+    const u32 count=get(packet+MNM_LSW_ENTITIES);
+    if (count>(size-MNM_LSW_HEADER-8)/MNM_LSW_ENTITY_BYTES) return 0;
+    const u8* row=packet+MNM_LSW_HEADER;
+    for (u32 i=0;i<count;++i,row+=MNM_LSW_ENTITY_BYTES) {
+        if (get(row+MNM_LSW_ENTITY_FAMILY) || get(row+MNM_LSW_ENTITY_SLOT)!=slot) continue;
+        if (get(row+MNM_LSW_ENTITY_TYPE)!=get((void*)(hit+0xa8)) ||
+            get(row+MNM_LSW_ENTITY_OWNER)!=get((void*)(hit+0x174))) return 0;
+        put(packet+size-4,slot+1);
+        return 1;
+    }
+    return 0;
+}
+
 static void live_scene_enter(u32 queue) {
     if (!live_scene_queue) return;
     if (queue!=live_scene_queue || live_scene_forest_present) {
@@ -169,9 +210,10 @@ static void live_scene_enter(u32 queue) {
         if (!(prior&1) && prior<0xfffffffeu) {
             __atomic_store_n(serial,prior+1,__ATOMIC_SEQ_CST);
             struct Surface* target=queue==live_scene_queue?bound():0;
-            if (!target || get(packet+8)!=MNM_LSW_PARTICLE_BLEND_VERSION ||
+            if (!target || get(packet+8)!=MNM_LSW_ARTIFACT_VERSION ||
                 get(packet+MNM_LSW_WORLD)!=continuous_generation_low ||
-                get(packet+MNM_LSW_WORLD+4)!=continuous_generation_high) {
+                get(packet+MNM_LSW_WORLD+4)!=continuous_generation_high ||
+                (!get(packet+MNM_LSW_STATUS) && !live_scene_pointer_hits(packet))) {
                 put(packet+MNM_LSW_BYTES_AT,0);
                 put(packet+MNM_LSW_STATUS,MNM_LSW_QUEUE_MISMATCH);
             } else {

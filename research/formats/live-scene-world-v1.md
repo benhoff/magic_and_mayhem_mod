@@ -379,7 +379,7 @@ crossing the roof clip still requires the separate lower pass.
 
 ## Blended colour particles, version 19
 
-`MNM_LIVE_SCENE_FOREST_PRESENT=1` selects version 19. It keeps the version 18
+Version 19 keeps the version 18
 layout and adds three raster tags to the particle row. The traversal
 publication leaves the destination size zero. At matching World queue
 entry the producer commits the bound surface dimensions under the serial
@@ -404,3 +404,56 @@ sorted position. The destination comes from the canvas at that point in
 the queue. Tag 4 remains additive. Versions 17 and 18 reject tags 5–7.
 The 1–2 pixel bounds on each axis still apply. Unrecognized modes publish
 tag 0 and force compatibility if the row is admitted for drawing.
+
+## Creature under the pointer, version 20
+
+In version 20 the final word
+after the clip layer is zero for no hit or the creature slot plus one.
+Traversal reserves it as `UINT32_MAX`. The matching World queue entry
+publishes the resolved value and destination dimensions under the same
+serial. An unresolved word, an unknown slot, or a slot without creature
+draw state invalidates the snapshot. Versions through 19 have no such word.
+
+In this NoCD build, the original picker at `0x004fcf50` supplies a class
+at `0x006a5134` and a candidate at `0x00656600`. For class 2 the producer
+checks the candidate against the active pool at `0x006def58` with stride
+`0xe4b` and verifies its slot, type and owner against the published entities.
+The producer reads no draw rows. Rectangle selection remains outside the
+Forest snapshot domain.
+
+The original pre-sort adjustment at `0x004fd35e–0x004fd3c4` adds 32 to
+the body's queued shade, capped at 127, and selects palette mode 2 when
+the owner differs from the player. SceneSession applies this after light
+quantization and leaves the shadow, owner marker and depth unchanged.
+The Forest profile builds the red table with binary64 rounding. An own
+creature keeps its previous palette. Simulation and picking remain in the
+original game.
+
+## Linked artifacts, version 21
+
+`MNM_LIVE_SCENE_FOREST_PRESENT=1` selects version 21. After the clip
+layer and before the final creature hit, read the following little-endian
+32-bit words.
+
+| Words | Meaning |
+| --- | --- |
+| 2 | Number of displayed artifacts (0–2048), signed exclusive light threshold (−129 when disabled) |
+| 11 per artifact | Slot, linear cell index, printer kind, fine lift (0–15), frame, signed X and Y animation offsets, frame bytes, normalized frame hash, art hash, frame count |
+| 1 | Picked artifact slot plus one, or zero |
+
+The producer walks cells in physical index order and preserves each
+chain's link order. NoCD traversal at `0x004f8960` starts at cell +6.
+Slots index the pool at `0x006b1248` with stride `0x7e`. Follow the
+16-bit link at +0x28 as in `0x005437f0`. Stop at 0xffff or an inactive
+slot. Leave any repair to the game. Validate membership and reject repeated
+active slots. Objects without a display contribute no pose. The artifact
+candidate at `0x006dbea4` is independent of the final creature hit class.
+Both hit words start at UINT32_MAX and resolve at matching queue entry.
+Unknown or unresolved picks invalidate the snapshot.
+
+The view-zero planner applies the cell fog and light gates and inserts
+artifacts between effects and creatures at visit priority +2. It uses
+cell centers for depth and keeps offscreen submissions in the sort.
+A pointer hit adds 32 before light quantization. The player checks the
+bank and frame fingerprints. Unsupported printers and missing palette
+bindings refuse native presentation. Older versions supply no artifacts.
