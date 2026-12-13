@@ -220094,6 +220094,44 @@
         "No live World or bypass. Next simulation readers, nested or transient writes, particle consumption after queueing, sound, complex visibility and general effect lists remain open.",
         "Formal No-CD 0x4f8960 mapping and comparison stage await the missing historical inventory 438a39a2. SM02 records fixture execution only."
       ]
+    },
+    {
+      "id": "NR.scene-state-visit",
+      "title": "Guarded cell traversal without body publication and isolated reader continuations",
+      "kind": "native_policy",
+      "confidence": "provisional",
+      "original": [],
+      "scope": "Isolated No-CD 40209ca7 cell at origin on SM02 fixture inputs. Preserve occupancy and submission attempts, call original effect, sight and RNG services, rotate history natively and withhold publication. Compare original 488330, 52b540 and 545e90 continuations after each of two visits. No live dispatch.",
+      "documents": [
+        "research/runtime/scene-state-visit.md",
+        "research/runtime/scene-state-entry-negative-20261213.json"
+      ],
+      "implementation": [
+        "reconstruction/rendering/scene_state_visit.h"
+      ],
+      "tests": [
+        "tests/scene-state-readers.c",
+        "tools/test-scene-state.py"
+      ],
+      "validation_dependencies": [
+        "tests/scene-phase-probe.c",
+        "tests/scene-phase-cases.h",
+        "tests/rts-controls-freestanding32.h",
+        "reconstruction/rendering/creature_drawing.h"
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      },
+      "evidence": [
+        "SM03.scene-state-readers-20261213"
+      ],
+      "remaining_gaps": [
+        "No complete World, consumer callbacks, real scenario frequency, general layers, picking or live bypass. Time and order of natural readers unknown. No new address mapping or formal comparison status while the historical inventory is unavailable."
+      ]
     }
   ],
   "builds": [
@@ -220105,14 +220143,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-f7301d78ca9c2b32930c7d4c09fe8568d366c69ba155ee30d59ee8f34eb05724.json",
-    "sha256": "f7301d78ca9c2b32930c7d4c09fe8568d366c69ba155ee30d59ee8f34eb05724"
+    "path": "research/runtime/coverage/evidence-dependencies-8e35a7d077e42379b462cb7efbd13a5478e2b737d0b361295f233a28fed9b8bd.json",
+    "sha256": "8e35a7d077e42379b462cb7efbd13a5478e2b737d0b361295f233a28fed9b8bd"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-7c806785c3a867b276cb441b70d40b9d43a0643795cc8da9e38cefe1bba354bc.json",
-    "sha256": "7c806785c3a867b276cb441b70d40b9d43a0643795cc8da9e38cefe1bba354bc"
+    "path": "research/runtime/coverage/source-index-ecf3b152b132548b7ac040893b1dbdee9dc1d1eb01838959adbc36cd2f6b1832.json",
+    "sha256": "ecf3b152b132548b7ac040893b1dbdee9dc1d1eb01838959adbc36cd2f6b1832"
   },
   "dispatch_tables": [
     {
@@ -525352,6 +525390,55 @@
         {
           "pointer": "/comparison/service_boundaries",
           "equals": 116
+        }
+      ]
+    },
+    {
+      "id": "SM03.scene-state-readers-20261213",
+      "kind": "isolated_original",
+      "scope": "Isolated No-CD 40209ca7 cell at origin on SM02 fixture inputs. Preserve occupancy and submission attempts, call original effect, sight and RNG services, rotate history natively and withhold publication. Compare original 488330, 52b540 and 545e90 continuations after each of two visits. No live dispatch.",
+      "build": "nocd-40209ca7",
+      "record": "research/runtime/scene-state-readers-20261213.json",
+      "sha256": "e8274d1263ce9f15a5f3bddb9d9763d52b3e98b594f33dc095904109c4a1fab8",
+      "original_hash_pointer": "/original_sha256",
+      "claims_pointer": "/claims",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/visits",
+          "equals": 32
+        },
+        {
+          "pointer": "/comparison/service_boundaries",
+          "equals": 116
+        },
+        {
+          "pointer": "/comparison/rows_withheld",
+          "equals": 10
+        },
+        {
+          "pointer": "/comparison/reader_matches",
+          "equals": 32
+        },
+        {
+          "pointer": "/comparison/changed_when_omitted/effect",
+          "equals": 6
+        },
+        {
+          "pointer": "/comparison/changed_when_omitted/visibility",
+          "equals": 6
+        },
+        {
+          "pointer": "/comparison/changed_when_omitted/particle",
+          "equals": 6
         }
       ]
     }

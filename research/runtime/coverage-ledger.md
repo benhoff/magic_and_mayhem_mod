@@ -42059,3 +42059,14 @@ Host Git and SQLite controls cover round trips, rollback, pending consumers,
 pins, memory limits, disjoint and incompatible metadata, and scoped selection.
 Historical engine validation remains at its accepted fingerprints. These
 tooling changes establish no new engine, recovery or throughput milestone.
+
+## Guarded cell traversal and original readers, 2026-12-13
+
+[SM03](scene-state-visit.md) adds `NR.scene-state-visit` in an isolated
+i386 fixture. Withholding ten body rows matched all 116 SM02 service
+boundaries and 32 subsequent reader checks. Omitting visits changed six
+effect-list results, six sight observer results and six particle velocities.
+The visibility timer alone missed the observer difference. Original services
+are retained. General cell admission, natural reader timing and an advancing
+World without drawing remain open. No live dispatch, formal inventory mapping
+or historical validation status changed.
