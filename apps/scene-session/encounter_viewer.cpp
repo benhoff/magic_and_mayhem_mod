@@ -11,6 +11,7 @@
 #include <QStringList>
 #include <QTimer>
 #include <QVBoxLayout>
+#include <charconv>
 #include <iostream>
 #include <string_view>
 
@@ -198,16 +199,23 @@ int main(int argc, char **argv) try {
     viewer->show();
     return app.exec();
   }
-  if ((argc == 3 || argc == 4) && (std::string_view(argv[1]) == "--battle" ||
+  if ((argc == 3 || argc == 4 || argc == 5) && (std::string_view(argv[1]) == "--battle" ||
                                   std::string_view(argv[1]) == "--mana-battle" ||
                                   std::string_view(argv[1]) == "--commander-battle" ||
                                   std::string_view(argv[1]) == "--veterancy-battle")) {
+    std::uint32_t seed = 17;
+    if (argc == 5) {
+      const std::string_view input = argv[4];
+      const auto parsed = std::from_chars(input.begin(), input.end(), seed);
+      if (std::string_view(argv[3]) != "--seed" || parsed.ec != std::errc{} || parsed.ptr != input.end())
+        throw std::invalid_argument("Expected --seed and an integer from 0 to 4294967295");
+    }
     const auto save = argc == 4 ? std::optional{std::filesystem::path(argv[3])} : std::nullopt;
     using mnm::encounter::BattleMode;
     const bool commander = std::string_view(argv[1]) == "--commander-battle";
     const auto mode = commander || std::string_view(argv[1]) == "--veterancy-battle" ? BattleMode::veterancy :
                       std::string_view(argv[1]) == "--mana-battle" ? BattleMode::power : BattleMode::standard;
-    mnm::scene::BattleViewer viewer(argv[2], save, mode);
+    mnm::scene::BattleViewer viewer(argv[2], save, mode, seed);
     if (commander)
       viewer.setCommander(true);
     viewer.show();
@@ -215,7 +223,7 @@ int main(int argc, char **argv) try {
   }
   if (argc != 3) {
     std::cerr << "Usage: native-encounter-viewer ASSET_ROOT ENCOUNTER_CHECKPOINT\n"
-                 "       native-encounter-viewer --battle|--mana-battle|--veterancy-battle|--commander-battle ASSET_ROOT [BATTLE_SAVE]\n"
+                 "       native-encounter-viewer --battle|--mana-battle|--veterancy-battle|--commander-battle ASSET_ROOT [BATTLE_SAVE | --seed N]\n"
                  "       native-encounter-viewer --greenhenge ASSET_ROOT [PREPARED_TERRAIN]\n";
     return 2;
   }
