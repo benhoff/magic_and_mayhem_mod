@@ -42145,3 +42145,14 @@ transitions and 380 rankings with 318 requested draws and no channel failure.
 The [timings and limits](owner-selector-native.md#live-ranking-observations)
 cover one save. Live native decisions have structural guards only. Equivalence
 across campaigns, sustained reliability and full planner replacement remain open.
+
+## Consecutive World visibility after guarded cell visits, 2026-12-13
+
+[SM04](scene-advance.md) adds `NR.scene-advance`. In four consecutive
+isolated updates per authored case, original World counters, local packet
+processing and visibility advanced with two scene calls and two gated skips.
+Guarded traversal withheld ten rows across 128 cell visits and matched all
+544 observed boundaries. Omitting visits changed the observer in three
+discovery cases on updates 2 and 4 despite identical sight timers. Original
+actor maintenance, active effect updates and full scene orchestration remain
+outside the fixture. No live dispatch or historical status changed.

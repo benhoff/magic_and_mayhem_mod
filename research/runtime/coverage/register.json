@@ -220223,6 +220223,44 @@
       "remaining_gaps": [
         "No complete World, consumer callbacks, real scenario frequency, general layers, picking or live bypass. Time and order of natural readers unknown. No new address mapping or formal comparison status while the historical inventory is unavailable."
       ]
+    },
+    {
+      "id": "NR.scene-advance",
+      "title": "State-only cell visits across consecutive isolated World updates",
+      "kind": "native_policy",
+      "confidence": "provisional",
+      "original": [],
+      "scope": "No-CD 40209ca7 private World 46afc0 with local command buffers, zero search budget, original visibility 52b540 and both orientation-zero 4f83f0 cell sites. Compare four updates per SM02 case with monitored and unmonitored original cells, guarded state visits and omitted visits. Stub selected subsystem calls and replace scene orchestration with traversal and queue reset.",
+      "documents": [
+        "research/runtime/scene-advance.md",
+        "research/runtime/scene-advance-empty-ring-20261213.json"
+      ],
+      "implementation": [
+        "reconstruction/rendering/scene_state_visit.h"
+      ],
+      "tests": [
+        "tests/scene-advance.c",
+        "tools/test-scene-advance.py"
+      ],
+      "validation_dependencies": [
+        "tests/scene-phase-probe.c",
+        "tests/scene-phase-cases.h",
+        "tests/rts-controls-freestanding32.h",
+        "reconstruction/rendering/creature_drawing.h"
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      },
+      "evidence": [
+        "SM04.scene-advance-20261213"
+      ],
+      "remaining_gaps": [
+        "Isolated authored World only. No original creature maintenance, active effect update, full scene, consumer, pacer or live cutover. No new original inventory mapping while historical inventory is unavailable."
+      ]
     }
   ],
   "builds": [
@@ -220236,8 +220274,8 @@
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-d346e1e81f86631498c4bae59d05c39a8ba767eb36f195cc2639d159a0ba150e.json",
-    "sha256": "d346e1e81f86631498c4bae59d05c39a8ba767eb36f195cc2639d159a0ba150e"
+    "path": "research/runtime/coverage/source-index-28b3fe88a3c2768a46e8d69758b7de27c2c2bbe3d2f864c464a9a9037a39fd3b.json",
+    "sha256": "28b3fe88a3c2768a46e8d69758b7de27c2c2bbe3d2f864c464a9a9037a39fd3b"
   },
   "dispatch_tables": [
     {
@@ -525901,6 +525939,55 @@
           "equals": 318
         }
       ]
+    },
+    {
+      "id": "SM04.scene-advance-20261213",
+      "kind": "isolated_original",
+      "scope": "No-CD 40209ca7 private World 46afc0 with local command buffers, zero search budget, original visibility 52b540 and both orientation-zero 4f83f0 cell sites. Compare four updates per SM02 case with monitored and unmonitored original cells, guarded state visits and omitted visits. Stub selected subsystem calls and replace scene orchestration with traversal and queue reset.",
+      "build": "nocd-40209ca7",
+      "record": "research/runtime/scene-advance-20261213.json",
+      "sha256": "dab8c5f00abd92186aabf53c1117390760d378cfef2f6288ddee4e723f5e78b2",
+      "original_hash_pointer": "/original_sha256",
+      "claims_pointer": "/claims",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/updates_per_arm",
+          "equals": 64
+        },
+        {
+          "pointer": "/comparison/scene_calls",
+          "equals": 32
+        },
+        {
+          "pointer": "/comparison/suppressed",
+          "equals": 32
+        },
+        {
+          "pointer": "/comparison/cell_visits",
+          "equals": 128
+        },
+        {
+          "pointer": "/comparison/rows_withheld",
+          "equals": 10
+        },
+        {
+          "pointer": "/comparison/matched_boundaries",
+          "equals": 544
+        },
+        {
+          "pointer": "/comparison/visibility_returns",
+          "equals": 64
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -561521,7 +561608,7 @@
   "schema": 1,
   "scope": "Initial movement checklist; deliberately incomplete whole-game inventory. Original comparisons are historical scoped evidence; freshness is audited independently.",
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-b1956e608a19caa33159e6f4c048aa6a433f782fcd989e96f7b763371dde39ad.json",
-    "sha256": "b1956e608a19caa33159e6f4c048aa6a433f782fcd989e96f7b763371dde39ad"
+    "path": "research/runtime/coverage/evidence-dependencies-ddb07ccb8718b36d9c3277d426c472dba3f058cbdd5533d3a47564b6eeee84de.json",
+    "sha256": "ddb07ccb8718b36d9c3277d426c472dba3f058cbdd5533d3a47564b6eeee84de"
   }
 }
