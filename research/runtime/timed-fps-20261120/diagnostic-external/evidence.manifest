@@ -1,0 +1,16 @@
+magic-and-mayhem-manifest-v1
+6f18c9475a5576421627a5f0d4f35cdf27a9adb3f20f62c90c3249d5eb657812 7082 runtime--canvas-writers--colour_rect_bridge.c.bin
+7f68c9450464b6fdd010375c47c8e94d730d143c7e43426276aaf6854597dfe2 1286 runtime--canvas-writers--fade_route.c.bin
+5f28630c2306fcdc998fb3a7725788fe3fdce45e23bc256f856f3c7ce0601972 5102 runtime--canvas-writers--jpeg_bridge.c.bin
+aa404fb83c6c57bafa024682f0be056bcd3812d94dbc69aec1f77f70c06d651f 2110 runtime--canvas-writers--minimap_route.c.bin
+e6d7483ec8b1631b4189f712e7cad0460989af67c09c4706f41b9192f01f5dc0 1532 runtime--canvas-writers--panel_route.c.bin
+e51ad20d54a8aab9ac6628a1931de21be1bdbd83041ac80f85095c9a61855108 2255 runtime--canvas-writers--pixel_route.c.bin
+cea6776ada5d2fecb022b946e52b66084c4e15970dc3c67ebb27b009d1dd4f56 11521 runtime--canvas-writers--raster_bridge.c.bin
+166357f790ca25e9eb1fa7b5f818222bcc2f5be655720068dbc735f7ebe5cf2a 904 runtime--diagnostics--timed_external_costs.h.bin
+e1f92260233dc72639c016f6e59739c3cfc516a7bcb8c93a2a8adb1d365d1c49 3297 runtime--native-draw--cpu_direct_store.h.bin
+8817110835adf6b4d9b67a0e82bcc87e1853440a83ff6a5cc7d4e80b80d114a7 9364 runtime--native-draw--factory.c.bin
+150786bc5c88db5c6c1a1a6f7573335f80a467f396dc8a1635dbe298c1068395 13591 runtime--native-draw--history.h.bin
+b75bbca073613610a50bc062b4fa7ad7a1f84b4b49a6abdaaaeba391a47eb3b1 30970 runtime--native-draw--surfaces.h.bin
+f5455c5f4fff9820dc3d89707bbf7683fdb9beb353dbc3564cee9c591ef77759 3521 runtime--render--timed_cost_diagnostic.h.bin
+741587db348e0792af9fa874179cbac64ce1696ad81b58fdaadc5a0172287764 6871 tools--build-native-draw.py.bin
+990e786bee549e57610549e6723c54288d42f1b0ebc6d41a1d4ddea468835fac 8303 tools--build-render-bridge.py.bin

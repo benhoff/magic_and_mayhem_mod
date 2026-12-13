@@ -1,0 +1,7 @@
+magic-and-mayhem-manifest-v1
+ab2a9ec81b983050e21545f9efffebc07a1c1a1a002c47c492b7d6ab67becbc0 26189 pre-marker-close-rendering-minimap-update.py.bin
+d33f32c55328ff4a82f1a4de051df4e86ab548ebdc8e9cbccc39765321f2a93f 2774 pre-marker-join-rendering-minimap-update.py.bin
+214cf961830831d344b2f91a7dd248a03141d5d359fe6db9437f732c78b29703 765 pre-marker-probe-minimap-state-01.log.bin
+6aa2760dd900c2b373f398cb68d2fdbe83a3b969f46d451ec87a9af5c9281ac3 2080 pre-marker-probe-minimap-state.py.bin
+b0cf77b988b311ef71333f64d4c2a64b08288aebf761f7d07236d6340da5782f 3773 pre-marker-rendering-minimap-update-20261107.md.bin
+ffeec10133d53c90c102345f850f455ded06480f8319167217a39bd98a98ce08 6846 pre-marker-test-rendering-minimap-update.py.bin
