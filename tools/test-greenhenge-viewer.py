@@ -37,6 +37,7 @@ SOURCES = (
     'apps/command-session/native_geometry.cpp', 'apps/command-session/native_regional_graph.cpp',
     'apps/command-session/CMakeLists.txt', 'assets/asset_file.cpp', 'assets/map.cpp', 'assets/nod.cpp', 'assets/mps.cpp',
     'assets/config_loader.cpp', 'assets/packed_container.cpp', 'assets/creature_movement.cpp',
+    'assets/CMakeLists.txt', 'assets/persistence.hpp', 'assets/evt.cpp', 'assets/evt.hpp',
     'reconstruction/creature-ai/regional_graph.cpp', 'reconstruction/creature-ai/regional_maintenance.cpp',
     'reconstruction/motion/creature_profile.cpp',
     'assets/animation.cpp', 'assets/animation.hpp', 'assets/terrain_catalog.cpp', 'assets/terrain_catalog.hpp',
@@ -104,19 +105,58 @@ def compare_crops(generated, retained):
                 installed_sha256=sha256(generated).hexdigest(), retained_sha256=sha256(retained).hexdigest())
 
 
+def binding_refusals(binary, assets, out):
+    realm = out / 'bad-installation/Realms/Celtic'
+    sections = realm / 'Plains'
+    sections.mkdir(parents=True)
+    script_path = 'Realms/Celtic/CelticScript2.CFG'
+    evt_path = 'Realms/Celtic/Plains/CPsec01.evt'
+    script = (assets / script_path).read_bytes()
+    evt = (assets / evt_path).read_bytes()
+    at = script.index(b'[EVENT_8]')
+    end = script.index(b'CommandCharacter = Regus', at)
+    bad_script = script[:end] + script[end:].replace(b'CommandCharacter = Regus', b'CommandCharacter = Unknown', 1)
+    require(evt.count(b'CP1 Unicorn Start\0') == 1, 'Unexpected retained marker for refusal controls')
+    missing = evt.replace(b'CP1 Unicorn Start\0', b'CP1 Missing Start\0', 1)
+    record = next(row for i in range(16, len(evt), 72)
+                  if (row := evt[i:i+72])[24:].split(b'\0', 1)[0] == b'CP1 Unicorn Start')
+    ambiguous = bytearray(evt + record)
+    struct.pack_into('<I', ambiguous, 12, (len(ambiguous) - 16) // 72)
+    expected = {
+        'unsupported_event': (bad_script, evt, 'Unsupported Greenhenge event 8 binding'),
+        'missing_marker': (script, missing, 'Missing Greenhenge EVT name: CP1 Unicorn Start'),
+        'ambiguous_marker': (script, ambiguous, 'Ambiguous Greenhenge EVT name: CP1 Unicorn Start'),
+    }
+    result = {}
+    output = out / 'rejected.frozen'
+    for key, (script_data, evt_data, error) in expected.items():
+        (out / 'bad-installation' / script_path).write_bytes(script_data)
+        (out / 'bad-installation' / evt_path).write_bytes(evt_data)
+        refused = subprocess.run([binary, 'crop', out/'bad-installation', '--installed', output],
+                                 capture_output=True, text=True, timeout=15, check=False)
+        require(refused.returncode == 1 and refused.stderr.strip() == error and not output.exists(),
+                f'Unexpected assets-only refusal for {key}: {refused.stderr}')
+        result[key] = True
+    return result
+
+
 def test(build, original, terrain, out, driver, captured_terrain=None, retained_terrain=None,
-         retained_lookup_terrain=None, retained_crop_terrain=None):
-    version = terrain.with_name(terrain.name + '.planner').read_bytes().split(maxsplit=1)[0]
-    installed_crop = version == b'MNMREGUS7'
+         retained_lookup_terrain=None, retained_crop_terrain=None, prepared_launch_terrain=None):
+    installed_launch = terrain is None
+    planner_file = None if installed_launch else terrain.with_name(terrain.name + '.planner')
+    version = None if installed_launch else planner_file.read_bytes().split(maxsplit=1)[0]
+    installed_crop = installed_launch or version == b'MNMREGUS7'
     installed_lookup = installed_crop or version == b'MNMREGUS6'
     installed_startup = installed_lookup or version == b'MNMREGUS5'
-    lookup_file = terrain.with_name(terrain.name + '.regional')
-    if installed_lookup:
+    lookup_file = None if installed_launch else terrain.with_name(terrain.name + '.regional')
+    if installed_launch:
+        require(prepared_launch_terrain is not None, 'Assets-only proof requires a version-seven control')
+    elif installed_lookup:
         require(not lookup_file.exists() and not terrain.with_name(terrain.name + '.startup').exists(),
                 'Installed lookup proof needs a sidecar-free primary fixture')
         require(retained_crop_terrain is not None if installed_crop else retained_lookup_terrain is not None,
                 'A retained viewer control is required')
-    if installed_crop:
+    if version == b'MNMREGUS7':
         require(not terrain.exists(), 'Installed crop proof requires the planner file alone')
     with local_evidence(ROOT, verify_archives=False):
         trace = read_bytes(TRACE)
@@ -139,14 +179,24 @@ def test(build, original, terrain, out, driver, captured_terrain=None, retained_
     rejected.write_bytes(b'truncated campaign checkpoint')
     crop_comparison = None
     crop_bytes = None
+    launch_comparison = None
+    primary = '--installed' if installed_launch else terrain
     if installed_crop:
         generated = out / 'generated.frozen'
-        subprocess.run([binary, 'crop', assets, terrain, generated], check=True, timeout=90)
+        subprocess.run([binary, 'crop', assets, primary, generated], check=True, timeout=90)
         crop_bytes = generated.read_bytes()
+    if installed_crop and retained_crop_terrain is not None:
         crop_comparison = compare_crops(crop_bytes, retained_crop_terrain.read_bytes())
+    if installed_launch:
+        prepared_planner = prepared_launch_terrain.with_name(prepared_launch_terrain.name + '.planner')
+        require(prepared_planner.read_bytes().split(maxsplit=1)[0] == b'MNMREGUS7',
+                'Assets-only proof requires the version-seven planner')
+        subprocess.run([binary, 'binding', assets, prepared_launch_terrain, out], check=True, timeout=90)
+        launch_comparison = dict(binding_matches=True, crop_bytes_match=True,
+                                 prepared_planner_sha256=sha256(prepared_planner.read_bytes()).hexdigest(),
+                                 refusals=binding_refusals(binary, assets, out))
 
-
-    def run(mode, path=checkpoint, *args, prepared=terrain):
+    def run(mode, path=checkpoint, *args, prepared=primary):
         return json.loads(subprocess.check_output(
             [binary, mode, assets, prepared, path, *args], timeout=90, text=True))
 
@@ -176,6 +226,8 @@ def test(build, original, terrain, out, driver, captured_terrain=None, retained_
             'A viewer process used the wrong endpoint terrain source')
     require(all(arm['installed_movement_crop'] == installed_crop for arm in arms),
             'A viewer process used the wrong movement crop source')
+    require(all(arm['installed_event_binding'] == installed_launch for arm in arms),
+            'A viewer process used the wrong source for the campaign event binding')
     captured_control_matches = False
     retained_control_matches = False
     replay_fields = ('initial', 'outside', 'installation', 'pre_save_frames', 'frames',
@@ -197,7 +249,7 @@ def test(build, original, terrain, out, driver, captured_terrain=None, retained_
                 'Retained-startup terrain and installed terrain control arms diverged')
         retained_control_matches = True
 
-    if installed_crop:
+    if crop_comparison is not None:
         retained_planner = retained_crop_terrain.with_name(retained_crop_terrain.name + '.planner')
         require(retained_planner.read_bytes().split(maxsplit=1)[0] == b'MNMREGUS6',
                 'The retained crop control must use the version-six planner')
@@ -215,13 +267,31 @@ def test(build, original, terrain, out, driver, captured_terrain=None, retained_
         crop_comparison['retained_viewer_matches'] = True
         crop_comparison['checkpoint_bytes_match'] = True
 
+    if installed_launch:
+        prior = run('control', prepared=prepared_launch_terrain)
+        require(not prior['installed_event_binding'] and prior['installed_movement_crop']
+                and prior['startup_graph'] == expected_graph
+                and prior['startup_terrain_sha256'] == expected_terrain['sha256']
+                and all(prior[k] == control[k] for k in replay_fields)
+                and all(prior[key] == control[key] for key in ('endpoint_lookup', 'bounded_route_controls')),
+                'The installed event binding changed the prepared viewer replay')
+        prior_save = out / 'prepared.mnw'
+        run('save', prior_save, prepared=prepared_launch_terrain)
+        require(prior_save.read_bytes() == checkpoint.read_bytes(),
+                'The installed event binding changed the prepared viewer checkpoint')
+        launch_comparison.update(viewer_replay_matches=True, checkpoint_bytes_match=True)
+
     lookup_comparison = None
     if retained_lookup_terrain is not None:
         retained_planner = retained_lookup_terrain.with_name(retained_lookup_terrain.name + '.planner')
         retained_lookup = retained_lookup_terrain.with_name(retained_lookup_terrain.name + '.regional')
-        require(installed_lookup and retained_planner.read_bytes().split(maxsplit=1)[0] == b'MNMREGUS5'
-                and retained_lookup_terrain.read_bytes() == (retained_crop_terrain or terrain).read_bytes(),
-                'The lookup control must use the version 5 input with the same frozen movement crop')
+        require(installed_lookup and retained_planner.read_bytes().split(maxsplit=1)[0] == b'MNMREGUS5',
+                'The lookup control must use the version-five planner')
+        if installed_crop:
+            compare_crops(crop_bytes, retained_lookup_terrain.read_bytes())
+        else:
+            require(retained_lookup_terrain.read_bytes() == terrain.read_bytes(),
+                    'The lookup control must use the same frozen movement crop')
         prior = run('control', prepared=retained_lookup_terrain)
         require(prior['installed_startup_terrain'] and not prior['installed_endpoint_lookup']
                 and prior['startup_graph'] == expected_graph
@@ -318,6 +388,7 @@ def test(build, original, terrain, out, driver, captured_terrain=None, retained_
                 retained_terrain_control_matches=retained_control_matches,
                 installed_endpoint_lookup=installed_lookup,
                 installed_movement_crop=installed_crop, crop_comparison=crop_comparison,
+                installed_event_binding=installed_launch, assets_only_comparison=launch_comparison,
                 retained_lookup_control_matches=lookup_comparison is not None,
                 lookup_probe_comparison=lookup_comparison,
                 startup_terrain_sha256=(sha256(terrain.with_name(terrain.name + '.startup').read_bytes()).hexdigest()
@@ -328,7 +399,7 @@ def test(build, original, terrain, out, driver, captured_terrain=None, retained_
                                     allocated_nodes=graph['count']),
                 regional_terrain_sha256=None if installed_lookup else sha256(lookup_file.read_bytes()).hexdigest(),
                 terrain_sha256=sha256(crop_bytes if installed_crop else terrain.read_bytes()).hexdigest(),
-                planner_input_sha256=sha256(terrain.with_name(terrain.name + '.planner').read_bytes()).hexdigest(),
+                planner_input_sha256=None if installed_launch else sha256(planner_file.read_bytes()).hexdigest(),
                 viewport=[768, 432], display=[1440, 1000], renderer=saved['renderer'], glxinfo=driver,
                 input='QtTest mouse clicks on visible viewer controls and keyboard input to Qt file dialogs')
 
@@ -338,11 +409,14 @@ def main():
     parser.add_argument('build', type=Path)
     parser.add_argument('--original-root', type=Path, default=ROOT)
     parser.add_argument('--output', type=Path, required=True)
-    parser.add_argument('--terrain', type=Path, required=True)
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument('--terrain', type=Path)
+    source.add_argument('--assets-only', action='store_true')
     parser.add_argument('--captured-terrain', type=Path)
     parser.add_argument('--retained-startup-terrain', type=Path)
     parser.add_argument('--retained-lookup-terrain', type=Path)
     parser.add_argument('--retained-crop-terrain', type=Path)
+    parser.add_argument('--prepared-launch-terrain', type=Path)
     parser.add_argument('--xtest-check', type=Path, help='Requested and observed root pointer coordinates')
     parser.add_argument('--glxinfo', type=Path, required=True)
     parser.add_argument('--report', type=Path, required=True)
@@ -368,12 +442,13 @@ def main():
                     'Private display did not report the requested XTest pointer position')
             report['xtest_pointer'] = pointer
         with TemporaryDirectory(prefix='greenhenge-', dir=out) as scratch:
-            report.update(test(args.build.resolve(), original, args.terrain.resolve(),
+            report.update(test(args.build.resolve(), original, args.terrain.resolve() if args.terrain else None,
                                Path(scratch), args.glxinfo.read_text(),
                                args.captured_terrain.resolve() if args.captured_terrain else None,
                                args.retained_startup_terrain.resolve() if args.retained_startup_terrain else None,
                                args.retained_lookup_terrain.resolve() if args.retained_lookup_terrain else None,
-                               args.retained_crop_terrain.resolve() if args.retained_crop_terrain else None))
+                               args.retained_crop_terrain.resolve() if args.retained_crop_terrain else None,
+                               args.prepared_launch_terrain.resolve() if args.prepared_launch_terrain else None))
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         report['error'] = str(error)
         raise

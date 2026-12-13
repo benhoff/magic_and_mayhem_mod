@@ -81,7 +81,7 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
         ../../reconstruction/creature-ai/owner_campaign_general_queue.cpp)
     target_link_libraries(mnm-greenhenge-viewer PUBLIC Qt6::Widgets PRIVATE
         mnm-scene-session mnm-frozen-regional-routing mnm-campaign-location-save mnm_pathfinding
-        mnm-native-command-session mnm-nod-loader mnm-terrain-catalog)
+        mnm-native-command-session mnm-nod-loader mnm-terrain-catalog mnm-evt-loader)
     target_compile_options(mnm-greenhenge-viewer PRIVATE -Wall -Wextra -Werror -pedantic)
     add_executable(native-encounter-viewer encounter_viewer.cpp)
     target_link_libraries(native-encounter-viewer PRIVATE mnm-encounter-scene mnm-greenhenge-viewer)

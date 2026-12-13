@@ -191,14 +191,15 @@ public:
 
 int main(int argc, char **argv) try {
   QApplication app(argc, argv);
-  if (argc == 4 && std::string_view(argv[1]) == "--greenhenge") {
-    auto viewer = mnm::scene::openGreenhengeViewer(argv[2], argv[3]);
+  if ((argc == 3 || argc == 4) && std::string_view(argv[1]) == "--greenhenge") {
+    const auto terrain = argc == 4 ? std::optional{std::filesystem::path(argv[3])} : std::nullopt;
+    auto viewer = mnm::scene::openGreenhengeViewer(argv[2], terrain);
     viewer->show();
     return app.exec();
   }
   if (argc != 3) {
     std::cerr << "Usage: native-encounter-viewer ASSET_ROOT ENCOUNTER_CHECKPOINT\n"
-                 "       native-encounter-viewer --greenhenge ASSET_ROOT FROZEN_TERRAIN\n";
+                 "       native-encounter-viewer --greenhenge ASSET_ROOT [PREPARED_TERRAIN]\n";
     return 2;
   }
   Viewer viewer(argv[1], argv[2]);

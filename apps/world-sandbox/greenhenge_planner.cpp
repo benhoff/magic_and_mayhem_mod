@@ -2,12 +2,16 @@
 #include "frozen_navigation.hpp"
 #include "frozen_regional_routing.hpp"
 
+#include "../../assets/creature_movement.hpp"
+#include "../../assets/evt.hpp"
 #include "../../reconstruction/creature-ai/owner_campaign_general_queue.hpp"
+#include "../../reconstruction/motion/creature_profile.hpp"
 
 #include <algorithm>
 #include <fstream>
 #include <locale>
 #include <stdexcept>
+#include <string_view>
 
 namespace mnm::sandbox {
 namespace {
@@ -29,7 +33,107 @@ void require(bool condition, const char* message) {
 std::istream& operator>>(std::istream& in, model::Cell& cell) {
     return in >> cell.x >> cell.y >> cell.z;
 }
+template<class T, class E>
+T checkedAsset(std::variant<T, E> result, const std::string& path) {
+    if (const auto* error = std::get_if<E>(&result))
+        throw std::runtime_error(path + ": " + error->detail);
+    return std::get<T>(std::move(result));
+}
+
+void checkCropPlacement(const GreenhengeCropPlacement& crop) {
+    require(crop.regus == model::Cell{13, 29, 7} && crop.destination == model::Cell{23, 29, 6} &&
+            crop.cornelius == model::Cell{27, 33, 6}, "Invalid Greenhenge crop placements");
+}
+
+void initializeStartup(GreenhengePlannerInput& input, const std::filesystem::path& installation,
+                       const std::vector<std::byte>& retained, unsigned capacity,
+                       const std::array<GreenhengeSectionPlacement, 7>& sections,
+                       const GreenhengeTerrainObserver& observeTerrain, bool installedLookup,
+                       const std::optional<GreenhengeCropPlacement>& crop) {
+    const auto lookupMovement = installedLookup ? std::optional{input.query.movement} : std::nullopt;
+    auto graph = buildGreenhengeStartupGraph(installation, retained, capacity, sections, observeTerrain,
+                                             lookupMovement, crop);
+    input.regions = std::move(graph.regions);
+    input.lookup = std::move(graph.lookup);
+    input.movementCrop = std::move(graph.movementCrop);
+    input.assembledAtStartup = true;
+    input.installedStartupTerrain = retained.empty();
+    input.installedEndpointLookup = installedLookup;
+}
+
+const assets::EvtArea& uniqueMarker(const assets::EvtAsset& evt, std::string_view name) {
+    const assets::EvtArea* found = nullptr;
+    for (const auto& area : evt.areas) {
+        if (assets::evtAreaName(area) != name)
+            continue;
+        if (found)
+            throw std::runtime_error("Ambiguous Greenhenge EVT name: " + std::string(name));
+        found = &area;
+    }
+    if (!found)
+        throw std::runtime_error("Missing Greenhenge EVT name: " + std::string(name));
+    return *found;
+}
 } // namespace
+
+GreenhengePlannerInput readInstalledGreenhengePlanner(
+    const std::filesystem::path& installation, const GreenhengeTerrainObserver& observeTerrain) {
+    // Fixed placements in the verified Greenhenge load order. CPsec01 is
+    // the 40x40 section containing all four event markers.
+    constexpr std::array<GreenhengeSectionPlacement, 7> sections{{
+        {1, 0, 0, 3}, {0, 0, 40, 3}, {3, 40, 0, 0}, {14, 40, 40, 0},
+        {21, 40, 60, 1}, {11, 60, 40, 0}, {22, 60, 60, 1},
+    }};
+    const auto store = checkedAsset(assets::AssetStore::create(installation), installation.string());
+    const std::string scriptPath = "Realms/Celtic/CelticScript2.CFG";
+    const auto script = checkedAsset(assets::loadConfig(*checkedAsset(store.open(scriptPath), scriptPath)), scriptPath);
+    const auto event = [&](const char* field) -> std::string_view {
+        const auto* value = script.find("EVENT_8", field);
+        return value ? std::string_view(*value) : std::string_view{};
+    };
+    const auto valid = event("Valid");
+    const auto* actions = script.find("EVENT_8", "NumberOfActions");
+    require((valid == "True" || valid == "TRUE" || valid == "true" || valid == "1" ||
+             valid == "yes" || valid == "on") &&
+            event("EventType") == "COMMAND" && event("CommandCharacter") == "Regus" &&
+            event("DestinationType") == "LOCATION" && event("DestinationLocation") == "CP1 Unicorn2" &&
+            event("DependentCharacter") == "Cornelius" && event("DependentLocation") == "CP1 Unicorn Trigger" &&
+            event("Rating") == "100" && (!actions || *actions == "0"),
+            "Unsupported Greenhenge event 8 binding");
+
+    const std::string evtPath = "Realms/Celtic/Plains/CPsec01.evt";
+    const auto evt = checkedAsset(assets::loadEvt(*checkedAsset(store.open(evtPath), evtPath)), evtPath);
+    const auto world = [&](const std::array<std::int32_t, 3>& point) {
+        const auto [x, y, z] = point;
+        require(x >= 0 && x < 40 && y >= 0 && y < 40 && z >= 0 && z < greenhengeDimensions.z,
+                "Greenhenge EVT point outside CPsec01");
+        return model::Cell{sections.front().x + y, sections.front().y + 39 - x, z};
+    };
+    GreenhengeCropPlacement crop{
+        world(uniqueMarker(evt, "CP1 Unicorn Start").first),
+        world(uniqueMarker(evt, event("DestinationLocation")).first),
+        world(uniqueMarker(evt, "CP1 Mana Sprite").first),
+    };
+    checkCropPlacement(crop);
+
+    const auto& trigger = uniqueMarker(evt, event("DependentLocation"));
+    const auto first = world(trigger.first), second = world(trigger.second);
+    GreenhengePlannerInput input;
+    input.goal = crop.destination;
+    input.triggerLow = {std::min(first.x, second.x), std::min(first.y, second.y), std::min(first.z, second.z)};
+    input.triggerHigh = {std::max(first.x, second.x), std::max(first.y, second.y), std::max(first.z, second.z)};
+    require(input.triggerLow == model::Cell{26, 28, 5} && input.triggerHigh == model::Cell{31, 35, 7},
+            "Unexpected Greenhenge trigger area");
+
+    const std::string creaturePath = "CFG/Encrypted/creature.cfg";
+    const auto cfg = checkedAsset(assets::loadConfig(*checkedAsset(store.open(creaturePath), creaturePath), true), creaturePath);
+    const auto unicorn = reconstruction::normalizeCreatureMovementConfig(assets::creatureMovementConfig(cfg, 7));
+    input.query = {{unicorn.height, unicorn.width, 0, unicorn.swimming, 0, 7, 0}, false};
+    input.score = 1;
+    input.speed = 742; // The installed ANI profile is checked against this maximum during crop assembly.
+    initializeStartup(input, installation, {}, 1345, sections, observeTerrain, true, crop);
+    return input;
+}
 
 GreenhengePlannerInput readGreenhengePlanner(const std::filesystem::path& installation,
                                             const std::filesystem::path& terrain,
@@ -67,9 +171,8 @@ GreenhengePlannerInput readGreenhengePlanner(const std::filesystem::path& instal
             crop.emplace();
             crop->destination = input.goal;
             in >> crop->regus >> crop->cornelius;
-            require(bool(in) && crop->regus == model::Cell{13, 29, 7} &&
-                    input.goal == model::Cell{23, 29, 6} && crop->cornelius == model::Cell{27, 33, 6},
-                    "Invalid Greenhenge crop placements");
+            require(bool(in), "Invalid Greenhenge crop placements");
+            checkCropPlacement(*crop);
         }
         std::array<GreenhengeSectionPlacement, 7> sections{};
         for (auto& section : sections)
@@ -81,14 +184,8 @@ GreenhengePlannerInput readGreenhengePlanner(const std::filesystem::path& instal
             startupPath += ".startup";
             retained = readFrozenNavigationBytes(startupPath.string());
         }
-        auto graph = buildGreenhengeStartupGraph(installation, retained, unsigned(count), sections, observeTerrain,
-                                                 installedLookup ? std::optional{movement} : std::nullopt, crop);
-        input.regions = std::move(graph.regions);
-        input.lookup = std::move(graph.lookup);
-        input.movementCrop = std::move(graph.movementCrop);
-        input.assembledAtStartup = true;
-        input.installedStartupTerrain = installedTerrain;
-        input.installedEndpointLookup = installedLookup;
+        initializeStartup(input, installation, retained, unsigned(count), sections, observeTerrain,
+                          installedLookup, crop);
     } else {
         input.regions.resize(unsigned(count));
         for (auto& region : input.regions) {

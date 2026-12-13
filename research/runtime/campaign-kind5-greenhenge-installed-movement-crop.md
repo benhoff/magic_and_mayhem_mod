@@ -37,11 +37,13 @@ The version-six and version-seven viewers produce byte-identical
 checkpoints. The retained headless checkpoint also loads.
 
 This remains the bounded event-8 Greenhenge viewer. The four-cell player
-lane and fixed obstacle are the admitted gameplay scope.
+lane and fixed obstacle are the admitted gameplay scope. The
+[assets-only launch](campaign-kind5-greenhenge-installed-launch.md) also
+loads the event and markers directly when the viewer opens.
 
 ## Reproduce
 
-Prepare the installed viewer with the stock No-CD installation available
+Prepare the version-seven viewer control with the stock No-CD installation available
 under `working/game-nocd`.
 
 ```sh

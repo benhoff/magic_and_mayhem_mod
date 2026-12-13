@@ -121,14 +121,17 @@ struct GreenhengeSceneInput {
     bool installedCrop;
 };
 
-GreenhengeSceneInput readSceneInput(const std::filesystem::path& install, const std::filesystem::path& terrainFile) {
+GreenhengeSceneInput readSceneInput(const std::filesystem::path& install,
+                                   const std::optional<std::filesystem::path>& terrainFile) {
     QString terrainHash;
-    auto planner = sandbox::readGreenhengePlanner(install, terrainFile, [&](const auto& projection) {
+    const auto observeTerrain = [&](const auto& projection) {
         const QByteArrayView bytes(reinterpret_cast<const char*>(projection.data()), qsizetype(projection.size()));
         terrainHash = QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex());
-    });
+    };
+    auto planner = terrainFile ? sandbox::readGreenhengePlanner(install, *terrainFile, observeTerrain)
+                               : sandbox::readInstalledGreenhengePlanner(install, observeTerrain);
     const bool installed = !planner.movementCrop.empty();
-    auto crop = installed ? std::move(planner.movementCrop) : sandbox::readFrozenNavigationBytes(terrainFile.string());
+    auto crop = installed ? std::move(planner.movementCrop) : sandbox::readFrozenNavigationBytes(terrainFile.value().string());
     return {std::move(terrainHash), std::move(planner), std::move(crop), installed};
 }
 
@@ -196,7 +199,7 @@ class GreenhengeScene {
     }
 
 public:
-    GreenhengeScene(const std::filesystem::path& install, const std::filesystem::path& frozen)
+    GreenhengeScene(const std::filesystem::path& install, const std::optional<std::filesystem::path>& frozen)
         : GreenhengeScene(install, readSceneInput(install, frozen)) {}
     bool installedCrop() const { return installedCrop_; }
     const QString& startupTerrainHash() const { return startupTerrainHash_; }
@@ -325,12 +328,13 @@ class Viewer final : public QWidget {
     }
 
 public:
-    Viewer(const std::filesystem::path& install, const std::filesystem::path& frozen)
+    Viewer(const std::filesystem::path& install, const std::optional<std::filesystem::path>& frozen)
         : scene_(install, frozen) {
         setWindowTitle("Native Greenhenge · Regus");
         setProperty("openGLRenderer", QString::fromStdString(scene_.driver().renderer));
         setProperty("campaignStartupGraph", graphObservation(scene_.location()));
         setProperty("campaignInstalledStartupTerrain", scene_.location().installedStartupTerrain());
+        setProperty("campaignInstalledEventBinding", !frozen.has_value());
         setProperty("campaignInstalledMovementCrop", scene_.installedCrop());
         setProperty("campaignInstalledEndpointLookup", scene_.location().installedEndpointLookup());
         setProperty("campaignStartupTerrainSha256", scene_.startupTerrainHash());
@@ -377,7 +381,7 @@ public:
 } // namespace
 
 std::unique_ptr<QWidget> openGreenhengeViewer(const std::filesystem::path& install,
-                                            const std::filesystem::path& terrain) {
+                                            const std::optional<std::filesystem::path>& terrain) {
     return std::make_unique<Viewer>(install, terrain);
 }
 } // namespace mnm::scene

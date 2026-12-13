@@ -41668,3 +41668,20 @@ The fresh Load matches 42 displayed frames and the retained headless
 checkpoint loads. The preview keeps its recorded section placements,
 fixed blocker column and four-cell Cornelius lane.
 [Scope and comparison](campaign-kind5-greenhenge-installed-movement-crop.md)
+
+## Greenhenge launch from installed assets, 2026-12-12
+
+`AI.greenhenge-installed-launch` records the bounded event-8 viewer started
+with only the asset root. The startup loader reads the installed
+CelticScript2 CFG and CPsec01 EVT. The native binding and full movement
+crop match the version-seven preparation. An unsupported event and
+missing or ambiguous EVT names refuse before the viewer starts.
+
+The installed launcher opened on the private accelerated display from an
+empty working directory. The startup terrain and graph, endpoint probes,
+regional path, displayed continuation and tick-33 checkpoint bytes match
+version seven. Regus takes 62 → 89 → 115 at cost 172, receives one Move at
+tick 2, and arrives once at tick 74. The existing headless checkpoint
+opens and fresh-window Load matches 42 frames. The scope is the recorded
+seven placements and the bounded Greenhenge event.
+[Scope and comparison](campaign-kind5-greenhenge-installed-launch.md)

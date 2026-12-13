@@ -219186,6 +219186,112 @@
       ]
     },
     {
+      "id": "AI.greenhenge-installed-launch",
+      "title": "Greenhenge preview opens directly from installed campaign assets",
+      "subsystem": "creature-ai",
+      "kind": "native_policy",
+      "confidence": "high_within_scope",
+      "original": [],
+      "scope": "The bounded Greenhenge event-8 launch reads the stock CelticScript2 CFG and CPsec01 EVT into the native preview, binds the Regus command and Cornelius trigger with the recorded seven section placements, and assembles the graph, lookup, movement crop and scene from the installed assets without a prepared input argument.",
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "preview",
+        "replacement": "none"
+      },
+      "documents": [
+        "research/runtime/campaign-kind5-greenhenge-installed-launch.md",
+        "research/runtime/campaign-kind5-greenhenge-installed-movement-crop.md",
+        "research/runtime/campaign-kind5-greenhenge-installed-endpoint-lookup.md",
+        "apps/scene-session/README.md"
+      ],
+      "implementation": [
+        "apps/scene-session/CMakeLists.txt",
+        "apps/scene-session/encounter_viewer.cpp",
+        "apps/scene-session/greenhenge_viewer.cpp",
+        "apps/scene-session/greenhenge_viewer.hpp",
+        "apps/world-sandbox/greenhenge_planner.cpp",
+        "apps/world-sandbox/greenhenge_planner.hpp"
+      ],
+      "tests": [
+        "tests/greenhenge-viewer-test.cpp",
+        "tools/test-greenhenge-viewer.py"
+      ],
+      "validation_dependencies": [
+        "apps/command-session/CMakeLists.txt",
+        "apps/command-session/native_geometry.cpp",
+        "apps/command-session/native_regional_graph.cpp",
+        "apps/scene-session/session.cpp",
+        "apps/scene-session/source_snapshot.cpp",
+        "apps/world-sandbox/campaign_location_save.cpp",
+        "apps/world-sandbox/frozen_navigation.cpp",
+        "apps/world-sandbox/frozen_navigation.hpp",
+        "apps/world-sandbox/frozen_regional_routing.cpp",
+        "apps/world-sandbox/frozen_regional_routing.hpp",
+        "apps/world-sandbox/greenhenge_binding.hpp",
+        "apps/world-sandbox/greenhenge_session.cpp",
+        "apps/world-sandbox/greenhenge_session.hpp",
+        "apps/world-sandbox/greenhenge_startup.cpp",
+        "apps/world-sandbox/greenhenge_startup.hpp",
+        "assets/CMakeLists.txt",
+        "assets/animation.cpp",
+        "assets/animation.hpp",
+        "assets/asset_file.cpp",
+        "assets/config_loader.cpp",
+        "assets/creature_movement.cpp",
+        "assets/evt.cpp",
+        "assets/evt.hpp",
+        "assets/map.cpp",
+        "assets/mps.cpp",
+        "assets/nod.cpp",
+        "assets/packed_container.cpp",
+        "assets/persistence.hpp",
+        "assets/terrain_catalog.cpp",
+        "assets/terrain_catalog.hpp",
+        "game/navigation/tile-movement/CMakeLists.txt",
+        "game/persistence/campaign.cpp",
+        "game/persistence/store_posix.cpp",
+        "game/simulation/movement.cpp",
+        "reconstruction/creature-ai/owner_campaign_general_queue.cpp",
+        "reconstruction/creature-ai/owner_campaign_interaction.cpp",
+        "reconstruction/creature-ai/regional_graph.cpp",
+        "reconstruction/creature-ai/regional_maintenance.cpp",
+        "reconstruction/creature-ai/regional_navigation.cpp",
+        "reconstruction/creature-ai/regional_seed_graph.cpp",
+        "reconstruction/creature-ai/regional_seed_graph.hpp",
+        "reconstruction/creature-ai/regional_startup_graph.cpp",
+        "reconstruction/creature-ai/regional_startup_graph.hpp",
+        "reconstruction/motion/creature_profile.cpp",
+        "reconstruction/pathfinding/route_line.cpp",
+        "reconstruction/pathfinding/route_world.cpp",
+        "reconstruction/rendering/CMakeLists.txt",
+        "reconstruction/rendering/terrain_entity_updates.cpp",
+        "reconstruction/rendering/terrain_entity_updates.hpp",
+        "reconstruction/rendering/terrain_map.cpp",
+        "reconstruction/rendering/terrain_map.hpp",
+        "reconstruction/rendering/terrain_power_points.cpp",
+        "reconstruction/rendering/terrain_power_points.hpp",
+        "reconstruction/rendering/terrain_sections.cpp",
+        "reconstruction/rendering/terrain_sections.hpp",
+        "renderer/scenes/scene_renderer.cpp",
+        "tools/campaign_kind5_trace.py",
+        "tools/campaign_kind5_world.py",
+        "tools/compare-greenhenge-nod-seed.py",
+        "tools/compare-greenhenge-startup.py",
+        "tools/decode-cfg.py",
+        "tools/prepare-greenhenge-viewer.py"
+      ],
+      "evidence": [
+        "SCENE.greenhenge-installed-launch-20261212"
+      ],
+      "remaining_gaps": [
+        "The recorded section placements and fixed event constants still bind the admitted world.",
+        "The Regus preview keeps the bounded crop and four-cell Cornelius lane.",
+        "General campaign layout selection, original lookup cache and dynamic actor occupancy remain open."
+      ]
+    },
+    {
       "confidence": "high_within_scope",
       "documents": [
         "apps/scene-session/README.md",
@@ -219295,14 +219401,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-3eb5f5a9bc053e99cb87e6ee5eef39954512a7abac992698bb54ead9619aca53.json",
-    "sha256": "3eb5f5a9bc053e99cb87e6ee5eef39954512a7abac992698bb54ead9619aca53"
+    "path": "research/runtime/coverage/evidence-dependencies-4a3d5d5cac087eed294c3610c04e6823dbdc832794224596939f73630f4e73c3.json",
+    "sha256": "4a3d5d5cac087eed294c3610c04e6823dbdc832794224596939f73630f4e73c3"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-0bfe2daefc3fb5a670ce87271edc66df58959a881c8e1b3c38230dc28f7d251c.json",
-    "sha256": "0bfe2daefc3fb5a670ce87271edc66df58959a881c8e1b3c38230dc28f7d251c"
+    "path": "research/runtime/coverage/source-index-82e009c062e80fe7b99302bfbf428ddef3973b1be1d3fbb698a2127bae131d53.json",
+    "sha256": "82e009c062e80fe7b99302bfbf428ddef3973b1be1d3fbb698a2127bae131d53"
   },
   "dispatch_tables": [
     {
@@ -522740,6 +522846,170 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "SCENE.greenhenge-installed-launch-20261212",
+      "kind": "native_integration",
+      "scope": "Launch Greenhenge with only the installed asset root, compare native event fields and crop to a version-seven control, reject unsupported and malformed bindings, and compare accelerated Regus graph, endpoint selection, replay and checkpoint bytes. Exercise fresh-window and retained headless checkpoint loads.",
+      "record": "research/runtime/greenhenge-installed-launch-accepted-20261212.json",
+      "sha256": "86f5b35b791516ae90ed005ac45117ade50829fc3e77d5a5af4c2bd429919107",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/normal_viewer_assets_only_opened",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/installed_startup_terrain",
+          "equals": true
+        },
+        {
+          "pointer": "/installed_endpoint_lookup",
+          "equals": true
+        },
+        {
+          "pointer": "/installed_movement_crop",
+          "equals": true
+        },
+        {
+          "pointer": "/installed_event_binding",
+          "equals": true
+        },
+        {
+          "pointer": "/planner_input_sha256",
+          "equals": null
+        },
+        {
+          "pointer": "/assets_only_comparison/binding_matches",
+          "equals": true
+        },
+        {
+          "pointer": "/assets_only_comparison/crop_bytes_match",
+          "equals": true
+        },
+        {
+          "pointer": "/assets_only_comparison/viewer_replay_matches",
+          "equals": true
+        },
+        {
+          "pointer": "/assets_only_comparison/checkpoint_bytes_match",
+          "equals": true
+        },
+        {
+          "pointer": "/assets_only_comparison/refusals",
+          "equals": {
+            "unsupported_event": true,
+            "missing_marker": true,
+            "ambiguous_marker": true
+          }
+        },
+        {
+          "pointer": "/terrain_sha256",
+          "equals": "994a213de3305abd86220b1f7ddcf8470d7c1672c303622761c6b30b70c309d7"
+        },
+        {
+          "pointer": "/startup_navigation_terrain",
+          "equals": {
+            "sha256": "86ed8807773e49749e6db3418172be632f647e0a907b23510a9579b94234310c",
+            "bytes": 1191040,
+            "cells": 147200,
+            "validity_records": 1680,
+            "original_capture_sha256": "1ba43a8c03109a593e7ed895cbadc1efa5f011df4461b110bd113252f38a9351"
+          }
+        },
+        {
+          "pointer": "/startup_graph",
+          "equals": {
+            "active_bytes": 177840,
+            "assembled_at_startup": true,
+            "connections": 3542,
+            "regions": 342,
+            "sha256": "b705daa090d3445b27850cedb1de78a8d264d37446263ae6ff611ea9a6870a97"
+          }
+        },
+        {
+          "pointer": "/captured_control_matches",
+          "equals": true
+        },
+        {
+          "pointer": "/xtest_pointer",
+          "equals": {
+            "requested": [
+              137,
+              181
+            ],
+            "observed": [
+              137,
+              181
+            ]
+          }
+        },
+        {
+          "pointer": "/arrival_tick",
+          "equals": 74
+        },
+        {
+          "pointer": "/arrival_cell",
+          "equals": [
+            23,
+            29,
+            6
+          ]
+        },
+        {
+          "pointer": "/save_tick",
+          "equals": 33
+        },
+        {
+          "pointer": "/reissued_moves",
+          "equals": 0
+        },
+        {
+          "pointer": "/completion_count",
+          "equals": 1
+        },
+        {
+          "pointer": "/identical_frames",
+          "equals": 42
+        },
+        {
+          "pointer": "/trigger/regional_path",
+          "equals": [
+            62,
+            89,
+            115
+          ]
+        },
+        {
+          "pointer": "/trigger/region_cost",
+          "equals": 172
+        },
+        {
+          "pointer": "/trigger/activation_tick",
+          "equals": 2
+        },
+        {
+          "pointer": "/trigger/moves",
+          "equals": 1
+        },
+        {
+          "pointer": "/delayed/arrival_tick",
+          "equals": 79
+        },
+        {
+          "pointer": "/invalid_save_rejected",
+          "equals": true
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -558118,6 +558388,21 @@
       ],
       "evidence": [
         "SCENE.greenhenge-installed-movement-crop-20261212"
+      ]
+    },
+    {
+      "id": "SCENE.greenhenge-installed-launch-regus",
+      "scope": "Launch Greenhenge with only the installed asset root, compare native event fields and crop to a version-seven control, reject unsupported and malformed bindings, and compare accelerated Regus graph, endpoint selection, replay and checkpoint bytes. Exercise fresh-window and retained headless checkpoint loads.",
+      "level": "preview",
+      "behaviors": [
+        "AI.greenhenge-installed-launch"
+      ],
+      "tests": [
+        "tests/greenhenge-viewer-test.cpp",
+        "tools/test-greenhenge-viewer.py"
+      ],
+      "evidence": [
+        "SCENE.greenhenge-installed-launch-20261212"
       ]
     }
   ],

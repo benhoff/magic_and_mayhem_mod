@@ -38,6 +38,8 @@ struct GreenhengeRegionalPlan {
     std::vector<GreenhengeLookupProbe> probes;
     std::vector<GreenhengeRegionEndpoint> endpoints;
 };
+GreenhengePlannerInput readInstalledGreenhengePlanner(
+    const std::filesystem::path& installation, const GreenhengeTerrainObserver& observeTerrain = {});
 GreenhengePlannerInput readGreenhengePlanner(const std::filesystem::path& installation,
                                             const std::filesystem::path& terrain,
                                             const GreenhengeTerrainObserver& observeTerrain = {});

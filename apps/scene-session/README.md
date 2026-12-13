@@ -1148,17 +1148,16 @@ Cornelius enters the named area. Two east steps from the opening position
 reach the area at tick 2, and the kind 5 planner issues Regus's Move once.
 **Move west** lets Cornelius leave the area on the same walkable strip.
 
-With `--native-startup`, preparation reads the installed assets and writes
-only the `.planner` file. Pass the same input stem to the viewer, which
-assembles the navigation terrain, regional graph and bounded movement and
-rendering crop when the window opens. Older preparations and existing
-`.mnw` checkpoints still load.
+Open the bounded Greenhenge preview directly from the installed assets.
+The viewer reads event 8 and its named markers, uses the recorded section
+placements, and assembles the regional graph and movement and rendering crop
+on launch. Existing `.mnw` checkpoints and launches with a prepared terrain
+input still work.
 
 ```sh
-python3 -B tools/prepare-greenhenge-viewer.py --native-startup working/greenhenge/terrain.frozen
 cmake -S apps/scene-session -B working/greenhenge/build -DBUILD_TESTING=OFF
 cmake --build working/greenhenge/build --target native-encounter-viewer
-working/greenhenge/build/native-encounter-viewer --greenhenge working/game-nocd working/greenhenge/terrain.frozen
+working/greenhenge/build/native-encounter-viewer --greenhenge working/game-nocd
 ```
 
 Use **Step** or **Play** to advance time while Cornelius stays in place.

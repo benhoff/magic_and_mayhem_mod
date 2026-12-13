@@ -16,6 +16,7 @@
 #include <fstream>
 #include <iostream>
 #include <stdexcept>
+#include <tuple>
 
 namespace {
 void require(bool ok, const char* error) {
@@ -69,9 +70,32 @@ QJsonObject observe(QWidget& viewer, int tick, const QString& prefix = {}) {
             "The viewer displayed a different tick");
     return current;
 }
-QJsonArray boundedRouteControls(const char* installation, const char* terrain) {
+using TerrainInput = std::optional<std::filesystem::path>;
+
+mnm::sandbox::GreenhengePlannerInput plannerInput(const char* installation, const TerrainInput& terrain) {
+    return terrain ? mnm::sandbox::readGreenhengePlanner(installation, *terrain)
+                   : mnm::sandbox::readInstalledGreenhengePlanner(installation);
+}
+
+void compareInstalledBinding(const char* installation, const TerrainInput& control) {
+    require(control.has_value(), "The binding comparison requires the version-seven control");
+    const auto installed = plannerInput(installation, std::nullopt);
+    const auto prior = plannerInput(installation, control);
+    const auto event = [](const auto& p) {
+        const auto& q = p.query;
+        const auto& m = q.movement;
+        return std::make_tuple(p.goal, p.triggerLow, p.triggerHigh, p.score, p.speed,
+            m.type_0c, m.type_08, m.object_104, m.type_44, m.unknown_10, m.type_index, m.special_state,
+            q.creature, q.dangerPenalty, q.trafficPenalty);
+    };
+    require(event(installed) == event(prior), "Installed CFG and EVT binding differs from version seven");
+    require(!installed.movementCrop.empty() && installed.movementCrop == prior.movementCrop,
+            "Assets-only launch changed the prepared movement crop bytes");
+}
+
+QJsonArray boundedRouteControls(const char* installation, const TerrainInput& terrain) {
     using mnm::reconstruction::combat::Cell;
-    const auto lookup = mnm::sandbox::readGreenhengePlanner(installation, terrain).lookup;
+    const auto lookup = plannerInput(installation, terrain).lookup;
     const auto point = [](Cell p) { return QJsonArray{p.x, p.y, p.z}; };
     const auto probe = [&](Cell from, Cell to) {
         return QJsonObject{{"from", point(from)}, {"to", point(to)},
@@ -83,8 +107,16 @@ QJsonArray boundedRouteControls(const char* installation, const char* terrain) {
 } // namespace
 
 int main(int argc, char** argv) try {
-    if (argc == 5 && std::string_view(argv[1]) == "crop") {
-        const auto planner = mnm::sandbox::readGreenhengePlanner(argv[2], argv[3]);
+    require(argc == 5 || argc == 6, "Usage: greenhenge-viewer-test MODE INSTALL TERRAIN|--installed SAVE [INVALID_SAVE]");
+    const auto terrain = std::string_view(argv[3]) == "--installed"
+        ? TerrainInput{} : TerrainInput{std::filesystem::path(argv[3])};
+    const auto action = std::string_view(argv[1]);
+    if (argc == 5 && action == "binding") {
+        compareInstalledBinding(argv[2], terrain);
+        return 0;
+    }
+    if (argc == 5 && action == "crop") {
+        const auto planner = plannerInput(argv[2], terrain);
         require(!planner.movementCrop.empty(), "The planner did not assemble a movement crop");
         std::ofstream output(argv[4], std::ios::binary);
         output.write(reinterpret_cast<const char*>(planner.movementCrop.data()), planner.movementCrop.size());
@@ -94,9 +126,8 @@ int main(int argc, char** argv) try {
     }
 
     QApplication application(argc, argv);
-    require(argc == 5 || argc == 6, "Usage: greenhenge-viewer-test MODE INSTALL TERRAIN SAVE [INVALID_SAVE]");
     const QString mode = argv[1];
-    auto viewer = mnm::scene::openGreenhengeViewer(argv[2], argv[3]);
+    auto viewer = mnm::scene::openGreenhengeViewer(argv[2], terrain);
     viewer->show();
     require(QTest::qWaitForWindowExposed(viewer.get()), "Viewer window was not exposed");
     auto& step = button(*viewer, "Step");
@@ -200,13 +231,14 @@ int main(int argc, char** argv) try {
     require(regionPath() == selectedPath, "The regional path changed after installation");
     require(issued == (loading ? 0u : 1u), "Unexpected Move count after continuation");
     viewer->close();
-    const auto boundedRoutes = mode == "control" ? boundedRouteControls(argv[2], argv[3]) : QJsonArray{};
+    const auto boundedRoutes = mode == "control" ? boundedRouteControls(argv[2], terrain) : QJsonArray{};
     const QJsonObject report{{"mode", mode}, {"initial", initial}, {"frames", frames},
         {"installation", installation}, {"pre_save_frames", preSaveFrames}, {"outside", outsideFrames},
         {"moves_issued", int(issued)}, {"activation_tick", trigger}, {"regional_cost", searchCost},
         {"regional_path", selectedPath}, {"invalid_save_rejected", rejected},
         {"startup_graph", QJsonValue::fromVariant(viewer->property("campaignStartupGraph"))},
         {"installed_startup_terrain", viewer->property("campaignInstalledStartupTerrain").toBool()},
+        {"installed_event_binding", viewer->property("campaignInstalledEventBinding").toBool()},
         {"installed_movement_crop", viewer->property("campaignInstalledMovementCrop").toBool()},
         {"installed_endpoint_lookup", viewer->property("campaignInstalledEndpointLookup").toBool()},
         {"endpoint_lookup", QJsonValue::fromVariant(viewer->property("campaignEndpointLookupTrace"))},
