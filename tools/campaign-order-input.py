@@ -70,8 +70,23 @@ def main():
         result['actions'].append(dict(motion=list(point),latest_original_callback=original[-1] if original else None,
                                       latest_world=observation[-1] if observation else None))
     try:
-        require(mode in ('orders','paused-orders','paused-cast'),'Unknown bounded checkpoint probe')
+        require(mode in ('ground','orders','paused-orders','paused-cast'),'Unknown bounded checkpoint probe')
         display=require(x.XOpenDisplay(os.environ['DISPLAY'].encode()),'Display unavailable')
+        if mode=='ground':
+            width,height=a.frame_size
+            def admitted_ground(point,before):
+                row=fresh_hover(inputs((a.experiment/'input-admission.bin').read_bytes())['rows'],point,before)
+                if row and row['flags']&32 and all(0<=v<limit for v,limit in zip(row['ground'],row['ground_bounds'])):
+                    return row
+                return None
+            result['ground_picks']=[]
+            for point in ((width//2+35,height//2+70),(width//2,height//2+70)):
+                before=inputs((a.experiment/'input-admission.bin').read_bytes())['rows'][-1]['sequence']
+                motion(point)
+                result['ground_picks'].append(require(wait(lambda:admitted_ground(point,before)),
+                    'No original ground pick after the pointer callback and a later World return'))
+            result['success']=True
+            return 0
         require(wait(lambda:orders() and actors()),'Original observers unavailable')
         initial=actors();support=[v for v in initial.values() if v['active'] and v['health']>0 and v['owner']==0 and v['type']==14]
         require(len(support)==1,'Probe requires sole living owned Zombie')

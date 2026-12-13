@@ -41753,3 +41753,184 @@ exchanges handled exhausted evaluators. The measurements separate time to
 pacer, time inside it and scheduler time. PE32 still verifies every decision
 and owns callbacks, RNG, installation and execution. The worker stays opt-in.
 Installer delivery, unchecked ranking and original equivalence remain open.
+
+
+
+
+
+### Opt-in Forest viewport presentation (2026-12-12)
+
+`MNM_LIVE_SCENE_FOREST_PRESENT=1` selects the full version-15 World snapshot
+for the 800×600 Celtic Forest pilot. SceneSession builds the viewport,
+preserves surrounding pixels where present, and checks the composed RGB565
+frame against the compatibility frame for the same World. A missing,
+unsupported or mismatching candidate uses compatibility for that World.
+PE32 owns game-side picking and the original raster work supplies the
+reference. The comparison costs two readbacks per eligible World.
+
+The Apple M1 checkpoint run selected 11 native imports and 199
+compatibility imports. Native presentation resumed 2
+times. The save and subsequent load used the original storage path.
+The import records match Qt swaps for 11 sampled native
+Worlds. The focused test covers the partial viewport’s surrounding pixels.
+Both physical pointer probes produced an original callback and a fresh World
+ground pick after save/load. The original World retired normally on quit.
+The restored scene used compatibility frames for later unsupported actor visuals.
+
+[Presentation result](forest-native-presentation-20261212.json) ·
+[Checks and source samples](forest-native-presentation-20261212-inputs.bin)
+
+### Forest restored World draw planning (2026-12-12)
+
+The retained map generation 2, World 210 identifies owner-0 creature type 27
+as Hermes. Its installed sprite matches the 55-frame catalog and the
+displayed frame 44. The new binding clears the missing profile refusal.
+The same packet then exposes an unsupported particle raster.
+
+The saved checkpoint resumed at tick 81 in a fresh original session. The
+first four complete candidates differed at 179, 197, 196 and 202 pixels.
+At tick 82 the observed type-4 projectile emitted kind 31 during its cell
+visit. The scoped profile and planner changes reproduce that placement.
+Retained ticks 82, 84 and 85 now match all 1,563 queue rows per World before
+sorting and at the consumer, with matching ground picks.
+
+The live rerun recorded 4 native and
+77 compatibility imports. These World
+generations had pixel-exact native frames and an observed Qt swap: 2, 3, 4, 5.
+Later combat includes particle draws outside the current source contract.
+The original raster and picking remain active.
+
+The in-session control hit the renderer surface limit after Load. The
+candidate now has its own surface budget in a shared OpenGL context.
+The later combat reload reached the pixel check and differed by 1,082
+pixels in each of its first two comparable Worlds. An earlier Save and
+Load used compatibility for its first three comparable Worlds, then
+produced pixel-exact native Qt swaps for Worlds 51, 52, 53, 54, 55, 56, 57, 58, 59.
+Both runs retired the original World normally.
+
+[Result](forest-post-load-presentation-20261212.json) ·
+[Checks and bounded inputs](forest-post-load-presentation-20261212-inputs.bin)
+
+### Forest combat particle rasters from the World snapshot (2026-12-12)
+
+The earlier Forest reload first refused particles in Worlds 60 and 61 at
+ticks 87 and 88. The verified World 61 compatibility request held 15
+one-pixel colour copies and five 2×2 copies. The 2×2 planes contained
+varying RGB565 words. An in-session replay with colour copy alone exposed
+37 additive rectangles alongside 12 colour copies at tick 87.
+
+Version 17 carries the current pre-traversal colour data for the
+`0x5c7494` and `0x5c74b0` classes through `0x54ab60`. In the 800×600
+pilot, the additive wrappers also supply low-16-bit RGB increments.
+SceneSession appends both types of kind-8 rows and derives their clip,
+anchors and ordered rendering from the World. A replay matched
+567 ordered raster descriptors across 12 retained
+Worlds against independently captured compatibility commands.
+
+Loading the retained later save directly produced native Qt swaps
+during mixed-particle combat for Worlds 3, 8, 9, 10, 11, 12, 13, 14 at ticks 73, 78, 79, 80, 81, 82, 83, 84. Each swap
+matched the full 480,000-pixel RGB565 reference. The direct-load Qt evidence precedes a failed menu handoff during Quit.
+The colour-only run on the exact earlier save presented tick 87 and
+matched the next two imported Worlds. The final implementation replayed
+the retained colour commands. Its fresh exact-save run lost the original
+command producer before reaching that burst. The in-session menu fixture
+also stalled before Save with the final implementation.
+Other particle modes and larger planes still use the compatibility path when
+present. PE32 retains original picking and raster ownership.
+
+[Result](forest-combat-particle-rasters-20261212.json) ·
+[Bounded inputs](forest-combat-particle-rasters-20261212-inputs.bin)
+
+
+### Forest creature palette restoration after load (2026-12-12)
+
+The retained Forest tick-74 through tick-77 compatibility queues reproduce
+the live differences of 1,031, 1,028, 995 and 1,012 RGB565 pixels from a
+common starting canvas. The differing region lies inside the slot-zero wizard.
+The original `0x500512` draw uses the blue-tinted palette in all four frames.
+The later exact tick-78 control uses the normal palette for that same upper
+pass. Both halves use the same frame and retain their original complementary
+clips. The lower pass is outside the occupied part of the sprite here.
+
+Version 18 carries the creature's palette selector read from `+0xcfb` before
+traversal. The No-CD append reads it at `0x4fa5cd`, stores it at `0x4ffd99`
+and the primary dispatcher reads that queue field at `0x5004a4`.
+SceneSession selects the corresponding installed creature palette in the
+existing sorted body row. Unknown selector values remain outside the pilot.
+
+A palette-only ablation using extended arithmetic leaves 51, 53, 38 and 38
+pixels. The checked original cache identifies binary64 precision and the blue
+lighting profile. The binary64 mode-1 replay matches 119,040 entries from
+31 original palettes. With that arithmetic and the reconstructed
+selector, retained Worlds 4–11 each match all 480,000 RGB565 pixels. These
+eight historical packets lack the version-18 bit. The replay supplies it as
+a scoped ablation for the four wizard mismatches.
+
+The original combat save loaded directly and quit normally. All 26 Worlds
+from ticks 73–98 reached Qt with exact pixels. The live version-18 snapshots
+carry the wizard's blue flag at ticks 74–77 and clear it at tick 78. The first
+subsequent fallback at tick 99 has two unsupported 2×2 particles in the
+pre-traversal pool. The storage guard and staging quota interrupted two earlier
+direct-load attempts before producing a World.
+
+The first in-session attempt stopped on an original producer interruption
+before Save. It also recorded 419 and 388 differing pixels at ticks 67 and
+68, when the snapshots carried no blue actor flag. In-session Save and Load remain open. Both bounded attempts are recorded in the report.
+A body intersecting the roof cut still needs native lower-pass rendering.
+
+[Result](forest-loaded-creature-palette-20261212.json) · [Focused inputs](forest-loaded-creature-palette-20261212-inputs.bin)
+
+### Forest particle blends and World target dimensions (2026-12-12)
+
+The old version 18 capture marked two 2×2 particles unsupported at tick
+99. In a new run from the same checkpoint, five 2×2 particles at tick 99
+used colour mode 1. The slot populations differ between runs. Comparisons
+pair each new snapshot with its own original queue.
+
+Version 19 publishes the colour mode and current RGB565 plane from the
+two classes using `0x54ab60`. SceneSession applies the existing quarter
+destination, half or quarter source blend in sorted order. The pre-traversal
+pool supplies the pixels. The native draw list has no dependency on the
+original command stream. Synthetic tests cover all three modes, historical
+tag rejection and malformed planes.
+
+The first live tick 99 with blended particles reached Qt with exact pixels.
+At tick 100 the prior surface was 204×140. The World queue opened on
+800×600. Changing only those dimensions in the retained packet restored
+that frame. Replaying ticks 98–101 with that single correction matched all
+768 ordered rectangles and all 480,000 RGB565 pixels in each frame.
+The final publisher binds the destination dimensions at the matching queue
+entry before host acquisition. Seven focused checks cover successful
+binding, invalid targets, identity failures and the earlier witness path.
+
+The first attempt timed out during startup. One lost its producer after
+17 Worlds. The run with the stale surface stalled in the Hermes dialogue
+at tick 101, where repeated Worlds included pixel differences. Three
+subsequent runs reported producer interruption before tick 99.
+
+The final run captured 800×600 at tick 100. Independently replaying the
+unmodified snapshots from ticks 98–101 matched another 768 rectangles
+and all 480,000 pixels in each frame. At tick 99 this run has seven
+mode-1 rectangles. Half and quarter source have synthetic coverage only.
+
+All 29 imported Worlds at ticks 71–99 passed the live pixel comparison.
+Qt swaps were recorded for ticks 71–98. The command producer reported
+`INTERRUPTED` before normal Quit. No final Qt swap is claimed for tick 99.
+The run did not advance past the Hermes dialogue at tick 101. Ticks
+102–105 and later, the separate in-session Save and Load path, and larger
+colour planes remain open. PE32 still owns picking and simulation.
+
+[Result](forest-particle-blends-20261212.json) · [Focused inputs](forest-particle-blends-20261212-inputs.bin)
+
+### Forest presentation integration (2026-12-12)
+
+The combined Qt shell built with the current encounter and Greenhenge
+changes. [Apple M1 replay](forest-blends-combined-replay-20261212.json)
+of the retained v19 Forest snapshots matched all 768 ordered particle
+rectangles and every RGB565 pixel across ticks 98–101. The snapshot,
+palette, rectangle and destination-binding checks passed. This replay
+adds no live Qt swaps or original game execution. The producer interruption
+and continuity beyond the Hermes dialogue remain open.
+
+The [repeat on the planner profiling merge](forest-blends-current-replay-20261212.json)
+matched the same four captures and passed the four planner profiling controls.

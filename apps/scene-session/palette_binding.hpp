@@ -40,7 +40,8 @@ public:
  void retire(const assets::ResourceId&);
  void clear();
  std::optional<std::size_t> append(const assets::ResourceId&,unsigned,
-     reconstruction::PaletteShadingConfig={},const reconstruction::PaletteEffectProfile& = {});
+     reconstruction::PaletteShadingConfig={},const reconstruction::PaletteEffectProfile& = {},
+     reconstruction::PaletteEffectPrecision = reconstruction::PaletteEffectPrecision::native);
  void appendBlueTerrain(const assets::ResourceId&,reconstruction::PaletteShadingConfig,
      const reconstruction::BlueTerrainPaletteConfig&);
  void apply(render::SceneDraw&,std::size_t ordinal,std::int32_t shade) const;

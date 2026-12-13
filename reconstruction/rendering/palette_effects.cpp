@@ -5,6 +5,7 @@
 #include <cmath>
 #include <limits>
 #include <stdexcept>
+#include <type_traits>
 namespace mnm::reconstruction {
 namespace {
 long double effectPower(double base,double power){
@@ -24,13 +25,26 @@ std::array<int,3> desaturate(std::array<int,3> c){
  for(auto& v:c){const long double ch=v;v=integer(ch<=mean?(mean-ch)*double(.5)+ch:ch-(ch-mean)*double(.5));}
  return c;
 }
+template<class Real>
+Real roundedProduct(Real a,Real b) {
+ if constexpr (std::is_same_v<Real,double>) {
+  // The compact precision mode rounds each x87 instruction before the next.
+  const volatile double rounded=a*b;
+  return rounded;
+ }
+ return a*b;
+}
+
+template<class Real>
 std::array<int,3> tint(std::array<int,3> c,unsigned mode,double reducer){
  const auto before=c;const long double sum=c[0]+c[1]+c[2];
  if(mode==1||mode==9){
-  const auto red=sum*double(-.4),green=sum*double(-.1);const double blue=double(sum*double(.7));
-  c[0]=before[0]?integer(red*(static_cast<long double>(before[0])/sum)+before[0]):0;
-  c[1]=before[1]?integer((static_cast<long double>(before[1])/sum)*green+before[1]):0;
-  if(before[0]||before[1])c[2]=integer((static_cast<long double>(before[2])/sum)*blue+before[2]);
+  const Real total=Real(sum);
+  const auto red=roundedProduct(total,Real(-.4)),green=roundedProduct(total,Real(-.1));
+  const double blue=double(roundedProduct(total,Real(.7)));
+  c[0]=before[0]?integer(roundedProduct(red,Real(before[0])/total)+before[0]):0;
+  c[1]=before[1]?integer(roundedProduct(Real(before[1])/total,green)+before[1]):0;
+  if(before[0]||before[1])c[2]=integer(roundedProduct(Real(before[2])/total,Real(blue))+before[2]);
  }else if(mode==2||mode==3){
   const auto half=sum*double(.5);
   c[2]=before[2]?integer(before[2]-(static_cast<long double>(before[2])/sum)*half):0;
@@ -49,8 +63,9 @@ std::array<int,3> tint(std::array<int,3> c,unsigned mode,double reducer){
  }
  return c;
 }
-}
-PaletteEffectResult buildPaletteEffect(const PaletteRgb& rgb,unsigned mode,PaletteShadingConfig c,
+
+template<class Real>
+PaletteEffectResult buildEffect(const PaletteRgb& rgb,unsigned mode,PaletteShadingConfig c,
  const PaletteEffectProfile& p,bool rgb555){
  if(mode>9||c.count<2||c.count>256||(mode!=0&&mode!=8&&(c.count&(c.count-1))))throw std::invalid_argument("Palette effect mode/count");
  profileBounds(p);PaletteEffectResult result;result.mode=mode;result.originalEntryBytes=mode>=8?4:2;result.source=rgb;
@@ -77,25 +92,45 @@ PaletteEffectResult buildPaletteEffect(const PaletteRgb& rgb,unsigned mode,Palet
  const unsigned half=out.neutral;out.tables.resize(mode==9?half+1:2*half+1);
  const auto pack=[&](std::array<int,3> values){for(auto& v:values)v=std::clamp(v,0,255);return std::uint16_t(rgb555?((values[0]&248)<<7)|((values[1]&248)<<2)|(values[2]>>3):((values[0]&248)<<8)|((values[1]&252)<<3)|(values[2]>>3));};
  for(unsigned table=0;table<out.tables.size();++table){
-  const auto factor=table<half?effectPower((127*half-127*table)/half,c.intensityPower):0.L;
+  Real factor=0;
+  if(table<half) {
+   const auto difference=(127*half-127*table)/half;
+   if constexpr (std::is_same_v<Real,double>)
+    factor=std::pow(double(difference),c.intensityPower);
+   else
+    factor=effectPower(difference,c.intensityPower);
+  }
   if(!std::isfinite(factor))throw std::invalid_argument("Palette dark power");
   for(unsigned colour=0;colour<256;++colour){const auto& bytes=result.source[colour];std::array<int,3> input{{bytes[0],bytes[1],bytes[2]}},value=input;
    if(table<half){
-    const long double r=bytes[0],g=bytes[1],b=bytes[2];// Preserve the x87 addition order before the original double spill.
+    const auto r=roundedProduct(Real(bytes[0]),Real(.3));
+    const auto g=roundedProduct(Real(bytes[1]),Real(.59));
+    const auto b=roundedProduct(Real(bytes[2]),Real(.11));
     // Metal starts with blue/green; the other effect builders start red/blue.
-    const double luminance=double(mode==5?(b*double(.11)+g*double(.59))+r*double(.3):(r*double(.3)+b*double(.11))+g*double(.59));
+    const double luminance=double(mode==5?(b+g)+r:(r+b)+g);
+    const auto scale=Real(intensity)/(Real(intensity)+factor);
+    const auto blend=factor/(Real(saturation)+factor);
     if(mode==6)value=desaturate(value);
-    for(auto& v:value)v=v?integer((intensity/(static_cast<long double>(intensity)+factor))*((static_cast<long double>(luminance)-v)*(factor/(static_cast<long double>(saturation)+factor))+v)):0;
+    for(auto& v:value)
+      v=v?integer(roundedProduct(scale,roundedProduct(Real(luminance)-v,blend)+v)):0;
    }else if(table>half){for(unsigned channel=0;channel<3;++channel)value[channel]=input[channel]+((255-input[channel])*(table-half))/half;}
    if(mode==6&&table>=half)value=desaturate(value);
    if(mode==4||mode==5){
     const long double sum=value[0]+value[1]+value[2],mean=sum*double(1./3.);const double reducer=mode==4?p.stoneReducer:p.metalReducer,darkest=mode==4?p.stoneDarkest:p.metalDarkest;
     const auto adjustment=sum*reducer*(mean/sum);const auto gray=mode==4?mean-adjustment+noise[colour]:adjustment+mean+noise[colour];
     const auto clamped=std::min(255.L,std::max(static_cast<long double>(darkest),gray));const int word=integer(clamped);value={{word,word,mode==5?integer(std::min(255.L,static_cast<long double>(word)+p.metalBlueTint)):word}};
-   }else value=tint(value,mode,p.redTintReducer);
+   }else value=tint<Real>(value,mode,p.redTintReducer);
    out.tables[table][colour]=pack(value);
   }
  }
  return result;
+}
+}
+
+PaletteEffectResult buildPaletteEffect(const PaletteRgb& rgb,unsigned mode,PaletteShadingConfig c,
+ const PaletteEffectProfile& p,bool rgb555,PaletteEffectPrecision precision) {
+ if(precision==PaletteEffectPrecision::binary64)
+  return buildEffect<double>(rgb,mode,c,p,rgb555);
+ return buildEffect<long double>(rgb,mode,c,p,rgb555);
 }
 }

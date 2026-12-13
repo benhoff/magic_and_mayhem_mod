@@ -11,6 +11,12 @@ int main()try{
  check(buildPaletteEffect(rgb,2,{2,1,1,2,2}).palette.tables[0][1]==0xf800);
  check(buildPaletteEffect(rgb,3,{2,1,1,2,2}).palette.tables[0][1]==0xf800);
  check(buildPaletteEffect(rgb,1,{2,1,1,2,2}).palette.tables[0][3]==0x001f);
+ PaletteRgb rounding{};
+ rounding[1]={244,160,87};
+ rounding[2]={120,168,86};
+ const auto blue=buildPaletteEffect(rounding,1,{16,40,60,2.2,2.2},{},false,PaletteEffectPrecision::binary64);
+ check(blue.palette.tables[blue.palette.neutral][1]==0x9492);
+ check(blue.palette.tables[blue.palette.neutral][2]==0x4cb2);
  for(unsigned count=2;count<=256;++count)for(unsigned mode:{0u,8u}){auto p=buildPaletteEffect(rgb,mode,{count,1,1,2,2});check(!p.palette.tables.empty());}
  PaletteEffectProfile metal;metal.metalContrast=.5;auto changed=buildPaletteEffect(rgb,5,{2,1,1,2,2},metal);check(changed.source!=input&&rgb==input);
  unsigned refused=0;

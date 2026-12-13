@@ -23,7 +23,8 @@ public:
  // Unknown mode and zero palette count are successful no-ops, as in 0057d690.
  // Other failures throw before changing any existing chain or RGB source.
  std::optional<std::size_t> append(unsigned mode,PaletteShadingConfig={},
-     const PaletteEffectProfile& = {},bool rgb555=false);
+     const PaletteEffectProfile& = {},bool rgb555=false,
+     PaletteEffectPrecision = PaletteEffectPrecision::native);
  std::size_t ordinals() const {return entries_.size();}
  std::size_t paletteCount() const {return sources_.size();}
  std::uint64_t retainedBytes() const {return bytes_;}

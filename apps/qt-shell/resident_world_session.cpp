@@ -85,6 +85,8 @@ ResidentWorldSession::ResidentWorldSession(NativeRenderTarget target,const QStri
         throw std::invalid_argument("Live scene creature batch requires compact terrain mode 1");
     if(liveSceneTerrainBatch_ && manifest.isEmpty())
         throw std::invalid_argument("Live scene terrain batch requires a SceneSession manifest");
+    if(ResidentLiveScene::forestPresentationEnabled() && manifest.isEmpty())
+        throw std::invalid_argument("Forest SceneSession presentation requires the Forest scene manifest");
     if(!manifest.isEmpty()){
         if(!independent_ || asynchronous_)
             throw std::invalid_argument("Live SceneSession requires synchronous owned World production");
@@ -334,7 +336,7 @@ void ResidentWorldSession::pollOwned(bool acceptedNormalQuit){
         const auto drawMs=liveSceneTerrainBatch_ && frameTrace_?(timing.nsecsElapsed()-drawStart)/1000000.:0.;
         if(liveScene_ && !liveSceneTerrainBatch_)
             ownedFrame_=liveScene_->draw(*renderer_,source.scene,ownedFrame_,world_->residentSurface(),
-                target_.offscreen,source.handoff.stream,rasterEntry?&*rasterEntry:nullptr);
+                target_.context(),target_.offscreen,source.handoff.stream,rasterEntry?&*rasterEntry:nullptr);
         const auto native=double(timing.nsecsElapsed())/1000000.;nativeMs_+=native;maxNativeMs_=std::max(maxNativeMs_,native);
         if(recordWorldProcessing_){
             const auto& profile=world_->profile();const auto renderAfter=renderer_->stats();
@@ -439,6 +441,7 @@ mnm::render::GpuFrame ResidentWorldSession::import(std::uint64_t generation,std:
     if(independent_){
         if(!ready(generation,nonce))throw std::runtime_error("Owned World command/import identity");
         auto frame=ownedFrame_;snapshotQueue_->imported(generation);++imports_;ownedPending_.reset();
+        if(liveScene_)liveScene_->viewportImported(generation);
         if(liveSceneTerrainBatch_ && frameTrace_)liveScene_->terrainImported(generation);
         if(displayWhilePending_){
             displayedFrame_=frame;

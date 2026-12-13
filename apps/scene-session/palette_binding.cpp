@@ -16,11 +16,11 @@ void ScenePaletteBindings::bind(const assets::ResourceId& id){
  if(next.chain.retainedBytes()>limits_.bytes-other)throw std::length_error("Scene palette metadata budget");
  const auto charge=next.chain.retainedBytes();bindings_.insert_or_assign(id,std::move(next));bytes_=other+charge;
 }
-std::optional<std::size_t> ScenePaletteBindings::append(const assets::ResourceId& id,unsigned mode,reconstruction::PaletteShadingConfig config,const reconstruction::PaletteEffectProfile& profile){
+std::optional<std::size_t> ScenePaletteBindings::append(const assets::ResourceId& id,unsigned mode,reconstruction::PaletteShadingConfig config,const reconstruction::PaletteEffectProfile& profile,reconstruction::PaletteEffectPrecision precision){
  auto& binding=current(id);if(mode>9)return {};
  // Stage every palette/source before publishing; a global-budget failure cannot
  // leave one palette or resource updated while another still uses old values.
- auto next=binding.chain;const auto ordinal=next.append(mode,config,profile);const auto other=bytes_-binding.chain.retainedBytes();
+ auto next=binding.chain;const auto ordinal=next.append(mode,config,profile,false,precision);const auto other=bytes_-binding.chain.retainedBytes();
  if(next.retainedBytes()>limits_.bytes-other || next.retainedBytes()>limits_.perResource.bytes-binding.blueBytes)throw std::length_error("Scene palette retained table budget");
  const auto charge=next.retainedBytes();binding.chain=std::move(next);bytes_=other+charge;return ordinal;
 }

@@ -24,6 +24,8 @@ struct PaletteEffectResult {
 // All original DWORD entries contain zero-extended packed16 values. Native
 // storage owns those exact values as words and records the original stride.
 // Bounds/nonfinite policies are explicit; no original heap overrun is copied.
+enum class PaletteEffectPrecision { native, binary64 };
 PaletteEffectResult buildPaletteEffect(const PaletteRgb&,unsigned mode,
- PaletteShadingConfig={},const PaletteEffectProfile& = {},bool rgb555=false);
+ PaletteShadingConfig={},const PaletteEffectProfile& = {},bool rgb555=false,
+ PaletteEffectPrecision = PaletteEffectPrecision::native);
 }
