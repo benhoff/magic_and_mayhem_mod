@@ -220709,6 +220709,46 @@
         "tools/original-manifest.sh",
         "tools/run-native-game.py"
       ]
+    },
+    {
+      "id": "NR.scene-spawn",
+      "title": "Guarded occupancy through effect-driven creature spawning, refusal and reuse",
+      "kind": "native_policy",
+      "confidence": "provisional",
+      "original": [],
+      "scope": "Isolated No-CD 40209ca7 creatorless effect spawn 48f690, placement 4f13f0, slot search 52a640, position 5070e0, activation 506290, attachment 509230, baseline 5065e0, owner sight 51a880 and refresh 4f2dd0. Compare guarded and omitted visits in five six-update World 46afc0 cases with maintenance 509e50, expiry request 49d070, unavailable slot 49cdb0, cleanup 51f5e0, release 506d30 and detach 5093e0.",
+      "documents": [
+        "research/runtime/scene-spawn.md",
+        "research/runtime/scene-spawn-development-20261213.json"
+      ],
+      "implementation": [
+        "reconstruction/rendering/scene_state_visit.h"
+      ],
+      "tests": [
+        "tests/scene-spawn.c",
+        "tools/test-scene-spawn.py"
+      ],
+      "validation_dependencies": [
+        "tests/scene-phase-probe.c",
+        "tests/scene-phase-cases.h",
+        "tests/rts-controls-freestanding32.h",
+        "reconstruction/rendering/creature_drawing.h",
+        "tests/scene-advance.c",
+        "tests/scene-reuse.c"
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      },
+      "evidence": [
+        "SM06.scene-spawn-20261213"
+      ],
+      "remaining_gaps": [
+        "Private single-tile inputs, fixed support and assets, limited registrations and actions, authored expiry, no eligible expiry effect slot. Other spawn paths, movement, normal scenario reachability, consumer, pacer and live bypass pending. No formal mapping while historical inventory is unavailable."
+      ]
     }
   ],
   "builds": [
@@ -220722,8 +220762,8 @@
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-a738289208ce0ab2f66e2c7ec94f7a985c1d9599292833efd223bc61166026c6.json",
-    "sha256": "a738289208ce0ab2f66e2c7ec94f7a985c1d9599292833efd223bc61166026c6"
+    "path": "research/runtime/coverage/source-index-334ef1fa7ee92cbe910cd5e234befbbec2132bab14fc69cf26977a6d0864ed94.json",
+    "sha256": "334ef1fa7ee92cbe910cd5e234befbbec2132bab14fc69cf26977a6d0864ed94"
   },
   "dispatch_tables": [
     {
@@ -528558,6 +528598,63 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "SM06.scene-spawn-20261213",
+      "kind": "isolated_original",
+      "scope": "Isolated No-CD 40209ca7 creatorless effect spawn 48f690, placement 4f13f0, slot search 52a640, position 5070e0, activation 506290, attachment 509230, baseline 5065e0, owner sight 51a880 and refresh 4f2dd0. Compare guarded and omitted visits in five six-update World 46afc0 cases with maintenance 509e50, expiry request 49d070, unavailable slot 49cdb0, cleanup 51f5e0, release 506d30 and detach 5093e0.",
+      "build": "nocd-40209ca7",
+      "record": "research/runtime/scene-spawn-20261213.json",
+      "sha256": "9d877ca8599a773e8eab0008cacd3d5e190b2f6fed108348e541676f2346724c",
+      "original_hash_pointer": "/original_sha256",
+      "claims_pointer": "/claims",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/updates_per_arm",
+          "equals": 30
+        },
+        {
+          "pointer": "/comparison/boundaries",
+          "equals": 524
+        },
+        {
+          "pointer": "/comparison/pristine_matches",
+          "equals": 160
+        },
+        {
+          "pointer": "/comparison/rows_withheld",
+          "equals": 6
+        },
+        {
+          "pointer": "/comparison/spawns",
+          "equals": 10
+        },
+        {
+          "pointer": "/comparison/occupied_refusals",
+          "equals": 10
+        },
+        {
+          "pointer": "/comparison/releases",
+          "equals": 10
+        },
+        {
+          "pointer": "/comparison/expiry_effect_requests",
+          "equals": 6
+        },
+        {
+          "pointer": "/comparison/unforced_stale_cells",
+          "equals": 0
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -564268,7 +564365,7 @@
   "schema": 1,
   "scope": "Initial movement checklist; deliberately incomplete whole-game inventory. Original comparisons are historical scoped evidence; freshness is audited independently.",
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-f45c8cd9ebba43198fc9c074c1d90f2b7c51535c45282a1bf018cbf0b074fb11.json",
-    "sha256": "f45c8cd9ebba43198fc9c074c1d90f2b7c51535c45282a1bf018cbf0b074fb11"
+    "path": "research/runtime/coverage/evidence-dependencies-27cedd99c94f12e252c4b24e2ad19dd7c30e144d48925d90b9b17f8943f6a710.json",
+    "sha256": "27cedd99c94f12e252c4b24e2ad19dd7c30e144d48925d90b9b17f8943f6a710"
   }
 }
