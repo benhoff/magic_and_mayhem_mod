@@ -1,4 +1,4 @@
-"""Decode guest observations from a closed owner-selector V4 through V6 channel."""
+"""Decode guest observations from a closed owner-selector V4 through V7 channel."""
 import struct
 
 EVENTS = ('begin', 'exhausted', 'offer', 'resolve')
@@ -13,6 +13,7 @@ UNTIMED = {'wake_seek', 'wake_write', 'wake_short', 'wait_clock'}
 V4_SIZE = 2336
 V5_SIZE = 3360
 SIZE = 3432
+V7_SIZE = 1171328
 HISTORY = 16
 NS = 1_000_000_000
 
@@ -101,13 +102,14 @@ def exchange_history(channel, frequency, deadline, requests, reply, stop):
 
 def diagnostics(channel):
     """Preserve the reply at stop independently of a later worker publication."""
-    version = {V4_SIZE: 4, V5_SIZE: 5, SIZE: 6}.get(len(channel))
+    version = {V4_SIZE: 4, V5_SIZE: 5, SIZE: 6, V7_SIZE: 7}.get(len(channel))
     if not version or struct.unpack_from('<3I', channel) != (0x31534f4d, version, len(channel)):
-        raise ValueError('Expected an owner-selector V4 through V6 channel')
+        raise ValueError('Expected an owner-selector V4 through V7 channel')
     requests, final_reply, mode = struct.unpack_from('<3I', channel, 16)
     failed, mismatched = struct.unpack_from('<2I', channel, 140)
     frequency, deadline = struct.unpack_from('<2I', channel, 2220)
-    if not frequency or not deadline or not 1 <= mode <= (5 if version == 6 else 4):
+    valid_mode = mode == 6 if version == 7 else 1 <= mode <= (5 if version == 6 else 4)
+    if not frequency or not deadline or not valid_mode:
         raise ValueError('Missing selector timing configuration')
     reason, event, count, slot, sequence, reply, phase, ticks, error, drawn, local = struct.unpack_from(
         '<11I', channel, 2292)
@@ -146,7 +148,12 @@ def diagnostics(channel):
     result = dict(mode=mode, requests=requests, final_reply=final_reply, frequency=frequency,
                   deadline_ms=deadline * 1000 / frequency, timing=timing, stop=stop,
                   local_after_stop=local)
-    if version == 6 and mode == 5:
+    if version == 7:
+        _, completed, declined, draws = struct.unpack_from('<4I', channel, SIZE)
+        if draws > completed or completed + declined > requests:
+            raise ValueError('Inconsistent kind-6 counters')
+        result['kind6'] = dict(completed=completed, declined=declined, draws=draws)
+    if version >= 6 and mode >= 5:
         values = struct.unpack_from('<5I', channel, V5_SIZE + 52)
         starts = sum(values[:3])
         ends = sum(values[3:])

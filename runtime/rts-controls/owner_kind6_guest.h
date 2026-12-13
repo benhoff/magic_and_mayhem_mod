@@ -1,6 +1,7 @@
 /* The kind-6 preparation/next vtable slots of the pinned No-CD build. */
 #include "../../protocols/include/mnm/owner_kind6_v2.h"
 #include "owner_kind6_inputs.h"
+#include "owner_kind6_reply.h"
 
 #define KIND6_PRIMARY 0x690600u
 #define KIND6_TRACE_LIMIT 4096u
@@ -228,15 +229,6 @@ static int kind6_peek(struct Kind6Pending* pending, u8* task, u8* source, int ti
     return 1;
 }
 
-static int kind6_reply_valid(const MnmKind6Reply* reply, u32 ordinal, u32 budget) {
-    return reply->ordinal == ordinal && reply->accepted == MNM_KIND6_CANDIDATE &&
-        reply->budget > 0 && reply->budget <= budget && reply->remaining == 20 &&
-        reply->lifetime <= 0x7fffffffu && reply->risk <= 0x7fffffffu &&
-        (reply->score & 0x7fffffffu) <= 0x3f800000u &&
-        reply->random.left < MNM_KIND6_RANDOM && reply->random.right < MNM_KIND6_RANDOM &&
-        !reply->features[71];
-}
-
 static int kind6_equal(const void* a, const void* b, u32 bytes) {
     const u8* first = a;
     const u8* second = b;
@@ -376,6 +368,35 @@ static void kind6_commit(const MnmKind6Reply* reply, const struct Kind6Pending* 
     put(budget + 8, reply->budget);
     put(score, reply->score);
     task[HOSTILE_EMITTED] = 1;
+}
+
+/* The selector already owns this thread and the prepared primary bank.
+ * Only bypass stock Next when no previous-task test can veto the offer. */
+static int task_kind6(u8* brain, u8* task, u8* source, u8* budget, float* score,
+                      MnmSelectorInput offer, MnmSelectorResult* decision, int* weighted) {
+    if ((u32)brain != KIND6_PRIMARY || get(task) + 8 != HOSTILE_PROBES_SLOT ||
+        get((void*)HOSTILE_PROBES_SLOT) != HOSTILE_PROBES_ORIGINAL)
+        return 0;
+    const u32 error = GetLastError();
+    const int tick = (int)get(brain + TASK_TICK);
+    MnmOwnerSelectorV7* channel = (MnmOwnerSelectorV7*)selector_wire;
+    struct Kind6Pending pending;
+    int applied = 0;
+    offer.score = 0;
+    offer.budget = get(budget + 8);
+    if (kind6_primary_task(task) && get(task + HOSTILE_SOURCE) == (u32)source &&
+        kind6_peek(&pending, task, source, tick, (int)offer.budget) &&
+        kind6_capture_input(&channel->snapshot, task, source, pending.target, (int)offer.budget, tick) &&
+        channel->snapshot.owner == selector_mirror.owner) {
+        SelectorRankContext rank = {0};
+        if (selector_dispatch(&offer, decision, &rank, channel)) {
+            kind6_commit(&channel->candidate, &pending, task, score, budget);
+            *weighted = rank.weighted;
+            applied = 1;
+        }
+    }
+    SetLastError(error);
+    return applied;
 }
 
 static int kind6_set_slot(u32 at, u32 value);

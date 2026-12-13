@@ -16,6 +16,7 @@ Choose the worker mode with `MNM_OWNER_SELECTOR_NATIVE`.
 | `transitions` | Use native transition with structural checks | Apply matching worker reply |
 | `ranking` | Use native transition with structural checks | Native finite ranking with PE32 draw service |
 | `sweep` | Native per-owner continuation and terminal checkpoints | Native chooser state with PE32 draw service |
+| `sweep6` | Same continuation with eligible kind 6 evaluation | Native chooser and draw for combined offers, sweep behavior elsewhere |
 
 The existing PE32 selector also needs its own opt-in. This experiment does not change the public primary scorer
 default or the separate owner count scheduler.
@@ -31,7 +32,7 @@ binary32, checks the exact-one filter and decides whether to save. A slot
 is an index into the current evaluator bank. The wire carries no engine pointers.
 
 PE32 runs a reference calculation on every step in shadow and checked
-apply. In all modes it owns the source
+apply. Outside combined kind 6 proposals it owns the source
 iterators, previous-task checks, evaluator callbacks, RNG consumption,
 cursor storage for fallback, save callback, installation and execution. Shadow
 keeps the local result. Apply copies a complete matching worker reply
@@ -39,6 +40,63 @@ before publishing chooser fields or invoking save. A refusal keeps the
 local result for that step. Transport failure, an 8 ms timeout, changed
 request or mismatch stops further exchanges. Fallback uses a local decision for the current step
 without repeating the slice or consuming more entropy.
+
+## Combined kind 6 evaluation and ranking
+
+```sh
+MNM_RTS_CONTROLS=1 MNM_ENEMY_TASK_SELECTION=1 MNM_OWNER_SELECTOR_NATIVE=sweep6 ./run-native.sh
+```
+
+Use this mode with stock kind 6 callbacks. The launcher rejects simultaneous
+standalone kind 6 profiling or replacement, preparation, target probes and
+candidate hooks. The mode retains the sweep rules below.
+
+Before calling Next at `0x431ce0`, the selector checks the primary bank,
+stock slot, ordinary singleton source, fresh prepared target, existing
+feature storage and a previous-task test that already passes unconditionally.
+PE32 supplies a typed snapshot of the World, model, remaining grant and
+strategic random state. No address crosses the channel.
+
+The [combined worker](../../tools/owner-sweep-kind6-worker.cpp) runs the
+[same evaluator](../../tools/owner_kind6_evaluation.hpp) as the standalone
+kind 6 worker. It stages a complete positive-budget candidate, ranks the
+raw score with the owner's incumbent and takes any requested draw from the
+post-evaluation random state. PE32 verifies the response, commits the
+candidate and RNG together, and publishes the chooser using the same save
+callback ordering as other slots. A declined proposal leaves the worker
+checkpoint unchanged and runs stock Next. Timeout or an invalid reply stops
+the channel before local fallback. Partial search, conditional replacement,
+preparation, installation and execution remain outside this transaction.
+
+The [V7 channel](../../protocols/include/mnm/owner_selector_v7.h) retains
+the V6 prefix and adds a sequence-tagged snapshot and reply. Inspect a
+closed channel with the command below. The `kind6` counters distinguish
+completed proposals, declined attempts and ranking draws handled inside
+the worker. Ordinary offers continue to use the PE32 draw service.
+
+```sh
+python3 -B tools/profile-owner-selector.py --channel /path/to/session/owner-selector-v7.bin
+```
+
+A completed proposal uses one exchange. Separate candidate and selector
+workers need two, or three when ranking requires a draw. A declined attempt
+costs an extra request over stock Next. The 1,171,328-byte mapping includes
+the regional graph and model. Live admission frequency, capture cost and
+the 8 ms deadline need a campaign check before drawing performance conclusions.
+
+The [six-mode replay](sweep-kind6-stream-20261213.json) used the
+[verified comparison](sweep-kind6-verified-20261213.json) and its
+[paired traces](sweep-kind6-stream-20261213.gz). All 193,756 steps in
+each mode matched the reference or took the expected local refusal.
+The stream contains no kind 6 snapshots. The separate
+[synthetic comparison](../../tests/owner-selector-kind6.h) used a
+three-actor, eight-region request supplied as wire data. It compared all four proposals with the standalone V2
+worker and local ranking calculation, including a losing offer, a winning
+offer, a weighted decision and disabled save. The guest checked the full
+proposal excluding timing, the RNG after three ranking draws across those
+four cases, the ranking fields and the single request per completion.
+Owner mismatch, an insufficient grant and nonfinite bias all declined
+before an ordinary fallback offer and successful retry.
 
 ## Native owner sweeps
 
@@ -70,7 +128,7 @@ cursor, incumbent, tie count, weight and winner across a yield.
   does not replace proposal construction, the previous-task filter, engine
   callbacks, installation or execution.
 
-All new selector sessions use the [V6 channel](../../protocols/include/mnm/owner_selector_v6.h).
+Modes through `sweep` use the [V6 channel](../../protocols/include/mnm/owner_selector_v6.h).
 Its 3,432 bytes retain the V5 timing prefix and append a guest mirror,
 worker checkpoint, disposition and five guest counters. The winner is a
 slot, or 256 when no winner belongs to the bank. No pointer crosses the
