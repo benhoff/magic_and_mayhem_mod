@@ -20,6 +20,16 @@ def main():
     scan.add_argument('--inspect-worktree', type=Path, action='append', default=[],
                         help='Inspect files and holds for this registered checkout (repeatable)')
     scan.add_argument('--limit', type=int, default=20, help='Maximum objects to list per category')
+    indexes = commands.add_parser('prepare-indexes', help='Review superseded coverage indexes only')
+    indexes.add_argument('--review', type=Path, required=True)
+    for field in ('owner', 'reason', 'consumer-review'):
+        indexes.add_argument('--' + field, required=True)
+    indexes.add_argument('--export', action='store_true', help='Append the authored declaration for integration')
+    expire = commands.add_parser('prune-indexes', help='Check an integrated index retirement batch')
+    expire.add_argument('--review', type=Path, required=True)
+    expire.add_argument('--batch', required=True)
+    expire.add_argument('--database', type=Path, action='append', help='Limit to listed reviewed stores')
+    expire.add_argument('--execute', action='store_true')
     clock = commands.add_parser('integrated', help='Observe master inclusion; start the review clock now')
     clock.add_argument('--commit', action='append', required=True)
     plan = commands.add_parser('prepare', help='Verify original report bytes and prepare a SQLite retirement plan')
@@ -35,7 +45,13 @@ def main():
     prune.add_argument('--pin-review', default='')
     prune.add_argument('--execute', action='store_true')
     args = parser.parse_args()
-    if args.action == 'review':
+    if args.action == 'prepare-indexes':
+        from index_retirement import prepare
+        result = prepare(args.root.resolve(), args.review, args.owner, args.reason, args.consumer_review, args.export)
+    elif args.action == 'prune-indexes':
+        from index_retirement import prune
+        result = prune(args.root.resolve(), args.review, args.batch, args.database, args.execute)
+    elif args.action == 'review':
         from retention_review import review
         result = review(args.root, args.inspect_worktree, args.limit)
     elif args.action == 'show':

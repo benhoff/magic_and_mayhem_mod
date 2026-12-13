@@ -42180,3 +42180,19 @@ scene traversal and owner selector changes matched all 575 declared
 sources and 40 installed assets. All 15 mana battle frames and saves
 matched the feature run. Resuming the standard battle for 1,032 ticks
 also reproduced its final checkpoint exactly.
+
+
+
+## 2026-12-13 — Superseded coverage index custody
+
+`TOOL.finite-evidence-retention` records separate, append-only retirement
+decisions for content-addressed censuses and evidence path maps. New decisions
+verify existing pointers and original payloads. Physical release requires
+integrated declarations, elapsed acceptance windows, current consumer checks
+and a verified replacement for each eligible plain store. The local SQLite
+receipts distinguish actual releases from held or already absent objects.
+
+Git and SQLite fixtures cover pending aliases, active register selections,
+changed inputs, pins, survivor verification and immutable history. Retired
+indexes may preclude historical replay or old-base validation. Current
+operational inputs remain mandatory. No new engine execution or status claim.

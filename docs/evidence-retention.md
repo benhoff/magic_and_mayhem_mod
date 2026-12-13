@@ -168,6 +168,41 @@ with an old container hash. Raw acquisition trees likewise need their exact
 ownership, unique-input and consumer review before scripted removal. The tool
 never follows directory trees or blanket-deletes evidence databases.
 
+## Superseded coverage indexes
+
+Only content-addressed source censuses and evidence dependency maps qualify.
+Keep their Git pointers, exact hashes, original acceptance and integration
+clocks. A retired index can prevent historical replay or an old-base audit.
+The active census, provenance map and review receipts remain required.
+
+The reviewed SQLite inventory must identify each approved digest in
+`followup(sha, review)` under `Review historical index retirement`, the exact
+store in `copies(sha, store)` and the reviewed master commit in
+`metadata(key, value)`. Review aliases, active registers, replay and report
+consumers, merge bases, ownership, pins and recovery obligations first.
+The ordinary lifecycle review alone cannot authorize a retirement.
+
+```sh
+python3 tools/evidence-lifecycle.py prepare-indexes --review <inventory> \
+  --owner '<owner>' --reason '<why>' --consumer-review '<reviewed consumers>' --export
+python3 tools/evidence-lifecycle.py prune-indexes --review <inventory> --batch <digest>
+```
+
+Integrate the append-only declaration in `tools/index-retirements.json`
+through the normal workflow before using the second command. Its batch digest
+pins the reviewed terms, every index and the inventory hash. The local
+lifecycle database records plans and individual results. Recheck holds
+before adding `--execute` outside admission. Repeat `--database <absolute-path>`
+to narrow the reviewed list. A later acceptance, missing integration clock
+or new register selection takes precedence over an earlier declaration.
+
+Only idle plain stores qualify. Small stores use a private compacted copy.
+Larger stores require filesystem copy-on-write support and hole punching of
+zero-filled ranges. Free SQLite pages can remain reusable within the file.
+The replacement must preserve the schema, metadata, surviving version bindings
+and verified payloads. Inspect each receipt for holds and allocated block
+changes. Shared extents and other activity affect filesystem free space.
+
 ## Worktrees, caches and migration
 
 Clean, inactive, integrated source checkouts may retire through Git without
