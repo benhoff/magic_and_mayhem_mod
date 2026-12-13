@@ -63,7 +63,7 @@ void header(const assets::Bytes& bytes,std::uint64_t session,std::uint64_t world
          word(p+8)==MNM_LSW_MIXED_VERSION || word(p+8)==MNM_LSW_MIXED_SHADOW_VERSION ||
          word(p+8)==MNM_LSW_SHADOW_CLIP_VERSION || word(p+8)==MNM_LSW_SHADOW_CLIP_WITNESS_VERSION ||
          word(p+8)==MNM_LSW_PARTICLE_RASTER_VERSION || word(p+8)==MNM_LSW_CREATURE_PALETTE_VERSION ||
-         word(p+8)==MNM_LSW_PARTICLE_BLEND_VERSION) &&
+         word(p+8)==MNM_LSW_PARTICLE_BLEND_VERSION || word(p+8)==MNM_LSW_CREATURE_HIT_VERSION) &&
         !word(p+MNM_LSW_STATUS) && word(p+MNM_LSW_BYTES_AT)==bytes.size() && word(p+MNM_LSW_BUILD_AT)==MNM_LSW_BUILD &&
         session && wide(p+MNM_LSW_SESSION)==session && world && wide(p+MNM_LSW_WORLD)==world,
         "Live scene header/World identity");
@@ -76,7 +76,8 @@ LiveSceneWorldInput decodeLiveSceneWorld(const assets::Bytes& bytes,std::uint64_
     const auto* p=bytes.data();
     const auto entities=word(p+MNM_LSW_ENTITIES), edits=word(p+MNM_LSW_EDITS);
     const auto version=word(p+8);
-    const bool particleBlend=version==MNM_LSW_PARTICLE_BLEND_VERSION;
+    const bool creatureHit=version==MNM_LSW_CREATURE_HIT_VERSION;
+    const bool particleBlend=creatureHit || version==MNM_LSW_PARTICLE_BLEND_VERSION;
     const bool creaturePalette=particleBlend || version==MNM_LSW_CREATURE_PALETTE_VERSION;
     const bool particleRaster=creaturePalette || version==MNM_LSW_PARTICLE_RASTER_VERSION;
     const bool shadowClip=particleRaster || version==MNM_LSW_SHADOW_CLIP_VERSION ||
@@ -128,6 +129,8 @@ LiveSceneWorldInput decodeLiveSceneWorld(const assets::Bytes& bytes,std::uint64_
     }
     const auto shadowClipAt=snapshotBytes;
     if (shadowClip) snapshotBytes+=4;
+    const auto hitAt=snapshotBytes;
+    if (creatureHit) snapshotBytes+=4;
     require(shadow?bytes.size()>=snapshotBytes+MNM_LSW_SHADOW_HEADER:bytes.size()==snapshotBytes,
         "Live scene snapshot extent");
     require(terrain && terrain->generation==word(p+MNM_LSW_MAP) &&
@@ -376,6 +379,14 @@ LiveSceneWorldInput decodeLiveSceneWorld(const assets::Bytes& bytes,std::uint64_
             }
             actors[slot]->creatureDraw=state;
         }
+        if (creatureHit) {
+            const auto hit=word(p+hitAt);
+            if (hit) {
+                require(hit<=actors.size() && actors[hit-1] && actors[hit-1]->creatureDraw,
+                        "Live scene picked creature slot");
+                actors[hit-1]->creatureDraw->pointerHit=true;
+            }
+        }
         std::set<Word> secondary;
         for (Word i=0;i<secondaryCount;++i,draw+=4) {
             const auto slot=word(draw);
@@ -448,10 +459,10 @@ class LiveSceneWorldSource::Impl {
 public:
     Impl(const std::string& path,std::uint64_t session,bool shadow,bool cellCreatures,bool ownerIcons,
          bool particles,bool mixed,bool shadowClip,bool forestPresent)
-        :session(session), requiredVersion(forestPresent?MNM_LSW_PARTICLE_BLEND_VERSION:
+        :session(session), requiredVersion(forestPresent?MNM_LSW_CREATURE_HIT_VERSION:
             shadowClip?(shadow?MNM_LSW_SHADOW_CLIP_WITNESS_VERSION:MNM_LSW_SHADOW_CLIP_VERSION):
             mixed?(shadow?MNM_LSW_MIXED_SHADOW_VERSION:MNM_LSW_MIXED_VERSION):0),
-        extent(forestPresent?MNM_LSW_PARTICLE_RASTER_BYTES:
+        extent(forestPresent?MNM_LSW_CREATURE_HIT_BYTES:
             shadowClip?(shadow?MNM_LSW_SHADOW_CLIP_WITNESS_BYTES:MNM_LSW_SHADOW_CLIP_BYTES):
             mixed?(shadow?MNM_LSW_MIXED_SHADOW_BYTES:MNM_LSW_MIXED_BYTES):
             particles?(shadow?MNM_LSW_PARTICLE_SHADOW_BYTES:MNM_LSW_PARTICLE_BYTES):

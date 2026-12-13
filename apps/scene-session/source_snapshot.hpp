@@ -46,6 +46,7 @@ struct SceneCreatureDrawState {
   bool visible = true, markOccupied = false, shadowBelow = false;
   bool unsupportedPose = false, bluePalette = false;
   std::optional<SceneOwnerIconState> ownerIcon;
+  bool pointerHit = false;
 };
 struct SceneCreatureCells {
   int player = -1;

@@ -379,7 +379,7 @@ crossing the roof clip still requires the separate lower pass.
 
 ## Blended colour particles, version 19
 
-`MNM_LIVE_SCENE_FOREST_PRESENT=1` selects version 19. It keeps the version 18
+Version 19 keeps the version 18
 layout and adds three raster tags to the particle row. The traversal
 publication leaves the destination size zero. At matching World queue
 entry the producer commits the bound surface dimensions under the serial
@@ -404,3 +404,27 @@ sorted position. The destination comes from the canvas at that point in
 the queue. Tag 4 remains additive. Versions 17 and 18 reject tags 5–7.
 The 1–2 pixel bounds on each axis still apply. Unrecognized modes publish
 tag 0 and force compatibility if the row is admitted for drawing.
+
+## Creature under the pointer, version 20
+
+`MNM_LIVE_SCENE_FOREST_PRESENT=1` selects version 20. The final word
+after the clip layer is zero for no hit or the creature slot plus one.
+Traversal reserves it as `UINT32_MAX`. The matching World queue entry
+publishes the resolved value and destination dimensions under the same
+serial. An unresolved word, an unknown slot, or a slot without creature
+draw state invalidates the snapshot. Versions through 19 have no such word.
+
+In this NoCD build, the original picker at `0x004fcf50` supplies a class
+at `0x006a5134` and a candidate at `0x00656600`. For class 2 the producer
+checks the candidate against the active pool at `0x006def58` with stride
+`0xe4b` and verifies its slot, type and owner against the published entities.
+The producer reads no draw rows. Rectangle selection remains outside the
+Forest snapshot domain.
+
+The original pre-sort adjustment at `0x004fd35e–0x004fd3c4` adds 32 to
+the body's queued shade, capped at 127, and selects palette mode 2 when
+the owner differs from the player. SceneSession applies this after light
+quantization and leaves the shadow, owner marker and depth unchanged.
+The Forest profile builds the red table with binary64 rounding. An own
+creature keeps its previous palette. Simulation and picking remain in the
+original game.

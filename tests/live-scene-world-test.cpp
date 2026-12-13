@@ -113,6 +113,21 @@ static void testCreatureCellDraws() {
     require(iconRows.size()==5 && iconRows.back().ownerIconFrame==28 &&
         iconRows.back().x==135 && iconRows.back().y==115 && iconRows.back().depth==421,
         "Owner icon did not use the wide ANI attachment and full cell priority");
+    secondary.pointerHit=true;
+    const auto hitRows=scene::planCreatureCellDraws(state,map,catalog,visits,camera);
+    require(hitRows.size()==5 && hitRows[2].shade==4 && hitRows[2].depth==iconRows[2].depth &&
+            hitRows[0].shade==iconRows[0].shade && hitRows[3].shade==iconRows[3].shade &&
+            hitRows[4].shade==iconRows[4].shade,
+            "Pointer hit must brighten only the quantized body");
+    secondary.shadeBias=150;
+    require(scene::planCreatureCellDraws(state,map,catalog,visits,camera)[2].shade==127,
+            "Pointer hit exceeded maximum body shade");
+    secondary.shadeBias=0;
+    secondary.pointerHit=false;
+    state.entities.front().creatureDraw->pointerHit=true;
+    require(scene::planCreatureCellDraws(state,map,catalog,visits,camera)[0].shade==12,
+            "Own creature lost its pointer highlight");
+    state.entities.front().creatureDraw->pointerHit=false;
     state.creatureCells->ownerIcons->shadeFloor=-30;
     require(scene::planCreatureCellDraws(state,map,catalog,visits,camera).size()==4,
         "Dim creature should not emit an ordinary owner icon");
@@ -856,6 +871,27 @@ int main(int argc,char** argv) try {
                         "World particle lost its blend mode or ordered RGB565 plane");
             });
         }
+        require(!decodeColours().entities.front().creatureDraw->pointerHit,"Legacy packet implied a hit");
+        const auto hitAt=colourPacket.size();
+        colourPacket.resize(hitAt+4);
+        word(colourPacket,MNM_LSW_BYTES_AT,colourPacket.size());
+        rejected([&]{decodeColours();}); // Version 19 has no slot suffix.
+        word(colourPacket,8,MNM_LSW_CREATURE_HIT_VERSION);
+        for (auto invalid:{1u,3u,MNM_LSW_ACTORS+1,~0u}) {
+            word(colourPacket,hitAt,invalid);
+            rejected([&]{decodeColours();});
+        }
+        word(colourPacket,hitAt,2);
+        const auto picked=decodeColours();
+        require(picked.entities.front().creatureDraw->pointerHit &&
+                picked.entities.front().creatureDraw->bluePalette && !picked.reference,
+                "Picked slot lost its underlying tint or needed a queue witness");
+        word(colourPacket,hitAt,0);
+        require(!decodeColours().entities.front().creatureDraw->pointerHit,"Stale hit after pointer moved");
+        colourPacket.resize(hitAt);
+        word(colourPacket,MNM_LSW_BYTES_AT,colourPacket.size());
+        rejected([&]{decodeColours();});
+        word(colourPacket,8,MNM_LSW_PARTICLE_BLEND_VERSION);
         word(colourPacket,colourRow+4*MNM_LSW_PT_RASTER,MNM_LSW_PT_QUARTER_SOURCE+1);
         rejected([&]{decodeColours();});
         presentation.push_back(0);

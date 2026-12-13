@@ -87,6 +87,9 @@ const assets::VisualResource &SceneSession::load(const assets::ResourceId &id) {
         shading.count = *manifest_.effectPaletteCount;
       for (auto mode : manifest_.paletteModes)
         palettes_.append(id, mode, shading, manifest_.effects);
+      if (id.kind == assets::ResourceKind::creature && manifest_.creatureRedBoost)
+        palettes_.append(id, unsigned(reconstruction::PaletteEffect::redBoost), shading, manifest_.effects,
+                         reconstruction::PaletteEffectPrecision::binary64);
       if (id.kind == assets::ResourceKind::creature && manifest_.creatureBlueTint) {
         const auto &blue = manifest_.blueTerrainPalette.value();
         shading.intensityLevel = blue.intensityLevel;
@@ -731,11 +734,16 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
       if (const auto* sprite=std::get_if<assets::Sprite>(&resource.image);
           sprite && sprite->storage==assets::SpriteStorage::indexed8 &&
           !sprite->frames.at(draw.frame).empty()) {
-        const bool blue=!row.ownerIconFrame && entity.creatureDraw->bluePalette && row.shade!=-127;
+        const bool red=!row.ownerIconFrame && entity.creatureDraw->pointerHit &&
+                       entity.owner!=source.creatureCells->player;
+        const bool blue=!red && !row.ownerIconFrame && entity.creatureDraw->bluePalette && row.shade!=-127;
+        if (red && !manifest_.creatureRedBoost)
+          throw std::invalid_argument("World creature red palette is unbound");
         if (blue && !manifest_.creatureBlueTint)
           throw std::invalid_argument("World creature blue palette is unbound");
         if (!manifest_.paletteModes.empty()) {
-          const auto ordinal=blue?manifest_.paletteModes.size():
+          const auto ordinal=red?manifest_.paletteModes.size():
+              blue?manifest_.paletteModes.size()+unsigned(manifest_.creatureRedBoost):
               manifest_.paletteOrdinal.value_or(manifest_.paletteModes.size()-1);
           palettes_.apply(draw,ordinal,row.shade);
         }

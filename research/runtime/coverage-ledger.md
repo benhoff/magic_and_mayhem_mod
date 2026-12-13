@@ -42108,3 +42108,53 @@ passed both streaming ring versions, the render worker and the native
 snapshot, draw, redraw and resync controls. All declared sources for the
 prior live read-ahead observation matched. The combined build adds no
 new live tick, dialogue or highlight result.
+
+### Forest creature under the pointer (2026-12-13)
+
+`NR.forest-creature-highlight` carries the original picker's slot in the
+version 20 World snapshot. At the matching queue entry the NoCD adapter
+checks the slot against the active creature pool and the captured type
+and owner. SceneSession adjusts the queued body shade and selects mode 2
+for a different owner. Picking, simulation and the compatibility reference
+remain in the original game. See the [wire contract](../formats/live-scene-world-v1.md).
+
+On Apple M1 the eleven retained version 19 controls, extended with five
+known hits and six misses, matched all 480,000 pixels each and all 2,112
+ordered particle rectangles. These controls test rendering only. The
+fresh combat reload selected the five expected hits automatically and
+matched their reference frames. Of the 27 previously failing World
+numbers, five matched and 22 still differed. The two runs have different
+pointer and dialogue timing.
+
+The live run covered 94 Worlds from tick 71 through 120 and quit normally.
+There were 71 exact native imports, including 22 of the 45 Worlds at
+tick 101. All 23 compatibility imports occurred at tick 101 in Worlds
+39–61. Native imports resumed at World 62. The trace shows 69 native Qt
+swaps. Ticks 118 and 119 had exact imports without an observed swap.
+
+At World 39 the first 31 differing pixels coincide with an unmatched
+owner marker (frame 29 at 238,164) and two exchanged fly frames. In
+Worlds 39, 41 and 43 the two outputs contain the same 192 particle
+rectangles but differ in order at 163, 166 and 170 positions. The latter
+two Worlds have an unmatched 22×23 sprite. The cause of the queue
+membership difference and its effect on tie order remain open. Focused
+replays also matched the live pixel counts at Worlds 63, 66, 79 and 93.
+
+The storage guard stopped one launch and a compiler quota error prevented
+terrain staging on a second. Neither contributes validation. The earlier
+applicability scan stopped on an archive hash mismatch. The retained
+controls were checked against their named payload hashes separately.
+No full audit or general replacement claim.
+
+[Observation](forest-creature-highlight-20261213.json) · [Replay inputs](forest-creature-highlight-20261213-inputs.bin)
+
+A byte comparison identifies the 22×23 sprite as frame 73 of
+`Sprites/Effects6.spr`. In the retained command streams for Worlds 41
+and 43, raster ordinals 316 and 291 reference payloads 315 and 290.
+Their first 852 payload bytes match that entire frame. World 39 already
+requests the same sprite at (827,162), outside the viewport. The
+[recovered cell producer](../../reconstruction/rendering/world_cell_producer.hpp)
+visits artifacts between effects and creatures. The native mixed plan
+has no artifact phase. Testing that phase against the observed order
+is the next comparison. The asset match alone does not establish which
+producer emitted the row or explain every pixel difference.
