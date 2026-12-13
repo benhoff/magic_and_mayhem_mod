@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# Installed integration check for the Asahi workstation. No desktop input.
+set -euo pipefail
+if (( $# == 3 )); then
+    export BATTLE_BUILD=$(realpath "$1") BATTLE_INSTALL=$(realpath "$2")
+    mkdir "$3"
+    export BATTLE_OUT=$(realpath "$3")
+    private=$(mktemp -d /tmp/mnm-battle.XXXXXXXX)
+    cleanup() {
+        # The private document portal can finish unmounting after KWin exits.
+        for attempt in {1..20}; do
+            if rm -rf -- "$private" 2>/dev/null; then return; fi
+            sleep 0.25
+        done
+        rm -rf -- "$private"
+    }
+    trap cleanup EXIT
+    unset DISPLAY WAYLAND_DISPLAY XAUTHORITY DBUS_SESSION_BUS_ADDRESS
+    export TMPDIR=$private XDG_RUNTIME_DIR=$private/run XDG_CONFIG_HOME=$private/config
+    export XDG_DATA_HOME=$private/data XDG_CACHE_HOME=$private/cache
+    mkdir -m 700 "$XDG_RUNTIME_DIR" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME"
+    dbus-run-session -- kwin_wayland --virtual --width 1440 --height 1000 \
+        --no-lockscreen --no-global-shortcuts --socket battle-test \
+        --exit-with-session "$(realpath "$0")" >"$BATTLE_OUT/kwin.log" 2>&1
+    test -f "$BATTLE_OUT/passed"
+    exit
+fi
+if (( $# )) || [[ ${WAYLAND_DISPLAY:-} != battle-test || -z ${BATTLE_OUT:-} ]]; then
+    echo "Usage: $0 BUILD INSTALL NEW_OUTPUT_DIRECTORY" >&2
+    exit 2
+fi
+coproc SERVER { exec Xwayland -displayfd 1 -fullscreen -geometry 1440x1000 -nolisten tcp; }
+pid=$SERVER_PID
+trap 'kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true' EXIT
+read -r -t 30 screen <&"${SERVER[0]}"
+export DISPLAY=:$screen QT_QPA_PLATFORM=xcb QT_XCB_GL_INTEGRATION=xcb_glx QT_QPA_PLATFORMTHEME=generic
+cd "$BATTLE_OUT"
+exec >player.log 2>&1
+glxinfo -B >glxinfo.txt
+grep -q 'direct rendering: Yes' glxinfo.txt
+grep -q 'Accelerated: yes' glxinfo.txt
+grep -q 'OpenGL renderer string: Apple M1' glxinfo.txt
+player() {
+    local mode=$1 dir=$2
+    shift 2
+    timeout 660 "$BATTLE_BUILD/battle-player" "$mode" "$BATTLE_INSTALL" "$dir" "$DISPLAY" "$@"
+}
+compare() {
+    for stage in mid end; do
+        cmp "$1/$stage.mnw" "$2/$stage.mnw"
+        cmp "$1/$stage.png" "$2/$stage.png"
+    done
+}
+encounter=$BATTLE_BUILD/encounter/native-encounter
+"$encounter" run-combined-planner "$BATTLE_INSTALL" 0 0 32 32 17 0 base.mnw
+player reference reference base.mnw
+player reference restored reference/mid.mnw
+compare reference restored
+"$encounter" resume base.mnw 160 simulation.mnw
+cmp simulation.mnw reference/end.mnw
+player controls controls
+player play live
+cmp live/fight.mnw live/mid.mnw
+player play cold live/fight.mnw
+compare live cold
+"$encounter" resume live/fight.mnw 1032 continued.mnw
+cmp continued.mnw live/end.mnw
+player defeat idle
+touch passed

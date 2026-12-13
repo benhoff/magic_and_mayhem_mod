@@ -650,7 +650,8 @@ class WizardFrame {
           if (living(c.world.creatures.at(v->actor)))
             sources.push_back(v->actor);
       for (auto v = s.controllers.rbegin(); v != s.controllers.rend(); ++v)
-        if (living(c.world.creatures.at(v->actor)))
+        if (const auto &a = c.world.creatures.at(v->actor);
+            living(a) && !c.world.human.at(unsigned(a.ai.owner)))
           sources.push_back(v->actor);
       if (living(c.world.creatures.at(planner.actor)))
         sources.push_back(planner.actor);
@@ -848,6 +849,29 @@ public:
       player.restore(e.animation);
     }
   }
+  void playerCast(const game::CreatureIntent &intent) {
+    const auto actor = intent.actor.slot;
+    const auto &caster = c.world.creatures.at(actor);
+    const auto spell = intent.spell;
+    need(c.world.human[0] && caster.ai.owner == 0 && caster.ai.type == 0 &&
+             living(caster) && (spell == 17 || spell == 41 || spell == 73) &&
+             controller(actor).learned[spell],
+         "Select your living wizard first");
+    need((spell == 17) != intent.target.has_value(), "Choose a spell target");
+    const auto target = intent.target ? intent.target->slot : actor;
+    const auto &recipient = c.world.creatures.at(target).ai;
+    need(recipient.active && recipient.health && ((spell == 73) != (recipient.owner == 0)),
+         "Cure needs an ally and Magic Sphere needs an enemy");
+    need(spell != 41 || recipient.health < recipient.maximumHealth, "Ally already at full health");
+    need(s.admission.resource.at(actor) >= costs.at(spell) * 256u, "Insufficient mana");
+    need(inRange(actor, spell, target), "Target out of range");
+    need(!prepare(actor, spell, target), "Wizard busy");
+    const auto before = s.casts;
+    castSpell(actor, spell, target, recipient.position);
+    need(s.casts != before, spell == 17 ? "Summon unavailable" : "Cast blocked");
+    if (spell == 17)
+      cs::updateNativeWorldPlannerSources(c);
+  }
   void run() {
     need(s.tick != UINT32_MAX && s.tick + 1 == c.native.tick,
          "native wizard frame clock");
@@ -895,6 +919,11 @@ public:
   }
 };
 } // namespace
+void castPlayerSpell(cs::Continuation &c, const Profile &p,
+                     m::OwnedCreatureCommands &commands, const cs::NativeConsequences &fx,
+                     const game::CreatureIntent &intent) {
+  WizardFrame(c, p, commands, fx).playerCast(intent);
+}
 void advanceWizardWorld(cs::Continuation &c, const Profile &p,
                         m::OwnedCreatureCommands &commands,
                         const cs::NativeConsequences &fx) {

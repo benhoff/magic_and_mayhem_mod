@@ -14,6 +14,7 @@ struct Profile {
   reconstruction::combat::MeleeInputs melee;
   reconstruction::combat::ContributionProfiles taskCredit;
   unsigned maximum = 0, scenario = 0;
+  std::vector<std::size_t> navigationSeal;
   unsigned projectedObjects = 0, projectedReferences = 0;
   // Opt-in mixed wizard encounter; older ordinary profiles retain their input.
   std::array<std::array<int,28>,28> stun{};
@@ -30,6 +31,8 @@ void enableOwnerKnowledge(Profile &);
 void enableOwnerVisibility(Profile &);
 void placeOwnerPlannerEncounter(Profile &);
 void enableOwnerPlanner(Profile &, const std::filesystem::path &brain, unsigned seed);
+// Installed Plains battle. Keep the autonomous fixture as the default.
+game::State newBattle(const std::filesystem::path &install);
 void enableMixedRetreatPlanner(Profile &, const std::filesystem::path &brain);
 void enableMixedGuardPlanner(Profile &, const std::filesystem::path &brain);
 void enableMixedInteractionPlanner(Profile &);

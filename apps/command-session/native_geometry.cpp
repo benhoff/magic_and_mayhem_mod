@@ -38,6 +38,27 @@ reconstruction::CreatureAcceptanceHelpers NativeCreatureGeometry::acceptance(){
   a.object_state=[this](unsigned token){if(!token)throw std::invalid_argument("native actor token");return actor(token-1);};
   a=reconstruction::with_movement_test(a,h);reconstruction::CellHelpers c;c.dimensions=a.dimensions;return reconstruction::with_cell_test(a,reconstruction::with_occupancy_test(c,v.map));
 }
+std::vector<model::Cell> NativeCreatureGeometry::initialStands(unsigned slot) {
+  // No reservations can change during this scan. Reuse one occupancy image
+  // for the same legal() and ground() predicates across the interior.
+  const auto map = view();
+  const auto movementTest = movement();
+  const auto cellTest = acceptance();
+  const auto parameters = reconstruction::creature_movement_parameters(actor(slot));
+  const auto d = state_.world.dimensions;
+  std::vector<model::Cell> result;
+  for (int z = 1; z < d.z - 1; ++z)
+    for (int y = 1; y < d.y - 2; ++y)
+      for (int x = 1; x < d.x - 2; ++x) {
+        const model::Cell point{x, y, z};
+        const auto q = coordinates(point);
+        if (reconstruction::test_creature_cell(slot + 1, q, cellTest) &&
+            movementTest.check(reconstruction::MovementCheck::check_46b0, q, parameters) &&
+            reconstruction::test_cell_support(q, parameters, map))
+          result.push_back(point);
+      }
+  return result;
+}
 bool NativeCreatureGeometry::cell(const model::AutonomousCreature &a,model::Cell p){(void)index(state_,p);return reconstruction::test_creature_cell(a.ai.slot+1,coordinates(p),acceptance());}
 bool NativeCreatureGeometry::legal(const model::AutonomousCreature &a,model::Cell p){auto h=movement();const auto parameters=reconstruction::creature_movement_parameters(actor(a.ai.slot));return cell(a,p)&&h.check(reconstruction::MovementCheck::check_46b0,coordinates(p),parameters);}
 bool NativeCreatureGeometry::ground(const model::AutonomousCreature &a,model::Cell p){(void)index(state_,p);return reconstruction::test_cell_support(coordinates(p),reconstruction::creature_movement_parameters(actor(a.ai.slot)),view())!=0;}

@@ -1,3 +1,4 @@
+#include "battle_viewer.hpp"
 #include "encounter_scene.hpp"
 #include "greenhenge_viewer.hpp"
 #include <QApplication>
@@ -197,8 +198,15 @@ int main(int argc, char **argv) try {
     viewer->show();
     return app.exec();
   }
+  if ((argc == 3 || argc == 4) && std::string_view(argv[1]) == "--battle") {
+    const auto save = argc == 4 ? std::optional{std::filesystem::path(argv[3])} : std::nullopt;
+    mnm::scene::BattleViewer viewer(argv[2], save);
+    viewer.show();
+    return app.exec();
+  }
   if (argc != 3) {
     std::cerr << "Usage: native-encounter-viewer ASSET_ROOT ENCOUNTER_CHECKPOINT\n"
+                 "       native-encounter-viewer --battle ASSET_ROOT [BATTLE_SAVE]\n"
                  "       native-encounter-viewer --greenhenge ASSET_ROOT [PREPARED_TERRAIN]\n";
     return 2;
   }

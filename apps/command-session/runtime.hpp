@@ -38,6 +38,7 @@ struct Hooks {
                      model::OwnedCreatureCommands &)> actionTransition;
   std::function<void(model::AutonomousCreature &, model::OwnedCreatureCommands &)> actionTick;
   std::function<void(model::AutonomousCreature &)> supplied;
+  std::function<void(model::OwnedCreatureCommands &, const game::CreatureIntent &)> cast;
   std::function<void(unsigned)> release;
   std::function<void(model::AutonomousCreature &, bool)> peer;
   std::function<std::vector<game::CreatureRuleEvent>(

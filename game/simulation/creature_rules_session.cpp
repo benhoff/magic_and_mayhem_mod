@@ -12,8 +12,10 @@ void validateTarget(const World &world, const CreatureIntent &intent) {
   if (intent.target)
     require(world.find(*intent.target) != nullptr,
             "creature command target is stale");
-  require(unsigned(intent.kind) <= unsigned(CreatureOrderKind::clear),
+  require(unsigned(intent.kind) <= unsigned(CreatureOrderKind::cast),
           "unknown creature command");
+  require((intent.kind == CreatureOrderKind::cast) == (intent.spell != 0),
+          "spell requires a cast command");
   if (intent.kind == CreatureOrderKind::attack ||
       intent.kind == CreatureOrderKind::follow)
     require(intent.target.has_value(), "creature command requires a target");

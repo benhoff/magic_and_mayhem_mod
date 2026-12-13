@@ -2,6 +2,9 @@
 #include "encounter.hpp"
 namespace mnm::encounter {
 // Staged native composition; no callback or host pointer enters a checkpoint.
+void castPlayerSpell(cs::Continuation &, const Profile &,
+                     cs::model::OwnedCreatureCommands &, const cs::NativeConsequences &,
+                     const game::CreatureIntent &);
 void advanceWizardWorld(cs::Continuation &, const Profile &,
                         cs::model::OwnedCreatureCommands &,
                         const cs::NativeConsequences &);

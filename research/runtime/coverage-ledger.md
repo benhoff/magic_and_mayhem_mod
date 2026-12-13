@@ -41730,3 +41730,39 @@ replay in each mode matched 121,120 steps and retained PE32 decisions on
 72,636 nonfinite stress inputs. The opt-in adapter verifies every decision
 against PE32. Campaign execution, timing and independent replacement remain
 open. [Scope, controls and reproduction](owner-selector-native.md)
+
+## Native wizard battle on Celtic Plains — 2026-12-12
+
+`NR.native-plains-wizard-battle` links the
+[installed viewer and automated player](../../apps/scene-session/README.md#celtic-plains-wizard-battle)
+to [native integration evidence](native-battle-20261212.json).
+The [history review](native-battle-history-20261212.json) accounts for
+prior committed transitions separately.
+
+* The seed-17, 32×32 mixed reference produced eight creature identities,
+  33 distinct wizard frames, two summons and four impacts through tick 160.
+  Scene and headless snapshots agree. A new process restored tick 128 and
+  reproduced the tick-128 and tick-160 snapshots and pixels.
+* The player controls owner 0. The existing ordinary planner starts on
+  owner 1's slot 4. Both wizard controllers retain their mana and effects.
+  The human wizard does not enter the AI task queue. The viewer admits
+  generation-bound orders and casts through the native session. The same
+  tick can have multiple presentation revisions.
+* The private Apple M1 Xwayland player selected the summoned Crocodile,
+  moved it, queued an Attack, directed allied attacks, cast ten Magic Spheres
+  and healed an ally. Save and fresh-process Load at tick 54 reproduced the
+  same pixels and simulation through victory at tick 1086. Headless replay
+  also matched the terminal save. Idle play reached defeat at tick 2254.
+  The viewer stepped the final tick, cleared the stale wizard selection
+  and disabled further playback. Separate input checks covered pan while
+  paused, live orders, refusals, Restart and New battle.
+* The navigation seal had hidden perimeter art. The adapter removes only
+  the seal's added flag in the presentation copy. Cure uses its saved cast
+  coordinates. A freshly launched Sphere has a position before its first
+  movement refresh supplies light coordinates. The unlit scene leaves that
+  admission absent, preserving the emitting-light guard.
+
+Scope is the installed native fixture and view zero. Opposite edges of the
+sealed crop can show height seams. The tests make no original-game,
+live-replacement, lighting, timing, full-map or spellbook parity claim.
+No balance settings or save format changed.

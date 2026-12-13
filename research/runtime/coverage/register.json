@@ -219634,6 +219634,84 @@
         "tools/summon_worker_launch.py",
         "tools/rts_controls_launch.py"
       ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "apps/scene-session/README.md",
+        "research/runtime/coverage-ledger.md",
+        "research/formats/native-wizard-continuation.md",
+        "research/runtime/owner-task6-composed-loop.md"
+      ],
+      "evidence": [
+        "SCENE.installed-plains-wizard-battle-20261212"
+      ],
+      "id": "NR.native-plains-wizard-battle",
+      "implementation": [
+        "apps/command-session/native_geometry.cpp",
+        "apps/command-session/native_geometry.hpp",
+        "apps/command-session/runtime.cpp",
+        "apps/command-session/runtime.hpp",
+        "apps/native-encounter/combat.cpp",
+        "apps/native-encounter/encounter.hpp",
+        "apps/native-encounter/profile.cpp",
+        "apps/native-encounter/wizards.cpp",
+        "apps/native-encounter/wizards.hpp",
+        "apps/scene-session/battle_viewer.cpp",
+        "apps/scene-session/battle_viewer.hpp",
+        "apps/scene-session/encounter_scene.cpp",
+        "apps/scene-session/encounter_scene.hpp",
+        "apps/scene-session/encounter_viewer.cpp",
+        "apps/scene-session/native_source.cpp",
+        "apps/scene-session/native_source.hpp",
+        "apps/world-scene/map_navigation.cpp",
+        "apps/world-scene/map_navigation.hpp",
+        "game/simulation/creature_rules_session.cpp",
+        "game/simulation/creature_rules_session.hpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "No original-game comparison, replacement, new balance rules or general scenario loader.",
+        "Single view, sealed crop with visible wrap seams, no lighting or original UI parity."
+      ],
+      "scope": "Installed CPsec01 crop (0,0,32,32), scenario 10, seed 17. Match AI-only mixed poses, summons, effects and headless state through tick 160. Human owner 0 against owner 1 using native commands, Move and Attack queues, summon, Cure, Magic Sphere, mana, combat and wizard death. Private XTest viewer controls, mid-fight Save, fresh-process Load and terminal replay.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "native_rendering",
+      "tests": [
+        "tests/battle-player.cpp",
+        "tests/test-native-battle.sh",
+        "tests/encounter-scene-test.cpp",
+        "tests/test-encounter-scene.py",
+        "tests/native-wizard-encounter-test.cpp"
+      ],
+      "title": "Playable native Celtic Plains wizard battle and deterministic viewer replay",
+      "validation_dependencies": [
+        "apps/scene-session/CMakeLists.txt",
+        "apps/native-encounter/wizard_profile.cpp",
+        "apps/native-encounter/main.cpp",
+        "apps/command-session/codec.cpp",
+        "apps/command-session/native_wizard_state.cpp",
+        "apps/command-session/native_owner_sources.cpp",
+        "apps/command-session/native_owner_planner.cpp",
+        "apps/command-session/native_providers.cpp",
+        "apps/scene-session/session.cpp",
+        "apps/scene-session/animation_binding.cpp",
+        "reconstruction/casting/admission.cpp",
+        "reconstruction/casting/cure_effect.cpp",
+        "reconstruction/casting/projectile.cpp",
+        "reconstruction/rendering/effect_placement.cpp",
+        "reconstruction/rendering/effect_transition.cpp",
+        "reconstruction/creature-ai/transfer_commands_owned.cpp",
+        "renderer/resources/resource_cache.cpp",
+        "game/persistence/store_posix.cpp"
+      ]
     }
   ],
   "builds": [
@@ -219645,14 +219723,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-04273fa5db2eeb19f76041055a89297d3bed369555e07f823bfc4e373dd94f31.json",
-    "sha256": "04273fa5db2eeb19f76041055a89297d3bed369555e07f823bfc4e373dd94f31"
+    "path": "research/runtime/coverage/evidence-dependencies-683aadc348e2cef57feacf603bc49e8e45c21cd66e0dffc7e84b900fb4ed52c3.json",
+    "sha256": "683aadc348e2cef57feacf603bc49e8e45c21cd66e0dffc7e84b900fb4ed52c3"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-55523ec08adb07127831c0bb358ed2c3e7a6f7578b1a78c3a680732907489e9e.json",
-    "sha256": "55523ec08adb07127831c0bb358ed2c3e7a6f7578b1a78c3a680732907489e9e"
+    "path": "research/runtime/coverage/source-index-8f2b1c193e14723936e586a7b84ec27f93f6c9454144851e77d594944e66adcb.json",
+    "sha256": "8f2b1c193e14723936e586a7b84ec27f93f6c9454144851e77d594944e66adcb"
   },
   "dispatch_tables": [
     {
@@ -230360,6 +230438,45 @@
     }
   ],
   "evidence": [
+    {
+      "id": "SCENE.installed-plains-wizard-battle-20261212",
+      "kind": "native_integration",
+      "scope": "Seed 17 CPsec01 installed native battle. Human owner 0 plays against owner 1. AI-only scenario 10 remains a separate reference. No original comparison, replacement, performance or balance claim.",
+      "record": "research/runtime/native-battle-20261212.json",
+      "sha256": "1e695f140dbae034e0e6a032f156b8217da52f0fe6002630023cf85bd1b0308b",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/reference/through",
+          "equals": 160
+        },
+        {
+          "pointer": "/battle/save_tick",
+          "equals": 54
+        },
+        {
+          "pointer": "/battle/cold_matches",
+          "equals": true
+        },
+        {
+          "pointer": "/battle/terminal_tick",
+          "equals": 1086
+        },
+        {
+          "pointer": "/battle/defeat_tick",
+          "equals": 2254
+        },
+        {
+          "pointer": "/regression/world-source/stale_handle_rejected",
+          "equals": true
+        }
+      ]
+    },
     {
       "id": "SCENE.installed-crocodile-sequence-redirect-latest-20261212",
       "kind": "native_integration",
@@ -559101,6 +559218,24 @@
       ],
       "evidence": [
         "AI.host-owner-selector-20261212"
+      ]
+    },
+    {
+      "id": "SCENE.native-plains-wizard-battle-seed17",
+      "scope": "Installed CPsec01 crop (0,0,32,32), scenario 10, seed 17. Match AI-only mixed poses, summons, effects and headless state through tick 160. Human owner 0 against owner 1 using native commands, Move and Attack queues, summon, Cure, Magic Sphere, mana, combat and wizard death. Private XTest viewer controls, mid-fight Save, fresh-process Load and terminal replay.",
+      "level": "headless",
+      "behaviors": [
+        "NR.native-plains-wizard-battle"
+      ],
+      "tests": [
+        "tests/battle-player.cpp",
+        "tests/test-native-battle.sh",
+        "tests/encounter-scene-test.cpp",
+        "tests/test-encounter-scene.py",
+        "tests/native-wizard-encounter-test.cpp"
+      ],
+      "evidence": [
+        "SCENE.installed-plains-wizard-battle-20261212"
       ]
     }
   ],
