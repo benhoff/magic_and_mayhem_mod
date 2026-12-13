@@ -42777,3 +42777,35 @@ supplied route, admission, rate, samples and one supported destination
 limit the result. Other interrupts, natural reachability, redirect routing,
 scene consumption and live bypass remain open. Historical applicability
 lookup failed archive verification. No historical or replacement promotion.
+
+
+
+
+
+
+
+### Kind 6 evaluation in the native selector — 2026-12-13
+
+[AI.host-owner-selector](owner-selector-native.md#combined-kind-6-evaluation-and-ranking)
+adds opt-in `sweep6`. It shares the AI.owner-kind6-snapshot-planning
+evaluator with the standalone worker. For a fresh primary ordinary target
+and unconditional previous-task pass, native code evaluates, ranks and
+advances the copied strategic RNG in one exchange. PE32 still captures
+and commits the World state, saves the winner, and handles partial probes
+and conditional replacement. Default policy and live statuses are unchanged.
+
+The [first comparison](sweep-kind6-comparison-20261213.json) lost source
+stability during test peer edits and supplies no validation credit.
+The [stable comparison](sweep-kind6-verified-20261213.json) and
+[six-mode replay](sweep-kind6-stream-20261213.json) matched all 103
+pinned sources. Each mode processed 193,756 isolated selector steps with
+121,120 accepted and 72,636 local decisions. Both sweeps finished 5,695
+times and resumed 33,668 times. No transport failures or disagreements.
+
+Separately, four synthetic V7 proposals matched V2 plus guest ranking
+on features, grant, lifetime, risk, score, chooser and RNG. Three needed
+a ranking draw. Three refusals left the slot usable. Live V7 reachability,
+capture and commit, timing, and installation remain unverified. Seven
+retained profiles reproduced. A wider archive hash mismatch limited
+applicability review to individually verified payloads.
+[History review](sweep-kind6-history-20261213.json) grants no prior execution credit.

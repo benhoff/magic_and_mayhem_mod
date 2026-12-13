@@ -216,7 +216,7 @@ def analyze(bundle):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('inputs', type=Path)
-    parser.add_argument('--channel', action='store_true', help='Decode a closed V4 through V6 channel directly')
+    parser.add_argument('--channel', action='store_true', help='Decode a closed V4 through V7 channel directly')
     args = parser.parse_args()
     if args.channel:
         print(json.dumps(diagnostics(args.inputs.read_bytes()), indent=2))

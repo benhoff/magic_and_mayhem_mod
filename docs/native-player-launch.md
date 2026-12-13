@@ -37,9 +37,12 @@ Use `MNM_OWNER_SELECTOR_NATIVE=ranking` to delegate both transitions and
 finite offer ranking. PE32 still supplies strategic draws and executes the
 callbacks. Use `MNM_OWNER_SELECTOR_NATIVE=sweep` to keep count-selector
 continuations and winner checkpoints on the host across budget yields.
-This mode has headless validation only. All worker modes are opt-in. After a run, inspect
-[selector timing and fallback diagnostics](../research/runtime/owner-selector-native.md#native-owner-sweeps)
-in the session's `owner-selector-v6.bin`.
+Use `MNM_OWNER_SELECTOR_NATIVE=sweep6` to also evaluate and rank eligible
+fresh kind 6 targets in one request. Leave `MNM_OWNER_KIND6_NATIVE` off
+with this mode. Both sweep modes have headless validation only. All worker
+modes are opt-in. After a run, inspect the
+[selector diagnostics](../research/runtime/owner-selector-native.md#native-owner-sweeps)
+in `owner-selector-v7.bin` for `sweep6` or `owner-selector-v6.bin` otherwise.
 
 In campaign gameplay, **Idle: N (F2)** shows the count of eligible waiting
 summons. Click it or press **F2** to select and center on the next one; feedback

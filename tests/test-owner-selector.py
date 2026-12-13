@@ -29,6 +29,14 @@ class Selector(unittest.TestCase):
             with self.assertRaises(ValueError):
                 launch.selected(self.metadata | {key: None}, self.env | {launch.MODE: 'shadow'})
 
+    def test_combined_guards(self):
+        env = self.env | {launch.MODE: 'sweep6'}
+        self.assertEqual(launch.selected(self.metadata, env), 6)
+        for key in (launch.KIND6_CHANNEL, 'MNM_OWNER_KIND6_NATIVE', 'MNM_HOSTILE_PREPARATION',
+                    'MNM_HOSTILE_TARGET_PROBES', 'MNM_HOSTILE_CANDIDATE'):
+            with self.assertRaises(ValueError):
+                launch.selected(self.metadata, env | {key: '1'})
+
     def test_unavailable(self):
         env = self.env | {launch.MODE: '1'}
         with patch.object(launch, 'stage_worker', return_value=None):
