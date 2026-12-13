@@ -41741,3 +41741,17 @@ with no body row still changes occupancy and sighting. These are endpoint
 analysis and synthetic service controls. Original callback internals, transient
 writes, nested state and advancing gameplay without original drawing remain
 open. Historical evidence, engine paths and replacement statuses are unchanged.
+
+## Original cell visits and simulation side effects, 2026-12-12
+
+[SM02](scene-phase-observation.md) records isolated comparison for
+`NR.scene-phase-observation`. Native replay matched 32 original cell visits
+and 116 service boundaries. Zero-row visits include sight sharing and
+discovery, stale-list repairs and particle RNG advancement on capacity
+rejection. Three damaged traces were refused. The fixture uses authored
+state and bounded service models. Later simulation readers, general service
+equivalence, live World progression and drawing bypass remain open.
+The local No-CD inventory `438a39a2` is unavailable. Formal address mapping
+and comparison status remain pending. The original acquisition retains the
+initial contract fingerprint. [Host replay](scene-phase-replay-20261212.json)
+binds the current diagnostic scope without another guest run.

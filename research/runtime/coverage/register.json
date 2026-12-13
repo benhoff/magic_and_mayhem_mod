@@ -219643,6 +219643,53 @@
         "tools/summon_worker_launch.py",
         "tools/rts_controls_launch.py"
       ]
+    },
+    {
+      "id": "NR.scene-phase-observation",
+      "title": "Paired original cell visit instrumentation and native replay",
+      "kind": "native_policy",
+      "confidence": "provisional",
+      "scope": "No-CD isolated 4f8960 two-visit fixture. Compare writable data on entry, return and both sides of selected 49bd20 unlink, 49a600 cut, 506220 local test, 466870 commander, 508ca0 sight, 51fa60 history and 54e200 particle draws. Authored 16-case matrix, fixed pool lifetimes, bare descriptors and empty secondary layers.",
+      "original": [],
+      "documents": [
+        "research/runtime/scene-phase-observation.md",
+        "research/runtime/scene-phase-original-20261212.json"
+      ],
+      "implementation": [
+        "tools/test-scene-phases.py",
+        "tests/scene-phase-probe.c",
+        "tests/scene-phase-replay.cpp"
+      ],
+      "tests": [
+        "tests/scene-phase-cases.h",
+        "tools/test-scene-phases.py"
+      ],
+      "validation_dependencies": [
+        "tests/rts-controls-freestanding32.h",
+        "reconstruction/rendering/effect_cleanup.cpp",
+        "reconstruction/rendering/effect_cleanup.hpp",
+        "reconstruction/rendering/effect_placement.hpp",
+        "reconstruction/rendering/effect_lighting.hpp",
+        "reconstruction/rendering/terrain_static_lighting.hpp",
+        "reconstruction/rendering/terrain_lighting.hpp",
+        "reconstruction/rendering/kind8_random.hpp",
+        "reconstruction/rendering/world_cell_producer.hpp"
+      ],
+      "evidence": [
+        "SM02.scene-phase-original-20261212",
+        "SM02.scene-phase-replay-20261212"
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      },
+      "remaining_gaps": [
+        "No live World or bypass. Next simulation readers, nested or transient writes, particle consumption after queueing, sound, complex visibility and general effect lists remain open.",
+        "Formal No-CD 0x4f8960 mapping and comparison stage await the missing historical inventory 438a39a2. SM02 records fixture execution only."
+      ]
     }
   ],
   "builds": [
@@ -219654,14 +219701,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-04273fa5db2eeb19f76041055a89297d3bed369555e07f823bfc4e373dd94f31.json",
-    "sha256": "04273fa5db2eeb19f76041055a89297d3bed369555e07f823bfc4e373dd94f31"
+    "path": "research/runtime/coverage/evidence-dependencies-ae6f8d68143c7385377da267d23ae1cda0fdd0284cd74b523c1423eb559faba4.json",
+    "sha256": "ae6f8d68143c7385377da267d23ae1cda0fdd0284cd74b523c1423eb559faba4"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-bdd571c9c716c34f81755c82d60a1bec46c0f05c00586400d842c3581e5d0946.json",
-    "sha256": "bdd571c9c716c34f81755c82d60a1bec46c0f05c00586400d842c3581e5d0946"
+    "path": "research/runtime/coverage/source-index-4fa832e56d44a1e924e57e37e4d1d460dbfd97199676a9bbb39730b6164856ff.json",
+    "sha256": "4fa832e56d44a1e924e57e37e4d1d460dbfd97199676a9bbb39730b6164856ff"
   },
   "dispatch_tables": [
     {
@@ -523656,6 +523703,70 @@
         {
           "pointer": "/apply/failed",
           "equals": 0
+        }
+      ]
+    },
+    {
+      "id": "SM02.scene-phase-original-20261212",
+      "kind": "isolated_original",
+      "scope": "No-CD isolated 4f8960 two-visit fixture. Compare writable data on entry, return and both sides of selected 49bd20 unlink, 49a600 cut, 506220 local test, 466870 commander, 508ca0 sight, 51fa60 history and 54e200 particle draws. Authored 16-case matrix, fixed pool lifetimes, bare descriptors and empty secondary layers.",
+      "build": "nocd-40209ca7",
+      "record": "research/runtime/scene-phase-original-20261212.json",
+      "sha256": "d856e1a755ebd2cf404caf7de1f46b9b0fd5e69419bc3baedb9f25c1b3051b08",
+      "original_hash_pointer": "/original_sha256",
+      "claims_pointer": "/claims",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/cases",
+          "equals": 16
+        },
+        {
+          "pointer": "/comparison/visits",
+          "equals": 32
+        },
+        {
+          "pointer": "/comparison/service_boundaries",
+          "equals": 116
+        }
+      ]
+    },
+    {
+      "id": "SM02.scene-phase-replay-20261212",
+      "kind": "native_integration",
+      "scope": "Host-only replay over SM02 retained pristine and instrumented traces. No new guest execution, original mapping or live integration.",
+      "record": "research/runtime/scene-phase-replay-20261212.json",
+      "sha256": "8507de072080d436f06800d62318c17d56fdc3d5edf047e05a179af38fb17b15",
+      "claims_pointer": "/claims",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/cases",
+          "equals": 16
+        },
+        {
+          "pointer": "/comparison/visits",
+          "equals": 32
+        },
+        {
+          "pointer": "/comparison/service_boundaries",
+          "equals": 116
         }
       ]
     }
