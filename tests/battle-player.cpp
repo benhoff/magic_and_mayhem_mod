@@ -2,6 +2,7 @@
 // and real XTest pointer input. Session access below is read-only.
 #include "../apps/scene-session/battle_viewer.hpp"
 #include "../apps/native-encounter/encounter.hpp"
+#include "../apps/command-session/native_owner_sources.hpp"
 #include <QApplication>
 #include <QElapsedTimer>
 #include <QFileDialog>
@@ -92,6 +93,33 @@ void turnover(const fs::path &checkpoint) {
   auto saved = game::readSnapshot(checkpoint);
   check(saved.tick == 175 && encounter::isManaBattle(saved.campaign), "turnover input");
   auto profile = encounter::decodeInputs(saved.campaign);
+  if (encounter::battleMode(saved.campaign) == encounter::BattleMode::veterancy) {
+    const auto rules = encounter::runtime(profile);
+    rules->validate(saved);
+    const auto c = command_session::decode(saved.systems);
+    check(!encounter::veterancy(c, {0, c.generations.at(0)}), "wizard acquired a creature rank");
+    // MNMECB02 has eight generation/XP records at the end of the backend.
+    for (unsigned test = 0; test < 3; ++test) {
+      auto bad = c;
+      auto &data = bad.backend;
+      if (test == 0)
+        data.at(data.size() - 16) ^= 1; // slot 6, wrong generation
+      else if (test == 1)
+        data.at(data.size() - 60) = 1; // slot 0, wizard
+      else
+        data.pop_back();
+      auto corrupt = saved;
+      corrupt.systems = command_session::encode(bad);
+      bool refused = false;
+      try {
+        rules->validate(corrupt);
+      } catch (const std::invalid_argument &) {
+        refused = true;
+      }
+      check(refused, "invalid veteran save accepted");
+    }
+    std::cout << "refused stale XP, wizard XP and truncated records" << std::endl;
+  }
   game::World world(0);
   world.restore(std::move(saved));
   game::CreatureRuleSession session(std::move(world), encounter::runtime(profile));
@@ -113,6 +141,36 @@ void turnover(const fs::path &checkpoint) {
   c = at(760);
   check(c.native.wizards->regeneration == pulses + 2 && encounter::manaSite(c).enemy == 5,
         "income after recapture");
+  const game::Handle original{6, c.generations.at(6)};
+  if (encounter::battleMode(profile.bytes) == encounter::BattleMode::veterancy) {
+    const auto retired = encounter::veterancy(c, original);
+    check(retired && retired->xp == 319 && retired->rank == 3 && !retired->next,
+          "lost elite record");
+    unsigned tick = 760;
+    while (!command_session::nativeWorldSummonAvailable(c, 6) && tick < 1100)
+      c = at(++tick);
+    check(command_session::nativeWorldSummonAvailable(c, 6), "summon slot still in use");
+    game::CreatureIntent cast{{0, c.generations.at(0)}, game::CreatureOrderKind::cast, {}, {}};
+    cast.spell = 17;
+    session.command(cast);
+    c = at(tick);
+    const game::Handle replacement{6, c.generations.at(6)};
+    auto recruit = encounter::veterancy(c, replacement);
+    check(replacement.generation == original.generation + 1 && !encounter::veterancy(c, original) &&
+          recruit && !recruit->xp && !recruit->rank && c.world.creatures.at(6).ai.active,
+          "summon inherited experience");
+    game::CreatureIntent stale{original, game::CreatureOrderKind::clear, {}, {}};
+    const auto fresh = game::encodeSnapshot(session.world().state());
+    bool rejected = false;
+    try {
+      session.command(stale);
+    } catch (const std::invalid_argument &) {
+      rejected = true;
+    }
+    check(rejected && game::encodeSnapshot(session.world().state()) == fresh, "retired order accepted");
+    std::cout << "slot 6 reused at " << tick << " retired XP " << retired->xp
+              << " replacement XP 0" << std::endl;
+  }
   std::cout << "cap 145, holder died at 699, AI recaptured at 754, two more pulses" << std::endl;
 }
 
@@ -335,7 +393,7 @@ public:
     check(start == game::encodeSnapshot(scene().world().state()), "new battle");
     std::cout << "pan, refusals, live orders, pause, restart and new battle" << std::endl;
   }
-  void manaBattle(const std::optional<fs::path> &load) {
+  void manaBattle(const std::optional<fs::path> &load, bool ranks) {
     auto hud = [&] {
       auto *label = viewer.findChild<QLabel *>("manaSource");
       check(label && label->isVisible(), "missing mana objective");
@@ -349,32 +407,49 @@ public:
       }
       check(scene().tick() == tick, "unexpected mana tick");
     };
+    auto progress = [&](unsigned xp, unsigned rank, const char *name) {
+      const auto &c = scene().committed();
+      const auto id = viewer.selection();
+      check(id && id->slot == 6 && id->generation == c.generations.at(6), "summon selection");
+      const auto v = encounter::veterancy(c, {6, id->generation});
+      const auto *label = viewer.findChild<QLabel *>("selection");
+      check(v && v->xp == xp && v->rank == rank && label && label->text().contains(name) &&
+            label->text().contains(QString("%1 XP").arg(xp)), "rank HUD " +
+            (label ? label->text().toStdString() : std::string("missing")));
+      check(!c.execution.at(6).bonusMode124 && c.world.creatures.at(6).ai.maximumHealth == 360,
+            "veterancy changed combat stats");
+      std::cout << "summon " << name << " XP " << xp << " tick " << scene().tick() << std::endl;
+    };
     if (load) {
       file("Load", *load);
       check(feedback() == "Battle loaded", "mana load " + feedback());
     } else {
-      const auto initial = game::encodeSnapshot(scene().world().state());
-      check(hud().contains("Unclaimed"), "source initially occupied");
-      check(viewer.grab().save(QString::fromStdString((out / "neutral.png").string())), "source HUD");
-      advance(1);
-      const auto &guard = scene().committed().world.creatures.at(5);
-      check(guard.ai.behavior == 2 && guard.destination == encounter::ManaSite::center,
-            "AI did not order a move to the source");
-      advance(32);
-      check(hud().contains("Enemy") && scene().battle()->power->enemy == 5, "enemy capture");
-      advance(35);
-      const auto &w = *scene().committed().native.wizards;
-      check(w.regeneration == 1 && w.admission.resource[3] == 91 * 256 &&
-            scene().battle()->mana == 145, "enemy income");
-      check(viewer.grab().save(QString::fromStdString((out / "enemy.png").string())), "enemy HUD");
-      advance(60);
-      check(hud().contains("Unclaimed") && scene().committed().native.wizards->regeneration == 5,
-            "income did not stop on departure");
-      press("Restart");
-      check(game::encodeSnapshot(scene().world().state()) == initial, "mana restart");
-      std::cout << "AI captured at 32, earned 25, lost control by 60" << std::endl;
+      if (!ranks) {
+        const auto initial = game::encodeSnapshot(scene().world().state());
+        check(hud().contains("Unclaimed"), "source initially occupied");
+        check(viewer.grab().save(QString::fromStdString((out / "neutral.png").string())), "source HUD");
+        advance(1);
+        const auto &guard = scene().committed().world.creatures.at(5);
+        check(guard.ai.behavior == 2 && guard.destination == encounter::ManaSite::center,
+              "AI did not order a move to the source");
+        advance(32);
+        check(hud().contains("Enemy") && scene().battle()->power->enemy == 5, "enemy capture");
+        advance(35);
+        const auto &w = *scene().committed().native.wizards;
+        check(w.regeneration == 1 && w.admission.resource[3] == 91 * 256 &&
+              scene().battle()->mana == 145, "enemy income");
+        check(viewer.grab().save(QString::fromStdString((out / "enemy.png").string())), "enemy HUD");
+        advance(60);
+        check(hud().contains("Unclaimed") && scene().committed().native.wizards->regeneration == 5,
+              "income did not stop on departure");
+        press("Restart");
+        check(game::encodeSnapshot(scene().world().state()) == initial, "mana restart");
+        std::cout << "AI captured at 32, earned 25, lost control by 60" << std::endl;
+      }
       press("Summon Crocodile");
       actor(6);
+      if (ranks)
+        progress(0, 0, "Recruit");
       const auto stand = scene().battle()->power->stand;
       const auto d = scene().committed().world.dimensions;
       const reconstruction::TerrainViewProjection projection(d.x, d.y, scene().scene().camera());
@@ -402,36 +477,69 @@ public:
       check(scene().battle()->power->player == 6 && hud().contains("Yours"),
             "summon did not capture");
       advance(19);
-      file("Save", out / "fight.mnw");
+      if (!ranks)
+        file("Save", out / "fight.mnw");
     }
-    check(scene().tick() == 19 && scene().battle()->power && scene().battle()->power->player == 6 &&
-          scene().battle()->mana == 0 && hud().contains("+5 mana") &&
-          scene().battle()->power->nextPulse == 1, "resumed ownership or clock");
-    saveFrame(scene(), out, "mid");
-    check(viewer.grab().save(QString::fromStdString((out / "captured.png").string())), "capture HUD");
-    advance(20);
-    check(scene().battle()->mana == 5 && !control("Magic Sphere")->isEnabled(), "first pulse");
-    advance(25);
-    check(scene().battle()->mana == 10 && control("Magic Sphere")->isEnabled() &&
-          scene().committed().world.creatures.at(5).ai.target == 6, "second pulse or AI contest");
-    spell("Magic Sphere", 3, 8);
-    check(scene().battle()->mana == 2, "funded cast");
-    std::cout << "empty at 14, summon captured at 17, saved at 19, mana 5 then 10, cast at 25" << std::endl;
-    advance(32);
-    order(1);
-    order(2);
-    for (unsigned tick = 35; tick <= 195; tick += tick < 175 ? 10 : 5) {
+    if (!ranks || !load) {
+      check(scene().tick() == 19 && scene().battle()->power && scene().battle()->power->player == 6 &&
+            scene().battle()->mana == 0 && hud().contains("+5 mana") &&
+            scene().battle()->power->nextPulse == 1, "resumed ownership or clock");
+      if (!ranks) {
+        saveFrame(scene(), out, "mid");
+        check(viewer.grab().save(QString::fromStdString((out / "captured.png").string())), "capture HUD");
+      }
+      advance(20);
+      check(scene().battle()->mana == 5 && !control("Magic Sphere")->isEnabled(), "first pulse");
+      advance(25);
+      check(scene().battle()->mana == 10 && control("Magic Sphere")->isEnabled() &&
+            scene().committed().world.creatures.at(5).ai.target == 6, "second pulse or AI contest");
+      spell("Magic Sphere", 3, 8);
+      check(scene().battle()->mana == 2, "funded cast");
+      if (!ranks)
+        std::cout << "empty at 14, summon captured at 17, saved at 19, mana 5 then 10, cast at 25" << std::endl;
+      advance(32);
+      order(1);
+      order(2);
+      for (unsigned tick = 35; tick <= 95; tick += 10) {
+        advance(tick);
+        spell("Magic Sphere", 3, 8);
+      }
+      if (ranks) {
+        advance(100);
+        file("Save", out / "fight.mnw");
+      }
+    }
+    if (ranks) {
+      check(scene().tick() == 100, "veterancy save tick");
+      actor(6);
+      progress(27, 1, "Blooded");
+      saveFrame(scene(), out, "mid");
+      check(viewer.grab().save(QString::fromStdString((out / "rank.png").string())), "rank HUD");
+    }
+    for (unsigned tick = 105; tick <= 195; tick += tick < 175 ? 10 : 5) {
       advance(tick);
       spell("Magic Sphere", 3, 8);
-      if (tick == 175 && !load)
-        saveFrame(scene(), out, "branch");
+      if (tick == 175) {
+        if (ranks) {
+          actor(6);
+          progress(57, 2, "Veteran");
+        }
+        if (!load)
+          saveFrame(scene(), out, "branch");
+      }
     }
     advance(196);
     check(scene().battle()->result == BattleResult::victory && feedback().find("Victory") == 0 &&
           scene().battle()->mana == 20 && scene().committed().native.wizards->regeneration == 36,
           "mana victory " + feedback());
     saveFrame(scene(), out, "end");
-    std::cout << "mana victory 196, 36 pulses, 20 remaining" << std::endl;
+    if (ranks) {
+      const auto &c = scene().committed();
+      auto v = encounter::veterancy(c, {6, c.generations.at(6)});
+      check(v && v->rank == 2 && v->xp == 80, "terminal veteran");
+      std::cout << "veterancy victory 196 XP 80" << std::endl;
+    } else
+      std::cout << "mana victory 196, 36 pulses, 20 remaining" << std::endl;
   }
   void fight(const std::optional<fs::path> &load) {
     if (load) {
@@ -541,13 +649,17 @@ int main(int argc, char **argv) try {
   } else if (mode == "reference" && argc == 6)
     reference(argv[2], argv[5], argv[3]);
   else {
-    check(mode == "play" || mode == "controls" || mode == "mana", "mode");
-    BattleViewer viewer(argv[2], {}, mode == "mana" && argc == 5);
+    check(mode == "play" || mode == "controls" || mode == "mana" || mode == "veterancy", "mode");
+    using encounter::BattleMode;
+    const auto initial = argc == 6 ? BattleMode::standard :
+                         mode == "veterancy" ? BattleMode::veterancy :
+                         mode == "mana" ? BattleMode::power : BattleMode::standard;
+    BattleViewer viewer(argv[2], {}, initial);
     viewer.show();
     QGuiApplication::sync();
     Player player(viewer, argv[3]);
-    if (mode == "mana")
-      player.manaBattle(argc == 6 ? std::optional<fs::path>(argv[5]) : std::nullopt);
+    if (mode == "mana" || mode == "veterancy")
+      player.manaBattle(argc == 6 ? std::optional<fs::path>(argv[5]) : std::nullopt, mode == "veterancy");
     else if (mode == "controls")
       player.controls();
     else

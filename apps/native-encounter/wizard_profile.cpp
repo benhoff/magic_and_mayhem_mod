@@ -301,6 +301,8 @@ Profile decodeWizardInputs(game::Bytes bytes) {
              geometry.ground(c.world.creatures[6], ManaSite::center),
          "mana battle requires the open Plains stand");
     c.world.human[0] = true;
+    if (battleMode(bytes) == BattleMode::veterancy)
+      initializeVeterancy(c);
   }
   cs::prepareNativeContinuation(c, p.native);
   p.bytes = std::move(bytes);

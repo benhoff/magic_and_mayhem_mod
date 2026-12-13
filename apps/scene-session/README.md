@@ -1093,6 +1093,7 @@ cmake -S apps/scene-session -B working/battle -G Ninja -DCMAKE_BUILD_TYPE=Releas
 cmake --build working/battle --target native-encounter native-encounter-viewer native-scene-session battle-player encounter-scene-test
 working/battle/native-encounter-viewer --battle working/game-clean
 working/battle/native-encounter-viewer --mana-battle working/game-clean
+working/battle/native-encounter-viewer --veterancy-battle working/game-clean
 working/battle/native-encounter-viewer --battle working/game-clean working/fight.mnw
 ```
 
@@ -1146,12 +1147,41 @@ restores art hidden solely by the seal. The wrapped crop can still show seams
 where the heights at opposite edges differ. Lighting, camera rotation,
 original interface parity and the rest of the spellbook are outside this view.
 
+### Creature veterancy
+
+Start with `--veterancy-battle` to play the same Place of Power battle
+with experience for Crocodiles on both sides. Send a summoned Crocodile
+to the diamond, let it fight the enemy guard and select it again after
+casting. The selection bar shows its rank, XP and points to the next
+rank. Each gold pip beside the health bar marks one promotion.
+
+| Battle rank | XP required |
+| --- | ---: |
+| Recruit | 0 |
+| Blooded | 20 |
+| Veteran | 50 |
+| Elite | 100 |
+
+A hostile melee strike earns the requested damage amount, including any
+overkill. Wizard spells, healing and movement award no XP. The ranks
+above are native distinctions for this short encounter. Health, damage,
+AI decisions and mana rules stay unchanged. The original game's Lord and
+King bonuses are outside this mode.
+
+A save carries each creature's XP and generation. Loading it restores
+the mode and the ranks. A replacement summon starts as a Recruit even
+when it takes a fallen veteran's slot. Restart and New battle clear XP.
+Progress lasts for one battle.
+
 ### Automated checks
 
-The installed check exercises both modes. In the power battle it clicks
+The installed check exercises all three modes. In the power battle it clicks
 the diamond, spends the last mana, saves just before the first payout,
 loads in a fresh process and uses earned mana to win. A second continuation
 checks the cap, death of the holder, neutral time and recapture by the AI.
+The veterancy player saves after the first promotion, reloads in a fresh
+process, checks the next promotion and wins. A separate branch checks a
+replacement summon and stale orders.
 
 To inspect an AI reference frame or run the automated player on the Asahi
 workstation, use a fresh output directory. The X11 driver is optional for

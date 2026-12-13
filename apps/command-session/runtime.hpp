@@ -52,10 +52,13 @@ class Runtime final : public game::CreatureRuleRuntime {
   Continuation initial_;
   game::Bytes profile_;
   HookFactory hooks_;
+  // Only the provider knows the format of its opaque backend bytes.
+  std::function<void(const Continuation &)> validateBackend_;
   Continuation read(const game::State &) const;
   void publish(game::State &, const Continuation &) const;
 public:
-  Runtime(Continuation initial, game::Bytes profile, HookFactory);
+  Runtime(Continuation initial, game::Bytes profile, HookFactory,
+          std::function<void(const Continuation &)> validateBackend = {});
   void initialize(game::State &, std::uint32_t seed) const override;
   void validate(const game::State &) const override;
   std::vector<game::CreatureRuleEvent> step(game::State &, game::TickInput) const override;

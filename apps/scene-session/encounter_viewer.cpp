@@ -199,15 +199,19 @@ int main(int argc, char **argv) try {
     return app.exec();
   }
   if ((argc == 3 || argc == 4) && (std::string_view(argv[1]) == "--battle" ||
-                                  std::string_view(argv[1]) == "--mana-battle")) {
+                                  std::string_view(argv[1]) == "--mana-battle" ||
+                                  std::string_view(argv[1]) == "--veterancy-battle")) {
     const auto save = argc == 4 ? std::optional{std::filesystem::path(argv[3])} : std::nullopt;
-    mnm::scene::BattleViewer viewer(argv[2], save, std::string_view(argv[1]) == "--mana-battle");
+    using mnm::encounter::BattleMode;
+    const auto mode = std::string_view(argv[1]) == "--veterancy-battle" ? BattleMode::veterancy :
+                      std::string_view(argv[1]) == "--mana-battle" ? BattleMode::power : BattleMode::standard;
+    mnm::scene::BattleViewer viewer(argv[2], save, mode);
     viewer.show();
     return app.exec();
   }
   if (argc != 3) {
     std::cerr << "Usage: native-encounter-viewer ASSET_ROOT ENCOUNTER_CHECKPOINT\n"
-                 "       native-encounter-viewer --battle|--mana-battle ASSET_ROOT [BATTLE_SAVE]\n"
+                 "       native-encounter-viewer --battle|--mana-battle|--veterancy-battle ASSET_ROOT [BATTLE_SAVE]\n"
                  "       native-encounter-viewer --greenhenge ASSET_ROOT [PREPARED_TERRAIN]\n";
     return 2;
   }

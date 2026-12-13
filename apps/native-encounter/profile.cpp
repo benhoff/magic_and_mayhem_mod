@@ -109,20 +109,30 @@ cs::model::BrainInferenceModel loadOwnerModel(const std::filesystem::path &path,
   return model;
 }
 } // namespace
-bool isManaBattle(const game::Bytes &inputs) {
-  return inputs.size() >= 8 && std::equal(inputs.begin(), inputs.begin() + 8, "MNMPOW01");
+BattleMode battleMode(const game::Bytes &inputs) {
+  if (inputs.size() >= 8) {
+    if (std::equal(inputs.begin(), inputs.begin() + 8, "MNMVET01"))
+      return BattleMode::veterancy;
+    if (std::equal(inputs.begin(), inputs.begin() + 8, "MNMPOW01"))
+      return BattleMode::power;
+  }
+  return BattleMode::standard;
 }
 
-game::Bytes battleInputs(const std::filesystem::path &install, bool mana) {
+bool isManaBattle(const game::Bytes &inputs) {
+  return battleMode(inputs) != BattleMode::standard;
+}
+
+game::Bytes battleInputs(const std::filesystem::path &install, BattleMode mode) {
   auto bytes = loadInputs(install, {0, 0, 32, 32}, 10);
-  if (mana)
-    std::copy_n("MNMPOW01", 8, bytes.begin());
+  if (mode != BattleMode::standard)
+    std::copy_n(mode == BattleMode::veterancy ? "MNMVET01" : "MNMPOW01", 8, bytes.begin());
   return bytes;
 }
 
-game::State newBattle(const std::filesystem::path &install, bool mana) {
+game::State newBattle(const std::filesystem::path &install, BattleMode mode) {
   constexpr unsigned seed = 17;
-  auto profile = decodeInputs(battleInputs(install, mana));
+  auto profile = decodeInputs(battleInputs(install, mode));
   profile.initial.world.human[0] = true;
   enableRegionalNavigation(profile);
   enableOwnerPlanner(profile, install / "AI/Brain.dat", seed);
