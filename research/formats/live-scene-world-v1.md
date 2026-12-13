@@ -333,3 +333,74 @@ anchor Y and the resolved SPR height minus origin Y. An edge strictly
 inside the viewport replaces the bottom for this draw. The sentinel
 `0x8ad0` keeps the base viewport. Kind 1 has no auxiliary draw under the
 cut. The source carries the layer, with no per-draw clip or pixel oracle.
+
+## Colour copy and additive particles, version 17
+
+Version 17 was introduced for the 800×600 Forest pilot. It retains the version
+15 fields and adds eight bytes to each
+particle row. Raster tag 3 carries a 1×1, 1×2, 2×1 or 2×2 RGB565 copy
+rectangle as four little-endian pixel words in row-major order. The publisher
+reads the uniform channels or the current per-pixel colour plane before
+traversal. Raster tag 4 carries an equally bounded additive rectangle using
+three low-16-bit RGB channel increments. The fourth word is zero. Other
+raster tags leave the complete extension zero.
+SceneSession derives clipping, anchors and order from the same particle
+placement inputs as the fly rows.
+
+The PE32 publisher admits the recovered colour draw method `0x54ab60`
+for the class tables `0x5c7494` and `0x5c74b0` in the primary RGB565
+path. It also admits additive methods `0x54ab00`, `0x54aaa0` and
+`0x546540` through their recovered class bindings. It reads the current
+owner visibility gate for `0x546540`, retaining rows whose gate suppresses
+the raster as silent rows. Other particle raster states use compatibility when
+admitted to the viewport. Versions 15 and 16 retain their original layouts.
+The original raster supplies the same-World RGB565 reference for the
+host's composed-frame check before import.
+
+
+## Creature body palette, version 18
+
+Version 18 keeps the version 17
+layout and admits bit 6 in each creature draw-state flag word. The publisher
+sets the bit when the pre-traversal creature's 16-bit palette selector at
+`+0xcfb` equals one. The No-CD body append reads this field at `0x4fa5cd`.
+`0x4ffd99` stores it in the queue entry and the primary draw loads it at
+`0x5004a4`. Zero selects the normal palette. Other selector values mark the
+pose unsupported in this publication. Versions 7–17 still reserve that bit
+where they include creature draw-state flags.
+
+The Forest profile binds the installed creature's blue-tint palette using the
+same 16-table shade count as its normal palette, with the blue lighting levels
+and the original session's binary64 arithmetic. SceneSession applies the
+selected palette to the creature body in its existing queue position.
+The independently recorded original compatibility raster serves as the
+comparison. This field covers primary creature body selection. A sprite
+crossing the roof clip still requires the separate lower pass.
+
+## Blended colour particles, version 19
+
+`MNM_LIVE_SCENE_FOREST_PRESENT=1` selects version 19. It keeps the version 18
+layout and adds three raster tags to the particle row. The traversal
+publication leaves the destination size zero. At matching World queue
+entry the producer commits the bound surface dimensions under the serial
+before host acquisition. A prior dialogue or HUD target may still be bound
+during traversal. Mismatched queues, generations or missing queue targets
+invalidate the packet. This step reads no draw entries.
+
+For the two colour
+classes handled by `0x54ab60`, the publisher reads the mode at object
+offset `+0x1c` before traversal. The four little-endian words hold the same
+row-major RGB565 source plane as tag 3, with zero in each unused word.
+
+| Original mode | Wire tag | Composition |
+| --- | --- | --- |
+| 0 | 3 | Copy |
+| 1 | 5 | Quarter destination |
+| 2 | 6 | Half source and half destination |
+| 3 | 7 | Quarter source |
+
+SceneSession applies the existing RGB565 rectangle blend at the particle's
+sorted position. The destination comes from the canvas at that point in
+the queue. Tag 4 remains additive. Versions 17 and 18 reject tags 5–7.
+The 1–2 pixel bounds on each axis still apply. Unrecognized modes publish
+tag 0 and force compatibility if the row is admitted for drawing.

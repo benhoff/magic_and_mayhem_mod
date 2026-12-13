@@ -23,8 +23,12 @@
 #define MNM_LSW_MIXED_SHADOW_VERSION 14u
 #define MNM_LSW_SHADOW_CLIP_VERSION 15u
 #define MNM_LSW_SHADOW_CLIP_WITNESS_VERSION 16u
+#define MNM_LSW_PARTICLE_RASTER_VERSION 17u
+#define MNM_LSW_CREATURE_PALETTE_VERSION 18u
+#define MNM_LSW_PARTICLE_BLEND_VERSION 19u
 #define MNM_LSW_CELL_CREATURES "MNM_LIVE_SCENE_CELL_CREATURES"
 #define MNM_LSW_SHADOW "MNM_LIVE_SCENE_SHADOW"
+#define MNM_LSW_FOREST_PRESENT "MNM_LIVE_SCENE_FOREST_PRESENT"
 #define MNM_LSW_COMPARE_FRAMES "MNM_LIVE_SCENE_COMPARE_FRAMES"
 #define MNM_LSW_CREATURE_BATCH "MNM_LIVE_SCENE_CREATURE_BATCH"
 #define MNM_LSW_TERRAIN_BATCH "MNM_LIVE_SCENE_TERRAIN_BATCH"
@@ -128,6 +132,8 @@ enum {
 #define MNM_LSW_CC_UNSUPPORTED_POSE 16u
 #define MNM_LSW_CC_COMBAT 32u
 #define MNM_LSW_CC_ALL_FLAGS 63u
+/* Version 18 adds the original creature body palette selection to flags. */
+#define MNM_LSW_CC_BLUE_PALETTE 64u
 #define MNM_LSW_CC_ROW_BYTES (4u*MNM_LSW_CC_WORDS)
 /* Version 9 extends the cell header and each actor row. Secondary slots
  * still follow the actor rows. Version 10 adds the separate v6 witness. */
@@ -158,6 +164,17 @@ enum {
 #define MNM_LSW_PT_UNSUPPORTED 0u
 #define MNM_LSW_PT_FLY 1u
 #define MNM_LSW_PT_SILENT 2u
+#define MNM_LSW_PT_COLOUR_COPY 3u
+#define MNM_LSW_PT_ADDITIVE 4u
+/* V19 blends the same row-major RGB565 plane with the destination. */
+#define MNM_LSW_PT_QUARTER_DESTINATION 5u
+#define MNM_LSW_PT_HALF 6u
+#define MNM_LSW_PT_QUARTER_SOURCE 7u
+/* V17 extends each row with four little-endian raster words. Both tags
+ * admit 1–2 pixels per axis. Copy uses row-major RGB565 pixels, additive
+ * uses three low-16-bit channel increments. Unused words are zero. */
+#define MNM_LSW_PT_RASTER_WORDS 4u
+#define MNM_LSW_PT_RASTER_ROW_BYTES (MNM_LSW_PT_ROW_BYTES + 2u*MNM_LSW_PT_RASTER_WORDS)
 
 
 /* The shadow version appends a consumer-entry witness after the v1 snapshot.
@@ -198,6 +215,8 @@ enum {
  * UINT32_MAX marks the software consumer, which skips this clip step. */
 #define MNM_LSW_SHADOW_CLIP_BYTES (MNM_LSW_MIXED_BYTES + 4u)
 #define MNM_LSW_SHADOW_CLIP_WITNESS_BYTES (MNM_LSW_MIXED_SHADOW_BYTES + 4u)
+#define MNM_LSW_PARTICLE_RASTER_BYTES (MNM_LSW_SHADOW_CLIP_BYTES + \
+    MNM_LSW_PT_MAX*(MNM_LSW_PT_RASTER_ROW_BYTES-MNM_LSW_PT_ROW_BYTES))
 
 #define MNM_LSW_PARTICLE_SHADOW_BYTES (MNM_LSW_PARTICLE_BYTES + \
     MNM_LSW_SHADOW_HEADER + MNM_LSW_SHADOW_ROWS*MNM_LSW_SHADOW_ROW)

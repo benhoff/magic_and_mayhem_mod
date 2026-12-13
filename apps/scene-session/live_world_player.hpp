@@ -9,7 +9,7 @@ namespace mnm::scene {
 
 enum class LiveSceneRefusalReason {
     publication, unsupportedVisual, missingProfile, footprint, profileLayers,
-    ambiguousProfile, spriteCatalog, ambiguousSpriteCatalog, render, count
+    ambiguousProfile, spriteCatalog, ambiguousSpriteCatalog, render, forestScope, pixelMismatch, count
 };
 
 class LiveSceneRefusal : public std::invalid_argument {
@@ -52,6 +52,7 @@ struct LiveSceneQueueComparison {
 
 struct LiveSceneComparison {
     std::uint64_t pixels=0, different=0;
+    std::uint64_t outsidePixels=0, differentOutside=0;
     std::optional<LiveSceneQueueComparison> queue;
 };
 
@@ -61,7 +62,11 @@ class LiveSceneWorldPlayer {
 public:
     LiveSceneWorldPlayer(render::GlBlitter&,assets::AssetStore,SceneManifest);
     ~LiveSceneWorldPlayer();
-    render::GpuFrame draw(const LiveSceneWorldInput&,render::SurfaceId legacy,LiveSceneComparison* comparison=nullptr);
+    render::GpuFrame draw(const LiveSceneWorldInput&,render::SurfaceId legacy,
+                          LiveSceneComparison* comparison=nullptr,bool compareComposition=false);
+    using ReferenceReader = std::function<render::Image()>;
+    render::GpuFrame drawComposed(const LiveSceneWorldInput&,const ReferenceReader&,
+                                  LiveSceneComparison&);
     using RasterObserver = std::function<void(const SceneFramePlan&, const assets::ResourceManager&,
                                                const render::Image&)>;
     LiveSceneComparison compare(const LiveSceneWorldInput&,const render::Image& reference,
@@ -74,6 +79,8 @@ private:
     struct ArtRevision {std::uint32_t hash; std::vector<Fingerprint> frames;};
     const ArtRevision& fingerprints(const std::string&);
     bool prepareResources(const LiveSceneWorldInput&, bool terrainOnly);
+    render::GpuFrame draw(const LiveSceneWorldInput&,render::SurfaceId,
+                          const ReferenceReader*,LiveSceneComparison*,bool);
     SceneFramePlan prepare(const LiveSceneWorldInput&);
     SceneLayerSource bind(const LiveSceneEntity&);
     render::GlBlitter& gl_;

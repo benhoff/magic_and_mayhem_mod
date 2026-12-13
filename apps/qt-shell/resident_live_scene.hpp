@@ -25,10 +25,11 @@ public:
     ResidentLiveScene(const std::string& channel,std::uint64_t nonce,
                       const std::string& game,const std::string& manifest);
     ~ResidentLiveScene();
+    static bool forestPresentationEnabled();
     std::shared_ptr<const mnm::scene::LiveSceneWorldInput> capture(std::uint64_t world);
     mnm::render::GpuFrame draw(mnm::render::GlBlitter&,
         const std::shared_ptr<const mnm::scene::LiveSceneWorldInput>&,
-        const mnm::render::GpuFrame&,mnm::render::SurfaceId,QOffscreenSurface*,
+        const mnm::render::GpuFrame&,mnm::render::SurfaceId,QOpenGLContext*,QOffscreenSurface*,
         const mnm::legacy::CanvasProducerStream&,const mnm::render::Image* rasterEntry=nullptr);
     bool rasterTrace(const std::shared_ptr<const mnm::scene::LiveSceneWorldInput>&) const;
     enum class TerrainBatch { disabled, shadow, replace, fullCapture };
@@ -40,6 +41,7 @@ public:
         mnm::legacy::CanvasProducerStream&);
     void terrainReady(std::uint64_t world, double renderingMs);
     void terrainImported(std::uint64_t world);
+    void viewportImported(std::uint64_t world);
     void pollRetirement();
     void retire();
     QJsonObject report() const;

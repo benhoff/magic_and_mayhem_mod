@@ -130,15 +130,28 @@ LiveSceneQueueComparison compareQueue(const SceneSession& scene,const SceneFrame
 }
 
 void comparePixels(LiveSceneComparison& sample,const render::Image& candidate,
-        const render::Image& reference,reconstruction::TerrainViewport viewport) {
+        const render::Image& reference,reconstruction::TerrainViewport viewport,bool composition=false) {
     if (candidate.width!=reference.width || candidate.height!=reference.height ||
         candidate.pixels.size()!=reference.pixels.size())
         throw std::invalid_argument("Live scene reference image extent");
-    for (int y=viewport.top;y<viewport.bottom;++y) {
+    const auto compareRow=[&](int y,int left,int right,bool outside) {
         const auto offset=std::size_t(y)*reference.width;
-        for (int x=viewport.left;x<viewport.right;++x) {
-            ++sample.pixels;
-            sample.different+=candidate.pixels[offset+x]!=reference.pixels[offset+x];
+        auto& pixels=outside?sample.outsidePixels:sample.pixels;
+        auto& different=outside?sample.differentOutside:sample.different;
+        pixels+=right-left;
+        for (int x=left;x<right;++x)
+            different+=candidate.pixels[offset+x]!=reference.pixels[offset+x];
+    };
+    for (int y=viewport.top;y<viewport.bottom;++y)
+        compareRow(y,viewport.left,viewport.right,false);
+    if (composition) {
+        for (int y=0;y<int(reference.height);++y) {
+            if (y<viewport.top || y>=viewport.bottom) {
+                compareRow(y,0,reference.width,true);
+            } else {
+                compareRow(y,0,viewport.left,true);
+                compareRow(y,viewport.right,reference.width,true);
+            }
         }
     }
 }
@@ -148,7 +161,8 @@ const char* liveSceneRefusalName(LiveSceneRefusalReason reason) {
     constexpr std::array names{
         "publication_unavailable", "unsupported_visual", "missing_profile",
         "footprint_mismatch", "profile_layers", "ambiguous_profile",
-        "sprite_catalog_unbound", "sprite_catalog_ambiguous", "scene_render"
+        "sprite_catalog_unbound", "sprite_catalog_ambiguous", "scene_render",
+        "forest_presentation_scope", "presentation_pixel_mismatch"
     };
     static_assert(names.size()==std::size_t(LiveSceneRefusalReason::count));
     return names.at(std::size_t(reason));
@@ -353,8 +367,9 @@ SceneFramePlan LiveSceneWorldPlayer::prepare(const LiveSceneWorldInput& input) {
         entity.effectCellOrder=entry.effectCellOrder;
         if (entry.display==LiveSceneDisplay::frame) {
             auto layer=bind(entry);
+            const bool projectile=(entry.type==4 && entry.owner==0) || entry.type==5;
             entity.projectEffectFromCell=entry.identity.family==game::Family::missileEffect &&
-                ((entry.type==19 && layer.kind==4) || (entry.type==5 && layer.kind==31));
+                ((entry.type==19 && layer.kind==4) || (projectile && layer.kind==31));
             entity.layers.push_back(std::move(layer));
         }
         source.entities.push_back(std::move(entity));
@@ -406,9 +421,19 @@ std::pair<const std::uint8_t*,std::size_t> LiveSceneWorldPlayer::terrainFrame(st
 }
 
 render::GpuFrame LiveSceneWorldPlayer::draw(const LiveSceneWorldInput& input,render::SurfaceId legacy,
-        LiveSceneComparison* comparison) {
+        LiveSceneComparison* comparison,bool compareComposition) {
+    return draw(input,legacy,nullptr,comparison,compareComposition);
+}
+
+render::GpuFrame LiveSceneWorldPlayer::drawComposed(const LiveSceneWorldInput& input,
+        const ReferenceReader& readReference,LiveSceneComparison& comparison) {
+    return draw(input,0,&readReference,&comparison,true);
+}
+
+render::GpuFrame LiveSceneWorldPlayer::draw(const LiveSceneWorldInput& input,render::SurfaceId legacy,
+        const ReferenceReader* readReference,LiveSceneComparison* comparison,bool compareComposition) {
     const auto [width,height]=input.surface;
-    if (!legacy || gl_.dimensions(legacy)!=QSize(width,height))
+    if (!readReference && (!legacy || gl_.dimensions(legacy)!=QSize(width,height)))
         throw std::invalid_argument("Live scene completed World destination");
     const auto& v=input.viewport;
     const bool partial=v.left!=0 || v.top!=0 || v.right!=width || v.bottom!=height;
@@ -421,21 +446,37 @@ render::GpuFrame LiveSceneWorldPlayer::draw(const LiveSceneWorldInput& input,ren
         combined_=gl_.allocate(width,height,{16,{0xf800,0x07e0,0x001f}});
     }
     scene_->render(plan);
+    std::optional<render::Image> reference;
+    if (readReference) {
+        reference=(*readReference)();
+        if (reference->width!=width || reference->height!=height ||
+                reference->pixels.size()!=std::size_t(width)*height)
+            throw std::invalid_argument("Live scene reference image extent");
+    }
 
-    if (comparison) {
+    if (comparison && !compareComposition) {
         comparePixels(sample,scene_->read(),gl_.read(legacy),v);
-        *comparison=std::move(sample);
     }
 
     auto result=scene_->presentGpu();
     if (partial) {
         gl_.importGpu565(candidate_,result);
-        // Preserve untouched pixels on the producer context. The legacy
-        // presentation lease can already belong to the command consumer.
-        gl_.restoreSurface(legacy,combined_);
+        if (reference) {
+            gl_.update(combined_,0,0,*reference);
+        } else {
+            // The legacy presentation lease can already belong to the command consumer.
+            gl_.restoreSurface(legacy,combined_);
+        }
         gl_.copy(candidate_,combined_,{v.left,v.top,v.right,v.bottom},v.left,v.top);
         result=gl_.presentGpu(combined_);
     }
+    if (comparison && compareComposition) {
+        const auto composed=partial?gl_.read(combined_):scene_->read();
+        if (reference) comparePixels(sample,composed,*reference,v,true);
+        else comparePixels(sample,composed,gl_.read(legacy),v,true);
+    }
+    if (comparison)
+        *comparison=std::move(sample);
     epoch_=plan.epoch;
     world_=input.world;
     tick_=input.tick;

@@ -87,6 +87,14 @@ const assets::VisualResource &SceneSession::load(const assets::ResourceId &id) {
         shading.count = *manifest_.effectPaletteCount;
       for (auto mode : manifest_.paletteModes)
         palettes_.append(id, mode, shading, manifest_.effects);
+      if (id.kind == assets::ResourceKind::creature && manifest_.creatureBlueTint) {
+        const auto &blue = manifest_.blueTerrainPalette.value();
+        shading.intensityLevel = blue.intensityLevel;
+        shading.saturationLevel = blue.saturationLevel;
+        shading.saturationPower = blue.saturationPower;
+        palettes_.append(id, unsigned(reconstruction::PaletteEffect::blueTint), shading, manifest_.effects,
+                         reconstruction::PaletteEffectPrecision::binary64);
+      }
       if (id == manifest_.terrain && usesBlueTerrainPalette(manifest_))
         palettes_.appendBlueTerrain(id, shading, *manifest_.blueTerrainPalette);
       paletteRevisions_[id] = resource.revision;
@@ -602,7 +610,7 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
                        std::optional<std::size_t> ownerIndex) {
     if (plan.queue.size() >= limits_.draws)
       throw std::length_error("Scene draw budget");
-    if (entry.rasterize)
+    if (entry.rasterize && !entry.draw.colourRectangle && !entry.draw.additive)
       plan.resources[entry.draw.resource] =
           resources_.resident(entry.draw.resource).revision;
     lane->push_back({entry.key, std::uint32_t(plan.queue.size())});
@@ -719,11 +727,19 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
       if (bottom > viewport.top && bottom < viewport.bottom)
         draw.viewport->bottom = int(bottom);
     }
-    if (row.kind!=1 && !manifest_.paletteModes.empty()) {
+    if (row.kind!=1) {
       if (const auto* sprite=std::get_if<assets::Sprite>(&resource.image);
           sprite && sprite->storage==assets::SpriteStorage::indexed8 &&
-          !sprite->frames.at(draw.frame).empty())
-        palettes_.apply(draw,manifest_.paletteOrdinal.value_or(manifest_.paletteModes.size()-1),row.shade);
+          !sprite->frames.at(draw.frame).empty()) {
+        const bool blue=!row.ownerIconFrame && entity.creatureDraw->bluePalette && row.shade!=-127;
+        if (blue && !manifest_.creatureBlueTint)
+          throw std::invalid_argument("World creature blue palette is unbound");
+        if (!manifest_.paletteModes.empty()) {
+          const auto ordinal=blue?manifest_.paletteModes.size():
+              manifest_.paletteOrdinal.value_or(manifest_.paletteModes.size()-1);
+          palettes_.apply(draw,ordinal,row.shade);
+        }
+      }
     }
     add({draw,row.depth,row.kind,row.shade,entity.identity,{}},{});
   }
@@ -875,17 +891,38 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
       const auto& particle=particles.objects[row.slot];
       if (particle.raster==SceneParticleRaster::unsupported)
         throw std::invalid_argument("Admitted World particle has unsupported raster state");
-      const bool rasterize=particle.raster==SceneParticleRaster::fly && particle.ownerVisible;
+      const bool fly=particle.raster==SceneParticleRaster::fly && particle.ownerVisible;
+      std::optional<render::CompositeMode> colour;
+      switch (particle.raster) {
+        case SceneParticleRaster::colourCopy: colour=render::CompositeMode::copy; break;
+        case SceneParticleRaster::quarterDestination: colour=render::CompositeMode::quarterDestination; break;
+        case SceneParticleRaster::half: colour=render::CompositeMode::half; break;
+        case SceneParticleRaster::quarterSource: colour=render::CompositeMode::quarterSource; break;
+        default: break;
+      }
+      const bool additive=particle.raster==SceneParticleRaster::additive;
+      if ((colour || additive) &&
+          (particle.width<1 || particle.width>2 || particle.height<1 || particle.height>2))
+        throw std::invalid_argument("World particle rectangle extent");
       render::SceneDraw draw{};
-      if (rasterize) {
+      if (fly) {
         if (!flies.resource || !flies.frames)
           throw std::invalid_argument("Visible World fly lacks a bound sprite bank");
         draw.resource=*flies.resource;
       }
+      if (colour) {
+        draw.composite.mode=*colour;
+        const auto begin=particle.rasterWords.begin();
+        draw.colourRectangle=render::ColourRectangle{{particle.width,particle.height,
+            {begin,begin+particle.width*particle.height}}};
+      }
+      if (additive)
+        draw.additive=render::AdditiveRectangle{particle.width,particle.height,
+            {particle.rasterWords[0],particle.rasterWords[1],particle.rasterWords[2]}};
       draw.anchorX=row.x;
       draw.anchorY=row.y;
       draw.viewport=render::Rect{region.left,region.top,region.right,region.bottom};
-      add({draw,row.depth,8,0,{},{},false,rasterize,row.slot},{});
+      add({draw,row.depth,8,0,{},{},false,fly || colour || additive,row.slot},{});
     }
   }
   if (source.mixedCellOrder) {
@@ -901,7 +938,7 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
     auto entry = plan.queue[item.payload];
     std::optional<reconstruction::SpriteVisibilityShape> shape;
     std::uint32_t identity = 0;
-    if (entry.rasterize) {
+    if (entry.rasterize && !entry.draw.colourRectangle && !entry.draw.additive) {
       const auto &resource = resources_.resident(entry.draw.resource);
       if (entry.particleSlot) {
         // The original chooses a fly frame in the draw method, not while

@@ -44,7 +44,7 @@ struct SceneCreatureDrawState {
   int airborne = 0, kind = 31, shadowKind = -1;
   int shadeBias = 0, shadeDamage = 0;
   bool visible = true, markOccupied = false, shadowBelow = false;
-  bool unsupportedPose = false;
+  bool unsupportedPose = false, bluePalette = false;
   std::optional<SceneOwnerIconState> ownerIcon;
 };
 struct SceneCreatureCells {
@@ -96,12 +96,15 @@ struct SceneEntitySource {
   std::optional<SceneViewZeroBody> viewZeroBody;
   std::optional<SceneCreatureDrawState> creatureDraw;
 };
-enum class SceneParticleRaster { fly, silent, unsupported };
+enum class SceneParticleRaster {
+  fly, silent, unsupported, colourCopy, additive, quarterDestination, half, quarterSource
+};
 struct SceneParticleSource {
   game::Point fine;
   int width, height;
   SceneParticleRaster raster;
   bool ownerVisible = false;
+  std::array<std::uint16_t,4> rasterWords{};
 };
 struct SceneParticleFlyBank {
   std::uint32_t art = 0, frames = 0, randomFirst = 0, randomSecond = 0;
