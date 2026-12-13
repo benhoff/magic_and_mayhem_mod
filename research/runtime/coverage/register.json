@@ -219292,6 +219292,129 @@
       ]
     },
     {
+      "id": "AI.greenhenge-generated-layout",
+      "title": "Greenhenge preview generates its start layout from the installed campaign recipe",
+      "subsystem": "creature-ai",
+      "kind": "native_policy",
+      "confidence": "high_within_scope",
+      "original": [],
+      "scope": "The assets-only Greenhenge event-8 launch selects installed Celtic REGION2 and generates its whole sections using reproduction seed 100. The column-first source-anchor walk supplies the observed section order to NOD import. Headless controls match the retained seven placements and replay checks cover the existing preview and checkpoint binding.",
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "preview",
+        "replacement": "none"
+      },
+      "documents": [
+        "research/runtime/campaign-kind5-greenhenge-generated-layout.md",
+        "research/runtime/campaign-kind5-greenhenge-installed-launch.md",
+        "research/runtime/campaign-kind5-greenhenge-nod-seed.md",
+        "research/runtime/terrain-region-generation.md",
+        "apps/scene-session/README.md"
+      ],
+      "implementation": [
+        "apps/scene-session/CMakeLists.txt",
+        "apps/world-sandbox/greenhenge_planner.cpp",
+        "apps/world-sandbox/greenhenge_startup.cpp",
+        "apps/world-sandbox/greenhenge_startup.hpp"
+      ],
+      "tests": [
+        "tests/greenhenge-viewer-test.cpp",
+        "tools/test-greenhenge-viewer.py"
+      ],
+      "validation_dependencies": [
+        "apps/command-session/CMakeLists.txt",
+        "apps/command-session/native_geometry.cpp",
+        "apps/command-session/native_regional_graph.cpp",
+        "apps/scene-session/encounter_viewer.cpp",
+        "apps/scene-session/greenhenge_viewer.cpp",
+        "apps/scene-session/greenhenge_viewer.hpp",
+        "apps/scene-session/session.cpp",
+        "apps/scene-session/source_snapshot.cpp",
+        "apps/world-sandbox/campaign_location_save.cpp",
+        "apps/world-sandbox/frozen_navigation.cpp",
+        "apps/world-sandbox/frozen_navigation.hpp",
+        "apps/world-sandbox/frozen_regional_routing.cpp",
+        "apps/world-sandbox/frozen_regional_routing.hpp",
+        "apps/world-sandbox/greenhenge_binding.hpp",
+        "apps/world-sandbox/greenhenge_planner.hpp",
+        "apps/world-sandbox/greenhenge_session.cpp",
+        "apps/world-sandbox/greenhenge_session.hpp",
+        "assets/CMakeLists.txt",
+        "assets/animation.cpp",
+        "assets/animation.hpp",
+        "assets/asset_file.cpp",
+        "assets/config_loader.cpp",
+        "assets/creature_movement.cpp",
+        "assets/evt.cpp",
+        "assets/evt.hpp",
+        "assets/map.cpp",
+        "assets/mps.cpp",
+        "assets/nod.cpp",
+        "assets/packed_container.cpp",
+        "assets/persistence.hpp",
+        "assets/region_recipe.cpp",
+        "assets/region_recipe.hpp",
+        "assets/terrain_catalog.cpp",
+        "assets/terrain_catalog.hpp",
+        "game/navigation/tile-movement/CMakeLists.txt",
+        "game/persistence/campaign.cpp",
+        "game/persistence/store_posix.cpp",
+        "game/simulation/movement.cpp",
+        "reconstruction/creature-ai/owner_campaign_general_queue.cpp",
+        "reconstruction/creature-ai/owner_campaign_interaction.cpp",
+        "reconstruction/creature-ai/regional_graph.cpp",
+        "reconstruction/creature-ai/regional_maintenance.cpp",
+        "reconstruction/creature-ai/regional_navigation.cpp",
+        "reconstruction/creature-ai/regional_seed_graph.cpp",
+        "reconstruction/creature-ai/regional_seed_graph.hpp",
+        "reconstruction/creature-ai/regional_startup_graph.cpp",
+        "reconstruction/creature-ai/regional_startup_graph.hpp",
+        "reconstruction/motion/creature_profile.cpp",
+        "reconstruction/pathfinding/route_line.cpp",
+        "reconstruction/pathfinding/route_world.cpp",
+        "reconstruction/rendering/CMakeLists.txt",
+        "reconstruction/rendering/terrain_catalog.cpp",
+        "reconstruction/rendering/terrain_catalog.hpp",
+        "reconstruction/rendering/terrain_constraints.cpp",
+        "reconstruction/rendering/terrain_constraints.hpp",
+        "reconstruction/rendering/terrain_entity_updates.cpp",
+        "reconstruction/rendering/terrain_entity_updates.hpp",
+        "reconstruction/rendering/terrain_generated.cpp",
+        "reconstruction/rendering/terrain_generated.hpp",
+        "reconstruction/rendering/terrain_generation.cpp",
+        "reconstruction/rendering/terrain_generation.hpp",
+        "reconstruction/rendering/terrain_map.cpp",
+        "reconstruction/rendering/terrain_map.hpp",
+        "reconstruction/rendering/terrain_power_points.cpp",
+        "reconstruction/rendering/terrain_power_points.hpp",
+        "reconstruction/rendering/terrain_sections.cpp",
+        "reconstruction/rendering/terrain_sections.hpp",
+        "reconstruction/rendering/terrain_selection.cpp",
+        "reconstruction/rendering/terrain_selection.hpp",
+        "reconstruction/rendering/terrain_solver.cpp",
+        "reconstruction/rendering/terrain_solver.hpp",
+        "reconstruction/rendering/terrain_specific.cpp",
+        "reconstruction/rendering/terrain_specific.hpp",
+        "renderer/scenes/scene_renderer.cpp",
+        "tools/campaign_kind5_trace.py",
+        "tools/campaign_kind5_world.py",
+        "tools/compare-greenhenge-nod-seed.py",
+        "tools/compare-greenhenge-startup.py",
+        "tools/decode-cfg.py",
+        "tools/prepare-greenhenge-viewer.py"
+      ],
+      "evidence": [
+        "SCENE.greenhenge-generated-layout-20261212"
+      ],
+      "remaining_gaps": [
+        "The original near-trigger campaign generation seed is unrecorded.",
+        "The production preview uses one verified layout and its fixed event and movement bounds.",
+        "General campaign seed admission, arbitrary generated gameplay layouts and dynamic occupancy remain open."
+      ]
+    },
+    {
       "confidence": "high_within_scope",
       "documents": [
         "apps/scene-session/README.md",
@@ -219401,14 +219524,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-4a3d5d5cac087eed294c3610c04e6823dbdc832794224596939f73630f4e73c3.json",
-    "sha256": "4a3d5d5cac087eed294c3610c04e6823dbdc832794224596939f73630f4e73c3"
+    "path": "research/runtime/coverage/evidence-dependencies-38046f081ed10e10f7b659e144f6c3876e678eb9fbbdc92d6aeac8a3f24f5b16.json",
+    "sha256": "38046f081ed10e10f7b659e144f6c3876e678eb9fbbdc92d6aeac8a3f24f5b16"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-82e009c062e80fe7b99302bfbf428ddef3973b1be1d3fbb698a2127bae131d53.json",
-    "sha256": "82e009c062e80fe7b99302bfbf428ddef3973b1be1d3fbb698a2127bae131d53"
+    "path": "research/runtime/coverage/source-index-54faeaee145cc9d129fd46e3cab92646611b0baaa7f50771cbc1ad35480ee933.json",
+    "sha256": "54faeaee145cc9d129fd46e3cab92646611b0baaa7f50771cbc1ad35480ee933"
   },
   "dispatch_tables": [
     {
@@ -523010,6 +523133,272 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "SCENE.greenhenge-generated-layout-20261212",
+      "kind": "native_integration",
+      "scope": "Compare generated Greenhenge section IDs, origins, rotations and NOD load order to the pre-existing version-seven fixture. Check an alternate matching seed and seed-zero divergence. Launch the default assets-only viewer and compare its startup graph, crop, Regus route, accelerated frames and checkpoint bytes.",
+      "record": "research/runtime/greenhenge-generated-layout-accepted-20261212.json",
+      "sha256": "bdce5c38ba74152167dac67e1f70ef78d90fd0871222af9e2f8be1fe73d30792",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/normal_viewer_assets_only_opened",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/installed_startup_terrain",
+          "equals": true
+        },
+        {
+          "pointer": "/installed_endpoint_lookup",
+          "equals": true
+        },
+        {
+          "pointer": "/installed_movement_crop",
+          "equals": true
+        },
+        {
+          "pointer": "/installed_event_binding",
+          "equals": true
+        },
+        {
+          "pointer": "/planner_input_sha256",
+          "equals": null
+        },
+        {
+          "pointer": "/assets_only_comparison/generated_layout/default",
+          "equals": {
+            "seed": 100,
+            "attempts": 1,
+            "sections": [
+              [
+                1,
+                0,
+                0,
+                3
+              ],
+              [
+                0,
+                0,
+                40,
+                3
+              ],
+              [
+                3,
+                40,
+                0,
+                0
+              ],
+              [
+                14,
+                40,
+                40,
+                0
+              ],
+              [
+                21,
+                40,
+                60,
+                1
+              ],
+              [
+                11,
+                60,
+                40,
+                0
+              ],
+              [
+                22,
+                60,
+                60,
+                1
+              ]
+            ]
+          }
+        },
+        {
+          "pointer": "/assets_only_comparison/generated_layout/alternate",
+          "equals": {
+            "seed": 173,
+            "attempts": 1,
+            "sections": [
+              [
+                1,
+                0,
+                0,
+                3
+              ],
+              [
+                0,
+                0,
+                40,
+                3
+              ],
+              [
+                3,
+                40,
+                0,
+                0
+              ],
+              [
+                14,
+                40,
+                40,
+                0
+              ],
+              [
+                21,
+                40,
+                60,
+                1
+              ],
+              [
+                11,
+                60,
+                40,
+                0
+              ],
+              [
+                22,
+                60,
+                60,
+                1
+              ]
+            ]
+          }
+        },
+        {
+          "pointer": "/assets_only_comparison/generated_layout/different/seed",
+          "equals": 0
+        },
+        {
+          "pointer": "/original_launch_generation_seed",
+          "equals": null
+        },
+        {
+          "pointer": "/assets_only_comparison/binding_matches",
+          "equals": true
+        },
+        {
+          "pointer": "/assets_only_comparison/crop_bytes_match",
+          "equals": true
+        },
+        {
+          "pointer": "/assets_only_comparison/viewer_replay_matches",
+          "equals": true
+        },
+        {
+          "pointer": "/assets_only_comparison/checkpoint_bytes_match",
+          "equals": true
+        },
+        {
+          "pointer": "/terrain_sha256",
+          "equals": "994a213de3305abd86220b1f7ddcf8470d7c1672c303622761c6b30b70c309d7"
+        },
+        {
+          "pointer": "/startup_navigation_terrain",
+          "equals": {
+            "sha256": "86ed8807773e49749e6db3418172be632f647e0a907b23510a9579b94234310c",
+            "bytes": 1191040,
+            "cells": 147200,
+            "validity_records": 1680,
+            "original_capture_sha256": "1ba43a8c03109a593e7ed895cbadc1efa5f011df4461b110bd113252f38a9351"
+          }
+        },
+        {
+          "pointer": "/startup_graph",
+          "equals": {
+            "active_bytes": 177840,
+            "assembled_at_startup": true,
+            "connections": 3542,
+            "regions": 342,
+            "sha256": "b705daa090d3445b27850cedb1de78a8d264d37446263ae6ff611ea9a6870a97"
+          }
+        },
+        {
+          "pointer": "/captured_control_matches",
+          "equals": true
+        },
+        {
+          "pointer": "/xtest_pointer",
+          "equals": {
+            "requested": [
+              137,
+              181
+            ],
+            "observed": [
+              137,
+              181
+            ]
+          }
+        },
+        {
+          "pointer": "/arrival_tick",
+          "equals": 74
+        },
+        {
+          "pointer": "/arrival_cell",
+          "equals": [
+            23,
+            29,
+            6
+          ]
+        },
+        {
+          "pointer": "/save_tick",
+          "equals": 33
+        },
+        {
+          "pointer": "/reissued_moves",
+          "equals": 0
+        },
+        {
+          "pointer": "/completion_count",
+          "equals": 1
+        },
+        {
+          "pointer": "/identical_frames",
+          "equals": 42
+        },
+        {
+          "pointer": "/trigger/regional_path",
+          "equals": [
+            62,
+            89,
+            115
+          ]
+        },
+        {
+          "pointer": "/trigger/region_cost",
+          "equals": 172
+        },
+        {
+          "pointer": "/trigger/activation_tick",
+          "equals": 2
+        },
+        {
+          "pointer": "/trigger/moves",
+          "equals": 1
+        },
+        {
+          "pointer": "/delayed/arrival_tick",
+          "equals": 79
+        },
+        {
+          "pointer": "/invalid_save_rejected",
+          "equals": true
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -558403,6 +558792,21 @@
       ],
       "evidence": [
         "SCENE.greenhenge-installed-launch-20261212"
+      ]
+    },
+    {
+      "id": "SCENE.greenhenge-generated-layout-regus",
+      "scope": "Compare generated Greenhenge section IDs, origins, rotations and NOD load order to the pre-existing version-seven fixture. Check an alternate matching seed and seed-zero divergence. Launch the default assets-only viewer and compare its startup graph, crop, Regus route, accelerated frames and checkpoint bytes.",
+      "level": "preview",
+      "behaviors": [
+        "AI.greenhenge-generated-layout"
+      ],
+      "tests": [
+        "tests/greenhenge-viewer-test.cpp",
+        "tools/test-greenhenge-viewer.py"
+      ],
+      "evidence": [
+        "SCENE.greenhenge-generated-layout-20261212"
       ]
     }
   ],

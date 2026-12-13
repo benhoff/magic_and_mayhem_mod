@@ -1149,9 +1149,9 @@ reach the area at tick 2, and the kind 5 planner issues Regus's Move once.
 **Move west** lets Cornelius leave the area on the same walkable strip.
 
 Open the bounded Greenhenge preview directly from the installed assets.
-The viewer reads event 8 and its named markers, uses the recorded section
-placements, and assembles the regional graph and movement and rendering crop
-on launch. Existing `.mnw` checkpoints and launches with a prepared terrain
+The viewer reads event 8 and its named markers, regenerates the verified
+layout from the installed Celtic region recipe, and assembles the regional
+graph and movement and rendering crop on launch. Existing `.mnw` checkpoints and launches with a prepared terrain
 input still work.
 
 ```sh

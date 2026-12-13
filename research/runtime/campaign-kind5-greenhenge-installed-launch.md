@@ -7,8 +7,10 @@ It selects the Regus LOCATION command, resolves Regus's spawn and target,
 resolves Cornelius's original blocker position, and rotates the trigger
 bounds into the assembled world.
 
-This launch uses the seven verified section placements in their recorded
-order. It shares the version-seven assembly for startup terrain, regional
+The original assets-only launch milestone used the seven verified section
+placements in their recorded order. The current viewer
+[generates those placements](campaign-kind5-greenhenge-generated-layout.md)
+from the installed region recipe. It shares the version-seven assembly for startup terrain, regional
 graph, endpoint lookup, and the movement and rendering crop. Passing a
 prepared input stem to the viewer still exercises the corresponding
 version-three through version-seven loader. General campaign section

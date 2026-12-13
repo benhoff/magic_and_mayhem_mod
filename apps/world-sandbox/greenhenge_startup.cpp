@@ -5,9 +5,11 @@
 #include "../../assets/animation.hpp"
 #include "../../assets/map.hpp"
 #include "../../assets/mps.hpp"
+#include "../../assets/region_recipe.hpp"
 #include "../../reconstruction/creature-ai/regional_seed_graph.hpp"
 #include "../../reconstruction/creature-ai/regional_startup_graph.hpp"
 #include "../../reconstruction/motion/creature_profile.hpp"
+#include "../../reconstruction/rendering/terrain_generated.hpp"
 #include "../../reconstruction/rendering/terrain_map.hpp"
 #include "../../reconstruction/rendering/terrain_power_points.hpp"
 #include "../../reconstruction/rendering/terrain_sections.hpp"
@@ -69,12 +71,16 @@ void projectTerrain(const r::RouteWorldSnapshot& terrain, cs::Continuation& worl
     }
 }
 
+std::pair<int, int> rotateSectionCell(int x, int y, int w, int h, unsigned rotation) {
+    const std::array<std::pair<int, int>, 4> rotated{{{x, y}, {h-1-y, x}, {w-1-x, h-1-y}, {y, w-1-x}}};
+    return rotated.at(rotation);
+}
+
 m::Cell powerPoint(const a::MpsPlacement& point, const GreenhengeSectionPlacement& section, int w, int h) {
     const auto [x, y, z] = point.position;
     if (x < 0 || x >= w || y < 0 || y >= h || z < 0 || z >= dimensions.z - 1)
         throw std::runtime_error("Greenhenge power point outside its section");
-    const std::array<std::pair<int, int>, 4> rotated{{{x, y}, {h-1-y, x}, {w-1-x, h-1-y}, {y, w-1-x}}};
-    const auto [u, v] = rotated.at(section.rotation);
+    const auto [u, v] = rotateSectionCell(x, y, w, h, section.rotation);
     return {section.x + u, section.y + v, z};
 }
 
@@ -292,6 +298,82 @@ std::vector<std::byte> movementCrop(const a::AssetStore& store, const a::Terrain
 }
 
 } // namespace
+
+GreenhengeLayout generateGreenhengeLayout(const a::AssetStore& store, std::uint32_t seed) {
+    const std::string path = "Realms/Celtic/Celtic.cfg";
+    const auto recipes = unpack(a::loadRegionRecipes(*open(store, path)), path);
+    const auto recipe = std::find_if(recipes.begin(), recipes.end(), [](const auto& item) { return item.id == 2; });
+    if (recipe == recipes.end())
+        throw std::runtime_error("Missing Greenhenge region recipe");
+
+    std::vector<a::MapAsset> maps;
+    std::size_t cells = 0;
+    const auto load = [&](unsigned section) {
+        const auto file = a::regionSectionPath(*recipe, section);
+        auto map = unpack(a::loadMap(*open(store, file)), file);
+        cells += map.cells.size();
+        if (cells > 4u * 128 * 128 * 32)
+            throw std::runtime_error("Greenhenge region sources exceed the terrain storage bound");
+        maps.push_back(std::move(map));
+    };
+    for (const auto& section : recipe->specific)
+        load(section.section);
+    for (const auto& section : recipe->random)
+        load(section.section);
+    std::vector<const a::MapAsset*> sources;
+    for (const auto& map : maps)
+        sources.push_back(&map);
+
+    const auto generated = r::generateTerrainRegionPlan(*recipe, sources, seed);
+    if (!generated.plan)
+        throw std::runtime_error("Greenhenge section generation exhausted its attempts");
+    const auto& plan = *generated.plan;
+    if (plan.columns * plan.side != dimensions.x || plan.rows * plan.side != dimensions.y)
+        throw std::runtime_error("Generated Greenhenge dimensions differ from the preview");
+
+    struct SectionBlocks {
+        std::optional<GreenhengeSectionPlacement> placement;
+        unsigned count = 0;
+    };
+    std::vector<SectionBlocks> blocks(maps.size());
+    const auto& assignments = generated.generation.state.assignments;
+    GreenhengeLayout result{{}, unsigned(generated.generation.attempts.size())};
+    unsigned loaded = 0;
+    // The No-CD loader walks columns then rows and appends a section's NOD
+    // only at source block (0,0). That block can sit away from the lower corner.
+    for (unsigned x = 0; x < plan.columns; ++x)
+        for (unsigned y = 0; y < plan.rows; ++y) {
+            const auto& assignment = assignments.at(x * plan.rows + y).value();
+            const auto& descriptor = generated.catalog.bank.blocks.at(assignment.descriptor);
+            const unsigned source = generated.catalog.sourceForDescriptor.at(assignment.descriptor);
+            const auto [u, v] = rotateSectionCell(descriptor.sourceX, descriptor.sourceY,
+                                                   descriptor.columns, descriptor.rows, assignment.rotation);
+            const int column = int(x) - u, row = int(y) - v;
+            if (column < 0 || row < 0)
+                throw std::runtime_error("Generated Greenhenge section wraps at the preview boundary");
+            const GreenhengeSectionPlacement placement{int(descriptor.selection.section),
+                column * int(plan.side), row * int(plan.side), assignment.rotation};
+            auto& group = blocks.at(source);
+            if (group.placement && (group.placement->x != placement.x || group.placement->y != placement.y ||
+                                    group.placement->rotation != placement.rotation))
+                throw std::runtime_error("Generated Greenhenge source does not form a whole section");
+            group.placement = placement;
+            ++group.count;
+            if (descriptor.sourceX == 0 && descriptor.sourceY == 0) {
+                if (loaded >= result.sections.size())
+                    throw std::runtime_error("Generated too many Greenhenge sections");
+                result.sections[loaded++] = placement;
+            }
+        }
+    if (loaded != result.sections.size())
+        throw std::runtime_error("Generated an unexpected number of Greenhenge sections");
+    for (unsigned source = 0; source < maps.size(); ++source) {
+        const auto count = blocks[source].count;
+        if (count && count != maps[source].metadata[0] * maps[source].metadata[1])
+            throw std::runtime_error("Generated Greenhenge source has an incomplete footprint");
+    }
+    return result;
+}
 
 GreenhengeStartupGraph buildGreenhengeStartupGraph(
     const std::filesystem::path& installation, const std::vector<std::byte>& bytes,

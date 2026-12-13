@@ -1,5 +1,6 @@
 #include "../apps/scene-session/greenhenge_viewer.hpp"
 #include "../apps/world-sandbox/greenhenge_planner.hpp"
+#include "../assets/asset_file.hpp"
 
 #include <QApplication>
 #include <QCryptographicHash>
@@ -13,6 +14,7 @@
 #include <QPushButton>
 #include <QTest>
 #include <QTimer>
+#include <charconv>
 #include <fstream>
 #include <iostream>
 #include <stdexcept>
@@ -70,6 +72,23 @@ QJsonObject observe(QWidget& viewer, int tick, const QString& prefix = {}) {
             "The viewer displayed a different tick");
     return current;
 }
+QJsonObject observeLayout(const char* installation, std::string_view seedText) {
+    using namespace mnm;
+    auto seed = sandbox::greenhengeLayoutSeed;
+    if (seedText != "--installed") {
+        const auto end = seedText.data() + seedText.size();
+        const auto parsed = std::from_chars(seedText.data(), end, seed);
+        require(parsed.ec == std::errc{} && parsed.ptr == end, "Invalid Greenhenge layout seed");
+    }
+    auto result = assets::AssetStore::create(installation);
+    require(std::holds_alternative<assets::AssetStore>(result), "Could not open Greenhenge layout assets");
+    const auto generated = sandbox::generateGreenhengeLayout(std::get<assets::AssetStore>(result), seed);
+    QJsonArray sections;
+    for (const auto& section : generated.sections)
+        sections.append(QJsonArray{section.section, section.x, section.y, int(section.rotation)});
+    return {{"seed", qint64(seed)}, {"attempts", int(generated.attempts)}, {"sections", sections}};
+}
+
 using TerrainInput = std::optional<std::filesystem::path>;
 
 mnm::sandbox::GreenhengePlannerInput plannerInput(const char* installation, const TerrainInput& terrain) {
@@ -108,9 +127,13 @@ QJsonArray boundedRouteControls(const char* installation, const TerrainInput& te
 
 int main(int argc, char** argv) try {
     require(argc == 5 || argc == 6, "Usage: greenhenge-viewer-test MODE INSTALL TERRAIN|--installed SAVE [INVALID_SAVE]");
+    const auto action = std::string_view(argv[1]);
+    if (argc == 5 && action == "layout") {
+        std::cout << QJsonDocument(observeLayout(argv[2], argv[3])).toJson(QJsonDocument::Compact).toStdString();
+        return 0;
+    }
     const auto terrain = std::string_view(argv[3]) == "--installed"
         ? TerrainInput{} : TerrainInput{std::filesystem::path(argv[3])};
-    const auto action = std::string_view(argv[1]);
     if (argc == 5 && action == "binding") {
         compareInstalledBinding(argv[2], terrain);
         return 0;

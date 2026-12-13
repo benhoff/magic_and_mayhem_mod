@@ -78,12 +78,6 @@ const assets::EvtArea& uniqueMarker(const assets::EvtAsset& evt, std::string_vie
 
 GreenhengePlannerInput readInstalledGreenhengePlanner(
     const std::filesystem::path& installation, const GreenhengeTerrainObserver& observeTerrain) {
-    // Fixed placements in the verified Greenhenge load order. CPsec01 is
-    // the 40x40 section containing all four event markers.
-    constexpr std::array<GreenhengeSectionPlacement, 7> sections{{
-        {1, 0, 0, 3}, {0, 0, 40, 3}, {3, 40, 0, 0}, {14, 40, 40, 0},
-        {21, 40, 60, 1}, {11, 60, 40, 0}, {22, 60, 60, 1},
-    }};
     const auto store = checkedAsset(assets::AssetStore::create(installation), installation.string());
     const std::string scriptPath = "Realms/Celtic/CelticScript2.CFG";
     const auto script = checkedAsset(assets::loadConfig(*checkedAsset(store.open(scriptPath), scriptPath)), scriptPath);
@@ -103,20 +97,24 @@ GreenhengePlannerInput readInstalledGreenhengePlanner(
 
     const std::string evtPath = "Realms/Celtic/Plains/CPsec01.evt";
     const auto evt = checkedAsset(assets::loadEvt(*checkedAsset(store.open(evtPath), evtPath)), evtPath);
+    const auto& regus = uniqueMarker(evt, "CP1 Unicorn Start");
+    const auto& destination = uniqueMarker(evt, event("DestinationLocation"));
+    const auto& cornelius = uniqueMarker(evt, "CP1 Mana Sprite");
+    const auto& trigger = uniqueMarker(evt, event("DependentLocation"));
+    const auto layout = generateGreenhengeLayout(store);
+    const auto markerSection = std::find_if(layout.sections.begin(), layout.sections.end(),
+                                           [](const auto& section) { return section.section == 1; });
+    require(markerSection != layout.sections.end() && markerSection->rotation == 3,
+            "Unexpected Greenhenge event section placement");
     const auto world = [&](const std::array<std::int32_t, 3>& point) {
         const auto [x, y, z] = point;
         require(x >= 0 && x < 40 && y >= 0 && y < 40 && z >= 0 && z < greenhengeDimensions.z,
                 "Greenhenge EVT point outside CPsec01");
-        return model::Cell{sections.front().x + y, sections.front().y + 39 - x, z};
+        return model::Cell{markerSection->x + y, markerSection->y + 39 - x, z};
     };
-    GreenhengeCropPlacement crop{
-        world(uniqueMarker(evt, "CP1 Unicorn Start").first),
-        world(uniqueMarker(evt, event("DestinationLocation")).first),
-        world(uniqueMarker(evt, "CP1 Mana Sprite").first),
-    };
+    const GreenhengeCropPlacement crop{world(regus.first), world(destination.first), world(cornelius.first)};
     checkCropPlacement(crop);
 
-    const auto& trigger = uniqueMarker(evt, event("DependentLocation"));
     const auto first = world(trigger.first), second = world(trigger.second);
     GreenhengePlannerInput input;
     input.goal = crop.destination;
@@ -131,7 +129,7 @@ GreenhengePlannerInput readInstalledGreenhengePlanner(
     input.query = {{unicorn.height, unicorn.width, 0, unicorn.swimming, 0, 7, 0}, false};
     input.score = 1;
     input.speed = 742; // The installed ANI profile is checked against this maximum during crop assembly.
-    initializeStartup(input, installation, {}, 1345, sections, observeTerrain, true, crop);
+    initializeStartup(input, installation, {}, 1345, layout.sections, observeTerrain, true, crop);
     return input;
 }
 

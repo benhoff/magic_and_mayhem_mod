@@ -41685,3 +41685,20 @@ tick 2, and arrives once at tick 74. The existing headless checkpoint
 opens and fresh-window Load matches 42 frames. The scope is the recorded
 seven placements and the bounded Greenhenge event.
 [Scope and comparison](campaign-kind5-greenhenge-installed-launch.md)
+
+## Generated startup layout for Greenhenge, 2026-12-12
+
+`AI.greenhenge-generated-layout` records the assets-only viewer consuming
+the installed Celtic REGION2 recipe and selected MAP catalog. Seed 100
+reproduces the observed section IDs, origins, rotations and NOD load order
+on the first attempt. Seed 173 yields the same result, and seed zero
+changes the layout. The original observed launch's generation seed is
+unrecorded. The adapter uses the original column-first source-anchor
+walk to supply the stock graph finalizer and movement crop.
+
+The native layout and viewer replay match the retained Graph and
+version-seven control. Regus selects 62 → 89 → 115 at cost 172, receives
+one Move at tick 2 and arrives once at tick 74. Checkpoint bytes agree
+with the prepared control and fresh Load matches 42 displayed frames.
+This preserves the bounded event-8 preview for the reproduced layout.
+[Scope and comparison](campaign-kind5-greenhenge-generated-layout.md)

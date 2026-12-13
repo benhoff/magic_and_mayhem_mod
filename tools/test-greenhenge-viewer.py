@@ -38,6 +38,14 @@ SOURCES = (
     'apps/command-session/CMakeLists.txt', 'assets/asset_file.cpp', 'assets/map.cpp', 'assets/nod.cpp', 'assets/mps.cpp',
     'assets/config_loader.cpp', 'assets/packed_container.cpp', 'assets/creature_movement.cpp',
     'assets/CMakeLists.txt', 'assets/persistence.hpp', 'assets/evt.cpp', 'assets/evt.hpp',
+    'assets/region_recipe.cpp', 'assets/region_recipe.hpp',
+    'reconstruction/rendering/terrain_generated.cpp', 'reconstruction/rendering/terrain_generated.hpp',
+    'reconstruction/rendering/terrain_catalog.cpp', 'reconstruction/rendering/terrain_catalog.hpp',
+    'reconstruction/rendering/terrain_generation.cpp', 'reconstruction/rendering/terrain_generation.hpp',
+    'reconstruction/rendering/terrain_constraints.cpp', 'reconstruction/rendering/terrain_constraints.hpp',
+    'reconstruction/rendering/terrain_solver.cpp', 'reconstruction/rendering/terrain_solver.hpp',
+    'reconstruction/rendering/terrain_specific.cpp', 'reconstruction/rendering/terrain_specific.hpp',
+    'reconstruction/rendering/terrain_selection.cpp', 'reconstruction/rendering/terrain_selection.hpp',
     'reconstruction/creature-ai/regional_graph.cpp', 'reconstruction/creature-ai/regional_maintenance.cpp',
     'reconstruction/motion/creature_profile.cpp',
     'assets/animation.cpp', 'assets/animation.hpp', 'assets/terrain_catalog.cpp', 'assets/terrain_catalog.hpp',
@@ -140,6 +148,25 @@ def binding_refusals(binary, assets, out):
     return result
 
 
+def generated_layout_comparison(binary, assets, prepared_planner, out):
+    rows = prepared_planner.read_text(encoding='ascii').splitlines()
+    sections = [[int(value) for value in row.split()] for row in rows[1:]]
+    require(len(sections) == 7 and all(len(row) == 4 for row in sections),
+            'Expected seven retained Greenhenge placements')
+    def layout(seed):
+        return json.loads(subprocess.check_output(
+            [binary, 'layout', assets, str(seed), out], timeout=20, text=True))
+    primary = layout('--installed')
+    alternate = layout(173)
+    different = layout(0)
+    require(primary == dict(seed=100, attempts=1, sections=sections)
+            and alternate == dict(seed=173, attempts=1, sections=sections),
+            'Generated Greenhenge section IDs, origins, rotations or NOD load order differ')
+    require(different['seed'] == 0 and different['sections'] != sections,
+            'The installed layout control ignored its generation seed')
+    return dict(default=primary, alternate=alternate, different=different)
+
+
 def test(build, original, terrain, out, driver, captured_terrain=None, retained_terrain=None,
          retained_lookup_terrain=None, retained_crop_terrain=None, prepared_launch_terrain=None):
     installed_launch = terrain is None
@@ -194,6 +221,7 @@ def test(build, original, terrain, out, driver, captured_terrain=None, retained_
         subprocess.run([binary, 'binding', assets, prepared_launch_terrain, out], check=True, timeout=90)
         launch_comparison = dict(binding_matches=True, crop_bytes_match=True,
                                  prepared_planner_sha256=sha256(prepared_planner.read_bytes()).hexdigest(),
+                                 generated_layout=generated_layout_comparison(binary, assets, prepared_planner, out),
                                  refusals=binding_refusals(binary, assets, out))
 
     def run(mode, path=checkpoint, *args, prepared=primary):
