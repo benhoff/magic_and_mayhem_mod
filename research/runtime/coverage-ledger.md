@@ -42677,3 +42677,64 @@ retained campaign profiles reproduced their results. The archive-wide
 applicability query reported a database hash mismatch. Only individual
 SQLite payloads were verified. No live V6 run, timing, default change,
 installation or replacement promotion.
+
+
+
+## 2026-12-13 • Seeded native Plains skirmishes
+
+The [skirmish player](../../apps/scene-session/README.md#seeded-skirmishes)
+uses the existing human-versus-AI battle. New battle passes an unsigned
+seed to both the owner planner and the native World. Restart reads the
+committed command seed even after Load. The existing continuation carries
+that value. The default remains 17. No change to save format, combat, AI
+rules, mana costs, map or unit stats.
+
+The [seeded checks](native-skirmish-20261213.json) cover scenario 10 in
+veterancy mode on the installed 32×32 Celtic Plains crop. All 100 seeds
+from 1 through 100 won in 136–732 ticks, with 50 distinct finish ticks.
+All reached the damage and capture checkpoint at tick 19. A fresh process
+repeated every subsequent decision and produced identical final World
+bytes for each seed. The adaptive test policy uses owner sight, mana,
+health, range and site control. The single opening and its 100 victories
+do not establish balance or performance on other maps.
+
+The first player tried to move onto a neutral stand at tick 372 of seed 3.
+The footprint was blocked despite ground support. The native command
+correctly refused. The player now checks the footprint before moving.
+Loading the failure through the viewer preserved its bytes. The revised
+player issued Attack and eventually won at 732. The private Apple M1
+viewer repeated seeds 1, 3, 8, 17 and 100 with real controls. Start, save
+and terminal bytes matched the native runs. Mid-battle images matched
+after Load. Seed zero, the unsigned maximum, overflow refusal and restart
+also passed. The [prior review](native-skirmish-prior-history-20261213.json)
+accounts for four journal and receipt gaps across 59 transitions. Other
+shared-source links retain their earlier fingerprints and scope. No new
+original comparison, inventory or live replacement claim.
+
+The [combined check](native-skirmish-final-20261213.json) ran after
+integrating the selector timing and scene movement research into the
+candidate. Of 584 recorded sources only the XTest driver changed after
+the seeded feature. A separate viewer run had failed its seed entry
+assertion before starting combat. The driver now explicitly focuses
+the private window and waits for field focus and the expected text.
+The precise event timing of the failed attempt is unknown.
+
+The final viewer repeated all five seeded cases and a separate fresh
+seed 3 run. The checkpoints and battlefield images matched. The actual
+`--commander-battle` launch showed seed 97 and refused negative, malformed
+and overflowing seeds. Queue, command and wizard source controls passed.
+The incoming feature also passed the full previous battle suite. All 90
+artifacts matched except nine full-window screenshots with changes
+confined to the top toolbar. The [merge record](native-skirmish-final-metadata-20261213.json)
+and [history review](native-skirmish-final-history-20261213.json) cover
+the accounting merge and seven journal and receipt gaps across 82
+transitions. These records do not add original-game execution coverage.
+
+The [seed 100 recheck](native-skirmish-joined-20261213.json) on top of
+0bf7581df found identical battle sources, claims and installed assets.
+New headless and private viewer runs matched the incoming World saves
+and frames through victory at 152. CLI seed and native controls passed.
+The [merge record](native-skirmish-joined-metadata-20261213.json) and
+[history review](native-skirmish-joined-history-20261213.json) account
+for the selector sweep integration and eight journal and receipt gaps
+across 81 transitions. The skirmish does not exercise the V6 channel.

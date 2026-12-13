@@ -1112,11 +1112,11 @@ the repository root. The last command resumes a previously saved battle.
 
 ```sh
 cmake -S apps/scene-session -B working/battle -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=clang++ -DBUILD_TESTING=OFF -DMNM_ENCOUNTER_SCENE_CHECKS=ON -DMNM_BATTLE_PLAYER=ON
-cmake --build working/battle --target native-encounter native-encounter-viewer native-scene-session battle-player encounter-scene-test
+cmake --build working/battle --target native-encounter native-encounter-viewer native-scene-session battle-player skirmish-player encounter-scene-test
 working/battle/native-encounter-viewer --battle working/game-clean
 working/battle/native-encounter-viewer --mana-battle working/game-clean
 working/battle/native-encounter-viewer --veterancy-battle working/game-clean
-working/battle/native-encounter-viewer --commander-battle working/game-clean
+working/battle/native-encounter-viewer --commander-battle working/game-clean --seed 3
 working/battle/native-encounter-viewer --battle working/game-clean working/fight.mnw
 ```
 
@@ -1137,8 +1137,14 @@ for inspection and saving.
 
 **Save** and **Load** pause play. A battle save includes the simulation,
 orders, mana, effects and AI continuation. Loading starts at the default
-camera with your wizard selected if alive. **New battle** and **Restart** both
-reset the current mode to seed 17. A save selects its own mode when loaded. The player is owner 0.
+camera with your wizard selected if alive. A save restores its battle mode
+and seed. **Restart** replays the current battle from tick zero, ignoring
+unapplied edits in **Seed**. Enter a number from 0 to 4294967295 and press
+**New battle** to change the seed. Each battle mode also accepts `--seed N`
+in place of the save path. The default remains 17. Seeds vary the native
+random streams on the same crop with the same starting positions.
+
+The player is owner 0.
 Owner 1 keeps the wizard planner and the ordinary planner rooted at creature 4.
 The human wizard retains spell and mana state but receives no automated tasks.
 The normal mixed planner command still runs both sides automatically.
@@ -1225,6 +1231,39 @@ A save carries each creature's XP and generation. Loading it restores
 the mode and the ranks. A replacement summon starts as a Recruit even
 when it takes a fallen veteran's slot. Restart and New battle clear XP.
 Progress lasts for one battle.
+
+### Seeded skirmishes
+
+Build both players as shown above. Run from the repository root with fresh
+output directories. On the Asahi workstation run the private smoke check
+and inspect the session logs before driving the viewer.
+
+```sh
+python3 -B tests/run-skirmishes.py working/battle working/game-clean working/sweep --jobs 4 --keep 1 3 8 17 100
+tests/test-native-battle.sh working/battle working/game-clean working/seed-smoke smoke
+tests/test-native-battle.sh working/battle working/game-clean working/seed-view skirmish working/sweep
+```
+
+The first command runs seeds 1 through 100 without a display. Use
+`--first N --count 1 --keep N` to isolate a seed. The player observes
+the local owner's sight every two ticks, checks mana and spell range,
+summons Crocodiles, sends one to the Place of Power when its footprint
+fits, orders attacks and chooses between healing and Magic Sphere.
+These decisions belong to the test player. The opposing planner is unchanged.
+
+The player saves after damage while holding the site. A fresh process
+loads the save and must repeat the decisions, terminal tick and final World
+bytes. `runs.sqlite3` records both traces and checkpoint hashes per seed.
+The runner exits nonzero on rejected orders, crashes, divergence, a
+nonadvancing tick, a missing save, 4000 ticks without a result or a
+per-process timeout (180 seconds by default). Failed cases keep their
+available saves alongside the selected successes. Run the viewer command
+even after a failure to inspect the latest available checkpoint.
+
+The private viewer repeats the retained successes through real controls.
+It checks New battle, Restart and Load against the native checkpoints,
+including matching battlefield images across Load. For failures it renders
+a diagnostic frame and checks that loading preserved the World.
 
 ### Automated checks
 

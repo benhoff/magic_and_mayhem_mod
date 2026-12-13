@@ -6,6 +6,8 @@
 #include <QFileDialog>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QLineEdit>
+#include <QRegularExpressionValidator>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPushButton>
@@ -25,7 +27,8 @@ QString describe(const EncounterOrderTarget &order) {
 } // namespace
 
 BattleViewer::BattleViewer(std::filesystem::path install,
-                           std::optional<std::filesystem::path> checkpoint, encounter::BattleMode mode)
+                           std::optional<std::filesystem::path> checkpoint, encounter::BattleMode mode,
+                           std::uint32_t seed)
     : install_(std::move(install)), mode_(mode), timer_(new QTimer(this)) {
   auto *layout = new QVBoxLayout(this);
   auto *top = new QHBoxLayout;
@@ -39,8 +42,23 @@ BattleViewer::BattleViewer(std::filesystem::path install,
     return control;
   };
   layout->addLayout(top);
-  button(top, "New battle", [this] { start({}); });
-  button(top, "Restart", [this] { start({}); });
+  top->addWidget(new QLabel("Seed"));
+  seed_ = new QLineEdit;
+  seed_->setObjectName("seed");
+  seed_->setFocusPolicy(Qt::ClickFocus);
+  seed_->setAccessibleName("New battle seed");
+  seed_->setValidator(new QRegularExpressionValidator(QRegularExpression("[0-9]{1,10}"), seed_));
+  seed_->setFixedWidth(seed_->fontMetrics().horizontalAdvance("0000000000") + 20);
+  seed_->setToolTip("New battle uses this seed. Restart repeats the current battle.");
+  top->addWidget(seed_);
+  button(top, "New battle", [this] {
+    bool ok;
+    const auto value = seed_->text().toUInt(&ok);
+    if (!ok)
+      throw std::invalid_argument("Enter a seed from 0 to 4294967295");
+    start({}, value);
+  });
+  button(top, "Restart", [this] { start({}, session_->committed().seed); });
   play_ = button(top, "Play", [this] {
     if (timer_->isActive())
       pause();
@@ -120,7 +138,7 @@ BattleViewer::BattleViewer(std::filesystem::path install,
           [this] { cancel(); });
   connect(new QShortcut(QKeySequence(Qt::Key_C), this), &QShortcut::activated, this,
           [this] { setCommander(commands_->isHidden()); });
-  start(checkpoint);
+  start(checkpoint, seed);
   display();
 }
 
@@ -129,10 +147,10 @@ void BattleViewer::pause() {
   play_->setText("Play");
 }
 
-void BattleViewer::start(std::optional<std::filesystem::path> checkpoint) {
+void BattleViewer::start(std::optional<std::filesystem::path> checkpoint, std::uint32_t seed) {
   pause();
   auto next = std::make_unique<EncounterScene>(
-      install_, checkpoint ? game::readSnapshot(*checkpoint) : encounter::newBattle(install_, mode_));
+      install_, checkpoint ? game::readSnapshot(*checkpoint) : encounter::newBattle(install_, mode_, seed));
   const auto status = next->battle();
   if (!status)
     throw std::invalid_argument("Load a human versus AI battle save");
@@ -140,6 +158,8 @@ void BattleViewer::start(std::optional<std::filesystem::path> checkpoint) {
   setWindowTitle(mode_ == encounter::BattleMode::veterancy
                      ? "Celtic Plains • Creature veterancy" : "Celtic Plains • Wizard battle");
   session_ = std::move(next);
+  seed_->setText(QString::number(session_->committed().seed));
+  seed_->clearFocus();
   members_ = {status->wizard};
   cancel();
   message_->setText(checkpoint ? "Battle loaded" : "Defeat the red wizard. Protect your blue wizard.");
@@ -168,7 +188,7 @@ void BattleViewer::file(bool save) {
     return;
   const auto path = dialog.selectedFiles().first().toStdString();
   if (!save) {
-    start(path);
+    start(path, 0);
     return;
   }
   const auto result = game::writeSnapshot(path, session_->world().state(), true);

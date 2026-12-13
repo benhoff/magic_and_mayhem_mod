@@ -52,7 +52,8 @@ void resetVeterancy(cs::Continuation &, unsigned slot);
 std::optional<Veterancy> veterancy(const cs::Continuation &, game::Handle);
 
 game::Bytes battleInputs(const std::filesystem::path &install, BattleMode);
-game::State newBattle(const std::filesystem::path &install, BattleMode = BattleMode::standard);
+game::State newBattle(const std::filesystem::path &install, BattleMode = BattleMode::standard,
+                      std::uint32_t seed = 17);
 void enableMixedRetreatPlanner(Profile &, const std::filesystem::path &brain);
 void enableMixedGuardPlanner(Profile &, const std::filesystem::path &brain);
 void enableMixedInteractionPlanner(Profile &);
