@@ -855,3 +855,19 @@ advances the ring acknowledgement. Decoding, CPU reads and presentation
 continue in order, and buffered input must drain before END. A single long
 comparison can still time out. For slow observation runs the campaign
 storage test accepts up to 120 seconds of World dwell.
+
+### Mini requests during World import
+
+A synchronous native World can hold up the original menu callback while
+the render worker finishes drawing and imports the World in command order.
+The worker signals this interval from snapshot take through import.
+If the host is already waiting for a Mini acknowledgement,
+it allows one menu lease (two seconds) after the last observation of that
+work. The original ten-second request deadline still applies to this wait.
+Idle menus and new requests retain the normal snapshot freshness check.
+
+The signal carries no menu state. Only an engine publication can advance
+the acknowledgement, and only a ready destination with the expected
+thread, generation, parent and depth can restore native storage controls.
+The host never resubmits the request. CPU read tickets keep their existing
+separate timeout policy.

@@ -320,6 +320,7 @@ void ResidentWorldSession::pollOwned(bool acceptedNormalQuit){
         const auto now=std::chrono::steady_clock::now();
         // Consume verified engine updates independently of supplemental display deadlines.
         OwnedWorldSnapshot source;if(!snapshotQueue_->take(source))return;
+        if(worldImportPending)worldImportPending(true);
         const auto sourceTakenAt=frameTrace_?std::chrono::steady_clock::now():std::chrono::steady_clock::time_point{};
         ensureWorld();
         if(source.generation!=completed_+1)throw std::runtime_error("Owned native source sequence gap");
@@ -441,6 +442,7 @@ mnm::render::GpuFrame ResidentWorldSession::import(std::uint64_t generation,std:
     if(independent_){
         if(!ready(generation,nonce))throw std::runtime_error("Owned World command/import identity");
         auto frame=ownedFrame_;snapshotQueue_->imported(generation);++imports_;ownedPending_.reset();
+        if(!asynchronous_ && worldImportPending)worldImportPending(false);
         if(liveScene_)liveScene_->viewportImported(generation);
         if(liveSceneTerrainBatch_ && frameTrace_)liveScene_->terrainImported(generation);
         if(displayWhilePending_){

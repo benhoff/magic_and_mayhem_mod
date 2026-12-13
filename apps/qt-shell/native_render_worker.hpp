@@ -28,6 +28,7 @@ public:
     LiveCommandSession::State state() const{return status_.state;}
     bool ended() const{return state()==LiveCommandSession::State::Ended;}
     std::uint64_t pendingCpuRead() const{return pendingCpuRead_.load(std::memory_order_acquire);}
+    bool pendingWorldImport() const{return pendingWorldImport_.load(std::memory_order_acquire);}
     unsigned recoveries() const{return status_.recoveries;}
     QString error() const{return status_.error;}
     const mnm::render::CommandResult* result() const{return status_.hasResult?&status_.result:nullptr;}
@@ -41,6 +42,7 @@ public:
 private:
     friend struct NativeRenderWorkerTestAccess;
     std::atomic<std::uint64_t> pendingCpuRead_{0};
+    std::atomic<bool> pendingWorldImport_{false};
     void run() override;
     void join(bool producerExited);
     void testSurfaceLoss();

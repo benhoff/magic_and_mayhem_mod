@@ -220935,6 +220935,130 @@
         "tools/original-manifest.sh",
         "tools/run-native-game.py"
       ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/coverage-ledger.md",
+        "apps/qt-shell/README.md"
+      ],
+      "evidence": [
+        "HOST.forest-load-20261213"
+      ],
+      "id": "HOST.forest-storage-world-import",
+      "implementation": [
+        "apps/qt-shell/live_menu_session.cpp",
+        "apps/qt-shell/live_menu_session.hpp",
+        "apps/qt-shell/main.cpp",
+        "apps/qt-shell/native_render_worker.cpp",
+        "apps/qt-shell/native_render_worker.hpp",
+        "apps/qt-shell/resident_world_session.cpp",
+        "apps/qt-shell/resident_world_session.hpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "No-CD 40209ca7 uses the existing Mini dispatcher and storage callbacks. The host observation uses sampled wire times, without establishing the original game thread wait site. Applies to one Forest scenario with the original simulation and serializer. No general performance, other menu, cross-session persistence or replacement claim.",
+        "Post-load pixel differences still select compatibility frames. The first run applied the wait only to storage and failed later on Quit. The general applicability scan failed on a historical archive digest. Targeted parent verification checked all 51 prior sources and scoped claims before editing."
+      ],
+      "scope": "Bounded wait for an already submitted Mini request during synchronous World import. Observe original Forest Save, Load, resumed native frame comparisons and normal Quit with the independent Apple M1 render worker.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "live_observation",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "rendering",
+      "tests": [
+        "tests/live-scene-world-test.cpp",
+        "tests/menu-resident-quit-test.cpp",
+        "tests/menu-storage-bridge-test.cpp",
+        "tests/native-render-worker-test.cpp",
+        "tools/campaign-order-input.py",
+        "tools/menu-storage-input.py"
+      ],
+      "title": "Keep a pending Forest Mini request alive during synchronous World import",
+      "validation_dependencies": [
+        "apps/qt-shell/CMakeLists.txt",
+        "apps/qt-shell/campaign_smoke_test.hpp",
+        "apps/qt-shell/campaign_storage_test.cpp",
+        "apps/qt-shell/live_command_renderer.cpp",
+        "apps/qt-shell/live_mini_menu_controller.cpp",
+        "apps/qt-shell/live_storage_menu_controller.cpp",
+        "apps/qt-shell/menu_bridge.cpp",
+        "apps/qt-shell/menu_bridge.hpp",
+        "apps/qt-shell/mini_menu_widget.cpp",
+        "apps/qt-shell/mini_menu_widget.hpp",
+        "apps/qt-shell/native_frame_cadence.hpp",
+        "apps/qt-shell/native_frame_trace.hpp",
+        "apps/qt-shell/resident_live_scene.cpp",
+        "apps/qt-shell/resident_live_scene.hpp",
+        "apps/qt-shell/resident_raster_comparison.cpp",
+        "apps/scene-session/creature_cell_draw.cpp",
+        "apps/scene-session/live_world_player.cpp",
+        "apps/scene-session/live_world_player.hpp",
+        "apps/scene-session/live_world_source.cpp",
+        "apps/scene-session/live_world_source.hpp",
+        "apps/scene-session/palette_binding.cpp",
+        "apps/scene-session/palette_binding.hpp",
+        "apps/scene-session/profiles/forest-quick-battle.json",
+        "apps/scene-session/resource_manifest.cpp",
+        "apps/scene-session/resource_manifest.hpp",
+        "apps/scene-session/session.cpp",
+        "apps/scene-session/session.hpp",
+        "apps/scene-session/source_snapshot.hpp",
+        "apps/world-scene/live_terrain_plan.cpp",
+        "apps/world-scene/terrain_raster_sources.cpp",
+        "assets/palette_lighting.cpp",
+        "assets/sprite_loader.cpp",
+        "compat/legacy/canvas_producers.cpp",
+        "compat/legacy/canvas_world.cpp",
+        "compat/legacy/world_continuous.cpp",
+        "compat/legacy/world_rolling_handoff.cpp",
+        "compat/legacy/world_rolling_session.hpp",
+        "compat/legacy/world_snapshot_queue.cpp",
+        "compat/legacy/world_snapshot_queue.hpp",
+        "protocols/include/mnm/live_scene_world_v1.h",
+        "protocols/include/mnm/menu_v1.h",
+        "protocols/include/mnm/menu_v13.h",
+        "protocols/include/mnm/world_raster_batch_v3.h",
+        "reconstruction/rendering/blue_palette_refresh.hpp",
+        "reconstruction/rendering/palette_power.hpp",
+        "reconstruction/rendering/palette_shading.cpp",
+        "reconstruction/rendering/raster_pixels.c",
+        "reconstruction/rendering/startup_canvas.hpp",
+        "reconstruction/rendering/world_dispatch.hpp",
+        "renderer/canvas_mirror.hpp",
+        "renderer/canvas_sequence.cpp",
+        "renderer/canvas_sequence.hpp",
+        "renderer/command_consumer.cpp",
+        "renderer/gpu_canvas_mirror.cpp",
+        "renderer/gpu_canvas_mirror.hpp",
+        "renderer/scenes/scene_renderer.cpp",
+        "runtime/menu/campaign_input_admission_observe.h",
+        "runtime/menu/channel.h",
+        "runtime/menu/mini.h",
+        "runtime/render/bridge.c",
+        "runtime/scene/live_scene_world.h",
+        "runtime/shadow/win32_min.h",
+        "runtime/terrain-handoff/live_scene_world.h",
+        "runtime/terrain-handoff/observer.c",
+        "runtime/terrain-handoff/world_terrain_assets.h",
+        "tests/native-render-worker-test.cpp",
+        "tests/resource-fixtures.hpp",
+        "tools/build-menu-observer.py",
+        "tools/build-render-bridge.py",
+        "tools/campaign_gameplay.py",
+        "tools/campaign_input_admission.py",
+        "tools/campaign_input_observation.py",
+        "tools/campaign_storage.py",
+        "tools/menu-game-runner.py",
+        "tools/menu_save_store.py",
+        "tools/native_render_driver.py",
+        "tools/original-manifest.sh",
+        "tools/run-native-game.py"
+      ]
     }
   ],
   "builds": [
@@ -220948,8 +221072,8 @@
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-75072d9e6398fe8f8d77a6de00abfbdcb3fddbea17efbb208d99fd7ee794b2c9.json",
-    "sha256": "75072d9e6398fe8f8d77a6de00abfbdcb3fddbea17efbb208d99fd7ee794b2c9"
+    "path": "research/runtime/coverage/source-index-376d3e27d18baabdbd2813ee463604fc9be08780dd332a0b363079ad9ca9af3c.json",
+    "sha256": "376d3e27d18baabdbd2813ee463604fc9be08780dd332a0b363079ad9ca9af3c"
   },
   "dispatch_tables": [
     {
@@ -529119,6 +529243,92 @@
           }
         }
       ]
+    },
+    {
+      "id": "HOST.forest-load-20261213",
+      "kind": "live_observation",
+      "scope": "Bounded wait for an already submitted Mini request during synchronous World import. Observe original Forest Save, Load, resumed native frame comparisons and normal Quit with the independent Apple M1 render worker.",
+      "record": "research/runtime/forest-load-20261213.json",
+      "sha256": "fc31f3f63963d446b4884c742297658aa9560a87cd6ec5bd93ef9cb11891fb1f",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/observations/imports",
+          "equals": {
+            "native_imports": 26,
+            "compatibility_imports": 5,
+            "native_map_changes": 1,
+            "resumed_imports": 0
+          }
+        },
+        {
+          "pointer": "/observations/first_difference",
+          "equals": [
+            27,
+            20,
+            910,
+            false
+          ]
+        },
+        {
+          "pointer": "/observations/checkpoints",
+          "equals": [
+            [
+              "before-save",
+              3
+            ],
+            [
+              "after-save",
+              11
+            ],
+            [
+              "after-load",
+              27
+            ]
+          ]
+        },
+        {
+          "pointer": "/observations/reload_start",
+          "equals": 16
+        },
+        {
+          "pointer": "/observations/replay",
+          "equals": {
+            "worlds": [
+              26,
+              27,
+              28
+            ],
+            "differences": [
+              0,
+              910,
+              1509
+            ],
+            "world_27_bounds": [
+              378,
+              230,
+              430,
+              274
+            ],
+            "anchor": [
+              400,
+              253
+            ],
+            "original_calls": [
+              "0x57e940",
+              "0x57e985",
+              "0x57e9a8",
+              "0x57e9c7"
+            ],
+            "native_sprites_at_anchor": 0
+          }
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -564868,12 +565078,31 @@
         "tests/native-render-worker-test.cpp",
         "tools/campaign-order-input.py"
       ]
+    },
+    {
+      "id": "SCENE.forest-load-20261213",
+      "level": "live_observation",
+      "scope": "Bounded wait for an already submitted Mini request during synchronous World import. Observe original Forest Save, Load, resumed native frame comparisons and normal Quit with the independent Apple M1 render worker.",
+      "behaviors": [
+        "HOST.forest-storage-world-import"
+      ],
+      "evidence": [
+        "HOST.forest-load-20261213"
+      ],
+      "tests": [
+        "tests/live-scene-world-test.cpp",
+        "tests/menu-resident-quit-test.cpp",
+        "tests/menu-storage-bridge-test.cpp",
+        "tests/native-render-worker-test.cpp",
+        "tools/campaign-order-input.py",
+        "tools/menu-storage-input.py"
+      ]
     }
   ],
   "schema": 1,
   "scope": "Initial movement checklist; deliberately incomplete whole-game inventory. Original comparisons are historical scoped evidence; freshness is audited independently.",
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-404cc5fd840434214bd246cc9c39326565a6543a1f20ccacfbc8fe351cad374e.json",
-    "sha256": "404cc5fd840434214bd246cc9c39326565a6543a1f20ccacfbc8fe351cad374e"
+    "path": "research/runtime/coverage/evidence-dependencies-e73ffc16e0beaec2ce2873be4d081536484370f16be8433e55f090b74f2a150e.json",
+    "sha256": "e73ffc16e0beaec2ce2873be4d081536484370f16be8433e55f090b74f2a150e"
   }
 }

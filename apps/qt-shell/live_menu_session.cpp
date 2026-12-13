@@ -260,6 +260,7 @@ bool LiveMenuSession::requestMini(quint32 action){
     else if(!bridge_->request(action,state_))refusal="wire readiness or generation changed";
     if(!refusal.isEmpty()){if(miniRequestObserved)miniRequestObserved(action,false,refusal,state_);return false;}
     pending_=true;requestedAt_=clock_.elapsed();action_=action;
+    miniDrainUntil_=0;
     storageOpeningGeneration_=(action==MNM_MENU_MINI_LOAD||action==MNM_MENU_MINI_SAVE)?state_.generation:0;
     preferencesOpeningGeneration_=action==MNM_MENU_MINI_PREFERENCES?state_.generation:0;
     if(miniRequestObserved)miniRequestObserved(action,true,{},state_);
@@ -330,9 +331,14 @@ void LiveMenuSession::publishPreferences(){
 bool LiveMenuSession::cpuReadWaiting(qint64 now) const{
     return cpuRead_?(now>=cpuReadStarted_ && now-cpuReadStarted_<=10000):now<cpuReadGrace_;
 }
-void LiveMenuSession::renderingProgress(std::uint64_t ticket){
+void LiveMenuSession::renderingProgress(std::uint64_t ticket,bool worldImportPending){
     if(!active_||!bridge_)return;
     const auto now=clock_.elapsed();
+    // The engine can wait behind two queued Worlds before it can service
+    // Mini. Give an already submitted Mini action one lease after the last
+    // observed import work. This never refreshes a snapshot or resends.
+    if(worldImportPending && pending_ && state_.screen==MNM_MENU_MINI_SCREEN)
+        miniDrainUntil_=now+MNM_MENU_V1_LEASE_MS;
     if(ticket!=cpuRead_){
         cpuReadGrace_=cpuRead_&&cpuReadWaiting(now)?now+MNM_MENU_V1_LEASE_MS:0;
         cpuRead_=ticket;cpuReadStarted_=now;if(ticket)cpuReadGrace_=0;
@@ -564,7 +570,11 @@ void LiveMenuSession::poll(){
         }
     }
     if(resultsAction_)submitResults();
-    if(!mediaActive_&&!inBattle_&&!cpuReadWaiting(clock_.elapsed())&&(clock_.elapsed()-lastState_>(sequence_?MNM_MENU_V1_LEASE_MS:120000)||((pending_||transition_)&&clock_.elapsed()-requestedAt_>10000)))
+    const auto now=clock_.elapsed();
+    const bool draining=pending_ && state_.screen==MNM_MENU_MINI_SCREEN && now<miniDrainUntil_;
+    const bool stale=now-lastState_>(sequence_?MNM_MENU_V1_LEASE_MS:120000);
+    const bool overdue=(pending_||transition_) && now-requestedAt_>10000;
+    if(!mediaActive_ && !inBattle_ && !cpuReadWaiting(now) && ((stale && !draining) || overdue))
         fallback("Menu adapter timed out; using original menus. Requests will not be retried.");
 }
 

@@ -42588,3 +42588,53 @@ and general replacement remain open. The general applicability scan
 hit a historical archive digest failure. Direct verification checked
 the prior distortion claim and all 44 source identities before editing.
 The new observation has its own source hashes.
+
+## Forest Mini acknowledgements during World import — 2026-12-13
+
+[Scoped host observation](forest-load-20261213.json) ·
+[Menu timelines, original commands and input packets](forest-load-20261213-inputs.bin) ·
+[Host policy](../../apps/qt-shell/README.md#mini-requests-during-world-import)
+
+In the two [previous Forest sessions](forest-corner-20261213.json), the
+terminal Mini channels still showed Save request 6 with acknowledgement 5
+and Load request 8 with acknowledgement 7. Each render owner had finished
+one more World than it had imported. The last two World draws together
+took over two seconds in each trace. The synchronous queue can hold two
+Worlds. Host publication alone did not establish original dispatch.
+
+The worker now reports the interval from taking a synchronous snapshot
+to its ordered import. For an outstanding Mini request, the host allows
+one two-second lease after the last observation of that work, within the
+existing ten-second action deadline. No-CD 40209ca7 menu dispatch,
+guest heartbeat retirement, request IDs, snapshot admission and required
+destination ownership are unchanged. Render progress cannot publish an
+acknowledgement. The existing separate CPU read policy stays in effect.
+
+With the wait limited to Save and Load, the first run observed their
+opening acknowledgements about 3,027 and 2,725 ms after publication.
+The save was read back. Worlds 18–28 after Load matched exactly, starting
+at tick 9. Mini Quit then timed out on request 10 with acknowledgement 9.
+The final host applies the same bound to Mini actions including Quit.
+Synthetic tests exercise delayed delivery, no import work, end of grace,
+the ten-second limit, duplicate requests and destination ownership.
+
+The second run on Apple M1 completed the original Save, selected the
+same file in Load, resumed play, and exited normally. The sampled Mini
+acknowledgements took approximately 3,670 ms for Save, 2,164 ms for Load
+and 3,379 ms for Quit. All 12 request IDs advanced once. These are
+observed host channel intervals, without a claim about the precise wait
+site in the game thread.
+
+All 31 Worlds reached import. The first 15 and the first 11 after Load
+matched the original frame exactly. Five later frames used compatibility
+output. A separate replay of Worlds 26–28 reproduced 0, 910 and 1,509
+differing pixels. At World 27 (tick 20), the difference spans x 378–430
+and y 230–274. Original effect returns `0x57e940`, `0x57e985`,
+`0x57e9a8` and `0x57e9c7` draw at (400, 253). The native sprite list
+has no draw at that anchor. The source of those missing layers remains
+open. This run establishes same-session storage and bounded native frame
+acceptance. It leaves cross-session persistence and full replacement open.
+
+A historical archive digest failure prevented general applicability
+planning. The targeted check verified all 51 prior source identities
+and the scoped terrain-tint claims before editing.
