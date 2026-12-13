@@ -92,6 +92,96 @@ class Lifecycle(unittest.TestCase):
             with self.assertRaises(ValueError):
                 review(self.root, [self.root])
 
+    def historical_index(self):
+        import index_retirement as ix
+        import hashlib
+        data = b'{"schema":1,"files":[]}'
+        sha = hashlib.sha256(data).hexdigest()
+        name = ix.index_path('source-index', sha)
+        write_report(self.root, name, data)
+        self.f.git('add', name)
+        self.f.git('commit', '-qm', 'prior census')
+        commit = self.f.git('rev-parse', 'HEAD')
+        lifecycle.acceptance(self.root, commit, self.f.git('rev-parse', 'HEAD^{tree}'), self.commit,
+                             [], 'fixture', [dict(path=name, sha256=sha, size=len(data))])
+        with patch.object(lifecycle, 'now', return_value=self.start):
+            lifecycle.integrated(self.root, [commit])
+        review = self.root/'working/review.sqlite3'
+        with closing(sqlite3.connect(review)) as db, db:
+            db.executescript('CREATE TABLE metadata(key,value); CREATE TABLE followup(sha,review); '
+                             'CREATE TABLE copies(sha,store);')
+            db.execute('INSERT INTO metadata VALUES(?,?)', ('master', commit))
+            db.execute('INSERT INTO followup VALUES(?,?)', (sha, ix.PROOF))
+            db.execute('INSERT INTO copies VALUES(?,?)', (sha, str(pending_path(self.root))))
+        return review, sha, name, data
+
+    def test_index_retirement_requires_integrated_exact_unpinned_batch(self):
+        import index_retirement as ix
+        review, sha, name, data = self.historical_index()
+        plan = ix.prepare(self.root, review, 'fixture', 'reviewed census', 'all released', True)
+        self.assertEqual(plan['selected'], 1)
+        self.f.update()
+        capture(self.root, 'HEAD')
+        self.f.git('add', ix.JOURNAL, 'research')
+        capture(self.root, 'HEAD', staged=True)
+        self.f.git('commit', '-qm', 'declare index retirement')
+        with self.assertRaisesRegex(ValueError, 'matching review'):
+            ix.prune(self.root, review, '0'*64)
+        source = pending_path(self.root)
+        before = source.read_bytes()
+        self.assertEqual(ix.prune(self.root, review, plan['batch'])[0]['selected'], 1)
+        self.assertEqual(source.read_bytes(), before)
+        pin = source.parent/'.retain'
+        pin.touch()
+        self.assertIn('held', ix.prune(self.root, review, plan['batch'], execute=True)[0])
+        pin.unlink()
+        result = ix.prune(self.root, review, plan['batch'], execute=True)
+        self.assertTrue(result[0]['deletion_performed'], result)
+        self.assertEqual(result[0]['retired'], [sha])
+        with closing(Store(source, readonly=True)) as store:
+            self.assertFalse(store.has(sha))
+            self.assertTrue(store.has(self.f.f.register['evidence'][0]['sha256']))
+            store.verify()
+        self.assertEqual(ix.prune(self.root, review, plan['batch'])[0]['selected'], 0)
+        (self.root/ix.JOURNAL).unlink()
+        with self.assertRaisesRegex(ValueError, 'append-only'):
+            capture(self.root, 'HEAD')
+
+    def test_pending_alias_and_working_register_both_prevent_index_expiry(self):
+        import index_retirement as ix
+        review, sha, name, data = self.historical_index()
+        saved = (self.root/REGISTER).read_bytes()
+        self.f.f.register['code_index'] = dict(path=name, sha256=sha)
+        self.f.f.json(REGISTER, self.f.f.register)
+        with self.assertRaisesRegex(ValueError, 'No new elapsed'):
+            ix.prepare(self.root, review, 'fixture', 'reviewed', 'clear')
+        (self.root/REGISTER).write_bytes(saved)
+        lifecycle.acceptance(self.root, 'pending', 'tree', 'base', [], 'fixture',
+                             [dict(path='alias', sha256=sha, size=len(data))])
+        with self.assertRaisesRegex(ValueError, 'No new elapsed'):
+            ix.prepare(self.root, review, 'fixture', 'reviewed', 'clear')
+
+    def test_index_rewrite_refuses_concurrent_change_and_preserves_triggers(self):
+        import index_expiry_store as expiry
+        review, sha, name, data = self.historical_index()
+        source = pending_path(self.root)
+        original = source.read_bytes()
+        def change():
+            raise ValueError('new consumer')
+        with self.assertRaisesRegex(ValueError, 'new consumer'):
+            expiry.retire_store(source, self.root, {sha: dict(size=len(data))}, True, change)
+        self.assertEqual(source.read_bytes(), original)
+        with closing(Store(source, readonly=True)) as store:
+            self.assertTrue(store.has(sha))
+        import shutil
+        clone = self.root/'working/disposable.sqlite3'
+        shutil.copyfile(source, clone)
+        expiry.rewrite(clone, [sha], False)
+        with closing(Store(clone, readonly=True)) as store:
+            store.verify()
+            self.assertFalse(store.has(sha))
+            expiry.inventory(store.db)
+
     def plan(self):
         return lifecycle.prepare_retirement(self.root, ['old-original'], self.commit,
             owner='fixture task', reason='Review complete; expire supporting report',

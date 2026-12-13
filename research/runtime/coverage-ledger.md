@@ -42108,3 +42108,17 @@ passed both streaming ring versions, the render worker and the native
 snapshot, draw, redraw and resync controls. All declared sources for the
 prior live read-ahead observation matched. The combined build adds no
 new live tick, dialogue or highlight result.
+
+## 2026-12-13 — Superseded coverage index custody
+
+`TOOL.finite-evidence-retention` records separate, append-only retirement
+decisions for content-addressed censuses and evidence path maps. New decisions
+verify existing pointers and original payloads. Physical release requires
+integrated declarations, elapsed acceptance windows, current consumer checks
+and a verified replacement for each eligible plain store. The local SQLite
+receipts distinguish actual releases from held or already absent objects.
+
+Git and SQLite fixtures cover pending aliases, active register selections,
+changed inputs, pins, survivor verification and immutable history. Retired
+indexes may preclude historical replay or old-base validation. Current
+operational inputs remain mandatory. No new engine execution or status claim.
