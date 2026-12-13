@@ -41668,3 +41668,20 @@ The fresh Load matches 42 displayed frames and the retained headless
 checkpoint loads. The preview keeps its recorded section placements,
 fixed blocker column and four-cell Cornelius lane.
 [Scope and comparison](campaign-kind5-greenhenge-installed-movement-crop.md)
+
+## Ground redirect with two waiting Crocodile orders, 2026-12-12
+
+`NR.native-encounter-sequence-redirect` reopens the seed-17 view-zero
+Celtic Plains Move → Move → Attack checkpoint at tick 12. The viewer
+preserves that checkpoint byte for byte after a refused ground click.
+Plain right-click on (2, 4, 3) shows a pending Move and clears both
+waiting orders immediately. It takes over at tick 17 and arrives at
+tick 106. The selected Crocodile never enters the discarded Attack
+through tick 120, when the uninterrupted sequence first hits.
+Other encounter combat still occurs along the replacement route.
+
+Live and cold SceneSession checkpoints and frames match at tick 12,
+arrival and tick 120. The pointer-checked viewer Saves match the same
+states. Headless replay matches the arrival and tick-120 Saves. The
+check covers the fixed native fixture and leaves original-game
+queue-marker and command-replacement behavior open.

@@ -142,22 +142,23 @@ def check_move_move_attack(build, install, queued_moves, root, move_only):
     return sequence
 
 
-def check_move_redirect(build, install, mid_move, root):
-    live, cold = root / "redirect-live", root / "redirect-cold"
+def check_move_redirect(build, install, mid_move, root, mode="move-redirect"):
+    live, cold = root / f"{mode}-live", root / f"{mode}-cold"
     live.mkdir()
     cold.mkdir()
     test = build / "encounter-scene-test"
-    redirect = json.loads(run(test, "--move-redirect", install, mid_move, live))
-    replay = json.loads(run(test, "--resume-move-redirect", install, live / "redirected.mnw", cold))
+    redirect = json.loads(run(test, f"--{mode}", install, mid_move, live))
+    replay = json.loads(run(test, f"--resume-{mode}", install, live / "redirected.mnw", cold))
     require(redirect == replay, "Cold resume changed the new stand or arrival timing")
     hashes = {f"{stage}.{ext}": sha(live / f"{stage}.{ext}")
               for stage in ("redirected", "arrived", "later") for ext in ("mnw", "png")}
     require(all(sha(cold / name) == digest for name, digest in hashes.items()),
             "Cold resume changed the redirect checkpoints or rendered frames")
-    headless = root / "redirect-headless-arrived.mnw"
-    elapsed = redirect["arrival_tick"] - redirect["redirect_tick"]
-    run(build / "encounter/native-encounter", "resume", live / "redirected.mnw", str(elapsed), headless)
-    require(sha(headless) == hashes["arrived.mnw"], "Headless resume reached a different stand state")
+    for stage, tick in (("arrived", redirect["arrival_tick"]), ("later", redirect["checked_through_tick"])):
+        headless = root / f"{mode}-headless-{stage}.mnw"
+        elapsed = tick - redirect["redirect_tick"]
+        run(build / "encounter/native-encounter", "resume", live / "redirected.mnw", str(elapsed), headless)
+        require(sha(headless) == hashes[f"{stage}.mnw"], f"Headless resume changed {stage} state")
     redirect["sha256"] = hashes
     redirect["cold_resume_identical"] = True
     return redirect
@@ -335,6 +336,13 @@ def main():
         move_move_attack = check_move_move_attack(build, install,
                                                   root / "queued-move-live/queued.mnw",
                                                   root, queued_move)
+        staged = root / "move-move-attack-live/queued.mnw"
+        sequence_redirect = check_move_redirect(build, install, staged, root, "sequence-redirect")
+        require(sequence_redirect["arrival_tick"] == redirect["arrival_tick"],
+                "Clearing another waiting order changed the direct Move's arrival")
+        require(sequence_redirect["checked_through_tick"] == move_move_attack["hit_tick"],
+                "The redirect did not run through the discarded Attack's first hit")
+        sequence_redirect["input_checkpoint_sha256"] = sha(staged)
         print(json.dumps({
             "success": True,
             "controls": controls,
@@ -351,7 +359,8 @@ def main():
             "move_redirect": redirect,
             "attack_redirect": attack_redirect,
             "queued_move": queued_move,
-            "move_move_attack": move_move_attack
+            "move_move_attack": move_move_attack,
+            "sequence_redirect": sequence_redirect
         }, indent=2))
 
 

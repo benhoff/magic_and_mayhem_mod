@@ -217050,6 +217050,7 @@
         "research/runtime/coverage-ledger.md"
       ],
       "evidence": [
+        "SCENE.installed-crocodile-sequence-redirect-20261212",
         "SCENE.installed-crocodile-encounter-20261211",
         "SCENE.installed-crocodile-ground-move-20261211",
         "SCENE.installed-crocodile-ground-move-combined-20261211",
@@ -217313,6 +217314,7 @@
         "research/runtime/coverage-ledger.md"
       ],
       "evidence": [
+        "SCENE.installed-crocodile-sequence-redirect-20261212",
         "SCENE.installed-crocodile-ground-move-20261211",
         "SCENE.installed-crocodile-ground-move-combined-20261211",
         "SCENE.installed-crocodile-target-attack-20261212",
@@ -217374,6 +217376,7 @@
         "research/runtime/coverage-ledger.md"
       ],
       "evidence": [
+        "SCENE.installed-crocodile-sequence-redirect-20261212",
         "SCENE.installed-crocodile-target-attack-20261212",
         "SCENE.installed-crocodile-attack-cleanup-20261212",
         "SCENE.installed-crocodile-attack-cleanup-combined-20261212",
@@ -217432,6 +217435,7 @@
         "research/runtime/coverage-ledger.md"
       ],
       "evidence": [
+        "SCENE.installed-crocodile-sequence-redirect-20261212",
         "SCENE.installed-crocodile-attack-cleanup-20261212",
         "SCENE.installed-crocodile-attack-cleanup-combined-20261212",
         "SCENE.installed-crocodile-overlap-20261212",
@@ -217489,6 +217493,7 @@
         "research/runtime/coverage-ledger.md"
       ],
       "evidence": [
+        "SCENE.installed-crocodile-sequence-redirect-20261212",
         "SCENE.installed-crocodile-overlap-20261212",
         "SCENE.installed-crocodile-overlap-attack-20261212",
         "SCENE.installed-crocodile-queued-attack-20261212",
@@ -217543,6 +217548,7 @@
         "research/runtime/coverage-ledger.md"
       ],
       "evidence": [
+        "SCENE.installed-crocodile-sequence-redirect-20261212",
         "SCENE.installed-crocodile-overlap-attack-20261212",
         "SCENE.installed-crocodile-queued-attack-20261212",
         "SCENE.installed-crocodile-queued-attack-combined-20261212",
@@ -217666,6 +217672,7 @@
         "research/runtime/creature-execution.md"
       ],
       "evidence": [
+        "SCENE.installed-crocodile-sequence-redirect-20261212",
         "SCENE.installed-crocodile-queued-attack-20261212",
         "SCENE.installed-crocodile-queued-attack-combined-20261212",
         "SCENE.installed-crocodile-move-redirect-20261212",
@@ -218199,6 +218206,55 @@
         "research/runtime/creature-execution.md"
       ],
       "evidence": [
+        "SCENE.installed-crocodile-sequence-redirect-20261212"
+      ],
+      "id": "NR.native-encounter-sequence-redirect",
+      "implementation": [
+        "apps/scene-session/encounter_scene.cpp",
+        "apps/scene-session/encounter_viewer.cpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "Original command replacement and queue-marker effects remain outside this proof.",
+        "Other maps, interrupted replans and additional order types remain outside this fixture."
+      ],
+      "scope": "Reopen the installed seed-17 view-zero Plains tick-12 checkpoint with a Crocodile Move in progress, a waiting Move and a waiting Attack. Refuse an invalid ground click without changing the save or frame. Accept a plain ground click, display a pending Move with an empty queue, and reach its stand with no Attack through the discarded sequence first-hit tick. Compare live and cold SceneSession saves and frames, headless replay, and pointer-verified viewer Saves.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "native_rendering",
+      "tests": [
+        "tests/encounter-scene-test.cpp",
+        "tests/test-encounter-scene.py"
+      ],
+      "title": "Native Crocodile ground redirect clears a waiting Move and Attack",
+      "validation_dependencies": [
+        "apps/command-session/runtime.cpp",
+        "apps/command-session/native_providers.cpp",
+        "apps/scene-session/session.cpp",
+        "game/simulation/creature_rules_session.cpp",
+        "reconstruction/creature-ai/execution.cpp",
+        "reconstruction/creature-ai/movement_behavior.cpp",
+        "reconstruction/creature-ai/transfer_commands_owned.cpp",
+        "apps/command-session/codec.cpp",
+        "apps/native-encounter/combat.cpp",
+        "reconstruction/creature-ai/orders.cpp"
+      ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "apps/scene-session/README.md",
+        "research/runtime/coverage-ledger.md",
+        "research/runtime/creature-execution.md"
+      ],
+      "evidence": [
+        "SCENE.installed-crocodile-sequence-redirect-20261212",
         "SCENE.installed-crocodile-move-redirect-20261212",
         "SCENE.installed-crocodile-move-redirect-combined-20261212",
         "SCENE.installed-crocodile-attack-redirect-20261212",
@@ -218390,6 +218446,7 @@
         "research/runtime/creature-execution.md"
       ],
       "evidence": [
+        "SCENE.installed-crocodile-sequence-redirect-20261212",
         "SCENE.installed-crocodile-attack-redirect-20261212",
         "SCENE.installed-crocodile-attack-redirect-combined-20261212",
         "SCENE.installed-crocodile-queued-move-20261212",
@@ -218748,6 +218805,7 @@
         "research/runtime/creature-execution.md"
       ],
       "evidence": [
+        "SCENE.installed-crocodile-sequence-redirect-20261212",
         "SCENE.installed-crocodile-queued-move-20261212",
         "SCENE.installed-crocodile-queued-move-combined-20261212",
         "SCENE.installed-crocodile-queued-move-forest-combined-20261212",
@@ -219193,6 +219251,7 @@
         "research/runtime/creature-execution.md"
       ],
       "evidence": [
+        "SCENE.installed-crocodile-sequence-redirect-20261212",
         "SCENE.installed-crocodile-order-readout-20261212",
         "SCENE.installed-crocodile-order-readout-latest-20261212",
         "SCENE.installed-crocodile-move-move-attack-20261212"
@@ -219243,6 +219302,7 @@
         "research/runtime/creature-execution.md"
       ],
       "evidence": [
+        "SCENE.installed-crocodile-sequence-redirect-20261212",
         "SCENE.installed-crocodile-move-move-attack-20261212",
         "SCENE.installed-crocodile-move-move-attack-combined-20261212"
       ],
@@ -219295,14 +219355,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-3eb5f5a9bc053e99cb87e6ee5eef39954512a7abac992698bb54ead9619aca53.json",
-    "sha256": "3eb5f5a9bc053e99cb87e6ee5eef39954512a7abac992698bb54ead9619aca53"
+    "path": "research/runtime/coverage/evidence-dependencies-d82bf1b6c8c3fb96c0ff860ae43a90b93902b6164e01dd7b05b120dcc8d78fd2.json",
+    "sha256": "d82bf1b6c8c3fb96c0ff860ae43a90b93902b6164e01dd7b05b120dcc8d78fd2"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-0bfe2daefc3fb5a670ce87271edc66df58959a881c8e1b3c38230dc28f7d251c.json",
-    "sha256": "0bfe2daefc3fb5a670ce87271edc66df58959a881c8e1b3c38230dc28f7d251c"
+    "path": "research/runtime/coverage/source-index-3700bee93d63e4fca6d968b8e6bbb10bafb2f72b760b9ac2c75564c4136b2df7.json",
+    "sha256": "3700bee93d63e4fca6d968b8e6bbb10bafb2f72b760b9ac2c75564c4136b2df7"
   },
   "dispatch_tables": [
     {
@@ -230010,6 +230070,53 @@
     }
   ],
   "evidence": [
+    {
+      "id": "SCENE.installed-crocodile-sequence-redirect-20261212",
+      "kind": "native_integration",
+      "scope": "Installed seed-17 view-zero Celtic Plains. Tick-12 ground replacement with a Move and Attack waiting.",
+      "record": "research/runtime/encounter-sequence-redirect-20261212.json",
+      "sha256": "98104bbebce264609b46f88b7b6d4c31c8ae13157d5773f8703385a2de0ecc22",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/scene/success",
+          "equals": true
+        },
+        {
+          "pointer": "/widget/success",
+          "equals": true
+        },
+        {
+          "pointer": "/widget/invalid_save_identical",
+          "equals": true
+        },
+        {
+          "pointer": "/sequence/redirect_tick",
+          "equals": 12
+        },
+        {
+          "pointer": "/sequence/arrival_tick",
+          "equals": 106
+        },
+        {
+          "pointer": "/sequence/checked_through_tick",
+          "equals": 120
+        },
+        {
+          "pointer": "/sequence/cold_resume_identical",
+          "equals": true
+        },
+        {
+          "pointer": "/headless/later/ticks",
+          "equals": 120
+        }
+      ],
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims"
+    },
     {
       "assertions": [
         {
@@ -557459,6 +557566,7 @@
         "NR.native-encounter-scene"
       ],
       "evidence": [
+        "SCENE.installed-crocodile-sequence-redirect-20261212",
         "SCENE.installed-crocodile-encounter-20261211",
         "SCENE.installed-crocodile-ground-move-20261211",
         "SCENE.installed-crocodile-ground-move-combined-20261211",
@@ -557587,6 +557695,7 @@
         "tests/test-encounter-scene.py"
       ],
       "evidence": [
+        "SCENE.installed-crocodile-sequence-redirect-20261212",
         "SCENE.installed-crocodile-ground-move-20261211",
         "SCENE.installed-crocodile-ground-move-combined-20261211",
         "SCENE.installed-crocodile-target-attack-20261212",
@@ -557619,6 +557728,7 @@
         "tests/test-encounter-scene.py"
       ],
       "evidence": [
+        "SCENE.installed-crocodile-sequence-redirect-20261212",
         "SCENE.installed-crocodile-target-attack-20261212",
         "SCENE.installed-crocodile-attack-cleanup-20261212",
         "SCENE.installed-crocodile-attack-cleanup-combined-20261212",
@@ -557649,6 +557759,7 @@
         "tests/test-encounter-scene.py"
       ],
       "evidence": [
+        "SCENE.installed-crocodile-sequence-redirect-20261212",
         "SCENE.installed-crocodile-attack-cleanup-20261212",
         "SCENE.installed-crocodile-attack-cleanup-combined-20261212",
         "SCENE.installed-crocodile-overlap-20261212",
@@ -557678,6 +557789,7 @@
         "tests/test-encounter-scene.py"
       ],
       "evidence": [
+        "SCENE.installed-crocodile-sequence-redirect-20261212",
         "SCENE.installed-crocodile-overlap-20261212",
         "SCENE.installed-crocodile-overlap-attack-20261212",
         "SCENE.installed-crocodile-queued-attack-20261212",
@@ -557705,6 +557817,7 @@
         "tests/test-encounter-scene.py"
       ],
       "evidence": [
+        "SCENE.installed-crocodile-sequence-redirect-20261212",
         "SCENE.installed-crocodile-overlap-attack-20261212",
         "SCENE.installed-crocodile-queued-attack-20261212",
         "SCENE.installed-crocodile-queued-attack-combined-20261212",
@@ -557751,6 +557864,7 @@
         "tests/test-encounter-scene.py"
       ],
       "evidence": [
+        "SCENE.installed-crocodile-sequence-redirect-20261212",
         "SCENE.installed-crocodile-queued-attack-20261212",
         "SCENE.installed-crocodile-queued-attack-combined-20261212",
         "SCENE.installed-crocodile-move-redirect-20261212",
@@ -557875,6 +557989,21 @@
       ]
     },
     {
+      "id": "SCENE.native-encounter-plains-sequence-redirect-seed17",
+      "scope": "Reopen the installed seed-17 view-zero Plains tick-12 checkpoint with a Crocodile Move in progress, a waiting Move and a waiting Attack. Refuse an invalid ground click without changing the save or frame. Accept a plain ground click, display a pending Move with an empty queue, and reach its stand with no Attack through the discarded sequence first-hit tick. Compare live and cold SceneSession saves and frames, headless replay, and pointer-verified viewer Saves.",
+      "level": "headless",
+      "behaviors": [
+        "NR.native-encounter-sequence-redirect"
+      ],
+      "tests": [
+        "tests/encounter-scene-test.cpp",
+        "tests/test-encounter-scene.py"
+      ],
+      "evidence": [
+        "SCENE.installed-crocodile-sequence-redirect-20261212"
+      ]
+    },
+    {
       "id": "SCENE.native-encounter-plains-move-redirect-seed17",
       "scope": "From the installed seed-17 view-zero Plains tick-12 checkpoint with an active Crocodile Move and one queued Attack, check invalid ground-click refusal and atomic replacement by a valid ground Move with the native queue cleared. Verify the new stand and absence of queued Attack execution through the earlier sequence's first-hit tick, including live and cold SceneSession checkpoints, rendered pixels, headless arrival and pointer-verified viewer Saves.",
       "level": "headless",
@@ -557886,6 +558015,7 @@
         "tests/test-encounter-scene.py"
       ],
       "evidence": [
+        "SCENE.installed-crocodile-sequence-redirect-20261212",
         "SCENE.installed-crocodile-move-redirect-20261212",
         "SCENE.installed-crocodile-move-redirect-combined-20261212",
         "SCENE.installed-crocodile-attack-redirect-20261212",
@@ -557938,6 +558068,7 @@
         "tests/test-encounter-scene.py"
       ],
       "evidence": [
+        "SCENE.installed-crocodile-sequence-redirect-20261212",
         "SCENE.installed-crocodile-attack-redirect-20261212",
         "SCENE.installed-crocodile-attack-redirect-combined-20261212",
         "SCENE.installed-crocodile-queued-move-20261212",
@@ -558019,6 +558150,7 @@
         "tests/test-encounter-scene.py"
       ],
       "evidence": [
+        "SCENE.installed-crocodile-sequence-redirect-20261212",
         "SCENE.installed-crocodile-queued-move-20261212",
         "SCENE.installed-crocodile-queued-move-combined-20261212",
         "SCENE.installed-crocodile-queued-move-forest-combined-20261212",
@@ -558069,6 +558201,7 @@
         "tests/test-encounter-scene.py"
       ],
       "evidence": [
+        "SCENE.installed-crocodile-sequence-redirect-20261212",
         "SCENE.installed-crocodile-order-readout-20261212",
         "SCENE.installed-crocodile-order-readout-latest-20261212",
         "SCENE.installed-crocodile-move-move-attack-20261212"
@@ -558101,6 +558234,7 @@
         "tests/test-encounter-scene.py"
       ],
       "evidence": [
+        "SCENE.installed-crocodile-sequence-redirect-20261212",
         "SCENE.installed-crocodile-move-move-attack-20261212",
         "SCENE.installed-crocodile-move-move-attack-combined-20261212"
       ]

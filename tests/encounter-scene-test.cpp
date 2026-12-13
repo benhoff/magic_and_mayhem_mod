@@ -739,11 +739,17 @@ int checkQueuedAttack(const char *install, const char *checkpoint,
   return 0;
 }
 
+enum class MoveRedirectFixture { queuedAttack, queuedMoveAndAttack };
+
 int checkMoveRedirect(const char *install, const char *checkpoint,
-                      const std::filesystem::path &output, bool resume) {
-  constexpr unsigned redirectTick = 12, discardedHitTick = 108;
+                      const std::filesystem::path &output, bool resume,
+                      MoveRedirectFixture fixture = MoveRedirectFixture::queuedAttack) {
+  constexpr unsigned redirectTick = 12;
+  const bool hasWaitingMove = fixture == MoveRedirectFixture::queuedMoveAndAttack;
+  const unsigned discardedHitTick = hasWaitingMove ? 120 : 108;
   constexpr int redirectX = 312, redirectY = 108;
   const SceneIdentity mover{game::Family::creature, 0, 1};
+  const SceneIdentity opponent{game::Family::creature, 1, 1};
   const game::Point destination{2, 4, 3};
   const command_session::model::Cell stand{destination.x, destination.y, destination.z};
   const command_session::model::Cell oldStand{1, 4, 3};
@@ -762,13 +768,19 @@ int checkMoveRedirect(const char *install, const char *checkpoint,
     require(e.orders.empty() && e.queuedCount == 0 && e.queuedFlag == 0 &&
                 e.nextOrderSerial == queue.nextOrderSerial &&
                 a.behavior != 3 && a.pending != 3,
-            "The redirect retained or ran the discarded Attack");
+            "The redirect retained a waiting order or ran the discarded Attack");
   };
   if (!resume) {
     require(from.ai.behavior == 2 && from.ai.motion && from.destination == oldStand &&
-                queue.orders.size() == 2 && queue.orders.back().kind == 3 &&
-                queue.orders.back().target == 1,
-            "Redirect requires a moving Crocodile with a queued Attack");
+                queue.orders.size() == (hasWaitingMove ? 3u : 2u) &&
+                queue.queuedCount == queue.orders.size() && queue.orders.front().kind == 2 &&
+                queue.orderCursor == queue.orders.front().serial,
+            "Redirect requires a moving Crocodile with the expected waiting orders");
+    const scene::EncounterOrderTarget oldMove = game::Point{oldStand.x, oldStand.y, oldStand.z};
+    const std::vector<scene::EncounterOrderTarget> waiting = hasWaitingMove
+        ? std::vector<scene::EncounterOrderTarget>{destination, opponent}
+        : std::vector<scene::EncounterOrderTarget>{opponent};
+    requireOrders(encounter, mover, oldMove, waiting);
     const auto selected = encounter.pickActor(mx, my);
     require(selected == mover, "Displayed mover did not select its checkpoint handle");
     const auto before = game::encodeSnapshot(encounter.world().state());
@@ -786,6 +798,7 @@ int checkMoveRedirect(const char *install, const char *checkpoint,
   const auto pending = read();
   const auto &a = pending.world.creatures.at(mover.slot);
   checkDiscarded(pending);
+  requireOrders(encounter, mover, scene::EncounterOrderTarget{destination}, {}, true);
   require(encounter.tick() == redirectTick && a.destination == stand && a.ai.pending == 2 &&
               a.ai.motion && a.finePosition == from.finePosition,
           "The redirect did not replace the Move at the current tick");
@@ -1226,6 +1239,10 @@ int main(int argc, char **argv) try {
     return checkMoveRedirect(argv[2], argv[3], argv[4], false);
   if (argc == 5 && std::string_view(argv[1]) == "--resume-move-redirect")
     return checkMoveRedirect(argv[2], argv[3], argv[4], true);
+  if (argc == 5 && std::string_view(argv[1]) == "--sequence-redirect")
+    return checkMoveRedirect(argv[2], argv[3], argv[4], false, MoveRedirectFixture::queuedMoveAndAttack);
+  if (argc == 5 && std::string_view(argv[1]) == "--resume-sequence-redirect")
+    return checkMoveRedirect(argv[2], argv[3], argv[4], true, MoveRedirectFixture::queuedMoveAndAttack);
   if (argc == 5 && std::string_view(argv[1]) == "--attack-redirect")
     return checkAttackRedirect(argv[2], argv[3], argv[4], false);
   if (argc == 5 && std::string_view(argv[1]) == "--resume-attack-redirect")
