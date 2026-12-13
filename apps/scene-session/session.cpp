@@ -1,5 +1,6 @@
 #include "session.hpp"
 #include "creature_cell_draw.hpp"
+#include "../../reconstruction/rendering/startup_canvas.hpp"
 #include "particle_cell_draw.hpp"
 #include "../../reconstruction/rendering/kind8_random.hpp"
 #include "../../reconstruction/animation/attachment.hpp"
@@ -98,8 +99,8 @@ const assets::VisualResource &SceneSession::load(const assets::ResourceId &id) {
         palettes_.append(id, unsigned(reconstruction::PaletteEffect::blueTint), shading, manifest_.effects,
                          reconstruction::PaletteEffectPrecision::binary64);
       }
-      if (id == manifest_.terrain && usesBlueTerrainPalette(manifest_))
-        palettes_.appendBlueTerrain(id, shading, *manifest_.blueTerrainPalette);
+      if (id == manifest_.terrain)
+        boundTerrainTint_.reset();
       paletteRevisions_[id] = resource.revision;
     }
   }
@@ -624,6 +625,17 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
   };
   const auto &terrain = load(manifest_.terrain);
   const auto &terrainSprite = std::get<assets::Sprite>(terrain.image);
+  if (published && usesBlueTerrainPalette(manifest_) && !manifest_.paletteModes.empty() &&
+      terrainSprite.storage == assets::SpriteStorage::indexed8) {
+    // A World can change the tint independently of the sprite or map.
+    // Older packets and recompositions must also restore their own tint.
+    auto blue = *manifest_.blueTerrainPalette;
+    if (source.terrainTint) blue.tint = *source.terrainTint;
+    if (boundTerrainTint_ != blue.tint) {
+      palettes_.appendBlueTerrain(manifest_.terrain, manifest_.shading, blue);
+      boundTerrainTint_ = blue.tint;
+    }
+  }
   const auto visits = reconstruction::traverseTerrain(
       map.width, map.height, map.layers, camera,
       source.traversalViewport.value_or(manifest_.viewport),
@@ -738,8 +750,13 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
       if (terrainSprite.storage == assets::SpriteStorage::indexed8 &&
           !manifest_.paletteModes.empty() &&
           !terrainSprite.frames.at(draw.frame).empty()) {
+        // Kind 33 uses the black fast copy at -127. A horizontal retry
+        // passes the layer palette selector to clippedCopy, even at -127.
+        const auto &frame = terrainSprite.frames.at(draw.frame);
+        const auto left = std::int64_t(draw.anchorX) - frame.originX;
+        const bool clipped = left < viewport.left || left + frame.width >= viewport.right;
         if (usesBlueTerrainPalette(manifest_) && published && visit.layer < camera.specialLayer &&
-            draw.kind == 33 && draw.shade != -127 && draw.shade <= 0)
+            draw.kind == 33 && draw.shade <= 0 && (draw.shade != -127 || clipped))
           palettes_.applyBlueTerrain(command, draw.shade);
         else
           palettes_.apply(command,
@@ -777,7 +794,26 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
       if (bottom > viewport.top && bottom < viewport.bottom)
         draw.viewport->bottom = int(bottom);
     }
-    if (row.kind!=1) {
+    if (row.kind>=15 && row.kind<=22) {
+      const auto& art=std::get<assets::Sprite>(resource.image).frames.at(frame);
+      const auto left=std::int64_t(row.x)-art.originX;
+      auto& composite=draw.composite;
+      composite.mode=render::CompositeMode::displace;
+      composite.retainOutsideDisplacement=true;
+      draw.wholeOpaqueRunClipping=true;
+      if (left<viewport.left || left+art.width>viewport.right) {
+        // The horizontal clipping branch uses a fixed triangular wave.
+        composite.rowPeriod=16;
+        for (unsigned i=0;i<16;++i)
+          composite.rowOffsets[i]=std::abs(8-int((source.tick+i)&15u));
+      } else {
+        // Forest's captured sine peaks round to one at binary64 precision.
+        static const auto table=reconstruction::startupWaveTableForPrecision<double>();
+        const auto amplitude=unsigned(row.kind-14);
+        composite.rowPeriod=2*amplitude;
+        composite.rowOffsets=reconstruction::startupWaveOffsets(table,amplitude,source.tick);
+      }
+    } else if (row.kind!=1) {
       if (const auto* sprite=std::get_if<assets::Sprite>(&resource.image);
           sprite && sprite->storage==assets::SpriteStorage::indexed8 &&
           !sprite->frames.at(draw.frame).empty()) {
@@ -892,7 +928,7 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
           {depth.x, depth.y, depth.z,
            narrow(std::int64_t(layer.priority) + visitPriority)}, camera.view);
       SceneFrameEntry entry{draw, key, layer.kind, shade, entity.identity, {}};
-      if (entity.projectEffectFromCell && entity.type == 8 && layer.kind == 2) {
+      if (entity.projectEffectFromCell && layer.kind == 2) {
         // The Forest profile selects the four-frame branch of 0x57e8e0.
         // It walks by encoded size, with a separate origin for each pass.
         const auto &sprite = std::get<assets::Sprite>(resource.image);

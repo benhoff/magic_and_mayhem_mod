@@ -849,7 +849,7 @@ MNM_LIVE_SCENE_MANIFEST="$PWD/apps/scene-session/profiles/forest-quick-battle.js
 MNM_LIVE_SCENE_FOREST_PRESENT=1 ./run-native.sh --world-delivery independent
 ```
 
-The pilot publishes version 21, including the mixed-cell plan inputs,
+The pilot publishes version 23, including the mixed-cell plan inputs,
 shadow clipping, small RGB565 copy, blended and additive particles, and each
 creature body's normal or blue-tinted palette selection. At World queue
 entry the game also supplies the picked creature slot, if any. SceneSession
@@ -857,13 +857,29 @@ adds 32 to the quantized body shade (capped at 127) and uses the red palette
 for a different owner. Shadows and owner icons keep their own shading.
 The original game still performs picking. Versions through 19 carry no hit.
 
-Version 21 also carries displayed artifacts in cell link order and the
+Since version 21 the snapshot carries displayed artifacts in cell link order and the
 artifact under the pointer. SceneSession resolves each pose against a
 registered sprite bank. For each eligible cell it submits the artifacts
 after effects and before creatures. Even an offscreen sprite can change
 the relative order of particles at equal depth. See the
 [wire layout](../../research/formats/live-scene-world-v1.md#linked-artifacts-version-21)
 for admission and shading limits.
+
+[Version 22](../../research/formats/live-scene-world-v1.md#secondary-creature-printers-version-22)
+also carries each creature's two secondary printer selectors. SceneSession
+uses them to queue distortion passes with the body's frame and anchor. It
+computes the row offsets from the snapshot tick. Earlier packets leave both
+printers absent. An unsupported secondary printer on a submitted creature
+refuses the candidate for that World.
+
+[Version 23](../../research/formats/live-scene-world-v1.md#world-terrain-tint-version-23)
+supplies the current underwater terrain tint. The same Forest sprite bank
+can use different coefficients at the opening and at later checkpoints.
+SceneSession refreshes the terrain tables when the tint or terrain sprite
+revision changes. At shade −127 the fast terrain copy stays black unless
+horizontal clipping triggers a retry with the underwater palette selector.
+Earlier packets use the profile's tint. This leaves
+creature and effect palette selection unchanged.
 
 The native player checks the complete composed RGB565
 frame against the same World’s compatibility frame before selecting it for
@@ -1082,14 +1098,17 @@ offset. The profile selects ordinary kind 31 for type 5 and half-blended
 kind 4 for type 19. Eight retained Forest Worlds match all 14 rows in these
 two effect cohorts. See the [scoped replay](../../research/runtime/coverage-ledger.md#forest-effect-rows-from-the-world-snapshot-2026-12-11).
 
-The Forest type-8 effect uses one kind-2 queue row. Its screen anchor
-follows the same visit and fine residual. Depth uses the cell centre and
-layer height, advancing each axis that lands on a 32-unit boundary.
+The Forest type-8, type-2 and type-13 effects each use one kind-2 queue
+row. Their screen anchors follow the same visit and fine residual. Type 8
+sorts at the cell centre and layer height, advancing each axis that lands
+on a 32-unit boundary, while types 2 and 13 keep their fine-position depth
+and use unlit shade (`lit: false`, matching `effects.cfg` `LightSourceAffected = FALSE`).
 The profile assumes the four-frame blend setting. SceneSession validates
 a contiguous indexed group, sorts and tests visibility once, then draws
 the base and three more frames with 75%, 50% and 25% source weight.
 Each frame keeps its own origin and palette. The packet does not identify
-the global blend setting. The comparison gate still controls presentation.
+the global blend setting or per-instance printer. The comparison gate still
+controls presentation.
 
 Owner-0 type-4 projectiles in the restored Forest checkpoint also use kind
 31 and the current cell visit. The restored-World replay checks the entire

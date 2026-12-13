@@ -42836,3 +42836,170 @@ rejections. Native ASan/UBSan controls and SM03–SM08 replays passed. Terrain
 flags/occlusion, picking, remaining overlays, save/load persistence of native
 history, consumer callbacks, pacing and live bypass remain open. No historical
 or replacement status is promoted.
+
+
+
+### Forest creature distortion from snapshot state — 2026-12-13
+
+[Scoped native check](forest-distortion-20261213.json) ·
+[Replay inputs, original commands and failed menu run](forest-distortion-20261213-inputs.bin) ·
+[Version 22](../formats/live-scene-world-v1.md#secondary-creature-printers-version-22)
+
+On No-CD 40209ca7, the cell producer at `0x4f8960` reads two secondary
+printer kinds from the creature's active mode. Forest publishes both in
+each creature row. SceneSession gives them priorities +7 and +8 and derives
+the displacement from the tick. No original queue, raster table or screen
+pixels enter the native draw planner. The bounded binary64 calculation
+preserves the observed peaks on Apple M1. The extended-precision startup
+helper remains the default for its existing callers.
+
+On the retained World 8 at tick 8, supplementing the missing selectors
+reduced the difference from 1,560 to 4 of 480,000 pixels. A separate fresh
+World 8 packet needed no supplementation. The stopped two-slot ring retained
+its matching original commands. Both replays matched the two visible wave
+anchors, upper clip bounds, periods and all 32 offsets at returns
+`0x500764` and `0x500722` from `0x5806f0`. Both left four differences
+within x 0–3, y 597–599. The later checkpoint and four supplemented combat
+controls still matched. Synthetic checks cover both selector slots, absent
+and unsupported printers, clipping, pointer shading and legacy decoding.
+
+The resident run recorded 10 differing pixels on World 1 and four each
+on Worlds 2–7. All seven used compatibility frames. The menu adapter
+timed out. World 8 is a replay result only. No Save or Load success,
+general floating-point equivalence, full-frame parity or live replacement
+is claimed. A general applicability scan hit an unavailable historical
+archive. Direct checks verified the prior 27 opening source identities
+before editing. The new record carries its own source hashes.
+
+## Forest opening terrain tint and clipped retry — 2026-12-13
+
+[Scoped observation](forest-corner-20261213.json) ·
+[Original commands, packets and run results](forest-corner-20261213-inputs.bin) ·
+[Version 23](../formats/live-scene-world-v1.md#world-terrain-tint-version-23)
+
+On No-CD 40209ca7 the World-entry palette refresh at `0x584430` and
+`0x589280` uses three coefficients at `0x5e15d8` through `0x5e15ef`.
+The Forest opening used (−0.1, 0.1, 0.6). The later checkpoint used
+(−0.3, 0.1, 0.7). The snapshot now carries these parameters. SceneSession
+rebuilds the native tables when the tint or sprite revision changes.
+The original queue and output pixels serve only as comparison inputs.
+
+Both retained World 8 replays went from four differing RGB565 pixels
+to zero of 480,000 after adding each capture's matching tint. The older
+one still needs its secondary printer selectors supplied separately.
+Switching each session to the legacy profile tint and back reproduced
+four differences and restored zero. World 18 and four supplemented
+combat controls at tick 101 remained exact.
+
+The first v23 launch selected native frames for Worlds 2–8. World 1
+fell back with ten differences at x 0–4, y 596–599. Kind 33 at shade
+−127 tries a black copy first. Horizontal clipping retries with the
+layer palette selector at return `0x5003eb`. All 256 observed palette
+words at draw 4809 matched the darkest refreshed opening table.
+After handling the retry, all six paired replays from this run matched
+(Worlds 1 and 5–9).
+
+The second run on Apple M1 imported native frames for Worlds 1–16
+with zero differing RGB565 pixels on every check and zero compatibility
+imports. The menu adapter timed out at stage 4 in the first run and
+at stage 7 after the second run reached the after-save checkpoint.
+This establishes live acceptance for the sampled opening only.
+A complete Save/Load round trip, sustained gameplay
+and general replacement remain open. The general applicability scan
+hit a historical archive digest failure. Direct verification checked
+the prior distortion claim and all 44 source identities before editing.
+The new observation has its own source hashes.
+
+## Forest Mini acknowledgements during World import — 2026-12-13
+
+[Scoped host observation](forest-load-20261213.json) ·
+[Menu timelines, original commands and input packets](forest-load-20261213-inputs.bin) ·
+[Host policy](../../apps/qt-shell/README.md#mini-requests-during-world-import)
+
+In the two [previous Forest sessions](forest-corner-20261213.json), the
+terminal Mini channels still showed Save request 6 with acknowledgement 5
+and Load request 8 with acknowledgement 7. Each render owner had finished
+one more World than it had imported. The last two World draws together
+took over two seconds in each trace. The synchronous queue can hold two
+Worlds. Host publication alone did not establish original dispatch.
+
+The worker now reports the interval from taking a synchronous snapshot
+to its ordered import. For an outstanding Mini request, the host allows
+one two-second lease after the last observation of that work, within the
+existing ten-second action deadline. No-CD 40209ca7 menu dispatch,
+guest heartbeat retirement, request IDs, snapshot admission and required
+destination ownership are unchanged. Render progress cannot publish an
+acknowledgement. The existing separate CPU read policy stays in effect.
+
+With the wait limited to Save and Load, the first run observed their
+opening acknowledgements about 3,027 and 2,725 ms after publication.
+The save was read back. Worlds 18–28 after Load matched exactly, starting
+at tick 9. Mini Quit then timed out on request 10 with acknowledgement 9.
+The final host applies the same bound to Mini actions including Quit.
+Synthetic tests exercise delayed delivery, no import work, end of grace,
+the ten-second limit, duplicate requests and destination ownership.
+
+The second run on Apple M1 completed the original Save, selected the
+same file in Load, resumed play, and exited normally. The sampled Mini
+acknowledgements took approximately 3,670 ms for Save, 2,164 ms for Load
+and 3,379 ms for Quit. All 12 request IDs advanced once. These are
+observed host channel intervals, without a claim about the precise wait
+site in the game thread.
+
+All 31 Worlds reached import. The first 15 and the first 11 after Load
+matched the original frame exactly. Five later frames used compatibility
+output. A separate replay of Worlds 26–28 reproduced 0, 910 and 1,509
+differing pixels. At World 27 (tick 20), the difference spans x 378–430
+and y 230–274. Original effect returns `0x57e940`, `0x57e985`,
+`0x57e9a8` and `0x57e9c7` draw at (400, 253). The native sprite list
+has no draw at that anchor. The source of those missing layers remains
+open. This run establishes same-session storage and bounded native frame
+acceptance. It leaves cross-session persistence and full replacement open.
+
+A historical archive digest failure prevented general applicability
+planning. The targeted check verified all 51 prior source identities
+and the scoped terrain-tint claims before editing.
+
+
+## Forest unlit packed Fireball effects (types 2 and 13) — 2026-12-13
+
+[Live and offline verification](forest-packed-fireball-20261213.json) ·
+[Logs, reports and scripts](forest-packed-fireball-20261213-inputs.bin) ·
+[Retained roundtrip captures](forest-load-20261213-inputs.bin)
+
+Offline replay of retained post-load Worlds 26–31 (ticks 19–24) reproduced
+all five mismatches: 0, 910, 1,509, 1,477, 1,593 and 2,071 differing pixels
+out of 480,000. Decoding the World 27–31 snapshots and original draw streams
+identified effect `type=2` (Fireball missile, ticks 20–23, `effects3.spr`
+frames 576–587) and `type=13` (Fireball explosion, tick 24, `effects3.spr`
+frames 660–663). On No-CD `40209ca7`, both use `LightSourceAffected = FALSE`
+in `effects.cfg` (unlit `shade=0` via `0x49a5f0`), `SpritePrinter = TRANSPARENT`
+(`kind=2`, four-frame `0x57e8e0` passes `0x57e940`/`0x57e985`/`0x57e9a8`/`0x57e9c7`),
+and cell-projected view-zero anchors with fine-position depth (unlike `type=8`,
+which overrides depth to the cell centre in `0x4f8960`). Previously, the Forest
+profile lacked `kind: 2`, `priority: 7`, `lit: false` for types 2 and 13, and
+`SceneSession` restricted four-pass expansion to `type == 8`.
+
+Updating `apps/scene-session/profiles/forest-quick-battle.json`,
+`apps/scene-session/live_world_player.cpp` and `apps/scene-session/session.cpp`
+brought all six offline replay frames (Worlds 26–31) to 0 of 480,000 differing
+pixels. Synthetic unit tests in `tests/live-scene-world-test.cpp` cover unlit
+shading, fine-position depth, wrapped anchors, four-pass order and truncated
+group refusal for types 2 and 13 alongside type 8.
+
+A fresh live Forest Save, Load, resumed play and normal Quit run on Apple M1
+(`Apple M1 (G13G B1)`) matched all 30 imported Worlds pixel-for-pixel (ticks
+1–15 before Load and ticks 8–22 after Load, including the Fireball at ticks
+20–22; `native_imports=30`, `compatibility_imports=0`, zero fallback reasons).
+All 12 Mini request IDs acknowledged once, normal Quit retired cleanly, all
+four unit tests passed, no session crashes occurred, and all 2,927 immutable
+original files verified before and after.
+
+This updates `NR.forest-packed-effect` and supplies current-source live
+observation evidence across `NR.forest-packed-effect`,
+`NR.forest-creature-distortion`, `NR.forest-terrain-tint` and
+`HOST.forest-storage-world-import`. Remaining limits: the profile assumes
+enabled blending at `0x6de6e1` and fixed kind-2 printers for types 2, 8 and 13
+rather than wire-published per-instance printers; pixel comparison and
+compatibility fallback remain active; cross-session persistence and full
+replacement remain open.

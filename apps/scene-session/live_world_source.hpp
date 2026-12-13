@@ -35,6 +35,7 @@ struct LiveSceneWorldInput {
     bool committedTerrainOnly=false, creaturePublication=false, terrainDeltaPublication=false;
     bool mixedCellOrder=false;
     std::optional<unsigned> shadowClipLayer;
+    std::optional<std::array<double,3>> terrainTint;
     std::uint32_t tick, terrainFrames, terrainArt;
     std::size_t wireBytes=0;
     std::shared_ptr<const LiveTerrain> terrain;

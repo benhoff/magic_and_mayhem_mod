@@ -47,6 +47,7 @@ struct SceneCreatureDrawState {
   bool unsupportedPose = false, bluePalette = false;
   std::optional<SceneOwnerIconState> ownerIcon;
   bool pointerHit = false;
+  std::array<int,2> secondaryKinds{{-1,-1}};
 };
 struct SceneCreatureCells {
   int player = -1;
@@ -151,6 +152,7 @@ struct SceneSourceSnapshot {
   int artifactLightThreshold = -129;
   bool mixedCellOrder = false;
   std::optional<unsigned> shadowClipLayer;
+  std::optional<std::array<double,3>> terrainTint;
 };
 struct SceneTypeProfile {
   game::Family family = game::Family::creature;

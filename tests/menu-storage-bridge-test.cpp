@@ -22,6 +22,8 @@ struct LiveMenuSessionTestAccess {
  static bool original(const LiveMenuSession& s){return s.inBattle_;}
  static void refusedRestart(LiveMenuSession& s){s.preparing_=true;require(!s.start());s.preparing_=false;}
  static void expire(LiveMenuSession& s){s.lastState_=-MNM_MENU_V1_LEASE_MS-1;}
+ static void overdue(LiveMenuSession& s){s.requestedAt_=s.clock_.elapsed()-10001;}
+ static void drained(LiveMenuSession& s){s.miniDrainUntil_=s.clock_.elapsed();}
  static void expireIntent(LiveMenuSession& s){s.deferredMenuRequestAt_=-501;}
 };
 static void publicationRaceChecks(){
@@ -104,12 +106,25 @@ static int physicalPublicationChecks(QApplication& app,const QString& output){
  const int code=app.exec();for(int i=0;i<3;++i)peers[i]->unmap(mappings[i]);return code;
 }
 static void miniAdmissionChecks(){
- for(int variant=0;variant<6;++variant){
+ for(int variant=0;variant<7;++variant){
   QTemporaryDir root;LiveMenuSession session("/unused");const auto path=root.filePath("mini.bin");LiveMenuSessionTestAccess::initialize(session,path);
   QFile peer(path);require(peer.open(QIODevice::ReadWrite));auto* bytes=peer.map(0,MNM_MENU_V13_SIZE);require(bytes);
   auto put=[&](int word,quint32 value){qToLittleEndian(value,bytes+word*4);};auto get=[&](int word){return qFromLittleEndian<quint32>(bytes+word*4);};
   auto state=[&](quint32 generation,quint32 screen=17){put(32,get(32)+1);put(33,generation);put(34,screen);put(35,1);put(37,MNM_MENU_OK);put(38,123);
    const quint32 mini[]={0,0,5,2,31,5,2,0};for(int i=0;i<8;++i)put(MNM_MENU_V4_MINI/4+i,mini[i]);put(32,get(32)+1);};
+  if(variant==6){
+   int failures=0;
+   session.failed=[&](const QString&){++failures;};
+   state(1);LiveMenuSessionTestAccess::poll(session);
+   require(session.requestMini(MNM_MENU_MINI_QUIT));
+   LiveMenuSessionTestAccess::expire(session);
+   session.renderingProgress(0,true);
+   LiveMenuSessionTestAccess::poll(session);
+   require(!failures && get(7)==1 && !session.requestMini(MNM_MENU_MINI_QUIT));
+   put(36,1);state(2);LiveMenuSessionTestAccess::poll(session);
+   require(!failures && LiveMenuSessionTestAccess::original(session));
+   peer.unmap(bytes);continue;
+  }
   int accepted=0,rejected=0;QString reason;
   session.miniRequestObserved=[&](quint32 action,bool ok,const QString& why,const MenuBridge::State& s){require(action==MNM_MENU_MINI_SAVE&&s.screen==17);if(ok)++accepted;else ++rejected;reason=why;};
   state(1);LiveMenuSessionTestAccess::poll(session);
@@ -129,7 +144,7 @@ static void miniAdmissionChecks(){
  }
 }
 static void storageOpeningChecks(){
- for(const auto action:{MNM_MENU_MINI_LOAD,MNM_MENU_MINI_SAVE})for(int variant=0;variant<7;++variant){
+ for(const auto action:{MNM_MENU_MINI_LOAD,MNM_MENU_MINI_SAVE})for(int variant=0;variant<11;++variant){
   QTemporaryDir root;LiveMenuSession session("/unused");const auto path=root.filePath("opening.bin");LiveMenuSessionTestAccess::initialize(session,path);
   QFile peer(path);require(peer.open(QIODevice::ReadWrite));auto* bytes=peer.map(0,MNM_MENU_V13_SIZE);require(bytes);
   auto put=[&](int word,quint32 value){qToLittleEndian(value,bytes+word*4);};quint32 sequence=0;
@@ -145,12 +160,24 @@ static void storageOpeningChecks(){
    put(32,++sequence);
   };
   state(10,0,17,true);LiveMenuSessionTestAccess::poll(session);require(session.requestMini(action));
+  if(variant>=7){
+   LiveMenuSessionTestAccess::expire(session);
+   if(variant!=8)session.renderingProgress(0,true);
+   if(variant==9)LiveMenuSessionTestAccess::overdue(session);
+   if(variant==10)LiveMenuSessionTestAccess::drained(session);
+   session.renderingProgress(0,false);
+   LiveMenuSessionTestAccess::poll(session);
+   require(qFromLittleEndian<quint32>(bytes+7*4)==1);
+   if(variant!=7){require(failures==1&&native==0);peer.unmap(bytes);continue;}
+   require(!failures&&!native&&!session.requestMini(action));
+   // A single delayed ACK must still restore the requested destination.
+  }
   if(variant==1)LiveMenuSessionTestAccess::refusedRestart(session);
   state(variant==2?10:11,variant==4?2:1,variant==3?(destination==12?13:12):destination,variant!=1,variant==5?124:123);
   if(variant==6)session.setMediaActive(true);
   LiveMenuSessionTestAccess::poll(session);
   if(variant==4||variant==5){require(failures==1&&native==0);peer.unmap(bytes);continue;}
-  require(!failures&&native==(variant==0?1:0));
+  require(!failures&&native==((variant==0||variant==7)?1:0));
   if(variant==6){session.setMediaActive(false);LiveMenuSessionTestAccess::poll(session);require(native==1);}
   if(variant>=1&&variant<=3){
    // Readiness alone may change after ACK; no artificial new generation is needed.

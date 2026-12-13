@@ -26,7 +26,7 @@ static void live_scene_open(char* name,u32 length,u32 capacity) {
     const char cell_mode=cell_creatures?setting[0]:0;
     const int forest_present=!live_scene_shadow_remaining &&
         GetEnvironmentVariableA(MNM_LSW_FOREST_PRESENT,setting,sizeof setting)==1 && setting[0]=='1';
-    const u32 extent=forest_present?MNM_LSW_ARTIFACT_BYTES:
+    const u32 extent=forest_present?MNM_LSW_TERRAIN_TINT_BYTES:
         cell_mode=='5'?MNM_LSW_SHADOW_CLIP_WITNESS_BYTES:
         cell_mode=='4'?MNM_LSW_MIXED_SHADOW_BYTES:
         cell_mode=='3'?MNM_LSW_PARTICLE_SHADOW_BYTES:
@@ -164,7 +164,7 @@ static void live_scene_witness(u32 queue) {
  * pool slot that still agrees with this World, never a pointer or draw row. */
 static int live_scene_pointer_hits(u8* packet) {
     const u32 size=get(packet+MNM_LSW_BYTES_AT);
-    if (size<MNM_LSW_HEADER+8 || size>MNM_LSW_ARTIFACT_BYTES ||
+    if (size<MNM_LSW_HEADER+8 || size>MNM_LSW_TERRAIN_TINT_BYTES ||
         get(packet+size-4)!=~0u || get(packet+size-8)!=~0u) return 0;
     /* Artifact shade is set during the cell visit, before the final
      * hit-class choice. The traversal clears this candidate at 4fcf96. */
@@ -210,7 +210,7 @@ static void live_scene_enter(u32 queue) {
         if (!(prior&1) && prior<0xfffffffeu) {
             __atomic_store_n(serial,prior+1,__ATOMIC_SEQ_CST);
             struct Surface* target=queue==live_scene_queue?bound():0;
-            if (!target || get(packet+8)!=MNM_LSW_ARTIFACT_VERSION ||
+            if (!target || get(packet+8)!=MNM_LSW_TERRAIN_TINT_VERSION ||
                 get(packet+MNM_LSW_WORLD)!=continuous_generation_low ||
                 get(packet+MNM_LSW_WORLD+4)!=continuous_generation_high ||
                 (!get(packet+MNM_LSW_STATUS) && !live_scene_pointer_hits(packet))) {

@@ -220831,7 +220831,9 @@
         "research/runtime/native-world-cell-producer-20261020.md"
       ],
       "evidence": [
-        "LSW.forest-opening-20261213"
+        "LSW.forest-opening-20261213",
+        "LSW.forest-packed-fireball-20261213",
+        "LSW.forest-packed-merge-v2-20261213"
       ],
       "id": "NR.forest-packed-effect",
       "implementation": [
@@ -220846,15 +220848,14 @@
       "kind": "native_policy",
       "original": [],
       "remaining_gaps": [
-        "The profile selects the four-frame blend branch of No-CD 0x57e8e0 under RS.world-special-helpers. The snapshot does not publish the global at 0x6de6e1 or the printer. Other branches, assets and views are outside this replay.",
-        "View-zero placement follows the No-CD 0x4f8960 cell producer. The original World 8 raster stream does not prove its queue depth. Tests cover the synthetic depth and wrap cases.",
-        "World 8 retains 1,560 different pixels. Missing creature displacement passes and underwater palette differences remain open. No fresh live execution, Save or Load success, speed measurement or replacement."
+        "The Forest profile selects the four-frame blend branch of No-CD 0x57e8e0 under RS.world-special-helpers and assigns kind 2 for types 2, 8 and 13 (with lit=false for types 2 and 13 matching effects.cfg). The snapshot does not publish the global blend flag at 0x6de6e1 or per-instance effect printer at +0x21e.",
+        "Applies to the Forest quick-battle profile with active pixel comparison and compatibility fallback. Other profiles, non-Fireball type-2 spells with differing printers, cross-session save persistence and full replacement remain open."
       ],
-      "scope": "Build the Forest view-zero type-8 kind-2 effect as a single cell queue row with four consecutive indexed sprite passes. Test cell and boundary depth and compare the four raster descriptors against World 8 on Apple M1.",
+      "scope": "Build the Forest view-zero type-8 (lit, cell-centre depth), type-2 and type-13 (unlit, fine-position depth) kind-2 packed effects as single cell queue rows with four consecutive indexed sprite passes (0x57e8e0). Verify offline Worlds 26-31 (ticks 19-24) and live Forest Save/Load/Resume/Quit on Apple M1.",
       "status": {
         "comparison": "none",
         "implementation": "scoped",
-        "integration": "headless",
+        "integration": "live_observation",
         "replacement": "none",
         "understanding": "scoped"
       },
@@ -221052,6 +221053,300 @@
       "remaining_gaps": [
         "Isolated i386 fixture with supplied sprite banks, corner tables, single-cell view-zero visits, up to three actor slots and restricted World services. Terrain flags, reverse visibility, ground/actor picking, remaining status overlays, save/load persistence of native history across process restarts, full consumer callbacks, pacing and live bypass remain pending. Historical inventory unavailable for formal mapping."
       ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/coverage-ledger.md",
+        "research/formats/live-scene-world-v1.md",
+        "apps/scene-session/README.md"
+      ],
+      "evidence": [
+        "LSW.forest-distortion-20261213",
+        "LSW.forest-packed-fireball-20261213",
+        "LSW.forest-packed-merge-v2-20261213"
+      ],
+      "id": "NR.forest-creature-distortion",
+      "implementation": [
+        "apps/scene-session/creature_cell_draw.cpp",
+        "apps/scene-session/live_world_source.cpp",
+        "apps/scene-session/session.cpp",
+        "apps/scene-session/source_snapshot.hpp",
+        "protocols/include/mnm/live_scene_world_v1.h",
+        "reconstruction/rendering/startup_canvas.hpp",
+        "runtime/scene/live_scene_world.h",
+        "runtime/terrain-handoff/live_scene_world.h"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "The No-CD 40209ca7 cell producer at 0x4f8960 queues the independent secondary slots at priorities +7 and +8. RS.world-startup-wave covers 0x5806f0. Original calls returning to 0x500764 and 0x500722 establish amplitudes 6 and 3 for these two visible passes. No general claim about other precision modes, visible lower split dispatch, other printers or views.",
+        "Versions through 21 omit these slots. The earlier World 8 comparison supplements them. The fresh version 22 replay uses the observed packet unchanged. Four lower-left terrain pixels still differ. The resident pilot rejected all seven completed samples. The menu adapter timed out, so there is no Save, Load, full equivalence or live replacement credit."
+      ],
+      "scope": "Build Forest secondary creature waves from two version 22 selectors and the snapshot tick. Verify priority within the cell queue, body anchors, clipping, native row offsets and the retained and fresh opening comparisons.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "live_observation",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "native_rendering",
+      "tests": [
+        "tests/live-scene-world-test.cpp"
+      ],
+      "title": "Queue Forest creature distortion from secondary printer state",
+      "validation_dependencies": [
+        "apps/qt-shell/resident_raster_comparison.cpp",
+        "apps/qt-shell/resident_raster_comparison.hpp",
+        "apps/scene-session/creature_cell_draw.hpp",
+        "apps/scene-session/live_world_player.cpp",
+        "apps/scene-session/live_world_player.hpp",
+        "apps/scene-session/live_world_source.hpp",
+        "apps/scene-session/palette_binding.cpp",
+        "apps/scene-session/palette_binding.hpp",
+        "apps/scene-session/profiles/forest-quick-battle.json",
+        "apps/scene-session/resource_manifest.cpp",
+        "apps/scene-session/resource_manifest.hpp",
+        "apps/scene-session/session.hpp",
+        "apps/scene-session/source_snapshot.cpp",
+        "assets/palette_lighting.cpp",
+        "assets/sprite_loader.cpp",
+        "compat/legacy/canvas_producers.cpp",
+        "compat/legacy/canvas_world.cpp",
+        "compat/legacy/world_continuous.cpp",
+        "compat/legacy/world_frame.cpp",
+        "compat/legacy/world_rolling_handoff.cpp",
+        "reconstruction/rendering/palette_effect_chain.cpp",
+        "reconstruction/rendering/palette_shading.cpp",
+        "reconstruction/rendering/sprite_queue.cpp",
+        "reconstruction/rendering/world_cell_producer.hpp",
+        "reconstruction/rendering/world_consumer.hpp",
+        "reconstruction/rendering/world_dispatch.hpp",
+        "renderer/blit.cpp",
+        "renderer/blit.hpp",
+        "renderer/canvas_sequence.cpp",
+        "renderer/scenes/scene_renderer.cpp",
+        "renderer/scenes/scene_renderer.hpp",
+        "runtime/scene/canvas_producers.c",
+        "runtime/scene/world_trace.c",
+        "runtime/terrain-handoff/observer.c",
+        "tests/resource-fixtures.hpp"
+      ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/coverage-ledger.md",
+        "research/formats/live-scene-world-v1.md",
+        "apps/scene-session/README.md"
+      ],
+      "evidence": [
+        "LSW.forest-corner-20261213",
+        "LSW.forest-packed-fireball-20261213",
+        "LSW.forest-packed-merge-v2-20261213"
+      ],
+      "id": "NR.forest-terrain-tint",
+      "implementation": [
+        "apps/qt-shell/resident_live_scene.cpp",
+        "apps/qt-shell/resident_live_scene.hpp",
+        "apps/qt-shell/resident_world_session.cpp",
+        "apps/scene-session/live_world_player.cpp",
+        "apps/scene-session/live_world_player.hpp",
+        "apps/scene-session/live_world_source.cpp",
+        "apps/scene-session/live_world_source.hpp",
+        "apps/scene-session/palette_binding.cpp",
+        "apps/scene-session/session.cpp",
+        "apps/scene-session/session.hpp",
+        "apps/scene-session/source_snapshot.hpp",
+        "protocols/include/mnm/live_scene_world_v1.h",
+        "runtime/scene/live_scene_world.h",
+        "runtime/terrain-handoff/live_scene_world.h",
+        "runtime/terrain-handoff/observer.c"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "No-CD 40209ca7 World-entry palette refresh at 0x584430/0x589280 uses the coefficients at 0x5e15d8 through 0x5e15ef. At -127, the horizontal fallback at return 0x5003eb still selects the underwater palette. Scoped to the observed Forest configuration and RGB565. No general palette arithmetic equivalence.",
+        "Older packets lack the coefficients. Two retained World 8 inputs are supplemented, including the earlier secondary selectors. Combat replays use prior controls. Both live runs timed out in the menu adapter. No Save or Load transition, sustained play, other map, or general replacement claim."
+      ],
+      "scope": "Use current World underwater RGB coefficients in the Forest native draw list. Observe the original and native packed frames and import decisions on the opening, including the clipped kind 33 shade -127 retry.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "live_observation",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "native_rendering",
+      "tests": [
+        "tests/live-scene-world-test.cpp",
+        "tests/native-render-worker-test.cpp",
+        "tools/campaign-order-input.py"
+      ],
+      "title": "Refresh underwater terrain palettes from the current Forest World",
+      "validation_dependencies": [
+        "apps/qt-shell/campaign_storage_test.cpp",
+        "apps/qt-shell/live_command_renderer.cpp",
+        "apps/qt-shell/native_frame_trace.hpp",
+        "apps/qt-shell/native_render_worker.cpp",
+        "apps/qt-shell/resident_raster_comparison.cpp",
+        "apps/scene-session/creature_cell_draw.cpp",
+        "apps/scene-session/palette_binding.hpp",
+        "apps/scene-session/profiles/forest-quick-battle.json",
+        "apps/scene-session/resource_manifest.cpp",
+        "apps/scene-session/resource_manifest.hpp",
+        "apps/world-scene/live_terrain_plan.cpp",
+        "apps/world-scene/terrain_raster_sources.cpp",
+        "assets/palette_lighting.cpp",
+        "assets/sprite_loader.cpp",
+        "compat/legacy/canvas_producers.cpp",
+        "compat/legacy/canvas_world.cpp",
+        "compat/legacy/world_continuous.cpp",
+        "compat/legacy/world_rolling_handoff.cpp",
+        "compat/legacy/world_snapshot_queue.cpp",
+        "reconstruction/rendering/blue_palette_refresh.hpp",
+        "reconstruction/rendering/palette_power.hpp",
+        "reconstruction/rendering/palette_shading.cpp",
+        "reconstruction/rendering/raster_pixels.c",
+        "reconstruction/rendering/startup_canvas.hpp",
+        "reconstruction/rendering/world_dispatch.hpp",
+        "renderer/canvas_sequence.cpp",
+        "renderer/command_consumer.cpp",
+        "renderer/scenes/scene_renderer.cpp",
+        "runtime/terrain-handoff/world_terrain_assets.h",
+        "tests/native-render-worker-test.cpp",
+        "tests/resource-fixtures.hpp",
+        "tools/menu-game-runner.py",
+        "tools/original-manifest.sh",
+        "tools/run-native-game.py"
+      ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/coverage-ledger.md",
+        "apps/qt-shell/README.md"
+      ],
+      "evidence": [
+        "HOST.forest-load-20261213",
+        "LSW.forest-packed-fireball-20261213",
+        "LSW.forest-packed-merge-v2-20261213"
+      ],
+      "id": "HOST.forest-storage-world-import",
+      "implementation": [
+        "apps/qt-shell/live_menu_session.cpp",
+        "apps/qt-shell/live_menu_session.hpp",
+        "apps/qt-shell/main.cpp",
+        "apps/qt-shell/native_render_worker.cpp",
+        "apps/qt-shell/native_render_worker.hpp",
+        "apps/qt-shell/resident_world_session.cpp",
+        "apps/qt-shell/resident_world_session.hpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "No-CD 40209ca7 uses the existing Mini dispatcher and storage callbacks. The host observation uses sampled wire times, without establishing the original game thread wait site. Applies to one Forest scenario with the original simulation and serializer. No general performance, other menu, cross-session persistence or replacement claim.",
+        "Post-load pixel differences still select compatibility frames. The first run applied the wait only to storage and failed later on Quit. The general applicability scan failed on a historical archive digest. Targeted parent verification checked all 51 prior sources and scoped claims before editing."
+      ],
+      "scope": "Bounded wait for an already submitted Mini request during synchronous World import. Observe original Forest Save, Load, resumed native frame comparisons and normal Quit with the independent Apple M1 render worker.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "live_observation",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "rendering",
+      "tests": [
+        "tests/live-scene-world-test.cpp",
+        "tests/menu-resident-quit-test.cpp",
+        "tests/menu-storage-bridge-test.cpp",
+        "tests/native-render-worker-test.cpp",
+        "tools/campaign-order-input.py",
+        "tools/menu-storage-input.py"
+      ],
+      "title": "Keep a pending Forest Mini request alive during synchronous World import",
+      "validation_dependencies": [
+        "apps/qt-shell/CMakeLists.txt",
+        "apps/qt-shell/campaign_smoke_test.hpp",
+        "apps/qt-shell/campaign_storage_test.cpp",
+        "apps/qt-shell/live_command_renderer.cpp",
+        "apps/qt-shell/live_mini_menu_controller.cpp",
+        "apps/qt-shell/live_storage_menu_controller.cpp",
+        "apps/qt-shell/menu_bridge.cpp",
+        "apps/qt-shell/menu_bridge.hpp",
+        "apps/qt-shell/mini_menu_widget.cpp",
+        "apps/qt-shell/mini_menu_widget.hpp",
+        "apps/qt-shell/native_frame_cadence.hpp",
+        "apps/qt-shell/native_frame_trace.hpp",
+        "apps/qt-shell/resident_live_scene.cpp",
+        "apps/qt-shell/resident_live_scene.hpp",
+        "apps/qt-shell/resident_raster_comparison.cpp",
+        "apps/scene-session/creature_cell_draw.cpp",
+        "apps/scene-session/live_world_player.cpp",
+        "apps/scene-session/live_world_player.hpp",
+        "apps/scene-session/live_world_source.cpp",
+        "apps/scene-session/live_world_source.hpp",
+        "apps/scene-session/palette_binding.cpp",
+        "apps/scene-session/palette_binding.hpp",
+        "apps/scene-session/profiles/forest-quick-battle.json",
+        "apps/scene-session/resource_manifest.cpp",
+        "apps/scene-session/resource_manifest.hpp",
+        "apps/scene-session/session.cpp",
+        "apps/scene-session/session.hpp",
+        "apps/scene-session/source_snapshot.hpp",
+        "apps/world-scene/live_terrain_plan.cpp",
+        "apps/world-scene/terrain_raster_sources.cpp",
+        "assets/palette_lighting.cpp",
+        "assets/sprite_loader.cpp",
+        "compat/legacy/canvas_producers.cpp",
+        "compat/legacy/canvas_world.cpp",
+        "compat/legacy/world_continuous.cpp",
+        "compat/legacy/world_rolling_handoff.cpp",
+        "compat/legacy/world_rolling_session.hpp",
+        "compat/legacy/world_snapshot_queue.cpp",
+        "compat/legacy/world_snapshot_queue.hpp",
+        "protocols/include/mnm/live_scene_world_v1.h",
+        "protocols/include/mnm/menu_v1.h",
+        "protocols/include/mnm/menu_v13.h",
+        "protocols/include/mnm/world_raster_batch_v3.h",
+        "reconstruction/rendering/blue_palette_refresh.hpp",
+        "reconstruction/rendering/palette_power.hpp",
+        "reconstruction/rendering/palette_shading.cpp",
+        "reconstruction/rendering/raster_pixels.c",
+        "reconstruction/rendering/startup_canvas.hpp",
+        "reconstruction/rendering/world_dispatch.hpp",
+        "renderer/canvas_mirror.hpp",
+        "renderer/canvas_sequence.cpp",
+        "renderer/canvas_sequence.hpp",
+        "renderer/command_consumer.cpp",
+        "renderer/gpu_canvas_mirror.cpp",
+        "renderer/gpu_canvas_mirror.hpp",
+        "renderer/scenes/scene_renderer.cpp",
+        "runtime/menu/campaign_input_admission_observe.h",
+        "runtime/menu/channel.h",
+        "runtime/menu/mini.h",
+        "runtime/render/bridge.c",
+        "runtime/scene/live_scene_world.h",
+        "runtime/shadow/win32_min.h",
+        "runtime/terrain-handoff/live_scene_world.h",
+        "runtime/terrain-handoff/observer.c",
+        "runtime/terrain-handoff/world_terrain_assets.h",
+        "tests/native-render-worker-test.cpp",
+        "tests/resource-fixtures.hpp",
+        "tools/build-menu-observer.py",
+        "tools/build-render-bridge.py",
+        "tools/campaign_gameplay.py",
+        "tools/campaign_input_admission.py",
+        "tools/campaign_input_observation.py",
+        "tools/campaign_storage.py",
+        "tools/menu-game-runner.py",
+        "tools/menu_save_store.py",
+        "tools/native_render_driver.py",
+        "tools/original-manifest.sh",
+        "tools/run-native-game.py"
+      ]
     }
   ],
   "builds": [
@@ -221065,8 +221360,8 @@
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-63c203648e779afce1b18d2a7d0463676a90fe82046a6e6c0b7efe9958d25006.json",
-    "sha256": "63c203648e779afce1b18d2a7d0463676a90fe82046a6e6c0b7efe9958d25006"
+    "path": "research/runtime/coverage/source-index-adc3eabb9f7f623b655452e7d50c87f8e5f85009d2a1a3f049a7ee72381a5cc8.json",
+    "sha256": "adc3eabb9f7f623b655452e7d50c87f8e5f85009d2a1a3f049a7ee72381a5cc8"
   },
   "dispatch_tables": [
     {
@@ -530784,6 +531079,438 @@
           "equals": 1
         }
       ]
+    },
+    {
+      "id": "LSW.forest-distortion-20261213",
+      "kind": "native_integration",
+      "scope": "Build Forest secondary creature waves from two version 22 selectors and the snapshot tick. Verify priority within the cell queue, body anchors, clipping, native row offsets and the retained and fresh opening comparisons.",
+      "record": "research/runtime/forest-distortion-20261213.json",
+      "sha256": "6939e032a21033267c54dae5ab5819e5d7df3c95019ac912e3edbe657d3019aa",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/observations",
+          "equals": {
+            "opening_mismatch_before": 1560,
+            "opening_mismatch_supplemented": 4,
+            "opening_mismatch_fresh": 4,
+            "remaining_bounds": [
+              0,
+              597,
+              3,
+              599
+            ],
+            "fresh_wave_kinds": [
+              20,
+              17
+            ],
+            "fresh_row_offsets_checked": 32,
+            "live_mismatch": [
+              10,
+              4,
+              4,
+              4,
+              4,
+              4,
+              4
+            ],
+            "live_native_imports": 0,
+            "menu_timeout": true,
+            "checkpoint_world18_tick69_mismatch": 0,
+            "combat_zero_difference_worlds": [
+              32,
+              39,
+              41,
+              43
+            ],
+            "viewport_pixels": 480000
+          }
+        }
+      ]
+    },
+    {
+      "id": "LSW.forest-corner-20261213",
+      "kind": "live_observation",
+      "scope": "Use current World underwater RGB coefficients in the Forest native draw list. Observe the original and native packed frames and import decisions on the opening, including the clipped kind 33 shade -127 retry.",
+      "record": "research/runtime/forest-corner-20261213.json",
+      "sha256": "b1a0faa16aa46769f4c25e12579420e518de77d6c22bccfc0b2f0b1ec468521e",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/observations",
+          "equals": {
+            "packed_pixels_per_frame": 480000,
+            "opening_tint": [
+              -0.1,
+              0.1,
+              0.6
+            ],
+            "later_tint": [
+              -0.3,
+              0.1,
+              0.7
+            ],
+            "retained_world_8_before": [
+              4,
+              4
+            ],
+            "retained_world_8_after": [
+              0,
+              0
+            ],
+            "same_session_mismatch": [
+              0,
+              4,
+              0
+            ],
+            "matched_worlds": [
+              1,
+              5,
+              6,
+              7,
+              8,
+              9
+            ],
+            "matched_differences": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "later_exact": [
+              18
+            ],
+            "combat_controls_exact": [
+              32,
+              39,
+              41,
+              43
+            ],
+            "live_columns": [
+              "world",
+              "tick",
+              "different_pixels",
+              "native"
+            ],
+            "initial": [
+              [
+                1,
+                1,
+                10,
+                false
+              ],
+              [
+                2,
+                2,
+                0,
+                true
+              ],
+              [
+                3,
+                3,
+                0,
+                true
+              ],
+              [
+                4,
+                4,
+                0,
+                true
+              ],
+              [
+                5,
+                5,
+                0,
+                true
+              ],
+              [
+                6,
+                6,
+                0,
+                true
+              ],
+              [
+                7,
+                7,
+                0,
+                true
+              ],
+              [
+                8,
+                8,
+                0,
+                true
+              ]
+            ],
+            "final": [
+              [
+                1,
+                1,
+                0,
+                true
+              ],
+              [
+                2,
+                2,
+                0,
+                true
+              ],
+              [
+                3,
+                3,
+                0,
+                true
+              ],
+              [
+                4,
+                4,
+                0,
+                true
+              ],
+              [
+                5,
+                5,
+                0,
+                true
+              ],
+              [
+                6,
+                6,
+                0,
+                true
+              ],
+              [
+                7,
+                7,
+                0,
+                true
+              ],
+              [
+                8,
+                8,
+                0,
+                true
+              ],
+              [
+                9,
+                9,
+                0,
+                true
+              ],
+              [
+                10,
+                10,
+                0,
+                true
+              ],
+              [
+                11,
+                11,
+                0,
+                true
+              ],
+              [
+                12,
+                12,
+                0,
+                true
+              ],
+              [
+                13,
+                13,
+                0,
+                true
+              ],
+              [
+                14,
+                14,
+                0,
+                true
+              ],
+              [
+                15,
+                15,
+                0,
+                true
+              ],
+              [
+                16,
+                16,
+                0,
+                true
+              ]
+            ],
+            "native_imports": 16,
+            "compatibility_imports": 0,
+            "menu_success": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "HOST.forest-load-20261213",
+      "kind": "live_observation",
+      "scope": "Bounded wait for an already submitted Mini request during synchronous World import. Observe original Forest Save, Load, resumed native frame comparisons and normal Quit with the independent Apple M1 render worker.",
+      "record": "research/runtime/forest-load-20261213.json",
+      "sha256": "fc31f3f63963d446b4884c742297658aa9560a87cd6ec5bd93ef9cb11891fb1f",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/observations/imports",
+          "equals": {
+            "native_imports": 26,
+            "compatibility_imports": 5,
+            "native_map_changes": 1,
+            "resumed_imports": 0
+          }
+        },
+        {
+          "pointer": "/observations/first_difference",
+          "equals": [
+            27,
+            20,
+            910,
+            false
+          ]
+        },
+        {
+          "pointer": "/observations/checkpoints",
+          "equals": [
+            [
+              "before-save",
+              3
+            ],
+            [
+              "after-save",
+              11
+            ],
+            [
+              "after-load",
+              27
+            ]
+          ]
+        },
+        {
+          "pointer": "/observations/reload_start",
+          "equals": 16
+        },
+        {
+          "pointer": "/observations/replay",
+          "equals": {
+            "worlds": [
+              26,
+              27,
+              28
+            ],
+            "differences": [
+              0,
+              910,
+              1509
+            ],
+            "world_27_bounds": [
+              378,
+              230,
+              430,
+              274
+            ],
+            "anchor": [
+              400,
+              253
+            ],
+            "original_calls": [
+              "0x57e940",
+              "0x57e985",
+              "0x57e9a8",
+              "0x57e9c7"
+            ],
+            "native_sprites_at_anchor": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "LSW.forest-packed-fireball-20261213",
+      "kind": "live_observation",
+      "scope": "Project and expand Forest view-zero unlit type-2 (Fireball missile) and type-13 (Fireball explosion) kind-2 effects into four-pass indexed groups under 0x57e8e0. Verify zero pixel differences on retained Worlds 26-31 offline and 30/30 native frames through Save, Load, resumed play and normal Quit on Apple M1.",
+      "record": "research/runtime/forest-packed-fireball-20261213.json",
+      "sha256": "b6adc4224b28c67332e8dea0ca592da6428ae045c948338534c195adc35f739a",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/observations/offline_after_differences",
+          "equals": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "pointer": "/observations/live_imports",
+          "equals": {
+            "native_imports": 30,
+            "compatibility_imports": 0,
+            "native_map_changes": 1,
+            "resumed_imports": 0
+          }
+        },
+        {
+          "pointer": "/observations/live_fallback_reasons",
+          "equals": {}
+        }
+      ]
+    },
+    {
+      "id": "LSW.forest-packed-merge-v2-20261213",
+      "kind": "live_observation",
+      "scope": "Combined-tree live Forest Save/Load/Resume/Quit verification on Apple M1 against master bcff5a05e and feature tip 5b4ed79d3, covering packed kind-2 effects (types 2, 8, 13), creature distortion, World terrain tint, and Mini request acknowledgement waiting.",
+      "record": "research/runtime/forest-packed-merge-v2-20261213.json",
+      "sha256": "a53011ac55db6aef214391131470a5807ae02f402d04f17ee09f28bca1b8f3d0",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/observations/live_imports",
+          "equals": {
+            "native_imports": 29,
+            "compatibility_imports": 0,
+            "native_map_changes": 1,
+            "resumed_imports": 0
+          }
+        },
+        {
+          "pointer": "/observations/live_fallback_reasons",
+          "equals": {}
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -566550,12 +567277,105 @@
         "SCENE.plains-seeded-skirmishes-20261213",
         "SCENE.plains-skirmish-final-20261213"
       ]
+    },
+    {
+      "id": "SCENE.forest-distortion-20261213",
+      "level": "headless",
+      "scope": "Build Forest secondary creature waves from two version 22 selectors and the snapshot tick. Verify priority within the cell queue, body anchors, clipping, native row offsets and the retained and fresh opening comparisons.",
+      "behaviors": [
+        "NR.forest-creature-distortion"
+      ],
+      "evidence": [
+        "LSW.forest-distortion-20261213"
+      ],
+      "tests": [
+        "tests/live-scene-world-test.cpp"
+      ]
+    },
+    {
+      "id": "SCENE.forest-corner-20261213",
+      "level": "live_observation",
+      "scope": "Use current World underwater RGB coefficients in the Forest native draw list. Observe the original and native packed frames and import decisions on the opening, including the clipped kind 33 shade -127 retry.",
+      "behaviors": [
+        "NR.forest-terrain-tint"
+      ],
+      "evidence": [
+        "LSW.forest-corner-20261213"
+      ],
+      "tests": [
+        "tests/live-scene-world-test.cpp",
+        "tests/native-render-worker-test.cpp",
+        "tools/campaign-order-input.py"
+      ]
+    },
+    {
+      "id": "SCENE.forest-load-20261213",
+      "level": "live_observation",
+      "scope": "Bounded wait for an already submitted Mini request during synchronous World import. Observe original Forest Save, Load, resumed native frame comparisons and normal Quit with the independent Apple M1 render worker.",
+      "behaviors": [
+        "HOST.forest-storage-world-import"
+      ],
+      "evidence": [
+        "HOST.forest-load-20261213"
+      ],
+      "tests": [
+        "tests/live-scene-world-test.cpp",
+        "tests/menu-resident-quit-test.cpp",
+        "tests/menu-storage-bridge-test.cpp",
+        "tests/native-render-worker-test.cpp",
+        "tools/campaign-order-input.py",
+        "tools/menu-storage-input.py"
+      ]
+    },
+    {
+      "id": "SCENE.forest-packed-fireball-20261213",
+      "level": "live_observation",
+      "scope": "Project and expand Forest view-zero unlit type-2 (Fireball missile) and type-13 (Fireball explosion) kind-2 effects into four-pass indexed groups under 0x57e8e0. Verify zero pixel differences on retained Worlds 26-31 offline and 30/30 native frames through Save, Load, resumed play and normal Quit on Apple M1.",
+      "behaviors": [
+        "NR.forest-packed-effect",
+        "NR.forest-creature-distortion",
+        "NR.forest-terrain-tint",
+        "HOST.forest-storage-world-import"
+      ],
+      "evidence": [
+        "LSW.forest-packed-fireball-20261213"
+      ],
+      "tests": [
+        "tests/live-scene-world-test.cpp",
+        "tests/menu-resident-quit-test.cpp",
+        "tests/menu-storage-bridge-test.cpp",
+        "tests/native-render-worker-test.cpp",
+        "tools/campaign-order-input.py",
+        "tools/menu-storage-input.py"
+      ]
+    },
+    {
+      "id": "SCENE.forest-packed-merge-v2-20261213",
+      "level": "live_observation",
+      "scope": "Combined-tree live Forest Save/Load/Resume/Quit verification on Apple M1 against master bcff5a05e and feature tip 5b4ed79d3, covering packed kind-2 effects (types 2, 8, 13), creature distortion, World terrain tint, and Mini request acknowledgement waiting.",
+      "behaviors": [
+        "NR.forest-packed-effect",
+        "NR.forest-creature-distortion",
+        "NR.forest-terrain-tint",
+        "HOST.forest-storage-world-import"
+      ],
+      "evidence": [
+        "LSW.forest-packed-merge-v2-20261213"
+      ],
+      "tests": [
+        "tests/live-scene-world-test.cpp",
+        "tests/menu-resident-quit-test.cpp",
+        "tests/menu-storage-bridge-test.cpp",
+        "tests/native-render-worker-test.cpp",
+        "tools/campaign-order-input.py",
+        "tools/menu-storage-input.py"
+      ]
     }
   ],
   "schema": 1,
   "scope": "Initial movement checklist; deliberately incomplete whole-game inventory. Original comparisons are historical scoped evidence; freshness is audited independently.",
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-96e938408c3b0186e3302bc9d4d0dbaeae2d64b1a20645c41eb24e4522c902c1.json",
-    "sha256": "96e938408c3b0186e3302bc9d4d0dbaeae2d64b1a20645c41eb24e4522c902c1"
+    "path": "research/runtime/coverage/evidence-dependencies-7a63ae60a5aeb8b52db4b3af5240d3b9a6b5179e59631e0c9904d48a0c21d744.json",
+    "sha256": "7a63ae60a5aeb8b52db4b3af5240d3b9a6b5179e59631e0c9904d48a0c21d744"
   }
 }

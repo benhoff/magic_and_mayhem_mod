@@ -431,7 +431,7 @@ original game.
 
 ## Linked artifacts, version 21
 
-`MNM_LIVE_SCENE_FOREST_PRESENT=1` selects version 21. After the clip
+Version 21 introduced the artifact section. After the clip
 layer and before the final creature hit, read the following little-endian
 32-bit words.
 
@@ -457,3 +457,48 @@ cell centers for depth and keeps offscreen submissions in the sort.
 A pointer hit adds 32 before light quantization. The player checks the
 bank and frame fingerprints. Unsupported printers and missing palette
 bindings refuse native presentation. Older versions supply no artifacts.
+
+## Secondary creature printers, version 22
+
+In version 22 each creature state
+row grows from 72 to 80 bytes. Immediately after the 16-byte owner icon
+state, read two signed little-endian 32-bit printer kinds. The separate
+creature traversal list and both trailing pointer hits keep their previous
+layout. Versions through 21 omit both kinds.
+
+The No-CD cell producer reads two banks at offsets 120 and 240 from the
+table at actor +0xcf7. The same mode at +0xbf3 indexes each 30-word bank.
+A value of -1 skips that slot. The slots keep priorities +7 and +8 even
+if the first is absent. The publisher sends neither pointers nor raster
+commands. The existing World tick at byte 48 supplies the phase.
+
+For kinds 15–22 the native player derives amplitude as kind minus 14.
+For horizontally contained sprites it uses the sine table from `0x5806f0`
+with binary64 precision and period twice the amplitude. Horizontally
+clipped sprites use the 16-row triangular wave and whole opaque runs.
+The pass samples the destination through the body mask. An out-of-bounds
+sample retains the destination word under the native edge policy.
+Other secondary kinds on admitted creatures are unsupported. Comparison
+covers the observed amplitudes 3 and 6, with no general claim about
+other floating-point environments or a split crossing a visible body.
+
+## World terrain tint, version 23
+
+`MNM_LIVE_SCENE_FOREST_PRESENT=1` selects version 23. After the signed
+clip layer and before the artifact count, read 24 bytes containing red,
+green and blue coefficients in that order. Each is a little-endian IEEE
+754 binary64 value. Reject truncated packets, nonfinite values and
+magnitudes above 1,000, consistent with the terrain source catalog.
+Both picked slots remain the final two words.
+
+The No-CD publisher samples the same three doubles starting at
+`0x005e15d8` as the terrain source channel. This is World input, so
+neither the tick nor the map revision determines the tint. The opening
+captures use (-0.1, 0.1, 0.6). The later checkpoint and combat captures
+use (-0.3, 0.1, 0.7).
+
+SceneSession applies the three values to the existing refreshed terrain
+palette below the camera's special layer for eligible kind-33 draws.
+The profile still supplies the intensity and saturation settings and the
+fallback tint for earlier versions. Returning to an older packet restores
+that profile tint even if the resident sprite has not changed.

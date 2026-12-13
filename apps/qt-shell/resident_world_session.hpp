@@ -6,6 +6,7 @@
 #include "../../compat/legacy/world_continuous.hpp"
 #include "../../compat/legacy/world_snapshot_queue.hpp"
 #include <chrono>
+#include <functional>
 #include "../../compat/legacy/world_rolling_session.hpp"
 #include "../../compat/legacy/world_rolling_handoff.hpp"
 #include <QElapsedTimer>
@@ -37,6 +38,9 @@ public:
     mnm::render::GpuFrame drawIndependent(std::uint64_t generation);
     struct DisplayState {std::chrono::steady_clock::time_point deadline;std::uint64_t generation;bool active,pending;std::uint64_t replayGeneration;bool replayPending;};
     DisplayState displayState() const{return {nextFrame_,completed_,independent_&&(bool(world_)||(asynchronous_&&completed_))&&!normalQuitRetired_&&error_.isEmpty(),bool(ownedPending_),displayWhilePending_?imports_:completed_,bool(ownedPending_)&&!displayWhilePending_};}
+    // Worker-thread notification from synchronous snapshot take through
+    // ordered command import. No UI callbacks or cross-thread session reads.
+    std::function<void(bool)> worldImportPending;
     void pollOwned(bool);
     void noteIndependentPresentation(double uiMilliseconds);
     std::uint64_t nativeFrames() const{return (displayWhilePending_?imports_:completed_)+extraFrames_;}

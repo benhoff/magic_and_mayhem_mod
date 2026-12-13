@@ -39,6 +39,7 @@ NativeRenderWorker::NativeRenderWorker(GlViewport& v,const QString& path,const Q
             rendered_=std::move(frame);frameChanged_=rendered_.valid();
         },[]{return QString();},&surface_,&worldSurface_};
     world_=std::make_unique<ResidentWorldSession>(target,path,game,true);
+    world_->worldImportPending=[this](bool pending){pendingWorldImport_.store(pending,std::memory_order_release);};
     world_->recordWorldProcessing(performance_&&performance_->enabled());
     commands_=std::make_unique<LiveCommandSession>(target);
     commands_->cpuReadPending=[this](auto ticket){pendingCpuRead_.store(ticket,std::memory_order_release);};

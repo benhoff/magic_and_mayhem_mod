@@ -60,7 +60,7 @@ public:
     bool running() const;
     qint64 launcherProcessId() const {return process_.processId();}
     bool normalQuitAccepted();
-    void renderingProgress(std::uint64_t cpuRead=0); // GUI-thread bounded native-reader progress; never resubmits.
+    void renderingProgress(std::uint64_t cpuRead=0,bool worldImportPending=false); // GUI-thread bounded native-reader progress; never resubmits.
     QString evidenceDirectory() const {return root_;}
     std::optional<GameplayFpsProgress> gameplayProgress() const {return gameplayFps_.progress();}
     std::optional<CreatureHover> creatureHover() const {
@@ -140,6 +140,7 @@ private:
     bool preparing_=false,active_=false,pending_=false,transition_=false,bypass_=false,exitRequested_=false,quitting_=false,inBattle_=false;
     bool normalQuitAccepted_=false;
     qint64 lastState_=0,requestedAt_=0;
+    qint64 miniDrainUntil_=0;
     std::uint64_t cpuRead_=0;
     qint64 cpuReadStarted_=0,cpuReadGrace_=0;
     bool cpuReadWaiting(qint64 now) const;
