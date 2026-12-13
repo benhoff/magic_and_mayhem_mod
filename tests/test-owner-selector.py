@@ -36,7 +36,7 @@ class Selector(unittest.TestCase):
             self.assertNotIn(launch.CHANNEL, env)
 
     def test_exchange(self):
-        for mode in ('1', 'shadow'):
+        for mode, args in (('1', []), ('shadow', []), ('1', ['--batch']), ('shadow', ['--batch'])):
             with TemporaryDirectory(dir=ROOT/'working') as directory:
                 root = Path(directory)
                 env = self.env | {launch.MODE: mode}

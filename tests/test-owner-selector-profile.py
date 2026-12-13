@@ -50,6 +50,17 @@ class ProfileTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             profile['compare']({'local': base, 'apply': {1: arm[1]}})
 
+    def test_batched_counters(self):
+        data = struct.pack('<8s5I', b'MNMATS01', 4, 1, 2, 1, 3)
+        wire = [0x31534f4d, 2, 2208, 1, 6, 6, 2] + [0]*25 + [0, 26, 0, 0, 0, 20, 2, 3]
+        def decode(words):
+            return profile['selector'](data, struct.pack('<40I', *words) + bytes(2048), 2)
+        self.assertEqual(decode(wire)['batched'], 20)
+        self.assertEqual(decode(wire)['offers'], 2)
+        for last in ([19, 2, 3], [20, 3, 3], [20, 2, 0], [20, 2, 7]):
+            with self.assertRaises(ValueError):
+                decode(wire[:-3] + last)
+
     def test_counters(self):
         data = struct.pack('<8s5I', b'MNMATS01', 4, 1, 2, 1, 3)
         wire = [0x31534f4d, 1, 148, 1, 8, 8, 2] + [0]*25 + [0, 7, 1, 0, 0]

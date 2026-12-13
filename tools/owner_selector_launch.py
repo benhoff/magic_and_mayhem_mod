@@ -8,8 +8,8 @@ MODE = 'MNM_OWNER_SELECTOR_NATIVE'
 READY = 'MNM_OWNER_SELECTOR_READY'
 CHANNEL = 'MNM_OWNER_SELECTOR_CHANNEL'
 WORKER = 'mnm-owner-selector-worker'
-FILE = 'owner-selector-v1.bin'
-SIZE = 148
+FILE = 'owner-selector-v2.bin'
+SIZE = 2208
 MODES = {'0': 0, 'shadow': 1, '1': 2}
 
 
@@ -27,7 +27,7 @@ def selected(metadata, env):
 
 
 def image(mode, ready):
-    return struct.pack('<7I', 0x31534f4d, 1, SIZE, ready, 0, 0, mode) + bytes(SIZE - 28)
+    return struct.pack('<7I', 0x31534f4d, 2, SIZE, ready, 0, 0, mode) + bytes(SIZE - 28)
 
 
 def stage(root, metadata, env):

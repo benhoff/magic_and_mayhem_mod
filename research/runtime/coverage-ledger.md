@@ -41934,3 +41934,16 @@ and continuity beyond the Hermes dialogue remain open.
 
 The [repeat on the planner profiling merge](forest-blends-current-replay-20261212.json)
 matched the same four captures and passed the four planner profiling controls.
+
+## Batched ARM64 evaluator transitions, 2026-12-12
+
+`AI.host-owner-selector` now publishes both signed-budget outcomes per
+remaining evaluator at slice entry. The [V2 replay](owner-selector-native.md#v2-replay-on-2026-12-12)
+saved 52,012 exchanges in 193,756 steps per mode. In the
+[live campaign](owner-selector-native.md#v2-live-observation-on-2026-12-12)
+apply verified 18,485 decisions using 1,013 exchanges, with no refusal,
+failure or disagreement. Over 222 matched updates, apply took 35.882 /
+75.552 ms to pacer and 14.033 / 25.9217 ms inside it (median / p95).
+The runs establish fewer exchanges, with speedup still unproven. PE32
+verifies all steps and retains callbacks, randomness and installation.
+The worker remains opt-in and independent replacement remains open.

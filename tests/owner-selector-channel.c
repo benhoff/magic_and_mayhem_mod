@@ -60,11 +60,59 @@ int main(int argc, char** argv) {
     const int fd = open(argv[1], O_RDWR);
     wake_fd = open(argv[2], O_WRONLY);
     assert(fd >= 0 && wake_fd >= 0);
-    selector_wire = mmap(0, MNM_SELECTOR_BYTES, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    selector_wire = mmap(0, MNM_SELECTOR_V2_BYTES, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
     assert(selector_wire != MAP_FAILED);
     selector_mode = selector_wire->mode;
     selector_wake = &wake_fd;
     selector_deadline = 500000;
+    if (argc == 4 && !strcmp(argv[3], "--batch")) {
+        // A resumed slice with just two slots left. Preserve slot 256 on
+        // finish, and use the grant after the evaluator callback.
+        MnmSelectorInput in = {.event = SELECTOR_BEGIN, .count = 256, .slot = 254};
+        MnmSelectorResult visit = {.action = SELECTOR_VISIT, .slot = 254};
+        selector_exchange(&in, &visit);
+        assert(selector_wire->request == 1 && selector_batch == 1 && !selector_stopped);
+        in.event = SELECTOR_EXHAUSTED;
+        in.budget = 0x7fffffff;
+        MnmSelectorResult next = {.action = SELECTOR_VISIT, .slot = 255, .prepare = 1};
+        selector_exchange(&in, &next);
+        assert(selector_wire->batched == 1 && selector_wire->request == 1 && !selector_stopped);
+        MnmSelectorInput offer = {.event = SELECTOR_OFFER, .count = 256, .slot = 255,
+                                  .score = 0x3f800000, .reject_one = 1};
+        MnmSelectorResult rank = {.action = SELECTOR_RANK, .slot = 255, .score = offer.score};
+        selector_exchange(&offer, &rank);
+        assert(!selector_stopped && selector_wire->request == 2 && selector_wire->offers == 1);
+        in.slot = 255;
+        MnmSelectorResult finish = {.action = SELECTOR_FINISH, .slot = 256};
+        selector_exchange(&in, &finish);
+        assert(!selector_stopped && !selector_batch && selector_wire->batched == 2);
+        in.event = SELECTOR_BEGIN;
+        visit.slot = 255;
+        selector_exchange(&in, &visit);
+        in.event = SELECTOR_EXHAUSTED;
+        in.budget = 0x80000000;
+        MnmSelectorResult yield = {.action = SELECTOR_YIELD, .slot = 255};
+        selector_exchange(&in, &yield);
+        assert(!selector_stopped && !selector_batch && selector_wire->batched == 3);
+        in.event = SELECTOR_BEGIN;
+        selector_exchange(&in, &visit);
+        assert(!selector_stopped && selector_batch == 4);
+        in.event = SELECTOR_EXHAUSTED;
+        in.budget = 0;
+        if (selector_mode == 1)
+            --selector_wire->batch_request;
+        else
+            selector_wire->exhausted[255][0].slot = 254;
+        selector_exchange(&in, &yield);
+        assert(selector_stopped && yield.action == SELECTOR_YIELD && yield.slot == 255 && error == 19);
+        assert(selector_wire->failed == (selector_mode == 1));
+        assert(selector_wire->mismatched == (selector_mode == 2));
+        assert(selector_wire->matched == (selector_mode == 1 ? 7u : 0u));
+        assert(selector_wire->applied == (selector_mode == 2 ? 7u : 0u));
+        selector_exchange(&offer, &rank);
+        assert(selector_wire->request == 4);
+        return 0;
+    }
     if (argc == 4) {
         /* The replay stream contains complete i386 requests and reference
          * replies. Run the normal guest compare and commit path per step. */
@@ -74,7 +122,9 @@ int main(int argc, char** argv) {
         while (fread(&step, sizeof step, 1, stdin)) {
             assert(fread(&reference, sizeof reference, 1, stdin) == 1);
             MnmSelectorResult decision = reference;
+            const u32 before = selector_wire->request;
             selector_exchange(&step, &decision);
+            assert(selector_wire->request == before + (step.event != SELECTOR_EXHAUSTED));
             assert(!selector_stopped && error == 19 && !memcmp(&decision, &reference, sizeof decision));
         }
         assert(feof(stdin));

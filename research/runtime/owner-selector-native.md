@@ -28,12 +28,28 @@ keeps the local result. Apply copies a complete matching worker reply
 before publishing chooser fields or invoking save. A refusal keeps the
 local result for that step. Transport failure, an 8 ms timeout, changed
 request or mismatch stops further exchanges. The local decision is ready
-without repeating the slice or consuming more entropy. The V1 channel
-`owner-selector-v1.bin` ends with five little-endian counters for shadow
-matches, applications, refusals, failures and mismatches. This verification
-stage still pays for both computations and a synchronous exchange per step.
+without repeating the slice or consuming more entropy.
 
-## Headless validation on 2026-12-12
+## V2 evaluator batches
+
+At slice entry the C++ worker publishes both exhaustion outcomes for each
+remaining evaluator. The adapter uses the signed budget **after** the
+callback to select the nonpositive or positive column. It checks the
+originating request, evaluator count and expected slot before reading the
+entry. A yield or finish ends the batch. A resumed slice gets a fresh one.
+Offers still need individual exchanges because scores and draws arrive
+during the visit. A stale table or a differing decision stops worker use.
+
+The 2,208-byte [V2 channel](../../protocols/include/mnm/owner_selector_v2.h)
+`owner-selector-v2.bin` uses little-endian fields. Request and reply count
+synchronous exchanges. The five counters at byte 128 count logical matches,
+applications, refusals, failures and mismatches. Byte 148 starts the batched
+lookup count, offer request count and originating slice request. At byte
+160 the 256 pairs of four-byte entries encode a 16-bit next slot (including
+256 for finish), action and preparation flag. V1 captures remain readable
+by the profiler. The launch requires a matching V2 adapter and worker.
+
+## V1 headless validation on 2026-12-12
 
 The [isolated comparison](owner-selector-native-3-20261212.json) checked
 the local selector against the supplied original with synthetic evaluator
@@ -71,6 +87,21 @@ catalog had an unavailable historical payload. Targeted inspection of both
 original fixtures found source drift, so these comparisons reran from the
 verified executable. No prior result was relabeled.
 
+## V2 replay on 2026-12-12
+
+The [batched replay](owner-selector-batch-stream-20261212.json) used the
+same retained stream and command above with a fresh report path. Each mode
+needed 141,744 exchanges for 193,756 steps. The 52,012 table lookups saved
+26.84% of exchanges. All 102,381 offers still crossed the channel, including
+72,636 nonfinite refusals. Both modes agreed on 121,120 decisions without
+a mismatch or transport failure. The controls in `tests/test-owner-selector.py`
+exercise resumed visits, a negative budget, finish at 256, stale tags and
+corrupt entries. This checks the new transport on retained inputs. The
+original comparison belongs to the earlier fixture. Archive verification
+reported a catalog hash mismatch during applicability planning, so the
+affected SQLite payloads were verified individually and the changed
+worker and campaign paths were exercised again.
+
 ## Campaign measurement
 
 The baseline enables the local count adapter and leaves its ARM64 worker
@@ -99,7 +130,7 @@ PE32 reference by itself.
 
 ### Live observation on 2026-12-12
 
-The [campaign profile](owner-selector-campaign-20261212.json) uses build
+The V1 [campaign profile](owner-selector-campaign-20261212.json) uses build
 `nocd-40209ca7` at revision `256b5858e`. The three launches ran in order
 of shadow, apply and local, with a requested 12 second World dwell. All
 returned from the Realm and quit normally on the same virtual display.
@@ -135,13 +166,52 @@ variable machine load, these measurements establish no reliable speedup.
 Each admitted call starts at most one slice and each candidate can trigger
 at most one ranking. At least 18,427 − 614 − 429 = **17,384** apply requests
 therefore handled evaluator exhaustion (94.3%). Rankings accounted for at
-most 2.33%. The next performance experiment should reduce synchronous
-exchanges at those evaluator boundaries and retain comparison for offers.
-The current counters give no branch-specific proof to retire local ranking.
+most 2.33%. This concentration motivated the V2 batch. The V1 counters
+give no branch-specific proof to retire local ranking.
 
 Replay the measurements with the retained SQLite payload available.
 
 ```sh
 python3 -B tools/profile-owner-selector.py research/runtime/owner-selector-campaign-20261212-inputs.bin
 python3 -B tests/test-owner-selector-profile.py
+```
+
+### V2 live observation on 2026-12-12
+
+The [V2 campaign](owner-selector-batch-campaign-20261212.json) used the
+planner changes on base `d84711011` with the same save and requested
+12 second dwell. Shadow, apply and local each returned through the Realm
+and quit normally. All 2,927 original files verified before and after.
+The [retained inputs](owner-selector-batch-campaign-20261212-inputs.bin)
+include the driver, seed, configurations, manifests, channels and traces.
+The timing applies to the recorded host binary, before the concurrent
+Forest rendering integration.
+
+| Mode | Admitted calls | Forwarded | Candidates | Checked steps | Batched | Offers | Round trips | Updates |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Local | 459 | 233 | 328 | 0 | 0 | 0 | 0 | 222 |
+| Shadow | 604 | 306 | 424 | 18,137 | 17,142 | 391 | 995 | 293 |
+| Apply | 616 | 312 | 430 | 18,485 | 17,472 | 397 | 1,013 | 299 |
+
+Both modes avoided **94.5%** of the exchanges required by one request per
+step on their respective streams. Apply sent 616 starts and 397 offers.
+No mode reported a refusal, failure or mismatch at the 8 ms deadline.
+The timing comparison uses all **222 matched advancing ticks** from
+17,215 through 17,436. Durations are median / p95 in milliseconds.
+
+| Mode | Update to pacer | Inside pacer | Scheduler |
+| --- | ---: | ---: | ---: |
+| Local | 79.512 / 127.811 | 0.0098 / 1.3593 | 0.0334 / 1.5100 |
+| Shadow | 23.263 / 36.542 | 26.6565 / 34.4527 | 0.0190 / 0.8703 |
+| Apply | 35.882 / 75.552 | 14.0332 / 25.9217 | 0.0200 / 1.4430 |
+
+Paired update-to-pacer differences against local were −55.307 / −24.657 ms
+for shadow and −43.879 / +5.434 ms for apply. The local run advanced fewer
+ticks and spent very little time in the pacer. With one launch per mode,
+variable host load and no simultaneous V1 control, elapsed time cannot
+establish a speedup from batching. Verification remains enabled for every
+step. Neither the counters nor the timing prove downstream task installation.
+
+```sh
+python3 -B tools/profile-owner-selector.py research/runtime/owner-selector-batch-campaign-20261212-inputs.bin
 ```

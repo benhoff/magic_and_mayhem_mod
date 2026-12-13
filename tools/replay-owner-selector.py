@@ -63,6 +63,10 @@ def main():
         if split % 100 or json.loads(data[split:]) != comparison[name]['original']:
             raise ValueError('Partial trace')
         payload.extend(data[:split])
+    events = [row[0] for row in struct.iter_unpack('<I96x', payload)]
+    exhausted, offers = events.count(2), events.count(3)
+    if not exhausted or not offers or not set(events) <= {1, 2, 3}:
+        raise ValueError('Missing or unexpected selector event')
     accepted = sum(comparison[n]['host']['matched'] for n in ('direct', 'grouped'))
     result = dict(sources=sources, claims=[dict(behavior=row['id'], contract_sha256=behavior_contract(
         row, {}), scenarios={scenario['id']: scenario_contract(scenario)})],
@@ -84,12 +88,19 @@ def main():
                     raise ValueError('Missing worker')
                 subprocess.run([root/'guest', root/launch.FILE, root/(launch.FILE+'.wake'), '--stream'],
                                input=payload, check=True, timeout=180)
-                counters = struct.unpack_from('<5I', (root/launch.FILE).read_bytes(), launch.SIZE - 20)
+                wire = (root/launch.FILE).read_bytes()
+                requests, replies = struct.unpack_from('<2I', wire, 16)
+                counters = struct.unpack_from('<5I', wire, 128)
+                batched, ranked = struct.unpack_from('<2I', wire, 148)
+                if (requests != replies or requests + batched != result['steps']
+                        or (batched, ranked) != (exhausted, offers)):
+                    raise ValueError('Expected one exchange per slice start and offer')
                 expected = (accepted, 0) if mode == 'shadow' else (0, accepted)
                 if counters != (*expected, result['steps']-accepted, 0, 0):
                     raise ValueError(f'Unexpected worker counters {counters}')
                 result['shadow' if mode == 'shadow' else 'apply'] = dict(zip(
-                    ('matched', 'applied', 'refused', 'failed', 'mismatched'), counters))
+                    ('matched', 'applied', 'refused', 'failed', 'mismatched'), counters),
+                    requests=requests, batched=batched, offers=ranked)
     if any(hashlib.sha256((ROOT/p).read_bytes()).hexdigest() != h for p, h in sources.items()):
         raise ValueError('Changed sources during execution')
     result['success'] = True

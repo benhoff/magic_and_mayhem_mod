@@ -31,16 +31,27 @@ def selector(data, channel, mode):
     if mode == 0:
         require(channel is None, 'Unexpected local worker')
         return summary
-    wire = struct.unpack('<37I', channel)
-    require(wire[:4] == (0x31534f4d, 1, 148, 1) and wire[6] == mode,
+    version = {148: 1, 2208: 2}.get(len(channel))
+    require(version, 'Wrong selector channel size')
+    wire = struct.unpack_from('<37I', channel)
+    require(wire[:4] == (0x31534f4d, version, len(channel), 1) and wire[6] == mode,
             'Wrong selector version, readiness or mode')
     request, reply = wire[4:6]
     matched, applied, refused, failed, mismatched = wire[-5:]
-    require(0 < request <= 1000000 and request == sum(wire[-5:])
+    batched = 0
+    if version == 2:
+        batched, offers, batch_request = struct.unpack_from('<3I', channel, 148)
+        require(batch_request <= request and (not batched or batch_request)
+                and offers <= min(request, candidates) and batched <= calls * 256,
+                'Invalid selector batch counters')
+        summary.update(batched=batched, offers=offers)
+    require(0 < request <= 1000000 and request + batched == sum(wire[-5:])
             and request - failed <= reply <= request and failed + mismatched <= 1
             and (matched and not applied if mode == 1 else applied and not matched), 'Inconsistent selector counters')
     summary.update(requests=request, replies=reply, matched=matched, applied=applied,
                    refused=refused, failed=failed, mismatched=mismatched)
+    if version == 2:
+        return summary
     # Each admitted call starts at most once. Each generated candidate
     # can yield at most one offer after previous-task filtering. This
     # lower bound also holds if the worker stops partway through a sweep.
@@ -148,10 +159,14 @@ def analyze(bundle):
             workers.add(staged['worker_sha256'])
         configs.append((config, seed, meta['primary_ai_scoring'], meta['engine_cadence_sha256'],
                         meta['rts_controls_dll_sha256'], meta['rts_controls_config_sha256']))
-        channel = 'owner-selector-v1.bin'
-        present = f'{name}/{channel}' in names
-        require(present == bool(mode), 'Missing or unexpected selector channel')
-        counters[name] = selector(read('enemy-task-selection.bin'), read(channel) if mode else None, mode)
+        files = [file for file in ('owner-selector-v1.bin', 'owner-selector-v2.bin')
+                 if f'{name}/{file}' in names]
+        require(len(files) == int(bool(mode)), 'Missing or unexpected selector channel')
+        channel = read(files[0]) if mode else None
+        counters[name] = selector(read('enemy-task-selection.bin'), channel, mode)
+        if mode:
+            version = 2 if 'batched' in counters[name] else 1
+            require(files[0] == f'owner-selector-v{version}.bin', 'Mislabeled selector version')
         clocks[name] = worlds(read('engine-cadence.bin'))
     require(len(workers) == 1, 'Different selector binaries')
     require(configs[0] == configs[1] == configs[2], 'Inconsistent launch configurations')
