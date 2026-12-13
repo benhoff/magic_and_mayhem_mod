@@ -219959,6 +219959,93 @@
         "apps/qt-shell/resident_raster_comparison.cpp",
         "renderer/blit.hpp"
       ]
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "apps/qt-shell/README.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "evidence": [
+        "HOST.forest-command-read-ahead-20261212"
+      ],
+      "id": "HOST.forest-command-read-ahead",
+      "implementation": [
+        "apps/qt-shell/command_channel.cpp",
+        "apps/qt-shell/command_channel.hpp",
+        "apps/qt-shell/live_command_renderer.cpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "Original and native transport dependencies remain mapped under NR.command-ring-adapter and HOST.native-render-owner. Acknowledgement remains owned byte copy, independent of GPU work and presentation.",
+        "A single long comparison, a blocked import or a continuously full backlog can still reach the existing five-second command deadline. No general stall prevention or performance claim.",
+        "The original owns simulation and picking. The pilot retains the compatibility reference and falls back on pixel differences.",
+        "The harness timed out opening Mini during the paused Hermes sequence. It cancelled the run without normal quit. No advance to tick 105 was observed.",
+        "The read-ahead pilot still selects compatibility output on pixel disagreement. The diagnostic +32 shade and red palette controls select the actor using the original comparison. No live hit selection or native hover replacement claim.",
+        "The probe initially used a different particle output name. The separate World 32 check passed using the actual file, as did the independent command checks for all eleven Worlds."
+      ],
+      "scope": "In the opt-in 800\u00d7600 Forest pilot, copy up to one additional v2/v3 ring fragment per importing poll within its byte budget. Bound all undecoded read-ahead to 1 MiB, preserve decoder order and drain before END. Observe the recorded combat checkpoint on the private M1 display.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "live_observation",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "native_rendering",
+      "tests": [
+        "tests/native-render-worker-test.cpp",
+        "tests/live-scene-world-test.cpp"
+      ],
+      "title": "Read ahead in the command ring between opt-in Forest World comparisons",
+      "validation_dependencies": [
+        "apps/qt-shell/campaign_storage_test.cpp",
+        "apps/qt-shell/live_command_renderer.hpp",
+        "apps/qt-shell/live_command_session.cpp",
+        "apps/qt-shell/live_command_session.hpp",
+        "apps/qt-shell/native_frame_trace.hpp",
+        "apps/qt-shell/native_render_worker.cpp",
+        "apps/qt-shell/native_render_worker.hpp",
+        "apps/qt-shell/resident_live_scene.cpp",
+        "apps/qt-shell/resident_live_scene.hpp",
+        "apps/qt-shell/resident_raster_comparison.cpp",
+        "apps/qt-shell/resident_world_session.cpp",
+        "apps/qt-shell/resident_world_session.hpp",
+        "apps/scene-session/live_world_player.cpp",
+        "apps/scene-session/live_world_source.cpp",
+        "apps/scene-session/live_world_source.hpp",
+        "apps/scene-session/particle_cell_draw.cpp",
+        "apps/scene-session/profiles/forest-quick-battle.json",
+        "apps/scene-session/session.cpp",
+        "apps/scene-session/source_snapshot.hpp",
+        "compat/legacy/canvas_world.cpp",
+        "compat/legacy/world_continuous.cpp",
+        "compat/legacy/world_snapshot_queue.cpp",
+        "protocols/include/mnm/canvas_producers_v3.h",
+        "protocols/include/mnm/live_scene_world_v1.h",
+        "protocols/include/mnm/render_command_ring.h",
+        "protocols/include/mnm/render_commands_v3.h",
+        "reconstruction/rendering/kind8_class.h",
+        "reconstruction/rendering/particle_publication.hpp",
+        "reconstruction/rendering/sprite_queue.cpp",
+        "renderer/blit.cpp",
+        "renderer/blit.hpp",
+        "renderer/scenes/scene_renderer.cpp",
+        "runtime/render/command_queue.h",
+        "runtime/render/command_scheduler.h",
+        "runtime/scene/canvas_producers.c",
+        "runtime/scene/live_scene_world.h",
+        "runtime/scene/world_continuous.c",
+        "runtime/scene/world_reply_wake.h",
+        "runtime/terrain-handoff/live_scene_particles.h",
+        "runtime/terrain-handoff/live_scene_world.h",
+        "runtime/terrain-handoff/observer.c",
+        "tools/campaign-order-input.py",
+        "tools/menu-storage-input.py",
+        "tools/original-manifest.sh",
+        "tools/run-native-game.py"
+      ]
     }
   ],
   "builds": [
@@ -219970,14 +220057,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-409f7817d58c0381ada01a13d1a3c29232ed1ce119eeef88962726e1e451e295.json",
-    "sha256": "409f7817d58c0381ada01a13d1a3c29232ed1ce119eeef88962726e1e451e295"
+    "path": "research/runtime/coverage/evidence-dependencies-8e004b05debfd7e67493d15d801b626f3c188d305841c142179deac43637b975.json",
+    "sha256": "8e004b05debfd7e67493d15d801b626f3c188d305841c142179deac43637b975"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-8d1c9f259959c9bf25cf2f021ff7eea42f80dfba48d4f4030e23333468a265e1.json",
-    "sha256": "8d1c9f259959c9bf25cf2f021ff7eea42f80dfba48d4f4030e23333468a265e1"
+    "path": "research/runtime/coverage/source-index-dce2b2ad48993064dcac49a10d2b3bfba1e617b988adb188eb4e032327acaecf.json",
+    "sha256": "dce2b2ad48993064dcac49a10d2b3bfba1e617b988adb188eb4e032327acaecf"
   },
   "dispatch_tables": [
     {
@@ -524733,6 +524820,109 @@
       "scope": "Opt-in 800\u00d7600 view-zero Celtic Forest. Read the colour mode and current 1\u20132 pixel per axis RGB565 plane from the pre-traversal particle pool into version 19. Compose quarter-destination, half and quarter-source rectangles at their native sorted queue position. Bind the World surface extent at queue entry. Compare independently captured original commands, complete pixels and Qt presentation on direct reload of the recorded combat save.",
       "sha256": "d76d4d6ccecc8f62c9373fdc53c9a879ad86442387060ae1686c4bb9730e3a5e",
       "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": [
+            71,
+            72,
+            73,
+            74,
+            75,
+            76,
+            77,
+            78,
+            79,
+            80,
+            81,
+            82,
+            83,
+            84,
+            85,
+            86,
+            87,
+            88,
+            89,
+            90,
+            91,
+            92,
+            93,
+            94,
+            95,
+            96,
+            97,
+            98,
+            99,
+            100,
+            101,
+            101,
+            101
+          ],
+          "pointer": "/exact_qt_ticks"
+        },
+        {
+          "equals": 68675,
+          "pointer": "/failed_scheduling_trial/unacknowledged_at_deadline"
+        },
+        {
+          "equals": 33,
+          "pointer": "/live/native_imports"
+        },
+        {
+          "equals": false,
+          "pointer": "/live/normal_quit"
+        },
+        {
+          "equals": false,
+          "pointer": "/observations/continuity_through_105"
+        },
+        {
+          "equals": false,
+          "pointer": "/observations/interrupted_reason_4"
+        },
+        {
+          "equals": {
+            "28": 0,
+            "29": 0,
+            "30": 0,
+            "31": 0,
+            "32": 1314,
+            "33": 1639,
+            "34": 1639,
+            "35": 0,
+            "36": 0,
+            "37": 813,
+            "38": 813
+          },
+          "pointer": "/observations/replay_differences"
+        },
+        {
+          "equals": {
+            "32": 0,
+            "33": 0,
+            "34": 0,
+            "37": 0,
+            "38": 0
+          },
+          "pointer": "/observations/red_control_differences"
+        },
+        {
+          "equals": 2112,
+          "pointer": "/observations/ordered_rectangles"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "HOST.forest-command-read-ahead-20261212",
+      "kind": "live_observation",
+      "record": "research/runtime/forest-command-read-ahead-20261212.json",
+      "scope": "In the opt-in 800\u00d7600 Forest pilot, copy up to one additional v2/v3 ring fragment per importing poll within its byte budget. Bound all undecoded read-ahead to 1 MiB, preserve decoder order and drain before END. Observe the recorded combat checkpoint on the private M1 display.",
+      "sha256": "8b5ca2c02e78c4a15ff2c6ace981a005d461d84c752d9adda16fe3405bc96f4b",
+      "sources_pointer": "/sources"
     }
   ],
   "evidence_applicability": [
@@ -560277,6 +560467,21 @@
         "tests/live-scene-world-test.cpp",
         "tests/small-colour-batch-test.cpp",
         "tests/colour-rectangle-cache-test.cpp"
+      ]
+    },
+    {
+      "behaviors": [
+        "HOST.forest-command-read-ahead"
+      ],
+      "evidence": [
+        "HOST.forest-command-read-ahead-20261212"
+      ],
+      "id": "SCENE.forest-command-read-ahead-20261212",
+      "level": "live_observation",
+      "scope": "In the opt-in 800\u00d7600 Forest pilot, copy up to one additional v2/v3 ring fragment per importing poll within its byte budget. Bound all undecoded read-ahead to 1 MiB, preserve decoder order and drain before END. Observe the recorded combat checkpoint on the private M1 display.",
+      "tests": [
+        "tests/native-render-worker-test.cpp",
+        "tests/live-scene-world-test.cpp"
       ]
     }
   ],

@@ -39,7 +39,7 @@ void installCampaignStorageTest(QApplication& app,QMainWindow& window,LiveMenuSe
  const bool resident=qEnvironmentVariable("MNM_PUBLIC_RESIDENT_WORLD")=="1";
  const int difficulty=qEnvironmentVariableIntValue("MNM_CAMPAIGN_DIFFICULTY");
  const int loadingDwell=qEnvironmentVariableIntValue("MNM_CAMPAIGN_LOADING_MENU_SECONDS");
- const int worldDwell=qBound(6000,qEnvironmentVariableIntValue("MNM_CAMPAIGN_STORAGE_WORLD_DWELL_MS"),60000);
+ const int worldDwell=qBound(6000,qEnvironmentVariableIntValue("MNM_CAMPAIGN_STORAGE_WORLD_DWELL_MS"),120000);
  const bool recreateWorld=qEnvironmentVariableIntValue("MNM_CAMPAIGN_RECREATE_WORLD")==1;
  const int requestedTimeout=qEnvironmentVariableIntValue("MNM_CAMPAIGN_TIMEOUT_MS");
  const int deadlineMs=requestedTimeout>=25000&&requestedTimeout<=(checkpoint?895000:595000)?requestedTimeout:240000+loadingDwell*1000;

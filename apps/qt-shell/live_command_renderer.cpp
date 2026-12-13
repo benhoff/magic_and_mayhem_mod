@@ -5,6 +5,7 @@
 #include "../../protocols/include/mnm/render_stream_v5.h"
 #include <stdexcept>
 #include "cpu_reply_file.hpp"
+#include "../../protocols/include/mnm/live_scene_world_v1.h"
 #include <QtEndian>
 #include <cstring>
 #include "../../protocols/include/mnm/native_cpu_read_v1.h"
@@ -111,8 +112,13 @@ bool LiveCommandRenderer::poll(quint32 budget){
         }
         // Publish the newly imported native World through the last compatible
         // sealed UI after leaving all command GL batches. No duplicate draw.
-        if(consumer_->state()==mnm::render::CommandConsumerState::Active && consumer_->result().residentWorldImports!=importsBefore)
+        if(consumer_->state()==mnm::render::CommandConsumerState::Active && consumer_->result().residentWorldImports!=importsBefore){
+            // One decoded fragment can span multiple slow Forest comparisons.
+            // Acknowledge only owned bytes, leaving command execution in FIFO order.
+            if(remaining && qEnvironmentVariable(MNM_LSW_FOREST_PRESENT)=="1")
+                channel_.prefetch(remaining);
             consumer_->presentImportedSealed();
+        }
         // Diagnostic callbacks may paint explicitly. Normal execution never
         // waits for a display repaint in the command reader.
         if(!target_.error().isEmpty())throw std::runtime_error(target_.error().toStdString());

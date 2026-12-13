@@ -845,3 +845,13 @@ polls. Mode `0` selects the ordinary scheduler.
 The resident report records the active mode, bounded extra polls, and immediate
 import turns under `display_deadline_probe.world_command_catchup`. SceneSession
 frame traces also record the elapsed time from ready World to import.
+
+With opt-in Forest presentation, a single decoded fragment can contain
+several Worlds. Comparing them can consume the command watchdog's five
+seconds before the next ring read. After a resident import, the reader can
+use the remaining poll budget to copy one more streaming fragment (up to
+64 KiB). It holds at most 1 MiB of undecoded bytes. Only copying bytes
+advances the ring acknowledgement. Decoding, CPU reads and presentation
+continue in order, and buffered input must drain before END. A single long
+comparison can still time out. For slow observation runs the campaign
+storage test accepts up to 120 seconds of World dwell.

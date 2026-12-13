@@ -39,11 +39,26 @@ bool CommandChannel::open(const QString& path){
     if(!file_.open(QIODevice::ReadWrite)){error_=file_.errorString();return false;}return map();
 }
 QByteArray CommandChannel::poll(quint32 budget){
+    return read(budget,false);
+}
+void CommandChannel::prefetch(quint32 budget){
+    // One ordinary poll budget bounds all owned, still undecoded bytes.
+    const auto room=MNM_RENDER_COMMANDS_V1_POLL_BYTES-quint32(buffered_.size());
+    if(version_>=2 && room && budget)buffered_.append(read(qMin(room,budget),true));
+}
+QByteArray CommandChannel::read(quint32 budget,bool ahead){
     if(!error_.isEmpty())throw std::runtime_error(error_.toStdString());
     try{
         validate();require(budget && budget<=MNM_RENDER_COMMANDS_V1_POLL_BYTES,"Invalid command poll budget");
         if(version_>=2){
-            QByteArray result(qMin(budget,quint32(MNM_RENDER_COMMANDS_V2_POLL_BYTES)),0);
+            const auto limit=qMin(budget,quint32(MNM_RENDER_COMMANDS_V2_POLL_BYTES));
+            if(!ahead && !buffered_.isEmpty()){
+                requireProducerHealthy();
+                const auto result=buffered_.left(limit);
+                buffered_.remove(0,result.size());
+                return result;
+            }
+            QByteArray result(limit,0);
             const auto count=mnm_ring_read(&ring_,result.data(),quint32(result.size()));
             if(count<0 && mnm_ring_identity(reinterpret_cast<const uint32_t*>(mapping_),session_) && load(mapping_,8)==version_ && load(mapping_,24)==MNM_RENDER_COMMANDS_V2_STATE_FAILED){
                 reason_=load(mapping_,28);
