@@ -41741,3 +41741,15 @@ with no body row still changes occupancy and sighting. These are endpoint
 analysis and synthetic service controls. Original callback internals, transient
 writes, nested state and advancing gameplay without original drawing remain
 open. Historical evidence, engine paths and replacement statuses are unchanged.
+
+## Checked ARM64 selector in a live campaign, 2026-12-12
+
+`AI.host-owner-selector` reached live observation in
+`ai.host-owner-selector-campaign`. The [campaign profile](owner-selector-native.md#live-observation-on-2026-12-12)
+covers one save, three normally completed launches and 287 matched advancing
+updates. Shadow matched 17,847 steps and apply consumed 18,427 checked
+decisions without a refusal, failure or mismatch. At least 17,384 apply
+exchanges handled exhausted evaluators. The measurements separate time to
+pacer, time inside it and scheduler time. PE32 still verifies every decision
+and owns callbacks, RNG, installation and execution. The worker stays opt-in.
+Installer delivery, unchecked ranking and original equivalence remain open.

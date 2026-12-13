@@ -1,0 +1,172 @@
+#!/usr/bin/env python3
+"""Compare checked selector modes on common advancing campaign World ticks."""
+import argparse
+from collections import Counter
+from io import BytesIO
+import json
+from pathlib import Path
+import struct
+from zipfile import ZipFile
+
+from coverage_evidence import read_bytes
+from engine_cadence import decode_bytes, distribution, update_pacer_samples
+from evidence_local import local_evidence
+from primary_ai_launch import SOURCE
+
+ROOT = Path(__file__).resolve().parents[1]
+MODES = {'local': 0, 'shadow': 1, 'apply': 2}
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def selector(data, channel, mode):
+    magic, calls, forwarded, candidates, saves, sweeps = struct.unpack('<8s5I', data)
+    require(magic == b'MNMATS01' and calls and max(saves, sweeps) <= calls,
+            'Missing or malformed task selection observation')
+    summary = dict(calls=calls, forwarded=forwarded, candidates=candidates,
+                   saving_calls=saves, completed_sweeps=sweeps)
+    if mode == 0:
+        require(channel is None, 'Unexpected local worker')
+        return summary
+    wire = struct.unpack('<37I', channel)
+    require(wire[:4] == (0x31534f4d, 1, 148, 1) and wire[6] == mode,
+            'Wrong selector version, readiness or mode')
+    request, reply = wire[4:6]
+    matched, applied, refused, failed, mismatched = wire[-5:]
+    require(0 < request <= 1000000 and request == sum(wire[-5:])
+            and request - failed <= reply <= request and failed + mismatched <= 1
+            and (matched and not applied if mode == 1 else applied and not matched), 'Inconsistent selector counters')
+    summary.update(requests=request, replies=reply, matched=matched, applied=applied,
+                   refused=refused, failed=failed, mismatched=mismatched)
+    # Each admitted call starts at most once. Each generated candidate
+    # can yield at most one offer after previous-task filtering. This
+    # lower bound also holds if the worker stops partway through a sweep.
+    summary['minimum_exhausted_requests'] = max(0, request - calls - candidates)
+    summary['maximum_offer_requests'] = min(request, candidates)
+    return summary
+
+
+def worlds(raw):
+    frequency, rows = decode_bytes(raw)
+    samples = update_pacer_samples(frequency, rows)
+    result = {}
+    active = None
+    for row in rows:
+        event = row[1]
+        stamp = row[3] | row[4] << 32
+        if event == 2:
+            active = row
+            events = Counter()
+            scheduler = []
+            elapsed = 0
+            start = None
+        elif active is not None:
+            events[event] += 1
+            if event in (6, 16):
+                scheduler.append(row[15:19])
+            if event == 6:
+                require(start is None, 'Nested scheduler')
+                start = stamp
+            elif event == 16:
+                require(start is not None, 'Unpaired scheduler')
+                elapsed += stamp - start
+                start = None
+            elif event == 11:
+                tick = row[5]
+                key = active[6], tick
+                if key in samples:
+                    require(start is None and tick not in result, 'Ambiguous World timing')
+                    witness = (*active[7:11], *(events[i] for i in (5, 6, 7, 8)), *scheduler)
+                    result[tick] = witness, (*samples[key], elapsed * 1000 / frequency)
+                active = None
+    return result
+
+
+def compare(arms):
+    common = set.intersection(*(set(rows) for rows in arms.values()))
+    ticks = sorted(t for t in common if len({rows[t][0] for rows in arms.values()}) == 1)
+    require(ticks, 'No matching advancing World ticks')
+    result = dict(first=ticks[0], last=ticks[-1], matched=len(ticks), common=len(common),
+                  available={name: len(rows) for name, rows in arms.items()})
+    for i, metric in enumerate(('time_to_pacer_ms', 'inside_pacer_ms', 'scheduler_ms')):
+        values = {name: [rows[t][1][i] for t in ticks] for name, rows in arms.items()}
+        result[metric] = {name: distribution(sample) for name, sample in values.items()}
+        result[metric]['paired_delta_from_local'] = {
+            name: distribution([a - b for a, b in zip(sample, values['local'])])
+            for name, sample in values.items() if name != 'local'}
+    return result
+
+
+def analyze(bundle):
+    configs = []
+    workers = set()
+    clocks = {}
+    counters = {}
+    names = bundle.namelist()
+    require(len(names) == len(set(names)), 'Ambiguous campaign inputs')
+    for name, mode in MODES.items():
+        def read(file):
+            info = bundle.getinfo(f'{name}/{file}')
+            require(info.file_size <= 64 + 262144 * 96, 'Oversized campaign input')
+            return bundle.read(info)
+
+        flow = json.loads(read('flow.json'))
+        realm = json.loads(read('realm.json'))
+        require(realm['success'] and not realm['simulation_writes'] and realm['main']['depth'] == 2,
+                'Missing confirmed return from Realm')
+        owner = json.loads(read('owner/launch-result.json'))
+        require(owner['success'] and owner['shell_exit'] == 0 and owner['native_only_requested'],
+                'Unsuccessful native launch')
+        loaded = [c for c in flow['checkpoints'] if c['phase'] == 'after-load']
+        require(len(loaded) == 1 and loaded[0]['native_active'] and not loaded[0]['fallback']
+                and not loaded[0]['error'] and int(loaded[0]['source_generation']) > int(loaded[0]['source_base'])
+                and 'Apple M1' in loaded[0]['renderer'], 'No new native World after Load')
+        require(flow['success'] and flow['normal_quit'] and flow['resident_world_requested']
+                and not flow['native_command_fallback'] and not flow['native_recoveries']
+                and flow['native_command_frames'] > 0 and 'Apple M1' in flow['renderer'], 'Unconfirmed private campaign route')
+        config = dict(line.split('=', 1) for line in read('config').decode().splitlines())
+        require(config.pop('MNM_OWNER_SELECTOR_NATIVE') == ('0', 'shadow', '1')[mode]
+                and config['MNM_ENEMY_TASK_SELECTION'] == config['MNM_ENEMY_TASK_SELECTION_OBSERVE'] == '1'
+                and flow['saved_sha256'] == config['MNM_CAMPAIGN_CHECKPOINT_SEED_SHA256'],
+                'Wrong mode or save')
+        meta = json.loads(read('manifest.json'))
+        seed = meta['save_store']['baseline']
+        store = config.pop('MNM_MENU_SAVE_STORE')
+        require(meta['source_sha256'] == SOURCE and meta['resident_world'] and meta['native_render']
+                and meta['engine_cadence'] and meta['rts_controls_mode'] == '1'
+                and seed[flow['saved_name'] + '.sav'] == flow['saved_sha256']
+                and meta['save_store']['store'] == store,
+                'Unexpected build, selector route or staged seed')
+        staged = meta.get('owner_selector')
+        require((not mode and staged is None) or
+                (mode and staged and staged['mode'] == mode and staged['worker_sha256']),
+                'Worker was not staged as requested')
+        if mode:
+            workers.add(staged['worker_sha256'])
+        configs.append((config, seed, meta['primary_ai_scoring'], meta['engine_cadence_sha256'],
+                        meta['rts_controls_dll_sha256'], meta['rts_controls_config_sha256']))
+        channel = 'owner-selector-v1.bin'
+        present = f'{name}/{channel}' in names
+        require(present == bool(mode), 'Missing or unexpected selector channel')
+        counters[name] = selector(read('enemy-task-selection.bin'), read(channel) if mode else None, mode)
+        clocks[name] = worlds(read('engine-cadence.bin'))
+    require(len(workers) == 1, 'Different selector binaries')
+    require(configs[0] == configs[1] == configs[2], 'Inconsistent launch configurations')
+    return dict(counters=counters, timing=compare(clocks))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('inputs', type=Path)
+    args = parser.parse_args()
+    with local_evidence(ROOT, verify_archives=False):
+        raw = read_bytes(args.inputs, root=ROOT)
+    with ZipFile(BytesIO(raw)) as bundle:
+        print(json.dumps(analyze(bundle), indent=2))
+
+
+if __name__ == '__main__':
+    main()

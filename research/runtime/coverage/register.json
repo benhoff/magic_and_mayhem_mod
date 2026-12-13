@@ -219591,7 +219591,8 @@
         "research/runtime/coverage-ledger.md"
       ],
       "evidence": [
-        "AI.host-owner-selector-20261212"
+        "AI.host-owner-selector-20261212",
+        "AI.host-owner-selector-campaign-20261212"
       ],
       "id": "AI.host-owner-selector",
       "implementation": [
@@ -219611,13 +219612,13 @@
       "kind": "native_policy",
       "original": [],
       "remaining_gaps": [
-        "PE32 retains a decision check and all engine-side effects. Live campaign admission, timing, delivery to the installer and automated activation remain unverified. Nonfinite operands, timed budgets and unsupported callers are outside the native domain."
+        "PE32 keeps all engine effects and checks each exchanged decision. No proof of installer delivery, unverified ranking, full mission coverage or default activation. Nonfinite operands, timed budgets and unsupported callers remain outside the native domain."
       ],
       "scope": "Opt-in checked ARM64 steps for the No-CD AI.owner-task-selection count selector at 0x4284e0 through AI.live-grouped-enemy-task-selection sites 0x423aba, 0x424390 and 0x4246a7. Begin, prepare, yield, resume, finish and rank finite offers after previous-task filtering. Exact-one gate, binary64 bias comparison, binary32 storage, weighted and maximum ranking with a supplied draw. Keep callbacks, strategic RNG mutation, previous-task power, installation and execution in PE32. Shadow compares only. Apply consumes matching decisions. Refused steps retain PE32 results, timeout or disagreement disables the channel.",
       "status": {
         "comparison": "none",
         "implementation": "scoped",
-        "integration": "headless",
+        "integration": "live_observation",
         "replacement": "none",
         "understanding": "scoped"
       },
@@ -219654,14 +219655,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-04273fa5db2eeb19f76041055a89297d3bed369555e07f823bfc4e373dd94f31.json",
-    "sha256": "04273fa5db2eeb19f76041055a89297d3bed369555e07f823bfc4e373dd94f31"
+    "path": "research/runtime/coverage/evidence-dependencies-4d9b48a1082e7ab7351783a020f96f52319780459d5c47339d1cdf86480ce828.json",
+    "sha256": "4d9b48a1082e7ab7351783a020f96f52319780459d5c47339d1cdf86480ce828"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-bdd571c9c716c34f81755c82d60a1bec46c0f05c00586400d842c3581e5d0946.json",
-    "sha256": "bdd571c9c716c34f81755c82d60a1bec46c0f05c00586400d842c3581e5d0946"
+    "path": "research/runtime/coverage/source-index-7fac903186ca0e8ac257c0953dca61825bd6e30a8e36def1a3fed04fa55cb10a.json",
+    "sha256": "7fac903186ca0e8ac257c0953dca61825bd6e30a8e36def1a3fed04fa55cb10a"
   },
   "dispatch_tables": [
     {
@@ -523658,6 +523659,57 @@
           "equals": 0
         }
       ]
+    },
+    {
+      "id": "AI.host-owner-selector-campaign-20261212",
+      "kind": "live_observation",
+      "scope": "Load one retained campaign save on the Apple M1 resident No-CD route with full RTS controls. Compare selector-off (local PE32 adapter), shadow and checked apply with a common scorer. Observe aggregate selector counters, advancing World time to pacer, scheduler and pacer duration. No installer, command or original equivalence claim.",
+      "record": "research/runtime/owner-selector-campaign-20261212.json",
+      "sha256": "7d493f2d25811eeb979d9e4e166fa0f588b00bea5930bad4d33d46864999bb17",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/timing/matched",
+          "equals": 287
+        },
+        {
+          "pointer": "/counters/shadow/matched",
+          "equals": 17847
+        },
+        {
+          "pointer": "/counters/shadow/failed",
+          "equals": 0
+        },
+        {
+          "pointer": "/counters/shadow/mismatched",
+          "equals": 0
+        },
+        {
+          "pointer": "/counters/shadow/refused",
+          "equals": 0
+        },
+        {
+          "pointer": "/counters/apply/applied",
+          "equals": 18427
+        },
+        {
+          "pointer": "/counters/apply/failed",
+          "equals": 0
+        },
+        {
+          "pointer": "/counters/apply/mismatched",
+          "equals": 0
+        },
+        {
+          "pointer": "/counters/apply/refused",
+          "equals": 0
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -559110,6 +559162,22 @@
       ],
       "evidence": [
         "AI.host-owner-selector-20261212"
+      ]
+    },
+    {
+      "id": "ai.host-owner-selector-campaign",
+      "scope": "Load one retained campaign save on the Apple M1 resident No-CD route with full RTS controls. Compare selector-off (local PE32 adapter), shadow and checked apply with a common scorer. Observe aggregate selector counters, advancing World time to pacer, scheduler and pacer duration. No installer, command or original equivalence claim.",
+      "level": "live_observation",
+      "behaviors": [
+        "AI.host-owner-selector"
+      ],
+      "tests": [
+        "tools/profile-owner-selector.py",
+        "tests/test-owner-selector-profile.py",
+        "apps/qt-shell/campaign_storage_test.cpp"
+      ],
+      "evidence": [
+        "AI.host-owner-selector-campaign-20261212"
       ]
     }
   ],

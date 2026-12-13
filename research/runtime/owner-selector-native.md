@@ -71,5 +71,77 @@ catalog had an unavailable historical payload. Targeted inspection of both
 original fixtures found source drift, so these comparisons reran from the
 verified executable. No prior result was relabeled.
 
-Live campaign behavior, the production deadline, time to pacer, the
-installer handoff and removal of the PE32 reference remain open.
+## Campaign measurement
+
+The baseline enables the local count adapter and leaves its ARM64 worker
+off. Shadow and apply use the same adapter, native primary scorer, campaign
+save and companion files. Each starts with a new save store on the same
+private accelerated Apple M1 display. The campaign loads the save from
+Main, runs the World, then exits through the battle and Realm menus.
+The timing window includes all comparable advancing updates during the run.
+
+The profiler matches World ticks across all three runs. It requires equal
+update state words 7–10, animation, scheduler, maintenance and queue event
+counts, and the scheduler state words 15–18 at entry and return. The clock
+starts at accepted World update entry and ends at the next pacer entry
+on the engine thread. Time spent inside that pacer is separate. Scheduler
+time is the sum of its calls in that update. Each paired difference is
+computed before taking the median or p95.
+
+The channel counts whole-session steps across slice starts, exhausted
+evaluators and ranked offers. The adapter counts admitted selector calls,
+forwards, candidates, calls saving at least once and completed sweeps.
+These counters cannot attribute a given rank or saved choice to an installer
+call. An equal tick and scheduler state also cannot prove identical candidate
+streams. The profile measures the cost of checked selection in this session.
+It cannot isolate transport from scheduling noise or qualify removal of the
+PE32 reference by itself.
+
+### Live observation on 2026-12-12
+
+The [campaign profile](owner-selector-campaign-20261212.json) uses build
+`nocd-40209ca7` at revision `256b5858e`. The three launches ran in order
+of shadow, apply and local, with a requested 12 second World dwell. All
+returned from the Realm and quit normally on the same virtual display.
+The primary scorer ran in apply mode throughout. Earlier attempts hit a
+free-space guard during Wine setup, missing OCR command, interrupted Realm
+presentation and a startup timeout during host memory pressure. The
+[retained inputs](owner-selector-campaign-20261212-inputs.bin) include the
+excluded launch records, seed, driver, configuration, session manifests,
+channel snapshots and raw cadence traces. Only the completed trio is timed.
+
+| Mode | Admitted calls | Forwarded | Candidates | Worker steps | Advancing updates |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Local | 592 | 300 | 418 | 0 | 287 |
+| Shadow | 594 | 301 | 419 | 17,847 matched | 288 |
+| Apply | 614 | 311 | 429 | 18,427 applied | 298 |
+
+Both workers reported zero refusals, failures and disagreements at the
+production 8 ms deadline. Forwarded calls went to the original selector
+before worker admission. The following durations are in milliseconds,
+shown as median / p95 over the **287 matched ticks** from 17,215 to 17,501.
+The whole-session counts above include different end ticks.
+
+| Mode | Update to pacer | Inside pacer | Scheduler |
+| --- | ---: | ---: | ---: |
+| Local | 27.117 / 71.602 | 22.727 / 31.807 | 0.0229 / 0.7607 |
+| Shadow | 33.934 / 71.819 | 15.834 / 28.843 | 0.0189 / 1.5420 |
+| Apply | 25.579 / 52.886 | 24.199 / 31.364 | 0.0189 / 0.7421 |
+
+Paired update-to-pacer differences against local were +5.440 / +40.657 ms
+for shadow and −1.343 / +19.441 ms for apply. With one run per mode and
+variable machine load, these measurements establish no reliable speedup.
+
+Each admitted call starts at most one slice and each candidate can trigger
+at most one ranking. At least 18,427 − 614 − 429 = **17,384** apply requests
+therefore handled evaluator exhaustion (94.3%). Rankings accounted for at
+most 2.33%. The next performance experiment should reduce synchronous
+exchanges at those evaluator boundaries and retain comparison for offers.
+The current counters give no branch-specific proof to retire local ranking.
+
+Replay the measurements with the retained SQLite payload available.
+
+```sh
+python3 -B tools/profile-owner-selector.py research/runtime/owner-selector-campaign-20261212-inputs.bin
+python3 -B tests/test-owner-selector-profile.py
+```
