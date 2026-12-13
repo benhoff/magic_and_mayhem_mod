@@ -41702,3 +41702,14 @@ one Move at tick 2 and arrives once at tick 74. Checkpoint bytes agree
 with the prepared control and fresh Load matches 42 displayed frames.
 This preserves the bounded event-8 preview for the reproduced layout.
 [Scope and comparison](campaign-kind5-greenhenge-generated-layout.md)
+
+## Scene mutation controls, 2026-12-12
+
+[SM01](scene-mutation-boundary.md) attributes 129 unique changed bytes
+across 35 retained repeats for `NR.scene-production-repetition`. A native
+control exercises the order of stale callbacks, occupancy and local sighting,
+history, particle jitter, temporary markers and retirement. An authored visit
+with no body row still changes occupancy and sighting. These are endpoint
+analysis and synthetic service controls. Original callback internals, transient
+writes, nested state and advancing gameplay without original drawing remain
+open. Historical evidence, engine paths and replacement statuses are unchanged.

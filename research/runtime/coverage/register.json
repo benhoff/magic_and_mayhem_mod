@@ -48911,7 +48911,8 @@
       "remaining_gaps": [
         "Quiet prepared-phase TITAN16extra Worlds match all ordered scene rows and13protected regions;40normal history forwards/40extra skips, no extra forwards/refusal/foreign/critical changes.4620balanced World casting/combat/portrait/Mini/normal Quit journey passes19.29201FPS. Extra production/delivery averages28.67015ms;13/16exceed16.67ms, so the historical60FPS experiment misses its diagnostic budget. Full nested/map/visibility/timer/driver/pixel/UI-cursor-clock and arbitrary pause/network/alternate inputs, sustained independently scheduled production, default safety and original helper completeness are unproved. Earlier Fireball/page-fault/18.55584FPS/scene-equality negatives remain historical, with crash/missing-row causality unproved. Fixed-FPS completion condition closed by the existing2026-10-25 diagnostic policy (FPS07.scope-reconciled01); this does not assert that the historical benchmark passed or waive functional response, forward progress or resource bounds.",
         "Wireversion5 controlled44cases/20decoder refusals pass. TITAN16paired consumer intervals average28.67579ms of30.55809ms total, leaving1.88230ms build/surround; protected state and ordered rows match. Full instrumented campaign fails18.68812FPS despite input/flow/normal retirement; formal gameplay checks remain unasserted. Five fresh LOW20 same-process PE32 controls pass success-then-admission-refusal with zero refused-row extra/consumer durations and calls; this closes the diagnostic timing follow-up without renewing original performance acceptance. Sustained scheduling and lower native delivery cost pending.",
-        "NT12 supplies fresh bounded authored implementation controls on software/TITAN and owned PE32/X11, not renewed original-game or captured-workload performance validation. Historical original failures and source hashes remain immutable; shared-source changes can stale prior comparison/integration proofs. Complete original state/backing/writer/route ownership, arbitrary workload/pause/network controls, acceptance, scanout and live replacement remain separate pending work."
+        "NT12 supplies fresh bounded authored implementation controls on software/TITAN and owned PE32/X11, not renewed original-game or captured-workload performance validation. Historical original failures and source hashes remain immutable; shared-source changes can stale prior comparison/integration proofs. Complete original state/backing/writer/route ownership, arbitrary workload/pause/network controls, acceptance, scanout and live replacement remain separate pending work.",
+        "Scene repeat endpoint attribution excludes transient writes and nested cell state. Local sighting, stale effect callbacks and particle RNG consumption still require phase observations before any draw bypass."
       ],
       "scope": "Opt-in pinned No-CD original004fd280 outer producer and narrower004fd315..004fd5c1 draw slice, invoked only on a validated original producer return and owning engine thread. Keep simulation tick, pacing and original once-only outer return ABI. Bound attempts and compare the complete renderer scene-queue header plus full owned creature/effect/third-family pools, global ANI controllers, complete gameplay-object/map-context headers, counters/mode/pacing/full252-word RNG/scheduler bytes before/after each extra production; capture whole writable module and renderer changes as unclassified state evidence. Independently copy/compare ordered nonempty original36-byte scene records before primary/extra consumer entry; scene equality is separate from protected-state equality. Refuse malformed/unreadable/changed pool shapes and critical byte differences; stop further repetition after first difference, never restore game state or conceal a failure. Existing actual native resident rendering consumes generated Worlds without pixel roundtrip. Slice deliberately excludes outer camera/countdown/creature pre/post work; reset original renderer callback count and preserve original scene-call PCs. Not all nested pointers, map/visibility state, concurrent timer writes, arbitrary inputs/driver/pixel equivalence, independent60FPS scheduling or safe default activation. Native diagnostic mode3 additionally suppresses only guarded004fa4ef->0051fa60 position-history shifting on validated extra drawing and the owning thread; all normal calls still forward once with their original return PC. Record normal/extra history forwards/skips, require matching positive primary/skipped counts and zero extra forwards, protected-state equality and exact ordered scene-row equality for at least8cases. This is an explicit native once-per-primary history policy, not recovered original behavior at a changed simulation rate. Diagnostic wireversion3 protects the queue header and retains strictversion1/2 read compatibility. The slice executes original004fd5ad..004fd5c1 queue cleanup before exit; validate empty/count0 and writepointer==base after primary admission and exact queue-header equality after extra. Flush diagnostics once at first repeat failure or16case bound (otherwise at detach), then stop probing; checkpoint I/O timing is instrumented and captured totals cover only the probe window. Scene mismatch also stops repeats. No restoring saved game state. Mode4 prepared-scene repeats at original004fd5c1 after primary consumption/queue cleanup, matched to the exact original four-register stack frame, before original cache/creature/camera post-work. Retain original temporary preparation state during the extra (not recomputing or restoring cleared bytes), skip extra history shifting, preserve marker registers/flags/FP/error and let original post-work/normal return execute once. Wireversion4 adds this mode and readsversions1..3. After-return mode3 scene-row refusal at repeat10 and18.55584FPS performance failure remain negative; prepared-phase row equality/19FPS are hypotheses requiring fresh execution. Diagnostic wireversion5 adds paired QPC intervals around original consumer004fd4ab/004fd554 through guarded post-call MOV instructions004fd4b0/004fd559, preserving original consumer return PCs and caller state. Extra total minus paired consumer wall time classifies scene building/surrounding work separately from original consumption plus native delivery; neither is exclusive CPU/GPU time. At most16 original-clock diagnostic repeats; no sustained schedule change.",
       "status": {
@@ -48934,7 +48935,9 @@
         "tools/rendering_twelfth_controls.py",
         "tests/test-rendering-twelfth-ten.py",
         "tests/rendering-twelfth-ten/CMakeLists.txt",
-        "tests/rendering-twelfth-linear.cpp"
+        "tests/rendering-twelfth-linear.cpp",
+        "tools/scene_mutations.py",
+        "tests/test-scene-mutations.py"
       ],
       "title": "Bounded repeated original scene production with exact state auditing",
       "validation_dependencies": [
@@ -49003,7 +49006,8 @@
       "tests": [
         "tests/creature-drawing-composition.cpp",
         "tests/creature-drawing-call.S",
-        "tools/test-creature-drawing.py"
+        "tools/test-creature-drawing.py",
+        "tests/scene-mutation-order.cpp"
       ],
       "title": "Original creature projected position-history copy and update",
       "validation_dependencies": [
@@ -49067,7 +49071,8 @@
       "tests": [
         "tests/creature-drawing-composition.cpp",
         "tests/creature-drawing-call.S",
-        "tools/test-creature-drawing.py"
+        "tools/test-creature-drawing.py",
+        "tests/scene-mutation-order.cpp"
       ],
       "title": "Original scene queue consumption postconditions",
       "validation_dependencies": [
@@ -49136,7 +49141,8 @@
       "tests": [
         "tests/creature-drawing-composition.cpp",
         "tests/creature-drawing-call.S",
-        "tools/test-creature-drawing.py"
+        "tools/test-creature-drawing.py",
+        "tests/scene-mutation-order.cpp"
       ],
       "title": "Original temporary creature preparation around scene generation",
       "validation_dependencies": [
@@ -142023,7 +142029,8 @@
         "tests/world-cell-composition.cpp",
         "tests/world-cell-services.S",
         "tests/world-cell-services.inc",
-        "tools/test-world-cell-producer.py"
+        "tools/test-world-cell-producer.py",
+        "tests/scene-mutation-order.cpp"
       ],
       "title": "World effect chain draw production",
       "validation_dependencies": [
@@ -142144,7 +142151,8 @@
         "tests/world-cell-composition.cpp",
         "tests/world-cell-services.S",
         "tests/world-cell-services.inc",
-        "tools/test-world-cell-producer.py"
+        "tools/test-world-cell-producer.py",
+        "tests/scene-mutation-order.cpp"
       ],
       "title": "Complete creature world draw production",
       "validation_dependencies": [
@@ -142202,7 +142210,8 @@
         "tests/world-cell-composition.cpp",
         "tests/world-cell-services.S",
         "tests/world-cell-services.inc",
-        "tools/test-world-cell-producer.py"
+        "tools/test-world-cell-producer.py",
+        "tests/scene-mutation-order.cpp"
       ],
       "title": "Packed World row publication from native producers",
       "validation_dependencies": [
@@ -219530,8 +219539,8 @@
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-54faeaee145cc9d129fd46e3cab92646611b0baaa7f50771cbc1ad35480ee933.json",
-    "sha256": "54faeaee145cc9d129fd46e3cab92646611b0baaa7f50771cbc1ad35480ee933"
+    "path": "research/runtime/coverage/source-index-0a6bab84e012a25112eedb4123017e8d5512bebe33e4603bc1e1eee0833c027c.json",
+    "sha256": "0a6bab84e012a25112eedb4123017e8d5512bebe33e4603bc1e1eee0833c027c"
   },
   "dispatch_tables": [
     {
