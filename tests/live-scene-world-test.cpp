@@ -104,6 +104,23 @@ static void testCreatureCellDraws() {
     const auto clippedBodies=scene::planCreatureCellDraws(state,map,catalog,visits,camera);
     require(clippedBodies[0].rasterClipOffset==17 && clippedBodies[1].rasterClipOffset==17,
         "Ordinary body and projected shadow did not share the recovered lower clip marker");
+    auto& style=*state.entities.front().creatureDraw;
+    style.secondaryKinds={-1,17};
+    const auto gap=scene::planCreatureCellDraws(state,map,catalog,visits,camera);
+    require(gap.size()==5 && gap[1].kind==17 && gap[1].depth==399 &&
+        gap[1].rasterClipOffset==17 && gap[2].kind==1,
+        "Missing first secondary printer must preserve the second priority");
+    style.secondaryKinds={20,17};
+    style.pointerHit=true;
+    const auto waves=scene::planCreatureCellDraws(state,map,catalog,visits,camera);
+    require(waves.size()==6 && waves[1].kind==20 && waves[1].depth==398 &&
+        waves[2].kind==17 && waves[2].depth==399 && waves[1].x==63 && waves[2].y==103 &&
+        waves[0].shade==12 && waves[1].shade==-20 && waves[2].shade==-20,
+        "Secondary printer ordering, body anchor or picker isolation");
+    style.secondaryKinds={23,-1};
+    rejected([&]{scene::planCreatureCellDraws(state,map,catalog,visits,camera);});
+    style.secondaryKinds={-1,-1};
+    style.pointerHit=false;
     state.shadowClipLayer.reset();
     auto& secondary=*state.entities[2].creatureDraw;
     state.creatureCells->ownerIcons=scene::SceneOwnerIconRules{1,38,-31,false};
@@ -946,6 +963,54 @@ int main(int argc,char** argv) try {
             rejected([&]{decodeItems();});
             items=std::move(saved);
         }
+        require(artifactWorld.entities.front().creatureDraw->secondaryKinds==std::array<int,2>{-1,-1},
+                "Version 21 must not infer secondary printers");
+        const auto legacyItems=items;
+        word(items,8,MNM_LSW_CREATURE_WAVE_VERSION);
+        rejected([&]{decodeItems();});
+        items.insert(items.begin()+iconWitness,MNM_LSW_CC_SECONDARY_BYTES,0xff);
+        word(items,MNM_LSW_BYTES_AT,items.size());
+        word(items,MNM_LSW_TICK,8);
+        word(items,iconWitness,20);
+        word(items,iconWitness+4,17);
+        auto waveWorld=decodeItems();
+        require(waveWorld.entities.front().creatureDraw->secondaryKinds==std::array<int,2>{20,17} &&
+                waveWorld.artifacts.size()==2 && waveWorld.artifacts[1].pose.pointerHit,
+                "Version 22 lost creature selectors or shifted later sections");
+        waveWorld.world=++ordered.world;
+        particlePlayer.compare(waveWorld,reference,[&](const auto& plan,const auto&,const auto&) {
+            int count=0;
+            for (const auto& row:plan.queue) {
+                const auto& c=row.draw.composite;
+                if (c.mode!=render::CompositeMode::displace) continue;
+                const bool first=row.kind==20;
+                require((first || row.kind==17) && row.key==(first?679:680) &&
+                        row.draw.wholeOpaqueRunClipping && c.retainOutsideDisplacement &&
+                        c.rowPeriod==(first?12u:6u) && c.rowOffsets==(first?
+                            std::array<int,16>{6,4,2,1,6,8,10,11,12,11,10,8,6,4,2,1}:
+                            std::array<int,16>{5,5,6,5,3,4,5,5,6,5,3,4,5,5,6,5}),
+                        "Forest tick-eight creature wave parameters");
+                ++count;
+            }
+            require(count==2,"Both independent creature waves must reach the queue");
+        });
+        // Frame origin X is one. At anchor zero the first column is clipped.
+        auto& edge=*waveWorld.entities.front().creatureDraw;
+        edge.residual.x-=64;
+        edge.residual.y+=64;
+        edge.secondaryKinds={-1,17};
+        waveWorld.tick=9;
+        waveWorld.world=++ordered.world;
+        particlePlayer.compare(waveWorld,reference,[&](const auto& plan,const auto&,const auto&) {
+            const auto wave=std::find_if(plan.queue.begin(),plan.queue.end(),[](const auto& row) {
+                return row.draw.composite.mode==render::CompositeMode::displace;
+            });
+            require(wave!=plan.queue.end() && wave->draw.anchorX==0 && wave->key==680 &&
+                    wave->draw.composite.rowPeriod==16 && wave->draw.wholeOpaqueRunClipping &&
+                    wave->draw.composite.rowOffsets==std::array<int,16>{1,2,3,4,5,6,7,8,7,6,5,4,3,2,1,0},
+                    "Clipped creature wave lost the triangular phase or second slot");
+        });
+        items=legacyItems;
         items.pop_back();
         word(items,MNM_LSW_BYTES_AT,items.size());
         rejected([&]{decodeItems();});

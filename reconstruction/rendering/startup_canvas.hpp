@@ -15,12 +15,15 @@ inline StartupBinding paddedStartupBinding(bool video, int xPadding, int yPaddin
 using StartupWaveTable=std::array<std::int32_t,256>;
 // 58072d..58076a: original approximate double pi/8, fsin, multiplication,
 // truncation toward zero and amplitude bias. Independent of captured offsets.
-inline StartupWaveTable startupWaveTable() {
+template<class Real> inline StartupWaveTable startupWaveTableForPrecision() {
   StartupWaveTable table{};
   for(int amplitude=0;amplitude<16;++amplitude)
     for(int row=0;row<16;++row)
-      table[amplitude*16+row]=amplitude+int(amplitude*std::sin(row*static_cast<long double>(0x1.921fb52713c02p-2)));
+      table[amplitude*16+row]=amplitude+int(amplitude*std::sin(row*static_cast<Real>(0x1.921fb52713c02p-2)));
   return table;
+}
+inline StartupWaveTable startupWaveTable() {
+  return startupWaveTableForPrecision<long double>();
 }
 inline std::array<int,16> startupWaveOffsets(const StartupWaveTable& table,
                                           unsigned amplitude,unsigned phase) {

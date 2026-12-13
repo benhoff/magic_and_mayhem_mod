@@ -42517,3 +42517,35 @@ produced byte-identical mid and end saves and frames with the combined session
 code. The [test inputs and results](forest-opening-merge-20261213-inputs.bin)
 cover those paths only. Original game execution and live replacement remain
 outside this check.
+
+### Forest creature distortion from snapshot state — 2026-12-13
+
+[Scoped native check](forest-distortion-20261213.json) ·
+[Replay inputs, original commands and failed menu run](forest-distortion-20261213-inputs.bin) ·
+[Version 22](../formats/live-scene-world-v1.md#secondary-creature-printers-version-22)
+
+On No-CD 40209ca7, the cell producer at `0x4f8960` reads two secondary
+printer kinds from the creature's active mode. Forest publishes both in
+each creature row. SceneSession gives them priorities +7 and +8 and derives
+the displacement from the tick. No original queue, raster table or screen
+pixels enter the native draw planner. The bounded binary64 calculation
+preserves the observed peaks on Apple M1. The extended-precision startup
+helper remains the default for its existing callers.
+
+On the retained World 8 at tick 8, supplementing the missing selectors
+reduced the difference from 1,560 to 4 of 480,000 pixels. A separate fresh
+World 8 packet needed no supplementation. The stopped two-slot ring retained
+its matching original commands. Both replays matched the two visible wave
+anchors, upper clip bounds, periods and all 32 offsets at returns
+`0x500764` and `0x500722` from `0x5806f0`. Both left four differences
+within x 0–3, y 597–599. The later checkpoint and four supplemented combat
+controls still matched. Synthetic checks cover both selector slots, absent
+and unsupported printers, clipping, pointer shading and legacy decoding.
+
+The resident run recorded 10 differing pixels on World 1 and four each
+on Worlds 2–7. All seven used compatibility frames. The menu adapter
+timed out. World 8 is a replay result only. No Save or Load success,
+general floating-point equivalence, full-frame parity or live replacement
+is claimed. A general applicability scan hit an unavailable historical
+archive. Direct checks verified the prior 27 opening source identities
+before editing. The new record carries its own source hashes.

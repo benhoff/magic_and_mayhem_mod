@@ -849,7 +849,7 @@ MNM_LIVE_SCENE_MANIFEST="$PWD/apps/scene-session/profiles/forest-quick-battle.js
 MNM_LIVE_SCENE_FOREST_PRESENT=1 ./run-native.sh --world-delivery independent
 ```
 
-The pilot publishes version 21, including the mixed-cell plan inputs,
+The pilot publishes version 22, including the mixed-cell plan inputs,
 shadow clipping, small RGB565 copy, blended and additive particles, and each
 creature body's normal or blue-tinted palette selection. At World queue
 entry the game also supplies the picked creature slot, if any. SceneSession
@@ -857,13 +857,20 @@ adds 32 to the quantized body shade (capped at 127) and uses the red palette
 for a different owner. Shadows and owner icons keep their own shading.
 The original game still performs picking. Versions through 19 carry no hit.
 
-Version 21 also carries displayed artifacts in cell link order and the
+Since version 21 the snapshot carries displayed artifacts in cell link order and the
 artifact under the pointer. SceneSession resolves each pose against a
 registered sprite bank. For each eligible cell it submits the artifacts
 after effects and before creatures. Even an offscreen sprite can change
 the relative order of particles at equal depth. See the
 [wire layout](../../research/formats/live-scene-world-v1.md#linked-artifacts-version-21)
 for admission and shading limits.
+
+[Version 22](../../research/formats/live-scene-world-v1.md#secondary-creature-printers-version-22)
+also carries each creature's two secondary printer selectors. SceneSession
+uses them to queue distortion passes with the body's frame and anchor. It
+computes the row offsets from the snapshot tick. Earlier packets leave both
+printers absent. An unsupported secondary printer on a submitted creature
+refuses the candidate for that World.
 
 The native player checks the complete composed RGB565
 frame against the same World’s compatibility frame before selecting it for

@@ -1,5 +1,6 @@
 #include "session.hpp"
 #include "creature_cell_draw.hpp"
+#include "../../reconstruction/rendering/startup_canvas.hpp"
 #include "particle_cell_draw.hpp"
 #include "../../reconstruction/rendering/kind8_random.hpp"
 #include "../../reconstruction/animation/attachment.hpp"
@@ -777,7 +778,26 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
       if (bottom > viewport.top && bottom < viewport.bottom)
         draw.viewport->bottom = int(bottom);
     }
-    if (row.kind!=1) {
+    if (row.kind>=15 && row.kind<=22) {
+      const auto& art=std::get<assets::Sprite>(resource.image).frames.at(frame);
+      const auto left=std::int64_t(row.x)-art.originX;
+      auto& composite=draw.composite;
+      composite.mode=render::CompositeMode::displace;
+      composite.retainOutsideDisplacement=true;
+      draw.wholeOpaqueRunClipping=true;
+      if (left<viewport.left || left+art.width>viewport.right) {
+        // The horizontal clipping branch uses a fixed triangular wave.
+        composite.rowPeriod=16;
+        for (unsigned i=0;i<16;++i)
+          composite.rowOffsets[i]=std::abs(8-int((source.tick+i)&15u));
+      } else {
+        // Forest's captured sine peaks round to one at binary64 precision.
+        static const auto table=reconstruction::startupWaveTableForPrecision<double>();
+        const auto amplitude=unsigned(row.kind-14);
+        composite.rowPeriod=2*amplitude;
+        composite.rowOffsets=reconstruction::startupWaveOffsets(table,amplitude,source.tick);
+      }
+    } else if (row.kind!=1) {
       if (const auto* sprite=std::get_if<assets::Sprite>(&resource.image);
           sprite && sprite->storage==assets::SpriteStorage::indexed8 &&
           !sprite->frames.at(draw.frame).empty()) {

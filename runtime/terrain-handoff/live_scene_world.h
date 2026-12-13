@@ -273,7 +273,8 @@ static int live_scene_cell_state(u8* packet,u32 count,u8** end) {
                 flags|=MNM_LSW_CC_MOVING;
             } else flags|=MNM_LSW_CC_UNSUPPORTED_POSE;
         }
-        if (mode<30 && readable(table,0x2d0)) {
+        const int valid_table=mode<30 && readable(table,0x2d0);
+        if (valid_table) {
             put(out+4*MNM_LSW_CC_KIND,word((void*)(table+4*mode)));
             put(out+4*MNM_LSW_CC_SHADOW_KIND,word((void*)(table+0x168+4*mode)));
             put(out+4*MNM_LSW_CC_SHADE_BIAS,word((void*)(table+600+4*mode)));
@@ -292,6 +293,13 @@ static int live_scene_cell_state(u8* packet,u32 count,u8** end) {
         if (icons) {
             live_scene_icon_actor(out,actor,word(row+MNM_LSW_ENTITY_OWNER),action);
             out+=MNM_LSW_OI_ROW_BYTES;
+        }
+        if (live_scene_cell_creatures==6) {
+            /* Same selector as the primary body, two independent 30-word
+             * banks. Keep absent slots in place for the +7/+8 priorities. */
+            for (u32 k=0;k<2;++k)
+                put(out+4*k,valid_table?word((void*)(table+120*(k+1)+4*mode)):~0u);
+            out+=MNM_LSW_CC_SECONDARY_BYTES;
         }
         ++actors;
     }
@@ -533,7 +541,7 @@ static u32 live_scene_publish(u32 receiver,u32 viewport,u32 view) {
         ? (live_scene_creatures?MNM_LSW_CREATURE_DELTA_VERSION:MNM_LSW_TERRAIN_DELTA_VERSION)
         : (live_scene_creatures?MNM_LSW_CREATURE_VERSION:
             live_scene_terrain_only?MNM_LSW_TERRAIN_VERSION:
-            live_scene_cell_creatures==6?MNM_LSW_ARTIFACT_VERSION:
+            live_scene_cell_creatures==6?MNM_LSW_CREATURE_WAVE_VERSION:
             live_scene_cell_creatures==5?MNM_LSW_SHADOW_CLIP_VERSION:
             live_scene_cell_creatures==4?MNM_LSW_MIXED_VERSION:
             live_scene_cell_creatures==3?MNM_LSW_PARTICLE_VERSION:

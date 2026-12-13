@@ -128,8 +128,21 @@ void appendCreature(std::vector<SceneCreatureCellDraw>& rows,std::size_t index,
     const auto queuedShade=quantize(int(bodyShade));
     const auto finalShade=style.pointerHit?std::min(127,queuedShade+32):queuedShade;
     rows.push_back({index,style.kind,x,y,reconstruction::spriteDepthKey(depth,0),finalShade});
-    if (style.kind==31 && clipOffset && *clipOffset>=0)
+    // When the split is below the frame, the lower dispatch is empty.
+    // A wave samples destination words and never uses the picker's tint.
+    const bool secondary=style.secondaryKinds[0]!=-1 || style.secondaryKinds[1]!=-1;
+    if ((style.kind==31 || secondary) && clipOffset && *clipOffset>=0)
         rows.back().rasterClipOffset=clipOffset;
+    for (unsigned k=0;k<style.secondaryKinds.size();++k) {
+        const int kind=style.secondaryKinds[k];
+        if (kind==-1) continue;
+        if (kind<15 || kind>22)
+            throw std::invalid_argument("Unsupported secondary creature printer " + std::to_string(kind));
+        auto wave=depth;
+        wave.priority=checkedInt(std::int64_t(priority)+7+k);
+        rows.push_back({index,kind,x,y,reconstruction::spriteDepthKey(wave,0),queuedShade});
+        if (clipOffset && *clipOffset>=0) rows.back().rasterClipOffset=clipOffset;
+    }
     if (style.shadowKind==1) {
         auto shadow=depth;
         shadow.priority=checkedInt(std::int64_t(priority)+3);
