@@ -23,6 +23,14 @@ struct SceneFrameEntry {
   bool ordinaryTerrainBody = false;
   bool rasterize = true;
   std::optional<std::size_t> particleSlot{};
+  // Packed sprites sort and pass visibility once, then paint in frame order.
+  std::vector<render::SceneDraw> continuations{};
+  template<class Paint> void forEachRaster(Paint paint) const {
+    if (!rasterize) return;
+    paint(draw);
+    if (draw.visible)
+      for (const auto& next : continuations) paint(next);
+  }
   using QueueRow = std::array<int, 4>;
   QueueRow queueRow() const {
     return {key, kind == 9 ? 0 : draw.anchorX, kind == 9 ? 0 : draw.anchorY, kind};

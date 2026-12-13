@@ -609,10 +609,12 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
   std::vector<reconstruction::SpriteQueueEntry> queue;
   auto* lane = &queue;
   std::vector<std::optional<std::size_t>> owners;
+  std::size_t drawCount = 0;
   const auto add = [&](SceneFrameEntry entry,
                        std::optional<std::size_t> ownerIndex) {
-    if (plan.queue.size() >= limits_.draws)
+    if (entry.continuations.size() >= limits_.draws - drawCount)
       throw std::length_error("Scene draw budget");
+    drawCount += 1 + entry.continuations.size();
     if (entry.rasterize && !entry.draw.colourRectangle && !entry.draw.additive)
       plan.resources[entry.draw.resource] =
           resources_.resident(entry.draw.resource).revision;
@@ -817,6 +819,7 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
       anchorX = narrow(std::int64_t(cell[0]) + bodyPlacement->fromCell.x);
       anchorY = narrow(std::int64_t(cell[1]) + bodyPlacement->fromCell.y);
     }
+    auto depth = bodyPlacement ? bodyPlacement->depthFine : game::Point{x, y, entity.fine.z};
     int visitPriority = 0;
     if (entity.projectEffectFromCell) {
       if (camera.view != 0 || entity.identity.family != game::Family::missileEffect)
@@ -829,6 +832,15 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
       anchorX = narrow(visit->anchorX + dx - dy);
       anchorY = narrow(visit->anchorY + (dx + dy) / 2 - (entity.fine.z & 15));
       visitPriority = visit->priority;
+      if (entity.type == 8) {
+        // View zero sorts type 8 at the cell centre. An exact grid boundary
+        // advances that depth coordinate only. The raster keeps the fine pose.
+        const auto centreAt = [](int cell, int fine) {
+          return narrow(std::int64_t(cell) * 32 + 16 + ((fine & 31) ? 0 : 32));
+        };
+        depth = {centreAt(entity.cell.x, x), centreAt(entity.cell.y, y),
+                 narrow(std::int64_t(entity.cell.z) * 16)};
+      }
     }
     for (const auto &layer : entity.layers) {
       if (layer.livingOnly &&
@@ -876,12 +888,33 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
                         manifest_.paletteOrdinal.value_or(
                             manifest_.paletteModes.size() - 1),
                         shade);
-      const auto depth = bodyPlacement ? bodyPlacement->depthFine
-                                       : game::Point{x, y, entity.fine.z};
       const auto key = reconstruction::spriteDepthKey(
           {depth.x, depth.y, depth.z,
            narrow(std::int64_t(layer.priority) + visitPriority)}, camera.view);
-      add({draw, key, layer.kind, shade, entity.identity, {}}, {});
+      SceneFrameEntry entry{draw, key, layer.kind, shade, entity.identity, {}};
+      if (entity.projectEffectFromCell && entity.type == 8 && layer.kind == 2) {
+        // The Forest profile selects the four-frame branch of 0x57e8e0.
+        // It walks by encoded size, with a separate origin for each pass.
+        const auto &sprite = std::get<assets::Sprite>(resource.image);
+        if (sprite.storage != assets::SpriteStorage::indexed8 || sprite.frames.size() - frame < 4)
+          throw std::invalid_argument("Incomplete indexed Forest effect group");
+        entry.continuations.reserve(3);
+        for (auto mode : {render::CompositeMode::quarterDestination,
+                          render::CompositeMode::half, render::CompositeMode::quarterSource}) {
+          const auto &prior = sprite.frames[frame];
+          const auto &part = sprite.frames[++frame];
+          if (std::uint64_t(prior.sourceOffset) + prior.encodedSize != part.sourceOffset)
+            throw std::invalid_argument("Noncontiguous Forest effect group");
+          auto next = draw;
+          next.frame = frame;
+          next.composite.mode = mode;
+          next.colours.reset();
+          if (!part.empty() && !manifest_.paletteModes.empty())
+            palettes_.apply(next, manifest_.paletteOrdinal.value_or(manifest_.paletteModes.size() - 1), shade);
+          entry.continuations.push_back(std::move(next));
+        }
+      }
+      add(std::move(entry), {});
     }
   };
   lane = &queue;
@@ -988,7 +1021,7 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
   std::vector<reconstruction::SpriteVisibilityEntry> visibility;
   ordered.reserve(queue.size());
   for (const auto &item : queue) {
-    auto entry = plan.queue[item.payload];
+    auto entry = std::move(plan.queue[item.payload]);
     std::optional<reconstruction::SpriteVisibilityShape> shape;
     std::uint32_t identity = 0;
     if (entry.rasterize && !entry.draw.colourRectangle && !entry.draw.additive) {
@@ -1123,8 +1156,7 @@ void SceneSession::render(const SceneFramePlan &plan,
   std::vector<render::SceneDraw> draws;
   draws.reserve(plan.queue.size());
   for (const auto &p : plan.queue)
-    if (p.rasterize)
-      draws.push_back(p.draw);
+    p.forEachRaster([&](const auto &draw) { draws.push_back(draw); });
   std::vector<PickDraw> pickDraws;
   if (std::any_of(plan.queue.begin(), plan.queue.end(), [](const auto &entry) {
         return entry.actor && entry.actor->family == game::Family::creature;
