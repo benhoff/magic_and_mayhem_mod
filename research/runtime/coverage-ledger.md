@@ -41947,3 +41947,20 @@ failure or disagreement. Over 222 matched updates, apply took 35.882 /
 The runs establish fewer exchanges, with speedup still unproven. PE32
 verifies all steps and retains callbacks, randomness and installation.
 The worker remains opt-in and independent replacement remains open.
+
+
+
+## Evidence lookup and lightweight task checkouts, 2026-12-12
+
+`TOOL.sqlite-evidence-storage` indexes SHA-256 and size within one resolver
+after repeated reads. Pending stores have priority. A failed lookup still
+searches the configured stores. The existing copy path verifies each payload.
+Synthetic controls cover duplicate keys, corruption, index overflow, late
+appends and pending-store priority.
+
+`TOOL.proportionate-merges` adds optional sparse task creation. The starting
+commit's register and dependency index identify inputs to retain. Git fixtures
+exercise nested results, literal paths, raw binaries, unchanged tree identity,
+space refusal and expansion. Later replay inputs or base changes can require
+expansion. These tooling checks leave historical engine and throughput
+evidence at its original source hashes and grant no status promotion.

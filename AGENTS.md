@@ -87,7 +87,11 @@ validation separate from balance changes.
    including documentation/tooling work. Never develop in main/master or another
    task's checkout. Reuse one checkout for the bounded task; on constrained
    machines, additional concurrency needs an explicit budget. Share immutable
-   inputs without copying installations/evidence.
+   inputs without copying installations/evidence. For routine work, use
+   `python3 -B tools/add-task-worktree.py <name> --execute` from a durable
+   checkout when the pinned dependency index is available. See the
+   [sparse checkout limits](docs/integration-workflow.md#lightweight-task-worktrees)
+   for replay, historical inputs and changing bases.
 2. Finish implementation, focused checks, exact source/contract accounting,
    feature-branch checks and required evidence retention outside admission.
    Prose needs proportionate review; engine validation promotions need fresh,

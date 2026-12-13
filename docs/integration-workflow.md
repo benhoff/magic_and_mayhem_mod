@@ -5,6 +5,36 @@ bounded implementation, focused tests and exact accounting before integration.
 The normal staged hook remains mandatory. Publication is separate from local
 completion.
 
+## Lightweight task worktrees
+
+From the durable checkout, preview a task and then create it with the same name.
+Use `--base <commit>` to pin a particular source revision. The default is local
+`master`.
+
+```sh
+python3 -B tools/add-task-worktree.py route-review
+python3 -B tools/add-task-worktree.py route-review --execute
+cd working/worktrees/route-review
+```
+
+The helper creates branch `task/route-review` and applies sparse patterns before
+checkout. It estimates space for files and the index, checking the local free
+space floor when configured. Budget builds and captures separately. The helper
+reads the selected commit's register and verified dependency index locally.
+It keeps fixtures, source, named inputs and raw binaries. It omits unlinked
+SQLite pointer files matching `research/runtime/*-results-*/**/*.bin` and
+checks Git's actual skipped paths against the plan. The index retains the
+complete tree. Existing checkouts stay untouched.
+
+The patterns reflect the starting commit. Before replay, a full audit or a
+merge that introduces dependencies on omitted paths, check `git ls-files -t`
+for entries marked `S`. In the owned checkout, use
+`git sparse-checkout add --no-cone '/research/runtime/<results-directory>/'`
+to include a directory or `git sparse-checkout disable` for the full tree.
+Check space first. Restoring pointers still requires the corresponding SQLite
+payloads for reads. If creation stops after branch creation, inspect the
+preserved checkout before retrying.
+
 ## Required checks
 
 | Change | Required work |
@@ -40,6 +70,12 @@ consumed payload's SHA-256, permit unpublished local evidence, and never fetch
 missing archives. They do not assert fresh whole-container checks for untouched
 SQLite archives. Use explicit fetch/verify, full audit and storage maintenance
 when those guarantees are needed.
+
+Repeated lookups build a bounded in-memory map from SHA-256 and size to the
+first matching open auxiliary store or archive. Each resolver checks active
+pending stores first and discards the map when closed. Misses fall back to the
+ordered search, including newly appended objects. Every copy still verifies
+the payload. The map requires no persistent database or migration.
 
 ## Validate before promotion admission
 

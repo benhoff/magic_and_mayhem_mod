@@ -6,6 +6,7 @@ import io
 import json
 import os
 from pathlib import Path
+import runpy
 import sqlite3
 import subprocess
 import sys
@@ -65,6 +66,52 @@ class Repository(unittest.TestCase):
             self.write(self.ledger, 'baseline\n'+branch+' tail\n')
             self.git('add', '.');self.git('commit', '-qm', branch)
         self.assertEqual(self.git('merge', '--no-ff', '--no-commit', 'feature', check=False).returncode, 1)
+
+    def test_sparse_task_checkout_keeps_links_and_exact_index(self):
+        from coverage_evidence import pointer, write_report
+        from coverage_gate import digest
+        create = runpy.run_path(str(ROOT/'tools/add-task-worktree.py'))['create']
+        base = 'research/runtime/test-results-1/'
+        for path in ['unused.bin', 'sub/unused.bin', 'registered.bin', 'sub/source.bin']:
+            self.write(base+path, pointer('a'*64, 9).decode())
+        self.write(base+'raw[1].bin', 'raw input')
+        self.write('tests/fixtures/bulk.bin', 'fixture')
+        ev = dict(id='sample', record=base+'registered.bin')
+        catalog = dict(schema=1, evidence={'sample': dict(definition_sha256=digest(ev),
+                       sources={base+'sub/source.bin': 'c'*64})})
+        path = 'research/runtime/coverage/deps.json'
+        sha = write_report(self.root, path, json.dumps(catalog).encode())
+        self.write(self.register, dict(behaviors=[], scenarios=[], evidence=[ev], change_scope_index=dict(path=path, sha256=sha)))
+        self.git('add', '.')
+        self.git('commit', '-qm', 'inputs')
+        preview = create(self.root, 'small', 'master', False)
+        target = Path(preview['path'])
+        self.assertFalse(target.exists())
+        self.assertEqual(preview['omitted'], 2)
+        self.assertTrue(create(self.root, 'small', 'master', True)['created'])
+        self.assertEqual(self.git('-C', str(target), 'write-tree'), self.git('rev-parse', 'master^{tree}'))
+        for p in ['registered.bin', 'sub/source.bin', 'raw[1].bin']:
+            self.assertTrue((target/base/p).is_file())
+        self.assertTrue((target/'tests/fixtures/bulk.bin').is_file())
+        self.assertFalse((target/base/'unused.bin').exists())
+        self.assertFalse((target/base/'sub/unused.bin').exists())
+        self.assertTrue((self.root/base/'unused.bin').is_file())
+        with self.assertRaises(ValueError):
+            create(self.root, 'small', 'master', True)
+        self.git('-C', str(target), 'sparse-checkout', 'disable')
+        self.assertEqual((target/base/'unused.bin').read_bytes(), pointer('a'*64, 9))
+
+    def test_sparse_task_refuses_untrusted_layout_and_low_space_before_creation(self):
+        create = runpy.run_path(str(ROOT/'tools/add-task-worktree.py'))['create']
+        with self.assertRaisesRegex(ValueError, 'single task name'):
+            create(self.root, '../other', 'master', True)
+        with self.assertRaisesRegex(ValueError, 'dependency index'):
+            create(self.root, 'small', 'master', True)
+        self.write('working/storage-policy-local.json', dict(minimum_free_gib=10))
+        with patch.dict(create.__globals__, layout=lambda *_: ([], set(), 1 << 80)):
+            with self.assertRaisesRegex(ValueError, 'floor'):
+                create(self.root, 'small', 'master', True)
+        self.assertFalse((self.root/'working/worktrees/small').exists())
 
     def test_queue_status_is_dry_and_reentrant_child_inherits_lease(self):
         self.assertFalse(status(self.root)['busy'])
