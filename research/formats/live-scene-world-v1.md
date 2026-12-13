@@ -360,7 +360,7 @@ host's composed-frame check before import.
 
 ## Creature body palette, version 18
 
-`MNM_LIVE_SCENE_FOREST_PRESENT=1` selects version 18. It keeps the version 17
+Version 18 keeps the version 17
 layout and admits bit 6 in each creature draw-state flag word. The publisher
 sets the bit when the pre-traversal creature's 16-bit palette selector at
 `+0xcfb` equals one. The No-CD body append reads this field at `0x4fa5cd`.
@@ -376,3 +376,31 @@ selected palette to the creature body in its existing queue position.
 The independently recorded original compatibility raster serves as the
 comparison. This field covers primary creature body selection. A sprite
 crossing the roof clip still requires the separate lower pass.
+
+## Blended colour particles, version 19
+
+`MNM_LIVE_SCENE_FOREST_PRESENT=1` selects version 19. It keeps the version 18
+layout and adds three raster tags to the particle row. The traversal
+publication leaves the destination size zero. At matching World queue
+entry the producer commits the bound surface dimensions under the serial
+before host acquisition. A prior dialogue or HUD target may still be bound
+during traversal. Mismatched queues, generations or missing queue targets
+invalidate the packet. This step reads no draw entries.
+
+For the two colour
+classes handled by `0x54ab60`, the publisher reads the mode at object
+offset `+0x1c` before traversal. The four little-endian words hold the same
+row-major RGB565 source plane as tag 3, with zero in each unused word.
+
+| Original mode | Wire tag | Composition |
+| --- | --- | --- |
+| 0 | 3 | Copy |
+| 1 | 5 | Quarter destination |
+| 2 | 6 | Half source and half destination |
+| 3 | 7 | Quarter source |
+
+SceneSession applies the existing RGB565 rectangle blend at the particle's
+sorted position. The destination comes from the canvas at that point in
+the queue. Tag 4 remains additive. Versions 17 and 18 reject tags 5–7.
+The 1–2 pixel bounds on each axis still apply. Unrecognized modes publish
+tag 0 and force compatibility if the row is admitted for drawing.

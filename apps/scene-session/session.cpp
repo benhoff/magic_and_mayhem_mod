@@ -892,7 +892,14 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
       if (particle.raster==SceneParticleRaster::unsupported)
         throw std::invalid_argument("Admitted World particle has unsupported raster state");
       const bool fly=particle.raster==SceneParticleRaster::fly && particle.ownerVisible;
-      const bool colour=particle.raster==SceneParticleRaster::colourCopy;
+      std::optional<render::CompositeMode> colour;
+      switch (particle.raster) {
+        case SceneParticleRaster::colourCopy: colour=render::CompositeMode::copy; break;
+        case SceneParticleRaster::quarterDestination: colour=render::CompositeMode::quarterDestination; break;
+        case SceneParticleRaster::half: colour=render::CompositeMode::half; break;
+        case SceneParticleRaster::quarterSource: colour=render::CompositeMode::quarterSource; break;
+        default: break;
+      }
       const bool additive=particle.raster==SceneParticleRaster::additive;
       if ((colour || additive) &&
           (particle.width<1 || particle.width>2 || particle.height<1 || particle.height>2))
@@ -904,6 +911,7 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
         draw.resource=*flies.resource;
       }
       if (colour) {
+        draw.composite.mode=*colour;
         const auto begin=particle.rasterWords.begin();
         draw.colourRectangle=render::ColourRectangle{{particle.width,particle.height,
             {begin,begin+particle.width*particle.height}}};

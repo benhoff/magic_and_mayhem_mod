@@ -218827,6 +218827,76 @@
         "tools/run-native-game.py",
         "tools/original-manifest.sh"
       ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/coverage-ledger.md",
+        "research/formats/live-scene-world-v1.md",
+        "apps/scene-session/README.md"
+      ],
+      "evidence": [
+        "LSW.forest-particle-blends-20261212"
+      ],
+      "id": "NR.forest-particle-blends",
+      "implementation": [
+        "apps/scene-session/session.cpp",
+        "apps/scene-session/source_snapshot.hpp",
+        "apps/scene-session/live_world_source.cpp",
+        "apps/qt-shell/resident_live_scene.cpp",
+        "protocols/include/mnm/live_scene_world_v1.h",
+        "runtime/scene/live_scene_world.h",
+        "runtime/terrain-handoff/live_scene_particles.h",
+        "runtime/terrain-handoff/live_scene_world.h"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "Reuses RS.particle-world-publication at 0x545990 and RS.world-kind8-colour at 0x54ab60 for tables 0x5c7494 and 0x5c74b0.",
+        "The tests exercise all three blends. Live claims cover only the modes and frames identified in the direct-load comparison.",
+        "Producer interruption before the last Qt swap leaves final live continuity beyond tick 98 unproved. Later paused dialogue Worlds and ticks 102\u2013105 remain open.",
+        "Larger colour planes, in-session Save and Load, ticks 67 and 68 and the lower roof pass remain open.",
+        "The original owns the particle simulation, picking and compatibility reference."
+      ],
+      "scope": "Opt-in 800\u00d7600 view-zero Celtic Forest. Read the colour mode and current 1\u20132 pixel per axis RGB565 plane from the pre-traversal particle pool into version 19. Compose quarter-destination, half and quarter-source rectangles at their native sorted queue position. Bind the World surface extent at queue entry. Compare independently captured original commands, complete pixels and Qt presentation on direct reload of the recorded combat save.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "live_observation",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "native_rendering",
+      "tests": [
+        "tests/live-scene-world-test.cpp",
+        "tests/small-colour-batch-test.cpp",
+        "tests/colour-rectangle-cache-test.cpp"
+      ],
+      "title": "Forest blended particle rectangles from World state",
+      "validation_dependencies": [
+        "apps/scene-session/particle_cell_draw.cpp",
+        "apps/scene-session/live_world_player.cpp",
+        "apps/scene-session/profiles/forest-quick-battle.json",
+        "apps/qt-shell/campaign_storage_test.cpp",
+        "apps/qt-shell/native_frame_trace.hpp",
+        "apps/qt-shell/resident_world_session.cpp",
+        "reconstruction/rendering/kind8_class.h",
+        "reconstruction/rendering/particle_publication.hpp",
+        "reconstruction/rendering/sprite_queue.cpp",
+        "runtime/scene/canvas_producers.c",
+        "compat/legacy/canvas_world.cpp",
+        "protocols/include/mnm/canvas_producers_v3.h",
+        "renderer/scenes/scene_renderer.cpp",
+        "renderer/blit.cpp",
+        "tools/run-native-game.py",
+        "tools/original-manifest.sh",
+        "runtime/terrain-handoff/observer.c",
+        "apps/scene-session/live_world_source.hpp",
+        "runtime/scene/world_continuous.c",
+        "compat/legacy/world_continuous.cpp",
+        "apps/qt-shell/resident_raster_comparison.cpp",
+        "renderer/blit.hpp"
+      ]
     }
   ],
   "builds": [
@@ -218838,14 +218908,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-48134e0a276ba6d31abcede5e0fa8bb2f670f2ad9c44b18c788b1112a83bd5b9.json",
-    "sha256": "48134e0a276ba6d31abcede5e0fa8bb2f670f2ad9c44b18c788b1112a83bd5b9"
+    "path": "research/runtime/coverage/evidence-dependencies-ec1e69b102d805cac7950898c3b47285aa0fc503077e387f489069c4c9bd034f.json",
+    "sha256": "ec1e69b102d805cac7950898c3b47285aa0fc503077e387f489069c4c9bd034f"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-a112f33e7bbf10e1dc60c81d99ce395240f8cafbdf402a1459fe55b660113b32.json",
-    "sha256": "a112f33e7bbf10e1dc60c81d99ce395240f8cafbdf402a1459fe55b660113b32"
+    "path": "research/runtime/coverage/source-index-85b73c36f46cfa7a2a7b952c2564ce3df9c384f48a81fbc79ddb842745572d80.json",
+    "sha256": "85b73c36f46cfa7a2a7b952c2564ce3df9c384f48a81fbc79ddb842745572d80"
   },
   "dispatch_tables": [
     {
@@ -521653,6 +521723,184 @@
       "scope": "Recover a pre-traversal creature body palette selector for the opt-in 800\u00d7600 view-zero Celtic Forest World snapshot and use the regular or blue-tinted 16-table body chain. Compare the recovered binary64 mode-1 palette against captured original output and replay the first mismatching Forest frames from independently defined RGB565 history.",
       "sha256": "4472babee780dddb4f3126a8479d93d3db6b6b5c0089e285e59fa95fe0094e73",
       "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": 99,
+          "pointer": "/prior/first_refusal/tick"
+        },
+        {
+          "equals": [
+            71,
+            72,
+            73,
+            74,
+            75,
+            76,
+            77,
+            78,
+            79,
+            80,
+            81,
+            82,
+            83,
+            84,
+            85,
+            86,
+            87,
+            88,
+            89,
+            90,
+            91,
+            92,
+            93,
+            94,
+            95,
+            96,
+            97,
+            98
+          ],
+          "pointer": "/exact_qt_ticks"
+        },
+        {
+          "equals": 768,
+          "pointer": "/ordered_rectangles"
+        },
+        {
+          "equals": 0,
+          "pointer": "/different_pixels"
+        },
+        {
+          "equals": [
+            {
+              "current_blended_slots": [
+                12,
+                24,
+                28
+              ],
+              "modes": {
+                "0": 189,
+                "1": 3
+              },
+              "prior_slot_positions_and_extents_match": true,
+              "prior_unsupported_slots": [],
+              "rectangles": 192,
+              "tick": 98,
+              "world": 28
+            },
+            {
+              "current_blended_slots": [
+                12,
+                16,
+                24,
+                28,
+                44,
+                57,
+                73
+              ],
+              "modes": {
+                "0": 185,
+                "1": 7
+              },
+              "prior_slot_positions_and_extents_match": false,
+              "prior_unsupported_slots": [
+                50,
+                54
+              ],
+              "rectangles": 192,
+              "tick": 99,
+              "world": 29
+            },
+            {
+              "current_blended_slots": [
+                12,
+                16,
+                24,
+                28,
+                36,
+                44,
+                57,
+                73
+              ],
+              "modes": {
+                "0": 184,
+                "1": 8
+              },
+              "prior_slot_positions_and_extents_match": false,
+              "prior_unsupported_slots": [
+                13,
+                29,
+                50,
+                54
+              ],
+              "rectangles": 192,
+              "tick": 100,
+              "world": 30
+            },
+            {
+              "current_blended_slots": [
+                12,
+                16,
+                24,
+                28,
+                36,
+                40,
+                44,
+                57,
+                73,
+                85
+              ],
+              "modes": {
+                "0": 182,
+                "1": 10
+              },
+              "prior_slot_positions_and_extents_match": false,
+              "prior_unsupported_slots": [
+                13,
+                25,
+                29,
+                33,
+                41,
+                50,
+                54,
+                62,
+                74,
+                78,
+                82,
+                86
+              ],
+              "rectangles": 192,
+              "tick": 101,
+              "world": 31
+            }
+          ],
+          "pointer": "/replay"
+        },
+        {
+          "equals": false,
+          "pointer": "/live/normal_quit"
+        },
+        {
+          "equals": false,
+          "pointer": "/continuity_through_105"
+        },
+        {
+          "equals": 29,
+          "pointer": "/native_exact_imports"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "LSW.forest-particle-blends-20261212",
+      "kind": "live_observation",
+      "record": "research/runtime/forest-particle-blends-20261212.json",
+      "scope": "Opt-in 800\u00d7600 view-zero Celtic Forest. Read the colour mode and current 1\u20132 pixel per axis RGB565 plane from the pre-traversal particle pool into version 19. Compose quarter-destination, half and quarter-source rectangles at their native sorted queue position. Bind the World surface extent at queue entry. Compare independently captured original commands, complete pixels and Qt presentation on direct reload of the recorded combat save.",
+      "sha256": "d76d4d6ccecc8f62c9373fdc53c9a879ad86442387060ae1686c4bb9730e3a5e",
+      "sources_pointer": "/sources"
     }
   ],
   "evidence_applicability": [
@@ -556919,6 +557167,22 @@
         "tests/live-scene-world-test.cpp",
         "tests/palette-effects-test.cpp",
         "tests/palette-effect-chain-reference.cpp"
+      ]
+    },
+    {
+      "behaviors": [
+        "NR.forest-particle-blends"
+      ],
+      "evidence": [
+        "LSW.forest-particle-blends-20261212"
+      ],
+      "id": "SCENE.forest-particle-blends-20261212",
+      "level": "live_observation",
+      "scope": "Opt-in 800\u00d7600 view-zero Celtic Forest. Read the colour mode and current 1\u20132 pixel per axis RGB565 plane from the pre-traversal particle pool into version 19. Compose quarter-destination, half and quarter-source rectangles at their native sorted queue position. Bind the World surface extent at queue entry. Compare independently captured original commands, complete pixels and Qt presentation on direct reload of the recorded combat save.",
+      "tests": [
+        "tests/live-scene-world-test.cpp",
+        "tests/small-colour-batch-test.cpp",
+        "tests/colour-rectangle-cache-test.cpp"
       ]
     }
   ],

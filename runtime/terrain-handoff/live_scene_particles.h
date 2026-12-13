@@ -26,21 +26,25 @@ static int live_scene_particle_extent(u32 object,u32 method,u32* result) {
     return 1;
 }
 
-static int live_scene_particle_colour(u32 object,u32 width,u32 height,u8* result) {
+static u32 live_scene_particle_colour(u32 object,u32 width,u32 height,u8* result) {
     const u32 shape=object+0x1c;
-    if (!width || width>2 || !height || height>2 || !readable(shape,22) || word((void*)shape))
-        return 0;
+    static const u32 modes[]={MNM_LSW_PT_COLOUR_COPY,MNM_LSW_PT_QUARTER_DESTINATION,
+                              MNM_LSW_PT_HALF,MNM_LSW_PT_QUARTER_SOURCE};
+    if (!width || width>2 || !height || height>2 || !readable(shape,22))
+        return MNM_LSW_PT_UNSUPPORTED;
+    const u32 mode=word((void*)shape);
+    if (mode>3) return MNM_LSW_PT_UNSUPPORTED;
     const u32 count=width*height, plane=word((void*)(shape+18));
-    if (plane && !readable(plane,count*6)) return 0;
+    if (plane && !readable(plane,count*6)) return MNM_LSW_PT_UNSUPPORTED;
     u32 values[2]={0,0};
     for (u32 i=0;i<count;++i) {
         const u8* source=(const u8*)(plane?plane+i*6:shape+12);
         const u32 r=half(source),g=half(source+2),b=half(source+4);
-        if (r>31 || g>63 || b>31) return 0;
+        if (r>31 || g>63 || b>31) return MNM_LSW_PT_UNSUPPORTED;
         values[i/2]|=(r<<11|g<<5|b)<<(16*(i%2));
     }
     put(result,values[0]);put(result+4,values[1]);
-    return 1;
+    return modes[mode];
 }
 
 static u32 live_scene_particle_additive(u32 object,u32 player,
@@ -119,9 +123,8 @@ static int live_scene_particle_state(u8** end,int raster_words) {
             raster=MNM_LSW_PT_SILENT;
         } else if (raster_words) {
             const struct MnmKind8Class type=mnm_kind8_class(table,method);
-            if (type.method==MNM_K8_COLOUR &&
-                live_scene_particle_colour(object,width,height,out+MNM_LSW_PT_ROW_BYTES))
-                raster=MNM_LSW_PT_COLOUR_COPY;
+            if (type.method==MNM_K8_COLOUR)
+                raster=live_scene_particle_colour(object,width,height,out+MNM_LSW_PT_ROW_BYTES);
             if (type.method==MNM_K8_ADDITIVE || type.method==MNM_K8_INHERITED || type.method==MNM_K8_OWNER)
                 raster=live_scene_particle_additive(object,player,type,width,height,out+MNM_LSW_PT_ROW_BYTES);
         }

@@ -828,6 +828,36 @@ int main(int argc,char** argv) try {
         word(colourPacket,paletteFlags,MNM_LSW_CC_COMBAT);
         require(!decodeColours().entities.front().creatureDraw->bluePalette,
                 "World creature tint persisted into a normal palette snapshot");
+        word(colourPacket,colourRow+4*MNM_LSW_PT_RASTER,MNM_LSW_PT_QUARTER_DESTINATION);
+        rejected([&]{decodeColours();}); // Version 18 has no blend tags.
+        word(colourPacket,8,MNM_LSW_PARTICLE_BLEND_VERSION);
+        rejected([&]{decodeColours();}); // The 1×2 plane still has a third word.
+        word(colourPacket,colourRow+4*MNM_LSW_PT_WIDTH,2);
+        word(colourPacket,colourRow+MNM_LSW_PT_ROW_BYTES+4,0xffff001f);
+        word(colourPacket,paletteFlags,MNM_LSW_CC_COMBAT|MNM_LSW_CC_BLUE_PALETTE);
+        for (const auto& blend:{
+                std::pair{MNM_LSW_PT_QUARTER_DESTINATION,render::CompositeMode::quarterDestination},
+                std::pair{MNM_LSW_PT_HALF,render::CompositeMode::half},
+                std::pair{MNM_LSW_PT_QUARTER_SOURCE,render::CompositeMode::quarterSource}}) {
+            word(colourPacket,colourRow+4*MNM_LSW_PT_RASTER,blend.first);
+            auto blended=decodeColours();
+            require(blended.entities.front().creatureDraw->bluePalette && !blended.reference,
+                    "World particle blend lost the version 18 creature palette");
+            blended.entities.front().creatureDraw->bluePalette=false; // Fixture has no tinted art.
+            blended.world=++ordered.world;
+            particlePlayer.compare(blended,reference,[&](const auto& plan,const auto&,const auto&) {
+                const auto particle=std::find_if(plan.queue.begin(),plan.queue.end(),[](const auto& row) {
+                    return row.particleSlot==1;
+                });
+                require(particle!=plan.queue.end() && particle->kind==8 && particle->rasterize &&
+                        particle->draw.colourRectangle && particle->draw.composite.mode==blend.second &&
+                        particle->draw.colourRectangle->pixels.pixels==
+                            std::vector<std::uint32_t>{0xf800,0x07e0,0x001f,0xffff},
+                        "World particle lost its blend mode or ordered RGB565 plane");
+            });
+        }
+        word(colourPacket,colourRow+4*MNM_LSW_PT_RASTER,MNM_LSW_PT_QUARTER_SOURCE+1);
+        rejected([&]{decodeColours();});
         presentation.push_back(0);
         word(presentation,MNM_LSW_BYTES_AT,presentation.size());
         rejected([&]{decodePresentation();});

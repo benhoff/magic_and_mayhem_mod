@@ -484,7 +484,7 @@ static u32 live_scene_publish(u32 receiver,u32 viewport,u32 view) {
         ? (live_scene_creatures?MNM_LSW_CREATURE_DELTA_VERSION:MNM_LSW_TERRAIN_DELTA_VERSION)
         : (live_scene_creatures?MNM_LSW_CREATURE_VERSION:
             live_scene_terrain_only?MNM_LSW_TERRAIN_VERSION:
-            live_scene_cell_creatures==6?MNM_LSW_CREATURE_PALETTE_VERSION:
+            live_scene_cell_creatures==6?MNM_LSW_PARTICLE_BLEND_VERSION:
             live_scene_cell_creatures==5?MNM_LSW_SHADOW_CLIP_VERSION:
             live_scene_cell_creatures==4?MNM_LSW_MIXED_VERSION:
             live_scene_cell_creatures==3?MNM_LSW_PARTICLE_VERSION:

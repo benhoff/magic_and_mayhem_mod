@@ -96,7 +96,9 @@ struct SceneEntitySource {
   std::optional<SceneViewZeroBody> viewZeroBody;
   std::optional<SceneCreatureDrawState> creatureDraw;
 };
-enum class SceneParticleRaster { fly, silent, unsupported, colourCopy, additive };
+enum class SceneParticleRaster {
+  fly, silent, unsupported, colourCopy, additive, quarterDestination, half, quarterSource
+};
 struct SceneParticleSource {
   game::Point fine;
   int width, height;

@@ -849,8 +849,8 @@ MNM_LIVE_SCENE_MANIFEST="$PWD/apps/scene-session/profiles/forest-quick-battle.js
 MNM_LIVE_SCENE_FOREST_PRESENT=1 ./run-native.sh --world-delivery independent
 ```
 
-The pilot publishes version 18, including the mixed-cell plan inputs,
-shadow clipping, small RGB565 copy and additive particles, and each
+The pilot publishes version 19, including the mixed-cell plan inputs,
+shadow clipping, small RGB565 copy, blended and additive particles, and each
 creature body's normal or blue-tinted palette selection.
 The native player checks the complete composed RGB565
 frame against the same World’s compatibility frame before selecting it for
@@ -864,7 +864,7 @@ pixels outside it. PE32 owns game-side picking. Later HUD
 commands use the World import and presentation order.
 
 `live_scene.forest_presentation` in the resident report records native,
-compatibility and resumed imports. `MNM_LIVE_SCENE_COMPARE_FRAMES` retains 1–32
+compatibility and resumed imports. In this pilot, `MNM_LIVE_SCENE_COMPARE_FRAMES` retains 1–64
 per-World import records for the initial map generation in `samples` and for
 the latest reload in `reload_samples`. Compatibility entries include the
 refusal and the entity identity when available. The frame check runs on every

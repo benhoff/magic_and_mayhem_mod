@@ -24,13 +24,15 @@ public:
     QJsonObject witness;
 };
 
-unsigned comparisonBudget() {
+unsigned comparisonBudget(bool forestPresent) {
     constexpr auto name=MNM_LSW_COMPARE_FRAMES;
     if (!qEnvironmentVariableIsSet(name)) return 0;
     bool valid=false;
     const auto count=qEnvironmentVariableIntValue(name,&valid);
-    if (!valid || count<1 || unsigned(count)>MNM_LSW_SHADOW_FRAMES)
-        throw std::invalid_argument("Live SceneSession comparison requires 1 to 32 frames");
+    // Forest checks every eligible frame. Only the retained report grows here.
+    const unsigned limit=forestPresent?64u:MNM_LSW_SHADOW_FRAMES;
+    if (!valid || count<1 || unsigned(count)>limit)
+        throw std::invalid_argument("Live SceneSession comparison requires 1 to "+std::to_string(limit)+" frames");
     return unsigned(count);
 }
 
@@ -326,7 +328,7 @@ public:
     const bool particles=mixed || qEnvironmentVariable(MNM_LSW_CELL_CREATURES)=="3";
     const bool ownerIcons=particles || qEnvironmentVariable(MNM_LSW_CELL_CREATURES)=="2";
     const bool cellCreatures=ownerIcons || qEnvironmentVariable(MNM_LSW_CELL_CREATURES)=="1";
-    const unsigned compareBudget=comparisonBudget();
+    const unsigned compareBudget=comparisonBudget(forestPresent);
     mnm::assets::AssetStore store;
     mnm::scene::SceneManifest profile;
     mnm::scene::LiveSceneWorldSource source;

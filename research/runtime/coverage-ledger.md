@@ -41645,3 +41645,45 @@ before Save. It also recorded 419 and 388 differing pixels at ticks 67 and
 A body intersecting the roof cut still needs native lower-pass rendering.
 
 [Result](forest-loaded-creature-palette-20261212.json) · [Focused inputs](forest-loaded-creature-palette-20261212-inputs.bin)
+
+### Forest particle blends and World target dimensions (2026-12-12)
+
+The old version 18 capture marked two 2×2 particles unsupported at tick
+99. In a new run from the same checkpoint, five 2×2 particles at tick 99
+used colour mode 1. The slot populations differ between runs. Comparisons
+pair each new snapshot with its own original queue.
+
+Version 19 publishes the colour mode and current RGB565 plane from the
+two classes using `0x54ab60`. SceneSession applies the existing quarter
+destination, half or quarter source blend in sorted order. The pre-traversal
+pool supplies the pixels. The native draw list has no dependency on the
+original command stream. Synthetic tests cover all three modes, historical
+tag rejection and malformed planes.
+
+The first live tick 99 with blended particles reached Qt with exact pixels.
+At tick 100 the prior surface was 204×140. The World queue opened on
+800×600. Changing only those dimensions in the retained packet restored
+that frame. Replaying ticks 98–101 with that single correction matched all
+768 ordered rectangles and all 480,000 RGB565 pixels in each frame.
+The final publisher binds the destination dimensions at the matching queue
+entry before host acquisition. Seven focused checks cover successful
+binding, invalid targets, identity failures and the earlier witness path.
+
+The first attempt timed out during startup. One lost its producer after
+17 Worlds. The run with the stale surface stalled in the Hermes dialogue
+at tick 101, where repeated Worlds included pixel differences. Three
+subsequent runs reported producer interruption before tick 99.
+
+The final run captured 800×600 at tick 100. Independently replaying the
+unmodified snapshots from ticks 98–101 matched another 768 rectangles
+and all 480,000 pixels in each frame. At tick 99 this run has seven
+mode-1 rectangles. Half and quarter source have synthetic coverage only.
+
+All 29 imported Worlds at ticks 71–99 passed the live pixel comparison.
+Qt swaps were recorded for ticks 71–98. The command producer reported
+`INTERRUPTED` before normal Quit. No final Qt swap is claimed for tick 99.
+The run did not advance past the Hermes dialogue at tick 101. Ticks
+102–105 and later, the separate in-session Save and Load path, and larger
+colour planes remain open. PE32 still owns picking and simulation.
+
+[Result](forest-particle-blends-20261212.json) · [Focused inputs](forest-particle-blends-20261212-inputs.bin)

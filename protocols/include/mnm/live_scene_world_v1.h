@@ -25,6 +25,7 @@
 #define MNM_LSW_SHADOW_CLIP_WITNESS_VERSION 16u
 #define MNM_LSW_PARTICLE_RASTER_VERSION 17u
 #define MNM_LSW_CREATURE_PALETTE_VERSION 18u
+#define MNM_LSW_PARTICLE_BLEND_VERSION 19u
 #define MNM_LSW_CELL_CREATURES "MNM_LIVE_SCENE_CELL_CREATURES"
 #define MNM_LSW_SHADOW "MNM_LIVE_SCENE_SHADOW"
 #define MNM_LSW_FOREST_PRESENT "MNM_LIVE_SCENE_FOREST_PRESENT"
@@ -165,6 +166,10 @@ enum {
 #define MNM_LSW_PT_SILENT 2u
 #define MNM_LSW_PT_COLOUR_COPY 3u
 #define MNM_LSW_PT_ADDITIVE 4u
+/* V19 blends the same row-major RGB565 plane with the destination. */
+#define MNM_LSW_PT_QUARTER_DESTINATION 5u
+#define MNM_LSW_PT_HALF 6u
+#define MNM_LSW_PT_QUARTER_SOURCE 7u
 /* V17 extends each row with four little-endian raster words. Both tags
  * admit 1–2 pixels per axis. Copy uses row-major RGB565 pixels, additive
  * uses three low-16-bit channel increments. Unused words are zero. */

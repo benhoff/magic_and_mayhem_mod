@@ -4,6 +4,7 @@
 
 static u8* live_scene_channel;
 static u32 live_scene_queue, live_scene_shadow_remaining;
+static int live_scene_forest_present;
 static u32 live_scene_presort_serial, live_scene_presort_count;
 static u8 live_scene_presort_rows[MNM_LSW_SHADOW_ROWS*MNM_LSW_SHADOW_ROW];
 
@@ -53,6 +54,7 @@ static void live_scene_open(char* name,u32 length,u32 capacity) {
         UnmapViewOfFile(channel);
         return;
     }
+    live_scene_forest_present=forest_present;
     live_scene_channel=channel;
 }
 
@@ -60,14 +62,16 @@ __declspec(dllexport) u8* SceneLiveWorldTargetV1(u32 thread,u32 queue,u32* words
     if (!live_scene_channel || stopped || raster_world_open || size!=16 ||
         thread!=GetCurrentThreadId() ||
         continuous_load(continuous_slot(),0)!=MNM_CONT_WRITING) return 0;
-    struct Surface* target=bound();
-    if (!target) return 0;
+    /* The prior HUD or dialogue can still be bound before traversal.
+     * V19 takes its destination from the matching World queue entry. */
+    struct Surface* target=live_scene_forest_present?0:bound();
+    if (!live_scene_forest_present && !target) return 0;
     live_scene_queue=queue;
     live_scene_presort_serial=0;
     words[0]=continuous_generation_low;
     words[1]=continuous_generation_high;
-    words[2]=target->width;
-    words[3]=target->height;
+    words[2]=target?target->width:0;
+    words[3]=target?target->height:0;
     return live_scene_channel;
 }
 
@@ -158,13 +162,22 @@ static void live_scene_witness(u32 queue) {
 
 static void live_scene_enter(u32 queue) {
     if (!live_scene_queue) return;
-    if (queue!=live_scene_queue) {
-        u32* serial=(u32*)(live_scene_channel+MNM_LSW_SERIAL);
+    if (queue!=live_scene_queue || live_scene_forest_present) {
+        u8* packet=live_scene_channel;
+        u32* serial=(u32*)(packet+MNM_LSW_SERIAL);
         const u32 prior=__atomic_load_n(serial,__ATOMIC_RELAXED);
-        if (prior<0xfffffffeu) {
+        if (!(prior&1) && prior<0xfffffffeu) {
             __atomic_store_n(serial,prior+1,__ATOMIC_SEQ_CST);
-            put(live_scene_channel+MNM_LSW_BYTES_AT,0);
-            put(live_scene_channel+MNM_LSW_STATUS,MNM_LSW_QUEUE_MISMATCH);
+            struct Surface* target=queue==live_scene_queue?bound():0;
+            if (!target || get(packet+8)!=MNM_LSW_PARTICLE_BLEND_VERSION ||
+                get(packet+MNM_LSW_WORLD)!=continuous_generation_low ||
+                get(packet+MNM_LSW_WORLD+4)!=continuous_generation_high) {
+                put(packet+MNM_LSW_BYTES_AT,0);
+                put(packet+MNM_LSW_STATUS,MNM_LSW_QUEUE_MISMATCH);
+            } else {
+                put(packet+MNM_LSW_SURFACE,target->width);
+                put(packet+MNM_LSW_SURFACE+4,target->height);
+            }
             __atomic_store_n(serial,prior+2,__ATOMIC_RELEASE);
         }
     } else live_scene_witness(queue);
