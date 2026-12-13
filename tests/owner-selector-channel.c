@@ -15,10 +15,19 @@ typedef uint32_t u32;
 typedef void* HANDLE;
 static u32 error = 19, thread = 1;
 static int wake_fd, fault;
+static int fail_start, fail_wait, fail_seek, short_write, change_input, clock_calls;
+static u32 fixed_deadline;
 static u32 GetLastError(void) { return error; }
 static void SetLastError(u32 n) { error = n; }
 static u32 GetCurrentThreadId(void) { return thread; }
 static int QueryPerformanceCounter(u32* now) {
+    if (fail_start || (fail_wait && clock_calls++))
+        return 0;
+    if (fixed_deadline) {
+        now[0] = clock_calls++ ? fixed_deadline - 1 : UINT32_MAX; /* include counter wrap */
+        now[1] = 0;
+        return 1;
+    }
     struct timespec t;
     assert(!clock_gettime(CLOCK_MONOTONIC, &t));
     now[0] = (u32)(t.tv_sec * 1000000 + t.tv_nsec / 1000);
@@ -28,7 +37,7 @@ static int QueryPerformanceCounter(u32* now) {
 static u32 SetFilePointer(HANDLE h, u32 a, u32 b, u32 c) {
     assert(h && !a && !b && !c);
     error = 47;
-    return 0;
+    return fail_seek ? UINT32_MAX : 0;
 }
 static int WriteFile(HANDLE, const void*, u32, u32*, void*);
 extern u32 GetEnvironmentVariableA(const char*, char*, u32);
@@ -64,6 +73,12 @@ static unsigned replacement_compare(const float* score, const void* one) {
 
 static int WriteFile(HANDLE h, const void* p, u32 size, u32* written, void* async) {
     assert(h && !async && size == 4);
+    if (short_write) {
+        *written = size - 1;
+        return 1;
+    }
+    if (change_input)
+        ++selector_wire->input.count;
     if (fault) {
         *written = size;
         if (fault == 5)
@@ -94,23 +109,57 @@ int main(int argc, char** argv) {
     const int fd = open(argv[1], O_RDWR);
     wake_fd = open(argv[2], O_WRONLY);
     assert(fd >= 0 && wake_fd >= 0);
-    selector_wire = mmap(0, MNM_SELECTOR_V3_BYTES, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    selector_wire = mmap(0, MNM_SELECTOR_V4_BYTES, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
     assert(selector_wire != MAP_FAILED);
     selector_mode = selector_wire->mode;
     selector_wake = &wake_fd;
-    selector_deadline = 500000;
+    selector_wire->frequency = 1000000;
+    selector_wire->deadline = selector_deadline = 500000;
+    if (argc == 4 && !strncmp(argv[3], "--diagnose-", 11)) {
+        const char* test = argv[3] + 11;
+        selector_wire->deadline = selector_deadline = 8000;
+        fail_start = !strcmp(test, "start_clock");
+        fail_wait = !strcmp(test, "wait_clock");
+        fail_seek = !strcmp(test, "wake_seek");
+        short_write = !strcmp(test, "wake_short");
+        change_input = !strcmp(test, "changed_input");
+        fixed_deadline = (!strcmp(test, "deadline") || !strcmp(test, "late")) ? selector_deadline : 0;
+        fault = change_input || !strcmp(test, "deadline") ? 2 : 1;
+        MnmSelectorInput in = {.event = SELECTOR_BEGIN, .count = 54, .slot = 3, .budget = 1};
+        MnmSelectorResult out = task_transition_step(&in);
+        assert(out.action == SELECTOR_VISIT && out.slot == 3 && selector_stopped);
+        const MnmSelectorStop first = selector_wire->stop;
+        if (!strcmp(test, "late")) {
+            assert(!first.reply);
+            selector_wire->reply = 1; /* publication after guest has fallen back */
+        }
+        in.event = SELECTOR_EXHAUSTED;
+        out = task_transition_step(&in);
+        assert(out.action == SELECTOR_VISIT && out.slot == 4);
+        assert(!memcmp(&first, &selector_wire->stop, sizeof first));
+        assert(selector_wire->local_after_stop == 1 && error == 19);
+        /* Other guests retain the original three transport results. */
+        u32 request = 0, reply = 1;
+        if (!change_input && !fail_start) {
+            const int result = summon_worker_exchange(selector_wake, 8000, &request, &reply, 1, UINT32_MAX);
+            assert(result == (fail_seek || short_write ? SUMMON_WORKER_REFUSED : SUMMON_WORKER_TIMEOUT));
+            assert(request == 1);
+        }
+        return 0;
+    }
     if (argc == 4 && selector_mode == SELECTOR_RANKING && strcmp(argv[3], "--stream")) {
         MnmSelectorInput in = {.event = SELECTOR_OFFER, .count = 1, .score = 0x40000000, .save = 1};
         float score = 2;
         int weighted = -1;
         if (!strcmp(argv[3], "--pending")) {
             MnmSelectorResult reply;
-            assert(selector_request(&in, &reply) && reply.action == SELECTOR_NEED_DRAW);
+            MnmSelectorStop detail = {0};
+            assert(selector_request(&in, &reply, &detail) == SELECTOR_OK && reply.action == SELECTOR_NEED_DRAW);
             in.event = SELECTOR_RESOLVE;
             ++in.ties;
-            assert(selector_request(&in, &reply) && !reply.action);
+            assert(selector_request(&in, &reply, &detail) == SELECTOR_OK && !reply.action);
             --in.ties;
-            assert(selector_request(&in, &reply) && !reply.action);
+            assert(selector_request(&in, &reply, &detail) == SELECTOR_OK && !reply.action);
             return 0;
         }
         if (!strcmp(argv[3], "--authority")) {
@@ -170,7 +219,7 @@ int main(int argc, char** argv) {
         MnmSelectorInput in = {.event = SELECTOR_BEGIN, .count = 2, .root = 1, .reset = 1, .budget = 3};
         if (!strcmp(argv[3], "--timeout") || !strcmp(argv[3], "--invalid") || !strcmp(argv[3], "--refusal")) {
             fault = !strcmp(argv[3], "--timeout") ? 1 : !strcmp(argv[3], "--invalid") ? 3 : 4;
-            selector_deadline = 100;
+            fixed_deadline = fault == 1 ? selector_deadline : 0;
             const MnmSelectorResult local = task_transition_step(&in);
             assert(local.action == SELECTOR_VISIT && !local.slot && local.prepare && local.debit);
             assert(selector_wire->request == 1 && !selector_wire->applied && error == 19);
@@ -318,7 +367,7 @@ int main(int argc, char** argv) {
     assert(selector_wire->applied == (selector_mode != SELECTOR_SHADOW ? 3u : 0u));
     input.count = 54;
     fault = selector_mode == SELECTOR_SHADOW ? 1 : 2;
-    selector_deadline = 100;
+    fixed_deadline = fault == 1 ? selector_deadline : 0;
     selector_exchange(&input, &expected);
     assert(expected.action == SELECTOR_RANK && expected.save && selector_stopped);
     assert(selector_wire->failed == (selector_mode == 1));

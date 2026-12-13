@@ -1,4 +1,4 @@
-#include "../protocols/include/mnm/owner_selector_v3.h"
+#include "../protocols/include/mnm/owner_selector_v4.h"
 #include "../reconstruction/creature-ai/owner_selector.hpp"
 #include "summon_worker_transport.hpp"
 #include <cfenv>
@@ -10,7 +10,7 @@ struct Worker {
   MnmSelectorInput offer{};
   uint32_t expected = 0;
 
-  void operator()(MnmOwnerSelectorV3 &wire, uint32_t request) {
+  void operator()(MnmOwnerSelectorV4 &wire, uint32_t request) {
     using selector::advance;
     const auto in = wire.input;
     wire.weighted = 0;
@@ -64,6 +64,6 @@ struct Worker {
 int main(int argc, char **argv) {
   if (std::fesetenv(FE_DFL_ENV))
     return 2;
-  return runSummonWorker<MnmOwnerSelectorV3>(
-      argc, argv, MNM_SELECTOR_MAGIC, 3, MNM_SELECTOR_LIMIT, Worker{});
+  return runSummonWorker<MnmOwnerSelectorV4>(
+      argc, argv, MNM_SELECTOR_MAGIC, 4, MNM_SELECTOR_LIMIT, Worker{});
 }
