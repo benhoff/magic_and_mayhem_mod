@@ -42180,3 +42180,16 @@ scene traversal and owner selector changes matched all 575 declared
 sources and 40 installed assets. All 15 mana battle frames and saves
 matched the feature run. Resuming the standard battle for 1,032 ticks
 also reproduced its final checkpoint exactly.
+
+
+
+## Consecutive World visibility after guarded cell visits, 2026-12-13
+
+[SM04](scene-advance.md) adds `NR.scene-advance`. In four consecutive
+isolated updates per authored case, original World counters, local packet
+processing and visibility advanced with two scene calls and two gated skips.
+Guarded traversal withheld ten rows across 128 cell visits and matched all
+544 observed boundaries. Omitting visits changed the observer in three
+discovery cases on updates 2 and 4 despite identical sight timers. Original
+actor maintenance, active effect updates and full scene orchestration remain
+outside the fixture. No live dispatch or historical status changed.
