@@ -41934,3 +41934,17 @@ and continuity beyond the Hermes dialogue remain open.
 
 The [repeat on the planner profiling merge](forest-blends-current-replay-20261212.json)
 matched the same four captures and passed the four planner profiling controls.
+
+## Original cell visits and simulation side effects, 2026-12-12
+
+[SM02](scene-phase-observation.md) records isolated comparison for
+`NR.scene-phase-observation`. Native replay matched 32 original cell visits
+and 116 service boundaries. Zero-row visits include sight sharing and
+discovery, stale-list repairs and particle RNG advancement on capacity
+rejection. Three damaged traces were refused. The fixture uses authored
+state and bounded service models. Later simulation readers, general service
+equivalence, live World progression and drawing bypass remain open.
+The local No-CD inventory `438a39a2` is unavailable. Formal address mapping
+and comparison status remain pending. The original acquisition retains the
+initial contract fingerprint. [Host replay](scene-phase-replay-20261212.json)
+binds the current diagnostic scope without another guest run.
