@@ -41730,3 +41730,14 @@ replay in each mode matched 121,120 steps and retained PE32 decisions on
 72,636 nonfinite stress inputs. The opt-in adapter verifies every decision
 against PE32. Campaign execution, timing and independent replacement remain
 open. [Scope, controls and reproduction](owner-selector-native.md)
+
+## Scene mutation controls, 2026-12-12
+
+[SM01](scene-mutation-boundary.md) attributes 129 unique changed bytes
+across 35 retained repeats for `NR.scene-production-repetition`. A native
+control exercises the order of stale callbacks, occupancy and local sighting,
+history, particle jitter, temporary markers and retirement. An authored visit
+with no body row still changes occupancy and sighting. These are endpoint
+analysis and synthetic service controls. Original callback internals, transient
+writes, nested state and advancing gameplay without original drawing remain
+open. Historical evidence, engine paths and replacement statuses are unchanged.
