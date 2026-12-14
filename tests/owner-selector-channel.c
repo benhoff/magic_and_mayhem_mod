@@ -118,15 +118,17 @@ int main(int argc, char** argv) {
     wake_fd = open(argv[2], O_WRONLY);
     assert(fd >= 0 && wake_fd >= 0);
     const off_t size = lseek(fd, 0, SEEK_END);
-    assert(size == MNM_SELECTOR_V6_BYTES || size == MNM_SELECTOR_V7_BYTES);
+    assert(size == MNM_SELECTOR_V6_BYTES || size == MNM_SELECTOR_V8_BYTES);
     selector_wire = mmap(0, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
     assert(selector_wire != MAP_FAILED);
     selector_mode = selector_wire->mode;
     selector_wake = &wake_fd;
     selector_wire->frequency = 1000000;
     selector_wire->deadline = selector_deadline = 500000;
+    if (size == MNM_SELECTOR_V8_BYTES)
+        ((MnmOwnerSelectorV8*)selector_wire)->kind6_deadline = selector_deadline * 3;
     if (argc == 5) {
-        assert(size == MNM_SELECTOR_V7_BYTES && selector_mode == SELECTOR_SWEEP_KIND6);
+        assert(size == MNM_SELECTOR_V8_BYTES && selector_mode == SELECTOR_SWEEP_KIND6);
         combined_test(argv[3], argv[4]);
         return 0;
     }
@@ -246,12 +248,12 @@ int main(int argc, char** argv) {
         if (!strcmp(argv[3], "--pending")) {
             MnmSelectorResult reply;
             MnmSelectorStop detail = {0};
-            assert(selector_request(&in, &reply, &detail) == SELECTOR_OK && reply.action == SELECTOR_NEED_DRAW);
+            assert(selector_request(&in, &reply, &detail, 0) == SELECTOR_OK && reply.action == SELECTOR_NEED_DRAW);
             in.event = SELECTOR_RESOLVE;
             ++in.ties;
-            assert(selector_request(&in, &reply, &detail) == SELECTOR_OK && !reply.action);
+            assert(selector_request(&in, &reply, &detail, 0) == SELECTOR_OK && !reply.action);
             --in.ties;
-            assert(selector_request(&in, &reply, &detail) == SELECTOR_OK && !reply.action);
+            assert(selector_request(&in, &reply, &detail, 0) == SELECTOR_OK && !reply.action);
             return 0;
         }
         if (!strcmp(argv[3], "--authority")) {

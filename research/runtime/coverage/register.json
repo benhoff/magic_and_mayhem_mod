@@ -219853,7 +219853,9 @@
         "AI.host-owner-selector-sustain-temple90-20261213",
         "AI.host-owner-selector-clock-20261213",
         "AI.host-owner-selector-sweep-20261213",
-        "AI.host-owner-selector-sweep-kind6-20261213"
+        "AI.host-owner-selector-sweep-kind6-20261213",
+        "AI.host-owner-selector-sweep-kind6-v8-campaign-20261213",
+        "AI.host-owner-selector-sweep-kind6-v8-20261213"
       ],
       "id": "AI.host-owner-selector",
       "implementation": [
@@ -219885,7 +219887,9 @@
         "tools/owner-sweep-kind6-worker.cpp",
         "tools/owner_selector_worker.hpp",
         "runtime/rts-controls/owner_kind6_guest.h",
-        "runtime/rts-controls/owner_kind6_inputs.h"
+        "runtime/rts-controls/owner_kind6_inputs.h",
+        "protocols/include/mnm/owner_selector_v8.h",
+        "runtime/rts-controls/owner_kind6_continuation.h"
       ],
       "kind": "native_policy",
       "original": [],
@@ -219893,9 +219897,10 @@
         "PE32 retains all engine effects. Ranking and transitions in ranking mode have structural validation only. Valid but incorrect choices or draw requests require independent comparison to detect. No proof of installer delivery, full mission coverage or default activation. Nonfinite operands, timed budgets and unsupported callers remain outside the native domain.",
         "V5 has headless controls only. The preliminary V4 shadow deadline and older V3 failure lack worker stamps. Their causes, clock stability under Wine and sustained V5 reliability remain unresolved.",
         "Sweep orchestration covers admitted count-selector slices only. The World services still run the callback loop, previous-task filter, saves and draw service. Whole 0x423590 proposal scheduling, installation, execution, live Wine validation and timing remain open.",
-        "V7 snapshot capture, commit and reachability in a live World, end-to-end save, timing and prevalence remain unverified. Partial probes and conditional replacement tests stay local. The paired trace contains selector steps, not kind-6 World snapshots."
+        "V7 snapshot capture, commit and reachability in a live World, end-to-end save, timing and prevalence remain unverified. Partial probes and conditional replacement tests stay local. The paired trace contains selector steps, not kind-6 World snapshots.",
+        "V8 sweep6 live campaign observation on Apple M1 matched 181 advancing ticks across local, shadow and sweep6 with 2 completed kind-6 proposals (2 native draws), 14 initial and 43 resumed kind-6 searches, and zero mismatches, but hit a host-load 8.237 ms begin deadline (published_after_deadline) and fell back cleanly for 869 steps. Filtered live kind-6 proposals, uninterrupted multi-arm timing parity under idle host load, partial-probe completion inside one transaction, installation and execution remain open."
       ],
-      "scope": "Opt-in checked ARM64 steps for the No-CD AI.owner-task-selection count selector at 0x4284e0 through AI.live-grouped-enemy-task-selection sites 0x423aba, 0x424390 and 0x4246a7. Begin, prepare, yield, resume, finish and rank finite offers after previous-task filtering. Exact-one gate, binary64 bias comparison, binary32 storage, weighted and maximum ranking with a supplied draw. Keep callbacks, strategic RNG mutation, previous-task power, installation and execution in PE32. Shadow compares only. Apply consumes matching decisions. Refused steps retain PE32 results, timeout or disagreement disables the channel. V2 batches exhaustion transitions for both budget classes at slice start. In transitions mode the native worker decides entry and exhaustion without a PE32 reference. The guest enforces valid action, slot, preparation and debit shape, checks every ranking and computes a local transition only on fallback. Stale batches disable the channel. V3 ranking mode delegates finite offers to the C++ worker. It requests a single strategic draw only if needed. Only a complete rank may publish. The guest guards shape and preserves callback timing and the draw on fallback. Earlier modes still check rankings. V4 preserves the guest stop reason, attempted event and phase, sequence, observed reply, deadline and draw state, counts later local decisions and measures reply latency by event. A per-offer refusal keeps the channel open. V5 retains the last 16 request sequences, guest poll times and worker receipt and publication bounds. The closed-channel profiler estimates the clock offset using completed exchanges. No timing estimate enters the decision path. V6 sweep mode owns the count selector continuation per player, guards resume against the guest mirror, ranks eligible offers, delegates only the requested draw and returns native yield and finish checkpoints after batched traversal. V7 sweep6 combines AI.owner-kind6-snapshot-planning fresh primary ordinary Next (0x431ce0), finite ranking and the optional strategic draw (0x54e200) on a private RNG copy. Commit only a complete positive-budget proposal with an unconditional previous-task pass. Worker refusal leaves the original callback available.",
+      "scope": "Opt-in checked ARM64 steps for the No-CD AI.owner-task-selection count selector at 0x4284e0 through AI.live-grouped-enemy-task-selection sites 0x423aba, 0x424390 and 0x4246a7. Begin, prepare, yield, resume, finish and rank finite offers after previous-task filtering. Exact-one gate, binary64 bias comparison, binary32 storage, weighted and maximum ranking with a supplied draw. Keep callbacks, strategic RNG mutation, previous-task power, installation and execution in PE32. Shadow compares only. Apply consumes matching decisions. Refused steps retain PE32 results, timeout or disagreement disables the channel. V2 batches exhaustion transitions for both budget classes at slice start. In transitions mode the native worker decides entry and exhaustion without a PE32 reference. The guest enforces valid action, slot, preparation and debit shape, checks every ranking and computes a local transition only on fallback. Stale batches disable the channel. V3 ranking mode delegates finite offers to the C++ worker. It requests a single strategic draw only if needed. Only a complete rank may publish. The guest guards shape and preserves callback timing and the draw on fallback. Earlier modes still check rankings. V4 preserves the guest stop reason, attempted event and phase, sequence, observed reply, deadline and draw state, counts later local decisions and measures reply latency by event. A per-offer refusal keeps the channel open. V5 retains the last 16 request sequences, guest poll times and worker receipt and publication bounds. The closed-channel profiler estimates the clock offset using completed exchanges. No timing estimate enters the decision path. V6 sweep mode owns the count selector continuation per player, guards resume against the guest mirror, ranks eligible offers, delegates only the requested draw and returns native yield and finish checkpoints after batched traversal. V7 sweep6 combines AI.owner-kind6-snapshot-planning fresh primary ordinary Next (0x431ce0), finite ranking and the optional strategic draw (0x54e200) on a private RNG copy. Commit only a complete positive-budget proposal with an unconditional previous-task pass. Worker refusal leaves the original callback available. V8 expands sweep6 with typed previous-task filter inputs (filtering ineligible candidates without ranking or extra draws and declining unknown progress safely), combined kind-6 regional search continuations via 0x431f69 and 0x4320ab, and a dedicated 24 ms kind-6 deadline with separate proposal and search timing buckets.",
       "status": {
         "comparison": "none",
         "implementation": "scoped",
@@ -221459,8 +221464,8 @@
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-49805a3388a15f8a829277dc3a29b9536540ef6365c4264633d3e2b276794fad.json",
-    "sha256": "49805a3388a15f8a829277dc3a29b9536540ef6365c4264633d3e2b276794fad"
+    "path": "research/runtime/coverage/source-index-83437bfc9c47b1c3aa3222f76af806dd3d8fbca6053e73f6d56e3a8f8e9ed7eb.json",
+    "sha256": "83437bfc9c47b1c3aa3222f76af806dd3d8fbca6053e73f6d56e3a8f8e9ed7eb"
   },
   "dispatch_tables": [
     {
@@ -531847,6 +531852,176 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "AI.host-owner-selector-sweep-kind6-v8-campaign-20261213",
+      "kind": "live_observation",
+      "scope": "V8 sweep6 live campaign observation with host-load begin deadline fallback. Load one retained campaign save on the Apple M1 resident No-CD route with full RTS controls. Compare selector-off (local PE32 adapter), shadow and V8 sweep6 (combined kind-6 evaluation, previous-task filtering, and search continuations with dedicated 24 ms kind-6 deadline) using a common scorer. Observe aggregate selector and kind-6 counters, advancing World time to pacer, scheduler and pacer duration. No installer, command or original equivalence claim.",
+      "record": "research/runtime/sweep-kind6-v8-campaign-20261213.json",
+      "sha256": "f81923c65d9594a2a030b650153869da8e2dc48588e484c7bb7bf3ccb203de97",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/timing/matched",
+          "equals": 181
+        },
+        {
+          "pointer": "/worker_uninterrupted",
+          "equals": false
+        },
+        {
+          "pointer": "/counters/shadow/matched",
+          "equals": 11452
+        },
+        {
+          "pointer": "/counters/shadow/failed",
+          "equals": 0
+        },
+        {
+          "pointer": "/counters/shadow/mismatched",
+          "equals": 0
+        },
+        {
+          "pointer": "/counters/shadow/refused",
+          "equals": 0
+        },
+        {
+          "pointer": "/counters/shadow/requests",
+          "equals": 632
+        },
+        {
+          "pointer": "/counters/shadow/batched",
+          "equals": 10820
+        },
+        {
+          "pointer": "/counters/shadow/offers",
+          "equals": 256
+        },
+        {
+          "pointer": "/counters/sweep6/applied",
+          "equals": 11219
+        },
+        {
+          "pointer": "/counters/sweep6/failed",
+          "equals": 1
+        },
+        {
+          "pointer": "/counters/sweep6/mismatched",
+          "equals": 0
+        },
+        {
+          "pointer": "/counters/sweep6/refused",
+          "equals": 4
+        },
+        {
+          "pointer": "/counters/sweep6/requests",
+          "equals": 1245
+        },
+        {
+          "pointer": "/counters/sweep6/batched",
+          "equals": 10179
+        },
+        {
+          "pointer": "/counters/sweep6/offers",
+          "equals": 251
+        },
+        {
+          "pointer": "/counters/sweep6/diagnostics/kind6/completed",
+          "equals": 2
+        },
+        {
+          "pointer": "/counters/sweep6/diagnostics/kind6/filtered",
+          "equals": 0
+        },
+        {
+          "pointer": "/counters/sweep6/diagnostics/kind6/declined",
+          "equals": 0
+        },
+        {
+          "pointer": "/counters/sweep6/diagnostics/kind6/draws",
+          "equals": 2
+        },
+        {
+          "pointer": "/counters/sweep6/diagnostics/kind6/initial_applied",
+          "equals": 14
+        },
+        {
+          "pointer": "/counters/sweep6/diagnostics/kind6/resumed_applied",
+          "equals": 43
+        },
+        {
+          "pointer": "/counters/sweep6/diagnostics/kind6/search_declined",
+          "equals": 4
+        }
+      ]
+    },
+    {
+      "id": "AI.host-owner-selector-sweep-kind6-v8-20261213",
+      "kind": "native_integration",
+      "scope": "Run every isolated direct and grouped count-selector transition through the production guest exchange and native C++ worker in shadow, checked apply, native transitions and native ranking modes with Linux file API peers and extended synthetic deadline. Compare transitions, finite ranks and draw consumption to independent i386 trace results. Check session shutdown, refusal, timeout and disagreement independently. No original World launch. Check V4 guest timing and first-stop diagnostics with injected clock, notification, reply, batch and draw failures. Exercise V6 and V7 continuation on the same stream. Separately compare synthetic V7 combined offers against the V2 evaluator and guest ranking, checking the candidate, budget, RNG, chooser, refusal and retry. Exercise V8 combined proposals with conditional previous-task filtering (ranked, filtered and unknown-progress decline) and multi-slice kind-6 search continuations compared against the standalone V2 worker. Six modes replayed on 193756 i386 steps each. Synthetic V8 combined controls compare 6 completed proposals (5 draws), 2 previous-task filtered proposals, 4 declined proposals with retry, 1 initial yield-only search, 2 multi-slice resumed searches and 2 search refusals against the standalone V2 worker and guest ranking.",
+      "record": "research/runtime/sweep-kind6-v8-stream-20261213.json",
+      "sha256": "b25748765de6314c9df62f88fd6efda83b86ca47af6240159e2cc03ed713e0e3",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/steps",
+          "equals": 193756
+        },
+        {
+          "pointer": "/sweep6/applied",
+          "equals": 121120
+        },
+        {
+          "pointer": "/sweep6/failed",
+          "equals": 0
+        },
+        {
+          "pointer": "/sweep6/mismatched",
+          "equals": 0
+        },
+        {
+          "pointer": "/sweep6/requests",
+          "equals": 193388
+        },
+        {
+          "pointer": "/kind6_control/completed",
+          "equals": 6
+        },
+        {
+          "pointer": "/kind6_control/filtered",
+          "equals": 2
+        },
+        {
+          "pointer": "/kind6_control/declined",
+          "equals": 4
+        },
+        {
+          "pointer": "/kind6_control/draws",
+          "equals": 5
+        },
+        {
+          "pointer": "/kind6_control/initial_applied",
+          "equals": 1
+        },
+        {
+          "pointer": "/kind6_control/resumed_applied",
+          "equals": 2
+        },
+        {
+          "pointer": "/kind6_control/search_declined",
+          "equals": 2
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -567287,7 +567462,7 @@
     },
     {
       "id": "ai.host-owner-selector-stream",
-      "scope": "Run every isolated direct and grouped count-selector transition through the production guest exchange and native C++ worker in shadow, checked apply, native transitions and native ranking modes with Linux file API peers and extended synthetic deadline. Compare transitions, finite ranks and draw consumption to independent i386 trace results. Check session shutdown, refusal, timeout and disagreement independently. No original World launch. Check V4 guest timing and first-stop diagnostics with injected clock, notification, reply, batch and draw failures. Exercise V6 and V7 continuation on the same stream. Separately compare synthetic V7 combined offers against the V2 evaluator and guest ranking, checking the candidate, budget, RNG, chooser, refusal and retry.",
+      "scope": "Run every isolated direct and grouped count-selector transition through the production guest exchange and native C++ worker in shadow, checked apply, native transitions and native ranking modes with Linux file API peers and extended synthetic deadline. Compare transitions, finite ranks and draw consumption to independent i386 trace results. Check session shutdown, refusal, timeout and disagreement independently. No original World launch. Check V4 guest timing and first-stop diagnostics with injected clock, notification, reply, batch and draw failures. Exercise V6 and V7 continuation on the same stream. Separately compare synthetic V7 combined offers against the V2 evaluator and guest ranking, checking the candidate, budget, RNG, chooser, refusal and retry. Exercise V8 combined proposals with conditional previous-task filtering (ranked, filtered and unknown-progress decline) and multi-slice kind-6 search continuations compared against the standalone V2 worker.",
       "level": "headless",
       "behaviors": [
         "AI.host-owner-selector"
@@ -567307,7 +567482,8 @@
         "AI.host-owner-selector-diagnostics-20261213",
         "AI.host-owner-selector-clock-20261213",
         "AI.host-owner-selector-sweep-20261213",
-        "AI.host-owner-selector-sweep-kind6-20261213"
+        "AI.host-owner-selector-sweep-kind6-20261213",
+        "AI.host-owner-selector-sweep-kind6-v8-20261213"
       ]
     },
     {
@@ -567729,12 +567905,28 @@
       "evidence": [
         "SCENE.plains-roster-20261213"
       ]
+    },
+    {
+      "id": "ai.host-owner-selector-sweep6-campaign",
+      "scope": "Load one retained campaign save on the Apple M1 resident No-CD route with full RTS controls. Compare selector-off (local PE32 adapter), shadow and V8 sweep6 (combined kind-6 evaluation, previous-task filtering, and search continuations with dedicated 24 ms kind-6 deadline) using a common scorer. Observe aggregate selector and kind-6 counters, advancing World time to pacer, scheduler and pacer duration. No installer, command or original equivalence claim.",
+      "level": "live_observation",
+      "behaviors": [
+        "AI.host-owner-selector"
+      ],
+      "tests": [
+        "tools/profile-owner-selector.py",
+        "tests/test-owner-selector-profile.py",
+        "apps/qt-shell/campaign_storage_test.cpp"
+      ],
+      "evidence": [
+        "AI.host-owner-selector-sweep-kind6-v8-campaign-20261213"
+      ]
     }
   ],
   "schema": 1,
   "scope": "Initial movement checklist; deliberately incomplete whole-game inventory. Original comparisons are historical scoped evidence; freshness is audited independently.",
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-77a389c56a8ffc1a728d2d8fb8e68dbd8a40daf26e2589973503068057ecc2cd.json",
-    "sha256": "77a389c56a8ffc1a728d2d8fb8e68dbd8a40daf26e2589973503068057ecc2cd"
+    "path": "research/runtime/coverage/evidence-dependencies-5ccf6c00c1c8e53cb5257a094003df9f8cd3a2ca99d6555e58527df005e44582.json",
+    "sha256": "5ccf6c00c1c8e53cb5257a094003df9f8cd3a2ca99d6555e58527df005e44582"
   }
 }

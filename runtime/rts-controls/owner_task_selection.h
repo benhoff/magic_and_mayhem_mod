@@ -163,8 +163,10 @@ static int task_offer(u8* brain, u32 cursor, float* score, float bias, int save,
 }
 
 #ifdef MNM_SELECTOR_NATIVE_TRANSITIONS
-static int task_kind6(u8* brain, u8* task, u8* source, u8* budget, float* score,
-                      MnmSelectorInput offer, MnmSelectorResult* decision, int* weighted);
+static int task_kind6(u8* brain, u8* task, u8* source, u8* budget, const u8* previous,
+                      float* score, MnmSelectorInput offer, MnmSelectorResult* decision, int* weighted);
+static void task_kind6_search_begin(u8* brain, u8* task, u32 count, u32 slot);
+static void task_kind6_search_end(void);
 #endif
 
 #ifdef MNM_SELECTOR_GUEST
@@ -224,21 +226,28 @@ static int task_select(u8* brain, u8* source, u8* budget, float bias, const u8* 
             u8* evaluator = (u8*)get((void*)cursor);
             const u8* vtable = (const u8*)get(evaluator);
 #ifdef MNM_SELECTOR_NATIVE_TRANSITIONS
-            if (sweep && selector_mode == SELECTOR_SWEEP_KIND6 && !selector_stopped &&
-                (!previous || previous[0x15])) {
+            if (sweep && selector_mode == SELECTOR_SWEEP_KIND6 && !selector_stopped) {
                 MnmSelectorResult decision;
-                int weighted;
+                int weighted = 0;
                 const MnmSelectorInput offer = task_offer_input(brain, cursor, &score, bias, save, reject_one);
-                if (task_kind6(brain, evaluator, source, budget, &score, offer, &decision, &weighted)) {
+                if (task_kind6(brain, evaluator, source, budget, previous, &score, offer, &decision, &weighted)) {
                     ++*candidates;
-                    saved |= task_publish(brain, cursor, &score, decision, weighted);
-                    task_mirror(brain, first, count, saved);
+                    if (decision.action == SELECTOR_RANK) {
+                        saved |= task_publish(brain, cursor, &score, decision, weighted);
+                        task_mirror(brain, first, count, saved);
+                    }
                     continue;
                 }
             }
+            if (sweep && selector_mode == SELECTOR_SWEEP_KIND6 && !selector_stopped)
+                task_kind6_search_begin(brain, evaluator, count, out.slot);
 #endif
-            if (!(((TaskNext)get(vtable + 8))(evaluator, &score, budget,
-                                             get(brain + TASK_TICK)) & 255))
+            const u32 produced = ((TaskNext)get(vtable + 8))(evaluator, &score, budget,
+                                                             get(brain + TASK_TICK)) & 255;
+#ifdef MNM_SELECTOR_NATIVE_TRANSITIONS
+            task_kind6_search_end();
+#endif
+            if (!produced)
                 break;
             ++*candidates;
             if (task_passes_previous(previous, &score, get(brain + TASK_TICK))) {

@@ -26,6 +26,9 @@ static Kind6Timing kind6_timings[KIND6_TRACE_LIMIT];
 static u32 kind6_timing_count, kind6_timing_dropped, kind6_frequency, kind6_mode, kind6_deadline;
 static u32 kind6_thread, kind6_journey_dropped;
 static int kind6_installed, kind6_worker_disabled, kind6_journey_active;
+static int selector_kind6_search_installed, selector_kind6_next_active;
+static u8* selector_kind6_next_task;
+static u32 selector_kind6_next_count, selector_kind6_next_slot;
 static Kind6Timing* kind6_original_timing;
 static u32 kind6_search_start, kind6_completion_start;
 static int kind6_search_active, kind6_completion_active;
@@ -297,21 +300,68 @@ static int kind6_try_search(u8* task, u8* frame, u32 expansions, int initial) {
     return apply;
 }
 
+struct SelectorSearchCheck {
+    const MnmKind6SearchState* before;
+    const struct Kind6Regions* graph;
+    u32 expansions;
+    int initial;
+};
+
+static int selector_search_reply_check(const MnmKind6SearchReply* reply, const void* context) {
+    const struct SelectorSearchCheck* check = context;
+    return kind6_search_reply_valid(reply, check->before, check->graph, check->expansions) &&
+           (!check->initial || (!reply->expansions && !reply->state.reset));
+}
+
+static int selector_kind6_search(u8* task, u8* frame, u32 expansions, int initial) {
+    if (!selector_kind6_next_active || task != selector_kind6_next_task ||
+        !selector_owns_sweep() || selector_mode != SELECTOR_SWEEP_KIND6 || selector_stopped ||
+        !expansions || expansions >= 100 || !world() || task[PROBE_RESET_SEARCH])
+        return 0;
+    const u32 error = GetLastError();
+    MnmOwnerSelectorV8* channel = (MnmOwnerSelectorV8*)selector_wire;
+    struct Kind6Regions graph;
+    int apply = 0;
+    if (kind6_resume_inputs(&channel->v7.snapshot, task, &graph, initial) &&
+        kind6_read_search(task, &graph, &channel->search) &&
+        (!initial || kind6_initial_checkpoint(&channel->search, &graph))) {
+        const struct SelectorSearchCheck check = {&channel->search, &graph, expansions, initial};
+        if (selector_dispatch_search(channel, selector_kind6_next_count, selector_kind6_next_slot,
+                                     expansions, task[PREPARATION_WIZARD], initial,
+                                     selector_search_reply_check, &check)) {
+            const MnmKind6SearchReply* reply = &channel->resumed;
+            kind6_commit_search(task, &graph, &channel->search, &reply->state);
+            put(frame + KIND6_FRAME_SOURCE, kind6_region_pointer(&graph, graph.source));
+            put(frame + KIND6_FRAME_TARGET, kind6_region_pointer(&graph, graph.target));
+            put(frame + KIND6_FRAME_EXPANSIONS, reply->expansions);
+            apply = 1;
+        }
+    }
+    SetLastError(error);
+    return apply;
+}
+
 static int kind6_try_resume(u8* task, u8* frame, u32 expansions) {
-    if (!kind6_original_timing)
+    if (!kind6_original_timing && !selector_kind6_next_active)
         return 0;
     kind6_fresh_search = task[PROBE_RESET_SEARCH] != 0;
-    return kind6_try_search(task,frame,expansions,0);
+    if (kind6_original_timing)
+        return kind6_try_search(task, frame, expansions, 0);
+    return selector_kind6_search(task, frame, expansions, 0);
 }
 
 static int kind6_try_initial(u8* task, u8* frame) {
-    if (!kind6_original_timing || !kind6_fresh_search)
+    if ((!kind6_original_timing && !selector_kind6_next_active) || !kind6_fresh_search)
         return 0;
     kind6_fresh_search = 0;
     /* Short first grants often yield. Only commit a yielded checkpoint and
      * let PE32 handle first grants that finish or discard the target. */
     const u32 expansions = get(frame + KIND6_FRAME_EXPANSIONS);
-    return expansions <= 32 && kind6_try_search(task,frame,expansions,1);
+    if (expansions > 32)
+        return 0;
+    if (kind6_original_timing)
+        return kind6_try_search(task, frame, expansions, 1);
+    return selector_kind6_search(task, frame, expansions, 1);
 }
 
 static void kind6_compare_resume(const u8* task, const u8* frame) {
@@ -371,32 +421,71 @@ static void kind6_commit(const MnmKind6Reply* reply, const struct Kind6Pending* 
 }
 
 /* The selector already owns this thread and the prepared primary bank.
- * Only bypass stock Next when no previous-task test can veto the offer. */
-static int task_kind6(u8* brain, u8* task, u8* source, u8* budget, float* score,
-                      MnmSelectorInput offer, MnmSelectorResult* decision, int* weighted) {
+ * Pass typed previous-task filter inputs so the worker can evaluate,
+ * filter, and rank an eligible kind-6 proposal in one exchange. */
+static int task_kind6(u8* brain, u8* task, u8* source, u8* budget, const u8* previous,
+                      float* score, MnmSelectorInput offer, MnmSelectorResult* decision, int* weighted) {
     if ((u32)brain != KIND6_PRIMARY || get(task) + 8 != HOSTILE_PROBES_SLOT ||
         get((void*)HOSTILE_PROBES_SLOT) != HOSTILE_PROBES_ORIGINAL)
         return 0;
     const u32 error = GetLastError();
     const int tick = (int)get(brain + TASK_TICK);
-    MnmOwnerSelectorV7* channel = (MnmOwnerSelectorV7*)selector_wire;
+    MnmOwnerSelectorV8* channel = (MnmOwnerSelectorV8*)selector_wire;
     struct Kind6Pending pending;
     int applied = 0;
     offer.score = 0;
     offer.budget = get(budget + 8);
     if (kind6_primary_task(task) && get(task + HOSTILE_SOURCE) == (u32)source &&
         kind6_peek(&pending, task, source, tick, (int)offer.budget) &&
-        kind6_capture_input(&channel->snapshot, task, source, pending.target, (int)offer.budget, tick) &&
-        channel->snapshot.owner == selector_mirror.owner) {
+        kind6_capture_input(&channel->v7.snapshot, task, source, pending.target, (int)offer.budget, tick) &&
+        channel->v7.snapshot.owner == selector_mirror.owner) {
+        MnmPreviousFilter filter = {0};
+        if (previous && !previous[0x15]) {
+            filter.active = 1;
+            filter.weighted = previous[0x1a] != 0;
+            filter.value = get(previous + 0x1b);
+            filter.improvement = get((const void*)0x5d8654);
+            if (replacement_compare(previous + 0x1b, (void*)0x5c5390) & REPLACEMENT_X87_LESS) {
+                const u32 start = get(previous + 0xc);
+                const int elapsed = tick - (int)start;
+                const int lifetime = (int)(get(previous + 0x10) - start);
+                if (lifetime > 0 && elapsed >= 0) {
+                    filter.progress_known = 1;
+                    filter.allow_positive = replacement_progress_below_limit(previous, elapsed, lifetime) != 0;
+                }
+            }
+        }
+        channel->previous = filter;
         SelectorRankContext rank = {0};
         if (selector_dispatch(&offer, decision, &rank, channel)) {
-            kind6_commit(&channel->candidate, &pending, task, score, budget);
+            kind6_commit(&channel->v7.candidate, &pending, task, score, budget);
             *weighted = rank.weighted;
             applied = 1;
         }
     }
     SetLastError(error);
     return applied;
+}
+
+static void task_kind6_search_begin(u8* brain, u8* task, u32 count, u32 slot) {
+    selector_kind6_next_active = 0;
+    selector_kind6_next_task = 0;
+    kind6_fresh_search = 0;
+    if (selector_kind6_search_installed && (u32)brain == KIND6_PRIMARY &&
+        get(task) + 8 == HOSTILE_PROBES_SLOT &&
+        get((void*)HOSTILE_PROBES_SLOT) == HOSTILE_PROBES_ORIGINAL &&
+        kind6_primary_task(task)) {
+        selector_kind6_next_active = 1;
+        selector_kind6_next_task = task;
+        selector_kind6_next_count = count;
+        selector_kind6_next_slot = slot;
+    }
+}
+
+static void task_kind6_search_end(void) {
+    selector_kind6_next_active = 0;
+    selector_kind6_next_task = 0;
+    kind6_fresh_search = 0;
 }
 
 static int kind6_set_slot(u32 at, u32 value);
@@ -535,8 +624,24 @@ static void kind6_install(void) {
         !same(KIND6_MATERIALIZE,kind6_materialize_bytes,sizeof(kind6_materialize_bytes)) ||
         !same(HOSTILE_PREPARATION_SLOT,hostile_preparation_slot_bytes,4) ||
         !same(HOSTILE_PROBES_SLOT,hostile_probes_slot_bytes,4) ||
-        !QueryPerformanceFrequency(frequency) || frequency[1] || !frequency[0])
+        !QueryPerformanceFrequency(frequency) || frequency[1] || !frequency[0]) {
+        if (!kind6_installed && selector_wire && selector_mode == SELECTOR_SWEEP_KIND6 &&
+            !hostile_preparation_enabled && !hostile_probes_enabled && !hostile_candidate_enabled &&
+            same(KIND6_MATERIALIZE, kind6_materialize_bytes, sizeof(kind6_materialize_bytes)) &&
+            same(HOSTILE_PROBES_SLOT, hostile_probes_slot_bytes, 4)) {
+            u32 patched = 0;
+            for (; patched < 2; ++patched)
+                if (!same(kind6_timing_sites[patched].address, kind6_timing_sites[patched].expected,
+                          kind6_timing_sites[patched].size) || !kind6_write_timing_site(patched, 1))
+                    break;
+            if (patched == 2)
+                selector_kind6_search_installed = 1;
+            else
+                while (patched)
+                    kind6_write_timing_site(--patched, 0);
+        }
         return;
+    }
     if (!kind6_set_slot(HOSTILE_PREPARATION_SLOT,(u32)&kind6_prepare))
         return;
     if (!kind6_set_slot(HOSTILE_PROBES_SLOT,(u32)&kind6_next)) {
@@ -575,6 +680,11 @@ static void kind6_close(void) {
         UnmapViewOfFile(kind6_wire);
     if (kind6_wake)
         CloseHandle(kind6_wake);
+    if (selector_kind6_search_installed) {
+        selector_kind6_search_installed = 0;
+        for (u32 i = 0; i < 2; ++i)
+            kind6_write_timing_site(i, 0);
+    }
     if (!kind6_installed)
         return;
     kind6_journey_end();
