@@ -1,4 +1,4 @@
-magic-and-mayhem-manifest-v1
+magic-and-mayhem-manifest-v2
 5101b809a10215c09f51db18e7c9a1d3e66df8e8d51a01d072ce8422f6125079 512618 picking-rebuild-preflight-01-acquisition-launch-manifest.bin
 4afa45340e6211a2f39f0c25655975b46eddb12cd1f85c903624300dc9b9dfc9 529 picking-rebuild-preflight-01-acquisition-raw-349f4277bd49ef681641.bin
 58f86efd941567308349cf0bb49f3d0c1a0df8822a0216efe173ffb3d32d3f61 327680 picking-rebuild-preflight-01-acquisition-raw-416214b5f355cb6938e1.bin
@@ -7,3 +7,4 @@ e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0 picking-rebui
 454bcd330dd005dc2e2dbd2e8345a8fd7f349b53851e4f694ded615324faa950 517 picking-rebuild-preflight-01-acquisition-raw-80133f2102d8d1e9b1dc.bin
 37c7b07ec66d71fdb91494e75c8e354c6f8f014a6909da63f7a13cfd006c59b5 1258 picking-rebuild-preflight-01-acquisition-raw-88c422cbac1789b2e3b9.bin
 d515aa08694268609f32d68261f81ae4bdd166b7f8ab855b980f11213cfe6411 1390 picking-rebuild-preflight-01-acquisition-raw-e8d12bc24a678fe73cca.bin
+60037a7c2405911a81e45ef6721dd96e1bf4b41fbe6d327d5f66297d18ec9f23 1068650 picking-rebuild-preflight-01-acquisition.json

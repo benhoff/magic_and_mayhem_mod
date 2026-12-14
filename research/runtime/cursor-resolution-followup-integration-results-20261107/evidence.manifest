@@ -1,4 +1,6 @@
-magic-and-mayhem-manifest-v1
+magic-and-mayhem-manifest-v2
 1b6015998d44611b3ea7616c9e6895f54329ad7a6b694bc1e428dd8122aea714 3452 audit-operator.py.bin
 bdd5cb8398796569236e65f4f7b4cc1cb9953d67ff0097f8a89843bbab0e0640 1530 audit-output-01.bin
+ce9010c5d6a35a9b1f871209716d46fe36dc2025a491ad02ff57b0d6a76c55e5 10751 committed-history-review-01.json
+0e8631c3a68259feefaca09f281f1a4ce704dea5ebf7fa791e5eb7daf73ccc01 56545677 coverage-audit-01.json
 24a6057493d4dbc7bb91f417c710aa8ad2b0d60f62ea2ac23eb58d0d5a91bd4b 4292 merge-review-operator.py.bin

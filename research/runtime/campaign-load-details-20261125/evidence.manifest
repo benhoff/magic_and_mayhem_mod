@@ -1,2 +1,6 @@
-magic-and-mayhem-manifest-v1
+magic-and-mayhem-manifest-v2
+b5e79ebb347d42c5cc092870564f03c2336bfa5a250aebecb768729036587f32 586 diagnosis.json
+5cf9bdd55d17a12e44ccd3faaba01965cdc4bc0e18b2e279beeee427dcb64388 1054 history-review.json
+efd041f9ef877a941ec84e88fd783b7e0dcfb4faa6132a44e88b70017ba3d285 248 prior-host-negative.json
 3a2fabb41fbf76addfca27688c2b0a3007143093ab836decd1ed6ea9b9cced67 12752 prior-menu-events.bin
+2257a03253ae6c046bbbe67b5b3bca888740e8a21ac7eddd5d5791c4802e9fb8 563 setup-diagnostics.json

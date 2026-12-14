@@ -1,4 +1,4 @@
-magic-and-mayhem-manifest-v1
+magic-and-mayhem-manifest-v2
 5101b809a10215c09f51db18e7c9a1d3e66df8e8d51a01d072ce8422f6125079 512618 bp13-boundary-default800-01-acquisition-launch-manifest.bin
 2cda41e626eb7174e6fd505e41b62b27316854431114391899acd4018d556cbb 875 bp13-boundary-default800-01-acquisition-raw-003fcb54d2671d81fd45.bin
 b9498b118ca902dba2baa7e5a7e8fc3d60d4dd1664523187ba1e0b4dc9f354f7 865 bp13-boundary-default800-01-acquisition-raw-00730ecec59a3706e909.bin
@@ -326,3 +326,4 @@ d8f435df20118d283ab77ac380581f8421fdedfd9d43473f69595ebb683a46f9 23113 bp13-boun
 a3d88d0c0f23ea827ca4517a3e1922f678941ef9ac51570998d145b0290abb01 671 bp13-boundary-default800-01-acquisition-raw-fd030b1d776ea04b4475.bin
 1554f16af349badd7ab64f3805a1f1a1723576be58561c1958c8bc260ba1dea8 11840 bp13-boundary-default800-01-acquisition-raw-fea6e4acdd91dec57c57.bin
 822160e8cfaf63f88257b63f6cfe6f5482763043654da80b121319fa5aadf2bf 1703 bp13-boundary-default800-01-acquisition-raw-ff17120815e02c62b46c.bin
+2b64d48843b059adc672d9f18983995943d1b8917c5fe9fb9fb70eb469fa968c 1897319 bp13-boundary-default800-01-acquisition.json

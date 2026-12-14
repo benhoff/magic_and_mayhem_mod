@@ -1,0 +1,5 @@
+magic-and-mayhem-manifest-v2
+4478b1fe7e8eec09ea69a3aa5cb38e1c5d246c92beb94ced428a7e85ed9511af 1858209 ack-consumer-death.json
+e8bd4eb2f0c9ecc8f44f3b5101b34f43ae69398a7349c9bae5751616e13c5b87 1858066 ack-producer-death.json
+635b3e69abd628045ba74da0f20a048316a86d8df24da739971978d85a0e69fc 2731654 ack-recovery.json
+14622697632d8cbad9a2a8c60cee1dc50dd9b7c8e9665fa5eddc047411eb3d6d 16616 collector-source.json

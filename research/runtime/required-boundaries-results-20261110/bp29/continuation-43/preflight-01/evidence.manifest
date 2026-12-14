@@ -1,4 +1,4 @@
-magic-and-mayhem-manifest-v1
+magic-and-mayhem-manifest-v2
 5101b809a10215c09f51db18e7c9a1d3e66df8e8d51a01d072ce8422f6125079 512618 bp43-boundary-preflight-01-acquisition-launch-manifest.bin
 6e91854cb10db4debdc0b95c0a728cfacea98b3e96aee15d7ca8c9152e26b52d 527 bp43-boundary-preflight-01-acquisition-raw-0322a33aac4a292cf3a1.bin
 d515aa08694268609f32d68261f81ae4bdd166b7f8ab855b980f11213cfe6411 1390 bp43-boundary-preflight-01-acquisition-raw-2d161db6c2da9d65bfbb.bin
@@ -8,3 +8,4 @@ e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0 bp43-boundary
 7131e300f5c45173b3b6ea685f3dc352ff06ff97991acb433719519bead34eb5 327680 bp43-boundary-preflight-01-acquisition-raw-b99543b3e56cdca0db50.bin
 b9ab44ed78ab4174920dfc90807335d2f26cd7daa7e3ef559df63da4b5eff9c1 515 bp43-boundary-preflight-01-acquisition-raw-cad29985bd4398a0d595.bin
 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0 bp43-boundary-preflight-01-acquisition-raw-f0435b5415698fbeaf27.bin
+7cd6e38c7d17702888645a3fe17a784a0c7c530cb58c03d776b63c292630fa50 1069758 bp43-boundary-preflight-01-acquisition.json

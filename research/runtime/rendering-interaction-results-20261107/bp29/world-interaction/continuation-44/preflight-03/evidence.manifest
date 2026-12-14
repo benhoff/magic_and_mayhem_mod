@@ -1,4 +1,4 @@
-magic-and-mayhem-manifest-v1
+magic-and-mayhem-manifest-v2
 5101b809a10215c09f51db18e7c9a1d3e66df8e8d51a01d072ce8422f6125079 512618 bp44-interaction-preflight-03-acquisition-launch-manifest.bin
 2a38c589184692d2ed3592902f506881b2a504f828e3c89cc2f703e02247658d 55 bp44-interaction-preflight-03-acquisition-raw-08b044e32845e922e4d8.bin
 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0 bp44-interaction-preflight-03-acquisition-raw-0dc8b61d42e2ddb22d6c.bin
@@ -12,3 +12,4 @@ e851c2b1e82164b3b5c52e6a8eb5348ce41500724e141a85ead8ff7e63ed7350 530 bp44-intera
 d8bdef1efed54b8344710615eba6138fd46e0f864dd942aa5066d0144a4f19ce 1538 bp44-interaction-preflight-03-acquisition-raw-94641180c807db0da824.bin
 37c7b07ec66d71fdb91494e75c8e354c6f8f014a6909da63f7a13cfd006c59b5 1258 bp44-interaction-preflight-03-acquisition-raw-e12f1536cd864891f885.bin
 8ac58011c33322eaab1277d23e772d82e78164204879a09afb14754ddd3789cc 12378 bp44-interaction-preflight-03-acquisition-raw-ecae9db809e20267c4a9.bin
+0b5e7177c96aaaa0caca0aa3ee56405ce05bf9711804fab2dda27ba3f0fb893f 1072192 bp44-interaction-preflight-03-acquisition.json

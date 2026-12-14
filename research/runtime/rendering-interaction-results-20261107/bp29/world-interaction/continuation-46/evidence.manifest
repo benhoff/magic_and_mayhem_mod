@@ -1,4 +1,4 @@
-magic-and-mayhem-manifest-v1
+magic-and-mayhem-manifest-v2
 5101b809a10215c09f51db18e7c9a1d3e66df8e8d51a01d072ce8422f6125079 512618 bp46-world-interaction-default800-01-acquisition-launch-manifest.bin
 7f7bc4ea5a76850ee3dbea415198a032fbb6246ba23b986f0da3da0981ca8f76 5189 bp46-world-interaction-default800-01-acquisition-raw-0042e4b5247d71cf63d5.bin
 ed40627dbae3cb9b25ca532c2335954475a89ee895941a8184e59a41dd662be2 13824 bp46-world-interaction-default800-01-acquisition-raw-007bb5c2dbf23aa9c97a.bin
@@ -328,3 +328,4 @@ b0c51abd82d15cd78afb083a0eb3207d051618d90a42d7436eeb9e3b193843b8 2048 bp46-world
 e0d9ea3ae177efb7d4bd776cf808a159ba6a964103ef2a16eec0e9f31c85a679 144 bp46-world-interaction-default800-01-acquisition-raw-fd2035165c55dc401370.bin
 58ffe344b192f91b1d1414af859adac0d33cbe21f4955c1175bd20ca848c423f 14848 bp46-world-interaction-default800-01-acquisition-raw-fdfbf3cdece0450cc717.bin
 7f3978149dd401c33ab0cf34bf776d794005dccf8307cce5006710976c6df545 39936 bp46-world-interaction-default800-01-acquisition-raw-fe95cc8f16e7ab69e45a.bin
+58df51c5b3647103f9425ec4c18a3462f0fd3dbf6a798d02cd0b29ed3cf51b6d 1329217 bp46-world-interaction-default800-01-acquisition.json

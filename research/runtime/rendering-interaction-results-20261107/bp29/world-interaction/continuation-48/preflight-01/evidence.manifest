@@ -1,4 +1,4 @@
-magic-and-mayhem-manifest-v1
+magic-and-mayhem-manifest-v2
 5101b809a10215c09f51db18e7c9a1d3e66df8e8d51a01d072ce8422f6125079 512618 bp48-interaction-preflight-01-acquisition-launch-manifest.bin
 2a38c589184692d2ed3592902f506881b2a504f828e3c89cc2f703e02247658d 55 bp48-interaction-preflight-01-acquisition-raw-197049f26c253fea87ac.bin
 4c381b42980e78f0e1cbe06735520638d663c7691e211da214d888919a28a76a 172 bp48-interaction-preflight-01-acquisition-raw-1c637aea17aaf7e4b55b.bin
@@ -12,3 +12,4 @@ e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0 bp48-interact
 edd927deb1f7f907ecc2ac289554f4b54160faed6354cc7e22ab8ca852f58f21 327680 bp48-interaction-preflight-01-acquisition-raw-8a668054c961f9752839.bin
 4ef58164a755e6a459bb3116053316e1bea7e6b6eed7c3f946ebef119cb4337c 530 bp48-interaction-preflight-01-acquisition-raw-944b828e126880d61915.bin
 8bf02b3f3611c02975cbb72fba847d56cf6496338d401585db794d795a7f1efe 12378 bp48-interaction-preflight-01-acquisition-raw-bf81a84506ddc4f255ae.bin
+f55f193e6eaa958b0bca3b7237cd2fef0a41341e8979e65e6dad254f9a55c0c3 1075635 bp48-interaction-preflight-01-acquisition.json

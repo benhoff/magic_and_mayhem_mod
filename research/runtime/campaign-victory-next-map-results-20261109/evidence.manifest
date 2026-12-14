@@ -1,2 +1,6 @@
-magic-and-mayhem-manifest-v1
+magic-and-mayhem-manifest-v2
+2008f33c09b05e964225ab23ef14254bc5e2dd4de0483b8a517cc65d0a4d3349 2315860 acceptance-01.json
+ed04e20c079b3110b9944eb3f53db67c2ef232cc9a41ea5e421e9f29e514f658 2191 audit-01.json
 2b8f0aa56c34cd73c308da835213b3a8f37bdcf43a6faac54b001cd0f259bb8d 1530 audit-01.log.bin
+59c9ffb428c4900b2024fbfd95bdcc87930ea67515ba0ed5a46bf381de625c5b 4675 controls-01.json
+0fde40244f7e3ee2b400cc46f84a1f9b4a0080bfab9fd7d9967be9f406b6eab4 592 dashboard-controls-01.json

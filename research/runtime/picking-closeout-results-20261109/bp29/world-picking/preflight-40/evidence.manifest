@@ -1,4 +1,4 @@
-magic-and-mayhem-manifest-v1
+magic-and-mayhem-manifest-v2
 5101b809a10215c09f51db18e7c9a1d3e66df8e8d51a01d072ce8422f6125079 512618 picking-pan-preflight-01-acquisition-launch-manifest.bin
 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0 picking-pan-preflight-01-acquisition-raw-03c3f637e829a92a48e5.bin
 11c7da0e22349f17b9c54a48026df2b43d274f68a72b6f1f554063608a5bc64b 525 picking-pan-preflight-01-acquisition-raw-0b39675e896154633808.bin
@@ -7,3 +7,4 @@ e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0 picking-pan-p
 d515aa08694268609f32d68261f81ae4bdd166b7f8ab855b980f11213cfe6411 1390 picking-pan-preflight-01-acquisition-raw-95f0a2112f7422adde03.bin
 3cfa76a6468be6c0a758b95d0e35c9e9696e39741aefba860dfc78d8260832fe 327680 picking-pan-preflight-01-acquisition-raw-e05534c70ae53d0dce1f.bin
 f2a60d6d26dc38ad1c551b63e685f0742e0e4333245baf429dbed985fa0465a6 513 picking-pan-preflight-01-acquisition-raw-e6c8c383a9799efd79d9.bin
+dc0fd20d8dff8e5d2566a97e3d01be79a7c87b56e0ca77a445f082692bc62e2e 1074291 picking-pan-preflight-01-acquisition.json

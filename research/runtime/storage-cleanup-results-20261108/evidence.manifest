@@ -1,4 +1,8 @@
-magic-and-mayhem-manifest-v1
+magic-and-mayhem-manifest-v2
+085d52cf550febe79dcb4a18cd2197204d973d287c10b44ccaa8d4d4ba29fad6 1530 audit-01.json
+d63a221ec06d254b77a2c57d815b25980a9b60a2b98f194092184e3d615d4358 1530 audit-02.json
+e07454da9a3d633c2869468a065f63e00c7cef216aa9bf3db189f6a51c1e6814 2658 controls-01.json
+8f872e3155c2687def5c4a2bba05e3dda851736fdfd09766d1b0ba6080062a1b 2806 controls-02.json
 faca70b69a79f2add0cdd15203e70c8b25f7161bd604afc16c513e5a31aff085 117 test-storage-cleanup.py-02.log.bin
 efbaad885fa1ad5440f11b00c6e90a68d4d1cbd32720be2899156a8c589cc298 117 test-storage-cleanup.py-03.log.bin
 4de28ec04d7397c07385ae44a9ebb787092ac146ca1c56881594cdb960a4da47 118 test-storage-cleanup.py-04.log.bin

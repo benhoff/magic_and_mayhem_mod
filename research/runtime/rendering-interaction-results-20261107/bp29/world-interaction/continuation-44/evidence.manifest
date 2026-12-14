@@ -1,4 +1,4 @@
-magic-and-mayhem-manifest-v1
+magic-and-mayhem-manifest-v2
 5101b809a10215c09f51db18e7c9a1d3e66df8e8d51a01d072ce8422f6125079 512618 bp44-world-interaction-default800-01-acquisition-launch-manifest.bin
 f2b49b4a2ad5ffad1279a8bf232a5b41e518be21fc2134e391f210995e40d47d 32 bp44-world-interaction-default800-01-acquisition-raw-12396c7ab72699b50747.bin
 34fdd9ef3b5dd728aafc06b45ee2d593b9793ab5d10002b641f77dd98ed2d86f 18538 bp44-world-interaction-default800-01-acquisition-raw-19c1c202eec84f83eb6e.bin
@@ -42,3 +42,4 @@ efc5445ce2df42c9b3b2b3d5c7f8af5027e55876ea0a3c906d7005794791d3c9 1169 bp44-world
 bfd6f792c2b7d29582c150466823aaa95198950472d3062075a2daa8f4dea2c0 32 bp44-world-interaction-default800-01-acquisition-raw-f976e9c11643a0a809a4.bin
 60764d73395a9dd4a508928c11d6fb152beebffaa676d0fa073ffd980a815891 1976 bp44-world-interaction-default800-01-acquisition-raw-fd7b9dca9e5f6ccd517d.bin
 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0 bp44-world-interaction-default800-01-acquisition-raw-ff02979cd571e3473cda.bin
+c031b0a40e663b354c3b6eef99eb1d4a3d31f64d48571c87360c64de20175b29 1107512 bp44-world-interaction-default800-01-acquisition.json

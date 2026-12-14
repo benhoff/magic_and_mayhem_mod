@@ -1,3 +1,6 @@
-magic-and-mayhem-manifest-v1
+magic-and-mayhem-manifest-v2
+134455a5a5708df783e1891cb79a0cd1c6e739114a0bbdb7f62bef898cead23a 57807875 audit-01.json
 aa0675ae7d98562da09d680cadca7be14123e38b0121f849db2c6d8fc30dcb61 6753 finish-operator.py.bin
+16643bdb83cbb1f090561355a889bfcdf4bf003e381b9e2a9d35fd4f0b819ff5 46661 history-01.json
 9f4acc8cf170facb21af27bfd94603ac10bbe9d8d308d9b78ef62ddca5bc1641 4285 reconcile-operator.py.bin
+1ebada7588100cb656f1ec93937501cbf9ad4be52e6664ca903c638a707f51dc 1812 resolution-01.json
