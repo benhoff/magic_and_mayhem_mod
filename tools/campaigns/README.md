@@ -4,8 +4,9 @@ Place **new** single-purpose investigation scripts, campaign runners, one-off
 analyzers, and ad-hoc verification helpers here (grouped by topic or dated
 campaign subdirectory) rather than at the top level of `tools/`.
 
-Existing flat campaign scripts under `tools/` remain at their historical paths
-while referenced by `research/runtime/coverage/register.json` or
-`change_scope_index`. Run `python3 -B tools/layout-inventory.py` (or
-`make layout-inventory`) to inspect which flat files become unpinned after
-evidence retirement and are safe to relocate here.
+Already-archived historical flat probes live by subsystem under
+`tools/archive/{rendering,gameplay,world,audio,hosting,tooling,misc}/`, mapped
+losslessly via `research/runtime/coverage/path-aliases.json`. Run
+`python3 -B tools/layout-inventory.py` (or `make layout-inventory`) to inspect
+current active vs. archived counts, and `python3 -B tools/archive-tools-tests.py`
+to preview archiving additional unreachable one-off probes.

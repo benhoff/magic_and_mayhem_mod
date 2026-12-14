@@ -1,15 +1,17 @@
 # Tools directory guide
 
-`tools/` contains both active daily-use workflows and historical
-reverse-engineering campaign scripts. Because 2,757 existing flat `tools/*`
-files are exact-path-pinned by historical evidence records in
-`research/runtime/coverage/register.json` and `change_scope_index`, those
-historical files stay in place until their evidence retires or a path-alias
-layer is introduced.
+`tools/` keeps active daily-use workflows, build/CI helpers, and recent
+harnesses at the top level (~452 direct files). **2,314** historical one-off
+reverse-engineering probes and campaign scripts are archived by subsystem under
+`tools/archive/{rendering,gameplay,world,audio,hosting,tooling,misc}/` and
+bound through `research/runtime/coverage/path-aliases.json` so historical
+evidence pins and reverse staleness tracking remain exact.
 
 Use `make help` from the repository root or the curated index below instead of
 listing `tools/` directly. Put **new** one-off investigation, export, or
-campaign scripts under [tools/campaigns/](campaigns/README.md).
+campaign scripts under [tools/campaigns/](campaigns/README.md), or run
+`python3 -B tools/archive-tools-tests.py` to preview/archive newly superseded
+probes.
 
 ## Active daily-use tools
 
@@ -40,7 +42,9 @@ campaign scripts under [tools/campaigns/](campaigns/README.md).
 - `tools/evidence-applicability.py` — plan targeted revalidation before re-running original captures
 - `tools/audit-re-coverage.py` — intentional full-corpus coverage audit
 - `tools/register-shards.py` — inspect, query, or verify per-subsystem shards of `register.json` (`make register-stats`)
-- `tools/layout-inventory.py` — classify active vs. historical campaign files and check migration readiness
+- `tools/layout-inventory.py` — classify active vs. archived campaign files and check migration readiness
+- `tools/archive-tools-tests.py` — preview or archive unreachable one-off historical probes via `path-aliases.json`
+- `tools/compact-evidence-pointers.py` — consolidate unlinked historical SQLite pointers into directory manifests
 
 ### Storage, retention and optional transfers
 - `tools/evidence-lifecycle.py` — inspect custody/expiry windows and record integration clocks

@@ -88,11 +88,11 @@ def _normalize_subsystem(sub, fname):
 def plan(root, *, since='2026-12-01'):
     tools_flat = {
         f for f in git(root, 'ls-files', 'tools/').decode().splitlines()
-        if f.count('/') == 1 and not f.endswith('README.md')
+        if f.count('/') == 1 and not f.endswith('.md')
     }
     tests_flat = {
         f for f in git(root, 'ls-files', 'tests/').decode().splitlines()
-        if f.count('/') == 1 and not f.endswith('README.md')
+        if f.count('/') == 1 and not f.endswith('.md')
     }
     all_flat = tools_flat | tests_flat
 
