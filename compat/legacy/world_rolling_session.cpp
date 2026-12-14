@@ -102,7 +102,9 @@ render::Image WorldRollingSession::consumeStream(
     const std::function<void(const CanvasProducer &, const render::Image &)>
         &checkpoint,
     const std::function<void(const CanvasProducer &, const render::Image &)>
-        &entry) {
+        &entry,
+    const WorldBypassCallback& hostBypass,
+    render::GpuFrame* bypassFrame) {
   render::DiagnosticCall generation("world_generation",{sequence,completed_,stream.version});
   try {
     if (completed_ == std::numeric_limits<std::uint64_t>::max() ||
@@ -134,6 +136,14 @@ render::Image WorldRollingSession::consumeStream(
           producer_.discardCpuWorld(canvas);
           const auto residentSurface=mirror_->surface(canvas);
           if(entry) entry(c,renderer_.read(residentSurface));
+          if(hostBypass && bypassFrame) {
+            *bypassFrame=hostBypass(residentSurface);
+            if(bypassFrame->valid()) {
+              world_.beginBypassedResident(c,residentSurface,sequence);
+              if(ownerProfile_)ownerCosts_.entryMs+=elapsed(phaseStart);
+              continue;
+            }
+          }
           world_.beginResident(c,residentSurface,sequence);
           if(ownerProfile_)ownerCosts_.entryMs+=elapsed(phaseStart);
           continue;
@@ -149,10 +159,12 @@ render::Image WorldRollingSession::consumeStream(
         world_.beginRolling(c, history, sequence);
       } else if (world_.active()) {
         if (r[2] == 9 || r[2] == 14 || r[2] == 26){
-          world_.append(c);
+          if (world_.bypassed()) world_.recordBypassedDraw(c);
+          else world_.append(c);
           if(ownerProfile_)ownerCosts_.appendMs+=elapsed(phaseStart);
         }else if (r[2] == 10 && r[3] == canvas && resident_){
-          world_.completeResident();
+          if (world_.bypassed()) world_.completeBypassedResident();
+          else world_.completeResident();
           if(ownerProfile_)ownerCosts_.completeMs+=elapsed(phaseStart);
         }else if (r[2] == 10 && r[3] == canvas)
           producer_.commitNativeWorld(
@@ -196,14 +208,42 @@ render::Image WorldRollingSession::consumeStream(
 }
 render::GpuFrame WorldRollingSession::consumeResident(std::uint64_t sequence,
                                                        const CanvasProducerStream &stream,
-                                                       render::Image* rasterEntry) {
+                                                       render::Image* rasterEntry,
+                                                       const WorldBypassCallback& hostBypass) {
   if(!resident_)throw std::logic_error("Session does not own resident canvases");
+  if(failed_)throw std::runtime_error("Terminal rolling session");
   render::GpuFrame frame;
   const auto start=ownerProfile_?Clock::now():Clock::time_point{};
   renderer_.batch([&] {
-    consumeOwned(sequence,stream,rasterEntry);
-    const auto present=ownerProfile_?Clock::now():Clock::time_point{};frame=presentGpu();
-    if(ownerProfile_)ownerCosts_.presentMs=elapsed(present);
+    if(hostBypass) {
+      try {
+        ownerCosts_={};ownerCosts_.enabled=ownerProfile_;
+        validateRollingQueue(stream);
+        if(ownerProfile_)ownerCosts_.validationMs=elapsed(start);
+        std::function<void(const CanvasProducer&,const render::Image&)> entry;
+        if(rasterEntry) entry=[&](const CanvasProducer&,const render::Image& image){*rasterEntry=image;};
+        render::GpuFrame bypassFrame;
+        consumeStream(sequence,stream,{},entry,hostBypass,&bypassFrame);
+        if(bypassFrame.valid()) {
+          ++bypassedWorlds_;
+          frame=std::move(bypassFrame);
+        } else {
+          const auto present=ownerProfile_?Clock::now():Clock::time_point{};
+          frame=presentGpu();
+          if(ownerProfile_)ownerCosts_.presentMs=elapsed(present);
+        }
+      } catch (const render::GraphicsFailure& e) {
+        failed_=true;throw render::GraphicsFailure(render::renderFailure(e.what()).what());
+      } catch (const std::exception& e) {
+        failed_=true;render::throwRenderFailure(e);
+      } catch (...) {
+        failed_=true;throw;
+      }
+    } else {
+      consumeOwned(sequence,stream,rasterEntry);
+      const auto present=ownerProfile_?Clock::now():Clock::time_point{};frame=presentGpu();
+      if(ownerProfile_)ownerCosts_.presentMs=elapsed(present);
+    }
   });
   if(ownerProfile_)ownerCosts_.totalMs=elapsed(start);
   return frame;

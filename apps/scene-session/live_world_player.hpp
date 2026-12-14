@@ -64,6 +64,7 @@ public:
     ~LiveSceneWorldPlayer();
     render::GpuFrame draw(const LiveSceneWorldInput&,render::SurfaceId legacy,
                           LiveSceneComparison* comparison=nullptr,bool compareComposition=false);
+    render::GpuFrame drawScene(const LiveSceneWorldInput&);
     using ReferenceReader = std::function<render::Image()>;
     render::GpuFrame drawComposed(const LiveSceneWorldInput&,const ReferenceReader&,
                                   LiveSceneComparison&);

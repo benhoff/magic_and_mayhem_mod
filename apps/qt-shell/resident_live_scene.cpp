@@ -27,9 +27,11 @@ public:
 unsigned comparisonBudget(bool forestPresent) {
     constexpr auto name=MNM_LSW_COMPARE_FRAMES;
     if (!qEnvironmentVariableIsSet(name)) return 0;
+    const auto text=qEnvironmentVariable(name);
+    if (text.isEmpty() || text=="0") return 0;
     bool valid=false;
-    const auto count=qEnvironmentVariableIntValue(name,&valid);
-    // Forest checks every eligible frame. Only the retained report grows here.
+    const auto count=text.toInt(&valid);
+    // Forest diagnostic diff is opt-in via MNM_LIVE_SCENE_COMPARE_FRAMES=1..96.
     const unsigned limit=forestPresent?96u:MNM_LSW_SHADOW_FRAMES;
     if (!valid || count<1 || unsigned(count)>limit)
         throw std::invalid_argument("Live SceneSession comparison requires 1 to "+std::to_string(limit)+" frames");
@@ -335,17 +337,32 @@ public:
     std::unique_ptr<mnm::render::GlBlitter> candidateRenderer;
     std::unique_ptr<mnm::scene::LiveSceneWorldPlayer> player;
     std::unique_ptr<mnm::scene::LiveSceneWorldPlayer> committedShadow;
+    mnm::render::GlBlitter* bypassGl=nullptr;
+    mnm::render::SurfaceId bypassCandidate=0, bypassCombined=0;
+    std::array<int,2> bypassExtent{};
+    void releaseBypassSurfaces() noexcept {
+        if (!bypassGl) return;
+        if (bypassCandidate) bypassGl->destroy(std::exchange(bypassCandidate,0));
+        if (bypassCombined) bypassGl->destroy(std::exchange(bypassCombined,0));
+        bypassExtent={};
+        bypassGl=nullptr;
+    }
+    ~Impl() { releaseBypassSurfaces(); }
     std::uint32_t map=0;
     std::uint64_t snapshots=0, frames=0, fallbacks=0, streak=0, longestStreak=0;
     struct PresentationSelection {
-        bool native=false;
+        bool native=false, bypassed=false;
         std::uint32_t tick=0,map=0;
         std::uint64_t pixels=0,different=0,outsidePixels=0,differentOutside=0;
     } presentation;
     bool previousCompatibility=false;
-    std::uint64_t nativeImports=0, compatibilityImports=0, resumedImports=0;
+    std::uint64_t nativeImports=0, compatibilityImports=0, resumedImports=0, hostBypassWorlds=0;
     std::uint64_t lastNativeWorld=0, nativeMapChanges=0;
     std::uint32_t lastNativeMap=0;
+    std::array<std::uint64_t,4> nativeViewFrames{};
+    std::map<std::string,std::uint64_t> nativeRealmFrames;
+    std::uint64_t sm09SelectedFrames=0, sm09HealthBarFrames=0, sm09TargetMarkerFrames=0,
+                  sm09TaskIconFrames=0, sm09AfterimageFlagFrames=0;
     QJsonArray presentationSamples, reloadSamples;
     std::uint32_t firstSampledMap=0, reloadSampledMap=0;
     std::array<std::uint64_t,std::size_t(LiveSceneRefusalReason::count)> refusalCounts{};
@@ -435,6 +452,36 @@ public:
         }
     }
 
+    void noteSceneObservation(const mnm::scene::LiveSceneWorldInput& input) {
+        if (input.camera.view<4) ++nativeViewFrames[input.camera.view];
+        if (input.terrain && !input.terrain->mapLabel.empty()) {
+            auto realm=input.terrain->mapLabel;
+            std::replace(realm.begin(),realm.end(),'\\','/');
+            ++nativeRealmFrames[realm];
+        }
+        const bool suppress=input.creatureCells && input.creatureCells->suppressAfterimages;
+        bool hasSelected=false, hasBar=false, hasTarget=false, hasTask=false, hasAfterimage=false;
+        for (const auto& entity:input.entities) {
+            if (entity.identity.family!=mnm::game::Family::creature ||
+                !entity.creatureDraw || !entity.creatureDraw->visual) continue;
+            const auto& vis=*entity.creatureDraw->visual;
+            const bool selected=vis.selected ||
+                (entity.creatureDraw->ownerIcon && entity.creatureDraw->ownerIcon->selected);
+            if (vis.secondaryAttachment && vis.targeted) hasTarget=true;
+            if (vis.secondaryAttachment && selected) {
+                hasSelected=true;
+                if (vis.healthBar) hasBar=true;
+                if (vis.task>=0) hasTask=true;
+            }
+            if (!suppress && (vis.haste || vis.flag8c)) hasAfterimage=true;
+        }
+        sm09SelectedFrames+=hasSelected;
+        sm09HealthBarFrames+=hasBar;
+        sm09TargetMarkerFrames+=hasTarget;
+        sm09TaskIconFrames+=hasTask;
+        sm09AfterimageFlagFrames+=hasAfterimage;
+    }
+
     void recordRefusal(LiveSceneRefusalReason reason,const char* detail,QJsonObject entity={}) {
         ++fallbacks;
         ++refusalCounts.at(std::size_t(reason));
@@ -447,6 +494,9 @@ ResidentLiveScene::ResidentLiveScene(const std::string& channel,std::uint64_t no
                                     const std::string& game,const std::string& manifest)
     :impl_(std::make_unique<Impl>(channel,nonce,game,manifest)) {}
 ResidentLiveScene::~ResidentLiveScene()=default;
+bool ResidentLiveScene::hostBypassActive() const {
+    return impl_->forestPresent && impl_->compareBudget==0;
+}
 std::shared_ptr<const mnm::scene::LiveSceneWorldInput> ResidentLiveScene::capture(std::uint64_t world) {
     return impl_->source.capture(world);
 }
@@ -454,6 +504,87 @@ bool ResidentLiveScene::rasterTrace(
         const std::shared_ptr<const mnm::scene::LiveSceneWorldInput>& input) const {
     return impl_->shadow && impl_->mixed && impl_->rasterTick>0 && input &&
         input->tick==unsigned(impl_->rasterTick) && impl_->rasterTraceReport.isEmpty();
+}
+
+mnm::render::GpuFrame ResidentLiveScene::drawBypass(mnm::render::GlBlitter& gl,
+        const std::shared_ptr<const mnm::scene::LiveSceneWorldInput>& input,
+        mnm::render::SurfaceId residentSurface,
+        QOpenGLContext* shareContext,QOffscreenSurface* offscreen) {
+    auto& state=*impl_;
+    state.presentation={};
+    if (!input) {
+        retire();
+        state.recordRefusal(LiveSceneRefusalReason::publication,"Pre-traversal scene publication unavailable");
+        return {};
+    }
+    ++state.snapshots;
+    state.presentation.tick=input->tick;
+    state.presentation.map=input->terrain->generation;
+    if (input->terrain->mapLabel.empty() ||
+        input->surface[0]<=0 || input->surface[1]<=0 ||
+        input->surface[0]>2048 || input->surface[1]>2048) {
+        retire();
+        state.recordRefusal(LiveSceneRefusalReason::forestScope,"Outside live presentation realm or surface scope");
+        return {};
+    }
+    try {
+        if (shareContext && offscreen && !state.candidateRenderer)
+            state.candidateRenderer=std::make_unique<mnm::render::GlBlitter>(shareContext,offscreen);
+        auto& targetGl=state.candidateRenderer?*state.candidateRenderer:gl;
+        if (!state.player)
+            state.player=std::make_unique<mnm::scene::LiveSceneWorldPlayer>(targetGl,state.store,state.profile);
+        mnm::render::GpuFrame frame;
+        targetGl.batch([&]{frame=state.player->drawScene(*input);});
+        const auto [width,height]=input->surface;
+        const auto& v=input->viewport;
+        const bool partial=v.left!=0 || v.top!=0 || v.right!=width || v.bottom!=height;
+        if (partial) {
+            if (!residentSurface || gl.dimensions(residentSurface)!=QSize(width,height))
+                throw std::invalid_argument("Live scene completed World destination");
+            if (state.bypassGl && (state.bypassGl!=&gl || state.bypassExtent!=input->surface))
+                state.releaseBypassSurfaces();
+            if (!state.bypassCandidate) {
+                state.bypassGl=&gl;
+                state.bypassExtent=input->surface;
+                state.bypassCandidate=gl.allocate(width,height,{16,{0xf800,0x07e0,0x001f}});
+                state.bypassCombined=gl.allocate(width,height,{16,{0xf800,0x07e0,0x001f}});
+            }
+            gl.importGpu565(state.bypassCandidate,frame);
+            gl.restoreSurface(residentSurface,state.bypassCombined);
+            gl.copy(state.bypassCandidate,state.bypassCombined,{v.left,v.top,v.right,v.bottom},v.left,v.top);
+            frame=gl.presentGpu(state.bypassCombined);
+        }
+        state.presentation.native=true;
+        state.presentation.bypassed=true;
+        state.noteSceneObservation(*input);
+        state.map=input->terrain->generation;
+        ++state.frames;
+        ++state.hostBypassWorlds;
+        state.longestStreak=std::max(state.longestStreak,++state.streak);
+        return frame;
+    } catch (const mnm::render::GraphicsFailure&) {
+        throw;
+    } catch (const mnm::scene::LiveSceneRefusal& error) {
+        const auto& entity=error.entity;
+        state.recordRefusal(error.reason,error.what(),{
+            {"world",QString::number(input->world)},
+            {"map",qint64(input->terrain->generation)},
+            {"tick",qint64(input->tick)},
+            {"family",entity.identity.family==mnm::game::Family::creature?"creature":"effect"},
+            {"type",qint64(entity.type)},
+            {"owner",entity.owner},
+            {"slot",qint64(entity.identity.slot)},
+            {"allocation",qint64(entity.identity.generation)},
+            {"width",qint64(entity.width)},
+            {"frame",qint64(entity.frame)},
+            {"sprite_revision",QString::number(entity.art,16)}
+        });
+    } catch (const std::exception& error) {
+        state.recordRefusal(LiveSceneRefusalReason::render,error.what());
+    }
+    state.player.reset();
+    state.map=0;
+    return {};
 }
 
 mnm::render::GpuFrame ResidentLiveScene::draw(mnm::render::GlBlitter& gl,
@@ -495,15 +626,17 @@ mnm::render::GpuFrame ResidentLiveScene::draw(mnm::render::GlBlitter& gl,
         reference=readReference();
     }
     try {
-        if ((state.shadow || state.forestPresent) && !state.candidateRenderer)
+        const bool diagnosticCompare=state.forestPresent && state.compareBudget>0;
+        if ((state.shadow || diagnosticCompare) && !state.candidateRenderer)
             state.candidateRenderer=std::make_unique<mnm::render::GlBlitter>(
-                state.forestPresent?shareContext:nullptr,offscreen);
+                diagnosticCompare?shareContext:nullptr,offscreen);
         if (!state.player)
             state.player=std::make_unique<mnm::scene::LiveSceneWorldPlayer>(
                 state.candidateRenderer?*state.candidateRenderer:gl,state.store,state.profile);
         mnm::scene::LiveSceneComparison comparison;
-        const bool compare=state.forestPresent ||
-            (state.comparedFrames<state.compareBudget && state.compareReads+2<=2*state.compareBudget);
+        const bool compare=diagnosticCompare ||
+            (!state.forestPresent && state.comparedFrames<state.compareBudget &&
+             state.compareReads+2<=2*state.compareBudget);
         auto frame=legacy;
         if (state.shadow || compare) {
             if (state.candidateRenderer) {
@@ -523,7 +656,7 @@ mnm::render::GpuFrame ResidentLiveScene::draw(mnm::render::GlBlitter& gl,
                     state.rasterTraceReport.insert("world",QString::number(input->world));
                     state.rasterTraceReport.insert("tick",qint64(input->tick));
                 };
-                if (state.forestPresent)
+                if (diagnosticCompare)
                     frame=state.player->drawComposed(*input,readReference,comparison);
                 else
                     comparison=state.player->compare(*input,*reference,observer);
@@ -537,7 +670,7 @@ mnm::render::GpuFrame ResidentLiveScene::draw(mnm::render::GlBlitter& gl,
             state.differentFrames+=comparison.different!=0;
             state.comparedPixels+=comparison.pixels;
             state.differentPixels+=comparison.different;
-            if (state.forestPresent) {
+            if (diagnosticCompare) {
                 state.presentation.pixels=comparison.pixels;
                 state.presentation.different=comparison.different;
                 state.presentation.outsidePixels=comparison.outsidePixels;
@@ -549,6 +682,7 @@ mnm::render::GpuFrame ResidentLiveScene::draw(mnm::render::GlBlitter& gl,
                     return legacy;
                 }
                 state.presentation.native=true;
+                state.noteSceneObservation(*input);
             }
             if (comparison.queue) {
                 const auto& queue=*comparison.queue;
@@ -601,6 +735,10 @@ mnm::render::GpuFrame ResidentLiveScene::draw(mnm::render::GlBlitter& gl,
             }
         } else {
             frame=state.player->draw(*input,legacySurface);
+            if (state.forestPresent) {
+                state.presentation.native=true;
+                state.noteSceneObservation(*input);
+            }
         }
         state.map=input->terrain->generation;
         ++state.frames;
@@ -787,6 +925,7 @@ void ResidentLiveScene::retire() {
     impl_->player.reset();
     impl_->candidateRenderer.reset();
     impl_->committedShadow.reset();
+    impl_->releaseBypassSurfaces();
     impl_->compactPlan.reset();
     impl_->plannedInput.reset();
     impl_->map=0;
@@ -844,8 +983,16 @@ QJsonObject ResidentLiveScene::report() const {
         result.insert("shadow",QJsonObject{{"witnesses",int(state.shadowWitnesses)},
             {"candidate_readbacks",QString::number(state.candidateReads)},
             {"samples",state.shadowComparisons}});
-    if (state.forestPresent)
+    if (state.forestPresent) {
+        QJsonArray views;
+        for (auto count:state.nativeViewFrames) views.append(QString::number(count));
+        QJsonObject realms;
+        for (const auto& [name,count]:state.nativeRealmFrames)
+            realms.insert(QString::fromStdString(name),QString::number(count));
         result.insert("forest_presentation",QJsonObject{
+            {"host_bypass",state.compareBudget==0},
+            {"host_bypass_worlds",QString::number(state.hostBypassWorlds)},
+            {"diagnostic_pixel_diff",state.compareBudget>0},
             {"native_imports",QString::number(state.nativeImports)},
             {"compatibility_imports",QString::number(state.compatibilityImports)},
             {"resumed_imports",QString::number(state.resumedImports)},
@@ -853,7 +1000,16 @@ QJsonObject ResidentLiveScene::report() const {
             {"last_native_map",qint64(state.lastNativeMap)},
             {"native_map_changes",QString::number(state.nativeMapChanges)},
             {"candidate_readbacks",QString::number(state.candidateReads)},
+            {"views",views},
+            {"realms",realms},
+            {"sm09_overlays",QJsonObject{
+                {"selected_frames",QString::number(state.sm09SelectedFrames)},
+                {"health_bar_frames",QString::number(state.sm09HealthBarFrames)},
+                {"target_marker_frames",QString::number(state.sm09TargetMarkerFrames)},
+                {"task_icon_frames",QString::number(state.sm09TaskIconFrames)},
+                {"afterimage_flag_frames",QString::number(state.sm09AfterimageFlagFrames)}}},
             {"samples",state.presentationSamples},{"reload_samples",state.reloadSamples}});
+    }
     if (!state.rasterTraceReport.isEmpty()) result.insert("raster_trace",state.rasterTraceReport);
     return result;
 }

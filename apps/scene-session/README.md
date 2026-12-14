@@ -900,24 +900,29 @@ the pixel-for-pixel composition gate. Unsupported printers on displayed effects
 refuse native presentation for that World. Earlier packets retain their legacy
 layouts and profile fallbacks.
 
-The native player checks the complete composed RGB565
-frame against the same World’s compatibility frame before selecting it for
-import. Each eligible check uses two GPU readbacks. An unavailable or refused
-snapshot, or any pixel difference, selects the compatibility frame for that
-World. The next World can retry with its own snapshot. The compatibility
-renderer supplies the reference frame. The candidate uses its own OpenGL
-surface budget and shares its completed frame with the resident consumer.
-For a partial viewport, the candidate uses the readback to preserve
-pixels outside it. PE32 owns game-side picking. Later HUD
-commands use the World import and presentation order.
+By default (`MNM_LIVE_SCENE_FOREST_PRESENT=1` with `MNM_LIVE_SCENE_COMPARE_FRAMES`
+unset or `0`), the host uses **host-side bypass**: `SceneSession` renders
+directly on the resident `GlBlitter` at `MNM_PRODUCER_QUEUE_ENTRY`, skipping
+compatibility World draw decoding, binding, and GPU submission in
+`WorldRollingSession` with zero GPU readbacks and zero 480k-pixel CPU diffs
+(non-World surface/palette producer updates still apply so any refused frame
+falls back seamlessly to compatibility rendering on that World, and PE32 still
+owns game-side picking and simulation side effects). Partial viewports preserve
+outside-viewport pixels via GPU-to-GPU surface copy with zero readbacks.
 
-`live_scene.forest_presentation` in the resident report records native,
-compatibility and resumed imports. In this pilot, `MNM_LIVE_SCENE_COMPARE_FRAMES` retains 1–96
-per-World import records for the initial map generation in `samples` and for
-the latest reload in `reload_samples`. Compatibility entries include the
-refusal and the entity identity when available. The frame check runs on every
-eligible World. Leave the shadow and the terrain and creature batch options
-off for this pilot.
+Set `MNM_LIVE_SCENE_COMPARE_FRAMES=1..96` to opt into **diagnostic pixel-diff
+mode**: the native player renders both the compatibility frame and the candidate
+`SceneSession` frame (on a separate shared GL context), checks the complete
+composed RGB565 frame via two GPU readbacks and a full-viewport pixel diff
+before selecting it for import, and falls back to the compatibility frame on any
+pixel difference. `MNM_LIVE_SCENE_COMPARE_FRAMES` also sets the cap (1–96) on
+per-World import records retained in `samples` and `reload_samples`.
+
+`live_scene.forest_presentation` in the resident report records `host_bypass`,
+`host_bypass_worlds`, `diagnostic_pixel_diff`, native/compatibility/resumed
+imports, per-view native frame counts (`views`), normalized realm counts
+(`realms`), and SM09 overlay counts (`sm09_overlays`). Leave shadow and
+terrain/creature batch options off when using `MNM_LIVE_SCENE_FOREST_PRESENT=1`.
 
 #### SceneSession terrain in the resident draw stream
 

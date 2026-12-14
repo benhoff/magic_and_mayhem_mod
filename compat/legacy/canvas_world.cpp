@@ -245,7 +245,31 @@ void CanvasWorld::beginResident(const CanvasProducer &c,render::SurfaceId native
   }else if(alternate_)alternate_->begin(native);
   if(alternate_)++alternateStats_.frames;
   pending_={r[14],r[5],r[6],r[5],{}};
-  queue_=1;canvas_=r[3];queueDraws_=0;checked_=false;active_=true;
+  queue_=1;canvas_=r[3];queueDraws_=0;checked_=false;active_=true;bypassed_=false;
+  rolling_=resident_=true;rollingSequence_=sequence;
+}
+void CanvasWorld::beginBypassedResident(const CanvasProducer &c,render::SurfaceId native,
+                                        std::uint64_t sequence) {
+  const auto &r=c.fields;
+  if(active_ || (scene_ && !resident_) || !sequence ||
+     rollingCompleted_==std::numeric_limits<std::uint64_t>::max() ||
+     sequence!=rollingCompleted_+1 || r[2]!=MNM_PRODUCER_QUEUE_ENTRY ||
+     r[14]!=1 || !r[3])
+    throw std::invalid_argument("Resident World identity or sequence");
+  profile_={};
+  if(preparedReplay_){replayDraws_.clear();baselineCaptured_=false;}
+  // Invalidate any prior SceneRenderer bound to a different canvas/extent so a
+  // later compatibility fallback recreates it for the current surface.
+  if(scene_ && (residentSurface_!=native||canvas_!=r[3]||
+      pending_.width!=r[5]||pending_.height!=r[6])) {
+    scene_.reset();
+    alternate_.reset();
+    if(replayBaseline_){renderer_.destroy(replayBaseline_);replayBaseline_=0;}
+    ++residentContextChanges_;
+  }
+  residentSurface_=native;
+  pending_={r[14],r[5],r[6],r[5],{}};
+  queue_=1;canvas_=r[3];queueDraws_=0;checked_=false;active_=true;bypassed_=true;
   rolling_=resident_=true;rollingSequence_=sequence;
 }
 void CanvasWorld::beginFrame(const CanvasProducer &c,
@@ -335,6 +359,19 @@ void CanvasWorld::append(const CanvasProducer &c) {
     return;
   pending_.draws.push_back(std::move(draw));
   ++profile_.visibleDraws;
+}
+void CanvasWorld::recordBypassedDraw(const CanvasProducer &c) {
+  if (!active_ || !bypassed_ || c.fields[3] != canvas_ || c.fields[5] != pending_.width ||
+      c.fields[6] != pending_.height || queueDraws_ >= 12320)
+    throw std::invalid_argument(
+        "World producer changed destination or exceeded queue budget");
+  ++queueDraws_;
+  checked_ = false;
+}
+void CanvasWorld::completeBypassedResident() {
+  if (!active_ || !bypassed_)
+    throw std::runtime_error("No bypassed resident World queue to complete");
+  checked_ = true;
 }
 render::Image CanvasWorld::complete(const render::Image &reference) {
   return completeFrame(&reference);
@@ -435,7 +472,7 @@ void CanvasWorld::end(const CanvasProducer &c) {
     throw std::invalid_argument("Incomplete native World return");
   // Freeze only a successfully completed native World, before later UI writes.
   // The same owned slot is reused; no destination pixels cross the bridge.
-  if(preparedReplay_ && retainCompletedImage_ && resident_){
+  if(!bypassed_ && preparedReplay_ && retainCompletedImage_ && resident_){
     if(retainedImageCaptures_==std::numeric_limits<std::uint64_t>::max())
       throw std::overflow_error("Retained World image capture exhaustion");
     if(!replayBaseline_)replayBaseline_=renderer_.cloneSurface(residentSurface_);
@@ -447,7 +484,8 @@ void CanvasWorld::end(const CanvasProducer &c) {
   else
     completed_ = queue_;
   active_ = false;
-  if(alternate_)alternate_->end();
+  if(!bypassed_ && alternate_)alternate_->end();
+  bypassed_ = false;
 }
 } // namespace mnm::legacy
 

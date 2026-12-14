@@ -4,6 +4,7 @@
 #include "resource-fixtures.hpp"
 #include "../apps/qt-shell/resident_live_scene.hpp"
 #include "../compat/legacy/canvas_world.hpp"
+#include "../compat/legacy/world_rolling_session.hpp"
 #include "../protocols/include/mnm/canvas_producers_v3.h"
 #include "../protocols/include/mnm/live_scene_world_v1.h"
 #include "../protocols/include/mnm/published_light_v1.h"
@@ -13,6 +14,7 @@
 #include "../runtime/terrain-handoff/live_scene_terrain_deltas.h"
 #include <QFile>
 #include <QGuiApplication>
+#include <QJsonArray>
 #include <algorithm>
 #include <iostream>
 
@@ -1906,6 +1908,174 @@ int main(int argc,char** argv) try {
     require(std::count(masked.begin(),masked.end(),0x07e0)==0 &&
             std::count(unmasked.begin(),unmasked.end(),0x07e0)>0,
             "The published player did not control live terrain admission");
+
+    // Verify ResidentLiveScene opt-in pixel-diff vs default host-side bypass
+    // and WorldRollingSession::consumeResident bypass + fallback continuity.
+    {
+        const auto savedPresent=qEnvironmentVariable(MNM_LSW_FOREST_PRESENT);
+        const auto savedCompare=qEnvironmentVariable(MNM_LSW_COMPARE_FRAMES);
+        const bool hadPresent=qEnvironmentVariableIsSet(MNM_LSW_FOREST_PRESENT);
+        const bool hadCompare=qEnvironmentVariableIsSet(MNM_LSW_COMPARE_FRAMES);
+        const auto restoreEnv=[&] {
+            if (hadPresent) qputenv(MNM_LSW_FOREST_PRESENT,savedPresent.toUtf8());
+            else qunsetenv(MNM_LSW_FOREST_PRESENT);
+            if (hadCompare) qputenv(MNM_LSW_COMPARE_FRAMES,savedCompare.toUtf8());
+            else qunsetenv(MNM_LSW_COMPARE_FRAMES);
+        };
+        try {
+            const auto manifestPath=root/"host-bypass-manifest.json";
+            {
+                QFile mf(QString::fromStdString(manifestPath.string()));
+                require(mf.open(QIODevice::WriteOnly|QIODevice::Truncate),"Cannot write host bypass manifest");
+                mf.write(R"({
+  "version": 1,
+  "terrain": {"kind": "terrain", "name": "world"},
+  "assets": [
+    {"id": {"kind": "terrain", "name": "world"}, "image": "Realms/Greek/TestRealm/Terrain.spr", "terrainCatalog": "Realms/Greek/TestRealm/Terrain.ttd"},
+    {"id": {"kind": "creature", "name": "body"}, "image": "body.spr", "animation": "body.ani"},
+    {"id": {"kind": "ui", "name": "owner-markers"}, "image": "sm09-markers.spr"}
+  ],
+  "types": []
+})");
+            }
+            const auto bypassChannelPath=root/"host-bypass-world.bin";
+            const auto idxGround=sprite(true);
+            const auto bypassArt=std::make_shared<Bytes>(idxGround.begin()+857,idxGround.begin()+910);
+            std::fill(bypassArt->begin()+28,bypassArt->begin()+32,0);
+            bypassArt->resize(53+512);
+            (*bypassArt)[57]=0xe0; (*bypassArt)[58]=0x07;
+            const auto makeRollingStream=[&](std::uint32_t canvas,std::uint32_t w,std::uint32_t h,
+                                             std::uint16_t fillColour,bool defineCanvas) {
+                legacy::CanvasProducerStream stream;
+                stream.version=3;
+                std::uint32_t opSeq=1;
+                if (defineCanvas) {
+                    legacy::CanvasProducer create{};
+                    create.fields={96,opSeq++,MNM_PRODUCER_CREATE,canvas,0,w,h,w,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0};
+                    stream.operations.push_back(std::move(create));
+                    legacy::CanvasProducer initFill{};
+                    initFill.fields={96,opSeq++,MNM_PRODUCER_FILL,canvas,0,w,h,w,0,0,0,0,w,h,0,0,0,0,0,0,0,0,0,0};
+                    stream.operations.push_back(std::move(initFill));
+                }
+                legacy::CanvasProducer enter{};
+                enter.fields={96,opSeq++,MNM_PRODUCER_QUEUE_ENTRY,canvas,0,w,h,w,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0};
+                stream.operations.push_back(std::move(enter));
+                legacy::CanvasProducer raster{};
+                raster.fields={96+53+512,opSeq++,MNM_PRODUCER_RASTER,canvas,0,w,h,w,
+                    64,64,0,0,w,h,0,2,0,1,53+512,53,512,0,0x5003c9,0};
+                raster.ownedPayload=bypassArt;
+                stream.operations.push_back(std::move(raster));
+                legacy::CanvasProducer rect{};
+                rect.fields={96+8,opSeq++,MNM_PRODUCER_COLOUR_RECT,canvas,0,w,h,w,
+                    8,8,0,0,w,h,0,0,0,0,8,2,2,0,0,0};
+                rect.payload={std::uint8_t(fillColour&0xff),std::uint8_t(fillColour>>8),
+                              std::uint8_t(fillColour&0xff),std::uint8_t(fillColour>>8),
+                              std::uint8_t(fillColour&0xff),std::uint8_t(fillColour>>8),
+                              std::uint8_t(fillColour&0xff),std::uint8_t(fillColour>>8)};
+                stream.operations.push_back(std::move(rect));
+                legacy::CanvasProducer check{};
+                check.fields={96,opSeq++,MNM_PRODUCER_CHECKPOINT,canvas,0,w,h,w,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0};
+                stream.operations.push_back(std::move(check));
+                legacy::CanvasProducer ret{};
+                ret.fields={96,opSeq++,MNM_PRODUCER_QUEUE_RETURN,canvas,0,w,h,w,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0};
+                stream.operations.push_back(std::move(ret));
+                return stream;
+            };
+
+            // 1. Default forest_present without MNM_LIVE_SCENE_COMPARE_FRAMES (and with "0") enables host bypass with 0 readbacks.
+            qputenv(MNM_LSW_FOREST_PRESENT,"1");
+            qunsetenv(MNM_LSW_COMPARE_FRAMES);
+            {
+                ResidentLiveScene live(bypassChannelPath.string(),0x42424242ull,root.string(),manifestPath.string());
+                require(live.hostBypassActive(),"Host bypass must be active when MNM_LIVE_SCENE_COMPARE_FRAMES is unset");
+                auto bypassInput=std::make_shared<scene::LiveSceneWorldInput>(input);
+                bypassInput->world=1;
+                bypassInput->camera.mode=0;
+                bypassInput->camera.view=2;
+                bypassInput->viewport={0,0,384,240};
+                bypassInput->traversalViewport={32,16,416,320};
+                auto bypassTerrain=std::make_shared<scene::LiveTerrain>(*cache);
+                bypassTerrain->mapLabel="Realms\\Greek\\TestRealm";
+                bypassInput->terrain=bypassTerrain;
+                bypassInput->entities.clear();
+
+                legacy::WorldRollingSession rolling(gl,store(root),false,true,true,true);
+                const auto readsBefore=gl.stats().nativeReadbacks;
+                // World 1: bypassed by SceneSession — 0 legacy draws, 0 readbacks.
+                const auto s1=makeRollingStream(1,384,240,0x001fu,true);
+                const auto f1=rolling.consumeResident(1,s1,nullptr,[&](render::SurfaceId surface) {
+                    return live.drawBypass(gl,bypassInput,surface);
+                });
+                live.viewportImported(1);
+                require(f1.valid() && rolling.completed()==1 && rolling.bypassedWorlds()==1 &&
+                        rolling.profile().visibleDraws==0 && rolling.worldReadbacks()==0 &&
+                        gl.stats().nativeReadbacks==readsBefore && live.comparisonReadbacks()==0,
+                        ("Host-side bypass ran compatibility draws or performed GPU readbacks: "+
+                         live.report()["last_refusal"].toString().toStdString()).c_str());
+
+                // World 2: fallback when SceneSession refuses (null input) — compatibility draws execute cleanly.
+                const auto s2=makeRollingStream(1,384,240,0x001fu,false);
+                const auto f2=rolling.consumeResident(2,s2,nullptr,[&](render::SurfaceId surface) {
+                    return live.drawBypass(gl,nullptr,surface);
+                });
+                live.viewportImported(2);
+                require(f2.valid() && rolling.completed()==2 && rolling.bypassedWorlds()==1 &&
+                        rolling.profile().visibleDraws>0 && gl.stats().nativeReadbacks==readsBefore,
+                        "Host-side bypass refusal did not fall back cleanly to compatibility World draws");
+
+                // World 3: bypass resumes cleanly after fallback with 0 readbacks.
+                auto bypassInput3=std::make_shared<scene::LiveSceneWorldInput>(*bypassInput);
+                bypassInput3->world=3;
+                bypassInput3->tick+=1;
+                const auto s3=makeRollingStream(1,384,240,0x001fu,false);
+                const auto f3=rolling.consumeResident(3,s3,nullptr,[&](render::SurfaceId surface) {
+                    return live.drawBypass(gl,bypassInput3,surface);
+                });
+                live.viewportImported(3);
+                require(f3.valid() && rolling.completed()==3 && rolling.bypassedWorlds()==2 &&
+                        rolling.profile().visibleDraws==0 && gl.stats().nativeReadbacks==readsBefore,
+                        "Host-side bypass did not resume cleanly after compatibility fallback");
+
+                const auto rep=live.report();
+                const auto fp=rep["forest_presentation"].toObject();
+                const auto pc=rep["pixel_comparison"].toObject();
+                require(fp["host_bypass"].toBool() && !fp["diagnostic_pixel_diff"].toBool() &&
+                        fp["host_bypass_worlds"].toString()=="2" && fp["native_imports"].toString()=="2" &&
+                        fp["compatibility_imports"].toString()=="1" && fp["resumed_imports"].toString()=="1" &&
+                        fp["candidate_readbacks"].toString()=="0" && pc["frames"].toInt()==0 &&
+                        pc["readbacks"].toString()=="0" &&
+                        fp["views"].toArray()[2].toString()=="2" &&
+                        fp["realms"].toObject()["Realms/Greek/TestRealm"].toString()=="2",
+                        "Host-side bypass report fields mismatch");
+                live.retire();
+            }
+
+            // Explicit MNM_LIVE_SCENE_COMPARE_FRAMES=0 also keeps host bypass active.
+            qputenv(MNM_LSW_COMPARE_FRAMES,"0");
+            {
+                const auto zeroChannelPath=root/"host-bypass-zero.bin";
+                ResidentLiveScene live(zeroChannelPath.string(),0x42424243ull,root.string(),manifestPath.string());
+                require(live.hostBypassActive(),"MNM_LIVE_SCENE_COMPARE_FRAMES=0 must keep host bypass active");
+                live.retire();
+            }
+
+            // Opt-in MNM_LIVE_SCENE_COMPARE_FRAMES=4 disables host bypass and enables diagnostic pixel-diff.
+            qputenv(MNM_LSW_COMPARE_FRAMES,"4");
+            {
+                const auto diffChannelPath=root/"host-bypass-diff.bin";
+                ResidentLiveScene live(diffChannelPath.string(),0x42424244ull,root.string(),manifestPath.string());
+                require(!live.hostBypassActive(),"Opt-in MNM_LIVE_SCENE_COMPARE_FRAMES must disable host bypass");
+                const auto fp=live.report()["forest_presentation"].toObject();
+                require(!fp["host_bypass"].toBool() && fp["diagnostic_pixel_diff"].toBool(),
+                        "Opt-in diagnostic pixel-diff report flags mismatch");
+                live.retire();
+            }
+            restoreEnv();
+        } catch (...) {
+            restoreEnv();
+            throw;
+        }
+    }
     gl.destroy(capture);
     gl.destroy(legacy);
     std::cout<<"Live SceneSession snapshot, draw, redraw and resync passed\n";

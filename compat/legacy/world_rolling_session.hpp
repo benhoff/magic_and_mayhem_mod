@@ -24,8 +24,10 @@ public:
   render::Image consumeOwned(std::uint64_t sequence,
                              const CanvasProducerStream &,
                              render::Image* rasterEntry=nullptr);
+  using WorldBypassCallback = std::function<render::GpuFrame(render::SurfaceId)>;
   render::GpuFrame consumeResident(std::uint64_t, const CanvasProducerStream &,
-                                   render::Image* rasterEntry=nullptr);
+                                   render::Image* rasterEntry=nullptr,
+                                   const WorldBypassCallback& hostBypass={});
   void consumeSource(const CanvasProducerStream &);
   render::GpuFrame replayPrepared();
   // Borrowed by the same GL owner until the next resident update.
@@ -46,6 +48,7 @@ public:
     return producer_.frameCacheStats();
   }
   std::uint64_t completed() const { return completed_; }
+  std::uint64_t bypassedWorlds() const { return bypassedWorlds_; }
   unsigned firstWorldCanvas() const { return firstWorldCanvas_; }
   unsigned worldCanvas() const { return world_.canvas(); }
   CanvasWorld::AlternateStats alternateStats() const { return world_.alternateStats(); }
@@ -69,12 +72,14 @@ private:
       const std::function<void(const CanvasProducer &, const render::Image &)>
           &checkpoint,
       const std::function<void(const CanvasProducer &, const render::Image &)>
-          &entry);
+          &entry,
+      const WorldBypassCallback& hostBypass={},
+      render::GpuFrame* bypassFrame=nullptr);
   render::GlBlitter &renderer_;
   std::unique_ptr<render::GpuCanvasMirror> mirror_;
   CanvasProducerReplay producer_;
   CanvasWorld world_;
-  std::uint64_t completed_ = 0;
+  std::uint64_t completed_ = 0, bypassedWorlds_ = 0;
   unsigned firstWorldCanvas_=0,lastWorldCanvas_=0;
   std::uint64_t worldCanvasChanges_=0;
   bool failed_ = false, verify_ = true, resident_ = false;

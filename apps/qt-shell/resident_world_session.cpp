@@ -330,14 +330,22 @@ void ResidentWorldSession::pollOwned(bool acceptedNormalQuit){
         if(liveSceneTerrainBatch_)
             liveScene_->prepareTerrain(*renderer_,source.scene,source.handoff.stream);
         const auto drawStart=liveSceneTerrainBatch_ && frameTrace_?timing.nsecsElapsed():0;
-        std::optional<mnm::render::Image> rasterEntry;
-        if (liveScene_ && liveScene_->rasterTrace(source.scene)) rasterEntry.emplace();
-        ownedFrame_=world_->consumeResident(source.generation,source.handoff.stream,
-                                            rasterEntry?&*rasterEntry:nullptr);
+        if(liveScene_ && !liveSceneTerrainBatch_ && liveScene_->hostBypassActive()) {
+            ownedFrame_=world_->consumeResident(source.generation,source.handoff.stream,nullptr,
+                [&](mnm::render::SurfaceId residentSurface) {
+                    return liveScene_->drawBypass(*renderer_,source.scene,residentSurface,
+                        target_.context(),target_.offscreen);
+                });
+        } else {
+            std::optional<mnm::render::Image> rasterEntry;
+            if (liveScene_ && liveScene_->rasterTrace(source.scene)) rasterEntry.emplace();
+            ownedFrame_=world_->consumeResident(source.generation,source.handoff.stream,
+                                                rasterEntry?&*rasterEntry:nullptr);
+            if(liveScene_ && !liveSceneTerrainBatch_)
+                ownedFrame_=liveScene_->draw(*renderer_,source.scene,ownedFrame_,world_->residentSurface(),
+                    target_.context(),target_.offscreen,source.handoff.stream,rasterEntry?&*rasterEntry:nullptr);
+        }
         const auto drawMs=liveSceneTerrainBatch_ && frameTrace_?(timing.nsecsElapsed()-drawStart)/1000000.:0.;
-        if(liveScene_ && !liveSceneTerrainBatch_)
-            ownedFrame_=liveScene_->draw(*renderer_,source.scene,ownedFrame_,world_->residentSurface(),
-                target_.context(),target_.offscreen,source.handoff.stream,rasterEntry?&*rasterEntry:nullptr);
         const auto native=double(timing.nsecsElapsed())/1000000.;nativeMs_+=native;maxNativeMs_=std::max(maxNativeMs_,native);
         if(recordWorldProcessing_){
             const auto& profile=world_->profile();const auto renderAfter=renderer_->stats();
@@ -490,6 +498,7 @@ QJsonObject ResidentWorldSession::report() const {
         {"native_alternate_canvas",QJsonObject{{"enabled",alternate.enabled},{"publications",QString::number(alternate.publications)},{"frames",QString::number(alternate.frames)},{"copy_backs",QString::number(alternate.copies)},{"prepared_replays",QString::number(alternate.replays)},{"padding",int(alternate.xPadding)},{"padding_y",int(alternate.yPadding)},{"policy","Native GPU visible World with exclusive generation lease and optional centered padded backing; native history copied at entry and completed World copied back before UI. Original pointer slots are untouched."}}},
         {"first_world_canvas",int(world_?world_->firstWorldCanvas():0)},{"world_canvas",int(world_?world_->worldCanvas():0)},{"world_canvas_changes",QString::number(world_?world_->worldCanvasChanges():0)},
         {"world_context_changes",QString::number(world_?world_->worldContextChanges():0)},
+        {"world_bypassed_worlds",QString::number(world_?world_->bypassedWorlds():0)},
         {"native_terrain_direct_draws",QString::number(channel_.directTerrainDraws())},
         {"native_terrain_runs",QString::number(channel_.terrainRuns())},
         {"native_terrain_run_draws",QString::number(channel_.terrainRunDraws())},

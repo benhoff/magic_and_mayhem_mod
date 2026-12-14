@@ -31,14 +31,18 @@ public:
   void begin(const CanvasProducer &, const render::Image &nativeHistory);
   void beginRolling(const CanvasProducer &,const render::Image &nativeHistory,std::uint64_t sequence);
   void beginResident(const CanvasProducer &, render::SurfaceId, std::uint64_t sequence);
+  void beginBypassedResident(const CanvasProducer &, render::SurfaceId, std::uint64_t sequence);
   void append(const CanvasProducer &);
+  void recordBypassedDraw(const CanvasProducer &);
   render::Image complete(const render::Image &nativeReference);
   render::Image completeNormal();
   void completeResident();
+  void completeBypassedResident();
   void end(const CanvasProducer &);
   render::GpuFrame presentGpu();
   void releaseCachedImages(){if(scene_)scene_->releaseCachedImages();}
   bool active() const { return active_; }
+  bool bypassed() const { return bypassed_; }
   unsigned queue() const { return queue_; }
   unsigned canvas() const { return canvas_; }
   unsigned completedQueues() const { return completed_; }
@@ -66,7 +70,7 @@ private:
   render::SurfaceId residentSurface_=0;
   std::uint64_t residentContextChanges_=0;
   bool rolling_=false, resident_=false;
-  bool active_=false,checked_=false;
+  bool active_=false,checked_=false,bypassed_=false;
   Profile profile_;
   bool preparedReplay_=false,baselineCaptured_=false;
   bool retainCompletedImage_=false;

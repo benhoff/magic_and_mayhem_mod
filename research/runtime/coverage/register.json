@@ -221514,7 +221514,8 @@
         "research/runtime/coverage-ledger.md"
       ],
       "evidence": [
-        "LSW.forest-extensible-v24-sm09-20261213"
+        "LSW.forest-extensible-v24-sm09-20261213",
+        "LSW.forest-host-bypass-optin-diff-20261214"
       ],
       "id": "NR.scene-extensible-v24-sm09",
       "implementation": [
@@ -221536,8 +221537,8 @@
       "kind": "native_policy",
       "original": [],
       "remaining_gaps": [
-        "Live roundtrip observation exercises Forest view 0 (800x600) with pixel comparison and compatibility fallback active; views 1-3, non-Forest Windows-separator realm paths, all five effect printers (0/31, 2, 3, 4, 5), unblended 2-pass fallback, height-clip chain break, and SM09 GPU overlays (selection corners, task icons, target markers, RGB565 vertical health bars, 3-entry visual history ring, flag8c, suppression, generation reset) are verified in live-scene-world-test on Apple M1.",
-        "Effect printer kinds outside {0, 2, 3, 4, 5, 31} and unknown required TLV sections remain explicit refusals; cross-session persistence of visual history, live multi-view/multi-realm gameplay captures, and full renderer replacement remain open."
+        "Live Apple M1 observation now exercises Forest views 0-3 (views [15, 2, 1, 2]), non-Forest Realms/Celtic/Plains (12/14 pixel-exact in opt-in diff; 146/146 bypassed cleanly), and live SM09 selection corners (10 frames) + target markers (1 frame) alongside unit tests in live-scene-world-test for all five effect printers, unblended 2-pass fallback, height-clip chain break, vertical health bars, task icons, and afterimage history.",
+        "Bounded live opt-in pixel differences were observed on Celtic Plains ticks 17-18 (1 px each) and Forest views/SM09 ticks 59 (3 px) and 67-68 (362 px and 329 px); diagnosing those residual diffs, capturing live health_bar/task_icon/afterimage frames, effect printers outside {0, 2, 3, 4, 5, 31}, unknown required TLV sections, and PE32 draw-skip/replacement remain open."
       ],
       "scope": "Replace hardcoded Forest effect/type tables with extensible TLV live scene snapshot envelope v24 (MNM_LSW_EXTENSIBLE_VERSION=24, Tag 1 effect draw metadata for global 0x6de6e1 blend flag and per-instance printer/lit/visible/always-visible/height-clipped, Tag 2 SM09 creature visual descriptors for afterimage flags/suppression, target markers, selection corners, attach2, task icon, and vertical health bars), descriptor-driven sprite hash binding (types: []), lifted camera.view 0..3 and realm/surface locks, and SM09 rendering wired into SceneSession::compose. Verified by 4 Apple M1 unit tests and 45/45 pixel-identical live Forest Save/Load/Resume/Quit frames (21 pre-load ticks 1-21, 24 post-load ticks 8-31) on Apple M1.",
       "status": {
@@ -221587,6 +221588,58 @@
         "tools/original-manifest.sh",
         "tools/run-native-game.py"
       ]
+    },
+    {
+      "id": "NR.scene-host-bypass-optin-diff",
+      "title": "Host-side World bypass and opt-in diagnostic pixel-diff for SceneSession",
+      "kind": "native_policy",
+      "subsystem": "native_rendering",
+      "confidence": "high_within_scope",
+      "scope": "Default SceneSession World ownership to host-side bypass when MNM_LIVE_SCENE_FOREST_PRESENT=1 and MNM_LIVE_SCENE_COMPARE_FRAMES is unset or 0, skipping legacy compatibility World decoding/rendering, dual GPU readbacks, and 480k-pixel diffs on the host hot path while preserving seamless single-frame compatibility fallback on refusal. Opt-in diagnostic dual-readback pixel-diff remains available via MNM_LIVE_SCENE_COMPARE_FRAMES=1..96. Isolates bypass SceneSession GPU surfaces onto a shared-context GlBlitter to preserve the resident 64-handle surface budget, composites partial viewports GPU-to-GPU without readbacks, and reports views, realms, SM09 overlay counts, host bypass counters, and paired Apple M1 engine-thread time-to-pacer and inside-pacer baselines.",
+      "original": [],
+      "implementation": [
+        "apps/qt-shell/resident_live_scene.cpp",
+        "apps/qt-shell/resident_live_scene.hpp",
+        "apps/qt-shell/resident_world_session.cpp",
+        "apps/scene-session/live_world_player.cpp",
+        "apps/scene-session/live_world_player.hpp",
+        "compat/legacy/canvas_world.cpp",
+        "compat/legacy/canvas_world.hpp",
+        "compat/legacy/world_rolling_session.cpp",
+        "compat/legacy/world_rolling_session.hpp"
+      ],
+      "tests": [
+        "tests/live-scene-world-test.cpp",
+        "tests/menu-resident-quit-test.cpp",
+        "tests/menu-storage-bridge-test.cpp",
+        "tests/native-render-worker-test.cpp"
+      ],
+      "documents": [
+        "apps/scene-session/README.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "validation_dependencies": [
+        "apps/qt-shell/CMakeLists.txt",
+        "apps/scene-session/profiles/forest-quick-battle.json",
+        "tools/engine_cadence.py",
+        "tools/run-native-game.py",
+        "tools/original-manifest.sh"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      },
+      "evidence": [
+        "LSW.forest-host-bypass-optin-diff-20261214"
+      ],
+      "remaining_gaps": [
+        "PE32 still runs original simulation and traversal/CPU side effects; host-side bypass removes host compatibility World double-rendering, dual GPU readbacks, and 480k-pixel diffs only, leaving PE32 draw-skip and full renderer replacement as separate milestones.",
+        "Under opt-in diagnostic pixel-diff, Realms/Celtic/Plains (Celtic Plains One (small)) matched 12/14 frames pixel-for-pixel (ticks 1-16) with 1 differing pixel on ticks 17-18, and live Forest views 1-3 + SM09 matched 20/23 frames pixel-for-pixel across views [15, 2, 1, 2] with selected_frames=10 and target_marker_frames=1 while falling back on 3 frames (tick 59: 3 px; ticks 67-68: 362 px and 329 px) before resuming pixel-exact on ticks 69-74; diagnosing those residual live pixel diffs and capturing live health_bar/task_icon/afterimage frames remain open.",
+        "Paired Apple M1 time-to-pacer baseline captures 13 advancing updates in Arm A (diagnostic diff) and 53 in Arm B (host-side bypass) over matched 12s Save/Load/Resume/Quit dwells; sustained >100-update cadence runs and broader realm/map matrices remain separate checks."
+      ]
     }
   ],
   "builds": [
@@ -221600,8 +221653,8 @@
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-b4a4463df45d4cd0e74eb5f5a42c8b3cb7da98ab5354308a6a5a705d23c5bd8b.json",
-    "sha256": "b4a4463df45d4cd0e74eb5f5a42c8b3cb7da98ab5354308a6a5a705d23c5bd8b"
+    "path": "research/runtime/coverage/source-index-118d846708c3210786812a1988fd398dd4ebccc1f66a155ef2a06b49fd05a5f1.json",
+    "sha256": "118d846708c3210786812a1988fd398dd4ebccc1f66a155ef2a06b49fd05a5f1"
   },
   "dispatch_tables": [
     {
@@ -532276,6 +532329,78 @@
           "equals": {}
         }
       ]
+    },
+    {
+      "id": "LSW.forest-host-bypass-optin-diff-20261214",
+      "kind": "live_observation",
+      "scope": "Apple M1 unit tests (bypass, refusal fallback, resume, env toggle) plus live Apple M1 checks of non-Forest Quick Battle (Realms/Celtic/Plains diff & bypass), Forest camera views 0-3 and SM09 selection/target overlays under opt-in pixel-diff, and matched-binary paired time-to-pacer benchmark (Arm A opt-in diagnostic diff vs Arm B default host-side bypass) on Forest actor-guard-checkpoint Save/Load/Resume/Quit.",
+      "record": "research/runtime/forest-host-bypass-optin-diff-20261214.json",
+      "sha256": "305959074822be3044468f58fb28dfde6be8ae137cb70b3e0b47b3cd9d4f9ad6",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/observations/non_forest_plains_bypass/host_bypass",
+          "equals": true
+        },
+        {
+          "pointer": "/observations/non_forest_plains_bypass/world_bypassed_worlds",
+          "equals": 146
+        },
+        {
+          "pointer": "/observations/non_forest_plains_bypass/total_native_readbacks",
+          "equals": 0
+        },
+        {
+          "pointer": "/observations/non_forest_plains_bypass/fallbacks",
+          "equals": 0
+        },
+        {
+          "pointer": "/observations/forest_views_sm09/views",
+          "equals": [
+            15,
+            2,
+            1,
+            2
+          ]
+        },
+        {
+          "pointer": "/observations/forest_views_sm09/sm09_overlays/selected_frames",
+          "equals": 10
+        },
+        {
+          "pointer": "/observations/forest_views_sm09/sm09_overlays/target_marker_frames",
+          "equals": 1
+        },
+        {
+          "pointer": "/observations/paired_benchmark/arm_diff/world/pixel_comparison/different_pixels",
+          "equals": 0
+        },
+        {
+          "pointer": "/observations/paired_benchmark/arm_bypass/world/host_bypass",
+          "equals": true
+        },
+        {
+          "pointer": "/observations/paired_benchmark/arm_bypass/world/world_bypassed_worlds",
+          "equals": 151
+        },
+        {
+          "pointer": "/observations/paired_benchmark/arm_bypass/world/total_native_readbacks",
+          "equals": 0
+        },
+        {
+          "pointer": "/observations/paired_benchmark/arm_bypass/world/candidate_readbacks",
+          "equals": 0
+        },
+        {
+          "pointer": "/observations/paired_benchmark/arm_bypass/world/fallbacks",
+          "equals": 0
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -568201,12 +568326,30 @@
         "tools/campaign-order-input.py",
         "tools/menu-storage-input.py"
       ]
+    },
+    {
+      "id": "SCENE.forest-host-bypass-optin-diff-20261214",
+      "level": "live_observation",
+      "scope": "Apple M1 unit tests (bypass, refusal fallback, resume, env toggle) plus live Apple M1 checks of non-Forest Quick Battle (Realms/Celtic/Plains diff & bypass), Forest camera views 0-3 and SM09 selection/target overlays under opt-in pixel-diff, and matched-binary paired time-to-pacer benchmark (Arm A opt-in diagnostic diff vs Arm B default host-side bypass) on Forest actor-guard-checkpoint Save/Load/Resume/Quit.",
+      "behaviors": [
+        "NR.scene-host-bypass-optin-diff",
+        "NR.scene-extensible-v24-sm09"
+      ],
+      "evidence": [
+        "LSW.forest-host-bypass-optin-diff-20261214"
+      ],
+      "tests": [
+        "tests/live-scene-world-test.cpp",
+        "tests/menu-resident-quit-test.cpp",
+        "tests/menu-storage-bridge-test.cpp",
+        "tests/native-render-worker-test.cpp"
+      ]
     }
   ],
   "schema": 1,
   "scope": "Initial movement checklist; deliberately incomplete whole-game inventory. Original comparisons are historical scoped evidence; freshness is audited independently.",
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-076011becec2be21d6f08d3aeccfdfdf76805260cfa35498126db4eb914d8bf7.json",
-    "sha256": "076011becec2be21d6f08d3aeccfdfdf76805260cfa35498126db4eb914d8bf7"
+    "path": "research/runtime/coverage/evidence-dependencies-2cd6b73c64665a8ead096f563655e93ab2427e7b5dba24d73fe47ad0b90b1574.json",
+    "sha256": "2cd6b73c64665a8ead096f563655e93ab2427e7b5dba24d73fe47ad0b90b1574"
   }
 }

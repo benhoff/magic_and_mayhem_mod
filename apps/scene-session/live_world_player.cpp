@@ -493,6 +493,16 @@ render::GpuFrame LiveSceneWorldPlayer::draw(const LiveSceneWorldInput& input,ren
     return draw(input,legacy,nullptr,comparison,compareComposition);
 }
 
+render::GpuFrame LiveSceneWorldPlayer::drawScene(const LiveSceneWorldInput& input) {
+    const auto plan=prepare(input);
+    scene_->render(plan);
+    auto result=scene_->presentGpu();
+    epoch_=plan.epoch;
+    world_=input.world;
+    tick_=input.tick;
+    return result;
+}
+
 render::GpuFrame LiveSceneWorldPlayer::drawComposed(const LiveSceneWorldInput& input,
         const ReferenceReader& readReference,LiveSceneComparison& comparison) {
     return draw(input,0,&readReference,&comparison,true);

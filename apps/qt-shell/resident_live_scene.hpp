@@ -26,7 +26,12 @@ public:
                       const std::string& game,const std::string& manifest);
     ~ResidentLiveScene();
     static bool forestPresentationEnabled();
+    bool hostBypassActive() const;
     std::shared_ptr<const mnm::scene::LiveSceneWorldInput> capture(std::uint64_t world);
+    mnm::render::GpuFrame drawBypass(mnm::render::GlBlitter&,
+        const std::shared_ptr<const mnm::scene::LiveSceneWorldInput>&,
+        mnm::render::SurfaceId residentSurface,
+        QOpenGLContext* shareContext=nullptr,QOffscreenSurface* offscreen=nullptr);
     mnm::render::GpuFrame draw(mnm::render::GlBlitter&,
         const std::shared_ptr<const mnm::scene::LiveSceneWorldInput>&,
         const mnm::render::GpuFrame&,mnm::render::SurfaceId,QOpenGLContext*,QOffscreenSurface*,
