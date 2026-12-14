@@ -110,7 +110,8 @@ def main():
     parser.add_argument('--register', type=Path, default=ROOT/'research/runtime/coverage/register.json')
     parser.add_argument('--output', type=Path, required=True, help='New source-index snapshot; refuses overwrite')
     args = parser.parse_args()
-    result = index(ROOT, json.loads(args.register.read_text()))
+    from coverage_register import load_register
+    result = index(ROOT, load_register(ROOT, args.register))
     if args.output.exists():
         parser.error('Refusing to overwrite source index: '+str(args.output))
     write_report(ROOT, args.output.resolve(), (json.dumps(result, indent=2)+'\n').encode())

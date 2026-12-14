@@ -836,9 +836,10 @@ def scoped_snapshot(view, reg, deps, changed, bids, eids, wide=False, trusted_ar
             names.update(n for n in strings(data) if n in view.entries)
     selected["evidence_applicability"] = refs
     receipt_cache = shared_state.setdefault("receipt_cache", {}) if shared_state is not None else None
+    receipt_files = sorted(n for n in view.entries if n.startswith(RECEIPTS) and n.endswith(".jsonl"))
     journal, paths = read_journal(view.payload, trusted_archives=trusted_archives,
                                   raw_bytes=view.raw, trusted_frozen_sha256=trusted_frozen_sha256,
-                                  receipt_cache=receipt_cache)
+                                  receipt_cache=receipt_cache, receipt_files=receipt_files)
     unindexed = {n for n in changed & view.entries.keys()
                  if (n == FROZEN or n.startswith(RECEIPTS)) and n not in paths}
     if unindexed:
@@ -1264,12 +1265,8 @@ def _write_index(root):
         name = "research/runtime/coverage/evidence-dependencies-" + sha + ".json"
         if name not in view.entries:
             write_report(root, name, body)
-        path = Path(root) / REGISTER
-        old = path.read_bytes()
-        reg[INDEX] = dict(path=name, sha256=sha)
-        from coverage_bookkeeping import atomic_replace
-
-        atomic_replace(path, (json.dumps(reg, indent=2) + "\n").encode(), old)
+        from coverage_register import update_register_metadata
+        update_register_metadata(root, {INDEX: dict(path=name, sha256=sha)}, path=REGISTER)
         return name
     finally:
         view.close()

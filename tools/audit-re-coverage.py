@@ -4,6 +4,7 @@ import argparse
 import json
 from pathlib import Path
 from coverage_audit import audit, markdown
+from coverage_register import load_register
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -18,7 +19,7 @@ def main():
     for path in (args.json, args.markdown):
         if path and path.exists():
             parser.error(f'Refusing to overwrite report: {path}')
-    report = audit(ROOT, json.loads(args.register.read_text()))
+    report = audit(ROOT, load_register(ROOT, args.register))
     for path, content in ((args.json, json.dumps(report, indent=2)+'\n'), (args.markdown, markdown(report))):
         if path:
             path.parent.mkdir(parents=True, exist_ok=True)

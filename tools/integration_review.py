@@ -220,7 +220,8 @@ def review_history(root, base, tips, *, record=False, reason='', database=None, 
         if not reason.strip() or database is None or not behaviors:
             raise ValueError('Recording needs a concrete reason, affected behavior IDs and dedicated review database')
         report = managed_report(root, report)
-        known = {b['id'] for b in json.loads((root/REGISTER).read_bytes())['behaviors']}
+        from coverage_register import load_register
+        known = {b['id'] for b in load_register(root, REGISTER)['behaviors']}
         if set(behaviors)-known:
             raise ValueError('Unknown affected behavior IDs: '+str(sorted(set(behaviors)-known)))
     base = git(root, 'rev-parse', '--verify', '--end-of-options', base+'^{commit}').decode().strip()

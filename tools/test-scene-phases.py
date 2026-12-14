@@ -88,7 +88,8 @@ def main():
         path = args.report.resolve()
         if path.exists() or path.parent != ROOT/'research/runtime' or path.suffix != '.json':
             parser.error('use a fresh research/runtime JSON reference for new reports')
-    register = json.loads((ROOT/'research/runtime/coverage/register.json').read_bytes())
+    from coverage_register import load_register
+    register = load_register(ROOT)
     row = next(b for b in register['behaviors'] if b['id'] == BEHAVIOR)
     contract = behavior_contract(row, {b['id']: b for b in register['builds']})
 

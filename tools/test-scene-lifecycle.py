@@ -162,7 +162,8 @@ def main():
     if args.output:
         out.mkdir(parents=True, exist_ok=False)
     print(out, flush=True)
-    register = json.loads((ROOT / 'research/runtime/coverage/register.json').read_text())
+    from coverage_register import load_register
+    register = load_register(ROOT)
     declaration = module('scene_claims', ROOT / 'tools/draft-coverage-claims.py').declaration(
         ROOT, register, BEHAVIORS, ['scene.owned-lifecycle-preview'])
     declaration['sources'].update(sources(register))

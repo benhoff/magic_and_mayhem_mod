@@ -116,6 +116,32 @@ class RegisterShardTests(unittest.TestCase):
             self.assertEqual(len(assembled['evidence']), 3)
             self.assertEqual(len(assembled['scenarios']), 2)
 
+    def test_write_update_metadata_git_load_and_artifact_exclusion(self):
+        from coverage_evidence import artifact
+        from coverage_register import load_register_from_git, update_register_metadata, write_register
+        self.assertFalse(artifact('research/runtime/coverage/subsystems/AI.json'))
+        reg = self.sample_register()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            subprocess.run(['git', '-C', str(root), 'init', '-q'], check=True)
+            subprocess.run(['git', '-C', str(root), 'config', 'user.email', 'test@example.com'], check=True)
+            subprocess.run(['git', '-C', str(root), 'config', 'user.name', 'Test'], check=True)
+            written = write_register(root, reg, shard=True)
+            self.assertIn(REGISTER, written)
+            self.assertEqual(len(written), 4)  # manifest + AI + NR + SHARED
+            # Metadata-only update touches only the compact manifest, not shards.
+            ai_path = root / 'research/runtime/coverage/subsystems/AI.json'
+            ai_before = ai_path.read_bytes()
+            update_register_metadata(root, {'code_index': {'path': 'research/runtime/coverage/source-index-test.json', 'sha256': 'a' * 64}})
+            self.assertEqual(ai_path.read_bytes(), ai_before)
+            reloaded = load_register(root)
+            self.assertEqual(reloaded['code_index']['sha256'], 'a' * 64)
+            self.assertEqual(len(reloaded['behaviors']), 3)
+            subprocess.run(['git', '-C', str(root), 'add', '.'], check=True)
+            subprocess.run(['git', '-C', str(root), 'commit', '-qm', 'sharded'], check=True)
+            from_git = load_register_from_git(root, 'HEAD')
+            self.assertEqual(from_git, reloaded)
+
 
 if __name__ == '__main__':
     unittest.main()

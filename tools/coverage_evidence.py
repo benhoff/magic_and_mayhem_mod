@@ -38,12 +38,14 @@ KEEP = {'research/runtime/coverage/register.json',
         'research/runtime/coverage/path-aliases.json',
         'research/formats/mmsprite-source-lock.json'}
 OPTIONAL_POINTERS = {'research/runtime/coverage/frozen-change-reviews.jsonl'}
+REGISTER_SHARDS_PREFIX = 'research/runtime/coverage/subsystems/'
 
 
 def artifact(path):
     """Versioned storage policy: retain research prose, source, and live registers."""
     p = Path(path)
     return (p.as_posix().startswith(('research/runtime/', 'research/formats/')) and p.as_posix() not in KEEP
+            and not p.as_posix().startswith(REGISTER_SHARDS_PREFIX)
             and not p.name.endswith(('register.json', '-coverage.json'))
             and (p.suffix in {'.json', '.bin', '.png', '.log', '.gz'}
                  or (p.suffix == '.md' and p.name.startswith('summary')

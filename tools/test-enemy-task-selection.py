@@ -40,7 +40,8 @@ def main():
     out = args.output.resolve()
     if out.exists() or not out.is_relative_to(ROOT / 'working') or (ROOT / args.report).exists():
         parser.error('Use fresh owned output and report paths')
-    register = json.loads((ROOT / 'research/runtime/coverage/register.json').read_bytes())
+    from coverage_register import load_register
+    register = load_register(ROOT)
     behavior = next((b for b in register['behaviors'] if b['id'] == BEHAVIOR), None)
     if behavior is None:
         parser.error('Register the selector contract before comparison')

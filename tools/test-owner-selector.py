@@ -28,7 +28,8 @@ def main():
     if (out.exists() or not out.is_relative_to(ROOT / 'working') or path.exists()
             or not path.is_relative_to(ROOT / 'research/runtime')):
         parser.error('Use a fresh working directory and research/runtime report')
-    register = json.loads((ROOT / 'research/runtime/coverage/register.json').read_bytes())
+    from coverage_register import load_register
+    register = load_register(ROOT)
     row = next(b for b in register['behaviors'] if b['id'] == BEHAVIOR)
     contract = behavior_contract(row, {b['id']: b for b in register['builds']})
 

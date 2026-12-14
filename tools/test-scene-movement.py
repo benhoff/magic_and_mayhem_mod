@@ -328,7 +328,8 @@ def main():
         print(json.dumps(result))
         return
 
-    register = json.loads((ROOT/'research/runtime/coverage/register.json').read_bytes())
+    from coverage_register import load_register
+    register = load_register(ROOT)
     behavior = next(b for b in register['behaviors'] if b['id'] == BEHAVIOR)
     contract = behavior_contract(behavior, {b['id']: b for b in register['builds']})
 

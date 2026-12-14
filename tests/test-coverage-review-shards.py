@@ -153,5 +153,34 @@ class Shards(unittest.TestCase):
         self.assertEqual([r['id'] for r in accepted['reviews']], ['rec-1', 'rec-2'])
         self.assertEqual(accepted['frozen_sha256'], current['frozen_sha256'])
 
+    def test_directory_receipt_mode_avoids_change_reviews_churn(self):
+        import subprocess
+        from coverage_reviews import enable_directory_mode, storage
+        subprocess.run(['git', '-C', str(self.root), 'init', '-q'], check=True)
+        subprocess.run(['git', '-C', str(self.root), 'config', 'user.name', 'Test'], check=True)
+        subprocess.run(['git', '-C', str(self.root), 'config', 'user.email', 'test@example.invalid'], check=True)
+        self.seed([{'id': 'historic-1'}])
+        freeze_journal(self.root)
+        enable_directory_mode(self.root)
+        before_bytes = self.path.read_bytes()
+        # Adding content-addressed receipt files does not touch change-reviews.json.
+        store_receipts(self.root, [{'id': 'dir-a'}])
+        self.assertEqual(self.path.read_bytes(), before_bytes)
+        subprocess.run(['git', '-C', str(self.root), 'add', '.'], check=True)
+        subprocess.run(['git', '-C', str(self.root), 'commit', '-qm', 'dir-a'], check=True)
+        acc = accepted_journal(self.root)
+        self.assertEqual([r['id'] for r in acc['reviews']], ['dir-a'])
+        # Appending another receipt preserves storage without touching change-reviews.json.
+        store_receipts(self.root, [{'id': 'dir-b'}])
+        loaded, _ = load_journal(self.root, trusted_frozen_sha256=acc['frozen_sha256'])
+        self.assertEqual({r['id'] for r in loaded['reviews']}, {'dir-a', 'dir-b'})
+        preserve_storage(storage(acc), storage(loaded))
+        # Removing an accepted directory receipt must fail preserve_storage.
+        first_sha = acc['_directory_receipts'][0]
+        (self.root / receipt_path(first_sha)).unlink()
+        broken, _ = load_journal(self.root, trusted_frozen_sha256=acc['frozen_sha256'])
+        with self.assertRaisesRegex(ValueError, 'directory review receipt'):
+            preserve_storage(storage(acc), storage(broken))
+
 
 if __name__ == '__main__': unittest.main()

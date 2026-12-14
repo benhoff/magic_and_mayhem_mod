@@ -12,6 +12,7 @@ from coverage_register import (
     split_register,
     subsystem_key,
     verify_roundtrip,
+    write_register,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -97,6 +98,8 @@ def main():
     mode.add_argument('--subsystem', help='Inspect one subsystem shard (e.g. AI, GP, NR, TOOL)')
     mode.add_argument('--behavior', help='Inspect one behavior ID plus linked evidence and scenarios')
     mode.add_argument('--verify-roundtrip', action='store_true', help='Verify lossless split/assemble round-trip')
+    mode.add_argument('--shard', action='store_true', help='Convert register.json on disk to subsystem shards')
+    parser.add_argument('--execute', action='store_true', help='Write sharded files on disk (with --shard)')
     args = parser.parse_args()
 
     reg = load_register(args.root, args.register)
@@ -106,6 +109,20 @@ def main():
         return cmd_subsystem(reg, args.subsystem, args.json)
     if args.behavior:
         return cmd_behavior(reg, args.behavior)
+    if args.shard:
+        summary = verify_roundtrip(reg)
+        if args.execute:
+            written = write_register(args.root, reg, path=args.register, shard=True)
+            reloaded = load_register(args.root, args.register)
+            for section in SHARD_SECTIONS:
+                if {r['id']: r for r in reloaded[section]} != {r['id']: r for r in reg[section]}:
+                    raise ValueError('Post-write sharded register verification failed: ' + section)
+            summary['written'] = len(written)
+            summary['execute'] = True
+        else:
+            summary['execute'] = False
+        print(json.dumps(summary, indent=2))
+        return 0
     result = verify_roundtrip(reg)
     print(json.dumps(result, indent=2))
     return 0

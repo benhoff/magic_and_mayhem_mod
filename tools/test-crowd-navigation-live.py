@@ -382,7 +382,8 @@ def main():
         p.error('Require fresh owned output/report and60..900 seconds')
     out.mkdir(parents=True)
     write_report(ROOT,a.report.as_posix().removesuffix('.json')+'-driver.bin',Path(__file__).read_bytes())
-    register=json.loads((ROOT/'research/runtime/coverage/register.json').read_bytes())
+    from coverage_register import load_register
+    register=load_register(ROOT)
     bs=[b for b in register['behaviors']if b['id']in('NP.crowd-destinations','HOST.crowd-navigation','NP.crowd-idle-yield','HOST.crowd-idle-yield','HOST.navigation-performance','HOST.navigation-baseline')]
     paths=set().union(*(required_sources(b)for b in bs))|{'tools/test-crowd-navigation-live.py',
         'tools/run-native-owned.py','tools/native_output_owner.py',

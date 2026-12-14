@@ -227,11 +227,14 @@ class Workspace:
         path = self.root/REVIEWS
         previous = path.read_bytes()
         active = json.loads(previous)
-        if 'frozen_sha256' in active:
+        if active.get('receipt_index_mode') == 'directory':
+            store_receipts(self.root, pending)
+        elif 'frozen_sha256' in active:
             active['receipt_index'].extend(store_receipts(self.root, pending))
+            atomic_replace(path, encoded(active), previous)
         else:
             active['reviews'].extend(pending)
-        atomic_replace(path, encoded(active), previous)
+            atomic_replace(path, encoded(active), previous)
         # Update local workspace metadata directly instead of re-reading and
         # re-hashing the entire journal we just synced and atomically wrote.
         ids = json.loads(self.meta('imported_ids') or '[]')
@@ -278,10 +281,9 @@ class Workspace:
 
 def refresh_index(root):
     """Explicitly acknowledged indexing review, never a behavior mapping review."""
+    from coverage_register import load_register, update_register_metadata
     root = Path(root)
-    path = root/REGISTER
-    previous = path.read_bytes()
-    register = json.loads(previous)
+    register = load_register(root, REGISTER)
     data = (json.dumps(source_index.index(root, register), indent=2) + '\n').encode()
     sha = hashlib.sha256(data).hexdigest()
     name = f'research/runtime/coverage/source-index-{sha}.json'
@@ -291,8 +293,7 @@ def refresh_index(root):
             raise ValueError('Existing source census content mismatch')
     else:
         write_report(root, target, data)
-    register['code_index'] = {'path': name, 'sha256': sha}
-    atomic_replace(path, (json.dumps(register, indent=2) + '\n').encode(), previous)
+    update_register_metadata(root, {'code_index': {'path': name, 'sha256': sha}}, path=REGISTER)
     return name
 
 

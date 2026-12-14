@@ -112,7 +112,8 @@ def main():
     report = (ROOT / args.report).resolve()
     if report.exists() or not report.is_relative_to(ROOT/'research/runtime'):
         parser.error('Provide a fresh research/runtime report')
-    register = json.loads((ROOT/'research/runtime/coverage/register.json').read_bytes())
+    from coverage_register import load_register
+    register = load_register(ROOT)
     row = next(b for b in register['behaviors'] if b['id'] == 'AI.host-owner-selector')
     scenario = next(s for s in register['scenarios'] if s['id'] == 'ai.host-owner-selector-stream')
     sources = {p: hashlib.sha256((ROOT/p).read_bytes()).hexdigest() for p in sorted(required_sources(row))}

@@ -11,7 +11,7 @@ from coverage_claims import behavior_contract
 from coverage_reviews import read_journal
 from coverage_evidence import decode_bytes, mapped_commit
 
-REGISTER = 'research/runtime/coverage/register.json'
+from coverage_register import load_register_from_git
 REVIEWS = 'research/runtime/coverage/change-reviews.json'
 
 
@@ -53,7 +53,7 @@ def inherited_history(root, base, current, reviews, staged=False):
         registers={}
         def records(commit):
             if commit not in registers:
-                registers[commit]={e['id']:e for e in json.loads(git(root,'show',commit+':'+REGISTER))['evidence']}
+                registers[commit]={e['id']:e for e in load_register_from_git(root, commit)['evidence']}
             return registers[commit]
         def ancestor(a,b):
             return subprocess.run(['git','-C',str(root),'merge-base','--is-ancestor',a,b],stdout=subprocess.DEVNULL,stderr=subprocess.PIPE).returncode==0
@@ -78,9 +78,18 @@ def inherited_history(root, base, current, reviews, staged=False):
     base_doc = json.loads(git(root, 'show', base + ':' + REVIEWS))
     trusted = base_doc.get('archives', [])
     base_frozen = base_doc.get('frozen_sha256')
+    def rev_receipt_files(rev, doc):
+        if doc.get('receipt_index_mode') != 'directory':
+            return None
+        try:
+            out = git(root, 'ls-tree', '--name-only', '-r', rev, '--', 'research/runtime/coverage/review-receipts')
+        except subprocess.CalledProcessError:
+            return []
+        return sorted(line for line in out.decode().splitlines() if line.endswith('.jsonl'))
+
     baseline_reviews, _ = read_journal(lambda path: decode_bytes(root, git(root, 'show', base + ':' + path)),
         trusted_archives=trusted, raw_bytes=lambda path: git(root, 'show', base + ':' + path),
-        trusted_frozen_sha256=base_frozen)
+        trusted_frozen_sha256=base_frozen, receipt_files=rev_receipt_files(base, base_doc))
     old_ids = {r['id'] for r in baseline_reviews['reviews']}
     historical = set()
     for parent in sorted(parents):
@@ -88,7 +97,7 @@ def inherited_history(root, base, current, reviews, staged=False):
         if subprocess.run(['git', '-C', str(root), 'merge-base', '--is-ancestor', parent, base],
                           stdout=subprocess.DEVNULL, stderr=subprocess.PIPE).returncode == 0:
             continue
-        register = json.loads(git(root, 'show', parent + ':' + REGISTER))
+        register = load_register_from_git(root, parent)
         builds = {b['id']: b for b in register['builds']}
         evidence = {e['id']: e for e in register['evidence']}
         result['parents'].append(parent)
@@ -120,7 +129,7 @@ def inherited_history(root, base, current, reviews, staged=False):
         common_frozen = base_frozen if base_frozen and parent_doc.get('frozen_sha256') == base_frozen else None
         journal, _ = read_journal(lambda path: decode_bytes(root, git(root, 'show', parent + ':' + path)),
             trusted_archives=common, raw_bytes=lambda path: git(root, 'show', parent + ':' + path),
-            trusted_frozen_sha256=common_frozen)
+            trusted_frozen_sha256=common_frozen, receipt_files=rev_receipt_files(parent, parent_doc))
         for r in journal['reviews']:
             if r['id'] not in old_ids and current_reviews.get(r['id']) == r:
                 historical.add(r['id'])

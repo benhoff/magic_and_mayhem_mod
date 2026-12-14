@@ -60,7 +60,8 @@ def main():
     parser.add_argument('--require-applicable',action='store_true',help='Fail if this evidence cannot preserve every existing declared milestone; never bypass the full audit/gate')
     args = parser.parse_args()
     root = args.root.resolve()
-    register = json.loads((root/REGISTER).read_text())
+    from coverage_register import load_register
+    register = load_register(root, REGISTER)
     ev = next(v for v in register['evidence'] if v['id'] == args.evidence)
     b = next(v for v in register['behaviors'] if v['id'] == args.behavior)
     builds = {v['id']: v for v in register['builds']}

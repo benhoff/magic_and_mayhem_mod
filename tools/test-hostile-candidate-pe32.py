@@ -484,7 +484,8 @@ def main():
     if (output.exists() or not output.is_relative_to(ROOT / 'working')
             or report_path.exists() or (prefix and report_path.with_suffix('.tar.gz').exists())):
         parser.error('Use fresh owned output and report paths')
-    register = json.loads((ROOT / 'research/runtime/coverage/register.json').read_bytes())
+    from coverage_register import load_register
+    register = load_register(ROOT)
     if args.summon_score_host:
         ids += ('AI.host-summon-score',)
     behaviors = [next(row for row in register['behaviors'] if row['id'] == bid) for bid in ids]

@@ -157,11 +157,102 @@ def assemble_register(document, read_shard_bytes):
 def load_register(root, path=REGISTER):
     """Load either a monolithic or sharded register.json from a repository root."""
     root = Path(root).resolve()
-    target = (root / path).resolve()
-    if Path(path).is_absolute() or not target.is_relative_to(root):
+    target = Path(path)
+    if not target.is_absolute():
+        target = root / target
+    target = target.resolve()
+    if not target.is_relative_to(root):
         raise ValueError(f'Escaping register path: {path}')
     doc = json.loads(read_bytes(target, root=root))
     return assemble_register(doc, lambda rel: read_bytes((root / rel).resolve(), root=root))
+
+
+def load_register_from_git(root, rev, path=REGISTER):
+    """Load either a monolithic or sharded register.json from a Git revision."""
+    import subprocess
+    root = Path(root).resolve()
+    raw = subprocess.check_output(['git', '-C', str(root), 'show', f'{rev}:{path}'], stderr=subprocess.PIPE)
+    doc = json.loads(raw)
+    if 'register_shards' not in doc:
+        return doc
+    paths = [entry['path'] for entry in doc['register_shards']]
+    proc = subprocess.Popen(
+        ['git', '-C', str(root), 'cat-file', '--batch'],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+    blobs = {}
+    try:
+        proc.stdin.write(b''.join(f'{rev}:{p}\n'.encode() for p in paths))
+        proc.stdin.flush()
+        for p in paths:
+            header = proc.stdout.readline().split()
+            if len(header) != 3 or header[1] != b'blob':
+                raise ValueError(f'Missing register shard {p} at {rev}')
+            size = int(header[2])
+            body = proc.stdout.read(size)
+            if len(body) != size or proc.stdout.read(1) != b'\n':
+                raise ValueError(f'Truncated register shard {p} at {rev}')
+            blobs[p] = body
+    finally:
+        for stream in (proc.stdin, proc.stdout, proc.stderr):
+            try:
+                stream.close()
+            except OSError:
+                pass
+        proc.wait()
+    return assemble_register(doc, lambda rel: blobs[rel])
+
+
+def write_register(root, register, *, path=REGISTER, shard=None, shard_dir=SUBSYSTEM_DIR):
+    """Write a register preserving sharded vs monolithic storage (or switching via shard=True/False)."""
+    from coverage_bookkeeping import atomic_replace
+    root = Path(root).resolve()
+    target = root / path
+    previous = target.read_bytes() if target.is_file() else None
+    prior_doc = json.loads(previous) if previous is not None else {}
+    use_shards = ('register_shards' in prior_doc) if shard is None else bool(shard)
+    if not use_shards:
+        data = (json.dumps(register, indent=2) + '\n').encode('utf-8')
+        if data != previous:
+            atomic_replace(target, data, previous)
+            return [path]
+        return []
+    manifest, shards = split_register(register, shard_dir=shard_dir)
+    written = []
+    prior_paths = {e['path'] for e in prior_doc.get('register_shards', ())}
+    for shard_path, raw in sorted(shards.items()):
+        sp = root / shard_path
+        old_raw = sp.read_bytes() if sp.is_file() else None
+        if old_raw != raw:
+            atomic_replace(sp, raw, old_raw)
+            written.append(shard_path)
+    for obsolete in sorted(prior_paths - set(shards)):
+        op = root / obsolete
+        if op.is_file():
+            op.unlink()
+    manifest_bytes = canonical_bytes(manifest)
+    if manifest_bytes != previous:
+        atomic_replace(target, manifest_bytes, previous)
+        written.insert(0, path)
+    return written
+
+
+def update_register_metadata(root, updates, *, path=REGISTER):
+    """Update top-level register metadata keys without touching subsystem shards."""
+    from coverage_bookkeeping import atomic_replace
+    root = Path(root).resolve()
+    target = root / path
+    previous = target.read_bytes()
+    doc = json.loads(previous)
+    for key, value in updates.items():
+        if key in SHARD_SECTIONS or key == 'register_shards':
+            raise ValueError('Use write_register for sharded register sections: ' + key)
+        doc[key] = value
+    data = canonical_bytes(doc) if 'register_shards' in doc else (json.dumps(doc, indent=2) + '\n').encode('utf-8')
+    atomic_replace(target, data, previous)
+    return path
 
 
 def verify_roundtrip(register):

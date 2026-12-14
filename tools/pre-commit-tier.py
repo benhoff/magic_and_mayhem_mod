@@ -76,11 +76,12 @@ def staged_entries(root):
 
 
 def register_linked_paths(root):
-    """Read paths explicitly referenced in the current register.json."""
+    """Read paths explicitly referenced in the current register.json (monolithic or sharded)."""
     reg_path = Path(root) / REGISTER
     if not reg_path.is_file():
         return set()
-    reg = json.loads(reg_path.read_text(encoding="utf-8"))
+    from coverage_register import load_register
+    reg = load_register(root, REGISTER)
     linked = set()
     for b in reg.get("behaviors", ()):
         for role in ("implementation", "tests", "documents", "validation_dependencies"):
