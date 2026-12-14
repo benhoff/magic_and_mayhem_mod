@@ -43055,6 +43055,7 @@
         "replacement": "none",
         "understanding": "partial"
       },
+      "subsystem": "native_rendering",
       "tests": [
         "tests/scene-phase-cases.h",
         "tools/test-scene-phases.py"
@@ -43098,6 +43099,7 @@
         "replacement": "none",
         "understanding": "partial"
       },
+      "subsystem": "native_rendering",
       "tests": [
         "tests/scene-state-readers.c",
         "tools/test-scene-state.py"
@@ -43136,6 +43138,7 @@
         "replacement": "none",
         "understanding": "partial"
       },
+      "subsystem": "native_rendering",
       "tests": [
         "tests/scene-advance.c",
         "tools/test-scene-advance.py"
@@ -43174,6 +43177,7 @@
         "replacement": "none",
         "understanding": "partial"
       },
+      "subsystem": "native_rendering",
       "tests": [
         "tests/scene-reuse.c",
         "tools/test-scene-reuse.py"
@@ -43477,6 +43481,7 @@
         "replacement": "none",
         "understanding": "partial"
       },
+      "subsystem": "native_rendering",
       "tests": [
         "tests/scene-spawn.c",
         "tools/test-scene-spawn.py"
@@ -43517,6 +43522,7 @@
         "replacement": "none",
         "understanding": "partial"
       },
+      "subsystem": "native_rendering",
       "tests": [
         "tests/scene-movement.c",
         "tools/test-scene-movement.py"
@@ -43559,6 +43565,7 @@
         "replacement": "none",
         "understanding": "partial"
       },
+      "subsystem": "native_rendering",
       "tests": [
         "tests/scene-interrupt.c",
         "tools/test-scene-interrupt.py"
@@ -43602,6 +43609,7 @@
         "replacement": "none",
         "understanding": "partial"
       },
+      "subsystem": "native_rendering",
       "tests": [
         "tests/scene-visual.c",
         "tests/scene-visual-state.cpp",
@@ -43814,6 +43822,7 @@
         "replacement": "none",
         "understanding": "partial"
       },
+      "subsystem": "native_rendering",
       "tests": [
         "tests/scene-terrain.c",
         "tests/scene-terrain-occlusion.cpp",
@@ -43857,6 +43866,7 @@
         "replacement": "none",
         "understanding": "partial"
       },
+      "subsystem": "native_rendering",
       "tests": [
         "tests/scene-picking.c",
         "tests/scene-picking-state.cpp",
@@ -43901,6 +43911,7 @@
         "replacement": "none",
         "understanding": "partial"
       },
+      "subsystem": "native_rendering",
       "tests": [
         "tests/scene-consumer.c",
         "tests/scene-consumer-retire.cpp",
@@ -44078,6 +44089,7 @@
         "replacement": "none",
         "understanding": "partial"
       },
+      "subsystem": "native_rendering",
       "tests": [
         "tests/scene-guarded-pass.c",
         "tests/scene-guarded-pass.cpp",

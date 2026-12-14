@@ -102,6 +102,13 @@ class PathAliasTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 pa.decode(payload)
 
+    def test_drawing_corpus_load_tool_resolves_archived_tools(self):
+        import drawing_corpus
+        surface = drawing_corpus.load_tool('check-surface-fixtures')
+        retain = drawing_corpus.load_tool('retain-drawing-session')
+        self.assertEqual(surface.ROOT, drawing_corpus.ROOT)
+        self.assertTrue(callable(retain.retain))
+
 
 if __name__ == '__main__':
     unittest.main()

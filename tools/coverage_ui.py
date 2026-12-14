@@ -70,13 +70,13 @@ def track_view(definition, behaviors, evidence):
     tracks = []
     for track in definition['tracks']:
         milestones = []
-        track_ids = {b['id'] for b in behaviors if b['subsystem'] in track['subsystems']}
+        track_ids = {b['id'] for b in behaviors if b.get('subsystem') in track['subsystems']}
         for milestone in track['milestones']:
             checks, missing = [], []
             for requirement in milestone['requirements']:
                 ids = requirement.get('behaviors', [])
                 if 'subsystem' in requirement:
-                    ids = [b['id'] for b in behaviors if b['subsystem'] == requirement['subsystem']]
+                    ids = [b['id'] for b in behaviors if b.get('subsystem') == requirement['subsystem']]
                     if not ids: missing.append('subsystem:' + requirement['subsystem'])
                 for bid in ids:
                     track_ids.add(bid)
@@ -133,7 +133,7 @@ def spell_view(definition, behaviors):
     if plan is None:
         return None
     by_id = {b['id']: b for b in behaviors}
-    catalog = {b['id'] for b in behaviors if b['subsystem'] == 'spell_dispatch'}
+    catalog = {b['id'] for b in behaviors if b.get('subsystem') == 'spell_dispatch'}
     unused = plan['unused_behaviors']
     if len(unused) != len(set(unused)) or not set(unused) <= catalog:
         raise ValueError('Invalid unused spell catalog selection')

@@ -29,9 +29,34 @@ def sha(data):
 
 
 def load_tool(name):
-    spec = importlib.util.spec_from_file_location(name.replace('-', '_'), ROOT / 'tools' / (name + '.py'))
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    rel = f'tools/{name}.py'
+    path = ROOT / rel
+    aliased = None
+    if not path.is_file():
+        from path_aliases import resolve as resolve_alias
+        aliased = resolve_alias(ROOT, rel)
+        if aliased:
+            path = ROOT / aliased
+    mod_name = name.replace('-', '_')
+    if aliased is None:
+        spec = importlib.util.spec_from_file_location(mod_name, path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+    import sys
+    import types
+    logical = ROOT / rel
+    module = types.ModuleType(mod_name)
+    module.__file__ = str(logical)
+    parent = str(path.parent)
+    added = parent not in sys.path
+    if added:
+        sys.path.insert(0, parent)
+    try:
+        exec(compile(path.read_bytes(), str(logical), 'exec'), module.__dict__)
+    finally:
+        if added and parent in sys.path:
+            sys.path.remove(parent)
     return module
 
 

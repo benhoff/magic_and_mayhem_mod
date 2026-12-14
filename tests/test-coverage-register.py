@@ -142,6 +142,17 @@ class RegisterShardTests(unittest.TestCase):
             from_git = load_register_from_git(root, 'HEAD')
             self.assertEqual(from_git, reloaded)
 
+    def test_all_registered_behaviors_have_subsystem_and_ui_tolerates_missing(self):
+        from coverage_ui import spell_view, track_view
+        reg = load_register(ROOT)
+        missing = [b['id'] for b in reg['behaviors'] if not b.get('subsystem')]
+        self.assertEqual(missing, [])
+        # Defensive check: UI views do not crash if a synthetic behavior omits subsystem.
+        synthetic = [{'id': 'X.one', 'kind': 'recovered', 'status': {'implementation': 'none', 'comparison': 'none', 'integration': 'none', 'replacement': 'none'}, 'evidence': []}]
+        tracks = track_view({'tracks': [{'id': 'rendering', 'title': 'R', 'subsystems': ['native_rendering'], 'milestones': []}]}, synthetic, [])
+        self.assertEqual(tracks[0]['behaviors'], [])
+        self.assertEqual(spell_view({'spell_progress': {'unused_behaviors': [], 'groups': [], 'spells': []}}, synthetic)['named_behaviors'], [])
+
 
 if __name__ == '__main__':
     unittest.main()
