@@ -44052,6 +44052,52 @@
         "tools/run-native-game.py",
         "tools/original-manifest.sh"
       ]
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/scene-guarded-pass.md"
+      ],
+      "evidence": [
+        "SM13.scene-guarded-pass-20261213"
+      ],
+      "id": "NR.scene-guarded-pass",
+      "implementation": [
+        "reconstruction/rendering/scene_guarded_pass.h"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "Isolated i386 advancing-World (46afc0) fixture across 4 multi-tick scenarios (10 advancing ticks per arm) with stubbed GetAsyncKeyState (5c5290), neutral movement isolation stubs and silent audio manager (audioMgr+0x1c==0). Live DirectDraw/DirectSound runtime injection and live original-drawing bypass over a full supported gameplay scenario (SM14) remain pending. Historical inventory unavailable for formal mapping."
+      ],
+      "scope": "Isolated No-CD 40209ca7 multi-tick advancing World (46afc0) scene pass composing SM03-SM12 native-owned state without original draw-queue submission (scene+0x231==0, 6e8db0==0): effect unlink (49bd20/49a600), creature movement/reservation/occupancy bit-0 repair and 4f13f0 placement, local first-discovery sight propagation (506220/466870/508ca0), native visual history/markers/bars (SM09), native 3-bit terrain occlusion sweep and water-layer nonWaterCount (SM10), native ground/creature/artifact/Raise-Dead/box-select picking and 4a3c70 cursor outputs (SM11), and queue retirement, 52ab80 active marker clear, deferred CW/CCW camera rotation (508a10/4945f0/556330) and 4ff1d0 ambient water audio (SM12).",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "tests": [
+        "tests/scene-guarded-pass.c",
+        "tests/scene-guarded-pass.cpp",
+        "tools/test-scene-guarded-pass.py"
+      ],
+      "title": "Unified guarded state-only scene pass over advancing gameplay",
+      "validation_dependencies": [
+        "tests/scene-phase-probe.c",
+        "tests/scene-phase-cases.h",
+        "tests/rts-controls-freestanding32.h",
+        "reconstruction/rendering/creature_drawing.h",
+        "tests/scene-advance.c",
+        "tests/scene-reuse.c",
+        "tests/scene-spawn.c",
+        "reconstruction/rendering/scene_state_visit.h",
+        "reconstruction/rendering/scene_visual_state.h",
+        "reconstruction/rendering/scene_terrain_occlusion.h",
+        "reconstruction/rendering/scene_picking_state.h",
+        "reconstruction/rendering/scene_consumer_retire.h"
+      ]
     }
   ],
   "evidence": [
@@ -107510,6 +107556,75 @@
       "record": "research/runtime/forest-host-bypass-optin-diff-20261214.json",
       "scope": "Apple M1 unit tests (bypass, refusal fallback, resume, env toggle) plus live Apple M1 checks of non-Forest Quick Battle (Realms/Celtic/Plains diff & bypass), Forest camera views 0-3 and SM09 selection/target overlays under opt-in pixel-diff, and matched-binary paired time-to-pacer benchmark (Arm A opt-in diagnostic diff vs Arm B default host-side bypass) on Forest actor-guard-checkpoint Save/Load/Resume/Quit.",
       "sha256": "305959074822be3044468f58fb28dfde6be8ae137cb70b3e0b47b3cd9d4f9ad6",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_stable"
+        },
+        {
+          "equals": 50,
+          "pointer": "/comparison/boundaries"
+        },
+        {
+          "equals": 50,
+          "pointer": "/comparison/pristine_matches"
+        },
+        {
+          "equals": 40,
+          "pointer": "/comparison/guard_refusals"
+        },
+        {
+          "equals": 10,
+          "pointer": "/comparison/zero_queue_checks"
+        },
+        {
+          "equals": 10,
+          "pointer": "/comparison/placement_checks"
+        },
+        {
+          "equals": 10,
+          "pointer": "/comparison/cursor_checks"
+        },
+        {
+          "equals": 3,
+          "pointer": "/comparison/move_pick_checks"
+        },
+        {
+          "equals": 2,
+          "pointer": "/comparison/sight_effect_box_checks"
+        },
+        {
+          "equals": 3,
+          "pointer": "/comparison/occlude_rotate_water_checks"
+        },
+        {
+          "equals": 2,
+          "pointer": "/comparison/artifact_raise_checks"
+        },
+        {
+          "equals": 8,
+          "pointer": "/comparison/omitted_divergences"
+        },
+        {
+          "equals": 10,
+          "pointer": "/comparison/action_rng_invariant_checks"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "claims_pointer": "/claims",
+      "id": "SM13.scene-guarded-pass-20261213",
+      "kind": "isolated_original",
+      "original_hash_pointer": "/original_sha256",
+      "record": "research/runtime/scene-guarded-pass-20261213.json",
+      "scope": "Isolated No-CD 40209ca7 multi-tick advancing World (46afc0) scene pass composing SM03-SM12 native-owned state without original draw-queue submission (scene+0x231==0, 6e8db0==0): effect unlink (49bd20/49a600), creature movement/reservation/occupancy bit-0 repair and 4f13f0 placement, local first-discovery sight propagation (506220/466870/508ca0), native visual history/markers/bars (SM09), native 3-bit terrain occlusion sweep and water-layer nonWaterCount (SM10), native ground/creature/artifact/Raise-Dead/box-select picking and 4a3c70 cursor outputs (SM11), and queue retirement, 52ab80 active marker clear, deferred CW/CCW camera rotation (508a10/4945f0/556330) and 4ff1d0 ambient water audio (SM12).",
+      "sha256": "756ba8eaa995c19cb7aa3bedb050fcfb65f5769960326cd01e859d452970aa34",
       "sources_pointer": "/sources"
     }
   ],

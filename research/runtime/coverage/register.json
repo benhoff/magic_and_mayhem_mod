@@ -91,14 +91,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-2cd6b73c64665a8ead096f563655e93ab2427e7b5dba24d73fe47ad0b90b1574.json",
-    "sha256": "2cd6b73c64665a8ead096f563655e93ab2427e7b5dba24d73fe47ad0b90b1574"
+    "path": "research/runtime/coverage/evidence-dependencies-d4f6f719b436eb26c6e99ae19baaef5d23438ce5bff7e061b30dd8502f474309.json",
+    "sha256": "d4f6f719b436eb26c6e99ae19baaef5d23438ce5bff7e061b30dd8502f474309"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-f9f9377ac84f6ddc44533a3dd76d2c2f4b5a0e72823e377a08198556791126fa.json",
-    "sha256": "f9f9377ac84f6ddc44533a3dd76d2c2f4b5a0e72823e377a08198556791126fa"
+    "path": "research/runtime/coverage/source-index-9fce8ebeae744049ffeeb0ee970ca952dd29ed3e4c8fcf09c56448c9e06ddccb.json",
+    "sha256": "9fce8ebeae744049ffeeb0ee970ca952dd29ed3e4c8fcf09c56448c9e06ddccb"
   },
   "dispatch_tables": [
     {
@@ -12853,13 +12853,17 @@
       "subsystem": "NP"
     },
     {
+      "behaviors": 385,
+      "bytes": 6229018,
       "counts": {
         "behaviors": 384,
         "evidence": 1694,
         "scenarios": 430
       },
+      "evidence": 1695,
       "path": "research/runtime/coverage/subsystems/NR.json",
-      "sha256": "f163e1ccd41ba6dcad09edc69ed81762c5c09b1d087bfc47efba0719e7316557",
+      "scenarios": 430,
+      "sha256": "508177c096311be1c70c4ac829251dd13c0af89c7c3d60f5c7bdc667b40c7b58",
       "subsystem": "NR"
     },
     {
