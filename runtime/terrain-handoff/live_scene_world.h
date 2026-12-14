@@ -397,6 +397,184 @@ static int live_scene_effect_order(const u8* packet,u32 entities,const Grid* g,u
     return 1;
 }
 
+/* Read-only mirror of NoCD 0x49aa30 + 0x506220 (effect always-visible check). */
+static int live_scene_effect_always_visible(u32 entity,u32 type) {
+    if (type==0x0e || type==0x2b || type==0x46 || type==0x4e || type==0x55 || type==0x57 ||
+        !word((void*)0x5e1404)) return 1;
+    const u32 slot=word((void*)(entity+0x44));
+    const u32 base=word((void*)0x6def58), capacity=word((void*)0x6def5c);
+    if (slot==~0u || !base || slot>=capacity || slot>=MNM_LSW_ACTORS ||
+        base>~0u-(slot+1)*0xe4b) return 0;
+    const u32 actor=base+slot*0xe4b;
+    if (!readable(actor+0x174,4)) return -1;
+    return word((void*)(actor+0x174))==word((void*)0x644520)?1:0;
+}
+
+/* Read-only mirror of NoCD 0x49a600 (height-clip chain break, without its
+ * +0x198 cache write). */
+static int live_scene_effect_height_clipped(u32 entity,u32 type,u32 manager,const Grid* g,
+        u32 x,u32 y,u32 z) {
+    if (x>=g->width || y>=g->height || z>=g->layers) return 0;
+    const u32 cut=word((void*)0x689995);
+    if (type==20) {
+        const struct LiveScenePool* epool=live_scene_pools+1;
+        const u32 ebase=word((void*)epool->manager), ecap=word((void*)(epool->manager+4));
+        const u32 pslot=word((void*)(entity+0x60));
+        if (!ebase || pslot>=ecap || pslot>=MNM_LSW_EFFECTS ||
+            ebase>~0u-(pslot+1)*epool->stride) return -1;
+        const u32 parent=ebase+pslot*epool->stride;
+        if (!readable(parent,0x11c)) return -1;
+        const int raw=(int)word((void*)(parent+0x118));
+        const int n=raw>4?4:raw;
+        u32 best=1;
+        for (int k=0;k<n;++k) {
+            const u32 cslot=word((void*)(parent+0x60+(u32)k*4));
+            if (cslot>=ecap || cslot>=MNM_LSW_EFFECTS ||
+                ebase>~0u-(cslot+1)*epool->stride) return -1;
+            const u32 child=ebase+cslot*epool->stride;
+            if (!readable(child,20)) return -1;
+            const u32 cx=word((void*)(child+8)), cy=word((void*)(child+12)), cz=word((void*)(child+16));
+            if (cx>=g->width || cy>=g->height || cz>=g->layers) return -1;
+            const u32 lvl=word((void*)(g->cells+(cz*g->plane+cy*g->width+cx)*MNM_TH_CELL+8))&3u;
+            if (lvl>best) best=lvl;
+        }
+        return best>cut?1:0;
+    }
+    if (type==51 || type==52 || type==66 || type==67 || type==68 ||
+        type==72 || type==73 || type==74 || type==76 || type==77 || type==80) {
+        const u32 abase=word((void*)0x6def58), acap=word((void*)0x6def5c);
+        const u32 aslot=word((void*)(entity+(type==51 || type==52?0x44:0x48)));
+        if (!abase || aslot>=acap || aslot>=MNM_LSW_ACTORS ||
+            abase>~0u-(aslot+1)*0xe4b) return -1;
+        const u32 actor=abase+aslot*0xe4b;
+        if (!readable(actor,20)) return -1;
+        const u32 ax=word((void*)(actor+8)), ay=word((void*)(actor+12)), az=word((void*)(actor+16));
+        if (ax>=g->width || ay>=g->height || az>=g->layers) return -1;
+        const u32 lvl=word((void*)(g->cells+(az*g->plane+ay*g->width+ax)*MNM_TH_CELL+8))&3u;
+        return lvl>cut?1:0;
+    }
+    const u32 lvl=word((void*)(g->cells+(z*g->plane+y*g->width+x)*MNM_TH_CELL+8))&3u;
+    return lvl>cut && word((void*)(manager+0x14+type*12))!=0?1:0;
+}
+
+/* Pre-traversal effect draw metadata (V24): global 0x6de6e1 blend flag plus
+ * per-effect SpritePrinter, LightSourceAffected, visibility and height-clip. */
+static int live_scene_effect_draw(const u8* packet,u32 entities,const Grid* g,u8** end) {
+    const struct LiveScenePool* pool=live_scene_pools+1;
+    const u32 base=word((void*)pool->manager), capacity=word((void*)(pool->manager+4));
+    u8* out=*end;
+    put(out,word((void*)0x6de6e1)?MNM_LSW_EFFECT_BLEND_ENABLED:0);
+    out+=MNM_LSW_EFFECT_DRAW_HEADER;
+    for (u32 i=0;i<entities;++i) {
+        const u8* row=packet+MNM_LSW_HEADER+i*MNM_LSW_ENTITY_BYTES;
+        if (word(row+MNM_LSW_ENTITY_FAMILY)!=1) continue;
+        const u32 slot=word(row+MNM_LSW_ENTITY_SLOT);
+        if (!base || slot>=capacity || slot>=MNM_LSW_EFFECTS ||
+            base>~0u-(slot+1)*pool->stride) return 0;
+        const u32 entity=base+slot*pool->stride;
+        const u32 type=word((void*)(entity+0x28)), manager=word((void*)(entity+0x24));
+        if (type>=256 || !manager || manager>~0u-(0x18+type*12) ||
+            !readable(manager+0x10+type*12,8)) return 0;
+        const int always=live_scene_effect_always_visible(entity,type);
+        const int clipped=live_scene_effect_height_clipped(entity,type,manager,g,
+            word(row+MNM_LSW_ENTITY_CELL),word(row+MNM_LSW_ENTITY_CELL+4),
+            word(row+MNM_LSW_ENTITY_CELL+8));
+        if (always<0 || clipped<0) return 0;
+        u32 flags=0;
+        if (word((void*)(manager+0x10+type*12))) flags|=MNM_LSW_EF_LIT;
+        if (word((void*)(entity+0x22a))) flags|=MNM_LSW_EF_VISIBLE;
+        if (always) flags|=MNM_LSW_EF_ALWAYS_VISIBLE;
+        if (clipped) flags|=MNM_LSW_EF_HEIGHT_CLIPPED;
+        put(out+4*MNM_LSW_EF_KIND,word((void*)(entity+0x21e)));
+        put(out+4*MNM_LSW_EF_FLAGS,flags);
+        out+=MNM_LSW_EFFECT_DRAW_ROW;
+    }
+    *end=out;
+    return 1;
+}
+
+/* Read-only SM09 creature visual descriptors (TLV Tag 2): target marker counts
+ * (mirroring 0x51e260/0x4fd29f without writing +0x6e4), afterimage flags,
+ * selection corners (0x505aa0/0x5e4dec), attachment point 2 (0x5072c0), task
+ * icon (+0x8e9), and vertical health bar geometry (+0x6b4). */
+static int live_scene_creature_visual(const u8* packet,u32 entities,u32 view,u8** end) {
+    const u32 manager=live_scene_pools[0].manager;
+    const u32 pool=word((void*)manager), capacity=word((void*)(manager+4));
+    const u32 used=word((void*)live_scene_pools[0].used);
+    const u32 player=word((void*)0x644520), all_owners=word((void*)0x6e1f0c);
+    if (view>=4 || used>capacity || used>MNM_LSW_ACTORS || (used && (!pool || !readable(pool,used*0xe4b))))
+        return 0;
+    u8 targeted[MNM_LSW_ACTORS];
+    zero(targeted,sizeof targeted);
+    for (u32 slot=0;slot<used;++slot) {
+        const u32 actor=pool+slot*0xe4b;
+        if (!word((void*)(actor+4))) continue;
+        if (!all_owners && word((void*)(actor+0x174))!=player) continue;
+        const u32 behavior=word((void*)(actor+0x5ec));
+        int enabled=0;
+        if (behavior==11) {
+            const u32 sub=word((void*)(actor+0x684));
+            enabled=(sub==1 || sub==5);
+        }
+        if (behavior==3 || behavior==9 || behavior==10) enabled=1;
+        if (!enabled && *(const u8*)(actor+0x723)) {
+            const u32 type=word((void*)(actor+0xa8));
+            if (type==18 && word((void*)(actor+0x108))) {
+                enabled=0;
+            } else {
+                const u32 def=word((void*)(actor+0xac));
+                if (readable(def,0x38)) enabled=word((void*)(def+0x34))!=0;
+            }
+        }
+        if (!enabled || !word((void*)(actor+0x68))) continue;
+        const u32 target=word((void*)(actor+0x64c));
+        if (target==~0u || target>=capacity || target>=MNM_LSW_ACTORS) continue;
+        const u32 tptr=pool+target*0xe4b;
+        if (readable(tptr,0xe8) && word((void*)(tptr+0xe4))) targeted[target]=1;
+    }
+    u8* out=*end;
+    put(out,word((void*)0x6899c9)?MNM_LSW_CV_SUPPRESS_AFTERIMAGES:0);
+    out+=MNM_LSW_CREATURE_VISUAL_HEADER;
+    for (u32 i=0;i<entities;++i) {
+        const u8* row=packet+MNM_LSW_HEADER+i*MNM_LSW_ENTITY_BYTES;
+        if (word(row+MNM_LSW_ENTITY_FAMILY)) continue;
+        const u32 slot=word(row+MNM_LSW_ENTITY_SLOT), actor=pool+slot*0xe4b;
+        zero(out,MNM_LSW_CREATURE_VISUAL_ROW);
+        u32 flags=0;
+        if (word((void*)(actor+0x778))) flags|=MNM_LSW_CV_HASTE;
+        if (word((void*)(actor+0x8c))) flags|=MNM_LSW_CV_FLAG8C;
+        if (targeted[slot]) flags|=MNM_LSW_CV_TARGETED;
+        const u32 owner=word((void*)(actor+0x174));
+        if (player<8 && owner<8 && owner!=player && *(const u8*)(0x643a80+owner*0x154+player+24))
+            flags|=MNM_LSW_CV_ALLIED;
+        const u32 bar_w=word((void*)(actor+0x6b4));
+        const u32 bar_h=word((void*)(actor+0x6b8));
+        const u32 bar_fill=word((void*)(actor+0x6cc));
+        if (bar_w>=2 && bar_w<=64 && bar_h>=2 && bar_h<=64 && bar_fill<=bar_h-2) {
+            flags|=MNM_LSW_CV_HAS_BAR;
+            put(out+4*MNM_LSW_CV_BAR_W,bar_w);
+            put(out+4*MNM_LSW_CV_BAR_H,bar_h);
+            put(out+4*MNM_LSW_CV_BAR_FILL,bar_fill);
+        }
+        const u32 display=word((void*)(actor+0xb4));
+        const u32 facing=word((void*)(actor+0x608));
+        const u32 type=word((void*)(actor+0xa8));
+        const u32 table_idx=(facing&1u)==0u?1u:((((facing>>1)^view)&1u)?2u:0u);
+        const u32 table_off=table_idx==0u?0x78u:(table_idx==1u?0xb8u:0x98u);
+        const u32 type_base=0x6a5f80u+type*0x5c9u;
+        if (facing<8 && type<256 && readable(display,0x2c) && readable(type_base+table_off,32)) {
+            flags|=MNM_LSW_CV_HAS_ATTACH2;
+            copy(out+4*MNM_LSW_CV_ATTACH2_X,(const u8*)(display+0x24),8);
+            copy(out+4*MNM_LSW_CV_C0_X,(const u8*)(type_base+table_off),32);
+        }
+        put(out+4*MNM_LSW_CV_FLAGS,flags);
+        put(out+4*MNM_LSW_CV_TASK,word((void*)(actor+0x8e9)));
+        out+=MNM_LSW_CREATURE_VISUAL_ROW;
+    }
+    *end=out;
+    return 1;
+}
+
 static void live_scene_before_sort(u32 queue) {
     if (live_scene_cell_creatures<4 || GetCurrentThreadId()!=owner) return;
     const u32 error=GetLastError();
@@ -414,8 +592,10 @@ static u32 live_scene_inputs(u8* packet,u32 receiver,u32 viewport) {
     if (!admit() || !active || edit_depth || !published_light ||
         (live_scene_thread && live_scene_thread!=thread)) return MNM_LSW_INACTIVE;
     Grid g;
+    const u32 view=word((void*)(receiver+0x31));
     if (!grid(&g) || g.cells!=owned_cells || !readable(receiver,0x91) ||
-        word((void*)(receiver+0x21))!=MAP || word((void*)(receiver+0x31)) ||
+        word((void*)(receiver+0x21))!=MAP ||
+        ((live_scene_terrain_deltas || live_scene_creatures)?view!=0:view>3) ||
         !readable(viewport,16)) return MNM_LSW_CAMERA_UNAVAILABLE;
     const u32 terrain=mnm_thr_committed(ring);
     if (!terrain || terrain!=sequence) return MNM_LSW_TERRAIN_UNAVAILABLE;
@@ -497,6 +677,25 @@ static u32 live_scene_inputs(u8* packet,u32 receiver,u32 viewport) {
         copy(edit,(const u8*)0x5e15d8,MNM_LSW_TINT_BYTES);
         edit+=MNM_LSW_TINT_BYTES;
         if (!live_scene_artifacts(&g,&edit)) return MNM_LSW_ENTITIES_UNAVAILABLE;
+        u8* ext_start=edit;
+        put(edit,2u);
+        edit+=MNM_LSW_EXT_COUNT_BYTES;
+        u8* sec_hdr=edit;
+        edit+=MNM_LSW_EXT_HEADER_BYTES;
+        u8* sec_payload=edit;
+        if (!live_scene_effect_draw(packet,entities,&g,&edit)) return MNM_LSW_ENTITIES_UNAVAILABLE;
+        put(sec_hdr+4*MNM_LSW_EXT_TAG,MNM_LSW_EXT_EFFECT_DRAW);
+        put(sec_hdr+4*MNM_LSW_EXT_SIZE,(u32)(edit-sec_payload));
+        put(sec_hdr+4*MNM_LSW_EXT_FLAGS,MNM_LSW_EXT_REQUIRED);
+        sec_hdr=edit;
+        edit+=MNM_LSW_EXT_HEADER_BYTES;
+        sec_payload=edit;
+        if (!live_scene_creature_visual(packet,entities,view,&edit)) return MNM_LSW_ENTITIES_UNAVAILABLE;
+        put(sec_hdr+4*MNM_LSW_EXT_TAG,MNM_LSW_EXT_CREATURE_VISUAL);
+        put(sec_hdr+4*MNM_LSW_EXT_SIZE,(u32)(edit-sec_payload));
+        put(sec_hdr+4*MNM_LSW_EXT_FLAGS,MNM_LSW_EXT_REQUIRED);
+        if ((u32)(edit-ext_start)>MNM_LSW_EXT_COUNT_BYTES+MNM_LSW_EXT_MAX_BYTES)
+            return MNM_LSW_ENTITIES_UNAVAILABLE;
         put(edit,~0u);
         put(edit+4,~0u);
         edit+=8;
@@ -545,7 +744,7 @@ static u32 live_scene_publish(u32 receiver,u32 viewport,u32 view) {
         ? (live_scene_creatures?MNM_LSW_CREATURE_DELTA_VERSION:MNM_LSW_TERRAIN_DELTA_VERSION)
         : (live_scene_creatures?MNM_LSW_CREATURE_VERSION:
             live_scene_terrain_only?MNM_LSW_TERRAIN_VERSION:
-            live_scene_cell_creatures==6?MNM_LSW_TERRAIN_TINT_VERSION:
+            live_scene_cell_creatures==6?MNM_LSW_EXTENSIBLE_VERSION:
             live_scene_cell_creatures==5?MNM_LSW_SHADOW_CLIP_VERSION:
             live_scene_cell_creatures==4?MNM_LSW_MIXED_VERSION:
             live_scene_cell_creatures==3?MNM_LSW_PARTICLE_VERSION:
@@ -554,7 +753,8 @@ static u32 live_scene_publish(u32 receiver,u32 viewport,u32 view) {
     put(packet+8,version);
     copy(packet+MNM_LSW_WORLD,(const u8*)target,8);
     copy(packet+MNM_LSW_SURFACE,(const u8*)(target+2),8);
-    put(packet+MNM_LSW_STATUS,view?MNM_LSW_CAMERA_UNAVAILABLE:live_scene_inputs(packet,receiver,viewport));
+    const int bad_view=(live_scene_terrain_deltas || live_scene_creatures)?view!=0:view>3;
+    put(packet+MNM_LSW_STATUS,bad_view?MNM_LSW_CAMERA_UNAVAILABLE:live_scene_inputs(packet,receiver,viewport));
     const u32 bytes=word(packet+MNM_LSW_BYTES_AT);
     if (live_scene_creatures && bytes>=MNM_LSW_HEADER) {
         live_scene_reset_identity();

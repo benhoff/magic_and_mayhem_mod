@@ -202,8 +202,37 @@ SceneLayerSource LiveSceneWorldPlayer::bind(const LiveSceneEntity& entity) {
         match=&p;
     }
     const auto* profile=exact?exact:fallback;
-    if (!profile)
-        throw LiveSceneRefusal(LiveSceneRefusalReason::missingProfile,entity);
+    const auto matchesKind=[&](const SceneAssetBinding& asset,assets::ResourceKind kind) {
+        if (asset.id.kind!=kind || asset.recipe.format!=assets::ResourceImageFormat::sprite)
+            return false;
+        const auto& revision=fingerprints(asset.recipe.image);
+        return revision.hash==entity.art && revision.frames.size()==entity.frames &&
+            entity.frame<revision.frames.size() && revision.frames[entity.frame]==Fingerprint{entity.bytes,entity.hash};
+    };
+    if (!profile) {
+        // Descriptor-backed creatures/effects resolve their sprite bank directly
+        // by catalog hash without requiring a hardcoded per-type profile table.
+        if (!entity.creatureDraw && !entity.effectDraw)
+            throw LiveSceneRefusal(LiveSceneRefusalReason::missingProfile,entity);
+        const bool isCreature=entity.identity.family==game::Family::creature;
+        if (entity.width!=1 && (!isCreature || entity.width!=2))
+            throw LiveSceneRefusal(LiveSceneRefusalReason::footprint,entity);
+        const auto kind=isCreature?assets::ResourceKind::creature:assets::ResourceKind::effect;
+        const SceneAssetBinding* binding=nullptr;
+        for (const auto& asset:profile_.assets) {
+            if (!matchesKind(asset,kind)) continue;
+            if (binding) throw LiveSceneRefusal(LiveSceneRefusalReason::ambiguousSpriteCatalog,entity);
+            binding=&asset;
+        }
+        if (!binding)
+            throw LiveSceneRefusal(LiveSceneRefusalReason::spriteCatalog,entity);
+        SceneLayerSource layer{};
+        layer.channel=isCreature?0u:3u;
+        layer.animation.resource=binding->id;
+        layer.animation.fixedFrame=entity.frame;
+        layer.animation.fixedFrameOffset=entity.offset;
+        return layer;
+    }
     if (profile->width!=entity.width)
         throw LiveSceneRefusal(LiveSceneRefusalReason::footprint,entity);
     if (profile->layers.size()!=1 || profile->layers.front().attachment)
@@ -211,11 +240,7 @@ SceneLayerSource LiveSceneWorldPlayer::bind(const LiveSceneEntity& entity) {
     auto layer=profile->layers.front();
     const auto& requested=layer.animation.resource;
     const auto matches=[&](const SceneAssetBinding& asset) {
-        if (asset.id.kind!=requested.kind || asset.recipe.format!=assets::ResourceImageFormat::sprite)
-            return false;
-        const auto& revision=fingerprints(asset.recipe.image);
-        return revision.hash==entity.art && revision.frames.size()==entity.frames &&
-            entity.frame<revision.frames.size() && revision.frames[entity.frame]==Fingerprint{entity.bytes,entity.hash};
+        return matchesKind(asset,requested.kind);
     };
     const SceneAssetBinding* binding=nullptr;
     for (const auto& asset:profile_.assets) {
@@ -258,8 +283,10 @@ bool LiveSceneWorldPlayer::prepareResources(const LiveSceneWorldInput& input,boo
             [&](const auto& asset){return asset.id==manifest.terrain;});
         if (binding==manifest.assets.end() || terrain.mapLabel.empty())
             throw std::invalid_argument("Live scene terrain binding");
-        binding->recipe.image=terrain.mapLabel+"/Terrain.spr";
-        binding->recipe.terrainCatalog=terrain.mapLabel+"/Terrain.ttd";
+        auto realm=terrain.mapLabel;
+        std::replace(realm.begin(),realm.end(),'\\','/');
+        binding->recipe.image=realm+"/Terrain.spr";
+        binding->recipe.terrainCatalog=realm+"/Terrain.ttd";
         if (!input.committedTerrainOnly) {
             const auto& art=fingerprints(binding->recipe.image);
             if (art.frames.size()!=input.terrainFrames || art.hash!=input.terrainArt)
@@ -346,6 +373,7 @@ SceneFramePlan LiveSceneWorldPlayer::prepare(const LiveSceneWorldInput& input) {
     source.mixedCellOrder=input.mixedCellOrder;
     source.shadowClipLayer=input.shadowClipLayer;
     source.terrainTint=input.terrainTint;
+    source.effectBlendEnabled=input.effectBlendEnabled;
     if (source.particles && source.particles->flies.frames) {
         const auto binding=std::find_if(profile_.assets.begin(),profile_.assets.end(),
             [](const auto& asset) {return asset.id==flyParticles;});
@@ -371,7 +399,7 @@ SceneFramePlan LiveSceneWorldPlayer::prepare(const LiveSceneWorldInput& input) {
         source.specialCatalog.push_back(ownerMarkers);
     }
     for (const auto& entry:input.entities) {
-        if (entry.display==LiveSceneDisplay::absent && !entry.creatureDraw) continue;
+        if (entry.display==LiveSceneDisplay::absent && !entry.creatureDraw && !entry.effectDraw) continue;
         if (entry.display==LiveSceneDisplay::unsupported && !entry.creatureDraw)
             throw LiveSceneRefusal(LiveSceneRefusalReason::unsupportedVisual,entry);
         SceneEntitySource entity;
@@ -384,13 +412,32 @@ SceneFramePlan LiveSceneWorldPlayer::prepare(const LiveSceneWorldInput& input) {
         entity.width=entry.width;
         entity.creatureDraw=entry.creatureDraw;
         entity.effectCellOrder=entry.effectCellOrder;
+        entity.effectDraw=entry.effectDraw;
+        if (entry.effectDraw) entity.projectEffectFromCell=true;
         if (entry.display==LiveSceneDisplay::frame) {
             auto layer=bind(entry);
-            const bool projectile=(entry.type==4 && entry.owner==0) || entry.type==5;
-            const bool packed=entry.type==2 || entry.type==8 || entry.type==13;
-            entity.projectEffectFromCell=entry.identity.family==game::Family::missileEffect &&
-                ((entry.type==19 && layer.kind==4) || (projectile && layer.kind==31) ||
-                 (packed && layer.kind==2));
+            if (entry.effectDraw) {
+                const auto kind=entry.effectDraw->kind;
+                switch (kind) {
+                    case 0:
+                    case 2:
+                    case 31: layer.composite.mode=render::CompositeMode::copy; break;
+                    case 3: layer.composite.mode=render::CompositeMode::quarterSource; break;
+                    case 4: layer.composite.mode=render::CompositeMode::half; break;
+                    case 5: layer.composite.mode=render::CompositeMode::quarterDestination; break;
+                    default:
+                        throw LiveSceneRefusal(LiveSceneRefusalReason::unsupportedVisual,entry);
+                }
+                layer.kind=int(kind);
+                layer.priority=7;
+                layer.lit=entry.effectDraw->lit;
+            } else {
+                const bool projectile=(entry.type==4 && entry.owner==0) || entry.type==5;
+                const bool packed=entry.type==2 || entry.type==8 || entry.type==13;
+                entity.projectEffectFromCell=entry.identity.family==game::Family::missileEffect &&
+                    ((entry.type==19 && layer.kind==4) || (projectile && layer.kind==31) ||
+                     (packed && layer.kind==2));
+            }
             entity.layers.push_back(std::move(layer));
         }
         source.entities.push_back(std::move(entity));
@@ -400,9 +447,9 @@ SceneFramePlan LiveSceneWorldPlayer::prepare(const LiveSceneWorldInput& input) {
 }
 
 LiveTerrainBodyPlan LiveSceneWorldPlayer::prepareTerrain(const LiveSceneWorldInput& input) {
-    if (input.camera.view || (input.committedTerrainOnly && !input.terrainDeltaPublication && !input.edits.empty()) ||
+    if (input.camera.view>3 || (input.committedTerrainOnly && !input.terrainDeltaPublication && !input.edits.empty()) ||
         input.light.layerRamp < -0x10000 || input.light.layerRamp > 0x10000)
-        throw std::invalid_argument("Scene terrain batch requires view zero and a valid terrain snapshot");
+        throw std::invalid_argument("Scene terrain batch requires a valid camera view and terrain snapshot");
     prepareResources(input,true);
     const auto& terrain=*input.terrain;
     const auto& resource=scene_->resources().resident(profile_.terrain);

@@ -220229,7 +220229,8 @@
         "apps/scene-session/README.md"
       ],
       "evidence": [
-        "LSW.forest-particle-blends-20261212"
+        "LSW.forest-particle-blends-20261212",
+        "LSW.forest-extensible-v24-sm09-20261213"
       ],
       "id": "NR.forest-particle-blends",
       "implementation": [
@@ -220638,7 +220639,8 @@
         "apps/scene-session/README.md"
       ],
       "evidence": [
-        "LSW.forest-creature-highlight-20261213"
+        "LSW.forest-creature-highlight-20261213",
+        "LSW.forest-extensible-v24-sm09-20261213"
       ],
       "id": "NR.forest-creature-highlight",
       "implementation": [
@@ -220733,7 +220735,8 @@
         "apps/scene-session/README.md"
       ],
       "evidence": [
-        "LSW.forest-artifacts-20261213"
+        "LSW.forest-artifacts-20261213",
+        "LSW.forest-extensible-v24-sm09-20261213"
       ],
       "id": "NR.forest-artifacts",
       "implementation": [
@@ -220833,25 +220836,31 @@
       "evidence": [
         "LSW.forest-opening-20261213",
         "LSW.forest-packed-fireball-20261213",
-        "LSW.forest-packed-merge-v2-20261213"
+        "LSW.forest-packed-merge-v2-20261213",
+        "LSW.forest-extensible-v24-sm09-20261213"
       ],
       "id": "NR.forest-packed-effect",
       "implementation": [
         "apps/qt-shell/resident_raster_comparison.cpp",
         "apps/scene-session/live_world_player.cpp",
+        "apps/scene-session/live_world_source.cpp",
+        "apps/scene-session/live_world_source.hpp",
         "apps/scene-session/profiles/forest-quick-battle.json",
         "apps/scene-session/resource_manifest.cpp",
         "apps/scene-session/session.cpp",
         "apps/scene-session/session.hpp",
-        "apps/scene-session/source_snapshot.hpp"
+        "apps/scene-session/source_snapshot.hpp",
+        "protocols/include/mnm/live_scene_world_v1.h",
+        "runtime/scene/live_scene_world.h",
+        "runtime/terrain-handoff/live_scene_world.h"
       ],
       "kind": "native_policy",
       "original": [],
       "remaining_gaps": [
-        "The Forest profile selects the four-frame blend branch of No-CD 0x57e8e0 under RS.world-special-helpers and assigns kind 2 for types 2, 8 and 13 (with lit=false for types 2 and 13 matching effects.cfg). The snapshot does not publish the global blend flag at 0x6de6e1 or per-instance effect printer at +0x21e.",
-        "Applies to the Forest quick-battle profile with active pixel comparison and compatibility fallback. Other profiles, non-Fireball type-2 spells with differing printers, cross-session save persistence and full replacement remain open."
+        "Per-instance effect printers (0/31, 2, 3, 4, 5), 0x6de6e1 blend flag, lit/visibility/height-clip flags, and tableless sprite binding are published via v24 TLV Tag 1; effect printer kinds outside {0, 2, 3, 4, 5, 31} remain explicit refusals.",
+        "Live observation covers Forest view 0 with active pixel comparison and compatibility fallback; views 1-3, unblended 2-pass fallback, and non-Forest realms are verified in Apple M1 unit tests while cross-session persistence and full replacement remain open."
       ],
-      "scope": "Build the Forest view-zero type-8 (lit, cell-centre depth), type-2 and type-13 (unlit, fine-position depth) kind-2 packed effects as single cell queue rows with four consecutive indexed sprite passes (0x57e8e0). Verify offline Worlds 26-31 (ticks 19-24) and live Forest Save/Load/Resume/Quit on Apple M1.",
+      "scope": "Project and render Forest effects from v24 TLV Tag 1 per-instance runtime draw descriptors (global 0x6de6e1 blend flag, printer 0/31/2/3/4/5, lit, visible, alwaysVisible, heightClipped) with tableless sprite catalog hash binding (types: []) across views 0-3. Verify 45/45 pixel-exact live Forest Save/Load/Resume/Quit frames (including post-load Fireball ticks 20-31) on Apple M1.",
       "status": {
         "comparison": "none",
         "implementation": "scoped",
@@ -221064,7 +221073,8 @@
       "evidence": [
         "LSW.forest-distortion-20261213",
         "LSW.forest-packed-fireball-20261213",
-        "LSW.forest-packed-merge-v2-20261213"
+        "LSW.forest-packed-merge-v2-20261213",
+        "LSW.forest-extensible-v24-sm09-20261213"
       ],
       "id": "NR.forest-creature-distortion",
       "implementation": [
@@ -221144,7 +221154,8 @@
       "evidence": [
         "LSW.forest-corner-20261213",
         "LSW.forest-packed-fireball-20261213",
-        "LSW.forest-packed-merge-v2-20261213"
+        "LSW.forest-packed-merge-v2-20261213",
+        "LSW.forest-extensible-v24-sm09-20261213"
       ],
       "id": "NR.forest-terrain-tint",
       "implementation": [
@@ -221231,7 +221242,8 @@
       "evidence": [
         "HOST.forest-load-20261213",
         "LSW.forest-packed-fireball-20261213",
-        "LSW.forest-packed-merge-v2-20261213"
+        "LSW.forest-packed-merge-v2-20261213",
+        "LSW.forest-extensible-v24-sm09-20261213"
       ],
       "id": "HOST.forest-storage-world-import",
       "implementation": [
@@ -221390,6 +221402,88 @@
       "remaining_gaps": [
         "Isolated i386 4x4x1 fixture with supplied sprite occlusion masks, view-zero traversal, synthetic terrain edits and restricted World services. Non-zero camera views, multi-layer vertical occlusion across cut levels, ground/actor picking (SM11), consumer callbacks/trails/clip retirement (SM12), pacing and live bypass remain pending. Historical inventory unavailable for formal mapping."
       ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "apps/scene-session/README.md",
+        "research/formats/live-scene-world-v1.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "evidence": [
+        "LSW.forest-extensible-v24-sm09-20261213"
+      ],
+      "id": "NR.scene-extensible-v24-sm09",
+      "implementation": [
+        "apps/qt-shell/resident_live_scene.cpp",
+        "apps/scene-session/creature_cell_draw.cpp",
+        "apps/scene-session/creature_cell_draw.hpp",
+        "apps/scene-session/live_world_player.cpp",
+        "apps/scene-session/live_world_source.cpp",
+        "apps/scene-session/live_world_source.hpp",
+        "apps/scene-session/particle_cell_draw.cpp",
+        "apps/scene-session/profiles/forest-quick-battle.json",
+        "apps/scene-session/session.cpp",
+        "apps/scene-session/session.hpp",
+        "apps/scene-session/source_snapshot.hpp",
+        "protocols/include/mnm/live_scene_world_v1.h",
+        "runtime/scene/live_scene_world.h",
+        "runtime/terrain-handoff/live_scene_world.h"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "Live roundtrip observation exercises Forest view 0 (800x600) with pixel comparison and compatibility fallback active; views 1-3, non-Forest Windows-separator realm paths, all five effect printers (0/31, 2, 3, 4, 5), unblended 2-pass fallback, height-clip chain break, and SM09 GPU overlays (selection corners, task icons, target markers, RGB565 vertical health bars, 3-entry visual history ring, flag8c, suppression, generation reset) are verified in live-scene-world-test on Apple M1.",
+        "Effect printer kinds outside {0, 2, 3, 4, 5, 31} and unknown required TLV sections remain explicit refusals; cross-session persistence of visual history, live multi-view/multi-realm gameplay captures, and full renderer replacement remain open."
+      ],
+      "scope": "Replace hardcoded Forest effect/type tables with extensible TLV live scene snapshot envelope v24 (MNM_LSW_EXTENSIBLE_VERSION=24, Tag 1 effect draw metadata for global 0x6de6e1 blend flag and per-instance printer/lit/visible/always-visible/height-clipped, Tag 2 SM09 creature visual descriptors for afterimage flags/suppression, target markers, selection corners, attach2, task icon, and vertical health bars), descriptor-driven sprite hash binding (types: []), lifted camera.view 0..3 and realm/surface locks, and SM09 rendering wired into SceneSession::compose. Verified by 4 Apple M1 unit tests and 45/45 pixel-identical live Forest Save/Load/Resume/Quit frames (21 pre-load ticks 1-21, 24 post-load ticks 8-31) on Apple M1.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "live_observation",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "native_rendering",
+      "tests": [
+        "tests/live-scene-world-test.cpp",
+        "tests/menu-resident-quit-test.cpp",
+        "tests/menu-storage-bridge-test.cpp",
+        "tests/native-render-worker-test.cpp"
+      ],
+      "title": "Extensible v24 TLV scene snapshots, tableless descriptors, 4-view/realm unlock, and SM09 SceneSession overlays",
+      "validation_dependencies": [
+        "apps/qt-shell/campaign_storage_test.cpp",
+        "apps/qt-shell/live_command_renderer.cpp",
+        "apps/qt-shell/native_render_worker.cpp",
+        "apps/qt-shell/resident_live_scene.hpp",
+        "apps/qt-shell/resident_raster_comparison.cpp",
+        "apps/qt-shell/resident_world_session.cpp",
+        "apps/scene-session/CMakeLists.txt",
+        "apps/scene-session/live_world_player.hpp",
+        "apps/scene-session/palette_binding.cpp",
+        "apps/scene-session/resource_manifest.cpp",
+        "apps/scene-session/resource_manifest.hpp",
+        "assets/sprite_loader.cpp",
+        "compat/legacy/canvas_world.cpp",
+        "compat/legacy/world_continuous.cpp",
+        "reconstruction/rendering/particle_publication.hpp",
+        "reconstruction/rendering/sprite_queue.cpp",
+        "reconstruction/rendering/terrain_traversal.cpp",
+        "reconstruction/rendering/vertical_bar.h",
+        "reconstruction/rendering/world_cell_producer.hpp",
+        "reconstruction/rendering/world_dispatch.hpp",
+        "reconstruction/rendering/world_opaque.hpp",
+        "renderer/blit.hpp",
+        "renderer/scenes/scene_renderer.cpp",
+        "renderer/scenes/scene_renderer.hpp",
+        "runtime/terrain-handoff/observer.c",
+        "tests/resource-fixtures.hpp",
+        "tools/build-scene-observer.py",
+        "tools/menu-game-runner.py",
+        "tools/original-manifest.sh",
+        "tools/run-native-game.py"
+      ]
     }
   ],
   "builds": [
@@ -221403,8 +221497,8 @@
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-409e9fbf2a98f90044dc752d024e3961686aed104287e60ce696c2fadc6b559c.json",
-    "sha256": "409e9fbf2a98f90044dc752d024e3961686aed104287e60ce696c2fadc6b559c"
+    "path": "research/runtime/coverage/source-index-8c2a98e3f95e3ec1a5cf985f0a11a1a16f0e1ecbeeb696a9298cd2656ce79b02.json",
+    "sha256": "8c2a98e3f95e3ec1a5cf985f0a11a1a16f0e1ecbeeb696a9298cd2656ce79b02"
   },
   "dispatch_tables": [
     {
@@ -531639,6 +531733,51 @@
           "equals": 1
         }
       ]
+    },
+    {
+      "id": "LSW.forest-extensible-v24-sm09-20261213",
+      "kind": "live_observation",
+      "scope": "Replace hardcoded Forest effect/type tables with extensible TLV live scene snapshot envelope v24 (MNM_LSW_EXTENSIBLE_VERSION=24, Tag 1 effect draw metadata for global 0x6de6e1 blend flag and per-instance printer/lit/visible/always-visible/height-clipped, Tag 2 SM09 creature visual descriptors for afterimage flags/suppression, target markers, selection corners, attach2, task icon, and vertical health bars), descriptor-driven sprite hash binding (types: []), lifted camera.view 0..3 and realm/surface locks, and SM09 rendering wired into SceneSession::compose. Verified by 4 Apple M1 unit tests and 45/45 pixel-identical live Forest Save/Load/Resume/Quit frames (21 pre-load ticks 1-21, 24 post-load ticks 8-31) on Apple M1.",
+      "record": "research/runtime/forest-extensible-v24-sm09-20261213.json",
+      "sha256": "dd96039481b5ca88162fdd590a1cff21e3215faf0a81c3e531be7245d3b65107",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/observations/wire_version",
+          "equals": 24
+        },
+        {
+          "pointer": "/observations/profile_types_count",
+          "equals": 0
+        },
+        {
+          "pointer": "/observations/live_imports",
+          "equals": {
+            "native_imports": 45,
+            "compatibility_imports": 0,
+            "native_map_changes": 1,
+            "resumed_imports": 0
+          }
+        },
+        {
+          "pointer": "/observations/live_pixel_comparison",
+          "equals": {
+            "frames": 45,
+            "pixels": 21600000,
+            "different_frames": 0,
+            "different_pixels": 0
+          }
+        },
+        {
+          "pointer": "/observations/live_fallback_reasons",
+          "equals": {}
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -567498,12 +567637,38 @@
         "tools/campaign-order-input.py",
         "tools/menu-storage-input.py"
       ]
+    },
+    {
+      "id": "SCENE.forest-extensible-v24-sm09-20261213",
+      "level": "live_observation",
+      "scope": "Replace hardcoded Forest effect/type tables with extensible TLV live scene snapshot envelope v24 (MNM_LSW_EXTENSIBLE_VERSION=24, Tag 1 effect draw metadata for global 0x6de6e1 blend flag and per-instance printer/lit/visible/always-visible/height-clipped, Tag 2 SM09 creature visual descriptors for afterimage flags/suppression, target markers, selection corners, attach2, task icon, and vertical health bars), descriptor-driven sprite hash binding (types: []), lifted camera.view 0..3 and realm/surface locks, and SM09 rendering wired into SceneSession::compose. Verified by 4 Apple M1 unit tests and 45/45 pixel-identical live Forest Save/Load/Resume/Quit frames (21 pre-load ticks 1-21, 24 post-load ticks 8-31) on Apple M1.",
+      "behaviors": [
+        "NR.scene-extensible-v24-sm09",
+        "NR.forest-packed-effect",
+        "NR.forest-creature-distortion",
+        "NR.forest-terrain-tint",
+        "NR.forest-artifacts",
+        "NR.forest-creature-highlight",
+        "NR.forest-particle-blends",
+        "HOST.forest-storage-world-import"
+      ],
+      "evidence": [
+        "LSW.forest-extensible-v24-sm09-20261213"
+      ],
+      "tests": [
+        "tests/live-scene-world-test.cpp",
+        "tests/menu-resident-quit-test.cpp",
+        "tests/menu-storage-bridge-test.cpp",
+        "tests/native-render-worker-test.cpp",
+        "tools/campaign-order-input.py",
+        "tools/menu-storage-input.py"
+      ]
     }
   ],
   "schema": 1,
   "scope": "Initial movement checklist; deliberately incomplete whole-game inventory. Original comparisons are historical scoped evidence; freshness is audited independently.",
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-74322e4458df8e1173f144b3d3d2df781e6028dbe96f5606664122ec9cece42f.json",
-    "sha256": "74322e4458df8e1173f144b3d3d2df781e6028dbe96f5606664122ec9cece42f"
+    "path": "research/runtime/coverage/evidence-dependencies-11d78a6d6032be09ff31d57e059fbbfd768e524c5f1b434014c61c075d4e2726.json",
+    "sha256": "11d78a6d6032be09ff31d57e059fbbfd768e524c5f1b434014c61c075d4e2726"
   }
 }

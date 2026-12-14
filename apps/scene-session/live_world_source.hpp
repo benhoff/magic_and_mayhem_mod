@@ -19,6 +19,7 @@ struct LiveSceneEntity {
     LiveSceneDisplay display;
     std::optional<SceneCreatureDrawState> creatureDraw{};
     std::optional<std::uint32_t> effectCellOrder{};
+    std::optional<SceneEffectDrawState> effectDraw{};
 };
 
 struct LiveSceneQueueWitness {
@@ -36,6 +37,7 @@ struct LiveSceneWorldInput {
     bool mixedCellOrder=false;
     std::optional<unsigned> shadowClipLayer;
     std::optional<std::array<double,3>> terrainTint;
+    bool effectBlendEnabled=true;
     std::uint32_t tick, terrainFrames, terrainArt;
     std::size_t wireBytes=0;
     std::shared_ptr<const LiveTerrain> terrain;

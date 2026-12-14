@@ -849,7 +849,7 @@ MNM_LIVE_SCENE_MANIFEST="$PWD/apps/scene-session/profiles/forest-quick-battle.js
 MNM_LIVE_SCENE_FOREST_PRESENT=1 ./run-native.sh --world-delivery independent
 ```
 
-The pilot publishes version 23, including the mixed-cell plan inputs,
+The pilot publishes version 24, including the mixed-cell plan inputs,
 shadow clipping, small RGB565 copy, blended and additive particles, and each
 creature body's normal or blue-tinted palette selection. At World queue
 entry the game also supplies the picked creature slot, if any. SceneSession
@@ -880,6 +880,25 @@ revision changes. At shade −127 the fast terrain copy stays black unless
 horizontal clipping triggers a retry with the underwater palette selector.
 Earlier packets use the profile's tint. This leaves
 creature and effect palette selection unchanged.
+
+[Version 24](../../research/formats/live-scene-world-v1.md#extensible-tagged-sections-and-4-view-scope-version-24)
+switches live presentation to an extensible TLV section trailer (so future
+descriptors add section tags instead of one-off wire versions). Tag 1 carries
+the global effect-blend flag (`0x6de6e1`) and per-effect pre-traversal draw
+state (`SpritePrinter`, `LightSourceAffected`, visibility, always-visible,
+and read-only height-clip status). Tag 2 carries SM09 creature visual
+descriptors (haste/afterimage flags, read-only target marker state, selection
+corners, task icons, secondary attachments, and vertical health bars).
+Descriptor-backed creatures and effects resolve their sprite banks directly by
+catalog hash without hardcoded per-type tables (`profiles/forest-quick-battle.json`
+keeps `"types": []`). SceneSession maintains session-owned per-creature visual
+history rings for afterimages, renders target markers, selection corners, task
+icons, and post-queue vertical health bars, applies the wire effect printers
+(`0`/`31`, `2`, `3`, `4`, `5`) and `0x4f8960` visibility/height-clip chain
+breaks, and supports all four camera views (`0..3`) across any realm path under
+the pixel-for-pixel composition gate. Unsupported printers on displayed effects
+refuse native presentation for that World. Earlier packets retain their legacy
+layouts and profile fallbacks.
 
 The native player checks the complete composed RGB565
 frame against the same World’s compatibility frame before selecting it for

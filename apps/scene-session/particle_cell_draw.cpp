@@ -9,9 +9,9 @@ std::vector<SceneParticleCellDraw> planParticleCellDraws(
         const SceneParticles& particles,const assets::MapAsset& map,
         const reconstruction::TerrainCamera& camera,unsigned player) {
     const auto& clip=particles.clip;
-    if (camera.view || !map.width || !map.height || !map.layers || player>3 ||
+    if (camera.view>3 || !map.width || !map.height || !map.layers || player>3 ||
         clip.left>=clip.right || clip.top>=clip.bottom)
-        throw std::invalid_argument("Particle World projection requires view-zero geometry and clip");
+        throw std::invalid_argument("Particle World projection requires valid camera view, geometry and clip");
     const reconstruction::ParticleCamera pose{
         camera.view,int(map.width),int(map.height),camera.column,camera.row,camera.f41,
         camera.f45,camera.f49,camera.f4d,camera.f11,camera.f15,camera.f51,camera.f55,

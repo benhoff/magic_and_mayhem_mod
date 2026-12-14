@@ -473,11 +473,11 @@ mnm::render::GpuFrame ResidentLiveScene::draw(mnm::render::GlBlitter& gl,
     if (state.forestPresent) {
         state.presentation.tick=input->tick;
         state.presentation.map=input->terrain->generation;
-        auto label=QString::fromStdString(input->terrain->mapLabel);
-        if (label.replace('\\','/').compare("Realms/Celtic/Forest",Qt::CaseInsensitive) ||
-            input->surface!=std::array{800,600}) {
+        if (input->terrain->mapLabel.empty() ||
+            input->surface[0]<=0 || input->surface[1]<=0 ||
+            input->surface[0]>2048 || input->surface[1]>2048) {
             retire();
-            state.recordRefusal(LiveSceneRefusalReason::forestScope,"Outside Forest 800x600 presentation scope");
+            state.recordRefusal(LiveSceneRefusalReason::forestScope,"Outside live presentation realm or surface scope");
             return legacy;
         }
     }
