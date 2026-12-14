@@ -3,6 +3,64 @@
 Record new rendering, `SceneSession`, World/canvas drawing, picking, and
 OpenGL/Qt presentation milestones here (newest first).
 
+## Default `./run-native.sh` `SceneSession` full PE32 bypass, 8-realm SM14 sweep & paired >=100-update cadence, 2026-12-14
+
+Wired `SceneSession` with full PE32 draw-consumer and producer/sort/occlusion
+bypass (`SM14`) as the default profile in `tools/run-native-game.py`
+(`--scene-session auto`, resolving to `full-bypass` on eligible little-endian
+Linux launches using `apps/scene-session/profiles/forest-quick-battle.json`,
+overridable via `--scene-session full-bypass|draw-bypass|host|off` or
+`MNM_SCENE_SESSION`), preserving explicit `MNM_LIVE_SCENE_*` and legacy terrain
+diagnostic/assembly overrides and failing closed on conflicts or missing/symlinked
+manifests (`tests/test-native-player-launcher.py`: 84/84 passed on the combined
+`d13463f06` tree).
+
+The [live observation report](../scene-launcher-full-bypass-20261214.json)
+(`LSW.scene-launcher-full-bypass-20261214`, SHA-256
+`df2e9a582a3ff13e809af8b43955a0a42d8eead429f0dc7d7fc9dc1f4c7f1c6e`, 17,700 bytes;
+bounded inputs archive `9f15d34b0670553065c61cf9c1c31644772285f8f0809d5bc1c976df9c6e7b36`,
+453,832 bytes) records on Apple M1 (`Apple M1 (G13G B1)`, Mesa 26.2.7, private
+`1440x1000` KWin + rootful Xwayland, XTest `(420, 290)` verified, `original/`
+2,927/2,927 verified, 0 active-session crashes, 5/5 Apple M1 GPU unit tests +
+`MnmScene.dll --selftest` + `MnmTerrainHandoff.dll` passed; live runs executed
+on `5cda2a928` and reconciled onto `d13463f06`, where `d13463f06` separately
+eliminated Camelot's 6 transient opening `publication_unavailable` fallbacks):
+- **Default `./run-native.sh` 8-realm SM14 full-bypass sweep** (zero manual
+  `MNM_LIVE_SCENE_*` env vars): **1,572/1,578 Worlds** full PE32 draw+producer
+  bypassed (`0` native readbacks, `0` cache evictions, clean Quit on 8/8):
+  - 7/8 realms **100% full-bypassed** with `0` rasters, `0` fallbacks, and
+    `5.00` `VirtualQuery/World`: `Celtic/Forest` (`227/227`, `6.06 ms`,
+    `18.95 FPS`), `Celtic/Swamp` (`181/181`, `10.70 ms`, `19.98 FPS`),
+    `Celtic/Village` (`219/219`, `6.13 ms`, `19.98 FPS`), `Greek/Forest`
+    (`178/178`, `9.88 ms`, `19.99 FPS`), `Greek/Labyrinth` (`227/227`,
+    `5.14 ms`, `18.96 FPS`), `Medieval/Plains1` (`175/175`, `6.11 ms`,
+    `19.97 FPS`), `Medieval/Swamp` (`185/185`, `9.40 ms`, `19.98 FPS`).
+  - `Medieval/Camelot` (`row 38`, on `5cda2a928`): `180/186` full-bypassed
+    (`6` transient opening `publication_unavailable` load fallbacks, `0`
+    readbacks/evictions, `5.88` `VirtualQuery/World`, `11.01 ms`, `19.98 FPS`).
+- **Default `./run-native.sh` live 4-view Forest campaign gameplay stress**
+  (`MNM_CAMPAIGN_SMOKE_TEST=1`, `MNM_CAMPAIGN_DIFFICULTY=1`, 15 s XTest input):
+  **730/730 Worlds (100%)** full PE32 producer-bypassed (`views=[22, 390, 21, 297]`,
+  `638` selected frames, `0` rasters/fallbacks/readbacks/evictions, `5.27`
+  `VirtualQuery/World`, `6.63 ms` render, normal Quit).
+- **Matched-binary paired >=100-update Apple M1 `MNM_ENGINE_CADENCE_TRACE=1`
+  benchmark** (identical `mnm-qt-shell`, `MnmScene.dll`, `MnmTerrainHandoff.dll`,
+  and `MnmEngineCadence.dll` SHA-256 across both arms on the same virtual
+  display, `engine_cadence.summarize` passing on both arms):
+  - **Arm A (`--scene-session draw-bypass`, 616 advancing updates):**
+    `690/690` draw-bypassed (`0` producer-bypassed), `VirtualQuery/World=9.43`,
+    `time_to_pacer_ms` median `59.32 ms` / p95 `77.06 ms`, inside pacer
+    `advancing_update_pacer_wait_ms` median `0.01 ms` / p95 `38.73 ms`
+    (`pacer-enter` median `0.01 ms` / mean `13.38 ms`), `engine_fps=15.96 FPS`,
+    `native_render_fps=19.90 FPS`.
+  - **Arm B (`--scene-session full-bypass`, 552 advancing updates):**
+    **803/803 (100%)** full producer-bypassed, **`VirtualQuery/World=5.37`
+    (-43.1%)**, `time_to_pacer_ms` median `64.53 ms` / p95 `76.22 ms` (-1.1%),
+    inside pacer `advancing_update_pacer_wait_ms` median `0.01 ms` / p95
+    `38.08 ms` (`pacer-enter` median `7.03 ms` / mean `16.55 ms`),
+    `engine_fps=16.68 FPS` (+4.5%), **`native_render_fps=24.69 FPS` (+24.1%)**.
+  No `live_equivalence` or `live_replacement` status is promoted.
+
 ## Terrain-commit synchronization eliminating `publication_unavailable` fallbacks, 2026-12-14
 
 Eliminated the transient `MNM_LSW_TERRAIN_UNAVAILABLE` (`status=3`,

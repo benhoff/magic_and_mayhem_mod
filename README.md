@@ -130,6 +130,7 @@ On the first `./run-native.sh` launch, the script automatically creates a dedica
 * **Idle creature finder:** Click **Idle: N (F2)** or press **F2** to cycle through idle summons.
 * **Enemy creature titles:** Hover over a creature for ~1 second (toggle under **Preferences → Show creature titles**).
 * **Skip intro movies:** `./run-native.sh -- --skip-movies --no-native-music`.
+* **Scene renderer profile:** Little-endian Linux launches default to `SceneSession` with full PE32 draw/producer bypass (`--scene-session auto`). Use `--scene-session off` (or `MNM_SCENE_SESSION=off`) for the legacy resident path, or `--scene-session draw-bypass` / `host` for diagnostics.
 * **Manual shell launch:** Set `MNM_AUTO_LAUNCH=0` to open the Qt shell without auto-starting the game.
 * **Fullscreen:** Press **F9** or use the toolbar **Fullscreen** button.
 * **Performance & bug diagnostics:** Press **Ctrl+Shift+P** to inspect recorded performance episodes or **Ctrl+Shift+M** to mark an incident ([performance incidents](docs/performance-incidents.md); disable with `MNM_PERFORMANCE_RECORDING=0`).

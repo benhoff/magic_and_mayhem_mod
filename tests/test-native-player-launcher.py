@@ -61,6 +61,11 @@ class PlayerLaunch(unittest.TestCase):
             self.assertEqual(environment['MNM_NATIVE_TERRAIN_DIRECT'], 'auto')
             self.assertEqual(environment['MNM_REDCAP_BODY'], 'auto')
             self.assertEqual(environment['MNM_RTS_CONTROLS'], 'selection')
+            self.assertEqual(environment['MNM_LIVE_SCENE_MANIFEST'],
+                             str((ROOT / player.DEFAULT_SCENE_MANIFEST).resolve()))
+            self.assertEqual(environment['MNM_LIVE_SCENE_FOREST_PRESENT'], '1')
+            self.assertEqual(environment['MNM_LIVE_SCENE_PE32_DRAW_BYPASS'], '1')
+            self.assertEqual(environment['MNM_LIVE_SCENE_PE32_PRODUCER_BYPASS'], '1')
             self.assertNotIn('MNM_CAMPAIGN_PACER_DEADLINE', environment)
             self.assertNotIn('MNM_PRIMARY_AI_NATIVE', environment)
             self.assertEqual(environment['MNM_PERFORMANCE_RECORDING'], '1')
@@ -964,6 +969,76 @@ class PlayerLaunch(unittest.TestCase):
             self.assertEqual((repo / 'working/game-nocd/Chaos.exe').read_bytes(), chaos_bytes)
             # Verify mode also works without original-files.tsv.
             subprocess.run([str(script), 'verify', '--player'], capture_output=True, text=True, check=True)
+
+    def test_scene_session_profiles_and_opt_out(self):
+        with self.launch() as (_, _, run):
+            self.assertEqual(player.main(['--scene-session', 'off']), 0)
+            env = run.call_args.kwargs['env']
+            for key in ('MNM_LIVE_SCENE_MANIFEST', 'MNM_LIVE_SCENE_FOREST_PRESENT',
+                        'MNM_LIVE_SCENE_PE32_DRAW_BYPASS', 'MNM_LIVE_SCENE_PE32_PRODUCER_BYPASS'):
+                self.assertNotIn(key, env)
+        with self.launch(environment={'MNM_SCENE_SESSION': 'off'}) as (_, _, run):
+            self.assertEqual(player.main([]), 0)
+            self.assertNotIn('MNM_LIVE_SCENE_FOREST_PRESENT', run.call_args.kwargs['env'])
+        for mode, expected_draw, expected_prod in (
+            ('host', '0', '0'),
+            ('draw-bypass', '1', '0'),
+            ('full-bypass', '1', '1'),
+        ):
+            with self.subTest(mode=mode), self.launch() as (_, _, run):
+                self.assertEqual(player.main(['--scene-session', mode]), 0)
+                env = run.call_args.kwargs['env']
+                self.assertEqual(env['MNM_LIVE_SCENE_MANIFEST'],
+                                 str((ROOT / player.DEFAULT_SCENE_MANIFEST).resolve()))
+                self.assertEqual(env['MNM_LIVE_SCENE_FOREST_PRESENT'], '1')
+                self.assertEqual(env['MNM_LIVE_SCENE_PE32_DRAW_BYPASS'], expected_draw)
+                self.assertEqual(env['MNM_LIVE_SCENE_PE32_PRODUCER_BYPASS'], expected_prod)
+
+    def test_scene_session_auto_preserves_manual_and_legacy_overrides(self):
+        manual = {
+            'MNM_LIVE_SCENE_MANIFEST': str(ROOT / player.DEFAULT_SCENE_MANIFEST),
+            'MNM_LIVE_SCENE_FOREST_PRESENT': '1',
+            'MNM_LIVE_SCENE_COMPARE_FRAMES': '16',
+        }
+        with self.launch(environment=manual) as (_, _, run):
+            self.assertEqual(player.main([]), 0)
+            env = run.call_args.kwargs['env']
+            self.assertEqual(env['MNM_LIVE_SCENE_COMPARE_FRAMES'], '16')
+            self.assertNotIn('MNM_LIVE_SCENE_PE32_DRAW_BYPASS', env)
+            self.assertNotIn('MNM_LIVE_SCENE_PE32_PRODUCER_BYPASS', env)
+        with self.launch(environment={'MNM_LIVE_TERRAIN_HANDOFF': '0'}) as (_, _, run):
+            self.assertEqual(player.main([]), 0)
+            self.assertNotIn('MNM_LIVE_SCENE_FOREST_PRESENT', run.call_args.kwargs['env'])
+        with self.launch(environment={'MNM_NATIVE_TERRAIN_DRAW_BYPASS': '1'}) as (_, _, run):
+            self.assertEqual(player.main([]), 0)
+            self.assertNotIn('MNM_LIVE_SCENE_FOREST_PRESENT', run.call_args.kwargs['env'])
+
+    def test_scene_session_conflicts_and_missing_manifest_refuse(self):
+        for env_override, argv in (
+            ({'MNM_SCENE_SESSION': 'bogus'}, []),
+            ({'MNM_LIVE_TERRAIN_HANDOFF': '0'}, ['--scene-session', 'full-bypass']),
+            ({'MNM_LIVE_SCENE_COMPARE_FRAMES': '8'}, ['--scene-session', 'draw-bypass']),
+            ({'MNM_LIVE_SCENE_COMPARE_FRAMES': '8'}, ['--scene-session', 'full-bypass']),
+            ({'MNM_LIVE_SCENE_PE32_DRAW_BYPASS': '0'}, ['--scene-session', 'full-bypass']),
+            ({'MNM_LIVE_SCENE_PE32_PRODUCER_BYPASS': '0'}, ['--scene-session', 'full-bypass']),
+            ({'MNM_LIVE_SCENE_FOREST_PRESENT': '0'}, ['--scene-session', 'host']),
+            ({'MNM_LIVE_SCENE_SHADOW': '1'}, ['--scene-session', 'host']),
+        ):
+            with self.subTest(env=env_override, argv=argv), self.launch(environment=env_override) as (prepare, _, run):
+                self.assertEqual(player.main(argv), 1)
+                prepare.assert_not_called()
+                run.assert_not_called()
+        with self.launch() as (prepare, _, run), patch.object(Path, 'is_file', side_effect=lambda p=None: False):
+            # Missing default manifest refuses explicit --scene-session full-bypass before prefix preparation.
+            self.assertEqual(player.main(['--scene-session', 'full-bypass']), 1)
+            prepare.assert_not_called()
+            run.assert_not_called()
+        with tempfile.TemporaryDirectory(prefix='scene-manifest-symlink-') as name:
+            tmp = Path(name)
+            real = tmp / 'real.json'; real.write_text('{}')
+            link = tmp / 'link.json'; link.symlink_to(real)
+            with self.assertRaisesRegex(ValueError, 'Missing or symlinked SceneSession manifest'):
+                player.configure_scene_session(tmp, {'MNM_LIVE_SCENE_MANIFEST': str(link)}, 'full-bypass')
 
 
 class PlayerSettings(unittest.TestCase):

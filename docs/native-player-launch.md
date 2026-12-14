@@ -76,6 +76,15 @@ Wine still runs the original No-CD executable for simulation and preparation.
 This selection does not establish full-game pixel equivalence or complete native
 engine replacement. Unsupported rendering terminates the session.
 
+On eligible little-endian Linux launches, `./run-native.sh` defaults to
+`SceneSession` with full PE32 draw-consumer and producer/sort/occlusion bypass
+(`--scene-session auto`, resolving to `full-bypass` using
+`apps/scene-session/profiles/forest-quick-battle.json`, which binds all 17
+installed realms). Override with `--scene-session` (or `MNM_SCENE_SESSION`):
+`full-bypass`, `draw-bypass`, `host`, or `off` (legacy resident World path).
+Explicit low-level `MNM_LIVE_SCENE_*` or legacy terrain diagnostic/assembly
+environment variables are preserved when `--scene-session` is `auto`.
+
 Linux ARM64 launches select independent World delivery by default. Validated
 owned snapshots let the original game proceed while a native worker renders,
 and rendering runs separately from the Qt input thread. The existing two-snapshot

@@ -24,6 +24,79 @@ from terrain_light_session import selection as lighting_selection
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_MUSIC_CATALOG = Path('working/assets/native-cd-audio-20261012')
 PLAYER_SETUP_MARKER = Path('working/manifests/player-setup.json')
+DEFAULT_SCENE_MANIFEST = Path('apps/scene-session/profiles/forest-quick-battle.json')
+SCENE_SESSION_MODE = 'MNM_SCENE_SESSION'
+SCENE_SESSION_MODES = ('auto', 'full-bypass', 'draw-bypass', 'host', 'off')
+_MANUAL_SCENE_KEYS = (
+    'MNM_LIVE_SCENE_MANIFEST', 'MNM_LIVE_SCENE_FOREST_PRESENT',
+    'MNM_LIVE_SCENE_PE32_DRAW_BYPASS', 'MNM_LIVE_SCENE_PE32_PRODUCER_BYPASS',
+    'MNM_LIVE_SCENE_COMPARE_FRAMES', 'MNM_LIVE_SCENE_SHADOW',
+    'MNM_LIVE_SCENE_TERRAIN_BATCH', 'MNM_LIVE_SCENE_CREATURE_BATCH',
+    'MNM_LIVE_SCENE_CELL_CREATURES',
+)
+_LEGACY_TERRAIN_OVERRIDES = (
+    'MNM_LIVE_TERRAIN_QUEUE', 'MNM_NATIVE_TERRAIN_ASSEMBLY',
+    'MNM_NATIVE_TERRAIN_DRAW_BYPASS', 'MNM_NATIVE_TERRAIN_ONE_WAY_PLAN',
+    'MNM_NATIVE_TERRAIN_BYPASS', 'MNM_LIVE_TERRAIN_WORLD_CAPTURE',
+    'MNM_LIVE_TERRAIN_WORLD_ASSEMBLY_SHADOW', 'MNM_LIVE_TERRAIN_WORLD_LAYOUT_SHADOW',
+    'MNM_REDCAP_BODY_SHADOW', 'MNM_NATIVE_TERRAIN_APPEND',
+)
+
+
+def scene_manifest_available(root):
+    manifest = root / DEFAULT_SCENE_MANIFEST
+    return not manifest.is_symlink() and manifest.is_file()
+
+
+def configure_scene_session(root, environment, requested=None):
+    """Select the SceneSession presentation and PE32 bypass profile fail-closed."""
+    mode = requested if requested is not None else environment.get(SCENE_SESSION_MODE, 'auto')
+    if mode not in SCENE_SESSION_MODES:
+        raise ValueError(f'{SCENE_SESSION_MODE} must be one of: ' + ', '.join(SCENE_SESSION_MODES))
+    if mode == 'off':
+        return 'off'
+    supported = sys.platform == 'linux' and sys.byteorder == 'little'
+    handoff = environment.get(TERRAIN_HANDOFF_MODE, 'auto')
+    if mode == 'auto':
+        if any(key in environment for key in _MANUAL_SCENE_KEYS):
+            return 'manual'
+        if not supported or handoff == '0' or any(key in environment for key in _LEGACY_TERRAIN_OVERRIDES):
+            return 'off'
+        if not scene_manifest_available(root):
+            return 'off'
+        mode = 'full-bypass'
+    if not supported:
+        raise ValueError('SceneSession presentation requires little-endian Linux')
+    if handoff == '0':
+        raise ValueError(f'SceneSession {mode} requires {TERRAIN_HANDOFF_MODE}=auto')
+    for conflict in ('MNM_LIVE_SCENE_SHADOW', 'MNM_LIVE_SCENE_TERRAIN_BATCH', 'MNM_LIVE_SCENE_CREATURE_BATCH'):
+        if environment.get(conflict, '') not in ('', '0'):
+            raise ValueError(f'SceneSession {mode} conflicts with {conflict}')
+    compare = environment.get('MNM_LIVE_SCENE_COMPARE_FRAMES', '')
+    if mode in ('draw-bypass', 'full-bypass') and compare not in ('', '0'):
+        raise ValueError(f'SceneSession {mode} conflicts with MNM_LIVE_SCENE_COMPARE_FRAMES')
+    manifest_text = environment.get('MNM_LIVE_SCENE_MANIFEST', '')
+    manifest = Path(manifest_text) if manifest_text else (root / DEFAULT_SCENE_MANIFEST)
+    if manifest.is_symlink() or not manifest.is_file():
+        raise ValueError('Missing or symlinked SceneSession manifest: ' + str(manifest))
+    if environment.get('MNM_LIVE_SCENE_FOREST_PRESENT', '1') != '1':
+        raise ValueError(f'SceneSession {mode} conflicts with MNM_LIVE_SCENE_FOREST_PRESENT=0')
+    if mode in ('draw-bypass', 'full-bypass') and environment.get('MNM_LIVE_SCENE_PE32_DRAW_BYPASS', '1') != '1':
+        raise ValueError(f'SceneSession {mode} conflicts with MNM_LIVE_SCENE_PE32_DRAW_BYPASS=0')
+    if mode == 'full-bypass' and environment.get('MNM_LIVE_SCENE_PE32_PRODUCER_BYPASS', '1') != '1':
+        raise ValueError('SceneSession full-bypass conflicts with MNM_LIVE_SCENE_PE32_PRODUCER_BYPASS=0')
+    environment['MNM_LIVE_SCENE_MANIFEST'] = str(manifest.resolve())
+    environment['MNM_LIVE_SCENE_FOREST_PRESENT'] = '1'
+    if mode == 'host':
+        environment.setdefault('MNM_LIVE_SCENE_PE32_DRAW_BYPASS', '0')
+        environment.setdefault('MNM_LIVE_SCENE_PE32_PRODUCER_BYPASS', '0')
+    elif mode == 'draw-bypass':
+        environment['MNM_LIVE_SCENE_PE32_DRAW_BYPASS'] = '1'
+        environment.setdefault('MNM_LIVE_SCENE_PE32_PRODUCER_BYPASS', '0')
+    else:
+        environment['MNM_LIVE_SCENE_PE32_DRAW_BYPASS'] = '1'
+        environment['MNM_LIVE_SCENE_PE32_PRODUCER_BYPASS'] = '1'
+    return mode
 
 
 def default_music_catalog_available(root):
@@ -134,6 +207,8 @@ def main(argv=None, root=ROOT):
         'Set MNM_MINIMAP_HOST=off for the PE32 writer. '
         'Linux ARM64 independent World delivery defaults to guarded sleep; set MNM_CAMPAIGN_PACER_DEADLINE=0 for polling. '
         'Eligible Linux ARM64 sessions use the native primary AI evaluator; set MNM_PRIMARY_AI_NATIVE=0 for in-process SSE2. '
+        'Eligible little-endian Linux sessions default to SceneSession with full PE32 draw/producer bypass; '
+        'use --scene-session off (or MNM_SCENE_SESSION=off) for the legacy resident path. '
         'Eligible view-zero Worlds use one-way native terrain; set MNM_NATIVE_TERRAIN_ONE_WAY=0 to use the original planner path. '
         'Set MNM_LIVE_TERRAIN_HANDOFF=0 to disable the terrain handoff. '
         'Wine still runs the original simulation. Full-game rendering equivalence remains pending. '
@@ -146,6 +221,9 @@ def main(argv=None, root=ROOT):
     parser.add_argument('--world-delivery', choices=('auto', 'synchronous', 'independent'), default='auto',
                         help='World delivery: auto selects independent rendering on Linux ARM64; '
                              'synchronous retains the original launch policy')
+    parser.add_argument('--scene-session', choices=SCENE_SESSION_MODES, default=None,
+                        help='SceneSession presentation profile: auto enables full PE32 draw/producer bypass '
+                             'on eligible little-endian Linux launches; off keeps the legacy resident path')
     parser.add_argument('arguments', nargs=argparse.REMAINDER,
                         help='Native presentation options after --, e.g. -- --skip-movies --no-native-music')
     args = parser.parse_args(argv)
@@ -210,6 +288,7 @@ def main(argv=None, root=ROOT):
             environment.setdefault(REDCAP_BODY, 'auto')
         environment.setdefault(DIRECT_TERRAIN, 'auto')
         plan_options(environment, resident_world=True)
+        scene_mode = configure_scene_session(root, environment, args.scene_session)
         if environment.get('MNM_MENU_DIRECTPLAY_DX6', '1') != '1':
             raise ValueError('Native player launch requires MNM_MENU_DIRECTPLAY_DX6=1')
         environment['MNM_MENU_DIRECTPLAY_DX6'] = '1'
@@ -259,7 +338,15 @@ def main(argv=None, root=ROOT):
                     os.environ['MNM_MENU_DIRECTPLAY_DX6'] = previous
             if music_notice:
                 print(music_notice, flush=True)
+            scene_label = {
+                'full-bypass': 'SceneSession (full PE32 draw+producer bypass)',
+                'draw-bypass': 'SceneSession (PE32 draw-consumer bypass)',
+                'host': 'SceneSession (host-side bypass)',
+                'manual': 'SceneSession (manual MNM_LIVE_SCENE_* environment)',
+                'off': 'legacy resident World',
+            }[scene_mode]
             print('Native renderer required; original renderer fallback disabled.\n'
+                  'Scene renderer: ' + scene_label + '.\n'
                   'Terrain lighting: ' + lighting + '.\n'
                   'Minimap: ' + ('PE32' if minimap == 'off' else 'native host (' + minimap + ')') + '.\n'
                   'World delivery: ' + ('independent' if '--independent-world' in extra else 'synchronous') + '.\n'

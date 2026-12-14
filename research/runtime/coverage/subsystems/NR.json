@@ -44253,7 +44253,8 @@
       ],
       "evidence": [
         "LSW.forest-pe32-producer-bypass-20261214",
-        "LSW.scene-terrain-commit-sync-20261214"
+        "LSW.scene-terrain-commit-sync-20261214",
+        "LSW.scene-launcher-full-bypass-20261214"
       ],
       "id": "NR.scene-pe32-producer-bypass",
       "implementation": [
@@ -44280,8 +44281,8 @@
       "kind": "native_policy",
       "original": [],
       "remaining_gaps": [
-        "Opt-in only (MNM_LIVE_SCENE_PE32_PRODUCER_BYPASS=1 requiring MNM_LIVE_SCENE_PE32_DRAW_BYPASS=1, MNM_LIVE_SCENE_FOREST_PRESENT=1, and MNM_LIVE_SCENE_COMPARE_FRAMES unset or 0); default launches are unchanged.",
-        "Paired Forest Apple M1 cadence dwell captures 62 counter-advancing updates per arm (below engine_cadence.summarize 100-update floor); sustained >100-update active combat cadence runs and broader campaign realm coverage remain separate checks.",
+        "Default little-endian Linux ./run-native.sh launches now select SceneSession full PE32 draw+producer bypass (--scene-session auto, overridable via --scene-session off / draw-bypass / host); non-Linux hosts and manual diagnostic/legacy terrain overrides keep their existing paths.",
+        "8/8 tested Celtic, Greek, and Medieval realms, 4-view interactive Forest campaign gameplay, and matched-binary >=100-update paired Apple M1 cadence (616 draw-bypass vs 552 full-bypass advancing updates) pass; Medieval/Camelot retains 6 transient opening publication_unavailable load fallbacks (180/186 full-bypassed) and long-duration multi-map campaign/combat coverage remains separate.",
         "Any SceneSession::drawScene refusal on unmapped assets terminates fail-closed when PE32 bypass is active; no live_equivalence or live_replacement status is promoted."
       ],
       "scope": "SM14 opt-in live PE32 original-drawing producer, sort, and reverse-visibility sweep bypass (MNM_LIVE_SCENE_PE32_PRODUCER_BYPASS=1 layered on MNM_LIVE_SCENE_PE32_DRAW_BYPASS=1, MNM_LIVE_SCENE_FOREST_PRESENT=1, and host bypass with MNM_LIVE_SCENE_COMPARE_FRAMES unset or 0). When a World v24 LiveSceneWorld snapshot is published and frame-level admission guards pass (empty queue at traversal entry, valid terrain/actor/effect/artifact ranges, local_player < 8 or ~0u, art_view < 4, verified callback prologues), MnmTerrainHandoff.dll replaces all 8 0x4f8960 call sites across views 0-3 with a guarded zero-queue state-only cell visitor preserving water nonWaterCount (scene+0x1f5), terrain RLE ground picking, effect unlink/cut (0x49bd20/0x49a600), artifact picking, creature occupancy bit-0 repair, local first-discovery sight (0x506220/0x466870/0x508ca0), creature/Raise-Dead/mode-3 box picking (actor+0x74), and conditional particle jitter RNG (0x54e200), skips 0x545990 particle submit (running SM12 3-vtable Flies/Cure/Subvert particle-RNG parity), 0x4e0f50 trail submit, 0x4fff60 sort, and 0x5015f0 reverse-visibility sweep, sets forceVisible=1 (0x5e41b0, MNM_LSW_LIGHTING+8) and map+0x66ce=0, exports TerrainHandoffProducerBypassV1(queue), and enforces fail-closed MNM_WORLD_BATCH_FULL_SCENE_BYPASS=3 / MNM_WORLD_RETURN_FULL_SCENE_BYPASS=4 across MnmScene.dll, compat/legacy, and qt-shell with per-World fallback on admission failure.",
@@ -44297,7 +44298,8 @@
         "tests/live-scene-world-test.cpp",
         "tests/menu-resident-quit-test.cpp",
         "tests/menu-storage-bridge-test.cpp",
-        "tests/native-render-worker-test.cpp"
+        "tests/native-render-worker-test.cpp",
+        "tests/test-native-player-launcher.py"
       ],
       "title": "SM14 opt-in live PE32 draw producer, sort, and occlusion sweep bypass",
       "validation_dependencies": [
@@ -108369,6 +108371,74 @@
       "scope": "Live Apple M1 (G13G B1, Mesa 26.2.7, private 1440x1000 KWin+Xwayland) verification of live_scene_committed_terrain() pending-edit flush + bounded 100 ms Sleep(1) ring-commit wait (0 overhead on steady-state Worlds) and 500 us mnm-live-terrain-handoff idle poll eliminating transient MNM_LSW_TERRAIN_UNAVAILABLE (publication_unavailable) fallbacks: Medieval Camelot (large) opt-in pixel-diff (121/121 exact, 0 diff px, 0 fallbacks vs 6 prior), PE32 draw-consumer bypass (222/222 bypassed, 0 rasters vs 9,247 prior, 0 fallbacks, 0 readbacks, 19.97 FPS), SM14 full producer bypass (221/221 bypassed, 0 rasters, 0 fallbacks, 0 readbacks, 19.98 FPS), and Celtic Forest SM14 full producer bypass (176/176 bypassed, 0 rasters, 0 fallbacks, 0 readbacks, 19.97 FPS).",
       "sha256": "b47e51d13f6b953fa3f06c02a9eb0bc842de8eaa690038897fcba0f79e6b639e",
       "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_manifest_verified"
+        },
+        {
+          "equals": true,
+          "pointer": "/matched_binaries_identical"
+        },
+        {
+          "equals": true,
+          "pointer": "/observations/default_launcher_8_realm_summary/all_flows_succeeded"
+        },
+        {
+          "equals": 8,
+          "pointer": "/observations/default_launcher_8_realm_summary/total_realms"
+        },
+        {
+          "equals": 0,
+          "pointer": "/observations/default_launcher_8_realm_summary/total_native_readbacks"
+        },
+        {
+          "equals": 0,
+          "pointer": "/observations/default_launcher_8_realm_summary/total_cache_evictions"
+        },
+        {
+          "equals": true,
+          "pointer": "/observations/default_launcher_campaign_gameplay/flow_success"
+        },
+        {
+          "equals": 730,
+          "pointer": "/observations/default_launcher_campaign_gameplay/pe32_producer_bypassed_worlds"
+        },
+        {
+          "equals": true,
+          "pointer": "/observations/paired_cadence_benchmark/draw-bypass/flow_success"
+        },
+        {
+          "equals": true,
+          "pointer": "/observations/paired_cadence_benchmark/full-bypass/flow_success"
+        },
+        {
+          "equals": 803,
+          "pointer": "/observations/paired_cadence_benchmark/full-bypass/pe32_producer_bypassed_worlds"
+        },
+        {
+          "equals": false,
+          "pointer": "/complete_replacement"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "claims_pointer": "/claims",
+      "id": "LSW.scene-launcher-full-bypass-20261214",
+      "kind": "live_observation",
+      "original_hash_pointer": "/original_build_sha256",
+      "record": "research/runtime/scene-launcher-full-bypass-20261214.json",
+      "recorded_inputs": [
+        "research/runtime/scene-launcher-full-bypass-20261214-inputs.bin"
+      ],
+      "scope": "Default ./run-native.sh SceneSession full PE32 draw+producer bypass integration (--scene-session auto/full-bypass/draw-bypass/host/off), 8-realm live Apple M1 SM14 sweep, 4-view interactive Forest campaign gameplay stress, and matched-binary >=100-update paired engine-cadence comparison (616 draw-bypass vs 552 full-bypass advancing updates). No live_equivalence or live_replacement promotion.",
+      "sha256": "df2e9a582a3ff13e809af8b43955a0a42d8eead429f0dc7d7fc9dc1f4c7f1c6e",
+      "sources_pointer": "/sources"
     }
   ],
   "scenarios": [
@@ -116483,6 +116553,25 @@
       "scope": "Live Apple M1 (G13G B1, Mesa 26.2.7, private 1440x1000 KWin+Xwayland) verification of live_scene_committed_terrain() pending-edit flush + bounded 100 ms Sleep(1) ring-commit wait (0 overhead on steady-state Worlds) and 500 us mnm-live-terrain-handoff idle poll eliminating transient MNM_LSW_TERRAIN_UNAVAILABLE (publication_unavailable) fallbacks: Medieval Camelot (large) opt-in pixel-diff (121/121 exact, 0 diff px, 0 fallbacks vs 6 prior), PE32 draw-consumer bypass (222/222 bypassed, 0 rasters vs 9,247 prior, 0 fallbacks, 0 readbacks, 19.97 FPS), SM14 full producer bypass (221/221 bypassed, 0 rasters, 0 fallbacks, 0 readbacks, 19.98 FPS), and Celtic Forest SM14 full producer bypass (176/176 bypassed, 0 rasters, 0 fallbacks, 0 readbacks, 19.97 FPS).",
       "tests": [
         "apps/qt-shell/live_quick_battle_app_test.cpp"
+      ]
+    },
+    {
+      "behaviors": [
+        "NR.scene-pe32-producer-bypass"
+      ],
+      "evidence": [
+        "LSW.scene-launcher-full-bypass-20261214"
+      ],
+      "id": "SCENE.launcher-full-bypass-20261214",
+      "level": "live_observation",
+      "scope": "Default ./run-native.sh SceneSession full PE32 draw+producer bypass across 8 Celtic/Greek/Medieval realms, 4-view live Forest campaign gameplay stress, and matched-binary >=100-update paired Apple M1 engine-cadence comparison (draw-bypass vs full-bypass).",
+      "tests": [
+        "tests/test-native-player-launcher.py",
+        "tests/live-scene-world-test.cpp",
+        "tests/menu-storage-bridge-test.cpp",
+        "tests/menu-resident-quit-test.cpp",
+        "tests/native-render-worker-test.cpp",
+        "tests/world-continuous-channel-test.cpp"
       ]
     }
   ],
