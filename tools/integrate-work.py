@@ -23,17 +23,18 @@ def main():
     parser.add_argument('--behavior', action='append', default=[])
     parser.add_argument('--expected-master')
     parser.add_argument('--message', default='')
+    parser.add_argument('--no-fast-forward', action='store_true',
+                        help='Force a combined merge commit even when the tip is an accepted direct child of master')
     args = parser.parse_args()
     if not args.execute:
         print(json.dumps(preview(args.root, args.tip), indent=2))
         return
-    if not all((args.branch, args.report, args.db)):
-        parser.error('--execute needs --branch, --report and --db')
-    value = execute(args.root, args.tip, branch=args.branch, report=args.report,
+    value = execute(args.root, args.tip, branch=args.branch or '', report=args.report or '',
                     database=args.db, reason=args.reason, validation_reason=args.validation_reason,
                     index_reason=args.index_review_reason, message=args.message,
                     history_reason=args.history_reason, behaviors=args.behavior,
-                    expected_master=args.expected_master)
+                    expected_master=args.expected_master,
+                    fast_forward=not args.no_fast_forward)
     print(json.dumps(value, indent=2))
 
 

@@ -6,6 +6,9 @@ from functools import cache
 import importlib.util
 import json
 from pathlib import Path
+import re
+
+_HEX64_MATCH = re.compile(r'^[0-9a-f]{64}$').match
 
 from coverage_audit import audit
 from coverage_reviews import load_journal, preserve_storage, storage
@@ -250,42 +253,61 @@ def review_stages(review, behavior):
                                  if behavior['status'][stage] != 'none']
 
 
-def review_errors(review, delta, before, after, audit_report, historical=False):
+def review_errors(review, delta, before, after, audit_report, historical=False,
+                  *, current_files=None, current_behaviors=None, shape_cache=None):
     errors = []
     label = review.get('id', '(missing ID)')
-    if not isinstance(label, str) or not label.strip():
-        errors.append('Review ID missing')
-    if not isinstance(review.get('reason'), str) or not review['reason'].strip():
-        errors.append(f'{label}: review reason missing')
-    validation = review.get('validation', {})
-    status = validation.get('status')
-    if status not in {'pending', 'recorded', 'not_required'} or not isinstance(validation.get('reason'), str) or not validation['reason'].strip():
-        errors.append(f'{label}: explicit validation status/reason required')
-    selected = validation.get('stages')
-    # A pending empty list explicitly asserts no validation dimensions.
-    # Preserve such immutable custody receipts without granting stage credit.
-    if selected is not None and not (status == 'pending' and selected == []) and (status != 'recorded' or not isinstance(selected, list)
-                                or not selected or any(stage not in VALIDATION_STAGES for stage in selected)
-                                or len(set(selected)) != len(selected)):
-        errors.append(f'{label}: stages requires a nonempty unique list of recorded validation dimensions')
-        return errors, [], []
-    for field, key in (('files', 'path'), ('behaviors', 'id')):
-        seen = set()
-        for item in review.get(field, []):
-            name = item[key]
-            if name in seen:
-                errors.append(f'{label}: duplicate {field} entry {name}')
-            seen.add(name)
-            for prop in ('before_sha256', 'after_sha256'):
-                value = item[prop]
-                if value is not None and (not isinstance(value, str) or len(value) != 64 or any(c not in '0123456789abcdef' for c in value)):
-                    errors.append(f'{label}: malformed {prop} for {name}')
+    if shape_cache is not None and id(review) in shape_cache:
+        shape_errors, early_stop = shape_cache[id(review)]
+        errors.extend(shape_errors)
+        if early_stop:
+            return errors, [], []
+        validation = review.get('validation', {})
+        status = validation.get('status')
+    else:
+        early_stop = False
+        if not isinstance(label, str) or not label.strip():
+            errors.append('Review ID missing')
+        if not isinstance(review.get('reason'), str) or not review['reason'].strip():
+            errors.append(f'{label}: review reason missing')
+        validation = review.get('validation', {})
+        status = validation.get('status')
+        if status not in {'pending', 'recorded', 'not_required'} or not isinstance(validation.get('reason'), str) or not validation['reason'].strip():
+            errors.append(f'{label}: explicit validation status/reason required')
+        selected = validation.get('stages')
+        # A pending empty list explicitly asserts no validation dimensions.
+        # Preserve such immutable custody receipts without granting stage credit.
+        if selected is not None and not (status == 'pending' and selected == []) and (status != 'recorded' or not isinstance(selected, list)
+                                    or not selected or any(stage not in VALIDATION_STAGES for stage in selected)
+                                    or len(set(selected)) != len(selected)):
+            errors.append(f'{label}: stages requires a nonempty unique list of recorded validation dimensions')
+            early_stop = True
+        if not early_stop:
+            for field, key in (('files', 'path'), ('behaviors', 'id')):
+                seen = set()
+                for item in review.get(field, []):
+                    name = item[key]
+                    if name in seen:
+                        errors.append(f'{label}: duplicate {field} entry {name}')
+                    seen.add(name)
+                    for prop in ('before_sha256', 'after_sha256'):
+                        value = item[prop]
+                        if value is not None and (not isinstance(value, str) or not _HEX64_MATCH(value)):
+                            errors.append(f'{label}: malformed {prop} for {name}')
+        if shape_cache is not None:
+            shape_cache[id(review)] = (tuple(errors), early_stop)
+        if early_stop:
+            return errors, [], []
     # Exact receipts imported from a verified merge parent stay historical.
     # Check their shape, but grant no final-file, behavior, gap or validation credit.
     if historical:
         return errors, [], []
-    current_files = {f['path']: f for f in delta['files']}
-    current_behaviors = {b['id']: b for b in delta['behaviors']}
+    if current_files is None:
+        current_files = {f['path']: f for f in delta['files']}
+    if current_behaviors is None:
+        current_behaviors = {b['id']: b for b in delta['behaviors']}
+    if not current_files and not current_behaviors:
+        return errors, [], []
     matched_files = [current_files[f['path']] for f in review.get('files', [])
                      if f['path'] in current_files and all(f.get(k) == current_files[f['path']][k] for k in ('before_sha256', 'after_sha256','before_mode','after_mode') if k in current_files[f['path']])]
     matched_behaviors = [b['id'] for b in review.get('behaviors', [])
@@ -351,15 +373,21 @@ def review_errors(review, delta, before, after, audit_report, historical=False):
     return errors, matched_files, matched_behaviors
 
 
-def receipt_chains(delta, reviews, before, after, audit_report):
+def receipt_chains(delta, reviews, before, after, audit_report, *, shape_cache=None):
     """Compose exact receipt edges without claiming intermediate validation.
 
     Final receipts still undergo current-source evidence checks in check().
     This composes content/contract accounting only; it is not a Git history audit.
     """
+    if not delta['files'] and not delta['behaviors']:
+        return [(review, []) for review in reviews]
+    empty_delta = {'files': [], 'behaviors': []}
+    empty_map = {}
     valid = []
     for review in reviews:
-        problems, _, _ = review_errors(review, {'files': [], 'behaviors': []}, before, after, audit_report)
+        problems, _, _ = review_errors(review, empty_delta, before, after, audit_report,
+                                       current_files=empty_map, current_behaviors=empty_map,
+                                       shape_cache=shape_cache)
         validation = review.get('validation', {})
         recorded = validation.get('status') == 'recorded'
         evidence_ids = validation.get('evidence', [])
@@ -367,13 +395,15 @@ def receipt_chains(delta, reviews, before, after, audit_report):
                                                      for e in evidence_ids)
         if not problems and (not recorded or historical_proof):
             valid.append(review)
+    delta_files = {f['path']: f for f in delta['files']}
+    delta_behaviors = {b['id']: b for b in delta['behaviors']}
     graphs = {}
     for field, key in (('files', 'path'), ('behaviors', 'id')):
         for review in valid:
             for item in review.get(field, []):
                 if review['validation']['status'] == 'not_required':
                     if field == 'files':
-                        change = next((f for f in delta['files'] if f['path'] == item[key]), None)
+                        change = delta_files.get(item[key])
                         if change and change['role'] not in {'tool', 'test', 'build', 'control', 'research'}:
                             continue
                     else:
@@ -397,20 +427,27 @@ def receipt_chains(delta, reviews, before, after, audit_report):
                     queue.append((target, chain + [review]))
         return None
 
+    target_maps = {'files': delta_files, 'behaviors': delta_behaviors}
     adapted = []
     for review in reviews:
-        value = copy.deepcopy(review)
-        prefixes = []
+        rewrites = []
         for field, key in (('files', 'path'), ('behaviors', 'id')):
-            targets = {item[key]: item for item in delta[field]}
-            for item in value.get(field, []):
+            targets = target_maps[field]
+            for idx, item in enumerate(review.get(field, [])):
                 target = targets.get(item[key])
                 if not target or item['after_sha256'] != target['after_sha256']:
                     continue
                 chain = path(field, item[key], target['before_sha256'], item['before_sha256'])
                 if chain is not None:
-                    item['before_sha256'] = target['before_sha256']
-                    prefixes.extend(chain)
+                    rewrites.append((field, idx, target['before_sha256'], chain))
+        if not rewrites:
+            adapted.append((review, []))
+            continue
+        value = copy.deepcopy(review)
+        prefixes = []
+        for field, idx, before_sha, chain in rewrites:
+            value[field][idx]['before_sha256'] = before_sha
+            prefixes.extend(chain)
         adapted.append((value, prefixes))
     return adapted
 
@@ -440,21 +477,26 @@ def check(before, after, reviews, audit_report, merge_history=None):
         if current_reviews.get(old['id']) != old:
             errors.append(f'Historical change review removed or rewritten: {old["id"]}; append a new receipt')
     seen = set()
-    composed = receipt_chains(delta, reviews['reviews'], before, after, audit_report)
+    shape_cache = {}
+    current_files = {f['path']: f for f in delta['files']}
+    current_behaviors = {b['id']: b for b in delta['behaviors']}
+    composed = receipt_chains(delta, reviews['reviews'], before, after, audit_report, shape_cache=shape_cache)
     # A later exact pending review can re-account an immutable execution report
     # without claiming its old source closure is current. Artifact-only recorded
     # receipts have no behavior hashes to retire through the usual contract rule.
     # Grant the older receipt no file/behavior/gap/validation credit; current
     # changes still need the independently checked pending review below.
     pending_artifacts = set()
-    current_files = {f['path']: f for f in delta['files']}
-    for position, (review, _) in enumerate(composed):
-        if review.get('validation', {}).get('status') != 'pending':
-            continue
-        problems, files, _ = review_errors(review, delta, before, after, audit_report)
-        if not problems:
-            pending_artifacts.update((position, f['path'], f['before_sha256'], f['after_sha256'])
-                                     for f in files if f['role'] == 'research')
+    if current_files:
+        for position, (review, _) in enumerate(composed):
+            if review.get('validation', {}).get('status') != 'pending':
+                continue
+            problems, files, _ = review_errors(review, delta, before, after, audit_report,
+                                               current_files=current_files, current_behaviors=current_behaviors,
+                                               shape_cache=shape_cache)
+            if not problems:
+                pending_artifacts.update((position, f['path'], f['before_sha256'], f['after_sha256'])
+                                         for f in files if f['role'] == 'research')
     used_chains = {}
     for position, (review, prefixes) in enumerate(composed):
         rid = review['id']
@@ -473,7 +515,9 @@ def check(before, after, reviews, audit_report, merge_history=None):
                                              for later, path, pre, post in pending_artifacts)
                                      for f in matches))
         problems, files, behaviors = review_errors(review, delta, before, after, audit_report,
-                                                   historical=rid in historical_ids or retired_artifacts)
+                                                   historical=rid in historical_ids or retired_artifacts,
+                                                   current_files=current_files, current_behaviors=current_behaviors,
+                                                   shape_cache=shape_cache)
         errors.extend(problems)
         if problems:
             continue

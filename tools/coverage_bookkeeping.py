@@ -232,7 +232,20 @@ class Workspace:
         else:
             active['reviews'].extend(pending)
         atomic_replace(path, encoded(active), previous)
-        self.sync()
+        # Update local workspace metadata directly instead of re-reading and
+        # re-hashing the entire journal we just synced and atomically wrote.
+        ids = json.loads(self.meta('imported_ids') or '[]')
+        seen = set(ids)
+        for review in pending:
+            rid = review['id']
+            if self.version == 2:
+                body = encoded(review)
+                sha = hashlib.sha256(body).hexdigest()
+                self.db.execute('INSERT OR IGNORE INTO imported_fingerprints VALUES (?,?)', (rid, sha))
+            if rid not in seen:
+                ids.append(rid)
+                seen.add(rid)
+        self.set_meta('imported_ids', json.dumps(ids))
         return [r['id'] for r in pending]
 
     def find(self, *, path=None, behavior=None, status=None, limit=25):

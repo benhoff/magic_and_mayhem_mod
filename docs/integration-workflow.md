@@ -105,11 +105,18 @@ never reserve the promotion lock. Do not perform acquisition, backup, testing,
 debugging or decision waits under admission.
 
 `tools/integrate-work.py` implements this sequence, including compatible ready
-batches. A feature pass cannot substitute for checks of a different combined
+batches. When integrating a single ready tip whose direct parent is observed
+`master` and whose commit/tree/base already match a verified acceptance record
+in `evidence-lifecycle`, `tools/integrate-work.py --tip <ready> --execute
+--expected-master <base>` fast-forwards `master` directly under the integration
+lock without re-running `finish-work.py` (pass `--no-fast-forward` to force a
+merge commit). Diverged or batched tips run the full combined-tree check before
+promotion; a feature pass cannot substitute for checks of a different combined
 tree. Preview is read-only:
 
 ```sh
 python3 tools/integrate-work.py --tip <ready-feature>
+python3 tools/integrate-work.py --tip <ready-feature> --execute --expected-master <observed-base>
 python3 tools/integrate-work.py --tip <ready-feature> --execute \
   --branch integrate/<unique-batch> --db working/coverage/<batch>.sqlite3 \
   --report research/runtime/<batch>/preparation.json \

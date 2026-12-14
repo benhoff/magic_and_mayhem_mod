@@ -40,11 +40,14 @@ def git(root, *args):
     )
 
 
+@lru_cache(maxsize=65536)
 def safe(name):
-    path = Path(name)
-    if path.is_absolute() or ".." in path.parts or not path.parts:
+    if not name or name.startswith("/") or name.startswith("\\"):
         raise ValueError("Unsafe Git path: " + name)
-    return path.parts[0] not in {"original", "working", ".git"}
+    parts = Path(name).parts
+    if not parts or ".." in parts or Path(name).is_absolute():
+        raise ValueError("Unsafe Git path: " + name)
+    return parts[0] not in {"original", "working", ".git"}
 
 
 # Cache only lexical normalization. Every view still checks and reads its own bytes.
@@ -84,7 +87,13 @@ class View:
             if not valid or mode not in (b"100644", b"100755"):
                 raise ValueError("Resolve unsupported/conflicted Git entry: " + name)
             self.entries[name] = (mode, sha)
+        self._skip_worktree = set()
         if not revision and not staged:
+            self._skip_worktree = {
+                os.fsdecode(row[2:])
+                for row in git(root, "ls-files", "-tz").split(b"\0")
+                if row.startswith(b"S ")
+            }
             for name in filter(
                 None,
                 git(root, "ls-files", "--others", "--exclude-standard", "-z").split(
@@ -98,7 +107,7 @@ class View:
                 os.fsdecode(n)
                 for n in git(root, "ls-files", "--deleted", "-z").split(b"\0")
                 if n
-            }
+            } - self._skip_worktree
             for n in deleted:
                 self.entries.pop(n, None)
         self.batch = subprocess.Popen(
@@ -109,6 +118,12 @@ class View:
         self.cache = {}
         self.working_stamps = {}
         self.directories = {}
+        self._checked_dirs = {""}
+        self._working_paths = {}
+        self._sha_cache = {}
+        self._raw_sha_cache = {}
+        self._oid_sha = {}
+        self._oid_raw_sha = {}
         self.reader = Reader(self.root)
 
     def close(self):
@@ -139,7 +154,7 @@ class View:
                 return data
         if not safe(name) or name not in self.entries:
             raise ValueError("Missing scoped input: " + name)
-        if not self.revision and not self.staged:
+        if not self.revision and not self.staged and name not in self._skip_worktree:
             with self.working_path(name).open('rb') as source:
                 stamp = self.working_stamp(source)
                 data = source.read()
@@ -161,14 +176,31 @@ class View:
         return self.cache[sha]
 
     def working_path(self, name):
+        cached = self._working_paths.get(name)
+        if cached is not None:
+            if cached.is_symlink():
+                raise ValueError("Escaping input: " + name)
+            return cached
+        parent = os.path.dirname(name)
+        if parent not in self._checked_dirs:
+            parent_path = self.root / parent
+            if parent_path.is_symlink() or not parent_path.resolve().is_relative_to(self.root):
+                raise ValueError("Escaping input: " + name)
+            self._checked_dirs.add(parent)
         path = self.root / name
         if path.is_symlink() or not path.resolve().is_relative_to(self.root):
             raise ValueError("Escaping input: " + name)
+        self._working_paths[name] = path
         return path
 
     @staticmethod
     def working_stamp(source):
         stat = os.fstat(source.fileno())
+        return stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns
+
+    @staticmethod
+    def path_stamp(path):
+        stat = os.lstat(path)
         return stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns
 
     def payload(self, name):
@@ -188,9 +220,56 @@ class View:
         return data
 
     def sha(self, name):
+        name = canonical_path(name)
+        if self.revision or self.staged or name in self._skip_worktree:
+            entry = self.entries.get(name)
+            if entry is not None:
+                oid = entry[1]
+                cached = self._oid_sha.get(oid)
+                if cached is not None:
+                    return cached
+                data = self.raw(name)
+                ref = identity(data)
+                value = ref[0] if ref else hashlib.sha256(data).hexdigest()
+                self._oid_sha[oid] = value
+                return value
+        else:
+            cached = self._sha_cache.get(name)
+            if cached is not None:
+                prev_stamp, value = cached
+                if self.path_stamp(self.working_path(name)) != prev_stamp:
+                    raise ValueError('Input changed during coverage snapshot: ' + name)
+                return value
         data = self.raw(name)
         ref = identity(data)
-        return ref[0] if ref else hashlib.sha256(data).hexdigest()
+        value = ref[0] if ref else hashlib.sha256(data).hexdigest()
+        if not self.revision and not self.staged and name not in self._skip_worktree and name in self.working_stamps:
+            self._sha_cache[name] = (self.working_stamps[name], value)
+        return value
+
+    def raw_sha(self, name):
+        name = canonical_path(name)
+        if self.revision or self.staged or name in self._skip_worktree:
+            entry = self.entries.get(name)
+            if entry is not None:
+                oid = entry[1]
+                cached = self._oid_raw_sha.get(oid)
+                if cached is not None:
+                    return cached
+                value = hashlib.sha256(self.raw(name)).hexdigest()
+                self._oid_raw_sha[oid] = value
+                return value
+        else:
+            cached = self._raw_sha_cache.get(name)
+            if cached is not None:
+                prev_stamp, value = cached
+                if self.path_stamp(self.working_path(name)) != prev_stamp:
+                    raise ValueError('Input changed during coverage snapshot: ' + name)
+                return value
+        value = hashlib.sha256(self.raw(name)).hexdigest()
+        if not self.revision and not self.staged and name not in self._skip_worktree and name in self.working_stamps:
+            self._raw_sha_cache[name] = (self.working_stamps[name], value)
+        return value
 
 
 def dependency(ev, view):
@@ -202,13 +281,6 @@ def dependency(ev, view):
 
 
 def dependencies(view, register, before=None, prior=None):
-    ref = register.get(INDEX)
-    catalog = decode_index(view.value(ref["path"])) if ref else None
-    if catalog is not None:
-        if view.sha(ref["path"]) != ref["sha256"]:
-            raise ValueError("Evidence dependency index hash mismatch")
-        if set(catalog) != {e["id"] for e in register["evidence"]}:
-            raise ValueError("Evidence dependency index membership differs")
     for section in ("builds", "behaviors", "evidence", "scenarios", "recovered_ranges"):
         rows = register.get(section, [])
         ids = [v["id"] for v in rows]
@@ -220,6 +292,18 @@ def dependencies(view, register, before=None, prior=None):
     for scenario in register["scenarios"]:
         if not scenario.get("evidence") or not scenario.get("tests"):
             raise ValueError("Scenario missing evidence/tests: " + scenario["id"])
+    ref = register.get(INDEX)
+    if (before is not None and prior is not None and ref
+            and before.get(INDEX) == ref and register["evidence"] == before["evidence"]):
+        if view.sha(ref["path"]) != ref["sha256"]:
+            raise ValueError("Evidence dependency index hash mismatch")
+        return prior
+    catalog = decode_index(view.value(ref["path"])) if ref else None
+    if catalog is not None:
+        if view.sha(ref["path"]) != ref["sha256"]:
+            raise ValueError("Evidence dependency index hash mismatch")
+        if set(catalog) != {e["id"] for e in register["evidence"]}:
+            raise ValueError("Evidence dependency index membership differs")
     result = {}
     old = {e["id"]: e for e in (before or {}).get("evidence", [])}
     for ev in register["evidence"]:
@@ -286,7 +370,7 @@ def decode_index(catalog):
     return rows
 
 
-@lru_cache(maxsize=256)
+@lru_cache(maxsize=16384)
 def canonical_dependencies(names, bindings, inputs):
     ignore = set(inputs)
     paths = (
@@ -403,17 +487,19 @@ def affected(before, after, oldreg, newreg, olddeps, newdeps):
                 if s:
                     selected.update(s["behaviors"])
                     evs.update(s["evidence"])
-    # Close shared scenarios/evidence/dispatch links on BOTH sides. This keeps
-    # canonical contracts intact rather than trimming their fields to fit scope.
+    # Close directly affected evidence, scenarios, dispatch tables and API
+    # bindings on BOTH sides. Unchanged shared evidence stays included for every
+    # selected behavior's contract without cascading into unrelated behaviors.
+    direct_evs = set(evs)
     while True:
         size = (len(selected), len(evs))
         for reg in (oldreg, newreg):
             for b in reg["behaviors"]:
-                if b["id"] in selected or set(b["evidence"]) & evs:
+                if b["id"] in selected or set(b["evidence"]) & direct_evs:
                     selected.add(b["id"])
                     evs.update(b["evidence"])
             for s in reg["scenarios"]:
-                if set(s["behaviors"]) & selected or set(s["evidence"]) & evs:
+                if set(s["behaviors"]) & selected or set(s["evidence"]) & direct_evs:
                     selected.update(s["behaviors"])
                     evs.update(s["evidence"])
             for t in reg["dispatch_tables"]:
@@ -443,13 +529,18 @@ def affected(before, after, oldreg, newreg, olddeps, newdeps):
 
 
 def subset(reg, bids, eids, wide=False):
-    value = copy.deepcopy(reg)
+    replaced = {
+        "behaviors", "evidence", "scenarios", "builds", "recovered_ranges",
+        "classifications", "api_bindings", "dispatch_tables", "code_index",
+        "register_imports",
+    }
+    value = {k: copy.deepcopy(v) for k, v in reg.items() if k not in replaced}
     value["behaviors"] = [b for b in reg["behaviors"] if b["id"] in bids]
     value["evidence"] = [e for e in reg["evidence"] if e["id"] in eids]
     value["scenarios"] = [
         s
         for s in reg["scenarios"]
-        if set(s["behaviors"]) & bids or set(s["evidence"]) & eids
+        if set(s["behaviors"]) & bids
     ]
     builds = {r["build"] for b in value["behaviors"] for r in b["original"]}
     builds.update(e["build"] for e in value["evidence"] if "build" in e)
@@ -607,8 +698,8 @@ def scoped_snapshot(view, reg, deps, changed, bids, eids, wide=False, trusted_ar
 
     def snapshot_file(name):
         name = canonical_path(name)
-        if name not in names or (not view.revision and not view.staged and not view.working_path(name).is_file()
-                                and view.virtual(name) is None):
+        if name not in names or (not view.revision and not view.staged and name not in view._skip_worktree
+                                and not view.working_path(name).is_file() and view.virtual(name) is None):
             raise ValueError("Missing scoped input: " + name)
         return name
 
@@ -632,7 +723,7 @@ def scoped_snapshot(view, reg, deps, changed, bids, eids, wide=False, trusted_ar
                 raise ValueError(
                     "Affected coverage audit failed: " + "; ".join(report["errors"])
                 )
-            census = source_index.index_paths(sorted(source_names), reg, lambda n: hashlib.sha256(view.raw(n)).hexdigest())
+            census = source_index.index_paths(sorted(source_names), reg, view.raw_sha)
             if "code_index" not in reg:
                 raise ValueError("Coverage gate requires a pinned code_index")
             ref = reg["code_index"]
@@ -780,6 +871,8 @@ def _capture(root, base, staged=False):
     if staged:
         # Both views address blobs in this repository by immutable object ID.
         after.cache = before.cache
+        after._oid_sha = before._oid_sha
+        after._oid_raw_sha = before._oid_raw_sha
     try:
         original_changes = git(
             root,

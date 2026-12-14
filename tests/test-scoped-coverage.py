@@ -97,6 +97,62 @@ class Scoped(unittest.TestCase):
         self.assertEqual(report["checked_scope"]["accounting_only_behaviors"], ["MV.test"])
         self.assertIn("Unreviewed source change: AGENTS.md", check(a, b, journal, report)["errors"])
 
+    def test_unchanged_shared_evidence_does_not_cascade_to_unrelated_behaviors(self):
+        from coverage_scoped import affected, View
+        self.f.write("assets/other.cpp", "unrelated code\n")
+        self.f.json("research/other.json", dict(success=True, sources={"assets/other.cpp": self.f.sha("assets/other.cpp")}))
+        self.f.register["evidence"].append(
+            dict(id="other-ev", kind="static", record="research/other.json", sha256=self.f.sha("research/other.json"))
+        )
+        self.f.register["behaviors"].append(
+            dict(
+                id="MV.unrelated",
+                original=[],
+                implementation=["assets/other.cpp"],
+                tests=[],
+                documents=[],
+                evidence=["old-original", "other-ev"],
+                status=dict(understanding="scoped", implementation="scoped", comparison="none", integration="none", replacement="none"),
+            )
+        )
+        self.f.register["scenarios"].append(
+            dict(
+                id="SC.unrelated",
+                behaviors=["MV.unrelated"],
+                evidence=["old-original", "other-ev"],
+                tests=["assets/other.cpp"],
+            )
+        )
+        self.f.sync()
+        self.git("add", "-A")
+        self.git("commit", "-qm", "add unrelated behavior sharing unchanged evidence")
+        # Editing MV.test's source includes old-original for MV.test's contract,
+        # without cascading into MV.unrelated, SC.unrelated, or other-ev.
+        self.f.write("assets/model.cpp", "updated model\n")
+        self.f.sync()
+        before, after = View(self.root, "HEAD"), View(self.root)
+        try:
+            reg_old, reg_new = before.value(REGISTER), after.value(REGISTER)
+            deps = {
+                "old-original": dict(paths=("assets/model.cpp",)),
+                "other-ev": dict(paths=("assets/other.cpp",)),
+            }
+            # Case A: old-original itself is NOT dependent on assets/model.cpp -> no cascade to MV.unrelated or SC.unrelated
+            deps_unchanged = {"old-original": dict(paths=()), "other-ev": dict(paths=())}
+            _, bids, eids = affected(before, after, reg_old, reg_new, deps_unchanged, deps_unchanged)
+            self.assertEqual(bids, {"MV.test"})
+            self.assertEqual(eids, {"old-original"})
+            from coverage_scoped import subset
+            sub = subset(reg_new, bids, eids)
+            self.assertEqual([s["id"] for s in sub["scenarios"]], [])
+            # Case B: old-original's provenance DOES include changed assets/model.cpp -> direct_evs selects BOTH behaviors
+            _, bids_direct, eids_direct = affected(before, after, reg_old, reg_new, deps, deps)
+            self.assertEqual(bids_direct, {"MV.test", "MV.unrelated"})
+            self.assertEqual(eids_direct, {"old-original", "other-ev"})
+        finally:
+            before.close()
+            after.close()
+
     def test_markdown_provenance_keeps_semantic_audit(self):
         from coverage_scoped import affected, View
         self.f.write("research/finding.md", "updated observation\n")
@@ -188,6 +244,21 @@ class Scoped(unittest.TestCase):
         self.f.write("assets/model.cpp", "modified after the first read\n")
         with self.assertRaisesRegex(ValueError, "Input changed during coverage snapshot"):
             view.raw("assets/model.cpp")
+
+    def test_working_view_reads_skip_worktree_entries_from_git_index(self):
+        import hashlib
+        self.f.write("tests/fixtures/drawing-sample/frame.gz", "compressed-fixture-bytes")
+        self.git("add", "tests/fixtures/drawing-sample/frame.gz")
+        self.git("commit", "-qm", "add fixture")
+        self.git("update-index", "--skip-worktree", "tests/fixtures/drawing-sample/frame.gz")
+        (self.root / "tests/fixtures/drawing-sample/frame.gz").unlink()
+        view = View(self.root)
+        self.addCleanup(view.close)
+        self.assertEqual(view.raw("tests/fixtures/drawing-sample/frame.gz"), b"compressed-fixture-bytes")
+        self.assertEqual(
+            view.sha("tests/fixtures/drawing-sample/frame.gz"),
+            hashlib.sha256(b"compressed-fixture-bytes").hexdigest(),
+        )
 
     def test_index_cannot_hide_historical_dependency(self):
         view = View(self.root)

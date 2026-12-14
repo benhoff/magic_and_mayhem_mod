@@ -30,19 +30,41 @@ def master_checkout(root):
     return None
 
 
-def execute(root, tips, *, branch, report, reason, validation_reason, index_reason,
-            message, database, history_reason='', behaviors=(), expected_master=None):
+def verified_fast_forward(root, tip, base):
+    """Return tip's tree hash if tip is an already-accepted direct child of base."""
+    from contextlib import closing
+    import sqlite3
+    from evidence_lifecycle import database, policy, read_acceptance
+
+    if not policy(root):
+        return None
+    parents = git(root, 'rev-list', '--parents', '-n', '1', tip).split()[1:]
+    if parents != [base]:
+        return None
+    db_path = database(root)
+    if not db_path.is_file():
+        return None
+    try:
+        with closing(sqlite3.connect(db_path.resolve().as_uri() + '?mode=ro', uri=True)) as db:
+            record = read_acceptance(db, tip)
+    except (KeyError, ValueError, OSError, sqlite3.Error):
+        return None
+    tree = git(root, 'rev-parse', tip + '^{tree}')
+    if (record.get('commit') == tip and record.get('base') == base
+            and record.get('tree') == tree):
+        return tree
+    return None
+
+
+def execute(root, tips, *, branch='', report='', reason='', validation_reason='', index_reason='',
+            message='', database=None, history_reason='', behaviors=(), expected_master=None,
+            fast_forward=True):
     root = Path(root).resolve()
     if os.environ.get(FD_VARIABLE)or _current.get()is not None:
         raise ValueError('Candidate preparation must run outside promotion admission')
-    if not tips or not branch.startswith('integrate/'):
-        raise ValueError('Provide ready tips and a new integrate/ branch name')
-    if not all(value.strip() for value in (reason, validation_reason, index_reason, message)):
-        raise ValueError('Concrete review, validation, census reasons and message are required')
-    report = managed_report(root, report)
+    if not tips:
+        raise ValueError('Provide ready tips to integrate')
     pins = list(dict.fromkeys(item['commit'] for item in preview(root, tips)['tips']))
-    details = dict(schema=1, kind='candidate_integration_preparation', tips=pins, branch=branch,
-                   scope='Preparation and custody only. Normal finish, backups and staged hook still required.')
     base = git(root, 'rev-parse', 'master')
     if expected_master is not None and git(root, 'rev-parse', '--verify', '--end-of-options', expected_master+'^{commit}') != base:
         raise ValueError('Master changed before candidate preparation')
@@ -62,6 +84,34 @@ def execute(root, tips, *, branch, report, reason, validation_reason, index_reas
     for tip in active:
         if git(root, 'diff', '--name-only', base, tip, '--', 'original/'):
             raise ValueError('Ready tips must preserve immutable original inputs')
+    if fast_forward and len(active) == 1:
+        tip = active[0]
+        ff_tree = verified_fast_forward(root, tip, base)
+        if ff_tree is not None:
+            with integration_lock(root, expected_master=base) as lease:
+                if git(root, 'rev-parse', tip + '^{tree}') != ff_tree:
+                    raise ValueError('Candidate changed before promotion; preserve the checked commit')
+                if checkout:
+                    if git(checkout, 'status', '--porcelain') or git(checkout, 'rev-parse', 'HEAD') != base:
+                        raise ValueError('Master checkout changed; preserve the checked candidate')
+                    lease.run(['git', '-C', str(checkout), 'merge', '--ff-only', tip], check=True)
+                else:
+                    lease.run(['git', '-C', str(root), 'update-ref', 'refs/heads/master', tip, base], check=True)
+            from evidence_lifecycle import policy, integrated
+            clocks = integrated(root, [tip]) if policy(root) else {}
+            return dict(master=tip, previous_master=base, tips=pins, fast_forward=True,
+                        evidence_review_clocks=clocks, candidate_tree=ff_tree, checked=True,
+                        validation_outside_lock=True, admission_wait_seconds=lease.wait_seconds,
+                        publication='local only')
+    if not branch or not branch.startswith('integrate/'):
+        raise ValueError('Provide ready tips and a new integrate/ branch name')
+    if not all(value.strip() for value in (reason, validation_reason, index_reason, message)):
+        raise ValueError('Concrete review, validation, census reasons and message are required')
+    if not report or database is None:
+        raise ValueError('Non-fast-forward integration requires --report and --db')
+    report = managed_report(root, report)
+    details = dict(schema=1, kind='candidate_integration_preparation', tips=pins, branch=branch,
+                   scope='Preparation and custody only. Normal finish, backups and staged hook still required.')
     details.update(master=base, active_tips=active, validation_outside_lock=True)
     try:
         subprocess.run(['git', '-C', str(root), 'switch', '-c', branch, base], check=True)

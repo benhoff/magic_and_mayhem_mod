@@ -164,6 +164,30 @@ class Candidate(unittest.TestCase):
         self.assertEqual(self.git(self.main, "rev-parse", "HEAD"), self.base)
         self.assertFalse(status(self.root)["busy"])
 
+    def test_verified_accepted_direct_child_fast_forwards_without_rerunning_finish(self):
+        tree = self.git(self.root, "rev-parse", f"{self.tip}^{{tree}}")
+        clocks = {self.tip: "2026-12-14T00:00:00+00:00"}
+        original = subprocess.run
+
+        def guarded_run(cmd, *a, **kw):
+            if any(str(c).endswith("/finish-work.py") for c in cmd):
+                raise AssertionError("finish-work should not run on verified fast-forward")
+            return original(cmd, *a, **kw)
+
+        with patch.object(batch, "verified_fast_forward", return_value=tree), patch(
+            "evidence_lifecycle.policy", return_value={"review_days": 14}
+        ), patch("evidence_lifecycle.integrated", return_value=clocks) as mock_int, patch.object(
+            batch.subprocess, "run", side_effect=guarded_run
+        ):
+            result = batch.execute(self.root, [self.tip], expected_master=self.base)
+        self.assertTrue(result["fast_forward"])
+        self.assertEqual(result["master"], self.tip)
+        self.assertEqual(result["previous_master"], self.base)
+        self.assertEqual(result["candidate_tree"], tree)
+        self.assertEqual(self.git(self.main, "rev-parse", "HEAD"), self.tip)
+        mock_int.assert_called_once()
+        self.assertFalse(status(self.root)["busy"])
+
 
 if __name__ == "__main__":
     unittest.main()
