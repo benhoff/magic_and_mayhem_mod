@@ -111,6 +111,8 @@ cs::model::BrainInferenceModel loadOwnerModel(const std::filesystem::path &path,
 } // namespace
 BattleMode battleMode(const game::Bytes &inputs) {
   if (inputs.size() >= 8) {
+    if (std::equal(inputs.begin(), inputs.begin() + 8, "MNMROS01"))
+      return BattleMode::roster;
     if (std::equal(inputs.begin(), inputs.begin() + 8, "MNMVET01"))
       return BattleMode::veterancy;
     if (std::equal(inputs.begin(), inputs.begin() + 8, "MNMPOW01"))
@@ -124,6 +126,21 @@ bool isManaBattle(const game::Bytes &inputs) {
 }
 
 game::Bytes battleInputs(const std::filesystem::path &install, BattleMode mode) {
+  if (mode == BattleMode::roster) {
+    game::Bytes b{'M', 'N', 'M', 'E', 'N', 'C', '0', '2'};
+    word(b, 10);
+    for (auto v : {0u, 0u, 32u, 32u})
+      word(b, v);
+    for (const char *p :
+         {"CFG/Encrypted/creature.cfg", "CFG/Encrypted/HTH.cfg",
+          "Creatures/crocodile.ani", "Realms/Celtic/Plains/CPsec01.map",
+          "Realms/Celtic/Plains/Terrain.ttd"}) {
+      auto v = read(install / p);
+      word(b, unsigned(v.size()));
+      b.insert(b.end(), v.begin(), v.end());
+    }
+    return loadWizardInputs(std::move(b), install, true);
+  }
   auto bytes = loadInputs(install, {0, 0, 32, 32}, 10);
   if (mode != BattleMode::standard)
     std::copy_n(mode == BattleMode::veterancy ? "MNMVET01" : "MNMPOW01", 8, bytes.begin());
@@ -153,9 +170,10 @@ void enableOwnerPlanner(Profile &p, const std::filesystem::path &path,
   if (staged.initial.native.wizards) {
     staged.initial.native.wizards->mixed.emplace();
     staged.initial.native.mixedSummonSources.emplace();
-    auto &generations = staged.initial.native.worldSummonGenerations.emplace();
+    const auto slotCapacity = std::max<std::size_t>(8, staged.initial.world.creatures.size());
+    auto &generations = staged.initial.native.worldSummonGenerations.emplace(slotCapacity, 0u);
     for (const auto &actor : staged.initial.world.creatures)
-      if (actor.ai.type == 17 && !actor.ai.active && !actor.ai.health)
+      if (isCombatCreature(actor.ai.type) && !actor.ai.active && !actor.ai.health)
         generations.at(actor.ai.slot) = staged.initial.generations.at(actor.ai.slot);
   }
   if(staged.scenario==8 || staged.scenario==9)cs::prepareNativeOwnerSources(staged.initial,staged.scenario==9);

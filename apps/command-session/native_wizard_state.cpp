@@ -36,16 +36,19 @@ void validateNativeWizards(const Continuation &c) {
         continue;
       need(slot < n && slot < c.generations.size() &&
                (*generations)[slot] == c.generations[slot] &&
-               c.world.creatures[slot].ai.type == 17,
+               isOrdinaryCombatType(c.world.creatures[slot].ai.type),
            "World summon slot generation");
     }
+  const auto slotCapacity = std::max<std::size_t>(8, n);
   need(c.native.present && s.tick == c.native.tick &&
-           s.tick <= INT32_MAX && s.controllers.size() >= 1 && s.controllers.size() <= 8 && n <= 8,
+           s.tick <= INT32_MAX && s.controllers.size() >= 1 && s.controllers.size() <= 8 && n <= 16 &&
+           s.usedSummonSlots.size() == slotCapacity &&
+           (!generations || generations->size() == slotCapacity),
        "native wizard host identity");
   if (c.native.ownerPlanner) {
     const auto &planner = *c.native.ownerPlanner;
     need(planner.actor < n &&
-             c.world.creatures[planner.actor].ai.type == 17 &&
+             isOrdinaryCombatType(c.world.creatures[planner.actor].ai.type) &&
              c.world.creatures[planner.actor].ai.kind == 1,
          "combined owner planner requires an ordinary source");
     if (mixedBase) {
@@ -55,7 +58,7 @@ void validateNativeWizards(const Continuation &c) {
                planner.grouped->replanning && planner.grouped->scheduler,
            "mixed group source configuration");
       for (auto slot : *mixedBase)
-        need(!(*generations)[slot] && c.world.creatures[slot].ai.type == 17 &&
+        need(!(*generations)[slot] && isOrdinaryCombatType(c.world.creatures[slot].ai.type) &&
                  c.world.creatures[slot].ai.owner == int(planner.owner),
              "mixed group preplaced actor identity");
       const auto members = nativeMixedGroupMembers(c);
@@ -138,11 +141,11 @@ void validateNativeWizards(const Continuation &c) {
     auto plan = [&](const auto &p, bool active) {
       if (!p)
         return;
-      need((p->spell == 17 || p->spell == 41 || p->spell == 73) &&
+      need(isWizardSpell(p->spell) &&
                v.learned[p->spell] && p->target < n && cell(p->stand) && cell(p->aim) &&
                std::isfinite(p->score) && p->score >= -1 && p->score <= 1 &&
                p->summonWait >= 0 && p->summonWait < INT32_MAX &&
-               ((s.mixed && p->spell == 17) || !p->summonWait),
+               ((s.mixed && isSummonSpell(p->spell)) || !p->summonWait),
            "native wizard plan admission");
       if (active)
         need(p->serial &&
@@ -213,18 +216,21 @@ void validateNativeWizards(const Continuation &c) {
          "mixed defence task serial collision");
   for (const auto &e : s.effects)
     if (e.active) {
-      need(e.generation && (e.spell == 41 || e.spell == 73),
+      need(e.generation && (e.spell == 41 || e.spell == 42 || e.spell == 73),
            "native wizard effect kind");
-      need(e.animationAsset == (e.spell == 41 ? s.cureAsset : s.projectileAsset) &&
-               e.animationSequence == (e.spell == 41 ? s.cureSequence : s.projectileSequence) &&
+      const unsigned expectedAsset = e.spell == 41 ? s.cureAsset : e.spell == 42 ? s.bloodLustAsset : s.projectileAsset;
+      const unsigned expectedSequence = e.spell == 41 ? s.cureSequence : e.spell == 42 ? s.bloodLustSequence : s.projectileSequence;
+      need(expectedAsset != 0 &&
+               e.animationAsset == expectedAsset &&
+               e.animationSequence == expectedSequence &&
                !e.animation.reverse && e.animation.forward.pc <= 1000000 &&
                e.animation.forward.delay <= 1000000,
            "native wizard effect animation");
-      if (e.spell == 41)
-        need(e.cure.source < n && e.cure.target < n && e.cure.spell == 41 &&
+      if (e.spell == 41 || e.spell == 42)
+        need(e.cure.source < n && e.cure.target < n && e.cure.spell == e.spell &&
                  (e.cure.type == 11 || e.cure.type == 77) &&
                  (!e.cure.cachedActor || *e.cure.cachedActor < n),
-             "native wizard Cure effect");
+             e.spell == 41 ? "native wizard Cure effect" : "native wizard Blood Lust effect");
       else {
         const auto &p = e.placement;
         need(p.active && p.initialized && p.type == 3 && p.parameters[8] == 73 &&
@@ -257,7 +263,7 @@ void validateNativeWizardConfiguration(const Continuation &c, const Continuation
   if (const auto &slots = c.native.worldSummonGenerations) {
     for (unsigned i = 0; i < slots->size(); ++i) {
       const bool reserved = i < initial.world.creatures.size() &&
-          initial.world.creatures[i].ai.type == 17 &&
+          isOrdinaryCombatType(initial.world.creatures[i].ai.type) &&
           !initial.world.creatures[i].ai.active && !initial.world.creatures[i].ai.health;
       need(bool((*slots)[i]) == reserved);
     }
@@ -266,7 +272,7 @@ void validateNativeWizardConfiguration(const Continuation &c, const Continuation
     for (auto slot : *base) {
       need(slot < initial.world.creatures.size());
       const auto &actor = initial.world.creatures[slot].ai;
-      need(actor.type == 17 && actor.active && actor.health &&
+      need(isOrdinaryCombatType(actor.type) && actor.active && actor.health &&
            actor.owner == int(c.native.ownerPlanner->owner));
     }
   const auto &a=*c.native.wizards, &b=*initial.native.wizards;
@@ -274,6 +280,7 @@ void validateNativeWizardConfiguration(const Continuation &c, const Continuation
        a.regenerationPeriod==b.regenerationPeriod && a.effectCapacity==b.effectCapacity &&
        a.cureAsset==b.cureAsset && a.cureSequence==b.cureSequence &&
        a.projectileAsset==b.projectileAsset && a.projectileSequence==b.projectileSequence &&
+       a.bloodLustAsset==b.bloodLustAsset && a.bloodLustSequence==b.bloodLustSequence &&
        a.controllers.size()==b.controllers.size() && a.spells.size()==b.spells.size() &&
        a.admission.spells.size()==b.admission.spells.size() && a.admission.specialValue==b.admission.specialValue);
   need(c.world.creatures.size()==initial.world.creatures.size());

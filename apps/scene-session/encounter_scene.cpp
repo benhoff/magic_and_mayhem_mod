@@ -8,7 +8,7 @@
 namespace mnm::scene {
 namespace {
 const assets::ResourceId body{assets::ResourceKind::creature, "crocodile"};
-SceneManifest plainsManifest(std::size_t animations) {
+SceneManifest plainsManifest(std::size_t animations, bool roster) {
   SceneManifest manifest;
   manifest.terrain = {assets::ResourceKind::terrain, "celtic/plains"};
   manifest.assets = {
@@ -25,9 +25,13 @@ SceneManifest plainsManifest(std::size_t animations) {
     manifest.viewport = {0, 0, 1120, 640};
     // Match the exact registry order in decodeWizardInputs.
     for (unsigned i = 1; i < animations; ++i) {
-      const auto path = i == 1 ? "Creatures/Greek Male" : "Sprites/Effects" + std::to_string(i - 2);
-      const assets::ResourceId id{i == 1 ? assets::ResourceKind::creature : assets::ResourceKind::effect,
-                                  i == 1 ? "greek-male" : "effects" + std::to_string(i - 2)};
+      const bool faun = roster && i + 1 == animations;
+      const auto path = faun ? "Creatures/faun"
+                             : i == 1 ? "Creatures/Greek Male"
+                                      : "Sprites/Effects" + std::to_string(i - 2);
+      const assets::ResourceId id{
+          faun || i == 1 ? assets::ResourceKind::creature : assets::ResourceKind::effect,
+          faun ? "faun" : i == 1 ? "greek-male" : "effects" + std::to_string(i - 2)};
       manifest.nativeAnimations.push_back(id);
       manifest.assets.push_back({id, {assets::ResourceImageFormat::sprite,
                                       path + ".spr", path + ".ani", {}, {}}});
@@ -84,7 +88,8 @@ EncounterScene::EncounterScene(const std::filesystem::path &install,
               mixed ? "Checkpoint does not match the installed 32x32 wizard profile" :
               "Checkpoint does not match the installed 12x12 Plains encounter profile");
         auto profile = encounter::decodeInputs(std::move(installed));
-        manifest_ = plainsManifest(profile.native.animation.size());
+        manifest_ = plainsManifest(profile.native.animation.size(),
+                                   encounter::isRosterBattle(profile.bytes));
         bindings_ = nativeSceneBindings(profile.native, manifest_.nativeAnimations,
                                         profile.initial.native.profileStamp);
         bindings_.crocodileViewZero = true;
@@ -154,6 +159,11 @@ std::optional<BattleStatus> EncounterScene::battle() const {
                       health(0), health(3), w.admission.resource.at(0) / 256u,
                       w.controllers[0].maximumMana, w.admission.spells.at(17).cost,
                       w.admission.spells.at(41).cost, w.admission.spells.at(73).cost};
+  if (encounter::isRosterBattle(world().state().campaign)) {
+    status.roster = true;
+    status.faunCost = w.admission.spells.at(19).cost;
+    status.bloodLustCost = w.admission.spells.at(42).cost;
+  }
   if (encounter::isManaBattle(world().state().campaign)) {
     const auto site = encounter::manaSite(c);
     const auto point = site.center;

@@ -1,5 +1,7 @@
+#include "../../assets/creature_movement.hpp"
 #include "../../assets/effect_animation_catalog.hpp"
 #include "../../assets/wizard.hpp"
+#include "../../reconstruction/motion/creature_profile.hpp"
 #include "../../reconstruction/rendering/effect_animation_selection.hpp"
 #include "../command-session/native_geometry.hpp"
 #include "wizards.hpp"
@@ -111,8 +113,11 @@ std::array<int, 28> matrix(const assets::Config &c, const char *section,
 }
 } // namespace
 game::Bytes loadWizardInputs(game::Bytes base,
-                             const std::filesystem::path &root) {
+                             const std::filesystem::path &root,
+                             bool roster) {
   game::Bytes out{'M', 'N', 'M', 'W', 'I', 'Z', '0', '1'};
+  if (roster)
+    std::copy_n("MNMROS01", 8, out.begin());
   blob(out, base);
   for (const char *path :
        {"Wizards/Greek41.wzd", "Creatures/Greek Male.ani",
@@ -123,12 +128,15 @@ game::Bytes loadWizardInputs(game::Bytes base,
   putWord(out, recipes.fileCount);
   for (unsigned i = 0; i < recipes.fileCount; ++i)
     blob(out, read(root / ("Sprites/EFFECTS" + std::to_string(i) + ".ani")));
+  if (roster)
+    blob(out, read(root / "Creatures/faun.ani"));
   return out;
 }
 Profile decodeWizardInputs(game::Bytes bytes) {
   need(isManaBattle(bytes) || (bytes.size() >= 8 &&
            std::equal(bytes.begin(), bytes.begin() + 8, "MNMWIZ01")),
        "wizard input version");
+  const bool roster = isRosterBattle(bytes);
   std::size_t at = 8;
   auto base = blob(bytes, at);
   auto p = decodeInputs(base);
@@ -157,6 +165,14 @@ Profile decodeWizardInputs(game::Bytes bytes) {
          "wizard effect ANI decode");
     p.native.animation.push_back(std::get<assets::Animation>(std::move(a)));
   }
+  unsigned faunAsset = 0;
+  if (roster) {
+    auto faunAni = assets::decodeAnimation(blob(bytes, at));
+    need(std::holds_alternative<assets::Animation>(faunAni),
+         "roster faun ANI decode");
+    faunAsset = unsigned(p.native.animation.size());
+    p.native.animation.push_back(std::get<assets::Animation>(std::move(faunAni)));
+  }
   need(at == bytes.size(), "wizard input trailing data");
   // Reuse immutable encrypted creature/HTH inputs from the inner profile.
   std::size_t inner = 8;
@@ -178,13 +194,67 @@ Profile decodeWizardInputs(game::Bytes bytes) {
       reconstruction::groundMovementSamples(p.native.animation[1]);
   type.scalar.type_3c =
       reconstruction::groundMovementMaximum(type.scalar.type_d8);
+  unsigned faunHealth = 0;
+  if (roster) {
+    auto rawFaun = assets::creatureMovementConfig(cfg, 19);
+    auto faunMove = reconstruction::normalizeCreatureMovementConfig(rawFaun);
+    need(faunMove.width == 1 && faunMove.height == 4 && !faunMove.canFly &&
+             faunMove.swimming == 1,
+         "roster faun movement profile");
+    faunHealth = unsigned(number(cfg, "CREATURE_19", "Health"));
+    const auto *phys = cfg.find("CREATURE_19", "IsPhysical");
+    const auto *undead = cfg.find("CREATURE_19", "IsUndead");
+    need(faunHealth > 0 && faunHealth <= 100000 && phys && *phys == "TRUE" &&
+             undead && *undead == "FALSE" &&
+             number(cfg, "CREATURE_19", "FireRate") == 0,
+         "roster faun physical profile");
+    p.stun[19] = matrix(hth, "Stun_Matrix", 19);
+    auto &faunType = p.native.types[19];
+    faunType = p.native.types[17];
+    faunType.bodyAsset = faunType.regularOverlayAsset =
+        faunType.meleeOverlayAsset = faunAsset;
+    faunType.width = faunMove.width;
+    faunType.height = faunMove.height;
+    faunType.movementKind = faunMove.swimming;
+    faunType.periodicResistance =
+        unsigned(number(cfg, "CREATURE_19", "ImmuneSystem"));
+    faunType.scalar.type_10 = faunMove.acceleration;
+    faunType.scalar.type_d8 =
+        reconstruction::groundMovementSamples(p.native.animation[faunAsset]);
+    faunType.scalar.type_3c =
+        reconstruction::groundMovementMaximum(faunType.scalar.type_d8);
+    // Populate original CreatureType+0x589 speed for OwnerKnowledge tracking.
+    for (unsigned species : {0u, 17u, 19u})
+      p.native.types[species].routeCostFactor =
+          std::max(1, int(p.native.types[species].scalar.type_3c));
+    auto &credit = p.taskCredit[19];
+    credit.kind = 1;
+    credit.capacity = faunHealth;
+    credit.flag58 = 1;
+    const auto first = matrix(hth, "LRC_Matrix", 19),
+               second = matrix(hth, "HTH_Matrix", 19);
+    for (unsigned i = 0; i < 28; ++i) {
+      credit.first[i] = unsigned(first[i]);
+      credit.second[i] = unsigned(second[i]);
+    }
+  }
   auto &c = p.initial;
+  const unsigned actors = roster ? 10u : 8u;
+  if (roster) {
+    c.world.creatures.resize(actors, c.world.creatures[1]);
+    c.execution.resize(actors, c.execution[1]);
+    c.bindings.resize(actors, cs::model::CommandBehaviorBinding::idle);
+    c.generations.resize(actors, 1);
+    for (unsigned i = 8; i < actors; ++i)
+      c.world.creatures[i].ai.slot = i;
+  }
   auto &state = c.native.wizards.emplace();
   state.spells.resize(104);
   state.admission.spells.resize(104);
   state.admission.profiles.resize(8);
-  state.admission.resource.resize(8);
-  state.admission.direction.resize(8);
+  state.admission.resource.resize(actors);
+  state.admission.direction.resize(actors);
+  state.usedSummonSlots.assign(actors, 0);
   state.effects.resize(state.effectCapacity);
   // Explicit native producer fixture, using the pinned file defaults5/5.
   state.regenerationRate = 5;
@@ -192,7 +262,7 @@ Profile decodeWizardInputs(game::Bytes bytes) {
   for (unsigned i = 0; i < 104; ++i) {
     const auto section = "SPELL_" + std::to_string(i);
     auto &v = state.spells[i];
-    v.magnitude = number(spells, section, i == 41 ? "SpellStrength" : "Damage");
+    v.magnitude = number(spells, section, i == 41 || i == 42 ? "SpellStrength" : "Damage");
     v.duration = number(spells, section, "Duration");
     v.range = number(spells, section, "Range");
     v.speed = number(spells, section, "Speed");
@@ -202,8 +272,10 @@ Profile decodeWizardInputs(game::Bytes bytes) {
     admission.resourceDelta =
         unsigned(number(spells, section, "BalanceAmount"));
   }
-  for (unsigned type : {0u,17u}) {
-    const auto *text = cfg.find("CREATURE_"+std::to_string(type), "LRCOffsets");
+  const std::vector<unsigned> muzzleTypes =
+      roster ? std::vector<unsigned>{0u, 17u, 19u} : std::vector<unsigned>{0u, 17u};
+  for (unsigned mtype : muzzleTypes) {
+    const auto *text = cfg.find("CREATURE_"+std::to_string(mtype), "LRCOffsets");
     need(text, "wizard cast muzzle definition");
     std::istringstream values(*text);
     std::string token;
@@ -214,7 +286,7 @@ Profile decodeWizardInputs(game::Bytes bytes) {
       int number=0;
       need(bool(value>>number) && (value>>std::ws).eof(), "wizard cast muzzle integer");
       need(number>=-128 && number<=128, "wizard cast muzzle bound");
-      auto &p=state.admission.muzzle[type][n/3];
+      auto &p=state.admission.muzzle[mtype][n/3];
       if(n%3==0)p.x=number;else if(n%3==1)p.y=number;else p.z=number;
       ++n;
     }
@@ -224,6 +296,16 @@ Profile decodeWizardInputs(game::Bytes bytes) {
   // Magic Sphere's distinct admission arm constructs actual type3 motion.
   for (unsigned spell : {17u, 41u, 73u})
     need(state.admission.spells[spell].cost > 0, "wizard selected spell cost");
+  if (roster) {
+    for (unsigned spell : {19u, 42u})
+      need(state.admission.spells[spell].cost > 0, "roster selected spell cost");
+    need(state.spells[42].duration > 0 && state.spells[42].range > 0,
+         "roster Blood Lust spell parameters");
+    const auto bloodLust = recipes.entries.at(
+        reconstruction::selectEffectAnimation(77, 42, {}, UINT32_MAX, {}));
+    state.bloodLustAsset = firstEffect + bloodLust.assetIndex;
+    state.bloodLustSequence = bloodLust.sequence;
+  }
   const auto cure = recipes.entries.at(
       reconstruction::selectEffectAnimation(77, 41, {}, UINT32_MAX, {}));
   state.cureAsset = firstEffect + cure.assetIndex;
@@ -240,9 +322,12 @@ Profile decodeWizardInputs(game::Bytes bytes) {
        "wizard installed stats");
   for (auto &cell : c.native.cells)
     cell.occupant = 0xffff;
-  for (unsigned i = 0; i < 8; ++i) {
+  for (unsigned i = 0; i < actors; ++i) {
     auto &a = c.world.creatures[i];
-    a.ai.owner = i < 3 || i == 6 ? 0 : 1;
+    if (roster)
+      a.ai.owner = (i < 3 || i == 6 || i == 7) ? 0 : 1;
+    else
+      a.ai.owner = i < 3 || i == 6 ? 0 : 1;
     if (i == 0 || i == 3) {
       a.ai.type = 0;
       a.ai.kind = 0;
@@ -262,14 +347,46 @@ Profile decodeWizardInputs(game::Bytes bytes) {
       for (unsigned spell : {17u, 41u, 73u})
         v.learned[spell] = true; // Authored mid-game knowledge fixture,
                                  // independent of WZD start-spells.
+      if (roster) {
+        v.learned[19] = true;
+        v.learned[42] = true;
+      }
       state.controllers.push_back(v);
       state.admission.resource[i] = maximumMana * 256u;
+    } else if (roster && (i == 2 || i == 5 || i == 7 || i == 9)) {
+      const auto &faunType = p.native.types[19];
+      a.ai.type = 19;
+      a.ai.kind = 1;
+      a.width = unsigned(faunType.width);
+      a.height = unsigned(faunType.height);
+      a.movementKind = unsigned(faunType.movementKind);
+      a.ai.health = a.ai.maximumHealth = faunHealth;
+      a.ai.bravery = number(cfg, "CREATURE_19", "Bravery");
+      a.ai.hth = matrix(hth, "HTH_Matrix", 19);
+      a.ai.enemyRadius = matrix(hth, "FearHate_Matrix", 19);
+      a.ai.allyRadius = matrix(hth, "Assist_Matrix", 19);
+      a.ai.retaliateThreshold = matrix(hth, "Evasion_Matrix", 19);
+      c.execution[i].roamRange = number(cfg, "CREATURE_19", "WanderDist");
+      c.execution[i].roamInterval = number(cfg, "CREATURE_19", "WanderDelay");
     }
     a.aimXY = a.width == 1 ? 16 : 32;
     a.aimZ = int(a.height) * 8;
     if (i >= 6) {
       a.ai.active = false;
       a.ai.health = 0;
+    }
+  }
+  if (roster) {
+    c.backend.assign(8 + actors * 31 * 4 + 6 * 4, 0);
+    std::copy_n("MNMECB01", 8, c.backend.begin());
+    for (unsigned i = 0; i < actors; ++i) {
+      const auto pos = 8 + i * 31 * 4;
+      const auto hp = c.world.creatures[i].ai.maximumHealth;
+      for (unsigned j = 0; j < 4; ++j) {
+        c.backend[pos + j] = std::uint8_t(hp >> (j * 8));
+        c.backend[pos + 4 + j] = std::uint8_t(14u >> (j * 8));
+        c.backend[pos + 16 + j] = 255;
+      }
     }
   }
   cs::NativeCreatureGeometry geometry(c, p.native);
@@ -298,10 +415,12 @@ Profile decodeWizardInputs(game::Bytes bytes) {
   if (isManaBattle(bytes)) {
     need(c.world.dimensions.x == 32 && c.world.dimensions.y == 32 &&
              geometry.legal(c.world.creatures[6], ManaSite::center) &&
-             geometry.ground(c.world.creatures[6], ManaSite::center),
+             geometry.ground(c.world.creatures[6], ManaSite::center) &&
+             (!roster || (geometry.legal(c.world.creatures[7], ManaSite::center) &&
+                          geometry.ground(c.world.creatures[7], ManaSite::center))),
          "mana battle requires the open Plains stand");
     c.world.human[0] = true;
-    if (battleMode(bytes) == BattleMode::veterancy)
+    if (isVeterancyBattle(bytes))
       initializeVeterancy(c);
   }
   cs::prepareNativeContinuation(c, p.native);

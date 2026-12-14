@@ -40,9 +40,26 @@ struct ManaSite {
   int player = -1, enemy = -1;
 };
 ManaSite manaSite(const cs::Continuation &);
-enum class BattleMode { standard, power, veterancy };
+bool clearSpellShot(const cs::Continuation &, const Profile &, unsigned source,
+                    unsigned target);
+enum class BattleMode { standard, power, veterancy, roster };
 BattleMode battleMode(const game::Bytes &inputs);
 bool isManaBattle(const game::Bytes &inputs);
+inline bool isVeterancyBattle(BattleMode mode) {
+  return mode == BattleMode::veterancy || mode == BattleMode::roster;
+}
+inline bool isVeterancyBattle(const game::Bytes &inputs) {
+  return isVeterancyBattle(battleMode(inputs));
+}
+inline bool isRosterBattle(const game::Bytes &inputs) {
+  return battleMode(inputs) == BattleMode::roster;
+}
+inline bool isCombatCreature(unsigned type) {
+  return cs::isOrdinaryCombatType(type);
+}
+inline const char *creatureName(unsigned type) {
+  return type == 0 ? "wizard" : type == 19 ? "Faun" : "Crocodile";
+}
 
 struct Veterancy {
   unsigned xp, rank, next; // Next threshold is zero at the highest rank.

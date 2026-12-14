@@ -31,7 +31,8 @@ def run(args, seed):
         return logs[-1].splitlines()
 
     try:
-        original = invoke(args.install, str(seed))
+        prefix = ['--roster'] if args.mode == 'roster' else []
+        original = invoke(*prefix, args.install, str(seed))
         marker, = [i for i, line in enumerate(original) if line.startswith('saved ')]
         saved = int(original[marker].split()[1])
         result, tick = original[-1].split()
@@ -61,6 +62,7 @@ def main():
     parser.add_argument('--jobs', type=int, default=2)
     parser.add_argument('--timeout', type=int, default=180)
     parser.add_argument('--keep', type=int, nargs='*', default=[1, 17, 100])
+    parser.add_argument('--mode', choices=['veterancy', 'roster'], default='veterancy')
     args = parser.parse_args()
     if not (0 <= args.first and args.first + args.count <= 2**32 and args.count > 0
             and args.jobs > 0 and args.timeout > 0):

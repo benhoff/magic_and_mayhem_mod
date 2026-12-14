@@ -43053,3 +43053,56 @@ replays passed. Non-zero camera views, live click/order dispatch, Ctrl/Alt
 modifier variants, consumer callbacks/trails/clip retirement (SM12), full
 advancing comparison (SM13) and live bypass (SM14) remain open. No historical
 or replacement status is promoted.
+
+
+
+## 2026-12-13 • Multi-species roster and expanded spells
+
+The [roster battle](../../apps/scene-session/README.md#multi-species-roster-and-expanded-spells)
+(`--roster-battle`, checkpoint `MNMROS01`, `CMD1` version 31) extends the
+installed 32×32 Celtic Plains Place of Power encounter to a 10-slot mixed
+army per side: Wizard, Crocodile (type 17, width 2, height 2, 360 HP), Faun
+(type 19, width 1, height 4, 90 HP), plus one dormant Crocodile and one dormant
+Faun summon slot on each side. Classic creature stats, animations (`faun.ani`,
+`faun.spr`, `Effects11.ani`, `Effects11.spr`) and spell costs load directly
+from the installed game files without balance edits. **Summon Faun** (spell
+19, 15 mana) and **Blood Lust** (spell 42, 20 mana, 600-tick `timer94`
+doubling melee base damage through recovered `maintainCreature` and
+`resolveMelee`) are available to both the player viewer and the opposing AI
+wizard. Commander Line/Column formations now pack mixed footprints by per-unit
+width. All existing modes (`--battle`, `--mana-battle`, `--veterancy-battle`,
+`--commander-battle`) and `CMD1` versions 1–30 stay bit-for-bit compatible.
+
+The [multi-species roster checks](native-roster-20261213.json) ran 100 seeded
+headless skirmishes (seeds 1–100) with zero failures and 100/100 exact
+deterministic cold resumes from tick-20 checkpoints, yielding 90 victories and
+10 defeats (seeds 5, 17, 21, 33, 46, 48, 68, 75, 87, 92) across 153–2,072
+ticks (81 distinct finish ticks; 100 Crocodile summons, 100 Faun summons, 302
+Blood Lust casts, 683 Cure casts and 1,788 Magic Sphere casts). Six seeded
+replays (seeds 1, 2, 5, 7, 17, 100 — covering both victories and defeats) and
+the full 19-check private Apple M1 OpenGL regression suite (`Apple M1 (G13G
+B1)`, including interactive `roster` and `roster-replay` through tick 1,406,
+plus all previous Phase 1–9 modes), five command-session unit tests,
+`native-wizard-encounter-test` (426,277 checks) and a 5-seed veterancy
+compatibility smoke passed. All 2,927 immutable original files verified before
+and after.
+
+Testing exposed and fixed three native engine issues and one policy defect:
+1. Short-stride cardinal knockback underflow on Faun (`faun.ani` total stride
+   144 < 192), fixed in `apps/command-session/native_providers.cpp` by tiling
+   short-stride reverse cardinal samples across the 48-sample motion buffer
+   without altering Crocodile, Wizard or verified `reconstruction/` bodies.
+2. Wrap-around summon placement in `apps/native-encounter/wizards.cpp`
+   (`summonPoint`) placing a summoned unit across the sealed crop border on
+   seed 5, fixed for roster mode by skipping out-of-bounds offsets.
+3. Missing `routeCostFactor` (`type_3c`) initialization in
+   `apps/native-encounter/wizard_profile.cpp` causing `OwnerKnowledge` memory
+   overflow (125-record cap) at tick 1,017 on seed 7, fixed for roster mode by
+   initializing `routeCostFactor` from `scalar.type_3c`.
+4. Pending-stun (`pending == 8`) and line-of-fire checks added to the test
+   policy (`tests/skirmish-policy.hpp`).
+
+Remaining boundaries: melee-only ground species (Crocodile and Faun); ranged
+attacks, flying creatures, other spells, campaign maps, original-game
+comparison, balance tuning and live replacement remain outside this milestone.
+No historical or replacement status is promoted.

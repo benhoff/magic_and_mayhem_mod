@@ -161,8 +161,8 @@ struct NativeProviderState {
   // v22: the mixed driver registers ordinary singleton sources at birth.
   std::optional<std::vector<NativeOwnerPlanner>> mixedSummonSources;
   // v23: World-owned reserved slots, keyed by the current actor generation.
-  // Zero identifies a slot outside this pool.
-  std::optional<std::array<unsigned, 8>> worldSummonGenerations;
+  // Zero identifies a slot outside this pool. v31 stores a dynamic slot vector.
+  std::optional<std::vector<unsigned>> worldSummonGenerations;
   // v24: the mixed profile's two preplaced group members, in source order.
   std::optional<std::array<unsigned, 2>> mixedGroupBase;
   // v26: admit split-first decisions in the shared mixed source graph.

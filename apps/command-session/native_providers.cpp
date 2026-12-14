@@ -142,7 +142,15 @@ class NativeContext {
     model::initializeMotionSegment(a,c_.execution.at(slot),motion,initial,c_.actions.segments.at(slot),c_.world,{p_->cameraTurn,p_->defaultScalar},s);
     if(!selectedSamples)return;
     if(initial.sampleBank==0x71e)motion.samples.fill(initial.inlineSample);
-    else {need(initial.sampleBank>=0xd8&&initial.sampleBank<0xd8+48*4,"native sample bank unavailable");const auto base=(initial.sampleBank-0xd8)/4;auto values=scalar(a).type_d8;for(unsigned i=0;i<48;++i)motion.samples[i]=int(values[i]);motion.sampleCursor+=base;motion.initialCursor+=base;}
+    else {need(initial.sampleBank>=0xd8&&initial.sampleBank<0xd8+48*4,"native sample bank unavailable");const auto base=(initial.sampleBank-0xd8)/4;auto values=scalar(a).type_d8;for(unsigned i=0;i<48;++i)motion.samples[i]=int(values[i]);
+      // Short-stride cardinal reverse walks wrap past 12 samples before the
+      // reverse ANI emits event 2; tile the 12 cardinal samples so reverse
+      // decrements stay in bounds and periodic until rewind resets the cursor.
+      unsigned span=0;for(unsigned i=0;i<12;++i)span+=values[i];
+      if(c_.execution.at(slot).block722 && base==0 && span<192u){
+        for(unsigned i=0;i<48;++i)motion.samples[i]=int(values[i%12]);
+        motion.sampleCursor+=24;motion.initialCursor+=24;
+      }else{motion.sampleCursor+=base;motion.initialCursor+=base;}}
   }
   model::ActorRouteSnapshot actorSnapshot(const model::AutonomousCreature &a){
     const auto &m=c_.actions.motion.at(a.ai.slot);const auto &r=c_.actions.segments.at(a.ai.slot);const auto &e=c_.execution.at(a.ai.slot);

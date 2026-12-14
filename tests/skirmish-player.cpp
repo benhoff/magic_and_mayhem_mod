@@ -31,8 +31,11 @@ void act(game::CreatureRuleSession &session, const encounter::Profile &profile,
   default:
     const auto wizard = c.native.wizards->controllers[0].actor;
     game::CreatureIntent cast{{wizard, c.generations.at(wizard)}, game::CreatureOrderKind::cast, {}, {}};
-    cast.spell = d.action == Action::summon ? 17 : d.action == Action::cure ? 41 : 73;
-    if (cast.spell != 17)
+    cast.spell = d.action == Action::summon ? 17
+               : d.action == Action::summonFaun ? 19
+               : d.action == Action::bloodLust ? 42
+               : d.action == Action::cure ? 41 : 73;
+    if (cast.spell != 17 && cast.spell != 19)
       cast.target = d.target;
     session.command(cast);
   }
@@ -67,7 +70,7 @@ void play(game::State initial, const fs::path &out, bool resume) {
       }
       // Sample on a fixed cadence, with no scripted action times.
       if (tick % 2 == 0) {
-        const auto d = decide(c, profile.native);
+        const auto d = decide(c, profile);
         if (d.action != Action::wait) {
           std::cout << tick << " " << static_cast<unsigned>(d.action) << " " << d.target.slot;
           for (auto unit : d.units)
@@ -88,16 +91,19 @@ void play(game::State initial, const fs::path &out, bool resume) {
 } // namespace
 
 int main(int argc, char **argv) try {
-  require(argc == 4, "skirmish-player INSTALL SEED OUTPUT | --resume SAVE OUTPUT");
-  const fs::path out = argv[3];
-  if (std::string_view(argv[1]) == "--resume") {
+  const bool roster = argc == 5 && std::string_view(argv[1]) == "--roster";
+  require(argc == 4 || roster, "skirmish-player [--roster] INSTALL SEED OUTPUT | --resume SAVE OUTPUT");
+  const int offset = roster ? 1 : 0;
+  const fs::path out = argv[3 + offset];
+  if (!roster && std::string_view(argv[1]) == "--resume") {
     play(game::readSnapshot(argv[2]), out, true);
   } else {
     std::uint32_t seed = 0;
-    const std::string_view input = argv[2];
+    const std::string_view input = argv[2 + offset];
     const auto parsed = std::from_chars(input.begin(), input.end(), seed);
     require(parsed.ec == std::errc{} && parsed.ptr == input.end(), "invalid seed");
-    auto initial = encounter::newBattle(argv[1], encounter::BattleMode::veterancy, seed);
+    const auto mode = roster ? encounter::BattleMode::roster : encounter::BattleMode::veterancy;
+    auto initial = encounter::newBattle(argv[1 + offset], mode, seed);
     require(command_session::decode(initial.systems).seed == seed, "seed not committed");
     save(out / "start.mnw", initial);
     play(std::move(initial), out, false);

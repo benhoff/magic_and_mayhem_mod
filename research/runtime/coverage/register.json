@@ -9004,7 +9004,8 @@
         "SCENE.plains-tactics-20261213",
         "SCENE.plains-tactics-combined-20261213",
         "SCENE.plains-seeded-skirmishes-20261213",
-        "SCENE.plains-skirmish-final-20261213"
+        "SCENE.plains-skirmish-final-20261213",
+        "SCENE.plains-roster-20261213"
       ],
       "id": "GP.commander",
       "implementation": [
@@ -9020,7 +9021,7 @@
       ],
       "kind": "native_policy",
       "original": [],
-      "scope": "Native Crocodile group commands on installed 32x32 Celtic Plains seed 17. Private M1 pointer input, exposed-pixel selection, atomic formation and attack orders, escort, cyclic patrol and deterministic checkpoint continuation.",
+      "scope": "Native Crocodile and Faun group commands on installed 32x32 Celtic Plains (MNMVET01 seed 17 and MNMROS01 multi-species roster). Private M1 pointer input, exposed-pixel selection, atomic mixed-footprint formation and attack orders, escort, cyclic patrol and deterministic checkpoint continuation.",
       "status": {
         "understanding": "scoped",
         "implementation": "scoped",
@@ -9084,11 +9085,12 @@
         "reconstruction/rendering/effect_transition.cpp",
         "renderer/resources/resource_cache.cpp",
         "tests/owner-brain-inference-test.cpp",
-        "tools/decode-cfg.py"
+        "tools/decode-cfg.py",
+        "apps/command-session/native_state.hpp"
       ],
       "remaining_gaps": [
         "Native policy. Formation assigns destinations only, with ordinary pathfinding and combat interruptions. No synchronized arrival or continued spacing.",
-        "No original commander equivalence, other unit types, campaign, live replacement or balance change."
+        "Covers melee ground Crocodiles (type 17) and Fauns (type 19) only. No original commander equivalence, ranged/flying species, campaign, live replacement or balance change."
       ]
     },
     {
@@ -9109,7 +9111,8 @@
         "SCENE.plains-tactics-20261213",
         "SCENE.plains-tactics-combined-20261213",
         "SCENE.plains-seeded-skirmishes-20261213",
-        "SCENE.plains-skirmish-final-20261213"
+        "SCENE.plains-skirmish-final-20261213",
+        "SCENE.plains-roster-20261213"
       ],
       "id": "GP.veterancy",
       "implementation": [
@@ -9127,7 +9130,7 @@
       ],
       "kind": "native_policy",
       "original": [],
-      "scope": "Opt-in MNMVET01 native progression on the installed 32x32 Plains battle, seed 17. Crocodiles earn the positive requested hostile melee amount. Short-battle ranks affect presentation only. Versioned backend validation, selection, experience, real summon slot reuse, Save/Load, victory and regression controls on the private M1 display.",
+      "scope": "Opt-in MNMVET01 and MNMROS01 native progression on the installed 32x32 Plains battle. Crocodiles (type 17) and Fauns (type 19) earn the positive requested hostile melee amount. Short-battle ranks affect presentation only. Versioned backend validation, selection, experience, real summon slot reuse, Save/Load, victory/defeat and regression controls on the private M1 display.",
       "status": {
         "understanding": "scoped",
         "implementation": "scoped",
@@ -9183,11 +9186,13 @@
         "reconstruction/rendering/effect_transition.cpp",
         "renderer/resources/resource_cache.cpp",
         "tests/owner-brain-inference-test.cpp",
-        "tools/decode-cfg.py"
+        "tools/decode-cfg.py",
+        "apps/command-session/native_state.hpp",
+        "apps/native-encounter/commander.cpp"
       ],
       "remaining_gaps": [
         "Original 514e40 Lord and King bonuses, King occupancy gate and other credit producers are outside these native battle ranks.",
-        "No original runtime parity, balance change, other creature types, campaign transfers or live replacement."
+        "Covers melee ground Crocodiles and Fauns only. No original runtime parity, balance change, ranged/flying species, campaign transfers or live replacement."
       ]
     },
     {
@@ -9207,7 +9212,8 @@
         "SCENE.plains-tactics-20261213",
         "SCENE.plains-tactics-combined-20261213",
         "SCENE.plains-seeded-skirmishes-20261213",
-        "SCENE.plains-skirmish-final-20261213"
+        "SCENE.plains-skirmish-final-20261213",
+        "SCENE.plains-roster-20261213"
       ],
       "id": "GP.mana",
       "implementation": [
@@ -9224,7 +9230,7 @@
       ],
       "kind": "native_policy",
       "original": [],
-      "scope": "Opt-in MNMPOW01 native policy for the installed 32x32 Celtic Plains encounter at seed 17. One stand at (1,4,3) pays the sole living holder\u2019s side at the wizard clock rate before movement. AI contest orders, producer readiness, capped mana, funded casting, HUD, pause, capture, loss, recapture and Save/Load to victory on the private display.",
+      "scope": "Opt-in MNMPOW01 and MNMROS01 native policy for the installed 32x32 Celtic Plains encounter. One stand at (1,4,3) pays the sole living holder\u2019s side at the wizard clock rate before movement, funding Summon Crocodile (17), Summon Faun (19), Cure (41), Blood Lust (42) and Magic Sphere (73). AI contest orders, producer readiness, capped mana, funded casting, HUD, pause, capture, loss, recapture and Save/Load on the private display.",
       "status": {
         "understanding": "scoped",
         "implementation": "scoped",
@@ -9276,11 +9282,13 @@
         "reconstruction/rendering/effect_placement.cpp",
         "reconstruction/rendering/effect_transition.cpp",
         "renderer/resources/resource_cache.cpp",
-        "tests/owner-brain-inference-test.cpp"
+        "tests/owner-brain-inference-test.cpp",
+        "apps/command-session/native_state.hpp",
+        "apps/native-encounter/commander.cpp"
       ],
       "remaining_gaps": [
         "The original producer flag transition, 412aa0 eligibility and Place of Power capture are not reconstructed by this native policy.",
-        "One authored site and one enemy Crocodile assignment on a bounded crop. No wider campaign, balance or replacement claim."
+        "One authored site and bounded Plains crop. No wider campaign, balance or replacement claim."
       ]
     },
     {
@@ -220308,7 +220316,8 @@
         "SCENE.plains-tactics-20261213",
         "SCENE.plains-tactics-combined-20261213",
         "SCENE.plains-seeded-skirmishes-20261213",
-        "SCENE.plains-skirmish-final-20261213"
+        "SCENE.plains-skirmish-final-20261213",
+        "SCENE.plains-roster-20261213"
       ],
       "id": "NR.native-plains-wizard-battle",
       "implementation": [
@@ -220340,7 +220349,7 @@
         "Single view, sealed crop with visible wrap seams, no lighting or original UI parity.",
         "The multi-seed player is a test policy. No new map, spawn layout, opposing planner or balance validation."
       ],
-      "scope": "Installed CPsec01 crop (0,0,32,32), scenario 10, seed 17. Match AI-only mixed poses, summons, effects and headless state through tick 160. Human owner 0 against owner 1 using native commands, Move and Attack queues, summon, Cure, Magic Sphere, mana, combat and wizard death. Private XTest viewer controls, mid-fight Save, fresh-process Load and terminal replay. Accept an unsigned seed for new battles. Restart and loading recover the saved command seed. A separate adaptive test uses owner sight, health, mana, occupation and legal footprints on this crop.",
+      "scope": "Installed 32x32 Celtic Plains crop (0,0,32,32), scenario 10. Match AI-only mixed poses, summons, effects and headless state through tick 160. Human owner 0 against owner 1 using native commands, Move and Attack queues, Summon Crocodile (17), Summon Faun (19), Cure (41), Blood Lust (42, Effects11 buff and 600-tick melee frenzy timer), Magic Sphere (73), mana, combat and wizard death across 8-slot and 10-slot mixed-species MNMROS01 battles (CMD1 v31). Private XTest viewer controls, mid-fight Save, fresh-process Load and terminal replay. Accept an unsigned seed for new battles. Restart and loading recover the saved command seed. A separate adaptive test uses owner sight, health, mana, occupation, line of fire and legal footprints on this crop.",
       "status": {
         "comparison": "none",
         "implementation": "scoped",
@@ -220378,7 +220387,10 @@
         "reconstruction/rendering/effect_transition.cpp",
         "reconstruction/creature-ai/transfer_commands_owned.cpp",
         "renderer/resources/resource_cache.cpp",
-        "game/persistence/store_posix.cpp"
+        "game/persistence/store_posix.cpp",
+        "apps/command-session/native_state.hpp",
+        "apps/command-session/native_wizard_state.hpp",
+        "apps/native-encounter/commander.cpp"
       ]
     },
     {
@@ -221447,8 +221459,8 @@
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-e4f1301a94406d726b39b122cab0cbc55e4a178822683f408c0b3a451dff807c.json",
-    "sha256": "e4f1301a94406d726b39b122cab0cbc55e4a178822683f408c0b3a451dff807c"
+    "path": "research/runtime/coverage/source-index-49805a3388a15f8a829277dc3a29b9536540ef6365c4264633d3e2b276794fad.json",
+    "sha256": "49805a3388a15f8a829277dc3a29b9536540ef6365c4264633d3e2b276794fad"
   },
   "dispatch_tables": [
     {
@@ -531764,6 +531776,77 @@
           "equals": 56
         }
       ]
+    },
+    {
+      "id": "SCENE.plains-roster-20261213",
+      "kind": "native_integration",
+      "scope": "Installed 32x32 Celtic Plains, scenario 10. Human versus AI 10-slot mixed-species roster battles (MNMROS01, CMD1 v31) with Crocodile (type 17), Faun (type 19), Summon Faun (spell 19), Blood Lust (spell 42, Effects11 animation 73, 600-tick timer94), mixed-footprint formations, veterancy and Place of Power mana across variable seeds. 100-seed native command sweep, exact cold continuation, interactive private M1 viewer checks, 6 seeded replays and full regression controls. No balance changes or original comparison.",
+      "record": "research/runtime/native-roster-20261213.json",
+      "sha256": "1e95012f6d254455127f0f366abdfee0b70d82aa6431b60796f37b60b53eab34",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/aggregate/seeds",
+          "equals": 100
+        },
+        {
+          "pointer": "/aggregate/exact_cold",
+          "equals": 100
+        },
+        {
+          "pointer": "/aggregate/failed",
+          "equals": 0
+        },
+        {
+          "pointer": "/aggregate/victories",
+          "equals": 90
+        },
+        {
+          "pointer": "/aggregate/defeats",
+          "equals": 10
+        },
+        {
+          "pointer": "/smoke/passed",
+          "equals": true
+        },
+        {
+          "pointer": "/viewer_skirmish/passed",
+          "equals": true
+        },
+        {
+          "pointer": "/viewer_all/passed",
+          "equals": true
+        },
+        {
+          "pointer": "/controls/command/success",
+          "equals": true
+        },
+        {
+          "pointer": "/controls/behavior/behavior_session_passed",
+          "equals": true
+        },
+        {
+          "pointer": "/controls/action/action_session_passed",
+          "equals": true
+        },
+        {
+          "pointer": "/controls/action_bodies/action_bodies_passed",
+          "equals": true
+        },
+        {
+          "pointer": "/controls/providers/native_providers_passed",
+          "equals": true
+        },
+        {
+          "pointer": "/controls/wizard_encounter/success",
+          "equals": true
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -567623,12 +567706,35 @@
         "tools/campaign-order-input.py",
         "tools/menu-storage-input.py"
       ]
+    },
+    {
+      "id": "SCENE.plains-roster-battle",
+      "scope": "Installed 32x32 Celtic Plains, scenario 10. Human versus AI 10-slot mixed-species roster battles (MNMROS01, CMD1 v31) with Crocodile (type 17), Faun (type 19), Summon Faun (spell 19), Blood Lust (spell 42, Effects11 animation 73, 600-tick timer94), mixed-footprint formations, veterancy and Place of Power mana across variable seeds. 100-seed native command sweep, exact cold continuation, interactive private M1 viewer checks, 6 seeded replays and full regression controls. No balance changes or original comparison.",
+      "level": "headless",
+      "behaviors": [
+        "GP.commander",
+        "GP.mana",
+        "GP.veterancy",
+        "NR.native-plains-wizard-battle"
+      ],
+      "tests": [
+        "tests/skirmish-policy.hpp",
+        "tests/skirmish-player.cpp",
+        "tests/run-skirmishes.py",
+        "tests/battle-player.cpp",
+        "tests/test-native-battle.sh",
+        "tests/native-command-session-test.cpp",
+        "tests/native-wizard-encounter-test.cpp"
+      ],
+      "evidence": [
+        "SCENE.plains-roster-20261213"
+      ]
     }
   ],
   "schema": 1,
   "scope": "Initial movement checklist; deliberately incomplete whole-game inventory. Original comparisons are historical scoped evidence; freshness is audited independently.",
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-ac8a6cdcc9db15cae82943c0c742a822325e6e076bbcbb40b1991a21091924e6.json",
-    "sha256": "ac8a6cdcc9db15cae82943c0c742a822325e6e076bbcbb40b1991a21091924e6"
+    "path": "research/runtime/coverage/evidence-dependencies-77a389c56a8ffc1a728d2d8fb8e68dbd8a40daf26e2589973503068057ecc2cd.json",
+    "sha256": "77a389c56a8ffc1a728d2d8fb8e68dbd8a40daf26e2589973503068057ecc2cd"
   }
 }

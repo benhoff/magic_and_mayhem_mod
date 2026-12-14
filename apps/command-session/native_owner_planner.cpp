@@ -12,7 +12,7 @@ void need(bool b, const char *s) {
     throw std::invalid_argument(s);
 }
 void actorDomain(const model::AutonomousCreature &a) {
-  need(a.ai.type == 17 && a.ai.kind == 1 && !a.ai.ranged && !a.ai.flying &&
+  need(isOrdinaryCombatType(a.ai.type) && a.ai.kind == 1 && !a.ai.ranged && !a.ai.flying &&
            !a.block7c && !a.inventoryCount && !a.form,
        "owner planner ordinary actor domain");
   for (const auto &v : a.inventory)
@@ -55,7 +55,7 @@ void validateNativeOwnerPlanner(const Continuation &c, bool advancing) {
   auto state = [&](const NativeOwnerPlanner &s, bool summon = false) {
     need(c.native.ownerVisibility && c.native.ownerKnowledge &&
              c.native.regionalDanger && c.world.creatures.size() >= 2 &&
-             c.world.creatures.size() <= 8,
+             c.world.creatures.size() <= 16,
          "owner planner roots");
     need(s.owner < 8 && s.actor < c.world.creatures.size() &&
              c.world.creatures[s.actor].ai.owner == int(s.owner) &&

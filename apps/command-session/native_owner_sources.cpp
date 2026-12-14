@@ -409,7 +409,7 @@ void refreshMixedSourceStorage(Continuation &c) {
         c.native.wizards->controllers.begin(), c.native.wizards->controllers.end(),
         [&](const auto &v) { return v.actor == slot; });
     if (!living(a.ai) || sources.roots[slot][0] ||
-        (!controlledWizard && (a.ai.type != 17 || c.world.human.at(unsigned(a.ai.owner)))))
+        (!controlledWizard && (!isOrdinaryCombatType(a.ai.type) || c.world.human.at(unsigned(a.ai.owner)))))
       continue;
     // The World admits births as independent roots. The budgeted evaluator
     // decides topology after admission.
@@ -503,7 +503,7 @@ void updateNativeWorldPlannerSources(Continuation &c) {
 }
 bool nativeWorldSummonAvailable(const Continuation &c, unsigned slot) {
   const auto &a = c.world.creatures.at(slot).ai;
-  if (a.type != 17 || a.active || a.health)
+  if (!isOrdinaryCombatType(a.type) || a.active || a.health)
     return false;
   const auto &wizard = *c.native.wizards;
   if (!c.native.worldSummonGenerations)
@@ -517,7 +517,7 @@ bool nativeWorldSummonAvailable(const Continuation &c, unsigned slot) {
         return false;
   }
   for (const auto &e : wizard.effects)
-    if (e.active && (e.spell == 41
+    if (e.active && ((e.spell == 41 || e.spell == 42)
                          ? e.cure.target == slot || e.cure.cachedActor == slot
                          : e.projectile.target == slot || e.projectile.cachedActor == slot))
       return false;
@@ -810,7 +810,7 @@ void validateNativeOwnerSources(const Continuation &c, bool advancing) {
       need(serials.insert(p.activeSerial).second,
            "duplicate native source task serial");
     for (auto actor : p.members) {
-      need(!c.native.wizards || (c.world.creatures.at(actor).ai.type == 17 &&
+      need(!c.native.wizards || (isOrdinaryCombatType(c.world.creatures.at(actor).ai.type) &&
                                   c.world.creatures.at(actor).ai.owner == int(p.owner)),
            "mixed ordinary task membership");
       const auto &roots = c.actions.segments.at(actor).contributionRoots;
@@ -829,7 +829,7 @@ void validateNativeOwnerSources(const Continuation &c, bool advancing) {
       const bool wizard = std::any_of(c.native.wizards->controllers.begin(),
           c.native.wizards->controllers.end(), [&](const auto &v) { return v.actor == a.slot; });
       const bool admitted = a.active && a.health &&
-          (wizard || (a.type == 17 && !c.world.human.at(unsigned(a.owner))));
+          (wizard || (isOrdinaryCombatType(a.type) && !c.world.human.at(unsigned(a.owner))));
       const auto leaf = s.storage.sources.roots.at(a.slot)[0];
       need(leaf.has_value() == admitted, "mixed World source roster");
       if (wizard && leaf) {

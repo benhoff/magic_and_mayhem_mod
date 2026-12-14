@@ -102,14 +102,19 @@ BattleViewer::BattleViewer(std::filesystem::path install,
     directive_ = encounter::Directive::patrol;
     message_->setText("Patrol • Click ground for the turnaround point");
   });
-  row->addWidget(new QLabel("Drag to select Crocodiles   •   Shift-click to toggle   •   C to hide"));
+  commandHint_ = new QLabel("Drag to select Crocodiles   •   Shift-click to toggle   •   C to hide");
+  row->addWidget(commandHint_);
   row->addStretch();
   layout->addWidget(commands_);
   commands_->hide();
   layout->addLayout(spells);
   summon_ = button(spells, "Summon Crocodile", [this] { choose(17); });
+  faun_ = button(spells, "Summon Faun", [this] { choose(19); });
+  bloodLust_ = button(spells, "Blood Lust", [this] { choose(42); });
   cure_ = button(spells, "Cure", [this] { choose(41); });
   sphere_ = button(spells, "Magic Sphere", [this] { choose(73); });
+  faun_->hide();
+  bloodLust_->hide();
   spells->addStretch();
   details_ = new QLabel;
   details_->setObjectName("selection");
@@ -155,8 +160,15 @@ void BattleViewer::start(std::optional<std::filesystem::path> checkpoint, std::u
   if (!status)
     throw std::invalid_argument("Load a human versus AI battle save");
   mode_ = encounter::battleMode(next->world().state().campaign);
-  setWindowTitle(mode_ == encounter::BattleMode::veterancy
-                     ? "Celtic Plains • Creature veterancy" : "Celtic Plains • Wizard battle");
+  setWindowTitle(mode_ == encounter::BattleMode::roster
+                     ? "Celtic Plains • Multi-species roster"
+                     : mode_ == encounter::BattleMode::veterancy
+                           ? "Celtic Plains • Creature veterancy"
+                           : "Celtic Plains • Wizard battle");
+  commandHint_->setText(
+      mode_ == encounter::BattleMode::roster
+          ? "Drag to select creatures   •   Shift-click to toggle   •   C to hide"
+          : "Drag to select Crocodiles   •   Shift-click to toggle   •   C to hide");
   session_ = std::move(next);
   seed_->setText(QString::number(session_->committed().seed));
   seed_->clearFocus();
@@ -200,17 +212,20 @@ void BattleViewer::choose(unsigned spell) {
   const auto wizard = session_->battle()->wizard;
   members_ = {wizard};
   cancel();
-  if (spell == 17) {
+  if (spell == 17 || spell == 19) {
     try {
       session_->cast(wizard, spell);
     } catch (const std::invalid_argument &error) {
       message_->setText(QString::fromUtf8(error.what()));
       return;
     }
-    message_->setText("Crocodile summoned beside your wizard");
+    message_->setText(spell == 19 ? "Faun summoned beside your wizard"
+                                  : "Crocodile summoned beside your wizard");
   } else {
     aiming_ = spell;
-    message_->setText(spell == 41 ? "Cure • Click an injured ally" : "Magic Sphere • Click an enemy");
+    message_->setText(spell == 41 ? "Cure • Click an injured ally"
+                                  : spell == 42 ? "Blood Lust • Click a friendly creature"
+                                                : "Magic Sphere • Click an enemy");
   }
 }
 
@@ -234,7 +249,7 @@ bool BattleViewer::friendlyCreature(SceneIdentity id) const {
   if (!session_->selectable(id))
     return false;
   const auto &a = session_->committed().world.creatures.at(id.slot).ai;
-  return !a.owner && a.type == 17;
+  return !a.owner && encounter::isCombatCreature(a.type);
 }
 
 void BattleViewer::selectGroup(std::optional<QRect> bounds) {
@@ -348,7 +363,7 @@ void BattleViewer::click(int x, int y, bool right, bool queued) {
       message_->setText(QString::fromUtf8(error.what()));
       return;
     }
-    message_->setText(spell == 41 ? "Cure cast" : "Magic Sphere cast");
+    message_->setText(spell == 41 ? "Cure cast" : spell == 42 ? "Blood Lust cast" : "Magic Sphere cast");
   } else {
     if (queued && !commands_->isHidden()) {
       if (!hit || !friendlyCreature(*hit))
@@ -390,6 +405,12 @@ void BattleViewer::display() {
     button->setEnabled(playing && status.mana >= cost);
   };
   price(summon_, status.summonCost);
+  faun_->setVisible(status.roster);
+  bloodLust_->setVisible(status.roster);
+  if (status.roster) {
+    price(faun_, status.faunCost);
+    price(bloodLust_, status.bloodLustCost);
+  }
   price(cure_, status.cureCost);
   price(sphere_, status.sphereCost);
   members_.erase(std::remove_if(members_.begin(), members_.end(),
@@ -415,8 +436,11 @@ void BattleViewer::display() {
   } else if (selected) {
     const auto &a = actors.at(selected->slot).ai;
     auto label = QString("%1 %2 #%3   %4 / %5 HP")
-                     .arg(a.owner ? "Enemy" : "Your", a.type == 0 ? "wizard" : "Crocodile")
+                     .arg(a.owner ? "Enemy" : "Your", encounter::creatureName(a.type))
                      .arg(selected->slot).arg(a.health).arg(a.maximumHealth);
+    if (const auto timer = session_->committed().maintenance.at(selected->slot).timer94;
+        a.bloodLust && timer)
+      label += QString("   Blood Lust · %1t").arg(timer);
     if (const auto progress = encounter::veterancy(
             session_->committed(), {selected->slot, selected->generation})) {
       static constexpr const char *ranks[] = {"Recruit", "Blooded", "Veteran", "Elite"};
@@ -493,7 +517,7 @@ void BattleViewer::display() {
     painter.fillRect(bar.adjusted(-1, -1, 1, 1), Qt::black);
     painter.fillRect(bar.left(), bar.top(), int(38 * a.health / a.maximumHealth), bar.height(),
                      a.owner ? QColor("#ff675a") : QColor("#4fcaff"));
-    if (mode_ == encounter::BattleMode::veterancy) {
+    if (encounter::isVeterancyBattle(mode_)) {
       const auto progress = encounter::veterancy(session_->committed(), {id->slot, id->generation});
       if (progress) {
         painter.save();
@@ -505,6 +529,14 @@ void BattleViewer::display() {
         }
         painter.restore();
       }
+    }
+    if (a.bloodLust) {
+      painter.save();
+      painter.setPen(QPen(Qt::black, 1));
+      painter.setBrush(QColor("#ff3b30"));
+      const int x = bar.right() + 8, y = bar.center().y();
+      painter.drawPolygon(QPolygon{{x, y-4}, {x+4, y}, {x, y+4}, {x-4, y}});
+      painter.restore();
     }
     if (std::find(members_.begin(), members_.end(), *id) != members_.end()) {
       painter.setPen(QPen(QColor("#ffe086"), 2));

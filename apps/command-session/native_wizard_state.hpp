@@ -12,6 +12,15 @@ enum NativeMixedEvaluator : unsigned {
   MixedFallback, MixedHostile, MixedCure, MixedSphere, MixedSummon,
   MixedEvaluatorCount
 };
+inline bool isOrdinaryCombatType(unsigned type) {
+  return type == 17 || type == 19;
+}
+inline bool isSummonSpell(unsigned spell) {
+  return spell == 17 || spell == 19;
+}
+inline bool isWizardSpell(unsigned spell) {
+  return isSummonSpell(spell) || spell == 41 || spell == 42 || spell == 73;
+}
 struct NativeMixedTaskDriver {
   reconstruction::combat::OwnerBrainDriver driver;
   std::vector<unsigned> pendingRoots;
@@ -56,9 +65,9 @@ struct NativeWizardState {
   reconstruction::casting::CastAdmissionState admission;
   reconstruction::combat::RandomState random;
   std::vector<NativeWizardEffect> effects;
-  std::array<bool, 8> usedSummonSlots{};
+  std::vector<std::uint8_t> usedSummonSlots = std::vector<std::uint8_t>(8, 0);
   unsigned cureAsset = 0, cureSequence = 0, projectileAsset = 0,
-           projectileSequence = 0;
+           projectileSequence = 0, bloodLustAsset = 0, bloodLustSequence = 0;
   std::optional<NativeMixedTaskDriver> mixed;
 };
 } // namespace mnm::command_session
