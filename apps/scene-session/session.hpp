@@ -106,7 +106,7 @@ class SceneSession {
   assets::ResourceManager resources_;
   SceneAnimationBindings animations_;
   ScenePaletteBindings palettes_;
-  std::optional<std::array<double,3>> boundTerrainTint_;
+  std::map<assets::ResourceId, std::array<double,3>> boundBlueTint_;
   std::unique_ptr<EntityMap> map_;
   std::unique_ptr<const EntityMap> initialMap_;
   std::shared_ptr<const int> identity_ = std::make_shared<const int>(0);

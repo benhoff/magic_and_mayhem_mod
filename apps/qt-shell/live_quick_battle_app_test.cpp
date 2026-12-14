@@ -37,7 +37,7 @@ void installQuickBattleAppTest(QApplication& app,QMainWindow& window,LiveMenuSes
         if(auto* scaling=window.findChild<QComboBox*>("viewportScaling"))scaling->setCurrentIndex(2);
         else e->valid=false;
     }
-    if(qEnvironmentVariableIsSet("MNM_QUICK_BATTLE_MAP_ROW")){bool ok=false;e->mapRow=qEnvironmentVariableIntValue("MNM_QUICK_BATTLE_MAP_ROW",&ok);e->valid=ok&&e->mapRow>=0&&e->mapRow<32;}
+    if(qEnvironmentVariableIsSet("MNM_QUICK_BATTLE_MAP_ROW")){bool ok=false;e->mapRow=qEnvironmentVariableIntValue("MNM_QUICK_BATTLE_MAP_ROW",&ok);e->valid=ok&&e->mapRow>=0&&e->mapRow<128;}
     session.skipMoviesEnabled=qEnvironmentVariableIntValue("MNM_ACCEPTANCE_PILOT")!=1 || qEnvironmentVariableIntValue("MNM_ACCEPTANCE_SKIP_INTROS")==1; // Pilot can retain enabled default intros.
     session.resultMenusEnabled=true;session.preferencesMenusEnabled=false;session.regionMenusEnabled=false;
     auto fail=[e,gameplay,probe,path,&app](const QString& error){

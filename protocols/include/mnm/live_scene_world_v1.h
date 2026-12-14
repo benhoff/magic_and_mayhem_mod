@@ -115,7 +115,7 @@ enum {
     MNM_LSC_RASTER_DELTA_X, MNM_LSC_RASTER_DELTA_Y, MNM_LSC_TERRAIN_TIE
 };
 
-#define MNM_LSW_MAX_EDITS 16384u
+#define MNM_LSW_MAX_EDITS 65536u
 #define MNM_LSW_EDIT_BYTES 12u /* ordinal, definition, flags8 | flags10 << 16 */
 /* Versions 7/8 extend the v1 source with an occupant slot on each edit and
  * a trailer of pre-traversal creature state. These records contain no

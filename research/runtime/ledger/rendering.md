@@ -3,6 +3,83 @@
 Record new rendering, `SceneSession`, World/canvas drawing, picking, and
 OpenGL/Qt presentation milestones here (newest first).
 
+## All 17 installed realms pixel-exact parity & 9-realm PE32 draw-consumer bypass, 2026-12-14
+
+Verified live Apple M1 `SceneSession` presentation across **all 17 installed
+Magic & Mayhem (1998) realms** (5 Celtic, 5 Greek, 7 Medieval) and fixed every
+realm-specific rendering and publication discrepancy uncovered during the sweep:
+
+- **Water-surface ripples & equal-depth sort parity**
+  (`apps/scene-session/session.{hpp,cpp}`): added `kind == 6` (`PRT_WATER`)
+  water-surface ripple submission at `visit.layer == camera.specialLayer`
+  (`> 0`, `!terrainBelowConcealmentCut`, `shade > -70 || !fogEnabled`,
+  `!(catalog.records[cell.definition][0xa8] & 0x20)`) using `Terrain.ttd`
+  record 1 `body[0]` (`0x1e8`, priority `visit.priority - 1`), matched the
+  `0x5964d6` (`jge`) horizontal clip boundary, and preserved horizontally-clipped
+  edge water entries (`rasterize = false`) in `plan.queue` so `sortSpriteQueue`
+  maintains exact equal-depth tie-breaking (`0x4f8e94..0x4f8f88`).
+- **Underwater 16-bit blue-palette refresh & aarch64 rounding parity**
+  (`apps/scene-session/session.{hpp,cpp}`,
+  `apps/scene-session/palette_binding.{hpp,cpp}`,
+  `reconstruction/rendering/blue_palette_refresh.hpp`): bound
+  `PaletteEffect::blueTint` (ordinal 1) on `ResourceKind::effect` sprites
+  (`0x49cb71..0x49cb77`), routed underwater (`visit.layer < *shadowClipLayer`)
+  artifacts and effects to palette 1 without refusing indexed8 artifacts,
+  lazily refreshed 16-bit (`wide = false`, `0x584430`) creature and effect
+  underwater palettes from realm `RedFactor/GreenFactor/BlueFactor` on World
+  entry, rounded `tintedRed` and `tintedGreen` to IEEE-754 `double` alongside
+  `tintedBlue` when `roundBlueToBinary64` is set (fixing aarch64 128-bit
+  `long double` `-5.55e-18` drift on `RedFactor = -0.1`), and fixed
+  `draw.kind == 31` (`tile.flags10 & 8`) shade quantization and blue-terrain
+  selection plus `|| effClipped`.
+- **Large-map runtime terrain edits & Quick Battle map selection**
+  (`protocols/include/mnm/live_scene_world_v1.h`,
+  `runtime/terrain-handoff/observer.c`,
+  `apps/qt-shell/live_quick_battle_app_test.cpp`): raised `MNM_LSW_MAX_EDITS`
+  from `16384u` to `65536u`, included the full loaded `Terrain.ttd` v4 record
+  count from `[0x656608] + 12` in `grid_definition_count` so runtime edits to
+  higher-indexed TTD records never trip `MNM_LSW_EDIT_UNAVAILABLE` (`status=7`),
+  and lifted `MNM_QUICK_BATTLE_MAP_ROW` from `< 32` to `< 128` (`MNM_MENU_V2_MAX_MAPS`).
+
+The [live observation report](../scene-broader-realms-20261214.json)
+(`LSW.scene-broader-realms-20261214`, SHA-256
+`4cf1aed258519d474d7063de0ec24f48fecb3fe724841074d45ea3474571d8ed`, 44,681 bytes;
+bounded inputs archive `8caa1f0fe6ca1e39483c76797b8c46b18d52671c9efdd29cdda0495e44614564`,
+165,272 bytes) records on Apple M1 (`Apple M1 (G13G B1)`, Mesa 26.2.7, private
+`1440x1000` KWin + Xwayland virtual display, `original/` 2,927/2,927 verified;
+live runs executed on `13da2ac06`, then reconciled onto `1786a7532` with clean
+rebuilds of `mnm-qt-shell`, `MnmScene.dll`, `MnmTerrainHandoff.dll`, and 5/5
+passing tests: `live-scene-world-test`, `menu-storage-bridge-test`,
+`menu-resident-quit-test`, `native-render-worker-test`,
+`world-continuous-channel-test`):
+- **17/17 installed realms opt-in pixel-diff (`MNM_LIVE_SCENE_FOREST_PRESENT=1`,
+  `MNM_LIVE_SCENE_COMPARE_FRAMES=32`)**: **2,325/2,325 compared frames
+  pixel-exact (1,116,000,000 pixels, `0` differing pixels)**, clean Quit on
+  every run (`16/17` zero fallbacks):
+  - Celtic: `Forest` (`139/139`), `Plains` (`134/134`), `Swamp` (`121/121`),
+    `Village` (`128/128`), `Tutorial` (`160/160`).
+  - Greek: `Forest` (`148/148`), `Mountains` (`130/130`), `Plains` (`120/120`),
+    `Village` (`109/109`), `Labyrinth` (`177/177`).
+  - Medieval: `Forest` (`152/152`), `Mountains` (`131/131`), `Plains1`
+    (`131/131`), `Plains2` (`130/130`), `Swamp` (`153/153`), `Village`
+    (`134/134`), `Camelot` (`128/128` exact; `6` transient opening map-edit
+    `publication_unavailable` `status=3` compatibility fallbacks).
+- **9-realm PE32 draw-consumer bypass sweep (`MNM_LIVE_SCENE_PE32_DRAW_BYPASS=1`)**:
+  **1,818/1,824 Worlds bypassed**, `0` GPU readbacks, `0` cache evictions,
+  `19.17–20.00 FPS` engine cadence, clean Quit on every run (`8/9` 100%
+  bypassed with `0` rasters and `0` fallbacks):
+  - `Celtic/Swamp` (`181/181`, `8.66 ms` render, `19.99 FPS`),
+    `Celtic/Village` (`231/231`, `3.86 ms`, `19.17 FPS`),
+    `Celtic/Tutorial` (`231/231`, `6.57 ms`, `19.21 FPS`),
+    `Greek/Forest` (`178/178`, `5.68 ms`, `19.99 FPS`),
+    `Greek/Village` (`220/220`, `4.58 ms`, `19.99 FPS`),
+    `Greek/Labyrinth` (`229/229`, `3.54 ms`, `19.37 FPS`),
+    `Medieval/Plains1` (`178/178`, `7.87 ms`, `19.98 FPS`),
+    `Medieval/Swamp` (`176/176`, `9.53 ms`, `19.98 FPS`),
+    `Medieval/Camelot` (`194/200` bypassed, `6` transient opening
+    `publication_unavailable` fallbacks, `8.26 ms`, `20.00 FPS`).
+  No `live_equivalence` or `live_replacement` status is promoted.
+
 ## SM14 — Opt-in live PE32 draw producer, sort, and occlusion sweep bypass, 2026-12-14
 
 [NR.scene-pe32-producer-bypass](../scene-pe32-producer-bypass.md) layers opt-in

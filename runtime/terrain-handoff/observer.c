@@ -190,6 +190,17 @@ static u32 grid_definition_count(const Grid* g,const u8* before) {
         const u32 earlier=definitions(before,g->bytes);
         if (earlier>count) count=earlier;
     }
+    /* Include the full loaded TTD v4 catalog when present so runtime terrain
+     * edits to higher-indexed definitions remain publishable. */
+    if (readable(0x656608u,4)) {
+        const u32 hdr=word((void*)0x656608u);
+        if (hdr && readable(hdr,16) && word((void*)(hdr+8))==4) {
+            const u32 total=word((void*)(hdr+12));
+            if (total>count && total<=MNM_TH_MAX_DEFINITIONS &&
+                readable(g->catalog,total*CATALOG_STRIDE))
+                count=total;
+        }
+    }
     if (count>MNM_TH_MAX_DEFINITIONS || !readable(g->catalog,count*CATALOG_STRIDE)) {
         return 0;
     }

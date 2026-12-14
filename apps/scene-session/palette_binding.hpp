@@ -45,7 +45,7 @@ public:
      reconstruction::PaletteShadingConfig={},const reconstruction::PaletteEffectProfile& = {},
      reconstruction::PaletteEffectPrecision = reconstruction::PaletteEffectPrecision::native);
  void appendBlueTerrain(const assets::ResourceId&,reconstruction::PaletteShadingConfig,
-     const reconstruction::BlueTerrainPaletteConfig&);
+     const reconstruction::BlueTerrainPaletteConfig&,bool wide=true);
  void apply(render::SceneDraw&,std::size_t ordinal,std::int32_t shade) const;
  void applyBlueTerrain(render::SceneDraw&,std::int32_t shade) const;
  std::uint64_t retainedBytes() const {checkThread();return bytes_;}

@@ -241,8 +241,16 @@ const assets::VisualResource &SceneSession::load(const assets::ResourceId &id) {
                            reconstruction::PaletteEffectPrecision::binary64);
         }
       }
-      if (id == manifest_.terrain)
-        boundTerrainTint_.reset();
+      if (id.kind == assets::ResourceKind::effect && manifest_.blueTerrainPalette) {
+        // Exact 0x49cb71..0x49cb77 effect/artifact underwater blue palette (ordinal 1).
+        auto blueShading = shading;
+        blueShading.intensityLevel = manifest_.blueTerrainPalette->intensityLevel;
+        blueShading.saturationLevel = manifest_.blueTerrainPalette->saturationLevel;
+        blueShading.saturationPower = manifest_.blueTerrainPalette->saturationPower;
+        palettes_.append(id, unsigned(reconstruction::PaletteEffect::blueTint), blueShading,
+                         manifest_.effects, reconstruction::PaletteEffectPrecision::binary64);
+      }
+      boundBlueTint_.erase(id);
       paletteRevisions_[id] = resource.revision;
     }
   }
@@ -795,17 +803,25 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
   };
   const auto &terrain = load(manifest_.terrain);
   const auto &terrainSprite = std::get<assets::Sprite>(terrain.image);
-  if (published && usesBlueTerrainPalette(manifest_) && !manifest_.paletteModes.empty() &&
-      terrainSprite.storage == assets::SpriteStorage::indexed8) {
-    // A World can change the tint independently of the sprite or map.
-    // Older packets and recompositions must also restore their own tint.
+  const auto ensureRefreshedBlue = [&](const assets::ResourceId &id) -> bool {
+    if (!published || !usesBlueTerrainPalette(manifest_) || manifest_.paletteModes.empty())
+      return false;
     auto blue = *manifest_.blueTerrainPalette;
     if (source.terrainTint) blue.tint = *source.terrainTint;
-    if (boundTerrainTint_ != blue.tint) {
-      palettes_.appendBlueTerrain(manifest_.terrain, manifest_.shading, blue);
-      boundTerrainTint_ = blue.tint;
+    const auto it = boundBlueTint_.find(id);
+    if (it == boundBlueTint_.end() || it->second != blue.tint) {
+      auto shading = manifest_.shading;
+      if (id.kind == assets::ResourceKind::creature && manifest_.creaturePaletteCount)
+        shading.count = *manifest_.creaturePaletteCount;
+      else if (id.kind == assets::ResourceKind::effect && manifest_.effectPaletteCount)
+        shading.count = *manifest_.effectPaletteCount;
+      palettes_.appendBlueTerrain(id, shading, blue, id == manifest_.terrain);
+      boundBlueTint_[id] = blue.tint;
     }
-  }
+    return true;
+  };
+  if (terrainSprite.storage == assets::SpriteStorage::indexed8)
+    ensureRefreshedBlue(manifest_.terrain);
   const auto visits = reconstruction::traverseTerrain(
       map.width, map.height, map.layers, camera,
       source.traversalViewport.value_or(manifest_.viewport),
@@ -899,6 +915,24 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
         palettes_.applyBlueTerrain(d, sh);
         return;
       }
+      if (palIdx == 1u &&
+          (resourceId.kind == assets::ResourceKind::effect ||
+           resourceId.kind == assets::ResourceKind::creature) &&
+          manifest_.blueTerrainPalette) {
+        const auto &f = sprite->frames.at(fIdx);
+        const auto left = std::int64_t(d.anchorX) - f.originX;
+        const bool hClipped = left < clip.left || left + f.width >= clip.right;
+        if (sh != -127 || hClipped) {
+          if (source.terrainTint && ensureRefreshedBlue(resourceId)) {
+            palettes_.applyBlueTerrain(d, sh);
+            return;
+          }
+          if (resourceId.kind == assets::ResourceKind::effect) {
+            palettes_.apply(d, manifest_.paletteModes.size(), sh);
+            return;
+          }
+        }
+      }
       const auto ordinal = isCreature
           ? resolvePaletteOrdinal(resourceId, palIdx, sh)
           : defaultPaletteOrdinal();
@@ -975,7 +1009,7 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
         const auto &art = sprite->frames.at(frame);
         const auto left = std::int64_t(x) - art.originX;
         const auto top = std::int64_t(y) - art.originY;
-        if (left < clip.left || left + art.width > clip.right) return;
+        if (left < clip.left || left + art.width >= clip.right) return;
         const auto skip = top < clip.top ? std::uint32_t(clip.top - top) : 0u;
         const auto &wt = waterWaveTable();
         base.composite.mode = render::CompositeMode::displace;
@@ -1166,14 +1200,27 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
         const int ay=narrow(std::int64_t(visit.anchorY)+item->offset.y-item->lift);
         int light=shade+(item->pointerHit?32:0);
         if (light!=-127) light=light/published->quantum*published->quantum;
+        const bool belowWater = source.shadowClipLayer && visit.layer < *source.shadowClipLayer;
+        const auto left = std::int64_t(ax) - frame.originX;
+        const bool hClipped = !frame.empty() && (left < viewport.left || left + frame.width >= viewport.right);
+        const bool isCreatureArt = item->resource.kind == assets::ResourceKind::creature;
+        const bool isEffectArt = item->resource.kind == assets::ResourceKind::effect;
+        const bool useBlueTerrain = belowWater && item->resource == manifest_.terrain &&
+            usesBlueTerrainPalette(manifest_) && published && light <= 0 &&
+            (light != -127 || hClipped);
         if (sprite.storage==assets::SpriteStorage::indexed8 && !frame.empty()) {
-          if (manifest_.paletteModes.empty() || (source.shadowClipLayer &&
-              visit.layer<*source.shadowClipLayer && light!=-127))
+          const bool hasBluePalette =
+              useBlueTerrain ||
+              (isCreatureArt && (manifest_.creatureFullPaletteChain || manifest_.creatureBlueTint)) ||
+              (isEffectArt && manifest_.blueTerrainPalette.has_value());
+          if (manifest_.paletteModes.empty() ||
+              (belowWater && (light != -127 || hClipped) && !hasBluePalette))
             throw std::invalid_argument("Unbound artifact palette");
         }
         std::vector<render::SceneDraw> passes;
         appendPrinterPasses(passes, item->resource, item->frame, ax, ay,
-                            int(item->kind), light, 0u, viewport, false, false);
+                            int(item->kind), light, belowWater ? 1u : 0u, viewport,
+                            isCreatureArt, useBlueTerrain);
         // The original submits even offscreen anchors. Dropping one here
         // changes the order of equal-depth rows in the full queue.
         const auto plane=map.width*map.height;
@@ -1194,7 +1241,7 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
     for (auto draw : reconstruction::submitTerrain(
              definition, tile, admission,
              std::uint32_t(terrain.frameCount() - 1))) {
-      if (published && draw.kind==33 && draw.shade!=-127)
+      if (published && (draw.kind==33 || draw.kind==31) && draw.shade!=-127)
         draw.shade = draw.shade/published->quantum*published->quantum;
       render::SceneDraw command{manifest_.terrain, draw.frame, draw.anchorX,
                                 draw.anchorY};
@@ -1202,13 +1249,14 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
       if (terrainSprite.storage == assets::SpriteStorage::indexed8 &&
           !manifest_.paletteModes.empty() &&
           !terrainSprite.frames.at(draw.frame).empty()) {
-        // Kind 33 uses the black fast copy at -127. A horizontal retry
+        // Kinds 31 and 33 use the black fast copy at -127. A horizontal retry
         // passes the layer palette selector to clippedCopy, even at -127.
         const auto &frame = terrainSprite.frames.at(draw.frame);
         const auto left = std::int64_t(draw.anchorX) - frame.originX;
         const bool clipped = left < viewport.left || left + frame.width >= viewport.right;
         if (usesBlueTerrainPalette(manifest_) && published && visit.layer < camera.specialLayer &&
-            draw.kind == 33 && draw.shade <= 0 && (draw.shade != -127 || clipped))
+            (draw.kind == 33 || draw.kind == 31) && draw.shade <= 0 &&
+            (draw.shade != -127 || clipped))
           palettes_.applyBlueTerrain(command, draw.shade);
         else
           palettes_.apply(command,
@@ -1217,6 +1265,39 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
       }
       add({command, draw.key, draw.kind, draw.shade, {}, visit.cell,
            !draw.role && draw.kind == 33}, index);
+    }
+    // Water-surface ripple submission (0x4f8e94..0x4f8f88): at level == waterLevel (> 0),
+    // submit kind-6 PRT_WATER using Terrain.ttd record 1 body[0] (offset 0x1e8) for open water.
+    const bool fogEnabled = source.creatureCells ? source.creatureCells->fog
+                                                 : (source.artifactLightThreshold > -129);
+    if (published && camera.specialLayer > 0 && visit.layer == camera.specialLayer &&
+        catalog.records.size() > 1 &&
+        !reconstruction::terrainBelowConcealmentCut(tile, admission) &&
+        (shade > -70 || !fogEnabled)) {
+      const bool blocksWater = (catalog.records[cell.definition][0xa8] & 0x20u) != 0;
+      if (!cell.definition || !blocksWater) {
+        const auto &waterDef = catalog.records[1];
+        std::uint32_t waterFrame =
+            std::uint32_t(waterDef[0x84]) | (std::uint32_t(waterDef[0x85]) << 8) |
+            (std::uint32_t(waterDef[0x86]) << 16) | (std::uint32_t(waterDef[0x87]) << 24);
+        if (waterFrame >= terrainSprite.frames.size()) waterFrame = 0;
+        std::vector<render::SceneDraw> passes;
+        appendPrinterPasses(passes, manifest_.terrain, waterFrame,
+                            visit.anchorX, visit.anchorY, 6, shade, 0u,
+                            viewport, false, false);
+        // Submit even horizontally-clipped water tiles with rasterize=false so
+        // sortSpriteQueue preserves exact equal-depth tie-breaking order.
+        const auto key = reconstruction::spriteDepthKey(
+            {int(visit.column) * 32 + 16, int(visit.row) * 32 + 16,
+             int(visit.layer) * 16, narrow(std::int64_t(visit.priority) - 1)},
+            camera.view);
+        const int qShade = shade != -127 ? shade / published->quantum * published->quantum : shade;
+        SceneFrameEntry entry{
+            passes.empty() ? render::SceneDraw{manifest_.terrain, waterFrame, visit.anchorX, visit.anchorY}
+                           : std::move(passes[0]),
+            key, 6, qShade, {}, {}, false, !passes.empty()};
+        add(std::move(entry), {});
+      }
     }
     plan.owners[index].flags8 = tile.flags8;
     plan.owners[index].flags10 = tile.flags10;
@@ -1400,12 +1481,22 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
       const int drawX = narrow(std::int64_t(anchorX) + offset.x);
       const int drawY = narrow(std::int64_t(anchorY) + offset.y);
       if (entity.effectDraw) {
+        const auto *effSprite = std::get_if<assets::Sprite>(&resource.image);
+        const bool effClipped = effSprite && !effSprite->frames.at(frame).empty() &&
+            (std::int64_t(drawX) - effSprite->frames.at(frame).originX < viewport.left ||
+             std::int64_t(drawX) - effSprite->frames.at(frame).originX +
+                 effSprite->frames.at(frame).width >= viewport.right);
+        const bool belowWater = source.shadowClipLayer &&
+            unsigned(entity.cell.z) < *source.shadowClipLayer;
         const bool useBlueTerrain = resourceId == manifest_.terrain &&
             usesBlueTerrainPalette(manifest_) && published &&
-            unsigned(entity.cell.z) < camera.specialLayer && shade <= 0 && shade != -127;
+            unsigned(entity.cell.z) < camera.specialLayer && shade <= 0 &&
+            (shade != -127 || effClipped);
+        const bool isCreatureArt = resourceId.kind == assets::ResourceKind::creature;
         std::vector<render::SceneDraw> passes;
         appendPrinterPasses(passes, resourceId, frame, drawX, drawY,
-                            layer.kind, shade, 0u, viewport, false, useBlueTerrain);
+                            layer.kind, shade, belowWater ? 1u : 0u, viewport,
+                            isCreatureArt, useBlueTerrain);
         SceneFrameEntry entry{passes.empty() ? render::SceneDraw{resourceId, frame, drawX, drawY}
                                              : std::move(passes[0]),
                               key, layer.kind, shade, entity.identity, {}, false, !passes.empty()};

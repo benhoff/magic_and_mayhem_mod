@@ -25,7 +25,8 @@ std::optional<std::size_t> ScenePaletteBindings::append(const assets::ResourceId
  const auto charge=next.retainedBytes();binding.chain=std::move(next);bytes_=other+charge;return ordinal;
 }
 void ScenePaletteBindings::appendBlueTerrain(const assets::ResourceId& id,
-     reconstruction::PaletteShadingConfig shading,const reconstruction::BlueTerrainPaletteConfig& blue) {
+     reconstruction::PaletteShadingConfig shading,const reconstruction::BlueTerrainPaletteConfig& blue,
+     bool wide) {
  auto& binding=current(id);
  const auto& sprite=std::get<assets::Sprite>(resources_.resident(id).image);
  const auto sources=paletteSources(sprite);
@@ -33,7 +34,7 @@ void ScenePaletteBindings::appendBlueTerrain(const assets::ResourceId& id,
  tables.reserve(sources.size());
  auto bytes=std::uint64_t(tables.capacity())*sizeof(reconstruction::ShadedPalette);
  for (const auto& rgb:sources) {
-  tables.push_back(reconstruction::buildRefreshedBlueTerrainPalette(rgb,shading,blue));
+  tables.push_back(reconstruction::buildRefreshedBlueTerrainPalette(rgb,shading,blue,wide));
   bytes+=std::uint64_t(tables.back().tables.capacity())*sizeof(render::SpriteColourTable);
  }
  const auto other=bytes_-binding.blueBytes;

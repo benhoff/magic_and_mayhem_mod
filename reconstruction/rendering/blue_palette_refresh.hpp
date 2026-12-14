@@ -52,13 +52,17 @@ void writeRefreshedBluePalette(unsigned half, double intensityPower, double inte
         const auto before = v;
         const long double sum = v[0] + v[1] + v[2], green = sum * tint[1];
         const double blue = double(sum * tint[2]);
-        if (before[0])
-          v[0] = bluePaletteInteger((sum * tint[0]) *
+        if (before[0]) {
+          const auto tintedRed = (sum * tint[0]) *
                              (static_cast<long double>(before[0]) / sum) +
-                         before[0]);
-        if (before[1])
-          v[1] = bluePaletteInteger((static_cast<long double>(before[1]) / sum) * green +
-                         before[1]);
+                         before[0];
+          v[0] = bluePaletteInteger(roundBlueToBinary64 ? double(tintedRed) : tintedRed);
+        }
+        if (before[1]) {
+          const auto tintedGreen = (static_cast<long double>(before[1]) / sum) * green +
+                         before[1];
+          v[1] = bluePaletteInteger(roundBlueToBinary64 ? double(tintedGreen) : tintedGreen);
+        }
         if (before[0] || before[1]) {
           const auto tintedBlue=(static_cast<long double>(before[2]) / sum)*blue+before[2];
           // The live binary64 result is rounded before the original integer
@@ -81,7 +85,8 @@ struct BlueTerrainPaletteConfig {
 };
 
 inline ShadedPalette buildRefreshedBlueTerrainPalette(
-    const PaletteRgb& rgb, PaletteShadingConfig terrain, const BlueTerrainPaletteConfig& blue) {
+    const PaletteRgb& rgb, PaletteShadingConfig terrain, const BlueTerrainPaletteConfig& blue,
+    bool wide = true) {
     if (terrain.count<2 || terrain.count>256 || (terrain.count&(terrain.count-1)) ||
         !std::isfinite(terrain.intensityPower) || terrain.intensityPower<0 || terrain.intensityPower>1000 ||
         !std::isfinite(blue.saturationPower) || blue.saturationPower<0 || blue.saturationPower>1000 ||
@@ -99,9 +104,9 @@ inline ShadedPalette buildRefreshedBlueTerrainPalette(
     ShadedPalette result;
     result.neutral=(terrain.count-1)/2;
     for (auto count=terrain.count;count<256;count*=2) ++result.shift;
-    result.tables.resize(result.neutral+1);
+    result.tables.resize(wide ? result.neutral+1 : result.neutral*2+1);
     writeRefreshedBluePalette(unsigned(result.neutral),terrain.intensityPower,intensity,saturation,
-        blue.tint,true,false,true,
+        blue.tint,wide,false,true,
         [&](unsigned colour,unsigned channel){return rgb[colour][channel];},
         [&](unsigned table,unsigned colour,std::uint16_t value){result.tables[table][colour]=value;});
     return result;
