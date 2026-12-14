@@ -63,7 +63,7 @@ class PreCommitTierTests(unittest.TestCase):
         path.write_text(text, encoding="utf-8")
         return path
 
-    def run_cli(self, *args, env_extra=None):
+    def run_cli(self, *args, env_extra=None, pass_fds=()):
         env = dict(os.environ)
         env["PYTHONPATH"] = str(TOOLS) + (
             os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else ""
@@ -75,6 +75,7 @@ class PreCommitTierTests(unittest.TestCase):
             capture_output=True,
             text=True,
             env=env,
+            pass_fds=pass_fds,
         )
 
     def test_unlinked_doc_and_gitignore_are_fast_prose(self):
@@ -131,6 +132,84 @@ class PreCommitTierTests(unittest.TestCase):
         res = pre_commit_tier.classify(self.repo)
         self.assertEqual(res["tier"], "fast-prose")
         self.assertEqual(res["errors"], [])
+
+    def test_finish_handoff_verifies_exact_tree_head_nonce_and_unlinked_fd(self):
+        import hashlib
+        from finish_handoff import FD_ENV, NONCE_ENV, open_handoff
+
+        self.write("research/runtime/coverage/change-reviews.json", '{"schema":1,"reviews":[]}\n')
+        self.write("game/sim.cpp", "int main() { return 1; }\n")
+        self.git("add", "research/runtime/coverage/change-reviews.json", "game/sim.cpp")
+        head = self.git("rev-parse", "HEAD").strip()
+        tree = self.git("write-tree").strip()
+        reviews_sha = hashlib.sha256(
+            (self.repo / "research/runtime/coverage/change-reviews.json").read_bytes()
+        ).hexdigest()
+
+        # Without handoff, contract-full requires full coverage check.
+        self.assertEqual(self.run_cli("--check").returncode, pre_commit_tier.EXIT_RUN_COVERAGE)
+
+        with open_handoff(self.repo, head, tree, reviews_sha) as (fd, henv):
+            # Exact match passes without re-running snapshot.
+            ok = self.run_cli("--check", env_extra=henv, pass_fds=(fd,))
+            self.assertEqual(ok.returncode, pre_commit_tier.EXIT_FAST_PASS, ok.stderr)
+            self.assertIn("finish-verified", ok.stderr)
+
+            # Strict mode overrides handoff and runs full coverage gate.
+            strict = self.run_cli(
+                "--check",
+                env_extra={**henv, "MM_PRECOMMIT_STRICT": "1"},
+                pass_fds=(fd,),
+            )
+            self.assertEqual(strict.returncode, pre_commit_tier.EXIT_RUN_COVERAGE)
+
+            # Wrong nonce fails closed to full check.
+            bad_nonce = self.run_cli(
+                "--check",
+                env_extra={**henv, NONCE_ENV: "0" * 32},
+                pass_fds=(fd,),
+            )
+            self.assertEqual(bad_nonce.returncode, pre_commit_tier.EXIT_RUN_COVERAGE)
+
+            # Mutating the index after attestation fails closed to full check.
+            self.write("game/sim.cpp", "int main() { return 2; }\n")
+            self.git("add", "game/sim.cpp")
+            mutated = self.run_cli("--check", env_extra=henv, pass_fds=(fd,))
+            self.assertEqual(mutated.returncode, pre_commit_tier.EXIT_RUN_COVERAGE)
+
+        # Forging with a linked on-disk file (st_nlink != 0) is rejected.
+        self.write("game/sim.cpp", "int main() { return 1; }\n")
+        self.git("add", "game/sim.cpp")
+        forged = self.repo / "forged-token.json"
+        nonce = "a" * 32
+        forged.write_text(
+            json.dumps(
+                {
+                    "schema": 1,
+                    "nonce": nonce,
+                    "root": str(self.repo.resolve()),
+                    "base": head,
+                    "checked_tree": tree,
+                    "reviews_sha256": reviews_sha,
+                }
+            ),
+            encoding="utf-8",
+        )
+        with forged.open("rb") as handle:
+            res = self.run_cli(
+                "--check",
+                env_extra={FD_ENV: str(handle.fileno()), NONCE_ENV: nonce},
+                pass_fds=(handle.fileno(),),
+            )
+            self.assertEqual(res.returncode, pre_commit_tier.EXIT_RUN_COVERAGE)
+
+        # Staged original/ change is still blocked even with matching checked_tree.
+        self.write("original/bad.bin", "nope")
+        self.git("add", "-f", "original/bad.bin")
+        bad_tree = self.git("write-tree").strip()
+        with open_handoff(self.repo, head, bad_tree, reviews_sha) as (fd, henv):
+            blocked = self.run_cli("--check", env_extra=henv, pass_fds=(fd,))
+            self.assertEqual(blocked.returncode, pre_commit_tier.EXIT_HYGIENE_FAIL)
 
 
 if __name__ == "__main__":

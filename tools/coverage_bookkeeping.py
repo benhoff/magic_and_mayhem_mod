@@ -559,10 +559,6 @@ def _finish(workspace, base, reason, validation_reason, message, index_reason=No
         from commit_retention import retain_staged_batch
         backups.append(measure('changed_batch_backup',lambda:retain_staged_batch(workspace.root,head)))
     # Hooks remain mandatory and execute against this worktree's staged tree.
-    def commit_with_hook():
-        from integration_queue import run_with_lease
-        with local_evidence(workspace.root,verify_archives='change_scope_index'not in json.loads((workspace.root/REGISTER).read_bytes())):
-            run_with_lease(git + ['commit', '-m', message], check=True)
     checked_tree = subprocess.check_output(git + ['write-tree'],text=True).strip()
     payloads = (measure('acceptance_payloads', lambda: verify_acceptance(workspace.root, head,
                     set(audit_report.get('checked_evidence', after['evidence']))
@@ -576,8 +572,22 @@ def _finish(workspace, base, reason, validation_reason, message, index_reason=No
                     'unavailable_inventories', 'unavailable_applicability')
         if audit_report['findings'].get(key)
     } if lifecycle else {}
-    # The staged hook builds its own snapshot. Release the completed review
-    # data before starting that process, keeping only the acceptance inputs.
+    from finish_handoff import open_handoff, verify_staged_matches_finish
+    handoff_reviews_sha = verify_staged_matches_finish(
+        workspace.root, head, before, after, local + additions
+    )
+
+    def commit_with_hook():
+        from integration_queue import run_with_lease
+        with local_evidence(workspace.root,verify_archives='change_scope_index'not in json.loads((workspace.root/REGISTER).read_bytes())):
+            if handoff_reviews_sha is not None:
+                with open_handoff(workspace.root, head, checked_tree, handoff_reviews_sha) as (hfd, henv):
+                    env = dict(os.environ, **henv)
+                    run_with_lease(git + ['commit', '-m', message], check=True, env=env, pass_fds=(hfd,))
+            else:
+                run_with_lease(git + ['commit', '-m', message], check=True)
+    # The staged hook runs against the verified index (or builds a fresh snapshot
+    # on any mismatch / strict override). Release review memory before commit.
     del before, after, audit_report, history, journal
     del delta, review, additions, local, existing, candidate, result
     gc.collect()

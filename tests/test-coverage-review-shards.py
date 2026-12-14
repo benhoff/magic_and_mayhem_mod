@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'tools'))
 from coverage_evidence import MAGIC, read_bytes
 from coverage_bookkeeping import Workspace
 from coverage_reviews import (
-    FROZEN, REVIEWS, compact_frozen_journal, encoded, freeze_journal, load_journal,
+    FROZEN, REVIEWS, accepted_journal, compact_frozen_journal, encoded, freeze_journal, load_journal,
     preserve_storage, receipt_path, split_journal, store_receipts,
 )
 from integration_review import merge_review_journal
@@ -130,6 +130,28 @@ class Shards(unittest.TestCase):
         (self.root/FROZEN).write_bytes(b'corrupted')
         with self.assertRaisesRegex(ValueError, 'identity changed'):
             load_journal(self.root, trusted_frozen_sha256=frozen_sha)
+
+    def test_accepted_journal_reads_indexed_head_in_one_batch(self):
+        import subprocess
+        # Non-git directory returns empty metadata safely.
+        self.assertEqual(accepted_journal(self.root), {'reviews': [], 'archives': []})
+        subprocess.run(['git', '-C', str(self.root), 'init', '-q'], check=True)
+        subprocess.run(['git', '-C', str(self.root), 'config', 'user.name', 'Test'], check=True)
+        subprocess.run(['git', '-C', str(self.root), 'config', 'user.email', 'test@example.com'], check=True)
+        # Unborn HEAD returns empty metadata safely.
+        self.assertEqual(accepted_journal(self.root), {'reviews': [], 'archives': []})
+        self.seed([{'id': 'historic-1'}])
+        freeze_journal(self.root)
+        current = json.loads(self.path.read_bytes())
+        current['receipt_index'] = store_receipts(self.root, [{'id': 'rec-1'}, {'id': 'rec-2'}])
+        self.path.write_bytes(encoded(current))
+        subprocess.run(['git', '-C', str(self.root), 'add', '.'], check=True)
+        subprocess.run(['git', '-C', str(self.root), 'commit', '-qm', 'indexed'], check=True)
+        # Accepted metadata reads HEAD receipts without touching working-tree edits.
+        self.path.write_bytes(b'broken working tree')
+        accepted = accepted_journal(self.root)
+        self.assertEqual([r['id'] for r in accepted['reviews']], ['rec-1', 'rec-2'])
+        self.assertEqual(accepted['frozen_sha256'], current['frozen_sha256'])
 
 
 if __name__ == '__main__': unittest.main()

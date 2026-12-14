@@ -163,7 +163,23 @@ def main():
     args = parser.parse_args()
 
     strict = os.environ.get("MM_PRECOMMIT_STRICT", "") == "1"
-    result = classify(args.root.resolve(), strict=strict)
+    root = args.root.resolve()
+    if args.check and not strict:
+        try:
+            from finish_handoff import verify_handoff
+        except ImportError:
+            verify_handoff = None
+        if verify_handoff is not None:
+            token = verify_handoff(root)
+            if token is not None:
+                print(
+                    f"Pre-commit tier: finish-verified (checked_tree {token['checked_tree'][:12]} "
+                    "matched active finish-work.py; skipping duplicate snapshot pass; "
+                    "set MM_PRECOMMIT_STRICT=1 to force).",
+                    file=sys.stderr,
+                )
+                return EXIT_FAST_PASS
+    result = classify(root, strict=strict)
 
     if args.json:
         print(json.dumps(result, indent=2))

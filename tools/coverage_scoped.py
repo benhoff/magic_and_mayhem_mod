@@ -40,14 +40,19 @@ def git(root, *args):
     )
 
 
+_EXCLUDED_TOP = frozenset({"original", "working", ".git"})
+
+
 @lru_cache(maxsize=65536)
 def safe(name):
-    if not name or name.startswith("/") or name.startswith("\\"):
+    if not name or name[0] in ("/", "\\"):
         raise ValueError("Unsafe Git path: " + name)
+    if "\\" not in name and ".." not in name and "//" not in name:
+        return name.partition("/")[0] not in _EXCLUDED_TOP
     parts = Path(name).parts
     if not parts or ".." in parts or Path(name).is_absolute():
         raise ValueError("Unsafe Git path: " + name)
-    return parts[0] not in {"original", "working", ".git"}
+    return parts[0] not in _EXCLUDED_TOP
 
 
 # Cache only lexical normalization. Every view still checks and reads its own bytes.
@@ -273,6 +278,106 @@ class View:
             self._raw_sha_cache[name] = (self.working_stamps[name], value)
         return value
 
+    def prefetch_oids(self, names, *, include_sha=False):
+        """Batch-read uncached Git blobs through cat-file --batch to compute hashes."""
+        oids = []
+        seen = set()
+        for raw_name in names:
+            name = canonical_path(raw_name)
+            if manifests.eligible_path(name):
+                continue
+            if not (self.revision or self.staged or name in self._skip_worktree):
+                continue
+            entry = self.entries.get(name)
+            if entry is None:
+                continue
+            oid = entry[1]
+            if oid is None or oid in seen:
+                continue
+            if oid in self._oid_raw_sha and (not include_sha or oid in self._oid_sha):
+                continue
+            if oid in self.cache:
+                body = self.cache[oid]
+                if oid not in self._oid_raw_sha:
+                    self._oid_raw_sha[oid] = hashlib.sha256(body).hexdigest()
+                if include_sha and oid not in self._oid_sha:
+                    ref = identity(body)
+                    self._oid_sha[oid] = ref[0] if ref else self._oid_raw_sha[oid]
+                continue
+            seen.add(oid)
+            oids.append(oid)
+        if not oids:
+            return
+        # Sort OIDs for packfile index locality.
+        oids.sort()
+        chunk_size = 128
+
+        def read_into(batch, target_oids, out_raw, out_sha):
+            for i in range(0, len(target_oids), chunk_size):
+                chunk = target_oids[i:i + chunk_size]
+                batch.stdin.write(b"".join(oid + b"\n" for oid in chunk))
+                batch.stdin.flush()
+                for oid in chunk:
+                    header = batch.stdout.readline().split()
+                    if len(header) != 3 or header[1] != b"blob":
+                        raise ValueError("Git blob unavailable")
+                    size = int(header[2])
+                    body = batch.stdout.read(size)
+                    if len(body) != size or batch.stdout.read(1) != b"\n":
+                        raise ValueError("Truncated Git blob")
+                    raw_digest = hashlib.sha256(body).hexdigest()
+                    out_raw[oid] = raw_digest
+                    if include_sha:
+                        ref = identity(body)
+                        out_sha[oid] = ref[0] if ref else raw_digest
+
+        if len(oids) < 256:
+            read_into(self.batch, oids, self._oid_raw_sha, self._oid_sha)
+            return
+
+        from concurrent.futures import ThreadPoolExecutor
+        from verification_budget import workers as budget
+
+        def run_worker(slice_oids):
+            proc = subprocess.Popen(
+                ["git", "-C", str(self.root), "cat-file", "--batch"],
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+            )
+            local_raw, local_sha = {}, {}
+            try:
+                read_into(proc, slice_oids, local_raw, local_sha)
+            finally:
+                for stream in (proc.stdin, proc.stdout):
+                    try:
+                        stream.close()
+                    except OSError:
+                        pass
+                proc.wait()
+            return local_raw, local_sha
+
+        requested = min(4, max(1, len(oids) // 256))
+        try:
+            ctx = budget(self.root, requested)
+            count = ctx.__enter__()
+        except OSError:
+            ctx = None
+            count = 1
+        try:
+            if count <= 1:
+                read_into(self.batch, oids, self._oid_raw_sha, self._oid_sha)
+                return
+            step = (len(oids) + count - 1) // count
+            slices = [oids[i:i + step] for i in range(0, len(oids), step)]
+            with ThreadPoolExecutor(max_workers=count) as pool:
+                for local_raw, local_sha in pool.map(run_worker, slices):
+                    self._oid_raw_sha.update(local_raw)
+                    if include_sha:
+                        self._oid_sha.update(local_sha)
+        finally:
+            if ctx is not None:
+                ctx.__exit__(None, None, None)
+
 
 def dependency(ev, view):
     if view.sha(ev["record"]) != ev["sha256"]:
@@ -348,14 +453,22 @@ def decode_index(catalog):
     ):
         raise ValueError("Malformed dependency path table")
     sets = {}
+    len_pt = len(path_table) if catalog["schema"] == 3 else 0
     for sha, names in catalog["path_sets"].items():
         if catalog["schema"] == 3:
-            if not isinstance(names, list) or any(
-                type(i) is not int or i < 0 or i >= len(path_table) for i in names
-            ):
+            if not isinstance(names, list):
                 raise ValueError("Invalid dependency path identifier")
+            prev = -1
+            for i in names:
+                if type(i) is not int or i < 0 or i >= len_pt:
+                    raise ValueError("Invalid dependency path identifier")
+                if i <= prev:
+                    raise ValueError("Dependency path-set identity differs")
+                prev = i
             names = [path_table[i] for i in names]
-        if (
+            if digest(names) != sha:
+                raise ValueError("Dependency path-set identity differs")
+        elif (
             not isinstance(names, list)
             or names != sorted(set(names))
             or digest(names) != sha
@@ -374,13 +487,12 @@ def decode_index(catalog):
 
 @lru_cache(maxsize=16384)
 def canonical_dependencies(names, bindings, inputs):
+    if not bindings and not inputs:
+        return frozenset(map(canonical_path, names))
     ignore = set(inputs)
-    paths = (
-        (p for k, p in bindings if k not in ignore)
-        if bindings
-        else (n for n in names if n not in ignore)
-    )
-    return frozenset(canonical_path(p) for p in paths)
+    if bindings:
+        return frozenset(canonical_path(p) for k, p in bindings if k not in ignore)
+    return frozenset(canonical_path(n) for n in names if n not in ignore)
 
 
 def dependency_paths(ev, row):
@@ -450,19 +562,31 @@ def affected(before, after, oldreg, newreg, olddeps, newdeps):
     olde = {e["id"]: e for e in oldreg["evidence"]}
     newe = {e["id"]: e for e in newreg["evidence"]}
     evs.update(k for k in set(olde) | set(newe) if olde.get(k) != newe.get(k))
-    for reg, deps in ((oldreg, olddeps), (newreg, newdeps)):
-        for e in reg["evidence"]:
-            if (
-                canonical_path(e["record"]) in changed
-                or dependency_paths(e, deps[e["id"]]) & changed
-            ):
-                evs.add(e["id"])
-        for b in reg["behaviors"]:
-            if any(
-                {canonical_path(n) for n in b.get(role, [])}
-                & (semantic if role == "documents" else changed) for role in ROLES
-            ):
-                selected.add(b["id"])
+    if changed:
+        ev_pairs = (
+            ((oldreg, olddeps),)
+            if oldreg["evidence"] == newreg["evidence"] and olddeps is newdeps
+            else ((oldreg, olddeps), (newreg, newdeps))
+        )
+        for reg, deps in ev_pairs:
+            for e in reg["evidence"]:
+                if (
+                    canonical_path(e["record"]) in changed
+                    or dependency_paths(e, deps[e["id"]]) & changed
+                ):
+                    evs.add(e["id"])
+        beh_regs = (
+            (oldreg,)
+            if oldreg["behaviors"] == newreg["behaviors"]
+            else (oldreg, newreg)
+        )
+        for reg in beh_regs:
+            for b in reg["behaviors"]:
+                if any(
+                    {canonical_path(n) for n in b.get(role, [])}
+                    & (semantic if role == "documents" else changed) for role in ROLES
+                ):
+                    selected.add(b["id"])
     # Metadata outside behavior rows can change claims too. Conservatively
     # inspect all behavior contracts for changed build/discovery/applicability.
     broad = (
@@ -598,7 +722,7 @@ def strings(value):
 
 def scoped_snapshot(view, reg, deps, changed, bids, eids, wide=False, trusted_archives=(),
                     historical_evidence=None, historical_builds=(), evidence_fields=None,
-                    trusted_frozen_sha256=None):
+                    trusted_frozen_sha256=None, shared_state=None):
     from evidence_lifecycle import retired
     retired_ids = retired(view, reg)
     selected_retired = {e: retired_ids[e] for e in eids if e in retired_ids}
@@ -677,8 +801,10 @@ def scoped_snapshot(view, reg, deps, changed, bids, eids, wide=False, trusted_ar
             names.add(ref["record"])
             names.update(n for n in strings(data) if n in view.entries)
     selected["evidence_applicability"] = refs
+    receipt_cache = shared_state.setdefault("receipt_cache", {}) if shared_state is not None else None
     journal, paths = read_journal(view.payload, trusted_archives=trusted_archives,
-                                  raw_bytes=view.raw, trusted_frozen_sha256=trusted_frozen_sha256)
+                                  raw_bytes=view.raw, trusted_frozen_sha256=trusted_frozen_sha256,
+                                  receipt_cache=receipt_cache)
     unindexed = {n for n in changed & view.entries.keys()
                  if (n == FROZEN or n.startswith(RECEIPTS)) and n not in paths}
     if unindexed:
@@ -725,28 +851,79 @@ def scoped_snapshot(view, reg, deps, changed, bids, eids, wide=False, trusted_ar
                 raise ValueError(
                     "Affected coverage audit failed: " + "; ".join(report["errors"])
                 )
-            census = source_index.index_paths(sorted(source_names), reg, view.raw_sha)
+            sorted_sources = sorted(source_names)
             if "code_index" not in reg:
                 raise ValueError("Coverage gate requires a pinned code_index")
             ref = reg["code_index"]
-            catalog = reader.json(ref["path"])
-            if reader.digest(ref["path"]) != ref["sha256"]:
-                raise ValueError("Source index hash mismatch")
-            indexed = {r["path"]: r for r in catalog["files"]}
-            actual = {r["path"]: r for r in census["files"]}
-            if indexed != actual:
-                raise ValueError("Reconcile source census drift before checking")
-            for key in ("schema", "roots", "suffixes", "build_names", "build_suffixes"):
-                if catalog.get(key) != census.get(key):
-                    raise ValueError("Source census scope differs: " + key)
+            reuse_census = (
+                shared_state is not None
+                and "census" in shared_state
+                and shared_state["code_index_ref"] == ref
+                and shared_state["behaviors_raw"] == reg["behaviors"]
+                and shared_state["sorted_sources"] == sorted_sources
+                and not (changed & source_names)
+                and all(shared_state["before_entries"].get(p) == view.entries.get(p) for p in sorted_sources)
+            )
+            if reuse_census:
+                if reader.digest(ref["path"]) != ref["sha256"]:
+                    raise ValueError("Source index hash mismatch")
+                census = shared_state["census"]
+            else:
+                if shared_state is not None and "census_shas" in shared_state:
+                    prior_shas = shared_state["census_shas"]
+                    before_entries = shared_state["before_entries"]
+                    need_hash = [
+                        p for p in sorted_sources
+                        if p in changed or p not in prior_shas or before_entries.get(p) != view.entries.get(p)
+                    ]
+                    view.prefetch_oids(need_hash, include_sha=True)
+                    census_sha = lambda p: (
+                        prior_shas[p]
+                        if p not in changed and p in prior_shas and before_entries.get(p) == view.entries.get(p)
+                        else view.raw_sha(p)
+                    )
+                else:
+                    prefetch_all = set(sorted_sources)
+                    prefetch_all.update(docs)
+                    for b in reg["behaviors"]:
+                        for role in ROLES:
+                            prefetch_all.update(b.get(role, []))
+                    view.prefetch_oids(prefetch_all, include_sha=True)
+                    census_sha = view.raw_sha
+                census = source_index.index_paths(sorted_sources, reg, census_sha)
+                catalog = reader.json(ref["path"])
+                if reader.digest(ref["path"]) != ref["sha256"]:
+                    raise ValueError("Source index hash mismatch")
+                indexed = {r["path"]: r for r in catalog["files"]}
+                actual = {r["path"]: r for r in census["files"]}
+                if indexed != actual:
+                    raise ValueError("Reconcile source census drift before checking")
+                for key in ("schema", "roots", "suffixes", "build_names", "build_suffixes"):
+                    if catalog.get(key) != census.get(key):
+                        raise ValueError("Source census scope differs: " + key)
+                if shared_state is not None and "census" not in shared_state:
+                    shared_state["census"] = census
+                    shared_state["code_index_ref"] = ref
+                    shared_state["behaviors_raw"] = reg["behaviors"]
+                    shared_state["sorted_sources"] = sorted_sources
+                    shared_state["census_shas"] = {r["path"]: r["sha256"] for r in census["files"]}
+                    shared_state["before_entries"] = view.entries
             for ref in reg.get("register_imports", []):
                 if reader.digest(ref["path"]) != ref["sha256"]:
                     raise ValueError("Reconcile focused-register drift: " + ref["path"])
-            sources = {r["path"]: r for r in census["files"]}
-            for n in sorted(
+            sources = {
+                r["path"]: dict(r, references=list(r["references"]))
+                for r in census["files"]
+            }
+            extra_source_names = sorted(
                 (docs | changed | set(CONTROL_FILES))
                 & set(view.entries) - paths - {BASELINE}
-            ):
+            )
+            view.prefetch_oids(
+                (n for n in extra_source_names if n not in sources and n not in changed),
+                include_sha=True,
+            )
+            for n in extra_source_names:
                 if n not in sources:
                     sources[n] = dict(
                         path=n,
@@ -759,19 +936,20 @@ def scoped_snapshot(view, reg, deps, changed, bids, eids, wide=False, trusted_ar
                     sources[n]["references"].append(
                         dict(behavior=b["id"], role="documents")
                     )
-            # Evidence provenance supplies impact links, not invented semantic
-            # implementation mappings in the authored source census.
-            linked = {e["id"]: set() for e in reg["evidence"]}
-            for b in reg["behaviors"]:
-                for eid in b["evidence"]:
-                    linked[eid].add(b["id"])
-            for e in reg["evidence"]:
-                for n in dependency_paths(e, deps[e["id"]]) & changed:
-                    if n in sources:
-                        for bid in sorted(linked[e["id"]]):
-                            ref = dict(behavior=bid, role="evidence_dependency")
-                            if ref not in sources[n]["references"]:
-                                sources[n]["references"].append(ref)
+            if changed:
+                # Evidence provenance supplies impact links, not invented semantic
+                # implementation mappings in the authored source census.
+                linked = {e["id"]: set() for e in reg["evidence"]}
+                for b in reg["behaviors"]:
+                    for eid in b["evidence"]:
+                        linked[eid].add(b["id"])
+                for e in reg["evidence"]:
+                    for n in dependency_paths(e, deps[e["id"]]) & changed:
+                        if n in sources:
+                            for bid in sorted(linked[e["id"]]):
+                                ref = dict(behavior=bid, role="evidence_dependency")
+                                if ref not in sources[n]["references"]:
+                                    sources[n]["references"].append(ref)
             for n, row in sources.items():
                 mode = view.entries[canonical_path(n)][0].decode()
                 if n in changed and not view.revision and not view.staged:
@@ -786,25 +964,58 @@ def scoped_snapshot(view, reg, deps, changed, bids, eids, wide=False, trusted_ar
             for scenario in reg["scenarios"]:
                 for bid in scenario["behaviors"]:
                     scenarios.setdefault(bid, []).append(scenario)
-            for b in reg["behaviors"]:
-                # Keep exact fingerprints even for accounting-only changes.
-                contract_paths = {p for role in ROLES for p in b.get(role, [])}
-                fingerprints = {p: view.sha(p) for p in contract_paths}
-                contract = dict(
-                    behavior=b,
-                    sources=fingerprints,
-                    builds=[
-                        builds[k] for k in sorted({r["build"] for r in b["original"]})
-                    ],
-                    evidence=sorted(
-                        (evidence[e] for e in b["evidence"]), key=lambda e: e["id"]
-                    ),
-                    scenarios=sorted(
-                        scenarios.get(b["id"], []),
-                        key=lambda s: s["id"],
-                    ),
-                )
-                behaviors[b["id"]] = dict(sha256=digest(contract), record=b)
+            recompute = []
+            if shared_state is not None and "behaviors" in shared_state and not wide:
+                prior_behaviors = shared_state["behaviors"]
+                prior_scenarios = shared_state["scenarios"]
+                prior_evidence = shared_state["evidence"]
+                changed_eids = {
+                    eid for eid in set(prior_evidence) | set(evidence)
+                    if prior_evidence.get(eid) != evidence.get(eid)
+                }
+                for b in reg["behaviors"]:
+                    bid = b["id"]
+                    prev = prior_behaviors.get(bid)
+                    if (
+                        prev is not None
+                        and bid not in bids
+                        and prev["record"] == b
+                        and prior_scenarios.get(bid, []) == scenarios.get(bid, [])
+                        and not any(e in changed_eids for e in b["evidence"])
+                        and not any(canonical_path(p) in changed for role in ROLES for p in b.get(role, []))
+                    ):
+                        behaviors[bid] = prev
+                    else:
+                        recompute.append(b)
+            else:
+                recompute = reg["behaviors"]
+            if recompute:
+                needed_paths = {p for b in recompute for role in ROLES for p in b.get(role, [])}
+                view.prefetch_oids(needed_paths, include_sha=True)
+                path_sha = {p: view.sha(p) for p in needed_paths}
+                for b in recompute:
+                    # Keep exact fingerprints even for accounting-only changes.
+                    contract_paths = {p for role in ROLES for p in b.get(role, [])}
+                    fingerprints = {p: path_sha[p] for p in contract_paths}
+                    contract = dict(
+                        behavior=b,
+                        sources=fingerprints,
+                        builds=[
+                            builds[k] for k in sorted({r["build"] for r in b["original"]})
+                        ],
+                        evidence=sorted(
+                            (evidence[e] for e in b["evidence"]), key=lambda e: e["id"]
+                        ),
+                        scenarios=sorted(
+                            scenarios.get(b["id"], []),
+                            key=lambda s: s["id"],
+                        ),
+                    )
+                    behaviors[b["id"]] = dict(sha256=digest(contract), record=b)
+            if shared_state is not None and "behaviors" not in shared_state:
+                shared_state["behaviors"] = behaviors
+                shared_state["scenarios"] = scenarios
+                shared_state["evidence"] = evidence
             artifacts = {
                 n: (reader.digest(n) if n in changed else view.sha(n))
                 for n in names
@@ -945,11 +1156,14 @@ def _capture(root, base, staged=False):
         # Share parsed fields by verified payload SHA only within this capture.
         # Both audits still verify the payload and evaluate it against their own sources.
         evidence_fields = {}
+        shared_state = {}
         first, _, _ = scoped_snapshot(before, old, olddeps, changed, bids, eids, wide, trusted_archives,
-                                      old_evidence, historical_builds, evidence_fields, trusted_frozen)
+                                      old_evidence, historical_builds, evidence_fields, trusted_frozen,
+                                      shared_state=shared_state)
         second, report, journal = scoped_snapshot(
             after, new, newdeps, changed, bids, eids, wide, trusted_archives,
-            old_evidence, historical_builds, evidence_fields, trusted_frozen
+            old_evidence, historical_builds, evidence_fields, trusted_frozen,
+            shared_state=shared_state
         )
         report['checked_scope']['historical_review_archives'] = 'Unchanged accepted references checked; supporting shard payloads not reopened.'
         return first, second, report, journal, before.revision

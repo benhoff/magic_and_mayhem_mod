@@ -124,7 +124,7 @@ def compact_frozen_journal(root):
 
 
 def read_journal(read_bytes, path=REVIEWS, *, trusted_archives=(), raw_bytes=None,
-                 trusted_frozen_sha256=None):
+                 trusted_frozen_sha256=None, receipt_cache=None):
     """Read current or historical Git bytes without executing historical code."""
     journal = json.loads(read_bytes(path))
     reviews = []
@@ -175,9 +175,15 @@ def read_journal(read_bytes, path=REVIEWS, *, trusted_archives=(), raw_bytes=Non
                 raise ValueError('Invalid or duplicate indexed review receipt ID')
             name = receipt_path(item['sha256'])
             data = read_receipt(name)
-            if sha256(data) != item['sha256']:
-                raise ValueError('Review receipt hash mismatch: ' + name)
-            review = json.loads(data)
+            cached = receipt_cache.get(item['sha256']) if receipt_cache is not None else None
+            if cached is not None and cached[0] == data:
+                review = cached[1]
+            else:
+                if sha256(data) != item['sha256']:
+                    raise ValueError('Review receipt hash mismatch: ' + name)
+                review = json.loads(data)
+                if receipt_cache is not None:
+                    receipt_cache[item['sha256']] = (data, review)
             if review['id'] != item['id']:
                 raise ValueError('Review receipt ID mismatch: ' + name)
             paths.add(name)
@@ -205,18 +211,66 @@ def load_journal(root, path=REVIEWS, *, trusted_archives=(), trusted_frozen_sha2
 
 def accepted_journal(root):
     """Read source-controlled acceptance metadata, without historical payloads."""
+    import os
     import subprocess
+    try:
+        listing = subprocess.check_output(
+            ['git', '-C', str(root), 'ls-tree', '-rz', 'HEAD', '--', 'research/runtime/coverage/'],
+            stderr=subprocess.PIPE,
+        )
+    except subprocess.CalledProcessError:
+        return {'reviews': [], 'archives': []}
+    blobs = {}
+    for row in filter(None, listing.split(b'\0')):
+        meta, name = row.split(b'\t', 1)
+        _, kind, oid = meta.split()
+        if kind == b'blob':
+            blobs[os.fsdecode(name)] = oid
+    if REVIEWS not in blobs:
+        return {'reviews': [], 'archives': []}
+    batch = subprocess.Popen(
+        ['git', '-C', str(root), 'cat-file', '--batch'],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+    cache = {}
     def raw(path):
-        return subprocess.check_output(['git', '-C', str(root), 'show', 'HEAD:' + path], stderr=subprocess.PIPE)
+        if '\n' in path or '\r' in path:
+            raise ValueError('Invalid review path: ' + path)
+        if path in cache:
+            return cache[path]
+        spec = blobs.get(path)
+        if spec is None:
+            spec = ('HEAD:' + path).encode()
+        try:
+            batch.stdin.write(spec + b'\n')
+            batch.stdin.flush()
+        except BrokenPipeError as exc:
+            raise FileNotFoundError(path) from exc
+        header = batch.stdout.readline().split()
+        if len(header) != 3 or header[1] != b'blob':
+            raise FileNotFoundError(path)
+        size = int(header[2])
+        body = batch.stdout.read(size)
+        if len(body) != size or batch.stdout.read(1) != b'\n':
+            raise ValueError('Truncated Git blob: ' + path)
+        cache[path] = body
+        return body
 
     try:
         document = json.loads(raw(REVIEWS))
-    except subprocess.CalledProcessError:
-        return {'reviews': [], 'archives': []}
-    if 'frozen_sha256' not in document:
-        return document
-    return read_journal(raw, trusted_archives=document.get('archives', []), raw_bytes=raw,
-                        trusted_frozen_sha256=document.get('frozen_sha256'))[0]
+        if 'frozen_sha256' not in document:
+            return document
+        return read_journal(raw, trusted_archives=document.get('archives', []), raw_bytes=raw,
+                            trusted_frozen_sha256=document.get('frozen_sha256'))[0]
+    finally:
+        for stream in (batch.stdin, batch.stdout, batch.stderr):
+            try:
+                stream.close()
+            except OSError:
+                pass
+        batch.wait()
 
 
 def split_journal(root, max_bytes=32 * 1024 * 1024):

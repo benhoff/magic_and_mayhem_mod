@@ -13,13 +13,31 @@ BUILD_NAMES = {'CMakeLists.txt', 'Makefile', 'GNUmakefile', 'meson.build', 'meso
 BUILD_SUFFIXES = {'.cmake', '.mk', '.pro', '.pri'}
 
 
+_SOURCE_ROOT_SET = frozenset(SOURCE_ROOTS)
+_EXCLUDED_PARTS = frozenset({'original', 'working', '.git', '__pycache__'})
+
+
 def in_scope(path):
-    parts = Path(path).parts
-    if not parts or '__pycache__' in parts or any(p in {'original', 'working', '.git'} for p in parts):
+    s = path.as_posix() if isinstance(path, Path) else str(path)
+    if not s or '/' not in s:
+        if not s or s in _EXCLUDED_PARTS:
+            return False
+        name = s
+        dot = name.rfind('.')
+        suffix = name[dot:] if 0 < dot < len(name) - 1 else ''
+        return name in BUILD_NAMES or suffix in BUILD_SUFFIXES
+    if '//' in s or s.startswith('/') or s.endswith('/'):
+        parts = Path(s).parts
+    else:
+        parts = s.split('/')
+    if not parts or any(p in _EXCLUDED_PARTS for p in parts):
         return False
-    return (parts[0] in SOURCE_ROOTS and (Path(path).suffix in SUFFIXES or Path(path).name in BUILD_NAMES
-                                        or Path(path).suffix in BUILD_SUFFIXES)
-            or len(parts) == 1 and (Path(path).name in BUILD_NAMES or Path(path).suffix in BUILD_SUFFIXES))
+    name = parts[-1]
+    dot = name.rfind('.')
+    suffix = name[dot:] if 0 < dot < len(name) - 1 else ''
+    return (parts[0] in _SOURCE_ROOT_SET and (suffix in SUFFIXES or name in BUILD_NAMES
+                                              or suffix in BUILD_SUFFIXES)
+            or len(parts) == 1 and (name in BUILD_NAMES or suffix in BUILD_SUFFIXES))
 
 
 def source_paths(root):
@@ -46,11 +64,33 @@ def index(root, register):
 def index_paths(paths, register, sha256):
     rows = []
     linked = source_references(register['behaviors'])
+    nested_prefixes = ('apps', 'runtime', 'reconstruction', 'compat')
     for path in paths:
         references = linked.get(path, [])
-        prefix = '/'.join(Path(path).parts[:2]) if path.startswith(('apps/', 'runtime/', 'reconstruction/', 'compat/')) else Path(path).parts[0]
-        role = 'build' if Path(path).name in BUILD_NAMES or Path(path).suffix in BUILD_SUFFIXES else ('test' if path.startswith('tests/') else
-               'tool' if path.startswith('tools/') else 'protocol' if path.startswith('protocols/') else 'code')
+        slash = path.find('/')
+        if slash == -1:
+            prefix = path
+            name = path
+        else:
+            top = path[:slash]
+            if top in nested_prefixes:
+                second = path.find('/', slash + 1)
+                prefix = path if second == -1 else path[:second]
+            else:
+                prefix = top
+            name = path[path.rfind('/') + 1:]
+        dot = name.rfind('.')
+        suffix = name[dot:] if 0 < dot < len(name) - 1 else ''
+        if name in BUILD_NAMES or suffix in BUILD_SUFFIXES:
+            role = 'build'
+        elif path.startswith('tests/'):
+            role = 'test'
+        elif path.startswith('tools/'):
+            role = 'tool'
+        elif path.startswith('protocols/'):
+            role = 'protocol'
+        else:
+            role = 'code'
         rows.append({'path': path, 'sha256': sha256(path),
                      'component': prefix, 'role': role, 'references': references})
     return {'schema': 1, 'scope': 'Source census and explicit links only; file presence is not semantic or validation coverage.',
