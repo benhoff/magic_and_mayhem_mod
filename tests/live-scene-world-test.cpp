@@ -9,6 +9,7 @@
 #include "../protocols/include/mnm/published_light_v1.h"
 #include "../protocols/include/mnm/terrain_handoff_ring.h"
 #include "../reconstruction/rendering/sprite_queue.hpp"
+#include "../reconstruction/rendering/vertical_bar.h"
 #include "../runtime/terrain-handoff/live_scene_terrain_deltas.h"
 #include <QFile>
 #include <QGuiApplication>
@@ -1032,6 +1033,132 @@ int main(int argc,char** argv) try {
             coefficient(2,invalid);
             rejected([&]{decodeItems();});
         }
+        coefficient(2,0x3fe3333333333333ULL);
+        require(tintedWorld.effectBlendEnabled && !tintedWorld.entities.at(1).effectDraw,
+                "Version 23 must keep default effect blend and omit v24 effect draw state");
+        // Version 24 extensible TLV section stream sits between artifact rows and the two trailing pointer hits.
+        word(items,8,MNM_LSW_EXTENSIBLE_VERSION);
+        rejected([&]{decodeItems();});
+        const auto extAt=items.size()-8;
+        const auto makeExt=[&](const std::vector<std::tuple<std::uint32_t,std::uint32_t,Bytes>>& sections) {
+            auto pkt=items;
+            Bytes block(MNM_LSW_EXT_COUNT_BYTES,0);
+            word(block,0,std::uint32_t(sections.size()));
+            for (const auto& [tag,flags,payload]:sections) {
+                const auto hdr=block.size();
+                block.resize(hdr+MNM_LSW_EXT_HEADER_BYTES);
+                word(block,hdr+4*MNM_LSW_EXT_TAG,tag);
+                word(block,hdr+4*MNM_LSW_EXT_SIZE,std::uint32_t(payload.size()));
+                word(block,hdr+4*MNM_LSW_EXT_FLAGS,flags);
+                block.insert(block.end(),payload.begin(),payload.end());
+            }
+            pkt.insert(pkt.begin()+extAt,block.begin(),block.end());
+            word(pkt,MNM_LSW_BYTES_AT,pkt.size());
+            return pkt;
+        };
+        const auto makeEffectPayload=[&](std::uint32_t globalFlags,std::uint32_t kind,std::uint32_t efFlags) {
+            Bytes payload(MNM_LSW_EFFECT_DRAW_HEADER+MNM_LSW_EFFECT_DRAW_ROW,0);
+            word(payload,0,globalFlags);
+            word(payload,MNM_LSW_EFFECT_DRAW_HEADER+4*MNM_LSW_EF_KIND,kind);
+            word(payload,MNM_LSW_EFFECT_DRAW_HEADER+4*MNM_LSW_EF_FLAGS,efFlags);
+            return payload;
+        };
+        const auto decodeExt=[&](const Bytes& pkt) {
+            return scene::decodeLiveSceneWorld(pkt,9,3,cache,std::vector<std::int8_t>(2048,-42));
+        };
+        // Tag 1 + Tag 2 (SM09 creature visual) + unknown optional tag 99 (skipped cleanly).
+        const auto makeCreatureVisualPayload=[&](std::uint32_t globalFlags,std::uint32_t cvFlags,
+                int task,std::array<int,2> attach2,std::array<std::array<int,2>,4> corners,
+                std::array<std::uint32_t,3> bar) {
+            Bytes payload(MNM_LSW_CREATURE_VISUAL_HEADER+MNM_LSW_CREATURE_VISUAL_ROW,0);
+            word(payload,0,globalFlags);
+            const auto rowAt=MNM_LSW_CREATURE_VISUAL_HEADER;
+            word(payload,rowAt+4*MNM_LSW_CV_FLAGS,cvFlags);
+            word(payload,rowAt+4*MNM_LSW_CV_TASK,std::uint32_t(task));
+            word(payload,rowAt+4*MNM_LSW_CV_ATTACH2_X,std::uint32_t(attach2[0]));
+            word(payload,rowAt+4*MNM_LSW_CV_ATTACH2_Y,std::uint32_t(attach2[1]));
+            for (unsigned k=0;k<4;++k) {
+                word(payload,rowAt+4*(MNM_LSW_CV_C0_X+2*k),std::uint32_t(corners[k][0]));
+                word(payload,rowAt+4*(MNM_LSW_CV_C0_Y+2*k),std::uint32_t(corners[k][1]));
+            }
+            word(payload,rowAt+4*MNM_LSW_CV_BAR_W,bar[0]);
+            word(payload,rowAt+4*MNM_LSW_CV_BAR_H,bar[1]);
+            word(payload,rowAt+4*MNM_LSW_CV_BAR_FILL,bar[2]);
+            return payload;
+        };
+        const std::array<std::array<int,2>,4> sampleCorners{{{-10,-20},{12,-18},{14,6},{-8,8}}};
+        const auto extOff=decodeExt(makeExt({
+            {MNM_LSW_EXT_EFFECT_DRAW,MNM_LSW_EXT_REQUIRED,
+             makeEffectPayload(0,3,MNM_LSW_EF_VISIBLE|MNM_LSW_EF_ALWAYS_VISIBLE|MNM_LSW_EF_HEIGHT_CLIPPED)},
+            {MNM_LSW_EXT_CREATURE_VISUAL,MNM_LSW_EXT_REQUIRED,
+             makeCreatureVisualPayload(MNM_LSW_CV_SUPPRESS_AFTERIMAGES,
+                MNM_LSW_CV_HASTE|MNM_LSW_CV_FLAG8C|MNM_LSW_CV_TARGETED|MNM_LSW_CV_ALLIED|
+                MNM_LSW_CV_HAS_BAR|MNM_LSW_CV_HAS_ATTACH2,2,{5,-7},sampleCorners,{5,16,9})},
+            {99u,0u,Bytes{1,2,3,4,5}}
+        }));
+        require(!extOff.effectBlendEnabled && !extOff.entities.at(0).effectDraw &&
+                extOff.entities.at(1).effectDraw &&
+                extOff.entities.at(1).effectDraw->kind==3 &&
+                !extOff.entities.at(1).effectDraw->lit &&
+                extOff.entities.at(1).effectDraw->visible &&
+                extOff.entities.at(1).effectDraw->alwaysVisible &&
+                extOff.entities.at(1).effectDraw->heightClipped &&
+                extOff.creatureCells && extOff.creatureCells->suppressAfterimages &&
+                extOff.entities.at(0).creatureDraw && extOff.entities.at(0).creatureDraw->visual &&
+                extOff.entities.at(0).creatureDraw->visual->haste &&
+                extOff.entities.at(0).creatureDraw->visual->flag8c &&
+                extOff.entities.at(0).creatureDraw->visual->targeted &&
+                extOff.entities.at(0).creatureDraw->visual->allied &&
+                extOff.entities.at(0).creatureDraw->visual->task==2 &&
+                extOff.entities.at(0).creatureDraw->visual->secondaryAttachment &&
+                extOff.entities.at(0).creatureDraw->visual->secondaryAttachment->x==5 &&
+                extOff.entities.at(0).creatureDraw->visual->secondaryAttachment->y==-7 &&
+                extOff.entities.at(0).creatureDraw->visual->corners[1].x==12 &&
+                extOff.entities.at(0).creatureDraw->visual->corners[1].y==-18 &&
+                extOff.entities.at(0).creatureDraw->visual->healthBar &&
+                extOff.entities.at(0).creatureDraw->visual->healthBar->width==5 &&
+                extOff.entities.at(0).creatureDraw->visual->healthBar->height==16 &&
+                extOff.entities.at(0).creatureDraw->visual->healthBar->fill==9 &&
+                extOff.terrainTint==std::array<double,3>{-0.1,0.1,0.6} &&
+                extOff.artifacts.size()==2 && extOff.artifacts.back().pose.pointerHit &&
+                extOff.entities.front().creatureDraw->secondaryKinds==std::array<int,2>{20,17},
+                "Extensible v24 TLV effect draw, SM09 creature visual, optional skip, or adjacent fields");
+        // Tag 2 validation failures: unknown global/row flags, bad bar fill, bad payload length.
+        rejected([&]{decodeExt(makeExt({{MNM_LSW_EXT_CREATURE_VISUAL,MNM_LSW_EXT_REQUIRED,
+            makeCreatureVisualPayload(2,0,-1,{0,0},sampleCorners,{0,0,0})}}));});
+        rejected([&]{decodeExt(makeExt({{MNM_LSW_EXT_CREATURE_VISUAL,MNM_LSW_EXT_REQUIRED,
+            makeCreatureVisualPayload(0,MNM_LSW_CV_ALL_FLAGS+1,-1,{0,0},sampleCorners,{0,0,0})}}));});
+        rejected([&]{decodeExt(makeExt({{MNM_LSW_EXT_CREATURE_VISUAL,MNM_LSW_EXT_REQUIRED,
+            makeCreatureVisualPayload(0,MNM_LSW_CV_HAS_BAR,-1,{0,0},sampleCorners,{5,10,9})}}));});
+        rejected([&]{decodeExt(makeExt({{MNM_LSW_EXT_CREATURE_VISUAL,MNM_LSW_EXT_REQUIRED,Bytes{0,0,0,0}}}));});
+        // Tag 1 enabled + all four camera views (0..3) accepted, view 4 rejected.
+        auto extOnPkt=makeExt({
+            {MNM_LSW_EXT_EFFECT_DRAW,MNM_LSW_EXT_REQUIRED,
+             makeEffectPayload(MNM_LSW_EFFECT_BLEND_ENABLED,2,MNM_LSW_EF_LIT|MNM_LSW_EF_VISIBLE)}
+        });
+        for (unsigned v=0;v<4;++v) {
+            word(extOnPkt,MNM_LSW_CAMERA,v);
+            const auto decoded=decodeExt(extOnPkt);
+            require(decoded.camera.view==v && decoded.effectBlendEnabled &&
+                    decoded.entities.at(1).effectDraw && decoded.entities.at(1).effectDraw->kind==2 &&
+                    decoded.entities.at(1).effectDraw->lit && decoded.entities.at(1).effectDraw->visible &&
+                    !decoded.entities.at(1).effectDraw->alwaysVisible &&
+                    !decoded.entities.at(1).effectDraw->heightClipped,
+                    "Extensible v24 camera view 0..3 or enabled effect draw state");
+        }
+        word(extOnPkt,MNM_LSW_CAMERA,4);
+        rejected([&]{decodeExt(extOnPkt);});
+        // Reject unknown required tag, duplicate tag, unknown section flag, bad payload size, bad effect flags.
+        rejected([&]{decodeExt(makeExt({{99u,MNM_LSW_EXT_REQUIRED,Bytes{1,2}}}));});
+        rejected([&]{decodeExt(makeExt({
+            {MNM_LSW_EXT_EFFECT_DRAW,MNM_LSW_EXT_REQUIRED,makeEffectPayload(1,2,3)},
+            {MNM_LSW_EXT_EFFECT_DRAW,0,makeEffectPayload(1,2,3)}
+        }));});
+        rejected([&]{decodeExt(makeExt({{99u,2u,Bytes{}}}));});
+        rejected([&]{decodeExt(makeExt({{MNM_LSW_EXT_EFFECT_DRAW,MNM_LSW_EXT_REQUIRED,Bytes{0,0,0,0}}}));});
+        rejected([&]{decodeExt(makeExt({{MNM_LSW_EXT_EFFECT_DRAW,MNM_LSW_EXT_REQUIRED,makeEffectPayload(2,2,3)}}));});
+        rejected([&]{decodeExt(makeExt({{MNM_LSW_EXT_EFFECT_DRAW,MNM_LSW_EXT_REQUIRED,
+            makeEffectPayload(1,2,MNM_LSW_EF_ALL_FLAGS+1)}}));});
         items=legacyItems;
         items.pop_back();
         word(items,MNM_LSW_BYTES_AT,items.size());
@@ -1291,6 +1418,387 @@ int main(int argc,char** argv) try {
         const auto clipped=effects.compare(effectInput,gl.read(legacy));
         require(clipped.queue && !clipped.queue->effectRows && !clipped.queue->differingRows,
                 "View-zero effect drew without a visit to its owning cell");
+    }
+    // Version 24 descriptor-driven binding (no hardcoded types table), runtime effect printers,
+    // blend toggle, shading, 0x4f8960 visibility/chain-break, 4-view (0..3) geometry, and realm-neutral paths.
+    {
+        auto v24Manifest=manifest;
+        v24Manifest.paletteModes={0};
+        // Empty types table: descriptor-backed creatures and effects must bind purely by catalog hash.
+        v24Manifest.types.clear();
+        v24Manifest.assets.back().recipe.image="packed.spr";
+        const auto indexed=sprite(true);
+        constexpr unsigned table=24+768, base=table+16;
+        Bytes packed(indexed.begin(),indexed.begin()+table);
+        packed.resize(base);
+        std::uint32_t packedArt=2166136261u, firstHash=0;
+        for (unsigned i=0;i<4;++i) {
+            word(packed,table+i*4,i*53);
+            packed.insert(packed.end(),indexed.begin()+table+12,indexed.begin()+table+12+53);
+            word(packed,base+i*53+12,i);
+            const auto hash=mnm_lsw_frame_hash(packed.data()+base+i*53,53);
+            if (!i) firstHash=hash;
+            packedArt=((packedArt^53u)*16777619u^hash)*16777619u;
+        }
+        word(packed,4,packed.size());
+        word(packed,12,4);
+        write(root,"packed.spr",packed);
+        // Also verify non-Forest Windows backslash realm path normalization.
+        std::filesystem::create_directories(root/"Realms/Greek/TestRealm");
+        write(root,"Realms/Greek/TestRealm/Terrain.spr",ground);
+        write(root,"Realms/Greek/TestRealm/Terrain.ttd",definitions);
+
+        auto baseV24=input;
+        baseV24.entities.erase(baseV24.entities.begin());
+        baseV24.mixedCellOrder=true;
+        baseV24.creatureCells=scene::SceneCreatureCells{0,0,-127,true,{}};
+        baseV24.camera.column=1;
+        baseV24.camera.f15=80;
+        auto emptyTerrain=std::make_shared<scene::LiveTerrain>(*cache);
+        emptyTerrain->mapLabel="Realms\\Greek\\TestRealm";
+        auto& def=emptyTerrain->catalog.records.front();
+        for (const auto field : {0x84,0xd0,0xe0}) std::fill_n(def.begin()+field,4,0);
+        baseV24.terrain=std::move(emptyTerrain);
+
+        auto& ef=baseV24.entities.front();
+        ef.type=77;
+        ef.art=packedArt;
+        ef.frames=4;
+        ef.frame=0;
+        ef.bytes=53;
+        ef.hash=firstHash;
+        ef.cell={0,9,1};
+        ef.fine={18,303,19};
+        ef.offset={-4,6};
+        ef.effectCellOrder=0;
+
+        using Mode=render::CompositeMode;
+        struct V24Case { std::uint32_t kind; bool blend; bool lit; unsigned passes; Mode mode0; Mode mode1; };
+        const std::array cases{
+            V24Case{0,true,true,1,Mode::copy,Mode::copy},
+            V24Case{31,true,false,1,Mode::copy,Mode::copy},
+            V24Case{3,true,false,1,Mode::quarterSource,Mode::copy},
+            V24Case{4,true,true,1,Mode::half,Mode::copy},
+            V24Case{5,true,false,1,Mode::quarterDestination,Mode::copy},
+            V24Case{2,true,false,4,Mode::copy,Mode::quarterDestination},
+            V24Case{2,false,true,2,Mode::copy,Mode::copy},
+        };
+        scene::LiveSceneWorldPlayer v24Player(gl,store(root),v24Manifest);
+        for (const auto& tc:cases) {
+            ++baseV24.world;
+            baseV24.effectBlendEnabled=tc.blend;
+            ef.effectDraw=scene::SceneEffectDrawState{tc.kind,tc.lit,true,false,false};
+            v24Player.compare(baseV24,gl.read(legacy),[&](const auto& plan,const auto&,const auto&) {
+                require(plan.queue.size()==1,"V24 effect must emit one sorted row");
+                const auto& row=plan.queue.front();
+                require(row.kind==int(tc.kind) && row.shade==(tc.lit?-42:0),
+                        "V24 effect wire kind or lit shade did not override profile");
+                unsigned pass=0;
+                row.forEachRaster([&](const auto& draw) {
+                    if (pass==0) require(draw.composite.mode==tc.mode0,"V24 effect pass-0 blend mode");
+                    if (pass==1) require(draw.composite.mode==tc.mode1,"V24 effect pass-1 blend mode");
+                    require(draw.frame==pass && draw.anchorX==127 && draw.anchorY==35,"V24 effect frame or anchor");
+                    ++pass;
+                });
+                require(pass==tc.passes,"V24 effect continuation count mismatch");
+            });
+        }
+        // Unsupported v24 printer kind refuses cleanly with unsupportedVisual.
+        {
+            auto badKind=baseV24;
+            ++badKind.world;
+            badKind.entities.front().effectDraw=scene::SceneEffectDrawState{6,true,true,false,false};
+            bool refused=false;
+            try {
+                v24Player.compare(badKind,gl.read(legacy));
+            } catch (const scene::LiveSceneRefusal& error) {
+                refused=error.reason==scene::LiveSceneRefusalReason::unsupportedVisual;
+            }
+            require(refused,"Unsupported v24 effect printer must refuse as unsupportedVisual");
+        }
+        // 0x4f8960 visibility, alwaysVisible, spectator-first, absent-first, and height-clip chain break.
+        const auto countEffectRows=[&](scene::LiveSceneWorldInput caseInput) {
+            caseInput.world=++baseV24.world;
+            std::size_t count=0;
+            v24Player.compare(caseInput,gl.read(legacy),[&](const auto& plan,const auto&,const auto&) {
+                count=plan.queue.size();
+            });
+            return count;
+        };
+        // visible=false skipped.
+        ef.effectDraw=scene::SceneEffectDrawState{31,false,false,true,false};
+        require(countEffectRows(baseV24)==0,"V24 invisible effect must be skipped");
+        // Dark cell (-20 < -42 + 15 is false) skipped unless alwaysVisible.
+        baseV24.creatureCells->ownShadeFloor=-20;
+        ef.effectDraw=scene::SceneEffectDrawState{31,false,true,false,false};
+        require(countEffectRows(baseV24)==0,"V24 dark-cell effect without alwaysVisible must be skipped");
+        ef.effectDraw=scene::SceneEffectDrawState{31,false,true,true,false};
+        require(countEffectRows(baseV24)==1,"V24 dark-cell effect with alwaysVisible must draw");
+        // Spectator mode (player == -1) admits only the first effect in the cell chain even when !visible.
+        baseV24.creatureCells->player=-1;
+        auto chainInput=baseV24;
+        chainInput.entities.front().effectDraw=scene::SceneEffectDrawState{31,false,false,false,false};
+        auto secondEf=chainInput.entities.front();
+        secondEf.identity.slot=10;
+        secondEf.identity.generation=99;
+        secondEf.effectCellOrder=1;
+        chainInput.entities.push_back(secondEf);
+        require(countEffectRows(chainInput)==1,"V24 spectator must admit only first chain entry");
+        // Absent-display first effect still consumes first-entry slot in spectator mode.
+        chainInput.entities[0].display=scene::LiveSceneDisplay::absent;
+        chainInput.entities[0].frame=0;
+        chainInput.entities[0].bytes=0;
+        chainInput.entities[0].hash=0;
+        chainInput.entities[0].art=0;
+        chainInput.entities[0].frames=0;
+        chainInput.entities[0].offset={0,0};
+        require(countEffectRows(chainInput)==0,"V24 absent first entry must advance first-flag in spectator mode");
+        // Height-clipped first effect breaks out of the rest of the cell's chain even if second is visible.
+        baseV24.creatureCells->player=0;
+        baseV24.creatureCells->ownShadeFloor=-127;
+        chainInput.creatureCells=baseV24.creatureCells;
+        chainInput.entities[0].effectDraw=scene::SceneEffectDrawState{31,false,false,false,true};
+        chainInput.entities[1].effectDraw=scene::SceneEffectDrawState{31,false,true,true,false};
+        require(countEffectRows(chainInput)==0,"V24 height-clipped effect must break out of cell chain");
+
+        // All four camera views (0..3) with tableless creature + effect + artifact + particle rendering.
+        auto multiView=baseV24;
+        multiView.camera.column=10;
+        multiView.camera.row=10;
+        multiView.camera.f11=128;
+        multiView.camera.f15=128;
+        multiView.camera.span=6;
+        multiView.camera.diagonal=3;
+        auto mvTerrain=std::make_shared<scene::LiveTerrain>(*multiView.terrain);
+        const auto mvCell=(1u*mvTerrain->geometry.height+10u)*mvTerrain->geometry.width+10u;
+        mvTerrain->geometry.cells.at(mvCell).references[1]=std::uint16_t(input.entities.front().identity.slot);
+        mvTerrain->geometry.cells.at(mvCell).flags10|=1u;
+        multiView.terrain=mvTerrain;
+        auto mvCreature=input.entities.front();
+        mvCreature.cell={10,10,1};
+        mvCreature.fine={10*32+8,10*32+12,16};
+        scene::SceneCreatureDrawState cdraw{};
+        cdraw.facing=1;
+        cdraw.kind=31;
+        cdraw.shadowKind=1;
+        cdraw.visible=true;
+        cdraw.route=game::Point{11,10,1};
+        cdraw.combatLayer=1;
+        mvCreature.creatureDraw=cdraw;
+        auto mvEffect=baseV24.entities.front();
+        mvEffect.type=8;
+        mvEffect.cell={10,10,1};
+        mvEffect.fine={10*32,10*32,16};
+        mvEffect.effectCellOrder=0;
+        mvEffect.effectDraw=scene::SceneEffectDrawState{31,false,true,true,false};
+        multiView.entities={mvCreature,mvEffect};
+        multiView.artifacts={{
+            {0u,std::uint32_t(mvCell),0u,31u,2u,{0,0},false,{}},
+            mvEffect.bytes,mvEffect.hash,mvEffect.art,mvEffect.frames
+        }};
+        scene::SceneParticles mvParticles{};
+        mvParticles.clip={0,0,256,192};
+        mvParticles.objects.push_back({{10*32+16,10*32+16,20},1,1,scene::SceneParticleRaster::colourCopy,false,{0xf800,0,0,0}});
+        multiView.particles=mvParticles;
+        for (unsigned view=0;view<4;++view) {
+            multiView.world=++baseV24.world;
+            multiView.camera.view=view;
+            multiView.creatureCells->artView=view;
+            std::size_t creatureRows=0, effectRows=0, artifactRows=0, particleRows=0;
+            int effectKey=0;
+            v24Player.compare(multiView,gl.read(legacy),[&](const auto& plan,const auto&,const auto&) {
+                for (const auto& row:plan.queue) {
+                    if (row.actor && row.actor->family==game::Family::creature) ++creatureRows;
+                    else if (row.actor && row.actor->family==game::Family::missileEffect) {
+                        ++effectRows;
+                        effectKey=row.key;
+                    } else if (row.kind==8) ++particleRows;
+                    else ++artifactRows;
+                }
+            });
+            // Verify type-8 exact-boundary depth advance matches 0x4f8960 for every view 0..3.
+            const int ex=10+((view==0 || view==3)?1:0);
+            const int ey=10+(view<2?1:0);
+            const int expectedType8Base=reconstruction::spriteDepthKey({ex*32+16,ey*32+16,16,7},view);
+            // Visit priority is a multiple of 32*width / 32*height (or 0); verify low-bit alignment & non-empty rows.
+            require(creatureRows==2 && effectRows==1 && artifactRows==1 && particleRows==1 &&
+                    ((effectKey-expectedType8Base)%32)==0,
+                    "Multi-view 0..3 tableless creature/effect/artifact/particle plan mismatch");
+        }
+        // SM09 SceneSession::compose rendering: selection corners, task icon, target markers,
+        // vertical health bar pixels (0x58f890), and session-owned afterimage visual history ring.
+        {
+            const auto indexedMarker=sprite(true);
+            constexpr unsigned mTable=24+768, mFrames=40, mBase=mTable+mFrames*4;
+            Bytes markers(indexedMarker.begin(),indexedMarker.begin()+mTable);
+            markers.resize(mBase);
+            std::uint32_t markerArt=2166136261u;
+            for (unsigned i=0;i<mFrames;++i) {
+                word(markers,mTable+i*4,i*53);
+                markers.insert(markers.end(),indexedMarker.begin()+mTable+12,indexedMarker.begin()+mTable+12+53);
+                const auto hash=mnm_lsw_frame_hash(markers.data()+mBase+i*53,53);
+                markerArt=((markerArt^53u)*16777619u^hash)*16777619u;
+            }
+            word(markers,4,markers.size());
+            word(markers,12,mFrames);
+            write(root,"sm09-markers.spr",markers);
+
+            auto sm09Manifest=v24Manifest;
+            sm09Manifest.assets.push_back({{assets::ResourceKind::ui,"owner-markers"},spr("sm09-markers.spr")});
+            scene::LiveSceneWorldPlayer sm09Player(gl,store(root),sm09Manifest);
+
+            auto sm09=multiView;
+            sm09.camera.view=0;
+            sm09.artifacts.clear();
+            sm09.particles.reset();
+            sm09.entities.resize(1);
+            sm09.creatureCells->artView=0;
+            sm09.creatureCells->player=0;
+            sm09.creatureCells->ownerIcons=scene::SceneOwnerIconRules{markerArt,mFrames,-127,false};
+            sm09.creatureCells->suppressAfterimages=false;
+            auto& cr=sm09.entities.front();
+            cr.owner=0;
+            cr.width=1;
+            cr.fine={10*32+8,10*32+12,16};
+            cr.creatureDraw->route.reset();
+            cr.creatureDraw->combatLayer.reset();
+            cr.creatureDraw->shadowKind=-1;
+            cr.creatureDraw->ownerIcon=scene::SceneOwnerIconState{{0,0},0u,true,false};
+            scene::SceneCreatureVisualState vis{};
+            vis.haste=true;
+            vis.targeted=true;
+            vis.selected=true;
+            vis.task=2; // frame 18
+            vis.secondaryAttachment=reconstruction::AnimationOffset{3,-4};
+            vis.corners={{{-12,-14},{14,-12},{12,8},{-10,10}}};
+            vis.healthBar=scene::SceneVerticalBar{5,12,6};
+            cr.creatureDraw->visual=vis;
+
+            // Tick 10: 1 body + 1 afterimage (kind 5) + 4 target markers (4..7) + 4 selection corners (0..3) + 1 task (18) + 1 post-queue bar.
+            sm09.world=++baseV24.world;
+            sm09.tick=10;
+            int barX=0, barY=0;
+            sm09Player.compare(sm09,gl.read(legacy),[&](const auto& plan,const auto&,const auto& rendered) {
+                std::vector<std::size_t> markerFrames;
+                std::vector<int> afterKinds;
+                std::size_t barCount=0;
+                for (const auto& row:plan.queue) {
+                    if (row.draw.colourRectangle) {
+                        ++barCount;
+                        barX=row.draw.anchorX;
+                        barY=row.draw.anchorY;
+                        require(row.draw.colourRectangle->pixels.width==5 &&
+                                row.draw.colourRectangle->pixels.height==12,
+                                "SM09 vertical bar dimensions");
+                        // Verify actual rendered OpenGL pixels match mnm_vertical_bar_pixel.
+                        for (unsigned by=0;by<12;++by) {
+                            for (unsigned bx=0;bx<5;++bx) {
+                                const auto px=barX+int(bx), py=barY+int(by);
+                                if (px>=sm09.viewport.left && px<sm09.viewport.right &&
+                                    py>=sm09.viewport.top && py<sm09.viewport.bottom) {
+                                    const auto want=mnm_vertical_bar_pixel(5,12,6,0,bx,by);
+                                    const auto got=rendered.pixels[std::size_t(py)*rendered.width+std::size_t(px)];
+                                    require(got==want,"SM09 vertical bar rendered RGB565 pixel mismatch");
+                                }
+                            }
+                        }
+                    } else if (row.draw.resource.kind==assets::ResourceKind::ui) {
+                        require(row.shade==0 && row.kind==31,"SM09 corner/task marker shade or kind");
+                        markerFrames.push_back(row.draw.frame);
+                    } else if (row.draw.composite.mode!=render::CompositeMode::copy) {
+                        afterKinds.push_back(row.kind);
+                    }
+                }
+                require(barCount==1 && afterKinds==std::vector<int>{5} &&
+                        markerFrames==std::vector<std::size_t>({4,5,6,7,0,1,18,2,3}),
+                        "SM09 tick-10 target markers, selection corners, task icon, bar, or afterimage mismatch");
+            });
+
+            // Repeat tick 10 (different World, same tick): must NOT double-rotate visual history ring!
+            sm09.world=++baseV24.world;
+            cr.fine={10*32+16,10*32+12,16};
+            sm09Player.compare(sm09,gl.read(legacy),[&](const auto& plan,const auto&,const auto&) {
+                std::size_t afterCount=0;
+                for (const auto& row:plan.queue)
+                    if (!row.draw.colourRectangle && row.draw.resource.kind==assets::ResourceKind::creature &&
+                        row.draw.composite.mode!=render::CompositeMode::copy)
+                        ++afterCount;
+                require(afterCount==1,"SM09 repeat presentation on same tick double-rotated visual history");
+            });
+
+            // Tick 11 -> 2 afterimages (kinds 5, 4); Tick 12 -> 3 afterimages (kinds 5, 4, 3).
+            sm09.world=++baseV24.world;
+            sm09.tick=11;
+            sm09Player.compare(sm09,gl.read(legacy),[&](const auto& plan,const auto&,const auto&) {
+                std::vector<int> afterKinds;
+                for (const auto& row:plan.queue)
+                    if (!row.draw.colourRectangle && row.draw.resource.kind==assets::ResourceKind::creature &&
+                        row.draw.composite.mode!=render::CompositeMode::copy)
+                        afterKinds.push_back(row.kind);
+                require(afterKinds==std::vector<int>({5,4}),"SM09 tick-11 two-entry afterimage ring mismatch");
+            });
+
+            sm09.world=++baseV24.world;
+            sm09.tick=12;
+            sm09Player.compare(sm09,gl.read(legacy),[&](const auto& plan,const auto&,const auto&) {
+                std::vector<int> afterKinds;
+                for (const auto& row:plan.queue)
+                    if (!row.draw.colourRectangle && row.draw.resource.kind==assets::ResourceKind::creature &&
+                        row.draw.composite.mode!=render::CompositeMode::copy)
+                        afterKinds.push_back(row.kind);
+                require(afterKinds==std::vector<int>({5,4,3}),"SM09 tick-12 three-entry afterimage ring mismatch");
+            });
+
+            // flag8c forces kind 3 for all 3 afterimages; allied foreign owner uses base 34; suppress clears all.
+            sm09.world=++baseV24.world;
+            sm09.tick=13;
+            cr.owner=1;
+            cr.creatureDraw->visual->targeted=false;
+            cr.creatureDraw->visual->allied=true;
+            cr.creatureDraw->visual->flag8c=true;
+            cr.creatureDraw->visual->task=-1;
+            sm09Player.compare(sm09,gl.read(legacy),[&](const auto& plan,const auto&,const auto&) {
+                std::vector<int> afterKinds;
+                std::vector<std::size_t> markerFrames;
+                for (const auto& row:plan.queue) {
+                    if (row.draw.colourRectangle) continue;
+                    if (row.draw.resource.kind==assets::ResourceKind::ui) markerFrames.push_back(row.draw.frame);
+                    else if (row.draw.composite.mode!=render::CompositeMode::copy)
+                        afterKinds.push_back(row.kind);
+                }
+                std::sort(markerFrames.begin(),markerFrames.end());
+                require(afterKinds==std::vector<int>({3,3,3}) &&
+                        markerFrames==std::vector<std::size_t>({34,35,36,37}),
+                        "SM09 flag8c afterimage kind or allied selection corners mismatch");
+            });
+
+            sm09.world=++baseV24.world;
+            sm09.tick=14;
+            sm09.creatureCells->suppressAfterimages=true;
+            sm09Player.compare(sm09,gl.read(legacy),[&](const auto& plan,const auto&,const auto&) {
+                std::size_t afterCount=0;
+                for (const auto& row:plan.queue)
+                    if (!row.draw.colourRectangle && row.draw.resource.kind==assets::ResourceKind::creature &&
+                        row.draw.composite.mode!=render::CompositeMode::copy)
+                        ++afterCount;
+                require(afterCount==0,"SM09 suppressAfterimages failed to suppress afterimages");
+            });
+
+            // New generation resets history ring cleanly to 1 entry.
+            sm09.world=++baseV24.world;
+            sm09.tick=15;
+            sm09.creatureCells->suppressAfterimages=false;
+            cr.creatureDraw->visual->flag8c=false;
+            ++cr.identity.generation;
+            sm09Player.compare(sm09,gl.read(legacy),[&](const auto& plan,const auto&,const auto&) {
+                std::vector<int> afterKinds;
+                for (const auto& row:plan.queue)
+                    if (!row.draw.colourRectangle && row.draw.resource.kind==assets::ResourceKind::creature &&
+                        row.draw.composite.mode!=render::CompositeMode::copy)
+                        afterKinds.push_back(row.kind);
+                require(afterKinds==std::vector<int>({5}),"SM09 generation change did not reset visual history");
+            });
+        }
     }
     scene::LiveSceneWorldPlayer player(gl,store(root),manifest);
     auto pixels=[&](const scene::LiveSceneWorldInput& source,scene::LiveSceneComparison* sample=nullptr,

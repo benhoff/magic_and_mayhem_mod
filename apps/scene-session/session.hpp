@@ -2,6 +2,7 @@
 #include "../../reconstruction/rendering/ground_picking.hpp"
 #include "../../reconstruction/rendering/sprite_visibility.hpp"
 #include "../../renderer/scenes/scene_renderer.hpp"
+#include "creature_cell_draw.hpp"
 #include "entity_map.hpp"
 #include "resource_manifest.hpp"
 namespace mnm::scene {
@@ -64,6 +65,7 @@ class SceneSession {
     std::map<SceneIdentity, game::Handle> lightSlots;
     std::map<AnimationReceiverId, Receiver> receivers;
     std::map<AnimationReceiverId, std::uint32_t> visualTicks;
+    SceneVisualHistory visualHistory;
     std::unique_ptr<EntityLighting> lighting;
     std::uint64_t epoch = 0, revision = 0, serial = 0;
     reconstruction::TerrainCameraLifecycle camera;

@@ -484,7 +484,7 @@ other floating-point environments or a split crossing a visible body.
 
 ## World terrain tint, version 23
 
-`MNM_LIVE_SCENE_FOREST_PRESENT=1` selects version 23. After the signed
+Version 23 introduced the underwater terrain tint block. After the signed
 clip layer and before the artifact count, read 24 bytes containing red,
 green and blue coefficients in that order. Each is a little-endian IEEE
 754 binary64 value. Reject truncated packets, nonfinite values and
@@ -502,3 +502,83 @@ palette below the camera's special layer for eligible kind-33 draws.
 The profile still supplies the intensity and saturation settings and the
 fallback tint for earlier versions. Returning to an older packet restores
 that profile tint even if the resident sprite has not changed.
+
+## Extensible tagged sections and 4-view scope, version 24
+
+`MNM_LIVE_SCENE_FOREST_PRESENT=1` selects version 24 (`MNM_LSW_EXTENSIBLE_VERSION`),
+the extensible TLV envelope that replaces one-off monolithic version bumps.
+After the v23 24-byte terrain tint block and the artifact header/rows, and
+immediately before the final two pointer-hit words, read a little-endian
+32-bit section count (0–64) followed by tagged sections bounded to 64 KiB
+total payload:
+
+| Header word | Meaning |
+| --- | --- |
+| 0 | Non-zero unique section tag |
+| 1 | Payload byte length |
+| 2 | Flags: bit 0 (`MNM_LSW_EXT_REQUIRED`) requires decoder understanding; upper bits must be zero |
+
+Decoders refuse unknown required sections, duplicate tags, or unknown flags,
+and skip unknown optional sections cleanly. Future engine descriptors append
+new section tags without incrementing the packet version.
+
+### Tag 1 (`MNM_LSW_EXT_EFFECT_DRAW`, required)
+
+Carries one little-endian 32-bit global flag word followed by one 8-byte row
+per active effect entity (`family == 1`) in entity-row order:
+
+| Offset / Field | Meaning |
+| --- | --- |
+| Global word bit 0 | Global effect-blend toggle (`0x006de6e1 != 0`); upper bits must be zero |
+| Row word 0 | Effect `SpritePrinter` kind (`entity + 0x21e`) |
+| Row word 1 | Bitmask: bit 0 lit (`0x0049a5f0` / `LightSourceAffected`), bit 1 visible (`entity + 0x22a != 0`), bit 2 always visible (`0x0049aa30` + `0x00506220`), bit 3 height clipped (`0x0049a600` read-only mirror without the `+0x198` cache write); upper bits must be zero |
+
+The No-CD publisher reads all fields before traversal without invoking
+mutating helpers. `LiveSceneWorldPlayer` uses per-instance `creatureDraw`
+and `effectDraw` descriptors to resolve sprite banks directly by catalog
+hash across `profile.assets` without requiring hardcoded per-type tables.
+For effects, it supports original printers 0/31 (copy), 2 (`0x0057e8e0`:
+4 blended passes when `0x006de6e1 != 0`, or 2 opaque copy passes when
+`0x006de6e1 == 0`), 3 (`quarterSource`), 4 (`half`), and 5
+(`quarterDestination`), refusing unsupported printers on displayed effects.
+In `SceneSession`'s mixed-cell effect loop, v24 effects follow the exact
+`0x004f8960` cell-chain semantics: a height-clipped effect breaks out of
+the remaining chain for that cell, and admission requires
+`(visible && (ownShadeFloor < cellLight + 15 || alwaysVisible)) || (first && player < 0)`.
+Absent-display v24 effects remain in the cell chain so height-clip breaks
+and first-entry spectator rules match the original traversal.
+
+### Tag 2 (`MNM_LSW_EXT_CREATURE_VISUAL`, required)
+
+Carries one little-endian 32-bit global flag word (bit 0 = `0x006899c9 != 0`
+afterimage suppression) followed by one 15-word (60-byte) SM09 visual
+descriptor per active creature in entity-row order:
+
+| Words | Meaning |
+| --- | --- |
+| 0 | Bitmask: bit 0 haste (`+0x778`), bit 1 flag8c (`+0x8c`), bit 2 targeted (read-only mirror of `0x0051e260`/`0x004fd29f`, never mutating `+0x6e4`), bit 3 allied, bit 4 valid vertical bar (`+0x6b4`), bit 5 valid secondary attachment & corners |
+| 1 | Signed task icon index (`+0x8e9`, `-1` when absent) |
+| 2–3 | Signed raw secondary attachment pair (`display + 0x24`, `display + 0x28`, matching `0x005072c0`) |
+| 4–11 | Four signed corner `(x, y)` pairs from `0x006a5f80 + type * 0x5c9` selected by `(view, facing)` (`0x00505aa0`/`0x005e4dec`) |
+| 12–14 | Vertical health bar `(width, height, fill)` from `actor + 0x6b4` (`2..64`, `fill <= height - 2`) |
+
+`SceneSession::compose` maintains a session-owned 3-entry per-`(slot, generation)`
+visual history ring (without double-rotating on same-tick recompositions) and
+renders afterimages (`kind` 5/4/3, or 3 for type 13/`flag8c`), target corner
+markers (frames 4–7 from `owner-markers` at `wrap + 5000`), selection corners
+and task icons (base `0`/`8`/`12`/`34` + optional `task + 16`), and post-queue
+clipped RGB565 vertical health bars via `mnm_vertical_bar_pixel` (`0x0058f890`).
+
+### Multi-view (`0..3`) and realm-independent live presentation
+
+Both PE32 publication (`live_scene_inputs` / `live_scene_publish`) and host
+decoding/planning (`LiveSceneWorldSource`, `SceneSession`,
+`planCreatureCellDraws`, `planParticleCellDraws`, `prepareTerrain`) accept
+all four isometric camera views (`0..3`) using the recovered 4-view
+projection, wrap-priority, route, combat-depth (`0x004eadf0`), width-2,
+type-8, and type-17 formulas. `ResidentLiveScene` lifts the
+`"Realms/Celtic/Forest"` and fixed `800×600` presentation locks, admitting
+any non-empty realm path (normalizing Windows backslashes for `Terrain.spr`
+and `Terrain.ttd`) and valid surface up to `2048×2048` under the existing
+same-World pixel-for-pixel composition gate. Versions through 23 retain
+their previous wire layouts and profile fallbacks.

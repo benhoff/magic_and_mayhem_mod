@@ -52,7 +52,8 @@ private:
 
 void header(const assets::Bytes& bytes,std::uint64_t session,std::uint64_t world) {
     const auto* p=bytes.data();
-    require(bytes.size()>=MNM_LSW_HEADER && bytes.size()<=MNM_LSW_SHADOW_CLIP_WITNESS_BYTES &&
+    require(bytes.size()>=MNM_LSW_HEADER &&
+        bytes.size()<=std::max<std::size_t>(MNM_LSW_SHADOW_CLIP_WITNESS_BYTES,MNM_LSW_EXTENSIBLE_BYTES) &&
         !std::memcmp(p,MNM_LSW_MAGIC,8) &&
         (word(p+8)==MNM_LSW_VERSION || word(p+8)==MNM_LSW_TERRAIN_VERSION ||
          word(p+8)==MNM_LSW_CREATURE_VERSION || word(p+8)==MNM_LSW_TERRAIN_DELTA_VERSION ||
@@ -66,7 +67,7 @@ void header(const assets::Bytes& bytes,std::uint64_t session,std::uint64_t world
          word(p+8)==MNM_LSW_PARTICLE_RASTER_VERSION || word(p+8)==MNM_LSW_CREATURE_PALETTE_VERSION ||
          word(p+8)==MNM_LSW_PARTICLE_BLEND_VERSION || word(p+8)==MNM_LSW_CREATURE_HIT_VERSION ||
          word(p+8)==MNM_LSW_ARTIFACT_VERSION || word(p+8)==MNM_LSW_CREATURE_WAVE_VERSION ||
-         word(p+8)==MNM_LSW_TERRAIN_TINT_VERSION) &&
+         word(p+8)==MNM_LSW_TERRAIN_TINT_VERSION || word(p+8)==MNM_LSW_EXTENSIBLE_VERSION) &&
         !word(p+MNM_LSW_STATUS) && word(p+MNM_LSW_BYTES_AT)==bytes.size() && word(p+MNM_LSW_BUILD_AT)==MNM_LSW_BUILD &&
         session && wide(p+MNM_LSW_SESSION)==session && world && wide(p+MNM_LSW_WORLD)==world,
         "Live scene header/World identity");
@@ -79,7 +80,8 @@ LiveSceneWorldInput decodeLiveSceneWorld(const assets::Bytes& bytes,std::uint64_
     const auto* p=bytes.data();
     const auto entities=word(p+MNM_LSW_ENTITIES), edits=word(p+MNM_LSW_EDITS);
     const auto version=word(p+8);
-    const bool tint=version==MNM_LSW_TERRAIN_TINT_VERSION;
+    const bool extensible=version==MNM_LSW_EXTENSIBLE_VERSION;
+    const bool tint=extensible || version==MNM_LSW_TERRAIN_TINT_VERSION;
     const bool waves=tint || version==MNM_LSW_CREATURE_WAVE_VERSION;
     const bool artifacts=waves || version==MNM_LSW_ARTIFACT_VERSION;
     const bool creatureHit=artifacts || version==MNM_LSW_CREATURE_HIT_VERSION;
@@ -129,10 +131,14 @@ LiveSceneWorldInput decodeLiveSceneWorld(const assets::Bytes& bytes,std::uint64_
         snapshotBytes+=MNM_LSW_PT_HEADER_BYTES+MNM_LSW_PT_RNG_BYTES+particleCount*particleBytes;
     }
     const auto orderAt=snapshotBytes;
+    Word effectCount=0;
     if (mixed) {
         require(bytes.size()>=baseBytes,"Live scene source extent");
         for (Word i=0;i<entities;++i)
-            if (word(p+MNM_LSW_HEADER+i*rowBytes+MNM_LSW_ENTITY_FAMILY)==1) snapshotBytes+=4;
+            if (word(p+MNM_LSW_HEADER+i*rowBytes+MNM_LSW_ENTITY_FAMILY)==1) {
+                snapshotBytes+=4;
+                ++effectCount;
+            }
     }
     const auto shadowClipAt=snapshotBytes;
     if (shadowClip) snapshotBytes+=4;
@@ -144,8 +150,43 @@ LiveSceneWorldInput decodeLiveSceneWorld(const assets::Bytes& bytes,std::uint64_
         require(bytes.size()>=artifactsAt+MNM_LSW_ARTIFACT_HEADER,"Live scene artifact header extent");
         artifactCount=word(p+artifactsAt);
         require(artifactCount<=MNM_LSW_ARTIFACTS,"Live scene artifact count");
-        snapshotBytes+=MNM_LSW_ARTIFACT_HEADER+artifactCount*MNM_LSW_ARTIFACT_ROW+4;
+        snapshotBytes+=MNM_LSW_ARTIFACT_HEADER+artifactCount*MNM_LSW_ARTIFACT_ROW;
     }
+    std::optional<std::pair<std::size_t,Word>> effectDrawSection;
+    std::optional<std::pair<std::size_t,Word>> creatureVisualSection;
+    if (extensible) {
+        const auto extStart=snapshotBytes;
+        require(bytes.size()>=extStart+MNM_LSW_EXT_COUNT_BYTES,"Live scene extension count extent");
+        const auto sectionCount=word(p+extStart);
+        require(sectionCount<=MNM_LSW_EXT_MAX_SECTIONS,"Live scene extension section count");
+        snapshotBytes+=MNM_LSW_EXT_COUNT_BYTES;
+        std::set<Word> seenTags;
+        for (Word s=0;s<sectionCount;++s) {
+            require(bytes.size()>=snapshotBytes+MNM_LSW_EXT_HEADER_BYTES,"Live scene extension header extent");
+            const auto tag=word(p+snapshotBytes+4*MNM_LSW_EXT_TAG);
+            const auto payloadBytes=word(p+snapshotBytes+4*MNM_LSW_EXT_SIZE);
+            const auto flags=word(p+snapshotBytes+4*MNM_LSW_EXT_FLAGS);
+            require(tag && seenTags.insert(tag).second && !(flags&~MNM_LSW_EXT_ALL_FLAGS),
+                    "Live scene extension header tag or flags");
+            snapshotBytes+=MNM_LSW_EXT_HEADER_BYTES;
+            require(payloadBytes<=bytes.size()-snapshotBytes &&
+                    snapshotBytes-extStart+payloadBytes<=MNM_LSW_EXT_COUNT_BYTES+MNM_LSW_EXT_MAX_BYTES,
+                    "Live scene extension payload extent");
+            if (tag==MNM_LSW_EXT_EFFECT_DRAW) {
+                require(payloadBytes==MNM_LSW_EFFECT_DRAW_HEADER+effectCount*MNM_LSW_EFFECT_DRAW_ROW,
+                        "Live scene effect draw extension size");
+                effectDrawSection={snapshotBytes,payloadBytes};
+            } else if (tag==MNM_LSW_EXT_CREATURE_VISUAL) {
+                require(payloadBytes==MNM_LSW_CREATURE_VISUAL_HEADER+actorCount*MNM_LSW_CREATURE_VISUAL_ROW,
+                        "Live scene creature visual extension size");
+                creatureVisualSection={snapshotBytes,payloadBytes};
+            } else {
+                require(!(flags&MNM_LSW_EXT_REQUIRED),"Unsupported required live scene extension");
+            }
+            snapshotBytes+=payloadBytes;
+        }
+    }
+    if (artifacts) snapshotBytes+=4;
     const auto hitAt=snapshotBytes;
     if (creatureHit) snapshotBytes+=4;
     require(shadow?bytes.size()>=snapshotBytes+MNM_LSW_SHADOW_HEADER:bytes.size()==snapshotBytes,
@@ -253,7 +294,8 @@ LiveSceneWorldInput decodeLiveSceneWorld(const assets::Bytes& bytes,std::uint64_
     camera.f4d=signedWord(c+52);camera.f51=signedWord(c+56);camera.f55=signedWord(c+60);
     camera.specialLayer=word(c+64);camera.wrapColumnPriority=map.width*32;camera.wrapRowPriority=map.height*32;
     const auto* lighting=p+MNM_LSW_LIGHTING;
-    require(camera.view==0 && input.player<=3 && word(lighting+8)<=1 && signedWord(lighting+4)>0,
+    const bool validView=(creatures || deltas)?camera.view==0:camera.view<=3;
+    require(validView && input.player<=3 && word(lighting+8)<=1 && signedWord(lighting+4)>0,
         "Live scene camera/light controls");
     input.light={std::move(light),signedWord(lighting),signedWord(lighting+4),word(lighting+8)!=0};
 
@@ -348,6 +390,27 @@ LiveSceneWorldInput decodeLiveSceneWorld(const assets::Bytes& bytes,std::uint64_
                     unsigned(c.y)<map.height && unsigned(c.z)<map.layers &&
                     ranks[{c.x,c.y,c.z}].insert(rank).second,"Live scene effect cell links");
             entity.effectCellOrder=rank;
+        }
+    }
+    if (effectDrawSection) {
+        const auto* ed=p+effectDrawSection->first;
+        const auto globalFlags=word(ed);
+        require(!(globalFlags&~MNM_LSW_EFFECT_BLEND_ENABLED),"Live scene effect draw global flags");
+        input.effectBlendEnabled=(globalFlags&MNM_LSW_EFFECT_BLEND_ENABLED)!=0;
+        ed+=MNM_LSW_EFFECT_DRAW_HEADER;
+        for (auto& entity:input.entities) {
+            if (entity.identity.family!=game::Family::missileEffect) continue;
+            const auto kind=word(ed+4*MNM_LSW_EF_KIND);
+            const auto flags=word(ed+4*MNM_LSW_EF_FLAGS);
+            require(!(flags&~MNM_LSW_EF_ALL_FLAGS),"Live scene effect draw flags");
+            entity.effectDraw=SceneEffectDrawState{
+                kind,
+                (flags&MNM_LSW_EF_LIT)!=0,
+                (flags&MNM_LSW_EF_VISIBLE)!=0,
+                (flags&MNM_LSW_EF_ALWAYS_VISIBLE)!=0,
+                (flags&MNM_LSW_EF_HEIGHT_CLIPPED)!=0
+            };
+            ed+=MNM_LSW_EFFECT_DRAW_ROW;
         }
     }
     if (cellCreatures) {
@@ -447,6 +510,43 @@ LiveSceneWorldInput decodeLiveSceneWorld(const assets::Bytes& bytes,std::uint64_
                     "Live scene secondary creature slot");
             input.creatureCells->secondary.push_back(slot);
         }
+        if (creatureVisualSection) {
+            const auto* cv=p+creatureVisualSection->first;
+            const auto globalFlags=word(cv);
+            require(!(globalFlags&~MNM_LSW_CV_SUPPRESS_AFTERIMAGES),"Live scene creature visual global flags");
+            input.creatureCells->suppressAfterimages=(globalFlags&MNM_LSW_CV_SUPPRESS_AFTERIMAGES)!=0;
+            cv+=MNM_LSW_CREATURE_VISUAL_HEADER;
+            for (auto& entity:input.entities) {
+                if (entity.identity.family!=game::Family::creature) continue;
+                const auto flags=word(cv+4*MNM_LSW_CV_FLAGS);
+                require(!(flags&~MNM_LSW_CV_ALL_FLAGS),"Live scene creature visual flags");
+                SceneCreatureVisualState visual{};
+                visual.haste=(flags&MNM_LSW_CV_HASTE)!=0;
+                visual.flag8c=(flags&MNM_LSW_CV_FLAG8C)!=0;
+                visual.targeted=(flags&MNM_LSW_CV_TARGETED)!=0;
+                visual.allied=(flags&MNM_LSW_CV_ALLIED)!=0;
+                visual.selected=entity.creatureDraw && entity.creatureDraw->ownerIcon &&
+                                entity.creatureDraw->ownerIcon->selected;
+                visual.task=signedWord(cv+4*MNM_LSW_CV_TASK);
+                if (flags&MNM_LSW_CV_HAS_ATTACH2) {
+                    visual.secondaryAttachment=reconstruction::AnimationOffset{
+                        signedWord(cv+4*MNM_LSW_CV_ATTACH2_X),signedWord(cv+4*MNM_LSW_CV_ATTACH2_Y)};
+                    for (unsigned k=0;k<4;++k)
+                        visual.corners[k]={signedWord(cv+4*(MNM_LSW_CV_C0_X+2*k)),
+                                           signedWord(cv+4*(MNM_LSW_CV_C0_Y+2*k))};
+                }
+                if (flags&MNM_LSW_CV_HAS_BAR) {
+                    const auto bw=word(cv+4*MNM_LSW_CV_BAR_W);
+                    const auto bh=word(cv+4*MNM_LSW_CV_BAR_H);
+                    const auto bfill=word(cv+4*MNM_LSW_CV_BAR_FILL);
+                    require(bw>=2 && bw<=64 && bh>=2 && bh<=64 && bfill<=bh-2,
+                            "Live scene creature vertical bar geometry");
+                    visual.healthBar=SceneVerticalBar{bw,bh,bfill};
+                }
+                entity.creatureDraw->visual=visual;
+                cv+=MNM_LSW_CREATURE_VISUAL_ROW;
+            }
+        }
     }
     if (particles) {
         const auto* data=p+particlesAt;
@@ -512,10 +612,10 @@ class LiveSceneWorldSource::Impl {
 public:
     Impl(const std::string& path,std::uint64_t session,bool shadow,bool cellCreatures,bool ownerIcons,
          bool particles,bool mixed,bool shadowClip,bool forestPresent)
-        :session(session), requiredVersion(forestPresent?MNM_LSW_TERRAIN_TINT_VERSION:
+        :session(session), requiredVersion(forestPresent?MNM_LSW_EXTENSIBLE_VERSION:
             shadowClip?(shadow?MNM_LSW_SHADOW_CLIP_WITNESS_VERSION:MNM_LSW_SHADOW_CLIP_VERSION):
             mixed?(shadow?MNM_LSW_MIXED_SHADOW_VERSION:MNM_LSW_MIXED_VERSION):0),
-        extent(forestPresent?MNM_LSW_TERRAIN_TINT_BYTES:
+        extent(forestPresent?MNM_LSW_EXTENSIBLE_BYTES:
             shadowClip?(shadow?MNM_LSW_SHADOW_CLIP_WITNESS_BYTES:MNM_LSW_SHADOW_CLIP_BYTES):
             mixed?(shadow?MNM_LSW_MIXED_SHADOW_BYTES:MNM_LSW_MIXED_BYTES):
             particles?(shadow?MNM_LSW_PARTICLE_SHADOW_BYTES:MNM_LSW_PARTICLE_BYTES):

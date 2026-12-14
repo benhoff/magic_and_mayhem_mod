@@ -36,6 +36,20 @@ struct SceneOwnerIconRules {
   bool force;
   std::optional<assets::ResourceId> resource{};
 };
+struct SceneVerticalBar {
+  std::uint32_t width = 0, height = 0, fill = 0;
+};
+struct SceneCreatureVisualState {
+  bool haste = false;
+  bool flag8c = false;
+  bool targeted = false;
+  bool allied = false;
+  bool selected = false;
+  int task = -1;
+  std::optional<reconstruction::AnimationOffset> secondaryAttachment;
+  std::array<reconstruction::AnimationOffset, 4> corners{};
+  std::optional<SceneVerticalBar> healthBar;
+};
 struct SceneCreatureDrawState {
   reconstruction::AnimationOffset residual;
   std::optional<game::Point> route;
@@ -48,6 +62,7 @@ struct SceneCreatureDrawState {
   std::optional<SceneOwnerIconState> ownerIcon;
   bool pointerHit = false;
   std::array<int,2> secondaryKinds{{-1,-1}};
+  std::optional<SceneCreatureVisualState> visual;
 };
 struct SceneCreatureCells {
   int player = -1;
@@ -56,6 +71,7 @@ struct SceneCreatureCells {
   bool fog = false;
   std::vector<std::uint32_t> secondary;
   std::optional<SceneOwnerIconRules> ownerIcons{};
+  bool suppressAfterimages = false;
 };
 struct SceneAnimationSource {
   assets::ResourceId resource;
@@ -80,6 +96,13 @@ struct SceneViewZeroBody {
   reconstruction::AnimationOffset fromCell;
   game::Point depthFine;
 };
+struct SceneEffectDrawState {
+  std::uint32_t kind = 0;
+  bool lit = true;
+  bool visible = true;
+  bool alwaysVisible = false;
+  bool heightClipped = false;
+};
 struct SceneEntitySource {
   SceneIdentity identity;
   std::uint32_t type = 0;
@@ -95,6 +118,7 @@ struct SceneEntitySource {
   std::array<std::uint32_t, 8> visible{{1, 1, 1, 1, 1, 1, 1, 1}};
   bool projectEffectFromCell = false;
   std::optional<std::uint32_t> effectCellOrder{};
+  std::optional<SceneEffectDrawState> effectDraw;
   std::optional<SceneViewZeroBody> viewZeroBody;
   std::optional<SceneCreatureDrawState> creatureDraw;
 };
@@ -153,6 +177,7 @@ struct SceneSourceSnapshot {
   bool mixedCellOrder = false;
   std::optional<unsigned> shadowClipLayer;
   std::optional<std::array<double,3>> terrainTint;
+  bool effectBlendEnabled = true;
 };
 struct SceneTypeProfile {
   game::Family family = game::Family::creature;

@@ -1,6 +1,7 @@
 #include "session.hpp"
 #include "creature_cell_draw.hpp"
 #include "../../reconstruction/rendering/startup_canvas.hpp"
+#include "../../reconstruction/rendering/vertical_bar.h"
 #include "particle_cell_draw.hpp"
 #include "../../reconstruction/rendering/kind8_random.hpp"
 #include "../../reconstruction/animation/attachment.hpp"
@@ -60,6 +61,7 @@ bool usesBlueTerrainPalette(const SceneManifest &manifest) {
 SceneSession::State::State(const State &other)
     : lights(other.lights), lightSlots(other.lightSlots),
       receivers(other.receivers), visualTicks(other.visualTicks),
+      visualHistory(other.visualHistory),
       lighting(other.lighting
                    ? std::make_unique<EntityLighting>(*other.lighting)
                    : nullptr),
@@ -290,7 +292,7 @@ SceneFramePlan SceneSession::prepare(SceneSourceSnapshot source,
         entity.cell.z < 0 || unsigned(entity.cell.x) >= base.width ||
         unsigned(entity.cell.y) >= base.height ||
         unsigned(entity.cell.z) >= base.layers ||
-        (entity.layers.empty() && !entity.creatureDraw) ||
+        (entity.layers.empty() && !entity.creatureDraw && !entity.effectDraw) ||
         entity.layers.size() > 16)
       throw std::invalid_argument("Scene entity identity/cell/layer bounds");
     std::set<unsigned> channels;
@@ -647,8 +649,8 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
   enum CellPhase { terrainPhase, effectPhase, artifactPhase, creaturePhase, phaseCount };
   std::map<std::uint32_t, std::vector<const SceneArtifact*>> artifactsByCell;
   if (!source.artifacts.empty()) {
-    if (!source.mixedCellOrder || !published || camera.view!=0)
-      throw std::invalid_argument("Artifacts require a mixed view-zero World with published light");
+    if (!source.mixedCellOrder || !published || camera.view>3)
+      throw std::invalid_argument("Artifacts require a mixed World with published light");
     for (const auto& item : source.artifacts) {
       if (item.cell>=map.cells.size() || item.lift>=16)
         throw std::invalid_argument("Artifact cell or fine height");
@@ -769,13 +771,17 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
     plan.owners[index].flags8 = tile.flags8;
     plan.owners[index].flags10 = tile.flags10;
   }
-  for (const auto& row:planCreatureCellDraws(source,map,catalog,visits,camera)) {
+  std::vector<SceneVerticalBarDraw> verticalBars;
+  for (const auto& row:planCreatureCellDraws(source,map,catalog,visits,camera,&state.visualHistory,&verticalBars)) {
     if (source.mixedCellOrder) lane = &cells[row.visit][creaturePhase];
     const auto& entity=source.entities[row.entity];
     const auto& layer=entity.layers.front();
     const auto& resourceId=row.ownerIconFrame?source.creatureCells->ownerIcons->resource.value()
         :layer.animation.resource;
-    const auto frame=row.ownerIconFrame.value_or(*layer.animation.fixedFrame);
+    const auto frame=row.ownerIconFrame.value_or(row.bodyFrameOverride.value_or(*layer.animation.fixedFrame));
+    const auto& resource=resources_.resident(resourceId);
+    if (frame>=resource.frameCount())
+      throw std::out_of_range("Scene creature cell draw frame");
     render::SceneDraw draw{resourceId,frame,row.x,row.y};
     draw.viewport=viewport;
     switch (row.kind) {
@@ -785,7 +791,6 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
       case 5: draw.composite.mode=render::CompositeMode::quarterDestination; break;
       default: break;
     }
-    const auto& resource=resources_.resident(draw.resource);
     if (row.rasterClipOffset) {
       const auto& art = std::get<assets::Sprite>(resource.image).frames.at(frame);
       const auto bottom = std::int64_t(row.y) + art.height - art.originY + *row.rasterClipOffset;
@@ -817,7 +822,7 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
       if (const auto* sprite=std::get_if<assets::Sprite>(&resource.image);
           sprite && sprite->storage==assets::SpriteStorage::indexed8 &&
           !sprite->frames.at(draw.frame).empty()) {
-        const bool red=!row.ownerIconFrame && entity.creatureDraw->pointerHit &&
+        const bool red=!row.ownerIconFrame && !row.isAfterimage && entity.creatureDraw->pointerHit &&
                        entity.owner!=source.creatureCells->player;
         const bool blue=!red && !row.ownerIconFrame && entity.creatureDraw->bluePalette && row.shade!=-127;
         if (red && !manifest_.creatureRedBoost)
@@ -858,23 +863,30 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
     auto depth = bodyPlacement ? bodyPlacement->depthFine : game::Point{x, y, entity.fine.z};
     int visitPriority = 0;
     if (entity.projectEffectFromCell) {
-      if (camera.view != 0 || entity.identity.family != game::Family::missileEffect)
-        throw std::invalid_argument("Cell-projected effect requires view zero");
+      if (camera.view > 3 || entity.identity.family != game::Family::missileEffect)
+        throw std::invalid_argument("Cell-projected effect requires a valid camera view");
       if (!visit)
         return;
       const auto dx = std::int64_t(entity.fine.x) - 32 * entity.cell.x - 16;
       const auto dy = std::int64_t(entity.fine.y) - 32 * entity.cell.y - 16;
+      std::int64_t sx = 0, sy = 0;
+      switch (camera.view) {
+        case 0: sx = dx - dy; sy = (dx + dy) / 2; break;
+        case 1: sx = dx + dy; sy = (dy - dx) / 2; break;
+        case 2: sx = dy - dx; sy = -((dx + dy) / 2); break;
+        default: sx = -(dx + dy); sy = (dx - dy) / 2; break;
+      }
       // The cell traversal has already accounted for the current layer.
-      anchorX = narrow(visit->anchorX + dx - dy);
-      anchorY = narrow(visit->anchorY + (dx + dy) / 2 - (entity.fine.z & 15));
+      anchorX = narrow(visit->anchorX + sx);
+      anchorY = narrow(visit->anchorY + sy - (entity.fine.z & 15));
       visitPriority = visit->priority;
       if (entity.type == 8) {
-        // View zero sorts type 8 at the cell centre. An exact grid boundary
-        // advances that depth coordinate only. The raster keeps the fine pose.
-        const auto centreAt = [](int cell, int fine) {
-          return narrow(std::int64_t(cell) * 32 + 16 + ((fine & 31) ? 0 : 32));
-        };
-        depth = {centreAt(entity.cell.x, x), centreAt(entity.cell.y, y),
+        // Type 8 sorts at the cell centre; an exact grid boundary advances the
+        // camera-facing depth coordinate only while the raster keeps fine pose.
+        std::int64_t ex = entity.cell.x, ey = entity.cell.y;
+        if (!(entity.fine.x & 31) && (camera.view == 0 || camera.view == 3)) ++ex;
+        if (!(entity.fine.y & 31) && camera.view < 2) ++ey;
+        depth = {narrow(ex * 32 + 16), narrow(ey * 32 + 16),
                  narrow(std::int64_t(entity.cell.z) * 16)};
       }
     }
@@ -929,21 +941,27 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
            narrow(std::int64_t(layer.priority) + visitPriority)}, camera.view);
       SceneFrameEntry entry{draw, key, layer.kind, shade, entity.identity, {}};
       if (entity.projectEffectFromCell && layer.kind == 2) {
-        // The Forest profile selects the four-frame branch of 0x57e8e0.
-        // It walks by encoded size, with a separate origin for each pass.
+        // 0x57e8e0 uses four blended passes when 0x6de6e1 != 0, or two opaque
+        // copy passes when 0x6de6e1 == 0. It walks by encoded size with separate origins.
         const auto &sprite = std::get<assets::Sprite>(resource.image);
-        if (sprite.storage != assets::SpriteStorage::indexed8 || sprite.frames.size() - frame < 4)
+        const std::size_t passes = source.effectBlendEnabled ? 4u : 2u;
+        if (sprite.storage != assets::SpriteStorage::indexed8 || sprite.frames.size() - frame < passes)
           throw std::invalid_argument("Incomplete indexed Forest effect group");
-        entry.continuations.reserve(3);
-        for (auto mode : {render::CompositeMode::quarterDestination,
-                          render::CompositeMode::half, render::CompositeMode::quarterSource}) {
+        entry.continuations.reserve(passes - 1);
+        static constexpr std::array<render::CompositeMode, 3> blended{
+            render::CompositeMode::quarterDestination,
+            render::CompositeMode::half, render::CompositeMode::quarterSource};
+        static constexpr std::array<render::CompositeMode, 1> unblended{
+            render::CompositeMode::copy};
+        const auto *modes = source.effectBlendEnabled ? blended.data() : unblended.data();
+        for (std::size_t pass = 0; pass + 1 < passes; ++pass) {
           const auto &prior = sprite.frames[frame];
           const auto &part = sprite.frames[++frame];
           if (std::uint64_t(prior.sourceOffset) + prior.encodedSize != part.sourceOffset)
             throw std::invalid_argument("Noncontiguous Forest effect group");
           auto next = draw;
           next.frame = frame;
-          next.composite.mode = mode;
+          next.composite.mode = modes[pass];
           next.colours.reset();
           if (!part.empty() && !manifest_.paletteModes.empty())
             palettes_.apply(next, manifest_.paletteOrdinal.value_or(manifest_.paletteModes.size() - 1), shade);
@@ -985,7 +1003,25 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
       const auto found = effectsByCell.find(visits[i].cell);
       if (found == effectsByCell.end()) continue;
       lane = &cells[i][effectPhase];
-      for (const auto* entity : found->second) drawEntity(*entity, &visits[i]);
+      const int cellLight = lightAt(visits[i].column % map.width,
+                                    visits[i].row % map.height,
+                                    visits[i].layer);
+      const int shadeFloor = source.creatureCells ? source.creatureCells->ownShadeFloor : -127;
+      const bool spectator = source.creatureCells && source.creatureCells->player < 0;
+      bool first = true;
+      for (const auto* entity : found->second) {
+        if (entity->effectDraw) {
+          const auto& ed = *entity->effectDraw;
+          if (ed.heightClipped) break;
+          const bool visible = ed.visible && (shadeFloor < cellLight + 15 || ed.alwaysVisible);
+          const bool admitted = visible || (first && spectator);
+          first = false;
+          if (!admitted) continue;
+        } else {
+          first = false;
+        }
+        drawEntity(*entity, &visits[i]);
+      }
     }
     QueueEntries mixed;
     mixed.reserve(plan.queue.size());
@@ -1098,6 +1134,26 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
     ordered[i].draw.visible = visibility[i].kind != -2;
   }
   plan.queue = std::move(ordered);
+  // SM09 post-queue vertical health bars (No-CD 0x4fd570..0x4fd59c + 0x58f890).
+  for (const auto& entry : verticalBars) {
+    if (plan.queue.size() >= limits_.draws)
+      throw std::length_error("Scene draw budget");
+    render::Image barImg{int(entry.bar.width), int(entry.bar.height),
+                         std::vector<std::uint32_t>(std::size_t(entry.bar.width) * entry.bar.height)};
+    for (unsigned by = 0; by < entry.bar.height; ++by)
+      for (unsigned bx = 0; bx < entry.bar.width; ++bx)
+        barImg.pixels[std::size_t(by) * entry.bar.width + bx] =
+            mnm_vertical_bar_pixel(entry.bar.width, entry.bar.height, entry.bar.fill, 0, bx, by);
+    render::SceneDraw draw{};
+    draw.anchorX = entry.x;
+    draw.anchorY = entry.y;
+    draw.viewport = viewport;
+    draw.colourRectangle = render::ColourRectangle{std::move(barImg)};
+    draw.composite.mode = render::CompositeMode::copy;
+    draw.visible = true;
+    draw.clip = true;
+    plan.queue.push_back({std::move(draw), 0, 31, 0, source.entities[entry.entity].identity, {}, false, true});
+  }
   return plan;
 }
 SceneFramePlan SceneSession::recompose() {

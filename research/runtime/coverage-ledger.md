@@ -43178,3 +43178,68 @@ corrupted-trace rejections. Native ASan/UBSan controls (`clang++` and `g++`) and
 SM03–SM11 replays passed. Integrated advancing gameplay comparison (SM13) and
 live drawing bypass (SM14) remain open. No historical or replacement status is
 promoted.
+
+## Extensible v24 TLV scene snapshots, tableless descriptors, 4-view/realm unlock, and SM09 SceneSession overlays — 2026-12-13
+
+[Live and unit verification](forest-extensible-v24-sm09-20261213.json) ·
+[Logs, reports and scripts](forest-extensible-v24-sm09-20261213-inputs.bin)
+
+Replaced one-off live scene wire version bumps (`v24`, `v25`, …) with an
+extensible tagged-section TLV envelope (`MNM_LSW_EXTENSIBLE_VERSION = 24u`,
+`MNM_LSW_EXTENSIBLE_BYTES = 706840`) in `protocols/include/mnm/live_scene_world_v1.h`,
+`runtime/scene/live_scene_world.h`, `runtime/terrain-handoff/live_scene_world.h`,
+and `apps/scene-session/live_world_source.cpp`, while preserving full decode
+compatibility for v1–v23 captures:
+
+- **Tag 1 (`MNM_LSW_EXT_EFFECT_DRAW`):** publishes the global effect-blend flag
+  (`0x6de6e1 != 0`) and per-effect runtime draw descriptors (`SpritePrinter`
+  kind, `LightSourceAffected`, visible, always-visible via `0x49aa30`/`0x506220`,
+  and read-only height-clip via `0x49a600`), eliminating all 139 hardcoded Forest
+  `"types"` entries from `apps/scene-session/profiles/forest-quick-battle.json`
+  (`"types": []`) in favor of descriptor-driven sprite catalog hash binding in
+  `apps/scene-session/live_world_player.cpp`. `SceneSession::compose` handles
+  printers `0`/`31`, `2`, `3`, `4`, `5`, unblended 2-pass `0x57e8e0`, and
+  `0x4f8960` cell-chain visibility/height-clip breaks (explicitly refusing
+  unsupported printer kinds).
+- **4-view & realm unlock:** lifted `camera.view == 0` to all four isometric
+  views (`0..3`) across the PE32 publisher, wire decoder, `LiveSceneWorldPlayer`,
+  `creature_cell_draw.cpp` (including 4-view `0x4eadf0` combat depth and
+  Crocodile depth), `particle_cell_draw.cpp`, and `SceneSession::compose`, and
+  lifted the `"Realms/Celtic/Forest"` and fixed `800×600` locks in
+  `apps/qt-shell/resident_live_scene.cpp` with Windows `\`-to-`/` realm path
+  normalization.
+- **Tag 2 (`MNM_LSW_EXT_CREATURE_VISUAL`) & SM09 in `SceneSession::compose`:**
+  publishes read-only SM09 creature visual descriptors (`0x6899c9` suppression,
+  haste/`flag8c`/targeted/allied flags, `0x505aa0`/`0x5e4dec` selection corners,
+  `0x5072c0` attach2, `+0x8e9` task icon, `+0x6b4` vertical health bar geometry)
+  and wires session-owned 3-entry per-`(slot, generation)` visual history rings
+  for afterimages, target corner markers (`4..7`), selection corners + task
+  icons, and post-queue clipped RGB565 vertical health bars rendered via
+  `mnm_vertical_bar_pixel` (`reconstruction/rendering/vertical_bar.h`) directly
+  into `SceneSession::compose`.
+
+All four Apple M1 unit tests (`menu-storage-bridge-test`,
+`menu-resident-quit-test`, `live-scene-world-test`, and
+`native-render-worker-test`) passed on `Apple M1 (G13G B1)`, including synthetic
+OpenGL checks for v24 TLV parsing/rejection, tableless binding, all five effect
+printers, unblended 2-pass fallback, height-clip chain breaks, all four views
+(`0..3`), non-Forest backslash realm paths, and SM09 selection/task/target/bar/
+afterimage rendering. A fresh live Forest Save, Load, resumed play and normal
+Quit roundtrip on `Apple M1 (G13G B1)` matched all **45 of 45** imported Worlds
+pixel-for-pixel (`21,600,000 / 21,600,000` pixels, `different_pixels=0`,
+`compatibility_imports=0`, `fallbacks=0`, 21 pre-load ticks 1–21 and 24
+post-load ticks 8–31 including Fireball combat effects), with normal Quit
+retirement, zero session crashes, and all 2,927 immutable originals verified
+before and after.
+
+This adds `NR.scene-extensible-v24-sm09`, updates `NR.forest-packed-effect`, and
+supplies current-source live observation evidence (`LSW.forest-extensible-v24-sm09-20261213`)
+for `NR.scene-extensible-v24-sm09`, `NR.forest-packed-effect`,
+`NR.forest-creature-distortion`, `NR.forest-terrain-tint`, `NR.forest-artifacts`,
+`NR.forest-creature-highlight`, `NR.forest-particle-blends`, and
+`HOST.forest-storage-world-import`. Remaining limits: live roundtrip observation
+covers Forest view 0 with active pixel comparison and compatibility fallback;
+views 1–3, non-Forest realms, and SM09 GPU overlays are verified in Apple M1
+unit tests; unsupported effect printers and unknown required TLV sections remain
+explicit refusals; cross-session visual history persistence and full renderer
+replacement remain open.

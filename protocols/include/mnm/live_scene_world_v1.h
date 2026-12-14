@@ -30,6 +30,7 @@
 #define MNM_LSW_ARTIFACT_VERSION 21u
 #define MNM_LSW_CREATURE_WAVE_VERSION 22u
 #define MNM_LSW_TERRAIN_TINT_VERSION 23u
+#define MNM_LSW_EXTENSIBLE_VERSION 24u
 #define MNM_LSW_CELL_CREATURES "MNM_LIVE_SCENE_CELL_CREATURES"
 #define MNM_LSW_SHADOW "MNM_LIVE_SCENE_SHADOW"
 #define MNM_LSW_FOREST_PRESENT "MNM_LIVE_SCENE_FOREST_PRESENT"
@@ -248,6 +249,61 @@ enum { MNM_LSW_AF_SLOT, MNM_LSW_AF_CELL, MNM_LSW_AF_KIND, MNM_LSW_AF_LIFT,
  * clip layer, before the artifact header. Both pointer hits remain last. */
 #define MNM_LSW_TINT_BYTES 24u
 #define MNM_LSW_TERRAIN_TINT_BYTES (MNM_LSW_CREATURE_WAVE_BYTES + MNM_LSW_TINT_BYTES)
+
+/* V24 is the extensible tagged-section envelope: after the V23 tint block and
+ * artifact rows, and immediately before the final two pointer-hit words, write
+ * a u32 section count followed by TLV sections:
+ *   [u32 tag][u32 payloadBytes][u32 flags][u8 payload[payloadBytes]]
+ * Bit 0 of flags marks a required section; decoders refuse unknown required
+ * tags and skip unknown optional tags. Future features add new tags without
+ * bumping the packet version. */
+#define MNM_LSW_EXT_COUNT_BYTES 4u
+#define MNM_LSW_EXT_HEADER_BYTES 12u
+enum { MNM_LSW_EXT_TAG, MNM_LSW_EXT_SIZE, MNM_LSW_EXT_FLAGS, MNM_LSW_EXT_HEADER_WORDS };
+#define MNM_LSW_EXT_REQUIRED 1u
+#define MNM_LSW_EXT_ALL_FLAGS 1u
+#define MNM_LSW_EXT_MAX_SECTIONS 64u
+#define MNM_LSW_EXT_MAX_BYTES 65536u
+
+/* Tag 1 (required): global effect-blend toggle (0x6de6e1 != 0) plus per-effect
+ * pre-traversal draw state in active-effect entity order. */
+#define MNM_LSW_EXT_EFFECT_DRAW 1u
+#define MNM_LSW_EFFECT_DRAW_HEADER 4u
+#define MNM_LSW_EFFECT_BLEND_ENABLED 1u
+enum { MNM_LSW_EF_KIND, MNM_LSW_EF_FLAGS, MNM_LSW_EF_WORDS };
+#define MNM_LSW_EFFECT_DRAW_ROW (4u*MNM_LSW_EF_WORDS)
+#define MNM_LSW_EF_LIT 1u
+#define MNM_LSW_EF_VISIBLE 2u
+#define MNM_LSW_EF_ALWAYS_VISIBLE 4u
+#define MNM_LSW_EF_HEIGHT_CLIPPED 8u
+#define MNM_LSW_EF_ALL_FLAGS 15u
+
+/* Tag 2 (required): SM09 creature visual descriptors (afterimages, target
+ * markers, selection corners, task icon, and vertical health bar). */
+#define MNM_LSW_EXT_CREATURE_VISUAL 2u
+#define MNM_LSW_CREATURE_VISUAL_HEADER 4u
+#define MNM_LSW_CV_SUPPRESS_AFTERIMAGES 1u
+enum {
+    MNM_LSW_CV_FLAGS, MNM_LSW_CV_TASK,
+    MNM_LSW_CV_ATTACH2_X, MNM_LSW_CV_ATTACH2_Y,
+    MNM_LSW_CV_C0_X, MNM_LSW_CV_C0_Y,
+    MNM_LSW_CV_C1_X, MNM_LSW_CV_C1_Y,
+    MNM_LSW_CV_C2_X, MNM_LSW_CV_C2_Y,
+    MNM_LSW_CV_C3_X, MNM_LSW_CV_C3_Y,
+    MNM_LSW_CV_BAR_W, MNM_LSW_CV_BAR_H, MNM_LSW_CV_BAR_FILL,
+    MNM_LSW_CV_WORDS
+};
+#define MNM_LSW_CREATURE_VISUAL_ROW (4u*MNM_LSW_CV_WORDS)
+#define MNM_LSW_CV_HASTE 1u
+#define MNM_LSW_CV_FLAG8C 2u
+#define MNM_LSW_CV_TARGETED 4u
+#define MNM_LSW_CV_ALLIED 8u
+#define MNM_LSW_CV_HAS_BAR 16u
+#define MNM_LSW_CV_HAS_ATTACH2 32u
+#define MNM_LSW_CV_ALL_FLAGS 63u
+
+#define MNM_LSW_EXTENSIBLE_BYTES (MNM_LSW_TERRAIN_TINT_BYTES + MNM_LSW_EXT_COUNT_BYTES + \
+    MNM_LSW_EXT_MAX_BYTES)
 
 #define MNM_LSW_PARTICLE_SHADOW_BYTES (MNM_LSW_PARTICLE_BYTES + \
     MNM_LSW_SHADOW_HEADER + MNM_LSW_SHADOW_ROWS*MNM_LSW_SHADOW_ROW)
