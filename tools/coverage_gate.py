@@ -58,7 +58,7 @@ def load_json(root, path):
     return data
 
 
-def gap_items(report):
+def gap_items(report, *, stale_cache=None):
     """Stable identities, with staleness tracked per evidence/source pair."""
     result = {}
     for kind, items in sorted(report['findings'].items()):
@@ -66,15 +66,37 @@ def gap_items(report):
             continue
         if kind in {'validation_gaps', 'retired_execution_claims'} and not report.get('claim_bindings_required'):
             continue  # Historical trees retain their pre-adoption accounting contract.
+        if kind == 'stale_evidence':
+            path_json = {}
+            sha256 = hashlib.sha256
+            dumps = json.dumps
+            for item in items:
+                eid = item['id']
+                head = '{"id":' + dumps(eid, ensure_ascii=True) + ',"source":'
+                for p in item['changed_sources']:
+                    if stale_cache is not None:
+                        cached = stale_cache.get((eid, p))
+                        if cached is not None:
+                            result[cached[0]] = cached[1]
+                            continue
+                    pj = path_json.get(p)
+                    if pj is None:
+                        pj = dumps(p, ensure_ascii=True)
+                        path_json[p] = pj
+                    key = 'stale_evidence:' + sha256((head + pj + '}').encode('ascii')).hexdigest()
+                    entry = {'kind': 'stale_evidence', 'identity': {'id': eid, 'source': p}}
+                    result[key] = entry
+                    if stale_cache is not None:
+                        stale_cache[(eid, p)] = (key, entry)
+            continue
         for item in items:
-            expanded = ([{'id': item['id'], 'source': p} for p in item['changed_sources']]
-                        if kind == 'stale_evidence' else [item])
-            for identity in expanded:
-                # Discovery names are descriptive metadata, not identity.
-                if kind in {'unclassified_functions', 'unmapped_callback_candidates'}:
-                    identity = {k: identity[k] for k in ('build', 'entry')}
-                key = kind + ':' + digest(identity)
-                result[key] = {'kind': kind, 'identity': identity}
+            # Discovery names are descriptive metadata, not identity.
+            if kind in {'unclassified_functions', 'unmapped_callback_candidates'}:
+                identity = {k: item[k] for k in ('build', 'entry')}
+            else:
+                identity = item
+            key = kind + ':' + digest(identity)
+            result[key] = {'kind': kind, 'identity': identity}
     return result
 
 

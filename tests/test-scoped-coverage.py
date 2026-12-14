@@ -469,6 +469,72 @@ class Scoped(unittest.TestCase):
             )
         )
 
+    def test_evidence_extract_worker_and_fast_helpers_match_exact_semantics(self):
+        import hashlib
+        import io
+        from coverage_evidence import Store, artifact, pointer
+        from coverage_gate import gap_items
+
+        # Fast-path artifact() checks match policy for edge paths.
+        self.assertTrue(artifact("research/runtime/report.json"))
+        self.assertTrue(artifact("./research/runtime/report.json"))
+        self.assertTrue(artifact("research/runtime/coverage/summary-1.md"))
+        self.assertTrue(artifact("research/runtime/coverage-summary.md"))
+        self.assertFalse(artifact("research/runtime/coverage/register.json"))
+        self.assertFalse(artifact("research/runtime/coverage/subsystems/ai.json"))
+        self.assertFalse(artifact("research/runtime/foo-coverage.json"))
+        self.assertFalse(artifact("research/runtime/notes.md"))
+        self.assertFalse(artifact("docs/guide.md"))
+
+        # gap_items() stale_cache produces identical keys and entries.
+        fake_report = {
+            "claim_bindings_required": True,
+            "findings": {
+                "stale_evidence": [
+                    {"id": "ev-1", "changed_sources": ["a/b.cpp", 'x/"q".cpp']},
+                    {"id": "ev-2", "changed_sources": ["a/b.cpp"]},
+                ],
+                "validation_gaps": [{"behavior": "MV.test", "stage": "comparison", "limitations": ["stale"]}],
+            },
+        }
+        cache = {}
+        first_gaps = gap_items(fake_report, stale_cache=cache)
+        second_gaps = gap_items(fake_report, stale_cache=cache)
+        self.assertEqual(first_gaps, gap_items(fake_report))
+        self.assertEqual(second_gaps, first_gaps)
+        self.assertEqual(len(cache), 3)
+
+        # Direct worker extracts requested pointers and skips missing objects cleanly.
+        (self.root / ".evidence-store.json").write_text('{"schema":1,"archives":[]}\n')
+        payload = json.dumps({"ok": True, "sources": {"a.cpp": "1" * 64}, "nested": {"k": [1, 2]}}).encode()
+        store_path = self.root / "working/coverage/evidence-pending.sqlite3"
+        store = Store(store_path)
+        try:
+            with store.db:
+                sha = store.put(io.BytesIO(payload), len(payload))
+        finally:
+            store.close()
+        req = {
+            "root": str(self.root),
+            "archive_mode": "targeted",
+            "jobs": [
+                {"sha": sha, "size": len(payload), "pointers": ["/ok", "/sources", "/nested"], "retain": ["/sources"]},
+                {"sha": "f" * 64, "size": 10, "pointers": ["/ok"], "retain": []},
+            ],
+        }
+        worker = Path(__file__).resolve().parents[1] / "tools/evidence_extract_worker.py"
+        proc = subprocess.run(
+            [sys.executable, "-B", str(worker)],
+            input=json.dumps(req).encode(),
+            capture_output=True,
+            check=True,
+        )
+        out = json.loads(proc.stdout)
+        self.assertEqual(out["verified"], [[sha, len(payload)]])
+        self.assertEqual(out["fields"][sha]["/ok"], True)
+        self.assertEqual(out["fields"][sha]["/sources"], {"a.cpp": "1" * 64})
+        self.assertEqual(out["fields"][sha]["/nested"], {"k": [1, 2]})
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -41,16 +41,31 @@ OPTIONAL_POINTERS = {'research/runtime/coverage/frozen-change-reviews.jsonl'}
 REGISTER_SHARDS_PREFIX = 'research/runtime/coverage/subsystems/'
 
 
+_ARTIFACT_SUFFIXES = frozenset({'.json', '.bin', '.png', '.log', '.gz'})
+
+
 def artifact(path):
     """Versioned storage policy: retain research prose, source, and live registers."""
-    p = Path(path)
-    return (p.as_posix().startswith(('research/runtime/', 'research/formats/')) and p.as_posix() not in KEEP
-            and not p.as_posix().startswith(REGISTER_SHARDS_PREFIX)
-            and not p.name.endswith(('register.json', '-coverage.json'))
-            and (p.suffix in {'.json', '.bin', '.png', '.log', '.gz'}
-                 or (p.suffix == '.md' and p.name.startswith('summary')
-                     and p.parent.as_posix() == 'research/runtime/coverage')
-                 or p.as_posix() == 'research/runtime/coverage-summary.md'))
+    if (isinstance(path, str) and '\\' not in path and '//' not in path
+            and not path.startswith('./') and not path.endswith('/') and '/.' not in path):
+        s = path
+    else:
+        s = Path(path).as_posix()
+    if (not s.startswith(('research/runtime/', 'research/formats/'))
+            or s in KEEP or s.startswith(REGISTER_SHARDS_PREFIX)):
+        return False
+    slash = s.rfind('/')
+    name = s[slash + 1:]
+    if name.endswith(('register.json', '-coverage.json')):
+        return False
+    dot = name.rfind('.')
+    suffix = name[dot:] if 0 < dot < len(name) - 1 else ''
+    if suffix in _ARTIFACT_SUFFIXES:
+        return True
+    if suffix == '.md':
+        return ((name.startswith('summary') and s[:slash] == 'research/runtime/coverage')
+                or s == 'research/runtime/coverage-summary.md')
+    return False
 
 
 def pointer(sha, size):
@@ -489,10 +504,13 @@ class Reader:
     Connections belong to one invocation. A later audit always observes the
     current pointer or edited file, and every resolved payload is hash checked.
     """
-    def __init__(self, root, *, memoize=False, cache_bytes=16*1024**2, read_snapshot=None):
+    def __init__(self, root, *, memoize=False, cache_bytes=16*1024**2, read_snapshot=None,
+                 verified_objects=None, snapshot_digest=None):
         self.root = Path(root).resolve()
         self.resolver = Resolver(self.root)
         self._read_snapshot = read_snapshot
+        self._verified_objects = verified_objects
+        self._snapshot_digest = snapshot_digest
         self._token = None
         self._memoize = memoize
         if type(cache_bytes) is not int or cache_bytes < 0:
@@ -582,6 +600,8 @@ class Reader:
         safe_path(self.root, relative)
         output = io.BytesIO()
         self.resolver.copy(*ident, output)
+        if self._verified_objects is not None:
+            self._verified_objects.add(ident)
         body = output.getvalue()
         self._remember(target, stamp, ident[0], body)
         return body
@@ -592,7 +612,7 @@ class Reader:
             return text.read()
 
     def json(self, path):
-        return json.loads(self.read_text(path))
+        return json.loads(self.read_bytes(path))
 
     def digest(self, path):
         target = self.path(path)
@@ -600,6 +620,11 @@ class Reader:
         if known is not None:
             return known
         relative = target.relative_to(self.root).as_posix()
+        if self._read_snapshot is not None and self._snapshot_digest is not None:
+            fast_sha = self._snapshot_digest(relative)
+            if fast_sha is not None:
+                self._remember(target, stamp, fast_sha)
+                return fast_sha
         body = None
         if self._read_snapshot is not None:
             body = self._read_snapshot(relative)
@@ -620,12 +645,17 @@ class Reader:
         if not artifact(relative) and relative not in OPTIONAL_POINTERS:
             raise ValueError('Evidence pointer outside report storage policy: ' + relative)
         safe_path(self.root, relative)
+        if self._verified_objects is not None and ident in self._verified_objects:
+            self._remember(target, stamp, ident[0])
+            return ident[0]
         class DigestSink:
             def write(self, chunk):
                 pass
         # Store.copy checks the original SHA-256, size and chunk boundaries.
         output = io.BytesIO() if self._memoize and ident[1] <= self._cache_limit else DigestSink()
         self.resolver.copy(*ident, output)
+        if self._verified_objects is not None:
+            self._verified_objects.add(ident)
         self._remember(target, stamp, ident[0], output.getvalue() if isinstance(output, io.BytesIO) else None)
         return ident[0]
 

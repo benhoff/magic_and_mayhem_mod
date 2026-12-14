@@ -37,11 +37,24 @@ def is_manifest(name):
     return name.startswith(MANIFEST_ROOTS) and name.endswith('/' + NAME)
 
 
+_artifact_fn = None
+_magic_bytes = None
+
+
+def _load_evidence_helpers():
+    global _artifact_fn, _magic_bytes
+    if _artifact_fn is None:
+        from coverage_evidence import MAGIC, artifact
+        _artifact_fn = artifact
+        _magic_bytes = MAGIC
+    return _artifact_fn, _magic_bytes
+
+
 def eligible_path(name):
     if not name.startswith(MANIFEST_ROOTS) or name.endswith('/' + NAME):
         return False
-    from coverage_evidence import artifact
-    return artifact(name)
+    artifact_fn, _ = _load_evidence_helpers()
+    return artifact_fn(name)
 
 
 def _allowed_basename(name):
@@ -53,7 +66,7 @@ def _allowed_basename(name):
 
 
 def decode(data, *, directory=None):
-    from coverage_evidence import MAGIC
+    artifact_fn, magic = _load_evidence_helpers()
     if len(data) > LIMIT:
         raise ValueError('Invalid evidence manifest header or size')
     if data.startswith(HEADER):
@@ -66,6 +79,7 @@ def decode(data, *, directory=None):
         raise ValueError('Invalid evidence manifest header or size')
     entries = {}
     last = ''
+    prefix = (directory + '/') if directory is not None else None
     for row in data[len(header):].splitlines(keepends=True):
         match = pattern.fullmatch(row)
         if not match:
@@ -74,9 +88,11 @@ def decode(data, *, directory=None):
         name = filename.decode('ascii')
         if name <= last or len(filename) > 255 or not _allowed_basename(name):
             raise ValueError('Duplicate, unsorted or disallowed manifest name: ' + name)
-        if directory is not None and not eligible_path(directory + '/' + name):
-            raise ValueError('Manifest entry outside artifact policy: ' + directory + '/' + name)
-        entries[name] = MAGIC + sha + b' ' + size + b'\n'
+        if prefix is not None:
+            full = prefix + name
+            if not full.startswith(MANIFEST_ROOTS) or not artifact_fn(full):
+                raise ValueError('Manifest entry outside artifact policy: ' + full)
+        entries[name] = magic + sha + b' ' + size + b'\n'
         last = name
     return entries
 

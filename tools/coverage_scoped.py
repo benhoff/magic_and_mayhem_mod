@@ -130,6 +130,7 @@ class View:
         self._raw_sha_cache = {}
         self._oid_sha = {}
         self._oid_raw_sha = {}
+        self._oid_manifests = {}
         self._aliases = None
         self.reader = Reader(self.root)
 
@@ -167,7 +168,16 @@ class View:
         if not manifests.is_manifest(index) or index not in self.entries:
             return None
         if index not in self.directories:
-            self.directories[index] = manifests.decode(self.raw(index), directory=directory)
+            if self.revision or self.staged or index in self._skip_worktree:
+                oid = self.entries[index][1]
+                key = (directory, oid)
+                decoded = self._oid_manifests.get(key)
+                if decoded is None:
+                    decoded = manifests.decode(self.raw(index), directory=directory)
+                    self._oid_manifests[key] = decoded
+                self.directories[index] = decoded
+            else:
+                self.directories[index] = manifests.decode(self.raw(index), directory=directory)
         elif not self.revision and not self.staged:
             if manifests.stamp(self.working_path(index)) != self.working_stamps[index]:
                 raise ValueError('Input changed during coverage snapshot: ' + index)
@@ -308,6 +318,23 @@ class View:
         if not self.revision and not self.staged and name not in self._skip_worktree and name in self.working_stamps:
             self._raw_sha_cache[name] = (self.working_stamps[name], value)
         return value
+
+    def non_pointer_sha(self, name):
+        """Return pre-hashed SHA-256 only for verified non-pointer Git blobs."""
+        name = canonical_path(name)
+        aliased = self.resolve_alias(name)
+        if aliased is not None:
+            name = aliased
+        if not (self.revision or self.staged or name in self._skip_worktree):
+            return None
+        entry = self.entries.get(name)
+        if entry is None:
+            return None
+        oid = entry[1]
+        raw_sha = self._oid_raw_sha.get(oid)
+        if raw_sha is not None and self._oid_sha.get(oid) == raw_sha:
+            return raw_sha
+        return None
 
     def prefetch_oids(self, names, *, include_sha=False):
         """Batch-read uncached Git blobs through cat-file --batch to compute hashes."""
@@ -765,15 +792,22 @@ def scoped_snapshot(view, reg, deps, changed, bids, eids, wide=False, trusted_ar
     from coverage_evidence import UnavailableEvidence
     # Missing unchanged proof retains history only. Corruption, changed/new
     # definitions, original mappings and validation promotions remain strict.
+    available_cache = shared_state.setdefault("available_objects", {}) if shared_state is not None else {}
     def available(name):
         raw = view.raw(name)
         ref = identity(raw)
         if ref:
+            cached = available_cache.get(ref)
+            if cached is not None:
+                return cached
             try:
                 view.reader.resolver.find(*ref)
+                available_cache[ref] = True
             except UnavailableEvidence:
+                available_cache[ref] = False
                 return False
         return True
+    view.prefetch_oids((ev['record'] for ev in selected['evidence']), include_sha=True)
     for ev in selected['evidence']:
         if view.sha(ev['record']) != ev['sha256']:
             raise ValueError('evidence record hash mismatch: ' + ev['id'])
@@ -878,7 +912,19 @@ def scoped_snapshot(view, reg, deps, changed, bids, eids, wide=False, trusted_ar
         manifest = ".evidence-store.json"
         if manifest in names:
             (target / manifest).write_bytes(view.raw(manifest))
-        with Reader(target, memoize=True, read_snapshot=view.raw) as reader:
+        # Prefetch non-pointer source blobs in parallel before audit() so
+        # Reader.digest() hits precomputed hashes in O(1).
+        if shared_state is None or "census" not in shared_state:
+            prefetch_all = set(source_names)
+            prefetch_all.update(docs)
+            for b in reg["behaviors"]:
+                for role in ROLES:
+                    prefetch_all.update(b.get(role, []))
+            view.prefetch_oids(prefetch_all, include_sha=True)
+        verified_objects = shared_state.setdefault("verified_objects", set()) if shared_state is not None else None
+        with Reader(target, memoize=True, read_snapshot=view.raw,
+                    verified_objects=verified_objects,
+                    snapshot_digest=view.non_pointer_sha) as reader:
             observed = {}
             report = audit(target, selected, recorded_sources=observed, reader=reader,
                            retired_evidence=selected_retired, unavailable_evidence=unavailable_evidence,
@@ -1101,7 +1147,8 @@ def scoped_snapshot(view, reg, deps, changed, bids, eids, wide=False, trusted_ar
     report["findings"]["sources_without_behavior_links"] = [
         r["path"] for r in census["files"] if not r["references"]
     ]
-    result["gaps"] = gap_items(report)
+    stale_cache = shared_state.setdefault("stale_gap_cache", {}) if shared_state is not None else None
+    result["gaps"] = gap_items(report, stale_cache=stale_cache)
     report["checked_evidence"] = sorted(eids)
     report["checked_scope"] = dict(
         behaviors=sorted(bids),
@@ -1129,6 +1176,7 @@ def _capture(root, base, staged=False):
         after.cache = before.cache
         after._oid_sha = before._oid_sha
         after._oid_raw_sha = before._oid_raw_sha
+        after._oid_manifests = before._oid_manifests
     try:
         original_changes = git(
             root,

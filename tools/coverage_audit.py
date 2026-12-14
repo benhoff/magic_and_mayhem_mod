@@ -9,7 +9,20 @@ from coverage_claims import validation_support, stage_kinds
 from coverage_applicability import evaluate as source_applicability, plan as revalidation_plan
 import evidence_manifest as manifests
 import path_aliases
-from coverage_evidence import Reader, evidence_digest
+from coverage_evidence import (
+    MAGIC,
+    OPTIONAL_POINTERS,
+    Reader,
+    _local_archive_mode,
+    artifact,
+    evidence_digest,
+    identity,
+    safe_path,
+)
+
+_HEX64_MATCH = re.compile(r'[0-9a-f]{64}').fullmatch
+_ID_MATCH = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.-]*').fullmatch
+_HEX_BYTES_MATCH = re.compile(r'(?:[0-9a-fA-F]{2})+').fullmatch
 
 STAGES = {
     'understanding': {'unknown', 'partial', 'scoped'},
@@ -146,21 +159,156 @@ def _audit(root, register, reader, *, recorded_sources=None, retired_evidence=No
             return fields[key]
         value = pointer(record_json(path), key)
         # Keep provenance and execution claims, which the audit already consumes.
-        # Other structured assertions may refer to large report bodies.
+        # Also keep small structured assertion values (<= 4 KiB) so the second
+        # snapshot in one capture does not re-parse unchanged reports.
         scalar = not isinstance(value, (dict, list)) and (not isinstance(value, str) or len(value) <= 4096)
         if key and (retain_structure or scalar):
             fields[key] = value
+        elif key and isinstance(value, (dict, list)):
+            try:
+                if len(json.dumps(value, separators=(',', ':'))) <= 4096:
+                    fields[key] = value
+            except (TypeError, ValueError):
+                pass
         return value
+
+    def prefetch_evidence_fields():
+        if evidence_fields is None or reader._read_snapshot is None:
+            return
+        worker_script = Path(__file__).with_name('evidence_extract_worker.py')
+        if not worker_script.is_file():
+            return
+        verified_set = reader._verified_objects
+        jobs = {}
+        for eid, ev in evidence.items():
+            if eid in historical_only:
+                continue
+            rec_path = ev.get('record')
+            if not isinstance(rec_path, str):
+                continue
+            try:
+                record_file = file(rec_path)
+                target = reader.path(record_file)
+                relative = target.relative_to(reader.root).as_posix()
+                head = reader._read_snapshot(relative)[:161]
+            except Exception:
+                continue
+            if len(head) > 160 or not head.startswith(MAGIC):
+                continue
+            try:
+                ident = identity(head)
+            except ValueError:
+                continue
+            if not ident or ident[0] != ev.get('sha256'):
+                continue
+            if not artifact(relative) and relative not in OPTIONAL_POINTERS:
+                continue
+            try:
+                safe_path(reader.root, relative)
+            except ValueError:
+                continue
+            sha_hex, size = ident
+            existing = evidence_fields.get(sha_hex, {})
+            needed = set()
+            retain = set()
+            for assertion in ev.get('assertions', ()):
+                if isinstance(assertion, dict) and isinstance(assertion.get('pointer'), str):
+                    ptr = assertion['pointer']
+                    if ptr and ptr not in existing:
+                        needed.add(ptr)
+            kind = ev.get('kind')
+            if kind in {'isolated_original', 'live_equivalence', 'live_replacement'}:
+                ptr = ev.get('original_hash_pointer')
+                if isinstance(ptr, str) and ptr and ptr not in existing:
+                    needed.add(ptr)
+            if kind in {'live_equivalence', 'live_replacement'}:
+                ptr = ev.get('equivalence_pointer')
+                if isinstance(ptr, str) and ptr and ptr not in existing:
+                    needed.add(ptr)
+            if kind == 'live_replacement':
+                ptr = ev.get('bypass_pointer')
+                if isinstance(ptr, str) and ptr and ptr not in existing:
+                    needed.add(ptr)
+            src_ptr = ev.get('sources_pointer')
+            if isinstance(src_ptr, str) and src_ptr and src_ptr not in existing:
+                needed.add(src_ptr)
+                retain.add(src_ptr)
+            claims_ptr = ev.get('claims_pointer')
+            if isinstance(claims_ptr, str) and claims_ptr and claims_ptr not in existing:
+                needed.add(claims_ptr)
+                retain.add(claims_ptr)
+            already_verified = verified_set is not None and ident in verified_set
+            if not needed and already_verified:
+                continue
+            job = jobs.get(sha_hex)
+            if job is None:
+                jobs[sha_hex] = {'sha': sha_hex, 'size': size, 'pointers': needed, 'retain': retain}
+            else:
+                job['pointers'].update(needed)
+                job['retain'].update(retain)
+        total_bytes = sum(j['size'] for j in jobs.values())
+        if len(jobs) < 16 or total_bytes < 4 * 1024 * 1024:
+            return
+        from concurrent.futures import ThreadPoolExecutor
+        import subprocess
+        import sys
+        from verification_budget import workers as budget
+        requested = min(4, max(1, len(jobs) // 4))
+        try:
+            ctx = budget(reader.root, requested)
+            count = ctx.__enter__()
+        except OSError:
+            return
+        try:
+            if count <= 1:
+                return
+            buckets = [[] for _ in range(count)]
+            loads = [0] * count
+            for job in sorted(jobs.values(), key=lambda j: j['size'], reverse=True):
+                idx = min(range(count), key=loads.__getitem__)
+                buckets[idx].append({
+                    'sha': job['sha'],
+                    'size': job['size'],
+                    'pointers': sorted(job['pointers']),
+                    'retain': sorted(job['retain']),
+                })
+                loads[idx] += job['size']
+            archive_mode = _local_archive_mode.get()
+            worker_cmd = [sys.executable, '-B', str(worker_script)]
+
+            def run_bucket(bucket):
+                if not bucket:
+                    return {'verified': [], 'fields': {}}
+                payload = json.dumps({
+                    'root': str(reader.root),
+                    'archive_mode': archive_mode,
+                    'jobs': bucket,
+                }, separators=(',', ':')).encode('utf-8')
+                proc = subprocess.run(worker_cmd, input=payload, capture_output=True, check=False)
+                if proc.returncode != 0 or not proc.stdout:
+                    return {'verified': [], 'fields': {}}
+                return json.loads(proc.stdout)
+
+            with ThreadPoolExecutor(max_workers=count) as pool:
+                for outcome in pool.map(run_bucket, buckets):
+                    if verified_set is not None:
+                        for pair in outcome.get('verified', ()):
+                            verified_set.add((pair[0], pair[1]))
+                    for sha_hex, fdict in outcome.get('fields', {}).items():
+                        evidence_fields.setdefault(sha_hex, {}).update(fdict)
+        finally:
+            ctx.__exit__(None, None, None)
 
     def require(condition, message):
         if not condition:
             errors.append(message)
 
     def file(path):
+        cached = files.get(path)
+        if cached is not None:
+            return cached
         if not isinstance(path, str):
             raise ValueError(f'Expected repository-relative file: {path}')
-        if path in files:
-            return files[path]
         if Path(path).is_absolute():
             raise ValueError(f'Expected repository-relative file: {path}')
         if file_lookup is None:
@@ -178,7 +326,7 @@ def _audit(root, register, reader, *, recorded_sources=None, retired_evidence=No
         result = {}
         for item in items:
             name = item['id']
-            require(bool(re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]*', name)), f'Invalid {label} ID: {name}')
+            require(bool(_ID_MATCH(name)), f'Invalid {label} ID: {name}')
             require(name not in result, f'Duplicate {label} ID: {name}')
             result[name] = item
         return result
@@ -199,7 +347,7 @@ def _audit(root, register, reader, *, recorded_sources=None, retired_evidence=No
             inventory = reader.json(inventory_file)
             require(inventory['schema'] == 1 and inventory['build'] == build_id, f'{build_id}: inventory identity mismatch')
             require(inventory['source_sha256'] == build['source_sha256'], f'{build_id}: original binary hash mismatch')
-            require(bool(re.fullmatch(r'[0-9a-f]{64}', build['source_sha256'])), f'{build_id}: malformed original digest')
+            require(bool(_HEX64_MATCH(build['source_sha256'])), f'{build_id}: malformed original digest')
             fs = {f['entry']: f for f in inventory['functions']}
             require(len(fs) == len(inventory['functions']), f'{build_id}: duplicate function entry')
             executable = [s for s in inventory['sections'] if s['executable']]
@@ -207,7 +355,7 @@ def _audit(root, register, reader, *, recorded_sources=None, retired_evidence=No
                 require(any(a <= f['entry'] < b for a, b in f['ranges']), f'{build_id}: entry outside body')
                 require(all(a < b and any(s['start'] <= a < b <= s['end'] for s in executable)
                             for a, b in f['ranges']), f'{build_id}: invalid executable function ranges')
-                require(bool(re.fullmatch(r'[0-9a-f]{64}', f['sha256'])), f'{build_id}: malformed function byte digest')
+                require(bool(_HEX64_MATCH(f['sha256'])), f'{build_id}: malformed function byte digest')
             require(inventory['unassigned_executable_ranges'] == range_complement(inventory['sections'], inventory['functions']),
                     f'{build_id}: unassigned executable accounting does not equal function-body complement')
             require(len({i['iat_va'] for i in inventory['imports']}) == len(inventory['imports']), f'{build_id}: duplicate import slot')
@@ -253,10 +401,12 @@ def _audit(root, register, reader, *, recorded_sources=None, retired_evidence=No
                 require(ev.get('build') == build_id, f'{rid}: recovered range/evidence build mismatch')
                 require(ev['kind'] in {'isolated_original', 'live_equivalence', 'live_replacement'},
                         f'{rid}: range exception requires pinned original execution evidence')
-                record = record_json(file(ev['record']))
-                anchors = pointer(record, recovered['anchors_pointer'])
+                rec_file = file(ev['record'])
+                rec_sha = cached_sha(rec_file)
+                rec_fields = evidence_fields.setdefault(rec_sha, {}) if evidence_fields is not None else {}
+                anchors = record_field(rec_file, rec_fields, recovered['anchors_pointer'], retain_structure=True)
                 require(any(int(a, 16) == recovered['start'] for a in anchors), f'{rid}: range start lacks pinned original entry bytes')
-                require(all(isinstance(value, str) and bool(re.fullmatch(r'(?:[0-9a-fA-F]{2})+', value)) for value in anchors.values()),
+                require(all(isinstance(value, str) and bool(_HEX_BYTES_MATCH(value)) for value in anchors.values()),
                         f'{rid}: malformed original entry-byte anchors')
 
         def anchor(ref, label):
@@ -287,7 +437,10 @@ def _audit(root, register, reader, *, recorded_sources=None, retired_evidence=No
             require(bool(ref['scope'].strip()), f'{label}: original scope missing')
             return (build_id, owners[0]) if owners else None
 
+        prefetch_evidence_fields()
         evidence_sources, evidence_claims = {}, {}
+        path_sha_cache = {}
+        code_suffixes = frozenset({'.cpp', '.hpp', '.c', '.h', '.inc', '.S', '.py', '.java', '.sh', '.json', '.html', '.css', '.js'})
         for eid, ev in evidence.items():
             require(ev['kind'] in KINDS, f'{eid}: invalid evidence kind')
             require(bool(ev['scope'].strip()), f'{eid}: evidence scope missing')
@@ -320,7 +473,6 @@ def _audit(root, register, reader, *, recorded_sources=None, retired_evidence=No
             recorded_inputs = ev.get('recorded_inputs', [])
             require(isinstance(recorded_inputs, list) and len(recorded_inputs) == len(set(recorded_inputs)),
                     f'{eid}: malformed/duplicate recorded input keys')
-            code_suffixes = {'.cpp', '.hpp', '.c', '.h', '.inc', '.S', '.py', '.java', '.sh', '.json', '.html', '.css', '.js'}
             for key in recorded_inputs:
                 require(key in sources, f'{eid}: recorded input lacks fingerprint')
                 require(Path(key).suffix not in code_suffixes and Path(key).name != 'CMakeLists.txt',
@@ -328,7 +480,7 @@ def _audit(root, register, reader, *, recorded_sources=None, retired_evidence=No
                 target = ev.get('source_bindings', {}).get(key, key)
                 require(Path(target).suffix not in code_suffixes and Path(target).name != 'CMakeLists.txt',
                         f'{eid}: bound code provenance cannot be declared an input')
-                require(bool(re.fullmatch(r'[0-9a-f]{64}', sources[key])), f'{eid}: malformed input digest')
+                require(bool(_HEX64_MATCH(sources[key])), f'{eid}: malformed input digest')
             if 'source_bindings' in ev:
                 bindings = ev['source_bindings']
                 if not isinstance(bindings, dict):
@@ -354,7 +506,7 @@ def _audit(root, register, reader, *, recorded_sources=None, retired_evidence=No
                     if bid not in behaviors:
                         findings['retired_execution_claims'].append({'evidence': eid, 'behavior': bid})
                     require(bid not in evidence_claims[eid], f'{eid}: duplicate behavior claim {bid}')
-                    require(bool(re.fullmatch(r'[0-9a-f]{64}', claim['contract_sha256'])),
+                    require(bool(_HEX64_MATCH(claim['contract_sha256'])),
                             f'{eid}: malformed behavior contract digest')
                     require(isinstance(claim.get('scenarios', {}), dict), f'{eid}: claim scenarios must be a digest map')
                     if bid in behaviors:
@@ -363,7 +515,7 @@ def _audit(root, register, reader, *, recorded_sources=None, retired_evidence=No
                     for sid, digest in claim.get('scenarios', {}).items():
                         if sid not in scenarios:
                             findings['retired_execution_claims'].append({'evidence': eid, 'behavior': bid, 'scenario': sid})
-                        require(bool(re.fullmatch(r'[0-9a-f]{64}', digest)), f'{eid}: malformed scenario contract digest')
+                        require(bool(_HEX64_MATCH(digest)), f'{eid}: malformed scenario contract digest')
                         if sid in scenarios:
                             if bid not in scenarios[sid]['behaviors'] or eid not in scenarios[sid]['evidence']:
                                 findings['retired_execution_claims'].append({'evidence': eid, 'behavior': bid,
@@ -371,8 +523,13 @@ def _audit(root, register, reader, *, recorded_sources=None, retired_evidence=No
                     evidence_claims[eid][bid] = claim
             changed = []
             for path, digest in sources.items():
-                require(bool(re.fullmatch(r'[0-9a-f]{64}', digest)), f'{eid}: malformed source digest')
-                if cached_sha(file(path)) != digest:
+                if not _HEX64_MATCH(digest):
+                    errors.append(f'{eid}: malformed source digest')
+                observed_sha = path_sha_cache.get(path)
+                if observed_sha is None:
+                    observed_sha = cached_sha(file(path))
+                    path_sha_cache[path] = observed_sha
+                if observed_sha != digest:
                     changed.append(path)
             if changed:
                 findings['stale_evidence'].append({'id': eid, 'changed_sources': sorted(changed)})
