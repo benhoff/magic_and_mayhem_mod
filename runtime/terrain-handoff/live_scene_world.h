@@ -707,6 +707,23 @@ static void live_scene_before_sort(u32 queue) {
     SetLastError(error);
 }
 
+static u32 live_scene_committed_terrain(void) {
+    if (pending_cells && !edit_depth) flush_edits();
+    u32 terrain=mnm_thr_committed(ring);
+    if (terrain && terrain==sequence) return terrain;
+    if (!ring || !sequence || failed) return terrain;
+    const u32 start=GetTickCount();
+    while ((!terrain || terrain!=sequence) &&
+           ring_load(MNM_THR_PRODUCER)==MNM_THR_ACTIVE &&
+           ring_load(MNM_THR_CONSUMER)==MNM_THR_ACTIVE &&
+           GetTickCount()-start<100u) {
+        Sleep(1);
+        if (pending_cells && !edit_depth) flush_edits();
+        terrain=mnm_thr_committed(ring);
+    }
+    return terrain;
+}
+
 static u32 live_scene_inputs(u8* packet,u32 receiver,u32 viewport) {
     const u32 thread=GetCurrentThreadId();
     if (!admit() || !active || edit_depth || !published_light ||
@@ -717,7 +734,7 @@ static u32 live_scene_inputs(u8* packet,u32 receiver,u32 viewport) {
         word((void*)(receiver+0x21))!=MAP ||
         ((live_scene_terrain_deltas || live_scene_creatures)?view!=0:view>3) ||
         !readable(viewport,16)) return MNM_LSW_CAMERA_UNAVAILABLE;
-    const u32 terrain=mnm_thr_committed(ring);
+    const u32 terrain=live_scene_committed_terrain();
     if (!terrain || terrain!=sequence) return MNM_LSW_TERRAIN_UNAVAILABLE;
     const u8* record=ring+MNM_THR_HEADER+((terrain-1)%MNM_THR_SLOTS)*MNM_THR_STRIDE;
     const u32 definitions=word(record+MNM_TH_DEFINITIONS), before=word(record+MNM_TH_BEFORE_BYTES);

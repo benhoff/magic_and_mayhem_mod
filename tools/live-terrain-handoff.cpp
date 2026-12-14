@@ -138,7 +138,7 @@ int follow_ring(const char* path,const char* capture_path,bool navigation) {
                     if (!producer) throw std::runtime_error("Terrain producer did not open channel");
                     break;
                 }
-                std::this_thread::sleep_for(std::chrono::milliseconds(5));
+                std::this_thread::sleep_for(std::chrono::microseconds(500));
                 continue;
             }
             const auto* record=bytes+MNM_THR_HEADER+(read%MNM_THR_SLOTS)*MNM_THR_STRIDE;

@@ -3,6 +3,46 @@
 Record new rendering, `SceneSession`, World/canvas drawing, picking, and
 OpenGL/Qt presentation milestones here (newest first).
 
+## Terrain-commit synchronization eliminating `publication_unavailable` fallbacks, 2026-12-14
+
+Eliminated the transient `MNM_LSW_TERRAIN_UNAVAILABLE` (`status=3`,
+`publication_unavailable`) race on map-load and runtime terrain-edit ticks
+(such as Camelot opening ticks 1, 3, 8, 10, 12, and 13, and initial World load
+ticks in Forest):
+
+- **Producer-side flush & bounded ring-commit wait**
+  (`runtime/terrain-handoff/live_scene_world.h`): added
+  `live_scene_committed_terrain()`, which flushes any uncoalesced
+  `pending_cells` before reading `mnm_thr_committed(ring)` and, only when a
+  newly published terrain revision has not yet been acknowledged by the
+  consumer (`mnm_thr_committed(ring) != sequence`), waits in a bounded
+  `Sleep(1)` loop (up to `100 ms`, breaking immediately if `MNM_THR_CONSUMER`
+  or `MNM_THR_PRODUCER` stops being `MNM_THR_ACTIVE`). Steady-state Worlds hit
+  the single-load fast path with zero syscalls and zero overhead; consumer
+  faults still fail closed with `MNM_LSW_TERRAIN_UNAVAILABLE`.
+- **Faster terrain-ring consumer wakeups** (`tools/live-terrain-handoff.cpp`):
+  reduced the `follow_ring()` idle poll sleep from `5 ms` to `500 µs`.
+
+The [live observation report](../scene-terrain-commit-sync-20261214.json)
+(`LSW.scene-terrain-commit-sync-20261214`, SHA-256
+`b47e51d13f6b953fa3f06c02a9eb0bc842de8eaa690038897fcba0f79e6b639e`, 15,544 bytes;
+bounded inputs archive `ad7620639a3be6531e4e0250885e1dd39dfd5e7fe8f3806c67e892a52df3e238`,
+16,479 bytes) records **740/740 Worlds with `0` fallbacks** on Apple M1
+(`Apple M1 (G13G B1)`, Mesa 26.2.7, private `1440x1000` KWin + Xwayland,
+`original/` 2,927/2,927 verified, clean Quit on every run):
+- `Realms/Medieval/Camelot` opt-in pixel-diff: **121/121** exact (`0` diff px,
+  **`0` fallbacks** vs `6` prior).
+- `Realms/Medieval/Camelot` PE32 draw-consumer bypass: **222/222** bypassed,
+  **`0` rasters** (vs `9,247` prior), **`0` fallbacks**, `0` readbacks,
+  `0` evictions, `render_ms=5.92 ms`, `native_ms=16.75 ms`, `19.97 FPS`.
+- `Realms/Medieval/Camelot` SM14 full producer+consumer bypass: **221/221**
+  bypassed, **`0` rasters**, **`0` fallbacks**, `0` readbacks, `0` evictions,
+  `render_ms=8.19 ms`, `native_ms=19.94 ms`, `19.98 FPS`.
+- `Realms/Celtic/Forest` SM14 full producer+consumer bypass: **176/176**
+  bypassed, **`0` rasters**, **`0` fallbacks**, `0` readbacks, `0` evictions,
+  `render_ms=8.56 ms`, `native_ms=20.36 ms`, `19.97 FPS`.
+No `live_equivalence` or `live_replacement` status is promoted.
+
 ## All 17 installed realms pixel-exact parity & 9-realm PE32 draw-consumer bypass, 2026-12-14
 
 Verified live Apple M1 `SceneSession` presentation across **all 17 installed
