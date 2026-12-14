@@ -4,7 +4,7 @@ set -euo pipefail
 if (( $# >= 3 && $# <= 5 )); then
     export BATTLE_SUITE=${4:-all}
     case "$BATTLE_SUITE" in
-        all|smoke|tactics) (( $# <= 4 )) || exit 2 ;;
+        all|smoke|tactics|roster) (( $# <= 4 )) || exit 2 ;;
         skirmish)
             (( $# == 5 )) && [[ -f $5/runs.sqlite3 ]] || exit 2
             export BATTLE_CASES=$(realpath "$5")
@@ -41,7 +41,7 @@ if (( $# >= 3 && $# <= 5 )); then
     exit
 fi
 if (( $# )) || [[ ${WAYLAND_DISPLAY:-} != battle-test || -z ${BATTLE_OUT:-} ]]; then
-    echo "Usage: $0 BUILD INSTALL NEW_OUTPUT_DIRECTORY [all|smoke|tactics|skirmish RUN_DIRECTORY]" >&2
+    echo "Usage: $0 BUILD INSTALL NEW_OUTPUT_DIRECTORY [all|smoke|tactics|roster|skirmish RUN_DIRECTORY]" >&2
     exit 2
 fi
 coproc SERVER { exec Xwayland -displayfd 1 -fullscreen -geometry 1440x1000 -nolisten tcp; }
@@ -101,6 +101,14 @@ if [[ $BATTLE_SUITE == skirmish ]]; then
     touch passed
     exit
 fi
+if [[ $BATTLE_SUITE == roster ]]; then
+    player roster roster
+    cmp roster/fight.mnw roster/mid.mnw
+    player roster roster-replay roster/fight.mnw
+    compare roster roster-replay
+    touch passed
+    exit
+fi
 player recovery recovery
 cmp recovery/fight.mnw recovery/mid.mnw
 player recovery replay recovery/fight.mnw
@@ -147,4 +155,8 @@ player commander command
 player commander restored-command command/fight.mnw
 cmp command/fight.mnw command/mid.mnw
 compare command restored-command
+player roster roster
+cmp roster/fight.mnw roster/mid.mnw
+player roster roster-replay roster/fight.mnw
+compare roster roster-replay
 touch passed

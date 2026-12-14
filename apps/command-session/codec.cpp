@@ -156,11 +156,11 @@ auto fields(NativeWizardSpell &v){return std::tie(v.magnitude,v.duration,v.range
 auto fieldsV20(NativeWizardPlan &v){return std::tie(v.spell,v.target,v.serial,v.started,v.expires,v.stand,v.aim,v.score,v.issued);}
 auto fieldsV20(NativeWizardController &v){return std::tie(v.actor,v.maximumMana,v.cursor,v.nextThink,v.producing,v.learned,v.selection,v.candidate,v.best,v.active);}
 auto fields(NativeWizardEffect &v){return std::tie(v.active,v.generation,v.spell,v.animationAsset,v.animationSequence,v.cure,v.projectile,v.placement,v.movement,v.animation);}
-auto fieldsV20(NativeWizardState &v){return std::tie(v.tick,v.nextSerial,v.casts,v.heals,v.impacts,v.summons,v.retirements,v.decisions,v.manaUses,v.regeneration,v.refusedCasts,v.bounces,v.expirations,v.planningAllocation,v.regenerationRate,v.regenerationPeriod,v.effectCapacity,v.controllers,v.spells,v.admission,v.random,v.effects,v.usedSummonSlots,v.cureAsset,v.cureSequence,v.projectileAsset,v.projectileSequence);}
+auto fieldsV20(NativeWizardState &v){return std::tie(v.tick,v.nextSerial,v.casts,v.heals,v.impacts,v.summons,v.retirements,v.decisions,v.manaUses,v.regeneration,v.refusedCasts,v.bounces,v.expirations,v.planningAllocation,v.regenerationRate,v.regenerationPeriod,v.effectCapacity,v.controllers,v.spells,v.admission,v.random,v.effects);}
+auto fieldsV20Tail(NativeWizardState &v){return std::tie(v.cureAsset,v.cureSequence,v.projectileAsset,v.projectileSequence);}
 auto fields(NativeWizardPlan &v){return std::tuple_cat(fieldsV20(v),std::tie(v.summonWait));}
 auto fields(NativeWizardController &v){return std::tuple_cat(fieldsV20(v),std::tie(v.executionComplete));}
 auto fields(NativeMixedTaskDriver &v){return std::tie(v.driver,v.pendingRoots);}
-auto fields(NativeWizardState &v){return std::tuple_cat(fieldsV20(v),std::tie(v.mixed));}
 auto fieldsV19(NativeProviderState &v){return std::tuple_cat(fieldsV16(v),std::tie(v.ownerSources));}
 auto fields(NativeProviderState &v){return std::tuple_cat(fieldsV19(v),std::tie(v.wizards));}
 auto fieldsV1(Continuation &v){return std::tie(v.world,v.execution,v.bindings,v.generations,v.scheduler,v.environment,v.seed,v.backend);}
@@ -186,11 +186,29 @@ struct Writer {
         value(v.mixedSummonSources);
         compactModels=false;
       }
-      if(version>=23)value(v.worldSummonGenerations);
+      if(version>=23){
+        if(version<31){
+          word(v.worldSummonGenerations.has_value());
+          if(v.worldSummonGenerations){
+            need(v.worldSummonGenerations->size()==8,"legacy World summon generation size");
+            for(auto &x:*v.worldSummonGenerations)value(x);
+          }
+        }else value(v.worldSummonGenerations);
+      }
       if(version>=24)value(v.mixedGroupBase);
       if(version>=26)value(v.mixedSourceSplits);
     }}}
-    else if constexpr(std::is_same_v<T,NativeWizardPlan> || std::is_same_v<T,NativeWizardController> || std::is_same_v<T,NativeWizardState>){if(version<21)std::apply([&](auto &...x){(value(x),...);},fieldsV20(v));else std::apply([&](auto &...x){(value(x),...);},fields(v));}
+    else if constexpr(std::is_same_v<T,NativeWizardState>){
+      std::apply([&](auto &...x){(value(x),...);},fieldsV20(v));
+      if(version<31){
+        need(v.usedSummonSlots.size()==8,"legacy wizard summon slot size");
+        for(auto &x:v.usedSummonSlots)word(x!=0);
+      }else value(v.usedSummonSlots);
+      std::apply([&](auto &...x){(value(x),...);},fieldsV20Tail(v));
+      if(version>=21)value(v.mixed);
+      if(version>=31){value(v.bloodLustAsset);value(v.bloodLustSequence);}
+    }
+    else if constexpr(std::is_same_v<T,NativeWizardPlan> || std::is_same_v<T,NativeWizardController>){if(version<21)std::apply([&](auto &...x){(value(x),...);},fieldsV20(v));else std::apply([&](auto &...x){(value(x),...);},fields(v));}
     else if constexpr(std::is_same_v<T,NativeOwnerReplanning>){if(version<15)std::apply([&](auto &...x){(value(x),...);},fieldsV14(v));else std::apply([&](auto &...x){(value(x),...);},fields(v));}
     else if constexpr (std::is_same_v<T, NativeOwnerSources>) {
       if (version < 18)
@@ -246,11 +264,31 @@ struct Reader {
         value(v.mixedSummonSources);
         compactModels=false;
       }
-      if(version>=23)value(v.worldSummonGenerations);
+      if(version>=23){
+        if(version<31){
+          auto present=word();need(present<=1,"invalid World summon generation tag");
+          if(present){v.worldSummonGenerations.emplace(8,0);for(auto &x:*v.worldSummonGenerations)value(x);}
+          else v.worldSummonGenerations.reset();
+        }else value(v.worldSummonGenerations);
+      }
       if(version>=24)value(v.mixedGroupBase);
       if(version>=26)value(v.mixedSourceSplits);
     }}}
-    else if constexpr(std::is_same_v<T,NativeWizardPlan> || std::is_same_v<T,NativeWizardController> || std::is_same_v<T,NativeWizardState>){if(version<21)std::apply([&](auto &...x){(value(x),...);},fieldsV20(v));else std::apply([&](auto &...x){(value(x),...);},fields(v));}
+    else if constexpr(std::is_same_v<T,NativeWizardState>){
+      std::apply([&](auto &...x){(value(x),...);},fieldsV20(v));
+      if(version<31){
+        v.usedSummonSlots.assign(8,0);
+        for(auto &x:v.usedSummonSlots){auto b=word();need(b<=1,"invalid legacy summon slot flag");x=std::uint8_t(b);}
+      }else{
+        value(v.usedSummonSlots);
+        for(auto x:v.usedSummonSlots)need(x<=1,"invalid wizard summon slot flag");
+      }
+      std::apply([&](auto &...x){(value(x),...);},fieldsV20Tail(v));
+      if(version>=21)value(v.mixed);
+      if(version>=31){value(v.bloodLustAsset);value(v.bloodLustSequence);}
+      else{v.bloodLustAsset=0;v.bloodLustSequence=0;}
+    }
+    else if constexpr(std::is_same_v<T,NativeWizardPlan> || std::is_same_v<T,NativeWizardController>){if(version<21)std::apply([&](auto &...x){(value(x),...);},fieldsV20(v));else std::apply([&](auto &...x){(value(x),...);},fields(v));}
     else if constexpr(std::is_same_v<T,NativeOwnerReplanning>){if(version<15)std::apply([&](auto &...x){(value(x),...);},fieldsV14(v));else std::apply([&](auto &...x){(value(x),...);},fields(v));}
     else if constexpr (std::is_same_v<T, NativeOwnerSources>) {
       if (version < 18)
@@ -432,6 +470,12 @@ game::Bytes encode(const Continuation &input, unsigned version){
   const bool guard=defence && input.native.ownerSources->defence->guarding();
   const bool interaction=defence && input.native.ownerSources->defence->interaction;
   const bool bank=defence && input.native.ownerSources->defence->bank;
+  const bool extendedRoster=input.world.creatures.size()>8 ||
+      (input.native.wizards && (input.native.wizards->usedSummonSlots.size()!=8 ||
+                                input.native.wizards->bloodLustAsset ||
+                                input.native.wizards->bloodLustSequence)) ||
+      (input.native.worldSummonGenerations && input.native.worldSummonGenerations->size()!=8);
+  if(!version && extendedRoster)version=31;
   if(!version && bank)version=30;
   if(!version && interaction)version=29;
   if(!version && guard)version=28;
@@ -445,7 +489,7 @@ game::Bytes encode(const Continuation &input, unsigned version){
   if(!version && driver)version=19;
   if(!version && extended)version=18;
   if(!version)version=input.native.ownerSources || (input.native.ownerPlanner && !input.native.ownerPlanner->members.empty())?17:16;
-  validate(input);need(version>=1&&version<=30,"unsupported native command write version");
+  validate(input);need(version>=1&&version<=31,"unsupported native command write version");
   if(version<4)need(!input.native.present,"legacy command write loses native providers");
   if(version<3)need(!input.originalBehaviorBindings&&input.actions.callbacks.empty(),"legacy command write loses action state");
   if(version==1)need(input.maintenance.empty()&&input.movement.empty(),"legacy command write loses behavior state");
@@ -455,6 +499,7 @@ game::Bytes encode(const Continuation &input, unsigned version){
     if(input.native.ownerSources->search)need(sameBrainModel(input.native.ownerSources->search->scratch.model,shared),"search model differs from shared v19 model");
   }
   if(version<20)need(!input.native.wizards,"legacy command write loses wizard state");
+  if(version<31)need(!extendedRoster,"legacy command write loses extended roster state");
   if(version<30)need(!bank,"legacy command write loses mixed general bank state");
   if(version<29)need(!interaction,"legacy command write loses interaction queue state");
   if(version<28)need(!guard,"legacy command write loses guard queue state");
@@ -489,7 +534,7 @@ game::Bytes encode(const Continuation &input, unsigned version){
 }
 Continuation decode(const game::Bytes &bytes){
   need(bytes.size()>=8&&bytes.size()<=1024*1024&&game::Bytes(bytes.begin(),bytes.begin()+4)==game::Bytes{'C','M','D','1'},"unknown native command continuation");
-  Reader r{bytes,4};const auto version=r.word();need(version>=1&&version<=30,"unsupported native command continuation version");Continuation c;r.version=version;
+  Reader r{bytes,4};const auto version=r.word();need(version>=1&&version<=31,"unsupported native command continuation version");Continuation c;r.version=version;
   if(version==1)std::apply([&](auto &...x){(r.value(x),...);},fieldsV1(c));
   else if(version==2)std::apply([&](auto &...x){(r.value(x),...);},fieldsV2(c));
   else if(version==3)std::apply([&](auto &...x){(r.value(x),...);},fieldsV3(c));

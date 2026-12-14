@@ -113,7 +113,7 @@ class WizardFrame {
   void guardAllies() {
     for (auto &guard : c.world.creatures) {
       const auto slot = c.execution.at(guard.ai.slot).follow;
-      if (slot < 0 || guard.ai.owner != 0 || guard.ai.type != 17 || !living(guard) ||
+      if (slot < 0 || guard.ai.owner != 0 || !isCombatCreature(guard.ai.type) || !living(guard) ||
           guard.ai.motion || guard.ai.engaged || guard.ai.pending || guard.mode ||
           guard.ai.behavior == 8 || guard.blockDE3 || guard.block71c || guard.block723)
         continue;
@@ -229,24 +229,30 @@ class WizardFrame {
   }
   std::optional<m::Cell> summonPoint(unsigned actor, unsigned slot) {
     const auto origin = c.world.creatures.at(actor).ai.position;
+    const bool sealed = isRosterBattle(profile.bytes);
     for (int radius = 2; radius <= 5; ++radius)
       for (int x = -radius; x <= radius; ++x)
         for (int y = -radius; y <= radius; ++y) {
           if (std::abs(x) != radius && std::abs(y) != radius)
             continue;
-          m::Cell q{wrap(origin.x + x, c.world.dimensions.x),
-                    wrap(origin.y + y, c.world.dimensions.y), origin.z};
+          const int nx = origin.x + x, ny = origin.y + y;
+          if (sealed && (nx < 0 || nx >= c.world.dimensions.x ||
+                         ny < 0 || ny >= c.world.dimensions.y))
+            continue;
+          m::Cell q{wrap(nx, c.world.dimensions.x),
+                    wrap(ny, c.world.dimensions.y), origin.z};
           const auto &a = c.world.creatures.at(slot);
           if (geometry.legal(a, q) && geometry.ground(a, q))
             return q;
         }
     return std::nullopt;
   }
-  bool summon(unsigned actor, m::Cell aim) {
+  bool summon(unsigned actor, unsigned spell, m::Cell aim) {
     const auto owner = c.world.creatures.at(actor).ai.owner;
     auto at = std::find_if(
         c.world.creatures.begin(), c.world.creatures.end(), [&](const auto &a) {
-          return a.ai.owner == owner && cs::nativeWorldSummonAvailable(c, a.ai.slot);
+          return a.ai.owner == owner && a.ai.type == spell &&
+                 cs::nativeWorldSummonAvailable(c, a.ai.slot);
         });
     if (at == c.world.creatures.end())
       return false;
@@ -255,11 +261,11 @@ class WizardFrame {
       return false;
     (void)aim;
     cs::reuseNativeWorldSummon(c, profile.initial, at->ai.slot);
-    if (battleMode(profile.bytes) == BattleMode::veterancy)
+    if (isVeterancyBattle(profile.bytes))
       resetVeterancy(c, at->ai.slot);
     at->ai.health = at->ai.maximumHealth;
     at->ai.active = true;
-    s.usedSummonSlots.at(at->ai.slot) = true;
+    s.usedSummonSlots.at(at->ai.slot) = 1;
     at->ai.position = *point;
     at->ai.home = at->destination = *point;
     c.execution.at(at->ai.slot).roamHome = *point;
@@ -324,32 +330,7 @@ class WizardFrame {
   // collision is its intended opponent. Original44a500 scoring/prediction is
   // independent; this uses the same owned terrain/footprints as delivery.
   bool clearShot(unsigned source, unsigned target) {
-    const auto &a=c.world.creatures.at(source), &b=c.world.creatures.at(target);
-    const auto offset=s.admission.muzzle.at(a.ai.type).at(c.actions.motion.at(source).direction);
-    cast::CastEffectDescriptor d{};
-    d[0]=unsigned(a.finePosition.x+a.aimXY+offset.x);
-    d[1]=unsigned(a.finePosition.y+a.aimXY+offset.y);
-    d[2]=unsigned(a.finePosition.z+a.aimZ+offset.z);
-    d[3]=unsigned(b.finePosition.x+b.aimXY);
-    d[4]=unsigned(b.finePosition.y+b.aimXY);
-    d[5]=unsigned(b.finePosition.z+b.aimZ);
-    d[6]=source;d[7]=target;d[8]=73;
-    const auto dims=c.world.dimensions;
-    r::EffectPlacementPool pool(unsigned(dims.x),unsigned(dims.y),unsigned(dims.z),1);
-    for(unsigned i=0;i<pool.cells().size();++i){
-      pool.cells()[i].terrain=c.native.cells[i].kind;
-      pool.cells()[i].flags=unsigned(c.native.cells[i].links)|(unsigned(c.native.cells[i].flags)<<16);
-    }
-    cs::NativeWizardEffect e;
-    launch(e,d,pool);
-    const auto world=collisionWorld();const auto catalog=terrainCatalog();
-    for(unsigned frame=0;frame<unsigned(s.spells[73].duration);++frame){
-      const auto code=r::transitionEffectCreatureCatalog(pool,0,e.movement,unsigned(dims.x),
-          unsigned(dims.y),unsigned(dims.z),world,{},true,catalog);
-      if(code==0)return pool.records()[0].parameters[7]==target;
-      if(code!=3)return false;
-    }
-    return false;
+    return clearSpellShot(c, profile, source, target);
   }
   void createEffect(unsigned slot, unsigned type,
                     const cast::CastEffectDescriptor &d) {
@@ -361,15 +342,18 @@ class WizardFrame {
     increment(e.generation);
     e.active = true;
     e.spell = d[8];
-    if (e.spell == 41) {
-      need(type == 11, "wizard Cure delivery family");
+    if (e.spell == 41 || e.spell == 42) {
+      need(type == 11, e.spell == 41 ? "wizard Cure delivery family"
+                                     : "wizard Blood Lust delivery family");
       e.cure.type = type;
+      e.cure.spell = e.spell;
       e.cure.source = d[6];
       e.cure.target = d[7];
       e.cure.deliveryMode = d[10];
       e.cure.attribution = unsigned(c.world.creatures.at(d[6]).ai.owner);
       e.cure.position = {int(d[3]), int(d[4]), int(d[5])};
-      startAnimation(e, s.cureAsset, s.cureSequence);
+      startAnimation(e, e.spell == 41 ? s.cureAsset : s.bloodLustAsset,
+                     e.spell == 41 ? s.cureSequence : s.bloodLustSequence);
       return;
     }
     need(e.spell == 73 && type == 3, "wizard projectile delivery family");
@@ -395,7 +379,7 @@ class WizardFrame {
     cast::CastDescriptor descriptor{};
     descriptor[0] = spell;
     descriptor[7] = actor;
-    descriptor[8] = spell == 17 ? UINT32_MAX : target;
+    descriptor[8] = cs::isSummonSpell(spell) ? UINT32_MAX : target;
     descriptor[4] = unsigned(aim.x * 32 + 16);
     descriptor[5] = unsigned(aim.y * 32 + 16);
     descriptor[6] = unsigned(aim.z * 16 + 8);
@@ -424,9 +408,9 @@ class WizardFrame {
       return inRange(actor, spell, target);
     };
     lower.secondary = [&](unsigned slot, unsigned type, const auto &effect) {
-      if (spell == 17) {
-        if (!summon(actor, aim)) {
-          mana(actor, costs[17] * 256u);
+      if (cs::isSummonSpell(spell)) {
+        if (!summon(actor, spell, aim)) {
+          mana(actor, costs[spell] * 256u);
           return;
         }
       } else
@@ -466,10 +450,13 @@ class WizardFrame {
       const unsigned cure = s.mixed ? unsigned(cs::MixedCure) : 1u;
       const unsigned sphere = s.mixed ? unsigned(cs::MixedSphere) : 2u;
       const unsigned spell = family == cure ? 41 : family == sphere ? 73 : 17;
-      if (!v.learned[spell])
+      const bool canBloodLust = family == cure && v.learned[42] && wait(v.actor, 42, 1) == 0;
+      const bool canFaun = family != cure && family != sphere && v.learned[19];
+      if (!v.learned[spell] && !canBloodLust && !canFaun)
         return std::nullopt;
-      const int ready = wait(v.actor, spell, 1);
-      if (ready == INT_MAX)
+      const int ready = v.learned[spell] ? wait(v.actor, spell, 1) : INT_MAX;
+      const int faunReady = canFaun ? wait(v.actor, 19, 1) : INT_MAX;
+      if (ready == INT_MAX && !canBloodLust && faunReady == INT_MAX)
         return std::nullopt;
       while (remaining > 0 && v.cursor < c.world.creatures.size()) {
         const unsigned id = v.cursor++;
@@ -486,16 +473,24 @@ class WizardFrame {
         p.stand = wizard.ai.position;
         p.aim = a.ai.position;
         if (spell == 41) {
-          if (!allied || a.block7c || a.ai.health >= a.ai.maximumHealth ||
-              (a.ai.health >= a.ai.maximumHealth / 2 &&
-               a.ai.maximumHealth - a.ai.health <
-                   unsigned(s.spells[41].magnitude)))
+          const bool needsCure = ready != INT_MAX && allied && !a.block7c &&
+              a.ai.health < a.ai.maximumHealth &&
+              (a.ai.health < a.ai.maximumHealth / 2 ||
+               a.ai.maximumHealth - a.ai.health >= unsigned(s.spells[41].magnitude));
+          if (needsCure) {
+            p.score =
+                m::isWizardKind(a.ai.kind) && a.ai.health < a.ai.maximumHealth / 2
+                    ? 1.f
+                    : std::min(.95f, float(a.ai.maximumHealth - a.ai.health) /
+                                         float(a.ai.maximumHealth));
+          } else if (canBloodLust && allied && isCombatCreature(a.ai.type) &&
+                     !a.block7c && !c.maintenance.at(id).timer94 &&
+                     !hasPendingBloodLust(id) && inRange(v.actor, 42, id)) {
+            p.spell = 42;
+            p.score = .72f;
+          } else {
             continue;
-          p.score =
-              m::isWizardKind(a.ai.kind) && a.ai.health < a.ai.maximumHealth / 2
-                  ? 1.f
-                  : std::min(.95f, float(a.ai.maximumHealth - a.ai.health) /
-                                       float(a.ai.maximumHealth));
+          }
         } else if (spell == 73) {
           if (allied || !clearShot(v.actor,id))
             continue;
@@ -503,19 +498,37 @@ class WizardFrame {
         } else {
           if (id != v.actor)
             continue;
-          unsigned population = 0, enemies = 0, free = 0;
+          unsigned population = 0, enemies = 0, freeCroc = 0, freeFaun = 0;
           for (const auto &member : c.world.creatures) {
-            if (member.ai.owner == wizard.ai.owner && member.ai.type == 17) {
+            if (member.ai.owner == wizard.ai.owner && isCombatCreature(member.ai.type)) {
               population += living(member);
-              free += cs::nativeWorldSummonAvailable(c, member.ai.slot);
+              if (cs::nativeWorldSummonAvailable(c, member.ai.slot)) {
+                if (member.ai.type == 17)
+                  ++freeCroc;
+                else if (member.ai.type == 19)
+                  ++freeFaun;
+              }
             } else if (living(member))
               ++enemies;
           }
-          if (!free || population >= 3 || !enemies)
+          const unsigned cap = canFaun ? 4u : 3u;
+          if (!enemies || population >= cap)
             continue;
-          p.score = .8f;
-          if (s.mixed)
-            p.summonWait = ready;
+          const bool pickCroc = freeCroc && ready != INT_MAX;
+          const bool pickFaun = canFaun && freeFaun && faunReady != INT_MAX;
+          if (!pickCroc && !pickFaun)
+            continue;
+          if (pickFaun && (!pickCroc || (faunReady < ready))) {
+            p.spell = 19;
+            p.score = .78f;
+            if (s.mixed)
+              p.summonWait = faunReady;
+          } else {
+            p.spell = 17;
+            p.score = .8f;
+            if (s.mixed)
+              p.summonWait = ready;
+          }
         }
         v.candidate = p;
         return p.score;
@@ -535,7 +548,7 @@ class WizardFrame {
       if (v.best) {
         auto p = *v.best;
         int life = 10;
-        if (s.mixed && p.spell == 17)
+        if (s.mixed && cs::isSummonSpell(p.spell))
           life = m::campaignSummonLifetime({p.spell, p.summonWait}, s.random);
         if (p.spell == 73) {
           const auto &target = c.world.creatures.at(p.target);
@@ -543,13 +556,15 @@ class WizardFrame {
                   unsigned(c.world.dimensions.z) * 16u) /
                      12u +
                  unsigned(s.spells[73].duration) / 2u + 5u;
-        } else if (p.spell == 41) {
+        } else if (p.spell == 41 || p.spell == 42) {
           r::NoCdAnimationController player(
-              sequence(s.cureAsset, s.cureSequence));
+              sequence(p.spell == 41 ? s.cureAsset : s.bloodLustAsset,
+                       p.spell == 41 ? s.cureSequence : s.bloodLustSequence));
           player.start();
           unsigned frames = 0;
           do {
-            need(frames < 65536, "wizard Cure animation duration");
+            need(frames < 65536, p.spell == 41 ? "wizard Cure animation duration"
+                                               : "wizard Blood Lust animation duration");
             ++frames;
           } while (player.tick() == 0);
           life = frames + 5;
@@ -588,8 +603,8 @@ class WizardFrame {
     };
     lower.blocked = [](unsigned) { return false; };
     bool continuing = true;
-    if (p.spell == 41) {
-      m::WizardTargetTask task{41, v.actor, p.target, p.issued};
+    if (p.spell == 41 || p.spell == 42) {
+      m::WizardTargetTask task{p.spell, v.actor, p.target, p.issued};
       continuing = m::executeWizardTargetTask(
           task, c.world, s.admission.resource, costs, lower);
       p.issued = task.issued;
@@ -633,12 +648,12 @@ class WizardFrame {
       continuing = m::executeCampaignSummonTask(task, execution, int(s.tick),
                                                 summonServices);
       p.issued = task.issued;
-    } else if (!p.issued && wait(v.actor, 17, 1) == 0 &&
-               prepare(v.actor, 17, v.actor) == 0) {
-      castSpell(v.actor, 17, v.actor, p.aim);
+    } else if (!p.issued && wait(v.actor, p.spell, 1) == 0 &&
+               prepare(v.actor, p.spell, v.actor) == 0) {
+      castSpell(v.actor, p.spell, v.actor, p.aim);
       p.issued = true;
     }
-    return continuing && (p.spell != 17 || !p.issued);
+    return continuing && (!cs::isSummonSpell(p.spell) || !p.issued);
   }
   void retire(cs::NativeWizardController &v) {
     v.active.reset();
@@ -813,6 +828,32 @@ class WizardFrame {
     m::advanceOwnerBrainDriver(mixed.driver, roots, total, lower);
     mixed.pendingRoots = std::move(roots.pendingRoots);
   }
+  bool hasPendingBloodLust(unsigned target) const {
+    return std::any_of(s.effects.begin(), s.effects.end(), [&](const auto &e) {
+      return e.active && e.spell == 42 && e.cure.target == target;
+    });
+  }
+  void bloodLust(cs::NativeWizardEffect &e) {
+    if (e.cure.type == 11) {
+      auto &target = c.world.creatures.at(e.cure.target);
+      if (!living(target) || target.block7c) {
+        e.active = false;
+        return;
+      }
+      c.maintenance.at(e.cure.target).timer94 = unsigned(s.spells[42].duration);
+      target.ai.bloodLust = true;
+      c.execution.at(e.cure.target).dirtyValue = 1;
+      e.cure.type = 77;
+      e.cure.cachedActor = e.cure.target;
+      e.cure.position = {target.finePosition.x + target.aimXY,
+                         target.finePosition.y + target.aimXY,
+                         target.finePosition.z + target.aimZ};
+      startAnimation(e, s.bloodLustAsset, s.bloodLustSequence);
+      return;
+    }
+    if (animate(e) == 1)
+      e.active = false;
+  }
   void cure(cs::NativeWizardEffect &e) {
     if (e.cure.type == 77 && animate(e) != 1)
       return;
@@ -956,22 +997,27 @@ public:
     const auto &caster = c.world.creatures.at(actor);
     const auto spell = intent.spell;
     need(c.world.human[0] && caster.ai.owner == 0 && caster.ai.type == 0 &&
-             living(caster) && (spell == 17 || spell == 41 || spell == 73) &&
+             living(caster) && cs::isWizardSpell(spell) &&
              controller(actor).learned[spell],
          "Select your living wizard first");
-    need((spell == 17) != intent.target.has_value(), "Choose a spell target");
+    const bool summoning = cs::isSummonSpell(spell);
+    need(summoning != intent.target.has_value(), "Choose a spell target");
     const auto target = intent.target ? intent.target->slot : actor;
     const auto &recipient = c.world.creatures.at(target).ai;
     need(recipient.active && recipient.health && ((spell == 73) != (recipient.owner == 0)),
-         "Cure needs an ally and Magic Sphere needs an enemy");
+         spell == 42 ? "Blood Lust needs a living ally"
+                     : "Cure needs an ally and Magic Sphere needs an enemy");
     need(spell != 41 || recipient.health < recipient.maximumHealth, "Ally already at full health");
+    need(spell != 42 || isCombatCreature(recipient.type), "Blood Lust targets a friendly creature");
+    need(spell != 42 || (!c.maintenance.at(target).timer94 && !hasPendingBloodLust(target)),
+         "Ally already has Blood Lust");
     need(s.admission.resource.at(actor) >= costs.at(spell) * 256u, "Insufficient mana");
     need(inRange(actor, spell, target), "Target out of range");
     need(!prepare(actor, spell, target), "Wizard busy");
     const auto before = s.casts;
     castSpell(actor, spell, target, recipient.position);
-    need(s.casts != before, spell == 17 ? "Summon unavailable" : "Cast blocked");
-    if (spell == 17)
+    need(s.casts != before, summoning ? "Summon unavailable" : "Cast blocked");
+    if (summoning)
       cs::updateNativeWorldPlannerSources(c);
   }
   void run() {
@@ -1019,6 +1065,8 @@ public:
     for (auto &e : s.effects)
       if (e.active && e.spell == 41)
         cure(e);
+      else if (e.active && e.spell == 42)
+        bloodLust(e);
     if (std::any_of(s.effects.begin(), s.effects.end(),
                     [](const auto &e) { return e.active && e.spell == 73; }))
       projectiles();
@@ -1034,5 +1082,71 @@ void advanceWizardWorld(cs::Continuation &c, const Profile &p,
                         m::OwnedCreatureCommands &commands,
                         const cs::NativeConsequences &fx) {
   WizardFrame(c, p, commands, fx).run();
+}
+bool clearSpellShot(const cs::Continuation &c, const Profile &profile,
+                    unsigned source, unsigned target) {
+  if (!c.native.wizards)
+    return false;
+  const auto &s = *c.native.wizards;
+  const auto &a = c.world.creatures.at(source), &b = c.world.creatures.at(target);
+  const auto offset = s.admission.muzzle.at(a.ai.type).at(c.actions.motion.at(source).direction);
+  cast::CastEffectDescriptor d{};
+  d[0] = unsigned(a.finePosition.x + a.aimXY + offset.x);
+  d[1] = unsigned(a.finePosition.y + a.aimXY + offset.y);
+  d[2] = unsigned(a.finePosition.z + a.aimZ + offset.z);
+  d[3] = unsigned(b.finePosition.x + b.aimXY);
+  d[4] = unsigned(b.finePosition.y + b.aimXY);
+  d[5] = unsigned(b.finePosition.z + b.aimZ);
+  d[6] = source;
+  d[7] = target;
+  d[8] = 73;
+  const auto dims = c.world.dimensions;
+  r::EffectPlacementPool pool(unsigned(dims.x), unsigned(dims.y), unsigned(dims.z), 1);
+  for (unsigned i = 0; i < pool.cells().size(); ++i) {
+    pool.cells()[i].terrain = c.native.cells[i].kind;
+    pool.cells()[i].flags = unsigned(c.native.cells[i].links) | (unsigned(c.native.cells[i].flags) << 16);
+  }
+  auto input = d;
+  input[6] = UINT32_MAX;
+  input[9] = unsigned(s.spells.at(73).speed);
+  pool.place(0, 3, input);
+  cs::NativeWizardEffect e;
+  e.placement = pool.records()[0];
+  e.placement.parameters[6] = d[6];
+  const auto &normalized = e.placement.parameters;
+  const std::array<unsigned, 3> from{normalized[0], normalized[1], normalized[2]},
+                                to{normalized[3], normalized[4], normalized[5]};
+  std::array<unsigned, 3> startup{};
+  r::initializeEffectMotionRecord(e.placement, e.movement.movement, startup, from, to,
+      unsigned(dims.x), unsigned(dims.y), unsigned(dims.z), pool.cells());
+  e.movement.movement.previousPosition = e.placement.position;
+  pool.records()[0] = e.placement;
+  r::EffectTerrainCatalog catalog;
+  for (const auto &t : profile.native.terrain) {
+    std::array<std::uint8_t, 32> bitmap{};
+    std::memcpy(bitmap.data(), &t, 32);
+    catalog.push_back(bitmap);
+  }
+  r::EffectCreatureWorld world;
+  for (const auto &cell : c.native.cells)
+    world.cells.push_back(cell.occupant == 0xffff ? r::NoEffect : unsigned(cell.occupant - 1));
+  for (const auto &actor : c.world.creatures) {
+    r::EffectCollisionCreature out;
+    out.id = actor.ai.slot;
+    out.status = living(actor) ? actor.ai.type : 27;
+    out.units = {unsigned(actor.finePosition.x), unsigned(actor.finePosition.y),
+                 unsigned(actor.finePosition.z)};
+    out.footprint = r::initializeCreatureFootprint(actor.height, actor.width == 2);
+    world.creatures.push_back(out);
+  }
+  for (unsigned frame = 0; frame < unsigned(s.spells[73].duration); ++frame) {
+    const auto code = r::transitionEffectCreatureCatalog(pool, 0, e.movement, unsigned(dims.x),
+        unsigned(dims.y), unsigned(dims.z), world, {}, true, catalog);
+    if (code == 0)
+      return pool.records()[0].parameters[7] == target;
+    if (code != 3)
+      return false;
+  }
+  return false;
 }
 } // namespace mnm::encounter

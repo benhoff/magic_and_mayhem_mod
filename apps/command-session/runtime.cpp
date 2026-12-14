@@ -144,7 +144,7 @@ void Runtime::command(game::State &s, const game::CreatureIntent &intent) const 
     need(a.ai.owner == 0 && a.ai.active && a.ai.health, "battle actor is not under player control");
     if (intent.kind == game::CreatureOrderKind::follow && intent.target) {
       const auto &ward = c.world.creatures.at(intent.target->slot).ai;
-      need(a.ai.type == 17 && intent.actor.slot != intent.target->slot &&
+      need(isOrdinaryCombatType(a.ai.type) && intent.actor.slot != intent.target->slot &&
            ward.owner == 0 && ward.active && ward.health, "guard requires a living ally");
     }
     if (!intent.queued && (intent.kind == game::CreatureOrderKind::move ||

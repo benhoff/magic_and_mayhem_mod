@@ -232,12 +232,12 @@ SceneSourceSnapshot nativeSceneSnapshot(const command_session::Continuation &c,
       entity.fine = {signedWord(effect.placement.units[0]),
                      signedWord(effect.placement.units[1]),
                      signedWord(effect.placement.units[2])};
-      if (effect.spell == 41) {
-        // Cure owns a cast position, not a moving projectile record.
+      if (effect.spell == 41 || effect.spell == 42) {
+        // Cure and Blood Lust own a cast position, not a moving projectile record.
         const auto &q = effect.cure.position;
         if (q.x < 0 || q.y < 0 || q.z < 0 || q.x >= dimensions.x * 32 ||
             q.y >= dimensions.y * 32 || q.z >= dimensions.z * 16)
-          throw std::out_of_range("Native Cure coordinates");
+          throw std::out_of_range("Native Cure/Blood Lust coordinates");
         entity.type = effect.cure.type;
         entity.fine = {q.x, q.y, q.z};
         entity.cell = {q.x / 32, q.y / 32, q.z / 16};

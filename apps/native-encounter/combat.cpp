@@ -45,7 +45,7 @@ void checkBackend(const cs::Continuation &c, bool enabled) {
     const auto at = xpOffset(c, i);
     const auto xp = get(c.backend, at + 4);
     need(get(c.backend, at) == c.generations.at(i), "stale encounter experience");
-    need(!xp || c.world.creatures[i].ai.type == 17, "experience on a wizard");
+    need(!xp || isCombatCreature(c.world.creatures[i].ai.type), "experience on a wizard");
     need(!xp || !c.native.worldSummonGenerations || !c.native.worldSummonGenerations->at(i) ||
              (c.native.wizards && c.native.wizards->usedSummonSlots.at(i)),
          "experience on an unused summon");
@@ -254,10 +254,11 @@ class Combat {
 public:
   Combat(cs::Continuation &state, std::shared_ptr<const Profile> profile)
       : c(state), p(std::move(profile)) {
-    checkBackend(c, battleMode(p->bytes) == BattleMode::veterancy);
-    need(c.world.creatures.size() == p->initial.world.creatures.size() && c.world.creatures.size()<=8, "encounter fixed actor pool");
+    checkBackend(c, isVeterancyBattle(p->bytes));
+    need(c.world.creatures.size() == p->initial.world.creatures.size() && c.world.creatures.size()<=16, "encounter fixed actor pool");
     for (const auto &a : c.world.creatures)
       need(((a.ai.type == 17 && a.ai.kind == 1 && a.width == 2 && a.height == 2) ||
+            (isRosterBattle(p->bytes) && a.ai.type == 19 && a.ai.kind == 1 && a.width == 1 && a.height == 4) ||
             (p->scenario == 10 && a.ai.type == 0 && a.ai.kind == 0 && a.width == 1 && a.height == 4)) &&
                !a.form && !a.mode && !a.ai.flying &&
                !c.execution.at(a.ai.slot).bonusMode124,
@@ -289,7 +290,7 @@ public:
       repairPeers(a.ai.slot);
     count(1, before >= a.ai.health ? before - a.ai.health : 0);
     for (auto event : r.events) {
-      if (event.kind == m::Effect::feedback && a.ai.type == 17 &&
+      if (event.kind == m::Effect::feedback && isCombatCreature(a.ai.type) &&
           c.native.ownerPlanner && c.native.ownerPlanner->grouped &&
           c.native.ownerPlanner->grouped->replanning &&
           c.native.ownerPlanner->grouped->replanning->eventInputs) {
@@ -354,7 +355,7 @@ public:
         count(0);
         health(b, m::Entry::defendedDamage, event.value, a.ai.owner, int(a.ai.slot));
       } else if (event.kind == m::MeleeEffect::hostileCredit &&
-                 battleMode(p->bytes) == BattleMode::veterancy && a.ai.type == 17 &&
+                 isVeterancyBattle(p->bytes) && isCombatCreature(a.ai.type) &&
                  a.ai.health && a.ai.owner != b.ai.owner && event.value > 0) {
         // 515ef6 passes the requested amount, even on overkill. Spell damage
         // and AI task valuation never enter this melee callback.
@@ -498,7 +499,7 @@ void initializeVeterancy(cs::Continuation &c) {
 }
 std::optional<Veterancy> veterancy(const cs::Continuation &c, game::Handle id) {
   if (id.slot >= c.generations.size() || c.generations[id.slot] != id.generation ||
-      c.world.creatures.at(id.slot).ai.type != 17 || c.backend.size() == xpOffset(c, 0))
+      !isCombatCreature(c.world.creatures.at(id.slot).ai.type) || c.backend.size() == xpOffset(c, 0))
     return {};
   checkBackend(c, true);
   const auto xp = get(c.backend, xpOffset(c, id.slot) + 4);
@@ -539,7 +540,7 @@ std::shared_ptr<const cs::Runtime> runtime(const Profile &p,cs::NativeOwnerTaskV
             castPlayerSpell(c, *owned, commands, lower(c), intent);
           };
         return hooks;
-      }, [enabled = battleMode(p.bytes) == BattleMode::veterancy](const auto &c) {
+      }, [enabled = isVeterancyBattle(p.bytes)](const auto &c) {
         checkBackend(c, enabled);
       });
 }

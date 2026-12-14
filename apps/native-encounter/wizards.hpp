@@ -8,6 +8,7 @@ void castPlayerSpell(cs::Continuation &, const Profile &,
 void advanceWizardWorld(cs::Continuation &, const Profile &,
                         cs::model::OwnedCreatureCommands &,
                         const cs::NativeConsequences &);
-game::Bytes loadWizardInputs(game::Bytes base, const std::filesystem::path &);
+game::Bytes loadWizardInputs(game::Bytes base, const std::filesystem::path &,
+                             bool roster = false);
 Profile decodeWizardInputs(game::Bytes);
 } // namespace mnm::encounter

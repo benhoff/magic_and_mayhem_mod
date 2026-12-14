@@ -26,8 +26,8 @@ class BattleViewer final : public QWidget {
   void cancel();
   encounter::BattleMode mode_;
   unsigned aiming_ = 0;
-  QLabel *canvas_, *summary_, *details_, *message_, *power_;
-  QPushButton *play_, *step_, *summon_, *cure_, *sphere_;
+  QLabel *canvas_, *summary_, *details_, *message_, *power_, *commandHint_;
+  QPushButton *play_, *step_, *summon_, *faun_, *bloodLust_, *cure_, *sphere_;
   QTimer *timer_;
   QLineEdit *seed_;
 

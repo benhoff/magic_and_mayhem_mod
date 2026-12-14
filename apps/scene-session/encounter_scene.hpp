@@ -27,6 +27,8 @@ struct BattleStatus {
   unsigned health, enemyHealth, mana, maximumMana;
   unsigned summonCost, cureCost, sphereCost;
   std::optional<BattlePower> power{};
+  bool roster = false;
+  unsigned faunCost = 0, bloodLustCost = 0;
 };
 // Installed Celtic Plains checkpoint and its view-zero scene.
 // The native session owns the tick and continuation. The scene owns the camera.

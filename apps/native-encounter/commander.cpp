@@ -34,7 +34,7 @@ bool admitted(const Session &session, const cs::Continuation &c,
     if (!live(session, c, *it) || std::find(group.begin(), it, *it) != it)
       return false;
     const auto &a = c.world.creatures[it->slot].ai;
-    if ((player && a.owner != 0) || ((creaturesOnly || group.size() > 1) && a.type != 17))
+    if ((player && a.owner != 0) || ((creaturesOnly || group.size() > 1) && !cs::isOrdinaryCombatType(a.type)))
       return false;
   }
   return true;
@@ -157,7 +157,10 @@ bool moveGroup(Session &session, const cs::NativeCreatureProfile &profile,
   std::sort(group.begin(), group.end(), [&](auto a, auto b) { return key(a) < key(b); });
   cs::NativeCreatureGeometry geometry(state, profile);
   const int count = int(group.size());
-  const int spacing = int(state.world.creatures[group.front().slot].width);
+  // Pack mixed footprints along the formation axis by each unit's actual width.
+  std::vector<int> offsets(group.size(), 0);
+  for (unsigned i = 1; i < group.size(); ++i)
+    offsets[i] = offsets[i - 1] + int(state.world.creatures[group[i - 1].slot].width);
   if (anchor.x < 0 || anchor.x >= d.x || anchor.y < 0 || anchor.y >= d.y ||
       anchor.z < 0 || anchor.z >= d.z)
     return false;
@@ -166,7 +169,7 @@ bool moveGroup(Session &session, const cs::NativeCreatureProfile &profile,
     std::vector<Cell> stands;
     for (int i = 0; i < count; ++i) {
       const auto &actor = state.world.creatures[group[i].slot];
-      const int delta = spacing * (i - pivot);
+      const int delta = offsets[unsigned(i)] - offsets[unsigned(pivot)];
       Cell cell{anchor.x + (line ? delta : 0), anchor.y + (line ? 0 : delta), anchor.z};
       if (cell.x < 0 || cell.x >= d.x || cell.y < 0 || cell.y >= d.y ||
           cell == actor.ai.position || !geometry.legal(actor, cell) || !geometry.ground(actor, cell))

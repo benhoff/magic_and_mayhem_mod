@@ -1136,6 +1136,7 @@ working/battle/native-encounter-viewer --battle working/game-clean
 working/battle/native-encounter-viewer --mana-battle working/game-clean
 working/battle/native-encounter-viewer --veterancy-battle working/game-clean
 working/battle/native-encounter-viewer --commander-battle working/game-clean --seed 3
+working/battle/native-encounter-viewer --roster-battle working/game-clean --seed 17
 working/battle/native-encounter-viewer --battle working/game-clean working/fight.mnw
 ```
 
@@ -1283,6 +1284,42 @@ The private viewer repeats the retained successes through real controls.
 It checks New battle, Restart and Load against the native checkpoints,
 including matching battlefield images across Load. For failures it renders
 a diagnostic frame and checks that loading preserved the World.
+
+### Multi-species roster and expanded spells
+
+Start with `--roster-battle` for the 10-slot mixed-species Place of Power
+battle (`MNMROS01`, `CMD1` version 31) with commander controls and creature
+veterancy active. Each side starts with a wizard, one Crocodile (type 17,
+width 2, height 2, 360 HP) and one Faun (type 19, width 1, height 4, 90 HP),
+plus two dormant summon slots—one Crocodile and one Faun—using stats,
+animations and spell costs loaded directly from the installed game files.
+
+- **Summon Faun** (spell 19, 15 mana) summons a Faun into your dormant Faun
+  slot alongside **Summon Crocodile** (spell 17, 51 mana). Both species can
+  hold the Place of Power, earn veterancy XP and accept Move, Attack, Guard
+  and Patrol orders.
+- **Blood Lust** (spell 42, 20 mana) targets an allied Crocodile or Faun,
+  plays the installed `Effects11` buff animation (effect animation 73) and
+  applies the 600-tick melee frenzy timer (`timer94`), doubling melee base
+  damage while active. A crimson diamond beside the unit's health bar and
+  the selection readout show active Blood Lust and its remaining ticks.
+- **Line** and **Column** formations space mixed-footprint selections by each
+  unit's footprint width so Crocodiles (width 2) and Fauns (width 1) pack
+  without overlap.
+- The opposing AI wizard uses the same roster and can summon Fauns and cast
+  Blood Lust in addition to Summon Crocodile, Cure and Magic Sphere.
+
+```sh
+python3 -B tests/run-skirmishes.py working/battle working/game-clean working/roster-sweep --mode roster --jobs 4 --keep 1 2 5 7 17 100
+tests/test-native-battle.sh working/battle working/game-clean working/roster-check roster
+tests/test-native-battle.sh working/battle working/game-clean working/roster-view skirmish working/roster-sweep
+```
+
+Existing `--battle`, `--mana-battle`, `--veterancy-battle` and
+`--commander-battle` modes, their save formats (`MNMENC01/02`, `MNMWIZ01`,
+`MNMPOW01`, `MNMVET01`) and `CMD1` versions 1–30 stay unchanged. Ranged
+attacks, flying creatures, campaign scripts and original-game equivalence
+remain outside this mode.
 
 ### Automated checks
 

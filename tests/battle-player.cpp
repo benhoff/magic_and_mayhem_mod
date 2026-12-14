@@ -627,7 +627,7 @@ public:
     check(feedback() == "Battle loaded", "diagnostic load " + feedback());
     const auto &c = scene().committed();
     auto profile = encounter::decodeInputs(scene().world().state().campaign);
-    const auto decision = skirmish::result(c) ? skirmish::Decision{} : skirmish::decide(c, profile.native);
+    const auto decision = skirmish::result(c) ? skirmish::Decision{} : skirmish::decide(c, profile);
     saveFrame(scene(), out, "diagnostic");
     std::cout << "diagnostic seed " << c.seed << " tick " << scene().tick()
               << " decision " << int(decision.action) << std::endl;
@@ -657,7 +657,7 @@ public:
       }
       if (tick % 2 == 0) {
         using skirmish::Action;
-        const auto d = skirmish::decide(scene().committed(), profile.native);
+        const auto d = skirmish::decide(scene().committed(), profile);
         const auto status = *scene().battle();
         switch (d.action) {
         case Action::wait:
@@ -665,6 +665,13 @@ public:
         case Action::summon:
           press("Summon Crocodile");
           check(scene().battle()->mana + status.summonCost == status.mana, "summon " + feedback());
+          break;
+        case Action::summonFaun:
+          press("Summon Faun");
+          check(scene().battle()->mana + status.faunCost == status.mana, "summon faun " + feedback());
+          break;
+        case Action::bloodLust:
+          spell("Blood Lust", d.target.slot, status.bloodLustCost);
           break;
         case Action::capture:
           actor(d.units.front().slot);
@@ -699,6 +706,176 @@ public:
     press("Restart");
     check(matches(start), "restart after load");
     std::cout << "adaptive seed " << seed << " save " << fight.tick << " end " << end.tick << std::endl;
+  }
+  void rosterBattle(const std::optional<fs::path> &load) {
+    auto state = [&] { return game::encodeSnapshot(scene().world().state()); };
+    auto selected = [&] {
+      std::set<unsigned> slots;
+      for (auto id : viewer.members())
+        slots.insert(id.slot);
+      return slots;
+    };
+    if (load) {
+      file("Load", *load);
+      check(feedback() == "Battle loaded", "roster load " + feedback());
+      check(scene().battle()->roster && scene().committed().world.creatures.size() == 10,
+            "loaded roster mode");
+    } else {
+      check(scene().battle()->roster && scene().committed().world.creatures.size() == 10,
+            "roster mode");
+      check(control("Summon Faun")->isVisible() && control("Blood Lust")->isVisible(),
+            "roster spell buttons hidden");
+      actor(2);
+      const auto faunDetails = viewer.findChild<QLabel *>("selection")->text();
+      check(faunDetails.contains("Your Faun #2") && faunDetails.contains("Recruit"),
+            "faun selection " + faunDetails.toStdString());
+      // Dual-species simultaneous summoning (width-2 Crocodile #6 + width-1 Faun #7).
+      const auto mana0 = scene().battle()->mana;
+      press("Summon Crocodile");
+      check(scene().committed().world.creatures.at(6).ai.active &&
+            scene().battle()->mana + scene().battle()->summonCost == mana0,
+            "roster summon crocodile " + feedback());
+      const auto mana1 = scene().battle()->mana;
+      press("Summon Faun");
+      check(scene().committed().world.creatures.at(7).ai.active &&
+            scene().committed().world.creatures.at(7).ai.type == 19 &&
+            scene().battle()->mana + scene().battle()->faunCost == mana1,
+            "roster summon faun " + feedback());
+      // Duplicate summon refuses without spending mana.
+      const auto afterSummons = state();
+      press("Summon Faun");
+      check(state() == afterSummons, "occupied faun slot spent mana");
+      // Select all includes both Crocodiles (#1, #6) and Fauns (#2, #7).
+      press("Select all");
+      check(selected() == std::set<unsigned>{1, 2, 6, 7}, "roster select all");
+      // Mixed-footprint Line & Column formations pack by each unit's actual width.
+      actor(1);
+      actor(2, false, true);
+      check(selected() == std::set<unsigned>{1, 2}, "mixed pair selection");
+      auto dest = [&](unsigned slot) { return scene().committed().world.creatures.at(slot).destination; };
+      ground(6, 2);
+      check(feedback().find("Ordered Move") == 0, "mixed line " + feedback());
+      {
+        const auto d1 = dest(1), d2 = dest(2);
+        const int left = d1.x < d2.x ? 1 : 2;
+        const int right = left == 1 ? 2 : 1;
+        check(d1.y == 2 && d2.y == 2 &&
+              dest(right).x - dest(left).x == int(scene().committed().world.creatures.at(left).width),
+              "mixed line spacing");
+      }
+      press("Column");
+      ground(10, 5);
+      check(feedback().find("Ordered Move") == 0, "mixed column " + feedback());
+      {
+        const auto d1 = dest(1), d2 = dest(2);
+        const int top = d1.y < d2.y ? 1 : 2;
+        const int bot = top == 1 ? 2 : 1;
+        check(d1.x == 10 && d2.x == 10 &&
+              dest(bot).y - dest(top).y == int(scene().committed().world.creatures.at(top).width),
+              "mixed column spacing");
+      }
+      // Blood Lust refuses wizard/enemy targets and buffs friendly Faun #2.
+      const auto beforeBuff = state();
+      press("Blood Lust");
+      actor(0);
+      check(state() == beforeBuff, "Blood Lust accepted wizard");
+      press("Blood Lust");
+      actor(3);
+      check(state() == beforeBuff, "Blood Lust accepted enemy");
+      spell("Blood Lust", 2, scene().battle()->bloodLustCost);
+      {
+        const auto &effects = scene().committed().native.wizards->effects;
+        const auto drawn = std::any_of(scene().frame().queue.begin(), scene().frame().queue.end(),
+            [&](const auto &row) {
+              if (!row.actor || row.actor->family != game::Family::missileEffect || !row.draw.visible)
+                return false;
+              const auto &effect = effects.at(row.actor->slot);
+              return effect.spell == 42 && effect.generation == row.actor->generation &&
+                     scene().scene().animationSnapshot(*row.actor, 3).frame == row.draw.frame;
+            });
+        check(drawn, "Blood Lust missing from cast frame");
+      }
+      saveFrame(scene(), out, "bloodlust");
+      // Duplicate Blood Lust while effect pending refuses.
+      const auto afterCast = state();
+      press("Blood Lust");
+      actor(2);
+      check(state() == afterCast, "duplicate pending Blood Lust accepted");
+      // Step 1 tick: Blood Lust applies timer94=600 -> decremented to 599 by maintainCreature.
+      press("Step");
+      check(scene().committed().world.creatures.at(2).ai.bloodLust &&
+            scene().committed().maintenance.at(2).timer94 == 599,
+            "Blood Lust did not activate");
+      actor(2);
+      const auto buffedHud = viewer.findChild<QLabel *>("selection")->text();
+      check(buffedHud.contains("Your Faun #2") && buffedHud.contains("Blood Lust"),
+            "Blood Lust HUD " + buffedHud.toStdString());
+      // Test Faun Guard on wizard #0 and mixed-species group attack on enemy #3.
+      actor(7);
+      press("Guard");
+      actor(0);
+      check(scene().ordersFor(*viewer.selection())->guard == scene().battle()->wizard,
+            "faun guard " + feedback());
+      actor(1);
+      actor(2, false, true);
+      actor(6, false, true);
+      actor(3, true);
+      check(feedback() == "Ordered Attack #3", "mixed group attack " + feedback());
+      advance(30);
+      file("Save", out / "fight.mnw");
+      check(fs::exists(out / "fight.mnw"), "roster save");
+    }
+    check(scene().tick() == 30 && scene().committed().world.creatures.at(2).ai.bloodLust,
+          "roster mid-battle state");
+    saveFrame(scene(), out, "mid");
+    check(viewer.grab().save(QString::fromStdString((out / "hud.png").string())), "roster HUD capture");
+    // Finish the battle using the adaptive policy through real viewer controls.
+    const auto profile = encounter::decodeInputs(scene().world().state().campaign);
+    while (scene().battle()->result == BattleResult::playing) {
+      const auto tick = scene().tick();
+      check(tick < 2000, "roster battle did not finish");
+      if (tick % 2 == 0) {
+        using skirmish::Action;
+        const auto d = skirmish::decide(scene().committed(), profile);
+        const auto status = *scene().battle();
+        switch (d.action) {
+        case Action::wait: break;
+        case Action::summon:
+          press("Summon Crocodile");
+          check(scene().battle()->mana + status.summonCost == status.mana, "roster summon " + feedback());
+          break;
+        case Action::summonFaun:
+          press("Summon Faun");
+          check(scene().battle()->mana + status.faunCost == status.mana, "roster faun " + feedback());
+          break;
+        case Action::bloodLust:
+          spell("Blood Lust", d.target.slot, status.bloodLustCost);
+          break;
+        case Action::capture:
+          actor(d.units.front().slot);
+          ground(status.power->stand.x, status.power->stand.y);
+          check(feedback().find("Ordered Move") == 0, "roster capture " + feedback());
+          break;
+        case Action::attack:
+          for (unsigned i = 0; i < d.units.size(); ++i)
+            actor(d.units[i].slot, false, i != 0);
+          actor(d.target.slot, true);
+          check(feedback() == "Ordered Attack #" + std::to_string(d.target.slot), "roster attack " + feedback());
+          break;
+        case Action::cure:
+          spell("Cure", d.target.slot, status.cureCost);
+          break;
+        case Action::sphere:
+          spell("Magic Sphere", d.target.slot, status.sphereCost);
+          break;
+        }
+      }
+      advance(tick + 1);
+    }
+    saveFrame(scene(), out, "end");
+    std::cout << "roster " << (scene().battle()->result == BattleResult::victory ? "victory" : "defeat")
+              << " tick " << scene().tick() << " summons " << scene().committed().native.wizards->summons
+              << " casts " << scene().committed().native.wizards->casts << std::endl;
   }
   void controls() {
     const auto start = game::encodeSnapshot(scene().world().state());
@@ -1063,12 +1240,20 @@ int main(int argc, char **argv) try {
   else {
     const bool tactics = mode == "recovery" || mode == "line";
     const bool adaptive = argc == 6 && (mode == "skirmish" || mode == "inspect");
-    const bool commander = adaptive || tactics || mode == "commander";
+    const bool commander = adaptive || tactics || mode == "commander" || mode == "roster";
     check(commander || mode == "play" || mode == "controls" || mode == "mana" || mode == "veterancy", "mode");
     using encounter::BattleMode;
-    const auto initial = argc == 6 && !adaptive ? BattleMode::standard :
-                         mode == "veterancy" || commander ? BattleMode::veterancy :
-                         mode == "mana" ? BattleMode::power : BattleMode::standard;
+    BattleMode initial = BattleMode::standard;
+    if (mode == "roster")
+      initial = BattleMode::roster;
+    else if (mode == "skirmish")
+      initial = encounter::battleMode(game::readSnapshot(fs::path(argv[5]) / "start.mnw").campaign);
+    else if (argc == 6 && !adaptive)
+      initial = BattleMode::standard;
+    else if (mode == "veterancy" || commander)
+      initial = BattleMode::veterancy;
+    else if (mode == "mana")
+      initial = BattleMode::power;
     BattleViewer viewer(argv[2], {}, initial);
     if (commander)
       viewer.setCommander(true);
@@ -1076,7 +1261,9 @@ int main(int argc, char **argv) try {
     QGuiApplication::sync();
     Player player(viewer, argv[3]);
     const auto load = argc == 6 ? std::optional<fs::path>(argv[5]) : std::nullopt;
-    if (mode == "skirmish")
+    if (mode == "roster")
+      player.rosterBattle(load);
+    else if (mode == "skirmish")
       player.skirmishBattle(*load);
     else if (mode == "inspect")
       player.inspect(*load);
