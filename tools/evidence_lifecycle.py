@@ -275,7 +275,7 @@ def export_retirement(root, plan_id):
     return dict(path=str(path), entries=len(existing), deletion_performed=False)
 
 
-def verify_acceptance(root, base, evidence_ids):
+def verify_acceptance(root, base, evidence_ids, *, verified_objects=None):
     """Hash original staged/consumed payloads without making recovery snapshots."""
     from coverage_scoped import View
     from coverage_gate import REGISTER
@@ -301,7 +301,10 @@ def verify_acceptance(root, base, evidence_ids):
                     hashes.add(ref[0])
                 if total > settings['maximum_evidence_bytes']:
                     raise ValueError('Acceptance payload budget exceeded; narrow acquisition or review the finite budget')
-                view.reader.resolver.copy(*ref, Sink())
+                if verified_objects is None or ref not in verified_objects:
+                    view.reader.resolver.copy(*ref, Sink())
+                    if verified_objects is not None:
+                        verified_objects.add(ref)
                 result.append(dict(path=name, sha256=ref[0], size=ref[1]))
         return result
     finally:

@@ -79,7 +79,19 @@ def decode(data, *, directory=None):
         raise ValueError('Invalid evidence manifest header or size')
     entries = {}
     last = ''
-    prefix = (directory + '/') if directory is not None else None
+    dir_ok = False
+    if directory is not None:
+        clean_dir = (
+            isinstance(directory, str) and '\\' not in directory and '//' not in directory
+            and not directory.startswith('./') and not directory.endswith('/') and '/.' not in directory
+        )
+        if clean_dir:
+            prefix = directory + '/'
+            dir_ok = (
+                prefix.startswith(MANIFEST_ROOTS)
+                and not prefix.startswith('research/runtime/coverage/subsystems/')
+                and directory != 'research/runtime/coverage/subsystems'
+            )
     for row in data[len(header):].splitlines(keepends=True):
         match = pattern.fullmatch(row)
         if not match:
@@ -88,10 +100,17 @@ def decode(data, *, directory=None):
         name = filename.decode('ascii')
         if name <= last or len(filename) > 255 or not _allowed_basename(name):
             raise ValueError('Duplicate, unsorted or disallowed manifest name: ' + name)
-        if prefix is not None:
-            full = prefix + name
-            if not full.startswith(MANIFEST_ROOTS) or not artifact_fn(full):
-                raise ValueError('Manifest entry outside artifact policy: ' + full)
+        if directory is not None:
+            if not dir_ok:
+                full = directory + '/' + name
+                if not full.startswith(MANIFEST_ROOTS) or not artifact_fn(full):
+                    raise ValueError('Manifest entry outside artifact policy: ' + full)
+            elif name.endswith('.md'):
+                if not (
+                    (directory == 'research/runtime/coverage' and name.startswith('summary'))
+                    or (directory == 'research/runtime' and name == 'coverage-summary.md')
+                ):
+                    raise ValueError('Manifest entry outside artifact policy: ' + directory + '/' + name)
         entries[name] = magic + sha + b' ' + size + b'\n'
         last = name
     return entries

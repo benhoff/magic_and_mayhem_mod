@@ -182,5 +182,51 @@ class Shards(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'directory review receipt'):
             preserve_storage(storage(acc), storage(broken))
 
+    def test_opaque_trusted_receipt_index_verifies_hash_and_rejects_tampering(self):
+        import subprocess
+        from coverage_reviews import enable_directory_mode
+        subprocess.run(['git', '-C', str(self.root), 'init', '-q'], check=True)
+        subprocess.run(['git', '-C', str(self.root), 'config', 'user.name', 'Test'], check=True)
+        subprocess.run(['git', '-C', str(self.root), 'config', 'user.email', 'test@example.invalid'], check=True)
+        self.seed([{'id': 'historic-1'}])
+        freeze_journal(self.root)
+        current = json.loads(self.path.read_bytes())
+        current['receipt_index'] = store_receipts(self.root, [{'id': 'pin-1'}, {'id': 'pin-2'}])
+        self.path.write_bytes(encoded(current))
+        enable_directory_mode(self.root)
+        subprocess.run(['git', '-C', str(self.root), 'add', '.'], check=True)
+        subprocess.run(['git', '-C', str(self.root), 'commit', '-qm', 'pinned'], check=True)
+        # Opaque mode skips parsing trusted pinned receipts while preserving receipt_index and directory receipts.
+        store_receipts(self.root, [{'id': 'dir-new'}])
+        acc = accepted_journal(self.root, opaque_receipts=True)
+        self.assertEqual(acc['reviews'], [])
+        self.assertEqual([i['id'] for i in acc['receipt_index']], ['pin-1', 'pin-2'])
+        loaded, paths = load_journal(
+            self.root,
+            trusted_frozen_sha256=acc['frozen_sha256'],
+            trusted_receipt_index=acc['receipt_index'],
+        )
+        self.assertEqual([r['id'] for r in loaded['reviews']], ['dir-new'])
+        self.assertIn(receipt_path(acc['receipt_index'][0]['sha256']), paths)
+        # Duplicate ID against an opaque pinned receipt is still rejected.
+        store_receipts(self.root, [{'id': 'pin-1', 'extra': 'dup'}])
+        with self.assertRaisesRegex(ValueError, 'duplicate directory review receipt ID'):
+            load_journal(
+                self.root,
+                trusted_frozen_sha256=acc['frozen_sha256'],
+                trusted_receipt_index=acc['receipt_index'],
+            )
+        # Tampering with an opaque pinned receipt file still fails hash verification.
+        for p in (self.root / 'research/runtime/coverage/review-receipts').glob('*.jsonl'):
+            if p.stem not in {i['sha256'] for i in acc['receipt_index']}:
+                p.unlink()
+        (self.root / receipt_path(acc['receipt_index'][0]['sha256'])).write_bytes(b'corrupted\n')
+        with self.assertRaisesRegex(ValueError, 'receipt hash mismatch'):
+            load_journal(
+                self.root,
+                trusted_frozen_sha256=acc['frozen_sha256'],
+                trusted_receipt_index=acc['receipt_index'],
+            )
+
 
 if __name__ == '__main__': unittest.main()

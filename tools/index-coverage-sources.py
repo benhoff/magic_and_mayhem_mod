@@ -41,10 +41,26 @@ def in_scope(path):
 
 
 def source_paths(root):
-    candidates = [p for name in SOURCE_ROOTS for p in (root/name).rglob('*')]
-    candidates.extend(root.iterdir())
-    return sorted({p.relative_to(root).as_posix() for p in candidates
-                   if p.is_file() and in_scope(p.relative_to(root))})
+    import os
+    root = Path(root)
+    found = set()
+    root_str = str(root)
+    for name in SOURCE_ROOTS:
+        top = root / name
+        if not top.is_dir():
+            continue
+        for dirpath, dirnames, filenames in os.walk(top):
+            dirnames[:] = [d for d in dirnames if d not in _EXCLUDED_PARTS]
+            rel_dir = os.path.relpath(dirpath, root_str).replace(os.sep, '/')
+            for fn in filenames:
+                rel = f'{rel_dir}/{fn}'
+                if in_scope(rel) and os.path.isfile(os.path.join(dirpath, fn)):
+                    found.add(rel)
+    with os.scandir(root) as it:
+        for entry in it:
+            if entry.is_file() and in_scope(entry.name):
+                found.add(entry.name)
+    return sorted(found)
 
 
 def source_references(behaviors, aliases=None):
@@ -63,7 +79,18 @@ def index(root, register, aliases=None):
     if aliases is None:
         import path_aliases
         aliases = path_aliases.load(root)
-    return index_paths(source_paths(root), register, lambda path: hashlib.sha256((root/path).read_bytes()).hexdigest(),
+    root = Path(root)
+    paths = source_paths(root)
+    if len(paths) >= 64:
+        from concurrent.futures import ThreadPoolExecutor
+        import os
+        workers = min(4, max(1, os.cpu_count() or 1))
+        def _hash(rel):
+            return hashlib.sha256((root / rel).read_bytes()).hexdigest()
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            shas = dict(zip(paths, pool.map(_hash, paths)))
+        return index_paths(paths, register, shas.__getitem__, aliases=aliases)
+    return index_paths(paths, register, lambda path: hashlib.sha256((root/path).read_bytes()).hexdigest(),
                        aliases=aliases)
 
 

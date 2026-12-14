@@ -178,11 +178,14 @@ class Workspace:
         from evidence_lifecycle import policy
         from coverage_reviews import accepted_journal
         finite = policy(self.root) is not None
-        accepted = accepted_journal(self.root) if finite else {}
+        use_opaque = finite and self.version == 2
+        accepted = accepted_journal(self.root, opaque_receipts=use_opaque) if finite else {}
+        trusted_receipts = accepted.get('receipt_index', ()) if use_opaque else ()
         from evidence_local import local_evidence
         with local_evidence(self.root, verify_archives=False):
             journal, _ = load_journal(self.root, trusted_archives=accepted.get('archives', []),
-                                      trusted_frozen_sha256=accepted.get('frozen_sha256'))
+                                      trusted_frozen_sha256=accepted.get('frozen_sha256'),
+                                      trusted_receipt_index=trusted_receipts)
         if finite:
             if 'frozen_sha256' in accepted:
                 preserve_storage(accepted, journal)
@@ -191,7 +194,9 @@ class Workspace:
                 raise ValueError('Accepted active receipt removed or rewritten')
         if journal.get('schema') != 1:
             raise ValueError('Unsupported review journal schema')
-        ids = [r['id'] for r in journal['reviews']]
+        review_ids = {r['id'] for r in journal['reviews']}
+        opaque_pinned = [item for item in journal.get('receipt_index', ()) if item['id'] not in review_ids]
+        ids = [item['id'] for item in opaque_pinned] + [r['id'] for r in journal['reviews']]
         if len(set(ids)) != len(ids):
             raise ValueError('Duplicate journal receipt ID')
         previous = json.loads(self.meta('imported_ids') or '[]')
@@ -199,6 +204,13 @@ class Workspace:
         expected = [rid for rid in previous if rid in ids] if finite else previous
         if [rid for rid in ids if rid in prior] != expected:
             raise ValueError('Imported receipt history removed or reordered; use the correct worktree database')
+        for item in opaque_pinned:
+            rid, sha = item['id'], item['sha256']
+            imported = self.db.execute('SELECT sha256 FROM imported_fingerprints WHERE id=?', (rid,)).fetchone()
+            local = self.db.execute('SELECT record_json FROM receipts WHERE id=?', (rid,)).fetchone()
+            if (imported and imported[0] != sha) or (local and hashlib.sha256(local[0].encode()).hexdigest() != sha):
+                raise ValueError('Receipt ID reused with different content: ' + rid)
+            self.db.execute('INSERT OR IGNORE INTO imported_fingerprints VALUES (?,?)', (rid, sha))
         for review in journal['reviews']:
             if self.version == 1:
                 self.insert(review)
@@ -214,7 +226,7 @@ class Workspace:
         return journal
 
     def pending(self, journal):
-        ids = {r['id'] for r in journal['reviews']}
+        ids = {r['id'] for r in journal['reviews']} | {item['id'] for item in journal.get('receipt_index', ())}
         return [json.loads(row[0]) for row in self.db.execute('SELECT record_json FROM receipts ORDER BY sequence')
                 if json.loads(row[0])['id'] not in ids]
 
@@ -304,19 +316,19 @@ def gate_cli():
     return module
 
 
-def capture(root, base):
+def capture(root, base, *, verified_objects=None):
     from evidence_local import local_evidence
     with local_evidence(root,verify_archives='change_scope_index'not in json.loads((Path(root)/REGISTER).read_bytes())):
-        return _capture(root, base)
+        return _capture(root, base, verified_objects=verified_objects)
 
 
-def _capture(root, base):
+def _capture(root, base, *, verified_objects=None):
     cli = gate_cli()
     # Resolve a moving branch name once. This is deliberately not a pass cache.
     head = cli.git(root, 'rev-parse', '--verify', 'HEAD^{commit}').decode().strip()
     if 'change_scope_index' in json.loads((Path(root)/REGISTER).read_bytes()):
         from coverage_scoped import capture as scoped_capture
-        before,after,audit_report,journal,commit=scoped_capture(root,base)
+        before,after,audit_report,journal,commit=scoped_capture(root,base,verified_objects=verified_objects)
     else:
         before, commit = cli.git_snapshot(root, base)
         after, audit_report = snapshot(root)
@@ -504,8 +516,9 @@ def _finish(workspace, base, reason, validation_reason, message, index_reason=No
             if not index_reason.strip():
                 raise ValueError('Index review reason cannot be empty')
             measure('source_index', lambda: refresh_index(workspace.root))
+        verified_objects = set()
         before, after, audit_report, journal, history, commit, head = measure(
-            'snapshots', lambda: capture(workspace.root, base))
+            'snapshots', lambda: capture(workspace.root, base, verified_objects=verified_objects))
         if commit != head:
             raise ValueError('Finish must review against the current HEAD')
         delta = changes(before, after)
@@ -564,7 +577,8 @@ def _finish(workspace, base, reason, validation_reason, message, index_reason=No
     payloads = (measure('acceptance_payloads', lambda: verify_acceptance(workspace.root, head,
                     set(audit_report.get('checked_evidence', after['evidence']))
                     - set(audit_report['findings'].get('retired_evidence', []))
-                    - set(audit_report['findings'].get('unavailable_evidence', [])))) if lifecycle else [])
+                    - set(audit_report['findings'].get('unavailable_evidence', [])),
+                    verified_objects=verified_objects)) if lifecycle else [])
     if keep_backups and shared and backups[-1]['tree'] != checked_tree:
         raise ValueError('Index changed after source retention; review the new candidate')
     limitations = {

@@ -150,7 +150,8 @@ def compact_frozen_journal(root):
 
 
 def read_journal(read_bytes, path=REVIEWS, *, trusted_archives=(), raw_bytes=None,
-                 trusted_frozen_sha256=None, receipt_cache=None, receipt_files=None):
+                 trusted_frozen_sha256=None, trusted_receipt_index=(),
+                 receipt_cache=None, receipt_files=None, raw_sha=None):
     """Read current or historical Git bytes without executing historical code."""
     journal = json.loads(read_bytes(path))
     reviews = []
@@ -197,10 +198,21 @@ def read_journal(read_bytes, path=REVIEWS, *, trusted_archives=(), raw_bytes=Non
         paths.add(FROZEN)
         seen = {review['id'] for review in reviews}
         pinned_shas = set()
+        trusted_pinned = {item['sha256']: item['id'] for item in trusted_receipt_index}
         for item in journal['receipt_index']:
             if set(item) != {'id', 'sha256'} or not isinstance(item['id'], str) or item['id'] in seen:
                 raise ValueError('Invalid or duplicate indexed review receipt ID')
             name = receipt_path(item['sha256'])
+            if trusted_pinned.get(item['sha256']) == item['id']:
+                if raw_bytes is None and raw_sha is None:
+                    raise ValueError('Opaque accepted review receipts require actual reference bytes')
+                actual_sha = raw_sha(name) if raw_sha is not None else sha256(raw_bytes(name))
+                if actual_sha != item['sha256']:
+                    raise ValueError('Review receipt hash mismatch: ' + name)
+                paths.add(name)
+                pinned_shas.add(item['sha256'])
+                seen.add(item['id'])
+                continue
             data = read_receipt(name)
             cached = receipt_cache.get(item['sha256']) if receipt_cache is not None else None
             if cached is not None and cached[0] == data:
@@ -257,7 +269,8 @@ def read_journal(read_bytes, path=REVIEWS, *, trusted_archives=(), raw_bytes=Non
     return out, paths
 
 
-def load_journal(root, path=REVIEWS, *, trusted_archives=(), trusted_frozen_sha256=None):
+def load_journal(root, path=REVIEWS, *, trusted_archives=(), trusted_frozen_sha256=None,
+                 trusted_receipt_index=()):
     root = Path(root).resolve()
     receipt_dir = root / RECEIPTS
     receipt_files = sorted(
@@ -272,10 +285,11 @@ def load_journal(root, path=REVIEWS, *, trusted_archives=(), trusted_frozen_sha2
         return read_journal(read, path, trusted_archives=trusted_archives,
                             raw_bytes=lambda name: (root/name).read_bytes(),
                             trusted_frozen_sha256=trusted_frozen_sha256,
+                            trusted_receipt_index=trusted_receipt_index,
                             receipt_files=receipt_files)
 
 
-def accepted_journal(root):
+def accepted_journal(root, *, opaque_receipts=False):
     """Read source-controlled acceptance metadata, without historical payloads."""
     import os
     import subprocess
@@ -329,8 +343,10 @@ def accepted_journal(root):
         if 'frozen_sha256' not in document:
             return document
         receipt_files = sorted(n for n in blobs if n.startswith(RECEIPTS) and n.endswith('.jsonl'))
+        trusted_receipts = document.get('receipt_index', ()) if opaque_receipts else ()
         return read_journal(raw, trusted_archives=document.get('archives', []), raw_bytes=raw,
                             trusted_frozen_sha256=document.get('frozen_sha256'),
+                            trusted_receipt_index=trusted_receipts,
                             receipt_files=receipt_files)[0]
     finally:
         for stream in (batch.stdin, batch.stdout, batch.stderr):

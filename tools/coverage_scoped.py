@@ -28,7 +28,7 @@ from coverage_gate import (
     changes,
     gap_items,
 )
-from coverage_reviews import FROZEN, RECEIPTS, read_journal, storage
+from coverage_reviews import FROZEN, RECEIPTS, read_journal, receipt_path, storage
 from coverage_audit import audit, source_hashes, pointer
 
 INDEX = "change_scope_index"
@@ -783,7 +783,7 @@ def strings(value):
 
 def scoped_snapshot(view, reg, deps, changed, bids, eids, wide=False, trusted_archives=(),
                     historical_evidence=None, historical_builds=(), evidence_fields=None,
-                    trusted_frozen_sha256=None, shared_state=None):
+                    trusted_frozen_sha256=None, shared_state=None, trusted_receipt_index=()):
     from evidence_lifecycle import retired
     retired_ids = retired(view, reg)
     selected_retired = {e: retired_ids[e] for e in eids if e in retired_ids}
@@ -871,9 +871,13 @@ def scoped_snapshot(view, reg, deps, changed, bids, eids, wide=False, trusted_ar
     selected["evidence_applicability"] = refs
     receipt_cache = shared_state.setdefault("receipt_cache", {}) if shared_state is not None else None
     receipt_files = sorted(n for n in view.entries if n.startswith(RECEIPTS) and n.endswith(".jsonl"))
+    if trusted_receipt_index:
+        view.prefetch_oids(receipt_path(item["sha256"]) for item in trusted_receipt_index)
     journal, paths = read_journal(view.payload, trusted_archives=trusted_archives,
                                   raw_bytes=view.raw, trusted_frozen_sha256=trusted_frozen_sha256,
-                                  receipt_cache=receipt_cache, receipt_files=receipt_files)
+                                  trusted_receipt_index=trusted_receipt_index,
+                                  receipt_cache=receipt_cache, receipt_files=receipt_files,
+                                  raw_sha=view.raw_sha)
     unindexed = {n for n in changed & view.entries.keys()
                  if (n == FROZEN or n.startswith(RECEIPTS)) and n not in paths}
     if unindexed:
@@ -1163,7 +1167,7 @@ def scoped_snapshot(view, reg, deps, changed, bids, eids, wide=False, trusted_ar
     return result, report, journal
 
 
-def _capture(root, base, staged=False):
+def _capture(root, base, staged=False, *, verified_objects=None):
     before = View(
         root,
         git(root, "rev-parse", "--verify", "--end-of-options", base + "^{commit}")
@@ -1236,6 +1240,7 @@ def _capture(root, base, staged=False):
         before_reviews = before.value(REVIEWS)
         trusted_archives = before_reviews.get('archives', [])
         trusted_frozen = before_reviews.get('frozen_sha256')
+        trusted_receipts = before_reviews.get('receipt_index', ())
         old_builds = {b['id']: b for b in old['builds']}
         old_behaviors = {b['id']: b for b in old['behaviors']}
         historical_builds = {b['id'] for b in new['builds'] if old_builds.get(b['id']) == b}
@@ -1248,13 +1253,15 @@ def _capture(root, base, staged=False):
         # Both audits still verify the payload and evaluate it against their own sources.
         evidence_fields = {}
         shared_state = {}
+        if verified_objects is not None:
+            shared_state["verified_objects"] = verified_objects
         first, _, _ = scoped_snapshot(before, old, olddeps, changed, bids, eids, wide, trusted_archives,
                                       old_evidence, historical_builds, evidence_fields, trusted_frozen,
-                                      shared_state=shared_state)
+                                      shared_state=shared_state, trusted_receipt_index=trusted_receipts)
         second, report, journal = scoped_snapshot(
             after, new, newdeps, changed, bids, eids, wide, trusted_archives,
             old_evidence, historical_builds, evidence_fields, trusted_frozen,
-            shared_state=shared_state
+            shared_state=shared_state, trusted_receipt_index=trusted_receipts
         )
         report['checked_scope']['historical_review_archives'] = 'Unchanged accepted references checked; supporting shard payloads not reopened.'
         return first, second, report, journal, before.revision
@@ -1320,13 +1327,13 @@ def _write_index(root):
         view.close()
 
 
-def capture(root, base, staged=False):
+def capture(root, base, staged=False, *, verified_objects=None):
     from evidence_local import local_evidence
 
     from verification_budget import workers
 
     with workers(root, snapshot=True), local_evidence(root, verify_archives=False):
-        return _capture(root, base, staged)
+        return _capture(root, base, staged, verified_objects=verified_objects)
 
 
 def enabled(root, staged=False):
