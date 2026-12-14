@@ -159,10 +159,13 @@ WorldRasterBatch validateWorldRasterBatch(
   const auto &h = b.header;
   const bool canonical = policy == WorldBatchSourcePolicy::canonicalV3;
   const bool descriptorCrc = h[2] == MNM_WORLD_BATCH_DESCRIPTOR_CRC_V6;
+  const bool sceneBypass = !canonical && h[13] == MNM_WORLD_BATCH_SCENE_BYPASS;
   if ((canonical ? h[2] != 3 : h[2] != 5 && !descriptorCrc) ||
       h[3] != 64 || h[4] != ordinal || h[5] != queue || h[6] != sequence ||
       h[7] != canvas || h[8] != width || h[9] != height || h[10] != width ||
-      !mnm_world_batch_extent(width, height, h[10]) || h[13] != 1 || !h[14] ||
+      !mnm_world_batch_extent(width, height, h[10]) ||
+      (!sceneBypass && h[13] != 1) ||
+      (sceneBypass ? h[14] != 0 : !h[14]) ||
       h[14] > MNM_WORLD_BATCH_MAX || h[14] != rasters.size() ||
       h[15] != priorRasters + h[14] || h[11] != h[14] * 16 ||
       request.size() != 64 + h[11])

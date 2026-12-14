@@ -4,7 +4,7 @@
 
 static u8* live_scene_channel;
 static u32 live_scene_queue, live_scene_shadow_remaining;
-static int live_scene_forest_present;
+static int live_scene_forest_present, live_scene_pe32_draw_bypass;
 static u32 live_scene_presort_serial, live_scene_presort_count;
 static u8 live_scene_presort_rows[MNM_LSW_SHADOW_ROWS*MNM_LSW_SHADOW_ROW];
 
@@ -55,6 +55,14 @@ static void live_scene_open(char* name,u32 length,u32 capacity) {
         return;
     }
     live_scene_forest_present=forest_present;
+    if (forest_present &&
+        GetEnvironmentVariableA(MNM_LSW_PE32_DRAW_BYPASS,setting,sizeof setting)==1 &&
+        setting[0]=='1') {
+        char compare_setting[8];
+        const u32 cmp_len=GetEnvironmentVariableA(MNM_LSW_COMPARE_FRAMES,compare_setting,sizeof compare_setting);
+        if (!cmp_len || (cmp_len==1 && compare_setting[0]=='0'))
+            live_scene_pe32_draw_bypass=1;
+    }
     live_scene_channel=channel;
 }
 
@@ -199,6 +207,67 @@ static int live_scene_pointer_hits(u8* packet) {
         return 1;
     }
     return 0;
+}
+
+static int live_scene_pe32_bypass_ready(u32 queue,const struct Surface* target) {
+    if (!live_scene_pe32_draw_bypass || !live_scene_channel || !target ||
+        !mnm_world_batch_extent(target->width,target->height,target->stride))
+        return 0;
+    static const u8 rng_prologue[10]={0x8b,0x01,0x56,0x8b,0x14,0x85,0x40,0xb9,0x5e,0x00};
+    if (!readable(0x54e200u,sizeof rng_prologue) ||
+        !continuous_equal((const u8*)0x54e200u,rng_prologue,sizeof rng_prologue))
+        return 0;
+    if (!readable(0x6e1f24u,4) || get((void*)0x6e1f24u) ||
+        !readable(0x6e1f88u,4) || get((void*)0x6e1f88u))
+        return 0;
+    if (!readable(queue,24)) return 0;
+    const u32 base=get((void*)queue), count=get((void*)(queue+8)), cap=get((void*)(queue+12));
+    if (count>cap || count>MNM_WORLD_BATCH_MAX || (count && !readable(base,count*36)))
+        return 0;
+    const u8* packet=live_scene_channel;
+    const u32 serial=__atomic_load_n((const u32*)(packet+MNM_LSW_SERIAL),__ATOMIC_ACQUIRE);
+    if (!serial || (serial&1) ||
+        get(packet+8)!=MNM_LSW_EXTENSIBLE_VERSION ||
+        get(packet+MNM_LSW_STATUS)!=0 ||
+        get(packet+MNM_LSW_BYTES_AT)<MNM_LSW_HEADER ||
+        get(packet+MNM_LSW_WORLD)!=continuous_generation_low ||
+        get(packet+MNM_LSW_WORLD+4)!=continuous_generation_high ||
+        get(packet+MNM_LSW_SURFACE)!=target->width ||
+        get(packet+MNM_LSW_SURFACE+4)!=target->height)
+        return 0;
+    return 1;
+}
+
+/* SM12 exact kind-8 particle-RNG parity scan: the only non-rendering state
+ * write inside 0x5002a0 across all 17 particle/trail vtables is 1 draw from
+ * 0x6574c8 via 0x54e200 for vtables 0x5c74e4/0x5c74fc/0x5c7514 when the owner
+ * actor is sighted by localPlayer (0x644520) and bank header frameCount != 0. */
+static void live_scene_pe32_kind8_rng(u32 queue) {
+    if (!readable(0x644520u,4)) return;
+    const u32 local_player=get((void*)0x644520u);
+    if (local_player>=8u) return;
+    const u32 base=get((void*)queue), count=get((void*)(queue+8));
+    typedef u32 (__attribute__((thiscall)) *RngNext)(u32);
+    const RngNext rng_next=(RngNext)0x54e200u;
+    for (u32 i=0;i<count;++i) {
+        const u8* row=(const u8*)(base+i*36u);
+        if (get(row+24)!=8u) continue;
+        const u32 obj=get(row+4);
+        if (!readable(obj,0x20u)) continue;
+        const u32 vtbl=get((void*)obj);
+        u32 bank_global=0;
+        if (vtbl==0x5c74e4u) bank_global=0x6f2150u;
+        else if (vtbl==0x5c74fcu) bank_global=0x6f2268u;
+        else if (vtbl==0x5c7514u) bank_global=0x6f21e8u;
+        else continue;
+        if (!readable(bank_global,4)) continue;
+        const u32 bank_hdr=get((void*)bank_global);
+        if (!bank_hdr || !readable(bank_hdr,16) || !get((void*)(bank_hdr+12))) continue;
+        const u32 owner=get((void*)(obj+0x1cu));
+        if (!owner || !readable(owner+0x24u+local_player*4u,4) ||
+            !get((void*)(owner+0x24u+local_player*4u))) continue;
+        rng_next(0x6574c8u);
+    }
 }
 
 static void live_scene_enter(u32 queue) {

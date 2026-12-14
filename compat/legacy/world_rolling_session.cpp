@@ -1,4 +1,5 @@
 #include "world_rolling_session.hpp"
+#include "../../protocols/include/mnm/world_raster_batch_v3.h"
 #include "../../renderer/failure_diagnostics.hpp"
 #include <chrono>
 #include <limits>
@@ -171,6 +172,8 @@ render::Image WorldRollingSession::consumeStream(
               canvas, verify_ ? world_.complete(producer_.read(canvas))
                               : world_.completeNormal());
         else if (r[2] == 12){
+          if (r[20] == MNM_WORLD_RETURN_SCENE_BYPASS && !world_.bypassed())
+            throw std::invalid_argument("PE32 scene draw bypass requires accepted host SceneSession draw");
           world_.end(c);
           if(ownerProfile_)ownerCosts_.returnMs+=elapsed(phaseStart);
         }

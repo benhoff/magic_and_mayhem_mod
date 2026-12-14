@@ -97,5 +97,10 @@ static int batch_finish(struct Surface* s){
  if(f==(HANDLE)-1)return 0;int okay=write(f,h,64)&&write(f,batch_rows,h[11]);if(!CloseHandle(f))okay=0;
  return okay&&batch_reply(s,h);
 }
+static int batch_finish_scene_bypass(struct Surface* s){
+ if(!batch_guard_open||batch_count||!batch_identity(s)||!continuous_map||!continuous_resident)return 0;
+ u32 h[16];batch_header(h,s);h[13]=MNM_WORLD_BATCH_SCENE_BYPASS;
+ return journal_flush()&&continuous_finish(s,h);
+}
 
 #include "world_continuous.c"

@@ -4,6 +4,7 @@
 #include <cstdlib>
 #include <charconv>
 #include "../../protocols/include/mnm/canvas_producers_v3.h"
+#include "../../protocols/include/mnm/world_raster_batch_v3.h"
 #include <chrono>
 #include <cstring>
 #include <limits>
@@ -466,7 +467,9 @@ render::Image CanvasWorld::completeFrame(const render::Image *reference, bool ex
   return native;
 }
 void CanvasWorld::end(const CanvasProducer &c) {
-  if (!active_ || !checked_ || !queueDraws_ ||
+  const bool pe32Bypass = c.fields[20] == MNM_WORLD_RETURN_SCENE_BYPASS;
+  if (!active_ || !checked_ ||
+      (pe32Bypass ? (!bypassed_ || queueDraws_ != 0) : !queueDraws_) ||
       c.fields[2] != MNM_PRODUCER_QUEUE_RETURN || c.fields[14] != queue_ ||
       c.fields[3] != canvas_ || !pending_.draws.empty())
     throw std::invalid_argument("Incomplete native World return");

@@ -5,6 +5,7 @@
 #include "../../protocols/include/mnm/world_terrain_snapshot_v1.h"
 #include "../../renderer/failure_diagnostics.hpp"
 #include "resident_world_session.hpp"
+#include "../../protocols/include/mnm/world_raster_batch_v3.h"
 #include "resident_capture_path.hpp"
 #include "resident_profile_capture.hpp"
 #include "gl_viewport.hpp"
@@ -368,6 +369,7 @@ void ResidentWorldSession::pollOwned(bool acceptedNormalQuit){
         if(source.generation==64)firstTick_=source.ticks[0];
         if(source.generation>=64)lastTick_=source.ticks[3];
         regionQueries_+=source.ticks[9];rasters_+=source.handoff.batch.header[14];
+        if(source.handoff.batch.header[13]==MNM_WORLD_BATCH_SCENE_BYPASS) ++pe32DrawBypassedWorlds_;
         completed_=source.generation;returns_=queue.returned;ownedPending_=std::move(source);
         if(liveSceneTerrainBatch_ && frameTrace_)liveScene_->terrainReady(completed_,drawMs);
         if(completed_==64){renderRate_.start();renderRateBase_=completed_+extraFrames_;}
@@ -499,6 +501,7 @@ QJsonObject ResidentWorldSession::report() const {
         {"first_world_canvas",int(world_?world_->firstWorldCanvas():0)},{"world_canvas",int(world_?world_->worldCanvas():0)},{"world_canvas_changes",QString::number(world_?world_->worldCanvasChanges():0)},
         {"world_context_changes",QString::number(world_?world_->worldContextChanges():0)},
         {"world_bypassed_worlds",QString::number(world_?world_->bypassedWorlds():0)},
+        {"pe32_draw_bypassed_worlds",QString::number(pe32DrawBypassedWorlds_)},
         {"native_terrain_direct_draws",QString::number(channel_.directTerrainDraws())},
         {"native_terrain_runs",QString::number(channel_.terrainRuns())},
         {"native_terrain_run_draws",QString::number(channel_.terrainRunDraws())},

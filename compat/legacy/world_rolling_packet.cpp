@@ -1,4 +1,5 @@
 #include "world_rolling_packet.hpp"
+#include "../../protocols/include/mnm/world_raster_batch_v3.h"
 #include <cstring>
 #include <map>
 #include <tuple>
@@ -38,8 +39,9 @@ void validateRollingQueue(const CanvasProducerStream &stream) {
       width = r[5];
       height = r[6];
     } else if (r[2] == 12) {
+      const bool sceneBypass = r[20] == MNM_WORLD_RETURN_SCENE_BYPASS;
       if (entries != 1 || ++returns != 1 || r[14] != 1 || r[3] != canvas ||
-          !checks || !draws)
+          !checks || (sceneBypass ? draws != 0 : !draws))
         throw std::invalid_argument("Rolling queue return invalid");
     } else if (entries && !returns) {
       if (r[2] != 4 && r[2] != 9 && r[2] != 10 && r[2] != 25 && !((r[2]==14 || r[2]==26) && r[3]==canvas))

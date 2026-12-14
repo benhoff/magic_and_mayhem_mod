@@ -918,10 +918,22 @@ before selecting it for import, and falls back to the compatibility frame on any
 pixel difference. `MNM_LIVE_SCENE_COMPARE_FRAMES` also sets the cap (1–96) on
 per-World import records retained in `samples` and `reload_samples`.
 
+Set `MNM_LIVE_SCENE_PE32_DRAW_BYPASS=1` alongside `MNM_LIVE_SCENE_FOREST_PRESENT=1`
+(with `MNM_LIVE_SCENE_COMPARE_FRAMES` unset or `0`) to also bypass the PE32
+draw-queue consumer loop (`0x5002a0`) on admitted Worlds whose v24 snapshot is
+published and valid. Pre-consumer traversal, picking, and simulation side
+effects, SM12's exact three-vtable kind-8 particle-RNG parity, and post-consumer
+queue retirement, active target-marker clear, deferred camera rotation, and
+ambient water audio all remain active, while PE32 skips the 16-bit software
+blitter/capture loop and emits an explicit zero-raster scene-bypass batch
+(`MNM_WORLD_BATCH_SCENE_BYPASS`, `MNM_WORLD_RETURN_SCENE_BYPASS`). Unavailable
+snapshots fall back per World to original `0x5002a0`.
+
 `live_scene.forest_presentation` in the resident report records `host_bypass`,
-`host_bypass_worlds`, `diagnostic_pixel_diff`, native/compatibility/resumed
-imports, per-view native frame counts (`views`), normalized realm counts
-(`realms`), and SM09 overlay counts (`sm09_overlays`). Leave shadow and
+`host_bypass_worlds`, `pe32_draw_bypass`, `diagnostic_pixel_diff`,
+native/compatibility/resumed imports, per-view native frame counts (`views`),
+normalized realm counts (`realms`), and SM09 overlay counts (`sm09_overlays`),
+alongside `pe32_draw_bypassed_worlds` at the top level. Leave shadow and
 terrain/creature batch options off when using `MNM_LIVE_SCENE_FOREST_PRESENT=1`.
 
 #### SceneSession terrain in the resident draw stream

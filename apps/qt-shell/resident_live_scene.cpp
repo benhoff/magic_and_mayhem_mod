@@ -38,6 +38,12 @@ unsigned comparisonBudget(bool forestPresent) {
     return unsigned(count);
 }
 
+bool pe32DrawBypassEnabled() {
+    const auto value=qEnvironmentVariable(MNM_LSW_PE32_DRAW_BYPASS);
+    if (value.isEmpty() || value=="0") return false;
+    if (value=="1") return true;
+    throw std::invalid_argument("Live SceneSession PE32 draw bypass requires 0 or 1");
+}
 bool shadowComparison() {
     const auto value=qEnvironmentVariable(MNM_LSW_SHADOW);
     if (value.isEmpty() || value=="0") return false;
@@ -319,11 +325,14 @@ public:
         if (forestPresent && (shadow || terrainBatch!=TerrainBatch::disabled ||
                               creatureBatch!=CreatureBatch::disabled))
             throw std::invalid_argument("Forest SceneSession presentation requires an independent full snapshot");
+        if (pe32DrawBypass && (!forestPresent || compareBudget>0))
+            throw std::invalid_argument("PE32 draw-consumer bypass requires MNM_LIVE_SCENE_FOREST_PRESENT=1 and host bypass (COMPARE_FRAMES unset or 0)");
         if (cellCreatures && !shadow && !forestPresent)
             throw std::invalid_argument("Live scene cell creature capture requires shadow comparison");
     }
     const bool shadow=shadowComparison();
     const bool forestPresent=forestPresentationEnabled();
+    const bool pe32DrawBypass=pe32DrawBypassEnabled();
     const bool shadowClip=forestPresent || qEnvironmentVariable(MNM_LSW_CELL_CREATURES)=="5";
     const bool mixed=shadowClip || qEnvironmentVariable(MNM_LSW_CELL_CREATURES)=="4";
     const int rasterTick=qEnvironmentVariableIntValue("MNM_LIVE_SCENE_RASTER_TICK");
@@ -992,6 +1001,7 @@ QJsonObject ResidentLiveScene::report() const {
         result.insert("forest_presentation",QJsonObject{
             {"host_bypass",state.compareBudget==0},
             {"host_bypass_worlds",QString::number(state.hostBypassWorlds)},
+            {"pe32_draw_bypass",state.pe32DrawBypass},
             {"diagnostic_pixel_diff",state.compareBudget>0},
             {"native_imports",QString::number(state.nativeImports)},
             {"compatibility_imports",QString::number(state.compatibilityImports)},

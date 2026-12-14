@@ -11,8 +11,16 @@ _scene_enter:
     pushl %ebx
     call _scene_observe
     addl $4, %esp
+    testl %eax, %eax
+    jnz .Lscene_bypass
     fxrstor (%esp)
     movl %ebx, %esp
     popal
     popfl
     jmp *_scene_trampoline
+.Lscene_bypass:
+    fxrstor (%esp)
+    movl %ebx, %esp
+    popal
+    popfl
+    ret

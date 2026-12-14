@@ -1,4 +1,5 @@
 #include "world_snapshot_queue.hpp"
+#include "../../protocols/include/mnm/world_raster_batch_v3.h"
 #include "../../protocols/include/mnm/world_raster_descriptor_crc.h"
 #include <chrono>
 #include <algorithm>
@@ -128,6 +129,8 @@ void WorldSnapshotQueue::capture(){
                              :prepareRollingHandoff(stream,0,block.request,1,0,WorldBatchSourcePolicy::ownedV5,false);
    snapshot.prepareMs=ms(start);
    if (captureScene_) snapshot.scene=captureScene_(block.generation);
+   if (snapshot.handoff.batch.header[13] == MNM_WORLD_BATCH_SCENE_BYPASS && !snapshot.scene)
+     throw std::invalid_argument("PE32 scene draw bypass requires a published LiveSceneWorld snapshot");
    const auto publishStart=compareAck?Clock::now():Clock::time_point{};
    std::vector<std::uint8_t> ack(MNM_CONT_ACK_BYTES);
    mnm_snapshot_ack_encode(ack.data(),block.request.data(),unsigned(block.generation),unsigned(block.generation>>32),unsigned(channel_.nonce()),unsigned(channel_.nonce()>>32));

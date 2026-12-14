@@ -44019,7 +44019,8 @@
         "research/runtime/coverage-ledger.md"
       ],
       "evidence": [
-        "LSW.forest-host-bypass-optin-diff-20261214"
+        "LSW.forest-host-bypass-optin-diff-20261214",
+        "LSW.forest-pe32-draw-consumer-bypass-20261214"
       ],
       "id": "NR.scene-host-bypass-optin-diff",
       "implementation": [
@@ -44109,6 +44110,67 @@
         "reconstruction/rendering/scene_terrain_occlusion.h",
         "reconstruction/rendering/scene_picking_state.h",
         "reconstruction/rendering/scene_consumer_retire.h"
+      ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "apps/scene-session/README.md",
+        "research/runtime/ledger/rendering.md"
+      ],
+      "evidence": [
+        "LSW.forest-pe32-draw-consumer-bypass-20261214"
+      ],
+      "id": "NR.scene-pe32-draw-consumer-bypass",
+      "implementation": [
+        "apps/qt-shell/resident_live_scene.cpp",
+        "apps/qt-shell/resident_world_session.cpp",
+        "apps/qt-shell/resident_world_session.hpp",
+        "compat/legacy/canvas_world.cpp",
+        "compat/legacy/world_raster_batch.cpp",
+        "compat/legacy/world_rolling_handoff.cpp",
+        "compat/legacy/world_rolling_packet.cpp",
+        "compat/legacy/world_rolling_session.cpp",
+        "compat/legacy/world_snapshot_queue.cpp",
+        "protocols/include/mnm/live_scene_world_v1.h",
+        "protocols/include/mnm/world_raster_batch_v3.h",
+        "runtime/scene/canvas_producers.c",
+        "runtime/scene/entry.S",
+        "runtime/scene/live_scene_world.h",
+        "runtime/scene/observer.c",
+        "runtime/scene/world_raster_batch.c"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "Opt-in only (MNM_LIVE_SCENE_PE32_DRAW_BYPASS=1 with MNM_LIVE_SCENE_FOREST_PRESENT=1 and MNM_LIVE_SCENE_COMPARE_FRAMES unset or 0); default launches still execute PE32 0x5002a0 unless opted in.",
+        "PE32 pre-0x5002a0 traversal/sort/reverse-visibility/picking/sight/trails and post-0x5002a0 health-bar/camera-rotation/ambient-water side effects still run natively in Chaos.exe; full traversal decoupling (SM14) remains a separate milestone.",
+        "Paired Forest Apple M1 benchmark confirms PE32 draw-consumer overhead drops to zero rasters (232,005 -> 0), -92.8% wire bytes (430.3 -> 31.1 KB/World), -89.2% VirtualQuery calls (99.0 -> 10.7/World), and -32.8% time_to_pacer p95 (284.0 -> 190.8 ms), while median time_to_pacer remains ~172 ms (vs 154.6 ms) because host LiveSceneWorldPlayer::drawScene (~150-160 ms/World) saturates the 2-slot continuous ring; optimizing host SceneSession::drawScene is the next throughput bottleneck.",
+        "Live verification covers Realms/Celtic/Plains Quick Battle (120/120 Worlds) and Forest views 0-3 + SM09 selection/target overlays + Save/Load/Resume/Quit (388/388 Worlds, paired arms 145 and 133 Worlds); broader realm/campaign coverage and sustained >100-update cadence runs remain separate checks."
+      ],
+      "scope": "Opt-in PE32 0x5002a0 draw-queue consumer bypass (MNM_LIVE_SCENE_PE32_DRAW_BYPASS=1, requiring MNM_LIVE_SCENE_FOREST_PRESENT=1 and host bypass with MNM_LIVE_SCENE_COMPARE_FRAMES unset or 0). When the v24 LiveSceneWorld snapshot is published for the current World generation and admission guards pass (0x54e200 prologue, 0x6e1f24==0, 0x6e1f88==0, valid queue and target), MnmScene.dll skips 0x5002a0's software-blitter and 61-hook raster capture loop via entry.S ret, preserves SM12's exact 3-vtable kind-8 particle-RNG parity (0x5c74e4/0x5c74fc/0x5c7514 -> 0x54e200), leaves pre-0x5002a0 traversal and post-0x5002a0 side effects (health bars, deferred CW/CCW camera rotation, active target-marker clear, ambient water audio) intact in Chaos.exe, and enforces a fail-closed zero-raster wire contract (MNM_WORLD_BATCH_SCENE_BYPASS=2, MNM_WORLD_RETURN_SCENE_BYPASS=3) across PE32, compat/legacy, and qt-shell with per-World fallback to original 0x5002a0 if admission fails.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "live_observation",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "native_rendering",
+      "tests": [
+        "tests/live-scene-world-test.cpp",
+        "tests/menu-resident-quit-test.cpp",
+        "tests/menu-storage-bridge-test.cpp",
+        "tests/native-render-worker-test.cpp"
+      ],
+      "title": "Opt-in PE32 0x5002a0 draw-consumer bypass with fail-closed zero-raster wire contract",
+      "validation_dependencies": [
+        "apps/qt-shell/CMakeLists.txt",
+        "apps/scene-session/profiles/forest-quick-battle.json",
+        "tools/build-scene-observer.py",
+        "tools/engine_cadence.py",
+        "tools/original-manifest.sh",
+        "tools/run-native-game.py"
       ]
     }
   ],
@@ -107638,6 +107700,94 @@
       "scope": "Isolated No-CD 40209ca7 multi-tick advancing World (46afc0) scene pass composing SM03-SM12 native-owned state without original draw-queue submission (scene+0x231==0, 6e8db0==0): effect unlink (49bd20/49a600), creature movement/reservation/occupancy bit-0 repair and 4f13f0 placement, local first-discovery sight propagation (506220/466870/508ca0), native visual history/markers/bars (SM09), native 3-bit terrain occlusion sweep and water-layer nonWaterCount (SM10), native ground/creature/artifact/Raise-Dead/box-select picking and 4a3c70 cursor outputs (SM11), and queue retirement, 52ab80 active marker clear, deferred CW/CCW camera rotation (508a10/4945f0/556330) and 4ff1d0 ambient water audio (SM12).",
       "sha256": "756ba8eaa995c19cb7aa3bedb050fcfb65f5769960326cd01e859d452970aa34",
       "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/observations/plains_pe32_bypass/flow_success"
+        },
+        {
+          "equals": 120,
+          "pointer": "/observations/plains_pe32_bypass/pe32_draw_bypassed_worlds"
+        },
+        {
+          "equals": 0,
+          "pointer": "/observations/plains_pe32_bypass/rasters"
+        },
+        {
+          "equals": 0,
+          "pointer": "/observations/plains_pe32_bypass/total_native_readbacks"
+        },
+        {
+          "equals": 0,
+          "pointer": "/observations/plains_pe32_bypass/fallbacks"
+        },
+        {
+          "equals": true,
+          "pointer": "/observations/forest_views_sm09_pe32_bypass/flow_success"
+        },
+        {
+          "equals": 388,
+          "pointer": "/observations/forest_views_sm09_pe32_bypass/pe32_draw_bypassed_worlds"
+        },
+        {
+          "equals": 0,
+          "pointer": "/observations/forest_views_sm09_pe32_bypass/rasters"
+        },
+        {
+          "equals": [
+            371,
+            5,
+            6,
+            6
+          ],
+          "pointer": "/observations/forest_views_sm09_pe32_bypass/views"
+        },
+        {
+          "equals": 349,
+          "pointer": "/observations/forest_views_sm09_pe32_bypass/sm09_overlays/selected_frames"
+        },
+        {
+          "equals": 339,
+          "pointer": "/observations/forest_views_sm09_pe32_bypass/sm09_overlays/target_marker_frames"
+        },
+        {
+          "equals": 0,
+          "pointer": "/observations/paired_benchmark/arm_host_bypass/pe32_draw_bypassed_worlds"
+        },
+        {
+          "equals": 232005,
+          "pointer": "/observations/paired_benchmark/arm_host_bypass/rasters"
+        },
+        {
+          "equals": 133,
+          "pointer": "/observations/paired_benchmark/arm_pe32_bypass/pe32_draw_bypassed_worlds"
+        },
+        {
+          "equals": 0,
+          "pointer": "/observations/paired_benchmark/arm_pe32_bypass/rasters"
+        },
+        {
+          "equals": 0,
+          "pointer": "/observations/paired_benchmark/arm_pe32_bypass/total_native_readbacks"
+        },
+        {
+          "equals": 0,
+          "pointer": "/observations/paired_benchmark/arm_pe32_bypass/fallbacks"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "LSW.forest-pe32-draw-consumer-bypass-20261214",
+      "kind": "live_observation",
+      "record": "research/runtime/forest-pe32-draw-consumer-bypass-20261214.json",
+      "scope": "Apple M1 GPU unit tests (zero-raster bypass wire/handoff/session/env positive & negative controls), PE32 MnmScene.dll selftest + production builds, live Apple M1 Realms/Celtic/Plains Quick Battle (120/120 PE32-bypassed Worlds, 0 rasters), live Forest views 0-3 + SM09 overlays + Save/Load/Resume/Quit (388/388 PE32-bypassed Worlds, views [371,5,6,6], selected_frames=349, target_marker_frames=339), and matched-binary paired Apple M1 time-to-pacer benchmark (Arm A host-bypass only vs Arm B host+PE32 bypass) on Forest actor-guard-checkpoint Save/Load/Resume/Quit.",
+      "sha256": "2676df6cad5e60a011a2338035ca01ee52d39da109e86ad75a41d7d2b2e1de95",
+      "sources_pointer": "/sources"
     }
   ],
   "scenarios": [
@@ -115615,6 +115765,24 @@
       "id": "SCENE.forest-host-bypass-optin-diff-20261214",
       "level": "live_observation",
       "scope": "Apple M1 unit tests (bypass, refusal fallback, resume, env toggle) plus live Apple M1 checks of non-Forest Quick Battle (Realms/Celtic/Plains diff & bypass), Forest camera views 0-3 and SM09 selection/target overlays under opt-in pixel-diff, and matched-binary paired time-to-pacer benchmark (Arm A opt-in diagnostic diff vs Arm B default host-side bypass) on Forest actor-guard-checkpoint Save/Load/Resume/Quit.",
+      "tests": [
+        "tests/live-scene-world-test.cpp",
+        "tests/menu-resident-quit-test.cpp",
+        "tests/menu-storage-bridge-test.cpp",
+        "tests/native-render-worker-test.cpp"
+      ]
+    },
+    {
+      "behaviors": [
+        "NR.scene-pe32-draw-consumer-bypass",
+        "NR.scene-host-bypass-optin-diff"
+      ],
+      "evidence": [
+        "LSW.forest-pe32-draw-consumer-bypass-20261214"
+      ],
+      "id": "SCENE.forest-pe32-draw-consumer-bypass-20261214",
+      "level": "live_observation",
+      "scope": "Apple M1 GPU unit tests (zero-raster bypass wire/handoff/session/env positive & negative controls), PE32 MnmScene.dll selftest + production builds, live Apple M1 Realms/Celtic/Plains Quick Battle (120/120 PE32-bypassed Worlds, 0 rasters), live Forest views 0-3 + SM09 overlays + Save/Load/Resume/Quit (388/388 PE32-bypassed Worlds, views [371,5,6,6], selected_frames=349, target_marker_frames=339), and matched-binary paired Apple M1 time-to-pacer benchmark (Arm A host-bypass only vs Arm B host+PE32 bypass) on Forest actor-guard-checkpoint Save/Load/Resume/Quit.",
       "tests": [
         "tests/live-scene-world-test.cpp",
         "tests/menu-resident-quit-test.cpp",

@@ -797,6 +797,47 @@ int producer_enter_observe(u32* registers,u32 tag,u8* fx){
  return handled;
 }
 void canvas_producers_queue(u32* registers){u32 error=GetLastError();PRODUCER_TRACE_SCOPE;if(enabled&&!stopped){if(session_producers&&queue>=limit){fail(98,queue);canvas_producers_close();ExitProcess(95);}if(queue_probe_mode)queue_probe_entry(registers,continuous_generation_low,continuous_generation_high);continuous_mark_entry();live_scene_enter(registers[6]);terrain_references_begin(registers[6]);world_body_references_begin(registers[6]);raster_world_open=1;++queue;drawing_update_point(1,registers[6],registers[9]);struct Surface* s=bound();boundary_trace_world(s?s->pixels:0,s?s->width:0,s?s->height:0,s?s->stride:0,queue);checkpoint(s,2);u32 r[24]={0};r[2]=MNM_PRODUCER_QUEUE_ENTRY;extent(r,s);r[14]=queue;emit(r,0,0);if(!journal_flush()){canvas_producers_close();ExitProcess(95);}sao_capture(registers[6]);continuous_order_lines_frame();frame_enter(registers,100);}SetLastError(error);}
+int canvas_producers_queue_continuous(u32* registers){
+ u32 error=GetLastError();PRODUCER_TRACE_SCOPE;int bypassed=0;
+ if(enabled&&!stopped){
+  if(session_producers&&queue>=limit){fail(98,queue);canvas_producers_close();ExitProcess(95);}
+  if(queue_probe_mode)queue_probe_entry(registers,continuous_generation_low,continuous_generation_high);
+  continuous_mark_entry();
+  live_scene_enter(registers[6]);
+  terrain_references_begin(registers[6]);
+  world_body_references_begin(registers[6]);
+  raster_world_open=1;++queue;
+  drawing_update_point(1,registers[6],registers[9]);
+  struct Surface* s=bound();
+  boundary_trace_world(s?s->pixels:0,s?s->width:0,s?s->height:0,s?s->stride:0,queue);
+  checkpoint(s,2);
+  u32 r[24]={0};r[2]=MNM_PRODUCER_QUEUE_ENTRY;extent(r,s);r[14]=queue;emit(r,0,0);
+  if(!journal_flush()){canvas_producers_close();ExitProcess(95);}
+  sao_capture(registers[6]);
+  continuous_order_lines_frame();
+  if(batch_enabled&&raster_active()&&continuous_resident&&continuous_snapshot&&
+     !producer_trace_mode&&!queue_probe_mode&&!caller_state_file&&!pal_file&&
+     live_scene_pe32_bypass_ready(registers[6],s)){
+   if(!batch_start(s)){fail(46,batch_reject);ExitProcess(95);}
+   live_scene_pe32_kind8_rng(registers[6]);
+   if(!batch_finish_scene_bypass(s)){fail(47,queue);ExitProcess(95);}
+   ++s->dirty;
+   checkpoint(s,4);
+   u32 ret[24]={0};ret[2]=MNM_PRODUCER_QUEUE_RETURN;extent(ret,s);ret[14]=queue;
+   ret[15]=bypass_completed;ret[16]=raster_preparations;ret[17]=batch_transfers;
+   ret[19]=0;ret[20]=MNM_WORLD_RETURN_SCENE_BYPASS;
+   emit(ret,0,0);
+   if(!journal_flush()){canvas_producers_close();ExitProcess(95);}
+   drawing_update_point(2,registers[6],registers[9]);
+   if(!continuous_return()){continuous_cancel();ExitProcess(95);}
+   bypassed=1;
+  } else {
+   frame_enter(registers,100);
+  }
+ }
+ SetLastError(error);
+ return bypassed;
+}
 /* Activate only after all entry observers have finished their snapshots and
  * freed temporary process-heap buffers, immediately before original traversal. */
 void canvas_producers_protect(void){u32 error=GetLastError();if(enabled&&!stopped&&batch_enabled&&raster_active()&&!batch_start(bound())){fail(46,batch_reject);ExitProcess(95);}queue_probe_walk();terrain_profile_begin();SetLastError(error);}

@@ -8,6 +8,7 @@ extern void world_begin(u32*,u32);
 extern int canvas_producers_install(void),canvas_producers_continuous(void);
 extern void canvas_producers_session_finish(void);
 extern void canvas_producers_close(void),canvas_producers_queue(u32*),canvas_producers_protect(void);
+extern int canvas_producers_queue_continuous(u32*);
 extern void canvas_palette_close(void),canvas_queue_probe_close(void),canvas_reply_wake_close(void);
 extern int font_trace_install(void);
 extern int boundary_trace_install(void);
@@ -52,13 +53,14 @@ static int save(const u8* bytes,u32 size){
     u32 done=0;while(done<size){u32 wrote=0;if(!WriteFile(file,bytes+done,size-done,&wrote,0)||!wrote||wrote>size-done){CloseHandle(file);return 0;}done+=wrote;}
     return CloseHandle(file)!=0;
 }
-void scene_observe(u32* registers){
-    u32 error=GetLastError();if(!__sync_bool_compare_and_swap(&busy,0,1)){SetLastError(error);return;}
+int scene_observe(u32* registers){
+    u32 error=GetLastError();if(!__sync_bool_compare_and_swap(&busy,0,1)){SetLastError(error);return 0;}
     u8* bytes=0;u32 saved_sample=0;
     if(canvas_producers_continuous()){
         kind8_queue(registers);
-        canvas_producers_queue(registers);canvas_producers_protect();
-        __sync_lock_release(&busy);SetLastError(error);return;
+        const int bypassed=canvas_producers_queue_continuous(registers);
+        if(!bypassed)canvas_producers_protect();
+        __sync_lock_release(&busy);SetLastError(error);return bypassed;
     }
     startup_queue_begin(registers);
     kind8_queue(registers);
@@ -102,6 +104,7 @@ void scene_observe(u32* registers){
 done:
     startup_queue_end(saved_sample);
     if(bytes)HeapFree(GetProcessHeap(),0,bytes);canvas_producers_protect();__sync_lock_release(&busy);SetLastError(error);
+    return 0;
 }
 static int install(u32 base){
     u32 a,b,c,d;__asm__ volatile("cpuid":"=a"(a),"=b"(b),"=c"(c),"=d"(d):"a"(1));if(!(d&(1u<<24)))return 0;

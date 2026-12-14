@@ -4,9 +4,13 @@
 #include "resource-fixtures.hpp"
 #include "../apps/qt-shell/resident_live_scene.hpp"
 #include "../compat/legacy/canvas_world.hpp"
+#include "../compat/legacy/world_raster_batch.hpp"
+#include "../compat/legacy/world_rolling_handoff.hpp"
+#include "../compat/legacy/world_rolling_packet.hpp"
 #include "../compat/legacy/world_rolling_session.hpp"
 #include "../protocols/include/mnm/canvas_producers_v3.h"
 #include "../protocols/include/mnm/live_scene_world_v1.h"
+#include "../protocols/include/mnm/world_raster_batch_v3.h"
 #include "../protocols/include/mnm/published_light_v1.h"
 #include "../protocols/include/mnm/terrain_handoff_ring.h"
 #include "../reconstruction/rendering/sprite_queue.hpp"
@@ -1914,13 +1918,17 @@ int main(int argc,char** argv) try {
     {
         const auto savedPresent=qEnvironmentVariable(MNM_LSW_FOREST_PRESENT);
         const auto savedCompare=qEnvironmentVariable(MNM_LSW_COMPARE_FRAMES);
+        const auto savedPe32=qEnvironmentVariable(MNM_LSW_PE32_DRAW_BYPASS);
         const bool hadPresent=qEnvironmentVariableIsSet(MNM_LSW_FOREST_PRESENT);
         const bool hadCompare=qEnvironmentVariableIsSet(MNM_LSW_COMPARE_FRAMES);
+        const bool hadPe32=qEnvironmentVariableIsSet(MNM_LSW_PE32_DRAW_BYPASS);
         const auto restoreEnv=[&] {
             if (hadPresent) qputenv(MNM_LSW_FOREST_PRESENT,savedPresent.toUtf8());
             else qunsetenv(MNM_LSW_FOREST_PRESENT);
             if (hadCompare) qputenv(MNM_LSW_COMPARE_FRAMES,savedCompare.toUtf8());
             else qunsetenv(MNM_LSW_COMPARE_FRAMES);
+            if (hadPe32) qputenv(MNM_LSW_PE32_DRAW_BYPASS,savedPe32.toUtf8());
+            else qunsetenv(MNM_LSW_PE32_DRAW_BYPASS);
         };
         try {
             const auto manifestPath=root/"host-bypass-manifest.json";
@@ -2061,13 +2069,139 @@ int main(int argc,char** argv) try {
 
             // Opt-in MNM_LIVE_SCENE_COMPARE_FRAMES=4 disables host bypass and enables diagnostic pixel-diff.
             qputenv(MNM_LSW_COMPARE_FRAMES,"4");
+            qunsetenv(MNM_LSW_PE32_DRAW_BYPASS);
             {
                 const auto diffChannelPath=root/"host-bypass-diff.bin";
                 ResidentLiveScene live(diffChannelPath.string(),0x42424244ull,root.string(),manifestPath.string());
                 require(!live.hostBypassActive(),"Opt-in MNM_LIVE_SCENE_COMPARE_FRAMES must disable host bypass");
                 const auto fp=live.report()["forest_presentation"].toObject();
-                require(!fp["host_bypass"].toBool() && fp["diagnostic_pixel_diff"].toBool(),
+                require(!fp["host_bypass"].toBool() && fp["diagnostic_pixel_diff"].toBool() &&
+                        !fp["pe32_draw_bypass"].toBool(),
                         "Opt-in diagnostic pixel-diff report flags mismatch");
+                live.retire();
+            }
+
+            // PE32 draw-consumer bypass contract: zero-raster batch (h[13]=2, h[14]=0, r[20]=3)
+            // requires host bypass, rejects diagnostic pixel-diff combination, rejects malformed
+            // counts, and refuses fallback to an empty compatibility World.
+            qputenv(MNM_LSW_PE32_DRAW_BYPASS,"1");
+            rejected([&] {
+                const auto badPath=root/"pe32-bypass-diff-bad.bin";
+                ResidentLiveScene bad(badPath.string(),0x42424245ull,root.string(),manifestPath.string());
+            });
+            qunsetenv(MNM_LSW_COMPARE_FRAMES);
+            {
+                const auto pe32ChannelPath=root/"pe32-bypass-world.bin";
+                ResidentLiveScene live(pe32ChannelPath.string(),0x42424246ull,root.string(),manifestPath.string());
+                const auto fp=live.report()["forest_presentation"].toObject();
+                require(live.hostBypassActive() && fp["pe32_draw_bypass"].toBool(),
+                        "PE32 draw-consumer bypass flag did not activate under host bypass");
+
+                auto makeEmptyBatchRequest=[&](unsigned h13,unsigned h14,unsigned seq) {
+                    std::vector<std::uint8_t> req(64+h14*16,0);
+                    std::memcpy(req.data(),MNM_WORLD_BATCH_REQUEST,8);
+                    word(req,8,5);
+                    word(req,12,64);
+                    word(req,16,1);
+                    word(req,20,1);
+                    word(req,24,seq);
+                    word(req,28,1);
+                    word(req,32,800);
+                    word(req,36,600);
+                    word(req,40,800);
+                    word(req,44,h14*16);
+                    word(req,48,2166136261u);
+                    word(req,52,h13);
+                    word(req,56,h14);
+                    word(req,60,h14);
+                    return req;
+                };
+                auto makePe32BypassSource=[&](bool includeRaster,unsigned retMode) {
+                    legacy::CanvasProducerStream s;
+                    s.version=3;
+                    std::uint32_t opSeq=1;
+                    legacy::CanvasProducer create{};
+                    create.fields={96,opSeq++,MNM_PRODUCER_CREATE,1,0,800,600,800,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0};
+                    s.operations.push_back(std::move(create));
+                    legacy::CanvasProducer fill{};
+                    fill.fields={96,opSeq++,MNM_PRODUCER_FILL,1,0,800,600,800,0,0,0,0,800,600,0,0,0,0,0,0,0,0,0,0};
+                    s.operations.push_back(std::move(fill));
+                    legacy::CanvasProducer enter{};
+                    enter.fields={96,opSeq++,MNM_PRODUCER_QUEUE_ENTRY,1,0,800,600,800,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0};
+                    s.operations.push_back(std::move(enter));
+                    if (includeRaster) {
+                        legacy::CanvasProducer raster{};
+                        raster.fields={96+53+512,opSeq++,MNM_PRODUCER_RASTER,1,0,800,600,800,
+                            64,64,0,0,800,600,0,2,0,1,53+512,53,512,0,0x5003c9,0};
+                        raster.ownedPayload=bypassArt;
+                        s.operations.push_back(std::move(raster));
+                    }
+                    if (retMode) {
+                        legacy::CanvasProducer check{};
+                        check.fields={96,opSeq++,MNM_PRODUCER_CHECKPOINT,1,0,800,600,800,0,0,0,0,0,0,1,4,0,0,0,0,0,0,0,0};
+                        s.operations.push_back(std::move(check));
+                        legacy::CanvasProducer ret{};
+                        ret.fields={96,opSeq++,MNM_PRODUCER_QUEUE_RETURN,1,0,800,600,800,0,0,0,0,0,0,1,0,0,1,0,0,retMode,0,0,0};
+                        s.operations.push_back(std::move(ret));
+                    }
+                    return s;
+                };
+                // Negative wire checks: non-bypass 0 rasters refused; bypass canonicalV3 refused; bypass with raster refused.
+                rejected([&]{
+                    auto req=makeEmptyBatchRequest(1,0,3);
+                    legacy::validateWorldRasterBatch(req,1,1,3,1,800,600,0,{},legacy::WorldBatchSourcePolicy::ownedV5);
+                });
+                rejected([&]{
+                    auto req=makeEmptyBatchRequest(MNM_WORLD_BATCH_SCENE_BYPASS,0,3);
+                    word(req,8,3);
+                    legacy::validateWorldRasterBatch(req,1,1,3,1,800,600,0,{},legacy::WorldBatchSourcePolicy::canonicalV3);
+                });
+                rejected([&]{
+                    auto badStream=makePe32BypassSource(true,MNM_WORLD_RETURN_SCENE_BYPASS);
+                    legacy::validateRollingQueue(badStream);
+                });
+                // Positive handoff + return + WorldRollingSession::consumeResident bypass (0 rasters, 0 readbacks).
+                auto req=makeEmptyBatchRequest(MNM_WORLD_BATCH_SCENE_BYPASS,0,3);
+                auto handoff=legacy::prepareOwnedRollingHandoff(makePe32BypassSource(false,0),req,true);
+                require(handoff.batch.header[13]==MNM_WORLD_BATCH_SCENE_BYPASS && handoff.batch.header[14]==0 &&
+                        handoff.stream.operations.back().fields[20]==MNM_WORLD_RETURN_SCENE_BYPASS,
+                        "PE32 draw-consumer bypass handoff header/return mismatch");
+                legacy::CanvasProducer actualCheck{};
+                actualCheck.fields={96,handoff.checkpointSequence,10,1,0,800,600,800,0,0,0,0,0,0,handoff.checkpointOracle,4,1,0,0,0,0,0,0,0};
+                legacy::CanvasProducer actualRet{};
+                actualRet.fields={96,handoff.checkpointSequence+1,12,1,0,800,600,800,0,0,0,0,0,0,1,0,0,1,0,0,MNM_WORLD_RETURN_SCENE_BYPASS,0,0,0};
+                legacy::verifyRollingHandoffReturn(handoff,actualCheck,actualRet,true);
+                actualRet.fields[20]=2;
+                rejected([&]{legacy::verifyRollingHandoffReturn(handoff,actualCheck,actualRet,true);});
+
+                // WorldRollingSession accepts PE32-bypassed World when hostBypass draws it, and refuses when hostBypass returns {}.
+                auto pe32Input=std::make_shared<scene::LiveSceneWorldInput>(input);
+                pe32Input->world=1;
+                pe32Input->surface={800,600};
+                pe32Input->viewport={0,0,800,600};
+                pe32Input->traversalViewport={32,16,832,680};
+                pe32Input->camera.mode=0;
+                pe32Input->camera.view=0;
+                auto pe32Terrain=std::make_shared<scene::LiveTerrain>(*cache);
+                pe32Terrain->mapLabel="Realms\\Greek\\TestRealm";
+                pe32Input->terrain=pe32Terrain;
+                pe32Input->entities.clear();
+
+                legacy::WorldRollingSession rollingOk(gl,store(root),false,true,true,true);
+                const auto readsBefore=gl.stats().nativeReadbacks;
+                const auto pf=rollingOk.consumeResident(1,handoff.stream,nullptr,[&](render::SurfaceId surface) {
+                    return live.drawBypass(gl,pe32Input,surface);
+                });
+                require(pf.valid() && rollingOk.completed()==1 && rollingOk.bypassedWorlds()==1 &&
+                        rollingOk.profile().visibleDraws==0 && gl.stats().nativeReadbacks==readsBefore,
+                        "PE32-bypassed zero-raster World failed in WorldRollingSession::consumeResident");
+
+                legacy::WorldRollingSession rollingRefuse(gl,store(root),false,true,true,true);
+                rejected([&]{
+                    rollingRefuse.consumeResident(1,handoff.stream,nullptr,[&](render::SurfaceId) {
+                        return render::GpuFrame{};
+                    });
+                });
                 live.retire();
             }
             restoreEnv();

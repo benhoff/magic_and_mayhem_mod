@@ -110,7 +110,7 @@ private:
     std::uint64_t renderRateBase_=0;
     std::chrono::steady_clock::time_point nextFrame_{};
     std::optional<Pending> pending_;
-    std::uint64_t completed_=0,imports_=0,returns_=0,rasters_=0,regionQueries_=0;
+    std::uint64_t completed_=0,imports_=0,returns_=0,rasters_=0,regionQueries_=0,pe32DrawBypassedWorlds_=0;
     std::uint32_t firstTick_=0,lastTick_=0;
     std::uint64_t profiled_=0;
     std::uint64_t sourceChunks_=0,sourceRecords_=0,sourceBytes_=0,maxSourceRecords_=0;
