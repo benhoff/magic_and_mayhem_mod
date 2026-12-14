@@ -39,6 +39,7 @@ campaign scripts under [tools/campaigns/](campaigns/README.md).
 - `tools/index-coverage-evidence.py` — refresh the `change_scope_index` dependency map
 - `tools/evidence-applicability.py` — plan targeted revalidation before re-running original captures
 - `tools/audit-re-coverage.py` — intentional full-corpus coverage audit
+- `tools/register-shards.py` — inspect, query, or verify per-subsystem shards of `register.json` (`make register-stats`)
 - `tools/layout-inventory.py` — classify active vs. historical campaign files and check migration readiness
 
 ### Storage, retention and optional transfers

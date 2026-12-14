@@ -1,0 +1,121 @@
+#!/usr/bin/env python3
+"""Unit tests for subsystem-sharded register support (tools/coverage_register.py)."""
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+TOOLS = ROOT / 'tools'
+sys.path.insert(0, str(TOOLS))
+
+from coverage_register import (  # noqa: E402
+    REGISTER,
+    assemble_register,
+    canonical_bytes,
+    load_register,
+    split_register,
+    verify_roundtrip,
+)
+from coverage_gate import load_json  # noqa: E402
+
+
+class RegisterShardTests(unittest.TestCase):
+    def sample_register(self):
+        return {
+            'schema': 1,
+            'scope': 'Synthetic sharded register test',
+            'builds': [{'id': 'b1', 'source_sha256': 'a' * 64, 'inventory': 'research/inv.json', 'inventory_sha256': 'b' * 64}],
+            'behaviors': [
+                {'id': 'AI.planner', 'status': {'implementation': 'scoped', 'comparison': 'none', 'replacement': 'none'}, 'evidence': ['AI.ev1'], 'documents': [], 'implementation': [], 'tests': [], 'original': []},
+                {'id': 'GP.mana', 'status': {'implementation': 'partial', 'comparison': 'none', 'replacement': 'none'}, 'evidence': ['GP.ev1'], 'documents': [], 'implementation': [], 'tests': [], 'original': []},
+                {'id': 'NR.terrain', 'status': {'implementation': 'scoped', 'comparison': 'recorded', 'replacement': 'none'}, 'evidence': ['NR.ev1'], 'documents': [], 'implementation': [], 'tests': [], 'original': []},
+            ],
+            'evidence': [
+                {'id': 'AI.ev1', 'kind': 'static', 'record': 'research/runtime/ai.json'},
+                {'id': 'GP.ev1', 'kind': 'static', 'record': 'research/runtime/gp.json'},
+                {'id': 'NR.ev1', 'kind': 'static', 'record': 'research/runtime/nr.json'},
+            ],
+            'scenarios': [
+                {'id': 'AI.scen1', 'behaviors': ['AI.planner'], 'evidence': ['AI.ev1'], 'tests': []},
+                {'id': 'NR.scen1', 'behaviors': ['NR.terrain'], 'evidence': ['NR.ev1'], 'tests': []},
+            ],
+            'dispatch_tables': [],
+            'recovered_ranges': [],
+            'classifications': [],
+            'api_bindings': [],
+        }
+
+    def test_monolithic_passthrough_and_lossless_roundtrip(self):
+        reg = self.sample_register()
+        self.assertIs(assemble_register(reg, lambda _: b''), reg)
+        summary = verify_roundtrip(reg)
+        self.assertEqual(summary['subsystems'], 3)
+        self.assertEqual(summary['counts'], {'behaviors': 3, 'evidence': 3, 'scenarios': 2})
+
+    def test_load_register_and_gate_load_json_read_sharded_layout(self):
+        reg = self.sample_register()
+        manifest, shards = split_register(reg)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / REGISTER).parent.mkdir(parents=True, exist_ok=True)
+            (root / REGISTER).write_bytes(canonical_bytes(manifest))
+            for rel, data in shards.items():
+                target = root / rel
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(data)
+
+            loaded = load_register(root)
+            self.assertEqual({b['id']: b for b in loaded['behaviors']}, {b['id']: b for b in reg['behaviors']})
+            self.assertEqual({e['id']: e for e in loaded['evidence']}, {e['id']: e for e in reg['evidence']})
+            self.assertEqual({s['id']: s for s in loaded['scenarios']}, {s['id']: s for s in reg['scenarios']})
+
+            # coverage_gate.load_json transparently assembles sharded register.json
+            via_gate = load_json(root, REGISTER)
+            self.assertEqual(via_gate, loaded)
+
+            # Tampering with any shard fails immediately on SHA-256 verification.
+            first_shard = next(iter(shards))
+            (root / first_shard).write_text('{"schema": 1, "subsystem": "AI", "behaviors": []}\n')
+            with self.assertRaisesRegex(ValueError, 'hash mismatch'):
+                load_register(root)
+
+    def test_duplicate_id_across_shards_refused(self):
+        reg = self.sample_register()
+        manifest, shards = split_register(reg)
+        # Inject an inline duplicate behavior ID into the manifest.
+        manifest['behaviors'] = [reg['behaviors'][0]]
+        with self.assertRaisesRegex(ValueError, 'Duplicate behaviors ID'):
+            assemble_register(manifest, lambda rel: shards[rel])
+
+    def test_scoped_view_assembles_sharded_register_from_git(self):
+        from coverage_scoped import View
+        reg = self.sample_register()
+        manifest, shards = split_register(reg)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            subprocess.run(['git', '-C', str(root), 'init', '-q'], check=True)
+            subprocess.run(['git', '-C', str(root), 'config', 'user.email', 'test@example.com'], check=True)
+            subprocess.run(['git', '-C', str(root), 'config', 'user.name', 'Test'], check=True)
+            (root / REGISTER).parent.mkdir(parents=True, exist_ok=True)
+            (root / REGISTER).write_bytes(canonical_bytes(manifest))
+            for rel, data in shards.items():
+                target = root / rel
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(data)
+            subprocess.run(['git', '-C', str(root), 'add', '.'], check=True)
+            subprocess.run(['git', '-C', str(root), 'commit', '-qm', 'sharded register'], check=True)
+            view = View(root, revision='HEAD')
+            try:
+                assembled = view.value(REGISTER)
+            finally:
+                view.close()
+            self.assertEqual(len(assembled['behaviors']), 3)
+            self.assertEqual(len(assembled['evidence']), 3)
+            self.assertEqual(len(assembled['scenarios']), 2)
+
+
+if __name__ == '__main__':
+    unittest.main()

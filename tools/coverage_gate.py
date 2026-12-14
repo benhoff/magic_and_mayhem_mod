@@ -45,7 +45,12 @@ def load_json(root, path):
     target = (root / path).resolve()
     if Path(path).is_absolute() or not target.is_relative_to(root.resolve()):
         raise ValueError(f'Escaping repository path: {path}')
-    return read_json(target, root=root)
+    data = read_json(target, root=root)
+    if path == REGISTER and 'register_shards' in data:
+        from coverage_evidence import read_bytes
+        from coverage_register import assemble_register
+        return assemble_register(data, lambda rel: read_bytes((root / rel).resolve(), root=root))
+    return data
 
 
 def gap_items(report):

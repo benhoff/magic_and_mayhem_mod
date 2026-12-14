@@ -4,6 +4,7 @@ SHELL := /usr/bin/env bash
 PYTHON ?= python3 -B
 BASE ?= master
 PRESET ?= game
+SUBSYSTEM ?=
 NAME ?=
 APPLY ?= 0
 BEFORE ?=
@@ -28,13 +29,14 @@ TOOLING_TESTS := \
 	tests/test-coverage-merge-history.py \
 	tests/test-coverage-evidence-imports.py \
 	tests/test-effect-stress.py \
-	tests/test-pre-commit-tier.py
+	tests/test-pre-commit-tier.py \
+	tests/test-coverage-register.py
 
 .PHONY: help run run-original qt-shell coverage-ui \
 	configure build test-native \
 	verify-originals check-coverage check-staged test-tooling \
 	worktree worktree-create review-worktrees prune-branches install-hooks \
-	layout-inventory evidence-review git-gc-loose
+	register-stats register-show layout-inventory evidence-review git-gc-loose
 
 help:
 	@printf '%s\n' \
@@ -63,7 +65,9 @@ help:
 		'  make install-hooks              Install repository-local coverage and master-guard hooks' \
 		'' \
 		'Storage & maintenance:' \
-		'  make layout-inventory   Classify active vs. campaign files in tools/ and tests/' \
+		'  make register-stats             Show per-subsystem breakdown of register.json' \
+		'  make register-show SUBSYSTEM=AI Inspect one register subsystem without opening register.json' \
+		'  make layout-inventory           Classify active vs. campaign files in tools/ and tests/' \
 		'  make evidence-review    Inspect evidence custody/expiry windows (read-only)' \
 		'  make git-gc-loose       Pack loose Git objects without touching refs or reflogs'
 
@@ -134,6 +138,13 @@ prune-branches:
 
 install-hooks:
 	$(PYTHON) tools/install-coverage-hook.py
+
+register-stats:
+	$(PYTHON) tools/register-shards.py --stats
+
+register-show:
+	@test -n "$(SUBSYSTEM)" || { echo 'Usage: make register-show SUBSYSTEM=<prefix> (e.g. AI, GP, NR, TOOL)' >&2; exit 2; }
+	$(PYTHON) tools/register-shards.py --subsystem "$(SUBSYSTEM)"
 
 layout-inventory:
 	$(PYTHON) tools/layout-inventory.py

@@ -75,9 +75,12 @@ def inherited_history(root, base, current, reviews, staged=False):
     if not parents:
         return result
     current_reviews = {r['id']: r for r in reviews['reviews']}
-    trusted = json.loads(git(root, 'show', base + ':' + REVIEWS)).get('archives', [])
+    base_doc = json.loads(git(root, 'show', base + ':' + REVIEWS))
+    trusted = base_doc.get('archives', [])
+    base_frozen = base_doc.get('frozen_sha256')
     baseline_reviews, _ = read_journal(lambda path: decode_bytes(root, git(root, 'show', base + ':' + path)),
-        trusted_archives=trusted, raw_bytes=lambda path: git(root, 'show', base + ':' + path))
+        trusted_archives=trusted, raw_bytes=lambda path: git(root, 'show', base + ':' + path),
+        trusted_frozen_sha256=base_frozen)
     old_ids = {r['id'] for r in baseline_reviews['reviews']}
     historical = set()
     for parent in sorted(parents):
@@ -111,10 +114,13 @@ def inherited_history(root, base, current, reviews, staged=False):
                 'contract_sha256': behavior_contract(b, builds), 'evidence': b['evidence']}
         # Only the base's already accepted common shard prefix is opaque.
         # Incoming-only shards still require their exact original bytes.
-        parent_refs = json.loads(git(root, 'show', parent + ':' + REVIEWS)).get('archives', [])
+        parent_doc = json.loads(git(root, 'show', parent + ':' + REVIEWS))
+        parent_refs = parent_doc.get('archives', [])
         common = [r for r in trusted if r in parent_refs]
+        common_frozen = base_frozen if base_frozen and parent_doc.get('frozen_sha256') == base_frozen else None
         journal, _ = read_journal(lambda path: decode_bytes(root, git(root, 'show', parent + ':' + path)),
-            trusted_archives=common, raw_bytes=lambda path: git(root, 'show', parent + ':' + path))
+            trusted_archives=common, raw_bytes=lambda path: git(root, 'show', parent + ':' + path),
+            trusted_frozen_sha256=common_frozen)
         for r in journal['reviews']:
             if r['id'] not in old_ids and current_reviews.get(r['id']) == r:
                 historical.add(r['id'])

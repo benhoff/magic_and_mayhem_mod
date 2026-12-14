@@ -36,6 +36,7 @@ KEEP = {'research/runtime/coverage/register.json',
         'research/runtime/coverage/evidence-retirements.json',
         'research/runtime/coverage/gate-baseline.json',
         'research/formats/mmsprite-source-lock.json'}
+OPTIONAL_POINTERS = {'research/runtime/coverage/frozen-change-reviews.jsonl'}
 
 
 def artifact(path):
@@ -573,7 +574,7 @@ class Reader:
                 self._remember(target, stamp, hashlib.sha256(data).hexdigest(), data)
             return data
         ident = identity(data)
-        if not artifact(relative):
+        if not artifact(relative) and relative not in OPTIONAL_POINTERS:
             raise ValueError('Evidence pointer outside report storage policy: ' + relative)
         safe_path(self.root, relative)
         output = io.BytesIO()
@@ -613,7 +614,7 @@ class Reader:
                 self._remember(target, stamp, sha)
             return sha
         ident = identity(head)
-        if not artifact(relative):
+        if not artifact(relative) and relative not in OPTIONAL_POINTERS:
             raise ValueError('Evidence pointer outside report storage policy: ' + relative)
         safe_path(self.root, relative)
         class DigestSink:

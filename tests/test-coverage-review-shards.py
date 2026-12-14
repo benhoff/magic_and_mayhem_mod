@@ -11,8 +11,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'tools'))
 from coverage_evidence import MAGIC, read_bytes
 from coverage_bookkeeping import Workspace
 from coverage_reviews import (
-    FROZEN, REVIEWS, encoded, freeze_journal, load_journal, preserve_storage,
-    receipt_path, split_journal, store_receipts,
+    FROZEN, REVIEWS, compact_frozen_journal, encoded, freeze_journal, load_journal,
+    preserve_storage, receipt_path, split_journal, store_receipts,
 )
 from integration_review import merge_review_journal
 
@@ -105,6 +105,31 @@ class Shards(unittest.TestCase):
         incoming['reviews'].append({'id': 'ours', 'reason': 'different'})
         with self.assertRaisesRegex(ValueError, 'Conflicting keyed addition'):
             merge_review_journal(self.root, [base, encoded(current), encoded(incoming)])
+
+    def test_opaque_trusted_frozen_and_sqlite_pointer_compaction(self):
+        old = [{'id': 'old-1', 'reason': 'historic'}, {'id': 'old-2', 'reason': 'historic-2'}]
+        self.seed(old)
+        freeze_journal(self.root)
+        frozen_sha = json.loads(self.path.read_bytes())['frozen_sha256']
+        current = json.loads(self.path.read_bytes())
+        current['receipt_index'] = store_receipts(self.root, [{'id': 'active-1'}])
+        self.path.write_bytes(encoded(current))
+        # Opaque trusted frozen journal verifies identity without loading frozen reviews.
+        opaque, paths = load_journal(self.root, trusted_frozen_sha256=frozen_sha)
+        self.assertEqual([r['id'] for r in opaque['reviews']], ['active-1'])
+        self.assertIn(FROZEN, paths)
+        # Compacting frozen journal to a SQLite pointer preserves full lossless reads and opaque checks.
+        result = compact_frozen_journal(self.root)
+        self.assertFalse(result['already_compact'])
+        self.assertTrue((self.root/FROZEN).read_bytes().startswith(MAGIC))
+        full, _ = load_journal(self.root)
+        self.assertEqual([r['id'] for r in full['reviews']], ['old-1', 'old-2', 'active-1'])
+        opaque2, _ = load_journal(self.root, trusted_frozen_sha256=frozen_sha)
+        self.assertEqual([r['id'] for r in opaque2['reviews']], ['active-1'])
+        # Tampering with the pointer fails even in opaque mode.
+        (self.root/FROZEN).write_bytes(b'corrupted')
+        with self.assertRaisesRegex(ValueError, 'identity changed'):
+            load_journal(self.root, trusted_frozen_sha256=frozen_sha)
 
 
 if __name__ == '__main__': unittest.main()

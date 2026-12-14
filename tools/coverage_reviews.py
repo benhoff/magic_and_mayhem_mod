@@ -88,7 +88,43 @@ def freeze_journal(root):
 
 
 
-def read_journal(read_bytes, path=REVIEWS, *, trusted_archives=(), raw_bytes=None):
+def compact_frozen_journal(root):
+    """Store an existing frozen review journal as a verified SQLite pointer."""
+    import io
+    from coverage_bookkeeping import atomic_replace
+    from coverage_evidence import opened_store, pending_path, pointer
+    from evidence_objects import configured, settings
+
+    root = Path(root).resolve()
+    journal = json.loads((root / REVIEWS).read_bytes())
+    expected = journal.get('frozen_sha256')
+    if not expected:
+        raise ValueError('Change-review journal is not frozen')
+    target = root / FROZEN
+    raw = target.read_bytes()
+    ref = identity(raw)
+    if ref is not None:
+        if ref[0] != expected:
+            raise ValueError('Frozen change-review journal pointer hash mismatch')
+        return {'path': FROZEN, 'sha256': expected, 'size': ref[1], 'already_compact': True}
+    if sha256(raw) != expected:
+        raise ValueError('Frozen change-review journal hash mismatch')
+    if settings(root):
+        with configured(root) as pair:
+            stored = pair.put(io.BytesIO(raw), len(raw), copies=2)
+    else:
+        with opened_store(pending_path(root)) as store:
+            with store.db:
+                stored = store.put(io.BytesIO(raw), len(raw))
+    if stored != expected:
+        raise ValueError('Stored frozen review journal hash mismatch')
+    atomic_replace(target, pointer(stored, len(raw)), raw)
+    assert read_bytes(target, root=root) == raw
+    return {'path': FROZEN, 'sha256': expected, 'size': len(raw), 'already_compact': False}
+
+
+def read_journal(read_bytes, path=REVIEWS, *, trusted_archives=(), raw_bytes=None,
+                 trusted_frozen_sha256=None):
     """Read current or historical Git bytes without executing historical code."""
     journal = json.loads(read_bytes(path))
     reviews = []
@@ -122,15 +158,23 @@ def read_journal(read_bytes, path=REVIEWS, *, trusted_archives=(), raw_bytes=Non
     if 'frozen_sha256' in journal:
         if journal['reviews'] or not isinstance(journal.get('receipt_index'), list):
             raise ValueError('Invalid indexed change-review journal')
-        read = raw_bytes or read_bytes
-        reviews.extend(frozen_reviews(journal, read))
+        read_receipt = raw_bytes or read_bytes
+        if trusted_frozen_sha256 is not None and journal['frozen_sha256'] == trusted_frozen_sha256:
+            if raw_bytes is None:
+                raise ValueError('Opaque accepted frozen journal requires actual reference bytes')
+            raw = raw_bytes(FROZEN)
+            ref = identity(raw)
+            if (ref[0] if ref else sha256(raw)) != journal['frozen_sha256']:
+                raise ValueError('Accepted frozen change-review journal identity changed')
+        else:
+            reviews.extend(frozen_reviews(journal, read_bytes))
         paths.add(FROZEN)
         seen = {review['id'] for review in reviews}
         for item in journal['receipt_index']:
             if set(item) != {'id', 'sha256'} or not isinstance(item['id'], str) or item['id'] in seen:
                 raise ValueError('Invalid or duplicate indexed review receipt ID')
             name = receipt_path(item['sha256'])
-            data = read(name)
+            data = read_receipt(name)
             if sha256(data) != item['sha256']:
                 raise ValueError('Review receipt hash mismatch: ' + name)
             review = json.loads(data)
@@ -146,7 +190,7 @@ def read_journal(read_bytes, path=REVIEWS, *, trusted_archives=(), raw_bytes=Non
     return dict(journal, reviews=reviews), paths
 
 
-def load_journal(root, path=REVIEWS, *, trusted_archives=()):
+def load_journal(root, path=REVIEWS, *, trusted_archives=(), trusted_frozen_sha256=None):
     root = Path(root).resolve()
     def read(name):
         target = (root/name).resolve()
@@ -155,7 +199,8 @@ def load_journal(root, path=REVIEWS, *, trusted_archives=()):
         return reader.read_bytes(target)
     with Reader(root) as reader:
         return read_journal(read, path, trusted_archives=trusted_archives,
-                            raw_bytes=lambda name: (root/name).read_bytes())
+                            raw_bytes=lambda name: (root/name).read_bytes(),
+                            trusted_frozen_sha256=trusted_frozen_sha256)
 
 
 def accepted_journal(root):
@@ -170,7 +215,8 @@ def accepted_journal(root):
         return {'reviews': [], 'archives': []}
     if 'frozen_sha256' not in document:
         return document
-    return read_journal(raw, trusted_archives=document.get('archives', []), raw_bytes=raw)[0]
+    return read_journal(raw, trusted_archives=document.get('archives', []), raw_bytes=raw,
+                        trusted_frozen_sha256=document.get('frozen_sha256'))[0]
 
 
 def split_journal(root, max_bytes=32 * 1024 * 1024):
@@ -227,5 +273,9 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root', type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument('--freeze', action='store_true', help='Freeze the legacy journal and start an ordered receipt index')
+    parser.add_argument('--compact-frozen', action='store_true', help='Store an already-frozen journal as a verified SQLite pointer')
     args = parser.parse_args()
-    (freeze_journal if args.freeze else split_journal)(args.root)
+    if args.compact_frozen:
+        print(json.dumps(compact_frozen_journal(args.root), indent=2))
+    else:
+        (freeze_journal if args.freeze else split_journal)(args.root)

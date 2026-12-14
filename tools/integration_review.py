@@ -130,7 +130,8 @@ def merge_review_journal(root, parents):
     indexed = next((journal for journal in journals if 'frozen_sha256' in journal), None)
     if indexed is None:
         return encoded(merge_json(*journals)), []
-    frozen = frozen_reviews(indexed, lambda path: (root/path).read_bytes())
+    from coverage_evidence import read_bytes as read_evidence_bytes
+    frozen = frozen_reviews(indexed, lambda path: read_evidence_bytes(root/path, root=root))
     frozen_by_id = {row['id']: row for row in frozen}
     additions = {}
     normalized = []
@@ -225,8 +226,9 @@ def review_history(root, base, tips, *, record=False, reason='', database=None, 
     tips = [git(root, 'rev-parse', '--verify', '--end-of-options', t+'^{commit}').decode().strip() for t in tips]
     commits = git(root, 'rev-list', '--reverse', *tips, '^'+base).decode().splitlines()
     from evidence_lifecycle import policy
-    trusted = json.loads(git(root, 'show', base + ':' + JOURNAL)).get('archives', []) if policy(root) else []
-    journal = load_journal(root, trusted_archives=trusted)[0]
+    base_doc = json.loads(git(root, 'show', base + ':' + JOURNAL)) if policy(root) else {}
+    journal = load_journal(root, trusted_archives=base_doc.get('archives', []),
+                           trusted_frozen_sha256=base_doc.get('frozen_sha256'))[0]
     receipts = {(f['path'],f.get('before_sha256'),f.get('after_sha256'))
                 for r in journal['reviews'] for f in r.get('files', [])}
     process = subprocess.Popen(['git', '-C', str(root), 'cat-file', '--batch'],

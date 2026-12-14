@@ -181,7 +181,8 @@ class Workspace:
         accepted = accepted_journal(self.root) if finite else {}
         from evidence_local import local_evidence
         with local_evidence(self.root, verify_archives=False):
-            journal, _ = load_journal(self.root, trusted_archives=accepted.get('archives', []))
+            journal, _ = load_journal(self.root, trusted_archives=accepted.get('archives', []),
+                                      trusted_frozen_sha256=accepted.get('frozen_sha256'))
         if finite:
             if 'frozen_sha256' in accepted:
                 preserve_storage(accepted, journal)
@@ -238,8 +239,9 @@ class Workspace:
         if self.version == 2:
             from evidence_lifecycle import policy
             from coverage_reviews import accepted_journal
-            trusted = accepted_journal(self.root).get('archives', []) if policy(self.root) else []
-            journal, _ = load_journal(self.root, trusted_archives=trusted)
+            accepted = accepted_journal(self.root) if policy(self.root) else {}
+            journal, _ = load_journal(self.root, trusted_archives=accepted.get('archives', []),
+                                      trusted_frozen_sha256=accepted.get('frozen_sha256'))
             reviews = journal['reviews'] + self.pending(journal)
             def matches(review):
                 return ((not path or any(item['path'] == path for item in review.get('files', [])))

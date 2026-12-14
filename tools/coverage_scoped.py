@@ -181,7 +181,11 @@ class View:
         return data
 
     def value(self, name):
-        return json.loads(self.payload(name))
+        data = json.loads(self.payload(name))
+        if canonical_path(name) == REGISTER and "register_shards" in data:
+            from coverage_register import assemble_register
+            return assemble_register(data, self.payload)
+        return data
 
     def sha(self, name):
         data = self.raw(name)
@@ -500,7 +504,8 @@ def strings(value):
 
 
 def scoped_snapshot(view, reg, deps, changed, bids, eids, wide=False, trusted_archives=(),
-                    historical_evidence=None, historical_builds=(), evidence_fields=None):
+                    historical_evidence=None, historical_builds=(), evidence_fields=None,
+                    trusted_frozen_sha256=None):
     from evidence_lifecycle import retired
     retired_ids = retired(view, reg)
     selected_retired = {e: retired_ids[e] for e in eids if e in retired_ids}
@@ -579,7 +584,8 @@ def scoped_snapshot(view, reg, deps, changed, bids, eids, wide=False, trusted_ar
             names.add(ref["record"])
             names.update(n for n in strings(data) if n in view.entries)
     selected["evidence_applicability"] = refs
-    journal, paths = read_journal(view.payload, trusted_archives=trusted_archives, raw_bytes=view.raw)
+    journal, paths = read_journal(view.payload, trusted_archives=trusted_archives,
+                                  raw_bytes=view.raw, trusted_frozen_sha256=trusted_frozen_sha256)
     unindexed = {n for n in changed & view.entries.keys()
                  if (n == FROZEN or n.startswith(RECEIPTS)) and n not in paths}
     if unindexed:
@@ -587,6 +593,9 @@ def scoped_snapshot(view, reg, deps, changed, bids, eids, wide=False, trusted_ar
     names.update(paths)
     for ref in reg.get("register_imports", []):
         names.add(ref["path"])
+    raw_reg = json.loads(view.payload(REGISTER))
+    for shard in raw_reg.get("register_shards", []):
+        names.add(shard["path"])
     if "code_index" in reg:
         names.add(reg["code_index"]["path"])
     if INDEX in reg:
@@ -827,7 +836,9 @@ def _capture(root, base, staged=False):
         wide = any(old.get(k) != new.get(k) for k in metadata)
         if wide:
             eids.update(e["id"] for r in (old, new) for e in r["evidence"])
-        trusted_archives = before.value(REVIEWS).get('archives', [])
+        before_reviews = before.value(REVIEWS)
+        trusted_archives = before_reviews.get('archives', [])
+        trusted_frozen = before_reviews.get('frozen_sha256')
         old_builds = {b['id']: b for b in old['builds']}
         old_behaviors = {b['id']: b for b in old['behaviors']}
         historical_builds = {b['id'] for b in new['builds'] if old_builds.get(b['id']) == b}
@@ -840,10 +851,10 @@ def _capture(root, base, staged=False):
         # Both audits still verify the payload and evaluate it against their own sources.
         evidence_fields = {}
         first, _, _ = scoped_snapshot(before, old, olddeps, changed, bids, eids, wide, trusted_archives,
-                                      old_evidence, historical_builds, evidence_fields)
+                                      old_evidence, historical_builds, evidence_fields, trusted_frozen)
         second, report, journal = scoped_snapshot(
             after, new, newdeps, changed, bids, eids, wide, trusted_archives,
-            old_evidence, historical_builds, evidence_fields
+            old_evidence, historical_builds, evidence_fields, trusted_frozen
         )
         report['checked_scope']['historical_review_archives'] = 'Unchanged accepted references checked; supporting shard payloads not reopened.'
         return first, second, report, journal, before.revision

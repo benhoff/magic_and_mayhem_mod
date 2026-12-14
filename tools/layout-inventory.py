@@ -26,6 +26,7 @@ ACTIVE_TOOLS = {
     "original-manifest.sh",
     "pre-commit-tier.py",
     "prepare-working.sh",
+    "register-shards.py",
     "render-replay.py",
     "review-integration.py",
     "review-task-worktrees.py",

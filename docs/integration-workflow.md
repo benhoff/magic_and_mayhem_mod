@@ -21,10 +21,14 @@ The helper creates branch `task/route-review` and applies sparse patterns before
 checkout. It estimates space for files and the index, checking the local free
 space floor when configured. Budget builds and captures separately. The helper
 reads the selected commit's register and verified dependency index locally.
-It keeps fixtures, source, named inputs and raw binaries. It omits unlinked
-SQLite pointer files matching `research/runtime/*-results-*/**/*.bin` and
-checks Git's actual skipped paths against the plan. The index retains the
-complete tree. Existing checkouts stay untouched.
+It keeps small fixtures, source, named inputs and raw binaries. By default it
+omits unlinked SQLite pointer files matching
+`research/runtime/*-results-*/**/*.bin` and bulk compressed drawing-session
+fixtures matching `tests/fixtures/drawing-*/*.gz` (pass
+`--include-drawing-fixtures` or run
+`git sparse-checkout add --no-cone '/tests/fixtures/'` when working on drawing
+fixture suites), and checks Git's actual skipped paths against the plan. The
+index retains the complete tree. Existing checkouts stay untouched.
 
 The patterns reflect the starting commit. Before replay, a full audit or a
 merge that introduces dependencies on omitted paths, check `git ls-files -t`

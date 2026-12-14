@@ -16,8 +16,12 @@ from coverage_scoped import INDEX, View, dependencies, dependency_paths, git, st
 from evidence_local import local_evidence
 
 
-def layout(root, commit):
-    """Keep all ordinary files, named inputs and raw or unrecognized binaries."""
+def layout(root, commit, *, include_drawing_fixtures=False):
+    """Keep all ordinary files, named inputs and raw or unrecognized binaries.
+
+    By default, also omits bulk compressed drawing-session fixtures under
+    tests/fixtures/drawing-*/*.gz (pass include_drawing_fixtures=True to keep).
+    """
     with local_evidence(root, verify_archives=False), closing(View(root, revision=commit)) as view:
         register = view.value(REGISTER)
         if INDEX not in register:
@@ -45,13 +49,21 @@ def layout(root, commit):
                 if any(c in path for c in '\r\n'):
                     raise ValueError('Unsupported newline in sparse checkout path')
                 exceptions.append('/' + re.sub(r'([\\*?\[])', r'\\\1', path))
+            elif (not include_drawing_fixtures
+                  and re.fullmatch(r'tests/fixtures/drawing-[^/]+/.*\.gz', path)):
+                omitted.add(path)
+                continue
             estimate += ((size + block - 1) // block) * block
         # Non-cone patterns retain a full index. Allow for its replacement too.
         estimate += 2 * (root/'.git/index').stat().st_size
-        return ['/*', '!/research/runtime/*-results-*/**/*.bin', *exceptions], omitted, estimate
+        patterns = ['/*', '!/research/runtime/*-results-*/**/*.bin']
+        if not include_drawing_fixtures:
+            patterns.extend(['!/tests/fixtures/drawing-*/*.gz', '!/tests/fixtures/drawing-*/**/*.gz'])
+        patterns.extend(exceptions)
+        return patterns, omitted, estimate
 
 
-def create(root, name, base, execute):
+def create(root, name, base, execute, *, include_drawing_fixtures=False):
     if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]*', name):
         raise ValueError('Use a single task name without directory components')
     branch = 'task/' + name
@@ -61,11 +73,12 @@ def create(root, name, base, execute):
     if target.resolve() != target or target.is_symlink() or target.exists():
         raise ValueError('Task checkout must be a new path under working/worktrees')
     commit = git(root, 'rev-parse', '--verify', '--end-of-options', base+'^{commit}').decode().strip()
-    patterns, omitted, estimate = layout(main, commit)
+    patterns, omitted, estimate = layout(main, commit, include_drawing_fixtures=include_drawing_fixtures)
     policy = main/'working/storage-policy-local.json'
     floor = json.loads(policy.read_bytes())['minimum_free_gib'] if policy.is_file() else 0
     free = shutil.disk_usage(main).free
     result = dict(branch=branch, path=str(target), commit=commit, omitted=len(omitted),
+                  include_drawing_fixtures=include_drawing_fixtures,
                   estimated_bytes=estimate, free_bytes=free, minimum_free_gib=floor, created=False)
     if not execute:
         return result
@@ -90,10 +103,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('name', help='New task/<name> branch and working/worktrees/<name> directory')
     parser.add_argument('--base', default='master')
+    parser.add_argument('--include-drawing-fixtures', action='store_true',
+                        help='Check out bulk compressed tests/fixtures/drawing-*/*.gz blobs too')
     parser.add_argument('--execute', action='store_true', help='Create the checkout (default is preview)')
     args = parser.parse_args()
     try:
-        print(json.dumps(create(Path(__file__).resolve().parents[1], args.name, args.base, args.execute), indent=2))
+        print(json.dumps(create(Path(__file__).resolve().parents[1], args.name, args.base, args.execute,
+                                include_drawing_fixtures=args.include_drawing_fixtures), indent=2))
     except (ValueError, OSError, subprocess.CalledProcessError) as exc:
         sys.exit(str(exc))
 

@@ -108,10 +108,38 @@ class Repository(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'dependency index'):
             create(self.root, 'small', 'master', True)
         self.write('working/storage-policy-local.json', dict(minimum_free_gib=10))
-        with patch.dict(create.__globals__, layout=lambda *_: ([], set(), 1 << 80)):
+        with patch.dict(create.__globals__, layout=lambda *_, **__: ([], set(), 1 << 80)):
             with self.assertRaisesRegex(ValueError, 'floor'):
                 create(self.root, 'small', 'master', True)
         self.assertFalse((self.root/'working/worktrees/small').exists())
+
+    def test_sparse_task_checkout_omits_drawing_gz_fixtures_by_default(self):
+        from coverage_evidence import write_report
+        create = runpy.run_path(str(ROOT/'tools/add-task-worktree.py'))['create']
+        self.write('tests/fixtures/drawing-sample/frame.gz', 'gz-payload')
+        self.write('tests/fixtures/drawing-sample/nested/sub.gz', 'gz-nested')
+        self.write('tests/fixtures/drawing-sample/session.json', '{"ok":true}')
+        self.write('tests/fixtures/small.json', '{"small":true}')
+        catalog = dict(schema=1, evidence={})
+        path = 'research/runtime/coverage/deps.json'
+        sha = write_report(self.root, path, json.dumps(catalog).encode())
+        self.write(self.register, dict(behaviors=[], scenarios=[], evidence=[], change_scope_index=dict(path=path, sha256=sha)))
+        self.git('add', '.')
+        self.git('commit', '-qm', 'drawing fixtures')
+        preview = create(self.root, 'omit-gz', 'master', False)
+        self.assertEqual(preview['omitted'], 2)
+        self.assertFalse(preview['include_drawing_fixtures'])
+        created = create(self.root, 'omit-gz', 'master', True)
+        target = Path(created['path'])
+        self.assertFalse((target/'tests/fixtures/drawing-sample/frame.gz').exists())
+        self.assertFalse((target/'tests/fixtures/drawing-sample/nested/sub.gz').exists())
+        self.assertTrue((target/'tests/fixtures/drawing-sample/session.json').is_file())
+        self.assertTrue((target/'tests/fixtures/small.json').is_file())
+        full = create(self.root, 'with-gz', 'master', True, include_drawing_fixtures=True)
+        full_target = Path(full['path'])
+        self.assertEqual(full['omitted'], 0)
+        self.assertTrue((full_target/'tests/fixtures/drawing-sample/frame.gz').is_file())
+        self.assertTrue((full_target/'tests/fixtures/drawing-sample/nested/sub.gz').is_file())
 
     def test_queue_status_is_dry_and_reentrant_child_inherits_lease(self):
         self.assertFalse(status(self.root)['busy'])
