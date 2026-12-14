@@ -370,7 +370,15 @@ When a machine policy exists at `working/storage-policy-local.json` or
 `tools/working-retention.py`, and preparation steps inherit the selected policy
 for guarded copies. When neither is configured (or
 `MNM_WORKING_STORAGE_POLICY=off`), end-user launches run directly without a
-free-space floor. Help needs no storage reservation:
+free-space floor. If the default native CD music catalog
+(`working/assets/native-cd-audio-20261012/manifest.json`) is absent and no
+music option (`--native-music`, `--no-native-music`, `--music-assets`) was
+explicitly passed, the launcher appends `--no-native-music` automatically.
+Installations prepared with `./tools/prepare-working.sh --player` skip the
+full `research/original-files.tsv` scan during prefix bootstrap unless
+`MNM_VERIFY_ORIGINALS=1` is set, while still checking exact `Dx6eng.exe`,
+DirectPlay DLL, and No-CD `Chaos.exe` hashes. Help needs no storage
+reservation:
 
 ```sh
 ./run-native.sh --help

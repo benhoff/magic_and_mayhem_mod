@@ -792,6 +792,179 @@ class PlayerLaunch(unittest.TestCase):
                 self.assertEqual(run.call_args.args[0][:3], [sys.executable, str(guard), 'run'])
                 self.assertNotIn('--policy', run.call_args.args[0])
 
+    def test_missing_default_music_catalog_falls_back_to_no_native_music(self):
+        with self.launch() as (_, _, run), \
+                patch.object(player, 'default_music_catalog_available', return_value=False):
+            self.assertEqual(player.main([]), 0)
+            self.assertEqual(run.call_args.args[0][-2:], ['--', '--no-native-music'])
+
+    def test_explicit_music_options_are_preserved_when_default_catalog_is_missing(self):
+        for args, expected_tail in (
+            (['--', '--native-music'], ['--', '--native-music']),
+            (['--', '--no-native-music'], ['--', '--no-native-music']),
+            (['--', '--music-assets', '/tmp/custom-music'], ['--', '--music-assets', '/tmp/custom-music']),
+            (['--', '--music-assets=/tmp/custom-music'], ['--', '--music-assets=/tmp/custom-music']),
+        ):
+            with self.subTest(args=args), self.launch() as (_, _, run), \
+                    patch.object(player, 'default_music_catalog_available', return_value=False):
+                self.assertEqual(player.main(args), 0)
+                self.assertEqual(run.call_args.args[0][-len(expected_tail):], expected_tail)
+
+    def test_player_setup_mode_skips_full_original_manifest_bookends_unless_forced(self):
+        with tempfile.TemporaryDirectory(prefix='native-player-mode-') as name:
+            root = Path(name)
+            marker = root / 'working/manifests/player-setup.json'
+            marker.parent.mkdir(parents=True)
+            marker.write_text(json.dumps({'schema': 1, 'mode': 'player'}))
+            prefix = root / 'working/new-prefix'
+            with patch.object(player, 'stage', return_value={'fixture': True}) as stage, \
+                    patch.object(player, 'admit_prefix') as admit, \
+                    patch.object(player, 'install_prefix') as install, \
+                    patch.object(player, 'owned_prefix') as owned, \
+                    patch.object(player.subprocess, 'run') as run:
+                original_prepare(root, prefix, None, {})
+                stage.assert_called_once()
+                admit.assert_called_once()
+                install.assert_called_once()
+                owned.assert_called_once()
+                run.assert_not_called()
+            with patch.object(player, 'stage', return_value={'fixture': True}), \
+                    patch.object(player, 'admit_prefix'), \
+                    patch.object(player, 'install_prefix'), \
+                    patch.object(player, 'owned_prefix'), \
+                    patch.object(player.subprocess, 'run') as run:
+                original_prepare(root, prefix, None, {'MNM_VERIFY_ORIGINALS': '1'})
+                self.assertEqual([c.args[0] for c in run.call_args_list],
+                                 [[str(root / 'tools/original-manifest.sh'), 'verify']] * 2)
+
+    def test_directplay_install_accepts_any_regular_wine_builtins_and_records_hashes(self):
+        import hashlib
+        import directplay_dx6_launch as dp
+        with tempfile.TemporaryDirectory(prefix='directplay-any-wine-') as name:
+            tmp = Path(name)
+            root = tmp / 'run'; (root / 'game').mkdir(parents=True)
+            prefix = tmp / 'working/prefix'
+            syswow64 = prefix / 'drive_c/windows/syswow64'
+            syswow64.mkdir(parents=True)
+            expected_before = {}
+            dx6_bytes = {}
+            dx6_hashes = {}
+            for filename in dp.FILES:
+                payload = ('dx6-' + filename).encode()
+                dx6_bytes[filename] = payload
+                dx6_hashes[filename] = hashlib.sha256(payload).hexdigest()
+                (root / 'game' / filename).write_bytes(payload)
+            for filename in dp.BUILTIN:
+                wine_payload = ('wine-10-builtin-' + filename).encode()
+                expected_before[filename] = hashlib.sha256(wine_payload).hexdigest()
+                (syswow64 / filename.lower()).write_bytes(wine_payload)
+            metadata = {'directplay_prefix': {'path': str(prefix.resolve()), 'initialize': True}}
+            with patch.object(dp, 'FILES', dx6_hashes):
+                dp.install_prefix(root, metadata, {'WINEPREFIX': str(prefix)})
+                self.assertEqual(metadata['directplay_prefix_replaced_builtins'], expected_before)
+                for filename in dp.BUILTIN:
+                    self.assertEqual((root / 'directplay-prefix-before' / filename).read_bytes(),
+                                     ('wine-10-builtin-' + filename).encode())
+                    self.assertEqual((syswow64 / filename.lower()).read_bytes(), dx6_bytes[filename])
+                dp.check_prefix(prefix)
+
+    def test_directplay_install_refuses_symlinked_wine_builtin(self):
+        import directplay_dx6_launch as dp
+        with tempfile.TemporaryDirectory(prefix='directplay-symlink-') as name:
+            tmp = Path(name)
+            root = tmp / 'run'; (root / 'game').mkdir(parents=True)
+            prefix = tmp / 'working/prefix'
+            syswow64 = prefix / 'drive_c/windows/syswow64'
+            syswow64.mkdir(parents=True)
+            target = tmp / 'outside.dll'; target.write_bytes(b'outside')
+            for filename in dp.BUILTIN:
+                (syswow64 / filename.lower()).write_bytes(b'builtin')
+            (syswow64 / 'dplayx.dll').unlink()
+            (syswow64 / 'dplayx.dll').symlink_to(target)
+            metadata = {'directplay_prefix': {'path': str(prefix.resolve()), 'initialize': True}}
+            with self.assertRaisesRegex(ValueError, 'Missing or symlinked fresh Wine DirectPlay input: DPLAYX.DLL'):
+                dp.install_prefix(root, metadata, {'WINEPREFIX': str(prefix)})
+
+    def test_directplay_stage_falls_back_to_working_source_disc(self):
+        import hashlib
+        import directplay_dx6_launch as dp
+        with tempfile.TemporaryDirectory(prefix='directplay-fallback-') as name:
+            repo = Path(name)
+            fallback = repo / dp.FALLBACK_SOURCE
+            fallback.parent.mkdir(parents=True)
+            archive = b'synthetic-dx6-archive'
+            fallback.write_bytes(archive)
+            run_root = repo / 'working/run'; (run_root / 'game').mkdir(parents=True)
+            dx6_hashes = {f: hashlib.sha256(('out-' + f).encode()).hexdigest() for f in dp.FILES}
+            def fake_7z(cmd, **kwargs):
+                self.assertEqual(cmd[4], str(fallback))
+                for filename in dp.FILES:
+                    (run_root / 'game' / filename).write_bytes(('out-' + filename).encode())
+            with patch.object(dp, 'REPO', repo), \
+                    patch.object(dp, 'SOURCE_SHA256', hashlib.sha256(archive).hexdigest()), \
+                    patch.object(dp, 'FILES', dx6_hashes), \
+                    patch.dict(os.environ, {'MNM_MENU_DIRECTPLAY_DX6': '1'}), \
+                    patch.object(dp.subprocess, 'run', side_effect=fake_7z):
+                profile = dp.stage(run_root)
+                self.assertEqual(profile['source'], dp.SOURCE)
+                self.assertEqual(profile['files'], dx6_hashes)
+
+    def test_prepare_working_player_mode_validates_hashes_without_original_manifest(self):
+        import hashlib
+        with tempfile.TemporaryDirectory(prefix='prepare-player-') as name:
+            repo = Path(name)
+            (repo / 'tools').mkdir()
+            (repo / 'working').mkdir()
+            chaos_bytes = b'synthetic-nocd-chaos'
+            dx6_bytes = b'synthetic-dx6-installer'
+            chaos_sha = hashlib.sha256(chaos_bytes).hexdigest()
+            dx6_sha = hashlib.sha256(dx6_bytes).hexdigest()
+            script_text = (ROOT / 'tools/prepare-working.sh').read_text()
+            script_text = script_text.replace(
+                "EXPECTED_NOCD_CHAOS_SHA256='40209ca76705b5db04ea1974543bdec1739c68acdebdbefe2537ed025b8b7168'",
+                f"EXPECTED_NOCD_CHAOS_SHA256='{chaos_sha}'",
+            ).replace(
+                "EXPECTED_DX6_SHA256='a9daa6ec591514337ccfa3df83e363bfa29010ffccf654c0e14ff55dabf98f81'",
+                f"EXPECTED_DX6_SHA256='{dx6_sha}'",
+            )
+            script = repo / 'tools/prepare-working.sh'
+            script.write_text(script_text)
+            script.chmod(0o755)
+            # Build synthetic installed tree, CD dir with Dx6eng.exe, and No-CD dir.
+            installed = repo / 'installed'
+            (installed / 'CFG').mkdir(parents=True)
+            (installed / 'Realms').mkdir()
+            (installed / 'Chaos.exe').write_bytes(b'retail-chaos')
+            cd_dir = repo / 'my-cd'
+            (cd_dir / 'DirectX6/Win95').mkdir(parents=True)
+            (cd_dir / 'DirectX6/Win95/Dx6eng.exe').write_bytes(dx6_bytes)
+            nocd_dir = repo / 'my-nocd'
+            nocd_dir.mkdir()
+            (nocd_dir / 'Chaos.exe').write_bytes(b'wrong-chaos')
+            (nocd_dir / 'CDROMDrive.cfg').write_bytes(b'D:\\\n')
+            # Wrong Chaos.exe hash must fail cleanly.
+            bad = subprocess.run([str(script), 'install', '--player',
+                                  '--cd-dir', str(cd_dir), '--nocd-dir', str(nocd_dir),
+                                  '--from-installed', str(installed), '--yes'],
+                                 capture_output=True, text=True)
+            self.assertNotEqual(bad.returncode, 0)
+            self.assertIn('Chaos.exe SHA-256 mismatch', bad.stderr)
+            # Correct Chaos.exe hash succeeds without research/original-files.tsv.
+            (nocd_dir / 'Chaos.exe').write_bytes(chaos_bytes)
+            good = subprocess.run([str(script), 'install', '--player',
+                                   '--cd-dir', str(cd_dir), '--nocd-dir', str(nocd_dir),
+                                   '--from-installed', str(installed), '--yes'],
+                                  capture_output=True, text=True, check=True)
+            self.assertIn('(player mode)', good.stdout)
+            marker = json.loads((repo / 'working/manifests/player-setup.json').read_text())
+            self.assertEqual(marker, {
+                'schema': 1, 'mode': 'player',
+                'nocd_chaos_sha256': chaos_sha, 'dx6_source_verified': True,
+            })
+            self.assertEqual((repo / 'working/game-nocd/Chaos.exe').read_bytes(), chaos_bytes)
+            # Verify mode also works without original-files.tsv.
+            subprocess.run([str(script), 'verify', '--player'], capture_output=True, text=True, check=True)
+
 
 class PlayerSettings(unittest.TestCase):
     def test_absent_settings_preserve_default(self):

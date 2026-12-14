@@ -10,6 +10,7 @@ import time
 
 REPO = Path(__file__).resolve().parents[1]
 SOURCE = 'original/MagicMayhem_CD/DirectX6/Win95/Dx6eng.exe'
+FALLBACK_SOURCE = 'working/source-disc/DirectX6/Win95/Dx6eng.exe'
 SOURCE_SHA256 = 'a9daa6ec591514337ccfa3df83e363bfa29010ffccf654c0e14ff55dabf98f81'
 FILES = {
     'DPLAYX.DLL': '230a761372d6974d144aac75f77a01ee4aa970647221e8dd4b2c88d9331f692d',
@@ -76,10 +77,14 @@ def install_prefix(root, metadata, environment):
                                check=True, timeout=120, stdout=log, stderr=subprocess.STDOUT)
             metadata['directplay_bootstrap'] = dict(optional_components_disabled=True,
                 disabled=['mscoree','mshtml','winemenubuilder.exe'], game_environment_unchanged=True)
-        # Check every expected Wine11.16 input before writing any binary.
+        # Verify every Wine builtin target exists as a regular file before replacing it;
+        # record the observed pre-replacement hashes because Wine builds vary by version/distro.
+        replaced_builtins = {}
         for name, path in paths.items():
-            if path.is_symlink() or hashlib.sha256(path.read_bytes()).hexdigest() != BUILTIN[name]:
-                raise ValueError('Unexpected fresh Wine DirectPlay input: ' + name)
+            if path.is_symlink() or not path.is_file():
+                raise ValueError('Missing or symlinked fresh Wine DirectPlay input: ' + name)
+            replaced_builtins[name] = hashlib.sha256(path.read_bytes()).hexdigest()
+        metadata['directplay_prefix_replaced_builtins'] = replaced_builtins
         from btrfs_storage import reflink_copy
         backup = root / 'directplay-prefix-before'
         backup.mkdir(exist_ok=False)
@@ -120,6 +125,14 @@ def stage(root):
     if not requested():
         return None
     source = REPO / SOURCE
+    if not source.is_file() and not source.is_symlink():
+        fallback = REPO / FALLBACK_SOURCE
+        if fallback.is_file() and not fallback.is_symlink():
+            source = fallback
+    if source.is_symlink() or not source.is_file():
+        raise ValueError(
+            'Original DirectX6 archive not found at ' + SOURCE
+            + ' (or ' + FALLBACK_SOURCE + ')')
     if hashlib.sha256(source.read_bytes()).hexdigest() != SOURCE_SHA256:
         raise ValueError('Original DirectX6 archive hash mismatch')
     for path in (root / 'game').iterdir():

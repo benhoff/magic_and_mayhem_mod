@@ -12,25 +12,44 @@ MEDIA_DEST="$WORKING_DIR/source-disc"
 CLEAN_DEST="$WORKING_DIR/game-clean"
 NOCD_DEST="$WORKING_DIR/game-nocd"
 MANIFEST_DIR="$WORKING_DIR/manifests"
+PLAYER_MARKER="$MANIFEST_DIR/player-setup.json"
+EXPECTED_NOCD_CHAOS_SHA256='40209ca76705b5db04ea1974543bdec1739c68acdebdbefe2537ed025b8b7168'
+EXPECTED_DX6_SHA256='a9daa6ec591514337ccfa3df83e363bfa29010ffccf654c0e14ff55dabf98f81'
 TEMPORARY_PATH=
 ASSUME_YES=0
+PLAYER_MODE=0
+ISO_SOURCE=
+DX6_VERIFIED=0
 
 usage() {
     cat <<'EOF'
-Usage: ./tools/prepare-working.sh [auto] [--yes]
-       ./tools/prepare-working.sh stage-media
-       ./tools/prepare-working.sh install [--from-installed DIRECTORY] [--yes]
-       ./tools/prepare-working.sh verify
+Usage: ./tools/prepare-working.sh [auto] [--player] [--from-iso FILE] [--cd-dir DIR] [--nocd-dir DIR] [--yes]
+       ./tools/prepare-working.sh stage-media [--player] [--from-iso FILE] [--cd-dir DIR]
+       ./tools/prepare-working.sh install [--player] [--from-iso FILE] [--cd-dir DIR] [--nocd-dir DIR] [--from-installed DIR] [--yes]
+       ./tools/prepare-working.sh verify [--player]
 
 Commands:
   auto         Complete missing preparation steps, or verify an existing build
                (default).
-  stage-media  Copy the manifest-verified extracted CD into working/source-disc.
+  stage-media  Stage the CD contents into working/source-disc.
   install      Build working/game-clean and working/game-nocd. By default this
                requires unshield to extract the InstallShield 4/5 data1.cab.
   verify       Verify all existing working-tree manifests.
 
 Options:
+  --player     Validate only the required player game inputs (pinned No-CD
+               Chaos.exe SHA-256, CDROMDrive.cfg, and DirectX6 Dx6eng.exe when
+               present) instead of requiring a full research/original-files.tsv
+               manifest match.
+  --from-iso FILE
+               Extract a standard ISO 9660 disc image into working/source-disc
+               using 7z without modifying original/. Implies --player.
+  --cd-dir DIRECTORY
+               Path to an extracted CD directory (default:
+               original/MagicMayhem_CD). Implies --player.
+  --nocd-dir DIRECTORY
+               Path to the No-CD directory containing Chaos.exe and
+               CDROMDrive.cfg (default: original/Arcane_Nocd). Implies --player.
   --from-installed DIRECTORY
                Use a clean, already-installed game directory instead of
                extracting data1.cab. Its complete contents are copied.
@@ -53,6 +72,12 @@ cleanup() {
     fi
 }
 
+sha256_file() {
+    local digest
+    digest=$(sha256sum -- "$1")
+    printf '%s\n' "${digest%% *}"
+}
+
 confirm_install_replacement() {
     local answer
     (( ASSUME_YES )) && return 0
@@ -67,7 +92,7 @@ confirm_install_replacement() {
 remove_generated_install() {
     local target=$1
     case $target in
-        "$CLEAN_DEST"|"$NOCD_DEST")
+        "$CLEAN_DEST"|"$NOCD_DEST"|"$MEDIA_DEST")
             [[ ! -e $target ]] || find "$target" -depth -delete
             ;;
         *) die "Refusing to remove unexpected path: $target" ;;
@@ -95,6 +120,24 @@ write_manifest() {
     chmod 0644 -- "$MANIFEST_DIR/${name}.tsv"
 }
 
+write_player_marker() {
+    local temporary dx6_json
+    mkdir -p -- "$MANIFEST_DIR"
+    dx6_json=false
+    (( DX6_VERIFIED )) && dx6_json=true
+    temporary=$(mktemp "$MANIFEST_DIR/player-setup.json.partial.XXXXXX")
+    cat >"$temporary" <<EOF
+{
+  "schema": 1,
+  "mode": "player",
+  "nocd_chaos_sha256": "$EXPECTED_NOCD_CHAOS_SHA256",
+  "dx6_source_verified": $dx6_json
+}
+EOF
+    mv -f -- "$temporary" "$PLAYER_MARKER"
+    chmod 0644 -- "$PLAYER_MARKER"
+}
+
 verify_tree() {
     local root=$1 manifest=$2 temporary
     [[ -d $root ]] || die "Working directory not found: $root"
@@ -110,7 +153,34 @@ verify_tree() {
     printf 'Verified %s\n' "${root#"$REPO_DIR/"}"
 }
 
+verify_player_nocd() {
+    local chaos="$NOCD_SOURCE/Chaos.exe" cfg="$NOCD_SOURCE/CDROMDrive.cfg" actual
+    [[ -d $NOCD_SOURCE ]] || die "No-CD directory not found: $NOCD_SOURCE (supply --nocd-dir DIRECTORY or place files in original/Arcane_Nocd)"
+    [[ -f $chaos && ! -L $chaos ]] || die "No-CD Chaos.exe not found: $chaos"
+    actual=$(sha256_file "$chaos")
+    [[ $actual == "$EXPECTED_NOCD_CHAOS_SHA256" ]] ||
+        die "No-CD Chaos.exe SHA-256 mismatch at $chaos (got $actual, expected $EXPECTED_NOCD_CHAOS_SHA256)"
+    [[ -f $cfg && ! -L $cfg ]] || die "No-CD CDROMDrive.cfg not found: $cfg"
+}
+
+verify_player_dx6() {
+    local root=$1 dx6 actual
+    DX6_VERIFIED=0
+    dx6="$root/DirectX6/Win95/Dx6eng.exe"
+    if [[ -f $dx6 && ! -L $dx6 ]]; then
+        actual=$(sha256_file "$dx6")
+        [[ $actual == "$EXPECTED_DX6_SHA256" ]] ||
+            die "DirectX6 archive SHA-256 mismatch at $dx6 (got $actual, expected $EXPECTED_DX6_SHA256)"
+        DX6_VERIFIED=1
+        return
+    fi
+    printf 'Warning: %s not found; ./run-native.sh requires DirectX6/Win95/Dx6eng.exe to bootstrap DirectPlay.\n' "$dx6" >&2
+}
+
 verify_originals() {
+    if (( PLAYER_MODE )); then
+        return 0
+    fi
     "$SCRIPT_DIR/original-manifest.sh" verify
 }
 
@@ -118,6 +188,36 @@ stage_media() {
     local expected actual
     verify_originals
     mkdir -p -- "$WORKING_DIR" "$MANIFEST_DIR"
+
+    if [[ -n $ISO_SOURCE ]]; then
+        [[ -f $ISO_SOURCE ]] || die "ISO file not found: $ISO_SOURCE"
+        command -v 7z >/dev/null 2>&1 || die '7z is required to extract --from-iso FILE'
+        if [[ -d $MEDIA_DEST ]]; then
+            if [[ -f $MANIFEST_DIR/source-disc.tsv ]]; then
+                verify_tree "$MEDIA_DEST" "$MANIFEST_DIR/source-disc.tsv"
+                verify_player_dx6 "$MEDIA_DEST"
+                printf 'Source media is already staged.\n'
+                return
+            fi
+            die "Existing working/source-disc lacks a manifest; remove it before staging from ISO"
+        fi
+        [[ ! -e $MEDIA_DEST ]] || die "Output exists and is not a directory: $MEDIA_DEST"
+        TEMPORARY_PATH=$(mktemp -d "$WORKING_DIR/.source-disc.partial.XXXXXX")
+        trap cleanup EXIT
+        7z x -y "-o$TEMPORARY_PATH" -- "$ISO_SOURCE" >/dev/null ||
+            die "7z could not extract ISO: $ISO_SOURCE"
+        [[ -f $TEMPORARY_PATH/data1.cab || -d $TEMPORARY_PATH/Realms ]] ||
+            die "Extracted ISO does not look like a Magic & Mayhem CD (missing data1.cab and Realms/): $ISO_SOURCE"
+        verify_player_dx6 "$TEMPORARY_PATH"
+        mv -- "$TEMPORARY_PATH" "$MEDIA_DEST"
+        TEMPORARY_PATH=
+        trap - EXIT
+        write_manifest "$MEDIA_DEST" source-disc
+        printf 'Staged source media from ISO at %s\n' "${MEDIA_DEST#"$REPO_DIR/"}"
+        return
+    fi
+
+    [[ -d $MEDIA_SOURCE ]] || die "CD source directory not found: $MEDIA_SOURCE (supply --from-iso FILE, --cd-dir DIRECTORY, or place extracted CD files in original/MagicMayhem_CD)"
 
     if [[ -d $MEDIA_DEST ]]; then
         if [[ ! -f $MANIFEST_DIR/source-disc.tsv ]]; then
@@ -127,13 +227,14 @@ stage_media() {
             tree_manifest "$MEDIA_DEST" "$actual"
             if ! cmp -s -- "$expected" "$actual"; then
                 rm -f -- "$expected" "$actual"
-                die 'Staged source media differs from the immutable source'
+                die 'Staged source media differs from the source directory'
             fi
             rm -f -- "$expected"
             mv -f -- "$actual" "$MANIFEST_DIR/source-disc.tsv"
             chmod 0644 -- "$MANIFEST_DIR/source-disc.tsv"
         fi
         verify_tree "$MEDIA_DEST" "$MANIFEST_DIR/source-disc.tsv"
+        (( PLAYER_MODE )) && verify_player_dx6 "$MEDIA_DEST"
         printf 'Source media is already staged.\n'
         return
     fi
@@ -149,9 +250,10 @@ stage_media() {
     tree_manifest "$TEMPORARY_PATH" "$actual"
     if ! cmp -s -- "$expected" "$actual"; then
         rm -f -- "$expected" "$actual"
-        die 'Staged source media differs from the immutable source'
+        die 'Staged source media differs from the source directory'
     fi
     rm -f -- "$expected"
+    (( PLAYER_MODE )) && verify_player_dx6 "$TEMPORARY_PATH"
 
     mv -- "$TEMPORARY_PATH" "$MEDIA_DEST"
     TEMPORARY_PATH=
@@ -238,7 +340,20 @@ EOF
 
 install_game() {
     local installed_source=${1:-} build_root clean_build nocd_build raw_extract log_file replace_existing=0
-    stage_media
+    if (( PLAYER_MODE )); then
+        verify_player_nocd
+    fi
+
+    if [[ -n $installed_source && $PLAYER_MODE -eq 1 && -z $ISO_SOURCE && ! -d $MEDIA_SOURCE ]]; then
+        mkdir -p -- "$WORKING_DIR" "$MANIFEST_DIR"
+        if [[ -d $MEDIA_DEST ]]; then
+            verify_player_dx6 "$MEDIA_DEST"
+        else
+            verify_player_dx6 "$ORIGINAL_DIR/MagicMayhem_CD"
+        fi
+    else
+        stage_media
+    fi
 
     if [[ -e $CLEAN_DEST || -e $NOCD_DEST ]]; then
         if ! confirm_install_replacement; then
@@ -289,21 +404,36 @@ install_game() {
 
     write_manifest "$CLEAN_DEST" game-clean
     write_manifest "$NOCD_DEST" game-nocd
+    if (( PLAYER_MODE )); then
+        write_player_marker
+    else
+        rm -f -- "$PLAYER_MARKER"
+    fi
     verify_originals
     verify_tree "$CLEAN_DEST" "$MANIFEST_DIR/game-clean.tsv"
     verify_tree "$NOCD_DEST" "$MANIFEST_DIR/game-nocd.tsv"
-    printf 'Prepared clean and no-CD working installations.\n'
+    if (( PLAYER_MODE )); then
+        printf 'Prepared clean and no-CD working installations (player mode).\n'
+    else
+        printf 'Prepared clean and no-CD working installations.\n'
+    fi
 }
 
 verify_working() {
+    local actual
     verify_originals
     [[ ! -d $MEDIA_DEST ]] || verify_tree "$MEDIA_DEST" "$MANIFEST_DIR/source-disc.tsv"
     [[ ! -d $CLEAN_DEST ]] || verify_tree "$CLEAN_DEST" "$MANIFEST_DIR/game-clean.tsv"
     [[ ! -d $NOCD_DEST ]] || verify_tree "$NOCD_DEST" "$MANIFEST_DIR/game-nocd.tsv"
+    if (( PLAYER_MODE )) && [[ -f $NOCD_DEST/Chaos.exe ]]; then
+        actual=$(sha256_file "$NOCD_DEST/Chaos.exe")
+        [[ $actual == "$EXPECTED_NOCD_CHAOS_SHA256" ]] ||
+            die "Working No-CD Chaos.exe SHA-256 mismatch (got $actual, expected $EXPECTED_NOCD_CHAOS_SHA256)"
+    fi
 }
 
 auto_prepare() {
-    if [[ -d $MEDIA_DEST && -d $CLEAN_DEST && -d $NOCD_DEST ]]; then
+    if [[ -d $CLEAN_DEST && -d $NOCD_DEST ]] && { [[ -d $MEDIA_DEST ]] || (( PLAYER_MODE )); }; then
         verify_working
     else
         install_game "$installed_source"
@@ -327,6 +457,28 @@ fi
 
 while [[ $# -gt 0 ]]; do
     case $1 in
+        --player)
+            PLAYER_MODE=1
+            shift
+            ;;
+        --from-iso)
+            [[ $# -ge 2 ]] || { usage >&2; exit 2; }
+            ISO_SOURCE=$2
+            PLAYER_MODE=1
+            shift 2
+            ;;
+        --cd-dir)
+            [[ $# -ge 2 ]] || { usage >&2; exit 2; }
+            MEDIA_SOURCE=$2
+            PLAYER_MODE=1
+            shift 2
+            ;;
+        --nocd-dir)
+            [[ $# -ge 2 ]] || { usage >&2; exit 2; }
+            NOCD_SOURCE=$2
+            PLAYER_MODE=1
+            shift 2
+            ;;
         --from-installed)
             [[ $# -ge 2 ]] || { usage >&2; exit 2; }
             installed_source=$2

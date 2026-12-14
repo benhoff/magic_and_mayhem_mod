@@ -64,51 +64,54 @@ Copyrighted game assets and binaries are **not** included in this repository (`o
 You can download *Magic & Mayhem* (1998) from:
 * **My Abandonware:** <https://www.myabandonware.com/game/magic-mayhem-a4k> (or use your own 1998 retail CD).
 
-Because our native renderer hooks target a specific PE32 build, place your extracted game files under `original/` with this layout:
+Because our native renderer hooks target a specific PE32 build, you need:
+1. The 1998 CD contents (either an `.iso` image, an extracted CD folder containing `data1.cab`, `Realms/`, `FMV/`, and `DirectX6/Win95/Dx6eng.exe`, or an existing Windows install), and
+2. The pinned No-CD `Chaos.exe` and `CDROMDrive.cfg`:
+
+```sh
+sha256sum /path/to/Arcane_Nocd/Chaos.exe
+# Expected:
+# 40209ca76705b5db04ea1974543bdec1739c68acdebdbefe2537ed025b8b7168
+```
+
+You can either place them under `original/`:
 
 ```text
 original/
-├── MagicMayhem_CD/           # Extracted CD contents (must include data1.cab, Realms/, FMV/, DirectX6/Win95/Dx6eng.exe)
+├── MagicMayhem_CD/           # Extracted CD contents
 └── Arcane_Nocd/
-    ├── Chaos.exe             # Pinned No-CD executable (see SHA-256 below)
+    ├── Chaos.exe             # Pinned No-CD executable
     └── CDROMDrive.cfg
 ```
 
-Verify that your No-CD `Chaos.exe` matches the pinned build expected by the native renderer and adapters:
-
-```sh
-sha256sum original/Arcane_Nocd/Chaos.exe
-# Expected:
-# 40209ca76705b5db04ea1974543bdec1739c68acdebdbefe2537ed025b8b7168  original/Arcane_Nocd/Chaos.exe
-```
-
-> **Note on `original/` manifest verification:**
-> `./tools/prepare-working.sh` and first-run Wine prefix bootstrap run `./tools/original-manifest.sh verify`, which compares `original/` against the repository's reference file list in `research/original-files.tsv`.
-> * If your `original/` folder matches the reference snapshot, verification passes automatically.
-> * If your copy came from a different disc rip or omits optional archive files (such as a raw CloneCD `.img/.ccd/.sub` image), run `./tools/original-manifest.sh refresh` locally to record your `original/` snapshot before running `./tools/prepare-working.sh` (do not commit local changes to `research/original-files.tsv`).
-> * If you already have an installed Windows game directory instead of `data1.cab`, pass it directly to `./tools/prepare-working.sh install --from-installed /path/to/installed-game`.
+…or keep them anywhere on disk and pass their paths directly in Step 3 (`--from-iso`, `--cd-dir`, `--nocd-dir`, or `--from-installed`).
 
 ### Step 3 — Prepare the working installation
 
+For end users (validates only the required game files and `Chaos.exe` / `Dx6eng.exe` hashes, without requiring a full 2,927-file `research/original-files.tsv` match):
+
 ```sh
-./tools/prepare-working.sh
+# If you placed MagicMayhem_CD/ and Arcane_Nocd/ under original/:
+./tools/prepare-working.sh --player
+
+# Or directly from an ISO image and a No-CD directory anywhere on disk:
+./tools/prepare-working.sh --from-iso /path/to/MagicMayhem.iso --nocd-dir /path/to/Arcane_Nocd
+
+# Or from an already-installed game directory:
+./tools/prepare-working.sh --player --from-installed /path/to/installed-game --nocd-dir /path/to/Arcane_Nocd
 ```
 
-This extracts `working/game-clean` and `working/game-nocd` under ignored `working/` without ever modifying `original/`.
+This extracts `working/game-clean` and `working/game-nocd` under ignored `working/` without ever modifying `original/` (contributors running full reverse-engineering manifest checks can omit `--player`).
 
 ### Step 4 — Launch and play
 
 On **Linux `x86_64` or `aarch64`** (native Qt/OpenGL renderer + Wine simulation):
 
 ```sh
-# Launch right away without needing a prepared CD-audio track catalog:
-./run-native.sh -- --no-native-music
-
-# Or, if you have prepared native CD audio tracks under working/assets/native-cd-audio-20261012:
 ./run-native.sh
 ```
 
-On `x86_64`, `./run-x86.sh` is an equivalent wrapper for `./run-native.sh`.
+On `x86_64`, `./run-x86.sh` is an equivalent wrapper for `./run-native.sh`. If no prepared CD-audio track catalog is present at `working/assets/native-cd-audio-20261012`, `./run-native.sh` automatically launches with `--no-native-music` and prints a short notice.
 
 To launch with the **original renderer** instead:
 

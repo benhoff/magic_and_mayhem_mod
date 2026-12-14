@@ -22,6 +22,29 @@ from primary_ai_launch import MODE as PRIMARY_AI_MODE
 from terrain_light_session import selection as lighting_selection
 
 ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_MUSIC_CATALOG = Path('working/assets/native-cd-audio-20261012')
+PLAYER_SETUP_MARKER = Path('working/manifests/player-setup.json')
+
+
+def default_music_catalog_available(root):
+    manifest = root / DEFAULT_MUSIC_CATALOG / 'manifest.json'
+    return not manifest.is_symlink() and manifest.is_file()
+
+
+def player_setup_active(root, environment):
+    if environment.get('MNM_VERIFY_ORIGINALS') == '1':
+        return False
+    marker = root / PLAYER_SETUP_MARKER
+    if marker.is_symlink() or not marker.is_file():
+        return False
+    try:
+        raw = marker.read_text()
+        if not isinstance(raw, str):
+            return False
+        data = json.loads(raw)
+    except (OSError, ValueError):
+        return False
+    return isinstance(data, dict) and data.get('schema') == 1 and data.get('mode') == 'player'
 
 
 def launch_source_identity(root):
@@ -80,7 +103,9 @@ def prepare_prefix(root, prefix, template, environment):
             raise ValueError('--prefix-template requires a new destination prefix')
         owned_prefix(prefix)
         return
-    subprocess.run([str(root / 'tools/original-manifest.sh'), 'verify'], check=True)
+    verify_manifest = not player_setup_active(root, environment)
+    if verify_manifest:
+        subprocess.run([str(root / 'tools/original-manifest.sh'), 'verify'], check=True)
     try:
         if template is not None:
             clone(template, prefix, environment)
@@ -97,7 +122,8 @@ def prepare_prefix(root, prefix, template, environment):
             install_prefix(output, metadata, dict(environment, WINEPREFIX=str(prefix)))
         owned_prefix(prefix)
     finally:
-        subprocess.run([str(root / 'tools/original-manifest.sh'), 'verify'], check=True)
+        if verify_manifest:
+            subprocess.run([str(root / 'tools/original-manifest.sh'), 'verify'], check=True)
 
 
 def main(argv=None, root=ROOT):
@@ -133,6 +159,19 @@ def main(argv=None, root=ROOT):
         if independent and '--independent-world' not in extra:
             extra = [*extra, '--independent-world']
         environment = configure(os.environ, extra)
+        explicit_music = any(
+            arg in ('--native-music', '--no-native-music', '--music-assets')
+            or arg.startswith('--music-assets=')
+            for arg in extra
+        )
+        music_notice = None
+        if not explicit_music and not default_music_catalog_available(root):
+            extra = [*extra, '--no-native-music']
+            music_notice = (
+                'Native CD music catalog not found at '
+                + str(DEFAULT_MUSIC_CATALOG)
+                + '; launching with --no-native-music.'
+            )
         environment.setdefault('MNM_PERFORMANCE_RECORDING', '1')
         environment.setdefault('MNM_PERFORMANCE_DATABASE', str(root / 'working/performance/incidents.sqlite3'))
         revision, dirty = launch_source_identity(root)
@@ -195,7 +234,7 @@ def main(argv=None, root=ROOT):
             if paths(root).get('game')!=source_game:
                 raise ValueError('Native game source must be owned or a verified shared input')
         if not (source_game/'Chaos.exe').is_file():
-            raise ValueError('Prepare the working installation with tools/prepare-working.sh first')
+            raise ValueError('Prepare the working installation with tools/prepare-working.sh --player (or tools/prepare-working.sh) first')
         prefix.parent.mkdir(parents=True, exist_ok=True)
         lock = prefix.with_name(prefix.name + '.native-player.lock')
         if lock.is_symlink():
@@ -218,6 +257,8 @@ def main(argv=None, root=ROOT):
                     os.environ.pop('MNM_MENU_DIRECTPLAY_DX6', None)
                 else:
                     os.environ['MNM_MENU_DIRECTPLAY_DX6'] = previous
+            if music_notice:
+                print(music_notice, flush=True)
             print('Native renderer required; original renderer fallback disabled.\n'
                   'Terrain lighting: ' + lighting + '.\n'
                   'Minimap: ' + ('PE32' if minimap == 'off' else 'native host (' + minimap + ')') + '.\n'
