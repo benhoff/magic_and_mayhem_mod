@@ -221451,6 +221451,48 @@
       "remaining_gaps": [
         "Isolated i386 4x4x1 fixture with view-zero traversal, synthetic RLE sprites, neutral GetAsyncKeyState stub (Ctrl/Alt unpressed) and direct 4a3c70 cursor check. Non-zero camera views, live click/order dispatch (4fdc23..4ff000), Ctrl/Alt modifier cursor variants, consumer callbacks/trails/clip retirement (SM12), full advancing comparison (SM13) and live bypass (SM14) remain pending. Historical inventory unavailable for formal mapping."
       ]
+    },
+    {
+      "id": "NR.scene-consumer",
+      "title": "Native-owned consumer callbacks, trails, clip state and queue retirement dependencies",
+      "kind": "native_policy",
+      "confidence": "provisional",
+      "original": [],
+      "scope": "Isolated No-CD 40209ca7 draw-queue consumer 5002a0 (kind 0..7/9..35 pure software rasterizers, kind 8 vtable+0xc particle callbacks across 17 vtables 5c73a8..5c752c including 5492b0/549730/549ba0 particle R250 RNG 6574c8 advance and action-RNG 6e1ac8 invariance, diagnostic telemetry 6e1f24/4d8ab0), trails 4fd14b..4fd15f / 4e0f50 / 4df9a0 clip and source-list invariance, per-row bottom/water-sink clip narrowing and 500d05 viewport clip restoration (57dc60 / 6c482c), queue retirement 4fd5af..4fd5c1, active target-marker clear 52ab80, deferred CW/CCW camera rotation 4fd604..4fd774 (508a10, 4945f0, 556330) and ambient water audio continuation 4ff1d0 (scene+0x1f5 -> 6e8188).",
+      "documents": [
+        "research/runtime/scene-consumer.md"
+      ],
+      "implementation": [
+        "reconstruction/rendering/scene_consumer_retire.h"
+      ],
+      "tests": [
+        "tests/scene-consumer.c",
+        "tests/scene-consumer-retire.cpp",
+        "tools/test-scene-consumer.py"
+      ],
+      "validation_dependencies": [
+        "tests/scene-phase-probe.c",
+        "tests/scene-phase-cases.h",
+        "tests/rts-controls-freestanding32.h",
+        "reconstruction/rendering/creature_drawing.h",
+        "tests/scene-advance.c",
+        "tests/scene-reuse.c",
+        "tests/scene-spawn.c",
+        "reconstruction/rendering/scene_state_visit.h"
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      },
+      "evidence": [
+        "SM12.scene-consumer-20261213"
+      ],
+      "remaining_gaps": [
+        "Isolated i386 fixture exercising 5002a0, 5492b0, 4df9a0, 4e0f50, 52ab80, 508a10, 556330 and 4ff1d0 with stubbed pixel blitter 6903dc, stubbed diagnostic logger 4d8ab0 and silent audio manager (audioMgr+0x1c==0). Full integrated guarded state-only pass over advancing gameplay (SM13), live DirectSound/DirectDraw presentation and live original-drawing bypass (SM14) remain pending. Historical inventory unavailable for formal mapping."
+      ]
     }
   ],
   "builds": [
@@ -221464,8 +221506,8 @@
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-83437bfc9c47b1c3aa3222f76af806dd3d8fbca6053e73f6d56e3a8f8e9ed7eb.json",
-    "sha256": "83437bfc9c47b1c3aa3222f76af806dd3d8fbca6053e73f6d56e3a8f8e9ed7eb"
+    "path": "research/runtime/coverage/source-index-dbd44d41c0f40419634b113f9d3e4d88a094f4258d81e72c545b9601d975177d.json",
+    "sha256": "dbd44d41c0f40419634b113f9d3e4d88a094f4258d81e72c545b9601d975177d"
   },
   "dispatch_tables": [
     {
@@ -532022,6 +532064,79 @@
           "equals": 2
         }
       ]
+    },
+    {
+      "id": "SM12.scene-consumer-20261213",
+      "kind": "isolated_original",
+      "scope": "Isolated No-CD 40209ca7 draw-queue consumer 5002a0 (kind 0..7/9..35 pure software rasterizers, kind 8 vtable+0xc particle callbacks across 17 vtables 5c73a8..5c752c including 5492b0/549730/549ba0 particle R250 RNG 6574c8 advance and action-RNG 6e1ac8 invariance, diagnostic telemetry 6e1f24/4d8ab0), trails 4fd14b..4fd15f / 4e0f50 / 4df9a0 clip and source-list invariance, per-row bottom/water-sink clip narrowing and 500d05 viewport clip restoration (57dc60 / 6c482c), queue retirement 4fd5af..4fd5c1, active target-marker clear 52ab80, deferred CW/CCW camera rotation 4fd604..4fd774 (508a10, 4945f0, 556330) and ambient water audio continuation 4ff1d0 (scene+0x1f5 -> 6e8188).",
+      "build": "nocd-40209ca7",
+      "record": "research/runtime/scene-consumer-20261213.json",
+      "sha256": "c8b7d6bbd3d0ecd7374947b808f1175dbf14160d9a276787ca2552b611bac5f3",
+      "original_hash_pointer": "/original_sha256",
+      "claims_pointer": "/claims",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/cases",
+          "equals": 6
+        },
+        {
+          "pointer": "/comparison/turns",
+          "equals": 13
+        },
+        {
+          "pointer": "/comparison/guarded_boundaries",
+          "equals": 39
+        },
+        {
+          "pointer": "/comparison/pristine_matches",
+          "equals": 39
+        },
+        {
+          "pointer": "/comparison/action_rng_invariant_checks",
+          "equals": 13
+        },
+        {
+          "pointer": "/comparison/kind8_checks",
+          "equals": 2
+        },
+        {
+          "pointer": "/comparison/clip_sink_checks",
+          "equals": 2
+        },
+        {
+          "pointer": "/comparison/trail_checks",
+          "equals": 2
+        },
+        {
+          "pointer": "/comparison/retire_marker_checks",
+          "equals": 2
+        },
+        {
+          "pointer": "/comparison/rotation_checks",
+          "equals": 2
+        },
+        {
+          "pointer": "/comparison/water_audio_checks",
+          "equals": 3
+        },
+        {
+          "pointer": "/comparison/omitted_divergences",
+          "equals": 6
+        },
+        {
+          "pointer": "/comparison/guard_refusals",
+          "equals": 52
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -567926,7 +568041,7 @@
   "schema": 1,
   "scope": "Initial movement checklist; deliberately incomplete whole-game inventory. Original comparisons are historical scoped evidence; freshness is audited independently.",
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-5ccf6c00c1c8e53cb5257a094003df9f8cd3a2ca99d6555e58527df005e44582.json",
-    "sha256": "5ccf6c00c1c8e53cb5257a094003df9f8cd3a2ca99d6555e58527df005e44582"
+    "path": "research/runtime/coverage/evidence-dependencies-77bdd5693fda9df837d11c21c04bdc0826d5fa087d415f05563fe4c869d9a1b5.json",
+    "sha256": "77bdd5693fda9df837d11c21c04bdc0826d5fa087d415f05563fe4c869d9a1b5"
   }
 }

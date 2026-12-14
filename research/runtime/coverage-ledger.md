@@ -43150,3 +43150,31 @@ back cleanly for 869 local steps. All 2,927 immutable originals verified before
 and after. Remaining boundaries: live filtered kind-6 proposals, uninterrupted
 multi-arm idle-host timing, partial-probe single-transaction completion,
 installation, execution and default activation remain open.
+
+## SM12 — Consumer callbacks, trails, clip state and queue retirement dependencies, 2026-12-13
+
+[NR.scene-consumer](scene-consumer.md) resolves the No-CD 40209ca7 draw-queue
+consumer (`0x5002a0`), particle/trail submission (`0x545990` / `0x4e0f50` /
+`0x4df9a0`), per-row two-pass bottom-split and water-sink clip state
+(`0x57dc60` / `0x5002e1..0x500d32`), queue retirement (`0x4fd5af..0x4fd5c1`),
+active target-marker clearing (`0x52ab80`), deferred CW/CCW camera rotation
+(`0x4fd604..0x4fd774`: `0x508a10`, `0x464e20`, `0x4945f0`, `0x556330`) and
+ambient water audio continuation (`0x4ff1d0` reading `scene+0x1f5` ->
+`0x6e8188`). Across all 17 `kind == 8` particle/trail vtables
+(`0x5c73a8..0x5c752c`), zero callbacks mutate simulation state or action RNG
+(`0x6e1ac8`); only `0x5492b0`, `0x549730` and `0x549ba0` advance particle R250
+RNG (`0x6574c8`) when sighted. Deferred camera rotation and `0x4ff1d0` water
+volume are confirmed mandatory post-retirement continuations.
+
+The [isolated comparison](scene-consumer-20261213.json) matched 39 guarded
+boundaries and 39 pristine reference points over 13 turns per arm across six
+scenarios, verifying 13 action-RNG invariance checks, 2 sighted/unsighted
+`0x5492b0` checks, 2 two-pass split-clip (`[20,125]` + `[125,380]`) and
+water-sink (`Y=228`, `bot=230`) checks, 2 trail clip/source-list checks, 2
+queue-retirement/`0x52ab80`/telemetry checks, 2 deferred CW/CCW rotation checks,
+3 `0x4ff1d0` water audio volume checks (`50 -> -2834`, `99 -> -1200`,
+`100 -> -1666`), 6 omitted-arm divergences, 52 guard refusals and 16
+corrupted-trace rejections. Native ASan/UBSan controls (`clang++` and `g++`) and
+SM03–SM11 replays passed. Integrated advancing gameplay comparison (SM13) and
+live drawing bypass (SM14) remain open. No historical or replacement status is
+promoted.
