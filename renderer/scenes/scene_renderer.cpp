@@ -160,6 +160,10 @@ void SceneRenderer::adoptNativeCanvas(const Image& image){
     valid_=true;
 }
 void SceneRenderer::beginFrame(const std::vector<SceneDraw>& draws,SceneStart start){
+    auto owned=draws;
+    beginFrame(std::move(owned),start);
+}
+void SceneRenderer::beginFrame(std::vector<SceneDraw>&& draws,SceneStart start){
     checkThread();if(draws.size()>limits_.draws)throw std::invalid_argument("Scene draw budget exceeded");
     if(drawing_)throw std::runtime_error("Previous scene frame is incomplete");
     if(start!=SceneStart::background&&start!=SceneStart::retainedCanvas)throw std::invalid_argument("Unsupported scene start");
@@ -176,7 +180,7 @@ void SceneRenderer::beginFrame(const std::vector<SceneDraw>& draws,SceneStart st
     additiveProfile_={};additiveProfile_.enabled=ownerProfile&&std::strcmp(ownerProfile,"1")==0;
     // Admission errors preserve the previous completed frame. An execution error
     // refuses presentation of partial pixels until a later successful full draw.
-    auto owned=draws;valid_=false;
+    auto owned=std::move(draws);valid_=false;
     if(start==SceneStart::background)renderer_.copy(background_,canvas_,viewport_,0,0);
     pending_=std::move(owned);cursor_=0;drawing_=true;need_.reset();supplied_=false;
 }

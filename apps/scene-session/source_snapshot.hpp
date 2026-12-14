@@ -178,6 +178,7 @@ struct SceneSourceSnapshot {
   std::optional<unsigned> shadowClipLayer;
   std::optional<std::array<double,3>> terrainTint;
   bool effectBlendEnabled = true;
+  bool capturePresortRows = true;
 };
 struct SceneTypeProfile {
   game::Family family = game::Family::creature;

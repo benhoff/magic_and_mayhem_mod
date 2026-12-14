@@ -64,6 +64,7 @@ public:
     void draw(const std::vector<SceneDraw>&);
     // Admit once, then draw finite batches without presenting partial pixels.
     void beginFrame(const std::vector<SceneDraw>&,SceneStart start=SceneStart::background);
+    void beginFrame(std::vector<SceneDraw>&&,SceneStart start=SceneStart::background);
     // Explicit native producer handoff. Caller supplies fully defined owned
     // native pixels; original destination snapshots are not an initialization.
     void adoptNativeCanvas(const Image&);

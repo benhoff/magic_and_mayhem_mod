@@ -368,6 +368,22 @@ public:
     std::uint64_t nativeImports=0, compatibilityImports=0, resumedImports=0, hostBypassWorlds=0;
     std::uint64_t lastNativeWorld=0, nativeMapChanges=0;
     std::uint32_t lastNativeMap=0;
+    mnm::scene::LiveSceneDrawProfile archivedDrawProfile{};
+    void archivePlayerProfile() {
+        if (!player) return;
+        const auto p=player->drawProfile();
+        archivedDrawProfile.optimized=p.optimized;
+        archivedDrawProfile.frames+=p.frames;
+        archivedDrawProfile.prepareMs+=p.prepareMs;
+        archivedDrawProfile.renderMs+=p.renderMs;
+        archivedDrawProfile.presentMs+=p.presentMs;
+        archivedDrawProfile.cache.hits+=p.cache.hits;
+        archivedDrawProfile.cache.uploads+=p.cache.uploads;
+        archivedDrawProfile.cache.evictions+=p.cache.evictions;
+        archivedDrawProfile.cache.frames=p.cache.frames;
+        archivedDrawProfile.cache.surfaces=p.cache.surfaces;
+        archivedDrawProfile.cache.pixels=p.cache.pixels;
+    }
     std::array<std::uint64_t,4> nativeViewFrames{};
     std::map<std::string,std::uint64_t> nativeRealmFrames;
     std::uint64_t sm09SelectedFrames=0, sm09HealthBarFrames=0, sm09TargetMarkerFrames=0,
@@ -931,6 +947,7 @@ void ResidentLiveScene::pollRetirement() {
     if (impl_->map && impl_->source.mapRetired(impl_->map)) retire();
 }
 void ResidentLiveScene::retire() {
+    impl_->archivePlayerProfile();
     impl_->player.reset();
     impl_->candidateRenderer.reset();
     impl_->committedShadow.reset();
@@ -998,11 +1015,38 @@ QJsonObject ResidentLiveScene::report() const {
         QJsonObject realms;
         for (const auto& [name,count]:state.nativeRealmFrames)
             realms.insert(QString::fromStdString(name),QString::number(count));
+        auto dp=state.archivedDrawProfile;
+        if (state.player) {
+            const auto cur=state.player->drawProfile();
+            dp.optimized=cur.optimized;
+            dp.frames+=cur.frames;
+            dp.prepareMs+=cur.prepareMs;
+            dp.renderMs+=cur.renderMs;
+            dp.presentMs+=cur.presentMs;
+            dp.cache.hits+=cur.cache.hits;
+            dp.cache.uploads+=cur.cache.uploads;
+            dp.cache.evictions+=cur.cache.evictions;
+            dp.cache.frames=cur.cache.frames;
+            dp.cache.surfaces=cur.cache.surfaces;
+            dp.cache.pixels=cur.cache.pixels;
+        }
+        const double denom=dp.frames?double(dp.frames):1.0;
         result.insert("forest_presentation",QJsonObject{
             {"host_bypass",state.compareBudget==0},
             {"host_bypass_worlds",QString::number(state.hostBypassWorlds)},
             {"pe32_draw_bypass",state.pe32DrawBypass},
             {"diagnostic_pixel_diff",state.compareBudget>0},
+            {"draw_profile",QJsonObject{
+                {"optimized",dp.optimized},
+                {"frames",QString::number(dp.frames)},
+                {"prepare_ms_per_world",dp.frames?dp.prepareMs/denom:0.0},
+                {"render_ms_per_world",dp.frames?dp.renderMs/denom:0.0},
+                {"present_ms_per_world",dp.frames?dp.presentMs/denom:0.0},
+                {"cache_hits",QString::number(dp.cache.hits)},
+                {"cache_uploads",QString::number(dp.cache.uploads)},
+                {"cache_evictions",QString::number(dp.cache.evictions)},
+                {"cache_frames",QString::number(dp.cache.frames)},
+                {"cache_surfaces",QString::number(dp.cache.surfaces)}}},
             {"native_imports",QString::number(state.nativeImports)},
             {"compatibility_imports",QString::number(state.compatibilityImports)},
             {"resumed_imports",QString::number(state.resumedImports)},

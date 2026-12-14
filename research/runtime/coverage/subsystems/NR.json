@@ -44119,7 +44119,8 @@
         "research/runtime/ledger/rendering.md"
       ],
       "evidence": [
-        "LSW.forest-pe32-draw-consumer-bypass-20261214"
+        "LSW.forest-pe32-draw-consumer-bypass-20261214",
+        "LSW.forest-scene-draw-perf-20261214"
       ],
       "id": "NR.scene-pe32-draw-consumer-bypass",
       "implementation": [
@@ -44168,6 +44169,56 @@
         "apps/qt-shell/CMakeLists.txt",
         "apps/scene-session/profiles/forest-quick-battle.json",
         "tools/build-scene-observer.py",
+        "tools/engine_cadence.py",
+        "tools/original-manifest.sh",
+        "tools/run-native-game.py"
+      ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "apps/scene-session/README.md",
+        "research/runtime/ledger/rendering.md"
+      ],
+      "evidence": [
+        "LSW.forest-scene-draw-perf-20261214"
+      ],
+      "id": "NR.scene-session-draw-perf",
+      "implementation": [
+        "apps/qt-shell/resident_live_scene.cpp",
+        "apps/scene-session/live_world_player.cpp",
+        "apps/scene-session/live_world_player.hpp",
+        "apps/scene-session/session.cpp",
+        "apps/scene-session/session.hpp",
+        "apps/scene-session/source_snapshot.hpp",
+        "renderer/scenes/scene_renderer.cpp",
+        "renderer/scenes/scene_renderer.hpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "Opt-in Forest pixel-diff verification (182 frames, 87.36M pixels) matched 180/182 frames bit-for-bit; the 2 fallback frames are the pre-existing ticks 67-68 documented under NR.scene-host-bypass-optin-diff.",
+        "Paired Apple M1 Forest cadence dwells capture 52 (Arm A baseline) and 78 (Arm B optimized) counter-advancing updates; sustained >100-update cadence runs and broader realm/map matrices remain separate checks.",
+        "Pre-0x5002a0 PE32 traversal/sort/picking and post-0x5002a0 side effects still run in Chaos.exe under MNM_LIVE_SCENE_PE32_DRAW_BYPASS=1; full traversal decoupling (SM14) remains a separate milestone."
+      ],
+      "scope": "Pixel-exact performance optimization of LiveSceneWorldPlayer, SceneSession, and SceneRenderer: enables indexed GPU sprite atlasing (indexedAtlas=true, atlasFrames=4096) and colour-rectangle/additive/small-sprite/displacement batching in LiveSceneWorldPlayer, single-pass SceneSession::render budgets, move-based SceneRenderer::beginFrame submission, copy-on-write EntityLighting and skipped game::World light copying when useLighting=false, zero-copy/ping-pong terrain edit reuse, O(1) entity/artifact sprite-bank binding caches, unchanged-camera setCamera skip, flat counting-sort mixed cell ordering and O(1) cellOwnerIndex, and per-phase draw_profile reporting with MNM_LIVE_SCENE_OPT_BASELINE=1 diagnostic toggle.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "live_observation",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "native_rendering",
+      "tests": [
+        "tests/live-scene-world-test.cpp",
+        "tests/menu-resident-quit-test.cpp",
+        "tests/menu-storage-bridge-test.cpp",
+        "tests/native-render-worker-test.cpp"
+      ],
+      "title": "Indexed GPU atlas, batching, and zero-copy SceneSession::drawScene optimization",
+      "validation_dependencies": [
+        "apps/scene-session/profiles/forest-quick-battle.json",
         "tools/engine_cadence.py",
         "tools/original-manifest.sh",
         "tools/run-native-game.py"
@@ -107788,6 +107839,89 @@
       "scope": "Apple M1 GPU unit tests (zero-raster bypass wire/handoff/session/env positive & negative controls), PE32 MnmScene.dll selftest + production builds, live Apple M1 Realms/Celtic/Plains Quick Battle (120/120 PE32-bypassed Worlds, 0 rasters), live Forest views 0-3 + SM09 overlays + Save/Load/Resume/Quit (388/388 PE32-bypassed Worlds, views [371,5,6,6], selected_frames=349, target_marker_frames=339), and matched-binary paired Apple M1 time-to-pacer benchmark (Arm A host-bypass only vs Arm B host+PE32 bypass) on Forest actor-guard-checkpoint Save/Load/Resume/Quit.",
       "sha256": "2676df6cad5e60a011a2338035ca01ee52d39da109e86ad75a41d7d2b2e1de95",
       "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/observations/forest_diff_verify/flow_success"
+        },
+        {
+          "equals": 180,
+          "pointer": "/observations/forest_diff_verify/native_imports"
+        },
+        {
+          "equals": 0,
+          "pointer": "/observations/forest_diff_verify/draw_profile/cache_evictions"
+        },
+        {
+          "equals": true,
+          "pointer": "/observations/plains_opt_pe32/flow_success"
+        },
+        {
+          "equals": 178,
+          "pointer": "/observations/plains_opt_pe32/pe32_draw_bypassed_worlds"
+        },
+        {
+          "equals": 0,
+          "pointer": "/observations/plains_opt_pe32/rasters"
+        },
+        {
+          "equals": 0,
+          "pointer": "/observations/plains_opt_pe32/fallbacks"
+        },
+        {
+          "equals": 0,
+          "pointer": "/observations/plains_opt_pe32/draw_profile/cache_evictions"
+        },
+        {
+          "equals": false,
+          "pointer": "/observations/paired_benchmark/arm_baseline/draw_profile/optimized"
+        },
+        {
+          "equals": 147,
+          "pointer": "/observations/paired_benchmark/arm_baseline/pe32_draw_bypassed_worlds"
+        },
+        {
+          "equals": 219649,
+          "pointer": "/observations/paired_benchmark/arm_baseline/draw_profile/cache_evictions"
+        },
+        {
+          "equals": true,
+          "pointer": "/observations/paired_benchmark/arm_optimized/draw_profile/optimized"
+        },
+        {
+          "equals": 380,
+          "pointer": "/observations/paired_benchmark/arm_optimized/pe32_draw_bypassed_worlds"
+        },
+        {
+          "equals": 0,
+          "pointer": "/observations/paired_benchmark/arm_optimized/rasters"
+        },
+        {
+          "equals": 0,
+          "pointer": "/observations/paired_benchmark/arm_optimized/total_native_readbacks"
+        },
+        {
+          "equals": 0,
+          "pointer": "/observations/paired_benchmark/arm_optimized/fallbacks"
+        },
+        {
+          "equals": 0,
+          "pointer": "/observations/paired_benchmark/arm_optimized/draw_profile/cache_evictions"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "LSW.forest-scene-draw-perf-20261214",
+      "kind": "live_observation",
+      "record": "research/runtime/forest-scene-draw-perf-20261214.json",
+      "scope": "Apple M1 GPU unit tests including bit-for-bit baseline-vs-optimized multi-frame pixel-exactness check across terrain edits and camera view changes; live Apple M1 Forest opt-in pixel-diff (180/182 pixel-exact, 0 regressions); live Realms/Celtic/Plains Quick Battle with PE32 bypass (178/178 Worlds, 20.02 FPS, 12.11 ms/World); and matched-binary paired Apple M1 Forest time-to-pacer benchmark (Arm A MNM_LIVE_SCENE_OPT_BASELINE=1 vs Arm B default optimized) achieving full 20 Hz engine cadence (19.98 FPS, 13.58 ms/World, 20.98 ms median time_to_pacer).",
+      "sha256": "69b53992d4ee2aa051576145f047526758906f10f808248834f2046140ee25c9",
+      "sources_pointer": "/sources"
     }
   ],
   "scenarios": [
@@ -115783,6 +115917,24 @@
       "id": "SCENE.forest-pe32-draw-consumer-bypass-20261214",
       "level": "live_observation",
       "scope": "Apple M1 GPU unit tests (zero-raster bypass wire/handoff/session/env positive & negative controls), PE32 MnmScene.dll selftest + production builds, live Apple M1 Realms/Celtic/Plains Quick Battle (120/120 PE32-bypassed Worlds, 0 rasters), live Forest views 0-3 + SM09 overlays + Save/Load/Resume/Quit (388/388 PE32-bypassed Worlds, views [371,5,6,6], selected_frames=349, target_marker_frames=339), and matched-binary paired Apple M1 time-to-pacer benchmark (Arm A host-bypass only vs Arm B host+PE32 bypass) on Forest actor-guard-checkpoint Save/Load/Resume/Quit.",
+      "tests": [
+        "tests/live-scene-world-test.cpp",
+        "tests/menu-resident-quit-test.cpp",
+        "tests/menu-storage-bridge-test.cpp",
+        "tests/native-render-worker-test.cpp"
+      ]
+    },
+    {
+      "behaviors": [
+        "NR.scene-session-draw-perf",
+        "NR.scene-pe32-draw-consumer-bypass"
+      ],
+      "evidence": [
+        "LSW.forest-scene-draw-perf-20261214"
+      ],
+      "id": "SCENE.forest-scene-draw-perf-20261214",
+      "level": "live_observation",
+      "scope": "Apple M1 GPU unit tests including bit-for-bit baseline-vs-optimized multi-frame pixel-exactness check across terrain edits and camera view changes; live Apple M1 Forest opt-in pixel-diff (180/182 pixel-exact, 0 regressions); live Realms/Celtic/Plains Quick Battle with PE32 bypass (178/178 Worlds, 20.02 FPS, 12.11 ms/World); and matched-binary paired Apple M1 Forest time-to-pacer benchmark (Arm A MNM_LIVE_SCENE_OPT_BASELINE=1 vs Arm B default optimized) achieving full 20 Hz engine cadence (19.98 FPS, 13.58 ms/World, 20.98 ms median time_to_pacer).",
       "tests": [
         "tests/live-scene-world-test.cpp",
         "tests/menu-resident-quit-test.cpp",

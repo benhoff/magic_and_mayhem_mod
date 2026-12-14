@@ -1,6 +1,9 @@
 #include "live_world_player.hpp"
 #include "../../protocols/include/mnm/live_scene_world_v1.h"
 #include <algorithm>
+#include <chrono>
+#include <cstdlib>
+#include <cstring>
 #include <limits>
 #include <stdexcept>
 
@@ -60,6 +63,20 @@ template<class T,class E> T decoded(std::variant<T,E> result) {
 }
 bool sameViewport(reconstruction::TerrainViewport a,reconstruction::TerrainViewport b) {
     return a.left==b.left && a.top==b.top && a.right==b.right && a.bottom==b.bottom;
+}
+bool sameCamera(const reconstruction::TerrainCamera& a,const reconstruction::TerrainCamera& b) {
+    return a.view==b.view && a.span==b.span && a.diagonal==b.diagonal &&
+        a.cutLevel==b.cutLevel && a.mode==b.mode &&
+        a.column==b.column && a.row==b.row &&
+        a.f11==b.f11 && a.f15==b.f15 && a.f41==b.f41 && a.f45==b.f45 &&
+        a.f49==b.f49 && a.f4d==b.f4d && a.f51==b.f51 && a.f55==b.f55 &&
+        a.wrapColumnPriority==b.wrapColumnPriority &&
+        a.wrapRowPriority==b.wrapRowPriority &&
+        a.specialLayer==b.specialLayer;
+}
+bool optBaselineRequested() {
+    const auto* value=std::getenv("MNM_LIVE_SCENE_OPT_BASELINE");
+    return value && std::strcmp(value,"1")==0;
 }
 
 LiveSceneQueueComparison compareQueue(const SceneSession& scene,const SceneFramePlan& plan,
@@ -172,8 +189,25 @@ LiveSceneRefusal::LiveSceneRefusal(LiveSceneRefusalReason reason,const LiveScene
     :std::invalid_argument(liveSceneRefusalName(reason)),reason(reason),entity(entity) {}
 
 LiveSceneWorldPlayer::LiveSceneWorldPlayer(render::GlBlitter& gl,assets::AssetStore store,SceneManifest profile)
-    :gl_(gl),store_(std::move(store)),profile_(std::move(profile)) {}
+    :gl_(gl),store_(std::move(store)),profile_(std::move(profile)),optBaseline_(optBaselineRequested()) {
+    drawProfile_.optimized=!optBaseline_;
+}
 LiveSceneWorldPlayer::~LiveSceneWorldPlayer() {try{retire();}catch(...){}}
+
+LiveSceneDrawProfile LiveSceneWorldPlayer::drawProfile() const {
+    auto out=drawProfile_;
+    out.cache=retiredCacheStats_;
+    if (scene_) {
+        const auto cur=scene_->cacheStats();
+        out.cache.frames=cur.frames;
+        out.cache.surfaces=cur.surfaces;
+        out.cache.pixels=cur.pixels;
+        out.cache.hits+=cur.hits;
+        out.cache.uploads+=cur.uploads;
+        out.cache.evictions+=cur.evictions;
+    }
+    return out;
+}
 
 const LiveSceneWorldPlayer::ArtRevision& LiveSceneWorldPlayer::fingerprints(const std::string& path) {
     if (const auto it=art_.find(path);it!=art_.end()) return it->second;
@@ -193,6 +227,18 @@ const LiveSceneWorldPlayer::ArtRevision& LiveSceneWorldPlayer::fingerprints(cons
 }
 
 SceneLayerSource LiveSceneWorldPlayer::bind(const LiveSceneEntity& entity) {
+    BindKey cacheKey{};
+    if (!optBaseline_) {
+        cacheKey={std::uint8_t(entity.identity.family),std::uint8_t(entity.width),
+            std::uint8_t((entity.creatureDraw?1u:0u)|(entity.effectDraw?2u:0u)),
+            std::int32_t(entity.owner),entity.type,entity.art,entity.frames,
+            entity.frame,entity.bytes,entity.hash};
+        if (const auto it=bindCache_.find(cacheKey);it!=bindCache_.end()) {
+            auto layer=it->second;
+            layer.animation.fixedFrameOffset=entity.offset;
+            return layer;
+        }
+    }
     const SceneTypeProfile *exact=nullptr,*fallback=nullptr;
     for (const auto& p:profile_.types) {
         if (p.family!=entity.identity.family || p.type!=entity.type) continue;
@@ -230,6 +276,7 @@ SceneLayerSource LiveSceneWorldPlayer::bind(const LiveSceneEntity& entity) {
         layer.channel=isCreature?0u:3u;
         layer.animation.resource=binding->id;
         layer.animation.fixedFrame=entity.frame;
+        if (!optBaseline_ && bindCache_.size()<4096) bindCache_.emplace(cacheKey,layer);
         layer.animation.fixedFrameOffset=entity.offset;
         return layer;
     }
@@ -258,6 +305,7 @@ SceneLayerSource LiveSceneWorldPlayer::bind(const LiveSceneEntity& entity) {
     layer.animation=SceneAnimationSource{};
     layer.animation.resource=binding->id;
     layer.animation.fixedFrame=entity.frame;
+    if (!optBaseline_ && bindCache_.size()<4096) bindCache_.emplace(cacheKey,layer);
     layer.animation.fixedFrameOffset=entity.offset;
     return layer;
 }
@@ -311,12 +359,27 @@ bool LiveSceneWorldPlayer::prepareResources(const LiveSceneWorldInput& input,boo
         // terrain. The source always supplies that map, so no linked controller ticks.
         auto base=raw;
         for (auto& cell:base.cells) cell.flags10&=~8u;
-        scene_=std::make_unique<SceneSession>(gl_,store_,std::move(manifest),SceneSessionLimits{},
+        SceneSessionLimits limits{};
+        if (!optBaseline_) {
+            limits.rendering.cache.indexedAtlas=true;
+            limits.rendering.cache.atlasFrames=4096;
+            limits.rendering.cacheColourRectangles=true;
+            limits.rendering.batchSmallColourRectangles=true;
+            limits.rendering.batchSmallSprites=true;
+            limits.rendering.batchAdditiveSprites=true;
+            limits.rendering.maxAdditiveSprites=512;
+            limits.rendering.batchAdditiveRectangles=true;
+            limits.rendering.maxAdditiveRectangles=512;
+            limits.rendering.batchDisplacements=true;
+        }
+        scene_=std::make_unique<SceneSession>(gl_,store_,std::move(manifest),limits,
             std::move(base),SceneMapInputKind::runtimeFrames,input.surface,catalog);
         map_=terrain.generation;
         terrainArt_=input.terrainArt;
         surface_=input.surface;
         viewport_=input.viewport;
+        lastCamera_=input.camera;
+        hasCamera_=true;
         epoch_=1;
     }
 
@@ -325,7 +388,7 @@ bool LiveSceneWorldPlayer::prepareResources(const LiveSceneWorldInput& input,boo
     return rebind;
 }
 
-SceneFramePlan LiveSceneWorldPlayer::prepare(const LiveSceneWorldInput& input) {
+SceneFramePlan LiveSceneWorldPlayer::prepare(const LiveSceneWorldInput& input,bool capturePresort) {
     const bool rebind=prepareResources(input,false);
     const auto& raw=input.terrain->geometry;
     SceneSourceSnapshot source;
@@ -339,34 +402,82 @@ SceneFramePlan LiveSceneWorldPlayer::prepare(const LiveSceneWorldInput& input) {
     source.dimensions={int(raw.width),int(raw.height),int(raw.layers)};
     source.sourceView=input.camera.view;
     source.traversalViewport=input.traversalViewport;
-    source.terrain=raw;
     source.terrainCatalog={input.terrain,&input.terrain->catalog};
-    for (const auto& edit:input.edits) {
-        auto& cell=source.terrain->cells.at(edit.cell);
-        cell.definition=std::uint16_t(edit.definition);
-        cell.flags8=std::uint16_t(edit.flags);
-        cell.flags10=std::uint16_t(edit.flags>>16);
-        if (edit.occupant) cell.references[1]=*edit.occupant;
+    if (optBaseline_) {
+        source.terrain=raw;
+        for (const auto& edit:input.edits) {
+            auto& cell=source.terrain->cells.at(edit.cell);
+            cell.definition=std::uint16_t(edit.definition);
+            cell.flags8=std::uint16_t(edit.flags);
+            cell.flags10=std::uint16_t(edit.flags>>16);
+            if (edit.occupant) cell.references[1]=*edit.occupant;
+        }
+    } else if (input.edits.empty()) {
+        source.committedTerrain=std::shared_ptr<const assets::MapAsset>(input.terrain,&raw);
+    } else {
+        if (liveTerrainBase_!=&raw) {
+            liveTerrainBase_=&raw;
+            liveTerrain_[0].reset();
+            liveTerrain_[1].reset();
+            liveTerrainSaved_[0].clear();
+            liveTerrainSaved_[1].clear();
+            liveTerrainSlot_=0;
+        }
+        const auto slot=liveTerrainSlot_^1u;
+        if (!liveTerrain_[slot] || liveTerrain_[slot].use_count()!=1) {
+            liveTerrain_[slot]=std::make_shared<assets::MapAsset>(raw);
+            liveTerrainSaved_[slot].clear();
+        } else {
+            auto& cells=liveTerrain_[slot]->cells;
+            for (auto it=liveTerrainSaved_[slot].rbegin();it!=liveTerrainSaved_[slot].rend();++it)
+                cells[it->cell]=it->previous;
+            liveTerrainSaved_[slot].clear();
+        }
+        auto& cells=liveTerrain_[slot]->cells;
+        auto& saved=liveTerrainSaved_[slot];
+        saved.reserve(input.edits.size());
+        for (const auto& edit:input.edits) {
+            auto& cell=cells.at(edit.cell);
+            saved.push_back({edit.cell,cell});
+            cell.definition=std::uint16_t(edit.definition);
+            cell.flags8=std::uint16_t(edit.flags);
+            cell.flags10=std::uint16_t(edit.flags>>16);
+            if (edit.occupant) cell.references[1]=*edit.occupant;
+        }
+        liveTerrainSlot_=slot;
+        source.committedTerrain=liveTerrain_[slot];
     }
+    source.capturePresortRows=optBaseline_ || capturePresort || (input.reference && input.reference->presort);
     source.terrainPlayer=input.player;
     source.publishedLight=input.light;
     source.creatureCells=input.creatureCells;
     source.artifactLightThreshold=input.artifactLightThreshold;
     for (const auto& item:input.artifacts) {
-        const SceneAssetBinding* binding=nullptr;
-        for (const auto& asset:profile_.assets) {
-            if (asset.id.kind!=assets::ResourceKind::effect ||
-                asset.recipe.format!=assets::ResourceImageFormat::sprite) continue;
-            const auto& revision=fingerprints(asset.recipe.image);
-            if (revision.hash!=item.art || revision.frames.size()!=item.frames ||
-                item.pose.frame>=revision.frames.size() ||
-                !(revision.frames[item.pose.frame]==Fingerprint{item.bytes,item.hash})) continue;
-            if (binding) throw std::invalid_argument("Ambiguous live artifact sprite");
-            binding=&asset;
+        std::optional<assets::ResourceId> resolved;
+        ArtifactBindKey artKey{item.art,item.frames,std::uint32_t(item.pose.frame),item.bytes,item.hash};
+        if (!optBaseline_) {
+            if (const auto it=artifactBindCache_.find(artKey);it!=artifactBindCache_.end())
+                resolved=it->second;
         }
-        if (!binding) throw std::invalid_argument("Live artifact differs from the registered sprite banks");
+        if (!resolved) {
+            const SceneAssetBinding* binding=nullptr;
+            for (const auto& asset:profile_.assets) {
+                if (asset.id.kind!=assets::ResourceKind::effect ||
+                    asset.recipe.format!=assets::ResourceImageFormat::sprite) continue;
+                const auto& revision=fingerprints(asset.recipe.image);
+                if (revision.hash!=item.art || revision.frames.size()!=item.frames ||
+                    item.pose.frame>=revision.frames.size() ||
+                    !(revision.frames[item.pose.frame]==Fingerprint{item.bytes,item.hash})) continue;
+                if (binding) throw std::invalid_argument("Ambiguous live artifact sprite");
+                binding=&asset;
+            }
+            if (!binding) throw std::invalid_argument("Live artifact differs from the registered sprite banks");
+            resolved=binding->id;
+            if (!optBaseline_ && artifactBindCache_.size()<4096)
+                artifactBindCache_.emplace(artKey,*resolved);
+        }
         auto pose=item.pose;
-        pose.resource=binding->id;
+        pose.resource=*resolved;
         source.artifacts.push_back(std::move(pose));
     }
     source.particles=input.particles;
@@ -442,7 +553,11 @@ SceneFramePlan LiveSceneWorldPlayer::prepare(const LiveSceneWorldInput& input) {
         }
         source.entities.push_back(std::move(entity));
     }
-    scene_->setCamera(input.camera);
+    if (optBaseline_ || rebind || !hasCamera_ || !sameCamera(lastCamera_,input.camera)) {
+        scene_->setCamera(input.camera);
+        lastCamera_=input.camera;
+        hasCamera_=true;
+    }
     return scene_->prepare(std::move(source));
 }
 
@@ -494,9 +609,21 @@ render::GpuFrame LiveSceneWorldPlayer::draw(const LiveSceneWorldInput& input,ren
 }
 
 render::GpuFrame LiveSceneWorldPlayer::drawScene(const LiveSceneWorldInput& input) {
+    using Clock=std::chrono::steady_clock;
+    const auto t0=Clock::now();
     const auto plan=prepare(input);
-    scene_->render(plan);
+    const auto t1=Clock::now();
+    const render::SceneBatchBudget budget=optBaseline_
+        ? render::SceneBatchBudget{}
+        : render::SceneBatchBudget{16384u,16u*1024u*1024u,std::chrono::hours(1)};
+    scene_->render(plan,budget,optBaseline_);
+    const auto t2=Clock::now();
     auto result=scene_->presentGpu();
+    const auto t3=Clock::now();
+    drawProfile_.prepareMs+=std::chrono::duration<double,std::milli>(t1-t0).count();
+    drawProfile_.renderMs+=std::chrono::duration<double,std::milli>(t2-t1).count();
+    drawProfile_.presentMs+=std::chrono::duration<double,std::milli>(t3-t2).count();
+    ++drawProfile_.frames;
     epoch_=plan.epoch;
     world_=input.world;
     tick_=input.tick;
@@ -523,7 +650,10 @@ render::GpuFrame LiveSceneWorldPlayer::draw(const LiveSceneWorldInput& input,ren
         candidate_=gl_.allocate(width,height,{16,{0xf800,0x07e0,0x001f}});
         combined_=gl_.allocate(width,height,{16,{0xf800,0x07e0,0x001f}});
     }
-    scene_->render(plan);
+    const render::SceneBatchBudget budget=optBaseline_
+        ? render::SceneBatchBudget{}
+        : render::SceneBatchBudget{16384u,16u*1024u*1024u,std::chrono::hours(1)};
+    scene_->render(plan,budget,optBaseline_);
     std::optional<render::Image> reference;
     if (readReference) {
         reference=(*readReference)();
@@ -563,10 +693,13 @@ render::GpuFrame LiveSceneWorldPlayer::draw(const LiveSceneWorldInput& input,ren
 
 LiveSceneComparison LiveSceneWorldPlayer::compare(const LiveSceneWorldInput& input,
         const render::Image& reference,const RasterObserver& rasterObserver) {
-    const auto plan=prepare(input);
+    const auto plan=prepare(input,bool(rasterObserver));
     LiveSceneComparison sample;
     if (input.reference) sample.queue=compareQueue(*scene_,plan,*input.reference);
-    scene_->render(plan);
+    const render::SceneBatchBudget budget=optBaseline_
+        ? render::SceneBatchBudget{}
+        : render::SceneBatchBudget{16384u,16u*1024u*1024u,std::chrono::hours(1)};
+    scene_->render(plan,budget,optBaseline_);
     const auto candidate=scene_->read();
     comparePixels(sample,candidate,reference,input.viewport);
     if (rasterObserver) rasterObserver(plan,scene_->resources(),candidate);
@@ -577,10 +710,25 @@ LiveSceneComparison LiveSceneWorldPlayer::compare(const LiveSceneWorldInput& inp
 }
 
 void LiveSceneWorldPlayer::retire() {
+    if (scene_) {
+        const auto cur=scene_->cacheStats();
+        retiredCacheStats_.hits+=cur.hits;
+        retiredCacheStats_.uploads+=cur.uploads;
+        retiredCacheStats_.evictions+=cur.evictions;
+    }
     scene_.reset();
     if (candidate_) gl_.destroy(std::exchange(candidate_,0));
     if (combined_) gl_.destroy(std::exchange(combined_,0));
     art_.clear();
+    bindCache_.clear();
+    artifactBindCache_.clear();
+    liveTerrainBase_=nullptr;
+    liveTerrain_[0].reset();
+    liveTerrain_[1].reset();
+    liveTerrainSaved_[0].clear();
+    liveTerrainSaved_[1].clear();
+    liveTerrainSlot_=0;
+    hasCamera_=false;
     terrainBytes_.clear();
 }
 }

@@ -2204,6 +2204,76 @@ int main(int argc,char** argv) try {
                 });
                 live.retire();
             }
+
+            // Pixel-exactness check: optimized LiveSceneWorldPlayer (indexedAtlas + batching +
+            // zero-copy terrain/edit reuse + bind/camera cache) must match MNM_LIVE_SCENE_OPT_BASELINE=1
+            // bit-for-bit across multi-frame sequences with terrain edits and camera changes.
+            {
+                const auto savedBaseline=qEnvironmentVariable("MNM_LIVE_SCENE_OPT_BASELINE");
+                const bool hadBaseline=qEnvironmentVariableIsSet("MNM_LIVE_SCENE_OPT_BASELINE");
+                const auto restoreBaseline=[&]{
+                    if (hadBaseline) qputenv("MNM_LIVE_SCENE_OPT_BASELINE",savedBaseline.toUtf8());
+                    else qunsetenv("MNM_LIVE_SCENE_OPT_BASELINE");
+                };
+                try {
+                    auto runMultiFrame=[&](bool baseline,scene::LiveSceneDrawProfile& outProf) {
+                        if (baseline) qputenv("MNM_LIVE_SCENE_OPT_BASELINE","1");
+                        else qunsetenv("MNM_LIVE_SCENE_OPT_BASELINE");
+                        render::GlBlitter localGl;
+                        scene::LiveSceneWorldPlayer p(localGl,store(root),manifest);
+                        std::vector<render::Image> frames;
+                        auto seq=input;
+                        auto seqTerrain=std::make_shared<scene::LiveTerrain>(*cache);
+                        seqTerrain->mapLabel="Realms\\Greek\\TestRealm";
+                        seq.terrain=seqTerrain;
+                        seq.surface={800,600};
+                        seq.viewport={0,0,800,600};
+                        seq.traversalViewport={32,16,832,680};
+                        seq.camera.mode=0;
+                        seq.camera.view=0;
+                        const auto readSurf=localGl.allocate(800,600,{16,{0xf800,0x07e0,0x001f}});
+                        for (unsigned step=0;step<4;++step) {
+                            seq.world=100+step;
+                            seq.tick=10+step;
+                            seq.edits.clear();
+                            if (step==1 || step==2) {
+                                scene::LiveSceneWorldInput::Edit ed{};
+                                ed.cell=0;
+                                ed.definition=seqTerrain->geometry.cells[0].definition;
+                                ed.flags=std::uint32_t(seqTerrain->geometry.cells[0].flags8)|
+                                    (std::uint32_t(seqTerrain->geometry.cells[0].flags10)<<16);
+                                seq.edits.push_back(ed);
+                            }
+                            if (step==3) seq.camera.view=1;
+                            auto gpu=p.drawScene(seq);
+                            localGl.importGpu565(readSurf,gpu);
+                            frames.push_back(localGl.read(readSurf));
+                        }
+                        outProf=p.drawProfile();
+                        p.retire();
+                        localGl.destroy(readSurf);
+                        return frames;
+                    };
+                    scene::LiveSceneDrawProfile baseProf{}, optProf{};
+                    const auto baseFrames=runMultiFrame(true,baseProf);
+                    const auto optFrames=runMultiFrame(false,optProf);
+                    require(baseFrames.size()==4 && optFrames.size()==4 &&
+                            !baseProf.optimized && optProf.optimized &&
+                            optProf.frames==4 && optProf.cache.uploads>0 &&
+                            optProf.cache.hits>0 && optProf.cache.evictions==0,
+                            "Optimized LiveSceneWorldPlayer drawProfile/atlas accounting mismatch");
+                    for (std::size_t i=0;i<4;++i) {
+                        require(baseFrames[i].width==optFrames[i].width &&
+                                baseFrames[i].height==optFrames[i].height &&
+                                baseFrames[i].pixels==optFrames[i].pixels,
+                                "Optimized LiveSceneWorldPlayer differed from baseline RGB565 pixels");
+                    }
+                    restoreBaseline();
+                } catch (...) {
+                    restoreBaseline();
+                    throw;
+                }
+            }
             restoreEnv();
         } catch (...) {
             restoreEnv();

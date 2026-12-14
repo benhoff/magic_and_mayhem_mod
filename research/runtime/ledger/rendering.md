@@ -3,6 +3,61 @@
 Record new rendering, `SceneSession`, World/canvas drawing, picking, and
 OpenGL/Qt presentation milestones here (newest first).
 
+## Indexed GPU atlas, batching, and zero-copy `SceneSession::drawScene` optimization, 2026-12-14
+
+`NR.scene-session-draw-perf` eliminates the host-side `SceneSession` GPU cache
+thrash and per-frame CPU copy overhead in `LiveSceneWorldPlayer`,
+`SceneSession`, and `SceneRenderer`
+(`apps/scene-session/{live_world_player.{hpp,cpp},session.{hpp,cpp},source_snapshot.hpp}`,
+`renderer/scenes/scene_renderer.{hpp,cpp}`, `apps/qt-shell/resident_live_scene.cpp`):
+enables indexed GPU sprite atlasing (`indexedAtlas=true`, `atlasFrames=4096`)
+and colour-rectangle/additive/small-sprite/displacement batching, raises the
+`SceneSession::render` batch budget to a single pass, moves `SceneDraw` vectors
+into `SceneRenderer::beginFrame`, uses copy-on-write `EntityLighting` and skips
+4,096-slot `game::World` light copies when `useLighting=false`, reuses a
+zero-copy/2-slot ping-pong terrain edit buffer, caches entity/artifact sprite
+bank bindings in O(1), skips unchanged `setCamera` calls, replaces per-visit
+vectors and `std::map` `cellOwners` with a flat counting sort and O(1) index,
+and exposes per-phase `draw_profile` metrics alongside the
+`MNM_LIVE_SCENE_OPT_BASELINE=1` diagnostic toggle.
+
+The [live observation report](../forest-scene-draw-perf-20261214.json)
+(`LSW.forest-scene-draw-perf-20261214`, SHA-256
+`69b53992d4ee2aa051576145f047526758906f10f808248834f2046140ee25c9`, 13,482 bytes;
+bounded inputs archive `0faf4224186fcae9c172791b22d76af36521c0f2c8d4379786e97322db8a2406`,
+139,738 bytes) records on Apple M1 (`Apple M1 (G13G B1)`, Mesa 26.2.7, private
+1440x1000 KWin + Xwayland virtual display, `original/` 2,927/2,927 verified):
+- All four Apple M1 GPU unit tests passed (`menu-storage-bridge-test`,
+  `menu-resident-quit-test`, `live-scene-world-test` including a bit-for-bit
+  baseline-vs-optimized multi-frame pixel-exactness test across terrain edits
+  and camera view changes, and `native-render-worker-test`).
+- Live Forest opt-in pixel-diff (`MNM_LIVE_SCENE_COMPARE_FRAMES=32`): 180/182
+  frames matched bit-for-bit (`0` differing pixels; 2 fallbacks are the
+  pre-existing ticks 67–68 documented under `NR.scene-host-bypass-optin-diff`),
+  `282,344` cache hits, `1,312` uploads, `0` evictions across `6` surfaces.
+- Live Celtic Plains Quick Battle (`Realms/Celtic/Plains`, `MNM_LIVE_SCENE_PE32_DRAW_BYPASS=1`):
+  178/178 PE32-bypassed Worlds, `0` rasters, `0` readbacks, `0` fallbacks,
+  `render_ms_per_world=3.67 ms`, `prepare_ms_per_world=4.40 ms`,
+  `native_ms_per_world=12.11 ms` (down from `57.73 ms`), **`engine_fps=20.02 FPS`**,
+  `native_render_fps=45.01 FPS`, `0` cache evictions (`4` surfaces).
+- Matched-binary paired Forest `MNM_ENGINE_CADENCE_TRACE=1` benchmark
+  (`mnm-qt-shell` `576e2a4b...`, `MnmScene.dll` `37650bdf...`,
+  `MNM_LIVE_SCENE_PE32_DRAW_BYPASS=1`, `worldDwell=12000`):
+  Arm A (`MNM_LIVE_SCENE_OPT_BASELINE=1`, 147 Worlds, 52 advancing updates) vs
+  Arm B (default optimized, 380 Worlds, 78 advancing updates):
+  - `render_ms_per_world`: `105.21 -> 6.95 ms` (**15.1x faster**, -93.4%);
+    `prepare_ms_per_world`: `4.60 -> 3.97 ms`; `native_ms_per_world`:
+    `112.20 -> 13.58 ms` (**8.3x faster**, -87.9%).
+  - GPU cache thrash eliminated: `219,673` uploads / `219,649` evictions (`48`
+    surfaces) -> `949` uploads / `0` evictions (`8` surfaces, `587,752` hits).
+  - Engine-thread `time_to_pacer_ms`: Arm A median `129.66 ms`, mean `139.03 ms`,
+    p95 `159.93 ms` (inside pacer median `0.0064 ms`, p95 `0.034 ms`) vs Arm B
+    median **`20.98 ms`** (-83.8%, 6.2x faster), mean `30.00 ms`, p95 **`50.40 ms`**
+    (-68.5%) (inside pacer median **`28.86 ms`**, p95 `38.20 ms`, ~58% idle
+    frame headroom), reaching full 20 Hz real-time cadence (`engine_fps`:
+    `7.62 -> 19.98 FPS`, `native_render_fps`: `14.19 -> 38.83 FPS`).
+  No `live_equivalence` or `live_replacement` status is promoted.
+
 ## Opt-in PE32 `0x5002a0` draw-consumer bypass and paired Apple M1 benchmark, 2026-12-14
 
 `NR.scene-pe32-draw-consumer-bypass` adds opt-in PE32 `0x5002a0` draw-queue

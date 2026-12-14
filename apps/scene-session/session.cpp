@@ -11,6 +11,7 @@
 #include <limits>
 #include <set>
 #include <stdexcept>
+#include <unordered_set>
 namespace mnm::scene {
 namespace {
 std::uint32_t capacity(std::size_t n) {
@@ -58,13 +59,15 @@ bool usesBlueTerrainPalette(const SceneManifest &manifest) {
          (count & (count - 1)) == 0;
 }
 } // namespace
-SceneSession::State::State(const State &other)
-    : lights(other.lights), lightSlots(other.lightSlots),
+SceneSession::State::State(const State &other, bool copyLighting)
+    : lights(copyLighting ? other.lights : std::optional<game::World>{}),
+      lightSlots(copyLighting ? other.lightSlots
+                              : std::map<SceneIdentity, game::Handle>{}),
       receivers(other.receivers), visualTicks(other.visualTicks),
       visualHistory(other.visualHistory),
-      lighting(other.lighting
-                   ? std::make_unique<EntityLighting>(*other.lighting)
-                   : nullptr),
+      lighting(copyLighting && other.lighting
+                   ? std::make_shared<EntityLighting>(*other.lighting)
+                   : other.lighting),
       epoch(other.epoch), revision(other.revision), serial(other.serial),
       camera(other.camera), minimap(other.minimap), creatures(other.creatures),
       effects(other.effects), completedSerial(other.completedSerial),
@@ -117,7 +120,8 @@ SceneSession::SceneSession(render::GlBlitter &gl, assets::AssetStore store,
     : store_(std::move(store)), manifest_(std::move(manifest)), limits_(limits),
       resources_(store_, limits.resources),
       animations_(resources_, limits.animations), palettes_(resources_),
-      state_(capacity(limits.entities)), thread_(std::this_thread::get_id()) {
+      state_(capacity(limits.entities), manifest_.useLighting),
+      thread_(std::this_thread::get_id()) {
   if (!limits.entities || limits.entities > 65535 || !limits.draws ||
       limits.draws > 65536 || manifest_.assets.empty() ||
       manifest_.assets.size() > limits.resources.bindings ||
@@ -179,7 +183,7 @@ SceneSession::SceneSession(render::GlBlitter &gl, assets::AssetStore store,
   camera.cutLevel = requestedCut ? requestedCut : map_->map().layers;
   reconstruction::setTerrainCameraViewport(camera, manifest_.viewport);
   manifest_.camera = camera;
-  state_.lighting = std::make_unique<EntityLighting>(
+  state_.lighting = std::make_shared<EntityLighting>(
       map_->map().width, map_->map().height, map_->map().layers,
       manifest_.effectLights, manifest_.objectLights, manifest_.lighting);
   const auto [width, height] = canvasExtent.value_or(
@@ -243,9 +247,10 @@ SceneFramePlan SceneSession::prepare(SceneSourceSnapshot source,
                                 "recompose for frozen input)");
   if (state_.serial == std::numeric_limits<std::uint64_t>::max())
     throw std::overflow_error("Scene serial exhausted");
+  const bool needLights = manifest_.useLighting;
   auto candidate = state_.epoch == source.epoch
-                       ? State(state_)
-                       : State(std::uint32_t(limits_.entities));
+                       ? State(state_, needLights)
+                       : State(std::uint32_t(limits_.entities), needLights);
   candidate.serial = state_.serial + 1;
   candidate.epoch = source.epoch;
   candidate.revision = source.revision;
@@ -255,9 +260,12 @@ SceneFramePlan SceneSession::prepare(SceneSourceSnapshot source,
   if (state_.epoch != source.epoch)
     animation.clear();
   if (!candidate.lighting)
-    candidate.lighting = std::make_unique<EntityLighting>(
-        base.width, base.height, base.layers, manifest_.effectLights,
-        manifest_.objectLights, manifest_.lighting);
+    candidate.lighting = needLights
+                             ? std::make_shared<EntityLighting>(
+                                   base.width, base.height, base.layers,
+                                   manifest_.effectLights, manifest_.objectLights,
+                                   manifest_.lighting)
+                             : state_.lighting;
   const auto delta = state_.epoch == source.epoch
                          ? std::uint32_t(source.tick - state_.tick)
                          : 0;
@@ -276,17 +284,22 @@ SceneFramePlan SceneSession::prepare(SceneSourceSnapshot source,
   // are not the source layer's initial binding.
   for (const auto &id : source.specialCatalog)
     load(id);
-  std::set<SceneIdentity> active;
-  std::set<std::pair<game::Family, std::uint32_t>> slots;
+  std::unordered_set<std::uint64_t> active;
+  std::unordered_set<std::uint64_t> slots;
+  active.reserve(source.entities.size());
+  slots.reserve(source.entities.size());
   std::map<AnimationReceiverId, Receiver> receivers;
   std::vector<SceneAnimationCommand> commands;
   std::vector<
       std::pair<AnimationReceiverId, reconstruction::AnimationControllerState>>
       restores;
   for (const auto &entity : source.entities) {
-    entity.identity.token();
-    if (!active.insert(entity.identity).second ||
-        !slots.emplace(entity.identity.family, entity.identity.slot).second ||
+    const auto tok = entity.identity.token();
+    const auto slotKey =
+        (std::uint64_t(static_cast<std::uint32_t>(entity.identity.family)) << 32) |
+        entity.identity.slot;
+    if (!active.insert(tok).second ||
+        !slots.insert(slotKey).second ||
         !entity.width ||
         entity.width > 128 || entity.cell.x < 0 || entity.cell.y < 0 ||
         entity.cell.z < 0 || unsigned(entity.cell.x) >= base.width ||
@@ -295,10 +308,11 @@ SceneFramePlan SceneSession::prepare(SceneSourceSnapshot source,
         (entity.layers.empty() && !entity.creatureDraw && !entity.effectDraw) ||
         entity.layers.size() > 16)
       throw std::invalid_argument("Scene entity identity/cell/layer bounds");
-    std::set<unsigned> channels;
+    std::uint32_t channelMask = 0;
     for (const auto &layer : entity.layers) {
-      if (layer.channel > 15 || !channels.insert(layer.channel).second)
+      if (layer.channel > 15 || (channelMask & (1u << layer.channel)))
         throw std::invalid_argument("Scene layer channel identity");
+      channelMask |= (1u << layer.channel);
       const auto &visual = load(layer.animation.resource);
       if (layer.animation.fixedFrameOffset &&
           (!layer.animation.fixedFrame || layer.attachment ||
@@ -363,7 +377,7 @@ SceneFramePlan SceneSession::prepare(SceneSourceSnapshot source,
   std::set<SceneIdentity> selected;
   std::vector<AnimationReceiverId> tickIds;
   for (auto actor : options.visualTicks) {
-    if (!active.count(actor) || !selected.insert(actor).second || !delta)
+    if (!active.count(actor.token()) || !selected.insert(actor).second || !delta)
       throw std::invalid_argument(
           "Scene visual tick ownership/duplicate/source clock");
     bool found = false;
@@ -384,13 +398,6 @@ SceneFramePlan SceneSession::prepare(SceneSourceSnapshot source,
   }
   for (unsigned i = 0; i < delta && !tickIds.empty(); ++i)
     animation.advance(tickIds);
-  for (auto it = candidate.lightSlots.begin();
-       it != candidate.lightSlots.end();)
-    if (!active.count(it->first)) {
-      candidate.lights.release(it->second);
-      it = candidate.lightSlots.erase(it);
-    } else
-      ++it;
   auto &candidateCamera = candidate.camera.camera;
   if (manifest_.autoFocus && state_.epoch != source.epoch &&
       !source.entities.empty())
@@ -399,56 +406,64 @@ SceneFramePlan SceneSession::prepare(SceneSourceSnapshot source,
         reconstruction::TerrainCameraFocus{source.entities.front().fine.x,
                                            source.entities.front().fine.y,
                                            source.entities.front().fine.z});
-  std::vector<std::pair<game::Handle, std::uint32_t>> health;
-  EntityLightControls light;
-  light.player = manifest_.lightPlayer;
-  light.creatures = manifest_.creatureLights;
-  light.objects = manifest_.objectLightsEnabled;
-  light.relations = source.relations;
-  light.camera = candidateCamera;
-  for (const auto &entity : source.entities) {
-    auto it = candidate.lightSlots.find(entity.identity);
-    game::Handle handle;
-    if (it == candidate.lightSlots.end()) {
-      game::Entity descriptor;
-      descriptor.family = entity.identity.family;
+  if (needLights) {
+    for (auto it = candidate.lightSlots.begin();
+         it != candidate.lightSlots.end();)
+      if (!active.count(it->first.token())) {
+        candidate.lights->release(it->second);
+        it = candidate.lightSlots.erase(it);
+      } else
+        ++it;
+    std::vector<std::pair<game::Handle, std::uint32_t>> health;
+    EntityLightControls light;
+    light.player = manifest_.lightPlayer;
+    light.creatures = manifest_.creatureLights;
+    light.objects = manifest_.objectLightsEnabled;
+    light.relations = source.relations;
+    light.camera = candidateCamera;
+    for (const auto &entity : source.entities) {
+      auto it = candidate.lightSlots.find(entity.identity);
+      game::Handle handle;
+      if (it == candidate.lightSlots.end()) {
+        game::Entity descriptor;
+        descriptor.family = entity.identity.family;
+        descriptor.type = entity.type;
+        descriptor.owner = std::uint32_t(entity.owner);
+        descriptor.x = entity.cell.x;
+        descriptor.y = entity.cell.y;
+        descriptor.z = entity.cell.z;
+        handle = candidate.lights->spawn(std::move(descriptor));
+        candidate.lightSlots.emplace(entity.identity, handle);
+      } else
+        handle = it->second;
+      if (entity.identity.family == game::Family::creature)
+        health.emplace_back(handle, entity.health);
+      if (entity.lightAdmission)
+        light.admission.emplace_back(handle, *entity.lightAdmission);
+      if (entity.requiresLightAdmission && !entity.lightAdmission &&
+          manifest_.objectLightsEnabled && entity.type < 89) {
+        reconstruction::EffectLightingTable table;
+        table.reload(manifest_.effectLights.values);
+        if (table.lightIndex(entity.type))
+          throw std::invalid_argument("Native emitting effect admission awaits "
+                                      "identified movement publication");
+      }
+    }
+    auto lightState = candidate.lights->state();
+    for (const auto &entity : source.entities) {
+      const auto handle = candidate.lightSlots.at(entity.identity);
+      auto &descriptor = *lightState.slots[handle.slot].entity;
       descriptor.type = entity.type;
       descriptor.owner = std::uint32_t(entity.owner);
       descriptor.x = entity.cell.x;
       descriptor.y = entity.cell.y;
       descriptor.z = entity.cell.z;
-      handle = candidate.lights.spawn(std::move(descriptor));
-      candidate.lightSlots.emplace(entity.identity, handle);
-    } else
-      handle = it->second;
-    if (entity.identity.family == game::Family::creature)
-      health.emplace_back(handle, entity.health);
-    if (entity.lightAdmission)
-      light.admission.emplace_back(handle, *entity.lightAdmission);
-    if (entity.requiresLightAdmission && !entity.lightAdmission &&
-        manifest_.useLighting && manifest_.objectLightsEnabled &&
-        entity.type < 89) {
-      reconstruction::EffectLightingTable table;
-      table.reload(manifest_.effectLights.values);
-      if (table.lightIndex(entity.type))
-        throw std::invalid_argument("Native emitting effect admission awaits "
-                                    "identified movement publication");
     }
-  }
-  auto lightState = candidate.lights.state();
-  for (const auto &entity : source.entities) {
-    const auto handle = candidate.lightSlots.at(entity.identity);
-    auto &descriptor = *lightState.slots[handle.slot].entity;
-    descriptor.type = entity.type;
-    descriptor.owner = std::uint32_t(entity.owner);
-    descriptor.x = entity.cell.x;
-    descriptor.y = entity.cell.y;
-    descriptor.z = entity.cell.z;
-  }
-  candidate.lights.restore(std::move(lightState));
-  if (!source.publishedLight && manifest_.useLighting && (state_.epoch != source.epoch || delta)) {
-    light.changed = state_.epoch != source.epoch || delta > 1 ? 1 : 0;
-    candidate.lighting->stepSources(candidate.lights.state(), health, light);
+    candidate.lights->restore(std::move(lightState));
+    if (!source.publishedLight && (state_.epoch != source.epoch || delta)) {
+      light.changed = state_.epoch != source.epoch || delta > 1 ? 1 : 0;
+      candidate.lighting->stepSources(candidate.lights->state(), health, light);
+    }
   }
   std::unique_ptr<EntityMap> nextMap;
   if (state_.epoch != source.epoch && state_.epoch)
@@ -610,18 +625,33 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
   plan.epoch = state.epoch;
   plan.mapRevision = owner.revision();
   std::vector<reconstruction::SpriteQueueEntry> queue;
-  auto* lane = &queue;
+  std::vector<std::pair<std::uint32_t, reconstruction::SpriteQueueEntry>> mixedBuckets;
+  std::vector<std::uint32_t> bucketCounts;
+  std::optional<std::uint32_t> activeBucket;
   std::vector<std::optional<std::size_t>> owners;
   std::size_t drawCount = 0;
+  std::optional<assets::ResourceId> lastResourceId;
+  std::uint64_t lastResourceRevision = 0;
   const auto add = [&](SceneFrameEntry entry,
                        std::optional<std::size_t> ownerIndex) {
     if (entry.continuations.size() >= limits_.draws - drawCount)
       throw std::length_error("Scene draw budget");
     drawCount += 1 + entry.continuations.size();
-    if (entry.rasterize && !entry.draw.colourRectangle && !entry.draw.additive)
-      plan.resources[entry.draw.resource] =
-          resources_.resident(entry.draw.resource).revision;
-    lane->push_back({entry.key, std::uint32_t(plan.queue.size())});
+    if (entry.rasterize && !entry.draw.colourRectangle && !entry.draw.additive) {
+      if (!lastResourceId || !(*lastResourceId == entry.draw.resource)) {
+        lastResourceId = entry.draw.resource;
+        lastResourceRevision = resources_.resident(entry.draw.resource).revision;
+        plan.resources[entry.draw.resource] = lastResourceRevision;
+      }
+    }
+    const reconstruction::SpriteQueueEntry qEntry{
+        entry.key, std::uint32_t(plan.queue.size())};
+    if (activeBucket) {
+      ++bucketCounts[*activeBucket];
+      mixedBuckets.emplace_back(*activeBucket, qEntry);
+    } else {
+      queue.push_back(qEntry);
+    }
     plan.queue.push_back(std::move(entry));
     owners.push_back(ownerIndex);
   };
@@ -658,14 +688,29 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
     }
   }
   using QueueEntries = std::vector<reconstruction::SpriteQueueEntry>;
-  std::vector<std::array<QueueEntries, phaseCount>> cells(source.mixedCellOrder ? visits.size() : 0);
-  std::map<std::size_t, std::size_t> cellOwners;
+  if (source.mixedCellOrder) {
+    bucketCounts.assign(visits.size() * phaseCount, 0u);
+    mixedBuckets.reserve(visits.size() * 2u);
+  }
+  plan.queue.reserve(visits.size() * 2u);
+  owners.reserve(visits.size() * 2u);
+  if (cellOwnerIndex_.size() < map.cells.size())
+    cellOwnerIndex_.assign(map.cells.size(), ~0u);
+  std::vector<std::size_t> touchedOwnerCells;
+  touchedOwnerCells.reserve(visits.size());
+  struct OwnerIndexReset {
+    std::vector<std::uint32_t> &index;
+    std::vector<std::size_t> &touched;
+    ~OwnerIndexReset() {
+      for (const auto cell : touched) index[cell] = ~0u;
+    }
+  } ownerIndexReset{cellOwnerIndex_, touchedOwnerCells};
   const render::Rect viewport{manifest_.viewport.left, manifest_.viewport.top,
                               manifest_.viewport.right,
                               manifest_.viewport.bottom};
   for (std::size_t i = 0; i < visits.size(); ++i) {
     const auto &visit = visits[i];
-    if (source.mixedCellOrder) lane = &cells[i][terrainPhase];
+    if (source.mixedCellOrder) activeBucket = std::uint32_t(i * phaseCount + terrainPhase);
     const auto &cell = map.cells[visit.cell];
     auto definition = reconstruction::decodeTerrainDefinition(
         catalog.records[cell.definition]);
@@ -687,11 +732,12 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
         int(visit.row), int(visit.column), int(visit.layer),
         visit.anchorX,  visit.anchorY,     visit.priority,
         cell.flags8,    cell.flags10,      std::int8_t(shade)};
-    auto found = cellOwners.find(visit.cell);
+    const std::uint32_t existingOwner = cellOwnerIndex_[visit.cell];
     std::size_t index;
-    if (found == cellOwners.end()) {
+    if (existingOwner == ~0u) {
       index = plan.owners.size();
-      cellOwners.emplace(visit.cell, index);
+      cellOwnerIndex_[visit.cell] = std::uint32_t(index);
+      touchedOwnerCells.push_back(visit.cell);
       const auto identity = [&](unsigned frame) {
         return terrainSprite.frames
             .at(frame < terrainSprite.frames.size() ? frame : 0)
@@ -702,7 +748,7 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
                              identity(definition.second[admission.view]),
                              tile.flags8, tile.flags10});
     } else {
-      index = found->second;
+      index = existingOwner;
       tile.flags8 = plan.owners[index].flags8;
       tile.flags10 = plan.owners[index].flags10;
     }
@@ -712,7 +758,7 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
     if (items!=artifactsByCell.end() && shade>source.artifactLightThreshold &&
         (admission.mode!=1 || (tile.flags8&3u)<=admission.player ||
          reconstruction::terrainBelowConcealmentCut(tile,admission))) {
-      lane=&cells[i][artifactPhase];
+      activeBucket = std::uint32_t(i * phaseCount + artifactPhase);
       for (const auto* item : items->second) {
         if (item->kind!=31 && item->kind!=33)
           throw std::invalid_argument("Unsupported artifact printer "+std::to_string(item->kind));
@@ -739,7 +785,7 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
              int(item->cell/plane)*16,narrow(std::int64_t(visit.priority)+2)},camera.view);
         add({draw,key,int(item->kind),light,{},{}},{});
       }
-      lane=&cells[i][terrainPhase];
+      activeBucket = std::uint32_t(i * phaseCount + terrainPhase);
     }
     for (auto draw : reconstruction::submitTerrain(
              definition, tile, admission,
@@ -773,7 +819,7 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
   }
   std::vector<SceneVerticalBarDraw> verticalBars;
   for (const auto& row:planCreatureCellDraws(source,map,catalog,visits,camera,&state.visualHistory,&verticalBars)) {
-    if (source.mixedCellOrder) lane = &cells[row.visit][creaturePhase];
+    if (source.mixedCellOrder) activeBucket = std::uint32_t(row.visit * phaseCount + creaturePhase);
     const auto& entity=source.entities[row.entity];
     const auto& layer=entity.layers.front();
     const auto& resourceId=row.ownerIconFrame?source.creatureCells->ownerIcons->resource.value()
@@ -971,7 +1017,7 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
       add(std::move(entry), {});
     }
   };
-  lane = &queue;
+  activeBucket.reset();
   std::map<std::size_t, std::vector<const SceneEntitySource*>> effectsByCell;
   for (const auto& entity : source.entities) {
     if (source.creatureCells && entity.identity.family == game::Family::creature)
@@ -1002,7 +1048,7 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
     for (std::size_t i = 0; i < visits.size(); ++i) {
       const auto found = effectsByCell.find(visits[i].cell);
       if (found == effectsByCell.end()) continue;
-      lane = &cells[i][effectPhase];
+      activeBucket = std::uint32_t(i * phaseCount + effectPhase);
       const int cellLight = lightAt(visits[i].column % map.width,
                                     visits[i].row % map.height,
                                     visits[i].layer);
@@ -1023,14 +1069,18 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
         drawEntity(*entity, &visits[i]);
       }
     }
-    QueueEntries mixed;
-    mixed.reserve(plan.queue.size());
-    for (const auto& cell : cells)
-      for (const auto& phase : cell)
-        mixed.insert(mixed.end(), phase.begin(), phase.end());
-    mixed.insert(mixed.end(), queue.begin(), queue.end());
+    QueueEntries mixed(mixedBuckets.size() + queue.size());
+    std::uint32_t offset = 0;
+    for (auto &count : bucketCounts) {
+      const auto n = count;
+      count = offset;
+      offset += n;
+    }
+    for (const auto &[bucket, item] : mixedBuckets)
+      mixed[bucketCounts[bucket]++] = item;
+    std::copy(queue.begin(), queue.end(), mixed.begin() + mixedBuckets.size());
     queue.swap(mixed);
-    lane = &queue;
+    activeBucket.reset();
   }
   std::optional<reconstruction::Kind8Random> particleRandom;
   if (source.particles) {
@@ -1083,7 +1133,7 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
       add({draw,row.depth,8,0,{},{},false,fly || colour || additive,row.slot},{});
     }
   }
-  if (source.mixedCellOrder) {
+  if (source.mixedCellOrder && source.capturePresortRows) {
     plan.presortRows.reserve(queue.size());
     for (const auto& item : queue)
       plan.presortRows.push_back(plan.queue[item.payload].queueRow());
@@ -1162,7 +1212,7 @@ SceneFramePlan SceneSession::recompose() {
     throw std::logic_error("Scene has no accepted source snapshot");
   if (state_.serial == std::numeric_limits<std::uint64_t>::max())
     throw std::overflow_error("Scene serial exhausted");
-  State candidate(state_);
+  State candidate(state_, manifest_.useLighting);
   ++candidate.serial;
   auto animation = animations_.stage();
   auto plan = compose(*source_, candidate, animation, *map_);
@@ -1240,7 +1290,8 @@ SceneSession::pickActor(const SceneFramePlan &plan, int x, int y) const {
 }
 
 void SceneSession::render(const SceneFramePlan &plan,
-                          render::SceneBatchBudget budget) {
+                          render::SceneBatchBudget budget,
+                          bool capturePickDraws) {
   validatePlan(plan);
   if (!budget.draws || budget.draws > limits_.draws ||
       budget.uploadBytes < 8192 || budget.time.count() <= 0)
@@ -1250,7 +1301,8 @@ void SceneSession::render(const SceneFramePlan &plan,
   for (const auto &p : plan.queue)
     p.forEachRaster([&](const auto &draw) { draws.push_back(draw); });
   std::vector<PickDraw> pickDraws;
-  if (std::any_of(plan.queue.begin(), plan.queue.end(), [](const auto &entry) {
+  if (capturePickDraws &&
+      std::any_of(plan.queue.begin(), plan.queue.end(), [](const auto &entry) {
         return entry.actor && entry.actor->family == game::Family::creature;
       })) {
     for (const auto &entry : plan.queue) {
@@ -1292,7 +1344,7 @@ void SceneSession::render(const SceneFramePlan &plan,
       reconstruction::finishTerrainCameraFrame(camera, {}, {});
     }
   }
-  renderer_->beginFrame(draws);
+  renderer_->beginFrame(std::move(draws));
   for (std::size_t i = 0; i < 100000; ++i) {
     if (renderer_->drawNext(budget)) {
       if (complete) {
@@ -1331,13 +1383,13 @@ render::GpuFrame SceneSession::presentGpu() {
 void SceneSession::retire() {
   checkThread();
   auto map = std::make_unique<EntityMap>(*initialMap_);
-  State fresh(capacity(limits_.entities));
+  State fresh(capacity(limits_.entities), manifest_.useLighting);
   fresh.serial = state_.serial;
   fresh.camera = state_.camera;
   fresh.camera.clockwise = fresh.camera.counterclockwise = false;
   fresh.camera.rendered = 0;
   fresh.camera.redrawFrames = 0;
-  fresh.lighting = std::make_unique<EntityLighting>(
+  fresh.lighting = std::make_shared<EntityLighting>(
       map->map().width, map->map().height, map->map().layers,
       manifest_.effectLights, manifest_.objectLights, manifest_.lighting);
   animations_.clear();

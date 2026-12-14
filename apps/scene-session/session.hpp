@@ -61,12 +61,12 @@ class SceneSession {
     bool fallback = false;
   };
   struct State {
-    game::World lights;
+    std::optional<game::World> lights;
     std::map<SceneIdentity, game::Handle> lightSlots;
     std::map<AnimationReceiverId, Receiver> receivers;
     std::map<AnimationReceiverId, std::uint32_t> visualTicks;
     SceneVisualHistory visualHistory;
-    std::unique_ptr<EntityLighting> lighting;
+    std::shared_ptr<EntityLighting> lighting;
     std::uint64_t epoch = 0, revision = 0, serial = 0;
     reconstruction::TerrainCameraLifecycle camera;
     SceneMinimapView minimap;
@@ -76,8 +76,10 @@ class SceneSession {
     unsigned appliedView = 0;
     bool refreshViews = false;
     std::uint32_t tick = 0;
-    explicit State(std::uint32_t capacity) : lights(capacity) {}
-    State(const State &);
+    explicit State(std::uint32_t capacity, bool useLights = true) {
+      if (useLights) lights.emplace(capacity);
+    }
+    State(const State &other, bool copyLighting = true);
     State &operator=(State &&) = default;
   };
   struct PickDraw {
@@ -88,6 +90,7 @@ class SceneSession {
     std::optional<SceneIdentity> actor;
   };
   std::vector<PickDraw> displayedPickDraws_;
+  std::vector<std::uint32_t> cellOwnerIndex_;
   assets::AssetStore store_;
   SceneManifest manifest_;
   SceneSessionLimits limits_;
@@ -136,7 +139,12 @@ public:
   const EntityMap &map() const { return *map_; }
   const EntityLighting &lighting() const { return *state_.lighting; }
   const assets::ResourceManager &resources() const { return resources_; }
-  void render(const SceneFramePlan &, render::SceneBatchBudget = {});
+  render::ResourceCacheStats cacheStats() const {
+    checkThread();
+    return renderer_->cacheStats();
+  }
+  void render(const SceneFramePlan &, render::SceneBatchBudget = {},
+              bool capturePickDraws = true);
   reconstruction::GroundPickingResult pickGround(const SceneFramePlan &, int x, int y) const;
   // Frontmost opaque copy draw in the current rendered frame. An opaque
   // non-creature draw can cover a creature. Effects with other composites

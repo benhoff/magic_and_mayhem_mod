@@ -931,10 +931,21 @@ snapshots fall back per World to original `0x5002a0`.
 
 `live_scene.forest_presentation` in the resident report records `host_bypass`,
 `host_bypass_worlds`, `pe32_draw_bypass`, `diagnostic_pixel_diff`,
-native/compatibility/resumed imports, per-view native frame counts (`views`),
-normalized realm counts (`realms`), and SM09 overlay counts (`sm09_overlays`),
-alongside `pe32_draw_bypassed_worlds` at the top level. Leave shadow and
-terrain/creature batch options off when using `MNM_LIVE_SCENE_FOREST_PRESENT=1`.
+`draw_profile` (per-World `prepare_ms_per_world`, `render_ms_per_world`,
+`present_ms_per_world`, and `ResourceCache` hit/upload/eviction/frame/surface
+counters), native/compatibility/resumed imports, per-view native frame counts
+(`views`), normalized realm counts (`realms`), and SM09 overlay counts
+(`sm09_overlays`), alongside `pe32_draw_bypassed_worlds` at the top level.
+Leave shadow and terrain/creature batch options off when using
+`MNM_LIVE_SCENE_FOREST_PRESENT=1`.
+
+By default, `LiveSceneWorldPlayer` enables indexed GPU sprite atlasing
+(`indexedAtlas=true`, `atlasFrames=4096`), colour-rectangle, additive,
+small-sprite, and displacement batching, single-pass `SceneSession::render`
+budgets, zero-copy terrain/edit reuse, O(1) sprite-bank binding caches,
+unchanged-camera skip, and move-based `SceneRenderer::beginFrame` submission.
+Set `MNM_LIVE_SCENE_OPT_BASELINE=1` to force the legacy unoptimized 24-frame
+non-atlas path for matched-binary paired benchmarking.
 
 #### SceneSession terrain in the resident draw stream
 
