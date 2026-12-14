@@ -1907,6 +1907,7 @@ int main(int argc,char** argv) try {
                 fullManifest.creatureRedBoost=true;
                 fullManifest.creatureBlueTint=true;
                 fullManifest.blueTerrainPalette=reconstruction::BlueTerrainPaletteConfig{40,60,2.2,{-0.3,0.1,0.7}};
+                fullManifest.assets.push_back({{assets::ResourceKind::ui,"fly-particles"},spr("sm09-markers.spr")});
                 fullManifest.assets.push_back({{assets::ResourceKind::ui,"cure-particles"},spr("sm09-markers.spr")});
                 fullManifest.assets.push_back({{assets::ResourceKind::ui,"subvert-particles"},spr("sm09-markers.spr")});
                 fullManifest.assets.push_back({{assets::ResourceKind::ui,"trail-lines"},spr("sm09-markers.spr")});
@@ -2056,6 +2057,51 @@ int main(int argc,char** argv) try {
                             "Effects 0x17/0x21, extended particles, or kind-9 trails missing from plan");
                 });
 
+                // Verify Cure/Subvert conditional 1-vs-2-draw RNG advancement (0x549730/0x549ba0):
+                // - When ((r & 0x7fffffff) % 100) <= 50: consumes 1 draw and skips rasterization.
+                // - When ((r & 0x7fffffff) % 100) > 50: consumes 2 draws (gate + frame pick).
+                // Confirmed by checking which RNG word a trailing Fly particle consumes.
+                for (const bool shouldDraw : {false, true}) {
+                    auto rngTest = comp;
+                    rngTest.world = ++baseV24.world;
+                    rngTest.tick = shouldDraw ? 32u : 31u;
+                    rngTest.entities.clear();
+                    rngTest.edits.clear();
+                    rngTest.creatureCells.reset();
+                    rngTest.trails.reset();
+                    scene::SceneParticles p{};
+                    p.clip = {0, 0, 256, 192};
+                    p.flies.art = markerArt;
+                    p.flies.frames = mFrames;
+                    p.flies.randomFirst = 0;
+                    p.flies.randomSecond = 103;
+                    // Seed R250 so draw #1 is 50 (skip) or 51 (draw), draw #2 is 3, draw #3 is 7.
+                    p.flies.randomWords.fill(0u);
+                    p.flies.randomWords[0] = shouldDraw ? 51u : 50u;
+                    p.flies.randomWords[1] = 3u;
+                    p.flies.randomWords[2] = 7u;
+                    p.cure = {markerArt, mFrames, {}};
+                    // Reverse slot order: slot 1 sorts first (Cure), slot 0 sorts second (Fly at deeper layer).
+                    p.objects.push_back({{10*32+16, 10*32+16, 36}, 4, 4, scene::SceneParticleRaster::fly, true});
+                    p.objects.push_back({{10*32+16, 10*32+16, 20}, 4, 4, scene::SceneParticleRaster::cure, true});
+                    rngTest.particles = std::move(p);
+                    fullPlayer.compare(rngTest, gl.read(legacy), [&](const auto& plan, const auto&, const auto&) {
+                        std::vector<const scene::SceneFrameEntry*> k8;
+                        for (const auto& e : plan.queue)
+                            if (e.kind == 8) k8.push_back(&e);
+                        require(k8.size() == 2, "Expected Cure + Fly kind-8 rows in RNG parity test");
+                        require(k8[0]->rasterize == shouldDraw,
+                                "Cure <=50 skip / >50 draw gate did not match 0x549730");
+                        if (shouldDraw) {
+                            require(k8[0]->draw.frame == (3u % mFrames),
+                                    "Cure >50 path did not use 2nd RNG draw for frame selection");
+                        }
+                        const auto expectedFlyFrame = (shouldDraw ? 7u : 3u) % mFrames;
+                        require(k8[1]->rasterize && k8[1]->draw.frame == expectedFlyFrame,
+                                "Trailing Fly frame proved wrong Cure RNG draw count (must be 1 on skip, 2 on draw)");
+                    });
+                }
+
                 // 3. GPU-to-GPU retainedCanvas adoption: verify uncovered viewport pixels
                 //    retain the supplied prior GPU surface (0x1234) instead of clearing to 0x2124,
                 //    with zero extra readbacks during drawScene.
@@ -2063,7 +2109,7 @@ int main(int argc,char** argv) try {
                                                {16,{0xf800,0x07e0,0x001f}});
                 const auto priorFrame=gl.presentGpu(priorSurf);
                 comp.world=++baseV24.world;
-                comp.tick=31;
+                comp.tick=33;
                 comp.entities.clear();
                 comp.edits.clear();
                 comp.creatureCells.reset();

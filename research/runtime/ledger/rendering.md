@@ -3,6 +3,42 @@
 Record new rendering, `SceneSession`, World/canvas drawing, picking, and
 OpenGL/Qt presentation milestones here (newest first).
 
+## PE32 kind-8 Cure/Subvert RNG parity, `16Mb_Anims` bindings, and PE32 bypass verification, 2026-12-14
+
+Closed the remaining `NR.scene-pe32-draw-consumer-bypass` RNG parity bugs and
+`16Mb_Anims` creature binding gap on top of v24 Tags 1–6:
+
+- **PE32 `live_scene_pe32_kind8_rng` fix** (`runtime/scene/live_scene_world.h`):
+  matched `Chaos.exe` `0x549730` (Cure, `0x5c74fc`) and `0x549ba0` (Subvert,
+  `0x5c7514`) exactly—reading the owner actor pointer at `obj + 0x10` (instead
+  of `obj + 0x1c`, which belongs only to Flies `0x5c74e4`) and advancing
+  `0x6574c8` a second time when `((r & 0x7fffffff) % 100) > 50`.
+- **Complete `16Mb_Anims` coverage** (`apps/scene-session/profiles/forest-quick-battle.json`):
+  bound all 38 unique paired `Creatures/16Mb_Anims/*.spr/.ani` creature sheets
+  (123 total bound assets, 0 hash collisions; `Hermes.spr` and `eye.spr` are
+  byte-identical to normal-memory sheets and `sysprite.spr` is unpaired/unreferenced).
+- **Apple M1 verification**
+  ([scene-pe32-bypass-16mb-20261214.json](../scene-pe32-bypass-16mb-20261214.json),
+  `LSW.scene-pe32-bypass-16mb-20261214`, SHA-256
+  `83fd442d37fca0a2e5b0e7dc0850e1e0dbfddce61c17bc23bd93d65e5ab4ca3e`, 13,727 bytes;
+  bounded inputs archive `a309bfc7500a52ba995de904eecb08fcfbde65960d4f31c7552edce08fa49dc1`,
+  576,820 bytes):
+  - `MnmScene.dll` production and `--selftest` PE32 cross-builds passed cleanly.
+  - 4/4 Apple M1 GPU unit tests passed (including Cure 1-draw-skip vs
+    2-draw-render RNG parity in `tests/live-scene-world-test.cpp`).
+  - **Forest views 0–3 + SM09 (`MNM_LIVE_SCENE_PE32_DRAW_BYPASS=1`)**:
+    **530/530 PE32-bypassed Worlds**, `0` rasters, `0` fallbacks, `0` GPU
+    readbacks, `views: [495, 13, 11, 11]`, `selected_frames: 482`,
+    `target_marker_frames: 481`, `3.03 ms` prepare / `4.42 ms` render / `0.14 ms`
+    present per World, clean quit (`normal_quit_retired: true`).
+  - **Celtic Plains Quick Battle (`MNM_LIVE_SCENE_PE32_DRAW_BYPASS=1`)**:
+    **178/178 PE32-bypassed Worlds**, `0` rasters, `0` fallbacks, `0` GPU
+    readbacks, `0` cache evictions (`4` surfaces), `afterimage_flag_frames: 124`,
+    `4.73 ms` prepare / `2.34 ms` render / `0.14 ms` present per World, clean
+    quit (`normal_quit_retired: true`).
+  - `original/` manifest verified (`2,927/2,927`) before and after every run;
+    zero user-journal errors.
+
 ## SceneSession v24 completeness, residual live diff resolution, and trails, 2026-12-14
 
 Closed the remaining `SceneSession` game-state refusals and diagnosed/resolved

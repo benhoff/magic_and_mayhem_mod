@@ -1,94 +1,983 @@
 {
   "version": 1,
-  "terrain": {"kind": "terrain", "name": "world"},
-  "palette": {"globalConfig": "CFG/Encrypted/chaos.cfg", "effectConfig": "CFG/Encrypted/tables.cfg", "preferences": "CFG/prefs.cfg", "creatureCount": 16, "creatureBlueTint": true, "creatureRedBoost": true, "creatureFullPaletteChain": true, "effectCount": 16,
-    "blueTerrain": {"intensityLevel": 40, "saturationLevel": 60, "saturationPower": 2.2, "tint": [-0.3, 0.1, 0.7]}},
+  "terrain": {
+    "kind": "terrain",
+    "name": "world"
+  },
+  "palette": {
+    "globalConfig": "CFG/Encrypted/chaos.cfg",
+    "effectConfig": "CFG/Encrypted/tables.cfg",
+    "preferences": "CFG/prefs.cfg",
+    "creatureCount": 16,
+    "creatureBlueTint": true,
+    "creatureRedBoost": true,
+    "creatureFullPaletteChain": true,
+    "effectCount": 16,
+    "blueTerrain": {
+      "intensityLevel": 40,
+      "saturationLevel": 60,
+      "saturationPower": 2.2,
+      "tint": [
+        -0.3,
+        0.1,
+        0.7
+      ]
+    }
+  },
   "assets": [
-    {"id": {"kind": "ui", "name": "fly-particles"}, "image": "Sprites/flys.spr"},
-    {"id": {"kind": "ui", "name": "cure-particles"}, "image": "Sprites/Cure.spr"},
-    {"id": {"kind": "ui", "name": "subvert-particles"}, "image": "Sprites/Subvert.spr"},
-    {"id": {"kind": "ui", "name": "trail-lines"}, "image": "Sprites/Lines.spr"},
-    {"id": {"kind": "ui", "name": "owner-markers"}, "image": "Sprites/markers.spr"},
-    {"id": {"kind": "terrain", "name": "world"}, "image": "Realms/Celtic/Forest/Terrain.spr", "terrainCatalog": "Realms/Celtic/Forest/Terrain.ttd"},
-    {"id": {"kind": "creature", "name": "brownie"}, "image": "Creatures/Brownie.spr", "animation": "Creatures/brownie.ani"},
-    {"id": {"kind": "creature", "name": "centaur"}, "image": "Creatures/Centaur.spr", "animation": "Creatures/centaur.ani"},
-    {"id": {"kind": "creature", "name": "elf"}, "image": "Creatures/Elf.spr", "animation": "Creatures/elf.ani"},
-    {"id": {"kind": "creature", "name": "griffin"}, "image": "Creatures/Griffin.spr", "animation": "Creatures/griffin.ani"},
-    {"id": {"kind": "creature", "name": "hero"}, "image": "Creatures/Hero.spr", "animation": "Creatures/hero.ani"},
-    {"id": {"kind": "creature", "name": "phoenix"}, "image": "Creatures/Phoenix.spr", "animation": "Creatures/phoenix.ani"},
-    {"id": {"kind": "creature", "name": "unicorn"}, "image": "Creatures/Unicorn.spr", "animation": "Creatures/unicorn.ani"},
-    {"id": {"kind": "creature", "name": "dog"}, "image": "Creatures/Dog.spr", "animation": "Creatures/dog.ani"},
-    {"id": {"kind": "creature", "name": "manticore"}, "image": "Creatures/Manticore.spr", "animation": "Creatures/manticore.ani"},
-    {"id": {"kind": "creature", "name": "redcap"}, "image": "Creatures/RedCap.spr", "animation": "Creatures/redcap.ani"},
-    {"id": {"kind": "creature", "name": "skeleton"}, "image": "Creatures/skeleton.spr", "animation": "Creatures/skeleton.ani"},
-    {"id": {"kind": "creature", "name": "vampire"}, "image": "Creatures/Vampire.spr", "animation": "Creatures/vampire.ani"},
-    {"id": {"kind": "creature", "name": "wraith"}, "image": "Creatures/Wraith.spr", "animation": "Creatures/wraith.ani"},
-    {"id": {"kind": "creature", "name": "zombie"}, "image": "Creatures/zombie.spr", "animation": "Creatures/zombie.ani"},
-    {"id": {"kind": "creature", "name": "bat"}, "image": "Creatures/Bat.spr", "animation": "Creatures/bat.ani"},
-    {"id": {"kind": "creature", "name": "basilisk"}, "image": "Creatures/basilisk.spr", "animation": "Creatures/basilisk.ani"},
-    {"id": {"kind": "creature", "name": "crocodile"}, "image": "Creatures/Crocodile.spr", "animation": "Creatures/crocodile.ani"},
-    {"id": {"kind": "creature", "name": "dragon"}, "image": "Creatures/Dragon.spr", "animation": "Creatures/dragon.ani"},
-    {"id": {"kind": "creature", "name": "faun"}, "image": "Creatures/faun.spr", "animation": "Creatures/faun.ani"},
-    {"id": {"kind": "creature", "name": "law"}, "image": "Creatures/Law.spr", "animation": "Creatures/Law.ani"},
-    {"id": {"kind": "creature", "name": "troll"}, "image": "Creatures/Troll.spr", "animation": "Creatures/troll.ani"},
-    {"id": {"kind": "creature", "name": "eye"}, "image": "Creatures/eye.spr", "animation": "Creatures/eye.ani"},
-    {"id": {"kind": "creature", "name": "chaos"}, "image": "Creatures/Chaos.spr", "animation": "Creatures/Chaos.ani"},
-    {"id": {"kind": "creature", "name": "wizard1"}, "image": "Creatures/Wizard1.spr", "animation": "Creatures/wizard1.ani"},
-    {"id": {"kind": "creature", "name": "wizard2"}, "image": "Creatures/Wizard2.spr", "animation": "Creatures/wizard2.ani"},
-    {"id": {"kind": "creature", "name": "wizard3"}, "image": "Creatures/Wizard3.spr", "animation": "Creatures/wizard3.ani"},
-    {"id": {"kind": "creature", "name": "wizard4"}, "image": "Creatures/Wizard4.spr", "animation": "Creatures/wizard4.ani"},
-    {"id": {"kind": "creature", "name": "ariadne"}, "image": "Creatures/Ariadne.spr", "animation": "Creatures/Ariadne.ani"},
-    {"id": {"kind": "creature", "name": "medwizard01"}, "image": "Creatures/MedWizard01.spr", "animation": "Creatures/Medwizard01.ani"},
-    {"id": {"kind": "creature", "name": "greek-female"}, "image": "Creatures/Greek Female.spr", "animation": "Creatures/greek female.ani"},
-    {"id": {"kind": "effect", "name": "effects5"}, "image": "Sprites/Effects5.spr", "animation": "Sprites/Effects5.ani"},
-    {"id": {"kind": "effect", "name": "effects1"}, "image": "Sprites/effects1.spr", "animation": "Sprites/effects1.ani"},
-    {"id": {"kind": "creature", "name": "celticwizard"}, "image": "Creatures/celticwizard.spr", "animation": "Creatures/celticwizard.ani"},
-    {"id": {"kind": "creature", "name": "med02"}, "image": "Creatures/Med02.spr", "animation": "Creatures/Med02.ani"},
-    {"id": {"kind": "effect", "name": "effects6"}, "image": "Sprites/Effects6.spr", "animation": "Sprites/Effects6.ani"},
-    {"id": {"kind": "creature", "name": "greek-male"}, "image": "Creatures/Greek Male.spr", "animation": "Creatures/Greek Male.ani"},
-    {"id": {"kind": "creature", "name": "hermes"}, "image": "Creatures/Hermes.spr", "animation": "Creatures/Hermes.ani"},
-    {"id": {"kind": "creature", "name": "lucan"}, "image": "Creatures/Lucan.spr", "animation": "Creatures/Lucan.ani"},
-    {"id": {"kind": "creature", "name": "overlord"}, "image": "Creatures/Overlord.spr", "animation": "Creatures/Overlord.ani"},
-    {"id": {"kind": "creature", "name": "percival"}, "image": "Creatures/Percival.spr", "animation": "Creatures/Percival.ani"},
-    {"id": {"kind": "creature", "name": "wizard5"}, "image": "Creatures/Wizard5.spr", "animation": "Creatures/Wizard5.ani"},
-    {"id": {"kind": "creature", "name": "wizard6"}, "image": "Creatures/Wizard6.spr", "animation": "Creatures/wizard6.ani"},
-    {"id": {"kind": "effect", "name": "effects10"}, "image": "Sprites/Effects10.spr", "animation": "Sprites/Effects10.ani"},
-    {"id": {"kind": "effect", "name": "effects11"}, "image": "Sprites/Effects11.spr", "animation": "Sprites/Effects11.ani"},
-    {"id": {"kind": "effect", "name": "effects8"}, "image": "Sprites/Effects8.spr", "animation": "Sprites/Effects8.ani"},
-    {"id": {"kind": "effect", "name": "effects9"}, "image": "Sprites/Effects9.spr", "animation": "Sprites/Effects9.ani"},
-    {"id": {"kind": "effect", "name": "effects0"}, "image": "Sprites/effects0.spr", "animation": "Sprites/effects0.ani"},
-    {"id": {"kind": "effect", "name": "effects12"}, "image": "Sprites/effects12.spr", "animation": "Sprites/effects12.ani"},
-    {"id": {"kind": "effect", "name": "effects2"}, "image": "Sprites/effects2.spr", "animation": "Sprites/effects2.ani"},
-    {"id": {"kind": "effect", "name": "effects3"}, "image": "Sprites/effects3.spr", "animation": "Sprites/effects3.ani"},
-    {"id": {"kind": "effect", "name": "effects4"}, "image": "Sprites/effects4.spr", "animation": "Sprites/effects4.ani"},
-    {"id": {"kind": "effect", "name": "effects7"}, "image": "Sprites/effects7.spr", "animation": "Sprites/effects7.ani"},
-    {"id": {"kind": "creature", "name": "lordking"}, "image": "Sprites/LordKing.spr", "animation": "Sprites/LordKing.ani"},
-    {"id": {"kind": "ui", "name": "gib-basilisk"}, "image": "Creatures/BodyParts/Basilisk.spr"},
-    {"id": {"kind": "ui", "name": "gib-bat"}, "image": "Creatures/BodyParts/Bat.spr"},
-    {"id": {"kind": "ui", "name": "gib-blob"}, "image": "Creatures/BodyParts/Blob.spr"},
-    {"id": {"kind": "ui", "name": "gib-brownie"}, "image": "Creatures/BodyParts/Brownie.spr"},
-    {"id": {"kind": "ui", "name": "gib-centaur"}, "image": "Creatures/BodyParts/Centaur.spr"},
-    {"id": {"kind": "ui", "name": "gib-chaos"}, "image": "Creatures/BodyParts/Chaos.spr"},
-    {"id": {"kind": "ui", "name": "gib-crocodile"}, "image": "Creatures/BodyParts/Crocodile.spr"},
-    {"id": {"kind": "ui", "name": "gib-dog"}, "image": "Creatures/BodyParts/Dog.spr"},
-    {"id": {"kind": "ui", "name": "gib-dragon"}, "image": "Creatures/BodyParts/Dragon.spr"},
-    {"id": {"kind": "ui", "name": "gib-elf"}, "image": "Creatures/BodyParts/Elf.spr"},
-    {"id": {"kind": "ui", "name": "gib-eye"}, "image": "Creatures/BodyParts/eye.spr"},
-    {"id": {"kind": "ui", "name": "gib-faun"}, "image": "Creatures/BodyParts/Faun.spr"},
-    {"id": {"kind": "ui", "name": "gib-griffin"}, "image": "Creatures/BodyParts/Griffin.spr"},
-    {"id": {"kind": "ui", "name": "gib-hero"}, "image": "Creatures/BodyParts/Hero.spr"},
-    {"id": {"kind": "ui", "name": "gib-law"}, "image": "Creatures/BodyParts/Law.spr"},
-    {"id": {"kind": "ui", "name": "gib-manticore"}, "image": "Creatures/BodyParts/Manticore.spr"},
-    {"id": {"kind": "ui", "name": "gib-offal"}, "image": "Creatures/BodyParts/Offal.spr"},
-    {"id": {"kind": "ui", "name": "gib-offalsml"}, "image": "Creatures/BodyParts/OffalSml.spr"},
-    {"id": {"kind": "ui", "name": "gib-phoenix"}, "image": "Creatures/BodyParts/Phoenix.spr"},
-    {"id": {"kind": "ui", "name": "gib-redcap"}, "image": "Creatures/BodyParts/Redcap.spr"},
-    {"id": {"kind": "ui", "name": "gib-skeleton"}, "image": "Creatures/BodyParts/Skeleton.spr"},
-    {"id": {"kind": "ui", "name": "gib-troll"}, "image": "Creatures/BodyParts/Troll.spr"},
-    {"id": {"kind": "ui", "name": "gib-unicorn"}, "image": "Creatures/BodyParts/Unicorn.spr"},
-    {"id": {"kind": "ui", "name": "gib-vampire"}, "image": "Creatures/BodyParts/Vampire.spr"},
-    {"id": {"kind": "ui", "name": "gib-wraith"}, "image": "Creatures/BodyParts/Wraith.spr"},
-    {"id": {"kind": "ui", "name": "gib-zombie"}, "image": "Creatures/BodyParts/Zombie.spr"}
+    {
+      "id": {
+        "kind": "ui",
+        "name": "fly-particles"
+      },
+      "image": "Sprites/flys.spr"
+    },
+    {
+      "id": {
+        "kind": "ui",
+        "name": "cure-particles"
+      },
+      "image": "Sprites/Cure.spr"
+    },
+    {
+      "id": {
+        "kind": "ui",
+        "name": "subvert-particles"
+      },
+      "image": "Sprites/Subvert.spr"
+    },
+    {
+      "id": {
+        "kind": "ui",
+        "name": "trail-lines"
+      },
+      "image": "Sprites/Lines.spr"
+    },
+    {
+      "id": {
+        "kind": "ui",
+        "name": "owner-markers"
+      },
+      "image": "Sprites/markers.spr"
+    },
+    {
+      "id": {
+        "kind": "terrain",
+        "name": "world"
+      },
+      "image": "Realms/Celtic/Forest/Terrain.spr",
+      "terrainCatalog": "Realms/Celtic/Forest/Terrain.ttd"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "brownie"
+      },
+      "image": "Creatures/Brownie.spr",
+      "animation": "Creatures/brownie.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "centaur"
+      },
+      "image": "Creatures/Centaur.spr",
+      "animation": "Creatures/centaur.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "elf"
+      },
+      "image": "Creatures/Elf.spr",
+      "animation": "Creatures/elf.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "griffin"
+      },
+      "image": "Creatures/Griffin.spr",
+      "animation": "Creatures/griffin.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "hero"
+      },
+      "image": "Creatures/Hero.spr",
+      "animation": "Creatures/hero.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "phoenix"
+      },
+      "image": "Creatures/Phoenix.spr",
+      "animation": "Creatures/phoenix.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "unicorn"
+      },
+      "image": "Creatures/Unicorn.spr",
+      "animation": "Creatures/unicorn.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "dog"
+      },
+      "image": "Creatures/Dog.spr",
+      "animation": "Creatures/dog.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "manticore"
+      },
+      "image": "Creatures/Manticore.spr",
+      "animation": "Creatures/manticore.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "redcap"
+      },
+      "image": "Creatures/RedCap.spr",
+      "animation": "Creatures/redcap.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "skeleton"
+      },
+      "image": "Creatures/skeleton.spr",
+      "animation": "Creatures/skeleton.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "vampire"
+      },
+      "image": "Creatures/Vampire.spr",
+      "animation": "Creatures/vampire.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "wraith"
+      },
+      "image": "Creatures/Wraith.spr",
+      "animation": "Creatures/wraith.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "zombie"
+      },
+      "image": "Creatures/zombie.spr",
+      "animation": "Creatures/zombie.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "bat"
+      },
+      "image": "Creatures/Bat.spr",
+      "animation": "Creatures/bat.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "basilisk"
+      },
+      "image": "Creatures/basilisk.spr",
+      "animation": "Creatures/basilisk.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "crocodile"
+      },
+      "image": "Creatures/Crocodile.spr",
+      "animation": "Creatures/crocodile.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "dragon"
+      },
+      "image": "Creatures/Dragon.spr",
+      "animation": "Creatures/dragon.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "faun"
+      },
+      "image": "Creatures/faun.spr",
+      "animation": "Creatures/faun.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "law"
+      },
+      "image": "Creatures/Law.spr",
+      "animation": "Creatures/Law.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "troll"
+      },
+      "image": "Creatures/Troll.spr",
+      "animation": "Creatures/troll.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "eye"
+      },
+      "image": "Creatures/eye.spr",
+      "animation": "Creatures/eye.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "chaos"
+      },
+      "image": "Creatures/Chaos.spr",
+      "animation": "Creatures/Chaos.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "wizard1"
+      },
+      "image": "Creatures/Wizard1.spr",
+      "animation": "Creatures/wizard1.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "wizard2"
+      },
+      "image": "Creatures/Wizard2.spr",
+      "animation": "Creatures/wizard2.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "wizard3"
+      },
+      "image": "Creatures/Wizard3.spr",
+      "animation": "Creatures/wizard3.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "wizard4"
+      },
+      "image": "Creatures/Wizard4.spr",
+      "animation": "Creatures/wizard4.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "ariadne"
+      },
+      "image": "Creatures/Ariadne.spr",
+      "animation": "Creatures/Ariadne.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "medwizard01"
+      },
+      "image": "Creatures/MedWizard01.spr",
+      "animation": "Creatures/Medwizard01.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "greek-female"
+      },
+      "image": "Creatures/Greek Female.spr",
+      "animation": "Creatures/greek female.ani"
+    },
+    {
+      "id": {
+        "kind": "effect",
+        "name": "effects5"
+      },
+      "image": "Sprites/Effects5.spr",
+      "animation": "Sprites/Effects5.ani"
+    },
+    {
+      "id": {
+        "kind": "effect",
+        "name": "effects1"
+      },
+      "image": "Sprites/effects1.spr",
+      "animation": "Sprites/effects1.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "celticwizard"
+      },
+      "image": "Creatures/celticwizard.spr",
+      "animation": "Creatures/celticwizard.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "med02"
+      },
+      "image": "Creatures/Med02.spr",
+      "animation": "Creatures/Med02.ani"
+    },
+    {
+      "id": {
+        "kind": "effect",
+        "name": "effects6"
+      },
+      "image": "Sprites/Effects6.spr",
+      "animation": "Sprites/Effects6.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "greek-male"
+      },
+      "image": "Creatures/Greek Male.spr",
+      "animation": "Creatures/Greek Male.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "hermes"
+      },
+      "image": "Creatures/Hermes.spr",
+      "animation": "Creatures/Hermes.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "lucan"
+      },
+      "image": "Creatures/Lucan.spr",
+      "animation": "Creatures/Lucan.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "overlord"
+      },
+      "image": "Creatures/Overlord.spr",
+      "animation": "Creatures/Overlord.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "percival"
+      },
+      "image": "Creatures/Percival.spr",
+      "animation": "Creatures/Percival.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "wizard5"
+      },
+      "image": "Creatures/Wizard5.spr",
+      "animation": "Creatures/Wizard5.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "wizard6"
+      },
+      "image": "Creatures/Wizard6.spr",
+      "animation": "Creatures/wizard6.ani"
+    },
+    {
+      "id": {
+        "kind": "effect",
+        "name": "effects10"
+      },
+      "image": "Sprites/Effects10.spr",
+      "animation": "Sprites/Effects10.ani"
+    },
+    {
+      "id": {
+        "kind": "effect",
+        "name": "effects11"
+      },
+      "image": "Sprites/Effects11.spr",
+      "animation": "Sprites/Effects11.ani"
+    },
+    {
+      "id": {
+        "kind": "effect",
+        "name": "effects8"
+      },
+      "image": "Sprites/Effects8.spr",
+      "animation": "Sprites/Effects8.ani"
+    },
+    {
+      "id": {
+        "kind": "effect",
+        "name": "effects9"
+      },
+      "image": "Sprites/Effects9.spr",
+      "animation": "Sprites/Effects9.ani"
+    },
+    {
+      "id": {
+        "kind": "effect",
+        "name": "effects0"
+      },
+      "image": "Sprites/effects0.spr",
+      "animation": "Sprites/effects0.ani"
+    },
+    {
+      "id": {
+        "kind": "effect",
+        "name": "effects12"
+      },
+      "image": "Sprites/effects12.spr",
+      "animation": "Sprites/effects12.ani"
+    },
+    {
+      "id": {
+        "kind": "effect",
+        "name": "effects2"
+      },
+      "image": "Sprites/effects2.spr",
+      "animation": "Sprites/effects2.ani"
+    },
+    {
+      "id": {
+        "kind": "effect",
+        "name": "effects3"
+      },
+      "image": "Sprites/effects3.spr",
+      "animation": "Sprites/effects3.ani"
+    },
+    {
+      "id": {
+        "kind": "effect",
+        "name": "effects4"
+      },
+      "image": "Sprites/effects4.spr",
+      "animation": "Sprites/effects4.ani"
+    },
+    {
+      "id": {
+        "kind": "effect",
+        "name": "effects7"
+      },
+      "image": "Sprites/effects7.spr",
+      "animation": "Sprites/effects7.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "lordking"
+      },
+      "image": "Sprites/LordKing.spr",
+      "animation": "Sprites/LordKing.ani"
+    },
+    {
+      "id": {
+        "kind": "ui",
+        "name": "gib-basilisk"
+      },
+      "image": "Creatures/BodyParts/Basilisk.spr"
+    },
+    {
+      "id": {
+        "kind": "ui",
+        "name": "gib-bat"
+      },
+      "image": "Creatures/BodyParts/Bat.spr"
+    },
+    {
+      "id": {
+        "kind": "ui",
+        "name": "gib-blob"
+      },
+      "image": "Creatures/BodyParts/Blob.spr"
+    },
+    {
+      "id": {
+        "kind": "ui",
+        "name": "gib-brownie"
+      },
+      "image": "Creatures/BodyParts/Brownie.spr"
+    },
+    {
+      "id": {
+        "kind": "ui",
+        "name": "gib-centaur"
+      },
+      "image": "Creatures/BodyParts/Centaur.spr"
+    },
+    {
+      "id": {
+        "kind": "ui",
+        "name": "gib-chaos"
+      },
+      "image": "Creatures/BodyParts/Chaos.spr"
+    },
+    {
+      "id": {
+        "kind": "ui",
+        "name": "gib-crocodile"
+      },
+      "image": "Creatures/BodyParts/Crocodile.spr"
+    },
+    {
+      "id": {
+        "kind": "ui",
+        "name": "gib-dog"
+      },
+      "image": "Creatures/BodyParts/Dog.spr"
+    },
+    {
+      "id": {
+        "kind": "ui",
+        "name": "gib-dragon"
+      },
+      "image": "Creatures/BodyParts/Dragon.spr"
+    },
+    {
+      "id": {
+        "kind": "ui",
+        "name": "gib-elf"
+      },
+      "image": "Creatures/BodyParts/Elf.spr"
+    },
+    {
+      "id": {
+        "kind": "ui",
+        "name": "gib-eye"
+      },
+      "image": "Creatures/BodyParts/eye.spr"
+    },
+    {
+      "id": {
+        "kind": "ui",
+        "name": "gib-faun"
+      },
+      "image": "Creatures/BodyParts/Faun.spr"
+    },
+    {
+      "id": {
+        "kind": "ui",
+        "name": "gib-griffin"
+      },
+      "image": "Creatures/BodyParts/Griffin.spr"
+    },
+    {
+      "id": {
+        "kind": "ui",
+        "name": "gib-hero"
+      },
+      "image": "Creatures/BodyParts/Hero.spr"
+    },
+    {
+      "id": {
+        "kind": "ui",
+        "name": "gib-law"
+      },
+      "image": "Creatures/BodyParts/Law.spr"
+    },
+    {
+      "id": {
+        "kind": "ui",
+        "name": "gib-manticore"
+      },
+      "image": "Creatures/BodyParts/Manticore.spr"
+    },
+    {
+      "id": {
+        "kind": "ui",
+        "name": "gib-offal"
+      },
+      "image": "Creatures/BodyParts/Offal.spr"
+    },
+    {
+      "id": {
+        "kind": "ui",
+        "name": "gib-offalsml"
+      },
+      "image": "Creatures/BodyParts/OffalSml.spr"
+    },
+    {
+      "id": {
+        "kind": "ui",
+        "name": "gib-phoenix"
+      },
+      "image": "Creatures/BodyParts/Phoenix.spr"
+    },
+    {
+      "id": {
+        "kind": "ui",
+        "name": "gib-redcap"
+      },
+      "image": "Creatures/BodyParts/Redcap.spr"
+    },
+    {
+      "id": {
+        "kind": "ui",
+        "name": "gib-skeleton"
+      },
+      "image": "Creatures/BodyParts/Skeleton.spr"
+    },
+    {
+      "id": {
+        "kind": "ui",
+        "name": "gib-troll"
+      },
+      "image": "Creatures/BodyParts/Troll.spr"
+    },
+    {
+      "id": {
+        "kind": "ui",
+        "name": "gib-unicorn"
+      },
+      "image": "Creatures/BodyParts/Unicorn.spr"
+    },
+    {
+      "id": {
+        "kind": "ui",
+        "name": "gib-vampire"
+      },
+      "image": "Creatures/BodyParts/Vampire.spr"
+    },
+    {
+      "id": {
+        "kind": "ui",
+        "name": "gib-wraith"
+      },
+      "image": "Creatures/BodyParts/Wraith.spr"
+    },
+    {
+      "id": {
+        "kind": "ui",
+        "name": "gib-zombie"
+      },
+      "image": "Creatures/BodyParts/Zombie.spr"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "16mb-ariadne"
+      },
+      "image": "Creatures/16Mb_Anims/Ariadne.spr",
+      "animation": "Creatures/16Mb_Anims/Ariadne.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "16mb-bat"
+      },
+      "image": "Creatures/16Mb_Anims/Bat.spr",
+      "animation": "Creatures/16Mb_Anims/bat.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "16mb-brownie"
+      },
+      "image": "Creatures/16Mb_Anims/Brownie.spr",
+      "animation": "Creatures/16Mb_Anims/brownie.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "16mb-celticwizard"
+      },
+      "image": "Creatures/16Mb_Anims/CelticWizard.spr",
+      "animation": "Creatures/16Mb_Anims/celticwizard.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "16mb-centaur"
+      },
+      "image": "Creatures/16Mb_Anims/Centaur.spr",
+      "animation": "Creatures/16Mb_Anims/centaur.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "16mb-chaos"
+      },
+      "image": "Creatures/16Mb_Anims/Chaos.spr",
+      "animation": "Creatures/16Mb_Anims/Chaos.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "16mb-crocodile"
+      },
+      "image": "Creatures/16Mb_Anims/Crocodile.spr",
+      "animation": "Creatures/16Mb_Anims/crocodile.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "16mb-dog"
+      },
+      "image": "Creatures/16Mb_Anims/Dog.spr",
+      "animation": "Creatures/16Mb_Anims/dog.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "16mb-dragon"
+      },
+      "image": "Creatures/16Mb_Anims/Dragon.spr",
+      "animation": "Creatures/16Mb_Anims/dragon.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "16mb-elf"
+      },
+      "image": "Creatures/16Mb_Anims/Elf.spr",
+      "animation": "Creatures/16Mb_Anims/elf.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "16mb-greek-female"
+      },
+      "image": "Creatures/16Mb_Anims/Greek Female.spr",
+      "animation": "Creatures/16Mb_Anims/greek female.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "16mb-greek-male"
+      },
+      "image": "Creatures/16Mb_Anims/Greek Male.spr",
+      "animation": "Creatures/16Mb_Anims/Greek Male.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "16mb-griffin"
+      },
+      "image": "Creatures/16Mb_Anims/Griffin.spr",
+      "animation": "Creatures/16Mb_Anims/griffin.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "16mb-hero"
+      },
+      "image": "Creatures/16Mb_Anims/Hero.spr",
+      "animation": "Creatures/16Mb_Anims/hero.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "16mb-law"
+      },
+      "image": "Creatures/16Mb_Anims/Law.spr",
+      "animation": "Creatures/16Mb_Anims/Law.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "16mb-lucan"
+      },
+      "image": "Creatures/16Mb_Anims/Lucan.spr",
+      "animation": "Creatures/16Mb_Anims/Lucan.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "16mb-manticore"
+      },
+      "image": "Creatures/16Mb_Anims/Manticore.spr",
+      "animation": "Creatures/16Mb_Anims/manticore.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "16mb-med02"
+      },
+      "image": "Creatures/16Mb_Anims/Med02.spr",
+      "animation": "Creatures/16Mb_Anims/Med02.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "16mb-medwizard01"
+      },
+      "image": "Creatures/16Mb_Anims/MedWizard01.spr",
+      "animation": "Creatures/16Mb_Anims/Medwizard01.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "16mb-overlord"
+      },
+      "image": "Creatures/16Mb_Anims/Overlord.spr",
+      "animation": "Creatures/16Mb_Anims/overlord.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "16mb-percival"
+      },
+      "image": "Creatures/16Mb_Anims/Percival.spr",
+      "animation": "Creatures/16Mb_Anims/Percival.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "16mb-phoenix"
+      },
+      "image": "Creatures/16Mb_Anims/Phoenix.spr",
+      "animation": "Creatures/16Mb_Anims/phoenix.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "16mb-redcap"
+      },
+      "image": "Creatures/16Mb_Anims/RedCap.spr",
+      "animation": "Creatures/16Mb_Anims/redcap.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "16mb-sophia"
+      },
+      "image": "Creatures/16Mb_Anims/Sophia.spr",
+      "animation": "Creatures/16Mb_Anims/Sophia.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "16mb-troll"
+      },
+      "image": "Creatures/16Mb_Anims/Troll.spr",
+      "animation": "Creatures/16Mb_Anims/troll.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "16mb-unicorn"
+      },
+      "image": "Creatures/16Mb_Anims/Unicorn.spr",
+      "animation": "Creatures/16Mb_Anims/unicorn.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "16mb-vampire"
+      },
+      "image": "Creatures/16Mb_Anims/Vampire.spr",
+      "animation": "Creatures/16Mb_Anims/vampire.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "16mb-wizard1"
+      },
+      "image": "Creatures/16Mb_Anims/Wizard1.spr",
+      "animation": "Creatures/16Mb_Anims/wizard1.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "16mb-wizard2"
+      },
+      "image": "Creatures/16Mb_Anims/Wizard2.spr",
+      "animation": "Creatures/16Mb_Anims/wizard2.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "16mb-wizard3"
+      },
+      "image": "Creatures/16Mb_Anims/Wizard3.spr",
+      "animation": "Creatures/16Mb_Anims/wizard3.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "16mb-wizard4"
+      },
+      "image": "Creatures/16Mb_Anims/Wizard4.spr",
+      "animation": "Creatures/16Mb_Anims/wizard4.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "16mb-wizard5"
+      },
+      "image": "Creatures/16Mb_Anims/Wizard5.spr",
+      "animation": "Creatures/16Mb_Anims/Wizard5.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "16mb-wizard6"
+      },
+      "image": "Creatures/16Mb_Anims/Wizard6.spr",
+      "animation": "Creatures/16Mb_Anims/wizard6.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "16mb-wraith"
+      },
+      "image": "Creatures/16Mb_Anims/Wraith.spr",
+      "animation": "Creatures/16Mb_Anims/wraith.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "16mb-basilisk"
+      },
+      "image": "Creatures/16Mb_Anims/basilisk.spr",
+      "animation": "Creatures/16Mb_Anims/basilisk.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "16mb-faun"
+      },
+      "image": "Creatures/16Mb_Anims/faun.spr",
+      "animation": "Creatures/16Mb_Anims/faun.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "16mb-skeleton"
+      },
+      "image": "Creatures/16Mb_Anims/skeleton.spr",
+      "animation": "Creatures/16Mb_Anims/skeleton.ani"
+    },
+    {
+      "id": {
+        "kind": "creature",
+        "name": "16mb-zombie"
+      },
+      "image": "Creatures/16Mb_Anims/zombie.spr",
+      "animation": "Creatures/16Mb_Anims/zombie.ani"
+    }
   ],
   "types": []
 }

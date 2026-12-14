@@ -239,9 +239,14 @@ static int live_scene_pe32_bypass_ready(u32 queue,const struct Surface* target) 
 }
 
 /* SM12 exact kind-8 particle-RNG parity scan: the only non-rendering state
- * write inside 0x5002a0 across all 17 particle/trail vtables is 1 draw from
- * 0x6574c8 via 0x54e200 for vtables 0x5c74e4/0x5c74fc/0x5c7514 when the owner
- * actor is sighted by localPlayer (0x644520) and bank header frameCount != 0. */
+ * write inside 0x5002a0 across all 17 particle/trail vtables is 0x6574c8 via
+ * 0x54e200 for three vtables when owner actor is sighted by localPlayer
+ * (0x644520 < 8) and bank header frameCount != 0:
+ * - 0x5c74e4 (Flies,   0x5492b0): owner at obj+0x1c, bank 0x6f2150, 1 draw
+ * - 0x5c74fc (Cure,    0x549730): owner at obj+0x10, bank 0x6f2268, 1 draw
+ *   plus 2nd draw when ((r & 0x7fffffff) % 100) > 50
+ * - 0x5c7514 (Subvert, 0x549ba0): owner at obj+0x10, bank 0x6f21e8, 1 draw
+ *   plus 2nd draw when ((r & 0x7fffffff) % 100) > 50 */
 static void live_scene_pe32_kind8_rng(u32 queue) {
     if (!readable(0x644520u,4)) return;
     const u32 local_player=get((void*)0x644520u);
@@ -255,18 +260,21 @@ static void live_scene_pe32_kind8_rng(u32 queue) {
         const u32 obj=get(row+4);
         if (!readable(obj,0x20u)) continue;
         const u32 vtbl=get((void*)obj);
-        u32 bank_global=0;
-        if (vtbl==0x5c74e4u) bank_global=0x6f2150u;
-        else if (vtbl==0x5c74fcu) bank_global=0x6f2268u;
-        else if (vtbl==0x5c7514u) bank_global=0x6f21e8u;
+        u32 bank_global=0, owner_off=0;
+        int gated_two_draw=0;
+        if (vtbl==0x5c74e4u) { bank_global=0x6f2150u; owner_off=0x1cu; }
+        else if (vtbl==0x5c74fcu) { bank_global=0x6f2268u; owner_off=0x10u; gated_two_draw=1; }
+        else if (vtbl==0x5c7514u) { bank_global=0x6f21e8u; owner_off=0x10u; gated_two_draw=1; }
         else continue;
         if (!readable(bank_global,4)) continue;
         const u32 bank_hdr=get((void*)bank_global);
         if (!bank_hdr || !readable(bank_hdr,16) || !get((void*)(bank_hdr+12))) continue;
-        const u32 owner=get((void*)(obj+0x1cu));
+        const u32 owner=get((void*)(obj+owner_off));
         if (!owner || !readable(owner+0x24u+local_player*4u,4) ||
             !get((void*)(owner+0x24u+local_player*4u))) continue;
-        rng_next(0x6574c8u);
+        const u32 r=rng_next(0x6574c8u);
+        if (gated_two_draw && ((r & 0x7fffffffu) % 100u) > 50u)
+            rng_next(0x6574c8u);
     }
 }
 
