@@ -221347,6 +221347,49 @@
         "tools/original-manifest.sh",
         "tools/run-native-game.py"
       ]
+    },
+    {
+      "id": "NR.scene-terrain",
+      "title": "Native-owned terrain rendering flags, reverse visibility and occlusion",
+      "kind": "native_policy",
+      "confidence": "provisional",
+      "original": [],
+      "scope": "Isolated No-CD 40209ca7 World 46afc0, occlusion cache gate 4fd091..4fd0fc, terrain cell traversal 4f8960 (absent-layer +8&0x8004 writes, occlusion skip +10&0x40/+8&0x8004, cutLevel and concealment gates), queue sort 4fff60, reverse visibility 4fd3d1..4fd42e / 5015f0 / 5013c0 (640x480 and 800x600 tall modes, row-0 exclusion, opaque vs translucent stamping, capacity boundary map+66ce) and cache commit 4fd5c1..4fd5fa / 4fd24f. Move rendering-only terrain flags, cache, dirty/complete flags and 14,577-byte occlusion mask into native-owned state outside PE32 memory while preserving cell gameplay flags (+8&0x80, +10&0x01) for 488330, 4f13f0 and 5093e0.",
+      "documents": [
+        "research/runtime/scene-terrain.md"
+      ],
+      "implementation": [
+        "reconstruction/rendering/scene_terrain_occlusion.h"
+      ],
+      "tests": [
+        "tests/scene-terrain.c",
+        "tests/scene-terrain-occlusion.cpp",
+        "tools/test-scene-terrain.py"
+      ],
+      "validation_dependencies": [
+        "tests/scene-phase-probe.c",
+        "tests/scene-phase-cases.h",
+        "tests/rts-controls-freestanding32.h",
+        "reconstruction/rendering/creature_drawing.h",
+        "reconstruction/rendering/scene_visual_state.h",
+        "tests/scene-advance.c",
+        "tests/scene-reuse.c",
+        "tests/scene-spawn.c",
+        "reconstruction/rendering/scene_state_visit.h"
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      },
+      "evidence": [
+        "SM10.scene-terrain-20261213"
+      ],
+      "remaining_gaps": [
+        "Isolated i386 4x4x1 fixture with supplied sprite occlusion masks, view-zero traversal, synthetic terrain edits and restricted World services. Non-zero camera views, multi-layer vertical occlusion across cut levels, ground/actor picking (SM11), consumer callbacks/trails/clip retirement (SM12), pacing and live bypass remain pending. Historical inventory unavailable for formal mapping."
+      ]
     }
   ],
   "builds": [
@@ -221360,8 +221403,8 @@
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-adc3eabb9f7f623b655452e7d50c87f8e5f85009d2a1a3f049a7ee72381a5cc8.json",
-    "sha256": "adc3eabb9f7f623b655452e7d50c87f8e5f85009d2a1a3f049a7ee72381a5cc8"
+    "path": "research/runtime/coverage/source-index-917014624d149f01e9368e40b2e7c11c419cd386ad9dac8be63ca9e9474d188c.json",
+    "sha256": "917014624d149f01e9368e40b2e7c11c419cd386ad9dac8be63ca9e9474d188c"
   },
   "dispatch_tables": [
     {
@@ -531511,6 +531554,91 @@
           "equals": {}
         }
       ]
+    },
+    {
+      "id": "SM10.scene-terrain-20261213",
+      "kind": "isolated_original",
+      "scope": "Isolated No-CD 40209ca7 World 46afc0, occlusion cache gate 4fd091..4fd0fc, terrain cell traversal 4f8960 (absent-layer +8&0x8004 writes, occlusion skip +10&0x40/+8&0x8004, cutLevel and concealment gates), queue sort 4fff60, reverse visibility 4fd3d1..4fd42e / 5015f0 / 5013c0 (640x480 and 800x600 tall modes, row-0 exclusion, opaque vs translucent stamping, capacity boundary map+66ce) and cache commit 4fd5c1..4fd5fa / 4fd24f. Move rendering-only terrain flags, cache, dirty/complete flags and 14,577-byte occlusion mask into native-owned state outside PE32 memory while preserving cell gameplay flags (+8&0x80, +10&0x01) for 488330, 4f13f0 and 5093e0.",
+      "build": "nocd-40209ca7",
+      "record": "research/runtime/scene-terrain-20261213.json",
+      "sha256": "5d65dde3d9e49db1bc17a2be0160d77d7ed588cd4342663b81fc78165c2a24e1",
+      "original_hash_pointer": "/original_sha256",
+      "claims_pointer": "/claims",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/cases",
+          "equals": 6
+        },
+        {
+          "pointer": "/comparison/updates_per_arm",
+          "equals": 14
+        },
+        {
+          "pointer": "/comparison/boundaries",
+          "equals": 225
+        },
+        {
+          "pointer": "/comparison/pristine_matches",
+          "equals": 113
+        },
+        {
+          "pointer": "/comparison/rows_withheld",
+          "equals": 55
+        },
+        {
+          "pointer": "/comparison/terrain_rows_matched",
+          "equals": 54
+        },
+        {
+          "pointer": "/comparison/sweeps_matched",
+          "equals": 14
+        },
+        {
+          "pointer": "/comparison/culled_rows_matched",
+          "equals": 16
+        },
+        {
+          "pointer": "/comparison/cell_flag_matches",
+          "equals": 224
+        },
+        {
+          "pointer": "/comparison/row0_excluded_checks",
+          "equals": 2
+        },
+        {
+          "pointer": "/comparison/capacity_incomplete_checks",
+          "equals": 1
+        },
+        {
+          "pointer": "/comparison/unocclude_checks",
+          "equals": 1
+        },
+        {
+          "pointer": "/comparison/cut_conceal_checks",
+          "equals": 1
+        },
+        {
+          "pointer": "/comparison/guard_refusals",
+          "equals": 28
+        },
+        {
+          "pointer": "/comparison/gameplay_preserved",
+          "equals": 1
+        },
+        {
+          "pointer": "/comparison/gameplay_omitted_diff",
+          "equals": 1
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -567375,7 +567503,7 @@
   "schema": 1,
   "scope": "Initial movement checklist; deliberately incomplete whole-game inventory. Original comparisons are historical scoped evidence; freshness is audited independently.",
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-7a63ae60a5aeb8b52db4b3af5240d3b9a6b5179e59631e0c9904d48a0c21d744.json",
-    "sha256": "7a63ae60a5aeb8b52db4b3af5240d3b9a6b5179e59631e0c9904d48a0c21d744"
+    "path": "research/runtime/coverage/evidence-dependencies-74322e4458df8e1173f144b3d3d2df781e6028dbe96f5606664122ec9cece42f.json",
+    "sha256": "74322e4458df8e1173f144b3d3d2df781e6028dbe96f5606664122ec9cece42f"
   }
 }
