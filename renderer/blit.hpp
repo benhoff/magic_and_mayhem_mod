@@ -159,7 +159,8 @@ public:
               std::optional<SurfaceId> mask=std::nullopt,std::uint32_t keyMask=UINT32_MAX);
     void composite(SurfaceId source,SurfaceId destination,Rect rect,int x,int y,
                    SurfaceId mask,const SpriteComposite&,
-                   const std::array<std::uint16_t,256>* palette=nullptr);
+                   const std::array<std::uint16_t,256>* palette=nullptr,
+                   std::uint64_t paletteStamp=0);
     void colourRect(SurfaceId,const Image&,Rect,int,int,const SpriteComposite&);
     // Preserve order; only disjoint writes share a frozen destination and draw.
     // At most512 writes, on fully defined RGB565/RGB555 storage. No readback.

@@ -111,7 +111,7 @@ bool SpriteAtlas::advance(const ResourceUploadRequest& r,std::size_t& bytes){
     if(e.plane==2)e.pending.reset();
     return !e.pending;
 }
-void SpriteAtlas::drawEntry(Entry& e,SurfaceId destination,int anchorX,int anchorY,std::optional<Rect> viewport,const SpriteColourTable* colours,const SpriteComposite& composite){
+void SpriteAtlas::drawEntry(Entry& e,SurfaceId destination,int anchorX,int anchorY,std::optional<Rect> viewport,const SpriteColourTable* colours,const SpriteComposite& composite,std::uint64_t paletteStamp){
     ++stats_.hits;e.used=++clock_;if(!e.page)return;e.page->used=e.used;
     const auto x=std::int64_t(anchorX)-e.originX,y=std::int64_t(anchorY)-e.originY;
     const auto w=e.region.right-e.region.left,h=e.region.bottom-e.region.top;
@@ -122,9 +122,10 @@ void SpriteAtlas::drawEntry(Entry& e,SurfaceId destination,int anchorX,int ancho
     if(left<0||top<0||right>INT32_MAX||bottom>INT32_MAX)throw std::runtime_error("Atlas placement outside coordinates");
     const Rect source{int(e.region.left+left-x),int(e.region.top+top-y),int(e.region.left+right-x),int(e.region.top+bottom-y)};
     const auto* palette=e.palette?(colours?colours:&*e.palette):nullptr;
-    renderer_.composite(e.page->pixels,destination,source,int(left),int(top),e.page->mask,composite,palette);
+    const std::uint64_t effectiveStamp=(e.palette&&colours)?paletteStamp:0;
+    renderer_.composite(e.page->pixels,destination,source,int(left),int(top),e.page->mask,composite,palette,effectiveStamp);
 }
-bool SpriteAtlas::drawIndexedIfReady(const assets::ResourceId& id,std::uint64_t revision,std::size_t frame,SurfaceId destination,int anchorX,int anchorY,std::optional<Rect> viewport,const SpriteColourTable* colours,const SpriteComposite& composite){
+bool SpriteAtlas::drawIndexedIfReady(const assets::ResourceId& id,std::uint64_t revision,std::size_t frame,SurfaceId destination,int anchorX,int anchorY,std::optional<Rect> viewport,const SpriteColourTable* colours,const SpriteComposite& composite,std::uint64_t paletteStamp){
     IndexedBank* bank=nullptr;
     if(lastBankId_&&*lastBankId_==id){bank=lastBank_;}
     else{
@@ -135,7 +136,7 @@ bool SpriteAtlas::drawIndexedIfReady(const assets::ResourceId& id,std::uint64_t 
     if(bank->revision!=revision||frame>=bank->frames.size())return false;
     Entry* ep=bank->frames[frame];
     if(!ep||ep->pending)return false;
-    drawEntry(*ep,destination,anchorX,anchorY,viewport,colours,composite);
+    drawEntry(*ep,destination,anchorX,anchorY,viewport,colours,composite,paletteStamp);
     return true;
 }
 void SpriteAtlas::draw(const ResourceUploadRequest& r,SurfaceId destination,int anchorX,int anchorY,std::optional<Rect> viewport,const SpriteComposite& composite){

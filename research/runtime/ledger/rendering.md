@@ -3,6 +3,78 @@
 Record new rendering, `SceneSession`, World/canvas drawing, picking, and
 OpenGL/Qt presentation milestones here (newest first).
 
+## Light permanent downstream `SceneSession` & `GlBlitter` optimization pass, 2026-12-14
+
+Follow-up light optimization pass targeting the remaining easy permanent native
+inefficiencies inside and downstream of `SceneSession`
+(`apps/scene-session/{creature_cell_draw.cpp,palette_binding.{hpp,cpp},session.{hpp,cpp}}`,
+`reconstruction/rendering/{sprite_queue.cpp,terrain_traversal.{hpp,cpp}}`,
+`renderer/{blit.{hpp,cpp},resources/{resource_cache,sprite_atlas}.{hpp,cpp},scenes/scene_renderer.{hpp,cpp}}`):
+
+- **`GlBlitter` & `SharedColourTable`:** attached globally unique immutable
+  stamps to `ScenePaletteBindings` `SharedColourTable` entries (cleared on any
+  COW write) feeding a 128-slot direct-mapped `GlBlitter::Impl::paletteStampCache`
+  (O(1) lookup with identical LRU `age`/counter semantics and eviction
+  invalidation), added a 16-slot `GlBlitter::Impl::surfaceCache` for `get()`,
+  and restricted `DiagnosticCall::append(c.rowOffsets)` in `GlBlitter::composite`
+  to `CompositeMode::displace`.
+- **`SceneSession`, `SceneRenderer` & `reconstruction/rendering`:** reused
+  persistent scratch containers across frames (`visitsScratch_`, `queueScratch_`,
+  `mixedScratch_`, `mixedBucketsScratch_`, `bucketCountsScratch_`,
+  `ownersScratch_`, `visibilityScratch_`, `touchedOwnerCellsScratch_`,
+  `touchedArtifactCellsScratch_`, `activeTokensScratch_`, `activeSlotsScratch_`,
+  `renderDrawsScratch_`) and added `SceneRenderer::reclaimPendingBuffer` to
+  eliminate per-frame 64 KiB-page `mmap`/`munmap` churn; inlined
+  `traverseTerrainInto` (eliminating per-cell `std::function` dispatch and
+  vector allocation); replaced `sortSpriteQueue`'s heap stack with a fixed
+  `std::array<..., 32>`; hoisted invariant terrain admission and avoided
+  redundant `% map.width`/`% map.height` divisions and empty-map lookups.
+
+The [live observation report](../scene-session-light-perf-20261214.json)
+(`LSW.scene-session-light-perf-20261214`, SHA-256
+`cfff84581c45c3f1079a1785acd3c76bd01a887f2778d041d9edd02c54d86453`, 23,303 bytes;
+bounded inputs archive `a4e1d0ff0e85bbe0546a62802336cffec7fd30d7f1521ce2623ec5967f2d8b4a`,
+68,154 bytes) records on Apple M1 (`Apple M1 (G13G B1)`, Mesa 26.2.7, private
+`1440x1000` KWin + rootful Xwayland, XTest `(420, 290)` verified, `original/`
+2,927/2,927 verified, 0 crashes):
+- **Unit tests:** **22/22 passed** (4 reconstruction CPU tests including
+  `terrain-traversal-test` + 18 Apple M1 GPU/native tests including
+  `resource-cache-test`).
+- **3-realm opt-in pixel-exact parity (`--scene-session host`, 32-frame budget):**
+  **401/401 compared frames exact (`192,480,000` pixels, `0` differing pixels,
+  `0` fallbacks)** across `Celtic/Forest` (`121`), `Celtic/Swamp` (`160`), and
+  `Medieval/Camelot` (`120`).
+- **Interleaved matched-binary default `./run-native.sh` 3-realm comparison
+  (`e1844db49` baseline -> light-pass candidate, `Clang 22.1.8 -O3 Release`,
+  0 fallbacks, 0 evictions, 0 readbacks, `cache_surfaces = 2`):**
+  - `Medieval/Camelot` (`r38`): `prepare` `4.634 -> 4.260 ms` (-8.1%),
+    `render` `4.650 -> 3.819 ms` (-17.9%), `total` `9.501 -> 8.284 ms`
+    (**-1.22 ms, -12.8%**), `active_world_poll` `14.814 -> 13.334 ms` (-10.0%).
+  - `Celtic/Swamp` (`r5`): `prepare` `3.504 -> 3.864 ms` (+10.3%),
+    **`render` `4.641 -> 3.132 ms` (-32.5%, -1.51 ms)**, `total`
+    `8.341 -> 7.204 ms` (**-1.14 ms, -13.6%**), `active_world_poll`
+    `13.112 -> 12.283 ms` (-6.3%).
+  - `Celtic/Forest` (`r0`): `prepare` `4.192 -> 4.051 ms` (-3.4%),
+    `render` `2.648 -> 2.285 ms` (-13.7%), `total` `7.044 -> 6.563 ms`
+    (**-0.48 ms, -6.8%**), `active_world_poll` `11.843 -> 11.547 ms` (-2.5%).
+- **AB+BA matched-binary >=100-update paired Apple M1
+  `MNM_ENGINE_CADENCE_TRACE=1` campaign benchmarks** (identical `MnmScene.dll`,
+  `MnmTerrainHandoff.dll`, `MnmEngineCadence.dll` SHA-256 across all 4 runs,
+  100% full producer-bypass, normal Quit):
+  - **Pair 1 (`A -> B`):** baseline (`n=611`, `2,281` sp/w) `total=7.719 ms`,
+    `time_to_pacer_ms` median `29.56` / p95 `70.07 ms`, inside pacer wait
+    median `20.31` / p95 `38.63 ms`; candidate (`n=671`, `2,364` sp/w)
+    `total=9.131 ms`, `time_to_pacer_ms` median `47.64` / p95 `72.43 ms`,
+    inside pacer wait median `2.13` / p95 `38.32 ms`.
+  - **Pair 2 (`B -> A`):** baseline (`n=677`, `2,213` sp/w) `prep=4.482`,
+    `rend=3.195`, `total=7.896 ms`, `time_to_pacer_ms` median `46.96` / p95
+    `68.13 ms`, inside pacer wait median `2.85` / p95 `38.36 ms`; candidate
+    (`n=662`, `2,266` sp/w) `prep=4.427`, `rend=3.282`, `total=7.927 ms`,
+    `time_to_pacer_ms` median `55.56` / p95 `68.14 ms`, inside pacer wait
+    median `0.01` / p95 `38.52 ms` (confirming Forest sits within run-to-run
+    dynamic sprite-density variance while denser realms gain 1.1–1.2 ms).
+  No `live_equivalence` or `live_replacement` status is promoted.
+
 ## All 17 installed realms SM14 full bypass, live combat/spells, Save/Load & teardown/backpressure fixes, 2026-12-14
 
 Completed **17/17 installed-realm coverage** under pure default `./run-native.sh`

@@ -1,10 +1,12 @@
 #pragma once
 #include "../../reconstruction/rendering/ground_picking.hpp"
 #include "../../reconstruction/rendering/sprite_visibility.hpp"
+#include "../../reconstruction/rendering/terrain_traversal.hpp"
 #include "../../renderer/scenes/scene_renderer.hpp"
 #include "creature_cell_draw.hpp"
 #include "entity_map.hpp"
 #include "resource_manifest.hpp"
+#include <unordered_set>
 namespace mnm::scene {
 enum class SceneMapInputKind { runtimeFrames, assetSequences };
 struct SceneSessionLimits {
@@ -111,6 +113,18 @@ class SceneSession {
   std::vector<PickDraw> displayedPickDraws_;
   std::vector<std::uint32_t> cellOwnerIndex_;
   std::vector<std::uint32_t> cellArtifactIndex_;
+  std::vector<reconstruction::TerrainVisit> visitsScratch_;
+  std::vector<reconstruction::SpriteQueueEntry> queueScratch_;
+  std::vector<reconstruction::SpriteQueueEntry> mixedScratch_;
+  std::vector<std::pair<std::uint32_t, reconstruction::SpriteQueueEntry>> mixedBucketsScratch_;
+  std::vector<std::uint32_t> bucketCountsScratch_;
+  std::vector<std::optional<std::size_t>> ownersScratch_;
+  std::vector<reconstruction::SpriteVisibilityEntry> visibilityScratch_;
+  std::vector<std::size_t> touchedOwnerCellsScratch_;
+  std::vector<std::uint32_t> touchedArtifactCellsScratch_;
+  std::unordered_set<std::uint64_t> activeTokensScratch_;
+  std::unordered_set<std::uint64_t> activeSlotsScratch_;
+  std::vector<render::SceneDraw> renderDrawsScratch_;
   assets::AssetStore store_;
   SceneManifest manifest_;
   SceneSessionLimits limits_;

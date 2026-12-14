@@ -25,11 +25,11 @@ std::optional<std::size_t> ScenePaletteBindings::append(const assets::ResourceId
  const auto charge=next.retainedBytes();binding.chain=std::move(next);bytes_=other+charge;
  if (ordinal) {
   const auto pcount=binding.chain.paletteCount();
-  std::vector<std::vector<std::shared_ptr<render::SpriteColourTable>>> perPal(pcount);
+  std::vector<std::vector<render::SharedColourTable>> perPal(pcount);
   for (std::size_t p=0;p<pcount;++p) {
    const auto& set=binding.chain.tableSet(*ordinal,p);
    perPal[p].reserve(set.tables.size());
-   for (const auto& t:set.tables) perPal[p].push_back(std::make_shared<render::SpriteColourTable>(t));
+   for (const auto& t:set.tables) perPal[p].push_back(render::SharedColourTable::immutable(t));
   }
   if (binding.sharedChain.size()<=*ordinal) binding.sharedChain.resize(*ordinal+1);
   binding.sharedChain[*ordinal]=std::move(perPal);
@@ -58,7 +58,7 @@ void ScenePaletteBindings::appendBlueTerrain(const assets::ResourceId& id,
  for (std::size_t p=0;p<binding.blueTerrain.size();++p) {
   const auto& set=binding.blueTerrain[p];
   binding.sharedBlue[p].reserve(set.tables.size());
-  for (const auto& t:set.tables) binding.sharedBlue[p].push_back(std::make_shared<render::SpriteColourTable>(t));
+  for (const auto& t:set.tables) binding.sharedBlue[p].push_back(render::SharedColourTable::immutable(t));
  }
  binding.blueBytes=bytes;
  bytes_=other+bytes;

@@ -16,7 +16,8 @@ public:
     bool advance(const ResourceUploadRequest&,std::size_t&);
     void draw(const ResourceUploadRequest&,SurfaceId,int,int,std::optional<Rect>,const SpriteComposite&);
     bool drawIndexedIfReady(const assets::ResourceId&,std::uint64_t revision,std::size_t frame,
-                            SurfaceId,int,int,std::optional<Rect>,const SpriteColourTable*,const SpriteComposite&);
+                            SurfaceId,int,int,std::optional<Rect>,const SpriteColourTable*,const SpriteComposite&,
+                            std::uint64_t paletteStamp=0);
     void drawRegion(const ResourceUploadRequest&,SurfaceId,Rect,int,int,const SpriteComposite&);
     void release(const assets::ResourceId&);
     void clear();
@@ -37,7 +38,8 @@ private:
     IndexedBank* lastBank_=nullptr;
     static Key key(const ResourceUploadRequest&);
     void detachIndexed(const Key&);
-    void drawEntry(Entry&,SurfaceId,int,int,std::optional<Rect>,const SpriteColourTable*,const SpriteComposite&);
+    void drawEntry(Entry&,SurfaceId,int,int,std::optional<Rect>,const SpriteColourTable*,const SpriteComposite&,
+                   std::uint64_t paletteStamp=0);
     void erasePage(Page*);
     void evict();
     void evictEntry();

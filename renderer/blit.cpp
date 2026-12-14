@@ -399,25 +399,39 @@ struct GlBlitter::Impl {
     };
     struct PaletteRow {unsigned row;std::uint64_t age;};
     std::unordered_map<std::array<std::uint16_t,256>,PaletteRow,PaletteHash> paletteRows;
+    struct PaletteStampSlot {std::uint64_t stamp=0;PaletteRow* entry=nullptr;};
+    std::array<PaletteStampSlot,128> paletteStampCache{};
     std::array<std::uint16_t,256> lastPaletteKey{};
     PaletteRow* lastPaletteEntry=nullptr;
     std::uint64_t paletteAge=0;
-    unsigned paletteRow(const std::array<std::uint16_t,256>& key){
+    unsigned paletteRow(const std::array<std::uint16_t,256>& key,std::uint64_t stamp=0){
         if(paletteAge==std::numeric_limits<std::uint64_t>::max())throw std::overflow_error("Palette cache age exhausted");
+        if(stamp){
+            auto& slot=paletteStampCache[stamp&127u];
+            if(slot.stamp==stamp&&slot.entry){
+                slot.entry->age=++paletteAge;++counters.paletteCacheHits;return slot.entry->row;
+            }
+        }
         if(lastPaletteEntry&&std::memcmp(lastPaletteKey.data(),key.data(),sizeof(key))==0){
-            lastPaletteEntry->age=++paletteAge;++counters.paletteCacheHits;return lastPaletteEntry->row;
+            lastPaletteEntry->age=++paletteAge;++counters.paletteCacheHits;
+            if(stamp)paletteStampCache[stamp&127u]={stamp,lastPaletteEntry};
+            return lastPaletteEntry->row;
         }
         const auto found=paletteRows.find(key);
         if(found!=paletteRows.end()){
             found->second.age=++paletteAge;++counters.paletteCacheHits;
             lastPaletteKey=key;lastPaletteEntry=&found->second;
+            if(stamp)paletteStampCache[stamp&127u]={stamp,&found->second};
             return found->second.row;
         }
         unsigned row=unsigned(paletteRows.size());
         if(paletteRows.size()==1024){
             // Queued instances may still sample the row selected for reuse.
             flushCopies();const auto old=std::min_element(paletteRows.begin(),paletteRows.end(),[](const auto& a,const auto& b){return a.second.age<b.second.age;});
-            row=old->second.row;lastPaletteEntry=nullptr;paletteRows.erase(old);++counters.paletteCacheEvictions;
+            row=old->second.row;
+            const auto* evicted=&old->second;
+            for(auto& slot:paletteStampCache)if(slot.entry==evicted)slot={};
+            lastPaletteEntry=nullptr;paletteRows.erase(old);++counters.paletteCacheEvictions;
         }
         std::array<GLuint,256> words;
         for(std::size_t i=0;i<256;++i)words[i]=key[i];
@@ -427,6 +441,7 @@ struct GlBlitter::Impl {
         gl.glTexSubImage2D(GL_TEXTURE_2D,0,0,GLint(row),256,1,GL_RED_INTEGER,GL_UNSIGNED_INT,words.data());
         check(true);const auto [inserted,ok]=paletteRows.emplace(key,PaletteRow{row,++paletteAge});(void)ok;
         lastPaletteKey=key;lastPaletteEntry=&inserted->second;
+        if(stamp)paletteStampCache[stamp&127u]={stamp,&inserted->second};
         uploadBytes(sizeof(words));++counters.paletteTextureUploadCalls;counters.paletteTextureUploadBytes+=sizeof(words);++counters.paletteUpdates;++counters.paletteCacheMisses;
         return row;
     }
@@ -438,6 +453,9 @@ struct GlBlitter::Impl {
     bool softwareRasterizer=false;
     RenderStats counters;
     std::unordered_map<SurfaceId,Surface> surfaces;
+    struct SurfaceSlot {SurfaceId id=0;Surface* surface=nullptr;};
+    std::array<SurfaceSlot,16> surfaceCache{};
+    void invalidateSurfaceCache() noexcept {surfaceCache={};}
     std::vector<std::weak_ptr<GpuFrame::Data>> frames;
     struct DeferredFrame {GLuint texture;GLsync produced,consumed;};
     std::vector<DeferredFrame> deferredFrames;
@@ -543,7 +561,12 @@ struct GlBlitter::Impl {
         gl.glDeleteTextures(count,textures);
     }
     void thread() const{if(QThread::currentThread()!=context.thread())throw std::runtime_error("OpenGL renderer used on a different thread");}
-    Surface& get(SurfaceId id){auto at=surfaces.find(id);if(at==surfaces.end())throw std::runtime_error("Unknown or destroyed surface");return at->second;}
+    Surface& get(SurfaceId id){
+        auto& slot=surfaceCache[id&15u];
+        if(slot.id==id&&slot.surface)return *slot.surface;
+        auto at=surfaces.find(id);if(at==surfaces.end())throw std::runtime_error("Unknown or destroyed surface");
+        slot={id,&at->second};return at->second;
+    }
     void release(Surface& s){GLuint textures[3]={s.native,s.palette,s.rgba};deleteTextures(3,textures);}
     GLuint texture(GLint format,GLenum layout,GLenum type,int width,int height,const void* pixels){
         GLuint id=0;
@@ -663,11 +686,11 @@ struct GlBlitter::Impl {
         draw(3);blends.clear();blendReferences=0;check();
     }
     void queueBlend(Surface& src,Surface& mask,Surface& dst,Rect r,int x,int y,CompositeMode mode,
-                    GLuint wordMask,const std::array<std::uint16_t,256>* palette){
+                    GLuint wordMask,const std::array<std::uint16_t,256>* palette,std::uint64_t paletteStamp=0){
         flushCopyInstances();const Rect destination{x,y,x+r.right-r.left,y+r.bottom-r.top};
         const auto references=std::size_t((destination.right-1)/32-destination.left/32+1)*((destination.bottom-1)/32-destination.top/32+1);
         if(!blends.empty()&&(blendDestination!=&dst||blendSource!=src.native||blendMaskTexture!=mask.native||blendWordMask!=wordMask||blends.size()==512||blendReferences+references>65536))flushComposites();
-        GLint row=-1;if(palette)row=GLint(paletteRow(*palette));
+        GLint row=-1;if(palette)row=GLint(paletteRow(*palette,paletteStamp));
         if(blends.empty()){blendDestination=&dst;blendSource=src.native;blendMaskTexture=mask.native;blendWordMask=wordMask;}
         damage(dst,destination);blendReferences+=references;blends.push_back({{x,y,r.right-r.left,r.bottom-r.top},{r.left,r.top},{GLint(mode),row}});++counters.copies;
     }
@@ -716,14 +739,15 @@ struct GlBlitter::Impl {
         instances.clear();instancePalettes.clear();check();
     }
     void copyTexture(GLuint sourceTexture,GLuint maskTexture,Surface& dst,Rect r,int x,int y,
-                     std::optional<std::uint32_t> key,std::uint32_t keyMask=UINT32_MAX,const std::array<std::uint16_t,256>* palette=nullptr){
+                     std::optional<std::uint32_t> key,std::uint32_t keyMask=UINT32_MAX,const std::array<std::uint16_t,256>* palette=nullptr,
+                     std::uint64_t paletteStamp=0){
         flushComposites();damage(dst,{x,y,x+r.right-r.left,y+r.bottom-r.top});
         const auto area=std::uint64_t(r.right-r.left)*(r.bottom-r.top);
         if(batchDepth && (maskTexture || key || palette || (opaqueBatchEnabled&&area<=4096))){
             if(!instances.empty()&&(copyDestination!=&dst||copySource!=sourceTexture||copyMask!=maskTexture||copyKey!=key||instanceKeyMask!=keyMask||copyIndexed!=(palette!=nullptr)||instances.size()==512))flushCopies();
             unsigned row=0;
             if(palette){
-                if(paletteCacheEnabled)row=paletteRow(*palette);
+                if(paletteCacheEnabled)row=paletteRow(*palette,paletteStamp);
                 else {std::array<GLuint,256> colours{};std::copy(palette->begin(),palette->end(),colours.begin());
                     auto found=std::find(instancePalettes.begin(),instancePalettes.end(),colours);
                     if(found==instancePalettes.end()&&instancePalettes.size()==64){flushCopies();found=instancePalettes.end();}
@@ -978,7 +1002,7 @@ GlBlitter::~GlBlitter(){
     try {
         auto& p=*impl_;p.thread();p.flushCopies();Current current(p.context,p.surface);
         for(auto& pair:p.surfaces)p.release(pair.second);
-        p.surfaces.clear();p.counters.pixels=0;
+        p.invalidateSurfaceCache();p.surfaces.clear();p.counters.pixels=0;
     }catch(const std::exception&){}
 }
 Driver GlBlitter::driver() const{if(isolated_)return wire::decode<Driver>(isolated_->call(wire::message(wire::Op::driver)));return impl_->info;}
@@ -1127,7 +1151,7 @@ void GlBlitter::destroy(SurfaceId id){
     DiagnosticCall diagnostic(__func__,{std::uint64_t(id)});
     if(isolated_){isolated_->call(wire::message(wire::Op::destroy,id),true);rasterFrames_.erase(id);return;}
     auto& p=*impl_;p.thread();p.flushCopies();auto& s=p.get(id);Current current(p.context,p.surface);
-    p.counters.pixels-=std::size_t(s.width)*s.height;p.release(s);p.surfaces.erase(id);++p.revision;p.check();
+    p.counters.pixels-=std::size_t(s.width)*s.height;p.release(s);p.invalidateSurfaceCache();p.surfaces.erase(id);++p.revision;p.check();
 }
 void GlBlitter::update(SurfaceId id,int x,int y,const Image& patch){
     DiagnosticCall diagnostic(__func__,{std::uint64_t(id),std::uint64_t(x),std::uint64_t(y),std::uint64_t(patch.width),std::uint64_t(patch.height)});
@@ -1265,9 +1289,9 @@ void GlBlitter::copy(SurfaceId source,SurfaceId destination,Rect r,int x,int y,s
     p.copyTexture(src.native,mask?p.get(*mask).native:0,dst,r,x,y,key,keyMask);
     dst.validity.define({x,y,x+r.right-r.left,y+r.bottom-r.top});
 }
-void GlBlitter::composite(SurfaceId source,SurfaceId destination,Rect r,int x,int y,SurfaceId mask,const SpriteComposite& c,const std::array<std::uint16_t,256>* palette){
+void GlBlitter::composite(SurfaceId source,SurfaceId destination,Rect r,int x,int y,SurfaceId mask,const SpriteComposite& c,const std::array<std::uint16_t,256>* palette,std::uint64_t paletteStamp){
     DiagnosticCall diagnostic(__func__,{std::uint64_t(source),std::uint64_t(destination),std::uint64_t(r.left),std::uint64_t(r.top),std::uint64_t(r.right),std::uint64_t(r.bottom),std::uint64_t(x),std::uint64_t(y),std::uint64_t(mask),std::uint64_t(int(c.mode)),std::uint64_t(c.rowPeriod),std::uint64_t(c.retainOutsideDisplacement),std::uint64_t(bool(palette))});
-    diagnostic.append(c.rowOffsets);
+    if(c.mode==CompositeMode::displace)diagnostic.append(c.rowOffsets);
     if(isolated_){isolated_->call(wire::message(wire::Op::composite,source,destination,r,x,y,mask,c,palette?std::optional<std::array<std::uint16_t,256>>(*palette):std::nullopt),true);return;}
     if(c.mode==CompositeMode::copy&&!palette){copy(source,destination,r,x,y,std::nullopt,mask);return;}
     auto& p=*impl_;p.thread();auto& src=p.get(source);auto& dst=p.get(destination);auto& coverage=p.get(mask);
@@ -1294,10 +1318,10 @@ void GlBlitter::composite(SurfaceId source,SurfaceId destination,Rect r,int x,in
     }
     p.requireKnown(src,r,__func__,__LINE__);p.requireKnown(coverage,r,__func__,__LINE__);p.requireKnown(dst,{0,0,dst.width,dst.height},__func__,__LINE__);
     Current current(p.context,p.surface,p.batchDepth>0);
-    if(c.mode==CompositeMode::copy){p.copyTexture(src.native,coverage.native,dst,r,x,y,std::nullopt,UINT32_MAX,palette);return;}
+    if(c.mode==CompositeMode::copy){p.copyTexture(src.native,coverage.native,dst,r,x,y,std::nullopt,UINT32_MAX,palette,paletteStamp);return;}
     const bool local=c.mode==CompositeMode::half||c.mode==CompositeMode::quarterSource||c.mode==CompositeMode::quarterDestination||c.mode==CompositeMode::additive;
     if(local&&p.textureBarrier&&p.batchDepth&&p.blendBatchEnabled&&(!palette||p.paletteCacheEnabled)){
-        p.queueBlend(src,coverage,dst,r,x,y,c.mode,rgb555?0x3defu:0x7befu,palette);return;
+        p.queueBlend(src,coverage,dst,r,x,y,c.mode,rgb555?0x3defu:0x7befu,palette,paletteStamp);return;
     }
     p.damage(dst,{x,y,x+r.right-r.left,y+r.bottom-r.top});
     const int extraRows=(x+r.right-r.left-1+reach)/dst.width;

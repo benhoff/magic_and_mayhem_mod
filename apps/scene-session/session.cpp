@@ -430,10 +430,14 @@ SceneFramePlan SceneSession::prepare(SceneSourceSnapshot source,
   // are not the source layer's initial binding.
   for (const auto &id : source.specialCatalog)
     load(id);
-  std::unordered_set<std::uint64_t> active;
-  std::unordered_set<std::uint64_t> slots;
-  active.reserve(source.entities.size());
-  slots.reserve(source.entities.size());
+  auto &active = activeTokensScratch_;
+  auto &slots = activeSlotsScratch_;
+  active.clear();
+  slots.clear();
+  if (active.bucket_count() < source.entities.size())
+    active.reserve(source.entities.size());
+  if (slots.bucket_count() < source.entities.size())
+    slots.reserve(source.entities.size());
   std::map<AnimationReceiverId, Receiver> receivers;
   std::vector<SceneAnimationCommand> commands;
   std::vector<
@@ -770,11 +774,15 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
   plan.serial = state.serial;
   plan.epoch = state.epoch;
   plan.mapRevision = owner.revision();
-  std::vector<reconstruction::SpriteQueueEntry> queue;
-  std::vector<std::pair<std::uint32_t, reconstruction::SpriteQueueEntry>> mixedBuckets;
-  std::vector<std::uint32_t> bucketCounts;
+  auto &queue = queueScratch_;
+  auto &mixedBuckets = mixedBucketsScratch_;
+  auto &bucketCounts = bucketCountsScratch_;
+  auto &owners = ownersScratch_;
+  queue.clear();
+  mixedBuckets.clear();
+  bucketCounts.clear();
+  owners.clear();
   std::optional<std::uint32_t> activeBucket;
-  std::vector<std::optional<std::size_t>> owners;
   std::size_t drawCount = 0;
   std::optional<assets::ResourceId> lastResourceId;
   std::uint64_t lastResourceRevision = 0;
@@ -822,17 +830,20 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
   };
   if (terrainSprite.storage == assets::SpriteStorage::indexed8)
     ensureRefreshedBlue(manifest_.terrain);
-  const auto visits = reconstruction::traverseTerrain(
+  auto &visits = visitsScratch_;
+  reconstruction::traverseTerrainInto(
       map.width, map.height, map.layers, camera,
       source.traversalViewport.value_or(manifest_.viewport),
       [&](unsigned x, unsigned y, unsigned z) {
         const auto &c =
             map.cells[(std::size_t(z) * map.height + y) * map.width + x];
         return std::array<std::uint16_t, 2>{c.flags8, c.flags10};
-      });
+      },
+      visits);
   enum CellPhase { terrainPhase, effectPhase, artifactPhase, creaturePhase, phaseCount };
   std::vector<std::vector<const SceneArtifact*>> artifactBuckets;
-  std::vector<std::uint32_t> touchedArtifactCells;
+  auto &touchedArtifactCells = touchedArtifactCellsScratch_;
+  touchedArtifactCells.clear();
   if (!source.artifacts.empty()) {
     if (!source.mixedCellOrder || !published || camera.view>3)
       throw std::invalid_argument("Artifacts require a mixed World with published light");
@@ -859,16 +870,17 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
       for (const auto cell : touched) index[cell] = ~0u;
     }
   } artifactIndexReset{cellArtifactIndex_, touchedArtifactCells};
-  using QueueEntries = std::vector<reconstruction::SpriteQueueEntry>;
   if (source.mixedCellOrder) {
     bucketCounts.assign(visits.size() * phaseCount, 0u);
     mixedBuckets.reserve(visits.size() * 2u);
   }
   plan.queue.reserve(visits.size() * 2u);
+  plan.owners.reserve(visits.size());
   owners.reserve(visits.size() * 2u);
   if (cellOwnerIndex_.size() < map.cells.size())
     cellOwnerIndex_.assign(map.cells.size(), ~0u);
-  std::vector<std::size_t> touchedOwnerCells;
+  auto &touchedOwnerCells = touchedOwnerCellsScratch_;
+  touchedOwnerCells.clear();
   touchedOwnerCells.reserve(visits.size());
   struct OwnerIndexReset {
     std::vector<std::uint32_t> &index;
@@ -1194,26 +1206,32 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
   const auto &waterArtFrame = terrainSprite.frames.at(waterFrameCached);
   const auto &waterWave = waterWaveTable();
   const auto highestTerrainFrame = std::uint32_t(terrain.frameCount() - 1);
+  const auto terrainFrameCount = terrainSprite.frames.size();
+  const auto *terrainFrames = terrainSprite.frames.data();
+  auto baseAdmission = manifest_.admission;
+  baseAdmission.view = camera.view;
+  baseAdmission.player = source.terrainPlayer.value_or(baseAdmission.player);
+  baseAdmission.cutLevel = camera.cutLevel;
+  baseAdmission.mode = camera.mode;
+  if (published)
+    baseAdmission.forceVisible = published->forceVisible;
   std::array<reconstruction::TerrainDraw, 3> terrainDrawBuf{};
   for (std::size_t i = 0; i < visits.size(); ++i) {
     const auto &visit = visits[i];
     if (source.mixedCellOrder) activeBucket = std::uint32_t(i * phaseCount + terrainPhase);
     const auto &cell = map.cells[visit.cell];
     const auto &definition = decodedTerrainDefs_[cell.definition];
-    auto admission = manifest_.admission;
-    admission.view = camera.view;
-    admission.player = source.terrainPlayer.value_or(admission.player);
-    admission.cutLevel = camera.cutLevel;
-    admission.mode = camera.mode;
+    auto admission = baseAdmission;
     if (published) {
-      admission.forceVisible = published->forceVisible;
       // The recovered multiply keeps the low 32 bits before the signed clamp.
       const auto bits = (camera.specialLayer-visit.layer)*std::uint32_t(published->layerRamp);
       std::int32_t bias;
       std::memcpy(&bias,&bits,sizeof bias);
       admission.lightBias = std::max(0,bias);
     }
-    const int shade = lightAt(visit.column % map.width, visit.row % map.height, visit.layer);
+    const unsigned lightCol = visit.column < map.width ? visit.column : visit.column % map.width;
+    const unsigned lightRow = visit.row < map.height ? visit.row : visit.row % map.height;
+    const int shade = lightAt(lightCol, lightRow, visit.layer);
     reconstruction::TerrainTile tile{
         int(visit.row), int(visit.column), int(visit.layer),
         visit.anchorX,  visit.anchorY,     visit.priority,
@@ -1225,9 +1243,7 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
       cellOwnerIndex_[visit.cell] = std::uint32_t(index);
       touchedOwnerCells.push_back(visit.cell);
       const auto identity = [&](unsigned frame) {
-        return terrainSprite.frames
-            .at(frame < terrainSprite.frames.size() ? frame : 0)
-            .sourceOffset;
+        return terrainFrames[frame < terrainFrameCount ? frame : 0].sourceOffset;
       };
       plan.owners.push_back({identity(definition.body[admission.view]),
                              identity(definition.first[admission.view]),
@@ -1302,10 +1318,10 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
       render::SceneDraw command{manifest_.terrain, draw.frame, draw.anchorX,
                                 draw.anchorY};
       command.viewport = viewport;
-      if (terrainIndexed && !terrainSprite.frames.at(draw.frame).empty()) {
+      if (terrainIndexed && !terrainFrames[draw.frame].empty()) {
         // Kinds 31 and 33 use the black fast copy at -127. A horizontal retry
         // passes the layer palette selector to clippedCopy, even at -127.
-        const auto &frame = terrainSprite.frames.at(draw.frame);
+        const auto &frame = terrainFrames[draw.frame];
         const auto left = std::int64_t(draw.anchorX) - frame.originX;
         const bool clipped = left < viewport.left || left + frame.width >= viewport.right;
         if (terrainUsesBlue && published && visit.layer < camera.specialLayer &&
@@ -1612,31 +1628,34 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
       return a->effectCellOrder < b->effectCellOrder;
     });
   if (source.mixedCellOrder) {
-    for (std::size_t i = 0; i < visits.size(); ++i) {
-      const auto found = effectsByCell.find(visits[i].cell);
-      if (found == effectsByCell.end()) continue;
-      activeBucket = std::uint32_t(i * phaseCount + effectPhase);
-      const int cellLight = lightAt(visits[i].column % map.width,
-                                    visits[i].row % map.height,
-                                    visits[i].layer);
-      const int shadeFloor = source.creatureCells ? source.creatureCells->ownShadeFloor : -127;
-      const bool spectator = source.creatureCells && source.creatureCells->player < 0;
-      bool first = true;
-      for (const auto* entity : found->second) {
-        if (entity->effectDraw) {
-          const auto& ed = *entity->effectDraw;
-          if (ed.heightClipped) break;
-          const bool visible = ed.visible && (shadeFloor < cellLight + 15 || ed.alwaysVisible);
-          const bool admitted = visible || (first && spectator);
-          first = false;
-          if (!admitted) continue;
-        } else {
-          first = false;
+    if (!effectsByCell.empty()) {
+      for (std::size_t i = 0; i < visits.size(); ++i) {
+        const auto found = effectsByCell.find(visits[i].cell);
+        if (found == effectsByCell.end()) continue;
+        activeBucket = std::uint32_t(i * phaseCount + effectPhase);
+        const int cellLight = lightAt(visits[i].column % map.width,
+                                      visits[i].row % map.height,
+                                      visits[i].layer);
+        const int shadeFloor = source.creatureCells ? source.creatureCells->ownShadeFloor : -127;
+        const bool spectator = source.creatureCells && source.creatureCells->player < 0;
+        bool first = true;
+        for (const auto* entity : found->second) {
+          if (entity->effectDraw) {
+            const auto& ed = *entity->effectDraw;
+            if (ed.heightClipped) break;
+            const bool visible = ed.visible && (shadeFloor < cellLight + 15 || ed.alwaysVisible);
+            const bool admitted = visible || (first && spectator);
+            first = false;
+            if (!admitted) continue;
+          } else {
+            first = false;
+          }
+          drawEntity(*entity, &visits[i]);
         }
-        drawEntity(*entity, &visits[i]);
       }
     }
-    QueueEntries mixed(mixedBuckets.size() + queue.size());
+    auto &mixed = mixedScratch_;
+    mixed.resize(mixedBuckets.size() + queue.size());
     std::uint32_t offset = 0;
     for (auto &count : bucketCounts) {
       const auto n = count;
@@ -1835,7 +1854,8 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
   }
   reconstruction::sortSpriteQueue(queue);
   std::vector<SceneFrameEntry> ordered;
-  std::vector<reconstruction::SpriteVisibilityEntry> visibility;
+  auto &visibility = visibilityScratch_;
+  visibility.clear();
   ordered.reserve(queue.size());
   visibility.reserve(queue.size());
   // Cache decoded visibility shapes per (ResourceId, revision) and keep a
@@ -2087,7 +2107,8 @@ void SceneSession::render(const SceneFramePlan &plan,
   if (!budget.draws || budget.draws > limits_.draws ||
       budget.uploadBytes < 8192 || budget.time.count() <= 0)
     throw std::invalid_argument("Scene frame batch budget");
-  std::vector<render::SceneDraw> draws;
+  auto &draws = renderDrawsScratch_;
+  draws.clear();
   draws.reserve(plan.queue.size());
   for (const auto &p : plan.queue)
     p.forEachRaster([&](const auto &draw) { draws.push_back(draw); });
@@ -2138,6 +2159,7 @@ void SceneSession::render(const SceneFramePlan &plan,
   renderer_->beginFrame(std::move(draws), start);
   for (std::size_t i = 0; i < 100000; ++i) {
     if (renderer_->drawNext(budget)) {
+      renderer_->reclaimPendingBuffer(renderDrawsScratch_);
       if (complete) {
         if (turn) {
           animations_.publish(std::move(turn->animation));
@@ -2178,6 +2200,18 @@ void SceneSession::retire() {
   decodedCatalogPtr_ = nullptr;
   decodedCatalogSize_ = 0;
   decodedTerrainDefs_.clear();
+  std::vector<reconstruction::TerrainVisit>().swap(visitsScratch_);
+  std::vector<reconstruction::SpriteQueueEntry>().swap(queueScratch_);
+  std::vector<reconstruction::SpriteQueueEntry>().swap(mixedScratch_);
+  std::vector<std::pair<std::uint32_t, reconstruction::SpriteQueueEntry>>().swap(mixedBucketsScratch_);
+  std::vector<std::uint32_t>().swap(bucketCountsScratch_);
+  std::vector<std::optional<std::size_t>>().swap(ownersScratch_);
+  std::vector<reconstruction::SpriteVisibilityEntry>().swap(visibilityScratch_);
+  std::vector<std::size_t>().swap(touchedOwnerCellsScratch_);
+  std::vector<std::uint32_t>().swap(touchedArtifactCellsScratch_);
+  activeTokensScratch_.clear();
+  activeSlotsScratch_.clear();
+  std::vector<render::SceneDraw>().swap(renderDrawsScratch_);
   auto map = std::make_unique<EntityMap>(*initialMap_);
   State fresh(capacity(limits_.entities), manifest_.useLighting);
   fresh.serial = state_.serial;

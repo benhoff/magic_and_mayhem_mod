@@ -197,6 +197,10 @@ void SceneRenderer::beginFrame(std::vector<SceneDraw>&& draws,SceneStart start){
     if(start==SceneStart::background)renderer_.copy(background_,canvas_,viewport_,0,0);
     pending_=std::move(owned);cursor_=0;drawing_=true;need_.reset();supplied_=false;
 }
+void SceneRenderer::reclaimPendingBuffer(std::vector<SceneDraw>& out){
+    checkThread();
+    if(!drawing_&&pending_.empty())out.swap(pending_);
+}
 std::optional<ResourceUploadRequest> SceneRenderer::request(const SceneDraw& draw){
     if(!draw.visible||draw.additive||draw.colourRectangle||draw.composite.mode==CompositeMode::tintOutline||
        (draw.rowEffect&&draw.rowEffect->kind==RowEffectKind::sampleDestination))return {};
@@ -495,7 +499,7 @@ bool SceneRenderer::drawNext(const SceneBatchBudget& budget){
                     lastResIndexed=(spr&&spr->storage==assets::SpriteStorage::indexed8)||std::holds_alternative<assets::PcxImage>(res.image);
                 }
                 if(lastResIndexed&&cache_.drawIndexedFast(draw.resource,lastResRev,draw.frame,canvas_,draw.anchorX,draw.anchorY,
-                    draw.clip?std::make_optional(draw.viewport.value_or(viewport_)):std::nullopt,draw.colours.get(),draw.composite)){
+                    draw.clip?std::make_optional(draw.viewport.value_or(viewport_)):std::nullopt,draw.colours.get(),draw.composite,draw.colours.stamp())){
                     ++cursor_;need_.reset();supplied_=false;continue;
                 }
             }

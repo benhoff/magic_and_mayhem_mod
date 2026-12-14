@@ -1,17 +1,25 @@
 #pragma once
 #include "resource_manager.hpp"
 #include "sprite.hpp"
+#include <atomic>
 #include <cstring>
 #include <list>
 #include <memory>
 
 namespace mnm::render {
-// Value-semantic 16-byte handle to an immutable 512-byte SpriteColourTable.
+// Value-semantic handle to an immutable 512-byte SpriteColourTable with an
+// optional globally-unique stamp for immutable palette tables.
 // Eliminates per-draw 512-byte copies across SceneSession/SceneRenderer while
 // preserving std::optional<SpriteColourTable>-compatible accessors and equality.
 class SharedColourTable {
     std::shared_ptr<SpriteColourTable> ptr_;
+    std::uint64_t stamp_ = 0;
+    static std::uint64_t nextStamp() noexcept {
+        static std::atomic<std::uint64_t> counter{1};
+        return counter.fetch_add(1, std::memory_order_relaxed);
+    }
     SpriteColourTable& mutate() {
+        stamp_ = 0;
         if (!ptr_) ptr_ = std::make_shared<SpriteColourTable>();
         else if (ptr_.use_count() > 1) ptr_ = std::make_shared<SpriteColourTable>(*ptr_);
         return *ptr_;
@@ -19,25 +27,29 @@ class SharedColourTable {
 public:
     SharedColourTable() = default;
     SharedColourTable(std::nullopt_t) noexcept {}
-    SharedColourTable(std::shared_ptr<SpriteColourTable> p) noexcept : ptr_(std::move(p)) {}
+    SharedColourTable(std::shared_ptr<SpriteColourTable> p, std::uint64_t stamp = 0) noexcept
+        : ptr_(std::move(p)), stamp_(ptr_ ? stamp : 0) {}
     SharedColourTable(const SpriteColourTable& table)
         : ptr_(std::make_shared<SpriteColourTable>(table)) {}
     SharedColourTable(SpriteColourTable&& table)
         : ptr_(std::make_shared<SpriteColourTable>(std::move(table))) {}
     SharedColourTable(const std::optional<SpriteColourTable>& opt)
         : ptr_(opt ? std::make_shared<SpriteColourTable>(*opt) : nullptr) {}
-    SharedColourTable& operator=(std::nullopt_t) noexcept { ptr_.reset(); return *this; }
+    static SharedColourTable immutable(const SpriteColourTable& table) {
+        return SharedColourTable(std::make_shared<SpriteColourTable>(table), nextStamp());
+    }
+    SharedColourTable& operator=(std::nullopt_t) noexcept { ptr_.reset(); stamp_ = 0; return *this; }
     SharedColourTable& operator=(std::shared_ptr<SpriteColourTable> p) noexcept {
-        ptr_ = std::move(p); return *this;
+        ptr_ = std::move(p); stamp_ = 0; return *this;
     }
     SharedColourTable& operator=(const SpriteColourTable& table) {
-        ptr_ = std::make_shared<SpriteColourTable>(table); return *this;
+        ptr_ = std::make_shared<SpriteColourTable>(table); stamp_ = 0; return *this;
     }
     SharedColourTable& operator=(SpriteColourTable&& table) {
-        ptr_ = std::make_shared<SpriteColourTable>(std::move(table)); return *this;
+        ptr_ = std::make_shared<SpriteColourTable>(std::move(table)); stamp_ = 0; return *this;
     }
     SharedColourTable& operator=(const std::optional<SpriteColourTable>& opt) {
-        ptr_ = opt ? std::make_shared<SpriteColourTable>(*opt) : nullptr; return *this;
+        ptr_ = opt ? std::make_shared<SpriteColourTable>(*opt) : nullptr; stamp_ = 0; return *this;
     }
     explicit operator bool() const noexcept { return bool(ptr_); }
     bool has_value() const noexcept { return bool(ptr_); }
@@ -46,13 +58,15 @@ public:
     SpriteColourTable& operator*() { return mutate(); }
     SpriteColourTable* operator->() { return &mutate(); }
     const SpriteColourTable* get() const noexcept { return ptr_.get(); }
+    std::uint64_t stamp() const noexcept { return stamp_; }
     std::shared_ptr<const SpriteColourTable> shared() const noexcept { return ptr_; }
     operator std::optional<SpriteColourTable>() const { return ptr_ ? std::make_optional(*ptr_) : std::nullopt; }
-    void reset() noexcept { ptr_.reset(); }
+    void reset() noexcept { ptr_.reset(); stamp_ = 0; }
     SpriteColourTable& emplace() {
         auto fresh = std::make_shared<SpriteColourTable>();
         SpriteColourTable& ref = *fresh;
         ptr_ = std::move(fresh);
+        stamp_ = 0;
         return ref;
     }
     bool operator==(const SharedColourTable& other) const noexcept {
@@ -111,7 +125,8 @@ public:
     bool hasIndexedAtlas() const noexcept {return bool(atlas_);}
     bool drawIndexedFast(const assets::ResourceId&,std::uint64_t revision,std::size_t frame,
                          SurfaceId destination,int anchorX,int anchorY,std::optional<Rect> viewport,
-                         const SpriteColourTable* colours,const SpriteComposite& composite);
+                         const SpriteColourTable* colours,const SpriteComposite& composite,
+                         std::uint64_t paletteStamp=0);
     void drawRegion(const assets::ResourceId&,std::size_t,SurfaceId,Rect,int,int,
                     const SpriteColourTable* colours=nullptr,const SpriteComposite& composite={});
     // Constant-size cache query; no pixel expansion or file loading in prepared mode.

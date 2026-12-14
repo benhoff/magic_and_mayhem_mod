@@ -392,11 +392,11 @@ std::vector<SceneCreatureCellDraw> planCreatureCellDraws(
                 visit.anchorX,visit.anchorY,visit.priority,tile.flags8,tile.flags10,0};
             const bool blocked=camera.mode==1 && terrain.player<(tile.flags8&3) &&
                 !reconstruction::terrainBelowConcealmentCut(layer,terrain);
-            if (((tile.flags10&1) || newlyOccupied.count(visit.cell)) &&
+            if (((tile.flags10&1) || (!newlyOccupied.empty() && newlyOccupied.count(visit.cell))) &&
                 (!blocked || primary.creatureDraw->airborne>=1))
                 emit(primary.identity.slot,0,wrap);
         }
-        if ((tile.flags10&0x2000) && camera.mode==1 && terrain.player>=(tile.flags8&3)) {
+        if (!secondary.empty() && (tile.flags10&0x2000) && camera.mode==1 && terrain.player>=(tile.flags8&3)) {
             const auto at=secondary.find(visit.cell);
             if (at==secondary.end()) continue;
             int extra=-2;

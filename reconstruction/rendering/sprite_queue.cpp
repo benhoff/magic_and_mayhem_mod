@@ -1,4 +1,5 @@
 #include "sprite_queue.hpp"
+#include <array>
 #include <cstring>
 #include <stdexcept>
 #include <utility>
@@ -19,9 +20,11 @@ void sortSpriteQueue(std::vector<SpriteQueueEntry>& a){
     if(a.size()>65536)throw std::length_error("Queue fixture limit exceeded");
     if(a.empty())return;
     using Index=std::int32_t;
-    std::vector<std::pair<Index,Index>> pending{{0,Index(a.size()-1)}};
-    while(!pending.empty()){
-        auto [low,high]=pending.back();pending.pop_back();
+    std::array<std::pair<Index,Index>,32> pending{};
+    std::size_t depth=0;
+    pending[depth++]={0,Index(a.size()-1)};
+    while(depth){
+        auto [low,high]=pending[--depth];
         while(low<high){
             std::swap(a[low],a[low+(high-low)/2]);
             Index i=low+1,j=high+1;
@@ -33,10 +36,10 @@ void sortSpriteQueue(std::vector<SpriteQueueEntry>& a){
             }
             std::swap(a[low],a[j]);
             if(j-low-1>=high-i){
-                if(low+1<j)pending.emplace_back(low,j-1);
+                if(low+1<j)pending[depth++]={low,j-1};
                 low=i;
             }else{
-                if(i<high)pending.emplace_back(i,high);
+                if(i<high)pending[depth++]={i,high};
                 high=j-1;
             }
         }

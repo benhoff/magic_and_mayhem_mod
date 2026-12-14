@@ -24,8 +24,8 @@ class ScenePaletteBindings {
   std::uint64_t revision;
   reconstruction::PaletteEffectChain chain;
   std::vector<reconstruction::ShadedPalette> blueTerrain;
-  std::vector<std::vector<std::vector<std::shared_ptr<render::SpriteColourTable>>>> sharedChain;
-  std::vector<std::vector<std::shared_ptr<render::SpriteColourTable>>> sharedBlue;
+  std::vector<std::vector<std::vector<render::SharedColourTable>>> sharedChain;
+  std::vector<std::vector<render::SharedColourTable>> sharedBlue;
   std::uint64_t blueBytes=0;
  };
  assets::ResourceManager& resources_;
