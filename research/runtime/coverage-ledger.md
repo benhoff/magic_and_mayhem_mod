@@ -43003,3 +43003,26 @@ enabled blending at `0x6de6e1` and fixed kind-2 printers for types 2, 8 and 13
 rather than wire-published per-instance printers; pixel comparison and
 compatibility fallback remain active; cross-session persistence and full
 replacement remain open.
+
+## SM10 — Native-owned terrain flags, reverse visibility and occlusion, 2026-12-13
+
+[NR.scene-terrain](scene-terrain.md) moves No-CD 40209ca7 terrain absent-layer
+and occlusion bits (`cell+10 & 0x0040`, `cell+8 & 0x0004`, `cell+8 & 0x8000`),
+the five-word view cache (`0x5e4558..0x5e4568`), force-visible gate (`0x5e41b0`),
+map dirty/complete flags (`map+0x66ca`, `map+0x66ce`), the 14,577-byte diagonal
+occlusion workspace (`0x38f1`, pitch 43) and water-layer counter (`scene+0x1f5`)
+into native-owned state outside PE32 memory while preserving cell gameplay bits
+(`+8 & 0x80`, `+10 & 0x01`) for `0x488330`, `0x4f13f0` and `0x5093e0`.
+
+The [isolated comparison](scene-terrain-20261213.json) matched 225 guarded
+boundaries and 113 pristine reference points over 14 updates per arm across six
+scenarios, withholding 55 original rows and matching 54 terrain rows, 14 sweep
+decisions, 16 culled rows (`kind == 0xfffffffe`) and 224 cell-flag snapshots,
+including row-0 exclusion in 640×480 and 800×600 `tall` modes, `0x4f8d4c`
+sticky additional-layer bits under `0x5e41b0 == 1`, `count == capacity`
+incomplete visibility (`map+0x66ce == 0`), `cutLevel - 1 > level` and
+concealment wall gates, 28 guard refusals, 1 gameplay-isolation sensitivity
+control and 13 corrupted-trace rejections. Native ASan/UBSan controls and
+SM03–SM09 replays passed. Non-zero camera views, multi-layer occlusion, picking
+(SM11), consumer callbacks (SM12), pacing and live bypass remain open. No
+historical or replacement status is promoted.
