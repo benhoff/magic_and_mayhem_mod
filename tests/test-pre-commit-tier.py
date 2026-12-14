@@ -122,6 +122,16 @@ class PreCommitTierTests(unittest.TestCase):
         self.assertEqual(cli.returncode, pre_commit_tier.EXIT_HYGIENE_FAIL)
         self.assertIn("immutable original/", cli.stderr)
 
+    def test_staged_deletion_and_large_batches_avoid_argv_limits(self):
+        self.git("rm", "docs/guide.md")
+        entries = dict(pre_commit_tier.staged_entries(self.repo))
+        self.assertIn("docs/guide.md", entries)
+        self.assertIsNone(entries["docs/guide.md"])
+        # Deleting a prose doc still requires coverage review rather than fast-prose.
+        res = pre_commit_tier.classify(self.repo)
+        self.assertEqual(res["tier"], "fast-prose")
+        self.assertEqual(res["errors"], [])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -55,20 +55,24 @@ def staged_entries(root):
         ).returncode
         == 0
     )
-    diff_args = ["diff", "--cached", "--name-only", "-z"]
-    if has_head:
-        diff_args.append("HEAD")
-    raw = git(root, *diff_args)
-    paths = [os.fsdecode(p) for p in raw.split(b"\0") if p]
-    if not paths:
-        return []
-    modes = {}
-    stage_raw = git(root, "ls-files", "--stage", "-z", "--", *paths)
-    for entry in filter(None, stage_raw.split(b"\0")):
-        meta, name = entry.split(b"\t", 1)
-        mode = meta.split()[0].decode()
-        modes[os.fsdecode(name)] = mode
-    return [(p, modes.get(p)) for p in paths]
+    if not has_head:
+        stage_raw = git(root, "ls-files", "--stage", "-z")
+        entries = []
+        for entry in filter(None, stage_raw.split(b"\0")):
+            meta, name = entry.split(b"\t", 1)
+            entries.append((os.fsdecode(name), meta.split()[0].decode()))
+        return entries
+    raw = git(root, "diff", "--cached", "--raw", "--no-abbrev", "--no-renames", "-z", "HEAD")
+    parts = raw.split(b"\0")
+    entries = []
+    for i in range(0, len(parts) - 1, 2):
+        fields = parts[i].split()
+        if len(fields) < 5:
+            continue
+        new_mode = fields[1].decode()
+        path = os.fsdecode(parts[i + 1])
+        entries.append((path, None if new_mode == "000000" else new_mode))
+    return entries
 
 
 def register_linked_paths(root):
