@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 import subprocess
 import tempfile
+from coverage_register import load_register
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -23,7 +24,7 @@ def main():
     spec = importlib.util.spec_from_file_location('campaign_claims', ROOT / 'tools/draft-coverage-claims.py')
     claims = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(claims)
-    declaration = claims.declaration(ROOT, json.loads((ROOT / 'research/runtime/coverage/register.json').read_text()),
+    declaration = claims.declaration(ROOT, load_register(ROOT),
         ['NP.campaign-persistence'], ['NP.campaign-persistence.restart'])
     (run / 'claims.json').write_text(json.dumps(declaration, indent=2) + '\n')
     build = run / 'build'

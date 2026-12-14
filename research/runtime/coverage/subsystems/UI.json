@@ -1,0 +1,1278 @@
+{
+  "behaviors": [
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/main-menu-qt-migration.md"
+      ],
+      "evidence": [
+        "REVIEW.UI.main_menu"
+      ],
+      "id": "UI.main_menu",
+      "implementation": [
+        "apps/qt-shell/main_menu_widget.cpp",
+        "apps/qt-shell/main_menu_widget.hpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "scope": "Native widget and semantic actions; preview support does not imply engine lifecycle or gameplay completion. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "qt_menus",
+      "tests": [
+        "tests/main-menu-test.cpp"
+      ],
+      "title": "Main Menu widget"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/quick-battle-qt-menu.md"
+      ],
+      "evidence": [
+        "REVIEW.UI.quick_battle_menu"
+      ],
+      "id": "UI.quick_battle_menu",
+      "implementation": [
+        "apps/qt-shell/quick_battle_menu_widget.cpp",
+        "apps/qt-shell/quick_battle_menu_widget.hpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "scope": "Native widget and semantic actions; preview support does not imply engine lifecycle or gameplay completion. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "qt_menus",
+      "tests": [
+        "tests/quick-battle-menu-test.cpp"
+      ],
+      "title": "Quick Battle Menu widget"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/mini-menu-qt.md"
+      ],
+      "evidence": [
+        "REVIEW.UI.mini_menu"
+      ],
+      "id": "UI.mini_menu",
+      "implementation": [
+        "apps/qt-shell/mini_menu_widget.cpp",
+        "apps/qt-shell/mini_menu_widget.hpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "scope": "Native widget and semantic actions; preview support does not imply engine lifecycle or gameplay completion. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "qt_menus",
+      "tests": [
+        "tests/mini-menu-test.cpp"
+      ],
+      "title": "Mini Menu widget"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/preferences-qt.md"
+      ],
+      "evidence": [
+        "REVIEW.UI.preferences"
+      ],
+      "id": "UI.preferences",
+      "implementation": [
+        "apps/qt-shell/preferences_widget.cpp",
+        "apps/qt-shell/preferences_widget.hpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "scope": "Native widget and semantic actions; preview support does not imply engine lifecycle or gameplay completion. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "qt_menus",
+      "tests": [
+        "tests/preferences-test.cpp"
+      ],
+      "title": "Preferences widget"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/load-game-qt.md",
+        "research/runtime/save-screen-details.md"
+      ],
+      "evidence": [
+        "REVIEW.UI.load_game"
+      ],
+      "id": "UI.load_game",
+      "implementation": [
+        "apps/qt-shell/load_game_widget.cpp",
+        "apps/qt-shell/load_game_widget.hpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "scope": "Native widget and semantic actions; preview support does not imply engine lifecycle or gameplay completion. Registration reviews existing code and test coverage; it is not a new execution or equivalence result. A selected-save details panel displays adapter-supplied plain text; unmatched/new names clear old metadata. Read-only metadata interpretation is separate under NP.save-screen-details.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "qt_menus",
+      "tests": [
+        "tests/load-game-test.cpp"
+      ],
+      "title": "Load Game widget"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/save-game-qt.md",
+        "research/runtime/save-screen-details.md"
+      ],
+      "evidence": [
+        "REVIEW.UI.save_game"
+      ],
+      "id": "UI.save_game",
+      "implementation": [
+        "apps/qt-shell/save_game_widget.cpp",
+        "apps/qt-shell/save_game_widget.hpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "scope": "Native widget and semantic actions; preview support does not imply engine lifecycle or gameplay completion. Registration reviews existing code and test coverage; it is not a new execution or equivalence result. A selected-save details panel displays adapter-supplied plain text; unmatched/new names clear old metadata. Read-only metadata interpretation is separate under NP.save-screen-details.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "qt_menus",
+      "tests": [
+        "tests/save-game-test.cpp"
+      ],
+      "title": "Save Game widget"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/battle-results-qt.md"
+      ],
+      "evidence": [
+        "REVIEW.UI.battle_result"
+      ],
+      "id": "UI.battle_result",
+      "implementation": [
+        "apps/qt-shell/battle_result_widget.cpp",
+        "apps/qt-shell/battle_result_widget.hpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "scope": "Native widget and semantic actions; preview support does not imply engine lifecycle or gameplay completion. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "qt_menus",
+      "tests": [
+        "tests/battle-result-test.cpp"
+      ],
+      "title": "Battle Result widget"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/quick-battle-results-qt.md"
+      ],
+      "evidence": [
+        "REVIEW.UI.quick_battle_result"
+      ],
+      "id": "UI.quick_battle_result",
+      "implementation": [
+        "apps/qt-shell/quick_battle_result_widget.cpp",
+        "apps/qt-shell/quick_battle_result_widget.hpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "scope": "Native widget and semantic actions; preview support does not imply engine lifecycle or gameplay completion. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "qt_menus",
+      "tests": [
+        "tests/quick-battle-result-test.cpp"
+      ],
+      "title": "Quick Battle Result widget"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/map-selection-qt.md"
+      ],
+      "evidence": [
+        "REVIEW.UI.map_selection"
+      ],
+      "id": "UI.map_selection",
+      "implementation": [
+        "apps/qt-shell/map_selection_widget.cpp",
+        "apps/qt-shell/map_selection_widget.hpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "scope": "Native widget and semantic actions; preview support does not imply engine lifecycle or gameplay completion. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "qt_menus",
+      "tests": [
+        "tests/map-selection-test.cpp"
+      ],
+      "title": "Map Selection widget"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/multiplayer-setup-qt.md"
+      ],
+      "evidence": [
+        "REVIEW.UI.multiplayer_setup"
+      ],
+      "id": "UI.multiplayer_setup",
+      "implementation": [
+        "apps/qt-shell/multiplayer_setup_widget.cpp",
+        "apps/qt-shell/multiplayer_setup_widget.hpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "scope": "Native widget and semantic actions; preview support does not imply engine lifecycle or gameplay completion. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "qt_menus",
+      "tests": [
+        "tests/multiplayer-setup-test.cpp"
+      ],
+      "title": "Multiplayer Setup widget"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/multiplayer-game-selection-qt.md"
+      ],
+      "evidence": [
+        "REVIEW.UI.multiplayer_game_selection"
+      ],
+      "id": "UI.multiplayer_game_selection",
+      "implementation": [
+        "apps/qt-shell/multiplayer_game_selection_widget.cpp",
+        "apps/qt-shell/multiplayer_game_selection_widget.hpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "scope": "Native widget and semantic actions; preview support does not imply engine lifecycle or gameplay completion. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "qt_menus",
+      "tests": [
+        "tests/multiplayer-game-selection-test.cpp"
+      ],
+      "title": "Multiplayer Game Selection widget"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/multiplayer-lobby-qt.md"
+      ],
+      "evidence": [
+        "REVIEW.UI.multiplayer_lobby"
+      ],
+      "id": "UI.multiplayer_lobby",
+      "implementation": [
+        "apps/qt-shell/multiplayer_lobby_widget.cpp",
+        "apps/qt-shell/multiplayer_lobby_widget.hpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "scope": "Native widget and semantic actions; preview support does not imply engine lifecycle or gameplay completion. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "qt_menus",
+      "tests": [
+        "tests/multiplayer-lobby-test.cpp"
+      ],
+      "title": "Multiplayer Lobby widget"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/single-player-battle-qt.md"
+      ],
+      "evidence": [
+        "REVIEW.UI.single_player_battle"
+      ],
+      "id": "UI.single_player_battle",
+      "implementation": [
+        "apps/qt-shell/single_player_battle_widget.cpp",
+        "apps/qt-shell/single_player_battle_widget.hpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "scope": "Native widget and semantic actions; preview support does not imply engine lifecycle or gameplay completion. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "qt_menus",
+      "tests": [
+        "tests/single-player-battle-test.cpp"
+      ],
+      "title": "Single Player Battle widget"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/region-entry-qt.md"
+      ],
+      "evidence": [
+        "REVIEW.UI.region_entry"
+      ],
+      "id": "UI.region_entry",
+      "implementation": [
+        "apps/qt-shell/region_entry_widget.cpp",
+        "apps/qt-shell/region_entry_widget.hpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "scope": "Native widget and semantic actions; preview support does not imply engine lifecycle or gameplay completion. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "qt_menus",
+      "tests": [
+        "tests/region-entry-test.cpp"
+      ],
+      "title": "Region Entry widget"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/character-screen-qt.md"
+      ],
+      "evidence": [
+        "REVIEW.UI.character_screen"
+      ],
+      "id": "UI.character_screen",
+      "implementation": [
+        "apps/qt-shell/character_screen_widget.cpp",
+        "apps/qt-shell/character_screen_widget.hpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "scope": "Native widget and semantic actions; preview support does not imply engine lifecycle or gameplay completion. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "qt_menus",
+      "tests": [
+        "tests/character-screen-test.cpp"
+      ],
+      "title": "Character Screen widget"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/grimoire-qt.md"
+      ],
+      "evidence": [
+        "REVIEW.UI.grimoire"
+      ],
+      "id": "UI.grimoire",
+      "implementation": [
+        "apps/qt-shell/grimoire_widget.cpp",
+        "apps/qt-shell/grimoire_widget.hpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "scope": "Native widget and semantic actions; preview support does not imply engine lifecycle or gameplay completion. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "qt_menus",
+      "tests": [
+        "tests/grimoire-test.cpp"
+      ],
+      "title": "Grimoire widget"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spellbox-qt.md"
+      ],
+      "evidence": [
+        "REVIEW.UI.spellbox"
+      ],
+      "id": "UI.spellbox",
+      "implementation": [
+        "apps/qt-shell/spellbox_widget.cpp",
+        "apps/qt-shell/spellbox_widget.hpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "scope": "Native widget and semantic actions; preview support does not imply engine lifecycle or gameplay completion. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "qt_menus",
+      "tests": [
+        "tests/spellbox-test.cpp"
+      ],
+      "title": "Spellbox widget"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/realm-viewer-qt.md"
+      ],
+      "evidence": [
+        "REVIEW.UI.realm_viewer",
+        "UI.campaign-map-results-20261123",
+        "UI.campaign-map-ingredients-20261123"
+      ],
+      "id": "UI.realm_viewer",
+      "implementation": [
+        "apps/qt-shell/realm_viewer_widget.cpp",
+        "apps/qt-shell/realm_viewer_widget.hpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "scope": "Native widget and semantic actions; preview support does not imply engine lifecycle or gameplay completion. Registration reviews existing code and test coverage; it is not a new execution or equivalence result. Caller-supplied optional earned XP/completed difficulty and independently authorized typed replay intent; absent history never implies zero XP. Presentation support only; no live acquisition, reward policy, save persistence or gameplay replay. Optional per-map ingredient collection/missing-name hover, with explicit unknown and empty histories.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "qt_menus",
+      "tests": [
+        "tests/realm-viewer-test.cpp",
+        "tests/realm-viewer-visuals-test.cpp"
+      ],
+      "title": "Realm Viewer widget"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-research-qt.md"
+      ],
+      "evidence": [
+        "REVIEW.UI.spell_research"
+      ],
+      "id": "UI.spell_research",
+      "implementation": [
+        "apps/qt-shell/spell_research_widget.cpp",
+        "apps/qt-shell/spell_research_widget.hpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "scope": "Native widget and semantic actions; preview support does not imply engine lifecycle or gameplay completion. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "qt_menus",
+      "tests": [
+        "tests/spell-research-test.cpp"
+      ],
+      "title": "Spell Research widget"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/menu-image-integration.md"
+      ],
+      "evidence": [
+        "REVIEW.UI.assets"
+      ],
+      "id": "UI.assets",
+      "implementation": [
+        "apps/qt-shell/menu_assets.cpp",
+        "apps/qt-shell/menu_assets.hpp",
+        "apps/qt-shell/menu_fonts.cpp",
+        "apps/qt-shell/menu_fonts.hpp",
+        "apps/qt-shell/menu_sprites.cpp",
+        "apps/qt-shell/menu_sprites.hpp",
+        "apps/qt-shell/grimoire_assets.cpp",
+        "apps/qt-shell/grimoire_assets.hpp",
+        "apps/qt-shell/realm_viewer_assets.cpp",
+        "apps/qt-shell/realm_viewer_assets.hpp",
+        "apps/qt-shell/realm_viewer_visuals.cpp",
+        "apps/qt-shell/realm_viewer_visuals.hpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "N28 adds ten separate owned native frame transformations and exercises existing sprite-session CPU/GPU delivery. Existing widget consumers, original transform/filter semantics and installed/live acceptance remain independent; parent status is unchanged."
+      ],
+      "scope": "Native service policy and bounded recovery; code links do not prove current live execution. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "qt_services",
+      "tests": [
+        "tests/menu-image-test.cpp",
+        "tests/menu-font-test.cpp",
+        "tests/menu-sprite-test.cpp"
+      ],
+      "title": "Menu image, font and sprite inputs"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/menu-audio-integration.md"
+      ],
+      "evidence": [
+        "REVIEW.UI.audio"
+      ],
+      "id": "UI.audio",
+      "implementation": [
+        "apps/qt-shell/audio_session.cpp",
+        "apps/qt-shell/audio_session.hpp",
+        "apps/qt-shell/audio_cli.cpp",
+        "apps/qt-shell/audio_cli.hpp",
+        "apps/qt-shell/menu_audio_controller.cpp",
+        "apps/qt-shell/menu_audio_controller.hpp",
+        "apps/qt-shell/menu_audio_preferences.hpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "scope": "Native service policy and bounded recovery; code links do not prove current live execution. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "qt_services",
+      "tests": [
+        "tests/audio-session-test.cpp",
+        "tests/audio-recovery-test.cpp",
+        "tests/menu-audio-test.cpp"
+      ],
+      "title": "Menu effects and audio session"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/native-menu-music.md"
+      ],
+      "evidence": [
+        "REVIEW.UI.music"
+      ],
+      "id": "UI.music",
+      "implementation": [
+        "apps/qt-shell/menu_music_controller.cpp",
+        "apps/qt-shell/menu_music_controller.hpp",
+        "apps/qt-shell/menu_music_devices.hpp",
+        "apps/qt-shell/menu_music_output.cpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "scope": "Native service policy and bounded recovery; code links do not prove current live execution. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "qt_services",
+      "tests": [
+        "tests/menu-music-test.cpp",
+        "tests/menu-music-recovery-test.cpp"
+      ],
+      "title": "Menu music playback and recovery"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "apps/qt-shell/README.md"
+      ],
+      "evidence": [
+        "REVIEW.UI.preview"
+      ],
+      "id": "UI.preview",
+      "implementation": [
+        "apps/qt-shell/menu_preview.cpp",
+        "apps/qt-shell/menu_preview.hpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "scope": "Native preview selection, widgets and supplied assets. Source/contract review only; no new test or integration result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "qt_services",
+      "tests": [
+        "tests/main-menu-test.cpp",
+        "tests/quick-battle-menu-test.cpp"
+      ],
+      "title": "Menu preview orchestration"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/preferences-engine-bridge.md",
+        "research/formats/preferences-config.md",
+        "research/runtime/campaign-nominal-repeatability-20261102.md"
+      ],
+      "evidence": [
+        "REVIEW.UI.preferences_store",
+        "RPS05.prefs-stall02",
+        "RPS05.prefs-stall-diagnosis02",
+        "RPS05.prefs-worker-controls03",
+        "RPS05.prefs-worker-dwell03",
+        "RPS05.prefs-worker-history03",
+        "RPS05.controls04",
+        "RPS05.v23-matrix"
+      ],
+      "id": "UI.preferences_store",
+      "implementation": [
+        "apps/qt-shell/engine_preferences_store.cpp",
+        "apps/qt-shell/engine_preferences_store.hpp",
+        "tools/menu_preferences_store.py",
+        "apps/qt-shell/engine_preferences_persistence.hpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "RPS05 confirms a synchronous GUI persistence/2000mslease failure in the focused source phase. Current policy validates immutable original profile snapshots and serializes up to16pending/results on a worker,retaining revision/lock/atomicity,Cancel and owner-drain rules. Synthetic current-code liveness and one skipped-intro original rerun pass;nominal matrix,independent current pixels,power-loss and all-caller behavior remain separate. Historical fingerprints/statuses are not renewed."
+      ],
+      "scope": "Native bounded profile readback, original-write verification, locked revision check and atomic store; cross-launch validation is pending. Source/contract review only; no new test or integration result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "qt_services",
+      "tests": [
+        "tests/engine-preferences-store-test.cpp",
+        "tests/test-menu-preferences-store.py",
+        "apps/qt-shell/live_preferences_restore_test.cpp",
+        "tests/menu-campaign-preferences-test.cpp"
+      ],
+      "title": "Engine-written preferences persistence"
+    }
+  ],
+  "evidence": [
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.UI.main_menu",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Native widget and semantic actions; preview support does not imply engine lifecycle or gameplay completion. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "apps/qt-shell/main_menu_widget.cpp": "apps/qt-shell/main_menu_widget.cpp",
+        "apps/qt-shell/main_menu_widget.hpp": "apps/qt-shell/main_menu_widget.hpp",
+        "tests/main-menu-test.cpp": "tests/main-menu-test.cpp"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.UI.quick_battle_menu",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Native widget and semantic actions; preview support does not imply engine lifecycle or gameplay completion. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "apps/qt-shell/quick_battle_menu_widget.cpp": "apps/qt-shell/quick_battle_menu_widget.cpp",
+        "apps/qt-shell/quick_battle_menu_widget.hpp": "apps/qt-shell/quick_battle_menu_widget.hpp",
+        "tests/quick-battle-menu-test.cpp": "tests/quick-battle-menu-test.cpp"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.UI.mini_menu",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Native widget and semantic actions; preview support does not imply engine lifecycle or gameplay completion. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "apps/qt-shell/mini_menu_widget.cpp": "apps/qt-shell/mini_menu_widget.cpp",
+        "apps/qt-shell/mini_menu_widget.hpp": "apps/qt-shell/mini_menu_widget.hpp",
+        "tests/mini-menu-test.cpp": "tests/mini-menu-test.cpp"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.UI.preferences",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Native widget and semantic actions; preview support does not imply engine lifecycle or gameplay completion. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "apps/qt-shell/preferences_widget.cpp": "apps/qt-shell/preferences_widget.cpp",
+        "apps/qt-shell/preferences_widget.hpp": "apps/qt-shell/preferences_widget.hpp",
+        "tests/preferences-test.cpp": "tests/preferences-test.cpp"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.UI.load_game",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Native widget and semantic actions; preview support does not imply engine lifecycle or gameplay completion. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "apps/qt-shell/load_game_widget.cpp": "apps/qt-shell/load_game_widget.cpp",
+        "apps/qt-shell/load_game_widget.hpp": "apps/qt-shell/load_game_widget.hpp",
+        "tests/load-game-test.cpp": "tests/load-game-test.cpp"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.UI.save_game",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Native widget and semantic actions; preview support does not imply engine lifecycle or gameplay completion. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "apps/qt-shell/save_game_widget.cpp": "apps/qt-shell/save_game_widget.cpp",
+        "apps/qt-shell/save_game_widget.hpp": "apps/qt-shell/save_game_widget.hpp",
+        "tests/save-game-test.cpp": "tests/save-game-test.cpp"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.UI.battle_result",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Native widget and semantic actions; preview support does not imply engine lifecycle or gameplay completion. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "apps/qt-shell/battle_result_widget.cpp": "apps/qt-shell/battle_result_widget.cpp",
+        "apps/qt-shell/battle_result_widget.hpp": "apps/qt-shell/battle_result_widget.hpp",
+        "tests/battle-result-test.cpp": "tests/battle-result-test.cpp"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.UI.quick_battle_result",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Native widget and semantic actions; preview support does not imply engine lifecycle or gameplay completion. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "apps/qt-shell/quick_battle_result_widget.cpp": "apps/qt-shell/quick_battle_result_widget.cpp",
+        "apps/qt-shell/quick_battle_result_widget.hpp": "apps/qt-shell/quick_battle_result_widget.hpp",
+        "tests/quick-battle-result-test.cpp": "tests/quick-battle-result-test.cpp"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.UI.map_selection",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Native widget and semantic actions; preview support does not imply engine lifecycle or gameplay completion. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "apps/qt-shell/map_selection_widget.cpp": "apps/qt-shell/map_selection_widget.cpp",
+        "apps/qt-shell/map_selection_widget.hpp": "apps/qt-shell/map_selection_widget.hpp",
+        "tests/map-selection-test.cpp": "tests/map-selection-test.cpp"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.UI.multiplayer_setup",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Native widget and semantic actions; preview support does not imply engine lifecycle or gameplay completion. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "apps/qt-shell/multiplayer_setup_widget.cpp": "apps/qt-shell/multiplayer_setup_widget.cpp",
+        "apps/qt-shell/multiplayer_setup_widget.hpp": "apps/qt-shell/multiplayer_setup_widget.hpp",
+        "tests/multiplayer-setup-test.cpp": "tests/multiplayer-setup-test.cpp"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.UI.multiplayer_game_selection",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Native widget and semantic actions; preview support does not imply engine lifecycle or gameplay completion. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "apps/qt-shell/multiplayer_game_selection_widget.cpp": "apps/qt-shell/multiplayer_game_selection_widget.cpp",
+        "apps/qt-shell/multiplayer_game_selection_widget.hpp": "apps/qt-shell/multiplayer_game_selection_widget.hpp",
+        "tests/multiplayer-game-selection-test.cpp": "tests/multiplayer-game-selection-test.cpp"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.UI.multiplayer_lobby",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Native widget and semantic actions; preview support does not imply engine lifecycle or gameplay completion. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "apps/qt-shell/multiplayer_lobby_widget.cpp": "apps/qt-shell/multiplayer_lobby_widget.cpp",
+        "apps/qt-shell/multiplayer_lobby_widget.hpp": "apps/qt-shell/multiplayer_lobby_widget.hpp",
+        "tests/multiplayer-lobby-test.cpp": "tests/multiplayer-lobby-test.cpp"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.UI.single_player_battle",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Native widget and semantic actions; preview support does not imply engine lifecycle or gameplay completion. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "apps/qt-shell/single_player_battle_widget.cpp": "apps/qt-shell/single_player_battle_widget.cpp",
+        "apps/qt-shell/single_player_battle_widget.hpp": "apps/qt-shell/single_player_battle_widget.hpp",
+        "tests/single-player-battle-test.cpp": "tests/single-player-battle-test.cpp"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.UI.region_entry",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Native widget and semantic actions; preview support does not imply engine lifecycle or gameplay completion. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "apps/qt-shell/region_entry_widget.cpp": "apps/qt-shell/region_entry_widget.cpp",
+        "apps/qt-shell/region_entry_widget.hpp": "apps/qt-shell/region_entry_widget.hpp",
+        "tests/region-entry-test.cpp": "tests/region-entry-test.cpp"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.UI.character_screen",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Native widget and semantic actions; preview support does not imply engine lifecycle or gameplay completion. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "apps/qt-shell/character_screen_widget.cpp": "apps/qt-shell/character_screen_widget.cpp",
+        "apps/qt-shell/character_screen_widget.hpp": "apps/qt-shell/character_screen_widget.hpp",
+        "tests/character-screen-test.cpp": "tests/character-screen-test.cpp"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.UI.grimoire",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Native widget and semantic actions; preview support does not imply engine lifecycle or gameplay completion. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "apps/qt-shell/grimoire_widget.cpp": "apps/qt-shell/grimoire_widget.cpp",
+        "apps/qt-shell/grimoire_widget.hpp": "apps/qt-shell/grimoire_widget.hpp",
+        "tests/grimoire-test.cpp": "tests/grimoire-test.cpp"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.UI.spellbox",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Native widget and semantic actions; preview support does not imply engine lifecycle or gameplay completion. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "apps/qt-shell/spellbox_widget.cpp": "apps/qt-shell/spellbox_widget.cpp",
+        "apps/qt-shell/spellbox_widget.hpp": "apps/qt-shell/spellbox_widget.hpp",
+        "tests/spellbox-test.cpp": "tests/spellbox-test.cpp"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.UI.realm_viewer",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Native widget and semantic actions; preview support does not imply engine lifecycle or gameplay completion. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "apps/qt-shell/realm_viewer_widget.cpp": "apps/qt-shell/realm_viewer_widget.cpp",
+        "apps/qt-shell/realm_viewer_widget.hpp": "apps/qt-shell/realm_viewer_widget.hpp",
+        "tests/realm-viewer-test.cpp": "tests/realm-viewer-test.cpp"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.UI.spell_research",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Native widget and semantic actions; preview support does not imply engine lifecycle or gameplay completion. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "apps/qt-shell/spell_research_widget.cpp": "apps/qt-shell/spell_research_widget.cpp",
+        "apps/qt-shell/spell_research_widget.hpp": "apps/qt-shell/spell_research_widget.hpp",
+        "tests/spell-research-test.cpp": "tests/spell-research-test.cpp"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.UI.assets",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Native service policy and bounded recovery; code links do not prove current live execution. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "apps/qt-shell/grimoire_assets.cpp": "apps/qt-shell/grimoire_assets.cpp",
+        "apps/qt-shell/grimoire_assets.hpp": "apps/qt-shell/grimoire_assets.hpp",
+        "apps/qt-shell/menu_assets.cpp": "apps/qt-shell/menu_assets.cpp",
+        "apps/qt-shell/menu_assets.hpp": "apps/qt-shell/menu_assets.hpp",
+        "apps/qt-shell/menu_fonts.cpp": "apps/qt-shell/menu_fonts.cpp",
+        "apps/qt-shell/menu_fonts.hpp": "apps/qt-shell/menu_fonts.hpp",
+        "apps/qt-shell/menu_sprites.cpp": "apps/qt-shell/menu_sprites.cpp",
+        "apps/qt-shell/menu_sprites.hpp": "apps/qt-shell/menu_sprites.hpp",
+        "apps/qt-shell/realm_viewer_assets.cpp": "apps/qt-shell/realm_viewer_assets.cpp",
+        "apps/qt-shell/realm_viewer_assets.hpp": "apps/qt-shell/realm_viewer_assets.hpp",
+        "apps/qt-shell/realm_viewer_visuals.cpp": "apps/qt-shell/realm_viewer_visuals.cpp",
+        "apps/qt-shell/realm_viewer_visuals.hpp": "apps/qt-shell/realm_viewer_visuals.hpp",
+        "tests/menu-font-test.cpp": "tests/menu-font-test.cpp",
+        "tests/menu-image-test.cpp": "tests/menu-image-test.cpp",
+        "tests/menu-sprite-test.cpp": "tests/menu-sprite-test.cpp"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.UI.audio",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Native service policy and bounded recovery; code links do not prove current live execution. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "apps/qt-shell/audio_cli.cpp": "apps/qt-shell/audio_cli.cpp",
+        "apps/qt-shell/audio_cli.hpp": "apps/qt-shell/audio_cli.hpp",
+        "apps/qt-shell/audio_session.cpp": "apps/qt-shell/audio_session.cpp",
+        "apps/qt-shell/audio_session.hpp": "apps/qt-shell/audio_session.hpp",
+        "apps/qt-shell/menu_audio_controller.cpp": "apps/qt-shell/menu_audio_controller.cpp",
+        "apps/qt-shell/menu_audio_controller.hpp": "apps/qt-shell/menu_audio_controller.hpp",
+        "apps/qt-shell/menu_audio_preferences.hpp": "apps/qt-shell/menu_audio_preferences.hpp",
+        "tests/audio-recovery-test.cpp": "tests/audio-recovery-test.cpp",
+        "tests/audio-session-test.cpp": "tests/audio-session-test.cpp",
+        "tests/menu-audio-test.cpp": "tests/menu-audio-test.cpp"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.UI.music",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Native service policy and bounded recovery; code links do not prove current live execution. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "apps/qt-shell/menu_music_controller.cpp": "apps/qt-shell/menu_music_controller.cpp",
+        "apps/qt-shell/menu_music_controller.hpp": "apps/qt-shell/menu_music_controller.hpp",
+        "apps/qt-shell/menu_music_devices.hpp": "apps/qt-shell/menu_music_devices.hpp",
+        "apps/qt-shell/menu_music_output.cpp": "apps/qt-shell/menu_music_output.cpp",
+        "tests/menu-music-recovery-test.cpp": "tests/menu-music-recovery-test.cpp",
+        "tests/menu-music-test.cpp": "tests/menu-music-test.cpp"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.UI.preview",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Native preview selection, widgets and supplied assets. Source/contract review only; no new test or integration result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "apps/qt-shell/menu_preview.cpp": "apps/qt-shell/menu_preview.cpp",
+        "apps/qt-shell/menu_preview.hpp": "apps/qt-shell/menu_preview.hpp",
+        "tests/main-menu-test.cpp": "tests/main-menu-test.cpp",
+        "tests/quick-battle-menu-test.cpp": "tests/quick-battle-menu-test.cpp"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.UI.preferences_store",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Native bounded profile readback, original-write verification, locked revision check and atomic store; cross-launch validation is pending. Source/contract review only; no new test or integration result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "apps/qt-shell/engine_preferences_store.cpp": "apps/qt-shell/engine_preferences_store.cpp",
+        "apps/qt-shell/engine_preferences_store.hpp": "apps/qt-shell/engine_preferences_store.hpp",
+        "tests/engine-preferences-store-test.cpp": "tests/engine-preferences-store-test.cpp",
+        "tests/test-menu-preferences-store.py": "tests/test-menu-preferences-store.py",
+        "tools/menu_preferences_store.py": "tools/menu_preferences_store.py"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_stable"
+        },
+        {
+          "equals": false,
+          "pointer": "/original_game_executed"
+        }
+      ],
+      "id": "UI.campaign-map-results-20261123",
+      "kind": "native_integration",
+      "record": "research/runtime/campaign-map-results-20261123/qt-controls-01.json",
+      "scope": "Synthetic widget result hover and separate replay-intent controls plus Realm bridge regression; no live campaign result acquisition, mission replay, reward/persistence or original equivalence.",
+      "sha256": "53b8615e69f57ee950ea20e879a25989f6ecec8c8990408f40423ca0e3bb7b79",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_stable"
+        },
+        {
+          "equals": false,
+          "pointer": "/original_game_executed"
+        }
+      ],
+      "id": "UI.campaign-map-ingredients-20261123",
+      "kind": "native_integration",
+      "record": "research/runtime/campaign-map-results-20261123/qt-controls-02.json",
+      "scope": "Caller-supplied XP/difficulty/unknown history; per-map ingredient counts/missing names/all-collected/known-empty/unknown history; validated unique bounded items and literal labels; matching flag/silhouette hovers; separate authorized replay/travel intents, keyboard/disabled/invalid-model and stale-hover controls; existing synthetic Realm bridge regression. No engine history acquisition, mission replay, reward policy, save persistence or ordinary-launch integration.",
+      "sha256": "d2aa3bbdce6a5c33e388e8a568c9e6405d672e24411ff046e6bfe20964253681",
+      "sources_pointer": "/sources"
+    }
+  ],
+  "scenarios": [],
+  "schema": 1,
+  "subsystem": "UI"
+}

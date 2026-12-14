@@ -7,6 +7,7 @@ import hashlib
 import json
 from pathlib import Path
 from coverage_claims import behavior_contract
+from coverage_register import load_register
 
 ROOT=Path(__file__).resolve().parents[1]
 LABELS={
@@ -120,7 +121,7 @@ def load_reviews(root,register):
 def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--json',type=Path)
     p.add_argument('--require-fresh',action='store_true');a=p.parse_args()
-    r=json.loads(evidence_text(ROOT/'research/runtime/coverage/register.json'))
+    r=load_register(ROOT)
     rows=load_reviews(ROOT,r)
     result={'static_review_only':True,'reviews':[{k:v for k,v in row.items() if k!='entries'} for row in rows]}
     if a.json:a.json.parent.mkdir(parents=True,exist_ok=True);a.json.open('x').write(json.dumps(result,indent=2)+'\n')

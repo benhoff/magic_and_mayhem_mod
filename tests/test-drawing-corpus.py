@@ -11,6 +11,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
+from coverage_register import load_register
 import drawing_corpus as corpus
 
 
@@ -18,7 +19,7 @@ class CorpusTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.catalog = json.loads((corpus.ROOT / corpus.CATALOG).read_text())
-        cls.register = json.loads((corpus.ROOT / 'research/runtime/coverage/register.json').read_text())
+        cls.register = load_register(corpus.ROOT)
         cls.cases = corpus.admit(corpus.ROOT, cls.catalog, cls.register)
 
     def test_portable_full_corpus(self):

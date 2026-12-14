@@ -1,5 +1,6 @@
 """Independent DRAW-02 replay. Original outputs belong only to the comparator."""
 from coverage_evidence import read_bytes as evidence_bytes, read_text as evidence_text
+from coverage_register import load_register
 import gzip
 import hashlib
 import importlib.util
@@ -229,7 +230,7 @@ def run_world(raw, output, executable, headless):
 def check(root=ROOT, catalog_path=CATALOG, surface_executable=None, world_executable=None, headless=False):
     root = Path(root).resolve()
     catalog = json.loads(evidence_text(local(root, catalog_path)))
-    register = json.loads(evidence_text(local(root, 'research/runtime/coverage/register.json')))
+    register = load_register(root)
     cases = admit(root, catalog, register)
     if not surface_executable or not world_executable:
         raise ValueError('Specify both built native replay executables; no backend substitution')

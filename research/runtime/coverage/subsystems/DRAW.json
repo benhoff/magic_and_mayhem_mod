@@ -1,0 +1,3996 @@
+{
+  "behaviors": [
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/draw01-inventory.md",
+        "research/runtime/drawing-inventory.json",
+        "research/runtime/render-drawing-inventory.md"
+      ],
+      "evidence": [
+        "RI.static-callers-final-20261006"
+      ],
+      "id": "DRAW.surface-hosting",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5810608,
+          "build": "nocd-40209ca7",
+          "scope": "Selected setup/monitor-loading static instructions, not a whole rendering session contract."
+        },
+        {
+          "address": 5810832,
+          "build": "nocd-40209ca7",
+          "scope": "Selected setup/monitor-loading static instructions, not a whole rendering session contract."
+        },
+        {
+          "address": 5812848,
+          "build": "nocd-40209ca7",
+          "scope": "Selected setup/monitor-loading static instructions, not a whole rendering session contract."
+        }
+      ],
+      "scope": "Static selected windows58a9b0/58aa90/58b270 from the pinned caller export. Session setup and dynamically resolved monitor APIs only; no recovered external implementation, native equivalence or lifetime completion.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "drawing_inventory",
+      "tests": [],
+      "title": "Selected graphics setup and monitor API-loading inventory"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/draw01-inventory.md",
+        "research/runtime/drawing-inventory.json",
+        "research/runtime/render-drawing-inventory.md"
+      ],
+      "evidence": [
+        "RI.static-callers-final-20261006"
+      ],
+      "id": "DRAW.unassigned-word-window",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [],
+      "scope": "Retain documented58d3b0..58d4a7 selected WORD-copy window, its two locks/unlocks and unresolved entry/callers. Not a discovered function or an asserted recovered range; no function census coverage or replacement.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "unknown"
+      },
+      "subsystem": "drawing_inventory",
+      "tests": [],
+      "title": "Unassigned locked WORD-copy instruction window"
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/draw01-inventory.md",
+        "research/runtime/drawing-inventory.json",
+        "research/runtime/render-drawing-inventory.md"
+      ],
+      "evidence": [
+        "NR.canvas-producers.live-20261008",
+        "DRAW.queue-dispatch.arguments-20261010",
+        "DRAW.queue-dispatch.wave-kinds-20261010",
+        "DRAW.queue-dispatch.anchors-20261010"
+      ],
+      "id": "DRAW.world-kind-16",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5243552,
+          "build": "nocd-40209ca7",
+          "scope": "Original consumer table branches for kind16 call5806f0 with amplitude2 in primary, selected secondary auxiliary span and Video0 paths. Isolated full-consumer matrix verifies literal amplitude/selected coordinates and metadata return truncation. This classifies queue call routing only; downstream wave pixels, helper global effects, clip/changed-prior-metadata branches and live scenario completeness remain outside this scope."
+        }
+      ],
+      "scope": "Original consumer table branches for kind16 call5806f0 with amplitude2 in primary, selected secondary auxiliary span and Video0 paths. Isolated full-consumer matrix verifies literal amplitude/selected coordinates and metadata return truncation. This classifies queue call routing only; downstream wave pixels, helper global effects, clip/changed-prior-metadata branches and live scenario completeness remain outside this scope.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "drawing_inventory",
+      "tests": [
+        "tools/test-drawing-dispatch.py",
+        "tests/drawing-dispatch-reference.cpp"
+      ],
+      "title": "Original World kind16 wave call routing",
+      "validation_dependencies": [
+        "research/runtime/coverage/binary-nocd.json",
+        "tests/sprite-binary-reference.cpp",
+        "tests/test-drawing-dispatch.py",
+        "tools/drawing_census.py",
+        "tools/drawing_dispatch.py",
+        "tools/inspect-world-dispatch.py"
+      ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/draw01-inventory.md",
+        "research/runtime/drawing-inventory.json",
+        "research/runtime/render-drawing-inventory.md"
+      ],
+      "evidence": [
+        "NR.canvas-producers.live-20261008",
+        "DRAW.queue-dispatch.arguments-20261010",
+        "DRAW.queue-dispatch.wave-kinds-20261010",
+        "DRAW.queue-dispatch.anchors-20261010"
+      ],
+      "id": "DRAW.world-kind-17",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5243552,
+          "build": "nocd-40209ca7",
+          "scope": "Original consumer table branches for kind17 call5806f0 with amplitude3 in primary, selected secondary auxiliary span and Video0 paths. Isolated full-consumer matrix verifies literal amplitude/selected coordinates and metadata return truncation. This classifies queue call routing only; downstream wave pixels, helper global effects, clip/changed-prior-metadata branches and live scenario completeness remain outside this scope."
+        }
+      ],
+      "scope": "Original consumer table branches for kind17 call5806f0 with amplitude3 in primary, selected secondary auxiliary span and Video0 paths. Isolated full-consumer matrix verifies literal amplitude/selected coordinates and metadata return truncation. This classifies queue call routing only; downstream wave pixels, helper global effects, clip/changed-prior-metadata branches and live scenario completeness remain outside this scope.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "drawing_inventory",
+      "tests": [
+        "tools/test-drawing-dispatch.py",
+        "tests/drawing-dispatch-reference.cpp"
+      ],
+      "title": "Original World kind17 wave call routing",
+      "validation_dependencies": [
+        "research/runtime/coverage/binary-nocd.json",
+        "tests/sprite-binary-reference.cpp",
+        "tests/test-drawing-dispatch.py",
+        "tools/drawing_census.py",
+        "tools/drawing_dispatch.py",
+        "tools/inspect-world-dispatch.py"
+      ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/draw01-inventory.md",
+        "research/runtime/drawing-inventory.json",
+        "research/runtime/render-drawing-inventory.md"
+      ],
+      "evidence": [
+        "NR.canvas-producers.live-20261008",
+        "DRAW.queue-dispatch.arguments-20261010",
+        "DRAW.queue-dispatch.wave-kinds-20261010",
+        "DRAW.queue-dispatch.anchors-20261010"
+      ],
+      "id": "DRAW.world-kind-20",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5243552,
+          "build": "nocd-40209ca7",
+          "scope": "Original consumer table branches for kind20 call5806f0 with amplitude6 in primary, selected secondary auxiliary span and Video0 paths. Isolated full-consumer matrix verifies literal amplitude/selected coordinates and metadata return truncation. This classifies queue call routing only; downstream wave pixels, helper global effects, clip/changed-prior-metadata branches and live scenario completeness remain outside this scope."
+        }
+      ],
+      "scope": "Original consumer table branches for kind20 call5806f0 with amplitude6 in primary, selected secondary auxiliary span and Video0 paths. Isolated full-consumer matrix verifies literal amplitude/selected coordinates and metadata return truncation. This classifies queue call routing only; downstream wave pixels, helper global effects, clip/changed-prior-metadata branches and live scenario completeness remain outside this scope.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "drawing_inventory",
+      "tests": [
+        "tools/test-drawing-dispatch.py",
+        "tests/drawing-dispatch-reference.cpp"
+      ],
+      "title": "Original World kind20 wave call routing",
+      "validation_dependencies": [
+        "research/runtime/coverage/binary-nocd.json",
+        "tests/sprite-binary-reference.cpp",
+        "tests/test-drawing-dispatch.py",
+        "tools/drawing_census.py",
+        "tools/drawing_dispatch.py",
+        "tools/inspect-world-dispatch.py"
+      ]
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/draw01-inventory.md",
+        "research/runtime/drawing-inventory.json",
+        "research/runtime/render-drawing-inventory.md"
+      ],
+      "evidence": [],
+      "id": "DRAW.unattributed-caller",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [],
+      "scope": "Preserve caller/operation groups from an existing pinned producer journal that have no exact static CALL return-PC association. Caller module base is supplied explicitly for normalization; no nearest-function assignment, stable cross-launch pointer assumption or semantic caller ownership claimed. Static selected-window export cannot attribute every active producer path.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "unknown"
+      },
+      "subsystem": "drawing_inventory",
+      "tests": [],
+      "title": "Unattributed producer-journal callers"
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/draw01-inventory.md"
+      ],
+      "evidence": [
+        "DRAW.census.journal-guards-20261010",
+        "DRAW.census.menu-observation-20261010",
+        "DRAW.census.expanded-abi-20261010",
+        "DRAW.census.caller-source-abi-20261010",
+        "DRAW.census.phase-abi-20261010",
+        "DRAW.census.campaign-observation-20261010",
+        "DRAW.census.enabled-movie-requests-20261010",
+        "DRAW.census.save-load-observation-20261010",
+        "DRAW.census.movie-pop16-abi-20261010",
+        "DRAW.census.movie-helpers-observation-20261010",
+        "DRAW.census.movie-sites-observation-20261010",
+        "DRAW.census.movie-sites-accounted-observation-20261010",
+        "DRAW.census.movie-site-guards-20261010",
+        "DRAW.census.quick-battle-transition-fault-20261010",
+        "DRAW.census.quick-battle-observation-20261010",
+        "DRAW.census.quick-battle-accounted-observation-20261010",
+        "DRAW.census.quick-battle-scenario-guards-20261010",
+        "DRAW.census.campaign-effects-observation-20261011",
+        "DRAW.census.campaign-effects-guards-20261011",
+        "DRAW.census.named-export-abi-20261011",
+        "DRAW.api-menu.observation-20261011",
+        "DRAW.census.export-checked-abi-20261011",
+        "DRAW.api-breakpoint.menu-20261011",
+        "DRAW.core-bindings.abi-20261011",
+        "DRAW.core-bindings.original-menu-20261011",
+        "DRAW.census.default-catalog-profile-20261011"
+      ],
+      "id": "DRAW.census.call-journal",
+      "implementation": [
+        "runtime/drawing-census/observer.c",
+        "runtime/drawing-census/entry.S",
+        "protocols/include/mnm/drawing_census_v1.h",
+        "tools/build-drawing-census.py",
+        "tools/prepare-drawing-census.py",
+        "tools/drawing-census-game-runner.py",
+        "protocols/include/mnm/drawing_census_bindings_v1.h"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "New opt-in pending-copy diagnostic and merged observers change source dependencies. Historical evidence remains immutable; fresh current-code execution and broader ownership/route/control validation are pending without status promotion."
+      ],
+      "scope": "Opt-in PE32 metadata at signature-pinned safe splices, with verified actual preferred module base, bounded buffered entry/return journal, register/flags/x87/SSE/LastError forwarding, thread and stack pairing including same-stack tail unwind, readonly host phase control, and explicit loss/open/IO refusal. Sixty legacy safe catalog sites plus seven explicitly discovered queue helper/cleanup entries and two original movie setup/sample entries; fade interior58edb0 is refused because original backedge58edde enters58edb1. Signatures are checked before patching and original bodies run. Partial installation refuses process startup; abrupt teardown/busy detach lacks a valid terminal. Metadata snapshots do not establish pixel/side-effect equivalence, exhaustive writers, lifetime/borrowed API coverage or DRAW-01 scenario closure. Dynamic DLL unload is unsupported. Explicit movie interior SITE probes require a named containing original function and do not acquire/replace a function return slot. Before-site EAX counts remain separate from paired function results. The named native census_leave export supplies exact per-run physical address identity only; no inferred original/logical caller ownership. A separate version1 core binding sidecar records actual module/named leave and each prepared allocation with exact original/relocated prefix and continuation bytes; a closed map supplies allocation identity, not installation or logical caller proof. Explicit terminal_flow catalog routes are excluded from this default core profile; the separate terminal observer owns their planning.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "drawing_inventory",
+      "tests": [
+        "tests/drawing-census-abi.c",
+        "tools/test-drawing-census-abi.py",
+        "tests/test-drawing-census-trace.py",
+        "tests/test-drawing-census-build.py",
+        "tests/test-drawing-census-bindings.py"
+      ],
+      "title": "Original-active drawing entry and return metadata census",
+      "validation_dependencies": [
+        "research/runtime/coverage/binary-nocd.json",
+        "research/runtime/drawing-inventory.json",
+        "runtime/menu/drawing_actor_latches.h",
+        "runtime/scene/canvas_producers.c",
+        "runtime/scene/source_pending_policy.h",
+        "runtime/shadow/win32_min.h",
+        "tests/canvas-startup-call.S",
+        "tools/build-menu-observer.py",
+        "tools/build-shadow-bridge.py",
+        "tools/drawing_census.py",
+        "tools/drawing_census_bindings.py",
+        "tools/export-menu-support.py",
+        "tools/prepare-scene-observer.py",
+        "tools/prepare-shadow-experiment.py",
+        "tools/run-opengl-game.py",
+        "protocols/include/mnm/world_effect_raster_v1.h",
+        "protocols/include/mnm/world_raster_batch_v3.h",
+        "reconstruction/rendering/kind8_sprite_class.h",
+        "runtime/scene/kind8_sprite_admission.h"
+      ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/draw01-inventory.md",
+        "research/runtime/mini-menu-engine-bridge.md",
+        "research/runtime/quick-battle-results-engine-bridge.md"
+      ],
+      "evidence": [
+        "DRAW.census.menu-observation-20261010",
+        "DRAW.census.campaign-observation-20261010",
+        "DRAW.census.enabled-movie-requests-20261010",
+        "DRAW.census.save-load-fault-20261010",
+        "DRAW.census.save-load-menu-only-fault-20261010",
+        "DRAW.census.save-load-menu-only-success-20261010",
+        "DRAW.census.save-load-observation-20261010",
+        "DRAW.census.movie-helpers-observation-20261010",
+        "DRAW.census.movie-sites-observation-20261010",
+        "DRAW.census.movie-sites-accounted-observation-20261010",
+        "DRAW.census.quick-battle-transition-fault-20261010",
+        "DRAW.census.quick-battle-observation-20261010",
+        "DRAW.census.quick-battle-accounted-observation-20261010",
+        "DRAW.census.campaign-effects-observation-20261011",
+        "DRAW.api-menu.observation-20261011",
+        "DRAW.api-breakpoint.menu-20261011",
+        "DRAW.api-only.movies-20261011",
+        "DRAW.api-v2.movies-20261011",
+        "DRAW.surface-api.movies-20261011",
+        "DRAW.api-virtual.movies-20261011",
+        "DRAW.api-expanded.save-load-20261011",
+        "DRAW.api-expanded.quick-battle-20261011",
+        "DRAW.api-expanded.effects-20261011"
+      ],
+      "id": "DRAW.census.journey-driver",
+      "implementation": [
+        "tools/capture-drawing-census-game.py"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "New opt-in pending-copy diagnostic and merged observers change source dependencies. Historical evidence remains immutable; fresh current-code execution and broader ownership/route/control validation are pending without status promotion."
+      ],
+      "scope": "Fresh disposable signature-pinned drawing/menu imports, private Xvfb display and Wine prefix, original acknowledged menu actions, heartbeat and explicit host scenario phases, original Main quit and strict terminal decoding. Retain every failed attempt, source and staged binary stability, and commands. Menu readiness/phase labels do not prove exhaustive scenario coverage. Campaign input automation remains under live validation; save/load, later map transitions, effects, results, movies and graphics API failure/recovery need further fixtures. No original bodies bypassed or gameplay balance changed. Optional menu-only diagnostic staging leaves original drawing entries unpatched and explicitly reports that no call journal is enabled; no synthetic events or terminal are inferred. Quick Battle fixture selects the second original offered map, preserves original setup rules and offered spell assignments, uses bounded camera/HUD/cursor inputs, verifies original Escape-to-results, Continue-to-World and second Escape/results/Quit/Quick/Main/shutdown. Existing original contexts1/2 bypass ordinary Mini; experimental Quick Mini stays disabled. Unassigned loadout is retained as unassigned. Inputs alone do not prove semantic tooltip, spell/effect, camera movement, all-writer or lifetime coverage. Opt-in campaign-effects fixture uses existing signature-pinned passive original gameplay/spell hooks, original mouse dialogue dismissal and physical cast, then requires a newly living owned type14Zombie in sampled original pool before counting summon success. Inputs are recorded; complete pool/spell trace decoding and normal exit are required. No engine rules, mana/health, AI or positions are patched, and no effect-to-pixel/all-tick/lifetime completeness is inferred. Explicit opt-in separate API observation additionally decodes its independent closed journal and per-run bindings, preserving physical-only caller classification. Stable staged binaries are required for success; no logical/API/output/borrow lifetime closure is inferred. Explicit API-only cohort stages only menu/API imports, verifies actual core module/leave absence, and does not create, decode or claim a core call journal. It remains separate from the original-active core/API and menu-control cohorts. Contract revision2 adds141exact reviewed graphics client layouts, preserving legacy revision1 decoding; post-processing keeps successful selected client borrow intervals and unresolved origins/aliases separate. Client Surface/Surface2 aliases require successful exact creation/query output and IID bytes, per-run generations and observed candidate vtables. Unreviewed slot128calls require a recorded matching interface/vtable, no observed terminal release, exact8byte cleanup and matching returned pointer (or NULL) to close a selected CPU interval. Allocation reuse, absent/type-changing/failed origins remain explicit gaps; external lifetime is unproved.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "drawing_inventory",
+      "tests": [
+        "tools/capture-drawing-census-game.py"
+      ],
+      "title": "Isolated original DRAW-01 menu, campaign and Quick Battle census journeys",
+      "validation_dependencies": [
+        "runtime/drawing-census/observer.c",
+        "runtime/drawing-census/entry.S",
+        "protocols/include/mnm/drawing_census_v1.h",
+        "tools/build-drawing-census.py",
+        "tools/prepare-drawing-census.py",
+        "tools/drawing-census-game-runner.py",
+        "tools/drawing_census.py",
+        "tests/canvas-startup-call.S",
+        "runtime/shadow/win32_min.h",
+        "tools/build-menu-observer.py",
+        "tools/build-shadow-bridge.py",
+        "tools/export-menu-support.py",
+        "tools/prepare-scene-observer.py",
+        "tools/prepare-shadow-experiment.py",
+        "tools/run-opengl-game.py",
+        "runtime/scene/canvas_producers.c",
+        "research/runtime/drawing-inventory.json",
+        "research/runtime/coverage/binary-nocd.json",
+        "research/runtime/drawing-callers-expanded-20261010.json",
+        "tools/run-game.sh",
+        "research/runtime/drawing-callers-dispatch-expanded-20261010.json",
+        "research/runtime/drawing-callers-movie-expanded-20261010.json",
+        "runtime/menu/battle.h",
+        "runtime/menu/battle_selftest.h",
+        "runtime/menu/campaign_defeat.h",
+        "runtime/menu/campaign_gameplay_observe.h",
+        "runtime/menu/campaign_mini_observe.h",
+        "runtime/menu/campaign_observe.h",
+        "runtime/menu/campaign_quit_observe.h",
+        "runtime/menu/campaign_spell_observe.h",
+        "runtime/menu/campaign_world_observe.h",
+        "runtime/menu/channel.h",
+        "runtime/menu/channel_selftest.h",
+        "runtime/menu/contract_selftest.S",
+        "runtime/menu/contract_selftest.c",
+        "runtime/menu/mini.h",
+        "runtime/menu/mini_selftest.h",
+        "runtime/menu/observer.c",
+        "runtime/menu/preferences.h",
+        "runtime/menu/preferences_display.h",
+        "runtime/menu/preferences_selftest.h",
+        "runtime/menu/region_entry.h",
+        "runtime/menu/region_entry_observe.h",
+        "runtime/menu/result_selftest.h",
+        "runtime/menu/results.h",
+        "runtime/menu/spell_selftest.h",
+        "runtime/menu/spells.h",
+        "protocols/include/mnm/menu_v1.h",
+        "protocols/include/mnm/menu_v2.h",
+        "protocols/include/mnm/menu_v3.h",
+        "protocols/include/mnm/menu_v4.h",
+        "protocols/include/mnm/menu_v5.h",
+        "protocols/include/mnm/menu_v6.h",
+        "protocols/include/mnm/menu_v7.h",
+        "protocols/include/mnm/menu_v8.h",
+        "protocols/include/mnm/menu_v9.h",
+        "protocols/include/mnm/menu_v10.h",
+        "protocols/include/mnm/menu_v11.h",
+        "protocols/include/mnm/menu_v12.h",
+        "research/runtime/drawing-callers-movie-sites-20261010.json",
+        "tools/campaign_gameplay.py",
+        "tools/campaign_spell.py",
+        "tools/drawing_api_journal.py",
+        "tools/drawing_api_bindings.py",
+        "tools/drawing_api_cohorts.py",
+        "tools/drawing_api_pairs.py",
+        "tools/drawing_api_details.py",
+        "tools/drawing_api_contracts.py",
+        "tools/drawing_api_surface_contracts.py",
+        "research/runtime/drawing-surface-api-layouts-20261011.json",
+        "tools/drawing_api_resources.py",
+        "tests/test-drawing-api-resources.py",
+        "tools/drawing_api_sites.py",
+        "tools/export-drawing-api-sites.py",
+        "runtime/menu/drawing_actor_latches.h",
+        "runtime/scene/source_pending_policy.h",
+        "runtime/menu/campaign_input_admission_observe.h",
+        "protocols/include/mnm/world_effect_raster_v1.h",
+        "protocols/include/mnm/world_raster_batch_v3.h",
+        "reconstruction/rendering/kind8_sprite_class.h",
+        "runtime/scene/kind8_sprite_admission.h"
+      ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/draw01-inventory.md",
+        "research/runtime/drawing-inventory.json"
+      ],
+      "evidence": [
+        "DRAW.queue-dispatch.arguments-20261010",
+        "DRAW.queue-dispatch.wave-kinds-20261010",
+        "DRAW.queue-dispatch.anchors-20261010"
+      ],
+      "id": "DRAW.queue-dispatch",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5243552,
+          "build": "nocd-40209ca7",
+          "scope": "Unmodified consumer branch routing and selected metadata/parameter policies only; backend raster execution excluded."
+        },
+        {
+          "address": 5247364,
+          "build": "nocd-40209ca7",
+          "relation": "data",
+          "scope": "Exact35numeric targets and branch-local control flow; downstream pixels and full consumer prelude/postlude effects excluded."
+        },
+        {
+          "address": 5247504,
+          "build": "nocd-40209ca7",
+          "relation": "data",
+          "scope": "Exact35numeric targets and branch-local control flow; downstream pixels and full consumer prelude/postlude effects excluded."
+        },
+        {
+          "address": 5247644,
+          "build": "nocd-40209ca7",
+          "relation": "data",
+          "scope": "Exact35numeric targets and branch-local control flow; downstream pixels and full consumer prelude/postlude effects excluded."
+        },
+        {
+          "address": 5109824,
+          "build": "nocd-40209ca7",
+          "scope": "Exact consumer CALL target and independently checked discovered RET contract only. Downstream helper body pixels/global effects are excluded."
+        },
+        {
+          "address": 5761248,
+          "build": "nocd-40209ca7",
+          "scope": "Exact consumer CALL target and independently checked discovered RET contract only. Downstream helper body pixels/global effects are excluded."
+        },
+        {
+          "address": 5766672,
+          "build": "nocd-40209ca7",
+          "scope": "Exact consumer CALL target and independently checked discovered RET contract only. Downstream helper body pixels/global effects are excluded."
+        },
+        {
+          "address": 5767776,
+          "build": "nocd-40209ca7",
+          "scope": "Exact consumer CALL target and independently checked discovered RET contract only. Downstream helper body pixels/global effects are excluded."
+        },
+        {
+          "address": 5769872,
+          "build": "nocd-40209ca7",
+          "scope": "Exact consumer CALL target and independently checked discovered RET contract only. Downstream helper body pixels/global effects are excluded."
+        },
+        {
+          "address": 5771776,
+          "build": "nocd-40209ca7",
+          "scope": "Exact consumer CALL target and independently checked discovered RET contract only. Downstream helper body pixels/global effects are excluded."
+        },
+        {
+          "address": 5081776,
+          "build": "nocd-40209ca7",
+          "scope": "Exact consumer CALL target and independently checked discovered RET contract only. Downstream helper body pixels/global effects are excluded."
+        }
+      ],
+      "scope": "Pinned5002a0 consumer numeric0..34 table branch slices for all three tables, with shared exits and opaque call operands preserved. Isolated unmodified consumer tests Video0/1, selected auxiliary span, indexed/direct marker, -127/ordinary offset, kinds-2/-1/0..35 and AX0/1/1234/ffff; verify wave amplitude kind-14, literal colour arguments and zero/default/boolean/truncated metadata policies. Backends are synthetic bindings with independently checked original RET contracts. Original raster pixels, concrete virtual objects, helper global side effects, changed prior metadata, auxiliary clip boundaries and live API/lifetime behavior remain pending.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "drawing_inventory",
+      "tests": [
+        "tests/drawing-dispatch-reference.cpp",
+        "tests/test-drawing-dispatch.py",
+        "tools/test-drawing-dispatch.py"
+      ],
+      "title": "Original queue branch routing, literal parameters and metadata writes",
+      "validation_dependencies": [
+        "research/runtime/coverage/binary-nocd.json",
+        "tests/sprite-binary-reference.cpp",
+        "tools/drawing_census.py",
+        "tools/drawing_dispatch.py",
+        "tools/inspect-world-dispatch.py"
+      ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/draw01-graphics-api-boundaries.md"
+      ],
+      "evidence": [
+        "DRAW.graphics-api-sites.static-20261011",
+        "DRAW.api-virtual.boundaries-static-20261011"
+      ],
+      "id": "DRAW.graphics-api-boundaries",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5813856,
+          "build": "nocd-40209ca7",
+          "scope": "Selected Lock wrapper outgoing CALL sites only; no full borrowed lifetime."
+        },
+        {
+          "address": 5820832,
+          "build": "nocd-40209ca7",
+          "scope": "Selected DC image wrapper outgoing CALL sites only; no GDI-command/pixel completeness."
+        },
+        {
+          "address": 4626480,
+          "build": "nocd-40209ca7",
+          "scope": "Selected sample routine outgoing CALL boundaries; no actual runtime COM target/full playback."
+        }
+      ],
+      "scope": "Exact outgoing CALL instructions from explicitly registered graphics/movie discovered ranges, bounded normal-return instruction graphs for three unassigned registered entries, the separately retained unassigned WORD-copy window, and whole-image exact imported graphics/DC/paint CALLs. Byte-checked rel32/register/register-memory/absolute-IAT modes and containing discovered owners; imported names only from exact pinned IAT identities. Indexed/other encodings remain unresolved. No inferred function recovery, COM interface, stack cleanup, runtime target, resource/borrow lifetime, complete writer or scenario coverage. Explicit opt-in full-image byte-defined register-memory displacement128CALL candidates remain semantically unreviewed; no method is assigned from an offset. Existing selected ranges/default mode stay independent.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "drawing_inventory",
+      "tests": [
+        "tools/export-drawing-api-sites.py",
+        "tests/test-drawing-api-sites.py"
+      ],
+      "title": "Selected original graphics/movie CALL boundaries and unresolved API target contracts",
+      "validation_dependencies": [
+        "research/runtime/coverage/binary-nocd.json",
+        "research/runtime/drawing-inventory.json",
+        "tools/drawing_api_sites.py",
+        "tools/drawing_census.py"
+      ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/drawing-surface-api-layouts-20261011.json",
+        "research/runtime/draw01-graphics-api-boundaries.md"
+      ],
+      "evidence": [
+        "DRAW.surface-api.layouts-static-20261011"
+      ],
+      "id": "DRAW.graphics-api-surface-client-layouts",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5810658,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDraw.SetCooperativeLevel exact CALL bytes ff5150; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5810694,
+          "build": "nocd-40209ca7",
+          "scope": "IUnknown.QueryInterface exact CALL bytes ff12; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5810729,
+          "build": "nocd-40209ca7",
+          "scope": "IUnknown.QueryInterface exact CALL bytes ff11; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5810769,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDraw2.SetDisplayMode exact CALL bytes ff5254; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5810883,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDraw.SetCooperativeLevel exact CALL bytes ff5150; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5810919,
+          "build": "nocd-40209ca7",
+          "scope": "IUnknown.QueryInterface exact CALL bytes ff12; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5810954,
+          "build": "nocd-40209ca7",
+          "scope": "IUnknown.QueryInterface exact CALL bytes ff11; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5811005,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDraw2.CreateClipper exact CALL bytes ff5210; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5811033,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDrawClipper.SetHWnd exact CALL bytes ff5120; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5811101,
+          "build": "nocd-40209ca7",
+          "scope": "IUnknown.Release exact CALL bytes ff5208; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5811127,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDraw2.RestoreDisplayMode exact CALL bytes ff514c; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5811144,
+          "build": "nocd-40209ca7",
+          "scope": "IUnknown.Release exact CALL bytes ff5208; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5811155,
+          "build": "nocd-40209ca7",
+          "scope": "IUnknown.Release exact CALL bytes ff5108; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5811166,
+          "build": "nocd-40209ca7",
+          "scope": "IUnknown.Release exact CALL bytes ff5208; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5811281,
+          "build": "nocd-40209ca7",
+          "scope": "IUnknown.Release exact CALL bytes ff5108; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5811307,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDraw2.RestoreDisplayMode exact CALL bytes ff524c; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5811324,
+          "build": "nocd-40209ca7",
+          "scope": "IUnknown.Release exact CALL bytes ff5108; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5811335,
+          "build": "nocd-40209ca7",
+          "scope": "IUnknown.Release exact CALL bytes ff5208; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5811346,
+          "build": "nocd-40209ca7",
+          "scope": "IUnknown.Release exact CALL bytes ff5108; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5811650,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDraw2.CreateSurface exact CALL bytes ff5118; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5811683,
+          "build": "nocd-40209ca7",
+          "scope": "IUnknown.QueryInterface exact CALL bytes ff11; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5811763,
+          "build": "nocd-40209ca7",
+          "scope": "IUnknown.Release exact CALL bytes ff5208; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5811789,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDraw2.RestoreDisplayMode exact CALL bytes ff514c; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5811806,
+          "build": "nocd-40209ca7",
+          "scope": "IUnknown.Release exact CALL bytes ff5208; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5811817,
+          "build": "nocd-40209ca7",
+          "scope": "IUnknown.Release exact CALL bytes ff5108; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5811828,
+          "build": "nocd-40209ca7",
+          "scope": "IUnknown.Release exact CALL bytes ff5208; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5811882,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDrawSurface2.PageLock exact CALL bytes ff9194000000; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5811908,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDrawSurface2.Restore exact CALL bytes ff526c; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5811950,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDrawSurface2.SetColorKey exact CALL bytes ff5174; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5812046,
+          "build": "nocd-40209ca7",
+          "scope": "IUnknown.Release exact CALL bytes ff5108; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5812072,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDraw2.RestoreDisplayMode exact CALL bytes ff524c; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5812089,
+          "build": "nocd-40209ca7",
+          "scope": "IUnknown.Release exact CALL bytes ff5108; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5812100,
+          "build": "nocd-40209ca7",
+          "scope": "IUnknown.Release exact CALL bytes ff5208; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5812111,
+          "build": "nocd-40209ca7",
+          "scope": "IUnknown.Release exact CALL bytes ff5108; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5812273,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDraw2.CreatePalette exact CALL bytes ff5114; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5812341,
+          "build": "nocd-40209ca7",
+          "scope": "IUnknown.Release exact CALL bytes ff5108; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5812367,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDraw2.RestoreDisplayMode exact CALL bytes ff524c; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5812384,
+          "build": "nocd-40209ca7",
+          "scope": "IUnknown.Release exact CALL bytes ff5108; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5812395,
+          "build": "nocd-40209ca7",
+          "scope": "IUnknown.Release exact CALL bytes ff5208; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5812406,
+          "build": "nocd-40209ca7",
+          "scope": "IUnknown.Release exact CALL bytes ff5108; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5812455,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDrawSurface2.SetPalette exact CALL bytes ff517c; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5812486,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDrawSurface2.SetClipper exact CALL bytes ff5170; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5812511,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDrawSurface2.GetSurfaceDesc exact CALL bytes ff5158; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5812591,
+          "build": "nocd-40209ca7",
+          "scope": "IUnknown.Release exact CALL bytes ff5208; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5812617,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDraw2.RestoreDisplayMode exact CALL bytes ff514c; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5812634,
+          "build": "nocd-40209ca7",
+          "scope": "IUnknown.Release exact CALL bytes ff5208; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5812645,
+          "build": "nocd-40209ca7",
+          "scope": "IUnknown.Release exact CALL bytes ff5108; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5812656,
+          "build": "nocd-40209ca7",
+          "scope": "IUnknown.Release exact CALL bytes ff5208; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5813248,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDrawSurface2.PageUnlock exact CALL bytes ff9198000000; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5813261,
+          "build": "nocd-40209ca7",
+          "scope": "IUnknown.Release exact CALL bytes ff5208; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5813283,
+          "build": "nocd-40209ca7",
+          "scope": "IUnknown.Release exact CALL bytes ff5108; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5813308,
+          "build": "nocd-40209ca7",
+          "scope": "IUnknown.Release exact CALL bytes ff5208; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5813917,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDrawSurface2.Lock exact CALL bytes ff5164; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5813974,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDrawSurface2.Restore exact CALL bytes ff516c; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5814018,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDrawSurface2.SetColorKey exact CALL bytes ff5274; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5814069,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDrawSurface2.Lock exact CALL bytes ff5164; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5814141,
+          "build": "nocd-40209ca7",
+          "scope": "IUnknown.Release exact CALL bytes ff5208; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5814167,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDraw2.RestoreDisplayMode exact CALL bytes ff514c; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5814184,
+          "build": "nocd-40209ca7",
+          "scope": "IUnknown.Release exact CALL bytes ff5208; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5814195,
+          "build": "nocd-40209ca7",
+          "scope": "IUnknown.Release exact CALL bytes ff5108; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5814206,
+          "build": "nocd-40209ca7",
+          "scope": "IUnknown.Release exact CALL bytes ff5208; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5814278,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDrawSurface2.Unlock exact CALL bytes ff9280000000; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5815050,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDrawSurface2.Blt exact CALL bytes ff5114; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5815088,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDrawSurface2.Restore exact CALL bytes ff516c; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5815131,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDrawSurface2.SetColorKey exact CALL bytes ff5274; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5815383,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDrawSurface2.Blt exact CALL bytes ff5114; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5815428,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDrawSurface2.Restore exact CALL bytes ff516c; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5815473,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDrawSurface2.SetColorKey exact CALL bytes ff5274; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5815538,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDrawSurface2.Blt exact CALL bytes ff5114; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5816269,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDrawClipper.GetHWnd exact CALL bytes ff5110; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5816378,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDrawSurface2.Blt exact CALL bytes ff5214; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5816410,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDrawSurface2.BltFast exact CALL bytes ff521c; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5816452,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDrawSurface2.Restore exact CALL bytes ff526c; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5816494,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDrawSurface2.SetColorKey exact CALL bytes ff5174; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5816537,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDrawSurface2.Restore exact CALL bytes ff516c; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5816583,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDrawSurface2.SetColorKey exact CALL bytes ff5274; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5816769,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDrawClipper.GetHWnd exact CALL bytes ff5110; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5816889,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDrawSurface2.Blt exact CALL bytes ff5214; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5816914,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDrawSurface2.Blt exact CALL bytes ff5214; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5816950,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDrawSurface2.BltFast exact CALL bytes ff521c; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5816996,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDrawSurface2.Restore exact CALL bytes ff526c; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5817039,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDrawSurface2.SetColorKey exact CALL bytes ff5174; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5817083,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDrawSurface2.Restore exact CALL bytes ff516c; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5817130,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDrawSurface2.SetColorKey exact CALL bytes ff5274; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5817312,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDrawClipper.GetHWnd exact CALL bytes ff5110; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5817425,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDrawSurface2.Blt exact CALL bytes ff5214; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5817477,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDrawSurface2.BltFast exact CALL bytes ff521c; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5817631,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDrawClipper.GetHWnd exact CALL bytes ff5110; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5817751,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDrawSurface2.Blt exact CALL bytes ff5214; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5817787,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDrawSurface2.BltFast exact CALL bytes ff521c; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5817829,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDrawSurface2.Restore exact CALL bytes ff526c; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5817872,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDrawSurface2.SetColorKey exact CALL bytes ff5174; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5817916,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDrawSurface2.Restore exact CALL bytes ff516c; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5817963,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDrawSurface2.SetColorKey exact CALL bytes ff5274; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5818637,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDrawClipper.GetHWnd exact CALL bytes ff5110; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5818760,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDrawSurface2.Blt exact CALL bytes ff5214; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5818796,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDrawSurface2.BltFast exact CALL bytes ff521c; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5818838,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDrawSurface2.Restore exact CALL bytes ff526c; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5818881,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDrawSurface2.SetColorKey exact CALL bytes ff5174; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5818925,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDrawSurface2.Restore exact CALL bytes ff516c; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5818972,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDrawSurface2.SetColorKey exact CALL bytes ff5274; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5819138,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDrawClipper.GetHWnd exact CALL bytes ff5210; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5819259,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDrawSurface2.Blt exact CALL bytes ff5114; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5819311,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDrawSurface2.BltFast exact CALL bytes ff511c; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5819393,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDrawClipper.GetHWnd exact CALL bytes ff5110; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5819488,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDrawSurface2.Blt exact CALL bytes ff5214; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5819530,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDrawSurface2.Restore exact CALL bytes ff526c; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5819573,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDrawSurface2.SetColorKey exact CALL bytes ff5174; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5819617,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDrawSurface2.Restore exact CALL bytes ff516c; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5819664,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDrawSurface2.SetColorKey exact CALL bytes ff5274; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5820908,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDrawSurface2.GetDC exact CALL bytes ff5144; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5820938,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDrawSurface2.ReleaseDC exact CALL bytes ff5168; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5821011,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDrawSurface2.GetDC exact CALL bytes ff5144; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5821043,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDrawSurface2.ReleaseDC exact CALL bytes ff5168; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5821128,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDrawSurface2.GetDC exact CALL bytes ff5144; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5821166,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDrawSurface2.ReleaseDC exact CALL bytes ff5168; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5821279,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDrawSurface2.Unlock exact CALL bytes ff9180000000; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5821311,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDrawSurface2.GetDC exact CALL bytes ff5144; stated layout only, not whole containing function or target implementation."
+        },
+        {
+          "address": 5821349,
+          "build": "nocd-40209ca7",
+          "scope": "IDirectDrawSurface2.ReleaseDC exact CALL bytes ff5068; stated layout only, not whole containing function or target implementation."
+        }
+      ],
+      "scope": "141exact byte-bound original CALL layouts with receiver/global/stack data-flow review: setup globals/QueryInterface/creation, canvas+8 Surface2, clipper6f98d0, restore/key/palette/draw/DC/Lock/Unlock/release. Twenty offset-zero reload callbacks remain excluded. Formal client layouts and fixed buffer roles only; no universal runtime type, external implementation/reference lifetime, pointer validity on failure, concurrent mutation, allwriters/pixels/scenario closure or live replacement. Twenty-two exact CALL locations lack discovered function anchors and remain explicit validation-domain gaps; their static bytes/layouts remain in the layout metadata without function recovery.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "drawing_inventory",
+      "tests": [
+        "tests/test-drawing-api-resources.py"
+      ],
+      "title": "Exact reviewed DirectDraw setup, Surface2 and clipper client CALL layouts",
+      "validation_dependencies": [
+        "tools/drawing_api_contracts.py",
+        "tools/drawing_api_surface_contracts.py"
+      ],
+      "validation_domain": {
+        "scope": "22CALL identities remain documented in exact layout metadata without a discovered function or whole-range anchor. Do not substitute nearest functions or expand historical16byte range exceptions.",
+        "unanchored_exact_call_sites_pending": [
+          "0x58c6e3",
+          "0x58c7ad",
+          "0x58c7c9",
+          "0x58c7f4",
+          "0x58c820",
+          "0x58c84f",
+          "0x58cdbc",
+          "0x58ce27",
+          "0x58ce3a",
+          "0x58ce52",
+          "0x58ce7d",
+          "0x58cea9",
+          "0x58ced8",
+          "0x58cf8c",
+          "0x58cff4",
+          "0x58d005",
+          "0x58d01d",
+          "0x58d048",
+          "0x58d074",
+          "0x58d0a3",
+          "0x58d487",
+          "0x58d494"
+        ]
+      }
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/draw01-inventory.md",
+        "research/runtime/render-drawing-inventory.md"
+      ],
+      "evidence": [
+        "DRAW.queue-client-state.fixture-20261011",
+        "DRAW.queue-client-state.all-kinds-fixture-20261011",
+        "DRAW.queue-client-state.object-variants-fixture-20261011"
+      ],
+      "id": "DRAW.queue-client-state",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5243552,
+          "build": "nocd-40209ca7",
+          "scope": "Original consumer row/container mutations, exact auxiliary clip caller/argument conditions and postlude client counter reset only; helper bodies are synthetic bindings."
+        }
+      ],
+      "scope": "Pinned5002a0 consumer only with synthetic clip/backend/cleanup bindings:4924800unique cells across all kinds-2..35, empty/one/two rows, Video0/1, direct/indexed object markers, ordinary/-127 offsets and AX1/high-EAX=12340001 distinction, sentinel/signed first span and changed prior16bit metadata, signed row-y mutation, strict opening clips and auxiliary480/600height thresholds, zero/default/truncated row metadata, raw0/1/high-AX1/high/negative backend results and optional final cleanup receiver/arguments/counter reset. Exact original clip/cleanup CALL return PCs distinguish equal argument values. Archive raw/decompressed hashes must match. Actual helper body effects, raster pixels, arbitrary object layouts, live API/lifetime/scenario and complete dispatch closure remain outside this fixture.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "drawing_inventory",
+      "tests": [
+        "tests/drawing-queue-state-reference.cpp",
+        "tools/test-drawing-queue-state.py"
+      ],
+      "title": "Original queue client row, auxiliary clip and cleanup state",
+      "validation_dependencies": [
+        "research/runtime/coverage/binary-nocd.json",
+        "tests/sprite-binary-reference.cpp",
+        "tools/drawing_census.py",
+        "tools/test-drawing-dispatch.py"
+      ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/draw01-inventory.md",
+        "research/runtime/render-drawing-inventory.md"
+      ],
+      "evidence": [
+        "DRAW.queue-render-postlude.fixture-20261011"
+      ],
+      "id": "DRAW.queue-render-postlude",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5081776,
+          "build": "nocd-40209ca7",
+          "scope": "Optional render-postlude client control flow and selected owned fixture metadata writes only; external drawing/API bodies excluded."
+        },
+        {
+          "address": 5757984,
+          "build": "nocd-40209ca7",
+          "scope": "Real framebuffer pointer/stride/dimension raw global stores in this fixture only."
+        },
+        {
+          "address": 5758048,
+          "build": "nocd-40209ca7",
+          "scope": "Real four clip global stores in this fixture only."
+        },
+        {
+          "address": 5758096,
+          "build": "nocd-40209ca7",
+          "scope": "Real owned16byte clip output in this fixture only."
+        },
+        {
+          "address": 5889583,
+          "build": "nocd-40209ca7",
+          "scope": "Actual signed decimal conversion called by postlude; radix10 and selected six signed inputs only."
+        }
+      ],
+      "scope": "Pinned4d8ab0 render-postlude only, owned synthetic512byte object/row arrays: enabled/non-ready/null-Lock exits; canvas124member fill/Lock ordering, original prefix and signed decimal first argument, font call with five zero trailing arguments, slot128client release arguments, real57dc20frame/57dc60clip/57dc90getter stores, row width100/rectangle/aligned placement updates and ignored synthetic fill/release failures. Row counts3/5, heights8/20, widths0/1/13/127 and640/800mode are bounded fixtures. Canvas fill/Lock/font/slot128 bodies are synthetic; no actual pixels, arbitrary objects, COM type/lifetime/reference ownership, real drivers, live/scenario/full dispatch or native renderer equivalence.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "drawing_inventory",
+      "tests": [
+        "tests/drawing-postlude-reference.cpp",
+        "tools/test-drawing-postlude.py"
+      ],
+      "title": "Original optional queue render-postlude text and metadata client",
+      "validation_dependencies": [
+        "research/runtime/coverage/binary-nocd.json",
+        "tests/sprite-binary-reference.cpp",
+        "tools/drawing_census.py"
+      ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/draw01-inventory.md",
+        "research/runtime/render-drawing-inventory.md",
+        "research/runtime/original-surface-retry.md",
+        "research/runtime/original-surface-sentinel.md",
+        "research/runtime/draw02-canvas-storage-generations.md"
+      ],
+      "evidence": [
+        "DRAW.canvas-lock-recovery.fixture-20261011",
+        "DRAW02.canvas-storage-static-20261012",
+        "DRAW02.canvas-storage-aligned-20261012"
+      ],
+      "id": "DRAW.canvas-lock-recovery",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5813856,
+          "build": "nocd-40209ca7",
+          "scope": "Original Lock wrapper client control flow/state under selected scripted external returns only; external bodies excluded."
+        }
+      ],
+      "remaining_gaps": [
+        "DRAW-02 storage-generation review is prospective: exact successful Lock/conditional Unlock/release ordering and real COM alias/allocation lifetime must remain separate from readable cached storage and scripted recovery."
+      ],
+      "scope": "Pinned58b660wrapper only with owned mock interfaces and13824selected cells: absent surface, descriptor zero/108size, scripted initial/retry descriptor pitch/pointer, exact lost code, Restore result retained separately from retried Lock result, low16key/ignored key result, zero/callback/sentinel endpoints, ordered release/display/window teardown/global resets and optional auxiliary Unlock. External API/UI/reload bodies are synthetic; object list empty. No real driver/COM/reference ownership, actual pixels/asset reload, populated destructor lists, reentrant/null mutation, native equivalence or full live dispatch/scenario closure.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "drawing_inventory",
+      "tests": [
+        "tests/drawing-lock-recovery-reference.cpp",
+        "tools/test-drawing-lock-recovery.py"
+      ],
+      "title": "Original canvas Lock retry and failure client state",
+      "validation_dependencies": [
+        "research/runtime/coverage/binary-nocd.json",
+        "tests/surface-retry-reference.cpp",
+        "tools/drawing_census.py",
+        "tools/inspect-drawing-canvas-storage.py"
+      ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/draw01-inventory.md"
+      ],
+      "evidence": [
+        "TOOL.drawing-cpu-sites.export-20261011",
+        "DRAW.raster-pointer-assignments.static-20261011"
+      ],
+      "id": "DRAW.raster-pointer-assignments",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4736112,
+          "build": "nocd-40209ca7",
+          "scope": "Exact nine selected absolute immediate raster pointer assignments only; surrounding initializer branch semantics/execution remain outside scope."
+        }
+      ],
+      "scope": "Nine exact C705 immediate assignments within discovered484470 to689b78,689b7c,6c4e3c,6903dc; static byte/target identity only, no configuration branch execution or complete containing function semantics. The export also retains nine sibling assignments around48486c..4848c9 with empty discovered owners, separately unassigned rather than invented function boundaries. Observed indirect raster continuations and static assigned target sets do not prove immediate runtime targets, permanent bindings, exclusion of alias writers, algorithm/pixel/side effects or complete DRAW-01 dispatch.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "drawing_inventory",
+      "tests": [
+        "tests/test-drawing-cpu-sites.py"
+      ],
+      "title": "Original raster global immediate pointer assignments",
+      "validation_dependencies": [
+        "research/runtime/coverage/binary-nocd.json",
+        "tools/drawing_census.py",
+        "tools/drawing_cpu_sites.py",
+        "tools/export-drawing-cpu-sites.py"
+      ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/draw01-inventory.md",
+        "research/runtime/draw02-canvas-storage-generations.md"
+      ],
+      "evidence": [
+        "DRAW.canvas-release.fixture-20261011",
+        "DRAW.canvas-release.range-fixture-20261011",
+        "DRAW.terminal-canvas-wrappers.original-range-20261011",
+        "DRAW02.canvas-storage-static-20261012",
+        "DRAW02.canvas-storage-aligned-20261012"
+      ],
+      "id": "DRAW.canvas-release-client",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5813216,
+          "build": "nocd-40209ca7",
+          "scope": "Exact bounded original client/wrapper bytes and selected control/state only; external callee bodies excluded where mocked. Discovered anchor present: True"
+        }
+      ],
+      "scope": "Unchanged original58b3e0 client with owned nonnull scripted interfaces and5184selected present/aux/Release-result/current/list/count cells. Observe shared1000iteration counter with at least one +8 Release, optional slot152 receiver/zero argument, clipper/current retirement, list compaction and receiver indices, unsigned counter decrement and object field resets. No physical COM/refcount/deallocation, external mutation/reentrancy, invalid indices/null+4, arbitrary list shapes, pointer lifetime, native equivalence or full scenario/dispatch closure.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "drawing_inventory",
+      "tests": [
+        "tests/drawing-canvas-release-reference.cpp",
+        "tools/test-drawing-canvas-release.py"
+      ],
+      "title": "Original canvas Release cap and list retirement client",
+      "validation_dependencies": [
+        "research/runtime/coverage/binary-nocd.json",
+        "tests/surface-retry-reference.cpp",
+        "tools/drawing_census.py",
+        "tools/inspect-drawing-canvas-storage.py"
+      ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/draw01-inventory.md"
+      ],
+      "evidence": [
+        "DRAW.canvas-release.fixture-20261011",
+        "DRAW.canvas-release.range-fixture-20261011",
+        "DRAW.terminal-canvas-wrappers.original-range-20261011"
+      ],
+      "id": "DRAW.terminal-canvas-wrappers",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4971792,
+          "build": "nocd-40209ca7",
+          "recovered_range": "drawing-terminal-wrapper-4bdd10",
+          "scope": "Exact bounded original client/wrapper bytes and selected control/state only; external callee bodies excluded where mocked. Discovered anchor present: False"
+        },
+        {
+          "address": 4971696,
+          "build": "nocd-40209ca7",
+          "recovered_range": "drawing-terminal-wrapper-4bdcb0",
+          "scope": "Exact bounded original client/wrapper bytes and selected control/state only; external callee bodies excluded where mocked. Discovered anchor present: False"
+        },
+        {
+          "address": 4861696,
+          "build": "nocd-40209ca7",
+          "recovered_range": "drawing-terminal-wrapper-4a2f00",
+          "scope": "Exact bounded original client/wrapper bytes and selected control/state only; external callee bodies excluded where mocked. Discovered anchor present: False"
+        },
+        {
+          "address": 4861808,
+          "build": "nocd-40209ca7",
+          "recovered_range": "drawing-terminal-wrapper-4a2f70",
+          "scope": "Exact bounded original client/wrapper bytes and selected control/state only; external callee bodies excluded where mocked. Discovered anchor present: False"
+        },
+        {
+          "address": 4863952,
+          "build": "nocd-40209ca7",
+          "scope": "Exact bounded original client/wrapper bytes and selected control/state only; external callee bodies excluded where mocked. Discovered anchor present: True"
+        }
+      ],
+      "scope": "Four unchanged fixed-receiver callbacks execute twice for each of256shared flag-byte values; unconditional wrappers target6a49e0/6a4fe0 and bit1/2 wrappers target641fc8/642000 once if unset. Original outer4a37d0 executes over nine handle/result cells, optional exact CloseHandle result ignored/global cleared, then642000 CALL and641fc8 tail transfer. Callee58b3e0 mocked only for wrapper cases. No actual callback registration/exit journal correlation, physical lifetime, external mutation/reentrancy, native equivalence or full scenario/dispatch closure.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "drawing_inventory",
+      "tests": [
+        "tests/drawing-canvas-release-reference.cpp",
+        "tools/test-drawing-canvas-release.py"
+      ],
+      "title": "Original fixed canvas terminal wrapper control flow",
+      "validation_dependencies": [
+        "research/runtime/coverage/binary-nocd.json",
+        "tests/surface-retry-reference.cpp",
+        "tools/drawing_census.py"
+      ]
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/draw02-canvas-storage-generations.md"
+      ],
+      "evidence": [
+        "DRAW02.source-buffer-static-20261012",
+        "DRAW02.source-copy-static-20261012"
+      ],
+      "id": "DRAW.canvas-source-buffer-setup",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5821760,
+          "build": "nocd-40209ca7",
+          "scope": "Exact pixel-format query/global mask/derived return client, not allocator or buffer ownership."
+        }
+      ],
+      "remaining_gaps": [
+        "Routine meaning, external calls, return value and buffer binding unverified. Source-only findings separate from synthetic client execution and real driver lifetime."
+      ],
+      "scope": "Exact NoCD58d540calls wrapper+8vtable slot21with zeroed32byte DDPIXELFORMAT descriptor/size32; on nonzero result invokes484c00error client, then writes low16RGBmasks to6e1f7c/7e/80 and returns (~(R|G|B)>>15)&1. Static interpretation only; external COM/errors and controlled original execution pending. This routine does not construct a source buffer.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "drawing_inventory",
+      "tests": [
+        "tools/inspect-drawing-source-buffer.py"
+      ],
+      "title": "Original pixel-format mask query client",
+      "validation_dependencies": [
+        "research/runtime/coverage/binary-nocd.json",
+        "tools/inspect-drawing-canvas-storage.py",
+        "tools/inspect-drawing-source-buffer.py"
+      ]
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/draw02-end-to-end.md",
+        "research/runtime/draw02-vertical-bar.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "evidence": [
+        "DRAW02.draw02-hud-input-static-negative-01-20261012",
+        "DRAW02.draw02-hud-input-static-02-20261012",
+        "DRAW02.draw02-hud-input-static-03-20261012",
+        "DRAW02.draw02-hud-state-analysis-01-20261012",
+        "DRAW02.draw02-hud-input-binding-analysis-01-20261012",
+        "DRAW02.draw02-hud-input-camera-analysis-01-20261012"
+      ],
+      "id": "DRAW.hud-selection-input-state",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5231232,
+          "build": "nocd-40209ca7",
+          "scope": "Bounded original post-World owner; selection/tooltip meaning pending."
+        },
+        {
+          "address": 5230416,
+          "build": "nocd-40209ca7",
+          "scope": "Clears candidate actor/index fields before orientation dispatch; exact inventory range."
+        },
+        {
+          "address": 5212512,
+          "build": "nocd-40209ca7",
+          "scope": "Scene producer writes candidate actor and draw-entry index under branch at4fa99a; exact inventory range."
+        },
+        {
+          "address": 4865136,
+          "build": "nocd-40209ca7",
+          "scope": "Reads candidate actor health/owner and passes it to action evaluation; exact inventory range."
+        }
+      ],
+      "remaining_gaps": [
+        "Actual selection/tooltip state, actor identity/lifecycle and full caller routes unverified; native diagnostic picking remains separate.",
+        "Gameplay table46a460/46ab30entries absent from inventory; bounded discovery windows do not recover whole functions or erase unknown ranges. Inspector initial refusal preserved.",
+        "Prospective same-menu-thread scalar sampler validates candidate pointer against current pool/slot and records actual689930camera fields; numeric pool IDs are not allocation ownership or actor generations, and current activation/selection/tooltip semantics remain pending."
+      ],
+      "scope": "Pinned static HUD owner/helper, scene producer and action consumers; frame-local hit-result candidates remain separate from persistent selection and tooltip state. Two gameplay lifecycle clients have bounded discovery windows only. No semantic input or actor lifetime proof.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "drawing_inventory",
+      "tests": [
+        "tools/inspect-drawing-hud-input.py",
+        "tools/analyze-drawing-hud-state.py",
+        "tests/test-drawing-hud-state-analysis.py"
+      ],
+      "title": "Original HUD owner and selection/tooltip input state",
+      "validation_dependencies": [
+        "research/runtime/coverage/binary-nocd.json",
+        "tools/drawing_hud_state.py",
+        "tools/drawing_semantic_state.py",
+        "tools/inspect-drawing-canvas-storage.py"
+      ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/world-tick-loop.md",
+        "research/runtime/draw02-end-to-end.md",
+        "research/runtime/draw02-menu-return-copy.md",
+        "research/runtime/cursor-ownership-deferred-lifetime-20261025.md",
+        "research/runtime/cursor-lifetime-completion-20261025.md"
+      ],
+      "evidence": [
+        "DRAW02.draw02-cursor-clients-static-negative-01-20261012",
+        "DRAW02.draw02-cursor-clients-static-02-20261012",
+        "DRAW02.draw02-cursor-clients-direction-static-01-20261013",
+        "CUR25.unaligned-harness-failure",
+        "CUR25.clients-queue-disposal",
+        "CR07.recovered-clients01"
+      ],
+      "id": "DRAW.software-cursor-copy-clients",
+      "implementation": [
+        "reconstruction/rendering/cursor_clients.hpp",
+        "reconstruction/rendering/deferred_surface_copy.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4867504,
+          "build": "nocd-40209ca7",
+          "scope": "Recovered serial valid-memory foreground4a45b0 and timer4a4910 control/state with scripted OS/COM endpoints: hotspot/transforms, clipping, save/restore/keyed copy ordering, frame/countdown updates, deferred foreground versus immediate timer, raw wait gates and callback-visible mutations. Original copy wrappers are shared external services; arbitrary concurrency, invalid descriptors/pointers, allocator/alias ownership, real pixels and live replacement remain separate."
+        },
+        {
+          "address": 4868368,
+          "build": "nocd-40209ca7",
+          "scope": "Recovered serial valid-memory foreground4a45b0 and timer4a4910 control/state with scripted OS/COM endpoints: hotspot/transforms, clipping, save/restore/keyed copy ordering, frame/countdown updates, deferred foreground versus immediate timer, raw wait gates and callback-visible mutations. Original copy wrappers are shared external services; arbitrary concurrency, invalid descriptors/pointers, allocator/alias ownership, real pixels and live replacement remain separate."
+        }
+      ],
+      "remaining_gaps": [
+        "Real allocator/profile endpoint behavior and all indirect alias/writer ownership, arbitrary concurrency/fault unwinding, native owning integration and physical/live parity remain pending. Foreground/timer state and borrowed queue lifetime preconditions are separately executable. Gameplay picking/selection/tooltip receivers remain unassigned.",
+        "4eaaf0callback absent from discovered-function inventory; exact8byteCALL/RETanchor is bounded only and does not assign a whole function or erase unassigned ranges. Initial refusal preserved.",
+        "Historical cursor-clients-static-02 reversed source/destination wrapper labels at4a4b01. Original58c360usesECX receiver as source and first argument as destination; corrected future inspection only. Historical report/hash remains unchanged and stale. No allocation/backing ownership or original execution inference.",
+        "Private native painter/queue lifetime is now implemented and exercised separately under NP.cursor-owned-compositor; original descriptor loading is compared under DRAW.cursor-resource-setup. These do not close original indirect source aliases,arbitrary legacy concurrency or installed live semantic cursor takeover."
+      ],
+      "scope": "Recovered serial valid-memory foreground4a45b0 and timer4a4910 control/state with scripted OS/COM endpoints: hotspot/transforms, clipping, save/restore/keyed copy ordering, frame/countdown updates, deferred foreground versus immediate timer, raw wait gates and callback-visible mutations. Original copy wrappers are shared external services; arbitrary concurrency, invalid descriptors/pointers, allocator/alias ownership, real pixels and live replacement remain separate.",
+      "status": {
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "drawing_inventory",
+      "tests": [
+        "tools/inspect-drawing-cursor-clients.py",
+        "tests/cursor-ownership-reference.cpp",
+        "tools/test-cursor-ownership.py"
+      ],
+      "title": "Original foreground and timer cursor copy clients",
+      "validation_dependencies": [
+        "research/runtime/coverage/binary-nocd.json",
+        "research/runtime/draw02-whole120-epochs-pending-diagnosis-01.json",
+        "tools/inspect-drawing-canvas-storage.py",
+        "tests/surface-retry-reference.cpp",
+        "tools/coverage_evidence.py",
+        "tools/original_x86.py",
+        "tools/original-manifest.sh"
+      ]
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/draw02-end-to-end.md",
+        "research/runtime/mouse-input-ring.md"
+      ],
+      "evidence": [
+        "DRAW02.draw02-mouse-ring-negative-01-20261012",
+        "DRAW02.draw02-mouse-dispatch-static-negative-01-20261012",
+        "DRAW02.draw02-mouse-dispatch-static-02-20261012",
+        "DRAW02.draw02-mouse-ring-original-02-20261012"
+      ],
+      "id": "DRAW.mouse-ring-input",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4863776,
+          "build": "nocd-40209ca7",
+          "scope": "Prospective exact bounded input/client review; absent whole-function boundaries remain unassigned."
+        },
+        {
+          "address": 4864000,
+          "build": "nocd-40209ca7",
+          "scope": "Prospective exact bounded input/client review; absent whole-function boundaries remain unassigned."
+        },
+        {
+          "address": 4627248,
+          "build": "nocd-40209ca7",
+          "scope": "Prospective exact bounded input/client review; absent whole-function boundaries remain unassigned."
+        }
+      ],
+      "remaining_gaps": [
+        "Actual window procedure/queue consumer, concurrency, invalid index handling, input causality, persistent selection/tooltip and runtime equivalence remain open."
+      ],
+      "scope": "Prospective exact32record/40byte ring initialization, input bit/coordinate/transition writes and valid-index wrap behavior. Distinct from cursor painting and persistent selection; observed Windows message call anchors lack whole inventory functions.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "drawing_inventory",
+      "tests": [
+        "tools/inspect-drawing-mouse-dispatch.py",
+        "tools/test-drawing-mouse-ring.py",
+        "tests/drawing-mouse-ring-reference.cpp"
+      ],
+      "title": "Original mouse ring initialization and message-fed record writer",
+      "validation_dependencies": [
+        "research/runtime/coverage/binary-nocd.json",
+        "tests/surface-retry-reference.cpp",
+        "tools/inspect-drawing-canvas-storage.py"
+      ]
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/draw02-end-to-end.md",
+        "research/runtime/mouse-input-ring.md"
+      ],
+      "evidence": [
+        "DRAW02.draw02-mouse-dispatch-static-negative-01-20261012",
+        "DRAW02.draw02-mouse-dispatch-static-02-20261012"
+      ],
+      "id": "DRAW.region-mouse-callback",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4980128,
+          "build": "nocd-40209ca7",
+          "scope": "Prospective exact bounded input/client review; absent whole-function boundaries remain unassigned."
+        },
+        {
+          "address": 4870144,
+          "build": "nocd-40209ca7",
+          "scope": "Prospective exact bounded input/client review; absent whole-function boundaries remain unassigned."
+        },
+        {
+          "address": 6056532,
+          "build": "nocd-40209ca7",
+          "relation": "data",
+          "scope": "Exact static Region virtual-table slot0points to4fdad0; callback lacks discovered whole-function boundary, and bounded static windows do not qualify for a recovered-range execution exception."
+        }
+      ],
+      "remaining_gaps": [
+        "4fdad0and4bdd50anchors lack discovered whole-function inventory; bounded windows retain unassigned ranges. Persistent state, complete callback semantics, source/lifetime and native parity remain open."
+      ],
+      "scope": "Prospective exact Region constructor/control deactivation and virtual-table entry link to bounded4fdad0callback prefix. Scope only static reviewed instructions; actual callback routes and selection/tooltip effects pending.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "drawing_inventory",
+      "tests": [
+        "tools/inspect-drawing-mouse-dispatch.py"
+      ],
+      "title": "Original Region control mouse callback entry",
+      "validation_dependencies": [
+        "research/runtime/coverage/binary-nocd.json",
+        "tests/surface-retry-reference.cpp",
+        "tools/inspect-drawing-canvas-storage.py"
+      ]
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/draw02-end-to-end.md",
+        "research/runtime/actor-control-latches.md"
+      ],
+      "evidence": [
+        "DRAW02.draw02-selection-clients-static-01-20261012",
+        "DRAW02.draw02-selection-bracket-visual-01-20261012"
+      ],
+      "id": "DRAW.actor-control-latch-fields",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5272528,
+          "build": "nocd-40209ca7",
+          "scope": "Exact inventory-bounded field/control clients; static scope only."
+        },
+        {
+          "address": 5272816,
+          "build": "nocd-40209ca7",
+          "scope": "Exact inventory-bounded field/control clients; static scope only."
+        },
+        {
+          "address": 4870256,
+          "build": "nocd-40209ca7",
+          "scope": "Exact inventory-bounded field/control clients; static scope only."
+        }
+      ],
+      "remaining_gaps": [
+        "Static flag/count writes and later raw callback observation do not establish all persistent selection/highlight semantics, actor allocations/generations or lifetime. Regioncallback4fdad0/4ff13abranch lacks whole discovered function; existing unknown ranges retained. Full callback/control routes and presentation/native parity remain open."
+      ],
+      "scope": "Pinned static5073d0/5074f0actor field68/70setter/resetter branches and raw6e984ccount/6903e8mode updates, plus bounded missing-function4ff13aRegionzero-mode click branch and exact control-event dispatcher4a5070. Complete selection semantics, lifetime, indirect flows and native equivalence remain pending.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "drawing_inventory",
+      "tests": [
+        "tools/inspect-drawing-selection-clients.py"
+      ],
+      "title": "Original actor control latch and count fields",
+      "validation_dependencies": [
+        "research/runtime/coverage/binary-nocd.json",
+        "tools/inspect-drawing-canvas-storage.py"
+      ]
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/draw02-end-to-end.md",
+        "research/runtime/cursor-mutex-clients.md",
+        "research/runtime/rendering-required-dependencies-20261024.md",
+        "docs/native-rendering-dependencies.json"
+      ],
+      "evidence": [
+        "DRAW02.draw02-cursor-mutexes-static-01-20261012",
+        "DRAW02.draw02-cursor-waits-original-01-20261012",
+        "DRAW02.draw02-cursor-mutex-order-analysis-01-20261012",
+        "DRAW02.draw02-cursor-mutex-source-order-analysis-01-20261012",
+        "DRAW02.draw02-cursor-source-interval-analysis-01-20261012",
+        "DRAW02.draw02-cursor-mutex-whole120-original-01-20261012",
+        "DRAW02.draw02-cursor-refusal-analysis-negative-01-20261012",
+        "DRAW02.draw02-cursor-refusal-mutex-analysis-02-20261012",
+        "P1.required-rendering-dependencies-static-20261024"
+      ],
+      "id": "DRAW.cursor-mutex-clients",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4862128,
+          "build": "nocd-40209ca7",
+          "scope": "Exact inventory-bounded original cursor/mutex client; scope limited to stated static or owned gate execution."
+        },
+        {
+          "address": 4863952,
+          "build": "nocd-40209ca7",
+          "scope": "Exact inventory-bounded original cursor/mutex client; scope limited to stated static or owned gate execution."
+        },
+        {
+          "address": 4864416,
+          "build": "nocd-40209ca7",
+          "scope": "Exact inventory-bounded original cursor/mutex client; scope limited to stated static or owned gate execution."
+        },
+        {
+          "address": 4867504,
+          "build": "nocd-40209ca7",
+          "scope": "Exact inventory-bounded original cursor/mutex client; scope limited to stated static or owned gate execution."
+        },
+        {
+          "address": 4868368,
+          "build": "nocd-40209ca7",
+          "scope": "Exact inventory-bounded original cursor/mutex client; scope limited to stated static or owned gate execution."
+        },
+        {
+          "address": 5148032,
+          "build": "nocd-40209ca7",
+          "scope": "Exact inventory-bounded original cursor/mutex client; scope limited to stated static or owned gate execution."
+        }
+      ],
+      "remaining_gaps": [
+        "4e9df6disposal lacks whole discovered function and remains a bounded static window. Original642c58/6e1ec0handle lifetime, aliases, real wait/abandoned/failure ownership, nested-wait execution and complete lock ordering unproved. No new capture synchronization or source ownership/native parity claim.",
+        "Adding offline order-analysis test linkage changes the prospective cursor contract; the prior240celloriginal gate evidence remains historical. New offline order evidence does not assert fresh execution of that gate or all runtime ownership.",
+        "Longer source/mutexdiagnostic reproducesqueue28lease124foreigncursor4a4b01while source61copyactive. LatesttimernestedWaitreturns0atrefusaltick; missingAPIcompletionmarker/liveIDs prevent normalclosure. Physicalalias/ownership andsafesynchronizationunproved; newnegativeanalysislinkchangescontract, old240cellgatefingerprinthistorical."
+      ],
+      "scope": "Exact static foreground/timer mutex creation, client waits/releases and bounded disposal. Execute unchanged4a4910type/outer-wait/early-release/countdown gates over240owned cells, with inner cursor flag fixedzero. Nested repaint wait remains static only; real handle lifetime/ownership/fulllock order and safe diagnostic source synchronization pending.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "drawing_inventory",
+      "tests": [
+        "tools/inspect-drawing-cursor-mutexes.py",
+        "tools/test-drawing-cursor-waits.py",
+        "tests/drawing-cursor-wait-reference.cpp",
+        "tools/analyze-drawing-cursor-mutex-order.py",
+        "tools/analyze-drawing-cursor-refusal.py"
+      ],
+      "title": "Original cursor mutex setup and wait/release clients",
+      "validation_dependencies": [
+        "research/runtime/coverage/binary-nocd.json",
+        "tests/surface-retry-reference.cpp",
+        "tools/inspect-drawing-canvas-storage.py"
+      ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/native-copy-route-reachability.md",
+        "research/runtime/surface-rectangle-forwarding.md"
+      ],
+      "evidence": [
+        "COPYROUTES.static-20261017"
+      ],
+      "id": "DRAW.surface-clipper-attachment",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5811600,
+          "build": "nocd-40209ca7",
+          "scope": "Only conditional clipper attachment58b0f1..58b118; retains all other allocation/restore/retry/ownership branches as separate."
+        }
+      ],
+      "remaining_gaps": [
+        "Actual original windowed creation/callers, HWND or explicit-list shape, clip mutation/lifetime, driver clipping and all-game reachability remain unexecuted. This static branch does not establish live clipped GPU-copy execution."
+      ],
+      "scope": "Static NoCD58ad90creation window only:58b0f1tests6f68d8against the zero register and skips the58b106Surface2SetClipper(+70) call when nonzero; zero passes6f98d0to the selected surface interface. No claim all creation callers reach this branch, actual clip-list geometry, external driver state or native equivalence.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "drawing_inventory",
+      "tests": [
+        "tools/export-render-support.py"
+      ],
+      "title": "Selected original conditional surface clipper attachment"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/draw02-menu-return-copy.md",
+        "research/runtime/screen-presentation-recovery-20261024.md"
+      ],
+      "evidence": [
+        "DRAW02.draw02-menu-return-copy-static-01-20261013",
+        "DRAW02.draw02-menu-return-copy-static-02-20261013",
+        "DRAW02.draw02-menu-return-copy-static-03-20261013"
+      ],
+      "id": "DRAW.common-menu-return-copy-path",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5608912,
+          "build": "nocd-40209ca7",
+          "recovered_range": "campaign-mini-entry-5595d0",
+          "scope": "Existing eight-byte shared tick entry guard only; does not cover newly inspected body."
+        },
+        {
+          "address": 5817184,
+          "build": "nocd-40209ca7",
+          "scope": "Existing inventory-bounded rectangular copy source receiver and destination argument convention; no whole callback lifetime claim."
+        },
+        {
+          "address": 4866944,
+          "build": "nocd-40209ca7",
+          "scope": "Existing inventory-bounded restore-helper static context only, not executed branch validation."
+        }
+      ],
+      "original_candidates": [
+        "0x5597fd",
+        "0x5597f8"
+      ],
+      "remaining_gaps": [
+        "Static03confirms redraw call0x5597f8\u219258bf40 returning5597fd followed by4a4380; pop request branch at5596f1returnsbefore this path. Menu drawing requires+[8]nonzero/+[12]zero, with conditional foreground cursor call and temporary642c60zero. Indirect receiver slots and actual branch state remain unresolved.",
+        "The restore helper has guarded cursor/background paths and a direct saved-buffer641fc8\u21926a49e0 rectangular-copy call. Normalframe46b9fcandmenuredraw5597f8both use source receiver6a49e0\u2192destination6a4fe0. These are static wrapper identities, not source/view/backing ownership.",
+        "Common menu body5595d0..55981e remains missing from function inventory; only existing eight-byte entry guard is anchored and later branch addresses remain candidates. No full function-boundary recovery. Earlier static01/02source versions remain stale; oldcopyfailure remains failed.",
+        "Need fresh actual menu-redraw branch/request/worker/source witnesses for1600pixel case, current-source diagnostic controls, full route/lifetime and all47/21closure. No engine-stage promotion.",
+        "Separate RS.screen-tick-control-flow supplies the complete local caller with authored external service boundaries and an execution-backed range exception. This does not close the historical1600pixel failure,source/backing ownership,helper internals or full47/21route acceptance."
+      ],
+      "scope": "Inspect pinned original bytes around historical full-copy return address0x5597fd and retain exact static redraw branch/call context. Existing common menu tick entry guard links only eight bytes; undiscovered shared-tick body remains an original candidate. Rectangular-copy receiver convention and restore helper use existing inventory bounds. No executed menu branch, byte backing identity or ordering policy follows from static code alone.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "rendering",
+      "tests": [
+        "tools/inspect-drawing-return-copy.py"
+      ],
+      "title": "Common menu redraw copy caller and bounded static branch context",
+      "validation_dependencies": [
+        "tools/export-menu-support.py"
+      ]
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/uncovered-native-pixel-routes.md",
+        "research/runtime/native-pixel-routes-provenance-20261017.json",
+        "research/runtime/coverage/uncovered-pixel-routes-incoming-history-20261017.json"
+      ],
+      "evidence": [
+        "DRAW.raster-cpu-selection.original-20261017"
+      ],
+      "id": "DRAW.raster-cpu-selection",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4736112,
+          "build": "nocd-40209ca7",
+          "scope": "Two original CPUID instructions and ensuing four raster target assignments under authored platform contexts; unrelated initializer effects excluded."
+        },
+        {
+          "address": 4736496,
+          "build": "nocd-40209ca7",
+          "scope": "Original helper raw base-family/MMX fields used by the selector, not general CPU identification."
+        }
+      ],
+      "scope": "Original484470 initializer and4845f0 helper executed with authored CPUID leaf0/1 at their two unchanged instruction sites: raw base families0..15, MMX bit0/1, global6e1f38 values0/1/2/UINT_MAX. Observe four selected raster globals and object family/MMX preparation; original code and object guard bytes unchanged. Base family6 selects59521a/59603e/596490/596cb8, others5947b2/595b47/5968a4/597086; global override1 replaces only6c4e3c with57de00. No complete CPU detection, extended-family model, alternate live CPU game, other pointer writers, pixel algorithm or whole-function equivalence claim.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "drawing_inventory",
+      "tests": [
+        "tests/raster-cpu-selection-reference.cpp",
+        "tools/test-raster-cpu-selection.py"
+      ],
+      "title": "Original CPU base-family raster target selection",
+      "validation_dependencies": [
+        "tests/sprite-binary-reference.cpp",
+        "tools/original-manifest.sh"
+      ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/cursor-ownership-deferred-lifetime-20261025.md",
+        "research/runtime/cursor-lifetime-completion-20261025.md"
+      ],
+      "evidence": [
+        "CUR25.unaligned-harness-failure",
+        "CUR25.clients-queue-disposal"
+      ],
+      "id": "DRAW.deferred-surface-copy-lifetime",
+      "implementation": [
+        "reconstruction/rendering/cursor_clients.hpp",
+        "reconstruction/rendering/deferred_surface_copy.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5821872,
+          "build": "nocd-40209ca7",
+          "scope": "Enqueue copied rectangle metadata with borrowed source/destination wrappers."
+        },
+        {
+          "address": 5822048,
+          "build": "nocd-40209ca7",
+          "scope": "Priority drain resolves current wrappers and retires supported dispatches."
+        }
+      ],
+      "remaining_gaps": [
+        "Native owning queue/renderer integration, complete allocation alias/writer mapping, arbitrary concurrency/reentrancy and live replacement are not established.",
+        "Private native painter/queue lifetime is now implemented and exercised separately under NP.cursor-owned-compositor; original descriptor loading is compared under DRAW.cursor-resource-setup. These do not close original indirect source aliases,arbitrary legacy concurrency or installed live semantic cursor takeover."
+      ],
+      "scope": "Serial valid-memory128x44-byte queue enqueue/drain: copied rectangles, borrowed wrapper addresses, first free slot, full preservation, null-rectangle stale words, priorities0..2, status admission, busy retention, dispatch/retirement, holes/retry and wrapper/interface rebinding. Original copy wrappers are shared external dependencies. No AddRef/snapshot/ownership inferred; corruption bound is native refusal; arbitrary reentrancy/concurrency, invalid wrappers, real pixels and live owning replacement excluded.",
+      "status": {
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "drawing_inventory",
+      "tests": [
+        "tests/cursor-ownership-reference.cpp",
+        "tools/test-cursor-ownership.py"
+      ],
+      "title": "Original deferred copy queue and borrowed wrapper lifetime",
+      "validation_dependencies": [
+        "tests/surface-retry-reference.cpp",
+        "tools/coverage_evidence.py",
+        "tools/original_x86.py",
+        "tools/original-manifest.sh"
+      ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/cursor-ownership-deferred-lifetime-20261025.md",
+        "research/runtime/cursor-lifetime-completion-20261025.md"
+      ],
+      "evidence": [
+        "CUR25.unaligned-harness-failure",
+        "CUR25.clients-queue-disposal"
+      ],
+      "id": "DRAW.cursor-resource-disposal",
+      "implementation": [
+        "reconstruction/rendering/cursor_clients.hpp",
+        "reconstruction/rendering/deferred_surface_copy.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4863952,
+          "build": "nocd-40209ca7",
+          "scope": "Complete46-byte caller: optional close/clear then sprite and saved-background disposal."
+        }
+      ],
+      "remaining_gaps": [
+        "Native owning queue/renderer integration, complete allocation alias/writer mapping, arbitrary concurrency/reentrancy and live replacement are not established.",
+        "Private native painter/queue lifetime is now implemented and exercised separately under NP.cursor-owned-compositor; original descriptor loading is compared under DRAW.cursor-resource-setup. These do not close original indirect source aliases,arbitrary legacy concurrency or installed live semantic cursor takeover."
+      ],
+      "scope": "Serial4a37d0 CloseHandle and sprite/saved-background disposal ordering with scripted imports and unchanged original58b3e0 as an external dependency. Pending queue records/count survive while cursor wrapper interfaces clear. No automatic drain/cancel/retention; allocator/setup, release internals, dead-destination drain, real OS lifetime and concurrent/native/live safety remain separate.",
+      "status": {
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "drawing_inventory",
+      "tests": [
+        "tests/cursor-ownership-reference.cpp",
+        "tools/test-cursor-ownership.py"
+      ],
+      "title": "Original cursor disposal caller with pending deferred work",
+      "validation_dependencies": [
+        "tests/surface-retry-reference.cpp",
+        "tools/coverage_evidence.py",
+        "tools/original_x86.py",
+        "tools/original-manifest.sh"
+      ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/cursor-lifetime-completion-20261025.md"
+      ],
+      "evidence": [
+        "CUR26.resource-provenance"
+      ],
+      "id": "DRAW.cursor-resource-setup-static",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4862128,
+          "build": "nocd-40209ca7",
+          "scope": "Resource setup following INI descriptor loading; static instruction evidence only."
+        },
+        {
+          "address": 4861840,
+          "build": "nocd-40209ca7",
+          "scope": "Global cursor atlas bitmap reload; no independent live writer ownership established."
+        }
+      ],
+      "remaining_gaps": [
+        "Full descriptor caller execution is separately recorded under DRAW.cursor-resource-setup. The static census does not establish indirect source-alias/writer closure,real construction failure reachability or installed semantic cursor takeover."
+      ],
+      "scope": "Static NoCD4a30b0 setup and4a2f90 reload links: saved-background and atlas wrapper construction, fixed cell geometry, atlas bitmap/key/sentinel setup, mutex assignment and disposal relationship. Static direct-operand census is a discovery aid, not complete indirect writer closure or executable descriptor parser equivalence.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "drawing_inventory",
+      "tests": [
+        "tools/inspect-cursor-resources.py"
+      ],
+      "title": "Cursor setup resource provenance and direct alias inventory",
+      "validation_dependencies": [
+        "tools/coverage_evidence.py"
+      ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/cursor-lifetime-completion-20261025.md"
+      ],
+      "evidence": [
+        "CUR26.setup01",
+        "CUR26.setup02",
+        "CUR26.setup03"
+      ],
+      "id": "DRAW.cursor-resource-setup",
+      "implementation": [
+        "reconstruction/rendering/cursor_setup.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4862128,
+          "build": "nocd-40209ca7",
+          "scope": "Complete1643-byte setup caller; external CRT/OS/allocator endpoints scripted."
+        }
+      ],
+      "remaining_gaps": [
+        "Setup03 reruns528 cases in optimized and ASan/UBSan32 after master d98befe5 tooling integration,with the complete original setup body unchanged. Scripted endpoints do not prove real allocation/COM/profile failure reachability,invalid-memory behavior or complete indirect alias/writer closure. Setup01/02 retain historical fingerprints."
+      ],
+      "scope": "Bounded null-terminated current directory and profile strings with representable signed decimal conversions: unchanged full4a30b0 setup caller,INI path joining,repeated conversions,22 descriptors,missing-key preservation,at most12 frame tokens,trailing assignment text,resource create/fill/key/bitmap order,cell grid and unchecked mutex assignment. Scripted CRT/OS/allocator endpoints; does not recover allocator internals,real COM or indirect alias/writer ownership.",
+      "status": {
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "drawing_inventory",
+      "tests": [
+        "tests/cursor-setup-reference.cpp",
+        "tools/test-cursor-setup.py"
+      ],
+      "title": "Original cursor descriptor loading and resource setup caller",
+      "validation_dependencies": [
+        "tests/surface-retry-reference.cpp",
+        "reconstruction/rendering/cursor_clients.hpp",
+        "tools/coverage_claims.py",
+        "tools/coverage_evidence.py",
+        "tools/original_x86.py",
+        "tools/original-manifest.sh"
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_stable"
+        },
+        {
+          "equals": true,
+          "pointer": "/inputs_unchanged"
+        },
+        {
+          "equals": true,
+          "pointer": "/decoded/journal_integrity"
+        },
+        {
+          "equals": false,
+          "pointer": "/decoded/draw01_complete"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "DRAW.census.menu-observation-20261010",
+      "kind": "live_observation",
+      "record": "research/runtime/drawing-census-menu-observation-20261010.json",
+      "scope": "Original Main/Preferences/Quick/Single Player setup/Map Cancel and original shutdown with verified module base and closed bounded entry/return metadata. No exhaustive scenario/writer census, semantic caller ownership, pixel equivalence or drawing replacement.",
+      "sha256": "64f826169e9215765fa3367bfc9de7aa5d476493dd2d9edce78de1618b3a3c88",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_stable"
+        },
+        {
+          "equals": true,
+          "pointer": "/invalid_host_phase_refused"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "DRAW.census.phase-abi-20261010",
+      "kind": "native_integration",
+      "record": "research/runtime/drawing-census-phase-abi-20261010.json",
+      "scope": "Actual observer six-size ABI, invalid/persistently odd host phase refusal and LastError/FP/flags/register forwarding. Stable invalid host remains loss; live transient updates need separate evidence.",
+      "sha256": "2a19dbe9d6148bd561c660a3166620b57dd8c1709b9d217417042c9115abe064",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_stable"
+        },
+        {
+          "equals": true,
+          "pointer": "/inputs_unchanged"
+        },
+        {
+          "equals": 0,
+          "pointer": "/process_exit"
+        },
+        {
+          "equals": true,
+          "pointer": "/decoded/journal_integrity"
+        },
+        {
+          "equals": 0,
+          "pointer": "/decoded/lost_events"
+        },
+        {
+          "equals": 0,
+          "pointer": "/decoded/open_calls"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "DRAW.census.campaign-observation-20261010",
+      "kind": "live_observation",
+      "record": "research/runtime/drawing-census-campaign-observation-20261010.json",
+      "scope": "Original-active bounded campaign journey and strict call journal only; all scenario closures, pixels, side effects, writers, indirect ownership, borrowed graphics and recovery remain pending.",
+      "sha256": "780cb390236f0973ab3717fe381321dfd1e3fc9de6671fbb8382415ad5489a41",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_stable"
+        },
+        {
+          "equals": true,
+          "pointer": "/inputs_unchanged"
+        },
+        {
+          "equals": 0,
+          "pointer": "/process_exit"
+        },
+        {
+          "equals": true,
+          "pointer": "/decoded/journal_integrity"
+        },
+        {
+          "equals": 0,
+          "pointer": "/decoded/lost_events"
+        },
+        {
+          "equals": 0,
+          "pointer": "/decoded/open_calls"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "DRAW.census.enabled-movie-requests-20261010",
+      "kind": "live_observation",
+      "record": "research/runtime/drawing-census-enabled-movie-requests-20261010.json",
+      "scope": "Enabled original Intro0/Intro1 wrapper calls, fast return path and closed Main/setup/shutdown journal. Two wrapper returns1 after313/189ms do not prove movie decoding/playback or all failure semantics. Full enabled playback remains pending.",
+      "sha256": "91a1c7f7adf6f040a1f1b734ffb081f762b63c678289d6cc7c464a72f1a1f6d0",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": false,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_stable"
+        },
+        {
+          "equals": true,
+          "pointer": "/inputs_unchanged"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "DRAW.census.save-load-fault-20261010",
+      "kind": "live_observation",
+      "record": "research/runtime/drawing-census-save-load-fault-20261010.json",
+      "scope": "Failed original Load request with filename typed but no list-row selection; negative diagnostic only. Not successful persistence, graphics equivalence or scenario closure. Menu-only control omits drawing entry hooks but retains menu adapter.",
+      "sha256": "93d701b82f66ee33e0c7c50ecd342a4071d52e4dc3707001882e9971dd5b7ad0",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": false,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_stable"
+        },
+        {
+          "equals": true,
+          "pointer": "/inputs_unchanged"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "DRAW.census.save-load-menu-only-fault-20261010",
+      "kind": "live_observation",
+      "record": "research/runtime/drawing-census-save-load-menu-only-fault-20261010.json",
+      "scope": "Failed original Load request with filename typed but no list-row selection; negative diagnostic only. Not successful persistence, graphics equivalence or scenario closure. Menu-only control omits drawing entry hooks but retains menu adapter.",
+      "sha256": "13c231805216246da831f1161aff90c36b509bac137d1db36ed7239a6cae870a",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_stable"
+        },
+        {
+          "equals": true,
+          "pointer": "/inputs_unchanged"
+        },
+        {
+          "equals": 0,
+          "pointer": "/process_exit"
+        },
+        {
+          "equals": false,
+          "pointer": "/call_census_enabled"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "DRAW.census.save-load-menu-only-success-20261010",
+      "kind": "live_observation",
+      "record": "research/runtime/drawing-census-save-load-menu-only-success-20261010.json",
+      "scope": "Bounded original campaign Save/Load with actual list-row selection, original World/Mini/Preferences/defeat/Main return and exit0, drawing hooks absent. No call-journal or full persistence/pixel equivalence/scenario closure claim.",
+      "sha256": "e4abbb8e4d536cf957753988c60b68037fd02b9135d7a17db1e5d5d1444e61a6",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_stable"
+        },
+        {
+          "equals": true,
+          "pointer": "/inputs_unchanged"
+        },
+        {
+          "equals": 0,
+          "pointer": "/process_exit"
+        },
+        {
+          "equals": true,
+          "pointer": "/call_census_enabled"
+        },
+        {
+          "equals": true,
+          "pointer": "/decoded/journal_integrity"
+        },
+        {
+          "equals": 0,
+          "pointer": "/decoded/lost_events"
+        },
+        {
+          "equals": 0,
+          "pointer": "/decoded/open_calls"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "DRAW.census.save-load-observation-20261010",
+      "kind": "live_observation",
+      "record": "research/runtime/drawing-census-save-load-observation-20261010.json",
+      "scope": "Original-active bounded campaign Save/Load with actual one-row selection and retained engine save, original World/Mini/Preferences/defeat/Main/shutdown. Closed metadata journal, no exhaustive persistence/caller/graphics equivalence or DRAW-01 scenario closure.",
+      "sha256": "8622871f9659a306adb9a0c87849e5bb7c2c5101a1d57b5d37850eb25a8d0a00",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_stable"
+        },
+        {
+          "equals": true,
+          "pointer": "/register_flags_x87_sse_last_error_preserved"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "DRAW.census.movie-pop16-abi-20261010",
+      "kind": "native_integration",
+      "record": "research/runtime/drawing-census-movie-pop16-abi-20261010.json",
+      "scope": "Real observer callbacks preserve ABI/registers/flags/x87/SSE/LastError across0/4/8/12/16/20/24callee pops, SITE, same-stack tail unwind, invalid phase and frame exhaustion. Synthetic PE32 bodies only; actual splice/live/rendering coverage separate.",
+      "sha256": "c48594a2bf5e158a161b97f79f536a691af1056a086b06a90c4a2e1332e11d73",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_stable"
+        },
+        {
+          "equals": true,
+          "pointer": "/inputs_unchanged"
+        },
+        {
+          "equals": 0,
+          "pointer": "/process_exit"
+        },
+        {
+          "equals": true,
+          "pointer": "/decoded/journal_integrity"
+        },
+        {
+          "equals": 0,
+          "pointer": "/decoded/lost_events"
+        },
+        {
+          "equals": 0,
+          "pointer": "/decoded/open_calls"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "DRAW.census.movie-helpers-observation-20261010",
+      "kind": "live_observation",
+      "record": "research/runtime/drawing-census-movie-helpers-observation-20261010.json",
+      "scope": "Expanded69safe original metadata hooks plus1refusal. Both original startup movie setup/sample/wrapper entries observed; setup and sample each return0 and wrapper1. Closed original Main/setup/shutdown journal. Actual frame counts, Update/Blt results, audible output/full playback and complete caller/side-effect/lifetime/scenario closure remain pending.",
+      "sha256": "5a1f521b8da58904868ea3cfb2c1f6a214b3dc1f4bac19941b83c6693fe7869d",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": false,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_stable"
+        },
+        {
+          "equals": true,
+          "pointer": "/inputs_unchanged"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "DRAW.census.quick-battle-transition-fault-20261010",
+      "kind": "live_observation",
+      "record": "research/runtime/drawing-census-quick-battle-transition-fault-20261010.json",
+      "scope": "Failed original Quick Battle attempt reaches results after Escape; wrong fixture assumption waits for Preferences. No closed journal or Mini claim.",
+      "sha256": "628bf171c4675d3b50619e13d84ba08ccdd38b5ed77fb1195c4fb4f93172a4cb",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_stable"
+        },
+        {
+          "equals": true,
+          "pointer": "/inputs_unchanged"
+        },
+        {
+          "equals": 0,
+          "pointer": "/process_exit"
+        },
+        {
+          "equals": true,
+          "pointer": "/decoded/journal_integrity"
+        },
+        {
+          "equals": 0,
+          "pointer": "/decoded/lost_events"
+        },
+        {
+          "equals": 0,
+          "pointer": "/decoded/open_calls"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "DRAW.census.quick-battle-observation-20261010",
+      "kind": "live_observation",
+      "record": "research/runtime/drawing-census-quick-battle-observation-20261010.json",
+      "scope": "Bounded original Quick Battle map2/default rules/empty offered slots, World/input/ Escape/results/Continue/World/Escape/results/Quit/Quick/Main/exit0 with complete journal; no actual camera/tooltip/effect/pixel/all-writer/caller/API/lifetime or scenario closure.",
+      "sha256": "478e46726c2d5ff54da99814f846ca987d970f002f94ab874bced5436edff8f0",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_stable"
+        },
+        {
+          "equals": true,
+          "pointer": "/inputs_unchanged"
+        },
+        {
+          "equals": 0,
+          "pointer": "/process_exit"
+        },
+        {
+          "equals": true,
+          "pointer": "/decoded/journal_integrity"
+        },
+        {
+          "equals": 0,
+          "pointer": "/decoded/lost_events"
+        },
+        {
+          "equals": 0,
+          "pointer": "/decoded/open_calls"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "DRAW.census.quick-battle-accounted-observation-20261010",
+      "kind": "live_observation",
+      "record": "research/runtime/drawing-census-quick-battle-accounted-observation-20261010.json",
+      "scope": "Bounded original Quick Battle map2/default rules/empty offered slots, World/input/ Escape/results/Continue/World/Escape/results/Quit/Quick/Main/exit0 with complete journal; no actual camera/tooltip/effect/pixel/all-writer/caller/API/lifetime or scenario closure.",
+      "sha256": "7a75af418371f1c31e0bff3a12690cce79fa5c4b0a69192d55a00eae6f4bc4bf",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_stable"
+        },
+        {
+          "equals": true,
+          "pointer": "/inputs_unchanged"
+        },
+        {
+          "equals": 0,
+          "pointer": "/process_exit"
+        },
+        {
+          "equals": true,
+          "pointer": "/decoded/journal_integrity"
+        },
+        {
+          "equals": 0,
+          "pointer": "/decoded/lost_events"
+        },
+        {
+          "equals": 0,
+          "pointer": "/decoded/open_calls"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_summon/observed"
+        },
+        {
+          "equals": 4352,
+          "pointer": "/retained_spell_review/observed_mana_debit"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "DRAW.census.campaign-effects-observation-20261011",
+      "kind": "live_observation",
+      "record": "research/runtime/drawing-census-campaign-effects-observation-20261011.json",
+      "scope": "Prospectively registered bounded original campaign summon/effect phase and HUD inputs with sampled pool success. No complete effect-to-pixel, writer/caller/API/lifetime or scenario closure.",
+      "sha256": "4e38873606dafe392f66df158f6cfd3d0400bde1b2f5c6bd29c4132b65a9ab31",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_stable"
+        },
+        {
+          "equals": false,
+          "pointer": "/original_renderer_executed"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "DRAW.census.named-export-abi-20261011",
+      "kind": "native_integration",
+      "record": "research/runtime/drawing-census-named-export-abi-20261011.json",
+      "scope": "Current-source census callback synthetic ABI after named leave export. No original execution or logical ownership.",
+      "sha256": "42eefb0ada541bbdba78fcd9f5e5b6587aacf88f686c10d8f07e44d3f5c87cff",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_stable"
+        },
+        {
+          "equals": true,
+          "pointer": "/named_leave_export_checked"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "DRAW.census.export-checked-abi-20261011",
+      "kind": "native_integration",
+      "record": "research/runtime/drawing-census-export-checked-abi-20261011.json",
+      "scope": "Current-source census callback ABI and actual export-table check; no original renderer or logical ownership.",
+      "sha256": "245144706b9148717a4218cb9e36045a9a80ed965f0fc2618714538322190c05",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": "40209ca76705b5db04ea1974543bdec1739c68acdebdbefe2537ed025b8b7168",
+          "pointer": "/original_sha256"
+        }
+      ],
+      "id": "DRAW.surface-api.layouts-static-20261011",
+      "kind": "static",
+      "record": "research/runtime/drawing-surface-api-layout-static-review-20261011.json",
+      "scope": "Reviewed exact CALL layouts from original receiver/global/stack data flow, existing recovered Surface2 wrapper evidence and primary PE32 SDK prototypes. Not offset-only or universal dynamic type inference, new original execution, semantic buffer validity or closure.",
+      "sha256": "9265877584c21acec7cafc3a51ab02d9b27f4b7bbbdba0e1b020c06ebf0e6df9",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_stable"
+        },
+        {
+          "equals": true,
+          "pointer": "/input_unchanged"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_consumer_instructions_unchanged"
+        },
+        {
+          "equals": 58320,
+          "pointer": "/original_cases"
+        },
+        {
+          "equals": 58320,
+          "pointer": "/unique_matrix_cells"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "DRAW.queue-client-state.fixture-20261011",
+      "kind": "native_integration",
+      "record": "research/runtime/drawing-queue-client-state-20261011.json",
+      "scope": "Native headless fixture integration executing unchanged original consumer58320unique state cells with synthetic clip/backend/cleanup bindings. Literal original row/caller/cleanup observations only; no native renderer/original platform equivalence or helper/pixel/lifetime closure.",
+      "sha256": "d5bb6e1c0b668ab485ad8a747426145928b19dfa7cdb06c238ec86965993ca6e",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_stable"
+        },
+        {
+          "equals": true,
+          "pointer": "/input_unchanged"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_consumer_instructions_unchanged"
+        },
+        {
+          "equals": 984960,
+          "pointer": "/original_cases"
+        },
+        {
+          "equals": 984960,
+          "pointer": "/unique_matrix_cells"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "DRAW.queue-client-state.all-kinds-fixture-20261011",
+      "kind": "native_integration",
+      "record": "research/runtime/drawing-queue-all-kinds-state-20261011.json",
+      "scope": "Unchanged pinned consumer with synthetic backend/clip/cleanup bindings:984960unique empty/one/two row cells, all kinds-2..35, Video0/1, direct object marker/ordinary offset, sentinel and changed prior metadata, signed spans, strict clip and480/600height branches, raw0/1/high/negative backend results, postlude0/1. Original row/container and counter mutations and exact opaque CALL arguments are checked. Indexed/-127 variants, actual helper side effects, pixels, external objects/graphics and full dispatch/scenario closure remain outside this fixture.",
+      "sha256": "cdac56bbf1e0dbac0dd84df34e393b29c673c80aa19f1bb023b2667ab46e66f2",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_stable"
+        },
+        {
+          "equals": true,
+          "pointer": "/input_unchanged"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_instructions_unchanged"
+        },
+        {
+          "equals": 12288,
+          "pointer": "/original_cases"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "DRAW.queue-render-postlude.fixture-20261011",
+      "kind": "native_integration",
+      "record": "research/runtime/drawing-render-postlude-client-20261011.json",
+      "scope": "Unchanged original4d8ab0 render-postlude,57dc20frame/57dc60clip/57dc90getter and decimal formatter instructions with owned synthetic object/arrays. Canvas fill/Lock, font body and Surface Unlock are explicit synthetic bindings; client disabled/not-ready/null-Lock exits, prefix/signed decimal text, viewport/row alignment, metadata/real global stores and ignored failure results are checked. No actual pixels/font/canvas/COM/driver behavior, global ownership or live/scenario/full dispatch closure.",
+      "sha256": "7b1806551f8d41c867c9746a4b60ff64e07f51b9c653b74855e2e2bb9b7cf83e",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_stable"
+        },
+        {
+          "equals": true,
+          "pointer": "/input_unchanged"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_consumer_instructions_unchanged"
+        },
+        {
+          "equals": 4924800,
+          "pointer": "/original_cases"
+        },
+        {
+          "equals": 4924800,
+          "pointer": "/unique_matrix_cells"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "DRAW.queue-client-state.object-variants-fixture-20261011",
+      "kind": "native_integration",
+      "record": "research/runtime/drawing-queue-object-variants-state-20261011.json",
+      "scope": "Unchanged pinned consumer with synthetic backend/clip/cleanup bindings:4924800unique empty/one/two row cells, all kinds-2..35, Video0/1, direct/indexed object markers, ordinary/-127 offsets and AX1/high-EAX=12340001 distinctions, sentinel and changed prior metadata, signed spans, strict clip and480/600height branches, raw0/1/high/negative backend results, postlude0/1. Original row/container and counter mutations and exact opaque CALL arguments are checked. Actual helper side effects, pixels, external objects/graphics and full dispatch/scenario closure remain outside this fixture.",
+      "sha256": "7abf8c732aae4a28d2c9eafdfdb0c73e5b405e7f9310722a070adaa52e5e0965",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_stable"
+        },
+        {
+          "equals": true,
+          "pointer": "/input_unchanged"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_wrapper_instructions_unchanged"
+        },
+        {
+          "equals": 13824,
+          "pointer": "/original_cases"
+        },
+        {
+          "equals": 13824,
+          "pointer": "/unique_matrix_cells"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "DRAW.canvas-lock-recovery.fixture-20261011",
+      "kind": "native_integration",
+      "record": "research/runtime/drawing-lock-recovery-client-20261011.json",
+      "scope": "Unchanged original58b660 Lock wrapper client only: owned mock interfaces,13824unique selected result/callback/key/teardown/early-Unlock cells, descriptor zeroing/size and pitch/pointer writes, absent surface, exact lost code, Restore result retained separately from retryLock result, low16 key, zero/callback/sentinel endpoints, ordered teardown globals and DestroyWindow, optional auxiliary Unlock. External API/key/release/display/UI/sentinel bodies are scripted; list is empty. No real COM/driver recovery, actual pixels/font/asset reload, populated destructor list, reentrancy/null mutation, native equivalence or full scenario/dispatch completion.",
+      "sha256": "da20ed3631ec26b1a68a78035c7115ebed079b7e9693a1cb4aa43e333613ca62",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/input_unchanged"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_stable"
+        },
+        {
+          "equals": 18,
+          "pointer": "/counts/direct_immediate_assignments"
+        }
+      ],
+      "id": "DRAW.raster-pointer-assignments.static-20261011",
+      "kind": "static",
+      "record": "research/runtime/drawing-cpu-sites-static-20261011.json",
+      "scope": "Preserved pinned original file-backed C705 raster pointer immediate assignments only; nine discovered-owner/nine unassigned sibling sites. No executed configuration branches, runtime target or alias-writer exclusion.",
+      "sha256": "02d0fd599c15b0da272a6cc052bfe0e16b9384a04e6b961e443c9be251234628",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_stable"
+        },
+        {
+          "equals": true,
+          "pointer": "/input_unchanged"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_release_instructions_unchanged_during_release_cases"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_wrapper_instructions_unchanged"
+        },
+        {
+          "equals": 5184,
+          "pointer": "/release_cases"
+        },
+        {
+          "equals": 1024,
+          "pointer": "/callback_cases"
+        },
+        {
+          "equals": 9,
+          "pointer": "/outer_cases"
+        },
+        {
+          "equals": 6217,
+          "pointer": "/original_cases"
+        },
+        {
+          "equals": 864,
+          "pointer": "/shared_cap_second_release_cells"
+        },
+        {
+          "equals": 864,
+          "pointer": "/zero_count_decrement_cells"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "DRAW.canvas-release.fixture-20261011",
+      "kind": "native_integration",
+      "record": "research/runtime/drawing-canvas-release-original-20261011.json",
+      "scope": "Unchanged original58b3e0 canvas release client with owned nonnull scripted interfaces,5184unique present/aux/Release-result/list/current/count cells, exact shared1000iteration cap, optional slot152, clipper/current retirement, list compaction/index updates, counter decrement and object writes. Separately execute four unchanged fixed-receiver/one-shot callbacks over all256flag states twice and outer4a37d0 over nine handle/result cells, with58b3e0 mocked only in that second phase. No real COM/refcounts/object deallocation, driver, external mutation/reentrancy, invalid index/null+4, arbitrary list shapes, callback registration, actual exit flow correlation, pixels/lifetime, native equivalence or scenario/dispatch closure.",
+      "sha256": "4b6d912a39e16371e679491c22e4457c21e7e0187fec08e353519ecfb41340e5",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_stable"
+        },
+        {
+          "equals": true,
+          "pointer": "/input_unchanged"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_release_instructions_unchanged_during_release_cases"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_wrapper_instructions_unchanged"
+        },
+        {
+          "equals": 5184,
+          "pointer": "/release_cases"
+        },
+        {
+          "equals": 1024,
+          "pointer": "/callback_cases"
+        },
+        {
+          "equals": 9,
+          "pointer": "/outer_cases"
+        },
+        {
+          "equals": 6217,
+          "pointer": "/original_cases"
+        },
+        {
+          "equals": 864,
+          "pointer": "/shared_cap_second_release_cells"
+        },
+        {
+          "equals": 864,
+          "pointer": "/zero_count_decrement_cells"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "DRAW.canvas-release.range-fixture-20261011",
+      "kind": "native_integration",
+      "record": "research/runtime/drawing-canvas-release-original-range-20261011.json",
+      "scope": "Unchanged original58b3e0 canvas release client with owned nonnull scripted interfaces,5184unique present/aux/Release-result/list/current/count cells, exact shared1000iteration cap, optional slot152, clipper/current retirement, list compaction/index updates, counter decrement and object writes. Separately execute four unchanged fixed-receiver/one-shot callbacks over all256flag states twice and outer4a37d0 over nine handle/result cells, with58b3e0 mocked only in that second phase. No real COM/refcounts/object deallocation, driver, external mutation/reentrancy, invalid index/null+4, arbitrary list shapes, callback registration, actual exit flow correlation, pixels/lifetime, native equivalence or scenario/dispatch closure.",
+      "sha256": "db70f684437cbbf8cfc94a0201cb830e7b88dd1830281e242d1f36e1a0ea5181",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_stable"
+        },
+        {
+          "equals": true,
+          "pointer": "/input_unchanged"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_release_instructions_unchanged_during_release_cases"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_wrapper_instructions_unchanged"
+        },
+        {
+          "equals": 5184,
+          "pointer": "/release_cases"
+        },
+        {
+          "equals": 1024,
+          "pointer": "/callback_cases"
+        },
+        {
+          "equals": 9,
+          "pointer": "/outer_cases"
+        },
+        {
+          "equals": 6217,
+          "pointer": "/original_cases"
+        },
+        {
+          "equals": 864,
+          "pointer": "/shared_cap_second_release_cells"
+        },
+        {
+          "equals": 864,
+          "pointer": "/zero_count_decrement_cells"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "claims_pointer": "/claims",
+      "id": "DRAW.terminal-canvas-wrappers.original-range-20261011",
+      "kind": "isolated_original",
+      "original_hash_pointer": "/original_sha256",
+      "record": "research/runtime/drawing-canvas-release-original-range-20261011.json",
+      "scope": "Unchanged original58b3e0 canvas release client with owned nonnull scripted interfaces,5184unique present/aux/Release-result/list/current/count cells, exact shared1000iteration cap, optional slot152, clipper/current retirement, list compaction/index updates, counter decrement and object writes. Separately execute four unchanged fixed-receiver/one-shot callbacks over all256flag states twice and outer4a37d0 over nine handle/result cells, with58b3e0 mocked only in that second phase. No real COM/refcounts/object deallocation, driver, external mutation/reentrancy, invalid index/null+4, arbitrary list shapes, callback registration, actual exit flow correlation, pixels/lifetime, native equivalence or scenario/dispatch closure.",
+      "sha256": "db70f684437cbbf8cfc94a0201cb830e7b88dd1830281e242d1f36e1a0ea5181",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": false,
+          "pointer": "/success"
+        }
+      ],
+      "id": "DRAW02.draw02-hud-input-static-negative-01-20261012",
+      "kind": "static",
+      "record": "research/runtime/draw02-hud-input-static-negative-01.json",
+      "scope": "Initial inspector refusal for absent gameplay function boundaries; no original execution.",
+      "sha256": "6163f923f95fe950071671d2f7bc3f79a815882a618917674b1cd9aa3f4225a0",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        }
+      ],
+      "id": "DRAW02.draw02-hud-input-static-02-20261012",
+      "kind": "static",
+      "record": "research/runtime/draw02-hud-input-static-02.json",
+      "scope": "Pinned HUD owner and four gameplay-client windows; absent entries remain bounded discovery only.",
+      "sha256": "2978abd9517d5e6f9f875eb9991f75e0b21c9074f4d85a5a48c9b93fde564c6d",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        }
+      ],
+      "id": "DRAW02.draw02-hud-input-static-03-20261012",
+      "kind": "static",
+      "record": "research/runtime/draw02-hud-input-static-03.json",
+      "scope": "Pinned HUD owner/helper/producer/consumer windows and direct candidate global references; static only, indirect aliases/semantic selection pending.",
+      "sha256": "82dd8c93076a1c4cc7e4fc864f755dfa3188e1bd062fcf7f45ad42e9d95e1369",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": false,
+          "pointer": "/success"
+        }
+      ],
+      "id": "DRAW02.draw02-cursor-clients-static-negative-01-20261012",
+      "kind": "static",
+      "record": "research/runtime/draw02-cursor-clients-static-negative-01.json",
+      "scope": "Preserved static reader refusal for missing4eaaf0function; no original execution.",
+      "sha256": "9badb02c3c52a4b065e0039f05375c516c7a5d8903a72e1769ed7194f5a9cc0a",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        }
+      ],
+      "id": "DRAW02.draw02-cursor-clients-static-02-20261012",
+      "kind": "static",
+      "record": "research/runtime/draw02-cursor-clients-static-02.json",
+      "scope": "Pinned exact cursor clients/imports plus bounded timer8byteanchor and exact retained foreign-tag32caller4a4b01to58c360; source overlap/ownership/gameplay picking remain false.",
+      "sha256": "7b3e5b556a578d277e28f1f48c31fcb960a1883cd807b44635d780268dfd4838",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": false,
+          "pointer": "/success"
+        }
+      ],
+      "id": "DRAW02.draw02-mouse-ring-negative-01-20261012",
+      "kind": "static",
+      "record": "research/runtime/draw02-mouse-ring-negative-01.json",
+      "scope": "Retained sandboxSIGSYS before emitted case rows; no successful original execution.",
+      "sha256": "b195657a31aaeeac043c8bcca3302aa5a29c918edbb04265c93c44eea752e964",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": false,
+          "pointer": "/success"
+        }
+      ],
+      "id": "DRAW02.draw02-mouse-dispatch-static-negative-01-20261012",
+      "kind": "static",
+      "record": "research/runtime/draw02-mouse-dispatch-static-negative-01.json",
+      "scope": "Retained static refusal of mistaken GetKeyState label; import isGetAsyncKeyState.",
+      "sha256": "722e03d59bc5a2a552358e32b992f37eeb6daa209af7bf7262dddbb835ceea6c",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        }
+      ],
+      "id": "DRAW02.draw02-mouse-dispatch-static-02-20261012",
+      "kind": "static",
+      "record": "research/runtime/draw02-mouse-dispatch-static-02.json",
+      "scope": "Exact bounded mouse initializer/writer/control deactivation/Region constructor/camera input and missing-function caller/Region callback anchors; whole callback/selection/tooltip unverified.",
+      "sha256": "732760d5d0690b56bcf470a7a4bf8bec799419ec77852b36c61b14cf04b18462",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_stable"
+        },
+        {
+          "equals": true,
+          "pointer": "/input_unchanged"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_writer_instructions_unchanged"
+        },
+        {
+          "equals": 55296,
+          "pointer": "/original_cases"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "claims_pointer": "/claims",
+      "id": "DRAW02.draw02-mouse-ring-original-02-20261012",
+      "kind": "isolated_original",
+      "original_hash_pointer": "/original_sha256",
+      "record": "research/runtime/draw02-mouse-ring-original-02.json",
+      "scope": "Unchanged original4a3800privately mapped32bit owned valid-index mouse ring over55296cells; full record/unrelated cells/flags/unsignedlow16coordinates/one mocked Alt poll/indexwrap/collisiontail checked. No running game/window procedure/concurrency/invalidindices/persistent selection/tooltip/native parity.",
+      "sha256": "e0c62299ae1a8c659e1db2ed0f2732a9b5e80f6687071f98dd4229821d27a460",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        }
+      ],
+      "id": "DRAW02.draw02-selection-clients-static-01-20261012",
+      "kind": "static",
+      "record": "research/runtime/draw02-selection-clients-static-01.json",
+      "scope": "Exact static dispatcher/actor68/70setter/resetter/count/mode and bounded missing-function Regionzero-modeclickbranch; unknown ranges preserved.",
+      "sha256": "dd4e54f3f3714758231ad89a8bd398a3c4caba7106b2f5065e02699005169d11",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        }
+      ],
+      "id": "DRAW02.draw02-selection-bracket-visual-01-20261012",
+      "kind": "static",
+      "record": "research/runtime/draw02-selection-bracket-visual-01.json",
+      "scope": "Manual retained image3/4visual bracket persistence after pointer moves away; unbound physical/frame/source/native parity remain open.",
+      "sha256": "570e0c86c3d5d9afb5b3a125a9d82dec0f8a677a89c2daafb3d88388a42aef59",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        }
+      ],
+      "id": "DRAW02.draw02-cursor-mutexes-static-01-20261012",
+      "kind": "static",
+      "record": "research/runtime/draw02-cursor-mutexes-static-01.json",
+      "scope": "Exact static zero-argument constructors, foreground10mswait, timerouter10ms/innerFFFFFFFFwait and release order, plus bounded disposal. Full runtime ownership/lifetime/source synchronization unproved.",
+      "sha256": "1fc97ba463a765b8a077f1b7f98f816faa149908ff928e31d973b69363430a63",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_stable"
+        },
+        {
+          "equals": true,
+          "pointer": "/input_unchanged"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_timer_instructions_unchanged"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "claims_pointer": "/claims",
+      "id": "DRAW02.draw02-cursor-waits-original-01-20261012",
+      "kind": "isolated_original",
+      "original_hash_pointer": "/original_sha256",
+      "record": "research/runtime/draw02-cursor-waits-original-01.json",
+      "scope": "Unchanged original4a4910outer type/result/screen/countdown/early-release gates over240owned cells,96Waitcalls24Releasecalls; no nested drawing/wait, real OS ownership/lifetime or safe source synchronization.",
+      "sha256": "58d64d5b2159fe61dd3e07112ba26b442693c98a835b1256e103d4ae92b45246",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        }
+      ],
+      "id": "DRAW02.draw02-cursor-mutex-order-analysis-01-20261012",
+      "kind": "static",
+      "record": "research/runtime/draw02-cursor-mutex-order-analysis-01.json",
+      "scope": "Immutable originalcaller/orderanalysis286timerouter1\u2192inner2FFFFFFFFwait\u2192innerrelease\u2192outerreleasechains0gaps; bothtrackedIDsclosed. Scope onlyoneobservedrun, no allaliases/ownership/abandoned/safeaddedlocking.",
+      "sha256": "a49a7f92b30b170adf6b43d394d031e0ed3828fda5a9fb24c3e04c61b47319fe",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        }
+      ],
+      "id": "DRAW02.draw02-cursor-mutex-source-order-analysis-01-20261012",
+      "kind": "static",
+      "record": "research/runtime/draw02-cursor-mutex-source-order-analysis-01.json",
+      "scope": "Immutable100completeobservedtimerouterwait/innerwait/innerrelease/outerreleasechains0gapsinprotectedsourcecapture; noownership/alias/fullorder/safesynchronizationclaim.",
+      "sha256": "8fc44f920843a7de74c2d27fa7fe16a5682496443342a340df04b8623d7983b5",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": false,
+          "pointer": "/success"
+        }
+      ],
+      "id": "DRAW02.draw02-cursor-refusal-analysis-negative-01-20261012",
+      "kind": "static",
+      "record": "research/runtime/draw02-cursor-refusal-analysis-negative-01.json",
+      "scope": "Preserved initialofflineanalyzerrefusal ofassumption missingcompletionmarkeralsoimpliesabsentterminalrow; actualrowretainedseparately.",
+      "sha256": "5cacc701c95f08d60419f1d5577ba8be8e45eb7c72f783dd1fa0a89d19141e2e",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        }
+      ],
+      "id": "DRAW02.draw02-cursor-refusal-mutex-analysis-02-20261012",
+      "kind": "static",
+      "record": "research/runtime/draw02-cursor-refusal-mutex-analysis-02.json",
+      "scope": "Currentimmutablenegativeanalysis3193pairedmutexcalls2liveIDs,latesttimerinnerWaitmutex2returns0atqueue28lease124refusaltickwith exactcursorAPIrecordpoint,0latermatchingrelease; APIterminalrowpresentcompletionmarkerabsent. Noatomicownership/sourceoverlap/racerepair/addedlocking/fullparity.",
+      "sha256": "d8591a1ac82e1514aaa642d23d348ee9b63c6a7badb5c77f2f43ce5c65ba82cf",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": false,
+          "pointer": "/original_code_executed"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "id": "DRAW02.draw02-menu-return-copy-static-01-20261013",
+      "kind": "static",
+      "record": "research/runtime/draw02-menu-return-copy-static-01.json",
+      "scope": "Historical bounded static caller-window export; earlier tool version retained. No original branch execution, new function boundary, backing ownership or ordering repair.",
+      "sha256": "c1edfea529596b4f08199e9f029e818b44449b41a500d00ff92e81b41048ab4b",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": false,
+          "pointer": "/original_code_executed"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "id": "DRAW02.draw02-menu-return-copy-static-02-20261013",
+      "kind": "static",
+      "record": "research/runtime/draw02-menu-return-copy-static-02.json",
+      "scope": "Historical bounded static caller-window export; earlier tool version retained. No original branch execution, new function boundary, backing ownership or ordering repair.",
+      "sha256": "3ffde08bcd9750e6f2c582e878a9c70e13b7417f98c2f53834af0ad6392adcdd",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": false,
+          "pointer": "/original_code_executed"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "id": "DRAW02.draw02-menu-return-copy-static-03-20261013",
+      "kind": "static",
+      "record": "research/runtime/draw02-menu-return-copy-static-03.json",
+      "scope": "Current pinned static export: exact menu/frame/save caller bytes and inventory-bounded restore helper/rectangular receiver. No original branch execution, new function boundary, backing ownership or ordering repair.",
+      "sha256": "7fa657f5f79c7d71bd5dd4abb2367ac84cae43d5b548e4d160e783d55b1d268c",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": 6967264,
+          "pointer": "/exact_copy_link/source_wrapper"
+        },
+        {
+          "equals": 6561736,
+          "pointer": "/exact_copy_link/destination_wrapper"
+        }
+      ],
+      "id": "DRAW02.draw02-cursor-clients-direction-static-01-20261013",
+      "kind": "static",
+      "record": "research/runtime/draw02-cursor-clients-direction-static-01.json",
+      "scope": "Fresh pinned static cursor-client inspection corrects receiver/source6a4fe0 and first-argument/destination641fc8 at4a4b01. Old report/hash retained; no engine execution or backing ownership.",
+      "sha256": "ebd4d89465789ab6bd875f54d7c4f0f69c7e868f1a3e87c3bf43a5a261a8a03b",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_stable"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_verified_before_after"
+        },
+        {
+          "equals": 128,
+          "pointer": "/selection/case_count"
+        },
+        {
+          "equals": true,
+          "pointer": "/selection/original_code_unchanged"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "claims_pointer": "/claims",
+      "id": "DRAW.raster-cpu-selection.original-20261017",
+      "kind": "isolated_original",
+      "original_hash_pointer": "/original_sha256",
+      "record": "research/runtime/native-raster-cpu-selection-20261017.json",
+      "scope": "128 isolated original-initializer executions with authored CPUID contexts; CPU base-family raster pointer selection and one global override only. Linux per-thread instruction trapping, original code unchanged. No live game, native pixel comparison, extended-family or complete CPU detection claim.",
+      "sha256": "ca076a164f5d0727a804a1bd2be27c478bca5a7173e5b6d6418e2a23cdea183e",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_stable"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_manifest_verified_before_after"
+        },
+        {
+          "equals": 10368,
+          "pointer": "/optimized/client_cases"
+        },
+        {
+          "equals": 1280,
+          "pointer": "/optimized/queue_cases"
+        },
+        {
+          "equals": 12,
+          "pointer": "/optimized/dispose_cases"
+        },
+        {
+          "equals": 6,
+          "pointer": "/optimized/retry_cases"
+        },
+        {
+          "equals": true,
+          "pointer": "/sanitized/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/optimized/original_instructions_unchanged"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "claims_pointer": "/claims",
+      "id": "CUR25.clients-queue-disposal",
+      "kind": "isolated_original",
+      "original_hash_pointer": "/original_sha256",
+      "record": "research/runtime/cursor-ownership-results-20261025/execution02.json",
+      "scope": "Serial valid-memory cursor client, deferred queue and disposal caller control/state comparison. Scripted OS/COM endpoints; unchanged original copy/destructor bodies are shared external dependencies. No physical pixels, real OS concurrency, allocation alias ownership or installed native cursor replacement.",
+      "sha256": "01cd6edccda41f41604e078008019beb6def9c54a6ecfca3833224c7ca9a6e30",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": false,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_stable"
+        }
+      ],
+      "id": "CUR25.unaligned-harness-failure",
+      "kind": "static",
+      "record": "research/runtime/cursor-ownership-results-20261025/execution01.json",
+      "scope": "Negative prospective execution: optimized comparison passed but sanitizer rejected a host reference to the unaligned resolution DWORD. Retained source version is historical; no successful current comparison credit.",
+      "sha256": "4dbcf5255c380a8aff51084e7613eb86c6170d422c267548e3642ebf4723d0fc",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/manifest_before_after"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_stable"
+        }
+      ],
+      "id": "CUR26.resource-provenance",
+      "kind": "static",
+      "record": "research/runtime/cursor-lifetime-completion-results-20261025/resources02.json",
+      "scope": "Pinned original direct-operand census and complete resource setup/release instruction windows. No indirect closure or original execution claim.",
+      "sha256": "3c0da433d08024204f37e1426335be79338c8f6d098392cbedbe333ddc58117a",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_stable"
+        },
+        {
+          "equals": true,
+          "pointer": "/manifest_before_after"
+        },
+        {
+          "equals": 528,
+          "pointer": "/optimized/cases"
+        },
+        {
+          "equals": 528,
+          "pointer": "/sanitized/cases"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "claims_pointer": "/claims",
+      "id": "CUR26.setup01",
+      "kind": "isolated_original",
+      "original_hash_pointer": "/original_sha256",
+      "record": "research/runtime/cursor-lifetime-completion-results-20261025/setup01.json",
+      "scope": "Bounded null-terminated current directory and profile strings with representable signed decimal conversions: unchanged full4a30b0 setup caller,INI path joining,repeated conversions,22 descriptors,missing-key preservation,at most12 frame tokens,trailing assignment text,resource create/fill/key/bitmap order,cell grid and unchecked mutex assignment. Scripted CRT/OS/allocator endpoints; does not recover allocator internals,real COM or indirect alias/writer ownership.",
+      "sha256": "3c22cf7d63ec64e185628cd1931e1f402b67fe325c7a2a5836e27d29da90edc9",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_stable"
+        },
+        {
+          "equals": true,
+          "pointer": "/manifest_before_after"
+        },
+        {
+          "equals": 528,
+          "pointer": "/optimized/cases"
+        },
+        {
+          "equals": 528,
+          "pointer": "/sanitized/cases"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "claims_pointer": "/claims",
+      "id": "CUR26.setup02",
+      "kind": "isolated_original",
+      "original_hash_pointer": "/original_sha256",
+      "record": "research/runtime/cursor-lifetime-completion-results-20261025/setup02.json",
+      "scope": "Bounded null-terminated current directory and profile strings with representable signed decimal conversions: unchanged full4a30b0 setup caller,INI path joining,repeated conversions,22 descriptors,missing-key preservation,at most12 frame tokens,trailing assignment text,resource create/fill/key/bitmap order,cell grid and unchecked mutex assignment. Scripted CRT/OS/allocator endpoints; does not recover allocator internals,real COM or indirect alias/writer ownership.",
+      "sha256": "d156fe1fbcfe06b93a0b1da0c9ee78bdd90eaac9e886dc09ec6a0d4358c4f927",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_stable"
+        },
+        {
+          "equals": true,
+          "pointer": "/manifest_before_after"
+        },
+        {
+          "equals": 528,
+          "pointer": "/optimized/cases"
+        },
+        {
+          "equals": 528,
+          "pointer": "/sanitized/cases"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "claims_pointer": "/claims",
+      "id": "CUR26.setup03",
+      "kind": "isolated_original",
+      "original_hash_pointer": "/original_sha256",
+      "record": "research/runtime/cursor-lifetime-completion-results-20261025/setup03.json",
+      "scope": "Bounded null-terminated current directory and profile strings with representable signed decimal conversions: unchanged full4a30b0 setup caller,INI path joining,repeated conversions,22 descriptors,missing-key preservation,at most12 frame tokens,trailing assignment text,resource create/fill/key/bitmap order,cell grid and unchecked mutex assignment. Scripted CRT/OS/allocator endpoints; does not recover allocator internals,real COM or indirect alias/writer ownership.",
+      "sha256": "334bdb526724c55c0dd85574cf5ce3a4152d648559842898149696d87d0e2c55",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_stable"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_manifest_verified_before_after"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "claims_pointer": "/claims",
+      "id": "CR07.recovered-clients01",
+      "kind": "isolated_original",
+      "original_hash_pointer": "/original_sha256",
+      "record": "research/runtime/cursor-resolution-results-20261107/original-client-controls-02.json",
+      "scope": "Serial valid-memory cursor client, deferred queue and disposal caller control/state comparison. Scripted OS/COM endpoints; unchanged original copy/destructor bodies are shared external dependencies. No physical pixels, real OS concurrency, allocation alias ownership or installed native cursor replacement.",
+      "sha256": "3477a742393d22893b15dc892de32f0da68b1d2dc3ae0c50894ab4619ac2ed98",
+      "sources_pointer": "/sources"
+    }
+  ],
+  "scenarios": [
+    {
+      "behaviors": [
+        "DRAW.census.call-journal",
+        "DRAW.census.journey-driver"
+      ],
+      "evidence": [
+        "DRAW.census.menu-observation-20261010"
+      ],
+      "id": "original-drawing-census-menus-20261010",
+      "level": "live_observation",
+      "scope": "Original Main/Preferences/Quick/Single Player setup/Map Cancel and original quit, with bounded paired call journal only. No all-writer census, pixel comparison or complete DRAW-01 closure.",
+      "tests": [
+        "tools/capture-drawing-census-game.py"
+      ]
+    },
+    {
+      "behaviors": [
+        "DRAW.census.call-journal",
+        "DRAW.census.journey-driver"
+      ],
+      "evidence": [
+        "DRAW.census.campaign-observation-20261010"
+      ],
+      "id": "original-drawing-census-campaign-20261010",
+      "level": "live_observation",
+      "scope": "Bounded unchanged-original campaign entry, camera/cursor inputs, Hermes dialogue dismissal, Mini/Preferences/World return, Quit confirmation/defeat/Main/shutdown. Call metadata journal integrity only; no complete scenario census, pixel equivalence, all writer/API or lifetime claim.",
+      "tests": [
+        "tools/capture-drawing-census-game.py"
+      ]
+    },
+    {
+      "behaviors": [
+        "DRAW.census.call-journal",
+        "DRAW.census.journey-driver"
+      ],
+      "evidence": [
+        "DRAW.census.enabled-movie-requests-20261010",
+        "DRAW.census.movie-helpers-observation-20261010"
+      ],
+      "id": "original-drawing-census-enabled-movies-20261010",
+      "level": "live_observation",
+      "scope": "Explicitly enabled original startup movie requests followed by Main/setup traversal and normal original quit. Actual callee observations required; no movie controls/full placement, pixels, borrowed API or complete scenario claim.",
+      "tests": [
+        "tools/capture-drawing-census-game.py"
+      ]
+    },
+    {
+      "behaviors": [
+        "DRAW.census.call-journal",
+        "DRAW.census.journey-driver"
+      ],
+      "evidence": [
+        "DRAW.census.save-load-fault-20261010",
+        "DRAW.census.save-load-menu-only-fault-20261010",
+        "DRAW.census.save-load-menu-only-success-20261010",
+        "DRAW.census.save-load-observation-20261010"
+      ],
+      "id": "original-drawing-census-save-load-20261010",
+      "level": "live_observation",
+      "scope": "Private original campaign Save/Load screens, new disposable file and original saved-map/World return, followed by original Quit/defeat/Main/shutdown. Drawing metadata only; full persistence, arbitrary map, caller/graphics side effects and scenario census remain pending.",
+      "tests": [
+        "tools/capture-drawing-census-game.py"
+      ]
+    },
+    {
+      "behaviors": [
+        "DRAW.census.call-journal",
+        "DRAW.census.journey-driver"
+      ],
+      "evidence": [
+        "DRAW.census.quick-battle-transition-fault-20261010",
+        "DRAW.census.quick-battle-observation-20261010",
+        "DRAW.census.quick-battle-accounted-observation-20261010"
+      ],
+      "id": "original-drawing-census-quick-battle-20261010",
+      "level": "live_observation",
+      "scope": "Original second offered Quick Battle map with unchanged setup rules/assignments, bounded World/camera/HUD/cursor inputs and original Escape/results/Continue/World/Escape/results/Quit/Quick/Main/shutdown. No Quick Mini claim; metadata only, no semantic effect/tooltip, exhaustive census or pixel equivalence.",
+      "tests": [
+        "tools/capture-drawing-census-game.py"
+      ]
+    },
+    {
+      "behaviors": [
+        "DRAW.census.call-journal",
+        "DRAW.census.journey-driver"
+      ],
+      "evidence": [
+        "DRAW.census.campaign-effects-observation-20261011"
+      ],
+      "id": "original-drawing-census-campaign-effects-20261011",
+      "level": "live_observation",
+      "scope": "Original Adept campaign entry/dialogue dismissal, physical Zombie cast confirmed by passive original creature pool, bounded creature animation/HUD/cursor inputs and Mini/Preferences/Quit/defeat/Main/shutdown. Complete bounded drawing journal only, no all-effect/all-writer/pixel/API/lifetime or complete scenario census.",
+      "tests": [
+        "tools/capture-drawing-census-game.py"
+      ]
+    },
+    {
+      "behaviors": [
+        "DRAW.census.call-journal"
+      ],
+      "evidence": [
+        "DRAW.census.named-export-abi-20261011",
+        "DRAW.census.export-checked-abi-20261011"
+      ],
+      "id": "drawing-census-export-abi-20261011",
+      "level": "headless",
+      "scope": "Current-source census callbacks/stubs under synthetic PE32 bodies after adding the named native leave export. Selected register/flags/x87/SSE/LastError,0\u201324cleanup, tail8/site/phase/exhaustion forwarding only; no original renderer, original splice or logical ownership execution.",
+      "tests": [
+        "tools/test-drawing-census-abi.py",
+        "tests/drawing-census-abi.c",
+        "tests/canvas-startup-call.S"
+      ]
+    },
+    {
+      "behaviors": [
+        "DRAW.queue-client-state"
+      ],
+      "evidence": [
+        "DRAW.queue-client-state.fixture-20261011"
+      ],
+      "id": "original-drawing-queue-client-state-20261011",
+      "level": "headless",
+      "scope": "Native headless integration fixture executing the unchanged original consumer58320case state/clip/postlude matrix with synthetic external/backend bindings. No actual helper effects, graphics driver/COM lifetime/pixels, native rendering equivalence, live scenario or full dispatch proof.",
+      "tests": [
+        "tools/test-drawing-queue-state.py",
+        "tests/drawing-queue-state-reference.cpp"
+      ]
+    },
+    {
+      "behaviors": [
+        "DRAW.queue-client-state"
+      ],
+      "evidence": [
+        "DRAW.queue-client-state.all-kinds-fixture-20261011"
+      ],
+      "id": "original-drawing-queue-all-kinds-state-20261011",
+      "level": "headless",
+      "scope": "Native headless integration executing unchanged original consumer984960unique all-kinds client-state cells, bounded synthetic backends, complete compressed case archive/raw hash comparison. No native recovered implementation or native renderer/original platform comparison, indexed/-127/object/general helper/graphics lifetime/live scenario/full dispatch claim.",
+      "tests": [
+        "tools/test-drawing-queue-state.py",
+        "tests/drawing-queue-state-reference.cpp"
+      ]
+    },
+    {
+      "behaviors": [
+        "DRAW.queue-render-postlude"
+      ],
+      "evidence": [
+        "DRAW.queue-render-postlude.fixture-20261011"
+      ],
+      "id": "original-drawing-render-postlude-client-20261011",
+      "level": "headless",
+      "scope": "Native headless integration of unchanged original render-postlude/clip/frame/decimal instructions with owned object/row arrays and synthetic external fill/Lock/font/slot128bindings.12288unique selected client cases, no original platform/native renderer/lifetime or full dispatch/scenario proof.",
+      "tests": [
+        "tools/test-drawing-postlude.py",
+        "tests/drawing-postlude-reference.cpp"
+      ]
+    },
+    {
+      "behaviors": [
+        "DRAW.queue-client-state"
+      ],
+      "evidence": [
+        "DRAW.queue-client-state.object-variants-fixture-20261011"
+      ],
+      "id": "original-drawing-queue-object-variants-state-20261011",
+      "level": "headless",
+      "scope": "Native integration of unchanged pinned consumer with synthetic external bindings:4924800unique direct/indexed marker and ordinary/-127 offset cells, all kinds-2..35, changed prior metadata/clip boundaries, AX1/high-EAX distinction and postlude client state. No helper body/pixel/external object/lifetime or complete live dispatch/scenario proof.",
+      "tests": [
+        "tools/test-drawing-queue-state.py",
+        "tests/drawing-queue-state-reference.cpp"
+      ]
+    },
+    {
+      "behaviors": [
+        "DRAW.canvas-lock-recovery"
+      ],
+      "evidence": [
+        "DRAW.canvas-lock-recovery.fixture-20261011"
+      ],
+      "id": "original-drawing-lock-recovery-client-20261011",
+      "level": "headless",
+      "scope": "Native integration of unchanged58b660client with owned scripted external interfaces/reload/UI,13824selected success/lost/generic/nonzero result schedules, key/callback/teardown/early-Unlock state. No real driver/pixels/ownership/reentrant destructor or complete live scenario/dispatch proof.",
+      "tests": [
+        "tools/test-drawing-lock-recovery.py",
+        "tests/drawing-lock-recovery-reference.cpp"
+      ]
+    },
+    {
+      "behaviors": [
+        "DRAW.canvas-release-client",
+        "DRAW.terminal-canvas-wrappers"
+      ],
+      "evidence": [
+        "DRAW.canvas-release.fixture-20261011",
+        "DRAW.canvas-release.range-fixture-20261011",
+        "DRAW.terminal-canvas-wrappers.original-range-20261011"
+      ],
+      "id": "drawing-canvas-release-original-20261011",
+      "level": "headless",
+      "scope": "Isolated unchanged original canvas release client plus five original terminal wrapper routines with separate scripted boundaries and explicit exclusions; no live exit comparison or scenario/dispatch closure.",
+      "tests": [
+        "tests/drawing-canvas-release-reference.cpp",
+        "tools/test-drawing-canvas-release.py"
+      ],
+      "title": "drawing-canvas-release-original-20261011"
+    }
+  ],
+  "schema": 1,
+  "subsystem": "DRAW"
+}

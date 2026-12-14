@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 
 from coverage_claims import behavior_contract, required_sources, scenario_contract
+from coverage_register import load_register
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -46,7 +47,7 @@ def main():
     parser.add_argument('--scenario', action='append', default=[])
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
-    value = declaration(ROOT, json.loads(args.register.read_text()), args.behavior, args.scenario)
+    value = declaration(ROOT, load_register(ROOT, args.register), args.behavior, args.scenario)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with args.output.open('x') as out:
         json.dump(value, out, indent=2)

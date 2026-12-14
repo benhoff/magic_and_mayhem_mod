@@ -20,7 +20,8 @@ class JourneyTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.catalog = json.loads(evidence_text(ROOT / CATALOG))
-        cls.register = json.loads(evidence_text(ROOT / 'research/runtime/coverage/register.json'))
+        from coverage_register import load_register
+        cls.register = load_register(ROOT)
 
     def admit_structural(self, catalog):
         # Independently pinned original evidence remains real. Substitute only
@@ -70,8 +71,11 @@ class JourneyTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as name:
             root = Path(name)
             for p in ('tests/fixtures/drawing-journey', 'research/runtime/coverage/register.json',
+                      'research/runtime/coverage/subsystems',
                       'research/runtime/native-world-producer-handoff-gpu-current-comparison-20261008.json'):
                 source, target = ROOT / p, root / p
+                if not source.exists():
+                    continue
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copytree(source, target) if source.is_dir() else target.write_bytes(evidence_bytes(source))
             binary = root / 'renderer';binary.write_bytes(b'test-command-isolation-only')

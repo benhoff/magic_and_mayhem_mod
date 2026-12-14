@@ -1,0 +1,249 @@
+{
+  "behaviors": [
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/wizard-ai.md"
+      ],
+      "evidence": [
+        "NS87.projectile-collision-original",
+        "NS87.projectile-collision-original-v3"
+      ],
+      "id": "FX.wizard-projectile-collision",
+      "implementation": [
+        "reconstruction/rendering/effect_creature_collision.cpp",
+        "reconstruction/rendering/effect_creature_collision.hpp",
+        "reconstruction/rendering/effect_transition.cpp",
+        "reconstruction/rendering/effect_transition.hpp",
+        "reconstruction/rendering/effect_projection.cpp",
+        "reconstruction/rendering/effect_projection.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4752368,
+          "build": "nocd-40209ca7",
+          "scope": "Whole function execution with selected spell73, bounded authored terrain/creature state; no redirected text."
+        }
+      ],
+      "scope": "Whole unchanged4883f0 selected spell73 Magic Sphere creature-aware motion:27-cell candidate ordering/refresh, creator exclusion, null/invalid ordinals, status27 filter, signed wrapped footprint differences, type3 continuation (moving type3 only), terrain/height/membership outcomes.560 authored fixtures/two visits with0..16 iterations and four-entry terrain catalog; full guarded record/cell/actor/catalog/column state. Native installed catalog adapter, trajectory initializer, actual profile, larger counters and World/lifetime remain separate. Non-type3 distance-return4 discovered in the first broader fixture remains excluded and pending; type3 and71 bypass that branch.",
+      "status": {
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "rendering",
+      "tests": [
+        "tests/wizard-projectile-collision-test.cpp",
+        "tools/test-wizard-projectile-collision.py"
+      ],
+      "title": "Original Magic Sphere terrain and creature collision admission",
+      "validation_dependencies": [
+        "reconstruction/rendering/creature_footprint.cpp",
+        "reconstruction/rendering/creature_footprint.hpp",
+        "reconstruction/rendering/creature_occupancy.cpp",
+        "reconstruction/rendering/creature_occupancy.hpp",
+        "reconstruction/rendering/effect-creature/CMakeLists.txt",
+        "reconstruction/rendering/effect_cleanup.cpp",
+        "reconstruction/rendering/effect_cleanup.hpp",
+        "reconstruction/rendering/effect_lighting.cpp",
+        "reconstruction/rendering/effect_lighting.hpp",
+        "reconstruction/rendering/effect_placement.cpp",
+        "reconstruction/rendering/effect_placement.hpp",
+        "reconstruction/rendering/effect_trajectory.cpp",
+        "reconstruction/rendering/effect_trajectory.hpp",
+        "reconstruction/rendering/terrain_creature_lighting.cpp",
+        "reconstruction/rendering/terrain_creature_lighting.hpp",
+        "reconstruction/rendering/terrain_lighting.cpp",
+        "reconstruction/rendering/terrain_lighting.hpp",
+        "reconstruction/rendering/terrain_lighting_cycle.cpp",
+        "reconstruction/rendering/terrain_lighting_cycle.hpp",
+        "reconstruction/rendering/terrain_static_lighting.cpp",
+        "reconstruction/rendering/terrain_static_lighting.hpp",
+        "tests/effect-creature-test.cpp",
+        "tests/sprite-binary-reference.cpp"
+      ]
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/wizard-ai.md"
+      ],
+      "evidence": [],
+      "id": "FX.motion-distance-stop",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4752368,
+          "build": "nocd-40209ca7",
+          "scope": "Selected post-motion distance-return4 branch at488b19..488b53; other allowance branches remain pending."
+        }
+      ],
+      "scope": "Original4883f0 selected normal metadata branch at488b19..488b53 compares signed trajectory counter divided by2 with spell distance allowance+32 after movement. When exceeded, types3 and71 bypass termination; other admitted moving types return4. NS87 broader fixture297 second visit exposed native result3 versus original4 for a non-type3 mover. Exact other special-type allowance branches, native implementation and passing comparison remain pending; actual type3 wizard projectile scope excludes this branch.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "rendering",
+      "tests": [],
+      "title": "Unimplemented nonprojectile motion distance stop"
+    }
+  ],
+  "evidence": [
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/all_match"
+        },
+        {
+          "equals": true,
+          "pointer": "/native_passed"
+        },
+        {
+          "equals": true,
+          "pointer": "/sanitizer_passed"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_target_text_unchanged"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_manifest_verified_before_after"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_unchanged"
+        },
+        {
+          "equals": true,
+          "pointer": "/build_inputs_unchanged"
+        },
+        {
+          "equals": 560,
+          "pointer": "/fixtures"
+        },
+        {
+          "equals": 1120,
+          "pointer": "/calls"
+        },
+        {
+          "equals": 198,
+          "pointer": "/creature_hits"
+        },
+        {
+          "equals": "7f4d1f86fc6db3924791798d02e1fbd5b13841d439184a49a9ca5a5677463fc8",
+          "pointer": "/output_sha256"
+        },
+        {
+          "equals": true,
+          "pointer": "/unit_passed"
+        },
+        {
+          "equals": true,
+          "pointer": "/sanitized_unit_passed"
+        },
+        {
+          "equals": 1,
+          "pointer": "/cmake_tests_passed"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "claims_pointer": "/claims",
+      "id": "NS87.projectile-collision-original",
+      "kind": "isolated_original",
+      "original_hash_pointer": "/source_executable_sha256",
+      "record": "research/runtime/wizard-projectile-collision-original-ns87-20261017.json",
+      "scope": "Whole unmodified 004883f0 selected creature-aware movement: initial and refreshed 27-cell candidates, kind73 Magic Sphere, creator exclusion, null/out-of-catalog entries, status27 filter, wrapped signed coordinate differences, first footprint hit and type3 continuation (moving type3 only); bounded owned world, no other moving types/spell kinds, full installed catalog/capture/live replacement",
+      "sha256": "e58aec9a66c82a5a82ef5dfedb77f385e4e33800daa197cc20204269b5ed3896",
+      "sources_pointer": "/source_sha256"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/all_match"
+        },
+        {
+          "equals": true,
+          "pointer": "/native_passed"
+        },
+        {
+          "equals": true,
+          "pointer": "/sanitizer_passed"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_target_text_unchanged"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_manifest_verified_before_after"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_unchanged"
+        },
+        {
+          "equals": true,
+          "pointer": "/build_inputs_unchanged"
+        },
+        {
+          "equals": 560,
+          "pointer": "/fixtures"
+        },
+        {
+          "equals": 1120,
+          "pointer": "/calls"
+        },
+        {
+          "equals": 198,
+          "pointer": "/creature_hits"
+        },
+        {
+          "equals": "7f4d1f86fc6db3924791798d02e1fbd5b13841d439184a49a9ca5a5677463fc8",
+          "pointer": "/output_sha256"
+        },
+        {
+          "equals": true,
+          "pointer": "/unit_passed"
+        },
+        {
+          "equals": true,
+          "pointer": "/sanitized_unit_passed"
+        },
+        {
+          "equals": 1,
+          "pointer": "/cmake_tests_passed"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "claims_pointer": "/claims",
+      "id": "NS87.projectile-collision-original-v3",
+      "kind": "isolated_original",
+      "original_hash_pointer": "/source_executable_sha256",
+      "record": "research/runtime/wizard-projectile-collision-original-ns87-20261017-v3.json",
+      "scope": "Whole unmodified 004883f0 selected creature-aware movement: initial and refreshed 27-cell candidates, kind73 Magic Sphere, creator exclusion, null/out-of-catalog entries, status27 filter, wrapped signed coordinate differences, first footprint hit and type3 continuation (moving type3 only); bounded owned world, no other moving types/spell kinds, full installed catalog/capture/live replacement",
+      "sha256": "5c3e9060b408161c5674a61f70aa82f8984163b55635632955d106768f5fee00",
+      "sources_pointer": "/source_sha256"
+    }
+  ],
+  "scenarios": [],
+  "schema": 1,
+  "subsystem": "FX"
+}

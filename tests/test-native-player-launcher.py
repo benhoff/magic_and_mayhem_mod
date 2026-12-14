@@ -796,7 +796,8 @@ def run_report(path):
     import json
     from coverage_claims import behavior_contract, required_sources, scenario_contract
     from coverage_evidence import write_report
-    register = json.loads((ROOT / 'research/runtime/coverage/register.json').read_text())
+    from coverage_register import load_register
+    register = load_register(ROOT)
     behaviors = [b for b in register['behaviors'] if b['id'] in
                  ('NP.native-player-launch', 'TL.player-lighting-default')]
     builds = {b['id']: b for b in register['builds']}

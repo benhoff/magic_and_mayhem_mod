@@ -1,0 +1,2866 @@
+{
+  "behaviors": [
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/native-minimap-live.md"
+      ],
+      "evidence": [
+        "INPUT.camera-minimap-orientation-update.static-20261009"
+      ],
+      "id": "INPUT.camera-minimap-orientation-update",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5232132,
+          "build": "nocd-40209ca7",
+          "scope": "Selected pending rotation consumption branch inside original camera update."
+        },
+        {
+          "address": 5595952,
+          "build": "nocd-40209ca7",
+          "scope": "Minimap orientation setter +c5 and invalidation +8d only."
+        }
+      ],
+      "scope": "Static No-CD trace: selected outline call table555e08 dispatches to5527a0/552f20/5527a0/552b50 independently of minimap+c5; camera update consumes opposite pending rotation requests, changes orientation modulo4, then minimap setter writes object+c5 and invalidates+8d. Comma/period dispatch trace is documented as an unassigned-function boundary; full key handler, camera-vector generation and live dispatch equivalence unclaimed.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "input",
+      "tests": [],
+      "title": "Selected original rotation consumption and minimap invalidation"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/rts-controls.md"
+      ],
+      "evidence": [
+        "RTS.interfaces.static-20261014",
+        "INPUT.modern-selection-interfaces.static-20261114"
+      ],
+      "id": "INPUT.rts-original-interface-map",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5272528,
+          "build": "nocd-40209ca7",
+          "scope": "Selected actor admission and helper ingress; no full selection effect ownership recovery."
+        },
+        {
+          "address": 5272816,
+          "build": "nocd-40209ca7",
+          "scope": "Selected actor deselection/helper ingress; no complete highlight ownership recovery."
+        },
+        {
+          "address": 5267616,
+          "build": "nocd-40209ca7",
+          "scope": "Slot reset ingress; adapter lifetime tracking is native policy."
+        },
+        {
+          "address": 5417920,
+          "build": "nocd-40209ca7",
+          "scope": "Original single team number8e9 and save/recall selection branches; no full GUI comparison."
+        },
+        {
+          "address": 5208800,
+          "build": "nocd-40209ca7",
+          "scope": "Actor focus call interface; full visibility/camera generation unclaimed."
+        },
+        {
+          "address": 5208608,
+          "build": "nocd-40209ca7",
+          "scope": "Fine camera coordinate setter interface; no full camera scheduling recovery."
+        },
+        {
+          "address": 5066080,
+          "build": "nocd-40209ca7",
+          "scope": "Spell-bar slot icon callback and inventory distinction; full casting/targeting recovery unclaimed."
+        },
+        {
+          "address": 5471184,
+          "build": "nocd-40209ca7",
+          "scope": "Length-tagged command producer ingress; no complete network/session ownership recovery."
+        },
+        {
+          "address": 5210352,
+          "build": "nocd-40209ca7",
+          "scope": "thiscall camera, fine XYZ and output XY; ret16. Current viewport projection for four views and toroidal axes, bounded execution with owned camera/map."
+        }
+      ],
+      "scope": "Static packed actor selection68/70 and single-team8e9 accesses,slot reset lifetime boundary,actor/camera focus/setter and original spell-bar icon/command producer ingress. Function links cover these call/data interfaces only. Original keyboard46c070/view4fdad0 remain unassigned inventory boundaries; full input semantics,visible-type filter,universal idle/Power guards,Stop/Hold/attack-move and original execution comparison pending. Current fine-coordinate projection ingress4f80f0 is used for viewport-anchor type selection; full visibility/occlusion semantics remain outside scope.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "original_input",
+      "tests": [
+        "tools/export-rts-controls.py"
+      ],
+      "title": "Scoped original selection,team,camera,spell and command interface map"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/rts-controls.md",
+        "research/runtime/campaign-order-admission-20261103.md",
+        "research/runtime/campaign-terminal-20261104.md"
+      ],
+      "evidence": [
+        "CAO03.guards02",
+        "CAO03.hover-regression01",
+        "CAO03.original02",
+        "CAO03.binding01",
+        "CAO03.headless-bound01",
+        "CAO03.live-bound01",
+        "CAO03.guards03",
+        "CAO03.hover-regression02",
+        "CAO03.original03",
+        "CAO03.binding02",
+        "CAO03.headless-bound02",
+        "CAO03.live-bound02"
+      ],
+      "id": "INPUT.campaign-order-admission",
+      "implementation": [
+        "runtime/menu/campaign_order_observe.h",
+        "runtime/menu/observer.c",
+        "runtime/menu/campaign_world_observe.h",
+        "runtime/menu/drawing_region_input.h",
+        "tools/campaign_order_observation.py",
+        "tools/campaign-order-input.py",
+        "tools/run-rendering-progression.py",
+        "tools/menu-game-runner.py",
+        "apps/qt-shell/campaign_storage_test.cpp",
+        "tools/campaign_input_admission.py"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 6056532,
+          "build": "nocd-40209ca7",
+          "relation": "data",
+          "scope": "Existing guarded Region vtable slot points to4fdad0. Whole callback boundary remains unassigned; no new whole-function claim."
+        },
+        {
+          "address": 5471184,
+          "build": "nocd-40209ca7",
+          "scope": "Static producer uses table stride21, record length+8 and header command count+16; no new producer detour."
+        }
+      ],
+      "remaining_gaps": [
+        "Whole original callback boundary, allocation generations, producer rotation and delivery remain unassigned or separately scoped. Selection and buffer submission cannot stand in for engagement, movement completion, route suspension or nominal progression.",
+        "2026-11-03 target-admission batch: bounded V3 candidate/World-return policy and checkpoint opcode7 submission are scoped separately under INPUT.campaign-target-admission and INPUT.campaign-support-attack-submission. One historical-wrapper paused Fireball accepted six-mana debit; older hashes/statuses remain historical. Edited broader source dependencies are pending renewed comparison; no complete spell/pause equivalence, nominal progression, rendering or replacement promotion.",
+        "2026-11-04 terminal investigation: installed script16 configures a portal at Camulos when DEAD_IN_BATTLE; events17/21 refer to EXITED_FROM_BATTLE. Raw failed portal right presses append opcode7 against guards, whereas historical successful approaches append5/10. New candidate and command admission under INPUT.campaign-portal-command-admission and typed opcode10 fields require fresh current-source validation. Preserve every prior source hash and status boundary."
+      ],
+      "scope": "Bounded passive current NoCD checkpoint observation: original X selection of sole living owned Zombie, synchronous opcode5move submission and subsequent original movement. Every callback pair binds to existing Region envelope. Latest-hover full-prefix guard is native test policy; attack delivery/engagement, route suspension, nominal progression and whole callback semantics remain pending.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "live_observation",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "input",
+      "tests": [
+        "tests/test-campaign-order-observation.py",
+        "tools/review-rendering-progression.py",
+        "tests/test-campaign-input-admission.py"
+      ],
+      "title": "Original Region selection and command-buffer admission"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/campaign-target-admission-20261103.md",
+        "research/runtime/campaign-order-admission-20261103.md"
+      ],
+      "evidence": [
+        "CAT03.guards05",
+        "CAT03.return-regression01",
+        "CAT03.pause-probe01",
+        "CAT03.pause-probe02",
+        "CAT03.pause-cast01",
+        "CAT03.support03",
+        "CAT03.observation-review01",
+        "CAT03.headless-bound02",
+        "CAT03.live-bound02",
+        "CAT03.guards08",
+        "CAT03.support04",
+        "CAT03.observation-review02",
+        "CAT03.headless-bound03",
+        "CAT03.live-bound03"
+      ],
+      "id": "INPUT.campaign-target-admission",
+      "implementation": [
+        "runtime/menu/campaign_input_admission_observe.h",
+        "runtime/menu/campaign_order_observe.h",
+        "runtime/menu/campaign_world_observe.h",
+        "tools/campaign_input_observation.py",
+        "tools/campaign_order_observation.py",
+        "tools/campaign_input_admission.py",
+        "tools/campaign_target_admission.py",
+        "tools/campaign-order-input.py",
+        "tools/run-rendering-progression.py",
+        "apps/qt-shell/campaign_storage_test.cpp"
+      ],
+      "kind": "native_policy",
+      "original": [
+        {
+          "address": 6056532,
+          "build": "nocd-40209ca7",
+          "relation": "data",
+          "scope": "Guarded file-backed Region input vtable slot; passive candidate global0x656600 is in BSS and is documented separately, not asserted as file-backed data. No whole picking or allocation generation recovery."
+        },
+        {
+          "address": 6053352,
+          "build": "nocd-40209ca7",
+          "relation": "data",
+          "scope": "Guarded World Tick vtable slot forwarding the existing original callback exactly once; count only observed returns, not simulation ticks or full pause semantics."
+        }
+      ],
+      "scope": "Intentional passive diagnostic of original candidate0x656600 against a double-collected active pool and strictly later actual forwarded World returns after original no-button motion. Ordinary bounded Space toggles and one empty-ground Fireball debit are observation only. Candidate, selection, spell-bar receiver, buffer submission, delivery, engagement and allocation generation remain independent. No full picking, pause or simulation replacement.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "live_observation",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "original_input",
+      "tests": [
+        "tests/test-campaign-input-admission.py",
+        "tests/test-campaign-input-observation.py",
+        "tests/test-campaign-order-observation.py",
+        "tests/test-campaign-target-admission.py"
+      ],
+      "title": "Bounded original target-candidate and pause-readiness diagnostics"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/rts-controls.md",
+        "research/runtime/campaign-target-admission-20261103.md"
+      ],
+      "evidence": [
+        "CAT03.guards05",
+        "CAT03.support-negative01",
+        "CAT03.support-negative02",
+        "CAT03.support03",
+        "CAT03.observation-review01",
+        "CAT03.headless-bound02",
+        "CAT03.live-bound02",
+        "CAT03.guards08",
+        "CAT03.support04",
+        "CAT03.observation-review02",
+        "CAT03.headless-bound03",
+        "CAT03.live-bound03",
+        "MTR03.support-selection.scene03"
+      ],
+      "id": "INPUT.campaign-support-attack-submission",
+      "implementation": [
+        "tools/campaign_target_admission.py",
+        "tools/campaign-outcome-input.py",
+        "tools/run-rendering-progression.py",
+        "apps/qt-shell/campaign_storage_test.cpp"
+      ],
+      "kind": "native_policy",
+      "original": [
+        {
+          "address": 5471184,
+          "build": "nocd-40209ca7",
+          "scope": "Existing guarded length-tagged original producer; only opcode7 buffer observation, no complete command delivery/session ownership claim."
+        }
+      ],
+      "remaining_gaps": [
+        "2026-11-03 matrix continuation: initial-bridge staging is an explicit source dependency. The earlier800x600 attempt timed out after admission three cells short. New adjacent-cell admission and60second initial staging bound require fresh original execution/comparison; preserve all earlier success/failure hashes. Broader historical status is not renewed by fixture controls.",
+        "2026-11-03 matrix source phase3: the second800 attempt reaches the boss with a living offscreen Zombie, so its scene selection sends no click. New bounded candidate-checked scene hover/X fallback and latest sole-primary World witness require fresh source-bound execution. Prior guards, route and nominal/negative hashes remain historical; no original key/picking/delivery or matrix status is renewed.",
+        "Source3 capture-free800 checkpoint passes latest sole-primary World witness and original opcode7 via scene selection. It does not exercise offscreen X; raw observation alone does not renew broader scope-bound validation.",
+        "Matrix source4 corrects documented next-friendly cycling with a two-press bound and full pending-callback prefix checks. Checkpoint combat deliberately exercises that path. Earlier successful mouse/bridge and failed keyboard source phases retain exact hashes; current nominal validation remains pending."
+      ],
+      "scope": "Intentional physical test policy: one bounded ordinary Space interval at an observed close clear Camulos firing position, direct sole-Zombie left selection before arming spells, independently validated original target candidate and new right-press opcode7 actor/target buffer record. Submission does not prove delivery, later GP combat-target engagement, damage or victory. A bounded real hover nudge never replaces final-point original callback and later World return. Checkpoint route skips the opening and cannot prove nominal progression.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "live_observation",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "original_input",
+      "tests": [
+        "tests/test-campaign-target-admission.py"
+      ],
+      "title": "Bounded original Zombie attack-buffer acknowledgement",
+      "validation_dependencies": [
+        "runtime/menu/campaign_input_admission_observe.h",
+        "runtime/menu/campaign_order_observe.h",
+        "runtime/menu/campaign_world_observe.h",
+        "tools/campaign_input_observation.py",
+        "tools/campaign_order_observation.py",
+        "tools/campaign_input_admission.py",
+        "tools/campaign_route.py",
+        "tests/test-campaign-route.py",
+        "tests/test-campaign-target-admission.py"
+      ]
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/campaign-target-admission-20261103.md"
+      ],
+      "evidence": [
+        "CAT03.fresh-combat-negative03",
+        "CAT03.guards08",
+        "CAT03.support04",
+        "CAT03.reserve-headless-bound01",
+        "CAT03.fresh-route04"
+      ],
+      "id": "INPUT.campaign-boss-mana-reserve",
+      "implementation": [
+        "tools/campaign_target_admission.py",
+        "tools/campaign-outcome-input.py"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "Fresh diagnostic04 reaches original supported boss targeting, six accepted paused casts and50XP victory/Realm/region2with a living Wizard. Reserve formula remains an authored estimate; nominal intro/full pixel case, other configurations, route interruption and the12case matrix are separate.",
+        "2026-11-03 matrix continuation: initial-bridge staging is an explicit source dependency. The earlier800x600 attempt timed out after admission three cells short. New adjacent-cell admission and60second initial staging bound require fresh original execution/comparison; preserve all earlier success/failure hashes. Broader historical status is not renewed by fixture controls.",
+        "2026-11-03 matrix source phase3: the second800 attempt reaches the boss with a living offscreen Zombie, so its scene selection sends no click. New bounded candidate-checked scene hover/X fallback and latest sole-primary World witness require fresh source-bound execution. Prior guards, route and nominal/negative hashes remain historical; no original key/picking/delivery or matrix status is renewed.",
+        "Matrix source4 corrects documented next-friendly cycling with a two-press bound and full pending-callback prefix checks. Checkpoint combat deliberately exercises that path. Earlier successful mouse/bridge and failed keyboard source phases retain exact hashes; current nominal validation remains pending.",
+        "2026-11-04 bridge-clear/refill gate changes shared driver/route sources. Historical observations retain original hashes; current execution and full nominal/matrix comparison remain pending under INPUT.campaign-bridge-clear-refill-gate."
+      ],
+      "scope": "Intentional physical victory-driver priority after observed rearm: with a living player Wizard of at least80HP, one unambiguous living owned Zombie, one living original-owner Camulos and no suspended route phase, prefer the boss when observed mana covers an authored ceiling(HP/20)*6 estimate under a six-cast bound. This estimate is not recovered damage, armor, range or spell admission. Original accepted casts/debits, target identity, damage and natural outcome remain mandatory; no original simulation or balance writes.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "original_input",
+      "tests": [
+        "tests/test-campaign-target-admission.py"
+      ],
+      "title": "Bounded first-map boss mana-reserve targeting",
+      "validation_dependencies": [
+        "tools/campaign_gameplay.py",
+        "tools/campaign_spell.py",
+        "tools/campaign_route.py",
+        "tests/test-campaign-route.py",
+        "tests/test-campaign-target-admission.py"
+      ]
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/campaign-matrix-20261103.md"
+      ],
+      "evidence": [
+        "MTR03.victory-software-800x600.negative01",
+        "MTR03.headless-bound02",
+        "MTR03.initial-bridge.live02",
+        "MTR03.headless-bound03",
+        "MTR03.headless-bound04",
+        "MTR03.headless-bound05",
+        "MTR03.headless-bound06",
+        "MTR03.headless-bound07",
+        "MTR03.bridge-boundaries.live07"
+      ],
+      "id": "INPUT.campaign-initial-bridge-staging",
+      "implementation": [
+        "tools/campaign_route.py",
+        "tools/campaign-outcome-input.py"
+      ],
+      "kind": "native_policy",
+      "original": [
+        {
+          "address": 6053352,
+          "build": "nocd-40209ca7",
+          "relation": "data",
+          "scope": "Original forwarded World Tick context for sampled actor positions only; adjacent staging is authored native driver policy."
+        }
+      ],
+      "remaining_gaps": [
+        "Current source7 initial and cleared bridge boundaries pass within a failed full800 campaign. Whole nominal outcome/pixels, repeatability, complete movement/collision and route interruption remain separate.",
+        "2026-11-04 bridge-clear/refill gate changes shared driver/route sources. Historical observations retain original hashes; current execution and full nominal/matrix comparison remain pending under INPUT.campaign-bridge-clear-refill-gate."
+      ],
+      "scope": "Authored initial Forest bridge staging within one adjacent horizontal grid cell, including diagonals, before first combat; retain exact post-refill waypoint admission. Both initial and cleared staging have60second bounds, original hover/World-return admission remains mandatory, and actual original outcomes decide success. Retained800x600 pose28,52 is refused for bridge31,52; the earlier stall is not attributed solely to this threshold. No original pathfinding/collision/range/AI formula, whole campaign, route interruption, native simulation or balance claim.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "live_observation",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "runtime_and_hosting",
+      "tests": [
+        "tests/test-campaign-route.py"
+      ],
+      "title": "Bounded initial bridge staging before campaign combat",
+      "validation_dependencies": [
+        "tools/campaign_gameplay.py",
+        "tools/campaign_target_admission.py",
+        "tests/test-campaign-target-admission.py"
+      ]
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/campaign-matrix-20261103.md",
+        "research/runtime/rts-controls.md"
+      ],
+      "evidence": [
+        "MTR03.victory-software-800x600.negative02",
+        "MTR03.headless-bound03",
+        "MTR03.support-selection.scene03",
+        "MTR03.victory-software-800x600.negative03",
+        "MTR03.headless-bound04",
+        "MTR03.headless-bound05",
+        "MTR03.friendly-cycle.partial04",
+        "MTR03.headless-bound06",
+        "MTR03.headless-bound07"
+      ],
+      "id": "INPUT.campaign-offscreen-support-selection",
+      "implementation": [
+        "tools/campaign_target_admission.py",
+        "tools/campaign-outcome-input.py"
+      ],
+      "kind": "native_policy",
+      "original": [
+        {
+          "address": 6056532,
+          "build": "nocd-40209ca7",
+          "relation": "data",
+          "scope": "Original Region input-vtable context only; no complete key-selector recovery."
+        },
+        {
+          "address": 6053352,
+          "build": "nocd-40209ca7",
+          "relation": "data",
+          "scope": "Forwarded original World Tick context for passive candidate/pool/primary samples only."
+        }
+      ],
+      "remaining_gaps": [
+        "Current211Python controls pass, including nested whole-prefix pending/changed-role refusals. Original private team recall, sole-primary/opcode7 and nominal matrix remain pending; earlier X failures retain their exact source phases."
+      ],
+      "scope": "Bounded friendly-cycle selection primitive with a fresh complete-prefix sole-primary World witness. Source4 checkpoint selects support after two paused X presses; the subsequent boss candidate and attack fail. Selection does not establish camera preservation, command delivery or nominal outcome.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "runtime_and_hosting",
+      "tests": [
+        "tests/test-campaign-target-admission.py"
+      ],
+      "title": "Bounded friendly cycling with original sole-primary acknowledgement",
+      "validation_dependencies": [
+        "tools/campaign_input_admission.py",
+        "tools/campaign_input_observation.py",
+        "tools/campaign_order_observation.py"
+      ]
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/campaign-matrix-20261103.md",
+        "research/runtime/rts-controls.md",
+        "research/runtime/campaign-terminal-20261104.md",
+        "research/runtime/campaign-boss-hover-20261104.md"
+      ],
+      "evidence": [
+        "MTR03.headless-bound05",
+        "MTR03.team-recall.negative05",
+        "MTR03.headless-bound06",
+        "MTR03.team-recall.live06",
+        "MTR03.headless-bound07",
+        "MTR03.team-recall.nominal-negative07",
+        "MTR03.team-recall.raw07",
+        "BCG04.full-boundaries.live01",
+        "BH04.checkpoint.live01"
+      ],
+      "id": "INPUT.campaign-offscreen-team-recall",
+      "implementation": [
+        "tools/campaign_target_admission.py",
+        "tools/campaign-outcome-input.py"
+      ],
+      "kind": "native_policy",
+      "original": [
+        {
+          "address": 6056532,
+          "build": "nocd-40209ca7",
+          "relation": "data",
+          "scope": "Original Region input-vtable context only; no complete key-selector recovery."
+        },
+        {
+          "address": 6053352,
+          "build": "nocd-40209ca7",
+          "relation": "data",
+          "scope": "Forwarded original World Tick context for passive candidate/pool/primary samples only."
+        }
+      ],
+      "remaining_gaps": [
+        "One current enabled-intro software800 run validates natural offscreen private team recall with Wizard movement41,31to41,30, retained admitted point624,230, original opcode7 and separately observed GP target4/damage100to20. This is one moving-pose sample, not complete camera/keyboard or command-delivery causality. Whole campaign fails at the terminal Boss/portal candidate; repeated-run reliability and lifecycle remain pending.",
+        "Source45 checkpoint06 passes rounded-goal arrival and original follow proof but the pre-pause body22hover560,198 selects guard5 beyond Boss4. Source46 tries four bounded original-candidate-checked body/foot pixels, retaining only an actually admitted Boss point; no button or role/camera guarantee is manufactured. Fresh source46 evidence pending.",
+        "Probe08 validates corrected restore/normal Quit but refuses a firing-position change during unpaused recall. Source47 allows at most two fresh pre-pause revalidations inside the original25second preparation clock; actual source/target, candidate, close-clear position, sole support and opcode7 remain mandatory. Fresh source47 execution pending.",
+        "Source48 checkpoint10 passes235controls but fails before the terminal hint/portal branch at the unchanged25second Boss preparation bound. The diagnostic remains failed, with both stopped output trees hash-verified and restore-tested in mirrored custody. This run does not validate terminal Return consumption, actual portal entry or reliable nominal progression.",
+        "Current source48 enabled-intro capture-free software800 completes original bridge clearing/refill, then fails all four no-button Boss scene candidates at118WizardHP/100BossHP. Neither terminal Return nor portal is exercised. Candidate checks remain strict; reliable camera/scene admission, whole nominal victory/progression, current pixels and the12case matrix remain pending. All11stopped cases retain mirrored exact-restore custody.",
+        "Current policy refreshes Boss pose per no-button hover while retaining the centered Wizard reference, under existing four-probe/25second bounds. Historical live evidence retains exact source hashes; current original execution and complete camera semantics remain pending.",
+        "Source49current checkpoint passes forced team-recall/no-button candidate and original opcode7, strict restore and normal Quit. Its separate enabled-intro run uses on-screen support selection, so natural offscreen reliability is unexercised. That run reaches100to20Boss damage, one native Return attempt and three original Wizard opcode5acks, then fails24portal candidates. BH04.nominal.scoped01binds only the packet/input-attempt stages; actual portal entry, key consumption, terminal/camera/delivery/AI semantics, whole outcome, pixels and the12case matrix remain pending."
+      ],
+      "scope": "Native driver policy uses ordinary Ctrl9 to assign the sole living owned support, observes Wizard primary then one9 support primary, and returns to Wizard. At offscreen boss approach or forced checkpoint diagnostic, one9 must produce a fresh sole-support bitmap and original boss scene candidate before Space pause. Exact original opcode7 remains mandatory and separate. No recovered complete keyboard/camera semantics, group persistence, native commander gameplay, command delivery or balance claim. Preserve the actually admitted boss physical point across unpaused recall; a refreshed moving actor pose is not a new camera basis. Every attack candidate remains independently checked.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "live_observation",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "runtime_and_hosting",
+      "tests": [
+        "tests/test-campaign-target-admission.py"
+      ],
+      "title": "Verified private support team recall before bounded combat",
+      "validation_dependencies": [
+        "tools/campaign_input_admission.py",
+        "tools/campaign_input_observation.py",
+        "tools/campaign_order_observation.py",
+        "tools/campaign_gameplay.py",
+        "tools/campaign_spell.py",
+        "runtime/menu/campaign_gameplay_observe.h",
+        "runtime/menu/campaign_spell_observe.h",
+        "tools/prepare-menu-observer.py",
+        "tools/campaign_route.py",
+        "tests/test-campaign-route.py"
+      ]
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/campaign-matrix-20261103.md",
+        "research/runtime/campaign-approach-20261103.md"
+      ],
+      "evidence": [
+        "MTR03.route-suspension.live07"
+      ],
+      "id": "INPUT.campaign-resupply-combat-suspension",
+      "implementation": [
+        "tools/campaign-outcome-input.py"
+      ],
+      "kind": "native_policy",
+      "original": [
+        {
+          "address": 6053352,
+          "build": "nocd-40209ca7",
+          "relation": "data",
+          "scope": "Original World Tick context for the passive creature/damage samples consumed by the authored input policy; no original scheduler recovery."
+        }
+      ],
+      "remaining_gaps": [
+        "One current original run validates three scoped interruptions/resumptions and a subsequent full refill. Two resupply resumptions occur because mana is insufficient while the hostile remains alive; the bridge resumption follows independently attributed lethal damage. Whole campaign still fails; repeated-run reliability, complete threat/AI/collision/damage/lifetime semantics and native simulation remain pending.",
+        "2026-11-04 bridge-clear/refill gate changes shared driver/route sources. Historical observations retain original hashes; current execution and full nominal/matrix comparison remain pending under INPUT.campaign-bridge-clear-refill-gate."
+      ],
+      "scope": "Authored physical driver suspends resupply or a post-refill bridge phase for an active living hostile within seven horizontal tiles targeting the living player Wizard/known owned Zombie follower, or attributed in the preceding three-second melee window, when at least six mana is available. At most four interruptions; preserve the interrupted phase and resume it when no eligible affordable threat remains. Resume may be caused by insufficient mana while the enemy lives; it does not imply threat clearance, completed refill or successful outcome. Native policy only, not recovered original AI scheduling, full damage/pathfinding, commander gameplay, simulation replacement or balance.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "live_observation",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "runtime_and_hosting",
+      "tests": [
+        "tests/test-rendering-progression.py"
+      ],
+      "title": "Bounded route suspension and resumption for affordable nearby combat",
+      "validation_dependencies": [
+        "tools/campaign_gameplay.py",
+        "tools/campaign_spell.py",
+        "tools/campaign_route.py",
+        "tools/campaign_target_admission.py",
+        "tools/campaign_input_admission.py",
+        "tools/campaign_input_observation.py",
+        "tools/campaign_order_observation.py",
+        "runtime/menu/campaign_gameplay_observe.h",
+        "runtime/menu/campaign_spell_observe.h",
+        "tools/prepare-menu-observer.py"
+      ]
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/campaign-bridge-clear-20261104.md"
+      ],
+      "evidence": [
+        "BCG04.headless01",
+        "BCG04.checkpoint.live01",
+        "BCG04.full-boundaries.live01"
+      ],
+      "id": "INPUT.campaign-bridge-clear-refill-gate",
+      "implementation": [
+        "tools/campaign-outcome-input.py",
+        "tools/campaign_route.py"
+      ],
+      "kind": "native_policy",
+      "original": [
+        {
+          "address": 6053352,
+          "build": "nocd-40209ca7",
+          "relation": "data",
+          "scope": "Original World Tick context supplying passive actor/spawn/death samples, not an original bridge or boss scheduling policy."
+        }
+      ],
+      "remaining_gaps": [
+        "Current skipped-intro checkpoint route and enabled-intro full software800 attempt both validate bridge death followed by exact-point36mana refill before boss actions. Full campaign still ends in original natural Defeat after an unconfirmed terminal Boss/portal candidate. Other configurations, repeatability and original AI/storage/simulation remain separate."
+      ],
+      "scope": "Authored physical-input driver pins exactly one neutral type10 owner2 opening defender by its first sampled calibrated bridge spawn. Before completed observed death and exact power-point36mana refill, initial combat selects an engaged non-boss threat or that defender, with no boss fallback. Missing or replaced actors without original lethal proof never imply bridge clearance. Existing original input admission, route travel/refill/global deadlines, cast/interrupt limits and outcome assertions remain in force. No recovered original AI, targeting/damage formula, native gameplay simulation or balance change.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "live_observation",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "runtime_and_hosting",
+      "tests": [
+        "tests/test-rendering-progression.py",
+        "tests/test-campaign-route.py"
+      ],
+      "title": "Observed bridge defender death and full refill before boss combat",
+      "validation_dependencies": [
+        "tools/campaign_gameplay.py",
+        "tools/campaign_spell.py",
+        "tools/campaign_target_admission.py",
+        "runtime/menu/campaign_gameplay_observe.h",
+        "runtime/menu/campaign_spell_observe.h",
+        "tools/prepare-menu-observer.py"
+      ]
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/campaign-bridge-clear-20261104.md",
+        "research/runtime/campaign-terminal-20261104.md"
+      ],
+      "evidence": [
+        "BCG04.full-boundaries.live01",
+        "BCG04.terminal-negative.raw01"
+      ],
+      "id": "INPUT.campaign-terminal-boss-portal-candidate",
+      "implementation": [
+        "tools/campaign-outcome-input.py"
+      ],
+      "kind": "native_policy",
+      "original": [
+        {
+          "address": 6053352,
+          "build": "nocd-40209ca7",
+          "relation": "data",
+          "scope": "Passive original World Tick actor samples only; terminal/deactivation/exit semantics are unresolved."
+        }
+      ],
+      "remaining_gaps": [
+        "Current full software800 execution follows four attributed Boss hits100to20 with an inactive zero-HP sample and portal-targeted ground clicks. Wizard remains43,28 while guards occupy43,27/z5 and44,27/z4; original natural Defeat follows. No original lethal Boss row or successful exit trigger is proved. Distinguish inactive terminal/escape state from confirmed death and investigate original ground-order/portal ingress before changing the heuristic.",
+        "The same six defended Boss spell rows88/91/94/97/100/103 record HP100to80to60to40to20 then20to20 twice. The last active Boss sample has20HP before inactive-zero GP6304. This does not recover an armor, invulnerability, health-floor or script mechanism. Resolve this terminal transition and original exit trigger before treating zeroed inactive fields as a kill.",
+        "2026-11-04 terminal investigation: installed script16 configures a portal at Camulos when DEAD_IN_BATTLE; events17/21 refer to EXITED_FROM_BATTLE. Raw failed portal right presses append opcode7 against guards, whereas historical successful approaches append5/10. New candidate and command admission under INPUT.campaign-portal-command-admission and typed opcode10 fields require fresh current-source validation. Preserve every prior source hash and status boundary."
+      ],
+      "scope": "Existing authored physical campaign driver treats a sampled nonpositive Camulos health field, including an inactive zeroed actor, or player-attributed lethal as a portal position candidate and attempts ordinary ground approach. This heuristic is not recovered boss-death, exit-trigger, pathfinding or victory behavior. An inactive zero-HP sample alone is not confirmed lethal evidence; the original natural outcome and actual next-region World remain mandatory acceptance checks.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "runtime_and_hosting",
+      "tests": [
+        "tools/run-rendering-progression.py"
+      ],
+      "title": "Unverified terminal-boss portal candidate heuristic",
+      "validation_dependencies": [
+        "tools/campaign_gameplay.py",
+        "tools/campaign_spell.py",
+        "tools/campaign_route.py",
+        "tools/campaign_input_admission.py",
+        "tools/campaign_input_observation.py",
+        "runtime/menu/campaign_gameplay_observe.h",
+        "runtime/menu/campaign_spell_observe.h"
+      ]
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/campaign-terminal-20261104.md",
+        "research/runtime/campaign-boss-hover-20261104.md"
+      ],
+      "evidence": [
+        "CT04.guards02",
+        "CT04.guards03",
+        "CT04.guards04",
+        "CT04.guards05",
+        "CT04.guards06",
+        "CT04.guards07",
+        "CT04.guards08",
+        "CT04.guards09",
+        "BH04.nominal.scoped01"
+      ],
+      "id": "INPUT.campaign-portal-command-admission",
+      "implementation": [
+        "tools/campaign-outcome-input.py",
+        "tools/campaign_target_admission.py",
+        "tools/campaign_route.py",
+        "tools/campaign_order_observation.py",
+        "tools/run-rendering-progression.py",
+        "apps/qt-shell/campaign_storage_test.cpp"
+      ],
+      "kind": "native_policy",
+      "original": [
+        {
+          "address": 5471184,
+          "build": "nocd-40209ca7",
+          "scope": "Existing guarded original length-tagged producer for observed opcodes5/10 only, not delivery or complete interaction semantics."
+        },
+        {
+          "address": 6053352,
+          "build": "nocd-40209ca7",
+          "relation": "data",
+          "scope": "Passive original World-return/selection/creature context only."
+        }
+      ],
+      "remaining_gaps": [
+        "Current235fixture/Qt/presentation controls pass. Phase07 acknowledges an actual original Wizard move and normal Quit but fails missing host metadata; phase08 passes corrected strict restore/normal Quit but fails changed firing geometry. Phase09 reaches20HP with Camulos active and times out; phase10 exceeds the existing25second Boss preparation bound before exercising the portal branch. No current whole-case or original portal trigger/20HP mechanism/reliable pathfinding claim.",
+        "Source42 checkpoint probe safely rejects18portal attempts without any button press: direct points identify guard5, while empty41,25 is refused by the monotone-distance rule at Wizard42,27 and portal42,26. Player dies; helper reaches240seconds and native host reports unavailable viewport. Source43 allows only a bounded adjacent actor-free sidestep while keeping24attempts/30seconds and original command acknowledgement; fresh current validation pending.",
+        "Source43 retry04 refuses24scene points and sends no portal buttons, ending with normal Quit but a failed command probe. Retained native frame shows the portal base below several rejected pixels. Source44 adds centers of the3x3ground-cell neighborhood under the same24attempt/30second caps. Correct earlier provisional wording: recovered539080 dispatch maps opcode0xa to coordinate attack50ca30, not interaction. The driver now accepts only actual opcode5moves; typed19byte opcode10 decoding remains available but is refused as a move. Fresh current validation pending.",
+        "Current-source probe05 repeats the pre-existing follow-goal quantization deadlock before portal testing. New INPUT.campaign-rounded-follow-staging handles that prerequisite without reducing the separation threshold, widening the20second deadline or waiving original selection/follow proof.",
+        "Source48 checkpoint10 passes235controls but fails before the terminal hint/portal branch at the unchanged25second Boss preparation bound. The diagnostic remains failed, with both stopped output trees hash-verified and restore-tested in mirrored custody. This run does not validate terminal Return consumption, actual portal entry or reliable nominal progression.",
+        "Current source48 enabled-intro capture-free software800 completes original bridge clearing/refill, then fails all four no-button Boss scene candidates at118WizardHP/100BossHP. Neither terminal Return nor portal is exercised. Candidate checks remain strict; reliable camera/scene admission, whole nominal victory/progression, current pixels and the12case matrix remain pending. All11stopped cases retain mirrored exact-restore custody.",
+        "Source49current checkpoint passes forced team-recall/no-button candidate and original opcode7, strict restore and normal Quit. Its separate enabled-intro run uses on-screen support selection, so natural offscreen reliability is unexercised. That run reaches100to20Boss damage, one native Return attempt and three original Wizard opcode5acks, then fails24portal candidates. BH04.nominal.scoped01binds only the packet/input-attempt stages; actual portal entry, key consumption, terminal/camera/delivery/AI semantics, whole outcome, pixels and the12case matrix remain pending."
+      ],
+      "scope": "Authored physical driver reselects the sole living player Wizard, tries at most24 bounded portal pixels within30seconds, requires a fresh validated null actor candidate and a near-goal original ground sample allowing an actor-free adjacent sidestep, then requires a fresh paired right-press opcode5/21byte move record for that Wizard with a near-goal signed cell destination different from the current cell (or the exact portal cell) and a closed sole-primary World prefix. Refuse creature attack opcode7 and coordinate attack opcode10, changed/mixed selection and unrelated destinations. A separate checkpoint portal probe stops at acknowledgement before outcome acceptance. This does not recover portal/20HP/death/terrain/path/delivery semantics, implement commander gameplay or alter balance; natural report and actual region handoff still decide full campaign acceptance.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "live_observation",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "runtime_and_hosting",
+      "tests": [
+        "tests/test-campaign-target-admission.py",
+        "tests/test-campaign-order-observation.py",
+        "tests/test-campaign-route.py"
+      ],
+      "title": "Candidate-checked original Wizard portal-approach command acknowledgement",
+      "validation_dependencies": [
+        "tools/campaign_gameplay.py",
+        "tools/campaign_spell.py",
+        "tools/campaign_input_admission.py",
+        "tools/campaign_input_observation.py",
+        "runtime/menu/campaign_order_observe.h",
+        "runtime/menu/campaign_input_admission_observe.h",
+        "tools/prepare-menu-observer.py",
+        "tools/campaign_follow.py",
+        "runtime/menu/campaign_follow_observe.h"
+      ]
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/campaign-terminal-20261104.md"
+      ],
+      "evidence": [
+        "CT04.guards05",
+        "CT04.guards06",
+        "CT04.guards07",
+        "CT04.guards08",
+        "CT04.guards09"
+      ],
+      "id": "INPUT.campaign-rounded-follow-staging",
+      "implementation": [
+        "tools/campaign-outcome-input.py",
+        "tools/campaign_route.py"
+      ],
+      "kind": "native_policy",
+      "original": [
+        {
+          "address": 6053352,
+          "build": "nocd-40209ca7",
+          "relation": "data",
+          "scope": "Passive original World Tick role and cell observations only; rounding escape is native test policy."
+        }
+      ],
+      "remaining_gaps": [
+        "Two retained checkpoint runs reproduce the quantized-goal stall, before any portal command. The new rounding escape preserves stronger original candidate/selection/follow checks and20second bound; current original follow and portal validation remain pending.",
+        "Source48 checkpoint10 passes235controls but fails before the terminal hint/portal branch at the unchanged25second Boss preparation bound. The diagnostic remains failed, with both stopped output trees hash-verified and restore-tested in mirrored custody. This run does not validate terminal Return consumption, actual portal entry or reliable nominal progression.",
+        "Current source48 enabled-intro capture-free software800 completes original bridge clearing/refill, then fails all four no-button Boss scene candidates at118WizardHP/100BossHP. Neither terminal Return nor portal is exercised. Candidate checks remain strict; reliable camera/scene admission, whole nominal victory/progression, current pixels and the12case matrix remain pending. All11stopped cases retain mirrored exact-restore custody."
+      ],
+      "scope": "Authored physical driver stops repeating a floating-point follow-staging destination when the living Wizard already occupies its nearest integer XYZ cell, even if the optional three-cell separation threshold has not been reached. This only permits the existing quiet-position, actual source scene candidate, fresh sole-friendly primary and original guard/follow-reference checks to run. It does not assert a completed follow from proximity, recover original coordinate rounding/pathfinding/AI or alter balance. Keep the original20second follow-staging deadline.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "runtime_and_hosting",
+      "tests": [
+        "tests/test-campaign-route.py"
+      ],
+      "title": "Rounded follow-staging goal admission before original selection checks",
+      "validation_dependencies": [
+        "tools/campaign_gameplay.py",
+        "tools/campaign_follow.py",
+        "tools/campaign_target_admission.py",
+        "runtime/menu/campaign_follow_observe.h"
+      ]
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/campaign-terminal-20261104.md",
+        "research/runtime/campaign-boss-hover-20261104.md"
+      ],
+      "evidence": [
+        "CT04.guards09",
+        "BH04.nominal.scoped01"
+      ],
+      "id": "INPUT.campaign-terminal-return-hint",
+      "implementation": [
+        "tools/campaign_dialogue.py",
+        "tools/campaign-outcome-input.py"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "Hypothesis only until fresh original execution; a Return attempt is not proof of conversation consumption or terminal script advancement.",
+        "Source48 checkpoint10 passes235controls but fails before the terminal hint/portal branch at the unchanged25second Boss preparation bound. The diagnostic remains failed, with both stopped output trees hash-verified and restore-tested in mirrored custody. This run does not validate terminal Return consumption, actual portal entry or reliable nominal progression.",
+        "Current source48 enabled-intro capture-free software800 completes original bridge clearing/refill, then fails all four no-button Boss scene candidates at118WizardHP/100BossHP. Neither terminal Return nor portal is exercised. Candidate checks remain strict; reliable camera/scene admission, whole nominal victory/progression, current pixels and the12case matrix remain pending. All11stopped cases retain mirrored exact-restore custody.",
+        "Source49current checkpoint passes forced team-recall/no-button candidate and original opcode7, strict restore and normal Quit. Its separate enabled-intro run uses on-screen support selection, so natural offscreen reliability is unexercised. That run reaches100to20Boss damage, one native Return attempt and three original Wizard opcode5acks, then fails24portal candidates. BH04.nominal.scoped01binds only the packet/input-attempt stages; actual portal entry, key consumption, terminal/camera/delivery/AI semantics, whole outcome, pixels and the12case matrix remain pending."
+      ],
+      "scope": "Authored bounded input hypothesis: at most one Return key after fresh player-Wizard Fireball damage from above20 to20HP while the expected Camulos remains active. Exact actor roles, caster attribution, spell, applied damage and wrap-safe10second freshness are mandatory. It does not identify dialogue, recover an engine20HP rule, assert death or exit, grant resources or establish a campaign outcome; original report and actual region handoff remain required.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "live_observation",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "runtime_and_hosting",
+      "tests": [
+        "tests/test-campaign-dialogue.py"
+      ],
+      "title": "One ordinary Return hint after fresh terminal Boss damage",
+      "validation_dependencies": [
+        "tools/campaign_gameplay.py",
+        "tools/campaign_spell.py",
+        "runtime/menu/campaign_spell_observe.h"
+      ]
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/campaign-boss-hover-20261104.md"
+      ],
+      "evidence": [
+        "BH04.guards01",
+        "BH04.checkpoint.live01"
+      ],
+      "id": "INPUT.campaign-moving-boss-hover",
+      "implementation": [
+        "tools/campaign-outcome-input.py",
+        "tools/campaign_route.py"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "Retained source48 nominal trace proves a stale projected Boss input; this is not camera recovery. Current238controls and one successful capture-free original software800checkpoint verify later actor snapshots, original matching candidate, exact support3-to-Boss4opcode7, strict restore and normal Quit. Repeated-run reliability, natural moving-Boss route/outcome, full camera/delivery/AI semantics, pixels and the12case matrix remain pending.",
+        "Source49current checkpoint passes forced team-recall/no-button candidate and original opcode7, strict restore and normal Quit. Its separate enabled-intro run uses on-screen support selection, so natural offscreen reliability is unexercised. That run reaches100to20Boss damage, one native Return attempt and three original Wizard opcode5acks, then fails24portal candidates. BH04.nominal.scoped01binds only the packet/input-attempt stages; actual portal entry, key consumption, terminal/camera/delivery/AI semantics, whole outcome, pixels and the12case matrix remain pending."
+      ],
+      "scope": "Authored no-button pre-pause Boss hover policy refreshes the observed Wizard/Boss/support roles and Boss pose separately before each of at most four body/foot probes, while preserving the Wizard reference sampled after ordinary W,W centering. Later Wizard movement is not another camera origin. Only a fresh original matching scene candidate admits a physical point; unchanged sole-support, geometry, original opcode7,25second preparation, two revalidations and12second pause checks remain mandatory. Latest available actor samples do not recover camera coordinates, predict motion, identify allocation generations or prove command delivery/whole campaign/AI equivalence.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "live_observation",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "runtime_and_hosting",
+      "tests": [
+        "tests/test-campaign-route.py"
+      ],
+      "title": "Latest sampled Boss pose for each bounded original hover",
+      "validation_dependencies": [
+        "tools/campaign_gameplay.py",
+        "tools/campaign_target_admission.py",
+        "tools/campaign_input_admission.py",
+        "tools/campaign_input_observation.py",
+        "tools/campaign_order_observation.py",
+        "runtime/menu/campaign_gameplay_observe.h",
+        "runtime/menu/campaign_input_admission_observe.h",
+        "runtime/menu/campaign_order_observe.h"
+      ]
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/campaign-progression-closeout-20261108.md"
+      ],
+      "evidence": [
+        "CP08.controls01",
+        "CP08.controls03",
+        "CP08.controls06",
+        "CP08.controls07",
+        "CP08.controls08",
+        "CP08.controls09",
+        "CP08.controls10",
+        "CP08.controls11",
+        "CP08.controls12",
+        "CP08.controls13",
+        "CP08.controls14",
+        "CP08.controls15",
+        "CP08.controls16",
+        "CP08.controls17",
+        "CP08.controls18",
+        "CP08.controls19",
+        "CP08.controls20",
+        "CP08.controls21",
+        "CP08.controls22",
+        "CP08.controls23",
+        "CP08.controls24",
+        "CP08.controls25",
+        "CP08.controls26",
+        "CP08.controls27",
+        "CP08.controls28",
+        "CP08.controls29",
+        "CP08.controls30"
+      ],
+      "id": "INPUT.campaign-portal-self-goal",
+      "implementation": [
+        "tools/campaign_target_admission.py",
+        "tools/campaign-outcome-input.py",
+        "tools/campaign_portal_stage.py"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "CP08.G.self-goal: Fresh diagnostic19 reached boss retirement but failed an unacknowledged proactive follower-clear detour before any Wizard portal attempt. The detour is removed. Current known-follower cover and offscreen staging need original command and natural outcome proof; four-domain output/resource admission remains pending."
+      ],
+      "scope": "Native physical input policy admits empty goal ground, or exactly observed portal ground covered by the selected live sole Wizard within five cells/one height step, or the known previously observed friendly Zombie follower within one adjacent cell/one height step of that goal. Other picked actors remain refused. Offscreen approach accepts only actual empty original ground within eight cells/two height steps that reduces horizontal goal distance; it is staging, never portal delivery. Every approach/goal move requires a fresh original sole-Wizard opcode5 acknowledgement; unmatched returns are retained without move credit. All attempts share30seconds/24attempts. Original natural outcome and map transition remain independent. No simulation writes, recovered hitbox/path/exit-trigger claim, or attack substitution.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "runtime_and_hosting",
+      "tests": [
+        "tests/test-campaign-target-admission.py"
+      ],
+      "title": "Bounded portal ground approach and known sprite cover",
+      "validation_dependencies": [
+        "tools/campaign_order_observation.py",
+        "tools/campaign_input_admission.py",
+        "tools/campaign_input_observation.py"
+      ]
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/campaign-progression-closeout-20261108.md"
+      ],
+      "evidence": [
+        "CP08.controls01",
+        "CP08.controls03",
+        "CP08.controls06",
+        "CP08.controls07",
+        "CP08.controls08",
+        "CP08.controls09",
+        "CP08.controls10",
+        "CP08.controls11",
+        "CP08.controls12",
+        "CP08.controls13",
+        "CP08.controls14",
+        "CP08.controls15",
+        "CP08.controls16",
+        "CP08.controls17",
+        "CP08.controls18",
+        "CP08.controls19",
+        "CP08.controls20",
+        "CP08.controls21",
+        "CP08.controls22",
+        "CP08.controls23",
+        "CP08.controls24",
+        "CP08.controls25",
+        "CP08.controls26",
+        "CP08.controls27",
+        "CP08.controls28",
+        "CP08.controls29",
+        "CP08.controls30"
+      ],
+      "id": "INPUT.campaign-boss-resupply",
+      "implementation": [
+        "tools/campaign-outcome-input.py",
+        "tools/campaign_boss_finisher.py"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "CP08.G.volley: Diagnostic12prompted at85HPbut ended in defeat. Diagnostic13acknowledged the paused retreat and survived the initial volley; the Zombie reduced the boss20to10HP, then the old finishing bound selected a guard and the Wizard died. The1..40HPexcept20/12cell input-priority correction needs current original execution. No protected-threshold, cooldown or full combat rule is recovered.",
+        "CP08.G.blocker: Diagnostic14lost the sole Zombie before any boss volley after repeated enemy-position flanking. The fuller trace records the Zombie dead while the Wizard still had88HP; the considered lower-health reserve candidate was not executed and was withdrawn. The current bounded candidate attempts enemy-obstructed boss volleys without inferring collision rules. Original candidate matching, friendly-line guard, actual damage and all natural outcomes remain mandatory; checkpoint15is diagnostic only.",
+        "CP08.G.finish-pause: Checkpoint15reached the first volley with a living Zombie and127HPWizard, recorded four100to20boss hits, then observed boss health30/40and later100while the Wizard kept moving. The stable-pose wait missed the finishing casts. No original healing mechanism is recovered. Checkpoint16tests one additional current-target-bound pause before that wait; no original execution/comparison or acceptance result is yet claimed.",
+        "CP08.G.third-hit: Checkpoint16releases both pauses at124WizardHP. Its second two casts record actual boss50to30to10, then health rises again and the driver misses the finishing window. The current candidate allows three finishing casts, retains the same committed target through observed recovery up to100HPand restores the ordinary50mana/revisit budget. Current original execution and all four nominal domain comparisons remain pending.",
+        "CP08.G.hold-window: Checkpoint17recorded the first four100to20hits but the Wizard kept withdrawing, the boss recovered100HPand the eventual finishing pause accepted zero casts after a hover refusal. Current source requires an original near-current-pose move acknowledgement before each release and can arm the sole finishing pause inside the prior observation window. Checkpoint18and one bounded passive native frame observation are pending; no outcome or pointer/path delivery is inferred.",
+        "CP08.G.retired-conversation: Checkpoint18acknowledges both near-pose holds and all three finishing casts, leaving Wizard127HPand Zombie29HP. The boss has6HPat the240second helper bound, then records inactive/zero after that bound. No portal acknowledgement or natural victory is admitted. A fresh full-route diagnostic retains the nominal540second helper bound and one source-script-grounded post-retirement Return hint; actual progression remains pending."
+      ],
+      "scope": "Authored physical-input test policy uses the original50mana resupply, at most four original six-mana casts during the existing twelve-second ordinary Space pause and at most two per resumed volley. One additional ordinary finishing pause of at most twelve seconds permits at most three casts, only after the first released1..4cast boss volley and the same closed support order with the current wounded target. A second finishing pause is refused; both pauses must release before any outcome is accepted. A visible boss candidate within6.8cells with no observed friendly in the firing line permits the pause. Enemy positions are diagnostic rather than an inferred interception veto; original actor candidate, cast/debit and actual damage remain mandatory. Before each release, a fresh sole-Wizard original opcode5submission acknowledges a move within one adjacent cell of the observed current pose, limiting the old approach carrying the Wizard out of view; delivery and safety remain unproved. A living boss with1..100HPexcept20 within12cells retains finishing priority only through the actual closed sole-Zombie opcode7submission to that same target, including a later10HPsupport hit or observed health recovery. At most two bounded original power-point revisits restore50mana after intervening route combat leaves less than42mana for the planned four-plus-three cast budget. The existing three-second post-volley wait polls at most sixty times for the original20HPdamage-bound one-Return hint. After that hint, withdraw rather than cast again at20HPor select unrelated guards. Require actual original cast/debit, damage, dialogue/exit and natural outcomes separately. No inferred immunity/projectile/cooldown rule, simulation write, spell cost/damage or gameplay balance change. The finishing pause can begin inside the existing three-second post-volley observation interval before a new outer-loop centre/stability delay. Twenty HP alone cannot start it; a previously admitted finishing pause may see health change and still attempts its bounded volley. One separate ordinary Return hint may follow observed original boss retirement (type24/owner1/inactive/nonpositive health), before portal-clear input, following retained script event17after portal event16. It is not a dialogue, portal or outcome assertion.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "runtime_and_hosting",
+      "tests": [
+        "tests/test-rendering-progression.py",
+        "tests/test-campaign-boss-finisher.py"
+      ],
+      "title": "Conserve original mana across staged boss volleys",
+      "validation_dependencies": [
+        "tools/campaign_spell.py",
+        "tools/campaign_gameplay.py",
+        "tools/campaign_target_admission.py",
+        "tools/campaign_order_observation.py",
+        "tools/campaign_dialogue.py",
+        "tools/campaign_route.py",
+        "tools/campaign_input_admission.py"
+      ]
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/campaign-progression-closeout-20261108.md"
+      ],
+      "evidence": [
+        "CP08.controls14",
+        "CP08.controls15",
+        "CP08.controls16",
+        "CP08.controls17",
+        "CP08.controls18",
+        "CP08.controls19",
+        "CP08.controls20",
+        "CP08.controls21",
+        "CP08.controls22",
+        "CP08.controls23",
+        "CP08.controls24",
+        "CP08.controls25",
+        "CP08.controls26",
+        "CP08.controls27",
+        "CP08.controls28",
+        "CP08.controls29",
+        "CP08.controls30"
+      ],
+      "id": "INPUT.campaign-wizard-melee-finish",
+      "implementation": [
+        "tools/campaign_boss_finisher.py",
+        "tools/campaign-outcome-input.py"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "CP08.G.wizard-melee-finish: Nominal21retains original Wizard damage100to96,36to31and11to9, but the former low-mana retreat prevented completion before540seconds. Current ordinary attack acknowledgement/continuation and natural outcome still need execution proof."
+      ],
+      "scope": "Authored physical input policy for a live sole owned Wizard: initial80HP, under6mana, one original Boss type24owner1at1..19HP within6cells and same-thread positive Wizard melee damage within10seconds. One actually acknowledged sole-Wizard opcode7length14attack permits30seconds of continuation with at least40HP and within12cells, without repeating/restarting the attack input. Unknown actors, foreign damage,20HP dialogue hints, malformed/unclosed commands and expired orders are refused. Subsequent original damage, retirement, portal delivery and natural outcome remain independent; no native combat arithmetic, general safety or gameplay balance claim.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "runtime_and_hosting",
+      "tests": [
+        "tests/test-campaign-boss-finisher.py",
+        "tests/test-rendering-progression.py"
+      ],
+      "title": "Observed low-mana Wizard melee finishing attempt",
+      "validation_dependencies": [
+        "tools/campaign_gameplay.py",
+        "tools/campaign_order_observation.py",
+        "tools/campaign_target_admission.py"
+      ]
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/campaign-progression-closeout-20261108.md"
+      ],
+      "evidence": [
+        "CP08.controls15",
+        "CP08.controls16",
+        "CP08.controls17",
+        "CP08.controls18",
+        "CP08.controls19",
+        "CP08.controls20",
+        "CP08.controls21",
+        "CP08.controls22",
+        "CP08.controls23",
+        "CP08.controls24",
+        "CP08.controls25",
+        "CP08.controls26",
+        "CP08.controls27",
+        "CP08.controls28",
+        "CP08.controls29",
+        "CP08.controls30"
+      ],
+      "id": "INPUT.campaign-retained-route-policy",
+      "implementation": [
+        "tools/campaign_retained_policies.py",
+        "tools/campaign-outcome-input.py",
+        "tools/run-rendering-progression.py"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "CP08.G.retained-policy: Exact successful source bodies are recovered and dispatched under guard controls. Fresh current-source native execution, actual per-domain natural outcome and rendering/resource admission remain pending."
+      ],
+      "scope": "Test-only selector explicitly chooses current, retained-v34 or retained-v22 ordinary physical input. The two retained executable fixtures match the exact controller SHA256 from a successful nominal software640run and a successful diagnostic default800run. Verify the physical nonredirected source hash before exec, preserve argv and process ownership, bind both policy files in preparation and execution sources, and name the selected policy/provenance in the acquisition configuration. Retained outcomes are not new evidence: every new case still independently requires original natural report/Realm/travel/region2, complete output comparison and normal final retirement. No source snapshot, installation, simulation write, balance edit, automatic fallback or outcome substitution. An explicitly named observed-v34-portal derivative verifies the immutable v34 base and adapts only its portal decision; its authored adapter/source dependencies are separately pinned and its configuration labels the changed stage. It is not represented as byte-identical historical behavior.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "runtime_and_hosting",
+      "tests": [
+        "tests/test-campaign-retained-policies.py",
+        "tests/test-rendering-progression.py"
+      ],
+      "title": "Explicit hash-pinned retained ordinary campaign route",
+      "validation_dependencies": [
+        "tools/campaign-outcome-input-v34.py",
+        "tools/campaign-outcome-input-v22.py",
+        "tools/prepare-rendering-progression.py",
+        "tools/campaign_portal_stage.py",
+        "tools/campaign-portal-outcome-input.py"
+      ]
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/campaign-progression-closeout-20261108.md"
+      ],
+      "evidence": [
+        "CP08.controls16",
+        "CP08.controls17",
+        "CP08.controls18",
+        "CP08.controls19",
+        "CP08.controls20",
+        "CP08.controls21",
+        "CP08.controls22",
+        "CP08.controls23",
+        "CP08.controls24",
+        "CP08.controls25",
+        "CP08.controls26",
+        "CP08.controls27",
+        "CP08.controls28",
+        "CP08.controls29",
+        "CP08.controls30"
+      ],
+      "id": "INPUT.campaign-observed-portal-stage",
+      "implementation": [
+        "tools/campaign_portal_stage.py",
+        "tools/campaign-portal-outcome-input.py"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "CP08.G.actual-portal-ground: In23the original retired Boss goal46,25,4was approached with34opcode5moves, repeatedly ending48,27,8at a self-picked hover. The current portal-only adapter must prove its new actual-ground/command handling and natural transition under fresh execution; four-domain rendering/resource admission remains pending."
+      ],
+      "scope": "Explicit observed-v34-portal test policy preserves the hash-pinned v34 combat function and adapts only its retired-Boss portal decision. A bounded ordinary Return hint and Space pair protect picking; one original pause is bounded to8seconds and the whole approach to30seconds/96probes. An unrotated point then opposite-view probes are authored geometry only, never asserted original view/picking recovery. Require fresh original hover ground in the observed Character goal neighborhood, a null/self or originally referenced known live follower candidate, current sole-Wizard selection and an actual original opcode5move acknowledgement. Offscreen staging is empty, closer actual ground and never portal delivery. Retain unmatched returns, let the one original path run, and release held input/pause on refusal. Later damage, physical delivery, original natural outcome and map transition remain independently mandatory. No simulation write, original path/portal-trigger recovery, balance edit or reuse of past outcome. The separately explicit observed-current-portal option uses current combat and its verified original team recall; its own earlier actual-ground portal branch remains authoritative. The wrapper does not intercept that earlier branch and no wrapper portal execution is inferred. Current policy early portal handling explicitly delegates to the same guarded stage; the legacy combat-choice hook remains for the immutable retained policy. Input adapters restore both hooks and release owned input on refusal.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "runtime_and_hosting",
+      "tests": [
+        "tests/test-campaign-portal-stage.py",
+        "tests/test-campaign-retained-policies.py",
+        "tests/test-campaign-target-admission.py"
+      ],
+      "title": "Retained combat with actual-ground portal input stage",
+      "validation_dependencies": [
+        "tools/campaign_retained_policies.py",
+        "tools/campaign-outcome-input-v34.py",
+        "tools/campaign_gameplay.py",
+        "tools/campaign_input_observation.py",
+        "tools/campaign_input_admission.py",
+        "tools/campaign_order_observation.py",
+        "tools/campaign_target_admission.py",
+        "tools/campaign_route.py",
+        "tools/campaign_report.py"
+      ]
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/campaign-progression-closeout-20261108.md"
+      ],
+      "evidence": [
+        "CP08.controls17",
+        "CP08.controls18",
+        "CP08.controls19",
+        "CP08.controls20",
+        "CP08.controls21",
+        "CP08.controls22",
+        "CP08.controls23",
+        "CP08.controls24",
+        "CP08.controls25",
+        "CP08.controls26",
+        "CP08.controls27",
+        "CP08.controls28",
+        "CP08.controls29",
+        "CP08.controls30"
+      ],
+      "id": "INPUT.campaign-loaded-entry-progression",
+      "implementation": [
+        "tools/campaign_progression_entry.py",
+        "apps/qt-shell/campaign_progression_test.cpp",
+        "tools/run-rendering-progression.py"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "CP08.G.loaded-entry: Original Load and later natural transition require current original execution; reload alone cannot close a campaign progression leaf."
+      ],
+      "scope": "One hash-pinned unchanged original serialization may supply the initial World. Require a unique original Load list and same-owner begin/return/success callbacks, exact retained input bytes, fresh native World presentation and synchronous original active-actor/HP/position/mana comparison. Whole-world, RNG and AI equivalence are not inferred. The initial Load is never a map-transition milestone: natural victory, original OK, Realm travel, region2 admission, independent pixels and paired resource retirement remain mandatory. No original simulation, difficulty or script changes. After the same original report return and World pop, an explicit loaded entry may dismiss the observed screen0/ready0/handoff0 Realm help panels with at most12 ordinary clicks; same-owner/status/ACK and settled Realm guards remain mandatory. A separately tagged transition-ready input can omit the unrelated bridge/combat route only after an original capture verifies seed Load, new Save/Load actor fields and the exact original retired Boss pose. Original active actor comparison and a fresh natural map exit/loading remain mandatory; the pose is not movement or outcome proof.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "runtime_and_hosting",
+      "tests": [
+        "tests/test-campaign-progression-entry.py",
+        "tests/test-rendering-progression.py",
+        "tests/test-campaign-transition-review.py",
+        "tests/test-campaign-return.py"
+      ],
+      "title": "Original checkpoint as initial input for natural campaign progression",
+      "validation_dependencies": [
+        "tools/rendering_progression.py",
+        "tools/campaign_checkpoint.py",
+        "tools/menu_save_store.py",
+        "tools/stage-campaign-checkpoint.py",
+        "tools/prepare-menu-observer.py",
+        "tools/menu-game-runner.py",
+        "tools/campaign-portal-outcome-input.py",
+        "tools/campaign_retained_policies.py",
+        "tools/campaign_transition_review.py",
+        "tools/campaign_return.py",
+        "tools/campaign-outcome-input.py"
+      ]
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/campaign-progression-closeout-20261108.md"
+      ],
+      "evidence": [
+        "CP08.controls23",
+        "CP08.controls24",
+        "CP08.controls25",
+        "CP08.controls26",
+        "CP08.controls27",
+        "CP08.controls28",
+        "CP08.controls29",
+        "CP08.controls30"
+      ],
+      "id": "INPUT.campaign-paused-wizard-target",
+      "implementation": [
+        "tools/campaign_wizard_cast.py",
+        "tools/campaign-outcome-input.py"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "CP08.G.wizard-target-route: Fresh original execution must prove actual cast/damage and natural map exit. Controls do not imply the input policy succeeds; full four-domain renderer/resource admission remains separate."
+      ],
+      "scope": "Explicit original-loaded-entry test route keeps the Wizard selected instead of switching to an optional follower attack. At most20 authored unrotated screen probes within4.5seconds of each ordinary pause require a fresh original motion return, later World hover, same actual Boss candidate and sole-Wizard selection before arming Fireball. Original cursor5 readiness, cast-return mana debit and actual damage stay independent. One additional pause requires a released accepted first volley, current healthy/mana-bearing Wizard, unique wounded same Boss and fresh same-thread/same-caster original Fireball damage. Preserve the prepared paused view; release held input/pause on refusal. No original picking/casting/AI recovery, simulation writes, difficulty/script changes, inferred hit or manufactured natural outcome. CP30retained original damage records show four Boss-targeted casts intercepted by enemy5. Require the existing all-actor line guard for this loaded policy and at most12ordinary perpendicular staging attempts/20seconds in each first/finishing window. This conservative geometric veto does not assert recovered collision behavior. Phase57reorders at most20fresh original-hover proposals toward the upper body and can try the previous actually picked Boss point first. One released zero-cast finishing window may retry once; an accepted finishing volley never rearms. The same-Wizard positive Fireball observation must be within20seconds; role, health, mana, distance, all-actor line, original cursor/cast-return and bounded pause guards remain mandatory. This is ordinary test input policy, not recovered geometry, damage or gameplay balance.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "runtime_and_hosting",
+      "tests": [
+        "tests/test-campaign-wizard-cast.py",
+        "tests/test-rendering-progression.py",
+        "tests/test-campaign-retained-policies.py"
+      ],
+      "title": "Loaded-start paused Wizard target preparation",
+      "validation_dependencies": [
+        "tools/campaign_input_admission.py",
+        "tools/campaign_target_admission.py",
+        "tools/campaign_order_observation.py",
+        "tools/campaign_gameplay.py",
+        "tools/campaign_spell.py",
+        "tools/campaign_route.py",
+        "tools/campaign_outcome_record.py",
+        "tools/campaign_return.py"
+      ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/campaign-progression-closeout-20261108.md"
+      ],
+      "evidence": [
+        "CP08.controls28",
+        "CP08.controls29",
+        "CP08.controls30",
+        "CP08.transition-input41"
+      ],
+      "id": "INPUT.campaign-transition-ready-checkpoint",
+      "implementation": [
+        "tools/campaign_transition_checkpoint.py",
+        "tools/campaign-save-ready-input.py"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "CP08.G.transition-input-serialization: The immutable original Save supplies only an initial World. Four separate full executions now prove the requested natural exit/loading. Pause/mode and full world/RNG/AI/projectile serialization remain outside scope."
+      ],
+      "scope": "An opt-in seeded original Save/Load diagnostic runs the byte-pinned retained successful800input fixture with the current bounded actual-hover proposal order and stops on a fresh original inactive/nonpositive-health Camulos observation before any primary outcome. It hands ordinary input to the original Save UI. Require seed Load, a new original Save and new Load with synchronous active actor fields equal, a living Wizard near the exact raw original retired pose and no living Camulos. Save bytes stay opaque and unmodified. The captured retirement pose is only an initial portal input proposal; every fresh nominal run must independently prove its Load, actual original picking/command, natural victory, Realm travel and later World. Original scripts, statistics, spells and simulation remain unchanged. Pause/mode semantics and whole world/RNG/AI/projectile serialization are not recovered.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "live_observation",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "runtime_and_hosting",
+      "tests": [
+        "tests/test-campaign-transition-checkpoint.py",
+        "tests/test-campaign-checkpoint.py"
+      ],
+      "title": "Original transition-ready checkpoint input",
+      "validation_dependencies": [
+        "tools/campaign_checkpoint.py",
+        "tools/campaign_gameplay.py",
+        "tools/run-rendering-progression.py",
+        "tools/campaign_progression_entry.py",
+        "tools/campaign-outcome-input.py",
+        "apps/qt-shell/campaign_storage_test.cpp",
+        "tools/campaign-outcome-input-v56.py",
+        "tools/campaign_wizard_cast_v56.py",
+        "tools/campaign_wizard_cast.py"
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": false,
+          "pointer": "/original_memory_written"
+        }
+      ],
+      "id": "INPUT.camera-minimap-orientation-update.static-20261009",
+      "kind": "static",
+      "record": "research/runtime/native-minimap-camera-input-trace-20261009.json",
+      "scope": "Selected pinned No-CD camera rotation consumption, minimap setter and outline dispatch bytes, manually interpreted with retained disassembly. Not full keyboard dispatch or execution equivalence.",
+      "sha256": "df881a0dcb7b08063c94c3f71937266d7a4062bf03c0e80fd57d74f604f0bfdd",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/input_unchanged"
+        }
+      ],
+      "id": "RTS.interfaces.static-20261014",
+      "kind": "static",
+      "record": "research/runtime/rts-controls-static-20261014.json",
+      "scope": "Pinned source entry/table bytes and documented bounded interface accesses; no command execution or full keyboard/view handler recovery.",
+      "sha256": "73f1766fb4a6509ca4f1755622f655b999a93c63bd317e48d07c8626f9ee2321",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        }
+      ],
+      "id": "CAO03.guards02",
+      "kind": "native_integration",
+      "record": "research/runtime/rendering-progression-results-20261101/order-admission-guards-02.json",
+      "scope": "154focused Python cases and7Qt driver cases; current strict hover and order decoder, no original comparison.",
+      "sha256": "1b2a87a1c74e5b0fc541b65d7cc5b7b5eaa131ad0f00447c1c59c5a498d89b17",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        }
+      ],
+      "id": "CAO03.hover-regression01",
+      "kind": "native_integration",
+      "record": "research/runtime/campaign-order-admission-results-20261103/hover-regression-01.json",
+      "scope": "Two late-prefix regressions fail exact previous function and pass current function.",
+      "sha256": "e4c79090873c39a56900eb988e6f43b8b69ac8c5eb0774f0450a97656bae1c72",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        }
+      ],
+      "id": "CAO03.original02",
+      "kind": "live_observation",
+      "record": "research/runtime/rendering-progression-results-20261101/order-admission-probe-02.json",
+      "scope": "Current diagnostic software640 original checkpoint: sole-Zombie primary selection, opcode5buffer submission, later original movement, normal Quit and exact unchanged saved bytes. No nominal progression or pixel comparison.",
+      "sha256": "df2eea4d5397d07594aee89e7c35c293429140d97b684c3730c96d202d5f7ca6",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        }
+      ],
+      "id": "CAO03.binding01",
+      "kind": "live_observation",
+      "record": "research/runtime/campaign-order-admission-results-20261103/observation-binding-01.json",
+      "scope": "Every original Region callback bound to complete order trace by ordinal,mask,thread and tick ordering; producer static inspection retained separately.",
+      "sha256": "8a7275ce161b9d8be001266a6c4a3a9c6606c8f0207d2d3837e70fb6025081c8",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "CAO03.headless-bound01",
+      "kind": "native_integration",
+      "record": "research/runtime/campaign-order-admission-results-20261103/scope-binding-headless-01.json",
+      "scope": "Exact retrospective current-source join for headless scope:154Python and7Qt controls, plus separately retained original checkpoint selection/opcode5submission/movement observation. This binding executes no new original game and asserts no attack, nominal progression, rendering equivalence or replacement.",
+      "sha256": "36eb2b9fcc8143e2b5a5b24b09a0925c2e4cb3ac8f47941be16330030510883c",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "CAO03.live-bound01",
+      "kind": "live_observation",
+      "record": "research/runtime/campaign-order-admission-results-20261103/scope-binding-live-01.json",
+      "scope": "Exact retrospective current-source join for live scope:154Python and7Qt controls, plus separately retained original checkpoint selection/opcode5submission/movement observation. This binding executes no new original game and asserts no attack, nominal progression, rendering equivalence or replacement.",
+      "sha256": "7db7456bfc9d1e5e11c53d2dcff7051926fe73306250d130b92018ac789262c2",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        }
+      ],
+      "id": "CAO03.guards03",
+      "kind": "native_integration",
+      "record": "research/runtime/rendering-progression-results-20261101/order-admission-guards-03.json",
+      "scope": "156Python cases and7Qt driver cases with all four latest-prefix/entered/nested-callback regression controls.",
+      "sha256": "79794984deca108ae8eb9a38cb500bb27d4762052d6e9991161aa03a978131b5",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        }
+      ],
+      "id": "CAO03.hover-regression02",
+      "kind": "native_integration",
+      "record": "research/runtime/campaign-order-admission-results-20261103/hover-regression-02.json",
+      "scope": "Four cases fail exact previous source; pending/nested cases also fail verified intermediate source; all pass final current source.",
+      "sha256": "5b92f6303c5a1b39be09757e6ea308e06aa8c7288753d507423ebae3496deb8d",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        }
+      ],
+      "id": "CAO03.original03",
+      "kind": "live_observation",
+      "record": "research/runtime/rendering-progression-results-20261101/order-admission-probe-03.json",
+      "scope": "Final current original checkpoint probe: sole-Zombie selection, opcode5submission and later movement, strict complete-prefix/pending-callback hover gate, normal Quit and unchanged save.",
+      "sha256": "de1ad00dbc9f71644bbb3c9cbab299463a8dc5247f64b926e4848afb4c48dbb2",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        }
+      ],
+      "id": "CAO03.binding02",
+      "kind": "live_observation",
+      "record": "research/runtime/campaign-order-admission-results-20261103/observation-binding-02.json",
+      "scope": "Complete original Region callback envelope binding for all three source phases; third is current.",
+      "sha256": "ec72283da714c1e8fae60ae343025efa0bab2210bce83743b17feef69650f015",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "CAO03.headless-bound02",
+      "kind": "native_integration",
+      "record": "research/runtime/campaign-order-admission-results-20261103/scope-binding-headless-02.json",
+      "scope": "Exact retrospective current-source join for headless scope:156Python and7Qt controls, plus separately retained original checkpoint selection/opcode5submission/movement observation. This binding executes no new original game and asserts no attack, nominal progression, rendering equivalence or replacement.",
+      "sha256": "3f2219cccc5cb6fc358c0f6e5b6e3599ad0e73cc38cd1ae09842739b28f53ed2",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "CAO03.live-bound02",
+      "kind": "live_observation",
+      "record": "research/runtime/campaign-order-admission-results-20261103/scope-binding-live-02.json",
+      "scope": "Exact retrospective current-source join for live scope:156Python and7Qt controls, plus separately retained original checkpoint selection/opcode5submission/movement observation. This binding executes no new original game and asserts no attack, nominal progression, rendering equivalence or replacement.",
+      "sha256": "840f76cc2f997d75f24e902081bce48b890713de1c26ba9c1dd4c07242545fcd",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        }
+      ],
+      "id": "CAT03.guards05",
+      "kind": "native_integration",
+      "record": "research/runtime/rendering-progression-results-20261101/target-admission-guards-05.json",
+      "scope": "183Python checks and7Qt driver cases; strict old/V3 wire, ordinal, candidate, pending-callback and physical policy controls.",
+      "sha256": "500c9d8354f639892d5ffd7fec8cf74da2aa8b2298f2ff302f8bf560313ed384",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        }
+      ],
+      "id": "CAT03.return-regression01",
+      "kind": "native_integration",
+      "record": "research/runtime/campaign-target-admission-results-20261103/return-regression-01.json",
+      "scope": "Isolated exact previous/current source controls for held clock, held return, wrap and pending callback; no original game execution.",
+      "sha256": "b256ed0e01bafb0d04d05df1f8daa1b70aa845544d4a6216f483567918aad2d3",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        }
+      ],
+      "id": "CAT03.pause-probe01",
+      "kind": "live_observation",
+      "record": "research/runtime/rendering-progression-results-20261101/target-pause-probe-01.json",
+      "scope": "Historical V2 original held-clock candidate change; older simulation-clock gate refused.",
+      "sha256": "0bf34ccd383fda313f06ac0dedb31763041940a15863a4dae5a63aab2fa05fab",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        }
+      ],
+      "id": "CAT03.pause-probe02",
+      "kind": "live_observation",
+      "record": "research/runtime/rendering-progression-results-20261101/target-pause-probe-02.json",
+      "scope": "Historical wrapper source phase: actual World returns and candidate hover during a held simulation clock.",
+      "sha256": "70225c9f4bd3a1e14bf0938fc0e5bb312980f50cf8e9890ea2259b6cafb095a9",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        }
+      ],
+      "id": "CAT03.pause-cast01",
+      "kind": "live_observation",
+      "record": "research/runtime/rendering-progression-results-20261101/target-pause-cast-01.json",
+      "scope": "Historical wrapper phase: one original accepted empty-ground Fireball with six-mana debit before pause release, no damage claim.",
+      "sha256": "2c8a356cb4de28bd26df9176d8514364e672176e2f71bb9a71ac5d25f910dfac",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": false,
+          "pointer": "/success"
+        }
+      ],
+      "id": "CAT03.support-negative01",
+      "kind": "live_observation",
+      "record": "research/runtime/rendering-progression-results-20261101/target-support-attack-01.json",
+      "scope": "Retained failed paused X selection with pointer overHUD; cause unresolved. No attack submitted.",
+      "sha256": "0354255a09b36a46d855f9bdd67ad416e9ca6e4e186a100c60c72ade2932241b",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": false,
+          "pointer": "/success"
+        }
+      ],
+      "id": "CAT03.support-negative02",
+      "kind": "live_observation",
+      "record": "research/runtime/rendering-progression-results-20261101/target-support-attack-02.json",
+      "scope": "Retained failed mouse attempt: candidate matched but spell mode2 blocked the noncast click; no selection button or attack submitted.",
+      "sha256": "76b6c035b9cf906a4e14243d2cbd057468740fa06d8201156da77ec0d9c951d5",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        }
+      ],
+      "id": "CAT03.support03",
+      "kind": "live_observation",
+      "record": "research/runtime/rendering-progression-results-20261101/target-support-attack-03.json",
+      "scope": "Current checkpoint-only direct sole-Zombie selection and original right-press opcode7 actor3/target4 submission during bounded pause; no delivery/engagement or victory claim.",
+      "sha256": "f9256d1eaa032d7e1aca700c0bd6ad092d0aada10dcc9761896d983463f56bdf",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        }
+      ],
+      "id": "CAT03.observation-review01",
+      "kind": "live_observation",
+      "record": "research/runtime/campaign-target-admission-results-20261103/observation-review-01.json",
+      "scope": "Six source phases retain success/failure separately;260 callback pairs bind to independent Region envelope. No renewed historical fingerprints.",
+      "sha256": "531cecdca99967b305e41cd26171c8af24c774d752d5d3c512b041c68da381f5",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "CAT03.headless-bound02",
+      "kind": "native_integration",
+      "record": "research/runtime/campaign-target-admission-results-20261103/scope-binding-headless-02.json",
+      "scope": "Exact current-source and contract join:183Python and7Qt controls plus separately retained original paused candidate selection and opcode7 buffer submission. Original simulation clock held3164 while actual World returns advanced769to776. No new original execution, delivery, engagement, nominal progression, pixel equivalence, replacement or renewed historical paused-Fireball driver claim.",
+      "sha256": "c7be5b4185f04572529018e94e1790a89e9e00dc8098813ba948d5fa7236cfbe",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "CAT03.live-bound02",
+      "kind": "live_observation",
+      "record": "research/runtime/campaign-target-admission-results-20261103/scope-binding-live-02.json",
+      "scope": "Exact current-source and contract join:183Python and7Qt controls plus separately retained original paused candidate selection and opcode7 buffer submission. Original simulation clock held3164 while actual World returns advanced769to776. No new original execution, delivery, engagement, nominal progression, pixel equivalence, replacement or renewed historical paused-Fireball driver claim.",
+      "sha256": "803e6fab95873ccb04df28156b7b35341392c063109c74e3631fe9d44a40ea5b",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": false,
+          "pointer": "/success"
+        }
+      ],
+      "id": "CAT03.fresh-combat-negative03",
+      "kind": "live_observation",
+      "record": "research/runtime/rendering-progression-results-20261101/target-fresh-route-03.json",
+      "scope": "Retained original natural defeat after bridge lethal/rearm and escort expenditure; no boss pause/submission or campaign victory.",
+      "sha256": "30a27306e49330922139bc59d54bfe63066d02c8db83effd642983750fb2a835",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        }
+      ],
+      "id": "CAT03.guards08",
+      "kind": "native_integration",
+      "record": "research/runtime/rendering-progression-results-20261101/target-admission-guards-08.json",
+      "scope": "202Python/7Qt plus4native paint/swap cases, including authored boss-reserve thresholds and role/refusal controls.",
+      "sha256": "d3edefbde2cfeedbc2494443360ab650ce941e64bb3aab528460330f04f480f1",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        }
+      ],
+      "id": "CAT03.support04",
+      "kind": "live_observation",
+      "record": "research/runtime/rendering-progression-results-20261101/target-support-attack-04.json",
+      "scope": "Current-source checkpoint-only supported boss priority, candidate-checked sole-Zombie selection and opcode7 actor3/target4 submission during bounded Space; original Save/Load/Quit and unchanged save pass, stop before volley.",
+      "sha256": "ee6cc75a7d4e08f6fc07ff4707fa46c6211f880ad236cff7f57763c8063d7230",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        }
+      ],
+      "id": "CAT03.observation-review02",
+      "kind": "live_observation",
+      "record": "research/runtime/campaign-target-admission-results-20261103/observation-review-02.json",
+      "scope": "Seven retained original source phases preserve outcomes independently; every complete callback pair binds to the existing Region envelope. Only attack04 has complete current acquisition source closure.",
+      "sha256": "5dd3242db4dd489b25df591fc0c79d3520d55e3ea63bdcc420ec66ebdfd87c32",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "CAT03.headless-bound03",
+      "kind": "native_integration",
+      "record": "research/runtime/campaign-target-admission-results-20261103/scope-binding-headless-03.json",
+      "scope": "Exact current-source and contract join:202Python,7Qt and4native paint/swap controls plus separately retained original paused candidate selection and opcode7 buffer submission. Original simulation clock held while actual World returns advanced; exact values are retained in the witness. No new original execution, delivery, engagement, nominal progression, pixel equivalence, replacement or renewed historical paused-Fireball driver claim.",
+      "sha256": "1c988687b37f664f52500cda7d43e2d7549d31522e0534fb460ab3d9142e9bf5",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "CAT03.live-bound03",
+      "kind": "live_observation",
+      "record": "research/runtime/campaign-target-admission-results-20261103/scope-binding-live-03.json",
+      "scope": "Exact current-source and contract join:202Python,7Qt and4native paint/swap controls plus separately retained original paused candidate selection and opcode7 buffer submission. Original simulation clock held while actual World returns advanced; exact values are retained in the witness. No new original execution, delivery, engagement, nominal progression, pixel equivalence, replacement or renewed historical paused-Fireball driver claim.",
+      "sha256": "4cb50db9f9ab884ac6d9a659a6d7e651ac36e0b2978ec49ea0cbee8efefc207f",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "CAT03.reserve-headless-bound01",
+      "kind": "native_integration",
+      "record": "research/runtime/campaign-target-admission-results-20261103/boss-reserve-headless-binding-01.json",
+      "scope": "Exact source/contract binding to four focused reserve guards within202Python/7Qt/4native controls. Estimate is intentional driver strategy; no original formula/admission, actual reserve under escort pressure, natural outcome or pixel claim.",
+      "sha256": "38938fd30b22db1fa83ab9c10fb01c66210a29622f922b006310349dc209beb4",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "MTR03.initial-bridge.live02",
+      "kind": "live_observation",
+      "record": "research/runtime/campaign-matrix-results-20261103/initial-bridge-live-binding-02.json",
+      "scope": "One skipped-intro capture-free original800x600 route admits initial combat at30,52, clears the neutral bridge defender, refills at23,57,6 and completes original Save/Load and normal Quit. No nominal outcome/pixel, complete saved simulation, native parsing, sole-cause, AI/range or balance claim.",
+      "sha256": "9463c2b744c0172de20ca693952b69e6d31be2f5e7ac3e08045df07d7165c26e",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": false,
+          "pointer": "/offscreen_x_exercised"
+        }
+      ],
+      "id": "MTR03.support-selection.scene03",
+      "kind": "live_observation",
+      "record": "research/runtime/campaign-matrix-results-20261103/support-selection-scene-review-03.json",
+      "scope": "Current capture-free800 checkpoint Save/Load/Quit and stricter latest-World sole-primary witness pass via scene mouse selection; actual original opcode7 submission is separate. Source body is just inside view at48,390, so the new offscreen X branch remains unexercised/headless. No command delivery, boss damage, nominal outcome/pixels, complete keyboard or saved-simulation claim.",
+      "sha256": "5d2670151cb3d6db0fa6c382ab63edeb7b923880ac00020611904c50551e9eab",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": false,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_stable"
+        }
+      ],
+      "id": "MTR03.friendly-cycle.partial04",
+      "kind": "live_observation",
+      "record": "research/runtime/rendering-progression-results-20261101/matrix-friendly-cycle-probe-04.json",
+      "scope": "Historical source4 checkpoint is a failed whole diagnostic with normal Quit. Two paused X presses give a sole-support primary; later boss candidates refuse and no opcode7 is submitted. Camera movement remains a hypothesis. No current-source, attack or nominal promotion.",
+      "sha256": "5cc2590a4acaedf5920320aa07aad8a90c812c31aaa9efff60f310d6b9030849",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": false,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_stable"
+        }
+      ],
+      "id": "MTR03.team-recall.negative05",
+      "kind": "live_observation",
+      "record": "research/runtime/rendering-progression-results-20261101/matrix-team-recall-probe-05.json",
+      "scope": "Original private team assignment and recall produce Wizard0 then support3 sole-primary witnesses. Whole diagnostic fails waiting for return-to-Wizard acknowledgement. Later passive samples contain Wizard0; exact wait failure timing is unresolved. No boss attempt, opcode7, nominal or pixel claim.",
+      "sha256": "f62cb7a8b64e58c3afc812229c781b2595201a17b0bdb296ebd475fb457882be",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "MTR03.team-recall.live06",
+      "kind": "live_observation",
+      "record": "research/runtime/campaign-matrix-results-20261103/team-recall-live-binding-06.json",
+      "scope": "One capture-free skipped-intro original800 checkpoint verifies private Ctrl9 assignment, Wizard/support/Wizard primary transitions, forced boss team recall, fresh original boss candidate and exact Zombie3-to-Camulos4 opcode7 buffer append. Original Save/Load/Quit and pause release pass. No delivery, damage, natural offscreen visibility, nominal outcome/pixels, complete group/camera handling or saved simulation claim.",
+      "sha256": "89ea0ef1ad6bf8323a35156fc25f4e8685856b0e7078cbecc23c82823e38dce9",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": false,
+          "pointer": "/whole_campaign_passed"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "MTR03.bridge-boundaries.live07",
+      "kind": "live_observation",
+      "record": "research/runtime/campaign-matrix-results-20261103/bridge-boundaries-negative-nominal-binding-07.json",
+      "scope": "Scoped bridge boundaries within a failed full enabled-intro software800 campaign: initial adjacent30,52 admission, original neutral-defender lethal observation, full-mana reserve at23,57,6 and exact cleared31,52 return. The later campaign times out. No successful whole campaign, boss control, pixel, Save/Load/Quit or recovered movement/collision claim.",
+      "sha256": "1feb04eacfefb162b86516d1c762cff72000a5292aef2d2abf310728fa8f40ba",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": false,
+          "pointer": "/whole_campaign_passed"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "MTR03.route-suspension.live07",
+      "kind": "live_observation",
+      "record": "research/runtime/campaign-matrix-results-20261103/route-suspension-live-binding-07.json",
+      "scope": "Current full enabled-intro software640 progression attempt remains failed. Within it, original role/position/mana observations support two resupply interruptions against type10/owner1 slot6, low-mana resumptions, subsequent full refill and a post-refill bridge interruption against type11/owner1 slot1 followed by resumption. Independently decoded original accepted Fireball/debit and attributed damage records accompany the intervals. No original AI scheduler, whole campaign, pixels, balance, complete actor lifetime or replacement claim.",
+      "sha256": "f97498ba490cd440e79c9723e973ce8f48bc2d18df512c2e63e02c0141411628",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "MTR03.team-recall.nominal-negative07",
+      "kind": "live_observation",
+      "record": "research/runtime/campaign-matrix-results-20261103/team-recall-nominal-negative-live-binding-07.json",
+      "scope": "One failed full enabled-intro default640 progression run verifies natural offscreen team recall, fresh sole-support primary, retained admitted scene point and independently checked original Zombie3-to-Camulos4 opcode7 append. Subsequent GP target4 and three original Boss damage events100to40 are recorded separately from command delivery causality. The Wizard stays stationary during recall; moving-pose camera regression, whole outcome/pixels, complete group/camera/lifetime semantics and repeatability remain pending",
+      "sha256": "98e14052fe3b3ff2c55f7ff788d5e48d4c4e5abb0609142af782dfc688be50ce",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": false,
+          "pointer": "/whole_campaign_passed"
+        }
+      ],
+      "id": "MTR03.team-recall.raw07",
+      "kind": "live_observation",
+      "record": "research/runtime/campaign-matrix-results-20261103/team-recall-raw-crosscheck-07.json",
+      "scope": "Independent redecoding of retained passive original order/GP/spell bytes matches the helper-carried sole-primary, opcode7, source/target role snapshots, subsequent GP target4 and three player-attributed Boss damage rows100to40. This crosscheck does not prove command delivery causality, moving-camera semantics, whole campaign, pixels, complete actor lifetime or simulation replacement.",
+      "sha256": "3977a158510e1e25b34dd963ee63e617b99c266d0168c0555c2fd798be189256",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "BCG04.headless01",
+      "kind": "native_integration",
+      "record": "research/runtime/campaign-bridge-clear-results-20261104/headless-binding-01.json",
+      "scope": "Authored bridge-spawn identity, original death-proof and initial non-boss fallback mutation controls. Guards compile the native host and exercise existing admission and presentation controls; no new whole campaign, original AI, pixel or simulation claim.",
+      "sha256": "9e121bf2a4dddcef81fb606265e94076e03f719db2d088fbe309478d34f199bf",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": false,
+          "pointer": "/whole_campaign_passed"
+        },
+        {
+          "equals": true,
+          "pointer": "/checkpoint_verified"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "BCG04.checkpoint.live01",
+      "kind": "live_observation",
+      "record": "research/runtime/campaign-bridge-clear-results-20261104/checkpoint-boundary-binding-01.json",
+      "scope": "One capture-free software800 fresh route with intros explicitly skipped: calibrated original bridge defender, observed death, return to exact power point at187HP/36mana, then strict synchronous original Save/Load and normal Quit. No boss order/cast precedes completed refill. This validates the scoped native driver boundary only, not enabled-intro whole campaign, pixel, repeated-run, complete storage, moving-camera or recovered original AI behavior.",
+      "sha256": "6b8396fa68c0a5bae055bee22c856e353e9364565b6d1807474a7c05eb5541c4",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": false,
+          "pointer": "/whole_campaign_passed"
+        },
+        {
+          "equals": false,
+          "pointer": "/confirmed_boss_lethal"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_defeat"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "BCG04.full-boundaries.live01",
+      "kind": "live_observation",
+      "record": "research/runtime/campaign-bridge-clear-results-20261104/full-boundaries-and-negative-outcome-binding-01.json",
+      "scope": "Three scoped observations within a failed full enabled-intro software800 campaign, independently redecoded from retained raw original order/GP/spell bytes. Corrected bridge/refill ordering and moving-Wizard retained-point submission pass. Terminal Boss death/portal inference remains unverified and natural outcome is Defeat. No pixel comparison, complete camera/AI/command-delivery/storage/simulation/replacement or balance claim.",
+      "sha256": "e7221cef215069996d4b640c289b35808c829baf895a9b055174a2d788bc01d6",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": false,
+          "pointer": "/captured_boss_lethal"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "BCG04.terminal-negative.raw01",
+      "kind": "live_observation",
+      "record": "research/runtime/campaign-bridge-clear-results-20261104/terminal-boss-negative-raw-01.json",
+      "scope": "Reinspection of the same failed enabled-intro software800 execution: six defended Boss Fireball rows, four HP reductions100to20 then two20to20 returns, followed by inactive zero-HP actor and natural Defeat. This is a literal negative damage/terminal observation, not a recovered invulnerability/armor/health-floor/script/exit rule or successful kill/portal claim.",
+      "sha256": "058ddb7315537887b4eb7da4a3ebed390a7f0e2fd609f93bd32babd987bbd563",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "CT04.guards02",
+      "kind": "native_integration",
+      "record": "research/runtime/campaign-terminal-results-20261104/headless-binding-02.json",
+      "scope": "Current mutation controls for literal opcode10 decoding, portal pixel limits, progressing cell admission, fresh closed sole-Wizard prefix and exact5/10 receiver/destination acknowledgement. Guarded native host compile, seven Qt driver and four native presentation controls only; no new original portal/terminal/delivery, full campaign or pixels.",
+      "sha256": "0b3c899fb5e21898f90640c8c88b2b5e4724bd42ffd67b89091246eaf102dfd7",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "CT04.guards03",
+      "kind": "native_integration",
+      "record": "research/runtime/campaign-terminal-results-20261104/headless-binding-03.json",
+      "scope": "Current mutation controls for literal opcode10 decoding, portal pixel limits, adjacent-cell sidestep admission, fresh closed sole-Wizard prefix and exact5/10 receiver/destination acknowledgement. Guarded native host compile, seven Qt driver and four native presentation controls only; no new original portal/terminal/delivery, full campaign or pixels.",
+      "sha256": "57043f03818b6501fafdfa7cb5731b78917fe632106fc01096627abe6692a184",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "CT04.guards04",
+      "kind": "native_integration",
+      "record": "research/runtime/campaign-terminal-results-20261104/headless-binding-04.json",
+      "scope": "Current mutation controls for literal opcode10 decoding, portal pixel limits, adjacent-cell sidestep admission, fresh closed sole-Wizard prefix and exact opcode5receiver/destination acknowledgement and opcode7/10refusal. Guarded native host compile, seven Qt driver and four native presentation controls only; no new original portal/terminal/delivery, full campaign or pixels.",
+      "sha256": "946207856fd66a1ece038081798a14a752ecd4f7b2d031bd0f7d7150d9bc0983",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "CT04.guards05",
+      "kind": "native_integration",
+      "record": "research/runtime/campaign-terminal-results-20261104/headless-binding-05.json",
+      "scope": "Current rounded-goal escape and bounded portal cell/pixel, closed sole-Wizard prefix, opcode5receiver/destination acknowledgement and opcode7/10refusal controls. Actual source-candidate/follow reference and original command delivery/outcome remain separate. Native host compile, seven Qt driver and four presentation controls; no original terminal/portal, whole campaign, pixel or simulation claim.",
+      "sha256": "9e4f28b6862e2b0c5f21f1cc6125f5866381ee943343baadd692b4156c13d7a7",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "CT04.guards06",
+      "kind": "native_integration",
+      "record": "research/runtime/campaign-terminal-results-20261104/headless-binding-06.json",
+      "scope": "Current rounded-goal escape and bounded portal cell/pixel, closed sole-Wizard prefix, opcode5receiver/destination acknowledgement and opcode7/10refusal controls. Actual source-candidate/follow reference and original command delivery/outcome remain separate. Native host compile, seven Qt driver and four presentation controls; no original terminal/portal, whole campaign, pixel or simulation claim.",
+      "sha256": "6fc4f6383d3e1951c30c7417865f111064afa0fd5a57c17bae3a93c6daaa92fb",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "CT04.guards07",
+      "kind": "native_integration",
+      "record": "research/runtime/campaign-terminal-results-20261104/headless-binding-07.json",
+      "scope": "Current rounded-goal escape and bounded portal cell/pixel, closed sole-Wizard prefix, opcode5receiver/destination acknowledgement and opcode7/10refusal controls. Actual source-candidate/follow reference and original command delivery/outcome remain separate. Native host compile, seven Qt driver and four presentation controls; no original terminal/portal, whole campaign, pixel or simulation claim.",
+      "sha256": "c3891ef8ae84d3123a238dfad4934e623faae199587505af259e45dc202810d8",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "CT04.guards08",
+      "kind": "native_integration",
+      "record": "research/runtime/campaign-terminal-results-20261104/headless-binding-08.json",
+      "scope": "Current rounded-goal escape and bounded portal cell/pixel, closed sole-Wizard prefix, opcode5receiver/destination acknowledgement and opcode7/10refusal controls. Actual source-candidate/follow reference and original command delivery/outcome remain separate. Native host compile, seven Qt driver and four presentation controls; no original terminal/portal, whole campaign, pixel or simulation claim.",
+      "sha256": "5e66d6904464a0eb216e504920caefcf82bb7c114faa23705236dfde87278575",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "CT04.guards09",
+      "kind": "native_integration",
+      "record": "research/runtime/campaign-terminal-results-20261104/headless-binding-09.json",
+      "scope": "Current one-shot terminal Return freshness/role/damage refusal, rounded-goal escape and bounded portal cell/pixel, closed sole-Wizard prefix, opcode5receiver/destination acknowledgement and opcode7/10refusal controls. Actual source-candidate/follow reference and original command delivery/outcome remain separate. Native host compile, seven Qt driver and four presentation controls; no original terminal/portal, whole campaign, pixel or simulation claim.",
+      "sha256": "31ba9289efbdc1a438b12113e8f41c5e24c9dd53090bf12681d96434794aa157",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "BH04.guards01",
+      "kind": "native_integration",
+      "record": "research/runtime/campaign-boss-hover-results-20261104/headless-binding-01.json",
+      "scope": "Current retained-motion regression, fixed-camera-reference and changing/dead/ambiguous-role refusal controls for four safe no-button Boss probes. Current native host compile, seven Qt driver and four presentation controls. No new original candidate/order, camera recovery, whole campaign, pixels or simulation claim.",
+      "sha256": "d1695090eed4722631bb8d04e87514d19b4280ffb70253398de0662a5c5b9993",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/normal_quit"
+        },
+        {
+          "equals": false,
+          "pointer": "/whole_campaign_passed"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "BH04.checkpoint.live01",
+      "kind": "live_observation",
+      "record": "research/runtime/campaign-boss-hover-results-20261104/checkpoint-live-binding-01.json",
+      "scope": "Current scoped original scene admission and command-buffer acknowledgement only; strict restore/normal Quit and bounded pause pass. Successful diagnostic stops before boss volley or outcome. No camera recovery, command delivery, whole campaign, pixels, native simulation or balance claim.",
+      "sha256": "c59ade7d3b884d4c765d9a3febf0d922165ae1bb9d6f3713d88005cd4db7679e",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": false,
+          "pointer": "/acquisition_success"
+        },
+        {
+          "equals": false,
+          "pointer": "/whole_campaign_passed"
+        },
+        {
+          "equals": false,
+          "pointer": "/portal_entry_proved"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "BH04.nominal.scoped01",
+      "kind": "live_observation",
+      "record": "research/runtime/campaign-boss-hover-results-20261104/nominal-stage-observations-01.json",
+      "scope": "Independent verification of three original Wizard move acknowledgements and one native Return attempt only, within an overall failed enabled-intro diagnostic. This nominal run uses on-screen support selection, so it does not exercise the new per-probe team-recall path. No portal entry, key consumption, whole outcome, pixels, camera/delivery/AI/simulation or balance claim.",
+      "sha256": "a94ec7b55b958bdf166963c56776e101b8c6e2628f78600554b3a0328f35855d",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_stable"
+        },
+        {
+          "equals": 0,
+          "pointer": "/original_game_runs"
+        },
+        {
+          "equals": 0,
+          "pointer": "/acceptance_rows_added"
+        },
+        {
+          "equals": true,
+          "pointer": "/checkpoint/verified"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "CP08.transition-input41",
+      "kind": "live_observation",
+      "record": "research/runtime/campaign-progression-closeout-results-20261108/transition-input41-review-01.json",
+      "scope": "One actual original seeded Load, observed Boss retirement before a primary outcome, new original Save and Load, exact active actor field restoration and normally retired private native session. Save bytes are opaque and immutable; the retired pose is only an input proposal. No natural victory, later map, native pixel or whole serialization equivalence follows.",
+      "sha256": "66dcee88be580da32bcb190e52361e9451e0876eee45709fad2c8e1670d5fd7c",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": "40209ca76705b5db04ea1974543bdec1739c68acdebdbefe2537ed025b8b7168",
+          "pointer": "/original_executable_sha256"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_manifest_verified_before_after"
+        }
+      ],
+      "id": "INPUT.modern-selection-interfaces.static-20261114",
+      "kind": "static",
+      "record": "research/runtime/modern-selection-defaults-20261114/validation-03.json",
+      "scope": "Pinned No-CD Region4fdad0..4ff1ca and project4f80f0..4f8224 original fragment identities and guarded projection ingress; bounded execution uses explicit lower service peers, not full input or visibility recovery.",
+      "sha256": "4cf4df7a629be7b28aa197f3aa1be4b2284886bb248928c77ba80790a9bb4ec7",
+      "sources_pointer": "/sources"
+    }
+  ],
+  "scenarios": [
+    {
+      "behaviors": [
+        "INPUT.campaign-order-admission"
+      ],
+      "evidence": [
+        "CAO03.guards02",
+        "CAO03.hover-regression01",
+        "CAO03.headless-bound01",
+        "CAO03.guards03",
+        "CAO03.hover-regression02",
+        "CAO03.headless-bound02"
+      ],
+      "id": "input.campaign-order-prefix-cao03",
+      "level": "headless",
+      "scope": "Strict finite wire decoder and complete-prefix hover regression refusal; no original simulation replacement.",
+      "tests": [
+        "tests/test-campaign-order-observation.py",
+        "tests/test-campaign-input-admission.py"
+      ]
+    },
+    {
+      "behaviors": [
+        "INPUT.campaign-target-admission",
+        "INPUT.campaign-support-attack-submission"
+      ],
+      "evidence": [
+        "CAT03.guards05",
+        "CAT03.return-regression01",
+        "CAT03.headless-bound02",
+        "CAT03.guards08",
+        "CAT03.headless-bound03"
+      ],
+      "id": "input.campaign-target-prefix-cat03",
+      "level": "headless",
+      "scope": "Strict candidate validity, known-null distinction, actual World-return versus simulation-clock admission, legacy/version refusal and wrap/pending-prefix controls; no simulation replacement.",
+      "tests": [
+        "tests/test-campaign-target-admission.py",
+        "tests/test-campaign-input-admission.py",
+        "tests/test-campaign-input-observation.py",
+        "tests/test-campaign-order-observation.py"
+      ]
+    },
+    {
+      "behaviors": [
+        "INPUT.campaign-target-admission"
+      ],
+      "evidence": [
+        "CAT03.support03",
+        "CAT03.observation-review01",
+        "CAT03.live-bound02",
+        "CAT03.support04",
+        "CAT03.observation-review02",
+        "CAT03.live-bound03"
+      ],
+      "id": "input.campaign-paused-target-cat03",
+      "level": "live_observation",
+      "scope": "Verified original checkpoint: direct candidate-checked left selection and later candidate-checked right press while the sampled simulation clock holds and actual forwarded World returns advance; normal Save/Load/Quit. No nominal campaign or complete pause/picking semantics.",
+      "tests": [
+        "tools/campaign-outcome-input.py",
+        "tools/run-rendering-progression.py"
+      ]
+    },
+    {
+      "behaviors": [
+        "INPUT.campaign-support-attack-submission"
+      ],
+      "evidence": [
+        "CAT03.support03",
+        "CAT03.observation-review01",
+        "CAT03.live-bound02",
+        "CAT03.support04",
+        "CAT03.observation-review02",
+        "CAT03.live-bound03"
+      ],
+      "id": "input.campaign-paused-support-submit-cat03",
+      "level": "live_observation",
+      "scope": "Original checkpoint-only sole-Zombie primary selection, independently matched Camulos candidate and new right-press opcode7 actor3/target4 buffer append; submission is separate from delivery, engagement, damage and victory.",
+      "tests": [
+        "tools/campaign-outcome-input.py",
+        "tools/run-rendering-progression.py"
+      ]
+    },
+    {
+      "behaviors": [
+        "INPUT.campaign-boss-mana-reserve"
+      ],
+      "evidence": [
+        "CAT03.guards08",
+        "CAT03.reserve-headless-bound01"
+      ],
+      "id": "input.campaign-boss-reserve-guard-cbr03",
+      "level": "headless",
+      "scope": "Authored supported/rearmed boss estimate: preserve enough observed mana under six estimated casts; reject insufficient reserve, low health, suspended route, dead/changed or ambiguous roles. Existing candidate/command/damage/outcome checks remain mandatory; no original formula or gameplay balance claim.",
+      "tests": [
+        "tests/test-campaign-target-admission.py"
+      ]
+    },
+    {
+      "behaviors": [
+        "INPUT.campaign-initial-bridge-staging"
+      ],
+      "evidence": [
+        "MTR03.headless-bound02",
+        "MTR03.headless-bound03",
+        "MTR03.headless-bound04",
+        "MTR03.headless-bound05",
+        "MTR03.headless-bound06",
+        "MTR03.headless-bound07"
+      ],
+      "id": "input.initial-bridge-staging-controls-mtr03",
+      "level": "headless",
+      "scope": "Authored initial Forest bridge staging within one adjacent horizontal grid cell, including diagonals, before first combat; retain exact post-refill waypoint admission. Both initial and cleared staging have60second bounds, original hover/World-return admission remains mandatory, and actual original outcomes decide success. Retained800x600 pose28,52 is refused for bridge31,52; the earlier stall is not attributed solely to this threshold. No original pathfinding/collision/range/AI formula, whole campaign, route interruption, native simulation or balance claim.",
+      "tests": [
+        "tests/test-campaign-route.py"
+      ]
+    },
+    {
+      "behaviors": [
+        "INPUT.campaign-initial-bridge-staging"
+      ],
+      "evidence": [
+        "MTR03.initial-bridge.live02"
+      ],
+      "id": "input.initial-bridge-staging-original800-mtr03",
+      "level": "live_observation",
+      "scope": "One skipped-intro capture-free original800x600 route admits initial combat at30,52, clears the neutral bridge defender, refills at23,57,6 and completes original Save/Load and normal Quit. No nominal outcome/pixel, complete saved simulation, native parsing, sole-cause, AI/range or balance claim.",
+      "tests": [
+        "tools/run-rendering-progression.py",
+        "tools/campaign-outcome-input.py"
+      ]
+    },
+    {
+      "behaviors": [
+        "INPUT.campaign-offscreen-support-selection"
+      ],
+      "evidence": [
+        "MTR03.headless-bound03",
+        "MTR03.headless-bound04",
+        "MTR03.headless-bound05",
+        "MTR03.headless-bound06",
+        "MTR03.headless-bound07"
+      ],
+      "id": "input.offscreen-support-selection-controls-mtr03",
+      "level": "headless",
+      "scope": "Current fresh-prefix/sole-primary/valid-pool and changed-role refusal controls only. No original paused X or delivery claim.",
+      "tests": [
+        "tests/test-campaign-target-admission.py"
+      ]
+    },
+    {
+      "behaviors": [
+        "INPUT.campaign-offscreen-team-recall"
+      ],
+      "evidence": [
+        "MTR03.headless-bound05",
+        "MTR03.headless-bound06",
+        "MTR03.headless-bound07"
+      ],
+      "id": "input.offscreen-team-recall-controls-mtr03",
+      "level": "headless",
+      "scope": "Primary bitmap and whole-prefix refusal controls only; original team assignment/recall and camera candidate require separate live execution.",
+      "tests": [
+        "tests/test-campaign-target-admission.py"
+      ]
+    },
+    {
+      "behaviors": [
+        "INPUT.campaign-offscreen-team-recall"
+      ],
+      "evidence": [
+        "MTR03.team-recall.live06"
+      ],
+      "id": "input.team-recall-checkpoint800-mtr03",
+      "level": "live_observation",
+      "scope": "One capture-free skipped-intro original800 checkpoint verifies private Ctrl9 assignment, Wizard/support/Wizard primary transitions, forced boss team recall, fresh original boss candidate and exact Zombie3-to-Camulos4 opcode7 buffer append. Original Save/Load/Quit and pause release pass. No delivery, damage, natural offscreen visibility, nominal outcome/pixels, complete group/camera handling or saved simulation claim.",
+      "tests": [
+        "tools/run-rendering-progression.py",
+        "tools/campaign-outcome-input.py"
+      ]
+    },
+    {
+      "behaviors": [
+        "INPUT.campaign-initial-bridge-staging"
+      ],
+      "evidence": [
+        "MTR03.bridge-boundaries.live07"
+      ],
+      "id": "input.bridge-staging-nominal-negative800-mtr03",
+      "level": "live_observation",
+      "scope": "Scoped bridge boundaries within a failed full enabled-intro software800 campaign: initial adjacent30,52 admission, original neutral-defender lethal observation, full-mana reserve at23,57,6 and exact cleared31,52 return. The later campaign times out. No successful whole campaign, boss control, pixel, Save/Load/Quit or recovered movement/collision claim.",
+      "tests": [
+        "tools/run-rendering-progression.py",
+        "tools/campaign-outcome-input.py"
+      ]
+    },
+    {
+      "behaviors": [
+        "INPUT.campaign-resupply-combat-suspension"
+      ],
+      "evidence": [
+        "MTR03.route-suspension.live07"
+      ],
+      "id": "input.route-suspension-resumption-original640-mtr03",
+      "level": "live_observation",
+      "scope": "Current full enabled-intro software640 progression attempt remains failed. Within it, original role/position/mana observations support two resupply interruptions against type10/owner1 slot6, low-mana resumptions, subsequent full refill and a post-refill bridge interruption against type11/owner1 slot1 followed by resumption. Independently decoded original accepted Fireball/debit and attributed damage records accompany the intervals. No original AI scheduler, whole campaign, pixels, balance, complete actor lifetime or replacement claim.",
+      "tests": [
+        "tools/run-rendering-progression.py",
+        "tests/test-rendering-progression.py"
+      ]
+    },
+    {
+      "behaviors": [
+        "INPUT.campaign-offscreen-team-recall"
+      ],
+      "evidence": [
+        "MTR03.team-recall.nominal-negative07"
+      ],
+      "id": "input.team-recall-nominal-negative640-point-mtr03",
+      "level": "live_observation",
+      "scope": "One failed full enabled-intro default640 progression run verifies natural offscreen team recall, fresh sole-support primary, retained admitted scene point and independently checked original Zombie3-to-Camulos4 opcode7 append. Subsequent GP target4 and three original Boss damage events100to40 are recorded separately from command delivery causality. The Wizard stays stationary during recall; moving-pose camera regression, whole outcome/pixels, complete group/camera/lifetime semantics and repeatability remain pending",
+      "tests": [
+        "tools/run-rendering-progression.py",
+        "tools/campaign-outcome-input.py"
+      ]
+    },
+    {
+      "behaviors": [
+        "INPUT.campaign-bridge-clear-refill-gate"
+      ],
+      "evidence": [
+        "BCG04.headless01"
+      ],
+      "id": "input.bridge-clear-refill-controls-bcg04",
+      "level": "headless",
+      "scope": "Authored bridge-spawn identity, original death-proof and initial non-boss fallback mutation controls. Guards compile the native host and exercise existing admission and presentation controls; no new whole campaign, original AI, pixel or simulation claim.",
+      "tests": [
+        "tests/test-rendering-progression.py",
+        "tests/test-campaign-route.py"
+      ]
+    },
+    {
+      "behaviors": [
+        "INPUT.campaign-bridge-clear-refill-gate"
+      ],
+      "evidence": [
+        "BCG04.checkpoint.live01"
+      ],
+      "id": "input.bridge-clear-refill-original800-bcg04",
+      "level": "live_observation",
+      "scope": "One capture-free software800 fresh route with intros explicitly skipped: calibrated original bridge defender, observed death, return to exact power point at187HP/36mana, then strict synchronous original Save/Load and normal Quit. No boss order/cast precedes completed refill. This validates the scoped native driver boundary only, not enabled-intro whole campaign, pixel, repeated-run, complete storage, moving-camera or recovered original AI behavior.",
+      "tests": [
+        "tools/run-rendering-progression.py",
+        "tools/campaign-outcome-input.py",
+        "tests/test-rendering-progression.py",
+        "tests/test-campaign-route.py"
+      ]
+    },
+    {
+      "behaviors": [
+        "INPUT.campaign-bridge-clear-refill-gate"
+      ],
+      "evidence": [
+        "BCG04.full-boundaries.live01"
+      ],
+      "id": "input.bridge-clear-refill-full-negative-bcg04",
+      "level": "live_observation",
+      "scope": "Scoped bridge-death and exact-point36mana refill before any boss action within one failed enabled-intro full software800 campaign; no whole-campaign or pixel claim.",
+      "tests": [
+        "tools/run-rendering-progression.py",
+        "tools/campaign-outcome-input.py"
+      ]
+    },
+    {
+      "behaviors": [
+        "INPUT.campaign-offscreen-team-recall"
+      ],
+      "evidence": [
+        "BCG04.full-boundaries.live01"
+      ],
+      "id": "input.moving-team-recall-full-negative-bcg04",
+      "level": "live_observation",
+      "scope": "One natural offscreen team recall with moving Wizard41,31to41,30, retained admitted boss point624,230, fresh sole-primary3 and original opcode7 actor3-to-Boss4. Subsequent GP target4 and four attributed Boss damage events100to20 are separate observations. No delivery causality, complete camera recovery, Boss lethal or whole campaign claim.",
+      "tests": [
+        "tools/run-rendering-progression.py",
+        "tools/campaign-outcome-input.py"
+      ]
+    },
+    {
+      "behaviors": [
+        "INPUT.campaign-terminal-boss-portal-candidate"
+      ],
+      "evidence": [
+        "BCG04.full-boundaries.live01"
+      ],
+      "id": "input.terminal-boss-portal-negative-bcg04",
+      "level": "live_observation",
+      "scope": "Negative observation of existing terminal-Boss portal heuristic: inactive zero-HP actor4 after four attributed hits100to20, no captured Boss lethal, repeated original-hover-admitted ground clicks, Wizard stalls43,28 and original natural Defeat. No validated death/exit/portal/navigation semantics.",
+      "tests": [
+        "tools/run-rendering-progression.py",
+        "tools/campaign-outcome-input.py"
+      ]
+    },
+    {
+      "behaviors": [
+        "INPUT.campaign-terminal-boss-portal-candidate"
+      ],
+      "evidence": [
+        "BCG04.terminal-negative.raw01"
+      ],
+      "id": "input.terminal-boss-unchanged20-raw-bcg04",
+      "level": "live_observation",
+      "scope": "Reinspection of the same failed enabled-intro software800 execution: six defended Boss Fireball rows, four HP reductions100to20 then two20to20 returns, followed by inactive zero-HP actor and natural Defeat. This is a literal negative damage/terminal observation, not a recovered invulnerability/armor/health-floor/script/exit rule or successful kill/portal claim.",
+      "tests": [
+        "tools/run-rendering-progression.py"
+      ]
+    },
+    {
+      "behaviors": [
+        "INPUT.campaign-portal-command-admission"
+      ],
+      "evidence": [
+        "CT04.guards02"
+      ],
+      "id": "input.portal-command-controls-ct04",
+      "level": "headless",
+      "scope": "Current mutation controls for literal opcode10 decoding, portal pixel limits, progressing cell admission, fresh closed sole-Wizard prefix and exact5/10 receiver/destination acknowledgement. Guarded native host compile, seven Qt driver and four native presentation controls only; no new original portal/terminal/delivery, full campaign or pixels.",
+      "tests": [
+        "tests/test-campaign-target-admission.py",
+        "tests/test-campaign-order-observation.py",
+        "tests/test-campaign-route.py"
+      ]
+    },
+    {
+      "behaviors": [
+        "INPUT.campaign-portal-command-admission"
+      ],
+      "evidence": [
+        "CT04.guards03"
+      ],
+      "id": "input.portal-command-controls-ct04-03",
+      "level": "headless",
+      "scope": "Current mutation controls for literal opcode10 decoding, portal pixel limits, adjacent-cell sidestep admission, fresh closed sole-Wizard prefix and exact5/10 receiver/destination acknowledgement. Guarded native host compile, seven Qt driver and four native presentation controls only; no new original portal/terminal/delivery, full campaign or pixels.",
+      "tests": [
+        "tests/test-campaign-target-admission.py",
+        "tests/test-campaign-order-observation.py",
+        "tests/test-campaign-route.py"
+      ]
+    },
+    {
+      "behaviors": [
+        "INPUT.campaign-portal-command-admission"
+      ],
+      "evidence": [
+        "CT04.guards04"
+      ],
+      "id": "input.portal-command-controls-ct04-04",
+      "level": "headless",
+      "scope": "Current mutation controls for literal opcode10 decoding, portal pixel limits, adjacent-cell sidestep admission, fresh closed sole-Wizard prefix and exact opcode5receiver/destination acknowledgement and opcode7/10refusal. Guarded native host compile, seven Qt driver and four native presentation controls only; no new original portal/terminal/delivery, full campaign or pixels.",
+      "tests": [
+        "tests/test-campaign-target-admission.py",
+        "tests/test-campaign-order-observation.py",
+        "tests/test-campaign-route.py"
+      ]
+    },
+    {
+      "behaviors": [
+        "INPUT.campaign-portal-command-admission",
+        "INPUT.campaign-rounded-follow-staging"
+      ],
+      "evidence": [
+        "CT04.guards05"
+      ],
+      "id": "input.terminal-prerequisite-controls-ct04-05",
+      "level": "headless",
+      "scope": "Current rounded-goal escape and bounded portal cell/pixel, closed sole-Wizard prefix, opcode5receiver/destination acknowledgement and opcode7/10refusal controls. Actual source-candidate/follow reference and original command delivery/outcome remain separate. Native host compile, seven Qt driver and four presentation controls; no original terminal/portal, whole campaign, pixel or simulation claim.",
+      "tests": [
+        "tests/test-campaign-order-observation.py",
+        "tests/test-campaign-route.py",
+        "tests/test-campaign-target-admission.py"
+      ]
+    },
+    {
+      "behaviors": [
+        "INPUT.campaign-portal-command-admission",
+        "INPUT.campaign-rounded-follow-staging"
+      ],
+      "evidence": [
+        "CT04.guards06"
+      ],
+      "id": "input.terminal-prerequisite-controls-ct04-06",
+      "level": "headless",
+      "scope": "Current rounded-goal escape and bounded portal cell/pixel, closed sole-Wizard prefix, opcode5receiver/destination acknowledgement and opcode7/10refusal controls. Actual source-candidate/follow reference and original command delivery/outcome remain separate. Native host compile, seven Qt driver and four presentation controls; no original terminal/portal, whole campaign, pixel or simulation claim.",
+      "tests": [
+        "tests/test-campaign-order-observation.py",
+        "tests/test-campaign-route.py",
+        "tests/test-campaign-target-admission.py"
+      ]
+    },
+    {
+      "behaviors": [
+        "INPUT.campaign-portal-command-admission",
+        "INPUT.campaign-rounded-follow-staging"
+      ],
+      "evidence": [
+        "CT04.guards07"
+      ],
+      "id": "input.terminal-prerequisite-controls-ct04-07",
+      "level": "headless",
+      "scope": "Current rounded-goal escape and bounded portal cell/pixel, closed sole-Wizard prefix, opcode5receiver/destination acknowledgement and opcode7/10refusal controls. Actual source-candidate/follow reference and original command delivery/outcome remain separate. Native host compile, seven Qt driver and four presentation controls; no original terminal/portal, whole campaign, pixel or simulation claim.",
+      "tests": [
+        "tests/test-campaign-order-observation.py",
+        "tests/test-campaign-route.py",
+        "tests/test-campaign-target-admission.py"
+      ]
+    },
+    {
+      "behaviors": [
+        "INPUT.campaign-portal-command-admission",
+        "INPUT.campaign-rounded-follow-staging"
+      ],
+      "evidence": [
+        "CT04.guards08"
+      ],
+      "id": "input.terminal-prerequisite-controls-ct04-08",
+      "level": "headless",
+      "scope": "Current rounded-goal escape and bounded portal cell/pixel, closed sole-Wizard prefix, opcode5receiver/destination acknowledgement and opcode7/10refusal controls. Actual source-candidate/follow reference and original command delivery/outcome remain separate. Native host compile, seven Qt driver and four presentation controls; no original terminal/portal, whole campaign, pixel or simulation claim.",
+      "tests": [
+        "tests/test-campaign-order-observation.py",
+        "tests/test-campaign-route.py",
+        "tests/test-campaign-target-admission.py"
+      ]
+    },
+    {
+      "behaviors": [
+        "INPUT.campaign-portal-command-admission",
+        "INPUT.campaign-rounded-follow-staging",
+        "INPUT.campaign-terminal-return-hint"
+      ],
+      "evidence": [
+        "CT04.guards09"
+      ],
+      "id": "input.terminal-prerequisite-controls-ct04-09",
+      "level": "headless",
+      "scope": "Current one-shot terminal Return freshness/role/damage refusal, rounded-goal escape and bounded portal cell/pixel, closed sole-Wizard prefix, opcode5receiver/destination acknowledgement and opcode7/10refusal controls. Actual source-candidate/follow reference and original command delivery/outcome remain separate. Native host compile, seven Qt driver and four presentation controls; no original terminal/portal, whole campaign, pixel or simulation claim.",
+      "tests": [
+        "tests/test-campaign-dialogue.py",
+        "tests/test-campaign-order-observation.py",
+        "tests/test-campaign-route.py",
+        "tests/test-campaign-target-admission.py"
+      ]
+    },
+    {
+      "behaviors": [
+        "INPUT.campaign-moving-boss-hover"
+      ],
+      "evidence": [
+        "BH04.guards01"
+      ],
+      "id": "input.moving-boss-hover-controls-bh04-01",
+      "level": "headless",
+      "scope": "Current retained-motion regression, fixed-camera-reference and changing/dead/ambiguous-role refusal controls for four safe no-button Boss probes. Current native host compile, seven Qt driver and four presentation controls. No new original candidate/order, camera recovery, whole campaign, pixels or simulation claim.",
+      "tests": [
+        "tests/test-campaign-route.py"
+      ]
+    },
+    {
+      "behaviors": [
+        "INPUT.campaign-moving-boss-hover"
+      ],
+      "evidence": [
+        "BH04.checkpoint.live01"
+      ],
+      "id": "input.moving-boss-hover-checkpoint-bh04",
+      "level": "live_observation",
+      "scope": "One capture-free original software800 checkpoint diagnostic reads refreshed actor snapshots for a no-button Boss hover, preserves its post-center camera-reference snapshot, independently validates the original mouse/World/candidate witness and observes actual sole-support opcode7submission. Strict original restore/normal Quit pass. No moving-camera recovery, full repeated reliability, command delivery, natural victory/progression or pixels.",
+      "tests": [
+        "tools/run-rendering-progression.py",
+        "tools/campaign-outcome-input.py"
+      ]
+    },
+    {
+      "behaviors": [
+        "INPUT.campaign-offscreen-team-recall"
+      ],
+      "evidence": [
+        "BH04.checkpoint.live01"
+      ],
+      "id": "input.team-boss-order-checkpoint-bh04",
+      "level": "live_observation",
+      "scope": "One current checkpoint diagnostic selects the owned Zombie through its verified private team, admits an original Boss scene candidate and submits actual opcode7from that support to the expected Boss. No complete keyboard/camera, group persistence, engagement causality, commander gameplay or whole outcome claim.",
+      "tests": [
+        "tools/run-rendering-progression.py",
+        "tools/campaign-outcome-input.py"
+      ]
+    },
+    {
+      "behaviors": [
+        "INPUT.campaign-portal-command-admission"
+      ],
+      "evidence": [
+        "BH04.nominal.scoped01"
+      ],
+      "id": "input.portal-move-partial-nominal-bh04",
+      "level": "live_observation",
+      "scope": "Three source49original Wizard opcode5near-portal move acknowledgements in one failed enabled-intro software800diagnostic: raw null-candidate right-entry/return, sole Wizard and exact signed destinations verified. No actual portal trigger/entry, terminal/death semantics, command delivery, natural victory or pixels.",
+      "tests": [
+        "tools/run-rendering-progression.py",
+        "tools/campaign-outcome-input.py"
+      ]
+    },
+    {
+      "behaviors": [
+        "INPUT.campaign-terminal-return-hint"
+      ],
+      "evidence": [
+        "BH04.nominal.scoped01"
+      ],
+      "id": "input.terminal-return-attempt-nominal-bh04",
+      "level": "live_observation",
+      "scope": "One source49ordinary Return injection attempt after fresh original player-attributed Fireball damage40to20on active Camulos in a failed nominal diagnostic. Raw actor/cast-lineage/damage and one recorded key attempt verified. No dialogue detection, original key consumption, terminal advancement, causality or victory claim.",
+      "tests": [
+        "tools/run-rendering-progression.py",
+        "tools/campaign-outcome-input.py"
+      ]
+    },
+    {
+      "behaviors": [
+        "INPUT.campaign-transition-ready-checkpoint"
+      ],
+      "evidence": [
+        "CP08.transition-input41"
+      ],
+      "id": "native.campaign-transition-ready-checkpoint",
+      "level": "live_observation",
+      "scope": "One actual original seeded Load, observed Boss retirement before a primary outcome, new original Save and Load, exact active actor field restoration and normally retired private native session. Save bytes are opaque and immutable; the retired pose is only an input proposal. No natural victory, later map, native pixel or whole serialization equivalence follows.",
+      "tests": [
+        "tools/campaign_transition_checkpoint.py",
+        "tools/campaign-save-ready-input.py",
+        "apps/qt-shell/campaign_storage_test.cpp",
+        "tests/test-campaign-transition-checkpoint.py"
+      ]
+    }
+  ],
+  "schema": 1,
+  "subsystem": "INPUT"
+}

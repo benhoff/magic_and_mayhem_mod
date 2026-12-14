@@ -1,5 +1,6 @@
 """Portable complete native canvas replay; original outputs stay in the comparator."""
 from coverage_evidence import read_bytes as evidence_bytes, read_text as evidence_text
+from coverage_register import load_register
 from collections import Counter
 import json
 import lzma
@@ -205,7 +206,7 @@ def admit(root, catalog, register, retention=RETENTION):
 def check(*, root=ROOT, catalog_path=CATALOG, executable, headless=False, retention=RETENTION):
     path = local(root, catalog_path)
     catalog = json.loads(evidence_text(path))
-    register = json.loads(evidence_text(root / 'research/runtime/coverage/register.json'))
+    register = load_register(root)
     raw, assets, oracles = admit(root, catalog, register, retention)
     from rendering_coverage import evidence_record
     historical = evidence_record(root, next(e for e in register['evidence'] if e['id'] == catalog['evidence']),

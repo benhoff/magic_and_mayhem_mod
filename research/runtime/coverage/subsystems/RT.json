@@ -1,0 +1,267 @@
+{
+  "behaviors": [
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/render-drawing-inventory.md",
+        "research/runtime/native-adapter-cost-20261026.md",
+        "research/runtime/native-adapter-master-20261027.md"
+      ],
+      "evidence": [
+        "REVIEW.RT.render",
+        "ADAPTER26.storage",
+        "ADAPTER26.copy",
+        "ADAPTER26.performance",
+        "ADAPTER27.master-identity",
+        "ADAPTER27.final-master-identity",
+        "ADAPTER27.latest-master-identity"
+      ],
+      "id": "RT.render",
+      "implementation": [
+        "runtime/render/bridge.c",
+        "runtime/render/selftest.c",
+        "runtime/render/adapter_startup.h",
+        "runtime/render/bootstrap_selftest.h",
+        "runtime/render/dc_selftest.h",
+        "runtime/render/draw_capture.h",
+        "runtime/render/draw_selftest.h",
+        "runtime/render/failure_diagnostics.h",
+        "runtime/render/flip_history.h",
+        "runtime/render/flip_selftest.h",
+        "runtime/render/frame_pixels.h",
+        "runtime/render/history_selftest.h",
+        "runtime/render/indexed_copy_selftest.h",
+        "runtime/render/indexed_owned_selftest.h",
+        "runtime/render/input_polling.h",
+        "runtime/render/input_selftest.h",
+        "runtime/render/lock_aliases.h",
+        "runtime/render/lock_blit_selftest.h",
+        "runtime/render/lock_dc.h",
+        "runtime/render/lock_diagnostics.h",
+        "runtime/render/lock_flip.h",
+        "runtime/render/lock_lifecycle.h",
+        "runtime/render/lock_lifecycle_selftest.h",
+        "runtime/render/lock_palette.h",
+        "runtime/render/lock_surfaces.h",
+        "runtime/render/lock_updates.h",
+        "runtime/render/media_bridge.h",
+        "runtime/render/media_selftest.h",
+        "runtime/render/owned_session.h",
+        "runtime/render/owned_session_selftest.h",
+        "runtime/render/palette_history.h",
+        "runtime/render/palette_selftest.h",
+        "runtime/render/partial_lock_selftest.h",
+        "runtime/render/surface_commands.h",
+        "runtime/render/surface_history.h",
+        "runtime/render/command_channel.h",
+        "runtime/render/continuous_selftest.h",
+        "runtime/render/resource_selftest.h",
+        "runtime/render/mutation_selftest.h",
+        "runtime/render/backpressure_selftest.h",
+        "runtime/render/command_lifecycle.h",
+        "runtime/render/lifecycle_selftest.h",
+        "runtime/render/command_recovery.h",
+        "runtime/render/recovery_selftest.h"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "20261026 adapter-cost batch: bounded allocator/cache/lifetime/copy controls and strict mixed-context diagnostic runs are recorded separately. All-current application integration, trace-disabled sustained timing, original-driver whole-session pixel equivalence and complete replacement remain pending; historical validation fingerprints and independent stage statuses are preserved."
+      ],
+      "scope": "Selected channels/adapters and ownership; full subsystem replacement and current live equivalence remain unclaimed. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "runtime_and_hosting",
+      "tests": [
+        "runtime/render/selftest.c",
+        "tests/test-render-capture.py",
+        "tests/test-render-commands.py",
+        "tests/test-render-stream-rate.py",
+        "tools/test-render-continuous-producer.py",
+        "tools/test-render-resource-lifecycle.py",
+        "tools/test-render-mutations.py",
+        "tools/test-render-backpressure.py",
+        "tools/test-render-orchestration.py",
+        "tools/test-render-recovery.py"
+      ],
+      "title": "DirectDraw observation and selected owned-surface adapters",
+      "validation_dependencies": [
+        "protocols/include/mnm/world_raster_batch_v3.h"
+      ]
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/native-audio-voice-bridge.md",
+        "research/runtime/native-menu-audio.md",
+        "research/runtime/native-audio-handoff-20261112.md"
+      ],
+      "evidence": [
+        "REVIEW.RT.audio",
+        "AU06.user-live-20261006"
+      ],
+      "id": "RT.audio",
+      "implementation": [
+        "runtime/audio/bridge.c",
+        "runtime/audio/selftest.c",
+        "runtime/audio/protocol.h",
+        "tools/build-audio-bridge.py"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "scope": "Selected channels/adapters and ownership; full subsystem replacement and current live equivalence remain unclaimed. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "runtime_and_hosting",
+      "tests": [
+        "runtime/audio/selftest.c",
+        "tests/test-audio-asset-input.py"
+      ],
+      "title": "DirectSound runtime adapter"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pathfinding-neighbor-shadow.md"
+      ],
+      "evidence": [
+        "REVIEW.RT.shadow"
+      ],
+      "id": "RT.shadow",
+      "implementation": [
+        "runtime/shadow/bridge.c",
+        "runtime/shadow/selftest.c",
+        "runtime/shadow/win32_min.h",
+        "runtime/shadow/bridge.S"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "scope": "Selected channels/adapters and ownership; full subsystem replacement and current live equivalence remain unclaimed. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "runtime_and_hosting",
+      "tests": [
+        "runtime/shadow/selftest.c",
+        "tests/test-neighbor-shadow.py",
+        "runtime/shadow/selftest.S"
+      ],
+      "title": "Pathfinding neighbor shadow capture"
+    }
+  ],
+  "evidence": [
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.RT.render",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Selected channels/adapters and ownership; full subsystem replacement and current live equivalence remain unclaimed. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "runtime/render/adapter_startup.h": "runtime/render/adapter_startup.h",
+        "runtime/render/bootstrap_selftest.h": "runtime/render/bootstrap_selftest.h",
+        "runtime/render/bridge.c": "runtime/render/bridge.c",
+        "runtime/render/dc_selftest.h": "runtime/render/dc_selftest.h",
+        "runtime/render/draw_capture.h": "runtime/render/draw_capture.h",
+        "runtime/render/draw_selftest.h": "runtime/render/draw_selftest.h",
+        "runtime/render/failure_diagnostics.h": "runtime/render/failure_diagnostics.h",
+        "runtime/render/flip_history.h": "runtime/render/flip_history.h",
+        "runtime/render/flip_selftest.h": "runtime/render/flip_selftest.h",
+        "runtime/render/frame_pixels.h": "runtime/render/frame_pixels.h",
+        "runtime/render/history_selftest.h": "runtime/render/history_selftest.h",
+        "runtime/render/indexed_copy_selftest.h": "runtime/render/indexed_copy_selftest.h",
+        "runtime/render/indexed_owned_selftest.h": "runtime/render/indexed_owned_selftest.h",
+        "runtime/render/input_polling.h": "runtime/render/input_polling.h",
+        "runtime/render/input_selftest.h": "runtime/render/input_selftest.h",
+        "runtime/render/lock_aliases.h": "runtime/render/lock_aliases.h",
+        "runtime/render/lock_blit_selftest.h": "runtime/render/lock_blit_selftest.h",
+        "runtime/render/lock_dc.h": "runtime/render/lock_dc.h",
+        "runtime/render/lock_diagnostics.h": "runtime/render/lock_diagnostics.h",
+        "runtime/render/lock_flip.h": "runtime/render/lock_flip.h",
+        "runtime/render/lock_lifecycle.h": "runtime/render/lock_lifecycle.h",
+        "runtime/render/lock_lifecycle_selftest.h": "runtime/render/lock_lifecycle_selftest.h",
+        "runtime/render/lock_palette.h": "runtime/render/lock_palette.h",
+        "runtime/render/lock_surfaces.h": "runtime/render/lock_surfaces.h",
+        "runtime/render/lock_updates.h": "runtime/render/lock_updates.h",
+        "runtime/render/media_bridge.h": "runtime/render/media_bridge.h",
+        "runtime/render/media_selftest.h": "runtime/render/media_selftest.h",
+        "runtime/render/owned_session.h": "runtime/render/owned_session.h",
+        "runtime/render/owned_session_selftest.h": "runtime/render/owned_session_selftest.h",
+        "runtime/render/palette_history.h": "runtime/render/palette_history.h",
+        "runtime/render/palette_selftest.h": "runtime/render/palette_selftest.h",
+        "runtime/render/partial_lock_selftest.h": "runtime/render/partial_lock_selftest.h",
+        "runtime/render/selftest.c": "runtime/render/selftest.c",
+        "runtime/render/surface_commands.h": "runtime/render/surface_commands.h",
+        "runtime/render/surface_history.h": "runtime/render/surface_history.h",
+        "tests/test-render-capture.py": "tests/test-render-capture.py",
+        "tests/test-render-commands.py": "tests/test-render-commands.py",
+        "tests/test-render-stream-rate.py": "tests/test-render-stream-rate.py"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.RT.audio",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Selected channels/adapters and ownership; full subsystem replacement and current live equivalence remain unclaimed. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "runtime/audio/bridge.c": "runtime/audio/bridge.c",
+        "runtime/audio/protocol.h": "runtime/audio/protocol.h",
+        "runtime/audio/selftest.c": "runtime/audio/selftest.c",
+        "tests/test-audio-asset-input.py": "tests/test-audio-asset-input.py"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.RT.shadow",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Selected channels/adapters and ownership; full subsystem replacement and current live equivalence remain unclaimed. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "runtime/shadow/bridge.S": "runtime/shadow/bridge.S",
+        "runtime/shadow/bridge.c": "runtime/shadow/bridge.c",
+        "runtime/shadow/selftest.S": "runtime/shadow/selftest.S",
+        "runtime/shadow/selftest.c": "runtime/shadow/selftest.c",
+        "runtime/shadow/win32_min.h": "runtime/shadow/win32_min.h",
+        "tests/test-neighbor-shadow.py": "tests/test-neighbor-shadow.py"
+      },
+      "sources_pointer": "/sources"
+    }
+  ],
+  "scenarios": [],
+  "schema": 1,
+  "subsystem": "RT"
+}

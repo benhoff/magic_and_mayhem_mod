@@ -1,0 +1,3447 @@
+{
+  "behaviors": [
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md"
+      ],
+      "evidence": [],
+      "id": "SP.000",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "Summon admission path; full placement/creation pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [],
+      "title": "Spell 0: Noname"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md"
+      ],
+      "evidence": [],
+      "id": "SP.001",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "Summon admission path; full placement/creation pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [],
+      "title": "Spell 1: Brownie"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md"
+      ],
+      "evidence": [],
+      "id": "SP.002",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "Summon admission path; full placement/creation pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [],
+      "title": "Spell 2: Centaur"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md"
+      ],
+      "evidence": [],
+      "id": "SP.003",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "Summon admission path; full placement/creation pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [],
+      "title": "Spell 3: Elf"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md"
+      ],
+      "evidence": [],
+      "id": "SP.004",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "Summon admission path; full placement/creation pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [],
+      "title": "Spell 4: Griffin"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md"
+      ],
+      "evidence": [],
+      "id": "SP.005",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "Summon admission path; full placement/creation pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [],
+      "title": "Spell 5: Hero"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md"
+      ],
+      "evidence": [],
+      "id": "SP.006",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "Summon admission path; full placement/creation pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [],
+      "title": "Spell 6: Phoenix"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md"
+      ],
+      "evidence": [],
+      "id": "SP.007",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "Summon admission path; full placement/creation pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [],
+      "title": "Spell 7: Unicorn"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md"
+      ],
+      "evidence": [],
+      "id": "SP.008",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "Summon admission path; full placement/creation pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [],
+      "title": "Spell 8: Hell hound"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md"
+      ],
+      "evidence": [],
+      "id": "SP.009",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "Summon admission path; full placement/creation pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [],
+      "title": "Spell 9: Manticore"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md"
+      ],
+      "evidence": [],
+      "id": "SP.010",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "Summon admission path; full placement/creation pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [],
+      "title": "Spell 10: Redcap"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md"
+      ],
+      "evidence": [],
+      "id": "SP.011",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "Summon admission path; full placement/creation pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [],
+      "title": "Spell 11: Skeleton"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md"
+      ],
+      "evidence": [],
+      "id": "SP.012",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "Summon admission path; full placement/creation pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [],
+      "title": "Spell 12: Vampire"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md"
+      ],
+      "evidence": [],
+      "id": "SP.013",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "Summon admission path; full placement/creation pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [],
+      "title": "Spell 13: Wraith"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md"
+      ],
+      "evidence": [],
+      "id": "SP.014",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "Summon admission path; full placement/creation pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [],
+      "title": "Spell 14: Zombie"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md"
+      ],
+      "evidence": [],
+      "id": "SP.015",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "Summon admission path; full placement/creation pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [],
+      "title": "Spell 15: Bat"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md"
+      ],
+      "evidence": [],
+      "id": "SP.016",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "Summon admission path; full placement/creation pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [],
+      "title": "Spell 16: Basilisk"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md"
+      ],
+      "evidence": [],
+      "id": "SP.017",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "Summon admission path; full placement/creation pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [],
+      "title": "Spell 17: Crocodile"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md"
+      ],
+      "evidence": [],
+      "id": "SP.018",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "Summon admission path; full placement/creation pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [],
+      "title": "Spell 18: Dragon"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md"
+      ],
+      "evidence": [],
+      "id": "SP.019",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "Summon admission path; full placement/creation pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [],
+      "title": "Spell 19: Faun"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md"
+      ],
+      "evidence": [],
+      "id": "SP.020",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "Summon admission path; full placement/creation pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [],
+      "title": "Spell 20: Champ of Law"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md"
+      ],
+      "evidence": [],
+      "id": "SP.021",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "Summon admission path; full placement/creation pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [],
+      "title": "Spell 21: Troll"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md",
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md"
+      ],
+      "evidence": [],
+      "id": "SP.022",
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_scout_raise.cpp",
+        "reconstruction/creature-ai/owner_campaign_scout_raise.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "Existing summon admission path. Full placement and creation remain pending. The portable campaign evaluator for spell 22 covers the five slots of AI.portable-campaign-scout-raise-kind16. Cast and effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [
+        "tests/owner-campaign-scout-raise-test.cpp",
+        "tests/owner-campaign-scout-raise-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
+      "title": "Spell 22: Spying Eye"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md"
+      ],
+      "evidence": [],
+      "id": "SP.023",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "Summon admission path; full placement/creation pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [],
+      "title": "Spell 23: Champ of Chaos"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md"
+      ],
+      "evidence": [],
+      "id": "SP.024",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "Summon admission path; full placement/creation pending. Cast label: \u2014; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [],
+      "title": "Spell 24: Unused"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md"
+      ],
+      "evidence": [],
+      "id": "SP.025",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "Summon admission path; full placement/creation pending. Cast label: \u2014; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [],
+      "title": "Spell 25: Unused"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md"
+      ],
+      "evidence": [],
+      "id": "SP.026",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "Summon admission path; full placement/creation pending. Cast label: \u2014; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [],
+      "title": "Spell 26: Unused"
+    },
+    {
+      "confidence": "unknown",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md"
+      ],
+      "evidence": [],
+      "id": "SP.027",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [],
+      "scope": "Pending. Cast label: \u2014; effect label: \u2014. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "unknown"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [],
+      "title": "Spell 27: Unused"
+    },
+    {
+      "confidence": "unknown",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md"
+      ],
+      "evidence": [],
+      "id": "SP.028",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [],
+      "scope": "Pending. Cast label: \u2014; effect label: \u2014. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "unknown"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [],
+      "title": "Spell 28: Unused"
+    },
+    {
+      "confidence": "unknown",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md"
+      ],
+      "evidence": [],
+      "id": "SP.029",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [],
+      "scope": "Pending. Cast label: \u2014; effect label: \u2014. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "unknown"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [],
+      "title": "Spell 29: Unused"
+    },
+    {
+      "confidence": "unknown",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md"
+      ],
+      "evidence": [],
+      "id": "SP.030",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [],
+      "scope": "Pending. Cast label: \u2014; effect label: \u2014. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "unknown"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [],
+      "title": "Spell 30: Unused"
+    },
+    {
+      "confidence": "unknown",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md"
+      ],
+      "evidence": [],
+      "id": "SP.031",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [],
+      "scope": "Pending. Cast label: \u2014; effect label: \u2014. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "unknown"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [],
+      "title": "Spell 31: Unused"
+    },
+    {
+      "confidence": "unknown",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md"
+      ],
+      "evidence": [],
+      "id": "SP.032",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [],
+      "scope": "Pending. Cast label: \u2014; effect label: \u2014. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "unknown"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [],
+      "title": "Spell 32: Unused"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md",
+        "research/runtime/portable-campaign-task-methods.md"
+      ],
+      "evidence": [],
+      "id": "SP.033",
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_entangling.cpp",
+        "reconstruction/creature-ai/owner_campaign_entangling.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "The portable campaign evaluator for spell 33 covers the five slots of AI.portable-campaign-entangling-kind17. Cast and effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [
+        "tests/owner-campaign-entangling-test.cpp",
+        "tests/owner-campaign-entangling-original-test.c"
+      ],
+      "title": "Spell 33: Gooey Blob"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md",
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md"
+      ],
+      "evidence": [],
+      "id": "SP.034",
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_bombardment.cpp",
+        "reconstruction/creature-ai/owner_campaign_bombardment.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "The portable campaign evaluator for spell 34 covers the five slots of AI.portable-campaign-bombardment-kind18. Cast/effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [
+        "tests/owner-campaign-bombardment-test.cpp",
+        "tests/owner-campaign-bombardment-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
+      "title": "Spell 34: Meteor Shower"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md",
+        "research/runtime/portable-campaign-task-methods.md"
+      ],
+      "evidence": [],
+      "id": "SP.035",
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_entangling.cpp",
+        "reconstruction/creature-ai/owner_campaign_entangling.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "The portable campaign evaluator for spell 35 covers the five slots of AI.portable-campaign-entangling-kind19. Cast and effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [
+        "tests/owner-campaign-entangling-test.cpp",
+        "tests/owner-campaign-entangling-original-test.c"
+      ],
+      "title": "Spell 35: Tangle Vine"
+    },
+    {
+      "confidence": "unknown",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md"
+      ],
+      "evidence": [],
+      "id": "SP.036",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [],
+      "scope": "Pending. Cast label: \u2014; effect label: \u2014. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "unknown"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [],
+      "title": "Spell 36: Unsummon delay"
+    },
+    {
+      "confidence": "unknown",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md"
+      ],
+      "evidence": [],
+      "id": "SP.037",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [],
+      "scope": "Pending. Cast label: \u2014; effect label: \u2014. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "unknown"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [],
+      "title": "Spell 37: Unused"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md",
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md"
+      ],
+      "evidence": [],
+      "id": "SP.038",
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_terrain_spells.cpp",
+        "reconstruction/creature-ai/owner_campaign_terrain_spells.hpp",
+        "reconstruction/creature-ai/owner_campaign_area_detail.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "The portable campaign evaluator for spell 38 covers the five slots of AI.portable-campaign-terrain-spells-kind20. Cast/effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [
+        "tests/owner-campaign-terrain-spells-test.cpp",
+        "tests/owner-campaign-terrain-spells-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
+      "title": "Spell 38: Bury"
+    },
+    {
+      "confidence": "unknown",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md"
+      ],
+      "evidence": [],
+      "id": "SP.039",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [],
+      "scope": "Pending. Cast label: \u2014; effect label: \u2014. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "unknown"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [],
+      "title": "Spell 39: Unused"
+    },
+    {
+      "confidence": "unknown",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md"
+      ],
+      "evidence": [],
+      "id": "SP.040",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [],
+      "scope": "Pending. Cast label: \u2014; effect label: \u2014. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "unknown"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [],
+      "title": "Spell 40: Unused"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md",
+        "research/runtime/cure-effect.md",
+        "reconstruction/casting/README.md",
+        "research/runtime/wizard-ai.md",
+        "research/runtime/spell-progress-accounting-20261020.md"
+      ],
+      "evidence": [
+        "CURE01.effect-original",
+        "CURE01.effect-native"
+      ],
+      "id": "SP.041",
+      "implementation": [
+        "reconstruction/casting/cure_effect.cpp",
+        "reconstruction/casting/cure_effect.hpp",
+        "reconstruction/creature-ai/wizard_target_task.hpp",
+        "reconstruction/creature-ai/wizard_target_task.cpp",
+        "reconstruction/casting/cure_services.cpp",
+        "reconstruction/casting/cure_services.hpp",
+        "reconstruction/casting/cure_presentation.cpp",
+        "reconstruction/casting/cure_presentation.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        },
+        {
+          "address": 4482800,
+          "build": "nocd-40209ca7",
+          "scope": "Spell41 wizard task execution body only, with explicit lower services; complete spell effects and lifecycle are not implied. Comparison evidence belongs to the linked AI task component."
+        }
+      ],
+      "scope": "Cure41 has implemented actor-target task execution, selected effect dispatch, status/audio cleanup, resource mutation and creator/animation setup under the linked AI/CAST contracts. Native owned/World/battle/installed-wizard compositions retain their own bounded policies. Complete original delivery/update/release ownership, full lifecycle equivalence and live replacement remain pending. Component comparisons and integrations are not whole-spell comparison or integration claims.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [
+        "tests/cure-effect-test.cpp",
+        "tools/test-cure-effect.py",
+        "tests/wizard-target-task-test.cpp",
+        "tools/test-wizard-target-task.py",
+        "tests/cure-services-test.cpp",
+        "tools/test-cure-services.py",
+        "tests/cure-presentation-test.cpp",
+        "tools/test-cure-presentation.py",
+        "tools/export-cure-presentation.py"
+      ],
+      "title": "Spell 41: Cure",
+      "validation_dependencies": [
+        "reconstruction/casting/cure/CMakeLists.txt",
+        "tests/sprite-binary-reference.cpp"
+      ]
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md",
+        "research/runtime/wizard-ai.md",
+        "research/runtime/spell-progress-accounting-20261020.md"
+      ],
+      "evidence": [],
+      "id": "SP.042",
+      "implementation": [
+        "reconstruction/creature-ai/wizard_target_task.hpp",
+        "reconstruction/creature-ai/wizard_target_task.cpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        },
+        {
+          "address": 4575920,
+          "build": "nocd-40209ca7",
+          "scope": "Spell42 wizard task execution body only, with explicit lower services; complete spell effects and lifecycle are not implied. Comparison evidence belongs to the linked AI task component."
+        }
+      ],
+      "scope": "Spell42 actor-target task execution is implemented within AI.wizard-target-task: target/status gates, issued latch, mana wait/inventory ordering, positioning service and semantic cast descriptor. Original comparison belongs to that component only. Per-spell effects, candidate/scoring/preparation/lifetime, full creation/delivery/cleanup and whole-spell comparison/integration/live replacement remain pending.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [
+        "tests/wizard-target-task-test.cpp",
+        "tools/test-wizard-target-task.py"
+      ],
+      "title": "Spell 42: Blood Lust"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md",
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md"
+      ],
+      "evidence": [],
+      "id": "SP.043",
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_terrain_spells.cpp",
+        "reconstruction/creature-ai/owner_campaign_terrain_spells.hpp",
+        "reconstruction/creature-ai/owner_campaign_area_detail.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "The portable campaign evaluator for spell 43 covers the five slots of AI.portable-campaign-terrain-spells-kind22. Cast/effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [
+        "tests/owner-campaign-terrain-spells-test.cpp",
+        "tests/owner-campaign-terrain-spells-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
+      "title": "Spell 43: Disenchant"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md",
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md"
+      ],
+      "evidence": [],
+      "id": "SP.044",
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_elevation.cpp",
+        "reconstruction/creature-ai/owner_campaign_elevation.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "The portable campaign evaluator for spell 44 covers the five slots of AI.portable-campaign-elevation-kind23. Cast and effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [
+        "tests/owner-campaign-elevation-test.cpp",
+        "tests/owner-campaign-elevation-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
+      "title": "Spell 44: Earthbind"
+    },
+    {
+      "confidence": "unknown",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md"
+      ],
+      "evidence": [],
+      "id": "SP.045",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [],
+      "scope": "Pending. Cast label: \u2014; effect label: \u2014. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "unknown"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [],
+      "title": "Spell 45: Unused"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md",
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md"
+      ],
+      "evidence": [],
+      "id": "SP.046",
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_control_spells.cpp",
+        "reconstruction/creature-ai/owner_campaign_control_spells.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "The portable campaign evaluator for spell 46 covers the five slots of AI.portable-campaign-control-spells-kind24. Cast and effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [
+        "tests/owner-campaign-control-spells-test.cpp",
+        "tests/owner-campaign-control-spells-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
+      "title": "Spell 46: Gorgon Stare"
+    },
+    {
+      "confidence": "unknown",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md"
+      ],
+      "evidence": [],
+      "id": "SP.047",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [],
+      "scope": "Pending. Cast label: \u2014; effect label: \u2014. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "unknown"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [],
+      "title": "Spell 47: Unused"
+    },
+    {
+      "confidence": "unknown",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md"
+      ],
+      "evidence": [],
+      "id": "SP.048",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [],
+      "scope": "Pending. Cast label: \u2014; effect label: \u2014. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "unknown"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [],
+      "title": "Spell 48: Unused"
+    },
+    {
+      "confidence": "unknown",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md"
+      ],
+      "evidence": [],
+      "id": "SP.049",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [],
+      "scope": "Pending. Cast label: \u2014; effect label: \u2014. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "unknown"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [],
+      "title": "Spell 49: Unused"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md",
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md"
+      ],
+      "evidence": [],
+      "id": "SP.050",
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_actor_utility.cpp",
+        "reconstruction/creature-ai/owner_campaign_actor_utility.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "The portable campaign evaluator for spell 50 covers the five slots of AI.portable-campaign-actor-utility-kind25. Cast and effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [
+        "tests/owner-campaign-actor-utility-test.cpp",
+        "tests/owner-campaign-actor-utility-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
+      "title": "Spell 50: Lure"
+    },
+    {
+      "confidence": "unknown",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md"
+      ],
+      "evidence": [],
+      "id": "SP.051",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [],
+      "scope": "Pending. Cast label: \u2014; effect label: \u2014. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "unknown"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [],
+      "title": "Spell 51: Unused"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md",
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md"
+      ],
+      "evidence": [],
+      "id": "SP.052",
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_scout_raise.cpp",
+        "reconstruction/creature-ai/owner_campaign_scout_raise.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "The portable campaign evaluator for spell 52 covers the five slots of AI.portable-campaign-scout-raise-kind26. Cast and effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [
+        "tests/owner-campaign-scout-raise-test.cpp",
+        "tests/owner-campaign-scout-raise-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
+      "title": "Spell 52: Raise Dead"
+    },
+    {
+      "confidence": "unknown",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md"
+      ],
+      "evidence": [],
+      "id": "SP.053",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [],
+      "scope": "Pending. Cast label: \u2014; effect label: \u2014. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "unknown"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [],
+      "title": "Spell 53: Unused"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md",
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md"
+      ],
+      "evidence": [],
+      "id": "SP.054",
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_control_spells.cpp",
+        "reconstruction/creature-ai/owner_campaign_control_spells.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "The portable campaign evaluator for spell 54 covers the five slots of AI.portable-campaign-control-spells-kind27. Cast and effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [
+        "tests/owner-campaign-control-spells-test.cpp",
+        "tests/owner-campaign-control-spells-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
+      "title": "Spell 54: Subversion"
+    },
+    {
+      "confidence": "unknown",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md"
+      ],
+      "evidence": [],
+      "id": "SP.055",
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_teleport.cpp",
+        "reconstruction/creature-ai/owner_campaign_teleport.hpp"
+      ],
+      "kind": "recovered",
+      "original": [],
+      "scope": "AI.portable-campaign-final-kind28 covers the portable Teleport evaluator. Original cast and effect dispatch, resistance, stacking, duration, cleanup and live binding remain pending.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "unknown"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [
+        "tests/owner-campaign-final-test.cpp",
+        "tests/owner-campaign-final-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
+      "title": "Spell 55: Teleport"
+    },
+    {
+      "confidence": "unknown",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md"
+      ],
+      "evidence": [],
+      "id": "SP.056",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [],
+      "scope": "Pending. Cast label: \u2014; effect label: \u2014. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "unknown"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [],
+      "title": "Spell 56: Unused"
+    },
+    {
+      "confidence": "unknown",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md"
+      ],
+      "evidence": [],
+      "id": "SP.057",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [],
+      "scope": "Pending. Cast label: \u2014; effect label: \u2014. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "unknown"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [],
+      "title": "Spell 57: Unused"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md",
+        "research/runtime/portable-campaign-task-methods.md"
+      ],
+      "evidence": [],
+      "id": "SP.058",
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_fire_spells.cpp",
+        "reconstruction/creature-ai/owner_campaign_fire_spells.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "The portable campaign evaluator for spell 58 covers the five slots of AI.portable-campaign-fire-spells-kind29. Cast and effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [
+        "tests/owner-campaign-fire-spells-test.cpp",
+        "tests/owner-campaign-fire-spells-original-test.c"
+      ],
+      "title": "Spell 58: Fire"
+    },
+    {
+      "confidence": "unknown",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md"
+      ],
+      "evidence": [],
+      "id": "SP.059",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [],
+      "scope": "Pending. Cast label: \u2014; effect label: \u2014. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "unknown"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [],
+      "title": "Spell 59: Unused"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md",
+        "research/runtime/wizard-ai.md"
+      ],
+      "evidence": [],
+      "id": "SP.060",
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_mana.cpp",
+        "reconstruction/creature-ai/owner_campaign_mana.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "The scoped native evaluator and cast intent are tracked under AI.portable-campaign-mana-kind30. Original effect delivery, mana gain, stacking and live binding remain pending.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [
+        "tests/owner-campaign-mana-test.cpp",
+        "tests/owner-campaign-mana-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
+      "title": "Spell 60: Unsummon"
+    },
+    {
+      "confidence": "unknown",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md"
+      ],
+      "evidence": [],
+      "id": "SP.061",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [],
+      "scope": "Pending. Cast label: \u2014; effect label: \u2014. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "unknown"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [],
+      "title": "Spell 61: Unused"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md",
+        "research/runtime/portable-campaign-task-methods.md"
+      ],
+      "evidence": [],
+      "id": "SP.062",
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_fire_spells.cpp",
+        "reconstruction/creature-ai/owner_campaign_fire_spells.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "The portable campaign evaluator for spell 62 covers the five slots of AI.portable-campaign-fire-spells-kind31. Cast and effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [
+        "tests/owner-campaign-fire-spells-test.cpp",
+        "tests/owner-campaign-fire-spells-original-test.c"
+      ],
+      "title": "Spell 62: Super Fireball"
+    },
+    {
+      "confidence": "unknown",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md"
+      ],
+      "evidence": [],
+      "id": "SP.063",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [],
+      "scope": "Pending. Cast label: \u2014; effect label: \u2014. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "unknown"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [],
+      "title": "Spell 63: Unused"
+    },
+    {
+      "confidence": "unknown",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md"
+      ],
+      "evidence": [],
+      "id": "SP.064",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [],
+      "scope": "Pending. Cast label: \u2014; effect label: \u2014. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "unknown"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [],
+      "title": "Spell 64: Unused"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md",
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md"
+      ],
+      "evidence": [],
+      "id": "SP.065",
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_area_damage.cpp",
+        "reconstruction/creature-ai/owner_campaign_area_damage.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "The portable campaign evaluator for spell 65 covers the five slots of AI.portable-campaign-area-damage-kind32. Cast and effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [
+        "tests/owner-campaign-area-damage-test.cpp",
+        "tests/owner-campaign-area-damage-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
+      "title": "Spell 65: Pestilence"
+    },
+    {
+      "confidence": "unknown",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md"
+      ],
+      "evidence": [],
+      "id": "SP.066",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [],
+      "scope": "Pending. Cast label: \u2014; effect label: \u2014. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "unknown"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [],
+      "title": "Spell 66: Unused"
+    },
+    {
+      "confidence": "unknown",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md"
+      ],
+      "evidence": [],
+      "id": "SP.067",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [],
+      "scope": "Pending. Cast label: \u2014; effect label: \u2014. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "unknown"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [],
+      "title": "Spell 67: Unused"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md",
+        "research/runtime/portable-campaign-task-methods.md"
+      ],
+      "evidence": [],
+      "id": "SP.068",
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_ground_effects.cpp",
+        "reconstruction/creature-ai/owner_campaign_ground_effects.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "The portable campaign evaluator for spell 68 covers the five slots of AI.portable-campaign-sloth-tornado-kind33. Cast and effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [
+        "tests/owner-campaign-ground-effects-test.cpp",
+        "tests/owner-campaign-ground-effects-original-test.c"
+      ],
+      "title": "Spell 68: Sloth"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md",
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md"
+      ],
+      "evidence": [],
+      "id": "SP.069",
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_summon_effects.cpp",
+        "reconstruction/creature-ai/owner_campaign_summon_effects.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "The portable campaign evaluator for spell 69 covers the five slots of AI.portable-campaign-summon-effects-kind34. Cast/effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [
+        "tests/owner-campaign-summon-effects-test.cpp",
+        "tests/owner-campaign-summon-effects-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
+      "title": "Spell 69: Totem of Life"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md",
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md"
+      ],
+      "evidence": [],
+      "id": "SP.070",
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_summon_effects.cpp",
+        "reconstruction/creature-ai/owner_campaign_summon_effects.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "The portable campaign evaluator for spell 70 covers the five slots of AI.portable-campaign-summon-effects-kind35. Cast/effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [
+        "tests/owner-campaign-summon-effects-test.cpp",
+        "tests/owner-campaign-summon-effects-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
+      "title": "Spell 70: Guardian"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md",
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md"
+      ],
+      "evidence": [],
+      "id": "SP.071",
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_bolts.cpp",
+        "reconstruction/creature-ai/owner_campaign_bolts.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "The portable campaign evaluator for spell 71 covers the five slots of AI.portable-campaign-bolts-kind36. Cast and effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [
+        "tests/owner-campaign-bolts-test.cpp",
+        "tests/owner-campaign-bolts-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
+      "title": "Spell 71: Fireball"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md"
+      ],
+      "evidence": [],
+      "id": "SP.072",
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_lightning.cpp",
+        "reconstruction/creature-ai/owner_campaign_lightning.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "AI.portable-campaign-final-kind37 covers the portable Lightning evaluator. Original cast and effect dispatch, resistance, stacking, duration, cleanup and live binding remain pending.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [
+        "tests/owner-campaign-final-test.cpp",
+        "tests/owner-campaign-final-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
+      "title": "Spell 72: Lightning"
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md",
+        "research/runtime/projectile-delivery.md",
+        "research/runtime/native-sphere-battle.md",
+        "research/runtime/wizard-ai.md",
+        "research/runtime/spell-progress-accounting-20261020.md"
+      ],
+      "evidence": [],
+      "id": "SP.073",
+      "implementation": [
+        "reconstruction/creature-ai/wizard_projectile_task.hpp",
+        "reconstruction/creature-ai/wizard_projectile_task.cpp",
+        "reconstruction/casting/projectile.cpp",
+        "reconstruction/casting/projectile.hpp",
+        "reconstruction/rendering/effect_transition.cpp",
+        "reconstruction/rendering/effect_transition.hpp",
+        "reconstruction/rendering/effect_cleanup.cpp",
+        "reconstruction/rendering/effect_cleanup.hpp",
+        "reconstruction/rendering/effect_projection.cpp",
+        "reconstruction/rendering/effect_projection.hpp",
+        "reconstruction/rendering/effect_placement.cpp",
+        "reconstruction/rendering/effect_placement.hpp",
+        "reconstruction/rendering/effect_lighting.cpp",
+        "reconstruction/rendering/effect_lighting.hpp",
+        "reconstruction/rendering/terrain_lighting_cycle.cpp",
+        "reconstruction/rendering/terrain_lighting_cycle.hpp",
+        "reconstruction/rendering/terrain_static_lighting.cpp",
+        "reconstruction/rendering/terrain_static_lighting.hpp",
+        "reconstruction/rendering/terrain_creature_lighting.cpp",
+        "reconstruction/rendering/terrain_creature_lighting.hpp",
+        "reconstruction/rendering/terrain_lighting.cpp",
+        "reconstruction/rendering/terrain_lighting.hpp",
+        "reconstruction/rendering/effect_trajectory.cpp",
+        "reconstruction/rendering/effect_trajectory.hpp",
+        "reconstruction/rendering/creature_occupancy.cpp",
+        "reconstruction/rendering/creature_occupancy.hpp",
+        "reconstruction/rendering/creature_footprint.cpp",
+        "reconstruction/rendering/creature_footprint.hpp",
+        "reconstruction/rendering/effect_creature_collision.cpp",
+        "reconstruction/rendering/effect_creature_collision.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5748496,
+          "build": "nocd-40209ca7",
+          "scope": "Selected unique compressed arm8 creation of type3; not whole spell lifecycle."
+        },
+        {
+          "address": 4501104,
+          "build": "nocd-40209ca7",
+          "scope": "Spell73 wizard task execution body only, with explicit lower services; complete spell effects and lifecycle are not implied. Comparison evidence belongs to the linked AI task component."
+        }
+      ],
+      "scope": "Magic Sphere73 has implemented wizard task execution, selected type3 projectile update/actor impact and trajectory/terrain/creature motion under the linked AI/CAST contracts. Native battle and installed-wizard compositions retain their bounded policies. Whole original creator/setup/ricochet, resistance, feedback/attribution, physical presentation, lifecycle equivalence and live replacement remain pending. Partial implementation credits delivered components only; original comparisons remain on those component contracts.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [
+        "tests/wizard-projectile-task-test.cpp",
+        "tools/test-wizard-projectile-task.py",
+        "tests/projectile-test.cpp",
+        "tools/test-projectile.py",
+        "tests/projectile-motion-reference.cpp",
+        "tools/test-projectile-motion.py"
+      ],
+      "title": "Spell 73: Magic Sphere"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md",
+        "research/runtime/wizard-ai.md",
+        "research/runtime/spell-progress-accounting-20261020.md"
+      ],
+      "evidence": [],
+      "id": "SP.074",
+      "implementation": [
+        "reconstruction/creature-ai/wizard_target_task.hpp",
+        "reconstruction/creature-ai/wizard_target_task.cpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        },
+        {
+          "address": 4520400,
+          "build": "nocd-40209ca7",
+          "scope": "Spell74 wizard task execution body only, with explicit lower services; complete spell effects and lifecycle are not implied. Comparison evidence belongs to the linked AI task component."
+        }
+      ],
+      "scope": "Spell74 actor-target task execution is implemented within AI.wizard-target-task: target/status gates, issued latch, mana wait/inventory ordering, positioning service and semantic cast descriptor. Original comparison belongs to that component only. Per-spell effects, candidate/scoring/preparation/lifetime, full creation/delivery/cleanup and whole-spell comparison/integration/live replacement remain pending.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [
+        "tests/wizard-target-task-test.cpp",
+        "tools/test-wizard-target-task.py"
+      ],
+      "title": "Spell 74: Iron Skin"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md",
+        "research/runtime/portable-campaign-task-methods.md"
+      ],
+      "evidence": [],
+      "id": "SP.075",
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_ground_effects.cpp",
+        "reconstruction/creature-ai/owner_campaign_ground_effects.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "The portable campaign evaluator for spell 75 covers the five slots of AI.portable-campaign-sloth-tornado-kind40. Cast and effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [
+        "tests/owner-campaign-ground-effects-test.cpp",
+        "tests/owner-campaign-ground-effects-original-test.c"
+      ],
+      "title": "Spell 75: Tornado"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md",
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md"
+      ],
+      "evidence": [],
+      "id": "SP.076",
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_area.cpp",
+        "reconstruction/creature-ai/owner_campaign_area.hpp",
+        "reconstruction/creature-ai/owner_campaign_area_detail.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "The portable campaign evaluator for spell 76 covers the five slots of AI.portable-campaign-area-kind41. Cast/effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [
+        "tests/owner-campaign-area-test.cpp",
+        "tests/owner-campaign-area-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
+      "title": "Spell 76: Terror"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md",
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md"
+      ],
+      "evidence": [],
+      "id": "SP.077",
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_area.cpp",
+        "reconstruction/creature-ai/owner_campaign_area.hpp",
+        "reconstruction/creature-ai/owner_campaign_area_detail.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "The portable campaign evaluator for spell 77 covers the five slots of AI.portable-campaign-area-kind42. Cast/effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [
+        "tests/owner-campaign-area-test.cpp",
+        "tests/owner-campaign-area-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
+      "title": "Spell 77: Magic Mist"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md",
+        "research/runtime/wizard-ai.md",
+        "research/runtime/spell-progress-accounting-20261020.md"
+      ],
+      "evidence": [],
+      "id": "SP.078",
+      "implementation": [
+        "reconstruction/creature-ai/wizard_target_task.hpp",
+        "reconstruction/creature-ai/wizard_target_task.cpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        },
+        {
+          "address": 4523904,
+          "build": "nocd-40209ca7",
+          "scope": "Spell78 wizard task execution body only, with explicit lower services; complete spell effects and lifecycle are not implied. Comparison evidence belongs to the linked AI task component."
+        }
+      ],
+      "scope": "Spell78 actor-target task execution is implemented within AI.wizard-target-task: target/status gates, issued latch, mana wait/inventory ordering, positioning service and semantic cast descriptor. Original comparison belongs to that component only. Per-spell effects, candidate/scoring/preparation/lifetime, full creation/delivery/cleanup and whole-spell comparison/integration/live replacement remain pending.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [
+        "tests/wizard-target-task-test.cpp",
+        "tools/test-wizard-target-task.py"
+      ],
+      "title": "Spell 78: Scythian Bow"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md",
+        "research/runtime/wizard-ai.md",
+        "research/runtime/spell-progress-accounting-20261020.md"
+      ],
+      "evidence": [],
+      "id": "SP.079",
+      "implementation": [
+        "reconstruction/creature-ai/wizard_target_task.hpp",
+        "reconstruction/creature-ai/wizard_target_task.cpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        },
+        {
+          "address": 4506976,
+          "build": "nocd-40209ca7",
+          "scope": "Spell79 wizard task execution body only, with explicit lower services; complete spell effects and lifecycle are not implied. Comparison evidence belongs to the linked AI task component."
+        }
+      ],
+      "scope": "Spell79 actor-target task execution is implemented within AI.wizard-target-task: target/status gates, issued latch, mana wait/inventory ordering, positioning service and semantic cast descriptor. Original comparison belongs to that component only. Per-spell effects, candidate/scoring/preparation/lifetime, full creation/delivery/cleanup and whole-spell comparison/integration/live replacement remain pending.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [
+        "tests/wizard-target-task-test.cpp",
+        "tools/test-wizard-target-task.py"
+      ],
+      "title": "Spell 79: Lucifers Farewell"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md",
+        "research/runtime/levitate-platform-20261112.md",
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md"
+      ],
+      "evidence": [],
+      "id": "SP.080",
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_elevation.cpp",
+        "reconstruction/creature-ai/owner_campaign_elevation.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "remaining_gaps": [
+        "SP.080.platform-artwork identifies the original platform art in one targeted original Levitate observation. Full spell resistance/weight, stacking, duration, landing damage, cleanup and failure paths remain unvalidated."
+      ],
+      "scope": "The portable campaign evaluator for spell 80 covers the five slots of AI.portable-campaign-elevation-kind45. Cast and effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [
+        "tests/owner-campaign-elevation-test.cpp",
+        "tests/owner-campaign-elevation-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
+      "title": "Spell 80: Levitate"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md",
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md"
+      ],
+      "evidence": [],
+      "id": "SP.081",
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_area_damage.cpp",
+        "reconstruction/creature-ai/owner_campaign_area_damage.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "The portable campaign evaluator for spell 81 covers the five slots of AI.portable-campaign-area-damage-kind46. Cast and effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [
+        "tests/owner-campaign-area-damage-test.cpp",
+        "tests/owner-campaign-area-damage-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
+      "title": "Spell 81: Judgement"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md",
+        "research/runtime/wizard-ai.md"
+      ],
+      "evidence": [],
+      "id": "SP.082",
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_movement_spells.cpp",
+        "reconstruction/creature-ai/owner_campaign_movement_spells.hpp",
+        "reconstruction/creature-ai/owner_campaign_group_haste.cpp",
+        "reconstruction/creature-ai/owner_campaign_group_haste.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "AI.portable-campaign-movement-kind53 owns self-cast intent and AI.portable-campaign-final-kind54 owns group target planning. Original effect delivery, stacking, expiry and live binding remain pending.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [
+        "tests/owner-campaign-movement-test.cpp",
+        "tests/owner-campaign-movement-original-test.c",
+        "tools/test-owner-campaign-wizard.py",
+        "tests/owner-campaign-final-test.cpp",
+        "tests/owner-campaign-final-original-test.c"
+      ],
+      "title": "Spell 82: Haste"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md",
+        "research/runtime/wizard-ai.md",
+        "research/runtime/spell-progress-accounting-20261020.md"
+      ],
+      "evidence": [],
+      "id": "SP.083",
+      "implementation": [
+        "reconstruction/creature-ai/wizard_target_task.hpp",
+        "reconstruction/creature-ai/wizard_target_task.cpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        },
+        {
+          "address": 4522176,
+          "build": "nocd-40209ca7",
+          "scope": "Spell83 wizard task execution body only, with explicit lower services; complete spell effects and lifecycle are not implied. Comparison evidence belongs to the linked AI task component."
+        }
+      ],
+      "scope": "AI.wizard-target-task owns Excalibur execution gates and cast intent. AI.portable-campaign-movement-kind47 adds portable factory, preparation, candidate, winner-save and mode-3 lifetime. Complete scoring, spell effects, other lifetime modes and live binding remain pending.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [
+        "tests/wizard-target-task-test.cpp",
+        "tools/test-wizard-target-task.py"
+      ],
+      "title": "Spell 83: Excalibur"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md",
+        "research/runtime/wizard-ai.md",
+        "research/runtime/spell-progress-accounting-20261020.md"
+      ],
+      "evidence": [],
+      "id": "SP.084",
+      "implementation": [
+        "reconstruction/creature-ai/wizard_target_task.hpp",
+        "reconstruction/creature-ai/wizard_target_task.cpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        },
+        {
+          "address": 4525792,
+          "build": "nocd-40209ca7",
+          "scope": "Spell84 wizard task execution body only, with explicit lower services; complete spell effects and lifecycle are not implied. Comparison evidence belongs to the linked AI task component."
+        }
+      ],
+      "scope": "Spell84 actor-target task execution is implemented within AI.wizard-target-task: target/status gates, issued latch, mana wait/inventory ordering, positioning service and semantic cast descriptor. Original comparison belongs to that component only. Per-spell effects, candidate/scoring/preparation/lifetime, full creation/delivery/cleanup and whole-spell comparison/integration/live replacement remain pending.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [
+        "tests/wizard-target-task-test.cpp",
+        "tools/test-wizard-target-task.py"
+      ],
+      "title": "Spell 84: Ornithopter"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md",
+        "research/runtime/wizard-ai.md",
+        "research/runtime/spell-progress-accounting-20261020.md"
+      ],
+      "evidence": [],
+      "id": "SP.085",
+      "implementation": [
+        "reconstruction/creature-ai/wizard_target_task.hpp",
+        "reconstruction/creature-ai/wizard_target_task.cpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        },
+        {
+          "address": 4569952,
+          "build": "nocd-40209ca7",
+          "scope": "Spell85 wizard task execution body only, with explicit lower services; complete spell effects and lifecycle are not implied. Comparison evidence belongs to the linked AI task component."
+        }
+      ],
+      "scope": "Spell85 actor-target task execution is implemented within AI.wizard-target-task: target/status gates, issued latch, mana wait/inventory ordering, positioning service and semantic cast descriptor. Original comparison belongs to that component only. Per-spell effects, candidate/scoring/preparation/lifetime, full creation/delivery/cleanup and whole-spell comparison/integration/live replacement remain pending.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [
+        "tests/wizard-target-task-test.cpp",
+        "tools/test-wizard-target-task.py"
+      ],
+      "title": "Spell 85: Invisibility"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md",
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md"
+      ],
+      "evidence": [],
+      "id": "SP.086",
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_actor_utility.cpp",
+        "reconstruction/creature-ai/owner_campaign_actor_utility.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "The portable campaign evaluator for spell 86 covers the five slots of AI.portable-campaign-actor-utility-kind57. Cast and effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [
+        "tests/owner-campaign-actor-utility-test.cpp",
+        "tests/owner-campaign-actor-utility-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
+      "title": "Spell 86: Illusion"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md",
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md"
+      ],
+      "evidence": [],
+      "id": "SP.087",
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_bolts.cpp",
+        "reconstruction/creature-ai/owner_campaign_bolts.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "The portable campaign evaluator for spell 87 covers the five slots of AI.portable-campaign-bolts-kind49. Cast and effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [
+        "tests/owner-campaign-bolts-test.cpp",
+        "tests/owner-campaign-bolts-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
+      "title": "Spell 87: Chain Lightning"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md",
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md"
+      ],
+      "evidence": [],
+      "id": "SP.088",
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_bombardment.cpp",
+        "reconstruction/creature-ai/owner_campaign_bombardment.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "The portable campaign evaluator for spell 88 covers the five slots of AI.portable-campaign-bombardment-kind50. Cast/effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [
+        "tests/owner-campaign-bombardment-test.cpp",
+        "tests/owner-campaign-bombardment-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
+      "title": "Spell 88: Storm Lightning"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md"
+      ],
+      "evidence": [],
+      "id": "SP.089",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "Pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [],
+      "title": "Spell 89: Super Fireball"
+    },
+    {
+      "confidence": "unknown",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md"
+      ],
+      "evidence": [],
+      "id": "SP.090",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [],
+      "scope": "Direct explosion path; parameters pending. Cast label: Case; effect label: \u2014. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "unknown"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [],
+      "title": "Spell 90: Creature Explode"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md",
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md"
+      ],
+      "evidence": [],
+      "id": "SP.091",
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_summon_effects.cpp",
+        "reconstruction/creature-ai/owner_campaign_summon_effects.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "The portable campaign evaluator for spell 91 covers the five slots of AI.portable-campaign-totem-lorelei-kind55. Cast/effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [
+        "tests/owner-campaign-totem-lorelei-test.cpp",
+        "tests/owner-campaign-totem-lorelei-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
+      "title": "Spell 91: Totem of Fear"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md",
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md"
+      ],
+      "evidence": [],
+      "id": "SP.092",
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_summon_effects.cpp",
+        "reconstruction/creature-ai/owner_campaign_summon_effects.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "The portable campaign evaluator for spell 92 covers the five slots of AI.portable-campaign-totem-lorelei-kind56. Cast/effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [
+        "tests/owner-campaign-totem-lorelei-test.cpp",
+        "tests/owner-campaign-totem-lorelei-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
+      "title": "Spell 92: Lorelei"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md"
+      ],
+      "evidence": [],
+      "id": "SP.093",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "Pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [],
+      "title": "Spell 93: Arrow"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md"
+      ],
+      "evidence": [],
+      "id": "SP.094",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "Pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [],
+      "title": "Spell 94: Stone"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md"
+      ],
+      "evidence": [],
+      "id": "SP.095",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "Pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [],
+      "title": "Spell 95: Spear"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md"
+      ],
+      "evidence": [],
+      "id": "SP.096",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "Pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [],
+      "title": "Spell 96: Quill"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md"
+      ],
+      "evidence": [],
+      "id": "SP.097",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "Pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [],
+      "title": "Spell 97: Hypnotic Gaze"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md"
+      ],
+      "evidence": [],
+      "id": "SP.098",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "Pending. Cast label: \u2014; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [],
+      "title": "Spell 98: Magic Arrow"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md"
+      ],
+      "evidence": [],
+      "id": "SP.099",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "Pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [],
+      "title": "Spell 99: Fire Attack"
+    },
+    {
+      "confidence": "unknown",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md"
+      ],
+      "evidence": [],
+      "id": "SP.100",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [],
+      "scope": "Pending. Cast label: Case; effect label: \u2014. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "unknown"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [],
+      "title": "Spell 100: Bolt Lightning"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md"
+      ],
+      "evidence": [],
+      "id": "SP.101",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "Pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [],
+      "title": "Spell 101: Unused"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md"
+      ],
+      "evidence": [],
+      "id": "SP.102",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "Pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [],
+      "title": "Spell 102: Unused"
+    },
+    {
+      "confidence": "unknown",
+      "documents": [
+        "research/runtime/spell-dispatch-inventory.md",
+        "research/runtime/creature-ai-combat-spells.md"
+      ],
+      "evidence": [],
+      "id": "SP.103",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [],
+      "scope": "Pending. Cast label: \u2014; effect label: \u2014. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "unknown"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [],
+      "title": "Spell 103: Unused"
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/levitate-platform-20261112.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "evidence": [
+        "COMBAT12.levitate-platform01",
+        "COMBAT12.levitate-platform02"
+      ],
+      "id": "SP.080.platform-artwork",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Static case0x50 calls522880; original targeted cast observation and platform artwork only, not full dispatcher/effect execution equivalence."
+        },
+        {
+          "address": 5384320,
+          "build": "nocd-40209ca7",
+          "scope": "Static effect-catalog entry90 read at offsets5a0/5a4, controller bind/reset and conditional adjacent sequence. No full lift/duration/resistance/cleanup contract."
+        }
+      ],
+      "remaining_gaps": [
+        "No native spell implementation, full original-raster equivalence, original physical driver or scanout proof. Weight/resistance, duration, landing damage, stacking, failure, cleanup and other targets remain separate.",
+        "Private setup variant substitutes ordinary offered Neutral Levitate for Law Cure under both explicit artifact-probe flags. Its exact source/binary is retained; production source/binary is restored and unchanged. Both owned sessions end by diagnostic cancellation, not normal Quit.",
+        "Initial controlled08 selected the wizard and failed its target condition; preserve it as a failed acquisition. Controlled09 targets the sole Zombie using retained source geometry and passes the observed target/mana/rise/drift conditions.",
+        "The user identified the analogous carpet in the earlier fiery video. Its exact earlier mid-frame source was not retained; the repeated single-zombie case supplies the direct source/asset identification. Other reported visual issues and combat FPS remain separate."
+      ],
+      "scope": "Bounded original spell80 observation and original asset identification. A deliberately targeted living Zombie12 receives caster mana debit and rises/drifts; original source requests after the cast contain exact indexed Effects11.spr frames83/95/99. Installed ANI_90 binds Effects11 sequence2, whose frame family includes these platform images. Original spell80 case calls522880; its static helper reads16-byte effect-catalog entry90 and starts the corresponding controller. The apparent floating ground patch in this reproduced case is supplied original artwork, independently decoded and present in native World replay before Qt presentation. This identifies this visual; it does not recover full Levitate gameplay or assert all pixels/driver equivalence.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "spell_dispatch",
+      "tests": [
+        "tests/campaign-spell-test.py"
+      ],
+      "title": "Levitate floating platform artwork identification",
+      "validation_dependencies": [
+        "tools/campaign_spell.py",
+        "tools/campaign_gameplay.py",
+        "runtime/menu/campaign_spell_observe.h",
+        "tools/decode-cfg.py"
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/identification_confirmed"
+        },
+        {
+          "equals": false,
+          "pointer": "/renderer_fix_required_for_this_artwork"
+        },
+        {
+          "equals": false,
+          "pointer": "/player_accepted"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "COMBAT12.levitate-platform01",
+      "kind": "live_observation",
+      "record": "research/runtime/combat-small-colour-results-20261112/levitate01.json",
+      "scope": "Controlled native-menu setup variant, one original Zombie summon and targeted spell80 cast, original mana/actor observations,292contiguous completed source/request/actual-return packets, native World history replay and independent original platform asset/config/ANI decoding. Earlier wrong-target failure retained. No native spell replacement or full player acceptance.",
+      "sha256": "d7bb1d41e90c5b358e2e356604a8b1aebc03f7c561e53d353729ab27091a4270",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/identification_confirmed"
+        },
+        {
+          "equals": false,
+          "pointer": "/renderer_fix_required_for_this_artwork"
+        },
+        {
+          "equals": false,
+          "pointer": "/player_accepted"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "COMBAT12.levitate-platform02",
+      "kind": "live_observation",
+      "record": "research/runtime/combat-small-colour-results-20261112/levitate02.json",
+      "scope": "Controlled native-menu setup variant, one original Zombie summon and targeted spell80 cast, original mana/actor observations,292contiguous completed source/request/actual-return packets, native World history replay and independent original platform asset/config/ANI decoding. Earlier wrong-target failure retained. No native spell replacement or full player acceptance.",
+      "sha256": "1fd1ca63be1a734506c88f497df9431aa3c9df47b4f99ab45249254af33d590f",
+      "sources_pointer": "/sources"
+    }
+  ],
+  "scenarios": [
+    {
+      "behaviors": [
+        "SP.080.platform-artwork"
+      ],
+      "evidence": [
+        "COMBAT12.levitate-platform01",
+        "COMBAT12.levitate-platform02"
+      ],
+      "id": "levitate-platform-identification-20261112",
+      "level": "live_observation",
+      "scope": "Controlled native-menu setup variant, one original Zombie summon and targeted spell80 cast, original mana/actor observations,292contiguous completed source/request/actual-return packets, native World history replay and independent original platform asset/config/ANI decoding. Earlier wrong-target failure retained. No native spell replacement or full player acceptance.",
+      "tests": [
+        "tests/campaign-spell-test.py"
+      ]
+    }
+  ],
+  "schema": 1,
+  "subsystem": "SP"
+}

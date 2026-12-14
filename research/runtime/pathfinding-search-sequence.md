@@ -117,12 +117,12 @@ Use separate idle, move and attack captures to establish caller roles. Arbitrary
 mid-search import still requires decoding engine priority/node trees and heap
 ownership; the sequential approach deliberately does not restore raw pointers.
 
-The [ordinary Move comparison](coverage-ledger.md#ordinary-move-at-the-original-search-entry)
+The [ordinary Move comparison](ledger/archive-2026-10-to-12.md#ordinary-move-at-the-original-search-entry)
 now validates four initialized live calls through the cached receiver against
 the recovered search on the same captured World. It fixes the live caller
 at `0x5131b3` for that encounter.
 
-The [cached continuation observer](coverage-ledger.md#native-shadow-for-cached-ordinary-move-continuation)
+The [cached continuation observer](ledger/archive-2026-10-to-12.md#native-shadow-for-cached-ordinary-move-continuation)
 uses the same recovered search state during live ordinary Moves. A v2
 `MNMOMS02` packet adds the entry initialization byte, best heuristic,
 best priority and exhausted predecessor sequence. The observer consumes

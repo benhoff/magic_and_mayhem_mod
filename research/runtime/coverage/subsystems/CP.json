@@ -1,0 +1,2552 @@
+{
+  "behaviors": [
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/campaign-menu-engine-contract.md",
+        "research/runtime/campaign-menu-entry-observation.md"
+      ],
+      "evidence": [
+        "UI26.original",
+        "UI27.live"
+      ],
+      "id": "CP.main-new-game",
+      "implementation": [
+        "tools/export-campaign-menu-support.py"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4879808,
+          "build": "nocd-40209ca7",
+          "recovered_range": "campaign-entry-4a75c0",
+          "scope": "Original local-0 ordering and request, privately stubbed loading; no live ingress"
+        }
+      ],
+      "scope": "Original local-0 ordering and request, privately stubbed loading; no live ingress",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "campaign",
+      "tests": [
+        "tests/campaign-menu-contract-reference.cpp",
+        "tools/test-campaign-menu-contract.py"
+      ],
+      "title": "Main campaign reset and ingress"
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/campaign-menu-engine-contract.md",
+        "research/runtime/region-entry-engine-contract.md"
+      ],
+      "evidence": [
+        "UI26.original",
+        "UI28.original"
+      ],
+      "id": "CP.realm-navigation",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5579536,
+          "build": "nocd-40209ca7",
+          "recovered_range": "campaign-entry-552310",
+          "scope": "Reviewed six-slot prefix; isolated Escape and pending-return branches only"
+        },
+        {
+          "address": 5576608,
+          "build": "nocd-40209ca7",
+          "recovered_range": "campaign-entry-5517a0",
+          "scope": "Reviewed six-slot prefix; isolated Escape and pending-return branches only"
+        },
+        {
+          "address": 5579280,
+          "build": "nocd-40209ca7",
+          "recovered_range": "campaign-entry-552210",
+          "scope": "Reviewed six-slot prefix; isolated Escape and pending-return branches only"
+        }
+      ],
+      "scope": "Reviewed six-slot prefix; isolated Escape and pending-return branches only",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "campaign",
+      "tests": [
+        "tests/campaign-menu-contract-reference.cpp",
+        "tools/test-campaign-menu-contract.py",
+        "tests/region-entry-contract-reference.cpp",
+        "tools/test-region-entry-contract.py"
+      ],
+      "title": "Realm custom lifecycle and Mini ingress"
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/campaign-menu-engine-contract.md"
+      ],
+      "evidence": [
+        "UI26.original"
+      ],
+      "id": "CP.region-admission",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5564048,
+          "build": "nocd-40209ca7",
+          "scope": "Isolated occupancy, battle-special-case and capacity branches; not complete region-click availability"
+        },
+        {
+          "address": 5566144,
+          "build": "nocd-40209ca7",
+          "scope": "Isolated occupancy, battle-special-case and capacity branches; not complete region-click availability"
+        }
+      ],
+      "scope": "Isolated occupancy, battle-special-case and capacity branches; not complete region-click availability",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "campaign",
+      "tests": [
+        "tests/campaign-menu-contract-reference.cpp",
+        "tools/test-campaign-menu-contract.py"
+      ],
+      "title": "Selected region admission and occupancy"
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/campaign-menu-engine-contract.md",
+        "research/runtime/grimoire-engine-contract.md"
+      ],
+      "evidence": [
+        "UI26.original",
+        "UI40.identities-static"
+      ],
+      "id": "CP.realm-auxiliary",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5569824,
+          "build": "nocd-40209ca7",
+          "recovered_range": "campaign-entry-54fd20",
+          "scope": "Original stdcall index-to-flag and cue mapping; full destination pushes static only"
+        }
+      ],
+      "scope": "Original stdcall index-to-flag and cue mapping; full destination pushes static only Static labels corrected: index2 Character6c5148, index3 Grimoire6e0088; historical observation field names retain original raw wire positions.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "campaign",
+      "tests": [
+        "tests/campaign-menu-contract-reference.cpp",
+        "tools/test-campaign-menu-contract.py"
+      ],
+      "title": "Realm auxiliary callback flags"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/campaign-menu-engine-contract.md",
+        "research/runtime/campaign-menu-entry-observation.md"
+      ],
+      "evidence": [
+        "UI27.live"
+      ],
+      "id": "CP.realm-initialization-gap",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 6056544,
+          "build": "nocd-40209ca7",
+          "relation": "data",
+          "scope": "Resource probing, visibility, tutorial handling, campaign Mini mode-4 return and Qt projection remain unexecuted/unimplemented"
+        }
+      ],
+      "scope": "Resource probing, visibility, tutorial handling, campaign Mini mode-4 return and Qt projection remain unexecuted/unimplemented",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "campaign",
+      "tests": [],
+      "title": "Realm initialization and campaign bridge remain open"
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/campaign-menu-entry-observation.md",
+        "research/runtime/campaign-menu-engine-contract.md",
+        "research/runtime/region-entry-engine-contract.md"
+      ],
+      "evidence": [
+        "UI27.live",
+        "UI27.fixture",
+        "UI28.fixture",
+        "UI28.live"
+      ],
+      "id": "CP.realm-observation",
+      "implementation": [
+        "runtime/menu/campaign_observe.h",
+        "runtime/menu/observer.c",
+        "tools/prepare-menu-observer.py",
+        "tools/menu-game-runner.py",
+        "tools/build-menu-observer.py"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5576608,
+          "build": "nocd-40209ca7",
+          "recovered_range": "campaign-entry-5517a0",
+          "scope": "Opt-in original Realm tick forwarding and fresh New Game automatic Region Entry ingress; resources remain uninitialized; no Qt campaign actions, loaded Realm ownership, region interaction, Mini return or replacement"
+        }
+      ],
+      "remaining_gaps": [
+        "Native-render hosting may separately enable NP.campaign-ui-cadence, which schedules full ticks at20Hz and inserts draw-only frames. Passive original observation retains forwarding; historical evidence is not a validation of the new policy."
+      ],
+      "scope": "Opt-in original Realm tick forwarding and fresh New Game automatic Region Entry ingress; resources remain uninitialized; no Qt campaign actions, loaded Realm ownership, region interaction, Mini return or replacement",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "live_observation",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "campaign",
+      "tests": [
+        "tests/campaign-observer-test.c",
+        "tools/test-campaign-observer.py",
+        "tools/test-live-campaign-entry.py",
+        "tools/test-menu-observer.py"
+      ],
+      "title": "Fresh campaign ingress observation and guarded tick forwarding",
+      "validation_dependencies": [
+        "runtime/menu/drawing_actor_latches.h",
+        "runtime/menu/campaign_input_admission_observe.h"
+      ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/region-entry-engine-contract.md"
+      ],
+      "evidence": [
+        "UI28.original"
+      ],
+      "id": "CP.region-entry-actions",
+      "implementation": [
+        "tools/export-region-entry-support.py"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4928544,
+          "build": "nocd-40209ca7",
+          "scope": "Selected action and deferred branches with private dependencies"
+        },
+        {
+          "address": 4929664,
+          "build": "nocd-40209ca7",
+          "scope": "Selected action and deferred branches with private dependencies"
+        }
+      ],
+      "scope": "168 original callback, four deferred-start and three Realm-return cases; private dependencies; no live Enter/world initialization",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "campaign",
+      "tests": [
+        "tests/region-entry-contract-reference.cpp",
+        "tools/test-region-entry-contract.py"
+      ],
+      "title": "Region Entry caller-dependent actions and deferred world request"
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/region-entry-engine-contract.md"
+      ],
+      "evidence": [
+        "UI28.fixture",
+        "UI28.live"
+      ],
+      "id": "CP.region-entry-observation",
+      "implementation": [
+        "runtime/menu/region_entry_observe.h",
+        "runtime/menu/campaign_observe.h",
+        "runtime/menu/observer.c",
+        "tools/build-menu-observer.py"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 6055548,
+          "build": "nocd-40209ca7",
+          "relation": "data",
+          "scope": "Final Region Entry vtable, common tick +16"
+        },
+        {
+          "address": 5579280,
+          "build": "nocd-40209ca7",
+          "recovered_range": "campaign-entry-552210",
+          "scope": "Pending return consumed before pop to Main"
+        }
+      ],
+      "scope": "Opt-in tick/resume forwarding; four original difficulty choices and Cancel through Realm resume to Main; no loaded Realm or Qt dispatch",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "live_observation",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "campaign",
+      "tests": [
+        "tests/campaign-observer-test.c",
+        "tools/test-campaign-observer.py",
+        "tools/test-live-campaign-entry.py",
+        "tools/test-menu-observer.py"
+      ],
+      "title": "Original difficulty selection and fresh campaign Cancel ownership",
+      "validation_dependencies": [
+        "runtime/menu/drawing_actor_latches.h",
+        "runtime/menu/campaign_input_admission_observe.h"
+      ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/region-entry-engine-bridge.md",
+        "research/runtime/region-entry-engine-contract.md"
+      ],
+      "evidence": [
+        "UI29.fixture",
+        "UI29.qt",
+        "UI29.live"
+      ],
+      "id": "CP.region-entry-bridge",
+      "implementation": [
+        "protocols/include/mnm/menu_v7.h",
+        "runtime/menu/region_entry.h",
+        "runtime/menu/channel.h",
+        "runtime/menu/observer.c",
+        "tools/build-menu-observer.py",
+        "tools/run-menu-observer.py",
+        "apps/qt-shell/menu_bridge.cpp",
+        "apps/qt-shell/menu_bridge.hpp",
+        "apps/qt-shell/live_menu_session.cpp",
+        "apps/qt-shell/live_menu_session.hpp",
+        "apps/qt-shell/main.cpp",
+        "apps/qt-shell/CMakeLists.txt",
+        "apps/qt-shell/live_region_entry_controller.cpp",
+        "apps/qt-shell/live_region_entry_controller.hpp",
+        "apps/qt-shell/region_entry_widget.cpp",
+        "apps/qt-shell/region_entry_widget.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4928544,
+          "build": "nocd-40209ca7",
+          "scope": "Original radio selection or Cancel callback with guarded fresh caller"
+        },
+        {
+          "address": 5039920,
+          "build": "nocd-40209ca7",
+          "scope": "Original radio selection or Cancel callback with guarded fresh caller"
+        }
+      ],
+      "scope": "V7 current engine owner/generation/readiness; four original radio selections and Cancel to Main; fresh Celtic region 1 only",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "live_observation",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "campaign",
+      "tests": [
+        "tests/region-entry-bridge-reference.c",
+        "tools/test-region-entry-bridge.py",
+        "tests/menu-region-bridge-test.cpp",
+        "tests/menu-region-controller-test.cpp",
+        "apps/qt-shell/live_region_entry_test.cpp",
+        "apps/qt-shell/live_menu_test.cpp",
+        "apps/qt-shell/live_menu_test.hpp",
+        "tools/test-live-region-entry.py",
+        "tools/test-menu-observer.py",
+        "tools/test-campaign-observer.py"
+      ],
+      "title": "Qt New Game and fresh Region Entry original difficulty/Cancel dispatch",
+      "validation_dependencies": [
+        "runtime/menu/drawing_actor_latches.h",
+        "runtime/menu/campaign_input_admission_observe.h"
+      ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/region-entry-enter-engine-bridge.md"
+      ],
+      "evidence": [
+        "UI30.fixture",
+        "UI30.qt",
+        "UI30.diagnostic",
+        "UI30.original-live",
+        "UI30.live",
+        "UI30.static"
+      ],
+      "id": "CP.region-entry-enter",
+      "implementation": [
+        "protocols/include/mnm/menu_v7.h",
+        "runtime/menu/region_entry.h",
+        "runtime/menu/channel.h",
+        "runtime/menu/observer.c",
+        "apps/qt-shell/menu_bridge.hpp",
+        "apps/qt-shell/menu_bridge.cpp",
+        "apps/qt-shell/live_menu_session.hpp",
+        "apps/qt-shell/live_menu_session.cpp",
+        "apps/qt-shell/region_entry_widget.hpp",
+        "apps/qt-shell/region_entry_widget.cpp",
+        "apps/qt-shell/live_region_entry_controller.hpp",
+        "apps/qt-shell/live_region_entry_controller.cpp",
+        "apps/qt-shell/main.cpp",
+        "apps/qt-shell/CMakeLists.txt",
+        "protocols/include/mnm/menu_v8.h",
+        "runtime/menu/campaign_world_observe.h",
+        "tools/build-menu-observer.py",
+        "tools/run-menu-observer.py",
+        "tools/export-campaign-handoff-support.py"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4928544,
+          "build": "nocd-40209ca7",
+          "scope": "Fresh Enter callback only"
+        },
+        {
+          "address": 5566144,
+          "build": "nocd-40209ca7",
+          "scope": "Player/opponent in region 1 admission branch only"
+        },
+        {
+          "address": 5574864,
+          "build": "nocd-40209ca7",
+          "scope": "Static handoff prefix plus live destination observation, not complete loading recovery"
+        }
+      ],
+      "scope": "Guarded caller 4/Celtic region 1; original callback, difficulty commit and opponent-admission branch; original loading observed through three gameplay ticks; other admission branches remain recovered separately, not exposed",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "live_observation",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "campaign",
+      "tests": [
+        "apps/qt-shell/live_region_entry_test.cpp",
+        "apps/qt-shell/live_menu_test.hpp",
+        "apps/qt-shell/live_menu_test.cpp",
+        "tests/menu-region-bridge-test.cpp",
+        "tests/menu-region-controller-test.cpp",
+        "tests/region-entry-bridge-reference.c",
+        "tools/test-region-entry-bridge.py",
+        "apps/qt-shell/live_region_enter_test.cpp",
+        "tests/campaign-observer-test.c",
+        "tools/test-live-campaign-entry.py",
+        "tools/test-live-region-enter.py",
+        "tools/test-campaign-observer.py",
+        "tools/test-live-region-entry.py"
+      ],
+      "title": "Fresh Region Entry Enter to original campaign gameplay",
+      "validation_dependencies": [
+        "runtime/menu/drawing_actor_latches.h",
+        "runtime/menu/campaign_input_admission_observe.h"
+      ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/region-entry-enter-engine-bridge.md",
+        "research/runtime/campaign-transition-completion-20261102.md"
+      ],
+      "evidence": [
+        "UI30.fixture",
+        "UI30.qt",
+        "UI30.diagnostic",
+        "UI30.original-live",
+        "UI30.live",
+        "UI30.static",
+        "RPS04.world2-observation",
+        "RPS04.cleanup27-observation",
+        "RPS04.completed-diagnostic28",
+        "RPS04.pixel-history28",
+        "RPS04.nominal-preparation23",
+        "RPS04.nominal-guards23",
+        "RPS04.nominal-defeat-history23",
+        "RPS04.build-membership24",
+        "RPS04.final-preparation24",
+        "RPS04.final-guards24"
+      ],
+      "id": "CP.campaign-world-handoff-observation",
+      "implementation": [
+        "protocols/include/mnm/menu_v7.h",
+        "runtime/menu/region_entry.h",
+        "runtime/menu/channel.h",
+        "runtime/menu/observer.c",
+        "apps/qt-shell/menu_bridge.hpp",
+        "apps/qt-shell/menu_bridge.cpp",
+        "apps/qt-shell/live_menu_session.hpp",
+        "apps/qt-shell/live_menu_session.cpp",
+        "apps/qt-shell/region_entry_widget.hpp",
+        "apps/qt-shell/region_entry_widget.cpp",
+        "apps/qt-shell/live_region_entry_controller.hpp",
+        "apps/qt-shell/live_region_entry_controller.cpp",
+        "apps/qt-shell/main.cpp",
+        "apps/qt-shell/CMakeLists.txt",
+        "protocols/include/mnm/menu_v8.h",
+        "runtime/menu/campaign_world_observe.h",
+        "tools/build-menu-observer.py",
+        "tools/run-menu-observer.py",
+        "tools/export-campaign-handoff-support.py",
+        "runtime/menu/gameplay_fps.h",
+        "protocols/include/mnm/gameplay_fps_v1.h"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4632512,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry guard and original tick forwarding; no World simulation recovery"
+        }
+      ],
+      "remaining_gaps": [
+        "RPS04 diagnostic20 confirms the passive counter resets after observed full World exit and records two typed epochs19\u201324/36\u201341 with expected original object/table/thread/owner/stack. Exact source phase retained; cleanup driver changes do not renew the old report. Current complete route/normal Quit,independent pixels,assembled map and populated lifetime remain pending. No extra original tick or simulation replacement.",
+        "Diagnostic27 confirms both typed World epochs and progresses through cleanup report to Realm; Main Quit,pixels and full lifetime remain pending.",
+        "2026-11-19 optional gameplay FPS sidecar samples the already-mapped original World call/counter without changing forwarding or engine behavior. Synthetic five-tick forwarding passes under HOST.gameplay-fps.synthetic-20261119; live telemetry validation remains pending and historical engine proof/source hashes are not renewed."
+      ],
+      "scope": "Build-pinned first-eight-byte/vtable-slot guard,original World tick forwarding and V8 heartbeat while simulation owns viewport;bounded first three typed pre/post pairs in each of two observed World epochs separated by confirmed full World exit in RPS04 diagnostic20. No World simulation-body recovery or complete object/generation lifetime claim.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "live_observation",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "campaign",
+      "tests": [
+        "apps/qt-shell/live_region_entry_test.cpp",
+        "apps/qt-shell/live_menu_test.hpp",
+        "apps/qt-shell/live_menu_test.cpp",
+        "tests/menu-region-bridge-test.cpp",
+        "tests/menu-region-controller-test.cpp",
+        "tests/region-entry-bridge-reference.c",
+        "tools/test-region-entry-bridge.py",
+        "apps/qt-shell/live_region_enter_test.cpp",
+        "tests/campaign-observer-test.c",
+        "tools/test-live-campaign-entry.py",
+        "tools/test-live-region-enter.py",
+        "tools/test-campaign-observer.py",
+        "tools/test-live-region-entry.py",
+        "tests/test-rendering-progression.py",
+        "tools/rendering_progression.py"
+      ],
+      "title": "Original World tick forwarding and campaign handoff observation",
+      "validation_dependencies": [
+        "runtime/menu/drawing_actor_latches.h",
+        "runtime/menu/campaign_input_admission_observe.h"
+      ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/campaign-mini-cancel-engine-bridge.md"
+      ],
+      "evidence": [
+        "UI31.fixture",
+        "UI31.qt",
+        "UI31.original-live",
+        "UI31.live"
+      ],
+      "id": "CP.campaign-mini-cancel",
+      "implementation": [
+        "protocols/include/mnm/menu_v9.h",
+        "runtime/menu/mini.h",
+        "runtime/menu/campaign_mini_observe.h",
+        "runtime/menu/channel.h",
+        "runtime/menu/region_entry.h",
+        "runtime/menu/observer.c",
+        "apps/qt-shell/menu_bridge.cpp",
+        "apps/qt-shell/menu_bridge.hpp",
+        "apps/qt-shell/live_menu_session.cpp",
+        "apps/qt-shell/live_menu_session.hpp",
+        "apps/qt-shell/live_mini_menu_controller.cpp",
+        "apps/qt-shell/mini_menu_widget.cpp",
+        "apps/qt-shell/CMakeLists.txt",
+        "tools/build-menu-observer.py",
+        "tools/run-menu-observer.py"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4924400,
+          "build": "nocd-40209ca7",
+          "recovered_range": "campaign-mini-entry-4b23f0",
+          "scope": "Campaign Cancel index 4 only"
+        }
+      ],
+      "scope": "Original mode 2/layout 0/context 5, exact Mini/World/Realm hierarchy and original local-4 Cancel; no other Mini actions",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "live_observation",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "campaign",
+      "tests": [
+        "tools/test-campaign-mini-bridge.py",
+        "tools/test-live-campaign-entry.py",
+        "tools/test-live-campaign-mini.py",
+        "tests/campaign-mini-bridge-reference.c",
+        "tests/menu-campaign-mini-bridge-test.cpp",
+        "apps/qt-shell/live_menu_test.cpp",
+        "apps/qt-shell/live_menu_test.hpp",
+        "apps/qt-shell/live_campaign_mini_test.cpp",
+        "tools/test-menu-observer.py"
+      ],
+      "title": "Campaign gameplay Mini original Cancel dispatch",
+      "validation_dependencies": [
+        "runtime/menu/drawing_actor_latches.h",
+        "runtime/menu/campaign_input_admission_observe.h"
+      ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/campaign-mini-cancel-engine-bridge.md"
+      ],
+      "evidence": [
+        "UI31.fixture",
+        "UI31.qt",
+        "UI31.original-live",
+        "UI31.live"
+      ],
+      "id": "CP.campaign-mini-lifecycle",
+      "implementation": [
+        "protocols/include/mnm/menu_v9.h",
+        "runtime/menu/mini.h",
+        "runtime/menu/campaign_mini_observe.h",
+        "runtime/menu/channel.h",
+        "runtime/menu/region_entry.h",
+        "runtime/menu/observer.c",
+        "apps/qt-shell/menu_bridge.cpp",
+        "apps/qt-shell/menu_bridge.hpp",
+        "apps/qt-shell/live_menu_session.cpp",
+        "apps/qt-shell/live_menu_session.hpp",
+        "apps/qt-shell/live_mini_menu_controller.cpp",
+        "apps/qt-shell/mini_menu_widget.cpp",
+        "apps/qt-shell/CMakeLists.txt",
+        "tools/build-menu-observer.py",
+        "tools/run-menu-observer.py"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5608912,
+          "build": "nocd-40209ca7",
+          "recovered_range": "campaign-mini-entry-5595d0",
+          "scope": "Mini shared tick forwarding and observed return lifecycle only"
+        },
+        {
+          "address": 4632304,
+          "build": "nocd-40209ca7",
+          "scope": "Original World resume forwarding only"
+        }
+      ],
+      "original_candidates": [
+        "0x46c070"
+      ],
+      "scope": "Selected original Escape ingress and common tick/World resume forwarding; two observed return paths, not a timer/mana pause contract",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "live_observation",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "campaign",
+      "tests": [
+        "tools/test-campaign-mini-bridge.py",
+        "tools/test-live-campaign-entry.py",
+        "tools/test-live-campaign-mini.py",
+        "tests/campaign-mini-bridge-reference.c",
+        "tests/menu-campaign-mini-bridge-test.cpp",
+        "apps/qt-shell/live_menu_test.cpp",
+        "apps/qt-shell/live_menu_test.hpp",
+        "apps/qt-shell/live_campaign_mini_test.cpp",
+        "tools/test-menu-observer.py"
+      ],
+      "title": "Original campaign Mini ingress and World resume observation",
+      "validation_dependencies": [
+        "runtime/menu/drawing_actor_latches.h",
+        "runtime/menu/campaign_input_admission_observe.h"
+      ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/campaign-mini-quit-engine-bridge.md"
+      ],
+      "evidence": [
+        "UI32.fixture",
+        "UI32.qt",
+        "UI32.original-live",
+        "UI32.live"
+      ],
+      "id": "CP.campaign-mini-quit",
+      "implementation": [
+        "protocols/include/mnm/menu_v10.h",
+        "runtime/menu/mini.h",
+        "runtime/menu/campaign_quit_observe.h",
+        "runtime/menu/campaign_mini_observe.h",
+        "runtime/menu/channel.h",
+        "runtime/menu/region_entry.h",
+        "apps/qt-shell/menu_bridge.cpp",
+        "apps/qt-shell/menu_bridge.hpp",
+        "apps/qt-shell/live_menu_session.cpp",
+        "apps/qt-shell/live_menu_session.hpp",
+        "apps/qt-shell/live_mini_menu_controller.cpp",
+        "apps/qt-shell/CMakeLists.txt",
+        "runtime/menu/campaign_world_observe.h",
+        "tools/build-menu-observer.py",
+        "tools/run-menu-observer.py"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4924400,
+          "build": "nocd-40209ca7",
+          "recovered_range": "campaign-mini-entry-4b23f0",
+          "scope": "Campaign Quit index 3 only"
+        },
+        {
+          "address": 4924656,
+          "build": "nocd-40209ca7",
+          "recovered_range": "campaign-mini-quit-entry-4b24f0",
+          "scope": "Observed confirmation No/Yes in mode 2/context 5 only"
+        }
+      ],
+      "scope": "Mode 2/layout 0/context 5, original local-3 Quit; original modal No (1) resumes World, Yes (0) sets World +0x100a0/0x6dbc18, original defeat report OK and World/Realm return restore Main; allocation/cleanup/context helpers not reconstructed",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "live_observation",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "campaign",
+      "tests": [
+        "tools/test-campaign-mini-quit-bridge.py",
+        "tools/test-live-campaign-quit.py",
+        "tools/test-live-qt-campaign-quit.py",
+        "tests/campaign-mini-quit-reference.c",
+        "tests/menu-campaign-mini-quit-test.cpp",
+        "apps/qt-shell/live_menu_test.cpp",
+        "apps/qt-shell/live_menu_test.hpp",
+        "apps/qt-shell/live_campaign_quit_test.cpp",
+        "tools/test-live-campaign-mini.py",
+        "tools/test-campaign-mini-bridge.py"
+      ],
+      "title": "Campaign Mini original Quit and confirmation No/Yes",
+      "validation_dependencies": [
+        "runtime/menu/drawing_actor_latches.h"
+      ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/campaign-mini-quit-engine-bridge.md"
+      ],
+      "evidence": [
+        "UI32.fixture",
+        "UI32.qt",
+        "UI32.original-live",
+        "UI32.live"
+      ],
+      "id": "CP.campaign-mini-quit-lifecycle",
+      "implementation": [
+        "protocols/include/mnm/menu_v10.h",
+        "runtime/menu/mini.h",
+        "runtime/menu/campaign_quit_observe.h",
+        "runtime/menu/campaign_mini_observe.h",
+        "runtime/menu/channel.h",
+        "runtime/menu/region_entry.h",
+        "apps/qt-shell/menu_bridge.cpp",
+        "apps/qt-shell/menu_bridge.hpp",
+        "apps/qt-shell/live_menu_session.cpp",
+        "apps/qt-shell/live_menu_session.hpp",
+        "apps/qt-shell/live_mini_menu_controller.cpp",
+        "apps/qt-shell/CMakeLists.txt",
+        "runtime/menu/campaign_world_observe.h",
+        "tools/build-menu-observer.py",
+        "tools/run-menu-observer.py"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4632512,
+          "build": "nocd-40209ca7",
+          "scope": "Selected exit flags and outcome owner observation only"
+        }
+      ],
+      "original_candidates": [
+        "0x46a150",
+        "0x4757c0"
+      ],
+      "scope": "Selected World +0x100a0/+0x100a1 consumer, observed campaign defeat owner and original report OK and World/Realm return; helper/scoring bodies opaque",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "live_observation",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "campaign",
+      "tests": [
+        "tools/test-campaign-mini-quit-bridge.py",
+        "tools/test-live-campaign-quit.py",
+        "tools/test-live-qt-campaign-quit.py",
+        "tests/campaign-mini-quit-reference.c",
+        "tests/menu-campaign-mini-quit-test.cpp",
+        "apps/qt-shell/live_menu_test.cpp",
+        "apps/qt-shell/live_menu_test.hpp",
+        "apps/qt-shell/live_campaign_quit_test.cpp",
+        "tools/test-live-campaign-mini.py",
+        "tools/test-campaign-mini-bridge.py"
+      ],
+      "title": "Original campaign Quit exit consumer and report/Realm lifecycle",
+      "validation_dependencies": [
+        "runtime/menu/drawing_actor_latches.h"
+      ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/campaign-defeat-engine-bridge.md"
+      ],
+      "evidence": [
+        "UI33.fixture",
+        "UI33.qt",
+        "UI33.live"
+      ],
+      "id": "CP.campaign-defeat-report",
+      "implementation": [
+        "runtime/menu/channel.h",
+        "apps/qt-shell/menu_bridge.cpp",
+        "apps/qt-shell/menu_bridge.hpp",
+        "apps/qt-shell/live_menu_session.cpp",
+        "apps/qt-shell/live_menu_session.hpp",
+        "apps/qt-shell/CMakeLists.txt",
+        "protocols/include/mnm/menu_v11.h",
+        "runtime/menu/observer.c",
+        "runtime/menu/campaign_defeat.h",
+        "apps/qt-shell/main.cpp",
+        "apps/qt-shell/live_campaign_defeat_controller.cpp",
+        "apps/qt-shell/live_campaign_defeat_controller.hpp",
+        "apps/qt-shell/battle_result_widget.cpp",
+        "apps/qt-shell/battle_result_widget.hpp",
+        "runtime/menu/campaign_quit_observe.h",
+        "tools/build-menu-observer.py",
+        "tools/run-menu-observer.py"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4671392,
+          "build": "nocd-40209ca7",
+          "scope": "Original registered OK callback: fade-start call, return flag and zero result only"
+        },
+        {
+          "address": 5600528,
+          "build": "nocd-40209ca7",
+          "scope": "Selected enabled/inactive fade flag/counter branch; audio and virtual focus helper opaque"
+        }
+      ],
+      "original_candidates": [
+        "0x473d70",
+        "0x474940",
+        "0x474b50"
+      ],
+      "scope": "Fresh Quit/Yes report ID6, original title and 21 label strings, registered local-21 OK/return and selected fade-start branch; audio/focus and scoring/setup/tick/World/Realm dependencies not reconstructed",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "live_observation",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "campaign",
+      "tests": [
+        "apps/qt-shell/live_menu_test.cpp",
+        "apps/qt-shell/live_menu_test.hpp",
+        "apps/qt-shell/live_campaign_quit_test.cpp",
+        "apps/qt-shell/live_campaign_defeat_test.cpp",
+        "tools/test-campaign-defeat-bridge.py",
+        "tools/test-live-qt-campaign-defeat.py",
+        "tests/campaign-defeat-reference.c",
+        "tests/menu-campaign-defeat-test.cpp",
+        "tools/test-campaign-mini-quit-bridge.py"
+      ],
+      "title": "Campaign Quit defeat display and original OK/fade",
+      "validation_dependencies": [
+        "runtime/menu/drawing_actor_latches.h",
+        "runtime/menu/campaign_input_admission_observe.h"
+      ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/campaign-preferences-engine-bridge.md",
+        "research/runtime/campaign-preferences-live-engine-bridge.md"
+      ],
+      "evidence": [
+        "UI34.fixture",
+        "UI34.qt",
+        "UI35.qt",
+        "UI35.live"
+      ],
+      "id": "CP.campaign-mini-preferences",
+      "implementation": [
+        "protocols/include/mnm/menu_v12.h",
+        "runtime/menu/preferences.h",
+        "runtime/menu/mini.h",
+        "runtime/menu/channel.h",
+        "tools/build-menu-observer.py",
+        "tools/run-menu-observer.py",
+        "apps/qt-shell/menu_bridge.cpp",
+        "apps/qt-shell/menu_bridge.hpp",
+        "apps/qt-shell/live_menu_session.cpp",
+        "apps/qt-shell/live_menu_session.hpp",
+        "apps/qt-shell/live_mini_menu_controller.cpp",
+        "apps/qt-shell/live_preferences_menu_controller.cpp",
+        "apps/qt-shell/CMakeLists.txt"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4924400,
+          "build": "nocd-40209ca7",
+          "recovered_range": "campaign-mini-entry-4b23f0",
+          "scope": "Selected local2 Preferences push and Mini return flag only"
+        },
+        {
+          "address": 4888320,
+          "build": "nocd-40209ca7",
+          "recovered_range": "campaign-preferences-entry-4a9700",
+          "scope": "Selected original effects preview callback only"
+        },
+        {
+          "address": 4888640,
+          "build": "nocd-40209ca7",
+          "recovered_range": "campaign-preferences-entry-4a9840",
+          "scope": "Selected Preferences Cancel rollback and OK callback with synthetic writer services only"
+        },
+        {
+          "address": 4885344,
+          "build": "nocd-40209ca7",
+          "scope": "Static Preferences leave dependency order only; helper bodies opaque"
+        },
+        {
+          "address": 5608912,
+          "build": "nocd-40209ca7",
+          "recovered_range": "campaign-mini-entry-5595d0",
+          "scope": "Static pending push-before-return and common pop lifecycle only"
+        }
+      ],
+      "scope": "Selected fresh campaign mode2/context5 Mini local2 entry, parent17/depth6 Preferences preview/Cancel rollback/OK, reopened original settings, engine-written profile/native-store agreement and original World resume observed for effects/dialogue changes; helper bodies, resolution rebuild, game-speed/pause timing and other callers not reconstructed",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "live_observation",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "campaign",
+      "tests": [
+        "apps/qt-shell/live_menu_test.cpp",
+        "tests/campaign-preferences-reference.c",
+        "tests/campaign-preferences-selftest.h",
+        "tests/menu-campaign-preferences-test.cpp",
+        "tools/test-campaign-preferences-bridge.py",
+        "apps/qt-shell/live_campaign_preferences_test.cpp",
+        "apps/qt-shell/live_menu_test.hpp",
+        "tools/test-live-qt-campaign-preferences.py"
+      ],
+      "title": "Campaign Mini Preferences entry, preview and exit",
+      "validation_dependencies": [
+        "runtime/menu/drawing_actor_latches.h"
+      ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/campaign-preferences-live-engine-bridge.md"
+      ],
+      "evidence": [
+        "UI35.qt",
+        "UI35.live"
+      ],
+      "id": "CP.campaign-preferences-lifecycle",
+      "implementation": [
+        "runtime/menu/preferences.h",
+        "runtime/menu/mini.h",
+        "runtime/menu/channel.h",
+        "runtime/menu/campaign_mini_observe.h",
+        "apps/qt-shell/live_menu_session.cpp",
+        "apps/qt-shell/menu_bridge.cpp",
+        "apps/qt-shell/live_preferences_menu_controller.cpp",
+        "apps/qt-shell/live_mini_menu_controller.cpp",
+        "protocols/include/mnm/menu_v12.h"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5608912,
+          "build": "nocd-40209ca7",
+          "recovered_range": "campaign-mini-entry-5595d0",
+          "scope": "Common menu lifecycle entry; selected push/pop behavior from static recovery plus observed Preferences/World return sequence only"
+        },
+        {
+          "address": 4885344,
+          "build": "nocd-40209ca7",
+          "scope": "Original Preferences leave path is retained; observed completed return only, helper bodies opaque"
+        }
+      ],
+      "original_candidates": [
+        "0x4b1f30",
+        "0x4b1f20",
+        "0x4b1f40",
+        "0x46aef0"
+      ],
+      "scope": "Three selected Preferences closes return through original suspended Mini to World, proven by same-thread resume records before fresh Escape/Mini; Cancel restores values without file write, OK saved settings reopen; original Quit/Yes resumes World before defeat and report OK resumes it again before Main Quit; helper internals and pause/resolution equivalence pending",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "live_observation",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "campaign",
+      "tests": [
+        "apps/qt-shell/live_campaign_preferences_test.cpp",
+        "apps/qt-shell/live_menu_test.cpp",
+        "apps/qt-shell/live_menu_test.hpp",
+        "tools/test-live-qt-campaign-preferences.py",
+        "tests/menu-campaign-preferences-test.cpp"
+      ],
+      "title": "Fresh campaign Preferences original return lifecycle",
+      "validation_dependencies": [
+        "runtime/menu/drawing_actor_latches.h"
+      ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/save-load-menu-engine-contract.md",
+        "research/runtime/persistence-progression.md",
+        "research/runtime/storage-confirmations-live.md"
+      ],
+      "evidence": [
+        "UI36.static",
+        "UI36.original",
+        "UI36.original-abi",
+        "UI36.original-abi-screen12",
+        "UI39.original-confirmation"
+      ],
+      "id": "CP.save-load-menu-controls",
+      "implementation": [
+        "tools/export-save-load-menus.py"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4892112,
+          "build": "nocd-40209ca7",
+          "scope": "Original Load pending consumption and successful return flags with stubbed serializer"
+        },
+        {
+          "address": 4896880,
+          "build": "nocd-40209ca7",
+          "scope": "Original Save deferred-request callback statically inspected; disk-space and live ownership pending"
+        },
+        {
+          "address": 4897568,
+          "build": "nocd-40209ca7",
+          "recovered_range": "save-overwrite-confirmation-4abb20",
+          "scope": "Overwrite Yes/No/invalid confirmation: Yes defers existing admission, No closes while retaining admission; bounded private original execution with disk-space/deferred, modal and list helpers stubbed."
+        }
+      ],
+      "scope": "Bounded original Load pending/Cancel/caller flags, Save Cancel/success/overwrite admission/modal, list selection and edit setter in a private PE32 fixture. Save/load I/O and modal/fade helpers stubbed; actual persistence, admission, failure/delete branches and live returns pending. Original overwrite confirmation admission retention and Yes/No/invalid branches are included; dependencies remain privately stubbed.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "campaign",
+      "tests": [
+        "tools/test-save-load-menu-contract.py",
+        "tests/save-load-menu-contract.c",
+        "runtime/menu/contract_selftest.S"
+      ],
+      "title": "Original Save/Load menu control and pending-request contracts"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/grimoire-engine-contract.md",
+        "research/runtime/grimoire-qt.md"
+      ],
+      "evidence": [
+        "UI40.identities-static",
+        "UI40.dispatch-static",
+        "UI40.dispatch-original",
+        "UI40.lifecycle-static"
+      ],
+      "id": "CP.grimoire-menu-controls",
+      "implementation": [
+        "tools/export-grimoire-menu.py"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4928544,
+          "build": "nocd-40209ca7",
+          "scope": "Region Entry action2 requests the Grimoire receiver. Action4 instead requests Character Screen; native book control/return coverage remains pending."
+        },
+        {
+          "address": 4994592,
+          "build": "nocd-40209ca7",
+          "scope": "Static Grimoire constructor/final vtable/custom packed members only."
+        },
+        {
+          "address": 5011392,
+          "build": "nocd-40209ca7",
+          "scope": "Original Grimoire action dispatch with page/fade/render helpers privately stubbed; 32 bounded combinations and calling-convention checks."
+        },
+        {
+          "address": 6056816,
+          "build": "nocd-40209ca7",
+          "relation": "data",
+          "scope": "Nine reviewed Grimoire vtable prefix slots; following words are adjacent data, not a complete dispatch claim."
+        }
+      ],
+      "scope": "Static original Grimoire receiver 0x6e0088/vtable0x5c6b70, custom packed base fields, Region Entry action2 and Realm auxiliary action3. Earlier candidate 0x6c5148 is Character Screen20/vtable0x5c66b4. Original book page/level/availability mapping, navigation/close execution and live returns remain pending; offline pagination and placeholder fields are native policies. Original callback 0x4c77c0: animation cancellation, close3999, previous1999/next2999 and packed chapter/section dispatch; 32 bounded private cases with helper stubs; live catalog/page-state/returns pending.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "campaign",
+      "tests": [
+        "tools/test-grimoire-menu-contract.py",
+        "tests/grimoire-menu-contract.c",
+        "runtime/menu/contract_selftest.S"
+      ],
+      "title": "Original Grimoire control, book state and caller-return discovery"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/grimoire-engine-contract.md",
+        "research/runtime/character-screen-qt.md"
+      ],
+      "evidence": [
+        "UI40.identities-static"
+      ],
+      "id": "CP.character-menu-controls",
+      "implementation": [
+        "tools/export-grimoire-menu.py"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4929792,
+          "build": "nocd-40209ca7",
+          "scope": "Static constructor/final vtable/ID20 assignment only."
+        },
+        {
+          "address": 6055604,
+          "build": "nocd-40209ca7",
+          "relation": "data",
+          "scope": "Static final Character vtable: initialization candidate0x4b43e0 references CharacterScreen resources. Its body is outside pinned discovered functions and remains unassigned; not initialization/upgrade coverage."
+        }
+      ],
+      "scope": "Static Character receiver6c5148/constructor4b3900/vtable5c66b4/ID20 and CharacterScreen resource consumer4b43e0; Region Entry action4 and Realm auxiliary action2 destination naming corrected. Upgrade/stat/cost behavior, original controls, native projection and live return remain pending. Initialization candidate4b43e0 remains an unassigned discovery body; the vtable link covers only static destination identity.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "campaign",
+      "tests": [],
+      "title": "Original Character Screen identity and auxiliary ingress discovery"
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/grimoire-observation.md",
+        "research/runtime/grimoire-engine-contract.md"
+      ],
+      "evidence": [
+        "UI41.grimoire-probe-fixture",
+        "UI41.animation-entry-close-live",
+        "UI41.settled-entry-return-live",
+        "UI41.grimoire-probe-final-fixture",
+        "UI42.probe-fixture"
+      ],
+      "id": "CP.grimoire-observation",
+      "implementation": [
+        "runtime/menu/grimoire_observe.h",
+        "runtime/menu/observer.c",
+        "tools/prepare-menu-observer.py",
+        "tools/run-menu-observer.py"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5011600,
+          "build": "nocd-40209ca7",
+          "scope": "Forwarding and selected packed-state observation boundary only; not full tick/draw reconstruction."
+        },
+        {
+          "address": 6056832,
+          "build": "nocd-40209ca7",
+          "relation": "data",
+          "scope": "Pinned Grimoire tick vtable slot only."
+        }
+      ],
+      "scope": "Opt-in pinned Grimoire tick forwarding with bounded before/after raw packed state, owner/stack/control identity and fade/return diagnostics. No action dispatch, native book ownership, reconstructed page/knowledge/stats or original work bypass; forwarding and live entry/return validation pending.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "live_observation",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "campaign",
+      "tests": [
+        "tests/grimoire-observer-reference.c",
+        "tools/test-grimoire-observer.py",
+        "tools/test-live-grimoire-observation.py"
+      ],
+      "title": "Isolated original Grimoire tick and caller-state observation",
+      "validation_dependencies": [
+        "runtime/menu/campaign_input_admission_observe.h"
+      ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/realm-selection-contract.md"
+      ],
+      "evidence": [
+        "UI47.realm-selection-original",
+        "UI47.realm-selection-bound-original"
+      ],
+      "id": "CP.realm-region-selection",
+      "implementation": [
+        "reconstruction/campaign/realm_selection.cpp",
+        "reconstruction/campaign/realm_selection.hpp",
+        "reconstruction/campaign/CMakeLists.txt"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5576608,
+          "build": "nocd-40209ca7",
+          "recovered_range": "campaign-entry-5517a0",
+          "scope": "Settled state0 region selection in the complete private original tick, bounded matrix; entry anchor is not whole-function recovery."
+        },
+        {
+          "address": 5564048,
+          "build": "nocd-40209ca7",
+          "scope": "Original eligible-occupant counter retained for alternate-mode capacity cases"
+        }
+      ],
+      "scope": "Resolved region0/3, normal/alternate ownership and owned-adjacency admission, original press/release latch, tutorial/auxiliary blocking, destination/Region Entry/capacity refusal; 15360 isolated original comparisons,54 adjacency bounds,14 canvas bounds. Resource/movement/drawing/audio/push dependencies privately stubbed; no live readiness, complete input ABI, map initialization, progression or Qt dispatch.",
+      "status": {
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "campaign",
+      "tests": [
+        "tools/test-realm-selection-contract.py",
+        "tests/realm-selection-contract-reference.cpp"
+      ],
+      "title": "Settled Realm region selection admission and release latch",
+      "validation_dependencies": [
+        "tests/sprite-binary-reference.cpp",
+        "tools/coverage_claims.py",
+        "tools/export-menu-support.py"
+      ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/character-menu-engine-contract.md"
+      ],
+      "evidence": [
+        "UI48.character-actions-original",
+        "UI48.character-controls-static"
+      ],
+      "id": "CP.character-actions",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4936816,
+          "build": "nocd-40209ca7",
+          "scope": "Complete original callback in private PE32 mapping with three dependency stubs; bounded draft/commit matrix."
+        }
+      ],
+      "scope": "Original callback0x4b5470, six rows/actions25..36 with opening/max/budget guards and supplied cached prices, OK0 commits selected wizard stats/experience, Cancel1 restores draft, ignored actions2..24/37/UINT_MAX. Two wizard identities; original selection/fade/price-UI refresh privately stubbed. No recovered pricing schedule, full ABI, live control admission, disk persistence or native integration.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "campaign",
+      "tests": [
+        "tests/character-menu-contract-reference.cpp",
+        "tools/test-character-menu-contract.py"
+      ],
+      "title": "Original Character draft edits and OK/Cancel commit",
+      "validation_dependencies": [
+        "tests/sprite-binary-reference.cpp",
+        "tools/coverage_claims.py",
+        "tools/export-menu-support.py"
+      ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/character-pricing.md"
+      ],
+      "evidence": [
+        "UI49.character-pricing-original"
+      ],
+      "id": "CP.character-pricing",
+      "implementation": [
+        "reconstruction/campaign/character_cost.hpp",
+        "reconstruction/campaign/character_cost.cpp",
+        "reconstruction/campaign/CMakeLists.txt"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4939024,
+          "build": "nocd-40209ca7",
+          "scope": "Complete six-row price calculator with original power/truncation helpers; bounded defined domain"
+        }
+      ],
+      "scope": "Six-row decrement/increment prices from integer value/increment indices and binary32 coefficients, original x87 power and positive int truncation; installed values0..800 plus selected synthetic finite nonnegative coefficients. No live admission, general CRT error/overflow semantics, original failed-input equivalence, full ABI or persistence.",
+      "status": {
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "campaign",
+      "tests": [
+        "tests/character-cost-reference.cpp",
+        "tools/test-character-cost.py"
+      ],
+      "title": "Character positive-domain price calculator",
+      "validation_dependencies": [
+        "tests/sprite-binary-reference.cpp",
+        "tools/coverage_claims.py",
+        "tools/export-menu-support.py"
+      ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/character-live-adapter.md"
+      ],
+      "evidence": [
+        "UI50.character-adapter-private"
+      ],
+      "id": "CP.character-wizard-selection",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5834976,
+          "build": "nocd-40209ca7",
+          "scope": "Complete first active/nonsecondary scan and80-record bound; actual private original execution."
+        }
+      ],
+      "scope": "Original5908e0 scans80 records ofstride0x93a, selecting first active record with secondary flag unset. Private original execution covers slot0 and slot79; synthetic records only, no complete campaign ownership/lifecycle contract or native equivalence claim.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "campaign",
+      "tests": [
+        "tests/character-adapter-reference.cpp",
+        "tools/test-character-adapter.py"
+      ],
+      "title": "Original active campaign wizard selection"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/grimoire-text-pages.md"
+      ],
+      "evidence": [
+        "UI72.grimoire-text-static"
+      ],
+      "id": "CP.grimoire-text-pages",
+      "implementation": [
+        "tools/export-grimoire-menu.py"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5011808,
+          "build": "nocd-40209ca7",
+          "scope": "Candidate original Grimoire text-helper branch;bounded static discovery pending."
+        },
+        {
+          "address": 5020624,
+          "build": "nocd-40209ca7",
+          "scope": "Candidate original Grimoire text-helper branch;bounded static discovery pending."
+        },
+        {
+          "address": 5021648,
+          "build": "nocd-40209ca7",
+          "scope": "Candidate original Grimoire text-helper branch;bounded static discovery pending."
+        },
+        {
+          "address": 5021888,
+          "build": "nocd-40209ca7",
+          "scope": "Candidate original Grimoire text-helper branch;bounded static discovery pending."
+        }
+      ],
+      "scope": "Incremental build-specific discovery of original text-helper reset4c7960,parser/formatter4c9bd0 and page dispatch4c9fd0/4ca0c0. Investigate ~D dynamic values,~NP boundaries,leaf cursor and original next/previous semantics separately from installed catalog and native preview policies. Static discovery only at this stage;full rendering,live admission,research purchases and progression remain unvalidated.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "campaign",
+      "tests": [],
+      "title": "Original Grimoire text pages and dynamic field formatting"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/grimoire-dynamic-fields.md",
+        "research/formats/grimoire-dynamic-fields.md"
+      ],
+      "evidence": [
+        "UI73.grimoire-dynamic-static",
+        "UI75.grimoire-property-static",
+        "UI74.grimoire-dynamic-comparison"
+      ],
+      "id": "CP.grimoire-dynamic-fields",
+      "implementation": [
+        "reconstruction/grimoire/dynamic_field.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5015888,
+          "build": "nocd-40209ca7",
+          "scope": "Private original dynamic descriptor/parser/constructor only;full drawing and gameplay semantics excluded."
+        },
+        {
+          "address": 5101936,
+          "build": "nocd-40209ca7",
+          "scope": "Private original dynamic descriptor/parser/constructor only;full drawing and gameplay semantics excluded."
+        },
+        {
+          "address": 5022432,
+          "build": "nocd-40209ca7",
+          "scope": "Private original dynamic descriptor/parser/constructor only;full drawing and gameplay semantics excluded."
+        }
+      ],
+      "scope": "Bounded well-formed original4c8950 ~D labels,position/size/color-token parsing,known dynamic property dispatch and bar min/max/value fields,low-resolution geometry scaling,zero ranged/flying omission and nonzero ranged getter retry,constructor defaults and final input cursor. Recovered pure C++ descriptor model uses read-only typed source values/backend callbacks. Private original execution retains full parser/constructor bodies;allocator,CRT character/integer conversion and creature-receiver/opponent-index combat-value backends are explicit fixture stubs. Tokenizer reset/markup,full font wrapping/pages/bar rendering/live capture,research mutations and campaign progress excluded.",
+      "status": {
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "campaign",
+      "tests": [
+        "tests/grimoire-dynamic-reference.cpp",
+        "tests/grimoire-dynamic-abi.S",
+        "tools/test-grimoire-dynamic.py"
+      ],
+      "title": "Original Grimoire dynamic bar descriptor construction",
+      "validation_dependencies": [
+        "tests/sprite-binary-reference.cpp",
+        "tools/coverage_claims.py",
+        "tools/export-menu-support.py"
+      ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/campaign-mini-tutorial-ingress.md"
+      ],
+      "evidence": [
+        "CP.gameplay-mini-tutorial-original-20261015",
+        "HOST.initiate-storage-tutorial-negatives-20261015"
+      ],
+      "id": "CP.gameplay-mini-tutorial-gate",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4637118,
+          "build": "nocd-40209ca7",
+          "recovered_range": "gameplay-mini-tutorial-46c1af",
+          "scope": "Selected original Escape gate and Mini push branch only"
+        }
+      ],
+      "scope": "Pinned No-CD layout0 Escape keydown, contexts0/5 and tutorial byte0/1/255: zero admits Mini mode2/push, nonzero skips it. Private original handler execution supplies key translation and screen-stack dependencies. No complete input handler, live byte observation or complete tutorial state machine.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "campaign",
+      "tests": [
+        "tests/campaign-mini-ingress-reference.cpp",
+        "tools/test-campaign-mini-ingress.py"
+      ],
+      "title": "Original gameplay Escape Mini tutorial gate",
+      "validation_dependencies": [
+        "tests/sprite-binary-reference.cpp",
+        "tools/export-menu-support.py"
+      ]
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/campaign-transition-completion-20261102.md",
+        "research/runtime/campaign-mini-quit-engine-bridge.md"
+      ],
+      "evidence": [
+        "RPS04.realm-mode4-static",
+        "RPS04.realm-exit-guards",
+        "RPS04.completed-diagnostic28",
+        "RPS04.pixel-history28",
+        "RPS04.nominal-preparation23",
+        "RPS04.nominal-guards23",
+        "RPS04.build-membership24",
+        "RPS04.final-preparation24",
+        "RPS04.final-guards24"
+      ],
+      "id": "CP.realm-mode4-mini-return",
+      "implementation": [
+        "runtime/menu/campaign_mini_observe.h",
+        "apps/qt-shell/live_menu_session.cpp",
+        "apps/qt-shell/live_menu_session.hpp",
+        "tools/campaign_realm_exit.py",
+        "tools/campaign-realm-exit-input.py"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5569824,
+          "build": "nocd-40209ca7",
+          "recovered_range": "campaign-entry-54fd20",
+          "scope": "Option4 sets the original pending Options request. Existing eight-byte entry exception locates this address only; no whole-function or range-wide recovery claim."
+        },
+        {
+          "address": 5569904,
+          "build": "nocd-40209ca7",
+          "scope": "Selected original Options rectangle high/low setup only."
+        },
+        {
+          "address": 5576608,
+          "build": "nocd-40209ca7",
+          "recovered_range": "campaign-entry-5517a0",
+          "scope": "Initial Realm+a37 branch clears it and requests original parent pop. Existing eight-byte entry exception locates this address only; no whole-function or range-wide recovery claim."
+        },
+        {
+          "address": 4924656,
+          "build": "nocd-40209ca7",
+          "recovered_range": "campaign-mini-quit-entry-4b24f0",
+          "scope": "Mode4 Yes/No branch only;4822a0 save body unresolved. Existing eight-byte entry exception locates this address only; no whole-function or range-wide recovery claim."
+        }
+      ],
+      "remaining_gaps": [
+        "Diagnostic28 observes original Mode4 Mini/confirmation/fresh Main/normal Quit at800x600 with skipped intros; enabled-intro and640x480 routes remain pending.",
+        "Original4822a0 save inputs,outputs,errors and persistence are not recovered.",
+        "Native Mode4 wire projection/dispatch and complete parent/object lifetime remain outside this bounded original-control driver."
+      ],
+      "scope": "Selected static mode4/context5 original Options/confirmation branches: option4,Realm Mini mode4,and Yes setting Realm+a37,clearing+a48 and attempting original save4822a0 before Realm return. Bounded host scenario hands ordinary input back to original controls; native Mini mode4 projection/dispatch is not added. No original save implementation,persistence or whole-function recovery.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "campaign",
+      "tests": [
+        "tests/test-campaign-realm-exit.py",
+        "tests/menu-region-campaign-test.cpp"
+      ],
+      "title": "Original Realm Options Mini mode4 confirmation and return",
+      "validation_dependencies": [
+        "apps/qt-shell/CMakeLists.txt",
+        "tests/campaign-menu-wire-fixture.hpp",
+        "tests/character-wire-fixture.hpp",
+        "tools/review-rendering-progression.py"
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": 7,
+          "pointer": "/main_cases"
+        },
+        {
+          "equals": 25,
+          "pointer": "/occupancy_cases"
+        },
+        {
+          "equals": 216,
+          "pointer": "/admission_cases"
+        },
+        {
+          "equals": 7,
+          "pointer": "/auxiliary_cases"
+        },
+        {
+          "equals": 14,
+          "pointer": "/navigation_cases"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "id": "UI26.original",
+      "kind": "isolated_original",
+      "original_hash_pointer": "/source_sha256",
+      "record": "research/runtime/campaign-menu-engine-contract.json",
+      "scope": "269 original-bytecode fixtures with privately stubbed dependencies; contract observations only, no native equivalence or live integration",
+      "sha256": "2a0ee2743e0254c52dcd8f55d72f0245c917de018b2d64810e78883f66cf9836",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/live/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/live/original_tick_forwarded"
+        },
+        {
+          "equals": false,
+          "pointer": "/live/realm_resources_observed"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "id": "UI27.live",
+      "kind": "live_observation",
+      "original_hash_pointer": "/source_sha256",
+      "record": "research/runtime/campaign-menu-entry-observation.json",
+      "scope": "Opt-in original Realm tick forwarding and fresh New Game automatic Region Entry ingress; resources remain uninitialized; no Qt campaign actions, loaded Realm ownership, region interaction, Mini return or replacement",
+      "sha256": "5b3c9327646014c39a8f0bfd9f8d8bd87a107a66ad406c8952dd5bbc4470c088",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/fixture/success"
+        },
+        {
+          "equals": false,
+          "pointer": "/fixture/real_game_launched"
+        },
+        {
+          "equals": true,
+          "pointer": "/preferences_regression/success"
+        }
+      ],
+      "id": "UI27.fixture",
+      "kind": "native_integration",
+      "record": "research/runtime/campaign-menu-entry-observation.json",
+      "scope": "Synthetic opt-in forwarding guards/deduplication and disabled-probe Preferences regression; no original/native engine equivalence",
+      "sha256": "5b3c9327646014c39a8f0bfd9f8d8bd87a107a66ad406c8952dd5bbc4470c088",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/original/success"
+        },
+        {
+          "equals": 168,
+          "pointer": "/original/callback_cases"
+        },
+        {
+          "equals": 4,
+          "pointer": "/original/deferred_cases"
+        },
+        {
+          "equals": 3,
+          "pointer": "/original/return_cases"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "id": "UI28.original",
+      "kind": "isolated_original",
+      "original_hash_pointer": "/source_sha256",
+      "record": "research/runtime/region-entry-engine-contract.json",
+      "scope": "Original action/caller/difficulty/Cancel/auxiliary mapping, deferred world request and pending Realm exit only; privately stubbed dependencies, no resource creation, campaign simulation or native/live equivalence",
+      "sha256": "b6be61662328fb45fde79367892b1af13ea1b4c6087d1210672a9e6d5413fc6d",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/fixture/success"
+        },
+        {
+          "equals": false,
+          "pointer": "/fixture/real_game_launched"
+        },
+        {
+          "equals": true,
+          "pointer": "/preferences_regression/success"
+        }
+      ],
+      "id": "UI28.fixture",
+      "kind": "native_integration",
+      "record": "research/runtime/region-entry-engine-contract.json",
+      "scope": "Synthetic forwarding tick, original-slot/byte guards, repeat rejection, receiver guard, LastError/return preservation, 300 idle ticks deduplicated, two-phase state changes and navigation/resume guards; not original-bytecode or live equivalence",
+      "sha256": "b6be61662328fb45fde79367892b1af13ea1b4c6087d1210672a9e6d5413fc6d",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/live/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/live/region_return"
+        },
+        {
+          "equals": [
+            1,
+            2,
+            3,
+            0
+          ],
+          "pointer": "/live/difficulty_choices"
+        },
+        {
+          "equals": false,
+          "pointer": "/live/loaded_realm_return"
+        },
+        {
+          "equals": false,
+          "pointer": "/live/original_work_bypassed"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "id": "UI28.live",
+      "kind": "live_observation",
+      "original_hash_pointer": "/source_sha256",
+      "record": "research/runtime/region-entry-engine-contract.json",
+      "scope": "Original fresh New Game ingress, four Region Entry difficulty choices and Cancel/Realm resume to Main; no live Enter, loaded Realm, Qt campaign integration or replacement",
+      "sha256": "b6be61662328fb45fde79367892b1af13ea1b4c6087d1210672a9e6d5413fc6d",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/diagnostic/success"
+        },
+        {
+          "equals": false,
+          "pointer": "/diagnostic/real_game_launched"
+        }
+      ],
+      "id": "UI30.diagnostic",
+      "kind": "native_integration",
+      "record": "research/runtime/region-entry-enter-engine-bridge.json",
+      "scope": "Synthetic forwarding tick, original-slot/byte guards, repeat rejection, receiver guard, LastError/return preservation, 300 idle ticks deduplicated, two-phase state changes and navigation/resume/world-tick guards; not original-bytecode or live equivalence",
+      "sha256": "a4b61b716a27a2b35cb7fac725ca4c4556149f65f821d27e93fd2b9f57b86de7",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/original_live/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_live/region_enter"
+        },
+        {
+          "equals": 2,
+          "pointer": "/original_live/world_owner_screen"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "id": "UI30.original-live",
+      "kind": "live_observation",
+      "original_hash_pointer": "/source_sha256",
+      "record": "research/runtime/region-entry-enter-engine-bridge.json",
+      "scope": "Original New Game, difficulty choices and Enter through three original gameplay ticks; no Qt Enter integration, loaded Realm or native replacement",
+      "sha256": "a4b61b716a27a2b35cb7fac725ca4c4556149f65f821d27e93fd2b9f57b86de7",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": "0x46afc0",
+          "pointer": "/static/world_tick"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "id": "UI30.static",
+      "kind": "static",
+      "original_hash_pointer": "/source_sha256",
+      "record": "research/runtime/region-entry-enter-engine-bridge.json",
+      "scope": "Selected static handoff function and world vtable prefix; no execution or complete world lifecycle",
+      "sha256": "a4b61b716a27a2b35cb7fac725ca4c4556149f65f821d27e93fd2b9f57b86de7",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/fixture/success"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "id": "UI34.fixture",
+      "kind": "isolated_original",
+      "original_hash_pointer": "/source_sha256",
+      "record": "research/runtime/campaign-preferences-engine-bridge.json",
+      "scope": "V12 original Mini local-2 entry and Preferences preview/Cancel/OK, exact parent/depth/stack/context guards, audio rollback and synthetic writer counts, Main caller and stale/invalid regression; original slider setter/group bytecode, audio/display/fade/writer dependencies synthetic; outer engine lifecycle and full installation not executed",
+      "sha256": "712aa64590ec9c3bea70f08e9fff3d8c9e4ea7f47a92ca14c3d6c33e38dd6c7f",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/input_unchanged"
+        }
+      ],
+      "id": "UI36.static",
+      "kind": "static",
+      "record": "research/runtime/save-load-menu-static-20261012.json",
+      "scope": "Hash-pinned Save/Load instruction ranges and vtable candidates; no execution or live admission.",
+      "sha256": "db3ead0f9f643c164c190efb7eba77635062cf0c30824b91b141a9ad7a104d25",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": 13,
+          "pointer": "/cases"
+        },
+        {
+          "equals": true,
+          "pointer": "/save_io_stubbed"
+        },
+        {
+          "equals": false,
+          "pointer": "/real_game_launched"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "id": "UI36.original",
+      "kind": "isolated_original",
+      "original_hash_pointer": "/source_sha256",
+      "record": "research/runtime/save-load-menu-contract-20261012.json",
+      "scope": "13 bounded private PE32 callback/control groups, with serializer/fade/modal resource stubs; no live ownership or save I/O. Initial fixture omitted the Load button and list setter RET-immediate operands; retained historical result only, not full action ABI evidence. UI36.original-abi corrects ranges and adds explicit calling-convention checks.",
+      "sha256": "7119450150101e58c484d9e9c3d60f2ab9a4a1abfcfe66fe3ead6b99d87ece8f",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": 13,
+          "pointer": "/cases"
+        },
+        {
+          "equals": true,
+          "pointer": "/save_io_stubbed"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "id": "UI36.original-abi",
+      "kind": "isolated_original",
+      "original_hash_pointer": "/source_sha256",
+      "record": "research/runtime/save-load-menu-contract-abi-20261012.json",
+      "scope": "Corrected full RET-immediate byte ranges; 13 original control groups plus explicit action stack/nonvolatile-register checks, with I/O/fade/modal stubs; no actual persistence or live ownership.",
+      "sha256": "ce2a38dd2dfcec3c010c4389207ae617594d723ca2a9c3c0ff9a649892a7d1cb",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": 13,
+          "pointer": "/cases"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "id": "UI36.original-abi-screen12",
+      "kind": "isolated_original",
+      "original_hash_pointer": "/source_sha256",
+      "record": "research/runtime/save-load-menu-contract-identity-20261012.json",
+      "scope": "Full action return bytes and stack/register ABI checks, with constructor-confirmed Load ID12 fixture identity; serializer/fade/modal helpers stubbed; no live file I/O.",
+      "sha256": "818cbcfc5199ebbba09a13d5e7ef36d417f2b299e307334fe43f4589837805be",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": 16,
+          "pointer": "/cases"
+        },
+        {
+          "equals": true,
+          "pointer": "/save_io_stubbed"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "id": "UI39.original-confirmation",
+      "kind": "isolated_original",
+      "original_hash_pointer": "/source_sha256",
+      "record": "research/runtime/save-load-confirmation-contract-20261012.json",
+      "scope": "Original private overwrite confirmation Yes/No/invalid actions, retained admission and deferred request; I/O/modal/list helpers stubbed.",
+      "sha256": "ad20921d36c4fea4d74fcd59611f2296fe5e0f3cf333a93dc2cae51095d94af4",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/input_unchanged"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "id": "UI40.identities-static",
+      "kind": "static",
+      "original_hash_pointer": "/source_sha256",
+      "record": "research/runtime/grimoire-character-identities-static-20261012.json",
+      "scope": "Static pinned constructors/resource consumers and installed config corroborate Grimoire6e0088 versus Character6c5148; no live ownership or full page/state validation.",
+      "sha256": "9e2db3a38444b1788583e65b903f0c9fa21f5c9818d46a944ce87b5ce90a3226",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/input_unchanged"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "id": "UI40.dispatch-static",
+      "kind": "static",
+      "original_hash_pointer": "/source_sha256",
+      "record": "research/runtime/grimoire-dispatch-static-20261012.json",
+      "scope": "Static Grimoire nine-slot prefix, parsed book/page helpers and callback references; adjacent table data is not claimed.",
+      "sha256": "d09d76dbc122c6cc11cc6328c50eebb8973d66f90aa1b84c982faec9f9edf6ab",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/input_unchanged"
+        },
+        {
+          "equals": 32,
+          "pointer": "/cases"
+        },
+        {
+          "equals": false,
+          "pointer": "/real_game_launched"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "id": "UI40.dispatch-original",
+      "kind": "isolated_original",
+      "original_hash_pointer": "/source_sha256",
+      "record": "research/runtime/grimoire-dispatch-original-20261012.json",
+      "scope": "32 original Grimoire callback combinations with fade/page/navigation helpers stubbed and ABI verified; no live book admission, page data, dynamic values or caller return.",
+      "sha256": "af87f5f56d0b01e1cb9869f5b275e62ad856d6ee4f341aeaa5a9af02662eb8eb",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/input_unchanged"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "id": "UI40.lifecycle-static",
+      "kind": "static",
+      "original_hash_pointer": "/source_sha256",
+      "record": "research/runtime/grimoire-lifecycle-static-20261012.json",
+      "scope": "Static custom Grimoire tick/fade/pop, Escape return, entry/reset and page helpers; rendering/resource/native integration and full caller lifecycle remain unexecuted.",
+      "sha256": "4e307048733c59968d423d8b1b1d1ccf516763f9a129492e0da7a6c40738a1e0",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_tick_stubbed"
+        },
+        {
+          "equals": false,
+          "pointer": "/real_game_launched"
+        },
+        {
+          "equals": 256,
+          "pointer": "/bounded_records"
+        }
+      ],
+      "id": "UI41.grimoire-probe-fixture",
+      "kind": "native_integration",
+      "record": "research/runtime/grimoire-observer-fixture-20261012.json",
+      "scope": "Synthetic private probe guard/forward/result/LastError/dedup/return/bound checks; actual original tick stubbed and no game launched.",
+      "sha256": "1f77402828b11604fd8e8ecdc50091e92efd5e2937048729a5c7d1e6d42ac8ae",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/normal_quit"
+        },
+        {
+          "equals": true,
+          "pointer": "/source_stable"
+        },
+        {
+          "equals": false,
+          "pointer": "/native_book_ownership"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "claims_pointer": "/claims",
+      "id": "UI41.animation-entry-close-live",
+      "kind": "live_observation",
+      "original_hash_pointer": "/source_sha256",
+      "record": "research/runtime/grimoire-animation-close-observation-20261012.json",
+      "scope": "Original book entry and Escape/Region return twice during its opening animation, normal Main Quit; raw screen/initialized bothzero, parsed resource/callback/parent identities observed. Settled readable page and native book ownership not validated.",
+      "sha256": "cdad193e4d48a0a38e8bc7149f0b484daeae9c1e45a557135e1e523c515b89f5",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/normal_quit"
+        },
+        {
+          "equals": true,
+          "pointer": "/source_stable"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_graphics_audio"
+        },
+        {
+          "equals": false,
+          "pointer": "/original_work_bypassed"
+        },
+        {
+          "equals": false,
+          "pointer": "/native_book_ownership"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "claims_pointer": "/claims",
+      "id": "UI41.settled-entry-return-live",
+      "kind": "live_observation",
+      "original_hash_pointer": "/source_sha256",
+      "record": "research/runtime/grimoire-settled-live-observation-20261012.json",
+      "scope": "Original Region/settled introductory book/Escape/Region twice and normal Main Quit, one original thread; no native book ownership or original bypass, page/knowledge/dynamic-field equivalence.",
+      "sha256": "76b24328ab2f8350de1c2ec033e53b7ef240555e92d8898791a573db6726a739",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_tick_stubbed"
+        },
+        {
+          "equals": false,
+          "pointer": "/real_game_launched"
+        },
+        {
+          "equals": 256,
+          "pointer": "/bounded_records"
+        }
+      ],
+      "id": "UI41.grimoire-probe-final-fixture",
+      "kind": "native_integration",
+      "record": "research/runtime/grimoire-observer-final-fixture-20261012.json",
+      "scope": "Final-source synthetic probe guards/forwarding/LastError/dedup/owner-return/bounds; actual original tick stubbed, no game launched.",
+      "sha256": "9807efcb7cebf00c410cca6b73107dea6ad63d207525a89dc5b8d14218aac6d3",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_tick_stubbed"
+        },
+        {
+          "equals": 256,
+          "pointer": "/bounded_records"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "id": "UI42.probe-fixture",
+      "kind": "native_integration",
+      "original_hash_pointer": "/source_sha256",
+      "record": "research/runtime/grimoire-reader-probe-fixture-20261012.json",
+      "scope": "Final-source diagnostic installer/forwarding/LastError/dedup/bounds regression with synthetic tick; original tick not executed.",
+      "sha256": "77197328421bc9dd271c46f331db7c89670acc46e701d6ca0e4943ad69344953",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": 15360,
+          "pointer": "/cases"
+        },
+        {
+          "equals": 54,
+          "pointer": "/adjacency_cases"
+        },
+        {
+          "equals": 14,
+          "pointer": "/coordinate_cases"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_tick_unchanged"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_occupancy_unchanged"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "id": "UI47.realm-selection-original",
+      "kind": "isolated_original",
+      "original_hash_pointer": "/source_sha256",
+      "record": "research/runtime/realm-selection-original-20261012.json",
+      "scope": "Resolved region0/3, normal/alternate ownership and owned-adjacency admission, original press/release latch, tutorial/auxiliary blocking, destination/Region Entry/capacity refusal; 15360 isolated original comparisons,54 adjacency bounds,14 canvas bounds. Resource/movement/drawing/audio/push dependencies privately stubbed; no live readiness, complete input ABI, map initialization, progression or Qt dispatch.",
+      "sha256": "c8190037fd573dd49ae40045e9d888764905e7effc2b60e3786c8ffce6ce64d8",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": 15360,
+          "pointer": "/cases"
+        },
+        {
+          "equals": 54,
+          "pointer": "/adjacency_cases"
+        },
+        {
+          "equals": 14,
+          "pointer": "/coordinate_cases"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_tick_unchanged"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_occupancy_unchanged"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "claims_pointer": "/execution_claims",
+      "id": "UI47.realm-selection-bound-original",
+      "kind": "isolated_original",
+      "original_hash_pointer": "/source_sha256",
+      "record": "research/runtime/realm-selection-bound-original-20261012.json",
+      "scope": "Resolved region0/3, normal/alternate ownership and owned-adjacency admission, original press/release latch, tutorial/auxiliary blocking, destination/Region Entry/capacity refusal; 15360 isolated original comparisons,54 adjacency bounds,14 canvas bounds. Resource/movement/drawing/audio/push dependencies privately stubbed; no live readiness, complete input ABI, map initialization, progression or Qt dispatch.",
+      "sha256": "1288a2c128925a3de236ce939ef80575641e94dabddc604982d9e78d92450060",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": 288,
+          "pointer": "/edit_cases"
+        },
+        {
+          "equals": 10,
+          "pointer": "/accept_cases"
+        },
+        {
+          "equals": 6,
+          "pointer": "/cancel_cases"
+        },
+        {
+          "equals": 25,
+          "pointer": "/invalid_cases"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_callback_unchanged"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "claims_pointer": "/execution_claims",
+      "id": "UI48.character-actions-original",
+      "kind": "isolated_original",
+      "original_hash_pointer": "/source_sha256",
+      "record": "research/runtime/character-actions-original-20261012.json",
+      "scope": "329 unchanged-original Character callback cases with selected-wizard/fade/price-UI refresh privately stubbed; no price equivalence, full ABI, disk persistence, live admission or native integration.",
+      "sha256": "300b75dcdc187972f6c65eae519b4f1628612cdde060103b21817da1e620abf5",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/input_unchanged"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "id": "UI48.character-controls-static",
+      "kind": "static",
+      "original_hash_pointer": "/source_sha256",
+      "record": "research/runtime/character-controls-static-20261012.json",
+      "scope": "Read-only Character initializer,drawing,tutorial-update/input/control processing and vtable-prefix export. Static only; no action/price execution or live integration.",
+      "sha256": "59c17b6431574494d22e01b298c9d2a20683dc89ba84dc1782c76a3dadbefbc3",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/input_unchanged"
+        }
+      ],
+      "id": "UI72.grimoire-text-static",
+      "kind": "static",
+      "record": "research/runtime/grimoire-text-static-20261013.json",
+      "scope": "Static receiver/path references and selected read-only pseudocode; no original execution, live menu admission, native presentation or replacement.",
+      "sha256": "15f16a987e3dd6d3dcd53bdb86a730a4eae2c1a5b9299d6642692225dbd3ef1e",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/input_unchanged"
+        }
+      ],
+      "id": "UI73.grimoire-dynamic-static",
+      "kind": "static",
+      "record": "research/runtime/grimoire-dynamic-static-20261013.json",
+      "scope": "Static receiver/path references and selected read-only pseudocode; no original execution, live menu admission, native presentation or replacement.",
+      "sha256": "8f4c0f0d05170cd00f795d01f54f321637cac2cb14e4d137fef08e5e97e70cca",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/input_unchanged"
+        }
+      ],
+      "id": "UI75.grimoire-property-static",
+      "kind": "static",
+      "record": "research/runtime/grimoire-property-static-20261013.json",
+      "scope": "Static receiver/path references and selected read-only pseudocode; no original execution, live menu admission, native presentation or replacement.",
+      "sha256": "75ab1e79218a6a09ad2ae2ac78d56681ffc798c6b8e48a6c3e9b04bd9d3e1459",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/source_stable"
+        },
+        {
+          "equals": false,
+          "pointer": "/live_validated"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "claims_pointer": "/execution_claims",
+      "id": "UI74.grimoire-dynamic-comparison",
+      "kind": "isolated_original",
+      "original_hash_pointer": "/source_sha256",
+      "record": "research/runtime/grimoire-dynamic-comparison-20261013.json",
+      "scope": "Bounded well-formed original4c8950 ~D labels,position/size/color-token parsing,known dynamic property dispatch and bar min/max/value fields,low-resolution geometry scaling,zero ranged/flying omission and nonzero ranged getter retry,constructor defaults and final input cursor. Recovered pure C++ descriptor model uses read-only typed source values/backend callbacks. Private original execution retains full parser/constructor bodies;allocator,CRT character/integer conversion and creature-receiver/opponent-index combat-value backends are explicit fixture stubs. Tokenizer reset/markup,full font wrapping/pages/bar rendering/live capture,research mutations and campaign progress excluded.",
+      "sha256": "e653d4b68c8d0ab8912fdae44fcb1547f65454b9b378cd4bb9651a106199d457",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/source_stable"
+        },
+        {
+          "equals": true,
+          "pointer": "/input_unchanged"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_manifest_verified_before_after"
+        },
+        {
+          "equals": 6,
+          "pointer": "/original/cases"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "claims_pointer": "/claims",
+      "id": "CP.gameplay-mini-tutorial-original-20261015",
+      "kind": "isolated_original",
+      "original_hash_pointer": "/source_sha256",
+      "record": "research/runtime/campaign-mini-tutorial-original-20261015.json",
+      "scope": "Six unchanged original Escape handler cases, authored layout/context/tutorial globals; OS key translation and screen push supplied, no live/tutorial state-machine equivalence.",
+      "sha256": "7bebdcbe5fbd81e31e5bafc82f2170c01e3f3f1b4b6c41d973a5cad89db7962f",
+      "sources_pointer": "/sources"
+    }
+  ],
+  "scenarios": [
+    {
+      "behaviors": [
+        "CP.realm-observation",
+        "CP.main-new-game",
+        "CP.realm-initialization-gap"
+      ],
+      "evidence": [
+        "UI27.live",
+        "UI27.fixture"
+      ],
+      "id": "campaign.fresh-ingress",
+      "level": "live_observation",
+      "scope": "Opt-in original Realm tick forwarding and fresh New Game automatic Region Entry ingress; resources remain uninitialized; no Qt campaign actions, loaded Realm ownership, region interaction, Mini return or replacement",
+      "tests": [
+        "tools/test-live-campaign-entry.py",
+        "tools/test-campaign-observer.py"
+      ]
+    },
+    {
+      "behaviors": [
+        "CP.region-entry-observation",
+        "CP.realm-observation",
+        "CP.region-entry-actions"
+      ],
+      "evidence": [
+        "UI28.original",
+        "UI28.fixture",
+        "UI28.live"
+      ],
+      "id": "campaign.region-entry-fresh-cancel",
+      "level": "live_observation",
+      "scope": "Fresh New Game difficulty controls and Cancel to Main; no loaded Realm",
+      "tests": [
+        "tests/region-entry-contract-reference.cpp",
+        "tools/test-region-entry-contract.py",
+        "tools/test-live-campaign-entry.py",
+        "tools/test-campaign-observer.py"
+      ]
+    },
+    {
+      "behaviors": [
+        "CP.grimoire-observation"
+      ],
+      "evidence": [
+        "UI41.settled-entry-return-live"
+      ],
+      "id": "UI.grimoire-original-roundtrip",
+      "level": "live_observation",
+      "scope": "Original physical Main/NewGame/fresh Region/Grimoire settled-page/Escape/Region twice, Region Cancel/Main and normal Quit on original Wine graphics/audio. Opt-in custom tick observation only; no native book ownership, formatted text/knowledge/pagination, loaded callers or bypass equivalence.",
+      "tests": [
+        "tools/test-live-grimoire-observation.py"
+      ]
+    }
+  ],
+  "schema": 1,
+  "subsystem": "CP"
+}

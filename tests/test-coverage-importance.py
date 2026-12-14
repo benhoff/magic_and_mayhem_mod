@@ -12,6 +12,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
 from coverage_evidence import read_text as evidence_text
+from coverage_register import load_register
 from coverage_claims import behavior_contract
 from coverage_importance import importance_view, task_work_review, WORK_LABELS
 from coverage_ui import track_view
@@ -106,7 +107,7 @@ class ImportanceTest(unittest.TestCase):
         self.assertEqual([e['behavior'] for e in result['entries']], ['one', 'two', 'three'])
 
     def test_real_catalog_covers_rendering_and_every_partial_without_promotions(self):
-        register = json.loads(evidence_text(ROOT / 'research/runtime/coverage/register.json'))
+        register = load_register(ROOT)
         before = copy.deepcopy(register)
         definition = json.loads(evidence_text(ROOT / 'apps/coverage-ui/tracks.json'))
         tracks = track_view(definition, register['behaviors'], [{**e, 'freshness': 'historical'} for e in register['evidence']])
@@ -184,7 +185,7 @@ class ImportanceTest(unittest.TestCase):
 
 class TrancheTest(unittest.TestCase):
     def setUp(self):
-        self.register = json.loads(evidence_text(ROOT / 'research/runtime/coverage/register.json'))
+        self.register = load_register(ROOT)
         definition = json.loads(evidence_text(ROOT / 'apps/coverage-ui/tracks.json'))
         self.tracks = track_view(definition, self.register['behaviors'],
                                  [{**e, 'freshness': 'historical'} for e in self.register['evidence']])

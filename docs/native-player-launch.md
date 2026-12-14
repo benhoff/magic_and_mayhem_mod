@@ -187,7 +187,7 @@ cache for terrain definitions, structural flags, links and support classes.
 It checks the committed projection against the current request and uses the
 request's terrain if the cache is behind, unavailable or disagrees. Original
 occupancy and movement participants still come from the current request. See
-[terrain handoff evidence](../research/runtime/coverage-ledger.md#live-terrain-handoff-2026-11-28).
+[terrain handoff evidence](../research/runtime/ledger/archive-2026-10-to-12.md#live-terrain-handoff-2026-11-28).
 
 On little-endian Linux the native player also selects `MNM_REDCAP_BODY=auto`.
 The body roster covers stationary and route-motion poses in all four camera
@@ -216,7 +216,7 @@ the current game pose and lighting to write the body instruction before the
 original argument block. The game records draw history at its original call
 and continues with the remaining draws, sorting, visibility, and picking.
 [Body scope and ownership](../apps/scene-session/README.md#redcap-bodies).
-[Two-Redcap rendered Forest comparison](../research/runtime/coverage-ledger.md#two-redcap-bodies-in-one-rendered-forest-world-2026-12-10).
+[Two-Redcap rendered Forest comparison](../research/runtime/ledger/archive-2026-10-to-12.md#two-redcap-bodies-in-one-rendered-forest-world-2026-12-10).
 
 `MNM_NATIVE_ROUTE_CATALOG=1 MNM_ORDINARY_ROUTE=auto ./run-native.sh` opts an eligible Move
 into referencing the acknowledged terrain catalog. Each compact request

@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 from coverage_audit import audit, pointer, sha
+from coverage_register import load_register
 
 ROOT = Path(__file__).resolve().parents[1]
 REGISTER = 'research/runtime/coverage/register.json'
@@ -135,7 +136,8 @@ def reconcile(root, register, matrix, definition, audit_report):
 
 def build_report(root=ROOT):
     root = Path(root).resolve()
-    register, matrix, definition = [read(root, path) for path in (REGISTER, MATRIX, SCOPE)]
+    register = load_register(root)
+    matrix, definition = [read(root, path) for path in (MATRIX, SCOPE)]
     result = reconcile(root, register, matrix, definition, audit(root, register))
     result['input_sha256'] = {path: sha(root / path) for path in (REGISTER, MATRIX, SCOPE, 'research/runtime/render-drawing-inventory.md', 'docs/live-drawing-replacement.md', 'tools/rendering_coverage.py', 'tools/report-rendering-coverage.py')}
     return result

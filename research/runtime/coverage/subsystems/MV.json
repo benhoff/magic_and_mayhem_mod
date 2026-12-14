@@ -1,0 +1,1290 @@
+{
+  "behaviors": [
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/pathfinding-search-model.md",
+        "research/runtime/native-creature-movement.md"
+      ],
+      "evidence": [
+        "NS05.native"
+      ],
+      "id": "MV.request",
+      "implementation": [
+        "reconstruction/pathfinding/route_request.cpp",
+        "apps/world-sandbox/frozen_navigation.cpp",
+        "reconstruction/pathfinding/route_request.hpp",
+        "apps/world-sandbox/frozen_navigation.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5318656,
+          "build": "nocd-40209ca7",
+          "scope": "Recovered request rules with one frozen creature; native 16-point replanning is a separate admission policy."
+        }
+      ],
+      "scope": "Recovered request rules with one frozen creature; native 16-point replanning is a separate admission policy.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "movement",
+      "tests": [
+        "tests/route-request-test.cpp",
+        "tests/test-native-ani-motion.py"
+      ],
+      "title": "Route requests and prefix replanning"
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/pathfinding-search-model.md"
+      ],
+      "evidence": [
+        "NS05.native"
+      ],
+      "id": "MV.search",
+      "implementation": [
+        "reconstruction/pathfinding/route_search.cpp",
+        "reconstruction/pathfinding/route_neighbors.cpp",
+        "apps/world-sandbox/frozen_navigation.cpp",
+        "reconstruction/pathfinding/route_search.hpp",
+        "reconstruction/pathfinding/route_neighbors.hpp",
+        "apps/world-sandbox/frozen_navigation.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5552128,
+          "build": "nocd-40209ca7",
+          "scope": "Scoped frozen search chain; original shared scheduler debit and live refreshed continuation remain open."
+        },
+        {
+          "address": 5159648,
+          "build": "nocd-40209ca7",
+          "scope": "Scoped frozen search chain; original shared scheduler debit and live refreshed continuation remain open."
+        }
+      ],
+      "scope": "Scoped frozen search chain; original shared scheduler debit and live refreshed continuation remain open.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "movement",
+      "tests": [
+        "tests/route-search-test.cpp",
+        "tests/test-native-ani-motion.py"
+      ],
+      "title": "Search ordering, budgets and continuation"
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/pathfinding-movement-test.md",
+        "research/runtime/native-creature-movement.md"
+      ],
+      "evidence": [
+        "NS05.native"
+      ],
+      "id": "MV.legality",
+      "implementation": [
+        "reconstruction/pathfinding/route_movement.cpp",
+        "apps/world-sandbox/frozen_navigation.cpp",
+        "reconstruction/pathfinding/route_movement.hpp",
+        "apps/world-sandbox/frozen_navigation.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5192080,
+          "build": "nocd-40209ca7",
+          "scope": "Recovered helper inputs supplied by a frozen map; complete installed/live occupancy production is separate."
+        }
+      ],
+      "scope": "Recovered helper inputs supplied by a frozen map; complete installed/live occupancy production is separate.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "movement",
+      "tests": [
+        "tests/route-movement-test.cpp",
+        "tests/test-native-ani-motion.py"
+      ],
+      "title": "Movement legality and cost inputs"
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/native-creature-segment-continuity.md"
+      ],
+      "evidence": [
+        "NS04.setup",
+        "NS05.native"
+      ],
+      "id": "MV.planar-setup",
+      "implementation": [
+        "reconstruction/motion/segment_setup.cpp",
+        "apps/world-sandbox/frozen_navigation.cpp",
+        "reconstruction/motion/segment_setup.hpp",
+        "apps/world-sandbox/frozen_navigation.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5312128,
+          "build": "nocd-40209ca7",
+          "scope": "Admitted category-zero setup with controlled eligibility, occupancy, animation and action callbacks."
+        }
+      ],
+      "scope": "Admitted category-zero setup with controlled eligibility, occupancy, animation and action callbacks.",
+      "status": {
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "movement",
+      "tests": [
+        "tests/segment-setup-test.cpp",
+        "tests/test-original-segment-setup.py",
+        "tests/test-native-ani-motion.py"
+      ],
+      "title": "Planar category-zero setup and segment continuity"
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/native-creature-fine-motion.md",
+        "research/runtime/native-creature-segment-continuity.md",
+        "research/runtime/native-creature-profile.md"
+      ],
+      "evidence": [
+        "NS04.motion",
+        "NS05.native",
+        "NS09.native",
+        "NS09.original"
+      ],
+      "id": "MV.fine-motion",
+      "implementation": [
+        "reconstruction/motion/creature_motion.cpp",
+        "apps/world-sandbox/frozen_navigation.cpp",
+        "reconstruction/motion/creature_motion.hpp",
+        "apps/world-sandbox/frozen_navigation.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5309616,
+          "build": "nocd-40209ca7",
+          "recovered_range": "motion-action",
+          "scope": "Bounded original arithmetic transitions; environment/completion callbacks controlled in comparison."
+        }
+      ],
+      "scope": "Bounded original arithmetic transitions; environment/completion callbacks controlled in comparison.",
+      "status": {
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "movement",
+      "tests": [
+        "tests/creature-motion-test.cpp",
+        "tests/test-original-creature-motion.py",
+        "tests/test-native-ani-motion.py",
+        "tests/creature-profile-reference.cpp",
+        "tools/test-creature-navigation.py"
+      ],
+      "title": "Accumulator and forward displacement arithmetic"
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/native-creature-fine-motion.md"
+      ],
+      "evidence": [
+        "NS04.motion",
+        "NS05.native"
+      ],
+      "id": "MV.route-consumption",
+      "implementation": [
+        "reconstruction/motion/creature_motion.cpp",
+        "apps/world-sandbox/frozen_navigation.cpp",
+        "reconstruction/motion/creature_motion.hpp",
+        "apps/world-sandbox/frozen_navigation.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5317728,
+          "build": "nocd-40209ca7",
+          "scope": "Selected coordinate/cursor transitions only; environment callbacks, complete countdown semantics and terrain heights remain separate."
+        },
+        {
+          "address": 5271776,
+          "build": "nocd-40209ca7",
+          "scope": "Selected coordinate/cursor transitions only; environment callbacks, complete countdown semantics and terrain heights remain separate."
+        }
+      ],
+      "scope": "Selected coordinate/cursor transitions only; environment callbacks, complete countdown semantics and terrain heights remain separate.",
+      "status": {
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "movement",
+      "tests": [
+        "tests/creature-motion-test.cpp",
+        "tests/test-original-creature-motion.py",
+        "tests/test-native-ani-motion.py"
+      ],
+      "title": "Route cursor consumption and coordinate snap"
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/native-ani-motion.md",
+        "research/runtime/native-creature-profile.md"
+      ],
+      "evidence": [
+        "NS05.composition",
+        "NS05.native",
+        "NS09.native",
+        "NS09.original"
+      ],
+      "id": "MV.ani-forward",
+      "implementation": [
+        "reconstruction/motion/creature_motion.cpp",
+        "reconstruction/animation/no_cd.cpp",
+        "apps/world-sandbox/frozen_navigation.cpp",
+        "reconstruction/motion/creature_motion.hpp",
+        "reconstruction/animation/no_cd.hpp",
+        "apps/world-sandbox/frozen_navigation.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4607680,
+          "build": "nocd-40209ca7",
+          "scope": "Selected no-reverse controller ticks per admitted substep with explicit numeric directional profile."
+        },
+        {
+          "address": 5309616,
+          "build": "nocd-40209ca7",
+          "recovered_range": "motion-action",
+          "scope": "Selected no-reverse controller ticks per admitted substep with explicit numeric directional profile."
+        }
+      ],
+      "scope": "Selected no-reverse controller ticks per admitted substep with explicit numeric directional profile.",
+      "status": {
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "movement",
+      "tests": [
+        "tests/ani-motion-test.cpp",
+        "tests/test-original-ani-motion.py",
+        "tests/test-native-ani-motion.py",
+        "tests/creature-profile-reference.cpp",
+        "tools/test-creature-navigation.py"
+      ],
+      "title": "ANI forward tick during movement"
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/native-ani-motion.md",
+        "research/runtime/native-creature-profile.md"
+      ],
+      "evidence": [
+        "NS05.composition",
+        "NS05.native",
+        "NS09.native",
+        "NS09.original"
+      ],
+      "id": "MV.event-0",
+      "implementation": [
+        "reconstruction/motion/creature_motion.cpp",
+        "apps/world-sandbox/frozen_navigation.cpp",
+        "reconstruction/motion/creature_motion.hpp",
+        "apps/world-sandbox/frozen_navigation.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5309616,
+          "build": "nocd-40209ca7",
+          "recovered_range": "motion-action",
+          "scope": "Selected ordinary forward-motion event-zero composition."
+        }
+      ],
+      "scope": "Selected ordinary forward-motion event-zero composition.",
+      "status": {
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "movement",
+      "tests": [
+        "tests/ani-motion-test.cpp",
+        "tests/test-original-ani-motion.py",
+        "tests/test-native-ani-motion.py",
+        "tests/creature-profile-reference.cpp",
+        "tools/test-creature-navigation.py"
+      ],
+      "title": "Animation event zero"
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/native-ani-motion.md",
+        "research/runtime/native-creature-profile.md"
+      ],
+      "evidence": [
+        "NS05.composition",
+        "NS05.native",
+        "NS09.native",
+        "NS09.original"
+      ],
+      "id": "MV.event-2",
+      "implementation": [
+        "reconstruction/motion/creature_motion.cpp",
+        "reconstruction/animation/no_cd.cpp",
+        "apps/world-sandbox/frozen_navigation.cpp",
+        "reconstruction/motion/creature_motion.hpp",
+        "reconstruction/animation/no_cd.hpp",
+        "apps/world-sandbox/frozen_navigation.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5310658,
+          "build": "nocd-40209ca7",
+          "recovered_range": "motion-action",
+          "scope": "Selected controller restart and sample/residual restoration; complete gameplay event routing remains open."
+        },
+        {
+          "address": 4607344,
+          "build": "nocd-40209ca7",
+          "scope": "Selected controller restart and sample/residual restoration; complete gameplay event routing remains open."
+        }
+      ],
+      "scope": "Selected controller restart and sample/residual restoration; complete gameplay event routing remains open.",
+      "status": {
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "movement",
+      "tests": [
+        "tests/ani-motion-test.cpp",
+        "tests/test-original-ani-motion.py",
+        "tests/test-native-ani-motion.py",
+        "tests/creature-profile-reference.cpp",
+        "tools/test-creature-navigation.py"
+      ],
+      "title": "Animation event two resets motion samples"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/native-ani-motion.md",
+        "research/runtime/creature-ai-combat-spells.md"
+      ],
+      "evidence": [],
+      "id": "MV.event-1",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5309616,
+          "build": "nocd-40209ca7",
+          "recovered_range": "motion-action",
+          "scope": "Dispatch existence recorded; effect/lifecycle/failure semantics and native consumer not validated."
+        }
+      ],
+      "scope": "Dispatch existence recorded; effect/lifecycle/failure semantics and native consumer not validated.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "movement",
+      "tests": [],
+      "title": "Movement animation event 1 consumer"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/native-ani-motion.md",
+        "research/runtime/creature-ai-combat-spells.md"
+      ],
+      "evidence": [],
+      "id": "MV.event-3",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5309616,
+          "build": "nocd-40209ca7",
+          "recovered_range": "motion-action",
+          "scope": "Dispatch existence recorded; effect/lifecycle/failure semantics and native consumer not validated."
+        }
+      ],
+      "scope": "Dispatch existence recorded; effect/lifecycle/failure semantics and native consumer not validated.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "movement",
+      "tests": [],
+      "title": "Movement animation event 3 consumer"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/native-ani-motion.md",
+        "research/runtime/creature-ai-combat-spells.md"
+      ],
+      "evidence": [],
+      "id": "MV.event-4",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5309616,
+          "build": "nocd-40209ca7",
+          "recovered_range": "motion-action",
+          "scope": "Dispatch existence recorded; effect/lifecycle/failure semantics and native consumer not validated."
+        }
+      ],
+      "scope": "Dispatch existence recorded; effect/lifecycle/failure semantics and native consumer not validated.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "movement",
+      "tests": [],
+      "title": "Movement animation event 4 consumer"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/native-ani-motion.md",
+        "research/runtime/creature-ai-combat-spells.md"
+      ],
+      "evidence": [],
+      "id": "MV.event-5",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5309616,
+          "build": "nocd-40209ca7",
+          "recovered_range": "motion-action",
+          "scope": "Dispatch existence recorded; effect/lifecycle/failure semantics and native consumer not validated."
+        }
+      ],
+      "scope": "Dispatch existence recorded; effect/lifecycle/failure semantics and native consumer not validated.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "movement",
+      "tests": [],
+      "title": "Movement animation event 5 consumer"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/native-ani-motion.md",
+        "research/runtime/creature-ai-combat-spells.md"
+      ],
+      "evidence": [],
+      "id": "MV.event-6",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5309616,
+          "build": "nocd-40209ca7",
+          "recovered_range": "motion-action",
+          "scope": "Dispatch existence recorded; effect/lifecycle/failure semantics and native consumer not validated."
+        }
+      ],
+      "scope": "Dispatch existence recorded; effect/lifecycle/failure semantics and native consumer not validated.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "movement",
+      "tests": [],
+      "title": "Movement animation event 6 consumer"
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/native-terrain-motion.md"
+      ],
+      "evidence": [
+        "NS06.setup",
+        "NS06.native"
+      ],
+      "id": "MV.vertical-setup",
+      "implementation": [
+        "reconstruction/motion/segment_setup.cpp",
+        "apps/world-sandbox/frozen_navigation.cpp",
+        "reconstruction/motion/segment_setup.hpp",
+        "apps/world-sandbox/frozen_navigation.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5312128,
+          "build": "nocd-40209ca7",
+          "scope": "Historical movement milestones exclude this profile; active working-tree changes are not promoted without registered comparison evidence."
+        }
+      ],
+      "scope": "Recorded admitted forward category-zero/four and pure-vertical setup with controlled eligibility, occupancy and animation/action callbacks; ordinary frozen terrain inputs only.",
+      "status": {
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "movement",
+      "tests": [
+        "tests/segment-setup-test.cpp",
+        "tests/test-original-segment-setup.py",
+        "tests/test-native-terrain-motion.py"
+      ],
+      "title": "Vertical/category-four setup and heights"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/native-ani-motion.md",
+        "reconstruction/motion/README.md"
+      ],
+      "evidence": [],
+      "id": "MV.reverse",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5312128,
+          "build": "nocd-40209ca7",
+          "scope": "Original reverse/special initialization and event contracts remain outside the bounded forward adapter."
+        }
+      ],
+      "scope": "Original reverse/special initialization and event contracts remain outside the bounded forward adapter.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "movement",
+      "tests": [],
+      "title": "Reverse animation and movement profiles"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/native-creature-fine-motion.md"
+      ],
+      "evidence": [
+        "NS04.motion"
+      ],
+      "id": "MV.special-profile",
+      "implementation": [
+        "reconstruction/motion/creature_motion.cpp",
+        "reconstruction/motion/creature_motion.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5309616,
+          "build": "nocd-40209ca7",
+          "recovered_range": "motion-action",
+          "scope": "Selected special arithmetic compared in isolation; native movement adapter excludes this profile."
+        }
+      ],
+      "scope": "Selected special arithmetic compared in isolation; native movement adapter excludes this profile.",
+      "status": {
+        "comparison": "recorded",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "movement",
+      "tests": [
+        "tests/creature-motion-test.cpp",
+        "tests/test-original-creature-motion.py"
+      ],
+      "title": "Type/category-specific forced movement"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/native-ani-motion.md",
+        "research/runtime/creature-ai-combat-spells.md",
+        "research/runtime/native-creature-profile.md"
+      ],
+      "evidence": [],
+      "id": "MV.profile-selection",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5299040,
+          "build": "nocd-40209ca7",
+          "scope": "Native numeric directional base is explicit policy; complete original selection and compass/resource binding unresolved."
+        },
+        {
+          "address": 5312128,
+          "build": "nocd-40209ca7",
+          "scope": "Native numeric directional base is explicit policy; complete original selection and compass/resource binding unresolved."
+        }
+      ],
+      "scope": "Original action/config selection remains incomplete. NS09 bounds normal-memory Redcap asset binding and ordinary ground base zero; flying/attachment and camera-relative action production remain unresolved.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "movement",
+      "tests": [],
+      "title": "Original action/config animation selection"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pathfinding-creature-acceptance.md",
+        "research/runtime/native-ani-motion.md",
+        "research/runtime/native-stationary-occupancy.md"
+      ],
+      "evidence": [],
+      "id": "MV.dynamic-occupancy",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5325664,
+          "build": "nocd-40209ca7",
+          "scope": "Frozen helper inputs do not establish dynamic occupancy creation, changes or multi-creature interactions."
+        },
+        {
+          "address": 5312128,
+          "build": "nocd-40209ca7",
+          "scope": "Frozen helper inputs do not establish dynamic occupancy creation, changes or multi-creature interactions."
+        }
+      ],
+      "scope": "Original occupancy insertion/removal, lifetime, moving interactions/reservations and world production remain unrecovered. NS10 supplies a separately registered native stationary-blocker policy; it does not establish this original contract.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "movement",
+      "tests": [],
+      "title": "Live occupancy production and movement interactions"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/creature-ai-combat-spells.md",
+        "research/runtime/world-tick-loop.md"
+      ],
+      "evidence": [],
+      "id": "MV.scheduler",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5416832,
+          "build": "nocd-40209ca7",
+          "scope": "Static staggered route/decision scheduling mapped; native single-creature request budgets are independent policy."
+        },
+        {
+          "address": 5348064,
+          "build": "nocd-40209ca7",
+          "scope": "Static staggered route/decision scheduling mapped; native single-creature request budgets are independent policy."
+        }
+      ],
+      "scope": "Static staggered route/decision scheduling mapped; native single-creature request budgets are independent policy.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "movement",
+      "tests": [],
+      "title": "Shared budgets and multi-creature scheduling"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/creature-ai-combat-spells.md"
+      ],
+      "evidence": [],
+      "id": "MV.original-orders",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5307104,
+          "build": "nocd-40209ca7",
+          "scope": "Static move-order/queue ingress; native queued move/reset semantics do not establish original equivalence."
+        },
+        {
+          "address": 5389280,
+          "build": "nocd-40209ca7",
+          "scope": "Static move-order/queue ingress; native queued move/reset semantics do not establish original equivalence."
+        }
+      ],
+      "scope": "Static move-order/queue ingress; native queued move/reset semantics do not establish original equivalence.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "movement",
+      "tests": [],
+      "title": "Original order admission, replacement and queues"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/creature-ai-combat-spells.md",
+        "research/runtime/native-creature-movement.md"
+      ],
+      "evidence": [],
+      "id": "MV.follow-target",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5391600,
+          "build": "nocd-40209ca7",
+          "scope": "Original follow/reference work mapped; native goal guard snapshots coordinates and does not chase."
+        }
+      ],
+      "scope": "Original follow/reference work mapped; native goal guard snapshots coordinates and does not chase.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "movement",
+      "tests": [],
+      "title": "Following moving targets and target lifetime"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/native-creature-fine-motion.md"
+      ],
+      "evidence": [],
+      "id": "MV.environment",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5317728,
+          "build": "nocd-40209ca7",
+          "scope": "Comparison redirects or controls downstream environment/animation callbacks; terrain-height and action side effects unresolved."
+        },
+        {
+          "address": 5271776,
+          "build": "nocd-40209ca7",
+          "scope": "Comparison redirects or controls downstream environment/animation callbacks; terrain-height and action side effects unresolved."
+        }
+      ],
+      "scope": "Comparison redirects or controls downstream environment/animation callbacks; terrain-height and action side effects unresolved.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "movement",
+      "tests": [],
+      "title": "Completion environment and terrain callbacks"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/world-tick-loop.md",
+        "research/runtime/native-world-foundation.md",
+        "research/runtime/surface-final-word-read.md"
+      ],
+      "evidence": [
+        "MV.pause-clock.observed-20261012"
+      ],
+      "id": "MV.pause-clock",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4632512,
+          "build": "nocd-40209ca7",
+          "scope": "Native caller-supplied tick admission does not establish original pause or live scheduling semantics."
+        }
+      ],
+      "scope": "Native caller-supplied tick admission does not establish original pause or live scheduling semantics. Selected live pause/resume is observed: mode one freezes world ticks while accepted updates continue, mode zero resumes ticks; initial pause trigger remains unknown.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "movement",
+      "tests": [],
+      "title": "Original pause, admission and world tick cadence"
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/native-terrain-motion.md"
+      ],
+      "evidence": [
+        "NS06.setup",
+        "NS06.native"
+      ],
+      "id": "MV.ordinary-terrain-height",
+      "implementation": [
+        "reconstruction/motion/segment_setup.cpp",
+        "apps/world-sandbox/frozen_navigation.cpp",
+        "reconstruction/motion/segment_setup.hpp",
+        "apps/world-sandbox/frozen_navigation.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5313281,
+          "build": "nocd-40209ca7",
+          "scope": "Selected ordinary terrain-height arithmetic"
+        },
+        {
+          "address": 5271776,
+          "build": "nocd-40209ca7",
+          "scope": "Selected ordinary terrain-height arithmetic"
+        }
+      ],
+      "scope": "Selected signed terrain-record +0x94 input, zero-definition branch and ordinary snap; special generator height path and full installed MAP resource binding remain open.",
+      "status": {
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "movement",
+      "tests": [
+        "tests/segment-setup-test.cpp",
+        "tests/test-original-segment-setup.py",
+        "tests/test-native-terrain-motion.py"
+      ],
+      "title": "Ordinary terrain height and coordinate snap"
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/native-creature-profile.md",
+        "research/formats/creature-movement-config.md"
+      ],
+      "evidence": [
+        "NS09.native",
+        "NS09.original"
+      ],
+      "id": "MV.creature-profile",
+      "implementation": [
+        "assets/creature_movement.cpp",
+        "assets/creature_movement.hpp",
+        "reconstruction/motion/creature_profile.cpp",
+        "reconstruction/motion/creature_profile.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5253920,
+          "build": "nocd-40209ca7",
+          "scope": "Selected field reads/conversions only; remaining creature and HTH values absent in isolated fixtures"
+        },
+        {
+          "address": 5263904,
+          "build": "nocd-40209ca7",
+          "scope": "Ground sample-bank branch with owned normalized installed ANI; non-movement duration fields not claimed"
+        },
+        {
+          "address": 5263712,
+          "build": "nocd-40209ca7",
+          "scope": "Ground-only generator maximum with SwimmingAbility 1"
+        },
+        {
+          "address": 5265328,
+          "build": "nocd-40209ca7",
+          "scope": "Type 10, normal-memory asset selection only"
+        }
+      ],
+      "scope": "Seven required selected fields, ground banks from ANI +8 endpoints, ground-only maximum and normal-memory Redcap binding. Strict native parsing/shape limits; full type/HTH initialization, flying/swimming, camera/action lifecycle and live replacement excluded.",
+      "status": {
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "movement",
+      "tests": [
+        "tests/creature-profile-test.cpp",
+        "tests/creature-profile-reference.cpp",
+        "tools/test-creature-navigation.py"
+      ],
+      "title": "Selected creature CFG normalization and ground ANI sample/binding construction"
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/wizard-ai.md"
+      ],
+      "evidence": [
+        "NS87.ground-original"
+      ],
+      "id": "MV.wizard-ground-profile",
+      "implementation": [
+        "reconstruction/motion/creature_profile.cpp",
+        "reconstruction/motion/creature_profile.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5263904,
+          "build": "nocd-40209ca7",
+          "scope": "Selected ground-only type0 two-bank production; animation selection supplied."
+        },
+        {
+          "address": 5263712,
+          "build": "nocd-40209ca7",
+          "scope": "Ground maximum from produced banks."
+        }
+      ],
+      "scope": "Whole505220/505160 selected ground-only type0 ANI bank production and maximum with installed version5 wizard walking programs containing footstep events5, event2,12sprites/repeat/stop. Endpoint-preserving translations,48words/max, no target redirects; full loader/flight/motion integration remain separate.",
+      "status": {
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "creature_ai",
+      "tests": [
+        "tests/wizard-ground-profile-test.cpp",
+        "tools/test-wizard-ground-profile.py"
+      ],
+      "title": "Wizard footstep-compatible ground movement banks",
+      "validation_dependencies": [
+        "assets/animation.hpp",
+        "assets/animation_decode.cpp",
+        "assets/asset_file.hpp",
+        "assets/creature_movement.hpp",
+        "assets/dat.hpp",
+        "assets/path_resolver.hpp",
+        "assets/persistence.hpp",
+        "reconstruction/creature-ai/brain_inference.hpp",
+        "reconstruction/pathfinding/route_neighbors.hpp",
+        "reconstruction/pathfinding/route_request.hpp",
+        "reconstruction/pathfinding/route_scalar.cpp",
+        "reconstruction/pathfinding/route_scalar.hpp",
+        "reconstruction/pathfinding/route_search.cpp",
+        "reconstruction/pathfinding/route_search.hpp",
+        "tests/owner-brain-inference-test.cpp",
+        "tests/sprite-binary-reference.cpp",
+        "tools/owner_planner_comparison.py"
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "assertions": [
+        {
+          "equals": 0,
+          "pointer": "/original_setup/record/returncode"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_setup/record/input_unchanged"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_setup/record/original_manifest_verified_before_after"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "id": "NS04.setup",
+      "kind": "isolated_original",
+      "original_hash_pointer": "/original_setup/record/source_sha256",
+      "record": "research/runtime/native-creature-segment-continuity.json",
+      "scope": "Synthetic admitted category-zero planar segment; original complete setup, scalar and direction/wrap helpers; hazard, acceptance, occupancy, animation selection and action transition controlled",
+      "sha256": "4976296992503edbc5349d8d240b57bedb0a10c207e7e42a638c251c401a0535",
+      "sources_pointer": "/original_setup/record/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": 0,
+          "pointer": "/original_motion/record/returncode"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_motion/record/input_unchanged"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_motion/record/original_manifest_verified_before_after"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "id": "NS04.motion",
+      "kind": "isolated_original",
+      "original_hash_pointer": "/original_motion/record/source_sha256",
+      "record": "research/runtime/native-creature-segment-continuity.json",
+      "scope": "Synthetic object; original action with animation event and completion stubs; original consumption with environment callbacks stubbed",
+      "sha256": "4976296992503edbc5349d8d240b57bedb0a10c207e7e42a638c251c401a0535",
+      "sources_pointer": "/original_motion/record/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": 0,
+          "pointer": "/original_composition/record/returncode"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_composition/record/input_unchanged"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_composition/record/original_manifest_verified_before_after"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "id": "NS05.composition",
+      "kind": "isolated_original",
+      "original_hash_pointer": "/original_composition/record/source_sha256",
+      "record": "research/runtime/native-ani-motion.json",
+      "scope": "Synthetic forward category-zero object; original motion action and ANI start/tick/restart execute together unchanged; only completion redirected",
+      "sha256": "3743eb9467d5d5b14ea3de9b4ce4df4af4a8551f29eac9f54b930b46036c37a4",
+      "sources_pointer": "/original_composition/record/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": 0,
+          "pointer": "/accepted_original_comparisons/segment_setup/result/returncode"
+        },
+        {
+          "equals": true,
+          "pointer": "/accepted_original_comparisons/segment_setup/result/input_unchanged"
+        },
+        {
+          "equals": true,
+          "pointer": "/accepted_original_comparisons/segment_setup/result/original_manifest_verified_before_after"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "id": "NS06.setup",
+      "kind": "isolated_original",
+      "original_hash_pointer": "/accepted_original_comparisons/segment_setup/result/source_sha256",
+      "record": "research/runtime/native-terrain-motion.json",
+      "scope": "Synthetic admitted category-zero/four planar, sloped and vertical setup plus ordinary terrain snap; original complete setup, scalar and direction/wrap helpers and coordinate snap; hazard, acceptance, occupancy, animation selection and action transition controlled; special generator class-two height helper excluded",
+      "sha256": "9da60e6f3cb748424e2b99eda1719b5536d87010663e5d4b888372f9cb2d5cb0",
+      "sources_pointer": "/accepted_original_comparisons/segment_setup/result/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": 32,
+          "pointer": "/native_validation/normal_ctests"
+        },
+        {
+          "equals": 32,
+          "pointer": "/native_validation/sanitized_ctests"
+        },
+        {
+          "equals": 264,
+          "pointer": "/native_validation/fresh_process_restarts_per_build"
+        }
+      ],
+      "id": "NS06.native",
+      "kind": "native_integration",
+      "record": "research/runtime/native-terrain-motion.json",
+      "scope": "Offline reconstructed ordinary terrain heights and category-zero/four sloped/vertical setup plus opt-in frozen headless native v6 continuation; no live replacement",
+      "sha256": "9da60e6f3cb748424e2b99eda1719b5536d87010663e5d4b888372f9cb2d5cb0",
+      "sources_pointer": "/source_sha256"
+    },
+    {
+      "assertions": [
+        {
+          "equals": [
+            1
+          ],
+          "pointer": "/sample_summary/before.txt/modes"
+        },
+        {
+          "equals": 894,
+          "pointer": "/sample_summary/before.txt/world_tick_last"
+        },
+        {
+          "equals": [
+            0
+          ],
+          "pointer": "/sample_summary/followup-1.txt/modes"
+        },
+        {
+          "equals": 1403,
+          "pointer": "/sample_summary/followup-1.txt/world_tick_last"
+        }
+      ],
+      "id": "MV.pause-clock.observed-20261012",
+      "kind": "live_observation",
+      "record": "research/runtime/battle-pause-distortion-20261012.json",
+      "scope": "Read-only non-atomic DWORD windows in one user-operated session: mode one fixed tick with advancing accepted updates, then mode zero advancing both. No original trigger attribution or replacement.",
+      "sha256": "a7ba8d57089c6d0379406ea9b7e676b7bc7a744e941e59ff3222f12f52f76628",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/native_passed"
+        },
+        {
+          "equals": true,
+          "pointer": "/sanitizer_passed"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_target_text_unchanged"
+        },
+        {
+          "equals": true,
+          "pointer": "/input_unchanged"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_manifest_verified_before_after"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_unchanged"
+        },
+        {
+          "equals": true,
+          "pointer": "/build_inputs_unchanged"
+        },
+        {
+          "equals": 128,
+          "pointer": "/cases"
+        },
+        {
+          "equals": 6272,
+          "pointer": "/checks"
+        },
+        {
+          "equals": "1053002058037916931",
+          "pointer": "/digest"
+        },
+        {
+          "equals": "586746551163356b746120820be204a65fc0abc762af0fcc7237675cecd71024",
+          "pointer": "/asset_sha256"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "claims_pointer": "/claims",
+      "id": "NS87.ground-original",
+      "kind": "isolated_original",
+      "original_hash_pointer": "/source_executable_sha256",
+      "record": "research/runtime/wizard-ground-original-ns87-20261017.json",
+      "scope": "Whole505220/505160 selected ground-only type0 wizard ANI two-bank production and maximum. Installed version5 first-eight programs contain12 sprites, footstep events5, event2, repeated first sprite and stop. Endpoint-preserving translations; complete48 words/max compared, no text redirects. Original full CFG/asset selection, flight, gameplay motion and native World separate.",
+      "sha256": "46c3d9f06f95eb46f2c64ab4ea9a18355ad2e9de91db2e44aa85b340c0366593",
+      "sources_pointer": "/source_sha256"
+    }
+  ],
+  "scenarios": [
+    {
+      "behaviors": [
+        "MV.vertical-setup",
+        "MV.ordinary-terrain-height"
+      ],
+      "evidence": [
+        "NS06.native"
+      ],
+      "id": "movement.frozen-terrain-continuation",
+      "level": "headless",
+      "scope": "Recorded bounded native v6 terrace/slope/category-four/vertical/seam/turn/prefix/fractional continuation in supplied-clock and owned-ANI modes; no complete installed world or creature presentation.",
+      "tests": [
+        "tests/test-native-terrain-motion.py",
+        "tests/native-terrain-restore-test.cpp"
+      ]
+    }
+  ],
+  "schema": 1,
+  "subsystem": "MV"
+}

@@ -316,7 +316,7 @@ Unprepared styles, source mismatches, and consumers without the catalog use
 the existing preparation path. Standalone captures retain their self-contained
 raster sources.
 
-See the [matched Forest results](../../research/runtime/coverage-ledger.md#native-world-terrain-source-catalog-2026-11-29).
+See the [matched Forest results](../../research/runtime/ledger/archive-2026-10-to-12.md#native-world-terrain-source-catalog-2026-11-29).
 
 #### Direct native terrain rows
 
@@ -1011,7 +1011,7 @@ The resident World import and later HUD commands consume the same ordered
 stream. The live report counts Worlds that carry at least one plan-backed
 terrain placement.
 
-[Forest measurements and qualification](../../research/runtime/coverage-ledger.md#committed-terrain-qualification-and-native-plan-admission)
+[Forest measurements and qualification](../../research/runtime/ledger/archive-2026-10-to-12.md#committed-terrain-qualification-and-native-plan-admission)
 
 #### Creature bodies in the same resident stream
 
@@ -1120,7 +1120,7 @@ view-zero cell visit. SceneSession derives the anchor and wrap contribution
 from the camera, the effect's cell and fine position, and the displayed ANI
 offset. The profile selects ordinary kind 31 for type 5 and half-blended
 kind 4 for type 19. Eight retained Forest Worlds match all 14 rows in these
-two effect cohorts. See the [scoped replay](../../research/runtime/coverage-ledger.md#forest-effect-rows-from-the-world-snapshot-2026-12-11).
+two effect cohorts. See the [scoped replay](../../research/runtime/ledger/archive-2026-10-to-12.md#forest-effect-rows-from-the-world-snapshot-2026-12-11).
 
 The Forest type-8, type-2 and type-13 effects each use one kind-2 queue
 row. Their screen anchors follow the same visit and fine residual. Type 8
@@ -1146,7 +1146,7 @@ creature preparation enabled. The original-display Qt menu fixture accepts
 diagnostic stages the same no-draw-skipping settings used for the native
 comparison. It keeps original drawing and presentation. The common clock
 samples advancing engine updates, which are distinct from displayed FPS.
-See the [measured baseline and limitations](../../research/runtime/coverage-ledger.md#2026-12-01--scenesession-baseline-against-the-original-renderer).
+See the [measured baseline and limitations](../../research/runtime/ledger/archive-2026-10-to-12.md#2026-12-01--scenesession-baseline-against-the-original-renderer).
 
 ## Celtic Plains wizard battle
 

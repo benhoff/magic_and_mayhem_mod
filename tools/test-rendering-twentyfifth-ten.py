@@ -101,7 +101,8 @@ def main():
     if args.reuse_builds and (not buildroot.is_relative_to(ROOT/'working/tests') or not (buildroot/'.retain').is_file()):parser.error('Require retained owned build root')
     out.mkdir(parents=True);(out/'.retain').write_text('Retain N25 raw fixtures, binaries and execution logs.\n');(out/'tmp').mkdir()
     env=dict(os.environ,TMPDIR=str(out/'tmp'),ASAN_OPTIONS='detect_leaks=0:halt_on_error=1',UBSAN_OPTIONS='halt_on_error=1:print_stacktrace=1',LIBGL_ALWAYS_SOFTWARE='1',LP_NUM_THREADS='2')
-    r=json.loads((ROOT/'research/runtime/coverage/register.json').read_bytes());bs={b['id']:b for b in r['behaviors']};builds={b['id']:b for b in r['builds']}
+    from coverage_register import load_register
+    r=load_register(ROOT);bs={b['id']:b for b in r['behaviors']};builds={b['id']:b for b in r['builds']}
     paths=set().union(*(required_sources(bs[i])|set(bs[i]['documents']) for i in IDS));candidates={}
     # Pin the native asset/renderer build input domain before execution. Compiler
     # dependency files below must be a subset; this includes linked utility code.

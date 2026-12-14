@@ -11,6 +11,7 @@ from rendering_coverage import ROOT, evidence_record, read
 
 CATALOG = 'research/runtime/drawing-inventory.json'
 REGISTER = 'research/runtime/coverage/register.json'
+from coverage_register import load_register
 CLASSES = {'producer', 'consumer', 'surface_access', 'composition', 'presentation',
            'lifecycle', 'render_state', 'unresolved'}
 DECISIONS = {'original_only', 'scoped_native', 'unresolved'}
@@ -456,7 +457,7 @@ def reconcile(root, catalog, register):
 
 
 def build_report(root=ROOT):
-    return reconcile(root, read(root, CATALOG), read(root, REGISTER))
+    return reconcile(root, read(root, CATALOG), load_register(root))
 
 
 def producer_trace(stream, done, expected_sha256, scenario, runtime_base, report):

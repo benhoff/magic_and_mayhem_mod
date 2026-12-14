@@ -1,0 +1,379 @@
+{
+  "behaviors": [
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/preferences-engine-contract.md",
+        "research/runtime/preferences-engine-bridge.md"
+      ],
+      "evidence": [
+        "UI23.original",
+        "UI23.live",
+        "UI23.qt",
+        "UI24.live",
+        "UI25.live"
+      ],
+      "id": "PR.main-entry",
+      "implementation": [
+        "runtime/menu/preferences.h",
+        "runtime/menu/channel.h",
+        "runtime/menu/observer.c",
+        "protocols/include/mnm/menu_v6.h",
+        "apps/qt-shell/menu_bridge.cpp",
+        "apps/qt-shell/live_menu_session.cpp",
+        "apps/qt-shell/live_preferences_menu_controller.cpp",
+        "apps/qt-shell/preferences_widget.cpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4879808,
+          "build": "nocd-40209ca7",
+          "recovered_range": "preferences-entry-4a75c0",
+          "scope": "Main local index 3"
+        },
+        {
+          "address": 4885232,
+          "build": "nocd-40209ca7",
+          "recovered_range": "preferences-entry-4a8af0",
+          "scope": "Preferences enter and audio snapshots"
+        }
+      ],
+      "scope": "Main caller only; original screen stack, initialized controls and lifecycle authorize dispatch.",
+      "status": {
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "live_observation",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "preferences",
+      "tests": [
+        "tools/test-menu-observer.py",
+        "tools/test-live-menus.py",
+        "tests/menu-preferences-bridge-test.cpp",
+        "tests/menu-preferences-controller-test.cpp"
+      ],
+      "title": "Main Preferences ownership and return",
+      "validation_dependencies": [
+        "runtime/menu/drawing_actor_latches.h",
+        "runtime/menu/campaign_input_admission_observe.h"
+      ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/preferences-engine-contract.md",
+        "research/runtime/preferences-engine-bridge.md"
+      ],
+      "evidence": [
+        "UI23.original",
+        "UI23.live",
+        "UI23.qt",
+        "UI24.live"
+      ],
+      "id": "PR.audio-preview-cancel",
+      "implementation": [
+        "runtime/menu/preferences.h",
+        "runtime/menu/channel.h",
+        "runtime/menu/observer.c",
+        "protocols/include/mnm/menu_v6.h",
+        "apps/qt-shell/menu_bridge.cpp",
+        "apps/qt-shell/live_menu_session.cpp",
+        "apps/qt-shell/live_preferences_menu_controller.cpp",
+        "apps/qt-shell/preferences_widget.cpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4888320,
+          "build": "nocd-40209ca7",
+          "recovered_range": "preferences-entry-4a9700",
+          "scope": "Original slider callback"
+        },
+        {
+          "address": 5037888,
+          "build": "nocd-40209ca7",
+          "scope": "Original slider value setter"
+        },
+        {
+          "address": 4888640,
+          "build": "nocd-40209ca7",
+          "recovered_range": "preferences-entry-4a9840",
+          "scope": "Original Cancel restores entry audio"
+        }
+      ],
+      "scope": "Effects preview validated live; music branches and device behavior remain isolated/static, no audible equivalence.",
+      "status": {
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "live_observation",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "preferences",
+      "tests": [
+        "tools/test-menu-observer.py",
+        "tools/test-live-menus.py",
+        "tests/menu-preferences-bridge-test.cpp",
+        "tests/menu-preferences-controller-test.cpp"
+      ],
+      "title": "Audio previews and Cancel rollback",
+      "validation_dependencies": [
+        "runtime/menu/drawing_actor_latches.h",
+        "runtime/menu/campaign_input_admission_observe.h"
+      ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/preferences-engine-contract.md",
+        "research/runtime/preferences-engine-bridge.md"
+      ],
+      "evidence": [
+        "UI23.original",
+        "UI23.live",
+        "UI23.qt",
+        "UI24.live",
+        "UI25.live"
+      ],
+      "id": "PR.apply",
+      "implementation": [
+        "runtime/menu/preferences.h",
+        "runtime/menu/channel.h",
+        "runtime/menu/observer.c",
+        "protocols/include/mnm/menu_v6.h",
+        "apps/qt-shell/menu_bridge.cpp",
+        "apps/qt-shell/live_menu_session.cpp",
+        "apps/qt-shell/live_preferences_menu_controller.cpp",
+        "apps/qt-shell/preferences_widget.cpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4888640,
+          "build": "nocd-40209ca7",
+          "recovered_range": "preferences-entry-4a9840",
+          "scope": "Original OK callback"
+        },
+        {
+          "address": 5039920,
+          "build": "nocd-40209ca7",
+          "scope": "Original radio selection"
+        },
+        {
+          "address": 5556368,
+          "build": "nocd-40209ca7",
+          "scope": "Original profile writer retained; actual edited keys read back"
+        }
+      ],
+      "scope": "Dialog/effects writes and reopen validated live; original group/radio/audio mappings isolated; no restart durability.",
+      "status": {
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "live_observation",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "preferences",
+      "tests": [
+        "tools/test-menu-observer.py",
+        "tools/test-live-menus.py",
+        "tests/menu-preferences-bridge-test.cpp",
+        "tests/menu-preferences-controller-test.cpp"
+      ],
+      "title": "Preferences OK and original writer delegation",
+      "validation_dependencies": [
+        "runtime/menu/drawing_actor_latches.h",
+        "runtime/menu/campaign_input_admission_observe.h"
+      ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/preferences-engine-contract.md",
+        "research/runtime/preferences-engine-bridge.md"
+      ],
+      "evidence": [
+        "UI23.original",
+        "UI23.live",
+        "UI23.qt"
+      ],
+      "id": "PR.control-admission",
+      "implementation": [
+        "runtime/menu/preferences.h",
+        "runtime/menu/channel.h",
+        "runtime/menu/observer.c",
+        "protocols/include/mnm/menu_v6.h",
+        "apps/qt-shell/menu_bridge.cpp",
+        "apps/qt-shell/live_menu_session.cpp",
+        "apps/qt-shell/live_preferences_menu_controller.cpp",
+        "apps/qt-shell/preferences_widget.cpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 6054820,
+          "build": "nocd-40209ca7",
+          "relation": "data",
+          "scope": "Pinned radio-group membership; builder remains documented, not assigned a discovered function here."
+        }
+      ],
+      "scope": "Bounded array, callback, vtable, group and availability guards; Main live control construction, synthetic rejected shapes.",
+      "status": {
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "live_observation",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "preferences",
+      "tests": [
+        "tools/test-menu-observer.py",
+        "tools/test-live-menus.py",
+        "tests/menu-preferences-bridge-test.cpp",
+        "tests/menu-preferences-controller-test.cpp"
+      ],
+      "title": "Original control identity and availability",
+      "validation_dependencies": [
+        "runtime/menu/drawing_actor_latches.h",
+        "runtime/menu/campaign_input_admission_observe.h"
+      ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/preferences-engine-contract.md",
+        "research/runtime/preferences-engine-bridge.md"
+      ],
+      "evidence": [],
+      "id": "PR.other-callers",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 6055492,
+          "build": "nocd-40209ca7",
+          "relation": "data",
+          "scope": "Mini vtable identity; ingress documented statically, unimplemented by Preferences adapter."
+        }
+      ],
+      "scope": "Mini ingress known statically; no live Mini, campaign or realm admission.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "preferences",
+      "tests": [
+        "tools/export-preferences-support.py"
+      ],
+      "title": "Other Preferences caller contracts"
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/preferences-engine-contract.md",
+        "research/runtime/preferences-engine-bridge.md",
+        "research/runtime/preferences-display-rebuild.md"
+      ],
+      "evidence": [
+        "UI25.original",
+        "UI25.live",
+        "UI25.qt"
+      ],
+      "id": "PR.display-rebuild",
+      "implementation": [
+        "runtime/menu/preferences_display.h",
+        "runtime/menu/observer.c"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4885344,
+          "build": "nocd-40209ca7",
+          "scope": "Leave decides rebuild"
+        },
+        {
+          "address": 4884720,
+          "build": "nocd-40209ca7",
+          "scope": "Display rebuild, static recovery only"
+        }
+      ],
+      "scope": "Original leave branch ordering (game-initialized/unchanged/changed/repeated) isolated; four actual Main changes in Xvfb/Wine virtual desktop, client dimensions/font modes/control continuation observed. No gameplay resource, hardware or visual equivalence.",
+      "status": {
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "live_observation",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "preferences",
+      "tests": [
+        "tools/test-preferences-contract.py",
+        "tests/preferences-contract-reference.cpp",
+        "tools/test-menu-observer.py",
+        "tools/test-live-menus.py",
+        "apps/qt-shell/live_preferences_display_test.cpp"
+      ],
+      "title": "Resolution change leave/display rebuild",
+      "validation_dependencies": [
+        "runtime/menu/drawing_actor_latches.h",
+        "runtime/menu/campaign_input_admission_observe.h"
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/isolated/success"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "id": "UI23.original",
+      "kind": "isolated_original",
+      "original_hash_pointer": "/source_sha256",
+      "record": "research/runtime/preferences-engine-bridge.json",
+      "scope": "V6 Main Preferences original delegation and Qt ownership; no native engine replacement, hardware audio, resolution change or restart durability",
+      "sha256": "ed9f7b89858c6ad0153af4c721bd149e23d21c9c5153139601d8387a5e02da92",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/isolated/success"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "id": "UI25.original",
+      "kind": "isolated_original",
+      "original_hash_pointer": "/source_sha256",
+      "record": "research/runtime/preferences-display-rebuild.json",
+      "scope": "Original Preferences enter, slider, OK/Cancel, writer and leave branch ordering with private dependency stubs; rebuild body/device/filesystem work stubbed; no real display/audio/filesystem or caller round trip",
+      "sha256": "162cd22b4a398757ae39a46bbbe92d823040c3db7c87e1c47ef2b5a226501d60",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/qt/success"
+        }
+      ],
+      "id": "UI25.qt",
+      "kind": "native_integration",
+      "record": "research/runtime/preferences-display-rebuild.json",
+      "scope": "UI25 retained original Main leave/display rebuilding: four alternating changes and two Cancels under Xvfb/Wine virtual desktop; gameplay leave ordering isolated only; no engine replacement, physical monitor or pixel/font equivalence.",
+      "sha256": "162cd22b4a398757ae39a46bbbe92d823040c3db7c87e1c47ef2b5a226501d60",
+      "sources_pointer": "/sources"
+    }
+  ],
+  "scenarios": [],
+  "schema": 1,
+  "subsystem": "PR"
+}

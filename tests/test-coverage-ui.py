@@ -12,6 +12,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 from coverage_ui import binary_view, enrich_behaviors, measure, safe_file, summarize, union_size, track_view, spell_view, request_authority_allowed, CoverageServer, ROOT, TRACKS
+from coverage_register import load_register
 from coverage_rendering_artifacts import rendering_artifacts_view, artifact_files
 
 
@@ -278,7 +279,7 @@ class TracksTest(unittest.TestCase):
 
     def test_curated_goal_ids_are_registered_and_future_changes_stay_separate(self):
         definition=json.loads((ROOT/TRACKS).read_text())
-        register=json.loads((ROOT/'research/runtime/coverage/register.json').read_text())
+        register=load_register(ROOT)
         ids={b['id'] for b in register['behaviors']}
         for t in definition['tracks']:
             self.assertTrue(t['milestones'])
@@ -291,7 +292,7 @@ class TracksTest(unittest.TestCase):
 
     def test_native_rendering_focus_links_and_replacement_requirements(self):
         definition=json.loads((ROOT/TRACKS).read_text())
-        register=json.loads((ROOT/'research/runtime/coverage/register.json').read_text())
+        register=load_register(ROOT)
         track=next(t for t in definition['tracks'] if t['id']=='rendering')
         focus=track['focus']
         by_id={b['id']:b for b in register['behaviors']}
@@ -309,7 +310,7 @@ class TracksTest(unittest.TestCase):
 
     def test_simulation_roadmap_keeps_native_results_and_original_gates_separate(self):
         definition=json.loads((ROOT/TRACKS).read_text())
-        register=json.loads((ROOT/'research/runtime/coverage/register.json').read_text())
+        register=load_register(ROOT)
         track=next(t for t in definition['tracks'] if t['id']=='simulation')
         documents={p for b in register['behaviors'] for p in b['documents']}
         self.assertTrue(set(track['focus']['documents']) <= documents)
@@ -332,7 +333,7 @@ class TracksTest(unittest.TestCase):
 
     def test_rendering_followup_keeps_delivered_code_and_acceptance_separate(self):
         definition=json.loads((ROOT/TRACKS).read_text())
-        register=json.loads((ROOT/'research/runtime/coverage/register.json').read_text())
+        register=load_register(ROOT)
         track=next(t for t in definition['tracks'] if t['id']=='rendering')
         self.assertIn('Validate bounded',track['focus']['next_title'])
         evidence=[{**e,'freshness':'current'} for e in register['evidence']]
@@ -356,7 +357,7 @@ class TracksTest(unittest.TestCase):
 class SpellProgressTest(unittest.TestCase):
     def setUp(self):
         self.definition = json.loads((ROOT/TRACKS).read_text())
-        self.register = json.loads((ROOT/'research/runtime/coverage/register.json').read_text())
+        self.register = load_register(ROOT)
         self.by_id = {b['id']: b for b in self.register['behaviors']}
 
     def test_named_and_unused_catalogs_partition_all_ids_without_removing_gates(self):

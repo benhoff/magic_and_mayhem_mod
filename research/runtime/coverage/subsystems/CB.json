@@ -1,0 +1,1273 @@
+{
+  "behaviors": [
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/ordinary-health.md"
+      ],
+      "evidence": [
+        "NS23.health-original",
+        "NS23.health-native",
+        "NS24.health-original",
+        "NS24.health-native",
+        "NS25.health-regression-original",
+        "NS25.health-regression-native",
+        "NS68.encounter-health-original"
+      ],
+      "id": "CB.ordinary-health",
+      "implementation": [
+        "reconstruction/combat/health.cpp",
+        "reconstruction/combat/health.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5273072,
+          "build": "nocd-40209ca7",
+          "scope": "Selected declared ordinary-domain branches only; whole function/callers are not implied."
+        },
+        {
+          "address": 5273328,
+          "build": "nocd-40209ca7",
+          "scope": "Selected declared ordinary-domain branches only; whole function/callers are not implied."
+        },
+        {
+          "address": 5327248,
+          "build": "nocd-40209ca7",
+          "scope": "Selected declared ordinary-domain branches only; whole function/callers are not implied."
+        },
+        {
+          "address": 5371360,
+          "build": "nocd-40209ca7",
+          "scope": "Selected declared ordinary-domain branches only; whole function/callers are not implied."
+        }
+      ],
+      "scope": "No-CD class1/type17 creature projection, empty creature/effect pools and declared helper returns: ordinary/rank1/rank2 configured maximum arithmetic; rank0 signed healing cap, dead/global refusals, nonlethal/ordinary lethal health and selected cleanup fields, health bar/dirty, incoming damage displays, contribution increments and ordered callback arguments. Full helper effects/XP semantics, cached linked contributions, special leader/illusion/explosion/scenario or ranked lethal branches, melee RNG/timing and live replacement excluded. NS24 extends explicit contribution IDs/nullable lookup returns and lethal detach slot argument; helper internals remain excluded.",
+      "status": {
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "combat",
+      "tests": [
+        "tests/ordinary-health-test.cpp",
+        "tools/test-ordinary-health.py"
+      ],
+      "title": "Ordinary creature signed health and lethal projection",
+      "validation_dependencies": [
+        "reconstruction/combat/CMakeLists.txt",
+        "tests/sprite-binary-reference.cpp",
+        "tools/export-health-contract.py",
+        "tools/test-ordinary-health.py"
+      ],
+      "validation_domain": {
+        "branches": [
+          "signed INT_MIN/INT_MAX and zero/nonpositive requests",
+          "dead/global/status/immunity refusals",
+          "unsigned multiply/division wrap and percent0/25/99/100/101/UINT_MAX",
+          "quarter and absorption response/notification branches",
+          "healing cap and zero maximum",
+          "rank0 ordinary lethal cleanup and retained active flag",
+          "incoming per-owner damage fields and contribution/statistics call arguments",
+          "healthbar/dirty state and maximum rank0/1/2 arithmetic",
+          "explicit contribution IDs including UINT_MAX, null lookup returns and arbitrary supplied detach slot"
+        ],
+        "exclusions": [
+          "live replacement",
+          "whole helper effects and experience semantics",
+          "leaders/illusions/scenario/explosion and ranked lethal branches",
+          "nonempty entity/effect pools and cached contribution chains"
+        ],
+        "inputs": [
+          "class1/type17 synthetic creature",
+          "empty original creature/effect pools and null cached contribution links",
+          "explicit helper return values; endpoint argument traces",
+          "original body and18 private endpoint redirects"
+        ]
+      }
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/ordinary-health.md"
+      ],
+      "evidence": [
+        "NS23.health-original",
+        "NS23.health-native",
+        "NS24.health-original",
+        "NS24.health-native",
+        "NS25.health-regression-original",
+        "NS25.health-regression-native",
+        "NS68.encounter-health-original"
+      ],
+      "id": "CB.defended-damage",
+      "implementation": [
+        "reconstruction/combat/health.cpp",
+        "reconstruction/combat/health.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5326944,
+          "build": "nocd-40209ca7",
+          "scope": "Selected declared ordinary-domain branches only; whole function/callers are not implied."
+        }
+      ],
+      "scope": "No-CD class1/type17 rank0 defended entry projection: signed nonpositive refusal, supplied status8/immunity gate, low32 mitigation multiply with unsigned /100, quarter reduction, absorption modes1/2 with declared response returns, feedback callback ordering and signed health handoff. Status/response/feedback helper internals, special creature effects, complete AI/combat and live replacement excluded. NS24 extends explicit contribution IDs/nullable lookup returns and lethal detach slot argument; helper internals remain excluded.",
+      "status": {
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "combat",
+      "tests": [
+        "tests/ordinary-health-test.cpp",
+        "tools/test-ordinary-health.py"
+      ],
+      "title": "Ordinary creature defended damage admission",
+      "validation_dependencies": [
+        "reconstruction/combat/CMakeLists.txt",
+        "tests/sprite-binary-reference.cpp",
+        "tools/export-health-contract.py",
+        "tools/test-ordinary-health.py"
+      ],
+      "validation_domain": {
+        "branches": [
+          "signed INT_MIN/INT_MAX and zero/nonpositive requests",
+          "dead/global/status/immunity refusals",
+          "unsigned multiply/division wrap and percent0/25/99/100/101/UINT_MAX",
+          "quarter and absorption response/notification branches",
+          "healing cap and zero maximum",
+          "rank0 ordinary lethal cleanup and retained active flag",
+          "incoming per-owner damage fields and contribution/statistics call arguments",
+          "healthbar/dirty state and maximum rank0/1/2 arithmetic",
+          "explicit contribution IDs including UINT_MAX, null lookup returns and arbitrary supplied detach slot"
+        ],
+        "exclusions": [
+          "live replacement",
+          "whole helper effects and experience semantics",
+          "leaders/illusions/scenario/explosion and ranked lethal branches",
+          "nonempty entity/effect pools and cached contribution chains"
+        ],
+        "inputs": [
+          "class1/type17 synthetic creature",
+          "empty original creature/effect pools and null cached contribution links",
+          "explicit helper return values; endpoint argument traces",
+          "original body and18 private endpoint redirects"
+        ]
+      }
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/ordinary-melee.md",
+        "research/runtime/native-installed-encounter.md"
+      ],
+      "evidence": [
+        "NS24.melee-original",
+        "NS24.melee-native",
+        "NS25.melee-regression-original",
+        "NS25.melee-regression-native",
+        "NS68.encounter-melee-original"
+      ],
+      "id": "CB.ordinary-melee",
+      "implementation": [
+        "reconstruction/combat/melee.cpp",
+        "reconstruction/combat/melee.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5292240,
+          "build": "nocd-40209ca7",
+          "scope": "Selected declared ordinary melee branches only; whole function/callers excluded."
+        },
+        {
+          "address": 5562736,
+          "build": "nocd-40209ca7",
+          "scope": "Selected declared ordinary melee branches only; whole function/callers excluded."
+        },
+        {
+          "address": 5562880,
+          "build": "nocd-40209ca7",
+          "scope": "Selected declared ordinary melee branches only; whole function/callers excluded."
+        },
+        {
+          "address": 5326944,
+          "build": "nocd-40209ca7",
+          "scope": "Selected declared ordinary melee branches only; whole function/callers excluded."
+        }
+      ],
+      "scope": "No-CD type17 vs type17, no evasion/cached contributions, hostile distinct owners: signed wrapping HTH/power/physical/height/response/rank/status arithmetic, damage and conditional stun draw ordering, composed rank0 ordinary target health. Response classification/modifier and stun returns explicit boundaries; full stun, audio/XP/effect helpers, special creatures, reach/target selection and live replacement excluded. Charge scalar thresholds200/500/750/1000, signed wrapping interpolation, consumed charge flag and synchronous damage-before-stun dispatch including one supplied stun RNG draw are covered. A signed charge modifier strictly greater than200 admits the optional null effect endpoint after attack sound.",
+      "status": {
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "combat",
+      "tests": [
+        "tests/ordinary-melee-test.cpp",
+        "tools/test-ordinary-melee.py"
+      ],
+      "title": "Ordinary type17 melee arithmetic and original random draw ordering",
+      "validation_dependencies": [
+        "assets/animation.hpp",
+        "assets/animation_decode.cpp",
+        "assets/asset_file.hpp",
+        "assets/path_resolver.hpp",
+        "reconstruction/animation/no_cd.cpp",
+        "reconstruction/animation/no_cd.hpp",
+        "reconstruction/combat/CMakeLists.txt",
+        "reconstruction/combat/health.cpp",
+        "reconstruction/combat/health.hpp",
+        "tests/ordinary-health-test.cpp",
+        "tests/sprite-binary-reference.cpp"
+      ],
+      "validation_domain": {
+        "branches": [
+          "signed DWORD arithmetic and overflow",
+          "physical/power/height/rank/status adjustments",
+          "nonpositive damage early return and conditional stun draws",
+          "blocked/missing event2 target and event1 cooldown",
+          "full installed animation-to-melee-to-health chain with lethal/nonlethal targets",
+          "charge threshold ties/overflow and synchronous endpoint order with additional stun admission RNG consumption"
+        ],
+        "exclusions": [
+          "evasion",
+          "special creatures",
+          "stun/effect/audio/credit helper internals",
+          "AI/reach/sequence selection",
+          "live equivalence and replacement"
+        ],
+        "inputs": [
+          "type17 vs type17 ordinary creature pair",
+          "original global RNG words/cursors",
+          "supplied response/stun/null effect and credit lookup returns",
+          "shipped Crocodile ANI24..31"
+        ]
+      }
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/ordinary-melee.md"
+      ],
+      "evidence": [
+        "NS24.melee-original",
+        "NS24.melee-native",
+        "NS25.melee-regression-original",
+        "NS25.melee-regression-native",
+        "NS68.encounter-melee-original"
+      ],
+      "id": "CB.melee-animation-event",
+      "implementation": [
+        "reconstruction/combat/melee.cpp",
+        "reconstruction/combat/melee.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5302176,
+          "build": "nocd-40209ca7",
+          "recovered_range": "combat-main-melee-action-50e7a0",
+          "scope": "Selected declared main action/forward controller branches only."
+        },
+        {
+          "address": 4607152,
+          "build": "nocd-40209ca7",
+          "scope": "Selected declared main action/forward controller branches only."
+        },
+        {
+          "address": 4607680,
+          "build": "nocd-40209ca7",
+          "scope": "Selected declared main action/forward controller branches only."
+        }
+      ],
+      "scope": "Main action a with no attached secondary animation: supplied events0/1/2/3/4, valid/missing event2 target, engagement decrement/clamp, blocked hit, post-damage recent attacker, event1 ready request and randomized cooldown/slow flag; Crocodile ANI24..31 unchanged forward controller timing and native continuation. Event4 creature audio, full ready/behavior callbacks, attack sequence selection, reach, live scheduling and replacement excluded.",
+      "status": {
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "combat",
+      "tests": [
+        "tests/ordinary-melee-test.cpp",
+        "tools/test-ordinary-melee.py"
+      ],
+      "title": "Original main melee action event and installed forward animation timing",
+      "validation_dependencies": [
+        "assets/animation.hpp",
+        "assets/animation_decode.cpp",
+        "assets/asset_file.hpp",
+        "assets/path_resolver.hpp",
+        "reconstruction/animation/no_cd.cpp",
+        "reconstruction/animation/no_cd.hpp",
+        "reconstruction/combat/CMakeLists.txt",
+        "reconstruction/combat/health.cpp",
+        "reconstruction/combat/health.hpp",
+        "tests/ordinary-health-test.cpp",
+        "tests/sprite-binary-reference.cpp"
+      ],
+      "validation_domain": {
+        "branches": [
+          "signed DWORD arithmetic and overflow",
+          "physical/power/height/rank/status adjustments",
+          "nonpositive damage early return and conditional stun draws",
+          "blocked/missing event2 target and event1 cooldown",
+          "full installed animation-to-melee-to-health chain with lethal/nonlethal targets"
+        ],
+        "exclusions": [
+          "evasion and charge",
+          "special creatures",
+          "stun/effect/audio/credit helper internals",
+          "AI/reach/sequence selection",
+          "live equivalence and replacement"
+        ],
+        "inputs": [
+          "type17 vs type17 ordinary creature pair",
+          "original global RNG words/cursors",
+          "supplied response/stun/null effect and credit lookup returns",
+          "shipped Crocodile ANI24..31"
+        ]
+      }
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/creature-ai-combat-spells.md",
+        "research/runtime/creature-control.md"
+      ],
+      "evidence": [
+        "NS25.control-original",
+        "NS25.control-native",
+        "NS25.control-original-v2",
+        "NS25.control-native-v2",
+        "NS68.encounter-control-original"
+      ],
+      "id": "CB.melee-reach",
+      "implementation": [
+        "reconstruction/combat/control.cpp",
+        "reconstruction/combat/control.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5291360,
+          "build": "nocd-40209ca7",
+          "scope": "Wrapped XY, footprint perimeter, vertical overlap and endpoint selection; diagonal legality supplied separately."
+        },
+        {
+          "address": 5294384,
+          "build": "nocd-40209ca7",
+          "scope": "Wrapped XY, footprint perimeter, vertical overlap and endpoint selection; diagonal legality supplied separately."
+        },
+        {
+          "address": 5196592,
+          "build": "nocd-40209ca7",
+          "scope": "Wrapped XY, footprint perimeter, vertical overlap and endpoint selection; diagonal legality supplied separately."
+        }
+      ],
+      "scope": "Wrapped XY, footprint perimeter, vertical overlap and endpoint selection; diagonal legality supplied separately.",
+      "status": {
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "creature-control",
+      "tests": [
+        "tests/creature-control-test.cpp",
+        "tools/test-creature-control.py"
+      ],
+      "title": "Melee footprints and diagonal admission",
+      "validation_dependencies": [
+        "reconstruction/combat/ai.hpp",
+        "reconstruction/combat/control.hpp",
+        "tests/sprite-binary-reference.cpp"
+      ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/creature-ai-combat-spells.md",
+        "research/runtime/creature-control.md"
+      ],
+      "evidence": [
+        "NS25.control-original",
+        "NS25.control-native",
+        "NS25.control-original-v2",
+        "NS25.control-native-v2",
+        "NS68.encounter-control-original"
+      ],
+      "id": "CB.creature-stun",
+      "implementation": [
+        "reconstruction/combat/control.cpp",
+        "reconstruction/combat/control.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5296224,
+          "build": "nocd-40209ca7",
+          "scope": "Typed control state and helper event ordering; ordinary empty effect ownership; movement legality and request outcomes supplied; special effect ownership and live composition pending."
+        },
+        {
+          "address": 5305744,
+          "build": "nocd-40209ca7",
+          "recovered_range": "creature-stun-action-50f590",
+          "scope": "Typed control state and helper event ordering; ordinary empty effect ownership; movement legality and request outcomes supplied; special effect ownership and live composition pending."
+        },
+        {
+          "address": 5378400,
+          "build": "nocd-40209ca7",
+          "scope": "Typed control state and helper event ordering; ordinary empty effect ownership; movement legality and request outcomes supplied; special effect ownership and live composition pending."
+        },
+        {
+          "address": 5379104,
+          "build": "nocd-40209ca7",
+          "scope": "Typed control state and helper event ordering; ordinary empty effect ownership; movement legality and request outcomes supplied; special effect ownership and live composition pending."
+        },
+        {
+          "address": 5306304,
+          "build": "nocd-40209ca7",
+          "scope": "Typed control state and helper event ordering; ordinary empty effect ownership; movement legality and request outcomes supplied; special effect ownership and live composition pending."
+        }
+      ],
+      "scope": "Typed control state and helper event ordering; ordinary empty effect ownership; movement legality and request outcomes supplied; special effect ownership and live composition pending.",
+      "status": {
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "creature-control",
+      "tests": [
+        "tests/creature-control-test.cpp",
+        "tools/test-creature-control.py"
+      ],
+      "title": "Stun admission, action timer and knockback",
+      "validation_dependencies": [
+        "reconstruction/combat/ai.hpp",
+        "reconstruction/combat/control.hpp",
+        "tests/sprite-binary-reference.cpp"
+      ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/native-installed-encounter.md"
+      ],
+      "evidence": [
+        "NS68.installed-encounter-original-trace"
+      ],
+      "id": "CB.encounter-combat-trace",
+      "implementation": [
+        "reconstruction/combat/melee.cpp",
+        "reconstruction/combat/health.cpp",
+        "reconstruction/animation/controller.cpp",
+        "tests/encounter-combat-trace-reference.cpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5302176,
+          "build": "nocd-40209ca7",
+          "recovered_range": "combat-main-melee-action-50e7a0",
+          "scope": "Bounded selected original-body replay on captured ordinary installed encounter states with declared lower endpoints; whole frame/campaign excluded."
+        },
+        {
+          "address": 5292240,
+          "build": "nocd-40209ca7",
+          "scope": "Bounded selected original-body replay on captured ordinary installed encounter states with declared lower endpoints; whole frame/campaign excluded."
+        },
+        {
+          "address": 4607152,
+          "build": "nocd-40209ca7",
+          "scope": "Bounded selected original-body replay on captured ordinary installed encounter states with declared lower endpoints; whole frame/campaign excluded."
+        },
+        {
+          "address": 4607680,
+          "build": "nocd-40209ca7",
+          "scope": "Bounded selected original-body replay on captured ordinary installed encounter states with declared lower endpoints; whole frame/campaign excluded."
+        },
+        {
+          "address": 5562880,
+          "build": "nocd-40209ca7",
+          "scope": "Bounded selected original-body replay on captured ordinary installed encounter states with declared lower endpoints; whole frame/campaign excluded."
+        },
+        {
+          "address": 5326944,
+          "build": "nocd-40209ca7",
+          "scope": "Bounded selected original-body replay on captured ordinary installed encounter states with declared lower endpoints; whole frame/campaign excluded."
+        },
+        {
+          "address": 5273328,
+          "build": "nocd-40209ca7",
+          "scope": "Bounded selected original-body replay on captured ordinary installed encounter states with declared lower endpoints; whole frame/campaign excluded."
+        },
+        {
+          "address": 5371360,
+          "build": "nocd-40209ca7",
+          "scope": "Bounded selected original-body replay on captured ordinary installed encounter states with declared lower endpoints; whole frame/campaign excluded."
+        }
+      ],
+      "scope": "Actual captured first-actor ordinary main-action states with real installed forward ANI sequence, RNG/charge/response parameters and full ordinary target health. Unchanged50e7a0/50c0d0/controller/RNG/health bodies compare ordered declared endpoints, charge consumption, actor/health guards, ANI timing and random consumption; native published target health and retained ready-action recovery are checked. Stun admission consumes one supplied RNG word and returns canonical native admission; stun/transition/audio/World consequences and whole frame excluded.",
+      "status": {
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "creature-ai",
+      "tests": [
+        "tests/encounter-combat-trace-reference.cpp",
+        "tests/encounter-trace.hpp",
+        "tools/test-encounter-trace.py"
+      ],
+      "title": "Original combat/action trace on installed encounter states",
+      "validation_dependencies": [
+        "apps/combat-sandbox/main.cpp",
+        "apps/command-session/CMakeLists.txt",
+        "apps/command-session/codec.cpp",
+        "apps/command-session/native_geometry.cpp",
+        "apps/command-session/native_geometry.hpp",
+        "apps/command-session/native_providers.cpp",
+        "apps/command-session/native_providers.hpp",
+        "apps/command-session/native_state.hpp",
+        "apps/command-session/runtime.cpp",
+        "apps/command-session/runtime.hpp",
+        "apps/native-encounter/CMakeLists.txt",
+        "apps/native-encounter/combat.cpp",
+        "apps/native-encounter/encounter.hpp",
+        "apps/native-encounter/main.cpp",
+        "apps/native-encounter/profile.cpp",
+        "apps/world-sandbox/frozen_navigation.cpp",
+        "apps/world-sandbox/frozen_navigation.hpp",
+        "apps/world-sandbox/main.cpp",
+        "apps/world-scene/map_navigation.cpp",
+        "apps/world-scene/map_navigation.hpp",
+        "assets/animation.hpp",
+        "assets/animation_decode.cpp",
+        "assets/asset_file.hpp",
+        "assets/config_loader.cpp",
+        "assets/creature_movement.cpp",
+        "assets/creature_movement.hpp",
+        "assets/map.cpp",
+        "assets/map.hpp",
+        "assets/packed_container.cpp",
+        "assets/path_resolver.hpp",
+        "assets/persistence.hpp",
+        "assets/persistence_internal.hpp",
+        "assets/terrain_catalog.cpp",
+        "assets/terrain_catalog.hpp",
+        "game/CMakeLists.txt",
+        "game/persistence/snapshot.cpp",
+        "game/persistence/snapshot.hpp",
+        "game/persistence/store_posix.cpp",
+        "game/simulation/combat.cpp",
+        "game/simulation/combat.hpp",
+        "game/simulation/creature_encounter.cpp",
+        "game/simulation/creature_encounter.hpp",
+        "game/simulation/creature_rules_session.cpp",
+        "game/simulation/creature_rules_session.hpp",
+        "game/simulation/health_rules.cpp",
+        "game/simulation/health_rules.hpp",
+        "game/simulation/melee_exchange.cpp",
+        "game/simulation/melee_exchange.hpp",
+        "game/simulation/movement.cpp",
+        "game/simulation/movement.hpp",
+        "game/simulation/occupancy.cpp",
+        "game/simulation/occupancy.hpp",
+        "game/simulation/skirmish.cpp",
+        "game/simulation/skirmish.hpp",
+        "game/simulation/tick_clock.cpp",
+        "game/simulation/tick_clock.hpp",
+        "game/simulation/world.cpp",
+        "game/simulation/world.hpp",
+        "reconstruction/animation/CMakeLists.txt",
+        "reconstruction/animation/attachment.cpp",
+        "reconstruction/animation/attachment.hpp",
+        "reconstruction/animation/controller.cpp",
+        "reconstruction/animation/controller.hpp",
+        "reconstruction/animation/no_cd.cpp",
+        "reconstruction/animation/no_cd.hpp",
+        "reconstruction/animation/placement.cpp",
+        "reconstruction/animation/placement.hpp",
+        "reconstruction/combat/ai.cpp",
+        "reconstruction/combat/ai.hpp",
+        "reconstruction/combat/autonomy.cpp",
+        "reconstruction/combat/autonomy.hpp",
+        "reconstruction/combat/autonomy_tables.hpp",
+        "reconstruction/combat/control.cpp",
+        "reconstruction/combat/control.hpp",
+        "reconstruction/combat/health.cpp",
+        "reconstruction/combat/health.hpp",
+        "reconstruction/combat/melee.cpp",
+        "reconstruction/combat/melee.hpp",
+        "reconstruction/creature-ai/action_callbacks.cpp",
+        "reconstruction/creature-ai/action_callbacks.hpp",
+        "reconstruction/creature-ai/action_execution.cpp",
+        "reconstruction/creature-ai/actor_route_request.hpp",
+        "reconstruction/creature-ai/actor_routing.hpp",
+        "reconstruction/creature-ai/attack_selection.cpp",
+        "reconstruction/creature-ai/attack_selection.hpp",
+        "reconstruction/creature-ai/behavior_execution.cpp",
+        "reconstruction/creature-ai/command_action_bodies.cpp",
+        "reconstruction/creature-ai/command_action_bodies.hpp",
+        "reconstruction/creature-ai/command_actions_owned.cpp",
+        "reconstruction/creature-ai/command_actions_owned.hpp",
+        "reconstruction/creature-ai/command_behaviors_owned.cpp",
+        "reconstruction/creature-ai/command_behaviors_owned.hpp",
+        "reconstruction/creature-ai/death_behavior.cpp",
+        "reconstruction/creature-ai/death_behavior.hpp",
+        "reconstruction/creature-ai/environment_pass.cpp",
+        "reconstruction/creature-ai/environment_pass.hpp",
+        "reconstruction/creature-ai/execution.cpp",
+        "reconstruction/creature-ai/execution.hpp",
+        "reconstruction/creature-ai/full_motion_action.cpp",
+        "reconstruction/creature-ai/full_motion_action.hpp",
+        "reconstruction/creature-ai/full_segment_setup.cpp",
+        "reconstruction/creature-ai/full_segment_setup.hpp",
+        "reconstruction/creature-ai/maintenance.cpp",
+        "reconstruction/creature-ai/maintenance.hpp",
+        "reconstruction/creature-ai/movement_behavior.cpp",
+        "reconstruction/creature-ai/movement_behavior.hpp",
+        "reconstruction/creature-ai/object_action.cpp",
+        "reconstruction/creature-ai/object_action.hpp",
+        "reconstruction/creature-ai/orders.cpp",
+        "reconstruction/creature-ai/owner_conversion.hpp",
+        "reconstruction/creature-ai/owner_counts.cpp",
+        "reconstruction/creature-ai/owner_counts.hpp",
+        "reconstruction/creature-ai/owner_target_repair.cpp",
+        "reconstruction/creature-ai/owner_target_repair.hpp",
+        "reconstruction/creature-ai/owner_transfer.cpp",
+        "reconstruction/creature-ai/owner_transfer.hpp",
+        "reconstruction/creature-ai/ownership_helpers.cpp",
+        "reconstruction/creature-ai/ownership_helpers.hpp",
+        "reconstruction/creature-ai/periodic.cpp",
+        "reconstruction/creature-ai/ranged_execution.cpp",
+        "reconstruction/creature-ai/resource.cpp",
+        "reconstruction/creature-ai/resource.hpp",
+        "reconstruction/creature-ai/route_execution.cpp",
+        "reconstruction/creature-ai/segment_completion.cpp",
+        "reconstruction/creature-ai/segment_completion.hpp",
+        "reconstruction/creature-ai/source_graph.hpp",
+        "reconstruction/creature-ai/special_flight_actions.cpp",
+        "reconstruction/creature-ai/special_flight_actions.hpp",
+        "reconstruction/creature-ai/transfer-commands-owned/CMakeLists.txt",
+        "reconstruction/creature-ai/transfer_commands_owned.cpp",
+        "reconstruction/creature-ai/transfer_commands_owned.hpp",
+        "reconstruction/creature-ai/transfer_delivery_owned.cpp",
+        "reconstruction/creature-ai/transfer_delivery_owned.hpp",
+        "reconstruction/creature-ai/transfer_follow_owned.cpp",
+        "reconstruction/creature-ai/transfer_follow_owned.hpp",
+        "reconstruction/creature-ai/transfer_idle_owned.cpp",
+        "reconstruction/creature-ai/transfer_idle_owned.hpp",
+        "reconstruction/creature-ai/transfer_owned.cpp",
+        "reconstruction/creature-ai/transfer_owned.hpp",
+        "reconstruction/creature-ai/transfer_queue_owned.cpp",
+        "reconstruction/creature-ai/transfer_queue_owned.hpp",
+        "reconstruction/creature-ai/transfer_reset_owned.cpp",
+        "reconstruction/creature-ai/transfer_reset_owned.hpp",
+        "reconstruction/creature-ai/transfer_targets_owned.cpp",
+        "reconstruction/creature-ai/transfer_targets_owned.hpp",
+        "reconstruction/motion/CMakeLists.txt",
+        "reconstruction/motion/creature_motion.cpp",
+        "reconstruction/motion/creature_motion.hpp",
+        "reconstruction/motion/creature_profile.cpp",
+        "reconstruction/motion/creature_profile.hpp",
+        "reconstruction/motion/segment_setup.cpp",
+        "reconstruction/motion/segment_setup.hpp",
+        "reconstruction/pathfinding/CMakeLists.txt",
+        "reconstruction/pathfinding/route_boundary.cpp",
+        "reconstruction/pathfinding/route_boundary.hpp",
+        "reconstruction/pathfinding/route_cell.cpp",
+        "reconstruction/pathfinding/route_cell.hpp",
+        "reconstruction/pathfinding/route_cell_support.cpp",
+        "reconstruction/pathfinding/route_cell_support.hpp",
+        "reconstruction/pathfinding/route_cell_validity.cpp",
+        "reconstruction/pathfinding/route_cell_validity.hpp",
+        "reconstruction/pathfinding/route_clearance.cpp",
+        "reconstruction/pathfinding/route_clearance.hpp",
+        "reconstruction/pathfinding/route_creature_acceptance.cpp",
+        "reconstruction/pathfinding/route_creature_acceptance.hpp",
+        "reconstruction/pathfinding/route_footprint_height.cpp",
+        "reconstruction/pathfinding/route_footprint_height.hpp",
+        "reconstruction/pathfinding/route_line.cpp",
+        "reconstruction/pathfinding/route_line.hpp",
+        "reconstruction/pathfinding/route_movement.cpp",
+        "reconstruction/pathfinding/route_movement.hpp",
+        "reconstruction/pathfinding/route_neighbor_replay.cpp",
+        "reconstruction/pathfinding/route_neighbors.cpp",
+        "reconstruction/pathfinding/route_neighbors.hpp",
+        "reconstruction/pathfinding/route_occupancy.cpp",
+        "reconstruction/pathfinding/route_occupancy.hpp",
+        "reconstruction/pathfinding/route_record_query.cpp",
+        "reconstruction/pathfinding/route_record_query.hpp",
+        "reconstruction/pathfinding/route_replay.cpp",
+        "reconstruction/pathfinding/route_request.cpp",
+        "reconstruction/pathfinding/route_request.hpp",
+        "reconstruction/pathfinding/route_scalar.cpp",
+        "reconstruction/pathfinding/route_scalar.hpp",
+        "reconstruction/pathfinding/route_search.cpp",
+        "reconstruction/pathfinding/route_search.hpp",
+        "reconstruction/pathfinding/route_validity.cpp",
+        "reconstruction/pathfinding/route_validity.hpp",
+        "reconstruction/pathfinding/route_world.cpp",
+        "reconstruction/pathfinding/route_world.hpp",
+        "reconstruction/rendering/terrain_map.cpp",
+        "reconstruction/rendering/terrain_map.hpp",
+        "tests/creature-control-test.cpp",
+        "tests/creature-execution-motion-test.cpp",
+        "tests/creature-execution-test.cpp",
+        "tests/encounter-combat-trace-reference.cpp",
+        "tests/encounter-control-trace-reference.cpp",
+        "tests/encounter-motion-trace-reference.cpp",
+        "tests/encounter-trace.hpp",
+        "tests/native-command-action-bodies-session-test.cpp",
+        "tests/native-command-action-session-test.cpp",
+        "tests/native-command-behavior-session-test.cpp",
+        "tests/native-command-session-test.cpp",
+        "tests/native-creature-providers-test.cpp",
+        "tests/native-encounter-test.cpp",
+        "tests/ordinary-health-test.cpp",
+        "tests/ordinary-melee-test.cpp",
+        "tests/sprite-binary-reference.cpp",
+        "tools/test-encounter-trace.py",
+        "tools/test-installed-encounter.py"
+      ],
+      "validation_domain": {
+        "excluded": [
+          "Whole original frame/campaign/live equivalence",
+          "Special creatures, overlays, unknown World services and gameplay balance changes"
+        ],
+        "included": [
+          "Actual selected installed bytes; bounded ordinary two-actor encounter states and independently scoped helper projections"
+        ]
+      }
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/ordinary-melee.md",
+        "research/runtime/native-installed-encounter.md"
+      ],
+      "evidence": [
+        "NS68.encounter-melee-original"
+      ],
+      "id": "CB.melee-charge-50c4ea",
+      "implementation": [
+        "reconstruction/combat/melee.cpp",
+        "reconstruction/combat/melee.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5292240,
+          "build": "nocd-40209ca7",
+          "scope": "Selected declared ordinary melee branches only; whole function/callers excluded."
+        },
+        {
+          "address": 5562736,
+          "build": "nocd-40209ca7",
+          "scope": "Selected declared ordinary melee branches only; whole function/callers excluded."
+        },
+        {
+          "address": 5562880,
+          "build": "nocd-40209ca7",
+          "scope": "Selected declared ordinary melee branches only; whole function/callers excluded."
+        },
+        {
+          "address": 5326944,
+          "build": "nocd-40209ca7",
+          "scope": "Selected declared ordinary melee branches only; whole function/callers excluded."
+        }
+      ],
+      "scope": "NoCD50c4ea..50c5ba ordinary charge branch inside50c0d0: consume16c, signed scalar thresholds200/500/750/1000, low32 bonus interpolation and wrapping modifier accumulation. No evasion or other special melee branches. Synchronous declared damage/stun endpoint ordering includes supplied extra stun RNG draw. A signed charge modifier strictly greater than200 admits the optional null effect endpoint after attack sound.",
+      "status": {
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "combat",
+      "tests": [
+        "tests/ordinary-melee-test.cpp",
+        "tools/test-ordinary-melee.py"
+      ],
+      "title": "Original consumed melee charge bonus",
+      "validation_dependencies": [
+        "assets/animation.hpp",
+        "assets/animation_decode.cpp",
+        "assets/asset_file.hpp",
+        "assets/path_resolver.hpp",
+        "reconstruction/animation/no_cd.cpp",
+        "reconstruction/animation/no_cd.hpp",
+        "reconstruction/combat/CMakeLists.txt",
+        "reconstruction/combat/health.cpp",
+        "reconstruction/combat/health.hpp",
+        "tests/ordinary-health-test.cpp",
+        "tests/sprite-binary-reference.cpp"
+      ],
+      "validation_domain": {
+        "branches": [
+          "signed DWORD arithmetic and overflow",
+          "physical/power/height/rank/status adjustments",
+          "nonpositive damage early return and conditional stun draws",
+          "blocked/missing event2 target and event1 cooldown",
+          "full installed animation-to-melee-to-health chain with lethal/nonlethal targets",
+          "charge threshold ties/overflow and synchronous endpoint order with additional stun admission RNG consumption"
+        ],
+        "exclusions": [
+          "evasion",
+          "special creatures",
+          "stun/effect/audio/credit helper internals",
+          "AI/reach/sequence selection",
+          "live equivalence and replacement"
+        ],
+        "inputs": [
+          "type17 vs type17 ordinary creature pair",
+          "original global RNG words/cursors",
+          "supplied response/stun/null effect and credit lookup returns",
+          "shipped Crocodile ANI24..31"
+        ]
+      }
+    }
+  ],
+  "evidence": [
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/native_passed"
+        },
+        {
+          "equals": true,
+          "pointer": "/sanitizer_passed"
+        },
+        {
+          "equals": 8614,
+          "pointer": "/cases"
+        },
+        {
+          "equals": 36803,
+          "pointer": "/events"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_target_text_unchanged"
+        },
+        {
+          "equals": true,
+          "pointer": "/object_write_guards"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_manifest_verified_before_after"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_unchanged"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "claims_pointer": "/claims",
+      "id": "NS23.health-original",
+      "kind": "isolated_original",
+      "original_hash_pointer": "/source_executable_sha256",
+      "record": "research/runtime/ordinary-health-original-20261012.json",
+      "scope": "Declared-source unchanged No-CD x86 execution:8614 ordinary state/callback projections and36803 ordered endpoint events; five target bodies and object/config guards, explicit18 helper boundaries. Full helper effects and special deaths excluded.",
+      "sha256": "ca3e7abb82759418ad70810fd037a78b3586d1b985c641189669809e862be2e1",
+      "sources_pointer": "/source_sha256"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/native_passed"
+        },
+        {
+          "equals": true,
+          "pointer": "/sanitizer_passed"
+        },
+        {
+          "equals": 8614,
+          "pointer": "/cases"
+        },
+        {
+          "equals": 36803,
+          "pointer": "/events"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_target_text_unchanged"
+        },
+        {
+          "equals": true,
+          "pointer": "/object_write_guards"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_manifest_verified_before_after"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_unchanged"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "NS23.health-native",
+      "kind": "native_integration",
+      "record": "research/runtime/ordinary-health-original-20261012.json",
+      "scope": "Native and ASan/UBSan ordinary model corpus/literal controls, scoped alongside isolated-original comparison; callback projections only.",
+      "sha256": "ca3e7abb82759418ad70810fd037a78b3586d1b985c641189669809e862be2e1",
+      "sources_pointer": "/source_sha256"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_unchanged"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_target_text_unchanged"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "claims_pointer": "/claims",
+      "id": "NS24.melee-original",
+      "kind": "isolated_original",
+      "original_hash_pointer": "/source_executable_sha256",
+      "record": "research/runtime/ordinary-melee-original-20261012.json",
+      "scope": "Declared ordinary melee/action/installed animation/RNG/health projection, with explicit supplied helper boundaries.",
+      "sha256": "8bdc1d62a7491a266b9805f384e9542947b60cf5900b5cd1be04ccee54d06bcc",
+      "sources_pointer": "/source_sha256"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_unchanged"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_target_text_unchanged"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "NS24.melee-native",
+      "kind": "native_integration",
+      "record": "research/runtime/ordinary-melee-original-20261012.json",
+      "scope": "Declared ordinary melee/action/installed animation/RNG/health projection, with explicit supplied helper boundaries.",
+      "sha256": "8bdc1d62a7491a266b9805f384e9542947b60cf5900b5cd1be04ccee54d06bcc",
+      "sources_pointer": "/source_sha256"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_unchanged"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_target_text_unchanged"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "claims_pointer": "/claims",
+      "id": "NS24.health-original",
+      "kind": "isolated_original",
+      "original_hash_pointer": "/source_executable_sha256",
+      "record": "research/runtime/ordinary-melee-health-followup-20261012.json",
+      "scope": "Extended ordinary health explicit contribution IDs/null returns and detach slot arguments.",
+      "sha256": "939f398dcf5c325b0b55cc9d16f1b257bfd0d1ee33fe14875ba98f485c056dd9",
+      "sources_pointer": "/source_sha256"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_unchanged"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_target_text_unchanged"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "NS24.health-native",
+      "kind": "native_integration",
+      "record": "research/runtime/ordinary-melee-health-followup-20261012.json",
+      "scope": "Extended ordinary health explicit contribution IDs/null returns and detach slot arguments.",
+      "sha256": "939f398dcf5c325b0b55cc9d16f1b257bfd0d1ee33fe14875ba98f485c056dd9",
+      "sources_pointer": "/source_sha256"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_unchanged"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_target_text_unchanged"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "claims_pointer": "/claims",
+      "id": "NS25.health-regression-original",
+      "kind": "isolated_original",
+      "original_hash_pointer": "/source_executable_sha256",
+      "record": "research/runtime/creature-control-health-regression-20261012.json",
+      "scope": "Fresh scoped regression after shared NS25 build additions; Extended ordinary health explicit contribution IDs/null returns and detach slot arguments.",
+      "sha256": "e5c786afd3b00e906f32a50112b12fc300797b78f73cb6f1a40c79021a0364f9",
+      "sources_pointer": "/source_sha256"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_unchanged"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_target_text_unchanged"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "NS25.health-regression-native",
+      "kind": "native_integration",
+      "record": "research/runtime/creature-control-health-regression-20261012.json",
+      "scope": "Fresh scoped regression after shared NS25 build additions; Extended ordinary health explicit contribution IDs/null returns and detach slot arguments.",
+      "sha256": "e5c786afd3b00e906f32a50112b12fc300797b78f73cb6f1a40c79021a0364f9",
+      "sources_pointer": "/source_sha256"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_unchanged"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_target_text_unchanged"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "claims_pointer": "/claims",
+      "id": "NS25.melee-regression-original",
+      "kind": "isolated_original",
+      "original_hash_pointer": "/source_executable_sha256",
+      "record": "research/runtime/creature-control-melee-regression-20261012.json",
+      "scope": "Fresh scoped regression after shared NS25 build additions; Declared ordinary melee/action/installed animation/RNG/health projection, with explicit supplied helper boundaries.",
+      "sha256": "cfc7b5c2ebbcd6c15c3aee1529e2a303cf632d7e3f4325eeebbecfba44b47ab5",
+      "sources_pointer": "/source_sha256"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_unchanged"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_target_text_unchanged"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "NS25.melee-regression-native",
+      "kind": "native_integration",
+      "record": "research/runtime/creature-control-melee-regression-20261012.json",
+      "scope": "Fresh scoped regression after shared NS25 build additions; Declared ordinary melee/action/installed animation/RNG/health projection, with explicit supplied helper boundaries.",
+      "sha256": "cfc7b5c2ebbcd6c15c3aee1529e2a303cf632d7e3f4325eeebbecfba44b47ab5",
+      "sources_pointer": "/source_sha256"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/native_passed"
+        },
+        {
+          "equals": true,
+          "pointer": "/sanitizer_passed"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_unchanged"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_target_text_unchanged"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_manifest_verified_before_after"
+        },
+        {
+          "equals": 10240,
+          "pointer": "/cases"
+        },
+        {
+          "equals": 4368,
+          "pointer": "/action_cases"
+        },
+        {
+          "equals": 18432,
+          "pointer": "/animation_ticks"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "claims_pointer": "/claims",
+      "id": "NS68.encounter-melee-original",
+      "kind": "isolated_original",
+      "original_hash_pointer": "/source_executable_sha256",
+      "record": "research/runtime/native-installed-encounter-melee-bound-ns68-20261014.json",
+      "scope": "Type17 vs type17 no-evasion melee arithmetic including charge and synchronous endpoint draw ordering, main action events, installed Crocodile ANI24..31 forward timing, composed ordinary health. Supplied response/stun/audio/effect endpoints; not full stun effects, reach/selection/AI, special creatures or live replacement.",
+      "sha256": "5b45e881a810590cf9e8ae5535075ae6ed5d0e26a3c05c0b7d7b0bc0bcae9b31",
+      "sources_pointer": "/source_sha256"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/native_passed"
+        },
+        {
+          "equals": true,
+          "pointer": "/sanitizer_passed"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_unchanged"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_target_text_unchanged"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_manifest_verified_before_after"
+        },
+        {
+          "equals": 8622,
+          "pointer": "/cases"
+        },
+        {
+          "equals": 36895,
+          "pointer": "/events"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "claims_pointer": "/claims",
+      "id": "NS68.encounter-health-original",
+      "kind": "isolated_original",
+      "original_hash_pointer": "/source_executable_sha256",
+      "record": "research/runtime/native-installed-encounter-health-bound-ns68-20261014.json",
+      "scope": "Class1/type17 ordinary creature projection: maximum, signed health, defended/direct damage and empty-pool ordinary cleanup. Explicit callback returns/endpoints; not complete helper effects, special death, melee timing, AI, XP or live replacement.",
+      "sha256": "53e9776cdf7a893803931dcfe853d1dbc31dd2644ac76c51f5d515b4136278b3",
+      "sources_pointer": "/source_sha256"
+    }
+  ],
+  "scenarios": [
+    {
+      "behaviors": [
+        "CB.ordinary-health",
+        "CB.defended-damage"
+      ],
+      "evidence": [
+        "NS23.health-native",
+        "NS24.health-native",
+        "NS25.health-regression-native"
+      ],
+      "id": "combat.ordinary-health",
+      "level": "headless",
+      "scope": "Class1/type17 ordinary state/callback projections and native literal controls, including unsigned defense arithmetic, heal caps, refusals and empty-pool ordinary cleanup; not whole callback effects or live game.",
+      "tests": [
+        "tests/ordinary-health-test.cpp",
+        "tools/test-ordinary-health.py"
+      ]
+    },
+    {
+      "behaviors": [
+        "CB.ordinary-melee",
+        "CB.melee-animation-event"
+      ],
+      "evidence": [
+        "NS24.melee-native",
+        "NS25.melee-regression-native"
+      ],
+      "id": "NS24.original-exchange",
+      "level": "headless",
+      "scope": "Pinned original comparison and native execution of the declared ordinary no-evasion/no-charge domain, supplied helpers and installed Crocodile forward ANI24..31; complete callback effects/AI/reach/stun/live scheduling excluded.",
+      "tests": [
+        "tests/ordinary-melee-test.cpp",
+        "tools/test-ordinary-melee.py"
+      ],
+      "title": "Isolated ordinary melee/action/animation/health projection"
+    }
+  ],
+  "schema": 1,
+  "subsystem": "CB"
+}

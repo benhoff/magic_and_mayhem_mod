@@ -1,0 +1,306 @@
+{
+  "behaviors": [
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "game/README.md",
+        "research/runtime/native-world-foundation.md",
+        "research/formats/native-world-snapshot.md",
+        "research/runtime/native-scene-lifecycle.md"
+      ],
+      "evidence": [
+        "REVIEW.WORLD.owned",
+        "FOUNDATIONS.world-native-20261019",
+        "SCENE.lifecycle-preview-20261020"
+      ],
+      "id": "WORLD.owned",
+      "implementation": [
+        "game/simulation/world.cpp",
+        "game/simulation/world.hpp",
+        "game/persistence/snapshot.cpp",
+        "game/persistence/snapshot.hpp",
+        "game/persistence/store_posix.cpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "scope": "Native bounded entity slots with generation handles, cleanup/release and incoming-reference repair; staged tick rollback, queued commands, owned subsystem blobs and native-v1 checkpoint decoding/encoding and POSIX atomic publication. Independent native-v1 bytes, malformed-state refusal and fresh-process idle continuation are exercised. Original world construction, scheduler/lifetime equivalence, legacy saved-world restoration, physical crash durability and live simulation replacement remain separate. Native Qt scene integration additionally exercises paused ownership admission, queued controls/checkpoint handoff and terminal release of the owned world; original gameplay composition remains excluded.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "preview",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "native_world",
+      "tests": [
+        "tests/native-world-test.cpp",
+        "tools/test-engine-foundations.py",
+        "tests/test-native-world.py",
+        "tests/world-session-lifecycle-test.cpp",
+        "tests/test-scene-lifecycle.py",
+        "tools/test-scene-lifecycle.py"
+      ],
+      "title": "Owned world records and persistence",
+      "validation_dependencies": [
+        "apps/world-sandbox/frozen_navigation.cpp",
+        "apps/world-sandbox/frozen_navigation.hpp",
+        "apps/world-sandbox/main.cpp",
+        "apps/world-scene/CMakeLists.txt",
+        "apps/world-scene/main.cpp",
+        "apps/world-scene/movement_controls.cpp",
+        "apps/world-scene/movement_controls.hpp",
+        "apps/world-scene/orders.cpp",
+        "apps/world-scene/orders.hpp",
+        "apps/world-scene/playback.cpp",
+        "apps/world-scene/playback.hpp",
+        "apps/world-scene/playback_controls.cpp",
+        "apps/world-scene/playback_controls.hpp",
+        "apps/world-scene/session.cpp",
+        "apps/world-scene/session.hpp",
+        "game/CMakeLists.txt",
+        "game/simulation/movement.cpp",
+        "game/simulation/movement.hpp",
+        "game/simulation/occupancy.cpp",
+        "game/simulation/occupancy.hpp",
+        "game/simulation/tick_clock.cpp",
+        "game/simulation/tick_clock.hpp",
+        "tests/scene-window-driver.cpp",
+        "tests/scene-window-driver.hpp",
+        "tools/coverage_claims.py",
+        "tools/create-movement-fixture.py",
+        "tools/draft-coverage-claims.py"
+      ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/native-world-foundation.md",
+        "research/runtime/native-scene-lifecycle.md"
+      ],
+      "evidence": [
+        "REVIEW.WORLD.sandbox",
+        "SCENE.lifecycle-preview-20261020"
+      ],
+      "id": "WORLD.sandbox",
+      "implementation": [
+        "apps/world-sandbox/frozen_navigation.cpp",
+        "apps/world-sandbox/main.cpp",
+        "apps/world-sandbox/frozen_navigation.hpp",
+        "apps/world-scene/session.cpp",
+        "apps/world-scene/session.hpp",
+        "apps/world-scene/main.cpp",
+        "apps/world-scene/playback.cpp",
+        "apps/world-scene/playback.hpp",
+        "apps/world-scene/orders.cpp",
+        "apps/world-scene/orders.hpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "scope": "Native owned session lifetime for bounded frozen navigation and native snapshots: validate construction before exposing a world; retain navigation, simulation, transient selection and playback under one application owner; admit semantic Qt controls and save/fresh-process continuation; terminal close retires timer/direct tick admission, clears selection and releases resources, deferring release until an in-flight step returns. Failed construction leaves independent scenes intact and failed ticks retain committed state. Production native window shutdown and fresh-window continuation use generated SPR/TTD/ANI/frozen inputs. Thread-confined, one lifetime per window, no in-place scene replacement. Complete original-world construction, all native CLI commands, arbitrary gameplay/entity profiles, original inputs/timing, hardware faults and live replacement remain separate.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "preview",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "native_world",
+      "tests": [
+        "tests/test-native-world.py",
+        "tests/world-session-lifecycle-test.cpp",
+        "tests/test-scene-lifecycle.py",
+        "tools/test-scene-lifecycle.py"
+      ],
+      "title": "Owned native scene session and frozen navigation lifecycle",
+      "validation_dependencies": [
+        "apps/world-scene/CMakeLists.txt",
+        "apps/world-scene/main.cpp",
+        "apps/world-scene/movement_controls.cpp",
+        "apps/world-scene/movement_controls.hpp",
+        "apps/world-scene/orders.cpp",
+        "apps/world-scene/orders.hpp",
+        "apps/world-scene/playback.cpp",
+        "apps/world-scene/playback.hpp",
+        "apps/world-scene/playback_controls.cpp",
+        "apps/world-scene/playback_controls.hpp",
+        "apps/world-scene/session.cpp",
+        "apps/world-scene/session.hpp",
+        "game/CMakeLists.txt",
+        "game/simulation/movement.cpp",
+        "game/simulation/movement.hpp",
+        "game/simulation/occupancy.cpp",
+        "game/simulation/occupancy.hpp",
+        "game/simulation/tick_clock.cpp",
+        "game/simulation/tick_clock.hpp",
+        "tests/scene-window-driver.cpp",
+        "tests/scene-window-driver.hpp",
+        "tools/coverage_claims.py",
+        "tools/create-movement-fixture.py",
+        "tools/draft-coverage-claims.py"
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.WORLD.owned",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Native identity/generation and checkpoint policy; original world creation and scheduler semantics remain separate. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "game/persistence/snapshot.cpp": "game/persistence/snapshot.cpp",
+        "game/persistence/snapshot.hpp": "game/persistence/snapshot.hpp",
+        "game/persistence/store_posix.cpp": "game/persistence/store_posix.cpp",
+        "game/simulation/world.cpp": "game/simulation/world.cpp",
+        "game/simulation/world.hpp": "game/simulation/world.hpp",
+        "tests/native-world-test.cpp": "tests/native-world-test.cpp"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.WORLD.sandbox",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Native executable fixture/session orchestration on frozen snapshots. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "apps/world-sandbox/frozen_navigation.cpp": "apps/world-sandbox/frozen_navigation.cpp",
+        "apps/world-sandbox/frozen_navigation.hpp": "apps/world-sandbox/frozen_navigation.hpp",
+        "apps/world-sandbox/main.cpp": "apps/world-sandbox/main.cpp",
+        "tests/test-native-world.py": "tests/test-native-world.py"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_stable"
+        },
+        {
+          "equals": true,
+          "pointer": "/groups/world/success"
+        },
+        {
+          "equals": false,
+          "pointer": "/original_execution"
+        },
+        {
+          "equals": false,
+          "pointer": "/device_output"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "FOUNDATIONS.world-native-20261019",
+      "kind": "native_integration",
+      "record": "research/runtime/engine-foundations-native-controls-20261019.json",
+      "scope": "Synthetic bounded native identity/lifecycle, transactional tick/refusal and independent native-v1 wire/fresh-process idle continuation. No original scheduler, legacy saves, preview or live replacement.",
+      "sha256": "750acb975cce1e4563586ec00e0bc65622bd0a738ea998362cc15c3eaf8ab6b4",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_stable"
+        },
+        {
+          "equals": true,
+          "pointer": "/inputs_stable"
+        },
+        {
+          "equals": true,
+          "pointer": "/sanitizers_passed"
+        },
+        {
+          "equals": 4,
+          "pointer": "/fresh_window_continuations"
+        },
+        {
+          "equals": 28,
+          "pointer": "/pixel_comparisons"
+        },
+        {
+          "equals": false,
+          "pointer": "/original_execution"
+        },
+        {
+          "equals": false,
+          "pointer": "/game_assets_read"
+        },
+        {
+          "equals": false,
+          "pointer": "/playtesting"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "SCENE.lifecycle-preview-20261020",
+      "kind": "native_integration",
+      "record": "research/runtime/native-scene-lifecycle-controls-20261020.json",
+      "scope": "Native scene lifetime/Qt controls and production-window startup, shutdown and fresh-window continuation on generated frozen/SPR/TTD/ANI inputs. No original game, installed assets, original comparison or live replacement.",
+      "sha256": "a3f5eea6e1b3abc5c1b3989a18d345dfd7516be6c52ca04f746edb65825aa7ef",
+      "sources_pointer": "/sources"
+    }
+  ],
+  "scenarios": [
+    {
+      "behaviors": [
+        "WORLD.owned"
+      ],
+      "evidence": [
+        "FOUNDATIONS.world-native-20261019"
+      ],
+      "id": "foundations.world-headless",
+      "level": "headless",
+      "scope": "Synthetic bounded native identity/lifecycle, transactional tick/refusal and independent native-v1 wire/fresh-process idle continuation. No original scheduler, legacy saves, preview or live replacement.",
+      "tests": [
+        "tools/test-engine-foundations.py",
+        "tests/native-world-test.cpp",
+        "tests/test-native-world.py"
+      ]
+    },
+    {
+      "behaviors": [
+        "WORLD.owned",
+        "WORLD.sandbox"
+      ],
+      "evidence": [
+        "SCENE.lifecycle-preview-20261020"
+      ],
+      "id": "scene.owned-lifecycle-preview",
+      "level": "preview",
+      "scope": "Generated native frozen/ANI/sprite/terrain fixtures; production Qt scene entry point, semantic controls, timer ticks, pending save/fresh-window continuation, construction and tick failures, in-flight close and terminal application shutdown. Native ownership/preview policy only; no original assets/game, original engine comparison or live replacement.",
+      "tests": [
+        "tests/world-session-lifecycle-test.cpp",
+        "tests/test-scene-lifecycle.py",
+        "tools/test-scene-lifecycle.py",
+        "tests/scene-window-driver.cpp",
+        "tests/scene-window-driver.hpp",
+        "tests/native-world-test.cpp",
+        "tests/test-native-world.py"
+      ]
+    }
+  ],
+  "schema": 1,
+  "subsystem": "WORLD"
+}

@@ -1,0 +1,1186 @@
+{
+  "behaviors": [
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/directsound-buffer-setup.md",
+        "audio/README.md",
+        "research/runtime/native-audio-boundaries.md"
+      ],
+      "evidence": [
+        "REVIEW.NA.buffers",
+        "NA.core-boundaries-20261005"
+      ],
+      "id": "NA.buffers",
+      "implementation": [
+        "audio/buffers.cpp",
+        "audio/buffers.hpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "scope": "Native PCM mono/stereo 8/16-bit validation, encoding-correct initial silence, bounded ownership, transactional lock publication/commit, shared alias retirement and allocation-exception atomicity. Thread confined; counter exhaustion reviewed only; excludes original allocator/COM and physical backend guarantees.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "native_audio",
+      "tests": [
+        "tests/audio-buffers-test.cpp",
+        "tests/audio-boundaries-test.cpp",
+        "tools/test-native-audio-boundaries.py"
+      ],
+      "title": "Owned PCM buffers and upload"
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/native-audio-voice-state.md",
+        "audio/README.md",
+        "research/runtime/native-audio-boundaries.md"
+      ],
+      "evidence": [
+        "REVIEW.NA.voices",
+        "NA.core-boundaries-20261005",
+        "FOUNDATIONS.audio-native-20261019"
+      ],
+      "id": "NA.voices",
+      "implementation": [
+        "audio/voices.cpp",
+        "audio/buffers.hpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "scope": "Native secondary stop/resume/reset, completion/replay, whole-buffer looping, independent duplicate controls/cursors and retirement; step-oracle and locked/playing destruction execution. Excludes original scheduling, concurrency, pitch and nonzero seeks.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "native_audio",
+      "tests": [
+        "tests/audio-voice-state-test.cpp",
+        "tests/audio-boundaries-test.cpp",
+        "tools/test-native-audio-boundaries.py"
+      ],
+      "title": "Native voice state"
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/native-audio-mixer.md",
+        "audio/README.md",
+        "research/runtime/native-audio-boundaries.md"
+      ],
+      "evidence": [
+        "REVIEW.NA.mixer",
+        "NA.core-boundaries-20261005",
+        "FOUNDATIONS.audio-native-20261019"
+      ],
+      "id": "NA.mixer",
+      "implementation": [
+        "audio/mixer.cpp",
+        "audio/buffers.hpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "scope": "Native signed stereo16 output, committed PCM visibility, 8/16-bit mono/stereo decode, linear resampling, block continuity, gain/pan, final-sum clipping, frame limits and allocation-exception atomicity. Excludes physical device/timing and original mix equivalence.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "native_audio",
+      "tests": [
+        "tests/audio-mixer-test.cpp",
+        "tests/audio-boundaries-test.cpp",
+        "tools/test-native-audio-boundaries.py"
+      ],
+      "title": "Native PCM mixer"
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/native-audio-output.md",
+        "audio/README.md"
+      ],
+      "evidence": [
+        "REVIEW.NA.output",
+        "FOUNDATIONS.audio-native-20261019"
+      ],
+      "id": "NA.output",
+      "implementation": [
+        "audio/qt_output.cpp",
+        "audio/qt_output.hpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "scope": "Native thread-confined Qt stereo Int16 push-output adapter: exact-rate negotiation, null/unsupported-device refusal, bounded PCM blocks, retained partial/zero writes, output errors, queue discard and stop/failed-start lifecycle. Device mixer and consumed-frame journal are exercised with synthetic writers/clocks. Physical device delivery/audibility/latency, original DirectSound equivalence and live-game output are separate contracts.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "native_audio",
+      "tests": [
+        "tests/audio-output-test.cpp",
+        "tools/test-engine-foundations.py",
+        "tests/audio-output-timeline-test.cpp"
+      ],
+      "title": "Qt audio device output",
+      "validation_dependencies": [
+        "assets/CMakeLists.txt",
+        "assets/asset_file.cpp",
+        "assets/asset_file.hpp",
+        "assets/path_resolver.cpp",
+        "assets/path_resolver.hpp",
+        "audio/CMakeLists.txt",
+        "audio/output_timeline.cpp",
+        "audio/output_timeline.hpp",
+        "audio/voice_output.cpp",
+        "audio/voice_output.hpp",
+        "tools/coverage_claims.py",
+        "tools/draft-coverage-claims.py"
+      ]
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/native-audio-voice-bridge.md",
+        "audio/README.md",
+        "research/runtime/native-menu-audio.md",
+        "research/runtime/native-audio-handoff-20261112.md"
+      ],
+      "evidence": [
+        "REVIEW.NA.voice_bridge",
+        "AU06.user-live-20261006"
+      ],
+      "id": "NA.voice_bridge",
+      "implementation": [
+        "audio/voice_bridge.cpp",
+        "audio/voice_bridge.hpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "scope": "Native ownership, validation and output policies; these do not establish original manager equivalence. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "native_audio",
+      "tests": [
+        "tests/audio-voice-bridge-test.cpp",
+        "tests/menu-native-audio-test.cpp"
+      ],
+      "title": "Voice command bridge",
+      "validation_dependencies": [
+        "audio/voice_output.cpp",
+        "audio/voice_output.hpp"
+      ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/formats/pcm-wav-loading.md",
+        "audio/README.md",
+        "research/runtime/native-audio-boundaries.md"
+      ],
+      "evidence": [
+        "REVIEW.NA.wave",
+        "NA.core-boundaries-20261005"
+      ],
+      "id": "NA.wave",
+      "implementation": [
+        "audio/wave_loader.cpp",
+        "audio/wave_loader.hpp",
+        "audio/buffers.cpp",
+        "audio/buffers.hpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "scope": "Strict native RIFF/WAVE PCM parser and bounded AssetFile loading: mono/stereo 8/16-bit, consistent nonzero rates, chunk order/padding/container bounds, rejected encodings/duplicates/truncation/partial frames, owned bytes independent of input lifetime. Excludes compressed/streaming decoding and original unchecked WinMM equivalence.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "native_audio",
+      "tests": [
+        "tests/test-audio-asset-input.py",
+        "tests/audio-boundaries-test.cpp",
+        "tools/test-native-audio-boundaries.py"
+      ],
+      "title": "Strict WAV loading"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/native-audio-manager-backend.md"
+      ],
+      "evidence": [
+        "REVIEW.NA.native_manager_backend"
+      ],
+      "id": "NA.native_manager_backend",
+      "implementation": [
+        "reconstruction/audio/native_manager_backend.cpp",
+        "reconstruction/audio/native_manager_backend.hpp",
+        "reconstruction/audio/manager_contract.hpp",
+        "reconstruction/audio/manager_contract.cpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "scope": "Native backend/catalog adapter around selected recovered contracts. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "native_audio",
+      "tests": [
+        "tests/audio-native-manager-test.cpp"
+      ],
+      "title": "Native Manager Backend"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/audio-catalog-preflight.md"
+      ],
+      "evidence": [
+        "REVIEW.NA.catalog_preflight"
+      ],
+      "id": "NA.catalog_preflight",
+      "implementation": [
+        "reconstruction/audio/catalog_preflight.cpp",
+        "reconstruction/audio/catalog_preflight.hpp",
+        "reconstruction/audio/manager_contract.hpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "scope": "Native backend/catalog adapter around selected recovered contracts. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "native_audio",
+      "tests": [
+        "tests/audio-catalog-preflight-test.cpp"
+      ],
+      "title": "Catalog Preflight"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "audio/README.md"
+      ],
+      "evidence": [
+        "REVIEW.NA.cli"
+      ],
+      "id": "NA.cli",
+      "implementation": [
+        "audio/upload_main.cpp",
+        "audio/output_main.cpp",
+        "audio/voice_server_main.cpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "scope": "Offline acquisition and native server/output orchestration. Source/contract review only; no new test or integration result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "native_audio",
+      "tests": [
+        "tests/test-audio-asset-input.py"
+      ],
+      "title": "Native audio upload, output and voice server CLIs"
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/native-audio-controls.md"
+      ],
+      "evidence": [
+        "NA.extended_voice_controls.synthetic-20261012"
+      ],
+      "id": "NA.extended_voice_controls",
+      "implementation": [
+        "audio/buffers.hpp",
+        "audio/voices.cpp",
+        "audio/mixer.cpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "scope": "Secondary native PCM voice frequency0 restores source clock; explicit100..200000Hz changes the resampling step without altering source format or phase. Frame-aligned byte seek, independent duplicate controls and generated-PCM byte cursor; static write cursor equals generated play cursor. Completed cursor wraps0 and seeking a completed voice stops it. Consumed physical cursor/primary ring/streaming writes and original driver equivalence remain separate.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "native_audio",
+      "tests": [
+        "tests/audio-controls-test.cpp",
+        "tools/test-native-audio-controls.py"
+      ],
+      "title": "Native static voice pitch, seek and cursor controls",
+      "validation_dependencies": [
+        "audio/CMakeLists.txt",
+        "audio/buffers.cpp"
+      ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/native-audio-output-timing.md"
+      ],
+      "evidence": [
+        "NA.output_timing.synthetic-20261012",
+        "NA.output_timing.bound-20261012",
+        "NA.output_timing.queued-seek-20261012"
+      ],
+      "id": "NA.output_timing",
+      "implementation": [
+        "audio/output_timeline.cpp",
+        "audio/output_timeline.hpp",
+        "audio/qt_output.cpp",
+        "audio/qt_output.hpp",
+        "audio/voice_bridge.cpp",
+        "audio/voice_bridge.hpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "scope": "Live audible static voice status/cursor use monotonically processed backend frames bounded by accepted whole stereo PCM frames. Rendered block checkpoints retain original pitch/phase, logical generations prevent stale seek/stop/release updates, completion waits for consumed tail and repeated Play cannot rewind queued one-shots. Retiring output restores consumed position/phase and starts a fresh sink epoch. Journal at most256 blocks and two seconds. Offline queries retain generated clock. Physical speaker latency, original driver equivalence, automatic device recovery and streaming ring remain separate.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "native_audio",
+      "tests": [
+        "tests/audio-output-timeline-test.cpp",
+        "tools/test-native-audio-output-timing.py"
+      ],
+      "title": "Backend-consumed voice clock and bounded render journal",
+      "validation_dependencies": [
+        "assets/CMakeLists.txt",
+        "assets/asset_file.cpp",
+        "assets/asset_file.hpp",
+        "assets/path_resolver.cpp",
+        "assets/path_resolver.hpp",
+        "audio/CMakeLists.txt",
+        "audio/buffers.cpp",
+        "audio/buffers.hpp",
+        "audio/mixer.cpp",
+        "audio/voices.cpp",
+        "audio/wave_loader.cpp",
+        "audio/wave_loader.hpp",
+        "audio/wave_source.cpp",
+        "audio/wave_source.hpp",
+        "runtime/audio/protocol.h"
+      ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/native-voice-output-recovery.md"
+      ],
+      "evidence": [
+        "NA.voice_output_recovery.wire-initial-20261012",
+        "NA.voice_output_recovery.wire-backend-20261012"
+      ],
+      "id": "NA.voice_output_recovery",
+      "implementation": [
+        "audio/voice_output.cpp",
+        "audio/voice_output.hpp",
+        "audio/voice_bridge.cpp",
+        "audio/voice_bridge.hpp",
+        "audio/qt_output.hpp",
+        "runtime/audio/protocol.h",
+        "runtime/audio/bridge.c",
+        "tools/native_audio_launch.py"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "scope": "Admitted native voice output may disappear while the host channel remains live. Preserve native PCM/duplicate identities, gain/pan/pitch and consumed positions/phase, retry compatible current output every500ms and on device-list/default selection changes. Unavailable status adds buffer-lost to logical playing/looping bits; new Play returnsDSERR_BUFFERLOST without mutation; storage and stop/reset/release remain usable. Version5 Restore validates secondary identity and succeeds only on available/recovered output; primary Restore uses the owned endpoint. Timed-out/stopped hosts stay permanently retired. Strict initial admission, fixed output clock and already queued PCM latency remain; no physical speaker/original driver equivalence.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "native_audio",
+      "tests": [
+        "tests/audio-voice-recovery-test.cpp",
+        "tests/test-native-audio-launch.py",
+        "runtime/audio/selftest.c",
+        "tools/test-audio-bridge.py",
+        "tests/audio-voice-output-backend-test.cpp"
+      ],
+      "title": "Native voice output loss/default-device recovery and Restore",
+      "validation_dependencies": [
+        "assets/CMakeLists.txt",
+        "assets/asset_file.cpp",
+        "assets/asset_file.hpp",
+        "assets/path_resolver.cpp",
+        "assets/path_resolver.hpp",
+        "audio/CMakeLists.txt",
+        "audio/buffers.cpp",
+        "audio/buffers.hpp",
+        "audio/mixer.cpp",
+        "audio/music_bridge.cpp",
+        "audio/music_bridge.hpp",
+        "audio/music_catalog.cpp",
+        "audio/music_catalog.hpp",
+        "audio/music_output.cpp",
+        "audio/music_server_main.cpp",
+        "audio/music_service.cpp",
+        "audio/music_service.hpp",
+        "audio/output_timeline.cpp",
+        "audio/output_timeline.hpp",
+        "audio/qt_output.cpp",
+        "audio/qt_output.hpp",
+        "audio/voice_output.cpp",
+        "audio/voice_output.hpp",
+        "audio/voice_server_main.cpp",
+        "audio/voices.cpp",
+        "audio/wave_loader.cpp",
+        "audio/wave_loader.hpp",
+        "audio/wave_source.cpp",
+        "audio/wave_source.hpp",
+        "protocols/include/mnm/music_v1.h",
+        "protocols/python/mnm_protocols/music_v1.py",
+        "protocols/schemas/music-v1.json",
+        "runtime/audio/bridge.c",
+        "runtime/audio/music.h",
+        "runtime/audio/music_fault_selftest.c",
+        "runtime/audio/music_liveness.h",
+        "runtime/audio/music_selftest.c",
+        "runtime/audio/protocol.h",
+        "runtime/audio/selftest.c",
+        "runtime/audio/wave_loading.h",
+        "runtime/shadow/win32_min.h",
+        "tools/build-audio-bridge.py",
+        "tools/build-shadow-bridge.py",
+        "tools/test-native-music-service.py"
+      ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/native-audio-handoff-20261112.md",
+        "research/runtime/native-audio-voice-bridge.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "evidence": [
+        "AUDIO12.handoff-controls01",
+        "AUDIO12.handoff-live01"
+      ],
+      "id": "NA.bounded-audio-handoff",
+      "implementation": [
+        "audio/voice_bridge.cpp",
+        "runtime/audio/bridge.c"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "Time bound is checked between operations; expensive individual I/O/output calls can exceed it. Synchronous operations and OS scheduling still can stall; no hard real-time deadline or CPU/energy reduction is asserted.",
+        "Fresh production20 observes eight ordinary summons and eight moving Zombies,19.98/19.89Hz in six-/five-mover periods. This finite diagnostic is cancelled after proof; no normal Quit or whole-player/physical output/original pixel equivalence. Idle-crowd maximum interval174ms remains.",
+        "Private17 original raster guard refuses unknown route; private18 does not finish twelve casts; production19 onlyone mover fails its motion gate. Those are not successful movement/lifecycle acceptance.",
+        "Shared-source broad historical sound/host/player evidence retains original hashes and statuses with pending current-scope impact review. Component tests here do not revalidate every linked manager, profile, music, UI or whole-player contract."
+      ],
+      "scope": "Native single-producer version5 voice transport scheduling only:1ms precise worker polling, after-ACK cooperative followup bounded by1.25ms between operations and64commands including first, and4096PAUSE producer checks before existing Sleep1. Preserve serialization, payload/HRESULT/value-before-ACK, one-second timeout/permanent retirement and audio-worker ownership. Mixed mapped traffic, owner/GUI stall, lifecycle and production PE32 live/stale-peer controls. No recovered manager/clock policy, asynchronous transport, whole-player/physical waveform/timing equivalence or universal20FPS guarantee.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "native_audio",
+      "tests": [
+        "tests/audio-voice-bridge-test.cpp",
+        "tests/audio-primary-test.cpp",
+        "tests/audio-voice-recovery-test.cpp",
+        "tests/audio-voice-output-backend-test.cpp",
+        "tests/audio-output-timeline-test.cpp",
+        "runtime/audio/selftest.c"
+      ],
+      "title": "Bounded synchronous audio request handoff",
+      "validation_dependencies": [
+        "audio/voice_bridge.hpp",
+        "audio/voice_output.cpp",
+        "audio/voice_output.hpp",
+        "audio/output_timeline.cpp",
+        "audio/output_timeline.hpp",
+        "audio/CMakeLists.txt",
+        "runtime/audio/protocol.h",
+        "runtime/audio/wave_loading.h",
+        "runtime/audio/profile_reads.h",
+        "runtime/audio/file_sizes.h",
+        "runtime/shadow/win32_min.h",
+        "tools/build-audio-bridge.py"
+      ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/native-audio-handoff-20261112.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "evidence": [
+        "AUDIO28.acknowledged-pan-controls",
+        "AUDIO28.missile-effect-diagnostic"
+      ],
+      "id": "NA.acknowledged-pan-reuse",
+      "implementation": [
+        "runtime/audio/bridge.c",
+        "tools/build-audio-bridge.py"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "The controlled CPU placement result and the instrumented replay cover one retained battle and one host. They give no all-scenes latency, original waveform or whole-player equivalence claim.",
+        "Long runnable stalls still depend on host load. Audio status, changed pan and other synchronous commands can still wait."
+      ],
+      "scope": "Version5 native secondary voice SetPan may reuse the last successfully acknowledged value for the same voice after a fresh broker heartbeat, under the existing request serialization. Changed or unconfirmed values and identical calls without heartbeat progress use the synchronous request. Readiness, bounds, failed confirmation and native COM ownership are preserved. PE32 fixture checks a first ACK, skipped exact repeat, changed value and duplicate inheritance.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "native_audio",
+      "tests": [
+        "runtime/audio/selftest.c",
+        "tools/test-audio-bridge.py"
+      ],
+      "title": "Reuse acknowledged native voice pan",
+      "validation_dependencies": [
+        "audio/voice_bridge.cpp",
+        "audio/voices.cpp",
+        "audio/buffers.cpp",
+        "runtime/audio/protocol.h",
+        "runtime/shadow/win32_min.h"
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.NA.buffers",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Native ownership, validation and output policies; these do not establish original manager equivalence. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "audio/buffers.cpp": "audio/buffers.cpp",
+        "audio/buffers.hpp": "audio/buffers.hpp",
+        "tests/audio-buffers-test.cpp": "tests/audio-buffers-test.cpp"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.NA.voices",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Native ownership, validation and output policies; these do not establish original manager equivalence. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "audio/voices.cpp": "audio/voices.cpp",
+        "tests/audio-voice-state-test.cpp": "tests/audio-voice-state-test.cpp"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.NA.mixer",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Native ownership, validation and output policies; these do not establish original manager equivalence. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "audio/mixer.cpp": "audio/mixer.cpp",
+        "tests/audio-mixer-test.cpp": "tests/audio-mixer-test.cpp"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.NA.output",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Native ownership, validation and output policies; these do not establish original manager equivalence. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "audio/qt_output.cpp": "audio/qt_output.cpp",
+        "audio/qt_output.hpp": "audio/qt_output.hpp",
+        "tests/audio-output-test.cpp": "tests/audio-output-test.cpp"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.NA.voice_bridge",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Native ownership, validation and output policies; these do not establish original manager equivalence. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "audio/voice_bridge.cpp": "audio/voice_bridge.cpp",
+        "audio/voice_bridge.hpp": "audio/voice_bridge.hpp",
+        "tests/audio-voice-bridge-test.cpp": "tests/audio-voice-bridge-test.cpp"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.NA.wave",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Native ownership, validation and output policies; these do not establish original manager equivalence. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "audio/wave_loader.cpp": "audio/wave_loader.cpp",
+        "audio/wave_loader.hpp": "audio/wave_loader.hpp",
+        "tests/test-audio-asset-input.py": "tests/test-audio-asset-input.py"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.NA.native_manager_backend",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Native backend/catalog adapter around selected recovered contracts. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "reconstruction/audio/manager_contract.cpp": "reconstruction/audio/manager_contract.cpp",
+        "reconstruction/audio/manager_contract.hpp": "reconstruction/audio/manager_contract.hpp",
+        "reconstruction/audio/native_manager_backend.cpp": "reconstruction/audio/native_manager_backend.cpp",
+        "reconstruction/audio/native_manager_backend.hpp": "reconstruction/audio/native_manager_backend.hpp",
+        "tests/audio-native-manager-test.cpp": "tests/audio-native-manager-test.cpp"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.NA.catalog_preflight",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Native backend/catalog adapter around selected recovered contracts. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "reconstruction/audio/catalog_preflight.cpp": "reconstruction/audio/catalog_preflight.cpp",
+        "reconstruction/audio/catalog_preflight.hpp": "reconstruction/audio/catalog_preflight.hpp",
+        "reconstruction/audio/manager_contract.hpp": "reconstruction/audio/manager_contract.hpp",
+        "tests/audio-catalog-preflight-test.cpp": "tests/audio-catalog-preflight-test.cpp"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.NA.cli",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Offline acquisition and native server/output orchestration. Source/contract review only; no new test or integration result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "audio/output_main.cpp": "audio/output_main.cpp",
+        "audio/upload_main.cpp": "audio/upload_main.cpp",
+        "audio/voice_server_main.cpp": "audio/voice_server_main.cpp",
+        "tests/test-audio-asset-input.py": "tests/test-audio-asset-input.py"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/tests_passed"
+        },
+        {
+          "equals": true,
+          "pointer": "/sanitizers_passed"
+        },
+        {
+          "equals": true,
+          "pointer": "/standalone_ctest_passed"
+        },
+        {
+          "equals": false,
+          "pointer": "/original_execution"
+        },
+        {
+          "equals": false,
+          "pointer": "/device_output"
+        }
+      ],
+      "id": "NA.core-boundaries-20261005",
+      "kind": "native_integration",
+      "record": "research/runtime/native-audio-boundaries-20261005.json",
+      "scope": "Synthetic native PCM core: supported formats, parser, ownership, lock/voice lifetime, failure atomicity and PCM mixing.",
+      "sha256": "81385e95991da550d8da993b8fdf87406ff6de7165cff6415829a10ec25afcbc",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_stable"
+        },
+        {
+          "equals": true,
+          "pointer": "/inputs_stable"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "NA.extended_voice_controls.synthetic-20261012",
+      "kind": "native_integration",
+      "record": "research/runtime/native-audio-controls-core-synthetic-20261012.json",
+      "scope": "Native static pitch/seek/generated-cursor ramp, phase continuity, duplicate independence, strict bounds, active/completed lifecycle and primary/released refusal; no original or physical consumed-cursor equivalence.",
+      "sha256": "552e40e206a2c1f1ca4ce9d812ac3fd23d1b6c3094e554534f0bf329c5600cbe",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_stable"
+        },
+        {
+          "equals": true,
+          "pointer": "/inputs_stable"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "NA.output_timing.synthetic-20261012",
+      "kind": "native_integration",
+      "record": "research/runtime/native-audio-output-timing-synthetic-20261012.json",
+      "scope": "Independent fake consumed-frame oracle and silent current Qt backend completion/restart. No original-driver, physical speaker, physical loss, live game timing or audible equivalence.",
+      "sha256": "5acf7beb58dd8c5d3e587b75bee55c1e86d1b58336f802c0e3273731cdffd943",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_stable"
+        },
+        {
+          "equals": true,
+          "pointer": "/inputs_stable"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "NA.output_timing.bound-20261012",
+      "kind": "native_integration",
+      "record": "research/runtime/native-audio-output-timing-bound-20261012.json",
+      "scope": "Independent fake consumed-frame oracle and silent current Qt backend completion/restart. No original-driver, physical speaker, physical loss, live game timing or audible equivalence.",
+      "sha256": "13da5c86dd320f16f9a7a65164f2280f636e849a862fcf04a5fadd8958338d54",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_stable"
+        },
+        {
+          "equals": true,
+          "pointer": "/inputs_stable"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "NA.output_timing.queued-seek-20261012",
+      "kind": "native_integration",
+      "record": "research/runtime/native-audio-output-timing-queued-seek-20261012.json",
+      "scope": "Independent fake consumed-frame oracle and silent current Qt backend completion/restart. No original-driver, physical speaker, physical loss, live game timing or audible equivalence.",
+      "sha256": "bc24f3a978878181aafd88da6091becb431a3e47177ade389b2ceba76a81e053",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_stable"
+        },
+        {
+          "equals": true,
+          "pointer": "/inputs_stable"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "NA.voice_output_recovery.wire-initial-20261012",
+      "kind": "native_integration",
+      "record": "research/runtime/native-voice-recovery-wire-initial-20261012.json",
+      "scope": "Fake endpoint loss/retry/rescan/timed recovery and version5 fresh admission with65 CTests and real PE primary/secondary Restore; no physical or actual Qt endpoint loss.",
+      "sha256": "5297a831320e1925baa680716aa98b9d58d9117559380acf4f7486a4e436858f",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_stable"
+        },
+        {
+          "equals": true,
+          "pointer": "/inputs_stable"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "NA.voice_output_recovery.wire-backend-20261012",
+      "kind": "native_integration",
+      "record": "research/runtime/native-voice-recovery-wire-backend-20261012.json",
+      "scope": "Fake output loss/retry/rescan/timer recovery and controlled silent actual Qt endpoint loss/automatic recovery, version5 admission,66 CTests and actual PE primary/secondary Restore. System default unchanged; no physical disappearance/platform default-event or original driver equivalence.",
+      "sha256": "e1f2a0f32a1c7082f87f124d04ebd9842f66d0b49186726ef0277fc2f7375fa7",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_stable"
+        },
+        {
+          "equals": true,
+          "pointer": "/groups/audio/success"
+        },
+        {
+          "equals": false,
+          "pointer": "/original_execution"
+        },
+        {
+          "equals": false,
+          "pointer": "/device_output"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "FOUNDATIONS.audio-native-20261019",
+      "kind": "native_integration",
+      "record": "research/runtime/engine-foundations-native-controls-20261019.json",
+      "scope": "Synthetic supported native PCM/voice/mixer and Qt push-output composition with partial/zero writes, explicit lifecycle failures and independent consumed-frame clocks; no audio device or original/live equivalence.",
+      "sha256": "750acb975cce1e4563586ec00e0bc65622bd0a738ea998362cc15c3eaf8ab6b4",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "AUDIO12.handoff-controls01",
+      "kind": "native_integration",
+      "record": "research/runtime/native-audio-handoff-results-20261112/controls01.json",
+      "scope": "Authored PCM and mapped request results, continuous legal mixed success/refusal stream with queued lifecycle responsiveness, owner event-loop stall, channel retirement/restart, consumed clock/primary/recovery and actual production PE32 live/stale-peer fixtures. No original game or human waveform equivalence.",
+      "sha256": "e5f73c4158a82e2451098c68ae8029ec5af4e3c6600f8bd59f1d27a6a1aa0e11",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/diagnostic_recorded"
+        },
+        {
+          "equals": true,
+          "pointer": "/moving_target_observed"
+        },
+        {
+          "equals": false,
+          "pointer": "/player_accepted"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "AUDIO12.handoff-live01",
+      "kind": "live_observation",
+      "record": "research/runtime/native-audio-handoff-results-20261112/live01.json",
+      "scope": "Finite original-game public native route using exact production ELF and ordinary guarded audio staging, eight accepted normal summons and independent position changes in two moving-crowd periods. Retained private balanced probes and failed setups stay diagnostic. No normal Quit, original pixels/physical waveform or full player acceptance.",
+      "sha256": "a4c4b8e5f11280b4f1ec5509e6e8d2b4c90ed8f647eb1c69c8b9a4c57b6104f8",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        }
+      ],
+      "id": "AUDIO28.missile-effect-diagnostic",
+      "kind": "live_observation",
+      "record": "research/runtime/missile-effect-pan-reuse-20261128.json",
+      "scope": "Scoped original-game diagnostic. Natural scheduler tail, controlled worker placement, and matched audio instrumentation with pan reuse. Clean audio production DLL replay is separate. No current-scope promotion from this diagnostic.",
+      "sha256": "4f3a9d9362a1b498ba3d5368ec4ccdbc1d2dcd9298534d37451b19dd565f2e5e",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_stable"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "AUDIO28.acknowledged-pan-controls",
+      "kind": "native_integration",
+      "record": "research/runtime/voice-pan-reuse-controls-20261128.json",
+      "scope": "Version5 native Qt audio and PE32 live/stale-peer fixture controls, including reuse of the unchanged pan value and changed or duplicated voice controls.",
+      "sha256": "4fa79dc7dd5f9aec8388ba8737c2fb8ef0c6938c513679c6d6c29f5e2647d6e4",
+      "sources_pointer": "/sources"
+    }
+  ],
+  "scenarios": [
+    {
+      "behaviors": [
+        "NA.buffers",
+        "NA.voices",
+        "NA.mixer",
+        "NA.wave"
+      ],
+      "evidence": [
+        "NA.core-boundaries-20261005"
+      ],
+      "id": "NA.core-boundaries-headless",
+      "level": "headless",
+      "scope": "Synthetic supported PCM format/parser/alias lifetime/exception atomicity and independent voice/mix oracles; normal and sanitizer execution only, no physical output or original equivalence.",
+      "tests": [
+        "tests/audio-boundaries-test.cpp",
+        "tests/audio-buffers-test.cpp",
+        "tests/audio-voice-state-test.cpp",
+        "tests/audio-mixer-test.cpp",
+        "tests/test-audio-asset-input.py",
+        "tools/test-native-audio-boundaries.py"
+      ]
+    },
+    {
+      "behaviors": [
+        "NA.extended_voice_controls"
+      ],
+      "evidence": [
+        "NA.extended_voice_controls.synthetic-20261012"
+      ],
+      "id": "native-audio-controls-synthetic-20261012",
+      "level": "headless",
+      "scope": "Known mono S16 ramp1000Hz into2000Hz output; retained fractional phase on pitch, bounded/independent seek/duplicate/source clock controls, completed and active looping cursors; no original/physical cursor equivalence.",
+      "tests": [
+        "tests/audio-controls-test.cpp",
+        "tools/test-native-audio-controls.py"
+      ]
+    },
+    {
+      "behaviors": [
+        "NA.output_timing"
+      ],
+      "evidence": [
+        "NA.output_timing.synthetic-20261012",
+        "NA.output_timing.bound-20261012",
+        "NA.output_timing.queued-seek-20261012"
+      ],
+      "id": "native-audio-output-timing-synthetic-20261012",
+      "level": "headless",
+      "scope": "360 per-frame phase oracle cases plus controls, partial bytes, lifetime, wire queries, bounded memory, silent current backend queued completion and sink epochs; no original/physical fault/game timing equivalence.",
+      "tests": [
+        "tests/audio-output-timeline-test.cpp",
+        "tools/test-native-audio-output-timing.py"
+      ],
+      "title": "Independent consumed-frame oracle and silent Qt backend completion/restart"
+    },
+    {
+      "behaviors": [
+        "NA.voice_output_recovery"
+      ],
+      "evidence": [
+        "NA.voice_output_recovery.wire-initial-20261012",
+        "NA.voice_output_recovery.wire-backend-20261012"
+      ],
+      "id": "native-voice-output-recovery-synthetic-20261012",
+      "level": "headless",
+      "scope": "Fake endpoint lost/retry/default rescan/timed recovery, consumed phase, sample identity/preferences, lost status/Play/Restore, stale IDs/strict initial admission/shutdown, version5 metadata and actual PE primary/secondary Restore dispatch; no physical output/default change or original driver equivalence. Controlled silent actual Qt endpoint loss via owned selector and automatic restart, with system default unchanged; no physical disappearance or platform default-event claim.",
+      "tests": [
+        "tests/audio-voice-recovery-test.cpp",
+        "tests/test-native-audio-launch.py",
+        "runtime/audio/selftest.c",
+        "tools/test-audio-bridge.py",
+        "tests/audio-voice-output-backend-test.cpp"
+      ]
+    },
+    {
+      "behaviors": [
+        "NA.voices",
+        "NA.mixer",
+        "NA.output"
+      ],
+      "evidence": [
+        "FOUNDATIONS.audio-native-20261019"
+      ],
+      "id": "foundations.audio-headless",
+      "level": "headless",
+      "scope": "Synthetic supported native PCM/voice/mixer and Qt push-output composition with partial/zero writes, explicit lifecycle failures and independent consumed-frame clocks; no audio device or original/live equivalence.",
+      "tests": [
+        "tools/test-engine-foundations.py",
+        "tests/audio-output-test.cpp",
+        "tests/audio-output-timeline-test.cpp",
+        "tests/audio-boundaries-test.cpp"
+      ]
+    },
+    {
+      "behaviors": [
+        "NA.bounded-audio-handoff"
+      ],
+      "evidence": [
+        "AUDIO12.handoff-controls01"
+      ],
+      "id": "audio-bounded-handoff-controls-20261112",
+      "level": "headless",
+      "scope": "Authored PCM and mapped request results, continuous legal mixed success/refusal stream with queued lifecycle responsiveness, owner event-loop stall, channel retirement/restart, consumed clock/primary/recovery and actual production PE32 live/stale-peer fixtures. No original game or human waveform equivalence.",
+      "tests": [
+        "tests/audio-voice-bridge-test.cpp",
+        "tests/audio-primary-test.cpp",
+        "tests/audio-voice-recovery-test.cpp",
+        "tests/audio-voice-output-backend-test.cpp",
+        "tests/audio-output-timeline-test.cpp",
+        "runtime/audio/selftest.c"
+      ]
+    },
+    {
+      "behaviors": [
+        "NA.bounded-audio-handoff"
+      ],
+      "evidence": [
+        "AUDIO12.handoff-live01"
+      ],
+      "id": "audio-bounded-handoff-moving-observation-20261112",
+      "level": "live_observation",
+      "scope": "Finite original-game public native route using exact production ELF and ordinary guarded audio staging, eight accepted normal summons and independent position changes in two moving-crowd periods. Retained private balanced probes and failed setups stay diagnostic. No normal Quit, original pixels/physical waveform or full player acceptance.",
+      "tests": [
+        "tools/test-native-campaign.py",
+        "apps/qt-shell/healing_smoke_test.cpp",
+        "apps/qt-shell/campaign_smoke_test.cpp"
+      ]
+    },
+    {
+      "behaviors": [
+        "NA.acknowledged-pan-reuse"
+      ],
+      "evidence": [
+        "AUDIO28.acknowledged-pan-controls"
+      ],
+      "id": "audio-acknowledged-pan-pe32-20261128",
+      "level": "headless",
+      "scope": "Production-equivalent PE32 implementation in the COM self-test build with the native Qt broker. The fixture checks first ACK, repeated same pan with fresh heartbeat, changed pan ACK, and duplicated voice value. The existing stale-peer path covers timeout and permanent retirement. Native CTests and launch admission supplement the fixture.",
+      "tests": [
+        "runtime/audio/selftest.c",
+        "tools/test-audio-bridge.py"
+      ]
+    }
+  ],
+  "schema": 1,
+  "subsystem": "NA"
+}

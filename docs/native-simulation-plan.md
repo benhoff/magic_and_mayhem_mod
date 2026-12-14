@@ -163,7 +163,7 @@ The authored headless proof for step 3 is available through
 Use the same `--regional` flag before `resume` or `stop` for checkpoints
 from this mode. The existing CMake target lives under
 `game/navigation/tile-movement`. See the
-[regional coverage entry](../research/runtime/coverage-ledger.md#native-regional-corridors-and-terrain-repair)
+[regional coverage entry](../research/runtime/ledger/archive-2026-10-to-12.md#native-regional-corridors-and-terrain-repair)
 for the tested terrain, repair and replay scope.
 
 Step 4 runs the same native planner through the Qt scene preview on the
@@ -205,7 +205,7 @@ also reached the accepted destination. Group activity left two expansions
 for the first slice. The native worker spent eight on the next tick and
 the original caller published the complete route.
 
-The [automatic candidate](../research/runtime/coverage-ledger.md#windowed-automatic-ordinary-move-delivery)
+The [automatic candidate](../research/runtime/ledger/archive-2026-10-to-12.md#windowed-automatic-ordinary-move-delivery)
 tracks accepted player orders without a configured creature slot. Its compact
 World capture and bounded worker have a first matched V4 and crowd comparison
 in the full-controls profile. This candidate is selectable with
@@ -214,7 +214,7 @@ in the full-controls profile. This candidate is selectable with
 #### Qualification for default ordinary pathfinding
 
 1. Expand the stock-budget proof beyond the accepted Crocodile Move in
-   [the coverage ledger](../research/runtime/coverage-ledger.md#resumed-ordinary-move-at-the-stock-world-budget).
+   [the coverage ledger](../research/runtime/ledger/archive-2026-10-to-12.md#resumed-ordinary-move-at-the-stock-world-budget).
    Include a reachable case where one actor spends all 53 expansions in
    its first slice. Keep the five-expansion test fixture as a focused
    handoff control.

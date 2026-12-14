@@ -1,5 +1,6 @@
 """Portable full producer-history comparison, with independently retained outputs."""
 from coverage_evidence import read_bytes as evidence_bytes, read_text as evidence_text
+from coverage_register import load_register
 from collections import Counter
 import json
 import os
@@ -117,8 +118,7 @@ def admit(root, catalog, register):
 def check(*,root=ROOT,catalog_path=CATALOG,executable,headless=False):
     root=Path(root).resolve();path=local(root,catalog_path);catalog_bytes=evidence_bytes(path)
     catalog=json.loads(catalog_bytes)
-    register_path=root/'research/runtime/coverage/register.json'
-    register_bytes=evidence_bytes(register_path);register=json.loads(register_bytes)
+    register=load_register(root);register_bytes=json.dumps(register,sort_keys=True).encode()
     raw,assets,checkpoints=admit(root,catalog,register)
     executable=executable.resolve();binary_hash=sha(evidence_bytes(executable))
     parent=root/'working/tests/drawing-sequence';parent.mkdir(parents=True,exist_ok=True)
@@ -166,7 +166,7 @@ def check(*,root=ROOT,catalog_path=CATALOG,executable,headless=False):
     if (sha(scene)!=native['scene_sha256'] or
         scene!=evidence_bytes(output/f"native/checkpoint-{final['ordinal']:04}.565")):
         raise ValueError('Final sequence canvas differs from final native checkpoint')
-    if evidence_bytes(path)!=catalog_bytes or evidence_bytes(register_path)!=register_bytes or sha(evidence_bytes(executable))!=binary_hash:
+    if evidence_bytes(path)!=catalog_bytes or json.dumps(load_register(root),sort_keys=True).encode()!=register_bytes or sha(evidence_bytes(executable))!=binary_hash:
         raise ValueError('Sequence catalog/register/binary changed during replay')
     admit(root,catalog,register)
     return {'schema':1,'success':all(c['matching'] for c in rows),'scope':catalog['scope'],

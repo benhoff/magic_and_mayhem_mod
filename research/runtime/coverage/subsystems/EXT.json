@@ -1,0 +1,31 @@
+{
+  "behaviors": [
+    {
+      "confidence": "unknown",
+      "documents": [
+        "research/runtime/windows-file-api-audit.md",
+        "research/runtime/render-drawing-inventory.md"
+      ],
+      "evidence": [],
+      "id": "EXT.dependencies",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [],
+      "scope": "EXE imports are inventoried; supplied/system DLL bodies, COM slots and dynamically resolved contracts are not a complete inventory. Source/contract review only; no new test or integration result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "unknown"
+      },
+      "subsystem": "remaining_engine_boundaries",
+      "tests": [],
+      "title": "External DLL and dynamic runtime behavior"
+    }
+  ],
+  "evidence": [],
+  "scenarios": [],
+  "schema": 1,
+  "subsystem": "EXT"
+}

@@ -12,6 +12,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
 from coverage_evidence import read_bytes as evidence_bytes, read_text as evidence_text, shared_cache
+from coverage_register import load_register
 import drawing_scene_corpus as corpus
 
 
@@ -19,7 +20,7 @@ class SceneCorpusTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.catalog = json.loads(evidence_text(ROOT / corpus.CATALOG))
-        cls.register = json.loads(evidence_text(ROOT / 'research/runtime/coverage/register.json'))
+        cls.register = load_register(ROOT)
 
     def test_admit_full_owned_startup(self):
         raw, assets, oracles = corpus.admit(ROOT, self.catalog, self.register)
@@ -77,8 +78,11 @@ class SceneCorpusTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as name:
             root = Path(name)
             for relative in ('tests/fixtures/drawing-scene', 'research/runtime/coverage/register.json',
+                             'research/runtime/coverage/subsystems',
                              'research/runtime/native-world-producer-handoff-gpu-current-comparison-20261008.json'):
                 source, target = ROOT / relative, root / relative
+                if not source.exists():
+                    continue
                 target.parent.mkdir(parents=True, exist_ok=True)
                 if source.is_dir():
                     shutil.copytree(source, target)

@@ -1,0 +1,576 @@
+{
+  "behaviors": [
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/render-drawing-inventory.md",
+        "research/runtime/surface-rectangle-forwarding.md",
+        "research/runtime/opengl-world-summon-observation.md",
+        "research/runtime/opengl-copy-order.md",
+        "docs/live-drawing-replacement.md",
+        "research/runtime/draw02-canvas-storage-generations.md",
+        "research/runtime/native-copy-route-reachability.md",
+        "research/runtime/copy-caller-provenance-20261102.md",
+        "research/runtime/cursor-copy-callers-20261102.md",
+        "research/runtime/keyed-word-rows.md"
+      ],
+      "evidence": [
+        "RI.static-callers-final-20261006",
+        "NR.world-summon.observation-20261006",
+        "NR.copy-order.live-20261006",
+        "NR.copy-order.live-verified-20261006",
+        "DRAW02.source-buffer-static-20261012",
+        "DRAW02.source-copy-static-20261012",
+        "COPYROUTES.static-20261017",
+        "CALLER01.layouts01"
+      ],
+      "id": "RI.copies",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5816128,
+          "build": "nocd-40209ca7",
+          "scope": "Selected original DirectDraw copy wrappers, direct caller ownership and indirect sites only. Native admission/source routing is accounted separately; general original-driver clipping, self-copy, stretching, effect and unknown-key behavior remains unproved."
+        },
+        {
+          "address": 5816640,
+          "build": "nocd-40209ca7",
+          "scope": "Selected original DirectDraw copy wrappers, direct caller ownership and indirect sites only. Native admission/source routing is accounted separately; general original-driver clipping, self-copy, stretching, effect and unknown-key behavior remains unproved."
+        },
+        {
+          "address": 5817184,
+          "build": "nocd-40209ca7",
+          "scope": "Selected original DirectDraw copy wrappers, direct caller ownership and indirect sites only. Native admission/source routing is accounted separately; general original-driver clipping, self-copy, stretching, effect and unknown-key behavior remains unproved."
+        },
+        {
+          "address": 5817504,
+          "build": "nocd-40209ca7",
+          "scope": "Selected original DirectDraw copy wrappers, direct caller ownership and indirect sites only. Native admission/source routing is accounted separately; general original-driver clipping, self-copy, stretching, effect and unknown-key behavior remains unproved."
+        },
+        {
+          "address": 5818528,
+          "build": "nocd-40209ca7",
+          "scope": "Selected original DirectDraw copy wrappers, direct caller ownership and indirect sites only. Native admission/source routing is accounted separately; general original-driver clipping, self-copy, stretching, effect and unknown-key behavior remains unproved."
+        },
+        {
+          "address": 5819024,
+          "build": "nocd-40209ca7",
+          "scope": "Selected original DirectDraw copy wrappers, direct caller ownership and indirect sites only. Native admission/source routing is accounted separately; general original-driver clipping, self-copy, stretching, effect and unknown-key behavior remains unproved."
+        },
+        {
+          "address": 5819328,
+          "build": "nocd-40209ca7",
+          "scope": "Selected original DirectDraw copy wrappers, direct caller ownership and indirect sites only. Native admission/source routing is accounted separately; general original-driver clipping, self-copy, stretching, effect and unknown-key behavior remains unproved."
+        }
+      ],
+      "scope": "Selected DirectDraw copy wrappers, direct caller ownership and indirect sites; active clipper/stretch/self-copy/effect flags and unknown keys remain unsupported by owned tracking. Inventory review only; no new implementation, execution comparison, integration or replacement claim. Tutorial summon observation confirms original actions independently; successful original copy interleaving during hook admission/commit can conservatively refuse native publication. No reliable active-gameplay or driver equivalence claim. An opt-in continuous copy scheduling policy now bounds concurrent hooked Blt/BltFast admission through original call and commit; timeouts and reentrant writes retain uncertainty refusal. This intentional scheduling does not recover original ordering or enable default replacement.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "rendering_inventory",
+      "tests": [],
+      "title": "Surface copy and rectangle-copy routes",
+      "validation_dependencies": [
+        "tools/inspect-drawing-source-buffer.py"
+      ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/render-drawing-inventory.md",
+        "docs/live-drawing-replacement.md"
+      ],
+      "evidence": [
+        "RI.static-callers-final-20261006"
+      ],
+      "id": "RI.fills",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5814976,
+          "build": "nocd-40209ca7",
+          "scope": "Selected NULL-source Blt fill construction and retry windows; initial partial fill and unsupported effects/ownership remain open."
+        },
+        {
+          "address": 5815312,
+          "build": "nocd-40209ca7",
+          "scope": "Selected NULL-source Blt fill construction and retry windows; initial partial fill and unsupported effects/ownership remain open."
+        }
+      ],
+      "scope": "Selected NULL-source Blt fill construction and retry windows; initial partial fill and unsupported effects/ownership remain open. Inventory review only; no new implementation, execution comparison, integration or replacement claim.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "rendering_inventory",
+      "tests": [],
+      "title": "Constant surface fills"
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/render-drawing-inventory.md",
+        "docs/live-drawing-replacement.md"
+      ],
+      "evidence": [
+        "RI.static-callers-final-20261006"
+      ],
+      "id": "RI.locked-writes",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5813856,
+          "build": "nocd-40209ca7",
+          "scope": "Lock pointer/pitch and selected JPEG destination route; unassigned WORD-copy window and semantic classification of remaining lock callers retained."
+        },
+        {
+          "address": 5821216,
+          "build": "nocd-40209ca7",
+          "scope": "Lock pointer/pitch and selected JPEG destination route; unassigned WORD-copy window and semantic classification of remaining lock callers retained."
+        }
+      ],
+      "scope": "Lock pointer/pitch and selected JPEG destination route; unassigned WORD-copy window and semantic classification of remaining lock callers retained. Inventory review only; no new implementation, execution comparison, integration or replacement claim.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "rendering_inventory",
+      "tests": [],
+      "title": "CPU drawing into locked pixel storage"
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/render-drawing-inventory.md",
+        "docs/live-drawing-replacement.md"
+      ],
+      "evidence": [
+        "RI.static-callers-final-20261006"
+      ],
+      "id": "RI.gdi-text",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5820832,
+          "build": "nocd-40209ca7",
+          "scope": "Selected DC image wrappers and shared sprite destination used by SFT; individual GDI rasterization and higher-level text layout/encoding/palette equivalence remain unresolved."
+        },
+        {
+          "address": 5820992,
+          "build": "nocd-40209ca7",
+          "scope": "Selected DC image wrappers and shared sprite destination used by SFT; individual GDI rasterization and higher-level text layout/encoding/palette equivalence remain unresolved."
+        },
+        {
+          "address": 5821056,
+          "build": "nocd-40209ca7",
+          "scope": "Selected DC image wrappers and shared sprite destination used by SFT; individual GDI rasterization and higher-level text layout/encoding/palette equivalence remain unresolved."
+        },
+        {
+          "address": 5821296,
+          "build": "nocd-40209ca7",
+          "scope": "Selected DC image wrappers and shared sprite destination used by SFT; individual GDI rasterization and higher-level text layout/encoding/palette equivalence remain unresolved."
+        },
+        {
+          "address": 5775040,
+          "build": "nocd-40209ca7",
+          "scope": "Selected DC image wrappers and shared sprite destination used by SFT; individual GDI rasterization and higher-level text layout/encoding/palette equivalence remain unresolved."
+        }
+      ],
+      "scope": "Selected DC image wrappers and shared sprite destination used by SFT; individual GDI rasterization and higher-level text layout/encoding/palette equivalence remain unresolved. Inventory review only; no new implementation, execution comparison, integration or replacement claim.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "rendering_inventory",
+      "tests": [],
+      "title": "DC image handoff and separate SFT glyph drawing"
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/render-drawing-inventory.md",
+        "docs/live-drawing-replacement.md"
+      ],
+      "evidence": [
+        "RI.static-callers-final-20261006"
+      ],
+      "id": "RI.terrain",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5212512,
+          "build": "nocd-40209ca7",
+          "scope": "Existing selected ordinary traversal/submission links; object/overlay/creature/picking and full original-world raster output excluded."
+        },
+        {
+          "address": 5211120,
+          "build": "nocd-40209ca7",
+          "scope": "Existing selected ordinary traversal/submission links; object/overlay/creature/picking and full original-world raster output excluded."
+        },
+        {
+          "address": 5225984,
+          "build": "nocd-40209ca7",
+          "scope": "Existing selected ordinary traversal/submission links; object/overlay/creature/picking and full original-world raster output excluded."
+        },
+        {
+          "address": 5227504,
+          "build": "nocd-40209ca7",
+          "scope": "Existing selected ordinary traversal/submission links; object/overlay/creature/picking and full original-world raster output excluded."
+        },
+        {
+          "address": 5228848,
+          "build": "nocd-40209ca7",
+          "scope": "Existing selected ordinary traversal/submission links; object/overlay/creature/picking and full original-world raster output excluded."
+        }
+      ],
+      "scope": "Existing selected ordinary traversal/submission links; object/overlay/creature/picking and full original-world raster output excluded. Inventory review only; no new implementation, execution comparison, integration or replacement claim.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "rendering_inventory",
+      "tests": [],
+      "title": "Ordinary terrain producer to depth queue"
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/render-drawing-inventory.md",
+        "docs/live-drawing-replacement.md"
+      ],
+      "evidence": [
+        "RI.static-callers-final-20261006"
+      ],
+      "id": "RI.sprites",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5775040,
+          "build": "nocd-40209ca7",
+          "scope": "Selected shared dispatch/direct-word backend and consumer sites; alternate/MMX/auxiliary/shading and complete consumer draw-kind dispatch remain unresolved."
+        },
+        {
+          "address": 5861510,
+          "build": "nocd-40209ca7",
+          "scope": "Selected shared dispatch/direct-word backend and consumer sites; alternate/MMX/auxiliary/shading and complete consumer draw-kind dispatch remain unresolved."
+        },
+        {
+          "address": 5243552,
+          "build": "nocd-40209ca7",
+          "scope": "Selected shared dispatch/direct-word backend and consumer sites; alternate/MMX/auxiliary/shading and complete consumer draw-kind dispatch remain unresolved."
+        }
+      ],
+      "scope": "Selected shared dispatch/direct-word backend and consumer sites; alternate/MMX/auxiliary/shading and complete consumer draw-kind dispatch remain unresolved. Inventory review only; no new implementation, execution comparison, integration or replacement claim.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "rendering_inventory",
+      "tests": [],
+      "title": "Shared sprite dispatch and queue drawing"
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/render-drawing-inventory.md",
+        "docs/live-drawing-replacement.md"
+      ],
+      "evidence": [
+        "RI.static-callers-final-20261006"
+      ],
+      "id": "RI.effects",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4800288,
+          "build": "nocd-40209ca7",
+          "scope": "Existing creation/animation setup anchors only; full effect-to-queue-to-raster chain and reverse/attachment/shading variants remain open."
+        },
+        {
+          "address": 4803248,
+          "build": "nocd-40209ca7",
+          "scope": "Existing creation/animation setup anchors only; full effect-to-queue-to-raster chain and reverse/attachment/shading variants remain open."
+        },
+        {
+          "address": 4755968,
+          "build": "nocd-40209ca7",
+          "scope": "Existing creation/animation setup anchors only; full effect-to-queue-to-raster chain and reverse/attachment/shading variants remain open."
+        }
+      ],
+      "scope": "Existing creation/animation setup anchors only; full effect-to-queue-to-raster chain and reverse/attachment/shading variants remain open. Inventory review only; no new implementation, execution comparison, integration or replacement claim.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "rendering_inventory",
+      "tests": [],
+      "title": "Effect state upstream of visual submission"
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/render-drawing-inventory.md",
+        "research/runtime/opengl-render-routes.md",
+        "docs/live-drawing-replacement.md"
+      ],
+      "evidence": [
+        "RI.static-callers-final-20261006",
+        "NR.command-route-observation.live-20261006"
+      ],
+      "id": "RI.ui",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5148032,
+          "build": "nocd-40209ca7",
+          "scope": "Startup surface/movie calls and existing menu observations/assets; complete widget/HUD/minimap caller classification and paired original pixels remain open."
+        }
+      ],
+      "scope": "Startup surface/movie calls and existing menu observations/assets; complete widget/HUD/minimap caller classification and paired original pixels remain open. Inventory review only; no new implementation, execution comparison, integration or replacement claim. Subsequent bounded live observation matches five independent stable menu regions within one channel value, including Region Entry after failed-reader recovery; complete UI caller attribution, full screenshots and HUD/gameplay parity remain open.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "rendering_inventory",
+      "tests": [
+        "tools/test-live-render-routes.py",
+        "tests/live-render-route-probe.cpp"
+      ],
+      "title": "Menu assets and shared startup drawing paths"
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/render-drawing-inventory.md",
+        "research/runtime/opengl-render-routes.md",
+        "docs/live-drawing-replacement.md",
+        "research/runtime/draw01-movie-contract.md",
+        "research/runtime/qt-native-media.md"
+      ],
+      "evidence": [
+        "RI.static-callers-final-20261006",
+        "NR.command-route-observation.live-20261006",
+        "RI.drawing-callers-movie-expanded-20261010",
+        "DRAW.movie.original-contract-20261010",
+        "DRAW.movie.original-write-order-20261010",
+        "DRAW.movie.scoped-original-20261010",
+        "RI.drawing-callers-movie-sites-20261010",
+        "DRAW.census.movie-sites-observation-20261010",
+        "DRAW.census.movie-sites-accounted-observation-20261010"
+      ],
+      "id": "RI.movies",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4626944,
+          "build": "nocd-40209ca7",
+          "scope": "Unchanged setup/sample/wrapper under selected mock external COM/IAT contracts; live codecs/pixels/backend retention excluded."
+        },
+        {
+          "address": 4626144,
+          "build": "nocd-40209ca7",
+          "scope": "Unchanged setup/sample/wrapper under selected mock external COM/IAT contracts; live codecs/pixels/backend retention excluded."
+        },
+        {
+          "address": 4626480,
+          "build": "nocd-40209ca7",
+          "scope": "Unchanged setup/sample/wrapper under selected mock external COM/IAT contracts; live codecs/pixels/backend retention excluded."
+        }
+      ],
+      "remaining_gaps": [
+        "New opt-in pending-copy diagnostic and merged observers change source dependencies. Historical evidence remains immutable; fresh current-code execution and broader ownership/route/control validation are pending without status promotion."
+      ],
+      "scope": "Unchanged pinned movie setup4696e0/sample469830/wrapper469a00 under selected synthetic external contracts. Recover distinct EDX DirectDraw device and first-stack destination surface, signed controls, placement, skip/global side effects, negative HRESULT short-circuit, ignored Blt failure and release ordering. Actual Windows/COM/backend retention, codecs, original audiovisual pixels and complete live return remain pending. Historical bounded2048 draw archive lacked sample PCs; isolated original execution is separate from native media and full enabled playback. Selected original movie error-log, loop, successful Update, Blt-dispatch and cleanup SITE metadata narrows live loop termination; EAX interpretation is bound to each explicit branch context.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "rendering_inventory",
+      "tests": [
+        "tools/test-live-render-routes.py",
+        "tests/live-render-route-probe.cpp",
+        "tests/drawing-movie-reference.cpp",
+        "tools/test-drawing-movie.py",
+        "tools/capture-drawing-census-game.py"
+      ],
+      "title": "Movie wrapper and startup callers",
+      "validation_dependencies": [
+        "tests/sprite-binary-reference.cpp",
+        "tools/drawing_census.py",
+        "research/runtime/coverage/binary-nocd.json",
+        "runtime/drawing-census/observer.c",
+        "runtime/drawing-census/entry.S",
+        "protocols/include/mnm/drawing_census_v1.h",
+        "tools/build-drawing-census.py",
+        "tools/prepare-drawing-census.py",
+        "tools/drawing-census-game-runner.py",
+        "tests/canvas-startup-call.S",
+        "runtime/shadow/win32_min.h",
+        "tools/build-menu-observer.py",
+        "tools/build-shadow-bridge.py",
+        "tools/export-menu-support.py",
+        "tools/prepare-scene-observer.py",
+        "tools/prepare-shadow-experiment.py",
+        "tools/run-opengl-game.py",
+        "runtime/scene/canvas_producers.c",
+        "research/runtime/drawing-inventory.json",
+        "tools/capture-drawing-census-game.py",
+        "research/runtime/drawing-callers-expanded-20261010.json",
+        "tools/run-game.sh",
+        "research/runtime/drawing-callers-dispatch-expanded-20261010.json",
+        "research/runtime/drawing-callers-movie-expanded-20261010.json",
+        "runtime/menu/battle.h",
+        "runtime/menu/battle_selftest.h",
+        "runtime/menu/campaign_defeat.h",
+        "runtime/menu/campaign_gameplay_observe.h",
+        "runtime/menu/campaign_mini_observe.h",
+        "runtime/menu/campaign_observe.h",
+        "runtime/menu/campaign_quit_observe.h",
+        "runtime/menu/campaign_spell_observe.h",
+        "runtime/menu/campaign_world_observe.h",
+        "runtime/menu/channel.h",
+        "runtime/menu/channel_selftest.h",
+        "runtime/menu/contract_selftest.S",
+        "runtime/menu/contract_selftest.c",
+        "runtime/menu/mini.h",
+        "runtime/menu/mini_selftest.h",
+        "runtime/menu/observer.c",
+        "runtime/menu/preferences.h",
+        "runtime/menu/preferences_display.h",
+        "runtime/menu/preferences_selftest.h",
+        "runtime/menu/region_entry.h",
+        "runtime/menu/region_entry_observe.h",
+        "runtime/menu/result_selftest.h",
+        "runtime/menu/results.h",
+        "runtime/menu/spell_selftest.h",
+        "runtime/menu/spells.h",
+        "protocols/include/mnm/menu_v1.h",
+        "protocols/include/mnm/menu_v2.h",
+        "protocols/include/mnm/menu_v3.h",
+        "protocols/include/mnm/menu_v4.h",
+        "protocols/include/mnm/menu_v5.h",
+        "protocols/include/mnm/menu_v6.h",
+        "protocols/include/mnm/menu_v7.h",
+        "protocols/include/mnm/menu_v8.h",
+        "protocols/include/mnm/menu_v9.h",
+        "protocols/include/mnm/menu_v10.h",
+        "protocols/include/mnm/menu_v11.h",
+        "protocols/include/mnm/menu_v12.h",
+        "research/runtime/drawing-callers-movie-sites-20261010.json",
+        "runtime/menu/drawing_actor_latches.h",
+        "runtime/scene/source_pending_policy.h",
+        "runtime/menu/campaign_input_admission_observe.h",
+        "protocols/include/mnm/world_effect_raster_v1.h",
+        "protocols/include/mnm/world_raster_batch_v3.h",
+        "reconstruction/rendering/kind8_sprite_class.h",
+        "runtime/scene/kind8_sprite_admission.h"
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/input_unchanged"
+        },
+        {
+          "equals": "40209ca76705b5db04ea1974543bdec1739c68acdebdbefe2537ed025b8b7168",
+          "pointer": "/source_sha256"
+        },
+        {
+          "equals": 8,
+          "pointer": "/direct_caller_counts/terrain_submission"
+        }
+      ],
+      "id": "RI.static-callers-20261006",
+      "kind": "static",
+      "record": "research/runtime/render-path-inventory-static.json",
+      "scope": "Hash-checked selected assembly windows/direct caller contexts and pinned discovery owner candidates; no runtime frequencies, complete function boundaries or original comparison claim. Historical initial parser computed-flow lists overinclude direct operands; preserved as superseded attempts, not used by current RI contracts.",
+      "sha256": "2122753f3dc42407b90c3fee91b08c27ee2abe3b35031222587064b90926e51e",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/input_unchanged"
+        },
+        {
+          "equals": "40209ca76705b5db04ea1974543bdec1739c68acdebdbefe2537ed025b8b7168",
+          "pointer": "/source_sha256"
+        },
+        {
+          "equals": 8,
+          "pointer": "/direct_caller_counts/terrain_submission"
+        }
+      ],
+      "id": "RI.static-callers-full-20261006",
+      "kind": "static",
+      "record": "research/runtime/render-path-inventory-static-full.json",
+      "scope": "Expanded static caller evidence including outgoing direct edges and computed jumps; no recovered dispatch semantics, original comparison or live claim. Historical initial parser computed-flow lists overinclude direct operands; preserved as superseded attempts, not used by current RI contracts.",
+      "sha256": "2053fb5fab4b19258dd208edac76f85d62d448e58759ca67d3568400f4c7edd6",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": "40209ca76705b5db04ea1974543bdec1739c68acdebdbefe2537ed025b8b7168",
+          "pointer": "/source_executable_sha256"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "id": "CALLER01.layouts01",
+      "kind": "static",
+      "record": "research/runtime/copy-caller-results-20261102/layouts-reviewed01.json",
+      "scope": "Pinned NoCD byte inspection: seven selected original COPY wrapper stack layouts and fourteen API return sites. No original driver execution, recovered ABI equivalence or live replacement.",
+      "sha256": "0a80c4c76bc6700ea1fcd99cc91b2eca3f9f8deb44b675fc04efb8e7c79a3ed3",
+      "source_sha256_pointer": "/source_executable_sha256",
+      "sources_pointer": "/sources"
+    }
+  ],
+  "scenarios": [],
+  "schema": 1,
+  "subsystem": "RI"
+}

@@ -26,8 +26,9 @@ Detailed procedures (authoritative when applicable):
 Build a documented, reproducible reverse-engineering and modding toolkit for
 Magic & Mayhem (1998), incrementally modernizing selected engine systems.
 Offline reconstruction, synthetic tests, observation and live replacement are
-separate milestones; record evidence and remaining boundaries in
-`research/runtime/coverage-ledger.md`. Commander orders, per-creature veterancy
+separate milestones; record evidence and remaining boundaries in the matching
+per-subsystem ledger under `research/runtime/ledger/` (indexed by
+`research/runtime/coverage-ledger.md`). Commander orders, per-creature veterancy
 and a more active mana economy remain gameplay objectives—keep engine behavior
 validation separate from balance changes.
 
@@ -97,10 +98,13 @@ validation separate from balance changes.
 
 ## Reverse-engineering coverage and SQLite evidence
 
-- Before changing an engine contract, inspect `research/runtime/coverage/register.json`
-  and update touched behavior IDs, links, statuses, evidence IDs and gaps in the
-  same change. Keep understanding, implementation, comparison, integration and
-  live replacement statuses independent; preserve unknowns and gaps.
+- Before changing an engine contract, inspect the sharded behavior register
+  (`research/runtime/coverage/register.json` manifest +
+  `research/runtime/coverage/subsystems/<SUBSYSTEM>.json`, read/written via
+  `tools/coverage_register.py`) and update touched behavior IDs, links,
+  statuses, evidence IDs and gaps in the same change. Keep understanding,
+  implementation, comparison, integration and live replacement statuses
+  independent; preserve unknowns and gaps.
 - Before re-running the original game for an existing claim, run
   `python3 tools/evidence-applicability.py plan --evidence <id> --behavior <id>`
   (use `--require-applicable` when consuming unchanged accepted parent proof) and

@@ -3,6 +3,7 @@
 The broader presented-frame and complete-action journey boundary stays separate.
 """
 from coverage_evidence import read_bytes as evidence_bytes, read_text as evidence_text
+from coverage_register import load_register
 import json
 import os
 from pathlib import Path
@@ -114,7 +115,7 @@ def admit(root,catalog,register):
 
 def check(*,root,catalog_path=CATALOG,executable,headless=False):
     path=local(root,catalog_path);catalog_bytes=evidence_bytes(path);catalog=json.loads(catalog_bytes)
-    register_bytes=evidence_bytes(root/'research/runtime/coverage/register.json');register=json.loads(register_bytes)
+    register=load_register(root);register_bytes=json.dumps(register,sort_keys=True).encode()
     raw,assets,boundaries,planes=admit(root,catalog,register)
     parent=root/'working/tests/drawing-publication-corpus';parent.mkdir(parents=True,exist_ok=True);run=Path(tempfile.mkdtemp(prefix='run-',dir=parent))
     owned=run/'owned';owned.mkdir();asset_root=owned/'assets';asset_root.mkdir()
@@ -139,7 +140,7 @@ def check(*,root,catalog_path=CATALOG,executable,headless=False):
         actual=evidence_bytes(run/f'native/frame-{i:04}.565')
         if sha(actual)!=frame['sha256']:raise ValueError('Native publication output hash changed')
         checks.append({'identity':identity,'comparison':compare(actual,expected,identity['width'],identity['height'])})
-    if sha(evidence_bytes(binary))!=binary_hash or evidence_bytes(path)!=catalog_bytes or evidence_bytes(root/'research/runtime/coverage/register.json')!=register_bytes:
+    if sha(evidence_bytes(binary))!=binary_hash or evidence_bytes(path)!=catalog_bytes or json.dumps(load_register(root),sort_keys=True).encode()!=register_bytes:
         raise ValueError('Publication corpus/register/backend changed')
     admit(root,catalog,register)
     return {'success':all(c['comparison']['matching'] for c in checks),'frames':checks,

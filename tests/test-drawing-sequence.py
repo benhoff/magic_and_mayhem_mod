@@ -7,6 +7,7 @@ import sys
 import unittest
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
+from coverage_register import load_register
 import drawing_sequence as sequence
 from drawing_corpus import ROOT,sha
 from rendering_coverage import evidence_record
@@ -15,7 +16,7 @@ class SequenceTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.catalog=json.loads((ROOT/sequence.CATALOG).read_text())
-        cls.register=json.loads((ROOT/'research/runtime/coverage/register.json').read_text())
+        cls.register=load_register(ROOT)
         cls.raw,cls.assets,cls.checkpoints=sequence.admit(ROOT,cls.catalog,cls.register)
 
     def test_portable_entire_history(self):

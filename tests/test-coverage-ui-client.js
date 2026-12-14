@@ -81,9 +81,22 @@ test('older server raw Low plan preserves the rendering page and names its refre
   assert.match(html,/data-progress-section="validation"/);
 });
 
+function loadRegister() {
+  const doc=JSON.parse(read('research/runtime/coverage/register.json'));
+  if (!Array.isArray(doc.register_shards) || !doc.register_shards.length) return doc;
+  const behaviors=[], evidence=[], scenarios=[];
+  for (const shard of doc.register_shards) {
+    const s=JSON.parse(read(shard.path));
+    if (s.behaviors) behaviors.push(...s.behaviors);
+    if (s.evidence) evidence.push(...s.evidence);
+    if (s.scenarios) scenarios.push(...s.scenarios);
+  }
+  return {...doc, behaviors, evidence, scenarios};
+}
+
 function spellClient() {
   const definition=JSON.parse(read('apps/coverage-ui/tracks.json'));
-  const register=JSON.parse(read('research/runtime/coverage/register.json'));
+  const register=loadRegister();
   const spells=structuredClone(definition.spell_progress);
   spells.catalog_behaviors=register.behaviors.filter(b=>b.subsystem==='spell_dispatch').map(b=>b.id);
   spells.named_behaviors=spells.catalog_behaviors.filter(id=>!spells.unused_behaviors.includes(id));

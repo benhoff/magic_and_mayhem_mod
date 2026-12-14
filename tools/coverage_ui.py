@@ -15,6 +15,7 @@ import threading
 from urllib.parse import parse_qs, urlsplit
 
 from coverage_audit import audit, STAGES
+from coverage_register import load_register
 from coverage_rendering_artifacts import rendering_artifacts_view, artifact_files
 from coverage_claims import stage_kinds
 from rendering_reconciliation import load_reviews
@@ -286,8 +287,8 @@ def build_snapshot(root=ROOT):
 
 def _build_snapshot(root):
     root = Path(root).resolve()
-    source = (root / REGISTER).read_bytes()
-    register = json.loads(source)
+    register = load_register(root)
+    source = json.dumps(register, sort_keys=True, separators=(',', ':')).encode()
     from coverage_evidence import read_json
     inventories = {b['id']: read_json(safe_file(root, b['inventory'], {b['inventory']}), root=root)
                    for b in register['builds']}

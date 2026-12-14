@@ -1,0 +1,149 @@
+{
+  "behaviors": [
+    {
+      "confidence": "provisional",
+      "documents": [
+        "protocols/README.md"
+      ],
+      "evidence": [
+        "REVIEW.WIRE.contracts"
+      ],
+      "id": "WIRE.contracts",
+      "implementation": [
+        "protocols/include/mnm/frame_v1.h",
+        "protocols/include/mnm/input_v1.h",
+        "protocols/include/mnm/media_v1.h",
+        "protocols/include/mnm/menu_v1.h",
+        "protocols/include/mnm/menu_v2.h",
+        "protocols/include/mnm/menu_v3.h",
+        "protocols/include/mnm/menu_v4.h",
+        "protocols/include/mnm/menu_v5.h",
+        "protocols/include/mnm/menu_v6.h",
+        "protocols/generate.py",
+        "protocols/python/mnm_protocols/__init__.py",
+        "protocols/python/mnm_protocols/frame_v1.py",
+        "protocols/python/mnm_protocols/input_v1.py",
+        "protocols/python/mnm_protocols/media_v1.py",
+        "protocols/schemas/frame-v1.json",
+        "protocols/schemas/input-v1.json",
+        "protocols/schemas/media-v1.json"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "scope": "Fixed-size/version contracts and generated C/Python bindings; no host-pointer layout sharing. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "protocols",
+      "tests": [
+        "protocols/tests/test_contracts.py"
+      ],
+      "title": "Versioned render, input, media and menu wire contracts"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/menu-engine-observation.md",
+        "research/formats/menu-migration-inventory.md"
+      ],
+      "evidence": [
+        "REVIEW.WIRE.menu_fixtures"
+      ],
+      "id": "WIRE.menu_fixtures",
+      "implementation": [
+        "runtime/menu/battle_selftest.h",
+        "runtime/menu/channel_selftest.h",
+        "runtime/menu/channel_selftest.h",
+        "runtime/menu/contract_selftest.S",
+        "runtime/menu/contract_selftest.c",
+        "runtime/menu/mini_selftest.h",
+        "runtime/menu/preferences_selftest.h",
+        "runtime/menu/result_selftest.h",
+        "runtime/menu/spell_selftest.h"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "scope": "Version guards, isolated callback harnesses and disabled-context rejection; fixture code is not full original menu equivalence. Source/contract review only; no new test or integration result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "protocols",
+      "tests": [
+        "tools/test-menu-observer.py"
+      ],
+      "title": "Menu wire and original callback fixtures"
+    }
+  ],
+  "evidence": [
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.WIRE.contracts",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Fixed-size/version contracts and generated C/Python bindings; no host-pointer layout sharing. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "protocols/generate.py": "protocols/generate.py",
+        "protocols/include/mnm/frame_v1.h": "protocols/include/mnm/frame_v1.h",
+        "protocols/include/mnm/input_v1.h": "protocols/include/mnm/input_v1.h",
+        "protocols/include/mnm/media_v1.h": "protocols/include/mnm/media_v1.h",
+        "protocols/include/mnm/menu_v1.h": "protocols/include/mnm/menu_v1.h",
+        "protocols/include/mnm/menu_v2.h": "protocols/include/mnm/menu_v2.h",
+        "protocols/include/mnm/menu_v3.h": "protocols/include/mnm/menu_v3.h",
+        "protocols/include/mnm/menu_v4.h": "protocols/include/mnm/menu_v4.h",
+        "protocols/include/mnm/menu_v5.h": "protocols/include/mnm/menu_v5.h",
+        "protocols/include/mnm/menu_v6.h": "protocols/include/mnm/menu_v6.h",
+        "protocols/python/mnm_protocols/__init__.py": "protocols/python/mnm_protocols/__init__.py",
+        "protocols/python/mnm_protocols/frame_v1.py": "protocols/python/mnm_protocols/frame_v1.py",
+        "protocols/python/mnm_protocols/input_v1.py": "protocols/python/mnm_protocols/input_v1.py",
+        "protocols/python/mnm_protocols/media_v1.py": "protocols/python/mnm_protocols/media_v1.py",
+        "protocols/schemas/frame-v1.json": "protocols/schemas/frame-v1.json",
+        "protocols/schemas/input-v1.json": "protocols/schemas/input-v1.json",
+        "protocols/schemas/media-v1.json": "protocols/schemas/media-v1.json",
+        "protocols/tests/test_contracts.py": "protocols/tests/test_contracts.py"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.WIRE.menu_fixtures",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Version guards, isolated callback harnesses and disabled-context rejection; fixture code is not full original menu equivalence. Source/contract review only; no new test or integration result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "runtime/menu/battle_selftest.h": "runtime/menu/battle_selftest.h",
+        "runtime/menu/channel_selftest.h": "runtime/menu/channel_selftest.h",
+        "runtime/menu/contract_selftest.S": "runtime/menu/contract_selftest.S",
+        "runtime/menu/contract_selftest.c": "runtime/menu/contract_selftest.c",
+        "runtime/menu/mini_selftest.h": "runtime/menu/mini_selftest.h",
+        "runtime/menu/preferences_selftest.h": "runtime/menu/preferences_selftest.h",
+        "runtime/menu/result_selftest.h": "runtime/menu/result_selftest.h",
+        "runtime/menu/spell_selftest.h": "runtime/menu/spell_selftest.h",
+        "tools/test-menu-observer.py": "tools/test-menu-observer.py"
+      },
+      "sources_pointer": "/sources"
+    }
+  ],
+  "scenarios": [],
+  "schema": 1,
+  "subsystem": "WIRE"
+}

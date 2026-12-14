@@ -1,0 +1,2053 @@
+{
+  "behaviors": [
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/formats/ani-native-loading.md",
+        "assets/README.md"
+      ],
+      "evidence": [
+        "REVIEW.AS.animation",
+        "FOUNDATIONS.assets-native-20261019"
+      ],
+      "id": "AS.animation",
+      "implementation": [
+        "assets/animation.cpp",
+        "assets/animation.hpp",
+        "assets/animation_decode.cpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4605136,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "Owned native ANI version-3/4/5 loading normalized to 44-byte records: sprite-name/header bytes, sequence starts and terminal extent, version-aware record metadata, bounded counts and malformed/truncated/unsupported-version refusal. Opcode metadata stays raw; playback/action selection, older unsupported formats, original runtime allocation and live entity creation remain separate.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "assets",
+      "tests": [
+        "tests/animation-loader-test.cpp",
+        "tools/test-engine-foundations.py"
+      ],
+      "title": "ANI record and controller data",
+      "validation_dependencies": [
+        "assets/CMakeLists.txt",
+        "assets/asset_file.cpp",
+        "assets/asset_file.hpp",
+        "assets/path_resolver.cpp",
+        "assets/path_resolver.hpp",
+        "audio/CMakeLists.txt",
+        "tools/coverage_claims.py",
+        "tools/draft-coverage-claims.py"
+      ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/formats/spr-native-loading.md",
+        "assets/README.md"
+      ],
+      "evidence": [
+        "REVIEW.AS.sprite",
+        "FOUNDATIONS.assets-native-20261019"
+      ],
+      "id": "AS.sprite",
+      "implementation": [
+        "assets/sprite_loader.cpp",
+        "assets/sprite_loader.hpp",
+        "assets/sprite_frame_decoder.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5755664,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "Owned native version-4 and single-palette version-2 SPR loading: indexed8/RGB565 frames, palettes, origins, exact opacity masks and encoded run boundaries, retained auxiliary bytes, bounded allocation/work and malformed-input refusal. Unsupported layouts, auxiliary-plane interpretation, original allocator/error behavior and original-equivalent drawing remain separate.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "assets",
+      "tests": [
+        "tests/sprite-loader-test.cpp",
+        "tools/test-engine-foundations.py"
+      ],
+      "title": "SPR v4 records",
+      "validation_dependencies": [
+        "assets/CMakeLists.txt",
+        "assets/asset_file.cpp",
+        "assets/asset_file.hpp",
+        "assets/path_resolver.cpp",
+        "assets/path_resolver.hpp",
+        "audio/CMakeLists.txt",
+        "tools/coverage_claims.py",
+        "tools/draft-coverage-claims.py"
+      ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/formats/persistence-native-loading.md",
+        "assets/README.md"
+      ],
+      "evidence": [
+        "REVIEW.AS.persistence",
+        "FOUNDATIONS.assets-native-20261019"
+      ],
+      "id": "AS.persistence",
+      "implementation": [
+        "assets/packed_container.cpp",
+        "assets/config_loader.cpp",
+        "assets/save_loader.cpp",
+        "assets/persistence.hpp",
+        "assets/persistence_internal.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4855840,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        },
+        {
+          "address": 4855984,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        },
+        {
+          "address": 4856352,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        },
+        {
+          "address": 4856832,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        },
+        {
+          "address": 4857056,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        },
+        {
+          "address": 4860112,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "Owned native packed-container decoding for supported XOR/checksum/raw/RLE/LZSS modes and explicit No-CD save cipher policy; CFG, region names/configuration, version-20 saved-game envelope and realm-block readers with bounded counts, truncation/checksum/duplicate refusal and owned opaque world tail. No saved-world simulation restoration, complete script/wizard interpretation, original failure equivalence or live replacement.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "assets",
+      "tests": [
+        "tests/persistence-loaders-test.cpp",
+        "tools/test-engine-foundations.py"
+      ],
+      "title": "Packed containers and CFG/SAV records",
+      "validation_dependencies": [
+        "assets/CMakeLists.txt",
+        "assets/asset_file.cpp",
+        "assets/asset_file.hpp",
+        "assets/path_resolver.cpp",
+        "assets/path_resolver.hpp",
+        "audio/CMakeLists.txt",
+        "tools/coverage_claims.py",
+        "tools/draft-coverage-claims.py"
+      ]
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/formats/save-world-native-loading.md",
+        "assets/README.md",
+        "research/runtime/rendering-execution-research-20261031.md",
+        "research/runtime/campaign-checkpoints-20261103.md"
+      ],
+      "evidence": [
+        "REVIEW.AS.save_world",
+        "RER31.save-domain",
+        "CPK03.inventory",
+        "CPK03.envelope05"
+      ],
+      "id": "AS.save_world",
+      "implementation": [
+        "assets/save_world.cpp",
+        "assets/save_world.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4659952,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "Read-only owned data and strict malformed-input handling; original allocation, file API failures and runtime entity creation remain separate. Registration reviews existing code and test coverage; it is not a new execution or equivalence result. Current unchanged original-loaded checkpoint and22owned candidates expose a strict map-boundary rejection at300;native complete save restoration remains unsupported and no limit/grammar is relaxed.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "assets",
+      "tests": [
+        "tests/save-world-loader-test.cpp",
+        "tests/save-world-domain-research.cpp"
+      ],
+      "title": "Owned serialized world records"
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/formats/profile-native-loading.md",
+        "assets/README.md"
+      ],
+      "evidence": [
+        "REVIEW.AS.profile",
+        "FOUNDATIONS.assets-native-20261019"
+      ],
+      "id": "AS.profile",
+      "implementation": [
+        "assets/profile.cpp",
+        "assets/profile.hpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "scope": "Owned bounded ASCII ProfileSnapshot and AssetFile loading: case-insensitive sections/keys, quoted values, bare entries, literal inline comments, string/default/capacity rules, complete unsigned-decimal integers and explicit incomplete section enumeration. Duplicate/malformed/non-ASCII/oversized inputs and read/seek failures refuse. No general Windows profile API, encoding conversion, concurrent update or original-game equivalence.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "assets",
+      "tests": [
+        "tests/profile-api/native.cpp",
+        "tools/test-engine-foundations.py",
+        "tests/profile-native-test.cpp"
+      ],
+      "title": "Profile precedence and API-shaped queries",
+      "validation_dependencies": [
+        "assets/CMakeLists.txt",
+        "assets/asset_file.cpp",
+        "assets/asset_file.hpp",
+        "assets/path_resolver.cpp",
+        "assets/path_resolver.hpp",
+        "audio/CMakeLists.txt",
+        "tools/coverage_claims.py",
+        "tools/draft-coverage-claims.py"
+      ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/formats/map-native-loading.md",
+        "assets/README.md"
+      ],
+      "evidence": [
+        "REVIEW.AS.map",
+        "FOUNDATIONS.assets-native-20261019"
+      ],
+      "id": "AS.map",
+      "implementation": [
+        "assets/map.cpp",
+        "assets/map.hpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "scope": "Owned version-6 MAP header and 12-byte cell-grid decoding through raw/packed native readers, bounded dimensions/counts/bytes, exact lengths and malformed/truncated/unsupported-version refusal. Cell reference tokens and remaining header words stay uninterpreted. Older version-4/5 conversion, entity reconstruction, original loader failure equivalence and live replacement remain separate.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "assets",
+      "tests": [
+        "tests/map-loader-test.cpp",
+        "tools/test-engine-foundations.py"
+      ],
+      "title": "MAP header and cells",
+      "validation_dependencies": [
+        "assets/CMakeLists.txt",
+        "assets/asset_file.cpp",
+        "assets/asset_file.hpp",
+        "assets/path_resolver.cpp",
+        "assets/path_resolver.hpp",
+        "audio/CMakeLists.txt",
+        "tools/coverage_claims.py",
+        "tools/draft-coverage-claims.py"
+      ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/formats/ttd-native-loading.md",
+        "assets/README.md"
+      ],
+      "evidence": [
+        "REVIEW.AS.terrain_catalog",
+        "FOUNDATIONS.assets-native-20261019"
+      ],
+      "id": "AS.terrain_catalog",
+      "implementation": [
+        "assets/terrain_catalog.cpp",
+        "assets/terrain_catalog.hpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "scope": "Owned version-4 TTD catalog of exact 356-byte records; signature/version/record-size/count/length validation, copied bytes independent of source lifetime and AssetFile loading. Record bytes are preserved; complete terrain semantics, original loader execution and live replacement remain separate.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "assets",
+      "tests": [
+        "tests/terrain-catalog-test.cpp",
+        "tools/test-engine-foundations.py"
+      ],
+      "title": "TTD definitions",
+      "validation_dependencies": [
+        "assets/CMakeLists.txt",
+        "assets/asset_file.cpp",
+        "assets/asset_file.hpp",
+        "assets/path_resolver.cpp",
+        "assets/path_resolver.hpp",
+        "audio/CMakeLists.txt",
+        "tools/coverage_claims.py",
+        "tools/draft-coverage-claims.py"
+      ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/formats/region-terrain-recipes.md",
+        "assets/README.md"
+      ],
+      "evidence": [
+        "REVIEW.AS.region_recipe",
+        "FOUNDATIONS.assets-native-20261019"
+      ],
+      "id": "AS.region_recipe",
+      "implementation": [
+        "assets/region_recipe.cpp",
+        "assets/region_recipe.hpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "scope": "Owned native Region recipe parsing: required fields, ordered specific/random section lists, wildcard rotation/coordinates, SpritePath fallback, bounded coordinates/capacities and duplicate/malformed refusal. Generates section paths without constructing a world. Original CFG parser equivalence, procedural generation and live region admission remain separate.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "assets",
+      "tests": [
+        "tests/region-recipe-test.cpp",
+        "tools/test-engine-foundations.py"
+      ],
+      "title": "Region recipe admission",
+      "validation_dependencies": [
+        "assets/CMakeLists.txt",
+        "assets/asset_file.cpp",
+        "assets/asset_file.hpp",
+        "assets/path_resolver.cpp",
+        "assets/path_resolver.hpp",
+        "audio/CMakeLists.txt",
+        "tools/coverage_claims.py",
+        "tools/draft-coverage-claims.py"
+      ]
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/formats/wzd-native-loading.md",
+        "assets/README.md"
+      ],
+      "evidence": [
+        "REVIEW.AS.wizard"
+      ],
+      "id": "AS.wizard",
+      "implementation": [
+        "assets/wizard.cpp",
+        "assets/wizard.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5849808,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "Read-only owned data and strict malformed-input handling; original allocation, file API failures and runtime entity creation remain separate. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "assets",
+      "tests": [
+        "tests/wizard-loader-test.cpp"
+      ],
+      "title": "Wizard records"
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/formats/cur-native-loading.md",
+        "assets/README.md"
+      ],
+      "evidence": [
+        "REVIEW.AS.cursor",
+        "FOUNDATIONS.assets-native-20261019"
+      ],
+      "id": "AS.cursor",
+      "implementation": [
+        "assets/cursor.cpp",
+        "assets/cursor.hpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "scope": "Owned native CUR directory/image loading for supported 1/8-bpp DIB images: alternatives and hotspots, palettes and bottom-up XOR/AND planes with independent byte-oracle and malformed/limit refusal. Unsupported DIB/alpha/animated formats, actual cursor selection/compositing and original display equivalence remain separate.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "assets",
+      "tests": [
+        "tests/cursor-loader-test.cpp",
+        "tools/test-engine-foundations.py"
+      ],
+      "title": "Cursor records",
+      "validation_dependencies": [
+        "assets/CMakeLists.txt",
+        "assets/asset_file.cpp",
+        "assets/asset_file.hpp",
+        "assets/path_resolver.cpp",
+        "assets/path_resolver.hpp",
+        "audio/CMakeLists.txt",
+        "tools/coverage_claims.py",
+        "tools/draft-coverage-claims.py"
+      ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/formats/pcx-native-loading.md",
+        "assets/README.md"
+      ],
+      "evidence": [
+        "REVIEW.AS.pcx",
+        "FOUNDATIONS.assets-native-20261019"
+      ],
+      "id": "AS.pcx",
+      "implementation": [
+        "assets/pcx.cpp",
+        "assets/pcx.hpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "scope": "Owned native 8-bit one-plane PCX loading: bounded dimensions/stride, literal/RLE decoding, row padding and exact 256-colour palette, malformed/truncated/run/unsupported-encoding refusal and AssetFile loading. Other PCX encodings, game transparency/caller semantics and original loader equivalence remain separate.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "assets",
+      "tests": [
+        "tests/pcx-loader-test.cpp",
+        "tools/test-engine-foundations.py"
+      ],
+      "title": "PCX pixels",
+      "validation_dependencies": [
+        "assets/CMakeLists.txt",
+        "assets/asset_file.cpp",
+        "assets/asset_file.hpp",
+        "assets/path_resolver.cpp",
+        "assets/path_resolver.hpp",
+        "audio/CMakeLists.txt",
+        "tools/coverage_claims.py",
+        "tools/draft-coverage-claims.py"
+      ]
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/formats/bmp-native-loading.md",
+        "assets/README.md",
+        "research/runtime/rendering-twentyfifth-ten-20261025.md"
+      ],
+      "evidence": [
+        "REVIEW.AS.bmp"
+      ],
+      "id": "AS.bmp",
+      "implementation": [
+        "assets/bmp.cpp",
+        "assets/bmp.hpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "Ten additional decoder domains have separate NP.bmp component implementations and native fixture/GPU execution. Installed inventory already fits the historical24-bit path. Original loader errors, placement/transparency contracts, OS file/heap behavior, full installed/UI/scene/hardware and live acceptance remain independent. Historical evidence fingerprints are retained; this source change grants no current original equivalence."
+      ],
+      "scope": "Read-only owned data and strict malformed-input handling; original allocation, file API failures and runtime entity creation remain separate. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "assets",
+      "tests": [
+        "tests/bmp-loader-test.cpp"
+      ],
+      "title": "BMP pixels"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/formats/jpeg-native-loading.md",
+        "assets/README.md"
+      ],
+      "evidence": [
+        "REVIEW.AS.jpeg"
+      ],
+      "id": "AS.jpeg",
+      "implementation": [
+        "assets/jpeg.cpp",
+        "assets/jpeg.hpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "scope": "Read-only owned data and strict malformed-input handling; original allocation, file API failures and runtime entity creation remain separate. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "assets",
+      "tests": [
+        "tests/jpeg-loader-test.cpp"
+      ],
+      "title": "JPEG via native decoder"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/formats/mps-native-loading.md",
+        "assets/README.md"
+      ],
+      "evidence": [
+        "REVIEW.AS.mps"
+      ],
+      "id": "AS.mps",
+      "implementation": [
+        "assets/mps.cpp",
+        "assets/mps.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5451568,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "Read-only owned data and strict malformed-input handling; original allocation, file API failures and runtime entity creation remain separate. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "assets",
+      "tests": [
+        "tests/mps-loader-test.cpp"
+      ],
+      "title": "Placement records"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/formats/evt-native-loading.md",
+        "assets/README.md"
+      ],
+      "evidence": [
+        "REVIEW.AS.evt"
+      ],
+      "id": "AS.evt",
+      "implementation": [
+        "assets/evt.cpp",
+        "assets/evt.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4845184,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "Read-only owned data and strict malformed-input handling; original allocation, file API failures and runtime entity creation remain separate. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "assets",
+      "tests": [
+        "tests/evt-loader-test.cpp"
+      ],
+      "title": "Area records"
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/formats/tag-native-loading.md",
+        "assets/README.md",
+        "research/runtime/tag-parent-end-to-end-20261026.md"
+      ],
+      "evidence": [
+        "REVIEW.AS.tag",
+        "TAG.parent-preview-20261026",
+        "TAG.parent-installed-window-20261026"
+      ],
+      "id": "AS.tag",
+      "implementation": [
+        "assets/tag.cpp",
+        "assets/tag.hpp",
+        "apps/sprite-player/sprite_player.hpp",
+        "apps/sprite-player/sprite_player.cpp",
+        "apps/sprite-player/sprite_window.hpp",
+        "apps/sprite-player/sprite_window.cpp",
+        "apps/sprite-player/main.cpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "Original/editor TAG consumption remains unresolved; the corpus-consistent companion rule and 100 ms playback cadence are explicit native policies, not recovered ANI semantics. No original malformed-input, allocation/OS failure, game-world construction or live bypass claim."
+      ],
+      "scope": "Read-only owned TAG sprite tables: preserve all raw 12-byte records and resource-limit failures; strictly validate installed SPR companions and exact eight-byte name/occurrence selection; present native loop/once/ping-pong/reverse playback, pause, seeking and atomic reload in a Qt/OpenGL sprite-table application. Corpus-wide installed-byte agreement and bounded application acceptance; native 100 ms frame cadence. Original TAG/editor consumption, original allocation/file API failures, ANI interpretation, runtime entity/world creation and live replacement remain separate.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "preview",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "assets",
+      "tests": [
+        "tests/tag-loader-test.cpp",
+        "tests/test-tag-loader.py",
+        "tests/sprite-player-test.cpp",
+        "tools/test-tag-parent.py",
+        "tools/run-surface-wrapper-control.py"
+      ],
+      "title": "Sprite tables",
+      "validation_dependencies": [
+        "apps/sprite-player/CMakeLists.txt",
+        "apps/sprite-session/sprite_session.hpp",
+        "apps/sprite-session/sprite_session.cpp",
+        "apps/sprite-session/CMakeLists.txt",
+        "apps/sprite-timeline/sprite_timeline.hpp",
+        "apps/sprite-timeline/sprite_timeline.cpp",
+        "apps/sprite-timeline/CMakeLists.txt",
+        "tests/sprite-session-test.cpp",
+        "tests/sprite-timeline-test.cpp",
+        "tools/coverage_claims.py",
+        "tools/coverage_evidence.py",
+        "tools/original-manifest.sh"
+      ]
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/formats/fp-native-loading.md",
+        "assets/README.md"
+      ],
+      "evidence": [
+        "REVIEW.AS.fp"
+      ],
+      "id": "AS.fp",
+      "implementation": [
+        "assets/fp.cpp",
+        "assets/fp.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4860640,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "Read-only owned data and strict malformed-input handling; original allocation, file API failures and runtime entity creation remain separate. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "assets",
+      "tests": [
+        "tests/fp-loader-test.cpp"
+      ],
+      "title": "Flag path records"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/formats/sft-native-loading.md",
+        "assets/README.md",
+        "research/runtime/rendering-twentysixth-ten-20261025.md"
+      ],
+      "evidence": [
+        "REVIEW.AS.sft",
+        "CRIT20.sft-native-20261019"
+      ],
+      "id": "AS.sft",
+      "implementation": [
+        "assets/sft.cpp",
+        "assets/sft.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4872928,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "remaining_gaps": [
+        "N26 adds ten separately scoped native owned-text resource/session/CPU/GPU/cache services. Existing compatibility FontText, byte/line kernels, raw provider and Qt outline paths remain separate consumers/suppliers. Original platform/errors/tinted-coverage, installed scene/planner cadence, hardware and live acceptance remain independent; this parent receives no new status credit."
+      ],
+      "scope": "Read-only owned data and strict malformed-input handling; original allocation, file API failures and runtime entity creation remain separate. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "assets",
+      "tests": [
+        "tests/sft-loader-test.cpp"
+      ],
+      "title": "Font records"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/formats/nod-native-loading.md",
+        "assets/README.md"
+      ],
+      "evidence": [
+        "REVIEW.AS.nod"
+      ],
+      "id": "AS.nod",
+      "implementation": [
+        "assets/nod.cpp",
+        "assets/nod.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5499552,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "Read-only owned data and strict malformed-input handling; original allocation, file API failures and runtime entity creation remain separate. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "assets",
+      "tests": [
+        "tests/nod-loader-test.cpp"
+      ],
+      "title": "Node and edge records"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/formats/txt-wbt-native-loading.md",
+        "assets/README.md"
+      ],
+      "evidence": [
+        "REVIEW.AS.text"
+      ],
+      "id": "AS.text",
+      "implementation": [
+        "assets/text.cpp",
+        "assets/text.hpp",
+        "assets/wbt.cpp",
+        "assets/wbt.hpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "scope": "Read-only owned data and strict malformed-input handling; original allocation, file API failures and runtime entity creation remain separate. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "assets",
+      "tests": [
+        "tests/text-loader-test.cpp"
+      ],
+      "title": "Text and WBT records"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/formats/dat-native-loading.md",
+        "assets/README.md"
+      ],
+      "evidence": [
+        "REVIEW.AS.dat"
+      ],
+      "id": "AS.dat",
+      "implementation": [
+        "assets/dat.cpp",
+        "assets/dat.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4692496,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        },
+        {
+          "address": 4678208,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        },
+        {
+          "address": 4685104,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "Read-only owned data and strict malformed-input handling; original allocation, file API failures and runtime entity creation remain separate. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "assets",
+      "tests": [
+        "tests/dat-loader-test.cpp"
+      ],
+      "title": "AI data records"
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/formats/asset-file-interface.md",
+        "research/formats/asset-file-comparison.md"
+      ],
+      "evidence": [
+        "REVIEW.AS.access",
+        "FOUNDATIONS.assets-native-20261019"
+      ],
+      "id": "AS.access",
+      "implementation": [
+        "assets/path_resolver.cpp",
+        "assets/path_resolver.hpp",
+        "assets/asset_file.cpp",
+        "assets/asset_file.hpp",
+        "assets/compare_main.cpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "scope": "Native read-only AssetStore path normalization, ASCII case matching, explicit Windows aliases, containment and symlink/collision refusal; owned independent file handles, bounded reads, seek/EOF/short-read/error propagation and byte-preserving comparison on generated files. Trusted stable installation root and thread-confined handles; no original Windows file API, concurrent path mutation or platform-wide equivalence.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "assets",
+      "tests": [
+        "tests/asset-path-test.cpp",
+        "tests/asset-file-test.cpp",
+        "tests/test-asset-compare.py",
+        "tools/test-engine-foundations.py"
+      ],
+      "title": "Read-only access and path resolution",
+      "validation_dependencies": [
+        "assets/CMakeLists.txt",
+        "assets/asset_file.cpp",
+        "assets/asset_file.hpp",
+        "assets/path_resolver.cpp",
+        "assets/path_resolver.hpp",
+        "audio/CMakeLists.txt",
+        "tools/coverage_claims.py",
+        "tools/draft-coverage-claims.py"
+      ]
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/formats/legacy-ani-spr-loading.md"
+      ],
+      "evidence": [
+        "REVIEW.AS.legacy"
+      ],
+      "id": "AS.legacy",
+      "implementation": [
+        "assets/animation_decode.cpp",
+        "assets/sprite_loader.cpp",
+        "assets/sprite_frame_decoder.hpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "scope": "Independent legacy record normalization and byte/pixel checks; original legacy reader equivalence remains unverified. Source/contract review only; no new test or integration result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "assets",
+      "tests": [
+        "tests/legacy-asset-loader-test.cpp",
+        "tests/test-legacy-asset-loaders.py"
+      ],
+      "title": "Legacy ANI and SPR decoding"
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/effect-animation-catalog.md",
+        "research/runtime/effect-animation-metadata.md"
+      ],
+      "evidence": [
+        "AS23.effect-animation-catalog-native",
+        "TL24.animation-metadata-native"
+      ],
+      "id": "AS.effect-animation-catalog",
+      "implementation": [
+        "assets/effect_animation_catalog.cpp",
+        "assets/effect_animation_catalog.hpp",
+        "assets/CMakeLists.txt",
+        "reconstruction/rendering/effect_animation_catalog_binding.cpp",
+        "reconstruction/rendering/effect_animation_catalog_binding.hpp",
+        "reconstruction/rendering/effect-animation-catalog/CMakeLists.txt"
+      ],
+      "kind": "native_policy",
+      "original": [
+        {
+          "address": 4834736,
+          "build": "nocd-40209ca7",
+          "scope": "Static windows 0049c653..0049c735 count/allocation, 0049c841..0049caae 16-byte metadata producer and 0049cabe..0049cc11 paired path construction; no whole loader execution or equivalence"
+        }
+      ],
+      "scope": "Native complete-entry policy for installed effectani.cfg and owned ANI catalog, all 222 base-sequence entries and 13 paired ANI/SPR frame-bound checks, selector-to-catalog forward binding and copied player ownership. Static 0049c5b0 producer windows establish field/printer/path mapping only; no original loader execution, Windows profile equivalence, full creation dispatch, direction variants, Data1 interpretation, effect drawing, scheduling or live replacement. Original metadata regions and native policy differences are now compared separately in TL24; this native policy does not claim whole-loader or malformed-input equivalence.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "assets",
+      "tests": [
+        "tests/effect-animation-catalog-test.cpp",
+        "tools/test-effect-animation-catalog.py",
+        "tests/effect-animation-metadata-reference.cpp",
+        "tests/effect-animation-metadata-test.cpp",
+        "tools/test-effect-animation-metadata.py"
+      ],
+      "title": "Installed owned effect animation catalog and forward binding"
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "assets/resources/README.md",
+        "research/runtime/native-resource-manager.md",
+        "research/runtime/native-world-asset-preparation.md"
+      ],
+      "evidence": [
+        "AS.resources.native-20261006",
+        "NR.scene-service.synthetic-20261006",
+        "AS.resources.native-commit-20261006",
+        "NR.scene-service.native-commit-20261006",
+        "AS.resources.native-commit-head-20261006",
+        "NR.scene-service.native-commit-head-20261006",
+        "AS.resources.native-commit-final-20261006",
+        "NR.scene-service.native-commit-final-20261006"
+      ],
+      "id": "AS.resource-manager",
+      "implementation": [
+        "assets/resources/resource_manager.cpp",
+        "assets/resources/resource_manager.hpp",
+        "assets/resources/CMakeLists.txt"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "scope": "Explicit canonical kind/name IDs independent of insertion order/pointers/paths; immutable lazy SPR/ANI creature/effect and SPR/TTD terrain recipes plus SPR/BMP/PCX/JPEG UI recipes. Complete paired loading, all ANI bitmap/selected sequence admission, explicit CPU unload/revision and charged resident object/vector-capacity budgets. No automatic installed catalog population, original loader equivalence, terrain field interpretation, action selection, wire protocol or live replacement. Checkpoint-owned ANI bytes replace an ANI path exclusively, retain immutable encoded vector capacities across decoded unload and enforce separate aggregate/input byte budgets. Owned immutable preparation requests now permit worker CPU decoding and owner-thread adoption, with private binding invalidation on unload and resident-only access. Historical validation remains historical; asynchronous native policy is registered separately.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "assets",
+      "tests": [
+        "tests/resource-manager-test.cpp",
+        "tests/resource-fixtures.hpp",
+        "tools/test-native-resources.py",
+        "tools/test-native-scene-service.py"
+      ],
+      "title": "Stable semantic visual resource recipes and owned bounded decoding"
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/native-world-asset-preparation.md",
+        "assets/resources/README.md",
+        "research/runtime/coverage/committed-history-world-preparation-20261008.json"
+      ],
+      "evidence": [
+        "NR.world-preparation.synthetic-20261008",
+        "NR.world-preparation.final-drain-synthetic-20261008",
+        "NR.upload-preparation.synthetic-20261008",
+        "NR.upload-preparation.progress-synthetic-20261008",
+        "NR.world-live-history.synthetic-20261008",
+        "NR.world-live-history.snapshot-synthetic-20261008",
+        "AS.world-history-preparation.focused-20261008",
+        "NR.world-preparation.commit-20261008"
+      ],
+      "id": "AS.resource-preparation",
+      "implementation": [
+        "assets/resources/resource_manager.cpp",
+        "assets/resources/resource_manager.hpp",
+        "assets/resources/CMakeLists.txt"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "scope": "Native owned request snapshots of immutable recipes/store/loader limits; worker-owned chunked reads and optional full-image SHA-256 pin before SPR/BMP/PCX/JPEG decoding and ANI/TTD pairing. Move-only decoded results, source ownership/release, private binding tokens invalidated by unload/unloadAll, foreign/stale/duplicate refusal, owner-thread budget-atomic adoption with fresh revisions, resident-only access and shared synchronous load implementation. Synthetic worker SPR/ANI/bitmap preparation, file deletion before adoption, cancellation checkpoints and count/byte failures; no original loader equivalence, intra-decoder interruption, implicit retirement or aggregate process RSS guarantee.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "assets",
+      "tests": [
+        "tests/resource-preparation-test.cpp",
+        "tests/resource-manager-test.cpp",
+        "tests/resource-fixtures.hpp",
+        "tools/test-world-preparation.py"
+      ],
+      "title": "Owned CPU preparation and stale-safe owner-thread adoption",
+      "validation_dependencies": [
+        "assets/CMakeLists.txt",
+        "assets/animation.cpp",
+        "assets/animation.hpp",
+        "assets/animation_decode.cpp",
+        "assets/animation_inspect_main.cpp",
+        "assets/asset_file.cpp",
+        "assets/asset_file.hpp",
+        "assets/bmp.cpp",
+        "assets/bmp.hpp",
+        "assets/bmp_inspect_main.cpp",
+        "assets/compare_main.cpp",
+        "assets/config_loader.cpp",
+        "assets/creature_movement.cpp",
+        "assets/creature_movement.hpp",
+        "assets/cursor.cpp",
+        "assets/cursor.hpp",
+        "assets/cursor_inspect_main.cpp",
+        "assets/dat.cpp",
+        "assets/dat.hpp",
+        "assets/dat_inspect_main.cpp",
+        "assets/effect_animation_catalog.cpp",
+        "assets/effect_animation_catalog.hpp",
+        "assets/effect_lighting.cpp",
+        "assets/effect_lighting.hpp",
+        "assets/evt.cpp",
+        "assets/evt.hpp",
+        "assets/evt_inspect_main.cpp",
+        "assets/fp.cpp",
+        "assets/fp.hpp",
+        "assets/fp_inspect_main.cpp",
+        "assets/jpeg.cpp",
+        "assets/jpeg.hpp",
+        "assets/jpeg_inspect_main.cpp",
+        "assets/map.cpp",
+        "assets/map.hpp",
+        "assets/map_inspect_main.cpp",
+        "assets/mps.cpp",
+        "assets/mps.hpp",
+        "assets/mps_inspect_main.cpp",
+        "assets/nod.cpp",
+        "assets/nod.hpp",
+        "assets/nod_inspect_main.cpp",
+        "assets/packed_container.cpp",
+        "assets/palette_lighting.cpp",
+        "assets/palette_lighting.hpp",
+        "assets/path_resolver.cpp",
+        "assets/path_resolver.hpp",
+        "assets/pcx.cpp",
+        "assets/pcx.hpp",
+        "assets/pcx_inspect_main.cpp",
+        "assets/persistence.hpp",
+        "assets/persistence_inspect_main.cpp",
+        "assets/persistence_internal.hpp",
+        "assets/profile.cpp",
+        "assets/profile.hpp",
+        "assets/region_recipe.cpp",
+        "assets/region_recipe.hpp",
+        "assets/region_recipe_inspect_main.cpp",
+        "assets/resources/CMakeLists.txt",
+        "assets/resources/resource_manager.cpp",
+        "assets/resources/resource_manager.hpp",
+        "assets/save_loader.cpp",
+        "assets/save_world.cpp",
+        "assets/save_world.hpp",
+        "assets/sft.cpp",
+        "assets/sft.hpp",
+        "assets/sft_inspect_main.cpp",
+        "assets/sprite_frame_decoder.hpp",
+        "assets/sprite_inspect_main.cpp",
+        "assets/sprite_loader.cpp",
+        "assets/sprite_loader.hpp",
+        "assets/tag.cpp",
+        "assets/tag.hpp",
+        "assets/tag_inspect_main.cpp",
+        "assets/terrain_catalog.cpp",
+        "assets/terrain_catalog.hpp",
+        "assets/text.cpp",
+        "assets/text.hpp",
+        "assets/text_inspect_main.cpp",
+        "assets/wbt.cpp",
+        "assets/wbt.hpp",
+        "assets/wizard.cpp",
+        "assets/wizard.hpp",
+        "assets/wizard_inspect_main.cpp",
+        "tools/coverage_claims.py",
+        "tools/test-world-preparation.py"
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.AS.animation",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Read-only owned data and strict malformed-input handling; original allocation, file API failures and runtime entity creation remain separate. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "assets/animation.cpp": "assets/animation.cpp",
+        "assets/animation.hpp": "assets/animation.hpp",
+        "assets/animation_decode.cpp": "assets/animation_decode.cpp",
+        "tests/animation-loader-test.cpp": "tests/animation-loader-test.cpp"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.AS.sprite",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Read-only owned data and strict malformed-input handling; original allocation, file API failures and runtime entity creation remain separate. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "assets/sprite_frame_decoder.hpp": "assets/sprite_frame_decoder.hpp",
+        "assets/sprite_loader.cpp": "assets/sprite_loader.cpp",
+        "assets/sprite_loader.hpp": "assets/sprite_loader.hpp",
+        "tests/sprite-loader-test.cpp": "tests/sprite-loader-test.cpp"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.AS.persistence",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Read-only owned data and strict malformed-input handling; original allocation, file API failures and runtime entity creation remain separate. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "assets/config_loader.cpp": "assets/config_loader.cpp",
+        "assets/packed_container.cpp": "assets/packed_container.cpp",
+        "assets/persistence.hpp": "assets/persistence.hpp",
+        "assets/persistence_internal.hpp": "assets/persistence_internal.hpp",
+        "assets/save_loader.cpp": "assets/save_loader.cpp",
+        "tests/persistence-loaders-test.cpp": "tests/persistence-loaders-test.cpp"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.AS.save_world",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Read-only owned data and strict malformed-input handling; original allocation, file API failures and runtime entity creation remain separate. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "assets/save_world.cpp": "assets/save_world.cpp",
+        "assets/save_world.hpp": "assets/save_world.hpp",
+        "tests/save-world-loader-test.cpp": "tests/save-world-loader-test.cpp"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.AS.profile",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Read-only owned data and strict malformed-input handling; original allocation, file API failures and runtime entity creation remain separate. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "assets/profile.cpp": "assets/profile.cpp",
+        "assets/profile.hpp": "assets/profile.hpp",
+        "tests/profile-api/native.cpp": "tests/profile-api/native.cpp"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.AS.map",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Read-only owned data and strict malformed-input handling; original allocation, file API failures and runtime entity creation remain separate. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "assets/map.cpp": "assets/map.cpp",
+        "assets/map.hpp": "assets/map.hpp",
+        "tests/map-loader-test.cpp": "tests/map-loader-test.cpp"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.AS.terrain_catalog",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Read-only owned data and strict malformed-input handling; original allocation, file API failures and runtime entity creation remain separate. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "assets/terrain_catalog.cpp": "assets/terrain_catalog.cpp",
+        "assets/terrain_catalog.hpp": "assets/terrain_catalog.hpp",
+        "tests/terrain-catalog-test.cpp": "tests/terrain-catalog-test.cpp"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.AS.region_recipe",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Read-only owned data and strict malformed-input handling; original allocation, file API failures and runtime entity creation remain separate. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "assets/region_recipe.cpp": "assets/region_recipe.cpp",
+        "assets/region_recipe.hpp": "assets/region_recipe.hpp",
+        "tests/region-recipe-test.cpp": "tests/region-recipe-test.cpp"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.AS.wizard",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Read-only owned data and strict malformed-input handling; original allocation, file API failures and runtime entity creation remain separate. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "assets/wizard.cpp": "assets/wizard.cpp",
+        "assets/wizard.hpp": "assets/wizard.hpp",
+        "tests/wizard-loader-test.cpp": "tests/wizard-loader-test.cpp"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.AS.cursor",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Read-only owned data and strict malformed-input handling; original allocation, file API failures and runtime entity creation remain separate. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "assets/cursor.cpp": "assets/cursor.cpp",
+        "assets/cursor.hpp": "assets/cursor.hpp",
+        "tests/cursor-loader-test.cpp": "tests/cursor-loader-test.cpp"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.AS.pcx",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Read-only owned data and strict malformed-input handling; original allocation, file API failures and runtime entity creation remain separate. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "assets/pcx.cpp": "assets/pcx.cpp",
+        "assets/pcx.hpp": "assets/pcx.hpp",
+        "tests/pcx-loader-test.cpp": "tests/pcx-loader-test.cpp"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.AS.bmp",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Read-only owned data and strict malformed-input handling; original allocation, file API failures and runtime entity creation remain separate. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "assets/bmp.cpp": "assets/bmp.cpp",
+        "assets/bmp.hpp": "assets/bmp.hpp",
+        "tests/bmp-loader-test.cpp": "tests/bmp-loader-test.cpp"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.AS.jpeg",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Read-only owned data and strict malformed-input handling; original allocation, file API failures and runtime entity creation remain separate. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "assets/jpeg.cpp": "assets/jpeg.cpp",
+        "assets/jpeg.hpp": "assets/jpeg.hpp",
+        "tests/jpeg-loader-test.cpp": "tests/jpeg-loader-test.cpp"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.AS.mps",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Read-only owned data and strict malformed-input handling; original allocation, file API failures and runtime entity creation remain separate. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "assets/mps.cpp": "assets/mps.cpp",
+        "assets/mps.hpp": "assets/mps.hpp",
+        "tests/mps-loader-test.cpp": "tests/mps-loader-test.cpp"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.AS.evt",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Read-only owned data and strict malformed-input handling; original allocation, file API failures and runtime entity creation remain separate. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "assets/evt.cpp": "assets/evt.cpp",
+        "assets/evt.hpp": "assets/evt.hpp",
+        "tests/evt-loader-test.cpp": "tests/evt-loader-test.cpp"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.AS.tag",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Read-only owned data and strict malformed-input handling; original allocation, file API failures and runtime entity creation remain separate. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "assets/tag.cpp": "assets/tag.cpp",
+        "assets/tag.hpp": "assets/tag.hpp",
+        "tests/tag-loader-test.cpp": "tests/tag-loader-test.cpp"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.AS.fp",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Read-only owned data and strict malformed-input handling; original allocation, file API failures and runtime entity creation remain separate. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "assets/fp.cpp": "assets/fp.cpp",
+        "assets/fp.hpp": "assets/fp.hpp",
+        "tests/fp-loader-test.cpp": "tests/fp-loader-test.cpp"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.AS.sft",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Read-only owned data and strict malformed-input handling; original allocation, file API failures and runtime entity creation remain separate. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "assets/sft.cpp": "assets/sft.cpp",
+        "assets/sft.hpp": "assets/sft.hpp",
+        "tests/sft-loader-test.cpp": "tests/sft-loader-test.cpp"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.AS.nod",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Read-only owned data and strict malformed-input handling; original allocation, file API failures and runtime entity creation remain separate. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "assets/nod.cpp": "assets/nod.cpp",
+        "assets/nod.hpp": "assets/nod.hpp",
+        "tests/nod-loader-test.cpp": "tests/nod-loader-test.cpp"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.AS.text",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Read-only owned data and strict malformed-input handling; original allocation, file API failures and runtime entity creation remain separate. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "assets/text.cpp": "assets/text.cpp",
+        "assets/text.hpp": "assets/text.hpp",
+        "assets/wbt.cpp": "assets/wbt.cpp",
+        "assets/wbt.hpp": "assets/wbt.hpp",
+        "tests/text-loader-test.cpp": "tests/text-loader-test.cpp"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.AS.dat",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Read-only owned data and strict malformed-input handling; original allocation, file API failures and runtime entity creation remain separate. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "assets/dat.cpp": "assets/dat.cpp",
+        "assets/dat.hpp": "assets/dat.hpp",
+        "tests/dat-loader-test.cpp": "tests/dat-loader-test.cpp"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.AS.access",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Native normalization, containment and byte-preserving file access. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "assets/asset_file.cpp": "assets/asset_file.cpp",
+        "assets/asset_file.hpp": "assets/asset_file.hpp",
+        "assets/compare_main.cpp": "assets/compare_main.cpp",
+        "assets/path_resolver.cpp": "assets/path_resolver.cpp",
+        "assets/path_resolver.hpp": "assets/path_resolver.hpp",
+        "tests/asset-file-test.cpp": "tests/asset-file-test.cpp",
+        "tests/asset-path-test.cpp": "tests/asset-path-test.cpp",
+        "tests/test-asset-compare.py": "tests/test-asset-compare.py"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.AS.legacy",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Independent legacy record normalization and byte/pixel checks; original legacy reader equivalence remains unverified. Source/contract review only; no new test or integration result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "assets/animation_decode.cpp": "assets/animation_decode.cpp",
+        "assets/sprite_frame_decoder.hpp": "assets/sprite_frame_decoder.hpp",
+        "assets/sprite_loader.cpp": "assets/sprite_loader.cpp",
+        "tests/legacy-asset-loader-test.cpp": "tests/legacy-asset-loader-test.cpp",
+        "tests/test-legacy-asset-loaders.py": "tests/test-legacy-asset-loaders.py"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/all_match"
+        },
+        {
+          "equals": false,
+          "pointer": "/original_loader_executed"
+        },
+        {
+          "equals": 13,
+          "pointer": "/installed_files"
+        },
+        {
+          "equals": 222,
+          "pointer": "/installed_entries"
+        },
+        {
+          "equals": 14430,
+          "pointer": "/normal/states"
+        },
+        {
+          "equals": 14430,
+          "pointer": "/sanitized/states"
+        },
+        {
+          "equals": 3,
+          "pointer": "/refusal_cases_per_build"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "id": "AS23.effect-animation-catalog-native",
+      "kind": "native_integration",
+      "original_hash_pointer": "/executable_sha256",
+      "record": "research/runtime/effect-animation-catalog.json",
+      "scope": "Native complete-entry policy for installed effectani.cfg and owned ANI catalog, all 222 base-sequence entries and 13 paired ANI/SPR frame-bound checks, selector-to-catalog forward binding and copied player ownership. Static 0049c5b0 producer windows establish field/printer/path mapping only; no original loader execution, Windows profile equivalence, full creation dispatch, direction variants, Data1 interpretation, effect drawing, scheduling or live replacement.",
+      "sha256": "73ea8449670d4fca0764856bc89e6bc003b76648842c1f78372d6ac980148f61",
+      "sources_pointer": "/registered_source_sha256"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_stable"
+        },
+        {
+          "equals": true,
+          "pointer": "/groups/assets/success"
+        },
+        {
+          "equals": false,
+          "pointer": "/original_execution"
+        },
+        {
+          "equals": false,
+          "pointer": "/device_output"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "FOUNDATIONS.assets-native-20261019",
+      "kind": "native_integration",
+      "record": "research/runtime/engine-foundations-native-controls-20261019.json",
+      "scope": "Synthetic supported read-only file/profile, persistence envelope, MAP/TTD/recipe and SPR/ANI/CUR/PCX readers, independent byte/codec expectations and malformed/budget/I/O refusals. No installed corpus, original loader, restored gameplay or live replacement.",
+      "sha256": "750acb975cce1e4563586ec00e0bc65622bd0a738ea998362cc15c3eaf8ab6b4",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_stable"
+        },
+        {
+          "equals": 0,
+          "pointer": "/exit_code"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "CRIT20.sft-native-20261019",
+      "kind": "native_integration",
+      "record": "research/runtime/critical-top20-results-20261019/sft.json",
+      "scope": "Synthetic native SFT run preservation and exact 33-byte refusal/34-byte admission budget; no original allocator, input-media or binary equivalence claim.",
+      "sha256": "055258cea5e2042590f90f33215283fc861c41f8e2afb44947da7a2424dc4905",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_stable"
+        },
+        {
+          "equals": true,
+          "pointer": "/inputs_stable"
+        },
+        {
+          "equals": true,
+          "pointer": "/native/release/success"
+        },
+        {
+          "equals": 131769,
+          "pointer": "/native/release/checks"
+        },
+        {
+          "equals": 80,
+          "pointer": "/native/release/refusals"
+        },
+        {
+          "equals": 260,
+          "pointer": "/native/release/gpu_pixel_cases"
+        },
+        {
+          "equals": 9,
+          "pointer": "/native/release/window_actions"
+        },
+        {
+          "equals": 85,
+          "pointer": "/native/release/installed_files"
+        },
+        {
+          "equals": 130891,
+          "pointer": "/native/release/installed_entries"
+        },
+        {
+          "equals": true,
+          "pointer": "/native/release/independent_corpus_match"
+        },
+        {
+          "equals": true,
+          "pointer": "/native/release/supplier_regressions"
+        },
+        {
+          "equals": true,
+          "pointer": "/native/sanitized/success"
+        },
+        {
+          "equals": 131769,
+          "pointer": "/native/sanitized/checks"
+        },
+        {
+          "equals": 80,
+          "pointer": "/native/sanitized/refusals"
+        },
+        {
+          "equals": 260,
+          "pointer": "/native/sanitized/gpu_pixel_cases"
+        },
+        {
+          "equals": 9,
+          "pointer": "/native/sanitized/window_actions"
+        },
+        {
+          "equals": 85,
+          "pointer": "/native/sanitized/installed_files"
+        },
+        {
+          "equals": 130891,
+          "pointer": "/native/sanitized/installed_entries"
+        },
+        {
+          "equals": true,
+          "pointer": "/native/sanitized/independent_corpus_match"
+        },
+        {
+          "equals": true,
+          "pointer": "/native/sanitized/supplier_regressions"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "TAG.parent-preview-20261026",
+      "kind": "native_integration",
+      "record": "research/runtime/tag-parent-results-20261026/execution-3.json",
+      "scope": "Read-only owned TAG sprite tables: preserve all raw 12-byte records and resource-limit failures; strictly validate installed SPR companions and exact eight-byte name/occurrence selection; present native loop/once/ping-pong/reverse playback, pause, seeking and atomic reload in a Qt/OpenGL sprite-table application. Corpus-wide installed-byte agreement and bounded application acceptance; native 100 ms frame cadence. Original TAG/editor consumption, original allocation/file API failures, ANI interpretation, runtime entity/world creation and live replacement remain separate.",
+      "sha256": "9d65e83984d30c8083a217ed225dd000d65ea7f9bc39ac17ecb75b8f9e4b82ca",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_stable"
+        },
+        {
+          "equals": true,
+          "pointer": "/inputs_stable"
+        },
+        {
+          "equals": true,
+          "pointer": "/native/release/success"
+        },
+        {
+          "equals": 131792,
+          "pointer": "/native/release/checks"
+        },
+        {
+          "equals": 80,
+          "pointer": "/native/release/refusals"
+        },
+        {
+          "equals": 262,
+          "pointer": "/native/release/gpu_pixel_cases"
+        },
+        {
+          "equals": 17,
+          "pointer": "/native/release/window_actions"
+        },
+        {
+          "equals": 2,
+          "pointer": "/native/release/installed_window_journeys"
+        },
+        {
+          "equals": 85,
+          "pointer": "/native/release/installed_files"
+        },
+        {
+          "equals": 130891,
+          "pointer": "/native/release/installed_entries"
+        },
+        {
+          "equals": true,
+          "pointer": "/native/release/independent_corpus_match"
+        },
+        {
+          "equals": true,
+          "pointer": "/native/release/supplier_regressions"
+        },
+        {
+          "equals": true,
+          "pointer": "/native/sanitized/success"
+        },
+        {
+          "equals": 131792,
+          "pointer": "/native/sanitized/checks"
+        },
+        {
+          "equals": 80,
+          "pointer": "/native/sanitized/refusals"
+        },
+        {
+          "equals": 262,
+          "pointer": "/native/sanitized/gpu_pixel_cases"
+        },
+        {
+          "equals": 17,
+          "pointer": "/native/sanitized/window_actions"
+        },
+        {
+          "equals": 2,
+          "pointer": "/native/sanitized/installed_window_journeys"
+        },
+        {
+          "equals": 85,
+          "pointer": "/native/sanitized/installed_files"
+        },
+        {
+          "equals": 130891,
+          "pointer": "/native/sanitized/installed_entries"
+        },
+        {
+          "equals": true,
+          "pointer": "/native/sanitized/independent_corpus_match"
+        },
+        {
+          "equals": true,
+          "pointer": "/native/sanitized/supplier_regressions"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "TAG.parent-installed-window-20261026",
+      "kind": "native_integration",
+      "record": "research/runtime/tag-parent-results-20261026/execution-4.json",
+      "scope": "Read-only owned TAG sprite tables: preserve all raw 12-byte records and resource-limit failures; strictly validate installed SPR companions and exact eight-byte name/occurrence selection; present native loop/once/ping-pong/reverse playback, pause, seeking and atomic reload in a Qt/OpenGL sprite-table application. Corpus-wide installed-byte agreement and bounded application acceptance; native 100 ms frame cadence. Original TAG/editor consumption, original allocation/file API failures, ANI interpretation, runtime entity/world creation and live replacement remain separate. Direct same-stem and terrain-fallback installed Qt window journeys compare all presentation pixels and paused reload.",
+      "sha256": "0765bbd0162b80f4383370958625602ea05d70d99ed30438e8f055dc77fc27ed",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        }
+      ],
+      "id": "CPK03.inventory",
+      "kind": "native_integration",
+      "record": "research/runtime/campaign-checkpoint-results-20261103/save-candidates-03.json",
+      "scope": "Read-only envelope inspection of22unchanged saves;all strict world decoders reject at300. No original game executed.",
+      "sha256": "1ff0827457521e9874c7da9042f865a8e81000fb1c212839ebdc57a23aacc9e8",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        }
+      ],
+      "id": "CPK03.envelope05",
+      "kind": "native_integration",
+      "record": "research/runtime/campaign-checkpoint-results-20261103/fixture-envelope-01.json",
+      "scope": "Original-loaded9ec512d4checkpoint envelope and relative path fields;native world decoder still rejects at300.",
+      "sha256": "14c712954a29ce69ee14c3afdb7a3fe4f609bae9ceba97833b1385021d02d41d",
+      "sources_pointer": "/sources"
+    }
+  ],
+  "scenarios": [
+    {
+      "behaviors": [
+        "AS.effect-animation-catalog"
+      ],
+      "evidence": [
+        "AS23.effect-animation-catalog-native"
+      ],
+      "id": "assets.effect-animation-catalog-installed",
+      "level": "headless",
+      "scope": "Native complete-entry policy for installed effectani.cfg and owned ANI catalog, all 222 base-sequence entries and 13 paired ANI/SPR frame-bound checks, selector-to-catalog forward binding and copied player ownership. Static 0049c5b0 producer windows establish field/printer/path mapping only; no original loader execution, Windows profile equivalence, full creation dispatch, direction variants, Data1 interpretation, effect drawing, scheduling or live replacement.",
+      "tests": [
+        "tests/effect-animation-catalog-test.cpp",
+        "tools/test-effect-animation-catalog.py"
+      ]
+    },
+    {
+      "behaviors": [
+        "AS.resource-preparation"
+      ],
+      "evidence": [
+        "NR.world-preparation.synthetic-20261008",
+        "NR.world-preparation.final-drain-synthetic-20261008",
+        "NR.upload-preparation.synthetic-20261008",
+        "NR.upload-preparation.progress-synthetic-20261008",
+        "NR.world-live-history.synthetic-20261008",
+        "NR.world-live-history.snapshot-synthetic-20261008",
+        "AS.world-history-preparation.focused-20261008",
+        "NR.world-preparation.commit-20261008"
+      ],
+      "id": "native-resource-preparation",
+      "level": "headless",
+      "scope": "Synthetic owned CPU preparation and owner-thread adoption, worker formats/pairing, file-free adoption, private binding invalidation, cancellation and atomic budget refusal; no original equivalence.",
+      "tests": [
+        "tests/resource-preparation-test.cpp",
+        "tests/resource-manager-test.cpp",
+        "tests/resource-fixtures.hpp",
+        "tools/test-world-preparation.py"
+      ]
+    },
+    {
+      "behaviors": [
+        "AS.access",
+        "AS.profile",
+        "AS.persistence",
+        "AS.map",
+        "AS.terrain_catalog",
+        "AS.region_recipe",
+        "AS.sprite",
+        "AS.animation",
+        "AS.cursor",
+        "AS.pcx"
+      ],
+      "evidence": [
+        "FOUNDATIONS.assets-native-20261019"
+      ],
+      "id": "foundations.assets-headless",
+      "level": "headless",
+      "scope": "Synthetic supported read-only file/profile, persistence envelope, MAP/TTD/recipe and SPR/ANI/CUR/PCX readers, independent byte/codec expectations and malformed/budget/I/O refusals. No installed corpus, original loader, restored gameplay or live replacement.",
+      "tests": [
+        "tools/test-engine-foundations.py",
+        "tests/profile-native-test.cpp",
+        "tests/test-asset-compare.py",
+        "tests/test-persistence-loaders.py",
+        "tests/test-legacy-asset-loaders.py",
+        "tests/test-cursor-loader.py",
+        "tests/test-pcx-loader.py"
+      ]
+    },
+    {
+      "behaviors": [
+        "AS.tag"
+      ],
+      "evidence": [
+        "TAG.parent-preview-20261026",
+        "TAG.parent-installed-window-20261026"
+      ],
+      "id": "AS.tag.installed-preview",
+      "level": "preview",
+      "scope": "Independent all85 installed TAG/SPR ordinal/name/occurrence comparison plus native OpenGL pixels; real Qt widget open, exact-name selection, pause, mode/reverse, seek, reload refusal/recovery and timer completion on controlled serialized fixtures. Original manifest/input identities retained. No original live TAG consumer claim. Two installed-file Qt windows directly cover same-stem and Terrain.spr fallback acquisition through named selection, seek, full presentation pixels and paused reload.",
+      "tests": [
+        "tests/sprite-player-test.cpp",
+        "tools/test-tag-parent.py",
+        "tests/test-tag-loader.py"
+      ],
+      "title": "Installed sprite-table application workflow"
+    }
+  ],
+  "schema": 1,
+  "subsystem": "AS"
+}

@@ -1,0 +1,214 @@
+{
+  "behaviors": [
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/multiplayer-menu-engine-contract.md"
+      ],
+      "evidence": [
+        "UI43.original-form-fixture"
+      ],
+      "id": "MP.setup-menu-controls",
+      "implementation": [
+        "tools/export-multiplayer-menu.py",
+        "tools/test-multiplayer-menu-contract.py"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4883360,
+          "build": "nocd-40209ca7",
+          "scope": "Create/Join destination branches only."
+        },
+        {
+          "address": 4910144,
+          "build": "nocd-40209ca7",
+          "scope": "Join constructor identity only."
+        },
+        {
+          "address": 4917904,
+          "build": "nocd-40209ca7",
+          "scope": "Create constructor identity only."
+        },
+        {
+          "address": 6055324,
+          "build": "nocd-40209ca7",
+          "relation": "data",
+          "scope": "Join screen vtable candidate."
+        },
+        {
+          "address": 6055436,
+          "build": "nocd-40209ca7",
+          "relation": "data",
+          "scope": "Create screen vtable candidate."
+        },
+        {
+          "address": 4913424,
+          "build": "nocd-40209ca7",
+          "recovered_range": "multiplayer-join-callback",
+          "scope": "Bounded original form callback, initialization or deferred networking helper. No whole-network equivalence."
+        },
+        {
+          "address": 4921408,
+          "build": "nocd-40209ca7",
+          "recovered_range": "multiplayer-create-callback",
+          "scope": "Bounded original form callback, initialization or deferred networking helper. No whole-network equivalence."
+        },
+        {
+          "address": 4913584,
+          "build": "nocd-40209ca7",
+          "scope": "Bounded original form callback, initialization or deferred networking helper. No whole-network equivalence."
+        },
+        {
+          "address": 4921904,
+          "build": "nocd-40209ca7",
+          "scope": "Bounded original form callback, initialization or deferred networking helper. No whole-network equivalence."
+        },
+        {
+          "address": 4922480,
+          "build": "nocd-40209ca7",
+          "scope": "Bounded original form callback, initialization or deferred networking helper. No whole-network equivalence."
+        },
+        {
+          "address": 5034208,
+          "build": "nocd-40209ca7",
+          "scope": "Bounded original form callback, initialization or deferred networking helper. No whole-network equivalence."
+        },
+        {
+          "address": 5033152,
+          "build": "nocd-40209ca7",
+          "scope": "Bounded original form callback, initialization or deferred networking helper. No whole-network equivalence."
+        },
+        {
+          "address": 5039920,
+          "build": "nocd-40209ca7",
+          "scope": "Bounded original form callback, initialization or deferred networking helper. No whole-network equivalence."
+        }
+      ],
+      "scope": "Pinned Join/Create entry, controls, original empty-name/valid-name/Cancel/unknown callback branches, edit allocation and unchecked setter, group setter, deferred original network handoff destinations. Static recovery and bounded private callback execution only; network helpers/session/lobby/live Submit remain pending.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "multiplayer",
+      "tests": [
+        "tests/multiplayer-menu-contract.c",
+        "tools/test-multiplayer-menu-contract.py"
+      ],
+      "title": "Original Create/Join Multiplayer form and callback controls"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/multiplayer-session-menu-contract.md"
+      ],
+      "evidence": [
+        "UI44.original-session-fixture"
+      ],
+      "id": "MP.session-selection-controls",
+      "implementation": [
+        "tools/export-multiplayer-menu.py"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4914016,
+          "build": "nocd-40209ca7",
+          "scope": "Session selector constructor only."
+        },
+        {
+          "address": 6055380,
+          "build": "nocd-40209ca7",
+          "relation": "data",
+          "scope": "Session selector vtable only."
+        },
+        {
+          "address": 4917760,
+          "build": "nocd-40209ca7",
+          "recovered_range": "multiplayer-session-callback",
+          "scope": "Original deferred Join0 and Cancel1 Quick destination; networking retained."
+        }
+      ],
+      "scope": "Original selector ID21, controls, original callback OK/deferred byte and Cancel Quick destination, list-name refresh every500ms, name-based original network join and Join lobby6c477c destination. Static recovery/private callback execution only; actual enumeration/peer joins/lobby/gameplay remain pending.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "multiplayer",
+      "tests": [
+        "tests/multiplayer-session-contract.c",
+        "tools/test-multiplayer-session-contract.py"
+      ],
+      "title": "Original multiplayer discovered-session refresh and action contracts"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/multiplayer-lobby-engine-contract.md",
+        "research/runtime/host-lobby-create-failure-20261012.json"
+      ],
+      "evidence": [
+        "UI45.original-lobby-fixture",
+        "UI45.host-create-failure"
+      ],
+      "id": "MP.multiplayer-lobby-controls",
+      "implementation": [
+        "tools/export-multiplayer-menu.py"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4950608,
+          "build": "nocd-40209ca7",
+          "scope": "Constructor identity only; original networking/lobby work not validated."
+        },
+        {
+          "address": 4948944,
+          "build": "nocd-40209ca7",
+          "scope": "Constructor identity only; original networking/lobby work not validated."
+        },
+        {
+          "address": 4940592,
+          "build": "nocd-40209ca7",
+          "scope": "Constructor identity only; original networking/lobby work not validated."
+        },
+        {
+          "address": 6056092,
+          "build": "nocd-40209ca7",
+          "relation": "data",
+          "scope": "Host primary menu vtable only."
+        },
+        {
+          "address": 4946928,
+          "build": "nocd-40209ca7",
+          "recovered_range": "multiplayer-lobby-cancel",
+          "scope": "Original full-object Cancel and service disconnect only."
+        }
+      ],
+      "scope": "Pinned host/guest constructor identities, full versus primary receiver distinction, sixteen-byte callback method/adjustor/full receiver, original Cancel primary fade/Quick return and original service disconnect. Static host rules/chat/member layout discovery; private original callback execution only. Native live view, peer/guest/chat/rules/map/start/network behavior pending.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "multiplayer",
+      "tests": [
+        "tests/multiplayer-lobby-contract.c",
+        "tools/test-multiplayer-lobby-contract.py"
+      ],
+      "title": "Original host and guest lobby controllers"
+    }
+  ],
+  "evidence": [],
+  "scenarios": [],
+  "schema": 1,
+  "subsystem": "MP"
+}

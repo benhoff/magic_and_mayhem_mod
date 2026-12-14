@@ -1,0 +1,920 @@
+{
+  "behaviors": [
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pathfinding-creature-acceptance.md"
+      ],
+      "evidence": [
+        "REVIEW.PF.creature_acceptance"
+      ],
+      "id": "PF.creature_acceptance",
+      "implementation": [
+        "reconstruction/pathfinding/route_creature_acceptance.cpp",
+        "reconstruction/pathfinding/route_creature_acceptance.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5325664,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "Owned snapshot inputs and selected wrapped arithmetic; live world production remains separate. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "pathfinding",
+      "tests": [
+        "tests/route-creature-acceptance-test.cpp"
+      ],
+      "title": "Creature acceptance"
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/pathfinding-movement-test.md",
+        "research/runtime/native-map-navigation.md",
+        "research/runtime/native-creature-profile.md"
+      ],
+      "evidence": [
+        "REVIEW.PF.movement",
+        "NS08.original",
+        "NS08.native",
+        "NS09.native",
+        "NS09.original"
+      ],
+      "id": "PF.movement",
+      "implementation": [
+        "reconstruction/pathfinding/route_movement.cpp",
+        "reconstruction/pathfinding/route_movement.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5192080,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "Owned snapshot inputs and selected wrapped arithmetic; live world production remains separate. Registration reviews existing code and test coverage; it is not a new execution or equivalence result. Added original comparisons on six ordinary installed MAP crops with the controlled one-cell profile; complete original load/entity/config and whole-search equivalence remain excluded.",
+      "status": {
+        "comparison": "recorded",
+        "implementation": "partial",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "pathfinding",
+      "tests": [
+        "tests/route-movement-test.cpp",
+        "tests/map-navigation-reference.cpp",
+        "tools/test-map-navigation.py",
+        "tools/test-creature-navigation.py"
+      ],
+      "title": "Movement cell predicate"
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/pathfinding-cell-test.md",
+        "research/runtime/native-stationary-occupancy.md"
+      ],
+      "evidence": [
+        "REVIEW.PF.cell",
+        "NS10.occupancy-original"
+      ],
+      "id": "PF.cell",
+      "implementation": [
+        "reconstruction/pathfinding/route_cell.cpp",
+        "reconstruction/pathfinding/route_cell.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5195728,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "Valid supplied owned cells/tables: original occupied-cell exclusion and width-one/two wrapped footprint under the recorded fixture domain. Original occupancy production, corrupt pointers and live integration excluded.",
+      "status": {
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "pathfinding",
+      "tests": [
+        "tests/route-cell-test.cpp",
+        "tools/test-dynamic-occupancy.py"
+      ],
+      "title": "Cell transition predicate"
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/pathfinding-occupancy-test.md",
+        "research/runtime/native-stationary-occupancy.md"
+      ],
+      "evidence": [
+        "REVIEW.PF.occupancy",
+        "NS10.occupancy-original"
+      ],
+      "id": "PF.occupancy",
+      "implementation": [
+        "reconstruction/pathfinding/route_occupancy.cpp",
+        "reconstruction/pathfinding/route_occupancy.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5190992,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "Valid supplied owned cells/tables: original occupied-cell exclusion and width-one/two wrapped footprint under the recorded fixture domain. Original occupancy production, corrupt pointers and live integration excluded.",
+      "status": {
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "pathfinding",
+      "tests": [
+        "tests/route-occupancy-test.cpp",
+        "tools/test-dynamic-occupancy.py"
+      ],
+      "title": "Packed occupancy predicate"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pathfinding-validity-test.md"
+      ],
+      "evidence": [
+        "REVIEW.PF.validity"
+      ],
+      "id": "PF.validity",
+      "implementation": [
+        "reconstruction/pathfinding/route_validity.cpp",
+        "reconstruction/pathfinding/route_validity.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5195440,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "Owned snapshot inputs and selected wrapped arithmetic; live world production remains separate. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "pathfinding",
+      "tests": [
+        "tests/route-validity-test.cpp"
+      ],
+      "title": "Region validity predicate"
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/pathfinding-cell-validity.md",
+        "research/runtime/native-map-navigation.md",
+        "research/runtime/native-creature-profile.md"
+      ],
+      "evidence": [
+        "REVIEW.PF.cell_validity",
+        "NS08.original",
+        "NS08.native",
+        "NS09.native",
+        "NS09.original"
+      ],
+      "id": "PF.cell_validity",
+      "implementation": [
+        "reconstruction/pathfinding/route_cell_validity.cpp",
+        "reconstruction/pathfinding/route_cell_validity.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5190720,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "Owned snapshot inputs and selected wrapped arithmetic; live world production remains separate. Registration reviews existing code and test coverage; it is not a new execution or equivalence result. Added original comparisons on six ordinary installed MAP crops with the controlled one-cell profile; complete original load/entity/config and whole-search equivalence remain excluded.",
+      "status": {
+        "comparison": "recorded",
+        "implementation": "partial",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "pathfinding",
+      "tests": [
+        "tests/route-cell-validity-test.cpp",
+        "tests/map-navigation-reference.cpp",
+        "tools/test-map-navigation.py",
+        "tools/test-creature-navigation.py"
+      ],
+      "title": "Cell validity predicate"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pathfinding-record-query.md"
+      ],
+      "evidence": [
+        "REVIEW.PF.record_query"
+      ],
+      "id": "PF.record_query",
+      "implementation": [
+        "reconstruction/pathfinding/route_record_query.cpp",
+        "reconstruction/pathfinding/route_record_query.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5194544,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "Owned snapshot inputs and selected wrapped arithmetic; live world production remains separate. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "pathfinding",
+      "tests": [
+        "tests/route-record-query-test.cpp"
+      ],
+      "title": "Cell record query"
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/pathfinding-cell-support.md",
+        "research/runtime/native-map-navigation.md",
+        "research/runtime/native-creature-profile.md"
+      ],
+      "evidence": [
+        "REVIEW.PF.cell_support",
+        "NS08.original",
+        "NS08.native",
+        "NS09.native",
+        "NS09.original"
+      ],
+      "id": "PF.cell_support",
+      "implementation": [
+        "reconstruction/pathfinding/route_cell_support.cpp",
+        "reconstruction/pathfinding/route_cell_support.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5190432,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "Owned snapshot inputs and selected wrapped arithmetic; live world production remains separate. Registration reviews existing code and test coverage; it is not a new execution or equivalence result. Added original comparisons on six ordinary installed MAP crops with the controlled one-cell profile; complete original load/entity/config and whole-search equivalence remain excluded.",
+      "status": {
+        "comparison": "recorded",
+        "implementation": "partial",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "pathfinding",
+      "tests": [
+        "tests/route-cell-support-test.cpp",
+        "tests/map-navigation-reference.cpp",
+        "tools/test-map-navigation.py",
+        "tools/test-creature-navigation.py"
+      ],
+      "title": "Cell support predicate"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pathfinding-boundary-test.md"
+      ],
+      "evidence": [
+        "REVIEW.PF.boundary"
+      ],
+      "id": "PF.boundary",
+      "implementation": [
+        "reconstruction/pathfinding/route_boundary.cpp",
+        "reconstruction/pathfinding/route_boundary.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5194144,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "Owned snapshot inputs and selected wrapped arithmetic; live world production remains separate. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "pathfinding",
+      "tests": [
+        "tests/route-boundary-test.cpp"
+      ],
+      "title": "Boundary predicate"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pathfinding-clearance-tests.md"
+      ],
+      "evidence": [
+        "REVIEW.PF.clearance"
+      ],
+      "id": "PF.clearance",
+      "implementation": [
+        "reconstruction/pathfinding/route_clearance.cpp",
+        "reconstruction/pathfinding/route_clearance.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5194976,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "Owned snapshot inputs and selected wrapped arithmetic; live world production remains separate. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "pathfinding",
+      "tests": [
+        "tests/route-clearance-test.cpp"
+      ],
+      "title": "Clearance predicates"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pathfinding-creature-scalar.md"
+      ],
+      "evidence": [
+        "REVIEW.PF.scalar"
+      ],
+      "id": "PF.scalar",
+      "implementation": [
+        "reconstruction/pathfinding/route_scalar.cpp",
+        "reconstruction/pathfinding/route_scalar.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5375408,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "Owned snapshot inputs and selected wrapped arithmetic; live world production remains separate. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "pathfinding",
+      "tests": [
+        "tests/route-scalar-test.cpp"
+      ],
+      "title": "Creature cost scalar"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/formats/route-world-snapshot.md",
+        "research/runtime/pathfinding-search-sequence.md"
+      ],
+      "evidence": [
+        "REVIEW.PF.frozen_world"
+      ],
+      "id": "PF.frozen_world",
+      "implementation": [
+        "reconstruction/pathfinding/route_world.cpp",
+        "reconstruction/pathfinding/route_world.hpp",
+        "reconstruction/pathfinding/replay_trace.cpp",
+        "reconstruction/pathfinding/route_neighbor_replay.cpp",
+        "reconstruction/pathfinding/route_replay.cpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "scope": "Owned route snapshots, controlled context continuation and replay utilities; live world production remains separate. Source/contract review only; no new test or integration result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "pathfinding",
+      "tests": [
+        "tests/route-world-test.cpp",
+        "tests/test-route-world.py",
+        "tests/test-search-sequence.py"
+      ],
+      "title": "Frozen-world decoding and replay session"
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/native-creature-providers.md"
+      ],
+      "evidence": [
+        "NS66.line-admission-original"
+      ],
+      "id": "PF.creature-line-admission",
+      "implementation": [
+        "reconstruction/pathfinding/route_line.hpp",
+        "reconstruction/pathfinding/route_line.cpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5196704,
+          "build": "nocd-40209ca7",
+          "scope": "Whole bounded greedy line admission with declared base movement helpers."
+        }
+      ],
+      "scope": "Whole4f4ba0 strict distance-decreasing26-neighbor line admission with wrapped XY, previous-step exclusion, ordered base movement checks, destination-only two-stage step-up fallback for object104, greedy update and failure/arrival. Bounded canonical map and typed movement parameters; full native map composition and malformed arithmetic/pointers are separate.",
+      "status": {
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "pathfinding",
+      "tests": [
+        "tests/route-line-reference.cpp",
+        "tools/test-route-line.py"
+      ],
+      "title": "Original greedy movement line and diagonal reach admission",
+      "validation_dependencies": [
+        "reconstruction/pathfinding/route_creature_acceptance.hpp",
+        "reconstruction/pathfinding/route_line.cpp",
+        "reconstruction/pathfinding/route_line.hpp",
+        "reconstruction/pathfinding/route_movement.hpp",
+        "reconstruction/pathfinding/route_neighbors.hpp",
+        "reconstruction/pathfinding/route_request.cpp",
+        "reconstruction/pathfinding/route_request.hpp",
+        "reconstruction/pathfinding/route_search.cpp",
+        "reconstruction/pathfinding/route_search.hpp",
+        "tests/route-line-reference.cpp",
+        "tests/sprite-binary-reference.cpp",
+        "tools/test-route-line.py"
+      ],
+      "validation_domain": {
+        "excluded": [
+          "Malformed pointers/arithmetic and complete installed World/campaign equivalence",
+          "Composed native provider integration and live replacement separately recorded"
+        ],
+        "included": [
+          "Bounded strict distance-decreasing movement line and destination step-up fallback with ordered movement service trace: unchanged pinned original bodies listed in original_target_sha256, with declared helper services listed in endpoint_addresses. Full actor bytes and ordered consequences compared within the fixture domain; complete lower world services, native application integration and live replacement remain separate pending boundaries.",
+          "8192 controlled cases; compiler-closed paired native64/original32/sanitized64 execution"
+        ]
+      }
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/native-encounter-support.md"
+      ],
+      "evidence": [
+        "NS67.encounter-support-original"
+      ],
+      "id": "PF.large-footprint-height-4f3260",
+      "implementation": [
+        "reconstruction/pathfinding/route_footprint_height.cpp",
+        "reconstruction/pathfinding/route_footprint_height.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5190240,
+          "build": "nocd-40209ca7",
+          "scope": "Static inspected helper projection only; no new whole helper comparison claim."
+        }
+      ],
+      "scope": "Whole4f3260 unsigned minimum of NW/NE/SW/SE classifications, initial16 cap, kind0 and early zero return. Typed valid classification records; native wrapped-edge sampling is separately an adapter policy, invalid pointers/indices excluded.",
+      "status": {
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "pathfinding",
+      "tests": [
+        "tests/encounter-support-reference.cpp",
+        "tools/test-encounter-support.py"
+      ],
+      "title": "Four-cell large-footprint terrain height",
+      "validation_dependencies": [
+        "reconstruction/combat/control.hpp",
+        "reconstruction/creature-ai/attack_selection.cpp",
+        "reconstruction/creature-ai/attack_selection.hpp",
+        "reconstruction/pathfinding/route_footprint_height.cpp",
+        "reconstruction/pathfinding/route_footprint_height.hpp",
+        "tests/encounter-support-reference.cpp",
+        "tests/sprite-binary-reference.cpp",
+        "tools/test-encounter-support.py"
+      ],
+      "validation_domain": {
+        "excluded": [
+          "Invalid original pointers, full World effects/ownership and live replacement",
+          "Installed full encounter integration is the subsequent milestone"
+        ],
+        "included": [
+          "65536 controlled attack selectors,16384 footprint-height cases and256 corpse predicates; complete compared actor projection and original body/table/config guards",
+          "Declared visual/attachment/secondary/controller consequences; canonical positive dimensions and valid pools"
+        ]
+      }
+    }
+  ],
+  "evidence": [
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.PF.creature_acceptance",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Owned snapshot inputs and selected wrapped arithmetic; live world production remains separate. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "reconstruction/pathfinding/route_creature_acceptance.cpp": "reconstruction/pathfinding/route_creature_acceptance.cpp",
+        "reconstruction/pathfinding/route_creature_acceptance.hpp": "reconstruction/pathfinding/route_creature_acceptance.hpp",
+        "tests/route-creature-acceptance-test.cpp": "tests/route-creature-acceptance-test.cpp"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.PF.movement",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Owned snapshot inputs and selected wrapped arithmetic; live world production remains separate. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "reconstruction/pathfinding/route_movement.cpp": "reconstruction/pathfinding/route_movement.cpp",
+        "reconstruction/pathfinding/route_movement.hpp": "reconstruction/pathfinding/route_movement.hpp",
+        "tests/route-movement-test.cpp": "tests/route-movement-test.cpp"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.PF.cell",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Owned snapshot inputs and selected wrapped arithmetic; live world production remains separate. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "reconstruction/pathfinding/route_cell.cpp": "reconstruction/pathfinding/route_cell.cpp",
+        "reconstruction/pathfinding/route_cell.hpp": "reconstruction/pathfinding/route_cell.hpp",
+        "tests/route-cell-test.cpp": "tests/route-cell-test.cpp"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.PF.occupancy",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Owned snapshot inputs and selected wrapped arithmetic; live world production remains separate. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "reconstruction/pathfinding/route_occupancy.cpp": "reconstruction/pathfinding/route_occupancy.cpp",
+        "reconstruction/pathfinding/route_occupancy.hpp": "reconstruction/pathfinding/route_occupancy.hpp",
+        "tests/route-occupancy-test.cpp": "tests/route-occupancy-test.cpp"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.PF.validity",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Owned snapshot inputs and selected wrapped arithmetic; live world production remains separate. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "reconstruction/pathfinding/route_validity.cpp": "reconstruction/pathfinding/route_validity.cpp",
+        "reconstruction/pathfinding/route_validity.hpp": "reconstruction/pathfinding/route_validity.hpp",
+        "tests/route-validity-test.cpp": "tests/route-validity-test.cpp"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.PF.cell_validity",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Owned snapshot inputs and selected wrapped arithmetic; live world production remains separate. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "reconstruction/pathfinding/route_cell_validity.cpp": "reconstruction/pathfinding/route_cell_validity.cpp",
+        "reconstruction/pathfinding/route_cell_validity.hpp": "reconstruction/pathfinding/route_cell_validity.hpp",
+        "tests/route-cell-validity-test.cpp": "tests/route-cell-validity-test.cpp"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.PF.record_query",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Owned snapshot inputs and selected wrapped arithmetic; live world production remains separate. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "reconstruction/pathfinding/route_record_query.cpp": "reconstruction/pathfinding/route_record_query.cpp",
+        "reconstruction/pathfinding/route_record_query.hpp": "reconstruction/pathfinding/route_record_query.hpp",
+        "tests/route-record-query-test.cpp": "tests/route-record-query-test.cpp"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.PF.cell_support",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Owned snapshot inputs and selected wrapped arithmetic; live world production remains separate. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "reconstruction/pathfinding/route_cell_support.cpp": "reconstruction/pathfinding/route_cell_support.cpp",
+        "reconstruction/pathfinding/route_cell_support.hpp": "reconstruction/pathfinding/route_cell_support.hpp",
+        "tests/route-cell-support-test.cpp": "tests/route-cell-support-test.cpp"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.PF.boundary",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Owned snapshot inputs and selected wrapped arithmetic; live world production remains separate. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "reconstruction/pathfinding/route_boundary.cpp": "reconstruction/pathfinding/route_boundary.cpp",
+        "reconstruction/pathfinding/route_boundary.hpp": "reconstruction/pathfinding/route_boundary.hpp",
+        "tests/route-boundary-test.cpp": "tests/route-boundary-test.cpp"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.PF.clearance",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Owned snapshot inputs and selected wrapped arithmetic; live world production remains separate. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "reconstruction/pathfinding/route_clearance.cpp": "reconstruction/pathfinding/route_clearance.cpp",
+        "reconstruction/pathfinding/route_clearance.hpp": "reconstruction/pathfinding/route_clearance.hpp",
+        "tests/route-clearance-test.cpp": "tests/route-clearance-test.cpp"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.PF.scalar",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Owned snapshot inputs and selected wrapped arithmetic; live world production remains separate. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "reconstruction/pathfinding/route_scalar.cpp": "reconstruction/pathfinding/route_scalar.cpp",
+        "reconstruction/pathfinding/route_scalar.hpp": "reconstruction/pathfinding/route_scalar.hpp",
+        "tests/route-scalar-test.cpp": "tests/route-scalar-test.cpp"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.PF.frozen_world",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Owned route snapshots, controlled context continuation and replay utilities; live world production remains separate. Source/contract review only; no new test or integration result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "reconstruction/pathfinding/replay_trace.cpp": "reconstruction/pathfinding/replay_trace.cpp",
+        "reconstruction/pathfinding/route_neighbor_replay.cpp": "reconstruction/pathfinding/route_neighbor_replay.cpp",
+        "reconstruction/pathfinding/route_replay.cpp": "reconstruction/pathfinding/route_replay.cpp",
+        "reconstruction/pathfinding/route_world.cpp": "reconstruction/pathfinding/route_world.cpp",
+        "reconstruction/pathfinding/route_world.hpp": "reconstruction/pathfinding/route_world.hpp",
+        "tests/route-world-test.cpp": "tests/route-world-test.cpp",
+        "tests/test-route-world.py": "tests/test-route-world.py",
+        "tests/test-search-sequence.py": "tests/test-search-sequence.py"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/all_match"
+        },
+        {
+          "equals": 16896,
+          "pointer": "/comparisons_per_build/predicate_comparisons"
+        },
+        {
+          "equals": 5434,
+          "pointer": "/comparisons_per_build/moves"
+        },
+        {
+          "equals": 0,
+          "pointer": "/comparisons_per_build/sealed_moves_accepted"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "id": "NS08.original",
+      "kind": "isolated_original",
+      "original_hash_pointer": "/original_sha256",
+      "record": "research/runtime/native-map-navigation.json",
+      "scope": "Original support/validity and complete terrain movement-helper predicates on six ordinary projected installed MAP crops under an explicit one-cell profile. No full map load/entity/config or whole-search equivalence.",
+      "sha256": "17b924d3c3c711ac688c4569ed2e38540a8ba8007d3e2ba9ca40bf5bb96c3b0f",
+      "sources_pointer": "/source_sha256"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/all_match"
+        },
+        {
+          "equals": 9509,
+          "pointer": "/cell_comparisons"
+        },
+        {
+          "equals": 576,
+          "pointer": "/footprint_comparisons"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_manifest_verified_before_after"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "id": "NS10.occupancy-original",
+      "kind": "isolated_original",
+      "original_hash_pointer": "/original_sha256",
+      "record": "research/runtime/native-stationary-occupancy-original.json",
+      "scope": "Original 004f3550 occupancy and 004f47d0 footprint; supplied valid owned cells/tables, exempt/self/foreign tokens, full-DWORD owner, extents/clipping/overflow and wrapped footprints. Five unrelated movement dependencies redirected privately by existing loader; neither compared routine calls them. No original occupancy production, pointer lifetime, moving reservations or live scheduling claim.",
+      "sha256": "60da671c8594623bec8fd7eb80fae1c1fa93d5c3efea156b669b87dd868c126d",
+      "sources_pointer": "/source_sha256"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": 8192,
+          "pointer": "/cases"
+        },
+        {
+          "equals": 1,
+          "pointer": "/functions"
+        },
+        {
+          "equals": true,
+          "pointer": "/native_passed"
+        },
+        {
+          "equals": true,
+          "pointer": "/sanitizer_passed"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_target_text_unchanged"
+        },
+        {
+          "equals": true,
+          "pointer": "/input_unchanged"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_unchanged"
+        },
+        {
+          "equals": true,
+          "pointer": "/build_inputs_unchanged"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_manifest_verified_before_after"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "claims_pointer": "/claims",
+      "id": "NS66.line-admission-original",
+      "kind": "isolated_original",
+      "original_hash_pointer": "/source_executable_sha256",
+      "record": "research/runtime/native-line-admission-bound-ns66-20261014.json",
+      "scope": "Bounded strict distance-decreasing movement line and destination step-up fallback with ordered movement service trace: unchanged pinned original bodies listed in original_target_sha256, with declared helper services listed in endpoint_addresses. Return values, typed movement parameters and ordered movement-helper calls compared within the fixture domain; complete lower world services, native application integration and live replacement remain separate pending boundaries.",
+      "sha256": "f82b34ae3141ccbd832ffb0ebdb8eefe00a36c0f8906e7e65136e1fe7bc09993",
+      "sources_pointer": "/source_sha256"
+    }
+  ],
+  "scenarios": [],
+  "schema": 1,
+  "subsystem": "PF"
+}

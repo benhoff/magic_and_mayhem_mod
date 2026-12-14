@@ -1,0 +1,681 @@
+{
+  "behaviors": [
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/world-tick-loop.md",
+        "research/runtime/engine-cadence.md"
+      ],
+      "evidence": [],
+      "id": "GP.tick",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4632512,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        },
+        {
+          "address": 5416832,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "Static world-update/counter/creature scheduler recovery; native tick equivalent and original execution comparison remain outstanding. Separate unchanged live cadence observation under NR.engine-cadence-observation confirms bounded selected update/animation/queue correlation; complete simulation/pause/mode policy is not recovered or promoted here.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "gameplay_gaps",
+      "tests": [],
+      "title": "Original world tick and pause scheduler"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/entity-lifetimes.md",
+        "research/runtime/open-recovery-closeout-20261021.md"
+      ],
+      "evidence": [
+        "REC11.actor-inspection.static-20261021"
+      ],
+      "id": "GP.lifetime",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5268112,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        },
+        {
+          "address": 5371360,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        },
+        {
+          "address": 5270832,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        },
+        {
+          "address": 5280304,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        },
+        {
+          "address": 5280736,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        },
+        {
+          "address": 5278464,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "Static research only; native equivalent and original execution comparison remain outstanding. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "gameplay_gaps",
+      "tests": [
+        "tools/inspect-actor-lifecycle.py"
+      ],
+      "title": "Original entity allocation, map membership and cleanup"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/creature-ai-combat-spells.md"
+      ],
+      "evidence": [],
+      "id": "GP.ai",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5342240,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "Static research only; native equivalent and original execution comparison remain outstanding. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "gameplay_gaps",
+      "tests": [],
+      "title": "Original AI action selection"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/creature-ai-combat-spells.md"
+      ],
+      "evidence": [],
+      "id": "GP.combat",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5292240,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        },
+        {
+          "address": 5273328,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        },
+        {
+          "address": 5326944,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        },
+        {
+          "address": 5327248,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "Static research only; native equivalent and original execution comparison remain outstanding. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "gameplay_gaps",
+      "tests": [],
+      "title": "Original melee, health, defense and lethal effects"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/creature-ai-combat-spells.md"
+      ],
+      "evidence": [],
+      "id": "GP.cast",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5748496,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        },
+        {
+          "address": 4779248,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "scope": "Static research only; native equivalent and original execution comparison remain outstanding. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "gameplay_gaps",
+      "tests": [],
+      "title": "Original cast admission and projectile update"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/persistence-progression.md"
+      ],
+      "evidence": [],
+      "id": "GP.progression",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5574160,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "original_candidates": [
+        "0x5517a0"
+      ],
+      "scope": "Static research only; native equivalent and original execution comparison remain outstanding. Registration reviews existing code and test coverage; it is not a new execution or equivalence result. Candidate addresses absent from discovered functions remain mapping debt: 0x5517a0.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "gameplay_gaps",
+      "tests": [],
+      "title": "Campaign completion and progression"
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "AGENTS.md",
+        "docs/architecture.md",
+        "apps/scene-session/README.md",
+        "research/runtime/creature-execution.md",
+        "research/runtime/native-scene-orders.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "evidence": [
+        "SCENE.plains-commander-20261213",
+        "SCENE.plains-tactics-20261213",
+        "SCENE.plains-tactics-combined-20261213",
+        "SCENE.plains-seeded-skirmishes-20261213",
+        "SCENE.plains-skirmish-final-20261213",
+        "SCENE.plains-roster-20261213"
+      ],
+      "id": "GP.commander",
+      "implementation": [
+        "apps/command-session/runtime.cpp",
+        "apps/native-encounter/commander.cpp",
+        "apps/native-encounter/commander.hpp",
+        "apps/native-encounter/wizards.cpp",
+        "apps/scene-session/battle_viewer.cpp",
+        "apps/scene-session/battle_viewer.hpp",
+        "apps/scene-session/encounter_scene.cpp",
+        "apps/scene-session/encounter_scene.hpp",
+        "apps/scene-session/encounter_viewer.cpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "Native policy. Formation assigns destinations only, with ordinary pathfinding and combat interruptions. No synchronized arrival or continued spacing.",
+        "Covers melee ground Crocodiles (type 17) and Fauns (type 19) only. No original commander equivalence, ranged/flying species, campaign, live replacement or balance change."
+      ],
+      "scope": "Native Crocodile and Faun group commands on installed 32x32 Celtic Plains (MNMVET01 seed 17 and MNMROS01 multi-species roster). Private M1 pointer input, exposed-pixel selection, atomic mixed-footprint formation and attack orders, escort, cyclic patrol and deterministic checkpoint continuation.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "intentional_gameplay_changes",
+      "tests": [
+        "tests/battle-player.cpp",
+        "tests/test-native-battle.sh",
+        "tests/creature-transfer-commands-owned-test.cpp",
+        "tests/native-command-session-test.cpp",
+        "tests/native-wizard-encounter-test.cpp",
+        "tests/skirmish-policy.hpp",
+        "tests/skirmish-player.cpp",
+        "tests/run-skirmishes.py"
+      ],
+      "title": "Commander orders",
+      "validation_dependencies": [
+        "apps/command-session/codec.cpp",
+        "apps/command-session/native_geometry.cpp",
+        "apps/command-session/native_geometry.hpp",
+        "apps/command-session/native_owner_planner.cpp",
+        "apps/command-session/native_owner_sources.cpp",
+        "apps/command-session/native_providers.cpp",
+        "apps/command-session/native_wizard_state.cpp",
+        "apps/command-session/native_wizard_state.hpp",
+        "apps/command-session/runtime.hpp",
+        "apps/native-encounter/CMakeLists.txt",
+        "apps/native-encounter/combat.cpp",
+        "apps/native-encounter/encounter.hpp",
+        "apps/native-encounter/main.cpp",
+        "apps/native-encounter/navigation.cpp",
+        "apps/native-encounter/profile.cpp",
+        "apps/native-encounter/wizard_profile.cpp",
+        "apps/native-encounter/wizards.hpp",
+        "apps/scene-session/CMakeLists.txt",
+        "apps/scene-session/animation_binding.cpp",
+        "apps/scene-session/native_source.cpp",
+        "apps/scene-session/native_source.hpp",
+        "apps/scene-session/session.cpp",
+        "apps/world-scene/map_navigation.cpp",
+        "apps/world-scene/map_navigation.hpp",
+        "game/persistence/store_posix.cpp",
+        "game/simulation/creature_rules_session.cpp",
+        "game/simulation/creature_rules_session.hpp",
+        "reconstruction/casting/admission.cpp",
+        "reconstruction/casting/cure_effect.cpp",
+        "reconstruction/casting/projectile.cpp",
+        "reconstruction/combat/melee.cpp",
+        "reconstruction/combat/melee.hpp",
+        "reconstruction/creature-ai/execution.cpp",
+        "reconstruction/creature-ai/orders.cpp",
+        "reconstruction/creature-ai/ownership_helpers.cpp",
+        "reconstruction/creature-ai/transfer_commands_owned.cpp",
+        "reconstruction/creature-ai/wizard_spell_control.cpp",
+        "reconstruction/creature-ai/wizard_spell_control.hpp",
+        "reconstruction/rendering/actor_service_collections.hpp",
+        "reconstruction/rendering/effect_placement.cpp",
+        "reconstruction/rendering/effect_transition.cpp",
+        "renderer/resources/resource_cache.cpp",
+        "tests/owner-brain-inference-test.cpp",
+        "tools/decode-cfg.py",
+        "apps/command-session/native_state.hpp"
+      ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "AGENTS.md",
+        "docs/architecture.md",
+        "apps/scene-session/README.md",
+        "research/runtime/ordinary-melee.md",
+        "research/runtime/ordinary-health.md",
+        "research/runtime/owner-task-inputs.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "evidence": [
+        "SCENE.plains-veterancy-20261213",
+        "SCENE.plains-veterancy-joined-20261213",
+        "SCENE.plains-commander-20261213",
+        "SCENE.plains-tactics-20261213",
+        "SCENE.plains-tactics-combined-20261213",
+        "SCENE.plains-seeded-skirmishes-20261213",
+        "SCENE.plains-skirmish-final-20261213",
+        "SCENE.plains-roster-20261213"
+      ],
+      "id": "GP.veterancy",
+      "implementation": [
+        "apps/command-session/runtime.cpp",
+        "apps/command-session/runtime.hpp",
+        "apps/native-encounter/combat.cpp",
+        "apps/native-encounter/encounter.hpp",
+        "apps/native-encounter/profile.cpp",
+        "apps/native-encounter/wizard_profile.cpp",
+        "apps/native-encounter/wizards.cpp",
+        "apps/scene-session/battle_viewer.cpp",
+        "apps/scene-session/battle_viewer.hpp",
+        "apps/scene-session/encounter_scene.cpp",
+        "apps/scene-session/encounter_viewer.cpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "Original 514e40 Lord and King bonuses, King occupancy gate and other credit producers are outside these native battle ranks.",
+        "Covers melee ground Crocodiles and Fauns only. No original runtime parity, balance change, ranged/flying species, campaign transfers or live replacement."
+      ],
+      "scope": "Opt-in MNMVET01 and MNMROS01 native progression on the installed 32x32 Plains battle. Crocodiles (type 17) and Fauns (type 19) earn the positive requested hostile melee amount. Short-battle ranks affect presentation only. Versioned backend validation, selection, experience, real summon slot reuse, Save/Load, victory/defeat and regression controls on the private M1 display.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "intentional_gameplay_changes",
+      "tests": [
+        "tests/battle-player.cpp",
+        "tests/test-native-battle.sh",
+        "tests/native-command-session-test.cpp",
+        "tests/native-wizard-encounter-test.cpp",
+        "tests/skirmish-policy.hpp",
+        "tests/skirmish-player.cpp",
+        "tests/run-skirmishes.py"
+      ],
+      "title": "Per-creature veterancy",
+      "validation_dependencies": [
+        "apps/command-session/codec.cpp",
+        "apps/command-session/native_geometry.cpp",
+        "apps/command-session/native_geometry.hpp",
+        "apps/command-session/native_owner_planner.cpp",
+        "apps/command-session/native_owner_sources.cpp",
+        "apps/command-session/native_providers.cpp",
+        "apps/command-session/native_wizard_state.cpp",
+        "apps/command-session/native_wizard_state.hpp",
+        "apps/native-encounter/main.cpp",
+        "apps/native-encounter/navigation.cpp",
+        "apps/native-encounter/wizards.hpp",
+        "apps/scene-session/CMakeLists.txt",
+        "apps/scene-session/animation_binding.cpp",
+        "apps/scene-session/encounter_scene.hpp",
+        "apps/scene-session/native_source.cpp",
+        "apps/scene-session/native_source.hpp",
+        "apps/scene-session/session.cpp",
+        "apps/world-scene/map_navigation.cpp",
+        "apps/world-scene/map_navigation.hpp",
+        "game/persistence/store_posix.cpp",
+        "game/simulation/creature_rules_session.cpp",
+        "game/simulation/creature_rules_session.hpp",
+        "reconstruction/casting/admission.cpp",
+        "reconstruction/casting/cure_effect.cpp",
+        "reconstruction/casting/projectile.cpp",
+        "reconstruction/combat/melee.cpp",
+        "reconstruction/combat/melee.hpp",
+        "reconstruction/creature-ai/ownership_helpers.cpp",
+        "reconstruction/creature-ai/transfer_commands_owned.cpp",
+        "reconstruction/creature-ai/wizard_spell_control.cpp",
+        "reconstruction/creature-ai/wizard_spell_control.hpp",
+        "reconstruction/rendering/actor_service_collections.hpp",
+        "reconstruction/rendering/effect_placement.cpp",
+        "reconstruction/rendering/effect_transition.cpp",
+        "renderer/resources/resource_cache.cpp",
+        "tests/owner-brain-inference-test.cpp",
+        "tools/decode-cfg.py",
+        "apps/command-session/native_state.hpp",
+        "apps/native-encounter/commander.cpp"
+      ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "AGENTS.md",
+        "docs/architecture.md",
+        "apps/scene-session/README.md",
+        "research/runtime/wizard-ai.md",
+        "research/runtime/idle-creature-finder.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "evidence": [
+        "SCENE.plains-mana-battle-20261213",
+        "SCENE.plains-veterancy-20261213",
+        "SCENE.plains-commander-20261213",
+        "SCENE.plains-tactics-20261213",
+        "SCENE.plains-tactics-combined-20261213",
+        "SCENE.plains-seeded-skirmishes-20261213",
+        "SCENE.plains-skirmish-final-20261213",
+        "SCENE.plains-roster-20261213"
+      ],
+      "id": "GP.mana",
+      "implementation": [
+        "apps/native-encounter/encounter.hpp",
+        "apps/native-encounter/navigation.cpp",
+        "apps/native-encounter/profile.cpp",
+        "apps/native-encounter/wizard_profile.cpp",
+        "apps/native-encounter/wizards.cpp",
+        "apps/scene-session/battle_viewer.cpp",
+        "apps/scene-session/battle_viewer.hpp",
+        "apps/scene-session/encounter_scene.cpp",
+        "apps/scene-session/encounter_scene.hpp",
+        "apps/scene-session/encounter_viewer.cpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "The original producer flag transition, 412aa0 eligibility and Place of Power capture are not reconstructed by this native policy.",
+        "One authored site and bounded Plains crop. No wider campaign, balance or replacement claim."
+      ],
+      "scope": "Opt-in MNMPOW01 and MNMROS01 native policy for the installed 32x32 Celtic Plains encounter. One stand at (1,4,3) pays the sole living holder\u2019s side at the wizard clock rate before movement, funding Summon Crocodile (17), Summon Faun (19), Cure (41), Blood Lust (42) and Magic Sphere (73). AI contest orders, producer readiness, capped mana, funded casting, HUD, pause, capture, loss, recapture and Save/Load on the private display.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "intentional_gameplay_changes",
+      "tests": [
+        "tests/battle-player.cpp",
+        "tests/test-native-battle.sh",
+        "tests/wizard-spell-control-test.cpp",
+        "tests/skirmish-policy.hpp",
+        "tests/skirmish-player.cpp",
+        "tests/run-skirmishes.py"
+      ],
+      "title": "More active mana economy",
+      "validation_dependencies": [
+        "apps/command-session/codec.cpp",
+        "apps/command-session/native_geometry.cpp",
+        "apps/command-session/native_geometry.hpp",
+        "apps/command-session/native_owner_planner.cpp",
+        "apps/command-session/native_owner_sources.cpp",
+        "apps/command-session/native_providers.cpp",
+        "apps/command-session/native_wizard_state.cpp",
+        "apps/command-session/native_wizard_state.hpp",
+        "apps/command-session/runtime.cpp",
+        "apps/command-session/runtime.hpp",
+        "apps/native-encounter/combat.cpp",
+        "apps/native-encounter/main.cpp",
+        "apps/native-encounter/wizards.hpp",
+        "apps/scene-session/CMakeLists.txt",
+        "apps/scene-session/animation_binding.cpp",
+        "apps/scene-session/native_source.cpp",
+        "apps/scene-session/native_source.hpp",
+        "apps/scene-session/session.cpp",
+        "apps/world-scene/map_navigation.cpp",
+        "apps/world-scene/map_navigation.hpp",
+        "game/persistence/store_posix.cpp",
+        "game/simulation/creature_rules_session.cpp",
+        "game/simulation/creature_rules_session.hpp",
+        "reconstruction/casting/admission.cpp",
+        "reconstruction/casting/cure_effect.cpp",
+        "reconstruction/casting/projectile.cpp",
+        "reconstruction/creature-ai/ownership_helpers.cpp",
+        "reconstruction/creature-ai/transfer_commands_owned.cpp",
+        "reconstruction/creature-ai/wizard_spell_control.cpp",
+        "reconstruction/creature-ai/wizard_spell_control.hpp",
+        "reconstruction/rendering/effect_placement.cpp",
+        "reconstruction/rendering/effect_transition.cpp",
+        "renderer/resources/resource_cache.cpp",
+        "tests/owner-brain-inference-test.cpp",
+        "apps/command-session/native_state.hpp",
+        "apps/native-encounter/commander.cpp"
+      ]
+    },
+    {
+      "confidence": "unknown",
+      "documents": [
+        "research/runtime/threading.md"
+      ],
+      "evidence": [],
+      "id": "GP.threading",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [],
+      "scope": "Static timer/thread evidence does not yet establish complete native world/audio scheduling or ownership. Source/contract review only; no new test or integration result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "unknown"
+      },
+      "subsystem": "remaining_engine_boundaries",
+      "tests": [],
+      "title": "Original thread and timer ownership"
+    }
+  ],
+  "evidence": [
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_stable"
+        }
+      ],
+      "id": "REC11.actor-inspection.static-20261021",
+      "kind": "static",
+      "record": "research/runtime/open-recovery-results-20261021/actor-inspection.json",
+      "scope": "Read-only discovery or negative environment diagnostic; no engine implementation/comparison/integration/replacement credit. Pinned actor instruction/provider ABI inspection; documented compiler entry retains its inventory absence.",
+      "sha256": "df6f4518095f218080f48125e9b2854b44feb1f1ffd0d952bf00f293894e8547",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/capture/matched_huds"
+        },
+        {
+          "equals": 13,
+          "pointer": "/capture/matched_files"
+        },
+        {
+          "equals": true,
+          "pointer": "/veteran/cold_exact"
+        },
+        {
+          "equals": 80,
+          "pointer": "/veteran/terminal_xp"
+        },
+        {
+          "equals": 196,
+          "pointer": "/veteran/victory"
+        },
+        {
+          "equals": true,
+          "pointer": "/turnover/stale_refused"
+        },
+        {
+          "equals": 0,
+          "pointer": "/turnover/fresh_xp"
+        },
+        {
+          "equals": 3,
+          "pointer": "/turnover/invalid_saves"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "SCENE.plains-veterancy-joined-20261213",
+      "kind": "native_integration",
+      "record": "research/runtime/native-veterancy-joined-20261213.json",
+      "scope": "Opt-in MNMVET01 native progression on the installed 32x32 Plains battle, seed 17. Crocodiles earn the positive requested hostile melee amount. Short-battle ranks affect presentation only. Versioned backend validation, selection, experience, real summon slot reuse, Save/Load, victory and regression controls on the private M1 display.",
+      "sha256": "5ff1626622848b85738492a6597cdac27192cdba349c74ce7d4028dacd46d5f3",
+      "sources_pointer": "/sources"
+    }
+  ],
+  "scenarios": [
+    {
+      "behaviors": [
+        "GP.mana"
+      ],
+      "evidence": [
+        "SCENE.plains-mana-battle-20261213",
+        "SCENE.plains-veterancy-20261213",
+        "SCENE.plains-commander-20261213"
+      ],
+      "id": "SCENE.plains-mana-battle-seed17",
+      "level": "headless",
+      "scope": "Opt-in MNMPOW01 native policy for the installed 32x32 Celtic Plains encounter at seed 17. One stand at (1,4,3) pays the sole living holder\u2019s side at the wizard clock rate before movement. AI contest orders, producer readiness, capped mana, funded casting, HUD, pause, capture, loss, recapture and Save/Load to victory on the private display.",
+      "tests": [
+        "tests/battle-player.cpp",
+        "tests/test-native-battle.sh",
+        "tests/wizard-spell-control-test.cpp"
+      ]
+    },
+    {
+      "behaviors": [
+        "GP.veterancy"
+      ],
+      "evidence": [
+        "SCENE.plains-veterancy-20261213",
+        "SCENE.plains-veterancy-joined-20261213",
+        "SCENE.plains-commander-20261213"
+      ],
+      "id": "SCENE.plains-veterancy-seed17",
+      "level": "headless",
+      "scope": "Opt-in MNMVET01 native progression on the installed 32x32 Plains battle, seed 17. Crocodiles earn the positive requested hostile melee amount. Short-battle ranks affect presentation only. Versioned backend validation, selection, experience, real summon slot reuse, Save/Load, victory and regression controls on the private M1 display.",
+      "tests": [
+        "tests/battle-player.cpp",
+        "tests/test-native-battle.sh",
+        "tests/native-command-session-test.cpp",
+        "tests/native-wizard-encounter-test.cpp"
+      ]
+    },
+    {
+      "behaviors": [
+        "GP.commander"
+      ],
+      "evidence": [
+        "SCENE.plains-commander-20261213"
+      ],
+      "id": "SCENE.plains-commander-seed17",
+      "level": "headless",
+      "scope": "Native Crocodile group commands on installed 32x32 Celtic Plains seed 17. Private M1 pointer input, exposed-pixel selection, atomic formation and attack orders, escort, cyclic patrol and deterministic checkpoint continuation.",
+      "tests": [
+        "tests/battle-player.cpp",
+        "tests/test-native-battle.sh",
+        "tests/creature-transfer-commands-owned-test.cpp",
+        "tests/native-command-session-test.cpp",
+        "tests/native-wizard-encounter-test.cpp"
+      ]
+    }
+  ],
+  "schema": 1,
+  "subsystem": "GP"
+}

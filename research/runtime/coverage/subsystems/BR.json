@@ -1,0 +1,380 @@
+{
+  "behaviors": [
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/menu-action-bridge.md"
+      ],
+      "evidence": [
+        "REVIEW.BR.main"
+      ],
+      "id": "BR.main",
+      "implementation": [
+        "runtime/menu/observer.c",
+        "runtime/menu/channel.h",
+        "apps/qt-shell/menu_bridge.cpp",
+        "apps/qt-shell/menu_bridge.hpp",
+        "apps/qt-shell/live_menu_session.cpp",
+        "apps/qt-shell/live_menu_session.hpp",
+        "apps/qt-shell/live_menu_test.cpp",
+        "apps/qt-shell/live_menu_test.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4883360,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "original_candidates": [
+        "0x4a75c0"
+      ],
+      "remaining_gaps": [
+        "MT01 adds opt-in host timeline observation and an explicit diagnostic read-suppression control. This does not renew the original callback contract or identify the historical Main timeout cause; broad historical source domains remain pending after the shared host edit."
+      ],
+      "scope": "Engine requests, shared channel guards and Qt lifecycle; historical live prose is documented but needs a pinned scenario before promotion. Registration reviews existing code and test coverage; it is not a new execution or equivalence result. Candidate addresses absent from discovered functions remain mapping debt: 0x4a75c0.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "menu_adapters",
+      "tests": [
+        "tests/menu-bridge-test.cpp"
+      ],
+      "title": "Main and quick-menu bridge",
+      "validation_dependencies": [
+        "runtime/menu/drawing_actor_latches.h",
+        "runtime/menu/campaign_input_admission_observe.h",
+        "apps/qt-shell/menu_transition_witness.hpp",
+        "protocols/include/mnm/menu_timeline_v1.h"
+      ]
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/single-player-menu-bridge.md"
+      ],
+      "evidence": [
+        "REVIEW.BR.battle"
+      ],
+      "id": "BR.battle",
+      "implementation": [
+        "runtime/menu/observer.c",
+        "runtime/menu/channel.h",
+        "apps/qt-shell/live_battle_menu_controller.cpp",
+        "apps/qt-shell/live_battle_menu_controller.hpp",
+        "apps/qt-shell/live_battle_menu_test.cpp",
+        "runtime/menu/battle.h"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4904608,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        },
+        {
+          "address": 4905056,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        },
+        {
+          "address": 4908656,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "original_candidates": [
+        "0x4ad6f0"
+      ],
+      "scope": "Engine requests, shared channel guards and Qt lifecycle; historical live prose is documented but needs a pinned scenario before promotion. Registration reviews existing code and test coverage; it is not a new execution or equivalence result. Candidate addresses absent from discovered functions remain mapping debt: 0x4ad6f0.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "menu_adapters",
+      "tests": [
+        "tests/menu-battle-bridge-test.cpp"
+      ],
+      "title": "Single-player battle bridge",
+      "validation_dependencies": [
+        "runtime/menu/drawing_actor_latches.h",
+        "runtime/menu/campaign_input_admission_observe.h"
+      ]
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/spell-selection-menu-bridge.md"
+      ],
+      "evidence": [
+        "REVIEW.BR.spell"
+      ],
+      "id": "BR.spell",
+      "implementation": [
+        "runtime/menu/observer.c",
+        "runtime/menu/channel.h",
+        "apps/qt-shell/live_spell_menu_controller.cpp",
+        "apps/qt-shell/live_spell_menu_controller.hpp",
+        "runtime/menu/spells.h"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5728272,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        },
+        {
+          "address": 5724304,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        },
+        {
+          "address": 5724480,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "original_candidates": [
+        "0x576830"
+      ],
+      "scope": "Engine requests, shared channel guards and Qt lifecycle; historical live prose is documented but needs a pinned scenario before promotion. Registration reviews existing code and test coverage; it is not a new execution or equivalence result. Candidate addresses absent from discovered functions remain mapping debt: 0x576830.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "menu_adapters",
+      "tests": [
+        "tests/menu-spell-bridge-test.cpp"
+      ],
+      "title": "Spell-selection bridge",
+      "validation_dependencies": [
+        "runtime/menu/drawing_actor_latches.h",
+        "runtime/menu/campaign_input_admission_observe.h"
+      ]
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/quick-battle-results-engine-bridge.md",
+        "research/runtime/attachment-combat-output-20261107.md"
+      ],
+      "evidence": [
+        "REVIEW.BR.result",
+        "AC07.attachment-low-return-failure01"
+      ],
+      "id": "BR.result",
+      "implementation": [
+        "runtime/menu/observer.c",
+        "runtime/menu/channel.h",
+        "apps/qt-shell/live_result_menu_controller.cpp",
+        "apps/qt-shell/live_result_menu_controller.hpp",
+        "runtime/menu/results.h"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4675680,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        },
+        {
+          "address": 4676080,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "remaining_gaps": [
+        "AC07.G.low-results-return: actual640Excalibur run dispatches original Results26/callback2 but fails readyQuick22/ack7 before timeout. Final post-cleanup ack8/status5 is later evidence; exact first pending transition/cause remains unobserved. All capture/normal-retirement claims remain failed, cap5 exhausted. See attachment-runtime-diagnosis-05.json; no native menu/controller change or status promotion."
+      ],
+      "scope": "Engine requests, shared channel guards and Qt lifecycle; historical live prose is documented but needs a pinned scenario before promotion. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "menu_adapters",
+      "tests": [
+        "tests/menu-result-bridge-test.cpp",
+        "tests/menu-result-controller-test.cpp"
+      ],
+      "title": "Battle-result bridge",
+      "validation_dependencies": [
+        "runtime/menu/drawing_actor_latches.h",
+        "runtime/menu/campaign_input_admission_observe.h"
+      ]
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/mini-menu-engine-bridge.md"
+      ],
+      "evidence": [
+        "REVIEW.BR.mini"
+      ],
+      "id": "BR.mini",
+      "implementation": [
+        "runtime/menu/observer.c",
+        "runtime/menu/channel.h",
+        "apps/qt-shell/live_mini_menu_controller.cpp",
+        "apps/qt-shell/live_mini_menu_controller.hpp",
+        "runtime/menu/mini.h"
+      ],
+      "kind": "recovered",
+      "original": [],
+      "original_candidates": [
+        "0x4b2100"
+      ],
+      "scope": "Engine requests, shared channel guards and Qt lifecycle; historical live prose is documented but needs a pinned scenario before promotion. Registration reviews existing code and test coverage; it is not a new execution or equivalence result. Candidate addresses absent from discovered functions remain mapping debt: 0x4b2100.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "unknown"
+      },
+      "subsystem": "menu_adapters",
+      "tests": [
+        "tests/menu-mini-bridge-test.cpp"
+      ],
+      "title": "Mini-menu bridge",
+      "validation_dependencies": [
+        "runtime/menu/drawing_actor_latches.h",
+        "runtime/menu/campaign_input_admission_observe.h"
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.BR.main",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Engine requests, shared channel guards and Qt lifecycle; historical live prose is documented but needs a pinned scenario before promotion. Registration reviews existing code and test coverage; it is not a new execution or equivalence result. Candidate addresses absent from discovered functions remain mapping debt: 0x4a75c0.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "apps/qt-shell/live_menu_session.cpp": "apps/qt-shell/live_menu_session.cpp",
+        "apps/qt-shell/live_menu_session.hpp": "apps/qt-shell/live_menu_session.hpp",
+        "apps/qt-shell/live_menu_test.cpp": "apps/qt-shell/live_menu_test.cpp",
+        "apps/qt-shell/live_menu_test.hpp": "apps/qt-shell/live_menu_test.hpp",
+        "apps/qt-shell/menu_bridge.cpp": "apps/qt-shell/menu_bridge.cpp",
+        "apps/qt-shell/menu_bridge.hpp": "apps/qt-shell/menu_bridge.hpp",
+        "runtime/menu/channel.h": "runtime/menu/channel.h",
+        "runtime/menu/observer.c": "runtime/menu/observer.c",
+        "tests/menu-bridge-test.cpp": "tests/menu-bridge-test.cpp"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.BR.battle",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Engine requests, shared channel guards and Qt lifecycle; historical live prose is documented but needs a pinned scenario before promotion. Registration reviews existing code and test coverage; it is not a new execution or equivalence result. Candidate addresses absent from discovered functions remain mapping debt: 0x4ad6f0.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "apps/qt-shell/live_battle_menu_controller.cpp": "apps/qt-shell/live_battle_menu_controller.cpp",
+        "apps/qt-shell/live_battle_menu_controller.hpp": "apps/qt-shell/live_battle_menu_controller.hpp",
+        "apps/qt-shell/live_battle_menu_test.cpp": "apps/qt-shell/live_battle_menu_test.cpp",
+        "runtime/menu/battle.h": "runtime/menu/battle.h",
+        "runtime/menu/channel.h": "runtime/menu/channel.h",
+        "runtime/menu/observer.c": "runtime/menu/observer.c",
+        "tests/menu-battle-bridge-test.cpp": "tests/menu-battle-bridge-test.cpp"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.BR.spell",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Engine requests, shared channel guards and Qt lifecycle; historical live prose is documented but needs a pinned scenario before promotion. Registration reviews existing code and test coverage; it is not a new execution or equivalence result. Candidate addresses absent from discovered functions remain mapping debt: 0x576830.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "apps/qt-shell/live_spell_menu_controller.cpp": "apps/qt-shell/live_spell_menu_controller.cpp",
+        "apps/qt-shell/live_spell_menu_controller.hpp": "apps/qt-shell/live_spell_menu_controller.hpp",
+        "runtime/menu/channel.h": "runtime/menu/channel.h",
+        "runtime/menu/observer.c": "runtime/menu/observer.c",
+        "runtime/menu/spells.h": "runtime/menu/spells.h",
+        "tests/menu-spell-bridge-test.cpp": "tests/menu-spell-bridge-test.cpp"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.BR.result",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Engine requests, shared channel guards and Qt lifecycle; historical live prose is documented but needs a pinned scenario before promotion. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "apps/qt-shell/live_result_menu_controller.cpp": "apps/qt-shell/live_result_menu_controller.cpp",
+        "apps/qt-shell/live_result_menu_controller.hpp": "apps/qt-shell/live_result_menu_controller.hpp",
+        "runtime/menu/channel.h": "runtime/menu/channel.h",
+        "runtime/menu/observer.c": "runtime/menu/observer.c",
+        "runtime/menu/results.h": "runtime/menu/results.h",
+        "tests/menu-result-bridge-test.cpp": "tests/menu-result-bridge-test.cpp",
+        "tests/menu-result-controller-test.cpp": "tests/menu-result-controller-test.cpp"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.BR.mini",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Engine requests, shared channel guards and Qt lifecycle; historical live prose is documented but needs a pinned scenario before promotion. Registration reviews existing code and test coverage; it is not a new execution or equivalence result. Candidate addresses absent from discovered functions remain mapping debt: 0x4b2100.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "apps/qt-shell/live_mini_menu_controller.cpp": "apps/qt-shell/live_mini_menu_controller.cpp",
+        "apps/qt-shell/live_mini_menu_controller.hpp": "apps/qt-shell/live_mini_menu_controller.hpp",
+        "runtime/menu/channel.h": "runtime/menu/channel.h",
+        "runtime/menu/mini.h": "runtime/menu/mini.h",
+        "runtime/menu/observer.c": "runtime/menu/observer.c",
+        "tests/menu-mini-bridge-test.cpp": "tests/menu-mini-bridge-test.cpp"
+      },
+      "sources_pointer": "/sources"
+    }
+  ],
+  "scenarios": [],
+  "schema": 1,
+  "subsystem": "BR"
+}

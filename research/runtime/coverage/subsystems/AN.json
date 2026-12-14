@@ -1,0 +1,1084 @@
+{
+  "behaviors": [
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/animation-forward-contract.md",
+        "research/runtime/rendering-high-validation-ownership-20261020.md",
+        "research/runtime/next20-implementation-progress-20261020.md",
+        "research/runtime/rendering-twentyfirst-three-20261024.md"
+      ],
+      "evidence": [
+        "REVIEW.AN.forward",
+        "ORIGINAL.animation-forward-contract",
+        "RREC02.rendering-contract-reconciliation-20261019",
+        "RREC03.rendering-contract-reconciliation-final-20261019",
+        "RREC04.rendering-tranche1-source-review-20261019",
+        "RREC05.native-ownership-harness-fix-20261019",
+        "RREC06.concurrent-dependency-links-pending-20261019",
+        "HIGH01.rendering-work-review-20261019",
+        "HIGH03.animation-controller-20261020",
+        "HIGH04.staged-source-support-review-20261020",
+        "REVIEW.shared-validation-boundaries-closeout-20261020",
+        "N20.animation.native-20261020",
+        "N20.animation.original-20261020",
+        "N20.animation.controller.original-20261020",
+        "N21.animation-native-20261024",
+        "N21.animation-original-20261024"
+      ],
+      "id": "AN.forward",
+      "implementation": [
+        "reconstruction/animation/no_cd.cpp",
+        "reconstruction/animation/no_cd.hpp"
+      ],
+      "implementation_review": {
+        "entry": "AN.forward",
+        "review": "NATIVE-MERGE.source-review-3-20261020"
+      },
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4607152,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        },
+        {
+          "address": 4607520,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        },
+        {
+          "address": 4607680,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        },
+        {
+          "address": 4608000,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "remaining_gaps": [
+        "Reverse modes, full effects/event consumers, wall-clock/global cadence, complete entity lifetime and live integration/replacement remain separate. Native safety exceptions do not recover original unsafe failure behavior."
+      ],
+      "scope": "Selected controller/placement modes; reverse modes, all runtime effects and entity lifetime remain separate. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "status": {
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "animation",
+      "tests": [
+        "tests/animation-model-test.cpp",
+        "tests/animation-binary-reference.cpp",
+        "tools/test-animation-controller.py",
+        "tools/test-animation-contract.py",
+        "tests/animation-controller-reference.cpp",
+        "tools/test-next20-animation-controls.py",
+        "tests/animation-owned-boundaries-test.cpp",
+        "tools/test-rendering-twentyfirst-three.py"
+      ],
+      "title": "Forward animation controller",
+      "validation_dependencies": [
+        "assets/animation.hpp",
+        "assets/asset_file.hpp",
+        "assets/path_resolver.hpp",
+        "reconstruction/animation/CMakeLists.txt",
+        "tools/coverage_claims.py",
+        "tools/coverage_evidence.py",
+        "tools/original-manifest.sh"
+      ],
+      "validation_domain": "Bounded offline forward start/tick/event/delay/repeat/break/phase-preserving switch; recovered body/attachment offsets and owned body fallback; selected mode-one attachment binding/removal/reentry. Native malformed-input and ownership controls are separate from safe original comparisons. Reverse modes, complete runtime cadence/effects/scene, file loading, entity/resource lifetimes and live replacement remain excluded."
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/animation-direction-selection.md",
+        "research/runtime/rendering-high-validation-ownership-20261020.md",
+        "research/runtime/next20-implementation-progress-20261020.md",
+        "research/runtime/rendering-eighteenth-three-20261023.md"
+      ],
+      "evidence": [
+        "ORIGINAL.animation-direction-selection",
+        "RREC02.rendering-contract-reconciliation-20261019",
+        "RREC03.rendering-contract-reconciliation-final-20261019",
+        "RREC04.rendering-tranche1-source-review-20261019",
+        "RREC05.native-ownership-harness-fix-20261019",
+        "RREC06.concurrent-dependency-links-pending-20261019",
+        "HIGH01.rendering-work-review-20261019",
+        "HIGH03.animation-controller-20261020",
+        "HIGH03.phase-installed-20261020",
+        "HIGH04.staged-source-support-review-20261020",
+        "REVIEW.shared-validation-boundaries-closeout-20261020",
+        "N20.animation.native-20261020",
+        "N20.animation.original-20261020",
+        "N20.animation.controller.original-20261020",
+        "N18.three-rendering-native-20261023",
+        "N18.three-rendering-original-20261023",
+        "N18.three-rendering-native-final-20261023",
+        "N18.three-rendering-original-final-20261023"
+      ],
+      "id": "AN.direction",
+      "implementation": [
+        "reconstruction/animation/no_cd.cpp",
+        "reconstruction/animation/no_cd.hpp"
+      ],
+      "implementation_review": {
+        "entry": "AN.direction",
+        "review": "NATIVE-MERGE.source-review-3-20261020"
+      },
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4607520,
+          "build": "nocd-40209ca7",
+          "scope": "Selected helper contract only."
+        }
+      ],
+      "remaining_gaps": [
+        "N18 closes the existing bounded implementation with fresh source-bound offline execution. Full world producers, original allocation/lifetime, targeting/configuration provenance, live integration/replacement and sustained performance remain separate. Earlier static reconciliation records and original evidence retain their exact historical fingerprints."
+      ],
+      "scope": "Selected forward phase-preserving switch; original world facing/target selection remains static research and is not implemented here.",
+      "status": {
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "animation",
+      "tests": [
+        "tests/animation-model-test.cpp",
+        "tests/animation-binary-reference.cpp",
+        "tools/test-animation-switch.py",
+        "tools/test-animation-controller.py",
+        "tests/animation-controller-reference.cpp",
+        "tools/test-next20-animation-controls.py",
+        "tools/test-rendering-eighteenth-three.py"
+      ],
+      "title": "Forward phase-preserving sequence switch"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/animation-placement-attachments.md",
+        "research/runtime/rendering-high-validation-ownership-20261020.md",
+        "research/runtime/next20-implementation-progress-20261020.md",
+        "research/runtime/rendering-twentyfirst-three-20261024.md"
+      ],
+      "evidence": [
+        "REVIEW.AN.placement",
+        "ORIGINAL.animation-placement-attachments",
+        "RREC02.rendering-contract-reconciliation-20261019",
+        "RREC03.rendering-contract-reconciliation-final-20261019",
+        "RREC04.rendering-tranche1-source-review-20261019",
+        "RREC05.native-ownership-harness-fix-20261019",
+        "RREC06.concurrent-dependency-links-pending-20261019",
+        "HIGH01.rendering-work-review-20261019",
+        "HIGH03.placement-20261020",
+        "HIGH04.staged-source-support-review-20261020",
+        "REVIEW.shared-validation-boundaries-closeout-20261020",
+        "N20.animation.native-20261020",
+        "N20.animation.original-20261020",
+        "N21.animation-native-20261024",
+        "N21.animation-original-20261024"
+      ],
+      "id": "AN.placement",
+      "implementation": [
+        "reconstruction/animation/placement.cpp",
+        "reconstruction/animation/placement.hpp",
+        "reconstruction/animation/body_placement.cpp",
+        "reconstruction/animation/body_placement.hpp"
+      ],
+      "implementation_review": {
+        "entry": "AN.placement",
+        "review": "NATIVE-MERGE.source-review-3-20261020"
+      },
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5271952,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        },
+        {
+          "address": 5272144,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        },
+        {
+          "address": 5272256,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        },
+        {
+          "address": 5272368,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        },
+        {
+          "address": 5254640,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "remaining_gaps": [
+        "World coordinates/callers, SPR storage identity/resource lifetime, full scene production and live integration/replacement remain separate. Native source resolution and malformed/null fallback refusal are intentional policies."
+      ],
+      "scope": "Selected controller/placement modes; reverse modes, all runtime effects and entity lifetime remain separate. Registration reviews existing code and test coverage; it is not a new execution or equivalence result. The owned body descriptor now starts288+facing only for an absent display, retains an existing controller phase, applies the inclusive SPR header bound with frame-zero fallback, and keeps the recovered footprint/view WORD arithmetic. Source resolution and malformed/null native fallback refusal are separate native admission policy; sprite storage identity, world placement/caller lifetime and live integration remain excluded.",
+      "status": {
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "animation",
+      "tests": [
+        "tests/animation-placement-test.cpp",
+        "tests/animation-placement-reference.cpp",
+        "tools/test-animation-placement.py",
+        "tools/test-next20-animation-controls.py",
+        "tests/animation-body-placement-test.cpp",
+        "tests/animation-body-placement-reference.cpp",
+        "tests/animation-owned-boundaries-test.cpp",
+        "tools/test-rendering-twentyfirst-three.py"
+      ],
+      "title": "Body and attachment placement",
+      "validation_dependencies": [
+        "assets/animation.hpp",
+        "assets/asset_file.hpp",
+        "assets/path_resolver.hpp",
+        "reconstruction/animation/CMakeLists.txt",
+        "reconstruction/animation/no_cd.cpp",
+        "reconstruction/animation/no_cd.hpp",
+        "tools/coverage_claims.py",
+        "tools/coverage_evidence.py",
+        "tools/original-manifest.sh"
+      ],
+      "validation_domain": "Bounded offline forward start/tick/event/delay/repeat/break/phase-preserving switch; recovered body/attachment offsets and owned body fallback; selected mode-one attachment binding/removal/reentry. Native malformed-input and ownership controls are separate from safe original comparisons. Reverse modes, complete runtime cadence/effects/scene, file loading, entity/resource lifetimes and live replacement remain excluded."
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/animation-mode-one-attachment.md",
+        "research/runtime/rendering-high-validation-ownership-20261020.md",
+        "research/runtime/next20-implementation-progress-20261020.md",
+        "research/runtime/rendering-twentyfirst-three-20261024.md"
+      ],
+      "evidence": [
+        "REVIEW.AN.attachment",
+        "ORIGINAL.animation-mode-one-attachment",
+        "RREC02.rendering-contract-reconciliation-20261019",
+        "RREC03.rendering-contract-reconciliation-final-20261019",
+        "RREC04.rendering-tranche1-source-review-20261019",
+        "RREC05.native-ownership-harness-fix-20261019",
+        "RREC06.concurrent-dependency-links-pending-20261019",
+        "HIGH01.rendering-work-review-20261019",
+        "HIGH03.attachment-20261020",
+        "HIGH04.staged-source-support-review-20261020",
+        "REVIEW.shared-validation-boundaries-closeout-20261020",
+        "N20.animation.native-20261020",
+        "N20.animation.original-20261020",
+        "N21.animation-native-20261024",
+        "N21.animation-original-20261024"
+      ],
+      "id": "AN.attachment",
+      "implementation": [
+        "reconstruction/animation/attachment.cpp",
+        "reconstruction/animation/attachment.hpp"
+      ],
+      "implementation_review": {
+        "entry": "AN.attachment",
+        "review": "NATIVE-MERGE.source-review-3-20261020"
+      },
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5373696,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        },
+        {
+          "address": 4607136,
+          "build": "nocd-40209ca7",
+          "scope": "Selected entry/helper only; whole function and its callers are not implied."
+        }
+      ],
+      "remaining_gaps": [
+        "Other numeric modes, automatic stopped-child restart, global cadence, original file-loader/configuration I/O, complete effect/entity lifetime and live integration/replacement remain separate."
+      ],
+      "scope": "Selected controller/placement modes; reverse modes, all runtime effects and entity lifetime remain separate. Registration reviews existing code and test coverage; it is not a new execution or equivalence result. ModeOneAttachment supplies the owned selected0-to-1/1-to-0 lifecycle: same-mode no-op before source access, configured asset/base/facing binding, child ticks, retained binding on removal and explicit reentry. Other numeric modes, automatic stopped-child restart, global cadence and full entity/effect lifetime remain excluded.",
+      "status": {
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "animation",
+      "tests": [
+        "tests/animation-attachment-test.cpp",
+        "tests/animation-attachment-reference.cpp",
+        "tools/test-animation-attachment.py",
+        "tools/test-next20-animation-controls.py",
+        "tests/animation-owned-boundaries-test.cpp",
+        "tools/test-rendering-twentyfirst-three.py"
+      ],
+      "title": "Mode-one attachment binding",
+      "validation_dependencies": [
+        "assets/animation.hpp",
+        "assets/asset_file.hpp",
+        "assets/path_resolver.hpp",
+        "reconstruction/animation/CMakeLists.txt",
+        "reconstruction/animation/no_cd.cpp",
+        "reconstruction/animation/no_cd.hpp",
+        "tools/coverage_claims.py",
+        "tools/coverage_evidence.py",
+        "tools/original-manifest.sh"
+      ],
+      "validation_domain": "Bounded offline forward start/tick/event/delay/repeat/break/phase-preserving switch; recovered body/attachment offsets and owned body fallback; selected mode-one attachment binding/removal/reentry. Native malformed-input and ownership controls are separate from safe original comparisons. Reverse modes, complete runtime cadence/effects/scene, file loading, entity/resource lifetimes and live replacement remain excluded."
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/animation-direction-selection.md",
+        "research/runtime/rendering-high-validation-ownership-20261020.md",
+        "research/runtime/next20-implementation-progress-20261020.md",
+        "research/runtime/rendering-twentythird-ten-20261025.md"
+      ],
+      "evidence": [
+        "RREC02.rendering-contract-reconciliation-20261019",
+        "RREC01.native-world-facing-20261019",
+        "RREC03.rendering-contract-reconciliation-final-20261019",
+        "RREC04.rendering-tranche1-source-review-20261019",
+        "RREC05.native-ownership-harness-fix-20261019",
+        "RREC06.concurrent-dependency-links-pending-20261019",
+        "HIGH01.rendering-work-review-20261019",
+        "AN.world-facing.commit-controls-20261019",
+        "HIGH03.facing-20261020",
+        "HIGH04.staged-source-support-review-20261020",
+        "REVIEW.shared-validation-boundaries-closeout-20261020",
+        "N20.animation.native-20261020",
+        "N23.facing-native-20261025"
+      ],
+      "id": "AN.world-facing",
+      "implementation": [
+        "apps/command-session/native_providers.cpp",
+        "apps/command-session/native_providers.hpp",
+        "apps/command-session/native_facing.hpp"
+      ],
+      "implementation_review": {
+        "entry": "AN.world-facing",
+        "review": "NATIVE-MERGE.source-review-3-20261020"
+      },
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5263568,
+          "build": "nocd-40209ca7",
+          "scope": "Selected helper contract only."
+        },
+        {
+          "address": 5276240,
+          "build": "nocd-40209ca7",
+          "scope": "Selected helper contract only."
+        },
+        {
+          "address": 5156320,
+          "build": "nocd-40209ca7",
+          "scope": "Selected helper contract only."
+        }
+      ],
+      "remaining_gaps": [
+        "Original complete targeting/action-base/visual attachment and camera/global/flag lifetime, original whole-targeting execution and live replacement remain unvalidated. Native full-range delta arithmetic does not assert original overflow equivalence."
+      ],
+      "scope": "Native cell-coordinate target-facing arithmetic through the production orient callback: existing coordinate wrapping, zero-displacement preservation, strict3:2 cardinal threshold and cameraTurn/block722 animation facing. Portable delta evaluation avoids signed magnitude/product overflow. Native synthetic/provider controls do not establish original whole-targeting execution, configured action-base/attachment/camera-global/flag lifetime or live replacement.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "animation",
+      "tests": [
+        "tests/native-world-facing-test.cpp",
+        "tools/test-native-facing-reconciliation.py",
+        "tools/test-next20-animation-controls.py",
+        "tests/rendering-owned-boundaries-test.cpp",
+        "tools/test-rendering-twentythird-ten.py"
+      ],
+      "title": "Original targeting and animation facing arithmetic",
+      "validation_dependencies": [
+        "tools/coverage_claims.py",
+        "tools/coverage_evidence.py",
+        "reconstruction/rendering/CMakeLists.txt"
+      ],
+      "validation_domain": "Native cell-coordinate target-facing arithmetic through the production orient callback: existing coordinate wrapping, zero-displacement preservation, strict3:2 cardinal threshold and cameraTurn/block722 animation facing. Portable delta evaluation avoids signed magnitude/product overflow. Native synthetic/provider controls do not establish original whole-targeting execution, configured action-base/attachment/camera-global/flag lifetime or live replacement."
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/native-creature-providers.md",
+        "research/runtime/next20-implementation-progress-20261020.md"
+      ],
+      "evidence": [
+        "NS66.animation-controller-original",
+        "N20.animation.controller.original-20261020"
+      ],
+      "id": "AN.reverse-controller",
+      "implementation": [
+        "reconstruction/animation/controller.hpp",
+        "reconstruction/animation/controller.cpp"
+      ],
+      "implementation_review": {
+        "entry": "AN.reverse-controller",
+        "review": "NATIVE-MERGE.source-review-3-20261020"
+      },
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4607152,
+          "build": "nocd-40209ca7",
+          "scope": "Selected whole controller start/rewind/tick reverse projection; bounded owned ANI records."
+        },
+        {
+          "address": 4607344,
+          "build": "nocd-40209ca7",
+          "scope": "Selected whole controller start/rewind/tick reverse projection; bounded owned ANI records."
+        },
+        {
+          "address": 4607680,
+          "build": "nocd-40209ca7",
+          "scope": "Selected whole controller start/rewind/tick reverse projection; bounded owned ANI records."
+        }
+      ],
+      "scope": "Whole464cb0/464d70/464ec0 reverse-mode start, rewind and reverse tick projection alongside existing forward dispatch: scan until stop/event2/prior negative break jump, retained reverse span/cursor, decrement/wrap, forward rewind/replay and phase-compatible sequence switches. Owned bounded valid sequences and explicit call counts; no universal wall-clock rate or full World/UI lifetime.",
+      "status": {
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "animation",
+      "tests": [
+        "tests/animation-controller-reference.cpp",
+        "tools/test-animation-controller.py"
+      ],
+      "title": "Original reverse ANI scan and rewind/replay timing",
+      "validation_dependencies": [
+        "assets/animation.hpp",
+        "assets/asset_file.hpp",
+        "assets/path_resolver.hpp",
+        "reconstruction/animation/controller.cpp",
+        "reconstruction/animation/controller.hpp",
+        "reconstruction/animation/no_cd.cpp",
+        "reconstruction/animation/no_cd.hpp",
+        "tests/animation-binary-reference.cpp",
+        "tests/animation-controller-reference.cpp",
+        "tools/test-animation-controller.py"
+      ],
+      "validation_domain": {
+        "excluded": [
+          "Malformed pointers/arithmetic and complete installed World/campaign equivalence",
+          "Composed native provider integration and live replacement separately recorded"
+        ],
+        "included": [
+          "Bounded forward/reverse ANI start/rewind/replay and phase switch, including complete saved timing state: unchanged pinned original bodies listed in original_target_sha256, with declared helper services listed in endpoint_addresses. Full actor bytes and ordered consequences compared within the fixture domain; complete lower world services, native application integration and live replacement remain separate pending boundaries.",
+          "512 controlled cases; compiler-closed paired native64/original32/sanitized64 execution"
+        ]
+      }
+    }
+  ],
+  "evidence": [
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.AN.forward",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Selected controller/placement modes; reverse modes, all runtime effects and entity lifetime remain separate. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "reconstruction/animation/no_cd.cpp": "reconstruction/animation/no_cd.cpp",
+        "reconstruction/animation/no_cd.hpp": "reconstruction/animation/no_cd.hpp",
+        "tests/animation-binary-reference.cpp": "tests/animation-binary-reference.cpp",
+        "tests/animation-model-test.cpp": "tests/animation-model-test.cpp"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.AN.placement",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Selected controller/placement modes; reverse modes, all runtime effects and entity lifetime remain separate. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "reconstruction/animation/placement.cpp": "reconstruction/animation/placement.cpp",
+        "reconstruction/animation/placement.hpp": "reconstruction/animation/placement.hpp",
+        "tests/animation-placement-reference.cpp": "tests/animation-placement-reference.cpp",
+        "tests/animation-placement-test.cpp": "tests/animation-placement-test.cpp"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/review_only"
+        }
+      ],
+      "id": "REVIEW.AN.attachment",
+      "kind": "static",
+      "record": "research/runtime/coverage/code-review-20261005.json",
+      "scope": "Selected controller/placement modes; reverse modes, all runtime effects and entity lifetime remain separate. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "sha256": "e03af4c0a8386eaa13042365b74740c9f4c553270574b5fc924313b4d61c29ec",
+      "source_bindings": {
+        "reconstruction/animation/attachment.cpp": "reconstruction/animation/attachment.cpp",
+        "reconstruction/animation/attachment.hpp": "reconstruction/animation/attachment.hpp",
+        "tests/animation-attachment-reference.cpp": "tests/animation-attachment-reference.cpp",
+        "tests/animation-attachment-test.cpp": "tests/animation-attachment-test.cpp"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/summary/all_traces_match"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "id": "ORIGINAL.animation-forward-contract",
+      "kind": "isolated_original",
+      "original_hash_pointer": "/executable_sha256",
+      "record": "research/runtime/animation-forward-contract.json",
+      "scope": "Selected controller/placement modes; reverse modes, all runtime effects and entity lifetime remain separate. Registration reviews existing code and test coverage; it is not a new execution or equivalence result. Historical original comparison, limited to the helper/input domain stated in the linked research report. Frozen source keys bind to current code without changing stored hashes.",
+      "sha256": "3be5ca5576cf22b874379c69e155d134e6ee919969413e785af709bc561ee72b",
+      "source_bindings": {
+        "assets/animation.cpp": "assets/animation.cpp",
+        "assets/animation.hpp": "assets/animation.hpp",
+        "assets/animation_inspect_main.cpp": "assets/animation_inspect_main.cpp",
+        "reconstruction/animation/no_cd.cpp": "reconstruction/animation/no_cd.cpp",
+        "reconstruction/animation/no_cd.hpp": "reconstruction/animation/no_cd.hpp",
+        "tests/animation-binary-reference.cpp": "tests/animation-binary-reference.cpp",
+        "tools/test-animation-contract.py": "tools/test-animation-contract.py"
+      },
+      "sources_pointer": "/source_sha256"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/summary/all_match"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "id": "ORIGINAL.animation-direction-selection",
+      "kind": "isolated_original",
+      "original_hash_pointer": "/executable_sha256",
+      "record": "research/runtime/animation-direction-selection.json",
+      "scope": "Selected forward phase-preserving switch; original world facing/target selection remains static research and is not implemented here. Historical original comparison, limited to the helper/input domain stated in the linked research report. Frozen source keys bind to current code without changing stored hashes.",
+      "sha256": "cbfefdd05a1df037df15cdbea3bfbd0ccb38002371fe73b39b5a4ba8d81c12a5",
+      "source_bindings": {
+        "reconstruction/animation/no_cd.cpp": "reconstruction/animation/no_cd.cpp",
+        "reconstruction/animation/no_cd.hpp": "reconstruction/animation/no_cd.hpp",
+        "tests/animation-binary-reference.cpp": "tests/animation-binary-reference.cpp",
+        "tools/test-animation-switch.py": "tools/test-animation-switch.py"
+      },
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/summary/all_match"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "id": "ORIGINAL.animation-placement-attachments",
+      "kind": "isolated_original",
+      "original_hash_pointer": "/executable_sha256",
+      "record": "research/runtime/animation-placement-attachments.json",
+      "scope": "Selected controller/placement modes; reverse modes, all runtime effects and entity lifetime remain separate. Registration reviews existing code and test coverage; it is not a new execution or equivalence result. Historical original comparison, limited to the helper/input domain stated in the linked research report. Frozen source keys bind to current code without changing stored hashes.",
+      "sha256": "9b0b48964d4e02164ed3a51391fd856aebf01f1d95b150c96b40cd9d0204e578",
+      "source_bindings": {
+        "assets/animation.hpp": "assets/animation.hpp",
+        "reconstruction/animation/placement.cpp": "reconstruction/animation/placement.cpp",
+        "reconstruction/animation/placement.hpp": "reconstruction/animation/placement.hpp",
+        "tests/animation-placement-reference.cpp": "tests/animation-placement-reference.cpp",
+        "tools/test-animation-placement.py": "tools/test-animation-placement.py"
+      },
+      "sources_pointer": "/source_and_input_sha256"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/summary/all_match"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "id": "ORIGINAL.animation-mode-one-attachment",
+      "kind": "isolated_original",
+      "original_hash_pointer": "/source_and_input_sha256/working~1game-nocd~1Chaos.exe",
+      "record": "research/runtime/animation-mode-one-attachment.json",
+      "scope": "Selected controller/placement modes; reverse modes, all runtime effects and entity lifetime remain separate. Registration reviews existing code and test coverage; it is not a new execution or equivalence result. Historical original comparison, limited to the helper/input domain stated in the linked research report. Frozen source keys bind to current code without changing stored hashes.",
+      "sha256": "a7408fb2ee98222afd02774fc088703fc0629992753cf9752192e901340ecb8f",
+      "source_bindings": {
+        "reconstruction/animation/attachment.cpp": "reconstruction/animation/attachment.cpp",
+        "reconstruction/animation/attachment.hpp": "reconstruction/animation/attachment.hpp",
+        "reconstruction/animation/no_cd.cpp": "reconstruction/animation/no_cd.cpp",
+        "reconstruction/animation/no_cd.hpp": "reconstruction/animation/no_cd.hpp",
+        "tests/animation-attachment-reference.cpp": "tests/animation-attachment-reference.cpp",
+        "tools/decode-cfg.py": "tools/decode-cfg.py",
+        "tools/test-animation-attachment.py": "tools/test-animation-attachment.py"
+      },
+      "sources_pointer": "/source_and_input_sha256"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": 512,
+          "pointer": "/cases"
+        },
+        {
+          "equals": 5,
+          "pointer": "/functions"
+        },
+        {
+          "equals": true,
+          "pointer": "/native_passed"
+        },
+        {
+          "equals": true,
+          "pointer": "/sanitizer_passed"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_target_text_unchanged"
+        },
+        {
+          "equals": true,
+          "pointer": "/input_unchanged"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_unchanged"
+        },
+        {
+          "equals": true,
+          "pointer": "/build_inputs_unchanged"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_manifest_verified_before_after"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "claims_pointer": "/claims",
+      "id": "NS66.animation-controller-original",
+      "kind": "isolated_original",
+      "original_hash_pointer": "/source_executable_sha256",
+      "record": "research/runtime/native-animation-controller-bound-ns66-20261014.json",
+      "scope": "Bounded forward/reverse ANI start/rewind/replay and phase switch, including complete saved timing state: unchanged pinned original bodies listed in original_target_sha256, with declared helper services listed in endpoint_addresses. Controller timing/state and returned events compared within the fixture domain; complete lower world services, native application integration and live replacement remain separate pending boundaries.",
+      "sha256": "6af9a3734d677387e290eec297b68251b5e2c9853c458b948d1c5ff707986c49",
+      "sources_pointer": "/source_sha256"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": 168,
+          "pointer": "/native_facing_cases"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_unchanged"
+        },
+        {
+          "equals": true,
+          "pointer": "/synthetic_inputs_only"
+        },
+        {
+          "equals": false,
+          "pointer": "/original_game_executed"
+        },
+        {
+          "equals": false,
+          "pointer": "/original_comparison"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "RREC01.native-world-facing-20261019",
+      "kind": "native_integration",
+      "record": "research/runtime/native-world-facing-reconciliation-20261019.json",
+      "scope": "Production cell-coordinate world-facing arithmetic through the native provider orient callback, on synthetic owned profile/terrain. No original comparison, whole targeting lifecycle, configured action-base provenance or live integration.",
+      "sha256": "c3d27466e662bef9032066b7776b72b146f89e916988ae7f4eca6b34447d3b60",
+      "sources_pointer": "/source_sha256"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_unchanged"
+        },
+        {
+          "equals": 168,
+          "pointer": "/native_facing_cases"
+        },
+        {
+          "equals": false,
+          "pointer": "/original_comparison"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "AN.world-facing.commit-controls-20261019",
+      "kind": "native_integration",
+      "record": "research/runtime/native-facing-commit-validation-20261019.json",
+      "scope": "Production cell-coordinate world-facing arithmetic through the native provider orient callback, on synthetic owned profile/terrain. No original comparison, whole targeting lifecycle, configured action-base provenance or live integration.",
+      "sha256": "629d28ea11a13a050783e9d9e6020d39eecfab628735dfc3957875f939f1e024",
+      "sources_pointer": "/source_sha256"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "claims_pointer": "/claims",
+      "id": "HIGH03.animation-controller-20261020",
+      "kind": "isolated_original",
+      "original_hash_pointer": "/original_sha256",
+      "record": "research/runtime/high-validation-ownership-results-20261020/animation-controller.json",
+      "scope": "512 original/native/sanitized controller cases, five original functions, forward/reverse/switch/event state; no live replacement.",
+      "sha256": "7858d598bf7914f7f3c82f648dc7ed943b2eee70b024ddc6019224599e9ef6e5",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "HIGH03.facing-20261020",
+      "kind": "native_integration",
+      "record": "research/runtime/high-validation-ownership-results-20261020/facing.json",
+      "scope": "168 synthetic production-facing provider controls; no original facing recovery.",
+      "sha256": "46af6a377ad223417ab1e7b19be49ec073d2a64b00d1d1b534f4fa0e00fd6899",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "claims_pointer": "/claims",
+      "id": "HIGH03.placement-20261020",
+      "kind": "isolated_original",
+      "original_hash_pointer": "/original_sha256",
+      "record": "research/runtime/high-validation-ownership-results-20261020/placement.json",
+      "scope": "Unchanged original versus native placement comparison on its finite installed/synthetic domain; no broad live equivalence.",
+      "sha256": "4a2916f7bbeb35014c2acd5530bcd112075482ab5f49eacf96d07b7b55b81e35",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "claims_pointer": "/claims",
+      "id": "HIGH03.attachment-20261020",
+      "kind": "isolated_original",
+      "original_hash_pointer": "/original_sha256",
+      "record": "research/runtime/high-validation-ownership-results-20261020/attachment.json",
+      "scope": "Unchanged original versus native attachment comparison on its finite installed/synthetic domain; no broad live equivalence.",
+      "sha256": "2bd64d85d65cdc794ddb7acfa34ddfae06f188264ac5210024f81e6b96bdde5c",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "claims_pointer": "/claims",
+      "id": "HIGH03.phase-installed-20261020",
+      "kind": "isolated_original",
+      "original_hash_pointer": "/original_sha256",
+      "record": "research/runtime/high-validation-ownership-results-20261020/phase-installed.json",
+      "scope": "2140 phase-switch traces (70620 states) across 118 installed ANI assets plus explicit controls; complete finite selected cohort, unchanged original/native state, no compass semantics or live replacement.",
+      "sha256": "8952472e2425550d156009959f77272a438f19cc7855d740a7e0e4716149c1ee",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_stable"
+        },
+        {
+          "equals": true,
+          "pointer": "/inputs_stable"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_manifest_verified_before_after"
+        },
+        {
+          "equals": 4608,
+          "pointer": "/body/cases"
+        },
+        {
+          "equals": true,
+          "pointer": "/body/controller_states_match"
+        },
+        {
+          "equals": true,
+          "pointer": "/body/original_targets_unchanged"
+        },
+        {
+          "equals": true,
+          "pointer": "/legacy/forward/summary/all_traces_match"
+        },
+        {
+          "equals": true,
+          "pointer": "/legacy/switch/summary/all_match"
+        },
+        {
+          "equals": true,
+          "pointer": "/legacy/placement/summary/all_match"
+        },
+        {
+          "equals": true,
+          "pointer": "/legacy/attachment/summary/all_match"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "claims_pointer": "/claims",
+      "id": "N20.animation.original-20261020",
+      "kind": "isolated_original",
+      "original_hash_pointer": "/executable_sha256",
+      "record": "research/runtime/next20-animation-original-20261020.json",
+      "scope": "Fresh scoped next-twenty animation controls. Owned body null-display sequence288+facing and inclusive SPR-bound descriptor, mode-one transitions and safe selected forward/phase/placement/controller states are compared independently. Original fixtures use selected nonnegative SPR arguments and bounded source objects. Negative-index/source/absent-result refusal is native policy, not original equivalence. Production-facing168cases are native-only; live rendering, full targeting/configuration/entity lifetime and replacement remain excluded.",
+      "sha256": "cb15876f152bdaedcdd16b04e4105a2246bc982b68437d6c24b48d8b02c86028",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_unchanged"
+        },
+        {
+          "equals": true,
+          "pointer": "/build_inputs_unchanged"
+        },
+        {
+          "equals": true,
+          "pointer": "/sanitizer_passed"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_target_text_unchanged"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "claims_pointer": "/claims",
+      "id": "N20.animation.controller.original-20261020",
+      "kind": "isolated_original",
+      "original_hash_pointer": "/source_executable_sha256",
+      "record": "research/runtime/next20-animation-controller-20261020.json",
+      "scope": "Fresh scoped next-twenty animation controls. Owned body null-display sequence288+facing and inclusive SPR-bound descriptor, mode-one transitions and safe selected forward/phase/placement/controller states are compared independently. Original fixtures use selected nonnegative SPR arguments and bounded source objects. Negative-index/source/absent-result refusal is native policy, not original equivalence. Production-facing168cases are native-only; live rendering, full targeting/configuration/entity lifetime and replacement remain excluded.",
+      "sha256": "e90553107cbd6c87bd78256d60634a17f064b0a5a150d53c8f95108f5b40aec9",
+      "sources_pointer": "/source_sha256"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_stable"
+        },
+        {
+          "equals": true,
+          "pointer": "/inputs_stable"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_manifest_verified_before_after"
+        },
+        {
+          "equals": true,
+          "pointer": "/native_all_passed"
+        },
+        {
+          "equals": false,
+          "pointer": "/live_replacement"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "N21.animation-native-20261024",
+      "kind": "native_integration",
+      "record": "research/runtime/rendering-twentyfirst-three-results-20261024/execution-2.json",
+      "scope": "Selected owned offline forward controller, record/body placement and mode-one attachment lifecycle. Safe bounded synthetic and installed ANI original comparisons; native DWORD/restore/refusal/ownership guards remain native policy. No reverse-mode, file-loader, whole-scene, global cadence, entity lifetime, live integration/replacement or FPS claim.",
+      "sha256": "6a5380ca74ebd710c578086b16d93e588998b07586c0dac855d376056ebbdb71",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_stable"
+        },
+        {
+          "equals": true,
+          "pointer": "/inputs_stable"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_manifest_verified_before_after"
+        },
+        {
+          "equals": true,
+          "pointer": "/native_all_passed"
+        },
+        {
+          "equals": false,
+          "pointer": "/live_replacement"
+        },
+        {
+          "equals": 22,
+          "pointer": "/comparisons/forward/cases"
+        },
+        {
+          "equals": 2134,
+          "pointer": "/comparisons/forward/states"
+        },
+        {
+          "equals": 2400,
+          "pointer": "/comparisons/placement/helper_matches"
+        },
+        {
+          "equals": 88512,
+          "pointer": "/comparisons/placement-installed/helper_matches"
+        },
+        {
+          "equals": 4608,
+          "pointer": "/comparisons/body/cases"
+        },
+        {
+          "equals": 32,
+          "pointer": "/comparisons/attachment/cases"
+        },
+        {
+          "equals": 2080,
+          "pointer": "/comparisons/attachment/states"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "claims_pointer": "/original_claims",
+      "id": "N21.animation-original-20261024",
+      "kind": "isolated_original",
+      "original_hash_pointer": "/original_sha256",
+      "record": "research/runtime/rendering-twentyfirst-three-results-20261024/execution-2.json",
+      "scope": "Selected owned offline forward controller, record/body placement and mode-one attachment lifecycle. Safe bounded synthetic and installed ANI original comparisons; native DWORD/restore/refusal/ownership guards remain native policy. No reverse-mode, file-loader, whole-scene, global cadence, entity lifetime, live integration/replacement or FPS claim.",
+      "sha256": "6a5380ca74ebd710c578086b16d93e588998b07586c0dac855d376056ebbdb71",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_stable"
+        },
+        {
+          "equals": true,
+          "pointer": "/inputs_stable"
+        },
+        {
+          "equals": true,
+          "pointer": "/native_all_passed"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_all_passed"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_manifest_verified_before_after"
+        },
+        {
+          "equals": false,
+          "pointer": "/live_replacement"
+        }
+      ],
+      "claims_pointer": "/bindings/facing/claims",
+      "id": "N23.facing-native-20261025",
+      "kind": "native_integration",
+      "record": "research/runtime/rendering-twentythird-ten-results-20261025/execution-3.json",
+      "scope": "Ten bounded native ownership/consumption services. Original references compare safe selected terrain helpers and successful graphics initializer requests. Facing and atomic batch/replay/MAP composition are separately identified native policies; no original whole-scene/targeting/allocator/COM-failure/live/FPS acceptance.",
+      "sha256": "0e22a3fa412753b9151a16216d9adbf535a6ef82207b4fcd06fdfc5146178169",
+      "sources_pointer": "/bindings/facing/sources"
+    }
+  ],
+  "scenarios": [],
+  "schema": 1,
+  "subsystem": "AN"
+}

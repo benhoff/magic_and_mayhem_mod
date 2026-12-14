@@ -4,6 +4,7 @@ Original capture evidence is required before a session can contribute coverage.
 No original pixels, expected API results or oracle paths enter the backend input.
 """
 from coverage_evidence import read_bytes as evidence_bytes, read_text as evidence_text
+from coverage_register import load_register
 import json
 import os
 from pathlib import Path
@@ -144,8 +145,8 @@ def admit(root,catalog,register):
 
 def check(*,root=ROOT,catalog_path,executable,headless=False):
     root=Path(root).resolve();path=local(root,catalog_path);catalog_bytes=evidence_bytes(path);catalog=json.loads(catalog_bytes)
-    register_path=local(root,'research/runtime/coverage/register.json');register_bytes=evidence_bytes(register_path)
-    register=json.loads(register_bytes);inputs,frames,effects=admit(root,catalog,register)
+    register=load_register(root);register_bytes=json.dumps(register,sort_keys=True).encode()
+    inputs,frames,effects=admit(root,catalog,register)
     executable=executable.resolve();binary_hash=sha(evidence_bytes(executable))
     parent=root/'working/tests/drawing-sessions';parent.mkdir(parents=True,exist_ok=True)
     output=Path(tempfile.mkdtemp(prefix='run-',dir=parent));owned=output/'inputs';owned.mkdir()
@@ -164,7 +165,7 @@ def check(*,root=ROOT,catalog_path,executable,headless=False):
     execution=subprocess.run(command,capture_output=True,timeout=600,env=env)
     (output/'native.log').write_bytes(execution.stdout+execution.stderr)
     if execution.returncode==64:
-        if evidence_bytes(path)!=catalog_bytes or evidence_bytes(register_path)!=register_bytes or sha(evidence_bytes(executable))!=binary_hash:
+        if evidence_bytes(path)!=catalog_bytes or json.dumps(load_register(root),sort_keys=True).encode()!=register_bytes or sha(evidence_bytes(executable))!=binary_hash:
             raise ValueError('Session identities changed during unsupported replay')
         admit(root,catalog,register)
         return {'success':False,'outcome':'unsupported','scope':catalog['scope'],'pixels_compared':0,'mismatches':0,
@@ -188,7 +189,7 @@ def check(*,root=ROOT,catalog_path,executable,headless=False):
     if [e['id'] for e in observed]!=[e['id'] for e in effects]:
         raise ValueError('Session backend omitted/reordered caller-visible effects')
     effects_match=same_json(observed,effects)
-    if evidence_bytes(path)!=catalog_bytes or evidence_bytes(register_path)!=register_bytes or sha(evidence_bytes(executable))!=binary_hash:
+    if evidence_bytes(path)!=catalog_bytes or json.dumps(load_register(root),sort_keys=True).encode()!=register_bytes or sha(evidence_bytes(executable))!=binary_hash:
         raise ValueError('Session catalog/register/binary changed during replay')
     admit(root,catalog,register)
     success=all(c['matching'] for c in comparisons) and effects_match

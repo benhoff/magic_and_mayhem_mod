@@ -300,7 +300,7 @@ allowance, a new creature blocking the passage, Stop, replacement of an active
 Move, and a byte-identical cold continuation of an animated checkpoint.
 The check uses a sealed crop and one installed creature profile. The window
 trace is a preview measurement. See the
-[coverage ledger](../../research/runtime/coverage-ledger.md#installed-celtic-plains-native-redcap-movement).
+[coverage ledger](../../research/runtime/ledger/archive-2026-10-to-12.md#installed-celtic-plains-native-redcap-movement).
 
 Run the installed check with a new diagnostic output directory.
 
