@@ -1,12 +1,16 @@
 #include "session.hpp"
 #include "creature_cell_draw.hpp"
+#include "../../reconstruction/rendering/particle_publication.hpp"
 #include "../../reconstruction/rendering/startup_canvas.hpp"
 #include "../../reconstruction/rendering/vertical_bar.h"
+#include "../../reconstruction/rendering/world_trail.hpp"
+#include "../../renderer/sprites/tint_colour.hpp"
 #include "particle_cell_draw.hpp"
 #include "../../reconstruction/rendering/kind8_random.hpp"
 #include "../../reconstruction/animation/attachment.hpp"
 #include "../../reconstruction/rendering/terrain_traversal.hpp"
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <limits>
 #include <set>
@@ -58,6 +62,114 @@ bool usesBlueTerrainPalette(const SceneManifest &manifest) {
   return manifest.blueTerrainPalette && count >= 2 && count <= 256 &&
          (count & (count - 1)) == 0;
 }
+const std::array<int, 16> &waterWaveTable() {
+  static const auto table = [] {
+    std::array<int, 16> t{};
+    for (int i = 0; i < 16; ++i)
+      t[std::size_t(i)] = 8 - int(-8.0 * std::sin(i * 0x1.921fb52713c02p-2));
+    return t;
+  }();
+  return table;
+}
+const std::array<int, 6> &shimmerWaveTable() {
+  static const auto table = [] {
+    std::array<int, 6> t{};
+    for (int i = 0; i < 6; ++i)
+      t[std::size_t(i)] = 3 + int(3.0 * std::sin(i * 0x1.921fb52713c02p-2));
+    return t;
+  }();
+  return table;
+}
+bool clipTrail3D(std::int32_t &x0, std::int32_t &y0, std::int32_t &z0,
+                 std::int32_t &x1, std::int32_t &y1, std::int32_t &z1,
+                 std::int32_t xmin, std::int32_t xmax, std::int32_t ymin,
+                 std::int32_t ymax, std::int32_t zmin, std::int32_t zmax) {
+  const auto code = [&](std::int32_t x, std::int32_t y, std::int32_t z) -> unsigned {
+    unsigned c = 0;
+    if (z < zmin) c |= 32u;
+    if (z > zmax) c |= 16u;
+    if (x < xmin) c |= 8u;
+    if (x > xmax) c |= 4u;
+    if (y < ymin) c |= 2u;
+    if (y > ymax) c |= 1u;
+    return c;
+  };
+  // Exact 0x4dfd00 Cohen-Sutherland: z -> x -> y outcode order, float deltas,
+  // multiply-before-divide with truncate-after-add relative to the clipped endpoint.
+  for (int iter = 0; iter < 32; ++iter) {
+    const unsigned c0 = code(x0, y0, z0), c1 = code(x1, y1, z1);
+    if ((c0 | c1) == 0) return true;
+    if ((c0 & c1) != 0) return false;
+    const float dx = float(x1 - x0), dy = float(y1 - y0), dz = float(z1 - z0);
+    const auto clipPoint = [&](unsigned out, std::int32_t &px, std::int32_t &py, std::int32_t &pz) {
+      if (out & 32u) {
+        py = int(double(zmin - pz) * double(dy) / double(dz) + double(py));
+        px = int(double(zmin - pz) * double(dx) / double(dz) + double(px));
+        pz = zmin;
+      } else if (out & 16u) {
+        py = int(double(zmax - pz) * double(dy) / double(dz) + double(py));
+        px = int(double(zmax - pz) * double(dx) / double(dz) + double(px));
+        pz = zmax;
+      } else if (out & 8u) {
+        py = int(double(xmin - px) * double(dy) / double(dx) + double(py));
+        pz = int(double(xmin - px) * double(dz) / double(dx) + double(pz));
+        px = xmin;
+      } else if (out & 4u) {
+        py = int(double(xmax - px) * double(dy) / double(dx) + double(py));
+        pz = int(double(xmax - px) * double(dz) / double(dx) + double(pz));
+        px = xmax;
+      } else if (out & 2u) {
+        px = int(double(ymin - py) * double(dx) / double(dy) + double(px));
+        pz = int(double(ymin - py) * double(dz) / double(dy) + double(pz));
+        py = ymin;
+      } else {
+        px = int(double(ymax - py) * double(dx) / double(dy) + double(px));
+        pz = int(double(ymax - py) * double(dz) / double(dy) + double(pz));
+        py = ymax;
+      }
+    };
+    if (c0) clipPoint(c0, x0, y0, z0);
+    else clipPoint(c1, x1, y1, z1);
+  }
+  return false;
+}
+bool clipTrail2D(std::int32_t &x0, std::int32_t &y0,
+                 std::int32_t &x1, std::int32_t &y1,
+                 std::int32_t left, std::int32_t top,
+                 std::int32_t right, std::int32_t bottom) {
+  const auto code = [&](std::int32_t x, std::int32_t y) -> unsigned {
+    unsigned c = 0;
+    if (x < left) c |= 8u;
+    if (x > right) c |= 4u;
+    if (y < top) c |= 2u;
+    if (y > bottom) c |= 1u;
+    return c;
+  };
+  for (int iter = 0; iter < 16; ++iter) {
+    const unsigned c0 = code(x0, y0), c1 = code(x1, y1);
+    if ((c0 | c1) == 0) return true;
+    if ((c0 & c1) != 0) return false;
+    const float dx = float(x1 - x0), dy = float(y1 - y0);
+    const auto clipPoint = [&](unsigned out, std::int32_t &px, std::int32_t &py) {
+      if (out & 8u) {
+        py = int(double(left - px) * double(dy) / double(dx) + double(py));
+        px = left;
+      } else if (out & 4u) {
+        py = int(double(right - px) * double(dy) / double(dx) + double(py));
+        px = right;
+      } else if (out & 2u) {
+        px = int(double(top - py) * double(dx) / double(dy) + double(px));
+        py = top;
+      } else {
+        px = int(double(bottom - py) * double(dx) / double(dy) + double(px));
+        py = bottom;
+      }
+    };
+    if (c0) clipPoint(c0, x0, y0);
+    else clipPoint(c1, x1, y1);
+  }
+  return false;
+}
 } // namespace
 SceneSession::State::State(const State &other, bool copyLighting)
     : lights(copyLighting ? other.lights : std::optional<game::World>{}),
@@ -91,18 +203,43 @@ const assets::VisualResource &SceneSession::load(const assets::ResourceId &id) {
         shading.count = *manifest_.creaturePaletteCount;
       if (id.kind == assets::ResourceKind::effect && manifest_.effectPaletteCount)
         shading.count = *manifest_.effectPaletteCount;
+      if (id.kind == assets::ResourceKind::ui && id.name == "trail-lines")
+        shading.count = 2;
       for (auto mode : manifest_.paletteModes)
         palettes_.append(id, mode, shading, manifest_.effects);
-      if (id.kind == assets::ResourceKind::creature && manifest_.creatureRedBoost)
-        palettes_.append(id, unsigned(reconstruction::PaletteEffect::redBoost), shading, manifest_.effects,
-                         reconstruction::PaletteEffectPrecision::binary64);
-      if (id.kind == assets::ResourceKind::creature && manifest_.creatureBlueTint) {
-        const auto &blue = manifest_.blueTerrainPalette.value();
-        shading.intensityLevel = blue.intensityLevel;
-        shading.saturationLevel = blue.saturationLevel;
-        shading.saturationPower = blue.saturationPower;
-        palettes_.append(id, unsigned(reconstruction::PaletteEffect::blueTint), shading, manifest_.effects,
-                         reconstruction::PaletteEffectPrecision::binary64);
+      if (id.kind == assets::ResourceKind::creature && manifest_.creatureFullPaletteChain) {
+        // Exact 0x505730..0x505778 creature palette chain order (ordinals 1..6).
+        // Mode 5 (metal) mutates source RGB in place before mode 7 (redTint).
+        auto blueShading = shading;
+        if (manifest_.blueTerrainPalette) {
+          blueShading.intensityLevel = manifest_.blueTerrainPalette->intensityLevel;
+          blueShading.saturationLevel = manifest_.blueTerrainPalette->saturationLevel;
+          blueShading.saturationPower = manifest_.blueTerrainPalette->saturationPower;
+        }
+        palettes_.append(id, unsigned(reconstruction::PaletteEffect::blueTint), blueShading,
+                         manifest_.effects, reconstruction::PaletteEffectPrecision::binary64);
+        palettes_.append(id, unsigned(reconstruction::PaletteEffect::redBoost), shading,
+                         manifest_.effects, reconstruction::PaletteEffectPrecision::binary64);
+        palettes_.append(id, unsigned(reconstruction::PaletteEffect::desaturated), shading,
+                         manifest_.effects, reconstruction::PaletteEffectPrecision::binary64);
+        palettes_.append(id, unsigned(reconstruction::PaletteEffect::stone), shading,
+                         manifest_.effects, reconstruction::PaletteEffectPrecision::binary64);
+        palettes_.append(id, unsigned(reconstruction::PaletteEffect::metal), shading,
+                         manifest_.effects, reconstruction::PaletteEffectPrecision::binary64);
+        palettes_.append(id, unsigned(reconstruction::PaletteEffect::redTint), shading,
+                         manifest_.effects, reconstruction::PaletteEffectPrecision::binary64);
+      } else {
+        if (id.kind == assets::ResourceKind::creature && manifest_.creatureRedBoost)
+          palettes_.append(id, unsigned(reconstruction::PaletteEffect::redBoost), shading, manifest_.effects,
+                           reconstruction::PaletteEffectPrecision::binary64);
+        if (id.kind == assets::ResourceKind::creature && manifest_.creatureBlueTint) {
+          const auto &blue = manifest_.blueTerrainPalette.value();
+          shading.intensityLevel = blue.intensityLevel;
+          shading.saturationLevel = blue.saturationLevel;
+          shading.saturationPower = blue.saturationPower;
+          palettes_.append(id, unsigned(reconstruction::PaletteEffect::blueTint), shading, manifest_.effects,
+                           reconstruction::PaletteEffectPrecision::binary64);
+        }
       }
       if (id == manifest_.terrain)
         boundTerrainTint_.reset();
@@ -191,6 +328,7 @@ SceneSession::SceneSession(render::GlBlitter &gl, assets::AssetStore store,
   if (width < manifest_.viewport.right || height < manifest_.viewport.bottom ||
       width > 2048 || height > 2048)
     throw std::invalid_argument("Scene canvas extent");
+  canvasExtent_ = {width, height};
   render::Image background{width,height,
       std::vector<std::uint32_t>(std::size_t(width)*height,0x2124)};
   limits_.rendering.draws = limits_.draws;
@@ -708,6 +846,267 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
   const render::Rect viewport{manifest_.viewport.left, manifest_.viewport.top,
                               manifest_.viewport.right,
                               manifest_.viewport.bottom};
+  const auto clampClip = [&](render::Rect r) -> std::optional<render::Rect> {
+    r.left = std::max(0, r.left);
+    r.top = std::max(0, r.top);
+    r.right = std::min(canvasExtent_[0], r.right);
+    r.bottom = std::min(canvasExtent_[1], r.bottom);
+    if (r.left >= r.right || r.top >= r.bottom) return std::nullopt;
+    return r;
+  };
+  const auto defaultPaletteOrdinal = [&]() -> std::size_t {
+    return manifest_.paletteOrdinal.value_or(manifest_.paletteModes.size() - 1);
+  };
+  const auto resolvePaletteOrdinal = [&](const assets::ResourceId &id,
+                                         unsigned paletteIndex, int shade) -> std::size_t {
+    if (id.kind == assets::ResourceKind::creature) {
+      if (manifest_.creatureFullPaletteChain) {
+        if (paletteIndex > 6)
+          throw std::invalid_argument("Unsupported creature palette index");
+        return paletteIndex;
+      }
+      if (paletteIndex == 0) return defaultPaletteOrdinal();
+      if (paletteIndex == 2) {
+        if (!manifest_.creatureRedBoost)
+          throw std::invalid_argument("World creature red palette is unbound");
+        return manifest_.paletteModes.size();
+      }
+      if (paletteIndex == 1) {
+        if (shade == -127 && !manifest_.creatureBlueTint) return defaultPaletteOrdinal();
+        if (!manifest_.creatureBlueTint)
+          throw std::invalid_argument("World creature blue palette is unbound");
+        return manifest_.paletteModes.size() + unsigned(manifest_.creatureRedBoost);
+      }
+      throw std::invalid_argument("World creature extended palette is unbound");
+    }
+    return defaultPaletteOrdinal();
+  };
+  // Shared 0x5002a0 sprite printer builder supporting all recovered kinds 0..34.
+  const auto appendPrinterPasses = [&](std::vector<render::SceneDraw> &out,
+                                       const assets::ResourceId &resourceId,
+                                       std::size_t frame, int x, int y,
+                                       int kind, int shade, unsigned paletteIndex,
+                                       render::Rect clip, bool isCreature,
+                                       bool useBlueTerrain) {
+    const auto &resource = resources_.resident(resourceId);
+    const auto *sprite = std::get_if<assets::Sprite>(&resource.image);
+    const bool indexed = sprite && sprite->storage == assets::SpriteStorage::indexed8;
+    const auto applyPal = [&](render::SceneDraw &d, std::size_t fIdx,
+                              unsigned palIdx, int sh) {
+      if (!indexed || sprite->frames.at(fIdx).empty() || manifest_.paletteModes.empty())
+        return;
+      if (useBlueTerrain && resourceId == manifest_.terrain) {
+        palettes_.applyBlueTerrain(d, sh);
+        return;
+      }
+      const auto ordinal = isCreature
+          ? resolvePaletteOrdinal(resourceId, palIdx, sh)
+          : defaultPaletteOrdinal();
+      palettes_.apply(d, ordinal, sh);
+    };
+    render::SceneDraw base{resourceId, frame, x, y};
+    base.viewport = clip;
+    switch (kind) {
+      case 0:
+      case 31:
+      case 33:
+        applyPal(base, frame, paletteIndex, shade);
+        out.push_back(std::move(base));
+        return;
+      case 32:
+      case 34:
+        // Direct 16-bit RGB565 copy (no palette override).
+        out.push_back(std::move(base));
+        return;
+      case 1:
+        base.composite.mode = render::CompositeMode::projectedShadow;
+        out.push_back(std::move(base));
+        return;
+      case 2: {
+        // 0x57e8e0: 4 blended passes when 0x6de6e1 != 0, or 2 opaque copy passes when 0.
+        if (!indexed) {
+          out.push_back(std::move(base));
+          return;
+        }
+        const std::size_t passes = source.effectBlendEnabled ? 4u : 2u;
+        if (sprite->frames.size() - frame < passes)
+          throw std::invalid_argument("Incomplete indexed Forest effect group");
+        applyPal(base, frame, paletteIndex, shade);
+        out.push_back(base);
+        static constexpr std::array<render::CompositeMode, 3> blended{
+            render::CompositeMode::quarterDestination,
+            render::CompositeMode::half, render::CompositeMode::quarterSource};
+        static constexpr std::array<render::CompositeMode, 1> unblended{
+            render::CompositeMode::copy};
+        const auto *modes = source.effectBlendEnabled ? blended.data() : unblended.data();
+        std::size_t cur = frame;
+        for (std::size_t pass = 0; pass + 1 < passes; ++pass) {
+          const auto &prior = sprite->frames[cur];
+          const auto &part = sprite->frames[++cur];
+          if (std::uint64_t(prior.sourceOffset) + prior.encodedSize != part.sourceOffset)
+            throw std::invalid_argument("Noncontiguous Forest effect group");
+          auto next = base;
+          next.frame = cur;
+          next.composite.mode = modes[pass];
+          next.colours.reset();
+          applyPal(next, cur, paletteIndex, shade);
+          out.push_back(std::move(next));
+        }
+        return;
+      }
+      case 3:
+        base.composite.mode = render::CompositeMode::quarterSource;
+        applyPal(base, frame, paletteIndex, shade);
+        out.push_back(std::move(base));
+        return;
+      case 4:
+        base.composite.mode = render::CompositeMode::half;
+        applyPal(base, frame, paletteIndex, shade);
+        out.push_back(std::move(base));
+        return;
+      case 5:
+        base.composite.mode = render::CompositeMode::quarterDestination;
+        applyPal(base, frame, paletteIndex, shade);
+        out.push_back(std::move(base));
+        return;
+      case 6: {
+        // PRT_WATER (0x596500): horizontal displacement using 0x656640[16]; skipped if H-clipped.
+        if (!sprite) return;
+        const auto &art = sprite->frames.at(frame);
+        const auto left = std::int64_t(x) - art.originX;
+        const auto top = std::int64_t(y) - art.originY;
+        if (left < clip.left || left + art.width > clip.right) return;
+        const auto skip = top < clip.top ? std::uint32_t(clip.top - top) : 0u;
+        const auto &wt = waterWaveTable();
+        base.composite.mode = render::CompositeMode::displace;
+        base.composite.retainOutsideDisplacement = true;
+        base.composite.rowPeriod = 16;
+        for (unsigned j = 0; j < 16; ++j)
+          base.composite.rowOffsets[j] = wt[(j + source.tick + 1u - skip) & 15u];
+        out.push_back(std::move(base));
+        return;
+      }
+      case 7: {
+        // PRT_OUTLINE (0x581630): runOutline when unclipped horizontally, half when clipped.
+        if (!sprite) return;
+        const auto &art = sprite->frames.at(frame);
+        const auto left = std::int64_t(x) - art.originX;
+        base.composite.mode = (left < clip.left || left + art.width > clip.right)
+            ? render::CompositeMode::half : render::CompositeMode::runOutline;
+        applyPal(base, frame, paletteIndex, shade);
+        out.push_back(std::move(base));
+        return;
+      }
+      case 10:
+        // PRT_INC (0x580a90): additive sprite.
+        base.composite.mode = render::CompositeMode::additive;
+        applyPal(base, frame, paletteIndex, shade);
+        out.push_back(std::move(base));
+        return;
+      case 11: {
+        // PRT_SHIMMER (0x580260): source-row shift (amplitude 3, period 6).
+        if (!sprite) return;
+        const auto &art = sprite->frames.at(frame);
+        if (art.empty()) {
+          out.push_back(std::move(base));
+          return;
+        }
+        const auto left = std::int64_t(x) - art.originX;
+        const auto top = std::int64_t(y) - art.originY;
+        const bool clipped = left < clip.left || left + art.width > clip.right;
+        const auto &st = shimmerWaveTable();
+        render::SpriteRowEffect effect;
+        effect.kind = render::RowEffectKind::placeSource;
+        effect.wholeRunClip = false;
+        effect.offsets.resize(art.height);
+        for (unsigned r = 0; r < art.height; ++r) {
+          const auto sum = std::uint32_t(source.tick + std::uint32_t(top) + r);
+          effect.offsets[r] = clipped
+              ? std::abs(3 - int(sum % 6u))
+              : st[sum % 6u];
+        }
+        applyPal(base, frame, paletteIndex, shade);
+        base.rowEffect = std::move(effect);
+        out.push_back(std::move(base));
+        return;
+      }
+      case 12:
+      case 13:
+      case 14: {
+        // PRT_OUTLINE_GOLD/BLUE/PINK (0x581200): tintOutline when H-unclipped, half (pal 0) when clipped.
+        if (!sprite) return;
+        const auto &art = sprite->frames.at(frame);
+        const auto left = std::int64_t(x) - art.originX;
+        if (left < clip.left || left + art.width > clip.right || !indexed) {
+          base.composite.mode = render::CompositeMode::half;
+          applyPal(base, frame, 0u, shade);
+          out.push_back(std::move(base));
+          return;
+        }
+        static constexpr std::array<std::array<std::uint32_t, 3>, 3> rgb{{
+            {244u, 198u, 13u}, {10u, 10u, 255u}, {214u, 95u, 172u}}};
+        const auto &c = rgb[std::size_t(kind - 12)];
+        const auto word = render::tintColour565(c[0], c[1], c[2], std::clamp(shade, -127, 127));
+        base.composite.mode = render::CompositeMode::tintOutline;
+        base.colours.emplace().fill(word);
+        out.push_back(std::move(base));
+        return;
+      }
+      default:
+        break;
+    }
+    if (kind >= 15 && kind <= 22) {
+      if (!sprite) return;
+      const auto &art = sprite->frames.at(frame);
+      const auto left = std::int64_t(x) - art.originX;
+      auto &composite = base.composite;
+      composite.mode = render::CompositeMode::displace;
+      composite.retainOutsideDisplacement = true;
+      base.wholeOpaqueRunClipping = true;
+      if (left < clip.left || left + art.width > clip.right) {
+        composite.rowPeriod = 16;
+        for (unsigned j = 0; j < 16; ++j)
+          composite.rowOffsets[j] = std::abs(8 - int((source.tick + j) & 15u));
+      } else {
+        static const auto table = reconstruction::startupWaveTableForPrecision<double>();
+        const auto amplitude = unsigned(kind - 14);
+        composite.rowPeriod = 2 * amplitude;
+        composite.rowOffsets = reconstruction::startupWaveOffsets(table, amplitude, source.tick);
+      }
+      out.push_back(std::move(base));
+      return;
+    }
+    if (kind >= 23 && kind <= 30) {
+      if (!sprite) return;
+      const auto &art = sprite->frames.at(frame);
+      if (art.empty()) {
+        out.push_back(std::move(base));
+        return;
+      }
+      const auto left = std::int64_t(x) - art.originX;
+      const auto top = std::int64_t(y) - art.originY;
+      const bool clipped = left < clip.left || left + art.width > clip.right;
+      static const auto table = reconstruction::startupWaveTableForPrecision<double>();
+      const auto amplitude = unsigned(kind - 14);
+      render::SpriteRowEffect effect;
+      effect.kind = render::RowEffectKind::sampleDestination;
+      effect.wholeRunClip = true;
+      effect.offsets.resize(art.height);
+      for (unsigned r = 0; r < art.height; ++r) {
+        const auto sum = std::uint32_t(source.tick + std::uint32_t(top) + r);
+        if (clipped) {
+          effect.offsets[r] = std::abs(8 - int(sum & 15u));
+        } else {
+          const auto idx = amplitude * 16u + (sum % (amplitude * 2u));
+          effect.offsets[r] = idx < table.size() ? table[idx] : 0;
+        }
+      }
+      base.rowEffect = std::move(effect);
+      out.push_back(std::move(base));
+      return;
+    }
+    throw std::invalid_argument("Unsupported sprite printer " + std::to_string(kind));
+  };
   for (std::size_t i = 0; i < visits.size(); ++i) {
     const auto &visit = visits[i];
     if (source.mixedCellOrder) activeBucket = std::uint32_t(i * phaseCount + terrainPhase);
@@ -760,30 +1159,35 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
          reconstruction::terrainBelowConcealmentCut(tile,admission))) {
       activeBucket = std::uint32_t(i * phaseCount + artifactPhase);
       for (const auto* item : items->second) {
-        if (item->kind!=31 && item->kind!=33)
-          throw std::invalid_argument("Unsupported artifact printer "+std::to_string(item->kind));
         const auto& resource=load(item->resource);
         const auto& sprite=std::get<assets::Sprite>(resource.image);
         const auto& frame=sprite.frames.at(item->frame);
-        render::SceneDraw draw{item->resource,item->frame,
-            narrow(std::int64_t(visit.anchorX)+item->offset.x),
-            narrow(std::int64_t(visit.anchorY)+item->offset.y-item->lift)};
-        draw.viewport=viewport;
+        const int ax=narrow(std::int64_t(visit.anchorX)+item->offset.x);
+        const int ay=narrow(std::int64_t(visit.anchorY)+item->offset.y-item->lift);
         int light=shade+(item->pointerHit?32:0);
         if (light!=-127) light=light/published->quantum*published->quantum;
         if (sprite.storage==assets::SpriteStorage::indexed8 && !frame.empty()) {
           if (manifest_.paletteModes.empty() || (source.shadowClipLayer &&
               visit.layer<*source.shadowClipLayer && light!=-127))
             throw std::invalid_argument("Unbound artifact palette");
-          palettes_.apply(draw,manifest_.paletteOrdinal.value_or(manifest_.paletteModes.size()-1),light);
         }
+        std::vector<render::SceneDraw> passes;
+        appendPrinterPasses(passes, item->resource, item->frame, ax, ay,
+                            int(item->kind), light, 0u, viewport, false, false);
         // The original submits even offscreen anchors. Dropping one here
         // changes the order of equal-depth rows in the full queue.
         const auto plane=map.width*map.height;
         const auto key=reconstruction::spriteDepthKey(
             {int(item->cell%map.width)*32+16, int(item->cell%plane/map.width)*32+16,
              int(item->cell/plane)*16,narrow(std::int64_t(visit.priority)+2)},camera.view);
-        add({draw,key,int(item->kind),light,{},{}},{});
+        SceneFrameEntry entry{passes.empty()?render::SceneDraw{item->resource,item->frame,ax,ay}:std::move(passes[0]),
+                              key,int(item->kind),light,{},{},false,!passes.empty()};
+        if (passes.size()>1) {
+          entry.continuations.reserve(passes.size()-1);
+          for (std::size_t p=1;p<passes.size();++p)
+            entry.continuations.push_back(std::move(passes[p]));
+        }
+        add(std::move(entry),{});
       }
       activeBucket = std::uint32_t(i * phaseCount + terrainPhase);
     }
@@ -817,8 +1221,30 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
     plan.owners[index].flags8 = tile.flags8;
     plan.owners[index].flags10 = tile.flags10;
   }
+  // Initialize shared R250 particle RNG before creature traversal so Levitate
+  // jitter advances it in traversal order prior to sorted kind-8 particles.
+  std::optional<reconstruction::Kind8Random> particleRandom;
+  if (source.particles) {
+    const auto& flies=source.particles->flies;
+    if (!source.terrainPlayer || flies.randomFirst>=flies.randomWords.size() ||
+        flies.randomSecond>=flies.randomWords.size())
+      throw std::invalid_argument("Incomplete World particle projection source");
+    particleRandom.emplace(0);
+    particleRandom->first=flies.randomFirst;
+    particleRandom->second=flies.randomSecond;
+    particleRandom->words=flies.randomWords;
+  }
+  const auto spriteBounds=[&](const assets::ResourceId& id,std::uint32_t frameIdx)
+      -> std::optional<SceneSpriteBounds> {
+    const auto& res=resources_.resident(id);
+    const auto* spr=std::get_if<assets::Sprite>(&res.image);
+    if (!spr || frameIdx>=spr->frames.size()) return std::nullopt;
+    const auto& f=spr->frames[frameIdx];
+    return SceneSpriteBounds{int(f.width),int(f.height),int(f.originX),int(f.originY)};
+  };
   std::vector<SceneVerticalBarDraw> verticalBars;
-  for (const auto& row:planCreatureCellDraws(source,map,catalog,visits,camera,&state.visualHistory,&verticalBars)) {
+  for (const auto& row:planCreatureCellDraws(source,map,catalog,visits,camera,&state.visualHistory,&verticalBars,
+                                             particleRandom?&*particleRandom:nullptr,spriteBounds)) {
     if (source.mixedCellOrder) activeBucket = std::uint32_t(row.visit * phaseCount + creaturePhase);
     const auto& entity=source.entities[row.entity];
     const auto& layer=entity.layers.front();
@@ -828,62 +1254,60 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
     const auto& resource=resources_.resident(resourceId);
     if (frame>=resource.frameCount())
       throw std::out_of_range("Scene creature cell draw frame");
-    render::SceneDraw draw{resourceId,frame,row.x,row.y};
-    draw.viewport=viewport;
-    switch (row.kind) {
-      case 1: draw.composite.mode=render::CompositeMode::projectedShadow; break;
-      case 3: draw.composite.mode=render::CompositeMode::quarterSource; break;
-      case 4: draw.composite.mode=render::CompositeMode::half; break;
-      case 5: draw.composite.mode=render::CompositeMode::quarterDestination; break;
-      default: break;
-    }
+    const auto& art = std::get<assets::Sprite>(resource.image).frames.at(frame);
+    const int padX = int(source.clipPadX);
+    const auto baseY = std::int64_t(row.y) + art.height - art.originY;
+    int drawY = row.y;
+    render::Rect pass1Clip = viewport;
+    std::optional<int> splitY;
     if (row.rasterClipOffset) {
-      const auto& art = std::get<assets::Sprite>(resource.image).frames.at(frame);
-      const auto bottom = std::int64_t(row.y) + art.height - art.originY + *row.rasterClipOffset;
-      // Shadows have no auxiliary dispatch. Ordinary bodies use this single
-      // clip only when the auxiliary half cannot intersect the sprite.
-      if (bottom > viewport.top && bottom < viewport.bottom)
-        draw.viewport->bottom = int(bottom);
+      splitY = int(baseY + *row.rasterClipOffset);
+      if (*splitY > viewport.top && *splitY < viewport.bottom)
+        pass1Clip = {viewport.left + padX, viewport.top,
+                     viewport.right + 2 * padX, std::max(0, *splitY)};
     }
-    if (row.kind>=15 && row.kind<=22) {
-      const auto& art=std::get<assets::Sprite>(resource.image).frames.at(frame);
-      const auto left=std::int64_t(row.x)-art.originX;
-      auto& composite=draw.composite;
-      composite.mode=render::CompositeMode::displace;
-      composite.retainOutsideDisplacement=true;
-      draw.wholeOpaqueRunClipping=true;
-      if (left<viewport.left || left+art.width>viewport.right) {
-        // The horizontal clipping branch uses a fixed triangular wave.
-        composite.rowPeriod=16;
-        for (unsigned i=0;i<16;++i)
-          composite.rowOffsets[i]=std::abs(8-int((source.tick+i)&15u));
-      } else {
-        // Forest's captured sine peaks round to one at binary64 precision.
-        static const auto table=reconstruction::startupWaveTableForPrecision<double>();
-        const auto amplitude=unsigned(row.kind-14);
-        composite.rowPeriod=2*amplitude;
-        composite.rowOffsets=reconstruction::startupWaveOffsets(table,amplitude,source.tick);
-      }
-    } else if (row.kind!=1) {
-      if (const auto* sprite=std::get_if<assets::Sprite>(&resource.image);
-          sprite && sprite->storage==assets::SpriteStorage::indexed8 &&
-          !sprite->frames.at(draw.frame).empty()) {
-        const bool red=!row.ownerIconFrame && !row.isAfterimage && entity.creatureDraw->pointerHit &&
-                       entity.owner!=source.creatureCells->player;
-        const bool blue=!red && !row.ownerIconFrame && entity.creatureDraw->bluePalette && row.shade!=-127;
-        if (red && !manifest_.creatureRedBoost)
-          throw std::invalid_argument("World creature red palette is unbound");
-        if (blue && !manifest_.creatureBlueTint)
-          throw std::invalid_argument("World creature blue palette is unbound");
-        if (!manifest_.paletteModes.empty()) {
-          const auto ordinal=red?manifest_.paletteModes.size():
-              blue?manifest_.paletteModes.size()+unsigned(manifest_.creatureRedBoost):
-              manifest_.paletteOrdinal.value_or(manifest_.paletteModes.size()-1);
-          palettes_.apply(draw,ordinal,row.shade);
-        }
+    if (row.waterSinkDelta != -30000) {
+      drawY = narrow(std::int64_t(row.y) - row.waterSinkDelta + art.height);
+      if (baseY > viewport.top && baseY < viewport.bottom)
+        pass1Clip = {viewport.left + padX, viewport.top,
+                     viewport.right + 2 * padX, int(baseY)};
+    }
+    const bool isCreatureArt = !row.ownerIconFrame;
+    std::vector<render::SceneDraw> passes;
+    if (const auto clipped1 = clampClip(pass1Clip)) {
+      appendPrinterPasses(passes, resourceId, frame, row.x, drawY,
+                          row.kind, row.shade, row.paletteIndex, *clipped1,
+                          isCreatureArt, false);
+    }
+    const int screenH = source.highRes ? 600 : 480;
+    const bool hasPass2 = row.allowTwoPass && splitY &&
+        *splitY < screenH && *splitY < viewport.bottom &&
+        row.kind != 1 && row.kind != 6 && row.kind != 7 &&
+        row.kind != 8 && row.kind != 9;
+    if (hasPass2) {
+      const render::Rect pass2Raw{viewport.left, std::max(0, *splitY),
+                                  viewport.right + 2 * padX, viewport.bottom};
+      if (const auto clipped2 = clampClip(pass2Raw)) {
+        const bool underwaterBlue = (row.kind == 0 || row.kind == 2 ||
+            (row.kind >= 3 && row.kind <= 5) || row.kind == 31) && row.shade != -127;
+        const unsigned pass2Pal = underwaterBlue ? 1u : row.paletteIndex;
+        appendPrinterPasses(passes, resourceId, frame, row.x, drawY,
+                            row.kind, row.shade, pass2Pal, *clipped2,
+                            isCreatureArt, false);
       }
     }
-    add({draw,row.depth,row.kind,row.shade,entity.identity,{}},{});
+    render::SceneDraw primary = passes.empty()
+        ? render::SceneDraw{resourceId, frame, row.x, drawY}
+        : std::move(passes[0]);
+    if (passes.empty()) primary.viewport = viewport;
+    SceneFrameEntry entry{std::move(primary), row.depth, row.kind, row.shade,
+                          entity.identity, {}, false, !passes.empty()};
+    if (passes.size() > 1) {
+      entry.continuations.reserve(passes.size() - 1);
+      for (std::size_t p = 1; p < passes.size(); ++p)
+        entry.continuations.push_back(std::move(passes[p]));
+    }
+    add(std::move(entry), {});
   }
   const reconstruction::TerrainViewProjection projection(map.width, map.height,
                                                          camera);
@@ -967,54 +1391,51 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
       } else if (displayed)
         offset = reconstruction::spriteOffset(*displayed, entity.width,
                                               camera.view);
-      render::SceneDraw draw{resourceId, frame,
-                             narrow(std::int64_t(anchorX) + offset.x),
-                             narrow(std::int64_t(anchorY) + offset.y)};
-      draw.viewport = viewport;
-      draw.composite = layer.composite;
       const auto shade = layer.lit ? lightAt(unsigned(entity.cell.x),
                                            unsigned(entity.cell.y),
                                            unsigned(entity.cell.z)) : 0;
-      if (const auto *sprite = std::get_if<assets::Sprite>(&resource.image);
-          sprite && sprite->storage == assets::SpriteStorage::indexed8 &&
-          !sprite->frames[frame].empty() && !manifest_.paletteModes.empty())
-        palettes_.apply(draw,
-                        manifest_.paletteOrdinal.value_or(
-                            manifest_.paletteModes.size() - 1),
-                        shade);
       const auto key = reconstruction::spriteDepthKey(
           {depth.x, depth.y, depth.z,
            narrow(std::int64_t(layer.priority) + visitPriority)}, camera.view);
-      SceneFrameEntry entry{draw, key, layer.kind, shade, entity.identity, {}};
-      if (entity.projectEffectFromCell && layer.kind == 2) {
-        // 0x57e8e0 uses four blended passes when 0x6de6e1 != 0, or two opaque
-        // copy passes when 0x6de6e1 == 0. It walks by encoded size with separate origins.
-        const auto &sprite = std::get<assets::Sprite>(resource.image);
-        const std::size_t passes = source.effectBlendEnabled ? 4u : 2u;
-        if (sprite.storage != assets::SpriteStorage::indexed8 || sprite.frames.size() - frame < passes)
-          throw std::invalid_argument("Incomplete indexed Forest effect group");
-        entry.continuations.reserve(passes - 1);
-        static constexpr std::array<render::CompositeMode, 3> blended{
-            render::CompositeMode::quarterDestination,
-            render::CompositeMode::half, render::CompositeMode::quarterSource};
-        static constexpr std::array<render::CompositeMode, 1> unblended{
-            render::CompositeMode::copy};
-        const auto *modes = source.effectBlendEnabled ? blended.data() : unblended.data();
-        for (std::size_t pass = 0; pass + 1 < passes; ++pass) {
-          const auto &prior = sprite.frames[frame];
-          const auto &part = sprite.frames[++frame];
-          if (std::uint64_t(prior.sourceOffset) + prior.encodedSize != part.sourceOffset)
-            throw std::invalid_argument("Noncontiguous Forest effect group");
-          auto next = draw;
-          next.frame = frame;
-          next.composite.mode = modes[pass];
-          next.colours.reset();
-          if (!part.empty() && !manifest_.paletteModes.empty())
-            palettes_.apply(next, manifest_.paletteOrdinal.value_or(manifest_.paletteModes.size() - 1), shade);
-          entry.continuations.push_back(std::move(next));
+      const int drawX = narrow(std::int64_t(anchorX) + offset.x);
+      const int drawY = narrow(std::int64_t(anchorY) + offset.y);
+      if (entity.effectDraw) {
+        const bool useBlueTerrain = resourceId == manifest_.terrain &&
+            usesBlueTerrainPalette(manifest_) && published &&
+            unsigned(entity.cell.z) < camera.specialLayer && shade <= 0 && shade != -127;
+        std::vector<render::SceneDraw> passes;
+        appendPrinterPasses(passes, resourceId, frame, drawX, drawY,
+                            layer.kind, shade, 0u, viewport, false, useBlueTerrain);
+        SceneFrameEntry entry{passes.empty() ? render::SceneDraw{resourceId, frame, drawX, drawY}
+                                             : std::move(passes[0]),
+                              key, layer.kind, shade, entity.identity, {}, false, !passes.empty()};
+        if (passes.size() > 1) {
+          entry.continuations.reserve(passes.size() - 1);
+          for (std::size_t p = 1; p < passes.size(); ++p)
+            entry.continuations.push_back(std::move(passes[p]));
         }
+        add(std::move(entry), {});
+      } else {
+        render::SceneDraw draw{resourceId, frame, drawX, drawY};
+        draw.viewport = viewport;
+        draw.composite = layer.composite;
+        if (const auto *sprite = std::get_if<assets::Sprite>(&resource.image);
+            sprite && sprite->storage == assets::SpriteStorage::indexed8 &&
+            !sprite->frames[frame].empty() && !manifest_.paletteModes.empty())
+          palettes_.apply(draw, defaultPaletteOrdinal(), shade);
+        SceneFrameEntry entry{draw, key, layer.kind, shade, entity.identity, {}};
+        if (entity.projectEffectFromCell && layer.kind == 2) {
+          std::vector<render::SceneDraw> passes;
+          appendPrinterPasses(passes, resourceId, frame, drawX, drawY,
+                              2, shade, 0u, viewport, false, false);
+          if (!passes.empty()) {
+            entry.draw = std::move(passes[0]);
+            for (std::size_t p = 1; p < passes.size(); ++p)
+              entry.continuations.push_back(std::move(passes[p]));
+          }
+        }
+        add(std::move(entry), {});
       }
-      add(std::move(entry), {});
     }
   };
   activeBucket.reset();
@@ -1082,55 +1503,183 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
     queue.swap(mixed);
     activeBucket.reset();
   }
-  std::optional<reconstruction::Kind8Random> particleRandom;
   if (source.particles) {
     const auto& particles=*source.particles;
     const auto& flies=particles.flies;
-    if (!source.terrainPlayer || flies.randomFirst>=flies.randomWords.size() ||
-        flies.randomSecond>=flies.randomWords.size())
-      throw std::invalid_argument("Incomplete World particle projection source");
-    particleRandom.emplace(0);
-    particleRandom->first=flies.randomFirst;
-    particleRandom->second=flies.randomSecond;
-    particleRandom->words=flies.randomWords;
     const auto rows=planParticleCellDraws(particles,map,camera,*source.terrainPlayer);
     const auto& region=particles.clip;
+    const render::Rect particleClip{region.left,region.top,region.right,region.bottom};
     for (const auto& row:rows) {
       const auto& particle=particles.objects[row.slot];
       if (particle.raster==SceneParticleRaster::unsupported)
         throw std::invalid_argument("Admitted World particle has unsupported raster state");
       const bool fly=particle.raster==SceneParticleRaster::fly && particle.ownerVisible;
+      const bool cure=particle.raster==SceneParticleRaster::cure && particle.ownerVisible;
+      const bool subvert=particle.raster==SceneParticleRaster::subvert && particle.ownerVisible;
+      const bool fadingGib=particle.raster==SceneParticleRaster::fadingGib;
       std::optional<render::CompositeMode> colour;
       switch (particle.raster) {
         case SceneParticleRaster::colourCopy: colour=render::CompositeMode::copy; break;
         case SceneParticleRaster::quarterDestination: colour=render::CompositeMode::quarterDestination; break;
         case SceneParticleRaster::half: colour=render::CompositeMode::half; break;
         case SceneParticleRaster::quarterSource: colour=render::CompositeMode::quarterSource; break;
+        case SceneParticleRaster::extendedColour:
+          switch (particle.extendedMode) {
+            case 0: colour=render::CompositeMode::copy; break;
+            case 1: colour=render::CompositeMode::quarterDestination; break;
+            case 2: colour=render::CompositeMode::half; break;
+            case 3: colour=render::CompositeMode::quarterSource; break;
+            default: throw std::invalid_argument("Unsupported extended colour particle mode");
+          }
+          break;
         default: break;
       }
-      const bool additive=particle.raster==SceneParticleRaster::additive;
+      const bool additive=particle.raster==SceneParticleRaster::additive ||
+          particle.raster==SceneParticleRaster::extendedAdditive;
+      const bool extRect=particle.raster==SceneParticleRaster::extendedColour ||
+          particle.raster==SceneParticleRaster::extendedAdditive;
+      const int maxExtent=extRect?64:2;
       if ((colour || additive) &&
-          (particle.width<1 || particle.width>2 || particle.height<1 || particle.height>2))
+          (particle.width<1 || particle.width>maxExtent || particle.height<1 || particle.height>maxExtent))
         throw std::invalid_argument("World particle rectangle extent");
       render::SceneDraw draw{};
+      SceneParticleRngKind rngKind=SceneParticleRngKind::none;
       if (fly) {
         if (!flies.resource || !flies.frames)
           throw std::invalid_argument("Visible World fly lacks a bound sprite bank");
         draw.resource=*flies.resource;
+        rngKind=SceneParticleRngKind::fly;
+      } else if (cure) {
+        if (!particles.cure.resource || !particles.cure.frames)
+          throw std::invalid_argument("Visible World cure particle lacks a bound sprite bank");
+        draw.resource=*particles.cure.resource;
+        rngKind=SceneParticleRngKind::cure;
+      } else if (subvert) {
+        if (!particles.subvert.resource || !particles.subvert.frames)
+          throw std::invalid_argument("Visible World subvert particle lacks a bound sprite bank");
+        draw.resource=*particles.subvert.resource;
+        rngKind=SceneParticleRngKind::subvert;
+      } else if (fadingGib) {
+        if (!particle.gib || !particle.gib->resource)
+          throw std::invalid_argument("Visible World fading gib lacks a bound sprite bank");
+        const auto& gib=*particle.gib;
+        const auto& gibRes=load(*gib.resource);
+        if (gib.frame>=gibRes.frameCount())
+          throw std::out_of_range("World fading gib frame");
+        draw.resource=*gib.resource;
+        draw.frame=gib.frame;
+        draw.composite.mode=gib.phase>75u?render::CompositeMode::copy:
+            gib.phase>50u?render::CompositeMode::quarterDestination:
+            gib.phase>25u?render::CompositeMode::half:render::CompositeMode::quarterSource;
+        if (const auto* sprite=std::get_if<assets::Sprite>(&gibRes.image);
+            sprite && sprite->storage==assets::SpriteStorage::indexed8 &&
+            !sprite->frames.at(gib.frame).empty() && !manifest_.paletteModes.empty())
+          palettes_.apply(draw,defaultPaletteOrdinal(),gib.shade);
       }
       if (colour) {
         draw.composite.mode=*colour;
-        const auto begin=particle.rasterWords.begin();
-        draw.colourRectangle=render::ColourRectangle{{particle.width,particle.height,
-            {begin,begin+particle.width*particle.height}}};
+        if (particle.raster==SceneParticleRaster::extendedColour) {
+          const auto count=std::size_t(particle.width)*particle.height;
+          if (particle.extendedPixels.size()<count)
+            throw std::invalid_argument("Extended colour particle pixel count");
+          std::vector<std::uint32_t> pixels(count);
+          for (std::size_t k=0;k<count;++k) pixels[k]=particle.extendedPixels[k];
+          draw.colourRectangle=render::ColourRectangle{{particle.width,particle.height,std::move(pixels)}};
+        } else {
+          const auto begin=particle.rasterWords.begin();
+          draw.colourRectangle=render::ColourRectangle{{particle.width,particle.height,
+              {begin,begin+particle.width*particle.height}}};
+        }
       }
       if (additive)
         draw.additive=render::AdditiveRectangle{particle.width,particle.height,
             {particle.rasterWords[0],particle.rasterWords[1],particle.rasterWords[2]}};
       draw.anchorX=row.x;
       draw.anchorY=row.y;
-      draw.viewport=render::Rect{region.left,region.top,region.right,region.bottom};
-      add({draw,row.depth,8,0,{},{},false,fly || colour || additive,row.slot},{});
+      draw.viewport=particleClip;
+      const bool rasterize=fly || cure || subvert || fadingGib || colour || additive;
+      SceneFrameEntry entry{draw,row.depth,8,0,{},{},false,rasterize,row.slot,rngKind};
+      add(std::move(entry),{});
+    }
+  }
+  if (source.trails && !source.trails->segments.empty()) {
+    const auto& trails=*source.trails;
+    if (!trails.resource || !trails.frames)
+      throw std::invalid_argument("World trails lack a bound Lines.spr resource");
+    const auto& trailRes=load(*trails.resource);
+    const auto* trailSprite=std::get_if<assets::Sprite>(&trailRes.image);
+    if (!trailSprite || trailSprite->frames.size()!=trails.frames)
+      throw std::invalid_argument("World trail sprite bank mismatch");
+    const reconstruction::ParticleCamera pose{
+        camera.view,int(map.width),int(map.height),camera.column,camera.row,camera.f41,
+        camera.f45,camera.f49,camera.f4d,camera.f11,camera.f15,camera.f51,camera.f55,
+        int(camera.diagonal)};
+    const std::int32_t worldW=int(map.width)*32, worldH=int(map.height)*32;
+    const auto trailClip=source.particles
+        ? render::Rect{source.particles->clip.left,source.particles->clip.top,
+                       source.particles->clip.right,source.particles->clip.bottom}
+        : viewport;
+    std::size_t queuedSubsegments=0;
+    const auto floorShift=[](std::int32_t v,unsigned bits) -> std::int32_t {
+      const std::int32_t d=1<<bits;
+      return v>=0 ? (v>>bits) : -(((-v)+d-1)>>bits);
+    };
+    for (const auto& seg:trails.segments) {
+      if (queuedSubsegments>=1024u) break;
+      if (seg.frame>=trailSprite->frames.size())
+        throw std::out_of_range("World trail frame out of range");
+      std::int32_t x0=seg.start.x, y0=seg.start.y, z0=seg.start.z;
+      std::int32_t x1=seg.end.x, y1=seg.end.y, z1=seg.end.z;
+      const std::int32_t dx=x0-x1, dy=y0-y1;
+      if (std::abs(dx)>std::abs(dx+worldW)) x1-=worldW;
+      if (std::abs(dx)>std::abs(dx-worldW)) x1+=worldW;
+      if (std::abs(dy)>std::abs(dy+worldH)) y1-=worldH;
+      if (std::abs(dy)>std::abs(dy-worldH)) y1+=worldH;
+      std::int32_t cx0=x0, cy0=y0, cz0=z0;
+      std::int32_t cx1=x1, cy1=y1, cz1=z1;
+      for (int step=0;step<256 && queuedSubsegments<1024u;++step) {
+        const std::int32_t cellX=floorShift(cx0,5);
+        const std::int32_t cellY=floorShift(cy0,5);
+        const std::int32_t cellZ=floorShift(cz0,4);
+        const std::int32_t bx=cellX*32, by=cellY*32, bz=cellZ*16;
+        if (!clipTrail3D(cx0,cy0,cz0,cx1,cy1,cz1,
+                         bx-1,bx+32,by-1,by+32,bz-1,bz+16))
+          break;
+        auto wrapCoord=[](std::int32_t v,std::int32_t period) {
+          if (v<0) return v+period;
+          if (v>=period) return v-period;
+          return v;
+        };
+        reconstruction::ParticleObject p0{}, p1{};
+        p0.put(4,wrapCoord(cx0,worldW));
+        p0.put(8,wrapCoord(cy0,worldH));
+        p0.put(12,cz0);
+        p1.put(4,wrapCoord(cx1,worldW));
+        p1.put(8,wrapCoord(cy1,worldH));
+        p1.put(12,cz1);
+        auto s0=reconstruction::projectOriginalParticle(pose,p0);
+        auto s1=reconstruction::projectOriginalParticle(pose,p1);
+        if (std::abs(s1[0]-s0[0])<=64 && std::abs(s1[1]-s0[1])<=48) {
+          std::int32_t sx0=s0[0], sy0=s0[1], sx1=s1[0], sy1=s1[1];
+          if (clipTrail2D(sx0,sy0,sx1,sy1,
+                          trailClip.left,trailClip.top,trailClip.right,trailClip.bottom)) {
+            ++queuedSubsegments;
+            const auto wrappedCellX=((cellX%int(map.width))+int(map.width))%int(map.width);
+            const auto wrappedCellY=((cellY%int(map.height))+int(map.height))%int(map.height);
+            const auto priority=reconstruction::particlePublicationPriority(pose,wrappedCellX,wrappedCellY);
+            const auto depth=reconstruction::spriteDepthKey({bx+16,by+16,bz+1,priority},camera.view);
+            render::SceneDraw placeholder{*trails.resource,seg.frame,0,0};
+            placeholder.viewport=trailClip;
+            SceneFrameEntry entry{placeholder,depth,9,seg.shade,{},{},false,true,{},
+                                  SceneParticleRngKind::none,
+                                  SceneTrailEntry{sx0,sy0,sx1,sy1,seg.frame,seg.shade,seg.palette,*trails.resource}};
+            add(std::move(entry),{});
+          }
+        }
+        if (cx1==x1 && cy1==y1 && cz1==z1) break;
+        cx0=cx1; cy0=cy1; cz0=cz1;
+        cx1=x1; cy1=y1; cz1=z1;
+      }
     }
   }
   if (source.mixedCellOrder && source.capturePresortRows) {
@@ -1146,32 +1695,47 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
     auto entry = std::move(plan.queue[item.payload]);
     std::optional<reconstruction::SpriteVisibilityShape> shape;
     std::uint32_t identity = 0;
-    if (entry.rasterize && !entry.draw.colourRectangle && !entry.draw.additive) {
+    if (entry.rasterize && !entry.trail && !entry.draw.colourRectangle && !entry.draw.additive) {
       const auto &resource = resources_.resident(entry.draw.resource);
-      if (entry.particleSlot) {
-        // The original chooses a fly frame in the draw method, not while
-        // appending the row. Advance the copied RNG in candidate sort order.
-        const auto frames=source.particles->flies.frames;
-        if (frames!=resource.frameCount())
-          throw std::invalid_argument("Bound World fly frame count changed");
-        entry.draw.frame=(particleRandom->next()&0x7fffffffu)%frames;
-        if (const auto* sprite=std::get_if<assets::Sprite>(&resource.image);
-            sprite && sprite->storage==assets::SpriteStorage::indexed8 &&
-            !sprite->frames.at(entry.draw.frame).empty() && !manifest_.paletteModes.empty())
-          palettes_.apply(entry.draw,manifest_.paletteOrdinal.value_or(manifest_.paletteModes.size()-1),0);
-      } else if (const auto *sprite = std::get_if<assets::Sprite>(&resource.image)) {
-        const auto &frame = sprite->frames.at(entry.draw.frame);
-        shape = reconstruction::decodeSpriteVisibility(
-            frame.auxiliaryData[0], frame.auxiliaryData[1], frame.originX,
-            frame.originY);
-        identity = frame.sourceOffset;
+      if (entry.particleRng != SceneParticleRngKind::none) {
+        // The original chooses fly/cure/subvert frames in the draw method, not
+        // while appending the row. Advance the copied RNG in candidate sort order.
+        const auto frames = entry.particleRng == SceneParticleRngKind::fly
+            ? source.particles->flies.frames
+            : entry.particleRng == SceneParticleRngKind::cure
+                ? source.particles->cure.frames
+                : source.particles->subvert.frames;
+        if (frames != resource.frameCount())
+          throw std::invalid_argument("Bound World particle sprite frame count changed");
+        bool skip = false;
+        if (entry.particleRng == SceneParticleRngKind::cure ||
+            entry.particleRng == SceneParticleRngKind::subvert) {
+          skip = ((particleRandom->next() & 0x7fffffffu) % 100u) <= 50u;
+        }
+        if (skip) {
+          entry.rasterize = false;
+        } else {
+          entry.draw.frame = (particleRandom->next() & 0x7fffffffu) % frames;
+          if (const auto* sprite = std::get_if<assets::Sprite>(&resource.image);
+              sprite && sprite->storage == assets::SpriteStorage::indexed8 &&
+              !sprite->frames.at(entry.draw.frame).empty() && !manifest_.paletteModes.empty())
+            palettes_.apply(entry.draw, defaultPaletteOrdinal(), 0);
+        }
+      } else if (!entry.particleSlot) {
+        if (const auto *sprite = std::get_if<assets::Sprite>(&resource.image)) {
+          const auto &frame = sprite->frames.at(entry.draw.frame);
+          shape = reconstruction::decodeSpriteVisibility(
+              frame.auxiliaryData[0], frame.auxiliaryData[1], frame.originX,
+              frame.originY);
+          identity = frame.sourceOffset;
+        }
       }
     }
     visibility.push_back({shape, entry.draw.anchorX, entry.draw.anchorY,
                           entry.kind, identity, owners[item.payload]});
     ordered.push_back(std::move(entry));
   }
-  if (manifest_.visibility) {
+  if (source.runVisibility.value_or(manifest_.visibility)) {
     const auto &view = manifest_.viewport;
     auto grid = view.right > 800 || view.bottom > 600
                     ? reconstruction::SpriteVisibilityGrid(view)
@@ -1182,6 +1746,43 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
   for (std::size_t i = 0; i < ordered.size(); ++i) {
     ordered[i].kind = visibility[i].kind;
     ordered[i].draw.visible = visibility[i].kind != -2;
+    if (ordered[i].trail && ordered[i].draw.visible && ordered[i].rasterize) {
+      const auto &tr = *ordered[i].trail;
+      const auto &trailRes = resources_.resident(tr.resource);
+      const auto *trailSprite = std::get_if<assets::Sprite>(&trailRes.image);
+      const bool indexed = trailSprite && trailSprite->storage == assets::SpriteStorage::indexed8;
+      std::optional<render::SpriteColourTable> colours;
+      if (indexed && !trailSprite->frames.at(tr.frame).empty() && !manifest_.paletteModes.empty()) {
+        render::SceneDraw tmp{tr.resource, tr.frame, 0, 0};
+        palettes_.apply(tmp, defaultPaletteOrdinal(), tr.shade);
+        colours = tmp.colours;
+      }
+      const auto clip = ordered[i].draw.viewport.value_or(viewport);
+      std::vector<render::SceneDraw> stamps;
+      reconstruction::drawWorldTrail(
+          {tr.x1, tr.y1, tr.x2, tr.y2, tr.frame, tr.shade, tr.palette},
+          1024u, [&](const reconstruction::WorldTrailStamp &stamp) -> std::uint32_t {
+            render::SceneDraw d{tr.resource, stamp.source, stamp.x, stamp.y};
+            d.viewport = clip;
+            d.composite.mode = render::CompositeMode::additive;
+            d.colours = colours;
+            d.visible = true;
+            stamps.push_back(std::move(d));
+            return 0u;
+          });
+      if (stamps.empty()) {
+        ordered[i].rasterize = false;
+      } else {
+        if (stamps.size() - 1 > limits_.draws - drawCount)
+          throw std::length_error("Scene draw budget");
+        drawCount += stamps.size() - 1;
+        ordered[i].draw = std::move(stamps[0]);
+        ordered[i].continuations.clear();
+        ordered[i].continuations.reserve(stamps.size() - 1);
+        for (std::size_t s = 1; s < stamps.size(); ++s)
+          ordered[i].continuations.push_back(std::move(stamps[s]));
+      }
+    }
   }
   plan.queue = std::move(ordered);
   // SM09 post-queue vertical health bars (No-CD 0x4fd570..0x4fd59c + 0x58f890).
@@ -1289,9 +1890,15 @@ SceneSession::pickActor(const SceneFramePlan &plan, int x, int y) const {
   return {};
 }
 
+void SceneSession::adoptGpuCanvas(const render::GpuFrame &frame) {
+  checkThread();
+  renderer_->adoptGpuCanvas(frame);
+}
+
 void SceneSession::render(const SceneFramePlan &plan,
                           render::SceneBatchBudget budget,
-                          bool capturePickDraws) {
+                          bool capturePickDraws,
+                          render::SceneStart start) {
   validatePlan(plan);
   if (!budget.draws || budget.draws > limits_.draws ||
       budget.uploadBytes < 8192 || budget.time.count() <= 0)
@@ -1344,7 +1951,7 @@ void SceneSession::render(const SceneFramePlan &plan,
       reconstruction::finishTerrainCameraFrame(camera, {}, {});
     }
   }
-  renderer_->beginFrame(std::move(draws));
+  renderer_->beginFrame(std::move(draws), start);
   for (std::size_t i = 0; i < 100000; ++i) {
     if (renderer_->drawNext(budget)) {
       if (complete) {

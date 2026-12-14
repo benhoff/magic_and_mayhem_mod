@@ -59,6 +59,12 @@ struct SceneCreatureDrawState {
   int shadeBias = 0, shadeDamage = 0;
   bool visible = true, markOccupied = false, shadowBelow = false;
   bool unsupportedPose = false, bluePalette = false;
+  unsigned paletteIndex = 0;
+  int waterSinkDelta = -30000;
+  bool levitateJitter = false;
+  bool resetSecondaryShade = false;
+  bool aliveOrRaiseDead = false;
+  std::optional<std::uint32_t> historyFrameOverride;
   std::optional<SceneOwnerIconState> ownerIcon;
   bool pointerHit = false;
   std::array<int,2> secondaryKinds{{-1,-1}};
@@ -123,7 +129,8 @@ struct SceneEntitySource {
   std::optional<SceneCreatureDrawState> creatureDraw;
 };
 enum class SceneParticleRaster {
-  fly, silent, unsupported, colourCopy, additive, quarterDestination, half, quarterSource
+  fly, silent, unsupported, colourCopy, additive, quarterDestination, half, quarterSource,
+  cure, subvert, fadingGib, extendedColour, extendedAdditive
 };
 // Displayed artifacts retain the order of the original links within a cell.
 struct SceneArtifact {
@@ -132,12 +139,25 @@ struct SceneArtifact {
   bool pointerHit = false;
   assets::ResourceId resource{};
 };
+struct SceneParticleGib {
+  std::uint32_t art = 0, frames = 0, frame = 0, bytes = 0, hash = 0;
+  int shade = 0, palette = 0;
+  std::uint32_t phase = 0;
+  std::optional<assets::ResourceId> resource;
+};
 struct SceneParticleSource {
   game::Point fine;
   int width, height;
   SceneParticleRaster raster;
   bool ownerVisible = false;
   std::array<std::uint16_t,4> rasterWords{};
+  std::uint32_t extendedMode = 0;
+  std::vector<std::uint16_t> extendedPixels{};
+  std::optional<SceneParticleGib> gib{};
+};
+struct SceneParticleSpriteBank {
+  std::uint32_t art = 0, frames = 0;
+  std::optional<assets::ResourceId> resource;
 };
 struct SceneParticleFlyBank {
   std::uint32_t art = 0, frames = 0, randomFirst = 0, randomSecond = 0;
@@ -148,6 +168,18 @@ struct SceneParticles {
   reconstruction::TerrainViewport clip;
   std::vector<SceneParticleSource> objects;
   SceneParticleFlyBank flies;
+  SceneParticleSpriteBank cure;
+  SceneParticleSpriteBank subvert;
+};
+struct SceneTrailSegment {
+  game::Point start, end;
+  std::uint32_t frame = 0;
+  int shade = 0, palette = 0;
+};
+struct SceneTrails {
+  std::uint32_t art = 0, frames = 0;
+  std::optional<assets::ResourceId> resource;
+  std::vector<SceneTrailSegment> segments;
 };
 // An immutable published light plane from an external simulation owner.
 struct ScenePublishedLight {
@@ -172,6 +204,7 @@ struct SceneSourceSnapshot {
   std::optional<reconstruction::TerrainViewport> traversalViewport;
   std::optional<SceneCreatureCells> creatureCells;
   std::optional<SceneParticles> particles;
+  std::optional<SceneTrails> trails;
   std::vector<SceneArtifact> artifacts;
   int artifactLightThreshold = -129;
   bool mixedCellOrder = false;
@@ -179,6 +212,10 @@ struct SceneSourceSnapshot {
   std::optional<std::array<double,3>> terrainTint;
   bool effectBlendEnabled = true;
   bool capturePresortRows = true;
+  std::optional<bool> runVisibility;
+  unsigned clipPadX = 0, clipPadY = 0;
+  bool highRes = true;
+  std::optional<reconstruction::TerrainViewport> boxSelectRect;
 };
 struct SceneTypeProfile {
   game::Family family = game::Family::creature;

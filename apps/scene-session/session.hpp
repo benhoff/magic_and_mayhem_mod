@@ -16,6 +16,13 @@ struct SceneSessionLimits {
 struct SceneFrameOptions {
   std::vector<SceneIdentity> visualTicks;
 };
+enum class SceneParticleRngKind { none, fly, cure, subvert };
+struct SceneTrailEntry {
+  std::int32_t x1 = 0, y1 = 0, x2 = 0, y2 = 0;
+  std::uint32_t frame = 0;
+  std::int32_t shade = 0, palette = 0;
+  assets::ResourceId resource{};
+};
 struct SceneFrameEntry {
   render::SceneDraw draw;
   std::int32_t key = 0, kind = 0, shade = 0;
@@ -24,6 +31,8 @@ struct SceneFrameEntry {
   bool ordinaryTerrainBody = false;
   bool rasterize = true;
   std::optional<std::size_t> particleSlot{};
+  SceneParticleRngKind particleRng = SceneParticleRngKind::none;
+  std::optional<SceneTrailEntry> trail{};
   // Packed sprites sort and pass visibility once, then paint in frame order.
   std::vector<render::SceneDraw> continuations{};
   template<class Paint> void forEachRaster(Paint paint) const {
@@ -102,6 +111,7 @@ class SceneSession {
   std::unique_ptr<const EntityMap> initialMap_;
   std::shared_ptr<const int> identity_ = std::make_shared<const int>(0);
   std::unique_ptr<render::SceneRenderer> renderer_;
+  std::array<int, 2> canvasExtent_{};
   std::map<assets::ResourceId, std::uint64_t> paletteRevisions_;
   State state_;
   std::thread::id thread_;
@@ -143,8 +153,10 @@ public:
     checkThread();
     return renderer_->cacheStats();
   }
+  void adoptGpuCanvas(const render::GpuFrame &);
   void render(const SceneFramePlan &, render::SceneBatchBudget = {},
-              bool capturePickDraws = true);
+              bool capturePickDraws = true,
+              render::SceneStart = render::SceneStart::background);
   reconstruction::GroundPickingResult pickGround(const SceneFramePlan &, int x, int y) const;
   // Frontmost opaque copy draw in the current rendered frame. An opaque
   // non-creature draw can cover a creature. Effects with other composites

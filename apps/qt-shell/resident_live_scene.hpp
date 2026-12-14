@@ -32,6 +32,7 @@ public:
         const std::shared_ptr<const mnm::scene::LiveSceneWorldInput>&,
         mnm::render::SurfaceId residentSurface,
         QOpenGLContext* shareContext=nullptr,QOffscreenSurface* offscreen=nullptr);
+    void capturePreWorldCanvas(mnm::render::GlBlitter&,mnm::render::SurfaceId residentSurface);
     mnm::render::GpuFrame draw(mnm::render::GlBlitter&,
         const std::shared_ptr<const mnm::scene::LiveSceneWorldInput>&,
         const mnm::render::GpuFrame&,mnm::render::SurfaceId,QOpenGLContext*,QOffscreenSurface*,

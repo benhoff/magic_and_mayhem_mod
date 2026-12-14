@@ -51,9 +51,16 @@ struct LiveSceneQueueComparison {
     bool groundMatches=false;
 };
 
+struct LiveSceneDiffPixel {
+    int x=0, y=0;
+    std::uint32_t candidate=0, reference=0;
+    int minX=0, minY=0, maxX=0, maxY=0;
+};
+
 struct LiveSceneComparison {
     std::uint64_t pixels=0, different=0;
     std::uint64_t outsidePixels=0, differentOutside=0;
+    std::optional<LiveSceneDiffPixel> firstDiff;
     std::optional<LiveSceneQueueComparison> queue;
 };
 
@@ -71,14 +78,16 @@ public:
     LiveSceneWorldPlayer(render::GlBlitter&,assets::AssetStore,SceneManifest);
     ~LiveSceneWorldPlayer();
     render::GpuFrame draw(const LiveSceneWorldInput&,render::SurfaceId legacy,
-                          LiveSceneComparison* comparison=nullptr,bool compareComposition=false);
-    render::GpuFrame drawScene(const LiveSceneWorldInput&);
+                          LiveSceneComparison* comparison=nullptr,bool compareComposition=false,
+                          const render::GpuFrame* priorCanvas=nullptr);
+    render::GpuFrame drawScene(const LiveSceneWorldInput&,const render::GpuFrame* priorCanvas=nullptr);
     LiveSceneDrawProfile drawProfile() const;
     using ReferenceReader = std::function<render::Image()>;
-    render::GpuFrame drawComposed(const LiveSceneWorldInput&,const ReferenceReader&,
-                                  LiveSceneComparison&);
     using RasterObserver = std::function<void(const SceneFramePlan&, const assets::ResourceManager&,
                                                const render::Image&)>;
+    render::GpuFrame drawComposed(const LiveSceneWorldInput&,const ReferenceReader&,
+                                  LiveSceneComparison&,const RasterObserver& observer={},
+                                  const render::GpuFrame* priorCanvas=nullptr);
     LiveSceneComparison compare(const LiveSceneWorldInput&,const render::Image& reference,
                                 const RasterObserver& rasterObserver={});
     LiveTerrainBodyPlan prepareTerrain(const LiveSceneWorldInput&);
@@ -90,7 +99,9 @@ private:
     const ArtRevision& fingerprints(const std::string&);
     bool prepareResources(const LiveSceneWorldInput&, bool terrainOnly);
     render::GpuFrame draw(const LiveSceneWorldInput&,render::SurfaceId,
-                          const ReferenceReader*,LiveSceneComparison*,bool);
+                          const ReferenceReader*,LiveSceneComparison*,bool,
+                          const RasterObserver& observer={},
+                          const render::GpuFrame* priorCanvas=nullptr);
     SceneFramePlan prepare(const LiveSceneWorldInput&, bool capturePresort=false);
     SceneLayerSource bind(const LiveSceneEntity&);
     struct BindKey {
@@ -139,6 +150,7 @@ private:
     std::map<std::string,ArtRevision> art_;
     std::unordered_map<BindKey,SceneLayerSource,BindKeyHash> bindCache_;
     std::unordered_map<ArtifactBindKey,assets::ResourceId,ArtifactBindKeyHash> artifactBindCache_;
+    std::string terrainPath_;
     std::unique_ptr<SceneSession> scene_;
     assets::Bytes terrainBytes_;
     const assets::MapAsset* liveTerrainBase_=nullptr;

@@ -883,22 +883,36 @@ creature and effect palette selection unchanged.
 
 [Version 24](../../research/formats/live-scene-world-v1.md#extensible-tagged-sections-and-4-view-scope-version-24)
 switches live presentation to an extensible TLV section trailer (so future
-descriptors add section tags instead of one-off wire versions). Tag 1 carries
-the global effect-blend flag (`0x6de6e1`) and per-effect pre-traversal draw
-state (`SpritePrinter`, `LightSourceAffected`, visibility, always-visible,
-and read-only height-clip status). Tag 2 carries SM09 creature visual
-descriptors (haste/afterimage flags, read-only target marker state, selection
-corners, task icons, secondary attachments, and vertical health bars).
+descriptors add section tags instead of one-off wire versions):
+- Tag 1 carries the global effect-blend flag (`0x6de6e1`) and per-effect
+  pre-traversal draw state (`SpritePrinter`, `LightSourceAffected`, visibility,
+  always-visible, and read-only height-clip status), including special effect
+  bags `0x17` (falling terrain block) and `0x21` (totem/guardian marker).
+- Tag 2 carries SM09 creature visual descriptors (haste/afterimage flags,
+  read-only target marker state, selection corners, task icons, secondary
+  attachments, and vertical health bars).
+- Tag 3 carries extended creature state: full 7-mode palette indices (`0..6`
+  via `CFG/Encrypted/tables.cfg`), underwater sink delta (`+0xcff`), Levitate
+  jitter (`+0x798`/`+0xa0`), electrocution history frame override (`+0x855`),
+  secondary shade reset (`+0x821`), and box-selection eligibility.
+- Tag 4 carries extended particle descriptors (`MNM_LSW_PT_EXTENDED`): Cure
+  (`Cure.spr`), Subvert (`Subvert.spr`), fading gibs (`Creatures/BodyParts/*.spr`),
+  and arbitrary `1..64` colour/additive rectangles.
+- Tag 5 carries `kind == 9` 3D trail segments (`Lines.spr`, `0x4e0480`/`0x4dfd00`/
+  `0x4df9a0`/`0x4df840` voxel clip and Bresenham additive stamping).
+- Tag 6 carries scene controls: `runVisibility` (`0x4fd3d1..0x4fd42e`), mode-3
+  rectangle box-selection (`0x6903e8 == 3`, `0x690438`), destination clip
+  padding (`0x6e1f70`/`0x6e1f74`), and `highRes` (`0x6de6d5`).
+
 Descriptor-backed creatures and effects resolve their sprite banks directly by
 catalog hash without hardcoded per-type tables (`profiles/forest-quick-battle.json`
-keeps `"types": []`). SceneSession maintains session-owned per-creature visual
-history rings for afterimages, renders target markers, selection corners, task
-icons, and post-queue vertical health bars, applies the wire effect printers
-(`0`/`31`, `2`, `3`, `4`, `5`) and `0x4f8960` visibility/height-clip chain
-breaks, and supports all four camera views (`0..3`) across any realm path under
-the pixel-for-pixel composition gate. Unsupported printers on displayed effects
-refuse native presentation for that World. Earlier packets retain their legacy
-layouts and profile fallbacks.
+keeps `"types": []`). `SceneSession` maintains session-owned per-creature visual
+history rings, implements the complete `0x5002a0` sprite printer set (`0..7`,
+`10..34`) for artifacts, effects, and creatures, handles two-pass underwater
+bottom-split clipping and padded clip destinations, adopts the pre-World GPU
+canvas via `SceneStart::retainedCanvas` without GPU readbacks, and supports all
+four camera views (`0..3`) across any realm path. Earlier packets retain their
+legacy layouts and profile fallbacks.
 
 By default (`MNM_LIVE_SCENE_FOREST_PRESENT=1` with `MNM_LIVE_SCENE_COMPARE_FRAMES`
 unset or `0`), the host uses **host-side bypass**: `SceneSession` renders

@@ -154,6 +154,10 @@ LiveSceneWorldInput decodeLiveSceneWorld(const assets::Bytes& bytes,std::uint64_
     }
     std::optional<std::pair<std::size_t,Word>> effectDrawSection;
     std::optional<std::pair<std::size_t,Word>> creatureVisualSection;
+    std::optional<std::pair<std::size_t,Word>> creatureExtSection;
+    std::optional<std::pair<std::size_t,Word>> particleExtSection;
+    std::optional<std::pair<std::size_t,Word>> trailsSection;
+    std::optional<std::pair<std::size_t,Word>> controlsSection;
     if (extensible) {
         const auto extStart=snapshotBytes;
         require(bytes.size()>=extStart+MNM_LSW_EXT_COUNT_BYTES,"Live scene extension count extent");
@@ -180,6 +184,22 @@ LiveSceneWorldInput decodeLiveSceneWorld(const assets::Bytes& bytes,std::uint64_
                 require(payloadBytes==MNM_LSW_CREATURE_VISUAL_HEADER+actorCount*MNM_LSW_CREATURE_VISUAL_ROW,
                         "Live scene creature visual extension size");
                 creatureVisualSection={snapshotBytes,payloadBytes};
+            } else if (tag==MNM_LSW_EXT_CREATURE_EXT) {
+                require(payloadBytes==MNM_LSW_CREATURE_EXT_HEADER+actorCount*MNM_LSW_CREATURE_EXT_ROW,
+                        "Live scene creature ext extension size");
+                creatureExtSection={snapshotBytes,payloadBytes};
+            } else if (tag==MNM_LSW_EXT_PARTICLE_EXT) {
+                require(payloadBytes>=MNM_LSW_PARTICLE_EXT_HEADER,
+                        "Live scene particle ext extension size");
+                particleExtSection={snapshotBytes,payloadBytes};
+            } else if (tag==MNM_LSW_EXT_TRAILS) {
+                require(payloadBytes>=MNM_LSW_TRAILS_HEADER,
+                        "Live scene trails extension size");
+                trailsSection={snapshotBytes,payloadBytes};
+            } else if (tag==MNM_LSW_EXT_SCENE_CONTROLS) {
+                require(payloadBytes==MNM_LSW_SCENE_CONTROLS_BYTES,
+                        "Live scene controls extension size");
+                controlsSection={snapshotBytes,payloadBytes};
             } else {
                 require(!(flags&MNM_LSW_EXT_REQUIRED),"Unsupported required live scene extension");
             }
@@ -475,6 +495,7 @@ LiveSceneWorldInput decodeLiveSceneWorld(const assets::Bytes& bytes,std::uint64_
             state.shadowBelow=flags&MNM_LSW_CC_SHADOW_BELOW;
             state.unsupportedPose=flags&MNM_LSW_CC_UNSUPPORTED_POSE;
             state.bluePalette=flags&MNM_LSW_CC_BLUE_PALETTE;
+            state.paletteIndex=state.bluePalette?1u:0u;
             if (waves) {
                 const auto* printers=draw+MNM_LSW_CC_ROW_BYTES+MNM_LSW_OI_ROW_BYTES;
                 state.secondaryKinds={signedWord(printers),signedWord(printers+4)};
@@ -547,6 +568,29 @@ LiveSceneWorldInput decodeLiveSceneWorld(const assets::Bytes& bytes,std::uint64_
                 cv+=MNM_LSW_CREATURE_VISUAL_ROW;
             }
         }
+        if (creatureExtSection) {
+            const auto* ce=p+creatureExtSection->first;
+            require(!word(ce),"Live scene creature ext header");
+            ce+=MNM_LSW_CREATURE_EXT_HEADER;
+            for (auto& entity:input.entities) {
+                if (entity.identity.family!=game::Family::creature) continue;
+                const auto pal=word(ce+4*MNM_LSW_CE_PALETTE);
+                const auto sink=signedWord(ce+4*MNM_LSW_CE_WATER_SINK);
+                const auto flags=word(ce+4*MNM_LSW_CE_FLAGS);
+                const auto histFrame=word(ce+4*MNM_LSW_CE_HISTORY_FRAME);
+                require(pal<=6 && !(flags&~MNM_LSW_CE_ALL_FLAGS) &&
+                        sink>=-32768 && sink<=32767,"Live scene creature ext row");
+                auto& cd=*entity.creatureDraw;
+                cd.paletteIndex=pal;
+                cd.bluePalette=(pal==1);
+                cd.waterSinkDelta=sink;
+                cd.levitateJitter=(flags&MNM_LSW_CE_LEVITATE_JITTER)!=0;
+                cd.resetSecondaryShade=(flags&MNM_LSW_CE_RESET_SECONDARY_SHADE)!=0;
+                cd.aliveOrRaiseDead=(flags&MNM_LSW_CE_ALIVE_OR_RAISE_DEAD)!=0;
+                if (histFrame!=~Word(0)) cd.historyFrameOverride=histFrame;
+                ce+=MNM_LSW_CREATURE_EXT_ROW;
+            }
+        }
     }
     if (particles) {
         const auto* data=p+particlesAt;
@@ -580,17 +624,19 @@ LiveSceneWorldInput decodeLiveSceneWorld(const assets::Bytes& bytes,std::uint64_
             const bool colour=raster==MNM_LSW_PT_COLOUR_COPY ||
                 (particleBlend && raster>=MNM_LSW_PT_QUARTER_DESTINATION && raster<=MNM_LSW_PT_QUARTER_SOURCE);
             const bool additive=raster==MNM_LSW_PT_ADDITIVE;
+            const bool extended=extensible && raster==MNM_LSW_PT_EXTENDED;
             require(fine.x>=0 && unsigned(fine.x)/32<map.width &&
                     fine.y>=0 && unsigned(fine.y)/32<map.height && fine.z>=0 && fine.z<=65535 &&
                     w>=-2048 && w<=2048 && h>=-2048 && h<=2048 &&
-                    (raster<=MNM_LSW_PT_SILENT ||
+                    (raster<=MNM_LSW_PT_SILENT || extended ||
                      (particleRaster && (colour || additive) && w>=1 && w<=2 && h>=1 && h<=2)) && visible<=1 &&
                     (!visible || (raster==MNM_LSW_PT_FLY && flies.frames)),
                     "Live scene particle state");
             static constexpr SceneParticleRaster styles[]{SceneParticleRaster::unsupported,
                 SceneParticleRaster::fly,SceneParticleRaster::silent,SceneParticleRaster::colourCopy,
                 SceneParticleRaster::additive,SceneParticleRaster::quarterDestination,
-                SceneParticleRaster::half,SceneParticleRaster::quarterSource};
+                SceneParticleRaster::half,SceneParticleRaster::quarterSource,
+                SceneParticleRaster::unsupported};
             SceneParticleSource object{fine,w,h,styles[raster],visible!=0};
             if (particleRaster) {
                 const auto used=colour?std::size_t(w*h):additive?3u:0u;
@@ -603,6 +649,112 @@ LiveSceneWorldInput decodeLiveSceneWorld(const assets::Bytes& bytes,std::uint64_
                 }
             }
             objects.push_back(object);
+        }
+        if (particleExtSection) {
+            const auto* pe=p+particleExtSection->first;
+            const auto* peEnd=pe+particleExtSection->second;
+            state.cure.art=word(pe+4*MNM_LSW_PE_CURE_ART);
+            state.cure.frames=word(pe+4*MNM_LSW_PE_CURE_FRAMES);
+            state.subvert.art=word(pe+4*MNM_LSW_PE_SUBVERT_ART);
+            state.subvert.frames=word(pe+4*MNM_LSW_PE_SUBVERT_FRAMES);
+            const auto extCount=word(pe+4*MNM_LSW_PE_COUNT);
+            require(state.cure.frames<=8192 && bool(state.cure.art)==bool(state.cure.frames) &&
+                    state.subvert.frames<=8192 && bool(state.subvert.art)==bool(state.subvert.frames) &&
+                    extCount<=objects.size(),"Live scene particle ext header");
+            pe+=MNM_LSW_PARTICLE_EXT_HEADER;
+            std::optional<Word> prevSlot;
+            for (Word e=0;e<extCount;++e) {
+                require(std::size_t(peEnd-pe)>=MNM_LSW_PARTICLE_EXT_ROW,"Live scene particle ext row extent");
+                const auto slot=word(pe+4*MNM_LSW_PE_SLOT);
+                const auto kind=word(pe+4*MNM_LSW_PE_KIND);
+                const auto flags=word(pe+4*MNM_LSW_PE_FLAGS);
+                const auto w0=word(pe+4*MNM_LSW_PE_W0), w1=word(pe+4*MNM_LSW_PE_W1);
+                const auto w2=word(pe+4*MNM_LSW_PE_W2), w3=word(pe+4*MNM_LSW_PE_W3);
+                const auto w4=word(pe+4*MNM_LSW_PE_W4);
+                const auto shade=signedWord(pe+4*MNM_LSW_PE_SHADE);
+                const auto pal=signedWord(pe+4*MNM_LSW_PE_PALETTE);
+                const auto phase=word(pe+4*MNM_LSW_PE_PHASE);
+                const auto pwords=word(pe+4*MNM_LSW_PE_PAYLOAD_WORDS);
+                require(slot<objects.size() && (!prevSlot || slot>*prevSlot) &&
+                        pwords<=std::size_t(peEnd-pe-MNM_LSW_PARTICLE_EXT_ROW)/4u,
+                        "Live scene particle ext slot or payload");
+                prevSlot=slot;
+                auto& obj=objects[slot];
+                const auto* payload=pe+MNM_LSW_PARTICLE_EXT_ROW;
+                if (kind==MNM_LSW_PE_KIND_CURE) {
+                    require(flags<=1 && !pwords,"Live scene cure particle");
+                    obj.raster=SceneParticleRaster::cure;
+                    obj.ownerVisible=flags!=0;
+                } else if (kind==MNM_LSW_PE_KIND_SUBVERT) {
+                    require(flags<=1 && !pwords,"Live scene subvert particle");
+                    obj.raster=SceneParticleRaster::subvert;
+                    obj.ownerVisible=flags!=0;
+                } else if (kind==MNM_LSW_PE_KIND_FADING_GIB) {
+                    require(!pwords && w0 && w1 && w1<=8192 && w2<w1 && w3>=40 && w3<=128*1024 &&
+                            pal>=0 && pal<=6,"Live scene fading gib particle");
+                    obj.raster=SceneParticleRaster::fadingGib;
+                    obj.gib=SceneParticleGib{w0,w1,w2,w3,w4,shade,pal,phase,{}};
+                } else if (kind==MNM_LSW_PE_KIND_COLOUR) {
+                    require(flags<=3 && obj.width>=1 && obj.width<=int(MNM_LSW_PE_MAX_DIM) &&
+                            obj.height>=1 && obj.height<=int(MNM_LSW_PE_MAX_DIM) &&
+                            pwords==(std::size_t(obj.width*obj.height)+1u)/2u,
+                            "Live scene extended colour particle");
+                    obj.raster=SceneParticleRaster::extendedColour;
+                    obj.extendedMode=flags;
+                    obj.extendedPixels.resize(std::size_t(obj.width*obj.height));
+                    for (std::size_t px=0;px<obj.extendedPixels.size();++px)
+                        obj.extendedPixels[px]=std::uint16_t(payload[2*px]|Word(payload[2*px+1])<<8);
+                } else if (kind==MNM_LSW_PE_KIND_ADDITIVE) {
+                    require(!pwords && obj.width>=1 && obj.width<=int(MNM_LSW_PE_MAX_DIM) &&
+                            obj.height>=1 && obj.height<=int(MNM_LSW_PE_MAX_DIM),
+                            "Live scene extended additive particle");
+                    obj.raster=SceneParticleRaster::extendedAdditive;
+                    obj.rasterWords={std::uint16_t(w0),std::uint16_t(w1),std::uint16_t(w2),0};
+                } else {
+                    require(false,"Unsupported live scene particle ext kind");
+                }
+                pe+=MNM_LSW_PARTICLE_EXT_ROW+pwords*4u;
+            }
+            require(pe==peEnd,"Trailing live scene particle ext bytes");
+        }
+    }
+    if (trailsSection) {
+        const auto* tr=p+trailsSection->first;
+        const auto art=word(tr+4*MNM_LSW_TR_ART);
+        const auto frames=word(tr+4*MNM_LSW_TR_FRAMES);
+        const auto count=word(tr+4*MNM_LSW_TR_COUNT);
+        require(frames<=8192 && bool(art)==bool(frames) && count<=MNM_LSW_TRAILS_MAX &&
+                trailsSection->second==MNM_LSW_TRAILS_HEADER+count*MNM_LSW_TRAILS_ROW,
+                "Live scene trails header or size");
+        auto& trails=input.trails.emplace();
+        trails.art=art;
+        trails.frames=frames;
+        trails.segments.reserve(count);
+        tr+=MNM_LSW_TRAILS_HEADER;
+        for (Word i=0;i<count;++i,tr+=MNM_LSW_TRAILS_ROW) {
+            const auto frame=word(tr+4*MNM_LSW_TR_FRAME);
+            require(!frames || frame<frames,"Live scene trail frame");
+            trails.segments.push_back({
+                {signedWord(tr+4*MNM_LSW_TR_X0),signedWord(tr+4*MNM_LSW_TR_Y0),signedWord(tr+4*MNM_LSW_TR_Z0)},
+                {signedWord(tr+4*MNM_LSW_TR_X1),signedWord(tr+4*MNM_LSW_TR_Y1),signedWord(tr+4*MNM_LSW_TR_Z1)},
+                frame,signedWord(tr+4*MNM_LSW_TR_SHADE),signedWord(tr+4*MNM_LSW_TR_PALETTE)});
+        }
+    }
+    if (controlsSection) {
+        const auto* sc=p+controlsSection->first;
+        const auto flags=word(sc+4*MNM_LSW_SC_FLAGS);
+        const auto padX=word(sc+4*MNM_LSW_SC_CLIP_PAD_X);
+        const auto padY=word(sc+4*MNM_LSW_SC_CLIP_PAD_Y);
+        require(!(flags&~MNM_LSW_SC_ALL_FLAGS) && padX<=2048 && padY<=2048 &&
+                !word(sc+4*MNM_LSW_SC_RESERVED),"Live scene controls flags or padding");
+        input.runVisibility=(flags&MNM_LSW_SC_RUN_VISIBILITY)!=0;
+        input.clipPadX=padX;
+        input.clipPadY=padY;
+        input.highRes=(flags&MNM_LSW_SC_HIGH_RES)!=0;
+        if (flags&MNM_LSW_SC_BOX_SELECT) {
+            input.boxSelectRect=reconstruction::TerrainViewport{
+                signedWord(sc+4*MNM_LSW_SC_BOX_LEFT),signedWord(sc+4*MNM_LSW_SC_BOX_TOP),
+                signedWord(sc+4*MNM_LSW_SC_BOX_RIGHT),signedWord(sc+4*MNM_LSW_SC_BOX_BOTTOM)};
         }
     }
     return input;

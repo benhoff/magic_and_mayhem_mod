@@ -349,12 +349,23 @@ public:
     mnm::render::GlBlitter* bypassGl=nullptr;
     mnm::render::SurfaceId bypassCandidate=0, bypassCombined=0;
     std::array<int,2> bypassExtent{};
+    mnm::render::GlBlitter* preWorldGl=nullptr;
+    mnm::render::SurfaceId preWorldSurface=0;
+    std::array<int,2> preWorldExtent{};
+    mnm::render::GpuFrame preWorldFrame;
     void releaseBypassSurfaces() noexcept {
-        if (!bypassGl) return;
-        if (bypassCandidate) bypassGl->destroy(std::exchange(bypassCandidate,0));
-        if (bypassCombined) bypassGl->destroy(std::exchange(bypassCombined,0));
-        bypassExtent={};
-        bypassGl=nullptr;
+        if (bypassGl) {
+            if (bypassCandidate) bypassGl->destroy(std::exchange(bypassCandidate,0));
+            if (bypassCombined) bypassGl->destroy(std::exchange(bypassCombined,0));
+            bypassExtent={};
+            bypassGl=nullptr;
+        }
+        preWorldFrame={};
+        if (preWorldGl) {
+            if (preWorldSurface) preWorldGl->destroy(std::exchange(preWorldSurface,0));
+            preWorldExtent={};
+            preWorldGl=nullptr;
+        }
     }
     ~Impl() { releaseBypassSurfaces(); }
     std::uint32_t map=0;
@@ -363,6 +374,7 @@ public:
         bool native=false, bypassed=false;
         std::uint32_t tick=0,map=0;
         std::uint64_t pixels=0,different=0,outsidePixels=0,differentOutside=0;
+        QJsonObject diffDetail;
     } presentation;
     bool previousCompatibility=false;
     std::uint64_t nativeImports=0, compatibilityImports=0, resumedImports=0, hostBypassWorlds=0;
@@ -558,9 +570,15 @@ mnm::render::GpuFrame ResidentLiveScene::drawBypass(mnm::render::GlBlitter& gl,
         auto& targetGl=state.candidateRenderer?*state.candidateRenderer:gl;
         if (!state.player)
             state.player=std::make_unique<mnm::scene::LiveSceneWorldPlayer>(targetGl,state.store,state.profile);
-        mnm::render::GpuFrame frame;
-        targetGl.batch([&]{frame=state.player->drawScene(*input);});
+        mnm::render::GpuFrame prior;
         const auto [width,height]=input->surface;
+        if (residentSurface && gl.dimensions(residentSurface)==QSize(width,height)) {
+            capturePreWorldCanvas(gl,residentSurface);
+            prior=state.preWorldFrame;
+            state.preWorldFrame={};
+        }
+        mnm::render::GpuFrame frame;
+        targetGl.batch([&]{frame=state.player->drawScene(*input,prior.valid()?&prior:nullptr);});
         const auto& v=input->viewport;
         const bool partial=v.left!=0 || v.top!=0 || v.right!=width || v.bottom!=height;
         if (partial) {
@@ -577,7 +595,11 @@ mnm::render::GpuFrame ResidentLiveScene::drawBypass(mnm::render::GlBlitter& gl,
             gl.importGpu565(state.bypassCandidate,frame);
             gl.restoreSurface(residentSurface,state.bypassCombined);
             gl.copy(state.bypassCandidate,state.bypassCombined,{v.left,v.top,v.right,v.bottom},v.left,v.top);
+            gl.copy(state.bypassCandidate,residentSurface,{v.left,v.top,v.right,v.bottom},v.left,v.top);
             frame=gl.presentGpu(state.bypassCombined);
+        } else if (residentSurface && gl.dimensions(residentSurface)==QSize(width,height)) {
+            gl.importGpu565(residentSurface,frame);
+            frame=gl.presentGpu(residentSurface);
         }
         state.presentation.native=true;
         state.presentation.bypassed=true;
@@ -612,6 +634,28 @@ mnm::render::GpuFrame ResidentLiveScene::drawBypass(mnm::render::GlBlitter& gl,
     return {};
 }
 
+void ResidentLiveScene::capturePreWorldCanvas(mnm::render::GlBlitter& gl,
+        mnm::render::SurfaceId residentSurface) {
+    auto& state=*impl_;
+    state.preWorldFrame={};
+    if (!residentSurface || state.shadow) return;
+    const auto dim=gl.dimensions(residentSurface);
+    if (dim.width()<=0 || dim.height()<=0 || dim.width()>2048 || dim.height()>2048) return;
+    const std::array<int,2> extent{dim.width(),dim.height()};
+    if (state.preWorldGl && (state.preWorldGl!=&gl || state.preWorldExtent!=extent)) {
+        if (state.preWorldSurface) state.preWorldGl->destroy(std::exchange(state.preWorldSurface,0));
+        state.preWorldExtent={};
+        state.preWorldGl=nullptr;
+    }
+    if (!state.preWorldSurface) {
+        state.preWorldGl=&gl;
+        state.preWorldExtent=extent;
+        state.preWorldSurface=gl.allocate(extent[0],extent[1],{16,{0xf800,0x07e0,0x001f}});
+    }
+    gl.restoreSurface(residentSurface,state.preWorldSurface);
+    state.preWorldFrame=gl.presentGpu(state.preWorldSurface);
+}
+
 mnm::render::GpuFrame ResidentLiveScene::draw(mnm::render::GlBlitter& gl,
         const std::shared_ptr<const mnm::scene::LiveSceneWorldInput>& input,
         const mnm::render::GpuFrame& legacy,mnm::render::SurfaceId legacySurface,
@@ -637,6 +681,7 @@ mnm::render::GpuFrame ResidentLiveScene::draw(mnm::render::GlBlitter& gl,
             return legacy;
         }
     }
+    const auto clearPreWorld=qScopeGuard([&]{state.preWorldFrame={};});
     if (state.shadow && !input->reference) return legacy;
     std::optional<mnm::render::Image> reference;
     const auto readReference=[&] {
@@ -681,14 +726,29 @@ mnm::render::GpuFrame ResidentLiveScene::draw(mnm::render::GlBlitter& gl,
                     state.rasterTraceReport.insert("world",QString::number(input->world));
                     state.rasterTraceReport.insert("tick",qint64(input->tick));
                 };
-                if (diagnosticCompare)
-                    frame=state.player->drawComposed(*input,readReference,comparison);
-                else
+                if (diagnosticCompare) {
+                    const auto* prior=(state.preWorldFrame.valid() &&
+                        state.preWorldFrame.size()==QSize(input->surface[0],input->surface[1]))
+                        ?&state.preWorldFrame:nullptr;
+                    frame=state.player->drawComposed(*input,readReference,comparison,{},prior);
+                    if ((comparison.different || comparison.differentOutside) && comparison.firstDiff) {
+                        const auto& d=*comparison.firstDiff;
+                        state.presentation.diffDetail=QJsonObject{
+                            {"first_x",d.x},{"first_y",d.y},
+                            {"candidate_rgb565",QString::number(d.candidate,16)},
+                            {"reference_rgb565",QString::number(d.reference,16)},
+                            {"bbox",QJsonArray{d.minX,d.minY,d.maxX,d.maxY}},
+                            {"view",int(input->camera.view)}};
+                    }
+                } else
                     comparison=state.player->compare(*input,*reference,observer);
             } else {
                 const auto before=gl.stats().nativeReadbacks;
                 const auto reads=qScopeGuard([&]{state.compareReads+=gl.stats().nativeReadbacks-before;});
-                frame=state.player->draw(*input,legacySurface,&comparison);
+                const auto* prior=(state.preWorldFrame.valid() &&
+                    state.preWorldFrame.size()==QSize(input->surface[0],input->surface[1]))
+                    ?&state.preWorldFrame:nullptr;
+                frame=state.player->draw(*input,legacySurface,&comparison,false,prior);
             }
             ++state.comparedFrames;
             state.lastComparedWorld=input->world;
@@ -759,7 +819,10 @@ mnm::render::GpuFrame ResidentLiveScene::draw(mnm::render::GlBlitter& gl,
                 state.shadowComparisons.append(sample);
             }
         } else {
-            frame=state.player->draw(*input,legacySurface);
+            const auto* prior=(state.preWorldFrame.valid() &&
+                state.preWorldFrame.size()==QSize(input->surface[0],input->surface[1]))
+                ?&state.preWorldFrame:nullptr;
+            frame=state.player->draw(*input,legacySurface,nullptr,false,prior);
             if (state.forestPresent) {
                 state.presentation.native=true;
                 state.noteSceneObservation(*input);
@@ -938,6 +1001,7 @@ void ResidentLiveScene::viewportImported(std::uint64_t world) {
         if (!p.native) {
             sample.insert("refusal",state.refusal);
             if (!state.refusedEntity.isEmpty()) sample.insert("entity",state.refusedEntity);
+            if (!p.diffDetail.isEmpty()) sample.insert("diff_detail",p.diffDetail);
         }
         samples.append(sample);
     }

@@ -159,6 +159,12 @@ void SceneRenderer::adoptNativeCanvas(const Image& image){
     renderer_.update(canvas_,0,0,image);
     valid_=true;
 }
+void SceneRenderer::adoptGpuCanvas(const GpuFrame& frame){
+    checkThread();if(drawing_)throw std::runtime_error("Previous scene frame is incomplete");
+    valid_=false;
+    renderer_.importGpu565(canvas_,frame);
+    valid_=true;
+}
 void SceneRenderer::beginFrame(const std::vector<SceneDraw>& draws,SceneStart start){
     auto owned=draws;
     beginFrame(std::move(owned),start);

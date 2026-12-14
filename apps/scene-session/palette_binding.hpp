@@ -1,4 +1,5 @@
 #pragma once
+#include "../../assets/persistence.hpp"
 #include "../../assets/profile.hpp"
 #include "../../assets/resources/resource_manager.hpp"
 #include "../../renderer/scenes/scene_renderer.hpp"
@@ -9,6 +10,7 @@ namespace mnm::scene {
 // Numeric conversion is locale independent, with the original decimal-prefix
 // behavior; nonfinite/out-of-domain values are rejected before use.
 reconstruction::PaletteEffectProfile paletteEffectProfile(const assets::ProfileSnapshot&);
+reconstruction::PaletteEffectProfile paletteEffectProfile(const assets::Config&);
 std::vector<reconstruction::PaletteRgb> paletteSources(const assets::Sprite&);
 struct PaletteBindingLimits {
  std::size_t resources=128;

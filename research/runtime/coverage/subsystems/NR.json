@@ -43934,11 +43934,13 @@
       "documents": [
         "apps/scene-session/README.md",
         "research/formats/live-scene-world-v1.md",
-        "research/runtime/coverage-ledger.md"
+        "research/runtime/coverage-ledger.md",
+        "research/runtime/ledger/rendering.md"
       ],
       "evidence": [
         "LSW.forest-extensible-v24-sm09-20261213",
-        "LSW.forest-host-bypass-optin-diff-20261214"
+        "LSW.forest-host-bypass-optin-diff-20261214",
+        "LSW.scene-session-completeness-20261214"
       ],
       "id": "NR.scene-extensible-v24-sm09",
       "implementation": [
@@ -43946,24 +43948,33 @@
         "apps/scene-session/creature_cell_draw.cpp",
         "apps/scene-session/creature_cell_draw.hpp",
         "apps/scene-session/live_world_player.cpp",
+        "apps/scene-session/live_world_player.hpp",
         "apps/scene-session/live_world_source.cpp",
         "apps/scene-session/live_world_source.hpp",
+        "apps/scene-session/palette_binding.hpp",
+        "apps/scene-session/palette_profile.cpp",
         "apps/scene-session/particle_cell_draw.cpp",
         "apps/scene-session/profiles/forest-quick-battle.json",
+        "apps/scene-session/resource_manifest.cpp",
+        "apps/scene-session/resource_manifest.hpp",
         "apps/scene-session/session.cpp",
         "apps/scene-session/session.hpp",
         "apps/scene-session/source_snapshot.hpp",
         "protocols/include/mnm/live_scene_world_v1.h",
+        "renderer/scenes/scene_renderer.cpp",
+        "renderer/scenes/scene_renderer.hpp",
         "runtime/scene/live_scene_world.h",
+        "runtime/terrain-handoff/live_scene_particles.h",
         "runtime/terrain-handoff/live_scene_world.h"
       ],
       "kind": "native_policy",
       "original": [],
       "remaining_gaps": [
-        "Live Apple M1 observation now exercises Forest views 0-3 (views [15, 2, 1, 2]), non-Forest Realms/Celtic/Plains (12/14 pixel-exact in opt-in diff; 146/146 bypassed cleanly), and live SM09 selection corners (10 frames) + target markers (1 frame) alongside unit tests in live-scene-world-test for all five effect printers, unblended 2-pass fallback, height-clip chain break, vertical health bars, task icons, and afterimage history.",
-        "Bounded live opt-in pixel differences were observed on Celtic Plains ticks 17-18 (1 px each) and Forest views/SM09 ticks 59 (3 px) and 67-68 (362 px and 329 px); diagnosing those residual diffs, capturing live health_bar/task_icon/afterimage frames, effect printers outside {0, 2, 3, 4, 5, 31}, unknown required TLV sections, and PE32 draw-skip/replacement remain open."
+        "Live Apple M1 opt-in pixel-diff on the reconciled tree now matches 151/151 Realms/Celtic/Plains frames (0 differing pixels out of 72,480,000; 0 fallbacks) and 291/291 Realms/Celtic/Forest views 0-3 + SM09 frames (0 differing pixels out of 139,680,000; views [272, 6, 7, 6], selected_frames=264; tick 59 and tick 67/68 trails 0 diffs).",
+        "Diagnostic investigation on view-0 tick 68 also proved an original Chaos.exe bug at 0x4e0758..0x4e075c passing 0, 0 instead of -30000 for kind-9 clipOffset/waterSink so 0x5002e1 reads stale OOB trail-buffer memory (subseg[k].x2 - subseg[k+1].x1) as clip.bottom; native SceneSession intentionally renders the uncorrupted trail without copying the OOB read.",
+        "Unit and Apple M1 GPU tests in live-scene-world-test exercise TLV Tags 3-6, palettes 0..6, printers 2/6/7/10..30, two-pass underwater split + water-sink + clipPadX, Levitate RNG, mode-3 box-selection, effects 0x17/0x21, Cure/Subvert/fading-gib/large particles, kind-9 trails, runVisibility, and retained GPU canvas adoption; live gameplay captures of rarer combat/spell branches (health_bar, task_icon, afterimage, Levitate, electrocution, Cure/Subvert, fading gibs, effects 0x17/0x21, mode-3 box-select) and full renderer replacement remain separate milestones."
       ],
-      "scope": "Replace hardcoded Forest effect/type tables with extensible TLV live scene snapshot envelope v24 (MNM_LSW_EXTENSIBLE_VERSION=24, Tag 1 effect draw metadata for global 0x6de6e1 blend flag and per-instance printer/lit/visible/always-visible/height-clipped, Tag 2 SM09 creature visual descriptors for afterimage flags/suppression, target markers, selection corners, attach2, task icon, and vertical health bars), descriptor-driven sprite hash binding (types: []), lifted camera.view 0..3 and realm/surface locks, and SM09 rendering wired into SceneSession::compose. Verified by 4 Apple M1 unit tests and 45/45 pixel-identical live Forest Save/Load/Resume/Quit frames (21 pre-load ticks 1-21, 24 post-load ticks 8-31) on Apple M1.",
+      "scope": "Extensible TLV live scene snapshot envelope v24 (MNM_LSW_EXTENSIBLE_VERSION=24, Tag 1 effect draw metadata including special bags 0x17/0x21, Tag 2 SM09 creature visual descriptors, Tag 3 extended creature state with palettes 0..6 via CFG/Encrypted/tables.cfg, water-sink +0xcff, Levitate jitter +0x798/+0xa0, electrocution history +0x855, shade reset +0x821, and box-select eligibility, Tag 4 extended particles for Cure/Subvert/fading-gibs/1..64 colour & additive rects, Tag 5 kind-9 3D trail segments via Lines.spr, and Tag 6 scene controls for runVisibility 0x4fd3d1..0x4fd42e, mode-3 rectangle box-selection 0x6903e8/0x690438, clip padding 0x6e1f70/0x6e1f74, and highRes 0x6de6d5), complete 0x5002a0 sprite printer coverage (0..7, 10..34) across artifacts, effects, and creatures, two-pass underwater bottom-split clipping, zero-readback GPU retained-canvas adoption (SceneRenderer::adoptGpuCanvas), descriptor-driven sprite hash binding (types: []), and 4-view/multi-realm live presentation.",
       "status": {
         "comparison": "none",
         "implementation": "scoped",
@@ -43987,10 +43998,7 @@
         "apps/qt-shell/resident_raster_comparison.cpp",
         "apps/qt-shell/resident_world_session.cpp",
         "apps/scene-session/CMakeLists.txt",
-        "apps/scene-session/live_world_player.hpp",
         "apps/scene-session/palette_binding.cpp",
-        "apps/scene-session/resource_manifest.cpp",
-        "apps/scene-session/resource_manifest.hpp",
         "assets/sprite_loader.cpp",
         "compat/legacy/canvas_world.cpp",
         "compat/legacy/world_continuous.cpp",
@@ -44002,8 +44010,6 @@
         "reconstruction/rendering/world_dispatch.hpp",
         "reconstruction/rendering/world_opaque.hpp",
         "renderer/blit.hpp",
-        "renderer/scenes/scene_renderer.cpp",
-        "renderer/scenes/scene_renderer.hpp",
         "runtime/terrain-handoff/observer.c",
         "tests/resource-fixtures.hpp",
         "tools/build-scene-observer.py",
@@ -44016,11 +44022,13 @@
       "confidence": "high_within_scope",
       "documents": [
         "apps/scene-session/README.md",
-        "research/runtime/coverage-ledger.md"
+        "research/runtime/coverage-ledger.md",
+        "research/runtime/ledger/rendering.md"
       ],
       "evidence": [
         "LSW.forest-host-bypass-optin-diff-20261214",
-        "LSW.forest-pe32-draw-consumer-bypass-20261214"
+        "LSW.forest-pe32-draw-consumer-bypass-20261214",
+        "LSW.scene-session-completeness-20261214"
       ],
       "id": "NR.scene-host-bypass-optin-diff",
       "implementation": [
@@ -44037,9 +44045,9 @@
       "kind": "native_policy",
       "original": [],
       "remaining_gaps": [
-        "PE32 still runs original simulation and traversal/CPU side effects; host-side bypass removes host compatibility World double-rendering, dual GPU readbacks, and 480k-pixel diffs only, leaving PE32 draw-skip and full renderer replacement as separate milestones.",
-        "Under opt-in diagnostic pixel-diff, Realms/Celtic/Plains (Celtic Plains One (small)) matched 12/14 frames pixel-for-pixel (ticks 1-16) with 1 differing pixel on ticks 17-18, and live Forest views 1-3 + SM09 matched 20/23 frames pixel-for-pixel across views [15, 2, 1, 2] with selected_frames=10 and target_marker_frames=1 while falling back on 3 frames (tick 59: 3 px; ticks 67-68: 362 px and 329 px) before resuming pixel-exact on ticks 69-74; diagnosing those residual live pixel diffs and capturing live health_bar/task_icon/afterimage frames remain open.",
-        "Paired Apple M1 time-to-pacer baseline captures 13 advancing updates in Arm A (diagnostic diff) and 53 in Arm B (host-side bypass) over matched 12s Save/Load/Resume/Quit dwells; sustained >100-update cadence runs and broader realm/map matrices remain separate checks."
+        "Default host-side bypass still leaves PE32 running original simulation and traversal/CPU side effects (opt-in PE32 draw-consumer bypass is tracked separately under NR.scene-pe32-draw-consumer-bypass; full renderer replacement remains a separate milestone).",
+        "Under opt-in diagnostic pixel-diff on Apple M1, Realms/Celtic/Plains matches 151/151 frames pixel-for-pixel (0 differing pixels, 0 fallbacks) and Forest views 0-3 + SM09 matches 291/291 frames pixel-for-pixel (0 differing pixels, 0 fallbacks). Under default host-side bypass with GPU retained-canvas adoption (dedicated preWorldSurface consumer + residentSurface sync), Forest views 0-3 + SM09 bypassed 510/510 Worlds with 0 fallbacks and 0 GPU readbacks (4.36 ms prepare, 8.03 ms render, 0.20 ms present per World).",
+        "Live gameplay captures of rarer spell/UI branches and broader realm matrices remain separate checks."
       ],
       "scope": "Default SceneSession World ownership to host-side bypass when MNM_LIVE_SCENE_FOREST_PRESENT=1 and MNM_LIVE_SCENE_COMPARE_FRAMES is unset or 0, skipping legacy compatibility World decoding/rendering, dual GPU readbacks, and 480k-pixel diffs on the host hot path while preserving seamless single-frame compatibility fallback on refusal. Opt-in diagnostic dual-readback pixel-diff remains available via MNM_LIVE_SCENE_COMPARE_FRAMES=1..96. Isolates bypass SceneSession GPU surfaces onto a shared-context GlBlitter to preserve the resident 64-handle surface budget, composites partial viewports GPU-to-GPU without readbacks, and reports views, realms, SM09 overlay counts, host bypass counters, and paired Apple M1 engine-thread time-to-pacer and inside-pacer baselines.",
       "status": {
@@ -107922,6 +107930,61 @@
       "scope": "Apple M1 GPU unit tests including bit-for-bit baseline-vs-optimized multi-frame pixel-exactness check across terrain edits and camera view changes; live Apple M1 Forest opt-in pixel-diff (180/182 pixel-exact, 0 regressions); live Realms/Celtic/Plains Quick Battle with PE32 bypass (178/178 Worlds, 20.02 FPS, 12.11 ms/World); and matched-binary paired Apple M1 Forest time-to-pacer benchmark (Arm A MNM_LIVE_SCENE_OPT_BASELINE=1 vs Arm B default optimized) achieving full 20 Hz engine cadence (19.98 FPS, 13.58 ms/World, 20.98 ms median time_to_pacer).",
       "sha256": "69b53992d4ee2aa051576145f047526758906f10f808248834f2046140ee25c9",
       "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": 0,
+          "pointer": "/observations/celtic_plains_optin_diff/different_pixels"
+        },
+        {
+          "equals": 0,
+          "pointer": "/observations/celtic_plains_optin_diff/fallbacks"
+        },
+        {
+          "equals": 151,
+          "pointer": "/observations/celtic_plains_optin_diff/frames"
+        },
+        {
+          "equals": 0,
+          "pointer": "/observations/forest_views_sm09_optin_diff/different_pixels"
+        },
+        {
+          "equals": 291,
+          "pointer": "/observations/forest_views_sm09_optin_diff/native_imports"
+        },
+        {
+          "equals": true,
+          "pointer": "/observations/forest_views_sm09_host_bypass/host_bypass"
+        },
+        {
+          "equals": 510,
+          "pointer": "/observations/forest_views_sm09_host_bypass/world_bypassed_worlds"
+        },
+        {
+          "equals": 0,
+          "pointer": "/observations/forest_views_sm09_host_bypass/fallbacks"
+        },
+        {
+          "equals": 0,
+          "pointer": "/observations/forest_views_sm09_host_bypass/total_native_readbacks"
+        },
+        {
+          "equals": 0,
+          "pointer": "/observations/forest_views_sm09_host_bypass/candidate_readbacks"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "LSW.scene-session-completeness-20261214",
+      "kind": "live_observation",
+      "record": "research/runtime/scene-session-completeness-20261214.json",
+      "scope": "Apple M1 unit tests (TLV Tags 3-6, palettes 0..6, printers 2/6/7/10..30, two-pass underwater split + water-sink + clipPadX, Levitate RNG, mode-3 box-select, effects 0x17/0x21, Cure/Subvert/fading-gibs/large particles, kind-9 trails, runVisibility, retained GPU canvas adoption, plus menu-storage-bridge, menu-resident-quit, and native-render-worker) plus combined-tree live Apple M1 verification of Celtic Plains opt-in pixel-diff (151/151 exact), Forest views 0-3 + SM09 + trails opt-in pixel-diff (291/291 exact), and Forest views 0-3 + SM09 default host-side bypass (510/510 Worlds, 0 fallbacks, 0 readbacks).",
+      "sha256": "92dc49f2450c1888c2cb5d25125853b5b14ad1acf47dbd59999d264af3354e0f",
+      "sources_pointer": "/sources"
     }
   ],
   "scenarios": [
@@ -115935,6 +115998,24 @@
       "id": "SCENE.forest-scene-draw-perf-20261214",
       "level": "live_observation",
       "scope": "Apple M1 GPU unit tests including bit-for-bit baseline-vs-optimized multi-frame pixel-exactness check across terrain edits and camera view changes; live Apple M1 Forest opt-in pixel-diff (180/182 pixel-exact, 0 regressions); live Realms/Celtic/Plains Quick Battle with PE32 bypass (178/178 Worlds, 20.02 FPS, 12.11 ms/World); and matched-binary paired Apple M1 Forest time-to-pacer benchmark (Arm A MNM_LIVE_SCENE_OPT_BASELINE=1 vs Arm B default optimized) achieving full 20 Hz engine cadence (19.98 FPS, 13.58 ms/World, 20.98 ms median time_to_pacer).",
+      "tests": [
+        "tests/live-scene-world-test.cpp",
+        "tests/menu-resident-quit-test.cpp",
+        "tests/menu-storage-bridge-test.cpp",
+        "tests/native-render-worker-test.cpp"
+      ]
+    },
+    {
+      "behaviors": [
+        "NR.scene-extensible-v24-sm09",
+        "NR.scene-host-bypass-optin-diff"
+      ],
+      "evidence": [
+        "LSW.scene-session-completeness-20261214"
+      ],
+      "id": "SCENE.scene-session-completeness-20261214",
+      "level": "live_observation",
+      "scope": "Apple M1 unit tests (TLV Tags 3-6, palettes 0..6, printers 2/6/7/10..30, two-pass underwater split + water-sink + clipPadX, Levitate RNG, mode-3 box-select, effects 0x17/0x21, Cure/Subvert/fading-gibs/large particles, kind-9 trails, runVisibility, retained GPU canvas adoption, plus menu-storage-bridge, menu-resident-quit, and native-render-worker) plus combined-tree live Apple M1 verification of Celtic Plains opt-in pixel-diff (151/151 exact), Forest views 0-3 + SM09 + trails opt-in pixel-diff (291/291 exact), and Forest views 0-3 + SM09 default host-side bypass (510/510 Worlds, 0 fallbacks, 0 readbacks).",
       "tests": [
         "tests/live-scene-world-test.cpp",
         "tests/menu-resident-quit-test.cpp",

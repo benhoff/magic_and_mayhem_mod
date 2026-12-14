@@ -1,11 +1,17 @@
 #pragma once
 
 #include "source_snapshot.hpp"
+#include "../../reconstruction/rendering/kind8_random.hpp"
 #include "../../reconstruction/rendering/terrain_traversal.hpp"
 
+#include <functional>
 #include <map>
 
 namespace mnm::scene {
+
+struct SceneSpriteBounds {
+    int width = 0, height = 0, originX = 0, originY = 0;
+};
 
 struct SceneVisualHistoryEntry {
     int x = 0, y = 0;
@@ -36,12 +42,20 @@ struct SceneCreatureCellDraw {
     std::optional<int> rasterClipOffset{};
     std::optional<std::uint32_t> bodyFrameOverride{};
     bool isAfterimage = false;
+    unsigned paletteIndex = 0;
+    int waterSinkDelta = -30000;
+    bool allowTwoPass = false;
 };
+
+using SceneSpriteBoundsLookup = std::function<std::optional<SceneSpriteBounds>(
+    const assets::ResourceId&, std::uint32_t)>;
 
 // Bodies, projected shadows, afterimages, markers, and health bars from owned cell state.
 std::vector<SceneCreatureCellDraw> planCreatureCellDraws(
     const SceneSourceSnapshot&, const assets::MapAsset&, const assets::TerrainCatalog&,
     const std::vector<reconstruction::TerrainVisit>&, const reconstruction::TerrainCamera&,
-    SceneVisualHistory* history = nullptr, std::vector<SceneVerticalBarDraw>* bars = nullptr);
+    SceneVisualHistory* history = nullptr, std::vector<SceneVerticalBarDraw>* bars = nullptr,
+    reconstruction::Kind8Random* rng = nullptr,
+    const SceneSpriteBoundsLookup& spriteBounds = {});
 
 }

@@ -75,16 +75,21 @@ int shadowOffset(const assets::MapAsset& map,const assets::TerrainCatalog& catal
     return checkedInt(offset-height);
 }
 
+bool isSupportedCreaturePrinter(int kind) {
+    return kind==0 || (kind>=2 && kind<=7) || (kind>=10 && kind<=32) || kind==34;
+}
+
 void appendCreature(std::vector<SceneCreatureCellDraw>& rows,std::size_t index,
         const SceneSourceSnapshot& source,const assets::MapAsset& map,const assets::TerrainCatalog& catalog,
         const reconstruction::TerrainVisit& visit,unsigned view,int extra,int& wrap,
-        SceneVisualHistory* history,std::vector<SceneVerticalBarDraw>* bars) {
+        SceneVisualHistory* history,std::vector<SceneVerticalBarDraw>* bars,
+        reconstruction::Kind8Random* rng,const SceneSpriteBoundsLookup& spriteBounds) {
     const auto& actor=source.entities[index];
     const auto& style=*actor.creatureDraw;
     const auto& cells=*source.creatureCells;
     if (style.unsupportedPose || actor.width<1 || actor.width>2 || actor.layers.size()!=1 ||
         !actor.layers.front().animation.fixedFrame || style.facing>=8 || cells.artView>=4 ||
-        !((style.kind>=2 && style.kind<=5) || style.kind==31) ||
+        !isSupportedCreaturePrinter(style.kind) || style.paletteIndex>6 ||
         (style.shadowKind!=-1 && style.shadowKind!=1))
         throw std::invalid_argument("Creature cell draw has unsupported pose or printer in slot " +
             std::to_string(actor.identity.slot));
@@ -140,13 +145,32 @@ void appendCreature(std::vector<SceneCreatureCellDraw>& rows,std::size_t index,
     const auto offset=actor.layers.front().animation.fixedFrameOffset.value_or(reconstruction::AnimationOffset{});
     const auto projected=projectDelta(view,dx,dy);
     const auto anchorX=visit.anchorX+projected[0]+artX[art];
-    const auto anchorY=visit.anchorY+projected[1]+16*visit.layer-actor.fine.z+artY[art];
-    const int x=checkedInt(anchorX+offset.x), y=checkedInt(anchorY+offset.y);
+    auto anchorY=visit.anchorY+projected[1]+16*visit.layer-actor.fine.z+artY[art];
+    const int x=checkedInt(anchorX+offset.x);
+    int y=checkedInt(anchorY+offset.y);
     const int priority=checkedInt(std::int64_t(wrap)+extra);
     const reconstruction::SpriteDepth depth{depthX,depthY,depthZ,checkedInt(std::int64_t(priority)+6)};
     const auto& light=*source.publishedLight;
     int shade=light.samples[(std::size_t(visit.layer/2)*map.height+visit.row)*map.width+visit.column];
     if (actor.owner==cells.player && cells.player>=0) shade=std::max(shade,cells.ownShadeFloor);
+    // Rectangle box-selection (0x6903e8 == 3, 0x4fa39c..0x4fa3db): AABB overlap
+    // adds +32 to local_e4 before damage/bias/clamp/quantize, cascading to all
+    // derived rows while suppressing enemy hover red palette 2.
+    bool boxHit=false;
+    if (source.boxSelectRect && style.aliveOrRaiseDead && spriteBounds) {
+        const auto& layer=actor.layers.front();
+        if (const auto bounds=spriteBounds(layer.animation.resource,*layer.animation.fixedFrame)) {
+            const auto& rect=*source.boxSelectRect;
+            const auto x0=std::int64_t(x)-bounds->originX;
+            const auto y0=std::int64_t(y)-bounds->originY;
+            const auto x1=x0+bounds->width;
+            const auto y1=y0+bounds->height;
+            if (x0<rect.right && x1>=rect.left && y0<rect.bottom && y1>=rect.top) {
+                shade+=32;
+                boxHit=true;
+            }
+        }
+    }
     auto bodyShade=std::int64_t(shade);
     if (style.shadeDamage<0 && shade>-111)
         bodyShade=std::max<std::int64_t>(-111,bodyShade+style.shadeDamage);
@@ -160,9 +184,12 @@ void appendCreature(std::vector<SceneCreatureCellDraw>& rows,std::size_t index,
         if (offset!=0x8ad0u)
             clipOffset=int(offset)-(offset>=0x8000u?0x10000:0);
     }
-    // The picker adjusts the queued body after light quantization.
+    // The picker adjusts the queued body after light quantization (suppressed in box-select mode 3).
     const auto queuedShade=quantize(int(bodyShade));
-    const auto finalShade=style.pointerHit?std::min(127,queuedShade+32):queuedShade;
+    const auto secondaryShade=style.resetSecondaryShade
+        ? quantize(int(std::int16_t(shade))) : queuedShade;
+    const auto finalShade=(!source.boxSelectRect && style.pointerHit)
+        ? std::min(127,queuedShade+32) : queuedShade;
     // SM09 native-owned visual history ring (0051fa60): record pre-jitter body pose
     // keyed by (slot, generation) without double-rotating on same-tick recomposition.
     SceneVisualHistorySlot* historySlot=nullptr;
@@ -175,34 +202,53 @@ void appendCreature(std::vector<SceneCreatureCellDraw>& rows,std::size_t index,
         if (!slot.hasTick || slot.lastTick!=source.tick) {
             slot.entries[2]=slot.entries[1];
             slot.entries[1]=slot.entries[0];
-            slot.entries[0]={x,y,*actor.layers.front().animation.fixedFrame,true};
+            slot.entries[0]={x,y,style.historyFrameOverride.value_or(*actor.layers.front().animation.fixedFrame),true};
             slot.lastTick=source.tick;
             slot.hasTick=true;
         }
         historySlot=&slot;
     }
-    rows.push_back({index,style.kind,x,y,reconstruction::spriteDepthKey(depth,view),finalShade});
-    // When the split is below the frame, the lower dispatch is empty.
-    // A wave samples destination words and never uses the picker's tint.
-    const bool secondary=style.secondaryKinds[0]!=-1 || style.secondaryKinds[1]!=-1;
-    if ((style.kind==31 || secondary) && clipOffset && *clipOffset>=0)
-        rows.back().rasterClipOffset=clipOffset;
+    // Levitate vertical screen-Y jitter (0x4fa522..0x4fa55f): executes after picking
+    // and visual history recording, shifting body/secondary/shadow/overlays upward.
+    if (style.levitateJitter && rng) {
+        const auto jitter=(rng->next()&0x7fffffffu)%10u;
+        if (jitter<4u) {
+            y=checkedInt(std::int64_t(y)-int(jitter));
+            anchorY-=int(jitter);
+        }
+    }
+    const unsigned basePalette=style.paletteIndex?style.paletteIndex:(style.bluePalette?1u:0u);
+    const unsigned bodyPalette=(!source.boxSelectRect && !boxHit && style.pointerHit &&
+                                actor.owner!=cells.player)?2u:basePalette;
+    {
+        SceneCreatureCellDraw bodyRow{index,style.kind,x,y,reconstruction::spriteDepthKey(depth,view),finalShade};
+        bodyRow.rasterClipOffset=clipOffset;
+        bodyRow.paletteIndex=bodyPalette;
+        bodyRow.waterSinkDelta=style.waterSinkDelta;
+        bodyRow.allowTwoPass=true;
+        rows.push_back(bodyRow);
+    }
     for (unsigned k=0;k<style.secondaryKinds.size();++k) {
         const int kind=style.secondaryKinds[k];
         if (kind==-1) continue;
-        if (kind<15 || kind>22)
+        if (!isSupportedCreaturePrinter(kind))
             throw std::invalid_argument("Unsupported secondary creature printer " + std::to_string(kind));
         auto wave=depth;
         wave.priority=checkedInt(std::int64_t(priority)+7+k);
-        rows.push_back({index,kind,x,y,reconstruction::spriteDepthKey(wave,view),queuedShade});
-        if (clipOffset && *clipOffset>=0) rows.back().rasterClipOffset=clipOffset;
+        SceneCreatureCellDraw secRow{index,kind,x,y,reconstruction::spriteDepthKey(wave,view),secondaryShade};
+        secRow.rasterClipOffset=clipOffset;
+        secRow.paletteIndex=basePalette;
+        secRow.waterSinkDelta=style.waterSinkDelta;
+        secRow.allowTwoPass=true;
+        rows.push_back(secRow);
     }
     if (style.shadowKind==1) {
         auto shadow=depth;
         shadow.priority=checkedInt(std::int64_t(priority)+3);
-        rows.push_back({index,1,x,checkedInt(std::int64_t(y)+shadowOffset(map,catalog,visit,actor)),
-            reconstruction::spriteDepthKey(shadow,view),quantize(shade)});
-        rows.back().rasterClipOffset=clipOffset;
+        SceneCreatureCellDraw shadowRow{index,1,x,checkedInt(std::int64_t(y)+shadowOffset(map,catalog,visit,actor)),
+            reconstruction::spriteDepthKey(shadow,view),quantize(shade)};
+        shadowRow.rasterClipOffset=clipOffset;
+        rows.push_back(shadowRow);
     }
     // SM09 afterimage attachments (004fa849..004fa9bc + 0051faa0).
     if (historySlot && style.visual && style.visual->haste && !cells.suppressAfterimages) {
@@ -213,10 +259,13 @@ void appendCreature(std::vector<SceneCreatureCellDraw>& rows,std::size_t index,
             auto afterDepth=depth;
             afterDepth.priority=checkedInt(std::int64_t(priority)+6+k);
             SceneCreatureCellDraw row{index,kind,entry.x,entry.y,
-                reconstruction::spriteDepthKey(afterDepth,view),queuedShade};
+                reconstruction::spriteDepthKey(afterDepth,view),secondaryShade};
             row.bodyFrameOverride=entry.frame;
             row.isAfterimage=true;
-            if (clipOffset && *clipOffset>=0) row.rasterClipOffset=clipOffset;
+            row.rasterClipOffset=clipOffset;
+            row.paletteIndex=basePalette;
+            row.waterSinkDelta=style.waterSinkDelta;
+            row.allowTwoPass=true;
             rows.push_back(row);
         }
     }
@@ -283,7 +332,8 @@ void appendCreature(std::vector<SceneCreatureCellDraw>& rows,std::size_t index,
 std::vector<SceneCreatureCellDraw> planCreatureCellDraws(
         const SceneSourceSnapshot& source,const assets::MapAsset& map,const assets::TerrainCatalog& catalog,
         const std::vector<reconstruction::TerrainVisit>& visits,const reconstruction::TerrainCamera& camera,
-        SceneVisualHistory* history,std::vector<SceneVerticalBarDraw>* bars) {
+        SceneVisualHistory* history,std::vector<SceneVerticalBarDraw>* bars,
+        reconstruction::Kind8Random* rng,const SceneSpriteBoundsLookup& spriteBounds) {
     if (!source.creatureCells) return {};
     if (camera.view>3 || !source.publishedLight || !source.terrainPlayer)
         throw std::invalid_argument("Creature cell draw requires a valid World publication");
@@ -326,7 +376,8 @@ std::vector<SceneCreatureCellDraw> planCreatureCellDraws(
         const auto emit=[&](std::uint32_t slot,int extra,int& wrap) {
             if (!cells.fog || cells.player<0 || visible.count(slot)) {
                 const auto first=rows.size();
-                appendCreature(rows,slots.at(slot),source,map,catalog,visit,camera.view,extra,wrap,history,bars);
+                appendCreature(rows,slots.at(slot),source,map,catalog,visit,camera.view,extra,wrap,
+                    history,bars,rng,spriteBounds);
                 for (auto j=first;j<rows.size();++j) rows[j].visit=i;
             }
         };

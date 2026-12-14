@@ -3,6 +3,69 @@
 Record new rendering, `SceneSession`, World/canvas drawing, picking, and
 OpenGL/Qt presentation milestones here (newest first).
 
+## SceneSession v24 completeness, residual live diff resolution, and trails, 2026-12-14
+
+Closed the remaining `SceneSession` game-state refusals and diagnosed/resolved
+the live Apple M1 opt-in pixel diffs under `NR.scene-extensible-v24-sm09` and
+`NR.scene-host-bypass-optin-diff`:
+
+- **Wire & producer completeness (`MNM_LSW_EXTENSIBLE_VERSION = 24`)**: added
+  backward-compatible TLV Tags 3 (`CREATURE_EXT`: palettes `0..6` via
+  `CFG/Encrypted/tables.cfg`, water-sink `+0xcff`, Levitate jitter `+0x798/+0xa0`,
+  electrocution history frame override `+0x855`, secondary shade reset `+0x821`,
+  box-select eligibility), 4 (`PARTICLE_EXT` / `MNM_LSW_PT_EXTENDED`: Cure,
+  Subvert, fading gibs from `Creatures/BodyParts/*.spr`, arbitrary `1..64` colour
+  and additive rects), 5 (`TRAILS`: `Lines.spr` + up to 1,024 `kind == 9` 3D
+  world-space trail segments), and 6 (`SCENE_CONTROLS`: `runVisibility`
+  `0x4fd3d1..0x4fd42e`, mode-3 box selection `0x6903e8 == 3` / `0x690438`,
+  padded clip destinations `0x6e1f70/0x6e1f74`, `highRes` `0x6de6d5`), plus
+  special effect bags `0x17` (falling terrain block) and `0x21` (totem/guardian
+  marker).
+- **Renderer & planner completeness**: unified `0x5002a0` sprite printer
+  emission (`0..7`, `10..34`) across artifacts, effects, and creatures; full
+  two-pass underwater bottom-split clipping (`allowTwoPass` + `waterSinkDelta`
+  + `clipPadX`); exact `0x4e0480`/`0x4dfd00`/`0x4df9a0`/`0x4df840` toroidal
+  voxel-clipped `kind == 9` trail rendering; zero-readback GPU retained-canvas
+  adoption (`SceneRenderer::adoptGpuCanvas` + `SceneStart::retainedCanvas`, with
+  dedicated `preWorldSurface` consumer isolation and `residentSurface` sync in
+  host-side bypass); and `gl_.batch(...)` grouping in `LiveSceneWorldPlayer::draw`.
+- **Combined-tree Apple M1 verification**
+  ([scene-session-completeness-20261214.json](../scene-session-completeness-20261214.json),
+  `LSW.scene-session-completeness-20261214`, SHA-256
+  `92dc49f2450c1888c2cb5d25125853b5b14ad1acf47dbd59999d264af3354e0f`, 13,406 bytes;
+  bounded inputs archive `57a42486f9c47f7d6370bf6bf6a1bac801c21f6583d838930c84703335353c33`,
+  710,291 bytes):
+  - **Celtic Plains opt-in diff**: **151/151 frames pixel-exact** (`0` differing
+    pixels out of `72,480,000`, `0` fallbacks, `normal_quit_retired: true`) —
+    resolves both the 1-px uncovered terrain crack diffs (via pre-World retained
+    GPU canvas adoption) and `Unsupported artifact printer 2`.
+  - **Forest views 0–3 + SM09 opt-in diff**: **291/291 frames pixel-exact**
+    (`0` differing pixels out of `139,680,000`, `0` fallbacks, `views: [272, 6, 7, 6]`,
+    `selected_frames: 264`, `normal_quit_retired: true`). Tick 59 (`3` px in view 2)
+    resolved via `runVisibility` (`0x4fd3d1..0x4fd42e`), and tick 67 trails resolved
+    via `z -> x -> y` outcode order and endpoint-relative truncate-after-add voxel
+    clipping (`0x4dfd00`). Diagnostic investigation on view-0 tick 68 also proved
+    that unpatched `Chaos.exe` (`0x4e0758..0x4e075c`) passes `0, 0` instead of
+    `-30000` for `kind == 9` `clipOffset`/`waterSink`, causing `0x5002e1` to read
+    stale OOB trail-buffer memory (`subseg[k].x2 - subseg[k+1].x1`) as `clip.bottom`;
+    `SceneSession` intentionally renders the uncorrupted trail without copying the
+    OOB read.
+  - **Forest views 0–3 + SM09 host-side bypass**: **510/510 Worlds bypassed**
+    with `0` fallbacks, `0` GPU readbacks (`total_native_readbacks: 0`,
+    `candidate_readbacks: 0`), `views: [479, 10, 10, 11]`, `selected_frames: 465`,
+    `target_marker_frames: 461`, `draw_profile`: `4.36 ms` prepare / `8.03 ms`
+    render / `0.20 ms` present per World, and clean quit (`normal_quit_retired: true`).
+  - **Apple M1 GPU unit tests**: 4/4 passed (`live-scene-world-test`,
+    `menu-storage-bridge-test`, `menu-resident-quit-test`,
+    `native-render-worker-test`), `original/` manifest verified (`2,927/2,927`)
+    before and after every run, and zero user-journal errors during the run window.
+- **Remaining boundaries**: default host-side bypass leaves PE32 executing
+  original simulation/traversal/picking (opt-in PE32 draw-consumer bypass is
+  tracked under `NR.scene-pe32-draw-consumer-bypass`; full renderer replacement
+  remains a separate milestone); rarer spell/UI branches are verified by unit/GPU
+  tests rather than live combat captures; no register status is promoted beyond
+  `live_observation` / `scoped`.
+
 ## Indexed GPU atlas, batching, and zero-copy `SceneSession::drawScene` optimization, 2026-12-14
 
 `NR.scene-session-draw-perf` eliminates the host-side `SceneSession` GPU cache

@@ -17,7 +17,7 @@ add_executable(neighbor-replay route_neighbor_replay.cpp)
 target_link_libraries(neighbor-replay PRIVATE mnm_pathfinding)
 
 include(CTest)
-if(BUILD_TESTING)
+if(BUILD_TESTING AND CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     foreach(component IN ITEMS route-request route-search route-neighbors route-creature-acceptance route-movement route-cell route-occupancy route-validity route-cell-validity route-record-query route-cell-support route-boundary route-clearance route-scalar route-world)
         add_executable(${component}-test "../../tests/${component}-test.cpp")
         target_link_libraries(${component}-test PRIVATE mnm_pathfinding)

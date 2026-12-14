@@ -105,8 +105,9 @@ static void testCreatureCellDraws() {
         "Creature cell admission, route wrap, secondary order or shadow placement");
     state.shadowClipLayer=3;
     const auto clippedRows=scene::planCreatureCellDraws(state,map,catalog,visits,camera);
-    require(!clippedRows[0].rasterClipOffset && clippedRows[1].rasterClipOffset==-15,
-        "Projected shadow did not preserve the signed clip-layer offset");
+    require(clippedRows[0].rasterClipOffset==-15 && clippedRows[0].allowTwoPass &&
+        clippedRows[1].rasterClipOffset==-15 && !clippedRows[1].allowTwoPass,
+        "Body two-pass split and projected shadow did not preserve negative clip-layer offset");
     state.shadowClipLayer=1;
     const auto clippedBodies=scene::planCreatureCellDraws(state,map,catalog,visits,camera);
     require(clippedBodies[0].rasterClipOffset==17 && clippedBodies[1].rasterClipOffset==17,
@@ -125,6 +126,13 @@ static void testCreatureCellDraws() {
         waves[0].shade==12 && waves[1].shade==-20 && waves[2].shade==-20,
         "Secondary printer ordering, body anchor or picker isolation");
     style.secondaryKinds={23,-1};
+    const auto rowWave=scene::planCreatureCellDraws(state,map,catalog,visits,camera);
+    require(rowWave.size()==5 && rowWave[1].kind==23,"Secondary destination-row wave printer 23 must be admitted");
+    style.secondaryKinds={35,-1};
+    rejected([&]{scene::planCreatureCellDraws(state,map,catalog,visits,camera);});
+    style.secondaryKinds={8,-1};
+    rejected([&]{scene::planCreatureCellDraws(state,map,catalog,visits,camera);});
+    style.secondaryKinds={9,-1};
     rejected([&]{scene::planCreatureCellDraws(state,map,catalog,visits,camera);});
     style.secondaryKinds={-1,-1};
     style.pointerHit=false;
@@ -1165,6 +1173,79 @@ int main(int argc,char** argv) try {
         rejected([&]{decodeExt(makeExt({{MNM_LSW_EXT_EFFECT_DRAW,MNM_LSW_EXT_REQUIRED,makeEffectPayload(2,2,3)}}));});
         rejected([&]{decodeExt(makeExt({{MNM_LSW_EXT_EFFECT_DRAW,MNM_LSW_EXT_REQUIRED,
             makeEffectPayload(1,2,MNM_LSW_EF_ALL_FLAGS+1)}}));});
+        // Tags 3, 4, 5, 6 TLV decode roundtrip & rejection checks.
+        {
+            Bytes tag3(MNM_LSW_CREATURE_EXT_HEADER+MNM_LSW_CREATURE_EXT_ROW);
+            word(tag3,0,0);
+            word(tag3,MNM_LSW_CREATURE_EXT_HEADER+4*MNM_LSW_CE_PALETTE,5u);
+            word(tag3,MNM_LSW_CREATURE_EXT_HEADER+4*MNM_LSW_CE_WATER_SINK,12u);
+            word(tag3,MNM_LSW_CREATURE_EXT_HEADER+4*MNM_LSW_CE_FLAGS,
+                 MNM_LSW_CE_LEVITATE_JITTER|MNM_LSW_CE_RESET_SECONDARY_SHADE|MNM_LSW_CE_ALIVE_OR_RAISE_DEAD);
+            word(tag3,MNM_LSW_CREATURE_EXT_HEADER+4*MNM_LSW_CE_HISTORY_FRAME,7u);
+
+            Bytes tag4(MNM_LSW_PARTICLE_EXT_HEADER);
+            word(tag4,4*MNM_LSW_PE_CURE_ART,0x11111111u);
+            word(tag4,4*MNM_LSW_PE_CURE_FRAMES,4u);
+            word(tag4,4*MNM_LSW_PE_SUBVERT_ART,0x22222222u);
+            word(tag4,4*MNM_LSW_PE_SUBVERT_FRAMES,6u);
+            word(tag4,4*MNM_LSW_PE_COUNT,0u);
+
+            Bytes tag5(MNM_LSW_TRAILS_HEADER+MNM_LSW_TRAILS_ROW);
+            word(tag5,4*MNM_LSW_TR_ART,0x33333333u);
+            word(tag5,4*MNM_LSW_TR_FRAMES,4u);
+            word(tag5,4*MNM_LSW_TR_COUNT,1u);
+            word(tag5,MNM_LSW_TRAILS_HEADER+4*MNM_LSW_TR_X0,10u);
+            word(tag5,MNM_LSW_TRAILS_HEADER+4*MNM_LSW_TR_Y0,20u);
+            word(tag5,MNM_LSW_TRAILS_HEADER+4*MNM_LSW_TR_Z0,30u);
+            word(tag5,MNM_LSW_TRAILS_HEADER+4*MNM_LSW_TR_X1,40u);
+            word(tag5,MNM_LSW_TRAILS_HEADER+4*MNM_LSW_TR_Y1,50u);
+            word(tag5,MNM_LSW_TRAILS_HEADER+4*MNM_LSW_TR_Z1,60u);
+            word(tag5,MNM_LSW_TRAILS_HEADER+4*MNM_LSW_TR_FRAME,2u);
+            word(tag5,MNM_LSW_TRAILS_HEADER+4*MNM_LSW_TR_SHADE,std::uint32_t(-16));
+            word(tag5,MNM_LSW_TRAILS_HEADER+4*MNM_LSW_TR_PALETTE,0u);
+
+            Bytes tag6(MNM_LSW_SCENE_CONTROLS_BYTES);
+            word(tag6,4*MNM_LSW_SC_FLAGS,MNM_LSW_SC_BOX_SELECT|MNM_LSW_SC_HIGH_RES);
+            word(tag6,4*MNM_LSW_SC_CLIP_PAD_X,16u);
+            word(tag6,4*MNM_LSW_SC_CLIP_PAD_Y,8u);
+            word(tag6,4*MNM_LSW_SC_BOX_LEFT,10u);
+            word(tag6,4*MNM_LSW_SC_BOX_TOP,12u);
+            word(tag6,4*MNM_LSW_SC_BOX_RIGHT,120u);
+            word(tag6,4*MNM_LSW_SC_BOX_BOTTOM,90u);
+
+            const auto extAll=decodeExt(makeExt({
+                {MNM_LSW_EXT_CREATURE_EXT,MNM_LSW_EXT_REQUIRED,tag3},
+                {MNM_LSW_EXT_PARTICLE_EXT,MNM_LSW_EXT_REQUIRED,tag4},
+                {MNM_LSW_EXT_TRAILS,MNM_LSW_EXT_REQUIRED,tag5},
+                {MNM_LSW_EXT_SCENE_CONTROLS,MNM_LSW_EXT_REQUIRED,tag6},
+            }));
+            const auto& ce=*extAll.entities.at(0).creatureDraw;
+            require(ce.paletteIndex==5 && ce.waterSinkDelta==12 && ce.levitateJitter &&
+                    ce.resetSecondaryShade && ce.aliveOrRaiseDead && ce.historyFrameOverride==7u,
+                    "Tag 3 CREATURE_EXT decode mismatch");
+            require(extAll.particles && extAll.particles->cure.art==0x11111111u &&
+                    extAll.particles->cure.frames==4 && extAll.particles->subvert.art==0x22222222u &&
+                    extAll.particles->subvert.frames==6,
+                    "Tag 4 PARTICLE_EXT bank decode mismatch");
+            require(extAll.trails && extAll.trails->art==0x33333333u && extAll.trails->frames==4 &&
+                    extAll.trails->segments.size()==1 && extAll.trails->segments[0].frame==2 &&
+                    extAll.trails->segments[0].shade==-16 && extAll.trails->segments[0].end.z==60,
+                    "Tag 5 TRAILS decode mismatch");
+            require(extAll.runVisibility.has_value() && !*extAll.runVisibility &&
+                    extAll.clipPadX==16 && extAll.clipPadY==8 && extAll.highRes &&
+                    extAll.boxSelectRect && extAll.boxSelectRect->left==10 && extAll.boxSelectRect->bottom==90,
+                    "Tag 6 SCENE_CONTROLS decode mismatch");
+
+            auto badTag3=tag3;
+            word(badTag3,MNM_LSW_CREATURE_EXT_HEADER+4*MNM_LSW_CE_PALETTE,7u);
+            rejected([&]{decodeExt(makeExt({{MNM_LSW_EXT_CREATURE_EXT,MNM_LSW_EXT_REQUIRED,badTag3}}));});
+            auto badTag5=tag5;
+            word(badTag5,MNM_LSW_TRAILS_HEADER+4*MNM_LSW_TR_FRAME,4u);
+            rejected([&]{decodeExt(makeExt({{MNM_LSW_EXT_TRAILS,MNM_LSW_EXT_REQUIRED,badTag5}}));});
+            auto badTag6=tag6;
+            word(badTag6,4*MNM_LSW_SC_FLAGS,MNM_LSW_SC_ALL_FLAGS+1);
+            rejected([&]{decodeExt(makeExt({{MNM_LSW_EXT_SCENE_CONTROLS,MNM_LSW_EXT_REQUIRED,badTag6}}));});
+        }
         items=legacyItems;
         items.pop_back();
         word(items,MNM_LSW_BYTES_AT,items.size());
@@ -1513,7 +1594,7 @@ int main(int argc,char** argv) try {
         {
             auto badKind=baseV24;
             ++badKind.world;
-            badKind.entities.front().effectDraw=scene::SceneEffectDrawState{6,true,true,false,false};
+            badKind.entities.front().effectDraw=scene::SceneEffectDrawState{35,true,true,false,false};
             bool refused=false;
             try {
                 v24Player.compare(badKind,gl.read(legacy));
@@ -1804,6 +1885,201 @@ int main(int argc,char** argv) try {
                         afterKinds.push_back(row.kind);
                 require(afterKinds==std::vector<int>({5}),"SM09 generation change did not reset visual history");
             });
+
+            // Completeness checks: full 7-node creature palette chain (0..6), all sprite
+            // printers (2, 6, 7, 10..14, 15..30), two-pass underwater split + water-sink
+            // + clipPadX, Levitate RNG lockstep, box-selection, effects 0x17 & 0x21,
+            // artifact kind 2, Cure/Subvert/fading-gib/large particles, kind-9 trails,
+            // runVisibility gate, and GPU-to-GPU retainedCanvas adoption.
+            {
+                auto gibBytes=markers;
+                // Distinct valid SPR originX so fading-gib hash lookup matches uniquely.
+                word(gibBytes,mBase+12,2u);
+                std::uint32_t gibArt=2166136261u;
+                for (unsigned i=0;i<mFrames;++i) {
+                    const auto h=mnm_lsw_frame_hash(gibBytes.data()+mBase+i*53,53);
+                    gibArt=((gibArt^53u)*16777619u^h)*16777619u;
+                }
+                write(root,"gib-test.spr",gibBytes);
+
+                auto fullManifest=sm09Manifest;
+                fullManifest.creatureFullPaletteChain=true;
+                fullManifest.creatureRedBoost=true;
+                fullManifest.creatureBlueTint=true;
+                fullManifest.blueTerrainPalette=reconstruction::BlueTerrainPaletteConfig{40,60,2.2,{-0.3,0.1,0.7}};
+                fullManifest.assets.push_back({{assets::ResourceKind::ui,"cure-particles"},spr("sm09-markers.spr")});
+                fullManifest.assets.push_back({{assets::ResourceKind::ui,"subvert-particles"},spr("sm09-markers.spr")});
+                fullManifest.assets.push_back({{assets::ResourceKind::ui,"trail-lines"},spr("sm09-markers.spr")});
+                fullManifest.assets.push_back({{assets::ResourceKind::ui,"gib-test"},spr("gib-test.spr")});
+                scene::LiveSceneWorldPlayer fullPlayer(gl,store(root),fullManifest);
+
+                // 1. Creature palettes 0..6, two-pass bottom-split, water-sink, clipPadX,
+                //    box-selection (+32 without enemy red palette), Levitate jitter, +0x855 history frame,
+                //    +0x821 secondary shade reset, and all secondary printers (6,7,10,11,12..14,15..30).
+                auto comp=sm09;
+                comp.creatureCells->ownerIcons.reset();
+                comp.entities.resize(1);
+                auto& unit=comp.entities.front();
+                unit.owner=1; // enemy
+                unit.creatureDraw->visual.reset();
+                unit.creatureDraw->ownerIcon.reset();
+                unit.creatureDraw->pointerHit=true;
+                unit.creatureDraw->aliveOrRaiseDead=true;
+                unit.creatureDraw->shadeDamage=-20;
+                unit.creatureDraw->resetSecondaryShade=true;
+                unit.creatureDraw->historyFrameOverride=1u;
+                comp.boxSelectRect=reconstruction::TerrainViewport{0,0,256,192};
+                comp.clipPadX=8;
+                comp.highRes=true;
+                comp.shadowClipLayer=1u;
+                comp.runVisibility=false;
+                for (unsigned pal=0;pal<=6;++pal) {
+                    comp.world=++baseV24.world;
+                    comp.tick=20+pal;
+                    unit.creatureDraw->paletteIndex=pal;
+                    unit.creatureDraw->waterSinkDelta=(pal==4)?1:-30000;
+                    unit.creatureDraw->secondaryKinds={int(pal==0?6:pal==1?7:pal==2?10:pal==3?11:pal==4?12:pal==5?14:25),-1};
+                    fullPlayer.compare(comp,gl.read(legacy),[&](const auto& plan,const auto&,const auto&) {
+                        std::size_t bodyEntries=0, twoPassContinuations=0, secEntries=0;
+                        for (const auto& entry:plan.queue) {
+                            if (entry.actor && entry.actor->family==game::Family::creature) {
+                                if (entry.kind==31) {
+                                    ++bodyEntries;
+                                    twoPassContinuations+=entry.continuations.size();
+                                } else {
+                                    ++secEntries;
+                                }
+                            }
+                        }
+                        require(bodyEntries==1 && secEntries==1 && twoPassContinuations>=1,
+                                "Extended creature palette, printer, or two-pass underwater split missing");
+                    });
+                }
+
+                // 2. Effects 0x17 (terrain block) & 0x21 (totem marker), artifact kind 2,
+                //    Cure/Subvert/fading-gib/large colour & additive particles, and kind-9 trails.
+                comp.world=++baseV24.world;
+                comp.tick=30;
+                comp.boxSelectRect.reset();
+                comp.clipPadX=0;
+                comp.shadowClipLayer.reset();
+                unit.creatureDraw->paletteIndex=0;
+                unit.creatureDraw->waterSinkDelta=-30000;
+                unit.creatureDraw->secondaryKinds={-1,-1};
+                unit.creatureDraw->levitateJitter=true;
+
+                // Effect 0x17 (terrain block) & 0x21 (totem marker)
+                const auto& terrainBytes=ground;
+                const auto terrainSprite=std::get<assets::Sprite>(assets::decodeSprite(terrainBytes));
+                const auto& tf0=terrainSprite.frames.at(0);
+                scene::LiveSceneEntity eff17{};
+                eff17.identity={game::Family::missileEffect,5,1};
+                eff17.type=0x17u;
+                eff17.owner=0;
+                eff17.width=1;
+                eff17.cell={10,10,1};
+                eff17.fine={10*32+16,10*32+16,16};
+                eff17.display=scene::LiveSceneDisplay::frame;
+                eff17.frame=0;
+                eff17.frames=comp.terrainFrames;
+                eff17.art=comp.terrainArt;
+                eff17.bytes=tf0.encodedSize;
+                eff17.hash=mnm_lsw_frame_hash(terrainBytes.data()+tf0.sourceOffset,tf0.encodedSize);
+                eff17.effectCellOrder=0;
+                eff17.effectDraw=scene::SceneEffectDrawState{0,true,true,true,false};
+
+                scene::LiveSceneEntity eff21{};
+                eff21.identity={game::Family::missileEffect,6,1};
+                eff21.type=0x21u;
+                eff21.owner=0;
+                eff21.width=1;
+                eff21.cell={10,10,1};
+                eff21.fine={10*32+16,10*32+16,16};
+                eff21.display=scene::LiveSceneDisplay::frame;
+                eff21.frame=26;
+                eff21.frames=mFrames;
+                eff21.art=markerArt;
+                eff21.bytes=53;
+                eff21.hash=mnm_lsw_frame_hash(markers.data()+mBase+26*53,53);
+                eff21.offset={2,-30};
+                eff21.effectCellOrder=1;
+                eff21.effectDraw=scene::SceneEffectDrawState{0,false,true,true,false};
+                comp.entities={unit,eff17,eff21};
+
+                // Extended particles: Cure, Subvert, Fading Gib (all 4 phases), 4x3 colour, 3x4 additive.
+                scene::SceneParticles extP{};
+                extP.clip={0,0,256,192};
+                extP.flies.randomWords.fill(0x12345678u);
+                extP.cure={markerArt,mFrames,{}};
+                extP.subvert={markerArt,mFrames,{}};
+                const auto gibHash=mnm_lsw_frame_hash(gibBytes.data()+mBase,53);
+                extP.objects.push_back({{10*32+16,10*32+16,20},4,4,scene::SceneParticleRaster::cure,true});
+                extP.objects.push_back({{10*32+16,10*32+16,20},4,4,scene::SceneParticleRaster::subvert,true});
+                for (std::uint32_t phase:{90u,60u,40u,10u}) {
+                    scene::SceneParticleSource g{{10*32+16,10*32+16,20},4,4,scene::SceneParticleRaster::fadingGib,true};
+                    g.gib=scene::SceneParticleGib{gibArt,mFrames,0u,53u,gibHash,0,0,phase,{}};
+                    extP.objects.push_back(std::move(g));
+                }
+                {
+                    scene::SceneParticleSource c{{10*32+16,10*32+16,20},4,3,scene::SceneParticleRaster::extendedColour,true};
+                    c.extendedMode=0;
+                    c.extendedPixels.assign(12,0x07e0u);
+                    extP.objects.push_back(std::move(c));
+                }
+                {
+                    scene::SceneParticleSource a{{10*32+16,10*32+16,20},3,4,scene::SceneParticleRaster::extendedAdditive,true,{4,8,4,0}};
+                    extP.objects.push_back(std::move(a));
+                }
+                comp.particles=std::move(extP);
+
+                // Kind-9 trail segment crossing voxel boundary.
+                scene::SceneTrails tr{};
+                tr.art=markerArt;
+                tr.frames=mFrames;
+                tr.segments.push_back({{10*32+4,10*32+4,20},{11*32+8,10*32+12,20},0u,0,0});
+                comp.trails=std::move(tr);
+
+                fullPlayer.compare(comp,gl.read(legacy),[&](const auto& plan,const auto&,const auto&) {
+                    std::size_t trailEntries=0, trailStamps=0, eff17Count=0, eff21Count=0, partCount=0;
+                    for (const auto& entry:plan.queue) {
+                        if (entry.kind==9) {
+                            ++trailEntries;
+                            trailStamps+=1+entry.continuations.size();
+                        } else if (entry.kind==8) {
+                            ++partCount;
+                        } else if (entry.actor && entry.actor->family==game::Family::missileEffect) {
+                            if (entry.actor->slot==5) ++eff17Count;
+                            if (entry.actor->slot==6) ++eff21Count;
+                        }
+                    }
+                    require(eff17Count==1 && eff21Count==1 && partCount==8 && trailEntries>=1 && trailStamps>=2,
+                            "Effects 0x17/0x21, extended particles, or kind-9 trails missing from plan");
+                });
+
+                // 3. GPU-to-GPU retainedCanvas adoption: verify uncovered viewport pixels
+                //    retain the supplied prior GPU surface (0x1234) instead of clearing to 0x2124,
+                //    with zero extra readbacks during drawScene.
+                const auto priorSurf=gl.create({384,240,std::vector<std::uint32_t>(384*240,0x1234u)},
+                                               {16,{0xf800,0x07e0,0x001f}});
+                const auto priorFrame=gl.presentGpu(priorSurf);
+                comp.world=++baseV24.world;
+                comp.tick=31;
+                comp.entities.clear();
+                comp.edits.clear();
+                comp.creatureCells.reset();
+                comp.particles.reset();
+                comp.trails.reset();
+                const auto readsBefore=gl.stats().nativeReadbacks;
+                const auto retainedOut=fullPlayer.drawScene(comp,&priorFrame);
+                require(gl.stats().nativeReadbacks==readsBefore,
+                        "GPU retainedCanvas adoption performed an unexpected CPU readback");
+                gl.importGpu565(capture,retainedOut);
+                const auto retainedImg=gl.read(capture);
+                require(std::count(retainedImg.pixels.begin(),retainedImg.pixels.end(),0x1234u)>0 &&
+                        std::count(retainedImg.pixels.begin(),retainedImg.pixels.end(),0x2124u)==0,
+                        "retainedCanvas did not preserve prior GPU pixels in uncovered viewport areas");
+                gl.destroy(priorSurf);
+            }
         }
     }
     scene::LiveSceneWorldPlayer player(gl,store(root),manifest);

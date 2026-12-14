@@ -38,6 +38,10 @@ struct LiveSceneWorldInput {
     std::optional<unsigned> shadowClipLayer;
     std::optional<std::array<double,3>> terrainTint;
     bool effectBlendEnabled=true;
+    std::optional<bool> runVisibility;
+    unsigned clipPadX=0, clipPadY=0;
+    bool highRes=true;
+    std::optional<reconstruction::TerrainViewport> boxSelectRect;
     std::uint32_t tick, terrainFrames, terrainArt;
     std::size_t wireBytes=0;
     std::shared_ptr<const LiveTerrain> terrain;
@@ -62,6 +66,7 @@ struct LiveSceneWorldInput {
     std::vector<Edit> edits;
     std::optional<SceneCreatureCells> creatureCells;
     std::optional<SceneParticles> particles;
+    std::optional<SceneTrails> trails;
     struct Artifact {
         SceneArtifact pose;
         std::uint32_t bytes, hash, art, frames;

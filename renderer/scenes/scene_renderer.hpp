@@ -68,6 +68,8 @@ public:
     // Explicit native producer handoff. Caller supplies fully defined owned
     // native pixels; original destination snapshots are not an initialization.
     void adoptNativeCanvas(const Image&);
+    // GPU-to-GPU native canvas adoption without CPU readback.
+    void adoptGpuCanvas(const GpuFrame&);
     bool drawNext(std::size_t budget);
     bool drawNext(const SceneBatchBudget&);
     std::optional<SceneUploadNeed> uploadNeed() const;

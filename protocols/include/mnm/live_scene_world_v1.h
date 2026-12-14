@@ -176,6 +176,7 @@ enum {
 #define MNM_LSW_PT_QUARTER_DESTINATION 5u
 #define MNM_LSW_PT_HALF 6u
 #define MNM_LSW_PT_QUARTER_SOURCE 7u
+#define MNM_LSW_PT_EXTENDED 8u
 /* V17 extends each row with four little-endian raster words. Both tags
  * admit 1–2 pixels per axis. Copy uses row-major RGB565 pixels, additive
  * uses three low-16-bit channel increments. Unused words are zero. */
@@ -264,7 +265,7 @@ enum { MNM_LSW_EXT_TAG, MNM_LSW_EXT_SIZE, MNM_LSW_EXT_FLAGS, MNM_LSW_EXT_HEADER_
 #define MNM_LSW_EXT_REQUIRED 1u
 #define MNM_LSW_EXT_ALL_FLAGS 1u
 #define MNM_LSW_EXT_MAX_SECTIONS 64u
-#define MNM_LSW_EXT_MAX_BYTES 65536u
+#define MNM_LSW_EXT_MAX_BYTES 262144u
 
 /* Tag 1 (required): global effect-blend toggle (0x6de6e1 != 0) plus per-effect
  * pre-traversal draw state in active-effect entity order. */
@@ -302,6 +303,73 @@ enum {
 #define MNM_LSW_CV_HAS_BAR 16u
 #define MNM_LSW_CV_HAS_ATTACH2 32u
 #define MNM_LSW_CV_ALL_FLAGS 63u
+
+/* Tag 3 (required): extended creature state (full 0..6 palette index, water
+ * sink delta +0xcff, Levitate jitter flag, +0x821 shade reset, box-selection
+ * eligibility, and primary history frame when +0x855 overrides display). */
+#define MNM_LSW_EXT_CREATURE_EXT 3u
+#define MNM_LSW_CREATURE_EXT_HEADER 4u
+enum {
+    MNM_LSW_CE_PALETTE, MNM_LSW_CE_WATER_SINK, MNM_LSW_CE_FLAGS,
+    MNM_LSW_CE_HISTORY_FRAME, MNM_LSW_CE_WORDS
+};
+#define MNM_LSW_CREATURE_EXT_ROW (4u*MNM_LSW_CE_WORDS)
+#define MNM_LSW_CE_LEVITATE_JITTER 1u
+#define MNM_LSW_CE_RESET_SECONDARY_SHADE 2u
+#define MNM_LSW_CE_ALIVE_OR_RAISE_DEAD 4u
+#define MNM_LSW_CE_ALL_FLAGS 7u
+
+/* Tag 4 (required): extended kind-8 particle records (Cure.spr 0x5c74fc,
+ * Subvert.spr 0x5c7514, fading gibs 0x5c752c, and arbitrary-extent colour
+ * and additive rectangles up to 64x64). */
+#define MNM_LSW_EXT_PARTICLE_EXT 4u
+enum {
+    MNM_LSW_PE_CURE_ART, MNM_LSW_PE_CURE_FRAMES,
+    MNM_LSW_PE_SUBVERT_ART, MNM_LSW_PE_SUBVERT_FRAMES,
+    MNM_LSW_PE_COUNT, MNM_LSW_PE_HEADER_WORDS
+};
+#define MNM_LSW_PARTICLE_EXT_HEADER (4u*MNM_LSW_PE_HEADER_WORDS)
+enum {
+    MNM_LSW_PE_SLOT, MNM_LSW_PE_KIND, MNM_LSW_PE_FLAGS,
+    MNM_LSW_PE_W0, MNM_LSW_PE_W1, MNM_LSW_PE_W2, MNM_LSW_PE_W3, MNM_LSW_PE_W4,
+    MNM_LSW_PE_SHADE, MNM_LSW_PE_PALETTE, MNM_LSW_PE_PHASE,
+    MNM_LSW_PE_PAYLOAD_WORDS, MNM_LSW_PE_ROW_WORDS
+};
+#define MNM_LSW_PARTICLE_EXT_ROW (4u*MNM_LSW_PE_ROW_WORDS)
+#define MNM_LSW_PE_KIND_CURE 1u
+#define MNM_LSW_PE_KIND_SUBVERT 2u
+#define MNM_LSW_PE_KIND_FADING_GIB 3u
+#define MNM_LSW_PE_KIND_COLOUR 4u
+#define MNM_LSW_PE_KIND_ADDITIVE 5u
+#define MNM_LSW_PE_MAX_DIM 64u
+
+/* Tag 5 (required): kind-9 World trails (0x6cd792 / 0x6ddd30 Lines.spr). */
+#define MNM_LSW_EXT_TRAILS 5u
+#define MNM_LSW_TRAILS_MAX 1024u
+enum { MNM_LSW_TR_ART, MNM_LSW_TR_FRAMES, MNM_LSW_TR_COUNT, MNM_LSW_TR_HEADER_WORDS };
+#define MNM_LSW_TRAILS_HEADER (4u*MNM_LSW_TR_HEADER_WORDS)
+enum {
+    MNM_LSW_TR_X0, MNM_LSW_TR_Y0, MNM_LSW_TR_Z0,
+    MNM_LSW_TR_X1, MNM_LSW_TR_Y1, MNM_LSW_TR_Z1,
+    MNM_LSW_TR_FRAME, MNM_LSW_TR_SHADE, MNM_LSW_TR_PALETTE,
+    MNM_LSW_TR_ROW_WORDS
+};
+#define MNM_LSW_TRAILS_ROW (4u*MNM_LSW_TR_ROW_WORDS)
+
+/* Tag 6 (required): World scene controls (visibility pass gate 0x5e140c +
+ * MAP+0x66ca/0x66ce, padded clip 0x6e1f70/0x6e1f74, high-res flag 0x6de6d5,
+ * and rectangle box-selection 0x6903e8 == 3 + 0x690438..0x690444). */
+#define MNM_LSW_EXT_SCENE_CONTROLS 6u
+enum {
+    MNM_LSW_SC_FLAGS, MNM_LSW_SC_CLIP_PAD_X, MNM_LSW_SC_CLIP_PAD_Y,
+    MNM_LSW_SC_BOX_LEFT, MNM_LSW_SC_BOX_TOP, MNM_LSW_SC_BOX_RIGHT, MNM_LSW_SC_BOX_BOTTOM,
+    MNM_LSW_SC_RESERVED, MNM_LSW_SC_WORDS
+};
+#define MNM_LSW_SCENE_CONTROLS_BYTES (4u*MNM_LSW_SC_WORDS)
+#define MNM_LSW_SC_RUN_VISIBILITY 1u
+#define MNM_LSW_SC_BOX_SELECT 2u
+#define MNM_LSW_SC_HIGH_RES 4u
+#define MNM_LSW_SC_ALL_FLAGS 7u
 
 #define MNM_LSW_EXTENSIBLE_BYTES (MNM_LSW_TERRAIN_TINT_BYTES + MNM_LSW_EXT_COUNT_BYTES + \
     MNM_LSW_EXT_MAX_BYTES)

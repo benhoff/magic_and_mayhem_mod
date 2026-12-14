@@ -340,8 +340,15 @@ void ResidentWorldSession::pollOwned(bool acceptedNormalQuit){
         } else {
             std::optional<mnm::render::Image> rasterEntry;
             if (liveScene_ && liveScene_->rasterTrace(source.scene)) rasterEntry.emplace();
+            mnm::legacy::WorldRollingSession::WorldBypassCallback capturePreWorld;
+            if (liveScene_ && !liveSceneTerrainBatch_) {
+                capturePreWorld=[&](mnm::render::SurfaceId residentSurface) {
+                    liveScene_->capturePreWorldCanvas(*renderer_,residentSurface);
+                    return mnm::render::GpuFrame{};
+                };
+            }
             ownedFrame_=world_->consumeResident(source.generation,source.handoff.stream,
-                                                rasterEntry?&*rasterEntry:nullptr);
+                                                rasterEntry?&*rasterEntry:nullptr,capturePreWorld);
             if(liveScene_ && !liveSceneTerrainBatch_)
                 ownedFrame_=liveScene_->draw(*renderer_,source.scene,ownedFrame_,world_->residentSurface(),
                     target_.context(),target_.offscreen,source.handoff.stream,rasterEntry?&*rasterEntry:nullptr);

@@ -509,8 +509,8 @@ that profile tint even if the resident sprite has not changed.
 the extensible TLV envelope that replaces one-off monolithic version bumps.
 After the v23 24-byte terrain tint block and the artifact header/rows, and
 immediately before the final two pointer-hit words, read a little-endian
-32-bit section count (0–64) followed by tagged sections bounded to 64 KiB
-total payload:
+32-bit section count (0–64) followed by tagged sections bounded to 256 KiB
+(`MNM_LSW_EXT_MAX_BYTES = 262144`) total payload:
 
 | Header word | Meaning |
 | --- | --- |
@@ -534,13 +534,16 @@ per active effect entity (`family == 1`) in entity-row order:
 | Row word 1 | Bitmask: bit 0 lit (`0x0049a5f0` / `LightSourceAffected`), bit 1 visible (`entity + 0x22a != 0`), bit 2 always visible (`0x0049aa30` + `0x00506220`), bit 3 height clipped (`0x0049a600` read-only mirror without the `+0x198` cache write); upper bits must be zero |
 
 The No-CD publisher reads all fields before traversal without invoking
-mutating helpers. `LiveSceneWorldPlayer` uses per-instance `creatureDraw`
-and `effectDraw` descriptors to resolve sprite banks directly by catalog
-hash across `profile.assets` without requiring hardcoded per-type tables.
-For effects, it supports original printers 0/31 (copy), 2 (`0x0057e8e0`:
-4 blended passes when `0x006de6e1 != 0`, or 2 opaque copy passes when
-`0x006de6e1 == 0`), 3 (`quarterSource`), 4 (`half`), and 5
-(`quarterDestination`), refusing unsupported printers on displayed effects.
+mutating helpers, including special effect bags `type == 0x17` (falling terrain
+block from `0x0068995d` / `Terrain.spr`) and `type == 0x21` (totem/guardian
+marker from `0x006593e0` / `markers.spr`). `LiveSceneWorldPlayer` uses
+per-instance `creatureDraw` and `effectDraw` descriptors to resolve sprite
+banks directly by catalog hash across `profile.assets` without requiring
+hardcoded per-type tables. Both effects and artifacts use the shared
+`SpritePrinter` (`0x005002a0`) emitter covering copy (`0`/`31`), shadow (`1`),
+2-pass/4-pass effect (`2`, `0x0057e8e0`), alpha blends (`3`–`5`), water (`6`),
+run/tinted outlines (`7`, `12`–`14`), additive (`10`), shimmer (`11`),
+displacement (`15`–`22`), row-effect sampling (`23`–`30`), and `32`–`34`.
 In `SceneSession`'s mixed-cell effect loop, v24 effects follow the exact
 `0x004f8960` cell-chain semantics: a height-clipped effect breaks out of
 the remaining chain for that cell, and admission requires
@@ -569,6 +572,76 @@ markers (frames 4–7 from `owner-markers` at `wrap + 5000`), selection corners
 and task icons (base `0`/`8`/`12`/`34` + optional `task + 16`), and post-queue
 clipped RGB565 vertical health bars via `mnm_vertical_bar_pixel` (`0x0058f890`).
 
+### Tag 3 (`MNM_LSW_EXT_CREATURE_EXT`, required)
+
+Carries one 5-word (20-byte) extended creature state row per active creature in
+entity-row order:
+
+| Word | Meaning |
+| --- | --- |
+| 0 | Bitmask: bit 0 Levitate jitter (`actor+0x798 != 0 && actor+0xa0 != 1`), bit 1 electrocution history frame override (`actor+0x855 != 0`), bit 2 reset secondary shade (`actor+0x821 != 0`), bit 3 box-select eligible (`actor+0x89d != 0 && owner == player`) |
+| 1 | Palette index (`0..6`, full `0x00505730..0x00505778` chain: base, underwater, greyscale, bright, frozen, desaturated/green-recolour, red enemy) |
+| 2 | Signed `waterSinkDelta` (`actor+0xcff` Y shift for underwater two-pass splits) |
+| 3 | Signed `historyFrameOverride` (SPR frame for electrocution history/afterimage rows when bit 1 is set) |
+| 4 | Reserved (must be zero) |
+
+`planCreatureCellDraws` supports all `0x005002a0` creature body/secondary
+printers (`0`, `2..7`, `10..32`, `34`), box-selection AABB `+32` cascade
+(suppressing the enemy red palette inside an active mode-3 rectangle), pre-jitter
+history rings, Levitate jitter advancing the shared `Kind8Random` state before
+sorted `kind == 8` particles, full 7-node palette chains loaded via
+`CFG/Encrypted/tables.cfg`, and two-pass underwater bottom-split clipping
+(`allowTwoPass` with negative `clipOffset` and `waterSinkDelta`, emitting Pass 2
+continuations with `paletteIndex = 1` for indexed-8 printers `{0, 2, 3, 4, 5, 31}`
+when `shade != -127`).
+
+### Tag 4 (`MNM_LSW_EXT_PARTICLE_EXT`, optional)
+
+Carries Cure (`0x006f2268`), Subvert (`0x006f21e8`), and fading-gib
+(`0x005c752c`) sprite catalog revisions/frame counts followed by one 5-word
+(20-byte) extended particle descriptor for each pool slot marked
+`MNM_LSW_PT_EXTENDED (8)` in the base particle table:
+
+- Subkind 1 (Cure) and Subkind 2 (Subvert): `<= 50` RNG skip gate plus second
+  RNG draw selecting the frame in `Cure.spr` / `Subvert.spr`.
+- Subkind 3 (Fading gib): resolves the matching `Creatures/BodyParts/*.spr`
+  bank by catalog revision and selects the fade printer across all four
+  original lifetime thresholds.
+- Subkind 4 (Colour rectangle) and Subkind 5 (Additive rectangle): supports
+  arbitrary `1..64` pixel widths and heights with original palette/RGB565 color
+  and additive-blend semantics.
+
+### Tag 5 (`MNM_LSW_EXT_TRAILS`, optional)
+
+Carries the normalized `Sprites/Lines.spr` (`0x006ddd30`) catalog revision,
+frame count, and up to 1,024 active 3D world-space trail segments (`kind == 9`).
+`SceneSession` performs the exact `0x004e0480` / `0x004dfd00` / `0x004df9a0` /
+`0x004df840` toroidal unwrap, 3D voxel AABB clipping (`z -> x -> y` outcode
+order, endpoint-relative multiply-before-divide with truncate-after-add),
+wrap-jump rejection, 2D screen clip, and Bresenham additive stamping with
+`Lines.spr` (`shading.count = 2` per `0x0046a611`). Note that unpatched
+`Chaos.exe` (`0x004e0758..0x004e075c`) passes `0, 0` instead of the `-30000`
+(`0x8ad0`) sentinel when pushing `kind == 9` rows to `0x004ffd30`, causing
+`0x005002e1` to read `subseg[k].x2 - subseg[k+1].x1` from stale trail buffer
+memory as `clip.bottom`; native `SceneSession` deliberately does not replicate
+that out-of-bounds stale-memory clip bug.
+
+### Tag 6 (`MNM_LSW_EXT_SCENE_CONTROLS`, optional)
+
+Carries scene-level control state captured before traversal:
+
+| Words | Meaning |
+| --- | --- |
+| 0 | Flags: bit 0 `runVisibility` (`*(u8*)0x005e140c != 0 && (word(MAP+0x66ca) != 0 || word(MAP+0x66ce) == 0)`, matching `0x004fd3d1..0x004fd42e`), bit 1 `boxSelectActive` (`0x006903e8 == 3`), bit 2 `highRes` (`0x006de6d5 != 0`); upper bits must be zero |
+| 1–4 | Signed box-selection rectangle `(left, top, right, bottom)` from `0x00690438` when `boxSelectActive` is set |
+| 5–6 | Signed destination clip padding `(clipPadX, clipPadY)` from `0x006e1f70` / `0x006e1f74` |
+
+`SceneSession` gates its visibility pass on `runVisibility`, applies `clipPadX`
+to sprite destination clipping, and adopts the pre-World GPU canvas via
+`SceneStart::retainedCanvas` (`SceneRenderer::adoptGpuCanvas`) with zero GPU
+readbacks so uncovered terrain cracks retain the prior canvas pixel exactly as
+the original `CanvasWorld` does.
+
 ### Multi-view (`0..3`) and realm-independent live presentation
 
 Both PE32 publication (`live_scene_inputs` / `live_scene_publish`) and host
@@ -579,6 +652,6 @@ projection, wrap-priority, route, combat-depth (`0x004eadf0`), width-2,
 type-8, and type-17 formulas. `ResidentLiveScene` lifts the
 `"Realms/Celtic/Forest"` and fixed `800×600` presentation locks, admitting
 any non-empty realm path (normalizing Windows backslashes for `Terrain.spr`
-and `Terrain.ttd`) and valid surface up to `2048×2048` under the existing
-same-World pixel-for-pixel composition gate. Versions through 23 retain
-their previous wire layouts and profile fallbacks.
+and `Terrain.ttd`) and valid surface up to `2048×2048` under host-side bypass
+or the opt-in diagnostic pixel-diff gate. Versions through 23 retain their
+previous wire layouts and profile fallbacks.

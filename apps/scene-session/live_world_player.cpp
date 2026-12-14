@@ -56,6 +56,13 @@ std::map<int,LiveSceneQueueKindComparison> compareLiveSceneQueueMembership(
 namespace {
 const assets::ResourceId ownerMarkers{assets::ResourceKind::ui,"owner-markers"};
 const assets::ResourceId flyParticles{assets::ResourceKind::ui,"fly-particles"};
+const assets::ResourceId cureParticles{assets::ResourceKind::ui,"cure-particles"};
+const assets::ResourceId subvertParticles{assets::ResourceKind::ui,"subvert-particles"};
+const assets::ResourceId trailLines{assets::ResourceKind::ui,"trail-lines"};
+
+bool isSupportedEffectPrinter(std::uint32_t kind) {
+    return kind == 0 || (kind >= 2 && kind <= 7) || (kind >= 10 && kind <= 32) || kind == 34;
+}
 
 template<class T,class E> T decoded(std::variant<T,E> result) {
     if (const auto* e=std::get_if<E>(&result)) throw std::invalid_argument(e->detail);
@@ -156,8 +163,19 @@ void comparePixels(LiveSceneComparison& sample,const render::Image& candidate,
         auto& pixels=outside?sample.outsidePixels:sample.pixels;
         auto& different=outside?sample.differentOutside:sample.different;
         pixels+=right-left;
-        for (int x=left;x<right;++x)
-            different+=candidate.pixels[offset+x]!=reference.pixels[offset+x];
+        for (int x=left;x<right;++x) {
+            const auto c=candidate.pixels[offset+x], r=reference.pixels[offset+x];
+            if (c==r) continue;
+            ++different;
+            if (!sample.firstDiff) {
+                sample.firstDiff=LiveSceneDiffPixel{x,y,c,r,x,y,x,y};
+            } else {
+                sample.firstDiff->minX=std::min(sample.firstDiff->minX,x);
+                sample.firstDiff->minY=std::min(sample.firstDiff->minY,y);
+                sample.firstDiff->maxX=std::max(sample.firstDiff->maxX,x);
+                sample.firstDiff->maxY=std::max(sample.firstDiff->maxY,y);
+            }
+        }
     };
     for (int y=viewport.top;y<viewport.bottom;++y)
         compareRow(y,viewport.left,viewport.right,false);
@@ -270,6 +288,29 @@ SceneLayerSource LiveSceneWorldPlayer::bind(const LiveSceneEntity& entity) {
             if (binding) throw LiveSceneRefusal(LiveSceneRefusalReason::ambiguousSpriteCatalog,entity);
             binding=&asset;
         }
+        // Special effect type 0x17 renders a falling terrain block from Terrain.spr.
+        if (!binding && !isCreature && entity.type==0x17u && !terrainPath_.empty()) {
+            const auto& revision=fingerprints(terrainPath_);
+            if (revision.hash==entity.art && revision.frames.size()==entity.frames &&
+                entity.frame<revision.frames.size() &&
+                revision.frames[entity.frame]==Fingerprint{entity.bytes,entity.hash}) {
+                SceneLayerSource layer{};
+                layer.channel=3u;
+                layer.animation.resource=profile_.terrain;
+                layer.animation.fixedFrame=entity.frame;
+                layer.animation.fixedFrameOffset=entity.offset;
+                return layer;
+            }
+        }
+        // Special effect type 0x21 renders a totem/guardian marker from markers.spr.
+        if (!binding && !isCreature && entity.type==0x21u) {
+            for (const auto& asset:profile_.assets) {
+                if (asset.id==ownerMarkers && matchesKind(asset,assets::ResourceKind::ui)) {
+                    binding=&asset;
+                    break;
+                }
+            }
+        }
         if (!binding)
             throw LiveSceneRefusal(LiveSceneRefusalReason::spriteCatalog,entity);
         SceneLayerSource layer{};
@@ -335,6 +376,7 @@ bool LiveSceneWorldPlayer::prepareResources(const LiveSceneWorldInput& input,boo
         std::replace(realm.begin(),realm.end(),'\\','/');
         binding->recipe.image=realm+"/Terrain.spr";
         binding->recipe.terrainCatalog=realm+"/Terrain.ttd";
+        terrainPath_=binding->recipe.image;
         if (!input.committedTerrainOnly) {
             const auto& art=fingerprints(binding->recipe.image);
             if (art.frames.size()!=input.terrainFrames || art.hash!=input.terrainArt)
@@ -481,21 +523,65 @@ SceneFramePlan LiveSceneWorldPlayer::prepare(const LiveSceneWorldInput& input,bo
         source.artifacts.push_back(std::move(pose));
     }
     source.particles=input.particles;
+    source.trails=input.trails;
     source.mixedCellOrder=input.mixedCellOrder;
     source.shadowClipLayer=input.shadowClipLayer;
     source.terrainTint=input.terrainTint;
     source.effectBlendEnabled=input.effectBlendEnabled;
-    if (source.particles && source.particles->flies.frames) {
+    source.runVisibility=input.runVisibility;
+    source.clipPadX=input.clipPadX;
+    source.clipPadY=input.clipPadY;
+    source.highRes=input.highRes;
+    source.boxSelectRect=input.boxSelectRect;
+    const auto bindSpriteBank=[&](const assets::ResourceId& id,std::uint32_t artHash,
+                                  std::uint32_t frameCount,const char* label) {
         const auto binding=std::find_if(profile_.assets.begin(),profile_.assets.end(),
-            [](const auto& asset) {return asset.id==flyParticles;});
+            [&](const auto& asset) {return asset.id==id;});
         if (binding==profile_.assets.end() || binding->recipe.format!=assets::ResourceImageFormat::sprite)
-            throw std::invalid_argument("Live scene fly particle binding");
-        auto& flies=source.particles->flies;
+            throw std::invalid_argument(std::string("Live scene ")+label+" binding");
         const auto& art=fingerprints(binding->recipe.image);
-        if (art.hash!=flies.art || art.frames.size()!=flies.frames)
-            throw std::invalid_argument("Live scene fly particle art differs from the original bag");
-        flies.resource=flyParticles;
-        source.specialCatalog.push_back(flyParticles);
+        if (art.hash!=artHash || art.frames.size()!=frameCount)
+            throw std::invalid_argument(std::string("Live scene ")+label+" art differs from the original bag");
+        source.specialCatalog.push_back(id);
+    };
+    if (source.particles) {
+        if (source.particles->flies.frames) {
+            bindSpriteBank(flyParticles,source.particles->flies.art,source.particles->flies.frames,"fly particle");
+            source.particles->flies.resource=flyParticles;
+        }
+        if (source.particles->cure.frames) {
+            bindSpriteBank(cureParticles,source.particles->cure.art,source.particles->cure.frames,"cure particle");
+            source.particles->cure.resource=cureParticles;
+        }
+        if (source.particles->subvert.frames) {
+            bindSpriteBank(subvertParticles,source.particles->subvert.art,source.particles->subvert.frames,"subvert particle");
+            source.particles->subvert.resource=subvertParticles;
+        }
+        for (auto& particle:source.particles->objects) {
+            if (particle.raster!=SceneParticleRaster::fadingGib || !particle.gib) continue;
+            auto& gib=*particle.gib;
+            const SceneAssetBinding* binding=nullptr;
+            for (const auto& asset:profile_.assets) {
+                if ((asset.id.kind!=assets::ResourceKind::ui &&
+                     asset.id.kind!=assets::ResourceKind::effect &&
+                     asset.id.kind!=assets::ResourceKind::creature) ||
+                    asset.recipe.format!=assets::ResourceImageFormat::sprite) continue;
+                const auto& revision=fingerprints(asset.recipe.image);
+                if (revision.hash!=gib.art || revision.frames.size()!=gib.frames ||
+                    gib.frame>=revision.frames.size() ||
+                    !(revision.frames[gib.frame]==Fingerprint{gib.bytes,gib.hash})) continue;
+                if (binding) throw std::invalid_argument("Ambiguous live fading gib sprite");
+                binding=&asset;
+            }
+            if (!binding) throw std::invalid_argument("Live fading gib differs from registered sprite banks");
+            gib.resource=binding->id;
+            if (std::find(source.specialCatalog.begin(),source.specialCatalog.end(),binding->id)==source.specialCatalog.end())
+                source.specialCatalog.push_back(binding->id);
+        }
+    }
+    if (source.trails && source.trails->frames) {
+        bindSpriteBank(trailLines,source.trails->art,source.trails->frames,"trail lines");
+        source.trails->resource=trailLines;
     }
     if (source.creatureCells && source.creatureCells->ownerIcons) {
         const auto binding=std::find_if(profile_.assets.begin(),profile_.assets.end(),
@@ -529,15 +615,14 @@ SceneFramePlan LiveSceneWorldPlayer::prepare(const LiveSceneWorldInput& input,bo
             auto layer=bind(entry);
             if (entry.effectDraw) {
                 const auto kind=entry.effectDraw->kind;
+                if (!isSupportedEffectPrinter(kind))
+                    throw LiveSceneRefusal(LiveSceneRefusalReason::unsupportedVisual,entry);
                 switch (kind) {
-                    case 0:
-                    case 2:
-                    case 31: layer.composite.mode=render::CompositeMode::copy; break;
                     case 3: layer.composite.mode=render::CompositeMode::quarterSource; break;
                     case 4: layer.composite.mode=render::CompositeMode::half; break;
                     case 5: layer.composite.mode=render::CompositeMode::quarterDestination; break;
-                    default:
-                        throw LiveSceneRefusal(LiveSceneRefusalReason::unsupportedVisual,entry);
+                    case 10: layer.composite.mode=render::CompositeMode::additive; break;
+                    default: layer.composite.mode=render::CompositeMode::copy; break;
                 }
                 layer.kind=int(kind);
                 layer.priority=7;
@@ -604,11 +689,12 @@ std::pair<const std::uint8_t*,std::size_t> LiveSceneWorldPlayer::terrainFrame(st
 }
 
 render::GpuFrame LiveSceneWorldPlayer::draw(const LiveSceneWorldInput& input,render::SurfaceId legacy,
-        LiveSceneComparison* comparison,bool compareComposition) {
-    return draw(input,legacy,nullptr,comparison,compareComposition);
+        LiveSceneComparison* comparison,bool compareComposition,const render::GpuFrame* priorCanvas) {
+    return draw(input,legacy,nullptr,comparison,compareComposition,{},priorCanvas);
 }
 
-render::GpuFrame LiveSceneWorldPlayer::drawScene(const LiveSceneWorldInput& input) {
+render::GpuFrame LiveSceneWorldPlayer::drawScene(const LiveSceneWorldInput& input,
+        const render::GpuFrame* priorCanvas) {
     using Clock=std::chrono::steady_clock;
     const auto t0=Clock::now();
     const auto plan=prepare(input);
@@ -616,7 +702,12 @@ render::GpuFrame LiveSceneWorldPlayer::drawScene(const LiveSceneWorldInput& inpu
     const render::SceneBatchBudget budget=optBaseline_
         ? render::SceneBatchBudget{}
         : render::SceneBatchBudget{16384u,16u*1024u*1024u,std::chrono::hours(1)};
-    scene_->render(plan,budget,optBaseline_);
+    if (priorCanvas && priorCanvas->valid()) {
+        scene_->adoptGpuCanvas(*priorCanvas);
+        scene_->render(plan,budget,optBaseline_,render::SceneStart::retainedCanvas);
+    } else {
+        scene_->render(plan,budget,optBaseline_);
+    }
     const auto t2=Clock::now();
     auto result=scene_->presentGpu();
     const auto t3=Clock::now();
@@ -631,12 +722,14 @@ render::GpuFrame LiveSceneWorldPlayer::drawScene(const LiveSceneWorldInput& inpu
 }
 
 render::GpuFrame LiveSceneWorldPlayer::drawComposed(const LiveSceneWorldInput& input,
-        const ReferenceReader& readReference,LiveSceneComparison& comparison) {
-    return draw(input,0,&readReference,&comparison,true);
+        const ReferenceReader& readReference,LiveSceneComparison& comparison,
+        const RasterObserver& observer,const render::GpuFrame* priorCanvas) {
+    return draw(input,0,&readReference,&comparison,true,observer,priorCanvas);
 }
 
 render::GpuFrame LiveSceneWorldPlayer::draw(const LiveSceneWorldInput& input,render::SurfaceId legacy,
-        const ReferenceReader* readReference,LiveSceneComparison* comparison,bool compareComposition) {
+        const ReferenceReader* readReference,LiveSceneComparison* comparison,bool compareComposition,
+        const RasterObserver& observer,const render::GpuFrame* priorCanvas) {
     const auto [width,height]=input.surface;
     if (!readReference && (!legacy || gl_.dimensions(legacy)!=QSize(width,height)))
         throw std::invalid_argument("Live scene completed World destination");
@@ -653,7 +746,14 @@ render::GpuFrame LiveSceneWorldPlayer::draw(const LiveSceneWorldInput& input,ren
     const render::SceneBatchBudget budget=optBaseline_
         ? render::SceneBatchBudget{}
         : render::SceneBatchBudget{16384u,16u*1024u*1024u,std::chrono::hours(1)};
-    scene_->render(plan,budget,optBaseline_);
+    gl_.batch([&]{
+        if (priorCanvas && priorCanvas->valid()) {
+            scene_->adoptGpuCanvas(*priorCanvas);
+            scene_->render(plan,budget,optBaseline_,render::SceneStart::retainedCanvas);
+        } else {
+            scene_->render(plan,budget,optBaseline_);
+        }
+    });
     std::optional<render::Image> reference;
     if (readReference) {
         reference=(*readReference)();
@@ -666,22 +766,31 @@ render::GpuFrame LiveSceneWorldPlayer::draw(const LiveSceneWorldInput& input,ren
         comparePixels(sample,scene_->read(),gl_.read(legacy),v);
     }
 
-    auto result=scene_->presentGpu();
-    if (partial) {
-        gl_.importGpu565(candidate_,result);
-        if (reference) {
-            gl_.update(combined_,0,0,*reference);
-        } else {
-            // The legacy presentation lease can already belong to the command consumer.
-            gl_.restoreSurface(legacy,combined_);
+    render::GpuFrame result;
+    std::optional<render::Image> composedImage;
+    gl_.batch([&]{
+        result=scene_->presentGpu();
+        if (partial) {
+            gl_.importGpu565(candidate_,result);
+            if (reference) {
+                gl_.update(combined_,0,0,*reference);
+            } else {
+                // The legacy presentation lease can already belong to the command consumer.
+                gl_.restoreSurface(legacy,combined_);
+            }
+            gl_.copy(candidate_,combined_,{v.left,v.top,v.right,v.bottom},v.left,v.top);
+            result=gl_.presentGpu(combined_);
         }
-        gl_.copy(candidate_,combined_,{v.left,v.top,v.right,v.bottom},v.left,v.top);
-        result=gl_.presentGpu(combined_);
-    }
+        if (comparison && compareComposition)
+            composedImage=partial?gl_.read(combined_):scene_->read();
+    });
     if (comparison && compareComposition) {
-        const auto composed=partial?gl_.read(combined_):scene_->read();
+        const auto& composed=*composedImage;
         if (reference) comparePixels(sample,composed,*reference,v,true);
         else comparePixels(sample,composed,gl_.read(legacy),v,true);
+        *comparison=sample;
+        if (observer && (sample.different || sample.differentOutside))
+            observer(plan,scene_->resources(),composed);
     }
     if (comparison)
         *comparison=std::move(sample);
@@ -729,6 +838,7 @@ void LiveSceneWorldPlayer::retire() {
     liveTerrainSaved_[1].clear();
     liveTerrainSlot_=0;
     hasCamera_=false;
+    terrainPath_.clear();
     terrainBytes_.clear();
 }
 }

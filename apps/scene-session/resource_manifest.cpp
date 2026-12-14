@@ -266,8 +266,9 @@ SceneManifest decodeSceneManifest(const assets::Bytes &bytes,
   if (root.contains("palette")) {
     auto o = object(root["palette"]);
     keys(o,
-         {"modes", "ordinal", "globalConfig", "effectProfile", "preferences",
-          "creatureCount", "creatureBlueTint", "creatureRedBoost", "effectCount", "blueTerrain"});
+         {"modes", "ordinal", "globalConfig", "effectProfile", "effectConfig",
+          "preferences", "creatureCount", "creatureBlueTint", "creatureRedBoost",
+          "creatureFullPaletteChain", "effectCount", "blueTerrain"});
     if (o.contains("modes")) {
       result.paletteModes.clear();
       for (auto mode : array(o["modes"], 10))
@@ -312,6 +313,16 @@ SceneManifest decodeSceneManifest(const assets::Bytes &bytes,
           (!result.creaturePaletteCount || result.paletteModes.empty() || !result.blueTerrainPalette))
         throw std::invalid_argument("Scene creature tint requires blue lighting and a creature palette chain");
     }
+    if (o.contains("creatureFullPaletteChain")) {
+      result.creatureFullPaletteChain = boolean(o["creatureFullPaletteChain"]);
+      if (result.creatureFullPaletteChain &&
+          (!result.creaturePaletteCount || result.paletteModes.empty() || !result.blueTerrainPalette))
+        throw std::invalid_argument("Full creature palette chain requires blue lighting and creature palette count");
+      if (result.creatureFullPaletteChain) {
+        result.creatureBlueTint = true;
+        result.creatureRedBoost = true;
+      }
+    }
     if (o.contains("ordinal"))
       result.paletteOrdinal = integer(o["ordinal"], 0, 9);
     if (o.contains("globalConfig")) {
@@ -324,6 +335,10 @@ SceneManifest decodeSceneManifest(const assets::Bytes &bytes,
     if (o.contains("effectProfile")) {
       auto f = open(store, text(o["effectProfile"]));
       result.effects = paletteEffectProfile(decoded(assets::loadProfile(*f)));
+    }
+    if (o.contains("effectConfig")) {
+      auto f = open(store, text(o["effectConfig"]));
+      result.effects = paletteEffectProfile(decoded(assets::loadConfig(*f, true)));
     }
     if (o.contains("preferences")) {
       auto f = open(store, text(o["preferences"]));
