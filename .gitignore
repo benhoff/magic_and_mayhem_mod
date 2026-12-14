@@ -11,6 +11,7 @@
 __pycache__/
 *.pyc
 /error.log
+/native-cpu-guard-modules.bin
 /research/original-files.tsv.partial.*
 /research/original-files.tsv.verify.*
 

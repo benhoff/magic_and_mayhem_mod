@@ -339,8 +339,9 @@ def affected(before, after, oldreg, newreg, olddeps, newdeps):
     evs = set()
     # An existing Markdown document is still fingerprinted in every linked
     # contract and needs exact review. Its text alone does not change the
-    # execution inputs. Other roles and evidence provenance take precedence.
-    mapped = set(CONTROL_FILES)
+    # execution inputs. Non-Markdown control files, mapped discovery docs,
+    # other roles and evidence provenance still take precedence.
+    mapped = {n for n in CONTROL_FILES if not n.endswith(".md")}
     for reg in (oldreg, newreg):
         for section in ("recovered_ranges", "dispatch_tables"):
             mapped.update(canonical_path(row["document"]) for row in reg[section])

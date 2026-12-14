@@ -221403,8 +221403,8 @@
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-917014624d149f01e9368e40b2e7c11c419cd386ad9dac8be63ca9e9474d188c.json",
-    "sha256": "917014624d149f01e9368e40b2e7c11c419cd386ad9dac8be63ca9e9474d188c"
+    "path": "research/runtime/coverage/source-index-409e9fbf2a98f90044dc752d024e3961686aed104287e60ce696c2fadc6b559c.json",
+    "sha256": "409e9fbf2a98f90044dc752d024e3961686aed104287e60ce696c2fadc6b559c"
   },
   "dispatch_tables": [
     {

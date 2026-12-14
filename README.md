@@ -15,6 +15,7 @@ and mana economy enhancements remain longer-term gameplay objectives.
 
 | Task | Entry point |
 | --- | --- |
+| Common local commands (run, test, hooks, worktrees) | `make help` (root [Makefile](Makefile)) |
 | Understand responsibilities and dependencies | [Project architecture](docs/architecture.md) |
 | Contribute code or research | [Contributor rules](AGENTS.md) and [coverage accounting workflow](research/runtime/coverage/README.md) |
 | Play with our native renderer | `./run-x86.sh` or `./run-native.sh`; see [native player launch](docs/native-player-launch.md) |
@@ -47,12 +48,12 @@ workflow. Their `--help` describes requirements and options.
 | `compat/legacy/` | [Host-side original scene adapters and replay](compat/legacy/README.md) |
 | `runtime/` | Code injected into the original PE32 process: observation hooks and bounded adapters; [render hooks](runtime/render/README.md) and [pathfinding shadow capture](runtime/shadow/README.md) |
 | `reconstruction/` | Build-specific recovered algorithms, separate from native policies; local guides for [pathfinding](reconstruction/pathfinding/README.md), [motion](reconstruction/motion/README.md), [animation](reconstruction/animation/README.md), [creature AI](reconstruction/creature-ai/README.md), [audio](reconstruction/audio/README.md), and [rendering](reconstruction/rendering/README.md) |
-| `tools/` | Reproducible preparation, inspection, staging, launch, patch, capture, and validation workflows |
+| `tools/` | [Curated active tool index](tools/README.md) (preparation, launch, worktrees, coverage, validation); place new one-off scripts in [tools/campaigns/](tools/campaigns/README.md) |
 | `tests/` | [Automated checks, independent references, fixtures, and manual protocols](tests/README.md); experiment runners also live under `tools/` |
 | `research/formats/` | [On-disk structures and wire-format research](research/formats/README.md) |
 | `research/runtime/` | [Runtime findings, original addresses, evidence, and confidence](research/runtime/README.md) |
 | `research/runtime/coverage/` | [Behavior register, source census, exact reviews, and preserved accounting history](research/runtime/coverage/README.md) |
-| `docs/` | Architecture, rendering replacement direction, and [storage policy](docs/working-retention.md) |
+| `docs/` | Architecture, rendering replacement, [integration workflow](docs/integration-workflow.md), and [evidence retention](docs/evidence-retention.md) |
 | `patches/` | [Patch specifications and release metadata](patches/README.md) |
 | `original/` | Immutable source media and supplied binaries; read-only input |
 | `working/` | Generated installations, builds, captures, worktrees, and retained experiment outputs; ignored by Git |
@@ -70,10 +71,13 @@ workflow. Their `--help` describes requirements and options.
 | Drawing session | Legacy drawing observer and presentation diagnostics; [CMake entry point](apps/drawing-session/CMakeLists.txt) |
 | World and [combat sandboxes](apps/combat-sandbox/README.md) | Headless ownership, movement, combat, and checkpoint harnesses, currently built through [game/](game/README.md) |
 
-Build from each component's documented CMake source directory. There is currently
-no root CMake entry point. Keep native host builds separate from injected PE32
-build tooling, and use the storage guard for builds and experiments that produce
-output.
+Build native components from the repository root using [CMakeLists.txt](CMakeLists.txt)
+and [CMakePresets.json](CMakePresets.json) (e.g., `cmake --preset game`,
+`native-core`, `qt-shell`, or `skirmish`, or `make build PRESET=game` /
+`make test-native PRESET=game`), or directly from any component's CMake source
+directory. Build outputs go under ignored `working/build/<preset>`. Keep native
+host builds separate from injected PE32 build tooling, and use the storage guard
+for large builds and experiments.
 
 ## Original inputs and working storage
 
@@ -84,25 +88,39 @@ Read [AGENTS.md](AGENTS.md) before changing the repository. Never modify
 ./tools/original-manifest.sh verify
 ```
 
-The working-storage target is 1280 GiB, with at least 100 GiB of filesystem free
-space. Run storage-producing experiments and large builds through
-`python3 tools/working-retention.py run --reserve-gib <estimated-output> -- <command>`.
-See [working storage retention](docs/working-retention.md) for inventory,
-protected evidence, worktrees, and archive restoration. Cleanup candidates require
-review; generated output can still be referenced evidence.
+Supporting evidence is kept through observed integration plus 14 days under the
+[finite retention policy](docs/evidence-retention.md); pending integration does
+not expire by age. Respect the machine's configured free-space floor
+(`working/storage-policy-local.json` when present, falling back to
+`tools/working-retention.json`), and run large builds or storage-producing
+experiments through:
+
+```sh
+python3 tools/working-retention.py run --reserve-gib <estimated-output> -- <command>
+```
+
+See [evidence retention](docs/evidence-retention.md),
+[storage consolidation](docs/storage-consolidation.md), and
+[working retention](docs/working-retention.md) for inventory, worktree closeout,
+protected inputs, and optional archive restoration. Cleanup requires ownership
+and pin review; generated output can still be referenced evidence.
 
 For changed code, tests, research, or coverage metadata, follow the
 [coverage accounting workflow](research/runtime/coverage/README.md), including
-the audit and change gate. Preserve historical evidence and its recorded hashes;
-directory or documentation changes do not establish new behavior validation.
+the scoped check and staged pre-commit gate. Preserve historical evidence and its
+recorded hashes; directory or documentation changes do not establish new behavior
+validation.
 
 ## Evidence storage
 
-After cloning, run `python3 tools/evidence-store.py fetch --verify`. Git stores
-small evidence references and a SHA-256-pinned archive manifest. The audit,
-coverage UI and research readers resolve original report bytes directly from
-SQLite, without expanding thousands of JSON files. Export an individual report
-with `python3 tools/evidence-store.py export <research-path> --output <new-file>`.
+Git stores small SQLite evidence references and a SHA-256-pinned archive
+manifest. Routine source clones and local checks use targeted locally verified
+payloads and do not need to fetch the entire archive corpus; run
+`python3 tools/evidence-store.py fetch --verify` when performing a full-corpus
+audit. The audit, coverage UI and research readers resolve original report bytes
+directly from SQLite, without expanding thousands of JSON files. Export an
+individual report with
+`python3 tools/evidence-store.py export <research-path> --output <new-file>`.
 Configuration, schemas, fixtures and editable registers remain JSON. Original
 report bytes and source fingerprints remain unchanged. See
 [the storage workflow](research/runtime/coverage/README.md#sqlite-evidence-and-automated-bookkeeping).

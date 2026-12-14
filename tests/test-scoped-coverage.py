@@ -79,6 +79,24 @@ class Scoped(unittest.TestCase):
         report = capture(self.root, "HEAD")[2]
         self.assertIn("old-original", report["checked_scope"]["evidence"])
 
+    def test_markdown_control_file_keeps_control_review_without_reopening_history(self):
+        self.f.register["behaviors"][0]["documents"].append("AGENTS.md")
+        self.f.write("AGENTS.md", "Initial rules\n")
+        self.f.sync()
+        self.git("add", "-A")
+        self.git("commit", "-m", "link agents doc")
+        self.f.write("AGENTS.md", "Trimmed rules\n")
+        self.git("add", "AGENTS.md")
+        with patch(
+            "coverage_scoped.dependency",
+            side_effect=AssertionError("historical evidence decoded"),
+        ):
+            a, b, report, journal, _ = capture(self.root, "HEAD", True)
+        self.assertEqual(report["checked_scope"]["behaviors"], [])
+        self.assertEqual(report["checked_scope"]["evidence"], [])
+        self.assertEqual(report["checked_scope"]["accounting_only_behaviors"], ["MV.test"])
+        self.assertIn("Unreviewed source change: AGENTS.md", check(a, b, journal, report)["errors"])
+
     def test_markdown_provenance_keeps_semantic_audit(self):
         from coverage_scoped import affected, View
         self.f.write("research/finding.md", "updated observation\n")

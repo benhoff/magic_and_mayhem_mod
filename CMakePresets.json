@@ -1,0 +1,239 @@
+{
+  "version": 3,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 21,
+    "patch": 0
+  },
+  "configurePresets": [
+    {
+      "name": "native-base",
+      "hidden": true,
+      "binaryDir": "${sourceDir}/working/build/${presetName}",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "BUILD_TESTING": "ON"
+      }
+    },
+    {
+      "name": "game",
+      "displayName": "Native Game Core (Headless)",
+      "description": "Headless native simulation, combat, campaign, and sandboxes (no Qt required)",
+      "inherits": "native-base",
+      "cacheVariables": {
+        "MNM_BUILD_GAME": "ON",
+        "MNM_BUILD_ASSETS": "OFF",
+        "MNM_BUILD_AUDIO": "OFF",
+        "MNM_BUILD_RENDERER": "OFF"
+      }
+    },
+    {
+      "name": "native-core",
+      "displayName": "Native Core Libraries",
+      "description": "Native game, assets, audio, and renderer libraries and tests",
+      "inherits": "native-base",
+      "cacheVariables": {
+        "MNM_BUILD_GAME": "ON",
+        "MNM_BUILD_ASSETS": "ON",
+        "MNM_BUILD_AUDIO": "ON",
+        "MNM_BUILD_RENDERER": "ON"
+      }
+    },
+    {
+      "name": "qt-shell",
+      "displayName": "Qt Shell Host",
+      "description": "Native Qt/OpenGL host application and tests",
+      "inherits": "native-base",
+      "cacheVariables": {
+        "MNM_APP": "qt-shell"
+      }
+    },
+    {
+      "name": "skirmish",
+      "displayName": "Native Skirmish",
+      "description": "Playable native skirmish arena and tests",
+      "inherits": "native-base",
+      "cacheVariables": {
+        "MNM_APP": "skirmish"
+      }
+    },
+    {
+      "name": "world-scene",
+      "displayName": "World Scene Diagnostics",
+      "description": "Diagnostic terrain/creature scene viewer and tests",
+      "inherits": "native-base",
+      "cacheVariables": {
+        "MNM_APP": "world-scene"
+      }
+    },
+    {
+      "name": "scene-session",
+      "displayName": "Scene Session",
+      "description": "Live scene session library and viewers",
+      "inherits": "native-base",
+      "cacheVariables": {
+        "MNM_APP": "scene-session"
+      }
+    },
+    {
+      "name": "terrain-preview",
+      "displayName": "Terrain Preview",
+      "description": "Terrain, region, and lighting preview app",
+      "inherits": "native-base",
+      "cacheVariables": {
+        "MNM_APP": "terrain-preview"
+      }
+    },
+    {
+      "name": "sprite-scene",
+      "displayName": "Sprite Scene",
+      "description": "Sprite queue and scene diagnostics",
+      "inherits": "native-base",
+      "cacheVariables": {
+        "MNM_APP": "sprite-scene"
+      }
+    },
+    {
+      "name": "melee-lab",
+      "displayName": "Melee Lab",
+      "description": "Two-creature melee and checkpoint lab",
+      "inherits": "native-base",
+      "cacheVariables": {
+        "MNM_APP": "melee-lab"
+      }
+    },
+    {
+      "name": "creature-lab",
+      "displayName": "Creature Lab",
+      "description": "Bounded targeting, reach, melee, and stun lab",
+      "inherits": "native-base",
+      "cacheVariables": {
+        "MNM_APP": "creature-lab"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "game",
+      "configurePreset": "game",
+      "jobs": 4
+    },
+    {
+      "name": "native-core",
+      "configurePreset": "native-core",
+      "jobs": 4
+    },
+    {
+      "name": "qt-shell",
+      "configurePreset": "qt-shell",
+      "jobs": 4
+    },
+    {
+      "name": "skirmish",
+      "configurePreset": "skirmish",
+      "jobs": 4
+    },
+    {
+      "name": "world-scene",
+      "configurePreset": "world-scene",
+      "jobs": 4
+    },
+    {
+      "name": "scene-session",
+      "configurePreset": "scene-session",
+      "jobs": 4
+    },
+    {
+      "name": "terrain-preview",
+      "configurePreset": "terrain-preview",
+      "jobs": 4
+    },
+    {
+      "name": "sprite-scene",
+      "configurePreset": "sprite-scene",
+      "jobs": 4
+    },
+    {
+      "name": "melee-lab",
+      "configurePreset": "melee-lab",
+      "jobs": 4
+    },
+    {
+      "name": "creature-lab",
+      "configurePreset": "creature-lab",
+      "jobs": 4
+    }
+  ],
+  "testPresets": [
+    {
+      "name": "game",
+      "configurePreset": "game",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "native-core",
+      "configurePreset": "native-core",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "qt-shell",
+      "configurePreset": "qt-shell",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "skirmish",
+      "configurePreset": "skirmish",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "world-scene",
+      "configurePreset": "world-scene",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "scene-session",
+      "configurePreset": "scene-session",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "terrain-preview",
+      "configurePreset": "terrain-preview",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "sprite-scene",
+      "configurePreset": "sprite-scene",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "melee-lab",
+      "configurePreset": "melee-lab",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "creature-lab",
+      "configurePreset": "creature-lab",
+      "output": {
+        "outputOnFailure": true
+      }
+    }
+  ]
+}
