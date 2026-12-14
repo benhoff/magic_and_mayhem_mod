@@ -7,6 +7,8 @@ API u32 WIN GetFileSize(HANDLE,u32*);
 API HANDLE WIN CreateFileMappingA(HANDLE,void*,u32,u32,u32,const char*);
 API void* WIN MapViewOfFile(HANDLE,u32,u32,u32,u32);
 API int WIN UnmapViewOfFile(void*);
+API u32 WIN GetTickCount(void);
+API void WIN Sleep(u32);
 
 #define MAP 0x6c5490u
 #define MAP_LABEL 0x6db7d2u
@@ -124,15 +126,28 @@ static int terrain_changed(const u8* before,const u8* after,u32 bytes) {
     return 0;
 }
 static u8* next_slot(u32 size) {
-    const u32 consumed=ring_load(MNM_THR_READ);
+    u32 consumed=ring_load(MNM_THR_READ);
     if (size>MNM_THR_STRIDE || consumed>sequence ||
         ring_load(MNM_THR_CONSUMER)==MNM_THR_UNAVAILABLE) {
         unavailable(MNM_THR_UNAVAILABLE);
         return 0;
     }
     if (sequence-consumed>=MNM_THR_SLOTS) {
-        unavailable(MNM_THR_OVERRUN);
-        return 0;
+        const u32 start=GetTickCount();
+        while (sequence-consumed>=MNM_THR_SLOTS &&
+               ring_load(MNM_THR_CONSUMER)==MNM_THR_ACTIVE &&
+               GetTickCount()-start<250u) {
+            Sleep(1);
+            consumed=ring_load(MNM_THR_READ);
+        }
+        if (consumed>sequence || ring_load(MNM_THR_CONSUMER)==MNM_THR_UNAVAILABLE) {
+            unavailable(MNM_THR_UNAVAILABLE);
+            return 0;
+        }
+        if (sequence-consumed>=MNM_THR_SLOTS) {
+            unavailable(MNM_THR_OVERRUN);
+            return 0;
+        }
     }
     return ring+MNM_THR_HEADER+(sequence%MNM_THR_SLOTS)*MNM_THR_STRIDE;
 }

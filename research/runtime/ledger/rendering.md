@@ -3,6 +3,64 @@
 Record new rendering, `SceneSession`, World/canvas drawing, picking, and
 OpenGL/Qt presentation milestones here (newest first).
 
+## All 17 installed realms SM14 full bypass, live combat/spells, Save/Load & teardown/backpressure fixes, 2026-12-14
+
+Completed **17/17 installed-realm coverage** under pure default `./run-native.sh`
+(`--scene-session auto` = SM14 full PE32 draw+producer bypass on `e1844db49`,
+zero manual `MNM_LIVE_SCENE_*` overrides), verified live active combat, spell
+casting, mode-3 box selection, 4-view camera rotation, and full Campaign
+Save/Load/Resume/Quit, and fixed two production races uncovered during the sweep:
+
+- **`NativeRenderWorker` Main Quit teardown race**
+  (`apps/qt-shell/{main.cpp,native_render_worker.hpp,native_render_worker.cpp,resident_world_session.hpp}`):
+  passed `liveMenus_ && liveMenus_->normalQuitAccepted()` into
+  `NativeRenderWorker::finishProducer(...)` / `join(true, normalQuitAccepted)`,
+  and added a bounded `1000 ms` `wake_.wait_for` grace in
+  `NativeRenderWorker::run()` when `world_->channelCancelled()` is observed
+  before `normalQuit_` arrives (waking immediately on `normalQuit_` or `stop_`).
+  This prevents faster `e1844db49` worker turns from tripping `"Owned World
+  producer cancelled before normal Quit"` when the GUI thread is momentarily
+  busy (e.g., PNG capture) right as `Chaos.exe` exits after acknowledging Main
+  Quit, while preserving fail-closed refusal on abnormal producer crashes.
+- **Play-Again / map-reload terrain-ring backpressure**
+  (`runtime/terrain-handoff/observer.c`): added a bounded `250 ms` `Sleep(1)`
+  wait inside `next_slot()` when `sequence - consumed >= MNM_THR_SLOTS` on an
+  active consumer so rapid `RELEASED -> DERIVE -> INITIALIZED -> EDIT` bursts
+  during Quick Battle "Play Again" or reload no longer falsely trip permanent
+  `MNM_THR_OVERRUN` (`Medieval/Forest` Battle #2 dropped from `81`
+  `publication_unavailable` fallbacks / `67,551` rasters to **`0` fallbacks /
+  `0` rasters** across `264/264` Worlds).
+
+The [live observation report](../scene-sm14-combat-all-realms-20261214.json)
+(`LSW.scene-sm14-combat-all-realms-20261214`, SHA-256
+`0aecda2107e08d168ac2685c584bd850973f7f575c456a3586064355ccb49738`, 33,573 bytes;
+bounded inputs archive `8ee7077788e33128df5247de51f280c557c541d82059a8b7ee3e4dde76b9f23b`,
+26,589 bytes) records **5,098/5,098 Worlds (100%) full PE32 draw+producer
+bypassed with `0` rasters, `0` fallbacks, `0` cache evictions, `2`-surface
+atlas, and clean Quit** on Apple M1 (`Apple M1 (G13G B1)`, Mesa 26.2.7, private
+`1440x1000` KWin + rootful Xwayland, `original/` 2,927/2,927 verified, `84/84`
+`test-native-player-launcher.py`, `4/4` Apple M1 GPU unit tests):
+- **10/10 remaining installed realms under pure default `./run-native.sh`**
+  (combining with `d1bdcaa88`'s 7 other realms for **17/17 realms** at `0`
+  fallbacks, `0` rasters, `0` readbacks):
+  `Celtic/Plains` (`177/177`, `ren=2.40 ms`), `Celtic/Tutorial` (`237/237`,
+  `ren=5.01 ms`), `Greek/Mountains` (`178/178`, `ren=2.65 ms`), `Greek/Plains`
+  (`262/262`, `ren=1.49 ms`), `Greek/Village` (`308/308`, `ren=1.77 ms`),
+  `Medieval/Forest` (`264/264`, `ren=5.07 ms`, Battle #1 + Play-Again Battle
+  #2), `Medieval/Mountains` (`266/266`, `ren=2.09 ms`), `Medieval/Plains2`
+  (`304/304`, `ren=6.14 ms`), `Medieval/Village` (`316/316`, `ren=1.50 ms`),
+  and `Medieval/Camelot` (`307/307`, `ren=7.96 ms`, `0` fallbacks).
+- **Live Forest active combat, spells, box-select & 4 camera views:**
+  **1,152/1,152** Worlds full-bypassed (`views=[1092, 20, 20, 20]`, `690`
+  selected frames, `25` original spell/combat events including player Summon
+  Zombie `spell_id=14` and Fireball lethal Redcap kill, `0` rasters, `0`
+  fallbacks, `0` readbacks, `prep=1.91 ms`, `ren=4.52 ms`, normal Quit).
+- **Campaign Save/Load/Resume/Quit (`MNM_CAMPAIGN_STORAGE=1`):**
+  **1,327/1,327** Worlds full-bypassed (`before-save`, `after-save`,
+  `after-load`, byte-identical `.sav` `c33046db...`, `stage=12`, `0` rasters,
+  `0` fallbacks, `prep=1.83 ms`, `ren=2.83 ms`, normal Quit).
+No `live_equivalence` or `live_replacement` status is promoted.
+
 ## Downstream `SceneSession`, `SceneRenderer`, `SpriteAtlas` & `GlBlitter` optimization pass, 2026-12-14
 
 Completed a profiling-driven permanent optimization pass inside and downstream of

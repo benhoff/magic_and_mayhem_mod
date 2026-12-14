@@ -23,7 +23,7 @@ public:
     bool poll(bool normalQuitAccepted,bool drawAllowed,bool paused=false);
     bool requestStop();
     bool requestGraphicsRecovery();
-    bool finishProducer();
+    bool finishProducer(bool normalQuitAccepted=false);
     void abort();
     LiveCommandSession::State state() const{return status_.state;}
     bool ended() const{return state()==LiveCommandSession::State::Ended;}
@@ -44,7 +44,7 @@ private:
     std::atomic<std::uint64_t> pendingCpuRead_{0};
     std::atomic<bool> pendingWorldImport_{false};
     void run() override;
-    void join(bool producerExited);
+    void join(bool producerExited,bool normalQuitAccepted=false);
     void testSurfaceLoss();
     std::unique_ptr<SurfaceLossProbe> surfaceLossProbe_;
     bool surfaceLossParked_=false,surfaceLossDestroyed_=false,surfaceLossGuiThread_=false,surfaceLossTargetRestored_=false;

@@ -135,8 +135,8 @@ bool NativeRenderWorker::requestGraphicsRecovery(){
     viewport_.setGpuFrame({});readyFrame_={};readyOrders_.reset();recoveryShare_=viewport_.context();graphicsRecoveryPending_=true;wake_.notify_one();return true;
 }
 void NativeRenderWorker::abort(){join(false);}
-bool NativeRenderWorker::finishProducer(){join(true);return status_.error.isEmpty()&&ended();}
-void NativeRenderWorker::join(bool producerExited){
+bool NativeRenderWorker::finishProducer(bool normalQuitAccepted){join(true,normalQuitAccepted);return status_.error.isEmpty()&&ended();}
+void NativeRenderWorker::join(bool producerExited,bool normalQuitAccepted){
     // Return the GUI lease before joining. The worker retains every exported
     // texture until its last consumer lease is gone, and destroys it itself.
     viewport_.setGpuFrame({});
@@ -148,7 +148,7 @@ void NativeRenderWorker::join(bool producerExited){
         surface_.create();
         std::lock_guard<std::mutex> lock(mutex_);surfaceLossTargetRestored_=surface_.isValid();
     }
-    {std::lock_guard<std::mutex> lock(mutex_);stop_=true;producerExited_=producerExited;readyFrame_={};readyOrders_.reset();}
+    {std::lock_guard<std::mutex> lock(mutex_);if(normalQuitAccepted)normalQuit_=true;stop_=true;producerExited_=producerExited;readyFrame_={};readyOrders_.reset();}
     wake_.notify_one();
     if(started_){wait();std::lock_guard<std::mutex> lock(mutex_);status_=published_;}
     else{commands_.reset();world_.reset();}
@@ -283,6 +283,15 @@ void NativeRenderWorker::run(){
             trace.deadline=beforeState.deadline.time_since_epoch().count()?std::chrono::duration_cast<std::chrono::microseconds>(beforeState.deadline.time_since_epoch()).count():0;
             mediaPaused=pause;commands_->setMediaActive(pause);
             mnm::render::DiagnosticCall diagnostic("render_turn",{turns_,beforeWorld});
+            if(!quit && !stop && world_->channelCancelled()){
+                // Allow the GUI thread's menu timer (which may be momentarily
+                // busy with a screenshot/UI paint) to observe an already-published
+                // Main Quit ACK before treating producer teardown as an abnormal cancel.
+                std::unique_lock<std::mutex> lock(mutex_);
+                wake_.wait_for(lock,std::chrono::milliseconds(1000),[&]{return normalQuit_||stop_;});
+                quit=normalQuit_;
+                if(stop_)continue;
+            }
             world_->poll(quit);
             const double worldMs=stageClock.nsecsElapsed()/1000000.;worldTiming_.add(worldMs);if(world_->displayState().generation!=beforeWorld)activeWorldTiming_.add(worldMs);stageClock.restart();
             trace.worldEnd=frameTrace_.stamp();trace.commandEnd=trace.extraEnd=trace.worldEnd;

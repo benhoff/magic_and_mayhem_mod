@@ -43945,7 +43945,8 @@
         "LSW.scene-session-completeness-20261214",
         "LSW.scene-pe32-bypass-16mb-20261214",
         "LSW.scene-broader-realms-20261214",
-        "LSW.scene-terrain-commit-sync-20261214"
+        "LSW.scene-terrain-commit-sync-20261214",
+        "LSW.scene-sm14-combat-all-realms-20261214"
       ],
       "id": "NR.scene-extensible-v24-sm09",
       "implementation": [
@@ -44036,7 +44037,8 @@
         "LSW.forest-pe32-draw-consumer-bypass-20261214",
         "LSW.scene-session-completeness-20261214",
         "LSW.scene-broader-realms-20261214",
-        "LSW.scene-terrain-commit-sync-20261214"
+        "LSW.scene-terrain-commit-sync-20261214",
+        "LSW.scene-sm14-combat-all-realms-20261214"
       ],
       "id": "NR.scene-host-bypass-optin-diff",
       "implementation": [
@@ -44140,7 +44142,8 @@
         "LSW.scene-pe32-bypass-16mb-20261214",
         "LSW.forest-pe32-producer-bypass-20261214",
         "LSW.scene-broader-realms-20261214",
-        "LSW.scene-terrain-commit-sync-20261214"
+        "LSW.scene-terrain-commit-sync-20261214",
+        "LSW.scene-sm14-combat-all-realms-20261214"
       ],
       "id": "NR.scene-pe32-draw-consumer-bypass",
       "implementation": [
@@ -44164,9 +44167,8 @@
       "kind": "native_policy",
       "original": [],
       "remaining_gaps": [
-        "Opt-in only (MNM_LIVE_SCENE_PE32_DRAW_BYPASS=1 with MNM_LIVE_SCENE_FOREST_PRESENT=1 and MNM_LIVE_SCENE_COMPARE_FRAMES unset or 0); default launches still execute PE32 0x5002a0 unless opted in.",
-        "PE32 pre-0x5002a0 traversal/sort/reverse-visibility/picking/sight/trails and post-0x5002a0 health-bar/camera-rotation/ambient-water side effects still run natively in Chaos.exe unless opt-in SM14 producer bypass (NR.scene-pe32-producer-bypass) is enabled.",
-        "Verified live on Apple M1 with 0 rasters, 0 fallbacks, 0 readbacks, and 0 cache evictions across Forest views 0-3 + SM09 (530/530), Celtic Plains (178/178), 8/9 initial multi-realm sweep runs, and post-terrain-sync Medieval Camelot (222/222 draw-bypass and 221/221 SM14 full bypass, 19.97-19.98 FPS); live Cure/Subvert spell casts and sustained multi-realm campaign combat under PE32 bypass remain separate checks."
+        "Default little-endian Linux ./run-native.sh launches now enable SceneSession with full PE32 draw-consumer and producer bypass (--scene-session auto, overridable via --scene-session draw-bypass|host|off); non-Linux hosts and explicit diagnostic overrides retain their prior paths.",
+        "Verified live on Apple M1 with 0 rasters, 0 fallbacks, 0 readbacks, and 0 cache evictions across all 17 installed realms under default ./run-native.sh SM14 full bypass, live Forest active combat/spells (1,152/1,152 Worlds, views [1092,20,20,20], 690 selected frames, 25 original spell/combat events), and Campaign Save/Load/Resume/Quit (1,327/1,327 Worlds, byte-identical .sav); live Cure/Subvert spell casts and live_equivalence/live_replacement cutover remain separate checks."
       ],
       "scope": "Opt-in PE32 0x5002a0 draw-queue consumer bypass (MNM_LIVE_SCENE_PE32_DRAW_BYPASS=1, requiring MNM_LIVE_SCENE_FOREST_PRESENT=1 and host bypass with MNM_LIVE_SCENE_COMPARE_FRAMES unset or 0). When the v24 LiveSceneWorld snapshot is published for the current World generation and admission guards pass (0x54e200 prologue, 0x6e1f24==0, 0x6e1f88==0, valid queue and target), MnmScene.dll skips 0x5002a0's software-blitter and 61-hook raster capture loop via entry.S ret, preserves SM12's exact 3-vtable kind-8 particle-RNG parity (Flies 0x5c74e4 owner+0x1c 1 draw; Cure 0x5c74fc and Subvert 0x5c7514 owner+0x10 1 draw plus 2nd draw when ((r & 0x7fffffff) % 100) > 50 matching 0x549730/0x549ba0), leaves pre-0x5002a0 traversal and post-0x5002a0 side effects intact in Chaos.exe, and enforces a fail-closed zero-raster wire contract (MNM_WORLD_BATCH_SCENE_BYPASS=2, MNM_WORLD_RETURN_SCENE_BYPASS=3) with per-World fallback on refusal.",
       "status": {
@@ -44202,7 +44204,8 @@
       "evidence": [
         "LSW.forest-scene-draw-perf-20261214",
         "LSW.scene-broader-realms-20261214",
-        "LSW.scene-session-downstream-perf-20261214"
+        "LSW.scene-session-downstream-perf-20261214",
+        "LSW.scene-sm14-combat-all-realms-20261214"
       ],
       "id": "NR.scene-session-draw-perf",
       "implementation": [
@@ -44283,7 +44286,8 @@
       "evidence": [
         "LSW.forest-pe32-producer-bypass-20261214",
         "LSW.scene-terrain-commit-sync-20261214",
-        "LSW.scene-launcher-full-bypass-20261214"
+        "LSW.scene-launcher-full-bypass-20261214",
+        "LSW.scene-sm14-combat-all-realms-20261214"
       ],
       "id": "NR.scene-pe32-producer-bypass",
       "implementation": [
@@ -44311,8 +44315,8 @@
       "original": [],
       "remaining_gaps": [
         "Default little-endian Linux ./run-native.sh launches now select SceneSession full PE32 draw+producer bypass (--scene-session auto, overridable via --scene-session off / draw-bypass / host); non-Linux hosts and manual diagnostic/legacy terrain overrides keep their existing paths.",
-        "8/8 tested Celtic, Greek, and Medieval realms, 4-view interactive Forest campaign gameplay, and matched-binary >=100-update paired Apple M1 cadence (616 draw-bypass vs 552 full-bypass advancing updates) pass; Medieval/Camelot retains 6 transient opening publication_unavailable load fallbacks (180/186 full-bypassed) and long-duration multi-map campaign/combat coverage remains separate.",
-        "Any SceneSession::drawScene refusal on unmapped assets terminates fail-closed when PE32 bypass is active; no live_equivalence or live_replacement status is promoted."
+        "All 17/17 installed Celtic, Greek, and Medieval realms (combining d1bdcaa88's 7 realms + 10-realm e1844db49 sweep including Camelot 307/307 and Medieval/Forest Play-Again 264/264 at 0 fallbacks after terrain-commit sync and observer.c:next_slot() backpressure), live Forest active combat + spell casting + 4 views + box-select (1,152/1,152), Campaign Save/Load/Resume/Quit (1,327/1,327), and matched-binary >=100-update paired Apple M1 cadence pass at 0 fallbacks and 0 rasters.",
+        "Any SceneSession::drawScene refusal on unmapped assets terminates fail-closed when PE32 bypass is active; rarer live spell combinations (Cure/Subvert/Levitate) and live_equivalence/live_replacement promotions remain separate checks."
       ],
       "scope": "SM14 opt-in live PE32 original-drawing producer, sort, and reverse-visibility sweep bypass (MNM_LIVE_SCENE_PE32_PRODUCER_BYPASS=1 layered on MNM_LIVE_SCENE_PE32_DRAW_BYPASS=1, MNM_LIVE_SCENE_FOREST_PRESENT=1, and host bypass with MNM_LIVE_SCENE_COMPARE_FRAMES unset or 0). When a World v24 LiveSceneWorld snapshot is published and frame-level admission guards pass (empty queue at traversal entry, valid terrain/actor/effect/artifact ranges, local_player < 8 or ~0u, art_view < 4, verified callback prologues), MnmTerrainHandoff.dll replaces all 8 0x4f8960 call sites across views 0-3 with a guarded zero-queue state-only cell visitor preserving water nonWaterCount (scene+0x1f5), terrain RLE ground picking, effect unlink/cut (0x49bd20/0x49a600), artifact picking, creature occupancy bit-0 repair, local first-discovery sight (0x506220/0x466870/0x508ca0), creature/Raise-Dead/mode-3 box picking (actor+0x74), and conditional particle jitter RNG (0x54e200), skips 0x545990 particle submit (running SM12 3-vtable Flies/Cure/Subvert particle-RNG parity), 0x4e0f50 trail submit, 0x4fff60 sort, and 0x5015f0 reverse-visibility sweep, sets forceVisible=1 (0x5e41b0, MNM_LSW_LIGHTING+8) and map+0x66ce=0, exports TerrainHandoffProducerBypassV1(queue), and enforces fail-closed MNM_WORLD_BATCH_FULL_SCENE_BYPASS=3 / MNM_WORLD_RETURN_FULL_SCENE_BYPASS=4 across MnmScene.dll, compat/legacy, and qt-shell with per-World fallback on admission failure.",
       "status": {
@@ -108548,6 +108552,77 @@
       "scope": "Apple M1 verification of downstream SceneSession/SceneRenderer/SpriteAtlas/GlBlitter optimizations: 20/20 unit tests passed, 96/96 live compared frames (46.08M pixels, 0 diff px) across Camelot/Swamp/Forest, clean default ./run-native.sh 3-realm comparison (total scene ms reduced 46%-51%, 1.86x-2.02x faster, single 2048x2048 atlas page, 0 evictions/readbacks/fallbacks), and matched-binary >=100-update paired Apple M1 engine-cadence benchmark (663 baseline vs 643 optimized advancing updates: render_ms 7.70->3.67 ms, total scene ms 12.88->8.48 ms, time_to_pacer_ms p95 76.02->67.85 ms). No live_equivalence or live_replacement promotion.",
       "sha256": "00a3097bd6475c60d3f5640cd3d273c0df2f701df06fd52a4239c7f2f36c4462",
       "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": 5098,
+          "pointer": "/observations/total_worlds"
+        },
+        {
+          "equals": 5098,
+          "pointer": "/observations/total_producer_bypassed_worlds"
+        },
+        {
+          "equals": 0,
+          "pointer": "/observations/total_rasters"
+        },
+        {
+          "equals": 0,
+          "pointer": "/observations/total_fallbacks"
+        },
+        {
+          "equals": 0,
+          "pointer": "/observations/total_cache_evictions"
+        },
+        {
+          "equals": 10,
+          "pointer": "/observations/qb_10_realm_summary/realms_count"
+        },
+        {
+          "equals": true,
+          "pointer": "/observations/qb_10_realm_summary/all_clean_quit"
+        },
+        {
+          "equals": 1152,
+          "pointer": "/observations/campaign_active_combat/pe32_producer_bypassed_worlds"
+        },
+        {
+          "equals": 0,
+          "pointer": "/observations/campaign_active_combat/fallbacks"
+        },
+        {
+          "equals": 25,
+          "pointer": "/observations/campaign_active_combat/spell_events_total"
+        },
+        {
+          "equals": 1327,
+          "pointer": "/observations/campaign_save_load_resume/pe32_producer_bypassed_worlds"
+        },
+        {
+          "equals": 0,
+          "pointer": "/observations/campaign_save_load_resume/fallbacks"
+        },
+        {
+          "equals": true,
+          "pointer": "/observations/campaign_save_load_resume/save_load"
+        },
+        {
+          "equals": 12,
+          "pointer": "/observations/campaign_save_load_resume/stage"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "LSW.scene-sm14-combat-all-realms-20261214",
+      "kind": "live_observation",
+      "record": "research/runtime/scene-sm14-combat-all-realms-20261214.json",
+      "scope": "Live Apple M1 (G13G B1, Mesa 26.2.7, private 1440x1000 KWin+Xwayland) verification on e1844db49 under pure default ./run-native.sh (--scene-session auto = SM14 full PE32 draw+producer bypass, zero manual MNM_LIVE_SCENE_* overrides) with two production fixes (NativeRenderWorker Quit-ACK teardown sync + observer.c:next_slot() bounded 250 ms backpressure preventing Play-Again MNM_THR_OVERRUN): 10/10 remaining installed realms (including Camelot 307/307 and Medieval/Forest Play-Again 264/264, completing 17/17 installed realms at 0 fallbacks/rasters/readbacks/evictions, 2 atlas surfaces, 2,619/2,619 bypassed Worlds), live Forest active combat + spell casting + box-select + 4 camera views (1,152/1,152 bypassed Worlds, views [1092,20,20,20], 690 selected frames, 25 original spell/combat events including player Summon Zombie spell_id=14 and Fireball lethal Redcap kill, 0 fallbacks/rasters/readbacks), full Campaign Save/Load/Resume/Quit (1,327/1,327 bypassed Worlds, byte-identical .sav verification, 0 fallbacks, 0 rasters), plus 84/84 test-native-player-launcher.py and 4/4 Apple M1 GPU unit tests (live-scene-world-test, menu-storage-bridge-test, menu-resident-quit-test, native-render-worker-test).",
+      "sha256": "0aecda2107e08d168ac2685c584bd850973f7f575c456a3586064355ccb49738",
+      "sources_pointer": "/sources"
     }
   ],
   "scenarios": [
@@ -116713,6 +116788,31 @@
         "tests/sprite-visibility-test.cpp",
         "tests/terrain-submission-test.cpp",
         "tests/world-continuous-channel-test.cpp"
+      ]
+    },
+    {
+      "behaviors": [
+        "NR.scene-pe32-producer-bypass",
+        "NR.scene-pe32-draw-consumer-bypass",
+        "NR.scene-extensible-v24-sm09",
+        "NR.scene-host-bypass-optin-diff",
+        "NR.scene-session-draw-perf"
+      ],
+      "evidence": [
+        "LSW.scene-sm14-combat-all-realms-20261214"
+      ],
+      "id": "SCENE.scene-sm14-combat-all-realms-20261214",
+      "level": "live_observation",
+      "scope": "Live Apple M1 (G13G B1, Mesa 26.2.7, private 1440x1000 KWin+Xwayland) verification on e1844db49 under pure default ./run-native.sh (--scene-session auto = SM14 full PE32 draw+producer bypass, zero manual MNM_LIVE_SCENE_* overrides) with two production fixes (NativeRenderWorker Quit-ACK teardown sync + observer.c:next_slot() bounded 250 ms backpressure preventing Play-Again MNM_THR_OVERRUN): 10/10 remaining installed realms (including Camelot 307/307 and Medieval/Forest Play-Again 264/264, completing 17/17 installed realms at 0 fallbacks/rasters/readbacks/evictions, 2 atlas surfaces, 2,619/2,619 bypassed Worlds), live Forest active combat + spell casting + box-select + 4 camera views (1,152/1,152 bypassed Worlds, views [1092,20,20,20], 690 selected frames, 25 original spell/combat events including player Summon Zombie spell_id=14 and Fireball lethal Redcap kill, 0 fallbacks/rasters/readbacks), full Campaign Save/Load/Resume/Quit (1,327/1,327 bypassed Worlds, byte-identical .sav verification, 0 fallbacks, 0 rasters), plus 84/84 test-native-player-launcher.py and 4/4 Apple M1 GPU unit tests (live-scene-world-test, menu-storage-bridge-test, menu-resident-quit-test, native-render-worker-test).",
+      "tests": [
+        "apps/qt-shell/live_quick_battle_app_test.cpp",
+        "apps/qt-shell/campaign_smoke_test.cpp",
+        "apps/qt-shell/campaign_storage_test.cpp",
+        "tests/live-scene-world-test.cpp",
+        "tests/menu-resident-quit-test.cpp",
+        "tests/menu-storage-bridge-test.cpp",
+        "tests/native-render-worker-test.cpp",
+        "tests/test-native-player-launcher.py"
       ]
     }
   ],

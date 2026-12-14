@@ -91,14 +91,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-b4b748a93ab528ecd7962d1a50ebf5cd57f4f3fb8e62930b52db6f6ef5c2e801.json",
-    "sha256": "b4b748a93ab528ecd7962d1a50ebf5cd57f4f3fb8e62930b52db6f6ef5c2e801"
+    "path": "research/runtime/coverage/evidence-dependencies-8ff6acd334b5bc7467e7f61f9914652c834e0c917707b8d3dfdc38b3c8b366bf.json",
+    "sha256": "8ff6acd334b5bc7467e7f61f9914652c834e0c917707b8d3dfdc38b3c8b366bf"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-5478aa83b1a2d82238767cba718a8bf77203cd4212dea4abcd30006b5caf4df2.json",
-    "sha256": "5478aa83b1a2d82238767cba718a8bf77203cd4212dea4abcd30006b5caf4df2"
+    "path": "research/runtime/coverage/source-index-74cdcc2f844a117ec385aba3dd73b5fd14b6c3bd1feaa5521c1fbc6d9a65dc73.json",
+    "sha256": "74cdcc2f844a117ec385aba3dd73b5fd14b6c3bd1feaa5521c1fbc6d9a65dc73"
   },
   "dispatch_tables": [
     {
@@ -12855,11 +12855,11 @@
     {
       "counts": {
         "behaviors": 388,
-        "evidence": 1704,
-        "scenarios": 439
+        "evidence": 1705,
+        "scenarios": 440
       },
       "path": "research/runtime/coverage/subsystems/NR.json",
-      "sha256": "77f24feb3f1c77cc95341e4ec8f13d35b53ad58ef4f3269570eafbf03c4b3c87",
+      "sha256": "42d344543ac7d1a94b85da4d2b840505155c5d6ca658b1f26021b66365d07da0",
       "subsystem": "NR"
     },
     {
