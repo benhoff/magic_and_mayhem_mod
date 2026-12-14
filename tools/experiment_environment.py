@@ -241,11 +241,12 @@ def _copy(source, target, root):
     command = ['cp', '-a', '--no-preserve=links', '--reflink=auto', str(source), str(target)]
     owner=_owner(root)
     guard = owner / 'tools/working-retention.py'
+    policy = os.environ.get('MNM_WORKING_STORAGE_POLICY')
     # The main-drive reserve applies only to copies onto that drive. A RAM or
-    # other provisioned output filesystem uses the caller's own capacity guard.
-    if guard.is_file() and owner.stat().st_dev==target.parent.stat().st_dev:
+    # other provisioned output filesystem uses the caller's own capacity guard,
+    # and unguarded end-user player launches opt out via MNM_WORKING_STORAGE_POLICY=off.
+    if policy != 'off' and guard.is_file() and owner.stat().st_dev==target.parent.stat().st_dev:
         size = int(subprocess.check_output(['du', '-s', '-B1', '--', str(source)]).split()[0])
-        policy = os.environ.get('MNM_WORKING_STORAGE_POLICY')
         command = [sys.executable, str(guard), *(['--policy', policy] if policy else []),
                    'run', '--reserve-gib', str(size / GIB + .02), '--', *command]
     subprocess.run(command, check=True)

@@ -364,12 +364,13 @@ the configured save store. With no settings file, the usual prefix and save-stor
 defaults apply. These local settings stay on the machine where the player data
 lives.
 
-The entry point reserves 4 GiB for initialization, build and session output via
-`tools/working-retention.py`. It automatically reads the machine policy at
-`working/storage-policy-local.json` when present, otherwise the repository's
-90 GiB policy. The selected policy is inherited by preparation steps and their
-guarded copies. `MNM_WORKING_STORAGE_POLICY` remains an explicit override. A storage
-refusal must be resolved before launch. Help needs no storage reservation:
+When a machine policy exists at `working/storage-policy-local.json` or
+`MNM_WORKING_STORAGE_POLICY` is set to a policy file, the entry point reserves
+4 GiB for initialization, build and session output via
+`tools/working-retention.py`, and preparation steps inherit the selected policy
+for guarded copies. When neither is configured (or
+`MNM_WORKING_STORAGE_POLICY=off`), end-user launches run directly without a
+free-space floor. Help needs no storage reservation:
 
 ```sh
 ./run-native.sh --help

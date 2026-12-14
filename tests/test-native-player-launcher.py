@@ -748,16 +748,49 @@ class PlayerLaunch(unittest.TestCase):
             def capture(environment):
                 result = subprocess.run(['bash', '-c',
                     'exec(){ printenv MNM_WORKING_STORAGE_POLICY > "$LAUNCH_POLICY_CAPTURE"; printf "%s\\0" "$@"; exit 0; }; script=$1; shift; source "$script" "$@"',
-                    'policy-control', str(script)], env=environment, capture_output=True, check=True)
-                policy = result.stdout.decode().rstrip('\0').split('\0')[4]
-                self.assertEqual((root/'inherited-policy').read_text().rstrip('\n'), policy)
-                return policy
+                    'policy-control', str(script), '--', '--skip-movies'], env=environment, capture_output=True, check=True)
+                argv = result.stdout.decode().rstrip('\0').split('\0')
+                inherited = (root/'inherited-policy').read_text().rstrip('\n')
+                return argv, inherited
             environment = dict({k:v for k,v in os.environ.items() if k != 'MNM_WORKING_STORAGE_POLICY'},
                                LAUNCH_POLICY_CAPTURE=str(root/'inherited-policy'))
-            self.assertEqual(capture(environment), str(root/'tools/working-retention.json'))
+            argv, inherited = capture(environment)
+            self.assertEqual(argv, ['python3', '-B', str(root/'tools/run-native-game.py'), '--', '--skip-movies'])
+            self.assertEqual(inherited, 'off')
             (root/'working/storage-policy-local.json').write_text('{}')
-            self.assertEqual(capture(environment), str(root/'working/storage-policy-local.json'))
-            self.assertEqual(capture(dict(environment, MNM_WORKING_STORAGE_POLICY='/explicit policy.json')), '/explicit policy.json')
+            argv, inherited = capture(environment)
+            self.assertEqual(argv[:5], ['python3', '-B', str(root/'tools/working-retention.py'),
+                                        '--policy', str(root/'working/storage-policy-local.json')])
+            self.assertEqual(inherited, str(root/'working/storage-policy-local.json'))
+            argv, inherited = capture(dict(environment, MNM_WORKING_STORAGE_POLICY='/explicit policy.json'))
+            self.assertEqual(argv[:5], ['python3', '-B', str(root/'tools/working-retention.py'),
+                                        '--policy', '/explicit policy.json'])
+            self.assertEqual(inherited, '/explicit policy.json')
+            argv, inherited = capture(dict(environment, MNM_WORKING_STORAGE_POLICY='off'))
+            self.assertEqual(argv, ['python3', '-B', str(root/'tools/run-native-game.py'), '--', '--skip-movies'])
+            self.assertEqual(inherited, 'off')
+
+    def test_experiment_copy_respects_storage_guard_opt_out_and_policy_modes(self):
+        import experiment_environment as env_mod
+        with tempfile.TemporaryDirectory(prefix='native-player-copy-') as name:
+            root = Path(name); (root/'tools').mkdir(); (root/'working').mkdir()
+            guard = root/'tools/working-retention.py'; guard.write_text('# fixture')
+            source = root/'working/source'; source.mkdir()
+            target = root/'working/target'
+            with patch.object(env_mod, '_owner', return_value=root), \
+                    patch.object(env_mod.subprocess, 'check_output', return_value=b'1048576 source'), \
+                    patch.object(env_mod.subprocess, 'run') as run:
+                with patch.dict(os.environ, {'MNM_WORKING_STORAGE_POLICY': 'off'}):
+                    env_mod._copy(source, target, root)
+                self.assertEqual(run.call_args.args[0][0], 'cp')
+                with patch.dict(os.environ, {'MNM_WORKING_STORAGE_POLICY': '/owned/local.json'}):
+                    env_mod._copy(source, target, root)
+                self.assertEqual(run.call_args.args[0][:5],
+                                 [sys.executable, str(guard), '--policy', '/owned/local.json', 'run'])
+                with patch.dict(os.environ, {}, clear=True):
+                    env_mod._copy(source, target, root)
+                self.assertEqual(run.call_args.args[0][:3], [sys.executable, str(guard), 'run'])
+                self.assertNotIn('--policy', run.call_args.args[0])
 
 
 class PlayerSettings(unittest.TestCase):

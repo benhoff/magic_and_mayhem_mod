@@ -88,28 +88,7 @@ sha256sum original/Arcane_Nocd/Chaos.exe
 > * If your copy came from a different disc rip or omits optional archive files (such as a raw CloneCD `.img/.ccd/.sub` image), run `./tools/original-manifest.sh refresh` locally to record your `original/` snapshot before running `./tools/prepare-working.sh` (do not commit local changes to `research/original-files.tsv`).
 > * If you already have an installed Windows game directory instead of `data1.cab`, pass it directly to `./tools/prepare-working.sh install --from-installed /path/to/installed-game`.
 
-### Step 3 — Configure local disk-space floor (if you have under 94 GiB free)
-
-`./run-native.sh` runs through the workspace storage guard, whose default policy ([tools/working-retention.json](tools/working-retention.json)) reserves a **90 GiB** free-space floor intended for large reverse-engineering captures. If your machine has less than ~94 GiB free, create a local override at `working/storage-policy-local.json` (ignored by Git):
-
-```sh
-mkdir -p working
-cat > working/storage-policy-local.json <<'EOF'
-{
-  "schema": 1,
-  "max_working_gib": null,
-  "minimum_free_gib": 5,
-  "recent_hours": 24,
-  "keep_latest_runs": 2,
-  "protected_names": [
-    "game-clean", "game-nocd", "source-disc", "wineprefix", "wineprefix-x86_64",
-    "toolchain", "manifests", "runtime", "logs", "retention"
-  ]
-}
-EOF
-```
-
-### Step 4 — Prepare the working installation
+### Step 3 — Prepare the working installation
 
 ```sh
 ./tools/prepare-working.sh
@@ -117,7 +96,7 @@ EOF
 
 This extracts `working/game-clean` and `working/game-nocd` under ignored `working/` without ever modifying `original/`.
 
-### Step 5 — Launch and play
+### Step 4 — Launch and play
 
 On **Linux `x86_64` or `aarch64`** (native Qt/OpenGL renderer + Wine simulation):
 
