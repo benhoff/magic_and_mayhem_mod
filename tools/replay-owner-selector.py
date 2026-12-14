@@ -73,11 +73,11 @@ def delay_control(root, guest, hold_worker):
 
 
 def combined_control(root, meta, env):
-    """Compare V7 against the separate V2 candidate worker and local guest rank."""
+    """Compare V8 against the separate V2 candidate worker and local guest rank."""
     import owner_kind6_launch as kind6
     from summon_worker_launch import worker_session
 
-    # Reuse the staged V7 executable with an independent, initially blank
+    # Reuse the staged V8 executable with an independent, initially blank
     # mapping so the i386 stream starts with the original owner state.
     channel = root / 'combined-control.bin'
     wake = root / 'combined-control.bin.wake'
@@ -96,8 +96,10 @@ def combined_control(root, meta, env):
             raise ValueError('Missing combined or reference worker')
         subprocess.run([root/'guest', channel, wake, *paths[1:]], check=True, timeout=10)
     info = diagnostics(channel.read_bytes())
-    if info['stop'] or info['kind6'] != dict(completed=4, declined=3, draws=3):
-        raise ValueError('Incomplete kind-6 comparison')
+    expected = dict(completed=6, filtered=2, declined=4, draws=5,
+                    initial_applied=1, resumed_applied=2, search_declined=2)
+    if info['stop'] or info['kind6'] != expected:
+        raise ValueError(f'Incomplete kind-6 comparison: {info["kind6"]}')
     return info['kind6']
 
 
@@ -199,7 +201,10 @@ def main():
             samples = tuple(t['samples'] for t in observation['timing'].values())
             closes = terminal if mode in ('sweep', 'sweep6') else 0
             ranks = mode in ('ranking', 'sweep', 'sweep6')
-            if observation['stop'] or samples != (events.count(1), closes, offers, expected_draws if ranks else 0):
+            expected_samples = (events.count(1), closes, offers, expected_draws if ranks else 0)
+            if combined:
+                expected_samples += (0, 0)
+            if observation['stop'] or samples != expected_samples:
                 raise ValueError('Unexpected selector diagnostic counts')
             if mode in ('sweep', 'sweep6'):
                 expected_sweeps = dict(started=starts, resumed=events.count(1)-starts, imported=0,

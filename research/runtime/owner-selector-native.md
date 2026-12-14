@@ -16,7 +16,7 @@ Choose the worker mode with `MNM_OWNER_SELECTOR_NATIVE`.
 | `transitions` | Use native transition with structural checks | Apply matching worker reply |
 | `ranking` | Use native transition with structural checks | Native finite ranking with PE32 draw service |
 | `sweep` | Native per-owner continuation and terminal checkpoints | Native chooser state with PE32 draw service |
-| `sweep6` | Same continuation with eligible kind 6 evaluation | Native chooser and draw for combined offers, sweep behavior elsewhere |
+| `sweep6` | Same continuation with kind 6 evaluation, previous-task filter and search continuations | Native chooser and draw for combined offers, filtered skip without draw, sweep behavior elsewhere |
 
 The existing PE32 selector also needs its own opt-in. This experiment does not change the public primary scorer
 default or the separate owner count scheduler.
@@ -52,31 +52,85 @@ standalone kind 6 profiling or replacement, preparation, target probes and
 candidate hooks. The mode retains the sweep rules below.
 
 Before calling Next at `0x431ce0`, the selector checks the primary bank,
-stock slot, ordinary singleton source, fresh prepared target, existing
-feature storage and a previous-task test that already passes unconditionally.
-PE32 supplies a typed snapshot of the World, model, remaining grant and
-strategic random state. No address crosses the channel.
+stock slot, ordinary singleton source, fresh prepared target and existing
+feature storage. When an active previous task is present (`previous && !previous[0x15]`),
+PE32 supplies typed filter inputs (`MnmPreviousFilter`: weighted flag, previous
+score, improvement threshold and, when `previous < 1` with positive lifetime,
+the original `replacement_progress_below_limit` flag) alongside the typed World,
+model, remaining grant and strategic random state. No address crosses the channel.
 
 The [combined worker](../../tools/owner-sweep-kind6-worker.cpp) runs the
-[same evaluator](../../tools/owner_kind6_evaluation.hpp) as the standalone
-kind 6 worker. It stages a complete positive-budget candidate, ranks the
-raw score with the owner's incumbent and takes any requested draw from the
-post-evaluation random state. PE32 verifies the response, commits the
-candidate and RNG together, and publishes the chooser using the same save
-callback ordering as other slots. A declined proposal leaves the worker
-checkpoint unchanged and runs stock Next. Timeout or an invalid reply stops
-the channel before local fallback. Partial search, conditional replacement,
+[same evaluator and search continuation](../../tools/owner_kind6_evaluation.hpp)
+as the standalone kind 6 worker. For proposals it stages a complete
+positive-budget candidate, evaluates the previous-task filter, and either
+returns `SELECTOR_FILTERED` (committing the candidate without ranking, planner
+change or extra RNG draw), ranks the score with the owner's incumbent and takes
+any requested draw from the post-evaluation random state, or declines cleanly
+(`SWEEP_LOCAL`) when progress is unknown or the candidate does not finish.
+When stock Next enters a resumed search at `0x431f69` or a short initial search
+(`expansions <= 32`) at `0x4320ab` during an admitted `sweep6` slot, the guest
+routes the logical search checkpoint over the same channel (`SELECTOR_KIND6_SEARCH`)
+without mutating planner state. Partial-probe completion in one transaction,
 preparation, installation and execution remain outside this transaction.
 
-The [V7 channel](../../protocols/include/mnm/owner_selector_v7.h) retains
-the V6 prefix and adds a sequence-tagged snapshot and reply. Inspect a
-closed channel with the command below. The `kind6` counters distinguish
-completed proposals, declined attempts and ranking draws handled inside
-the worker. Ordinary offers continue to use the PE32 draw service.
+The [V8 channel](../../protocols/include/mnm/owner_selector_v8.h) (1,318,928 bytes)
+retains the [V7](../../protocols/include/mnm/owner_selector_v7.h) prefix and adds
+`MnmPreviousFilter`, a dedicated 24 ms `kind6_deadline` (keeping 8 ms for ordinary
+selector steps), separate `kind6_proposal` and `kind6_search` timing buckets,
+`filtered` / `initial_applied` / `resumed_applied` / `search_declined` counters,
+and search state/reply payloads. Inspect a closed V4 through V8 channel with:
 
 ```sh
-python3 -B tools/profile-owner-selector.py --channel /path/to/session/owner-selector-v7.bin
+python3 -B tools/profile-owner-selector.py --channel /path/to/session/owner-selector-v8.bin
 ```
+
+### V8 headless and live Apple M1 validation on 2026-12-13
+
+The V8 [six-mode replay](sweep-kind6-v8-stream-20261213.json) used the fresh
+[isolated i386 comparison](sweep-kind6-v8-verified-20261213.json) (4,096 direct
+and 2,048 grouped cases) and its [paired traces](sweep-kind6-v8-stream-20261213.gz).
+All 193,756 steps in each mode matched the reference or took the expected local
+refusal with zero failures or disagreements. The expanded
+[synthetic V8/V2 comparison](../../tests/owner-selector-kind6.h) checked 6
+completed proposals (5 native draws), 2 previous-task filtered proposals
+(weighted and failed-progress vetoes with candidate commit and unchanged planner),
+4 declined proposals (owner mismatch, short grant, nonfinite bias and unknown
+progress) with fallback/retry, 1 short-grant initial search yield, 2 multi-slice
+resumed searches reaching target byte-identical to the standalone V2 worker, and
+2 search refusals (initial completion and invalid checkpoint). All 882 synthetic
+PE32 adapter checks and all 18 selector/profiler unit tests passed, and all seven
+prior retained campaign profiles reproduced identically.
+
+The V8 [live Apple M1 campaign observation](sweep-kind6-v8-campaign-20261213.json)
+(bundled in [sweep-kind6-v8-campaign-20261213-inputs.bin](sweep-kind6-v8-campaign-20261213-inputs.bin))
+ran `shadow`, `sweep6` and `local` (`0`) on one private `Apple M1 (G13G B1)`
+virtual display with the retained `navigation` seed (12 s dwell each, 2,927
+originals verified before and after, clean Realm exit and normal Quit). All
+**181 common advancing World ticks** (17,215–17,395) matched identically across
+all three arms with zero mismatches:
+
+| Mode | Admitted calls | Candidates | Requests | Kind 6 native work | Stop / fallback |
+| --- | ---: | ---: | ---: | --- | --- |
+| Local | 506 | 367 | 0 | 0 | none |
+| Shadow | 376 | 285 | 632 (`11,452` matched) | 0 | none |
+| V8 `sweep6` | 396 | 295 | 1,245 (`11,219` applied) | 2 proposals (2 draws, mean 4.95 ms / peak 5.28 ms), 14 initial + 43 resumed searches (4 declined, mean 1.70 ms / peak 9.92 ms) | `begin` 8.237 ms (`published_after_deadline`) at seq 1,245 under host load (~9–12); 869 clean local steps after stop |
+
+Paired timings over the **181 matched ticks** (median / p95 in ms):
+
+| Mode | Update to pacer | Inside pacer | Scheduler |
+| --- | ---: | ---: | ---: |
+| Local | 33.609 / 88.619 | 15.906 / 30.196 | 0.0222 / 1.9264 |
+| Shadow | 101.964 / 201.372 | 0.0116 / 0.0770 | 0.0267 / 2.4258 |
+| V8 `sweep6` | 77.070 / 159.753 | 0.0085 / 4.9714 | 0.0253 / 2.4911 |
+
+A separate pre-batch Apple M1 smoke run of `sweep6` alone ran uninterrupted
+(`stop: null`, 2,192 requests, 5 completed kind 6 proposals with 3 draws and
+peak 10.53 ms, 27 initial + 71 resumed searches with peak 1.96 ms, zero
+mismatches). Because the paired batch ran under high concurrent host load and
+observed a `begin` deadline fallback and zero live filtered kind 6 proposals,
+no speedup, uninterrupted multi-arm throughput or default activation is claimed.
+
+### V7 headless validation on 2026-12-13
 
 A completed proposal uses one exchange. Separate candidate and selector
 workers need two, or three when ranking requires a draw. A declined attempt
