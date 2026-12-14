@@ -803,9 +803,12 @@ def write_report(root, path, data):
                 # to explicit workspace admission, not this generic writer.
                 sha = pair.put(io.BytesIO(data), len(data), copies=2)
         else:
-            with opened_store(pending_path(root)) as store:
+            store_path = pending_path(root)
+            with opened_store(store_path) as store:
                 with store.db:
                     sha = store.put(io.BytesIO(data), len(data))
+            from artifact_retirement import record_provenance
+            record_provenance(store_path, sha, 'write_report', target.resolve().relative_to(root).as_posix())
         atomic_replace(target, pointer(sha, len(data)), None)
         return sha
     atomic_replace(target, data, None)
@@ -1011,6 +1014,8 @@ def clean(root, path, stream, out):
         store_path = pending_path(root)
         with opened_store(store_path) as store, store.db:
             sha = store.put(data, size)
+        from artifact_retirement import record_provenance
+        record_provenance(store_path, sha, 'git_clean', path)
         out.write(pointer(sha, size))
 
 

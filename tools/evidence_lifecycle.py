@@ -99,6 +99,30 @@ def integrated(root, commits):
     return result
 
 
+def sync_clocks(root, *, execute=False):
+    """Find master-reachable accepted commits missing integration clocks; optionally start clocks now (never backdating)."""
+    root = Path(root).resolve()
+    master = git(root, 'rev-parse', '--verify', 'master^{commit}')
+    ancestors = set(git(root, 'rev-list', master).splitlines())
+    db_path = database(root)
+    if not db_path.is_file():
+        return dict(master=master, unclocked_on_master=[], integrations_without_acceptance=0, recorded={})
+    with closing(sqlite3.connect(db_path.as_uri() + '?mode=ro', uri=True)) as db:
+        clocked = {r[0] for r in db.execute('SELECT commit_id FROM integrations')}
+        accepted = {r[0] for r in db.execute('SELECT commit_id FROM acceptances')}
+        unmatched = len(clocked - accepted)
+    missing = sorted((accepted - clocked) & ancestors)
+    recorded = integrated(root, missing) if (execute and missing) else {}
+    return dict(
+        master=master,
+        unclocked_on_master=missing,
+        unclocked_count=len(missing),
+        integrations_without_acceptance=unmatched,
+        executed=bool(execute and missing),
+        recorded=recorded,
+    )
+
+
 def acceptance(root, commit, tree, base, receipts, validation_reason, payloads, limitations=None):
     """Keep a compact acceptance record, not another snapshot of every database."""
     record = dict(schema=1, commit=commit, tree=tree, base=base, receipts=receipts,
@@ -401,27 +425,28 @@ def prune_store(root, source, *, consumer_review, pin_review='', execute=False):
                 db.execute('INSERT OR IGNORE INTO plans VALUES(?,?)', (plan_id, encoded(plan)))
             if not execute or not selected:
                 return dict(plan=plan_id, selected=len(selected), deletion_performed=False)
+            import shutil
+            from index_expiry_store import inventory as store_inventory, rewrite as rewrite_store
+            compact = stat.st_size <= 32 * 2**20
             fd, name = tempfile.mkstemp(prefix='expiry-', suffix='.sqlite3', dir=source.parent)
             os.close(fd)
             replacement = Path(name)
             try:
-                output = Store(replacement)
-                try:
-                    with output.db:
-                        for sha, size, blob in objects:
-                            if sha in selected:
-                                continue
-                            with tempfile.SpooledTemporaryFile(max_size=8*1024**2) as payload:
-                                store.copy(sha, size, payload)
-                                payload.seek(0)
-                                if output.put(payload, size, blob) != sha:
-                                    raise ValueError('Surviving payload identity changed')
-                        output.db.executemany('INSERT OR REPLACE INTO metadata VALUES(?,?)', store.db.execute('SELECT key,value FROM metadata'))
-                        output.db.executemany('INSERT INTO versions VALUES(?,?,?)',
-                            (r for r in store.db.execute('SELECT git_blob,path,sha256 FROM versions') if r[2] not in selected))
+                if compact:
+                    shutil.copyfile(source, replacement)
+                else:
+                    replacement.unlink()
+                    subprocess.run(['cp', '--reflink=always', '--', str(source), str(replacement)], check=True)
+                if digest_file(replacement) != original:
+                    raise ValueError('Unstable input copy during expiry')
+                schema, metadata, orig_objects, orig_versions = store_inventory(store.db)
+                rewrite_store(replacement, selected, compact)
+                with closing(Store(replacement, readonly=True)) as output:
+                    remaining = {s: v for s, v in orig_objects.items() if s not in set(selected)}
+                    bindings = {v for v in orig_versions if v[2] not in set(selected)}
+                    if store_inventory(output.db) != (schema, metadata, remaining, bindings):
+                        raise ValueError('Surviving payload metadata differs after expiry')
                     output.verify()
-                finally:
-                    output.close()
                 idle()
                 current_stat = source.stat()
                 if digest_file(source) != original or any(getattr(current_stat, k) != getattr(stat, k)

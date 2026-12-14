@@ -50,6 +50,9 @@ def evidence_review(root, master, db, limit):
     from index_retirement import JOURNAL, parse
     batches = parse(read(JOURNAL)) if git(root, 'ls-tree', master, '--', JOURNAL) else []
     expired_indexes = {row['sha256'] for batch in batches for row in batch['indexes']}
+    from artifact_retirement import JOURNAL as ARTIFACT_JOURNAL, parse as parse_artifacts
+    art_batches = parse_artifacts(read(ARTIFACT_JOURNAL)) if git(root, 'ls-tree', master, '--', ARTIFACT_JOURNAL) else []
+    expired_artifacts = {row['sha256'] for batch in art_batches for row in batch['artifacts']}
     ids = defaultdict(list)
     for evidence in register['evidence']:
         ids[evidence['sha256']].append(evidence['id'])
@@ -62,6 +65,8 @@ def evidence_review(root, master, db, limit):
                 state = 'operational'
             elif sha in expired_indexes and not ids[sha]:
                 state = 'index_retirement_declared'
+            elif sha in expired_artifacts and not ids[sha]:
+                state = 'artifact_retirement_declared'
             elif not ids[sha]:
                 state = 'unregistered_or_metadata'
                 unknown.append(dict(row, state=state))
@@ -150,11 +155,17 @@ def review(root, inspect=(), limit=20):
     if selected:
         raise ValueError('Select registered linked worktrees only')
     evidence = None
+    task_ret = None
+    from task_retention import review_task_retention
     if source.is_file():
         with closing(sqlite3.connect(source.as_uri() + '?mode=ro', uri=True)) as db:
             db.execute('BEGIN')
             evidence = evidence_review(main, master, db, limit)
-    return dict(master=master, evidence=evidence, worktrees=trees,
+            days = validate_policy(json.loads(git(main, 'show', master + ':' + POLICY)))['review_days']
+            task_ret = review_task_retention(main, db, days, now(), limit)
+    else:
+        task_ret = review_task_retention(main, None, 14, now(), limit)
+    return dict(master=master, evidence=evidence, worktrees=trees, task_retention=task_ret,
                 scope='Review only. A missing lifecycle store gives no expiry credit. Confirm owners, pins, '
                       'all consumers, declarations and original bytes separately. Logical bytes and file blocks '
                       'cannot predict physical savings on compressed or shared storage.')

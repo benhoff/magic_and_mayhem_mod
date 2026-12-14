@@ -202,6 +202,43 @@ zero-filled ranges. Free SQLite pages can remain reusable within the file.
 The replacement must preserve the schema, metadata, surviving version bindings
 and verified payloads. Inspect each receipt for holds and allocated block
 changes. Shared extents and other activity affect filesystem free space.
+`prune-store` uses this same copy-on-write and hole-punching rewrite for large
+pending stores so expiry does not require a full second copy of the store.
+
+## Supporting artifacts, orphan GC, clocks and task-retention manifests
+
+Elapsed non-register supporting captures under `research/runtime/` and
+`research/formats/` (excluding operational inputs, coverage indexes and formal
+register evidence IDs) may be retired through the append-only journal
+`tools/artifact-retirements.json`:
+
+```sh
+python3 tools/evidence-lifecycle.py prepare-artifacts \
+  --owner '<owner>' --reason '<why>' --consumer-review '<reviewed consumers>' --export
+python3 tools/evidence-lifecycle.py prune-artifacts --batch <digest> [--execute]
+```
+
+New plain-store writes record `first_seen_at` in a companion
+`<store>.provenance.sqlite3` file without changing the 4-table pending-store
+schema. To preview or prune blobs unreferenced by `acceptances`, `master`,
+local branch tips and live worktrees (respecting `--min-age-days`, default 7):
+
+```sh
+python3 tools/evidence-lifecycle.py gc-orphans --database <absolute-pending-db> \
+  --consumer-review '<reviewed consumers>' [--min-age-days 7] [--include-untracked-age] [--execute]
+```
+
+To observe forward-only integration clocks for master-reachable acceptances
+missing an `integrations` row (never backdating), and to stamp compact
+`manifest.json` metadata surfaced by `evidence-lifecycle.py review` under
+`working/task-retention/`:
+
+```sh
+python3 tools/evidence-lifecycle.py sync-clocks [--execute]
+python3 tools/evidence-lifecycle.py write-retention-manifest \
+  --directory working/task-retention/<task> --task <task> --owner '<owner>' \
+  --purpose '<purpose>' [--commit <sha>] [--hold-until <iso-utc>]
+```
 
 ## Worktrees, caches and migration
 

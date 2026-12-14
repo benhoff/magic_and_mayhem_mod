@@ -18,13 +18,13 @@ def stamp(source):
     return st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns, st.st_nlink
 
 
-def stopped(source, main):
+def stopped(source, main, *, allow_pinned=False):
     if (not source.is_relative_to(main/'working') or source.resolve() != source
             or not source.is_file() or source.stat().st_nlink != 1
             or source.stat().st_uid != os.geteuid()
             or len(source.stem) == 64 or 'worktrees' in source.relative_to(main).parts
-            or any((p/'.retain').exists() or (p/'.retain').is_symlink()
-                   for p in source.parents if p.is_relative_to(main))):
+            or (not allow_pinned and any((p/'.retain').exists() or (p/'.retain').is_symlink()
+                   for p in source.parents if p.is_relative_to(main)))):
         raise ValueError('Require an owned, unpinned plain pending store')
     if busy(source) or any(os.path.lexists(str(source) + s) for s in ('-wal', '-shm', '-journal')):
         raise ValueError('Store is active or has sidecars')
@@ -68,8 +68,8 @@ def rewrite(target, selected, compact):
         subprocess.run(['fallocate', '--dig-holes', str(target)], check=True)
 
 
-def retire_store(source, main, rows, execute, recheck):
-    stopped(source, main)
+def retire_store(source, main, rows, execute, recheck, *, allow_pinned=False):
+    stopped(source, main, allow_pinned=allow_pinned)
     start = stamp(source)
     st = source.stat()
     with closing(Store(source, readonly=True)) as store:
@@ -79,13 +79,14 @@ def retire_store(source, main, rows, execute, recheck):
         if not selected:
             return result
         for sha in selected:
-            if objects[sha][0] != rows[sha]['size']:
+            expected_size = rows[sha]['size'] if isinstance(rows[sha], dict) else rows[sha]
+            if objects[sha][0] != expected_size:
                 raise ValueError('Reviewed size differs')
-            store.copy(sha, rows[sha]['size'], Sink())
+            store.copy(sha, expected_size, Sink())
         if not execute:
             return result
         compressed = sum(store.db.execute('SELECT sum(length(payload)) FROM chunks WHERE sha256=?',
-                                          (sha,)).fetchone()[0] for sha in selected)
+                                          (sha,)).fetchone()[0] or 0 for sha in selected)
     budget = main/'working/storage-policy-local.json'
     reserve = json.loads(budget.read_bytes())['minimum_free_gib'] * 2**30 if budget.exists() else 0
     compact = st.st_size <= 32 * 2**20
@@ -119,10 +120,10 @@ def retire_store(source, main, rows, execute, recheck):
         # Exclude SQLite writers across the final identity and inactivity check.
         with closing(sqlite3.connect(source.as_uri()+'?mode=rw', uri=True, timeout=0)) as lock:
             lock.execute('BEGIN EXCLUSIVE')
-            stopped(source, main)
+            stopped(source, main, allow_pinned=allow_pinned)
             if stamp(source) != start or digest_file(source) != original:
                 raise ValueError('Store changed during expiry')
-            stopped(source, main)
+            stopped(source, main, allow_pinned=allow_pinned)
             recheck()
             os.replace(target, source)
         fd = os.open(source.parent, os.O_RDONLY | os.O_DIRECTORY)

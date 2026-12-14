@@ -80,14 +80,15 @@ def install_prefix(root, metadata, environment):
         for name, path in paths.items():
             if path.is_symlink() or hashlib.sha256(path.read_bytes()).hexdigest() != BUILTIN[name]:
                 raise ValueError('Unexpected fresh Wine DirectPlay input: ' + name)
+        from btrfs_storage import reflink_copy
         backup = root / 'directplay-prefix-before'
         backup.mkdir(exist_ok=False)
         for name, path in paths.items():
-            shutil.copy2(path, backup / name)
+            reflink_copy(path, backup / name)
             temporary = path.with_name(path.name + '.mnm-dx6')
             if temporary.exists() or temporary.is_symlink():
                 raise ValueError('Refusing stale DirectPlay install output')
-            shutil.copy2(root / 'game' / name, temporary)
+            reflink_copy(root / 'game' / name, temporary)
             os.replace(temporary, path)
         check_prefix(prefix)
         marker.write_text(json.dumps(prefix_identity(prefix), indent=2) + '\n')

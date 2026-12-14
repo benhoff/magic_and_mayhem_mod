@@ -65,9 +65,10 @@ def prepare_native(headless: Path) -> Path:
     if installation.is_relative_to(parent.resolve()):
         destination = installation
     else:
+        from btrfs_storage import reflink_copytree
         destination = Path(tempfile.mkdtemp(prefix=installation.name + "-arm64-", dir=parent))
         # Fresh destination only. The user's installed Ghidra remains untouched.
-        shutil.copytree(installation, destination, dirs_exist_ok=True)
+        reflink_copytree(installation, destination, dirs_exist_ok=True)
     print(f"Building workspace-local ARM64 decompiler: {destination}", flush=True)
     cpp = destination / module / "src/decompile/cpp"
     with (destination / "native-build.log").open("a") as log:
@@ -77,7 +78,8 @@ def prepare_native(headless: Path) -> Path:
         raise ValueError(f"Native build failed; inspect {destination / 'native-build.log'}")
     native = destination / module / "os/linux_arm_64"
     native.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(cpp / "ghidra_opt", native / "decompile")
+    from btrfs_storage import reflink_copy
+    reflink_copy(cpp / "ghidra_opt", native / "decompile")
     return destination / "support/analyzeHeadless"
 
 

@@ -1203,6 +1203,9 @@ def _capture(root, base, staged=False, *, verified_objects=None):
         if "tools/index-retirements.json" in before.entries or "tools/index-retirements.json" in after.entries:
             from index_retirement import check_changes
             check_changes(before, after)
+        if "tools/artifact-retirements.json" in before.entries or "tools/artifact-retirements.json" in after.entries:
+            from artifact_retirement import check_changes as check_artifact_changes
+            check_artifact_changes(before, after)
         from evidence_lifecycle import retired, check_history
         old_retired, new_retired = retired(before, old), retired(after, new)
         check_history(old_retired, new_retired)

@@ -222,6 +222,10 @@ engine contract, denominator, historical evidence hash or accepted status.
 Place temporary build directories outside queued execution roots; retain the
 tested executable and its build/source report with the proof. This prevents
 ordinary completed-output handoff from permanently admitting compiler caches.
+Python staging scripts should copy large artifacts with
+`tools/btrfs_storage.py` (`reflink_copy`, `reflink_copytree`,
+`enable_zstd_compression`) so copy-on-write filesystems share extents and apply
+transparent zstd compression instead of duplicating full files.
 
 ## Maintenance boundaries
 
