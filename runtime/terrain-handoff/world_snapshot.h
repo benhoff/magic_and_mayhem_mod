@@ -59,6 +59,9 @@ static u32 world_count, world_attempts, world_tick, world_map_generation, world_
 static u32 world_frame_limit=MNM_WT_MAX_FRAMES, world_capture_base;
 static WorldSnapshot world_snapshot;
 static u32 world_tags[MNM_WT_MAX_QUEUE][3];
+static int live_scene_producer_bypass_enabled;
+static int live_scene_producer_bypass_begin(u32 receiver,u32 view,u32 scene_bytes);
+static void live_scene_producer_bypass_after_traversal(u32 receiver);
 #include "world_plan.h"
 #include "world_early_append.h"
 #include "live_scene_world.h"
@@ -255,12 +258,14 @@ static u32 world_traverse(void* receiver,void* viewport,u32 original,u32 view) {
     const int profile_scene=queue_profile_scene_begin(view);
     const u32 scene_bytes=live_scene_publish((u32)receiver,(u32)viewport,view);
     queue_profile_scene_end(profile_scene,scene_bytes);
-    world_begin((u32)receiver,(u32)viewport,view);
+    const int producer_bypassed=live_scene_producer_bypass_begin((u32)receiver,view,scene_bytes);
+    if (!producer_bypassed) world_begin((u32)receiver,(u32)viewport,view);
     u32 start[2];
     const int timed=queue_profile_phase_begin((u32)receiver+WORLD_QUEUE,start);
     SetLastError(incoming);
     const u32 result=((Call1)original)(receiver,(u32)viewport);
     const u32 outgoing=GetLastError();
+    if (producer_bypassed) live_scene_producer_bypass_after_traversal((u32)receiver);
     queue_profile_phase_end(timed,start,MNM_WQA_PROFILE_TRAVERSAL);
     WorldSnapshot* frame=&world_snapshot;
     if ((frame->packet || frame->shadow_turn) && frame->receiver==(u32)receiver && GetCurrentThreadId()==owner) {
@@ -392,8 +397,12 @@ static int world_queue(u32 receiver,u32* base,u32* count) {
 #include "world_queue_live.h"
 #include "world_queue_profile.h"
 #include "world_queue_shadow.h"
+#include "world_producer_guarded.h"
 
 static u32 __attribute__((thiscall)) world_sort(void* queue) {
+    if (wp_bypass.active && wp_bypass.queue==(u32)queue &&
+        GetCurrentThreadId()==owner && word((void*)((u32)queue+8u))==0u)
+        return 0;
     live_scene_before_sort((u32)queue);
     WorldSnapshot* frame=&world_snapshot;
     if (world_asset_mode && (u32)queue==world_assets.queue && GetCurrentThreadId()==owner) {
@@ -632,5 +641,6 @@ static int world_install(const char* path) {
     world_assembly_trace=shadow;
     world_layout_trace=layout_file;
     if (layout) world_frame_limit=MNM_WL_MAX_FRAMES;
+    world_producer_bypass_install();
     return 1;
 }

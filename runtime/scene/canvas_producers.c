@@ -819,13 +819,14 @@ int canvas_producers_queue_continuous(u32* registers){
      !producer_trace_mode&&!queue_probe_mode&&!caller_state_file&&!pal_file&&
      live_scene_pe32_bypass_ready(registers[6],s)){
    if(!batch_start(s)){fail(46,batch_reject);ExitProcess(95);}
-   live_scene_pe32_kind8_rng(registers[6]);
-   if(!batch_finish_scene_bypass(s)){fail(47,queue);ExitProcess(95);}
+   const int full_bypass=live_scene_pe32_producer_bypassed(registers[6]);
+   if(!full_bypass) live_scene_pe32_kind8_rng(registers[6]);
+   if(!batch_finish_scene_bypass(s,full_bypass)){fail(47,queue);ExitProcess(95);}
    ++s->dirty;
    checkpoint(s,4);
    u32 ret[24]={0};ret[2]=MNM_PRODUCER_QUEUE_RETURN;extent(ret,s);ret[14]=queue;
    ret[15]=bypass_completed;ret[16]=raster_preparations;ret[17]=batch_transfers;
-   ret[19]=0;ret[20]=MNM_WORLD_RETURN_SCENE_BYPASS;
+   ret[19]=0;ret[20]=full_bypass?MNM_WORLD_RETURN_FULL_SCENE_BYPASS:MNM_WORLD_RETURN_SCENE_BYPASS;
    emit(ret,0,0);
    if(!journal_flush()){canvas_producers_close();ExitProcess(95);}
    drawing_update_point(2,registers[6],registers[9]);

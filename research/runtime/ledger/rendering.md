@@ -3,6 +3,70 @@
 Record new rendering, `SceneSession`, World/canvas drawing, picking, and
 OpenGL/Qt presentation milestones here (newest first).
 
+## SM14 — Opt-in live PE32 draw producer, sort, and occlusion sweep bypass, 2026-12-14
+
+[NR.scene-pe32-producer-bypass](../scene-pe32-producer-bypass.md) layers opt-in
+live PE32 draw-queue producer, sort, and reverse-visibility sweep decoupling
+(`MNM_LIVE_SCENE_PE32_PRODUCER_BYPASS=1`, requiring
+`MNM_LIVE_SCENE_PE32_DRAW_BYPASS=1`, `MNM_LIVE_SCENE_FOREST_PRESENT=1`, and
+host-side bypass with `MNM_LIVE_SCENE_COMPARE_FRAMES` unset or `0`) onto
+`NR.scene-pe32-draw-consumer-bypass` in `MnmTerrainHandoff.dll`
+(`runtime/terrain-handoff/{world_producer_guarded.h,world_snapshot.h,live_scene_world.h,observer.c}`,
+`tools/live_terrain_handoff.py`) and enforces the fail-closed full-bypass wire
+contract (`MNM_WORLD_BATCH_FULL_SCENE_BYPASS=3`,
+`MNM_WORLD_RETURN_FULL_SCENE_BYPASS=4`) across `MnmScene.dll`,
+`protocols/include/mnm/`, `compat/legacy/`, and `apps/qt-shell/`. When a
+World's v24 `LiveSceneWorld` snapshot is published and frame-level admission
+guards pass (including `local_player < 8 || local_player == ~0u` for cutscene
+camera frames), all 8 `0x4f8960` call sites across views 0–3 run a guarded
+zero-queue state-only cell visitor preserving water `nonWaterCount`
+(`scene+0x1f5`), terrain RLE ground picking, effect unlink/cut
+(`0x49bd20`/`0x49a600`), artifact picking, creature occupancy bit-0 repair,
+local first-discovery sight (`0x506220`/`0x466870`/`0x508ca0`), fine-position
+creature/Raise-Dead/mode-3 box picking (`actor+0x74`), and conditional particle
+jitter RNG (`0x54e200`), while skipping `0x545990` (running SM12 3-vtable
+Flies/Cure/Subvert particle-RNG parity), `0x4e0f50`, `0x4fff60`, and `0x5015f0`
+with `forceVisible=1` (`0x5e41b0`, `MNM_LSW_LIGHTING+8`).
+
+The [live observation report](../forest-pe32-producer-bypass-20261214.json)
+(`LSW.forest-pe32-producer-bypass-20261214`, SHA-256
+`c7d299ba4237936cf061f51e0bbedde41cca80c927fe7c6050928aa348702de3`, 17,302 bytes;
+bounded inputs archive `637fceaf6b523d2a0791c1e495dbfc5311f7a7d5fb70580520213647f0047359`,
+136,608 bytes) records on Apple M1 (`Apple M1 (G13G B1)`, Mesa 26.2.7, private
+`1440x1000` KWin + Xwayland virtual display, `original/` 2,927/2,927 verified,
+zero crashes; live observations executed on `13da2ac06` + SM14, then reconciled
+onto `a42d79923` with Cure/Subvert kind-8 RNG parity and clean PE32 DLL rebuilds):
+- `MnmScene.dll` (`--selftest` and production), `MnmTerrainHandoff.dll`, and
+  all four Apple M1 GPU unit tests (`live-scene-world-test`,
+  `menu-storage-bridge-test`, `menu-resident-quit-test`,
+  `native-render-worker-test`) passed.
+- Live Forest views 0–3 + live picking/SM09 overlays + Hermes cutscene
+  (`Realms/Celtic/Forest`, `actor-guard-checkpoint`, Save/Load/Resume/Quit):
+  `441/441` published Worlds (**100%**) full PE32 producer-bypassed
+  (`completed=443`, 2 pre-traversal `publication_unavailable` fallbacks during
+  initial load), `views=[394, 21, 5, 21]`, `selected_frames=346`,
+  `target_marker_frames=86`, `total_native_readbacks=0`,
+  `VirtualQuery/World=5.63`, `stage=12`, `normal_quit=true`.
+- Live Celtic Plains Quick Battle (`Realms/Celtic/Plains`,
+  `Celtic Plains One (small)`): `229/229` Worlds (**100%**) full PE32
+  producer-bypassed, `0` rasters, `0` fallbacks, `0` readbacks, `0` cache
+  evictions (`4` surfaces), `VirtualQuery/World=5.00`, `render_ms=3.04 ms`,
+  `native_ms=10.91 ms`, `engine_fps=19.28 FPS`, `native_render_fps=44.12 FPS`,
+  normal Quit.
+- Matched-binary paired Forest `MNM_ENGINE_CADENCE_TRACE=1` benchmark
+  (`mnm-qt-shell` `337b149f...`, `MnmScene.dll` `af4367ec...`,
+  `MnmTerrainHandoff.dll` `caa95037...`, `MnmEngineCadence.dll` `6728fbe8...`,
+  `worldDwell=15000`, `62` advancing updates per arm):
+  Arm A (consumer-only bypass, 429 Worlds) vs Arm B (SM14 full bypass, 433/433
+  full producer-bypassed Worlds):
+  - `VirtualQuery/World`: `13.83 -> 5.10` (**-63.1%**); `0` rasters, `0`
+    fallbacks, `0` readbacks, `0` cache evictions (`681,403` hits).
+  - Engine-thread `time_to_pacer_ms`: Arm A median `21.10 ms`, p95 `98.70 ms`
+    (inside pacer median `28.82 ms`, p95 `37.98 ms`) vs Arm B median `24.11 ms`,
+    p95 **`75.40 ms`** (**-23.6%**; inside pacer median `25.67 ms`, p95
+    `37.18 ms`, ~51% idle frame headroom at 20 Hz; `engine_fps=19.92 FPS`).
+  No `live_equivalence` or `live_replacement` status is promoted.
+
 ## PE32 kind-8 Cure/Subvert RNG parity, `16Mb_Anims` bindings, and PE32 bypass verification, 2026-12-14
 
 Closed the remaining `NR.scene-pe32-draw-consumer-bypass` RNG parity bugs and

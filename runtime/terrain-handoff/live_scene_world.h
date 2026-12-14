@@ -863,7 +863,7 @@ static u32 live_scene_inputs(u8* packet,u32 receiver,u32 viewport) {
     put(packet+MNM_LSW_TERRAIN_FRAMES,frames);
     put(packet+MNM_LSW_LIGHTING,word((void*)(receiver+0x71)));
     put(packet+MNM_LSW_LIGHTING+4,word((void*)0x5e41ac));
-    put(packet+MNM_LSW_LIGHTING+8,word((void*)0x5e41b0)!=0);
+    put(packet+MNM_LSW_LIGHTING+8,(live_scene_producer_bypass_enabled || word((void*)0x5e41b0)!=0)?1u:0u);
     put(packet+MNM_LSW_TERRAIN_ART,art);
     put(packet+MNM_LSW_BYTES_AT,(u32)(edit-packet));
     return 0;

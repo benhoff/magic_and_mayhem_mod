@@ -371,6 +371,7 @@ def build(output, bypass=False, *, queue=False):
     subprocess.run([*pe_flags, '-c', observer, '-o', obj], check=True)
     subprocess.run(['lld-link', '/dll', '/machine:x86', '/entry:DllMain@12',
                     '/nodefaultlib', '/safeseh:no', '/timestamp:0', '/export:TerrainHandoffAnchor',
+                    '/export:TerrainHandoffProducerBypassV1=_TerrainHandoffProducerBypassV1@4',
                     f'/out:{output/DLL}', obj, library], check=True)
     subprocess.run([*native_flags, *native, '-o', output/WORKER], check=True)
     hashes = dict(sources=sources, dll=sha(output/DLL), worker=sha(output/WORKER))

@@ -2527,6 +2527,92 @@ int main(int argc,char** argv) try {
                 live.retire();
             }
 
+            // SM14 PE32 full original-drawing bypass contract (producer+sort+sweep+consumer:
+            // h[13]=3, h[14]=0, r[20]=4): requires MNM_LIVE_SCENE_PE32_DRAW_BYPASS=1,
+            // MNM_LIVE_SCENE_FOREST_PRESENT=1, and host bypass (COMPARE_FRAMES unset or 0).
+            qunsetenv(MNM_LSW_PE32_DRAW_BYPASS);
+            qputenv(MNM_LSW_PE32_PRODUCER_BYPASS,"1");
+            rejected([&] {
+                const auto badPath=root/"pe32-prod-no-draw-bad.bin";
+                ResidentLiveScene bad(badPath.string(),0x42424247ull,root.string(),manifestPath.string());
+            });
+            qputenv(MNM_LSW_PE32_DRAW_BYPASS,"1");
+            qputenv(MNM_LSW_COMPARE_FRAMES,"4");
+            rejected([&] {
+                const auto badPath=root/"pe32-prod-diff-bad.bin";
+                ResidentLiveScene bad(badPath.string(),0x42424248ull,root.string(),manifestPath.string());
+            });
+            qunsetenv(MNM_LSW_COMPARE_FRAMES);
+            {
+                const auto prodChannelPath=root/"pe32-producer-bypass-world.bin";
+                ResidentLiveScene live(prodChannelPath.string(),0x42424249ull,root.string(),manifestPath.string());
+                const auto fp=live.report()["forest_presentation"].toObject();
+                require(live.hostBypassActive() && fp["pe32_draw_bypass"].toBool() &&
+                        fp["pe32_producer_bypass"].toBool(),
+                        "SM14 PE32 producer bypass flag did not activate under host+draw bypass");
+
+                std::vector<std::uint8_t> fullReq(64,0);
+                std::memcpy(fullReq.data(),MNM_WORLD_BATCH_REQUEST,8);
+                word(fullReq,8,5); word(fullReq,12,64); word(fullReq,16,1); word(fullReq,20,1);
+                word(fullReq,24,3); word(fullReq,28,1); word(fullReq,32,800); word(fullReq,36,600);
+                word(fullReq,40,800); word(fullReq,44,0); word(fullReq,48,2166136261u);
+                word(fullReq,52,MNM_WORLD_BATCH_FULL_SCENE_BYPASS);
+                word(fullReq,56,0); word(fullReq,60,0);
+
+                // Negative wire checks: canonicalV3 refused; raster present refused; wrong return mode refused.
+                rejected([&]{
+                    auto badReq=fullReq; word(badReq,8,3);
+                    legacy::validateWorldRasterBatch(badReq,1,1,3,1,800,600,0,{},legacy::WorldBatchSourcePolicy::canonicalV3);
+                });
+                legacy::CanvasProducerStream src{};
+                src.version=3;
+                legacy::CanvasProducer op{};
+                op.fields={96,1,MNM_PRODUCER_CREATE,1,0,800,600,800,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0};
+                src.operations.push_back(op);
+                op.fields={96,2,MNM_PRODUCER_FILL,1,0,800,600,800,0,0,0,0,800,600,0,0,0,0,0,0,0,0,0,0};
+                src.operations.push_back(op);
+                op.fields={96,3,MNM_PRODUCER_QUEUE_ENTRY,1,0,800,600,800,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0};
+                src.operations.push_back(op);
+
+                auto handoff=legacy::prepareOwnedRollingHandoff(std::move(src),fullReq,true);
+                require(handoff.batch.header[13]==MNM_WORLD_BATCH_FULL_SCENE_BYPASS &&
+                        handoff.batch.header[14]==0 &&
+                        handoff.stream.operations.back().fields[20]==MNM_WORLD_RETURN_FULL_SCENE_BYPASS,
+                        "SM14 full scene bypass handoff header/return mismatch");
+                legacy::CanvasProducer actualCheck{};
+                actualCheck.fields={96,handoff.checkpointSequence,10,1,0,800,600,800,0,0,0,0,0,0,handoff.checkpointOracle,4,1,0,0,0,0,0,0,0};
+                legacy::CanvasProducer actualRet{};
+                actualRet.fields={96,handoff.checkpointSequence+1,12,1,0,800,600,800,0,0,0,0,0,0,1,0,0,1,0,0,MNM_WORLD_RETURN_FULL_SCENE_BYPASS,0,0,0};
+                legacy::verifyRollingHandoffReturn(handoff,actualCheck,actualRet,true);
+                actualRet.fields[20]=MNM_WORLD_RETURN_SCENE_BYPASS;
+                rejected([&]{legacy::verifyRollingHandoffReturn(handoff,actualCheck,actualRet,true);});
+
+                auto fullInput=std::make_shared<scene::LiveSceneWorldInput>(input);
+                fullInput->world=1; fullInput->surface={800,600}; fullInput->viewport={0,0,800,600};
+                fullInput->traversalViewport={32,16,832,680}; fullInput->camera.mode=0; fullInput->camera.view=0;
+                auto fullTerrain=std::make_shared<scene::LiveTerrain>(*cache);
+                fullTerrain->mapLabel="Realms\\Greek\\TestRealm";
+                fullInput->terrain=fullTerrain; fullInput->entities.clear();
+
+                legacy::WorldRollingSession rollingFull(gl,store(root),false,true,true,true);
+                const auto readsBefore=gl.stats().nativeReadbacks;
+                const auto pf=rollingFull.consumeResident(1,handoff.stream,nullptr,[&](render::SurfaceId surface) {
+                    return live.drawBypass(gl,fullInput,surface);
+                });
+                require(pf.valid() && rollingFull.completed()==1 && rollingFull.bypassedWorlds()==1 &&
+                        rollingFull.profile().visibleDraws==0 && gl.stats().nativeReadbacks==readsBefore,
+                        "SM14 full-bypass zero-raster World failed in WorldRollingSession::consumeResident");
+                legacy::WorldRollingSession rollingFullRefuse(gl,store(root),false,true,true,true);
+                rejected([&]{
+                    rollingFullRefuse.consumeResident(1,handoff.stream,nullptr,[&](render::SurfaceId) {
+                        return render::GpuFrame{};
+                    });
+                });
+                live.retire();
+            }
+            qunsetenv(MNM_LSW_PE32_PRODUCER_BYPASS);
+            qunsetenv(MNM_LSW_PE32_DRAW_BYPASS);
+
             // Pixel-exactness check: optimized LiveSceneWorldPlayer (indexedAtlas + batching +
             // zero-copy terrain/edit reuse + bind/camera cache) must match MNM_LIVE_SCENE_OPT_BASELINE=1
             // bit-for-bit across multi-frame sequences with terrain edits and camera changes.

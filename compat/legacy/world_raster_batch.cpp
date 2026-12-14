@@ -159,7 +159,8 @@ WorldRasterBatch validateWorldRasterBatch(
   const auto &h = b.header;
   const bool canonical = policy == WorldBatchSourcePolicy::canonicalV3;
   const bool descriptorCrc = h[2] == MNM_WORLD_BATCH_DESCRIPTOR_CRC_V6;
-  const bool sceneBypass = !canonical && h[13] == MNM_WORLD_BATCH_SCENE_BYPASS;
+  const bool sceneBypass = !canonical &&
+      (h[13] == MNM_WORLD_BATCH_SCENE_BYPASS || h[13] == MNM_WORLD_BATCH_FULL_SCENE_BYPASS);
   if ((canonical ? h[2] != 3 : h[2] != 5 && !descriptorCrc) ||
       h[3] != 64 || h[4] != ordinal || h[5] != queue || h[6] != sequence ||
       h[7] != canvas || h[8] != width || h[9] != height || h[10] != width ||

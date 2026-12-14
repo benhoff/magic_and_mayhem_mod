@@ -376,7 +376,9 @@ void ResidentWorldSession::pollOwned(bool acceptedNormalQuit){
         if(source.generation==64)firstTick_=source.ticks[0];
         if(source.generation>=64)lastTick_=source.ticks[3];
         regionQueries_+=source.ticks[9];rasters_+=source.handoff.batch.header[14];
-        if(source.handoff.batch.header[13]==MNM_WORLD_BATCH_SCENE_BYPASS) ++pe32DrawBypassedWorlds_;
+        const auto batchMode=source.handoff.batch.header[13];
+        if(batchMode==MNM_WORLD_BATCH_SCENE_BYPASS || batchMode==MNM_WORLD_BATCH_FULL_SCENE_BYPASS) ++pe32DrawBypassedWorlds_;
+        if(batchMode==MNM_WORLD_BATCH_FULL_SCENE_BYPASS) ++pe32ProducerBypassedWorlds_;
         completed_=source.generation;returns_=queue.returned;ownedPending_=std::move(source);
         if(liveSceneTerrainBatch_ && frameTrace_)liveScene_->terrainReady(completed_,drawMs);
         if(completed_==64){renderRate_.start();renderRateBase_=completed_+extraFrames_;}
@@ -509,6 +511,7 @@ QJsonObject ResidentWorldSession::report() const {
         {"world_context_changes",QString::number(world_?world_->worldContextChanges():0)},
         {"world_bypassed_worlds",QString::number(world_?world_->bypassedWorlds():0)},
         {"pe32_draw_bypassed_worlds",QString::number(pe32DrawBypassedWorlds_)},
+        {"pe32_producer_bypassed_worlds",QString::number(pe32ProducerBypassedWorlds_)},
         {"native_terrain_direct_draws",QString::number(channel_.directTerrainDraws())},
         {"native_terrain_runs",QString::number(channel_.terrainRuns())},
         {"native_terrain_run_draws",QString::number(channel_.terrainRunDraws())},

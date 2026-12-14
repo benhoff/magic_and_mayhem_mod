@@ -467,7 +467,8 @@ render::Image CanvasWorld::completeFrame(const render::Image *reference, bool ex
   return native;
 }
 void CanvasWorld::end(const CanvasProducer &c) {
-  const bool pe32Bypass = c.fields[20] == MNM_WORLD_RETURN_SCENE_BYPASS;
+  const bool pe32Bypass = c.fields[20] == MNM_WORLD_RETURN_SCENE_BYPASS ||
+                          c.fields[20] == MNM_WORLD_RETURN_FULL_SCENE_BYPASS;
   if (!active_ || !checked_ ||
       (pe32Bypass ? (!bypassed_ || queueDraws_ != 0) : !queueDraws_) ||
       c.fields[2] != MNM_PRODUCER_QUEUE_RETURN || c.fields[14] != queue_ ||

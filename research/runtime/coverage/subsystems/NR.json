@@ -44090,7 +44090,7 @@
       "kind": "native_policy",
       "original": [],
       "remaining_gaps": [
-        "Isolated i386 advancing-World (46afc0) fixture across 4 multi-tick scenarios (10 advancing ticks per arm) with stubbed GetAsyncKeyState (5c5290), neutral movement isolation stubs and silent audio manager (audioMgr+0x1c==0). Live DirectDraw/DirectSound runtime injection and live original-drawing bypass over a full supported gameplay scenario (SM14) remain pending. Historical inventory unavailable for formal mapping."
+        "Isolated i386 advancing-World (46afc0) fixture across 4 multi-tick scenarios (10 advancing ticks per arm) with stubbed GetAsyncKeyState (5c5290), neutral movement isolation stubs and silent audio manager (audioMgr+0x1c==0). Live opt-in PE32 producer/sort/sweep/consumer bypass over Forest and Plains is now recorded separately under NR.scene-pe32-producer-bypass (SM14); broader campaign realm equivalence and live_replacement remain pending. Historical inventory unavailable for formal mapping."
       ],
       "scope": "Isolated No-CD 40209ca7 multi-tick advancing World (46afc0) scene pass composing SM03-SM12 native-owned state without original draw-queue submission (scene+0x231==0, 6e8db0==0): effect unlink (49bd20/49a600), creature movement/reservation/occupancy bit-0 repair and 4f13f0 placement, local first-discovery sight propagation (506220/466870/508ca0), native visual history/markers/bars (SM09), native 3-bit terrain occlusion sweep and water-layer nonWaterCount (SM10), native ground/creature/artifact/Raise-Dead/box-select picking and 4a3c70 cursor outputs (SM11), and queue retirement, 52ab80 active marker clear, deferred CW/CCW camera rotation (508a10/4945f0/556330) and 4ff1d0 ambient water audio (SM12).",
       "status": {
@@ -44131,7 +44131,8 @@
       "evidence": [
         "LSW.forest-pe32-draw-consumer-bypass-20261214",
         "LSW.forest-scene-draw-perf-20261214",
-        "LSW.scene-pe32-bypass-16mb-20261214"
+        "LSW.scene-pe32-bypass-16mb-20261214",
+        "LSW.forest-pe32-producer-bypass-20261214"
       ],
       "id": "NR.scene-pe32-draw-consumer-bypass",
       "implementation": [
@@ -44229,6 +44230,72 @@
       "title": "Indexed GPU atlas, batching, and zero-copy SceneSession::drawScene optimization",
       "validation_dependencies": [
         "apps/scene-session/profiles/forest-quick-battle.json",
+        "tools/engine_cadence.py",
+        "tools/original-manifest.sh",
+        "tools/run-native-game.py"
+      ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "apps/scene-session/README.md",
+        "research/runtime/scene-pe32-producer-bypass.md",
+        "research/runtime/ledger/rendering.md"
+      ],
+      "evidence": [
+        "LSW.forest-pe32-producer-bypass-20261214"
+      ],
+      "id": "NR.scene-pe32-producer-bypass",
+      "implementation": [
+        "apps/qt-shell/resident_live_scene.cpp",
+        "apps/qt-shell/resident_world_session.cpp",
+        "apps/qt-shell/resident_world_session.hpp",
+        "compat/legacy/canvas_world.cpp",
+        "compat/legacy/world_raster_batch.cpp",
+        "compat/legacy/world_rolling_handoff.cpp",
+        "compat/legacy/world_rolling_packet.cpp",
+        "compat/legacy/world_rolling_session.cpp",
+        "compat/legacy/world_snapshot_queue.cpp",
+        "protocols/include/mnm/live_scene_world_v1.h",
+        "protocols/include/mnm/world_raster_batch_v3.h",
+        "runtime/scene/canvas_producers.c",
+        "runtime/scene/live_scene_world.h",
+        "runtime/scene/world_raster_batch.c",
+        "runtime/terrain-handoff/live_scene_world.h",
+        "runtime/terrain-handoff/observer.c",
+        "runtime/terrain-handoff/world_producer_guarded.h",
+        "runtime/terrain-handoff/world_snapshot.h",
+        "tools/live_terrain_handoff.py"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "Opt-in only (MNM_LIVE_SCENE_PE32_PRODUCER_BYPASS=1 requiring MNM_LIVE_SCENE_PE32_DRAW_BYPASS=1, MNM_LIVE_SCENE_FOREST_PRESENT=1, and MNM_LIVE_SCENE_COMPARE_FRAMES unset or 0); default launches are unchanged.",
+        "Paired Forest Apple M1 cadence dwell captures 62 counter-advancing updates per arm (below engine_cadence.summarize 100-update floor); sustained >100-update active combat cadence runs and broader campaign realm coverage remain separate checks.",
+        "Any SceneSession::drawScene refusal on unmapped assets terminates fail-closed when PE32 bypass is active; no live_equivalence or live_replacement status is promoted."
+      ],
+      "scope": "SM14 opt-in live PE32 original-drawing producer, sort, and reverse-visibility sweep bypass (MNM_LIVE_SCENE_PE32_PRODUCER_BYPASS=1 layered on MNM_LIVE_SCENE_PE32_DRAW_BYPASS=1, MNM_LIVE_SCENE_FOREST_PRESENT=1, and host bypass with MNM_LIVE_SCENE_COMPARE_FRAMES unset or 0). When a World v24 LiveSceneWorld snapshot is published and frame-level admission guards pass (empty queue at traversal entry, valid terrain/actor/effect/artifact ranges, local_player < 8 or ~0u, art_view < 4, verified callback prologues), MnmTerrainHandoff.dll replaces all 8 0x4f8960 call sites across views 0-3 with a guarded zero-queue state-only cell visitor preserving water nonWaterCount (scene+0x1f5), terrain RLE ground picking, effect unlink/cut (0x49bd20/0x49a600), artifact picking, creature occupancy bit-0 repair, local first-discovery sight (0x506220/0x466870/0x508ca0), creature/Raise-Dead/mode-3 box picking (actor+0x74), and conditional particle jitter RNG (0x54e200), skips 0x545990 particle submit (running SM12 3-vtable Flies/Cure/Subvert particle-RNG parity), 0x4e0f50 trail submit, 0x4fff60 sort, and 0x5015f0 reverse-visibility sweep, sets forceVisible=1 (0x5e41b0, MNM_LSW_LIGHTING+8) and map+0x66ce=0, exports TerrainHandoffProducerBypassV1(queue), and enforces fail-closed MNM_WORLD_BATCH_FULL_SCENE_BYPASS=3 / MNM_WORLD_RETURN_FULL_SCENE_BYPASS=4 across MnmScene.dll, compat/legacy, and qt-shell with per-World fallback on admission failure.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "live_observation",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "native_rendering",
+      "tests": [
+        "tests/live-scene-world-test.cpp",
+        "tests/menu-resident-quit-test.cpp",
+        "tests/menu-storage-bridge-test.cpp",
+        "tests/native-render-worker-test.cpp"
+      ],
+      "title": "SM14 opt-in live PE32 draw producer, sort, and occlusion sweep bypass",
+      "validation_dependencies": [
+        "apps/qt-shell/CMakeLists.txt",
+        "apps/scene-session/profiles/forest-quick-battle.json",
+        "reconstruction/rendering/creature_drawing.h",
+        "reconstruction/rendering/scene_picking_state.h",
+        "tools/build-scene-observer.py",
         "tools/engine_cadence.py",
         "tools/original-manifest.sh",
         "tools/run-native-game.py"
@@ -108050,6 +108117,102 @@
       "scope": "PE32 MnmScene.dll production and --selftest cross-compilation, 4/4 Apple M1 GPU unit tests including Cure 1-draw-skip vs 2-draw-render RNG parity matching 0x549730/0x549ba0, 123-asset manifest including 38 unique paired Creatures/16Mb_Anims sheets, and live Apple M1 MNM_LIVE_SCENE_PE32_DRAW_BYPASS=1 verification across Forest views 0-3 + SM09 (530/530 Worlds, 0 rasters, 0 readbacks, 0 fallbacks) and Celtic Plains Quick Battle (178/178 Worlds, 0 rasters, 0 readbacks, 0 fallbacks, 124 afterimage frames).",
       "sha256": "83fd442d37fca0a2e5b0e7dc0850e1e0dbfddce61c17bc23bd93d65e5ab4ca3e",
       "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/observations/forest_views_sm09_full_bypass/flow_success"
+        },
+        {
+          "equals": 441,
+          "pointer": "/observations/forest_views_sm09_full_bypass/pe32_producer_bypassed_worlds"
+        },
+        {
+          "equals": 441,
+          "pointer": "/observations/forest_views_sm09_full_bypass/pe32_draw_bypassed_worlds"
+        },
+        {
+          "equals": [
+            394,
+            21,
+            5,
+            21
+          ],
+          "pointer": "/observations/forest_views_sm09_full_bypass/views"
+        },
+        {
+          "equals": 346,
+          "pointer": "/observations/forest_views_sm09_full_bypass/sm09_overlays/selected_frames"
+        },
+        {
+          "equals": 86,
+          "pointer": "/observations/forest_views_sm09_full_bypass/sm09_overlays/target_marker_frames"
+        },
+        {
+          "equals": 0,
+          "pointer": "/observations/forest_views_sm09_full_bypass/total_native_readbacks"
+        },
+        {
+          "equals": true,
+          "pointer": "/observations/plains_full_bypass/flow_success"
+        },
+        {
+          "equals": 229,
+          "pointer": "/observations/plains_full_bypass/pe32_producer_bypassed_worlds"
+        },
+        {
+          "equals": 0,
+          "pointer": "/observations/plains_full_bypass/rasters"
+        },
+        {
+          "equals": 0,
+          "pointer": "/observations/plains_full_bypass/fallbacks"
+        },
+        {
+          "equals": 0,
+          "pointer": "/observations/plains_full_bypass/total_native_readbacks"
+        },
+        {
+          "equals": true,
+          "pointer": "/observations/paired_benchmark/matched_binaries"
+        },
+        {
+          "equals": 429,
+          "pointer": "/observations/paired_benchmark/arm_consumer_only/pe32_draw_bypassed_worlds"
+        },
+        {
+          "equals": 0,
+          "pointer": "/observations/paired_benchmark/arm_consumer_only/pe32_producer_bypassed_worlds"
+        },
+        {
+          "equals": 433,
+          "pointer": "/observations/paired_benchmark/arm_full_bypass/pe32_producer_bypassed_worlds"
+        },
+        {
+          "equals": 0,
+          "pointer": "/observations/paired_benchmark/arm_full_bypass/rasters"
+        },
+        {
+          "equals": 0,
+          "pointer": "/observations/paired_benchmark/arm_full_bypass/fallbacks"
+        },
+        {
+          "equals": 0,
+          "pointer": "/observations/paired_benchmark/arm_full_bypass/total_native_readbacks"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "LSW.forest-pe32-producer-bypass-20261214",
+      "kind": "live_observation",
+      "record": "research/runtime/forest-pe32-producer-bypass-20261214.json",
+      "scope": "Combined-tree (13da2ac06 + SM14, reconciled onto a42d79923 with Cure/Subvert kind-8 RNG parity and recompiled PE32 DLLs) Apple M1 GPU unit tests (full-bypass wire/handoff/session/env positive and negative controls), PE32 MnmScene.dll (production + selftest) and MnmTerrainHandoff.dll builds, live Apple M1 Forest views 0-3 + picking/SM09 overlays + Hermes cutscene Save/Load/Resume/Quit (441/441 published Worlds full producer-bypassed, views [394,21,5,21], selected_frames=346, target_marker_frames=86), live Apple M1 Realms/Celtic/Plains Quick Battle (229/229 full producer-bypassed Worlds, 0 rasters, 0 fallbacks), and matched-binary paired Apple M1 MNM_ENGINE_CADENCE_TRACE=1 benchmark (Arm A consumer-only bypass 429 Worlds vs Arm B SM14 full producer+sort+sweep+consumer bypass 433 Worlds, 62 advancing updates each, -63.1% VirtualQuery/World, -23.6% time_to_pacer p95).",
+      "sha256": "c7d299ba4237936cf061f51e0bbedde41cca80c927fe7c6050928aa348702de3",
+      "sources_pointer": "/sources"
     }
   ],
   "scenarios": [
@@ -116099,6 +116262,25 @@
       "id": "SCENE.scene-pe32-bypass-16mb-20261214",
       "level": "live_observation",
       "scope": "PE32 MnmScene.dll production and --selftest cross-compilation, 4/4 Apple M1 GPU unit tests including Cure 1-draw-skip vs 2-draw-render RNG parity matching 0x549730/0x549ba0, 123-asset manifest including 38 unique paired Creatures/16Mb_Anims sheets, and live Apple M1 MNM_LIVE_SCENE_PE32_DRAW_BYPASS=1 verification across Forest views 0-3 + SM09 (530/530 Worlds, 0 rasters, 0 readbacks, 0 fallbacks) and Celtic Plains Quick Battle (178/178 Worlds, 0 rasters, 0 readbacks, 0 fallbacks, 124 afterimage frames).",
+      "tests": [
+        "tests/live-scene-world-test.cpp",
+        "tests/menu-resident-quit-test.cpp",
+        "tests/menu-storage-bridge-test.cpp",
+        "tests/native-render-worker-test.cpp"
+      ]
+    },
+    {
+      "behaviors": [
+        "NR.scene-pe32-producer-bypass",
+        "NR.scene-pe32-draw-consumer-bypass",
+        "NR.scene-host-bypass-optin-diff"
+      ],
+      "evidence": [
+        "LSW.forest-pe32-producer-bypass-20261214"
+      ],
+      "id": "SCENE.forest-pe32-producer-bypass-20261214",
+      "level": "live_observation",
+      "scope": "Combined-tree (13da2ac06 + SM14, reconciled onto a42d79923 with Cure/Subvert kind-8 RNG parity and recompiled PE32 DLLs) Apple M1 GPU unit tests (full-bypass wire/handoff/session/env positive and negative controls), PE32 MnmScene.dll (production + selftest) and MnmTerrainHandoff.dll builds, live Apple M1 Forest views 0-3 + picking/SM09 overlays + Hermes cutscene Save/Load/Resume/Quit (441/441 published Worlds full producer-bypassed, views [394,21,5,21], selected_frames=346, target_marker_frames=86), live Apple M1 Realms/Celtic/Plains Quick Battle (229/229 full producer-bypassed Worlds, 0 rasters, 0 fallbacks), and matched-binary paired Apple M1 MNM_ENGINE_CADENCE_TRACE=1 benchmark (Arm A consumer-only bypass 429 Worlds vs Arm B SM14 full producer+sort+sweep+consumer bypass 433 Worlds, 62 advancing updates each, -63.1% VirtualQuery/World, -23.6% time_to_pacer p95).",
       "tests": [
         "tests/live-scene-world-test.cpp",
         "tests/menu-resident-quit-test.cpp",

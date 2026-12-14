@@ -278,6 +278,20 @@ static void live_scene_pe32_kind8_rng(u32 queue) {
     }
 }
 
+/* Query MnmTerrainHandoff.dll to confirm SM14 zero-queue PE32 producer/sort/
+ * sweep bypass ran for this World (returns 1 only when queue.count == 0). */
+static int live_scene_pe32_producer_bypassed(u32 queue) {
+    typedef u32 (__attribute__((stdcall)) *ProducerBypassFn)(u32);
+    static ProducerBypassFn fn;
+    static int checked;
+    if (!checked) {
+        checked = 1;
+        HANDLE mod = GetModuleHandleA("MnmTerrainHandoff.dll");
+        if (mod) fn = (ProducerBypassFn)GetProcAddress(mod, "TerrainHandoffProducerBypassV1");
+    }
+    return fn && fn(queue) ? 1 : 0;
+}
+
 static void live_scene_enter(u32 queue) {
     if (!live_scene_queue) return;
     if (queue!=live_scene_queue || live_scene_forest_present) {

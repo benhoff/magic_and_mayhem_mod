@@ -16,10 +16,13 @@
 #define MNM_WORLD_BATCH_DESCRIPTOR 16u
 #define MNM_WORLD_BATCH_MAX 12320u
 /* Explicit h[13] status and return-record r[20] mode for PE32 draw-consumer
- * bypass: h[13]=2 requires h[14]=0 rasters and a published LiveSceneWorld
- * snapshot; non-bypass Worlds keep h[13]=1 and h[14]>=1. */
+ * bypass (2/3) and full producer+sort+sweep+consumer bypass (3/4, SM14):
+ * both require h[14]=0 rasters and a published LiveSceneWorld snapshot;
+ * non-bypass Worlds keep h[13]=1 and h[14]>=1. */
 #define MNM_WORLD_BATCH_SCENE_BYPASS 2u
+#define MNM_WORLD_BATCH_FULL_SCENE_BYPASS 3u
 #define MNM_WORLD_RETURN_SCENE_BYPASS 3u
+#define MNM_WORLD_RETURN_FULL_SCENE_BYPASS 4u
 
 /* Native admission subset; header layout and field meanings are unchanged. */
 static inline int mnm_world_batch_extent(unsigned width,unsigned height,unsigned stride){

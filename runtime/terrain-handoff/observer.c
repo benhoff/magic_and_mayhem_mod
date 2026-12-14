@@ -495,8 +495,18 @@ int WIN DllMain(void* instance,u32 reason,void* reserved) {
             if (GetEnvironmentVariableA(MNM_LSW_SHADOW,live_flag,sizeof live_flag)==1 && live_flag[0]=='1')
                 live_scene_cell_creatures=mode;
         }
-        if (forest_present && !live_scene_terrain_only)
+        if (forest_present && !live_scene_terrain_only) {
             live_scene_cell_creatures=6;
+            char draw_flag[2], prod_flag[2], cmp_flag[8];
+            const u32 cmp_len=GetEnvironmentVariableA(MNM_LSW_COMPARE_FRAMES,cmp_flag,sizeof cmp_flag);
+            if ((!cmp_len || (cmp_len==1 && cmp_flag[0]=='0')) &&
+                GetEnvironmentVariableA(MNM_LSW_PE32_DRAW_BYPASS,draw_flag,sizeof draw_flag)==1 &&
+                draw_flag[0]=='1' &&
+                GetEnvironmentVariableA(MNM_LSW_PE32_PRODUCER_BYPASS,prod_flag,sizeof prod_flag)==1 &&
+                prod_flag[0]=='1') {
+                live_scene_producer_bypass_enabled=1;
+            }
+        }
         if (live_scene_terrain_only) {
             char creature_mode[7];
             const u32 size=GetEnvironmentVariableA(MNM_LSW_CREATURE_BATCH,creature_mode,sizeof creature_mode);

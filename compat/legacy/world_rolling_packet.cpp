@@ -39,7 +39,8 @@ void validateRollingQueue(const CanvasProducerStream &stream) {
       width = r[5];
       height = r[6];
     } else if (r[2] == 12) {
-      const bool sceneBypass = r[20] == MNM_WORLD_RETURN_SCENE_BYPASS;
+      const bool sceneBypass = r[20] == MNM_WORLD_RETURN_SCENE_BYPASS ||
+                               r[20] == MNM_WORLD_RETURN_FULL_SCENE_BYPASS;
       if (entries != 1 || ++returns != 1 || r[14] != 1 || r[3] != canvas ||
           !checks || (sceneBypass ? draws != 0 : !draws))
         throw std::invalid_argument("Rolling queue return invalid");

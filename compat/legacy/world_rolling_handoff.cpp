@@ -95,9 +95,11 @@ static RollingHandoff prepareHandoff(const CanvasProducerStream &stream,
   returned.fields[17] = ordinal;
   returned.fields[19] = rasters.size();
   returned.fields[20] =
-      result.batch.header[13] == MNM_WORLD_BATCH_SCENE_BYPASS
-          ? MNM_WORLD_RETURN_SCENE_BYPASS
-          : 1u;
+      result.batch.header[13] == MNM_WORLD_BATCH_FULL_SCENE_BYPASS
+          ? MNM_WORLD_RETURN_FULL_SCENE_BYPASS
+          : result.batch.header[13] == MNM_WORLD_BATCH_SCENE_BYPASS
+                ? MNM_WORLD_RETURN_SCENE_BYPASS
+                : 1u;
   operations.push_back(returned);
   if (encode)
     result.packet = encodeRollingQueue(operations);
@@ -145,8 +147,11 @@ void verifyRollingHandoffReturn(const RollingHandoff &handoff,
   const auto &c = checkpoint.fields;
   const auto &r = returned.fields;
   const unsigned expectedMode =
-      h[13] == MNM_WORLD_BATCH_SCENE_BYPASS ? MNM_WORLD_RETURN_SCENE_BYPASS
-                                            : (resident ? 2u : 1u);
+      h[13] == MNM_WORLD_BATCH_FULL_SCENE_BYPASS
+          ? MNM_WORLD_RETURN_FULL_SCENE_BYPASS
+          : h[13] == MNM_WORLD_BATCH_SCENE_BYPASS
+                ? MNM_WORLD_RETURN_SCENE_BYPASS
+                : (resident ? 2u : 1u);
   if (c[2] != 10 || c[1] != handoff.checkpointSequence ||
       c[14] != handoff.checkpointOracle || c[3] != h[7] || c[5] != h[8] ||
       c[6] != h[9] || c[7] != h[10] || c[15] != 4 || c[16] != h[5] ||

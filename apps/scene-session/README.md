@@ -943,14 +943,30 @@ blitter/capture loop and emits an explicit zero-raster scene-bypass batch
 (`MNM_WORLD_BATCH_SCENE_BYPASS`, `MNM_WORLD_RETURN_SCENE_BYPASS`). Unavailable
 snapshots fall back per World to original `0x5002a0`.
 
+Set `MNM_LIVE_SCENE_PE32_PRODUCER_BYPASS=1` alongside
+`MNM_LIVE_SCENE_PE32_DRAW_BYPASS=1` and `MNM_LIVE_SCENE_FOREST_PRESENT=1`
+(with `MNM_LIVE_SCENE_COMPARE_FRAMES` unset or `0`) to also bypass PE32
+original-drawing production, queue sorting, and reverse-visibility occlusion
+(`0x4f8960` across all four camera views, `0x545990` particles, `0x4e0f50`
+trails, `0x4fff60` sort, and `0x5015f0` sweep) via SM14's guarded state-only
+visitor (`runtime/terrain-handoff/world_producer_guarded.h`). Zero draw-queue
+rows are submitted (`queue.count == 0`) while gameplay-coupled side effects
+(occupancy bit 0, effect unlink/cut, local sight discovery, terrain/artifact/
+creature/Raise-Dead/box picking, SM12 particle-RNG parity, deferred camera
+rotation, active target-marker clear, and ambient water audio) remain active
+and PE32 emits `MNM_WORLD_BATCH_FULL_SCENE_BYPASS` /
+`MNM_WORLD_RETURN_FULL_SCENE_BYPASS`. Unavailable Worlds fall back per World
+to the unmodified PE32 producer path.
+
 `live_scene.forest_presentation` in the resident report records `host_bypass`,
-`host_bypass_worlds`, `pe32_draw_bypass`, `diagnostic_pixel_diff`,
-`draw_profile` (per-World `prepare_ms_per_world`, `render_ms_per_world`,
-`present_ms_per_world`, and `ResourceCache` hit/upload/eviction/frame/surface
-counters), native/compatibility/resumed imports, per-view native frame counts
-(`views`), normalized realm counts (`realms`), and SM09 overlay counts
-(`sm09_overlays`), alongside `pe32_draw_bypassed_worlds` at the top level.
-Leave shadow and terrain/creature batch options off when using
+`host_bypass_worlds`, `pe32_draw_bypass`, `pe32_producer_bypass`,
+`diagnostic_pixel_diff`, `draw_profile` (per-World `prepare_ms_per_world`,
+`render_ms_per_world`, `present_ms_per_world`, and `ResourceCache`
+hit/upload/eviction/frame/surface counters), native/compatibility/resumed
+imports, per-view native frame counts (`views`), normalized realm counts
+(`realms`), and SM09 overlay counts (`sm09_overlays`), alongside
+`pe32_draw_bypassed_worlds` and `pe32_producer_bypassed_worlds` at the top
+level. Leave shadow and terrain/creature batch options off when using
 `MNM_LIVE_SCENE_FOREST_PRESENT=1`.
 
 By default, `LiveSceneWorldPlayer` enables indexed GPU sprite atlasing

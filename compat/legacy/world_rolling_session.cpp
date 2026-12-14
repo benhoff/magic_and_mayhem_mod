@@ -172,7 +172,8 @@ render::Image WorldRollingSession::consumeStream(
               canvas, verify_ ? world_.complete(producer_.read(canvas))
                               : world_.completeNormal());
         else if (r[2] == 12){
-          if (r[20] == MNM_WORLD_RETURN_SCENE_BYPASS && !world_.bypassed())
+          if ((r[20] == MNM_WORLD_RETURN_SCENE_BYPASS ||
+               r[20] == MNM_WORLD_RETURN_FULL_SCENE_BYPASS) && !world_.bypassed())
             throw std::invalid_argument("PE32 scene draw bypass requires accepted host SceneSession draw");
           world_.end(c);
           if(ownerProfile_)ownerCosts_.returnMs+=elapsed(phaseStart);
