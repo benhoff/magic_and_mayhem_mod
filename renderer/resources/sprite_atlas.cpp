@@ -15,8 +15,17 @@ SpriteAtlas::~SpriteAtlas(){clear();}
 bool SpriteAtlas::ready(const ResourceUploadRequest& r) const{
     const auto it=entries_.find(key(r));return it!=entries_.end()&&!it->second.pending;
 }
+void SpriteAtlas::detachIndexed(const Key& k){
+    if(!std::get<6>(k)||std::get<4>(k)!=-1)return;
+    const assets::ResourceId id{assets::ResourceKind(std::get<0>(k)),std::get<1>(k)};
+    const auto bit=indexedBanks_.find(id);
+    if(bit!=indexedBanks_.end()&&bit->second.revision==std::get<2>(k)){
+        const auto frame=std::get<3>(k);
+        if(frame<bit->second.frames.size())bit->second.frames[frame]=nullptr;
+    }
+}
 void SpriteAtlas::erasePage(Page* page){
-    for(auto it=entries_.begin();it!=entries_.end();)if(it->second.page==page){it=entries_.erase(it);--stats_.frames;++stats_.evictions;}else ++it;
+    for(auto it=entries_.begin();it!=entries_.end();)if(it->second.page==page){detachIndexed(it->first);it=entries_.erase(it);--stats_.frames;++stats_.evictions;}else ++it;
     for(auto it=pages_.begin();it!=pages_.end();++it)if(&*it==page){
         renderer_.destroy(it->mask);renderer_.destroy(it->pixels);
         stats_.pixels-=std::uint64_t(it->size)*it->size*2;stats_.surfaces-=2;pages_.erase(it);return;
@@ -25,7 +34,7 @@ void SpriteAtlas::erasePage(Page* page){
 void SpriteAtlas::evict(){
     if(pages_.empty()){
         if(entries_.empty())throw std::runtime_error("No atlas space to evict");
-        entries_.erase(entries_.begin());--stats_.frames;++stats_.evictions;return;
+        detachIndexed(entries_.begin()->first);entries_.erase(entries_.begin());--stats_.frames;++stats_.evictions;return;
     }
     erasePage(&*std::min_element(pages_.begin(),pages_.end(),[](const auto& a,const auto& b){return a.used<b.used;}));
 }
@@ -34,7 +43,7 @@ void SpriteAtlas::evictEntry(){
     auto victim=std::min_element(entries_.begin(),entries_.end(),[](const auto& a,const auto& b){return a.second.used<b.second.used;});
     auto* page=victim->second.page;
     if(page)--page->entries;
-    entries_.erase(victim);--stats_.frames;++stats_.evictions;
+    detachIndexed(victim->first);entries_.erase(victim);--stats_.frames;++stats_.evictions;
     if(page&&!page->entries)erasePage(page);
 }
 void SpriteAtlas::supply(const ResourceUploadRequest& r,PreparedSpriteFrame prepared){
@@ -49,7 +58,7 @@ void SpriteAtlas::supply(const ResourceUploadRequest& r,PreparedSpriteFrame prep
     for(auto it=entries_.begin();it!=entries_.end();){
         if(std::get<0>(it->first)==int(r.id.kind)&&std::get<1>(it->first)==r.id.name&&std::get<2>(it->first)!=r.revision){
             if(it->second.page)--it->second.page->entries;
-            it=entries_.erase(it);--stats_.frames;++stats_.evictions;
+            detachIndexed(it->first);it=entries_.erase(it);--stats_.frames;++stats_.evictions;
         }else ++it;
     }
     for(auto it=pages_.begin();it!=pages_.end();){auto* page=&*it++;if(!page->entries)erasePage(page);}
@@ -62,10 +71,11 @@ void SpriteAtlas::supply(const ResourceUploadRequest& r,PreparedSpriteFrame prep
             if(px+p.width<=page.size&&py+p.height<=page.size){selected=&page;x=px;y=py;break;}
         }
         if(!selected){
-            int size=1024;while(size<std::max(p.width,p.height))size*=2;
+            const auto global=renderer_.stats();
+            int size=2048;while(size<std::max(p.width,p.height))size*=2;
             // Small test/host budgets can choose smaller pages, without relaxing bounds.
-            while(std::uint64_t(size)*size*2>pixelLimit_&&size/2>=std::max(p.width,p.height))size/=2;
-            const auto pixels=std::uint64_t(size)*size*2;const auto global=renderer_.stats();
+            while((std::uint64_t(size)*size*2>pixelLimit_||global.pixels-stats_.pixels+std::uint64_t(size)*size*2>16777216)&&size/2>=std::max(p.width,p.height))size/=2;
+            const auto pixels=std::uint64_t(size)*size*2;
             if(pixels>pixelLimit_||global.surfaces-stats_.surfaces+2>64||global.pixels-stats_.pixels+pixels>16777216)
                 throw std::runtime_error("Atlas page exceeds available storage");
             while(stats_.pixels+pixels>pixelLimit_||renderer_.stats().surfaces+2>64||renderer_.stats().pixels+pixels>16777216)evict();
@@ -78,7 +88,13 @@ void SpriteAtlas::supply(const ResourceUploadRequest& r,PreparedSpriteFrame prep
         if(y!=selected->y)selected->rowHeight=0;
         selected->x=x+p.width;selected->y=y;selected->rowHeight=std::max(selected->rowHeight,entry.region.bottom-y);++selected->entries;
     }
-    entries_.emplace(k,std::move(entry));++stats_.frames;++stats_.uploads;
+    const auto [insertedIt,ok]=entries_.emplace(k,std::move(entry));(void)ok;++stats_.frames;++stats_.uploads;
+    if(r.indexed&&!r.shadow){
+        auto [bit,created]=indexedBanks_.emplace(r.id,IndexedBank{r.revision,{}});(void)created;
+        if(bit->second.revision!=r.revision){bit->second.revision=r.revision;bit->second.frames.clear();}
+        if(r.frame>=bit->second.frames.size())bit->second.frames.resize(r.frame+1,nullptr);
+        bit->second.frames[r.frame]=&insertedIt->second;
+    }
 }
 bool SpriteAtlas::advance(const ResourceUploadRequest& r,std::size_t& bytes){
     const auto it=entries_.find(key(r));if(it==entries_.end())return false;
@@ -95,9 +111,8 @@ bool SpriteAtlas::advance(const ResourceUploadRequest& r,std::size_t& bytes){
     if(e.plane==2)e.pending.reset();
     return !e.pending;
 }
-void SpriteAtlas::draw(const ResourceUploadRequest& r,SurfaceId destination,int anchorX,int anchorY,std::optional<Rect> viewport,const SpriteComposite& composite){
-    const auto it=entries_.find(key(r));if(it==entries_.end()||it->second.pending)throw std::runtime_error("Atlas frame not ready");
-    auto& e=it->second;++stats_.hits;e.used=++clock_;if(!e.page)return;e.page->used=e.used;
+void SpriteAtlas::drawEntry(Entry& e,SurfaceId destination,int anchorX,int anchorY,std::optional<Rect> viewport,const SpriteColourTable* colours,const SpriteComposite& composite){
+    ++stats_.hits;e.used=++clock_;if(!e.page)return;e.page->used=e.used;
     const auto x=std::int64_t(anchorX)-e.originX,y=std::int64_t(anchorY)-e.originY;
     const auto w=e.region.right-e.region.left,h=e.region.bottom-e.region.top;
     std::int64_t left=x,top=y,right=x+w,bottom=y+h;
@@ -106,8 +121,26 @@ void SpriteAtlas::draw(const ResourceUploadRequest& r,SurfaceId destination,int 
     if(left>=right||top>=bottom)return;
     if(left<0||top<0||right>INT32_MAX||bottom>INT32_MAX)throw std::runtime_error("Atlas placement outside coordinates");
     const Rect source{int(e.region.left+left-x),int(e.region.top+top-y),int(e.region.left+right-x),int(e.region.top+bottom-y)};
-    const auto* palette=e.palette?(r.colours?&*r.colours:&*e.palette):nullptr;
+    const auto* palette=e.palette?(colours?colours:&*e.palette):nullptr;
     renderer_.composite(e.page->pixels,destination,source,int(left),int(top),e.page->mask,composite,palette);
+}
+bool SpriteAtlas::drawIndexedIfReady(const assets::ResourceId& id,std::uint64_t revision,std::size_t frame,SurfaceId destination,int anchorX,int anchorY,std::optional<Rect> viewport,const SpriteColourTable* colours,const SpriteComposite& composite){
+    IndexedBank* bank=nullptr;
+    if(lastBankId_&&*lastBankId_==id){bank=lastBank_;}
+    else{
+        const auto bit=indexedBanks_.find(id);
+        if(bit==indexedBanks_.end())return false;
+        lastBankId_=&bit->first;lastBank_=&bit->second;bank=lastBank_;
+    }
+    if(bank->revision!=revision||frame>=bank->frames.size())return false;
+    Entry* ep=bank->frames[frame];
+    if(!ep||ep->pending)return false;
+    drawEntry(*ep,destination,anchorX,anchorY,viewport,colours,composite);
+    return true;
+}
+void SpriteAtlas::draw(const ResourceUploadRequest& r,SurfaceId destination,int anchorX,int anchorY,std::optional<Rect> viewport,const SpriteComposite& composite){
+    const auto it=entries_.find(key(r));if(it==entries_.end()||it->second.pending)throw std::runtime_error("Atlas frame not ready");
+    drawEntry(it->second,destination,anchorX,anchorY,viewport,r.colours?&*r.colours:nullptr,composite);
 }
 void SpriteAtlas::drawRegion(const ResourceUploadRequest& request,SurfaceId destination,Rect source,int x,int y,const SpriteComposite& composite){
     const auto it=entries_.find(key(request));if(it==entries_.end()||it->second.pending)throw std::runtime_error("Atlas frame not ready");
@@ -120,11 +153,13 @@ void SpriteAtlas::drawRegion(const ResourceUploadRequest& request,SurfaceId dest
     renderer_.composite(entry.page->pixels,destination,source,x,y,entry.page->mask,composite,palette);
 }
 void SpriteAtlas::release(const assets::ResourceId& id){
+    if(lastBankId_&&*lastBankId_==id){lastBankId_=nullptr;lastBank_=nullptr;}
+    indexedBanks_.erase(id);
     for(auto it=entries_.begin();it!=entries_.end();)if(std::get<0>(it->first)==int(id.kind)&&std::get<1>(it->first)==id.name){
         if(it->second.page)--it->second.page->entries;
         it=entries_.erase(it);--stats_.frames;++stats_.evictions;
     }else ++it;
     for(auto it=pages_.begin();it!=pages_.end();){auto* page=&*it++;if(!page->entries)erasePage(page);}
 }
-void SpriteAtlas::clear(){while(!pages_.empty())erasePage(&pages_.front());stats_.evictions+=entries_.size();entries_.clear();stats_.frames=0;}
+void SpriteAtlas::clear(){lastBankId_=nullptr;lastBank_=nullptr;indexedBanks_.clear();while(!pages_.empty())erasePage(&pages_.front());stats_.evictions+=entries_.size();entries_.clear();stats_.frames=0;}
 }

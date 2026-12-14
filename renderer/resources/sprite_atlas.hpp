@@ -15,6 +15,8 @@ public:
     void supply(const ResourceUploadRequest&,PreparedSpriteFrame);
     bool advance(const ResourceUploadRequest&,std::size_t&);
     void draw(const ResourceUploadRequest&,SurfaceId,int,int,std::optional<Rect>,const SpriteComposite&);
+    bool drawIndexedIfReady(const assets::ResourceId&,std::uint64_t revision,std::size_t frame,
+                            SurfaceId,int,int,std::optional<Rect>,const SpriteColourTable*,const SpriteComposite&);
     void drawRegion(const ResourceUploadRequest&,SurfaceId,Rect,int,int,const SpriteComposite&);
     void release(const assets::ResourceId&);
     void clear();
@@ -23,13 +25,19 @@ private:
     using Key=std::tuple<int,std::string,std::uint64_t,std::size_t,int,int,bool,std::optional<SpriteColourTable>>;
     struct Page {SurfaceId pixels=0,mask=0;int size=0,x=0,y=0,rowHeight=0;std::uint64_t used=0;std::size_t entries=0;};
     struct Entry {Page* page=nullptr;Rect region{};int originX=0,originY=0;std::optional<SpriteColourTable> palette;std::optional<PreparedSpriteFrame> pending;int plane=0,row=0;std::uint64_t used=0;};
+    struct IndexedBank {std::uint64_t revision=0;std::vector<Entry*> frames;};
     GlBlitter& renderer_;
     std::uint64_t pixelLimit_,clock_=0;
     std::size_t frameLimit_;
     ResourceCacheStats stats_;
     std::list<Page> pages_;
     std::map<Key,Entry> entries_;
+    std::map<assets::ResourceId,IndexedBank> indexedBanks_;
+    const assets::ResourceId* lastBankId_=nullptr;
+    IndexedBank* lastBank_=nullptr;
     static Key key(const ResourceUploadRequest&);
+    void detachIndexed(const Key&);
+    void drawEntry(Entry&,SurfaceId,int,int,std::optional<Rect>,const SpriteColourTable*,const SpriteComposite&);
     void erasePage(Page*);
     void evict();
     void evictEntry();

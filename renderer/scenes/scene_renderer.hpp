@@ -13,7 +13,7 @@ struct SceneDraw {
     std::size_t frame=0;
     int anchorX=0,anchorY=0;
     bool visible=true,clip=true;
-    std::optional<SpriteColourTable> colours{};
+    SharedColourTable colours{};
     std::optional<Rect> viewport{};
     SpriteComposite composite{};
     std::optional<AdditiveRectangle> additive{};
@@ -86,11 +86,10 @@ public:
     // Native canvas/history, decoded resources and presentation leases survive.
     void releaseCachedImages();
 private:
-    struct DisplacementCell {int key=-1,value=0;};
-    // At most 65536 visited pixels: fixed half-load table, allocated on demand.
-    std::vector<DisplacementCell> displacementMap_;
-    std::vector<std::size_t> displacementTouched_;
-    std::vector<std::pair<int,int>> displacementChanges_,displacementOrdered_,displacementScratch_;
+    // Flat row-tracked displacement map (allocated lazily to canvas pixel count,
+    // cleared per touched row span) avoids hash probing, radix sorting and integer division.
+    std::vector<int> displacementFlat_,displacementRowMin_,displacementRowMax_;
+    std::vector<std::pair<int,int>> displacementChanges_;
     std::vector<DestinationSample> displacementSpans_;
     std::vector<SceneDraw> pending_;
     std::size_t cursor_=0;
@@ -120,7 +119,11 @@ private:
     void drawColourRectangle(const Image&,Rect,int,int,const SpriteComposite&,bool forceCache=false);
     bool drawDisplacements(std::size_t end,std::chrono::steady_clock::time_point deadline);
     bool drawAdditives(std::size_t end,std::chrono::steady_clock::time_point deadline,std::size_t& uploadBytes);
-    void validate(const SceneDraw&);
+    struct ValidateCache {
+        const assets::ResourceId* lastId=nullptr;
+        const assets::VisualResource* lastResource=nullptr;
+    };
+    void validate(const SceneDraw&,ValidateCache&);
     std::optional<ResourceUploadRequest> request(const SceneDraw&);
 };
 }

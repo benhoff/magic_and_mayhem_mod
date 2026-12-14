@@ -63,7 +63,7 @@ void SceneRenderer::drawColourRectangle(const Image& image,Rect rect,int x,int y
 void SceneRenderer::checkThread() const{
     if(std::this_thread::get_id()!=thread_)throw std::runtime_error("SceneRenderer used from another thread");
 }
-void SceneRenderer::validate(const SceneDraw& draw){
+void SceneRenderer::validate(const SceneDraw& draw,ValidateCache& vcache){
     if(!draw.visible)return;
     if(limits_.colourRgb555&&!draw.colourRectangle)
         throw std::invalid_argument("RGB555 scene admits only owned colour rectangles");
@@ -85,7 +85,13 @@ void SceneRenderer::validate(const SceneDraw& draw){
         if(draw.viewport){const auto r=*draw.viewport;if(r.left<0||r.top<0||r.right<=r.left||r.bottom<=r.top||r.right>viewport_.right||r.bottom>viewport_.bottom)throw std::invalid_argument("Additive clip outside canvas");}
         return;
     }
-    const auto& resource=limits_.cache.residentOnly?resources_.resident(draw.resource):resources_.load(draw.resource);
+    const assets::VisualResource* resPtr=nullptr;
+    if(vcache.lastId&&*vcache.lastId==draw.resource){resPtr=vcache.lastResource;}
+    else{
+        resPtr=&(limits_.cache.residentOnly?resources_.resident(draw.resource):resources_.load(draw.resource));
+        vcache.lastId=&draw.resource;vcache.lastResource=resPtr;
+    }
+    const auto& resource=*resPtr;
     if(draw.frame>=resource.frameCount())throw std::out_of_range("Scene frame outside resource");
     std::int64_t width=0,height=0,x=draw.anchorX,y=draw.anchorY;
     bool indexed=false;
@@ -175,7 +181,8 @@ void SceneRenderer::beginFrame(std::vector<SceneDraw>&& draws,SceneStart start){
     if(start!=SceneStart::background&&start!=SceneStart::retainedCanvas)throw std::invalid_argument("Unsupported scene start");
     if(start==SceneStart::background&&!background_)throw std::invalid_argument("Borrowed scene has no background");
     if(start==SceneStart::retainedCanvas&&!valid_)throw std::runtime_error("No complete native canvas to retain");
-    for(const auto& draw:draws)validate(draw);
+    ValidateCache vcache;
+    for(const auto& draw:draws)validate(draw,vcache);
     // Sparse scenes already benefit from the texture-copy batcher. Reserve
     // pixel expansion for dense blended effects such as the Bury burst.
     smallSpriteBatchActive_=limits_.batchSmallSprites&&std::count_if(draws.begin(),draws.end(),[](const auto& d){
@@ -289,23 +296,49 @@ bool SceneRenderer::drawAdditives(std::size_t end,std::chrono::steady_clock::tim
 }
 bool SceneRenderer::drawDisplacements(std::size_t end,std::chrono::steady_clock::time_point deadline){
     if(!limits_.batchDisplacements||!renderer_.canBatchDestinationSamples())return false;
-    if(displacementMap_.empty())displacementMap_.resize(131072);
-    auto& touched=displacementTouched_;touched.clear();
-    struct Reset {std::vector<DisplacementCell>& cells;std::vector<std::size_t>& indices;
-        ~Reset(){for(auto slot:indices)cells[slot].key=-1;}} reset{displacementMap_,touched};
-    const auto slot=[&](int key){
-        auto at=std::size_t(std::uint32_t(key)*2654435761u)&(displacementMap_.size()-1);
-        while(displacementMap_[at].key!=-1&&displacementMap_[at].key!=key)at=(at+1)&(displacementMap_.size()-1);
-        return at;
-    };
+    if(cursor_+1>=end)return false;
+    const auto& d1=pending_[cursor_+1];
+    if(!d1.visible||!d1.clip||d1.additive||d1.colourRectangle||d1.rowEffect||d1.composite.mode!=CompositeMode::displace)return false;
+    const int W=viewport_.right,H=viewport_.bottom,canvasPixels=W*H;
+    if(int(displacementFlat_.size())!=canvasPixels){
+        displacementFlat_.assign(std::size_t(canvasPixels),-1);
+        displacementRowMin_.assign(std::size_t(H),W);
+        displacementRowMax_.assign(std::size_t(H),-1);
+    }
+    int minY=H,maxY=-1;
+    struct Reset {
+        std::vector<int>& flat;
+        std::vector<int>& rmin;
+        std::vector<int>& rmax;
+        int W,&minY,&maxY;
+        ~Reset(){
+            for(int y=minY;y<=maxY;++y){
+                const int rx0=rmin[y],rx1=rmax[y];
+                if(rx0<=rx1){
+                    int* row=flat.data()+std::size_t(y)*W;
+                    std::fill(row+rx0,row+rx1+1,-1);
+                    rmin[y]=W;rmax[y]=-1;
+                }
+            }
+        }
+    } reset{displacementFlat_,displacementRowMin_,displacementRowMax_,W,minY,maxY};
     auto& changes=displacementChanges_;
     std::size_t next=cursor_,visited=0;
-    for(;next<end&&next-cursor_<32;++next){
-        if(next!=cursor_&&std::chrono::steady_clock::now()>=deadline)break;
+    const assets::ResourceId* lastDispId=nullptr;
+    const assets::Sprite* lastDispSprite=nullptr;
+    int* const flatData=displacementFlat_.data();
+    for(;next<end&&next-cursor_<128;++next){
+        if(next!=cursor_&&((next-cursor_)&7u)==0u&&std::chrono::steady_clock::now()>=deadline)break;
         const auto& d=pending_[next];
         if(!d.visible||!d.clip||d.additive||d.colourRectangle||d.rowEffect||d.composite.mode!=CompositeMode::displace)break;
-        const auto& resource=limits_.cache.residentOnly?resources_.resident(d.resource):resources_.load(d.resource);
-        const auto* sprite=std::get_if<assets::Sprite>(&resource.image);if(!sprite)break;
+        const assets::Sprite* sprite=nullptr;
+        if(lastDispId&&*lastDispId==d.resource){sprite=lastDispSprite;}
+        else{
+            const auto& resource=limits_.cache.residentOnly?resources_.resident(d.resource):resources_.load(d.resource);
+            sprite=std::get_if<assets::Sprite>(&resource.image);
+            lastDispId=&d.resource;lastDispSprite=sprite;
+        }
+        if(!sprite)break;
         const auto& f=sprite->frames.at(d.frame);const auto clip=d.viewport.value_or(viewport_);
         const auto left=std::int64_t(d.anchorX)-f.originX,top=std::int64_t(d.anchorY)-f.originY;
         // Whole-run clipping can split one sprite into several ordered snapshots;
@@ -313,38 +346,58 @@ bool SceneRenderer::drawDisplacements(std::size_t end,std::chrono::steady_clock:
         if(f.width>128||f.height>128||visited+std::size_t(f.width)*f.height>65536||
            (d.wholeOpaqueRunClipping&&(left<clip.left||left+f.width>clip.right)))break;
         visited+=std::size_t(f.width)*f.height;changes.clear();
-        for(auto y=std::max(top,std::int64_t(clip.top));y<std::min(top+f.height,std::int64_t(clip.bottom));++y)
-            for(auto x=std::max(left,std::int64_t(clip.left));x<std::min(left+f.width,std::int64_t(clip.right));++x){
-                if(!f.opaqueMask.at(std::size_t(y-top)*f.width+x-left))continue;
-                const int target=int(y*viewport_.right+x),sample=target+d.composite.rowOffsets[unsigned(y)%d.composite.rowPeriod];
-                if(sample>=viewport_.right*viewport_.bottom)continue; // preflight admits only the explicit retain-outside policy
-                const auto& prior=displacementMap_[slot(sample)];
-                changes.emplace_back(target,prior.key==-1?sample:prior.value);
+        const auto* maskData=f.opaqueMask.data();
+        const int y0=int(std::max(top,std::int64_t(clip.top))),y1=int(std::min(top+f.height,std::int64_t(clip.bottom)));
+        const int x0=int(std::max(left,std::int64_t(clip.left))),x1=int(std::min(left+f.width,std::int64_t(clip.right)));
+        if(y0<y1&&x0<x1){
+            for(int y=y0;y<y1;++y){
+                const auto* maskRow=maskData+std::size_t(y-top)*f.width;
+                const int rowBase=y*W;
+                const int rowOff=d.composite.rowOffsets[unsigned(y)%d.composite.rowPeriod];
+                int rowFirst=W,rowLast=-1;
+                for(int x=x0;x<x1;++x){
+                    if(!maskRow[x-left])continue;
+                    const int target=rowBase+x,sample=target+rowOff;
+                    if(sample>=canvasPixels)continue; // preflight admits only the explicit retain-outside policy
+                    const int prior=flatData[sample];
+                    changes.emplace_back(target,prior==-1?sample:prior);
+                    if(rowFirst==W)rowFirst=x;
+                    rowLast=x;
+                }
+                if(rowLast>=rowFirst){
+                    if(rowFirst<displacementRowMin_[y])displacementRowMin_[y]=rowFirst;
+                    if(rowLast>displacementRowMax_[y])displacementRowMax_[y]=rowLast;
+                    if(y<minY)minY=y;
+                    if(y>maxY)maxY=y;
+                }
             }
-        // All samples for this sprite refer to the state before this sprite.
-        for(const auto& change:changes){const auto at=slot(change.first);auto& cell=displacementMap_[at];
-            if(cell.key==-1){touched.push_back(at);cell.key=change.first;}cell.value=change.second;}
+            // All samples for this sprite refer to the state before this sprite.
+            for(const auto& change:changes)flatData[change.first]=change.second;
+        }
     }
     if(next-cursor_<2)return false;
-    auto& ordered=displacementOrdered_;ordered.clear();ordered.reserve(touched.size());
-    for(auto at:touched){const auto& cell=displacementMap_[at];ordered.emplace_back(cell.key,cell.value);}
-    // Canvas coordinates use22bits at most. Two stable11bit passes retain
-    // exactly the prior ascending destination order without comparison sorting.
-    auto& scratch=displacementScratch_;scratch.resize(ordered.size());
-    for(unsigned shift:{0u,11u}){
-        std::array<std::size_t,2048> offsets{};
-        for(const auto& pixel:ordered)++offsets[(unsigned(pixel.first)>>shift)&2047u];
-        std::size_t total=0;for(auto& count:offsets){const auto n=count;count=total;total+=n;}
-        for(const auto& pixel:ordered)scratch[offsets[(unsigned(pixel.first)>>shift)&2047u]++]=pixel;
-        ordered.swap(scratch);
-    }
     auto& spans=displacementSpans_;spans.clear();
-    for(const auto& pixel:ordered){
-        if(pixel.first==pixel.second)continue;
-        const int x=pixel.first%viewport_.right,y=pixel.first/viewport_.right,sx=pixel.second%viewport_.right,sy=pixel.second/viewport_.right;
-        if(!spans.empty()){auto& s=spans.back();if(s.y==y&&s.sourceY==sy&&s.x+s.width==x&&s.sourceX+s.width==sx){++s.width;continue;}}
-        spans.push_back({x,y,sx,sy,1});
+    for(int y=minY;y<=maxY;++y){
+        const int rx0=displacementRowMin_[y],rx1=displacementRowMax_[y];
+        if(rx0>rx1)continue;
+        displacementRowMin_[y]=W;displacementRowMax_[y]=-1;
+        const int rowBase=y*W;
+        int* rowPtr=flatData+rowBase;
+        for(int x=rx0;x<=rx1;++x){
+            const int src=rowPtr[x];
+            if(src==-1)continue;
+            rowPtr[x]=-1;
+            if(src==rowBase+x)continue;
+            int sy=y,sx=src-rowBase;
+            if(sx>=W){
+                if(sx<2*W){sx-=W;++sy;}
+                else{sy=src/W;sx=src-sy*W;}
+            }
+            if(!spans.empty()){auto& s=spans.back();if(s.y==y&&s.sourceY==sy&&s.x+s.width==x&&s.sourceX+s.width==sx){++s.width;continue;}}
+            spans.push_back({x,y,sx,sy,1});
+        }
     }
+    minY=H;maxY=-1;
     renderer_.sampleDestination(canvas_,spans);cursor_=next;need_.reset();supplied_=false;return true;
 }
 bool SceneRenderer::drawSmallSprites(std::size_t end,std::chrono::steady_clock::time_point deadline){
@@ -399,7 +452,13 @@ bool SceneRenderer::drawNext(const SceneBatchBudget& budget){
     const auto end=cursor_+std::min(budget.draws,pending_.size()-cursor_);
     try{renderer_.batch([&]{
         bool first=true;
-        while(cursor_<end && (first||std::chrono::steady_clock::now()<deadline)){first=false;const auto& draw=pending_[cursor_];
+        const bool checkClockEveryDraw=budget.time<std::chrono::milliseconds(100);
+        const bool hasAtlas=cache_.hasIndexedAtlas();
+        std::size_t clockTick=0;
+        const assets::ResourceId* lastResId=nullptr;
+        std::uint64_t lastResRev=0;
+        bool lastResIndexed=false;
+        while(cursor_<end && (first||(!checkClockEveryDraw&&(++clockTick&63u)!=0u)||std::chrono::steady_clock::now()<deadline)){first=false;const auto& draw=pending_[cursor_];
             DiagnosticCall diagnostic("scene_draw",{std::uint64_t(cursor_),std::uint64_t(end),std::uint64_t(draw.frame),std::uint64_t(draw.anchorX),std::uint64_t(draw.anchorY),std::uint64_t(draw.composite.mode),canvas_});
             diagnostic.label(draw.resource.name);
             if((draw.additive||draw.composite.mode==CompositeMode::additive)&&drawAdditives(end,deadline,bytes))continue;
@@ -427,6 +486,19 @@ bool SceneRenderer::drawNext(const SceneBatchBudget& budget){
             }
             if(drawSmallSprites(end,deadline))continue;
             if(draw.composite.mode==CompositeMode::displace&&drawDisplacements(end,deadline))continue;
+            if(hasAtlas&&draw.visible&&!draw.additive&&!draw.colourRectangle&&!draw.rowEffect&&!draw.wholeOpaqueRunClipping&&
+               draw.composite.mode!=CompositeMode::projectedShadow&&draw.composite.mode!=CompositeMode::tintOutline){
+                if(!lastResId||!(*lastResId==draw.resource)){
+                    const auto& res=limits_.cache.residentOnly?resources_.resident(draw.resource):resources_.load(draw.resource);
+                    const auto* spr=std::get_if<assets::Sprite>(&res.image);
+                    lastResId=&draw.resource;lastResRev=res.revision;
+                    lastResIndexed=(spr&&spr->storage==assets::SpriteStorage::indexed8)||std::holds_alternative<assets::PcxImage>(res.image);
+                }
+                if(lastResIndexed&&cache_.drawIndexedFast(draw.resource,lastResRev,draw.frame,canvas_,draw.anchorX,draw.anchorY,
+                    draw.clip?std::make_optional(draw.viewport.value_or(viewport_)):std::nullopt,draw.colours.get(),draw.composite)){
+                    ++cursor_;need_.reset();supplied_=false;continue;
+                }
+            }
             if(limits_.cache.preparedOnly){const auto req=request(draw);
                 if(req&&!cache_.ready(*req)){
                     if(need_&&!(need_->request==*req))throw std::runtime_error("Resource changed during pending upload");
@@ -531,9 +603,11 @@ ResourceCacheStats SceneRenderer::cacheStats() const{checkThread();return cache_
 void SceneRenderer::release(const assets::ResourceId& id){checkThread();cache_.release(id);}
 void SceneRenderer::releaseCachedImages(){
     checkThread();if(drawing_)throw std::runtime_error("Cannot evict images during an incomplete scene frame");
-    cache_.clear();std::vector<DisplacementCell>().swap(displacementMap_);
-    std::vector<std::size_t>().swap(displacementTouched_);
-    for(auto* v:{&displacementChanges_,&displacementOrdered_,&displacementScratch_})std::vector<std::pair<int,int>>().swap(*v);
+    cache_.clear();
+    std::vector<int>().swap(displacementFlat_);
+    std::vector<int>().swap(displacementRowMin_);
+    std::vector<int>().swap(displacementRowMax_);
+    std::vector<std::pair<int,int>>().swap(displacementChanges_);
     std::vector<DestinationSample>().swap(displacementSpans_);
     if(additiveMask_){renderer_.destroy(additiveMask_);additiveMask_=0;}
     if(additiveSource_){renderer_.destroy(additiveSource_);additiveSource_=0;}

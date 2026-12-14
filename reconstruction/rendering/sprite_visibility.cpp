@@ -25,6 +25,15 @@ namespace {
 constexpr int anchorPadding = 32;
 constexpr int projectionPadding = 24;
 constexpr int maxMaskRows = 255;
+inline const SpriteVisibilityShape* entryShape(const SpriteVisibilityEntry& entry){
+    return entry.shapePtr ? entry.shapePtr : (entry.shape ? &*entry.shape : nullptr);
+}
+inline std::uint32_t loadWordFast(const std::uint8_t* ptr){
+    std::uint32_t v; std::memcpy(&v, ptr, 4); return v;
+}
+inline void storeWordFast(std::uint8_t* ptr, std::uint32_t v){
+    std::memcpy(ptr, &v, 4);
+}
 }
 SpriteVisibilityGrid::SpriteVisibilityGrid(bool expanded)
     : SpriteVisibilityGrid(Layout{0, 0, expanded ? 800 : 640,
@@ -51,16 +60,29 @@ SpriteVisibilityGrid::Layout SpriteVisibilityGrid::viewportLayout(TerrainViewpor
 }
 
 void SpriteVisibilityGrid::clear(){std::fill(data_.begin(),data_.end(),0);}
+bool SpriteVisibilityGrid::matchesLayout(bool expanded) const {
+    return layout_.left==0 && layout_.top==0 &&
+           layout_.width==(expanded?800:640) && layout_.height==(expanded?632:512) &&
+           layout_.stride==stride && layout_.rows==rows;
+}
+bool SpriteVisibilityGrid::matchesLayout(TerrainViewport viewport) const {
+    const auto expected=viewportLayout(viewport);
+    return layout_.left==expected.left && layout_.top==expected.top &&
+           layout_.width==expected.width && layout_.height==expected.height &&
+           layout_.stride==expected.stride && layout_.rows==expected.rows;
+}
 void SpriteVisibilityGrid::seed(std::vector<std::uint8_t> bytes){if(bytes.size()!=data_.size())throw std::invalid_argument("Visibility seed size");data_=std::move(bytes);}
 
 // Owned admission only: the original assumes well-formed pointers/rows.
 std::optional<SpriteVisibilityGrid::Footprint>
 SpriteVisibilityGrid::footprint(const SpriteVisibilityEntry& entry) const {
-    if(entry.kind==8 || entry.kind==9 || !entry.shape || entry.kind==1)return {};
-    const auto& shape=*entry.shape;const auto n=shape.testRows.size();
-    if(n>maxMaskRows || n!=shape.coverRows.size())throw std::invalid_argument("Visibility row extent");
-    const auto x = std::int64_t(bits(std::uint32_t(entry.x) - std::uint32_t(shape.originX))) - layout_.left;
-    const auto y = std::int64_t(bits(std::uint32_t(entry.y) - std::uint32_t(shape.originY))) - layout_.top;
+    if(entry.kind==8 || entry.kind==9 || entry.kind==1)return {};
+    const auto* shape=entryShape(entry);
+    if(!shape)return {};
+    const auto n=shape->testRows.size();
+    if(n>maxMaskRows || n!=shape->coverRows.size())throw std::invalid_argument("Visibility row extent");
+    const auto x = std::int64_t(bits(std::uint32_t(entry.x) - std::uint32_t(shape->originX))) - layout_.left;
+    const auto y = std::int64_t(bits(std::uint32_t(entry.y) - std::uint32_t(shape->originY))) - layout_.top;
     if (x < -anchorPadding || x >= layout_.width + anchorPadding ||
         y < -anchorPadding || y >= layout_.height)
         return {};
@@ -73,13 +95,15 @@ SpriteVisibilityGrid::footprint(const SpriteVisibilityEntry& entry) const {
 }
 bool SpriteVisibilityGrid::testAndCover(const SpriteVisibilityEntry& entry){
     const auto region=footprint(entry);if(!region)return false;
-    const auto& shape=*entry.shape;const auto [n,row,byte,shift]=*region;
+    const auto& shape=*entryShape(entry);const auto [n,row,byte,shift]=*region;
     bool hidden=true;
-    for(std::size_t i=0;i<n;++i){const auto at=(row+i)*layout_.stride+byte;const auto mask=reverse(shape.testRows[i]>>shift);
-        if((word(data_,at)&mask)!=mask){hidden=false;break;}}
+    std::uint8_t* const base=data_.data();
+    const std::size_t st=layout_.stride;
+    for(std::size_t i=0;i<n;++i){const auto at=(row+i)*st+byte;const auto mask=reverse(shape.testRows[i]>>shift);
+        if((loadWordFast(base+at)&mask)!=mask){hidden=false;break;}}
     if(entry.kind==0 || entry.kind==33)for(std::size_t i=0;i<n;++i){
-        const auto at=(row+i)*layout_.stride+byte;const auto value=word(data_,at)|reverse(shape.coverRows[i]>>shift);
-        for(unsigned b=0;b<4;++b)data_[at+b]=std::uint8_t(value>>(b*8));
+        const auto at=(row+i)*st+byte;
+        storeWordFast(base+at, loadWordFast(base+at)|reverse(shape.coverRows[i]>>shift));
     }
     return hidden;
 }
@@ -88,8 +112,31 @@ void applySpriteVisibility(std::vector<SpriteVisibilityEntry>& entries,SpriteVis
     for(const auto& entry:entries)if(entry.owner && *entry.owner>=owners.size())throw std::out_of_range("Visibility owner index");
     // Validate every visited footprint before the first write to the grid,
     // draw kinds or owner flags. Entry zero remains deliberately unvisited.
-    for(std::size_t i=1;i<entries.size();++i)grid.footprint(entries[i]);
-    for(std::size_t i=entries.size();i>1;){auto& entry=entries[--i];const bool hidden=grid.testAndCover(entry);
+    std::vector<std::optional<SpriteVisibilityGrid::Footprint>> regions(entries.size());
+    for(std::size_t i=1;i<entries.size();++i)regions[i]=grid.footprint(entries[i]);
+    std::uint8_t* const base=grid.data_.data();
+    const std::size_t st=grid.layout_.stride;
+    for(std::size_t i=entries.size();i>1;){
+        auto& entry=entries[--i];
+        bool hidden=false;
+        if(const auto& region=regions[i]){
+            const auto& shape=*entryShape(entry);
+            const auto [n,row,byte,shift]=*region;
+            hidden=true;
+            const std::uint32_t* const tRows=shape.testRows.data();
+            for(std::size_t r=0;r<n;++r){
+                const auto at=(row+r)*st+byte;
+                const auto mask=reverse(tRows[r]>>shift);
+                if((loadWordFast(base+at)&mask)!=mask){hidden=false;break;}
+            }
+            if(entry.kind==0 || entry.kind==33){
+                const std::uint32_t* const cRows=shape.coverRows.data();
+                for(std::size_t r=0;r<n;++r){
+                    const auto at=(row+r)*st+byte;
+                    storeWordFast(base+at, loadWordFast(base+at)|reverse(cRows[r]>>shift));
+                }
+            }
+        }
         if(hidden)entry.kind=-2;
         if(!entry.owner)continue;
         auto& owner=owners[*entry.owner];const auto id=entry.spriteIdentity;

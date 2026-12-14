@@ -831,16 +831,34 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
         return std::array<std::uint16_t, 2>{c.flags8, c.flags10};
       });
   enum CellPhase { terrainPhase, effectPhase, artifactPhase, creaturePhase, phaseCount };
-  std::map<std::uint32_t, std::vector<const SceneArtifact*>> artifactsByCell;
+  std::vector<std::vector<const SceneArtifact*>> artifactBuckets;
+  std::vector<std::uint32_t> touchedArtifactCells;
   if (!source.artifacts.empty()) {
     if (!source.mixedCellOrder || !published || camera.view>3)
       throw std::invalid_argument("Artifacts require a mixed World with published light");
+    if (cellArtifactIndex_.size() < map.cells.size())
+      cellArtifactIndex_.assign(map.cells.size(), ~0u);
+    artifactBuckets.reserve(source.artifacts.size());
+    touchedArtifactCells.reserve(source.artifacts.size());
     for (const auto& item : source.artifacts) {
       if (item.cell>=map.cells.size() || item.lift>=16)
         throw std::invalid_argument("Artifact cell or fine height");
-      artifactsByCell[item.cell].push_back(&item);
+      auto &slot = cellArtifactIndex_[item.cell];
+      if (slot == ~0u) {
+        slot = std::uint32_t(artifactBuckets.size());
+        artifactBuckets.emplace_back();
+        touchedArtifactCells.push_back(item.cell);
+      }
+      artifactBuckets[slot].push_back(&item);
     }
   }
+  struct ArtifactIndexReset {
+    std::vector<std::uint32_t> &index;
+    std::vector<std::uint32_t> &touched;
+    ~ArtifactIndexReset() {
+      for (const auto cell : touched) index[cell] = ~0u;
+    }
+  } artifactIndexReset{cellArtifactIndex_, touchedArtifactCells};
   using QueueEntries = std::vector<reconstruction::SpriteQueueEntry>;
   if (source.mixedCellOrder) {
     bucketCounts.assign(visits.size() * phaseCount, 0u);
@@ -1141,12 +1159,47 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
     }
     throw std::invalid_argument("Unsupported sprite printer " + std::to_string(kind));
   };
+  // Pre-decode terrain catalog definitions once per catalog identity instead of
+  // unpacking 170+ bytes per visited cell on every frame.
+  if (decodedCatalogPtr_ != catalog.records.data() ||
+      decodedCatalogSize_ != catalog.records.size()) {
+    decodedTerrainDefs_.clear();
+    decodedTerrainDefs_.reserve(catalog.records.size());
+    for (const auto &rec : catalog.records)
+      decodedTerrainDefs_.push_back(reconstruction::decodeTerrainDefinition(rec));
+    decodedCatalogPtr_ = catalog.records.data();
+    decodedCatalogSize_ = catalog.records.size();
+  }
+  const bool terrainIndexed =
+      terrainSprite.storage == assets::SpriteStorage::indexed8 &&
+      !manifest_.paletteModes.empty();
+  const auto terrainPaletteResolved =
+      terrainIndexed ? palettes_.resolve(manifest_.terrain)
+                     : ScenePaletteBindings::Resolved{};
+  const auto terrainDefaultOrdinal =
+      terrainIndexed ? manifest_.paletteOrdinal.value_or(manifest_.paletteModes.size() - 1)
+                     : std::size_t(0);
+  const bool terrainUsesBlue = usesBlueTerrainPalette(manifest_);
+  const bool hasArtifacts = !artifactBuckets.empty();
+  const bool fogEnabled = source.creatureCells ? source.creatureCells->fog
+                                               : (source.artifactLightThreshold > -129);
+  std::uint32_t waterFrameCached = 0;
+  if (published && camera.specialLayer > 0 && catalog.records.size() > 1) {
+    const auto &waterDef = catalog.records[1];
+    waterFrameCached =
+        std::uint32_t(waterDef[0x84]) | (std::uint32_t(waterDef[0x85]) << 8) |
+        (std::uint32_t(waterDef[0x86]) << 16) | (std::uint32_t(waterDef[0x87]) << 24);
+    if (waterFrameCached >= terrainSprite.frames.size()) waterFrameCached = 0;
+  }
+  const auto &waterArtFrame = terrainSprite.frames.at(waterFrameCached);
+  const auto &waterWave = waterWaveTable();
+  const auto highestTerrainFrame = std::uint32_t(terrain.frameCount() - 1);
+  std::array<reconstruction::TerrainDraw, 3> terrainDrawBuf{};
   for (std::size_t i = 0; i < visits.size(); ++i) {
     const auto &visit = visits[i];
     if (source.mixedCellOrder) activeBucket = std::uint32_t(i * phaseCount + terrainPhase);
     const auto &cell = map.cells[visit.cell];
-    auto definition = reconstruction::decodeTerrainDefinition(
-        catalog.records[cell.definition]);
+    const auto &definition = decodedTerrainDefs_[cell.definition];
     auto admission = manifest_.admission;
     admission.view = camera.view;
     admission.player = source.terrainPlayer.value_or(admission.player);
@@ -1187,12 +1240,13 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
     }
     // Terrain can return above the fog test. In that case the cell stays
     // admitted for artifacts even when the terrain body is concealed.
-    const auto items=artifactsByCell.find(visit.cell);
-    if (items!=artifactsByCell.end() && shade>source.artifactLightThreshold &&
-        (admission.mode!=1 || (tile.flags8&3u)<=admission.player ||
-         reconstruction::terrainBelowConcealmentCut(tile,admission))) {
+    if (hasArtifacts) {
+      const auto artSlot = cellArtifactIndex_[visit.cell];
+      if (artSlot != ~0u && shade>source.artifactLightThreshold &&
+          (admission.mode!=1 || (tile.flags8&3u)<=admission.player ||
+           reconstruction::terrainBelowConcealmentCut(tile,admission))) {
       activeBucket = std::uint32_t(i * phaseCount + artifactPhase);
-      for (const auto* item : items->second) {
+      for (const auto* item : artifactBuckets[artSlot]) {
         const auto& resource=load(item->resource);
         const auto& sprite=std::get<assets::Sprite>(resource.image);
         const auto& frame=sprite.frames.at(item->frame);
@@ -1237,54 +1291,57 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
         add(std::move(entry),{});
       }
       activeBucket = std::uint32_t(i * phaseCount + terrainPhase);
+      }
     }
-    for (auto draw : reconstruction::submitTerrain(
-             definition, tile, admission,
-             std::uint32_t(terrain.frameCount() - 1))) {
+    const auto terrainDrawCount = reconstruction::submitTerrainInto(
+        definition, tile, admission, highestTerrainFrame, terrainDrawBuf);
+    for (std::size_t td = 0; td < terrainDrawCount; ++td) {
+      auto draw = terrainDrawBuf[td];
       if (published && (draw.kind==33 || draw.kind==31) && draw.shade!=-127)
         draw.shade = draw.shade/published->quantum*published->quantum;
       render::SceneDraw command{manifest_.terrain, draw.frame, draw.anchorX,
                                 draw.anchorY};
       command.viewport = viewport;
-      if (terrainSprite.storage == assets::SpriteStorage::indexed8 &&
-          !manifest_.paletteModes.empty() &&
-          !terrainSprite.frames.at(draw.frame).empty()) {
+      if (terrainIndexed && !terrainSprite.frames.at(draw.frame).empty()) {
         // Kinds 31 and 33 use the black fast copy at -127. A horizontal retry
         // passes the layer palette selector to clippedCopy, even at -127.
         const auto &frame = terrainSprite.frames.at(draw.frame);
         const auto left = std::int64_t(draw.anchorX) - frame.originX;
         const bool clipped = left < viewport.left || left + frame.width >= viewport.right;
-        if (usesBlueTerrainPalette(manifest_) && published && visit.layer < camera.specialLayer &&
+        if (terrainUsesBlue && published && visit.layer < camera.specialLayer &&
             (draw.kind == 33 || draw.kind == 31) && draw.shade <= 0 &&
             (draw.shade != -127 || clipped))
-          palettes_.applyBlueTerrain(command, draw.shade);
+          palettes_.applyBlueTerrainResolved(command, terrainPaletteResolved, draw.shade);
         else
-          palettes_.apply(command,
-                          manifest_.paletteOrdinal.value_or(manifest_.paletteModes.size() - 1),
-                          draw.shade);
+          palettes_.applyResolved(command, terrainPaletteResolved,
+                                  terrainDefaultOrdinal, draw.shade);
       }
-      add({command, draw.key, draw.kind, draw.shade, {}, visit.cell,
+      add({std::move(command), draw.key, draw.kind, draw.shade, {}, visit.cell,
            !draw.role && draw.kind == 33}, index);
     }
     // Water-surface ripple submission (0x4f8e94..0x4f8f88): at level == waterLevel (> 0),
     // submit kind-6 PRT_WATER using Terrain.ttd record 1 body[0] (offset 0x1e8) for open water.
-    const bool fogEnabled = source.creatureCells ? source.creatureCells->fog
-                                                 : (source.artifactLightThreshold > -129);
     if (published && camera.specialLayer > 0 && visit.layer == camera.specialLayer &&
         catalog.records.size() > 1 &&
         !reconstruction::terrainBelowConcealmentCut(tile, admission) &&
         (shade > -70 || !fogEnabled)) {
       const bool blocksWater = (catalog.records[cell.definition][0xa8] & 0x20u) != 0;
       if (!cell.definition || !blocksWater) {
-        const auto &waterDef = catalog.records[1];
-        std::uint32_t waterFrame =
-            std::uint32_t(waterDef[0x84]) | (std::uint32_t(waterDef[0x85]) << 8) |
-            (std::uint32_t(waterDef[0x86]) << 16) | (std::uint32_t(waterDef[0x87]) << 24);
-        if (waterFrame >= terrainSprite.frames.size()) waterFrame = 0;
-        std::vector<render::SceneDraw> passes;
-        appendPrinterPasses(passes, manifest_.terrain, waterFrame,
-                            visit.anchorX, visit.anchorY, 6, shade, 0u,
-                            viewport, false, false);
+        const auto left = std::int64_t(visit.anchorX) - waterArtFrame.originX;
+        const auto top = std::int64_t(visit.anchorY) - waterArtFrame.originY;
+        const bool rasterizeWater =
+            !(left < viewport.left || left + waterArtFrame.width >= viewport.right);
+        render::SceneDraw waterDraw{manifest_.terrain, waterFrameCached,
+                                    visit.anchorX, visit.anchorY};
+        if (rasterizeWater) {
+          waterDraw.viewport = viewport;
+          const auto skip = top < viewport.top ? std::uint32_t(viewport.top - top) : 0u;
+          waterDraw.composite.mode = render::CompositeMode::displace;
+          waterDraw.composite.retainOutsideDisplacement = true;
+          waterDraw.composite.rowPeriod = 16;
+          for (unsigned j = 0; j < 16; ++j)
+            waterDraw.composite.rowOffsets[j] = waterWave[(j + source.tick + 1u - skip) & 15u];
+        }
         // Submit even horizontally-clipped water tiles with rasterize=false so
         // sortSpriteQueue preserves exact equal-depth tie-breaking order.
         const auto key = reconstruction::spriteDepthKey(
@@ -1292,11 +1349,9 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
              int(visit.layer) * 16, narrow(std::int64_t(visit.priority) - 1)},
             camera.view);
         const int qShade = shade != -127 ? shade / published->quantum * published->quantum : shade;
-        SceneFrameEntry entry{
-            passes.empty() ? render::SceneDraw{manifest_.terrain, waterFrame, visit.anchorX, visit.anchorY}
-                           : std::move(passes[0]),
-            key, 6, qShade, {}, {}, false, !passes.empty()};
-        add(std::move(entry), {});
+        add(SceneFrameEntry{std::move(waterDraw), key, 6, qShade, {}, {}, false,
+                            rasterizeWater},
+            {});
       }
     }
     plan.owners[index].flags8 = tile.flags8;
@@ -1782,13 +1837,44 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
   std::vector<SceneFrameEntry> ordered;
   std::vector<reconstruction::SpriteVisibilityEntry> visibility;
   ordered.reserve(queue.size());
+  visibility.reserve(queue.size());
+  // Cache decoded visibility shapes per (ResourceId, revision) and keep a
+  // single-slot hot pointer for consecutive draws of the same resource.
+  const assets::ResourceId* lastVisId = nullptr;
+  const assets::VisualResource* lastVisRes = nullptr;
+  const VisibilityBank* lastVisBank = nullptr;
+  const auto resolveVisBank = [&](const assets::ResourceId &id) -> std::pair<const assets::VisualResource*, const VisibilityBank*> {
+    if (lastVisId && *lastVisId == id) return {lastVisRes, lastVisBank};
+    const auto &resource = resources_.resident(id);
+    auto [it, inserted] = visibilityCache_.try_emplace(id);
+    auto &bank = it->second;
+    if (inserted || bank.revision != resource.revision) {
+      bank.revision = resource.revision;
+      bank.shapes.clear();
+      bank.identities.clear();
+      if (const auto *sprite = std::get_if<assets::Sprite>(&resource.image)) {
+        bank.shapes.reserve(sprite->frames.size());
+        bank.identities.reserve(sprite->frames.size());
+        for (const auto &frame : sprite->frames) {
+          bank.shapes.push_back(reconstruction::decodeSpriteVisibility(
+              frame.auxiliaryData[0], frame.auxiliaryData[1], frame.originX,
+              frame.originY));
+          bank.identities.push_back(frame.sourceOffset);
+        }
+      }
+    }
+    lastVisId = &it->first;
+    lastVisRes = &resource;
+    lastVisBank = &bank;
+    return {lastVisRes, lastVisBank};
+  };
   for (const auto &item : queue) {
     auto entry = std::move(plan.queue[item.payload]);
-    std::optional<reconstruction::SpriteVisibilityShape> shape;
+    const reconstruction::SpriteVisibilityShape *shapePtr = nullptr;
     std::uint32_t identity = 0;
     if (entry.rasterize && !entry.trail && !entry.draw.colourRectangle && !entry.draw.additive) {
-      const auto &resource = resources_.resident(entry.draw.resource);
       if (entry.particleRng != SceneParticleRngKind::none) {
+        const auto &resource = resources_.resident(entry.draw.resource);
         // The original chooses fly/cure/subvert frames in the draw method, not
         // while appending the row. Advance the copied RNG in candidate sort order.
         const auto frames = entry.particleRng == SceneParticleRngKind::fly
@@ -1813,26 +1899,33 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
             palettes_.apply(entry.draw, defaultPaletteOrdinal(), 0);
         }
       } else if (!entry.particleSlot) {
-        if (const auto *sprite = std::get_if<assets::Sprite>(&resource.image)) {
-          const auto &frame = sprite->frames.at(entry.draw.frame);
-          shape = reconstruction::decodeSpriteVisibility(
-              frame.auxiliaryData[0], frame.auxiliaryData[1], frame.originX,
-              frame.originY);
-          identity = frame.sourceOffset;
+        const auto [resPtr, bankPtr] = resolveVisBank(entry.draw.resource);
+        if (!bankPtr->shapes.empty()) {
+          const auto &optShape = bankPtr->shapes.at(entry.draw.frame);
+          shapePtr = optShape ? &*optShape : nullptr;
+          identity = bankPtr->identities[entry.draw.frame];
         }
       }
     }
-    visibility.push_back({shape, entry.draw.anchorX, entry.draw.anchorY,
-                          entry.kind, identity, owners[item.payload]});
+    visibility.push_back({{}, entry.draw.anchorX, entry.draw.anchorY,
+                          entry.kind, identity, owners[item.payload], shapePtr});
     ordered.push_back(std::move(entry));
   }
   if (source.runVisibility.value_or(manifest_.visibility)) {
     const auto &view = manifest_.viewport;
-    auto grid = view.right > 800 || view.bottom > 600
-                    ? reconstruction::SpriteVisibilityGrid(view)
-                    : reconstruction::SpriteVisibilityGrid(view.right > 640 ||
-                                                           view.bottom > 512);
-    reconstruction::applySpriteVisibility(visibility, grid, plan.owners);
+    if (view.right > 800 || view.bottom > 600) {
+      if (!visibilityGrid_ || !visibilityGrid_->matchesLayout(view))
+        visibilityGrid_.emplace(view);
+      else
+        visibilityGrid_->clear();
+    } else {
+      const bool expanded = view.right > 640 || view.bottom > 512;
+      if (!visibilityGrid_ || !visibilityGrid_->matchesLayout(expanded))
+        visibilityGrid_.emplace(expanded);
+      else
+        visibilityGrid_->clear();
+    }
+    reconstruction::applySpriteVisibility(visibility, *visibilityGrid_, plan.owners);
   }
   for (std::size_t i = 0; i < ordered.size(); ++i) {
     ordered[i].kind = visibility[i].kind;
@@ -1842,7 +1935,7 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
       const auto &trailRes = resources_.resident(tr.resource);
       const auto *trailSprite = std::get_if<assets::Sprite>(&trailRes.image);
       const bool indexed = trailSprite && trailSprite->storage == assets::SpriteStorage::indexed8;
-      std::optional<render::SpriteColourTable> colours;
+      render::SharedColourTable colours;
       if (indexed && !trailSprite->frames.at(tr.frame).empty() && !manifest_.paletteModes.empty()) {
         render::SceneDraw tmp{tr.resource, tr.frame, 0, 0};
         palettes_.apply(tmp, defaultPaletteOrdinal(), tr.shade);
@@ -2080,6 +2173,11 @@ render::GpuFrame SceneSession::presentGpu() {
 }
 void SceneSession::retire() {
   checkThread();
+  visibilityCache_.clear();
+  visibilityGrid_.reset();
+  decodedCatalogPtr_ = nullptr;
+  decodedCatalogSize_ = 0;
+  decodedTerrainDefs_.clear();
   auto map = std::make_unique<EntityMap>(*initialMap_);
   State fresh(capacity(limits_.entities), manifest_.useLighting);
   fresh.serial = state_.serial;

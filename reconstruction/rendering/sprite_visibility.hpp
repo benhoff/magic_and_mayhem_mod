@@ -20,6 +20,9 @@ struct SpriteVisibilityEntry {
     std::int32_t x=0,y=0,kind=0;
     std::uint32_t spriteIdentity=0;
     std::optional<std::size_t> owner;
+    // Optional borrowed immutable shape (avoids per-frame vector copies);
+    // must outlive applySpriteVisibility / testAndCover when non-null.
+    const SpriteVisibilityShape* shapePtr=nullptr;
 };
 class SpriteVisibilityGrid {
 public:
@@ -27,6 +30,8 @@ public:
     explicit SpriteVisibilityGrid(bool expanded=false);
     explicit SpriteVisibilityGrid(TerrainViewport viewport);
     void clear();
+    bool matchesLayout(bool expanded) const;
+    bool matchesLayout(TerrainViewport viewport) const;
     bool testAndCover(const SpriteVisibilityEntry& entry);
     const std::vector<std::uint8_t>& data() const{return data_;}
     // Owned seed for fixtures; validates exact recovered allocation size.

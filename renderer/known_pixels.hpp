@@ -2,6 +2,7 @@
 #include "blit.hpp"
 #include "failure_diagnostics.hpp"
 #include <algorithm>
+#include <cstring>
 #include <stdexcept>
 
 namespace mnm::render {
@@ -13,14 +14,17 @@ class KnownPixels {
     std::size_t unknown_=0;
     std::vector<std::uint8_t> known_;
     // Atlas uploads define small rectangles in otherwise undefined pages. Keep
-    // bounded proofs of those writes instead of rescanning both planes on every
-    // draw. Invalidating storage discards all proofs with the pixel map.
-    std::vector<Rect> defined_;
-    unsigned nextDefined_=0;
+    // a bounded 2-way direct-mapped proof cache of verified rectangles so repeated
+    // draws validate in O(1) without rescanning both planes. Any invalidation or
+    // restore discards the cache along with the pixel map.
+    mutable std::vector<Rect> proven_;
     std::uint64_t definitions_=0,invalidations_=0,restores_=0;
     Rect lastDefined_{};
-    static bool contains(Rect outer,Rect inner){
-        return outer.left<=inner.left&&outer.top<=inner.top&&outer.right>=inner.right&&outer.bottom>=inner.bottom;
+    static std::size_t rectBucket(Rect r) noexcept {
+        std::uint64_t h=(std::uint64_t(std::uint32_t(r.left))<<32)|std::uint32_t(r.top);
+        h^=((std::uint64_t(std::uint32_t(r.right))<<32)|std::uint32_t(r.bottom))*0x9e3779b97f4a7c15ull;
+        h^=h>>30;h*=0xbf58476d1ce4e5b9ull;h^=h>>27;
+        return std::size_t(h&2047u)*2u;
     }
     void validate(Rect r) const {
         if(r.left<0 || r.top<0 || r.left>=r.right || r.top>=r.bottom || r.right>width_ || r.bottom>height_)
@@ -47,14 +51,24 @@ public:
     }
     void restore(const std::vector<std::uint8_t>& mask){
         if(!mask.empty() && (mask.size()!=std::size_t(width_)*height_ || std::any_of(mask.begin(),mask.end(),[](auto b){return b>1;})))throw std::runtime_error("Invalid native validity checkpoint");
-        known_=mask;unknown_=std::count(known_.begin(),known_.end(),0);defined_.clear();nextDefined_=0;++restores_;
+        known_=mask;unknown_=std::count(known_.begin(),known_.end(),0);proven_.clear();++restores_;
     }
-    void invalidate(){known_.assign(std::size_t(width_)*height_,0);unknown_=known_.size();defined_.clear();nextDefined_=0;++invalidations_;}
+    void invalidate(){known_.assign(std::size_t(width_)*height_,0);unknown_=known_.size();proven_.clear();++invalidations_;}
     bool known(Rect r) const {
         validate(r);if(!unknown_)return true;
-        if(std::any_of(defined_.begin(),defined_.end(),[r](Rect proof){return contains(proof,r);}))return true;
-        for(int y=r.top;y<r.bottom;++y)for(int x=r.left;x<r.right;++x)
-            if(!known_[std::size_t(y)*width_+x])return false;
+        if(!proven_.empty()){
+            const auto b=rectBucket(r);
+            const auto eq=[](Rect a,Rect c) noexcept {return a.left==c.left&&a.top==c.top&&a.right==c.right&&a.bottom==c.bottom;};
+            if(eq(proven_[b],r)||eq(proven_[b+1],r))return true;
+        }
+        const std::size_t rowLen=std::size_t(r.right-r.left);
+        const auto* base=known_.data();
+        for(int y=r.top;y<r.bottom;++y)
+            if(std::memchr(base+std::size_t(y)*width_+r.left,0,rowLen)!=nullptr)return false;
+        if(proven_.empty())proven_.assign(4096,Rect{});
+        const auto b=rectBucket(r);
+        proven_[b+1]=proven_[b];
+        proven_[b]=r;
         return true;
     }
     void require(Rect r) const {if(!known(r))throw std::runtime_error("Surface pixels are undefined; reload or overwrite required");}
@@ -63,11 +77,7 @@ public:
         for(int y=r.top;y<r.bottom;++y)for(int x=r.left;x<r.right;++x){
             auto& v=known_[std::size_t(y)*width_+x];if(!v){v=1;--unknown_;}
         }
-        if(!unknown_){known_.clear();defined_.clear();nextDefined_=0;}
-        else if(!std::any_of(defined_.begin(),defined_.end(),[r](Rect proof){return contains(proof,r);})){
-            if(defined_.size()<512)defined_.push_back(r);
-            else {defined_[nextDefined_]=r;nextDefined_=(nextDefined_+1)%512;}
-        }
+        if(!unknown_){known_.clear();proven_.clear();}
     }
 };
 }

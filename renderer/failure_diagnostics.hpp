@@ -41,33 +41,48 @@ class DiagnosticCall final {
         return {{"call",call.name},{"serial",QString::number(call.serial)},{"words",words},
             {"payload_bytes",QString::number(call.payloadBytes)},{"label",QString::fromUtf8(call.label.data())},{"failed",call.failed}};
     }
+    Trace* trace_=nullptr;
     unsigned depth_=0;
     int exceptions_=0;
     std::uint64_t serial_=0;
 public:
     explicit DiagnosticCall(const char* name,std::initializer_list<std::uint64_t> words={}) noexcept {
-        auto& t=trace();depth_=t.depth++;exceptions_=std::uncaught_exceptions();serial_=++t.serial;
-        Call call;call.name=name;call.serial=serial_;
-        for(auto word:words)if(call.count<call.words.size())call.words[call.count++]=word;
-        t.recent[serial_%t.recent.size()]=call;
-        if(depth_<t.active.size())t.active[depth_]={call,nullptr};
+        auto& t=trace();trace_=&t;depth_=t.depth++;exceptions_=std::uncaught_exceptions();serial_=++t.serial;
+        auto& rec=t.recent[serial_%t.recent.size()];
+        rec.name=name;rec.serial=serial_;rec.count=0;rec.label[0]='\0';rec.payloadBytes=0;rec.failed=false;
+        for(auto word:words)if(rec.count<rec.words.size())rec.words[rec.count++]=word;
+        if(depth_<t.active.size()){
+            auto& act=t.active[depth_];
+            act.call.name=name;act.call.serial=serial_;act.call.count=rec.count;
+            if(rec.count)std::memcpy(act.call.words.data(),rec.words.data(),rec.count*sizeof(std::uint64_t));
+            act.call.label[0]='\0';act.call.payloadBytes=0;act.call.failed=false;act.payload=nullptr;
+        }
     }
     template<class T,std::size_t N> void append(const std::array<T,N>& words) noexcept {
-        auto& t=trace();auto& call=t.recent[serial_%t.recent.size()];
-        for(auto word:words)if(call.count<call.words.size())call.words[call.count++]=std::uint64_t(word);
-        if(depth_<t.active.size())t.active[depth_].call=call;
+        auto& t=*trace_;auto& rec=t.recent[serial_%t.recent.size()];
+        const unsigned start=rec.count;
+        for(auto word:words)if(rec.count<rec.words.size())rec.words[rec.count++]=std::uint64_t(word);
+        if(depth_<t.active.size()){
+            auto& act=t.active[depth_].call;
+            act.count=rec.count;
+            if(rec.count>start)std::memcpy(act.words.data()+start,rec.words.data()+start,(rec.count-start)*sizeof(std::uint64_t));
+        }
     }
     void label(const std::string& value) noexcept {
-        auto& t=trace();auto& call=t.recent[serial_%t.recent.size()];
-        std::memcpy(call.label.data(),value.data(),std::min(value.size(),call.label.size()-1));
-        if(depth_<t.active.size())t.active[depth_].call=call;
+        auto& t=*trace_;auto& rec=t.recent[serial_%t.recent.size()];
+        const auto len=std::min(value.size(),rec.label.size()-1);
+        std::memcpy(rec.label.data(),value.data(),len);rec.label[len]='\0';
+        if(depth_<t.active.size()){
+            auto& act=t.active[depth_].call;
+            std::memcpy(act.label.data(),value.data(),len);act.label[len]='\0';
+        }
     }
     void payload(const void* bytes,std::size_t size) noexcept {
-        auto& t=trace();t.recent[serial_%t.recent.size()].payloadBytes=size;
+        auto& t=*trace_;t.recent[serial_%t.recent.size()].payloadBytes=size;
         if(depth_<t.active.size()){t.active[depth_].call.payloadBytes=size;t.active[depth_].payload=bytes;}
     }
     ~DiagnosticCall(){
-        auto& t=trace();auto& call=t.recent[serial_%t.recent.size()];
+        auto& t=*trace_;auto& call=t.recent[serial_%t.recent.size()];
         if(call.serial==serial_)call.failed=std::uncaught_exceptions()>exceptions_;
         --t.depth;
     }

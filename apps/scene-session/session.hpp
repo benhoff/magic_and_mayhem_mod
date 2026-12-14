@@ -98,8 +98,19 @@ class SceneSession {
     std::optional<render::Rect> clip;
     std::optional<SceneIdentity> actor;
   };
+  struct VisibilityBank {
+    std::uint64_t revision = 0;
+    std::vector<std::optional<reconstruction::SpriteVisibilityShape>> shapes;
+    std::vector<std::uint32_t> identities;
+  };
+  std::map<assets::ResourceId, VisibilityBank> visibilityCache_;
+  std::optional<reconstruction::SpriteVisibilityGrid> visibilityGrid_;
+  const void* decodedCatalogPtr_ = nullptr;
+  std::size_t decodedCatalogSize_ = 0;
+  std::vector<reconstruction::TerrainDefinition> decodedTerrainDefs_;
   std::vector<PickDraw> displayedPickDraws_;
   std::vector<std::uint32_t> cellOwnerIndex_;
+  std::vector<std::uint32_t> cellArtifactIndex_;
   assets::AssetStore store_;
   SceneManifest manifest_;
   SceneSessionLimits limits_;

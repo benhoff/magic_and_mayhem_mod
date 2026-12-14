@@ -3,6 +3,84 @@
 Record new rendering, `SceneSession`, World/canvas drawing, picking, and
 OpenGL/Qt presentation milestones here (newest first).
 
+## Downstream `SceneSession`, `SceneRenderer`, `SpriteAtlas` & `GlBlitter` optimization pass, 2026-12-14
+
+Completed a profiling-driven permanent optimization pass inside and downstream of
+`SceneSession` (`apps/scene-session/{palette_binding,session}.{hpp,cpp}`,
+`reconstruction/rendering/{sprite_visibility,terrain_submission}.{hpp,cpp}`,
+`renderer/{known_pixels,failure_diagnostics}.hpp`,
+`renderer/resources/{resource_cache,sprite_atlas}.{hpp,cpp}`,
+`renderer/scenes/scene_renderer.{hpp,cpp}`, `renderer/blit.cpp`):
+
+- **`SceneSession::compose` & palettes:** cached decoded
+  `SpriteVisibilityShape` banks per `(ResourceId, revision)`, reused persistent
+  `SpriteVisibilityGrid` across frames with single-pass `footprint()` caching
+  and 4-byte word writes, replaced per-visit `std::vector` heap allocation with
+  stack-backed `submitTerrainInto`, pre-decoded `TerrainDefinition` table per
+  catalog, flat O(1) `cellArtifactIndex_`, direct kind-6 `PRT_WATER`
+  submission, and copy-on-write 16-byte `SharedColourTable` handles backed by
+  shared immutable palette tables in `ScenePaletteBindings`.
+- **`SceneRenderer`, `SpriteAtlas`, `KnownPixels`, `DiagnosticCall` &
+  `GlBlitter`:** replaced linear 512-rect `KnownPixels` proof scanning with a
+  2-way O(1) verified-rect cache + `std::memchr`, eliminated per-draw 448-byte
+  `DiagnosticCall` struct copies, added an O(1) `SpriteAtlas::indexedBanks_`
+  side index and `ResourceCache::drawIndexedFast`, sized atlas pages up to
+  `2048x2048` (fitting whole realms on a single 2-surface page without
+  inter-page batch flushes), replaced `drawDisplacements` hash-probing + 2-pass
+  radix sort + per-pixel integer divisions with a direct row-tracked flat array
+  and O(1) isolated-sprite early-out, keyed `GlBlitter::paletteRows` by
+  512-byte `uint16_t[256]` with 64-bit chunk hashing and a value-checked fast
+  slot, cached `blending`/`smallColour` shader uniforms, reused blend staging
+  buffers, and skipped redundant `Current` context queries when `batchDepth > 0`.
+
+The [live observation report](../scene-session-downstream-perf-20261214.json)
+(`LSW.scene-session-downstream-perf-20261214`, SHA-256
+`00a3097bd6475c60d3f5640cd3d273c0df2f701df06fd52a4239c7f2f36c4462`, 17,733 bytes;
+bounded inputs archive `44b9e10e18ceaee6896e303809823de170071c21f9f553d16d3ace833fa56e00`,
+52,952 bytes) records on Apple M1 (`Apple M1 (G13G B1)`, Mesa 26.2.7, private
+`1440x1000` KWin + rootful Xwayland, XTest `(420, 290)` verified, `original/`
+2,927/2,927 verified, 0 crashes):
+- **Unit tests:** **20/20 passed** (3 reconstruction CPU tests + 17 Apple M1
+  GPU/native tests including `sprite-atlas-test`, `palette-row-cache-test`
+  cached + baseline, `displacement-batch-test`, `scene-renderer-test`,
+  `scene-upload-test`, `small-sprite-batch-test`, `small-colour-batch-test`,
+  `colour-rectangle-cache-test`, `render-blit-test`, `render-surfaces-test`,
+  `render-failure-diagnostics-test`, `live-scene-world-test`,
+  `menu-storage-bridge-test`, `menu-resident-quit-test`,
+  `native-render-worker-test`, `world-continuous-channel-test`).
+- **3-realm opt-in pixel-exact parity (`--scene-session host`, 32 frames each):**
+  **96/96 frames exact (`46,080,000` pixels, `0` differing pixels inside or
+  outside)** across `Medieval/Camelot`, `Celtic/Swamp`, and `Celtic/Forest`
+  (`0` fallbacks).
+- **Default `./run-native.sh` 3-realm benchmark (`d1bdcaa88` baseline -> optimized,
+  0 fallbacks, 0 evictions, 0 readbacks, `cache_surfaces` `4 -> 2`):**
+  - `Medieval/Camelot` (`r38`): `prepare` `8.57 -> 4.56 ms` (-46.8%),
+    `render` `10.92 -> 5.77 ms` (-47.2%), `total` `19.58 -> 10.54 ms`
+    (**-46.2%, 1.86x**), `active_world_poll` `24.17 -> 15.72 ms` (-35.0%).
+  - `Celtic/Swamp` (`r5`): `prepare` `5.55 -> 3.50 ms` (-36.9%),
+    `render` `9.74 -> 4.14 ms` (-57.5%), `total` `15.43 -> 7.86 ms`
+    (**-49.1%, 1.96x**), `active_world_poll` `19.92 -> 12.70 ms` (-36.2%).
+  - `Celtic/Forest` (`r0`): `prepare` `6.43 -> 3.97 ms` (-38.3%),
+    `render` `6.06 -> 2.09 ms` (-65.5%), `total` `12.70 -> 6.29 ms`
+    (**-50.5%, 2.02x**), `active_world_poll` `16.95 -> 11.49 ms` (-32.2%).
+- **Matched-binary paired >=100-update Apple M1 `MNM_ENGINE_CADENCE_TRACE=1`
+  campaign benchmark** (`Clang 22.1.8 -O3 Release`, identical `MnmScene.dll`,
+  `MnmTerrainHandoff.dll`, and `MnmEngineCadence.dll` SHA-256 across both arms,
+  100% full producer-bypass, normal Quit):
+  - **Arm A (`d1bdcaa88` baseline, 663 advancing updates, 763/763 Worlds, `surfs=6`):**
+    `prepare=5.01 ms`, `render=7.70 ms`, `present=0.16 ms`, `total=12.88 ms`,
+    `engine_fps=17.20`, `time_to_pacer_ms` median `24.38 ms` / p95 `76.02 ms`,
+    inside pacer `advancing_update_pacer_wait_ms` median `25.47 ms` / p95
+    `38.15 ms` (`pacer-enter` median `27.17 ms` / mean `20.21 ms`).
+  - **Arm B (optimized candidate, 643 advancing updates, 736/736 Worlds, `surfs=2`):**
+    `prepare=4.59 ms` (-8.4%), **`render=3.67 ms` (-52.3%, 2.10x)**,
+    `present=0.21 ms`, **`total=8.48 ms` (-34.2%, 1.52x)**,
+    `engine_fps=17.76` (+3.3%), `time_to_pacer_ms` median `50.81 ms` /
+    **p95 `67.85 ms` (-10.8%)**, inside pacer `advancing_update_pacer_wait_ms`
+    median `0.02 ms` / p95 `38.66 ms` (`pacer-enter` median `3.17 ms` / mean
+    `14.28 ms`).
+  No `live_equivalence` or `live_replacement` status is promoted.
+
 ## Default `./run-native.sh` `SceneSession` full PE32 bypass, 8-realm SM14 sweep & paired >=100-update cadence, 2026-12-14
 
 Wired `SceneSession` with full PE32 draw-consumer and producer/sort/occlusion

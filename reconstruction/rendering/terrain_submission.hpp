@@ -29,6 +29,9 @@ bool terrainBelowConcealmentCut(const TerrainTile&,const TerrainAdmission&);
 // pointer picking, lighting-palette construction or original pointer ownership.
 // Mutates only the absent-layer flags, as the original producer does.
 // Queue shades are signed WORD values after wrapped subtraction and lower clamp.
+std::size_t submitTerrainInto(const TerrainDefinition&,TerrainTile&,
+                              const TerrainAdmission&,std::uint32_t highestFrame,
+                              std::array<TerrainDraw,3>& out);
 std::vector<TerrainDraw> submitTerrain(const TerrainDefinition&,TerrainTile&,
                                      const TerrainAdmission&,std::uint32_t highestFrame);
 }

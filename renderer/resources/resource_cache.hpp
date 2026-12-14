@@ -1,9 +1,67 @@
 #pragma once
 #include "resource_manager.hpp"
 #include "sprite.hpp"
+#include <cstring>
 #include <list>
+#include <memory>
 
 namespace mnm::render {
+// Value-semantic 16-byte handle to an immutable 512-byte SpriteColourTable.
+// Eliminates per-draw 512-byte copies across SceneSession/SceneRenderer while
+// preserving std::optional<SpriteColourTable>-compatible accessors and equality.
+class SharedColourTable {
+    std::shared_ptr<SpriteColourTable> ptr_;
+    SpriteColourTable& mutate() {
+        if (!ptr_) ptr_ = std::make_shared<SpriteColourTable>();
+        else if (ptr_.use_count() > 1) ptr_ = std::make_shared<SpriteColourTable>(*ptr_);
+        return *ptr_;
+    }
+public:
+    SharedColourTable() = default;
+    SharedColourTable(std::nullopt_t) noexcept {}
+    SharedColourTable(std::shared_ptr<SpriteColourTable> p) noexcept : ptr_(std::move(p)) {}
+    SharedColourTable(const SpriteColourTable& table)
+        : ptr_(std::make_shared<SpriteColourTable>(table)) {}
+    SharedColourTable(SpriteColourTable&& table)
+        : ptr_(std::make_shared<SpriteColourTable>(std::move(table))) {}
+    SharedColourTable(const std::optional<SpriteColourTable>& opt)
+        : ptr_(opt ? std::make_shared<SpriteColourTable>(*opt) : nullptr) {}
+    SharedColourTable& operator=(std::nullopt_t) noexcept { ptr_.reset(); return *this; }
+    SharedColourTable& operator=(std::shared_ptr<SpriteColourTable> p) noexcept {
+        ptr_ = std::move(p); return *this;
+    }
+    SharedColourTable& operator=(const SpriteColourTable& table) {
+        ptr_ = std::make_shared<SpriteColourTable>(table); return *this;
+    }
+    SharedColourTable& operator=(SpriteColourTable&& table) {
+        ptr_ = std::make_shared<SpriteColourTable>(std::move(table)); return *this;
+    }
+    SharedColourTable& operator=(const std::optional<SpriteColourTable>& opt) {
+        ptr_ = opt ? std::make_shared<SpriteColourTable>(*opt) : nullptr; return *this;
+    }
+    explicit operator bool() const noexcept { return bool(ptr_); }
+    bool has_value() const noexcept { return bool(ptr_); }
+    const SpriteColourTable& operator*() const noexcept { return *ptr_; }
+    const SpriteColourTable* operator->() const noexcept { return ptr_.get(); }
+    SpriteColourTable& operator*() { return mutate(); }
+    SpriteColourTable* operator->() { return &mutate(); }
+    const SpriteColourTable* get() const noexcept { return ptr_.get(); }
+    std::shared_ptr<const SpriteColourTable> shared() const noexcept { return ptr_; }
+    operator std::optional<SpriteColourTable>() const { return ptr_ ? std::make_optional(*ptr_) : std::nullopt; }
+    void reset() noexcept { ptr_.reset(); }
+    SpriteColourTable& emplace() {
+        auto fresh = std::make_shared<SpriteColourTable>();
+        SpriteColourTable& ref = *fresh;
+        ptr_ = std::move(fresh);
+        return ref;
+    }
+    bool operator==(const SharedColourTable& other) const noexcept {
+        if (ptr_.get() == other.ptr_.get()) return true;
+        if (!ptr_ || !other.ptr_) return false;
+        return std::memcmp(ptr_->data(), other.ptr_->data(), sizeof(SpriteColourTable)) == 0;
+    }
+    bool operator!=(const SharedColourTable& other) const noexcept { return !(*this == other); }
+};
 struct ResourceCacheLimits {
     std::size_t frames=24;
     // Colour + coverage texels, charged separately from renderer-wide budgets.
@@ -50,6 +108,10 @@ public:
     void draw(const assets::ResourceId&,std::size_t frame,SurfaceId destination,
               int anchorX,int anchorY,std::optional<Rect> viewport=std::nullopt,
               const SpriteColourTable* colours=nullptr,const SpriteComposite& composite={});
+    bool hasIndexedAtlas() const noexcept {return bool(atlas_);}
+    bool drawIndexedFast(const assets::ResourceId&,std::uint64_t revision,std::size_t frame,
+                         SurfaceId destination,int anchorX,int anchorY,std::optional<Rect> viewport,
+                         const SpriteColourTable* colours,const SpriteComposite& composite);
     void drawRegion(const assets::ResourceId&,std::size_t,SurfaceId,Rect,int,int,
                     const SpriteColourTable* colours=nullptr,const SpriteComposite& composite={});
     // Constant-size cache query; no pixel expansion or file loading in prepared mode.

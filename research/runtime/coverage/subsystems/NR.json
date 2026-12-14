@@ -44201,27 +44201,41 @@
       ],
       "evidence": [
         "LSW.forest-scene-draw-perf-20261214",
-        "LSW.scene-broader-realms-20261214"
+        "LSW.scene-broader-realms-20261214",
+        "LSW.scene-session-downstream-perf-20261214"
       ],
       "id": "NR.scene-session-draw-perf",
       "implementation": [
         "apps/qt-shell/resident_live_scene.cpp",
         "apps/scene-session/live_world_player.cpp",
         "apps/scene-session/live_world_player.hpp",
+        "apps/scene-session/palette_binding.cpp",
+        "apps/scene-session/palette_binding.hpp",
         "apps/scene-session/session.cpp",
         "apps/scene-session/session.hpp",
         "apps/scene-session/source_snapshot.hpp",
+        "reconstruction/rendering/sprite_visibility.cpp",
+        "reconstruction/rendering/sprite_visibility.hpp",
+        "reconstruction/rendering/terrain_submission.cpp",
+        "reconstruction/rendering/terrain_submission.hpp",
+        "renderer/blit.cpp",
+        "renderer/failure_diagnostics.hpp",
+        "renderer/known_pixels.hpp",
+        "renderer/resources/resource_cache.cpp",
+        "renderer/resources/resource_cache.hpp",
+        "renderer/resources/sprite_atlas.cpp",
+        "renderer/resources/sprite_atlas.hpp",
         "renderer/scenes/scene_renderer.cpp",
         "renderer/scenes/scene_renderer.hpp"
       ],
       "kind": "native_policy",
       "original": [],
       "remaining_gaps": [
-        "Opt-in Forest pixel-diff verification (182 frames, 87.36M pixels) matched 180/182 frames bit-for-bit, and the 17-realm Apple M1 opt-in pixel-diff matrix matched 2,325/2,325 compared frames (1.116B pixels, 0 differing pixels) with 0 cache evictions across all 9 PE32 bypass realms (19.17-20.00 FPS).",
-        "Paired Apple M1 Forest cadence dwells capture 52 (Arm A baseline) and 78 (Arm B optimized) counter-advancing updates; sustained >100-update cadence runs remain separate checks.",
-        "Pre-0x5002a0 PE32 traversal/sort/picking and post-0x5002a0 side effects still run in Chaos.exe under MNM_LIVE_SCENE_PE32_DRAW_BYPASS=1 unless opt-in SM14 producer bypass is enabled."
+        "Opt-in live Apple M1 pixel-diff checks matched 96/96 compared frames (46.08M pixels, 0 differing pixels) across Medieval/Camelot, Celtic/Swamp, and Celtic/Forest on the downstream optimization pass, alongside the prior 17-realm matrix (2,325/2,325 exact frames, 1.116B pixels).",
+        "Matched-binary paired >=100-update Apple M1 campaign cadence (663 baseline vs 643 optimized advancing updates) cut render_ms 7.70->3.67 ms (-52.3%), total scene ms 12.88->8.48 ms (-34.2%), and time_to_pacer_ms p95 76.02->67.85 ms (-10.8%); remaining engine-thread wall time to pacer sits upstream of SceneSession in Wine/Chaos.exe simulation and IPC synchronization.",
+        "No live_equivalence or live_replacement status is promoted; broader multi-map long-duration campaign coverage remains separate."
       ],
-      "scope": "Pixel-exact performance optimization of LiveSceneWorldPlayer, SceneSession, and SceneRenderer: enables indexed GPU sprite atlasing (indexedAtlas=true, atlasFrames=4096) and colour-rectangle/additive/small-sprite/displacement batching in LiveSceneWorldPlayer, single-pass SceneSession::render budgets, move-based SceneRenderer::beginFrame submission, copy-on-write EntityLighting and skipped game::World light copying when useLighting=false, zero-copy/ping-pong terrain edit reuse, O(1) entity/artifact sprite-bank binding caches, unchanged-camera setCamera skip, flat counting-sort mixed cell ordering and O(1) cellOwnerIndex, and per-phase draw_profile reporting with MNM_LIVE_SCENE_OPT_BASELINE=1 diagnostic toggle.",
+      "scope": "Pixel-exact performance optimization inside and downstream of SceneSession (LiveSceneWorldPlayer, SceneSession, ScenePaletteBindings, sprite visibility & terrain submission, ResourceCache/SpriteAtlas, SceneRenderer, KnownPixels, DiagnosticCall, GlBlitter): enables indexed GPU sprite atlasing (2048x2048 single-page atlas sizing, O(1) indexedBanks lookup, atlasFrames=4096) and colour-rectangle/additive/small-sprite/flat row-tracked displacement batching, single-pass SceneSession::render budgets, move-based SceneRenderer::beginFrame and drawIndexedFast hot path, copy-on-write 16-byte SharedColourTable palette sharing, cached decoded SpriteVisibilityShape banks & reused SpriteVisibilityGrid, zero-allocation submitTerrainInto, pre-decoded TerrainDefinition table, flat O(1) cellOwnerIndex & cellArtifactIndex, direct kind-6 water submission, 2-way O(1) KnownPixels proof cache, zero-copy DiagnosticCall, GlBlitter 512-byte uint16 palette cache with value-checked fast slot, cached blend/smallColour shader uniforms, persistent blend staging buffers, and batchDepth Current fast-path.",
       "status": {
         "comparison": "none",
         "implementation": "scoped",
@@ -44231,10 +44245,25 @@
       },
       "subsystem": "native_rendering",
       "tests": [
+        "tests/colour-rectangle-cache-test.cpp",
+        "tests/displacement-batch-test.cpp",
         "tests/live-scene-world-test.cpp",
         "tests/menu-resident-quit-test.cpp",
         "tests/menu-storage-bridge-test.cpp",
-        "tests/native-render-worker-test.cpp"
+        "tests/native-render-worker-test.cpp",
+        "tests/palette-row-cache-test.cpp",
+        "tests/render-blit-test.cpp",
+        "tests/render-failure-diagnostics-test.cpp",
+        "tests/render-surfaces-test.cpp",
+        "tests/scene-renderer-test.cpp",
+        "tests/scene-upload-test.cpp",
+        "tests/small-colour-batch-test.cpp",
+        "tests/small-sprite-batch-test.cpp",
+        "tests/sprite-atlas-test.cpp",
+        "tests/sprite-queue-test.cpp",
+        "tests/sprite-visibility-test.cpp",
+        "tests/terrain-submission-test.cpp",
+        "tests/world-continuous-channel-test.cpp"
       ],
       "title": "Indexed GPU atlas, batching, and zero-copy SceneSession::drawScene optimization",
       "validation_dependencies": [
@@ -108439,6 +108468,86 @@
       "scope": "Default ./run-native.sh SceneSession full PE32 draw+producer bypass integration (--scene-session auto/full-bypass/draw-bypass/host/off), 8-realm live Apple M1 SM14 sweep, 4-view interactive Forest campaign gameplay stress, and matched-binary >=100-update paired engine-cadence comparison (616 draw-bypass vs 552 full-bypass advancing updates). No live_equivalence or live_replacement promotion.",
       "sha256": "df2e9a582a3ff13e809af8b43955a0a42d8eead429f0dc7d7fc9dc1f4c7f1c6e",
       "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_manifest_verified"
+        },
+        {
+          "equals": true,
+          "pointer": "/matched_pe32_dlls_identical"
+        },
+        {
+          "equals": 20,
+          "pointer": "/unit_tests/passed"
+        },
+        {
+          "equals": 0,
+          "pointer": "/unit_tests/failed"
+        },
+        {
+          "equals": 96,
+          "pointer": "/observations/pixel_exact_parity_3realms/total_compared_frames"
+        },
+        {
+          "equals": 0,
+          "pointer": "/observations/pixel_exact_parity_3realms/total_different_pixels"
+        },
+        {
+          "equals": true,
+          "pointer": "/observations/default_launcher_3realm_comparison/optimized_candidate/medieval-camelot_r38/flow_success"
+        },
+        {
+          "equals": 0,
+          "pointer": "/observations/default_launcher_3realm_comparison/optimized_candidate/medieval-camelot_r38/fallbacks"
+        },
+        {
+          "equals": 0,
+          "pointer": "/observations/default_launcher_3realm_comparison/optimized_candidate/medieval-camelot_r38/cache_evictions"
+        },
+        {
+          "equals": true,
+          "pointer": "/observations/default_launcher_3realm_comparison/optimized_candidate/celtic-swamp_r5/flow_success"
+        },
+        {
+          "equals": true,
+          "pointer": "/observations/default_launcher_3realm_comparison/optimized_candidate/celtic-forest_r0/flow_success"
+        },
+        {
+          "equals": true,
+          "pointer": "/observations/paired_cadence_benchmark/baseline_d1bdcaa88/flow_success"
+        },
+        {
+          "equals": true,
+          "pointer": "/observations/paired_cadence_benchmark/optimized_candidate/flow_success"
+        },
+        {
+          "equals": "736",
+          "pointer": "/observations/paired_cadence_benchmark/optimized_candidate/pe32_producer_bypassed_worlds"
+        },
+        {
+          "equals": false,
+          "pointer": "/complete_replacement"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "claims_pointer": "/claims",
+      "id": "LSW.scene-session-downstream-perf-20261214",
+      "kind": "live_observation",
+      "original_hash_pointer": "/original_build_sha256",
+      "record": "research/runtime/scene-session-downstream-perf-20261214.json",
+      "recorded_inputs": [
+        "research/runtime/scene-session-downstream-perf-20261214-inputs.bin"
+      ],
+      "scope": "Apple M1 verification of downstream SceneSession/SceneRenderer/SpriteAtlas/GlBlitter optimizations: 20/20 unit tests passed, 96/96 live compared frames (46.08M pixels, 0 diff px) across Camelot/Swamp/Forest, clean default ./run-native.sh 3-realm comparison (total scene ms reduced 46%-51%, 1.86x-2.02x faster, single 2048x2048 atlas page, 0 evictions/readbacks/fallbacks), and matched-binary >=100-update paired Apple M1 engine-cadence benchmark (663 baseline vs 643 optimized advancing updates: render_ms 7.70->3.67 ms, total scene ms 12.88->8.48 ms, time_to_pacer_ms p95 76.02->67.85 ms). No live_equivalence or live_replacement promotion.",
+      "sha256": "00a3097bd6475c60d3f5640cd3d273c0df2f701df06fd52a4239c7f2f36c4462",
+      "sources_pointer": "/sources"
     }
   ],
   "scenarios": [
@@ -116571,6 +116680,38 @@
         "tests/menu-storage-bridge-test.cpp",
         "tests/menu-resident-quit-test.cpp",
         "tests/native-render-worker-test.cpp",
+        "tests/world-continuous-channel-test.cpp"
+      ]
+    },
+    {
+      "behaviors": [
+        "NR.scene-session-draw-perf"
+      ],
+      "evidence": [
+        "LSW.scene-session-downstream-perf-20261214"
+      ],
+      "id": "SCENE.session-downstream-perf-20261214",
+      "level": "live_observation",
+      "scope": "Apple M1 20/20 unit test pass (3 reconstruction CPU + 17 GPU/native tests), 3-realm 32-frame opt-in pixel-exact parity check (Camelot, Swamp, Forest: 96/96 exact, 0 diff px), clean default ./run-native.sh 3-realm before/after benchmark, and matched-binary >=100-update paired Apple M1 MNM_ENGINE_CADENCE_TRACE=1 campaign benchmark (baseline d1bdcaa88 vs optimized candidate).",
+      "tests": [
+        "tests/colour-rectangle-cache-test.cpp",
+        "tests/displacement-batch-test.cpp",
+        "tests/live-scene-world-test.cpp",
+        "tests/menu-resident-quit-test.cpp",
+        "tests/menu-storage-bridge-test.cpp",
+        "tests/native-render-worker-test.cpp",
+        "tests/palette-row-cache-test.cpp",
+        "tests/render-blit-test.cpp",
+        "tests/render-failure-diagnostics-test.cpp",
+        "tests/render-surfaces-test.cpp",
+        "tests/scene-renderer-test.cpp",
+        "tests/scene-upload-test.cpp",
+        "tests/small-colour-batch-test.cpp",
+        "tests/small-sprite-batch-test.cpp",
+        "tests/sprite-atlas-test.cpp",
+        "tests/sprite-queue-test.cpp",
+        "tests/sprite-visibility-test.cpp",
+        "tests/terrain-submission-test.cpp",
         "tests/world-continuous-channel-test.cpp"
       ]
     }
