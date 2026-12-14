@@ -16,6 +16,7 @@ import tempfile
 from functools import lru_cache
 
 import evidence_manifest as manifests
+import path_aliases
 from coverage_evidence import Reader, decode_bytes, identity, shared_cache, write_report
 from coverage_gate import (
     REGISTER,
@@ -129,7 +130,28 @@ class View:
         self._raw_sha_cache = {}
         self._oid_sha = {}
         self._oid_raw_sha = {}
+        self._aliases = None
         self.reader = Reader(self.root)
+
+    @property
+    def aliases(self):
+        if self._aliases is None:
+            if path_aliases.ALIASES in self.entries:
+                self._aliases = path_aliases.decode(self.raw(path_aliases.ALIASES))
+            else:
+                self._aliases = {}
+        return self._aliases
+
+    def resolve_alias(self, name):
+        name = canonical_path(name)
+        if name == path_aliases.ALIASES:
+            return None
+        target = self.aliases.get(name)
+        if target is None:
+            return None
+        if name in self.entries:
+            raise ValueError('Physical file shadows path alias: ' + name)
+        return target
 
     def close(self):
         self.batch.stdin.close()
@@ -160,6 +182,9 @@ class View:
                     raise ValueError('Physical file shadows evidence manifest: ' + name)
                 return data
         if not safe(name) or name not in self.entries:
+            aliased = self.resolve_alias(name)
+            if aliased is not None:
+                return self.raw(aliased)
             raise ValueError("Missing scoped input: " + name)
         if not self.revision and not self.staged and name not in self._skip_worktree:
             with self.working_path(name).open('rb') as source:
@@ -228,6 +253,9 @@ class View:
 
     def sha(self, name):
         name = canonical_path(name)
+        aliased = self.resolve_alias(name)
+        if aliased is not None:
+            return self.sha(aliased)
         if self.revision or self.staged or name in self._skip_worktree:
             entry = self.entries.get(name)
             if entry is not None:
@@ -256,6 +284,9 @@ class View:
 
     def raw_sha(self, name):
         name = canonical_path(name)
+        aliased = self.resolve_alias(name)
+        if aliased is not None:
+            return self.raw_sha(aliased)
         if self.revision or self.staged or name in self._skip_worktree:
             entry = self.entries.get(name)
             if entry is not None:
@@ -537,6 +568,9 @@ def affected(before, after, oldreg, newreg, olddeps, newdeps):
     if any(Path(n).parts[0] == "original" for n in changed):
         raise ValueError("Immutable original inputs changed")
     changed -= manifests.check_transition(before, after, changed)
+    moved_aliases, reverse_aliases = path_aliases.check_transition(before, after, changed)
+    changed -= moved_aliases
+    changed |= reverse_aliases
     selected = set()
     evs = set()
     # An existing Markdown document is still fingerprinted in every linked
@@ -820,14 +854,19 @@ def scoped_snapshot(view, reg, deps, changed, bids, eids, wide=False, trusted_ar
     if INDEX in reg:
         names.add(reg[INDEX]["path"])
     names = {canonical_path(n) for n in names}
-    missing = {n for n in names - view.entries.keys() if view.virtual(n) is None}
+    missing = {
+        n for n in names - view.entries.keys()
+        if view.virtual(n) is None
+        and (view.resolve_alias(n) is None or view.resolve_alias(n) not in view.entries)
+    }
     if missing:
         raise ValueError("Missing scoped input: " + min(missing))
 
     def snapshot_file(name):
         name = canonical_path(name)
-        if name not in names or (not view.revision and not view.staged and name not in view._skip_worktree
-                                and not view.working_path(name).is_file() and view.virtual(name) is None):
+        actual = view.resolve_alias(name) or name
+        if name not in names or (not view.revision and not view.staged and actual not in view._skip_worktree
+                                and not view.working_path(actual).is_file() and view.virtual(name) is None):
             raise ValueError("Missing scoped input: " + name)
         return name
 
@@ -861,6 +900,7 @@ def scoped_snapshot(view, reg, deps, changed, bids, eids, wide=False, trusted_ar
                 and shared_state["code_index_ref"] == ref
                 and shared_state["behaviors_raw"] == reg["behaviors"]
                 and shared_state["sorted_sources"] == sorted_sources
+                and shared_state.get("aliases") == view.aliases
                 and not (changed & source_names)
                 and all(shared_state["before_entries"].get(p) == view.entries.get(p) for p in sorted_sources)
             )
@@ -890,7 +930,7 @@ def scoped_snapshot(view, reg, deps, changed, bids, eids, wide=False, trusted_ar
                             prefetch_all.update(b.get(role, []))
                     view.prefetch_oids(prefetch_all, include_sha=True)
                     census_sha = view.raw_sha
-                census = source_index.index_paths(sorted_sources, reg, census_sha)
+                census = source_index.index_paths(sorted_sources, reg, census_sha, aliases=view.aliases)
                 catalog = reader.json(ref["path"])
                 if reader.digest(ref["path"]) != ref["sha256"]:
                     raise ValueError("Source index hash mismatch")
@@ -908,6 +948,7 @@ def scoped_snapshot(view, reg, deps, changed, bids, eids, wide=False, trusted_ar
                     shared_state["sorted_sources"] = sorted_sources
                     shared_state["census_shas"] = {r["path"]: r["sha256"] for r in census["files"]}
                     shared_state["before_entries"] = view.entries
+                    shared_state["aliases"] = view.aliases
             for ref in reg.get("register_imports", []):
                 if reader.digest(ref["path"]) != ref["sha256"]:
                     raise ValueError("Reconcile focused-register drift: " + ref["path"])
@@ -951,10 +992,11 @@ def scoped_snapshot(view, reg, deps, changed, bids, eids, wide=False, trusted_ar
                                 if ref not in sources[n]["references"]:
                                     sources[n]["references"].append(ref)
             for n, row in sources.items():
-                mode = view.entries[canonical_path(n)][0].decode()
+                actual = view.resolve_alias(n) or canonical_path(n)
+                mode = view.entries[actual][0].decode()
                 if n in changed and not view.revision and not view.staged:
                     mode = (
-                        "100755" if (view.root / n).stat().st_mode & 0o111 else "100644"
+                        "100755" if (view.root / actual).stat().st_mode & 0o111 else "100644"
                     )
                 row["git_mode"] = mode
             builds = {b["id"]: b for b in reg["builds"]}

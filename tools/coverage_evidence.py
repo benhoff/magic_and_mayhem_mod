@@ -35,6 +35,7 @@ KEEP = {'research/runtime/coverage/register.json',
         'research/runtime/coverage/change-reviews.json',
         'research/runtime/coverage/evidence-retirements.json',
         'research/runtime/coverage/gate-baseline.json',
+        'research/runtime/coverage/path-aliases.json',
         'research/formats/mmsprite-source-lock.json'}
 OPTIONAL_POINTERS = {'research/runtime/coverage/frozen-change-reviews.jsonl'}
 

@@ -851,7 +851,7 @@ class GateTests(unittest.TestCase):
         self.assertEqual(json.loads(target.read_text())['sources'], self.before['sources'])
 
     def prepare_hook(self):
-        for name in ('check-re-coverage.py', 'coverage_scoped.py', 'coverage_gate.py', 'coverage_audit.py', 'coverage_applicability.py', 'coverage_claims.py', 'coverage_evidence.py', 'evidence_manifest.py', 'coverage_merge_history.py', 'coverage_reviews.py', 'index-coverage-sources.py', 'evidence_local.py', 'evidence_objects.py', 'verification_budget.py', 'coverage_scratch.py', 'integration_queue.py', 'guard-master-reference.py'):
+        for name in ('check-re-coverage.py', 'coverage_scoped.py', 'coverage_gate.py', 'coverage_audit.py', 'coverage_applicability.py', 'coverage_claims.py', 'coverage_evidence.py', 'evidence_manifest.py', 'path_aliases.py', 'coverage_merge_history.py', 'coverage_reviews.py', 'index-coverage-sources.py', 'evidence_local.py', 'evidence_objects.py', 'verification_budget.py', 'coverage_scratch.py', 'integration_queue.py', 'guard-master-reference.py'):
             self.write('tools/' + name, (ROOT/'tools'/name).read_text())
         self.write('.githooks/pre-commit', (ROOT/'.githooks/pre-commit').read_text())
         (self.root/'.githooks/pre-commit').chmod(0o755)

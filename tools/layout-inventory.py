@@ -10,9 +10,11 @@ ROOT = Path(__file__).resolve().parents[1]
 
 ACTIVE_TOOLS = {
     "add-task-worktree.py",
+    "archive-tools-tests.py",
     "audit-re-coverage.py",
     "backup-evidence.py",
     "check-re-coverage.py",
+    "compact-evidence-pointers.py",
     "coverage-bookkeeping.py",
     "evidence-applicability.py",
     "evidence-lifecycle.py",
@@ -24,6 +26,7 @@ ACTIVE_TOOLS = {
     "integrate-work.py",
     "layout-inventory.py",
     "original-manifest.sh",
+    "path_aliases.py",
     "pre-commit-tier.py",
     "prepare-working.sh",
     "register-shards.py",
@@ -66,6 +69,8 @@ def pinned_paths(root):
 def summarize_dir(root, dirname, pinned):
     d = root / dirname
     direct = sorted(p.name for p in d.iterdir() if p.is_file() and p.name != "README.md")
+    archive_dir = d / "archive"
+    archived = sum(1 for p in archive_dir.rglob("*") if p.is_file() and p.name != "README.md") if archive_dir.is_dir() else 0
     prefixes = Counter(n.split("-")[0].split("_")[0] for n in direct)
     active = [n for n in direct if dirname == "tools" and n in ACTIVE_TOOLS]
     unpinned = [
@@ -76,6 +81,7 @@ def summarize_dir(root, dirname, pinned):
     ]
     return {
         "direct_files": len(direct),
+        "archived_files": archived,
         "active_curated": len(active),
         "pinned_in_register_or_evidence": len(direct) - len(unpinned),
         "unpinned_migratable": len(unpinned),
@@ -103,6 +109,8 @@ def main():
         info = report[name]
         print(f"=== {name}/ ===")
         print(f"  Direct files:   {info['direct_files']}")
+        if info['archived_files']:
+            print(f"  Archived files: {info['archived_files']} (under {name}/archive/)")
         if name == "tools":
             print(f"  Curated active: {info['active_curated']} (see tools/README.md)")
         if not args.skip_pins:

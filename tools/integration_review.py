@@ -5,6 +5,7 @@ from pathlib import Path
 import subprocess
 
 import evidence_manifest as manifests
+import path_aliases
 from coverage_bookkeeping import Workspace, atomic_replace, encoded
 from coverage_evidence import Reader, MAGIC, artifact, identity, read_bytes, write_report
 from coverage_reviews import frozen_reviews, load_journal, receipt_path, sha256, store_receipts
@@ -283,6 +284,24 @@ def review_history(root, base, tips, *, record=False, reason='', database=None, 
                         new = git(root, 'cat-file', 'blob', fields[3])
                         moved = manifests.exact_moves(old, new, removed.get(directory, {}), directory=directory)
                         grouped.update(directory + '/' + n for n in moved)
+                alias_idx = [i for i in range(0, len(raw)-1, 2)
+                             if raw[i+1].decode() == path_aliases.ALIASES]
+                if alias_idx:
+                    idx = alias_idx[0]
+                    af = raw[idx].split()
+                    old_a = None if af[4] == b'A' else git(root, 'cat-file', 'blob', af[2])
+                    if af[1] != b'100644':
+                        raise ValueError('Missing or invalid historical path aliases file')
+                    new_a = git(root, 'cat-file', 'blob', af[3])
+                    rem_a, add_a = {}, {}
+                    for i in range(0, len(raw)-1, 2):
+                        fl = raw[i].split()
+                        p = raw[i+1].decode()
+                        if fl[4] == b'D':
+                            rem_a[p] = (fl[0][1:], fl[2])
+                        elif fl[4] == b'A':
+                            add_a[p] = (fl[1], fl[3])
+                    grouped.update(path_aliases.exact_moves(old_a, new_a, rem_a, add_a))
                 missing = []; count = 0
                 for n in range(0, len(raw)-1, 2):
                     fields = raw[n].split();name = raw[n+1].decode()

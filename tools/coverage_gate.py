@@ -13,6 +13,7 @@ _HEX64_MATCH = re.compile(r'^[0-9a-f]{64}$').match
 from coverage_audit import audit
 from coverage_reviews import load_journal, preserve_storage, storage
 from coverage_evidence import Reader, evidence_digest, read_json
+import path_aliases
 
 spec = importlib.util.spec_from_file_location('gate_source_index', Path(__file__).with_name('index-coverage-sources.py'))
 source_index = importlib.util.module_from_spec(spec)
@@ -27,7 +28,8 @@ SCHEMA = 1
 CONTROL_FILES = ('AGENTS.md', 'docs/architecture.md', '.github/workflows/re-coverage.yml',
                  '.githooks/pre-commit', '.githooks/pre-push', '.githooks/reference-transaction', '.gitattributes',
                  '.evidence-store.json', '.evidence-commits.json', 'research/runtime/coverage/README.md',
-                 'tools/evidence-lifecycle.json', 'research/runtime/coverage/evidence-retirements.json')
+                 'tools/evidence-lifecycle.json', 'research/runtime/coverage/evidence-retirements.json',
+                 'research/runtime/coverage/path-aliases.json')
 DRIFT = {'new_sources_without_index', 'removed_indexed_sources', 'changed_indexed_sources',
          'changed_focused_registers'}
 
@@ -134,7 +136,7 @@ def _snapshot(root, register, reader):
     for behavior in register['behaviors']:
         bid = behavior['id']
         contract = {'behavior': behavior,
-                    'sources': {p: fingerprint(root/p) for role in ('implementation', 'tests', 'documents', 'validation_dependencies')
+                    'sources': {p: fingerprint(root/(path_aliases.resolve(root, p) or p)) for role in ('implementation', 'tests', 'documents', 'validation_dependencies')
                                 for p in behavior.get(role, [])},
                     'builds': [builds[k] for k in sorted({ref['build'] for ref in behavior['original']})],
                     'evidence': sorted((evidence[e] for e in behavior['evidence']), key=lambda e: e['id']),

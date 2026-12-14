@@ -47,23 +47,29 @@ def source_paths(root):
                    if p.is_file() and in_scope(p.relative_to(root))})
 
 
-def source_references(behaviors):
+def source_references(behaviors, aliases=None):
     """Invert links once, retaining behavior/role order and membership semantics."""
     references = {}
+    alias_map = aliases or {}
     for behavior in behaviors:
         for role in ('implementation', 'tests', 'validation_dependencies'):
             for path in dict.fromkeys(behavior.get(role, [])):
-                references.setdefault(path, []).append({'behavior': behavior['id'], 'role': role})
+                actual = alias_map.get(path, path)
+                references.setdefault(actual, []).append({'behavior': behavior['id'], 'role': role})
     return references
 
 
-def index(root, register):
-    return index_paths(source_paths(root), register, lambda path: hashlib.sha256((root/path).read_bytes()).hexdigest())
+def index(root, register, aliases=None):
+    if aliases is None:
+        import path_aliases
+        aliases = path_aliases.load(root)
+    return index_paths(source_paths(root), register, lambda path: hashlib.sha256((root/path).read_bytes()).hexdigest(),
+                       aliases=aliases)
 
 
-def index_paths(paths, register, sha256):
+def index_paths(paths, register, sha256, aliases=None):
     rows = []
-    linked = source_references(register['behaviors'])
+    linked = source_references(register['behaviors'], aliases=aliases)
     nested_prefixes = ('apps', 'runtime', 'reconstruction', 'compat')
     for path in paths:
         references = linked.get(path, [])

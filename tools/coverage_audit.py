@@ -8,6 +8,7 @@ from functools import cache, lru_cache
 from coverage_claims import validation_support, stage_kinds
 from coverage_applicability import evaluate as source_applicability, plan as revalidation_plan
 import evidence_manifest as manifests
+import path_aliases
 from coverage_evidence import Reader, evidence_digest
 
 STAGES = {
@@ -163,7 +164,9 @@ def _audit(root, register, reader, *, recorded_sources=None, retired_evidence=No
         if Path(path).is_absolute():
             raise ValueError(f'Expected repository-relative file: {path}')
         if file_lookup is None:
-            result = (root/path).resolve()
+            aliased = path_aliases.resolve(root, path)
+            target_path = aliased if aliased is not None else path
+            result = (root/target_path).resolve()
             if not result.is_relative_to(root) or (not result.is_file() and manifests.lookup(result) is None):
                 raise ValueError(f'Missing or escaping repository file: {path}')
         else:
