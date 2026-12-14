@@ -221390,6 +221390,50 @@
       "remaining_gaps": [
         "Isolated i386 4x4x1 fixture with supplied sprite occlusion masks, view-zero traversal, synthetic terrain edits and restricted World services. Non-zero camera views, multi-layer vertical occlusion across cut levels, ground/actor picking (SM11), consumer callbacks/trails/clip retirement (SM12), pacing and live bypass remain pending. Historical inventory unavailable for formal mapping."
       ]
+    },
+    {
+      "id": "NR.scene-picking",
+      "title": "Native-owned ground picking, hover resolution and box selection",
+      "kind": "native_policy",
+      "confidence": "provisional",
+      "original": [],
+      "scope": "Isolated No-CD 40209ca7 scene pick initialization 4fd2fd..4fd352 / 4fcf86..4fcfb4 / 4f8401..4f841b, RLE point hit test 57dcf0, box AABB overlap 57ddb0, cell traversal picking 4f8960 (terrain body/first/second last-hit-wins XYZ and depth-gated groundDepth, artifact 30px proximity and secondary RLE against groundDepth, creature living/Raise-Dead spell-52 eligibility, exact-pixel disabling proximity, proximity fallback, and mode-3 box-selection actor+0x74 marks), hover resolution 4fd160..4fd1c0 (including actorDepth==artifactDepth ground fallback), native hover highlight metadata 4fd35e..4fd3c4, and downstream cursor consumption 4a3c70 across friendly creature, ground, box-drag and artifact-pickup cursors without original draw-queue submission.",
+      "documents": [
+        "research/runtime/scene-picking.md"
+      ],
+      "implementation": [
+        "reconstruction/rendering/scene_picking_state.h"
+      ],
+      "tests": [
+        "tests/scene-picking.c",
+        "tests/scene-picking-state.cpp",
+        "tools/test-scene-pick-state.py"
+      ],
+      "validation_dependencies": [
+        "tests/scene-phase-probe.c",
+        "tests/scene-phase-cases.h",
+        "tests/rts-controls-freestanding32.h",
+        "reconstruction/rendering/creature_drawing.h",
+        "reconstruction/rendering/scene_visual_state.h",
+        "reconstruction/rendering/scene_terrain_occlusion.h",
+        "tests/scene-advance.c",
+        "tests/scene-reuse.c",
+        "tests/scene-spawn.c",
+        "reconstruction/rendering/scene_state_visit.h"
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      },
+      "evidence": [
+        "SM11.scene-picking-20261213"
+      ],
+      "remaining_gaps": [
+        "Isolated i386 4x4x1 fixture with view-zero traversal, synthetic RLE sprites, neutral GetAsyncKeyState stub (Ctrl/Alt unpressed) and direct 4a3c70 cursor check. Non-zero camera views, live click/order dispatch (4fdc23..4ff000), Ctrl/Alt modifier cursor variants, consumer callbacks/trails/clip retirement (SM12), full advancing comparison (SM13) and live bypass (SM14) remain pending. Historical inventory unavailable for formal mapping."
+      ]
     }
   ],
   "builds": [
@@ -221403,8 +221447,8 @@
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-409e9fbf2a98f90044dc752d024e3961686aed104287e60ce696c2fadc6b559c.json",
-    "sha256": "409e9fbf2a98f90044dc752d024e3961686aed104287e60ce696c2fadc6b559c"
+    "path": "research/runtime/coverage/source-index-ee8a35f85ae1ec5f066b10ae1c51aad0130f4495fdca23ab41c608c1cda8df14.json",
+    "sha256": "ee8a35f85ae1ec5f066b10ae1c51aad0130f4495fdca23ab41c608c1cda8df14"
   },
   "dispatch_tables": [
     {
@@ -531639,6 +531683,87 @@
           "equals": 1
         }
       ]
+    },
+    {
+      "id": "SM11.scene-picking-20261213",
+      "kind": "isolated_original",
+      "scope": "Isolated No-CD 40209ca7 scene pick initialization 4fd2fd..4fd352 / 4fcf86..4fcfb4 / 4f8401..4f841b, RLE point hit test 57dcf0, box AABB overlap 57ddb0, cell traversal picking 4f8960 (terrain body/first/second last-hit-wins XYZ and depth-gated groundDepth, artifact 30px proximity and secondary RLE against groundDepth, creature living/Raise-Dead spell-52 eligibility, exact-pixel disabling proximity, proximity fallback, and mode-3 box-selection actor+0x74 marks), hover resolution 4fd160..4fd1c0 (including actorDepth==artifactDepth ground fallback), native hover highlight metadata 4fd35e..4fd3c4, and downstream cursor consumption 4a3c70 across friendly creature, ground, box-drag and artifact-pickup cursors without original draw-queue submission.",
+      "build": "nocd-40209ca7",
+      "record": "research/runtime/scene-picking-20261213.json",
+      "sha256": "fcd6498acf9b4221f71dff8a114fec123ca50c8f7d09828d66dac84fadf4c8e0",
+      "original_hash_pointer": "/original_sha256",
+      "claims_pointer": "/claims",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/cases",
+          "equals": 6
+        },
+        {
+          "pointer": "/comparison/turns",
+          "equals": 14
+        },
+        {
+          "pointer": "/comparison/guarded_boundaries",
+          "equals": 228
+        },
+        {
+          "pointer": "/comparison/pristine_matches",
+          "equals": 116
+        },
+        {
+          "pointer": "/comparison/rows_withheld",
+          "equals": 69
+        },
+        {
+          "pointer": "/comparison/hover_matches",
+          "equals": 14
+        },
+        {
+          "pointer": "/comparison/hover_highlight_checks",
+          "equals": 4
+        },
+        {
+          "pointer": "/comparison/ground_rle_checks",
+          "equals": 2
+        },
+        {
+          "pointer": "/comparison/creature_exact_prox_checks",
+          "equals": 2
+        },
+        {
+          "pointer": "/comparison/artifact_tie_checks",
+          "equals": 3
+        },
+        {
+          "pointer": "/comparison/dead_raise_checks",
+          "equals": 2
+        },
+        {
+          "pointer": "/comparison/box_select_checks",
+          "equals": 1
+        },
+        {
+          "pointer": "/comparison/consumer_matches",
+          "equals": 4
+        },
+        {
+          "pointer": "/comparison/consumer_omitted_divergences",
+          "equals": 4
+        },
+        {
+          "pointer": "/comparison/guard_refusals",
+          "equals": 56
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -567503,7 +567628,7 @@
   "schema": 1,
   "scope": "Initial movement checklist; deliberately incomplete whole-game inventory. Original comparisons are historical scoped evidence; freshness is audited independently.",
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-74322e4458df8e1173f144b3d3d2df781e6028dbe96f5606664122ec9cece42f.json",
-    "sha256": "74322e4458df8e1173f144b3d3d2df781e6028dbe96f5606664122ec9cece42f"
+    "path": "research/runtime/coverage/evidence-dependencies-ac8a6cdcc9db15cae82943c0c742a822325e6e076bbcbb40b1991a21091924e6.json",
+    "sha256": "ac8a6cdcc9db15cae82943c0c742a822325e6e076bbcbb40b1991a21091924e6"
   }
 }

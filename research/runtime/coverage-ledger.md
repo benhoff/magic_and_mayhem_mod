@@ -43026,3 +43026,30 @@ control and 13 corrupted-trace rejections. Native ASan/UBSan controls and
 SM03–SM09 replays passed. Non-zero camera views, multi-layer occlusion, picking
 (SM11), consumer callbacks (SM12), pacing and live bypass remain open. No
 historical or replacement status is promoted.
+
+## SM11 — Native-owned ground picking, hover resolution and box selection, 2026-12-13
+
+[NR.scene-picking](scene-picking.md) moves No-CD 40209ca7 scene picking working
+state (`scene+0x1e9`, `scene+0x1ed`, `scene+0x1f1`, `scene+0xb5/+0xb9/+0xbd`)
+and hover highlight metadata (`0x4fd35e..0x4fd3c4`) into native-owned state
+outside PE32 memory while publishing the exact six downstream interaction
+globals (`0x6c5488`, `0x6c5484`, `0x6cbb64`, `0x656600`, `0x6dbea4`,
+`0x6a5134`) and actor box-selection marks (`actor+0x74`) without original
+draw-queue submission or queue-slot index writes (`0x6c3750`, `0x657d40`).
+
+The [isolated comparison](scene-picking-20261213.json) matched 228 guarded
+boundaries and 116 pristine reference points over 14 turns per arm across six
+scenarios, withholding 69 original draw-queue rows and matching all 14 hover
+resolutions, 4 creature hover-highlight checks (`+32` shade, friendly `0` and
+enemy `2` palettes), RLE transparent-hole fall-through and last-hit-wins ground
+XYZ, exact-pixel disabling proximity and proximity fallback, artifact 30px
+proximity and secondary RLE chaining, exact `actorDepth == artifactDepth == 230`
+tie fallback to ground (`1`), Raise-Dead (`spell == 52`) dead-creature
+eligibility, mode-3 box-selection marking and stale-mark clearing, 56 guard
+refusals, 4 real downstream `0x4a3c70` cursor checks (`0`, `1`, `14`, `17`
+matching in `pristine`/`original`/`guarded` and diverging to `3` in `omitted`)
+and 16 corrupted-trace rejections. Native ASan/UBSan controls and SM03–SM10
+replays passed. Non-zero camera views, live click/order dispatch, Ctrl/Alt
+modifier variants, consumer callbacks/trails/clip retirement (SM12), full
+advancing comparison (SM13) and live bypass (SM14) remain open. No historical
+or replacement status is promoted.
