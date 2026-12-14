@@ -43243,3 +43243,19 @@ views 1–3, non-Forest realms, and SM09 GPU overlays are verified in Apple M1
 unit tests; unsupported effect printers and unknown required TLV sections remain
 explicit refusals; cross-session visual history persistence and full renderer
 replacement remain open.
+
+### 2026-12-13 Multi-extension evidence manifests (v2)
+
+`TOOL.proportionate-merges` extends `tools/evidence_manifest.py` with version 2
+(`magic-and-mayhem-manifest-v2`) to group all artifact-policy SQLite pointers
+(`.bin`, `.gz`, `.json`, `.log`, `.md`, `.png`) under `research/runtime/` and
+`research/formats/` while keeping v1 `.bin`-only manifests immutable and
+backward-compatible. `tools/coverage_scoped.py`, `tools/integration_review.py`
+and `tools/compact-evidence-pointers.py` enforce exact Git blob moves and keep
+all pointers referenced by `register.json`, pinned dependencies, active review
+journal, retirement journal and applicability records physical. Unit suites
+(`test-evidence-manifest.py`, `test-scoped-coverage.py`,
+`test-coverage-review-shards.py`, `test-integration-tools.py`,
+`test-coverage-gate.py`, `test-coverage-bookkeeping.py`,
+`test-coverage-merge-history.py`) passed (175 tests). Representation tooling
+only; no SQLite payloads, validation statuses or engine claims change.

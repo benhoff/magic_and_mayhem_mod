@@ -84,6 +84,71 @@ class ManifestTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             m.exact_moves(self.data, m.encode({'raw.bin': pointer('0'*64, 5)}), {})
 
+    def test_v2_multi_extension_upgrade_and_policy_guards(self):
+        # Commit v1 manifest first, then upgrade v1 -> v2 with .json, .log and .gz pointers.
+        self.git('add', 'research')
+        self.git('-c', 'user.name=test', '-c', 'user.email=test@example.invalid', 'commit', '-qm', 'v1')
+        extras = {
+            'report.json': b'{"ok":true}\n',
+            'run.log': b'line 1\n',
+            'trace.gz': b'\x1f\x8b\x08\x00',
+        }
+        refs = {}
+        for basename, body in extras.items():
+            target = self.path.with_name(basename)
+            write_report(self.root, target, body)
+            refs[basename] = target.read_bytes()
+        self.git('add', 'research')
+        self.git('-c', 'user.name=test', '-c', 'user.email=test@example.invalid', 'commit', '-qm', 'extras')
+
+        upgraded = m.encode({'raw.bin': self.ref, **refs}, directory='research/runtime/sample-results-01')
+        self.assertTrue(upgraded.startswith(m.HEADER_V2))
+        self.index.write_bytes(upgraded)
+        moved_names = set()
+        for basename in extras:
+            target = self.path.with_name(basename)
+            target.unlink()
+            moved_names.add(target.relative_to(self.root).as_posix())
+        self.git('add', 'research')
+
+        changed = moved_names | {self.manifest}
+        with closing(View(self.root, revision='HEAD')) as old, closing(View(self.root, staged=True)) as staged:
+            self.assertEqual(m.check_transition(old, staged, changed), moved_names)
+            for basename, body in extras.items():
+                rel = self.path.with_name(basename).relative_to(self.root).as_posix()
+                self.assertEqual(staged.raw(rel), refs[basename])
+                self.assertEqual(staged.payload(rel), body)
+        for basename, body in extras.items():
+            target = self.path.with_name(basename)
+            self.assertEqual(read_bytes(target), body)
+            self.assertEqual(evidence_digest(target), hashlib.sha256(body).hexdigest())
+        self.git('-c', 'user.name=test', '-c', 'user.email=test@example.invalid', 'commit', '-qm', 'v2')
+        # 1 raw.bin + 1 v1 manifest row + 3 extra pointers + 4 v2 manifest rows = 9
+        self.assertEqual(verify_push(self.root, 'ref HEAD ref ' + '0'*40), 9)
+
+        # v2 must still reject disallowed/keep/non-artifact basenames and ordinary prose .md.
+        bad_row = pointer('0'*64, 1)
+        for bad_name, directory in (
+            ('register.json', 'research/runtime/coverage'),
+            ('change-reviews.json', 'research/runtime/coverage'),
+            ('evidence.manifest', 'research/runtime/sample-results-01'),
+            ('notes.md', 'research/runtime/sample-results-01'),
+            ('script.py', 'research/runtime/sample-results-01'),
+        ):
+            payload = m.HEADER_V2 + bad_row[len(b'magic-and-mayhem-evidence-v1 '):-1] + b' ' + bad_name.encode() + b'\n'
+            with self.assertRaises(ValueError):
+                m.decode(payload, directory=directory)
+        # Coverage summary .md and research/formats/ .json are allowed in v2.
+        summary_dir = self.root/'research/runtime/coverage'
+        summary_dir.mkdir(parents=True, exist_ok=True)
+        summary_path = summary_dir/'summary-test-20261213.md'
+        write_report(self.root, summary_path, b'# summary\n')
+        summary_ref = summary_path.read_bytes()
+        summary_manifest = m.encode({'summary-test-20261213.md': summary_ref}, directory='research/runtime/coverage')
+        (summary_dir/m.NAME).write_bytes(summary_manifest)
+        summary_path.unlink()
+        self.assertEqual(read_bytes(summary_path), b'# summary\n')
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -133,12 +133,14 @@ class View:
         self.reader.close()
 
     def virtual(self, name):
+        if not manifests.eligible_path(name):
+            return None
         directory, _, filename = name.rpartition('/')
         index = directory + '/' + manifests.NAME
-        if not filename.endswith('.bin') or not manifests.is_manifest(index) or index not in self.entries:
+        if not manifests.is_manifest(index) or index not in self.entries:
             return None
         if index not in self.directories:
-            self.directories[index] = manifests.decode(self.raw(index))
+            self.directories[index] = manifests.decode(self.raw(index), directory=directory)
         elif not self.revision and not self.staged:
             if manifests.stamp(self.working_path(index)) != self.working_stamps[index]:
                 raise ValueError('Input changed during coverage snapshot: ' + index)
@@ -146,7 +148,7 @@ class View:
 
     def raw(self, name):
         name = canonical_path(name)
-        if name.endswith('.bin'):
+        if manifests.eligible_path(name):
             data = self.virtual(name)
             if data is not None:
                 if name in self.entries:

@@ -270,7 +270,7 @@ def review_history(root, base, tips, *, record=False, reason='', database=None, 
                     removed = {}
                     for i in range(0, len(raw)-1, 2):
                         fields = raw[i].split()
-                        if fields[4] == b'D' and raw[i+1].endswith(b'.bin'):
+                        if fields[4] == b'D' and manifests.eligible_path(raw[i+1].decode()):
                             directory, _, filename = raw[i+1].decode().rpartition('/')
                             removed.setdefault(directory, {})[filename] = (fields[0][1:], fields[2])
                     for i in indexes:
@@ -281,7 +281,7 @@ def review_history(root, base, tips, *, record=False, reason='', database=None, 
                         if fields[1] != b'100644':
                             raise ValueError('Missing or invalid historical evidence manifest')
                         new = git(root, 'cat-file', 'blob', fields[3])
-                        moved = manifests.exact_moves(old, new, removed.get(directory, {}))
+                        moved = manifests.exact_moves(old, new, removed.get(directory, {}), directory=directory)
                         grouped.update(directory + '/' + n for n in moved)
                 missing = []; count = 0
                 for n in range(0, len(raw)-1, 2):
