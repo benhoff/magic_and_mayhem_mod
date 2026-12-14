@@ -155,6 +155,41 @@ class ProfileTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 profile['selector'](data, changed, 5)
 
+    def test_v8_sweep6_counts(self):
+        data = struct.pack('<8s5I', b'MNMATS01', 1, 0, 3, 1, 1)
+        wire = bytearray(1318928)
+        # 1 begin + 3 kind6 proposals (1 completed, 1 filtered, 1 declined) + 3 kind6 searches (1 initial, 1 resumed, 1 declined) + 1 exhausted = 8 requests
+        struct.pack_into('<7I', wire, 0, 0x31534f4d, 8, len(wire), 1, 8, 8, 6)
+        struct.pack_into('<5I', wire, 128, 0, 6, 2, 0, 0)  # matched, applied, refused, failed, mismatched
+        struct.pack_into('<3I', wire, 148, 0, 1, 1)         # batched, offers (1 completed kind6), batch_request
+        struct.pack_into('<3I', wire, 2208, 0, 0, 1)        # weighted, draw_requests, ranked
+        struct.pack_into('<2I', wire, 2220, 1000000, 8000)
+        struct.pack_into('<4I', wire, 2228, 1, 20, 20, 0)   # begin
+        struct.pack_into('<4I', wire, 2244, 1, 20, 20, 0)   # exhausted
+        for seq, event in enumerate((1, 5, 5, 5, 6, 6, 6, 2), 1):
+            start = 50 + seq * 100
+            elapsed = 12000 if event >= 5 else 20
+            struct.pack_into('<2IQ6I3Q', wire, 2336 + (seq - 1) * 64, seq, event, start,
+                             1, elapsed, 0, elapsed, elapsed + 4, seq, start * 1000 + 2000,
+                             start * 1000 + elapsed * 1000 - 1000, start * 1000 + elapsed * 1000)
+        struct.pack_into('<5I', wire, 3412, 1, 0, 0, 0, 1)  # sweeps
+        struct.pack_into('<4I', wire, 3432, 0, 1, 1, 1)     # proposal_request, completed, declined, draws
+        struct.pack_into('<I', wire, 1171328 + 24, 24000)   # kind6_deadline = 24ms
+        struct.pack_into('<4I', wire, 1171328 + 28, 3, 12000, 36000, 0)  # kind6_proposal timing (12ms > 8ms ordinary!)
+        struct.pack_into('<4I', wire, 1171328 + 44, 3, 12000, 36000, 0)  # kind6_search timing
+        struct.pack_into('<7I', wire, 1171328 + 60, 1, 0, 0, 0, 1, 1, 1) # filtered, search_*, initial, resumed, search_declined
+        result = profile['selector'](data, wire, 6)
+        self.assertEqual(result['native_transitions'], 2)
+        self.assertEqual(result['diagnostics']['kind6_deadline_ms'], 24.0)
+        self.assertEqual(result['diagnostics']['kind6'], dict(
+            completed=1, filtered=1, declined=1, draws=1,
+            initial_applied=1, resumed_applied=1, search_declined=1))
+        # Exceeding 24ms kind6_deadline must be rejected.
+        bad = wire.copy()
+        struct.pack_into('<4I', bad, 1171328 + 28, 3, 24000, 48000, 0)
+        with self.assertRaises(ValueError):
+            profile['selector'](data, bad, 6)
+
     def test_v4_first_stop(self):
         data = struct.pack('<8s5I', b'MNMATS01', 4, 1, 2, 1, 3)
         wire = bytearray(2336)

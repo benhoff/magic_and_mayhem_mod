@@ -43053,3 +43053,45 @@ replays passed. Non-zero camera views, live click/order dispatch, Ctrl/Alt
 modifier variants, consumer callbacks/trails/clip retirement (SM12), full
 advancing comparison (SM13) and live bypass (SM14) remain open. No historical
 or replacement status is promoted.
+
+
+
+
+
+### 2026-12-13 — V8 `sweep6` expansion (previous-task filter, kind-6 search continuations, 24 ms kind-6 deadline) and Apple M1 live campaign observation
+
+Expanded opt-in `MNM_OWNER_SELECTOR_NATIVE=sweep6` to versioned channel
+`protocols/include/mnm/owner_selector_v8.h` (1,318,928 bytes, V7 prefix):
+- Added typed `MnmPreviousFilter` inputs so active previous-task offers enter
+  the combined worker (`SELECTOR_FILTERED` commits eligible candidates without
+  ranking or extra draws; unknown progress declines safely for stock fallback).
+- Moved `kind6::resumeSearch` into shared `tools/owner_kind6_evaluation.hpp` and
+  routed admitted `sweep6` kind-6 search continuations (`0x431f69` resumed and
+  `0x4320ab` short initial yield-only) over the same V8 worker (`SELECTOR_KIND6_SEARCH`)
+  without mutating native sweep planner state.
+- Added a dedicated 24 ms `kind6_deadline` with separate `kind6_proposal` and
+  `kind6_search` timing buckets while keeping the 8 ms deadline for ordinary
+  selector exchanges.
+
+Headless validation (`AI.host-owner-selector-sweep-kind6-v8-20261213`,
+`research/runtime/sweep-kind6-v8-stream-20261213.json`): fresh isolated No-CD
+i386 comparison (4,096 direct + 2,048 grouped cases), 6-mode replay of 193,756
+steps each with zero mismatches or failures, expanded V8/V2 comparison (6
+completed proposals / 5 draws, 2 filtered, 4 declined with retry, 1 initial
+search yield, 2 multi-slice resumed searches, 2 search refusals), 882 synthetic
+PE32 adapter checks, 18 unit tests, and exact reproduction of all 7 prior
+campaign profiles.
+
+Live Apple M1 campaign observation
+(`AI.host-owner-selector-sweep-kind6-v8-campaign-20261213`,
+`research/runtime/sweep-kind6-v8-campaign-20261213.json`): paired `local`,
+`shadow` and V8 `sweep6` on the retained `navigation` seed (`Apple M1 (G13G B1)`),
+matching all 181 common advancing World ticks (17,215–17,395) with zero
+mismatches. `sweep6` executed 1,245 requests (2 completed kind-6 proposals with
+2 native draws, mean 4.95 ms / peak 5.28 ms; 14 initial + 43 resumed native
+kind-6 searches, 4 declined, mean 1.70 ms / peak 9.92 ms) before hitting a
+host-load 8.237 ms `begin` deadline (`published_after_deadline`) and falling
+back cleanly for 869 local steps. All 2,927 immutable originals verified before
+and after. Remaining boundaries: live filtered kind-6 proposals, uninterrupted
+multi-arm idle-host timing, partial-probe single-transaction completion,
+installation, execution and default activation remain open.

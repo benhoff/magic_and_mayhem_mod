@@ -12,7 +12,7 @@ from coverage_evidence import read_bytes
 from engine_cadence import decode_bytes, distribution, update_pacer_samples
 from evidence_local import local_evidence
 from primary_ai_launch import SOURCE
-from owner_selector_diagnostics import SIZE, V4_SIZE, V5_SIZE, diagnostics
+from owner_selector_diagnostics import SIZE, V4_SIZE, V5_SIZE, V7_SIZE, V8_SIZE, diagnostics
 
 ROOT = Path(__file__).resolve().parents[1]
 MODES = {'local': 0, 'shadow': 1, 'apply': 2}
@@ -32,8 +32,9 @@ def selector(data, channel, mode):
     if mode == 0:
         require(channel is None, 'Unexpected local worker')
         return summary
-    version = {148: 1, 2208: 2, 2220: 3, V4_SIZE: 4, V5_SIZE: 5, SIZE: 6}.get(len(channel))
-    require(version and (mode < 3 or version >= mode - 1), 'Wrong selector channel size or mode')
+    version = {148: 1, 2208: 2, 2220: 3, V4_SIZE: 4, V5_SIZE: 5, SIZE: 6, V7_SIZE: 7, V8_SIZE: 8}.get(len(channel))
+    require(version and (mode < 3 or (version >= 7 if mode == 6 else version >= mode - 1)),
+            'Wrong selector channel size or mode')
     wire = struct.unpack_from('<37I', channel)
     require(wire[:4] == (0x31534f4d, version, len(channel), 1) and wire[6] == mode,
             'Wrong selector version, readiness or mode')
@@ -69,6 +70,30 @@ def selector(data, channel, mode):
     summary.update(requests=request, replies=reply, matched=matched, applied=applied,
                    refused=refused, failed=failed, mismatched=mismatched)
     if version >= 2:
+        if mode == 6 and not (failed or mismatched):
+            totals = summary['diagnostics']['sweeps']
+            timings = summary['diagnostics']['timing']
+            k6 = summary['diagnostics']['kind6']
+            if version == 8:
+                require(totals['yielded'] + totals['finished'] == calls and totals['finished'] == sweeps
+                        and timings['begin']['samples'] == calls
+                        and timings['offer']['samples'] + k6['completed'] == offers
+                        and timings['resolve']['samples'] == draws
+                        and timings['kind6_proposal']['samples'] == k6['completed'] + k6['filtered'] + k6['declined']
+                        and timings['kind6_search']['samples'] == (
+                            k6['initial_applied'] + k6['resumed_applied'] + k6['search_declined'])
+                        and ranked + refused - k6['declined'] - k6['search_declined'] == offers
+                        and draws <= ranked - k6['completed'],
+                        'Missing combined sweep6 decision')
+                summary.update(native_transitions=applied - ranked - k6['filtered']
+                               - k6['initial_applied'] - k6['resumed_applied'])
+            else:
+                require(totals['yielded'] + totals['finished'] == calls and totals['finished'] == sweeps
+                        and timings['begin']['samples'] == calls and timings['offer']['samples'] == offers
+                        and timings['resolve']['samples'] == draws and ranked + refused == offers
+                        and draws <= ranked - k6['completed'],
+                        'Missing combined sweep6 decision')
+                summary.update(native_transitions=applied - ranked)
         if mode == 5 and not (failed or mismatched):
             totals = summary['diagnostics']['sweeps']
             timings = summary['diagnostics']['timing']
@@ -152,7 +177,7 @@ def analyze(bundle):
     names = bundle.namelist()
     require(len(names) == len(set(names)), 'Ambiguous campaign inputs')
     modes = MODES.copy()
-    for candidate, number in (('transitions', 3), ('ranking', 4), ('sweep', 5)):
+    for candidate, number in (('transitions', 3), ('ranking', 4), ('sweep', 5), ('sweep6', 6)):
         if any(entry.startswith(candidate + '/') for entry in names):
             require('apply' in modes and not any(entry.startswith('apply/') for entry in names),
                     'Ambiguous apply modes')
@@ -179,7 +204,7 @@ def analyze(bundle):
                 and not flow['native_command_fallback'] and not flow['native_recoveries']
                 and flow['native_command_frames'] > 0 and 'Apple M1' in flow['renderer'], 'Unconfirmed private campaign route')
         config = dict(line.split('=', 1) for line in read('config').decode().splitlines())
-        require(config.pop('MNM_OWNER_SELECTOR_NATIVE') == ('0', 'shadow', '1', 'transitions', 'ranking', 'sweep')[mode]
+        require(config.pop('MNM_OWNER_SELECTOR_NATIVE') == ('0', 'shadow', '1', 'transitions', 'ranking', 'sweep', 'sweep6')[mode]
                 and config['MNM_ENEMY_TASK_SELECTION'] == config['MNM_ENEMY_TASK_SELECTION_OBSERVE'] == '1'
                 and flow['saved_sha256'] == config['MNM_CAMPAIGN_CHECKPOINT_SEED_SHA256'],
                 'Wrong mode or save')
@@ -199,7 +224,7 @@ def analyze(bundle):
             workers.add(staged['worker_sha256'])
         configs.append((config, seed, meta['primary_ai_scoring'], meta['engine_cadence_sha256'],
                         meta['rts_controls_dll_sha256'], meta['rts_controls_config_sha256']))
-        files = [f'owner-selector-v{v}.bin' for v in range(1, 7)
+        files = [f'owner-selector-v{v}.bin' for v in range(1, 9)
                  if f'{name}/owner-selector-v{v}.bin' in names]
         require(len(files) == int(bool(mode)), 'Missing or unexpected selector channel')
         channel = read(files[0]) if mode else None
@@ -208,7 +233,7 @@ def analyze(bundle):
             version = struct.unpack_from('<I', channel, 4)[0]
             require(files[0] == f'owner-selector-v{version}.bin', 'Mislabeled selector version')
         clocks[name] = worlds(read('engine-cadence.bin'))
-    require(len(workers) == 1, 'Different selector binaries')
+    require(len(workers) == (2 if 6 in modes.values() else 1), 'Different selector binaries')
     require(configs[0] == configs[1] == configs[2], 'Inconsistent launch configurations')
     return dict(counters=counters, timing=compare(clocks))
 
@@ -216,7 +241,7 @@ def analyze(bundle):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('inputs', type=Path)
-    parser.add_argument('--channel', action='store_true', help='Decode a closed V4 through V7 channel directly')
+    parser.add_argument('--channel', action='store_true', help='Decode a closed V4 through V8 channel directly')
     args = parser.parse_args()
     if args.channel:
         print(json.dumps(diagnostics(args.inputs.read_bytes()), indent=2))
