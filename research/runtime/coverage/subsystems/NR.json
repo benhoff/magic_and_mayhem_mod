@@ -42980,7 +42980,11 @@
         "apps/world-scene/map_navigation.cpp",
         "apps/world-scene/map_navigation.hpp",
         "game/simulation/creature_rules_session.cpp",
-        "game/simulation/creature_rules_session.hpp"
+        "game/simulation/creature_rules_session.hpp",
+        "apps/qt-shell/pure_native_scenarios.hpp",
+        "apps/qt-shell/pure_native_scenarios.cpp",
+        "apps/qt-shell/pure_native_battle_audio.hpp",
+        "apps/qt-shell/pure_native_battle_audio.cpp"
       ],
       "kind": "native_policy",
       "original": [],

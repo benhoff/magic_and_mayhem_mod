@@ -28,7 +28,7 @@ PLAYER_SETUP_MARKER = Path('working/manifests/player-setup.json')
 DEFAULT_SCENE_MANIFEST = Path('apps/scene-session/profiles/forest-quick-battle.json')
 SCENE_SESSION_MODE = 'MNM_SCENE_SESSION'
 SCENE_SESSION_MODES = ('auto', 'full-bypass', 'draw-bypass', 'host', 'off')
-NATIVE_BATTLE_MODES = ('standard', 'power', 'veterancy', 'roster')
+NATIVE_BATTLE_MODES = ('realm', 'standard', 'power', 'veterancy', 'roster')
 _MANUAL_SCENE_KEYS = (
     'MNM_LIVE_SCENE_MANIFEST', 'MNM_LIVE_SCENE_FOREST_PRESENT',
     'MNM_LIVE_SCENE_PE32_DRAW_BYPASS', 'MNM_LIVE_SCENE_PE32_PRODUCER_BYPASS',
@@ -233,7 +233,14 @@ def main(argv=None, root=ROOT):
                              '(defaults to roster mode; combine with --native-battle to choose mode)')
     parser.add_argument('--native-battle', choices=NATIVE_BATTLE_MODES, default=None,
                         help='Launch a pure-native playable battle directly without Wine '
-                             '(standard, power, veterancy, or roster)')
+                             '(realm, standard, power, veterancy, or roster)')
+    parser.add_argument('--battle-realm', default=None,
+                        help='Launch a pure-native full-realm battle without Wine '
+                             '(e.g. Celtic/Forest/CFsec01 or CFsec01)')
+    parser.add_argument('--battle-species', default=None,
+                        help='Summon species roster for --battle-realm (e.g. all or 1,5,19,21)')
+    parser.add_argument('--no-battle-audio', action='store_true',
+                        help='Disable native WAV sound effects in --pure-native / --native-battle')
     parser.add_argument('--battle-seed', type=int, default=None,
                         help='Random seed for --pure-native / --native-battle (default: 17)')
     parser.add_argument('--battle-commander', action='store_true',
@@ -245,13 +252,13 @@ def main(argv=None, root=ROOT):
     args = parser.parse_args(argv)
     extra = args.arguments[1:] if args.arguments[:1] == ['--'] else args.arguments
     try:
-        if args.pure_native or args.native_battle is not None:
+        if args.pure_native or args.native_battle is not None or args.battle_realm is not None:
             if (args.prefix is not None or args.prefix_template is not None
                     or args.output_owner is not None or args.scene_session is not None
                     or args.world_delivery != 'auto'):
-                raise ValueError('--pure-native / --native-battle runs without Wine and cannot be combined '
+                raise ValueError('--pure-native / --native-battle / --battle-realm runs without Wine and cannot be combined '
                                  'with --prefix, --prefix-template, --output-owner, --scene-session, or --world-delivery')
-            mode = args.native_battle or 'roster'
+            mode = args.native_battle or ('realm' if args.battle_realm is not None else 'roster')
             if args.battle_seed is not None and (args.battle_seed < 0 or args.battle_seed > 0xFFFFFFFF):
                 raise ValueError('--battle-seed must be an unsigned 32-bit integer')
             if shutil.which('cmake') is None:
@@ -269,6 +276,12 @@ def main(argv=None, root=ROOT):
                 '--native-battle', mode,
                 '--battle-assets', str(source_game),
             ]
+            if args.battle_realm is not None:
+                battle_cmd += ['--battle-realm', args.battle_realm]
+            if args.battle_species is not None:
+                battle_cmd += ['--battle-species', args.battle_species]
+            if args.no_battle_audio:
+                battle_cmd.append('--no-battle-audio')
             if args.battle_seed is not None:
                 battle_cmd += ['--battle-seed', str(args.battle_seed)]
             if args.battle_commander:
@@ -276,11 +289,15 @@ def main(argv=None, root=ROOT):
             if args.battle_save is not None:
                 battle_cmd += ['--battle-save', str(args.battle_save.resolve())]
             battle_cmd.extend(extra)
-            print('Pure-native battle mode: ' + mode + ' (zero Wine, direct EncounterScene -> SceneSession -> GlViewport).\n'
+            realm_note = (' [' + args.battle_realm + ']') if args.battle_realm else ''
+            print('Pure-native battle mode: ' + mode + realm_note +
+                  ' (zero Wine, zero intro video, direct EncounterScene -> SceneSession -> GlViewport).\n'
                   'Assets: ' + str(source_game), flush=True)
             return subprocess.run(battle_cmd, env=dict(os.environ)).returncode
-        if args.battle_seed is not None or args.battle_commander or args.battle_save is not None:
-            raise ValueError('--battle-seed, --battle-commander, and --battle-save require --pure-native or --native-battle')
+        if (args.battle_seed is not None or args.battle_commander or args.battle_save is not None
+                or args.battle_species is not None or args.no_battle_audio):
+            raise ValueError('--battle-seed, --battle-commander, --battle-save, --battle-species, '
+                             'and --no-battle-audio require --pure-native, --native-battle, or --battle-realm')
         settings = player_settings(root)
         if args.world_delivery == 'synchronous' and '--independent-world' in extra:
             raise ValueError('--world-delivery synchronous conflicts with --independent-world')

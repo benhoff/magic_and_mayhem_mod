@@ -1064,15 +1064,34 @@ class PlayerLaunch(unittest.TestCase):
             ])
 
     def test_native_battle_mode_selection_and_conflict_refusal(self):
-        for mode in ('standard', 'power', 'veterancy', 'roster'):
+        for mode in ('realm', 'standard', 'power', 'veterancy', 'roster'):
             with self.subTest(mode=mode), self.launch() as (prepare, _, run):
                 self.assertEqual(player.main(['--native-battle', mode]), 0)
                 prepare.assert_not_called()
                 self.assertEqual(run.call_args.args[0][1:3], ['--native-battle', mode])
+        with self.launch() as (prepare, _, run):
+            self.assertEqual(player.main([
+                '--battle-realm', 'Celtic/Forest/CFsec01',
+                '--battle-species', '1,5,19,21',
+                '--no-battle-audio',
+                '--battle-seed', '99',
+            ]), 0)
+            prepare.assert_not_called()
+            self.assertEqual(run.call_args.args[0][1:], [
+                '--native-battle', 'realm',
+                '--battle-assets', str((ROOT / 'working/player-launch-fixture-game').resolve()),
+                '--battle-realm', 'Celtic/Forest/CFsec01',
+                '--battle-species', '1,5,19,21',
+                '--no-battle-audio',
+                '--battle-seed', '99',
+            ])
         for conflict in (['--pure-native', '--prefix', 'working/custom'],
+                         ['--battle-realm', 'CFsec01', '--prefix', 'working/custom'],
                          ['--native-battle', 'power', '--scene-session', 'off'],
                          ['--native-battle', 'standard', '--world-delivery', 'synchronous'],
                          ['--battle-seed', '5'],
+                         ['--battle-species', 'all'],
+                         ['--no-battle-audio'],
                          ['--battle-commander']):
             with self.subTest(conflict=conflict), self.launch() as (prepare, _, run):
                 self.assertEqual(player.main(conflict), 1)

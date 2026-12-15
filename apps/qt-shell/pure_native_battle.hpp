@@ -1,6 +1,8 @@
 #pragma once
 
 #include "gl_viewport.hpp"
+#include "pure_native_battle_audio.hpp"
+#include "pure_native_scenarios.hpp"
 #include "../gameplay-hud/gameplay_hud.hpp"
 #include "../gameplay-hud/native_input_router.hpp"
 #include "../native-encounter/encounter.hpp"
@@ -20,6 +22,7 @@
 
 class QComboBox;
 class QLineEdit;
+class QPushButton;
 class QShortcut;
 class QTimer;
 
@@ -28,7 +31,11 @@ struct PureNativeBattleOptions {
   mnm::encounter::BattleMode mode = mnm::encounter::BattleMode::roster;
   std::uint32_t seed = 17;
   std::optional<std::filesystem::path> checkpoint;
+  std::optional<std::string> realmScenario;
+  std::vector<unsigned> summonRoster;
   bool commander = false;
+  bool enableAudio = true;
+  bool silentAudio = false;
   bool fullscreen = false;
   GlViewport::Scaling scaling = GlViewport::Scaling::Sharp;
   std::optional<std::filesystem::path> benchmarkReport;
@@ -57,6 +64,12 @@ public:
   const mnm::hud::GameplayHudWidget &hud() const { return *hud_; }
   const mnm::hud::NativeInputRouter &inputRouter() const { return *router_; }
   const std::vector<mnm::scene::SceneIdentity> &members() const { return members_; }
+  const std::vector<mnm::shell::PureNativeScenario> &scenarios() const { return scenarios_; }
+  const std::optional<mnm::shell::PureNativeScenario> &activeScenario() const {
+    return activeScenario_;
+  }
+  const mnm::shell::PureNativeBattleAudio *battleAudio() const { return audio_.get(); }
+  bool selectScenarioById(const QString &scenarioId);
   std::optional<mnm::scene::SceneIdentity> selection() const {
     return members_.empty() ? std::nullopt : std::optional{members_.front()};
   }
@@ -83,6 +96,8 @@ private:
   };
 
   void ensureSessionInitialized(bool allowFallback);
+  void stepSession();
+  void syncScenarioControls();
   void start(std::optional<std::filesystem::path> checkpoint, std::uint32_t seed);
   void pause();
   void togglePlayPause();
@@ -108,6 +123,10 @@ private:
   PureNativeBattleOptions options_;
   std::filesystem::path install_;
   mnm::encounter::BattleMode mode_;
+  std::vector<mnm::shell::PureNativeScenario> scenarios_;
+  std::optional<mnm::shell::PureNativeScenario> activeScenario_;
+  std::unique_ptr<mnm::shell::PureNativeBattleAudio> audio_;
+  mnm::shell::BattleAudioSnapshot lastAudioSnapshot_;
   std::unique_ptr<mnm::scene::EncounterScene> session_;
   std::vector<mnm::scene::SceneIdentity> members_;
   mnm::hud::Formation formation_ = mnm::hud::Formation::line;
@@ -135,6 +154,8 @@ private:
   QTimer *benchmarkTimer_ = nullptr;
   QLineEdit *seed_ = nullptr;
   QComboBox *modeCombo_ = nullptr;
+  QComboBox *scenarioCombo_ = nullptr;
+  QPushButton *audioToggle_ = nullptr;
   QShortcut *fullscreenShortcut_ = nullptr;
 
   bool benchmarkStarted_ = false;

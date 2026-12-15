@@ -3,6 +3,50 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## Pure-native launcher realm/scenario picker & native battle audio cues, 2026-12-15
+
+Wired full-realm `MNMBAT01` scenarios, an in-window realm/scenario picker, and
+pure-native WAV battle audio directly into `mnm-qt-shell` (`PureNativeBattleWindow`)
+and the `./run-native.sh` launcher (`tools/run-native-game.py`) without Wine or
+intro videos:
+
+- **Realm & scenario catalog (`apps/qt-shell/pure_native_scenarios.{hpp,cpp}`):**
+  pure C++ discovery enumerating curated featured battles across Celtic, Greek,
+  and Medieval realms (`CFsec01`, `CPsec01`, `CSsec00`, `GPsec01`, `MCsec00`,
+  `MFsec01`), auto-discovered installed realm sections (`.map` + `.mps` +
+  `Terrain.{spr,ttd}` + `terrain.ani`), and legacy 32×32 `CPsec01` modes, plus
+  `parseBattleSpeciesCsv` validation.
+- **Native battle audio adapter (`apps/qt-shell/pure_native_battle_audio.{hpp,cpp}`):**
+  uses `mnm::audio::Device` + `mnm::audio::QtOutput` + `mnm::audio::loadWave` to
+  load and mix real installed `Sounds/*.wav` cues (summon, Cure, Blood Lust,
+  Magic Sphere, cast failure, order click, melee hit, creature/wizard death,
+  mana recharge pulse, victory/defeat), with automatic `startSilent()` fallback
+  on headless hosts and a mute toggle.
+- **Shell & launcher integration (`apps/qt-shell/{pure_native_battle.{hpp,cpp},pure_native_battle_entry.hpp,main.cpp,CMakeLists.txt}`, `tools/run-native-game.py`):**
+  - Added `scenarioSelector` (`Realm` picker) and `audioToggle` (`SFX On/Off`)
+    to `PureNativeBattleWindow`, widened `PureNativeBattleWindow::choose(spell)`
+    to all 9 ordinary ground summons via `isSummonSpell(spell)`, and added
+    `--native-battle realm`, `--battle-realm <REALM/SECTION>`,
+    `--battle-species <csv|all>`, and `--no-battle-audio` across `mnm-qt-shell`
+    and `./run-native.sh`.
+- **Verification (Clang 22.1.8, `xvfb-run` software OpenGL, zero Wine):**
+  - `pure-native-battle-test` (`tests/pure-native-battle-test.cpp`): passed all
+    checks (scenario discovery & lookup, `parseBattleSpeciesCsv` refusals,
+    `PureNativeBattleAudio` WAV loading/mixing/transitions/mute, legacy
+    `modeSelector` + `Summon Crocodile`, full-realm `CFsec01` launch, `Summon Hero`
+    firing native summon WAV cue, live picker switch to `Greek/Plains/GPsec01`,
+    and `SFX On/Off` mute toggle).
+  - `mnm-qt-shell --native-battle realm --battle-realm Celtic/Forest/CFsec01 --smoke-test`:
+    exited `0` cleanly under `xvfb-run`.
+  - `tests/test-native-player-launcher.py`: `86/86` tests passed (`1.23 s`),
+    including `--native-battle realm`, `--battle-realm`, `--battle-species`,
+    `--no-battle-audio`, and Wine-option conflict refusals.
+  - `./tools/original-manifest.sh verify`: verified `2,927` original files.
+  - Scope boundary: native preview sound mappings and ordinary living physical
+    ground melee species; original DirectSound sound-table parity, CD music
+    integration inside `PureNativeBattleWindow`, flying/ranged/undead species,
+    and `live_equivalence` / `live_replacement` remain unpromoted.
+
 ## Interactive full-realm `EncounterScene`, HUD & `BattleViewer` wiring (`--realm-battle`), 2026-12-15
 
 Wired Slice 1–3 pure-native formats (`MNMBAT01`, `MNMMAP01`, `MNMSPC01`) into

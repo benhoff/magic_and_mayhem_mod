@@ -146,8 +146,45 @@ PureNativeBattleWindow::PureNativeBattleWindow(PureNativeBattleOptions options, 
   hud_ = new hud::GameplayHudWidget(viewport_, this);
   layout->addWidget(hud_);
 
-  // Mode selector, Seed, and New battle controls in the mission bar.
+  // Realm/scenario picker, legacy mode selector, Seed, New battle, and Audio toggle.
   auto *leading = hud_->missionOverlay()->leadingControlsLayout();
+
+  scenarios_ = mnm::shell::discoverPureNativeScenarios(install_);
+  if (options_.realmScenario && !options_.realmScenario->empty()) {
+    activeScenario_ = mnm::shell::findPureNativeScenario(scenarios_, *options_.realmScenario);
+    if (!activeScenario_) {
+      throw std::invalid_argument("Unknown or unavailable realm scenario: " +
+                                  *options_.realmScenario);
+    }
+    if (!activeScenario_->isRealmBattle)
+      mode_ = activeScenario_->legacyMode;
+  }
+
+  auto *realmLabel = new QLabel(QStringLiteral("Realm"));
+  realmLabel->setStyleSheet(QStringLiteral("color:#cfc6b0; font-weight:600;"));
+  leading->addWidget(realmLabel);
+
+  scenarioCombo_ = new QComboBox;
+  scenarioCombo_->setObjectName(QStringLiteral("scenarioSelector"));
+  scenarioCombo_->setFocusPolicy(Qt::ClickFocus);
+  scenarioCombo_->setMaximumWidth(260);
+  scenarioCombo_->setToolTip(QStringLiteral("Choose an installed realm battle or legacy 32x32 mode."));
+  for (const auto &sc : scenarios_)
+    scenarioCombo_->addItem(QString::fromStdString(sc.displayName),
+                            QString::fromStdString(sc.id));
+  connect(scenarioCombo_, qOverload<int>(&QComboBox::activated), this, [this](int idx) {
+    if (idx < 0 || std::size_t(idx) >= scenarios_.size())
+      return;
+    action([this, idx] {
+      activeScenario_ = scenarios_[std::size_t(idx)];
+      if (!activeScenario_->isRealmBattle)
+        mode_ = activeScenario_->legacyMode;
+      bool ok = false;
+      const auto value = seed_->text().toUInt(&ok);
+      start({}, ok ? value : options_.seed);
+    });
+  });
+  leading->addWidget(scenarioCombo_);
 
   auto *modeLabel = new QLabel(QStringLiteral("Mode"));
   modeLabel->setStyleSheet(QStringLiteral("color:#cfc6b0; font-weight:600;"));
@@ -161,6 +198,7 @@ PureNativeBattleWindow::PureNativeBattleWindow(PureNativeBattleOptions options, 
   modeCombo_->setCurrentIndex(modeComboIndex(mode_));
   connect(modeCombo_, qOverload<int>(&QComboBox::activated), this, [this](int idx) {
     action([this, idx] {
+      activeScenario_.reset();
       mode_ = modeFromComboIndex(idx);
       bool ok = false;
       const auto value = seed_->text().toUInt(&ok);
@@ -195,6 +233,28 @@ PureNativeBattleWindow::PureNativeBattleWindow(PureNativeBattleOptions options, 
     });
   });
   leading->addWidget(newBattle);
+
+  audioToggle_ = new QPushButton(options_.enableAudio ? QStringLiteral("SFX On")
+                                                      : QStringLiteral("SFX Off"));
+  audioToggle_->setObjectName(QStringLiteral("audioToggle"));
+  audioToggle_->setCheckable(true);
+  audioToggle_->setChecked(options_.enableAudio);
+  audioToggle_->setFocusPolicy(Qt::NoFocus);
+  audioToggle_->setToolTip(QStringLiteral("Toggle pure-native WAV sound effects."));
+  connect(audioToggle_, &QPushButton::toggled, this, [this](bool enabled) {
+    if (audio_)
+      audio_->setMuted(!enabled);
+    audioToggle_->setText(enabled ? QStringLiteral("SFX On") : QStringLiteral("SFX Off"));
+  });
+  leading->addWidget(audioToggle_);
+
+  if (options_.enableAudio) {
+    audio_ = std::make_unique<mnm::shell::PureNativeBattleAudio>(this);
+    const bool preferSilent =
+        options_.silentAudio || options_.smokeTest || options_.benchmarkReport.has_value();
+    audio_->start(install_, preferSilent);
+  }
+  syncScenarioControls();
 
   fullscreenShortcut_ = new QShortcut(QKeySequence(Qt::Key_F9), this);
   fullscreenShortcut_->setContext(Qt::ApplicationShortcut);
@@ -325,7 +385,7 @@ PureNativeBattleWindow::PureNativeBattleWindow(PureNativeBattleOptions options, 
   connect(hud_, &hud::GameplayHudWidget::playPauseToggled, this,
           [this] { action([this] { togglePlayPause(); }); });
   connect(hud_, &hud::GameplayHudWidget::stepRequested, this,
-          [this] { action([this] { session_->step(); }); });
+          [this] { action([this] { stepSession(); }); });
   connect(hud_, &hud::GameplayHudWidget::speedChanged, this,
           [this](double mult) { action([&] { setSpeed(mult); }); });
   connect(hud_, &hud::GameplayHudWidget::restartRequested, this,
@@ -405,7 +465,7 @@ PureNativeBattleWindow::PureNativeBattleWindow(PureNativeBattleOptions options, 
             });
           });
 
-  connect(timer_, &QTimer::timeout, this, [this] { action([this] { session_->step(); }); });
+  connect(timer_, &QTimer::timeout, this, [this] { action([this] { stepSession(); }); });
   connect(viewport_, &GlViewport::frameSwapped, this, [this] {
     if (benchmarkStarted_ && !benchmarkDone_)
       ++benchmarkSwaps_;
@@ -439,7 +499,55 @@ PureNativeBattleWindow::~PureNativeBattleWindow() {
     viewport_->frameOverlay = {};
     viewport_->setGpuFrame({});
   }
+  if (audio_)
+    audio_->stop();
   session_.reset();
+}
+
+void PureNativeBattleWindow::stepSession() {
+  if (!session_)
+    return;
+  const auto before = lastAudioSnapshot_;
+  session_->step();
+  const auto after =
+      mnm::shell::captureBattleAudioSnapshot(session_->committed(), session_->battle());
+  lastAudioSnapshot_ = after;
+  if (audio_)
+    audio_->observeTransition(before, after);
+}
+
+void PureNativeBattleWindow::syncScenarioControls() {
+  if (!scenarioCombo_)
+    return;
+  QString wantedId;
+  if (activeScenario_) {
+    wantedId = QString::fromStdString(activeScenario_->id);
+  } else {
+    wantedId = QStringLiteral("legacy:%1").arg(nativeBattleModeName(mode_));
+  }
+  const int found = scenarioCombo_->findData(wantedId);
+  if (found >= 0)
+    scenarioCombo_->setCurrentIndex(found);
+}
+
+bool PureNativeBattleWindow::selectScenarioById(const QString &scenarioId) {
+  const auto matched =
+      mnm::shell::findPureNativeScenario(scenarios_, scenarioId.toStdString());
+  if (!matched)
+    return false;
+  activeScenario_ = *matched;
+  if (!activeScenario_->isRealmBattle)
+    mode_ = activeScenario_->legacyMode;
+  if (session_) {
+    action([this] {
+      bool ok = false;
+      const auto value = seed_->text().toUInt(&ok);
+      start({}, ok ? value : options_.seed);
+    });
+  } else {
+    syncScenarioControls();
+  }
+  return true;
 }
 
 void PureNativeBattleWindow::showEvent(QShowEvent *event) {
@@ -531,32 +639,49 @@ void PureNativeBattleWindow::start(std::optional<std::filesystem::path> checkpoi
   const bool useSharedGl = !rasterMode && viewport_->ready() && viewport_->context() != nullptr;
   QOpenGLContext *shareContext = useSharedGl ? viewport_->context() : nullptr;
 
-  auto next = std::make_unique<EncounterScene>(
-      install_,
+  game::State initialState =
       checkpoint ? game::readSnapshot(*checkpoint)
-                 : encounter::newBattle(install_, mode_, seed),
-      shareContext);
+                 : (activeScenario_ && activeScenario_->isRealmBattle)
+                       ? encounter::newRealmBattle(
+                             install_,
+                             mnm::shell::buildRealmBattleRequest(*activeScenario_,
+                                                                 options_.summonRoster),
+                             seed)
+                       : encounter::newBattle(install_, mode_, seed);
+
+  auto next = std::make_unique<EncounterScene>(install_, std::move(initialState), shareContext);
   const auto status = next->battle();
   if (!status)
     throw std::invalid_argument("Load a human versus AI battle save");
   mode_ = encounter::battleMode(next->world().state().campaign);
+  if (!status->realmLabel.empty()) {
+    if (auto matched = mnm::shell::findPureNativeScenario(scenarios_, status->realmLabel))
+      activeScenario_ = *matched;
+  } else {
+    activeScenario_.reset();
+  }
   if (modeCombo_)
     modeCombo_->setCurrentIndex(modeComboIndex(mode_));
+  syncScenarioControls();
 
   const QString titleSuffix =
-      mode_ == encounter::BattleMode::roster
-          ? QStringLiteral("Celtic Plains • Multi-species roster")
-          : mode_ == encounter::BattleMode::veterancy
-                ? QStringLiteral("Celtic Plains • Creature veterancy")
-                : mode_ == encounter::BattleMode::power
-                      ? QStringLiteral("Celtic Plains • Place of Power")
-                      : QStringLiteral("Celtic Plains • Wizard battle");
+      !status->realmLabel.empty()
+          ? QStringLiteral("%1 • Realm battle").arg(QString::fromStdString(status->realmLabel))
+          : mode_ == encounter::BattleMode::roster
+                ? QStringLiteral("Celtic Plains • Multi-species roster")
+                : mode_ == encounter::BattleMode::veterancy
+                      ? QStringLiteral("Celtic Plains • Creature veterancy")
+                      : mode_ == encounter::BattleMode::power
+                            ? QStringLiteral("Celtic Plains • Place of Power")
+                            : QStringLiteral("Celtic Plains • Wizard battle");
   setWindowTitle(QStringLiteral("Magic & Mayhem (Pure Native) — %1").arg(titleSuffix));
 
   // Release any previous GPU frame lease before destroying the previous GlBlitter.
   viewport_->setGpuFrame({});
   session_ = std::move(next);
   gpuDirect_ = useSharedGl;
+  lastAudioSnapshot_ =
+      mnm::shell::captureBattleAudioSnapshot(session_->committed(), session_->battle());
 
   seed_->setText(QString::number(session_->committed().seed));
   seed_->clearFocus();
@@ -613,17 +738,25 @@ void PureNativeBattleWindow::choose(unsigned spell) {
   const auto wizard = session_->battle()->wizard;
   members_ = {wizard};
   cancel();
-  if (spell == 17 || spell == 19) {
+  if (command_session::isSummonSpell(spell)) {
     try {
       session_->cast(wizard, spell);
     } catch (const std::invalid_argument &error) {
       feedback_ = QString::fromUtf8(error.what());
+      if (audio_)
+        audio_->play(mnm::shell::BattleAudioCue::castFail, -500);
       return;
     }
-    feedback_ = spell == 19 ? QStringLiteral("Faun summoned beside your wizard")
-                            : QStringLiteral("Crocodile summoned beside your wizard");
+    feedback_ = QStringLiteral("%1 summoned beside your wizard")
+                    .arg(QString::fromLatin1(encounter::creatureName(spell)));
+    lastAudioSnapshot_ =
+        mnm::shell::captureBattleAudioSnapshot(session_->committed(), session_->battle());
+    if (audio_)
+      audio_->play(mnm::shell::BattleAudioCue::summon, -400);
   } else {
     aiming_ = spell;
+    if (audio_)
+      audio_->play(mnm::shell::BattleAudioCue::orderClick, -800);
     feedback_ = spell == 41 ? QStringLiteral("Cure • Click an injured ally")
                 : spell == 42 ? QStringLiteral("Blood Lust • Click a friendly creature")
                               : QStringLiteral("Magic Sphere • Click an enemy");
@@ -750,15 +883,19 @@ void PureNativeBattleWindow::handleOrderClick(const QPoint &widgetPos, bool queu
   const auto order = session_->requestGroup(members_, scenePos->x(), scenePos->y(),
                                             toEncounterFormation(formation_),
                                             toEncounterDirective(directive), queued);
-  if (!order)
+  if (!order) {
     feedback_ = QStringLiteral("Order unavailable here");
-  else if (directive == hud::CommanderDirective::guard)
-    feedback_ = QStringLiteral("Guarding #%1").arg(std::get<SceneIdentity>(*order).slot);
-  else if (directive == hud::CommanderDirective::patrol)
-    feedback_ = QStringLiteral("Patrol ordered");
-  else
-    feedback_ = (queued ? QStringLiteral("Queued ") : QStringLiteral("Ordered ")) +
-                describeOrder(*order);
+  } else {
+    if (audio_)
+      audio_->play(mnm::shell::BattleAudioCue::orderClick, -800);
+    if (directive == hud::CommanderDirective::guard)
+      feedback_ = QStringLiteral("Guarding #%1").arg(std::get<SceneIdentity>(*order).slot);
+    else if (directive == hud::CommanderDirective::patrol)
+      feedback_ = QStringLiteral("Patrol ordered");
+    else
+      feedback_ = (queued ? QStringLiteral("Queued ") : QStringLiteral("Ordered ")) +
+                  describeOrder(*order);
+  }
 }
 
 void PureNativeBattleWindow::handleAimClick(unsigned spell, const QPoint &widgetPos) {
@@ -774,7 +911,17 @@ void PureNativeBattleWindow::handleAimClick(unsigned spell, const QPoint &widget
     session_->cast(status.wizard, spell, hit);
   } catch (const std::invalid_argument &error) {
     feedback_ = QString::fromUtf8(error.what());
+    if (audio_)
+      audio_->play(mnm::shell::BattleAudioCue::castFail, -500);
     return;
+  }
+  lastAudioSnapshot_ =
+      mnm::shell::captureBattleAudioSnapshot(session_->committed(), session_->battle());
+  if (audio_) {
+    audio_->play(spell == 41   ? mnm::shell::BattleAudioCue::cure
+                 : spell == 42 ? mnm::shell::BattleAudioCue::bloodLust
+                               : mnm::shell::BattleAudioCue::magicSphere,
+                 -400);
   }
   feedback_ = spell == 41 ? QStringLiteral("Cure cast")
               : spell == 42 ? QStringLiteral("Blood Lust cast")
@@ -1076,17 +1223,14 @@ void PureNativeBattleWindow::finishBenchmark(bool ok, const QString &errorMessag
 int runPureNativeBattle(QApplication &app, const QString &modeName, const QString &assetsRoot,
                         std::uint32_t seed, const QString &checkpoint, bool commander,
                         bool fullscreen, GlViewport::Scaling scaling,
-                        const QString &benchmarkReport, unsigned benchmarkTicks, bool smokeTest) {
-  const auto mode = parseNativeBattleMode(modeName);
-  if (!mode) {
-    std::fputs("--native-battle must be standard, power, veterancy, or roster\n", stderr);
-    return 2;
-  }
+                        const QString &benchmarkReport, unsigned benchmarkTicks, bool smokeTest,
+                        const QString &realmScenario, const QString &speciesCsv,
+                        bool enableAudio) {
   PureNativeBattleOptions battleOpts;
   battleOpts.assetsRoot = assetsRoot.toStdString();
-  battleOpts.mode = *mode;
   battleOpts.seed = seed;
   battleOpts.commander = commander;
+  battleOpts.enableAudio = enableAudio;
   battleOpts.fullscreen = fullscreen;
   battleOpts.scaling = scaling;
   battleOpts.benchmarkTicks = benchmarkTicks;
@@ -1095,10 +1239,41 @@ int runPureNativeBattle(QApplication &app, const QString &modeName, const QStrin
     battleOpts.checkpoint = checkpoint.toStdString();
   if (!benchmarkReport.isEmpty())
     battleOpts.benchmarkReport = benchmarkReport.toStdString();
-  PureNativeBattleWindow window(std::move(battleOpts));
-  if (fullscreen)
-    window.showFullScreen();
-  else
-    window.show();
-  return app.exec();
+
+  const auto lowerMode = modeName.trimmed().toLower();
+  if (lowerMode == QStringLiteral("realm") || !realmScenario.isEmpty()) {
+    battleOpts.mode = encounter::BattleMode::roster;
+    battleOpts.commander = true;
+    battleOpts.realmScenario =
+        realmScenario.isEmpty() ? std::string("Celtic/Forest/CFsec01")
+                                : realmScenario.toStdString();
+  } else {
+    const auto mode = parseNativeBattleMode(modeName);
+    if (!mode) {
+      std::fputs("--native-battle must be realm, standard, power, veterancy, or roster\n", stderr);
+      return 2;
+    }
+    battleOpts.mode = *mode;
+  }
+  if (!speciesCsv.isEmpty()) {
+    const auto parsed = mnm::shell::parseBattleSpeciesCsv(speciesCsv.toStdString());
+    if (!parsed) {
+      std::fputs("--battle-species must be 'all' or comma-separated ordinary ground species IDs\n",
+                 stderr);
+      return 2;
+    }
+    battleOpts.summonRoster = *parsed;
+  }
+
+  try {
+    PureNativeBattleWindow window(std::move(battleOpts));
+    if (fullscreen)
+      window.showFullScreen();
+    else
+      window.show();
+    return app.exec();
+  } catch (const std::exception &error) {
+    std::fprintf(stderr, "Pure-native battle error: %s\n", error.what());
+    return 2;
+  }
 }

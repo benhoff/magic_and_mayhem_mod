@@ -1036,7 +1036,10 @@ int main(int argc,char** argv){
                     "  --menu-command-line   Show the conditional CommandLine Battle preview button\n"
                     "  --media FILE          Preview AVI/WAV media without the game\n"
                     "  --media-test          Decode a preview silently and write --media-report FILE\n"
-                    "  --native-battle MODE  Launch a pure-native playable battle without Wine (standard|power|veterancy|roster)\n"
+                    "  --native-battle MODE  Launch a pure-native playable battle without Wine (realm|standard|power|veterancy|roster)\n"
+                    "  --battle-realm SPEC   Installed realm/section for pure-native battle (e.g. Celtic/Forest/CFsec01 or CFsec01)\n"
+                    "  --battle-species CSV  Summon species roster for --battle-realm (e.g. all or 1,5,19,21)\n"
+                    "  --no-battle-audio     Disable native WAV sound effects in --native-battle\n"
                     "  --battle-assets DIR   Installed game assets root for --native-battle (default: working/game-nocd)\n"
                     "  --battle-seed N       Random seed for --native-battle (default: 17)\n"
                     "  --battle-save FILE    Load a saved .mnw battle checkpoint in --native-battle\n"
@@ -1105,7 +1108,10 @@ int main(int argc,char** argv){
     parser.addOption({"battle-results","Preview battle results: victory or defeat.","mode"});
     parser.addOption({"menu-assets","Installation root for main-menu assets.","directory"});
     parser.addOption({"menu-command-line","Show CommandLine Battle in the menu preview."});
-    parser.addOption({"native-battle","Launch a pure-native playable battle without Wine: standard, power, veterancy, or roster.","mode"});
+    parser.addOption({"native-battle","Launch a pure-native playable battle without Wine: realm, standard, power, veterancy, or roster.","mode"});
+    parser.addOption({"battle-realm","Installed realm/section for pure-native battle (e.g. Celtic/Forest/CFsec01).","realm"});
+    parser.addOption({"battle-species","Summon species CSV for --battle-realm (all or IDs like 1,5,19,21).","species"});
+    parser.addOption({"no-battle-audio","Disable native WAV sound effects in --native-battle."});
     parser.addOption({"battle-assets","Installed game assets root for --native-battle.","directory"});
     parser.addOption({"battle-seed","Random seed for --native-battle.","seed","17"});
     parser.addOption({"battle-save","Saved .mnw checkpoint to resume in --native-battle.","file"});
@@ -1172,7 +1178,7 @@ int main(int argc,char** argv){
     if(parser.isSet("audio-preflight") || parser.isSet("audio-path-policy") || parser.isSet("audio-map") || parser.isSet("audio-sound") || parser.isSet("audio-report"))parser.showHelp(2);
     if(parser.isSet("media") || parser.isSet("media-server-test"))return runMedia(app,parser);
     if(parser.isSet("media-test") || parser.isSet("media-probe"))parser.showHelp(2);
-    if(parser.isSet("native-battle")){
+    if(parser.isSet("native-battle") || parser.isSet("battle-realm")){
         bool seedOk=false;
         const auto seed=parser.value("battle-seed").toUInt(&seedOk);
         if(!seedOk){std::fputs("--battle-seed must be an unsigned 32-bit integer\n",stderr);return 2;}
@@ -1182,15 +1188,22 @@ int main(int argc,char** argv){
         const QString assets=parser.isSet("battle-assets")
             ? parser.value("battle-assets")
             : QDir(parser.value("repo")).filePath("working/game-nocd");
+        const QString modeArg=parser.isSet("native-battle")
+            ? parser.value("native-battle")
+            : QStringLiteral("realm");
         return runPureNativeBattle(
-            app, parser.value("native-battle"), assets, seed,
+            app, modeArg, assets, seed,
             parser.isSet("battle-save") ? parser.value("battle-save") : QString{},
             parser.isSet("battle-commander"), presentation.fullscreen, presentation.scaling,
             parser.isSet("native-battle-report") ? parser.value("native-battle-report") : QString{},
-            bTicks, parser.isSet("smoke-test"));
+            bTicks, parser.isSet("smoke-test"),
+            parser.isSet("battle-realm") ? parser.value("battle-realm") : QString{},
+            parser.isSet("battle-species") ? parser.value("battle-species") : QString{},
+            !parser.isSet("no-battle-audio"));
     }
     if(parser.isSet("battle-assets") || parser.isSet("battle-seed") || parser.isSet("battle-save") ||
-       parser.isSet("battle-commander") || parser.isSet("native-battle-report") || parser.isSet("native-battle-ticks"))
+       parser.isSet("battle-commander") || parser.isSet("battle-species") || parser.isSet("no-battle-audio") ||
+       parser.isSet("native-battle-report") || parser.isSet("native-battle-ticks"))
         parser.showHelp(2);
     if(parser.isSet("live-menu-test")&&(!parser.isSet("live-menus")||parser.isSet("smoke-test")||QFileInfo::exists(parser.value("live-menu-test"))))parser.showHelp(2);
     const bool menuPreview=parser.isSet("main-menu") || parser.isSet("quick-battle-menu") || parser.isSet("mini-menu") || parser.isSet("battle-results") || parser.isSet("quick-battle-results") || parser.isSet("map-selection") || parser.isSet("load-game") || parser.isSet("save-game") || parser.isSet("preferences") || parser.isSet("join-multiplayer") || parser.isSet("create-multiplayer") || parser.isSet("multiplayer-game-selection") || parser.isSet("single-player-battle") || parser.isSet("multiplayer-lobby") || parser.isSet("region-entry") || parser.isSet("character-screen") || parser.isSet("grimoire") || parser.isSet("spellbox") || parser.isSet("spell-research") || parser.isSet("realm-viewer");
