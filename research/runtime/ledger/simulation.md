@@ -3,6 +3,43 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## Deterministic battle replay format (`MNMREP01`), recorder, keyframe seek planner & CRC32 verifier (`game/persistence/battle_replay.*`), 2026-12-15
+
+Added a standalone, Qt-free binary battle replay persistence and playback
+library (`mnm-battle-replay` in `game/persistence/battle_replay.{hpp,cpp}`,
+linking `PUBLIC mnm-world`):
+
+- **Versioned `MNMREP01` v1 binary container & POSIX file store:**
+  - Encodes `ReplayHeader` (scenario ID, mode, seed, `1..4` player count,
+    tick rate, UTC timestamp, optional initial `MNMBAT01`/`MNMMIS01` snapshot,
+    bounded metadata map), monotonic `ReplayInputFrame` entries (`tick`,
+    `playerSlot`, opaque `CMD1`/semantic command bytes), strictly increasing
+    `ReplayCheckpoint` entries (`tick`, 64-bit `stateHash`, optional keyframe
+    `worldSnapshot`), and `ReplayFooter` (`finalTick`, `finalStateHash`,
+    `ReplayOutcome`), sealed with an IEEE 802.3 CRC32 trailer.
+  - Provides `computeReplayDigest` (64-bit FNV-1a), `computeReplayCrc32`,
+    `validateBattleReplay`, `encodeBattleReplay`, `decodeBattleReplay`, and
+    atomic POSIX `saveBattleReplay` / `loadBattleReplay` refusing symlinks,
+    accidental overwrites (`overwrite=false`), and oversized inputs.
+- **Incremental `BattleReplayRecorder` & O(log N) `BattleReplayPlayer`:**
+  - `BattleReplayRecorder` enforces monotonic input ticks, strictly increasing
+    checkpoint ticks, valid `playerSlot < playerCount`, and `ReplayLimits`.
+  - `BattleReplayPlayer` provides binary-search `inputsForTick(tick)`,
+    `checkpointAt(tick)`, `verifyStateHash(tick, actualHash)` reporting exact
+    `ReplayDesync` on checkpoint or final-hash divergence, and `planSeek(targetTick)`
+    selecting the latest keyframe snapshot at `tick <= targetTick` for fast
+    scrubbing.
+- **Headless verification (Clang 22.1.8, Release + Debug ASan+UBSan, `-Wall -Wextra -Werror -pedantic`):**
+  - `ctest -R native-battle-replay` (Release, `0.02s`) and Debug ASan+UBSan
+    `battle-replay-test`: passed (IEEE CRC32 check vector, 4-player recording +
+    real `mnm::game::World` snapshot/scrubbing round-trip, atomic file
+    save/load, checkpoint & final desync detection, and bit-flip/truncation/
+    trailing-byte/symlink/limit negative controls).
+  - `./tools/original-manifest.sh verify`: `2,927` original files verified.
+  - Scope boundary: pure-native `game/persistence/` replay format and player
+    only; UI replay controls and `live_equivalence` / `live_replacement` remain
+    unpromoted.
+
 ## All-37-Region Stitched Scene Render Sweep & Multi-Wizard Deployment Fixes, 2026-12-15
 
 Ran an exhaustive headless `EncounterScene::createMission` sweep across all 37
