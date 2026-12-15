@@ -191,7 +191,8 @@
       "id": "AS.save_world",
       "implementation": [
         "assets/save_world.cpp",
-        "assets/save_world.hpp"
+        "assets/save_world.hpp",
+        "assets/save_campaign.cpp"
       ],
       "kind": "recovered",
       "original": [
@@ -212,7 +213,9 @@
       "subsystem": "assets",
       "tests": [
         "tests/save-world-loader-test.cpp",
-        "tests/save-world-domain-research.cpp"
+        "tests/save-world-domain-research.cpp",
+        "tests/save-campaign-loader-test.cpp",
+        "tests/test-save-campaign-import.py"
       ],
       "title": "Owned serialized world records"
     },

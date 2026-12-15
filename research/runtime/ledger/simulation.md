@@ -3,6 +3,68 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## S7 Original Campaign Save (`.sav`) Semantic Reader & Native Importer (`MNMCAMP` v6), 2026-12-15
+
+Added a strict, read-only semantic decoder over version-20 No-CD original
+campaign saves (`assets/save_world.hpp`, `assets/save_campaign.cpp`) and a
+Qt-free native S7 campaign importer + `MNMCAMP` version-6 persistence layer
+(`game/persistence/campaign.{hpp,cpp}`, `game/persistence/campaign_import.{hpp,cpp}`):
+
+- **Original `.sav` semantic campaign reader (`assets/save_world.hpp`,
+  `assets/save_campaign.cpp`, `assets/persistence_inspect_main.cpp`):**
+  - Decodes statically verified `SavedWizard` prefix (`0x00..0x149`: `active`,
+    `kind`, `secondary`, `name`, `maxMana` `+0x3c`, `maxHealth` `+0x40`,
+    `controlLimit` `+0x44`, `magicResistance` `+0x48`, `intelligence` `+0x4c`,
+    `combatModifier`/`difficultyModifier`, `experience` `+0x58`, 9 AI weights
+    `+0x60..+0x80`, 25 inventory slots `+0x8c..+0xef`, 3 talisman counts
+    `+0xf0..+0xf8`, `realmRank`/`realmStep`, `animationFile` `+0x104`),
+    `startObjects` (`entries`), `unlockedSpells` (`list[0..listHeader[1]-1]`),
+    and optional `grimoireKnowledge` (`extension[0..1239]`).
+  - Decodes the `0x16c`-byte Spellbox controller (`3 + 63 + 25` DWORDs:
+    Law/Neutral/Chaos talisman counts, equipped ingredient slots, and shelf
+    ingredients), saved `difficulty` (`globals+0x14` / `0x689924`), and
+    `RealmState` progression (`realmName`, `nextRealm`, `lastRegion`,
+    `realmWizards`, `regionOwners`, and `activeBattleMapPath` when
+    `worldMarker == 0x17`).
+  - Enforces strict bounds and cross-block consistency (unique ingredients and
+    spells, spellbox counts `<=` wizard talisman counts, every equipped/shelf
+    ingredient owned by the player wizard, no dangling assignments beyond owned
+    talisman counts, optional `mitems.cfg` recipe cross-check, grimoire level
+    `<= 4`). Adds `sav-campaign` / `vas-campaign` modes to
+    `mnm-persistence-inspect`.
+- **Native S7 campaign importer & `MNMCAMP` v6 (`game/persistence/campaign.{hpp,cpp}`,
+  `game/persistence/campaign_import.{hpp,cpp}`):**
+  - Extends `CampaignState` with optional `CampaignSpellbookState` encoded in
+    `MNMCAMP` version 6 (preserving versions 1–5 byte-for-byte when absent),
+    storing per-alignment talisman counts and equipped slots, shelf and owned
+    ingredients, special inventory items, unlocked spell IDs, resistance/intelligence,
+    realm rank/step, `nextRealm`/`lastRegion`/player locations, and sparse
+    Grimoire knowledge entries with strict validation on both encode and decode.
+  - Adds `importOriginalCampaign` and `importOriginalCampaignCheckpoint` with
+    explicit `ActiveBattleImportPolicy` (`refuse` default fail-closed,
+    `stripActiveBattle`, or `recordMetadata` without restoring PE32 entities).
+- **Headless verification (Clang 22.1.8, `-Wall -Wextra -Werror -pedantic`,
+  `original/` 2,927/2,927 verified):**
+  - `assets/` CTests (`6/6` Release + `3/3` ASan+UBSan): `save-campaign-loader`,
+    `save-campaign-comparison` (independent Python packed `.sav` / unpacked
+    `.vas` generator), `save-world-loader`, `save-world-comparison`,
+    `persistence-loaders`, `persistence-codec-comparison`.
+  - Real original `.sav` verification (Release + ASan+UBSan, with `mitems.cfg`
+    recipe cross-check): `navigation.sav` (`Greek`, `Cornelius`, XP `208`,
+    talismans `3/3/2`, `8` equipped + `2` shelf ingredients, `8` spells, `117`
+    grimoire entries, active battle `Realms\Greek\Plains`),
+    `forest-post-load-presentation.sav`, and `forest-combat-particles.sav`
+    (`Celtic`, `Cornelius`, XP `0`, talismans `1/1/1`, `3` ingredients, `3`
+    spells) all passed cleanly.
+  - `game/` CTests (`5/5` Release + `5/5` ASan+UBSan): `native-campaign-import`
+    (full S7 import, `MNMCAMP` v6 byte-by-byte truncation refusal, POSIX
+    checkpoint roundtrip, active-battle policies, 40+ strict refusal controls),
+    `native-campaign-persistence`, `native-campaign-persistence-process`,
+    `native-campaign-session`, `native-campaign-graph`.
+  - Scope boundary: read-only campaign import and native `MNMCAMP` v6
+    persistence only; active PE32 battle entity restoration, original `.sav`
+    writing, and `live_equivalence` / `live_replacement` remain unpromoted.
+
 ## Full 23-species creature roster, ranged/flight/undead combat, world objects & observation-point fog (Stage S5, `CMD1 v33`), 2026-12-15
 
 Expanded the pure-native simulation roster from 9 ordinary ground species to all

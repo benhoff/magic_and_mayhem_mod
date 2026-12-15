@@ -41,6 +41,34 @@ struct CampaignResult {
 struct CampaignGraphProgress {
     std::vector<std::uint32_t> completed, choices;
 };
+struct CampaignTalismanSlot {
+    std::uint32_t alignment=0; // 0=Law, 1=Neutral, 2=Chaos.
+    std::uint32_t slot=0; // 0..6, strictly < talismanCounts[alignment].
+    std::uint32_t ingredient=0; // 0..20.
+};
+struct CampaignGrimoireEntry {
+    std::uint16_t index=0; // 0..1239 (chapter * 124 + section).
+    std::uint8_t level=0; // 1..4 (zero entries omitted).
+};
+// Native S7 spellbook, talisman, ingredient, and realm-navigation continuation
+// state. Stored in MNMCAMP version 6; versions 1..5 remain unchanged when absent.
+struct CampaignSpellbookState {
+    std::array<std::uint32_t,3> talismanCounts{}; // Law, Neutral, Chaos (0..7).
+    std::vector<CampaignTalismanSlot> equippedTalismans;
+    std::vector<std::uint32_t> shelfIngredients; // 0..20, disjoint from equipped.
+    std::vector<std::uint32_t> ownedIngredients; // 0..20, superset of equipped + shelf.
+    std::vector<std::uint32_t> otherInventory; // >=21, up to 25 slots.
+    std::vector<std::uint32_t> unlockedSpells; // 0..103, unique.
+    std::int32_t magicResistance=0; // 0..1000.
+    std::int32_t intelligence=0; // 0..1000.
+    std::uint32_t realmRank=0;
+    std::uint32_t realmStep=0;
+    std::string nextRealm;
+    std::int32_t lastRegion=-1; // -1 or 1..20.
+    std::uint32_t playerLocation=0; // 0..20.
+    std::uint32_t playerRequestedLocation=0; // 0..20.
+    std::vector<CampaignGrimoireEntry> grimoire; // Strictly ascending index < 1240, level 1..4.
+};
 struct CampaignState {
     CampaignIdentity identity;
     std::uint32_t difficulty=0; // Native persisted selection, range 0..3.
@@ -53,6 +81,7 @@ struct CampaignState {
     std::optional<CampaignResult> lastResult;
     std::optional<MissionProgress> mission; // Active authored objective continuation only.
     std::optional<CampaignGraphProgress> graph = {};
+    std::optional<CampaignSpellbookState> spellbook = {};
 };
 struct CampaignLimits {
     std::uint32_t bytes=4*1024*1024, wizards=80, realms=32, regions=4096;

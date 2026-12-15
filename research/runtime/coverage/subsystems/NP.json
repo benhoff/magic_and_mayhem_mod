@@ -9635,7 +9635,9 @@
       "id": "NP.campaign-persistence",
       "implementation": [
         "game/persistence/campaign.hpp",
-        "game/persistence/campaign.cpp"
+        "game/persistence/campaign.cpp",
+        "game/persistence/campaign_import.hpp",
+        "game/persistence/campaign_import.cpp"
       ],
       "kind": "native_policy",
       "original": [],
@@ -9652,7 +9654,8 @@
         "tests/native-campaign-persistence-test.cpp",
         "tests/test-native-campaign-persistence.py",
         "tools/test-native-campaign-persistence.py",
-        "tools/test-native-sphere-map.py"
+        "tools/test-native-sphere-map.py",
+        "tests/native-campaign-import-test.cpp"
       ],
       "title": "Typed native campaign checkpoints and staged restoration",
       "validation_dependencies": [

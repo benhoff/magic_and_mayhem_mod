@@ -38,7 +38,7 @@ target_compile_options(mnm-sprite-inspect PRIVATE -Wall -Wextra -Werror -pedanti
 add_executable(mnm-asset-compare compare_main.cpp)
 target_link_libraries(mnm-asset-compare PRIVATE mnm-assets Qt6::Core)
 target_compile_options(mnm-asset-compare PRIVATE -Wall -Wextra -Werror -pedantic)
-add_library(mnm-persistence-loader STATIC palette_lighting.cpp packed_container.cpp config_loader.cpp creature_movement.cpp save_loader.cpp save_world.cpp)
+add_library(mnm-persistence-loader STATIC palette_lighting.cpp packed_container.cpp config_loader.cpp creature_movement.cpp save_loader.cpp save_world.cpp save_campaign.cpp)
 target_link_libraries(mnm-persistence-loader PUBLIC mnm-assets)
 target_compile_options(mnm-persistence-loader PRIVATE -Wall -Wextra -Werror -pedantic)
 add_library(mnm-region-recipe-loader STATIC region_recipe.cpp)
@@ -160,6 +160,10 @@ if(BUILD_TESTING)
     target_link_libraries(save-world-loader-test PRIVATE mnm-persistence-loader)
     target_compile_options(save-world-loader-test PRIVATE -Wall -Wextra -Werror -pedantic)
     add_test(NAME save-world-loader COMMAND save-world-loader-test)
+    add_executable(save-campaign-loader-test ../tests/save-campaign-loader-test.cpp)
+    target_link_libraries(save-campaign-loader-test PRIVATE mnm-persistence-loader)
+    target_compile_options(save-campaign-loader-test PRIVATE -Wall -Wextra -Werror -pedantic)
+    add_test(NAME save-campaign-loader COMMAND save-campaign-loader-test)
     add_executable(legacy-asset-loader-test ../tests/legacy-asset-loader-test.cpp)
     target_link_libraries(legacy-asset-loader-test PRIVATE mnm-animation-loader mnm-sprite-loader)
     target_compile_options(legacy-asset-loader-test PRIVATE -Wall -Wextra -Werror -pedantic)
@@ -250,6 +254,8 @@ if(BUILD_TESTING)
     endif()
     add_test(NAME save-world-comparison COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/../tests/test-save-world-loader.py" $<TARGET_FILE:mnm-persistence-inspect>)
+    add_test(NAME save-campaign-comparison COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../tests/test-save-campaign-import.py" $<TARGET_FILE:mnm-persistence-inspect>)
     add_test(NAME legacy-asset-comparison COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/../tests/test-legacy-asset-loaders.py"
         $<TARGET_FILE:mnm-animation-inspect> $<TARGET_FILE:mnm-sprite-inspect>)

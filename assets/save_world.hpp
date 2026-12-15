@@ -23,4 +23,84 @@ PersistenceResult<SavedWorld> decodeWorldState(const Bytes&,const WorldLimits& =
 PersistenceResult<SavedWorld> loadWorldState(AssetFile&,const WorldLimits& = {});
 // Explicit structural decoding, independent of the permissive envelope reader.
 PersistenceResult<SavedWorld> decodeSavedWorld(const SavedGame&,const WorldLimits& = {});
+
+// Semantic original No-CD campaign save reader (version-20 envelope blocks).
+// Decodes statically verified wizard, spellbox controller, realm, and difficulty
+// fields into owned values with strict bounds and consistency checks. Active PE32
+// world streams are not restored into live simulation state.
+struct SavedWizardProfile {
+    std::uint32_t slot=0;
+    bool active=false;
+    std::uint32_t kind=0;
+    bool secondary=false;
+    std::string name;
+    std::string animationFile;
+    std::int32_t maxMana=0;
+    std::int32_t maxHealth=0;
+    std::int32_t controlLimit=0;
+    std::int32_t magicResistance=0;
+    std::int32_t intelligence=0;
+    std::int32_t combatModifier=0;
+    std::int32_t difficultyModifier=0;
+    std::uint32_t experience=0;
+    std::array<std::int32_t,9> aiWeights{};
+    std::array<std::uint32_t,3> talismanCounts{}; // Law, Neutral, Chaos (0..7).
+    std::uint32_t realmRank=0;
+    std::uint32_t realmStep=0;
+    std::vector<std::uint32_t> ingredients; // Unique spell ingredient IDs (0..20).
+    std::vector<std::uint32_t> otherInventory; // Non-ingredient inventory IDs (>=21).
+    std::vector<std::array<std::uint32_t,5>> startObjects; // Up to 42 entries.
+    std::vector<std::uint32_t> unlockedSpells; // Unique spell IDs (0..103).
+    bool hasGrimoire=false;
+    std::vector<std::uint8_t> grimoireKnowledge; // 1240 bytes (10*124, values 0..4) when present.
+};
+struct SavedTalismanAssignment {
+    std::uint32_t alignment=0; // 0=Law, 1=Neutral, 2=Chaos.
+    std::uint32_t slot=0; // 0..6, strictly < talismanCounts[alignment].
+    std::uint32_t ingredientId=0; // 0..20.
+};
+struct SavedSpellboxController {
+    bool populated=false;
+    std::array<std::uint32_t,3> talismanCounts{};
+    std::vector<SavedTalismanAssignment> assignments;
+    std::vector<std::uint32_t> shelfIngredients;
+};
+struct SavedRealmWizard {
+    std::uint32_t slot=0;
+    std::string realmName;
+    std::int32_t icon=0;
+    std::int32_t eligible=0;
+    std::int32_t location=0;
+    std::int32_t requestedLocation=0;
+    std::int32_t flag=0;
+};
+struct SavedCampaignProgress {
+    std::string realmName;
+    std::string nextRealmPath;
+    std::string realmConfigPath;
+    std::string realmShortName;
+    std::uint32_t difficulty=0; // 0..3 from saved globals[5] (0x689924).
+    std::uint32_t playerWizardIndex=0;
+    std::uint32_t wizardCount=0;
+    std::int32_t lastRegion=-1;
+    std::uint32_t regionCount=0; // 1..20 playable regions in this realm.
+    std::vector<SavedRealmWizard> realmWizards;
+    std::vector<std::int32_t> regionOwners; // 1-based regions 1..regionCount; -1 or 0..wizardCount-1.
+    SavedWizardProfile playerWizard;
+    std::vector<SavedWizardProfile> activeWizards;
+    SavedSpellboxController spellbox;
+    bool hasActiveBattle=false;
+    std::optional<std::string> activeBattleMapPath;
+    std::array<std::uint32_t,2> counters{};
+    std::uint32_t accountingValue=0;
+};
+struct SavedCampaignOptions {
+    bool requireKnownRealm=true;
+    std::optional<std::uint32_t> regionCountOverride;
+    bool requireSpellboxConsistency=true;
+    std::optional<std::array<std::array<std::uint32_t,3>,21>> ingredientRecipes;
+};
+PersistenceResult<SavedCampaignProgress> decodeSavedCampaign(const SavedGame&,const SavedCampaignOptions& = {});
+PersistenceResult<SavedCampaignProgress> loadSavedCampaign(AssetFile&,bool packed=true,
+    const PersistenceLimits& = {},const SavedCampaignOptions& = {});
 }
