@@ -25,7 +25,7 @@ add_library(mnm-gameplay-hud STATIC
 set_target_properties(mnm-gameplay-hud PROPERTIES AUTOMOC ON)
 target_include_directories(mnm-gameplay-hud PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(mnm-gameplay-hud PUBLIC Qt6::Core Qt6::Gui Qt6::Widgets)
-target_compile_definitions(mnm-gameplay-hud PUBLIC QT_NO_KEYWORDS)
+target_compile_definitions(mnm-gameplay-hud PRIVATE QT_NO_KEYWORDS)
 target_compile_options(mnm-gameplay-hud PRIVATE -Wall -Wextra -Werror -pedantic)
 
 include(CTest)

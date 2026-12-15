@@ -1,4 +1,5 @@
 #include "resident_live_scene.hpp"
+#include "host_pick_coordinator.hpp"
 #include "resident_raster_comparison.hpp"
 #include "../scene-session/live_world_player.hpp"
 #include <QFile>
@@ -337,6 +338,10 @@ public:
             throw std::invalid_argument("PE32 producer bypass requires MNM_LIVE_SCENE_PE32_DRAW_BYPASS=1, MNM_LIVE_SCENE_FOREST_PRESENT=1 and host bypass (COMPARE_FRAMES unset or 0)");
         if (cellCreatures && !shadow && !forestPresent)
             throw std::invalid_argument("Live scene cell creature capture requires shadow comparison");
+        if (forestPresent && compareBudget==0 && qEnvironmentVariable(MNM_HOST_PICK_ENABLE)!="0") {
+            hostPick=std::make_shared<HostPickCoordinator>();
+            hostPick->open(QString::fromStdString(channel)+QStringLiteral(MNM_HOST_PICK_SUFFIX));
+        }
     }
     const bool shadow=shadowComparison();
     const bool forestPresent=forestPresentationEnabled();
@@ -352,6 +357,7 @@ public:
     mnm::assets::AssetStore store;
     mnm::scene::SceneManifest profile;
     mnm::scene::LiveSceneWorldSource source;
+    std::shared_ptr<HostPickCoordinator> hostPick;
     std::unique_ptr<mnm::render::GlBlitter> candidateRenderer;
     std::unique_ptr<mnm::scene::LiveSceneWorldPlayer> player;
     std::unique_ptr<mnm::scene::LiveSceneWorldPlayer> committedShadow;
@@ -376,7 +382,7 @@ public:
             preWorldGl=nullptr;
         }
     }
-    ~Impl() { releaseBypassSurfaces(); }
+    ~Impl() { if (hostPick) hostPick->close(); releaseBypassSurfaces(); }
     std::uint32_t map=0;
     std::uint64_t snapshots=0, frames=0, fallbacks=0, streak=0, longestStreak=0;
     struct PresentationSelection {
@@ -545,6 +551,9 @@ ResidentLiveScene::~ResidentLiveScene()=default;
 bool ResidentLiveScene::hostBypassActive() const {
     return impl_->forestPresent && impl_->compareBudget==0;
 }
+std::shared_ptr<HostPickCoordinator> ResidentLiveScene::hostPick() const {
+    return impl_->hostPick;
+}
 std::shared_ptr<const mnm::scene::LiveSceneWorldInput> ResidentLiveScene::capture(std::uint64_t world) {
     return impl_->source.capture(world);
 }
@@ -592,7 +601,10 @@ mnm::render::GpuFrame ResidentLiveScene::drawBypass(mnm::render::GlBlitter& gl,
             state.preWorldFrame={};
         }
         mnm::render::GpuFrame frame;
-        targetGl.batch([&]{frame=state.player->drawScene(*input,prior.valid()?&prior:nullptr);});
+        const auto hostOverride=state.hostPick?state.hostPick->currentOverride():mnm::scene::LiveSceneHostPickOverride{};
+        targetGl.batch([&]{frame=state.player->drawScene(*input,prior.valid()?&prior:nullptr,
+            hostOverride.active?&hostOverride:nullptr);});
+        if (state.hostPick) state.hostPick->updateSnapshot(state.player->lastPickSnapshot());
         const auto v=state.targetSurface
             ? state.targetViewport.value_or(mnm::reconstruction::TerrainViewport{0,0,width,height})
             : input->viewport;
@@ -1134,6 +1146,8 @@ QJsonObject ResidentLiveScene::report() const {
             dp.cache.pixels=cur.cache.pixels;
         }
         const double denom=dp.frames?double(dp.frames):1.0;
+        if (state.hostPick)
+            result.insert("host_picking",state.hostPick->report());
         result.insert("forest_presentation",QJsonObject{
             {"host_bypass",state.compareBudget==0},
             {"host_bypass_worlds",QString::number(state.hostBypassWorlds)},

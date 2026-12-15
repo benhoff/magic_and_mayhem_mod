@@ -119,7 +119,7 @@ void InputForwarder::applyEdgeScroll(int dx,int dy,Qt::KeyboardModifiers mods){
     if(stateChanged)heartbeat();
 }
 void InputForwarder::updateEdgeScroll(QPointF viewportPosition,Qt::KeyboardModifiers mods){
-    if(!edgeScrolling_ || suspended_ || !target_ || !buttons_.isEmpty()){
+    if(!edgeScrolling_ || suspended_ || !target_ || !buttons_.isEmpty() || leftPending_ || boxDragging_){
         applyEdgeScroll(0,0,mods);
         return;
     }
@@ -138,7 +138,16 @@ void InputForwarder::updateEdgeScroll(QPointF viewportPosition,Qt::KeyboardModif
     else if(viewportPosition.y()>=bounds.bottom()-my)dy=1;
     applyEdgeScroll(dx,dy,mods);
 }
+void InputForwarder::cancelNativeDrag(){
+    const bool had=leftPending_||boxDragging_;
+    leftPending_=false;boxDragging_=false;leftAllowBox_=false;
+    if(had){
+        if(hostPick_.updateBoxSelect)hostPick_.updateBoxSelect(std::nullopt,false,false);
+        if(hostPick_.boxOverlayChanged)hostPick_.boxOverlayChanged(std::nullopt);
+    }
+}
 void InputForwarder::release(){
+    cancelNativeDrag();
     QSet<uint8_t> keys(forwardedKeys_.cbegin(),forwardedKeys_.cend());
     for(auto key:edgeScrollKeys_)keys.insert(key);
     const auto buttons=buttons_;
@@ -151,7 +160,10 @@ void InputForwarder::release(){
     virtualKeys_.clear();if(state_){constrainPosition();state_->clear();state_->publish(false,position_,viewport_.frameSize());}
     if(hadEdge && edgeScrollChanged)edgeScrollChanged(0,0);
 }
-void InputForwarder::heartbeat(){if(state_){constrainPosition();state_->publish(!suspended_ && target_ && viewport_.hasFocus() && viewport_.isVisible(),position_,viewport_.frameSize());}}
+void InputForwarder::heartbeat(){
+    if(state_){constrainPosition();state_->publish(!suspended_ && target_ && viewport_.hasFocus() && viewport_.isVisible(),position_,viewport_.frameSize());}
+    if(hostPick_.heartbeat)hostPick_.heartbeat(!suspended_ && target_ && viewport_.isVisible());
+}
 bool InputForwarder::skipDialogue(){
     if(suspended_||!target_)return false;
     const auto code=host_.keycode(XK_F12);
@@ -197,9 +209,97 @@ bool InputForwarder::eventFilter(QObject* object,QEvent* event){
     if(event->type()==QEvent::MouseMove || event->type()==QEvent::MouseButtonPress || event->type()==QEvent::MouseButtonDblClick || event->type()==QEvent::MouseButtonRelease){
         auto* mouse=static_cast<QMouseEvent*>(event);const auto b=button(mouse->button());QPoint point;
         const bool releasing=event->type()==QEvent::MouseButtonRelease;
-        if(!viewport_.imagePoint(mouse->position(),point,!buttons_.isEmpty())){
+        const bool decoupledActive=hostPick_.active && hostPick_.active() && hostPick_.updatePointer;
+        if(!leftPending_ && buttons_.isEmpty() && hudHitTest_ && hudHitTest_(mouse->position())){
+            applyEdgeScroll(0,0,mouse->modifiers());
+            if(decoupledActive){
+                QPoint hudPoint;
+                viewport_.imagePoint(mouse->position(),hudPoint,true);
+                hostPick_.updatePointer(hudPoint,viewport_.frameSize(),true);
+            }
+            return false;
+        }
+        if(!viewport_.imagePoint(mouse->position(),point,!buttons_.isEmpty() || leftPending_)){
             if(event->type()==QEvent::MouseMove)updateEdgeScroll(mouse->position(),mouse->modifiers());
             return false;
+        }
+        if(decoupledActive){
+            const auto frameSize=viewport_.frameSize();
+            if(event->type()==QEvent::MouseMove){
+                if(leftPending_){
+                    constexpr int kDragThresholdPx=6;
+                    const int dist=(point-leftPendingOrigin_).manhattanLength();
+                    if(!boxDragging_ && leftAllowBox_ && dist>=kDragThresholdPx)boxDragging_=true;
+                    if(boxDragging_){
+                        const QRect nativeBox=QRect(leftPendingOrigin_,point).normalized();
+                        const bool additive=(mouse->modifiers()&(Qt::ShiftModifier|Qt::ControlModifier))!=0;
+                        if(hostPick_.updateBoxSelect)hostPick_.updateBoxSelect(nativeBox,false,additive);
+                        if(hostPick_.boxOverlayChanged)hostPick_.boxOverlayChanged(QRectF(leftPendingWidgetOrigin_,mouse->position()).normalized());
+                    }
+                    modifiers(mouse->modifiers());heartbeat();
+                    event->accept();return true;
+                }
+                const auto dispatch=hostPick_.updatePointer(point,frameSize,false);
+                position_=(dispatch.decoupled && dispatch.insideWorld)?dispatch.pe32SafePoint:point;
+                send(XCB_MOTION_NOTIFY,0,state(mouse->modifiers()));
+                updateEdgeScroll(mouse->position(),mouse->modifiers());
+                modifiers(mouse->modifiers());heartbeat();
+                event->accept();return true;
+            }
+            if(!b)return false;
+            if(releasing && b==1 && leftPending_){
+                const bool wasBox=boxDragging_;
+                const QPoint origin=leftPendingOrigin_;
+                const auto pressMods=leftPendingModifiers_;
+                const QPoint fallbackSafe=leftPendingSafePoint_;
+                leftPending_=false;boxDragging_=false;leftAllowBox_=false;
+                if(wasBox){
+                    const QRect finalBox=QRect(origin,point).normalized();
+                    const bool additive=((mouse->modifiers()|pressMods)&(Qt::ShiftModifier|Qt::ControlModifier))!=0;
+                    if(hostPick_.updateBoxSelect)hostPick_.updateBoxSelect(finalBox,true,additive);
+                    if(hostPick_.boxOverlayChanged)hostPick_.boxOverlayChanged(std::nullopt);
+                }else{
+                    const auto clickDispatch=hostPick_.updatePointer(point,frameSize,false);
+                    position_=(clickDispatch.decoupled && clickDispatch.insideWorld)?clickDispatch.pe32SafePoint:fallbackSafe;
+                    const auto mods=mouse->modifiers()|pressMods;
+                    modifiers(mods);
+                    send(XCB_MOTION_NOTIFY,0,state(mods));
+                    if(send(XCB_BUTTON_PRESS,1,state(mods))){
+                        if(state_ && target_)state_->key(1,true);
+                        send(XCB_BUTTON_RELEASE,1,state(mods)|uint16_t(XCB_BUTTON_MASK_1));
+                        if(state_ && target_)state_->key(1,false);
+                    }
+                }
+                if(buttons_.isEmpty())updateEdgeScroll(mouse->position(),mouse->modifiers());
+                modifiers(mouse->modifiers());heartbeat();
+                event->accept();return true;
+            }
+            const auto dispatch=hostPick_.updatePointer(point,frameSize,false);
+            if(event->type()==QEvent::MouseButtonPress && b==1 && dispatch.decoupled && dispatch.insideWorld && dispatch.allowBoxSelect){
+                viewport_.setFocus(Qt::MouseFocusReason);
+                leftPending_=true;boxDragging_=false;leftAllowBox_=true;
+                leftPendingOrigin_=point;leftPendingWidgetOrigin_=mouse->position();
+                leftPendingModifiers_=mouse->modifiers();leftPendingSafePoint_=dispatch.pe32SafePoint;
+                applyEdgeScroll(0,0,mouse->modifiers());
+                modifiers(mouse->modifiers());heartbeat();
+                event->accept();return true;
+            }
+            if(event->type()==QEvent::MouseButtonDblClick && b==1)cancelNativeDrag();
+            position_=(dispatch.decoupled && dispatch.insideWorld)?dispatch.pe32SafePoint:point;
+            if(releasing){
+                if(buttons_.contains(b)){send(XCB_BUTTON_RELEASE,b,state(mouse->modifiers()));buttons_.remove(b);}
+                if(buttons_.isEmpty())updateEdgeScroll(mouse->position(),mouse->modifiers());
+            }else{
+                viewport_.setFocus(Qt::MouseFocusReason);
+                if(dispatch.decoupled && dispatch.insideWorld)send(XCB_MOTION_NOTIFY,0,state(mouse->modifiers()));
+                if(send(XCB_BUTTON_PRESS,b,state(mouse->modifiers()))){
+                    buttons_.insert(b);
+                    applyEdgeScroll(0,0,mouse->modifiers());
+                }
+            }
+            if(state_ && b && target_)state_->key(b==1?1:b==2?4:2,!releasing);
+            modifiers(mouse->modifiers());heartbeat();
+            event->accept();return true;
         }
         position_=point;
         if(event->type()==QEvent::MouseMove){
@@ -224,6 +324,7 @@ bool InputForwarder::eventFilter(QObject* object,QEvent* event){
     }
     if(event->type()==QEvent::Wheel){
         auto* wheel=static_cast<QWheelEvent*>(event);QPoint point;
+        if(hudHitTest_ && hudHitTest_(wheel->position()))return false;
         if(!viewport_.imagePoint(wheel->position(),point))return false;
         position_=point;wheel_=int(qBound(qint64(-1920),qint64(wheel_)+wheel->angleDelta().y(),qint64(1920)));
         // Preserve sub-notch deltas; bound one dispatch to 16 notches.

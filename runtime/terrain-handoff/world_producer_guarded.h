@@ -29,9 +29,23 @@
  * producer/sort/sweep path.
  */
 #include "../../reconstruction/rendering/scene_picking_state.h"
+#include "../../protocols/include/mnm/host_pick_v1.h"
+
+typedef struct {
+    u32 flags;
+    u32 map_generation;
+    int ground_x, ground_y, ground_z;
+    int ground_depth, actor_depth, artifact_depth;
+    u32 actor_slot;
+    u32 artifact_slot;
+    u32 hover_kind;
+    u32 box_commit_seq;
+    u32 box_actor_mask[MNM_HOST_PICK_MASK_WORDS];
+} HostPickSnapshot;
 
 typedef struct {
     int active;
+    int host_pick_active;
     u32 receiver;
     u32 queue;
     u32 view;
@@ -59,10 +73,275 @@ typedef struct {
     u32 art_view;
 
     MnmScenePickState pick;
+    HostPickSnapshot host_pick;
 } WorldProducerBypassState;
 
 static int live_scene_producer_bypass_installed;
 static WorldProducerBypassState wp_bypass;
+
+static u32* host_pick_words;
+static int host_pick_opened;
+static int host_pick_disabled;
+static u32 host_pick_last_hb;
+static u32 host_pick_seen_tick;
+static u32 host_pick_applied_worlds;
+static u32 host_pick_sync_clicks;
+static u32 host_pick_commit_ack;
+static u32 host_pick_commit_selected;
+
+static void host_pick_close(void) {
+    if (host_pick_words) {
+        UnmapViewOfFile(host_pick_words);
+        host_pick_words = 0;
+    }
+    host_pick_opened = 0;
+}
+
+static void host_pick_open(void) {
+    if (host_pick_opened || host_pick_disabled) return;
+    host_pick_opened = 1;
+    char flag[4];
+    const u32 flen = GetEnvironmentVariableA(MNM_HOST_PICK_ENABLE, flag, sizeof flag);
+    if (flen == 1u && flag[0] == '0') {
+        host_pick_disabled = 1;
+        return;
+    }
+    char path[1040];
+    u32 n = GetEnvironmentVariableA("MNM_HOST_PICK_CHANNEL", path, 1024u);
+    if (!n) {
+        n = GetEnvironmentVariableA("MNM_WORLD_CONTINUOUS", path, 1024u);
+        if (!n || n >= 1024u) return;
+        copy((u8*)(path + n), (const u8*)MNM_HOST_PICK_SUFFIX, 6u);
+    } else if (n >= 1024u) {
+        return;
+    }
+    HANDLE file = CreateFileA(path, 0xc0000000u, 3u, 0, 3u, 0x80u, 0);
+    if (file == (HANDLE)-1) return;
+    u32 high = 0u;
+    const u32 size = GetFileSize(file, &high);
+    HANDLE mapping = (size == MNM_HOST_PICK_BYTES && !high)
+                         ? CreateFileMappingA(file, 0, 4u, 0u, 0u, 0)
+                         : 0;
+    CloseHandle(file);
+    if (!mapping) return;
+    u32* p = (u32*)MapViewOfFile(mapping, 2u | 4u, 0u, 0u, MNM_HOST_PICK_BYTES);
+    CloseHandle(mapping);
+    if (!p) return;
+    if (!mnm_host_pick_header(p)) {
+        UnmapViewOfFile(p);
+        return;
+    }
+    host_pick_words = p;
+}
+
+static int host_pick_read(HostPickSnapshot* out) {
+    if (!host_pick_words) host_pick_open();
+    if (!host_pick_words || !out) return 0;
+    u32* p = host_pick_words;
+    if (!mnm_host_pick_header(p)) return 0;
+    const u32 seq = __atomic_load_n(p + MNM_HPK_HOST_SEQ, __ATOMIC_ACQUIRE);
+    if (!seq || (seq & 1u)) return 0;
+    u32 buf[MNM_HPK_ENGINE_SEQ - MNM_HPK_ACTIVE];
+    for (u32 i = 0u; i < (MNM_HPK_ENGINE_SEQ - MNM_HPK_ACTIVE); ++i)
+        buf[i] = __atomic_load_n(p + MNM_HPK_ACTIVE + i, __ATOMIC_RELAXED);
+    __atomic_thread_fence(__ATOMIC_ACQUIRE);
+    if (seq != __atomic_load_n(p + MNM_HPK_HOST_SEQ, __ATOMIC_ACQUIRE)) return 0;
+    for (u32 i = MNM_HPK_HOST_RES_FIRST; i < MNM_HPK_ENGINE_SEQ; ++i)
+        if (buf[i - MNM_HPK_ACTIVE] != 0u) return 0;
+    const u32 is_active = buf[MNM_HPK_ACTIVE - MNM_HPK_ACTIVE];
+    const u32 hb = buf[MNM_HPK_HEARTBEAT - MNM_HPK_ACTIVE];
+    const u32 flags = buf[MNM_HPK_FLAGS - MNM_HPK_ACTIVE];
+    const u32 map_gen = buf[MNM_HPK_MAP_GENERATION - MNM_HPK_ACTIVE];
+    const u32 now = GetTickCount();
+    if (hb != host_pick_last_hb) {
+        host_pick_last_hb = hb;
+        host_pick_seen_tick = now;
+    }
+    if (is_active != 1u || !hb || (flags & ~MNM_HOST_PICK_ALL_FLAGS) != 0u ||
+        (now - host_pick_seen_tick) > MNM_HOST_PICK_LEASE_MS)
+        return 0;
+    if (!(flags & MNM_HOST_PICK_FLAG_VALID) || map_gen != generation) return 0;
+    out->flags = flags;
+    out->map_generation = map_gen;
+    out->ground_x = (int)buf[MNM_HPK_GROUND_X - MNM_HPK_ACTIVE];
+    out->ground_y = (int)buf[MNM_HPK_GROUND_Y - MNM_HPK_ACTIVE];
+    out->ground_z = (int)buf[MNM_HPK_GROUND_Z - MNM_HPK_ACTIVE];
+    out->ground_depth = (int)buf[MNM_HPK_GROUND_DEPTH - MNM_HPK_ACTIVE];
+    out->actor_depth = (int)buf[MNM_HPK_ACTOR_DEPTH - MNM_HPK_ACTIVE];
+    out->artifact_depth = (int)buf[MNM_HPK_ARTIFACT_DEPTH - MNM_HPK_ACTIVE];
+    out->actor_slot = buf[MNM_HPK_ACTOR_SLOT - MNM_HPK_ACTIVE];
+    out->artifact_slot = buf[MNM_HPK_ARTIFACT_SLOT - MNM_HPK_ACTIVE];
+    out->hover_kind = buf[MNM_HPK_HOVER_KIND - MNM_HPK_ACTIVE];
+    out->box_commit_seq = buf[MNM_HPK_BOX_COMMIT_SEQ - MNM_HPK_ACTIVE];
+    for (u32 i = 0u; i < MNM_HOST_PICK_MASK_WORDS; ++i)
+        out->box_actor_mask[i] = buf[MNM_HPK_BOX_MASK_FIRST - MNM_HPK_ACTIVE + i];
+    return 1;
+}
+
+static void host_pick_publish_feedback(u32 receiver, u32 hover_kind) {
+    if (!host_pick_words) return;
+    u32* p = host_pick_words;
+    u32 vp[4] = {0u, 0u, 0u, 0u};
+    if (receiver && readable(receiver + 0x11u, 16u)) {
+        for (u32 i = 0u; i < 4u; ++i) vp[i] = word((void*)(receiver + 0x11u + i * 4u));
+    }
+    const u32 mode = readable(0x6903e8u, 4u) ? word((void*)0x6903e8u) : 0u;
+    const u32 row[15] = {
+        host_pick_applied_worlds, host_pick_sync_clicks,
+        host_pick_commit_ack, host_pick_commit_selected,
+        hover_kind, mode, vp[0], vp[1], vp[2], vp[3],
+        0u, 0u, 0u, 0u, 0u
+    };
+    const u32 seq = __atomic_load_n(p + MNM_HPK_ENGINE_SEQ, __ATOMIC_RELAXED);
+    __atomic_store_n(p + MNM_HPK_ENGINE_SEQ, seq + 1u, __ATOMIC_SEQ_CST);
+    for (u32 i = 0u; i < 15u; ++i)
+        __atomic_store_n(p + MNM_HPK_APPLIED_WORLDS + i, row[i], __ATOMIC_RELAXED);
+    __atomic_store_n(p + MNM_HPK_ENGINE_SEQ, seq + 2u, __ATOMIC_RELEASE);
+}
+
+static u32 host_pick_resolve_actor(u32 slot, u32 actor_base, u32 actor_cap) {
+    if (slot == MNM_HOST_PICK_NONE_SLOT || !actor_base || slot >= actor_cap || slot >= MNM_LSW_ACTORS)
+        return 0u;
+    const u32 a = actor_base + slot * 0xe4bu;
+    if (!readable(a, 0x178u) || word((void*)a) != slot || !word((void*)(a + 4u)))
+        return 0u;
+    return a;
+}
+
+static u32 host_pick_resolve_artifact(u32 slot, u32 art_base, u32 art_cap) {
+    if (slot == MNM_HOST_PICK_NONE_SLOT || !art_base || slot >= art_cap || slot >= 1024u)
+        return 0u;
+    const u32 ap = art_base + slot * 0x7eu;
+    if (!readable(ap, 0x7eu) || word((void*)ap) != slot || !word((void*)(ap + 4u)))
+        return 0u;
+    return ap;
+}
+
+static int host_pick_selection_ready(u32 a) {
+    if (!readable(a, 0x900u)) return 0;
+    const u32 list = word((void*)(a + 0x8f9u));
+    const u32 profile = word((void*)(a + 0xacu));
+    if (!readable(profile, 4u) || !readable(list, 12u) || word((void*)(list + 8u)) > 16u)
+        return 0;
+    const u32 sentinel = word((void*)(list + 4u));
+    if (!readable(sentinel, 12u)) return 0;
+    u32 node = word((void*)sentinel);
+    u32 seen = 0u;
+    while (node != sentinel) {
+        if (++seen > 16u || !readable(node, 44u)) return 0;
+        node = word((void*)node);
+    }
+    return 1;
+}
+
+static void host_pick_commit_box_select(const HostPickSnapshot* hp, u32 local_player,
+                                        u32 actor_base, u32 actor_cap) {
+    if (!(hp->flags & MNM_HOST_PICK_FLAG_BOX_COMMIT) || !hp->box_commit_seq ||
+        hp->box_commit_seq == host_pick_commit_ack)
+        return;
+    host_pick_commit_ack = hp->box_commit_seq;
+    host_pick_commit_selected = 0u;
+    if (local_player >= 8u || !actor_base || !actor_cap || actor_cap > MNM_LSW_ACTORS)
+        return;
+    static const u8 sel_bytes[8] = {0x57,0x8b,0xf9,0x8b,0x8f,0xa8,0x00,0x00};
+    static const u8 desel_bytes[8] = {0x53,0x57,0x8b,0xf9,0x33,0xdb,0x39,0x5f};
+    if (!readable(0x5073d0u, 8u) || !same((const void*)0x5073d0u, sel_bytes, 8u) ||
+        !readable(0x5074f0u, 8u) || !same((const void*)0x5074f0u, desel_bytes, 8u))
+        return;
+    const u32 used_count = readable(0x6df180u, 4u) ? word((void*)0x6df180u) : 0u;
+    const u32 limit = used_count < actor_cap ? used_count : actor_cap;
+    if (!limit || !readable(actor_base, limit * 0xe4bu)) return;
+    u8 want[MNM_LSW_ACTORS];
+    zero(want, sizeof want);
+    u32 candidates = 0u;
+    for (u32 i = 0u; i < limit; ++i) {
+        if (!(hp->box_actor_mask[i >> 5] & (1u << (i & 31u)))) continue;
+        const u32 a = actor_base + i * 0xe4bu;
+        if (word((void*)a) != i || !word((void*)(a + 4u))) continue;
+        if ((int)word((void*)(a + 0xe4u)) <= 0 || word((void*)(a + 0x174u)) != local_player) continue;
+        const u32 type = word((void*)(a + 0xa8u));
+        if (type == 22u || type == 27u) continue;
+        if (!host_pick_selection_ready(a)) return;
+        want[i] = 1u;
+        ++candidates;
+    }
+    if (!candidates) return;
+    const int additive = (hp->flags & MNM_HOST_PICK_FLAG_BOX_ADDITIVE) != 0u;
+    if (!additive) {
+        for (u32 i = 0u; i < limit; ++i) {
+            const u32 a = actor_base + i * 0xe4bu;
+            if (!word((void*)(a + 4u))) continue;
+            if ((word((void*)(a + 0x68u)) || word((void*)(a + 0x70u))) && !want[i]) {
+                if (!host_pick_selection_ready(a)) return;
+            }
+        }
+        for (u32 i = 0u; i < limit; ++i) {
+            const u32 a = actor_base + i * 0xe4bu;
+            if (!word((void*)(a + 4u))) continue;
+            if ((word((void*)(a + 0x68u)) || word((void*)(a + 0x70u))) && !want[i]) {
+                ((void (__attribute__((thiscall)) *)(void*))0x5074f0u)((void*)a);
+            }
+        }
+    }
+    u32 total_selected = 0u;
+    for (u32 i = 0u; i < limit; ++i) {
+        const u32 a = actor_base + i * 0xe4bu;
+        if (!word((void*)(a + 4u))) continue;
+        if (want[i] && !word((void*)(a + 0x68u))) {
+            ((void (__attribute__((thiscall)) *)(void*))0x5073d0u)((void*)a);
+        }
+        if (word((void*)(a + 0x68u))) ++total_selected;
+    }
+    if (readable(0x6df17cu, 4u)) put((u8*)0x6df17cu, total_selected > 1u ? 1u : 0u);
+    if (readable(0x6903e8u, 4u) && readable(0x6e984cu, 4u)) {
+        const u32 cur_mode = word((void*)0x6903e8u);
+        if (cur_mode == 3u || cur_mode == 0u) {
+            put((u8*)0x6903e8u, word((void*)0x6e984cu) ? 1u : 0u);
+        }
+    }
+    host_pick_commit_selected = candidates;
+}
+
+static void host_pick_populate_state(MnmScenePickState* dst, const HostPickSnapshot* hp,
+                                     const Grid* g, u32 actor_base, u32 actor_cap,
+                                     u32 art_base, u32 art_cap) {
+    const int floor_depth = -((int)((MnmDrawU32)g->width << 6));
+    dst->depthFloor = floor_depth;
+    dst->groundDepth = floor_depth;
+    dst->actorDepth = floor_depth;
+    dst->artifactDepth = floor_depth;
+    dst->groundX = -1;
+    dst->groundY = -1;
+    dst->groundZ = -1;
+    dst->pickedActor = 0u;
+    dst->pickedArtifact = 0u;
+    if ((hp->flags & MNM_HOST_PICK_FLAG_HUD_CAPTURED) ||
+        (hp->flags & MNM_HOST_PICK_FLAG_BOX_SELECT))
+        return;
+    if ((hp->flags & MNM_HOST_PICK_FLAG_GROUND) &&
+        hp->ground_x >= 0 && (u32)hp->ground_x < g->width &&
+        hp->ground_y >= 0 && (u32)hp->ground_y < g->height &&
+        hp->ground_z >= 0 && (u32)hp->ground_z < g->layers) {
+        dst->groundX = hp->ground_x;
+        dst->groundY = hp->ground_y;
+        dst->groundZ = hp->ground_z;
+        dst->groundDepth = hp->ground_depth;
+    }
+    if (hp->flags & MNM_HOST_PICK_FLAG_ACTOR) {
+        const u32 a = host_pick_resolve_actor(hp->actor_slot, actor_base, actor_cap);
+        if (a) {
+            dst->pickedActor = a;
+            dst->actorDepth = hp->actor_depth;
+        }
+    }
+    if (hp->flags & MNM_HOST_PICK_FLAG_ARTIFACT) {
+        const u32 ap = host_pick_resolve_artifact(hp->artifact_slot, art_base, art_cap);
+        if (ap) {
+            dst->pickedArtifact = ap;
+            dst->artifactDepth = hp->artifact_depth;
+        }
+    }
+}
 
 static int wp_mem_read(void* ctx, MnmDrawU32 address, void* dst, MnmDrawU32 size) {
     (void)ctx;
@@ -219,6 +498,7 @@ static int live_scene_producer_bypass_begin(u32 receiver, u32 view, u32 scene_by
         return 0;
 
     wp_bypass.active = 1;
+    wp_bypass.host_pick_active = host_pick_read(&wp_bypass.host_pick);
     wp_bypass.receiver = receiver;
     wp_bypass.queue = q;
     wp_bypass.view = view;
@@ -246,6 +526,35 @@ static int live_scene_producer_bypass_begin(u32 receiver, u32 view, u32 scene_by
 
 static void live_scene_producer_bypass_after_traversal(u32 receiver) {
     if (!wp_bypass.active || wp_bypass.receiver != receiver) return;
+    if (wp_bypass.host_pick_active) {
+        /* Re-read latest synchronous host pick so fast pointer moves during traversal apply immediately. */
+        HostPickSnapshot latest;
+        if (host_pick_read(&latest)) wp_bypass.host_pick = latest;
+        host_pick_populate_state(&wp_bypass.pick, &wp_bypass.host_pick, &wp_bypass.grid,
+                                 wp_bypass.actor_base, wp_bypass.actor_cap,
+                                 wp_bypass.art_base, wp_bypass.art_cap);
+        if (wp_bypass.actor_base && wp_bypass.actor_cap) {
+            const int boxing = (wp_bypass.host_pick.flags & MNM_HOST_PICK_FLAG_BOX_SELECT) != 0u;
+            const u32 lim = wp_bypass.actor_cap < MNM_LSW_ACTORS ? wp_bypass.actor_cap : MNM_LSW_ACTORS;
+            for (u32 i = 0u; i < lim; ++i) {
+                const u32 a = wp_bypass.actor_base + i * 0xe4bu;
+                if (!word((void*)(a + 4u))) continue;
+                const u32 marked = boxing &&
+                    ((wp_bypass.host_pick.box_actor_mask[i >> 5] & (1u << (i & 31u))) != 0u) ? 1u : 0u;
+                put((u8*)(a + 0x74u), marked);
+            }
+        }
+        host_pick_commit_box_select(&wp_bypass.host_pick, wp_bypass.local_player,
+                                    wp_bypass.actor_base, wp_bypass.actor_cap);
+        ++host_pick_applied_worlds;
+        int owner_of_picked = -1;
+        if (wp_bypass.pick.pickedActor && readable(wp_bypass.pick.pickedActor + 0x174u, 4u))
+            owner_of_picked = (int)word((void*)(wp_bypass.pick.pickedActor + 0x174u));
+        mnm_pick_resolve_hover(&wp_bypass.pick, (int)wp_bypass.local_player, owner_of_picked);
+        host_pick_publish_feedback(receiver, (u32)wp_bypass.pick.hoverKind);
+    } else if (host_pick_words) {
+        host_pick_publish_feedback(receiver, readable(0x6a5134u, 4u) ? word((void*)0x6a5134u) : 0u);
+    }
     /* Publish pre-hover pick outputs and water nonWaterCount so 0x4fd160..0x4fd255
      * resolves 0x6a5134, updates 0x4a3c70/0x4a5850 cursor, and updates 0x4ff1d0! */
     put((u8*)(receiver + 0x1e9u), (u32)wp_bypass.pick.actorDepth);
@@ -261,6 +570,46 @@ static void live_scene_producer_bypass_after_traversal(u32 receiver) {
      * so SceneSession never depends on PE32 occlusion bits. */
     put((u8*)0x5e41b0u, 1u);
     put((u8*)(MAP + 0x66ceu), 0u);
+}
+
+/* Exported for MnmRtsControls.dll to refresh PE32 pick globals right before
+ * 0x4fdad0 executes a World mouse click (eliminating 1-frame pick lag). */
+__attribute__((used)) u32 __attribute__((stdcall)) TerrainHandoffSyncHostPickV1(void) {
+    const u32 incoming = GetLastError();
+    u32 synced = 0u;
+    if (live_scene_producer_bypass_enabled && GetCurrentThreadId() == owner && active && !edit_depth) {
+        HostPickSnapshot hp;
+        Grid g;
+        if (host_pick_read(&hp) && grid(&g) && g.cells == owned_cells &&
+            readable(0x6def58u, 8u) && readable(0x6b1248u, 8u) && readable(0x644520u, 4u)) {
+            const u32 abase = word((void*)0x6def58u), acap = word((void*)0x6def5cu);
+            const u32 artbase = word((void*)0x6b1248u), artcap = word((void*)0x6b124cu);
+            const u32 lp = word((void*)0x644520u);
+            MnmScenePickState st;
+            zero((u8*)&st, sizeof st);
+            host_pick_populate_state(&st, &hp, &g, abase, acap, artbase, artcap);
+            int picked_owner = -1;
+            if (st.pickedActor && readable(st.pickedActor + 0x174u, 4u))
+                picked_owner = (int)word((void*)(st.pickedActor + 0x174u));
+            mnm_pick_resolve_hover(&st, lp < 8u ? (int)lp : -1, picked_owner);
+            if (readable(0x689930u + 0x1e9u, 12u)) {
+                put((u8*)(0x689930u + 0x1e9u), (u32)st.actorDepth);
+                put((u8*)(0x689930u + 0x1edu), (u32)st.groundDepth);
+                put((u8*)(0x689930u + 0x1f1u), (u32)st.artifactDepth);
+            }
+            put((u8*)0x6c5488u, (u32)st.groundX);
+            put((u8*)0x6c5484u, (u32)st.groundY);
+            put((u8*)0x6cbb64u, (u32)st.groundZ);
+            put((u8*)0x656600u, st.pickedActor);
+            put((u8*)0x6dbea4u, st.pickedArtifact);
+            put((u8*)0x6a5134u, (u32)st.hoverKind);
+            ++host_pick_sync_clicks;
+            host_pick_publish_feedback(0x689930u, (u32)st.hoverKind);
+            synced = 1u;
+        }
+    }
+    SetLastError(incoming);
+    return synced;
 }
 
 static void wp_visit_cell(u32 receiver) {
@@ -297,7 +646,7 @@ static void wp_visit_cell(u32 receiver) {
                 wp_bypass.non_water_count += 1u;
             }
         }
-        if (admitted) {
+        if (admitted && !wp_bypass.host_pick_active) {
             const u32 body_idx = word((void*)(def + 0x84u + 4u * wp_bypass.view));
             if (body_idx != 0u) {
                 /* Fast coarse screen-space reject: terrain sprites sit within [-128,+128] of anchor. */
@@ -339,7 +688,7 @@ static void wp_visit_cell(u32 receiver) {
     }
 
     /* 3. Artifact picking (SM11: 30px proximity for first, RLE 0x57dcf0 for chained). */
-    if (admitted && art_head != 0xffffu && wp_bypass.art_base && wp_bypass.art_cap) {
+    if (admitted && !wp_bypass.host_pick_active && art_head != 0xffffu && wp_bypass.art_base && wp_bypass.art_cap) {
         u32 guard = 0u;
         int is_first = 1;
         for (u32 aslot = art_head; aslot != 0xffffu && aslot < wp_bypass.art_cap && guard < wp_bypass.art_cap; ++guard) {
@@ -404,6 +753,7 @@ static void wp_visit_cell(u32 receiver) {
             const u32 refreshed_f10 = half((const u8*)(here + 10u));
             const int is_body = (occ_cell == here) || ((refreshed_f10 & 1u) != 0u);
             if (admitted && is_body && sighted) {
+                if (!wp_bypass.host_pick_active) {
                 const u32 desc = word((void*)(a + 0xb4u));
                 const u32 def = word((void*)(a + 0xacu));
                 const u32 aasset = word((void*)(a + 0xccu));
@@ -445,6 +795,7 @@ static void wp_visit_cell(u32 receiver) {
                             }
                         }
                     }
+                }
                 }
                 /* Conditional particle R250 jitter draw (SM03/SM09). */
                 if (word((void*)(a + 0x798u)) && word((void*)(a + 0xa0u)) != 1u &&

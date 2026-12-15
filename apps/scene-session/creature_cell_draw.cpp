@@ -208,6 +208,7 @@ void appendCreature(std::vector<SceneCreatureCellDraw>& rows,std::size_t index,
         }
         historySlot=&slot;
     }
+    const int preJitterY=y;
     // Levitate vertical screen-Y jitter (0x4fa522..0x4fa55f): executes after picking
     // and visual history recording, shifting body/secondary/shadow/overlays upward.
     if (style.levitateJitter && rng) {
@@ -222,6 +223,8 @@ void appendCreature(std::vector<SceneCreatureCellDraw>& rows,std::size_t index,
                                 actor.owner!=cells.player)?2u:basePalette;
     {
         SceneCreatureCellDraw bodyRow{index,style.kind,x,y,reconstruction::spriteDepthKey(depth,view),finalShade};
+        bodyRow.isBody=true;
+        bodyRow.preJitterY=preJitterY;
         bodyRow.rasterClipOffset=clipOffset;
         bodyRow.paletteIndex=bodyPalette;
         bodyRow.waterSinkDelta=style.waterSinkDelta;

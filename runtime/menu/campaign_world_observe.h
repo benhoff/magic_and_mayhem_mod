@@ -5,6 +5,7 @@ static u32 campaign_world_ticks,campaign_exit_ticks;
 #include "creature_hover.h"
 #include "order_lines.h"
 #include "idle_creatures.h"
+#include "hud_actions.h"
 #include "map_resource_boundaries.h"
 #include "dialogue_skip.h"
 #include "dialogue_card.h"
@@ -43,7 +44,7 @@ static u32 THIS campaign_world_tick(void* object){
     combat_trace_sample(object);SetLastError(error);
     dialogue_skip_tick(object);SetLastError(error);
     creature_hover_sample(object);
-    if(object==(void*)0x6cbb78)idle_creatures_sample();
+    if(object==(void*)0x6cbb78){idle_creatures_sample();hud_actions_sample();}
     dialogue_card_sample(object);
     cursor_shape_sample();
     if(measure)mnm_gameplay_fps_publish(gameplay_fps_words,before,get((void*)0x6c4830),&gameplay_fps_previous,&gameplay_fps_observed);

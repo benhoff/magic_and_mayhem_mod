@@ -43,6 +43,8 @@ struct SceneCreatureCellDraw {
     std::optional<std::uint32_t> bodyFrameOverride{};
     std::optional<assets::ResourceId> overlayResource{};
     bool isAfterimage = false;
+    bool isBody = false;
+    int preJitterY = 0;
     unsigned paletteIndex = 0;
     int waterSinkDelta = -30000;
     bool allowTwoPass = false;

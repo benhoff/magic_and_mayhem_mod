@@ -141,15 +141,20 @@ LiveSceneQueueComparison compareQueue(const SceneSession& scene,const SceneFrame
             }
         }
     }
-    const auto pick=scene.pickGround(plan,reference.mouseX,reference.mouseY);
+    const auto pick=scene.pickScene(plan,reference.mouseX,reference.mouseY);
     result.plannedGround=pick.ground
         ? game::Point{int(pick.ground->column),int(pick.ground->row),int(pick.ground->layer)}
         : game::Point{-1,-1,-1};
     result.referenceGround=reference.ground;
-    result.plannedDepth=pick.terrainDepth;
+    result.plannedDepth=pick.groundDepth;
     result.referenceDepth=reference.groundDepth;
     result.groundMatches=result.plannedDepth==result.referenceDepth &&
         (pick.ground ? result.plannedGround==result.referenceGround : result.referenceGround.x==-1);
+    result.plannedActor=pick.actor;
+    result.plannedActorDepth=pick.actorDepth;
+    result.plannedArtifact=pick.artifactSlot;
+    result.plannedArtifactDepth=pick.artifactDepth;
+    result.plannedHoverKind=pick.hoverKind;
     return result;
 }
 
@@ -437,7 +442,7 @@ bool LiveSceneWorldPlayer::prepareResources(const LiveSceneWorldInput& input,boo
 }
 
 SceneFramePlan LiveSceneWorldPlayer::prepare(const LiveSceneWorldInput& input,bool capturePresort,
-        bool flatDrawsOnly) {
+        bool flatDrawsOnly,const LiveSceneHostPickOverride* hostPick) {
     const bool rebind=prepareResources(input,false);
     const auto& raw=input.terrain->geometry;
     SceneSourceSnapshot source;
@@ -527,6 +532,8 @@ SceneFramePlan LiveSceneWorldPlayer::prepare(const LiveSceneWorldInput& input,bo
         }
         auto pose=item.pose;
         pose.resource=*resolved;
+        if (hostPick && hostPick->active)
+            pose.pointerHit=hostPick->hoverArtifactSlot && *hostPick->hoverArtifactSlot==pose.slot;
         source.artifacts.push_back(std::move(pose));
     }
     source.particles=input.particles;
@@ -539,7 +546,7 @@ SceneFramePlan LiveSceneWorldPlayer::prepare(const LiveSceneWorldInput& input,bo
     source.clipPadX=input.clipPadX;
     source.clipPadY=input.clipPadY;
     source.highRes=input.highRes;
-    source.boxSelectRect=input.boxSelectRect;
+    source.boxSelectRect=(hostPick && hostPick->active)?hostPick->boxSelectRect:input.boxSelectRect;
     const auto bindSpriteBank=[&](const assets::ResourceId& id,std::uint32_t artHash,
                                   std::uint32_t frameCount,const char* label) {
         const auto binding=std::find_if(profile_.assets.begin(),profile_.assets.end(),
@@ -615,6 +622,10 @@ SceneFramePlan LiveSceneWorldPlayer::prepare(const LiveSceneWorldInput& input,bo
         entity.fine=entry.fine;
         entity.width=entry.width;
         entity.creatureDraw=entry.creatureDraw;
+        if (hostPick && hostPick->active && entity.creatureDraw) {
+            entity.creatureDraw->pointerHit=!hostPick->boxSelectRect &&
+                hostPick->hoverActorSlot && *hostPick->hoverActorSlot==entry.identity.slot;
+        }
         entity.effectCellOrder=entry.effectCellOrder;
         entity.effectDraw=entry.effectDraw;
         if (entry.effectDraw) entity.projectEffectFromCell=true;
@@ -693,7 +704,14 @@ SceneFramePlan LiveSceneWorldPlayer::prepare(const LiveSceneWorldInput& input,bo
     }
     SceneFrameOptions options{};
     options.flatDrawsOnly=flatDrawsOnly;
-    return scene_->prepare(std::move(source),std::move(options));
+    auto plan=scene_->prepare(std::move(source),std::move(options));
+    if (plan.pickSnapshot) {
+        auto annotated=std::const_pointer_cast<ScenePickSnapshot>(plan.pickSnapshot);
+        annotated->worldGeneration=input.world;
+        annotated->mapGeneration=input.terrain?input.terrain->generation:0u;
+        lastPickSnapshot_=plan.pickSnapshot;
+    }
+    return plan;
 }
 
 LiveTerrainBodyPlan LiveSceneWorldPlayer::prepareTerrain(const LiveSceneWorldInput& input) {
@@ -743,8 +761,15 @@ render::GpuFrame LiveSceneWorldPlayer::draw(const LiveSceneWorldInput& input,ren
     return draw(input,legacy,nullptr,comparison,compareComposition,{},priorCanvas);
 }
 
+std::optional<ScenePickResult> LiveSceneWorldPlayer::pickScene(int x,int y,
+        std::optional<reconstruction::TerrainViewport> boxRect) const {
+    if (!lastPickSnapshot_) return std::nullopt;
+    return lastPickSnapshot_->pick(x,y,boxRect);
+}
+
 render::GpuFrame LiveSceneWorldPlayer::drawScene(const LiveSceneWorldInput& rawInput,
-        const render::GpuFrame* priorCanvas) {
+        const render::GpuFrame* priorCanvas,
+        const LiveSceneHostPickOverride* hostPick) {
     std::optional<LiveSceneWorldInput> expanded;
     if (targetSurface_ && !rawInput.reference) {
         expanded=rawInput;
@@ -753,7 +778,7 @@ render::GpuFrame LiveSceneWorldPlayer::drawScene(const LiveSceneWorldInput& rawI
     const auto& input=expanded?*expanded:rawInput;
     using Clock=std::chrono::steady_clock;
     const auto t0=Clock::now();
-    auto plan=prepare(input,false,!optBaseline_);
+    auto plan=prepare(input,false,!optBaseline_,hostPick);
     const auto planEpoch=plan.epoch;
     const auto t1=Clock::now();
     const render::SceneBatchBudget budget=optBaseline_
@@ -901,5 +926,6 @@ void LiveSceneWorldPlayer::retire() {
     hasCamera_=false;
     terrainPath_.clear();
     terrainBytes_.clear();
+    lastPickSnapshot_.reset();
 }
 }

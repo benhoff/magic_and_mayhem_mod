@@ -13,6 +13,9 @@
 #include "creature_title_preference.hpp"
 #include "idle_creatures_overlay.hpp"
 #include "order_lines_overlay.hpp"
+#include "box_select_overlay.hpp"
+#include "host_pick_coordinator.hpp"
+#include "live_gameplay_hud.hpp"
 #include "audio_cli.hpp"
 #include "voice_bridge.hpp"
 #include "music_bridge.hpp"
@@ -264,7 +267,46 @@ public:
                 statusBar()->showMessage(state.ready?(state.screen==7?QString("Spell selection connected. Edits apply on Start battle. Time remaining: %1").arg(state.spells.seconds<0?QString("expired"):QString::number(state.spells.seconds)):state.screen==14?"Battle setup connected. Edits apply when opening Map, changing a player or starting.":"Native menu connected to the engine. Other actions are available through Use original menus."):"Waiting for the engine menu transition…");
             };
         }
-        if(opengl_){gl_=new GlViewport(viewport_);gl_->setObjectName("nativeGameViewport");gl_->shouldRestorePlatformSurface=[this]{return nativeActive() && !residentTerminal_;};connect(gl_,&GlViewport::frameSwapped,this,[this]{if(nativeActive()&&gl_->isVisible()&&(!menuStack_||menuStack_->currentWidget()==viewport_))++nativePaintedFrames_;});layout_->addWidget(gl_);gl_->hide();input_=std::make_unique<InputForwarder>(*gl_,host_);}
+        if(opengl_){gl_=new GlViewport(viewport_);gl_->setObjectName("nativeGameViewport");gl_->shouldRestorePlatformSurface=[this]{return nativeActive() && !residentTerminal_;};connect(gl_,&GlViewport::frameSwapped,this,[this]{if(nativeActive()&&gl_->isVisible()&&(!menuStack_||menuStack_->currentWidget()==viewport_))++nativePaintedFrames_;});layout_->addWidget(gl_,1);gl_->hide();input_=std::make_unique<InputForwarder>(*gl_,host_);
+            boxSelect_=std::make_unique<BoxSelectOverlay>(*gl_);
+            auto hostPick=[this]() -> std::shared_ptr<HostPickCoordinator> {
+                if(renderWorker_)return renderWorker_->hostPick();
+                if(residentWorld_)return residentWorld_->hostPick();
+                return nullptr;
+            };
+            input_->setHudHitTest([this](QPointF pos){
+                if(!gl_)return false;
+                const QPoint p=pos.toPoint();
+                if(auto* child=gl_->childAt(p)){
+                    if(child->isVisible()&&!child->testAttribute(Qt::WA_TransparentForMouseEvents))return true;
+                }
+                return false;
+            });
+            InputForwarder::HostPickAdapter adapter;
+            adapter.active=[this,hostPick]{
+                if(residentTerminal_||(media_&&media_->movieActive())||(menuStack_&&menuStack_->currentWidget()!=viewport_))return false;
+                auto hp=hostPick();return hp&&hp->active();
+            };
+            adapter.updatePointer=[hostPick](QPoint pos,QSize size,bool hudCaptured){
+                InputForwarder::HostPickResult out;
+                if(auto hp=hostPick()){
+                    const auto d=hp->updatePointer(pos,size,hudCaptured);
+                    out.decoupled=d.decoupled;out.insideWorld=d.insideWorld;
+                    out.allowBoxSelect=d.allowBoxSelect;out.pe32SafePoint=d.pe32SafePoint;
+                }
+                return out;
+            };
+            adapter.updateBoxSelect=[hostPick](std::optional<QRect> box,bool commit,bool additive){
+                if(auto hp=hostPick())hp->updateBoxSelect(box,commit,additive);
+            };
+            adapter.boxOverlayChanged=[this](std::optional<QRectF> rect){
+                if(boxSelect_)boxSelect_->setSelectionRect(rect);
+            };
+            adapter.heartbeat=[hostPick](bool alive){
+                if(auto hp=hostPick())hp->heartbeat(alive);
+            };
+            input_->setHostPickAdapter(std::move(adapter));
+        }
         auto* toolbar=addToolBar("Game");toolbar->setMovable(false);
         launch_=new QPushButton("Launch game",this);launch_->setObjectName("launchGame");toolbar->addWidget(launch_);
         restart_=new QPushButton("Hard restart",this);toolbar->addWidget(restart_);
@@ -327,6 +369,39 @@ public:
                 dialogueSkip_=std::make_unique<DialogueSkipOverlay>(*gl_);
                 dialogueSkip_->card=[this]{return !residentTerminal_&&menuStack_->currentWidget()==viewport_?liveMenus_->dialogueCard():std::nullopt;};
                 dialogueSkip_->skip=[this]{return !residentTerminal_&&liveMenus_->running()&&menuStack_->currentWidget()==viewport_&&!(media_&&media_->movieActive())&&input_->skipDialogue();};
+                liveHud_=new LiveGameplayHud(viewport_);
+                layout_->addWidget(liveHud_);
+                liveHud_->setVisible(qEnvironmentVariable("MNM_NATIVE_HUD")=="1");
+                auto* hudToggle=new QPushButton("Native HUD",this);
+                hudToggle->setObjectName("toggleNativeHud");hudToggle->setCheckable(true);
+                hudToggle->setChecked(liveHud_->isVisible());
+                connect(hudToggle,&QPushButton::toggled,liveHud_,&QWidget::setVisible);
+                toolbar->addWidget(hudToggle);
+                connect(liveHud_,&LiveGameplayHud::spellSlotRequested,this,[this](std::uint32_t slot){
+                    if(liveMenus_&&liveMenus_->hudActionsAvailable())liveMenus_->hudActions().selectSpellSlot(slot);
+                });
+                connect(liveHud_,&LiveGameplayHud::cancelSpellRequested,this,[this]{
+                    if(liveMenus_&&liveMenus_->hudActionsAvailable())liveMenus_->hudActions().cancelSpell();
+                });
+                connect(liveHud_,&LiveGameplayHud::focusWizardRequested,this,[this]{
+                    if(liveMenus_&&liveMenus_->hudActionsAvailable())liveMenus_->hudActions().selectWizard(true);
+                });
+                connect(liveHud_,&LiveGameplayHud::cameraMoveToCellRequested,this,[this](mnm::hud::CellCoord cell){
+                    if(liveMenus_&&liveMenus_->hudActionsAvailable()&&cell.x>=0&&cell.y>=0)
+                        liveMenus_->hudActions().moveCameraToCell(std::uint32_t(cell.x),std::uint32_t(cell.y),cell.z>=0?std::uint32_t(cell.z):0u);
+                });
+                connect(liveHud_,&LiveGameplayHud::cameraRotateRequested,this,[this](bool cw){
+                    if(liveMenus_&&liveMenus_->hudActionsAvailable())liveMenus_->hudActions().rotateCamera(cw);
+                });
+                connect(liveHud_,&LiveGameplayHud::stopSelectionRequested,this,[this]{
+                    if(liveMenus_&&liveMenus_->hudActionsAvailable())liveMenus_->hudActions().stopSelection();
+                });
+                connect(liveHud_,&LiveGameplayHud::togglePauseRequested,this,[this]{
+                    if(liveMenus_&&liveMenus_->hudActionsAvailable())liveMenus_->hudActions().togglePause();
+                });
+                connect(liveHud_,&LiveGameplayHud::openMenuRequested,this,[this]{
+                    if(liveMenus_&&liveMenus_->hudActionsAvailable())liveMenus_->hudActions().openMenu();
+                });
             }
             presentation_->addControls(*toolbar);presentation_->hideInFullscreen(*toolbar);
             presentation_->hideInFullscreen(*dock);presentation_->hideInFullscreen(*statusBar());
@@ -350,7 +425,14 @@ public:
             finished();statusBar()->showMessage(QString("Launcher exited with status %1.").arg(code));
         });
         poll_.setInterval(250);connect(&poll_,&QTimer::timeout,this,[this]{GlViewport::ActivityScope activity(gl_,GlViewport::Activity::WindowDiscovery);discover();});
-        inputTimer_.setInterval(50);connect(&inputTimer_,&QTimer::timeout,this,[this]{GlViewport::ActivityScope activity(gl_,GlViewport::Activity::InputHeartbeat);if(input_)input_->heartbeat();});
+        inputTimer_.setInterval(50);connect(&inputTimer_,&QTimer::timeout,this,[this]{GlViewport::ActivityScope activity(gl_,GlViewport::Activity::InputHeartbeat);if(input_)input_->heartbeat();
+            if(liveHud_&&liveHud_->isVisible()&&liveMenus_){
+                const bool inWorld=!residentTerminal_&&(!menuStack_||menuStack_->currentWidget()==viewport_)&&!(media_&&media_->movieActive());
+                liveHud_->applyState(inWorld?liveMenus_->hudActionsState():std::nullopt,
+                                     inWorld?liveMenus_->creatureHover():std::nullopt,
+                                     inWorld?liveMenus_->gameplayProgress():std::nullopt);
+            }
+        });
         frames_.setObjectName("native-frame-poll");commandDrain_.setObjectName("native-command-drain");poll_.setObjectName("legacy-window-discovery");inputTimer_.setObjectName("native-input-heartbeat");
         frames_.setInterval(16);commandDrain_.setSingleShot(true);commandDrain_.setInterval(0);
         const auto pollFrame=[this]{
@@ -768,6 +850,8 @@ private:
         if(commands_){if(restarting_)commands_->abort();else if(!commands_->finishProducer()){rendererFinished=false;log_->appendPlainText("Native command producer stopped: "+commands_->error());}commands_.reset();}
         residentWorld_.reset();
         voices_.reset();media_.reset();if(input_)input_->suspend(residentTerminal_);
+        if(boxSelect_)boxSelect_->setSelectionRect(std::nullopt);
+        if(liveHud_)liveHud_->applyState(std::nullopt);
         if(input_)input_->setTarget(0);
         if(input_)input_->setState(nullptr);
         inputTimer_.stop();inputState_.reset();
@@ -815,6 +899,8 @@ private:
     QLabel* performanceCaptureState_=nullptr;qint64 performanceStatusAt_=0;
     std::unique_ptr<ViewportPresentation> presentation_;
     std::unique_ptr<OrderLinesOverlay> orderLines_;
+    std::unique_ptr<BoxSelectOverlay> boxSelect_;
+    LiveGameplayHud* liveHud_=nullptr;
     std::unique_ptr<IdleCreaturesOverlay> idleCreatures_;
     std::unique_ptr<DialogueSkipOverlay> dialogueSkip_;
     std::unique_ptr<GameRestartAction> restartAction_;

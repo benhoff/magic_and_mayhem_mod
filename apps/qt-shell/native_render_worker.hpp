@@ -33,6 +33,7 @@ public:
     QString error() const{return status_.error;}
     const mnm::render::CommandResult* result() const{return status_.hasResult?&status_.result:nullptr;}
     QJsonObject report() const{return status_.report;}
+    std::shared_ptr<HostPickCoordinator> hostPick() const{return world_?world_->hostPick():nullptr;}
     std::function<void()> framePresented;
     // GUI callback, delivered atomically with the picked-up image/identity.
     std::function<void(OrderLinesSnapshot)> orderLinesPresented;

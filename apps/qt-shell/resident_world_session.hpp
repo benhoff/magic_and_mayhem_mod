@@ -19,6 +19,7 @@ class GlViewport;
 class ResidentProfileCapture;
 struct ResidentWorldGpuBackend;
 class ResidentLiveScene;
+class HostPickCoordinator;
 // Application service: strictly pairs a completed native World with an ordered
 // command import and an independently verified original return before reuse.
 class ResidentWorldSession final {
@@ -56,6 +57,7 @@ public:
     }
     void saveReport(const QString&);
     QJsonArray ackTimingReport() const;
+    std::shared_ptr<HostPickCoordinator> hostPick() const;
 private:
     static bool productionRetired(bool asynchronous,std::uint64_t completed,const mnm::render::GpuProductionQueue::Stats& p){
         return !asynchronous || (p.error.empty() && p.submitted==completed && p.produced==completed && p.taken==completed && !p.outstanding);

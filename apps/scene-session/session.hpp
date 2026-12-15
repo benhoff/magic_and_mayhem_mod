@@ -56,6 +56,55 @@ struct SceneFrameEntry {
     return {key, kind == 9 ? 0 : draw.anchorX, kind == 9 ? 0 : draw.anchorY, kind};
   }
 };
+struct ScenePickResult {
+  std::optional<reconstruction::PickedGround> ground;
+  std::int32_t groundDepth = 0;
+  std::optional<SceneIdentity> actor;
+  std::int32_t actorDepth = 0;
+  std::optional<std::uint32_t> artifactSlot;
+  std::int32_t artifactDepth = 0;
+  reconstruction::WorldHitClass hoverKind = reconstruction::WorldHitClass::none;
+  std::vector<std::uint32_t> boxSelectedActorSlots;
+};
+// Immutable, thread-safe picking snapshot built during SceneSession::compose.
+// Evaluates terrain, artifacts, creatures, and native box-select in exact
+// traversal order at arbitrary native viewport coordinates without OpenGL calls.
+struct ScenePickSnapshot {
+  struct MaskFrame {
+    std::uint32_t width = 0, height = 0;
+    std::int32_t originX = 0, originY = 0;
+    std::vector<std::uint8_t> opaque;
+    bool hit(std::int32_t anchorX, std::int32_t anchorY,
+             std::int32_t pointX, std::int32_t pointY) const noexcept;
+    bool overlapsRect(std::int32_t anchorX, std::int32_t anchorY,
+                      std::int32_t left, std::int32_t top,
+                      std::int32_t right, std::int32_t bottom) const noexcept;
+  };
+  struct MaskBank {
+    std::uint64_t revision = 0;
+    std::vector<MaskFrame> frames;
+  };
+  enum class EntryKind : std::uint8_t { terrain = 0, artifact = 1, creature = 2 };
+  struct Entry {
+    EntryKind kind = EntryKind::terrain;
+    bool flag = false; // artifact: isFirstInCell; creature: eligible (living or Raise Dead)
+    std::uint16_t bankIndex = 0;
+    std::uint32_t visit = 0;
+    std::uint32_t frame0 = 0, frame1 = 0, frame2 = 0;
+    std::int32_t x = 0, y = 0, depth = 0;
+    std::uint32_t a = 0, b = 0, c = 0; // terrain: col/row/layer; artifact: slot; creature: slot/gen/owner
+  };
+  std::uint64_t epoch = 0, serial = 0, worldGeneration = 0;
+  std::uint32_t mapGeneration = 0, mapWidth = 0, mapHeight = 0, mapLayers = 0;
+  std::int32_t depthFloor = 0;
+  reconstruction::TerrainViewport viewport{};
+  std::array<int, 2> surface{};
+  std::vector<std::shared_ptr<const MaskBank>> maskBanks;
+  std::vector<Entry> entries;
+  ScenePickResult pick(int x, int y,
+                       std::optional<reconstruction::TerrainViewport> boxRect = {},
+                       int proxRadius = 15) const;
+};
 struct SceneFramePlan {
 private:
   friend class SceneSession;
@@ -70,6 +119,7 @@ public:
   std::vector<SceneFrameEntry::QueueRow> presortRows;
   std::map<assets::ResourceId, std::uint64_t> resources;
   std::vector<reconstruction::VisibilityOwner> owners;
+  std::shared_ptr<const ScenePickSnapshot> pickSnapshot;
   bool hasFlatDraws() const noexcept { return flatDrawsOnly_; }
 };
 // Complete application rendering owner. Simulation supplies immutable semantic
@@ -117,6 +167,7 @@ class SceneSession {
     std::vector<std::uint32_t> identities;
   };
   std::map<assets::ResourceId, VisibilityBank> visibilityCache_;
+  std::map<assets::ResourceId, std::shared_ptr<const ScenePickSnapshot::MaskBank>> pickMaskCache_;
   std::optional<reconstruction::SpriteVisibilityGrid> visibilityGrid_;
   const void* decodedCatalogPtr_ = nullptr;
   std::size_t decodedCatalogSize_ = 0;
@@ -205,6 +256,9 @@ public:
               bool capturePickDraws = true,
               render::SceneStart = render::SceneStart::background);
   reconstruction::GroundPickingResult pickGround(const SceneFramePlan &, int x, int y) const;
+  ScenePickResult pickScene(const SceneFramePlan &, int x, int y,
+                            std::optional<reconstruction::TerrainViewport> boxRect = {},
+                            int proxRadius = 15) const;
   // Frontmost opaque copy draw in the current rendered frame. An opaque
   // non-creature draw can cover a creature. Effects with other composites
   // do not claim the pixel.

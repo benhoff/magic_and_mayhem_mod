@@ -482,7 +482,7 @@ static int open_ring(const char* path) {
 }
 int WIN DllMain(void* instance,u32 reason,void* reserved) {
     (void)instance; (void)reserved;
-    if (reason==0) {queue_profile_close(); world_close_plan(); world_close_queue();}
+    if (reason==0) {host_pick_close(); queue_profile_close(); world_close_plan(); world_close_queue();}
     if (reason==0 && lighting_session_shadow) UnmapViewOfFile(lighting_session_shadow);
     if (reason==0 && published_light) UnmapViewOfFile(published_light);
     if (reason==0 && redcap_cache) UnmapViewOfFile(redcap_cache);

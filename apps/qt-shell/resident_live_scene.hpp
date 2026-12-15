@@ -2,7 +2,9 @@
 
 #include "../../renderer/blit.hpp"
 #include <QJsonObject>
+#include <memory>
 
+class HostPickCoordinator;
 namespace mnm::legacy {struct CanvasProducerStream;}
 namespace mnm::scene {struct LiveSceneWorldInput; class LiveSceneWorldPlayer;}
 
@@ -27,6 +29,7 @@ public:
     ~ResidentLiveScene();
     static bool forestPresentationEnabled();
     bool hostBypassActive() const;
+    std::shared_ptr<HostPickCoordinator> hostPick() const;
     std::shared_ptr<const mnm::scene::LiveSceneWorldInput> capture(std::uint64_t world);
     mnm::render::GpuFrame drawBypass(mnm::render::GlBlitter&,
         const std::shared_ptr<const mnm::scene::LiveSceneWorldInput>&,

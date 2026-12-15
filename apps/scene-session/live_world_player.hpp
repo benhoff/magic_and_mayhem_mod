@@ -49,6 +49,11 @@ struct LiveSceneQueueComparison {
     game::Point plannedGround, referenceGround;
     int plannedDepth=0, referenceDepth=0;
     bool groundMatches=false;
+    std::optional<SceneIdentity> plannedActor;
+    int plannedActorDepth=0;
+    std::optional<std::uint32_t> plannedArtifact;
+    int plannedArtifactDepth=0;
+    reconstruction::WorldHitClass plannedHoverKind=reconstruction::WorldHitClass::none;
 };
 
 struct LiveSceneDiffPixel {
@@ -71,6 +76,13 @@ struct LiveSceneDrawProfile {
     render::ResourceCacheStats cache{};
 };
 
+struct LiveSceneHostPickOverride {
+    bool active=false;
+    std::optional<std::uint32_t> hoverActorSlot;
+    std::optional<std::uint32_t> hoverArtifactSlot;
+    std::optional<reconstruction::TerrainViewport> boxSelectRect;
+};
+
 // Owner-thread adapter. The resident producer retains its legacy frame until
 // this candidate is complete. Only the World viewport is replaced.
 class LiveSceneWorldPlayer {
@@ -84,7 +96,11 @@ public:
     render::GpuFrame draw(const LiveSceneWorldInput&,render::SurfaceId legacy,
                           LiveSceneComparison* comparison=nullptr,bool compareComposition=false,
                           const render::GpuFrame* priorCanvas=nullptr);
-    render::GpuFrame drawScene(const LiveSceneWorldInput&,const render::GpuFrame* priorCanvas=nullptr);
+    render::GpuFrame drawScene(const LiveSceneWorldInput&,const render::GpuFrame* priorCanvas=nullptr,
+                               const LiveSceneHostPickOverride* hostPick=nullptr);
+    std::shared_ptr<const ScenePickSnapshot> lastPickSnapshot() const {return lastPickSnapshot_;}
+    std::optional<ScenePickResult> pickScene(int x,int y,
+        std::optional<reconstruction::TerrainViewport> boxRect={}) const;
     LiveSceneDrawProfile drawProfile() const;
     using ReferenceReader = std::function<render::Image()>;
     using RasterObserver = std::function<void(const SceneFramePlan&, const assets::ResourceManager&,
@@ -107,7 +123,8 @@ private:
                           const RasterObserver& observer={},
                           const render::GpuFrame* priorCanvas=nullptr);
     SceneFramePlan prepare(const LiveSceneWorldInput&, bool capturePresort=false,
-                           bool flatDrawsOnly=false);
+                           bool flatDrawsOnly=false,
+                           const LiveSceneHostPickOverride* hostPick=nullptr);
     SceneLayerSource bind(const LiveSceneEntity&);
     struct BindKey {
         std::uint8_t family=0, width=0, flags=0;
@@ -173,5 +190,6 @@ private:
     bool hasCamera_=false;
     LiveSceneDrawProfile drawProfile_{};
     render::ResourceCacheStats retiredCacheStats_{};
+    std::shared_ptr<const ScenePickSnapshot> lastPickSnapshot_;
 };
 }

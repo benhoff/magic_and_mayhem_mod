@@ -2,9 +2,13 @@
 #include "gl_viewport.hpp"
 #include "window_host.hpp"
 #include <QObject>
+#include <QPointF>
+#include <QRect>
+#include <QRectF>
 #include <QSet>
 #include <QHash>
 #include <functional>
+#include <optional>
 #include <utility>
 #include "input_state.hpp"
 
@@ -32,9 +36,26 @@ public:
     int edgeScrollMargin() const{return edgeScrollMargin_;}
     std::pair<int,int> edgeScrollDirection() const{return {edgeScrollDx_,edgeScrollDy_};}
     std::function<void(int,int)> edgeScrollChanged;
+
+    struct HostPickResult {
+        bool decoupled = false;
+        bool insideWorld = false;
+        bool allowBoxSelect = false;
+        QPoint pe32SafePoint;
+    };
+    struct HostPickAdapter {
+        std::function<bool()> active;
+        std::function<HostPickResult(QPoint nativePos, QSize nativeSize, bool hudCaptured)> updatePointer;
+        std::function<void(std::optional<QRect> nativeBox, bool commit, bool additive)> updateBoxSelect;
+        std::function<void(std::optional<QRectF> widgetRect)> boxOverlayChanged;
+        std::function<void(bool alive)> heartbeat;
+    };
+    void setHudHitTest(std::function<bool(QPointF)> fn) { hudHitTest_ = std::move(fn); }
+    void setHostPickAdapter(HostPickAdapter adapter) { cancelNativeDrag(); hostPick_ = std::move(adapter); }
 protected:
     bool eventFilter(QObject* object,QEvent* event) override;
 private:
+    void cancelNativeDrag();
     bool send(uint8_t type,uint8_t detail,uint16_t state);
     void constrainPosition();
     uint16_t state(Qt::KeyboardModifiers modifiers) const;
@@ -50,4 +71,10 @@ private:
     QSet<unsigned> edgeScrollVks_;
     QSet<uint8_t> edgeScrollKeys_;
     QSet<int> reservedPanChords_;
+    std::function<bool(QPointF)> hudHitTest_;
+    HostPickAdapter hostPick_;
+    bool leftPending_=false,boxDragging_=false,leftAllowBox_=false;
+    QPoint leftPendingOrigin_,leftPendingSafePoint_;
+    QPointF leftPendingWidgetOrigin_;
+    Qt::KeyboardModifiers leftPendingModifiers_;
 };

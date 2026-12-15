@@ -75,12 +75,12 @@ void GlViewport::paintRaster(QPainter& painter){
 }
 void GlViewport::paintEvent(QPaintEvent* event){
     if(!raster_){QWidget::paintEvent(event);return;}
-    emit aboutToCompose();
+    Q_EMIT aboutToCompose();
     if(gpuFrame_.valid() && framePaintTiming)framePaintTiming(false);
     {QPainter painter(this);paintRaster(painter);}
     observePaint(acceptance_.enabled()?grabFramebuffer():QImage{},!frameSize().isEmpty());
     if(gpuFrame_.valid() && framePaintTiming)framePaintTiming(true);
-    emit frameSwapped();
+    Q_EMIT frameSwapped();
 }
 QImage GlViewport::grabFramebuffer(){
     if(canvas_)return canvas_->grabFramebuffer();

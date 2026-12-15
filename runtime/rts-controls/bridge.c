@@ -203,13 +203,15 @@ static int viewport(u32 x,u32 y) {
 #include "summon_lineage.h"
 #include "task_valuation.h"
 #include "group_task_execution.h"
-static int clicked_actor(u32 x,u32 y,u32* slot) {
+static int clicked_actor(u32 x,u32 y,u32* slot,int host_synced) {
     u8* camera=(void*)0x689930;
     /* Picking globals are render-owned: require the callback's current point,
      * class and exact live pool identity, rather than treating any old hit as a
-     * current click. Spell targeting, drag and other classes keep their input. */
+     * current click. When host picking just synchronized 0x656600/0x6a5134
+     * synchronously for this click, trust the freshly synced pick instead of
+     * comparing against PE32's last traversal mouse coordinate. */
     if(get((void*)0x6903e8)>1||get((void*)0x6a5134)!=2||
-       get(camera+0x91)!=x||get(camera+0x95)!=y||!viewport(x,y)||!capture())return 0;
+       (!host_synced&&(get(camera+0x91)!=x||get(camera+0x95)!=y))||!viewport(x,y)||!capture())return 0;
     u32 pool=get((void*)0x6def58),actor=get((void*)0x656600);
     if(actor<pool||(actor-pool)%0xe4b)return 0;
     *slot=(actor-pool)/0xe4b;
@@ -351,19 +353,33 @@ u32 THIS RtsControlsWorldKeyV1(void* object,u32 window,u32 message,u32 vk,u32 lp
 
 typedef void (WIN *CombatAttackClick)(u32);
 static CombatAttackClick combat_attack_click;
+typedef u32 (WIN *HostPickSyncFn)(void);
+static HostPickSyncFn host_pick_sync_fn;
+
+static int sync_host_pick_before_mouse(void) {
+    if(!host_pick_sync_fn) {
+        void* mod=GetModuleHandleA("MnmTerrainHandoff.dll");
+        if(mod) host_pick_sync_fn=(HostPickSyncFn)GetProcAddress(mod,"TerrainHandoffSyncHostPickV1");
+    }
+    return host_pick_sync_fn ? (int)host_pick_sync_fn() : 0;
+}
 
 /* Preserve all eleven original mouse arguments, including modifier words.
  * The first word carries button edge flags; only left selection is extended. */
 static u32 THIS mouse_impl(void* object,u32 a,u32 b,u32 c,u32 d,u32 e,u32 f,
                       u32 g,u32 h,u32 shift,u32 control,u32 alt) {
     u32 error=GetLastError();
+    int host_synced=0;
+    if(object==(void*)0x689930&&(world()||summon_quick_world())&&owned_thread()) {
+        if(a&0x7fu) host_synced=sync_host_pick_before_mouse();
+    }
     if(object==(void*)0x689930&&world()&&owned_thread()) {
         if(a&3u){policy.cycle_valid=0;policy.last_valid=0;}
         if(a&0x6cu || (click_valid&&!near_click(b,c)))click_valid=click_released=0;
         if((a&2u)&&click_valid)click_released=1;
         if((a&1u)&&!(a&12u)) {
             u32 slot=0,now=GetTickCount(),camera[14];camera_signature(camera);
-            if(!shift&&!control&&!alt&&clicked_actor(b,c,&slot)) {
+            if(!shift&&!control&&!alt&&clicked_actor(b,c,&slot,host_synced)) {
                 int twice=click_valid&&click_released&&slot==click_slot&&
                     generations[slot]==click_generation&&snapshot.owner==click_owner&&
                     snapshot.actors[slot].type==click_type&&
@@ -945,6 +961,7 @@ static int install(void) {
     return ok;
 }
 #include "idle_creatures.h"
+#include "hud_actions.h"
 #include "../../protocols/include/mnm/rts_identity_v1.h"
 /* Read-only access to the existing reset counters. No capture(), owner/thread
  * adoption, generation initialization, helper calls or simulation writes. */

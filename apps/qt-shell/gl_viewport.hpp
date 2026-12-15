@@ -24,7 +24,7 @@ public:
     void update();
     void repaint();
     bool rasterPresentation() const{return raster_;}
-signals:
+Q_SIGNALS:
     void frameSwapped();
     void aboutToCompose();
 public:
