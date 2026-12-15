@@ -82,6 +82,9 @@ bool DialogueSkipOverlay::loadAssets(const QString& root,QString* error){
     }catch(const std::exception& e){if(error)*error=QString::fromUtf8(e.what());layouts_.clear();return false;}
 }
 void DialogueSkipOverlay::refresh(){
+    if(nativeDialogueOwned&&nativeDialogueOwned()){
+        viewport_.setOverlayRegion({},{});button_->hide();return;
+    }
     const auto current=card?card():std::nullopt;
     if(!current){previous_.reset();viewport_.setOverlayRegion({},{});button_->hide();return;}
     if(!previous_||previous_->sequence!=current->sequence){publication_.restart();previous_=current;}

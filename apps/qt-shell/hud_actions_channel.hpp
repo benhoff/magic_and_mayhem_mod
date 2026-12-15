@@ -79,6 +79,27 @@ struct HudActionAlert {
     QString text;
 };
 
+struct HudDialogueCardSnapshot {
+    bool active = false;
+    std::uint32_t eventId = 0;
+    std::uint32_t style = 0;
+    QRect panel;
+    QSize canvas;
+    QString heading;
+    QString portrait;
+    QString body;
+};
+
+struct HudConfirmModalSnapshot {
+    bool active = false;
+    std::uint32_t sequence = 0;
+    std::uint32_t buttonCount = 0;
+    std::uint32_t ownerScreen = 0;
+    QString prompt;
+    QString button0;
+    QString button1;
+};
+
 struct HudActionsState {
     std::uint32_t sequence = 0;
     std::uint32_t epoch = 0;
@@ -123,6 +144,8 @@ struct HudActionsState {
     std::vector<HudActionRival> rivals;
     HudActionHoverTarget hoverTarget;
     std::vector<HudActionAlert> alerts;
+    HudDialogueCardSnapshot dialogue;
+    HudConfirmModalSnapshot modal;
     bool ready = false;
     bool pending = false;
 
@@ -180,12 +203,14 @@ public:
         publish(alive);
     }
 
-    void setNativeHudActive(bool active, bool nativeCursor = false) {
+    void setNativeHudActive(bool active, bool nativeCursor = false, bool nativeOverlays = false) {
         std::uint32_t next = hostFlags_ & ~(MNM_HUD_HOST_FLAG_NATIVE_HUD_ACTIVE |
-                                            MNM_HUD_HOST_FLAG_NATIVE_CURSOR_ACTIVE);
+                                            MNM_HUD_HOST_FLAG_NATIVE_CURSOR_ACTIVE |
+                                            MNM_HUD_HOST_FLAG_NATIVE_OVERLAYS_ACTIVE);
         if (active) next |= MNM_HUD_HOST_FLAG_NATIVE_HUD_ACTIVE;
         if (active && nativeCursor) next |= MNM_HUD_HOST_FLAG_NATIVE_CURSOR_ACTIVE;
-        if (next != hostFlags_ || active) {
+        if (nativeOverlays) next |= MNM_HUD_HOST_FLAG_NATIVE_OVERLAYS_ACTIVE;
+        if (next != hostFlags_ || active || nativeOverlays) {
             hostFlags_ = next;
             publish(true);
         }
@@ -197,6 +222,10 @@ public:
 
     bool nativeCursorActive() const {
         return (hostFlags_ & MNM_HUD_HOST_FLAG_NATIVE_CURSOR_ACTIVE) != 0u;
+    }
+
+    bool nativeOverlaysActive() const {
+        return (hostFlags_ & MNM_HUD_HOST_FLAG_NATIVE_OVERLAYS_ACTIVE) != 0u;
     }
 
     void resetFreshness() const {
@@ -234,11 +263,17 @@ public:
         const auto rivalCount = row[MNM_HACT_RIVAL_COUNT - MNM_HACT_READY];
         const auto alertCount = row[MNM_HACT_ALERT_COUNT - MNM_HACT_READY];
         const auto hoverValid = row[MNM_HACT_HOVER_VALID - MNM_HACT_READY];
+        const auto dlgActive = row[MNM_HACT_DIALOGUE_ACTIVE - MNM_HACT_READY];
+        const auto dlgStyle = row[MNM_HACT_DIALOGUE_STYLE - MNM_HACT_READY];
+        const auto modalActive = row[MNM_HACT_MODAL_ACTIVE - MNM_HACT_READY];
+        const auto modalBtnCount = row[MNM_HACT_MODAL_BTN_COUNT - MNM_HACT_READY];
         if (ready > 1u || outcome > MNM_HUD_OUTCOME_REFUSED ||
             slotCount > MNM_HUD_MAX_SPELL_SLOTS || unitCount > MNM_HUD_MAX_UNITS ||
             (stateFlags & ~MNM_HUD_STATE_ALL_FLAGS) != 0u ||
             rivalCount > MNM_HUD_MAX_RIVALS || alertCount > MNM_HUD_MAX_ALERTS ||
             hoverValid > MNM_HUD_HOVER_TARGET_ARTIFACT ||
+            dlgActive > 1u || dlgStyle > 33u ||
+            modalActive > 1u || modalBtnCount > 2u ||
             (ready && (!epoch || owner >= 80u))) {
             return std::nullopt;
         }
@@ -389,6 +424,45 @@ public:
                 });
             }
         }
+        auto readString = [&](unsigned firstWord, unsigned maxBytes) -> QString {
+            std::vector<char> buf(maxBytes + 1u, '\0');
+            std::memcpy(buf.data(), &row[firstWord - MNM_HACT_READY], maxBytes);
+            buf[maxBytes] = '\0';
+            return QString::fromLatin1(buf.data());
+        };
+        if (fresh && ready && dlgActive == 1u) {
+            const auto dx = row[MNM_HACT_DIALOGUE_X - MNM_HACT_READY];
+            const auto dy = row[MNM_HACT_DIALOGUE_Y - MNM_HACT_READY];
+            const auto dw = row[MNM_HACT_DIALOGUE_W - MNM_HACT_READY];
+            const auto dh = row[MNM_HACT_DIALOGUE_H - MNM_HACT_READY];
+            const auto cw = row[MNM_HACT_DIALOGUE_CANVAS_W - MNM_HACT_READY];
+            const auto ch = row[MNM_HACT_DIALOGUE_CANVAS_H - MNM_HACT_READY];
+            if (((cw == 800u && ch == 600u) || (cw == 640u && ch == 480u)) &&
+                dw > 0u && dh > 0u && dw <= cw && dh <= ch &&
+                dx <= cw - dw && dy <= ch - dh) {
+                out.dialogue.active = true;
+                out.dialogue.eventId = row[MNM_HACT_DIALOGUE_EVENT - MNM_HACT_READY];
+                out.dialogue.style = dlgStyle;
+                out.dialogue.panel = QRect(int(dx), int(dy), int(dw), int(dh));
+                out.dialogue.canvas = QSize(int(cw), int(ch));
+                out.dialogue.heading = readString(MNM_HACT_DIALOGUE_HEADING_FIRST, MNM_HUD_DIALOGUE_HEADING_BYTES).trimmed();
+                out.dialogue.portrait = readString(MNM_HACT_DIALOGUE_PORTRAIT_FIRST, MNM_HUD_DIALOGUE_PORTRAIT_BYTES).trimmed();
+                out.dialogue.body = readString(MNM_HACT_DIALOGUE_BODY_FIRST, MNM_HUD_DIALOGUE_BODY_BYTES).trimmed();
+            }
+        }
+        if (fresh && modalActive == 1u && modalBtnCount >= 1u && modalBtnCount <= 2u) {
+            const auto mseq = row[MNM_HACT_MODAL_SEQ - MNM_HACT_READY];
+            if (mseq != 0u) {
+                out.modal.active = true;
+                out.modal.sequence = mseq;
+                out.modal.buttonCount = modalBtnCount;
+                out.modal.ownerScreen = row[MNM_HACT_MODAL_OWNER_SCREEN - MNM_HACT_READY];
+                out.modal.prompt = readString(MNM_HACT_MODAL_PROMPT_FIRST, MNM_HUD_MODAL_PROMPT_BYTES).trimmed();
+                out.modal.button0 = readString(MNM_HACT_MODAL_BTN0_FIRST, MNM_HUD_MODAL_BTN_BYTES).trimmed();
+                out.modal.button1 = readString(MNM_HACT_MODAL_BTN1_FIRST, MNM_HUD_MODAL_BTN_BYTES).trimmed();
+                if (out.modal.button0.isEmpty()) out.modal.button0 = QStringLiteral("OK");
+            }
+        }
         return out;
     }
 
@@ -425,6 +499,23 @@ public:
     bool openMenu() { return send(MNM_HUD_ACTION_OPEN_MENU, 0u, 0u, 0u); }
     bool selectWizard(bool focus) {
         return send(MNM_HUD_ACTION_SELECT_WIZARD, focus ? 1u : 0u, 0u, 0u);
+    }
+    bool advanceDialogue(std::uint32_t eventId) {
+        return send(MNM_HUD_ACTION_ADVANCE_DIALOGUE, eventId, 0u, 0u);
+    }
+    bool answerModal(std::uint32_t answer, std::uint32_t modalSeq) {
+        const auto state = read();
+        if (!state || !state->modal.active || state->modal.sequence != modalSeq ||
+            answer >= state->modal.buttonCount || request_ == UINT32_MAX) {
+            return false;
+        }
+        action_ = MNM_HUD_ACTION_ANSWER_MODAL;
+        arg0_ = answer;
+        arg1_ = modalSeq;
+        arg2_ = 0u;
+        ++request_;
+        publish(true);
+        return true;
     }
 
 private:

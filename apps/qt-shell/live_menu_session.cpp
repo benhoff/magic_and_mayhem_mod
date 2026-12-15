@@ -489,9 +489,11 @@ void LiveMenuSession::poll(){
                     if(stateChanged)stateChanged(next);
                     return;
                 }
-                // Original viewport owns gameplay, Preferences and Quit confirmation.
-                // Confirmation Yes/No semantics remain entirely in the original game.
+                // Original viewport owns gameplay and Preferences; when nativeConfirmModalsEnabled
+                // is active, Quit confirmation stays in native Qt (NativeConfirmModal) without
+                // dropping to the 800x600 viewport.
                 inBattle_=true;transition_=false;state_=next;
+                if(action_==MNM_MENU_MINI_QUIT&&nativeConfirmModalsEnabled)return;
                 if(restoreMiniStorage(next)||restoreCampaignPreferences(next))return;
                 if(originalViewportRequested)originalViewportRequested();
                 return;
@@ -514,7 +516,9 @@ void LiveMenuSession::poll(){
             inBattle_=true;transition_=false;state_=next;if(originalViewportRequested)originalViewportRequested();return;
         }
         if(storageMenusEnabled&&!inBattle_&&(next.screen==MNM_MENU_LOAD_SCREEN||next.screen==13)&&next.storage.modal&&next.thread==state_.thread&&next.ack==state_.ack){
-            inBattle_=true;transition_=false;state_=next;if(originalViewportRequested)originalViewportRequested();return;
+            inBattle_=true;transition_=false;state_=next;
+            if(!nativeConfirmModalsEnabled&&originalViewportRequested)originalViewportRequested();
+            return;
         }
         if(inBattle_){
             if(restoreMiniStorage(next)||restoreCampaignPreferences(next))return;

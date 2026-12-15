@@ -1,10 +1,10 @@
 #ifndef MNM_HUD_ACTIONS_V1_H
 #define MNM_HUD_ACTIONS_V1_H
-/* 4096-byte LE <menu-channel>.hud-actions (V4); semantic HUD actions & read-only
- * live HUD state snapshot. Pure numeric values, never host/PE32 pointers.
+/* 4096-byte LE <menu-channel>.hud-actions (V5); semantic HUD actions & read-only
+ * live HUD/dialogue/modal state snapshot. Pure numeric values, never pointers.
  *
  * Header words 0..3:
- *   0..1: magic ("MNMH", "UDA1"), 2: version (4), 3: bytes (4096).
+ *   0..1: magic ("MNMH", "UDA1"), 2: version (5), 3: bytes (4096).
  *
  * Host words 4..15 (only host writes, seqlock at word 4):
  *   4: host_seq, 5: alive, 6: heartbeat, 7: request_id, 8: expected_epoch,
@@ -53,12 +53,29 @@
  *   528..655: 4 recent alert/chat records (32 u32 words each):
  *     +0: (seq_low16 & 0xffff) | ((ttl_ticks & 0xffff) << 16),
  *     +1..+31: 124 bytes NUL-terminated printable ASCII text,
- *   656..1023: reserved zero.
+ *   656..863: active speech/dialogue card snapshot (208 u32 words):
+ *     656: dialogue_active (0=none, 1=ready card),
+ *     657: dialogue_event (transient speech event ID),
+ *     658: dialogue_style (1..33 static speechbox style or 0 if dynamic),
+ *     659..662: dialogue_x, dialogue_y, dialogue_w, dialogue_h,
+ *     663..664: dialogue_canvas_w, dialogue_canvas_h (800x600 or 640x480),
+ *     665..680: dialogue_heading (64 bytes NUL-terminated printable ASCII),
+ *     681..696: dialogue_portrait (64 bytes NUL-terminated printable ASCII),
+ *     697..863: dialogue_body (668 bytes NUL-terminated printable ASCII),
+ *   864..963: active confirmation modal snapshot (100 u32 words):
+ *     864: modal_active (0=none, 1=active ConfirmDialog),
+ *     865: modal_seq (monotonic open counter),
+ *     866: modal_button_count (1 or 2),
+ *     867: modal_owner_screen (active screen ID, e.g. 17 Mini, 13 Save),
+ *     868..931: modal_prompt (256 bytes NUL-terminated printable ASCII),
+ *     932..947: modal_btn0 (64 bytes NUL-terminated printable ASCII),
+ *     948..963: modal_btn1 (64 bytes NUL-terminated printable ASCII),
+ *   964..1023: reserved zero.
  */
 #define MNM_HUD_ACTIONS_SUFFIX ".hud-actions"
 #define MNM_HUD_ACTIONS_BYTES 4096u
 #define MNM_HUD_ACTIONS_WORDS 1024u
-#define MNM_HUD_ACTIONS_VERSION 4u
+#define MNM_HUD_ACTIONS_VERSION 5u
 #define MNM_HUD_ACTIONS_MAGIC0 0x484d4e4du /* MNMH */
 #define MNM_HUD_ACTIONS_MAGIC1 0x31414455u /* UDA1 */
 #define MNM_HUD_ACTIONS_LEASE_MS 1000u
@@ -72,6 +89,11 @@
 #define MNM_HUD_MAX_ALERTS 4u
 #define MNM_HUD_ALERT_WORDS 32u
 #define MNM_HUD_ALERT_TEXT_BYTES 124u
+#define MNM_HUD_DIALOGUE_HEADING_BYTES 64u
+#define MNM_HUD_DIALOGUE_PORTRAIT_BYTES 64u
+#define MNM_HUD_DIALOGUE_BODY_BYTES 668u
+#define MNM_HUD_MODAL_PROMPT_BYTES 256u
+#define MNM_HUD_MODAL_BTN_BYTES 64u
 #define MNM_HUD_SLOT_NONE 0xffffffffu
 
 enum {
@@ -90,7 +112,9 @@ enum {
     MNM_HUD_ACTION_ORDER_MOVE_CELL   = 12u,
     MNM_HUD_ACTION_SELECT_GROUP      = 13u,
     MNM_HUD_ACTION_SELECT_IDLE       = 14u,
-    MNM_HUD_ACTION_MAX               = 14u
+    MNM_HUD_ACTION_ADVANCE_DIALOGUE  = 15u,
+    MNM_HUD_ACTION_ANSWER_MODAL      = 16u,
+    MNM_HUD_ACTION_MAX               = 16u
 };
 
 enum {
@@ -130,10 +154,12 @@ enum {
 };
 
 enum {
-    MNM_HUD_HOST_FLAG_NATIVE_HUD_ACTIVE    = 1u << 0,
-    MNM_HUD_HOST_FLAG_NATIVE_CURSOR_ACTIVE = 1u << 1,
-    MNM_HUD_HOST_ALL_FLAGS                 = MNM_HUD_HOST_FLAG_NATIVE_HUD_ACTIVE |
-                                             MNM_HUD_HOST_FLAG_NATIVE_CURSOR_ACTIVE
+    MNM_HUD_HOST_FLAG_NATIVE_HUD_ACTIVE      = 1u << 0,
+    MNM_HUD_HOST_FLAG_NATIVE_CURSOR_ACTIVE   = 1u << 1,
+    MNM_HUD_HOST_FLAG_NATIVE_OVERLAYS_ACTIVE = 1u << 2,
+    MNM_HUD_HOST_ALL_FLAGS                   = MNM_HUD_HOST_FLAG_NATIVE_HUD_ACTIVE |
+                                               MNM_HUD_HOST_FLAG_NATIVE_CURSOR_ACTIVE |
+                                               MNM_HUD_HOST_FLAG_NATIVE_OVERLAYS_ACTIVE
 };
 
 enum {
@@ -217,7 +243,26 @@ enum {
     MNM_HACT_ALERT_SEQ              = 526u,
     MNM_HACT_ALERT_COUNT            = 527u,
     MNM_HACT_ALERTS_FIRST           = 528u,
-    MNM_HACT_ENGINE_RES_FIRST       = 656u
+    MNM_HACT_DIALOGUE_ACTIVE        = 656u,
+    MNM_HACT_DIALOGUE_EVENT         = 657u,
+    MNM_HACT_DIALOGUE_STYLE         = 658u,
+    MNM_HACT_DIALOGUE_X             = 659u,
+    MNM_HACT_DIALOGUE_Y             = 660u,
+    MNM_HACT_DIALOGUE_W             = 661u,
+    MNM_HACT_DIALOGUE_H             = 662u,
+    MNM_HACT_DIALOGUE_CANVAS_W      = 663u,
+    MNM_HACT_DIALOGUE_CANVAS_H      = 664u,
+    MNM_HACT_DIALOGUE_HEADING_FIRST = 665u,
+    MNM_HACT_DIALOGUE_PORTRAIT_FIRST = 681u,
+    MNM_HACT_DIALOGUE_BODY_FIRST    = 697u,
+    MNM_HACT_MODAL_ACTIVE           = 864u,
+    MNM_HACT_MODAL_SEQ              = 865u,
+    MNM_HACT_MODAL_BTN_COUNT        = 866u,
+    MNM_HACT_MODAL_OWNER_SCREEN     = 867u,
+    MNM_HACT_MODAL_PROMPT_FIRST     = 868u,
+    MNM_HACT_MODAL_BTN0_FIRST       = 932u,
+    MNM_HACT_MODAL_BTN1_FIRST       = 948u,
+    MNM_HACT_ENGINE_RES_FIRST       = 964u
 };
 
 static inline int mnm_hud_actions_header(const unsigned int* p) {

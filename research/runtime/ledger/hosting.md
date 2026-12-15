@@ -3,6 +3,52 @@
 Record new PE32 observation/hook, Wine/X11 adapter, menu/resident hosting,
 input, and launcher milestones here (newest first).
 
+## Native Qt dialogue card & universal confirmation modal overlays (hud_actions_v1 V5), 2026-12-15
+
+Upgraded `protocols/include/mnm/hud_actions_v1.h` to V5 (`4096` bytes, reusing
+reserved words `656..963`) across `runtime/rts-controls/hud_actions.h`,
+`apps/qt-shell/` (`HudActionsChannel`, `NativeDialogueCardWidget`,
+`NativeConfirmModal`, `DialogueSkipOverlay`, `LiveMenuSession`, `main.cpp`,
+`campaign_smoke_test.cpp`), and `tests/host-picking-decoupling-test.cpp`:
+
+- **V5 overlay wire contract & PE32 hooks:** Added
+  `MNM_HUD_HOST_FLAG_NATIVE_OVERLAYS_ACTIVE`, `MNM_HUD_ACTION_ADVANCE_DIALOGUE`,
+  and `MNM_HUD_ACTION_ANSWER_MODAL`. Published active `SpeechManager`
+  (`0x6c4838`) cards (`eventId`, style `1..33`, panel rect, heading, portrait,
+  body) and universal `ConfirmDialog` (`0x4cf3b0`/`0x4cefa0`/`0x4cfa70`,
+  vtable `0x5c6d74`) prompts/buttons (published even when `ready=0` in menus).
+  Bypassed legacy 800×600 `SpeechManager::Draw` (`0x5746b0`) and
+  `ConfirmDialog::Draw` (`0x4cfa70`) blits when native overlays are active
+  (counted in `#6` `bypass_cursor_overlay`) and dispatched semantic
+  `0x574980` advance and `(*cb->vtable[0])(cb, answer)` modal callbacks on
+  the owning engine thread.
+- **Pure Qt presentation widgets:** Added `NativeDialogueCardWidget` (parses
+  installed `CFG/speechbox.cfg` styles `1..33`, chroma-keys
+  `SpeechBox/800x600/Speech800x600-<id>.JPG` and
+  `Portraits/800x600/<name> 800x600.JPG`, renders converted game fonts with
+  Continue + Skip buttons) and `NativeConfirmModal` (renders
+  `Bitmaps/dlgback 800x600.bmp`, converted prompt font, 1–2 buttons with
+  Escape/Return handling and double-submit suppression). Eliminated 800×600
+  `renderedOverlay_` FBO capture during dialogue and eliminated
+  `originalViewportRequested()` 800×600 viewport drops on Quit/Storage
+  confirmation modals in normal player sessions while preserving legacy
+  `--live-menu-test` harnesses unless `MNM_NATIVE_OVERLAYS=1`.
+- **Verification:**
+  - Unit tests (`host-picking-decoupling-test` with installed assets,
+    `native-render-worker-test`, `tests/test-native-player-launcher.py` 86/86)
+    all passed on `master` (`6679aa020`).
+  - Live Apple M1 OpenGL Campaign Forest of Pain (`1440×1000` private KWin +
+    Xwayland, `Apple M1 (G13G B1)`): `returncode=0`, `journey_success=true`,
+    `normal_quit=true`, `normal_quit_retired=true`, `0` refusals, `0` user
+    journal errors, `legacy_quit_inputs=[]` (zero 800×600 viewport drops),
+    17 Hermes dialogue samples (`host_flags=7`, `bypass_cursor_overlay=1211`),
+    F12 skip resumed `world_tick` (`71 -> 73`), and all 13 steps (`native-quit-no`
+    -> resume -> `native-quit-yes` -> defeat -> main) passed with visual
+    screenshot confirmation of both overlays.
+- **Remaining boundaries:** Pixel-level HUD/card chrome equivalence and
+  multiplayer chat input remain open; no `live_equivalence` or
+  `live_replacement` status is promoted.
+
 ## Native HUD V4 completeness, seamless widescreen dialogue & #6 cursor/overlay bypass, 2026-12-15
 
 Upgraded `protocols/include/mnm/hud_actions_v1.h` to V4 (`4096` bytes) across

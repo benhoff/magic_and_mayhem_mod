@@ -1,0 +1,381 @@
+#include "native_dialogue_card.hpp"
+#include "menu_assets.hpp"
+#include "menu_fonts.hpp"
+#include "native_viewport_projection.hpp"
+#include <QColor>
+#include <QLinearGradient>
+#include <QMouseEvent>
+#include <QPainter>
+#include <QPushButton>
+#include <algorithm>
+#include <cmath>
+#include <stdexcept>
+
+namespace {
+QPoint parsePair(const QString& text) {
+    const auto fields = text.split(',');
+    if (fields.size() != 2) throw std::runtime_error("Invalid speechbox pair");
+    auto parseLeadingInt = [](const QString& raw, bool& ok) -> int {
+        const QString s = raw.trimmed();
+        int len = 0;
+        while (len < s.size() && s[len].isDigit()) ++len;
+        if (len == 0) { ok = false; return 0; }
+        return s.left(len).toInt(&ok);
+    };
+    bool okA = false, okB = false;
+    const int x = parseLeadingInt(fields.value(0), okA);
+    const int y = parseLeadingInt(fields.value(1), okB);
+    if (!okA || !okB || x < 0 || y < 0 || x > 800 || y > 600) {
+        throw std::runtime_error("Invalid speechbox pair");
+    }
+    return {x, y};
+}
+
+// Speechbox JPEGs use pure blue (0,0,255) chroma key for curved scroll edges.
+QImage stripBlueChromaKey(const QImage& src) {
+    if (src.isNull()) return {};
+    QImage img = src.convertToFormat(QImage::Format_ARGB32);
+    for (int y = 0; y < img.height(); ++y) {
+        auto* row = reinterpret_cast<QRgb*>(img.scanLine(y));
+        for (int x = 0; x < img.width(); ++x) {
+            const int r = qRed(row[x]);
+            const int g = qGreen(row[x]);
+            const int b = qBlue(row[x]);
+            if (b >= 140 && b > r + 45 && b > g + 45) {
+                row[x] = qRgba(0, 0, 0, 0);
+            } else if (b >= 110 && b > r + 30 && b > g + 30) {
+                // Soft anti-aliased edge transition on JPEG blue fringe.
+                const int diff = b - std::max(r, g);
+                const int alpha = std::clamp(255 - (diff - 30) * 16, 0, 255);
+                row[x] = qRgba(r, g, std::min(b, std::max(r, g) + 12), alpha);
+            }
+        }
+    }
+    return img.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+}
+
+QString compactButtonStyle() {
+    return QStringLiteral(
+        "QPushButton { background: qlineargradient(x1:0,y1:0,x2:0,y2:1, stop:0 #60452c, stop:1 #302219);"
+        " color: #f7e3b1; border: 1.5px solid #bd9954; border-radius: 3px; padding: 2px 8px; font-weight: 600; }"
+        "QPushButton:hover { background: qlineargradient(x1:0,y1:0,x2:0,y2:1, stop:0 #765334, stop:1 #3b281b); }"
+        "QPushButton:pressed { background: #2c1e15; }");
+}
+} // namespace
+
+NativeDialogueCardWidget::NativeDialogueCardWidget(QWidget* parent) : QWidget(parent) {
+    setObjectName(QStringLiteral("nativeDialogueCard"));
+    setAttribute(Qt::WA_TranslucentBackground, true);
+    setFocusPolicy(Qt::NoFocus);
+    setMouseTracking(true);
+
+    continueButton_ = new QPushButton(QStringLiteral("Continue"), this);
+    continueButton_->setObjectName(QStringLiteral("nativeDialogueContinue"));
+    continueButton_->setFocusPolicy(Qt::NoFocus);
+    continueButton_->setCursor(Qt::PointingHandCursor);
+    continueButton_->setToolTip(QStringLiteral("Advance dialogue (Enter / Click)"));
+    continueButton_->setStyleSheet(compactButtonStyle());
+    connect(continueButton_, &QPushButton::clicked, this, [this] {
+        if (active_) Q_EMIT advanceRequested(current_.eventId);
+    });
+
+    skipButton_ = new QPushButton(QStringLiteral("Skip"), this);
+    skipButton_->setObjectName(QStringLiteral("nativeDialogueSkip"));
+    skipButton_->setFocusPolicy(Qt::NoFocus);
+    skipButton_->setCursor(Qt::PointingHandCursor);
+    skipButton_->setToolTip(QStringLiteral("Skip this conversation (F12)"));
+    skipButton_->setStyleSheet(compactButtonStyle());
+    connect(skipButton_, &QPushButton::clicked, this, [this] {
+        if (active_) Q_EMIT skipRequested();
+    });
+
+    hide();
+}
+
+bool NativeDialogueCardWidget::loadAssets(const QString& installationRoot, QString* error) {
+    if (error) error->clear();
+    styles_.clear();
+    backgroundCache_.clear();
+    portraitCache_.clear();
+    assetsRoot_ = installationRoot;
+    assetsLoaded_ = false;
+    try {
+        const auto cfg = mnm::ui::loadMenuLayout(installationRoot, QStringLiteral("CFG"), QStringLiteral("speechbox.cfg"));
+        for (int id = 1; id <= 33; ++id) {
+            const auto key = QStringLiteral("SPEECHBOX_%1").arg(id);
+            if (!cfg.contains(key)) continue;
+            const auto section = cfg.value(key);
+            if (!section.contains(QStringLiteral("Heading")) ||
+                !section.contains(QStringLiteral("Body")) ||
+                !section.contains(QStringLiteral("Size800"))) {
+                continue;
+            }
+            BoxStyle s;
+            s.id = id;
+            s.heading = mnm::ui::rectangle(section.value(QStringLiteral("Heading")));
+            s.body = mnm::ui::rectangle(section.value(QStringLiteral("Body")));
+            if (section.contains(QStringLiteral("PicturePos"))) {
+                s.picturePos = parsePair(section.value(QStringLiteral("PicturePos")));
+            }
+            const auto s800 = parsePair(section.value(QStringLiteral("Size800")));
+            s.size800 = QSize(s800.x(), s800.y());
+            if (section.contains(QStringLiteral("Size640"))) {
+                const auto s640 = parsePair(section.value(QStringLiteral("Size640")));
+                s.size640 = QSize(s640.x(), s640.y());
+            } else {
+                s.size640 = QSize(qRound(s800.x() * 0.8), qRound(s800.y() * 0.8));
+            }
+            styles_.push_back(s);
+        }
+        mnm::ui::installMenuFonts(this, mnm::ui::loadMenuFonts(installationRoot));
+        assetsLoaded_ = !styles_.empty();
+        return assetsLoaded_;
+    } catch (const std::exception& e) {
+        if (error) *error = QString::fromUtf8(e.what());
+        styles_.clear();
+        assetsLoaded_ = false;
+        return false;
+    }
+}
+
+const NativeDialogueCardWidget::BoxStyle* NativeDialogueCardWidget::matchStyle(const HudDialogueCardSnapshot& card) const {
+    if (card.style >= 1u && card.style <= 33u) {
+        for (const auto& s : styles_) {
+            if (s.id == int(card.style)) return &s;
+        }
+    }
+    const bool is640 = card.canvas.width() == 640;
+    for (const auto& s : styles_) {
+        const QSize target = is640 ? s.size640 : s.size800;
+        if (target == card.panel.size()) return &s;
+    }
+    return nullptr;
+}
+
+QImage NativeDialogueCardWidget::backgroundForStyle(int id) {
+    if (id < 1 || id > 33 || !assetsLoaded_) return {};
+    if (auto it = backgroundCache_.constFind(id); it != backgroundCache_.cend()) return *it;
+    QImage out;
+    try {
+        QSize expected;
+        for (const auto& s : styles_) {
+            if (s.id == id) { expected = s.size800; break; }
+        }
+        const QString rel = QStringLiteral("SpeechBox/800x600/Speech800x600-%1.JPG").arg(id);
+        out = stripBlueChromaKey(mnm::ui::loadMenuImage(assetsRoot_, rel, expected));
+    } catch (...) {
+        out = QImage{};
+    }
+    backgroundCache_.insert(id, out);
+    return out;
+}
+
+QImage NativeDialogueCardWidget::portraitForName(const QString& name) {
+    const QString trimmed = name.trimmed();
+    if (trimmed.isEmpty() || !assetsLoaded_) return {};
+    const QString key = trimmed.toLower();
+    if (auto it = portraitCache_.constFind(key); it != portraitCache_.cend()) return *it;
+    QImage out;
+    try {
+        const QString rel = QStringLiteral("Portraits/800x600/%1 800x600.JPG").arg(trimmed);
+        out = stripBlueChromaKey(mnm::ui::loadMenuImage(assetsRoot_, rel, QSize(80, 100)));
+    } catch (...) {
+        out = QImage{};
+    }
+    portraitCache_.insert(key, out);
+    return out;
+}
+
+void NativeDialogueCardWidget::clearCard() {
+    if (!active_ && !isVisible()) return;
+    active_ = false;
+    current_ = {};
+    matchedStyleId_ = 0;
+    hide();
+}
+
+void NativeDialogueCardWidget::applyCard(const HudDialogueCardSnapshot& card,
+                                         const QRectF& viewportImageRect,
+                                         const QSize& frameSize) {
+    if (!card.active || viewportImageRect.isEmpty() || frameSize.isEmpty()) {
+        clearCard();
+        return;
+    }
+    const QRectF projected = projectDialoguePanelRect(card.panel, card.canvas, frameSize);
+    if (projected.isEmpty()) {
+        clearCard();
+        return;
+    }
+
+    const double sx = viewportImageRect.width() / double(frameSize.width());
+    const double sy = viewportImageRect.height() / double(frameSize.height());
+    int gx = qRound(viewportImageRect.x() + projected.x() * sx);
+    int gy = qRound(viewportImageRect.y() + projected.y() * sy);
+    int gw = std::max(260, qRound(projected.width() * sx));
+    int gh = std::max(140, qRound(projected.height() * sy));
+
+    if (parentWidget()) {
+        const QRect bounds = parentWidget()->rect().adjusted(6, 6, -6, -6);
+        gw = std::min(gw, bounds.width());
+        gh = std::min(gh, bounds.height());
+        gx = std::clamp(gx, bounds.left(), std::max(bounds.left(), bounds.right() - gw + 1));
+        gy = std::clamp(gy, bounds.top(), std::max(bounds.top(), bounds.bottom() - gh + 1));
+    }
+
+    const bool changed = !active_ ||
+                         current_.eventId != card.eventId ||
+                         current_.heading != card.heading ||
+                         current_.body != card.body ||
+                         current_.portrait != card.portrait ||
+                         current_.style != card.style ||
+                         current_.panel != card.panel ||
+                         lastImageRect_ != viewportImageRect ||
+                         lastFrameSize_ != frameSize;
+
+    current_ = card;
+    active_ = true;
+    lastImageRect_ = viewportImageRect;
+    lastFrameSize_ = frameSize;
+    const auto* style = matchStyle(card);
+    matchedStyleId_ = style ? style->id : 0;
+
+    const QRect nextGeom(gx, gy, gw, gh);
+    if (geometry() != nextGeom) setGeometry(nextGeom);
+    arrangeButtons();
+    if (!isVisible()) {
+        show();
+        raise();
+    } else {
+        raise();
+    }
+    if (changed) update();
+}
+
+void NativeDialogueCardWidget::arrangeButtons() {
+    if (!continueButton_ || !skipButton_) return;
+    const auto* style = matchStyle(current_);
+    const int btnH = std::clamp(qRound(height() * 0.13), 20, 28);
+    const int skipW = std::clamp(qRound(width() * 0.17), 56, 86);
+    const int contW = std::clamp(qRound(width() * 0.22), 74, 108);
+    const double fontScale = std::clamp(double(btnH) / 24.0, 0.72, 1.05);
+    continueButton_->setFont(mnm::ui::menuFont(this, mnm::ui::MenuFontRole::Body, 0.80 * fontScale));
+    skipButton_->setFont(mnm::ui::menuFont(this, mnm::ui::MenuFontRole::Body, 0.80 * fontScale));
+
+    if (style && style->size800.width() > 0 && style->size800.height() > 0) {
+        const double sx = double(width()) / double(style->size800.width());
+        const double sy = double(height()) / double(style->size800.height());
+        const QRect bodyRect(qRound(style->body.x() * sx), qRound(style->body.y() * sy),
+                             qRound(style->body.width() * sx), qRound(style->body.height() * sy));
+        const int px = qRound(style->picturePos.x() * sx);
+        const int py = qRound((style->picturePos.y() + 104) * sy);
+        const int pw = std::max(54, qRound(80.0 * sx));
+
+        // Put Skip directly under the portrait (matching original parchment column)
+        // when there is vertical room; otherwise place both neatly along body bottom-right.
+        if (py + btnH <= height() - 6 && px + pw <= bodyRect.left() + 8) {
+            skipButton_->setGeometry(px, py, pw, btnH);
+            const int cx = std::max(bodyRect.left(), bodyRect.right() - contW);
+            const int cy = std::clamp(bodyRect.bottom() - btnH + 2, 4, height() - btnH - 6);
+            continueButton_->setGeometry(cx, cy, contW, btnH);
+        } else {
+            const int y = std::clamp(bodyRect.bottom() - btnH + 2, 4, height() - btnH - 6);
+            const int cx = std::max(8, bodyRect.right() - contW);
+            const int sxPos = std::max(8, cx - skipW - 6);
+            continueButton_->setGeometry(cx, y, contW, btnH);
+            skipButton_->setGeometry(sxPos, y, skipW, btnH);
+        }
+    } else {
+        const int margin = 12;
+        const int y = height() - btnH - margin;
+        continueButton_->setGeometry(width() - margin - contW, y, contW, btnH);
+        skipButton_->setGeometry(width() - margin - contW - 8 - skipW, y, skipW, btnH);
+    }
+}
+
+void NativeDialogueCardWidget::resizeEvent(QResizeEvent* event) {
+    QWidget::resizeEvent(event);
+    arrangeButtons();
+}
+
+void NativeDialogueCardWidget::mousePressEvent(QMouseEvent* event) {
+    if (event->button() == Qt::LeftButton && active_) {
+        event->accept();
+        Q_EMIT advanceRequested(current_.eventId);
+        return;
+    }
+    QWidget::mousePressEvent(event);
+}
+
+void NativeDialogueCardWidget::paintEvent(QPaintEvent*) {
+    if (!active_) return;
+    QPainter p(this);
+    p.setRenderHint(QPainter::Antialiasing);
+    p.setRenderHint(QPainter::SmoothPixmapTransform);
+
+    const auto* style = matchStyle(current_);
+    const QImage bg = style ? backgroundForStyle(style->id) : QImage{};
+    const bool hasParchment = !bg.isNull();
+
+    if (hasParchment) {
+        p.drawImage(rect(), bg);
+    } else {
+        QLinearGradient fill(0, 0, 0, height());
+        fill.setColorAt(0.0, QColor(0xec, 0xdc, 0xb6, 244));
+        fill.setColorAt(1.0, QColor(0xd5, 0xbc, 0x89, 244));
+        p.setBrush(fill);
+        p.setPen(QPen(QColor("#8e6936"), 2.0));
+        p.drawRoundedRect(rect().adjusted(2, 2, -2, -2), 8, 8);
+        p.setBrush(Qt::NoBrush);
+        p.setPen(QPen(QColor("#bd9954"), 1.0));
+        p.drawRoundedRect(rect().adjusted(6, 6, -6, -6), 5, 5);
+    }
+
+    QRect portraitRect;
+    QRect headingRect;
+    QRect bodyRect;
+    double scale = 1.0;
+
+    if (style && style->size800.width() > 0 && style->size800.height() > 0) {
+        const double sx = double(width()) / double(style->size800.width());
+        const double sy = double(height()) / double(style->size800.height());
+        scale = std::min(sx, sy);
+        portraitRect = QRect(qRound(style->picturePos.x() * sx), qRound(style->picturePos.y() * sy),
+                             qRound(80.0 * sx), qRound(100.0 * sy));
+        headingRect = QRect(qRound(style->heading.x() * sx), qRound(style->heading.y() * sy),
+                            qRound(style->heading.width() * sx), qRound(style->heading.height() * sy));
+        bodyRect = QRect(qRound(style->body.x() * sx), qRound(style->body.y() * sy),
+                         qRound(style->body.width() * sx), qRound(style->body.height() * sy));
+        // Reserve bottom margin inside bodyRect so text never collides with Continue button.
+        if (continueButton_) {
+            const int reserve = continueButton_->height() + 4;
+            if (bodyRect.height() > reserve + 24) bodyRect.adjust(0, 0, 0, -reserve);
+        }
+    } else {
+        scale = std::clamp(double(width()) / 440.0, 0.75, 1.35);
+        portraitRect = QRect(14, 14, qRound(80 * scale), qRound(100 * scale));
+        const int textLeft = portraitRect.right() + 14;
+        headingRect = QRect(textLeft, 14, width() - textLeft - 14, qRound(30 * scale));
+        bodyRect = QRect(textLeft, headingRect.bottom() + 4, width() - textLeft - 14,
+                         height() - headingRect.bottom() - 44);
+    }
+
+    const QImage portrait = portraitForName(current_.portrait);
+    if (!portrait.isNull() && portraitRect.isValid()) {
+        p.drawImage(portraitRect, portrait);
+    }
+
+    const QColor inkHeading("#3a1b08");
+    const QColor inkBody("#1d1208");
+
+    if (!current_.heading.isEmpty() && headingRect.isValid()) {
+        p.setFont(mnm::ui::menuFont(this, mnm::ui::MenuFontRole::Heading, 0.92 * scale));
+        p.setPen(inkHeading);
+        p.drawText(headingRect, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine, current_.heading);
+    }
+
+    if (!current_.body.isEmpty() && bodyRect.isValid()) {
+        p.setFont(mnm::ui::menuFont(this, mnm::ui::MenuFontRole::Body, 0.90 * scale));
+        p.setPen(inkBody);
+        p.drawText(bodyRect, Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, current_.body);
+    }
+}

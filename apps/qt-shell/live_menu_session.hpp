@@ -54,6 +54,7 @@ public:
     bool campaignMiniEnabled=true;
     bool campaignQuitEnabled=true;
     bool campaignRestartEnabled=true;
+    bool nativeConfirmModalsEnabled=false;
     QString preferencesStorePath; // User-scoped by default; tests isolate it.
     QString winePrefix; // Empty selects the normal menu prefix; tests isolate each run.
     int smokeSeconds=0; // Bounded live validation only; normal sessions have no limit.
@@ -81,11 +82,15 @@ public:
     std::optional<HudActionsState> hudActionsState() const {
         return active_&&inBattle_&&!mediaActive_&&!quitting_?hudActions_.read():std::nullopt;
     }
+    std::optional<HudActionsState> hudActionsModalState() const {
+        return active_&&!mediaActive_&&!quitting_?hudActions_.read():std::nullopt;
+    }
     std::optional<mnm::hud::HudMinimapSnapshot> liveMinimap(QSize nativeViewportSize={},std::optional<unsigned> orientationOverride=std::nullopt) {
         return active_&&inBattle_&&!mediaActive_&&!quitting_?liveMinimap_.read(nativeViewportSize,orientationOverride):std::nullopt;
     }
     HudActionsChannel& hudActions() { return hudActions_; }
     bool hudActionsAvailable() const { return active_&&inBattle_&&!mediaActive_&&!quitting_; }
+    bool hudActionsChannelOpen() const { return active_&&!mediaActive_&&!quitting_; }
     bool orderLinesEnabled() const {return active_&&inBattle_&&!mediaActive_&&!quitting_;}
     bool findNextIdleCreature(){
         return active_&&inBattle_&&!mediaActive_&&!quitting_&&idleCreatures_.findNext();

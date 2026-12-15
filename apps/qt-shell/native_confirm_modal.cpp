@@ -1,0 +1,198 @@
+#include "native_confirm_modal.hpp"
+#include "menu_assets.hpp"
+#include "menu_fonts.hpp"
+#include <QEvent>
+#include <QKeyEvent>
+#include <QLinearGradient>
+#include <QPainter>
+#include <QPushButton>
+#include <algorithm>
+#include <stdexcept>
+
+NativeConfirmModal::NativeConfirmModal(QWidget* parent) : QWidget(parent) {
+    setObjectName(QStringLiteral("nativeConfirmModal"));
+    setFocusPolicy(Qt::StrongFocus);
+    setAttribute(Qt::WA_StyledBackground, false);
+    if (parent) parent->installEventFilter(this);
+
+    button0_ = new QPushButton(QStringLiteral("Yes"), this);
+    button0_->setObjectName(QStringLiteral("nativeModalButton0"));
+    button0_->setCursor(Qt::PointingHandCursor);
+    button0_->setStyleSheet(mnm::ui::menuButtonStyle());
+    connect(button0_, &QPushButton::clicked, this, [this] { submitAnswer(0u); });
+
+    button1_ = new QPushButton(QStringLiteral("No"), this);
+    button1_->setObjectName(QStringLiteral("nativeModalButton1"));
+    button1_->setCursor(Qt::PointingHandCursor);
+    button1_->setStyleSheet(mnm::ui::menuButtonStyle());
+    connect(button1_, &QPushButton::clicked, this, [this] { submitAnswer(1u); });
+
+    hide();
+}
+
+bool NativeConfirmModal::loadAssets(const QString& installationRoot, QString* error) {
+    if (error) error->clear();
+    background_ = QImage{};
+    try {
+        mnm::ui::installMenuFonts(this, mnm::ui::loadMenuFonts(installationRoot));
+        background_ = mnm::ui::loadMenuImage(installationRoot, QStringLiteral("Bitmaps/dlgback 800x600.bmp"), QSize(416, 280));
+        arrange();
+        update();
+        return !background_.isNull();
+    } catch (const std::exception& e) {
+        if (error) *error = QString::fromUtf8(e.what());
+        return false;
+    }
+}
+
+void NativeConfirmModal::clearModal() {
+    if (!active_ && !isVisible()) return;
+    active_ = false;
+    current_ = {};
+    answeredSequence_ = 0u;
+    hide();
+}
+
+void NativeConfirmModal::applyModal(const HudConfirmModalSnapshot& modal) {
+    if (!modal.active || modal.sequence == 0u || modal.buttonCount < 1u || modal.buttonCount > 2u) {
+        clearModal();
+        return;
+    }
+    const bool newModal = !active_ || current_.sequence != modal.sequence;
+    if (newModal) answeredSequence_ = 0u;
+
+    current_ = modal;
+    active_ = true;
+
+    if (parentWidget() && geometry() != parentWidget()->rect()) {
+        setGeometry(parentWidget()->rect());
+    }
+    const bool waiting = (answeredSequence_ == current_.sequence);
+    button0_->setText(current_.button0.isEmpty() ? QStringLiteral("OK") : current_.button0);
+    button0_->setVisible(true);
+    button0_->setEnabled(!waiting);
+
+    const bool twoButtons = current_.buttonCount >= 2u && !current_.button1.isEmpty();
+    button1_->setText(twoButtons ? current_.button1 : QString{});
+    button1_->setVisible(twoButtons);
+    button1_->setEnabled(!waiting && twoButtons);
+
+    arrange();
+    if (!isVisible()) {
+        show();
+        raise();
+        if (twoButtons) button1_->setFocus(Qt::OtherFocusReason);
+        else button0_->setFocus(Qt::OtherFocusReason);
+    } else {
+        raise();
+    }
+    update();
+}
+
+void NativeConfirmModal::submitAnswer(std::uint32_t answer) {
+    if (!active_ || answeredSequence_ == current_.sequence) return;
+    if (answer >= current_.buttonCount) return;
+    answeredSequence_ = current_.sequence;
+    button0_->setEnabled(false);
+    button1_->setEnabled(false);
+    Q_EMIT answerRequested(answer, current_.sequence);
+}
+
+QRect NativeConfirmModal::panelRect() const {
+    const int maxW = std::max(280, width() - 64);
+    const int maxH = std::max(180, height() - 64);
+    int pw = background_.isNull() ? 520 : background_.width();
+    int ph = background_.isNull() ? 320 : background_.height();
+    const double scale = std::min({1.15, double(maxW) / double(pw), double(maxH) / double(ph)});
+    pw = std::max(260, qRound(pw * scale));
+    ph = std::max(170, qRound(ph * scale));
+    return QRect((width() - pw) / 2, (height() - ph) / 2, pw, ph);
+}
+
+void NativeConfirmModal::arrange() {
+    const QRect pr = panelRect();
+    const double scale = std::clamp(double(pr.width()) / 580.0, 0.65, 1.2);
+    const int btnW = qRound(132.0 * scale);
+    const int btnH = qRound(38.0 * scale);
+    const int btnY = pr.bottom() - qRound(pr.height() * 0.22) - btnH / 2;
+    const QFont btnFont = mnm::ui::menuFont(this, mnm::ui::MenuFontRole::Heading, 0.85 * scale);
+    button0_->setFont(btnFont);
+    button1_->setFont(btnFont);
+
+    if (!button1_->isHidden()) {
+        const int leftX = pr.left() + qRound(pr.width() * 0.30) - btnW / 2;
+        const int rightX = pr.left() + qRound(pr.width() * 0.70) - btnW / 2;
+        button0_->setGeometry(leftX, btnY, btnW, btnH);
+        button1_->setGeometry(rightX, btnY, btnW, btnH);
+    } else {
+        button0_->setGeometry(pr.center().x() - btnW / 2, btnY, btnW, btnH);
+    }
+}
+
+void NativeConfirmModal::resizeEvent(QResizeEvent* event) {
+    QWidget::resizeEvent(event);
+    arrange();
+}
+
+void NativeConfirmModal::keyPressEvent(QKeyEvent* event) {
+    if (!active_) {
+        QWidget::keyPressEvent(event);
+        return;
+    }
+    if (event->key() == Qt::Key_Escape && !event->isAutoRepeat()) {
+        event->accept();
+        submitAnswer(current_.buttonCount >= 2u ? 1u : 0u);
+        return;
+    }
+    if ((event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter) && !event->isAutoRepeat()) {
+        event->accept();
+        if (button0_->hasFocus()) submitAnswer(0u);
+        else if (!button1_->isHidden() && button1_->hasFocus()) submitAnswer(1u);
+        else submitAnswer(current_.buttonCount >= 2u ? 1u : 0u);
+        return;
+    }
+    QWidget::keyPressEvent(event);
+}
+
+bool NativeConfirmModal::eventFilter(QObject* watched, QEvent* event) {
+    if (watched == parentWidget() && event->type() == QEvent::Resize) {
+        setGeometry(parentWidget()->rect());
+        arrange();
+    }
+    return QWidget::eventFilter(watched, event);
+}
+
+void NativeConfirmModal::paintEvent(QPaintEvent*) {
+    if (!active_) return;
+    QPainter p(this);
+    p.setRenderHint(QPainter::Antialiasing);
+    p.setRenderHint(QPainter::SmoothPixmapTransform);
+
+    // Subtle dim backdrop over the native UI.
+    p.fillRect(rect(), QColor(8, 12, 20, 155));
+
+    const QRect pr = panelRect();
+    if (!background_.isNull()) {
+        p.drawImage(pr, background_);
+    } else {
+        QLinearGradient fill(pr.topLeft(), pr.bottomLeft());
+        fill.setColorAt(0.0, QColor("#e8d6b0"));
+        fill.setColorAt(1.0, QColor("#cbb07e"));
+        p.setBrush(fill);
+        p.setPen(QPen(QColor("#8e6936"), 2.5));
+        p.drawRoundedRect(pr, 8, 8);
+        p.setBrush(Qt::NoBrush);
+        p.setPen(QPen(QColor("#bd9954"), 1.2));
+        p.drawRoundedRect(pr.adjusted(10, 10, -10, -10), 4, 4);
+    }
+
+    const double scale = std::clamp(double(pr.width()) / 580.0, 0.65, 1.2);
+    const QRect textRect(pr.left() + qRound(pr.width() * 0.14),
+                         pr.top() + qRound(pr.height() * 0.22),
+                         qRound(pr.width() * 0.72),
+                         qRound(pr.height() * 0.42));
+    p.setFont(mnm::ui::menuFont(this, mnm::ui::MenuFontRole::Heading, 0.95 * scale));
+    p.setPen(QColor("#241406"));
+    p.drawText(textRect, Qt::AlignCenter | Qt::TextWordWrap,
+               current_.prompt.isEmpty() ? QStringLiteral("Are you sure?") : current_.prompt);
+}

@@ -7,6 +7,8 @@
 #include "live_gameplay_hud.hpp"
 #include "live_hud_assets.hpp"
 #include "live_minimap_reader.hpp"
+#include "native_confirm_modal.hpp"
+#include "native_dialogue_card.hpp"
 #include "creature_title_preference.hpp"
 #include "native_viewport_projection.hpp"
 #include "../apps/scene-session/live_world_player.hpp"
@@ -1203,6 +1205,164 @@ void testNativeViewportProjections(const QTemporaryDir& dir) {
             "Box-select at 1080p rim (1600..1700, 860..960) must capture rim actor");
 }
 
+void testNativeDialogueAndConfirmModal(const QTemporaryDir& dir) {
+    const QString path = dir.filePath("overlays.hud-actions");
+    HudActionsChannel ch;
+    require(ch.create(path), "HudActionsChannel::create failed for V5 overlay test");
+    ch.setNativeHudActive(true, true, true);
+    require(ch.nativeOverlaysActive(), "nativeOverlaysActive() must track host flag bit 2");
+
+    auto writeRaw = [&](auto&& fill) {
+        QFile f(path);
+        require(f.open(QIODevice::ReadWrite), "Could not open V5 hud-actions file");
+        auto* w = reinterpret_cast<std::uint32_t*>(f.map(0, MNM_HUD_ACTIONS_BYTES));
+        require(w != nullptr, "Failed to map V5 hud-actions file");
+        const auto hostFlags = w[MNM_HACT_HOST_FLAGS];
+        require((hostFlags & MNM_HUD_HOST_FLAG_NATIVE_OVERLAYS_ACTIVE) != 0u,
+                "Wire must carry MNM_HUD_HOST_FLAG_NATIVE_OVERLAYS_ACTIVE");
+        const auto seq = w[MNM_HACT_ENGINE_SEQ] + 2u;
+        for (unsigned i = MNM_HACT_READY; i < MNM_HUD_ACTIONS_WORDS; ++i) w[i] = 0u;
+        w[MNM_HACT_ACTIVE_SPELL_SLOT] = MNM_HUD_SLOT_NONE;
+        w[MNM_HACT_WIZARD_SLOT] = MNM_HUD_SLOT_NONE;
+        w[MNM_HACT_CAMERA_CELL_X] = 0xffffffffu;
+        w[MNM_HACT_CAMERA_CELL_Y] = 0xffffffffu;
+        fill(w);
+        w[MNM_HACT_ENGINE_SEQ] = seq;
+        f.unmap(reinterpret_cast<uchar*>(w));
+    };
+
+    // 1. V5 Dialogue card snapshot + MNM_HUD_ACTION_ADVANCE_DIALOGUE round-trip.
+    writeRaw([](std::uint32_t* w) {
+        w[MNM_HACT_READY] = 1u;
+        w[MNM_HACT_EPOCH] = 4u;
+        w[MNM_HACT_OWNER] = 0u;
+        w[MNM_HACT_STATE_FLAGS] = MNM_HUD_STATE_FLAG_DIALOGUE_ACTIVE;
+        w[MNM_HACT_DIALOGUE_ACTIVE] = 1u;
+        w[MNM_HACT_DIALOGUE_EVENT] = 77u;
+        w[MNM_HACT_DIALOGUE_STYLE] = 1u;
+        w[MNM_HACT_DIALOGUE_X] = 215u;
+        w[MNM_HACT_DIALOGUE_Y] = 220u;
+        w[MNM_HACT_DIALOGUE_W] = 410u;
+        w[MNM_HACT_DIALOGUE_H] = 160u;
+        w[MNM_HACT_DIALOGUE_CANVAS_W] = 800u;
+        w[MNM_HACT_DIALOGUE_CANVAS_H] = 600u;
+        std::strncpy(reinterpret_cast<char*>(w + MNM_HACT_DIALOGUE_HEADING_FIRST), "Hermes", MNM_HUD_DIALOGUE_HEADING_BYTES - 1u);
+        std::strncpy(reinterpret_cast<char*>(w + MNM_HACT_DIALOGUE_PORTRAIT_FIRST), "Hermes", MNM_HUD_DIALOGUE_PORTRAIT_BYTES - 1u);
+        std::strncpy(reinterpret_cast<char*>(w + MNM_HACT_DIALOGUE_BODY_FIRST),
+                     "Welcome to the Forest of Pain, Cornelius!", MNM_HUD_DIALOGUE_BODY_BYTES - 1u);
+    });
+    const auto stDlg = ch.read();
+    require(stDlg.has_value() && stDlg->ready && stDlg->dialogue.active,
+            "V5 dialogue card must decode when ready");
+    require(stDlg->dialogue.eventId == 77u && stDlg->dialogue.style == 1u &&
+            stDlg->dialogue.heading == "Hermes" && stDlg->dialogue.portrait == "Hermes" &&
+            stDlg->dialogue.body.contains("Forest of Pain") &&
+            stDlg->dialogue.panel == QRect(215, 220, 410, 160) &&
+            stDlg->dialogue.canvas == QSize(800, 600),
+            "V5 dialogue card payload mismatch");
+    require(ch.advanceDialogue(77u), "advanceDialogue must send semantic action");
+    {
+        QFile f(path);
+        require(f.open(QIODevice::ReadOnly), "Open V5 wire for advanceDialogue check");
+        QByteArray raw = f.readAll();
+        const auto* w = reinterpret_cast<const std::uint32_t*>(raw.constData());
+        require(w[MNM_HACT_ACTION] == MNM_HUD_ACTION_ADVANCE_DIALOGUE && w[MNM_HACT_ARG0] == 77u,
+                "Wire must encode MNM_HUD_ACTION_ADVANCE_DIALOGUE + eventId");
+    }
+
+    // Exercise NativeDialogueCardWidget on widescreen parent + real installed assets if present.
+    QWidget host;
+    host.resize(1440, 800);
+    NativeDialogueCardWidget cardWidget(&host);
+    const char* installedRoot = std::getenv("MNM_INSTALLED_GAME_ROOT");
+    if (installedRoot && installedRoot[0]) {
+        QString err;
+        require(cardWidget.loadAssets(QString::fromUtf8(installedRoot), &err),
+                "NativeDialogueCardWidget::loadAssets must load installed speechbox.cfg + fonts");
+    }
+    std::uint32_t advancedEvent = 0u;
+    int skippedCount = 0;
+    QObject::connect(&cardWidget, &NativeDialogueCardWidget::advanceRequested,
+                     [&](std::uint32_t ev) { advancedEvent = ev; });
+    QObject::connect(&cardWidget, &NativeDialogueCardWidget::skipRequested,
+                     [&] { ++skippedCount; });
+    cardWidget.applyCard(stDlg->dialogue, QRectF(0, 0, 1440, 800), QSize(1440, 800));
+    require(cardWidget.activeEventId() == 77u && !cardWidget.isHidden(),
+            "NativeDialogueCardWidget must activate and become non-hidden");
+    auto* contBtn = cardWidget.findChild<QPushButton*>("nativeDialogueContinue");
+    auto* skipBtn = cardWidget.findChild<QPushButton*>("nativeDialogueSkip");
+    require(contBtn && skipBtn, "NativeDialogueCardWidget buttons missing");
+    contBtn->click();
+    require(advancedEvent == 77u, "Continue button must emit advanceRequested(eventId)");
+    skipBtn->click();
+    require(skippedCount == 1, "Skip button must emit skipRequested()");
+    cardWidget.clearCard();
+    require(cardWidget.isHidden() && cardWidget.activeEventId() == 0u,
+            "clearCard() must hide NativeDialogueCardWidget");
+
+    // 2. V5 ConfirmDialog modal snapshot (ready=0, menu open!) + MNM_HUD_ACTION_ANSWER_MODAL.
+    writeRaw([](std::uint32_t* w) {
+        w[MNM_HACT_READY] = 0u;
+        w[MNM_HACT_MODAL_ACTIVE] = 1u;
+        w[MNM_HACT_MODAL_SEQ] = 9u;
+        w[MNM_HACT_MODAL_BTN_COUNT] = 2u;
+        w[MNM_HACT_MODAL_OWNER_SCREEN] = 17u;
+        std::strncpy(reinterpret_cast<char*>(w + MNM_HACT_MODAL_PROMPT_FIRST), "Are you sure?", MNM_HUD_MODAL_PROMPT_BYTES - 1u);
+        std::strncpy(reinterpret_cast<char*>(w + MNM_HACT_MODAL_BTN0_FIRST), "Yes", MNM_HUD_MODAL_BTN_BYTES - 1u);
+        std::strncpy(reinterpret_cast<char*>(w + MNM_HACT_MODAL_BTN1_FIRST), "No", MNM_HUD_MODAL_BTN_BYTES - 1u);
+    });
+    const auto stModal = ch.read();
+    require(stModal.has_value() && !stModal->ready && stModal->modal.active,
+            "V5 modal must decode even when ready=0 (menu screen)");
+    require(stModal->modal.sequence == 9u && stModal->modal.buttonCount == 2u &&
+            stModal->modal.ownerScreen == 17u && stModal->modal.prompt == "Are you sure?" &&
+            stModal->modal.button0 == "Yes" && stModal->modal.button1 == "No",
+            "V5 modal payload mismatch");
+    require(!ch.answerModal(1u, 8u), "Stale modal sequence must be refused");
+    require(!ch.answerModal(2u, 9u), "Out-of-range modal button answer must be refused");
+    require(ch.answerModal(1u, 9u), "Valid modal answer must succeed");
+    {
+        QFile f(path);
+        require(f.open(QIODevice::ReadOnly), "Open V5 wire for answerModal check");
+        QByteArray raw = f.readAll();
+        const auto* w = reinterpret_cast<const std::uint32_t*>(raw.constData());
+        require(w[MNM_HACT_ACTION] == MNM_HUD_ACTION_ANSWER_MODAL &&
+                w[MNM_HACT_ARG0] == 1u && w[MNM_HACT_ARG1] == 9u,
+                "Wire must encode MNM_HUD_ACTION_ANSWER_MODAL + answer + modalSeq");
+    }
+
+    // Exercise NativeConfirmModal widget + real dlgback asset if installed.
+    NativeConfirmModal modalWidget(&host);
+    if (installedRoot && installedRoot[0]) {
+        QString err;
+        require(modalWidget.loadAssets(QString::fromUtf8(installedRoot), &err),
+                "NativeConfirmModal::loadAssets must load Bitmaps/dlgback 800x600.bmp");
+    }
+    int answerCount = 0;
+    std::uint32_t lastAns = 99u, lastSeq = 0u;
+    QObject::connect(&modalWidget, &NativeConfirmModal::answerRequested,
+                     [&](std::uint32_t a, std::uint32_t s) { ++answerCount; lastAns = a; lastSeq = s; });
+    modalWidget.applyModal(stModal->modal);
+    require(modalWidget.modalActive() && modalWidget.modalSequence() == 9u && !modalWidget.isHidden(),
+            "NativeConfirmModal must activate for modal snapshot");
+    auto* btn0 = modalWidget.findChild<QPushButton*>("nativeModalButton0");
+    auto* btn1 = modalWidget.findChild<QPushButton*>("nativeModalButton1");
+    require(btn0 && btn1 && btn0->text() == "Yes" && btn1->text() == "No",
+            "NativeConfirmModal button labels mismatch");
+    require(!btn0->isHidden() && !btn1->isHidden(),
+            "Two-button confirm modal must show both buttons");
+    require(btn0->x() > 400 && btn1->x() > btn0->geometry().right() + 20 &&
+            btn0->y() == btn1->y() && btn0->y() > 350 && btn1->geometry().right() < 1040,
+            "Confirm modal Yes/No buttons must be laid out side-by-side inside the centered panel even before parent is shown");
+    btn1->click();
+    btn0->click(); // Must be suppressed (already answered seq 9!)
+    require(answerCount == 1 && lastAns == 1u && lastSeq == 9u,
+            "NativeConfirmModal must emit exactly one answer per sequence");
+    modalWidget.clearModal();
+    require(!modalWidget.modalActive() && modalWidget.isHidden(),
+            "clearModal() must hide NativeConfirmModal");
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -1216,6 +1376,7 @@ int main(int argc, char** argv) {
         testInputForwarderDecoupling(dir);
         testRimMaintenanceWindowAllViews();
         testNativeViewportProjections(dir);
+        testNativeDialogueAndConfirmModal(dir);
     } catch (const std::exception& e) {
         std::fprintf(stderr, "FAIL: %s\n", e.what());
         return 1;

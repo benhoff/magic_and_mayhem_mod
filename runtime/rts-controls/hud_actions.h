@@ -1,20 +1,20 @@
 /* Included after idle_creatures.h in bridge.c. Executed only on the World/input
  * owner thread (except RtsControlsNativeCursorActiveV1 which is an atomic load).
- * Reads host semantic HUD action requests and publishes read-only HUD state
- * (vitals, rivals, mana, control limit, spell/item bar + cooldowns, control
- * groups, idle count, active units, rich hover target, and in-game alerts) over
- * the versioned pointer-free hud_actions_v1 (V4) channel. Also owns the live
- * native-HUD ownership lease, #1 post-scene HUD group bypass (0x46ecf0..0x46ed99),
- * #6 legacy tooltip/alert blit bypasses (0x4db7e0 / 0x4d84b0), and alert capture
- * at 0x4d86e0. */
+ * Reads host semantic HUD action requests and publishes read-only HUD, dialogue
+ * card, and confirmation modal state over the versioned pointer-free
+ * hud_actions_v1 (V5) channel. Also owns the live native-HUD ownership lease,
+ * #1 post-scene HUD group bypass (0x46ecf0..0x46ed99), #6 legacy tooltip/alert/
+ * speech/modal blit bypasses (0x4db7e0 / 0x4d84b0 / 0x5746b0 / 0x4cfa70),
+ * alert capture (0x4d86e0), and ConfirmDialog lifecycle hooks (0x4cf3b0/0x4cefa0). */
 #include "../../protocols/include/mnm/hud_actions_v1.h"
 
 static u32 hud_ack, hud_outcome, hud_heartbeat, hud_seen, hud_was_ready;
 static u32 hud_epoch = 1, hud_session, hud_owner = 80;
-static u32 hud_native_active_live, hud_native_cursor_live;
+static u32 hud_native_active_live, hud_native_cursor_live, hud_native_overlays_live;
 static u32 hud_bypass_disabled_checked, hud_bypass_disabled;
 static u32 hud_bypass_group1_count, hud_bypass_overlay_count;
 static u32 hud_group1_installed, hud_overlay_hooks_installed;
+static u32* hud_words_live;
 
 typedef struct {
     u32 seq;
@@ -24,13 +24,25 @@ typedef struct {
 
 static HudCapturedAlert hud_alerts[MNM_HUD_MAX_ALERTS];
 static u32 hud_alert_seq;
+
+static u32 hud_modal_active, hud_modal_dlg, hud_modal_seq;
+static u32 hud_modal_btn_count, hud_modal_owner_screen;
+static char hud_modal_prompt[MNM_HUD_MODAL_PROMPT_BYTES];
+static char hud_modal_btn0[MNM_HUD_MODAL_BTN_BYTES];
+static char hud_modal_btn1[MNM_HUD_MODAL_BTN_BYTES];
+
 static u32 hud_out_buf[MNM_HUD_ACTIONS_WORDS - MNM_HACT_READY];
+static u32 hud_modal_out_buf[MNM_HUD_ACTIONS_WORDS - MNM_HACT_READY];
 
 static const u32 mnm_hud_group1_resume __asm__("mnm_hud_group1_resume") __attribute__((used)) = 0x46ecf5u;
 static const u32 mnm_hud_group1_skip   __asm__("mnm_hud_group1_skip")   __attribute__((used)) = 0x46ed99u;
 static const u32 mnm_hud_tooltip_resume __asm__("mnm_hud_tooltip_resume") __attribute__((used)) = 0x4db7e7u;
 static const u32 mnm_hud_alert_draw_resume __asm__("mnm_hud_alert_draw_resume") __attribute__((used)) = 0x4d84b6u;
 static const u32 mnm_hud_alert_add_resume __asm__("mnm_hud_alert_add_resume") __attribute__((used)) = 0x4d86e8u;
+static const u32 mnm_hud_speech_draw_resume __asm__("mnm_hud_speech_draw_resume") __attribute__((used)) = 0x5746b5u;
+static const u32 mnm_hud_confirm_open_resume __asm__("mnm_hud_confirm_open_resume") __attribute__((used)) = 0x4cf3b7u;
+static const u32 mnm_hud_confirm_destroy_resume __asm__("mnm_hud_confirm_destroy_resume") __attribute__((used)) = 0x4cefa7u;
+static const u32 mnm_hud_confirm_draw_resume __asm__("mnm_hud_confirm_draw_resume") __attribute__((used)) = 0x4cfa78u;
 
 static int hud_bypass_env_disabled(void) {
     if (!hud_bypass_disabled_checked) {
@@ -52,6 +64,72 @@ static int hud_native_bypass_active(void) {
     if ((GetTickCount() - hud_seen) > MNM_HUD_ACTIONS_LEASE_MS)
         return 0;
     return hud_any_world();
+}
+
+static int hud_native_overlays_active(void) {
+    return hud_native_overlays_live && hud_native_bypass_active();
+}
+
+static void hud_copy_ascii(char* dst, u32 cap, const char* raw, int keep_newlines) {
+    if (cap == 0u) return;
+    u32 n = 0u;
+    if (raw && readable(raw, 1u)) {
+        for (u32 i = 0u; i + 1u < cap; ++i) {
+            if (!readable(raw + i, 1u)) break;
+            u8 ch = (u8)raw[i];
+            if (ch == 0u) break;
+            if (ch == '\r') continue;
+            if (ch == '\n') {
+                dst[n++] = keep_newlines ? '\n' : ' ';
+            } else if (ch == '\t') {
+                dst[n++] = ' ';
+            } else if (ch >= 32u && ch <= 126u) {
+                dst[n++] = (char)ch;
+            }
+        }
+    }
+    while (n > 0u && dst[n - 1u] == ' ') --n;
+    for (u32 i = n; i < cap; ++i) dst[i] = '\0';
+}
+
+static u32 hud_query_peer_u32(const char* dll_name, const char* proc_name);
+
+static void hud_pack_modal_fields(u32* out) {
+    out[MNM_HACT_MODAL_ACTIVE - MNM_HACT_READY] = hud_modal_active ? 1u : 0u;
+    out[MNM_HACT_MODAL_SEQ - MNM_HACT_READY] = hud_modal_active ? hud_modal_seq : 0u;
+    out[MNM_HACT_MODAL_BTN_COUNT - MNM_HACT_READY] = hud_modal_active ? hud_modal_btn_count : 0u;
+    out[MNM_HACT_MODAL_OWNER_SCREEN - MNM_HACT_READY] = hud_modal_active ? hud_modal_owner_screen : 0u;
+    if (hud_modal_active) {
+        copy(&out[MNM_HACT_MODAL_PROMPT_FIRST - MNM_HACT_READY], hud_modal_prompt, MNM_HUD_MODAL_PROMPT_BYTES);
+        copy(&out[MNM_HACT_MODAL_BTN0_FIRST - MNM_HACT_READY], hud_modal_btn0, MNM_HUD_MODAL_BTN_BYTES);
+        copy(&out[MNM_HACT_MODAL_BTN1_FIRST - MNM_HACT_READY], hud_modal_btn1, MNM_HUD_MODAL_BTN_BYTES);
+    }
+}
+
+static void hud_actions_publish_modal_only(u32* p) {
+    if (!p || !mnm_hud_actions_header(p)) return;
+    u32* out = hud_modal_out_buf;
+    for (u32 i = 0u; i < MNM_HUD_ACTIONS_WORDS - MNM_HACT_READY; ++i) out[i] = 0u;
+    out[MNM_HACT_ACK_ID - MNM_HACT_READY] = hud_ack;
+    out[MNM_HACT_OUTCOME - MNM_HACT_READY] = hud_outcome;
+    out[MNM_HACT_ACTIVE_SPELL_SLOT - MNM_HACT_READY] = MNM_HUD_SLOT_NONE;
+    out[MNM_HACT_WIZARD_SLOT - MNM_HACT_READY] = MNM_HUD_SLOT_NONE;
+    out[MNM_HACT_CAMERA_CELL_X - MNM_HACT_READY] = 0xffffffffu;
+    out[MNM_HACT_CAMERA_CELL_Y - MNM_HACT_READY] = 0xffffffffu;
+    out[MNM_HACT_BYPASS_HUD_GROUP1 - MNM_HACT_READY] = hud_bypass_group1_count;
+    out[MNM_HACT_BYPASS_MINIMAP - MNM_HACT_READY] =
+        hud_query_peer_u32("MnmMinimapWriters.dll", "MinimapBypassCountV1");
+    out[MNM_HACT_BYPASS_POST_QUEUE - MNM_HACT_READY] =
+        hud_query_peer_u32("MnmScene.dll", "ScenePostQueueBypassCountV1");
+    out[MNM_HACT_BYPASS_CURSOR_OVERLAY - MNM_HACT_READY] =
+        hud_bypass_overlay_count + hud_query_peer_u32("MnmDraw.dll", "NativeDrawCursorSkippedV1");
+    hud_pack_modal_fields(out);
+
+    u32 eseq = __atomic_load_n(p + MNM_HACT_ENGINE_SEQ, __ATOMIC_RELAXED);
+    __atomic_store_n(p + MNM_HACT_ENGINE_SEQ, eseq + 1u, __ATOMIC_SEQ_CST);
+    for (u32 i = 0u; i < MNM_HUD_ACTIONS_WORDS - MNM_HACT_READY; ++i)
+        __atomic_store_n(p + MNM_HACT_READY + i, out[i], __ATOMIC_RELAXED);
+    __atomic_store_n(p + MNM_HACT_ENGINE_SEQ, eseq + 2u, __ATOMIC_RELEASE);
 }
 
 static void hud_alerts_push(const char* raw, u32 duration) {
@@ -201,6 +279,126 @@ static void hud_alert_add_observe(u32 self, const char* text, u32 line, u32 dura
     SetLastError(error);
 }
 
+static int hud_speech_draw_bypass_check(u32 self) __asm__("mnm_hud_speech_draw_bypass_check") __attribute__((used));
+static int hud_speech_draw_bypass_check(u32 self) {
+    const u32 error = GetLastError();
+    if (self == 0x6c4838u && hud_native_overlays_active()) {
+        if (readable((void*)0x5e16fcu, 4u)) put((void*)0x5e16fcu, 1u);
+        ++hud_bypass_overlay_count;
+        SetLastError(error);
+        return 1;
+    }
+    SetLastError(error);
+    return 0;
+}
+
+static void hud_confirm_open_observe(u32 dlg, u32 cb, const char* prompt, const char* btn0, const char* btn1)
+    __asm__("mnm_hud_confirm_open_observe") __attribute__((used));
+static void hud_confirm_open_observe(u32 dlg, u32 cb, const char* prompt, const char* btn0, const char* btn1) {
+    const u32 error = GetLastError();
+    if (enabled && owned_thread() && dlg && cb) {
+        hud_modal_active = 1u;
+        hud_modal_dlg = dlg;
+        if (!++hud_modal_seq) hud_modal_seq = 1u;
+        hud_copy_ascii(hud_modal_prompt, MNM_HUD_MODAL_PROMPT_BYTES, prompt, 1);
+        hud_copy_ascii(hud_modal_btn0, MNM_HUD_MODAL_BTN_BYTES, btn0, 0);
+        hud_copy_ascii(hud_modal_btn1, MNM_HUD_MODAL_BTN_BYTES, btn1, 0);
+        if (hud_modal_btn0[0] == '\0') {
+            hud_modal_btn0[0] = 'O'; hud_modal_btn0[1] = 'K'; hud_modal_btn0[2] = '\0';
+        }
+        hud_modal_btn_count = (hud_modal_btn1[0] != '\0') ? 2u : 1u;
+        u32 owner_obj = readable((void*)0x6f34e0u, 4u) ? get((void*)0x6f34e0u) : 0u;
+        hud_modal_owner_screen = (owner_obj && readable((void*)owner_obj, 8u)) ? get((u8*)owner_obj + 4u) : 0u;
+        if (hud_words_live) hud_actions_publish_modal_only(hud_words_live);
+    }
+    SetLastError(error);
+}
+
+static void hud_confirm_destroy_observe(u32 dlg)
+    __asm__("mnm_hud_confirm_destroy_observe") __attribute__((used));
+static void hud_confirm_destroy_observe(u32 dlg) {
+    const u32 error = GetLastError();
+    if (enabled && owned_thread() && hud_modal_active && dlg == hud_modal_dlg) {
+        hud_modal_active = 0u;
+        hud_modal_dlg = 0u;
+        hud_modal_btn_count = 0u;
+        hud_modal_owner_screen = 0u;
+        hud_modal_prompt[0] = '\0';
+        hud_modal_btn0[0] = '\0';
+        hud_modal_btn1[0] = '\0';
+        if (hud_words_live) hud_actions_publish_modal_only(hud_words_live);
+    }
+    SetLastError(error);
+}
+
+static int hud_confirm_draw_check(u32 dlg) __asm__("mnm_hud_confirm_draw_check") __attribute__((used));
+static int hud_confirm_draw_check(u32 dlg) {
+    const u32 error = GetLastError();
+    if (!enabled || !owned_thread() || !hud_words_live || !mnm_hud_actions_header(hud_words_live)) {
+        SetLastError(error);
+        return 0;
+    }
+    u32* p = hud_words_live;
+    u32 host[11];
+    u32 seq = __atomic_load_n(p + MNM_HACT_HOST_SEQ, __ATOMIC_ACQUIRE);
+    if (!(seq & 1u)) {
+        for (u32 i = 0u; i < 11u; ++i)
+            host[i] = __atomic_load_n(p + MNM_HACT_ALIVE + i, __ATOMIC_RELAXED);
+        __atomic_thread_fence(__ATOMIC_ACQUIRE);
+        if (seq == __atomic_load_n(p + MNM_HACT_HOST_SEQ, __ATOMIC_ACQUIRE) &&
+            host[0] <= 1u && host[5] <= MNM_HUD_ACTION_MAX &&
+            (host[9] & ~MNM_HUD_HOST_ALL_FLAGS) == 0u && host[10] == 0u) {
+            u32 now = GetTickCount();
+            if (host[1] != hud_heartbeat) {
+                hud_heartbeat = host[1];
+                hud_seen = now;
+            }
+            const int lease_ok = host[0] && host[1] && (now - hud_seen <= MNM_HUD_ACTIONS_LEASE_MS);
+            hud_native_overlays_live = (lease_ok && (host[9] & MNM_HUD_HOST_FLAG_NATIVE_OVERLAYS_ACTIVE)) ? 1u : 0u;
+
+            if (host[2] && host[2] > hud_ack && host[5] == MNM_HUD_ACTION_ANSWER_MODAL) {
+                hud_ack = host[2];
+                hud_outcome = MNM_HUD_OUTCOME_REFUSED;
+                if (lease_ok && hud_modal_active && dlg == hud_modal_dlg &&
+                    host[7] == hud_modal_seq && host[6] < hud_modal_btn_count &&
+                    readable((void*)dlg, 0x34u) && get((void*)dlg) == 0x5c6d74u) {
+                    u32 cb = get((void*)(dlg + 0x2du));
+                    if (cb && readable((void*)cb, 12u)) {
+                        u32 vt = get((void*)cb);
+                        if (vt && readable((void*)vt, 4u)) {
+                            u32 fn = get((void*)vt);
+                            if (fn) {
+                                typedef u32 (THIS *ConfirmCbFn)(void*, u32);
+                                u32 answer = host[6];
+                                hud_outcome = MNM_HUD_OUTCOME_APPLIED;
+                                hud_modal_active = 0u;
+                                hud_modal_dlg = 0u;
+                                hud_modal_btn_count = 0u;
+                                hud_modal_owner_screen = 0u;
+                                hud_modal_prompt[0] = '\0';
+                                hud_modal_btn0[0] = '\0';
+                                hud_modal_btn1[0] = '\0';
+                                hud_actions_publish_modal_only(p);
+                                SetLastError(error);
+                                ((ConfirmCbFn)fn)((void*)cb, answer);
+                                return 1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    hud_actions_publish_modal_only(p);
+    if (hud_modal_active && dlg == hud_modal_dlg && hud_native_overlays_live && !hud_bypass_env_disabled()) {
+        ++hud_bypass_overlay_count;
+        SetLastError(error);
+        return 1;
+    }
+    SetLastError(error);
+    return 0;
+}
+
 static void __attribute__((naked)) hud_group1_entry(void) {
     __asm__ volatile(
         "pushfl\n pushal\n call mnm_hud_group1_bypass_check\n"
@@ -239,6 +437,44 @@ static void __attribute__((naked)) hud_alert_add_entry(void) {
         "jmp *mnm_hud_alert_add_resume\n");
 }
 
+static void __attribute__((naked)) hud_speech_draw_entry(void) {
+    __asm__ volatile(
+        "pushfl\n pushal\n pushl %ecx\n call mnm_hud_speech_draw_bypass_check\n addl $4, %esp\n"
+        "testl %eax, %eax\n jz 1f\n"
+        "popal\n popfl\n ret\n"
+        "1: popal\n popfl\n movl 0x6d(%ecx), %eax\n testl %eax, %eax\n"
+        "jmp *mnm_hud_speech_draw_resume\n");
+}
+
+static void __attribute__((naked)) hud_confirm_open_entry(void) {
+    /* Entry stack: [esp]=ret, +4=cb, +8=prompt, +12=btn0, +16=btn1, ecx=this.
+     * After pushfl (4) + pushal (32): args sit at +40, +44, +48, +52. */
+    __asm__ volatile(
+        "pushfl\n pushal\n"
+        "pushl 52(%esp)\n pushl 52(%esp)\n pushl 52(%esp)\n pushl 52(%esp)\n pushl %ecx\n"
+        "call mnm_hud_confirm_open_observe\n addl $20, %esp\n"
+        "popal\n popfl\n"
+        "pushl $-1\n pushl $0x5c1cc2\n"
+        "jmp *mnm_hud_confirm_open_resume\n");
+}
+
+static void __attribute__((naked)) hud_confirm_destroy_entry(void) {
+    __asm__ volatile(
+        "pushfl\n pushal\n pushl %ecx\n call mnm_hud_confirm_destroy_observe\n addl $4, %esp\n"
+        "popal\n popfl\n"
+        "pushl $-1\n pushl $0x5c1c83\n"
+        "jmp *mnm_hud_confirm_destroy_resume\n");
+}
+
+static void __attribute__((naked)) hud_confirm_draw_entry(void) {
+    __asm__ volatile(
+        "pushfl\n pushal\n pushl %ecx\n call mnm_hud_confirm_draw_check\n addl $4, %esp\n"
+        "testl %eax, %eax\n jz 1f\n"
+        "popal\n popfl\n ret\n"
+        "1: popal\n popfl\n pushl %ecx\n pushl %ebx\n pushl %esi\n movl %ecx, %esi\n movl 0x5d(%esi), %eax\n"
+        "jmp *mnm_hud_confirm_draw_resume\n");
+}
+
 static int hud_patch_jump(u32 site, const u8* expected, u32 len, void* target) {
     if (len < 5u || !same(site, expected, len)) return 0;
     u32 old = 0u, unused = 0u;
@@ -262,15 +498,24 @@ static void hud_group1_bypass_install(void) {
         }
     }
     if (!hud_overlay_hooks_installed) {
-        /* Always capture alerts from 0x4d86e0; bypass 0x4d84b0 and 0x4db7e0 draws
-         * only while hud_native_bypass_active() is true. */
-        static const u8 expected_add[8]     = {0x83, 0xec, 0x10, 0xb8, 0x01, 0x00, 0x00, 0x00};
-        static const u8 expected_draw[6]    = {0x53, 0x56, 0x8b, 0xf1, 0x33, 0xdb};
-        static const u8 expected_tooltip[7] = {0x83, 0xec, 0x0c, 0x56, 0x57, 0x8b, 0xf1};
+        /* Always capture alerts (0x4d86e0) and ConfirmDialog lifecycle (0x4cf3b0/0x4cefa0/0x4cfa70);
+         * bypass legacy 800x600 draws (0x4d84b0, 0x4db7e0, 0x5746b0, 0x4cfa70) only while the
+         * matching native host flag is active and MNM_NATIVE_HUD_BYPASS != 0. */
+        static const u8 expected_add[8]             = {0x83, 0xec, 0x10, 0xb8, 0x01, 0x00, 0x00, 0x00};
+        static const u8 expected_draw[6]            = {0x53, 0x56, 0x8b, 0xf1, 0x33, 0xdb};
+        static const u8 expected_tooltip[7]         = {0x83, 0xec, 0x0c, 0x56, 0x57, 0x8b, 0xf1};
+        static const u8 expected_speech_draw[5]     = {0x8b, 0x41, 0x6d, 0x85, 0xc0};
+        static const u8 expected_confirm_open[7]    = {0x6a, 0xff, 0x68, 0xc2, 0x1c, 0x5c, 0x00};
+        static const u8 expected_confirm_destroy[7] = {0x6a, 0xff, 0x68, 0x83, 0x1c, 0x5c, 0x00};
+        static const u8 expected_confirm_draw[8]    = {0x51, 0x53, 0x56, 0x8b, 0xf1, 0x8b, 0x46, 0x5d};
         hud_patch_jump(0x4d86e0u, expected_add, 8u, (void*)&hud_alert_add_entry);
+        hud_patch_jump(0x4cf3b0u, expected_confirm_open, 7u, (void*)&hud_confirm_open_entry);
+        hud_patch_jump(0x4cefa0u, expected_confirm_destroy, 7u, (void*)&hud_confirm_destroy_entry);
+        hud_patch_jump(0x4cfa70u, expected_confirm_draw, 8u, (void*)&hud_confirm_draw_entry);
         if (!hud_bypass_env_disabled()) {
             hud_patch_jump(0x4d84b0u, expected_draw, 6u, (void*)&hud_alert_draw_entry);
             hud_patch_jump(0x4db7e0u, expected_tooltip, 7u, (void*)&hud_tooltip_entry);
+            hud_patch_jump(0x5746b0u, expected_speech_draw, 5u, (void*)&hud_speech_draw_entry);
         }
         hud_overlay_hooks_installed = 1u;
     }
@@ -602,6 +847,7 @@ static void hud_pack_unit(u32* dst, u32 slot, u8* p, const MnmRtsActor* a, u32 f
 
 static void hud_actions_step(u32* p) {
     if (!mnm_hud_actions_header(p)) return;
+    hud_words_live = p;
     u32 host[11];
     u32 seq = __atomic_load_n(p + MNM_HACT_HOST_SEQ, __ATOMIC_ACQUIRE);
     if (seq & 1u) return;
@@ -617,9 +863,10 @@ static void hud_actions_step(u32* p) {
         hud_heartbeat = host[1];
         hud_seen = now;
     }
-    int ready = host[0] && host[1] && (now - hud_seen <= MNM_HUD_ACTIONS_LEASE_MS) &&
-                hud_any_world() && capture();
+    const int lease_ok = host[0] && host[1] && (now - hud_seen <= MNM_HUD_ACTIONS_LEASE_MS);
+    int ready = lease_ok && hud_any_world() && capture();
     hud_native_active_live = (ready && (host[9] & MNM_HUD_HOST_FLAG_NATIVE_HUD_ACTIVE)) ? 1u : 0u;
+    hud_native_overlays_live = (lease_ok && (host[9] & MNM_HUD_HOST_FLAG_NATIVE_OVERLAYS_ACTIVE)) ? 1u : 0u;
     const u32 cursor_live = (hud_native_active_live && !hud_bypass_env_disabled() &&
                              (host[9] & MNM_HUD_HOST_FLAG_NATIVE_CURSOR_ACTIVE)) ? 1u : 0u;
     __atomic_store_n(&hud_native_cursor_live, cursor_live, __ATOMIC_RELEASE);
@@ -693,6 +940,17 @@ static void hud_actions_step(u32* p) {
                 case MNM_HUD_ACTION_SELECT_IDLE:
                     ok = hud_select_idle_creature(now);
                     break;
+                case MNM_HUD_ACTION_ADVANCE_DIALOGUE: {
+                    static const u8 advance_prologue[9] = {0x56, 0x8b, 0xf1, 0x57, 0x8b, 0x7e, 0x6d, 0x85, 0xff};
+                    u8* speech = (u8*)0x6c4838u;
+                    if (readable(speech, 0xc3u) && speech[0x21u] && !speech[0x22u] && speech[0x23u] &&
+                        get(speech + 0x40u) == host[6] && same(0x574980u, advance_prologue, 9u)) {
+                        typedef void (THIS *SpeechAdvanceFn)(void*);
+                        ((SpeechAdvanceFn)0x574980u)(speech);
+                        ok = 1;
+                    }
+                    break;
+                }
                 default:
                     ok = 0;
                     break;
@@ -969,7 +1227,46 @@ static void hud_actions_step(u32* p) {
             ++acount;
         }
         out[MNM_HACT_ALERT_COUNT - MNM_HACT_READY] = acount;
+
+        /* Pack active speech/dialogue card (0x6c4838) when ready and not closing. */
+        u8* speech = (u8*)0x6c4838u;
+        if (readable(speech, 0xc3u) && speech[0x21u] && !speech[0x22u] && speech[0x23u]) {
+            u8* widget = (u8*)get(speech + 0x6du);
+            if (widget && readable(widget, 0x34u) && get(widget + 8u)) {
+                u32 dx = get(widget + 0x2cu), dy = get(widget + 0x30u);
+                u32 dw = get(widget + 0x1cu), dh = get(widget + 0x20u);
+                u32 mode = readable((void*)0x6de6d5u, 1u) ? (u32)(*(u8*)0x6de6d5u) : 1u;
+                u32 cw = mode ? 800u : 640u, ch = mode ? 600u : 480u;
+                if (mode <= 1u && dw > 0u && dh > 0u && dw <= cw && dh <= ch &&
+                    dx <= cw - dw && dy <= ch - dh) {
+                    static char d_head[MNM_HUD_DIALOGUE_HEADING_BYTES];
+                    static char d_port[MNM_HUD_DIALOGUE_PORTRAIT_BYTES];
+                    static char d_body[MNM_HUD_DIALOGUE_BODY_BYTES];
+                    const char* raw_head = (const char*)get(speech + 0x44u);
+                    const char* raw_body = (const char*)get(speech + 0x48u);
+                    const char* raw_port = (const char*)get(speech + 0x4cu);
+                    hud_copy_ascii(d_head, sizeof(d_head), raw_head, 0);
+                    hud_copy_ascii(d_port, sizeof(d_port), raw_port, 0);
+                    hud_copy_ascii(d_body, sizeof(d_body), raw_body, 1);
+                    u32 style = speech[0x60u] ? get(speech + 0x3cu) : 0u;
+                    if (style > 33u) style = 0u;
+                    out[MNM_HACT_DIALOGUE_ACTIVE - MNM_HACT_READY] = 1u;
+                    out[MNM_HACT_DIALOGUE_EVENT - MNM_HACT_READY] = get(speech + 0x40u);
+                    out[MNM_HACT_DIALOGUE_STYLE - MNM_HACT_READY] = style;
+                    out[MNM_HACT_DIALOGUE_X - MNM_HACT_READY] = dx;
+                    out[MNM_HACT_DIALOGUE_Y - MNM_HACT_READY] = dy;
+                    out[MNM_HACT_DIALOGUE_W - MNM_HACT_READY] = dw;
+                    out[MNM_HACT_DIALOGUE_H - MNM_HACT_READY] = dh;
+                    out[MNM_HACT_DIALOGUE_CANVAS_W - MNM_HACT_READY] = cw;
+                    out[MNM_HACT_DIALOGUE_CANVAS_H - MNM_HACT_READY] = ch;
+                    copy(&out[MNM_HACT_DIALOGUE_HEADING_FIRST - MNM_HACT_READY], d_head, sizeof(d_head));
+                    copy(&out[MNM_HACT_DIALOGUE_PORTRAIT_FIRST - MNM_HACT_READY], d_port, sizeof(d_port));
+                    copy(&out[MNM_HACT_DIALOGUE_BODY_FIRST - MNM_HACT_READY], d_body, sizeof(d_body));
+                }
+            }
+        }
     }
+    hud_pack_modal_fields(out);
 
     u32 eseq = __atomic_load_n(p + MNM_HACT_ENGINE_SEQ, __ATOMIC_RELAXED);
     __atomic_store_n(p + MNM_HACT_ENGINE_SEQ, eseq + 1u, __ATOMIC_SEQ_CST);

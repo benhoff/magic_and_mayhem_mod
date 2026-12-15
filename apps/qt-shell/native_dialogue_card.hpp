@@ -1,0 +1,63 @@
+#pragma once
+#include "hud_actions_channel.hpp"
+#include <QHash>
+#include <QImage>
+#include <QRect>
+#include <QSize>
+#include <QWidget>
+#include <cstdint>
+#include <vector>
+
+class QPushButton;
+
+// Pure Qt presentation widget for live in-world speech/dialogue cards.
+// Consumes read-only HudDialogueCardSnapshot values and emits semantic
+// advance/skip intents; owns no PE32 addresses, wire offsets, or FBO overlays.
+class NativeDialogueCardWidget final : public QWidget {
+    Q_OBJECT
+public:
+    explicit NativeDialogueCardWidget(QWidget* parent = nullptr);
+    bool loadAssets(const QString& installationRoot, QString* error = nullptr);
+    void applyCard(const HudDialogueCardSnapshot& card,
+                   const QRectF& viewportImageRect,
+                   const QSize& frameSize);
+    void clearCard();
+    std::uint32_t activeEventId() const { return active_ ? current_.eventId : 0u; }
+
+Q_SIGNALS:
+    void advanceRequested(std::uint32_t eventId);
+    void skipRequested();
+
+protected:
+    void paintEvent(QPaintEvent*) override;
+    void mousePressEvent(QMouseEvent*) override;
+    void resizeEvent(QResizeEvent*) override;
+
+private:
+    struct BoxStyle {
+        int id = 0;
+        QRect heading;
+        QRect body;
+        QPoint picturePos;
+        QSize size800;
+        QSize size640;
+    };
+
+    const BoxStyle* matchStyle(const HudDialogueCardSnapshot& card) const;
+    QImage backgroundForStyle(int id);
+    QImage portraitForName(const QString& name);
+    void arrangeButtons();
+
+    QString assetsRoot_;
+    bool assetsLoaded_ = false;
+    std::vector<BoxStyle> styles_;
+    QHash<int, QImage> backgroundCache_;
+    QHash<QString, QImage> portraitCache_;
+    HudDialogueCardSnapshot current_;
+    bool active_ = false;
+    int matchedStyleId_ = 0;
+    QRectF lastImageRect_;
+    QSize lastFrameSize_;
+    QPushButton* continueButton_ = nullptr;
+    QPushButton* skipButton_ = nullptr;
+};

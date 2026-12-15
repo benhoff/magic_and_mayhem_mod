@@ -17,6 +17,7 @@ public:
     bool loadAssets(const QString& root,QString* error=nullptr);
     std::function<std::optional<DialogueCard>()> card;
     std::function<bool()> skip;
+    std::function<bool()> nativeDialogueOwned;
     void refresh();
 protected:
     bool eventFilter(QObject*,QEvent*) override;

@@ -272,6 +272,16 @@ void installCampaignSmokeTest(QApplication& app,QMainWindow& window,LiveMenuSess
         }
         }
         if(p.fallback){finish(false,"Native rendering fell back to the original window");return;}
+        if(normalQuit&&session.nativeConfirmModalsEnabled&&run->stage==8){
+            auto* btn=window.findChild<QAbstractButton*>(run->quitPass?"nativeModalButton0":"nativeModalButton1");
+            if(btn&&btn->isVisible()&&btn->isEnabled()){
+                run->stage=9;run->quitAnswered=false;
+                run->steps.append(QJsonObject{{"step",run->quitPass?"native-quit-yes":"native-quit-no"}});
+                btn->click();
+                run->resumeSourceBase=p.sourceGeneration;run->quitAnswered=true;
+                return;
+            }
+        }
         if(normalQuit&&run->stage==9&&run->quitPass==0&&run->quitAnswered&&campaignResumeConfirmed(p,run->frameBase,run->resumeSourceBase,qEnvironmentVariable("MNM_PUBLIC_RESIDENT_WORLD")=="1")){
             if(!snapshot("quit-no-resumed"))return;
             run->quitPass=1;run->stage=7;

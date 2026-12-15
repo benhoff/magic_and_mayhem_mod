@@ -772,6 +772,10 @@
         "apps/qt-shell/live_hud_assets.cpp",
         "apps/qt-shell/live_hud_assets.hpp",
         "apps/qt-shell/live_minimap_reader.hpp",
+        "apps/qt-shell/native_confirm_modal.cpp",
+        "apps/qt-shell/native_confirm_modal.hpp",
+        "apps/qt-shell/native_dialogue_card.cpp",
+        "apps/qt-shell/native_dialogue_card.hpp",
         "apps/qt-shell/native_render_worker.cpp",
         "apps/qt-shell/native_render_worker.hpp",
         "apps/qt-shell/viewport_presentation.cpp",
@@ -786,10 +790,10 @@
       "kind": "native_policy",
       "original": [],
       "remaining_gaps": [
-        "Native composable Qt6 gameplay HUD and live Qt shell dock (hud_actions_v1 V4) now drive real portraits (Sprites/spotIcons.spr, WizardFace0..2.JPG), multi-wizard rivals, control-group/idle selectors, rich hover tooltips, live 0x4d86e0 alerts, native #1 item-charge cooldown tick decrement, seamless widescreen Campaign dialogue with blocking modal handoff, and #6 legacy cursor/overlay blit + FBO snapshot bypasses on live Apple M1 OpenGL runs.",
-        "Full pixel-level visual equivalence against legacy HUD chrome, multiplayer chat send/input, and removal of remaining PE32 modal/banner fallbacks remain open; no live_equivalence or live_replacement status is promoted here."
+        "Native composable Qt6 gameplay HUD and live Qt shell dock (hud_actions_v1 V5) now drive real portraits (Sprites/spotIcons.spr, WizardFace0..2.JPG), multi-wizard rivals, control-group/idle selectors, rich hover tooltips, live 0x4d86e0 alerts, native #1 item-charge cooldown tick decrement, native Qt dialogue cards (CFG/speechbox.cfg styles 1..33 + chroma-keyed Speech800x600/Portraits) bypassing 0x5746b0 speech blits and 800x600 overlay FBO capture, universal native Qt ConfirmDialog modals (0x4cf3b0/0x4cefa0/0x4cfa70 + Bitmaps/dlgback 800x600.bmp) bypassing legacy 800x600 viewport drops on Quit/Storage confirms, and #6 legacy cursor/overlay blit + FBO snapshot bypasses on live Apple M1 OpenGL runs.",
+        "Full pixel-level visual equivalence against legacy HUD chrome and multiplayer chat send/input remain open; no live_equivalence or live_replacement status is promoted here."
       ],
-      "scope": "Composable Qt6 in-world gameplay HUD (minimap, wizard/spell/item bar with real portraits and rivals, selection/unit/commander panel, control groups, rich hover tooltip, dialogue/objectives/alerts/outcome overlays) and native Qt cursor/input router driven by read-only semantic HudSnapshot values, integrated with EncounterScene/BattleViewer and the default live Qt shell dock (LiveGameplayHud + LiveHudAssets + LiveMinimapReader + hud_actions_v1 V4 + #1/#3/#5/#6 HUD bypasses).",
+      "scope": "Composable Qt6 in-world gameplay HUD (minimap, wizard/spell/item bar with real portraits and rivals, selection/unit/commander panel, control groups, rich hover tooltip, dialogue/objectives/alerts/outcome overlays), native Qt dialogue card and universal ConfirmDialog modal overlays, and native Qt cursor/input router driven by read-only semantic HudSnapshot/hud_actions_v1 V5 values, integrated with EncounterScene/BattleViewer and the default live Qt shell dock (LiveGameplayHud + LiveHudAssets + LiveMinimapReader + NativeDialogueCardWidget + NativeConfirmModal + hud_actions_v1 V5 + #1/#3/#5/#6 HUD/overlay bypasses).",
       "status": {
         "comparison": "none",
         "implementation": "partial",

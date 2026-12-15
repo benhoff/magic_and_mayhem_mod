@@ -57,6 +57,8 @@
 #include "pure_native_campaign_entry.hpp"
 #include "viewport_presentation.hpp"
 #include "dialogue_skip_overlay.hpp"
+#include "native_dialogue_card.hpp"
+#include "native_confirm_modal.hpp"
 #include "frame_stream.hpp"
 #include "input_forwarder.hpp"
 #include "rts_input_policy.hpp"
@@ -136,6 +138,13 @@ public:
             renderWorker_?QStringLiteral("dedicated-thread"):commands_?QStringLiteral("gui-resident"):QString(),result?result->commandStreamVersion:0,result?result->cpuMaterializations:0};
     }
     void showPresentation(){if(presentation_)presentation_->show();else show();}
+    void setNativeOverlaysEnabled(bool dialogue,bool confirmModals){
+        nativeOverlaysRequested_=dialogue;
+        nativeConfirmModalsRequested_=confirmModals;
+        if(liveMenus_)liveMenus_->nativeConfirmModalsEnabled=confirmModals;
+        if(!dialogue&&nativeDialogueCard_)nativeDialogueCard_->clearCard();
+        if(!confirmModals&&nativeConfirmModal_)nativeConfirmModal_->clearModal();
+    }
     explicit Shell(QString repository,bool opengl=false,bool captureDraws=false,bool captureHistory=false,bool skipMovies=false,bool noReadback=false,bool captureLocks=false,bool nativeMedia=false,bool nativeVoices=false,bool liveMenus=false,bool nativeCommands=false,PresentationOptions presentation={},bool nativeMusic=false):repo_(std::move(repository)),opengl_(opengl),captureDraws_(captureDraws),captureHistory_(captureHistory),skipMovies_(skipMovies),noReadback_(noReadback),captureLocks_(captureLocks),nativeMedia_(nativeMedia),nativeVoices_(nativeVoices),nativeCommands_(nativeCommands) {
         if(!qEnvironmentVariableIsSet("MNM_PERFORMANCE_DATABASE"))qputenv("MNM_PERFORMANCE_DATABASE",PerformanceStore::defaultPath(repo_).toUtf8());
         if(!qEnvironmentVariableIsSet("MNM_PERFORMANCE_RECORDING"))qputenv("MNM_PERFORMANCE_RECORDING",nativeOnly_?"1":"0");
@@ -217,6 +226,8 @@ public:
                     if(liveMini_&&!liveMini_->loadAssets(root,&error)){log_->appendPlainText(error);return false;}
                     QString hudAssetError;
                     if(liveHudAssets_.load(root,&hudAssetError)&&liveHud_)liveHud_->setAssets(&liveHudAssets_);
+                    if(nativeDialogueCard_)nativeDialogueCard_->loadAssets(root);
+                    if(nativeConfirmModal_)nativeConfirmModal_->loadAssets(root);
                     for(int i=0;i<6;++i)if(i!=0&&i!=1&&i!=2&&i!=3&&i!=4)liveMain_->findChild<QPushButton*>(QString("mainMenuAction%1").arg(i))->setEnabled(false);
                     liveMain_->findChild<QPushButton*>("mainMenuAction1")->setEnabled(liveMenus_->storageMenusEnabled&&liveMenus_->campaignPreferencesEnabled);
                     for(int i=0;i<2;++i)liveQuick_->findChild<QPushButton*>(QString("quickBattleAction%1").arg(i))->setEnabled(liveMenus_->multiplayerMenusEnabled&&liveMenus_->grimoireMenusEnabled);
@@ -241,7 +252,7 @@ public:
             liveMenus_->nativeOnlyEnabled=nativeOnly_;
             liveMenus_->failed=[this](const QString& error){if(nativeOnly_){residentFailed(error);return;}menuStack_->setCurrentWidget(viewport_);fallback_->setEnabled(false);if(!foreign_)placeholder_->setText(error+"\nOpen Details for the launch log.");statusBar()->showMessage(error);};
             liveMenus_->battleStarted=[this](quint32 destination){if(residentTerminal_)return;menuStack_->setCurrentWidget(viewport_);fallback_->setEnabled(!nativeOnly_);if(container_)container_->setFocus(Qt::OtherFocusReason);if(foreign_)foreign_->requestActivate();if(nativeCommands_&&!nativeFallback_){input_->suspend(residentTerminal_ || !nativeActive());activateWindow();raise();gl_->setFocus();return;}statusBar()->showMessage(destination==3?"Original campaign startup active. Use original game controls.":destination==1?"Original game active. Complete spell selection; Qt menus return after battle.":"Original game active. Qt menus return when the engine reaches Main or Quick Battle.");};
-            liveMenus_->originalViewportRequested=[this]{if(residentTerminal_)return;if(liveMenus_->hudActionsAvailable())liveMenus_->hudActions().resetFreshness();const bool hidHud=liveHud_&&!liveHud_->isHidden();if(liveHud_){liveHud_->setVisible(false);}if(hoverTooltip_)hoverTooltip_->hide();if(presentation_){presentation_->setRichHoverActive(false);presentation_->setPausedBannerVisible(false);}if(renderWorker_)renderWorker_->setOverlayCaptureNeeded(false);if(liveMenus_->hudActionsAvailable())liveMenus_->hudActions().setNativeHudActive(false,false);menuStack_->setCurrentWidget(viewport_);if(layout_){layout_->invalidate();layout_->activate();}QCoreApplication::sendPostedEvents(viewport_,QEvent::LayoutRequest);if(layout_)layout_->activate();if(hidHud)syncNativeViewport();fallback_->setEnabled(!nativeOnly_);if(container_)container_->setFocus(Qt::OtherFocusReason);if(foreign_)foreign_->requestActivate();if(nativeCommands_&&!nativeFallback_){input_->suspend(residentTerminal_ || !nativeActive());activateWindow();raise();gl_->setFocus();return;}statusBar()->showMessage("Original game controls active. Confirmations and Preferences use this viewport.");};
+            liveMenus_->originalViewportRequested=[this]{if(residentTerminal_)return;if(liveMenus_->hudActionsAvailable())liveMenus_->hudActions().resetFreshness();const bool hidHud=liveHud_&&!liveHud_->isHidden();if(liveHud_){liveHud_->setVisible(false);}if(nativeDialogueCard_)nativeDialogueCard_->clearCard();if(nativeConfirmModal_)nativeConfirmModal_->clearModal();if(hoverTooltip_)hoverTooltip_->hide();if(presentation_){presentation_->setRichHoverActive(false);presentation_->setPausedBannerVisible(false);}if(renderWorker_)renderWorker_->setOverlayCaptureNeeded(false);if(liveMenus_->hudActionsChannelOpen())liveMenus_->hudActions().setNativeHudActive(false,false,false);menuStack_->setCurrentWidget(viewport_);if(layout_){layout_->invalidate();layout_->activate();}QCoreApplication::sendPostedEvents(viewport_,QEvent::LayoutRequest);if(layout_)layout_->activate();if(hidHud)syncNativeViewport();fallback_->setEnabled(!nativeOnly_);if(container_)container_->setFocus(Qt::OtherFocusReason);if(foreign_)foreign_->requestActivate();if(nativeCommands_&&!nativeFallback_){input_->suspend(residentTerminal_ || !nativeActive());activateWindow();raise();gl_->setFocus();return;}statusBar()->showMessage("Original game controls active. Confirmations and Preferences use this viewport.");};
             liveMenus_->finished=[this]{menuStack_->setCurrentWidget(viewport_);fallback_->setEnabled(false);finished();if(closeAfterGame_)close();};
             liveMenus_->stateChanged=[this](const MenuBridge::State& state){
                 if(residentTerminal_)return;
@@ -255,7 +266,7 @@ public:
                     input_->suspend(!gameViewport);
                     input_->setEdgeScrolling(gameViewport && qEnvironmentVariable("MNM_EDGE_SCROLL")!="0");
                 }
-                fallback_->setEnabled(!nativeOnly_);const bool changed=menuStack_->currentWidget()!=screen;const bool gainedReady=state.ready&&(changed||!screen->isEnabled());menuStack_->setCurrentWidget(screen);
+                fallback_->setEnabled(!nativeOnly_);const bool changed=menuStack_->currentWidget()!=screen;const bool gainedReady=state.ready&&(changed||!screen->isEnabled());if(screen!=viewport_)nativeModalPendingReturn_=false;menuStack_->setCurrentWidget(screen);
                 liveSpells_->setEnabled(state.ready&&state.screen==7);liveMain_->setEnabled(state.ready&&state.screen==3);liveQuick_->setEnabled(state.ready&&state.screen==22);liveSetup_->setEnabled(state.ready&&state.screen==14);liveMap_->setEnabled(state.ready&&state.screen==25);
                 liveLoad_->setEnabled(state.ready&&state.screen==MNM_MENU_LOAD_SCREEN);liveSave_->setEnabled(state.ready&&state.screen==13);
                 liveRealm_->setEnabled(state.ready&&state.screen==4);
@@ -381,6 +392,22 @@ public:
                 dialogueSkip_=std::make_unique<DialogueSkipOverlay>(*gl_);
                 dialogueSkip_->card=[this]{return !residentTerminal_&&menuStack_->currentWidget()==viewport_?liveMenus_->dialogueCard():std::nullopt;};
                 dialogueSkip_->skip=[this]{return !residentTerminal_&&liveMenus_->running()&&menuStack_->currentWidget()==viewport_&&!(media_&&media_->movieActive())&&input_->skipDialogue();};
+                dialogueSkip_->nativeDialogueOwned=[this]{return nativeOverlaysRequested_&&nativeDialogueCard_&&nativeDialogueCard_->isVisible();};
+                nativeDialogueCard_=new NativeDialogueCardWidget(gl_);
+                connect(nativeDialogueCard_,&NativeDialogueCardWidget::advanceRequested,this,[this](std::uint32_t eventId){
+                    if(liveMenus_&&liveMenus_->hudActionsAvailable())liveMenus_->hudActions().advanceDialogue(eventId);
+                });
+                connect(nativeDialogueCard_,&NativeDialogueCardWidget::skipRequested,this,[this]{
+                    if(input_&&liveMenus_&&liveMenus_->running()&&menuStack_->currentWidget()==viewport_&&!(media_&&media_->movieActive()))
+                        input_->skipDialogue();
+                });
+                nativeConfirmModal_=new NativeConfirmModal(menuStack_);
+                connect(nativeConfirmModal_,&NativeConfirmModal::answerRequested,this,[this](std::uint32_t answer,std::uint32_t seq){
+                    if(liveMenus_&&liveMenus_->hudActionsChannelOpen()&&liveMenus_->hudActions().answerModal(answer,seq)){
+                        nativeModalPendingReturn_=true;
+                        nativeModalClosedEngineSeq_=lastHudEngineSeq_;
+                    }
+                });
                 liveHud_=new LiveGameplayHud(viewport_);
                 if(liveHudAssets_.loaded())liveHud_->setAssets(&liveHudAssets_);
                 layout_->addWidget(liveHud_);
@@ -392,6 +419,9 @@ public:
                     qEnvironmentVariable("MNM_ACCEPTANCE_IMAGES"),
                     qEnvironmentVariable("MNM_RESIDENT_CAPTURE_REFERENCES"),
                     qEnvironmentVariable("MNM_NATIVE_TERRAIN_APPEND"));
+                nativeOverlaysRequested_=nativeHudRequested_&&qEnvironmentVariable("MNM_NATIVE_OVERLAYS")!="0";
+                nativeConfirmModalsRequested_=nativeOverlaysRequested_;
+                liveMenus_->nativeConfirmModalsEnabled=nativeConfirmModalsRequested_;
                 nativeZoomPercent_=mnm::host::nativeZoomPercent(titleSettings);
                 liveHud_->setVisible(false);
                 auto* hudToggle=new QPushButton("Native HUD",this);
@@ -420,10 +450,11 @@ public:
                     zoomBox->setEnabled(checked);
                     if(!checked){
                         if(liveHud_)liveHud_->setVisible(false);
+                        if(nativeDialogueCard_)nativeDialogueCard_->clearCard();
                         if(hoverTooltip_)hoverTooltip_->hide();
                         if(presentation_){presentation_->setPausedBannerVisible(false);presentation_->setRichHoverActive(false);}
                         if(renderWorker_)renderWorker_->setOverlayCaptureNeeded(false);
-                        if(liveMenus_&&liveMenus_->hudActionsAvailable())liveMenus_->hudActions().setNativeHudActive(false,false);
+                        if(liveMenus_&&liveMenus_->hudActionsChannelOpen())liveMenus_->hudActions().setNativeHudActive(false,false,nativeConfirmModalsRequested_);
                     }
                     syncNativeViewport();
                 });
@@ -497,15 +528,47 @@ public:
         poll_.setInterval(250);connect(&poll_,&QTimer::timeout,this,[this]{GlViewport::ActivityScope activity(gl_,GlViewport::Activity::WindowDiscovery);discover();});
         inputTimer_.setInterval(50);connect(&inputTimer_,&QTimer::timeout,this,[this]{GlViewport::ActivityScope activity(gl_,GlViewport::Activity::InputHeartbeat);if(input_)input_->heartbeat();
             if(liveHud_&&liveMenus_){
+                const auto modalState=!residentTerminal_&&!(media_&&media_->movieActive())
+                    ?liveMenus_->hudActionsModalState():std::nullopt;
+                if(modalState)lastHudEngineSeq_=modalState->sequence;
+                bool nativeModalShowing=false;
+                if(nativeConfirmModalsRequested_&&nativeConfirmModal_){
+                    if(modalState&&modalState->modal.active){
+                        nativeConfirmModal_->applyModal(modalState->modal);
+                        nativeModalShowing=true;
+                    }else{
+                        nativeConfirmModal_->clearModal();
+                    }
+                }else if(nativeConfirmModal_){
+                    nativeConfirmModal_->clearModal();
+                }
+                // After answering "No" on a native Quit modal over MiniMenu (or Save/Load),
+                // World resumes directly once a fresh post-answer World tick arrives.
+                if(nativeConfirmModalsRequested_&&nativeModalPendingReturn_&&!nativeModalShowing&&
+                   modalState&&modalState->ready&&modalState->sequence!=nativeModalClosedEngineSeq_&&
+                   menuStack_&&(menuStack_->currentWidget()==liveMini_||menuStack_->currentWidget()==liveSave_||menuStack_->currentWidget()==liveLoad_)){
+                    nativeModalPendingReturn_=false;
+                    menuStack_->setCurrentWidget(viewport_);
+                    if(input_)input_->suspend(residentTerminal_||!nativeActive());
+                    if(gl_)gl_->setFocus();
+                }
                 const bool inWorld=!residentTerminal_&&(!menuStack_||menuStack_->currentWidget()==viewport_)&&!(media_&&media_->movieActive());
                 const auto hudState=inWorld?liveMenus_->hudActionsState():std::nullopt;
                 // Keep Native HUD stable across transient seqlock/atlas-warmup gaps while
                 // inWorld; hide immediately when leaving World or when PE32 reports !ready.
-                const bool showHud=nativeHudRequested_&&inWorld&&(hudState?hudState->ready:!liveHud_->isHidden());
+                const bool showHud=nativeHudRequested_&&inWorld&&!nativeModalShowing&&(hudState?hudState->ready:!liveHud_->isHidden());
                 const bool useNativeCursor=showHud&&presentation_&&presentation_->nativeCursorActive()&&qEnvironmentVariable("MNM_NATIVE_QT_CURSOR")!="0";
-                if(liveMenus_->hudActionsAvailable())liveMenus_->hudActions().setNativeHudActive(showHud,useNativeCursor);
+                const bool overlaysFlag=inWorld?(showHud&&nativeOverlaysRequested_):nativeConfirmModalsRequested_;
+                if(liveMenus_->hudActionsChannelOpen())liveMenus_->hudActions().setNativeHudActive(showHud,useNativeCursor,overlaysFlag);
+                if(showHud&&hudState&&hudState->ready&&nativeOverlaysRequested_&&nativeDialogueCard_&&hudState->dialogue.active&&gl_){
+                    nativeDialogueCard_->applyCard(hudState->dialogue,gl_->imageRect(),gl_->frameSize());
+                }else if(nativeDialogueCard_){
+                    nativeDialogueCard_->clearCard();
+                }
+                const bool nativeDialogueCovering=nativeOverlaysRequested_&&nativeDialogueCard_&&nativeDialogueCard_->isVisible();
                 const auto dialogueCard=showHud?liveMenus_->dialogueCard():std::nullopt;
-                const bool overlayNeeded=showHud&&((hudState&&(hudState->dialogueActive()||hudState->bannerActive()))||dialogueCard.has_value());
+                // When NativeDialogueCardWidget owns speech presentation, zero 800x600 overlay FBO capture is needed.
+                const bool overlayNeeded=showHud&&((hudState&&hudState->bannerActive())||(!nativeDialogueCovering&&((hudState&&hudState->dialogueActive())||dialogueCard.has_value())));
                 if(renderWorker_)renderWorker_->setOverlayCaptureNeeded(overlayNeeded);
                 if((!liveHud_->isHidden())!=showHud){
                     liveHud_->setVisible(showHud);
@@ -519,7 +582,7 @@ public:
                         const auto hoveredUnit=liveHud_->buildHoveredUnit(*hudState);
                         const QPoint cursorPos=gl_->mapFromGlobal(QCursor::pos());
                         const bool insideGl=gl_->isVisible()&&gl_->rect().contains(cursorPos)&&QApplication::mouseButtons()==Qt::NoButton;
-                        if(hoveredUnit&&insideGl&&!overlayNeeded){
+                        if(hoveredUnit&&insideGl&&!overlayNeeded&&!nativeDialogueCovering){
                             hoverTooltip_->applyHover(hoveredUnit,cursorPos,gl_->rect());
                         }else{
                             hoverTooltip_->hide();
@@ -968,10 +1031,15 @@ private:
         voices_.reset();media_.reset();if(input_)input_->suspend(residentTerminal_);
         if(boxSelect_)boxSelect_->setSelectionRect(std::nullopt);
         if(liveHud_){liveHud_->setVisible(false);liveHud_->applyState(std::nullopt);}
+        if(nativeDialogueCard_)nativeDialogueCard_->clearCard();
+        if(nativeConfirmModal_)nativeConfirmModal_->clearModal();
+        nativeModalPendingReturn_=false;
+        nativeModalClosedEngineSeq_=0u;
+        lastHudEngineSeq_=0u;
         if(hoverTooltip_)hoverTooltip_->hide();
         if(presentation_)presentation_->setRichHoverActive(false);
         if(renderWorker_)renderWorker_->setOverlayCaptureNeeded(false);
-        if(liveMenus_&&liveMenus_->hudActionsAvailable())liveMenus_->hudActions().setNativeHudActive(false);
+        if(liveMenus_&&liveMenus_->hudActionsChannelOpen())liveMenus_->hudActions().setNativeHudActive(false,false,false);
         if(input_)input_->setTarget(0);
         if(input_)input_->setState(nullptr);
         inputTimer_.stop();inputState_.reset();
@@ -1021,9 +1089,16 @@ private:
     std::unique_ptr<OrderLinesOverlay> orderLines_;
     std::unique_ptr<BoxSelectOverlay> boxSelect_;
     LiveGameplayHud* liveHud_=nullptr;
+    QPointer<NativeDialogueCardWidget> nativeDialogueCard_;
+    QPointer<NativeConfirmModal> nativeConfirmModal_;
     QPointer<mnm::hud::HoverTooltipWidget> hoverTooltip_;
     LiveHudAssets liveHudAssets_;
     bool nativeHudRequested_=false;
+    bool nativeOverlaysRequested_=false;
+    bool nativeConfirmModalsRequested_=false;
+    bool nativeModalPendingReturn_=false;
+    std::uint32_t nativeModalClosedEngineSeq_=0u;
+    std::uint32_t lastHudEngineSeq_=0u;
     int nativeZoomPercent_=100;
     std::unique_ptr<IdleCreaturesOverlay> idleCreatures_;
     std::unique_ptr<DialogueSkipOverlay> dialogueSkip_;
@@ -1452,14 +1527,25 @@ int main(int argc,char** argv){
     Shell shell(QDir(parser.value("repo")).absolutePath(),renderer=="opengl" && !parser.isSet("embedding-test"),parser.isSet("capture-draws") || parser.isSet("capture-history"),parser.isSet("capture-history"),parser.isSet("skip-movies"),parser.isSet("no-readback"),captureLocks,nativeMedia,nativeVoices,parser.isSet("live-menus"),nativeCommands,presentation,nativeMusic);shell.showPresentation();
     if(parser.isSet("music-assets")&&shell.liveMenuSession())shell.liveMenuSession()->musicAssetsRoot=QDir(parser.value("music-assets")).absolutePath();
     if(parser.isSet("live-menu-test")){
-        if(qEnvironmentVariable("MNM_CAMPAIGN_RESTART_TEST")=="1")installCampaignRestartTest(app,shell,*shell.liveMenuSession(),parser.value("live-menu-test"),[&shell]{return shell.campaignPresentation();});
-        else if(qEnvironmentVariable("MNM_RESIDENT_RESTART_TEST")=="1"){
+        const bool forceNativeOverlays=qEnvironmentVariable("MNM_NATIVE_OVERLAYS")=="1";
+        if(qEnvironmentVariable("MNM_CAMPAIGN_RESTART_TEST")=="1"){
+            if(!forceNativeOverlays)shell.setNativeOverlaysEnabled(true,false);
+            installCampaignRestartTest(app,shell,*shell.liveMenuSession(),parser.value("live-menu-test"),[&shell]{return shell.campaignPresentation();});
+        }else if(qEnvironmentVariable("MNM_RESIDENT_RESTART_TEST")=="1"){
             if(!parser.isSet("resident-world"))parser.showHelp(2);
+            if(!forceNativeOverlays)shell.setNativeOverlaysEnabled(true,false);
             installResidentRestartTest(app,shell,*shell.liveMenuSession(),parser.value("live-menu-test"),[&shell]{return shell.campaignPresentation();},[&shell]{return shell.residentFailureState();},[&shell]{return shell.armPendingCpuReadFault();});
         }
         else if(qEnvironmentVariableIsSet("MNM_LIVE_MENU_TEST_QT_JOURNEY"))installQuickBattleAppTest(app,shell,*shell.liveMenuSession(),parser.value("live-menu-test"),[&shell]{return shell.campaignPresentation();});
-        else if(qEnvironmentVariableIsSet("MNM_CAMPAIGN_SMOKE_TEST"))installCampaignSmokeTest(app,shell,*shell.liveMenuSession(),parser.value("live-menu-test"),[&shell]{return shell.campaignPresentation();});
-        else installLiveMenuTest(app,shell,*shell.liveMenuSession(),parser.value("live-menu-test"));
+        else if(qEnvironmentVariableIsSet("MNM_CAMPAIGN_SMOKE_TEST")){
+            if(!forceNativeOverlays)shell.setNativeOverlaysEnabled(true,false);
+            installCampaignSmokeTest(app,shell,*shell.liveMenuSession(),parser.value("live-menu-test"),[&shell]{return shell.campaignPresentation();});
+        }
+        else{
+            const bool legacyDialogueTest=qEnvironmentVariable("MNM_DIALOGUE_SKIP_LIVE_TEST")=="1";
+            if(!forceNativeOverlays)shell.setNativeOverlaysEnabled(!legacyDialogueTest,false);
+            installLiveMenuTest(app,shell,*shell.liveMenuSession(),parser.value("live-menu-test"));
+        }
     }
     if(parser.isSet("smoke-test")){
         std::printf("Native audio policy: %s\n",nativeVoices?"native":"legacy");
