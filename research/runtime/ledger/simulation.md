@@ -3,6 +3,63 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## Remaining Encrypted CFG Decoders (`objects`, `ai`, `tables`, `effects`, `printfx`) & Native Difficulty/Artifact Rules (`assets/` + `game/simulation/`), 2026-12-15
+
+Decoded all 5 remaining previously unused `CFG/Encrypted/*.cfg` files and added
+a Qt-free, Wine-free native `CampaignDifficulty` modifier and artifact/equipment
+rules layer:
+
+- **Encrypted CFG decoders (`assets/encrypted_cfg_catalog.{hpp,cpp}`, `mnm-encrypted-cfg-catalog`):**
+  - `CFG/Encrypted/objects.cfg` (`decodeObjectCatalog` / `loadObjectCatalog`):
+    parses `[HEADER]` (`ValidConfig=TRUE`, `NumberOfObjects=123`) and all `123`
+    `[OBJECT_0..122]` entries (`Data1..Data4` supporting negative ints and floats
+    such as `OBJECT_62`, `Occurance`, `UsedBy` `CREATURE`/`WIZARD`/`NONE`,
+    `AnimNum`, `Weighting`).
+  - `CFG/Encrypted/ai.cfg` (`decodeAiDecisionCatalog` / `loadAiDecisionCatalog`):
+    parses all `130` `[EMPIRICAL_DECISION_DATA]` `threshold, scale` pairs
+    (preserving intentionally blank `OG_MANA_INCOME`) plus clamped
+    `normalizedScore`.
+  - `CFG/Encrypted/tables.cfg` (`decodeColorTableCatalog` / `loadColorTableCatalog`):
+    parses `[STONE_EFFECT]`, `[METAL_EFFECT]`, `[REDTINT_EFFECT]`, and
+    `[PALE_EFFECT]` colour-table adjustment parameters.
+  - `CFG/Encrypted/effects.cfg` (`decodeEffectTypeCatalog` / `loadEffectTypeCatalog`):
+    parses all `89` `[FXA_0..88]` lighting/height specs (`LightSourceDiameter`,
+    `LightSourceAffected`, `ClippedToHeight`).
+  - `CFG/Encrypted/printfx.cfg` (`decodePrintFxCatalog` / `loadPrintFxCatalog`):
+    parses all `17` `[PRINTFX_0..16]` multi-step sprite FX programs (`PrintType1..3`,
+    `ShadowPrintType`, `FrameSteps`, `LightAdjuster`, `EndCondition`, `ColourFX`)
+    applying the shipped step-count/last-value repetition rule.
+  - Combined `loadEncryptedGameDataBundle(const AssetStore &)` loads all 5 in one call.
+- **Native difficulty & artifact rules (`game/simulation/difficulty_artifacts.{hpp,cpp}`, `mnm-difficulty-artifacts`):**
+  - `CampaignDifficulty` (`Initiate`..`Wizard`) explicit native scaling modifiers
+    (`enemyManaRegenPct`, `enemyDamagePct`, `enemyAiCadencePct`,
+    `enemyStartingManaPct`, `playerXpMultiplierPct`, `aiAggressionOffset`) and
+    deterministic `scaleByPercent` / `scaleExperienceReward`.
+  - `ArtifactCatalog` (`buildArtifactCatalog(const assets::ObjectCatalog &)` and
+    zero-IO `canonicalInstalledArtifactCatalog()`), covering all `123` objects
+    (Food & Drink `0..6`, Gauntlet of Might `7`, Cloak of Invisibility `8`,
+    Shifting Sands `9`, Thor's Hammer `10`, Campaniform Bell `11`, Dragon's Teeth `12`,
+    Drum of Convocation `13`, Glasses of Vision `15`, Holy Water `18`, Mana Sprite `19`,
+    Amulet of Protection `21`, Talisman of Spite `22`, Salamander's Skin `24`,
+    Seven League Boots `26`, Syrinx Pipes `27`, Summoning Statues `28..49`,
+    Chests `50`, Scrolls `53..61`, Effigies `62..119`, and Quest Relics `120..122`).
+  - `activateArtifact`, `tickActiveArtifactEffects`, `evaluateUnitModifiers`, and
+    `summarizeCampaignArtifacts` (recording Chapter 7 Grimoire unlocks and reading
+    carried relics from `MNMCAMP` v6 `otherInventory`).
+- **Verification (Clang 22.1.8 + Ninja + lld + shared `ccache`, `-Wall -Wextra -Werror -pedantic`):**
+  - `game/` Release CTest: **34/34 passed** (including `native-difficulty-artifacts`).
+  - `game/` ASan + UBSan (`difficulty-artifacts-test`, `grimoire-research-test`,
+    `campaign-progression-test`): **all passed**.
+  - `assets/` Release + ASan/UBSan (`encrypted-cfg-catalog-test working/game-nocd`
+    and `grimoire-catalog-test working/game-nocd`): **all passed** (`123` objects,
+    `130` AI params, `4` colour-table sections, `89` FXA entries, `17` PRINTFX
+    programs, canonical artifact cross-check verified).
+  - `./tools/original-manifest.sh verify`: **2,927/2,927** verified.
+- **Scope boundary:** Headless pure-native encrypted CFG decoding and explicit native
+  difficulty/artifact rules only; original PE32 per-difficulty formulas, world-pickup
+  UI/encounter dispatch wiring, and `live_equivalence` / `live_replacement` remain
+  unpromoted.
+
 ## Long-Horizon Determinism, `MNMREP01` Replay Verification & Tick-Latency Benchmark Harness, 2026-12-15
 
 Added a Qt-free, Wine-free long-horizon determinism, cold-resume verification,

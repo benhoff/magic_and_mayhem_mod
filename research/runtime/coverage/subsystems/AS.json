@@ -845,7 +845,9 @@
         "assets/grimoire_catalog.hpp",
         "assets/grimoire_catalog.cpp",
         "assets/ui_config_catalog.cpp",
-        "assets/ui_config_catalog.hpp"
+        "assets/ui_config_catalog.hpp",
+        "assets/encrypted_cfg_catalog.hpp",
+        "assets/encrypted_cfg_catalog.cpp"
       ],
       "kind": "native_policy",
       "original": [],
@@ -861,7 +863,8 @@
       "tests": [
         "tests/text-loader-test.cpp",
         "tests/grimoire-catalog-test.cpp",
-        "tests/ui-config-catalog-test.cpp"
+        "tests/ui-config-catalog-test.cpp",
+        "tests/encrypted-cfg-catalog-test.cpp"
       ],
       "title": "Text and WBT records"
     },

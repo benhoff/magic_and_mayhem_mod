@@ -151,6 +151,9 @@ target_compile_options(mnm-ui-config-catalog PRIVATE -Wall -Wextra -Werror -peda
 add_library(mnm-grimoire-catalog STATIC grimoire_catalog.cpp)
 target_link_libraries(mnm-grimoire-catalog PUBLIC mnm-persistence-loader)
 target_compile_options(mnm-grimoire-catalog PRIVATE -Wall -Wextra -Werror -pedantic)
+add_library(mnm-encrypted-cfg-catalog STATIC encrypted_cfg_catalog.cpp)
+target_link_libraries(mnm-encrypted-cfg-catalog PUBLIC mnm-persistence-loader)
+target_compile_options(mnm-encrypted-cfg-catalog PRIVATE -Wall -Wextra -Werror -pedantic)
 add_executable(mnm-scenario-inspect scenario_script_inspect_main.cpp)
 target_link_libraries(mnm-scenario-inspect PRIVATE mnm-scenario-script-loader Qt6::Core)
 target_compile_options(mnm-scenario-inspect PRIVATE -Wall -Wextra -Werror -pedantic)
@@ -183,6 +186,22 @@ if(BUILD_TESTING)
     target_link_libraries(grimoire-catalog-test PRIVATE mnm-grimoire-catalog)
     target_compile_options(grimoire-catalog-test PRIVATE -Wall -Wextra -Werror -pedantic)
     add_test(NAME grimoire-catalog-loader COMMAND grimoire-catalog-test)
+    add_executable(encrypted-cfg-catalog-test
+        ../tests/encrypted-cfg-catalog-test.cpp
+        ../game/simulation/difficulty_artifacts.cpp
+        ../game/simulation/grimoire_research.cpp
+        ../game/simulation/campaign_progression.cpp
+        ../game/persistence/campaign.cpp
+        ../game/persistence/snapshot.cpp
+        ../game/persistence/store_posix.cpp
+        ../game/simulation/world.cpp
+        ../game/simulation/tick_clock.cpp
+        ../game/simulation/movement.cpp
+        ../game/simulation/occupancy.cpp)
+    target_include_directories(encrypted-cfg-catalog-test PRIVATE ../game)
+    target_link_libraries(encrypted-cfg-catalog-test PRIVATE mnm-encrypted-cfg-catalog)
+    target_compile_options(encrypted-cfg-catalog-test PRIVATE -Wall -Wextra -Werror -pedantic)
+    add_test(NAME encrypted-cfg-catalog-loader COMMAND encrypted-cfg-catalog-test)
     add_executable(scenario-script-replay-test
         ../tests/scenario-script-replay-test.cpp
         ../game/simulation/scenario_runner.cpp
