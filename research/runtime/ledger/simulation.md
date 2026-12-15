@@ -3,6 +3,54 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## S7b Scripted Campaign Missions Wired into Playable Native UI, 2026-12-15
+
+Connected `encounter::CampaignMissionSession` (`ScenarioRunner` -> `LiveSession`)
+into the playable native scene, HUD, battle window, and campaign loop (including
+stitched full-region arenas and per-wizard `.wzd` profiles) with live dialogue
+pause/resume, installed speaker portraits, scripted objectives, portal overlays,
+and `MNMMIS01` mid-mission checkpoint save/load:
+
+- **Mission commander orders, Spellbox overrides & `MNMMIS01` file I/O
+  (`apps/native-encounter/commander.{hpp,cpp}`, `apps/native-encounter/campaign_mission.{hpp,cpp}`):**
+  - Added `command_session::LiveSession` overloads of `moveGroup` / `targetGroup`
+    with `allowDormantRival` support so player units receive orders normally while
+    scripted rival wizards remain dormant prior to activation.
+  - Added `movePlayerGroup`, `targetPlayerGroup`, `stopPlayerGroup`, atomic
+    `MNMMIS01` checkpoint file helpers (`isMissionCheckpointFile`,
+    `writeMissionCheckpointFile`, `readMissionCheckpointFile`), and Spellbox loadout
+    overrides (`talismans`, `grantIngredients`, `extraSpells`,
+    `playerTalismanAssignments`, `playerControlLimit`, `defaultCastWindup`) on
+    `InstalledMissionLoadOptions`.
+- **Scene & HUD mission integration (`apps/scene-session/encounter_scene.{hpp,cpp}`,
+  `apps/scene-session/encounter_hud_adapter.cpp`):**
+  - Added `EncounterScene::createMission` / `openMission` (+ in-place `*Unique`
+    factories), `missionStatus()`, `acknowledgeMissionDialogue()`, and
+    `saveMissionCheckpoint()`, routing `step()`, `cast()`, commander orders, and
+    `BattleStatus::result` through `CampaignMissionSession` when active.
+  - Decoded installed `Portraits/800x600/<Portrait> 800x600.JPG` with blue
+    chroma-key stripping in `EncounterArtAtlas::dialoguePortrait()`, populated
+    `HudSnapshot::dialogue` and scripted `HudObjective` entries, and rendered
+    pulsing arcane portal overlays at open `MissionPortal` cells.
+- **Playable battle & campaign shell wiring (`apps/qt-shell/pure_native_battle_entry.hpp`,
+  `apps/qt-shell/pure_native_battle.{hpp,cpp}`, `apps/qt-shell/pure_native_campaign.cpp`):**
+  - Wired `PureNativeMissionSpec` from `PureNativeCampaignWindow::launchRegionBattle()`
+    (with graceful skirmish fallback) and CLI `--native-battle mission` into
+    `PureNativeBattleWindow`, auto-pausing playback on mission dialogue, advancing
+    via `DialogueCardWidget` Skip / Spacebar, and persisting mid-mission `MNMMIS01`
+    saves via Save/Load.
+- **Headless verification (Clang 22.1.8 & GCC 16.2.1 `-Wall -Wextra -Werror -pedantic`,
+  `xvfb-run` software GL, zero Wine, `original/` 2,927/2,927 verified):**
+  - `realm-battle-scene-test` (`s7b_mission=ok` on full 80×80×19 stitched *Forest
+    of Pain*), `pure-native-battle-test` (`testCampaignMissionWindow`),
+    `pure-native-campaign-test`, `mnm-qt-shell --native-battle mission --battle-realm
+    mission:Celtic:1 --smoke-test`, `mnm-qt-shell --native-campaign --smoke-test`,
+    `native-campaign-mission-test`, `native-wizard-wzd-ai-test`,
+    `native-region-stitch-test`, `native-all-species-test`, and
+    `tests/test-native-player-launcher.py` (86/86) all passed.
+  - Scope boundary: scripted mission presentation/UI integration only;
+    `live_equivalence` and `live_replacement` remain unpromoted.
+
 ## Native Grimoire Knowledge, Dynamic Stat Resolution & Spell Research Engine (`MNMCAMP` v6), 2026-12-15
 
 Added a Qt-free, Wine-free Grimoire & spell-recipe asset loader (`assets/grimoire_catalog.{hpp,cpp}`)

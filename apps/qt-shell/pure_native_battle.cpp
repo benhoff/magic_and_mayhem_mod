@@ -202,6 +202,7 @@ PureNativeBattleWindow::PureNativeBattleWindow(PureNativeBattleOptions options, 
     if (idx < 0 || std::size_t(idx) >= scenarios_.size())
       return;
     action([this, idx] {
+      options_.mission.enabled = false;
       activeScenario_ = scenarios_[std::size_t(idx)];
       if (!activeScenario_->isRealmBattle)
         mode_ = activeScenario_->legacyMode;
@@ -224,6 +225,7 @@ PureNativeBattleWindow::PureNativeBattleWindow(PureNativeBattleOptions options, 
   modeCombo_->setCurrentIndex(modeComboIndex(mode_));
   connect(modeCombo_, qOverload<int>(&QComboBox::activated), this, [this](int idx) {
     action([this, idx] {
+      options_.mission.enabled = false;
       activeScenario_.reset();
       mode_ = modeFromComboIndex(idx);
       bool ok = false;
@@ -487,7 +489,22 @@ PureNativeBattleWindow::PureNativeBattleWindow(PureNativeBattleOptions options, 
     refreshHudOnly();
   });
   connect(hud_, &hud::GameplayHudWidget::dialogueSkipRequested, this,
-          [this](std::uint32_t, std::uint32_t, std::uint32_t) {
+          [this](std::uint32_t sequence, std::uint32_t, std::uint32_t) {
+            if (session_ && session_->isCampaignMission()) {
+              action([this, sequence] {
+                if (session_->acknowledgeMissionDialogue(sequence)) {
+                  dialogue_.reset();
+                  feedback_ = QStringLiteral("Dialogue acknowledged");
+                  const auto m = session_->missionStatus();
+                  if (resumeAfterDialogue_ && m && !m->pausedForDialogue &&
+                      m->outcome == encounter::MissionOutcome::inProgress) {
+                    resumeAfterDialogue_ = false;
+                    timer_->start(timerIntervalMs(speedMultiplier_));
+                  }
+                }
+              });
+              return;
+            }
             dialogue_.reset();
             refreshHudOnly();
           });
@@ -603,8 +620,20 @@ void PureNativeBattleWindow::stepSession() {
   const auto after =
       mnm::shell::captureBattleAudioSnapshot(session_->committed(), status);
   lastAudioSnapshot_ = after;
-  if (after.interruptions > before.interruptions)
+  if (const auto m = session_->missionStatus(); m && m->pausedForDialogue) {
+    if (timer_->isActive()) {
+      resumeAfterDialogue_ = true;
+      pause();
+    }
+    if (m->pendingDialogue && !m->pendingDialogue->action.speakerName.empty()) {
+      feedback_ = QStringLiteral("%1 speaks • Click Skip or press Space to continue")
+                      .arg(QString::fromStdString(m->pendingDialogue->action.speakerName));
+    } else {
+      feedback_ = QStringLiteral("Mission dialogue active • Click Skip or press Space");
+    }
+  } else if (after.interruptions > before.interruptions) {
     feedback_ = QStringLiteral("Cast interrupted!");
+  }
   if (audio_)
     audio_->observeTransition(before, after);
   if (music_ && before.result == BattleResult::playing && after.result != BattleResult::playing) {
@@ -634,6 +663,7 @@ bool PureNativeBattleWindow::selectScenarioById(const QString &scenarioId) {
       mnm::shell::findPureNativeScenario(scenarios_, scenarioId.toStdString());
   if (!matched)
     return false;
+  options_.mission.enabled = false;
   activeScenario_ = *matched;
   if (!activeScenario_->isRealmBattle)
     mode_ = activeScenario_->legacyMode;
@@ -727,6 +757,36 @@ void PureNativeBattleWindow::initializeForTests() {
     ensureSessionInitialized(true);
 }
 
+bool PureNativeBattleWindow::acknowledgeActiveMissionDialogue() {
+  if (!session_ || !session_->isCampaignMission())
+    return false;
+  const auto m = session_->missionStatus();
+  if (!m || !m->pendingDialogue)
+    return false;
+  const bool ok = session_->acknowledgeMissionDialogue(m->pendingDialogue->eventId);
+  if (ok) {
+    dialogue_.reset();
+    feedback_ = QStringLiteral("Dialogue acknowledged");
+    display();
+  }
+  return ok;
+}
+
+bool PureNativeBattleWindow::saveMissionCheckpointTo(const std::filesystem::path &path) {
+  if (!session_ || !session_->isCampaignMission())
+    return false;
+  const auto res = session_->saveMissionCheckpoint(path);
+  return res.durable;
+}
+
+bool PureNativeBattleWindow::loadMissionCheckpointFrom(const std::filesystem::path &path) {
+  if (!options_.mission.enabled)
+    return false;
+  start(path, 0);
+  display();
+  return session_ && session_->isCampaignMission();
+}
+
 void PureNativeBattleWindow::ensureSessionInitialized(bool allowFallback) {
   if (session_)
     return;
@@ -785,6 +845,11 @@ void PureNativeBattleWindow::pause() { timer_->stop(); }
 void PureNativeBattleWindow::togglePlayPause() {
   if (!session_)
     return;
+  if (const auto m = session_->missionStatus(); m && m->pausedForDialogue) {
+    pause();
+    feedback_ = QStringLiteral("Acknowledge mission dialogue first (Skip / Space)");
+    return;
+  }
   if (timer_->isActive()) {
     pause();
   } else if (session_->battle() && session_->battle()->result == BattleResult::playing) {
@@ -822,13 +887,52 @@ void PureNativeBattleWindow::start(std::optional<std::filesystem::path> checkpoi
     return req;
   };
 
-  game::State initialState =
-      checkpoint ? game::readSnapshot(*checkpoint)
-                 : (activeScenario_ && activeScenario_->isRealmBattle)
-                       ? encounter::newRealmBattle(install_, buildRequest(), seed)
-                       : encounter::newBattle(install_, mode_, seed);
+  auto buildMissionOptions = [&](std::uint32_t missionSeed) {
+    encounter::InstalledMissionLoadOptions mopts;
+    mopts.realm = options_.mission.realm.empty() ? std::string("Celtic") : options_.mission.realm;
+    mopts.regionId = options_.mission.regionId;
+    mopts.difficulty = options_.mission.difficulty;
+    mopts.seed = missionSeed;
+    mopts.autoCompleteDialogue = false;
+    mopts.startEnemyWizardDormant = true;
+    mopts.poolCapacity = 24u;
+    if (options_.spellbox.enabled) {
+      mopts.startingMana = std::max(100u, options_.spellbox.startingMana);
+      mopts.defaultCastWindup = options_.spellbox.defaultCastWindup;
+      mopts.talismans = options_.spellbox.talismans;
+      mopts.grantIngredients = options_.spellbox.grantIngredients;
+      mopts.extraSpells = options_.spellbox.extraSpells;
+      mopts.playerTalismanAssignments = options_.spellbox.talismanAssignments;
+      mopts.playerControlLimit = options_.spellbox.controlLimit;
+    }
+    return mopts;
+  };
 
-  auto next = std::make_unique<EncounterScene>(install_, std::move(initialState), shareContext);
+  std::unique_ptr<EncounterScene> next;
+  QString missionFallbackNote;
+  if (options_.mission.enabled) {
+    const auto mopts = buildMissionOptions(seed);
+    if (checkpoint && encounter::isMissionCheckpointFile(*checkpoint)) {
+      next = EncounterScene::openMissionUnique(install_, mopts, *checkpoint, shareContext);
+    } else if (!checkpoint) {
+      try {
+        next = EncounterScene::createMissionUnique(install_, mopts, shareContext);
+      } catch (const std::exception &e) {
+        missionFallbackNote =
+            QStringLiteral("Mission script fallback (%1) • Playing realm skirmish")
+                .arg(QString::fromUtf8(e.what()));
+      }
+    }
+  }
+
+  if (!next) {
+    game::State initialState =
+        checkpoint ? game::readSnapshot(*checkpoint)
+                   : (activeScenario_ && activeScenario_->isRealmBattle)
+                         ? encounter::newRealmBattle(install_, buildRequest(), seed)
+                         : encounter::newBattle(install_, mode_, seed);
+    next = std::make_unique<EncounterScene>(install_, std::move(initialState), shareContext);
+  }
   const auto status = next->battle();
   if (!status)
     throw std::invalid_argument("Load a human versus AI battle save");
@@ -858,16 +962,20 @@ void PureNativeBattleWindow::start(std::optional<std::filesystem::path> checkpoi
     modeCombo_->setCurrentIndex(modeComboIndex(mode_));
   syncScenarioControls();
 
+  const auto missionInfo = next->missionStatus();
   const QString titleSuffix =
-      !status->realmLabel.empty()
-          ? QStringLiteral("%1 • Realm battle").arg(QString::fromStdString(status->realmLabel))
-          : mode_ == encounter::BattleMode::roster
-                ? QStringLiteral("Celtic Plains • Multi-species roster")
-                : mode_ == encounter::BattleMode::veterancy
-                      ? QStringLiteral("Celtic Plains • Creature veterancy")
-                      : mode_ == encounter::BattleMode::power
-                            ? QStringLiteral("Celtic Plains • Place of Power")
-                            : QStringLiteral("Celtic Plains • Wizard battle");
+      missionInfo
+          ? QStringLiteral("%1 • Campaign Mission")
+                .arg(QString::fromStdString(missionInfo->regionName))
+          : !status->realmLabel.empty()
+                ? QStringLiteral("%1 • Realm battle").arg(QString::fromStdString(status->realmLabel))
+                : mode_ == encounter::BattleMode::roster
+                      ? QStringLiteral("Celtic Plains • Multi-species roster")
+                      : mode_ == encounter::BattleMode::veterancy
+                            ? QStringLiteral("Celtic Plains • Creature veterancy")
+                            : mode_ == encounter::BattleMode::power
+                                  ? QStringLiteral("Celtic Plains • Place of Power")
+                                  : QStringLiteral("Celtic Plains • Wizard battle");
   setWindowTitle(QStringLiteral("Magic & Mayhem (Pure Native) — %1").arg(titleSuffix));
 
   // Release any previous GPU frame lease before destroying the previous GlBlitter.
@@ -896,6 +1004,7 @@ void PureNativeBattleWindow::start(std::optional<std::filesystem::path> checkpoi
   }
   if (router_)
     router_->setSuspended(false);
+  resumeAfterDialogue_ = false;
   cancel();
   if (!checkpoint && options_.openingDialogue && options_.openingDialogue->active &&
       !options_.smokeTest && !options_.benchmarkReport) {
@@ -906,9 +1015,20 @@ void PureNativeBattleWindow::start(std::optional<std::filesystem::path> checkpoi
     if (router_)
       router_->setSuspended(true);
   }
-  feedback_ = checkpoint
-                  ? QStringLiteral("Battle loaded (pure native)")
-                  : QStringLiteral("Pure native • Defeat the red wizard. Protect your blue wizard.");
+  if (missionInfo) {
+    feedback_ = checkpoint
+                    ? QStringLiteral("Mission checkpoint resumed (%1, tick %2)")
+                          .arg(QString::fromStdString(missionInfo->regionName))
+                          .arg(session_->tick())
+                    : QStringLiteral("%1 • Scripted campaign mission active")
+                          .arg(QString::fromStdString(missionInfo->regionName));
+  } else if (!missionFallbackNote.isEmpty()) {
+    feedback_ = missionFallbackNote;
+  } else {
+    feedback_ = checkpoint
+                    ? QStringLiteral("Battle loaded (pure native)")
+                    : QStringLiteral("Pure native • Defeat the red wizard. Protect your blue wizard.");
+  }
 }
 
 void PureNativeBattleWindow::action(const std::function<void()> &run) {
@@ -944,7 +1064,9 @@ void PureNativeBattleWindow::file(bool save) {
     start(path, 0);
     return;
   }
-  const auto result = game::writeSnapshot(path, session_->world().state(), true);
+  const auto result = session_->isCampaignMission()
+                          ? session_->saveMissionCheckpoint(path)
+                          : game::writeSnapshot(path, session_->world().state(), true);
   feedback_ = result.durable ? QStringLiteral("Saved tick %1").arg(session_->tick())
                              : QString::fromStdString(result.detail);
 }
@@ -1502,6 +1624,7 @@ QWidget *createEmbeddedPureNativeBattle(PureNativeEmbeddedBattleSpec spec, QWidg
   opts.realmScenario = std::move(spec.realmScenario);
   opts.summonRoster = std::move(spec.summonRoster);
   opts.spellbox = std::move(spec.spellbox);
+  opts.mission = std::move(spec.mission);
   opts.seed = spec.seed;
   opts.enableAudio = spec.enableAudio;
   opts.silentAudio = spec.silentAudio;
@@ -1555,7 +1678,32 @@ int runPureNativeBattle(QApplication &app, const QString &modeName, const QStrin
     battleOpts.benchmarkReport = benchmarkReport.toStdString();
 
   const auto lowerMode = modeName.trimmed().toLower();
-  if (lowerMode == QStringLiteral("spellbook")) {
+  if (lowerMode == QStringLiteral("mission")) {
+    battleOpts.mode = encounter::BattleMode::roster;
+    battleOpts.commander = true;
+    battleOpts.mission.enabled = true;
+    battleOpts.mission.realm = "Celtic";
+    battleOpts.mission.regionId = 1;
+    battleOpts.mission.difficulty = 1;
+    if (!realmScenario.isEmpty()) {
+      const auto parts = realmScenario.split(QLatin1Char(':'), Qt::SkipEmptyParts);
+      int offset = (!parts.isEmpty() && parts[0].compare(QStringLiteral("mission"), Qt::CaseInsensitive) == 0) ? 1 : 0;
+      if (offset < parts.size())
+        battleOpts.mission.realm = parts[offset].toStdString();
+      if (offset + 1 < parts.size()) {
+        bool ok = false;
+        const int rid = parts[offset + 1].toInt(&ok);
+        if (ok && rid >= 1)
+          battleOpts.mission.regionId = rid;
+      }
+      if (offset + 2 < parts.size()) {
+        bool ok = false;
+        const int diff = parts[offset + 2].toInt(&ok);
+        if (ok && diff >= 0 && diff <= 3)
+          battleOpts.mission.difficulty = diff;
+      }
+    }
+  } else if (lowerMode == QStringLiteral("spellbook")) {
     battleOpts.mode = encounter::BattleMode::roster;
     battleOpts.commander = true;
     battleOpts.realmScenario =

@@ -175,6 +175,8 @@ void testCampaignWindowEndToEnd(const std::filesystem::path &assetsRoot) {
   initializeEmbeddedPureNativeBattleForTests(window.battleWindow());
   require(isEmbeddedPureNativeBattleReady(window.battleWindow()),
           "live EncounterScene initialized in campaign");
+  require(window.battleWindow()->windowTitle().contains(QStringLiteral("The Forest of Pain")),
+          "campaign Region 1 battle did not launch scripted Forest of Pain mission");
   // Verify Spellbox talisman loadout flowed live into the mounted battle HUD!
   auto *buryBtn = window.battleWindow()->findChild<QPushButton *>(QStringLiteral("Bury"));
   auto *dragonBtn =

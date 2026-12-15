@@ -836,6 +836,43 @@ void CampaignMissionSession::command(const game::CreatureIntent &intent) {
   session_.command(intent);
 }
 
+bool CampaignMissionSession::movePlayerGroup(std::vector<game::Handle> group, game::Point anchor,
+                                             Formation formation, bool queued, bool patrol) {
+  if (outcome_ != MissionOutcome::inProgress || pausedForDialogue())
+    return false;
+  return moveGroup(session_, runtime_, profile_.native, std::move(group), anchor, formation, queued,
+                   patrol, true);
+}
+
+bool CampaignMissionSession::targetPlayerGroup(const std::vector<game::Handle> &group,
+                                               game::Handle target, bool queued, bool guard) {
+  if (outcome_ != MissionOutcome::inProgress || pausedForDialogue())
+    return false;
+  return targetGroup(session_, runtime_, group, target, queued, guard, true);
+}
+
+bool CampaignMissionSession::stopPlayerGroup(const std::vector<game::Handle> &group) {
+  if (group.empty() || outcome_ != MissionOutcome::inProgress || pausedForDialogue())
+    return false;
+  const auto &c = session_.continuation();
+  const auto &slots = session_.slots();
+  for (auto h : group) {
+    if (h.slot >= slots.size() || !slots[h.slot].entity ||
+        slots[h.slot].generation != h.generation ||
+        slots[h.slot].entity->family != game::Family::creature ||
+        h.slot >= c.world.creatures.size())
+      return false;
+    const auto &a = c.world.creatures[h.slot].ai;
+    if (!a.active || !a.health || a.owner != 0)
+      return false;
+  }
+  auto candidate = cs::LiveSession::fromState(session_.exportState(), runtime_);
+  for (auto h : group)
+    candidate.command({h, game::CreatureOrderKind::clear, {}, {}});
+  session_ = std::move(candidate);
+  return true;
+}
+
 void CampaignMissionSession::recordInterfaceCommand(std::string commandName) {
   observedInterfaceCommands_.insert(std::move(commandName));
 }
@@ -1588,6 +1625,57 @@ game::Bytes CampaignMissionSession::exportCheckpointBytes() const {
   return encodeMissionCheckpoint(exportCheckpoint());
 }
 
+bool isMissionCheckpointFile(const std::filesystem::path &path) {
+  std::ifstream in(path, std::ios::binary);
+  if (!in)
+    return false;
+  char magic[8]{};
+  in.read(magic, 8);
+  return in.gcount() == 8 && std::string_view(magic, 8) == "MNMMIS01";
+}
+
+game::CommitResult writeMissionCheckpointFile(const std::filesystem::path &path,
+                                              const game::Bytes &bytes) {
+  need(bytes.size() >= 8 && std::string_view(reinterpret_cast<const char *>(bytes.data()), 8) == "MNMMIS01",
+       "mission checkpoint payload missing MNMMIS01 header");
+  if (const auto parent = path.parent_path(); !parent.empty()) {
+    std::error_code ec;
+    std::filesystem::create_directories(parent, ec);
+  }
+  const auto tmp = path.parent_path() / (path.filename().string() + ".tmp");
+  {
+    std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
+    if (!out)
+      throw std::runtime_error("Failed to open mission checkpoint temp file for writing");
+    out.write(reinterpret_cast<const char *>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+    out.flush();
+    if (!out)
+      throw std::runtime_error("Failed to write mission checkpoint payload");
+  }
+  std::error_code ec;
+  std::filesystem::rename(tmp, path, ec);
+  if (ec) {
+    std::filesystem::remove(tmp, ec);
+    throw std::runtime_error("Failed to commit mission checkpoint file");
+  }
+  game::CommitResult result;
+  result.durable = true;
+  return result;
+}
+
+game::Bytes readMissionCheckpointFile(const std::filesystem::path &path) {
+  std::ifstream in(path, std::ios::binary);
+  need(bool(in), "failed to open mission checkpoint file");
+  in.seekg(0, std::ios::end);
+  const auto size = in.tellg();
+  need(size >= 8 && size <= 32 * 1024 * 1024, "mission checkpoint file size out of range");
+  in.seekg(0, std::ios::beg);
+  game::Bytes bytes(static_cast<std::size_t>(size));
+  in.read(reinterpret_cast<char *>(bytes.data()), size);
+  need(bool(in), "failed to read mission checkpoint file");
+  return bytes;
+}
+
 CampaignMissionSession LoadedCampaignMission::start(unsigned seed) const {
   game::ScenarioRunner runner(script, areas, diplomacy, runnerConfig);
   return CampaignMissionSession::create(profile, seed, std::move(runner), missionConfig);
@@ -1654,11 +1742,19 @@ LoadedCampaignMission loadInstalledCampaignMission(const std::filesystem::path &
     req.enemyWizardPath = wizPaths.enemyWizardPath;
     req.useAuthenticEnemySpellbook = true;
   }
+  req.defaultCastWindup = options.defaultCastWindup;
+  if (options.talismans)
+    req.talismans = *options.talismans;
+  req.grantIngredients = options.grantIngredients;
+  req.extraSpells = options.extraSpells;
+  req.playerTalismanAssignments = options.playerTalismanAssignments;
+  req.playerControlLimit = options.playerControlLimit;
 
   game::ScenarioAreaIndex areas;
   int scriptW = 0;
   int scriptH = 0;
   Profile profile;
+  std::string terrainSpriteDir;
 
   if (options.stitchFullRegion) {
     req.realm = options.realm;
@@ -1670,6 +1766,7 @@ LoadedCampaignMission loadInstalledCampaignMission(const std::filesystem::path &
 
     // Index all placed section .evt files using exact solved (column, row, rotation).
     const auto bundle = loadInstalledRegionBundle(installRoot, options.realm, wantedRegionId, true);
+    terrainSpriteDir = bundle.spriteDirRel;
     const auto sectionAssets = decodeRegionSectionAssets(
         bundle.sectionMapBytes, bundle.sectionMpsBytes, bundle.sectionEvtBytes);
     areas = buildStitchedEvtAreas(*profile.regionPlan, *recipe, sectionAssets);
@@ -1684,6 +1781,9 @@ LoadedCampaignMission loadInstalledCampaignMission(const std::filesystem::path &
       const auto slash = mapPathNorm.rfind('/');
       sectionDirName = slash == std::string::npos ? mapPathNorm : mapPathNorm.substr(slash + 1);
     }
+    terrainSpriteDir = normalizePathSlashes(
+        recipe->spritePath.empty() ? ("Realms/" + options.realm + "/" + sectionDirName)
+                                   : recipe->spritePath);
     std::string battleSection = sectionPrefix + "01";
     const std::filesystem::path sectionDir = realmDir / sectionDirName;
     if (!std::filesystem::exists(sectionDir / (battleSection + ".map"))) {
@@ -1726,8 +1826,12 @@ LoadedCampaignMission loadInstalledCampaignMission(const std::filesystem::path &
   loaded.diplomacy = game::ScenarioDiplomacyState::fromRegion(*region);
   loaded.runnerConfig.difficulty = options.difficulty;
   loaded.runnerConfig.autoCompleteDialogue = options.autoCompleteDialogue;
+  loaded.realm = options.realm;
+  loaded.regionId = options.regionId;
+  loaded.difficulty = options.difficulty;
   loaded.regionName = region->name.empty() ? ("Region " + std::to_string(region->id)) : region->name;
   loaded.scriptPath = scriptRel;
+  loaded.terrainSpriteDir = std::move(terrainSpriteDir);
 
   loaded.missionConfig.startEnemyWizardDormant = options.startEnemyWizardDormant;
   loaded.missionConfig.pauseSimulationOnDialogue = !options.autoCompleteDialogue;

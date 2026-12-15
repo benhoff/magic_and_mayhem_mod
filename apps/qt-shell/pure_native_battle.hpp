@@ -49,6 +49,7 @@ struct PureNativeBattleOptions {
   bool campaignEmbedded = false;
   PureNativeSpellboxLoadout spellbox;
   std::optional<HudDialogueCardSnapshot> openingDialogue;
+  PureNativeMissionSpec mission;
 };
 
 std::optional<mnm::encounter::BattleMode> parseNativeBattleMode(const QString &name);
@@ -95,6 +96,9 @@ public:
 
   void setCommander(bool enabled);
   void initializeForTests();
+  bool acknowledgeActiveMissionDialogue();
+  bool saveMissionCheckpointTo(const std::filesystem::path &path);
+  bool loadMissionCheckpointFrom(const std::filesystem::path &path);
 
 Q_SIGNALS:
   void battleOutcomeContinued(bool victory, std::uint32_t ticksElapsed);
@@ -166,6 +170,7 @@ private:
   NativeConfirmModal *confirmModal_ = nullptr;
   std::uint32_t confirmModalSeq_ = 0;
   std::function<void()> pendingConfirmYes_;
+  bool resumeAfterDialogue_ = false;
   bool commanderEnabled_ = false;
   double speedMultiplier_ = 1.0;
   std::uint64_t hudRevision_ = 0;

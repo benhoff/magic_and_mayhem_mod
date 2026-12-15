@@ -430,6 +430,7 @@ bool PureNativeCampaignWindow::launchRegionBattle(const QString &regionId,
   state_.regionDifficulties[rec->id] = activeBattleDifficulty_;
 
   const auto loadout = state_.resolveBattleLoadout();
+  static constexpr std::array<const char *, 3> kMissionRealmNames{"Celtic", "Greek", "Medieval"};
   PureNativeEmbeddedBattleSpec spec;
   spec.assetsRoot = options_.assetsRoot;
   spec.realmScenario = rec->scenarioId;
@@ -442,6 +443,12 @@ bool PureNativeCampaignWindow::launchRegionBattle(const QString &regionId,
   spec.spellbox.grantIngredients = loadout.grantIngredients;
   spec.spellbox.extraSpells = loadout.extraSpells;
   spec.spellbox.talismanAssignments = loadout.talismanAssignments;
+  if (rec->realmIndex >= 0 && rec->realmIndex < 3 && rec->regionNumber >= 1) {
+    spec.mission.enabled = true;
+    spec.mission.realm = kMissionRealmNames[std::size_t(rec->realmIndex)];
+    spec.mission.regionId = rec->regionNumber;
+    spec.mission.difficulty = activeBattleDifficulty_;
+  }
   spec.seed = deterministicRegionSeed(*rec, activeBattleDifficulty_);
   spec.enableAudio = options_.enableAudio;
   spec.silentAudio = options_.silentAudio;

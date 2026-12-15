@@ -16,6 +16,16 @@ std::shared_ptr<const cs::Continuation> readContinuation(const Session &session)
   return std::make_shared<const cs::Continuation>(cs::decode(session.world().state().systems));
 }
 
+bool liveCreatureInSlots(const std::vector<game::Slot> &slots, const cs::Continuation &c,
+                         game::Handle h) {
+  if (h.slot >= slots.size() || !slots[h.slot].entity || slots[h.slot].generation != h.generation)
+    return false;
+  if (slots[h.slot].entity->family != game::Family::creature || h.slot >= c.world.creatures.size())
+    return false;
+  const auto &a = c.world.creatures[h.slot].ai;
+  return a.active && a.health;
+}
+
 bool live(const Session &session, const cs::Continuation &c, game::Handle h) {
   const auto *entity = session.worldView().find(h);
   if (!entity || entity->family != game::Family::creature)
@@ -24,18 +34,28 @@ bool live(const Session &session, const cs::Continuation &c, game::Handle h) {
   return a.active && a.health;
 }
 
-bool admitted(const Session &session, const cs::Continuation &c,
-              const std::vector<game::Handle> &group, bool creaturesOnly) {
+bool live(const cs::LiveSession &session, const cs::Continuation &c, game::Handle h) {
+  return liveCreatureInSlots(session.slots(), c, h);
+}
+
+template <class SessionT>
+bool admitted(const SessionT &session, const cs::Continuation &c,
+              const std::vector<game::Handle> &group, bool creaturesOnly,
+              bool allowDormantRival = false) {
   const bool player = c.native.wizards && c.world.human[0];
   if (group.empty() || group.size() > c.world.creatures.size() ||
       ((creaturesOnly || group.size() > 1) && !player))
     return false;
-  if (player)
-    for (const auto &controller : c.native.wizards->controllers) {
+  if (player) {
+    for (std::size_t idx = 0; idx < c.native.wizards->controllers.size(); ++idx) {
+      if (allowDormantRival && idx > 0)
+        continue;
+      const auto &controller = c.native.wizards->controllers[idx];
       const auto &wizard = c.world.creatures.at(controller.actor).ai;
       if (!wizard.active || !wizard.health)
         return false;
     }
+  }
   for (auto it = group.begin(); it != group.end(); ++it) {
     if (!live(session, c, *it) || std::find(group.begin(), it, *it) != it)
       return false;
@@ -44,6 +64,16 @@ bool admitted(const Session &session, const cs::Continuation &c,
       return false;
   }
   return true;
+}
+
+const cs::Continuation &continuationRef(const Session &s, std::shared_ptr<const cs::Continuation> &hold) {
+  hold = readContinuation(s);
+  return *hold;
+}
+
+const cs::Continuation &continuationRef(const cs::LiveSession &s,
+                                        std::shared_ptr<const cs::Continuation> &) {
+  return s.continuation();
 }
 
 bool hasActiveMove(const AutonomousCreature &actor) {
@@ -65,7 +95,8 @@ bool canQueueAttack(const AutonomousCreature &actor,
           orders.front().destination == actor.destination);
 }
 
-bool moveOne(Session &candidate, const cs::Continuation &state, game::Handle handle,
+template <class SessionT>
+bool moveOne(SessionT &candidate, const cs::Continuation &state, game::Handle handle,
              Cell cell, bool queued, bool patrol) {
   const auto &actor = state.world.creatures.at(handle.slot);
   const auto &previous = state.execution.at(handle.slot);
@@ -74,8 +105,8 @@ bool moveOne(Session &candidate, const cs::Continuation &state, game::Handle han
     return false;
   const game::Point destination{cell.x, cell.y, cell.z};
   candidate.command({handle, Kind::move, destination, {}, queued});
-  const auto acceptedPtr = readContinuation(candidate);
-  const auto &accepted = *acceptedPtr;
+  std::shared_ptr<const cs::Continuation> hold;
+  const auto &accepted = continuationRef(candidate, hold);
   const auto &mover = accepted.world.creatures.at(handle.slot);
   const auto &execution = accepted.execution.at(handle.slot);
   if (queued) {
@@ -102,8 +133,9 @@ bool moveOne(Session &candidate, const cs::Continuation &state, game::Handle han
     const auto origin = actor.ai.position;
     candidate.command({handle, Kind::move, {origin.x, origin.y, origin.z}, {}, true});
     candidate.command({handle, Kind::move, destination, {}, true});
-    const auto cyclingPtr = readContinuation(candidate);
-    const auto &q = cyclingPtr->execution.at(handle.slot);
+    std::shared_ptr<const cs::Continuation> hold2;
+    const auto &cycling = continuationRef(candidate, hold2);
+    const auto &q = cycling.execution.at(handle.slot);
     if (q.orders.size() != 2 || !q.orders.front().repeat ||
         q.orderCursor != q.orders.front().serial || !(q.orders.back().destination == origin))
       return false;
@@ -111,15 +143,16 @@ bool moveOne(Session &candidate, const cs::Continuation &state, game::Handle han
   return true;
 }
 
-bool attackOne(Session &candidate, const cs::Continuation &state, game::Handle handle,
+template <class SessionT>
+bool attackOne(SessionT &candidate, const cs::Continuation &state, game::Handle handle,
                game::Handle target, bool queued) {
   const auto &from = state.world.creatures.at(handle.slot);
   const auto &before = state.execution.at(handle.slot);
   if (queued && !canQueueAttack(from, before))
     return false;
   candidate.command({handle, Kind::attack, {}, target, queued});
-  const auto acceptedPtr = readContinuation(candidate);
-  const auto &accepted = *acceptedPtr;
+  std::shared_ptr<const cs::Continuation> hold;
+  const auto &accepted = continuationRef(candidate, hold);
   const auto &actor = accepted.world.creatures.at(handle.slot).ai;
   if (queued) {
     const auto &execution = accepted.execution.at(handle.slot);
@@ -146,19 +179,18 @@ bool attackOne(Session &candidate, const cs::Continuation &state, game::Handle h
   }
   return true;
 }
-} // namespace
 
-bool moveGroup(Session &session, const cs::NativeCreatureProfile &profile,
-               std::vector<game::Handle> group, game::Point anchor, Formation formation,
-               bool queued, bool patrol) {
-  auto statePtr = readContinuation(session);
-  auto state = *statePtr;
-  if ((queued && patrol) || !admitted(session, state, group, patrol))
+template <class SessionT, class CloneFn>
+bool moveGroupImpl(SessionT &session, CloneFn cloneSession,
+                   const cs::NativeCreatureProfile &profile,
+                   std::vector<game::Handle> group, game::Point anchor, Formation formation,
+                   bool queued, bool patrol, bool allowDormantRival) {
+  std::shared_ptr<const cs::Continuation> hold;
+  auto state = continuationRef(session, hold);
+  if ((queued && patrol) || !admitted(session, state, group, patrol, allowDormantRival))
     return false;
   const auto d = state.world.dimensions;
   const bool line = formation == Formation::line;
-  // Sort along the formation axis to avoid crossing orders. Every candidate
-  // contains the picked cell. Try centering first, then either end near edges.
   const auto key = [&](game::Handle h) {
     const auto p = state.world.creatures[h.slot].ai.position;
     return std::make_tuple(line ? p.x : p.y, line ? p.y : p.x, h.slot);
@@ -166,7 +198,6 @@ bool moveGroup(Session &session, const cs::NativeCreatureProfile &profile,
   std::sort(group.begin(), group.end(), [&](auto a, auto b) { return key(a) < key(b); });
   cs::NativeCreatureGeometry geometry(state, profile);
   const int count = int(group.size());
-  // Pack mixed footprints along the formation axis by each unit's actual width.
   std::vector<int> offsets(group.size(), 0);
   for (unsigned i = 1; i < group.size(); ++i)
     offsets[i] = offsets[i - 1] + int(state.world.creatures[group[i - 1].slot].width);
@@ -187,7 +218,7 @@ bool moveGroup(Session &session, const cs::NativeCreatureProfile &profile,
     }
     if (stands.size() != group.size())
       continue;
-    auto candidate = session;
+    auto candidate = cloneSession(session);
     for (unsigned i = 0; i < group.size(); ++i)
       if (!moveOne(candidate, state, group[i], stands[i], queued, patrol))
         return false;
@@ -197,14 +228,17 @@ bool moveGroup(Session &session, const cs::NativeCreatureProfile &profile,
   return false;
 }
 
-bool targetGroup(Session &session, const std::vector<game::Handle> &group,
-                 game::Handle target, bool queued, bool guard) {
-  const auto statePtr = readContinuation(session);
-  const auto &state = *statePtr;
-  if ((guard && queued) || !admitted(session, state, group, guard) || !live(session, state, target))
+template <class SessionT, class CloneFn>
+bool targetGroupImpl(SessionT &session, CloneFn cloneSession,
+                     const std::vector<game::Handle> &group, game::Handle target,
+                     bool queued, bool guard, bool allowDormantRival) {
+  std::shared_ptr<const cs::Continuation> hold;
+  const auto &state = continuationRef(session, hold);
+  if ((guard && queued) || !admitted(session, state, group, guard, allowDormantRival) ||
+      !live(session, state, target))
     return false;
   const auto &recipient = state.world.creatures.at(target.slot).ai;
-  auto candidate = session;
+  auto candidate = cloneSession(session);
   for (auto handle : group) {
     const auto &a = state.world.creatures.at(handle.slot).ai;
     if (target == handle || bool(state.world.relation.at(a.owner).at(recipient.owner)) != guard)
@@ -214,13 +248,47 @@ bool targetGroup(Session &session, const std::vector<game::Handle> &group,
         return false;
       candidate.command({handle, Kind::clear, {}, {}});
       candidate.command({handle, Kind::follow, {}, target});
-      const auto afterPtr = readContinuation(candidate);
-      if (afterPtr->execution.at(handle.slot).follow != int(target.slot))
+      std::shared_ptr<const cs::Continuation> hold2;
+      const auto &after = continuationRef(candidate, hold2);
+      if (after.execution.at(handle.slot).follow != int(target.slot))
         return false;
     } else if (!attackOne(candidate, state, handle, target, queued))
       return false;
   }
   session = std::move(candidate);
   return true;
+}
+} // namespace
+
+bool moveGroup(Session &session, const cs::NativeCreatureProfile &profile,
+               std::vector<game::Handle> group, game::Point anchor, Formation formation,
+               bool queued, bool patrol) {
+  return moveGroupImpl(session, [](const Session &s) { return s; }, profile, std::move(group),
+                       anchor, formation, queued, patrol, false);
+}
+
+bool targetGroup(Session &session, const std::vector<game::Handle> &group,
+                 game::Handle target, bool queued, bool guard) {
+  return targetGroupImpl(session, [](const Session &s) { return s; }, group, target, queued, guard,
+                         false);
+}
+
+bool moveGroup(cs::LiveSession &session, std::shared_ptr<const cs::Runtime> runtime,
+               const cs::NativeCreatureProfile &profile, std::vector<game::Handle> group,
+               game::Point anchor, Formation formation, bool queued, bool patrol,
+               bool allowDormantRival) {
+  return moveGroupImpl(
+      session,
+      [&](const cs::LiveSession &s) { return cs::LiveSession::fromState(s.exportState(), runtime); },
+      profile, std::move(group), anchor, formation, queued, patrol, allowDormantRival);
+}
+
+bool targetGroup(cs::LiveSession &session, std::shared_ptr<const cs::Runtime> runtime,
+                 const std::vector<game::Handle> &group, game::Handle target, bool queued,
+                 bool guard, bool allowDormantRival) {
+  return targetGroupImpl(
+      session,
+      [&](const cs::LiveSession &s) { return cs::LiveSession::fromState(s.exportState(), runtime); },
+      group, target, queued, guard, allowDormantRival);
 }
 } // namespace mnm::encounter

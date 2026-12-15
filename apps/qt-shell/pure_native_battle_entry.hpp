@@ -14,6 +14,13 @@
 class QApplication;
 class QWidget;
 
+struct PureNativeMissionSpec {
+  bool enabled = false;
+  std::string realm;
+  std::int32_t regionId = 1;
+  std::int32_t difficulty = 1;
+};
+
 struct PureNativeSpellboxLoadout {
   bool enabled = false;
   unsigned startingMana = 150;
@@ -30,6 +37,7 @@ struct PureNativeEmbeddedBattleSpec {
   std::string realmScenario;
   std::vector<unsigned> summonRoster;
   PureNativeSpellboxLoadout spellbox;
+  PureNativeMissionSpec mission;
   std::uint32_t seed = 17;
   bool enableAudio = true;
   bool silentAudio = false;

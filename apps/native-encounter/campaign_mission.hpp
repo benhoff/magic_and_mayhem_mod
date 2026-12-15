@@ -1,8 +1,11 @@
 #pragma once
 #include "../../assets/scenario_script.hpp"
+#include "../../game/persistence/snapshot.hpp"
 #include "../../game/simulation/scenario_runner.hpp"
 #include "../command-session/runtime.hpp"
+#include "commander.hpp"
 #include "encounter.hpp"
+#include <array>
 #include <cstdint>
 #include <filesystem>
 #include <map>
@@ -115,6 +118,10 @@ struct CampaignMissionCheckpoint {
 
 game::Bytes encodeMissionCheckpoint(const CampaignMissionCheckpoint &checkpoint);
 CampaignMissionCheckpoint decodeMissionCheckpoint(const game::Bytes &bytes);
+bool isMissionCheckpointFile(const std::filesystem::path &path);
+game::CommitResult writeMissionCheckpointFile(const std::filesystem::path &path,
+                                              const game::Bytes &bytes);
+game::Bytes readMissionCheckpointFile(const std::filesystem::path &path);
 
 // Headless S7b mission session coupling ScenarioRunner to a resident LiveSession.
 // Snapshots live actors, artefacts, and visibility into ScenarioRunner, executes
@@ -150,6 +157,11 @@ public:
 
   // Player/test command ingress forwarded cleanly to LiveSession + ScenarioWorldView.
   void command(const game::CreatureIntent &intent);
+  bool movePlayerGroup(std::vector<game::Handle> group, game::Point anchor, Formation formation,
+                       bool queued, bool patrol);
+  bool targetPlayerGroup(const std::vector<game::Handle> &group, game::Handle target, bool queued,
+                         bool guard);
+  bool stopPlayerGroup(const std::vector<game::Handle> &group);
   void recordInterfaceCommand(std::string commandName);
   void recordTutorialCommand(std::string commandName);
   void setSelectedActor(std::string_view actorName);
@@ -257,6 +269,13 @@ struct InstalledMissionLoadOptions {
   // When true (default), resolves and loads authentic per-wizard .wzd profiles
   // (Cornelius _start*.wzd + rival boss <Realm><regionId>1.wzd).
   bool loadCampaignWizardProfiles = true;
+  // Optional campaign Spellbox loadout overrides forwarded into MNMBAT01.
+  unsigned defaultCastWindup = 0;
+  std::optional<std::array<unsigned, 3>> talismans{};
+  std::vector<unsigned> grantIngredients{};
+  std::vector<unsigned> extraSpells{};
+  std::optional<std::array<int, 63>> playerTalismanAssignments{};
+  unsigned playerControlLimit = 0;
 };
 
 struct LoadedCampaignMission {
@@ -266,8 +285,12 @@ struct LoadedCampaignMission {
   game::ScenarioDiplomacyState diplomacy;
   game::ScenarioRunnerConfig runnerConfig;
   CampaignMissionConfig missionConfig;
+  std::string realm;
+  std::int32_t regionId = 1;
+  std::int32_t difficulty = 1;
   std::string regionName;
   std::string scriptPath;
+  std::string terrainSpriteDir; // e.g. "Realms/Celtic/Forest"
 
   CampaignMissionSession start(unsigned seed) const;
   CampaignMissionSession resume(const game::Bytes &checkpointBytes) const;

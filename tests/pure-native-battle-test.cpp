@@ -4,6 +4,7 @@
 #include <QLabel>
 #include <QPushButton>
 #include <algorithm>
+#include <array>
 #include <filesystem>
 #include <iostream>
 #include <stdexcept>
@@ -239,6 +240,80 @@ void testSpellbookWindowS5S6(const fs::path &install) {
   check(!windupWidget->isVisible(), "hudCastWindup did not hide after cast completion");
 }
 
+void testCampaignMissionWindow(const fs::path &install) {
+  PureNativeBattleOptions opts;
+  opts.assetsRoot = install;
+  opts.mode = encounter::BattleMode::roster;
+  opts.commander = true;
+  opts.enableAudio = true;
+  opts.silentAudio = true;
+  opts.seed = 23;
+  opts.mission.enabled = true;
+  opts.mission.realm = "Celtic";
+  opts.mission.regionId = 1;
+  opts.mission.difficulty = 1;
+  opts.spellbox.enabled = true;
+  opts.spellbox.startingMana = 250;
+  opts.spellbox.controlLimit = 12;
+  opts.spellbox.defaultCastWindup = 2;
+  opts.spellbox.talismans = {2u, 2u, 2u};
+  opts.spellbox.grantIngredients = {2u, 3u, 5u};
+  opts.spellbox.extraSpells = {38u};
+  std::array<int, 63> assign{};
+  assign.fill(-1);
+  assign[0] = 2;
+  assign[21] = 5;
+  assign[42] = 3;
+  opts.spellbox.talismanAssignments = assign;
+
+  PureNativeBattleWindow window(opts);
+  window.resize(1280, 760);
+  window.show();
+  window.initializeForTests();
+  QApplication::processEvents();
+
+  check(window.isSessionReady() && window.session()->isCampaignMission(),
+        "PureNativeBattleWindow failed to launch S7b scripted mission");
+  check(window.windowTitle().contains(QStringLiteral("The Forest of Pain")),
+        "mission window title missing The Forest of Pain");
+  auto *buryBtn = window.findChild<QPushButton *>("Bury");
+  auto *dragonBtn = window.findChild<QPushButton *>("Summon Dragon");
+  check(buryBtn != nullptr && dragonBtn != nullptr && !buryBtn->icon().isNull(),
+        "scripted mission window missing Spellbox Bury/Summon Dragon buttons with icons");
+
+  // Step until Hermes's dialogue card appears in GameplayHudWidget.
+  auto *stepBtn = window.findChild<QPushButton *>("Step");
+  auto *dlgCard = window.findChild<QWidget *>("hudDialogueCard");
+  auto *dlgSpeaker = window.findChild<QLabel *>("hudDialogueSpeaker");
+  auto *dlgBody = window.findChild<QLabel *>("hudDialogueBody");
+  auto *dlgSkip = window.findChild<QPushButton *>("hudDialogueSkip");
+  check(stepBtn != nullptr && dlgCard != nullptr && dlgSpeaker != nullptr &&
+            dlgBody != nullptr && dlgSkip != nullptr,
+        "GameplayHudWidget dialogue card controls missing");
+  for (int t = 0; t < 130 && !dlgCard->isVisible(); ++t) {
+    stepBtn->click();
+    QApplication::processEvents();
+  }
+  check(dlgCard->isVisible() && dlgSpeaker->text() == QStringLiteral("Hermes") &&
+            !dlgBody->text().isEmpty(),
+        "Hermes mission dialogue card did not appear in PureNativeBattleWindow");
+
+  // Save mid-dialogue MNMMIS01 checkpoint and reload cleanly inside PureNativeBattleWindow.
+  const auto cpPath = fs::temp_directory_path() / "mnm_battle_window_mission_cp.mnw";
+  check(window.saveMissionCheckpointTo(cpPath), "saveMissionCheckpointTo failed");
+  check(window.loadMissionCheckpointFrom(cpPath), "loadMissionCheckpointFrom failed");
+  fs::remove(cpPath);
+  QApplication::processEvents();
+  check(dlgCard->isVisible() && dlgSpeaker->text() == QStringLiteral("Hermes"),
+        "Hermes dialogue card did not restore after MNMMIS01 reload");
+
+  // Click Skip on DialogueCardWidget -> acknowledges dialogue & unpauses mission.
+  dlgSkip->click();
+  QApplication::processEvents();
+  check(!dlgCard->isVisible() && !window.session()->missionStatus()->pausedForDialogue,
+        "clicking Skip did not acknowledge and dismiss mission dialogue card");
+}
+
 void testWindowIntegrationAndCoordinateMapping(const fs::path &install) {
   PureNativeBattleOptions opts;
   opts.assetsRoot = install;
@@ -376,6 +451,7 @@ int main(int argc, char **argv) try {
     testWindowIntegrationAndCoordinateMapping(fs::path(argv[1]));
     testRealmPickerWindowAndAudio(fs::path(argv[1]));
     testSpellbookWindowS5S6(fs::path(argv[1]));
+    testCampaignMissionWindow(fs::path(argv[1]));
   } else if (argc > 2) {
     std::cerr << "Usage: pure-native-battle-test [INSTALLED_GAME_ROOT]\n";
     return 2;

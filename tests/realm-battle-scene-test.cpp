@@ -377,10 +377,114 @@ int main(int argc, char **argv) try {
             "reopened S5+S6 spellbook frame is blank");
   }
 
+  // 5. Stage S7b scripted campaign mission ("The Forest of Pain", Celtic Region 1)
+  //    inside EncounterScene: dormant rival wizard, Spellbox loadout, Hermes
+  //    dialogue pause + real installed portrait, mid-dialogue MNMMIS01 cold
+  //    checkpoint save/reopen, dialogue acknowledgement, portal overlay, and victory.
+  {
+    encounter::InstalledMissionLoadOptions mopts;
+    mopts.realm = "Celtic";
+    mopts.regionId = 1;
+    mopts.difficulty = 1;
+    mopts.seed = 23;
+    mopts.autoCompleteDialogue = false;
+    mopts.startEnemyWizardDormant = true;
+    mopts.startingMana = 300;
+    mopts.defaultCastWindup = 2;
+    mopts.talismans = std::array<unsigned, 3>{2u, 2u, 2u};
+    mopts.grantIngredients = {2u, 3u, 5u};
+    mopts.extraSpells = {38u};
+    std::array<int, 63> missionAssign{};
+    missionAssign.fill(-1);
+    missionAssign[0] = 2;
+    missionAssign[21] = 5;
+    missionAssign[42] = 3;
+    mopts.playerTalismanAssignments = missionAssign;
+    mopts.playerControlLimit = 14u;
+
+    auto mScene = scene::EncounterScene::createMission(install, mopts);
+    require(mScene.isCampaignMission(), "EncounterScene::createMission did not enable mission mode");
+    const auto mst0 = mScene.missionStatus();
+    require(mst0.has_value() && mst0->regionName.find("The Forest of Pain") != std::string::npos &&
+                mst0->outcome == encounter::MissionOutcome::inProgress,
+            "expected Celtic Region 1 The Forest of Pain in progress");
+    const auto mb0 = mScene.battle();
+    require(mb0.has_value() && mb0->result == scene::BattleResult::playing &&
+                mb0->controlLimit == 14u && mb0->talismanAssignments[21] == 5,
+            "scripted mission battle should stay playing with dormant rival and custom loadout");
+    require(nonBlackFraction(mScene.present()) > 0.15, "mission initial frame is blank");
+
+    // Step until Hermes's EVENT_3 scripted dialogue pauses the mission (~tick 100).
+    std::uint32_t hermesEventId = 0;
+    for (unsigned t = 0; t < 130; ++t) {
+      mScene.step();
+      ++totalFrames;
+      if (const auto ms = mScene.missionStatus(); ms && ms->pausedForDialogue && ms->pendingDialogue) {
+        hermesEventId = ms->pendingDialogue->eventId;
+        break;
+      }
+    }
+    require(hermesEventId != 0, "Forest of Pain Hermes dialogue did not trigger within 130 ticks");
+
+    scene::EncounterHudViewState mView;
+    mView.revision = 1;
+    mView.mode = encounter::BattleMode::roster;
+    mView.commanderEnabled = true;
+    mView.selection = {mb0->wizard};
+    const auto mHud = scene::buildEncounterHudSnapshot(mScene, mView);
+    require(mHud.missionTitle.contains(QStringLiteral("The Forest of Pain")),
+            "mission HUD title missing region name");
+    require(mHud.dialogue.has_value() && mHud.dialogue->speaker == QStringLiteral("Hermes") &&
+                !mHud.dialogue->text.isEmpty() && !mHud.dialogue->portrait.isNull(),
+            "mission HUD missing Hermes dialogue text or installed Portraits/800x600 portrait");
+    require(mHud.paused && mHud.objectives.size() >= 3,
+            "mission HUD should pause on dialogue and populate scripted objectives");
+
+    // Save mid-dialogue MNMMIS01 checkpoint & cold-reopen via EncounterScene::openMission.
+    const auto tmpMission =
+        std::filesystem::temp_directory_path() / "mnm_forest_of_pain_mid_dialogue.mnw";
+    require(mScene.save(tmpMission).durable && encounter::isMissionCheckpointFile(tmpMission),
+            "mission checkpoint save failed or missing MNMMIS01 magic");
+    auto reopenedMission = scene::EncounterScene::openMission(install, mopts, tmpMission);
+    std::filesystem::remove(tmpMission);
+    const auto reMs = reopenedMission.missionStatus();
+    require(reMs.has_value() && reMs->pausedForDialogue && reMs->pendingDialogue &&
+                reMs->pendingDialogue->eventId == hermesEventId &&
+                reopenedMission.tick() == mScene.tick(),
+            "reopened MNMMIS01 mission diverged on mid-dialogue state");
+
+    // Acknowledge Hermes dialogue -> simulation resumes cleanly.
+    require(reopenedMission.acknowledgeMissionDialogue(hermesEventId),
+            "acknowledgeMissionDialogue failed");
+    require(!reopenedMission.missionStatus()->pausedForDialogue,
+            "mission stayed paused after acknowledging Hermes dialogue");
+    const auto tickAfterAck = reopenedMission.tick();
+    reopenedMission.step();
+    ++totalFrames;
+    require(reopenedMission.tick() > tickAfterAck,
+            "mission tick did not advance after acknowledging dialogue");
+
+    // Render overlays & verify portal exit transitions mission + HUD to victory.
+    auto mImg = reopenedMission.present();
+    require(nonBlackFraction(mImg) > 0.15, "reopened mission frame is blank");
+    {
+      QPainter painter(&mImg);
+      scene::paintEncounterOverlays(painter, reopenedMission, mView.selection, mView.mode);
+    }
+    require(reopenedMission.missionSession()->exitActorThroughPortal("Cornelius"),
+            "Cornelius portal exit failed");
+    require(reopenedMission.battle()->result == scene::BattleResult::victory,
+            "mission victory not reflected in BattleStatus");
+    const auto mHudWin = scene::buildEncounterHudSnapshot(reopenedMission, mView);
+    require(mHudWin.outcome == hud::BattleOutcome::victory &&
+                mHudWin.outcomeTitle.contains(QStringLiteral("The Forest of Pain")),
+            "mission victory not reflected in HudSnapshot");
+  }
+
   const auto totalMs = std::chrono::duration_cast<std::chrono::milliseconds>(
                            std::chrono::steady_clock::now() - started)
                            .count();
-  std::cout << "realm-battle-scene-test PASS: realms=3 mnmmap01=CSsec00 battle_viewer=ok s5_s6_spellbook=ok"
+  std::cout << "realm-battle-scene-test PASS: realms=3 mnmmap01=CSsec00 battle_viewer=ok s5_s6_spellbook=ok s7b_mission=ok"
             << " casts=" << totalCasts
             << " power_sites=" << totalPowerSites
             << " frames=" << totalFrames

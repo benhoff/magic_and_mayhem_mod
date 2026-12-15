@@ -67,20 +67,25 @@ std::string spritePathForAnimation(const char *animationPath) {
   return path;
 }
 
-SceneManifest realmSceneManifest(const encounter::Profile &profile) {
-  std::string realmDir = "Celtic/Plains";
-  if (!profile.realmLabel.empty()) {
+SceneManifest realmSceneManifest(const encounter::Profile &profile,
+                                 const std::string &explicitTerrainDir = {}) {
+  std::string terrainRoot = "Realms/Celtic/Plains";
+  if (!explicitTerrainDir.empty()) {
+    terrainRoot = explicitTerrainDir;
+    while (!terrainRoot.empty() && terrainRoot.back() == '/')
+      terrainRoot.pop_back();
+  } else if (!profile.realmLabel.empty()) {
     const auto slash = profile.realmLabel.rfind('/');
     if (slash != std::string::npos && slash > 0)
-      realmDir = profile.realmLabel.substr(0, slash);
+      terrainRoot = "Realms/" + profile.realmLabel.substr(0, slash);
   }
   SceneManifest manifest;
-  manifest.terrain = {assets::ResourceKind::terrain, canonicalResourceName(realmDir)};
+  manifest.terrain = {assets::ResourceKind::terrain, canonicalResourceName(terrainRoot)};
   manifest.assets.push_back(
       {manifest.terrain,
-       {assets::ResourceImageFormat::sprite, "Realms/" + realmDir + "/Terrain.spr",
-        {}, "Realms/" + realmDir + "/Terrain.ttd", {}}});
-  manifest.terrainAnimation = "Realms/" + realmDir + "/terrain.ani";
+       {assets::ResourceImageFormat::sprite, terrainRoot + "/Terrain.spr",
+        {}, terrainRoot + "/Terrain.ttd", {}}});
+  manifest.terrainAnimation = terrainRoot + "/terrain.ani";
   manifest.viewport = {0, 0, 1120, 640};
 
   std::unordered_map<unsigned, unsigned> assetToSpecies;
@@ -153,6 +158,42 @@ liveCreature(const game::World &world, const command_session::Continuation &stat
     return nullptr;
   const auto &actor = state.world.creatures.at(identity.slot);
   return actor.ai.active && actor.ai.health > 0 ? &actor : nullptr;
+}
+
+const command_session::model::AutonomousCreature *
+liveCreatureInSlots(const std::vector<game::Slot> &slots,
+                    const command_session::Continuation &state, SceneIdentity identity) {
+  if (identity.family != game::Family::creature || identity.slot >= slots.size() ||
+      identity.slot >= state.world.creatures.size())
+    return nullptr;
+  const auto &slot = slots[identity.slot];
+  if (!slot.entity || slot.generation != identity.generation ||
+      slot.entity->family != game::Family::creature)
+    return nullptr;
+  const auto &actor = state.world.creatures[identity.slot];
+  return actor.ai.active && actor.ai.health > 0 ? &actor : nullptr;
+}
+
+QImage stripDialogueBlueKey(const QImage &src) {
+  if (src.isNull())
+    return {};
+  QImage img = src.convertToFormat(QImage::Format_ARGB32);
+  for (int y = 0; y < img.height(); ++y) {
+    auto *row = reinterpret_cast<QRgb *>(img.scanLine(y));
+    for (int x = 0; x < img.width(); ++x) {
+      const int r = qRed(row[x]);
+      const int g = qGreen(row[x]);
+      const int b = qBlue(row[x]);
+      if (b >= 140 && b > r + 45 && b > g + 45)
+        row[x] = qRgba(0, 0, 0, 0);
+      else if (b >= 110 && b > r + 30 && b > g + 30) {
+        const int diff = b - std::max(r, g);
+        const int alpha = std::clamp(255 - (diff - 30) * 16, 0, 255);
+        row[x] = qRgba(r, g, std::min(b, std::max(r, g) + 12), alpha);
+      }
+    }
+  }
+  return img.convertToFormat(QImage::Format_ARGB32_Premultiplied);
 }
 
 assets::AssetStore assetStore(const std::filesystem::path &root) {
@@ -237,6 +278,7 @@ std::vector<QImage> nonEmptyFrames(std::vector<QImage> frames, std::size_t cap =
 
 EncounterArtAtlas loadEncounterArtAtlas(const std::filesystem::path &install) {
   EncounterArtAtlas atlas;
+  atlas.installRoot = install;
   auto storeRes = assets::AssetStore::create(install);
   const auto *store = std::get_if<assets::AssetStore>(&storeRes);
   if (!store)
@@ -316,6 +358,41 @@ QImage EncounterArtAtlas::effectSprite(unsigned extendedKind, unsigned spellId, 
   }
 }
 
+QImage EncounterArtAtlas::dialoguePortrait(const std::string &portraitName) const {
+  if (portraitName.empty() || installRoot.empty())
+    return {};
+  std::string key = portraitName;
+  std::transform(key.begin(), key.end(), key.begin(),
+                 [](unsigned char ch) { return char(std::tolower(ch)); });
+  if (auto it = dialoguePortraitCache.find(key); it != dialoguePortraitCache.end())
+    return it->second;
+  QImage img;
+  auto storeRes = assets::AssetStore::create(installRoot);
+  if (const auto *store = std::get_if<assets::AssetStore>(&storeRes)) {
+    const std::string candidates[3] = {
+        "Portraits/800x600/" + portraitName + " 800x600.JPG",
+        "Portraits/800x600/" + portraitName + " 800x600.jpg",
+        "Portraits/640x480/" + portraitName + " 640x480.JPG",
+    };
+    for (const auto &rel : candidates) {
+      auto opened = store->open(rel);
+      auto *f = std::get_if<std::unique_ptr<assets::AssetFile>>(&opened);
+      if (!f || !*f)
+        continue;
+      if (auto bytes = assets::readWhole(**f, 2 * 1024 * 1024);
+          const auto *data = std::get_if<std::vector<std::uint8_t>>(&bytes)) {
+        img = stripDialogueBlueKey(QImage::fromData(data->data(), int(data->size())));
+        if (!img.isNull())
+          break;
+      }
+    }
+  }
+  if (img.isNull() && key.find("cornelius") != std::string::npos)
+    img = wizardPortrait;
+  dialoguePortraitCache.emplace(std::move(key), img);
+  return img;
+}
+
 const char *spellName(unsigned spellId) {
   if (command_session::isAnySummonSpell(spellId))
     return encounter::creatureName(spellId);
@@ -388,6 +465,90 @@ const char *ingredientName(unsigned ingredientId) {
 EncounterScene EncounterScene::open(const std::filesystem::path &install,
                                     const std::filesystem::path &checkpoint) {
   return {install, game::readSnapshot(checkpoint)};
+}
+
+EncounterScene EncounterScene::createMission(const std::filesystem::path &install,
+                                             const encounter::InstalledMissionLoadOptions &options,
+                                             QOpenGLContext *shareContext,
+                                             QOffscreenSurface *externalSurface) {
+  auto loaded = encounter::loadInstalledCampaignMission(install, options);
+  auto mission = loaded.start(options.seed);
+  return EncounterScene(MissionTag{}, install, std::move(loaded), std::move(mission),
+                        shareContext, externalSurface);
+}
+
+EncounterScene EncounterScene::openMission(const std::filesystem::path &install,
+                                           const encounter::InstalledMissionLoadOptions &options,
+                                           const std::filesystem::path &checkpointPath,
+                                           QOpenGLContext *shareContext,
+                                           QOffscreenSurface *externalSurface) {
+  auto loaded = encounter::loadInstalledCampaignMission(install, options);
+  const auto bytes = encounter::readMissionCheckpointFile(checkpointPath);
+  auto mission = loaded.resume(bytes);
+  return EncounterScene(MissionTag{}, install, std::move(loaded), std::move(mission),
+                        shareContext, externalSurface);
+}
+
+std::unique_ptr<EncounterScene> EncounterScene::createMissionUnique(
+    const std::filesystem::path &install,
+    const encounter::InstalledMissionLoadOptions &options,
+    QOpenGLContext *shareContext,
+    QOffscreenSurface *externalSurface) {
+  auto loaded = encounter::loadInstalledCampaignMission(install, options);
+  auto mission = loaded.start(options.seed);
+  return std::unique_ptr<EncounterScene>(new EncounterScene(
+      MissionTag{}, install, std::move(loaded), std::move(mission), shareContext, externalSurface));
+}
+
+std::unique_ptr<EncounterScene> EncounterScene::openMissionUnique(
+    const std::filesystem::path &install,
+    const encounter::InstalledMissionLoadOptions &options,
+    const std::filesystem::path &checkpointPath,
+    QOpenGLContext *shareContext,
+    QOffscreenSurface *externalSurface) {
+  auto loaded = encounter::loadInstalledCampaignMission(install, options);
+  const auto bytes = encounter::readMissionCheckpointFile(checkpointPath);
+  auto mission = loaded.resume(bytes);
+  return std::unique_ptr<EncounterScene>(new EncounterScene(
+      MissionTag{}, install, std::move(loaded), std::move(mission), shareContext, externalSurface));
+}
+
+EncounterScene::EncounterScene(MissionTag, const std::filesystem::path &install,
+                               encounter::LoadedCampaignMission loaded,
+                               encounter::CampaignMissionSession mission,
+                               QOpenGLContext *shareContext,
+                               QOffscreenSurface *externalSurface)
+    : simulation_([&] {
+        manifest_ = realmSceneManifest(loaded.profile, loaded.terrainSpriteDir);
+        bindings_ = nativeSceneBindings(loaded.profile.native, manifest_.nativeAnimations,
+                                        loaded.profile.initial.native.profileStamp);
+        bindings_.crocodileViewZero = false;
+        bindings_.navigationSeal = loaded.profile.navigationSeal;
+        encounterProfile_ = std::make_shared<const encounter::Profile>(loaded.profile);
+        profile_ = std::make_shared<const command_session::NativeCreatureProfile>(
+            encounterProfile_->native);
+        return restore(mission.session().exportState(), *encounterProfile_);
+      }()),
+      loadedMission_(std::make_unique<encounter::LoadedCampaignMission>(std::move(loaded))),
+      mission_(std::make_unique<encounter::CampaignMissionSession>(std::move(mission))),
+      gl_(shareContext, externalSurface) {
+  auto &manifest = manifest_;
+  const auto &c = committed();
+  auto source = nativeSceneSnapshot(c, bindings_, 1, ++revision_);
+  const auto &d = source.dimensions;
+  if (!c.world.creatures.empty()) {
+    const auto focus = c.world.creatures.at(0).ai.position;
+    reconstruction::setTerrainCameraCellPosition(
+        manifest.camera, d.x, d.y, d.z, focus.x, focus.y, focus.z);
+  }
+  SceneSessionLimits limits;
+  limits.rendering.cache.indexedAtlas = true;
+  scene_ = std::make_unique<SceneSession>(
+      gl_, assetStore(install), manifest, limits,
+      source.terrain, SceneMapInputKind::assetSequences);
+  art_ = loadEncounterArtAtlas(install);
+  updateMinimapVisibility(c);
+  publish(std::move(source));
 }
 
 EncounterScene::EncounterScene(const std::filesystem::path &install,
@@ -539,6 +700,8 @@ void EncounterScene::publishState(const command_session::Continuation &state) {
 }
 
 const command_session::Continuation &EncounterScene::committed() const {
+  if (mission_)
+    return mission_->continuation();
   if (!current_) {
     if (auto live = command_session::sharedContinuation(simulation_))
       current_ = std::move(live);
@@ -547,6 +710,51 @@ const command_session::Continuation &EncounterScene::committed() const {
           command_session::decode(world().state().systems));
   }
   return *current_;
+}
+
+std::optional<EncounterMissionStatus> EncounterScene::missionStatus() const {
+  if (!mission_ || !loadedMission_)
+    return std::nullopt;
+  EncounterMissionStatus out;
+  out.realm = loadedMission_->realm;
+  out.regionId = loadedMission_->regionId;
+  out.regionName = loadedMission_->regionName;
+  out.difficulty = loadedMission_->difficulty;
+  out.pausedForDialogue = mission_->pausedForDialogue();
+  out.pendingDialogue = mission_->pendingDialogue();
+  out.portals = mission_->portals();
+  out.totalExperience = mission_->totalExperience();
+  out.playerName = mission_->config().playerName;
+  out.rivalName = mission_->config().rivalName;
+  out.outcome = mission_->outcome();
+  out.stats = mission_->stats();
+  out.scenarioTick = mission_->runner().elapsedTicks();
+  if (!out.rivalName.empty()) {
+    if (const auto *rival = mission_->findActor(out.rivalName)) {
+      const auto &c = mission_->continuation();
+      if (rival->slot < c.world.creatures.size()) {
+        const auto &ai = c.world.creatures[rival->slot].ai;
+        out.rivalAlive = !rival->exited && ai.active && ai.health > 0;
+        out.rivalActivated = out.rivalAlive || rival->exited || ai.health == 0;
+      }
+    }
+  }
+  return out;
+}
+
+bool EncounterScene::acknowledgeMissionDialogue(std::uint32_t eventId) {
+  if (!mission_)
+    return false;
+  if (!mission_->acknowledgeDialogue(eventId))
+    return false;
+  publishState(mission_->continuation());
+  return true;
+}
+
+game::CommitResult EncounterScene::saveMissionCheckpoint(const std::filesystem::path &path) const {
+  if (!mission_)
+    throw std::invalid_argument("EncounterScene is not running a scripted campaign mission");
+  return encounter::writeMissionCheckpointFile(path, mission_->exportCheckpointBytes());
 }
 
 std::optional<BattleStatus> EncounterScene::battle() const {
@@ -567,8 +775,21 @@ std::optional<BattleStatus> EncounterScene::battle() const {
     const auto &a = c.world.creatures.at(i).ai;
     return a.active ? unsigned(a.health) : 0u;
   };
-  const auto result = !health(0) ? BattleResult::defeat :
-                      !health(enemyWizard) ? BattleResult::victory : BattleResult::playing;
+  const auto result = [&]() {
+    if (mission_) {
+      switch (mission_->outcome()) {
+      case encounter::MissionOutcome::victory:
+        return BattleResult::victory;
+      case encounter::MissionOutcome::defeat:
+        return BattleResult::defeat;
+      case encounter::MissionOutcome::inProgress:
+      default:
+        return BattleResult::playing;
+      }
+    }
+    return !health(0) ? BattleResult::defeat :
+           !health(enemyWizard) ? BattleResult::victory : BattleResult::playing;
+  }();
   BattleStatus status{};
   status.talismanAssignments.fill(-1);
   status.result = result;
@@ -670,13 +891,21 @@ std::optional<BattleStatus> EncounterScene::battle() const {
 void EncounterScene::cast(SceneIdentity wizard, unsigned spell,
                           std::optional<SceneIdentity> target) {
   const auto status = battle();
+  const auto simTick = mission_ ? mission_->session().tick() : simulation_.worldView().state().tick;
   if (!status || status->result != BattleResult::playing || !(wizard == status->wizard) ||
-      (target && !selectable(*target)) || tick_ != simulation_.worldView().state().tick)
+      (target && !selectable(*target)) || tick_ != simTick)
     throw std::invalid_argument("Cast requires a live wizard and current target");
   game::CreatureIntent intent{{wizard.slot, wizard.generation}, game::CreatureOrderKind::cast, {}, {}};
   intent.spell = spell;
   if (target)
     intent.target = game::Handle{target->slot, target->generation};
+  if (mission_) {
+    if (mission_->pausedForDialogue())
+      throw std::invalid_argument("Acknowledge mission dialogue before casting");
+    mission_->command(intent);
+    publishState(mission_->continuation());
+    return;
+  }
   auto candidate = simulation_;
   candidate.command(intent);
   auto state = command_session::sharedContinuation(candidate);
@@ -690,11 +919,19 @@ void EncounterScene::cast(SceneIdentity wizard, unsigned spell,
 
 void EncounterScene::castAtCell(SceneIdentity wizard, unsigned spell, game::Point cell) {
   const auto status = battle();
+  const auto simTick = mission_ ? mission_->session().tick() : simulation_.worldView().state().tick;
   if (!status || status->result != BattleResult::playing || !(wizard == status->wizard) ||
-      tick_ != simulation_.worldView().state().tick)
+      tick_ != simTick)
     throw std::invalid_argument("Ground cast requires a live wizard");
   game::CreatureIntent intent{{wizard.slot, wizard.generation}, game::CreatureOrderKind::cast, cell, {}};
   intent.spell = spell;
+  if (mission_) {
+    if (mission_->pausedForDialogue())
+      throw std::invalid_argument("Acknowledge mission dialogue before casting");
+    mission_->command(intent);
+    publishState(mission_->continuation());
+    return;
+  }
   auto candidate = simulation_;
   candidate.command(intent);
   auto state = command_session::sharedContinuation(candidate);
@@ -724,14 +961,18 @@ void EncounterScene::step() {
   const auto before = committed().native.tick;
   if (before == tick_) {
     const auto simStart = std::chrono::steady_clock::now();
-    simulation_.step();
-    current_.reset();
+    if (mission_) {
+      mission_->step();
+    } else {
+      simulation_.step();
+      current_.reset();
+    }
     lastStepTiming_.simulationMs =
         std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - simStart)
             .count();
   }
   const auto &c = committed();
-  if (preparedTick_ == c.native.tick) {
+  if (preparedTick_ == c.native.tick && !mission_) {
     ++revision_;
     redraw(scene_->recompose());
     tick_ = c.native.tick;
@@ -774,17 +1015,22 @@ void EncounterScene::rotateCamera(bool clockwise) {
 }
 
 game::CommitResult EncounterScene::save(const std::filesystem::path &path) const {
+  if (mission_)
+    return saveMissionCheckpoint(path);
   return game::writeSnapshot(path, world().state());
 }
 
 bool EncounterScene::selectable(SceneIdentity identity) const {
   const auto &state = committed();
+  if (mission_)
+    return liveCreatureInSlots(mission_->session().slots(), state, identity) != nullptr;
   return liveCreature(simulation_.worldView(), state, identity) != nullptr;
 }
 
 std::optional<EncounterOrders> EncounterScene::ordersFor(SceneIdentity identity) const {
   const auto &state = committed();
-  const auto *actor = liveCreature(simulation_.worldView(), state, identity);
+  const auto *actor = mission_ ? liveCreatureInSlots(mission_->session().slots(), state, identity)
+                               : liveCreature(simulation_.worldView(), state, identity);
   if (!actor || state.native.tick != tick_)
     return {};
 
@@ -794,9 +1040,17 @@ std::optional<EncounterOrders> EncounterScene::ordersFor(SceneIdentity identity)
       return game::Point{cell.x, cell.y, cell.z};
     if (kind == 3 && target >= 0 && std::size_t(target) < state.generations.size()) {
       const game::Handle handle{unsigned(target), state.generations.at(target)};
-      const auto *entity = simulation_.worldView().find(handle);
-      if (entity && entity->family == game::Family::creature)
+      if (mission_) {
+        const auto &slots = mission_->session().slots();
+        if (handle.slot < slots.size() && slots[handle.slot].entity &&
+            slots[handle.slot].generation == handle.generation &&
+            slots[handle.slot].entity->family == game::Family::creature) {
+          return SceneIdentity{game::Family::creature, handle.slot, handle.generation};
+        }
+      } else if (const auto *entity = simulation_.worldView().find(handle);
+                 entity && entity->family == game::Family::creature) {
         return SceneIdentity{entity->family, handle.slot, handle.generation};
+      }
     }
     return {};
   };
@@ -833,8 +1087,15 @@ std::optional<EncounterOrders> EncounterScene::ordersFor(SceneIdentity identity)
 std::optional<game::Point> EncounterScene::requestMove(SceneIdentity identity,
                                                         int x, int y) {
   const auto point = pickedStand(x, y);
-  if (!point || !selectable(identity) ||
-      !encounter::moveGroup(simulation_, *profile_, {{identity.slot, identity.generation}},
+  if (!point || !selectable(identity))
+    return {};
+  if (mission_) {
+    if (!mission_->movePlayerGroup({{identity.slot, identity.generation}}, *point,
+                                   encounter::Formation::line, false, false))
+      return {};
+    return point;
+  }
+  if (!encounter::moveGroup(simulation_, *profile_, {{identity.slot, identity.generation}},
                             *point, encounter::Formation::line, false, false))
     return {};
   current_.reset();
@@ -872,8 +1133,13 @@ std::optional<SceneIdentity> EncounterScene::queueAttack(SceneIdentity attacker,
 
 bool EncounterScene::orderAttack(SceneIdentity attacker, SceneIdentity target,
                                  bool queued) {
-  if (!selectable(attacker) || !selectable(target) || committed().native.tick != tick_ ||
-      !encounter::targetGroup(simulation_, {{attacker.slot, attacker.generation}},
+  if (!selectable(attacker) || !selectable(target) || committed().native.tick != tick_)
+    return false;
+  if (mission_) {
+    return mission_->targetPlayerGroup({{attacker.slot, attacker.generation}},
+                                       {target.slot, target.generation}, queued, false);
+  }
+  if (!encounter::targetGroup(simulation_, {{attacker.slot, attacker.generation}},
                               {target.slot, target.generation}, queued, false))
     return false;
   current_.reset();
@@ -900,16 +1166,30 @@ EncounterScene::requestGroup(const std::vector<SceneIdentity> &members, int x, i
     group.push_back({id.slot, id.generation});
   }
   if (const auto target = scene_->pickActor(frame_, x, y)) {
-    if (directive == Directive::patrol || !selectable(*target) ||
-        !encounter::targetGroup(simulation_, group, {target->slot, target->generation},
+    if (directive == Directive::patrol || !selectable(*target))
+      return {};
+    if (mission_) {
+      if (!mission_->targetPlayerGroup(group, {target->slot, target->generation}, queued,
+                                       directive == Directive::guard))
+        return {};
+      return *target;
+    }
+    if (!encounter::targetGroup(simulation_, group, {target->slot, target->generation},
                                 queued, directive == Directive::guard))
       return {};
     current_.reset();
     return *target;
   }
   const auto point = pickedStand(x, y);
-  if (!point || directive == Directive::guard ||
-      !encounter::moveGroup(simulation_, *profile_, std::move(group), *point,
+  if (!point || directive == Directive::guard)
+    return {};
+  if (mission_) {
+    if (!mission_->movePlayerGroup(std::move(group), *point, formation, queued,
+                                   directive == Directive::patrol))
+      return {};
+    return *point;
+  }
+  if (!encounter::moveGroup(simulation_, *profile_, std::move(group), *point,
                             formation, queued, directive == Directive::patrol))
     return {};
   current_.reset();
@@ -948,6 +1228,12 @@ std::optional<game::Point> EncounterScene::requestGroupAtCell(
   }
   const auto stand = resolveStandAtColumn(cell.x, cell.y);
   const auto target = stand ? *stand : cell;
+  if (mission_) {
+    if (!mission_->movePlayerGroup(std::move(group), target, formation, queued,
+                                   directive == Directive::patrol))
+      return {};
+    return target;
+  }
   if (!encounter::moveGroup(simulation_, *profile_, std::move(group), target, formation, queued,
                             directive == Directive::patrol))
     return {};
@@ -958,6 +1244,13 @@ std::optional<game::Point> EncounterScene::requestGroupAtCell(
 bool EncounterScene::stopGroup(const std::vector<SceneIdentity> &members) {
   if (members.empty() || committed().native.tick != tick_)
     return false;
+  if (mission_) {
+    std::vector<game::Handle> group;
+    group.reserve(members.size());
+    for (auto id : members)
+      group.push_back({id.slot, id.generation});
+    return mission_->stopPlayerGroup(group);
+  }
   const auto &state = committed();
   auto candidate = simulation_;
   for (auto id : members) {

@@ -137,8 +137,37 @@ hud::HudSnapshot buildEncounterHudSnapshot(const EncounterScene &scene,
 
   const auto &state = scene.committed();
   const auto status = scene.battle();
+  const auto mission = scene.missionStatus();
 
-  if (status && !status->realmLabel.empty()) {
+  if (mission) {
+    snap.missionTitle = QStringLiteral("%1 • Campaign Mission")
+                            .arg(QString::fromStdString(mission->regionName));
+    if (mission->pendingDialogue) {
+      const auto &dlg = *mission->pendingDialogue;
+      hud::HudDialogueCard card;
+      card.sequence = dlg.eventId;
+      card.conversation = dlg.eventId;
+      card.page = 0;
+      const std::string speaker = !dlg.action.speakerName.empty()
+                                      ? dlg.action.speakerName
+                                      : (!dlg.action.speakingCharacter.empty()
+                                             ? dlg.action.speakingCharacter
+                                             : std::string("Messenger"));
+      card.speaker = QString::fromStdString(speaker);
+      card.text = QString::fromStdString(dlg.action.speech);
+      const std::string portraitKey = !dlg.action.portrait.empty() ? dlg.action.portrait : speaker;
+      card.portrait = scene.artAtlas().dialoguePortrait(portraitKey);
+      card.canSkip = true;
+      snap.dialogue = std::move(card);
+    }
+    if (mission->pausedForDialogue) {
+      snap.paused = true;
+      snap.activeAlert = hud::HudAlert{
+          mission->pendingDialogue ? mission->pendingDialogue->eventId : 1u,
+          QStringLiteral("Mission dialogue active • Click Skip or press Space to continue"),
+          hud::AlertSeverity::info};
+    }
+  } else if (status && !status->realmLabel.empty()) {
     snap.missionTitle =
         QStringLiteral("%1 • Realm battle").arg(QString::fromStdString(status->realmLabel));
   } else {
@@ -546,23 +575,90 @@ hud::HudSnapshot buildEncounterHudSnapshot(const EncounterScene &scene,
     }
 
     // Mission objectives readout.
-    hud::HudObjective defeatEnemy;
-    defeatEnemy.id = QStringLiteral("defeat_enemy_wizard");
-    defeatEnemy.text = QStringLiteral("Defeat the enemy wizard");
-    defeatEnemy.primary = true;
-    defeatEnemy.completed = status->result == BattleResult::victory;
-    defeatEnemy.failed = status->result == BattleResult::defeat;
-    snap.objectives.push_back(std::move(defeatEnemy));
+    if (mission) {
+      const QString heroName = mission->playerName.empty()
+                                   ? QStringLiteral("Cornelius")
+                                   : QString::fromStdString(mission->playerName);
+      hud::HudObjective survive;
+      survive.id = QStringLiteral("mission_survive");
+      survive.text = QStringLiteral("Protect %1").arg(heroName);
+      survive.primary = true;
+      survive.completed = mission->outcome == encounter::MissionOutcome::victory;
+      survive.failed = mission->outcome == encounter::MissionOutcome::defeat;
+      snap.objectives.push_back(std::move(survive));
 
-    if (status->power) {
-      hud::HudObjective holdPower;
-      holdPower.id = QStringLiteral("hold_place_of_power");
-      holdPower.text = QStringLiteral("Control the Place of Power at (%1, %2)")
-                           .arg(status->power->stand.x)
-                           .arg(status->power->stand.y);
-      holdPower.primary = false;
-      holdPower.completed = status->power->player >= 0 && status->power->enemy < 0;
-      snap.objectives.push_back(std::move(holdPower));
+      const encounter::MissionPortal *openPortal = nullptr;
+      for (const auto &p : mission->portals) {
+        if (p.open) {
+          openPortal = &p;
+          break;
+        }
+      }
+
+      hud::HudObjective goal;
+      goal.id = QStringLiteral("mission_goal");
+      goal.primary = true;
+      goal.completed = mission->outcome == encounter::MissionOutcome::victory;
+      goal.failed = mission->outcome == encounter::MissionOutcome::defeat;
+      if (openPortal) {
+        const QString loc = openPortal->locationName.empty()
+                                ? QStringLiteral("(%1, %2)")
+                                      .arg(openPortal->arenaPosition.x)
+                                      .arg(openPortal->arenaPosition.y)
+                                : QString::fromStdString(openPortal->locationName);
+        goal.text = QStringLiteral("Enter open Portal at %1").arg(loc);
+        if (openPortal->countdown && *openPortal->countdown > 0) {
+          goal.remainingTicks = std::uint32_t(*openPortal->countdown);
+          snap.missionTimerTicks = goal.remainingTicks;
+        }
+      } else if (mission->rivalActivated && !mission->rivalName.empty()) {
+        goal.text = QStringLiteral("Defeat %1 or open the exit portal")
+                        .arg(QString::fromStdString(mission->rivalName));
+      } else {
+        goal.text = QStringLiteral("Explore %1 and complete mission events")
+                        .arg(QString::fromStdString(mission->regionName));
+      }
+      snap.objectives.push_back(std::move(goal));
+
+      hud::HudObjective xpObj;
+      xpObj.id = QStringLiteral("mission_xp");
+      xpObj.text = QStringLiteral("Scripted Mission XP: %1").arg(qint64(mission->totalExperience));
+      xpObj.primary = false;
+      xpObj.completed = mission->totalExperience > 0;
+      snap.objectives.push_back(std::move(xpObj));
+
+      if (mission->outcome == encounter::MissionOutcome::victory) {
+        snap.outcome = hud::BattleOutcome::victory;
+        snap.outcomeTitle = QStringLiteral("Mission Complete — %1")
+                                .arg(QString::fromStdString(mission->regionName));
+        snap.outcomeDetail = QStringLiteral("%1 completed the mission (+%2 scripted XP).")
+                                 .arg(heroName)
+                                 .arg(qint64(mission->totalExperience));
+      } else if (mission->outcome == encounter::MissionOutcome::defeat) {
+        snap.outcome = hud::BattleOutcome::defeat;
+        snap.outcomeTitle = QStringLiteral("Mission Failed — %1")
+                                .arg(QString::fromStdString(mission->regionName));
+        snap.outcomeDetail = QStringLiteral("%1 fell during the mission.").arg(heroName);
+      }
+    } else {
+      hud::HudObjective defeatEnemy;
+      defeatEnemy.id = QStringLiteral("defeat_enemy_wizard");
+      defeatEnemy.text = QStringLiteral("Defeat the enemy wizard");
+      defeatEnemy.primary = true;
+      defeatEnemy.completed = status->result == BattleResult::victory;
+      defeatEnemy.failed = status->result == BattleResult::defeat;
+      snap.objectives.push_back(std::move(defeatEnemy));
+
+      if (status->power) {
+        hud::HudObjective holdPower;
+        holdPower.id = QStringLiteral("hold_place_of_power");
+        holdPower.text = QStringLiteral("Control the Place of Power at (%1, %2)")
+                             .arg(status->power->stand.x)
+                             .arg(status->power->stand.y);
+        holdPower.primary = false;
+        holdPower.completed = status->power->player >= 0 && status->power->enemy < 0;
+        snap.objectives.push_back(std::move(holdPower));
+      }
     }
   }
 
@@ -928,6 +1024,27 @@ void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
       painter.setPen(QPen(QColor("#101724"), 2.0));
       painter.setBrush(tint);
       painter.drawEllipse(pt, 5.0, 5.0);
+    }
+
+    // 4b. Stage S7b open scripted campaign mission portals.
+    if (const auto mission = scene.missionStatus()) {
+      const unsigned pulse = committed.native.tick & 7u;
+      for (const auto &portal : mission->portals) {
+        if (!portal.open)
+          continue;
+        const QPointF pt = projectCell(portal.arenaPosition);
+        if (!onScreen(pt))
+          continue;
+        painter.setPen(QPen(QColor("#ffe086"), 3.0));
+        painter.setBrush(QColor(80, 210, 255, 72));
+        painter.drawEllipse(pt, 24.0 + double(pulse) * 1.2, 12.0 + double(pulse) * 0.6);
+        painter.setPen(QPen(QColor("#82ecff"), 2.0));
+        painter.setBrush(QColor(255, 224, 134, 90));
+        painter.drawEllipse(QPointF(pt.x(), pt.y() - 6.0), 14.0, 22.0);
+        painter.setPen(QColor("#fff4cf"));
+        painter.drawText(QRectF(pt.x() - 48.0, pt.y() - 42.0, 96.0, 16.0),
+                         Qt::AlignCenter, QStringLiteral("PORTAL"));
+      }
     }
 
     painter.restore();

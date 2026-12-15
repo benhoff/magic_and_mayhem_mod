@@ -1,10 +1,12 @@
 #pragma once
 #include "native_source.hpp"
 #include "session.hpp"
+#include "../native-encounter/campaign_mission.hpp"
 #include "../native-encounter/commander.hpp"
 #include "../../game/persistence/snapshot.hpp"
 #include "../../game/simulation/creature_rules_session.hpp"
 #include <QImage>
+#include <map>
 #include <variant>
 #include <vector>
 
@@ -85,8 +87,27 @@ struct EncounterStepTiming {
   double totalMs = 0.0;
   std::uint32_t tick = 0;
 };
+// Read-only S7b scripted campaign mission snapshot exposed to HUD and battle shell.
+struct EncounterMissionStatus {
+  std::string realm;
+  std::int32_t regionId = 0;
+  std::string regionName;
+  std::int32_t difficulty = 1;
+  bool pausedForDialogue = false;
+  std::optional<encounter::MissionDialogueRecord> pendingDialogue;
+  std::vector<encounter::MissionPortal> portals;
+  std::int64_t totalExperience = 0;
+  std::string playerName;
+  std::string rivalName;
+  bool rivalActivated = false;
+  bool rivalAlive = false;
+  encounter::MissionOutcome outcome = encounter::MissionOutcome::inProgress;
+  encounter::MissionExecutionStats stats{};
+  std::uint64_t scenarioTick = 0;
+};
 // Read-only presentation atlas decoded from installed Sprites/*.spr and portraits.
 struct EncounterArtAtlas {
+  std::filesystem::path installRoot;
   std::vector<QImage> spellIcons;
   std::vector<QImage> creaturePortraits;
   QImage wizardPortrait;
@@ -98,11 +119,13 @@ struct EncounterArtAtlas {
   std::vector<QImage> hazardFrames;
   std::vector<QImage> totemFrames;
   std::vector<QImage> lightningFrames;
+  mutable std::map<std::string, QImage> dialoguePortraitCache;
 
   QImage spellIcon(unsigned spellId) const;
   QImage unitPortrait(unsigned type) const;
   QImage mapItemSprite(unsigned kind, unsigned itemId, unsigned tick) const;
   QImage effectSprite(unsigned extendedKind, unsigned spellId, unsigned tick) const;
+  QImage dialoguePortrait(const std::string &portraitName) const;
 };
 // Installed Celtic Plains checkpoint and its view-zero scene.
 // The native session owns the tick and continuation. The scene owns the camera.
@@ -113,6 +136,8 @@ class EncounterScene {
   std::shared_ptr<const encounter::Profile> encounterProfile_;
   std::shared_ptr<const command_session::NativeCreatureProfile> profile_;
   game::CreatureRuleSession simulation_;
+  std::unique_ptr<encounter::LoadedCampaignMission> loadedMission_;
+  std::unique_ptr<encounter::CampaignMissionSession> mission_;
   // Read-only view shared by rendering, input and HUD until the next commit.
   mutable std::shared_ptr<const command_session::Continuation> current_;
   render::GlBlitter gl_;
@@ -123,6 +148,13 @@ class EncounterScene {
   std::vector<std::uint8_t> exploredVisibility_;
   std::vector<std::uint8_t> currentVisibility_;
   EncounterArtAtlas art_;
+
+  struct MissionTag {};
+  EncounterScene(MissionTag, const std::filesystem::path &install,
+                 encounter::LoadedCampaignMission loaded,
+                 encounter::CampaignMissionSession mission,
+                 QOpenGLContext *shareContext = nullptr,
+                 QOffscreenSurface *externalSurface = nullptr);
 
   void publish(SceneSourceSnapshot);
   void publishState(const command_session::Continuation &);
@@ -138,9 +170,35 @@ public:
                  QOffscreenSurface *externalSurface = nullptr);
   static EncounterScene open(const std::filesystem::path &install,
                              const std::filesystem::path &checkpoint);
+  static EncounterScene createMission(const std::filesystem::path &install,
+                                      const encounter::InstalledMissionLoadOptions &options,
+                                      QOpenGLContext *shareContext = nullptr,
+                                      QOffscreenSurface *externalSurface = nullptr);
+  static EncounterScene openMission(const std::filesystem::path &install,
+                                    const encounter::InstalledMissionLoadOptions &options,
+                                    const std::filesystem::path &checkpointPath,
+                                    QOpenGLContext *shareContext = nullptr,
+                                    QOffscreenSurface *externalSurface = nullptr);
+  static std::unique_ptr<EncounterScene> createMissionUnique(
+      const std::filesystem::path &install,
+      const encounter::InstalledMissionLoadOptions &options,
+      QOpenGLContext *shareContext = nullptr,
+      QOffscreenSurface *externalSurface = nullptr);
+  static std::unique_ptr<EncounterScene> openMissionUnique(
+      const std::filesystem::path &install,
+      const encounter::InstalledMissionLoadOptions &options,
+      const std::filesystem::path &checkpointPath,
+      QOpenGLContext *shareContext = nullptr,
+      QOffscreenSurface *externalSurface = nullptr);
 
   const command_session::Continuation &committed() const;
   std::optional<BattleStatus> battle() const;
+  bool isCampaignMission() const { return bool(mission_); }
+  std::optional<EncounterMissionStatus> missionStatus() const;
+  bool acknowledgeMissionDialogue(std::uint32_t eventId);
+  encounter::CampaignMissionSession *missionSession() { return mission_.get(); }
+  const encounter::CampaignMissionSession *missionSession() const { return mission_.get(); }
+  game::CommitResult saveMissionCheckpoint(const std::filesystem::path &path) const;
   // A rejected request leaves both the displayed frame and the World unchanged.
   void cast(SceneIdentity wizard, unsigned spell, std::optional<SceneIdentity> target = {});
   void castAtCell(SceneIdentity wizard, unsigned spell, game::Point cell);
