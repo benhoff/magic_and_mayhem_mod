@@ -354,8 +354,10 @@ struct GlBlitter::Impl {
     std::unique_ptr<QOpenGLShaderProgram> program,presentation,compositing,copying,importing,coordinateProgram,mappedWorldProgram,smallColour,keyedChain,blending;
     GLuint vao=0,fbo=0,scratch=0,copyBuffer=0,paletteBank=0,colourBuffer=0,colourOperations=0;
     int scratchWidth=0,scratchHeight=0;
+    GLint scratchFormat=0;
     GLuint maskedColour=0,maskedSelection=0;
     int maskedWidth=0,maskedHeight=0;
+    GLint maskedFormat=0;
     GLuint attached=0,boundProgram=0;
     QSize viewport;
     bool scissor=false;
@@ -382,7 +384,7 @@ struct GlBlitter::Impl {
     const bool opaqueBatchEnabled=qEnvironmentVariableIntValue("MNM_OPAQUE_COPY_BASELINE")!=1;
     Surface* copyDestination=nullptr;GLuint copySource=0,copyMask=0;
     std::optional<std::uint32_t> copyKey;std::uint32_t instanceKeyMask=UINT32_MAX;
-    std::vector<std::array<GLuint,256>> instancePalettes;
+    std::vector<std::array<std::uint16_t,256>> instancePalettes;
     bool copyIndexed=false;
     const bool paletteCacheEnabled=qEnvironmentVariableIntValue("MNM_PALETTE_ROW_CACHE_BASELINE")!=1;
     struct PaletteHash {
@@ -433,16 +435,14 @@ struct GlBlitter::Impl {
             for(auto& slot:paletteStampCache)if(slot.entry==evicted)slot={};
             lastPaletteEntry=nullptr;paletteRows.erase(old);++counters.paletteCacheEvictions;
         }
-        std::array<GLuint,256> words;
-        for(std::size_t i=0;i<256;++i)words[i]=key[i];
         gl.glActiveTexture(GL_TEXTURE2);
-        if(!paletteBank)paletteBank=texture(GL_R32UI,GL_RED_INTEGER,GL_UNSIGNED_INT,256,1024,nullptr);
+        if(!paletteBank)paletteBank=texture(GL_R16UI,GL_RED_INTEGER,GL_UNSIGNED_SHORT,256,1024,nullptr);
         gl.glBindTexture(GL_TEXTURE_2D,paletteBank);
-        gl.glTexSubImage2D(GL_TEXTURE_2D,0,0,GLint(row),256,1,GL_RED_INTEGER,GL_UNSIGNED_INT,words.data());
+        gl.glTexSubImage2D(GL_TEXTURE_2D,0,0,GLint(row),256,1,GL_RED_INTEGER,GL_UNSIGNED_SHORT,key.data());
         check(true);const auto [inserted,ok]=paletteRows.emplace(key,PaletteRow{row,++paletteAge});(void)ok;
         lastPaletteKey=key;lastPaletteEntry=&inserted->second;
         if(stamp)paletteStampCache[stamp&127u]={stamp,&inserted->second};
-        uploadBytes(sizeof(words));++counters.paletteTextureUploadCalls;counters.paletteTextureUploadBytes+=sizeof(words);++counters.paletteUpdates;++counters.paletteCacheMisses;
+        uploadBytes(sizeof(key));++counters.paletteTextureUploadCalls;counters.paletteTextureUploadBytes+=sizeof(key);++counters.paletteUpdates;++counters.paletteCacheMisses;
         return row;
     }
     struct PresentationUniforms {GLint indexed,rgb565,masks,lowBits,maxima;} presentationUniforms{};
@@ -568,6 +568,9 @@ struct GlBlitter::Impl {
         slot={id,&at->second};return at->second;
     }
     void release(Surface& s){GLuint textures[3]={s.native,s.palette,s.rgba};deleteTextures(3,textures);}
+    static GLint nativeInternalFormat(unsigned bits) noexcept {
+        return bits==8?GL_R8UI:bits==16?GL_R16UI:GL_R32UI;
+    }
     GLuint texture(GLint format,GLenum layout,GLenum type,int width,int height,const void* pixels){
         GLuint id=0;
         try {
@@ -575,7 +578,8 @@ struct GlBlitter::Impl {
             gl.glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);gl.glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
             gl.glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);gl.glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
             gl.glTexImage2D(GL_TEXTURE_2D,0,format,width,height,0,layout,type,pixels);
-            if(pixels)uploadBytes(std::uint64_t(width)*height*(layout==GL_RGBA_INTEGER?4:1)*(type==GL_UNSIGNED_INT?4:1));
+            const std::uint64_t componentBytes=type==GL_UNSIGNED_INT?4u:(type==GL_UNSIGNED_SHORT?2u:1u);
+            if(pixels)uploadBytes(std::uint64_t(width)*height*(layout==GL_RGBA_INTEGER?4u:1u)*componentBytes);
             check(true);return id;
         }catch(...){deleteTextures(1,&id);throw;}
     }
@@ -591,11 +595,13 @@ struct GlBlitter::Impl {
     GLuint snapshot(Surface& dst,Rect r){
         flushCopies();
         const int width=r.right-r.left,height=r.bottom-r.top;
+        const auto format=nativeInternalFormat(dst.format.bits);
         gl.glActiveTexture(GL_TEXTURE2);
-        if(width>scratchWidth || height>scratchHeight){
-            const int w=std::max(width,scratchWidth),h=std::max(height,scratchHeight);
-            const auto replacement=texture(GL_R32UI,GL_RED_INTEGER,GL_UNSIGNED_INT,w,h,nullptr);
-            deleteTextures(1,&scratch);scratch=replacement;scratchWidth=w;scratchHeight=h;
+        if(width>scratchWidth || height>scratchHeight || format!=scratchFormat){
+            const int w=format==scratchFormat?std::max(width,scratchWidth):width;
+            const int h=format==scratchFormat?std::max(height,scratchHeight):height;
+            const auto replacement=texture(format,GL_RED_INTEGER,GL_UNSIGNED_INT,w,h,nullptr);
+            deleteTextures(1,&scratch);scratch=replacement;scratchWidth=w;scratchHeight=h;scratchFormat=format;
             ++counters.scratchAllocations;counters.scratchPixels=std::uint64_t(w)*h;
         }
         if(copyImage)copyImage(dst.native,GL_TEXTURE_2D,0,r.left,r.top,0,scratch,GL_TEXTURE_2D,0,0,0,0,width,height,1);
@@ -606,20 +612,21 @@ struct GlBlitter::Impl {
         counters.snapshotPixels+=std::uint64_t(width)*height;
         return scratch;
     }
-    void maskedScratch(int width,int height){
-        if(width<=maskedWidth && height<=maskedHeight)return;
-        int w=std::max(width,maskedWidth),h=std::max(height,maskedHeight);
+    void maskedScratch(int width,int height,GLint format){
+        if(width<=maskedWidth && height<=maskedHeight && format==maskedFormat)return;
+        int w=format==maskedFormat?std::max(width,maskedWidth):width;
+        int h=format==maskedFormat?std::max(height,maskedHeight):height;
         // Opposing aspect ratios must not turn high-water dimensions into
         // storage beyond the existing2Mpixel/16MiB paired transient bound.
         if(std::uint64_t(w)*h>2*1024*1024){w=width;h=height;}
         // Retire scratch before replacement so temporary plus retained storage
         // never doubles the paired16MiB bound. No destination bytes change.
         deleteTextures(1,&maskedColour);deleteTextures(1,&maskedSelection);
-        maskedColour=maskedSelection=0;maskedWidth=maskedHeight=0;counters.maskedScratchPixels=0;
+        maskedColour=maskedSelection=0;maskedWidth=maskedHeight=0;maskedFormat=0;counters.maskedScratchPixels=0;
         GLuint colour=0,selection=0;
-        try{colour=texture(GL_R32UI,GL_RED_INTEGER,GL_UNSIGNED_INT,w,h,nullptr);selection=texture(GL_R8UI,GL_RED_INTEGER,GL_UNSIGNED_BYTE,w,h,nullptr);}
+        try{colour=texture(format,GL_RED_INTEGER,GL_UNSIGNED_INT,w,h,nullptr);selection=texture(GL_R8UI,GL_RED_INTEGER,GL_UNSIGNED_BYTE,w,h,nullptr);}
         catch(...){if(colour)deleteTextures(1,&colour);if(selection)deleteTextures(1,&selection);throw;}
-        maskedColour=colour;maskedSelection=selection;maskedWidth=w;maskedHeight=h;
+        maskedColour=colour;maskedSelection=selection;maskedWidth=w;maskedHeight=h;maskedFormat=format;
         ++counters.maskedScratchAllocations;counters.maskedScratchPixels=std::uint64_t(w)*h*2;
     }
     // Both samplers refer to storage distinct from the attached destination.
@@ -716,10 +723,10 @@ struct GlBlitter::Impl {
         gl.glActiveTexture(GL_TEXTURE2);
         if(copyIndexed){
             if(!paletteCacheEnabled){
-                if(!paletteBank)paletteBank=texture(GL_R32UI,GL_RED_INTEGER,GL_UNSIGNED_INT,256,64,nullptr);
+                if(!paletteBank)paletteBank=texture(GL_R16UI,GL_RED_INTEGER,GL_UNSIGNED_SHORT,256,64,nullptr);
                 gl.glBindTexture(GL_TEXTURE_2D,paletteBank);
-                gl.glTexSubImage2D(GL_TEXTURE_2D,0,0,0,256,GLsizei(instancePalettes.size()),GL_RED_INTEGER,GL_UNSIGNED_INT,instancePalettes.data());
-                const auto paletteBytes=std::uint64_t(256)*instancePalettes.size()*sizeof(GLuint);
+                gl.glTexSubImage2D(GL_TEXTURE_2D,0,0,0,256,GLsizei(instancePalettes.size()),GL_RED_INTEGER,GL_UNSIGNED_SHORT,instancePalettes.data());
+                const auto paletteBytes=std::uint64_t(256)*instancePalettes.size()*sizeof(std::uint16_t);
                 uploadBytes(paletteBytes);++counters.paletteTextureUploadCalls;counters.paletteTextureUploadBytes+=paletteBytes;++counters.paletteUpdates;
             }else gl.glBindTexture(GL_TEXTURE_2D,paletteBank);
         }else gl.glBindTexture(GL_TEXTURE_2D,copySource);
@@ -748,10 +755,10 @@ struct GlBlitter::Impl {
             unsigned row=0;
             if(palette){
                 if(paletteCacheEnabled)row=paletteRow(*palette,paletteStamp);
-                else {std::array<GLuint,256> colours{};std::copy(palette->begin(),palette->end(),colours.begin());
-                    auto found=std::find(instancePalettes.begin(),instancePalettes.end(),colours);
+                else {
+                    auto found=std::find(instancePalettes.begin(),instancePalettes.end(),*palette);
                     if(found==instancePalettes.end()&&instancePalettes.size()==64){flushCopies();found=instancePalettes.end();}
-                    if(found==instancePalettes.end()){row=unsigned(instancePalettes.size());instancePalettes.push_back(colours);}else row=unsigned(found-instancePalettes.begin());}
+                    if(found==instancePalettes.end()){row=unsigned(instancePalettes.size());instancePalettes.push_back(*palette);}else row=unsigned(found-instancePalettes.begin());}
             }
             if(instances.empty()){copyDestination=&dst;copySource=sourceTexture;copyMask=maskTexture;copyKey=key;instanceKeyMask=keyMask;copyIndexed=palette!=nullptr;}
             instances.push_back({{x,y,r.right-r.left,r.bottom-r.top},{r.left,r.top},GLint(row)});++counters.copies;return;
@@ -783,7 +790,7 @@ struct GlBlitter::Impl {
         GLuint frozen=0;
         try {
             gl.glActiveTexture(GL_TEXTURE0);
-            frozen=texture(GL_R32UI,GL_RED_INTEGER,GL_UNSIGNED_INT,width,height,nullptr);
+            frozen=texture(nativeInternalFormat(dst.format.bits),GL_RED_INTEGER,GL_UNSIGNED_INT,width,height,nullptr);
             attach(dst.native,dst.width,dst.height);
             gl.glBindTexture(GL_TEXTURE_2D,frozen);
             gl.glCopyTexSubImage2D(GL_TEXTURE_2D,0,0,0,r.left,r.top,width,height);check();
@@ -968,7 +975,7 @@ void GlBlitter::recoverContext(QOpenGLContext* shareContext,QOffscreenSurface* e
         for(const auto& saved:recovery_->surfaces){
             auto s=saved.state;
             try{
-                s.native=next->texture(GL_R32UI,GL_RED_INTEGER,GL_UNSIGNED_INT,s.width,s.height,saved.pixels.pixels.data());
+                s.native=next->texture(Impl::nativeInternalFormat(s.format.bits),GL_RED_INTEGER,GL_UNSIGNED_INT,s.width,s.height,saved.pixels.pixels.data());
                 if(s.format.bits==8){std::array<std::uint8_t,1024> colours{};
                     for(unsigned i=0;i<256;++i){const auto c=s.paletteColors[i];colours[i*4]=c.red;colours[i*4+1]=c.green;colours[i*4+2]=c.blue;colours[i*4+3]=255;}
                     s.palette=next->texture(GL_RGBA8UI,GL_RGBA_INTEGER,GL_UNSIGNED_BYTE,256,1,colours.data());}
@@ -1069,7 +1076,7 @@ SurfaceId GlBlitter::create(const Image& image,PixelFormat format){
     if(format.bits==8){s.coverage.resize(std::size_t(s.width)*s.height);p.uploadedCoverage(s,0,0,s.width,s.height,image.pixels.data());}
     auto& g=p.gl;g.glActiveTexture(GL_TEXTURE0);
     try {
-        s.native=p.texture(GL_R32UI,GL_RED_INTEGER,GL_UNSIGNED_INT,s.width,s.height,image.pixels.data());
+        s.native=p.texture(Impl::nativeInternalFormat(format.bits),GL_RED_INTEGER,GL_UNSIGNED_INT,s.width,s.height,image.pixels.data());
         if(format.bits==8){std::array<std::uint8_t,1024> black{};for(unsigned i=0;i<256;++i)black[i*4+3]=255;
             s.palette=p.texture(GL_RGBA8UI,GL_RGBA_INTEGER,GL_UNSIGNED_BYTE,256,1,black.data());}
         p.check(true);p.surfaces.emplace(id,std::move(s));
@@ -1088,7 +1095,7 @@ SurfaceId GlBlitter::allocate(int width,int height,PixelFormat format){
     s.createdSerial=DiagnosticCall::serial();s.width=width;s.height=height;s.format=format;s.validity=KnownPixels(width,height);s.validity.invalidate();if(format.bits==8)s.coverage.resize(std::size_t(width)*height);
     auto& g=p.gl;g.glActiveTexture(GL_TEXTURE0);
     try{
-        s.native=p.texture(GL_R32UI,GL_RED_INTEGER,GL_UNSIGNED_INT,width,height,nullptr);
+        s.native=p.texture(Impl::nativeInternalFormat(format.bits),GL_RED_INTEGER,GL_UNSIGNED_INT,width,height,nullptr);
         if(format.bits==8){std::array<std::uint8_t,1024> black{};for(unsigned i=0;i<256;++i)black[i*4+3]=255;
             s.palette=p.texture(GL_RGBA8UI,GL_RGBA_INTEGER,GL_UNSIGNED_BYTE,256,1,black.data());}
         p.check(true);p.surfaces.emplace(id,std::move(s));
@@ -1187,7 +1194,7 @@ void GlBlitter::updateCoveredWords(SurfaceId id,int x,int y,const Image& patch,c
     std::vector<std::uint32_t> pixels(patch.pixels.size());
     for(std::size_t i=0;i<pixels.size();++i)if(coverage[i])pixels[i]=patch.pixels[i];
     p.flushCopies();Current current(p.context,p.surface);p.gl.glActiveTexture(GL_TEXTURE0);
-    p.maskedScratch(patch.width,patch.height);
+    p.maskedScratch(patch.width,patch.height,Impl::nativeInternalFormat(s.format.bits));
     p.gl.glBindTexture(GL_TEXTURE_2D,p.maskedColour);
     p.gl.glTexSubImage2D(GL_TEXTURE_2D,0,0,0,patch.width,patch.height,GL_RED_INTEGER,GL_UNSIGNED_INT,pixels.data());p.uploadBytes(std::uint64_t(patch.width)*patch.height*4);
     p.gl.glBindTexture(GL_TEXTURE_2D,p.maskedSelection);

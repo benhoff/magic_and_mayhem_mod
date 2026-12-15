@@ -3,6 +3,51 @@
 Record new rendering, `SceneSession`, World/canvas drawing, picking, and
 OpenGL/Qt presentation milestones here (newest first).
 
+## Native-width OpenGL textures (`GL_R8UI`/`GL_R16UI`), direct `GL_R16UI` palette bank, and `SceneSession` cleanup, 2026-12-14
+
+Reduced GPU framebuffer/texture bandwidth and VRAM footprint by 2×–4× across
+`GlBlitter` and eliminated redundant per-frame `SceneSession` CPU work while
+preserving bit-for-bit identical RGB565 pixels and all existing
+`textureUploadBytes` contracts:
+
+- **Native-width GPU integer textures (`renderer/blit.cpp`):** allocated 8-bit
+  surfaces and atlas masks as `GL_R8UI` (1 B/px) and 16-bit RGB565/RGB555
+  canvases, sprites, `scratch` snapshots (`scratchFormat`), `maskedColour`
+  (`maskedFormat`), and `frozen` overlap copies as `GL_R16UI` (2 B/px), keeping
+  24/32-bit surfaces as `GL_R32UI` (4 B/px).
+- **Direct `GL_R16UI` palette bank (`renderer/blit.cpp`):** switched
+  `paletteBank` to `GL_R16UI` (`256×1024` cached = 512 KiB; `256×64` baseline =
+  32 KiB), changed `instancePalettes` to `std::array<std::uint16_t, 256>`, and
+  uploaded directly via `GL_RED_INTEGER` / `GL_UNSIGNED_SHORT` (removing the
+  `GLuint` widening copy loop).
+- **On-visit terrain cell validation & lazy animation staging
+  (`apps/scene-session/session.{hpp,cpp}`):** replaced the per-frame full-map
+  100K–260K cell validation sweep with fail-closed bounds checking on visited
+  cells in `compose()`, and added lazy `StagedAnimation` staging so frames with
+  no active ANI receivers or `visualTicks` skip `animations_.stage()` /
+  `publish()` and temporary map/set allocations.
+
+The [live observation report](../gl-native-width-textures-20261214.json)
+(`LSW.gl-native-width-textures-20261214`, SHA-256
+`bd78301f45d9e4eb832f7a22b2ebd73b979b991dec4832304fb409bf9f8f1894`, 27,619 bytes;
+bounded inputs archive `gl-native-width-textures-20261214-inputs.bin`, SHA-256
+`1a6c0bc6211466aa94e1e48b070845c3a1fe7655fb7ce600e9ba65544f840d62`, 61,091 bytes)
+records Apple M1 (`Apple M1 (G13G B1)`, Mesa `26.2.7`) verification:
+76/76 unit tests passed (45 reconstruction CPU + 31 GPU/native incl.
+`render-surface-formats/backend/ownership`, cached+baseline `palette-row-cache`,
+`native-frame-recipe`, `render-gpu-timing`, `render-context-recovery`,
+`scene-session`, `live-scene-world` incl. 4K, plus combined-tree re-verification
+on `b1775defb`), 559/559 live pixel-exact parity frames (268.32M pixels, 0
+different frames/pixels, 0 fallbacks) across Forest, Swamp, and Camelot,
+P-core pinned (`taskset -c 4-7`) AB+BA benchmarks with hardware GPU timestamps
+showing **3.18×–4.43× speedup at 3840×2160 4K** (`-68.6%` Camelot `193.8→60.9 ms`,
+`-70.1%` Swamp `173.8→52.0 ms`, `-77.4%` Forest `246.1→55.5 ms`; `prepare`
+`-10.8%` to `-18.1%`) and **-10.8% to -27.8% at 1920×1080** with exact RGB565
+SHA-256 matches across all 9 realm×resolution cases, and 4-arm matched-binary
+AB+BA Campaign cadence runs (0 fallbacks/readbacks, normal Quit; arms 2–4
+contended by concurrent host load avg 7.2–11.6). `live_equivalence` and
+`live_replacement` remain unpromoted.
+
 ## Live-rendering parity & acceptance closure (640×480, display rebuilds, F9 fullscreen, rare spells, Grimoire), 2026-12-14
 
 Closed the remaining live-rendering parity and interactive acceptance gaps on

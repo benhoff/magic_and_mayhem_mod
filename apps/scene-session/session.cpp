@@ -402,9 +402,14 @@ SceneFramePlan SceneSession::prepare(SceneSourceSnapshot source,
   candidate.revision = source.revision;
   candidate.appliedView =
       state_.epoch == source.epoch ? state_.appliedView : source.sourceView;
-  auto animation = animations_.stage();
+  std::optional<StagedAnimation> stagedAnimation;
+  const auto ensureAnimation = [&]() -> SceneAnimationBindings & {
+    if (!stagedAnimation)
+      stagedAnimation.emplace(animations_);
+    return stagedAnimation->value;
+  };
   if (state_.epoch != source.epoch)
-    animation.clear();
+    ensureAnimation().clear();
   if (!candidate.lighting)
     candidate.lighting = needLights
                              ? std::make_shared<EntityLighting>(
@@ -489,6 +494,7 @@ SceneFramePlan SceneSession::prepare(SceneSourceSnapshot source,
                                      : layer.animation.sequence;
       const bool owned =
           fallback || (!layer.animation.continuation && !layer.animation.pose);
+      auto &animation = ensureAnimation();
       auto old = candidate.receivers.find(id);
       const bool bind =
           old == candidate.receivers.end() ||
@@ -518,38 +524,49 @@ SceneFramePlan SceneSession::prepare(SceneSourceSnapshot source,
       }
     }
   }
-  for (const auto &old : candidate.receivers)
-    if (!receivers.count(old.first)) {
-      animation.retireReceiver(old.first);
-      candidate.visualTicks.erase(old.first);
-    }
-  animation.apply(commands);
-  animation.restore(restores);
-  candidate.receivers = std::move(receivers);
-  std::set<SceneIdentity> selected;
-  std::vector<AnimationReceiverId> tickIds;
-  for (auto actor : options.visualTicks) {
-    if (!active.count(actor.token()) || !selected.insert(actor).second || !delta)
-      throw std::invalid_argument(
-          "Scene visual tick ownership/duplicate/source clock");
-    bool found = false;
-    for (const auto &entry : candidate.receivers)
-      if (entry.first.owner == actor.token() && entry.second.owned) {
-        auto prior = candidate.visualTicks.find(entry.first);
-        if (prior != candidate.visualTicks.end() &&
-            prior->second == source.tick)
-          throw std::invalid_argument(
-              "Scene visual receiver already advanced at source tick");
-        tickIds.push_back(entry.first);
-        candidate.visualTicks[entry.first] = source.tick;
-        found = true;
+  if (!candidate.receivers.empty()) {
+    auto &animation = ensureAnimation();
+    for (const auto &old : candidate.receivers)
+      if (!receivers.count(old.first)) {
+        animation.retireReceiver(old.first);
+        candidate.visualTicks.erase(old.first);
       }
-    if (!found)
-      throw std::invalid_argument(
-          "Authoritative source animations cannot receive another clock");
   }
-  for (unsigned i = 0; i < delta && !tickIds.empty(); ++i)
-    animation.advance(tickIds);
+  if (!commands.empty())
+    ensureAnimation().apply(commands);
+  if (!restores.empty())
+    ensureAnimation().restore(restores);
+  if (!receivers.empty() || !candidate.receivers.empty())
+    candidate.receivers = std::move(receivers);
+  if (!options.visualTicks.empty()) {
+    std::set<SceneIdentity> selected;
+    std::vector<AnimationReceiverId> tickIds;
+    for (auto actor : options.visualTicks) {
+      if (!active.count(actor.token()) || !selected.insert(actor).second || !delta)
+        throw std::invalid_argument(
+            "Scene visual tick ownership/duplicate/source clock");
+      bool found = false;
+      for (const auto &entry : candidate.receivers)
+        if (entry.first.owner == actor.token() && entry.second.owned) {
+          auto prior = candidate.visualTicks.find(entry.first);
+          if (prior != candidate.visualTicks.end() &&
+              prior->second == source.tick)
+            throw std::invalid_argument(
+                "Scene visual receiver already advanced at source tick");
+          tickIds.push_back(entry.first);
+          candidate.visualTicks[entry.first] = source.tick;
+          found = true;
+        }
+      if (!found)
+        throw std::invalid_argument(
+            "Authoritative source animations cannot receive another clock");
+    }
+    if (delta && !tickIds.empty()) {
+      auto &animation = ensureAnimation();
+      for (unsigned i = 0; i < delta; ++i)
+        animation.advance(tickIds);
+    }
+  }
   auto &candidateCamera = candidate.camera.camera;
   if (manifest_.autoFocus && state_.epoch != source.epoch &&
       !source.entities.empty())
@@ -672,11 +689,12 @@ SceneFramePlan SceneSession::prepare(SceneSourceSnapshot source,
     }
   }
   candidate.refreshViews = source.sourceView != candidateCamera.view;
-  auto plan = compose(source, candidate, animation, nextMap ? *nextMap : *map_,
+  auto plan = compose(source, candidate, stagedAnimation, nextMap ? *nextMap : *map_,
                       options.flatDrawsOnly);
   auto retained =
       std::make_shared<const SceneSourceSnapshot>(std::move(source));
-  animations_.publish(std::move(animation));
+  if (stagedAnimation)
+    animations_.publish(std::move(stagedAnimation->value));
   state_ = std::move(candidate);
   if (nextMap)
     map_ = std::move(nextMap);
@@ -705,11 +723,15 @@ SceneCreatureBodyPlacement SceneSession::projectCreatureBody(
           {32 * cell.x + 16, 32 * cell.y + 16, 16 * cell.z, pose.priority}, 0)};
 }
 
-SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
-                                     State &state,
-                                     SceneAnimationBindings &animation,
-                                     const EntityMap &owner,
-                                     bool flatDrawsOnly) {
+SceneFramePlan SceneSession::compose(
+    const SceneSourceSnapshot &source, State &state,
+    std::optional<StagedAnimation> &stagedAnimation,
+    const EntityMap &owner, bool flatDrawsOnly) {
+  const auto ensureAnimation = [&]() -> SceneAnimationBindings & {
+    if (!stagedAnimation)
+      stagedAnimation.emplace(animations_);
+    return stagedAnimation->value;
+  };
   const auto &map = source.committedTerrain ? *source.committedTerrain :
       source.terrain ? *source.terrain : owner.map();
   if (map.width != owner.map().width || map.height != owner.map().height ||
@@ -727,14 +749,12 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
       return published->samples[(std::size_t(z/2)*map.height+y)*map.width+x];
     return manifest_.useLighting ? state.lighting->cycle().field().at(x,y,z) : 0;
   };
-  for (const auto &c : map.cells)
-    if (c.definition >= catalog.records.size())
-      throw std::out_of_range("Scene runtime TTD frame");
   auto &creatures = state.creatures;
   auto &effects = state.effects;
   const auto &camera = state.camera.camera;
   const bool changedView = state.appliedView != camera.view;
   if (changedView || state.refreshViews) {
+    auto &animation = ensureAnimation();
     std::map<AnimationReceiverId, SceneAnimationSnapshot> before;
     for (const auto &entry : state.receivers)
       before.emplace(entry.first, animation.snapshot(entry.first));
@@ -1261,6 +1281,8 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
     const auto &visit = visits[i];
     if (source.mixedCellOrder) activeBucket = std::uint32_t(i * phaseCount + terrainPhase);
     const auto &cell = map.cells[visit.cell];
+    if (cell.definition >= decodedTerrainDefs_.size())
+      throw std::out_of_range("Scene runtime TTD frame");
     const auto &definition = decodedTerrainDefs_[cell.definition];
     auto admission = baseAdmission;
     if (published) {
@@ -1608,7 +1630,8 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
       std::optional<assets::AnimationRecord> displayed;
       if (state.receivers.count({entity.identity.token(), layer.channel})) {
         const auto pose =
-            animation.snapshot({entity.identity.token(), layer.channel});
+            (stagedAnimation ? stagedAnimation->value : animations_)
+                .snapshot({entity.identity.token(), layer.channel});
         if (!pose.frame)
           continue;
         resourceId = pose.resource;
@@ -2168,9 +2191,10 @@ SceneFramePlan SceneSession::recompose() {
     throw std::overflow_error("Scene serial exhausted");
   State candidate(state_, manifest_.useLighting);
   ++candidate.serial;
-  auto animation = animations_.stage();
-  auto plan = compose(*source_, candidate, animation, *map_);
-  animations_.publish(std::move(animation));
+  std::optional<StagedAnimation> stagedAnimation;
+  auto plan = compose(*source_, candidate, stagedAnimation, *map_);
+  if (stagedAnimation)
+    animations_.publish(std::move(stagedAnimation->value));
   state_ = std::move(candidate);
   return plan;
 }

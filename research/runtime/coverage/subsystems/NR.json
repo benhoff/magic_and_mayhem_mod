@@ -44206,6 +44206,7 @@
       ],
       "evidence": [
         "LSW.forest-scene-draw-perf-20261214",
+        "LSW.gl-native-width-textures-20261214",
         "LSW.scene-broader-realms-20261214",
         "LSW.scene-session-downstream-perf-20261214",
         "LSW.scene-session-light-perf-20261214",
@@ -44244,11 +44245,11 @@
       "kind": "native_policy",
       "original": [],
       "remaining_gaps": [
-        "Opt-in live Apple M1 pixel-diff checks exercising the flatDrawsOnly + move-render path matched 96/96 compared frames (46.08M pixels, 0 differing pixels, 0 fallbacks) across Celtic/Forest, Celtic/Swamp, and Medieval/Camelot, alongside the prior 17-realm matrix (2,325/2,325 exact frames, 1.116B pixels).",
-        "Deterministic P-core pinned Apple M1 3-realm AB+BA benchmarks (1,000 frames/arm/realm, bit-for-bit identical RGB565 SHA-256) showed prepare+render reductions of -10.5% on Medieval/Camelot (render -15.9%) and -14.6% on Celtic/Swamp (render -23.3%), and -1.3% on single-layer Celtic/Forest. Live AB+BA 20s Campaign cadence runs showed prepare_ms dropping -27.3% (-0.833 ms) with 100% full producer-bypass and normal Quit, while live run-to-run render_ms and time_to_pacer_ms remained dominated by dynamic view/minimap trajectory variance, Apple M1 P/E-core scheduling, and upstream Wine/Chaos.exe simulation and IPC synchronization.",
+        "Opt-in live Apple M1 pixel-diff checks exercising native-width GL_R8UI/GL_R16UI/GL_R32UI textures, direct GL_R16UI paletteBank, on-visit terrain validation, and lazy animation staging matched 559/559 compared frames (268.32M pixels, 0 different frames/pixels, 0 fallbacks) across Celtic/Forest, Celtic/Swamp, and Medieval/Camelot.",
+        "Deterministic P-core pinned Apple M1 AB+BA benchmarks (exact bit-for-bit RGB565 SHA-256 across all 9 realm x resolution cases) measured 3.18x-4.43x speedups at 3840x2160 4K (-68.6% Camelot 193.8->60.9 ms, -70.1% Swamp 173.8->52.0 ms, -77.4% Forest 246.1->55.5 ms; prepare_ms -10.8% to -18.1%), -10.8% to -27.8% total frame time reductions at 1920x1080, and sub-1.5ms DVFS-bound timings at 800x600. Live AB+BA 20s Campaign cadence runs completed all 4 arms with 0 fallbacks, 0 readbacks, identical MnmScene.dll, and normal Quit, while concurrent host build/test load (load avg 7.2-11.6) contended arms 2-4.",
         "No live_equivalence or live_replacement status is promoted; broader multi-map long-duration campaign coverage remains separate."
       ],
-      "scope": "Pixel-exact performance optimization inside and downstream of SceneSession (LiveSceneWorldPlayer, SceneSession, ScenePaletteBindings, creature cell draw, sprite visibility, terrain submission/traversal & sprite queue, ResourceCache/SpriteAtlas, SceneRenderer, KnownPixels, DiagnosticCall, GlBlitter): enables indexed GPU sprite atlasing (2048x2048 single-page atlas sizing, O(1) indexedBanks lookup, atlasFrames=4096) and colour-rectangle/additive/small-sprite/flat row-tracked displacement batching, single-pass SceneSession::render budgets, opt-in SceneFrameOptions::flatDrawsOnly + SceneSession::render(SceneFramePlan&&) zero-copy move-render eliminating SceneFramePlan double-storage and occluded draw submission with buffer recycling (unsortedEntriesScratch_, reclaimedPlanQueue_, reclaimedPlanDraws_, reclaimedPlanOwners_), single-pass SceneRenderer::beginFrame validation + small-sprite count and early !draw.visible skip in drawNext, move-based SceneRenderer::beginFrame with pending buffer reclamation and drawIndexedFast hot path, copy-on-write SharedColourTable palette sharing with globally unique immutable palette stamps, cached decoded SpriteVisibilityShape banks & reused SpriteVisibilityGrid, zero-allocation submitTerrainInto, inline traverseTerrainInto, stack-backed sortSpriteQueue, reusable SceneSession scratch buffers avoiding per-frame 64 KiB-page mmap/munmap churn, pre-decoded TerrainDefinition table, flat O(1) cellOwnerIndex & cellArtifactIndex, direct kind-6 water submission, 2-way O(1) KnownPixels proof cache, zero-copy DiagnosticCall with displacement-only rowOffsets logging, GlBlitter 128-slot O(1) palette-stamp cache + 16-slot surface cache, cached blend/smallColour shader uniforms, persistent blend staging buffers, and batchDepth Current fast-path.",
+      "scope": "Pixel-exact performance optimization inside and downstream of SceneSession (LiveSceneWorldPlayer, SceneSession, ScenePaletteBindings, creature cell draw, sprite visibility, terrain submission/traversal & sprite queue, ResourceCache/SpriteAtlas, SceneRenderer, KnownPixels, DiagnosticCall, GlBlitter): enables indexed GPU sprite atlasing (2048x2048 single-page atlas sizing, O(1) indexedBanks lookup, atlasFrames=4096) and colour-rectangle/additive/small-sprite/flat row-tracked displacement batching, native-width GPU integer texture storage (GL_R8UI for 8-bit surfaces/atlas/masks, GL_R16UI for 16-bit RGB565/RGB555 canvases/sprites/scratch/frozen/maskedColour, GL_R32UI for 24/32-bit) and direct GL_R16UI/GL_UNSIGNED_SHORT paletteBank upload eliminating GLuint widening copies, single-pass SceneSession::render budgets, opt-in SceneFrameOptions::flatDrawsOnly + SceneSession::render(SceneFramePlan&&) zero-copy move-render eliminating SceneFramePlan double-storage and occluded draw submission with buffer recycling, on-visit terrain cell definition bounds checking eliminating the per-frame full-map 100K-260K cell validation sweep, lazy StagedAnimation skipping empty animation stage/publish and temporary map/set allocations when no ANI receivers or visualTicks are active, single-pass SceneRenderer::beginFrame validation + small-sprite count and early !draw.visible skip in drawNext, copy-on-write SharedColourTable palette sharing with globally unique immutable palette stamps, cached decoded SpriteVisibilityShape banks & reused SpriteVisibilityGrid, zero-allocation submitTerrainInto, inline traverseTerrainInto, stack-backed sortSpriteQueue, reusable SceneSession scratch buffers, pre-decoded TerrainDefinition table, flat O(1) cellOwnerIndex & cellArtifactIndex, direct kind-6 water submission, 2-way O(1) KnownPixels proof cache, zero-copy DiagnosticCall, GlBlitter 128-slot O(1) palette-stamp cache + 16-slot surface cache, cached blend/smallColour uniforms, persistent blend staging buffers, and batchDepth Current fast-path.",
       "status": {
         "comparison": "none",
         "implementation": "scoped",
@@ -44259,18 +44260,30 @@
       "subsystem": "native_rendering",
       "tests": [
         "tests/colour-rectangle-cache-test.cpp",
+        "tests/cursor-compositor-test.cpp",
         "tests/displacement-batch-test.cpp",
+        "tests/gpu-production-queue-test.cpp",
+        "tests/host-picking-decoupling-test.cpp",
         "tests/live-scene-world-test.cpp",
         "tests/menu-resident-quit-test.cpp",
         "tests/menu-storage-bridge-test.cpp",
+        "tests/native-frame-recipe-test.cpp",
         "tests/native-render-worker-test.cpp",
         "tests/palette-row-cache-test.cpp",
         "tests/render-blit-test.cpp",
+        "tests/render-context-recovery-test.cpp",
         "tests/render-failure-diagnostics-test.cpp",
+        "tests/render-gpu-timing-test.cpp",
+        "tests/render-surface-backend-test.cpp",
+        "tests/render-surface-formats-test.cpp",
+        "tests/render-surface-loss-test.cpp",
+        "tests/render-surface-ownership-test.cpp",
         "tests/render-surfaces-test.cpp",
         "tests/resource-cache-test.cpp",
+        "tests/scene-animation-binding-test.cpp",
         "tests/scene-history-test.cpp",
         "tests/scene-renderer-test.cpp",
+        "tests/scene-session-test.cpp",
         "tests/scene-upload-test.cpp",
         "tests/small-colour-batch-test.cpp",
         "tests/small-sprite-batch-test.cpp",
@@ -75321,6 +75334,74 @@
           "pointer": "/success"
         },
         {
+          "equals": true,
+          "pointer": "/original_manifest_verified"
+        },
+        {
+          "equals": true,
+          "pointer": "/matched_pe32_dlls_identical"
+        },
+        {
+          "equals": 76,
+          "pointer": "/unit_tests/passed"
+        },
+        {
+          "equals": 0,
+          "pointer": "/unit_tests/failed"
+        },
+        {
+          "equals": 559,
+          "pointer": "/observations/pixel_exact_parity_3realms/total_compared_frames"
+        },
+        {
+          "equals": 0,
+          "pointer": "/observations/pixel_exact_parity_3realms/total_different_pixels"
+        },
+        {
+          "equals": 0,
+          "pointer": "/observations/pixel_exact_parity_3realms/total_different_frames"
+        },
+        {
+          "equals": true,
+          "pointer": "/observations/paired_cadence_benchmarks/pair1_ab/baseline_6ed68fca8/flow_success"
+        },
+        {
+          "equals": true,
+          "pointer": "/observations/paired_cadence_benchmarks/pair1_ab/native_width_candidate/flow_success"
+        },
+        {
+          "equals": true,
+          "pointer": "/observations/paired_cadence_benchmarks/pair2_ba/baseline_6ed68fca8/flow_success"
+        },
+        {
+          "equals": true,
+          "pointer": "/observations/paired_cadence_benchmarks/pair2_ba/native_width_candidate/flow_success"
+        },
+        {
+          "equals": false,
+          "pointer": "/complete_replacement"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "claims_pointer": "/claims",
+      "id": "LSW.gl-native-width-textures-20261214",
+      "kind": "live_observation",
+      "original_hash_pointer": "/original_build_sha256",
+      "record": "research/runtime/gl-native-width-textures-20261214.json",
+      "recorded_inputs": [
+        "research/runtime/gl-native-width-textures-20261214-inputs.bin"
+      ],
+      "scope": "Apple M1 verification of native-width GPU textures (GL_R8UI/GL_R16UI/GL_R32UI), direct GL_R16UI paletteBank, on-visit terrain cell validation, and lazy SceneAnimationBindings staging: 76/76 unit tests passed (45 CPU + 31 GPU/native incl. format/backend/ownership matrices, cached+baseline palette-row-cache, native-frame-recipe, render-gpu-timing, render-context-recovery, 4K live-scene-world, plus combined-tree host-picking-decoupling-test on cb607db58), 559/559 live pixel-exact parity frames (268.32M px, 0 diff px, 0 fallbacks) across Forest/Swamp/Camelot, P-core pinned AB+BA benchmarks with hardware GPU timestamps showing 3.18x-4.43x speedup at 3840x2160 4K (-68.6% to -77.4%, prepare -10.8% to -18.1%) and -10.8% to -27.8% at 1920x1080 with bit-for-bit identical RGB565 SHA-256 across all 9 realm x resolution cases, and 4-arm AB+BA matched-binary Campaign cadence runs (0 fallbacks/readbacks, normal Quit). No live_equivalence or live_replacement promotion.",
+      "sha256": "bd78301f45d9e4eb832f7a22b2ebd73b979b991dec4832304fb409bf9f8f1894",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
           "equals": 17,
           "pointer": "/observations/pixel_diff_summary/total_realms"
         },
@@ -75443,6 +75524,95 @@
       ],
       "scope": "Default ./run-native.sh SceneSession full PE32 draw+producer bypass integration (--scene-session auto/full-bypass/draw-bypass/host/off), 8-realm live Apple M1 SM14 sweep, 4-view interactive Forest campaign gameplay stress, and matched-binary >=100-update paired engine-cadence comparison (616 draw-bypass vs 552 full-bypass advancing updates). No live_equivalence or live_replacement promotion.",
       "sha256": "df2e9a582a3ff13e809af8b43955a0a42d8eead429f0dc7d7fc9dc1f4c7f1c6e",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_manifest_verified"
+        },
+        {
+          "equals": false,
+          "pointer": "/complete_replacement"
+        },
+        {
+          "equals": true,
+          "pointer": "/unit_tests/all_passed"
+        },
+        {
+          "equals": 6,
+          "pointer": "/unit_tests/passed"
+        },
+        {
+          "equals": 0,
+          "pointer": "/unit_tests/failed"
+        },
+        {
+          "equals": 0,
+          "pointer": "/observations/batch1_display_resolution_fullscreen_hud/case1_640_diff/different_pixels"
+        },
+        {
+          "equals": 0,
+          "pointer": "/observations/batch1_display_resolution_fullscreen_hud/case1_640_diff/fallbacks"
+        },
+        {
+          "equals": 0,
+          "pointer": "/observations/batch1_display_resolution_fullscreen_hud/case2_640_rebuild_sm14/fallbacks"
+        },
+        {
+          "equals": 0,
+          "pointer": "/observations/batch1_display_resolution_fullscreen_hud/case2_640_rebuild_sm14/rasters"
+        },
+        {
+          "equals": 0,
+          "pointer": "/observations/batch1_display_resolution_fullscreen_hud/case3_quick_fullscreen_hud_sm14/fallbacks"
+        },
+        {
+          "equals": 0,
+          "pointer": "/observations/batch1_display_resolution_fullscreen_hud/case3_quick_fullscreen_hud_sm14/rasters"
+        },
+        {
+          "equals": 1333,
+          "pointer": "/observations/batch2_rare_spells_pixel_exact_diff/total_rare_spell_pack_frames"
+        },
+        {
+          "equals": 0,
+          "pointer": "/observations/batch2_rare_spells_pixel_exact_diff/total_rare_spell_pack_different_pixels"
+        },
+        {
+          "equals": 2581,
+          "pointer": "/observations/batch2_rare_spells_sm14_default/total_worlds_bypassed"
+        },
+        {
+          "equals": 0,
+          "pointer": "/observations/batch2_rare_spells_sm14_default/total_fallbacks"
+        },
+        {
+          "equals": 0,
+          "pointer": "/observations/batch2_rare_spells_sm14_default/total_rasters"
+        },
+        {
+          "equals": true,
+          "pointer": "/observations/batch3_grimoire_sm14_default/case1_grimoire_intro_sm14/ok"
+        },
+        {
+          "equals": true,
+          "pointer": "/observations/batch3_grimoire_sm14_default/case1_grimoire_intro_sm14/scroll_preserved"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "claims_pointer": "/claims",
+      "id": "LSW.scene-live-parity-closure-20261214",
+      "kind": "live_observation",
+      "original_hash_pointer": "/original_build_sha256",
+      "record": "research/runtime/scene-live-parity-closure-20261214.json",
+      "scope": "Live Apple M1 (G13G B1, Clang 22.1.8 -O3 Release, private 1440x1000 KWin+Xwayland) parity and acceptance closure fixing 7 production bugs (NativeRenderWorker mismatched-size lease eviction, PaletteEffect binary64 metal rounding, Terrain.spr-only 0x57daa0 blue-tint refresh, Lines.spr shade-0 unshaded palette, V24 TLV Tag 7 creature status overlays + undrawn effect clip guard, epoch-preserving visualHistory for Haste afterimages, and Grimoire scroll preservation): 640x480 diff 32/32 exact (0 diffs), 640x480<->800x600 rebuilds/Preferences Cancel/Save-Load/Defeat-Results/Quit 910/910 SM14, Quick Battle F9 fullscreen/14 cursor corners/HUD tooltip/Play Again x2 411/411 SM14, all 8 rare spells 1,333/1,333 exact (639.84M px, 0 diffs, 0 fallbacks) + Swamp underwater 210/211 exact + 2,581/2,581 SM14 across all 5 packs, Grimoire scroll preservation under pure-default ./run-native.sh, and 6/6 unit test suites. No live_equivalence or live_replacement promotion.",
+      "sha256": "f1817a492165c6f6fe4aa6727a9f877a98ebd6a153e057dbffec90aa5febd3cc",
       "sources_pointer": "/sources"
     },
     {
@@ -108811,95 +108981,6 @@
       "scope": "Production-shared epoch dispatch/copy helpers: owner-only permission reuse, uncached background reads, epoch reset and fresh content reads; native and ASan/UBSan; production PE32 producer compiles. Remaining: Permission caching grants no source ownership. Complete producer scheduling, arbitrary concurrent mutation and all original memory permissions remain outside this bounded fixture. No stage promotion.",
       "sha256": "395b3a15078faaf0fbbd00e65c2454b9ed5381d5daea1683850c33116e677ce9",
       "sources_pointer": "/source_sha256"
-    },
-    {
-      "assertions": [
-        {
-          "equals": true,
-          "pointer": "/success"
-        },
-        {
-          "equals": true,
-          "pointer": "/original_manifest_verified"
-        },
-        {
-          "equals": false,
-          "pointer": "/complete_replacement"
-        },
-        {
-          "equals": true,
-          "pointer": "/unit_tests/all_passed"
-        },
-        {
-          "equals": 6,
-          "pointer": "/unit_tests/passed"
-        },
-        {
-          "equals": 0,
-          "pointer": "/unit_tests/failed"
-        },
-        {
-          "equals": 0,
-          "pointer": "/observations/batch1_display_resolution_fullscreen_hud/case1_640_diff/different_pixels"
-        },
-        {
-          "equals": 0,
-          "pointer": "/observations/batch1_display_resolution_fullscreen_hud/case1_640_diff/fallbacks"
-        },
-        {
-          "equals": 0,
-          "pointer": "/observations/batch1_display_resolution_fullscreen_hud/case2_640_rebuild_sm14/fallbacks"
-        },
-        {
-          "equals": 0,
-          "pointer": "/observations/batch1_display_resolution_fullscreen_hud/case2_640_rebuild_sm14/rasters"
-        },
-        {
-          "equals": 0,
-          "pointer": "/observations/batch1_display_resolution_fullscreen_hud/case3_quick_fullscreen_hud_sm14/fallbacks"
-        },
-        {
-          "equals": 0,
-          "pointer": "/observations/batch1_display_resolution_fullscreen_hud/case3_quick_fullscreen_hud_sm14/rasters"
-        },
-        {
-          "equals": 1333,
-          "pointer": "/observations/batch2_rare_spells_pixel_exact_diff/total_rare_spell_pack_frames"
-        },
-        {
-          "equals": 0,
-          "pointer": "/observations/batch2_rare_spells_pixel_exact_diff/total_rare_spell_pack_different_pixels"
-        },
-        {
-          "equals": 2581,
-          "pointer": "/observations/batch2_rare_spells_sm14_default/total_worlds_bypassed"
-        },
-        {
-          "equals": 0,
-          "pointer": "/observations/batch2_rare_spells_sm14_default/total_fallbacks"
-        },
-        {
-          "equals": 0,
-          "pointer": "/observations/batch2_rare_spells_sm14_default/total_rasters"
-        },
-        {
-          "equals": true,
-          "pointer": "/observations/batch3_grimoire_sm14_default/case1_grimoire_intro_sm14/ok"
-        },
-        {
-          "equals": true,
-          "pointer": "/observations/batch3_grimoire_sm14_default/case1_grimoire_intro_sm14/scroll_preserved"
-        }
-      ],
-      "build": "nocd-40209ca7",
-      "claims_pointer": "/claims",
-      "id": "LSW.scene-live-parity-closure-20261214",
-      "kind": "live_observation",
-      "original_hash_pointer": "/original_build_sha256",
-      "record": "research/runtime/scene-live-parity-closure-20261214.json",
-      "scope": "Live Apple M1 (G13G B1, Clang 22.1.8 -O3 Release, private 1440x1000 KWin+Xwayland) parity and acceptance closure fixing 7 production bugs (NativeRenderWorker mismatched-size lease eviction, PaletteEffect binary64 metal rounding, Terrain.spr-only 0x57daa0 blue-tint refresh, Lines.spr shade-0 unshaded palette, V24 TLV Tag 7 creature status overlays + undrawn effect clip guard, epoch-preserving visualHistory for Haste afterimages, and Grimoire scroll preservation): 640x480 diff 32/32 exact (0 diffs), 640x480<->800x600 rebuilds/Preferences Cancel/Save-Load/Defeat-Results/Quit 910/910 SM14, Quick Battle F9 fullscreen/14 cursor corners/HUD tooltip/Play Again x2 411/411 SM14, all 8 rare spells 1,333/1,333 exact (639.84M px, 0 diffs, 0 fallbacks) + Swamp underwater 210/211 exact + 2,581/2,581 SM14 across all 5 packs, Grimoire scroll preservation under pure-default ./run-native.sh, and 6/6 unit test suites. No live_equivalence or live_replacement promotion.",
-      "sha256": "f1817a492165c6f6fe4aa6727a9f877a98ebd6a153e057dbffec90aa5febd3cc",
-      "sources_pointer": "/sources"
     }
   ],
   "scenarios": [
@@ -114413,6 +114494,54 @@
     },
     {
       "behaviors": [
+        "NR.scene-session-draw-perf"
+      ],
+      "evidence": [
+        "LSW.gl-native-width-textures-20261214"
+      ],
+      "id": "SCENE.gl-native-width-textures-20261214",
+      "level": "live_observation",
+      "scope": "Apple M1 76/76 unit test pass (45 reconstruction CPU + 31 GPU/native tests including render-surface-formats/backend/ownership, palette-row-cache cached+baseline, native-frame-recipe, render-gpu-timing, render-context-recovery, scene-session, live-scene-world incl. 4K, plus combined-tree re-verification incl. host-picking-decoupling-test on cb607db58), 3-realm opt-in live pixel-exact parity (559/559 frames, 268.32M pixels, 0 diff px, 0 fallbacks), P-core pinned deterministic 3-realm AB+BA benchmarks at 800x600, 1920x1080, and 3840x2160 4K with hardware GPU timestamps and exact RGB565 SHA-256 matches, and matched-binary AB+BA Campaign MNM_ENGINE_CADENCE_TRACE=1 runs.",
+      "tests": [
+        "tests/colour-rectangle-cache-test.cpp",
+        "tests/cursor-compositor-test.cpp",
+        "tests/displacement-batch-test.cpp",
+        "tests/gpu-production-queue-test.cpp",
+        "tests/host-picking-decoupling-test.cpp",
+        "tests/live-scene-world-test.cpp",
+        "tests/menu-resident-quit-test.cpp",
+        "tests/menu-storage-bridge-test.cpp",
+        "tests/native-frame-recipe-test.cpp",
+        "tests/native-render-worker-test.cpp",
+        "tests/palette-row-cache-test.cpp",
+        "tests/render-blit-test.cpp",
+        "tests/render-context-recovery-test.cpp",
+        "tests/render-failure-diagnostics-test.cpp",
+        "tests/render-gpu-timing-test.cpp",
+        "tests/render-surface-backend-test.cpp",
+        "tests/render-surface-formats-test.cpp",
+        "tests/render-surface-loss-test.cpp",
+        "tests/render-surface-ownership-test.cpp",
+        "tests/render-surfaces-test.cpp",
+        "tests/resource-cache-test.cpp",
+        "tests/scene-animation-binding-test.cpp",
+        "tests/scene-history-test.cpp",
+        "tests/scene-renderer-test.cpp",
+        "tests/scene-session-test.cpp",
+        "tests/scene-upload-test.cpp",
+        "tests/small-colour-batch-test.cpp",
+        "tests/small-sprite-batch-test.cpp",
+        "tests/sprite-atlas-test.cpp",
+        "tests/sprite-queue-test.cpp",
+        "tests/sprite-render-test.cpp",
+        "tests/sprite-visibility-test.cpp",
+        "tests/terrain-submission-test.cpp",
+        "tests/terrain-traversal-test.cpp",
+        "tests/world-continuous-channel-test.cpp"
+      ]
+    },
+    {
+      "behaviors": [
         "NR.scene-pe32-producer-bypass"
       ],
       "evidence": [
@@ -114443,6 +114572,30 @@
       "tests": [
         "tests/test-native-player-launcher.py",
         "tests/original-gameplay-launch-test.py"
+      ]
+    },
+    {
+      "behaviors": [
+        "NR.scene-extensible-v24-sm09",
+        "NR.scene-pe32-producer-bypass",
+        "NR.scene-pe32-draw-consumer-bypass",
+        "NR.scene-host-bypass-optin-diff"
+      ],
+      "evidence": [
+        "LSW.scene-live-parity-closure-20261214"
+      ],
+      "id": "SCENE.live-parity-closure-20261214",
+      "level": "live_observation",
+      "scope": "Live Apple M1 (G13G B1, Clang 22.1.8 -O3 Release, private 1440x1000 KWin+Xwayland, XTest verified) parity and interactive acceptance closure on default ./run-native.sh (SM14 full bypass) and opt-in pixel-exact diff: 640x480 pixel-exact parity (32/32 exact frames, 9.83M px, 0 diffs), 640x480<->800x600 live display rebuilds + Preferences Cancel + Save/Load + Campaign Defeat Results + Normal Quit (910/910 SM14), Quick Battle F9 fullscreen + 14/14 cursor corners + HUD tooltip + Play Again x2 (411/411 SM14), all 8 rare spells (Levitate 80, Haste 82, Iron Skin 74, Invisibility 85, Teleport 55, Lightning 72, Cure 41, Subversion 54: 1,333/1,333 pixel-exact frames, 639.84M px, 0 diffs, 0 fallbacks; plus Swamp underwater regression 210/211 exact) and 2,581/2,581 SM14 bypassed Worlds across all 5 spell packs, Grimoire scroll preservation under pure-default ./run-native.sh, and 6/6 unit test suites.",
+      "tests": [
+        "apps/qt-shell/campaign_storage_test.cpp",
+        "apps/qt-shell/live_quick_battle_app_test.cpp",
+        "tests/live-scene-world-test.cpp",
+        "tests/menu-resident-quit-test.cpp",
+        "tests/menu-storage-bridge-test.cpp",
+        "tests/native-render-worker-test.cpp",
+        "tests/palette-effects-test.cpp",
+        "tests/test-native-player-launcher.py"
       ]
     },
     {
@@ -117159,30 +117312,6 @@
       "subsystem": "native_rendering",
       "tests": [
         "tools/test-world-resource-reuse.py"
-      ]
-    },
-    {
-      "behaviors": [
-        "NR.scene-extensible-v24-sm09",
-        "NR.scene-pe32-producer-bypass",
-        "NR.scene-pe32-draw-consumer-bypass",
-        "NR.scene-host-bypass-optin-diff"
-      ],
-      "evidence": [
-        "LSW.scene-live-parity-closure-20261214"
-      ],
-      "id": "SCENE.live-parity-closure-20261214",
-      "level": "live_observation",
-      "scope": "Live Apple M1 (G13G B1, Clang 22.1.8 -O3 Release, private 1440x1000 KWin+Xwayland, XTest verified) parity and interactive acceptance closure on default ./run-native.sh (SM14 full bypass) and opt-in pixel-exact diff: 640x480 pixel-exact parity (32/32 exact frames, 9.83M px, 0 diffs), 640x480<->800x600 live display rebuilds + Preferences Cancel + Save/Load + Campaign Defeat Results + Normal Quit (910/910 SM14), Quick Battle F9 fullscreen + 14/14 cursor corners + HUD tooltip + Play Again x2 (411/411 SM14), all 8 rare spells (Levitate 80, Haste 82, Iron Skin 74, Invisibility 85, Teleport 55, Lightning 72, Cure 41, Subversion 54: 1,333/1,333 pixel-exact frames, 639.84M px, 0 diffs, 0 fallbacks; plus Swamp underwater regression 210/211 exact) and 2,581/2,581 SM14 bypassed Worlds across all 5 spell packs, Grimoire scroll preservation under pure-default ./run-native.sh, and 6/6 unit test suites.",
-      "tests": [
-        "apps/qt-shell/campaign_storage_test.cpp",
-        "apps/qt-shell/live_quick_battle_app_test.cpp",
-        "tests/live-scene-world-test.cpp",
-        "tests/menu-resident-quit-test.cpp",
-        "tests/menu-storage-bridge-test.cpp",
-        "tests/native-render-worker-test.cpp",
-        "tests/palette-effects-test.cpp",
-        "tests/test-native-player-launcher.py"
       ]
     }
   ],

@@ -207,9 +207,14 @@ class SceneSession {
   State state_;
   std::thread::id thread_;
   std::shared_ptr<const SceneSourceSnapshot> source_;
+  struct StagedAnimation {
+    SceneAnimationBindings value;
+    explicit StagedAnimation(const SceneAnimationBindings &bindings)
+        : value(bindings.stage()) {}
+  };
   SceneFramePlan compose(const SceneSourceSnapshot &, State &,
-                         SceneAnimationBindings &, const EntityMap &,
-                         bool flatDrawsOnly = false);
+                         std::optional<StagedAnimation> &,
+                         const EntityMap &, bool flatDrawsOnly = false);
   void renderDraws(const SceneFramePlan &, std::vector<render::SceneDraw> &&,
                    std::vector<PickDraw>, render::SceneBatchBudget,
                    render::SceneStart, std::vector<render::SceneDraw> &);
