@@ -1,0 +1,344 @@
+#include "minimap_widget.hpp"
+#include <QMouseEvent>
+#include <QPainter>
+#include <QPainterPath>
+#include <algorithm>
+#include <cmath>
+
+namespace mnm::hud {
+namespace {
+
+constexpr int kFramePad = 6;
+
+QRgb rgb565ToRgb(std::uint16_t word) {
+  const int r = ((word >> 11) & 0x1f) * 255 / 31;
+  const int g = ((word >> 5) & 0x3f) * 255 / 63;
+  const int b = (word & 0x1f) * 255 / 31;
+  return qRgb(r, g, b);
+}
+
+QRgb applyVisibility(QRgb pixel, std::uint8_t vis) {
+  if (vis == 0)
+    return qRgb(10, 13, 18); // Unexplored fog
+  if (vis == 1)
+    return qRgb(qRed(pixel) * 45 / 100, qGreen(pixel) * 45 / 100, qBlue(pixel) * 52 / 100);
+  return pixel;
+}
+
+} // namespace
+
+MinimapWidget::MinimapWidget(QWidget *parent) : QWidget(parent) {
+  setObjectName(QStringLiteral("hudMinimap"));
+  setAccessibleName(QStringLiteral("Battlefield minimap"));
+  setFocusPolicy(Qt::NoFocus);
+  setMouseTracking(true);
+  setMinimumSize(148, 148);
+  setToolTip(QStringLiteral("Left-click or drag to pan camera • Right-click to order selected units"));
+}
+
+QSize MinimapWidget::sizeHint() const { return QSize(184, 184); }
+
+QSize MinimapWidget::minimumSizeHint() const { return QSize(148, 148); }
+
+void MinimapWidget::applySnapshot(const HudMinimapSnapshot &minimap,
+                                  const std::vector<HudUnitSnapshot> &units,
+                                  const std::vector<HudPlaceOfPower> &placesOfPower) {
+  const bool terrainChanged =
+      minimap_.mapWidth != minimap.mapWidth || minimap_.mapHeight != minimap.mapHeight ||
+      minimap_.orientation != minimap.orientation ||
+      minimap_.terrainRgb565 != minimap.terrainRgb565 ||
+      minimap_.visibility != minimap.visibility;
+  minimap_ = minimap;
+  units_ = units;
+  placesOfPower_ = placesOfPower;
+  if (terrainChanged)
+    rebuildTerrainImage();
+  update();
+}
+
+QPointF MinimapWidget::orientNormalized(double nx, double ny) const {
+  switch (minimap_.orientation & 3u) {
+  case 1:
+    return {1.0 - ny, nx};
+  case 2:
+    return {1.0 - nx, 1.0 - ny};
+  case 3:
+    return {ny, 1.0 - nx};
+  default:
+    return {nx, ny};
+  }
+}
+
+QPointF MinimapWidget::unorientNormalized(double ux, double uy) const {
+  switch (minimap_.orientation & 3u) {
+  case 1:
+    return {uy, 1.0 - ux};
+  case 2:
+    return {1.0 - ux, 1.0 - uy};
+  case 3:
+    return {1.0 - uy, ux};
+  default:
+    return {ux, uy};
+  }
+}
+
+QRect MinimapWidget::mapRect() const {
+  const QRect inner = rect().adjusted(kFramePad, kFramePad, -kFramePad, -kFramePad);
+  if (inner.width() <= 0 || inner.height() <= 0)
+    return {};
+  const int w = minimap_.mapWidth > 0 ? minimap_.mapWidth : 1;
+  const int h = minimap_.mapHeight > 0 ? minimap_.mapHeight : 1;
+  const bool swapped = (minimap_.orientation & 1u) != 0u;
+  const double aspect = double(swapped ? h : w) / double(swapped ? w : h);
+  int drawW = inner.width();
+  int drawH = int(std::round(drawW / aspect));
+  if (drawH > inner.height()) {
+    drawH = inner.height();
+    drawW = int(std::round(drawH * aspect));
+  }
+  drawW = std::max(1, drawW);
+  drawH = std::max(1, drawH);
+  return QRect(inner.x() + (inner.width() - drawW) / 2,
+               inner.y() + (inner.height() - drawH) / 2, drawW, drawH);
+}
+
+std::optional<CellCoord> MinimapWidget::widgetToCell(const QPointF &pos) const {
+  if (minimap_.mapWidth <= 0 || minimap_.mapHeight <= 0)
+    return std::nullopt;
+  const QRect area = mapRect();
+  if (area.width() <= 0 || area.height() <= 0 || !area.contains(pos.toPoint()))
+    return std::nullopt;
+  const double ux = std::clamp((pos.x() - area.left()) / double(area.width()), 0.0, 0.999999);
+  const double uy = std::clamp((pos.y() - area.top()) / double(area.height()), 0.0, 0.999999);
+  const QPointF mapNorm = unorientNormalized(ux, uy);
+  const int cx = std::clamp(int(std::floor(mapNorm.x() * minimap_.mapWidth)), 0,
+                            minimap_.mapWidth - 1);
+  const int cy = std::clamp(int(std::floor(mapNorm.y() * minimap_.mapHeight)), 0,
+                            minimap_.mapHeight - 1);
+  return CellCoord{cx, cy, minimap_.cameraCenter.z};
+}
+
+std::optional<QPointF> MinimapWidget::cellToWidget(const CellCoord &cell) const {
+  if (minimap_.mapWidth <= 0 || minimap_.mapHeight <= 0)
+    return std::nullopt;
+  const QRect area = mapRect();
+  if (area.width() <= 0 || area.height() <= 0)
+    return std::nullopt;
+  const double nx = (double(cell.x) + 0.5) / double(minimap_.mapWidth);
+  const double ny = (double(cell.y) + 0.5) / double(minimap_.mapHeight);
+  const QPointF oriented = orientNormalized(std::clamp(nx, 0.0, 1.0), std::clamp(ny, 0.0, 1.0));
+  return QPointF(area.left() + oriented.x() * area.width(),
+                 area.top() + oriented.y() * area.height());
+}
+
+void MinimapWidget::rebuildTerrainImage() {
+  if (minimap_.mapWidth <= 0 || minimap_.mapHeight <= 0) {
+    terrainImage_ = QImage();
+    return;
+  }
+  const int w = minimap_.mapWidth;
+  const int h = minimap_.mapHeight;
+  const bool swapped = (minimap_.orientation & 1u) != 0u;
+  const int imgW = swapped ? h : w;
+  const int imgH = swapped ? w : h;
+  QImage img(imgW, imgH, QImage::Format_RGB32);
+  img.fill(qRgb(24, 38, 28));
+  const std::size_t expected = std::size_t(w) * std::size_t(h);
+  const bool hasTerrain = minimap_.terrainRgb565.size() == expected;
+  const bool hasVis = minimap_.visibility.size() == expected;
+  for (int y = 0; y < h; ++y) {
+    for (int x = 0; x < w; ++x) {
+      const std::size_t idx = std::size_t(y) * std::size_t(w) + std::size_t(x);
+      QRgb colour = hasTerrain ? rgb565ToRgb(minimap_.terrainRgb565[idx])
+                               : (((x + y) & 1) ? qRgb(36, 58, 38) : qRgb(31, 52, 34));
+      if (hasVis)
+        colour = applyVisibility(colour, minimap_.visibility[idx]);
+      int dx = x;
+      int dy = y;
+      switch (minimap_.orientation & 3u) {
+      case 1:
+        dx = h - 1 - y;
+        dy = x;
+        break;
+      case 2:
+        dx = w - 1 - x;
+        dy = h - 1 - y;
+        break;
+      case 3:
+        dx = y;
+        dy = w - 1 - x;
+        break;
+      default:
+        break;
+      }
+      img.setPixel(dx, dy, colour);
+    }
+  }
+  terrainImage_ = std::move(img);
+}
+
+void MinimapWidget::paintEvent(QPaintEvent *) {
+  QPainter painter(this);
+  painter.setRenderHint(QPainter::Antialiasing, true);
+
+  // Dark obsidian frame with antique gold bevel.
+  painter.fillRect(rect(), QColor(14, 19, 28));
+  painter.setPen(QPen(QColor(115, 92, 52), 2));
+  painter.drawRect(rect().adjusted(1, 1, -1, -1));
+
+  const QRect area = mapRect();
+  if (area.isEmpty())
+    return;
+
+  if (!terrainImage_.isNull()) {
+    painter.setRenderHint(QPainter::SmoothPixmapTransform, false);
+    painter.drawImage(area, terrainImage_);
+  } else {
+    painter.fillRect(area, QColor(22, 34, 28));
+  }
+
+  painter.setPen(QPen(QColor(58, 48, 30), 1));
+  painter.drawRect(area);
+
+  const bool hasVis =
+      minimap_.mapWidth > 0 && minimap_.mapHeight > 0 &&
+      minimap_.visibility.size() == std::size_t(minimap_.mapWidth) * std::size_t(minimap_.mapHeight);
+  const auto isCellVisible = [&](const CellCoord &c) -> bool {
+    if (!hasVis)
+      return true;
+    if (c.x < 0 || c.x >= minimap_.mapWidth || c.y < 0 || c.y >= minimap_.mapHeight)
+      return false;
+    return minimap_.visibility[std::size_t(c.y) * std::size_t(minimap_.mapWidth) +
+                               std::size_t(c.x)] >= 2;
+  };
+
+  // Place-of-Power diamond markers.
+  for (const auto &site : placesOfPower_) {
+    const auto pt = cellToWidget(site.cell);
+    if (!pt)
+      continue;
+    const QColor fill = site.contested              ? QColor("#ffda82")
+                        : site.owner == Faction::friendly ? QColor("#78dafa")
+                        : site.owner == Faction::enemy    ? QColor("#ff8e75")
+                                                          : QColor("#ffda82");
+    const QPolygonF diamond{{pt->x(), pt->y() - 5.5},
+                            {pt->x() + 5.5, pt->y()},
+                            {pt->x(), pt->y() + 5.5},
+                            {pt->x() - 5.5, pt->y()}};
+    painter.setPen(QPen(QColor("#101724"), 1.6));
+    painter.setBrush(fill);
+    painter.drawPolygon(diamond);
+  }
+
+  // Unit and wizard markers.
+  for (const auto &unit : units_) {
+    if (!unit.alive)
+      continue;
+    if (unit.faction == Faction::enemy && !isCellVisible(unit.cell))
+      continue;
+    const auto pt = cellToWidget(unit.cell);
+    if (!pt)
+      continue;
+    const QColor color = unit.faction == Faction::friendly ? QColor("#4fcaff")
+                         : unit.faction == Faction::enemy  ? QColor("#ff5a4f")
+                                                           : QColor("#e6d28a");
+    if (unit.isWizard) {
+      painter.setPen(QPen(QColor("#101724"), 1.5));
+      painter.setBrush(color);
+      painter.drawEllipse(*pt, 4.5, 4.5);
+      painter.setPen(QPen(QColor("#fff3c4"), 1.2));
+      painter.setBrush(Qt::NoBrush);
+      painter.drawEllipse(*pt, 6.2, 6.2);
+    } else {
+      painter.setPen(QPen(QColor("#101724"), 1.0));
+      painter.setBrush(color);
+      painter.drawEllipse(*pt, 3.0, 3.0);
+    }
+    if (unit.selected) {
+      painter.setPen(QPen(QColor("#ffe086"), 1.5));
+      painter.setBrush(Qt::NoBrush);
+      painter.drawRect(QRectF(pt->x() - 5.0, pt->y() - 5.0, 10.0, 10.0));
+    }
+  }
+
+  // Camera viewport box.
+  if (minimap_.mapWidth > 0 && minimap_.mapHeight > 0 && !minimap_.cameraViewportCells.isEmpty()) {
+    const QRectF &vp = minimap_.cameraViewportCells;
+    const std::array<QPointF, 4> corners = {
+        QPointF(vp.left() / minimap_.mapWidth, vp.top() / minimap_.mapHeight),
+        QPointF(vp.right() / minimap_.mapWidth, vp.top() / minimap_.mapHeight),
+        QPointF(vp.right() / minimap_.mapWidth, vp.bottom() / minimap_.mapHeight),
+        QPointF(vp.left() / minimap_.mapWidth, vp.bottom() / minimap_.mapHeight),
+    };
+    QPolygonF box;
+    for (const auto &c : corners) {
+      const QPointF o = orientNormalized(std::clamp(c.x(), 0.0, 1.0), std::clamp(c.y(), 0.0, 1.0));
+      box << QPointF(area.left() + o.x() * area.width(), area.top() + o.y() * area.height());
+    }
+    painter.setPen(QPen(QColor(255, 240, 185, 220), 1.4));
+    painter.setBrush(QColor(255, 240, 185, 24));
+    painter.drawPolygon(box);
+  } else if (const auto center = cellToWidget(minimap_.cameraCenter)) {
+    painter.setPen(QPen(QColor(255, 240, 185, 200), 1.2));
+    painter.setBrush(Qt::NoBrush);
+    painter.drawRect(QRectF(center->x() - 14.0, center->y() - 10.0, 28.0, 20.0));
+  }
+
+  // Compass orientation tag in top-right corner of minimap.
+  static constexpr const char *kCompass[] = {"N", "E", "S", "W"};
+  painter.setPen(QColor(225, 200, 140, 210));
+  QFont f = painter.font();
+  f.setPointSize(8);
+  f.setBold(true);
+  painter.setFont(f);
+  painter.drawText(area.adjusted(0, 2, -4, 0), Qt::AlignTop | Qt::AlignRight,
+                   QLatin1String(kCompass[minimap_.orientation & 3u]));
+}
+
+void MinimapWidget::mousePressEvent(QMouseEvent *event) {
+  const auto cell = widgetToCell(event->position());
+  if (!cell) {
+    QWidget::mousePressEvent(event);
+    return;
+  }
+  if (event->button() == Qt::LeftButton) {
+    draggingCamera_ = true;
+    lastDragCell_ = *cell;
+    Q_EMIT cameraMoveRequested(*cell);
+    event->accept();
+    return;
+  }
+  if (event->button() == Qt::RightButton) {
+    const bool queued = event->modifiers().testFlag(Qt::ShiftModifier);
+    Q_EMIT minimapOrderRequested(*cell, queued);
+    event->accept();
+    return;
+  }
+  QWidget::mousePressEvent(event);
+}
+
+void MinimapWidget::mouseMoveEvent(QMouseEvent *event) {
+  if (draggingCamera_ && (event->buttons() & Qt::LeftButton)) {
+    if (const auto cell = widgetToCell(event->position())) {
+      if (!lastDragCell_ || *lastDragCell_ != *cell) {
+        lastDragCell_ = *cell;
+        Q_EMIT cameraMoveRequested(*cell);
+      }
+    }
+    event->accept();
+    return;
+  }
+  QWidget::mouseMoveEvent(event);
+}
+
+void MinimapWidget::mouseReleaseEvent(QMouseEvent *event) {
+  if (event->button() == Qt::LeftButton && draggingCamera_) {
+    draggingCamera_ = false;
+    lastDragCell_.reset();
+    event->accept();
+    return;
+  }
+  QWidget::mouseReleaseEvent(event);
+}
+
+} // namespace mnm::hud

@@ -67,6 +67,15 @@
       }
     },
     {
+      "name": "gameplay-hud",
+      "displayName": "Gameplay HUD",
+      "description": "Composable native Qt gameplay HUD and input router",
+      "inherits": "native-base",
+      "cacheVariables": {
+        "MNM_APP": "gameplay-hud"
+      }
+    },
+    {
       "name": "scene-session",
       "displayName": "Scene Session",
       "description": "Live scene session library and viewers",
@@ -139,6 +148,11 @@
       "jobs": 4
     },
     {
+      "name": "gameplay-hud",
+      "configurePreset": "gameplay-hud",
+      "jobs": 4
+    },
+    {
       "name": "scene-session",
       "configurePreset": "scene-session",
       "jobs": 4
@@ -196,6 +210,13 @@
     {
       "name": "world-scene",
       "configurePreset": "world-scene",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "gameplay-hud",
+      "configurePreset": "gameplay-hud",
       "output": {
         "outputOnFailure": true
       }

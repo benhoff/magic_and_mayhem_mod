@@ -1,0 +1,639 @@
+#include "../apps/gameplay-hud/gameplay_hud.hpp"
+#include "../apps/gameplay-hud/native_input_router.hpp"
+#include <QApplication>
+#include <QLabel>
+#include <QLineEdit>
+#include <QMouseEvent>
+#include <QPushButton>
+#include <QSignalSpy>
+#include <QTest>
+#include <QVBoxLayout>
+#include <cmath>
+#include <cstdint>
+#include <iostream>
+#include <stdexcept>
+#include <vector>
+
+namespace {
+using namespace mnm::hud;
+
+void check(bool condition, const char *reason) {
+  if (!condition)
+    throw std::runtime_error(reason);
+}
+
+std::vector<std::uint8_t> makeSyntheticCur32x32(std::uint16_t hotX, std::uint16_t hotY) {
+  // 6-byte ICONDIR + 16-byte ICONDIRENTRY + 40-byte BITMAPINFOHEADER + 32*32*4 XOR + 32*4 AND
+  constexpr std::uint32_t w = 32, h = 32;
+  constexpr std::uint32_t xorSize = w * h * 4;
+  constexpr std::uint32_t andSize = h * 4;
+  constexpr std::uint32_t dibSize = 40 + xorSize + andSize;
+  std::vector<std::uint8_t> out(22 + dibSize, 0);
+  auto put16 = [&](std::size_t off, std::uint16_t v) {
+    out[off] = std::uint8_t(v & 0xffu);
+    out[off + 1] = std::uint8_t((v >> 8) & 0xffu);
+  };
+  auto put32 = [&](std::size_t off, std::uint32_t v) {
+    out[off] = std::uint8_t(v & 0xffu);
+    out[off + 1] = std::uint8_t((v >> 8) & 0xffu);
+    out[off + 2] = std::uint8_t((v >> 16) & 0xffu);
+    out[off + 3] = std::uint8_t((v >> 24) & 0xffu);
+  };
+  put16(0, 0);    // reserved
+  put16(2, 2);    // CUR type
+  put16(4, 1);    // count
+  out[6] = w;     // width
+  out[7] = h;     // height
+  put16(10, hotX);
+  put16(12, hotY);
+  put32(14, dibSize);
+  put32(18, 22);  // offset
+  // BITMAPINFOHEADER
+  put32(22, 40);
+  put32(26, w);
+  put32(30, h * 2);
+  put16(34, 1);   // planes
+  put16(36, 32);  // bpp
+  put32(38, 0);   // BI_RGB
+  // Fill XOR pixels opaque gold.
+  for (std::size_t i = 0; i < w * h; ++i) {
+    const std::size_t p = 62 + i * 4;
+    out[p + 0] = 0x40;
+    out[p + 1] = 0xd0;
+    out[p + 2] = 0xff;
+    out[p + 3] = 0xff;
+  }
+  return out;
+}
+
+HudSnapshot makeSampleSnapshot() {
+  HudSnapshot snap;
+  snap.revision = 1;
+  snap.tick = 42;
+  snap.paused = true;
+  snap.speedMultiplier = 1.0;
+  snap.outcome = BattleOutcome::playing;
+  snap.missionTitle = QStringLiteral("Celtic Plains");
+  snap.commanderEnabled = true;
+  snap.activeFormation = Formation::line;
+  snap.activeStance = Stance::aggressive;
+  snap.feedbackMessage = QStringLiteral("Ready for orders");
+
+  snap.minimap.mapWidth = 16;
+  snap.minimap.mapHeight = 16;
+  snap.minimap.orientation = 0;
+  snap.minimap.terrainRgb565.assign(16 * 16, 0x35e6);
+  snap.minimap.visibility.assign(16 * 16, 2);
+  // Mark top-left quadrant unexplored (0) and top-right explored/dim (1).
+  for (int y = 0; y < 8; ++y) {
+    for (int x = 0; x < 8; ++x)
+      snap.minimap.visibility[std::size_t(y * 16 + x)] = 0;
+    for (int x = 8; x < 16; ++x)
+      snap.minimap.visibility[std::size_t(y * 16 + x)] = 1;
+  }
+  snap.minimap.cameraCenter = {8, 8, 3};
+  snap.minimap.cameraViewportCells = QRectF(4, 4, 8, 6);
+
+  HudUnitSnapshot wiz;
+  wiz.id = {0, 0, 1};
+  wiz.type = 0;
+  wiz.name = QStringLiteral("Wizard");
+  wiz.title = QStringLiteral("Your Wizard #0");
+  wiz.faction = Faction::friendly;
+  wiz.isWizard = true;
+  wiz.selected = true;
+  wiz.health = 240;
+  wiz.maxHealth = 300;
+  wiz.cell = {5, 10, 3};
+  snap.units.push_back(wiz);
+
+  HudUnitSnapshot croc;
+  croc.id = {0, 1, 1};
+  croc.type = 17;
+  croc.name = QStringLiteral("Crocodile");
+  croc.title = QStringLiteral("Your Crocodile #1");
+  croc.faction = Faction::friendly;
+  croc.health = 310;
+  croc.maxHealth = 360;
+  croc.cell = {7, 11, 3};
+  croc.statuses.push_back(
+      {QStringLiteral("blood_lust"), QStringLiteral("Blood Lust"), 550, true, QColor("#ff5b52")});
+  croc.veterancy = HudVeterancy{2, 62, 120, QStringLiteral("Veteran")};
+  croc.orders = HudOrderSummary{QStringLiteral("Move (9, 12)"), {QStringLiteral("Attack #3")},
+                                std::nullopt, false, false};
+  snap.units.push_back(croc);
+
+  HudUnitSnapshot faun;
+  faun.id = {0, 2, 1};
+  faun.type = 19;
+  faun.name = QStringLiteral("Faun");
+  faun.title = QStringLiteral("Your Faun #2");
+  faun.faction = Faction::friendly;
+  faun.health = 180;
+  faun.maxHealth = 200;
+  faun.cell = {6, 12, 3};
+  faun.orders = HudOrderSummary{{}, {}, wiz.id, false, false};
+  snap.units.push_back(faun);
+
+  HudUnitSnapshot enemy;
+  enemy.id = {0, 3, 1};
+  enemy.type = 0;
+  enemy.name = QStringLiteral("Wizard");
+  enemy.title = QStringLiteral("Enemy Wizard #3");
+  enemy.faction = Faction::enemy;
+  enemy.isWizard = true;
+  enemy.health = 190;
+  enemy.maxHealth = 300;
+  enemy.cell = {12, 12, 3};
+  snap.units.push_back(enemy);
+
+  snap.selection = {wiz.id};
+
+  snap.wizard.id = wiz.id;
+  snap.wizard.name = QStringLiteral("Cornelius");
+  snap.wizard.health = 240;
+  snap.wizard.maxHealth = 300;
+  snap.wizard.mana = 50;
+  snap.wizard.maxMana = 145;
+  snap.wizard.manaRegenPerPulse = 5;
+  snap.wizard.manaPulsePeriod = 5;
+  snap.wizard.nextManaPulse = 3;
+  snap.wizard.controlledCreatures = 2;
+  snap.wizard.controlLimit = 6;
+  snap.wizard.enemyWizardHealth = 190;
+  snap.wizard.enemyWizardMaxHealth = 300;
+  snap.wizard.talismans = {
+      {QStringLiteral("t_law"), QStringLiteral("Talisman of Law"), QStringLiteral("Ginseng"),
+       SpellAlignment::law, {41}},
+      {QStringLiteral("t_neu"), QStringLiteral("Talisman of Neutrality"), QStringLiteral("Fang"),
+       SpellAlignment::neutral, {17}},
+      {QStringLiteral("t_cha"), QStringLiteral("Talisman of Chaos"), QStringLiteral("Brimstone"),
+       SpellAlignment::chaos, {73}},
+  };
+  snap.wizard.spells = {
+      {17, QStringLiteral("Summon Crocodile"), QStringLiteral("1"), QStringLiteral("Summon ally"),
+       QStringLiteral("Talisman of Neutrality"), SpellAlignment::neutral, 51, 0, 0, true, true,
+       true, false, false, {}, {}}, // Insufficient mana (50 < 51)
+      {41, QStringLiteral("Cure"), QStringLiteral("2"), QStringLiteral("Heal ally"),
+       QStringLiteral("Talisman of Law"), SpellAlignment::law, 10, 0, 0, true, true, true, true,
+       true, QStringLiteral("Click injured ally"), {}},
+      {73, QStringLiteral("Magic Sphere"), QStringLiteral("3"), QStringLiteral("Arcane missile"),
+       QStringLiteral("Talisman of Chaos"), SpellAlignment::chaos, 8, 12, 20, true, true, true,
+       true, true, QStringLiteral("Click enemy"), {}}, // On cooldown (12t)
+  };
+
+  HudPlaceOfPower pop;
+  pop.cell = {8, 10, 3};
+  pop.owner = Faction::friendly;
+  pop.holder = croc.id;
+  pop.rate = 5;
+  pop.period = 5;
+  pop.nextPulse = 3;
+  pop.label = QStringLiteral("Place of Power");
+  snap.placesOfPower.push_back(pop);
+
+  snap.objectives = {
+      {QStringLiteral("kill_wiz"), QStringLiteral("Defeat the enemy wizard"), false, false, true,
+       std::nullopt},
+      {QStringLiteral("hold_pop"), QStringLiteral("Control Place of Power"), true, false, false,
+       400u},
+  };
+  snap.missionTimerTicks = 1200u;
+  return snap;
+}
+
+void testMinimapWidget() {
+  MinimapWidget minimap;
+  minimap.resize(196, 196);
+  minimap.show();
+  QApplication::processEvents();
+
+  auto snap = makeSampleSnapshot();
+  for (unsigned orient = 0; orient < 4; ++orient) {
+    snap.minimap.orientation = orient;
+    minimap.applySnapshot(snap.minimap, snap.units, snap.placesOfPower);
+    const CellCoord probe{4, 11, 3};
+    const auto widgetPt = minimap.cellToWidget(probe);
+    check(widgetPt.has_value(), "minimap cellToWidget failed");
+    const auto back = minimap.widgetToCell(*widgetPt);
+    check(back.has_value() && back->x == probe.x && back->y == probe.y,
+          "minimap orientation round-trip mismatch");
+  }
+
+  // Verify fog & rendering output via grab().
+  snap.minimap.orientation = 0;
+  minimap.applySnapshot(snap.minimap, snap.units, snap.placesOfPower);
+  const QImage rendered = minimap.grab().toImage();
+  check(!rendered.isNull(), "minimap grab empty");
+  const auto fogPt = minimap.cellToWidget({2, 2, 3});
+  const auto visPt = minimap.cellToWidget({12, 14, 3});
+  check(fogPt && visPt, "minimap fog/vis probe points");
+  const QColor fogCol = rendered.pixelColor(fogPt->toPoint());
+  const QColor visCol = rendered.pixelColor(visPt->toPoint());
+  check(fogCol.red() + fogCol.green() + fogCol.blue() <
+            visCol.red() + visCol.green() + visCol.blue(),
+        "unexplored fog cell should be darker than visible terrain");
+
+  // Left click + drag emits cameraMoveRequested.
+  QSignalSpy camSpy(&minimap, &MinimapWidget::cameraMoveRequested);
+  QSignalSpy ordSpy(&minimap, &MinimapWidget::minimapOrderRequested);
+  const QPoint p1 = minimap.cellToWidget({3, 5, 3})->toPoint();
+  const QPoint p2 = minimap.cellToWidget({10, 12, 3})->toPoint();
+  QTest::mousePress(&minimap, Qt::LeftButton, Qt::NoModifier, p1);
+  QTest::mouseMove(&minimap, p2);
+  QTest::mouseRelease(&minimap, Qt::LeftButton, Qt::NoModifier, p2);
+  check(camSpy.count() >= 2, "minimap left-click/drag did not emit camera moves");
+  const auto movedTo = camSpy.last().at(0).value<CellCoord>();
+  check(movedTo.x == 10 && movedTo.y == 12, "minimap drag destination mismatch");
+
+  // Right-click & Shift+right-click emit minimapOrderRequested.
+  QTest::mousePress(&minimap, Qt::RightButton, Qt::NoModifier, p1);
+  QTest::mouseRelease(&minimap, Qt::RightButton, Qt::NoModifier, p1);
+  QTest::mousePress(&minimap, Qt::RightButton, Qt::ShiftModifier, p2);
+  QTest::mouseRelease(&minimap, Qt::RightButton, Qt::ShiftModifier, p2);
+  check(ordSpy.count() == 2, "minimap right-click order count");
+  check(!ordSpy.at(0).at(1).toBool() && ordSpy.at(1).at(1).toBool(),
+        "minimap queued order flag mismatch");
+}
+
+void testWizardSpellBar() {
+  WizardSpellBar bar;
+  bar.show();
+  auto snap = makeSampleSnapshot();
+  bar.applySnapshot(snap.wizard, snap.placesOfPower, BattleOutcome::playing, 41u);
+  QApplication::processEvents();
+
+  auto *summonBtn = bar.spellButton(17);
+  auto *cureBtn = bar.spellButton(41);
+  auto *sphereBtn = bar.spellButton(73);
+  check(summonBtn && cureBtn && sphereBtn, "spell buttons missing");
+  check(!summonBtn->isEnabled(), "insufficient-mana spell should be disabled");
+  check(cureBtn->isEnabled(), "ready affordable spell should be enabled");
+  check(!sphereBtn->isEnabled() && sphereBtn->text().contains("12t"),
+        "cooldown spell should be disabled with remaining ticks");
+  check(bar.manaSourceLabel()->isVisible() &&
+            bar.manaSourceLabel()->text().contains("Yours") &&
+            bar.manaSourceLabel()->text().contains("+5 mana"),
+        "Place-of-Power badge missing");
+  auto *limitLbl = bar.findChild<QLabel *>("hudControlLimit");
+  check(limitLbl && limitLbl->text().contains("2 / 6"), "control limit readout mismatch");
+  check(bar.findChild<QLabel *>("talisman_t_law") != nullptr &&
+            bar.findChild<QLabel *>("talisman_t_neu") != nullptr &&
+            bar.findChild<QLabel *>("talisman_t_cha") != nullptr,
+        "equipped talisman badges missing");
+
+  QSignalSpy castSpy(&bar, &WizardSpellBar::spellRequested);
+  QSignalSpy focusSpy(&bar, &WizardSpellBar::focusWizardRequested);
+  check(!bar.triggerHotkey("1"), "insufficient mana hotkey must refuse");
+  check(!bar.triggerHotkey("3"), "cooldown hotkey must refuse");
+  check(bar.triggerHotkey("2") && castSpy.count() == 1 && castSpy.at(0).at(0).toUInt() == 41u,
+        "valid spell hotkey failed");
+  QTest::mouseClick(bar.findChild<QPushButton *>("hudFocusWizard"), Qt::LeftButton);
+  check(focusSpy.count() == 1, "focus wizard signal missing");
+
+  // Battle ended disables all spells.
+  bar.applySnapshot(snap.wizard, snap.placesOfPower, BattleOutcome::victory, std::nullopt);
+  check(!cureBtn->isEnabled() && !bar.triggerHotkey("2"),
+        "spells must disable after battle ends");
+}
+
+void testSelectionPanelAndHover() {
+  SelectionPanel panel;
+  panel.show();
+  auto snap = makeSampleSnapshot();
+
+  // Single unit with status, veterancy, and orders.
+  snap.selection = {snap.units[1].id};
+  snap.units[1].selected = true;
+  panel.applySnapshot(snap);
+  QApplication::processEvents();
+  const QString singleText = panel.selectionSummaryLabel()->text();
+  check(singleText.contains("Your Crocodile #1") && singleText.contains("Blood Lust") &&
+            singleText.contains("Veteran") && singleText.contains("62 XP") &&
+            singleText.contains("Move (9, 12)") && singleText.contains("Attack #3"),
+        "single-unit selection summary incomplete");
+  check(panel.findChild<QLabel *>("status_blood_lust") != nullptr, "status pill missing");
+
+  // Multi-selection roster.
+  snap.selection = {snap.units[1].id, snap.units[2].id};
+  snap.units[2].selected = true;
+  panel.applySnapshot(snap);
+  QApplication::processEvents();
+  check(panel.selectionSummaryLabel()->text().contains("2 selected") &&
+            panel.selectionSummaryLabel()->text().contains("Guard #0"),
+        "multi-selection summary mismatch");
+  auto *chip2 = panel.findChild<QPushButton *>("rosterUnit_2");
+  check(chip2 != nullptr, "roster chip missing");
+
+  QSignalSpy rosterSpy(&panel, &SelectionPanel::rosterUnitClicked);
+  QSignalSpy formSpy(&panel, &SelectionPanel::formationSelected);
+  QSignalSpy stanceSpy(&panel, &SelectionPanel::stanceSelected);
+  QSignalSpy dirSpy(&panel, &SelectionPanel::directiveSelected);
+  QSignalSpy allSpy(&panel, &SelectionPanel::selectAllRequested);
+
+  QTest::mouseClick(chip2, Qt::LeftButton);
+  check(rosterSpy.count() == 1 && rosterSpy.at(0).at(0).value<UnitId>() == snap.units[2].id,
+        "roster chip click failed");
+  QTest::mouseClick(panel.findChild<QPushButton *>("Select all"), Qt::LeftButton);
+  QTest::mouseClick(panel.findChild<QPushButton *>("Column"), Qt::LeftButton);
+  QTest::mouseClick(panel.findChild<QPushButton *>("Wedge"), Qt::LeftButton);
+  QTest::mouseClick(panel.findChild<QPushButton *>("Defensive"), Qt::LeftButton);
+  QTest::mouseClick(panel.findChild<QPushButton *>("Guard"), Qt::LeftButton);
+  QTest::mouseClick(panel.findChild<QPushButton *>("Patrol"), Qt::LeftButton);
+  QTest::mouseClick(panel.findChild<QPushButton *>("Stop"), Qt::LeftButton);
+  check(allSpy.count() == 1, "Select all failed");
+  check(formSpy.count() == 2 && formSpy.at(0).at(0).value<Formation>() == Formation::column &&
+            formSpy.at(1).at(0).value<Formation>() == Formation::wedge,
+        "formation signals mismatch");
+  check(stanceSpy.count() == 1 && stanceSpy.at(0).at(0).value<Stance>() == Stance::defensive,
+        "stance signal mismatch");
+  check(dirSpy.count() == 3 &&
+            dirSpy.at(0).at(0).value<CommanderDirective>() == CommanderDirective::guard &&
+            dirSpy.at(1).at(0).value<CommanderDirective>() == CommanderDirective::patrol &&
+            dirSpy.at(2).at(0).value<CommanderDirective>() == CommanderDirective::stop,
+        "commander directive signals mismatch");
+
+  // Hover tooltip widget.
+  QWidget host;
+  host.resize(400, 300);
+  host.show();
+  HoverTooltipWidget tooltip(&host);
+  tooltip.applyHover(snap.units[1], QPoint(120, 90), host.rect());
+  QApplication::processEvents();
+  check(tooltip.isVisible() && tooltip.titleText().contains("Crocodile #1") &&
+            tooltip.testAttribute(Qt::WA_TransparentForMouseEvents),
+        "hover tooltip failed to display");
+  tooltip.applyHover(std::nullopt, QPoint(120, 90), host.rect());
+  check(!tooltip.isVisible(), "hover tooltip failed to hide");
+}
+
+void testMissionDialogueAndOutcome() {
+  MissionOverlay mission;
+  DialogueCardWidget dialogue;
+  OutcomeBannerWidget outcome;
+  mission.show();
+
+  auto snap = makeSampleSnapshot();
+  snap.dialogue = HudDialogueCard{7, 2, 1, QStringLiteral("Cornelius"),
+                                  QStringLiteral("Claim the Place of Power!"), {}, true};
+  snap.activeAlert = HudAlert{1, QStringLiteral("Enemy spotted!"), AlertSeverity::warning};
+
+  mission.applySnapshot(snap);
+  dialogue.applyDialogue(snap.dialogue);
+  outcome.applyOutcome(snap.outcome, snap.outcomeTitle, snap.outcomeDetail);
+  QApplication::processEvents();
+
+  check(mission.pauseBadge()->text() == "PAUSED" && mission.stepButton()->isEnabled(),
+        "paused state mismatch");
+  check(mission.objectivesCard()->isVisible() &&
+            mission.findChild<QLabel *>("objective_kill_wiz") != nullptr &&
+            mission.findChild<QLabel *>("hudMissionTimer")->text().contains("01:00"),
+        "objectives or timer missing");
+  check(mission.feedbackLabel()->text() == "Enemy spotted!", "alert feedback mismatch");
+  check(dialogue.isVisible() && !outcome.isVisible(), "dialogue/outcome visibility mismatch");
+
+  QSignalSpy skipSpy(&dialogue, &DialogueCardWidget::skipRequested);
+  QTest::mouseClick(dialogue.findChild<QPushButton *>("hudDialogueSkip"), Qt::LeftButton);
+  check(skipSpy.count() == 1 && skipSpy.at(0).at(0).toUInt() == 7u &&
+            skipSpy.at(0).at(1).toUInt() == 2u && skipSpy.at(0).at(2).toUInt() == 1u,
+        "dialogue skip signal mismatch");
+
+  QSignalSpy speedSpy(&mission, &MissionOverlay::speedChanged);
+  QTest::mouseClick(mission.findChild<QPushButton *>("hudSpeedFast"), Qt::LeftButton);
+  check(speedSpy.count() == 1 && std::abs(speedSpy.at(0).at(0).toDouble() - 2.0) < 0.01,
+        "speed change signal mismatch");
+
+  // Victory banner handoff.
+  snap.outcome = BattleOutcome::victory;
+  snap.outcomeTitle = QStringLiteral("VICTORY");
+  snap.outcomeDetail = QStringLiteral("The enemy wizard has fallen.");
+  mission.applySnapshot(snap);
+  outcome.applyOutcome(snap.outcome, snap.outcomeTitle, snap.outcomeDetail);
+  check(outcome.isVisible() && !mission.playButton()->isEnabled() &&
+            !mission.stepButton()->isEnabled(),
+        "victory banner or control lock mismatch");
+
+  QSignalSpy contSpy(&outcome, &OutcomeBannerWidget::continueRequested);
+  QTest::mouseClick(outcome.findChild<QPushButton *>("hudOutcomeContinue"), Qt::LeftButton);
+  check(contSpy.count() == 1, "outcome continue handoff signal missing");
+}
+
+void testNativeCursorAndInputRouter() {
+  // Synthetic .cur decoding + rejection of corrupt data.
+  const auto curBytes = makeSyntheticCur32x32(7, 11);
+  const auto decoded = NativeCursorSet::decodeCurBytes(curBytes);
+  check(decoded.has_value() && decoded->hotSpot() == QPoint(7, 11),
+        "synthetic .cur decoding failed");
+  check(!NativeCursorSet::decodeCurBytes({0, 1, 2, 3}).has_value(),
+        "truncated .cur bytes must be rejected");
+
+  QWidget window;
+  auto *layout = new QVBoxLayout(&window);
+  auto *seedEdit = new QLineEdit(&window);
+  auto *viewport = new QLabel(&window);
+  viewport->setFixedSize(320, 240);
+  layout->addWidget(seedEdit);
+  layout->addWidget(viewport);
+  window.show();
+  QApplication::processEvents();
+
+  NativeInputRouter router(viewport, &window);
+  router.setRightClickCancelsAim(true);
+
+  const UnitId friendly{0, 1, 1};
+  const UnitId enemy{0, 3, 1};
+  std::optional<unsigned> aiming;
+  CommanderDirective directive = CommanderDirective::none;
+  bool commanderEnabled = true;
+
+  ViewportPickAdapter adapter;
+  adapter.pickActor = [&](QPoint p) -> std::optional<UnitId> {
+    if (QRect(40, 40, 30, 30).contains(p))
+      return friendly;
+    if (QRect(160, 40, 30, 30).contains(p))
+      return enemy;
+    return std::nullopt;
+  };
+  adapter.pickGround = [&](QPoint p) -> std::optional<CellCoord> {
+    if (QRect(0, 0, 300, 220).contains(p))
+      return CellCoord{p.x() / 16, p.y() / 16, 3};
+    return std::nullopt;
+  };
+  adapter.pickBoxActors = [&](QRect r) -> std::vector<UnitId> {
+    std::vector<UnitId> res;
+    if (r.intersects(QRect(40, 40, 30, 30)))
+      res.push_back(friendly);
+    return res;
+  };
+  adapter.isFriendly = [&](UnitId id) { return id == friendly; };
+  adapter.isEnemy = [&](UnitId id) { return id == enemy; };
+  adapter.hasOrderableSelection = [&]() { return true; };
+  adapter.isPlaying = [&]() { return true; };
+  adapter.isCommanderEnabled = [&]() { return commanderEnabled; };
+  adapter.aimingSpellId = [&]() { return aiming; };
+  adapter.activeDirective = [&]() { return directive; };
+  router.setPickAdapter(std::move(adapter));
+
+  QSignalSpy actorSpy(&router, &NativeInputRouter::actorClickRequested);
+  QSignalSpy boxSpy(&router, &NativeInputRouter::boxSelectionRequested);
+  QSignalSpy orderSpy(&router, &NativeInputRouter::orderClickRequested);
+  QSignalSpy aimSpy(&router, &NativeInputRouter::aimClickRequested);
+  QSignalSpy dirClickSpy(&router, &NativeInputRouter::directiveClickRequested);
+  QSignalSpy hoverSpy(&router, &NativeInputRouter::hoverChanged);
+  QSignalSpy panSpy(&router, &NativeInputRouter::cameraPanRequested);
+  QSignalSpy rotSpy(&router, &NativeInputRouter::cameraRotateRequested);
+  QSignalSpy spellKeySpy(&router, &NativeInputRouter::spellHotkeyRequested);
+  QSignalSpy dirKeySpy(&router, &NativeInputRouter::directiveHotkeyRequested);
+  QSignalSpy cancelSpy(&router, &NativeInputRouter::cancelRequested);
+
+  // Hover contextual cursor transitions.
+  QTest::mouseMove(viewport, QPoint(50, 50));
+  check(router.hoveredUnit() == friendly && router.currentCursorKind() == CursorKind::select,
+        "hover friendly should set select cursor");
+  QTest::mouseMove(viewport, QPoint(170, 50));
+  check(router.hoveredUnit() == enemy && router.currentCursorKind() == CursorKind::attack,
+        "hover enemy with selection should set attack cursor");
+  QTest::mouseMove(viewport, QPoint(100, 120));
+  check(!router.hoveredUnit().has_value() && router.currentCursorKind() == CursorKind::move,
+        "hover ground with selection should set move cursor");
+  check(hoverSpy.count() >= 3, "hoverChanged did not fire");
+
+  // Left-click selects; Shift-left-click toggles.
+  QTest::mouseClick(viewport, Qt::LeftButton, Qt::NoModifier, QPoint(50, 50));
+  QTest::mouseClick(viewport, Qt::LeftButton, Qt::ShiftModifier, QPoint(50, 50));
+  check(actorSpy.count() == 2 && !actorSpy.at(0).at(1).toBool() && actorSpy.at(1).at(1).toBool(),
+        "actor click/shift-toggle failed");
+
+  // Box-drag selects friendly units inside rect.
+  QTest::mousePress(viewport, Qt::LeftButton, Qt::NoModifier, QPoint(20, 20));
+  QTest::mouseMove(viewport, QPoint(100, 100));
+  check(router.currentCursorKind() == CursorKind::dragBox, "box drag cursor not active");
+  QTest::mouseRelease(viewport, Qt::LeftButton, Qt::NoModifier, QPoint(100, 100));
+  check(boxSpy.count() == 1 &&
+            boxSpy.at(0).at(0).value<std::vector<UnitId>>() == std::vector<UnitId>{friendly},
+        "box selection mismatch");
+
+  // Right-click & Shift-right-click orders.
+  QTest::mouseClick(viewport, Qt::RightButton, Qt::NoModifier, QPoint(170, 50));
+  QTest::mouseClick(viewport, Qt::RightButton, Qt::ShiftModifier, QPoint(120, 120));
+  check(orderSpy.count() == 2 && !orderSpy.at(0).at(1).toBool() && orderSpy.at(1).at(1).toBool(),
+        "right-click order routing failed");
+
+  // Aiming mode left-click casts; right-click cancels when rightClickCancelsAim=true.
+  aiming = 73u;
+  router.refreshCursor();
+  check(router.currentCursorKind() == CursorKind::cast, "aiming cursor mismatch");
+  QTest::mouseClick(viewport, Qt::LeftButton, Qt::NoModifier, QPoint(170, 50));
+  check(aimSpy.count() == 1 && aimSpy.at(0).at(0).toUInt() == 73u, "aim click failed");
+  QTest::mouseClick(viewport, Qt::RightButton, Qt::NoModifier, QPoint(100, 100));
+  check(cancelSpy.count() == 1, "right-click aim cancel failed");
+  aiming.reset();
+
+  // Guard directive click.
+  directive = CommanderDirective::guard;
+  QTest::mouseClick(viewport, Qt::LeftButton, Qt::NoModifier, QPoint(50, 50));
+  check(dirClickSpy.count() == 1 &&
+            dirClickSpy.at(0).at(0).value<CommanderDirective>() == CommanderDirective::guard,
+        "directive click failed");
+  directive = CommanderDirective::none;
+
+  // Middle-drag camera pan.
+  QTest::mousePress(viewport, Qt::MiddleButton, Qt::NoModifier, QPoint(100, 100));
+  QTest::mouseMove(viewport, QPoint(85, 110));
+  QTest::mouseRelease(viewport, Qt::MiddleButton, Qt::NoModifier, QPoint(85, 110));
+  check(panSpy.count() >= 1 && panSpy.last().at(0).toInt() == 15 &&
+            panSpy.last().at(1).toInt() == -10,
+        "middle-drag camera pan delta mismatch");
+
+  // Keyboard pan, rotate, spell hotkeys, commander directives, Escape.
+  viewport->setFocus();
+  QTest::keyClick(&window, Qt::Key_Right);
+  QTest::keyClick(&window, Qt::Key_W);
+  QTest::keyClick(&window, Qt::Key_Period);
+  QTest::keyClick(&window, Qt::Key_Comma);
+  QTest::keyClick(&window, Qt::Key_2);
+  QTest::keyClick(&window, Qt::Key_G);
+  QTest::keyClick(&window, Qt::Key_H);
+  QTest::keyClick(&window, Qt::Key_Escape);
+  check(panSpy.count() >= 3, "keyboard pan failed");
+  check(rotSpy.count() == 2 && rotSpy.at(0).at(0).toBool() && !rotSpy.at(1).at(0).toBool(),
+        "camera rotate keys failed");
+  check(spellKeySpy.count() == 1 && spellKeySpy.at(0).at(0).toString() == "2",
+        "spell hotkey routing failed");
+  check(dirKeySpy.count() == 2 &&
+            dirKeySpy.at(0).at(0).value<CommanderDirective>() == CommanderDirective::guard &&
+            dirKeySpy.at(1).at(0).value<CommanderDirective>() == CommanderDirective::stop,
+        "directive hotkeys failed");
+  check(cancelSpy.count() == 2, "Escape cancel failed");
+
+  // Focus protection: typing in QLineEdit must not trigger pan/spell hotkeys.
+  seedEdit->setFocus();
+  QApplication::processEvents();
+  const int panBefore = panSpy.count();
+  const int spellBefore = spellKeySpy.count();
+  QTest::keyClick(seedEdit, Qt::Key_1);
+  QTest::keyClick(seedEdit, Qt::Key_W);
+  check(panSpy.count() == panBefore && spellKeySpy.count() == spellBefore,
+        "router stole keystrokes from focused QLineEdit");
+
+  // Suspension clears hover and blocks further events.
+  viewport->setFocus();
+  QTest::mouseMove(viewport, QPoint(50, 50));
+  check(router.hoveredUnit() == friendly, "pre-suspend hover missing");
+  router.setSuspended(true);
+  check(!router.hoveredUnit().has_value() && router.currentCursorKind() == CursorKind::normal,
+        "suspend did not clear hover/cursor");
+  const int actorBefore = actorSpy.count();
+  QTest::mouseClick(viewport, Qt::LeftButton, Qt::NoModifier, QPoint(50, 50));
+  check(actorSpy.count() == actorBefore, "suspended router still emitted click");
+}
+
+void testComposableGameplayHud() {
+  auto *viewport = new QLabel;
+  viewport->setFixedSize(640, 360);
+  GameplayHudWidget hud(viewport);
+  hud.show();
+  auto snap = makeSampleSnapshot();
+  snap.hoveredUnit = snap.units[1];
+  snap.hoverScreenPos = QPoint(120, 80);
+  snap.dialogue = HudDialogueCard{1, 1, 0, QStringLiteral("Guide"),
+                                  QStringLiteral("Use minimap to scout."), {}, true};
+  hud.applySnapshot(snap);
+  QApplication::processEvents();
+
+  check(hud.minimap()->isVisible(), "HUD minimap hidden");
+  check(hud.wizardSpellBar()->isVisible(), "HUD wizard bar hidden");
+  check(hud.selectionPanel()->isVisible(), "HUD selection panel hidden");
+  check(hud.dialogueCard()->isVisible(), "HUD dialogue card hidden");
+  check(hud.hoverTooltip()->isVisible(), "HUD hover tooltip hidden");
+  check(!hud.outcomeBanner()->isVisible(), "HUD outcome banner prematurely visible");
+
+  QSignalSpy skipSpy(&hud, &GameplayHudWidget::dialogueSkipRequested);
+  check(hud.triggerDialogueSkip() && skipSpy.count() == 1, "HUD dialogue skip relay failed");
+  QSignalSpy castSpy(&hud, &GameplayHudWidget::spellCastRequested);
+  check(hud.triggerSpellHotkey("2") && castSpy.count() == 1, "HUD spell hotkey relay failed");
+
+  snap.dialogue.reset();
+  snap.outcome = BattleOutcome::defeat;
+  hud.applySnapshot(snap);
+  QApplication::processEvents();
+  check(!hud.dialogueCard()->isVisible() && hud.outcomeBanner()->isVisible(),
+        "HUD defeat banner handoff failed");
+}
+
+} // namespace
+
+int main(int argc, char **argv) try {
+  QApplication app(argc, argv);
+  testMinimapWidget();
+  testWizardSpellBar();
+  testSelectionPanelAndHover();
+  testMissionDialogueAndOutcome();
+  testNativeCursorAndInputRouter();
+  testComposableGameplayHud();
+  std::cout << "gameplay-hud-test: all checks passed\n";
+  return 0;
+} catch (const std::exception &error) {
+  std::cerr << "gameplay-hud-test failed: " << error.what() << '\n';
+  return 1;
+}

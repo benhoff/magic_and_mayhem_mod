@@ -1,0 +1,542 @@
+#include "selection_panel.hpp"
+#include <QApplication>
+#include <QButtonGroup>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QPainter>
+#include <QProgressBar>
+#include <QPushButton>
+#include <QVBoxLayout>
+#include <algorithm>
+
+namespace mnm::hud {
+namespace {
+
+QColor factionColor(Faction faction) {
+  switch (faction) {
+  case Faction::friendly:
+    return QColor(QStringLiteral("#4fcaff"));
+  case Faction::enemy:
+    return QColor(QStringLiteral("#ff675a"));
+  case Faction::neutral:
+  default:
+    return QColor(QStringLiteral("#ffda82"));
+  }
+}
+
+QString factionPrefix(Faction faction) {
+  switch (faction) {
+  case Faction::friendly:
+    return QStringLiteral("Your");
+  case Faction::enemy:
+    return QStringLiteral("Enemy");
+  case Faction::neutral:
+  default:
+    return QStringLiteral("Neutral");
+  }
+}
+
+QString orderSummaryCompact(const HudOrderSummary &orders) {
+  QString out;
+  if (orders.guardTarget)
+    out = QStringLiteral("Guard #%1").arg(orders.guardTarget->slot);
+  else if (orders.patrolling)
+    out = QStringLiteral("Patrol");
+  else if (!orders.activeText.isEmpty())
+    out = orders.activeText;
+  if (!orders.queuedTexts.empty())
+    out += QStringLiteral(" +%1").arg(orders.queuedTexts.size());
+  return out;
+}
+
+QString buttonStyle(bool highlighted) {
+  if (highlighted) {
+    return QStringLiteral(
+        "QPushButton { background:#2b3d57; color:#fff5d0; border:1px solid #ffe086; "
+        "border-radius:3px; padding:3px 7px; font-weight:700; }");
+  }
+  return QStringLiteral(
+      "QPushButton { background:#1a2433; color:#e6dec8; border:1px solid #4a5a72; "
+      "border-radius:3px; padding:3px 7px; font-weight:600; }"
+      "QPushButton:checked { background:#2a405c; color:#fff4cf; border:1px solid #ffe086; }"
+      "QPushButton:hover { background:#243347; border:1px solid #96a8c2; }"
+      "QPushButton:disabled { background:#151b24; color:#606a78; border:1px solid #2b3240; }");
+}
+
+} // namespace
+
+HoverTooltipWidget::HoverTooltipWidget(QWidget *parent) : QWidget(parent) {
+  setObjectName(QStringLiteral("hudHoverTooltip"));
+  setAttribute(Qt::WA_TransparentForMouseEvents, true);
+  setFocusPolicy(Qt::NoFocus);
+  setStyleSheet(QStringLiteral(
+      "QWidget#hudHoverTooltip { background:rgba(14, 20, 30, 232); "
+      "border:1px solid #b59454; border-radius:4px; }"));
+
+  auto *layout = new QVBoxLayout(this);
+  layout->setContentsMargins(8, 5, 8, 5);
+  layout->setSpacing(3);
+
+  titleLabel_ = new QLabel;
+  titleLabel_->setObjectName(QStringLiteral("hudHoverTitle"));
+  titleLabel_->setStyleSheet(QStringLiteral("color:#f6ebd0; font-weight:700; font-size:12px;"));
+  layout->addWidget(titleLabel_);
+
+  hpBar_ = new QProgressBar;
+  hpBar_->setTextVisible(false);
+  hpBar_->setFixedHeight(6);
+  hpBar_->setMinimumWidth(120);
+  layout->addWidget(hpBar_);
+
+  metaLabel_ = new QLabel;
+  metaLabel_->setObjectName(QStringLiteral("hudHoverMeta"));
+  metaLabel_->setStyleSheet(QStringLiteral("color:#c7d3e3; font-size:11px;"));
+  layout->addWidget(metaLabel_);
+
+  hide();
+}
+
+void HoverTooltipWidget::applyHover(const std::optional<HudUnitSnapshot> &hovered,
+                                    const QPoint &viewportPos,
+                                    const QRect &viewportBounds) {
+  if (!hovered || !hovered->alive) {
+    hide();
+    return;
+  }
+
+  const QColor accent = factionColor(hovered->faction);
+  const QString title =
+      hovered->title.isEmpty()
+          ? QStringLiteral("%1 %2 #%3").arg(factionPrefix(hovered->faction), hovered->name).arg(hovered->id.slot)
+          : hovered->title;
+  titleLabel_->setText(title);
+  titleLabel_->setStyleSheet(
+      QStringLiteral("color:%1; font-weight:700; font-size:12px;").arg(accent.name()));
+
+  hpBar_->setRange(0, int(std::max(1u, hovered->maxHealth)));
+  hpBar_->setValue(int(std::min(hovered->health, hovered->maxHealth)));
+  hpBar_->setStyleSheet(
+      QStringLiteral("QProgressBar { background:#0f141d; border:1px solid #3c4657; border-radius:2px; }"
+                     "QProgressBar::chunk { background:%1; }")
+          .arg(accent.name()));
+
+  QStringList meta;
+  meta.append(QStringLiteral("%1 / %2 HP").arg(hovered->health).arg(hovered->maxHealth));
+  if (hovered->veterancy && !hovered->veterancy->rankName.isEmpty()) {
+    meta.append(QStringLiteral("%1 (%2 XP)")
+                    .arg(hovered->veterancy->rankName)
+                    .arg(hovered->veterancy->xp));
+  }
+  for (const auto &status : hovered->statuses) {
+    meta.append(status.remainingTicks > 0
+                    ? QStringLiteral("%1 %2t").arg(status.name).arg(status.remainingTicks)
+                    : status.name);
+  }
+  metaLabel_->setText(meta.join(QStringLiteral("  ·  ")));
+
+  adjustSize();
+  const int pad = 14;
+  int x = viewportPos.x() + pad;
+  int y = viewportPos.y() + pad;
+  if (x + width() > viewportBounds.right() - 4)
+    x = viewportPos.x() - width() - pad;
+  if (y + height() > viewportBounds.bottom() - 4)
+    y = viewportPos.y() - height() - pad;
+  x = std::clamp(x, viewportBounds.left() + 4, std::max(viewportBounds.left() + 4, viewportBounds.right() - width() - 4));
+  y = std::clamp(y, viewportBounds.top() + 4, std::max(viewportBounds.top() + 4, viewportBounds.bottom() - height() - 4));
+  move(x, y);
+  show();
+  raise();
+}
+
+QString HoverTooltipWidget::titleText() const { return titleLabel_->text(); }
+
+SelectionPanel::SelectionPanel(QWidget *parent) : QWidget(parent) {
+  setObjectName(QStringLiteral("hudSelectionPanel"));
+  setAccessibleName(QStringLiteral("Selection and commander panel"));
+
+  auto *root = new QVBoxLayout(this);
+  root->setContentsMargins(6, 5, 6, 5);
+  root->setSpacing(5);
+
+  // Commander orders bar
+  commanderBar_ = new QWidget;
+  commanderBar_->setObjectName(QStringLiteral("hudCommanderBar"));
+  auto *cmdRow = new QHBoxLayout(commanderBar_);
+  cmdRow->setContentsMargins(0, 0, 0, 0);
+  cmdRow->setSpacing(5);
+
+  auto makeButton = [&](const char *name, auto handler, bool checkable = false) {
+    auto *btn = new QPushButton(QString::fromLatin1(name));
+    btn->setObjectName(QString::fromLatin1(name));
+    btn->setFocusPolicy(Qt::NoFocus);
+    btn->setCheckable(checkable);
+    btn->setStyleSheet(buttonStyle(false));
+    connect(btn, &QPushButton::clicked, this, handler);
+    cmdRow->addWidget(btn);
+    return btn;
+  };
+
+  makeButton("Select all", [this] { Q_EMIT selectAllRequested(); });
+
+  formationGroup_ = new QButtonGroup(this);
+  formationGroup_->setExclusive(true);
+  lineButton_ = makeButton("Line", [this] { Q_EMIT formationSelected(Formation::line); }, true);
+  columnButton_ = makeButton("Column", [this] { Q_EMIT formationSelected(Formation::column); }, true);
+  wedgeButton_ = makeButton("Wedge", [this] { Q_EMIT formationSelected(Formation::wedge); }, true);
+  boxButton_ = makeButton("Box", [this] { Q_EMIT formationSelected(Formation::box); }, true);
+  for (auto *b : {lineButton_, columnButton_, wedgeButton_, boxButton_})
+    formationGroup_->addButton(b);
+  lineButton_->setChecked(true);
+
+  stanceGroup_ = new QButtonGroup(this);
+  stanceGroup_->setExclusive(true);
+  aggressiveButton_ =
+      makeButton("Aggressive", [this] { Q_EMIT stanceSelected(Stance::aggressive); }, true);
+  defensiveButton_ =
+      makeButton("Defensive", [this] { Q_EMIT stanceSelected(Stance::defensive); }, true);
+  holdButton_ =
+      makeButton("Hold", [this] { Q_EMIT stanceSelected(Stance::holdGround); }, true);
+  for (auto *b : {aggressiveButton_, defensiveButton_, holdButton_})
+    stanceGroup_->addButton(b);
+  aggressiveButton_->setChecked(true);
+
+  guardButton_ = makeButton("Guard", [this] { Q_EMIT directiveSelected(CommanderDirective::guard); });
+  patrolButton_ = makeButton("Patrol", [this] { Q_EMIT directiveSelected(CommanderDirective::patrol); });
+  stopButton_ = makeButton("Stop", [this] { Q_EMIT directiveSelected(CommanderDirective::stop); });
+
+  commandHint_ = new QLabel(QStringLiteral("Drag to select • Shift-click to toggle • C to hide"));
+  commandHint_->setObjectName(QStringLiteral("hudCommandHint"));
+  commandHint_->setStyleSheet(QStringLiteral("color:#9aa8bd; font-size:11px;"));
+  cmdRow->addWidget(commandHint_);
+  cmdRow->addStretch();
+  root->addWidget(commanderBar_);
+
+  // Unit detail + multi-selection roster row
+  auto *unitRow = new QHBoxLayout;
+  unitRow->setSpacing(8);
+
+  portraitLabel_ = new QLabel;
+  portraitLabel_->setObjectName(QStringLiteral("hudUnitPortrait"));
+  portraitLabel_->setFixedSize(44, 44);
+  portraitLabel_->setAlignment(Qt::AlignCenter);
+  portraitLabel_->setStyleSheet(QStringLiteral(
+      "background:#101724; border:1px solid #8a6f3d; border-radius:4px;"));
+  unitRow->addWidget(portraitLabel_);
+
+  auto *infoCol = new QVBoxLayout;
+  infoCol->setSpacing(3);
+
+  auto *headerRow = new QHBoxLayout;
+  headerRow->setSpacing(8);
+
+  selectionSummaryLabel_ = new QLabel(QStringLiteral("No unit selected"));
+  selectionSummaryLabel_->setObjectName(QStringLiteral("selection"));
+  selectionSummaryLabel_->setStyleSheet(QStringLiteral("color:#f4ead0; font-weight:600;"));
+  headerRow->addWidget(selectionSummaryLabel_);
+
+  unitHpBar_ = new QProgressBar;
+  unitHpBar_->setObjectName(QStringLiteral("hudUnitHpBar"));
+  unitHpBar_->setTextVisible(false);
+  unitHpBar_->setFixedSize(88, 10);
+  unitHpBar_->hide();
+  headerRow->addWidget(unitHpBar_);
+
+  veterancyLabel_ = new QLabel;
+  veterancyLabel_->setObjectName(QStringLiteral("hudUnitVeterancy"));
+  veterancyLabel_->setStyleSheet(QStringLiteral("color:#ffda82; font-weight:600; font-size:11px;"));
+  veterancyLabel_->hide();
+  headerRow->addWidget(veterancyLabel_);
+
+  veterancyBar_ = new QProgressBar;
+  veterancyBar_->setObjectName(QStringLiteral("hudUnitVeterancyBar"));
+  veterancyBar_->setTextVisible(false);
+  veterancyBar_->setFixedSize(64, 8);
+  veterancyBar_->setStyleSheet(QStringLiteral(
+      "QProgressBar { background:#111722; border:1px solid #6b5734; border-radius:2px; }"
+      "QProgressBar::chunk { background:#ffda82; }"));
+  veterancyBar_->hide();
+  headerRow->addWidget(veterancyBar_);
+
+  headerRow->addStretch();
+  infoCol->addLayout(headerRow);
+
+  // Status effect badges + multi-select roster
+  auto *subRow = new QHBoxLayout;
+  subRow->setSpacing(6);
+
+  statusContainer_ = new QWidget;
+  statusContainer_->setObjectName(QStringLiteral("hudUnitStatuses"));
+  statusLayout_ = new QHBoxLayout(statusContainer_);
+  statusLayout_->setContentsMargins(0, 0, 0, 0);
+  statusLayout_->setSpacing(4);
+  subRow->addWidget(statusContainer_);
+
+  rosterContainer_ = new QWidget;
+  rosterContainer_->setObjectName(QStringLiteral("hudSelectionRoster"));
+  rosterLayout_ = new QHBoxLayout(rosterContainer_);
+  rosterLayout_->setContentsMargins(0, 0, 0, 0);
+  rosterLayout_->setSpacing(4);
+  subRow->addWidget(rosterContainer_);
+
+  subRow->addStretch();
+  infoCol->addLayout(subRow);
+  unitRow->addLayout(infoCol, 1);
+
+  root->addLayout(unitRow);
+}
+
+bool SelectionPanel::isCommanderVisible() const { return !commanderBar_->isHidden(); }
+
+QPixmap SelectionPanel::renderPortrait(const HudUnitSnapshot &unit) const {
+  if (!unit.portrait.isNull()) {
+    return QPixmap::fromImage(
+        unit.portrait.scaled(42, 42, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation));
+  }
+  QPixmap pix(42, 42);
+  pix.fill(QColor(18, 26, 38));
+  QPainter p(&pix);
+  p.setRenderHint(QPainter::Antialiasing, true);
+  const QColor accent = factionColor(unit.faction);
+  p.setPen(QPen(accent, 2));
+  p.setBrush(QColor(accent.red(), accent.green(), accent.blue(), 42));
+  if (unit.isWizard) {
+    p.drawEllipse(QRectF(7, 7, 28, 28));
+  } else {
+    p.drawRoundedRect(QRectF(6, 6, 30, 30), 6, 6);
+  }
+  const QString monogram =
+      unit.name.isEmpty() ? QStringLiteral("?") : unit.name.left(2).toUpper();
+  QFont f = p.font();
+  f.setBold(true);
+  f.setPointSize(11);
+  p.setFont(f);
+  p.setPen(QColor("#f7eed6"));
+  p.drawText(pix.rect(), Qt::AlignCenter, monogram);
+  return pix;
+}
+
+void SelectionPanel::applySnapshot(const HudSnapshot &snapshot) {
+  const bool playing = snapshot.outcome == BattleOutcome::playing;
+  commanderBar_->setVisible(snapshot.commanderEnabled);
+  commanderBar_->setEnabled(playing);
+
+  lineButton_->setChecked(snapshot.activeFormation == Formation::line);
+  columnButton_->setChecked(snapshot.activeFormation == Formation::column);
+  wedgeButton_->setChecked(snapshot.activeFormation == Formation::wedge);
+  boxButton_->setChecked(snapshot.activeFormation == Formation::box);
+
+  aggressiveButton_->setChecked(snapshot.activeStance == Stance::aggressive);
+  defensiveButton_->setChecked(snapshot.activeStance == Stance::defensive);
+  holdButton_->setChecked(snapshot.activeStance == Stance::holdGround);
+
+  guardButton_->setStyleSheet(buttonStyle(snapshot.activeDirective == CommanderDirective::guard));
+  patrolButton_->setStyleSheet(buttonStyle(snapshot.activeDirective == CommanderDirective::patrol));
+
+  std::vector<const HudUnitSnapshot *> selectedUnits;
+  selectedUnits.reserve(snapshot.selection.size());
+  for (const auto &id : snapshot.selection) {
+    const auto it = std::find_if(snapshot.units.begin(), snapshot.units.end(),
+                                 [&](const HudUnitSnapshot &u) { return u.id == id && u.alive; });
+    if (it != snapshot.units.end())
+      selectedUnits.push_back(&*it);
+  }
+
+  if (selectedUnits.empty()) {
+    portraitLabel_->setPixmap(QPixmap());
+    portraitLabel_->setText(QStringLiteral("—"));
+    selectionSummaryLabel_->setText(QString());
+    unitHpBar_->hide();
+    veterancyLabel_->hide();
+    veterancyBar_->hide();
+    rebuildStatuses({});
+    rebuildRoster({});
+    return;
+  }
+
+  if (selectedUnits.size() == 1) {
+    const HudUnitSnapshot &unit = *selectedUnits.front();
+    portraitLabel_->setText(QString());
+    portraitLabel_->setPixmap(renderPortrait(unit));
+
+    QString label =
+        QStringLiteral("%1 %2 #%3   %4 / %5 HP")
+            .arg(factionPrefix(unit.faction), unit.name)
+            .arg(unit.id.slot)
+            .arg(unit.health)
+            .arg(unit.maxHealth);
+    for (const auto &st : unit.statuses) {
+      if (st.remainingTicks > 0)
+        label += QStringLiteral("   %1 · %2t").arg(st.name).arg(st.remainingTicks);
+      else
+        label += QStringLiteral("   %1").arg(st.name);
+    }
+    if (unit.veterancy) {
+      label += QStringLiteral("   %1  ·  %2 XP")
+                   .arg(unit.veterancy->rankName)
+                   .arg(unit.veterancy->xp);
+      if (unit.veterancy->nextThreshold > unit.veterancy->xp) {
+        static constexpr const char *kNextRanks[] = {"Recruit", "Blooded", "Veteran", "Elite"};
+        const QString nextName =
+            unit.veterancy->rank + 1 < 4
+                ? QString::fromLatin1(kNextRanks[unit.veterancy->rank + 1])
+                : QStringLiteral("Max");
+        label += QStringLiteral("  ·  %1 to %2")
+                     .arg(unit.veterancy->nextThreshold - unit.veterancy->xp)
+                     .arg(nextName);
+      }
+    }
+    if (unit.orders) {
+      if (unit.orders->guardTarget)
+        label += QStringLiteral("   Guard #%1").arg(unit.orders->guardTarget->slot);
+      if (unit.orders->patrolling)
+        label += QStringLiteral("   Patrol");
+      if (!unit.orders->activeText.isEmpty())
+        label += QStringLiteral("   ") + unit.orders->activeText;
+      for (const auto &q : unit.orders->queuedTexts)
+        label += QStringLiteral(" → ") + q;
+    }
+    selectionSummaryLabel_->setText(label);
+
+    const QColor accent = factionColor(unit.faction);
+    unitHpBar_->setRange(0, int(std::max(1u, unit.maxHealth)));
+    unitHpBar_->setValue(int(std::min(unit.health, unit.maxHealth)));
+    unitHpBar_->setStyleSheet(
+        QStringLiteral("QProgressBar { background:#0f141d; border:1px solid #3c4657; border-radius:2px; }"
+                       "QProgressBar::chunk { background:%1; }")
+            .arg(accent.name()));
+    unitHpBar_->show();
+
+    if (unit.veterancy) {
+      QString pips;
+      for (unsigned i = 0; i < unit.veterancy->rank; ++i)
+        pips += QStringLiteral("◆");
+      veterancyLabel_->setText(
+          pips.isEmpty() ? unit.veterancy->rankName
+                         : QStringLiteral("%1 %2").arg(pips, unit.veterancy->rankName));
+      veterancyLabel_->show();
+      if (unit.veterancy->nextThreshold > 0) {
+        veterancyBar_->setRange(0, int(unit.veterancy->nextThreshold));
+        veterancyBar_->setValue(int(std::min(unit.veterancy->xp, unit.veterancy->nextThreshold)));
+        veterancyBar_->show();
+      } else {
+        veterancyBar_->setRange(0, 1);
+        veterancyBar_->setValue(1);
+        veterancyBar_->show();
+      }
+    } else {
+      veterancyLabel_->hide();
+      veterancyBar_->hide();
+    }
+
+    rebuildStatuses(unit.statuses);
+    rebuildRoster({});
+    return;
+  }
+
+  // Multi-selection view
+  portraitLabel_->setPixmap(QPixmap());
+  portraitLabel_->setText(QStringLiteral("%1×").arg(selectedUnits.size()));
+  portraitLabel_->setStyleSheet(QStringLiteral(
+      "background:#172436; color:#ffe086; border:1px solid #c8a45c; border-radius:4px; "
+      "font-weight:700; font-size:14px;"));
+
+  QString label = QStringLiteral("%1 selected").arg(selectedUnits.size());
+  for (const auto *u : selectedUnits) {
+    label += QStringLiteral("   #%1").arg(u->id.slot);
+    if (u->orders) {
+      const QString compact = orderSummaryCompact(*u->orders);
+      if (!compact.isEmpty())
+        label += QStringLiteral(" ") + compact;
+    }
+  }
+  selectionSummaryLabel_->setText(label);
+  unitHpBar_->hide();
+  veterancyLabel_->hide();
+  veterancyBar_->hide();
+  rebuildStatuses({});
+  rebuildRoster(selectedUnits);
+}
+
+void SelectionPanel::rebuildStatuses(const std::vector<HudStatusEffect> &statuses) {
+  std::vector<QString> keys;
+  keys.reserve(statuses.size());
+  for (const auto &s : statuses) {
+    keys.push_back(QStringLiteral("%1|%2|%3|%4")
+                       .arg(s.id, s.name)
+                       .arg(s.remainingTicks)
+                       .arg(s.badgeColor.name()));
+  }
+  if (keys == lastStatusKeys_)
+    return;
+  lastStatusKeys_ = std::move(keys);
+
+  while (statusLayout_->count() > 0) {
+    auto *item = statusLayout_->takeAt(0);
+    if (auto *w = item->widget())
+      w->deleteLater();
+    delete item;
+  }
+  statusContainer_->setVisible(!statuses.empty());
+  for (const auto &s : statuses) {
+    const QColor c = s.badgeColor.isValid() ? s.badgeColor
+                                            : (s.beneficial ? QColor("#4ad991") : QColor("#ff5a4f"));
+    auto *pill = new QLabel(
+        s.remainingTicks > 0 ? QStringLiteral("%1 · %2t").arg(s.name).arg(s.remainingTicks)
+                             : s.name);
+    pill->setObjectName(QStringLiteral("status_%1").arg(s.id));
+    pill->setStyleSheet(
+        QStringLiteral("background:#1e1620; color:%1; border:1px solid %1; "
+                       "border-radius:3px; padding:1px 6px; font-size:11px; font-weight:600;")
+            .arg(c.name()));
+    statusLayout_->addWidget(pill);
+  }
+}
+
+void SelectionPanel::rebuildRoster(const std::vector<const HudUnitSnapshot *> &selectedUnits) {
+  std::vector<QString> keys;
+  keys.reserve(selectedUnits.size());
+  for (const auto *u : selectedUnits) {
+    const QString ord = u->orders ? orderSummaryCompact(*u->orders) : QString();
+    keys.push_back(QStringLiteral("%1:%2:%3|%4/%5|%6")
+                       .arg(u->id.slot)
+                       .arg(u->id.generation)
+                       .arg(u->name)
+                       .arg(u->health)
+                       .arg(u->maxHealth)
+                       .arg(ord));
+  }
+  if (keys == lastRosterKeys_)
+    return;
+  lastRosterKeys_ = std::move(keys);
+
+  while (rosterLayout_->count() > 0) {
+    auto *item = rosterLayout_->takeAt(0);
+    if (auto *w = item->widget())
+      w->deleteLater();
+    delete item;
+  }
+
+  rosterContainer_->setVisible(!selectedUnits.empty());
+  for (const auto *u : selectedUnits) {
+    const int hpPct = int(100 * u->health / std::max(1u, u->maxHealth));
+    QString text = QStringLiteral("#%1 %2 %3%").arg(u->id.slot).arg(u->name).arg(hpPct);
+    if (u->veterancy && u->veterancy->rank > 0)
+      text += QStringLiteral(" ★%1").arg(u->veterancy->rank);
+    auto *chip = new QPushButton(text);
+    chip->setObjectName(QStringLiteral("rosterUnit_%1").arg(u->id.slot));
+    chip->setFocusPolicy(Qt::NoFocus);
+    chip->setStyleSheet(QStringLiteral(
+        "QPushButton { background:#182436; color:#e9f4ff; border:1px solid #4fcaff; "
+        "border-radius:3px; padding:2px 6px; font-size:11px; }"
+        "QPushButton:hover { background:#233852; border:1px solid #ffe086; }"));
+    const UnitId uid = u->id;
+    connect(chip, &QPushButton::clicked, this, [this, uid] {
+      const bool toggle = QApplication::keyboardModifiers().testFlag(Qt::ShiftModifier);
+      Q_EMIT rosterUnitClicked(uid, toggle);
+    });
+    rosterLayout_->addWidget(chip);
+  }
+}
+
+} // namespace mnm::hud

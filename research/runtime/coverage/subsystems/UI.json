@@ -743,6 +743,52 @@
         "tests/menu-campaign-preferences-test.cpp"
       ],
       "title": "Engine-written preferences persistence"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "apps/gameplay-hud/README.md"
+      ],
+      "evidence": [],
+      "id": "UI.gameplay_hud",
+      "implementation": [
+        "apps/gameplay-hud/CMakeLists.txt",
+        "apps/gameplay-hud/gameplay_hud.cpp",
+        "apps/gameplay-hud/gameplay_hud.hpp",
+        "apps/gameplay-hud/hud_snapshot.hpp",
+        "apps/gameplay-hud/minimap_widget.cpp",
+        "apps/gameplay-hud/minimap_widget.hpp",
+        "apps/gameplay-hud/mission_overlay.cpp",
+        "apps/gameplay-hud/mission_overlay.hpp",
+        "apps/gameplay-hud/native_input_router.cpp",
+        "apps/gameplay-hud/native_input_router.hpp",
+        "apps/gameplay-hud/selection_panel.cpp",
+        "apps/gameplay-hud/selection_panel.hpp",
+        "apps/gameplay-hud/wizard_spell_bar.cpp",
+        "apps/gameplay-hud/wizard_spell_bar.hpp",
+        "apps/scene-session/encounter_hud_adapter.cpp",
+        "apps/scene-session/encounter_hud_adapter.hpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "Native composable Qt6 gameplay HUD and direct Qt input router for native simulation sessions; does not replace Chaos.exe legacy in-world HUD on the Wine campaign path.",
+        "Original creature portrait sprite sheets, live campaign dialogue feeds, and full spell cooldown/talisman persistence remain to be wired when native single-player campaign ownership expands beyond Celtic Plains encounters."
+      ],
+      "scope": "Composable Qt6 in-world gameplay HUD (minimap, wizard/spell/talisman bar, selection/unit/commander panel, dialogue/objectives/alerts/outcome overlays) and native Qt cursor/input router driven by read-only semantic HudSnapshot values, integrated with EncounterScene and BattleViewer.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "qt_menus",
+      "tests": [
+        "tests/gameplay-hud-test.cpp",
+        "tests/encounter-hud-test.cpp"
+      ],
+      "title": "Native in-world gameplay HUD and input router"
     }
   ],
   "evidence": [

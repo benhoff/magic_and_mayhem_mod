@@ -46,8 +46,10 @@ class EncounterScene {
   std::uint32_t tick_ = 0, preparedTick_ = 0;
 
   void publish(SceneSourceSnapshot);
+  void publishState(const command_session::Continuation &);
   void redraw(SceneFramePlan);
   std::optional<game::Point> pickedStand(int x, int y) const;
+  std::optional<game::Point> resolveStandAtColumn(int column, int row) const;
   bool orderAttack(SceneIdentity attacker, SceneIdentity target, bool queued);
 
 public:
@@ -61,6 +63,8 @@ public:
   void cast(SceneIdentity wizard, unsigned spell, std::optional<SceneIdentity> target = {});
   void step();
   void pan(int horizontal, int vertical);
+  void centerCameraOnCell(game::Point cell);
+  void rotateCamera(bool clockwise);
   game::CommitResult save(const std::filesystem::path &) const;
   bool selectable(SceneIdentity) const;
   std::optional<EncounterOrders> ordersFor(SceneIdentity) const;
@@ -75,9 +79,17 @@ public:
                                                     bool queued = false);
   std::optional<EncounterOrderTarget> requestGroup(const std::vector<SceneIdentity> &,
       int x, int y, encounter::Formation, encounter::Directive, bool queued = false);
+  std::optional<game::Point> requestGroupAtCell(const std::vector<SceneIdentity> &,
+      game::Point cell, encounter::Formation, encounter::Directive, bool queued = false);
+  bool stopGroup(const std::vector<SceneIdentity> &);
   std::optional<SceneIdentity> pickActor(int x, int y) const;
+  std::optional<game::Point> pickGround(int x, int y) const;
 
   const game::World &world() const { return simulation_.world(); }
+  const std::shared_ptr<const command_session::NativeCreatureProfile> &profile() const {
+    return profile_;
+  }
+  const reconstruction::TerrainViewport &viewport() const { return manifest_.viewport; }
   std::uint32_t tick() const { return tick_; }
   const SceneFramePlan &frame() const { return frame_; }
   const SceneSession &scene() const { return *scene_; }

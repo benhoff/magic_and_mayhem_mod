@@ -1,0 +1,139 @@
+#pragma once
+
+#include "hud_snapshot.hpp"
+#include <QCursor>
+#include <QHash>
+#include <QObject>
+#include <QPoint>
+#include <QPointer>
+#include <QRect>
+#include <QSet>
+#include <filesystem>
+#include <functional>
+#include <optional>
+#include <vector>
+
+class QRubberBand;
+class QWidget;
+
+namespace mnm::hud {
+
+// Bounded native Windows .cur loader with Qt fallback cursors.
+// Never invokes Win32 APIs or Wine.
+class NativeCursorSet {
+public:
+  NativeCursorSet();
+
+  // Load installed .cur files from <directory> (e.g. <install>/Cursors).
+  // Missing files retain their clean Qt fallback cursors; returns count loaded.
+  int loadFromDirectory(const std::filesystem::path &directory);
+
+  // Decode a single Windows .cur file buffer into a QCursor.
+  static std::optional<QCursor> decodeCurBytes(const std::vector<std::uint8_t> &bytes);
+
+  QCursor cursorFor(CursorKind kind) const;
+  bool hasLoadedAsset(CursorKind kind) const;
+
+private:
+  QHash<int, QCursor> cursors_;
+  QSet<int> loadedAssets_;
+};
+
+// Pure semantic picking/query adapter between NativeInputRouter and any scene owner
+// (e.g. EncounterScene or a future native campaign SessionController).
+struct ViewportPickAdapter {
+  std::function<std::optional<UnitId>(QPoint)> pickActor;
+  std::function<std::optional<CellCoord>(QPoint)> pickGround;
+  std::function<std::vector<UnitId>(QRect)> pickBoxActors;
+  std::function<bool(UnitId)> isFriendly;
+  std::function<bool(UnitId)> isEnemy;
+  std::function<bool()> hasOrderableSelection;
+  std::function<bool()> isPlaying;
+  std::function<bool()> isCommanderEnabled;
+  std::function<std::optional<unsigned>()> aimingSpellId;
+  std::function<CommanderDirective()> activeDirective;
+};
+
+// Direct Qt mouse/keyboard input router replacing Wine/X11 InputForwarder for
+// native sessions. Translates viewport pointer & keyboard events into semantic
+// picking, camera pan/rotate, selection, ordering, and spell-casting signals.
+class NativeInputRouter final : public QObject {
+  Q_OBJECT
+
+public:
+  explicit NativeInputRouter(QWidget *viewport, QWidget *keyScope = nullptr, QObject *parent = nullptr);
+  ~NativeInputRouter() override;
+
+  void setPickAdapter(ViewportPickAdapter adapter);
+  void setCursorSet(NativeCursorSet cursors);
+  int loadCursorsFromDirectory(const std::filesystem::path &directory);
+
+  void setSuspended(bool suspended);
+  bool isSuspended() const { return suspended_; }
+
+  void setWasdPanning(bool enabled) { wasdPanning_ = enabled; }
+  bool wasdPanning() const { return wasdPanning_; }
+
+  void setPanStep(int pixels) { panStep_ = pixels > 0 ? pixels : 32; }
+  int panStep() const { return panStep_; }
+
+  void setRightClickCancelsAim(bool cancel) { rightClickCancelsAim_ = cancel; }
+  void setReservedPanChords(const QSet<int> &chords) { reservedPanChords_ = chords; }
+
+  // Cancel any in-progress box drag or middle-pan without emitting cancelRequested.
+  void resetTransientState();
+  // Re-evaluate hover & contextual cursor at the last known viewport coordinate.
+  void refreshCursor();
+
+  CursorKind currentCursorKind() const { return currentCursor_; }
+  std::optional<UnitId> hoveredUnit() const { return hoveredUnit_; }
+  QPoint lastHoverPosition() const { return lastHoverPos_; }
+
+Q_SIGNALS:
+  void actorClickRequested(QPoint pos, bool shiftToggle);
+  void boxSelectionRequested(std::vector<mnm::hud::UnitId> units);
+  void orderClickRequested(QPoint pos, bool queued);
+  void aimClickRequested(unsigned spellId, QPoint pos);
+  void directiveClickRequested(mnm::hud::CommanderDirective directive, QPoint pos);
+  void hoverChanged(std::optional<mnm::hud::UnitId> unit, QPoint pos);
+  void cursorKindChanged(mnm::hud::CursorKind kind);
+  void cameraPanRequested(int dx, int dy);
+  void cameraRotateRequested(bool clockwise);
+  void spellHotkeyRequested(const QString &hotkey);
+  void directiveHotkeyRequested(mnm::hud::CommanderDirective directive);
+  void toggleCommanderRequested();
+  void spaceActionRequested();
+  void cancelRequested();
+
+protected:
+  bool eventFilter(QObject *watched, QEvent *event) override;
+
+private:
+  bool handleViewportEvent(QEvent *event);
+  bool handleKeyEvent(QEvent *event);
+  void updateHover(const QPoint &pos);
+  CursorKind resolveCursorKind(const QPoint &pos, const std::optional<UnitId> &hit) const;
+  void applyCursor(CursorKind kind);
+  static bool textInputHasFocus();
+
+  QPointer<QWidget> viewport_;
+  QPointer<QWidget> keyScope_;
+  QPointer<QRubberBand> rubberBand_;
+  ViewportPickAdapter adapter_;
+  NativeCursorSet cursors_;
+
+  bool suspended_ = false;
+  bool wasdPanning_ = true;
+  bool rightClickCancelsAim_ = false;
+  int panStep_ = 32;
+  QSet<int> reservedPanChords_;
+
+  std::optional<QPoint> leftDragOrigin_;
+  std::optional<QPoint> middlePanLast_;
+  std::optional<UnitId> hoveredUnit_;
+  QPoint lastHoverPos_;
+  bool pointerInside_ = false;
+  CursorKind currentCursor_ = CursorKind::normal;
+};
+
+} // namespace mnm::hud

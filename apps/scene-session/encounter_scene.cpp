@@ -132,6 +132,13 @@ void EncounterScene::publish(SceneSourceSnapshot source) {
   tick_ = tick;
 }
 
+void EncounterScene::publishState(const command_session::Continuation &state) {
+  const unsigned view = scene_->camera().view & 3u;
+  auto activeBindings = bindings_;
+  activeBindings.crocodileViewZero = bindings_.crocodileViewZero && view == 0;
+  publish(nativeSceneSnapshot(state, activeBindings, 1, ++revision_, view));
+}
+
 const command_session::Continuation &EncounterScene::committed() const {
   if (!current_)
     current_ = std::make_shared<const command_session::Continuation>(
@@ -188,7 +195,7 @@ void EncounterScene::cast(SceneIdentity wizard, unsigned spell,
   candidate.command(intent);
   auto state = std::make_shared<const command_session::Continuation>(
       command_session::decode(candidate.world().state().systems));
-  publish(nativeSceneSnapshot(*state, bindings_, 1, ++revision_));
+  publishState(*state);
   simulation_ = std::move(candidate);
   current_ = std::move(state);
 }
@@ -205,12 +212,12 @@ void EncounterScene::step() {
     current_.reset();
   }
   const auto &c = committed();
-  const auto revision = ++revision_;
   if (preparedTick_ == c.native.tick) {
+    ++revision_;
     redraw(scene_->recompose());
     tick_ = c.native.tick;
   } else {
-    publish(nativeSceneSnapshot(c, bindings_, 1, revision));
+    publishState(c);
   }
 }
 
@@ -222,6 +229,25 @@ void EncounterScene::pan(int horizontal, int vertical) {
   scene_->setCamera(camera);
   redraw(scene_->recompose());
   tick_ = preparedTick_;
+}
+
+void EncounterScene::centerCameraOnCell(game::Point cell) {
+  auto camera = scene_->camera();
+  const auto &map = scene_->map().map();
+  const int cx = std::clamp(cell.x, 0, std::max(0, int(map.width) - 1));
+  const int cy = std::clamp(cell.y, 0, std::max(0, int(map.height) - 1));
+  const int cz = std::clamp(cell.z, 0, std::max(0, int(map.layers) - 1));
+  reconstruction::setTerrainCameraCellPosition(camera, map.width, map.height, map.layers, cx, cy, cz);
+  scene_->setCamera(camera);
+  redraw(scene_->recompose());
+  tick_ = preparedTick_;
+}
+
+void EncounterScene::rotateCamera(bool clockwise) {
+  auto camera = scene_->camera();
+  camera.view = (camera.view + (clockwise ? 1u : 3u)) & 3u;
+  scene_->setCamera(camera);
+  publishState(committed());
 }
 
 game::CommitResult EncounterScene::save(const std::filesystem::path &path) const {
@@ -367,8 +393,66 @@ EncounterScene::requestGroup(const std::vector<SceneIdentity> &members, int x, i
   return *point;
 }
 
+std::optional<game::Point> EncounterScene::resolveStandAtColumn(int column, int row) const {
+  const auto &state = committed();
+  const auto d = state.world.dimensions;
+  if (column < 0 || column >= d.x || row < 0 || row >= d.y || state.native.tick != tick_)
+    return {};
+  for (int z = d.z - 1; z >= 0; --z) {
+    const auto index = (std::size_t(z) * d.y + std::size_t(row)) * d.x + std::size_t(column);
+    const auto kind = state.native.cells.at(index).kind;
+    if (kind == 0)
+      continue;
+    int standZ = z;
+    if (profile_->terrain.at(kind).classification_94 == 16 && standZ + 1 < d.z)
+      ++standZ;
+    return game::Point{column, row, standZ};
+  }
+  return {};
+}
+
+std::optional<game::Point> EncounterScene::requestGroupAtCell(
+    const std::vector<SceneIdentity> &members, game::Point cell, encounter::Formation formation,
+    encounter::Directive directive, bool queued) {
+  using encounter::Directive;
+  if (members.empty() || committed().native.tick != tick_ || directive == Directive::guard)
+    return {};
+  std::vector<game::Handle> group;
+  for (auto id : members) {
+    if (!selectable(id))
+      return {};
+    group.push_back({id.slot, id.generation});
+  }
+  const auto stand = resolveStandAtColumn(cell.x, cell.y);
+  const auto target = stand ? *stand : cell;
+  if (!encounter::moveGroup(simulation_, *profile_, std::move(group), target, formation, queued,
+                            directive == Directive::patrol))
+    return {};
+  current_.reset();
+  return target;
+}
+
+bool EncounterScene::stopGroup(const std::vector<SceneIdentity> &members) {
+  if (members.empty() || committed().native.tick != tick_)
+    return false;
+  const auto &state = committed();
+  auto candidate = simulation_;
+  for (auto id : members) {
+    if (!selectable(id) || state.world.creatures.at(id.slot).ai.owner != 0)
+      return false;
+    candidate.command({{id.slot, id.generation}, game::CreatureOrderKind::clear, {}, {}});
+  }
+  simulation_ = std::move(candidate);
+  current_.reset();
+  return true;
+}
+
 std::optional<SceneIdentity> EncounterScene::pickActor(int x, int y) const {
   const auto identity = scene_->pickActor(frame_, x, y);
   return identity && selectable(*identity) ? identity : std::nullopt;
+}
+
+std::optional<game::Point> EncounterScene::pickGround(int x, int y) const {
+  return pickedStand(x, y);
 }
 } // namespace mnm::scene

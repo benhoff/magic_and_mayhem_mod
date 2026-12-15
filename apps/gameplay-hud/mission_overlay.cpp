@@ -1,0 +1,393 @@
+#include "mission_overlay.hpp"
+#include <QButtonGroup>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QPushButton>
+#include <QVBoxLayout>
+#include <cmath>
+
+namespace mnm::hud {
+namespace {
+
+QString formatTicksAsClock(std::uint32_t ticks) {
+  // 20 Hz simulation cadence (50 ms/tick).
+  const std::uint32_t totalSeconds = ticks / 20u;
+  const std::uint32_t mins = totalSeconds / 60u;
+  const std::uint32_t secs = totalSeconds % 60u;
+  return QStringLiteral("%1:%2 (%3t)")
+      .arg(mins, 2, 10, QLatin1Char('0'))
+      .arg(secs, 2, 10, QLatin1Char('0'))
+      .arg(ticks);
+}
+
+QString alertStyle(AlertSeverity severity) {
+  switch (severity) {
+  case AlertSeverity::victory:
+    return QStringLiteral("background:#153022; color:#a4f5c4; border:1px solid #48b878; "
+                          "border-radius:3px; padding:3px 8px; font-weight:700;");
+  case AlertSeverity::defeat:
+  case AlertSeverity::critical:
+    return QStringLiteral("background:#33161a; color:#ff9e94; border:1px solid #c94e5a; "
+                          "border-radius:3px; padding:3px 8px; font-weight:700;");
+  case AlertSeverity::warning:
+    return QStringLiteral("background:#332814; color:#ffdf8c; border:1px solid #c79a42; "
+                          "border-radius:3px; padding:3px 8px; font-weight:600;");
+  case AlertSeverity::info:
+  default:
+    return QStringLiteral("background:#141d2b; color:#d7e1ef; border:1px solid #35455e; "
+                          "border-radius:3px; padding:3px 8px;");
+  }
+}
+
+} // namespace
+
+DialogueCardWidget::DialogueCardWidget(QWidget *parent) : QWidget(parent) {
+  setObjectName(QStringLiteral("hudDialogueCard"));
+  setAccessibleName(QStringLiteral("Mission dialogue card"));
+  setStyleSheet(QStringLiteral(
+      "QWidget#hudDialogueCard { background:rgba(16, 20, 30, 238); "
+      "border:2px solid #c8a45c; border-radius:6px; }"));
+
+  auto *row = new QHBoxLayout(this);
+  row->setContentsMargins(10, 8, 10, 8);
+  row->setSpacing(10);
+
+  portraitLabel_ = new QLabel;
+  portraitLabel_->setObjectName(QStringLiteral("hudDialoguePortrait"));
+  portraitLabel_->setFixedSize(56, 56);
+  portraitLabel_->setAlignment(Qt::AlignCenter);
+  portraitLabel_->setStyleSheet(QStringLiteral(
+      "background:#111622; color:#ffe086; border:1px solid #8a6f3d; border-radius:4px; "
+      "font-weight:700; font-size:15px;"));
+  row->addWidget(portraitLabel_);
+
+  auto *textCol = new QVBoxLayout;
+  textCol->setSpacing(3);
+
+  speakerLabel_ = new QLabel;
+  speakerLabel_->setObjectName(QStringLiteral("hudDialogueSpeaker"));
+  speakerLabel_->setStyleSheet(QStringLiteral("color:#ffe086; font-weight:700; font-size:13px;"));
+  textCol->addWidget(speakerLabel_);
+
+  bodyLabel_ = new QLabel;
+  bodyLabel_->setObjectName(QStringLiteral("hudDialogueBody"));
+  bodyLabel_->setWordWrap(true);
+  bodyLabel_->setStyleSheet(QStringLiteral("color:#f2ead8; font-size:12px;"));
+  textCol->addWidget(bodyLabel_);
+
+  row->addLayout(textCol, 1);
+
+  skipButton_ = new QPushButton(QStringLiteral("Skip"));
+  skipButton_->setObjectName(QStringLiteral("hudDialogueSkip"));
+  skipButton_->setFocusPolicy(Qt::NoFocus);
+  skipButton_->setStyleSheet(QStringLiteral(
+      "QPushButton { background:#27354c; color:#fff4cf; border:1px solid #c8a45c; "
+      "border-radius:4px; padding:5px 12px; font-weight:700; }"
+      "QPushButton:hover { background:#354a69; }"));
+  connect(skipButton_, &QPushButton::clicked, this, [this] { triggerSkip(); });
+  row->addWidget(skipButton_, 0, Qt::AlignBottom);
+
+  hide();
+}
+
+void DialogueCardWidget::applyDialogue(const std::optional<HudDialogueCard> &card) {
+  current_ = card;
+  if (!card) {
+    hide();
+    return;
+  }
+  speakerLabel_->setText(card->speaker.isEmpty() ? QStringLiteral("Messenger") : card->speaker);
+  bodyLabel_->setText(card->text);
+  if (!card->portrait.isNull()) {
+    portraitLabel_->setText(QString());
+    portraitLabel_->setPixmap(QPixmap::fromImage(
+        card->portrait.scaled(54, 54, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation)));
+  } else {
+    portraitLabel_->setPixmap(QPixmap());
+    portraitLabel_->setText(speakerLabel_->text().left(2).toUpper());
+  }
+  skipButton_->setVisible(card->canSkip);
+  skipButton_->setEnabled(card->canSkip);
+  show();
+  raise();
+}
+
+bool DialogueCardWidget::triggerSkip() {
+  if (!current_ || !current_->canSkip)
+    return false;
+  const auto card = *current_;
+  Q_EMIT skipRequested(card.sequence, card.conversation, card.page);
+  return true;
+}
+
+OutcomeBannerWidget::OutcomeBannerWidget(QWidget *parent) : QWidget(parent) {
+  setObjectName(QStringLiteral("hudOutcomeBanner"));
+  setAccessibleName(QStringLiteral("Battle outcome banner"));
+
+  auto *col = new QVBoxLayout(this);
+  col->setContentsMargins(20, 14, 20, 14);
+  col->setSpacing(8);
+
+  titleLabel_ = new QLabel;
+  titleLabel_->setObjectName(QStringLiteral("hudOutcomeTitle"));
+  titleLabel_->setAlignment(Qt::AlignCenter);
+  col->addWidget(titleLabel_);
+
+  detailLabel_ = new QLabel;
+  detailLabel_->setObjectName(QStringLiteral("hudOutcomeDetail"));
+  detailLabel_->setAlignment(Qt::AlignCenter);
+  detailLabel_->setWordWrap(true);
+  detailLabel_->setStyleSheet(QStringLiteral("color:#e9e1cc; font-size:13px;"));
+  col->addWidget(detailLabel_);
+
+  auto *actions = new QHBoxLayout;
+  actions->setSpacing(8);
+  actions->addStretch();
+
+  auto makeAction = [&](const char *text, const char *objName, auto handler) {
+    auto *btn = new QPushButton(QString::fromLatin1(text));
+    btn->setObjectName(QString::fromLatin1(objName));
+    btn->setFocusPolicy(Qt::NoFocus);
+    btn->setStyleSheet(QStringLiteral(
+        "QPushButton { background:#24344c; color:#fff5d4; border:1px solid #c8a45c; "
+        "border-radius:4px; padding:5px 14px; font-weight:700; }"
+        "QPushButton:hover { background:#324869; }"));
+    connect(btn, &QPushButton::clicked, this, handler);
+    actions->addWidget(btn);
+    return btn;
+  };
+
+  continueButton_ =
+      makeAction("Continue", "hudOutcomeContinue", [this] { Q_EMIT continueRequested(); });
+  restartButton_ =
+      makeAction("Restart Battle", "hudOutcomeRestart", [this] { Q_EMIT restartRequested(); });
+  loadButton_ = makeAction("Load Save", "hudOutcomeLoad", [this] { Q_EMIT loadRequested(); });
+  actions->addStretch();
+  col->addLayout(actions);
+
+  hide();
+}
+
+void OutcomeBannerWidget::applyOutcome(BattleOutcome outcome,
+                                       const QString &title,
+                                       const QString &detail) {
+  if (outcome == BattleOutcome::playing) {
+    hide();
+    return;
+  }
+  const bool victory = outcome == BattleOutcome::victory;
+  setStyleSheet(victory ? QStringLiteral(
+                              "QWidget#hudOutcomeBanner { background:rgba(16, 36, 26, 240); "
+                              "border:2px solid #5bd48a; border-radius:8px; }")
+                        : QStringLiteral(
+                              "QWidget#hudOutcomeBanner { background:rgba(42, 16, 20, 240); "
+                              "border:2px solid #e05a65; border-radius:8px; }"));
+  titleLabel_->setText(title.isEmpty() ? (victory ? QStringLiteral("VICTORY") : QStringLiteral("DEFEAT"))
+                                       : title);
+  titleLabel_->setStyleSheet(
+      QStringLiteral("color:%1; font-size:20px; font-weight:800; letter-spacing:1px;")
+          .arg(victory ? QStringLiteral("#8ef2b8") : QStringLiteral("#ff8a82")));
+  detailLabel_->setText(
+      detail.isEmpty() ? (victory ? QStringLiteral("The enemy wizard has fallen.")
+                                  : QStringLiteral("Your wizard has fallen."))
+                       : detail);
+  show();
+  raise();
+}
+
+MissionOverlay::MissionOverlay(QWidget *parent) : QWidget(parent) {
+  setObjectName(QStringLiteral("hudMissionOverlay"));
+  setAccessibleName(QStringLiteral("Mission controls and status bar"));
+
+  auto *root = new QVBoxLayout(this);
+  root->setContentsMargins(6, 4, 6, 4);
+  root->setSpacing(4);
+
+  auto *topRow = new QHBoxLayout;
+  topRow->setSpacing(6);
+
+  leadingLayout_ = new QHBoxLayout;
+  leadingLayout_->setContentsMargins(0, 0, 0, 0);
+  leadingLayout_->setSpacing(6);
+  topRow->addLayout(leadingLayout_);
+
+  auto makeButton = [&](const char *text, const char *objName, auto handler, bool checkable = false) {
+    auto *btn = new QPushButton(QString::fromLatin1(text));
+    btn->setObjectName(QString::fromLatin1(objName));
+    btn->setFocusPolicy(Qt::NoFocus);
+    btn->setCheckable(checkable);
+    btn->setStyleSheet(QStringLiteral(
+        "QPushButton { background:#1a2433; color:#efe6cf; border:1px solid #4a5a72; "
+        "border-radius:3px; padding:3px 8px; font-weight:600; }"
+        "QPushButton:checked { background:#2a405c; color:#fff4cf; border:1px solid #ffe086; }"
+        "QPushButton:hover { background:#25354b; }"
+        "QPushButton:disabled { background:#141a24; color:#646e7d; border:1px solid #2b3340; }"));
+    connect(btn, &QPushButton::clicked, this, handler);
+    topRow->addWidget(btn);
+    return btn;
+  };
+
+  restartButton_ = makeButton("Restart", "Restart", [this] { Q_EMIT restartRequested(); });
+  playButton_ = makeButton("Play", "Play", [this] { Q_EMIT playPauseToggled(); });
+  stepButton_ = makeButton("Step", "Step", [this] { Q_EMIT stepRequested(); });
+
+  speedGroup_ = new QButtonGroup(this);
+  speedGroup_->setExclusive(true);
+  speedHalf_ = makeButton("0.5x", "hudSpeedHalf", [this] { Q_EMIT speedChanged(0.5); }, true);
+  speedNormal_ = makeButton("1x", "hudSpeedNormal", [this] { Q_EMIT speedChanged(1.0); }, true);
+  speedFast_ = makeButton("2x", "hudSpeedFast", [this] { Q_EMIT speedChanged(2.0); }, true);
+  for (auto *b : {speedHalf_, speedNormal_, speedFast_})
+    speedGroup_->addButton(b);
+  speedNormal_->setChecked(true);
+
+  saveButton_ = makeButton("Save", "Save", [this] { Q_EMIT saveRequested(); });
+  loadButton_ = makeButton("Load", "Load", [this] { Q_EMIT loadRequested(); });
+
+  pauseBadge_ = new QLabel(QStringLiteral("PAUSED"));
+  pauseBadge_->setObjectName(QStringLiteral("hudPauseBadge"));
+  pauseBadge_->setStyleSheet(QStringLiteral(
+      "background:#3a2c14; color:#ffe086; border:1px solid #c8a45c; border-radius:3px; "
+      "padding:2px 6px; font-size:11px; font-weight:700;"));
+  topRow->addWidget(pauseBadge_);
+
+  topRow->addStretch();
+
+  summaryLabel_ = new QLabel;
+  summaryLabel_->setObjectName(QStringLiteral("summary"));
+  summaryLabel_->setStyleSheet(QStringLiteral("color:#e9e2ce; font-weight:600;"));
+  topRow->addWidget(summaryLabel_);
+
+  root->addLayout(topRow);
+
+  // Objectives card (compact row/card, shown whenever objectives or timer are supplied).
+  objectivesCard_ = new QWidget;
+  objectivesCard_->setObjectName(QStringLiteral("hudObjectivesCard"));
+  objectivesCard_->setStyleSheet(QStringLiteral(
+      "QWidget#hudObjectivesCard { background:#131b29; border:1px solid #48566d; border-radius:4px; }"));
+  objectivesLayout_ = new QVBoxLayout(objectivesCard_);
+  objectivesLayout_->setContentsMargins(8, 4, 8, 4);
+  objectivesLayout_->setSpacing(2);
+
+  timerLabel_ = new QLabel;
+  timerLabel_->setObjectName(QStringLiteral("hudMissionTimer"));
+  timerLabel_->setStyleSheet(QStringLiteral("color:#9ad4ff; font-size:11px; font-weight:700;"));
+  objectivesLayout_->addWidget(timerLabel_);
+  objectivesCard_->hide();
+  root->addWidget(objectivesCard_);
+
+  // Alert / feedback strip.
+  feedbackLabel_ = new QLabel;
+  feedbackLabel_->setObjectName(QStringLiteral("feedback"));
+  feedbackLabel_->setTextFormat(Qt::PlainText);
+  feedbackLabel_->setStyleSheet(alertStyle(AlertSeverity::info));
+  root->addWidget(feedbackLabel_);
+}
+
+void MissionOverlay::applySnapshot(const HudSnapshot &snapshot) {
+  const bool playing = snapshot.outcome == BattleOutcome::playing;
+  playButton_->setEnabled(playing);
+  playButton_->setText(snapshot.paused ? QStringLiteral("Play") : QStringLiteral("Pause"));
+  stepButton_->setEnabled(playing && snapshot.paused);
+
+  if (!playing) {
+    pauseBadge_->setText(snapshot.outcome == BattleOutcome::victory ? QStringLiteral("VICTORY")
+                                                                    : QStringLiteral("DEFEAT"));
+    pauseBadge_->setStyleSheet(
+        snapshot.outcome == BattleOutcome::victory
+            ? QStringLiteral("background:#153322; color:#8ef2b8; border:1px solid #5bd48a; "
+                             "border-radius:3px; padding:2px 6px; font-size:11px; font-weight:700;")
+            : QStringLiteral("background:#38161a; color:#ff8a82; border:1px solid #e05a65; "
+                             "border-radius:3px; padding:2px 6px; font-size:11px; font-weight:700;"));
+  } else if (snapshot.paused) {
+    pauseBadge_->setText(QStringLiteral("PAUSED"));
+    pauseBadge_->setStyleSheet(QStringLiteral(
+        "background:#3a2c14; color:#ffe086; border:1px solid #c8a45c; border-radius:3px; "
+        "padding:2px 6px; font-size:11px; font-weight:700;"));
+  } else {
+    pauseBadge_->setText(QStringLiteral("LIVE %1x").arg(snapshot.speedMultiplier, 0, 'g', 2));
+    pauseBadge_->setStyleSheet(QStringLiteral(
+        "background:#163024; color:#7ce8a6; border:1px solid #48b878; border-radius:3px; "
+        "padding:2px 6px; font-size:11px; font-weight:700;"));
+  }
+
+  speedHalf_->setChecked(std::abs(snapshot.speedMultiplier - 0.5) < 0.1);
+  speedNormal_->setChecked(std::abs(snapshot.speedMultiplier - 1.0) < 0.1);
+  speedFast_->setChecked(snapshot.speedMultiplier >= 1.5);
+
+  summaryLabel_->setText(
+      QStringLiteral("Tick %1     Wizard %2 HP     Mana %3 / %4     Enemy %5 HP")
+          .arg(snapshot.tick)
+          .arg(snapshot.wizard.health)
+          .arg(snapshot.wizard.mana)
+          .arg(snapshot.wizard.maxMana)
+          .arg(snapshot.wizard.enemyWizardHealth));
+
+  rebuildObjectives(snapshot.objectives, snapshot.missionTimerTicks);
+
+  if (snapshot.activeAlert && !snapshot.activeAlert->text.isEmpty()) {
+    feedbackLabel_->setStyleSheet(alertStyle(snapshot.activeAlert->severity));
+    feedbackLabel_->setText(snapshot.activeAlert->text);
+  } else {
+    const AlertSeverity sev = snapshot.outcome == BattleOutcome::victory ? AlertSeverity::victory
+                              : snapshot.outcome == BattleOutcome::defeat ? AlertSeverity::defeat
+                                                                          : AlertSeverity::info;
+    feedbackLabel_->setStyleSheet(alertStyle(sev));
+    feedbackLabel_->setText(snapshot.feedbackMessage);
+  }
+}
+
+void MissionOverlay::rebuildObjectives(const std::vector<HudObjective> &objectives,
+                                       std::optional<std::uint32_t> missionTimerTicks) {
+  const bool visible = !objectives.empty() || missionTimerTicks.has_value();
+  objectivesCard_->setVisible(visible);
+  if (!visible)
+    return;
+
+  if (missionTimerTicks) {
+    timerLabel_->setText(QStringLiteral("Mission Timer: %1").arg(formatTicksAsClock(*missionTimerTicks)));
+    timerLabel_->show();
+  } else {
+    timerLabel_->hide();
+  }
+
+  std::vector<QString> keys;
+  keys.reserve(objectives.size());
+  for (const auto &obj : objectives) {
+    keys.push_back(QStringLiteral("%1|%2|%3|%4|%5")
+                       .arg(obj.id, obj.text)
+                       .arg(obj.completed ? 1 : 0)
+                       .arg(obj.failed ? 1 : 0)
+                       .arg(obj.remainingTicks.value_or(0)));
+  }
+  if (keys == lastObjectiveKeys_)
+    return;
+  lastObjectiveKeys_ = std::move(keys);
+
+  // Remove old objective rows (index 0 is timerLabel_).
+  while (objectivesLayout_->count() > 1) {
+    auto *item = objectivesLayout_->takeAt(1);
+    if (auto *w = item->widget())
+      w->deleteLater();
+    delete item;
+  }
+
+  for (const auto &obj : objectives) {
+    const QString marker = obj.completed ? QStringLiteral("✓")
+                           : obj.failed  ? QStringLiteral("✗")
+                                         : QStringLiteral("◆");
+    QString line = QStringLiteral("%1  %2").arg(marker, obj.text);
+    if (obj.remainingTicks)
+      line += QStringLiteral("  [%1]").arg(formatTicksAsClock(*obj.remainingTicks));
+    auto *row = new QLabel(line);
+    row->setObjectName(QStringLiteral("objective_%1").arg(obj.id));
+    const QString color = obj.completed ? QStringLiteral("#7ce8a6")
+                          : obj.failed  ? QStringLiteral("#ff8a82")
+                          : obj.primary ? QStringLiteral("#f2e6c8")
+                                        : QStringLiteral("#b4c2d4");
+    row->setStyleSheet(QStringLiteral("color:%1; font-size:12px; font-weight:%2;")
+                           .arg(color, obj.primary ? QStringLiteral("600") : QStringLiteral("400")));
+    objectivesLayout_->addWidget(row);
+  }
+}
+
+} // namespace mnm::hud

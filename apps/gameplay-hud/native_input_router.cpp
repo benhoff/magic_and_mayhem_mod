@@ -1,0 +1,572 @@
+#include "native_input_router.hpp"
+#include <QAbstractSpinBox>
+#include <QApplication>
+#include <QComboBox>
+#include <QEvent>
+#include <QImage>
+#include <QKeyEvent>
+#include <QLineEdit>
+#include <QMouseEvent>
+#include <QPixmap>
+#include <QPlainTextEdit>
+#include <QRubberBand>
+#include <QTextEdit>
+#include <QWidget>
+#include <algorithm>
+#include <cstring>
+#include <fstream>
+
+namespace mnm::hud {
+namespace {
+
+std::uint16_t readLe16(const std::uint8_t *p) {
+  return std::uint16_t(p[0]) | (std::uint16_t(p[1]) << 8);
+}
+
+std::uint32_t readLe32(const std::uint8_t *p) {
+  return std::uint32_t(p[0]) | (std::uint32_t(p[1]) << 8) | (std::uint32_t(p[2]) << 16) |
+         (std::uint32_t(p[3]) << 24);
+}
+
+int panChordKey(int key, Qt::KeyboardModifiers mods) {
+  return key | int(mods & Qt::ShiftModifier);
+}
+
+} // namespace
+
+NativeCursorSet::NativeCursorSet() {
+  cursors_.insert(int(CursorKind::normal), QCursor(Qt::ArrowCursor));
+  cursors_.insert(int(CursorKind::select), QCursor(Qt::PointingHandCursor));
+  cursors_.insert(int(CursorKind::move), QCursor(Qt::OpenHandCursor));
+  cursors_.insert(int(CursorKind::attack), QCursor(Qt::CrossCursor));
+  cursors_.insert(int(CursorKind::cast), QCursor(Qt::CrossCursor));
+  cursors_.insert(int(CursorKind::invalidTarget), QCursor(Qt::ForbiddenCursor));
+  cursors_.insert(int(CursorKind::noMana), QCursor(Qt::ForbiddenCursor));
+  cursors_.insert(int(CursorKind::guard), QCursor(Qt::PointingHandCursor));
+  cursors_.insert(int(CursorKind::patrol), QCursor(Qt::CrossCursor));
+  cursors_.insert(int(CursorKind::dragBox), QCursor(Qt::SizeAllCursor));
+  cursors_.insert(int(CursorKind::scrollLeft), QCursor(Qt::SizeHorCursor));
+  cursors_.insert(int(CursorKind::scrollRight), QCursor(Qt::SizeHorCursor));
+  cursors_.insert(int(CursorKind::scrollUp), QCursor(Qt::SizeVerCursor));
+  cursors_.insert(int(CursorKind::scrollDown), QCursor(Qt::SizeVerCursor));
+}
+
+std::optional<QCursor> NativeCursorSet::decodeCurBytes(const std::vector<std::uint8_t> &bytes) {
+  // Windows CUR format: 6-byte ICONDIR + 16-byte ICONDIRENTRY + DIB (40-byte BITMAPINFOHEADER).
+  if (bytes.size() < 22 || bytes.size() > 256 * 1024)
+    return std::nullopt;
+  const std::uint16_t reserved = readLe16(bytes.data());
+  const std::uint16_t type = readLe16(bytes.data() + 2);
+  const std::uint16_t count = readLe16(bytes.data() + 4);
+  if (reserved != 0 || (type != 2 && type != 1) || count == 0)
+    return std::nullopt;
+
+  const std::uint8_t *entry = bytes.data() + 6;
+  const int entryWidth = entry[0] == 0 ? 256 : int(entry[0]);
+  const int entryHeight = entry[1] == 0 ? 256 : int(entry[1]);
+  const int hotX = type == 2 ? int(readLe16(entry + 4)) : 0;
+  const int hotY = type == 2 ? int(readLe16(entry + 6)) : 0;
+  const std::uint32_t imgSize = readLe32(entry + 8);
+  const std::uint32_t imgOffset = readLe32(entry + 12);
+  if (imgSize < 40 || imgOffset > bytes.size() || imgSize > bytes.size() - imgOffset)
+    return std::nullopt;
+
+  const std::uint8_t *dib = bytes.data() + imgOffset;
+  const std::uint32_t hdrSize = readLe32(dib);
+  if (hdrSize < 40 || hdrSize > imgSize)
+    return std::nullopt;
+
+  const std::int32_t dibW = static_cast<std::int32_t>(readLe32(dib + 4));
+  const std::int32_t dibH = static_cast<std::int32_t>(readLe32(dib + 8));
+  const std::uint16_t planes = readLe16(dib + 12);
+  const std::uint16_t bpp = readLe16(dib + 14);
+  const std::uint32_t compression = readLe32(dib + 16);
+  const std::uint32_t clrUsed = readLe32(dib + 32);
+
+  const int width = dibW > 0 ? dibW : entryWidth;
+  const int height = dibH > 0 ? (dibH / 2 > 0 ? dibH / 2 : dibH) : entryHeight;
+  if (planes != 1 || compression != 0 || width <= 0 || width > 128 || height <= 0 || height > 128)
+    return std::nullopt;
+  if (bpp != 1 && bpp != 4 && bpp != 8 && bpp != 24 && bpp != 32)
+    return std::nullopt;
+
+  const std::uint32_t paletteEntries =
+      bpp <= 8 ? (clrUsed != 0 ? clrUsed : (1u << bpp)) : 0u;
+  if (paletteEntries > 256)
+    return std::nullopt;
+
+  const std::size_t xorOffset = hdrSize + std::size_t(paletteEntries) * 4u;
+  const std::size_t xorStride = ((std::size_t(width) * bpp + 31u) / 32u) * 4u;
+  const std::size_t andStride = ((std::size_t(width) + 31u) / 32u) * 4u;
+  const std::size_t andOffset = xorOffset + xorStride * std::size_t(height);
+  if (xorOffset > imgSize || xorStride * std::size_t(height) > imgSize - xorOffset)
+    return std::nullopt;
+  const bool hasAndMask = andOffset + andStride * std::size_t(height) <= imgSize;
+
+  const std::uint8_t *palette = dib + hdrSize;
+  const std::uint8_t *xorData = dib + xorOffset;
+  const std::uint8_t *andData = hasAndMask ? (dib + andOffset) : nullptr;
+
+  QImage image(width, height, QImage::Format_ARGB32);
+  image.fill(Qt::transparent);
+
+  for (int row = 0; row < height; ++row) {
+    const int srcRow = height - 1 - row; // Bottom-up DIB
+    const std::uint8_t *xorRow = xorData + std::size_t(srcRow) * xorStride;
+    const std::uint8_t *andRow = andData ? (andData + std::size_t(srcRow) * andStride) : nullptr;
+    auto *dst = reinterpret_cast<QRgb *>(image.scanLine(row));
+    for (int col = 0; col < width; ++col) {
+      const bool masked =
+          andRow ? ((andRow[col / 8] >> (7 - (col % 8))) & 1u) != 0u : false;
+      if (bpp == 32) {
+        const std::uint8_t b = xorRow[col * 4 + 0];
+        const std::uint8_t g = xorRow[col * 4 + 1];
+        const std::uint8_t r = xorRow[col * 4 + 2];
+        const std::uint8_t a = xorRow[col * 4 + 3];
+        dst[col] = (a == 0 && masked) ? qRgba(0, 0, 0, 0) : qRgba(r, g, b, a ? a : (masked ? 0 : 255));
+      } else if (bpp == 24) {
+        const std::uint8_t b = xorRow[col * 3 + 0];
+        const std::uint8_t g = xorRow[col * 3 + 1];
+        const std::uint8_t r = xorRow[col * 3 + 2];
+        dst[col] = masked ? qRgba(0, 0, 0, 0) : qRgba(r, g, b, 255);
+      } else {
+        std::uint32_t index = 0;
+        if (bpp == 8)
+          index = xorRow[col];
+        else if (bpp == 4)
+          index = (col & 1) ? (xorRow[col / 2] & 0x0fu) : ((xorRow[col / 2] >> 4) & 0x0fu);
+        else
+          index = (xorRow[col / 8] >> (7 - (col % 8))) & 1u;
+        if (masked || index >= paletteEntries) {
+          dst[col] = qRgba(0, 0, 0, 0);
+        } else {
+          const std::uint8_t b = palette[index * 4 + 0];
+          const std::uint8_t g = palette[index * 4 + 1];
+          const std::uint8_t r = palette[index * 4 + 2];
+          dst[col] = qRgba(r, g, b, 255);
+        }
+      }
+    }
+  }
+
+  const int clampedX = std::clamp(hotX, 0, width - 1);
+  const int clampedY = std::clamp(hotY, 0, height - 1);
+  return QCursor(QPixmap::fromImage(image), clampedX, clampedY);
+}
+
+int NativeCursorSet::loadFromDirectory(const std::filesystem::path &directory) {
+  static constexpr std::pair<CursorKind, const char *> kMappings[] = {
+      {CursorKind::normal, "default.cur"},
+      {CursorKind::select, "select.cur"},
+      {CursorKind::move, "move.cur"},
+      {CursorKind::attack, "attack.cur"},
+      {CursorKind::cast, "spell.cur"},
+      {CursorKind::invalidTarget, "invtarget.cur"},
+      {CursorKind::noMana, "nomana.cur"},
+      {CursorKind::guard, "hover.cur"},
+      {CursorKind::patrol, "move.cur"},
+      {CursorKind::dragBox, "drag.cur"},
+      {CursorKind::scrollLeft, "scrollleft.cur"},
+      {CursorKind::scrollRight, "scrollright.cur"},
+      {CursorKind::scrollUp, "scrollup.cur"},
+      {CursorKind::scrollDown, "scrolldown.cur"},
+  };
+  int loaded = 0;
+  for (const auto &[kind, filename] : kMappings) {
+    const auto path = directory / filename;
+    std::ifstream input(path, std::ios::binary | std::ios::ate);
+    if (!input)
+      continue;
+    const auto size = input.tellg();
+    if (size <= 0 || size > 256 * 1024)
+      continue;
+    std::vector<std::uint8_t> bytes(static_cast<std::size_t>(size));
+    input.seekg(0);
+    if (!input.read(reinterpret_cast<char *>(bytes.data()), size))
+      continue;
+    if (const auto cursor = decodeCurBytes(bytes)) {
+      cursors_.insert(int(kind), *cursor);
+      loadedAssets_.insert(int(kind));
+      ++loaded;
+    }
+  }
+  return loaded;
+}
+
+QCursor NativeCursorSet::cursorFor(CursorKind kind) const {
+  return cursors_.value(int(kind), QCursor(Qt::ArrowCursor));
+}
+
+bool NativeCursorSet::hasLoadedAsset(CursorKind kind) const {
+  return loadedAssets_.contains(int(kind));
+}
+
+NativeInputRouter::NativeInputRouter(QWidget *viewport, QWidget *keyScope, QObject *parent)
+    : QObject(parent), viewport_(viewport), keyScope_(keyScope ? keyScope : viewport) {
+  if (viewport_) {
+    viewport_->setMouseTracking(true);
+    viewport_->installEventFilter(this);
+    rubberBand_ = new QRubberBand(QRubberBand::Rectangle, viewport_);
+    rubberBand_->hide();
+  }
+  if (keyScope_ && keyScope_ != viewport_) {
+    keyScope_->installEventFilter(this);
+  }
+}
+
+NativeInputRouter::~NativeInputRouter() {
+  if (viewport_)
+    viewport_->removeEventFilter(this);
+  if (keyScope_ && keyScope_ != viewport_)
+    keyScope_->removeEventFilter(this);
+}
+
+void NativeInputRouter::setPickAdapter(ViewportPickAdapter adapter) {
+  adapter_ = std::move(adapter);
+  refreshCursor();
+}
+
+void NativeInputRouter::setCursorSet(NativeCursorSet cursors) {
+  cursors_ = std::move(cursors);
+  if (viewport_)
+    viewport_->setCursor(cursors_.cursorFor(currentCursor_));
+}
+
+int NativeInputRouter::loadCursorsFromDirectory(const std::filesystem::path &directory) {
+  const int loaded = cursors_.loadFromDirectory(directory);
+  if (viewport_)
+    viewport_->setCursor(cursors_.cursorFor(currentCursor_));
+  return loaded;
+}
+
+void NativeInputRouter::setSuspended(bool suspended) {
+  if (suspended_ == suspended)
+    return;
+  suspended_ = suspended;
+  if (suspended_) {
+    resetTransientState();
+    if (hoveredUnit_.has_value()) {
+      hoveredUnit_.reset();
+      Q_EMIT hoverChanged(std::nullopt, lastHoverPos_);
+    }
+    applyCursor(CursorKind::normal);
+  } else {
+    refreshCursor();
+  }
+}
+
+void NativeInputRouter::resetTransientState() {
+  leftDragOrigin_.reset();
+  middlePanLast_.reset();
+  if (rubberBand_)
+    rubberBand_->hide();
+}
+
+void NativeInputRouter::refreshCursor() {
+  if (suspended_ || !viewport_ || !pointerInside_)
+    return;
+  updateHover(lastHoverPos_);
+}
+
+bool NativeInputRouter::textInputHasFocus() {
+  QWidget *focus = QApplication::focusWidget();
+  return qobject_cast<QLineEdit *>(focus) != nullptr ||
+         qobject_cast<QTextEdit *>(focus) != nullptr ||
+         qobject_cast<QPlainTextEdit *>(focus) != nullptr ||
+         qobject_cast<QAbstractSpinBox *>(focus) != nullptr ||
+         qobject_cast<QComboBox *>(focus) != nullptr;
+}
+
+bool NativeInputRouter::eventFilter(QObject *watched, QEvent *event) {
+  if (suspended_)
+    return QObject::eventFilter(watched, event);
+
+  if (event->type() == QEvent::WindowDeactivate) {
+    resetTransientState();
+    return false;
+  }
+
+  if (watched == viewport_ && handleViewportEvent(event))
+    return true;
+
+  if ((watched == keyScope_ || watched == viewport_) && event->type() == QEvent::KeyPress &&
+      handleKeyEvent(event))
+    return true;
+
+  return QObject::eventFilter(watched, event);
+}
+
+bool NativeInputRouter::handleViewportEvent(QEvent *event) {
+  switch (event->type()) {
+  case QEvent::Leave: {
+    pointerInside_ = false;
+    if (hoveredUnit_.has_value()) {
+      hoveredUnit_.reset();
+      Q_EMIT hoverChanged(std::nullopt, lastHoverPos_);
+    }
+    if (!leftDragOrigin_ && !middlePanLast_)
+      applyCursor(CursorKind::normal);
+    return false;
+  }
+  case QEvent::MouseMove: {
+    const auto *mouse = static_cast<QMouseEvent *>(event);
+    const QPoint pos = mouse->position().toPoint();
+    pointerInside_ = true;
+    lastHoverPos_ = pos;
+
+    if (middlePanLast_ && (mouse->buttons() & Qt::MiddleButton)) {
+      const QPoint delta = pos - *middlePanLast_;
+      middlePanLast_ = pos;
+      if (!delta.isNull())
+        Q_EMIT cameraPanRequested(-delta.x(), -delta.y());
+      return true;
+    }
+
+    if (leftDragOrigin_) {
+      const QRect area = QRect(*leftDragOrigin_, pos).normalized();
+      const bool box = (pos - *leftDragOrigin_).manhattanLength() >= QApplication::startDragDistance();
+      if (rubberBand_) {
+        rubberBand_->setGeometry(area);
+        rubberBand_->setVisible(box);
+      }
+      applyCursor(box ? CursorKind::dragBox : CursorKind::select);
+      return true;
+    }
+
+    updateHover(pos);
+    return false;
+  }
+  case QEvent::MouseButtonPress:
+  case QEvent::MouseButtonDblClick: {
+    const auto *mouse = static_cast<QMouseEvent *>(event);
+    const QPoint pos = mouse->position().toPoint();
+    pointerInside_ = true;
+    lastHoverPos_ = pos;
+
+    if (mouse->button() == Qt::MiddleButton) {
+      middlePanLast_ = pos;
+      applyCursor(CursorKind::dragBox);
+      return true;
+    }
+
+    const auto aiming = adapter_.aimingSpellId ? adapter_.aimingSpellId() : std::nullopt;
+    const auto directive =
+        adapter_.activeDirective ? adapter_.activeDirective() : CommanderDirective::none;
+    const bool commander = adapter_.isCommanderEnabled && adapter_.isCommanderEnabled();
+    const bool shift = mouse->modifiers().testFlag(Qt::ShiftModifier);
+
+    if (mouse->button() == Qt::LeftButton) {
+      if (aiming) {
+        Q_EMIT aimClickRequested(*aiming, pos);
+        return true;
+      }
+      if (directive != CommanderDirective::none) {
+        Q_EMIT directiveClickRequested(directive, pos);
+        return true;
+      }
+      if (commander) {
+        leftDragOrigin_ = pos;
+        return true;
+      }
+      Q_EMIT actorClickRequested(pos, shift);
+      return true;
+    }
+
+    if (mouse->button() == Qt::RightButton) {
+      resetTransientState();
+      if (rightClickCancelsAim_ && (aiming.has_value() || directive != CommanderDirective::none)) {
+        Q_EMIT cancelRequested();
+        return true;
+      }
+      Q_EMIT orderClickRequested(pos, shift);
+      return true;
+    }
+    return false;
+  }
+  case QEvent::MouseButtonRelease: {
+    const auto *mouse = static_cast<QMouseEvent *>(event);
+    const QPoint pos = mouse->position().toPoint();
+    lastHoverPos_ = pos;
+
+    if (mouse->button() == Qt::MiddleButton && middlePanLast_) {
+      middlePanLast_.reset();
+      updateHover(pos);
+      return true;
+    }
+
+    if (mouse->button() == Qt::LeftButton && leftDragOrigin_) {
+      const QPoint start = *leftDragOrigin_;
+      leftDragOrigin_.reset();
+      if (rubberBand_)
+        rubberBand_->hide();
+      const QRect area = QRect(start, pos).normalized();
+      const bool box = (pos - start).manhattanLength() >= QApplication::startDragDistance();
+      if (box) {
+        std::vector<UnitId> units =
+            adapter_.pickBoxActors ? adapter_.pickBoxActors(area) : std::vector<UnitId>{};
+        Q_EMIT boxSelectionRequested(std::move(units));
+      } else {
+        const bool shift = mouse->modifiers().testFlag(Qt::ShiftModifier);
+        Q_EMIT actorClickRequested(pos, shift);
+      }
+      updateHover(pos);
+      return true;
+    }
+    return false;
+  }
+  default:
+    return false;
+  }
+}
+
+bool NativeInputRouter::handleKeyEvent(QEvent *event) {
+  if (textInputHasFocus())
+    return false;
+  const auto *key = static_cast<QKeyEvent *>(event);
+  const int code = key->key();
+  const Qt::KeyboardModifiers mods = key->modifiers();
+
+  if (code == Qt::Key_Escape) {
+    resetTransientState();
+    Q_EMIT cancelRequested();
+    return true;
+  }
+
+  // Arrow camera panning (always active when not typing in text input).
+  if (code == Qt::Key_Left) {
+    Q_EMIT cameraPanRequested(-panStep_, 0);
+    return true;
+  }
+  if (code == Qt::Key_Right) {
+    Q_EMIT cameraPanRequested(panStep_, 0);
+    return true;
+  }
+  if (code == Qt::Key_Up) {
+    Q_EMIT cameraPanRequested(0, -panStep_);
+    return true;
+  }
+  if (code == Qt::Key_Down) {
+    Q_EMIT cameraPanRequested(0, panStep_);
+    return true;
+  }
+
+  // Camera rotation (, / . matching Chaos.exe, plus Q / E).
+  if ((code == Qt::Key_Comma || code == Qt::Key_Q) && !(mods & (Qt::ControlModifier | Qt::AltModifier))) {
+    Q_EMIT cameraRotateRequested(false);
+    return true;
+  }
+  if ((code == Qt::Key_Period || code == Qt::Key_E) && !(mods & (Qt::ControlModifier | Qt::AltModifier))) {
+    Q_EMIT cameraRotateRequested(true);
+    return true;
+  }
+
+  // Optional WASD camera panning (honors reservedPanChords_).
+  if (wasdPanning_ && !(mods & (Qt::ControlModifier | Qt::AltModifier)) &&
+      !reservedPanChords_.contains(panChordKey(code, mods))) {
+    if (code == Qt::Key_A) {
+      Q_EMIT cameraPanRequested(-panStep_, 0);
+      return true;
+    }
+    if (code == Qt::Key_D) {
+      Q_EMIT cameraPanRequested(panStep_, 0);
+      return true;
+    }
+    if (code == Qt::Key_W) {
+      Q_EMIT cameraPanRequested(0, -panStep_);
+      return true;
+    }
+    if (code == Qt::Key_S) {
+      Q_EMIT cameraPanRequested(0, panStep_);
+      return true;
+    }
+  }
+
+  // Number hotkeys 1-9 for castable spells.
+  if (code >= Qt::Key_1 && code <= Qt::Key_9 && !(mods & (Qt::ControlModifier | Qt::AltModifier))) {
+    Q_EMIT spellHotkeyRequested(QString::number(code - Qt::Key_0));
+    return true;
+  }
+
+  if (code == Qt::Key_Space && !(mods & (Qt::ControlModifier | Qt::AltModifier))) {
+    Q_EMIT spaceActionRequested();
+    return true;
+  }
+
+  if (code == Qt::Key_C && !(mods & (Qt::ControlModifier | Qt::AltModifier))) {
+    Q_EMIT toggleCommanderRequested();
+    return true;
+  }
+
+  if (!(mods & (Qt::ControlModifier | Qt::AltModifier))) {
+    const bool commander = adapter_.isCommanderEnabled && adapter_.isCommanderEnabled();
+    if (commander && code == Qt::Key_G) {
+      Q_EMIT directiveHotkeyRequested(CommanderDirective::guard);
+      return true;
+    }
+    if (commander && code == Qt::Key_P) {
+      Q_EMIT directiveHotkeyRequested(CommanderDirective::patrol);
+      return true;
+    }
+    if (commander && (code == Qt::Key_H || (!wasdPanning_ && code == Qt::Key_S))) {
+      Q_EMIT directiveHotkeyRequested(CommanderDirective::stop);
+      return true;
+    }
+  }
+
+  return false;
+}
+
+void NativeInputRouter::updateHover(const QPoint &pos) {
+  const std::optional<UnitId> hit = adapter_.pickActor ? adapter_.pickActor(pos) : std::nullopt;
+  const CursorKind nextCursor = resolveCursorKind(pos, hit);
+  applyCursor(nextCursor);
+  if (hit != hoveredUnit_ || hit.has_value()) {
+    hoveredUnit_ = hit;
+    Q_EMIT hoverChanged(hoveredUnit_, pos);
+  }
+}
+
+CursorKind NativeInputRouter::resolveCursorKind(const QPoint &pos,
+                                              const std::optional<UnitId> &hit) const {
+  const bool playing = !adapter_.isPlaying || adapter_.isPlaying();
+  if (!playing)
+    return CursorKind::normal;
+
+  const auto aiming = adapter_.aimingSpellId ? adapter_.aimingSpellId() : std::nullopt;
+  if (aiming)
+    return CursorKind::cast;
+
+  const auto directive =
+      adapter_.activeDirective ? adapter_.activeDirective() : CommanderDirective::none;
+  if (directive == CommanderDirective::guard) {
+    if (hit && adapter_.isFriendly && adapter_.isFriendly(*hit))
+      return CursorKind::guard;
+    return hit ? CursorKind::invalidTarget : CursorKind::guard;
+  }
+  if (directive == CommanderDirective::patrol) {
+    const bool ground = !adapter_.pickGround || adapter_.pickGround(pos).has_value();
+    return ground ? CursorKind::patrol : CursorKind::invalidTarget;
+  }
+
+  const bool canOrder = adapter_.hasOrderableSelection && adapter_.hasOrderableSelection();
+  if (hit) {
+    if (canOrder && adapter_.isEnemy && adapter_.isEnemy(*hit))
+      return CursorKind::attack;
+    return CursorKind::select;
+  }
+  if (canOrder && adapter_.pickGround && adapter_.pickGround(pos).has_value())
+    return CursorKind::move;
+
+  return CursorKind::normal;
+}
+
+void NativeInputRouter::applyCursor(CursorKind kind) {
+  if (currentCursor_ == kind)
+    return;
+  currentCursor_ = kind;
+  if (viewport_)
+    viewport_->setCursor(cursors_.cursorFor(kind));
+  Q_EMIT cursorKindChanged(kind);
+}
+
+} // namespace mnm::hud

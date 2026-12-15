@@ -1,0 +1,62 @@
+#pragma once
+
+#include "encounter_scene.hpp"
+#include "../gameplay-hud/hud_snapshot.hpp"
+#include "../native-encounter/encounter.hpp"
+#include <QPoint>
+#include <QString>
+#include <optional>
+#include <vector>
+
+namespace mnm::scene {
+
+// Presentation/control state held by the viewer shell outside the simulation.
+struct EncounterHudViewState {
+  std::uint64_t revision = 0;
+  encounter::BattleMode mode = encounter::BattleMode::standard;
+  bool paused = true;
+  double speedMultiplier = 1.0;
+  bool commanderEnabled = false;
+  hud::Formation formation = hud::Formation::line;
+  hud::Stance stance = hud::Stance::aggressive;
+  hud::CommanderDirective directive = hud::CommanderDirective::none;
+  std::optional<unsigned> aimingSpellId;
+  std::vector<SceneIdentity> selection;
+  std::optional<SceneIdentity> hoveredUnit;
+  QPoint hoverScreenPos;
+  QString feedbackMessage;
+  std::optional<hud::HudDialogueCard> dialogue;
+};
+
+// Conversions between SceneIdentity and semantic hud::UnitId.
+inline hud::UnitId toHudUnitId(SceneIdentity id) {
+  return {static_cast<std::uint32_t>(id.family), id.slot, id.generation};
+}
+
+inline SceneIdentity fromHudUnitId(hud::UnitId id) {
+  return {static_cast<game::Family>(id.family), id.slot, id.generation};
+}
+
+inline encounter::Formation toEncounterFormation(hud::Formation f) {
+  return f == hud::Formation::column ? encounter::Formation::column : encounter::Formation::line;
+}
+
+inline encounter::Directive toEncounterDirective(hud::CommanderDirective d) {
+  switch (d) {
+  case hud::CommanderDirective::guard:
+    return encounter::Directive::guard;
+  case hud::CommanderDirective::patrol:
+    return encounter::Directive::patrol;
+  case hud::CommanderDirective::none:
+  case hud::CommanderDirective::stop:
+  default:
+    return encounter::Directive::automatic;
+  }
+}
+
+// Build a read-only semantic HudSnapshot from the committed EncounterScene state.
+// Never mutates or steps the simulation.
+hud::HudSnapshot buildEncounterHudSnapshot(const EncounterScene &scene,
+                                           const EncounterHudViewState &view);
+
+} // namespace mnm::scene
