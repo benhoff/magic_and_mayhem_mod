@@ -94,11 +94,17 @@ void testCampaignWindowEndToEnd(const std::filesystem::path &assetsRoot) {
   require(window.loadAssets(&err), "campaign window loaded installed assets");
   require(window.currentScreen() == PureNativeCampaignWindow::Screen::MainMenu,
           "starts on Main Menu");
+  require(window.campaignMusic() != nullptr && window.campaignMusic()->active() &&
+              window.campaignMusic()->state().context == mnm::audio::MusicContext::mainMenu &&
+              window.campaignMusic()->state().currentTrack == 2u,
+          "campaign music starts on Main Menu track 2");
 
   // 1. New Game -> Realm Viewer
   require(window.startNewCampaign(&err), "started new campaign");
   require(window.currentScreen() == PureNativeCampaignWindow::Screen::RealmViewer,
           "transitioned to Realm Viewer");
+  require(window.campaignMusic()->state().context == mnm::audio::MusicContext::realmMap,
+          "Realm Viewer switches music to realmMap context");
   require(window.realmViewerWidget() != nullptr, "RealmViewerWidget created");
 
   // 2. Auxiliary screens: Grimoire, Spellbox (assign + persist), Character
@@ -129,6 +135,9 @@ void testCampaignWindowEndToEnd(const std::filesystem::path &assetsRoot) {
   require(window.launchRegionBattle(QStringLiteral("celtic-region-1"), 1, &err),
           "launched pure-native battle for Celtic Region 1");
   require(window.currentScreen() == PureNativeCampaignWindow::Screen::Battle, "on Battle screen");
+  require(window.campaignMusic()->state().context == mnm::audio::MusicContext::battle &&
+              window.campaignMusic()->state().realm == mnm::audio::MusicRealm::celtic,
+          "campaign battle switches music to Celtic battle realm");
   require(window.battleWindow() != nullptr, "PureNativeBattleWindow mounted");
   initializeEmbeddedPureNativeBattleForTests(window.battleWindow());
   require(isEmbeddedPureNativeBattleReady(window.battleWindow()),
@@ -141,6 +150,16 @@ void testCampaignWindowEndToEnd(const std::filesystem::path &assetsRoot) {
   require(window.battleWindow() == nullptr, "battle window torn down cleanly");
   require(window.battleResultWidget()->outcome() == BattleResultWidget::Outcome::Victory,
           "Victory artwork active");
+  require(window.campaignMusic()->state().context == mnm::audio::MusicContext::victory,
+          "Victory battle result switches music to victory context");
+  auto *musicBtn = window.findChild<QPushButton *>(QStringLiteral("campaignMusicToggle"));
+  require(musicBtn != nullptr && musicBtn->isChecked(), "campaignMusicToggle present");
+  musicBtn->click();
+  require(window.campaignMusic()->muted() && musicBtn->text() == QStringLiteral("Music Off"),
+          "campaignMusicToggle mutes campaign music");
+  musicBtn->click();
+  require(!window.campaignMusic()->muted() && musicBtn->text() == QStringLiteral("Music On"),
+          "campaignMusicToggle unmutes campaign music");
   require(window.state().experiencePoints == 90 &&
               window.state().isRegionUnlocked(0, 2) &&
               window.state().isRealmUnlocked(1),

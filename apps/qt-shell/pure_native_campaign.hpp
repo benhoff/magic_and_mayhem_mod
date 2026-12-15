@@ -7,6 +7,7 @@
 #include "main_menu_widget.hpp"
 #include "pure_native_battle_entry.hpp"
 #include "pure_native_campaign_state.hpp"
+#include "pure_native_music_host.hpp"
 #include "realm_viewer_widget.hpp"
 #include "region_entry_widget.hpp"
 #include "save_game_widget.hpp"
@@ -64,6 +65,7 @@ public:
     return regions_;
   }
   QWidget *battleWindow() const { return battle_; }
+  const mnm::shell::PureNativeMusicHost *campaignMusic() const { return music_.get(); }
   MainMenuWidget *mainMenuWidget() const { return mainMenu_; }
   RealmViewerWidget *realmViewerWidget() const { return realmViewer_; }
   RegionEntryWidget *regionEntryWidget() const { return regionEntry_; }
@@ -120,5 +122,7 @@ private:
   SaveGameWidget *saveGame_ = nullptr;
   LoadGameWidget *loadGame_ = nullptr;
   QPointer<QWidget> battle_;
+  std::unique_ptr<mnm::shell::PureNativeMusicHost> music_;
   QPushButton *quickSaveButton_ = nullptr;
+  QPushButton *musicToggleButton_ = nullptr;
 };

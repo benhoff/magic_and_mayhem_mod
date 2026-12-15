@@ -1,72 +1,29 @@
 #include "pure_native_battle_audio.hpp"
 #include "../../assets/asset_file.hpp"
-#include "../../audio/wave_loader.hpp"
 #include <QMediaDevices>
 #include <algorithm>
-#include <cstring>
+#include <stdexcept>
 
 namespace mnm::shell {
 namespace {
 
-struct CueAssetMapping {
-  BattleAudioCue cue;
-  const char *primaryPath;
-  const char *fallbackPath;
-  qint64 cooldownMs;
-};
-
-constexpr CueAssetMapping kCueMappings[] = {
-    {BattleAudioCue::orderClick, "Sounds/Default click.wav", "Sounds/Spell click.wav", 40},
-    {BattleAudioCue::summon, "Sounds/Summon creature.wav", "Sounds/Generic spell cast.wav", 80},
-    {BattleAudioCue::cure, "Sounds/Cure.wav", "Sounds/Generic spell cast.wav", 120},
-    {BattleAudioCue::bloodLust, "Sounds/Bloodlust.wav", "Sounds/Generic spell cast.wav", 120},
-    {BattleAudioCue::magicSphere, "Sounds/Magic sphere.wav", "Sounds/Generic spell cast.wav", 100},
-    {BattleAudioCue::castFail, "Sounds/Spell fail 1.wav", "Sounds/Spell fail 2.wav", 120},
-    {BattleAudioCue::meleeHit, "Sounds/Magic sword.wav", "Sounds/Bone crunch.wav", 90},
-    {BattleAudioCue::creatureDeath, "Sounds/Death.wav", "Sounds/Creature explode.wav", 120},
-    {BattleAudioCue::wizardDeath, "Sounds/Ewiz die.wav", "Sounds/Fwiz die.wav", 200},
-    {BattleAudioCue::manaPulse, "Sounds/Mana recharge.wav", "Sounds/Mana sprite.wav", 500},
-    {BattleAudioCue::victory, "Sounds/Campaniform bell.wav", "Sounds/Mana recharge.wav", 300},
-    {BattleAudioCue::defeat, "Sounds/Fwiz die.wav", "Sounds/Death.wav", 300},
-    {BattleAudioCue::rangedShot, "Sounds/Ranged combat.wav", "Sounds/Magic bow shoot.wav", 90},
-    {BattleAudioCue::fireball, "Sounds/Fireball.wav", "Sounds/Explode 1.wav", 100},
-    {BattleAudioCue::lightning, "Sounds/Ball lightning.wav", "Sounds/Thunder 1.wav", 100},
-    {BattleAudioCue::meteor, "Sounds/Meteor strike.wav", "Sounds/Explode 2.wav", 140},
-    {BattleAudioCue::areaHazard, "Sounds/Fire.wav", "Sounds/Pestilence.wav", 160},
-    {BattleAudioCue::totem, "Sounds/Totem of life.wav", "Sounds/Totem.wav", 140},
-    {BattleAudioCue::bury, "Sounds/Bury.wav", "Sounds/Rock hit grass.wav", 140},
-    {BattleAudioCue::disenchant, "Sounds/Disbelieve.wav", "Sounds/Generic spell cast.wav", 120},
-    {BattleAudioCue::teleport, "Sounds/Teleport.wav", "Sounds/Portal open.wav", 120},
-    {BattleAudioCue::invisibility, "Sounds/Invisibility.wav", "Sounds/Generic spell cast.wav", 120},
-    {BattleAudioCue::gorgonStare, "Sounds/Gorgon stare.wav", "Sounds/Generic spell cast.wav", 120},
-    {BattleAudioCue::levitate, "Sounds/Levitate.wav", "Sounds/Magic wings.wav", 120},
-    {BattleAudioCue::subversion, "Sounds/Subversion.wav", "Sounds/Lure.wav", 120},
-    {BattleAudioCue::buff, "Sounds/Iron skin.wav", "Sounds/Haste.wav", 120},
-    {BattleAudioCue::itemPickup, "Sounds/Pick up.wav", "Sounds/Mana sprite.wav", 100},
-    {BattleAudioCue::castInterrupt, "Sounds/Spell fail 2.wav", "Sounds/Spell fail 1.wav", 120},
-};
-
-qint64 cooldownFor(BattleAudioCue cue) {
-  for (const auto &m : kCueMappings)
-    if (m.cue == cue)
-      return m.cooldownMs;
-  return 60;
-}
-
-std::optional<mnm::audio::Wave> tryLoadWave(mnm::assets::AssetStore &store,
-                                            const char *path) {
-  if (!path || !*path)
-    return std::nullopt;
-  auto opened = store.open(path);
-  auto *filePtr = std::get_if<std::unique_ptr<mnm::assets::AssetFile>>(&opened);
-  if (!filePtr || !*filePtr)
-    return std::nullopt;
-  try {
-    return mnm::audio::loadWave(**filePtr);
-  } catch (const std::exception &) {
-    return std::nullopt;
-  }
-}
+constexpr std::uint32_t kSpellCureId = 41u;
+constexpr std::uint32_t kSpellBloodLustId = 42u;
+constexpr std::uint32_t kSpellMagicSphereId = 73u;
+constexpr std::uint32_t kSpellFireballId = 71u;
+constexpr std::uint32_t kSpellLightningId = 87u;
+constexpr std::uint32_t kSpellMeteorId = 34u;
+constexpr std::uint32_t kSpellAreaHazardId = 33u;
+constexpr std::uint32_t kSpellTotemId = 69u;
+constexpr std::uint32_t kSpellBuryId = 38u;
+constexpr std::uint32_t kSpellDisenchantId = 43u;
+constexpr std::uint32_t kSpellTeleportId = 55u;
+constexpr std::uint32_t kSpellInvisibilityId = 85u;
+constexpr std::uint32_t kSpellGorgonStareId = 46u;
+constexpr std::uint32_t kSpellLevitateId = 80u;
+constexpr std::uint32_t kSpellSubversionId = 54u;
+constexpr std::uint32_t kSpellBuffId = 74u;
+constexpr std::uint32_t kSpellRangedShotId = 93u;
 
 } // namespace
 
@@ -176,6 +133,20 @@ BattleAudioSnapshot captureBattleAudioSnapshot(
       }
     }
   }
+  out.playerWizardAlive = false;
+  out.enemyWizardAlive = false;
+  for (const auto &creature : c.world.creatures) {
+    if (!creature.ai.active || creature.ai.health <= 0)
+      continue;
+    if (creature.ai.type == 0) {
+      if (creature.ai.owner == 0)
+        out.playerWizardAlive = true;
+      else
+        out.enemyWizardAlive = true;
+    } else if (creature.ai.type < out.aliveBySpecies.size()) {
+      ++out.aliveBySpecies[creature.ai.type];
+    }
+  }
   if (status)
     out.result = status->result;
   return out;
@@ -187,158 +158,317 @@ PureNativeBattleAudio::PureNativeBattleAudio(QObject *parent) : QObject(parent) 
 
 PureNativeBattleAudio::~PureNativeBattleAudio() { stop(); }
 
+std::uint64_t PureNativeBattleAudio::nowMs() const {
+  return std::uint64_t(std::max<qint64>(0, clock_.elapsed()));
+}
+
 bool PureNativeBattleAudio::start(const std::filesystem::path &assetsRoot,
                                   bool preferSilent) {
   stop();
   error_.clear();
 
-  auto storeResult = mnm::assets::AssetStore::create(assetsRoot);
-  if (const auto *err = std::get_if<mnm::assets::Error>(&storeResult)) {
-    error_ = QString::fromStdString(err->detail);
-    return false;
-  }
-  auto &store = std::get<mnm::assets::AssetStore>(storeResult);
-
   QAudioDevice audioDevice;
-  std::uint32_t sampleRate = 48000;
-  bool useHardware = false;
+  std::uint32_t outputRate = 48000u;
   if (!preferSilent) {
     audioDevice = QMediaDevices::defaultAudioOutput();
     if (!audioDevice.isNull()) {
-      const auto fmt = mnm::audio::selectOutputFormat(audioDevice);
-      if (fmt.isValid() && fmt.sampleRate() > 0) {
-        sampleRate = std::uint32_t(fmt.sampleRate());
-        useHardware = true;
-      }
+      const auto format = mnm::audio::selectOutputFormat(audioDevice, 48000);
+      if (format.sampleRate() > 0)
+        outputRate = std::uint32_t(format.sampleRate());
     }
   }
 
-  device_ = std::make_unique<mnm::audio::Device>(32 * 1024 * 1024, 128, sampleRate);
-  mnm::audio::BufferId primary = 0;
-  device_->createPrimary(0x81u, primary);
-  device_->setPrimaryVolume(muted_ ? -10000 : -300);
-  device_->playPrimary(1u);
+  try {
+    auto catalog = mnm::audio::SoundCatalog::load(assetsRoot);
+    auto storeResult = mnm::assets::AssetStore::create(assetsRoot);
+    if (const auto *err = std::get_if<mnm::assets::Error>(&storeResult)) {
+      error_ = QString::fromStdString(err->detail);
+      return false;
+    }
+    auto store = std::get<mnm::assets::AssetStore>(std::move(storeResult));
 
-  for (const auto &mapping : kCueMappings) {
-    auto wave = tryLoadWave(store, mapping.primaryPath);
-    if (!wave)
-      wave = tryLoadWave(store, mapping.fallbackPath);
-    if (!wave || wave->samples.empty())
-      continue;
-    mnm::audio::BufferId id = 0;
-    if (device_->createStatic(0xeau, wave->format, wave->samples.size(), id) !=
-        mnm::audio::Error::ok)
-      continue;
-    mnm::audio::WriteLock lock;
-    if (device_->lock(id, 0, wave->samples.size(), 0, lock) !=
-        mnm::audio::Error::ok) {
-      device_->release(id);
-      continue;
+    player_ = std::make_unique<mnm::audio::SoundCatalogPlayer>(
+        std::move(catalog), std::move(store), outputRate, 64u * 1024u * 1024u);
+    player_->setMuted(muted_);
+
+    // Preload core system & staple spell sounds so first click/cast has zero disk hitch.
+    const mnm::audio::SystemSoundCue preloadCues[] = {
+        mnm::audio::SystemSoundCue::orderClick,
+        mnm::audio::SystemSoundCue::spellClick,
+        mnm::audio::SystemSoundCue::summonCast,
+        mnm::audio::SystemSoundCue::castFail,
+        mnm::audio::SystemSoundCue::castInterrupt,
+        mnm::audio::SystemSoundCue::itemPickup,
+        mnm::audio::SystemSoundCue::genericMeleeHit,
+        mnm::audio::SystemSoundCue::creatureExplode,
+        mnm::audio::SystemSoundCue::friendlyWizardDeath,
+        mnm::audio::SystemSoundCue::enemyWizardDeath,
+        mnm::audio::SystemSoundCue::manaRecharge,
+        mnm::audio::SystemSoundCue::victorySting,
+        mnm::audio::SystemSoundCue::defeatSting,
+    };
+    for (const auto cue : preloadCues) {
+      const auto id = player_->catalog().systemCueSoundId(cue);
+      if (id > 0)
+        player_->preloadSoundId(id);
     }
-    std::memcpy(lock.first.data, wave->samples.data(), wave->samples.size());
-    if (device_->unlock(lock, wave->samples.size(), 0) != mnm::audio::Error::ok) {
-      device_->release(id);
-      continue;
+    for (const std::uint32_t spellId : {kSpellCureId, kSpellMagicSphereId, kSpellBloodLustId}) {
+      if (const auto id = player_->catalog().spellSoundId(spellId, mnm::audio::SpellSoundPhase::cast))
+        player_->preloadSoundId(*id);
     }
-    cueBuffers_[mapping.cue] = id;
+  } catch (const std::exception &e) {
+    error_ = QString::fromUtf8(e.what());
+    player_.reset();
+    return false;
   }
 
-  output_ = std::make_unique<mnm::audio::QtOutput>(*device_, this);
-  output_->failed = [this](const QString &message) {
-    error_ = message;
-    if (output_ && !output_->silent())
-      output_->startSilent();
-  };
-  if (useHardware) {
-    if (!output_->start(audioDevice)) {
-      error_ = output_->lastError();
-      output_->startSilent();
-    }
-  } else {
+  output_ = std::make_unique<mnm::audio::QtOutput>(player_->device(), this);
+  if (preferSilent || audioDevice.isNull() || !output_->start(audioDevice)) {
     output_->startSilent();
   }
-  return running() && !cueBuffers_.empty();
+  if (!output_->running()) {
+    error_ = output_->lastError().isEmpty()
+                 ? QStringLiteral("Failed to start native battle audio output")
+                 : output_->lastError();
+    stop();
+    return false;
+  }
+
+  return true;
 }
 
 void PureNativeBattleAudio::stop() {
   if (output_) {
-    output_->failed = {};
     output_->stop();
+    output_.reset();
   }
-  output_.reset();
-  activeVoices_.clear();
-  cueBuffers_.clear();
-  lastPlayedMs_.clear();
-  device_.reset();
+  if (player_) {
+    player_->stopAll();
+    player_.reset();
+  }
 }
 
 void PureNativeBattleAudio::setMuted(bool muted) {
   muted_ = muted;
-  if (device_)
-    device_->setPrimaryVolume(muted_ ? -10000 : -300);
+  if (player_)
+    player_->setMuted(muted_);
 }
 
-void PureNativeBattleAudio::reapCompletedVoices() {
-  if (!device_)
-    return;
-  auto it = activeVoices_.begin();
-  while (it != activeVoices_.end()) {
-    const auto voice = device_->voice(*it);
-    if (!voice || voice->playback != mnm::audio::Playback::playing) {
-      device_->release(*it);
-      it = activeVoices_.erase(it);
-    } else {
-      ++it;
-    }
+std::size_t PureNativeBattleAudio::loadedCueCount() const {
+  return player_ ? player_->cachedBufferCount() : 0;
+}
+
+std::size_t PureNativeBattleAudio::catalogEntryCount() const {
+  return player_ ? player_->catalog().entryCount() : 0;
+}
+
+std::size_t PureNativeBattleAudio::playableEntryCount() const {
+  return player_ ? player_->catalog().playableEntryCount() : 0;
+}
+
+std::size_t PureNativeBattleAudio::spellProfileCount() const {
+  return player_ ? player_->catalog().spellProfileCount() : 0;
+}
+
+std::uint64_t PureNativeBattleAudio::playedCount() const {
+  return player_ ? player_->playedCount() : 0;
+}
+
+std::optional<std::int32_t> PureNativeBattleAudio::lastSoundId() const {
+  return player_ ? player_->lastPlayedSoundId() : std::nullopt;
+}
+
+bool PureNativeBattleAudio::playSystem(mnm::audio::SystemSoundCue cue,
+                                       std::int32_t volumeAttenuation) {
+  if (!player_ || !running() || muted_)
+    return false;
+  return player_->playSystem(cue, nowMs(), volumeAttenuation, 0, 50);
+}
+
+bool PureNativeBattleAudio::playSpell(std::uint32_t spellId,
+                                      mnm::audio::SpellSoundPhase phase,
+                                      std::int32_t volumeAttenuation) {
+  if (!player_ || !running() || muted_)
+    return false;
+  const bool ok = player_->playSpell(spellId, phase, nowMs(), volumeAttenuation, 0, 80);
+  if (ok) {
+    lastCue_ = audioCueForSpell(spellId);
   }
+  return ok;
+}
+
+bool PureNativeBattleAudio::playSpecies(std::uint32_t speciesId,
+                                        mnm::audio::SpeciesSoundAction action,
+                                        bool enemyWizard,
+                                        std::int32_t volumeAttenuation) {
+  if (!player_ || !running() || muted_)
+    return false;
+  const bool ok =
+      player_->playSpecies(speciesId, action, nowMs(), volumeAttenuation, 0, enemyWizard, 80);
+  if (ok) {
+    if (action == mnm::audio::SpeciesSoundAction::death)
+      lastCue_ = (speciesId == 0) ? BattleAudioCue::wizardDeath : BattleAudioCue::creatureDeath;
+    else if (action == mnm::audio::SpeciesSoundAction::meleeAttack ||
+             action == mnm::audio::SpeciesSoundAction::rangedAttack)
+      lastCue_ = BattleAudioCue::meleeHit;
+    else if (action == mnm::audio::SpeciesSoundAction::summonAck)
+      lastCue_ = BattleAudioCue::summon;
+  }
+  return ok;
 }
 
 bool PureNativeBattleAudio::play(BattleAudioCue cue, std::int32_t volumeAttenuation) {
-  if (!device_ || !running())
-    return false;
-  const auto bufIt = cueBuffers_.find(cue);
-  if (bufIt == cueBuffers_.end())
+  if (!player_ || !running() || muted_)
     return false;
 
-  const qint64 now = clock_.elapsed();
-  const auto lastIt = lastPlayedMs_.find(cue);
-  if (lastIt != lastPlayedMs_.end() && now - lastIt->second < cooldownFor(cue))
-    return false;
-
-  reapCompletedVoices();
-  while (activeVoices_.size() >= 16) {
-    device_->stop(activeVoices_.front());
-    device_->release(activeVoices_.front());
-    activeVoices_.erase(activeVoices_.begin());
+  const auto now = nowMs();
+  bool ok = false;
+  switch (cue) {
+  case BattleAudioCue::orderClick:
+    ok = player_->playSystem(mnm::audio::SystemSoundCue::orderClick, now, volumeAttenuation, 0, 40);
+    break;
+  case BattleAudioCue::summon:
+    ok = player_->playSystem(mnm::audio::SystemSoundCue::summonCast, now, volumeAttenuation, 0, 80);
+    break;
+  case BattleAudioCue::cure:
+    ok = player_->playSpell(kSpellCureId, mnm::audio::SpellSoundPhase::cast, now, volumeAttenuation,
+                            0, 100);
+    break;
+  case BattleAudioCue::bloodLust:
+    ok = player_->playSpell(kSpellBloodLustId, mnm::audio::SpellSoundPhase::cast, now,
+                            volumeAttenuation, 0, 100);
+    break;
+  case BattleAudioCue::magicSphere:
+    ok = player_->playSpell(kSpellMagicSphereId, mnm::audio::SpellSoundPhase::cast, now,
+                            volumeAttenuation, 0, 90);
+    break;
+  case BattleAudioCue::castFail:
+    ok = player_->playSystem(mnm::audio::SystemSoundCue::castFail, now, volumeAttenuation, 0, 100);
+    break;
+  case BattleAudioCue::meleeHit:
+    ok = player_->playSystem(mnm::audio::SystemSoundCue::genericMeleeHit, now, volumeAttenuation, 0,
+                             80);
+    break;
+  case BattleAudioCue::creatureDeath:
+    ok = player_->playSystem(mnm::audio::SystemSoundCue::creatureExplode, now, volumeAttenuation, 0,
+                             100);
+    break;
+  case BattleAudioCue::wizardDeath:
+    ok = player_->playSystem(mnm::audio::SystemSoundCue::enemyWizardDeath, now, volumeAttenuation,
+                             0, 180);
+    break;
+  case BattleAudioCue::manaPulse:
+    ok = player_->playSystem(mnm::audio::SystemSoundCue::manaRecharge, now, volumeAttenuation, 0,
+                             400);
+    break;
+  case BattleAudioCue::victory:
+    ok = player_->playSystem(mnm::audio::SystemSoundCue::victorySting, now, volumeAttenuation, 0,
+                             250);
+    break;
+  case BattleAudioCue::defeat:
+    ok = player_->playSystem(mnm::audio::SystemSoundCue::defeatSting, now, volumeAttenuation, 0,
+                             250);
+    break;
+  case BattleAudioCue::rangedShot:
+    ok = player_->playSpell(kSpellRangedShotId, mnm::audio::SpellSoundPhase::cast, now,
+                            volumeAttenuation, 0, 80);
+    break;
+  case BattleAudioCue::fireball:
+    ok = player_->playSpell(kSpellFireballId, mnm::audio::SpellSoundPhase::cast, now,
+                            volumeAttenuation, 0, 90);
+    break;
+  case BattleAudioCue::lightning:
+    ok = player_->playSpell(kSpellLightningId, mnm::audio::SpellSoundPhase::cast, now,
+                            volumeAttenuation, 0, 90);
+    break;
+  case BattleAudioCue::meteor:
+    ok = player_->playSpell(kSpellMeteorId, mnm::audio::SpellSoundPhase::cast, now,
+                            volumeAttenuation, 0, 120);
+    break;
+  case BattleAudioCue::areaHazard:
+    ok = player_->playSpell(kSpellAreaHazardId, mnm::audio::SpellSoundPhase::cast, now,
+                            volumeAttenuation, 0, 140);
+    break;
+  case BattleAudioCue::totem:
+    ok = player_->playSpell(kSpellTotemId, mnm::audio::SpellSoundPhase::cast, now,
+                            volumeAttenuation, 0, 120);
+    break;
+  case BattleAudioCue::bury:
+    ok = player_->playSpell(kSpellBuryId, mnm::audio::SpellSoundPhase::cast, now,
+                            volumeAttenuation, 0, 120);
+    break;
+  case BattleAudioCue::disenchant:
+    ok = player_->playSpell(kSpellDisenchantId, mnm::audio::SpellSoundPhase::cast, now,
+                            volumeAttenuation, 0, 110);
+    break;
+  case BattleAudioCue::teleport:
+    ok = player_->playSpell(kSpellTeleportId, mnm::audio::SpellSoundPhase::cast, now,
+                            volumeAttenuation, 0, 110);
+    break;
+  case BattleAudioCue::invisibility:
+    ok = player_->playSpell(kSpellInvisibilityId, mnm::audio::SpellSoundPhase::cast, now,
+                            volumeAttenuation, 0, 110);
+    break;
+  case BattleAudioCue::gorgonStare:
+    ok = player_->playSpell(kSpellGorgonStareId, mnm::audio::SpellSoundPhase::cast, now,
+                            volumeAttenuation, 0, 110);
+    break;
+  case BattleAudioCue::levitate:
+    ok = player_->playSpell(kSpellLevitateId, mnm::audio::SpellSoundPhase::cast, now,
+                            volumeAttenuation, 0, 110);
+    break;
+  case BattleAudioCue::subversion:
+    ok = player_->playSpell(kSpellSubversionId, mnm::audio::SpellSoundPhase::cast, now,
+                            volumeAttenuation, 0, 110);
+    break;
+  case BattleAudioCue::buff:
+    ok = player_->playSpell(kSpellBuffId, mnm::audio::SpellSoundPhase::cast, now,
+                            volumeAttenuation, 0, 110);
+    break;
+  case BattleAudioCue::itemPickup:
+    ok = player_->playSystem(mnm::audio::SystemSoundCue::itemPickup, now, volumeAttenuation, 0, 90);
+    break;
+  case BattleAudioCue::castInterrupt:
+    ok = player_->playSystem(mnm::audio::SystemSoundCue::castInterrupt, now, volumeAttenuation, 0,
+                             100);
+    break;
   }
-
-  mnm::audio::BufferId voiceId = 0;
-  if (device_->duplicate(bufIt->second, voiceId) != mnm::audio::Error::ok)
-    return false;
-  device_->setVolume(voiceId, std::clamp(volumeAttenuation, -10000, 0));
-  if (device_->play(voiceId, 0) != mnm::audio::Error::ok) {
-    device_->release(voiceId);
-    return false;
-  }
-  activeVoices_.push_back(voiceId);
-  lastPlayedMs_[cue] = now;
-  lastCue_ = cue;
-  ++playedCount_;
-  return true;
+  if (ok)
+    lastCue_ = cue;
+  return ok;
 }
 
 void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
                                               const BattleAudioSnapshot &after) {
-  if (after.result != before.result) {
+  if (!player_ || !running() || muted_)
+    return;
+
+  // Outcome transition takes priority.
+  if (before.result == mnm::scene::BattleResult::playing &&
+      after.result != mnm::scene::BattleResult::playing) {
     if (after.result == mnm::scene::BattleResult::victory) {
-      play(BattleAudioCue::wizardDeath, -300);
-      play(BattleAudioCue::victory, -200);
-      return;
+      play(BattleAudioCue::wizardDeath, -350);
+      play(BattleAudioCue::victory, -300);
+    } else {
+      playSystem(mnm::audio::SystemSoundCue::friendlyWizardDeath, -350);
+      play(BattleAudioCue::defeat, -300);
     }
-    if (after.result == mnm::scene::BattleResult::defeat) {
-      play(BattleAudioCue::defeat, -200);
-      return;
+    return;
+  }
+
+  // Species-specific summon acknowledgment when new creature(s) enter play.
+  if (after.summons > before.summons) {
+    bool playedSpeciesAck = false;
+    for (std::uint32_t sp = 1; sp < after.aliveBySpecies.size(); ++sp) {
+      if (after.aliveBySpecies[sp] > before.aliveBySpecies[sp]) {
+        if (playSpecies(sp, mnm::audio::SpeciesSoundAction::summonAck, false, -500)) {
+          playedSpeciesAck = true;
+          break;
+        }
+      }
     }
+    if (!playedSpeciesAck)
+      play(BattleAudioCue::summon, -450);
   }
   if (after.interruptions > before.interruptions)
     play(BattleAudioCue::castInterrupt, -400);
@@ -365,18 +495,39 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
     play(BattleAudioCue::fireball, -500);
   if (after.creatureProjectilesActive > before.creatureProjectilesActive)
     play(BattleAudioCue::rangedShot, -650);
-  if (after.deaths > before.deaths)
-    play(BattleAudioCue::creatureDeath, -400);
-  if (after.summons > before.summons)
-    play(BattleAudioCue::summon, -500);
   if (after.heals > before.heals)
-    play(BattleAudioCue::cure, -500);
+    play(BattleAudioCue::cure, -450);
   if (after.impacts > before.impacts)
-    play(BattleAudioCue::magicSphere, -500);
-  else if (after.hits > before.hits)
-    play(BattleAudioCue::meleeHit, -700);
+    playSpell(kSpellMagicSphereId, mnm::audio::SpellSoundPhase::impact, -450);
+
+  // Species-specific death sounds when creatures die.
+  if (after.deaths > before.deaths) {
+    bool playedSpeciesDeath = false;
+    if (before.enemyWizardAlive && !after.enemyWizardAlive) {
+      playedSpeciesDeath =
+          playSystem(mnm::audio::SystemSoundCue::enemyWizardDeath, -400);
+    } else if (before.playerWizardAlive && !after.playerWizardAlive) {
+      playedSpeciesDeath =
+          playSystem(mnm::audio::SystemSoundCue::friendlyWizardDeath, -400);
+    } else {
+      for (std::uint32_t sp = 1; sp < before.aliveBySpecies.size(); ++sp) {
+        if (before.aliveBySpecies[sp] > after.aliveBySpecies[sp]) {
+          if (playSpecies(sp, mnm::audio::SpeciesSoundAction::death, false, -450)) {
+            playedSpeciesDeath = true;
+            break;
+          }
+        }
+      }
+    }
+    if (!playedSpeciesDeath)
+      play(BattleAudioCue::creatureDeath, -450);
+  }
+  if (after.hits > before.hits) {
+    play(BattleAudioCue::meleeHit, -650);
+  }
+
   if (after.regeneration > before.regeneration)
-    play(BattleAudioCue::manaPulse, -1200);
+    play(BattleAudioCue::manaPulse, -850);
 }
 
 } // namespace mnm::shell

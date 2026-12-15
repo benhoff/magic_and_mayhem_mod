@@ -58,10 +58,18 @@ void testScenarioCatalogAndNativeAudio(const fs::path &install) {
   mnm::shell::PureNativeBattleAudio audio;
   check(audio.start(install, true), "native battle audio failed to start in silent mode");
   check(audio.running() && audio.silent(), "audio should run on silent clock");
-  check(audio.loadedCueCount() >= 24, "expected >= 24 installed Sounds/*.wav cues loaded (base + S5/S6)");
+  check(audio.catalogEntryCount() >= 100 && audio.spellProfileCount() >= 20,
+        "expected Sounds.ini catalog entries and spells.cfg profiles loaded");
+  check(audio.loadedCueCount() >= 12, "expected >= 12 preloaded catalog WAV buffers");
   check(audio.play(mnm::shell::BattleAudioCue::summon), "play summon cue");
   check(audio.playedCount() == 1 && audio.lastCue() == mnm::shell::BattleAudioCue::summon,
         "summon cue telemetry");
+  check(audio.playSpecies(21u, mnm::audio::SpeciesSoundAction::death),
+        "play data-driven Troll species death sound");
+  check(audio.playSpell(71u, mnm::audio::SpellSoundPhase::cast),
+        "play data-driven Fireball spell cast sound");
+  check(audio.lastSoundId().has_value() && *audio.lastSoundId() > 0,
+        "catalog player recorded concrete sound ID");
   check(mnm::shell::audioCueForSpell(38) == mnm::shell::BattleAudioCue::bury, "spell 38 -> bury cue");
   check(mnm::shell::audioCueForSpell(87) == mnm::shell::BattleAudioCue::lightning,
         "spell 87 -> lightning cue");
@@ -77,6 +85,7 @@ void testScenarioCatalogAndNativeAudio(const fs::path &install) {
   check(!audio.muted(), "unmute toggle");
 
   mnm::shell::BattleAudioSnapshot before, after;
+  before.aliveBySpecies[17] = 1;
   after.hits = 1;
   after.deaths = 1;
   after.regeneration = 1;
@@ -85,8 +94,8 @@ void testScenarioCatalogAndNativeAudio(const fs::path &install) {
   after.itemsCollected = 1;
   after.interruptions = 1;
   audio.observeTransition(before, after);
-  check(audio.playedCount() >= 8,
-        "transition observer should trigger hit/death/mana + S6 bury/lightning/item/interrupt cues");
+  check(audio.playedCount() >= 10,
+        "transition observer should trigger species death/hit/mana + S6 bury/lightning/item/interrupt cues");
   audio.stop();
   check(!audio.running(), "audio stop");
 }
@@ -121,6 +130,13 @@ void testRealmPickerWindowAndAudio(const fs::path &install) {
   check(window.battleAudio() != nullptr && window.battleAudio()->running() &&
             window.battleAudio()->loadedCueCount() >= 10,
         "PureNativeBattleWindow native audio not running");
+  auto *musicBtn = window.findChild<QPushButton *>("musicToggle");
+  check(musicBtn != nullptr && musicBtn->isChecked(), "musicToggle missing or unchecked");
+  check(window.battleMusic() != nullptr && window.battleMusic()->active() &&
+            window.battleMusic()->state().context == mnm::audio::MusicContext::battle &&
+            window.battleMusic()->state().realm == mnm::audio::MusicRealm::celtic &&
+            window.battleMusic()->state().currentTrack >= 2,
+        "PureNativeBattleWindow music controller should be playing Celtic battle track");
 
   // Summon a Hero (spell 5) via HUD button and confirm audio cue fired.
   const auto playedBefore = window.battleAudio()->playedCount();
@@ -137,12 +153,18 @@ void testRealmPickerWindowAndAudio(const fs::path &install) {
   check(window.session()->battle().has_value() &&
             window.session()->battle()->realmLabel == "Greek/Plains/GPsec01",
         "scenario picker did not switch active session to GPsec01");
+  check(window.battleMusic()->state().realm == mnm::audio::MusicRealm::greek &&
+            window.battleMusic()->state().context == mnm::audio::MusicContext::battle,
+        "switching to GPsec01 did not transition RealmMusicController to Greek realm");
 
-  // Toggle audio mute button.
+  // Toggle audio and music mute buttons.
   audioBtn->click();
+  musicBtn->click();
   QApplication::processEvents();
   check(window.battleAudio()->muted() && audioBtn->text() == QStringLiteral("SFX Off"),
         "audioToggle did not mute battle audio");
+  check(window.battleMusic()->muted() && musicBtn->text() == QStringLiteral("Music Off"),
+        "musicToggle did not mute battle music");
 }
 
 void testSpellbookWindowS5S6(const fs::path &install) {

@@ -248,6 +248,22 @@ PureNativeBattleWindow::PureNativeBattleWindow(PureNativeBattleOptions options, 
   });
   leading->addWidget(audioToggle_);
 
+  if (!options_.campaignEmbedded) {
+    musicToggle_ = new QPushButton(options_.enableAudio ? QStringLiteral("Music On")
+                                                        : QStringLiteral("Music Off"));
+    musicToggle_->setObjectName(QStringLiteral("musicToggle"));
+    musicToggle_->setCheckable(true);
+    musicToggle_->setChecked(options_.enableAudio);
+    musicToggle_->setFocusPolicy(Qt::NoFocus);
+    musicToggle_->setToolTip(QStringLiteral("Toggle pure-native realm background music."));
+    connect(musicToggle_, &QPushButton::toggled, this, [this](bool enabled) {
+      if (music_)
+        music_->setMuted(!enabled);
+      musicToggle_->setText(enabled ? QStringLiteral("Music On") : QStringLiteral("Music Off"));
+    });
+    leading->addWidget(musicToggle_);
+  }
+
   if (options_.campaignEmbedded) {
     auto *retreatButton = new QPushButton(QStringLiteral("Return to Realm"));
     retreatButton->setObjectName(QStringLiteral("returnToRealm"));
@@ -261,10 +277,14 @@ PureNativeBattleWindow::PureNativeBattleWindow(PureNativeBattleOptions options, 
   }
 
   if (options_.enableAudio) {
-    audio_ = std::make_unique<mnm::shell::PureNativeBattleAudio>(this);
     const bool preferSilent =
         options_.silentAudio || options_.smokeTest || options_.benchmarkReport.has_value();
+    audio_ = std::make_unique<mnm::shell::PureNativeBattleAudio>(this);
     audio_->start(install_, preferSilent);
+    if (!options_.campaignEmbedded) {
+      music_ = std::make_unique<mnm::shell::PureNativeMusicHost>(this);
+      music_->start(install_, {}, preferSilent);
+    }
   }
   syncScenarioControls();
 
@@ -519,6 +539,8 @@ PureNativeBattleWindow::~PureNativeBattleWindow() {
     viewport_->frameOverlay = {};
     viewport_->setGpuFrame({});
   }
+  if (music_)
+    music_->stop();
   if (audio_)
     audio_->stop();
   session_.reset();
@@ -537,6 +559,12 @@ void PureNativeBattleWindow::stepSession() {
     feedback_ = QStringLiteral("Cast interrupted!");
   if (audio_)
     audio_->observeTransition(before, after);
+  if (music_ && before.result == BattleResult::playing && after.result != BattleResult::playing) {
+    if (after.result == BattleResult::victory)
+      music_->enterVictory(120);
+    else
+      music_->enterDefeat(120);
+  }
 }
 
 void PureNativeBattleWindow::syncScenarioControls() {
@@ -720,6 +748,11 @@ void PureNativeBattleWindow::start(std::optional<std::filesystem::path> checkpoi
   gpuDirect_ = useSharedGl;
   lastAudioSnapshot_ =
       mnm::shell::captureBattleAudioSnapshot(session_->committed(), session_->battle());
+  if (music_) {
+    const std::string musicLabel =
+        !status->realmLabel.empty() ? status->realmLabel : std::string("Celtic/Plains");
+    music_->enterBattleForLabel(musicLabel, 150);
+  }
 
   seed_->setText(QString::number(session_->committed().seed));
   seed_->clearFocus();
@@ -983,8 +1016,10 @@ void PureNativeBattleWindow::handleAimClick(unsigned spell, const QPoint &widget
   const auto after = session_->battle();
   lastAudioSnapshot_ =
       mnm::shell::captureBattleAudioSnapshot(session_->committed(), after);
-  if (audio_)
-    audio_->play(mnm::shell::audioCueForSpell(spell), -400);
+  if (audio_) {
+    if (!audio_->playSpell(spell, mnm::audio::SpellSoundPhase::cast, -400))
+      audio_->play(mnm::shell::audioCueForSpell(spell), -400);
+  }
   const QString sname = QString::fromLatin1(spellName(spell));
   if (after && after->pendingCast && after->pendingCast->spellId == spell) {
     feedback_ = QStringLiteral("Channeling %1 (%2t)...")

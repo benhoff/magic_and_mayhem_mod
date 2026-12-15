@@ -1,0 +1,200 @@
+#include "pure_native_music_host.hpp"
+#include <QAudioDevice>
+#include <QMediaDevices>
+#include <stdexcept>
+#include <vector>
+
+namespace mnm::shell {
+namespace {
+
+// Deterministic silent transport advertising standard Magic & Mayhem CD tracks
+// (2..13) when prepared CD WAV files are absent or headless testing is active.
+class SilentRealmMusicTransport final : public mnm::audio::RealmMusicTransport {
+public:
+  bool playTrack(std::uint32_t track, bool loop) override {
+    if (track < 2 || track > 13)
+      return false;
+    activeTrack_ = track;
+    looping_ = loop;
+    paused_ = false;
+    return true;
+  }
+  void stop() override {
+    activeTrack_ = 0;
+    paused_ = false;
+  }
+  bool pause() override {
+    if (activeTrack_ == 0)
+      return false;
+    paused_ = true;
+    return true;
+  }
+  bool resume() override {
+    if (activeTrack_ == 0)
+      return false;
+    paused_ = false;
+    return true;
+  }
+  void setVolume(std::uint16_t level) override { volume_ = level; }
+  std::vector<std::uint32_t> availableTracks() const override {
+    return {2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13};
+  }
+
+private:
+  std::uint32_t activeTrack_ = 0;
+  bool looping_ = false;
+  bool paused_ = false;
+  std::uint16_t volume_ = 65535;
+};
+
+std::filesystem::path findPreparedMusicCatalog(const std::filesystem::path &assetsRoot,
+                                               const std::filesystem::path &explicitDir) {
+  std::error_code ec;
+  if (!explicitDir.empty() && std::filesystem::is_regular_file(explicitDir / "manifest.json", ec))
+    return explicitDir;
+
+  // Check standard repo-relative catalog locations beside assetsRoot (e.g. working/game-nocd ->
+  // working/assets/native-cd-audio-20261012).
+  const auto candidate1 = assetsRoot.parent_path() / "assets" / "native-cd-audio-20261012";
+  if (std::filesystem::is_regular_file(candidate1 / "manifest.json", ec))
+    return candidate1;
+  const auto candidate2 = std::filesystem::path("working/assets/native-cd-audio-20261012");
+  if (std::filesystem::is_regular_file(candidate2 / "manifest.json", ec))
+    return candidate2;
+  return {};
+}
+
+} // namespace
+
+PureNativeMusicHost::PureNativeMusicHost(QObject *parent)
+    : QObject(parent), fadeTimer_(new QTimer(this)) {
+  fadeTimer_->setInterval(40);
+  connect(fadeTimer_, &QTimer::timeout, this, [this] {
+    if (controller_)
+      controller_->advanceFade(40);
+  });
+}
+
+PureNativeMusicHost::~PureNativeMusicHost() { stop(); }
+
+bool PureNativeMusicHost::start(const std::filesystem::path &assetsRoot,
+                                const std::filesystem::path &musicCatalogDir,
+                                bool preferSilent) {
+  stop();
+  error_.clear();
+
+  mnm::audio::MusicConfig config;
+  try {
+    config = mnm::audio::MusicConfig::load(assetsRoot);
+  } catch (const std::exception &e) {
+    error_ = QString::fromUtf8(e.what());
+    // Fall back to default CFG/music.cfg constants so tests/minimal roots still work.
+    config = mnm::audio::MusicConfig{};
+  }
+
+  std::unique_ptr<mnm::audio::RealmMusicTransport> transport;
+  const auto catalogPath = findPreparedMusicCatalog(assetsRoot, musicCatalogDir);
+  if (!catalogPath.empty()) {
+    const bool audible = !preferSilent && !QMediaDevices::defaultAudioOutput().isNull();
+    auto svc = std::make_unique<mnm::audio::MusicService>(
+        mnm::audio::makeQtMusicOutput(audible), this);
+    if (svc->initialize(catalogPath)) {
+      transport = mnm::audio::makeMusicServiceTransport(*svc);
+      service_ = std::move(svc);
+      hasPreparedTracks_ = true;
+      audible_ = audible;
+    }
+  }
+
+  if (!transport) {
+    transport = std::make_unique<SilentRealmMusicTransport>();
+    hasPreparedTracks_ = false;
+    audible_ = false;
+  }
+
+  controller_ = std::make_unique<mnm::audio::RealmMusicController>(
+      std::move(config), std::move(transport), 17u);
+  controller_->setMuted(muted_);
+  fadeTimer_->start();
+  return true;
+}
+
+void PureNativeMusicHost::stop() {
+  if (fadeTimer_)
+    fadeTimer_->stop();
+  if (controller_) {
+    controller_->stop(0);
+    controller_.reset();
+  }
+  if (service_) {
+    service_->close();
+    service_.reset();
+  }
+  audible_ = false;
+  hasPreparedTracks_ = false;
+}
+
+bool PureNativeMusicHost::enterMainMenu(std::uint32_t fadeMs) {
+  return controller_ && controller_->enterMainMenu(effectiveFadeMs(fadeMs));
+}
+
+bool PureNativeMusicHost::enterRealmMap(std::uint32_t fadeMs) {
+  return controller_ && controller_->enterRealmMap(effectiveFadeMs(fadeMs));
+}
+
+bool PureNativeMusicHost::enterBattleForLabel(std::string_view realmOrSection,
+                                              std::uint32_t fadeMs) {
+  if (!controller_)
+    return false;
+  if (const auto colon = realmOrSection.find(':'); colon != std::string_view::npos)
+    realmOrSection = realmOrSection.substr(colon + 1);
+  return controller_->enterBattleForLabel(realmOrSection, effectiveFadeMs(fadeMs));
+}
+
+bool PureNativeMusicHost::enterVictory(std::uint32_t fadeMs) {
+  return controller_ && controller_->enterVictory(effectiveFadeMs(fadeMs));
+}
+
+bool PureNativeMusicHost::enterDefeat(std::uint32_t fadeMs) {
+  return controller_ && controller_->enterDefeat(effectiveFadeMs(fadeMs));
+}
+
+void PureNativeMusicHost::setMuted(bool muted) {
+  muted_ = muted;
+  if (controller_)
+    controller_->setMuted(muted_);
+}
+
+bool PureNativeMusicHost::muted() const {
+  return controller_ ? controller_->state().muted : muted_;
+}
+
+mnm::audio::RealmMusicState PureNativeMusicHost::state() const {
+  return controller_ ? controller_->state() : mnm::audio::RealmMusicState{};
+}
+
+QString PureNativeMusicHost::statusSummary() const {
+  if (!controller_)
+    return QStringLiteral("Music Off");
+  const auto s = controller_->state();
+  if (s.muted)
+    return QStringLiteral("Music Muted");
+  const char *realm = mnm::audio::musicRealmName(s.realm);
+  switch (s.context) {
+  case mnm::audio::MusicContext::mainMenu:
+    return QStringLiteral("Menu Track %1").arg(s.currentTrack);
+  case mnm::audio::MusicContext::realmMap:
+    return QStringLiteral("Realm Map Track %1").arg(s.currentTrack);
+  case mnm::audio::MusicContext::battle:
+    return QStringLiteral("%1 Track %2").arg(QLatin1String(realm)).arg(s.currentTrack);
+  case mnm::audio::MusicContext::victory:
+    return QStringLiteral("Victory Track %1").arg(s.currentTrack);
+  case mnm::audio::MusicContext::defeat:
+    return QStringLiteral("Defeat Track %1").arg(s.currentTrack);
+  case mnm::audio::MusicContext::stopped:
+  default:
+    return QStringLiteral("Music Stopped");
+  }
+}
+
+} // namespace mnm::shell

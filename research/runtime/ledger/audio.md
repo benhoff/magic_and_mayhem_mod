@@ -3,6 +3,61 @@
 Record new PCM decoding, audio playback, sound effects, and music milestones
 here (newest first).
 
+## Pure-native Qt battle & campaign wiring for SoundCatalogPlayer and RealmMusicController, 2026-12-15
+
+Wired `mnm::audio::SoundCatalogPlayer` and `mnm::audio::RealmMusicController`
+into the pure-native Qt battle and campaign shell windows (`apps/qt-shell/`),
+replacing the hardcoded preview WAV table with data-driven `Sounds/Sounds.ini`
++ `CFG/Encrypted/spells.cfg` playback and adding live realm/menu/battle/outcome
+CD-music transitions:
+
+- **Data-driven pure-native battle SFX
+  (`apps/qt-shell/pure_native_battle_audio.{hpp,cpp}`,
+  `apps/qt-shell/pure_native_battle.cpp`):**
+  - Replaced manual `loadWave` cue tables with `mnm::audio::SoundCatalog::load`
+    + `mnm::audio::SoundCatalogPlayer` driving `mnm::audio::QtOutput`
+    (`selectOutputFormat` with `startSilent()` fallback).
+  - Preloads core system and staple spell cues (`orderClick`, `spellClick`,
+    `summonCast`, `castFail`, `castInterrupt`, `itemPickup`, `genericMeleeHit`,
+    `creatureExplode`, `friendlyWizardDeath`, `enemyWizardDeath`,
+    `manaRecharge`, `victorySting`, `defeatSting`, Cure/Bloodlust/Magic Sphere)
+    and routes all Stage S5/S6 `BattleAudioCue` spell/effect/item transitions,
+    direct `playSpell(...)`, and species-aware `playSpecies(...)` death/summon
+    observations through the catalog player.
+- **Qt realm music host & battle/campaign wiring
+  (`apps/qt-shell/pure_native_music_host.{hpp,cpp}`,
+  `apps/qt-shell/pure_native_battle.{hpp,cpp}`,
+  `apps/qt-shell/pure_native_campaign.{hpp,cpp}`,
+  `apps/qt-shell/CMakeLists.txt`):**
+  - Added `PureNativeMusicHost` loading installed `CFG/music.cfg`, auto-binding
+    staged CD audio catalogs (`working/assets/native-cd-audio-20261012`) via
+    `mnm::audio::MusicService` + `makeMusicServiceTransport` when present, and
+    falling back deterministically to `SilentRealmMusicTransport` (tracks
+    `2..13`) when absent. Strips scenario prefixes (e.g. `spellbook:CFsec01`)
+    for realm resolution and uses `fadeMs = 0` in non-audible/headless mode for
+    deterministic transitions while keeping 40ms `QTimer` crossfades in live
+    audible sessions.
+  - Added `Music On/Off` toggles in standalone `PureNativeBattleWindow`
+    (`musicToggle`) and `PureNativeCampaignWindow` (`campaignMusicToggle`),
+    transitioning seamlessly across `MainMenu` (`Track02`), `RealmMap`
+    (`Track04`), Celtic/Greek/Medieval `Battle` tracks (`Track10`/`Track06`),
+    and `Victory`/`Defeat` stings (`Track13`).
+- **Combined-tree Xvfb verification (Clang 22.1.8, zero Wine/hardware audio):**
+  - `pure-native-battle-test working/game-nocd`: passed (`Sounds.ini` catalog
+    entries + `spells.cfg` profiles, Troll species death & Fireball spell cast
+    playback, Stage S5/S6 23-species + spellbook cues and UI checks, Celtic →
+    Greek live realm music switch, and `musicToggle` mute).
+  - `pure-native-campaign-test working/game-nocd`: passed (full campaign shell
+    loop + `campaignMusic()` transitions across `MainMenu` → `RealmMap` →
+    `Battle` (`Celtic`) → `Victory` → `RealmMap` and `campaignMusicToggle`
+    mute/unmute).
+  - `mnm-qt-shell --native-battle realm --battle-realm Celtic/Forest/CFsec01 --smoke-test`
+    and `mnm-qt-shell --native-campaign --smoke-test`: both exited 0 under Xvfb.
+  - `./tools/original-manifest.sh verify`: `2,927` original files verified.
+  - Scope boundary: pure-native Qt shell wiring only; live speaker audibility,
+    original DirectSound/MCI caller parity, and `live_equivalence` /
+    `live_replacement` remain unpromoted.
+
 ## Data-driven native sound catalog & headless realm music controller, 2026-12-15
 
 Added a pure-native data-driven sound catalog (`audio/sound_catalog.{hpp,cpp}`)

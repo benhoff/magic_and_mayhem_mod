@@ -58,6 +58,22 @@ PureNativeCampaignWindow::PureNativeCampaignWindow(PureNativeCampaignOptions opt
       statusBar()->showMessage(QStringLiteral("Save screen failed: %1").arg(err));
   });
 
+  musicToggleButton_ = new QPushButton(options_.enableAudio ? QStringLiteral("Music On")
+                                                            : QStringLiteral("Music Off"),
+                                       this);
+  musicToggleButton_->setObjectName(QStringLiteral("campaignMusicToggle"));
+  musicToggleButton_->setCheckable(true);
+  musicToggleButton_->setChecked(options_.enableAudio);
+  musicToggleButton_->setFocusPolicy(Qt::NoFocus);
+  musicToggleButton_->setToolTip(QStringLiteral("Toggle pure-native campaign music."));
+  statusBar()->addPermanentWidget(musicToggleButton_);
+  connect(musicToggleButton_, &QPushButton::toggled, this, [this](bool enabled) {
+    if (music_)
+      music_->setMuted(!enabled);
+    musicToggleButton_->setText(enabled ? QStringLiteral("Music On")
+                                        : QStringLiteral("Music Off"));
+  });
+
   connect(mainMenu_, &MainMenuWidget::actionRequested, this,
           [this](MainMenuWidget::Action action) {
             QString err;
@@ -88,6 +104,8 @@ PureNativeCampaignWindow::PureNativeCampaignWindow(PureNativeCampaignOptions opt
 }
 
 PureNativeCampaignWindow::~PureNativeCampaignWindow() {
+  if (music_)
+    music_->stop();
   teardownActiveBattle();
 }
 
@@ -101,6 +119,11 @@ bool PureNativeCampaignWindow::loadAssets(QString *error) {
     if (error)
       *error = QString::fromUtf8(e.what());
     return false;
+  }
+  if (options_.enableAudio) {
+    music_ = std::make_unique<mnm::shell::PureNativeMusicHost>(this);
+    music_->start(options_.assetsRoot, {}, options_.silentAudio || options_.smokeTest);
+    music_->setMuted(musicToggleButton_ && !musicToggleButton_->isChecked());
   }
   showMainMenu();
   return true;
@@ -137,6 +160,8 @@ void PureNativeCampaignWindow::updateStatusChrome() {
 
 void PureNativeCampaignWindow::showMainMenu() {
   teardownActiveBattle();
+  if (music_)
+    music_->enterMainMenu(0);
   setActiveScreen(Screen::MainMenu, mainMenu_,
                   QStringLiteral("Magic & Mayhem • Pure Native Campaign"));
   statusBar()->showMessage(
@@ -246,6 +271,8 @@ bool PureNativeCampaignWindow::openRealmViewer(QString *error) {
   if (!realmViewer_->setCampaign(buildRealmViewerModel(), error))
     return false;
 
+  if (music_)
+    music_->enterRealmMap(150);
   setActiveScreen(Screen::RealmViewer, realmViewer_,
                   QStringLiteral("Magic & Mayhem • Realm Viewer"));
   realmViewer_->focusFirstControl();
@@ -387,6 +414,8 @@ bool PureNativeCampaignWindow::launchRegionBattle(const QString &regionId,
   }
 
   stack_->addWidget(battle_);
+  if (music_)
+    music_->enterBattleForLabel(rec->scenarioId, 150);
 
   setActiveScreen(Screen::Battle, battle_,
                   QStringLiteral("Magic & Mayhem • %1 (%2)")
@@ -418,6 +447,8 @@ bool PureNativeCampaignWindow::launchQuickBattle(QString *error) {
   }
 
   stack_->addWidget(battle_);
+  if (music_)
+    music_->enterBattleForLabel("Celtic/Forest/CFsec01", 150);
 
   setActiveScreen(Screen::Battle, battle_,
                   QStringLiteral("Magic & Mayhem • Pure Native Quick Battle"));
@@ -502,6 +533,12 @@ void PureNativeCampaignWindow::finishActiveBattle(bool victory, std::uint32_t ti
   display.rating = state_.wizardRating();
 
   battleResult_->setResults(display);
+  if (music_) {
+    if (victory)
+      music_->enterVictory(100);
+    else
+      music_->enterDefeat(100);
+  }
   setActiveScreen(Screen::BattleResult, battleResult_,
                   victory ? QStringLiteral("Magic & Mayhem • Victory")
                           : QStringLiteral("Magic & Mayhem • Defeat"));
@@ -779,7 +816,9 @@ void PureNativeCampaignWindow::returnFromAuxiliary() {
   }
   refreshRealmViewerModel();
   if (realmViewer_) {
-    setActiveScreen(Screen::RealmViewer, realmViewer_,
+    if (music_)
+    music_->enterRealmMap(150);
+  setActiveScreen(Screen::RealmViewer, realmViewer_,
                     QStringLiteral("Magic & Mayhem • Realm Viewer"));
     realmViewer_->focusFirstControl();
     return;

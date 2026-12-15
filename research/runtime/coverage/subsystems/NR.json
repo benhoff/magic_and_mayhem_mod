@@ -42989,7 +42989,9 @@
         "apps/qt-shell/pure_native_campaign.hpp",
         "apps/qt-shell/pure_native_campaign_entry.hpp",
         "apps/qt-shell/pure_native_campaign_state.cpp",
-        "apps/qt-shell/pure_native_campaign_state.hpp"
+        "apps/qt-shell/pure_native_campaign_state.hpp",
+        "apps/qt-shell/pure_native_music_host.hpp",
+        "apps/qt-shell/pure_native_music_host.cpp"
       ],
       "kind": "native_policy",
       "original": [],

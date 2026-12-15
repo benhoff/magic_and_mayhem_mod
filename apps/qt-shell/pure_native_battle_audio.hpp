@@ -1,23 +1,23 @@
 #pragma once
 
-#include "../../audio/buffers.hpp"
 #include "../../audio/qt_output.hpp"
+#include "../../audio/sound_catalog.hpp"
 #include "../native-encounter/encounter.hpp"
 #include "../scene-session/encounter_scene.hpp"
 #include <QElapsedTimer>
 #include <QObject>
 #include <QString>
+#include <array>
 #include <cstdint>
 #include <filesystem>
 #include <memory>
 #include <optional>
-#include <unordered_map>
-#include <vector>
+#include <string>
 
 namespace mnm::shell {
 
-// Pure-native semantic battle audio cues mapped to installed Sounds/*.wav assets.
-// Native preview policy; independent of Wine/DirectSound hooks.
+// Semantic battle audio cues routed through installed Sounds/Sounds.ini
+// and CFG/Encrypted/spells.cfg via mnm::audio::SoundCatalogPlayer.
 enum class BattleAudioCue {
   orderClick,
   summon,
@@ -73,6 +73,9 @@ struct BattleAudioSnapshot {
   unsigned extendedHazardActive = 0;
   unsigned extendedTotemActive = 0;
   unsigned worldObjectsActive = 0;
+  bool playerWizardAlive = true;
+  bool enemyWizardAlive = true;
+  std::array<std::uint16_t, 32> aliveBySpecies{};
   mnm::scene::BattleResult result = mnm::scene::BattleResult::playing;
 };
 
@@ -80,7 +83,7 @@ BattleAudioSnapshot captureBattleAudioSnapshot(
     const mnm::command_session::Continuation &c,
     const std::optional<mnm::scene::BattleStatus> &status);
 
-// Application-layer audio adapter owning mnm::audio::Device + QtOutput.
+// Application-layer audio adapter owning mnm::audio::SoundCatalogPlayer + QtOutput.
 // Falls back cleanly to QtOutput::startSilent() when no hardware sink exists.
 class PureNativeBattleAudio final : public QObject {
 public:
@@ -90,7 +93,17 @@ public:
   bool start(const std::filesystem::path &assetsRoot, bool preferSilent = false);
   void stop();
 
-  bool play(BattleAudioCue cue, std::int32_t volumeAttenuation = -600);
+  bool play(BattleAudioCue cue, std::int32_t volumeAttenuation = -500);
+  bool playSpell(std::uint32_t spellId,
+                 mnm::audio::SpellSoundPhase phase = mnm::audio::SpellSoundPhase::cast,
+                 std::int32_t volumeAttenuation = -450);
+  bool playSpecies(std::uint32_t speciesId,
+                   mnm::audio::SpeciesSoundAction action,
+                   bool enemyWizard = false,
+                   std::int32_t volumeAttenuation = -500);
+  bool playSystem(mnm::audio::SystemSoundCue cue,
+                  std::int32_t volumeAttenuation = -450);
+
   void observeTransition(const BattleAudioSnapshot &before,
                          const BattleAudioSnapshot &after);
 
@@ -98,22 +111,22 @@ public:
   bool muted() const { return muted_; }
   bool running() const { return output_ && output_->running(); }
   bool silent() const { return output_ && output_->silent(); }
-  std::size_t loadedCueCount() const { return cueBuffers_.size(); }
-  std::uint64_t playedCount() const { return playedCount_; }
+  std::size_t loadedCueCount() const;
+  std::size_t catalogEntryCount() const;
+  std::size_t playableEntryCount() const;
+  std::size_t spellProfileCount() const;
+  std::uint64_t playedCount() const;
   std::optional<BattleAudioCue> lastCue() const { return lastCue_; }
+  std::optional<std::int32_t> lastSoundId() const;
   QString lastError() const { return error_; }
 
 private:
-  void reapCompletedVoices();
+  std::uint64_t nowMs() const;
 
-  std::unique_ptr<mnm::audio::Device> device_;
+  std::unique_ptr<mnm::audio::SoundCatalogPlayer> player_;
   std::unique_ptr<mnm::audio::QtOutput> output_;
-  std::unordered_map<BattleAudioCue, mnm::audio::BufferId> cueBuffers_;
-  std::unordered_map<BattleAudioCue, qint64> lastPlayedMs_;
-  std::vector<mnm::audio::BufferId> activeVoices_;
   QElapsedTimer clock_;
   bool muted_ = false;
-  std::uint64_t playedCount_ = 0;
   std::optional<BattleAudioCue> lastCue_;
   QString error_;
 };

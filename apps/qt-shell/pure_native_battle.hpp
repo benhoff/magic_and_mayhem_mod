@@ -2,6 +2,7 @@
 
 #include "gl_viewport.hpp"
 #include "pure_native_battle_audio.hpp"
+#include "pure_native_music_host.hpp"
 #include "pure_native_scenarios.hpp"
 #include "../gameplay-hud/gameplay_hud.hpp"
 #include "../gameplay-hud/native_input_router.hpp"
@@ -70,6 +71,7 @@ public:
     return activeScenario_;
   }
   const mnm::shell::PureNativeBattleAudio *battleAudio() const { return audio_.get(); }
+  const mnm::shell::PureNativeMusicHost *battleMusic() const { return music_.get(); }
   bool selectScenarioById(const QString &scenarioId);
   std::optional<mnm::scene::SceneIdentity> selection() const {
     return members_.empty() ? std::nullopt : std::optional{members_.front()};
@@ -131,6 +133,7 @@ private:
   std::vector<mnm::shell::PureNativeScenario> scenarios_;
   std::optional<mnm::shell::PureNativeScenario> activeScenario_;
   std::unique_ptr<mnm::shell::PureNativeBattleAudio> audio_;
+  std::unique_ptr<mnm::shell::PureNativeMusicHost> music_;
   mnm::shell::BattleAudioSnapshot lastAudioSnapshot_;
   std::unique_ptr<mnm::scene::EncounterScene> session_;
   std::vector<mnm::scene::SceneIdentity> members_;
@@ -161,6 +164,7 @@ private:
   QComboBox *modeCombo_ = nullptr;
   QComboBox *scenarioCombo_ = nullptr;
   QPushButton *audioToggle_ = nullptr;
+  QPushButton *musicToggle_ = nullptr;
   QShortcut *fullscreenShortcut_ = nullptr;
 
   bool benchmarkStarted_ = false;
