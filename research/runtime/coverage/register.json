@@ -97,8 +97,8 @@
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-c9f254fa515535077f7185568b10ba360cf5981bcdc5cecf0616683d5a663c92.json",
-    "sha256": "c9f254fa515535077f7185568b10ba360cf5981bcdc5cecf0616683d5a663c92"
+    "path": "research/runtime/coverage/source-index-3fb25f3c06266890335256737ab7dd9756e33c7a7176de8fa7e94c5b9bc1cb69.json",
+    "sha256": "3fb25f3c06266890335256737ab7dd9756e33c7a7176de8fa7e94c5b9bc1cb69"
   },
   "dispatch_tables": [
     {
@@ -12794,12 +12794,12 @@
     },
     {
       "counts": {
-        "behaviors": 160,
+        "behaviors": 161,
         "evidence": 632,
         "scenarios": 201
       },
       "path": "research/runtime/coverage/subsystems/HOST.json",
-      "sha256": "150a8db7501919ac491aa87f24b26488183d79ce334fddf8a45b2ce12139c43f",
+      "sha256": "e72eef820a381808522d2f63cb92d111e42ed7cb7fa9701a2cf0a8864e3211bb",
       "subsystem": "HOST"
     },
     {

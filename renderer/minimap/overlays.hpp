@@ -36,4 +36,8 @@ MinimapCreatureResult drawMinimapCreatureMarkers(MinimapPlane &,
 // Outer border precedes camera corners. Returned origin preserves entry selection.
 MinimapOutlineResult drawMinimapCameraOutline(MinimapPlane &,
     const MinimapOverlayView &, const MinimapCameraOutline &);
+// Clamp an expanded native viewport's camera outline safely to the minimap plane
+// and diamond extents so wide/4K viewports never overflow compact minimaps.
+MinimapCameraOutline clampMinimapCameraOutline(const MinimapPlane &,
+    const MinimapOverlayView &, MinimapCameraOutline);
 }

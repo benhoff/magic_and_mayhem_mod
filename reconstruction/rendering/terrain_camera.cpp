@@ -49,6 +49,46 @@ void expandTerrainCameraWindow(TerrainCamera& c,std::uint32_t w,std::uint32_t h,
  if(neededDiagonal>c.diagonal)c.diagonal=neededDiagonal;
  c=clampTerrainCameraWindow(w,h,c);
 }
+TerrainViewportFootprint terrainViewportFootprint(std::uint32_t w,std::uint32_t h,
+ const TerrainCamera& c,TerrainViewport r){
+ dimensions(w,h);
+ if(c.view>3)throw std::invalid_argument("Camera orientation");
+ const auto vpW=checked(std::int64_t(r.right)-r.left),vpH=checked(std::int64_t(r.bottom)-r.top);
+ if(vpW<=0 || vpH<=0)throw std::invalid_argument("Camera viewport");
+ const double cx=double(c.column)+double(c.f45)/32.0;
+ const double cy=double(c.row)+double(c.f49)/32.0;
+ const double halfW=double(vpW)*0.5;
+ const double halfH=double(vpH)*0.5;
+ const std::array<std::array<double,2>,4> screenOffsets{{
+  {-halfW,-halfH},{halfW,-halfH},{halfW,halfH},{-halfW,halfH}
+ }};
+ TerrainViewportFootprint out{};
+ out.minX=std::numeric_limits<double>::infinity();
+ out.minY=std::numeric_limits<double>::infinity();
+ out.maxX=-std::numeric_limits<double>::infinity();
+ out.maxY=-std::numeric_limits<double>::infinity();
+ for(std::size_t i=0;i<4;++i){
+  const double sx=screenOffsets[i][0];
+  const double sy=screenOffsets[i][1];
+  const double du=(sy+0.5*sx)/32.0;
+  const double dv=(sy-0.5*sx)/32.0;
+  double dx=0.0,dy=0.0;
+  switch(c.view){
+  case 0:dx=du;dy=dv;break;
+  case 1:dx=-dv;dy=du;break;
+  case 2:dx=-du;dy=-dv;break;
+  case 3:dx=dv;dy=-du;break;
+  }
+  const double cellX=std::clamp(cx+dx,0.0,double(w));
+  const double cellY=std::clamp(cy+dy,0.0,double(h));
+  out.corners[i]={cellX,cellY};
+  out.minX=std::min(out.minX,cellX);
+  out.minY=std::min(out.minY,cellY);
+  out.maxX=std::max(out.maxX,cellX);
+  out.maxY=std::max(out.maxY,cellY);
+ }
+ return out;
+}
 void setTerrainCameraPosition(TerrainCamera& c,std::uint32_t w,std::uint32_t h,std::uint32_t l,
  std::uint32_t x,std::uint32_t y,std::uint32_t z){
  dimensions(w,h,l);c.column=(x>>5)%w;c.row=(y>>5)%h;c.f41=std::min(z>>4,l-1);

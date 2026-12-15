@@ -9,9 +9,11 @@
 #include <cerrno>
 #include <chrono>
 #include <csignal>
+#include <cstdlib>
 #include <cstring>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -76,6 +78,29 @@ private:
 
 class TerrainWorker {
 public:
+    TerrainWorker() {
+        auto parsePositive = [](const char* value, int maxValue) -> std::optional<int> {
+            if (!value || !*value) return std::nullopt;
+            char* end = nullptr;
+            const long n = std::strtol(value, &end, 10);
+            if (!end || *end != '\0' || n <= 0 || n > maxValue) return std::nullopt;
+            return static_cast<int>(n);
+        };
+        if (const auto w = parsePositive(std::getenv("MNM_MINIMAP_VIEWPORT_WIDTH"), 8192),
+            h = parsePositive(std::getenv("MNM_MINIMAP_VIEWPORT_HEIGHT"), 8192);
+            w && h) {
+            viewportOverride_ = {*w, *h};
+        } else if (const char* target = std::getenv("MNM_LIVE_SCENE_TARGET_VIEWPORT");
+                   target && *target) {
+            const std::string text(target);
+            const auto sep = text.find_first_of("xX");
+            if (sep != std::string::npos) {
+                const auto w = parsePositive(text.substr(0, sep).c_str(), 8192);
+                const auto h = parsePositive(text.substr(sep + 1).c_str(), 8192);
+                if (w && h) viewportOverride_ = {*w, *h};
+            }
+        }
+    }
     void render(std::uint32_t* header, bool composition, bool sampleVisibility,
                 const mnm::protocol::PublishedLightReader* published) {
         const auto fogEnabled = sampleVisibility ? header[MNM_MAP_FOG_ENABLED] : 0;
@@ -214,6 +239,11 @@ private:
                 throw std::invalid_argument("Invalid minimap outline direction");
             outline.corners[i] = {dx == 1 ? 1 : -1, dy == 1 ? 1 : -1};
         }
+        if (viewportOverride_) {
+            outline.viewportWidth = viewportOverride_->first;
+            outline.viewportHeight = viewportOverride_->second;
+            outline = clampMinimapCameraOutline(destination_, view, outline);
+        }
         const auto origin = drawMinimapCameraOutline(destination_, view, outline);
         view.originX = origin.originX;
         view.originY = origin.originY;
@@ -282,6 +312,7 @@ private:
     }
 
     std::uint32_t backgroundId_ = 0;
+    std::optional<std::pair<int, int>> viewportOverride_;
     MinimapPlane background_{}, destination_{};
     MinimapTerrain terrain_{};
     std::vector<std::size_t> writes_;

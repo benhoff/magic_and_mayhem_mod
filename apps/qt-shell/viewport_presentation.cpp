@@ -48,9 +48,29 @@ void ViewportPresentation::resetHover(){
 }
 void ViewportPresentation::setCreatureTitlesVisible(bool enabled){
     creatureTitlesVisible_=enabled;resetHover();
-    if(enabled)hoverTimer_.start();else hoverTimer_.stop();
+}
+int ViewportPresentation::loadCursorsFromDirectory(const QString& directory){
+    return cursorPresenter_.loadFromDirectory(directory);
+}
+void ViewportPresentation::setNativeCursorEnabled(bool enabled){
+    nativeCursorEnabled_=enabled;
+    if(!nativeCursorEnabled_)cursorPresenter_.reset(viewport_);
+    else updateNativeCursor();
+}
+void ViewportPresentation::setEdgeScrollDirection(int dx,int dy){
+    const std::pair<int,int> next{dx<0?-1:(dx>0?1:0),dy<0?-1:(dy>0?1:0)};
+    if(edgeScrollDirection_==next)return;
+    edgeScrollDirection_=next;
+    updateNativeCursor();
+}
+void ViewportPresentation::updateNativeCursor(){
+    if(!nativeCursorEnabled_){cursorPresenter_.reset(viewport_);return;}
+    const bool active=hasFrame()&&viewport_.isVisible();
+    const auto state=active&&cursorShape?cursorShape():std::nullopt;
+    cursorPresenter_.apply(viewport_,state,edgeScrollDirection_,active);
 }
 void ViewportPresentation::updateHover(){
+    updateNativeCursor();
     const QPoint cursor=viewport_.mapFromGlobal(QCursor::pos());QPoint imagePoint;
     const auto hit=creatureHover?creatureHover():std::nullopt;
     if(!creatureTitlesVisible_||!hasFrame()||!window_.isActiveWindow()||QApplication::mouseButtons()!=Qt::NoButton||
@@ -172,7 +192,13 @@ void ViewportPresentation::setFullscreen(bool enabled){
 }
 bool ViewportPresentation::eventFilter(QObject* object,QEvent* event){
     if((object==&viewport_&&(event->type()==QEvent::Leave||event->type()==QEvent::Hide||event->type()==QEvent::Resize||event->type()==QEvent::MouseButtonPress||event->type()==QEvent::Wheel))||
-       (object==&window_&&event->type()==QEvent::WindowDeactivate))resetHover();
+       (object==&window_&&event->type()==QEvent::WindowDeactivate)){
+        resetHover();
+        if(event->type()==QEvent::Leave||event->type()==QEvent::Hide||event->type()==QEvent::WindowDeactivate){
+            edgeScrollDirection_={0,0};
+            cursorPresenter_.reset(viewport_);
+        }
+    }
     if(object==&viewport_ && (event->type()==QEvent::Show || event->type()==QEvent::Hide)){
         scheduleChromeUpdate();
         if(fpsEnabled_){resetFps();fpsLabel_->hide();}

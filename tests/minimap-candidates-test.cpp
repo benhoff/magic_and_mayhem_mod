@@ -96,6 +96,24 @@ int main() try {
  const auto unchanged=plane.words;MinimapCameraOutline invalid{800,600,{{{-1,-1},{1,-1},{-1,1},{0,1}}},true};
  refuses([&]{drawMinimapCameraOutline(plane,{80,60,40,30,80,60,400,150,0,false},invalid);});++refusals;
  check(plane.words==unchanged && writes.empty());
+ // Expanded 1920x1080 and 4K minimap camera outlines clamp safely on compact planes.
+ {
+  MinimapOverlayView v{80,60,40,30,80,60,400,150,0,false};
+  MinimapCameraOutline stdOutline{800,600,{{{-1,-1},{1,-1},{-1,1},{1,1}}},true};
+  const auto kept=clampMinimapCameraOutline(plane,v,stdOutline);
+  check(kept.viewportWidth==800 && kept.viewportHeight==600);
+  MinimapCameraOutline hdOutline{1920,1080,{{{-1,-1},{1,-1},{-1,1},{1,1}}},true};
+  const auto clampedHd=clampMinimapCameraOutline(plane,v,hdOutline);
+  check(clampedHd.viewportWidth>800 && clampedHd.viewportHeight>600);
+  MinimapPlane hdPlane{width,height,stride,std::vector<std::uint16_t>(stride*height,0x2468),nullptr};
+  drawMinimapCameraOutline(hdPlane,v,clampedHd);
+  MinimapPlane compact{160,96,160,std::vector<std::uint16_t>(160*96,0x2468),nullptr};
+  MinimapOverlayView compactView{32,32,16,16,32,32,80,12,0,false};
+  MinimapCameraOutline uhdOutline{3840,2160,{{{-1,-1},{1,-1},{-1,1},{1,1}}},true};
+  const auto clampedUhd=clampMinimapCameraOutline(compact,compactView,uhdOutline);
+  check(clampedUhd.viewportWidth<3840 && clampedUhd.viewportHeight<2160);
+  drawMinimapCameraOutline(compact,compactView,clampedUhd);
+ }
  check(uniqueWords<unsigned(width*height));check(before.pixels==base.pixels);
  std::cout<<"{\"cases\":"<<cases<<",\"compared_words\":"<<cases*std::size_t(width)*height<<",\"unique_service_words\":"<<uniqueWords<<",\"recycled_cases\":"<<recycled<<",\"throw_recovery\":true,\"atomic_and_undefined_refusals\":"<<refusals<<",\"generic_callback_preserved\":true,\"sentinel_equal_writes\":true}"<<std::endl;
  return 0;

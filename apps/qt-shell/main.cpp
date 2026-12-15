@@ -221,6 +221,8 @@ public:
                 QSet<int> reserved;QString error;
                 if(!loadRtsPanReservations(directory,reserved,&error)){log_->appendPlainText(error);return false;}
                 input_->setReservedPanChords(reserved);
+                if(presentation_ && QDir(directory).exists("game/Cursors"))
+                    presentation_->loadCursorsFromDirectory(directory+"/game/Cursors");
                 if(nativeOnly_&&!nativeOnlySession_.begin(directory))return false;
                 QStringList arguments;
                 return createNativePresentation(directory+"/render-frame.bin",directory+"/render-input.bin",directory+"/render-commands.bin",true,arguments);
@@ -239,7 +241,11 @@ public:
                 QWidget* screen=state.screen==4?static_cast<QWidget*>(liveRealm_):state.screen==20?static_cast<QWidget*>(liveCharacter_):state.screen==24?static_cast<QWidget*>(liveHostLobby_):state.screen==21?static_cast<QWidget*>(liveSessions_):state.screen==15?static_cast<QWidget*>(liveCreate_):state.screen==16?static_cast<QWidget*>(liveJoin_):state.screen==MNM_MENU_GRIMOIRE_SCREEN?static_cast<QWidget*>(liveGrimoire_):state.screen==MNM_MENU_LOAD_SCREEN?static_cast<QWidget*>(liveLoad_):state.screen==13?static_cast<QWidget*>(liveSave_):state.screen==MNM_MENU_DEFEAT_SCREEN?static_cast<QWidget*>(liveDefeat_):state.screen==18?static_cast<QWidget*>(liveRegion_):state.screen==10?static_cast<QWidget*>(livePreferences_):state.screen==MNM_MENU_RESULT_SCREEN?static_cast<QWidget*>(liveResults_):liveMini_&&state.screen==MNM_MENU_MINI_SCREEN?static_cast<QWidget*>(liveMini_):state.screen==7?static_cast<QWidget*>(liveSpells_):state.screen==14?static_cast<QWidget*>(liveSetup_):state.screen==25?static_cast<QWidget*>(liveMap_):state.screen==3?static_cast<QWidget*>(liveMain_):state.screen==22?static_cast<QWidget*>(liveQuick_):viewport_;
                 performanceScene_=screen==viewport_?"Game viewport":state.screen==4?"Campaign map":state.screen==3?"Main menu":state.screen==10?"Preferences":state.screen==7?"Spell selection":QString::fromLatin1(screen->metaObject()->className());
                 if(renderWorker_&&renderWorker_->performance())renderWorker_->performance()->context(performanceScene_);
-                if(input_)input_->suspend(residentTerminal_ || screen!=viewport_);
+                if(input_){
+                    const bool gameViewport=!residentTerminal_ && screen==viewport_;
+                    input_->suspend(!gameViewport);
+                    input_->setEdgeScrolling(gameViewport && qEnvironmentVariable("MNM_EDGE_SCROLL")!="0");
+                }
                 fallback_->setEnabled(!nativeOnly_);const bool changed=menuStack_->currentWidget()!=screen;const bool gainedReady=state.ready&&(changed||!screen->isEnabled());menuStack_->setCurrentWidget(screen);
                 liveSpells_->setEnabled(state.ready&&state.screen==7);liveMain_->setEnabled(state.ready&&state.screen==3);liveQuick_->setEnabled(state.ready&&state.screen==22);liveSetup_->setEnabled(state.ready&&state.screen==14);liveMap_->setEnabled(state.ready&&state.screen==25);
                 liveLoad_->setEnabled(state.ready&&state.screen==MNM_MENU_LOAD_SCREEN);liveSave_->setEnabled(state.ready&&state.screen==13);
@@ -297,6 +303,12 @@ public:
             presentation_=std::make_unique<ViewportPresentation>(*this,*gl_,presentation);
             presentation_->gameplayProgress=[this]{return liveMenus_?liveMenus_->gameplayProgress():std::nullopt;};
             presentation_->creatureHover=[this]{return liveMenus_?liveMenus_->creatureHover():std::nullopt;};
+            presentation_->cursorShape=[this]{return liveMenus_?liveMenus_->cursorShape():std::nullopt;};
+            presentation_->loadCursorsFromDirectory(QDir(repo_).filePath("working/game-nocd/Cursors"));
+            if(input_){
+                input_->setEdgeScrolling(qEnvironmentVariable("MNM_EDGE_SCROLL")!="0");
+                input_->edgeScrollChanged=[this](int dx,int dy){if(presentation_)presentation_->setEdgeScrollDirection(dx,dy);};
+            }
             QSettings titleSettings(QSettings::IniFormat,QSettings::UserScope,"MagicAndMayhemMod","QtShell");
             const bool showTitles=mnm::host::creatureTitlesEnabled(titleSettings);
             presentation_->setCreatureTitlesVisible(showTitles);

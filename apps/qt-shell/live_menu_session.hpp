@@ -10,6 +10,7 @@
 #include "idle_creatures_channel.hpp"
 #include "order_lines_channel.hpp"
 #include "dialogue_card_channel.hpp"
+#include "cursor_shape_channel.hpp"
 #include <QTimer>
 #include <QElapsedTimer>
 #include <functional>
@@ -69,6 +70,9 @@ public:
     std::optional<DialogueCard> dialogueCard() const {
         return active_&&inBattle_&&!mediaActive_&&!quitting_?dialogueCard_.read():std::nullopt;
     }
+    std::optional<CursorShapeState> cursorShape() const {
+        return active_&&inBattle_&&!mediaActive_&&!quitting_?cursorShape_.read():std::nullopt;
+    }
     std::optional<IdleCreatures> idleCreatures() const {
         return active_&&inBattle_&&!mediaActive_&&!quitting_?idleCreatures_.read():std::nullopt;
     }
@@ -125,6 +129,7 @@ private:
     IdleCreaturesChannel idleCreatures_;
     OrderLinesChannel orderLines_;
     DialogueCardChannel dialogueCard_;
+    CursorShapeChannel cursorShape_;
     EnginePreferencesPersistence preferencesStore_;
     bool preferencesToSave_=false;
     std::array<int,7> acceptedPreferences_{};

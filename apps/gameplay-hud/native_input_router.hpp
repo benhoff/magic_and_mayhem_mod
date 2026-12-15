@@ -8,9 +8,11 @@
 #include <QPointer>
 #include <QRect>
 #include <QSet>
+#include <QTimer>
 #include <filesystem>
 #include <functional>
 #include <optional>
+#include <utility>
 #include <vector>
 
 class QRubberBand;
@@ -77,6 +79,20 @@ public:
   void setPanStep(int pixels) { panStep_ = pixels > 0 ? pixels : 32; }
   int panStep() const { return panStep_; }
 
+  void setEdgeScrollingEnabled(bool enabled);
+  bool edgeScrollingEnabled() const { return edgeScrolling_; }
+
+  void setEdgeScrollMargin(int pixels);
+  int edgeScrollMargin() const { return edgeScrollMargin_; }
+
+  void setEdgeScrollStep(int pixels);
+  int edgeScrollStep() const { return edgeScrollStep_; }
+
+  void setEdgeScrollIntervalMs(int ms);
+  int edgeScrollIntervalMs() const { return edgeScrollTimer_.interval(); }
+
+  std::pair<int, int> edgeScrollDirection() const { return {edgeScrollDx_, edgeScrollDy_}; }
+
   void setRightClickCancelsAim(bool cancel) { rightClickCancelsAim_ = cancel; }
   void setReservedPanChords(const QSet<int> &chords) { reservedPanChords_ = chords; }
 
@@ -112,6 +128,9 @@ private:
   bool handleViewportEvent(QEvent *event);
   bool handleKeyEvent(QEvent *event);
   void updateHover(const QPoint &pos);
+  void updateEdgeScroll(const QPoint &pos);
+  void stopEdgeScroll();
+  static CursorKind scrollCursorFor(int dx, int dy);
   CursorKind resolveCursorKind(const QPoint &pos, const std::optional<UnitId> &hit) const;
   void applyCursor(CursorKind kind);
   static bool textInputHasFocus();
@@ -121,11 +140,17 @@ private:
   QPointer<QRubberBand> rubberBand_;
   ViewportPickAdapter adapter_;
   NativeCursorSet cursors_;
+  QTimer edgeScrollTimer_;
 
   bool suspended_ = false;
   bool wasdPanning_ = true;
+  bool edgeScrolling_ = true;
   bool rightClickCancelsAim_ = false;
   int panStep_ = 32;
+  int edgeScrollMargin_ = 12;
+  int edgeScrollStep_ = 16;
+  int edgeScrollDx_ = 0;
+  int edgeScrollDy_ = 0;
   QSet<int> reservedPanChords_;
 
   std::optional<QPoint> leftDragOrigin_;

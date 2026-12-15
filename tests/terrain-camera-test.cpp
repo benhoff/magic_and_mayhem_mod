@@ -58,6 +58,25 @@ int main()try{
   TerrainCamera smallMap;smallMap.span=20;smallMap.diagonal=10;
   expandTerrainCameraWindow(smallMap,32,32,8,{0,0,1920,1080});
   check(smallMap.span==32 && smallMap.diagonal==16);
+  // Visible world footprint scales dynamically with viewport size across all 4 orientations.
+  for(unsigned view=0;view<4;++view){
+   TerrainCamera cam;cam.view=view;cam.column=64;cam.row=64;cam.f45=0;cam.f49=0;
+   const auto fp640=terrainViewportFootprint(128,128,cam,{0,0,640,480});
+   const auto fp1920=terrainViewportFootprint(128,128,cam,{0,0,1920,1080});
+   const auto fp4k=terrainViewportFootprint(128,128,cam,{0,0,3840,2160});
+   const double w640=fp640.maxX-fp640.minX, h640=fp640.maxY-fp640.minY;
+   const double w1920=fp1920.maxX-fp1920.minX, h1920=fp1920.maxY-fp1920.minY;
+   const double w4k=fp4k.maxX-fp4k.minX, h4k=fp4k.maxY-fp4k.minY;
+   check(w640>10.0 && h640>10.0);
+   check(w1920>w640*2.4 && h1920>h640*2.4);
+   check(w4k>w1920*1.8 && h4k>h1920*1.8);
+   // Clamping on a compact map never produces out-of-bounds corners.
+   TerrainCamera smallCam;smallCam.view=view;smallCam.column=16;smallCam.row=16;
+   const auto fpSmall=terrainViewportFootprint(32,32,smallCam,{0,0,3840,2160});
+   for(const auto& corner:fpSmall.corners){
+    check(corner[0]>=0.0 && corner[0]<=32.0 && corner[1]>=0.0 && corner[1]<=32.0);
+   }
+  }
  }
  std::cout<<"Camera setter boundaries passed\n";
 }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}

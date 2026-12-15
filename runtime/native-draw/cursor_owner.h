@@ -18,7 +18,7 @@ static struct NdCursorJob nd_cursor_jobs[128];
 static const struct NdCursorJob* nd_cursor_draining;
 struct NdCursorPrimary {u32 original,clone;struct NdCursorPrimary* previous;};
 static struct NdCursorPrimary* nd_cursor_primary;
-static u32 nd_cursor_installed,nd_cursor_closing,nd_cursor_disposed,nd_cursor_sequence,nd_cursor_handle_generation;
+static u32 nd_cursor_installed,nd_cursor_closing,nd_cursor_disposed,nd_cursor_sequence,nd_cursor_handle_generation,nd_cursor_native_qt;
 static u32 nd_cursor_counts[16];
 static HANDLE nd_cursor_journal;
 static u32 nd_cursor_rows,nd_cursor_active;
@@ -157,6 +157,9 @@ static HANDLE nd_cursor_outer(u32* generation){
 static int nd_cursor_ready(u32 slot){
  if(slot==0 || slot==1 || slot==3)return 1;
  if(slot==2 && !*(u32*)0x642c64)return 1;
+ /* When native Qt cursor presentation is active, keep nd_cursor_select (slot 2)
+  * updating 0x5e04c8 while suppressing the stretched 640x480 software blit. */
+ if(nd_cursor_native_qt && (slot==4 || slot==5 || slot==6 || slot==7))return 0;
  if(nd_cursor_disposed || !nd_cursor_roles[1].duplicate || *(HANDLE*)0x642c58!=nd_cursor_roles[1].original)return 0;
  u32 target=slot==7||slot==5?0x6a4fe0:0x6a49e0;
  const u32 wrappers[3]={slot==8?0x642000:0x641fc8,slot==4||slot==5?target:0x642000,target};
@@ -278,7 +281,8 @@ static void nd_cursor_detach(void){
 }
 static void nd_cursor_install(void){
  if(ns_lifetime_mode!=2 || nd_cursor_installed)return;
- u32 caller_error=GetLastError();char caller_flag[2];nd_cursor_caller_enabled=GetEnvironmentVariableA("MNM_NATIVE_CURSOR_COPY_CALLERS",caller_flag,2)==1 && caller_flag[0]=='1';SetLastError(caller_error);
+ u32 caller_error=GetLastError();char caller_flag[2];nd_cursor_caller_enabled=GetEnvironmentVariableA("MNM_NATIVE_CURSOR_COPY_CALLERS",caller_flag,2)==1 && caller_flag[0]=='1';
+ char native_cursor_flag[2];nd_cursor_native_qt=GetEnvironmentVariableA("MNM_NATIVE_QT_CURSOR",native_cursor_flag,2)==1 && native_cursor_flag[0]=='1';SetLastError(caller_error);
  if((u32)GetModuleHandleA(0)!=0x400000 || *(u32*)0x642c58 || *(u32*)0x6f98d4)nd_cursor_fail(__LINE__,0);
  const u32 addresses[18]={0x4a30b0,0x4a37d0,0x4a39a0,0x4a4370,0x4a4380,0x4a44b0,0x4a45b0,0x4a4910,0x4a2f90,0x58d5b0,0x58d660,0x58ad90,0x58b3e0,0x58c140,0x58c360,0x58c4a0,0x58c8a0,0x58ca90};
  const u8* pins[18]={nd_cursor_pin_setup,nd_cursor_pin_dispose,nd_cursor_pin_select,nd_cursor_pin_invalidate,nd_cursor_pin_restore_back,nd_cursor_pin_restore_front,nd_cursor_pin_foreground,nd_cursor_pin_timer,nd_cursor_pin_reload,nd_cursor_pin_enqueue,nd_cursor_pin_drain,nd_cursor_pin_create,nd_cursor_pin_release,nd_cursor_pin_copy_full,nd_cursor_pin_copy_guarded,nd_cursor_pin_copy_opaque,nd_cursor_pin_copy_keyed,nd_cursor_pin_copy_front_keyed};

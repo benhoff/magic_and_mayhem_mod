@@ -586,6 +586,50 @@ void testNativeCursorAndInputRouter() {
   const int actorBefore = actorSpy.count();
   QTest::mouseClick(viewport, Qt::LeftButton, Qt::NoModifier, QPoint(50, 50));
   check(actorSpy.count() == actorBefore, "suspended router still emitted click");
+
+  // Native viewport 8-way edge scrolling + clean cancellation.
+  router.setSuspended(false);
+  router.setEdgeScrollingEnabled(true);
+  router.setEdgeScrollMargin(12);
+  router.setEdgeScrollStep(16);
+  router.setEdgeScrollIntervalMs(10);
+  struct EdgeCase {
+    QPoint pos;
+    int dx, dy;
+    CursorKind cursor;
+  };
+  const EdgeCase edgeCases[] = {
+      {QPoint(2, 120), -1, 0, CursorKind::scrollLeft},
+      {QPoint(317, 120), 1, 0, CursorKind::scrollRight},
+      {QPoint(160, 2), 0, -1, CursorKind::scrollUp},
+      {QPoint(160, 237), 0, 1, CursorKind::scrollDown},
+      {QPoint(2, 2), -1, -1, CursorKind::scrollUpLeft},
+      {QPoint(317, 2), 1, -1, CursorKind::scrollUpRight},
+      {QPoint(2, 237), -1, 1, CursorKind::scrollDownLeft},
+      {QPoint(317, 237), 1, 1, CursorKind::scrollDownRight},
+  };
+  for (const auto &ec : edgeCases) {
+    panSpy.clear();
+    QTest::mouseMove(viewport, ec.pos);
+    check(router.edgeScrollDirection() == std::pair<int, int>{ec.dx, ec.dy},
+          "edge scroll direction mismatch");
+    check(router.currentCursorKind() == ec.cursor, "edge scroll cursor mismatch");
+    QTest::qWait(28);
+    check(panSpy.count() >= 1 && panSpy.last().at(0).toInt() == ec.dx * 16 &&
+              panSpy.last().at(1).toInt() == ec.dy * 16,
+          "edge scroll timer did not emit expected pan delta");
+  }
+  // Returning to interior stops edge scrolling and restores contextual cursor.
+  QTest::mouseMove(viewport, QPoint(100, 120));
+  check(router.edgeScrollDirection() == std::pair<int, int>{0, 0} &&
+            router.currentCursorKind() == CursorKind::move,
+        "moving away from edge did not stop edge scroll");
+  // Leave event stops edge scrolling.
+  QTest::mouseMove(viewport, QPoint(2, 120));
+  check(router.edgeScrollDirection() == std::pair<int, int>{-1, 0}, "pre-leave edge scroll missing");
+  QEvent leave(QEvent::Leave);
+  QApplication::sendEvent(viewport, &leave);
+  check(router.edgeScrollDirection() == std::pair<int, int>{0, 0}, "leave did not stop edge scroll");
 }
 
 void testComposableGameplayHud() {
@@ -594,6 +638,8 @@ void testComposableGameplayHud() {
   GameplayHudWidget hud(viewport);
   hud.show();
   auto snap = makeSampleSnapshot();
+  snap.minimap.cameraViewportQuad = std::array<QPointF, 4>{
+      QPointF(2.0, 6.0), QPointF(10.0, 2.0), QPointF(14.0, 10.0), QPointF(6.0, 14.0)};
   snap.hoveredUnit = snap.units[1];
   snap.hoverScreenPos = QPoint(120, 80);
   snap.dialogue = HudDialogueCard{1, 1, 0, QStringLiteral("Guide"),

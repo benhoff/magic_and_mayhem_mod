@@ -2,6 +2,7 @@
 #include "gl_viewport.hpp"
 #include "gameplay_fps.hpp"
 #include "creature_hover.hpp"
+#include "native_cursor_presenter.hpp"
 #include <QObject>
 #include <QPointer>
 #include <QElapsedTimer>
@@ -27,9 +28,13 @@ public:
     void setFullscreen(bool enabled);
     void setFpsVisible(bool enabled);
     void setCreatureTitlesVisible(bool enabled);
+    int loadCursorsFromDirectory(const QString& directory);
+    void setNativeCursorEnabled(bool enabled);
+    void setEdgeScrollDirection(int dx,int dy);
     // Session supplies semantic progress; widgets never read engine storage.
     std::function<std::optional<GameplayFpsProgress>()> gameplayProgress;
     std::function<std::optional<CreatureHover>()> creatureHover;
+    std::function<std::optional<CursorShapeState>()> cursorShape;
     void show();
 protected:
     bool eventFilter(QObject* object,QEvent* event) override;
@@ -55,6 +60,10 @@ private:
     QPoint hoverOrigin_;
     void resetHover();
     void updateHover();
+    void updateNativeCursor();
+    NativeCursorPresenter cursorPresenter_;
+    bool nativeCursorEnabled_=true;
+    std::pair<int,int> edgeScrollDirection_{0,0};
     bool startFullscreen_=false;
     Qt::WindowStates previousState_;
     QRect previousGeometry_;

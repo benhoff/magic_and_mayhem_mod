@@ -6,6 +6,7 @@
 #include <QPoint>
 #include <QRectF>
 #include <QString>
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <tuple>
@@ -71,7 +72,15 @@ enum class CursorKind : std::uint8_t {
   scrollLeft,
   scrollRight,
   scrollUp,
-  scrollDown
+  scrollDown,
+  scrollUpLeft,
+  scrollUpRight,
+  scrollDownLeft,
+  scrollDownRight,
+  noFire,
+  pickupObject,
+  openChest,
+  hidden
 };
 
 struct HudStatusEffect {
@@ -184,6 +193,8 @@ struct HudMinimapSnapshot {
   std::vector<std::uint8_t> visibility;
   // Camera viewport footprint in map cell coordinates (fractional).
   QRectF cameraViewportCells;
+  // Exact 4 viewport screen corners (TL, TR, BR, BL) projected into fractional map cells.
+  std::optional<std::array<QPointF, 4>> cameraViewportQuad;
   CellCoord cameraCenter;
 };
 

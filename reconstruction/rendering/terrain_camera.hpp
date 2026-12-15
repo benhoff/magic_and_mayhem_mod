@@ -11,6 +11,14 @@ TerrainViewport terrainTraversalViewport(TerrainViewport);
 // safely to the map extent min(width, height).
 void expandTerrainCameraWindow(TerrainCamera&,std::uint32_t width,std::uint32_t height,
     std::uint32_t layers,TerrainViewport);
+// Visible world footprint of a viewport projected onto the camera's ground plane,
+// expressed in fractional map cell coordinates (TL, TR, BR, BL) plus its axis bounds.
+struct TerrainViewportFootprint {
+    std::array<std::array<double,2>,4> corners{};
+    double minX=0.0,minY=0.0,maxX=0.0,maxY=0.0;
+};
+TerrainViewportFootprint terrainViewportFootprint(std::uint32_t width,std::uint32_t height,
+    const TerrainCamera&,TerrainViewport);
 void setTerrainCameraPosition(TerrainCamera&,std::uint32_t width,std::uint32_t height,
     std::uint32_t layers,std::uint32_t x,std::uint32_t y,std::uint32_t z);
 struct TerrainCameraFocus {std::int32_t x=0,y=0,z=0;};

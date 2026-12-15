@@ -258,6 +258,54 @@ int main(int argc,char** argv){
         }
         savePolicy(defaultControls);QFile tampered(policyDirectory.filePath("rts-controls.json"));require(tampered.open(QIODevice::Append)&&tampered.write(" ")==1,"Tamper staged policy");tampered.close();
         reserved={123};require(!loadRtsPanReservations(policyDirectory.path(),reserved,&policyError)&&reserved==QSet<int>{123}&&!policyError.isEmpty(),"Unadmitted config bytes refuse without partial policy replacement");
+        // Native viewport edge-scrolling translates viewport edges into PE32 arrow input.
+        viewport.resize(1000,600);viewport.setFrame(frame);events();
+        std::pair<int,int> notifiedEdge{0,0};
+        input.edgeScrollChanged=[&](int dx,int dy){notifiedEdge={dx,dy};};
+        input.setEdgeScrollMargin(12);
+        input.setEdgeScrolling(true);
+        const auto leftCode=host.keycode(XK_Left),upCode=host.keycode(XK_Up),
+                   rightCode=host.keycode(XK_Right),downCode=host.keycode(XK_Down);
+        // Move to top-left corner of imageRect ([100,0,800,600]).
+        mouse(QEvent::MouseMove,{102,2},Qt::NoButton,{});
+        require(input.edgeScrollDirection()==std::pair<int,int>{-1,-1} && notifiedEdge==std::pair<int,int>{-1,-1},"Top-left edge scroll direction");
+        require((stateKey(37)&0x80000000u)!=0 && (stateKey(38)&0x80000000u)!=0,"Top-left edge scroll must hold Left+Up VKs");
+        auto edgeEvents=events();
+        bool sawLeftPress=false,sawUpPress=false;
+        for(const auto& ev:edgeEvents){
+            if((ev.response_type&0x7f)==XCB_KEY_PRESS && ev.detail==leftCode)sawLeftPress=true;
+            if((ev.response_type&0x7f)==XCB_KEY_PRESS && ev.detail==upCode)sawUpPress=true;
+        }
+        require(sawLeftPress && sawUpPress,"Top-left edge scroll must press Left+Up X11 keys");
+        // Move to bottom-right corner -> releases Left+Up and presses Right+Down.
+        mouse(QEvent::MouseMove,{898,598},Qt::NoButton,{});
+        require(input.edgeScrollDirection()==std::pair<int,int>{1,1} && notifiedEdge==std::pair<int,int>{1,1},"Bottom-right edge scroll direction");
+        require(!(stateKey(37)&0x80000000u) && !(stateKey(38)&0x80000000u) &&
+                (stateKey(39)&0x80000000u)!=0 && (stateKey(40)&0x80000000u)!=0,"Bottom-right edge scroll must switch to Right+Down VKs");
+        events();
+        // Overlap with physical Right arrow: leaving edge keeps Right held until physical release.
+        panEvent(QEvent::KeyPress,Qt::Key_Right,rightCode);
+        events();
+        mouse(QEvent::MouseMove,{500,300},Qt::NoButton,{});
+        require(input.edgeScrollDirection()==std::pair<int,int>{0,0},"Center move clears edge scroll direction");
+        require((stateKey(39)&0x80000000u)!=0 && !(stateKey(40)&0x80000000u),"Physical Right must stay held after leaving edge while Down releases");
+        panEvent(QEvent::KeyRelease,Qt::Key_Right,rightCode);
+        require(!(stateKey(39)&0x80000000u),"Physical Right release clears held state");
+        events();
+        // Mouse button press during edge scroll stops edge scroll (box-drag safety).
+        mouse(QEvent::MouseMove,{102,300},Qt::NoButton,{});
+        require(input.edgeScrollDirection()==std::pair<int,int>{-1,0} && (stateKey(37)&0x80000000u)!=0,"Left edge scroll active");
+        mouse(QEvent::MouseButtonPress,{102,300},Qt::LeftButton,Qt::LeftButton);
+        require(input.edgeScrollDirection()==std::pair<int,int>{0,0} && !(stateKey(37)&0x80000000u),"Mouse press must suspend edge scroll");
+        mouse(QEvent::MouseButtonRelease,{500,300},Qt::LeftButton,{});
+        events();
+        // Leave event releases active edge scroll.
+        mouse(QEvent::MouseMove,{898,300},Qt::NoButton,{});
+        require(input.edgeScrollDirection()==std::pair<int,int>{1,0},"Right edge scroll active before leave");
+        QEvent leave(QEvent::Leave);QApplication::sendEvent(&viewport,&leave);
+        require(input.edgeScrollDirection()==std::pair<int,int>{0,0} && !(stateKey(39)&0x80000000u),"Leave event must release edge scroll");
+        input.setEdgeScrolling(false);input.edgeScrollChanged={};
+        (void)downCode;
         input.setTarget(0);xcb_destroy_window(connection,panTarget);sync();
         input.setState(nullptr);
         if(argc==2){

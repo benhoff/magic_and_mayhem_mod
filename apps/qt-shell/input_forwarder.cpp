@@ -4,6 +4,7 @@
 #include <QMouseEvent>
 #include <QWheelEvent>
 #include <X11/keysym.h>
+#include <algorithm>
 
 namespace {
 uint8_t button(Qt::MouseButton value){
@@ -64,17 +65,91 @@ void InputForwarder::constrainPosition(){
 bool InputForwarder::send(uint8_t type,uint8_t detail,uint16_t mask){
     constrainPosition();
     if(host_.sendInput(target_,type,detail,mask,position_,coordinateWindow_))return true;
-    keys_.clear();buttons_.clear();virtualKeys_.clear();forwardedKeys_.clear();wheel_=0;target_=0;
+    keys_.clear();buttons_.clear();virtualKeys_.clear();forwardedKeys_.clear();
+    edgeScrollKeys_.clear();edgeScrollVks_.clear();
+    const bool hadEdge=edgeScrollDx_!=0 || edgeScrollDy_!=0;
+    edgeScrollDx_=0;edgeScrollDy_=0;
+    wheel_=0;target_=0;
     if(state_)state_->clear();
+    if(hadEdge && edgeScrollChanged)edgeScrollChanged(0,0);
     return false;
 }
+void InputForwarder::setEdgeScrolling(bool value){
+    if(edgeScrolling_==value)return;
+    edgeScrolling_=value;
+    if(!edgeScrolling_)applyEdgeScroll(0,0,Qt::NoModifier);
+}
+void InputForwarder::setEdgeScrollMargin(int pixels){
+    edgeScrollMargin_=std::clamp(pixels,1,128);
+}
+void InputForwarder::applyEdgeScroll(int dx,int dy,Qt::KeyboardModifiers mods){
+    const int desiredX=dx<0?-1:(dx>0?1:0);
+    const int desiredY=dy<0?-1:(dy>0?1:0);
+    const bool want[4]={desiredX<0,desiredY<0,desiredX>0,desiredY>0};
+    const xcb_keysym_t arrows[4]={XK_Left,XK_Up,XK_Right,XK_Down};
+    bool stateChanged=false;
+    for(unsigned i=0;i<4;++i){
+        const unsigned vk=37u+i;
+        const bool active=edgeScrollVks_.contains(vk);
+        if(want[i]==active)continue;
+        const uint8_t mapped=target_?host_.keycode(arrows[i]):0;
+        if(want[i]){
+            if(!mapped)continue;
+            const bool alreadyHeld=forwardedKeys_.values().contains(mapped) || edgeScrollKeys_.contains(mapped);
+            if(alreadyHeld || send(XCB_KEY_PRESS,mapped,state(mods))){
+                edgeScrollVks_.insert(vk);edgeScrollKeys_.insert(mapped);
+                if(state_){state_->key(vk,true);stateChanged=true;}
+            }
+        }else{
+            edgeScrollVks_.remove(vk);
+            if(mapped){
+                edgeScrollKeys_.remove(mapped);
+                if(target_ && !forwardedKeys_.values().contains(mapped))
+                    send(XCB_KEY_RELEASE,mapped,state(mods));
+            }
+            if(state_){state_->key(vk,virtualKeys_.values().contains(vk));stateChanged=true;}
+        }
+    }
+    const int nextDx=(edgeScrollVks_.contains(39u)?1:0)-(edgeScrollVks_.contains(37u)?1:0);
+    const int nextDy=(edgeScrollVks_.contains(40u)?1:0)-(edgeScrollVks_.contains(38u)?1:0);
+    if(nextDx!=edgeScrollDx_ || nextDy!=edgeScrollDy_){
+        edgeScrollDx_=nextDx;edgeScrollDy_=nextDy;
+        if(edgeScrollChanged)edgeScrollChanged(edgeScrollDx_,edgeScrollDy_);
+    }
+    if(stateChanged)heartbeat();
+}
+void InputForwarder::updateEdgeScroll(QPointF viewportPosition,Qt::KeyboardModifiers mods){
+    if(!edgeScrolling_ || suspended_ || !target_ || !buttons_.isEmpty()){
+        applyEdgeScroll(0,0,mods);
+        return;
+    }
+    QRectF bounds=viewport_.imageRect();
+    if(bounds.isEmpty())bounds=QRectF(viewport_.rect());
+    if(bounds.width()<=0 || bounds.height()<=0){
+        applyEdgeScroll(0,0,mods);
+        return;
+    }
+    const double mx=std::min<double>(edgeScrollMargin_,std::max(1.0,bounds.width()/4.0));
+    const double my=std::min<double>(edgeScrollMargin_,std::max(1.0,bounds.height()/4.0));
+    int dx=0,dy=0;
+    if(viewportPosition.x()<bounds.left()+mx)dx=-1;
+    else if(viewportPosition.x()>=bounds.right()-mx)dx=1;
+    if(viewportPosition.y()<bounds.top()+my)dy=-1;
+    else if(viewportPosition.y()>=bounds.bottom()-my)dy=1;
+    applyEdgeScroll(dx,dy,mods);
+}
 void InputForwarder::release(){
-    const QSet<uint8_t> keys(forwardedKeys_.cbegin(),forwardedKeys_.cend());
+    QSet<uint8_t> keys(forwardedKeys_.cbegin(),forwardedKeys_.cend());
+    for(auto key:edgeScrollKeys_)keys.insert(key);
     const auto buttons=buttons_;
     for(auto key:keys)send(XCB_KEY_RELEASE,key,state({}));
     for(auto b:buttons){send(XCB_BUTTON_RELEASE,b,state({}));buttons_.remove(b);}
     keys_.clear();forwardedKeys_.clear();buttons_.clear();wheel_=0;
+    edgeScrollKeys_.clear();edgeScrollVks_.clear();
+    const bool hadEdge=edgeScrollDx_!=0 || edgeScrollDy_!=0;
+    edgeScrollDx_=0;edgeScrollDy_=0;
     virtualKeys_.clear();if(state_){constrainPosition();state_->clear();state_->publish(false,position_,viewport_.frameSize());}
+    if(hadEdge && edgeScrollChanged)edgeScrollChanged(0,0);
 }
 void InputForwarder::heartbeat(){if(state_){constrainPosition();state_->publish(!suspended_ && target_ && viewport_.hasFocus() && viewport_.isVisible(),position_,viewport_.frameSize());}}
 bool InputForwarder::skipDialogue(){
@@ -87,6 +162,7 @@ bool InputForwarder::skipDialogue(){
 bool InputForwarder::eventFilter(QObject* object,QEvent* event){
     if(object!=&viewport_)return false;
     if(event->type()==QEvent::FocusOut || event->type()==QEvent::Hide || event->type()==QEvent::WindowDeactivate){release();return false;}
+    if(event->type()==QEvent::Leave){applyEdgeScroll(0,0,Qt::NoModifier);return false;}
     if(suspended_ || !target_)return false;
     if(event->type()==QEvent::ShortcutOverride){event->accept();return true;}
     if(event->type()==QEvent::KeyPress || event->type()==QEvent::KeyRelease){
@@ -102,7 +178,7 @@ bool InputForwarder::eventFilter(QObject* object,QEvent* event){
             const auto mapped=keys_.contains(uint8_t(code))?forwardedKeys_.value(uint8_t(code)):
                 pan?host_.keycode(arrows[pan-37]):uint8_t(code);
             if(!mapped)return true;
-            const bool alreadyHeld=forwardedKeys_.values().contains(mapped);
+            const bool alreadyHeld=forwardedKeys_.values().contains(mapped) || edgeScrollKeys_.contains(mapped);
             if((alreadyHeld && !keys_.contains(uint8_t(code))) || send(XCB_KEY_PRESS,mapped,state(key->modifiers()))){
                 keys_.insert(uint8_t(code));forwardedKeys_.insert(uint8_t(code),mapped);virtualKeys_.insert(uint8_t(code),vk);
                 if(state_ && vk)state_->key(vk,true);
@@ -110,9 +186,10 @@ bool InputForwarder::eventFilter(QObject* object,QEvent* event){
         }else if(keys_.contains(uint8_t(code))){
             const auto mapped=forwardedKeys_.take(uint8_t(code));
             const auto vk=virtualKeys_.take(uint8_t(code));keys_.remove(uint8_t(code));
-            // An arrow and its WASD alias may be held together.
-            if(!forwardedKeys_.values().contains(mapped))send(XCB_KEY_RELEASE,mapped,state(key->modifiers()));
-            if(state_ && vk)state_->key(vk,virtualKeys_.values().contains(vk));
+            // An arrow, its WASD alias, and edge-scrolling may be held together.
+            if(!forwardedKeys_.values().contains(mapped) && !edgeScrollKeys_.contains(mapped))
+                send(XCB_KEY_RELEASE,mapped,state(key->modifiers()));
+            if(state_ && vk)state_->key(vk,virtualKeys_.values().contains(vk) || edgeScrollVks_.contains(vk));
         }
         modifiers(key->modifiers(),key->key());heartbeat();
         event->accept();return true;
@@ -120,12 +197,27 @@ bool InputForwarder::eventFilter(QObject* object,QEvent* event){
     if(event->type()==QEvent::MouseMove || event->type()==QEvent::MouseButtonPress || event->type()==QEvent::MouseButtonDblClick || event->type()==QEvent::MouseButtonRelease){
         auto* mouse=static_cast<QMouseEvent*>(event);const auto b=button(mouse->button());QPoint point;
         const bool releasing=event->type()==QEvent::MouseButtonRelease;
-        if(!viewport_.imagePoint(mouse->position(),point,!buttons_.isEmpty()))return false;
+        if(!viewport_.imagePoint(mouse->position(),point,!buttons_.isEmpty())){
+            if(event->type()==QEvent::MouseMove)updateEdgeScroll(mouse->position(),mouse->modifiers());
+            return false;
+        }
         position_=point;
-        if(event->type()==QEvent::MouseMove){send(XCB_MOTION_NOTIFY,0,state(mouse->modifiers()));}
+        if(event->type()==QEvent::MouseMove){
+            send(XCB_MOTION_NOTIFY,0,state(mouse->modifiers()));
+            updateEdgeScroll(mouse->position(),mouse->modifiers());
+        }
         else if(!b)return false;
-        else if(releasing){if(buttons_.contains(b)){send(XCB_BUTTON_RELEASE,b,state(mouse->modifiers()));buttons_.remove(b);}}
-        else {viewport_.setFocus(Qt::MouseFocusReason);if(send(XCB_BUTTON_PRESS,b,state(mouse->modifiers())))buttons_.insert(b);}
+        else if(releasing){
+            if(buttons_.contains(b)){send(XCB_BUTTON_RELEASE,b,state(mouse->modifiers()));buttons_.remove(b);}
+            if(buttons_.isEmpty())updateEdgeScroll(mouse->position(),mouse->modifiers());
+        }
+        else {
+            viewport_.setFocus(Qt::MouseFocusReason);
+            if(send(XCB_BUTTON_PRESS,b,state(mouse->modifiers()))){
+                buttons_.insert(b);
+                applyEdgeScroll(0,0,mouse->modifiers());
+            }
+        }
         if(state_ && b && target_)state_->key(b==1?1:b==2?4:2,!releasing);
         modifiers(mouse->modifiers());heartbeat();
         event->accept();return true;

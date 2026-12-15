@@ -1,4 +1,5 @@
 #include "overlays.hpp"
+#include <algorithm>
 #include <cstdint>
 #include <stdexcept>
 #include <utility>
@@ -122,5 +123,48 @@ MinimapOutlineResult drawMinimapCameraOutline(MinimapPlane &p,
   }
   commit(p, writes);
   return {originX, originY};
+}
+MinimapCameraOutline clampMinimapCameraOutline(const MinimapPlane &p,
+    const MinimapOverlayView &v, MinimapCameraOutline c) {
+  validate(p, v);
+  c.viewportWidth = std::clamp(c.viewportWidth, 0, 8192);
+  c.viewportHeight = std::clamp(c.viewportHeight, 0, 8192);
+  const bool swapped = v.orientation == 1 || v.orientation == 2;
+  const int a = (swapped ? v.rotationHeight : v.rotationWidth) / 2;
+  const int b = (swapped ? v.rotationWidth : v.rotationHeight) / 2;
+  const int originX = v.orientation == 0 ? v.originX :
+      p.stride - (v.orientation == 3 ? v.rotationWidth : v.rotationHeight) - 8;
+  const int originY = v.orientation == 0 ? v.originY : 6;
+  const int maxDiamondSw = std::max(1, (a + b) / 2);
+  const int maxDiamondSh = std::max(0, (a + b) / 2);
+  auto fitsX = [&](int sw) {
+    for (const auto &corner : c.corners) {
+      const int dx = corner.xDirection;
+      if (dx != -1 && dx != 1) return false;
+      const std::int64_t x = std::int64_t(originX) + (a + b) / 2 - std::int64_t(dx) * sw * 2 - b;
+      const std::int64_t xEnd = x + 3 * dx;
+      if (x < 0 || x >= p.width || xEnd < 0 || xEnd >= p.width) return false;
+    }
+    return true;
+  };
+  auto fitsY = [&](int sh) {
+    for (const auto &corner : c.corners) {
+      const int dy = corner.yDirection;
+      if (dy != -1 && dy != 1) return false;
+      const std::int64_t y = std::int64_t(originY) + (a + b) / 2 - 1 - std::int64_t(dy) * sh + (dy < 0);
+      const std::int64_t yEnd = y + 3 * dy;
+      if (y < 0 || y >= p.height || yEnd < 0 || yEnd >= p.height) return false;
+    }
+    return true;
+  };
+  int sw = std::min(c.viewportWidth / 128 + 1, maxDiamondSw);
+  while (sw > 1 && !fitsX(sw)) --sw;
+  int sh = std::min(c.viewportHeight / 64, maxDiamondSh);
+  while (sh > 0 && !fitsY(sh)) --sh;
+  if (sw != c.viewportWidth / 128 + 1)
+    c.viewportWidth = std::max(0, (sw - 1) * 128);
+  if (sh != c.viewportHeight / 64)
+    c.viewportHeight = std::max(0, sh * 64);
+  return c;
 }
 }

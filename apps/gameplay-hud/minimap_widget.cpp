@@ -261,8 +261,21 @@ void MinimapWidget::paintEvent(QPaintEvent *) {
     }
   }
 
-  // Camera viewport box.
-  if (minimap_.mapWidth > 0 && minimap_.mapHeight > 0 && !minimap_.cameraViewportCells.isEmpty()) {
+  // Camera viewport box: prefer the exact 4-corner isometric screen footprint
+  // when supplied, falling back to axis-aligned cameraViewportCells.
+  if (minimap_.mapWidth > 0 && minimap_.mapHeight > 0 && minimap_.cameraViewportQuad) {
+    QPolygonF box;
+    for (const auto &corner : *minimap_.cameraViewportQuad) {
+      const double nx = std::clamp(corner.x() / double(minimap_.mapWidth), 0.0, 1.0);
+      const double ny = std::clamp(corner.y() / double(minimap_.mapHeight), 0.0, 1.0);
+      const QPointF o = orientNormalized(nx, ny);
+      box << QPointF(area.left() + o.x() * area.width(), area.top() + o.y() * area.height());
+    }
+    painter.setPen(QPen(QColor(255, 240, 185, 220), 1.4));
+    painter.setBrush(QColor(255, 240, 185, 24));
+    painter.drawPolygon(box);
+  } else if (minimap_.mapWidth > 0 && minimap_.mapHeight > 0 &&
+             !minimap_.cameraViewportCells.isEmpty()) {
     const QRectF &vp = minimap_.cameraViewportCells;
     const std::array<QPointF, 4> corners = {
         QPointF(vp.left() / minimap_.mapWidth, vp.top() / minimap_.mapHeight),

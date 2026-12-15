@@ -49,6 +49,14 @@ NativeCursorSet::NativeCursorSet() {
   cursors_.insert(int(CursorKind::scrollRight), QCursor(Qt::SizeHorCursor));
   cursors_.insert(int(CursorKind::scrollUp), QCursor(Qt::SizeVerCursor));
   cursors_.insert(int(CursorKind::scrollDown), QCursor(Qt::SizeVerCursor));
+  cursors_.insert(int(CursorKind::scrollUpLeft), QCursor(Qt::SizeFDiagCursor));
+  cursors_.insert(int(CursorKind::scrollUpRight), QCursor(Qt::SizeBDiagCursor));
+  cursors_.insert(int(CursorKind::scrollDownLeft), QCursor(Qt::SizeBDiagCursor));
+  cursors_.insert(int(CursorKind::scrollDownRight), QCursor(Qt::SizeFDiagCursor));
+  cursors_.insert(int(CursorKind::noFire), QCursor(Qt::ForbiddenCursor));
+  cursors_.insert(int(CursorKind::pickupObject), QCursor(Qt::OpenHandCursor));
+  cursors_.insert(int(CursorKind::openChest), QCursor(Qt::PointingHandCursor));
+  cursors_.insert(int(CursorKind::hidden), QCursor(Qt::BlankCursor));
 }
 
 std::optional<QCursor> NativeCursorSet::decodeCurBytes(const std::vector<std::uint8_t> &bytes) {
@@ -170,6 +178,13 @@ int NativeCursorSet::loadFromDirectory(const std::filesystem::path &directory) {
       {CursorKind::scrollRight, "scrollright.cur"},
       {CursorKind::scrollUp, "scrollup.cur"},
       {CursorKind::scrollDown, "scrolldown.cur"},
+      {CursorKind::scrollUpLeft, "scrollUpLeft.cur"},
+      {CursorKind::scrollUpRight, "scrollupright.cur"},
+      {CursorKind::scrollDownLeft, "scrolldwnleft.cur"},
+      {CursorKind::scrollDownRight, "scrolldwnright.cur"},
+      {CursorKind::noFire, "nofire.cur"},
+      {CursorKind::pickupObject, "object.cur"},
+      {CursorKind::openChest, "chest.cur"},
   };
   int loaded = 0;
   for (const auto &[kind, filename] : kMappings) {
@@ -203,6 +218,19 @@ bool NativeCursorSet::hasLoadedAsset(CursorKind kind) const {
 
 NativeInputRouter::NativeInputRouter(QWidget *viewport, QWidget *keyScope, QObject *parent)
     : QObject(parent), viewport_(viewport), keyScope_(keyScope ? keyScope : viewport) {
+  edgeScrollTimer_.setInterval(33);
+  connect(&edgeScrollTimer_, &QTimer::timeout, this, [this] {
+    if (suspended_ || !edgeScrolling_ || !pointerInside_ || !viewport_ || leftDragOrigin_ ||
+        middlePanLast_ || (edgeScrollDx_ == 0 && edgeScrollDy_ == 0)) {
+      stopEdgeScroll();
+      return;
+    }
+    if (adapter_.isPlaying && !adapter_.isPlaying()) {
+      stopEdgeScroll();
+      return;
+    }
+    Q_EMIT cameraPanRequested(edgeScrollDx_ * edgeScrollStep_, edgeScrollDy_ * edgeScrollStep_);
+  });
   if (viewport_) {
     viewport_->setMouseTracking(true);
     viewport_->installEventFilter(this);
@@ -255,7 +283,94 @@ void NativeInputRouter::setSuspended(bool suspended) {
   }
 }
 
+void NativeInputRouter::setEdgeScrollingEnabled(bool enabled) {
+  if (edgeScrolling_ == enabled)
+    return;
+  edgeScrolling_ = enabled;
+  if (!edgeScrolling_) {
+    stopEdgeScroll();
+    refreshCursor();
+  } else if (pointerInside_ && !suspended_) {
+    updateEdgeScroll(lastHoverPos_);
+  }
+}
+
+void NativeInputRouter::setEdgeScrollMargin(int pixels) {
+  edgeScrollMargin_ = std::clamp(pixels, 1, 128);
+  if (pointerInside_ && !suspended_)
+    updateEdgeScroll(lastHoverPos_);
+}
+
+void NativeInputRouter::setEdgeScrollStep(int pixels) {
+  edgeScrollStep_ = std::clamp(pixels, 1, 256);
+}
+
+void NativeInputRouter::setEdgeScrollIntervalMs(int ms) {
+  edgeScrollTimer_.setInterval(std::clamp(ms, 8, 500));
+}
+
+void NativeInputRouter::stopEdgeScroll() {
+  edgeScrollTimer_.stop();
+  edgeScrollDx_ = 0;
+  edgeScrollDy_ = 0;
+}
+
+CursorKind NativeInputRouter::scrollCursorFor(int dx, int dy) {
+  if (dx < 0 && dy < 0)
+    return CursorKind::scrollUpLeft;
+  if (dx > 0 && dy < 0)
+    return CursorKind::scrollUpRight;
+  if (dx < 0 && dy > 0)
+    return CursorKind::scrollDownLeft;
+  if (dx > 0 && dy > 0)
+    return CursorKind::scrollDownRight;
+  if (dx < 0)
+    return CursorKind::scrollLeft;
+  if (dx > 0)
+    return CursorKind::scrollRight;
+  if (dy < 0)
+    return CursorKind::scrollUp;
+  if (dy > 0)
+    return CursorKind::scrollDown;
+  return CursorKind::normal;
+}
+
+void NativeInputRouter::updateEdgeScroll(const QPoint &pos) {
+  if (suspended_ || !edgeScrolling_ || !pointerInside_ || !viewport_ || leftDragOrigin_ ||
+      middlePanLast_ || (adapter_.isPlaying && !adapter_.isPlaying())) {
+    stopEdgeScroll();
+    return;
+  }
+  const QRect bounds = viewport_->rect();
+  if (bounds.width() <= 0 || bounds.height() <= 0) {
+    stopEdgeScroll();
+    return;
+  }
+  const int mx = std::min(edgeScrollMargin_, std::max(1, bounds.width() / 4));
+  const int my = std::min(edgeScrollMargin_, std::max(1, bounds.height() / 4));
+  int dx = 0;
+  int dy = 0;
+  if (pos.x() < bounds.left() + mx)
+    dx = -1;
+  else if (pos.x() > bounds.right() - mx)
+    dx = 1;
+  if (pos.y() < bounds.top() + my)
+    dy = -1;
+  else if (pos.y() > bounds.bottom() - my)
+    dy = 1;
+
+  edgeScrollDx_ = dx;
+  edgeScrollDy_ = dy;
+  if (dx != 0 || dy != 0) {
+    if (!edgeScrollTimer_.isActive())
+      edgeScrollTimer_.start();
+  } else {
+    edgeScrollTimer_.stop();
+  }
+}
+
 void NativeInputRouter::resetTransientState() {
+  stopEdgeScroll();
   leftDragOrigin_.reset();
   middlePanLast_.reset();
   if (rubberBand_)
@@ -300,6 +415,7 @@ bool NativeInputRouter::handleViewportEvent(QEvent *event) {
   switch (event->type()) {
   case QEvent::Leave: {
     pointerInside_ = false;
+    stopEdgeScroll();
     if (hoveredUnit_.has_value()) {
       hoveredUnit_.reset();
       Q_EMIT hoverChanged(std::nullopt, lastHoverPos_);
@@ -344,6 +460,7 @@ bool NativeInputRouter::handleViewportEvent(QEvent *event) {
     lastHoverPos_ = pos;
 
     if (mouse->button() == Qt::MiddleButton) {
+      stopEdgeScroll();
       middlePanLast_ = pos;
       applyCursor(CursorKind::dragBox);
       return true;
@@ -365,6 +482,7 @@ bool NativeInputRouter::handleViewportEvent(QEvent *event) {
         return true;
       }
       if (commander) {
+        stopEdgeScroll();
         leftDragOrigin_ = pos;
         return true;
       }
@@ -517,8 +635,11 @@ bool NativeInputRouter::handleKeyEvent(QEvent *event) {
 }
 
 void NativeInputRouter::updateHover(const QPoint &pos) {
+  updateEdgeScroll(pos);
   const std::optional<UnitId> hit = adapter_.pickActor ? adapter_.pickActor(pos) : std::nullopt;
-  const CursorKind nextCursor = resolveCursorKind(pos, hit);
+  const CursorKind nextCursor =
+      (edgeScrollDx_ != 0 || edgeScrollDy_ != 0) ? scrollCursorFor(edgeScrollDx_, edgeScrollDy_)
+                                                 : resolveCursorKind(pos, hit);
   applyCursor(nextCursor);
   if (hit != hoveredUnit_ || hit.has_value()) {
     hoveredUnit_ = hit;

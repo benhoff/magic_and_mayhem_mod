@@ -1,4 +1,5 @@
 #include "encounter_hud_adapter.hpp"
+#include "../../reconstruction/rendering/terrain_camera.hpp"
 #include <algorithm>
 #include <cmath>
 
@@ -90,36 +91,21 @@ hud::HudMinimapSnapshot buildMinimap(const EncounterScene &scene) {
   const int camCellZ = std::clamp(int(cam.cutLevel), 0, d.z - 1);
   minimap.cameraCenter = {camCellX, camCellY, camCellZ};
 
-  // Derive visible viewport cell footprint from ground picks at viewport corners/edges.
+  // Compute exact visible viewport cell footprint from the active viewport
+  // dimensions and camera orientation instead of a hardcoded 640x480 box.
   const auto &vp = scene.viewport();
-  const int left = vp.left;
-  const int top = vp.top;
-  const int right = std::max(left + 1, vp.right - 1);
-  const int bottom = std::max(top + 1, vp.bottom - 1);
-  const std::array<QPoint, 5> probes = {
-      QPoint(left + (right - left) / 6, top + (bottom - top) / 6),
-      QPoint(right - (right - left) / 6, top + (bottom - top) / 6),
-      QPoint(right - (right - left) / 6, bottom - (bottom - top) / 6),
-      QPoint(left + (right - left) / 6, bottom - (bottom - top) / 6),
-      QPoint((left + right) / 2, (top + bottom) / 2),
-  };
-  bool any = false;
-  double minX = d.x, minY = d.y, maxX = 0.0, maxY = 0.0;
-  for (const auto &pt : probes) {
-    if (const auto g = scene.pickGround(pt.x(), pt.y())) {
-      minX = std::min(minX, double(g->x));
-      minY = std::min(minY, double(g->y));
-      maxX = std::max(maxX, double(g->x) + 1.0);
-      maxY = std::max(maxY, double(g->y) + 1.0);
-      any = true;
-    }
-  }
-  if (any) {
-    minimap.cameraViewportCells = QRectF(minX, minY, std::max(2.0, maxX - minX),
-                                         std::max(2.0, maxY - minY));
-  } else {
-    minimap.cameraViewportCells = QRectF(std::max(0.0, camCellX - 6.0),
-                                         std::max(0.0, camCellY - 4.0), 12.0, 8.0);
+  if (vp.right > vp.left && vp.bottom > vp.top) {
+    const auto fp =
+        reconstruction::terrainViewportFootprint(std::uint32_t(d.x), std::uint32_t(d.y), cam, vp);
+    minimap.cameraViewportQuad = std::array<QPointF, 4>{
+        QPointF(fp.corners[0][0], fp.corners[0][1]),
+        QPointF(fp.corners[1][0], fp.corners[1][1]),
+        QPointF(fp.corners[2][0], fp.corners[2][1]),
+        QPointF(fp.corners[3][0], fp.corners[3][1]),
+    };
+    minimap.cameraViewportCells =
+        QRectF(fp.minX, fp.minY, std::max(1.0, fp.maxX - fp.minX),
+               std::max(1.0, fp.maxY - fp.minY));
   }
   return minimap;
 }

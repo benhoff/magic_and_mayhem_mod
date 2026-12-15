@@ -20285,6 +20285,59 @@
         "tools/original-manifest.sh",
         "tools/run-native-game.py"
       ]
+    },
+    {
+      "confidence": "provisional",
+      "documents": [],
+      "evidence": [],
+      "id": "HOST.native-cursor-and-edge-scroll",
+      "implementation": [
+        "protocols/include/mnm/cursor_shape_v1.h",
+        "runtime/menu/cursor_shape.h",
+        "runtime/menu/campaign_world_observe.h",
+        "runtime/native-draw/cursor_owner.h",
+        "apps/qt-shell/cursor_shape_channel.hpp",
+        "apps/qt-shell/native_cursor_presenter.hpp",
+        "apps/qt-shell/native_cursor_presenter.cpp",
+        "apps/qt-shell/input_forwarder.hpp",
+        "apps/qt-shell/input_forwarder.cpp",
+        "apps/qt-shell/viewport_presentation.hpp",
+        "apps/qt-shell/viewport_presentation.cpp",
+        "apps/qt-shell/live_menu_session.hpp",
+        "apps/qt-shell/live_menu_session.cpp",
+        "apps/qt-shell/main.cpp",
+        "apps/gameplay-hud/hud_snapshot.hpp",
+        "apps/gameplay-hud/minimap_widget.cpp",
+        "apps/gameplay-hud/native_input_router.hpp",
+        "apps/gameplay-hud/native_input_router.cpp",
+        "apps/scene-session/encounter_hud_adapter.cpp",
+        "reconstruction/rendering/terrain_camera.hpp",
+        "reconstruction/rendering/terrain_camera.cpp",
+        "renderer/minimap/overlays.hpp",
+        "renderer/minimap/overlays.cpp",
+        "compat/legacy/minimap_terrain_worker.cpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "Live Wine campaign/Quick Battle validation with MNM_NATIVE_QT_CURSOR=1, live widescreen minimap outline comparison, and physical multi-DPI hardware cursor rendering remain to be validated end-to-end; synthetic Qt/X11/offscreen tests, real installed .cur decoding, and PE32 cross-compilation are verified."
+      ],
+      "scope": "Native Qt viewport 8-way edge-scrolling (translating native viewport edges to PE32 arrow holds in InputForwarder and emitting cameraPanRequested in NativeInputRouter), dynamic visible-world minimap camera box sizing (terrainViewportFootprint, MinimapWidget cameraViewportQuad, and clampMinimapCameraOutline), and native Qt cursor presentation reading PE32 resolved cursor ID (0x5e04c8) through version-1 seqlock sidecar cursor_shape_v1.h with opt-in MNM_NATIVE_QT_CURSOR software-cursor blit suppression.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "tests": [
+        "tests/native-cursor-presenter-test.cpp",
+        "tests/qt-input-test.cpp",
+        "tests/gameplay-hud-test.cpp",
+        "tests/terrain-camera-test.cpp",
+        "tests/minimap-candidates-test.cpp"
+      ],
+      "title": "Native viewport edge-scrolling, dynamic minimap camera box, and Qt cursor presentation"
     }
   ],
   "evidence": [
