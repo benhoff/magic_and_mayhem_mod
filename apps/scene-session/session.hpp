@@ -117,6 +117,9 @@ public:
   std::uint64_t serial = 0, epoch = 0, mapRevision = 0;
   std::vector<SceneFrameEntry> queue;
   std::vector<render::SceneDraw> draws;
+  // Optional GPU post-scene draws (e.g. spell VFX, in-world fog-of-war) submitted
+  // after terrain/actors without affecting queue ordering or pickDraws.
+  std::vector<render::SceneDraw> postDraws;
   std::vector<SceneFrameEntry::QueueRow> presortRows;
   std::map<assets::ResourceId, std::uint64_t> resources;
   std::vector<reconstruction::VisibilityOwner> owners;

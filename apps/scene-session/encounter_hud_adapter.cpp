@@ -758,6 +758,8 @@ void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
     };
 
     // 0. Owner-0 observation-point fog beacons (trueSight in gold, standard in teal).
+    //    Skip duplicate ground ring when GPU in-world spell VFX already renders it.
+    const bool gpuVfx = scene.inWorldSpellVfx();
     for (const auto &op : committed.native.observationPoints) {
       if (op.owner != 0 || (!op.permanent && op.remaining == 0))
         continue;
@@ -765,11 +767,14 @@ void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
       if (!onScreen(center))
         continue;
       const QColor tint = op.trueSight ? QColor("#ffe086") : QColor("#68e0d8");
-      const double rx = std::clamp(double(op.range) * 14.0, 20.0, 140.0);
-      painter.setBrush(QColor(tint.red(), tint.green(), tint.blue(), 22));
-      painter.setPen(QPen(tint, 1.5, Qt::DotLine));
-      painter.drawEllipse(center, rx, rx * 0.5);
+      if (!gpuVfx) {
+        const double rx = std::clamp(double(op.range) * 14.0, 20.0, 140.0);
+        painter.setBrush(QColor(tint.red(), tint.green(), tint.blue(), 22));
+        painter.setPen(QPen(tint, 1.5, Qt::DotLine));
+        painter.drawEllipse(center, rx, rx * 0.5);
+      }
       painter.setBrush(tint);
+      painter.setPen(Qt::NoPen);
       painter.drawEllipse(center, 3.5, 3.5);
     }
 
@@ -874,13 +879,15 @@ void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
           case 81: stroke = QColor("#ffe27a"); fill = QColor(255, 220, 110, 62); break; // Judgement
           default: break;
           }
-          const double rx = std::clamp(double(ex.radius) * 18.0 + double(pulse), 24.0, 160.0);
-          const double ry = rx * 0.5;
-          painter.setBrush(fill);
-          painter.setPen(QPen(stroke, 2.0, Qt::DashLine));
-          painter.drawEllipse(center, rx, ry);
+          if (!gpuVfx) {
+            const double rx = std::clamp(double(ex.radius) * 18.0 + double(pulse), 24.0, 160.0);
+            const double ry = rx * 0.5;
+            painter.setBrush(fill);
+            painter.setPen(QPen(stroke, 2.0, Qt::DashLine));
+            painter.drawEllipse(center, rx, ry);
+          }
           const QImage hzSprite = art.effectSprite(unsigned(ex.kind), e.spell, committed.native.tick);
-          if (!drawCenteredSprite(hzSprite, QPointF(center.x(), center.y() - 10.0), 38)) {
+          if (!drawCenteredSprite(hzSprite, QPointF(center.x(), center.y() - 10.0), 38) && !gpuVfx) {
             painter.setBrush(stroke);
             painter.drawEllipse(center, 4.0, 4.0);
           }
@@ -894,10 +901,12 @@ void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
                               : e.spell == 70 ? QColor("#7cc6ff")
                               : e.spell == 91 ? QColor("#f26d7d")
                                               : QColor("#e396ff");
-          const double rx = std::clamp(double(ex.radius) * 16.0, 22.0, 140.0);
-          painter.setBrush(QColor(tint.red(), tint.green(), tint.blue(), 42));
-          painter.setPen(QPen(tint, 1.8, Qt::DotLine));
-          painter.drawEllipse(base, rx, rx * 0.5);
+          if (!gpuVfx) {
+            const double rx = std::clamp(double(ex.radius) * 16.0, 22.0, 140.0);
+            painter.setBrush(QColor(tint.red(), tint.green(), tint.blue(), 42));
+            painter.setPen(QPen(tint, 1.8, Qt::DotLine));
+            painter.drawEllipse(base, rx, rx * 0.5);
+          }
           const QImage totSprite = art.effectSprite(unsigned(ex.kind), e.spell, committed.native.tick);
           if (!drawCenteredSprite(totSprite, QPointF(base.x(), base.y() - 18.0), 42)) {
             const int x = int(std::round(base.x())), y = int(std::round(base.y()));
@@ -910,6 +919,8 @@ void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
           break;
         }
         case command_session::NativeExtendedEffectKind::lightning: {
+          if (gpuVfx)
+            break;
           std::vector<QPointF> pts;
           pts.push_back(projectCell(ex.origin));
           for (const auto &tc : ex.trailCells)
@@ -938,7 +949,7 @@ void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
           if (!onScreen(pt))
             break;
           const QImage projSprite = art.effectSprite(unsigned(ex.kind), e.spell, committed.native.tick);
-          if (!drawCenteredSprite(projSprite, pt, 32)) {
+          if (!drawCenteredSprite(projSprite, pt, 32) && !gpuVfx) {
             const QColor core = e.spell == 73 ? QColor("#89dcff") : QColor("#ff9b3d");
             const QColor halo = e.spell == 73 ? QColor(80, 190, 255, 110)
                                               : QColor(255, 95, 30, 120);
@@ -952,6 +963,8 @@ void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
           break;
         }
         case command_session::NativeExtendedEffectKind::bombardment: {
+          if (gpuVfx)
+            break;
           const QPointF center = projectCell(ex.aim);
           if (!onScreen(center))
             break;
@@ -968,6 +981,8 @@ void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
           break;
         }
         case command_session::NativeExtendedEffectKind::terrainEdit: {
+          if (gpuVfx)
+            break;
           const QPointF center = projectCell(ex.aim);
           if (!onScreen(center))
             break;
@@ -981,6 +996,8 @@ void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
         }
         case command_session::NativeExtendedEffectKind::targetedBuff:
         case command_session::NativeExtendedEffectKind::targetedDebuff: {
+          if (gpuVfx)
+            break;
           const QPointF center = projectCell(ex.aim);
           if (!onScreen(center))
             break;
@@ -1001,29 +1018,31 @@ void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
     }
 
     // 4. Stage S5 creature ranged projectiles (SPELL_93..100).
-    for (const auto &pr : committed.native.projectiles) {
-      if (!pr.active || !pr.placement.active)
-        continue;
-      const QPointF pt = projectFine(int(pr.placement.units[0]),
-                                     int(pr.placement.units[1]),
-                                     int(pr.placement.units[2]));
-      if (!onScreen(pt))
-        continue;
-      QColor tint("#ffd875");
-      switch (pr.spell) {
-      case 93: tint = QColor("#f5d76e"); break; // Arrow
-      case 94: tint = QColor("#c8c2b8"); break; // Stone
-      case 95: tint = QColor("#e0e6ef"); break; // Spear
-      case 96: tint = QColor("#8be356"); break; // Quill
-      case 97: tint = QColor("#d48cff"); break; // Hypnotic Gaze
-      case 98: tint = QColor("#78dcff"); break; // Magic Arrow
-      case 99: tint = QColor("#ff7b33"); break; // Fire Attack
-      case 100: tint = QColor("#a8f0ff"); break; // Bolt Lightning
-      default: break;
+    if (!gpuVfx) {
+      for (const auto &pr : committed.native.projectiles) {
+        if (!pr.active || !pr.placement.active)
+          continue;
+        const QPointF pt = projectFine(int(pr.placement.units[0]),
+                                       int(pr.placement.units[1]),
+                                       int(pr.placement.units[2]));
+        if (!onScreen(pt))
+          continue;
+        QColor tint("#ffd875");
+        switch (pr.spell) {
+        case 93: tint = QColor("#f5d76e"); break; // Arrow
+        case 94: tint = QColor("#c8c2b8"); break; // Stone
+        case 95: tint = QColor("#e0e6ef"); break; // Spear
+        case 96: tint = QColor("#8be356"); break; // Quill
+        case 97: tint = QColor("#d48cff"); break; // Hypnotic Gaze
+        case 98: tint = QColor("#78dcff"); break; // Magic Arrow
+        case 99: tint = QColor("#ff7b33"); break; // Fire Attack
+        case 100: tint = QColor("#a8f0ff"); break; // Bolt Lightning
+        default: break;
+        }
+        painter.setPen(QPen(QColor("#101724"), 2.0));
+        painter.setBrush(tint);
+        painter.drawEllipse(pt, 5.0, 5.0);
       }
-      painter.setPen(QPen(QColor("#101724"), 2.0));
-      painter.setBrush(tint);
-      painter.drawEllipse(pt, 5.0, 5.0);
     }
 
     // 4b. Stage S7b open scripted campaign mission portals.
@@ -1035,12 +1054,14 @@ void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
         const QPointF pt = projectCell(portal.arenaPosition);
         if (!onScreen(pt))
           continue;
-        painter.setPen(QPen(QColor("#ffe086"), 3.0));
-        painter.setBrush(QColor(80, 210, 255, 72));
-        painter.drawEllipse(pt, 24.0 + double(pulse) * 1.2, 12.0 + double(pulse) * 0.6);
-        painter.setPen(QPen(QColor("#82ecff"), 2.0));
-        painter.setBrush(QColor(255, 224, 134, 90));
-        painter.drawEllipse(QPointF(pt.x(), pt.y() - 6.0), 14.0, 22.0);
+        if (!gpuVfx) {
+          painter.setPen(QPen(QColor("#ffe086"), 3.0));
+          painter.setBrush(QColor(80, 210, 255, 72));
+          painter.drawEllipse(pt, 24.0 + double(pulse) * 1.2, 12.0 + double(pulse) * 0.6);
+          painter.setPen(QPen(QColor("#82ecff"), 2.0));
+          painter.setBrush(QColor(255, 224, 134, 90));
+          painter.drawEllipse(QPointF(pt.x(), pt.y() - 6.0), 14.0, 22.0);
+        }
         painter.setPen(QColor("#fff4cf"));
         painter.drawText(QRectF(pt.x() - 48.0, pt.y() - 42.0, 96.0, 16.0),
                          Qt::AlignCenter, QStringLiteral("PORTAL"));

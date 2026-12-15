@@ -1,0 +1,495 @@
+#include "encounter_vfx_fow.hpp"
+#include <algorithm>
+#include <cmath>
+#include <utility>
+
+namespace mnm::scene {
+namespace {
+
+bool pointNearViewport(float x, float y, render::Rect vp, float margin = 128.0f) {
+  return std::isfinite(x) && std::isfinite(y) &&
+         x >= float(vp.left) - margin && x <= float(vp.right) + margin &&
+         y >= float(vp.top) - margin && y <= float(vp.bottom) + margin;
+}
+
+std::pair<render::Rgb8, render::Rgb8> hazardColors(unsigned spellId) {
+  using render::Rgb8;
+  switch (spellId) {
+  case 33: return {Rgb8{123, 230, 76}, Rgb8{85, 190, 50}};   // Gooey Blob
+  case 35: return {Rgb8{76, 201, 106}, Rgb8{50, 155, 76}};   // Tangle Vine
+  case 58: return {Rgb8{255, 118, 42}, Rgb8{225, 72, 20}};   // Fire
+  case 65: return {Rgb8{155, 224, 67}, Rgb8{108, 172, 38}};  // Pestilence
+  case 68: return {Rgb8{143, 148, 214}, Rgb8{102, 106, 178}};// Sloth
+  case 75: return {Rgb8{191, 230, 255}, Rgb8{135, 196, 240}};// Tornado
+  case 76: return {Rgb8{212, 107, 255}, Rgb8{164, 68, 218}}; // Terror
+  case 77: return {Rgb8{127, 224, 245}, Rgb8{84, 182, 210}}; // Magic Mist
+  case 81: return {Rgb8{255, 226, 122}, Rgb8{225, 178, 72}}; // Judgement
+  default: return {Rgb8{255, 132, 54}, Rgb8{210, 84, 28}};
+  }
+}
+
+render::Rgb8 totemColor(unsigned spellId) {
+  using render::Rgb8;
+  switch (spellId) {
+  case 69: return Rgb8{108, 242, 168}; // Totem of Life
+  case 70: return Rgb8{124, 198, 255}; // Guardian
+  case 91: return Rgb8{242, 109, 125}; // Totem of Fear
+  default: return Rgb8{227, 150, 255}; // Lorelei / other
+  }
+}
+
+std::pair<render::Rgb8, render::Rgb8> creatureProjectileColors(unsigned spellId) {
+  using render::Rgb8;
+  switch (spellId) {
+  case 93: return {Rgb8{255, 238, 156}, Rgb8{224, 172, 64}};  // Arrow
+  case 94: return {Rgb8{220, 216, 208}, Rgb8{140, 136, 128}}; // Stone
+  case 95: return {Rgb8{240, 246, 255}, Rgb8{168, 182, 204}}; // Spear
+  case 96: return {Rgb8{166, 250, 118}, Rgb8{84, 186, 48}};   // Quill
+  case 97: return {Rgb8{232, 174, 255}, Rgb8{164, 78, 230}};  // Hypnotic Gaze
+  case 98: return {Rgb8{180, 244, 255}, Rgb8{72, 188, 255}};  // Magic Arrow
+  case 99: return {Rgb8{255, 232, 160}, Rgb8{255, 96, 28}};   // Fire Attack
+  case 100: return {Rgb8{236, 252, 255}, Rgb8{92, 206, 255}}; // Bolt Lightning
+  default: return {Rgb8{255, 232, 148}, Rgb8{220, 148, 56}};
+  }
+}
+
+std::pair<float, float> computeTrailTail(float headX, float headY,
+                                         float refX, float refY,
+                                         float defaultDx, float defaultDy,
+                                         float maxLen) {
+  float dx = refX - headX;
+  float dy = refY - headY;
+  const float len = std::hypot(dx, dy);
+  if (len < 1.5f) {
+    dx = defaultDx;
+    dy = defaultDy;
+  } else if (len > maxLen) {
+    const float s = maxLen / len;
+    dx *= s;
+    dy *= s;
+  }
+  return {headX + dx, headY + dy};
+}
+
+} // namespace
+
+render::SpellVfxFrame buildEncounterSpellVfxFrame(
+    const command_session::Continuation &state,
+    const reconstruction::TerrainCamera &camera,
+    render::Rect viewport,
+    const std::vector<encounter::MissionPortal> *missionPortals) {
+  render::SpellVfxFrame frame;
+  const auto dims = state.world.dimensions;
+  if (dims.x <= 0 || dims.x > 128 || dims.y <= 0 || dims.y > 128 ||
+      dims.z <= 0 || dims.z > 32) {
+    return frame;
+  }
+
+  const reconstruction::TerrainViewProjection proj(
+      static_cast<std::uint32_t>(dims.x),
+      static_cast<std::uint32_t>(dims.y),
+      camera);
+  auto projectFine = [&](int fx, int fy, int fz) -> std::pair<float, float> {
+    const auto p = proj.project(fx, fy, fz);
+    return {static_cast<float>(p[0]), static_cast<float>(p[1])};
+  };
+  auto projectCell = [&](command_session::model::Cell c) -> std::pair<float, float> {
+    return projectFine(c.x * 32 + 16, c.y * 32 + 16, c.z * 16);
+  };
+
+  const unsigned tick = state.native.tick;
+  const float hazardPhase = static_cast<float>(tick % 24u) / 24.0f;
+  const float totemPhase = static_cast<float>(tick % 32u) / 32.0f;
+
+  // 1. Owner-0 observation-point sight beacons.
+  for (const auto &op : state.native.observationPoints) {
+    if (op.owner != 0 || (!op.permanent && op.remaining == 0))
+      continue;
+    const auto [cx, cy] = projectCell(op.position);
+    if (!pointNearViewport(cx, cy, viewport, 160.0f))
+      continue;
+    const render::Rgb8 tint = op.trueSight ? render::Rgb8{255, 224, 134}
+                                           : render::Rgb8{104, 224, 216};
+    const float rx = std::clamp(static_cast<float>(op.range) * 14.0f, 20.0f, 140.0f);
+    auto ring = render::makeTotemRing(cx, cy, rx, rx * 0.5f, tint, totemPhase);
+    ring.rimAlpha = 148;
+    ring.fillAlpha = 22;
+    frame.groundRings.push_back(ring);
+  }
+
+  // 2. Stage S6 extended wizard effects (hazards, totems, lightning, projectiles,
+  //    bombardment, terrain edits, targeted buffs/debuffs).
+  if (state.native.wizards) {
+    const auto &wiz = *state.native.wizards;
+    for (std::size_t ei = 0; ei < wiz.effects.size(); ++ei) {
+      const auto &e = wiz.effects[ei];
+      if (!e.active || !e.extended)
+        continue;
+      const auto &ex = *e.extended;
+      switch (ex.kind) {
+      case command_session::NativeExtendedEffectKind::persistentZone: {
+        const auto [cx, cy] = projectCell(ex.aim);
+        if (!pointNearViewport(cx, cy, viewport, 180.0f))
+          break;
+        const auto [rim, fill] = hazardColors(e.spell);
+        const float rx = std::clamp(static_cast<float>(ex.radius) * 18.0f, 24.0f, 160.0f);
+        frame.groundRings.push_back(
+            render::makeHazardRing(cx, cy, rx, rx * 0.5f, rim, fill, hazardPhase));
+        break;
+      }
+      case command_session::NativeExtendedEffectKind::totem: {
+        const auto [cx, cy] = projectCell(ex.aim);
+        if (!pointNearViewport(cx, cy, viewport, 160.0f))
+          break;
+        const float rx = std::clamp(static_cast<float>(ex.radius) * 16.0f, 22.0f, 140.0f);
+        frame.groundRings.push_back(
+            render::makeTotemRing(cx, cy, rx, rx * 0.5f, totemColor(e.spell), totemPhase));
+        break;
+      }
+      case command_session::NativeExtendedEffectKind::lightning: {
+        std::vector<std::pair<float, float>> pts;
+        pts.push_back(projectCell(ex.origin));
+        for (const auto &tc : ex.trailCells)
+          pts.push_back(projectCell(tc));
+        if (pts.size() == 1)
+          pts.push_back(projectCell(ex.aim));
+        for (std::size_t k = 1; k < pts.size(); ++k) {
+          const auto [x0, y0] = pts[k - 1];
+          const auto [x1, y1] = pts[k];
+          if (!pointNearViewport(x0, y0, viewport) &&
+              !pointNearViewport(x1, y1, viewport)) {
+            continue;
+          }
+          render::VfxBeam beam;
+          beam.x0 = x0;
+          beam.y0 = y0 - 12.0f;
+          beam.x1 = x1;
+          beam.y1 = y1 - 12.0f;
+          beam.coreColor = render::Rgb8{242, 250, 255};
+          beam.glowColor = render::Rgb8{84, 194, 255};
+          beam.coreRadius = 1.6f;
+          beam.glowRadius = 4.8f;
+          beam.jaggedness = 8.5f;
+          beam.segments = 8u;
+          beam.seed = static_cast<std::uint32_t>(
+              (tick + 1u) * 2654435761u ^ static_cast<std::uint32_t>(ei * 31u + k * 97u + e.spell * 13u));
+          beam.intensity = 255u;
+          frame.beams.push_back(beam);
+        }
+        break;
+      }
+      case command_session::NativeExtendedEffectKind::areaProjectile: {
+        const auto [hx, hy] = e.placement.active
+                                  ? projectFine(static_cast<int>(e.placement.units[0]),
+                                                static_cast<int>(e.placement.units[1]),
+                                                static_cast<int>(e.placement.units[2]))
+                                  : projectCell(ex.aim);
+        if (!pointNearViewport(hx, hy, viewport, 96.0f))
+          break;
+        const auto [ox, oy] = projectCell(ex.origin);
+        const auto [tx, ty] = computeTrailTail(hx, hy, ox, oy, -14.0f, -8.0f, 34.0f);
+        const bool arcane = e.spell == 73u || e.spell == 83u || e.spell == 86u;
+        render::VfxProjectileTrail trail;
+        trail.headX = hx;
+        trail.headY = hy;
+        trail.tailX = tx;
+        trail.tailY = ty;
+        trail.headColor = arcane ? render::Rgb8{216, 248, 255} : render::Rgb8{255, 242, 188};
+        trail.tailColor = arcane ? render::Rgb8{76, 186, 255} : render::Rgb8{255, 96, 24};
+        trail.headRadius = 6.0f;
+        trail.tailRadius = 1.6f;
+        trail.intensity = 255u;
+        trail.seed = static_cast<std::uint32_t>((tick + 1u) * 19u + ei * 37u + e.spell);
+        trail.sparks = true;
+        frame.projectiles.push_back(trail);
+        break;
+      }
+      case command_session::NativeExtendedEffectKind::bombardment: {
+        const auto [cx, cy] = projectCell(ex.aim);
+        if (!pointNearViewport(cx, cy, viewport, 180.0f))
+          break;
+        const bool storm = e.spell == 88u;
+        const render::Rgb8 rim = storm ? render::Rgb8{124, 226, 255} : render::Rgb8{255, 108, 46};
+        const render::Rgb8 fill = storm ? render::Rgb8{72, 168, 220} : render::Rgb8{210, 64, 20};
+        const float rx = std::clamp(static_cast<float>(ex.radius) * 18.0f, 28.0f, 150.0f);
+        frame.groundRings.push_back(
+            render::makeHazardRing(cx, cy, rx, rx * 0.5f, rim, fill, hazardPhase));
+        const float skyX = cx - 26.0f + static_cast<float>(tick & 7u) * 3.5f;
+        const float skyY = cy - 78.0f;
+        if (storm) {
+          render::VfxBeam bolt;
+          bolt.x0 = skyX;
+          bolt.y0 = skyY;
+          bolt.x1 = cx;
+          bolt.y1 = cy;
+          bolt.coreColor = render::Rgb8{240, 252, 255};
+          bolt.glowColor = render::Rgb8{96, 212, 255};
+          bolt.coreRadius = 1.6f;
+          bolt.glowRadius = 4.6f;
+          bolt.jaggedness = 10.0f;
+          bolt.segments = 7u;
+          bolt.seed = static_cast<std::uint32_t>((tick + 1u) * 7919u + ei * 53u);
+          frame.beams.push_back(bolt);
+        } else {
+          render::VfxProjectileTrail meteor;
+          meteor.tailX = skyX;
+          meteor.tailY = skyY;
+          meteor.headX = cx;
+          meteor.headY = cy;
+          meteor.headColor = render::Rgb8{255, 244, 196};
+          meteor.tailColor = render::Rgb8{255, 92, 24};
+          meteor.headRadius = 6.5f;
+          meteor.tailRadius = 1.8f;
+          meteor.intensity = 255u;
+          meteor.seed = static_cast<std::uint32_t>((tick + 1u) * 3571u + ei * 41u);
+          meteor.sparks = true;
+          frame.projectiles.push_back(meteor);
+        }
+        break;
+      }
+      case command_session::NativeExtendedEffectKind::terrainEdit: {
+        const auto [cx, cy] = projectCell(ex.aim);
+        if (!pointNearViewport(cx, cy, viewport, 140.0f))
+          break;
+        const bool bury = e.spell == 38u;
+        const render::Rgb8 tint = bury ? render::Rgb8{217, 160, 91}
+                                       : render::Rgb8{255, 224, 134};
+        const float rx = std::clamp(static_cast<float>(ex.radius) * 16.0f, 24.0f, 120.0f);
+        frame.groundRings.push_back(
+            render::makeCastWindupRing(cx, cy, rx, rx * 0.5f, 0.75f, tint));
+        break;
+      }
+      case command_session::NativeExtendedEffectKind::targetedBuff:
+      case command_session::NativeExtendedEffectKind::targetedDebuff: {
+        const auto [cx, cy] = projectCell(ex.aim);
+        if (!pointNearViewport(cx, cy, viewport, 96.0f))
+          break;
+        const bool isBuff = ex.kind == command_session::NativeExtendedEffectKind::targetedBuff;
+        const render::Rgb8 tint = isBuff ? render::Rgb8{124, 198, 255}
+                                         : render::Rgb8{224, 112, 255};
+        const float pulse = static_cast<float>(tick & 7u) / 7.0f;
+        frame.groundRings.push_back(
+            render::makeCastWindupRing(cx, cy, 24.0f, 12.0f, 0.5f + 0.5f * pulse, tint));
+        break;
+      }
+      case command_session::NativeExtendedEffectKind::none:
+      default:
+        break;
+      }
+    }
+
+    // 3. Wizard cast-windup auras (player and visible enemy wizards).
+    for (const auto &ctrl : wiz.controllers) {
+      if (!ctrl.pendingCast)
+        continue;
+      if (ctrl.actor >= state.world.creatures.size())
+        continue;
+      const auto &ai = state.world.creatures[ctrl.actor].ai;
+      if (!ai.active || ai.health <= 0)
+        continue;
+      if (ai.owner != 0 && state.native.ownerVisibility && !ai.visible[0])
+        continue;
+      const auto [cx, cy] = projectCell(ai.position);
+      if (!pointNearViewport(cx, cy, viewport, 96.0f))
+        continue;
+      const auto &pc = *ctrl.pendingCast;
+      const unsigned total = std::max(1u, pc.totalTicks);
+      const unsigned done = total > pc.remainingTicks ? (total - pc.remainingTicks) : 0u;
+      const float progress = static_cast<float>(done) / static_cast<float>(total);
+      render::Rgb8 aura{255, 224, 134};
+      if (pc.spell < wiz.spellMeta.size()) {
+        const unsigned align = wiz.spellMeta[pc.spell].alignment;
+        if (align == 0u)
+          aura = render::Rgb8{124, 206, 255}; // Law
+        else if (align == 2u)
+          aura = render::Rgb8{255, 112, 128}; // Chaos
+      }
+      frame.groundRings.push_back(
+          render::makeCastWindupRing(cx, cy, 28.0f, 14.0f, progress, aura));
+    }
+  }
+
+  // 4. Stage S5 creature ranged projectiles (SPELL_93..100).
+  for (std::size_t pi = 0; pi < state.native.projectiles.size(); ++pi) {
+    const auto &pr = state.native.projectiles[pi];
+    if (!pr.active || !pr.placement.active)
+      continue;
+    const auto [hx, hy] = projectFine(static_cast<int>(pr.placement.units[0]),
+                                      static_cast<int>(pr.placement.units[1]),
+                                      static_cast<int>(pr.placement.units[2]));
+    if (!pointNearViewport(hx, hy, viewport, 96.0f))
+      continue;
+    float refX = hx - 12.0f;
+    float refY = hy - 6.0f;
+    if (pr.attacker < state.world.creatures.size()) {
+      const auto [ax, ay] = projectCell(state.world.creatures[pr.attacker].ai.position);
+      refX = ax;
+      refY = ay;
+    }
+    const auto [tx, ty] = computeTrailTail(hx, hy, refX, refY, -12.0f, -6.0f, 24.0f);
+    const auto [headCol, tailCol] = creatureProjectileColors(pr.spell);
+    render::VfxProjectileTrail trail;
+    trail.headX = hx;
+    trail.headY = hy;
+    trail.tailX = tx;
+    trail.tailY = ty;
+    trail.headColor = headCol;
+    trail.tailColor = tailCol;
+    trail.headRadius = pr.spell >= 98u ? 5.2f : 4.2f;
+    trail.tailRadius = 1.2f;
+    trail.intensity = 245u;
+    trail.seed = static_cast<std::uint32_t>((tick + 1u) * 29u + pi * 61u + pr.spell);
+    trail.sparks = pr.spell >= 97u;
+    frame.projectiles.push_back(trail);
+  }
+
+  // 5. Stage S7b open scripted campaign mission portals.
+  if (missionPortals) {
+    for (const auto &portal : *missionPortals) {
+      if (!portal.open)
+        continue;
+      const auto [cx, cy] = projectCell(portal.arenaPosition);
+      if (!pointNearViewport(cx, cy, viewport, 128.0f))
+        continue;
+      auto outer = render::makeHazardRing(
+          cx, cy, 30.0f, 15.0f, render::Rgb8{255, 224, 134}, render::Rgb8{80, 210, 255},
+          hazardPhase);
+      outer.rimAlpha = 235;
+      outer.fillAlpha = 96;
+      frame.groundRings.push_back(outer);
+      frame.groundRings.push_back(
+          render::makeCastWindupRing(cx, cy - 4.0f, 18.0f, 9.0f,
+                                     0.5f + 0.5f * std::sin(totemPhase * 6.2831853f),
+                                     render::Rgb8{140, 240, 255}));
+    }
+  }
+
+  return frame;
+}
+
+render::IsometricFogTransform buildEncounterFogTransform(
+    int mapWidth,
+    int mapHeight,
+    int mapLayers,
+    const reconstruction::TerrainCamera &camera) {
+  render::IsometricFogTransform t{};
+  if (mapWidth <= 0 || mapWidth > 128 || mapHeight <= 0 || mapHeight > 128 ||
+      mapLayers <= 0 || mapLayers > 32) {
+    return t;
+  }
+  const reconstruction::TerrainViewProjection proj(
+      static_cast<std::uint32_t>(mapWidth),
+      static_cast<std::uint32_t>(mapHeight),
+      camera);
+  const int refX = std::clamp(static_cast<int>(camera.column), 0, mapWidth - 1);
+  const int refY = std::clamp(static_cast<int>(camera.row), 0, mapHeight - 1);
+  const int refZ = std::clamp(static_cast<int>(camera.f41), 0, mapLayers - 1);
+  const auto refScreen = proj.project(refX * 32 + 16, refY * 32 + 16, refZ * 16);
+
+  t.centerX = static_cast<float>(refScreen[0]);
+  t.centerY = static_cast<float>(refScreen[1]);
+  t.originCellX = static_cast<float>(refX) + 0.5f;
+  t.originCellY = static_cast<float>(refY) + 0.5f;
+
+  // Exact inverse Jacobian of TerrainViewProjection::project across views 0..3.
+  constexpr float kInv64 = 1.0f / 64.0f;
+  constexpr float kInv32 = 1.0f / 32.0f;
+  switch (camera.view & 3u) {
+  case 0u:
+    t.dCellX_dx = kInv64;
+    t.dCellX_dy = kInv32;
+    t.dCellY_dx = -kInv64;
+    t.dCellY_dy = kInv32;
+    break;
+  case 1u:
+    t.dCellX_dx = kInv64;
+    t.dCellX_dy = -kInv32;
+    t.dCellY_dx = kInv64;
+    t.dCellY_dy = kInv32;
+    break;
+  case 2u:
+    t.dCellX_dx = -kInv64;
+    t.dCellX_dy = -kInv32;
+    t.dCellY_dx = kInv64;
+    t.dCellY_dy = -kInv32;
+    break;
+  case 3u:
+  default:
+    t.dCellX_dx = -kInv64;
+    t.dCellX_dy = kInv32;
+    t.dCellY_dx = -kInv64;
+    t.dCellY_dy = -kInv32;
+    break;
+  }
+  return t;
+}
+
+std::vector<render::SceneDraw> buildEncounterPostDraws(
+    const command_session::Continuation &state,
+    const reconstruction::TerrainCamera &camera,
+    render::Rect viewport,
+    bool enableSpellVfx,
+    bool enableFogOfWar,
+    const std::vector<std::uint8_t> &visibilityStates,
+    const std::vector<encounter::MissionPortal> *missionPortals,
+    std::size_t maxAdditionalDraws,
+    EncounterVfxFowStats *outStats) {
+  EncounterVfxFowStats stats{};
+  std::vector<render::SceneDraw> post;
+  if (maxAdditionalDraws == 0 ||
+      viewport.right <= viewport.left || viewport.bottom <= viewport.top) {
+    if (outStats)
+      *outStats = stats;
+    return post;
+  }
+
+  // 1. In-world additive RGB565 Spell VFX (submitted first so visible spells glow
+  //    at full brightness while unexplored/shrouded regions are veiled by FOW).
+  if (enableSpellVfx) {
+    const auto vfxFrame = buildEncounterSpellVfxFrame(state, camera, viewport, missionPortals);
+    stats.groundRings = vfxFrame.groundRings.size();
+    stats.projectiles = vfxFrame.projectiles.size();
+    stats.beams = vfxFrame.beams.size();
+    if (!vfxFrame.groundRings.empty() || !vfxFrame.projectiles.empty() ||
+        !vfxFrame.beams.empty()) {
+      auto vfxDraws = render::emitSpellVfxDraws(
+          vfxFrame, viewport, render::CompositeMode::additive);
+      const std::size_t take = std::min(vfxDraws.size(), maxAdditionalDraws);
+      stats.vfxDraws = take;
+      post.reserve(take);
+      for (std::size_t i = 0; i < take; ++i)
+        post.push_back(std::move(vfxDraws[i]));
+    }
+  }
+
+  // 2. In-world feathered isometric Fog-of-War shroud tiles (zero CPU readbacks).
+  const auto dims = state.world.dimensions;
+  const std::size_t remaining =
+      maxAdditionalDraws > post.size() ? (maxAdditionalDraws - post.size()) : 0u;
+  if (enableFogOfWar && remaining > 0 && dims.x > 0 && dims.y > 0 && dims.z > 0 &&
+      visibilityStates.size() == static_cast<std::size_t>(dims.x) * static_cast<std::size_t>(dims.y)) {
+    const auto transform = buildEncounterFogTransform(dims.x, dims.y, dims.z, camera);
+    render::IsometricFogStyle style;
+    style.minTileSize = 8;
+    style.bilinearFeather = true;
+    auto fowDraws = render::emitIsometricFogOfWarDraws(
+        dims.x, dims.y, visibilityStates, transform, viewport, style);
+    if (fowDraws.size() > remaining) {
+      // Fallback to coarser subdivision if remaining draw budget is tight.
+      style.minTileSize = 16;
+      fowDraws = render::emitIsometricFogOfWarDraws(
+          dims.x, dims.y, visibilityStates, transform, viewport, style);
+    }
+    const std::size_t take = std::min(fowDraws.size(), remaining);
+    stats.fowDraws = take;
+    post.reserve(post.size() + take);
+    for (std::size_t i = 0; i < take; ++i)
+      post.push_back(std::move(fowDraws[i]));
+  }
+
+  if (outStats)
+    *outStats = stats;
+  return post;
+}
+
+} // namespace mnm::scene

@@ -2488,9 +2488,13 @@ void SceneSession::render(const SceneFramePlan &plan,
   if (plan.flatDrawsOnly_) {
     draws = plan.draws;
   } else {
-    draws.reserve(plan.queue.size());
+    draws.reserve(plan.queue.size() + plan.postDraws.size());
     for (const auto &p : plan.queue)
       p.forEachRaster([&](const auto &draw) { draws.push_back(draw); });
+  }
+  if (!plan.postDraws.empty()) {
+    draws.reserve(draws.size() + plan.postDraws.size());
+    draws.insert(draws.end(), plan.postDraws.begin(), plan.postDraws.end());
   }
   std::vector<PickDraw> pickDraws;
   if (capturePickDraws &&
@@ -2523,6 +2527,12 @@ void SceneSession::render(SceneFramePlan &&plan,
       budget.uploadBytes < 8192 || budget.time.count() <= 0)
     throw std::invalid_argument("Scene frame batch budget");
   if (plan.flatDrawsOnly_) {
+    if (!plan.postDraws.empty()) {
+      plan.draws.reserve(plan.draws.size() + plan.postDraws.size());
+      for (auto &post : plan.postDraws)
+        plan.draws.push_back(std::move(post));
+      plan.postDraws.clear();
+    }
     renderDraws(plan, std::move(plan.draws), {}, budget, start,
                 reclaimedPlanDraws_);
   } else {
@@ -2544,11 +2554,14 @@ void SceneSession::render(SceneFramePlan &&plan,
     }
     auto &draws = renderDrawsScratch_;
     draws.clear();
-    draws.reserve(plan.queue.size());
+    draws.reserve(plan.queue.size() + plan.postDraws.size());
     for (auto &p : plan.queue)
       p.forEachRasterMove([&](render::SceneDraw &&draw) {
         draws.push_back(std::move(draw));
       });
+    for (auto &post : plan.postDraws)
+      draws.push_back(std::move(post));
+    plan.postDraws.clear();
     renderDraws(plan, std::move(draws), std::move(pickDraws), budget, start,
                 renderDrawsScratch_);
     plan.queue.clear();

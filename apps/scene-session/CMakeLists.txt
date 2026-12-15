@@ -63,7 +63,7 @@ target_compile_options(native-scene-session PRIVATE -Wall -Wextra -Werror -pedan
 option(MNM_SCENE_SESSION_BATTLE_TARGETS "Build EncounterScene and BattleViewer libraries" OFF)
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR OR MNM_SCENE_SESSION_BATTLE_TARGETS)
     add_subdirectory(../native-encounter encounter EXCLUDE_FROM_ALL)
-    add_library(mnm-encounter-scene STATIC encounter_scene.cpp)
+    add_library(mnm-encounter-scene STATIC encounter_scene.cpp encounter_vfx_fow.cpp)
     target_link_libraries(mnm-encounter-scene PUBLIC mnm-scene-session mnm-native-encounter)
     target_compile_options(mnm-encounter-scene PRIVATE -Wall -Wextra -Werror -pedantic)
     find_package(Qt6 6.8 REQUIRED COMPONENTS Widgets)

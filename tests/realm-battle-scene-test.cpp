@@ -351,9 +351,75 @@ int main(int argc, char **argv) try {
     require(s6Scene.battle()->terrainEdits > editsBefore,
             "Bury ground cast did not increment terrainEdits");
 
-    // Render frame & paint full S5+S6 overlays (hazards, totems, items, statuses).
-    auto imgS6 = s6Scene.present();
-    require(nonBlackFraction(imgS6) > 0.15, "S5+S6 spellbook scene frame is blank");
+    // Render frame & verify pure-native GPU Spell VFX + GPU Feathered FOW directly
+    // on the SceneRenderer canvas (WITHOUT QPainter overlays) and zero GPU readbacks!
+    {
+      const auto statsBeforeGpu = s6Scene.renderStats();
+      auto gpuFrame = s6Scene.presentGpu();
+      require(!gpuFrame.size().isEmpty(), "S5+S6 GPU-direct frame is empty");
+      require(s6Scene.renderStats().rgbaReadbacks == statsBeforeGpu.rgbaReadbacks,
+              "GPU-direct presentGpu with Spell VFX and FOW triggered unexpected CPU readbacks");
+    }
+    const auto vfxStats = s6Scene.lastVfxStats();
+    require(vfxStats.groundRings >= 2u && vfxStats.vfxDraws > 0u,
+            "Active Fire/Totem spells did not emit GPU Spell VFX draws");
+    require(vfxStats.fowDraws > 0u,
+            "Active ownerVisibility did not emit GPU in-world Fog-of-War draws");
+
+    // Compare present() with GPU VFX on vs off (without QPainter overlays):
+    // additive VFX must measurably brighten pixels on the rendered RGB565 canvas.
+    const auto imgVfxOn = s6Scene.present();
+    require(nonBlackFraction(imgVfxOn) > 0.15, "S5+S6 spellbook scene frame is blank");
+    s6Scene.setInWorldSpellVfx(false);
+    const auto imgVfxOff = s6Scene.present();
+    require(s6Scene.lastVfxStats().vfxDraws == 0u,
+            "Disabling inWorldSpellVfx should emit 0 VFX draws");
+    std::size_t brightenedByVfx = 0;
+    for (int y = 0; y < imgVfxOn.height(); ++y) {
+      const auto *rowOn = reinterpret_cast<const QRgb *>(imgVfxOn.constScanLine(y));
+      const auto *rowOff = reinterpret_cast<const QRgb *>(imgVfxOff.constScanLine(y));
+      for (int x = 0; x < imgVfxOn.width(); ++x) {
+        const int sumOn = qRed(rowOn[x]) + qGreen(rowOn[x]) + qBlue(rowOn[x]);
+        const int sumOff = qRed(rowOff[x]) + qGreen(rowOff[x]) + qBlue(rowOff[x]);
+        if (sumOn > sumOff + 12)
+          ++brightenedByVfx;
+      }
+    }
+    require(brightenedByVfx > 200u,
+            "GPU additive Spell VFX did not measurably brighten the rendered canvas");
+
+    // Compare present() with GPU FOW on vs off: unexplored regions must be
+    // measurably darkened while visible pixels around the wizard stay untouched.
+    s6Scene.setInWorldSpellVfx(true);
+    s6Scene.setInWorldFogOfWar(false);
+    const auto imgFowOff = s6Scene.present();
+    require(s6Scene.lastVfxStats().fowDraws == 0u,
+            "Disabling inWorldFogOfWar should emit 0 FOW draws");
+    s6Scene.setInWorldFogOfWar(true);
+    const auto imgFowOn = s6Scene.present();
+    std::size_t darkenedByFow = 0;
+    std::size_t untouchedCenter = 0;
+    const int cx = imgFowOn.width() / 2;
+    const int cy = imgFowOn.height() / 2;
+    for (int y = 0; y < imgFowOn.height(); ++y) {
+      const auto *rowOn = reinterpret_cast<const QRgb *>(imgFowOn.constScanLine(y));
+      const auto *rowOff = reinterpret_cast<const QRgb *>(imgFowOff.constScanLine(y));
+      for (int x = 0; x < imgFowOn.width(); ++x) {
+        const int sumOn = qRed(rowOn[x]) + qGreen(rowOn[x]) + qBlue(rowOn[x]);
+        const int sumOff = qRed(rowOff[x]) + qGreen(rowOff[x]) + qBlue(rowOff[x]);
+        if (sumOn + 16 < sumOff)
+          ++darkenedByFow;
+        if (std::abs(x - cx) <= 24 && std::abs(y - cy) <= 24 && rowOn[x] == rowOff[x])
+          ++untouchedCenter;
+      }
+    }
+    require(darkenedByFow > 2000u,
+            "GPU in-world Fog-of-War did not measurably darken unexplored terrain");
+    require(untouchedCenter > 2000u,
+            "GPU in-world Fog-of-War unexpectedly altered visible pixels around the wizard");
+
+    // Paint HUD/sprite overlays atop the GPU-VFX+FOW frame.
+    auto imgS6 = imgFowOn;
     {
       QPainter painter(&imgS6);
       scene::paintEncounterOverlays(painter, s6Scene, view.selection, view.mode);

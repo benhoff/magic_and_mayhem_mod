@@ -3,6 +3,63 @@
 Record new rendering, `SceneSession`, World/canvas drawing, picking, and
 OpenGL/Qt presentation milestones here (newest first).
 
+## Wire GPU-direct additive Spell VFX & feathered isometric Fog-of-War into `SceneSession` / `EncounterScene`, 2026-12-15
+
+Wired the pure-native spell VFX rasterizer and a new GPU-direct isometric
+feathered Fog-of-War emitter directly into `SceneSession` and `EncounterScene`
+with zero CPU readbacks (`rgbaReadbacks == 0` on `presentGpu()`):
+
+- **Additive RGB565 `ColourRectangle` & GPU isometric FOW emitter
+  (`renderer/scenes/scene_renderer.cpp`, `renderer/scenes/spell_vfx.{hpp,cpp}`):**
+  - Enabled `CompositeMode::additive` for non-RGB555 `ColourRectangle` draws in
+    `SceneRenderer::validate` (bypassing `smallColourRects` batching when
+    additive) and `emitSpellVfxDraws(...)`, allowing zero-valued scratch pixels
+    to leave underlying terrain/sprites untouched while glowing VFX pixels add
+    via GPU saturating RGB565 blending (`GlBlitter::composite` mode 7).
+  - Added `IsometricFogTransform`, `IsometricFogStyle`, and
+    `emitIsometricFogOfWarDraws(...)`: quadtree-subdivides `<= 64x64` viewport
+    regions down to `minTileSize` (default `8x8`) along bilinear-feathered sight
+    contours, emitting GPU `ColourRectangle` shroud tiles across three
+    attenuation bands (`quarterSource` 25% feather edge, `half` 50% explored
+    shroud, `quarterDestination` 75% unexplored fog) and emitting zero draws in
+    fully visible regions.
+- **`SceneSession` post-draws & `EncounterScene` VFX/FOW builder
+  (`apps/scene-session/session.{hpp,cpp}`, `apps/scene-session/encounter_vfx_fow.{hpp,cpp}`,
+  `apps/scene-session/encounter_scene.{hpp,cpp}`,
+  `apps/scene-session/encounter_hud_adapter.cpp`):**
+  - Added optional `SceneFramePlan::postDraws` appended during
+    `SceneSession::render(...)` without altering `plan.queue` or `pickDraws`.
+  - Enabled `cacheColourRectangles = true` and raised `EncounterScene`'s
+    draw limit to `24576`, bounding post-draw emission strictly within remaining
+    draw budget.
+  - Projected Stage S6 persistent AoE hazards, totems, lightning/Chain Lightning
+    arcs, area/bombardment projectiles, terrain-edit/buff/debuff rings, wizard
+    cast-windup auras, Stage S5 creature projectiles (`SPELL_93..100`), owner-0
+    observation-point beacons, and S7b open `MissionPortal` rings into
+    `SpellVfxFrame` via `TerrainViewProjection`, followed by GPU feathered
+    isometric Fog-of-War anchored exactly to `TerrainCamera` across views `0..3`.
+  - Exposed `setInWorldSpellVfx`, `setInWorldFogOfWar`, and `lastVfxStats()` on
+    `EncounterScene`, and avoided duplicating raw QPainter ellipses/polylines in
+    `paintEncounterOverlays` when GPU in-world VFX is active while retaining
+    installed effect sprites, `"PORTAL"` labels, health bars, and status icons.
+- **Headless verification (Clang 22.1.8 Release, `-Wall -Wextra -Werror -pedantic`, `xvfb-run` + `llvmpipe`):**
+  - `renderer-spell-vfx-test`: passed (including new `CompositeMode::additive`
+    tile emission and `emitIsometricFogOfWarDraws` quadtree/band/visible-fast-path
+    checks).
+  - `colour-rectangle-cache-test` & `small-colour-batch-test`: passed (`14/14`
+    full-frame comparisons).
+  - `realm-battle-scene-test`: passed (`realms=3`, `s5_s6_spellbook=ok`,
+    `s7b_mission=ok`, verified `rgbaReadbacks == 0` on `presentGpu()`, active
+    Fire/Totem additive brightening `> 200 px` on `present()` without QPainter
+    overlays, and GPU FOW darkening `> 2000 px` in unexplored terrain while
+    preserving `> 2000 px` around the visible wizard bit-for-bit untouched).
+  - `all-regions-scene-sweep-test`: passed `37/37` Celtic/Greek/Medieval
+    stitched campaign regions with GPU VFX + FOW enabled.
+  - `encounter-hud-test`: passed (`3/3`).
+  - `./tools/original-manifest.sh verify`: `2,927` original files verified.
+  - Scope boundary: pure-native `renderer/scenes/` and `apps/scene-session/`
+    integration; `live_equivalence` / `live_replacement` remain unpromoted.
+
 ## Pure-native RGB565 spell VFX rasterizer, `SceneDraw` tile emitter & feathered FOW (`renderer/scenes/spell_vfx.*`), 2026-12-15
 
 Added a standalone pure-C++ spell VFX and fog-of-war post-processing module in

@@ -1,5 +1,6 @@
 #pragma once
 #include "native_source.hpp"
+#include "encounter_vfx_fow.hpp"
 #include "session.hpp"
 #include "../native-encounter/campaign_mission.hpp"
 #include "../native-encounter/commander.hpp"
@@ -148,6 +149,10 @@ class EncounterScene {
   std::vector<std::uint8_t> exploredVisibility_;
   std::vector<std::uint8_t> currentVisibility_;
   EncounterArtAtlas art_;
+  bool inWorldSpellVfx_ = true;
+  bool inWorldFogOfWar_ = true;
+  std::size_t sceneDrawLimit_ = 24576;
+  EncounterVfxFowStats lastVfxStats_{};
 
   struct MissionTag {};
   EncounterScene(MissionTag, const std::filesystem::path &install,
@@ -156,10 +161,10 @@ class EncounterScene {
                  QOpenGLContext *shareContext = nullptr,
                  QOffscreenSurface *externalSurface = nullptr);
 
-  void publish(SceneSourceSnapshot);
+  void publish(SceneSourceSnapshot, const command_session::Continuation *stateOverride = nullptr);
   void publishState(const command_session::Continuation &);
   void updateMinimapVisibility(const command_session::Continuation &);
-  void redraw(SceneFramePlan);
+  void redraw(SceneFramePlan, const command_session::Continuation *stateOverride = nullptr);
   std::optional<game::Point> pickedStand(int x, int y) const;
   std::optional<game::Point> resolveStandAtColumn(int column, int row) const;
   bool orderAttack(SceneIdentity attacker, SceneIdentity target, bool queued);
@@ -243,5 +248,10 @@ public:
   const EncounterStepTiming &lastStepTiming() const { return lastStepTiming_; }
   const std::vector<std::uint8_t> &minimapVisibility() const { return currentVisibility_; }
   const EncounterArtAtlas &artAtlas() const { return art_; }
+  void setInWorldSpellVfx(bool enabled);
+  bool inWorldSpellVfx() const { return inWorldSpellVfx_; }
+  void setInWorldFogOfWar(bool enabled);
+  bool inWorldFogOfWar() const { return inWorldFogOfWar_; }
+  const EncounterVfxFowStats &lastVfxStats() const { return lastVfxStats_; }
 };
 } // namespace mnm::scene

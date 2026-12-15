@@ -71,8 +71,11 @@ void SceneRenderer::validate(const SceneDraw& draw,ValidateCache& vcache){
         throw std::invalid_argument("Row effect requires a clipped sprite and a plain composite");
     if(draw.colourRectangle){
         const auto& p=draw.colourRectangle->pixels;
+        const bool validColourMode=draw.composite.mode==CompositeMode::copy||draw.composite.mode==CompositeMode::half||
+            draw.composite.mode==CompositeMode::quarterSource||draw.composite.mode==CompositeMode::quarterDestination||
+            (!limits_.colourRgb555&&draw.composite.mode==CompositeMode::additive);
         if(draw.additive||draw.colours||!draw.clip||p.width<1||p.height<1||p.width>64||p.height>64||p.pixels.size()!=std::size_t(p.width)*p.height||std::any_of(p.pixels.begin(),p.pixels.end(),[](auto v){return v>65535;})||
-            (draw.composite.mode!=CompositeMode::copy&&draw.composite.mode!=CompositeMode::half&&draw.composite.mode!=CompositeMode::quarterSource&&draw.composite.mode!=CompositeMode::quarterDestination))throw std::invalid_argument("Invalid colour rectangle");
+            !validColourMode)throw std::invalid_argument("Invalid colour rectangle");
         if(draw.viewport){const auto c=*draw.viewport;if(c.left<0||c.top<0||c.right<=c.left||c.bottom<=c.top||c.right>viewport_.right||c.bottom>viewport_.bottom)throw std::invalid_argument("Colour clip outside canvas");}
         if(limits_.colourRgb555&&std::any_of(p.pixels.begin(),p.pixels.end(),[](auto v){return v>0x7fff;}))
             throw std::invalid_argument("RGB555 colour source has noncanonical high bit");
@@ -472,13 +475,14 @@ bool SceneRenderer::drawNext(const SceneBatchBudget& budget){
             diagnostic.label(draw.resource.name);
             if((draw.additive||draw.composite.mode==CompositeMode::additive)&&drawAdditives(end,deadline,bytes))continue;
             if(limits_.cacheColourRectangles&&limits_.batchSmallColourRectangles&&draw.visible&&draw.colourRectangle&&
+               draw.composite.mode!=CompositeMode::additive&&
                draw.colourRectangle->pixels.width<=2&&draw.colourRectangle->pixels.height<=2){
                 std::vector<SmallColourDraw> small;
                 // Consume only this caller's admitted draw/time budget. A sprite,
                 // hidden draw or larger primitive is an ordering barrier.
                 do{
                     const auto& next=pending_[cursor_];
-                    if(!next.visible||!next.colourRectangle||next.colourRectangle->pixels.width>2||next.colourRectangle->pixels.height>2)break;
+                    if(!next.visible||!next.colourRectangle||next.composite.mode==CompositeMode::additive||next.colourRectangle->pixels.width>2||next.colourRectangle->pixels.height>2)break;
                     const auto& image=next.colourRectangle->pixels;const auto clip=next.viewport.value_or(viewport_);
                     const int left=std::max(next.anchorX,clip.left),top=std::max(next.anchorY,clip.top);
                     const int right=int(std::min<std::int64_t>(std::int64_t(next.anchorX)+image.width,clip.right));

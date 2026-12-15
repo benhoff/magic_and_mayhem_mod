@@ -149,4 +149,40 @@ std::size_t applyFeatheredFogOfWar(Image& canvas,
                                    const FogOfWarStyle& style = {},
                                    const std::optional<Rect>& clip = std::nullopt);
 
+// Affine screen-to-map-cell mapping for isometric fog-of-war emission:
+//   cellX(sx, sy) = originCellX + (sx - centerX) * dCellX_dx + (sy - centerY) * dCellX_dy
+//   cellY(sx, sy) = originCellY + (sx - centerX) * dCellY_dx + (sy - centerY) * dCellY_dy
+struct IsometricFogTransform {
+    float centerX = 0.0f;
+    float centerY = 0.0f;
+    float originCellX = 0.0f;
+    float originCellY = 0.0f;
+    float dCellX_dx = 0.0f;
+    float dCellX_dy = 0.0f;
+    float dCellY_dx = 0.0f;
+    float dCellY_dy = 0.0f;
+};
+
+struct IsometricFogStyle {
+    Rgb8 unexploredTint{8, 12, 22}; // Blended at 75% src (quarterDestination)
+    Rgb8 shroudTint{18, 24, 42};    // Blended at 50% src (half)
+    Rgb8 featherTint{24, 30, 48};   // Blended at 25% src (quarterSource)
+    int minTileSize = 8;            // Subdivision floor along transition bands (4..64)
+    bool bilinearFeather = true;    // Smooth bilinear sampling across cell boundaries
+};
+
+// Emits quadtree-subdivided <=64x64 ColourRectangle SceneDraw tiles covering
+// darkened (unexplored, explored shroud, and feathered edge) viewport regions
+// using GPU compositing modes (zero CPU readbacks). Fully visible regions emit
+// zero draws so underlying terrain and units remain bit-for-bit untouched.
+// Accepts visibilityStates encoded either as {0=unexplored, 1=explored, 2=visible}
+// or continuous [0..255] values (when any entry > 2).
+std::vector<SceneDraw> emitIsometricFogOfWarDraws(
+    int mapWidth,
+    int mapHeight,
+    const std::vector<std::uint8_t>& visibilityStates,
+    const IsometricFogTransform& transform,
+    Rect viewport,
+    const IsometricFogStyle& style = {});
+
 } // namespace mnm::render

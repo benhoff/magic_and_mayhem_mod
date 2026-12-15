@@ -542,13 +542,16 @@ EncounterScene::EncounterScene(MissionTag, const std::filesystem::path &install,
         manifest.camera, d.x, d.y, d.z, focus.x, focus.y, focus.z);
   }
   SceneSessionLimits limits;
+  limits.draws = sceneDrawLimit_;
+  limits.rendering.draws = sceneDrawLimit_;
   limits.rendering.cache.indexedAtlas = true;
+  limits.rendering.cacheColourRectangles = true;
   scene_ = std::make_unique<SceneSession>(
       gl_, assetStore(install), manifest, limits,
       source.terrain, SceneMapInputKind::assetSequences);
   art_ = loadEncounterArtAtlas(install);
   updateMinimapVisibility(c);
-  publish(std::move(source));
+  publish(std::move(source), &c);
 }
 
 EncounterScene::EncounterScene(const std::filesystem::path &install,
@@ -609,13 +612,16 @@ EncounterScene::EncounterScene(const std::filesystem::path &install,
         c.native.wizards ? 4 : d.y / 2, 3);
   }
   SceneSessionLimits limits;
+  limits.draws = sceneDrawLimit_;
+  limits.rendering.draws = sceneDrawLimit_;
   limits.rendering.cache.indexedAtlas = bool(c.native.wizards) || bool(encounterProfile_);
+  limits.rendering.cacheColourRectangles = true;
   scene_ = std::make_unique<SceneSession>(
       gl_, assetStore(install), manifest, limits,
       source.terrain, SceneMapInputKind::assetSequences);
   art_ = loadEncounterArtAtlas(install);
   updateMinimapVisibility(c);
-  publish(std::move(source));
+  publish(std::move(source), &c);
 }
 
 void EncounterScene::updateMinimapVisibility(const command_session::Continuation &c) {
@@ -665,8 +671,34 @@ void EncounterScene::updateMinimapVisibility(const command_session::Continuation
   }
 }
 
-void EncounterScene::redraw(SceneFramePlan next) {
+void EncounterScene::redraw(SceneFramePlan next,
+                            const command_session::Continuation *stateOverride) {
   const auto renderStart = std::chrono::steady_clock::now();
+  const auto &state = stateOverride ? *stateOverride : committed();
+  std::size_t baseDraws = 0;
+  if (next.hasFlatDraws()) {
+    baseDraws = next.draws.size();
+  } else {
+    for (const auto &entry : next.queue) {
+      if (!entry.rasterize)
+        continue;
+      ++baseDraws;
+      if (entry.draw.visible)
+        baseDraws += entry.continuations.size();
+    }
+  }
+  const std::size_t maxExtra =
+      sceneDrawLimit_ > baseDraws ? (sceneDrawLimit_ - baseDraws) : 0u;
+  std::optional<std::vector<encounter::MissionPortal>> portals;
+  if (mission_)
+    portals = mission_->portals();
+  const render::Rect vp{
+      manifest_.viewport.left, manifest_.viewport.top,
+      manifest_.viewport.right, manifest_.viewport.bottom};
+  next.postDraws = buildEncounterPostDraws(
+      state, scene_->camera(), vp, inWorldSpellVfx_, inWorldFogOfWar_,
+      currentVisibility_, portals ? &*portals : nullptr, maxExtra, &lastVfxStats_);
+
   render::SceneBatchBudget budget;
   if (bindings_.animations.size() > 1) {
     budget.draws = 4096;
@@ -679,7 +711,22 @@ void EncounterScene::redraw(SceneFramePlan next) {
           .count();
 }
 
-void EncounterScene::publish(SceneSourceSnapshot source) {
+void EncounterScene::setInWorldSpellVfx(bool enabled) {
+  if (inWorldSpellVfx_ == enabled)
+    return;
+  inWorldSpellVfx_ = enabled;
+  redraw(scene_->recompose());
+}
+
+void EncounterScene::setInWorldFogOfWar(bool enabled) {
+  if (inWorldFogOfWar_ == enabled)
+    return;
+  inWorldFogOfWar_ = enabled;
+  redraw(scene_->recompose());
+}
+
+void EncounterScene::publish(SceneSourceSnapshot source,
+                             const command_session::Continuation *stateOverride) {
   const auto tick = source.tick;
   const auto prepareStart = std::chrono::steady_clock::now();
   auto next = scene_->prepare(std::move(source));
@@ -687,7 +734,7 @@ void EncounterScene::publish(SceneSourceSnapshot source) {
       std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - prepareStart)
           .count();
   preparedTick_ = tick;
-  redraw(std::move(next));
+  redraw(std::move(next), stateOverride);
   tick_ = tick;
 }
 
@@ -696,7 +743,7 @@ void EncounterScene::publishState(const command_session::Continuation &state) {
   const unsigned view = scene_->camera().view & 3u;
   auto activeBindings = bindings_;
   activeBindings.crocodileViewZero = bindings_.crocodileViewZero && view == 0;
-  publish(nativeSceneSnapshot(state, activeBindings, 1, ++revision_, view));
+  publish(nativeSceneSnapshot(state, activeBindings, 1, ++revision_, view), &state);
 }
 
 const command_session::Continuation &EncounterScene::committed() const {
@@ -974,7 +1021,7 @@ void EncounterScene::step() {
   const auto &c = committed();
   if (preparedTick_ == c.native.tick && !mission_) {
     ++revision_;
-    redraw(scene_->recompose());
+    redraw(scene_->recompose(), &c);
     tick_ = c.native.tick;
   } else {
     publishState(c);

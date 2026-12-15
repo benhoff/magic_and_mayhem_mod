@@ -471,7 +471,8 @@ std::vector<SceneDraw> emitSpellVfxDraws(const SpellVfxFrame& frame,
     if (viewport.left < 0 || viewport.top < 0 || viewport.right <= viewport.left || viewport.bottom <= viewport.top)
         return draws;
     if (mode != CompositeMode::copy && mode != CompositeMode::half &&
-        mode != CompositeMode::quarterSource && mode != CompositeMode::quarterDestination) {
+        mode != CompositeMode::quarterSource && mode != CompositeMode::quarterDestination &&
+        mode != CompositeMode::additive) {
         mode = CompositeMode::half;
     }
 
@@ -683,6 +684,185 @@ std::size_t applyFeatheredFogOfWar(Image& canvas,
         }
     }
     return darkened;
+}
+
+std::vector<SceneDraw> emitIsometricFogOfWarDraws(
+    int mapWidth,
+    int mapHeight,
+    const std::vector<std::uint8_t>& visibilityStates,
+    const IsometricFogTransform& transform,
+    Rect viewport,
+    const IsometricFogStyle& style) {
+    std::vector<SceneDraw> draws;
+    if (mapWidth <= 0 || mapHeight <= 0)
+        return draws;
+    if (viewport.left < 0 || viewport.top < 0 ||
+        viewport.right <= viewport.left || viewport.bottom <= viewport.top) {
+        return draws;
+    }
+    const auto expectedCells = static_cast<std::size_t>(mapWidth) * static_cast<std::size_t>(mapHeight);
+    if (visibilityStates.size() != expectedCells)
+        return draws;
+    if (!std::isfinite(transform.centerX) || !std::isfinite(transform.centerY) ||
+        !std::isfinite(transform.originCellX) || !std::isfinite(transform.originCellY) ||
+        !std::isfinite(transform.dCellX_dx) || !std::isfinite(transform.dCellX_dy) ||
+        !std::isfinite(transform.dCellY_dx) || !std::isfinite(transform.dCellY_dy)) {
+        return draws;
+    }
+
+    const int width = viewport.right - viewport.left;
+    const int height = viewport.bottom - viewport.top;
+    if (width <= 0 || height <= 0 ||
+        static_cast<std::uint64_t>(width) * static_cast<std::uint64_t>(height) > maxRendererSurfacePixels) {
+        return draws;
+    }
+
+    const bool continuous = std::any_of(visibilityStates.begin(), visibilityStates.end(),
+                                        [](std::uint8_t v) { return v > 2u; });
+    auto cellVis = [&](int cx, int cy) -> float {
+        const int x = std::clamp(cx, 0, mapWidth - 1);
+        const int y = std::clamp(cy, 0, mapHeight - 1);
+        const std::uint8_t raw = visibilityStates[static_cast<std::size_t>(y) * static_cast<std::size_t>(mapWidth) +
+                                                  static_cast<std::size_t>(x)];
+        if (continuous)
+            return static_cast<float>(raw);
+        return raw >= 2u ? 255.0f : (raw == 1u ? 128.0f : 0.0f);
+    };
+
+    auto sampleScreenVis = [&](float sx, float sy) -> float {
+        const float relX = sx - transform.centerX;
+        const float relY = sy - transform.centerY;
+        const float cellX = transform.originCellX + relX * transform.dCellX_dx + relY * transform.dCellX_dy;
+        const float cellY = transform.originCellY + relX * transform.dCellY_dx + relY * transform.dCellY_dy;
+        if (style.bilinearFeather) {
+            const float gx = cellX - 0.5f;
+            const float gy = cellY - 0.5f;
+            const int x0 = static_cast<int>(std::floor(gx));
+            const int y0 = static_cast<int>(std::floor(gy));
+            const float fx = gx - static_cast<float>(x0);
+            const float fy = gy - static_cast<float>(y0);
+            const float v00 = cellVis(x0, y0);
+            const float v10 = cellVis(x0 + 1, y0);
+            const float v01 = cellVis(x0, y0 + 1);
+            const float v11 = cellVis(x0 + 1, y0 + 1);
+            const float top = v00 + (v10 - v00) * fx;
+            const float bot = v01 + (v11 - v01) * fx;
+            return top + (bot - top) * fy;
+        }
+        return cellVis(static_cast<int>(std::floor(cellX)),
+                       static_cast<int>(std::floor(cellY)));
+    };
+
+    // Band 0 = visible (no draw), 1 = soft feather edge (quarterSource),
+    // Band 2 = explored shroud (half), 3 = unexplored fog (quarterDestination).
+    auto bandForVis = [](float vis) -> std::uint8_t {
+        if (vis >= 224.0f)
+            return 0u;
+        if (vis >= 160.0f)
+            return 1u;
+        if (vis >= 64.0f)
+            return 2u;
+        return 3u;
+    };
+
+    const std::uint32_t bandPixels[4] = {
+        0u,
+        packRgb565(style.featherTint),
+        packRgb565(style.shroudTint),
+        packRgb565(style.unexploredTint),
+    };
+    const CompositeMode bandModes[4] = {
+        CompositeMode::copy,
+        CompositeMode::quarterSource,
+        CompositeMode::half,
+        CompositeMode::quarterDestination,
+    };
+
+    const int minTile = std::clamp(style.minTileSize, 4, kMaxColourTileSize);
+
+    auto emitTile = [&](int rx, int ry, int rw, int rh, std::uint8_t band) {
+        if (band == 0u || rw <= 0 || rh <= 0)
+            return;
+        Image tile;
+        tile.width = rw;
+        tile.height = rh;
+        tile.pixels.assign(static_cast<std::size_t>(rw) * static_cast<std::size_t>(rh),
+                           bandPixels[band]);
+        SceneDraw draw;
+        draw.anchorX = viewport.left + rx;
+        draw.anchorY = viewport.top + ry;
+        draw.visible = true;
+        draw.clip = true;
+        draw.viewport = viewport;
+        draw.composite.mode = bandModes[band];
+        draw.colourRectangle = ColourRectangle{std::move(tile)};
+        draws.push_back(std::move(draw));
+    };
+
+    // Recursive quadtree over <=64x64 viewport tiles.
+    auto subdivide = [&](auto&& self, int rx, int ry, int rw, int rh) -> void {
+        if (rw <= 0 || rh <= 0)
+            return;
+        const float x0 = static_cast<float>(viewport.left + rx) + 0.5f;
+        const float y0 = static_cast<float>(viewport.top + ry) + 0.5f;
+        const float x1 = static_cast<float>(viewport.left + rx + rw - 1) + 0.5f;
+        const float y1 = static_cast<float>(viewport.top + ry + rh - 1) + 0.5f;
+        const float xm = 0.5f * (x0 + x1);
+        const float ym = 0.5f * (y0 + y1);
+
+        const std::uint8_t bCenter = bandForVis(sampleScreenVis(xm, ym));
+        if (rw <= minTile && rh <= minTile) {
+            emitTile(rx, ry, rw, rh, bCenter);
+            return;
+        }
+
+        bool uniform = true;
+        const float samplePts[8][2] = {
+            {x0, y0}, {x1, y0}, {x0, y1}, {x1, y1},
+            {xm, y0}, {xm, y1}, {x0, ym}, {x1, ym},
+        };
+        const int count = (rw >= 24 || rh >= 24) ? 8 : 4;
+        for (int i = 0; i < count; ++i) {
+            if (bandForVis(sampleScreenVis(samplePts[i][0], samplePts[i][1])) != bCenter) {
+                uniform = false;
+                break;
+            }
+        }
+        if (uniform) {
+            emitTile(rx, ry, rw, rh, bCenter);
+            return;
+        }
+
+        const bool splitX = rw > minTile;
+        const bool splitY = rh > minTile;
+        if (splitX && splitY) {
+            const int lw = rw / 2;
+            const int rw2 = rw - lw;
+            const int th = rh / 2;
+            const int bh = rh - th;
+            self(self, rx, ry, lw, th);
+            self(self, rx + lw, ry, rw2, th);
+            self(self, rx, ry + th, lw, bh);
+            self(self, rx + lw, ry + th, rw2, bh);
+        } else if (splitX) {
+            const int lw = rw / 2;
+            self(self, rx, ry, lw, rh);
+            self(self, rx + lw, ry, rw - lw, rh);
+        } else {
+            const int th = rh / 2;
+            self(self, rx, ry, rw, th);
+            self(self, rx, ry + th, rw, rh - th);
+        }
+    };
+
+    for (int ty = 0; ty < height; ty += kMaxColourTileSize) {
+        const int th = std::min(kMaxColourTileSize, height - ty);
+        for (int tx = 0; tx < width; tx += kMaxColourTileSize) {
+            const int tw = std::min(kMaxColourTileSize, width - tx);
+            subdivide(subdivide, tx, ty, tw, th);
+        }
+    }
+    return draws;
 }
 
 } // namespace mnm::render

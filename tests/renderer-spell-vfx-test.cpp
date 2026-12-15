@@ -190,9 +190,81 @@ void testSceneDrawTileEmission() {
                 "Tile bounds lie inside viewport");
     }
 
+    // Additive mode preserves CompositeMode::additive so zero pixels stay transparent on GPU.
+    const auto addDraws = emitSpellVfxDraws(frame, vp, CompositeMode::additive);
+    require(addDraws.size() == draws.size(), "Additive mode emits matching non-empty tile count");
+    for (const auto& d : addDraws) {
+        require(d.composite.mode == CompositeMode::additive,
+                "Additive VFX draw retains CompositeMode::additive");
+    }
+
     // Empty frame / invalid viewport emit zero draws.
     require(emitSpellVfxDraws(SpellVfxFrame{}, vp).empty(), "Empty frame emits 0 draws");
     require(emitSpellVfxDraws(frame, Rect{10, 10, 10, 20}).empty(), "Empty viewport emits 0 draws");
+}
+
+void testIsometricFogOfWarDraws() {
+    using namespace mnm::render;
+    const Rect vp{0, 0, 256, 192};
+    IsometricFogTransform tf;
+    tf.centerX = 128.0f;
+    tf.centerY = 96.0f;
+    tf.originCellX = 8.5f;
+    tf.originCellY = 8.5f;
+    tf.dCellX_dx = 1.0f / 64.0f;
+    tf.dCellX_dy = 1.0f / 32.0f;
+    tf.dCellY_dx = -1.0f / 64.0f;
+    tf.dCellY_dy = 1.0f / 32.0f;
+
+    // 1. All-visible map emits zero draws (bit-for-bit untouched fast path).
+    const std::vector<std::uint8_t> allVisible(16u * 16u, 2u);
+    require(emitIsometricFogOfWarDraws(16, 16, allVisible, tf, vp).empty(),
+            "Fully visible map must emit 0 FOW draws");
+
+    // 2. Mixed map: visible center disk around (8,8), explored ring, unexplored outer.
+    std::vector<std::uint8_t> mixed(16u * 16u, 0u);
+    for (int y = 0; y < 16; ++y) {
+        for (int x = 0; x < 16; ++x) {
+            const int dx = x - 8;
+            const int dy = y - 8;
+            const int d2 = dx * dx + dy * dy;
+            if (d2 <= 4)
+                mixed[static_cast<std::size_t>(y) * 16u + static_cast<std::size_t>(x)] = 2u;
+            else if (d2 <= 16)
+                mixed[static_cast<std::size_t>(y) * 16u + static_cast<std::size_t>(x)] = 1u;
+        }
+    }
+    const auto draws = emitIsometricFogOfWarDraws(16, 16, mixed, tf, vp);
+    require(!draws.empty(), "Mixed visibility map should emit GPU FOW shroud tiles");
+
+    bool sawFeather = false, sawShroud = false, sawUnexplored = false;
+    bool coveredCenter = false;
+    for (const auto& d : draws) {
+        require(d.visible && d.clip && d.colourRectangle.has_value(), "FOW draw is clipped ColourRectangle");
+        const auto& p = d.colourRectangle->pixels;
+        require(p.width >= 1 && p.width <= 64 && p.height >= 1 && p.height <= 64,
+                "FOW tile dimensions satisfy <=64x64 SceneRenderer contract");
+        require(d.anchorX >= vp.left && d.anchorY >= vp.top &&
+                    d.anchorX + p.width <= vp.right && d.anchorY + p.height <= vp.bottom,
+                "FOW tile lies inside viewport");
+        if (d.composite.mode == CompositeMode::quarterSource)
+            sawFeather = true;
+        else if (d.composite.mode == CompositeMode::half)
+            sawShroud = true;
+        else if (d.composite.mode == CompositeMode::quarterDestination)
+            sawUnexplored = true;
+        else
+            require(false, "Unexpected FOW composite mode");
+
+        // Center pixel (128, 96) sits strictly inside the visible disk -> must not be covered!
+        if (d.anchorX <= 128 && 128 < d.anchorX + p.width &&
+            d.anchorY <= 96 && 96 < d.anchorY + p.height) {
+            coveredCenter = true;
+        }
+    }
+    require(!coveredCenter, "Visible center cell must not be covered by any FOW shroud tile");
+    require(sawFeather && sawShroud && sawUnexplored,
+            "Feathered FOW should emit quarterSource, half, and quarterDestination bands");
 }
 
 void testFeatheredFogOfWar() {
@@ -264,6 +336,7 @@ int main() {
         testGroundRingsAndClipping();
         testLightningArcsAndProjectiles();
         testSceneDrawTileEmission();
+        testIsometricFogOfWarDraws();
         testFeatheredFogOfWar();
         std::cout << "renderer-spell-vfx-test: all checks passed\n";
         return 0;
