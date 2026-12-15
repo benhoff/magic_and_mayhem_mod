@@ -805,6 +805,9 @@
     },
     {
       "confidence": "high_within_scope",
+      "docs": [
+        "research/runtime/ledger/rendering.md"
+      ],
       "documents": [
         "research/runtime/opengl-owned-session-unlock-packed.md",
         "research/runtime/opengl-owned-unlock-deltas.md",
@@ -826,22 +829,26 @@
         "NR.packed-cpu-lease-unlock-20261127",
         "NR.packed-cpu-lease-unlock-combined-20261127",
         "NR.packed-cpu-lease-unlock-sse2-20261128",
-        "NR.packed-cpu-lease-unlock-sse2-live-prefix-20261128"
+        "NR.packed-cpu-lease-unlock-sse2-live-prefix-20261128",
+        "NR.clean-resident-unlock-20261215"
       ],
       "id": "NR.owned-session-unlock-packed",
       "implementation": [
-        "runtime/render/owned_session.h",
+        "runtime/native-draw/cpu_guard.h",
+        "runtime/native-draw/history.h",
         "runtime/render/dirty_region.h",
-        "runtime/render/lock_lifecycle.h"
+        "runtime/render/lock_lifecycle.h",
+        "runtime/render/owned_session.h"
       ],
       "kind": "native_policy",
       "original": [],
       "remaining_gaps": [
         "Fresh NT17 exact sampling, protected byte/mask bookkeeping, PE32 copy, masked-delta and software/NVIDIA dense-upload controls cover only the changed native algorithms. Existing broader understanding, original-driver comparison, integration and replacement dimensions remain independent.",
         "Production packed-mask validation covers byte/region equality and a bounded original saved-battle run. Whole-frame timing, complete rendering matrix, and normal Mini Quit are outside this increment.",
-        "The current scan matches retained original inputs and has isolated CPU timings. Fresh end-to-end performance remains open."
+        "The current scan matches retained original inputs and has isolated CPU timings. Fresh end-to-end performance remains open.",
+        "Matched-binary PE32 Wine verification (tests/test-render-clean-unlock.py, byte-identical 1,920,610-byte MNMCMD05 streams, clean unlock 0.4033->0.0227 ms in sandbox and 0.8226->0.0033 ms standalone) and 4-arm matched-binary Apple M1 ABBA Quick Battle benchmarks (Celtic Forest Two, 100% SM14 full bypass, 1,767/1,767 Worlds bypassed, 0 fallbacks/readbacks, normal Quit) reduced world_queue_to_pacer_ms from 12.11->10.45 ms median (-1.66 ms, -13.7%) and 16.66->15.16 ms p95 (-1.50 ms, -9.0%); live_equivalence and live_replacement remain unpromoted."
       ],
-      "scope": "Bounded native policy to serialize an admitted owned full or partial unlock rectangle as a single existing v1 UPDATE, preserving partial base CHECK, normalized native row layout, ownership/failure guards and existing command/resource limits. First full checkpoint still uses CREATE. No original-driver pixel equivalence or replacement. Continuous full writable locks quarantine matching owned baselines and, after successful Unlock, publish the minimal changed native-storage envelope; unchanged writes retain PRESENT. Missing/layout-changing baselines and bounded/partial policies retain prior behavior. Existing continuous full Unlock deltas now optionally split into at most32 nonoverlapping cost-selected regions; dense input keeps one UPDATE, equal bytes retain PRESENT and partial/initial/layout paths retain prior policy. Fresh split-storage/GPU and sustained original-game region observation evidence is scoped separately as NR.continuous-update-partition. This changes native wire bandwidth policy, not recovered original drawing or driver scheduling; old evidence fingerprints and statuses remain historical. Resident/GPU-history RGB565 Unlock prefers the versioned packed private bitmap and copies color rows in bulk while preserving ordered masked payloads and the expanded provider fallback. On hosts with Win32 SSE2 support, a 32-pixel scan checks exact packed RGB565 differences and pending writes before building the same ordered rectangles.",
+      "scope": "Bounded native policy to serialize an admitted owned full or partial unlock rectangle as a single existing v1 UPDATE, preserving partial base CHECK, normalized native row layout, ownership/failure guards and existing command/resource limits. First full checkpoint still uses CREATE. No original-driver pixel equivalence or replacement. Continuous full writable locks quarantine matching owned baselines and, after successful Unlock, publish the minimal changed native-storage envelope; unchanged writes retain PRESENT. Missing/layout-changing baselines and bounded/partial policies retain prior behavior. Existing continuous full Unlock deltas now optionally split into at most32 nonoverlapping cost-selected regions; dense input keeps one UPDATE, equal bytes retain PRESENT and partial/initial/layout paths retain prior policy. Fresh split-storage/GPU and sustained original-game region observation evidence is scoped separately as NR.continuous-update-partition. This changes native wire bandwidth policy, not recovered original drawing or driver scheduling; old evidence fingerprints and statuses remain historical. Resident/GPU-history RGB565 Unlock prefers the versioned packed private bitmap and copies color rows in bulk while preserving ordered masked payloads and the expanded provider fallback. On hosts with Win32 SSE2 support, a 32-pixel scan checks exact packed RGB565 differences and pending writes before building the same ordered rectangles. Clean resident RGB565 Unlock fast path (runtime/native-draw/cpu_guard.h, runtime/native-draw/history.h NativeDrawCpuLeaseMaskV1 action=3, runtime/render/lock_lifecycle.h, runtime/render/owned_session.h game_session_unlock_clean, opt-out MNM_RENDER_CLEAN_UNLOCK=0): when a continuous non-archived full lock bound by RenderResidentWorldV1 remains continuously guarded under mode 3 with zero CPU writes (cpu_dirty_count==0 && !cpu_dirty_partial) and exact SessionSurface layout match, skips the 960 KiB NativeDrawCpuLeaseSnapshotV1 copy, 960 KiB scalar command_dirty_regions_layout scan, and redundant 120 KiB dirty-mask zeroing, preserving identical wire streams and falling back fail-closed to MASKED_UPDATE on any CPU write or guard condition.",
       "status": {
         "comparison": "none",
         "implementation": "scoped",
@@ -109056,6 +109063,42 @@
       "scope": "Apple M1 combined-tree verification of 65,536-draw / 32 MiB LiveSceneWorldPlayer 4K budgets, reusable SceneSession pickSnapshot scratch buffers, menu-session-destruction-test Qt6::Gui link fix, GpuFrame::compatibleSnapshot cross-owner/format regression coverage, and live ./run-native.sh Campaign sessions at 1920x1080 (4,111 live widescreen worlds, 8.35 ms/world) and 3840x2160 (149 live 4K worlds, 2,944 total worlds, 7.46 ms/world) with 0 fallbacks, 0 cache evictions, and 0 native readbacks. No live_equivalence or live_replacement promotion.",
       "sha256": "871ecdb0da4132c741583781847d60eba673113cd78501cb19e3d983cba6b4bc",
       "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_manifest_verified"
+        },
+        {
+          "equals": 89,
+          "pointer": "/unit_tests/passed"
+        },
+        {
+          "equals": 0,
+          "pointer": "/unit_tests/failed"
+        },
+        {
+          "equals": false,
+          "pointer": "/complete_replacement"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "claims_pointer": "/claims",
+      "id": "NR.clean-resident-unlock-20261215",
+      "kind": "live_observation",
+      "original_hash_pointer": "/original_build_sha256",
+      "record": "research/runtime/clean-resident-unlock-20261215.json",
+      "recorded_inputs": [
+        "research/runtime/clean-resident-unlock-20261215-inputs.bin"
+      ],
+      "scope": "Apple M1 (Apple M1 (G13G B1)) matched-binary 4-arm ABBA Quick Battle MNM_ENGINE_CADENCE_TRACE=1 verification and matched-binary PE32 Wine test (tests/test-render-clean-unlock.py) for the clean resident RGB565 Unlock fast path: wire-identical 1,920,610-byte MNMCMD05 streams, clean unlock 0.4033->0.0227 ms (sandbox) / 0.8226->0.0033 ms (standalone), live world_queue_to_pacer_ms 12.11->10.45 ms median (-1.66 ms) and 16.66->15.16 ms p95 (-1.50 ms) with 1,767/1,767 SM14 full-bypassed Worlds, 0 fallbacks, 0 readbacks, and normal Quit. No live_equivalence or live_replacement promotion.",
+      "sha256": "9956370f3c2d1f29b61db21e2f6ac50e393fda8487319c2a4f31b523a6237853",
+      "sources_pointer": "/sources"
     }
   ],
   "scenarios": [
@@ -117451,6 +117494,21 @@
         "tests/world-continuous-channel-test.cpp"
       ],
       "title": "Live 1080p/4K Campaign smoke, 4K LiveSceneWorldPlayer draw budgets, pickSnapshot scratch reuse, and compatibleSnapshot regression"
+    },
+    {
+      "behaviors": [
+        "NR.owned-session-unlock-packed"
+      ],
+      "evidence": [
+        "NR.clean-resident-unlock-20261215"
+      ],
+      "id": "RENDER.clean-resident-unlock-20261215",
+      "level": "live_observation",
+      "scope": "Matched-binary PE32 Wine test (tests/test-render-clean-unlock.py + tests/render-clean-unlock-probe.c) verifying NativeDrawCpuLeaseMaskV1 action=3, clean resident unlock wire-stream equivalence against MNM_RENDER_CLEAN_UNLOCK=0, VEH+DirectStore dirty fallback to MASKED_UPDATE, and clean unlock recovery; existing MnmRender.dll selftests (4/4) and tests/test-native-player-launcher.py (84/84); plus 4-arm matched-binary Apple M1 (Apple M1 (G13G B1)) ABBA Quick Battle MNM_ENGINE_CADENCE_TRACE=1 benchmark on Celtic Forest Two under SM14 full bypass.",
+      "tests": [
+        "tests/render-clean-unlock-probe.c",
+        "tests/test-render-clean-unlock.py"
+      ]
     }
   ],
   "schema": 1,

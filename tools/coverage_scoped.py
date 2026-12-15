@@ -445,7 +445,20 @@ def dependency(ev, view):
     return dict(definition_sha256=digest(ev), paths=tuple(sorted(sources)))
 
 
+def _dependency_or_unavailable(ev, view):
+    from coverage_evidence import UnavailableEvidence
+
+    if view.sha(ev["record"]) != ev["sha256"]:
+        raise ValueError("Evidence record hash mismatch: " + ev["id"])
+    try:
+        return dependency(ev, view)
+    except UnavailableEvidence:
+        return dict(definition_sha256=digest(ev), paths=())
+
+
 def dependencies(view, register, before=None, prior=None):
+    from coverage_evidence import UnavailableEvidence
+
     for section in ("builds", "behaviors", "evidence", "scenarios", "recovered_ranges"):
         rows = register.get(section, [])
         ids = [v["id"] for v in rows]
@@ -463,7 +476,17 @@ def dependencies(view, register, before=None, prior=None):
         if view.sha(ref["path"]) != ref["sha256"]:
             raise ValueError("Evidence dependency index hash mismatch")
         return prior
-    catalog = decode_index(view.value(ref["path"])) if ref else None
+    base_index_missing = False
+    if ref:
+        try:
+            catalog = decode_index(view.value(ref["path"]))
+        except UnavailableEvidence:
+            if before is not None:
+                raise
+            catalog = None
+            base_index_missing = True
+    else:
+        catalog = None
     if catalog is not None:
         if view.sha(ref["path"]) != ref["sha256"]:
             raise ValueError("Evidence dependency index hash mismatch")
@@ -484,6 +507,8 @@ def dependencies(view, register, before=None, prior=None):
             # The exact base's pinned provenance map is trusted metadata, not a
             # validation result. Its report identity is independently verified.
             expected = row
+        elif before is None and base_index_missing:
+            expected = _dependency_or_unavailable(ev, view)
         else:
             expected = dependency(ev, view)
         if row is not None and row != expected:
@@ -1304,17 +1329,21 @@ def encode_index(rows):
     return body
 
 
-def _write_index(root):
+def _write_index(root, rebuild=False):
     view = View(root)
     try:
         reg = view.value(REGISTER)
-        prior = decode_index(view.value(reg[INDEX]["path"])) if INDEX in reg else None
+        prior = (
+            None
+            if rebuild or INDEX not in reg
+            else decode_index(view.value(reg[INDEX]["path"]))
+        )
         rows = {
             e["id"]: (
                 prior[e["id"]]
                 if prior
                 and prior.get(e["id"], {}).get("definition_sha256") == digest(e)
-                else dependency(e, view)
+                else (_dependency_or_unavailable(e, view) if rebuild else dependency(e, view))
             )
             for e in reg["evidence"]
         }
@@ -1351,10 +1380,10 @@ def enabled(root, staged=False):
         return False
 
 
-def write_index(root):
+def write_index(root, rebuild=False):
     from evidence_local import local_evidence
 
     from verification_budget import workers
 
     with workers(root, snapshot=True), local_evidence(root, verify_archives=False):
-        return _write_index(root)
+        return _write_index(root, rebuild=rebuild)

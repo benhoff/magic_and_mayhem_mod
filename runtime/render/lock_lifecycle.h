@@ -40,7 +40,7 @@ static void game_metadata_invalidate_at(const char* file,u32 line){
 static void game_lock_clear(struct GameLock* slot){
     game_reserved_snapshot_free(&slot->base);zero(slot,sizeof(*slot));
 }
-static u32 game_copy_order_enabled,game_resident_world,game_prepared_world;
+static u32 game_copy_order_enabled,game_resident_world,game_prepared_world,game_clean_resident_unlock;
 static u32 game_session_enabled,game_session_presentations,game_session_continuous,game_session_archive,game_session_palette_resources;
 struct GameSurface;struct GameBlit;struct GamePalette;
 static void game_session_palette_retire(struct GamePalette*);
@@ -66,6 +66,7 @@ static void init_lock_lifecycle(void){
     if(game_session_continuous)game_session_enabled=1;
     game_resident_world=game_session_continuous && GetEnvironmentVariableA("MNM_PUBLIC_RESIDENT_WORLD",session,8)==1 && session[0]=='1';
     game_prepared_world=game_resident_world && GetEnvironmentVariableA("MNM_WORLD_SNAPSHOT",session,8)==1 && session[0]=='1';
+    game_clean_resident_unlock=!(GetEnvironmentVariableA("MNM_RENDER_CLEAN_UNLOCK",session,8)==1 && session[0]=='0');
     command_gate_enabled=game_session_continuous;capture_storage_enabled=game_session_continuous;
     game_copy_order_enabled=game_session_continuous && GetEnvironmentVariableA("MNM_RENDER_ORDERED_COPIES",session,8)==1 && session[0]=='1';
     char resources[8];game_session_palette_resources=game_session_continuous &&
@@ -215,7 +216,7 @@ static void game_lock_observed(void* object,struct Table* table,void* rect,const
     lock_diagnostic(reason,object,table->kind,(u32)rect,flags,result,0,diagnostic_desc);
     game_tracker_release();
 }
-struct GameUnlock {struct Snapshot pixels;void *object,*target;u32 generation,owner,kind,flags,primary;};
+struct GameUnlock {struct Snapshot pixels;void *object,*target;u32 generation,owner,kind,flags,primary,clean_resident;};
 static void game_unlock_before(void* object,u32 unlock_kind,void* argument,struct GameUnlock* pending){
     zero(pending,sizeof(*pending));pending->target=object;
     if(!lock_capture_path_length)return;
@@ -242,6 +243,15 @@ static void game_unlock_before(void* object,u32 unlock_kind,void* argument,struc
         int private_snapshot=game_native_cpu_lease_snapshot && (slot->resident || slot->gpu_history);
         if(magnitude<stride || magnitude>32768 || (pitch<0 && at<offset) ||
            (!private_snapshot && !readable((void*)(pitch<0?at-offset:at),offset+row_stride))){reason="unlock_memory";break;}
+        if(game_clean_resident_unlock && private_snapshot && slot->resident && game_session_continuous && !game_session_archive &&
+           !slot->rectangle && slot->base.data &&
+           slot->base.width==width && slot->base.height==height &&
+           slot->base.bits==bits && slot->base.flags==d[19] &&
+           slot->base.r==d[22] && slot->base.g==d[23] && slot->base.b==d[24] &&
+           slot->base.length==stride*height && game_cpu_lease_dirty(slot,0,3)==1){
+            pending->owner=slot->owner;pending->kind=slot->kind;pending->flags=slot->flags;
+            pending->primary=(d[1]&1) && (d[26]&0x200);pending->clean_resident=1;reason="unlock_copied";break;
+        }
         u32 reserved=__atomic_load_n(&lock_capture_reserved,__ATOMIC_RELAXED);
         if(reserved>GAME_SURFACE_LIMIT-game_surface_bytes || stride*height>GAME_SURFACE_LIMIT-game_surface_bytes-reserved){reason="unlock_limit";break;}
         struct Snapshot* s=&pending->pixels;s->data=game_buffer_allocate(0,stride*height);if(!s->data){reason="unlock_allocation";break;}
@@ -302,7 +312,25 @@ static void game_unlock_after(struct GameUnlock* pending,i32 result){
         }else if(game_session_archive && s->data){lock_diagnostic("unlock_recording_limit",pending->object,pending->kind,0,pending->flags,result,pending->owner,0);}
     }
     /* Diagnostic file budgets never gate checkpoint maintenance or publication. */
-    if(slot && result>=0 && s->data){
+    if(slot && result>=0 && pending->clean_resident && slot->base.data){
+        game_copy_stage(30);
+        game_session_unlock_clean(slot,pending->primary);
+        game_copy_stage(31);
+        game_copy_stage(32);
+        game_surface_sync();
+        if(slot->base.data){
+            __atomic_sub_fetch(&lock_capture_reserved,slot->base.length,__ATOMIC_RELAXED);
+            game_surface_store(pending->object,&slot->base,pending->primary,slot->desc);
+            if(slot->base.data)game_snapshot_free(&slot->base);
+        }
+        struct GameSurface* surface=game_surface_find(pending->object,0);
+        if(surface){
+            surface->gpu_history=slot->resident||slot->gpu_history;
+            if(surface->gpu_history && game_native_cpu_transfer){u32 identity[8];
+                if(game_native_cpu_transfer(pending->object,identity,0,0)==1)surface->gpu_history=0;}
+        }
+        game_lock_clear(slot);
+    }else if(slot && result>=0 && s->data){
         game_copy_stage(30);
         game_session_unlock(slot,s,pending->primary);
         game_copy_stage(31);
@@ -319,8 +347,11 @@ static void game_unlock_after(struct GameUnlock* pending,i32 result){
                 if(game_native_cpu_transfer(pending->object,identity,0,0)==1)surface->gpu_history=0;}
         }
         if(surface && surface->primary && surface->pixels.bits==8)game_surface_publish(surface);
+        game_lock_clear(slot);
+    }else if(slot && result>=0){
+        if(!s->data && !pending->pixels.width)game_session_invalidate(pending->object);
+        game_lock_clear(slot);
     }
-    if(slot && result>=0){if(!s->data && !pending->pixels.width)game_session_invalidate(pending->object);game_lock_clear(slot);}
     game_copy_stage(33);
     game_snapshot_free(s);game_tracker_release();
 }

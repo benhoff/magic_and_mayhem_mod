@@ -179,16 +179,25 @@ __declspec(dllexport) i32 WIN NativeDrawCpuGuardWorldV2(const void* pixels,u32 b
 
 /* Byte-exact pending writes, including writes equal to a stale private baseline.
  * action0 copies one byte flag per tight image byte; action1 clears after FIFO
- * commit; action2 returns bit0=dirty and bit1=incomplete WORD writes. No public
- * pages are opened. Layout and active owner are checked on every operation. */
+ * commit; action2 returns bit0=dirty and bit1=incomplete WORD writes;
+ * action3 returns 1 iff this locked RGB565 surface remained continuously
+ * guarded under mode3 with stale GPU history and zero pending CPU writes.
+ * No public pages are opened. Layout and active owner are checked on every operation. */
 static i32 ns_cpu_lease_mask(void* object,const u32* layout,u8* out,u32 bytes,u32 action,int packed){
  struct NsLifeGuard lifetime __attribute__((cleanup(ns_life_guard_leave)))=ns_life_guard_enter();
  struct NsState* s=0;
  for(struct NsState* p=ns_owned;p;p=p->next_owned)for(u32 i=0;i<5;++i)if(object==&p->aliases[i])s=p;
- if(!s || !layout || action>2)return ND_INVALID;
+ if(!s || !layout || action>3)return ND_INVALID;
  if(!s->cpu_dirty)return 0;
  if(s->dc || s->storage_dc || (s->locked && s->lock_owner!=GetCurrentThreadId()) || s->cpu_guard_world)return NS_BUSY;
  if(layout[0]!=(u32)s->pixels || layout[1]!=s->width || layout[2]!=s->height || layout[3]!=s->pitch)return ND_INVALID;
+ if(action==3){
+  if(out || bytes)return ND_INVALID;
+  return (ns_guard_enabled==3 && s->pixels_alias && s->history_stale && s->cpu_guard &&
+          s->locked==1 && s->lock_owner==GetCurrentThreadId() &&
+          s->bits==16 && s->masks[0]==0xf800 && s->masks[1]==0x7e0 && s->masks[2]==31 &&
+          !s->cpu_dirty_count && !s->cpu_dirty_partial)?1:0;
+ }
  if(action){if(out || bytes)return ND_INVALID;if(action==2)return (s->cpu_dirty_count?1:0)|(s->cpu_dirty_partial?2:0);ns_guard_dirty_clear(s);return 1;}
  u32 tight_bytes=s->width*s->height*2;
  u32 expected=packed?(tight_bytes+7)/8:tight_bytes;

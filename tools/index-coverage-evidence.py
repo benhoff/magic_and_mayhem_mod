@@ -10,5 +10,10 @@ if __name__ == "__main__":
     parser.add_argument(
         "--root", type=Path, default=Path(__file__).resolve().parents[1]
     )
+    parser.add_argument(
+        "--rebuild",
+        action="store_true",
+        help="Rebuild dependency index from locally available payloads when prior index is unavailable",
+    )
     args = parser.parse_args()
-    print(write_index(args.root))
+    print(write_index(args.root, rebuild=args.rebuild))

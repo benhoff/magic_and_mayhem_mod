@@ -52,8 +52,10 @@ struct NsGuardExceptionRecord {u32 code,flags,record,address,count,information[1
 struct NsGuardExceptionPointers {struct NsGuardExceptionRecord* record;void* context;};
 static u32 ns_guard_bytes(const struct NsState* s){return (s->pitch*s->height+2+4095u)&~4095u;}
 static void ns_guard_dirty_clear(struct NsState* s){
- u8* dirty=s->cpu_dirty;const u32 length=(s->width*s->height*2+7)/8;
- if(dirty)for(u32 i=0;i<length;++i)dirty[i]=0;
+ u8* dirty=s->cpu_dirty;
+ if(!dirty || (!s->cpu_dirty_count && !s->cpu_dirty_partial))return;
+ const u32 length=(s->width*s->height*2+7)/8;
+ for(u32 i=0;i<length;++i)dirty[i]=0;
  s->cpu_dirty_count=s->cpu_dirty_partial=0;
 }
 #include "dirty_bytes.h"

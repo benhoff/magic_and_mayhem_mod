@@ -3,6 +3,73 @@
 Record new rendering, `SceneSession`, World/canvas drawing, picking, and
 OpenGL/Qt presentation milestones here (newest first).
 
+## Clean resident RGB565 Unlock fast path for post-queue scene cleanup (`0x4fd5a7`), 2026-12-15
+
+Eliminated the redundant per-tick 960 KiB snapshot allocation/copy, 960 KiB
+scalar dirty scan (`command_dirty_regions_layout`), and 120 KiB dirty-mask
+zeroing at the post-queue DirectDraw `Unlock` (`0x4fd5a7` inside `0x4fd280`)
+when a resident World surface remains untouched by CPU writes under SM14 full
+bypass (complementary to `64c5db462`'s lockless native-HUD path; covers classic
+HUD, fallback, and all non-lockless resident unlocks):
+
+- **Zero-cost clean check & conditional dirty clear
+  (`runtime/native-draw/cpu_guard.h`, `runtime/native-draw/history.h`):**
+  extended `NativeDrawCpuLeaseMaskV1` with `action == 3`, returning `1` iff the
+  locked RGB565 surface remained continuously guarded under mode 3 with zero
+  CPU writes (`!cpu_dirty_count && !cpu_dirty_partial`) and failing closed (`0`
+  / `NS_BUSY` / `ND_INVALID`) otherwise; skipped the 120 KiB `ns_guard_dirty_clear`
+  zero loop when already clean.
+- **Clean resident unlock fast path (`runtime/render/lock_lifecycle.h`,
+  `runtime/render/owned_session.h`):** added `game_session_unlock_clean` and
+  `MNM_RENDER_CLEAN_UNLOCK` (default `1`, opt-out `0`), skipping
+  `game_buffer_allocate` + `NativeDrawCpuLeaseSnapshotV1` +
+  `session_resident_unlock` when a continuous non-archived full lock bound by
+  `RenderResidentWorldV1` reports `action == 3 -> 1` and exact `SessionSurface`
+  layout match, while transferring `slot->base` directly back into
+  `GameSurface` and falling back fail-closed to `MASKED_UPDATE` on any CPU
+  write.
+- **Matched-binary PE32 regression test (`tests/render-clean-unlock-probe.c`,
+  `tests/test-render-clean-unlock.py`):** verifies `action == 3` contract
+  checks, byte-for-byte identical `MNMCMD05` wire streams (`1,920,610` bytes,
+  `ops={1:2, 6:1, 19:13, 20:1, 7:2, 8:1}` vs `MNM_RENDER_CLEAN_UNLOCK=0`),
+  VEH+DirectStore dirty fallback to `MASKED_UPDATE`, and clean unlock recovery
+  (`0.6709 -> 0.0075 ms` combined-tree on `41f9707dc`; `0.4033 -> 0.0227 ms`
+  sandbox / `0.8226 -> 0.0033 ms` standalone on `88bf97348`).
+
+The [live observation report](../clean-resident-unlock-20261215.json)
+(`NR.clean-resident-unlock-20261215`, SHA-256
+`9956370f3c2d1f29b61db21e2f6ac50e393fda8487319c2a4f31b523a6237853`, 9,255 bytes;
+bounded inputs archive `clean-resident-unlock-20261215-inputs.bin`, SHA-256
+`33f7f4bbc2d1823d8a11a72524f8b64105ffc76f84ef099ba108ce6ef1ef16b7`, 11,231
+bytes) records Apple M1 (`Apple M1 (G13G B1)`, private `1440x1000` KWin +
+rootful Xwayland, `glxinfo -B` + XTest verified, `original/` 2,927/2,927
+verified before/after) verification: 89/89 automated tests passed
+(`tests/test-render-clean-unlock.py` and 84/84
+`tests/test-native-player-launcher.py` re-verified on combined `41f9707dc`, plus
+4/4 `MnmRender.dll` selftests) and 4-arm matched-binary ABBA Quick Battle
+`MNM_ENGINE_CADENCE_TRACE=1` runs on `88bf97348` (`Celtic Forest Two (large)`,
+`1,767/1,767` SM14 full-bypassed Worlds, `0` fallbacks, `0` native readbacks,
+normal Quit on 4/4):
+- **Baseline (`MNM_RENDER_CLEAN_UNLOCK=0`):**
+  - `arm-a1`: `n=408`, `time_to_pacer_ms` median `17.99 ms` / p95 `29.36 ms`,
+    `inside_pacer_ms` median `31.84 ms` / p95 `36.33 ms`,
+    `world_queue_to_pacer_ms` (`n=404`) median `11.00 ms` / p95 `16.02 ms`.
+  - `arm-a2`: `n=470`, `time_to_pacer_ms` median `22.70 ms` / p95 `30.81 ms`,
+    `inside_pacer_ms` median `27.03 ms` / p95 `36.25 ms`,
+    `world_queue_to_pacer_ms` (`n=459`) median `13.22 ms` / p95 `17.29 ms`.
+- **Candidate (`MNM_RENDER_CLEAN_UNLOCK=1`):**
+  - `arm-b1`: `n=470`, `time_to_pacer_ms` median `17.68 ms` / p95 `27.18 ms`,
+    `inside_pacer_ms` median `32.15 ms` / p95 `37.66 ms`,
+    `world_queue_to_pacer_ms` (`n=462`) median `10.41 ms` / p95 `14.49 ms`.
+  - `arm-b2`: `n=449`, `time_to_pacer_ms` median `23.27 ms` / p95 `43.40 ms`,
+    `inside_pacer_ms` median `26.57 ms` / p95 `36.47 ms`,
+    `world_queue_to_pacer_ms` (`n=442`) median `10.50 ms` / p95 `15.83 ms`.
+- **ABBA `world_queue_to_pacer_ms` delta:** mean-of-medians `12.11 -> 10.45 ms`
+  (**`-1.66 ms` / `-13.7%`**), mean-of-p95 `16.66 -> 15.16 ms` (**`-1.50 ms` /
+  `-9.0%`**); live Quick Battle AI simulation (`update_to_queue_ms`) varies
+  independently across runs. `live_equivalence` and `live_replacement` remain
+  unpromoted.
+
 ## 4K LiveSceneWorldPlayer budgets, pickSnapshot scratch reuse, and live 1080p/4K verification, 2026-12-15
 
 Raised `LiveSceneWorldPlayer` draw and batch budgets for dense 4K maps, removed

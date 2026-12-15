@@ -784,6 +784,19 @@ static u8* game_cpu_lease_mask(const struct GameLock* lock,u32 bytes,u32 extra,i
  if(copied!=1)game_cpu_read_refuse(19,lock->object,0);
  return mask;
 }
+static void game_session_unlock_clean(struct GameLock* lock,u32 primary){
+    if(!game_session_enabled)return;
+    struct SessionSurface* s=session_find(lock->object);
+    if(!s || s->dc_pending ||
+       s->width!=lock->base.width || s->height!=lock->base.height ||
+       s->bits!=lock->base.bits || s->r!=lock->base.r ||
+       s->g!=lock->base.g || s->b!=lock->base.b){
+        game_session_gap(4);return;
+    }
+    if(game_cpu_lease_dirty(lock,0,1)<0)game_cpu_read_refuse(20,lock->object,0);
+    if(primary && !session_present(s))return;
+    session_done();
+}
 static void game_session_unlock(struct GameLock* lock,const struct Snapshot* after,u32 primary){
     if(!game_session_enabled)return;
     struct SessionSurface* s=session_find(lock->object);int existing=s!=0;
