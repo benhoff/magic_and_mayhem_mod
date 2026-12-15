@@ -607,7 +607,8 @@
       "tests": [
         "tests/mps-loader-test.cpp",
         "tests/scenario-script-loader-test.cpp",
-        "tests/test-scenario-inventory.py"
+        "tests/test-scenario-inventory.py",
+        "tests/scenario-script-replay-test.cpp"
       ],
       "title": "Placement records"
     },

@@ -1,0 +1,310 @@
+#pragma once
+#include "../../assets/scenario_script.hpp"
+#include "world.hpp"
+#include <cstddef>
+#include <cstdint>
+#include <map>
+#include <optional>
+#include <set>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <variant>
+#include <vector>
+
+namespace mnm::game {
+
+struct ScenarioAreaBox {
+    std::string name;
+    Point minPoint{};
+    Point maxPoint{};
+
+    bool contains(const Point& p, bool strictZ = false) const;
+    Point center() const;
+};
+
+class ScenarioAreaIndex {
+public:
+    void addArea(std::string name, Point first, Point second);
+    void addEvtAsset(const assets::EvtAsset& evt,
+                     Point sectionOrigin = {0, 0, 0},
+                     int rotation = 0,
+                     int sectionWidth = 20,
+                     int sectionHeight = 20);
+
+    bool hasArea(std::string_view name) const;
+    bool contains(std::string_view name, const Point& p, bool strictZ = false) const;
+    std::optional<Point> centerOf(std::string_view name) const;
+    std::vector<ScenarioAreaBox> findAreas(std::string_view name) const;
+    std::size_t areaCount() const { return areas_.size(); }
+
+private:
+    std::vector<ScenarioAreaBox> areas_;
+    std::map<std::string, std::vector<std::size_t>> byLowerName_;
+};
+
+enum class ScenarioCharacterStatus {
+    aliveInBattle,
+    deadInBattle,
+    exitedFromBattle,
+    aliveInCampaign,
+    deadInCampaign,
+};
+
+struct ScenarioActorState {
+    std::string name;
+    std::string army;
+    std::int32_t speciesId = 0;
+    bool isWizard = false;
+    Point position{};
+    ScenarioCharacterStatus status = ScenarioCharacterStatus::aliveInBattle;
+    std::int32_t health = 100;
+    std::int32_t maxHealth = 100;
+    std::int32_t mana = 100;
+    std::int32_t maxMana = 100;
+    bool discovered = false;
+    bool selected = false;
+    std::vector<std::int32_t> artefacts;
+};
+
+struct ScenarioWorldView {
+    std::vector<ScenarioActorState> actors;
+    std::vector<std::pair<std::int32_t, Point>> groundArtefacts;
+    std::string playerAlignment; // "CHAOS", "LAW", or "NEUTRAL"
+    std::set<std::int32_t> completedRegions;
+    std::set<std::string> observedInterfaceCommands;
+    std::set<std::string> observedTutorialCommands;
+    std::optional<std::int32_t> selectedTutorialSpell;
+    std::optional<std::int32_t> selectedCreatureType;
+    std::set<std::int32_t> gainedItems;
+    // Entries formatted as "<army_lower>:<character_lower>" when army can view character.
+    std::set<std::string> visibleTargets;
+
+    const ScenarioActorState* findActor(std::string_view name) const;
+};
+
+class ScenarioDiplomacyState {
+public:
+    static ScenarioDiplomacyState fromRegion(const assets::RealmScenarioRegion& region);
+
+    void addArmy(std::string name, std::int32_t controlCode = 0);
+    void setRelation(std::string_view armyA,
+                     std::string_view armyB,
+                     assets::ArmyRelation relation,
+                     bool symmetric = true);
+    assets::ArmyRelation relation(std::string_view armyA, std::string_view armyB) const;
+    bool areHostile(std::string_view armyA, std::string_view armyB) const;
+    bool areFriendly(std::string_view armyA, std::string_view armyB) const;
+    std::size_t armyCount() const { return armyNames_.size(); }
+
+private:
+    std::optional<std::size_t> indexOf(std::string_view name) const;
+    std::vector<std::string> armyNames_;
+    std::vector<std::int32_t> controlCodes_;
+    std::map<std::string, std::size_t> byLowerName_;
+    std::vector<std::vector<assets::ArmyRelation>> matrix_;
+};
+
+struct ScenarioDeploymentAction {
+    std::string characterName;
+    std::string army;
+    std::string deploymentType;
+    std::string locationName;
+    std::optional<Point> resolvedLocation;
+    std::string deployNextToCharacter;
+    std::optional<std::int32_t> creatureType;
+    bool wizard = false;
+    bool temporary = false;
+    std::optional<std::int32_t> initialHealth;
+    std::optional<std::int32_t> initialMana;
+    std::optional<std::int32_t> initialPoison;
+    std::string rank;
+    std::optional<std::int32_t> aggression;
+    bool guard = false;
+    std::optional<std::int32_t> wanderMode;
+    std::optional<std::int32_t> wanderRange;
+    std::optional<std::int32_t> wanderDistance;
+    std::optional<std::int32_t> wanderDelay;
+    std::string equipment;
+    std::vector<std::int32_t> artefacts;
+    std::optional<std::int32_t> deployedArtefact;
+    bool keyCharacter = false;
+    bool illusion = false;
+    bool undead = false;
+    std::optional<std::int32_t> invisibilityTicks;
+    std::optional<std::int32_t> ironSkinTicks;
+    std::optional<std::int32_t> hasteTicks;
+    std::optional<std::int32_t> bloodlustTicks;
+    std::optional<std::int32_t> gorgonStareTicks;
+    std::optional<std::int32_t> maxSpeed;
+    bool manaBoost = false;
+    std::optional<std::int32_t> unsummonDuration;
+    std::string promotion;
+};
+
+struct ScenarioDialogueAction {
+    std::string speakingCharacter;
+    std::string speakerName;
+    std::string speech;
+    std::string portrait;
+    std::optional<std::int32_t> scrollType;
+    bool illuminate = false;
+    bool dontScrollBack = false;
+    bool disembodied = false;
+    std::string sound;
+    std::string locationName;
+    std::optional<Point> resolvedLocation;
+    bool hermesAtCharacter = false;
+    bool hermesWait = false;
+    bool interrupt = false;
+};
+
+struct ScenarioTrapAction {
+    std::string trapTarget;
+    std::string trapTargetCharacter;
+    std::string trapTargetLocation;
+    std::optional<Point> resolvedTargetLocation;
+    std::string sourceLocation;
+    std::optional<Point> resolvedSourceLocation;
+    std::optional<std::int32_t> trapSpell;
+    std::string terrainEvent;
+    std::optional<std::int32_t> createdTerrain;
+    std::string sound;
+    bool centre = false;
+};
+
+struct ScenarioCommandAction {
+    std::string commandCharacter;
+    std::string destinationType;
+    std::string destinationLocation;
+    std::optional<Point> resolvedDestination;
+    std::string destinationCharacter;
+    std::string targetCharacter;
+    std::optional<std::int32_t> spellToCast;
+    std::string spellTarget;
+    bool dropArtefact = false;
+    bool giveArtefact = false;
+    std::optional<std::int32_t> rating;
+};
+
+struct ScenarioDiplomacyAction {
+    std::string diplomacyArmy;
+    std::string diplomacyCharacter;
+    std::string newArmy;
+    std::string firstArmy;
+    std::string secondArmy;
+    std::string friendlyArmy;
+    std::string hostileArmy;
+    std::optional<bool> hostile;
+};
+
+struct ScenarioExperienceAction {
+    std::string character;
+    std::int32_t points = 0;
+    std::string text;
+    std::string experienceType;
+};
+
+struct ScenarioPortalAction {
+    std::string portalPosition;
+    std::string portalLocation;
+    std::string portalCharacter;
+    std::optional<Point> resolvedLocation;
+    std::optional<std::int32_t> countdown;
+};
+
+struct ScenarioFlagAction {
+    std::int32_t flagId = 0;
+    bool value = false;
+};
+
+struct ScenarioGateAction {};
+
+using ScenarioActionPayload = std::variant<
+    ScenarioGateAction,
+    ScenarioDialogueAction,
+    ScenarioDeploymentAction,
+    ScenarioTrapAction,
+    ScenarioCommandAction,
+    ScenarioDiplomacyAction,
+    ScenarioExperienceAction,
+    ScenarioPortalAction,
+    ScenarioFlagAction>;
+
+struct ScenarioAction {
+    std::uint32_t eventId = 0;
+    std::uint64_t tick = 0;
+    assets::ScenarioEventType type = assets::ScenarioEventType::none;
+    ScenarioActionPayload payload = ScenarioGateAction{};
+};
+
+struct ScenarioRunnerConfig {
+    std::int32_t difficulty = 1; // 0 = Easy/Tutorial, 1 = Normal, 2 = Hard, 3 = Very Hard
+    bool autoCompleteDialogue = true;
+    bool strictAreaZ = false;
+    std::uint32_t maxActionsPerTick = 256;
+};
+
+class ScenarioRunner {
+public:
+    ScenarioRunner(assets::ScenarioScript script,
+                   ScenarioAreaIndex areas = {},
+                   ScenarioDiplomacyState diplomacy = {},
+                   ScenarioRunnerConfig config = {});
+
+    std::vector<ScenarioAction> step(const ScenarioWorldView& world);
+
+    // Completes a dialogue event paused waiting for player acknowledgment
+    // when config.autoCompleteDialogue == false.
+    bool acknowledgeDialogue(std::uint32_t eventId);
+    std::optional<std::uint32_t> pendingDialogueEventId() const { return pendingDialogueEventId_; }
+
+    void setFlag(std::int32_t flagId, bool value);
+    bool hasFlag(std::int32_t flagId) const;
+
+    std::uint64_t elapsedTicks() const { return elapsedTicks_; }
+    std::size_t eventCount() const { return script_.events.size(); }
+    std::size_t completedEventCount() const;
+    bool isCompleted(std::uint32_t eventId) const;
+    std::uint32_t actionsExecuted(std::uint32_t eventId) const;
+
+    const ScenarioDiplomacyState& diplomacy() const { return diplomacy_; }
+    const ScenarioAreaIndex& areas() const { return areas_; }
+    const std::vector<ScenarioExperienceAction>& awardedExperience() const {
+        return awardedExperience_;
+    }
+    std::int64_t totalExperiencePoints() const { return totalExperiencePoints_; }
+    const std::vector<ScenarioPortalAction>& openedPortals() const { return openedPortals_; }
+
+private:
+    struct EventSlotState {
+        std::uint32_t actionsExecuted = 0;
+        std::int32_t prePauseRemaining = -1; // -1 = not armed yet
+        std::int32_t postPauseRemaining = 0;
+        bool completed = false;
+    };
+
+    bool dependenciesSatisfied(const assets::ScenarioEvent& ev) const;
+    bool conditionsSatisfied(const assets::ScenarioEvent& ev, const ScenarioWorldView& world) const;
+    ScenarioAction fireEvent(std::size_t slotIndex,
+                             const assets::ScenarioEvent& ev,
+                             const ScenarioWorldView& world);
+    std::optional<Point> resolveLocationOrActor(const std::optional<std::string>& locationName,
+                                                const std::optional<std::string>& actorName,
+                                                const ScenarioWorldView& world) const;
+
+    assets::ScenarioScript script_;
+    ScenarioAreaIndex areas_;
+    ScenarioDiplomacyState diplomacy_;
+    ScenarioRunnerConfig config_;
+    std::vector<EventSlotState> slots_;
+    std::uint64_t elapsedTicks_ = 0;
+    std::set<std::int32_t> activeFlags_;
+    std::optional<std::uint32_t> pendingDialogueEventId_;
+    std::optional<std::size_t> pendingDialogueSlot_;
+    std::vector<ScenarioExperienceAction> awardedExperience_;
+    std::int64_t totalExperiencePoints_ = 0;
+    std::vector<ScenarioPortalAction> openedPortals_;
+};
+
+} // namespace mnm::game

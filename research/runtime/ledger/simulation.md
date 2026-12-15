@@ -3,6 +3,47 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## S7a: Headless scenario/trigger runner (`mnm-scenario-runner`) & real campaign script replay, 2026-12-15
+
+Built a pure-C++17, Qt-free deterministic scenario/trigger runner on top of
+`assets/scenario_script.hpp` and verified it against synthetic suites and a
+real installed playthrough of Celtic `REGION1` (*The Forest of Pain*):
+
+- **Scenario runner & diplomacy/area services (`game/simulation/scenario_runner.{hpp,cpp}`,
+  `game/CMakeLists.txt` `mnm-scenario-runner`):**
+  - `ScenarioAreaIndex`: normalizes 3D `.evt` trigger boxes, applies quarter-turn
+    section rotations + region origins (`addEvtAsset`), and supports case-insensitive
+    multi-box containment and centroid lookup.
+  - `ScenarioDiplomacyState`: initializes army alliance matrices (`X`/`F`/`E`)
+    from `RealmScenarioRegion::armies` and applies symmetric `DIPLOMACY` event
+    mutations (`FirstArmy`/`SecondArmy`/`Hostile`, `FriendlyArmy`/`HostileArmy`).
+  - `ScenarioRunner`: steps deterministic tick execution across all 9
+    `ScenarioEventType`s, evaluating `Complete*`/`Incomplete*` (`AllComplete` /
+    `AllIncomplete` AND/OR gates), `TimeElapsed`, `PrePause`/`PostPause`,
+    `NumberOfActions` (`1`, finite `N`, `-1` repeating), difficulty bounds,
+    spatial `TriggerLocation`, `Range`/`OutOfRange`, character status/health/mana/
+    discovery/selection, artefact possession/location (including `PossessingArmy`),
+    alignment, flags, tutorial predicates, and optional interactive dialogue
+    acknowledgment (`acknowledgeDialogue`), emitting typed `ScenarioAction`s and
+    accumulating flags, portals, and experience awards.
+- **Verification (`Clang 22.1.8`, `-Wall -Wextra -Werror -pedantic`, zero Wine):**
+  - `game/` CTests (`native-scenario-runner`, `native-campaign-session`,
+    `native-campaign-graph`): `3/3` passed (`0.05 s`).
+  - `assets/` CTests (`scenario-script-loader`, `scenario-script-replay`): `2/2`
+    passed (`0.01 s`).
+  - `scenario-script-replay-test working/game-nocd`: replayed real
+    `Realms/Celtic/CelticScript1.CFG` + `Celtic.cfg` (`REGION1`) +
+    `CFsec50..58.evt` across Normal (`difficulty=1`: opening Redcaps, double
+    Fireball trap, Hermes intro chain `3→4→8`, Camulos deployment + repeating
+    hold-PoP command, confrontation dialogue `9..14` + `10 XP`, death portal
+    `EVENT_16`, exit dialogue `EVENT_17` + `40 XP` = `50 XP`) and Very Hard
+    (`difficulty=3`: immediate `EVENT_25` Camulos + `PrePause=600` bridge
+    collapse `18→19`).
+  - `./tools/original-manifest.sh verify`: verified `2,927` original files.
+  - Scope boundary: pure headless scenario evaluation emitting typed semantic
+    actions; live `MNMBAT01` battle/scene wiring (S7b), PE32 script VM
+    equivalence, and `live_equivalence` / `live_replacement` remain unpromoted.
+
 ## S7 prep: scenario script (`*Script*.CFG`), realm diplomacy & MPS/EVT trigger inventory, 2026-12-15
 
 Added a pure-`assets/` native parser, cross-reference inspector, and verified
