@@ -3,6 +3,50 @@
 Record new PE32 observation/hook, Wine/X11 adapter, menu/resident hosting,
 input, and launcher milestones here (newest first).
 
+## Pure-native Grimoire dynamic stats, Spell Research, CampaignProgression (`MNMCAMP` v6) & FMV cutscenes, 2026-12-15
+
+Wired the headless S7 `CampaignProgression`, `GrimoireCatalog`/`GrimoireStatTable`
+(`~D` dynamic stats), `GrimoireKnowledgeBook`, and `SpellRecipeCatalog` + `researchSpell`
+engine into `PureNativeCampaignWindow` alongside a pure-native `FMV/*.avi` cutscene
+screen (`PureNativeFmvWidget` backed by `NativePlayback`):
+
+- **Grimoire dynamic `~D` stats & knowledge filtering (`apps/qt-shell/grimoire_widget.{hpp,cpp}`, `apps/qt-shell/pure_native_grimoire_adapter.{hpp,cpp}`):**
+  - Added pure-presentation `setDynamicStatValues` and `setUnlockedEntries` to
+    `GrimoireWidget` (leaving legacy `liveCampaignReader` behavior untouched).
+  - `PureNativeGrimoireAdapter` loads `Interface/Grimoire/Grimoire.txt`,
+    `CFG/Encrypted/{spells,creature,HTH,mitems}.cfg`, and `CFG/Spell Summaries.cfg`,
+    resolving all `321/321` installed `~D` dynamic stat directives (replacing `—`
+    placeholders with live Mana Cost, Health, HTH, LRC, speeds, etc.) and mapping
+    `MNMCAMP` v6 `CampaignGrimoireEntry` records to `GrimoireWidget` chapter/section
+    levels (`~L0`/`~L1`).
+- **Live Spell Research & `MNMCAMP` v6 campaign persistence (`apps/qt-shell/pure_native_campaign_state.{hpp,cpp}`, `apps/qt-shell/pure_native_campaign.{hpp,cpp}`):**
+  - Enabled `RealmViewerWidget::AuxiliaryAction::SpellResearch` and wired
+    `SpellResearchWidget` directly to `listSpellResearchCandidates` and `researchSpell`
+    (deducting XP, unlocking spells and Grimoire entries, feeding researched spells into
+    `resolveBattleLoadout()`, and persisting the embedded `CampaignProgression` losslessly
+    via base64 `MNMCAMP` v6 inside schema-v1 campaign JSON saves).
+  - Enhanced `BattleResultWidget` victory/defeat summaries with newly discovered Grimoire
+    entry counts, gained ingredients, realm transition triggers, and a Grand Victory
+    `"Campaign Complete — Master of Magic & Mayhem"` summary on conquering Dinas Emrys.
+- **Pure-native FMV cutscene player (`apps/qt-shell/pure_native_fmv_widget.{hpp,cpp}`):**
+  - Added `PureNativeFmvWidget` wrapping `NativePlayback` to play installed
+    `FMV/{Intro0,Intro1,Celtic,Greek,Medieval}.avi` sequences (with Space/Click clip
+    advance, Escape skip-all, automatic campaign music muting/restoration, and
+    `--smoke-test` bypass).
+- **Verification (Clang 22.1.8 Release, `-Wall -Wextra -Werror -pedantic`):**
+  - `ctest` offscreen (`qt-grimoire`, `qt-spell-research`, `qt-menu-campaign-grimoire`): `3/3` passed.
+  - `pure-native-grimoire-fmv-test working/game-nocd` (offscreen): all checks passed
+    (`148` sections, `321/321` dynamic stats resolved, live Spell Research + `MNMCAMP` v6
+    save/reload round-trip, `Intro0 -> Intro1 -> MainMenu`, `Celtic.avi -> RealmViewer`,
+    and Dinas Emrys campaign completion).
+  - `pure-native-campaign-test working/game-nocd` (Xvfb software OpenGL): all checks passed.
+  - `mnm-qt-shell --native-campaign --battle-assets working/game-nocd --smoke-test`: exit `0`.
+  - `tests/test-native-player-launcher.py`: `89/89` passed.
+  - `./tools/original-manifest.sh verify`: `2,927/2,927` verified.
+- **Scope boundary:** Pure-native Qt campaign shell wiring and native Spell Research XP
+  policy only; original PE32 spell-research cost parity and `live_equivalence` /
+  `live_replacement` remain unpromoted.
+
 ## Pure-native LoadGame Original .sav Importer (MNMCAMP v6), Native Preferences & Mini-Menu Pause/Suspend, 2026-12-15
 
 Completed pure-native campaign wiring on top of `PureNativeCampaignWindow`

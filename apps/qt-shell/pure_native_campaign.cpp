@@ -144,6 +144,7 @@ PureNativeCampaignWindow::PureNativeCampaignWindow(PureNativeCampaignOptions opt
 }
 
 PureNativeCampaignWindow::~PureNativeCampaignWindow() {
+  stopActiveCutscene();
   if (music_)
     music_->stop();
   teardownActiveBattle();
@@ -168,6 +169,8 @@ bool PureNativeCampaignWindow::loadAssets(QString *error) {
       *error = QString::fromUtf8(e.what());
     return false;
   }
+  QString adapterErr;
+  grimoireAdapter_.load(options_.assetsRoot, &adapterErr);
   loadSavedPreferences();
   applyCurrentPreferences();
   if (options_.enableAudio) {
@@ -175,6 +178,10 @@ bool PureNativeCampaignWindow::loadAssets(QString *error) {
     music_->setMasterVolumeAttenuation(preferences_.musicLevel);
     music_->start(options_.assetsRoot, {}, options_.silentAudio || options_.smokeTest);
     music_->setMuted(musicToggleButton_ && !musicToggleButton_->isChecked());
+  }
+  if (options_.enableCutscenes && !options_.smokeTest) {
+    if (playIntroCutscene([this] { showMainMenu(); }))
+      return true;
   }
   showMainMenu();
   return true;
@@ -292,7 +299,7 @@ void PureNativeCampaignWindow::updateStatusChrome() {
   const bool showSaveBtn = (screen_ == Screen::RealmViewer || screen_ == Screen::RegionEntry);
   if (quickSaveButton_)
     quickSaveButton_->setVisible(showSaveBtn);
-  if (screen_ == Screen::Battle) {
+  if (screen_ == Screen::Battle || screen_ == Screen::Cutscene) {
     statusBar()->setVisible(false);
   } else {
     statusBar()->setVisible(true);
@@ -328,19 +335,31 @@ void PureNativeCampaignWindow::performSaveCampaign(const QString &targetName) {
 }
 
 void PureNativeCampaignWindow::showMainMenu() {
+  stopActiveCutscene();
   teardownActiveBattle();
   if (music_)
     music_->enterMainMenu(0);
   setActiveScreen(Screen::MainMenu, mainMenu_,
                   QStringLiteral("Magic & Mayhem • Pure Native Campaign"));
   statusBar()->showMessage(
-      QStringLiteral("Pure Native Campaign — zero Wine, zero intro video. Select New Game, Load Game, or Quick Battle."));
+      QStringLiteral("Pure Native Campaign — zero Wine. Select New Game, Load Game, or Quick Battle."));
 }
 
 bool PureNativeCampaignWindow::startNewCampaign(QString *error) {
+  stopActiveCutscene();
   teardownActiveBattle();
+  pendingRealmCutscene_.reset();
+  lastBattleRegionId_.reset();
   state_ = mnm::shell::createNewPureNativeCampaign(regions_);
   state_.defaultDifficulty = std::clamp(nativeOptions_.difficulty, 0, 3);
+  if (options_.enableCutscenes && !options_.smokeTest) {
+    if (playRealmCutscene(0, [this] {
+          QString err;
+          openRealmViewer(&err);
+        })) {
+      return true;
+    }
+  }
   return openRealmViewer(error);
 }
 
@@ -350,8 +369,8 @@ RealmViewerWidget::Campaign PureNativeCampaignWindow::buildRealmViewerModel() co
   model.name = QStringLiteral("%1 (%2)").arg(state_.wizardName, state_.wizardRating());
   model.realm = RealmViewerWidget::Realm(std::clamp(state_.activeRealm, 0, 2));
   model.selectedRegionIds = state_.selectedRegionIds;
-  // Spellbox, Grimoire, Character, Options(Save), SpellResearch(disabled for now)
-  model.auxiliaryAvailable = {true, true, true, true, false};
+  // Spellbox, Grimoire, Character, Options(Save), SpellResearch
+  model.auxiliaryAvailable = {true, true, true, true, true};
 
   for (int r = 0; r < 3; ++r) {
     model.realmAvailable[std::size_t(r)] = state_.isRealmUnlocked(r);
@@ -427,9 +446,8 @@ bool PureNativeCampaignWindow::openRealmViewer(QString *error) {
                 ok = openSaveGame(&err);
                 break;
               case RealmViewerWidget::AuxiliaryAction::SpellResearch:
-                statusBar()->showMessage(
-                    QStringLiteral("Spell Research unlocks in a later campaign stage."));
-                return;
+                ok = openSpellResearch(&err);
+                break;
               }
               if (!ok)
                 statusBar()->showMessage(QStringLiteral("Screen failed: %1").arg(err));
@@ -1299,6 +1317,8 @@ void PureNativeCampaignWindow::finishActiveBattle(bool victory, std::uint32_t ti
 
   const auto region = *activeBattleRegion_;
   const int difficulty = activeBattleDifficulty_;
+  lastBattleRegionId_ = region.id;
+  lastBattleDifficulty_ = difficulty;
   const std::array<int, 3> counts{
       int(regions_[0].size()),
       int(regions_[1].size()),
@@ -1307,6 +1327,10 @@ void PureNativeCampaignWindow::finishActiveBattle(bool victory, std::uint32_t ti
   const auto summary = state_.recordBattleOutcome(
       region.id, region.name, region.realmIndex, region.regionNumber, difficulty, victory,
       ticksElapsed, counts);
+  if (summary.newlyUnlockedRealmIndex.has_value())
+    pendingRealmCutscene_ = summary.newlyUnlockedRealmIndex;
+  else
+    pendingRealmCutscene_.reset();
 
   teardownActiveBattle();
 
@@ -1314,6 +1338,18 @@ void PureNativeCampaignWindow::finishActiveBattle(bool victory, std::uint32_t ti
     battleResult_ = new BattleResultWidget(stack_);
     stack_->addWidget(battleResult_);
     connect(battleResult_, &BattleResultWidget::continueRequested, this, [this] {
+      const auto realmCutscene = pendingRealmCutscene_;
+      pendingRealmCutscene_.reset();
+      if (realmCutscene.has_value() && options_.enableCutscenes && !options_.smokeTest) {
+        const int targetRealm = *realmCutscene;
+        if (playRealmCutscene(targetRealm, [this, targetRealm] {
+              state_.activeRealm = std::clamp(targetRealm, 0, 2);
+              QString err;
+              openRealmViewer(&err);
+            })) {
+          return;
+        }
+      }
       QString err;
       openRealmViewer(&err);
     });
@@ -1329,8 +1365,12 @@ void PureNativeCampaignWindow::finishActiveBattle(bool victory, std::uint32_t ti
   }
 
   BattleResultWidget::Results display;
-  display.title = victory ? QStringLiteral("Victory — %1").arg(region.name)
-                          : QStringLiteral("Defeat — %1").arg(region.name);
+  if (victory && summary.campaignCompleted) {
+    display.title = QStringLiteral("Campaign Complete — %1").arg(region.name);
+  } else {
+    display.title = victory ? QStringLiteral("Victory — %1").arg(region.name)
+                            : QStringLiteral("Defeat — %1").arg(region.name);
+  }
   int row = 0;
   display.rewards[std::size_t(row++)] = {
       victory ? QStringLiteral("Region conquered") : QStringLiteral("Battle experience"),
@@ -1348,6 +1388,20 @@ void PureNativeCampaignWindow::finishActiveBattle(bool victory, std::uint32_t ti
         QString::number(summary.firstClearBonus),
     };
   }
+  for (std::uint32_t ingId : summary.newlyGainedIngredients) {
+    if (row >= 7)
+      break;
+    display.rewards[std::size_t(row++)] = {
+        QStringLiteral("Ingredient: %1").arg(grimoireAdapter_.ingredientName(ingId)),
+        QStringLiteral("NEW"),
+    };
+  }
+  if (summary.newlyUnlockedGrimoireCount > 0 && row < 7) {
+    display.rewards[std::size_t(row++)] = {
+        QStringLiteral("Grimoire entries discovered"),
+        QStringLiteral("+%1").arg(qulonglong(summary.newlyUnlockedGrimoireCount)),
+    };
+  }
   for (const auto &unlocked : summary.newlyUnlockedRegions) {
     if (row >= 7)
       break;
@@ -1358,15 +1412,28 @@ void PureNativeCampaignWindow::finishActiveBattle(bool victory, std::uint32_t ti
   }
   display.totalPoints = QString::number(summary.totalAwarded);
   display.maximumPoints = QString::number(40u + 3u * 20u + 30u);
-  display.summary = victory
-                        ? QStringLiteral("%1 now holds %2 XP (%3).")
-                              .arg(state_.wizardName)
-                              .arg(state_.experiencePoints)
-                              .arg(state_.wizardRating())
-                        : QStringLiteral("%1 withdrew with %2 XP earned. Return to Realm Viewer to regroup.")
-                              .arg(state_.wizardName)
-                              .arg(summary.totalAwarded);
-  display.rating = state_.wizardRating();
+  if (victory && summary.campaignCompleted) {
+    display.summary =
+        QStringLiteral("%1 has conquered all realms and mastered Magic & Mayhem! "
+                       "(%2 regions cleared • %3 XP • %4 Grimoire entries • %5 spells learned)")
+            .arg(state_.wizardName)
+            .arg(qulonglong(state_.completedRegionCount()))
+            .arg(state_.experiencePoints)
+            .arg(qulonglong(state_.progression.spellbook().grimoire.size()))
+            .arg(qulonglong(state_.progression.spellbook().unlockedSpells.size()));
+    display.rating = QStringLiteral("Master of Magic & Mayhem");
+  } else {
+    display.summary = victory
+                          ? QStringLiteral("%1 now holds %2 XP (%3).")
+                                .arg(state_.wizardName)
+                                .arg(state_.experiencePoints)
+                                .arg(state_.wizardRating())
+                          : QStringLiteral("%1 withdrew from %2 with +%3 XP earned. "
+                                           "Return to Realm Viewer to regroup or retry.")
+                                .arg(state_.wizardName, region.name)
+                                .arg(summary.totalAwarded);
+    display.rating = state_.wizardRating();
+  }
 
   battleResult_->setResults(display);
   if (music_) {
@@ -1376,8 +1443,10 @@ void PureNativeCampaignWindow::finishActiveBattle(bool victory, std::uint32_t ti
       music_->enterDefeat(100);
   }
   setActiveScreen(Screen::BattleResult, battleResult_,
-                  victory ? QStringLiteral("Magic & Mayhem • Victory")
-                          : QStringLiteral("Magic & Mayhem • Defeat"));
+                  (victory && summary.campaignCompleted)
+                      ? QStringLiteral("Magic & Mayhem • Campaign Complete")
+                      : (victory ? QStringLiteral("Magic & Mayhem • Victory")
+                                 : QStringLiteral("Magic & Mayhem • Defeat")));
   battleResult_->focusContinue();
   statusBar()->showMessage(
       QStringLiteral("Awarded +%1 XP (%2 total available). Press Continue to return to the Realm Viewer.")
@@ -1508,10 +1577,141 @@ bool PureNativeCampaignWindow::openGrimoire(QString *error) {
   }
   if (!grimoire_->loadAssets(assetsRootQt_, error))
     return false;
+  if (grimoireAdapter_.loaded()) {
+    grimoire_->setDynamicStatValues(grimoireAdapter_.dynamicStatValues());
+  }
+  const auto unlocked =
+      grimoireAdapter_.buildUnlockedEntries(state_.progression, grimoire_->book());
+  grimoire_->setUnlockedEntries(unlocked, true);
   setActiveScreen(Screen::Grimoire, grimoire_, QStringLiteral("Magic & Mayhem • Grimoire"));
   grimoire_->focusFirstControl();
-  statusBar()->showMessage(QStringLiteral("Installed Grimoire reference. Close or Escape to return."));
+  statusBar()->showMessage(
+      QStringLiteral("Grimoire — %1 discovered entries with live stats. Close or Escape to return.")
+          .arg(qulonglong(state_.progression.spellbook().grimoire.size())));
   return true;
+}
+
+bool PureNativeCampaignWindow::openSpellResearch(QString *error) {
+  if (!spellResearch_) {
+    spellResearch_ = new SpellResearchWidget(stack_);
+    stack_->addWidget(spellResearch_);
+    connect(spellResearch_, &SpellResearchWidget::cancelled, this,
+            &PureNativeCampaignWindow::returnFromAuxiliary);
+    connect(spellResearch_, &SpellResearchWidget::researchRequested, this,
+            [this](const SpellResearchWidget::Request &req) {
+              const auto receipt =
+                  grimoireAdapter_.performResearch(state_.progression, req.spellId);
+              if (!receipt.researched) {
+                statusBar()->showMessage(
+                    QStringLiteral("Cannot research spell — check ingredient, talisman, and XP."));
+                return;
+              }
+              state_.syncUiStateFromProgression();
+              QString refreshErr;
+              const auto refreshed = grimoireAdapter_.buildSpellResearchCatalog(
+                  state_.progression, state_.wizardName, req.spellId);
+              spellResearch_->setCatalog(refreshed, &refreshErr);
+              refreshRealmViewerModel();
+              statusBar()->showMessage(
+                  QStringLiteral("Researched %1 (-%2 XP, %3 XP remaining).")
+                      .arg(grimoireAdapter_.spellName(receipt.spellId))
+                      .arg(qulonglong(receipt.xpSpent))
+                      .arg(state_.experiencePoints));
+            });
+  }
+  if (!spellResearch_->loadAssets(assetsRootQt_, error))
+    return false;
+  const auto catalog =
+      grimoireAdapter_.buildSpellResearchCatalog(state_.progression, state_.wizardName);
+  if (!spellResearch_->setCatalog(catalog, error))
+    return false;
+  setActiveScreen(Screen::SpellResearch, spellResearch_,
+                  QStringLiteral("Magic & Mayhem • Spell Research"));
+  spellResearch_->focusFirstControl();
+  statusBar()->showMessage(
+      QStringLiteral("Spell Research — %1 XP available, %2 spells learned. Select a spell to research.")
+          .arg(state_.experiencePoints)
+          .arg(qulonglong(state_.progression.spellbook().unlockedSpells.size())));
+  return true;
+}
+
+void PureNativeCampaignWindow::stopActiveCutscene() {
+  pendingCutsceneFinished_ = {};
+  if (fmvWidget_ && fmvWidget_->isPlaying())
+    fmvWidget_->stop();
+  if (music_ && screen_ == Screen::Cutscene)
+    music_->setMuted(musicWasMutedBeforeCutscene_);
+}
+
+bool PureNativeCampaignWindow::playCutsceneSequence(const QStringList &relativePaths,
+                                                    const QString &title,
+                                                    std::function<void()> onFinished) {
+  stopActiveCutscene();
+  if (!fmvWidget_) {
+    fmvWidget_ = new mnm::shell::PureNativeFmvWidget(stack_);
+    stack_->addWidget(fmvWidget_);
+    connect(fmvWidget_, &mnm::shell::PureNativeFmvWidget::sequenceFinished, this, [this](bool) {
+      if (music_)
+        music_->setMuted(musicWasMutedBeforeCutscene_);
+      auto cb = std::move(pendingCutsceneFinished_);
+      pendingCutsceneFinished_ = {};
+      if (cb)
+        cb();
+    });
+  }
+
+  const bool audible = options_.enableAudio && !options_.silentAudio && !options_.smokeTest;
+  const float volume = std::clamp(1.0f + float(preferences_.musicLevel) / 5000.0f, 0.0f, 1.0f);
+  if (!fmvWidget_->startSequence(options_.assetsRoot, relativePaths, audible, volume)) {
+    return false;
+  }
+
+  pendingCutsceneFinished_ = std::move(onFinished);
+  if (music_) {
+    musicWasMutedBeforeCutscene_ = music_->muted();
+    music_->setMuted(true);
+  }
+  setActiveScreen(Screen::Cutscene, fmvWidget_, title);
+  fmvWidget_->setFocus(Qt::OtherFocusReason);
+  return true;
+}
+
+bool PureNativeCampaignWindow::playIntroCutscene(std::function<void()> onFinished) {
+  return playCutsceneSequence(
+      {QStringLiteral("FMV/Intro0.avi"), QStringLiteral("FMV/Intro1.avi")},
+      QStringLiteral("Magic & Mayhem • Introduction"), std::move(onFinished));
+}
+
+bool PureNativeCampaignWindow::playRealmCutscene(int realmIndex,
+                                                 std::function<void()> onFinished) {
+  static const std::array<const char *, 3> kRealmFmv{
+      "FMV/Celtic.avi",
+      "FMV/Greek.avi",
+      "FMV/Medieval.avi",
+  };
+  static const std::array<const char *, 3> kRealmTitles{
+      "Magic & Mayhem • The Celtic Realm",
+      "Magic & Mayhem • The Greek Realm",
+      "Magic & Mayhem • The Medieval Realm",
+  };
+  const int idx = std::clamp(realmIndex, 0, 2);
+  return playCutsceneSequence({QLatin1String(kRealmFmv[std::size_t(idx)])},
+                              QLatin1String(kRealmTitles[std::size_t(idx)]),
+                              std::move(onFinished));
+}
+
+void PureNativeCampaignWindow::skipActiveCutscene() {
+  if (fmvWidget_ && fmvWidget_->isPlaying())
+    fmvWidget_->skipAll();
+}
+
+bool PureNativeCampaignWindow::retryLastBattle(QString *error) {
+  if (!lastBattleRegionId_.has_value()) {
+    if (error)
+      *error = QStringLiteral("No previous campaign battle to retry");
+    return false;
+  }
+  return launchRegionBattle(*lastBattleRegionId_, lastBattleDifficulty_, error);
 }
 
 bool PureNativeCampaignWindow::openSaveGame(QString *error) {
@@ -1930,6 +2130,7 @@ int runPureNativeCampaign(QApplication &app,
   opts.fullscreen = fullscreen;
   opts.scaling = scaling;
   opts.smokeTest = smokeTest;
+  opts.enableCutscenes = !smokeTest;
 
   try {
     PureNativeCampaignWindow window(std::move(opts));

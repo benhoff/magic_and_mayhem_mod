@@ -458,7 +458,9 @@
       "id": "UI.grimoire",
       "implementation": [
         "apps/qt-shell/grimoire_widget.cpp",
-        "apps/qt-shell/grimoire_widget.hpp"
+        "apps/qt-shell/grimoire_widget.hpp",
+        "apps/qt-shell/pure_native_grimoire_adapter.hpp",
+        "apps/qt-shell/pure_native_grimoire_adapter.cpp"
       ],
       "kind": "native_policy",
       "original": [],
@@ -472,7 +474,8 @@
       },
       "subsystem": "qt_menus",
       "tests": [
-        "tests/grimoire-test.cpp"
+        "tests/grimoire-test.cpp",
+        "tests/pure-native-grimoire-fmv-test.cpp"
       ],
       "title": "Grimoire widget"
     },
@@ -548,7 +551,9 @@
       "id": "UI.spell_research",
       "implementation": [
         "apps/qt-shell/spell_research_widget.cpp",
-        "apps/qt-shell/spell_research_widget.hpp"
+        "apps/qt-shell/spell_research_widget.hpp",
+        "apps/qt-shell/pure_native_grimoire_adapter.hpp",
+        "apps/qt-shell/pure_native_grimoire_adapter.cpp"
       ],
       "kind": "native_policy",
       "original": [],
@@ -562,7 +567,8 @@
       },
       "subsystem": "qt_menus",
       "tests": [
-        "tests/spell-research-test.cpp"
+        "tests/spell-research-test.cpp",
+        "tests/pure-native-grimoire-fmv-test.cpp"
       ],
       "title": "Spell Research widget"
     },
@@ -805,7 +811,11 @@
         "protocols/include/mnm/hud_actions_v1.h",
         "runtime/native-draw/cursor_owner.h",
         "runtime/rts-controls/bridge.c",
-        "runtime/rts-controls/hud_actions.h"
+        "runtime/rts-controls/hud_actions.h",
+        "apps/qt-shell/pure_native_campaign_state.hpp",
+        "apps/qt-shell/pure_native_campaign_state.cpp",
+        "apps/qt-shell/pure_native_fmv_widget.hpp",
+        "apps/qt-shell/pure_native_fmv_widget.cpp"
       ],
       "kind": "native_policy",
       "original": [],
@@ -827,7 +837,8 @@
         "tests/encounter-hud-test.cpp",
         "tests/host-picking-decoupling-test.cpp",
         "tests/pure-native-battle-test.cpp",
-        "tests/pure-native-campaign-test.cpp"
+        "tests/pure-native-campaign-test.cpp",
+        "tests/pure-native-grimoire-fmv-test.cpp"
       ],
       "title": "Native in-world gameplay HUD and input router"
     }

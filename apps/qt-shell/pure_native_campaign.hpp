@@ -11,6 +11,8 @@
 #include "preferences_widget.hpp"
 #include "pure_native_battle_entry.hpp"
 #include "pure_native_campaign_state.hpp"
+#include "pure_native_fmv_widget.hpp"
+#include "pure_native_grimoire_adapter.hpp"
 #include "pure_native_music_host.hpp"
 #include "pure_native_quick_battle.hpp"
 #include "quick_battle_result_widget.hpp"
@@ -18,6 +20,7 @@
 #include "region_entry_widget.hpp"
 #include "save_game_widget.hpp"
 #include "single_player_battle_widget.hpp"
+#include "spell_research_widget.hpp"
 #include "spellbox_widget.hpp"
 #include <QMainWindow>
 #include <QPointer>
@@ -43,6 +46,7 @@ struct PureNativeCampaignOptions {
   bool fullscreen = false;
   GlViewport::Scaling scaling = GlViewport::Scaling::Sharp;
   bool smokeTest = false;
+  bool enableCutscenes = false;
 };
 
 // Pure-native campaign shell orchestrating existing installed-artwork Qt screens
@@ -63,6 +67,7 @@ public:
     Character,
     Spellbox,
     Grimoire,
+    SpellResearch,
     SaveGame,
     LoadGame,
     Preferences,
@@ -70,6 +75,7 @@ public:
     QuickBattleSetup,
     QuickBattleMapSelection,
     QuickBattleResult,
+    Cutscene,
   };
   Q_ENUM(Screen)
 
@@ -97,6 +103,11 @@ public:
   CharacterScreenWidget *characterScreenWidget() const { return characterScreen_; }
   SpellboxWidget *spellboxWidget() const { return spellbox_; }
   GrimoireWidget *grimoireWidget() const { return grimoire_; }
+  SpellResearchWidget *spellResearchWidget() const { return spellResearch_; }
+  mnm::shell::PureNativeFmvWidget *fmvWidget() const { return fmvWidget_; }
+  const mnm::shell::PureNativeGrimoireAdapter &grimoireAdapter() const {
+    return grimoireAdapter_;
+  }
   BattleResultWidget *battleResultWidget() const { return battleResult_; }
   SaveGameWidget *saveGameWidget() const { return saveGame_; }
   LoadGameWidget *loadGameWidget() const { return loadGame_; }
@@ -125,10 +136,18 @@ public:
   bool openCharacterScreen(QString *error = nullptr);
   bool openSpellbox(QString *error = nullptr);
   bool openGrimoire(QString *error = nullptr);
+  bool openSpellResearch(QString *error = nullptr);
   bool openSaveGame(QString *error = nullptr);
   bool openLoadGame(QString *error = nullptr);
   bool openPreferences(QString *error = nullptr);
   bool openMiniMenu(QString *error = nullptr);
+  bool playCutsceneSequence(const QStringList &relativePaths,
+                            const QString &title,
+                            std::function<void()> onFinished);
+  bool playIntroCutscene(std::function<void()> onFinished = {});
+  bool playRealmCutscene(int realmIndex, std::function<void()> onFinished = {});
+  void skipActiveCutscene();
+  bool retryLastBattle(QString *error = nullptr);
   void resumeActiveBattle();
   bool importOriginalSave(const std::filesystem::path &savPath,
                           bool allowStripActiveBattle = false,
@@ -147,6 +166,7 @@ private:
   void updateQuickBattleStatusMessage();
   void showQuickBattleResult(bool victory, std::uint32_t ticksElapsed);
   void teardownActiveBattle();
+  void stopActiveCutscene();
   void returnFromAuxiliary();
   void setActiveScreen(Screen screen, QWidget *widget, const QString &title);
   void updateStatusChrome();
@@ -182,6 +202,8 @@ private:
   CharacterScreenWidget *characterScreen_ = nullptr;
   SpellboxWidget *spellbox_ = nullptr;
   GrimoireWidget *grimoire_ = nullptr;
+  SpellResearchWidget *spellResearch_ = nullptr;
+  mnm::shell::PureNativeFmvWidget *fmvWidget_ = nullptr;
   SaveGameWidget *saveGame_ = nullptr;
   LoadGameWidget *loadGame_ = nullptr;
   PreferencesWidget *preferencesWidget_ = nullptr;
@@ -202,6 +224,12 @@ private:
   QuickBattleResultWidget *quickBattleResult_ = nullptr;
   QPointer<QWidget> battle_;
   std::unique_ptr<mnm::shell::PureNativeMusicHost> music_;
+  mnm::shell::PureNativeGrimoireAdapter grimoireAdapter_;
+  std::function<void()> pendingCutsceneFinished_;
+  bool musicWasMutedBeforeCutscene_ = false;
+  std::optional<int> pendingRealmCutscene_;
+  std::optional<QString> lastBattleRegionId_;
+  int lastBattleDifficulty_ = 0;
   QPushButton *quickSaveButton_ = nullptr;
   QPushButton *musicToggleButton_ = nullptr;
   NativeConfirmModal *confirmModal_ = nullptr;

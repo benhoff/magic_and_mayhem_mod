@@ -1,0 +1,261 @@
+#include "pure_native_grimoire_adapter.hpp"
+#include "../../assets/asset_file.hpp"
+#include <algorithm>
+
+namespace mnm::shell {
+namespace {
+
+QString alignmentDisplayName(std::uint32_t alignment) {
+  switch (alignment) {
+  case 0u: return QStringLiteral("Law");
+  case 1u: return QStringLiteral("Neutral");
+  case 2u: return QStringLiteral("Chaos");
+  default: return QStringLiteral("Neutral");
+  }
+}
+
+QString formatDynamicValue(const assets::GrimoireDynamicField &field, std::int32_t value) {
+  switch (field.kind) {
+  case assets::GrimoireDynamicKind::manaCost:
+    return QStringLiteral("%1 mana").arg(value);
+  case assets::GrimoireDynamicKind::magicResist:
+    return QStringLiteral("%1%").arg(value);
+  default:
+    return QString::number(value);
+  }
+}
+
+} // namespace
+
+bool PureNativeGrimoireAdapter::load(const std::filesystem::path &assetsRoot, QString *error) {
+  if (error)
+    error->clear();
+  loaded_ = false;
+  dynamicStatValues_.clear();
+
+  auto storeResult = assets::AssetStore::create(assetsRoot);
+  if (auto *err = std::get_if<assets::Error>(&storeResult)) {
+    if (error)
+      *error = QString::fromStdString(err->detail);
+    return false;
+  }
+  const auto &store = std::get<assets::AssetStore>(storeResult);
+
+  auto catalogResult = assets::loadGrimoireCatalog(store);
+  if (auto *err = std::get_if<assets::PersistenceError>(&catalogResult)) {
+    if (error)
+      *error = QString::fromStdString(err->detail);
+    return false;
+  }
+  grimoireCatalog_ = std::move(std::get<assets::GrimoireCatalog>(catalogResult));
+
+  auto statsResult = assets::loadGrimoireStatTable(store);
+  if (auto *err = std::get_if<assets::PersistenceError>(&statsResult)) {
+    if (error)
+      *error = QString::fromStdString(err->detail);
+    return false;
+  }
+  statTable_ = std::move(std::get<assets::GrimoireStatTable>(statsResult));
+
+  auto recipesResult = assets::loadSpellRecipeCatalog(store, &grimoireCatalog_);
+  if (auto *recipes = std::get_if<assets::SpellRecipeCatalog>(&recipesResult)) {
+    recipeCatalog_ = std::move(*recipes);
+  } else {
+    recipeCatalog_ = game::canonicalInstalledSpellRecipes();
+  }
+
+  rebuildDynamicStatValues();
+  loaded_ = true;
+  return true;
+}
+
+void PureNativeGrimoireAdapter::rebuildDynamicStatValues() {
+  dynamicStatValues_.clear();
+  for (const auto &chapter : grimoireCatalog_.chapters) {
+    for (const auto &section : chapter.sections) {
+      for (const auto &[levelNum, content] : section.levels) {
+        if (content.dynamicFields.empty())
+          continue;
+        QStringList values;
+        values.reserve(int(content.dynamicFields.size()));
+        for (const auto &field : content.dynamicFields) {
+          const auto resolved = assets::resolveGrimoireDynamicValue(statTable_, field);
+          if (resolved.has_value())
+            values.push_back(formatDynamicValue(field, *resolved));
+          else
+            values.push_back(QStringLiteral("—"));
+        }
+        const QString key =
+            QStringLiteral("%1/%2/%3").arg(chapter.index).arg(section.section).arg(levelNum);
+        dynamicStatValues_.insert(key, std::move(values));
+      }
+    }
+  }
+}
+
+QMap<QPair<int, int>, int> PureNativeGrimoireAdapter::buildUnlockedEntries(
+    const game::CampaignProgression &progression,
+    const ui::GrimoireBook &uiBook) const {
+  QMap<QPair<int, int>, int> entries;
+  // Always keep Chapter 0 (Introduction / Story) cover reachable.
+  entries.insert({0, 0}, 0);
+
+  for (const auto &rec : progression.spellbook().grimoire) {
+    if (rec.level == 0 || rec.index >= assets::kGrimoireMaxFlatIndex)
+      continue;
+    const int chapter = int(rec.index / assets::kGrimoireSectionStride);
+    const int section = int(rec.index % assets::kGrimoireSectionStride);
+    if (chapter < 0 || chapter >= uiBook.chapters.size() || section <= 0)
+      continue;
+
+    const ui::GrimoireEntry *matched = nullptr;
+    for (const auto &uiEntry : uiBook.chapters[chapter].entries) {
+      if (uiEntry.section == section) {
+        matched = &uiEntry;
+        break;
+      }
+    }
+    if (!matched || matched->levels.isEmpty())
+      continue;
+
+    // MNMCAMP v6 stores levels 1..4; Grimoire.txt uses 0-based levels 0..3.
+    const int desiredLevel = std::max(0, int(rec.level) - 1);
+    int resolvedLevel = matched->levels.firstKey();
+    for (auto it = matched->levels.cbegin(); it != matched->levels.cend(); ++it) {
+      if (it.key() <= desiredLevel)
+        resolvedLevel = it.key();
+    }
+
+    entries.insert({chapter, 0}, 0);
+    const QPair<int, int> key{chapter, section};
+    if (!entries.contains(key) || resolvedLevel > entries.value(key))
+      entries.insert(key, resolvedLevel);
+  }
+
+  return entries;
+}
+
+SpellResearchWidget::Catalog PureNativeGrimoireAdapter::buildSpellResearchCatalog(
+    const game::CampaignProgression &progression,
+    const QString &ownerId,
+    const QString &selectedSpellId) const {
+  SpellResearchWidget::Catalog catalog;
+  catalog.ownerId = ownerId.trimmed().isEmpty() ? QStringLiteral("cornelius") : ownerId.trimmed();
+
+  const auto candidates = game::listSpellResearchCandidates(progression, recipeCatalog_);
+  QString firstResearchableId;
+  bool keptSelection = false;
+
+  for (const auto &c : candidates) {
+    SpellResearchWidget::Spell item;
+    item.id = QStringLiteral("spell-%1").arg(c.spellId);
+    const QString baseName = c.name.empty() ? QStringLiteral("Spell #%1").arg(c.spellId)
+                                            : QString::fromStdString(c.name);
+    const QString alignName = alignmentDisplayName(c.alignment);
+    item.name = QStringLiteral("%1 [%2]").arg(baseName, alignName);
+    item.available = c.canResearch;
+    item.learned = c.alreadyLearned;
+
+    QStringList lines;
+    lines.push_back(QStringLiteral("Alignment: %1").arg(alignName));
+    lines.push_back(QStringLiteral("Ingredient: %1 (%2)")
+                        .arg(c.ingredientName.empty()
+                                 ? QStringLiteral("Ingredient #%1").arg(c.ingredientId)
+                                 : QString::fromStdString(c.ingredientName),
+                             c.hasIngredient ? QStringLiteral("owned")
+                                             : QStringLiteral("not yet found")));
+    if (c.manaCost > 0)
+      lines.push_back(QStringLiteral("Mana Cost: %1").arg(c.manaCost));
+    lines.push_back(QStringLiteral("Research Cost: %1 XP (You have %2 XP)")
+                        .arg(qulonglong(c.xpCost))
+                        .arg(qulonglong(progression.experience())));
+
+    if (c.alreadyLearned) {
+      lines.push_back(QStringLiteral("Status: Already learned and ready for Spell Box."));
+    } else if (c.canResearch) {
+      lines.push_back(QStringLiteral("Status: Ready to research."));
+    } else {
+      QStringList missing;
+      if (!c.hasIngredient)
+        missing.push_back(QStringLiteral("obtain required ingredient"));
+      if (!c.hasTalisman)
+        missing.push_back(QStringLiteral("need a %1 talisman").arg(alignName));
+      if (!c.hasExperience)
+        missing.push_back(QStringLiteral("need %1 XP").arg(qulonglong(c.xpCost)));
+      lines.push_back(QStringLiteral("Requirements: %1").arg(missing.join(QStringLiteral(", "))));
+    }
+
+    if (!c.summary.empty()) {
+      lines.push_back(QString());
+      lines.push_back(QString::fromStdString(c.summary));
+    }
+
+    if (loaded_) {
+      if (const auto flat = game::grimoireSpellIndex(c.spellId)) {
+        if (const auto *sec = grimoireCatalog_.findByFlatIndex(*flat);
+            sec && !sec->levels.empty()) {
+          const auto &lvl = sec->levels.begin()->second;
+          if (!lvl.pages.empty() && !lvl.pages.front().empty()) {
+            lines.push_back(QString());
+            lines.push_back(QString::fromStdString(lvl.pages.front()));
+          }
+        }
+      }
+    }
+
+    item.description = lines.join(QLatin1Char('\n'));
+
+    if (item.available && !item.learned && firstResearchableId.isEmpty())
+      firstResearchableId = item.id;
+    if (!selectedSpellId.isEmpty() && item.id == selectedSpellId)
+      keptSelection = true;
+
+    catalog.spells.push_back(std::move(item));
+  }
+
+  if (keptSelection)
+    catalog.selectedSpellId = selectedSpellId;
+  else if (!firstResearchableId.isEmpty())
+    catalog.selectedSpellId = firstResearchableId;
+  else if (!catalog.spells.isEmpty())
+    catalog.selectedSpellId = catalog.spells.front().id;
+
+  return catalog;
+}
+
+std::optional<std::uint32_t> PureNativeGrimoireAdapter::parseResearchSpellId(
+    const QString &widgetSpellId) {
+  static const QString kPrefix = QStringLiteral("spell-");
+  if (!widgetSpellId.startsWith(kPrefix))
+    return std::nullopt;
+  bool ok = false;
+  const auto id = widgetSpellId.mid(kPrefix.size()).toUInt(&ok);
+  if (!ok || id > 103u)
+    return std::nullopt;
+  return std::uint32_t(id);
+}
+
+game::SpellResearchReceipt PureNativeGrimoireAdapter::performResearch(
+    game::CampaignProgression &progression,
+    const QString &widgetSpellId) const {
+  const auto spellId = parseResearchSpellId(widgetSpellId);
+  if (!spellId)
+    return {};
+  return game::researchSpell(progression, *spellId, recipeCatalog_);
+}
+
+QString PureNativeGrimoireAdapter::ingredientName(std::uint32_t ingredientId) const {
+  if (ingredientId < assets::kIngredientCount &&
+      !recipeCatalog_.ingredients[ingredientId].name.empty()) {
+    return QString::fromStdString(recipeCatalog_.ingredients[ingredientId].name);
+  }
+  return QStringLiteral("Ingredient #%1").arg(ingredientId);
+}
+
+QString PureNativeGrimoireAdapter::spellName(std::uint32_t spellId) const {
+  if (const auto *entry = recipeCatalog_.findSpell(spellId); entry && !entry->name.empty())
+    return QString::fromStdString(entry->name);
+  return QStringLiteral("Spell #%1").arg(spellId);
+}
+
+} // namespace mnm::shell

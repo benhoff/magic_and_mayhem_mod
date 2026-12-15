@@ -15,8 +15,12 @@ public:
     bool setLocation(const Location&,QString* error=nullptr);
     void setLiveCampaignReader(bool enabled);
     void setLiveCampaignEntries(const QMap<QPair<int,int>,int>& entries,bool broader=true);
+    void setDynamicStatValues(const QMap<QString,QStringList>& valuesByKey);
+    void setUnlockedEntries(const QMap<QPair<int,int>,int>& entries,bool enabled=true);
     Location location() const {return location_;}
     const mnm::ui::GrimoireBook& book() const {return book_;}
+    const QMap<QString,QStringList>& dynamicStatValues() const {return dynamicStats_;}
+    QString currentText() const;
     QRect contentRect() const;
     void focusFirstControl();
 signals:
@@ -33,7 +37,7 @@ private:
     struct Spread {QImage left,right;QRect leftTitle,rightText,leftText;QString title,text;};
     static const mnm::ui::GrimoireEntry* entry(const mnm::ui::GrimoireBook&,const Location&);
     static bool valid(const mnm::ui::GrimoireBook&,const Location&);
-    static Spread prepare(const QString&,const mnm::ui::GrimoireBook&,const Location&);
+    static Spread prepare(const QString&,const mnm::ui::GrimoireBook&,const Location&,const QMap<QString,QStringList>& dynamicStats={});
     QVector<Location> sequence() const;
     void turn(int direction);
     void selectChapter(int chapter);
@@ -41,6 +45,9 @@ private:
     void arrange();
     bool liveCampaignReader_=false,broaderLiveReader_=false;
     QMap<QPair<int,int>,int> liveEntries_;
+    bool unlockedFilter_=false;
+    QMap<QPair<int,int>,int> unlockedEntries_;
+    QMap<QString,QStringList> dynamicStats_;
     void navigate(const Location&);
     QString root_;
     mnm::ui::GrimoireBook book_;

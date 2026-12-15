@@ -7,6 +7,8 @@
 #include "../../assets/scenario_script.hpp"
 #include "../../game/persistence/campaign.hpp"
 #include "../../game/persistence/campaign_import.hpp"
+#include "../../game/simulation/grimoire_research.hpp"
+#include <QByteArray>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -153,6 +155,14 @@ QJsonObject stateToJson(const PureNativeCampaignState &state) {
   for (unsigned sp : state.importedUnlockedSpells)
     importedSpellsJson.append(qint64(sp));
 
+  QString progressionB64;
+  try {
+    const auto bytes = state.progression.exportBytes();
+    progressionB64 = QString::fromLatin1(
+        QByteArray(reinterpret_cast<const char *>(bytes.data()), qsizetype(bytes.size())).toBase64());
+  } catch (...) {
+  }
+
   QJsonObject obj{
       {"schema", PureNativeCampaignState::kSchemaVersion},
       {"campaign_id", state.campaignId},
@@ -167,6 +177,8 @@ QJsonObject stateToJson(const PureNativeCampaignState &state) {
       {"region_progress", progressJson},
       {"talisman_loadout", loadoutJson},
       {"saved_utc", timestamp},
+      {"progression_mnmcamp_b64", progressionB64},
+      {"next_settlement_token", qint64(state.nextSettlementToken)},
   };
   if (!importedIngredientsJson.isEmpty())
     obj["imported_ingredients"] = importedIngredientsJson;
@@ -247,6 +259,28 @@ std::optional<PureNativeCampaignState> stateFromJson(const QJsonObject &obj, QSt
       state.importedUnlockedSpells.push_back(unsigned(id));
   }
 
+  state.nextSettlementToken = std::uint64_t(
+      std::max<qint64>(1, obj.value(QStringLiteral("next_settlement_token")).toInteger(1)));
+  bool restoredProgression = false;
+  const QString progB64 = obj.value(QStringLiteral("progression_mnmcamp_b64")).toString();
+  if (!progB64.isEmpty()) {
+    const QByteArray raw = QByteArray::fromBase64(progB64.toLatin1());
+    if (!raw.isEmpty()) {
+      try {
+        game::Bytes bytes(raw.size());
+        std::copy(raw.begin(), raw.end(), reinterpret_cast<char *>(bytes.data()));
+        state.progression = game::CampaignProgression::importBytes(bytes);
+        restoredProgression = true;
+      } catch (...) {
+        restoredProgression = false;
+      }
+    }
+  }
+  if (!restoredProgression) {
+    state.progression = game::CampaignProgression::startNew();
+    state.syncProgressionFromUiState();
+  }
+
   return state;
 }
 
@@ -278,6 +312,11 @@ bool PureNativeCampaignState::isRegionUnlocked(int realmIndex, int regionNumber)
   const QString prevId =
       QStringLiteral("%1-region-%2").arg(QLatin1String(kRealmPrefix[std::size_t(realmIndex)])).arg(regionNumber - 1);
   return isRegionCompleted(prevId);
+}
+
+bool PureNativeCampaignState::isCampaignCompleted() const {
+  return progression.completed() || isRegionCompleted(QStringLiteral("medieval-region-16")) ||
+         completedRegionCount() >= game::kTotalCampaignRegions;
 }
 
 std::size_t PureNativeCampaignState::completedRegionCount() const {
@@ -398,6 +437,19 @@ CampaignResolvedSpellboxLoadout PureNativeCampaignState::resolveBattleLoadout() 
     else if (sp > 23u && sp <= 103u)
       addUnique(out.extraSpells, sp);
   }
+
+  // Merge researched/unlocked spells and owned ingredients from native CampaignProgression.
+  for (std::uint32_t ing : progression.spellbook().ownedIngredients) {
+    if (ing < 21u)
+      addUnique(out.grantIngredients, ing);
+  }
+  for (std::uint32_t spellId : progression.spellbook().unlockedSpells) {
+    if (spellId >= 1u && spellId <= 23u) {
+      addUnique(out.summonRoster, spellId);
+    } else if (spellId > 23u) {
+      addUnique(out.extraSpells, spellId);
+    }
+  }
   return out;
 }
 
@@ -443,10 +495,14 @@ CampaignBattleSummary PureNativeCampaignState::recordBattleOutcome(
               .arg(QLatin1String(kRealmNames[std::size_t(realmIndex)]))
               .arg(regionNumber + 1));
     }
-    if (!greekWasUnlocked && isRealmUnlocked(1))
+    if (!greekWasUnlocked && isRealmUnlocked(1)) {
       summary.newlyUnlockedRegions.push_back(QStringLiteral("Greek Realm (Region 1)"));
-    if (!medievalWasUnlocked && isRealmUnlocked(2))
+      summary.newlyUnlockedRealmIndex = 1;
+    }
+    if (!medievalWasUnlocked && isRealmUnlocked(2)) {
       summary.newlyUnlockedRegions.push_back(QStringLiteral("Medieval Realm (Region 1)"));
+      summary.newlyUnlockedRealmIndex = 2;
+    }
   } else {
     summary.baseExperience = 15u;
     summary.totalAwarded = 15u;
@@ -454,6 +510,45 @@ CampaignBattleSummary PureNativeCampaignState::recordBattleOutcome(
 
   experiencePoints += int(summary.totalAwarded);
   totalExperienceEarned += summary.totalAwarded;
+
+  // Mirror settlement into native 36-region CampaignProgression & GrimoireKnowledgeBook.
+  const std::size_t grimoireBefore = progression.spellbook().grimoire.size();
+  if (realmIndex >= 0 && realmIndex <= 2 && regionNumber >= 1) {
+    game::CampaignMissionSettlement settlement;
+    settlement.realmIndex = std::uint32_t(realmIndex);
+    settlement.localRegionId = std::uint32_t(regionNumber);
+    settlement.difficulty = std::uint32_t(summary.difficulty);
+    settlement.victory = victory;
+    settlement.attemptToken = nextSettlementToken++;
+    settlement.experienceEarned = summary.totalAwarded;
+    if (victory && summary.firstClear) {
+      if (const auto gid =
+              game::globalCampaignRegionId(std::uint32_t(realmIndex), std::uint32_t(regionNumber))) {
+        settlement.gainedItems.push_back(std::int32_t((*gid - 1u) % 21u));
+      }
+    }
+    try {
+      const auto receipt = progression.settleMission(settlement);
+      summary.newlyGainedIngredients = receipt.newIngredients;
+      summary.campaignCompleted = receipt.campaignCompleted;
+      if (victory && progression.canAdvanceToNextRealm())
+        progression.advanceToNextRealm();
+    } catch (...) {
+      syncProgressionFromUiState();
+    }
+    if (summary.newlyUnlockedRealmIndex.has_value()) {
+      if (const auto flat =
+              game::grimoireRegionIndex(std::uint32_t(*summary.newlyUnlockedRealmIndex), 1u)) {
+        progression.unlockGrimoireFlat(*flat, 1u);
+      }
+    }
+  }
+  const std::size_t grimoireAfter = progression.spellbook().grimoire.size();
+  if (grimoireAfter > grimoireBefore)
+    summary.newlyUnlockedGrimoireCount = grimoireAfter - grimoireBefore;
+  if (isCampaignCompleted())
+    summary.campaignCompleted = true;
+
   return summary;
 }
 
@@ -461,6 +556,39 @@ void PureNativeCampaignState::applyCharacterStats(int remainingExperience,
                                                   const std::array<int, 6> &newValues) {
   experiencePoints = std::max(0, remainingExperience);
   stats = newValues;
+  syncProgressionFromUiState();
+}
+
+void PureNativeCampaignState::syncProgressionFromUiState() {
+  try {
+    auto cs = progression.toCampaignState();
+    if (!cs.wizards.empty()) {
+      cs.wizards[0].experience = std::uint64_t(std::max(0, experiencePoints));
+      cs.wizards[0].attributes[0] = std::clamp(stats[0], 0, 200);
+      cs.wizards[0].attributes[1] = std::clamp(stats[1], 0, 800);
+      cs.wizards[0].attributes[2] = std::clamp(stats[2], 0, 40);
+    }
+    if (cs.spellbook) {
+      for (std::size_t a = 0; a < 3; ++a) {
+        cs.spellbook->talismanCounts[a] =
+            std::uint32_t(std::clamp(stats[3 + a], 0, 7));
+      }
+      auto &eq = cs.spellbook->equippedTalismans;
+      eq.erase(std::remove_if(eq.begin(), eq.end(),
+                              [&](const game::CampaignTalismanSlot &s) {
+                                return s.alignment >= 3u ||
+                                       s.slot >= cs.spellbook->talismanCounts[s.alignment];
+                              }),
+               eq.end());
+    }
+    progression = game::CampaignProgression::fromCampaignState(cs);
+  } catch (...) {
+  }
+}
+
+void PureNativeCampaignState::syncUiStateFromProgression() {
+  experiencePoints = int(std::min<std::uint64_t>(progression.experience(), 1000000000ull));
+  totalExperienceEarned = std::max(totalExperienceEarned, progression.totalExperienceEarned());
 }
 
 std::array<std::vector<CampaignRegionRecord>, 3> discoverCampaignRegions(
@@ -525,6 +653,7 @@ PureNativeCampaignState createNewPureNativeCampaign(
     if (!regions[std::size_t(r)].empty())
       state.selectedRegionIds[std::size_t(r)] = regions[std::size_t(r)].front().id;
   }
+  state.syncProgressionFromUiState();
   return state;
 }
 
@@ -614,12 +743,12 @@ std::vector<CampaignSaveEntry> listPureNativeCampaignSaves(const std::filesystem
     entry.id = id;
     entry.fileName = QString::fromStdString(item.path().filename().string());
     entry.path = item.path();
-    entry.summary = QStringLiteral("%1 (%2) • %3 regions cleared • %4 XP • Mana %5 / HP %6")
+    entry.summary = QStringLiteral("%1 (%2) • %3 regions cleared • %4 XP • %5 spells • %6 Grimoire")
                         .arg(loaded->wizardName, loaded->wizardRating())
                         .arg(qulonglong(loaded->completedRegionCount()))
                         .arg(loaded->experiencePoints)
-                        .arg(loaded->stats[0])
-                        .arg(loaded->stats[1]);
+                        .arg(qulonglong(loaded->progression.spellbook().unlockedSpells.size()))
+                        .arg(qulonglong(loaded->progression.spellbook().grimoire.size()));
     entries.push_back(std::move(entry));
   }
   std::sort(entries.begin(), entries.end(),
@@ -842,6 +971,12 @@ OriginalSaveImportResult importOriginalCampaignSaveFile(
   }
 
   state.savedTimestampUtc = QDateTime::currentDateTimeUtc().toString(Qt::ISODate);
+  try {
+    state.progression = game::CampaignProgression::fromCampaignState(imported.state);
+  } catch (...) {
+    state.progression = game::CampaignProgression::startNew();
+    state.syncProgressionFromUiState();
+  }
 
   out.status = OriginalSaveImportStatus::Ok;
   out.state = std::move(state);

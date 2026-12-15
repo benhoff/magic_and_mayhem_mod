@@ -31,7 +31,19 @@ GrimoireWidget::GrimoireWidget(QWidget* parent):QWidget(parent) {
     connect(artwork_,&QPushButton::clicked,this,[this]{auto target=location_;target.illustration=!target.illustration;navigate(target);});
     title_=new QLabel(this);title_->setObjectName("grimoireTitle");title_->setTextFormat(Qt::PlainText);title_->setAlignment(Qt::AlignCenter);title_->setStyleSheet("color:#3e2313;background:transparent;");title_->setAttribute(Qt::WA_TransparentForMouseEvents);
     entries_=new QListWidget(this);entries_->setObjectName("grimoireEntries");entries_->installEventFilter(this);entries_->setStyleSheet("QListWidget {color:#3e2313;background:transparent;border:0;} QListWidget::item:selected {color:#fff5d6;background:#51402a;}");
-    connect(entries_,&QListWidget::itemActivated,this,[this](QListWidgetItem* item){const int section=item->data(Qt::UserRole).toInt();Location target{location_.chapter,section,0,0};if(const auto* e=entry(book_,target)){target.level=e->levels.firstKey();navigate(target);}});
+    connect(entries_,&QListWidget::itemActivated,this,[this](QListWidgetItem* item){
+        const int section=item->data(Qt::UserRole).toInt();
+        Location target{location_.chapter,section,0,0};
+        if(const auto* e=entry(book_,target)){
+            if(!liveCampaignReader_ && unlockedFilter_ && unlockedEntries_.contains({location_.chapter,section})){
+                const int unlocked=unlockedEntries_.value({location_.chapter,section});
+                target.level=e->levels.contains(unlocked)?unlocked:e->levels.firstKey();
+            } else {
+                target.level=e->levels.firstKey();
+            }
+            navigate(target);
+        }
+    });
     text_=new QTextBrowser(this);text_->setObjectName("grimoireText");text_->installEventFilter(this);text_->setOpenExternalLinks(false);text_->setOpenLinks(false);text_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);text_->setStyleSheet("QTextBrowser {color:#3e2313;background:transparent;border:0;}");
     for(int i=0;i<15;++i){QWidget::setTabOrder(tabs_[i],tabs_[i+1]);}
     QWidget::setTabOrder(tabs_[15],entries_);QWidget::setTabOrder(entries_,text_);QWidget::setTabOrder(text_,previous_);QWidget::setTabOrder(previous_,next_);QWidget::setTabOrder(next_,contents_);QWidget::setTabOrder(contents_,artwork_);QWidget::setTabOrder(artwork_,close_);
@@ -47,7 +59,7 @@ bool GrimoireWidget::valid(const mnm::ui::GrimoireBook& book,const Location& whe
     if(where.illustration&&!book.artwork.contains(QString("%1/%2/2").arg(where.chapter).arg(where.section)))return false;
     const auto* e=entry(book,where);return e&&e->levels.contains(where.level)&&where.page<e->levels[where.level].pages.size();
 }
-GrimoireWidget::Spread GrimoireWidget::prepare(const QString& root,const mnm::ui::GrimoireBook& book,const Location& where) {
+GrimoireWidget::Spread GrimoireWidget::prepare(const QString& root,const mnm::ui::GrimoireBook& book,const Location& where,const QMap<QString,QStringList>& dynamicStats) {
     if(!valid(book,where))throw std::runtime_error("Invalid Grimoire location");
     const auto key=QString("%1/%2/").arg(where.chapter).arg(where.section);
     const auto leftName=book.artwork.value(key+"1","GenericL01.JPG"),rightName=book.artwork.value(key+"2","GenericR01.JPG");
@@ -63,7 +75,15 @@ GrimoireWidget::Spread GrimoireWidget::prepare(const QString& root,const mnm::ui
     if(!e)result.text=QString("%1\n\n%2 entries\n\nSelect an entry from the contents.").arg(result.title).arg(book.chapters[where.chapter].entries.size());
     else {
         const auto& level=e->levels[where.level];result.text=level.pages[where.page];
-        if(!level.dynamicLabels.isEmpty()){result.text+="\n\n";for(const auto& label:level.dynamicLabels)result.text+=label+": —\n";}
+        if(!level.dynamicLabels.isEmpty()){
+            const auto dynKey=QString("%1/%2/%3").arg(where.chapter).arg(where.section).arg(where.level);
+            const auto resolved=dynamicStats.value(dynKey);
+            result.text+="\n\n";
+            for(int i=0;i<level.dynamicLabels.size();++i){
+                const QString value=(i<resolved.size()&&!resolved[i].isEmpty())?resolved[i]:QStringLiteral("—");
+                result.text+=level.dynamicLabels[i]+": "+value+"\n";
+            }
+        }
     }
     if(result.rightText.height()<80)result.rightText=QRect();
     if(result.leftText.height()<80)result.leftText=QRect();
@@ -74,7 +94,7 @@ bool GrimoireWidget::loadAssets(const QString& root,QString* error) {
     if(error)error->clear();
     try {
         const auto fonts=mnm::ui::loadMenuFonts(root);
-        auto book=mnm::ui::loadGrimoireBook(root);const auto spread=prepare(root,book,location_);
+        auto book=mnm::ui::loadGrimoireBook(root);const auto spread=prepare(root,book,location_,dynamicStats_);
         const auto backdrop=mnm::ui::loadMenuImage(root,"Interface/Grimoire/800x600/Backdrop.JPG",QSize(800,600));
         const auto icons=mnm::ui::loadMenuSprites(root,"Interface/Grimoire/800x600/icons.spr"),turns=mnm::ui::loadMenuSprites(root,"Interface/Grimoire/Generic/PageTurns.spr");
         if(icons.size()!=34 || turns.size()!=4)throw std::runtime_error("Unexpected Grimoire sprite catalog");
@@ -93,29 +113,80 @@ bool GrimoireWidget::loadAssets(const QString& root,QString* error) {
 }
 bool GrimoireWidget::setLocation(const Location& where,QString* error) {
     if(error)error->clear();
-    try{auto spread=prepare(root_,book_,where);location_=where;spread_=std::move(spread);populate();arrange();update();emit pageChanged(location_);return true;}catch(const std::exception& failure){if(error)*error=QString::fromUtf8(failure.what());return false;}
+    try{auto spread=prepare(root_,book_,where,dynamicStats_);location_=where;spread_=std::move(spread);populate();arrange();update();emit pageChanged(location_);return true;}catch(const std::exception& failure){if(error)*error=QString::fromUtf8(failure.what());return false;}
+}
+QString GrimoireWidget::currentText() const {return text_?text_->toPlainText():QString();}
+void GrimoireWidget::setDynamicStatValues(const QMap<QString,QStringList>& valuesByKey) {
+    dynamicStats_=valuesByKey;
+    if(!book_.chapters.isEmpty()&&valid(book_,location_)){
+        try{spread_=prepare(root_,book_,location_,dynamicStats_);populate();arrange();update();}catch(...){}
+    }
+}
+void GrimoireWidget::setUnlockedEntries(const QMap<QPair<int,int>,int>& entries,bool enabled) {
+    unlockedEntries_=entries;
+    unlockedFilter_=enabled;
+    if(book_.chapters.isEmpty())return;
+    if(unlockedFilter_ && !liveCampaignReader_ && !unlockedEntries_.contains({location_.chapter,location_.section})){
+        Location fallback{0,0,0,0};
+        for(int c=0;c<book_.chapters.size();++c){
+            if(unlockedEntries_.contains({c,0})){fallback={c,0,0,0};break;}
+        }
+        QString err;
+        setLocation(fallback,&err);
+        return;
+    }
+    populate();
+    arrange();
+    update();
 }
 QVector<GrimoireWidget::Location> GrimoireWidget::sequence() const {
     QVector<Location> result;
     if(liveCampaignReader_&&broaderLiveReader_){for(int c=0;c<book_.chapters.size();++c){if(liveEntries_.contains({c,0}))result.push_back({c,0,0,0});for(const auto& e:book_.chapters[c].entries)if(liveEntries_.contains({c,e.section}))result.push_back({c,e.section,liveEntries_.value({c,e.section}),0});}return result;}
+    if(!liveCampaignReader_&&unlockedFilter_){
+        for(int c=0;c<book_.chapters.size();++c){
+            if(unlockedEntries_.contains({c,0}))result.push_back({c,0,0,0});
+            for(const auto& e:book_.chapters[c].entries){
+                if(!unlockedEntries_.contains({c,e.section}))continue;
+                const int rawLevel=unlockedEntries_.value({c,e.section});
+                const int level=e.levels.contains(rawLevel)?rawLevel:e.levels.firstKey();
+                for(int p=0;p<e.levels[level].pages.size();++p)result.push_back({c,e.section,level,p});
+            }
+        }
+        return result;
+    }
     for(int c=0;c<book_.chapters.size();++c){result.push_back({c,0,0,0});for(const auto& e:book_.chapters[c].entries){const int level=e.section==location_.section&&c==location_.chapter?location_.level:e.levels.firstKey();for(int p=0;p<e.levels[level].pages.size();++p)result.push_back({c,e.section,level,p});}}
     return result;
 }
 void GrimoireWidget::turn(int direction) {if(liveCampaignReader_&&broaderLiveReader_){const auto order=sequence();for(int i=0;i<order.size();++i)if(same(order[i],location_)){const int next=i+direction;if(next>=0&&next<order.size())navigate(order[next]);return;}return;}if(liveCampaignReader_){const int section=(location_.chapter==1?5:location_.section)+direction;if(section>=0&&section<=5)navigate(section==5?Location{1,1,0,0}:Location{0,section,0,0});return;}const auto order=sequence();for(int i=0;i<order.size();++i)if(same(order[i],location_)){const int next=i+direction;if(next>=0&&next<order.size()){QString error;if(!setLocation(order[next],&error))emit navigationFailed(error);}return;}}
 void GrimoireWidget::selectChapter(int chapter) {navigate(liveCampaignReader_&&!broaderLiveReader_&&chapter==1?Location{1,1,0,0}:Location{chapter,0,0,0});}
-void GrimoireWidget::navigate(const Location& where){if(liveCampaignReader_&&broaderLiveReader_){const QPair<int,int> id{where.chapter,where.section};if(where.chapter>=0&&where.chapter<book_.chapters.size()&&where.section>=0&&liveEntries_.contains(id)&&where.page==0&&!where.illustration){auto target=where;target.level=liveEntries_.value(id);emit locationRequested(target);}return;}if(liveCampaignReader_){if(((where.chapter==0&&where.section>=0&&where.section<=4)||(where.chapter==1&&where.section==1))&&where.level==0&&where.page==0&&!where.illustration)emit locationRequested(where);return;}QString error;if(!setLocation(where,&error))emit navigationFailed(error);else focusFirstControl();}
+void GrimoireWidget::navigate(const Location& where){if(liveCampaignReader_&&broaderLiveReader_){const QPair<int,int> id{where.chapter,where.section};if(where.chapter>=0&&where.chapter<book_.chapters.size()&&where.section>=0&&liveEntries_.contains(id)&&where.page==0&&!where.illustration){auto target=where;target.level=liveEntries_.value(id);emit locationRequested(target);}return;}if(liveCampaignReader_){if(((where.chapter==0&&where.section>=0&&where.section<=4)||(where.chapter==1&&where.section==1))&&where.level==0&&where.page==0&&!where.illustration)emit locationRequested(where);return;}if(unlockedFilter_&&!unlockedEntries_.contains({where.chapter,where.section}))return;QString error;if(!setLocation(where,&error))emit navigationFailed(error);else focusFirstControl();}
 void GrimoireWidget::setLiveCampaignReader(bool enabled){if(liveCampaignReader_==enabled)return;liveCampaignReader_=enabled;if(!book_.chapters.isEmpty())populate();}
 void GrimoireWidget::setLiveCampaignEntries(const QMap<QPair<int,int>,int>& entries,bool broader){if(liveEntries_==entries&&broaderLiveReader_==broader)return;liveEntries_=entries;broaderLiveReader_=broader;if(!book_.chapters.isEmpty())populate();}
 void GrimoireWidget::populate() {
     if(book_.chapters.isEmpty())return;
-    title_->setText(spread_.title);text_->setPlainText(spread_.text);text_->moveCursor(QTextCursor::Start);
-    {QSignalBlocker blocker(entries_);entries_->clear();for(const auto& e:book_.chapters[location_.chapter].entries){if(liveCampaignReader_&&broaderLiveReader_&&!liveEntries_.contains({location_.chapter,e.section}))continue;auto* item=new QListWidgetItem(e.title,entries_);item->setData(Qt::UserRole,e.section);}if(entries_->count())entries_->setCurrentRow(0);}
+    title_->setText(spread_.title);
+    if(location_.section==0 && !liveCampaignReader_ && unlockedFilter_){
+        int unlockedCount=0;
+        for(const auto& e:book_.chapters[location_.chapter].entries){
+            if(unlockedEntries_.contains({location_.chapter,e.section}))++unlockedCount;
+        }
+        text_->setPlainText(QString("%1\n\n%2 / %3 entries discovered\n\nSelect an entry from the contents.")
+                                .arg(spread_.title)
+                                .arg(unlockedCount)
+                                .arg(book_.chapters[location_.chapter].entries.size()));
+    } else {
+        text_->setPlainText(spread_.text);
+    }
+    text_->moveCursor(QTextCursor::Start);
+    {QSignalBlocker blocker(entries_);entries_->clear();for(const auto& e:book_.chapters[location_.chapter].entries){if(liveCampaignReader_&&broaderLiveReader_&&!liveEntries_.contains({location_.chapter,e.section}))continue;if(!liveCampaignReader_&&unlockedFilter_&&!unlockedEntries_.contains({location_.chapter,e.section}))continue;auto* item=new QListWidgetItem(e.title,entries_);item->setData(Qt::UserRole,e.section);}if(entries_->count())entries_->setCurrentRow(0);}
     entries_->setVisible(location_.section==0);text_->setVisible(!location_.illustration);contents_->setEnabled(location_.section!=0);
     artwork_->setEnabled(location_.section!=0&&book_.artwork.contains(QString("%1/%2/2").arg(location_.chapter).arg(location_.section)));artwork_->setText(location_.illustration?"Read":"Artwork");
     for(int i=0;i<16;++i){const int n=2+(i%8)*4+(i<8?0:2);const bool selected=i%8==location_.chapter;static_cast<mnm::ui::SpriteButton*>(tabs_[i])->setSprites({icons_[n+(selected?1:0)],icons_[n+1],icons_[n+1]},tabRects_[i].size());tabs_[i]->setAccessibleName(book_.chapters[i%8].title);tabs_[i]->setToolTip(mnm::ui::textLabel(book_.tooltips,QString::number(i%8+1)));}
     const auto order=sequence();for(int i=0;i<order.size();++i)if(same(order[i],location_)){previous_->setEnabled(i>0);next_->setEnabled(i+1<order.size());break;}
     if(liveCampaignReader_&&broaderLiveReader_){for(int i=0;i<16;++i)tabs_[i]->setEnabled(liveEntries_.contains({i%8,0}));artwork_->setEnabled(false);}
     else if(liveCampaignReader_){for(int i=0;i<16;++i)tabs_[i]->setEnabled(i%8<=1);previous_->setEnabled(location_.chapter==1||location_.section>0);next_->setEnabled(location_.chapter==0);artwork_->setEnabled(false);}
+    else if(unlockedFilter_){for(int i=0;i<16;++i)tabs_[i]->setEnabled(unlockedEntries_.contains({i%8,0}));}
+    else {for(int i=0;i<16;++i)tabs_[i]->setEnabled(true);}
 }
 void GrimoireWidget::focusFirstControl() {if(location_.section==0)entries_->setFocus(Qt::OtherFocusReason);else if(location_.illustration)artwork_->setFocus(Qt::OtherFocusReason);else text_->setFocus(Qt::OtherFocusReason);}
 QRect GrimoireWidget::contentRect() const {return mnm::ui::menuContentRect(size());}

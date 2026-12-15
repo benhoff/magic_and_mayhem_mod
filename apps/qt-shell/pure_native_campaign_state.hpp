@@ -1,5 +1,9 @@
 #pragma once
 
+#pragma push_macro("slots")
+#undef slots
+#include "../../game/simulation/campaign_progression.hpp"
+#pragma pop_macro("slots")
 #include <QDateTime>
 #include <QPoint>
 #include <QString>
@@ -67,12 +71,16 @@ struct CampaignBattleSummary {
   QString regionName;
   bool victory = false;
   bool firstClear = false;
+  bool campaignCompleted = false;
   int difficulty = 0;
   std::uint32_t ticksElapsed = 0;
   std::uint32_t baseExperience = 0;
   std::uint32_t difficultyBonus = 0;
   std::uint32_t firstClearBonus = 0;
   std::uint32_t totalAwarded = 0;
+  std::optional<int> newlyUnlockedRealmIndex;
+  std::size_t newlyUnlockedGrimoireCount = 0;
+  std::vector<std::uint32_t> newlyGainedIngredients;
   std::vector<QString> newlyUnlockedRegions;
 };
 
@@ -94,10 +102,14 @@ struct PureNativeCampaignState {
   std::vector<unsigned> importedOwnedIngredients;
   std::vector<unsigned> importedUnlockedSpells;
   QString savedTimestampUtc;
+  // Native 36-region progression, GrimoireKnowledgeBook, and Spell Research state (MNMCAMP v6).
+  game::CampaignProgression progression = game::CampaignProgression::startNew();
+  std::uint64_t nextSettlementToken = 1;
 
   bool isRegionCompleted(const QString &regionId) const;
   bool isRealmUnlocked(int realmIndex) const;
   bool isRegionUnlocked(int realmIndex, int regionNumber) const;
+  bool isCampaignCompleted() const;
   std::size_t completedRegionCount() const;
   QString wizardRating() const;
   std::vector<unsigned> unlockedSummonRoster() const;
@@ -113,6 +125,8 @@ struct PureNativeCampaignState {
                                             const std::array<int, 3> &realmRegionCounts);
 
   void applyCharacterStats(int remainingExperience, const std::array<int, 6> &newValues);
+  void syncProgressionFromUiState();
+  void syncUiStateFromProgression();
 };
 
 struct CampaignSaveEntry {
