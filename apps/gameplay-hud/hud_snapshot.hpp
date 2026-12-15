@@ -274,6 +274,9 @@ struct HudSnapshot {
   std::optional<unsigned> aimingSpellId;
   CommanderDirective activeDirective = CommanderDirective::none;
   QString feedbackMessage;
+  std::array<unsigned, 9> controlGroupCounts{};
+  std::optional<int> activeControlGroup;
+  unsigned idleCreatureCount = 0;
 };
 
 } // namespace mnm::hud

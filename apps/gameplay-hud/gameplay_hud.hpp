@@ -48,6 +48,8 @@ Q_SIGNALS:
   void formationSelected(mnm::hud::Formation formation);
   void stanceSelected(mnm::hud::Stance stance);
   void directiveSelected(mnm::hud::CommanderDirective directive);
+  void controlGroupSelected(int group, bool focusCamera);
+  void cycleIdleCreatureRequested();
   void dialogueSkipRequested(std::uint32_t sequence, std::uint32_t conversation, std::uint32_t page);
   void playPauseToggled();
   void stepRequested();

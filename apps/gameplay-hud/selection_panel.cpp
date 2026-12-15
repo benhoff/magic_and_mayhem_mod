@@ -284,6 +284,43 @@ SelectionPanel::SelectionPanel(QWidget *parent) : QWidget(parent) {
   unitRow->addLayout(infoCol, 1);
 
   root->addLayout(unitRow);
+
+  // Compact control-group chips + idle-creature cycle pill (auto-shown when populated).
+  controlGroupsBar_ = new QWidget(this);
+  controlGroupsBar_->setObjectName(QStringLiteral("hudControlGroupsBar"));
+  auto *groupLayout = new QHBoxLayout(controlGroupsBar_);
+  groupLayout->setContentsMargins(0, 0, 0, 0);
+  groupLayout->setSpacing(4);
+  for (int g = 1; g <= 9; ++g) {
+    auto *btn = new QPushButton(QStringLiteral("%1").arg(g), controlGroupsBar_);
+    btn->setObjectName(QStringLiteral("hudControlGroup_%1").arg(g));
+    btn->setFocusPolicy(Qt::NoFocus);
+    btn->setStyleSheet(buttonStyle(false));
+    btn->hide();
+    connect(btn, &QPushButton::clicked, this, [this, g] {
+      const bool focus =
+          lastGroupClickTimer_.isValid() && lastClickedGroup_ == g &&
+          lastGroupClickTimer_.elapsed() <= 400;
+      lastClickedGroup_ = g;
+      lastGroupClickTimer_.restart();
+      Q_EMIT controlGroupSelected(g, focus);
+    });
+    groupLayout->addWidget(btn);
+    groupButtons_[std::size_t(g - 1)] = btn;
+  }
+  idleCreaturesButton_ = new QPushButton(QStringLiteral("Idle (0)"), controlGroupsBar_);
+  idleCreaturesButton_->setObjectName(QStringLiteral("hudIdleCreaturesButton"));
+  idleCreaturesButton_->setFocusPolicy(Qt::NoFocus);
+  idleCreaturesButton_->setToolTip(
+      QStringLiteral("Cycle idle friendly creatures (Tab)"));
+  idleCreaturesButton_->setStyleSheet(buttonStyle(true));
+  idleCreaturesButton_->hide();
+  connect(idleCreaturesButton_, &QPushButton::clicked, this,
+          &SelectionPanel::cycleIdleCreatureRequested);
+  groupLayout->addWidget(idleCreaturesButton_);
+  groupLayout->addStretch();
+  controlGroupsBar_->hide();
+  root->addWidget(controlGroupsBar_);
 }
 
 bool SelectionPanel::isCommanderVisible() const { return !commanderBar_->isHidden(); }
@@ -332,6 +369,33 @@ void SelectionPanel::applySnapshot(const HudSnapshot &snapshot) {
 
   guardButton_->setStyleSheet(buttonStyle(snapshot.activeDirective == CommanderDirective::guard));
   patrolButton_->setStyleSheet(buttonStyle(snapshot.activeDirective == CommanderDirective::patrol));
+
+  bool anyGroupOrIdle = false;
+  for (int g = 1; g <= 9; ++g) {
+    const unsigned count = snapshot.controlGroupCounts[std::size_t(g - 1)];
+    auto *btn = groupButtons_[std::size_t(g - 1)];
+    if (count > 0) {
+      btn->setText(QStringLiteral("[%1] %2").arg(g).arg(count));
+      btn->setToolTip(QStringLiteral("Control Group %1 (%2 units) • Click to select, double-click to center")
+                          .arg(g)
+                          .arg(count));
+      btn->setStyleSheet(buttonStyle(snapshot.activeControlGroup == g));
+      btn->setEnabled(playing);
+      btn->show();
+      anyGroupOrIdle = true;
+    } else {
+      btn->hide();
+    }
+  }
+  if (snapshot.idleCreatureCount > 0) {
+    idleCreaturesButton_->setText(QStringLiteral("Idle (%1)").arg(snapshot.idleCreatureCount));
+    idleCreaturesButton_->setEnabled(playing);
+    idleCreaturesButton_->show();
+    anyGroupOrIdle = true;
+  } else {
+    idleCreaturesButton_->hide();
+  }
+  controlGroupsBar_->setVisible(anyGroupOrIdle);
 
   std::vector<const HudUnitSnapshot *> selectedUnits;
   selectedUnits.reserve(snapshot.selection.size());

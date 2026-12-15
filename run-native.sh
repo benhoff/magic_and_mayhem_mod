@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 REPO_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
-# Help must work without Wine, a prepared installation or a storage reservation.
-if [[ ${1:-} == --help || ${1:-} == -h ]]; then
+# Help, readiness doctor, and offline .sav import must work without Wine,
+# a prepared installation, or a storage reservation.
+if [[ ${1:-} == --help || ${1:-} == -h || ${1:-} == --doctor || ${1:-} == --import-sav ]]; then
     exec python3 -B "$REPO_DIR/tools/run-native-game.py" "$@"
 fi
 # Opt into the workspace storage guard when a local policy exists or an explicit

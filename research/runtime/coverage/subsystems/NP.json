@@ -47249,7 +47249,8 @@
       "implementation": [
         "run-native.sh",
         "run-x86.sh",
-        "tools/run-native-game.py"
+        "tools/run-native-game.py",
+        "tools/import-original-save.py"
       ],
       "kind": "native_policy",
       "original": [],

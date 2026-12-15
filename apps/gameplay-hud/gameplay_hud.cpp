@@ -77,7 +77,7 @@ GameplayHudWidget::GameplayHudWidget(QWidget *viewport, QWidget *parent)
   controlsHint_ = new QLabel(QStringLiteral(
       "Blue allies • Red enemies     Left-click select/aim • Box-drag multi-select • "
       "Right-click move/attack (Shift queues) • Arrows/WASD/Mid-drag pan • Q/E or ,/. rotate • "
-      "1-9 spells • Esc cancel"));
+      "1-9 spells • Ctrl/Alt+1-9 groups • Tab idle • Esc cancel"));
   controlsHint_->setObjectName(QStringLiteral("hudControlsHint"));
   controlsHint_->setStyleSheet(QStringLiteral("color:#8b99ae; font-size:11px;"));
   root->addWidget(controlsHint_);
@@ -105,6 +105,10 @@ GameplayHudWidget::GameplayHudWidget(QWidget *viewport, QWidget *parent)
           &GameplayHudWidget::stanceSelected);
   connect(selectionPanel_, &SelectionPanel::directiveSelected, this,
           &GameplayHudWidget::directiveSelected);
+  connect(selectionPanel_, &SelectionPanel::controlGroupSelected, this,
+          &GameplayHudWidget::controlGroupSelected);
+  connect(selectionPanel_, &SelectionPanel::cycleIdleCreatureRequested, this,
+          &GameplayHudWidget::cycleIdleCreatureRequested);
 
   connect(dialogueCard_, &DialogueCardWidget::skipRequested, this,
           &GameplayHudWidget::dialogueSkipRequested);

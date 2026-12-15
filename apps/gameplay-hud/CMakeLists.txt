@@ -9,6 +9,8 @@ find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Widgets)
 
 add_library(mnm-gameplay-hud STATIC
     hud_snapshot.hpp
+    control_groups.hpp
+    control_groups.cpp
     minimap_widget.hpp
     minimap_widget.cpp
     wizard_spell_bar.hpp

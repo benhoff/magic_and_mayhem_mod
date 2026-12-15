@@ -2,6 +2,7 @@
 """Launch native-only graphics with a dedicated, reusable Wine simulation prefix."""
 import argparse
 import fcntl
+import importlib.util
 import json
 import os
 import platform
@@ -105,6 +106,99 @@ def configure_scene_session(root, environment, requested=None):
 def default_music_catalog_available(root):
     manifest = root / DEFAULT_MUSIC_CATALOG / 'manifest.json'
     return not manifest.is_symlink() and manifest.is_file()
+
+
+def _load_save_importer(root):
+    spec = importlib.util.spec_from_file_location(
+        'mnm_import_original_save', root / 'tools/import-original-save.py'
+    )
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def validate_music_dir(music_dir):
+    resolved = Path(music_dir).resolve()
+    if Path(music_dir).is_symlink() or not resolved.is_dir():
+        raise ValueError('Music catalog directory does not exist or is a symlink: ' + str(music_dir))
+    manifest = resolved / 'manifest.json'
+    if manifest.is_symlink() or not manifest.is_file():
+        raise ValueError('Music catalog directory lacks manifest.json: ' + str(resolved))
+    return resolved
+
+
+def run_doctor(root, environment, music_dir=None):
+    """Read-only readiness preflight for pure-native campaign/battle launch."""
+    source_game = Path(environment.get('MNM_MENU_GAME_SOURCE', root / 'working/game-nocd')).resolve()
+    required_assets = {
+        'terrain_spr': source_game / 'Realms/Celtic/Plains/Terrain.spr',
+        'sounds_ini': source_game / 'Sounds/Sounds.ini',
+        'music_cfg': source_game / 'CFG/music.cfg',
+        'spells_cfg': source_game / 'CFG/Encrypted/spells.cfg',
+    }
+    asset_status = {
+        name: (not path.is_symlink() and path.is_file())
+        for name, path in required_assets.items()
+    }
+    assets_ok = all(asset_status.values())
+
+    catalog_path = Path(music_dir).resolve() if music_dir is not None else (root / DEFAULT_MUSIC_CATALOG).resolve()
+    manifest_ok = not catalog_path.is_symlink() and (catalog_path / 'manifest.json').is_file()
+    wav_count = len(list(catalog_path.glob('Track*.wav'))) if manifest_ok else 0
+
+    tools_status = {
+        'cmake': shutil.which('cmake') is not None,
+        'cxx': (shutil.which('clang++') is not None) or (shutil.which('c++') is not None),
+        'python3': shutil.which('python3') is not None,
+        'xvfb': shutil.which('Xvfb') is not None,
+    }
+    tools_ok = tools_status['cmake'] and tools_status['cxx'] and tools_status['python3']
+
+    qt_shell_candidates = [
+        root / 'working/build/qt-shell/mnm-qt-shell',
+        root / 'working/qt-shell/mnm-qt-shell',
+    ]
+    qt_shell_built = any(p.is_file() for p in qt_shell_candidates)
+
+    display_env = {
+        'DISPLAY': bool(environment.get('DISPLAY')),
+        'WAYLAND_DISPLAY': bool(environment.get('WAYLAND_DISPLAY')),
+        'QT_QPA_PLATFORM': environment.get('QT_QPA_PLATFORM', ''),
+    }
+    saves_dir = root / 'working/native-player/campaign-saves'
+    save_count = len(list(saves_dir.glob('*.json'))) if saves_dir.is_dir() else 0
+
+    remediation = []
+    if not assets_ok:
+        remediation.append('Prepare game assets: ./tools/prepare-working.sh --player')
+    if not tools_status['cmake']:
+        remediation.append('Install cmake to build/run mnm-qt-shell')
+    if not tools_status['cxx']:
+        remediation.append('Install clang++ or a C++17 compiler')
+    if not manifest_ok:
+        remediation.append(
+            f'Optional CD music tracks absent at {catalog_path}; pure-native will use silent music fallback'
+        )
+
+    return {
+        'schema': 1,
+        'pure_native_ready': bool(assets_ok and tools_ok),
+        'assets_root': str(source_game),
+        'assets': asset_status,
+        'music_catalog': {
+            'path': str(catalog_path),
+            'present': manifest_ok,
+            'track_wavs': wav_count,
+        },
+        'tools': tools_status,
+        'qt_shell_prebuilt': qt_shell_built,
+        'display': display_env,
+        'campaign_saves': {
+            'path': str(saves_dir),
+            'slots': save_count,
+        },
+        'remediation': remediation,
+    }
 
 
 def player_setup_active(root, environment):
@@ -231,11 +325,27 @@ def main(argv=None, root=ROOT):
     parser.add_argument('--pure-native', action='store_true',
                         help='Launch the pure-native playable battle directly in mnm-qt-shell without Wine '
                              '(defaults to roster mode; combine with --native-battle to choose mode)')
-    parser.add_argument('--pure-native-campaign', action='store_true',
+    parser.add_argument('--pure-native-campaign', '--campaign', dest='pure_native_campaign',
+                        action='store_true',
                         help='Launch the pure-native campaign shell (Main Menu -> Realm Viewer -> Battle -> Results) '
                              'directly in mnm-qt-shell without Wine or intro videos')
     parser.add_argument('--campaign-saves', type=Path, default=None,
-                        help='Directory for pure-native campaign JSON saves (requires --pure-native-campaign)')
+                        help='Directory for pure-native campaign JSON saves (with --campaign or --import-sav)')
+    parser.add_argument('--import-sav', type=Path, default=None,
+                        help='Import an original 1998 No-CD .sav/.vas campaign save into a pure-native JSON slot '
+                             '(standalone, or combine with --campaign to import and launch)')
+    parser.add_argument('--import-slot', default=None,
+                        help='Optional output slot name for --import-sav')
+    parser.add_argument('--strip-active-battle', action='store_true',
+                        help='Allow --import-sav to strip mid-battle PE32 state and import campaign progress only')
+    parser.add_argument('--spellbook', action='store_true',
+                        help='Shortcut for --native-battle spellbook (full Stage S5+S6 23-species spellbook battle)')
+    parser.add_argument('--music-dir', type=Path, default=None,
+                        help='Prepared CD audio catalog directory containing manifest.json')
+    parser.add_argument('--doctor', action='store_true',
+                        help='Check pure-native assets, CD music catalog, toolchain, and display readiness without launching')
+    parser.add_argument('--json', dest='json_output', action='store_true',
+                        help='Emit machine-readable JSON for --doctor or standalone --import-sav')
     parser.add_argument('--native-battle', choices=NATIVE_BATTLE_MODES, default=None,
                         help='Launch a pure-native playable battle directly without Wine '
                              '(spellbook, realm, standard, power, veterancy, or roster)')
@@ -257,6 +367,72 @@ def main(argv=None, root=ROOT):
     args = parser.parse_args(argv)
     extra = args.arguments[1:] if args.arguments[:1] == ['--'] else args.arguments
     try:
+        if args.doctor:
+            report = run_doctor(root, os.environ, music_dir=args.music_dir)
+            if args.json_output:
+                print(json.dumps(report, indent=2))
+            else:
+                status = 'READY' if report['pure_native_ready'] else 'MISSING PREREQUISITES'
+                print(f"Magic & Mayhem pure-native doctor: {status}")
+                print(f"  Assets ({report['assets_root']}): "
+                      + ', '.join(f"{k}={'ok' if v else 'missing'}" for k, v in report['assets'].items()))
+                mc = report['music_catalog']
+                print(f"  CD Music ({mc['path']}): "
+                      + (f"ok ({mc['track_wavs']} Track*.wav)" if mc['present'] else 'absent (silent fallback)'))
+                print("  Tools: "
+                      + ', '.join(f"{k}={'ok' if v else 'missing'}" for k, v in report['tools'].items()))
+                print(f"  Campaign saves ({report['campaign_saves']['path']}): "
+                      f"{report['campaign_saves']['slots']} slot(s)")
+                for note in report['remediation']:
+                    print('  Hint: ' + note)
+            return 0 if report['pure_native_ready'] else 1
+
+        if args.spellbook:
+            if args.native_battle is not None and args.native_battle != 'spellbook':
+                raise ValueError('--spellbook conflicts with --native-battle ' + args.native_battle)
+            args.native_battle = 'spellbook'
+
+        if args.import_sav is not None:
+            if (args.pure_native or args.native_battle is not None or args.battle_realm is not None):
+                raise ValueError('--import-sav cannot be combined with single-battle flags')
+            importer = _load_save_importer(root)
+            save_dest = (args.campaign_saves.resolve() if args.campaign_saves is not None
+                         else (root / 'working/native-player/campaign-saves'))
+            out_path, payload = importer.import_save_file(
+                args.import_sav,
+                save_dest,
+                slot_name=args.import_slot,
+                strip_active_battle=args.strip_active_battle,
+            )
+            if not args.pure_native_campaign:
+                summary = {
+                    'imported_save': str(out_path),
+                    'wizard_name': payload['wizard_name'],
+                    'active_realm': payload['active_realm'],
+                    'experience_points': payload['experience_points'],
+                    'controlled_regions': payload['imported_from']['controlled_regions'],
+                    'total_regions': payload['imported_from']['total_regions'],
+                }
+                if args.json_output:
+                    print(json.dumps(summary, indent=2))
+                else:
+                    print(
+                        f"Imported original save '{payload['wizard_name']}' "
+                        f"({payload['imported_from']['realm']}, "
+                        f"{summary['controlled_regions']}/{summary['total_regions']} regions) -> {out_path}",
+                        flush=True,
+                    )
+                return 0
+            if args.campaign_saves is None:
+                args.campaign_saves = save_dest
+        elif args.import_slot is not None or args.strip_active_battle:
+            raise ValueError('--import-slot and --strip-active-battle require --import-sav')
+
+        if args.json_output:
+            raise ValueError('--json requires --doctor or standalone --import-sav')
+
+        validated_music_dir = validate_music_dir(args.music_dir) if args.music_dir is not None else None
+
         if args.pure_native_campaign:
             if (args.pure_native or args.native_battle is not None or args.battle_realm is not None
                     or args.battle_seed is not None or args.battle_commander
@@ -289,12 +465,15 @@ def main(argv=None, root=ROOT):
             if args.no_battle_audio:
                 campaign_cmd.append('--no-battle-audio')
             campaign_cmd.extend(extra)
+            campaign_env = dict(os.environ)
+            if validated_music_dir is not None:
+                campaign_env['MNM_MUSIC_CATALOG'] = str(validated_music_dir)
             print('Pure-native campaign shell (zero Wine, zero intro video: '
                   'Main Menu -> Realm Viewer -> Region Entry -> Pure-Native Battle -> Results).\n'
                   'Assets: ' + str(source_game), flush=True)
-            return subprocess.run(campaign_cmd, env=dict(os.environ)).returncode
+            return subprocess.run(campaign_cmd, env=campaign_env).returncode
         if args.campaign_saves is not None:
-            raise ValueError('--campaign-saves requires --pure-native-campaign')
+            raise ValueError('--campaign-saves requires --pure-native-campaign or --import-sav')
         if args.pure_native or args.native_battle is not None or args.battle_realm is not None:
             if (args.prefix is not None or args.prefix_template is not None
                     or args.output_owner is not None or args.scene_session is not None
@@ -332,15 +511,22 @@ def main(argv=None, root=ROOT):
             if args.battle_save is not None:
                 battle_cmd += ['--battle-save', str(args.battle_save.resolve())]
             battle_cmd.extend(extra)
+            battle_env = dict(os.environ)
+            if validated_music_dir is not None:
+                battle_env['MNM_MUSIC_CATALOG'] = str(validated_music_dir)
             realm_note = (' [' + args.battle_realm + ']') if args.battle_realm else ''
             print('Pure-native battle mode: ' + mode + realm_note +
                   ' (zero Wine, zero intro video, direct EncounterScene -> SceneSession -> GlViewport).\n'
                   'Assets: ' + str(source_game), flush=True)
-            return subprocess.run(battle_cmd, env=dict(os.environ)).returncode
+            return subprocess.run(battle_cmd, env=battle_env).returncode
         if (args.battle_seed is not None or args.battle_commander or args.battle_save is not None
                 or args.battle_species is not None or args.no_battle_audio):
             raise ValueError('--battle-seed, --battle-commander, --battle-save, --battle-species, '
                              'and --no-battle-audio require --pure-native, --native-battle, or --battle-realm')
+        if validated_music_dir is not None and not any(
+            arg == '--music-assets' or arg.startswith('--music-assets=') for arg in extra
+        ):
+            extra = [*extra, '--music-assets', str(validated_music_dir)]
         settings = player_settings(root)
         if args.world_delivery == 'synchronous' and '--independent-world' in extra:
             raise ValueError('--world-delivery synchronous conflicts with --independent-world')

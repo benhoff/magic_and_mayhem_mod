@@ -3,6 +3,47 @@
 Record new PE32 observation/hook, Wine/X11 adapter, menu/resident hosting,
 input, and launcher milestones here (newest first).
 
+## Pure-native HUD control groups / idle cycling and launcher `.sav` importer + `--doctor` preflight, 2026-12-15
+
+Closed the remaining pure-native RTS HUD gaps in `apps/gameplay-hud/` and added
+an offline original `.sav`/`.vas` campaign importer, readiness doctor, and
+clean launch shortcuts to `tools/run-native-game.py` & `run-native.sh`:
+
+- **Control groups & idle-creature cycling (`apps/gameplay-hud/`):**
+  - Added pure-C++ `ControlGroupManager` (`apps/gameplay-hud/control_groups.{hpp,cpp}`)
+    supporting groups `1..9` (`assign`, `append`, `prune`, `recall`, `groupCounts`,
+    `firstGroupFor`, `centroidOf`) and deterministic round-robin
+    `idleFriendlyCreatures` / `cycleIdleCreature` over semantic `HudSnapshot` units.
+  - Extended `NativeInputRouter` with `Ctrl+1..9` assign, `Ctrl+Shift+1..9`
+    append, `Alt+1..9` recall (with 400 ms double-tap camera focus), optional
+    `setControlGroupDigitMode(bool)` (preserving default `1..9` spell hotkeys),
+    and `Tab` idle-creature cycling.
+  - Added auto-showing control-group chips (`hudControlGroup_1..9`) and an
+    `Idle (N)` pill button (`hudIdleCreaturesButton`) to `SelectionPanel` and
+    relayed `controlGroupSelected` / `cycleIdleCreatureRequested` on
+    `GameplayHudWidget`. Fixed stale `HudSpellSlot` aggregate initializers in
+    `tests/gameplay-hud-test.cpp`.
+- **Original `.sav` importer CLI, `--doctor` preflight & shortcuts
+  (`tools/import-original-save.py`, `tools/run-native-game.py`, `run-native.sh`):**
+  - Added `tools/import-original-save.py` (invoked directly or via
+    `./run-native.sh --import-sav <file.sav> [--import-slot <name>] [--strip-active-battle]`)
+    decoding No-CD `.sav`/`.vas` campaign saves with strict checksum, bounds,
+    symlink, and fail-closed mid-battle (`worldMarker == 0x17`) checks into
+    schema-v1 pure-native campaign JSON slots.
+  - Added `./run-native.sh --doctor [--json]` read-only readiness diagnostics
+    (fast-pathed in `run-native.sh` without Wine or storage reservation), plus
+    `--campaign`, `--spellbook`, and validated `--music-dir <dir>` shortcuts.
+- **Verification (Clang 22.1.8 Release + ASan+UBSan, `QT_QPA_PLATFORM=offscreen`):**
+  - `ctest` Release `gameplay-hud` (`1/1`, `0.51s`) and ASan+UBSan
+    `gameplay-hud-test`: all checks passed.
+  - `python3 -B tests/test-native-player-launcher.py`: `89/89` tests passed
+    (`2.15s`), including doctor, `--import-sav` + negative controls,
+    `--campaign`, `--spellbook`, and `--music-dir`.
+  - `./run-native.sh --doctor` verified live against `working/game-nocd`;
+    `./tools/original-manifest.sh verify`: `2,927` files verified.
+  - Scope boundary: pure-native HUD widgets/input and offline launcher/importer
+    tooling only; `live_equivalence` / `live_replacement` remain unpromoted.
+
 ## Pure-native PreferencesWidget & in-battle MiniMenuWidget wiring, 2026-12-15
 
 Wired authentic installed-artwork `PreferencesWidget` and `MiniMenuWidget`

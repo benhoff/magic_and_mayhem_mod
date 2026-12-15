@@ -1,3 +1,4 @@
+#include "../apps/gameplay-hud/control_groups.hpp"
 #include "../apps/gameplay-hud/gameplay_hud.hpp"
 #include "../apps/gameplay-hud/native_input_router.hpp"
 #include <QApplication>
@@ -173,13 +174,13 @@ HudSnapshot makeSampleSnapshot() {
   snap.wizard.spells = {
       {17, QStringLiteral("Summon Crocodile"), QStringLiteral("1"), QStringLiteral("Summon ally"),
        QStringLiteral("Talisman of Neutrality"), SpellAlignment::neutral, 51, 0, 0, true, true,
-       true, false, false, {}, {}}, // Insufficient mana (50 < 51)
+       true, false, false, false, {}, {}}, // Insufficient mana (50 < 51)
       {41, QStringLiteral("Cure"), QStringLiteral("2"), QStringLiteral("Heal ally"),
        QStringLiteral("Talisman of Law"), SpellAlignment::law, 10, 0, 0, true, true, true, true,
-       true, QStringLiteral("Click injured ally"), {}},
+       true, false, QStringLiteral("Click injured ally"), {}},
       {73, QStringLiteral("Magic Sphere"), QStringLiteral("3"), QStringLiteral("Arcane missile"),
        QStringLiteral("Talisman of Chaos"), SpellAlignment::chaos, 8, 12, 20, true, true, true,
-       true, true, QStringLiteral("Click enemy"), {}}, // On cooldown (12t)
+       true, true, false, QStringLiteral("Click enemy"), {}}, // On cooldown (12t)
   };
 
   HudPlaceOfPower pop;
@@ -667,6 +668,135 @@ void testComposableGameplayHud() {
         "HUD defeat banner handoff failed");
 }
 
+void testControlGroupsAndIdleCycling() {
+  // 1. Pure ControlGroupManager state, pruning, centroid, and round-robin idle cycling.
+  auto snap = makeSampleSnapshot();
+  HudUnitSnapshot busy = snap.units[1];
+  busy.orders = HudOrderSummary{QStringLiteral("Attack"), {}, std::nullopt, false, false};
+  snap.units[1] = busy;
+
+  HudUnitSnapshot idle1;
+  idle1.id = UnitId{1, 10, 1};
+  idle1.name = QStringLiteral("Goblin");
+  idle1.faction = Faction::friendly;
+  idle1.alive = true;
+  idle1.selectable = true;
+  idle1.health = 40;
+  idle1.maxHealth = 40;
+  idle1.cell = CellCoord{12, 16, 0};
+
+  HudUnitSnapshot idle2 = idle1;
+  idle2.id = UnitId{1, 11, 1};
+  idle2.name = QStringLiteral("Redcap");
+  idle2.cell = CellCoord{20, 24, 0};
+
+  HudUnitSnapshot deadUnit = idle1;
+  deadUnit.id = UnitId{1, 12, 1};
+  deadUnit.alive = false;
+
+  snap.units.push_back(idle1);
+  snap.units.push_back(idle2);
+  snap.units.push_back(deadUnit);
+
+  ControlGroupManager mgr;
+  check(!mgr.assign(0, {idle1.id}) && !mgr.assign(10, {idle1.id}),
+        "invalid control group indices must fail closed");
+  check(mgr.assign(1, {idle1.id, idle1.id, deadUnit.id}), "assign group 1");
+  check(mgr.append(1, {idle2.id}), "append group 1");
+  check(mgr.recall(1, &snap) == std::vector<UnitId>({idle1.id, idle2.id}),
+        "recall with liveSnapshot excludes dead units and deduplicates");
+  check(mgr.firstGroupFor(idle2.id) == 1, "firstGroupFor returns group 1");
+  const auto center = ControlGroupManager::centroidOf({idle1.id, idle2.id}, snap);
+  check(center.has_value() && center->x == 16 && center->y == 20,
+        "centroidOf averages live unit coordinates");
+
+  mgr.prune(snap);
+  check(mgr.recall(1).size() == 2, "prune removes dead members permanently");
+  const auto counts = mgr.groupCounts(&snap);
+  check(counts[0] == 2 && counts[1] == 0, "groupCounts reflects live members");
+
+  const auto idleList = ControlGroupManager::idleFriendlyCreatures(snap);
+  check(idleList == std::vector<UnitId>({idle1.id, idle2.id}),
+        "idleFriendlyCreatures ignores wizards, enemies, dead, and ordered creatures");
+  const auto firstIdle = mgr.cycleIdleCreature(snap, {});
+  check(firstIdle == idle1.id, "first idle cycle selects first idle creature");
+  const auto secondIdle = mgr.cycleIdleCreature(snap, {*firstIdle});
+  check(secondIdle == idle2.id, "second idle cycle advances to second idle creature");
+  const auto wrappedIdle = mgr.cycleIdleCreature(snap, {*secondIdle});
+  check(wrappedIdle == idle1.id, "third idle cycle wraps round-robin");
+
+  // 2. NativeInputRouter Ctrl+1..9 assign, Alt+1..9 recall + double-tap focus, digit-mode, Tab idle.
+  QWidget window;
+  auto *viewport = new QWidget(&window);
+  viewport->resize(320, 240);
+  window.show();
+  NativeInputRouter router(viewport, &window);
+  router.setGroupDoubleTapMs(400);
+
+  QSignalSpy assignSpy(&router, &NativeInputRouter::controlGroupAssignRequested);
+  QSignalSpy recallSpy(&router, &NativeInputRouter::controlGroupRecallRequested);
+  QSignalSpy idleSpy(&router, &NativeInputRouter::cycleIdleCreatureRequested);
+  QSignalSpy spellSpy(&router, &NativeInputRouter::spellHotkeyRequested);
+
+  viewport->setFocus();
+  QTest::keyClick(&window, Qt::Key_1, Qt::ControlModifier);
+  QTest::keyClick(&window, Qt::Key_1, Qt::ControlModifier | Qt::ShiftModifier);
+  check(assignSpy.count() == 2 && assignSpy.at(0).at(0).toInt() == 1 &&
+            !assignSpy.at(0).at(1).toBool() && assignSpy.at(1).at(1).toBool(),
+        "Ctrl+1 assign and Ctrl+Shift+1 append signals");
+
+  QTest::keyClick(&window, Qt::Key_1, Qt::AltModifier);
+  QTest::keyClick(&window, Qt::Key_1, Qt::AltModifier);
+  check(recallSpy.count() == 2 && recallSpy.at(0).at(0).toInt() == 1 &&
+            !recallSpy.at(0).at(1).toBool() && recallSpy.at(1).at(1).toBool(),
+        "Alt+1 recall and rapid double-tap focusCamera");
+
+  QTest::keyClick(&window, Qt::Key_3, Qt::NoModifier);
+  check(spellSpy.count() == 1 && spellSpy.at(0).at(0).toString() == "3",
+        "default digit mode keeps spell hotkeys");
+  router.setControlGroupDigitMode(true);
+  QTest::keyClick(&window, Qt::Key_3, Qt::NoModifier);
+  check(recallSpy.count() == 3 && recallSpy.at(2).at(0).toInt() == 3 &&
+            !recallSpy.at(2).at(1).toBool(),
+        "controlGroupDigitMode routes plain digits to group recall");
+
+  QTest::keyClick(&window, Qt::Key_Tab, Qt::NoModifier);
+  check(idleSpy.count() == 1, "Tab emits cycleIdleCreatureRequested");
+
+  // 3. GameplayHudWidget + SelectionPanel control-group chips & idle pill relay.
+  auto *hudViewport = new QLabel;
+  hudViewport->setFixedSize(640, 360);
+  GameplayHudWidget hud(hudViewport);
+  hud.show();
+
+  snap.controlGroupCounts = counts;
+  snap.activeControlGroup = 1;
+  snap.idleCreatureCount = static_cast<unsigned>(idleList.size());
+  hud.applySnapshot(snap);
+  QApplication::processEvents();
+
+  auto *bar = hud.selectionPanel()->controlGroupsBar();
+  auto *g1Btn = hud.selectionPanel()->findChild<QPushButton *>(QStringLiteral("hudControlGroup_1"));
+  auto *g2Btn = hud.selectionPanel()->findChild<QPushButton *>(QStringLiteral("hudControlGroup_2"));
+  auto *idleBtn = hud.selectionPanel()->idleCreaturesButton();
+  check(bar != nullptr && bar->isVisible(), "control groups bar visible when populated");
+  check(g1Btn != nullptr && g1Btn->isVisible() && g1Btn->text().contains("[1] 2"),
+        "group 1 chip visible with member count");
+  check(g2Btn != nullptr && !g2Btn->isVisible(), "empty group 2 chip stays hidden");
+  check(idleBtn != nullptr && idleBtn->isVisible() && idleBtn->text() == "Idle (2)",
+        "idle creature pill displays count");
+
+  QSignalSpy hudGroupSpy(&hud, &GameplayHudWidget::controlGroupSelected);
+  QSignalSpy hudIdleSpy(&hud, &GameplayHudWidget::cycleIdleCreatureRequested);
+  g1Btn->click();
+  g1Btn->click();
+  idleBtn->click();
+  check(hudGroupSpy.count() == 2 && hudGroupSpy.at(0).at(0).toInt() == 1 &&
+            !hudGroupSpy.at(0).at(1).toBool() && hudGroupSpy.at(1).at(1).toBool(),
+        "HUD group chip single/double click relay");
+  check(hudIdleSpy.count() == 1, "HUD idle pill click relay");
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -677,6 +807,7 @@ int main(int argc, char **argv) try {
   testMissionDialogueAndOutcome();
   testNativeCursorAndInputRouter();
   testComposableGameplayHud();
+  testControlGroupsAndIdleCycling();
   std::cout << "gameplay-hud-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {

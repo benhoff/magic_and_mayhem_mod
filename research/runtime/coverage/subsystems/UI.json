@@ -801,7 +801,9 @@
         "protocols/include/mnm/hud_actions_v1.h",
         "runtime/native-draw/cursor_owner.h",
         "runtime/rts-controls/bridge.c",
-        "runtime/rts-controls/hud_actions.h"
+        "runtime/rts-controls/hud_actions.h",
+        "apps/gameplay-hud/control_groups.hpp",
+        "apps/gameplay-hud/control_groups.cpp"
       ],
       "kind": "native_policy",
       "original": [],

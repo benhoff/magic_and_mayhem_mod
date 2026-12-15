@@ -599,9 +599,35 @@ bool NativeInputRouter::handleKeyEvent(QEvent *event) {
     }
   }
 
-  // Number hotkeys 1-9 for castable spells.
-  if (code >= Qt::Key_1 && code <= Qt::Key_9 && !(mods & (Qt::ControlModifier | Qt::AltModifier))) {
-    Q_EMIT spellHotkeyRequested(QString::number(code - Qt::Key_0));
+  // Control group assignment (Ctrl+1..9; Ctrl+Shift+1..9 appends) and recall (Alt+1..9, or
+  // plain 1..9 when controlGroupDigitMode_ is enabled). Rapid double-tap requests camera focus.
+  if (code >= Qt::Key_1 && code <= Qt::Key_9) {
+    const int group = code - Qt::Key_0;
+    const bool ctrl = (mods & Qt::ControlModifier) != 0;
+    const bool alt = (mods & Qt::AltModifier) != 0;
+    const bool shift = (mods & Qt::ShiftModifier) != 0;
+    if (ctrl && !alt) {
+      Q_EMIT controlGroupAssignRequested(group, shift);
+      return true;
+    }
+    if ((alt && !ctrl) || (!ctrl && !alt && controlGroupDigitMode_)) {
+      const bool focusCamera =
+          lastGroupRecallTimer_.isValid() && lastRecalledGroup_ == group &&
+          lastGroupRecallTimer_.elapsed() <= qint64(groupDoubleTapMs_);
+      lastRecalledGroup_ = group;
+      lastGroupRecallTimer_.restart();
+      Q_EMIT controlGroupRecallRequested(group, focusCamera);
+      return true;
+    }
+    if (!ctrl && !alt) {
+      Q_EMIT spellHotkeyRequested(QString::number(group));
+      return true;
+    }
+  }
+
+  // Tab cycles idle friendly creatures.
+  if (code == Qt::Key_Tab && !(mods & (Qt::ControlModifier | Qt::AltModifier))) {
+    Q_EMIT cycleIdleCreatureRequested();
     return true;
   }
 

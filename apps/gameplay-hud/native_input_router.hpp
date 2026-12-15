@@ -2,6 +2,7 @@
 
 #include "hud_snapshot.hpp"
 #include <QCursor>
+#include <QElapsedTimer>
 #include <QHash>
 #include <QObject>
 #include <QPoint>
@@ -95,6 +96,11 @@ public:
 
   void setRightClickCancelsAim(bool cancel) { rightClickCancelsAim_ = cancel; }
   void setReservedPanChords(const QSet<int> &chords) { reservedPanChords_ = chords; }
+  void setControlGroupDigitMode(bool digitsRecallGroups) {
+    controlGroupDigitMode_ = digitsRecallGroups;
+  }
+  bool controlGroupDigitMode() const { return controlGroupDigitMode_; }
+  void setGroupDoubleTapMs(int ms) { groupDoubleTapMs_ = ms > 0 ? ms : 400; }
 
   // Cancel any in-progress box drag or middle-pan without emitting cancelRequested.
   void resetTransientState();
@@ -120,6 +126,9 @@ Q_SIGNALS:
   void toggleCommanderRequested();
   void spaceActionRequested();
   void cancelRequested();
+  void controlGroupAssignRequested(int group, bool append);
+  void controlGroupRecallRequested(int group, bool focusCamera);
+  void cycleIdleCreatureRequested();
 
 protected:
   bool eventFilter(QObject *watched, QEvent *event) override;
@@ -146,6 +155,10 @@ private:
   bool wasdPanning_ = true;
   bool edgeScrolling_ = true;
   bool rightClickCancelsAim_ = false;
+  bool controlGroupDigitMode_ = false;
+  int groupDoubleTapMs_ = 400;
+  int lastRecalledGroup_ = 0;
+  QElapsedTimer lastGroupRecallTimer_;
   int panStep_ = 32;
   int edgeScrollMargin_ = 12;
   int edgeScrollStep_ = 16;

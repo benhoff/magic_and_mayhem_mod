@@ -1146,6 +1146,234 @@ class PlayerSettings(unittest.TestCase):
             with self.assertRaises(ValueError):player.player_settings(root)
 
 
+class PureNativeDoctorAndSaveImport(unittest.TestCase):
+    def _build_synthetic_sav(self, difficulty=2, world_marker=0, bad_controller=False, corrupt=False):
+        import struct
+        codec_spec = importlib.util.spec_from_file_location('cfg_codec_test', ROOT / 'tools/decode-cfg.py')
+        codec = importlib.util.module_from_spec(codec_spec)
+        codec_spec.loader.exec_module(codec)
+
+        def make_wizard(active=False, name='', mana=50, hp=200, ctrl=15, xp=0,
+                        tals=(0, 0, 0), inv=(), spells=(), grimoire=None):
+            prefix = bytearray(0x14a)
+            struct.pack_into('<3I', prefix, 0, 1 if active else 0, 1 if active else 0, 0)
+            enc = name.encode('ascii')[:15]
+            prefix[0x0c:0x0c + len(enc)] = enc
+            struct.pack_into('<5i', prefix, 0x3c, mana, hp, ctrl, 45, 45)
+            struct.pack_into('<I', prefix, 0x58, xp)
+            for i in range(25):
+                struct.pack_into('<I', prefix, 0x8c + i * 4, inv[i] if i < len(inv) else 0xffffffff)
+            struct.pack_into('<3I', prefix, 0xf0, *tals)
+            struct.pack_into('<2I', prefix, 0xfc, 1, 0)
+            prefix[0x104:0x10a] = b'noname'
+            lst = [0] * 30
+            for i, sp in enumerate(spells):
+                lst[i] = sp
+            ext = b'\x01' + bytes(grimoire) if grimoire is not None else b'\x00'
+            return (bytes(prefix) + struct.pack('<I', 0) + bytes(1000)
+                    + struct.pack('<3I', len(spells), len(spells), len(lst))
+                    + struct.pack(f'<{len(lst)}I', *lst) + ext)
+
+        paths = bytearray(0x200)
+        paths[:22] = b'realms\\Greek\\Greek.CFG'
+        paths[256:261] = b'greek'
+        grim = bytearray(0x57c)
+        grim[7] = 3
+        wizards = [make_wizard(active=True, name='Cornelius', mana=125, hp=460, ctrl=22, xp=208,
+                               tals=(3, 3, 2), inv=(1, 3, 4, 2, 9, 7, 23, 0, 5, 10, 13),
+                               spells=(2, 41, 83, 44, 19, 17, 11, 10), grimoire=grim)] + [make_wizard() for _ in range(79)]
+        realm = bytearray(0x13dc)
+        realm[:5] = b'Greek'
+        struct.pack_into('<3i', realm, 0x100, 0, 13, 14)
+        for i, owner in enumerate((0, 0, 0, 0, 0, 0, 0, 8, 9, 10, 11, 12, 0, 12)):
+            struct.pack_into('<i', realm, 0x138c + i * 4, owner)
+        ctrl = bytearray(0x16c)
+        struct.pack_into('<3I', ctrl, 0, 3, 3, 2)
+        for i in range(63 + 25):
+            struct.pack_into('<i', ctrl, 12 + i * 4, -1)
+        for slot_idx, ing in ((0, 10), (1, 1), (2, 5), (21, 13), (42, 9)):
+            struct.pack_into('<i', ctrl, 12 + slot_idx * 4, ing)
+        if bad_controller:
+            struct.pack_into('<i', ctrl, 12 + 3 * 4, 2)
+        globs = bytearray(0x18)
+        struct.pack_into('<I', globs, 0x14, difficulty)
+        plain = (struct.pack('<3I', 0x00564153, 20, 999) + bytes(paths) + b''.join(wizards)
+                 + bytes(realm) + bytes(ctrl) + bytes(globs) + bytes(0x3268)
+                 + struct.pack('<3I', 5800, 3970, world_marker))
+
+        seed = 0x13579bdf
+        raw = bytearray(struct.pack('<5I', seed, len(plain),
+                                    codec.alternating_checksum(plain),
+                                    codec.alternating_checksum(plain), 0) + plain)
+        gen = codec.CipherGenerator(seed)
+        off = 4
+        while off + 4 <= len(raw):
+            struct.pack_into('<I', raw, off, struct.unpack_from('<I', raw, off)[0] ^ gen.next())
+            off += 4
+        for i in range(off, len(raw)):
+            raw[i] ^= gen.next() & 0xff
+        if corrupt:
+            raw[-1] ^= 0xff
+        return bytes(raw), plain
+
+    def test_doctor_reports_ready_and_missing_prerequisites(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            game = root / 'working/game-nocd'
+            for rel in ('Realms/Celtic/Plains/Terrain.spr', 'Sounds/Sounds.ini',
+                        'CFG/music.cfg', 'CFG/Encrypted/spells.cfg'):
+                p = game / rel
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_bytes(b'fixture')
+            music = root / 'working/assets/native-cd-audio-20261012'
+            music.mkdir(parents=True)
+            (music / 'manifest.json').write_text('{}')
+            (music / 'Track02.wav').write_bytes(b'RIFF')
+
+            out = io.StringIO()
+            with patch.dict(os.environ, {}, clear=True), \
+                 patch.object(player.shutil, 'which', return_value='/usr/bin/fixture'), \
+                 contextlib.redirect_stdout(out):
+                rc = player.main(['--doctor', '--json'], root=root)
+            self.assertEqual(rc, 0)
+            doc = json.loads(out.getvalue())
+            self.assertTrue(doc['pure_native_ready'])
+            self.assertTrue(doc['music_catalog']['present'])
+            self.assertEqual(doc['music_catalog']['track_wavs'], 1)
+
+            # Remove a required asset -> doctor returns 1 with remediation hint.
+            (game / 'Sounds/Sounds.ini').unlink()
+            out2 = io.StringIO()
+            with patch.dict(os.environ, {}, clear=True), \
+                 patch.object(player.shutil, 'which', return_value='/usr/bin/fixture'), \
+                 contextlib.redirect_stdout(out2):
+                rc2 = player.main(['--doctor', '--json'], root=root)
+            self.assertEqual(rc2, 1)
+            doc2 = json.loads(out2.getvalue())
+            self.assertFalse(doc2['pure_native_ready'])
+            self.assertFalse(doc2['assets']['sounds_ini'])
+            self.assertTrue(doc2['remediation'])
+
+    def test_import_sav_standalone_and_negative_controls(self):
+        sav_bytes, vas_bytes = self._build_synthetic_sav()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            # Copy import-original-save.py reference by passing real ROOT for loader,
+            # while outputting into temp directory via --campaign-saves.
+            sav_path = root / 'greek_slot.sav'
+            vas_path = root / 'greek_slot.vas'
+            sav_path.write_bytes(sav_bytes)
+            vas_path.write_bytes(vas_bytes)
+            saves_dir = root / 'out-saves'
+
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                rc = player.main([
+                    '--import-sav', str(sav_path),
+                    '--campaign-saves', str(saves_dir),
+                    '--json',
+                ], root=ROOT)
+            self.assertEqual(rc, 0)
+            summary = json.loads(out.getvalue())
+            self.assertEqual(summary['wizard_name'], 'Cornelius')
+            self.assertEqual(summary['active_realm'], 1)
+            self.assertEqual(summary['experience_points'], 208)
+            self.assertEqual(summary['controlled_regions'], 8)
+            saved_json = json.loads(Path(summary['imported_save']).read_text())
+            self.assertEqual(saved_json['schema'], 1)
+            self.assertEqual(saved_json['wizard_name'], 'Cornelius')
+            self.assertEqual(len(saved_json['talisman_loadout']), 5)
+            self.assertEqual(saved_json['stats'][0:3], [125, 460, 22])
+
+            # Plain .vas imports identically with custom slot name.
+            out_vas = io.StringIO()
+            with contextlib.redirect_stdout(out_vas):
+                rc_vas = player.main([
+                    '--import-sav', str(vas_path),
+                    '--campaign-saves', str(saves_dir),
+                    '--import-slot', 'my_greek_run',
+                    '--json',
+                ], root=ROOT)
+            self.assertEqual(rc_vas, 0)
+            self.assertTrue((saves_dir / 'my_greek_run.json').is_file())
+
+            # Mid-battle save (worldMarker == 0x17) is refused by default and allowed with --strip-active-battle.
+            battle_sav = root / 'midbattle.sav'
+            battle_sav.write_bytes(self._build_synthetic_sav(world_marker=0x17)[0])
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                rc_refused = player.main(['--import-sav', str(battle_sav), '--campaign-saves', str(saves_dir)], root=ROOT)
+            self.assertEqual(rc_refused, 1)
+            self.assertIn('mid-battle', err.getvalue())
+
+            out_stripped = io.StringIO()
+            with contextlib.redirect_stdout(out_stripped):
+                rc_stripped = player.main([
+                    '--import-sav', str(battle_sav),
+                    '--campaign-saves', str(saves_dir),
+                    '--strip-active-battle',
+                    '--json',
+                ], root=ROOT)
+            self.assertEqual(rc_stripped, 0)
+
+            # Corrupt checksum, bad difficulty, dangling spellbox slot, and symlinks all fail closed.
+            for name, payload in (
+                ('corrupt.sav', self._build_synthetic_sav(corrupt=True)[0]),
+                ('bad_diff.sav', self._build_synthetic_sav(difficulty=4)[0]),
+                ('bad_ctrl.sav', self._build_synthetic_sav(bad_controller=True)[0]),
+            ):
+                bad_path = root / name
+                bad_path.write_bytes(payload)
+                with contextlib.redirect_stderr(io.StringIO()):
+                    self.assertEqual(
+                        player.main(['--import-sav', str(bad_path), '--campaign-saves', str(saves_dir)], root=ROOT),
+                        1,
+                        msg=f'{name} must be refused',
+                    )
+            sym = root / 'link.sav'
+            sym.symlink_to(sav_path)
+            with contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(
+                    player.main(['--import-sav', str(sym), '--campaign-saves', str(saves_dir)], root=ROOT), 1
+                )
+
+    def test_campaign_alias_spellbook_shortcut_and_music_dir(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            game = root / 'working/game-nocd'
+            (game / 'Realms/Celtic/Plains').mkdir(parents=True)
+            (game / 'Realms/Celtic/Plains/Terrain.spr').write_bytes(b'SPR')
+            music = root / 'music-cat'
+            music.mkdir()
+            (music / 'manifest.json').write_text('{}')
+
+            with patch.dict(os.environ, {}, clear=True), \
+                 patch.object(player.shutil, 'which', return_value='/usr/bin/cmake'), \
+                 patch.object(player.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0)) as run, \
+                 contextlib.redirect_stdout(io.StringIO()):
+                rc = player.main(['--campaign', '--music-dir', str(music)], root=root)
+            self.assertEqual(rc, 0)
+            self.assertIn('--native-campaign', run.call_args.args[0])
+            self.assertEqual(run.call_args.kwargs['env']['MNM_MUSIC_CATALOG'], str(music.resolve()))
+
+            with patch.dict(os.environ, {}, clear=True), \
+                 patch.object(player.shutil, 'which', return_value='/usr/bin/cmake'), \
+                 patch.object(player.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0)) as run, \
+                 contextlib.redirect_stdout(io.StringIO()):
+                rc2 = player.main(['--spellbook', '--music-dir', str(music)], root=root)
+            self.assertEqual(rc2, 0)
+            cmd2 = run.call_args.args[0]
+            self.assertIn('--native-battle', cmd2)
+            self.assertEqual(cmd2[cmd2.index('--native-battle') + 1], 'spellbook')
+            self.assertEqual(run.call_args.kwargs['env']['MNM_MUSIC_CATALOG'], str(music.resolve()))
+
+            # Invalid --music-dir (missing manifest.json) is refused cleanly.
+            bad_music = root / 'empty-music'
+            bad_music.mkdir()
+            with contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(player.main(['--campaign', '--music-dir', str(bad_music)], root=root), 1)
+
+
 original_prepare = player.prepare_prefix
 
 def run_report(path):

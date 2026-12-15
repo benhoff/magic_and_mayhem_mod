@@ -1,7 +1,9 @@
 #pragma once
 
 #include "hud_snapshot.hpp"
+#include <QElapsedTimer>
 #include <QWidget>
+#include <array>
 #include <optional>
 #include <vector>
 
@@ -48,6 +50,8 @@ public:
 
   QLabel *selectionSummaryLabel() const { return selectionSummaryLabel_; }
   QWidget *commanderBar() const { return commanderBar_; }
+  QWidget *controlGroupsBar() const { return controlGroupsBar_; }
+  QPushButton *idleCreaturesButton() const { return idleCreaturesButton_; }
   bool isCommanderVisible() const;
 
 Q_SIGNALS:
@@ -56,6 +60,8 @@ Q_SIGNALS:
   void formationSelected(mnm::hud::Formation formation);
   void stanceSelected(mnm::hud::Stance stance);
   void directiveSelected(mnm::hud::CommanderDirective directive);
+  void controlGroupSelected(int group, bool focusCamera);
+  void cycleIdleCreatureRequested();
 
 private:
   void rebuildRoster(const std::vector<const HudUnitSnapshot *> &selectedUnits);
@@ -77,6 +83,13 @@ private:
   QPushButton *patrolButton_ = nullptr;
   QPushButton *stopButton_ = nullptr;
   QLabel *commandHint_ = nullptr;
+
+  // Control-group & idle-creature strip
+  QWidget *controlGroupsBar_ = nullptr;
+  std::array<QPushButton *, 9> groupButtons_{};
+  QPushButton *idleCreaturesButton_ = nullptr;
+  int lastClickedGroup_ = 0;
+  QElapsedTimer lastGroupClickTimer_;
 
   // Unit inspection / roster strip
   QLabel *portraitLabel_ = nullptr;
