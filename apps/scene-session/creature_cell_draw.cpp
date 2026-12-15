@@ -269,6 +269,28 @@ void appendCreature(std::vector<SceneCreatureCellDraw>& rows,std::size_t index,
             rows.push_back(row);
         }
     }
+    const auto emitOverlays=[&](bool afterOwner) {
+        if (style.overlays.empty()) return;
+        const int ovShade=quantize(shade+32);
+        for (const auto& ov:style.overlays) {
+            if (ov.afterOwner!=afterOwner) continue;
+            auto ovDepth=depth;
+            ovDepth.priority=checkedInt((ov.noWrap?std::int64_t(0):std::int64_t(wrap))+ov.priorityDelta);
+            const int ox=checkedInt(anchorX+ov.offsetX);
+            const int oy=checkedInt(anchorY+ov.offsetY);
+            SceneCreatureCellDraw row{index,ov.kind,ox,oy,reconstruction::spriteDepthKey(ovDepth,view),ovShade};
+            row.bodyFrameOverride=ov.frame;
+            row.overlayResource=ov.resource;
+            rows.push_back(row);
+            if (ov.emitShadow) {
+                SceneCreatureCellDraw srow{index,1,ox,checkedInt(std::int64_t(oy)+shadowOffset(map,catalog,visit,actor)),
+                    reconstruction::spriteDepthKey(ovDepth,view),ovShade};
+                srow.bodyFrameOverride=ov.frame;
+                srow.overlayResource=ov.resource;
+                rows.push_back(srow);
+            }
+        }
+    };
     const auto emitOwnerIcon=[&] {
         if (!cells.ownerIcons) return;
         if (!style.ownerIcon) throw std::invalid_argument("Creature cell owner icon state unavailable");
@@ -285,7 +307,9 @@ void appendCreature(std::vector<SceneCreatureCellDraw>& rows,std::size_t index,
         rows.push_back({index,31,checkedInt(anchorX+icon.attachment.x),checkedInt(anchorY+icon.attachment.y),
             reconstruction::spriteDepthKey(iconDepth,view),quantize(shade+32),frame});
     };
+    emitOverlays(false);
     emitOwnerIcon();
+    emitOverlays(true);
     // SM09 target corner markers (004fb602..004fb840), selection corners + task
     // icon (004fb84c..004fbc50), and post-queue vertical health bar (0058f7d0/0058f890).
     if (style.visual && style.visual->secondaryAttachment) {

@@ -50,6 +50,16 @@ struct SceneCreatureVisualState {
   std::array<reconstruction::AnimationOffset, 4> corners{};
   std::optional<SceneVerticalBar> healthBar;
 };
+struct SceneCreatureOverlay {
+  assets::ResourceId resource;
+  std::uint32_t frame = 0;
+  std::int32_t offsetX = 0, offsetY = 0;
+  std::int32_t priorityDelta = 0;
+  int kind = 31;
+  bool noWrap = false;
+  bool afterOwner = false;
+  bool emitShadow = false;
+};
 struct SceneCreatureDrawState {
   reconstruction::AnimationOffset residual;
   std::optional<game::Point> route;
@@ -69,6 +79,7 @@ struct SceneCreatureDrawState {
   bool pointerHit = false;
   std::array<int,2> secondaryKinds{{-1,-1}};
   std::optional<SceneCreatureVisualState> visual;
+  std::vector<SceneCreatureOverlay> overlays;
 };
 struct SceneCreatureCells {
   int player = -1;

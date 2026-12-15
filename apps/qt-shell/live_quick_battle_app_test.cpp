@@ -10,6 +10,7 @@
 #include <QMainWindow>
 #include <QPushButton>
 #include <QListWidget>
+#include <QSlider>
 #include <QComboBox>
 #include <QKeyEvent>
 #include <QMouseEvent>
@@ -82,7 +83,45 @@ void installQuickBattleAppTest(QApplication& app,QMainWindow& window,LiveMenuSes
         QTimer::singleShot(0,&window,[e,&window,path,stage,fail]{
 
             const char* buttons[]={"mainMenuAction2","quickBattleAction2","singlePlayerMap","mapSelectionOk","singlePlayerStart","spellboxOK","quickResultAction1","quickResultAction2","quickBattleAction3","mainMenuAction4"};
+            if(stage==2 && !qEnvironmentVariable("MNM_QUICK_BATTLE_SPELLS").isEmpty()){
+                for(int idx:{1,2,3}){
+                    auto* slider=window.findChild<QSlider*>(QString("singlePlayerSlider%1").arg(idx));
+                    if(!slider){fail("Quick Battle spell setup slider unavailable");return;}
+                    slider->setValue(slider->maximum());
+                }
+            }
             if(stage==3){auto* list=window.findChild<QListWidget*>("mapSelectionList");if(!e->valid||!list||list->count()<=e->mapRow){e->valid=false;return;}const auto* selected=list->item(e->mapRow);e->mapId=selected->data(Qt::UserRole).toString();e->mapName=selected->text();list->setCurrentRow(e->mapRow);}
+            if(stage==5 && !qEnvironmentVariable("MNM_QUICK_BATTLE_SPELLS").isEmpty()){
+                auto* box=window.findChild<SpellboxWidget*>("liveSpellSelection");
+                if(!box){fail("Quick Battle spell loadout unavailable");return;}
+                const auto inventory=box->inventory();
+                for(const auto& slot:inventory.talismans){
+                    if(!box->removeItem(slot.id)){fail("Quick Battle spell loadout removal failed");return;}
+                }
+                const auto requested=qEnvironmentVariable("MNM_QUICK_BATTLE_SPELLS").split(',',Qt::SkipEmptyParts);
+                QSet<QString> usedItems,usedSlots;
+                QStringList equipped;
+                for(const auto& want:requested){
+                    const auto target=want.trimmed();
+                    bool assigned=false;
+                    for(const auto& slot:inventory.talismans){
+                        if(usedSlots.contains(slot.id))continue;
+                        for(const auto& item:inventory.items){
+                            if(usedItems.contains(item.id))continue;
+                            if(item.spells[int(slot.alignment)].id!=target)continue;
+                            if(!box->assignItem(item.id,slot.id))continue;
+                            usedItems.insert(item.id);
+                            usedSlots.insert(slot.id);
+                            equipped.append(target);
+                            assigned=true;
+                            break;
+                        }
+                        if(assigned)break;
+                    }
+                    if(!assigned){fail("Quick Battle offered inventory cannot supply spell "+target);return;}
+                }
+                std::fprintf(stderr,"Quick Battle equipped spell IDs %s\n",qPrintable(equipped.join(',')));
+            }
             if(stage==5 && qEnvironmentVariableIntValue("MNM_QUICK_BATTLE_COMBAT_HUD")==1){
                 auto* box=window.findChild<SpellboxWidget*>("liveSpellSelection");
                 if(!box){fail("Combat HUD loadout unavailable");return;}
@@ -124,6 +163,24 @@ void installQuickBattleAppTest(QApplication& app,QMainWindow& window,LiveMenuSes
         auto* viewport=dynamic_cast<GlViewport*>(window.findChild<QWidget*>("nativeGameViewport"));
         if(!viewport||!viewport->isVisible()||!p.active||p.frames<e->initialFrames+3||p.paints<e->initialPaints+3||e->worldClock.elapsed()<(qEnvironmentVariableIntValue("MNM_ACCEPTANCE_PILOT")==1?2000:6000))return;
         if(!qEnvironmentVariable("MNM_ACCEPTANCE_CAPTURE_DIRECTORY").isEmpty() && !viewport->swappedWorldGeneration())return;
+        const auto readyFile=qEnvironmentVariable("MNM_QUICK_BATTLE_WORLD_READY_FILE");
+        const auto doneFile=qEnvironmentVariable("MNM_QUICK_BATTLE_DONE_FILE");
+        if(!readyFile.isEmpty() && e->worldVisits==1){
+            if(!QFile::exists(readyFile)){
+                const auto rect=viewport->imageRect();
+                const auto origin=viewport->mapToGlobal(rect.topLeft().toPoint());
+                QFile rf(readyFile);
+                if(rf.open(QIODevice::WriteOnly)){
+                    rf.write(QJsonDocument(QJsonObject{
+                        {"x",origin.x()},{"y",origin.y()},
+                        {"w",qRound(rect.width())},{"h",qRound(rect.height())},
+                        {"evidence_dir",session.evidenceDirectory()}
+                    }).toJson(QJsonDocument::Compact));
+                    rf.flush();
+                }
+            }
+            if(!doneFile.isEmpty() && !QFile::exists(doneFile))return;
+        }
         if(qEnvironmentVariableIntValue("MNM_QUICK_BATTLE_HUD_TOOLTIP_TEST")==1 && e->worldVisits==1){
             if(!tooltipHover->isValid()){
                 const auto size=viewport->frameSize();

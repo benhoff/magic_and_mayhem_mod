@@ -159,6 +159,7 @@ LiveSceneWorldInput decodeLiveSceneWorld(const assets::Bytes& bytes,std::uint64_
     std::optional<std::pair<std::size_t,Word>> particleExtSection;
     std::optional<std::pair<std::size_t,Word>> trailsSection;
     std::optional<std::pair<std::size_t,Word>> controlsSection;
+    std::optional<std::pair<std::size_t,Word>> creatureOverlaysSection;
     if (extensible) {
         const auto extStart=snapshotBytes;
         require(bytes.size()>=extStart+MNM_LSW_EXT_COUNT_BYTES,"Live scene extension count extent");
@@ -201,6 +202,10 @@ LiveSceneWorldInput decodeLiveSceneWorld(const assets::Bytes& bytes,std::uint64_
                 require(payloadBytes==MNM_LSW_SCENE_CONTROLS_BYTES,
                         "Live scene controls extension size");
                 controlsSection={snapshotBytes,payloadBytes};
+            } else if (tag==MNM_LSW_EXT_CREATURE_OVERLAYS) {
+                require(payloadBytes>=MNM_LSW_CREATURE_OVERLAY_HEADER,
+                        "Live scene creature overlays extension size");
+                creatureOverlaysSection={snapshotBytes,payloadBytes};
             } else {
                 require(!(flags&MNM_LSW_EXT_REQUIRED),"Unsupported required live scene extension");
             }
@@ -762,6 +767,36 @@ LiveSceneWorldInput decodeLiveSceneWorld(const assets::Bytes& bytes,std::uint64_
             input.boxSelectRect=reconstruction::TerrainViewport{
                 signedWord(sc+4*MNM_LSW_SC_BOX_LEFT),signedWord(sc+4*MNM_LSW_SC_BOX_TOP),
                 signedWord(sc+4*MNM_LSW_SC_BOX_RIGHT),signedWord(sc+4*MNM_LSW_SC_BOX_BOTTOM)};
+        }
+    }
+    if (creatureOverlaysSection) {
+        const auto* co=p+creatureOverlaysSection->first;
+        const auto count=word(co);
+        require(count<=MNM_LSW_CREATURE_OVERLAYS_MAX &&
+                creatureOverlaysSection->second==MNM_LSW_CREATURE_OVERLAY_HEADER+count*MNM_LSW_CREATURE_OVERLAY_ROW,
+                "Live scene creature overlays header or extent");
+        co+=MNM_LSW_CREATURE_OVERLAY_HEADER;
+        input.creatureOverlays.reserve(count);
+        for (Word i=0;i<count;++i,co+=MNM_LSW_CREATURE_OVERLAY_ROW) {
+            const auto slot=word(co+4*MNM_LSW_CO_SLOT);
+            const auto art=word(co+4*MNM_LSW_CO_ART);
+            const auto frames=word(co+4*MNM_LSW_CO_FRAMES);
+            const auto frame=word(co+4*MNM_LSW_CO_FRAME);
+            const auto fbytes=word(co+4*MNM_LSW_CO_FRAME_BYTES);
+            const auto fhash=word(co+4*MNM_LSW_CO_FRAME_HASH);
+            const auto kind=signedWord(co+4*MNM_LSW_CO_KIND);
+            const auto flags=word(co+4*MNM_LSW_CO_FLAGS);
+            require(slot<MNM_LSW_ACTORS && art && frames && frames<=8192 && frame<frames &&
+                    fbytes>=40 && fbytes<=128*1024 && (kind==31 || kind==2) &&
+                    !(flags&~MNM_LSW_CO_ALL_FLAGS) && !word(co+4*MNM_LSW_CO_RESERVED),
+                    "Live scene creature overlay row");
+            input.creatureOverlays.push_back({
+                slot,art,frames,frame,fbytes,fhash,
+                signedWord(co+4*MNM_LSW_CO_OFFSET_X),signedWord(co+4*MNM_LSW_CO_OFFSET_Y),
+                signedWord(co+4*MNM_LSW_CO_PRIORITY),kind,
+                (flags&MNM_LSW_CO_NO_WRAP)!=0,(flags&MNM_LSW_CO_AFTER_OWNER)!=0,
+                (flags&MNM_LSW_CO_EMIT_SHADOW)!=0
+            });
         }
     }
     return input;

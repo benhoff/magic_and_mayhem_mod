@@ -442,6 +442,7 @@ static int live_scene_effect_height_clipped(u32 entity,u32 type,u32 manager,cons
         const struct LiveScenePool* epool=live_scene_pools+1;
         const u32 ebase=word((void*)epool->manager), ecap=word((void*)(epool->manager+4));
         const u32 pslot=word((void*)(entity+0x60));
+        if (pslot==~0u) return 0;
         if (!ebase || pslot>=ecap || pslot>=MNM_LSW_EFFECTS ||
             ebase>~0u-(pslot+1)*epool->stride) return -1;
         const u32 parent=ebase+pslot*epool->stride;
@@ -466,6 +467,7 @@ static int live_scene_effect_height_clipped(u32 entity,u32 type,u32 manager,cons
         type==72 || type==73 || type==74 || type==76 || type==77 || type==80) {
         const u32 abase=word((void*)0x6def58), acap=word((void*)0x6def5c);
         const u32 aslot=word((void*)(entity+(type==51 || type==52?0x44:0x48)));
+        if (aslot==~0u) return 0;
         if (!abase || aslot>=acap || aslot>=MNM_LSW_ACTORS ||
             abase>~0u-(aslot+1)*0xe4b) return -1;
         const u32 actor=abase+aslot*0xe4b;
@@ -498,9 +500,10 @@ static int live_scene_effect_draw(const u8* packet,u32 entities,const Grid* g,u8
         if (type>=256 || !manager || manager>~0u-(0x18+type*12) ||
             !readable(manager+0x10+type*12,8)) return 0;
         const int always=live_scene_effect_always_visible(entity,type);
-        const int clipped=live_scene_effect_height_clipped(entity,type,manager,g,
+        const int drawn=word(row+MNM_LSW_ENTITY_VISUAL)!=MNM_LSW_DISPLAY_ABSENT;
+        const int clipped=drawn?live_scene_effect_height_clipped(entity,type,manager,g,
             word(row+MNM_LSW_ENTITY_CELL),word(row+MNM_LSW_ENTITY_CELL+4),
-            word(row+MNM_LSW_ENTITY_CELL+8));
+            word(row+MNM_LSW_ENTITY_CELL+8)):0;
         if (always<0 || clipped<0) return 0;
         u32 flags=0;
         if (word((void*)(manager+0x10+type*12))) flags|=MNM_LSW_EF_LIT;
@@ -628,7 +631,7 @@ static int live_scene_creature_ext(const u8* packet,u32 entities,u8** end) {
         const int sink=raw_sink?(int)(short)(raw_sink&0xffffu):-30000;
         u32 flags=0;
         if (word((void*)(actor+0x798)) && word((void*)(actor+0xa0))!=1 &&
-            *(const u8*)(actor+0x7cd)!=3)
+            word((void*)(actor+0x7cd))!=3u)
             flags|=MNM_LSW_CE_LEVITATE_JITTER;
         if (word((void*)(actor+0x821))) flags|=MNM_LSW_CE_RESET_SECONDARY_SHADE;
         if (word((void*)(actor+0xe4)) || raise_dead) flags|=MNM_LSW_CE_ALIVE_OR_RAISE_DEAD;
@@ -691,6 +694,116 @@ static int live_scene_controls(u8** end,const u8* limit) {
     put(out+4*MNM_LSW_SC_CLIP_PAD_Y,word((void*)0x6e1f74));
     copy(out+4*MNM_LSW_SC_BOX_LEFT,(const u8*)0x690438,16);
     out+=MNM_LSW_SCENE_CONTROLS_BYTES;
+    *end=out;
+    return 1;
+}
+
+/* Tag 7: active creature status overlays (0x4fa9c2..0x4fb590). */
+static int live_scene_append_overlay(u8** out_ptr,const u8* limit,u32* count,u32 slot,
+        u32 disp,u32 asset,int prio,u32 kind,int use_offsets,int ax,int ay,u32 flags,int add_half_h) {
+    if (!disp || !asset || !readable(disp,16) || word((void*)disp) || !readable(asset,0x114))
+        return 1;
+    const u32 spr=word((void*)(asset+0x110));
+    if (!spr || !readable(spr,16)) return 1;
+    const u32 h=word((void*)spr), table=word((void*)(spr+8)), data=word((void*)(spr+12));
+    if (!readable(h,16) || word((void*)(h+8))!=4) return 0;
+    const u32 last=word((void*)(h+12)), raw=word((void*)(disp+4)), index=raw>last?0:raw;
+    if (index>=last || last>8192 || index*4>~0u-table || !readable(table+index*4,4)) return 0;
+    const u32 offset=word((void*)(table+index*4));
+    if (!data || offset>~0u-data || !readable(data+offset,40)) return 0;
+    const u8* frame=(const u8*)(data+offset);
+    const u32 bytes=word(frame), fh=word(frame+8);
+    if (bytes<40 || bytes>128*1024 || !readable((u32)frame,bytes)) return 0;
+    const u32 revision=live_scene_art(spr,last);
+    if (!revision) return 0;
+    if (*count>=MNM_LSW_CREATURE_OVERLAYS_MAX || limit<*out_ptr ||
+        (u32)(limit-*out_ptr)<MNM_LSW_CREATURE_OVERLAY_ROW) return 0;
+    const int ox=ax+(use_offsets?(int)word((void*)(disp+8)):0);
+    const int oy=ay+(use_offsets?(int)word((void*)(disp+12)):0)+(add_half_h?(int)(fh>>1):0);
+    u8* row=*out_ptr;
+    put(row+4*MNM_LSW_CO_SLOT,slot);
+    put(row+4*MNM_LSW_CO_ART,revision);
+    put(row+4*MNM_LSW_CO_FRAMES,last);
+    put(row+4*MNM_LSW_CO_FRAME,index);
+    put(row+4*MNM_LSW_CO_FRAME_BYTES,bytes);
+    put(row+4*MNM_LSW_CO_FRAME_HASH,mnm_lsw_frame_hash(frame,bytes));
+    put(row+4*MNM_LSW_CO_OFFSET_X,(u32)ox);
+    put(row+4*MNM_LSW_CO_OFFSET_Y,(u32)oy);
+    put(row+4*MNM_LSW_CO_PRIORITY,(u32)prio);
+    put(row+4*MNM_LSW_CO_KIND,kind);
+    put(row+4*MNM_LSW_CO_FLAGS,flags);
+    put(row+4*MNM_LSW_CO_RESERVED,0u);
+    *out_ptr=row+MNM_LSW_CREATURE_OVERLAY_ROW;
+    ++*count;
+    return 1;
+}
+
+static int live_scene_creature_overlays(const u8* packet,u32 entities,u8** end,const u8* limit) {
+    const u32 manager=live_scene_pools[0].manager;
+    const u32 pool=word((void*)manager);
+    u8* header=*end;
+    if (limit<header || (u32)(limit-header)<MNM_LSW_CREATURE_OVERLAY_HEADER) return 0;
+    u8* out=header+MNM_LSW_CREATURE_OVERLAY_HEADER;
+    u32 count=0;
+    for (u32 i=0;i<entities;++i) {
+        const u8* row=packet+MNM_LSW_HEADER+i*MNM_LSW_ENTITY_BYTES;
+        if (word(row+MNM_LSW_ENTITY_FAMILY)) continue;
+        const u32 slot=word(row+MNM_LSW_ENTITY_SLOT), actor=pool+slot*0xe4b;
+        const u32 display=word((void*)(actor+0xb4));
+        if (!readable(display,0x2c)) continue;
+        const int ax1=(int)word((void*)(display+0x1c)), ay1=(int)word((void*)(display+0x20));
+        const int ax2=(int)word((void*)(display+0x24)), ay2=(int)word((void*)(display+0x28));
+        const int alive=word((void*)(actor+0xe4))!=0;
+        const u32 mount=word((void*)(actor+0x7cd));
+        const u32 width=word(row+MNM_LSW_ENTITY_WIDTH);
+        const u32 type=word((void*)(actor+0xa8));
+        if (alive && word((void*)(actor+0x124)) &&
+            !live_scene_append_overlay(&out,limit,&count,slot,word((void*)(actor+0x130)),word((void*)(actor+0x148)),7,31,0,ax1,ay1,0,0))
+            return 0;
+        if (alive && mount==1u &&
+            !live_scene_append_overlay(&out,limit,&count,slot,word((void*)(actor+0x7d9)),word((void*)(actor+0x7f1)),8,31,1,ax1,ay1,MNM_LSW_CO_NO_WRAP,0))
+            return 0;
+        if (alive && word((void*)(actor+0x889)) &&
+            !live_scene_append_overlay(&out,limit,&count,slot,word((void*)(actor+0x85d)),word((void*)(actor+0x875)),9,31,1,ax1,ay1,0,0))
+            return 0;
+        if (alive && word((void*)(actor+0x8d1)) &&
+            !live_scene_append_overlay(&out,limit,&count,slot,word((void*)0x6df150),word((void*)0x6df168),10,31,1,ax1,ay1,0,0))
+            return 0;
+        if (word((void*)(actor+0x8bd)) &&
+            !live_scene_append_overlay(&out,limit,&count,slot,word((void*)(actor+0x891)),word((void*)(actor+0x8a9)),11,31,1,ax1,ay1,0,0))
+            return 0;
+        if (alive && word((void*)(actor+0x780)) &&
+            !live_scene_append_overlay(&out,limit,&count,slot,word((void*)0x6df060),word((void*)0x6df078),12,31,0,ax1,ay1,0,0))
+            return 0;
+        if (alive && word((void*)(actor+0x8d5)) &&
+            !live_scene_append_overlay(&out,limit,&count,slot,word((void*)0x6df090),word((void*)0x6df0a8),13,2,1,ax1,ay1,0,0))
+            return 0;
+        if (alive && word((void*)(actor+0x963)) &&
+            !live_scene_append_overlay(&out,limit,&count,slot,word((void*)0x6df0f0),word((void*)0x6df108),14,2,1,ax1,ay1,0,0))
+            return 0;
+        if (alive && *(const u8*)(actor+0x962) &&
+            !live_scene_append_overlay(&out,limit,&count,slot,word((void*)0x6df0c0),word((void*)0x6df0d8),15,31,1,ax1,ay1,0,0))
+            return 0;
+        if (alive && word((void*)(actor+0x78c)) &&
+            !live_scene_append_overlay(&out,limit,&count,slot,word((void*)0x6df120),word((void*)0x6df138),16,31,1,ax1,ay1,0,0))
+            return 0;
+        if (alive && mount==3u &&
+            !live_scene_append_overlay(&out,limit,&count,slot,word((void*)(actor+0x7d9)),word((void*)(actor+0x7f1)),5,31,1,
+                width==2u?ax2:ax1,width==2u?ay2:ay1,0,width==2u?0:1))
+            return 0;
+        if (alive && word((void*)(actor+0x744))) {
+            const u32 special=(type==15u || type==1u)?0x6df000u:0x6df030u;
+            if (!live_scene_append_overlay(&out,limit,&count,slot,word((void*)special),word((void*)(special+24u)),8,2,0,ax2,ay2,MNM_LSW_CO_AFTER_OWNER,0))
+                return 0;
+        }
+        if (alive && *(const u8*)(actor+0x7cc) && type<256u && readable(0x5e586cu+type*8u,8)) {
+            const int tx=ax2+(int)word((void*)(0x5e586cu+type*8u));
+            const int ty=ay2+(int)word((void*)(0x5e5870u+type*8u));
+            if (!live_scene_append_overlay(&out,limit,&count,slot,word((void*)(actor+0x7a0)),word((void*)(actor+0x7b8)),5,31,1,tx,ty,MNM_LSW_CO_AFTER_OWNER|MNM_LSW_CO_EMIT_SHADOW,1))
+                return 0;
+        }
+    }
+    put(header,count);
     *end=out;
     return 1;
 }
@@ -817,7 +930,7 @@ static u32 live_scene_inputs(u8* packet,u32 receiver,u32 viewport) {
         if (!live_scene_artifacts(&g,&edit)) return MNM_LSW_ENTITIES_UNAVAILABLE;
         u8* ext_start=edit;
         const u8* ext_limit=ext_start+MNM_LSW_EXT_COUNT_BYTES+MNM_LSW_EXT_MAX_BYTES;
-        put(edit,6u);
+        put(edit,7u);
         edit+=MNM_LSW_EXT_COUNT_BYTES;
         u8* sec_hdr=edit;
         edit+=MNM_LSW_EXT_HEADER_BYTES;
@@ -859,6 +972,13 @@ static u32 live_scene_inputs(u8* packet,u32 receiver,u32 viewport) {
         sec_payload=edit;
         if (!live_scene_controls(&edit,ext_limit)) return MNM_LSW_ENTITIES_UNAVAILABLE;
         put(sec_hdr+4*MNM_LSW_EXT_TAG,MNM_LSW_EXT_SCENE_CONTROLS);
+        put(sec_hdr+4*MNM_LSW_EXT_SIZE,(u32)(edit-sec_payload));
+        put(sec_hdr+4*MNM_LSW_EXT_FLAGS,MNM_LSW_EXT_REQUIRED);
+        sec_hdr=edit;
+        edit+=MNM_LSW_EXT_HEADER_BYTES;
+        sec_payload=edit;
+        if (!live_scene_creature_overlays(packet,entities,&edit,ext_limit)) return MNM_LSW_ENTITIES_UNAVAILABLE;
+        put(sec_hdr+4*MNM_LSW_EXT_TAG,MNM_LSW_EXT_CREATURE_OVERLAYS);
         put(sec_hdr+4*MNM_LSW_EXT_SIZE,(u32)(edit-sec_payload));
         put(sec_hdr+4*MNM_LSW_EXT_FLAGS,MNM_LSW_EXT_REQUIRED);
         if ((u32)(edit-ext_start)>MNM_LSW_EXT_COUNT_BYTES+MNM_LSW_EXT_MAX_BYTES)

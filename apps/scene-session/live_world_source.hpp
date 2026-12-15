@@ -72,6 +72,13 @@ struct LiveSceneWorldInput {
         std::uint32_t bytes, hash, art, frames;
     };
     std::vector<Artifact> artifacts;
+    struct CreatureOverlay {
+        std::uint32_t slot, art, frames, frame, bytes, hash;
+        std::int32_t offsetX, offsetY, priorityDelta;
+        int kind;
+        bool noWrap, afterOwner, emitShadow;
+    };
+    std::vector<CreatureOverlay> creatureOverlays;
     int artifactLightThreshold = -129;
     std::optional<LiveSceneQueueWitness> reference;
 };

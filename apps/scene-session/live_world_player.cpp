@@ -645,6 +645,47 @@ SceneFramePlan LiveSceneWorldPlayer::prepare(const LiveSceneWorldInput& input,bo
         }
         source.entities.push_back(std::move(entity));
     }
+    if (!input.creatureOverlays.empty()) {
+        std::map<std::uint32_t,std::size_t> creatureIndex;
+        for (std::size_t i=0;i<source.entities.size();++i) {
+            if (source.entities[i].identity.family==game::Family::creature && source.entities[i].creatureDraw)
+                creatureIndex[source.entities[i].identity.slot]=i;
+        }
+        for (const auto& ov:input.creatureOverlays) {
+            const auto at=creatureIndex.find(ov.slot);
+            if (at==creatureIndex.end()) continue;
+            std::optional<assets::ResourceId> resolved;
+            ArtifactBindKey artKey{ov.art,ov.frames,ov.frame,ov.bytes,ov.hash};
+            if (!optBaseline_) {
+                if (const auto it=artifactBindCache_.find(artKey);it!=artifactBindCache_.end())
+                    resolved=it->second;
+            }
+            if (!resolved) {
+                const SceneAssetBinding* binding=nullptr;
+                for (const auto& asset:profile_.assets) {
+                    if ((asset.id.kind!=assets::ResourceKind::effect &&
+                         asset.id.kind!=assets::ResourceKind::creature) ||
+                        asset.recipe.format!=assets::ResourceImageFormat::sprite) continue;
+                    const auto& revision=fingerprints(asset.recipe.image);
+                    if (revision.hash!=ov.art || revision.frames.size()!=ov.frames ||
+                        ov.frame>=revision.frames.size() ||
+                        !(revision.frames[ov.frame]==Fingerprint{ov.bytes,ov.hash})) continue;
+                    if (binding) throw std::invalid_argument("Ambiguous live creature overlay sprite");
+                    binding=&asset;
+                }
+                if (!binding) throw std::invalid_argument("Live creature overlay differs from registered sprite banks");
+                resolved=binding->id;
+                if (!optBaseline_ && artifactBindCache_.size()<4096)
+                    artifactBindCache_.emplace(artKey,*resolved);
+            }
+            if (std::find(source.specialCatalog.begin(),source.specialCatalog.end(),*resolved)==source.specialCatalog.end())
+                source.specialCatalog.push_back(*resolved);
+            source.entities[at->second].creatureDraw->overlays.push_back({
+                *resolved,ov.frame,ov.offsetX,ov.offsetY,ov.priorityDelta,ov.kind,
+                ov.noWrap,ov.afterOwner,ov.emitShadow
+            });
+        }
+    }
     if (optBaseline_ || rebind || !hasCamera_ || !sameCamera(lastCamera_,input.camera)) {
         scene_->setCamera(input.camera);
         lastCamera_=input.camera;

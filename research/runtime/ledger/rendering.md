@@ -3,6 +3,82 @@
 Record new rendering, `SceneSession`, World/canvas drawing, picking, and
 OpenGL/Qt presentation milestones here (newest first).
 
+## Live-rendering parity & acceptance closure (640×480, display rebuilds, F9 fullscreen, rare spells, Grimoire), 2026-12-14
+
+Closed the remaining live-rendering parity and interactive acceptance gaps on
+the default `./run-native.sh` (`SceneSession` + SM14 full PE32 draw+producer
+bypass) path across 640×480 resolution, live `640×480 ↔ 800×600` display
+rebuilds, F9 fullscreen, cursor corners/HUD tooltips, Grimoire scrolling, and
+rarer spell/effect branches, fixing seven production bugs exposed during live
+pixel-exact and UI verification:
+
+- **Resolution-switch presentation lease deadlock (`apps/qt-shell/native_render_worker.cpp`):**
+  evict idle mismatched-size presentation leases (`f.unique() && f.size() !=
+  rendered_.size()`) before checking `leases.size() < 2`, preventing permanent
+  presentation starvation when switching between `800×600` and `640×480` after
+  both lease slots are populated (regression covered in
+  `tests/native-render-worker-test.cpp`).
+- **Iron Skin `mode == 5` aarch64 `long double` truncation (`reconstruction/rendering/palette_effects.cpp`):**
+  use the template `Real` (`53-bit double` under `PaletteEffectPrecision::binary64`)
+  instead of hardcoded `long double` in mode 3/4/5/6/7 helpers, eliminating
+  128-bit `long double` `-1` LSB truncation on multiple-of-3 RGB sums (regression
+  covered in `tests/palette-effects-test.cpp`).
+- **Teleport `CFX_BLUE` creature/effect palette (`apps/scene-session/session.cpp`):**
+  stopped applying `Terrain.spr`'s `0x57daa0` terrain-tint refresh to creature
+  and effect `paletteIndex == 1` (`Chaos.exe` `0x50573b` and `0x49cb71` build
+  creature/effect palette 1 via `0x57d690(mode=1)` `PaletteEffect::blueTint` and
+  only invoke `0x57daa0` on `Terrain.spr` `0x6de558`).
+- **Lightning/trail `Lines.spr` palette count (`apps/scene-session/session.cpp`):**
+  index kind-9 `Lines.spr` trails at shade `0` matching `0x46a611`
+  (`paletteCount = 2`, single unshaded table), resolving the `+0x0886` trail
+  mismatch.
+- **V24 TLV Tag 7 creature status overlays (`protocols/include/mnm/live_scene_world_v1.h`,
+  `runtime/terrain-handoff/live_scene_world.h`, `apps/scene-session/*`):**
+  added `MNM_LSW_EXT_CREATURE_OVERLAYS = 7` publishing all 13 active creature
+  status overlays (`0x4fa9c2..0x4fb590`, including Haste `0x8d1`, ongoing
+  poison/burn `0x8d5`, shield `0x744`, and carried item `0x7cc`), fixed
+  `live_scene_effect_height_clipped` to skip undrawn effects and unset actor
+  slots (`~0u`) preventing `MNM_LSW_ENTITIES_UNAVAILABLE`, and preserved
+  `state_.visualHistory` across `source.epoch` increments on live
+  `publishedLight` snapshots so skipped ticks do not wipe Haste afterimages.
+- **Grimoire scroll preservation (`apps/qt-shell/grimoire_widget.cpp`):**
+  guarded `setLiveCampaignReader` / `setLiveCampaignEntries` against redundant
+  `populate()` calls so periodic engine refreshes preserve reader scroll position.
+
+The [live observation report](../scene-live-parity-closure-20261214.json)
+(`LSW.scene-live-parity-closure-20261214`, SHA-256
+`f1817a492165c6f6fe4aa6727a9f877a98ebd6a153e057dbffec90aa5febd3cc`, 20,289 bytes)
+records on Apple M1 (`Apple M1 (G13G B1)`, Clang 22.1.8 `-O3 Release`, private
+`1440×1000` KWin + rootful Xwayland, XTest `(420, 290)` verified, `original/`
+`2,927/2,927` verified):
+- **Unit tests (6/6 suites):** `palette-effects-test`,
+  `native-render-worker-test`, `live-scene-world-test`,
+  `menu-resident-quit-test`, `menu-storage-bridge-test`, and
+  `tests/test-native-player-launcher.py` (`84/84`) all passed.
+- **Display, resolution rebuild, fullscreen & HUD (Batch 1):** `640×480`
+  opt-in pixel-exact parity **32/32 compared frames (`9,830,400` pixels, `0`
+  diffs, `0` fallbacks)**; pure-default `./run-native.sh` SM14 `640×480` +
+  Preferences Cancel + Save/Load + live `640×480 ↔ 800×600` display rebuilds +
+  Campaign Battle Results (`screen 6`) + Normal Quit (**910/910 Worlds SM14
+  bypassed, `0` rasters, `0` fallbacks**); pure-default Quick Battle F9
+  fullscreen (4 transitions `1440×1000 ↔ 1180×900`) + 14/14 cursor corners +
+  HUD tooltip hover + Play Again x2 (**411/411 Worlds SM14 bypassed, `0`
+  rasters, `0` fallbacks**).
+- **All 8 rare spells (Batch 2 — Levitate `80`, Haste `82`, Iron Skin `74`,
+  Invisibility `85`, Teleport `55`, Lightning `72`, Cure `41`, Subversion `54`):**
+  - Opt-in pixel-exact (`--scene-session host`): **1,333/1,333 compared frames
+    (`639,840,000` pixels, `0` differing pixels, `0` fallbacks)** across all 4
+    spell packs (`318` + `270` + `236` + `509`), plus `Celtic/Swamp` underwater
+    regression (`210/211` exact; `CFX_BLUE` 100% exact, 1 skipped-tick
+    `PRT_WATER` ripple phase delta).
+  - Pure-default `./run-native.sh` SM14 full bypass: **2,581/2,581 Worlds across
+    all 5 packs (`640` + `456` + `425` + `642` + `418`, `0` rasters, `0`
+    fallbacks, `0` readbacks)**.
+- **Grimoire (Batch 3):** pure-default `./run-native.sh` Region Entry Grimoire
+  passed (`success=true`, `scroll_preserved=true` across 7 refreshes, 15 ack
+  states, clean exit `0`). No `live_equivalence` or `live_replacement` status
+  is promoted.
+
 ## `SceneFramePlan` zero-copy pass (`flatDrawsOnly` + move-render + buffer recycling), 2026-12-14
 
 Permanent native optimization eliminating `SceneFramePlan` double-storage,

@@ -20,9 +20,10 @@ void profileBounds(const PaletteEffectProfile& p){
  for(double v:{p.stoneReducer,p.stoneSpecalValue,p.stoneDarkest,p.metalReducer,p.metalSpecalValue,p.metalDarkest,p.metalBlueTint,p.metalContrast,p.redTintReducer})
   if(!std::isfinite(v)||v < -1000||v>1000)throw std::invalid_argument("Palette effect profile bounds");
 }
+template<class Real>
 std::array<int,3> desaturate(std::array<int,3> c){
- const long double mean=static_cast<long double>(c[0]+c[1]+c[2])*double(1./3.);
- for(auto& v:c){const long double ch=v;v=integer(ch<=mean?(mean-ch)*double(.5)+ch:ch-(ch-mean)*double(.5));}
+ const Real mean=Real(c[0]+c[1]+c[2])*Real(double(1./3.));
+ for(auto& v:c){const Real ch=Real(v);v=integer(ch<=mean?(mean-ch)*Real(.5)+ch:ch-(ch-mean)*Real(.5));}
  return c;
 }
 template<class Real>
@@ -37,30 +38,30 @@ Real roundedProduct(Real a,Real b) {
 
 template<class Real>
 std::array<int,3> tint(std::array<int,3> c,unsigned mode,double reducer){
- const auto before=c;const long double sum=c[0]+c[1]+c[2];
+ const auto before=c;const Real sum=Real(c[0]+c[1]+c[2]);
  if(mode==1||mode==9){
-  const Real total=Real(sum);
+  const Real total=sum;
   const auto red=roundedProduct(total,Real(-.4)),green=roundedProduct(total,Real(-.1));
   const double blue=double(roundedProduct(total,Real(.7)));
   c[0]=before[0]?integer(roundedProduct(red,Real(before[0])/total)+before[0]):0;
   c[1]=before[1]?integer(roundedProduct(Real(before[1])/total,green)+before[1]):0;
   if(before[0]||before[1])c[2]=integer(roundedProduct(Real(before[2])/total,Real(blue))+before[2]);
  }else if(mode==2){
-  const Real total=Real(sum),half=total*Real(.5);
+  const Real total=sum,half=total*Real(.5);
   const auto part=[&](int channel){return roundedProduct(Real(channel)/total,half);};
   c[2]=before[2]?integer(before[2]-part(before[2])):0;
   c[1]=before[1]?integer(before[1]-part(before[1])):0;
   if(before[1]||before[2]){const auto gain=part(before[0]);c[0]=integer(gain+gain+before[0]);}
  }else if(mode==3){
-  const auto half=sum*double(.5);
-  c[2]=before[2]?integer(before[2]-(static_cast<long double>(before[2])/sum)*half):0;
-  if(before[1])c[0]=integer(before[0]-(static_cast<long double>(before[0])/sum)*half);
-  if(before[1]||before[2]){const auto gain=(static_cast<long double>(before[1])/sum)*half;c[1]=integer(gain+gain+before[1]);}
+  const auto half=sum*Real(.5);
+  c[2]=before[2]?integer(before[2]-roundedProduct(Real(before[2])/sum,half)):0;
+  if(before[1])c[0]=integer(before[0]-roundedProduct(Real(before[0])/sum,half));
+  if(before[1]||before[2]){const auto gain=roundedProduct(Real(before[1])/sum,half);c[1]=integer(gain+gain+before[1]);}
  }else if(mode==7){
-  const auto gain=sum*reducer;
-  c[0]=integer((static_cast<long double>(before[0])/sum)*gain+before[0]);
-  c[1]=integer(before[1]-(static_cast<long double>(before[1])/sum)*gain);
-  c[2]=integer(before[2]-(static_cast<long double>(before[2])/sum)*gain);
+  const auto gain=roundedProduct(sum,Real(reducer));
+  c[0]=integer(roundedProduct(Real(before[0])/sum,gain)+before[0]);
+  c[1]=integer(before[1]-roundedProduct(Real(before[1])/sum,gain));
+  c[2]=integer(before[2]-roundedProduct(Real(before[2])/sum,gain));
  }
  return c;
 }
@@ -81,12 +82,12 @@ PaletteEffectResult buildEffect(const PaletteRgb& rgb,unsigned mode,PaletteShadi
  }
  if(mode==5){
   int maximum=0;for(const auto& ch:result.source)maximum=std::max(maximum,int(ch[0])+ch[1]+ch[2]);
-  const long double middle=maximum*double(.5),contrast=static_cast<long double>(p.metalContrast)*double(.01);
+  const Real middle=Real(maximum)*Real(.5),contrast=Real(p.metalContrast)*Real(.01);
   for(auto& ch:result.source){const int sum=int(ch[0])+ch[1]+ch[2];
    // The original equality path consumes an iteration without advancing its
    // RGB pointer. It revisits this unmodified triple for all remaining slots.
    if(sum==middle)break;
-   for(unsigned channel=0;channel<3;++channel){const long double value=ch[channel];const auto delta=value*contrast;ch[channel]=std::uint8_t(std::uint32_t(integer(sum<middle?delta+value:value-delta)));}
+   for(unsigned channel=0;channel<3;++channel){const Real value=Real(ch[channel]);const auto delta=roundedProduct(value,contrast);ch[channel]=std::uint8_t(std::uint32_t(integer(sum<middle?delta+value:value-delta)));}
   }
  }
  auto& out=result.palette;out.neutral=(c.count-1)/2;for(unsigned n=c.count;n<256;n*=2)++out.shift;
@@ -111,15 +112,15 @@ PaletteEffectResult buildEffect(const PaletteRgb& rgb,unsigned mode,PaletteShadi
     const double luminance=double(mode==5?(b+g)+r:(r+b)+g);
     const auto scale=Real(intensity)/(Real(intensity)+factor);
     const auto blend=factor/(Real(saturation)+factor);
-    if(mode==6)value=desaturate(value);
+    if(mode==6)value=desaturate<Real>(value);
     for(auto& v:value)
       v=v?integer(roundedProduct(scale,roundedProduct(Real(luminance)-v,blend)+v)):0;
    }else if(table>half){for(unsigned channel=0;channel<3;++channel)value[channel]=input[channel]+((255-input[channel])*(table-half))/half;}
-   if(mode==6&&table>=half)value=desaturate(value);
+   if(mode==6&&table>=half)value=desaturate<Real>(value);
    if(mode==4||mode==5){
-    const long double sum=value[0]+value[1]+value[2],mean=sum*double(1./3.);const double reducer=mode==4?p.stoneReducer:p.metalReducer,darkest=mode==4?p.stoneDarkest:p.metalDarkest;
-    const auto adjustment=sum*reducer*(mean/sum);const auto gray=mode==4?mean-adjustment+noise[colour]:adjustment+mean+noise[colour];
-    const auto clamped=std::min(255.L,std::max(static_cast<long double>(darkest),gray));const int word=integer(clamped);value={{word,word,mode==5?integer(std::min(255.L,static_cast<long double>(word)+p.metalBlueTint)):word}};
+    const Real sum=Real(value[0]+value[1]+value[2]),mean=roundedProduct(sum,Real(double(1./3.)));const Real reducer=Real(mode==4?p.stoneReducer:p.metalReducer),darkest=Real(mode==4?p.stoneDarkest:p.metalDarkest);
+    const auto adjustment=roundedProduct(roundedProduct(sum,reducer),mean/sum);const auto gray=mode==4?mean-adjustment+Real(noise[colour]):adjustment+mean+Real(noise[colour]);
+    const auto clamped=std::min(Real(255),std::max(darkest,gray));const int word=integer(clamped);value={{word,word,mode==5?integer(std::min(Real(255),Real(word)+Real(p.metalBlueTint))):word}};
    }else value=tint<Real>(value,mode,p.redTintReducer);
    out.tables[table][colour]=pack(value);
   }

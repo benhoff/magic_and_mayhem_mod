@@ -41,6 +41,7 @@ struct SceneCreatureCellDraw {
     std::size_t visit = 0;
     std::optional<int> rasterClipOffset{};
     std::optional<std::uint32_t> bodyFrameOverride{};
+    std::optional<assets::ResourceId> overlayResource{};
     bool isAfterimage = false;
     unsigned paletteIndex = 0;
     int waterSinkDelta = -30000;

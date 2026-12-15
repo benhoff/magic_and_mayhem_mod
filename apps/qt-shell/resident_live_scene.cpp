@@ -409,7 +409,7 @@ public:
     std::map<std::string,std::uint64_t> nativeRealmFrames;
     std::uint64_t sm09SelectedFrames=0, sm09HealthBarFrames=0, sm09TargetMarkerFrames=0,
                   sm09TaskIconFrames=0, sm09AfterimageFlagFrames=0;
-    QJsonArray presentationSamples, reloadSamples;
+    QJsonArray presentationSamples, reloadSamples, mismatchSamples;
     std::uint32_t firstSampledMap=0, reloadSampledMap=0;
     std::array<std::uint64_t,std::size_t(LiveSceneRefusalReason::count)> refusalCounts{};
     const TerrainBatch terrainBatch=terrainBatchMode();
@@ -1035,6 +1035,15 @@ void ResidentLiveScene::viewportImported(std::uint64_t world) {
         }
         samples.append(sample);
     }
+    if (!p.native && (p.different || p.differentOutside) && state.mismatchSamples.size()<32) {
+        QJsonObject sample{{"world",QString::number(world)},
+            {"tick",qint64(p.tick)},{"map",qint64(p.map)},
+            {"pixels",qint64(p.pixels)},{"different_pixels",qint64(p.different)},
+            {"outside_pixels",qint64(p.outsidePixels)},{"different_outside_pixels",qint64(p.differentOutside)},
+            {"refusal",state.refusal}};
+        if (!p.diffDetail.isEmpty()) sample.insert("diff_detail",p.diffDetail);
+        state.mismatchSamples.append(sample);
+    }
 }
 
 void ResidentLiveScene::pollRetirement() {
@@ -1157,7 +1166,8 @@ QJsonObject ResidentLiveScene::report() const {
                 {"target_marker_frames",QString::number(state.sm09TargetMarkerFrames)},
                 {"task_icon_frames",QString::number(state.sm09TaskIconFrames)},
                 {"afterimage_flag_frames",QString::number(state.sm09AfterimageFlagFrames)}}},
-            {"samples",state.presentationSamples},{"reload_samples",state.reloadSamples}});
+            {"samples",state.presentationSamples},{"reload_samples",state.reloadSamples},
+            {"mismatch_samples",state.mismatchSamples}});
     }
     if (!state.rasterTraceReport.isEmpty()) result.insert("raster_trace",state.rasterTraceReport);
     return result;

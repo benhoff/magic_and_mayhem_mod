@@ -43946,7 +43946,8 @@
         "LSW.scene-pe32-bypass-16mb-20261214",
         "LSW.scene-broader-realms-20261214",
         "LSW.scene-terrain-commit-sync-20261214",
-        "LSW.scene-sm14-combat-all-realms-20261214"
+        "LSW.scene-sm14-combat-all-realms-20261214",
+        "LSW.scene-live-parity-closure-20261214"
       ],
       "id": "NR.scene-extensible-v24-sm09",
       "implementation": [
@@ -43977,11 +43978,11 @@
       "original": [],
       "remaining_gaps": [
         "All 85 normal-memory gameplay sprite sheets plus all 38 unique paired Creatures/16Mb_Anims/*.spr/.ani sheets (123 assets total, 0 hash collisions; Hermes.spr and eye.spr are byte-identical to normal-memory sheets, sysprite.spr is unpaired/unreferenced) are bound in apps/scene-session/profiles/forest-quick-battle.json.",
-        "Live Apple M1 verification covers all 17 installed realms (5 Celtic, 5 Greek, 7 Medieval) in opt-in pixel-diff mode (0 differing pixels across 2,325 + 121 compared frames) with live_scene_committed_terrain() eliminating Camelot's 6 transient opening map-edit publication_unavailable fallbacks (121/121 pixel-exact, 0 fallbacks; 222/222 PE32 draw-bypass, 0 rasters, 0 fallbacks; 221/221 SM14 producer-bypass, 0 rasters, 0 fallbacks) and Forest SM14 producer-bypass (176/176, 0 fallbacks).",
+        "Live Apple M1 verification covers all 17 installed realms (5 Celtic, 5 Greek, 7 Medieval) in opt-in pixel-diff mode (0 differing pixels across 2,325 + 121 compared frames) plus 640x480 parity (32/32 exact frames, 9,830,400 px, 0 diffs) and all 8 rare spells (Levitate 80, Haste 82, Iron Skin 74, Invisibility 85, Teleport 55, Lightning 72, Cure 41, Subversion 54: 1,333/1,333 exact frames, 639,840,000 px, 0 diffs, 0 fallbacks) and Celtic/Swamp underwater regression (210/211 exact; CFX_BLUE 100% exact, 1 skipped-tick PRT_WATER ripple phase delta).",
         "Diagnostic investigation on view-0 tick 68 proved an original Chaos.exe bug at 0x4e0758..0x4e075c passing 0, 0 instead of -30000 for kind-9 clipOffset/waterSink so 0x5002e1 reads stale OOB trail-buffer memory as clip.bottom; SceneSession intentionally renders the uncorrupted trail without copying the OOB read.",
-        "Rarer interactive spell combat/UI branches across all realms, 16 MB low-memory runtime mode, and live_equivalence/live_replacement cutover remain separate checks."
+        "16 MB low-memory runtime mode, long-duration multi-map campaign playthroughs, and live_equivalence/live_replacement cutover remain separate checks."
       ],
-      "scope": "Extensible TLV live scene snapshot envelope v24 (MNM_LSW_EXTENSIBLE_VERSION=24, Tag 1 effect draw metadata including special bags 0x17/0x21, Tag 2 SM09 creature visual descriptors, Tag 3 extended creature state with palettes 0..6 via CFG/Encrypted/tables.cfg, water-sink +0xcff, Levitate jitter +0x798/+0xa0, electrocution history +0x855, shade reset +0x821, and box-select eligibility, Tag 4 extended particles for Cure/Subvert/fading-gibs/1..64 colour & additive rects, Tag 5 kind-9 3D trail segments via Lines.spr, and Tag 6 scene controls for runVisibility 0x4fd3d1..0x4fd42e, mode-3 rectangle box-selection 0x6903e8/0x690438, clip padding 0x6e1f70/0x6e1f74, and highRes 0x6de6d5), complete 0x5002a0 sprite printer coverage (0..7, 10..34) across artifacts, effects, and creatures, two-pass underwater bottom-split clipping, zero-readback GPU retained-canvas adoption (SceneRenderer::adoptGpuCanvas), descriptor-driven sprite hash binding (types: []), and 4-view/multi-realm live presentation.",
+      "scope": "Extensible TLV live scene snapshot envelope v24 (MNM_LSW_EXTENSIBLE_VERSION=24, Tag 1 effect draw metadata including special bags 0x17/0x21 and undrawn/unset-slot clip guard, Tag 2 SM09 creature visual descriptors with epoch-preserving visualHistory, Tag 3 extended creature state with palettes 0..6 via CFG/Encrypted/tables.cfg (Terrain.spr-only 0x57daa0 blue-tint refresh; creature/effect palette 1 via PaletteEffect::blueTint), water-sink +0xcff, Levitate jitter +0x798/+0xa0, electrocution history +0x855, shade reset +0x821, and box-select eligibility, Tag 4 extended particles for Cure/Subvert/fading-gibs/1..64 colour & additive rects, Tag 5 kind-9 3D trail segments via Lines.spr unshaded paletteCount=2 shade 0, Tag 6 scene controls for runVisibility 0x4fd3d1..0x4fd42e, mode-3 rectangle box-selection 0x6903e8/0x690438, clip padding 0x6e1f70/0x6e1f74, and highRes 0x6de6d5, and Tag 7 MNM_LSW_EXT_CREATURE_OVERLAYS publishing all 13 active creature status overlays 0x4fa9c2..0x4fb590), complete 0x5002a0 sprite printer coverage (0..7, 10..34) across artifacts, effects, and creatures, two-pass underwater bottom-split clipping, zero-readback GPU retained-canvas adoption (SceneRenderer::adoptGpuCanvas), descriptor-driven sprite hash binding (types: []), and 4-view/multi-realm live presentation.",
       "status": {
         "comparison": "none",
         "implementation": "scoped",
@@ -44038,7 +44039,8 @@
         "LSW.scene-session-completeness-20261214",
         "LSW.scene-broader-realms-20261214",
         "LSW.scene-terrain-commit-sync-20261214",
-        "LSW.scene-sm14-combat-all-realms-20261214"
+        "LSW.scene-sm14-combat-all-realms-20261214",
+        "LSW.scene-live-parity-closure-20261214"
       ],
       "id": "NR.scene-host-bypass-optin-diff",
       "implementation": [
@@ -44143,7 +44145,8 @@
         "LSW.forest-pe32-producer-bypass-20261214",
         "LSW.scene-broader-realms-20261214",
         "LSW.scene-terrain-commit-sync-20261214",
-        "LSW.scene-sm14-combat-all-realms-20261214"
+        "LSW.scene-sm14-combat-all-realms-20261214",
+        "LSW.scene-live-parity-closure-20261214"
       ],
       "id": "NR.scene-pe32-draw-consumer-bypass",
       "implementation": [
@@ -44298,7 +44301,8 @@
         "LSW.forest-pe32-producer-bypass-20261214",
         "LSW.scene-terrain-commit-sync-20261214",
         "LSW.scene-launcher-full-bypass-20261214",
-        "LSW.scene-sm14-combat-all-realms-20261214"
+        "LSW.scene-sm14-combat-all-realms-20261214",
+        "LSW.scene-live-parity-closure-20261214"
       ],
       "id": "NR.scene-pe32-producer-bypass",
       "implementation": [
@@ -44327,7 +44331,8 @@
       "remaining_gaps": [
         "Default little-endian Linux ./run-native.sh launches now select SceneSession full PE32 draw+producer bypass (--scene-session auto, overridable via --scene-session off / draw-bypass / host); non-Linux hosts and manual diagnostic/legacy terrain overrides keep their existing paths.",
         "All 17/17 installed Celtic, Greek, and Medieval realms (combining d1bdcaa88's 7 realms + 10-realm e1844db49 sweep including Camelot 307/307 and Medieval/Forest Play-Again 264/264 at 0 fallbacks after terrain-commit sync and observer.c:next_slot() backpressure), live Forest active combat + spell casting + 4 views + box-select (1,152/1,152), Campaign Save/Load/Resume/Quit (1,327/1,327), and matched-binary >=100-update paired Apple M1 cadence pass at 0 fallbacks and 0 rasters.",
-        "Any SceneSession::drawScene refusal on unmapped assets terminates fail-closed when PE32 bypass is active; rarer live spell combinations (Cure/Subvert/Levitate) and live_equivalence/live_replacement promotions remain separate checks."
+        "Any SceneSession::drawScene refusal on unmapped assets terminates fail-closed when PE32 bypass is active; rarer live spell combinations (Cure/Subvert/Levitate) and live_equivalence/live_replacement promotions remain separate checks.",
+        "2026-12-14 live parity closure under pure default ./run-native.sh (--scene-session auto = SM14): 640x480 + Preferences Cancel + Save/Load + live 640x480<->800x600 display rebuilds + Campaign Battle Results + Normal Quit (910/910 bypassed Worlds, 0 rasters/fallbacks/readbacks), Quick Battle F9 fullscreen (4 transitions) + 14/14 cursor corners + HUD tooltip hover + Play Again x2 (411/411 bypassed Worlds, 0 rasters/fallbacks/readbacks), all 8 rare spells + Swamp underwater (2,581/2,581 bypassed Worlds across 5 packs, 0 rasters/fallbacks/readbacks), and Region Entry Grimoire scroll preservation across 7 engine refreshes (clean Normal Quit). No live_equivalence or live_replacement promotion."
       ],
       "scope": "SM14 opt-in live PE32 original-drawing producer, sort, and reverse-visibility sweep bypass (MNM_LIVE_SCENE_PE32_PRODUCER_BYPASS=1 layered on MNM_LIVE_SCENE_PE32_DRAW_BYPASS=1, MNM_LIVE_SCENE_FOREST_PRESENT=1, and host bypass with MNM_LIVE_SCENE_COMPARE_FRAMES unset or 0). When a World v24 LiveSceneWorld snapshot is published and frame-level admission guards pass (empty queue at traversal entry, valid terrain/actor/effect/artifact ranges, local_player < 8 or ~0u, art_view < 4, verified callback prologues), MnmTerrainHandoff.dll replaces all 8 0x4f8960 call sites across views 0-3 with a guarded zero-queue state-only cell visitor preserving water nonWaterCount (scene+0x1f5), terrain RLE ground picking, effect unlink/cut (0x49bd20/0x49a600), artifact picking, creature occupancy bit-0 repair, local first-discovery sight (0x506220/0x466870/0x508ca0), creature/Raise-Dead/mode-3 box picking (actor+0x74), and conditional particle jitter RNG (0x54e200), skips 0x545990 particle submit (running SM12 3-vtable Flies/Cure/Subvert particle-RNG parity), 0x4e0f50 trail submit, 0x4fff60 sort, and 0x5015f0 reverse-visibility sweep, sets forceVisible=1 (0x5e41b0, MNM_LSW_LIGHTING+8) and map+0x66ce=0, exports TerrainHandoffProducerBypassV1(queue), and enforces fail-closed MNM_WORLD_BATCH_FULL_SCENE_BYPASS=3 / MNM_WORLD_RETURN_FULL_SCENE_BYPASS=4 across MnmScene.dll, compat/legacy, and qt-shell with per-World fallback on admission failure.",
       "status": {
@@ -108806,6 +108811,95 @@
       "scope": "Production-shared epoch dispatch/copy helpers: owner-only permission reuse, uncached background reads, epoch reset and fresh content reads; native and ASan/UBSan; production PE32 producer compiles. Remaining: Permission caching grants no source ownership. Complete producer scheduling, arbitrary concurrent mutation and all original memory permissions remain outside this bounded fixture. No stage promotion.",
       "sha256": "395b3a15078faaf0fbbd00e65c2454b9ed5381d5daea1683850c33116e677ce9",
       "sources_pointer": "/source_sha256"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_manifest_verified"
+        },
+        {
+          "equals": false,
+          "pointer": "/complete_replacement"
+        },
+        {
+          "equals": true,
+          "pointer": "/unit_tests/all_passed"
+        },
+        {
+          "equals": 6,
+          "pointer": "/unit_tests/passed"
+        },
+        {
+          "equals": 0,
+          "pointer": "/unit_tests/failed"
+        },
+        {
+          "equals": 0,
+          "pointer": "/observations/batch1_display_resolution_fullscreen_hud/case1_640_diff/different_pixels"
+        },
+        {
+          "equals": 0,
+          "pointer": "/observations/batch1_display_resolution_fullscreen_hud/case1_640_diff/fallbacks"
+        },
+        {
+          "equals": 0,
+          "pointer": "/observations/batch1_display_resolution_fullscreen_hud/case2_640_rebuild_sm14/fallbacks"
+        },
+        {
+          "equals": 0,
+          "pointer": "/observations/batch1_display_resolution_fullscreen_hud/case2_640_rebuild_sm14/rasters"
+        },
+        {
+          "equals": 0,
+          "pointer": "/observations/batch1_display_resolution_fullscreen_hud/case3_quick_fullscreen_hud_sm14/fallbacks"
+        },
+        {
+          "equals": 0,
+          "pointer": "/observations/batch1_display_resolution_fullscreen_hud/case3_quick_fullscreen_hud_sm14/rasters"
+        },
+        {
+          "equals": 1333,
+          "pointer": "/observations/batch2_rare_spells_pixel_exact_diff/total_rare_spell_pack_frames"
+        },
+        {
+          "equals": 0,
+          "pointer": "/observations/batch2_rare_spells_pixel_exact_diff/total_rare_spell_pack_different_pixels"
+        },
+        {
+          "equals": 2581,
+          "pointer": "/observations/batch2_rare_spells_sm14_default/total_worlds_bypassed"
+        },
+        {
+          "equals": 0,
+          "pointer": "/observations/batch2_rare_spells_sm14_default/total_fallbacks"
+        },
+        {
+          "equals": 0,
+          "pointer": "/observations/batch2_rare_spells_sm14_default/total_rasters"
+        },
+        {
+          "equals": true,
+          "pointer": "/observations/batch3_grimoire_sm14_default/case1_grimoire_intro_sm14/ok"
+        },
+        {
+          "equals": true,
+          "pointer": "/observations/batch3_grimoire_sm14_default/case1_grimoire_intro_sm14/scroll_preserved"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "claims_pointer": "/claims",
+      "id": "LSW.scene-live-parity-closure-20261214",
+      "kind": "live_observation",
+      "original_hash_pointer": "/original_build_sha256",
+      "record": "research/runtime/scene-live-parity-closure-20261214.json",
+      "scope": "Live Apple M1 (G13G B1, Clang 22.1.8 -O3 Release, private 1440x1000 KWin+Xwayland) parity and acceptance closure fixing 7 production bugs (NativeRenderWorker mismatched-size lease eviction, PaletteEffect binary64 metal rounding, Terrain.spr-only 0x57daa0 blue-tint refresh, Lines.spr shade-0 unshaded palette, V24 TLV Tag 7 creature status overlays + undrawn effect clip guard, epoch-preserving visualHistory for Haste afterimages, and Grimoire scroll preservation): 640x480 diff 32/32 exact (0 diffs), 640x480<->800x600 rebuilds/Preferences Cancel/Save-Load/Defeat-Results/Quit 910/910 SM14, Quick Battle F9 fullscreen/14 cursor corners/HUD tooltip/Play Again x2 411/411 SM14, all 8 rare spells 1,333/1,333 exact (639.84M px, 0 diffs, 0 fallbacks) + Swamp underwater 210/211 exact + 2,581/2,581 SM14 across all 5 packs, Grimoire scroll preservation under pure-default ./run-native.sh, and 6/6 unit test suites. No live_equivalence or live_replacement promotion.",
+      "sha256": "f1817a492165c6f6fe4aa6727a9f877a98ebd6a153e057dbffec90aa5febd3cc",
+      "sources_pointer": "/sources"
     }
   ],
   "scenarios": [
@@ -117065,6 +117159,30 @@
       "subsystem": "native_rendering",
       "tests": [
         "tools/test-world-resource-reuse.py"
+      ]
+    },
+    {
+      "behaviors": [
+        "NR.scene-extensible-v24-sm09",
+        "NR.scene-pe32-producer-bypass",
+        "NR.scene-pe32-draw-consumer-bypass",
+        "NR.scene-host-bypass-optin-diff"
+      ],
+      "evidence": [
+        "LSW.scene-live-parity-closure-20261214"
+      ],
+      "id": "SCENE.live-parity-closure-20261214",
+      "level": "live_observation",
+      "scope": "Live Apple M1 (G13G B1, Clang 22.1.8 -O3 Release, private 1440x1000 KWin+Xwayland, XTest verified) parity and interactive acceptance closure on default ./run-native.sh (SM14 full bypass) and opt-in pixel-exact diff: 640x480 pixel-exact parity (32/32 exact frames, 9.83M px, 0 diffs), 640x480<->800x600 live display rebuilds + Preferences Cancel + Save/Load + Campaign Defeat Results + Normal Quit (910/910 SM14), Quick Battle F9 fullscreen + 14/14 cursor corners + HUD tooltip + Play Again x2 (411/411 SM14), all 8 rare spells (Levitate 80, Haste 82, Iron Skin 74, Invisibility 85, Teleport 55, Lightning 72, Cure 41, Subversion 54: 1,333/1,333 pixel-exact frames, 639.84M px, 0 diffs, 0 fallbacks; plus Swamp underwater regression 210/211 exact) and 2,581/2,581 SM14 bypassed Worlds across all 5 spell packs, Grimoire scroll preservation under pure-default ./run-native.sh, and 6/6 unit test suites.",
+      "tests": [
+        "apps/qt-shell/campaign_storage_test.cpp",
+        "apps/qt-shell/live_quick_battle_app_test.cpp",
+        "tests/live-scene-world-test.cpp",
+        "tests/menu-resident-quit-test.cpp",
+        "tests/menu-storage-bridge-test.cpp",
+        "tests/native-render-worker-test.cpp",
+        "tests/palette-effects-test.cpp",
+        "tests/test-native-player-launcher.py"
       ]
     }
   ],

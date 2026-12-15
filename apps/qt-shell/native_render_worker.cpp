@@ -364,6 +364,11 @@ void NativeRenderWorker::run(){
                 if(!pause && frameChanged_ && rendered_.valid()){
                     // Bounded immutable output leases. Display coalescing never
                     // discards/reorders engine source updates or command imports.
+                    // Retire idle leases from an earlier display resolution so
+                    // switching between 800x600 and 640x480 never starves export.
+                    leases.erase(std::remove_if(leases.begin(),leases.end(),[&](const auto& f){
+                        return f.unique() && f.size()!=rendered_.size();
+                    }),leases.end());
                     auto available=std::find_if(leases.begin(),leases.end(),[&](const auto& f){return f.unique() && f.size()==rendered_.size();});
                     if(available!=leases.end() || leases.size()<2){
                         mnm::render::GpuFrame frozen;

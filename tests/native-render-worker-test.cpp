@@ -209,6 +209,27 @@ int main(int argc,char** argv){
         require(shown==pausedShown&&worker.report()["presentation_exports"].toString().toULongLong()==pausedExports,"Game frame replaced movie presentation");
         pixel(viewport,Qt::blue);
         wait([&]{return shown>pausedShown;});pixel(viewport,Qt::green);
+        // Resolution switch after both lease slots are populated must retire idle
+        // mismatched-size leases instead of starving presentation exports.
+        {
+            const auto beforeResize=shown;
+            input.clear();
+            record(input,1,sequence,{2,2,2,16,0xf800,0x7e0,31},QByteArray::fromHex("00f800f800f800f8"));
+            record(input,6,sequence,{2});
+            require(mnm_ring_write(&producer,input.data(),unsigned(input.size()))==1,"Resolution change publication");
+            wait([&]{return shown>beforeResize && viewport.frameSize()==QSize(2,2);});
+            pixel(viewport,Qt::red);
+            const auto beforeRestore=shown;
+            input.clear();
+            record(input,2,sequence,{1,0,0,1,1},QByteArray::fromHex("e007"));
+            record(input,6,sequence,{1});
+            require(mnm_ring_write(&producer,input.data(),unsigned(input.size()))==1,"Resolution restore publication");
+            wait([&]{return shown>beforeRestore && viewport.frameSize()==QSize(1,1);});
+            pixel(viewport,Qt::green);
+            require(worker.report()["presentation_lease_high_water"].toInt()==2,"Resolution switch exceeded presentation lease bound");
+            input.clear();record(input,7,sequence,{2});
+            require(mnm_ring_write(&producer,input.data(),unsigned(input.size()))==1,"Destroy resized surface");
+        }
         input.clear();record(input,7,sequence,{1});record(input,8,sequence,{});
         require(mnm_ring_write(&producer,input.data(),unsigned(input.size()))==1&&mnm_ring_end(&producer),"Clean producer END");
         wait([&]{return worker.ended();});require(worker.finishProducer(),"Joined normal teardown failed");
@@ -216,8 +237,8 @@ int main(int argc,char** argv){
         const auto traceReport=QJsonDocument::fromJson(traceFile.readAll()).object()["frame_trace"].toObject();
         require(traceReport["enabled"].toBool()&&traceReport["gui_events"].toString().toULongLong()>0&&traceReport["rows"].toArray().size()>0,"Worker/GUI trace did not capture joined lifecycle");
         require(viewport.frameSize().isEmpty(),"GUI retained worker lease after join");
-        const auto* result=worker.result();require(result&&result->presents==172&&!result->stats.nativeReadbacks&&!result->stats.rgbaReadbacks,"Native counts/readback contract");
-        require(result->stats.gpuPresentationAllocations==1,"Mutable producer presentation storage was recreated between polls");
+        const auto* result=worker.result();require(result&&result->presents==174&&!result->stats.nativeReadbacks&&!result->stats.rgbaReadbacks,"Native counts/readback contract");
+        require(result->stats.gpuPresentationAllocations==3,"Mutable producer presentation storage allocation count mismatch");
         file.unmap(mapping);
         // Malformed input is terminal and cancellation must return retained leases.
         NativeRenderWorker failed(viewport,dir.filePath("world-fail"),dir.path(),dir.filePath("fail-report.json"));

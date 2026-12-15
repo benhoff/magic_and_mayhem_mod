@@ -420,6 +420,8 @@ SceneFramePlan SceneSession::prepare(SceneSourceSnapshot source,
         "Scene source clock gap requires a restored presentation state");
   candidate.tick = source.tick;
   if (state_.epoch != source.epoch) {
+    if (source.publishedLight)
+      candidate.visualHistory = state_.visualHistory;
     candidate.camera = state_.camera;
     candidate.camera.clockwise = candidate.camera.counterclockwise = false;
     candidate.camera.rendered = 0;
@@ -956,21 +958,16 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
         return;
       }
       if (palIdx == 1u &&
-          (resourceId.kind == assets::ResourceKind::effect ||
-           resourceId.kind == assets::ResourceKind::creature) &&
+          resourceId.kind == assets::ResourceKind::effect &&
           manifest_.blueTerrainPalette) {
         const auto &f = sprite->frames.at(fIdx);
         const auto left = std::int64_t(d.anchorX) - f.originX;
         const bool hClipped = left < clip.left || left + f.width >= clip.right;
         if (sh != -127 || hClipped) {
-          if (source.terrainTint && ensureRefreshedBlue(resourceId)) {
-            palettes_.applyBlueTerrain(d, sh);
-            return;
-          }
-          if (resourceId.kind == assets::ResourceKind::effect) {
-            palettes_.apply(d, manifest_.paletteModes.size(), sh);
-            return;
-          }
+          // 0x49cb71..0x49cb77 builds effect palette 1 via 0x57d690(mode=1),
+          // never via Terrain.spr's 0x57daa0 terrain-tint refresh.
+          palettes_.apply(d, manifest_.paletteModes.size(), sh);
+          return;
         }
       }
       const auto ordinal = isCreature
@@ -1410,10 +1407,11 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
     if (source.mixedCellOrder) activeBucket = std::uint32_t(row.visit * phaseCount + creaturePhase);
     const auto& entity=source.entities[row.entity];
     const auto& layer=entity.layers.front();
-    const auto& resourceId=row.ownerIconFrame?source.creatureCells->ownerIcons->resource.value()
-        :layer.animation.resource;
+    const auto& resourceId=row.overlayResource?*row.overlayResource
+        :(row.ownerIconFrame?source.creatureCells->ownerIcons->resource.value()
+        :layer.animation.resource);
     const auto frame=row.ownerIconFrame.value_or(row.bodyFrameOverride.value_or(*layer.animation.fixedFrame));
-    const auto& resource=resources_.resident(resourceId);
+    const auto& resource=load(resourceId);
     if (frame>=resource.frameCount())
       throw std::out_of_range("Scene creature cell draw frame");
     const auto& art = std::get<assets::Sprite>(resource.image).frames.at(frame);
@@ -1434,7 +1432,7 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
         pass1Clip = {viewport.left + padX, viewport.top,
                      viewport.right + 2 * padX, int(baseY)};
     }
-    const bool isCreatureArt = !row.ownerIconFrame;
+    const bool isCreatureArt = !row.ownerIconFrame && !row.overlayResource;
     std::vector<render::SceneDraw> passes;
     if (const auto clipped1 = clampClip(pass1Clip)) {
       appendPrinterPasses(passes, resourceId, frame, row.x, drawY,
@@ -1962,8 +1960,11 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
     const bool indexed = trailSprite && trailSprite->storage == assets::SpriteStorage::indexed8;
     render::SharedColourTable colours;
     if (indexed && !trailSprite->frames.at(tr.frame).empty() && !manifest_.paletteModes.empty()) {
+      // 0x46a611 loads Lines.spr with paletteCount=2 (shift=7, neutral=0,
+      // single unshaded table), so 0x580a90 always indexes table[0] regardless
+      // of tr.shade in [-127, 127].
       render::SceneDraw tmp{tr.resource, tr.frame, 0, 0};
-      palettes_.apply(tmp, defaultPaletteOrdinal(), tr.shade);
+      palettes_.apply(tmp, defaultPaletteOrdinal(), 0);
       colours = tmp.colours;
     }
     const auto clip = entry.draw.viewport.value_or(viewport);
