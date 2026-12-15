@@ -18689,7 +18689,9 @@
         "apps/skirmish/map_campaign.hpp",
         "apps/skirmish/map_campaign.cpp",
         "apps/skirmish/campaign_cli.cpp",
-        "apps/skirmish/CMakeLists.txt"
+        "apps/skirmish/CMakeLists.txt",
+        "game/simulation/campaign_progression.hpp",
+        "game/simulation/campaign_progression.cpp"
       ],
       "kind": "native_policy",
       "original": [],
@@ -18710,7 +18712,8 @@
         "tests/campaign-graph-test.cpp",
         "tests/test-campaign-graph.py",
         "tests/campaign-graph-core-test.cpp",
-        "tests/campaign-graph-pilot.hpp"
+        "tests/campaign-graph-pilot.hpp",
+        "tests/campaign-progression-test.cpp"
       ],
       "title": "Bounded campaign graph and headless Crossroads chapter",
       "validation_dependencies": [

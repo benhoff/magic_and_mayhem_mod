@@ -151,8 +151,24 @@ if(BUILD_TESTING)
     target_link_libraries(scenario-script-loader-test PRIVATE mnm-scenario-script-loader)
     target_compile_options(scenario-script-loader-test PRIVATE -Wall -Wextra -Werror -pedantic)
     add_test(NAME scenario-script-loader COMMAND scenario-script-loader-test)
-    add_executable(scenario-script-replay-test ../tests/scenario-script-replay-test.cpp ../game/simulation/scenario_runner.cpp)
-    target_link_libraries(scenario-script-replay-test PRIVATE mnm-scenario-script-loader)
+    add_executable(scenario-script-replay-test
+        ../tests/scenario-script-replay-test.cpp
+        ../game/simulation/scenario_runner.cpp
+        ../game/simulation/campaign_progression.cpp
+        ../game/persistence/campaign.cpp
+        ../game/persistence/campaign_import.cpp
+        ../game/persistence/snapshot.cpp
+        ../game/persistence/store_posix.cpp
+        ../game/simulation/world.cpp
+        ../game/simulation/tick_clock.cpp
+        ../game/simulation/movement.cpp
+        ../game/simulation/occupancy.cpp)
+    target_include_directories(scenario-script-replay-test PRIVATE ../game)
+    target_link_libraries(scenario-script-replay-test PRIVATE
+        mnm-scenario-script-loader
+        mnm-region-recipe-loader
+        mnm-wizard-loader
+        mnm-persistence-loader)
     target_compile_options(scenario-script-replay-test PRIVATE -Wall -Wextra -Werror -pedantic)
     add_test(NAME scenario-script-replay COMMAND scenario-script-replay-test)
     add_test(NAME region-recipe-owned COMMAND region-recipe-test)

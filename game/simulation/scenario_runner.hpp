@@ -64,6 +64,7 @@ struct ScenarioActorState {
     std::int32_t maxMana = 100;
     bool discovered = false;
     bool selected = false;
+    std::int32_t weight = 1;
     std::vector<std::int32_t> artefacts;
 };
 
@@ -77,6 +78,8 @@ struct ScenarioWorldView {
     std::optional<std::int32_t> selectedTutorialSpell;
     std::optional<std::int32_t> selectedCreatureType;
     std::set<std::int32_t> gainedItems;
+    // Area/location names whose terrain or breakable object has been destroyed/changed.
+    std::set<std::string> changedLocations;
     // Entries formatted as "<army_lower>:<character_lower>" when army can view character.
     std::set<std::string> visibleTargets;
 
@@ -95,10 +98,13 @@ public:
     assets::ArmyRelation relation(std::string_view armyA, std::string_view armyB) const;
     bool areHostile(std::string_view armyA, std::string_view armyB) const;
     bool areFriendly(std::string_view armyA, std::string_view armyB) const;
+    void setCanView(std::string_view viewerArmy, std::string_view viewedArmy, bool canView);
+    bool canView(std::string_view viewerArmy, std::string_view viewedArmy) const;
     std::size_t armyCount() const { return armyNames_.size(); }
     const std::vector<std::string>& armyNames() const { return armyNames_; }
     const std::vector<std::int32_t>& controlCodes() const { return controlCodes_; }
     const std::vector<std::vector<assets::ArmyRelation>>& relationMatrix() const { return matrix_; }
+    const std::vector<std::vector<std::uint8_t>>& visionMatrix() const { return visionMatrix_; }
     std::optional<std::size_t> armyIndex(std::string_view name) const { return indexOf(name); }
 
 private:
@@ -107,6 +113,7 @@ private:
     std::vector<std::int32_t> controlCodes_;
     std::map<std::string, std::size_t> byLowerName_;
     std::vector<std::vector<assets::ArmyRelation>> matrix_;
+    std::vector<std::vector<std::uint8_t>> visionMatrix_;
 };
 
 struct ScenarioDeploymentAction {
@@ -144,6 +151,11 @@ struct ScenarioDeploymentAction {
     bool manaBoost = false;
     std::optional<std::int32_t> unsummonDuration;
     std::string promotion;
+    bool deployNextToArtefact = false;
+    std::optional<std::int32_t> rating;
+    std::optional<bool> canCastOnAllies;
+    std::string safeArmy;
+    std::optional<bool> safeRoute;
 };
 
 struct ScenarioDialogueAction {
@@ -161,6 +173,10 @@ struct ScenarioDialogueAction {
     bool hermesAtCharacter = false;
     bool hermesWait = false;
     bool interrupt = false;
+    std::string speechArtefact;
+    std::string tutorialCommand;
+    std::optional<std::int32_t> tutorialSpell;
+    std::optional<std::int32_t> tutorialSelected;
 };
 
 struct ScenarioTrapAction {
@@ -175,6 +191,10 @@ struct ScenarioTrapAction {
     std::optional<std::int32_t> createdTerrain;
     std::string sound;
     bool centre = false;
+    std::string triggeringCharacter;
+    std::string promotion;
+    bool change = false;
+    std::string changedLocation;
 };
 
 struct ScenarioCommandAction {
@@ -189,6 +209,11 @@ struct ScenarioCommandAction {
     bool dropArtefact = false;
     bool giveArtefact = false;
     std::optional<std::int32_t> rating;
+    std::optional<std::int32_t> commandArtefact;
+    std::optional<std::int32_t> destinationArtefact;
+    std::optional<std::int32_t> rangeToArtefact;
+    std::optional<std::int32_t> threshold;
+    std::optional<bool> interrupt;
 };
 
 struct ScenarioDiplomacyAction {
@@ -200,6 +225,8 @@ struct ScenarioDiplomacyAction {
     std::string friendlyArmy;
     std::string hostileArmy;
     std::optional<bool> hostile;
+    std::string viewArmy;
+    std::optional<bool> canView;
 };
 
 struct ScenarioExperienceAction {
@@ -207,6 +234,7 @@ struct ScenarioExperienceAction {
     std::int32_t points = 0;
     std::string text;
     std::string experienceType;
+    std::optional<std::int32_t> itemGained;
 };
 
 struct ScenarioPortalAction {
@@ -215,6 +243,7 @@ struct ScenarioPortalAction {
     std::string portalCharacter;
     std::optional<Point> resolvedLocation;
     std::optional<std::int32_t> countdown;
+    std::optional<std::int32_t> rangeFromCharacter;
 };
 
 struct ScenarioFlagAction {
@@ -260,6 +289,7 @@ struct ScenarioDiplomacySnapshot {
     std::vector<std::string> armyNames;
     std::vector<std::int32_t> controlCodes;
     std::vector<std::vector<assets::ArmyRelation>> matrix;
+    std::vector<std::vector<std::uint8_t>> visionMatrix;
 };
 
 struct ScenarioRunnerSnapshot {
@@ -273,6 +303,7 @@ struct ScenarioRunnerSnapshot {
     std::vector<ScenarioExperienceAction> awardedExperience;
     std::int64_t totalExperiencePoints = 0;
     std::vector<ScenarioPortalAction> openedPortals;
+    std::vector<std::int32_t> gainedItems;
 };
 
 Bytes encodeScenarioRunnerSnapshot(const ScenarioRunnerSnapshot& snapshot);
@@ -308,6 +339,7 @@ public:
     }
     std::int64_t totalExperiencePoints() const { return totalExperiencePoints_; }
     const std::vector<ScenarioPortalAction>& openedPortals() const { return openedPortals_; }
+    const std::vector<std::int32_t>& gainedItems() const { return gainedItems_; }
     const ScenarioRunnerConfig& config() const { return config_; }
 
     ScenarioRunnerSnapshot snapshot() const;
@@ -323,11 +355,18 @@ private:
         bool completed = false;
     };
 
+    struct TriggerMatch {
+        bool satisfied = false;
+        const ScenarioActorState* activeActor = nullptr;
+    };
+
     bool dependenciesSatisfied(const assets::ScenarioEvent& ev) const;
-    bool conditionsSatisfied(const assets::ScenarioEvent& ev, const ScenarioWorldView& world) const;
+    TriggerMatch evaluateConditions(const assets::ScenarioEvent& ev,
+                                    const ScenarioWorldView& world) const;
     ScenarioAction fireEvent(std::size_t slotIndex,
                              const assets::ScenarioEvent& ev,
-                             const ScenarioWorldView& world);
+                             const ScenarioWorldView& world,
+                             const ScenarioActorState* activeActor);
     std::optional<Point> resolveLocationOrActor(const std::optional<std::string>& locationName,
                                                 const std::optional<std::string>& actorName,
                                                 const ScenarioWorldView& world) const;
@@ -344,6 +383,7 @@ private:
     std::vector<ScenarioExperienceAction> awardedExperience_;
     std::int64_t totalExperiencePoints_ = 0;
     std::vector<ScenarioPortalAction> openedPortals_;
+    std::vector<std::int32_t> gainedItems_;
 };
 
 } // namespace mnm::game

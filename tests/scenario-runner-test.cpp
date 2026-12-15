@@ -398,6 +398,230 @@ void testSnapshotRoundTripAndRefusals() {
     }
 }
 
+void testAll36RegionScriptSemanticsAndV2Snapshot() {
+    ScenarioAreaIndex areas;
+    areas.addArea("Altar", {5, 5, 0}, {7, 7, 2});
+    areas.addArea("PressurePlate", {12, 12, 0}, {14, 14, 2});
+    areas.addArea("JewelDepot", {20, 20, 0}, {22, 22, 2});
+    areas.addArea("LordShrine", {28, 28, 0}, {30, 30, 2});
+
+    RealmScenarioRegion reg;
+    reg.armies.push_back({0, "Cornelius", 0, {ArmyRelation::self, ArmyRelation::friendly, ArmyRelation::enemy}});
+    reg.armies.push_back({1, "Aeetes", 2, {ArmyRelation::friendly, ArmyRelation::self, ArmyRelation::friendly}});
+    reg.armies.push_back({2, "Wandering", 3, {ArmyRelation::enemy, ArmyRelation::friendly, ArmyRelation::self}});
+
+    ScenarioScript script;
+    // Event 1: CharacterDiscovered=True + DependentArmy+IsInArmy=True + FirstArmy/SecondArmy/Hostile=False
+    {
+        ScenarioEvent ev;
+        ev.id = 1;
+        ev.type = ScenarioEventType::dialogue;
+        ev.conditions.dependentCharacter = "Aeetes";
+        ev.conditions.characterDiscovered = "True";
+        ev.conditions.dependentArmy = "Aeetes";
+        ev.conditions.isInArmy = "True";
+        ev.diplomacy.firstArmy = "Aeetes";
+        ev.diplomacy.secondArmy = "Cornelius";
+        ev.diplomacy.hostile = false;
+        ev.dialogue.speakingCharacter = "Aeetes";
+        ev.dialogue.speech = "Welcome!";
+        script.events.push_back(ev);
+    }
+    // Event 2: DIPLOMACY with FirstArmy/SecondArmy/Hostile=False condition + DiplomacyArmy/HostileArmy mutation
+    {
+        ScenarioEvent ev;
+        ev.id = 2;
+        ev.type = ScenarioEventType::diplomacy;
+        ev.completeIds = {1};
+        ev.diplomacy.firstArmy = "Aeetes";
+        ev.diplomacy.secondArmy = "Cornelius";
+        ev.diplomacy.hostile = false;
+        ev.diplomacy.diplomacyArmy = "Aeetes";
+        ev.diplomacy.hostileArmy = "Cornelius";
+        script.events.push_back(ev);
+    }
+    // Event 3: DIPLOMACY ViewArmy + CanView shared vision
+    {
+        ScenarioEvent ev;
+        ev.id = 3;
+        ev.type = ScenarioEventType::diplomacy;
+        ev.completeIds = {2};
+        ev.diplomacy.diplomacyArmy = "Cornelius";
+        ev.conditions.viewArmy = "Wandering";
+        ev.conditions.canView = true;
+        script.events.push_back(ev);
+    }
+    // Event 4: Simultaneous CharactersArtefact POSSESSED + DependentArtefact NOT_AT_LOCATION at ArtefactLocation
+    //          + ItemGained=2 reward on EXPERIENCE!
+    {
+        ScenarioEvent ev;
+        ev.id = 4;
+        ev.type = ScenarioEventType::experience;
+        ev.conditions.dependentCharacter = "Cornelius";
+        ev.command.charactersArtefact = 99;
+        ev.conditions.dependentArtefactStatus = "POSSESSED";
+        ev.conditions.dependentArtefact = 99;
+        ev.conditions.artefactStatus = "NOT_AT_LOCATION";
+        ev.command.artefactLocation = "JewelDepot";
+        ev.conditions.itemGained = 2;
+        ev.experience.experienceCharacter = "Cornelius";
+        ev.experience.experiencePoints = 40;
+        ev.experience.experienceText = "Found Tincal";
+        script.events.push_back(ev);
+    }
+    // Event 5: DeathActivate=True on TriggerLocation
+    {
+        ScenarioEvent ev;
+        ev.id = 5;
+        ev.type = ScenarioEventType::flag;
+        ev.conditions.triggerLocation = "Altar";
+        ev.conditions.triggerArmy = "Cornelius";
+        ev.conditions.deathActivate = true;
+        ev.flag.setFlag = 11;
+        script.events.push_back(ev);
+    }
+    // Event 6: MinWeight=4 + TrapTarget=ACTIVE + Promotion=LORD
+    {
+        ScenarioEvent ev;
+        ev.id = 6;
+        ev.type = ScenarioEventType::trap;
+        ev.conditions.triggerLocation = "PressurePlate";
+        ev.conditions.triggerArmy = "Cornelius";
+        ev.conditions.minWeight = 4;
+        ev.trap.trapTarget = "ACTIVE";
+        ev.trap.trapSpell = 100;
+        ev.deployment.promotion = "LORD";
+        script.events.push_back(ev);
+    }
+    // Event 7: Change=True + ChangedLocation
+    {
+        ScenarioEvent ev;
+        ev.id = 7;
+        ev.type = ScenarioEventType::trap;
+        ev.trap.change = true;
+        ev.trap.changedLocation = "PotBang";
+        ev.trap.trapSpell = 62;
+        script.events.push_back(ev);
+    }
+    // Event 8: TutorialCommand on DIALOGUE must NOT deadlock before firing
+    {
+        ScenarioEvent ev;
+        ev.id = 8;
+        ev.type = ScenarioEventType::dialogue;
+        ev.conditions.tutorialCommand = "SPELL_SELECTED";
+        ev.conditions.tutorialSpell = 14;
+        ev.dialogue.speakingCharacter = "Hermes";
+        ev.dialogue.speech = "Click Zombie";
+        script.events.push_back(ev);
+    }
+    // Event 9: PORTAL with integer RangeFromCharacter
+    {
+        ScenarioEvent ev;
+        ev.id = 9;
+        ev.type = ScenarioEventType::portal;
+        ev.completeIds = {5};
+        ev.portal.portalPosition = "CHARACTER";
+        ev.portal.portalCharacter = "Aeetes";
+        ev.conditions.rangeFromCharacter = "6";
+        script.events.push_back(ev);
+    }
+
+    ScenarioRunner runner(script, areas, ScenarioDiplomacyState::fromRegion(reg));
+    ScenarioWorldView world;
+    ScenarioActorState corn;
+    corn.name = "Cornelius";
+    corn.army = "Cornelius";
+    corn.isWizard = true;
+    corn.position = {0, 0, 1};
+    corn.weight = 2;
+    ScenarioActorState aeetes;
+    aeetes.name = "Aeetes";
+    aeetes.army = "Aeetes";
+    aeetes.isWizard = true;
+    aeetes.position = {10, 10, 1};
+    aeetes.discovered = false;
+    ScenarioActorState sacrifice;
+    sacrifice.name = "Brownie1";
+    sacrifice.army = "Cornelius";
+    sacrifice.position = {6, 6, 1};
+    sacrifice.status = ScenarioCharacterStatus::aliveInBattle;
+    ScenarioActorState lightUnit;
+    lightUnit.name = "Faun1";
+    lightUnit.army = "Cornelius";
+    lightUnit.position = {13, 13, 1};
+    lightUnit.weight = 2; // < MinWeight 4
+    world.actors = {corn, aeetes, sacrifice, lightUnit};
+    world.groundArtefacts.push_back({99, {21, 21, 1}}); // Still at JewelDepot
+
+    // Tick 1: Only Event 8 (tutorial dialogue prompt) fires; Aeetes undiscovered, Brownie alive,
+    // Faun too light, Tincal still at depot, PotBang unchanged.
+    const auto a1 = runner.step(world);
+    require(a1.size() == 1 && a1[0].eventId == 8, "tutorial dialogue fires without deadlock");
+    const auto* tutDlg = std::get_if<ScenarioDialogueAction>(&a1[0].payload);
+    require(tutDlg && tutDlg->tutorialCommand == "SPELL_SELECTED" && tutDlg->tutorialSpell == 14,
+            "tutorial dialogue carries command metadata");
+    require(runner.diplomacy().areFriendly("Aeetes", "Cornelius"), "Aeetes still friendly");
+
+    // Discover Aeetes -> Event 1 (dialogue), Event 2 (betrayal -> hostile), Event 3 (shared vision) fire!
+    world.actors[1].discovered = true;
+    const auto a2 = runner.step(world);
+    require(a2.size() == 3, "discovery + betrayal + vision share fired");
+    require(runner.diplomacy().areHostile("Aeetes", "Cornelius"), "Aeetes flipped hostile");
+    require(runner.diplomacy().canView("Cornelius", "Wandering"), "shared vision applied");
+    require(!runner.diplomacy().canView("Wandering", "Cornelius"), "vision share is directional");
+
+    // Pick up Tincal (99) from JewelDepot, kill Brownie on Altar, place heavy Croc (weight 5) on plate,
+    // and destroy PotBang.
+    world.groundArtefacts.clear();
+    world.actors[0].artefacts.push_back(99);
+    world.actors[2].status = ScenarioCharacterStatus::deadInBattle;
+    ScenarioActorState croc;
+    croc.name = "Croc1";
+    croc.army = "Cornelius";
+    croc.speciesId = 17;
+    croc.position = {13, 14, 1};
+    croc.weight = 5;
+    world.actors.push_back(croc);
+    world.changedLocations.insert("potbang");
+
+    const auto a3 = runner.step(world);
+    require(a3.size() == 5, "XP+item, death altar flag, heavy trap, change trap, portal all fired");
+    require(runner.totalExperiencePoints() == 40, "Tincal XP awarded");
+    require(runner.gainedItems().size() == 1 && runner.gainedItems()[0] == 2, "ItemGained=2 recorded");
+    require(runner.hasFlag(11), "DeathActivate set flag 11");
+    bool checkedTrap = false;
+    bool checkedPortal = false;
+    for (const auto& act : a3) {
+        if (act.eventId == 6) {
+            const auto* tr = std::get_if<ScenarioTrapAction>(&act.payload);
+            require(tr && tr->triggeringCharacter == "Croc1" &&
+                        tr->resolvedTargetLocation == Point{13, 14, 1} && tr->promotion == "LORD",
+                    "ACTIVE trap captured triggering Croc1 + promotion");
+            checkedTrap = true;
+        }
+        if (act.eventId == 9) {
+            const auto* po = std::get_if<ScenarioPortalAction>(&act.payload);
+            require(po && po->rangeFromCharacter == 6 && po->resolvedLocation == Point{10, 10, 1},
+                    "portal rangeFromCharacter parsed");
+            checkedPortal = true;
+        }
+    }
+    require(checkedTrap && checkedPortal, "trap and portal payloads verified");
+
+    // Verify MNMSCR01 v2 snapshot preserves visionMatrix, gainedItems, itemGained, rangeFromCharacter!
+    const auto bytes = runner.exportSnapshot();
+    ScenarioRunner cold(script, areas, ScenarioDiplomacyState::fromRegion(reg));
+    cold.importSnapshot(bytes);
+    require(cold.diplomacy().canView("Cornelius", "Wandering"), "v2 snapshot preserved visionMatrix");
+    require(!cold.diplomacy().canView("Wandering", "Cornelius"), "v2 snapshot preserved directional vision");
+    require(cold.gainedItems().size() == 1 && cold.gainedItems()[0] == 2, "v2 snapshot preserved gainedItems");
+    require(cold.openedPortals().size() == 1 && cold.openedPortals()[0].rangeFromCharacter == 6,
+            "v2 snapshot preserved portal rangeFromCharacter");
+    require(cold.awardedExperience().size() == 1 && cold.awardedExperience()[0].itemGained == 2,
+            "v2 snapshot preserved experience itemGained");
+    require(cold.exportSnapshot() == bytes, "v2 snapshot re-encodes byte-identically");
+}
+
 } // namespace
 
 int main() try {
@@ -406,6 +630,7 @@ int main() try {
     testTimersRepeatingAndOrGatesAndInteractiveDialogue();
     testSpatialRangeArtefactAndOutcomePredicates();
     testSnapshotRoundTripAndRefusals();
+    testAll36RegionScriptSemanticsAndV2Snapshot();
     std::cout << "scenario-runner-test: all checks passed\n";
     return 0;
 } catch (const std::exception& error) {

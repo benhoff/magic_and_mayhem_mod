@@ -3,6 +3,76 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## S7 All-37-Script Semantic Sweep & 36-Region Native Campaign Progression, 2026-12-15
+
+Swept all 37 installed single-player scenario scripts (`CelticScript1..9`,
+`GreekScript1..12`, `MedievalScript1..16` — `3,885` events) through
+`game::ScenarioRunner`, fixed 13 corpus-wide predicate/action semantic gaps with
+`MNMSCR01` v2 cold checkpointing, and implemented the Qt-free, Wine-free
+36-region campaign progression state machine (`mnm-campaign-progression`):
+
+- **Corpus-wide `ScenarioRunner` semantic fixes & `MNMSCR01` v2
+  (`game/simulation/scenario_runner.{hpp,cpp}`, `tests/scenario-runner-test.cpp`):**
+  - Evaluated `FirstArmy`/`SecondArmy`/`Hostile` as a diplomacy trigger condition
+    across all event types (including `DIPLOMACY` events carrying explicit
+    `DiplomacyArmy`/`FriendlyArmy`/`HostileArmy`/`ViewArmy` mutations such as
+    `GreekScript8 EVENT_19/29/99/100` and `MedievalScript16 EVENT_136`), while
+    preserving standalone legacy-pair mutation compatibility.
+  - Added directional army-to-army shared vision (`ScenarioDiplomacyState::setCanView`
+    / `canView` / `visionMatrix`) for all `53` `DIPLOMACY` `ViewArmy`+`CanView`
+    actions (e.g. `CelticScript3 EVENT_93`).
+  - Fixed `CharacterDiscovered` (`True`/`False` boolean gate on
+    `DependentCharacter` plus actor-name fallback for shipped `CelticScript6
+    EVENT_15`), `DependentArmy`+`IsInArmy` boolean membership (`MedievalScript1
+    EVENT_79..85`), independent `CharactersArtefact`+`DependentArtefactStatus`
+    and `DependentArtefact`+`ArtefactLocation`+`ArtefactNumber` evaluation
+    (including simultaneous checks such as `GreekScript4 EVENT_55`), `ItemGained`
+    campaign ingredient rewards on `EXPERIENCE` (`CelticScript2 EVENT_40` Tincal
+    `2`, `CelticScript4 EVENT_43` Clover `9`, exposed via `gainedItems()`),
+    `Change`+`ChangedLocation` destruction triggers (`GreekScript1 EVENT_36`,
+    `MedievalScript7 EVENT_18`, `MedievalScript14 EVENT_119`), `DeathActivate`
+    on `TriggerLocation` (`CelticScript3 EVENT_4/83`), `MinWeight` pressure-plate
+    gating (`CelticScript8 EVENT_116..119`), `TrapTarget=ACTIVE` active-actor
+    resolution and `Promotion=LORD` on `TRAP` (`GreekScript12 EVENT_148..155`),
+    non-deadlocking `TutorialCommand`/`TutorialSpell`/`TutorialSelected` prompt
+    metadata on `DIALOGUE` (`CelticScript1 EVENT_29..32`), and integer
+    `RangeFromCharacter` on `PORTAL` (`CelticScript3 EVENT_38`).
+  - Bumped `MNMSCR01` snapshots to v2 (retaining v1 decode support) persisting
+    `visionMatrix`, `gainedItems`, per-XP `itemGained`, and portal
+    `rangeFromCharacter`.
+- **Native 36-region campaign progression engine
+  (`game/simulation/campaign_progression.{hpp,cpp}`, `game/CMakeLists.txt`,
+  `tests/campaign-progression-test.cpp`):**
+  - Added `globalCampaignRegionId` / `localCampaignRegionId` mapping `Celtic
+    1..8 -> 1..8`, `Greek 1..12 -> 9..20`, and `Medieval 1..16 -> 21..36`
+    (matching script `RegionComplete=6` Misty Marshes and `RegionIncomplete=29/34`
+    Camelot/Carleon), `buildRealmTopology` + `canonicalInstalledCampaignTopology`
+    matching installed `RealmView.cfg` and Silhouette/FlagPath adjacency across
+    all 3 realms (including island links Colchis `8`, Knossos `12`, Anglesey `15`,
+    and entry/exit ships), and `wizardProfileFromDefinition` matching
+    `Wizards/_start.wzd`.
+  - Implemented `CampaignProgression`: ownership + owned-adjacency region
+    admission, Celtic -> Greek -> Medieval -> Dinas Emrys completion, idempotent
+    `attemptToken` mission settlement (defeat/retry without reward loss or
+    duplication), XP attribute upgrades, `MNMCAMP` v6 Spellbox equip/unequip
+    invariants, Law/Chaos alignment projection to `ScenarioWorldView`, and
+    lossless `MNMCAMP` v6 binary round-trip (`exportBytes`/`importBytes`).
+- **Headless verification (Clang 22.1.8, `-Wall -Wextra -Werror -pedantic`,
+  `original/` 2,927/2,927 verified, zero Wine/Qt UI):**
+  - `game/` CTests: `31/31` Release + ASan+UBSan (`scenario-runner-test`,
+    `campaign-progression-test`).
+  - `assets/` CTests: `6/6` focused Release + `scenario-script-replay-test
+    working/game-nocd` (Release + ASan+UBSan): full sweep across all `37`
+    single-player scripts (`3,885` events, `0` unknown types, `37/37`
+    byte-identical cold `MNMSCR01` v2 resume), 13 targeted cross-realm mechanic
+    checks (`Celtic 1/2/3/4/6/7/8/9`, `Greek 1/4/12`, `Medieval 1/12/16`),
+    installed `RealmView.cfg` (3/3) and `Wizards/_start.wzd` verification.
+  - Combined-tree downstream regression on `16ae0682c`: `apps/native-encounter/`
+    `native-campaign-mission-test` and `native-region-stitch-test` passed cleanly.
+  - Scope boundary: headless pure-native script evaluation and 36-region
+    campaign progression only; Qt UI wiring, PE32 script VM equivalence, and
+    `live_equivalence` / `live_replacement` remain unpromoted.
+
 ## Multi-Section Campaign Region Stitching (`MNMBAT01` flag `64u` & 1:1 `CampaignMissionSession`), 2026-12-15
 
 Stitched full multi-section campaign regions (`RegionRecipe` `Specific` +
