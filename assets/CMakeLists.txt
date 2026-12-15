@@ -145,6 +145,9 @@ target_compile_options(mnm-scenario-script-loader PRIVATE -Wall -Wextra -Werror 
 add_library(mnm-multiplayer-catalog STATIC multiplayer_catalog.cpp)
 target_link_libraries(mnm-multiplayer-catalog PUBLIC mnm-region-recipe-loader mnm-scenario-script-loader)
 target_compile_options(mnm-multiplayer-catalog PRIVATE -Wall -Wextra -Werror -pedantic)
+add_library(mnm-ui-config-catalog STATIC ui_config_catalog.cpp)
+target_link_libraries(mnm-ui-config-catalog PUBLIC mnm-assets)
+target_compile_options(mnm-ui-config-catalog PRIVATE -Wall -Wextra -Werror -pedantic)
 add_library(mnm-grimoire-catalog STATIC grimoire_catalog.cpp)
 target_link_libraries(mnm-grimoire-catalog PUBLIC mnm-persistence-loader)
 target_compile_options(mnm-grimoire-catalog PRIVATE -Wall -Wextra -Werror -pedantic)
@@ -161,6 +164,10 @@ if(BUILD_TESTING)
     target_link_libraries(multiplayer-catalog-test PRIVATE mnm-multiplayer-catalog)
     target_compile_options(multiplayer-catalog-test PRIVATE -Wall -Wextra -Werror -pedantic)
     add_test(NAME multiplayer-catalog-loader COMMAND multiplayer-catalog-test)
+    add_executable(ui-config-catalog-test ../tests/ui-config-catalog-test.cpp)
+    target_link_libraries(ui-config-catalog-test PRIVATE mnm-ui-config-catalog)
+    target_compile_options(ui-config-catalog-test PRIVATE -Wall -Wextra -Werror -pedantic)
+    add_test(NAME ui-config-catalog-loader COMMAND ui-config-catalog-test)
     add_executable(grimoire-catalog-test
         ../tests/grimoire-catalog-test.cpp
         ../game/simulation/grimoire_research.cpp

@@ -3,6 +3,45 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## Installed UI, Gameplay-Defaults, Cursor, Door & SpeechBox CFG Catalog (`assets/ui_config_catalog.*`), 2026-12-15
+
+Added a Qt-free, read-only catalog library (`mnm-ui-config-catalog` in
+`assets/ui_config_catalog.{hpp,cpp}`, linking `PUBLIC mnm-assets`) parsing the
+remaining 12 installed `CFG/*.cfg` files:
+
+- **Typed decoders & bundle loader (`loadUiConfigBundle`):**
+  - `CFG/QuickBattleSetup.cfg` (`decodeQuickBattleSetupConfig`): `[DEFAULTS-SINGLE]`
+    and `[DEFAULTS-MULTIPLAYER]` skirmish defaults (mana, health, magic items,
+    selection time, talisman counts, game time, lives, PoPs, mana sprites,
+    artefacts, control limit, region index).
+  - `CFG/cursors.cfg` (`decodeCursorConfigCatalog`): sprite-sheet dimensions
+    (`400x280`) and all `22` cursor animation definitions (`CURSOR_0..CURSOR_21`,
+    hotspots, frame lists, delays, trailing `;` comments).
+  - `CFG/doors.cfg` (`decodeDoorConfigCatalog`): `4` door types (`DOOR_0..DOOR_3`,
+    tile height, open/close animation IDs, sound ID, optional key object ID).
+  - `CFG/speechbox.cfg` (`decodeSpeechBoxCatalog`): all `33` dialogue box layouts
+    (`SPEECHBOX_1..SPEECHBOX_33`, heading/body rects, portrait/box positions,
+    640/800 sizes, optional `HotSpot` and `TitleStrLen`), preserving the shipped
+    1998 `[SPEECHBOX_33]` line 362 `Size640 = 448,184m` trailing-`'m'` quirk
+    without weakening general validation.
+  - Shared `STR_<N>` string-table parser (`decodeCfgStringTable`,
+    `loadCfgStringTable`) plus printf-free `formatBattleDefeatMessage` covering
+    all 8 installed string tables (`battletooltip.cfg`, `messages.cfg`,
+    `battle defeat messages.cfg`, `interface screens text.cfg`,
+    `common dialog text.cfg`, `wizardface.cfg`, `Spell Summaries.cfg`,
+    `mitt.cfg`).
+- **Headless verification (Clang 22.1.8, Ninja + shared `ccache`, Release +
+  Debug ASan+UBSan, `-Wall -Wextra -Werror -pedantic`):**
+  - `ctest -R "ui-config-catalog-loader|multiplayer-catalog-loader"` (Release):
+    2/2 passed (`0.05s`).
+  - `ui-config-catalog-test working/game-clean` (Release and Debug ASan+UBSan):
+    passed — verified `QuickBattleSetup` (2 profiles), `22` cursors, `4` doors,
+    `33` speech boxes (`24` with `HotSpot`, `8` with `TitleStrLen`), and `546`
+    strings across 8 CFG tables (`255 + 36 + 4 + 95 + 27 + 4 + 104 + 21`).
+  - `./tools/original-manifest.sh verify`: `2,927` original files verified.
+  - Scope boundary: read-only `assets/` CFG parser and tests only (no UI wiring
+    or `live_equivalence` / `live_replacement` promotion).
+
 ## Installed Multiplayer Map & Script Catalog (`assets/multiplayer_catalog.*`), 2026-12-15
 
 Added a Qt-free, read-only skirmish map and script catalog library
