@@ -3,6 +3,48 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## All-37-Region Stitched Scene Render Sweep & Multi-Wizard Deployment Fixes, 2026-12-15
+
+Ran an exhaustive headless `EncounterScene::createMission` sweep across all 37
+installed stitched campaign regions (Celtic 1–9 including Tutorial Island, Greek
+1–12, Medieval 1–16) with per-wizard `.wzd` profiles enabled, and fixed 3 real
+campaign mission deployment invariants uncovered by the sweep:
+
+- **Multi-wizard & third-army scripted deployment fixes
+  (`apps/native-encounter/campaign_mission.cpp`):**
+  - Reused slot `0` when a script explicitly re-deploys the player wizard (e.g.,
+    `GreekScript4` *Delphi* `[EVENT_1] Deploy Cornelius with no Mana`) instead of
+    allocating a duplicate creature slot.
+  - Matched rival wizard deployments strictly to dormant controller slots
+    (`1..firstCreatureSlot-1`) already owned by that army and routed
+    third-party/allied wizards (`owner >= 2` or extra wizards, e.g., Celtic 6–8,
+    Greek 1–2/5–12, Medieval 1–11/14–16) into free slots `>= firstCreatureSlot`
+    without clobbering `regionalDanger->inputs.commander[1]`.
+  - Initialized full canonical wizard shape/footprint/combat fields (`width`,
+    `height`, `movementKind`, `aimXY`, `aimZ`, `flag104`, `formCapability`,
+    `block723`, `ai.*`) from `profile_.native.types[0]` + `creatures[0]`, and kept
+    `worldSummonGenerations[slot] = 0`, `usedSummonSlots[slot] = 0`, and
+    `c.generations[slot]` unchanged for non-summon wizard slots
+    `>= firstCreatureSlot` so `NativeCreatureGeometry`,
+    `validateNativeWizardState`, and `Runtime::project` remain invariant-clean.
+  - Guarded `applyDiplomacy` against reassigning `ai.owner` on active
+    owner-planner commander slots (slot 0 / `ownerPlanner->actor`).
+- **Automated 37-region headless scene sweep (`tests/all-regions-scene-sweep-test.cpp`,
+  `apps/scene-session/CMakeLists.txt`):**
+  - Added `all-regions-scene-sweep-test` verifying stitched multi-section
+    `EncounterScene::createMission` construction, regional navigation bounds
+    (`<= 4096`), initial & post-step `1120×640` software-GL frame rendering
+    (`lit > 15%`, observed `97.06%–99.91%`), early dialogue acknowledgement,
+    `HudSnapshot` + FoW minimap + wizard portraits/spells, and overlay painting.
+- **Headless verification (Clang 22.1.8 `-Wall -Wextra -Werror -pedantic`,
+  `xvfb-run` software GL, zero Wine, `original/` 2,927/2,927 verified):**
+  - `all-regions-scene-sweep-test`: **37/37 passed** (Celtic `9/9`, Greek `12/12`,
+    Medieval `16/16`), plus `realm-battle-scene-test`, `native-campaign-mission-test`,
+    and `native-multi-wizard-test` passed on the combined tree atop `38d810ee9`.
+  - Scope boundary: stitched campaign scene launch, 4-tick advance, HUD, and
+    render smoke verification; full end-to-end playthroughs of all 37 regions and
+    `live_equivalence` / `live_replacement` remain unpromoted.
+
 ## Multi-Wizard (2..4 Wizards), FFA/Team Diplomacy & Multiplayer.cfg Regions (`MNMBAT01` Flag 256), 2026-12-15
 
 Generalized the native encounter battle loader (`MNMBAT01`) and mission bridge

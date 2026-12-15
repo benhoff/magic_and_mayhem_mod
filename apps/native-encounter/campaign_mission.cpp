@@ -1035,20 +1035,26 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
         (c.native.wizards && !c.native.wizards->controllers.empty())
             ? unsigned(c.native.wizards->controllers.size())
             : 2u;
-    // Pick slot: if rival wizard deployment, match an existing rival controller
-    // slot (1..firstCreatureSlot-1) owned by this army, falling back to slot 1.
-    if (isWiz && c.world.creatures.size() > 1 && owner != 0) {
-      chosenSlot = 1u;
-      if (c.native.wizards) {
-        for (const auto &ctrl : c.native.wizards->controllers) {
-          if (ctrl.actor > 0 && ctrl.actor < c.world.creatures.size() &&
-              c.world.creatures[ctrl.actor].ai.owner == owner) {
-            chosenSlot = ctrl.actor;
-            break;
-          }
+    // Pick slot:
+    // - Player wizard re-deployment (e.g. GreekScript4 "Deploy Cornelius") reuses slot 0.
+    // - Rival wizard deployment matches a dormant controller slot (1..firstCreatureSlot-1)
+    //   already owned by this army, preserving the owner-planner commander invariant.
+    // - Additional wizards (e.g. third-army NPC wizards without a controller slot) and all
+    //   creatures use free slots >= firstCreatureSlot.
+    if (isWiz && owner == 0 && !dep.characterName.empty() &&
+        eqIgnoreCase(dep.characterName, config_.playerName)) {
+      chosenSlot = 0u;
+    } else if (isWiz && c.native.wizards) {
+      for (const auto &ctrl : c.native.wizards->controllers) {
+        if (ctrl.actor > 0 && ctrl.actor < c.world.creatures.size() &&
+            c.world.creatures[ctrl.actor].ai.owner == owner &&
+            !c.world.creatures[ctrl.actor].ai.active) {
+          chosenSlot = ctrl.actor;
+          break;
         }
       }
-    } else {
+    }
+    if (chosenSlot == UINT32_MAX) {
       // Find dormant slot >= firstCreatureSlot first, else recycle a dead slot.
       for (unsigned s = firstCreatureSlot; s < c.world.creatures.size(); ++s) {
         if (!c.world.creatures[s].ai.active) {
@@ -1073,7 +1079,7 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
     if (actor.ai.active)
       geom.reserve(actor, actor.ai.position, false);
 
-    if (chosenSlot < c.generations.size() && chosenSlot >= firstCreatureSlot)
+    if (!isWiz && chosenSlot < c.generations.size() && chosenSlot >= firstCreatureSlot)
       ++c.generations[chosenSlot];
     chosenGen = chosenSlot < c.generations.size() ? c.generations[chosenSlot] : 1u;
 
@@ -1091,11 +1097,42 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
       applyLoadedSpeciesToActor(c, chosenSlot, owner, sp);
       resetCombatSlot(c, chosenSlot, sp.maximumHealth);
     } else {
+      const auto &wizTemplate = c.world.creatures[0];
+      const auto &wizDef = profile_.native.types.at(0);
+      actor.ai.slot = chosenSlot;
       actor.ai.owner = owner;
       actor.ai.type = 0;
       actor.ai.kind = 0;
+      actor.width = static_cast<unsigned>(wizDef.width);
+      actor.height = static_cast<unsigned>(wizDef.height);
+      actor.movementKind = static_cast<unsigned>(wizDef.movementKind);
+      actor.aimXY = actor.width == 1 ? 16 : 32;
+      actor.aimZ = int(actor.height) * 8;
+      actor.flag104 = wizTemplate.flag104;
+      actor.formCapability = wizTemplate.formCapability;
+      actor.block723 = wizTemplate.block723;
+      actor.rangedDistance = wizTemplate.rangedDistance;
+      actor.specialVision = 0u;
+      actor.ai.flying = 0;
+      actor.ai.physical = 1;
+      actor.ai.ranged = wizTemplate.ai.ranged;
+      actor.ai.bravery = wizTemplate.ai.bravery;
+      actor.ai.hth = wizTemplate.ai.hth;
+      actor.ai.enemyRadius = wizTemplate.ai.enemyRadius;
+      actor.ai.allyRadius = wizTemplate.ai.allyRadius;
+      actor.ai.retaliateThreshold = wizTemplate.ai.retaliateThreshold;
       actor.ai.health = actor.ai.maximumHealth = std::max(100u, actor.ai.maximumHealth);
       resetCombatSlot(c, chosenSlot, actor.ai.maximumHealth);
+      if (chosenSlot >= firstCreatureSlot) {
+        if (c.native.worldSummonGenerations &&
+            chosenSlot < c.native.worldSummonGenerations->size()) {
+          (*c.native.worldSummonGenerations)[chosenSlot] = 0u;
+        }
+        if (c.native.wizards && chosenSlot < c.native.wizards->usedSummonSlots.size()) {
+          c.native.wizards->usedSummonSlots[chosenSlot] = 0u;
+        }
+        syncMixedSummonSource(c, chosenSlot);
+      }
     }
 
     if (dep.initialHealth && *dep.initialHealth > 0) {
@@ -1459,8 +1496,23 @@ void CampaignMissionSession::applyDiplomacy(const game::ScenarioDiplomacyAction 
       actor->owner = newOwner;
       session_.mutate([&](cs::Continuation &c) {
         if (actor->slot < c.world.creatures.size()) {
-          c.world.creatures[actor->slot].ai.owner = newOwner;
-          syncMixedSummonSource(c, actor->slot);
+          // Never reassign the owner of an active owner-planner commander slot
+          // (slot 0 player wizard or slot 1 rival planner), which would violate
+          // regionalDanger->inputs.commander[owner] owner parity.
+          const bool pinnedCommander =
+              actor->slot == 0u ||
+              (c.native.ownerPlanner && actor->slot == c.native.ownerPlanner->actor);
+          if (!pinnedCommander) {
+            const int prevOwner = c.world.creatures[actor->slot].ai.owner;
+            c.world.creatures[actor->slot].ai.owner = newOwner;
+            if (c.native.regionalDanger && prevOwner >= 0 && prevOwner < 8 &&
+                prevOwner != newOwner &&
+                c.native.regionalDanger->inputs.commander[static_cast<std::size_t>(prevOwner)] ==
+                    int(actor->slot)) {
+              c.native.regionalDanger->inputs.commander[static_cast<std::size_t>(prevOwner)] = -1;
+            }
+            syncMixedSummonSource(c, actor->slot);
+          }
         }
       });
     }
