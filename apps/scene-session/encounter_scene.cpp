@@ -846,7 +846,7 @@ std::optional<BattleStatus> EncounterScene::battle() const {
   const auto teamOf = [&](unsigned owner) -> unsigned {
     if (encounterProfile_ && owner < encounterProfile_->wizardTeams.size())
       return encounterProfile_->wizardTeams[owner];
-    if (owner < 8u && c.world.relation[0][owner] == 0)
+    if (owner < 8u && c.world.relation[0][owner] != 0)
       return 0u;
     return owner;
   };

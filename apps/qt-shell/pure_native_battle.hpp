@@ -10,6 +10,7 @@
 #include "pure_native_battle_entry.hpp"
 #include "pure_native_music_host.hpp"
 #include "pure_native_scenarios.hpp"
+#include "../gameplay-hud/control_groups.hpp"
 #include "../gameplay-hud/gameplay_hud.hpp"
 #include "../gameplay-hud/native_input_router.hpp"
 #include "../native-encounter/encounter.hpp"
@@ -84,6 +85,8 @@ public:
   const GlViewport &viewport() const { return *viewport_; }
   const mnm::hud::GameplayHudWidget &hud() const { return *hud_; }
   const mnm::hud::NativeInputRouter &inputRouter() const { return *router_; }
+  const mnm::hud::ControlGroupManager &controlGroups() const { return controlGroups_; }
+  const mnm::hud::HudSnapshot &lastHudSnapshot() const { return lastHudSnapshot_; }
   const std::vector<mnm::scene::SceneIdentity> &members() const { return members_; }
   const std::vector<mnm::shell::PureNativeScenario> &scenarios() const { return scenarios_; }
   const std::optional<mnm::shell::PureNativeScenario> &activeScenario() const {
@@ -114,6 +117,9 @@ public:
   QRect toSceneRect(const QRect &widgetRect) const;
 
   void setCommander(bool enabled);
+  void assignControlGroup(int group, bool append = false);
+  void recallControlGroup(int group, bool focusCamera = false);
+  void cycleIdleCreature();
   void initializeForTests();
   bool acknowledgeActiveMissionDialogue();
   bool saveMissionCheckpointTo(const std::filesystem::path &path);
@@ -162,7 +168,12 @@ private:
   void openStandalonePreferences();
   void syncRouterSuspension();
   void action(const std::function<void()> &run);
+  bool friendlySelectable(mnm::scene::SceneIdentity id) const;
   bool friendlyCreature(mnm::scene::SceneIdentity id) const;
+  void handleControlGroupAssign(int group, bool append);
+  void handleControlGroupRecall(int group, bool focusCamera);
+  void handleCycleIdleCreature();
+  std::optional<int> resolveActiveControlGroup(const mnm::hud::HudSnapshot &snapshot);
   std::vector<mnm::hud::UnitId> pickBoxFriendly(const QRect &widgetBounds) const;
   void selectGroup(std::optional<QRect> widgetBounds);
   void cancel();
@@ -187,6 +198,9 @@ private:
   mnm::shell::BattleAudioSnapshot lastAudioSnapshot_;
   std::unique_ptr<mnm::scene::EncounterScene> session_;
   std::vector<mnm::scene::SceneIdentity> members_;
+  mnm::hud::ControlGroupManager controlGroups_;
+  mnm::hud::HudSnapshot lastHudSnapshot_;
+  std::optional<int> activeControlGroup_;
   mnm::hud::Formation formation_ = mnm::hud::Formation::line;
   mnm::hud::Stance stance_ = mnm::hud::Stance::aggressive;
   mnm::hud::CommanderDirective directive_ = mnm::hud::CommanderDirective::none;

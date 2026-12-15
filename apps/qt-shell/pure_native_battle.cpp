@@ -446,6 +446,12 @@ PureNativeBattleWindow::PureNativeBattleWindow(PureNativeBattleOptions options, 
           });
   connect(router_, &hud::NativeInputRouter::toggleCommanderRequested, this,
           [this] { setCommander(!commanderEnabled_); });
+  connect(router_, &hud::NativeInputRouter::controlGroupAssignRequested, this,
+          &PureNativeBattleWindow::assignControlGroup);
+  connect(router_, &hud::NativeInputRouter::controlGroupRecallRequested, this,
+          &PureNativeBattleWindow::recallControlGroup);
+  connect(router_, &hud::NativeInputRouter::cycleIdleCreatureRequested, this,
+          &PureNativeBattleWindow::cycleIdleCreature);
   connect(router_, &hud::NativeInputRouter::spaceActionRequested, this, [this] {
     if (nativeDialogue_ && nativeDialogue_->active) {
       clearDialogueCard();
@@ -555,6 +561,10 @@ PureNativeBattleWindow::PureNativeBattleWindow(PureNativeBattleOptions options, 
   });
   connect(hud_, &hud::GameplayHudWidget::selectAllRequested, this,
           [this] { action([this] { selectGroup({}); }); });
+  connect(hud_, &hud::GameplayHudWidget::controlGroupSelected, this,
+          &PureNativeBattleWindow::recallControlGroup);
+  connect(hud_, &hud::GameplayHudWidget::cycleIdleCreatureRequested, this,
+          &PureNativeBattleWindow::cycleIdleCreature);
   connect(hud_, &hud::GameplayHudWidget::rosterUnitClicked, this,
           [this](hud::UnitId uid, bool toggle) {
             action([&] {
@@ -1247,6 +1257,9 @@ void PureNativeBattleWindow::start(std::optional<std::filesystem::path> checkpoi
   seed_->setText(QString::number(session_->committed().seed));
   seed_->clearFocus();
   members_ = {status->wizard};
+  controlGroups_.clearAll();
+  activeControlGroup_.reset();
+  lastHudSnapshot_ = {};
   hovered_.reset();
   dialogue_.reset();
   nativeDialogue_.reset();
@@ -1397,11 +1410,195 @@ void PureNativeBattleWindow::setCommander(bool enabled) {
     display();
 }
 
-bool PureNativeBattleWindow::friendlyCreature(SceneIdentity id) const {
+bool PureNativeBattleWindow::friendlySelectable(SceneIdentity id) const {
   if (!session_ || !session_->selectable(id))
     return false;
+  return session_->committed().world.creatures.at(id.slot).ai.owner == 0;
+}
+
+bool PureNativeBattleWindow::friendlyCreature(SceneIdentity id) const {
+  if (!friendlySelectable(id))
+    return false;
   const auto &a = session_->committed().world.creatures.at(id.slot).ai;
-  return !a.owner && encounter::isCombatCreature(a.type);
+  return encounter::isCombatCreature(a.type);
+}
+
+void PureNativeBattleWindow::assignControlGroup(int group, bool append) {
+  action([&] { handleControlGroupAssign(group, append); });
+}
+
+void PureNativeBattleWindow::recallControlGroup(int group, bool focusCamera) {
+  action([&] { handleControlGroupRecall(group, focusCamera); });
+}
+
+void PureNativeBattleWindow::cycleIdleCreature() {
+  action([this] { handleCycleIdleCreature(); });
+}
+
+void PureNativeBattleWindow::handleControlGroupAssign(int group, bool append) {
+  if (!session_ || group < 1 || group > hud::ControlGroupManager::kGroupCount)
+    return;
+  const auto status = session_->battle();
+  if (!status || status->result != BattleResult::playing)
+    return;
+
+  std::vector<hud::UnitId> eligible;
+  eligible.reserve(members_.size());
+  for (const auto &sid : members_) {
+    if (friendlySelectable(sid))
+      eligible.push_back(toHudUnitId(sid));
+  }
+  if (eligible.empty()) {
+    feedback_ = QStringLiteral("Select friendly units to assign to group %1").arg(group);
+    return;
+  }
+
+  if (append)
+    controlGroups_.append(group, eligible);
+  else
+    controlGroups_.assign(group, eligible);
+
+  std::size_t liveCount = 0;
+  for (const auto &uid : controlGroups_.recall(group, nullptr)) {
+    if (friendlySelectable(fromHudUnitId(uid)))
+      ++liveCount;
+  }
+  activeControlGroup_ = group;
+  if (audio_)
+    audio_->play(mnm::shell::BattleAudioCue::orderClick, -900);
+  feedback_ = liveCount == 1
+                  ? QStringLiteral("Group %1: 1 unit").arg(group)
+                  : QStringLiteral("Group %1: %2 units").arg(group).arg(liveCount);
+}
+
+void PureNativeBattleWindow::handleControlGroupRecall(int group, bool focusCamera) {
+  if (!session_ || group < 1 || group > hud::ControlGroupManager::kGroupCount)
+    return;
+  const auto status = session_->battle();
+  if (!status || status->result != BattleResult::playing)
+    return;
+
+  std::vector<SceneIdentity> recalled;
+  std::vector<hud::UnitId> recalledIds;
+  for (const auto &uid : controlGroups_.recall(group, nullptr)) {
+    const auto sid = fromHudUnitId(uid);
+    if (friendlySelectable(sid)) {
+      recalled.push_back(sid);
+      recalledIds.push_back(uid);
+    }
+  }
+  if (recalled.empty()) {
+    feedback_ = QStringLiteral("Group %1 is empty").arg(group);
+    return;
+  }
+
+  cancel();
+  if (!commanderEnabled_ && recalled.size() > 1) {
+    recalled.resize(1);
+    recalledIds.resize(1);
+  }
+  members_ = std::move(recalled);
+  activeControlGroup_ = group;
+
+  if (focusCamera) {
+    std::optional<hud::CellCoord> target =
+        hud::ControlGroupManager::centroidOf(recalledIds, lastHudSnapshot_);
+    if (!target) {
+      const auto pos = session_->committed().world.creatures.at(members_.front().slot).ai.position;
+      target = hud::CellCoord{pos.x, pos.y, pos.z};
+    }
+    session_->centerCameraOnCell({target->x, target->y, target->z});
+    feedback_ = QStringLiteral("Centered on group %1 (%2)").arg(group).arg(members_.size());
+  } else {
+    feedback_ = members_.size() == 1
+                    ? QStringLiteral("Group %1 selected (1 unit)").arg(group)
+                    : QStringLiteral("Group %1 selected (%2 units)").arg(group).arg(members_.size());
+  }
+}
+
+void PureNativeBattleWindow::handleCycleIdleCreature() {
+  if (!session_)
+    return;
+  const auto status = session_->battle();
+  if (!status || status->result != BattleResult::playing)
+    return;
+
+  if (lastHudSnapshot_.units.empty())
+    refreshHudOnly();
+
+  hud::HudSnapshot localSnap = lastHudSnapshot_;
+  for (auto &u : localSnap.units) {
+    if (!friendlyCreature(fromHudUnitId(u.id)))
+      u.selectable = false;
+  }
+
+  std::vector<hud::UnitId> currentSelection;
+  currentSelection.reserve(members_.size());
+  for (const auto &sid : members_)
+    currentSelection.push_back(toHudUnitId(sid));
+
+  const auto nextIdle = controlGroups_.cycleIdleCreature(localSnap, currentSelection);
+  if (!nextIdle) {
+    feedback_ = QStringLiteral("No idle creatures");
+    return;
+  }
+
+  const auto sid = fromHudUnitId(*nextIdle);
+  if (!friendlyCreature(sid)) {
+    feedback_ = QStringLiteral("No idle creatures");
+    return;
+  }
+
+  cancel();
+  members_ = {sid};
+  activeControlGroup_.reset();
+  const auto pos = session_->committed().world.creatures.at(sid.slot).ai.position;
+  session_->centerCameraOnCell({pos.x, pos.y, pos.z});
+
+  QString unitName = QStringLiteral("Creature");
+  for (const auto &u : lastHudSnapshot_.units) {
+    if (u.id == *nextIdle && !u.name.isEmpty()) {
+      unitName = u.name;
+      break;
+    }
+  }
+  feedback_ = QStringLiteral("Idle %1 #%2").arg(unitName).arg(sid.slot);
+}
+
+std::optional<int>
+PureNativeBattleWindow::resolveActiveControlGroup(const hud::HudSnapshot &snapshot) {
+  if (members_.empty()) {
+    activeControlGroup_.reset();
+    return std::nullopt;
+  }
+
+  std::vector<hud::UnitId> selectedIds;
+  selectedIds.reserve(members_.size());
+  for (const auto &sid : members_)
+    selectedIds.push_back(toHudUnitId(sid));
+
+  auto matchesGroup = [&](int g) {
+    const auto groupUnits = controlGroups_.recall(g, &snapshot);
+    if (groupUnits.empty() || groupUnits.size() != selectedIds.size())
+      return false;
+    for (const auto &uid : selectedIds) {
+      if (std::find(groupUnits.begin(), groupUnits.end(), uid) == groupUnits.end())
+        return false;
+    }
+    return true;
+  };
+
+  if (activeControlGroup_ && matchesGroup(*activeControlGroup_))
+    return activeControlGroup_;
+
+  for (int g = 1; g <= hud::ControlGroupManager::kGroupCount; ++g) {
+    if (matchesGroup(g)) {
+      activeControlGroup_ = g;
+      return activeControlGroup_;
+    }
+  }
+  activeControlGroup_.reset();
+  return std::nullopt;
 }
 
 std::vector<hud::UnitId> PureNativeBattleWindow::pickBoxFriendly(const QRect &widgetBounds) const {
@@ -1646,6 +1843,15 @@ void PureNativeBattleWindow::refreshHudOnly() {
   if (!(nativeDialogue_ && nativeDialogue_->active))
     state.dialogue = dialogue_;
   auto snap = buildEncounterHudSnapshot(*session_, state);
+  controlGroups_.prune(snap);
+  snap.controlGroupCounts = controlGroups_.groupCounts(&snap);
+  unsigned localIdle = 0;
+  for (const auto &uid : hud::ControlGroupManager::idleFriendlyCreatures(snap)) {
+    if (friendlyCreature(fromHudUnitId(uid)))
+      ++localIdle;
+  }
+  snap.idleCreatureCount = localIdle;
+  snap.activeControlGroup = resolveActiveControlGroup(snap);
   if (hudAssets_.loaded()) {
     const QImage wizPortrait = hudAssets_.wizardPortrait(0u);
     if (!wizPortrait.isNull())
@@ -1669,6 +1875,7 @@ void PureNativeBattleWindow::refreshHudOnly() {
         sp.description = summary;
     }
   }
+  lastHudSnapshot_ = snap;
   hud_->applySnapshot(snap);
   syncNativeDialogueOverlay();
 }

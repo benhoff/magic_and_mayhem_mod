@@ -1,6 +1,7 @@
 #include "../apps/qt-shell/pure_native_battle.hpp"
 #include <QApplication>
 #include <QComboBox>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QPushButton>
 #include <algorithm>
@@ -516,6 +517,172 @@ void testWindowIntegrationAndCoordinateMapping(const fs::path &install) {
         "switching to Power mode did not initialize Place of Power");
 }
 
+void testControlGroupsAndIdleCycling(const fs::path &install) {
+  PureNativeBattleOptions opts;
+  opts.assetsRoot = install;
+  opts.mode = encounter::BattleMode::roster;
+  opts.seed = 17;
+  opts.commander = true;
+  opts.enableAudio = true;
+  opts.silentAudio = true;
+
+  PureNativeBattleWindow window(opts);
+  window.resize(1280, 760);
+  window.show();
+  window.initializeForTests();
+  QApplication::processEvents();
+
+  check(window.isSessionReady(), "control-group test window failed to initialize");
+
+  auto *summonBtn = window.findChild<QPushButton *>("Summon Crocodile");
+  check(summonBtn != nullptr, "Summon Crocodile button missing");
+  summonBtn->click();
+  QApplication::processEvents();
+  summonBtn->click();
+  QApplication::processEvents();
+
+  const auto idleInitial = window.lastHudSnapshot().idleCreatureCount;
+  check(idleInitial >= 2u, "expected at least 2 idle friendly creatures after summoning");
+
+  auto *idleBtn = window.findChild<QPushButton *>("hudIdleCreaturesButton");
+  auto *group1Btn = window.findChild<QPushButton *>("hudControlGroup_1");
+  auto *group2Btn = window.findChild<QPushButton *>("hudControlGroup_2");
+  auto *wizardFocusBtn = window.findChild<QPushButton *>("hudFocusWizard");
+  auto *hudWidget = window.findChild<mnm::hud::GameplayHudWidget *>();
+  check(idleBtn != nullptr && group1Btn != nullptr && group2Btn != nullptr &&
+            wizardFocusBtn != nullptr && hudWidget != nullptr,
+        "expected HUD control-group and idle-creature widgets");
+  check(idleBtn->isVisible() &&
+            idleBtn->text() == QStringLiteral("Idle (%1)").arg(idleInitial),
+        "hudIdleCreaturesButton must display live idle creature count");
+  check(group1Btn->isHidden(), "unassigned control group chip must stay hidden");
+
+  // Click Idle button -> selects first idle creature.
+  idleBtn->click();
+  QApplication::processEvents();
+  check(window.members().size() == 1, "idle button must select one idle creature");
+  const auto firstCreature = window.members().front();
+
+  // Ctrl+1 via NativeInputRouter assigns firstCreature to Group 1.
+  QKeyEvent ctrl1(QEvent::KeyPress, Qt::Key_1, Qt::ControlModifier);
+  QApplication::sendEvent(&window, &ctrl1);
+  QApplication::processEvents();
+  check(window.lastHudSnapshot().controlGroupCounts[0] == 1u &&
+            window.lastHudSnapshot().activeControlGroup == 1 &&
+            group1Btn->isVisible() && group1Btn->text() == QStringLiteral("[1] 1"),
+        "Ctrl+1 must assign selection to group 1 and reveal [1] 1 HUD chip");
+
+  // Tab via NativeInputRouter cycles to a second distinct idle creature.
+  QKeyEvent tabKey(QEvent::KeyPress, Qt::Key_Tab, Qt::NoModifier);
+  QApplication::sendEvent(&window, &tabKey);
+  QApplication::processEvents();
+  check(window.members().size() == 1 && !(window.members().front() == firstCreature),
+        "Tab must cycle to the next distinct idle friendly creature");
+  const auto secondCreature = window.members().front();
+
+  // Ctrl+Shift+1 appends secondCreature to Group 1.
+  QKeyEvent ctrlShift1(QEvent::KeyPress, Qt::Key_1, Qt::ControlModifier | Qt::ShiftModifier);
+  QApplication::sendEvent(&window, &ctrlShift1);
+  QApplication::processEvents();
+  check(window.lastHudSnapshot().controlGroupCounts[0] == 2u &&
+            group1Btn->text() == QStringLiteral("[1] 2"),
+        "Ctrl+Shift+1 must append second creature to group 1");
+
+  // Selecting wizard clears activeControlGroup; panning camera away prepares focus test.
+  wizardFocusBtn->click();
+  QApplication::processEvents();
+  check(window.members().size() == 1 &&
+            !window.lastHudSnapshot().activeControlGroup.has_value(),
+        "selecting wizard must clear activeControlGroup");
+
+  for (int i = 0; i < 16; ++i) {
+    QKeyEvent panLeft(QEvent::KeyPress, Qt::Key_Left, Qt::NoModifier);
+    QApplication::sendEvent(&window, &panLeft);
+  }
+  QApplication::processEvents();
+  const int camPannedCol = window.session()->scene().camera().column;
+  const int camPannedRow = window.session()->scene().camera().row;
+
+  // Single Alt+1 recalls Group 1 without moving the camera.
+  QKeyEvent alt1First(QEvent::KeyPress, Qt::Key_1, Qt::AltModifier);
+  QApplication::sendEvent(&window, &alt1First);
+  QApplication::processEvents();
+  check(window.members().size() == 2 &&
+            std::find(window.members().begin(), window.members().end(), firstCreature) !=
+                window.members().end() &&
+            std::find(window.members().begin(), window.members().end(), secondCreature) !=
+                window.members().end() &&
+            window.lastHudSnapshot().activeControlGroup == 1,
+        "Alt+1 must recall both creatures in group 1");
+  check(window.session()->scene().camera().column == camPannedCol &&
+            window.session()->scene().camera().row == camPannedRow,
+        "single Alt+1 must not snap camera");
+
+  // Rapid second Alt+1 double-tap centers camera on Group 1 centroid.
+  QKeyEvent alt1Second(QEvent::KeyPress, Qt::Key_1, Qt::AltModifier);
+  QApplication::sendEvent(&window, &alt1Second);
+  QApplication::processEvents();
+  check(window.session()->scene().camera().column != camPannedCol ||
+            window.session()->scene().camera().row != camPannedRow,
+        "double-tap Alt+1 must center camera on group 1 centroid");
+
+  // Clicking HUD chip [1] recalls Group 1 after selecting wizard.
+  wizardFocusBtn->click();
+  QApplication::processEvents();
+  group1Btn->click();
+  QApplication::processEvents();
+  check(window.members().size() == 2 && window.lastHudSnapshot().activeControlGroup == 1,
+        "clicking hudControlGroup_1 chip must recall group 1");
+
+  // Enemy units cannot be assigned to player control groups.
+  std::optional<mnm::hud::UnitId> enemyId;
+  for (const auto &u : window.lastHudSnapshot().units) {
+    if (u.alive && u.selectable && u.faction == mnm::hud::Faction::enemy) {
+      enemyId = u.id;
+      break;
+    }
+  }
+  check(enemyId.has_value(), "expected a selectable enemy unit in battle snapshot");
+  Q_EMIT hudWidget->rosterUnitClicked(*enemyId, false);
+  QApplication::processEvents();
+  window.assignControlGroup(2, false);
+  QApplication::processEvents();
+  check(window.lastHudSnapshot().controlGroupCounts[1] == 0u && group2Btn->isHidden(),
+        "enemy unit must not be assignable to player control group 2");
+
+  // Ordering firstCreature to move removes it from idle creatures; Tab skips busy creatures.
+  Q_EMIT hudWidget->rosterUnitClicked(toHudUnitId(firstCreature), false);
+  QApplication::processEvents();
+  const auto firstPos =
+      window.session()->committed().world.creatures.at(firstCreature.slot).ai.position;
+  const int targetX = (firstPos.x == 5 && firstPos.y == 2) ? 6 : 5;
+  const int targetY = 2;
+  Q_EMIT hudWidget->minimapOrderRequested({targetX, targetY, 3}, false);
+  QApplication::processEvents();
+  check(window.lastHudSnapshot().feedbackMessage.contains(QStringLiteral("Ordered Move")),
+        "expected minimap move order to succeed, got feedback: " +
+            window.lastHudSnapshot().feedbackMessage.toStdString());
+  check(window.lastHudSnapshot().idleCreatureCount == idleInitial - 1u,
+        "ordering one creature to move must decrement idleCreatureCount (was " +
+            std::to_string(idleInitial) + ", now " +
+            std::to_string(window.lastHudSnapshot().idleCreatureCount) + ")");
+  for (unsigned i = 0; i < idleInitial; ++i) {
+    QKeyEvent tabCycle(QEvent::KeyPress, Qt::Key_Tab, Qt::NoModifier);
+    QApplication::sendEvent(&window, &tabCycle);
+    QApplication::processEvents();
+    check(window.members().size() == 1 && !(window.members().front() == firstCreature),
+          "idle cycling must skip creatures with active orders");
+  }
+
+  // Starting a new battle clears all control groups cleanly.
+  auto *newBattleBtn = window.findChild<QPushButton *>("New battle");
+  check(newBattleBtn != nullptr, "New battle button missing");
+  newBattleBtn->click();
+  QApplication::processEvents();
+  check(window.lastHudSnapshot().controlGroupCounts[0] == 0u && group1Btn->isHidden(),
+        "starting a new battle must clear control groups and hide chips");
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -524,6 +691,7 @@ int main(int argc, char **argv) try {
   if (argc == 2) {
     testScenarioCatalogAndNativeAudio(fs::path(argv[1]));
     testWindowIntegrationAndCoordinateMapping(fs::path(argv[1]));
+    testControlGroupsAndIdleCycling(fs::path(argv[1]));
     testRealmPickerWindowAndAudio(fs::path(argv[1]));
     testSpellbookWindowS5S6(fs::path(argv[1]));
     testCampaignMissionWindow(fs::path(argv[1]));

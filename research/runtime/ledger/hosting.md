@@ -3,6 +3,37 @@
 Record new PE32 observation/hook, Wine/X11 adapter, menu/resident hosting,
 input, and launcher milestones here (newest first).
 
+## Pure-native Control Groups & Idle-Creature Cycling in PureNativeBattleWindow, 2026-12-15
+
+Wired `mnm::hud::ControlGroupManager` and idle-creature cycling end-to-end into
+`PureNativeBattleWindow` (`apps/qt-shell/pure_native_battle.{hpp,cpp}`):
+
+- **Hotkeys & HUD chips:** Connected `NativeInputRouter`'s
+  `controlGroupAssignRequested` (`Ctrl+1..9`, `Ctrl+Shift+1..9` append),
+  `controlGroupRecallRequested` (`Alt+1..9`, rapid double-tap camera focus),
+  and `cycleIdleCreatureRequested` (`Tab`), along with `GameplayHudWidget`'s
+  `controlGroupSelected` (`hudControlGroup_1..9` chips) and
+  `cycleIdleCreatureRequested` (`hudIdleCreaturesButton`).
+- **Live pruning, snapshot sync & lifecycle:** `refreshHudOnly()` now prunes
+  dead units via `ControlGroupManager::prune(snap)`, populates
+  `HudSnapshot::controlGroupCounts`, `activeControlGroup`, and
+  `idleCreatureCount` (scoped to local player-owned creatures so allied AI
+  teammates in multi-wizard battles are excluded), rejects non-friendly units
+  from control group assignment, centers the camera on group centroid
+  (`ControlGroupManager::centroidOf`) on double-tap recall or on the selected
+  idle creature on `Tab` / `Idle (N)`, and resets groups cleanly on `start()`
+  (new battle / restart / load). Also fixed an inverted `c.world.relation[0][owner]`
+  team fallback check (`!= 0` instead of `== 0`) in `EncounterScene::battle()`
+  that classified enemy units in legacy 2-wizard battles as allied.
+- **Verification:** Extended `tests/pure-native-battle-test.cpp` with
+  `testControlGroupsAndIdleCycling` covering summon -> `Idle (N)` / `Tab`
+  cycling, `Ctrl+1` assign, `Ctrl+Shift+1` append, `Alt+1` recall + double-tap
+  camera centering, HUD chip recall, enemy assignment rejection, active-order
+  idle filtering, and new-battle reset. Verified `pure-native-battle-test`,
+  `pure-native-campaign-test`, and `mnm-qt-shell` build cleanly on combined
+  `master` (`ab1492f81`). No PE32 `live_equivalence` or `live_replacement`
+  status was promoted.
+
 ## Wire 2..8-Wizard Multi-Faction Skirmish & Installed Multiplayer Map Catalog into `EncounterScene`, HUD & Quick Battle, 2026-12-15
 
 Wired the 2..8-wizard FFA/team backend (`e4276867b`) and installed
