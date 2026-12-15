@@ -41,6 +41,7 @@ struct PureNativeBattleOptions {
   std::optional<std::filesystem::path> benchmarkReport;
   unsigned benchmarkTicks = 120;
   bool smokeTest = false;
+  bool campaignEmbedded = false;
 };
 
 std::optional<mnm::encounter::BattleMode> parseNativeBattleMode(const QString &name);
@@ -79,6 +80,10 @@ public:
 
   void setCommander(bool enabled);
   void initializeForTests();
+
+Q_SIGNALS:
+  void battleOutcomeContinued(bool victory, std::uint32_t ticksElapsed);
+  void exitBattleRequested();
 
 protected:
   void showEvent(QShowEvent *event) override;

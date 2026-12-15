@@ -42984,7 +42984,12 @@
         "apps/qt-shell/pure_native_scenarios.hpp",
         "apps/qt-shell/pure_native_scenarios.cpp",
         "apps/qt-shell/pure_native_battle_audio.hpp",
-        "apps/qt-shell/pure_native_battle_audio.cpp"
+        "apps/qt-shell/pure_native_battle_audio.cpp",
+        "apps/qt-shell/pure_native_campaign.cpp",
+        "apps/qt-shell/pure_native_campaign.hpp",
+        "apps/qt-shell/pure_native_campaign_entry.hpp",
+        "apps/qt-shell/pure_native_campaign_state.cpp",
+        "apps/qt-shell/pure_native_campaign_state.hpp"
       ],
       "kind": "native_policy",
       "original": [],
@@ -43011,7 +43016,8 @@
         "tests/skirmish-policy.hpp",
         "tests/skirmish-player.cpp",
         "tests/run-skirmishes.py",
-        "tests/realm-battle-scene-test.cpp"
+        "tests/realm-battle-scene-test.cpp",
+        "tests/pure-native-campaign-test.cpp"
       ],
       "title": "Playable native Celtic Plains wizard battle and deterministic viewer replay",
       "validation_dependencies": [

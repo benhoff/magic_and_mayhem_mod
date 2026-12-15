@@ -1085,7 +1085,25 @@ class PlayerLaunch(unittest.TestCase):
                 '--no-battle-audio',
                 '--battle-seed', '99',
             ])
+        with self.launch() as (prepare, _, run):
+            saves_dir = (ROOT / 'working/test-campaign-saves').resolve()
+            self.assertEqual(player.main([
+                '--pure-native-campaign',
+                '--campaign-saves', str(saves_dir),
+                '--no-battle-audio',
+            ]), 0)
+            prepare.assert_not_called()
+            self.assertEqual(run.call_args.args[0][1:], [
+                '--native-campaign',
+                '--battle-assets', str((ROOT / 'working/player-launch-fixture-game').resolve()),
+                '--campaign-saves', str(saves_dir),
+                '--no-battle-audio',
+            ])
         for conflict in (['--pure-native', '--prefix', 'working/custom'],
+                         ['--pure-native-campaign', '--prefix', 'working/custom'],
+                         ['--pure-native-campaign', '--pure-native'],
+                         ['--pure-native-campaign', '--battle-realm', 'CFsec01'],
+                         ['--campaign-saves', 'working/saves'],
                          ['--battle-realm', 'CFsec01', '--prefix', 'working/custom'],
                          ['--native-battle', 'power', '--scene-session', 'off'],
                          ['--native-battle', 'standard', '--world-delivery', 'synchronous'],

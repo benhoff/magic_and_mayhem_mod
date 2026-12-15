@@ -1,0 +1,201 @@
+#include "pure_native_campaign.hpp"
+#include "pure_native_campaign_state.hpp"
+#include <QApplication>
+#include <QPushButton>
+#include <QTemporaryDir>
+#include <filesystem>
+#include <iostream>
+#include <stdexcept>
+#include <string>
+
+namespace {
+
+void require(bool cond, const char *msg) {
+  if (!cond)
+    throw std::runtime_error(msg);
+}
+
+void testStateProgressionAndPersistence(const std::filesystem::path &assetsRoot) {
+  const auto regions = mnm::shell::discoverCampaignRegions(assetsRoot);
+  require(regions[0].size() == 8 && regions[1].size() == 12 && regions[2].size() == 16,
+          "expected 8 Celtic, 12 Greek, 16 Medieval installed regions");
+  for (int r = 0; r < 3; ++r) {
+    for (const auto &rec : regions[std::size_t(r)])
+      require(!rec.scenarioId.empty() && !rec.name.isEmpty(), "every region mapped to scenario");
+  }
+
+  auto state = mnm::shell::createNewPureNativeCampaign(regions);
+  require(state.isRealmUnlocked(0) && !state.isRealmUnlocked(1) && !state.isRealmUnlocked(2),
+          "only Celtic starts unlocked");
+  require(state.isRegionUnlocked(0, 1) && !state.isRegionUnlocked(0, 2),
+          "only Celtic Region 1 starts unlocked");
+
+  // Defeat on Region 1 awards partial XP without unlocking Region 2.
+  const auto defeat = state.recordBattleOutcome(
+      regions[0][0].id, regions[0][0].name, 0, 1, 0, false, 40, {8, 12, 16});
+  require(!defeat.victory && defeat.totalAwarded == 15 && state.experiencePoints == 15,
+          "defeat awards 15 XP");
+  require(!state.isRegionUnlocked(0, 2) && !state.isRealmUnlocked(1),
+          "defeat does not unlock next region");
+
+  // Victory on Celtic Region 1 at Apprentice (1): 40 + 20 + 30 first-clear = 90 XP.
+  const auto victory = state.recordBattleOutcome(
+      regions[0][0].id, regions[0][0].name, 0, 1, 1, true, 120, {8, 12, 16});
+  require(victory.victory && victory.firstClear && victory.totalAwarded == 90,
+          "first-clear Apprentice victory awards 90 XP");
+  require(state.experiencePoints == 105, "cumulative XP is 105");
+  require(state.isRegionCompleted(regions[0][0].id), "Celtic Region 1 completed");
+  require(state.isRegionUnlocked(0, 2), "Celtic Region 2 unlocked");
+  require(state.isRealmUnlocked(1) && state.isRegionUnlocked(1, 1),
+          "Greek Realm Region 1 unlocked");
+  require(state.unlockedSummonRoster().size() == 6, "roster expanded after 1 clear");
+
+  // Atomic JSON save/load/list/delete round-trip.
+  QTemporaryDir tmp;
+  require(tmp.isValid(), "temp dir created");
+  const std::filesystem::path saveDir = tmp.path().toStdString();
+  state.talismanLoadout.push_back(
+      {QStringLiteral("talisman-0-0"), QStringLiteral("ingredient-mandrake"),
+       QStringLiteral("ingredient-mandrake-a0"), 0});
+
+  QString savedId, err;
+  require(mnm::shell::savePureNativeCampaign(saveDir, QStringLiteral("Hero Run"), state, &savedId,
+                                             &err),
+          "save campaign succeeded");
+  require(savedId == QStringLiteral("Hero_Run"), "save name sanitized cleanly");
+
+  const auto listed = mnm::shell::listPureNativeCampaignSaves(saveDir);
+  require(listed.size() == 1 && listed[0].id == savedId, "listed 1 saved campaign");
+
+  const auto loaded = mnm::shell::loadPureNativeCampaign(saveDir, savedId, &err);
+  require(loaded.has_value(), "loaded saved campaign");
+  require(loaded->experiencePoints == 105 && loaded->completedRegionCount() == 1 &&
+              loaded->isRegionUnlocked(0, 2) && loaded->isRealmUnlocked(1) &&
+              loaded->talismanLoadout.size() == 1,
+          "loaded campaign matches saved progression");
+
+  require(mnm::shell::deletePureNativeCampaignSave(saveDir, savedId, &err),
+          "delete campaign save succeeded");
+  require(mnm::shell::listPureNativeCampaignSaves(saveDir).empty(), "save list empty after delete");
+}
+
+void testCampaignWindowEndToEnd(const std::filesystem::path &assetsRoot) {
+  QTemporaryDir tmp;
+  require(tmp.isValid(), "temp save dir created");
+
+  PureNativeCampaignOptions opts;
+  opts.assetsRoot = assetsRoot;
+  opts.saveDir = tmp.path().toStdString();
+  opts.enableAudio = true;
+  opts.silentAudio = true;
+
+  PureNativeCampaignWindow window(opts);
+  QString err;
+  require(window.loadAssets(&err), "campaign window loaded installed assets");
+  require(window.currentScreen() == PureNativeCampaignWindow::Screen::MainMenu,
+          "starts on Main Menu");
+
+  // 1. New Game -> Realm Viewer
+  require(window.startNewCampaign(&err), "started new campaign");
+  require(window.currentScreen() == PureNativeCampaignWindow::Screen::RealmViewer,
+          "transitioned to Realm Viewer");
+  require(window.realmViewerWidget() != nullptr, "RealmViewerWidget created");
+
+  // 2. Auxiliary screens: Grimoire, Spellbox (assign + persist), Character
+  require(window.openGrimoire(&err), "opened Grimoire");
+  require(window.currentScreen() == PureNativeCampaignWindow::Screen::Grimoire, "on Grimoire");
+  Q_EMIT window.grimoireWidget()->closed();
+  require(window.currentScreen() == PureNativeCampaignWindow::Screen::RealmViewer,
+          "returned from Grimoire to Realm Viewer");
+
+  require(window.openSpellbox(&err), "opened Spellbox");
+  require(window.spellboxWidget()->assignItem(QStringLiteral("ingredient-mandrake"),
+                                              QStringLiteral("talisman-0-0"), &err),
+          "assigned Mandrake to Law talisman");
+  const auto draftLoadout = window.spellboxWidget()->draftRequest();
+  Q_EMIT window.spellboxWidget()->loadoutAccepted(draftLoadout);
+  require(window.currentScreen() == PureNativeCampaignWindow::Screen::RealmViewer,
+          "returned from Spellbox to Realm Viewer");
+  require(!window.state().talismanLoadout.isEmpty(), "talisman loadout persisted");
+
+  // 3. Open Region Entry on Celtic Region 1 -> launch live PureNativeBattleWindow
+  require(!window.openRegionEntry(QStringLiteral("celtic-region-2"), &err),
+          "locked region 2 refused");
+  require(window.openRegionEntry(QStringLiteral("celtic-region-1"), &err),
+          "opened Region Entry for Celtic Region 1");
+  require(window.currentScreen() == PureNativeCampaignWindow::Screen::RegionEntry,
+          "on Region Entry");
+
+  require(window.launchRegionBattle(QStringLiteral("celtic-region-1"), 1, &err),
+          "launched pure-native battle for Celtic Region 1");
+  require(window.currentScreen() == PureNativeCampaignWindow::Screen::Battle, "on Battle screen");
+  require(window.battleWindow() != nullptr, "PureNativeBattleWindow mounted");
+  initializeEmbeddedPureNativeBattleForTests(window.battleWindow());
+  require(isEmbeddedPureNativeBattleReady(window.battleWindow()),
+          "live EncounterScene initialized in campaign");
+
+  // 4. Finish battle as Victory -> BattleResultWidget -> Continue -> Realm Viewer unlocked!
+  window.finishActiveBattle(true, 180);
+  require(window.currentScreen() == PureNativeCampaignWindow::Screen::BattleResult,
+          "on BattleResult screen");
+  require(window.battleWindow() == nullptr, "battle window torn down cleanly");
+  require(window.battleResultWidget()->outcome() == BattleResultWidget::Outcome::Victory,
+          "Victory artwork active");
+  require(window.state().experiencePoints == 90 &&
+              window.state().isRegionUnlocked(0, 2) &&
+              window.state().isRealmUnlocked(1),
+          "campaign progression recorded (+90 XP, Region 2 & Greek unlocked)");
+
+  Q_EMIT window.battleResultWidget()->continueRequested();
+  require(window.currentScreen() == PureNativeCampaignWindow::Screen::RealmViewer,
+          "Continue returned to Realm Viewer");
+
+  // 5. Spend earned XP on Character Screen
+  require(window.openCharacterScreen(&err), "opened Character Screen");
+  CharacterScreenWidget::Request upgradeReq;
+  upgradeReq.characterId = QStringLiteral("cornelius");
+  upgradeReq.values = window.state().stats;
+  upgradeReq.values[0] += 5; // +5 Mana for 10 XP
+  upgradeReq.remainingExperience = window.state().experiencePoints - 10;
+  Q_EMIT window.characterScreenWidget()->characterAccepted(upgradeReq);
+  require(window.state().experiencePoints == 80 && window.state().stats[0] == 55,
+          "XP spend and Mana upgrade persisted");
+
+  // 6. Save campaign -> Main Menu -> Load campaign -> verify state restored!
+  require(window.openSaveGame(&err), "opened Save Game screen");
+  Q_EMIT window.saveGameWidget()->saveRequested(QStringLiteral("forest-victory"), {});
+  require(window.currentScreen() == PureNativeCampaignWindow::Screen::RealmViewer,
+          "returned to Realm Viewer after save");
+
+  // Reset via New Campaign, then reload "forest-victory" through LoadGameWidget.
+  require(window.startNewCampaign(&err), "reset to fresh campaign");
+  require(window.state().experiencePoints == 0 && !window.state().isRegionUnlocked(0, 2),
+          "fresh campaign has 0 XP and Region 2 locked");
+
+  window.showMainMenu();
+  require(window.openLoadGame(&err), "opened Load Game screen");
+  Q_EMIT window.loadGameWidget()->loadRequested(QStringLiteral("forest-victory"));
+  require(window.currentScreen() == PureNativeCampaignWindow::Screen::RealmViewer,
+          "loaded campaign opened Realm Viewer");
+  require(window.state().experiencePoints == 80 && window.state().stats[0] == 55 &&
+              window.state().isRegionUnlocked(0, 2) && window.state().isRealmUnlocked(1),
+          "loaded campaign restored XP, upgraded Mana, and unlocks");
+}
+
+} // namespace
+
+int main(int argc, char **argv) try {
+  QApplication app(argc, argv);
+  if (argc < 2) {
+    std::cerr << "Usage: pure-native-campaign-test ASSETS_ROOT\n";
+    return 2;
+  }
+  const std::filesystem::path assetsRoot(argv[1]);
+  testStateProgressionAndPersistence(assetsRoot);
+  testCampaignWindowEndToEnd(assetsRoot);
+  std::cout << "pure-native-campaign-test: all checks passed\n";
+  return 0;
+} catch (const std::exception &error) {
+  std::cerr << "pure-native-campaign-test failed: " << error.what() << '\n';
+  return 1;
+}

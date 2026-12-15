@@ -1,0 +1,124 @@
+#pragma once
+
+#include "battle_result_widget.hpp"
+#include "character_screen_widget.hpp"
+#include "grimoire_widget.hpp"
+#include "load_game_widget.hpp"
+#include "main_menu_widget.hpp"
+#include "pure_native_battle_entry.hpp"
+#include "pure_native_campaign_state.hpp"
+#include "realm_viewer_widget.hpp"
+#include "region_entry_widget.hpp"
+#include "save_game_widget.hpp"
+#include "spellbox_widget.hpp"
+#include <QMainWindow>
+#include <QPointer>
+#include <QStackedWidget>
+#include <QString>
+#include <filesystem>
+#include <optional>
+#include <vector>
+
+class QPushButton;
+
+struct PureNativeCampaignOptions {
+  std::filesystem::path assetsRoot;
+  std::filesystem::path saveDir;
+  bool enableAudio = true;
+  bool silentAudio = false;
+  bool fullscreen = false;
+  GlViewport::Scaling scaling = GlViewport::Scaling::Sharp;
+  bool smokeTest = false;
+};
+
+// Pure-native campaign shell orchestrating existing installed-artwork Qt screens
+// (MainMenu -> RealmViewer -> RegionEntry -> PureNativeBattleWindow -> BattleResult)
+// with Character/Spellbox/Grimoire progression and atomic JSON save/load.
+// Runs without Wine, Chaos.exe, or intro videos.
+class PureNativeCampaignWindow final : public QMainWindow {
+  Q_OBJECT
+
+public:
+  enum class Screen {
+    MainMenu,
+    RealmViewer,
+    RegionEntry,
+    Battle,
+    BattleResult,
+    Character,
+    Spellbox,
+    Grimoire,
+    SaveGame,
+    LoadGame,
+  };
+  Q_ENUM(Screen)
+
+  explicit PureNativeCampaignWindow(PureNativeCampaignOptions options, QWidget *parent = nullptr);
+  ~PureNativeCampaignWindow() override;
+
+  bool loadAssets(QString *error = nullptr);
+
+  Screen currentScreen() const { return screen_; }
+  const mnm::shell::PureNativeCampaignState &state() const { return state_; }
+  const std::array<std::vector<mnm::shell::CampaignRegionRecord>, 3> &regions() const {
+    return regions_;
+  }
+  QWidget *battleWindow() const { return battle_; }
+  MainMenuWidget *mainMenuWidget() const { return mainMenu_; }
+  RealmViewerWidget *realmViewerWidget() const { return realmViewer_; }
+  RegionEntryWidget *regionEntryWidget() const { return regionEntry_; }
+  CharacterScreenWidget *characterScreenWidget() const { return characterScreen_; }
+  SpellboxWidget *spellboxWidget() const { return spellbox_; }
+  GrimoireWidget *grimoireWidget() const { return grimoire_; }
+  BattleResultWidget *battleResultWidget() const { return battleResult_; }
+  SaveGameWidget *saveGameWidget() const { return saveGame_; }
+  LoadGameWidget *loadGameWidget() const { return loadGame_; }
+
+  // Semantic transition entry points (also drive deterministic integration tests).
+  void showMainMenu();
+  bool startNewCampaign(QString *error = nullptr);
+  bool openRealmViewer(QString *error = nullptr);
+  bool openRegionEntry(const QString &regionId, QString *error = nullptr);
+  bool launchRegionBattle(const QString &regionId, int difficulty, QString *error = nullptr);
+  bool launchQuickBattle(QString *error = nullptr);
+  bool openCharacterScreen(QString *error = nullptr);
+  bool openSpellbox(QString *error = nullptr);
+  bool openGrimoire(QString *error = nullptr);
+  bool openSaveGame(QString *error = nullptr);
+  bool openLoadGame(QString *error = nullptr);
+  void finishActiveBattle(bool victory, std::uint32_t ticksElapsed);
+
+private:
+  const mnm::shell::CampaignRegionRecord *findRegion(const QString &regionId) const;
+  RealmViewerWidget::Campaign buildRealmViewerModel() const;
+  CharacterScreenWidget::Character buildCharacterModel() const;
+  SpellboxWidget::Inventory buildSpellboxModel() const;
+  void refreshRealmViewerModel();
+  void teardownActiveBattle();
+  void returnFromAuxiliary();
+  void setActiveScreen(Screen screen, QWidget *widget, const QString &title);
+  void updateStatusChrome();
+
+  PureNativeCampaignOptions options_;
+  QString assetsRootQt_;
+  std::array<std::vector<mnm::shell::CampaignRegionRecord>, 3> regions_;
+  mnm::shell::PureNativeCampaignState state_;
+  std::optional<mnm::shell::CampaignRegionRecord> activeBattleRegion_;
+  int activeBattleDifficulty_ = 0;
+  bool quickBattleActive_ = false;
+  Screen screen_ = Screen::MainMenu;
+  Screen auxiliaryReturnScreen_ = Screen::RealmViewer;
+
+  QStackedWidget *stack_ = nullptr;
+  MainMenuWidget *mainMenu_ = nullptr;
+  RealmViewerWidget *realmViewer_ = nullptr;
+  RegionEntryWidget *regionEntry_ = nullptr;
+  BattleResultWidget *battleResult_ = nullptr;
+  CharacterScreenWidget *characterScreen_ = nullptr;
+  SpellboxWidget *spellbox_ = nullptr;
+  GrimoireWidget *grimoire_ = nullptr;
+  SaveGameWidget *saveGame_ = nullptr;
+  LoadGameWidget *loadGame_ = nullptr;
+  QPointer<QWidget> battle_;
+  QPushButton *quickSaveButton_ = nullptr;
+};

@@ -248,6 +248,18 @@ PureNativeBattleWindow::PureNativeBattleWindow(PureNativeBattleOptions options, 
   });
   leading->addWidget(audioToggle_);
 
+  if (options_.campaignEmbedded) {
+    auto *retreatButton = new QPushButton(QStringLiteral("Return to Realm"));
+    retreatButton->setObjectName(QStringLiteral("returnToRealm"));
+    retreatButton->setFocusPolicy(Qt::NoFocus);
+    retreatButton->setToolTip(QStringLiteral("Leave this battle and return to the campaign shell."));
+    connect(retreatButton, &QPushButton::clicked, this, [this] {
+      pause();
+      Q_EMIT exitBattleRequested();
+    });
+    leading->addWidget(retreatButton);
+  }
+
   if (options_.enableAudio) {
     audio_ = std::make_unique<mnm::shell::PureNativeBattleAudio>(this);
     const bool preferSilent =
@@ -395,6 +407,14 @@ PureNativeBattleWindow::PureNativeBattleWindow(PureNativeBattleOptions options, 
   connect(hud_, &hud::GameplayHudWidget::loadRequested, this,
           [this] { action([this] { file(false); }); });
   connect(hud_, &hud::GameplayHudWidget::outcomeContinueRequested, this, [this] {
+    if (options_.campaignEmbedded && session_) {
+      pause();
+      const auto status = session_->battle();
+      const bool won = status && status->result == BattleResult::victory;
+      const std::uint32_t ticks = std::uint32_t(session_->tick());
+      Q_EMIT battleOutcomeContinued(won, ticks);
+      return;
+    }
     feedback_ = QStringLiteral("Battle complete • Use Restart or Load to play again");
     refreshHudOnly();
   });
@@ -1218,6 +1238,44 @@ void PureNativeBattleWindow::finishBenchmark(bool ok, const QString &errorMessag
     }
   }
   QCoreApplication::exit(ok ? 0 : 1);
+}
+
+QWidget *createEmbeddedPureNativeBattle(PureNativeEmbeddedBattleSpec spec, QWidget *parent) {
+  PureNativeBattleOptions opts;
+  opts.assetsRoot = std::move(spec.assetsRoot);
+  opts.mode = encounter::BattleMode::roster;
+  opts.commander = true;
+  opts.realmScenario = std::move(spec.realmScenario);
+  opts.summonRoster = std::move(spec.summonRoster);
+  opts.seed = spec.seed;
+  opts.enableAudio = spec.enableAudio;
+  opts.silentAudio = spec.silentAudio;
+  opts.scaling = spec.scaling;
+  opts.campaignEmbedded = true;
+
+  auto *window = new PureNativeBattleWindow(std::move(opts), parent);
+  if (spec.onOutcomeContinued) {
+    QObject::connect(window, &PureNativeBattleWindow::battleOutcomeContinued, window,
+                     [cb = std::move(spec.onOutcomeContinued)](bool victory,
+                                                               std::uint32_t ticksElapsed) {
+                       cb(victory, ticksElapsed);
+                     });
+  }
+  if (spec.onExitRequested) {
+    QObject::connect(window, &PureNativeBattleWindow::exitBattleRequested, window,
+                     [cb = std::move(spec.onExitRequested)] { cb(); });
+  }
+  return window;
+}
+
+void initializeEmbeddedPureNativeBattleForTests(QWidget *battleWidget) {
+  if (auto *w = qobject_cast<PureNativeBattleWindow *>(battleWidget))
+    w->initializeForTests();
+}
+
+bool isEmbeddedPureNativeBattleReady(const QWidget *battleWidget) {
+  const auto *w = qobject_cast<const PureNativeBattleWindow *>(battleWidget);
+  return w && w->isSessionReady();
 }
 
 int runPureNativeBattle(QApplication &app, const QString &modeName, const QString &assetsRoot,

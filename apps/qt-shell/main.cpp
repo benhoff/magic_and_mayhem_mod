@@ -54,6 +54,7 @@
 #include "media_broker.hpp"
 #include "gl_viewport.hpp"
 #include "pure_native_battle_entry.hpp"
+#include "pure_native_campaign_entry.hpp"
 #include "viewport_presentation.hpp"
 #include "dialogue_skip_overlay.hpp"
 #include "frame_stream.hpp"
@@ -1156,6 +1157,8 @@ int main(int argc,char** argv){
     parser.addOption({"battle-commander","Enable multi-unit commander controls in --native-battle."});
     parser.addOption({"native-battle-report","Run bounded pure-native verification/benchmark and write JSON.","file"});
     parser.addOption({"native-battle-ticks","Tick count for --native-battle-report.","ticks","120"});
+    parser.addOption({"native-campaign","Launch the pure-native campaign shell (Main Menu -> Realm Viewer -> Battle -> Results) without Wine."});
+    parser.addOption({"campaign-saves","Directory for pure-native campaign JSON saves.","directory"});
     parser.addOption({"software-rendering","Use Mesa software rendering for this shell and its Wine child."});
     parser.addOption({"renderer","Presentation backend: opengl or native.","backend","opengl"});
     parser.addOption({"fullscreen","Start the OpenGL viewport fullscreen; F9 toggles."});
@@ -1216,6 +1219,22 @@ int main(int argc,char** argv){
     if(parser.isSet("audio-preflight") || parser.isSet("audio-path-policy") || parser.isSet("audio-map") || parser.isSet("audio-sound") || parser.isSet("audio-report"))parser.showHelp(2);
     if(parser.isSet("media") || parser.isSet("media-server-test"))return runMedia(app,parser);
     if(parser.isSet("media-test") || parser.isSet("media-probe"))parser.showHelp(2);
+    if(parser.isSet("native-campaign")){
+        if(parser.isSet("native-battle") || parser.isSet("battle-realm") || parser.isSet("battle-seed") ||
+           parser.isSet("battle-save") || parser.isSet("battle-species") || parser.isSet("native-battle-report") ||
+           parser.isSet("native-battle-ticks"))
+            parser.showHelp(2);
+        const QString assets=parser.isSet("battle-assets")
+            ? parser.value("battle-assets")
+            : QDir(parser.value("repo")).filePath("working/game-nocd");
+        const QString saves=parser.isSet("campaign-saves")
+            ? parser.value("campaign-saves")
+            : QDir(parser.value("repo")).filePath("working/pure-native-saves");
+        return runPureNativeCampaign(
+            app, assets, saves, !parser.isSet("no-battle-audio"),
+            presentation.fullscreen, presentation.scaling, parser.isSet("smoke-test"));
+    }
+    if(parser.isSet("campaign-saves"))parser.showHelp(2);
     if(parser.isSet("native-battle") || parser.isSet("battle-realm")){
         bool seedOk=false;
         const auto seed=parser.value("battle-seed").toUInt(&seedOk);

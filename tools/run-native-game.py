@@ -231,6 +231,11 @@ def main(argv=None, root=ROOT):
     parser.add_argument('--pure-native', action='store_true',
                         help='Launch the pure-native playable battle directly in mnm-qt-shell without Wine '
                              '(defaults to roster mode; combine with --native-battle to choose mode)')
+    parser.add_argument('--pure-native-campaign', action='store_true',
+                        help='Launch the pure-native campaign shell (Main Menu -> Realm Viewer -> Battle -> Results) '
+                             'directly in mnm-qt-shell without Wine or intro videos')
+    parser.add_argument('--campaign-saves', type=Path, default=None,
+                        help='Directory for pure-native campaign JSON saves (requires --pure-native-campaign)')
     parser.add_argument('--native-battle', choices=NATIVE_BATTLE_MODES, default=None,
                         help='Launch a pure-native playable battle directly without Wine '
                              '(realm, standard, power, veterancy, or roster)')
@@ -252,6 +257,44 @@ def main(argv=None, root=ROOT):
     args = parser.parse_args(argv)
     extra = args.arguments[1:] if args.arguments[:1] == ['--'] else args.arguments
     try:
+        if args.pure_native_campaign:
+            if (args.pure_native or args.native_battle is not None or args.battle_realm is not None
+                    or args.battle_seed is not None or args.battle_commander
+                    or args.battle_save is not None or args.battle_species is not None):
+                raise ValueError('--pure-native-campaign cannot be combined with single-battle flags '
+                                 '(--pure-native, --native-battle, --battle-realm, --battle-seed, --battle-save, '
+                                 '--battle-species, --battle-commander)')
+            if (args.prefix is not None or args.prefix_template is not None
+                    or args.output_owner is not None or args.scene_session is not None
+                    or args.world_delivery != 'auto'):
+                raise ValueError('--pure-native-campaign runs without Wine and cannot be combined '
+                                 'with --prefix, --prefix-template, --output-owner, --scene-session, or --world-delivery')
+            if shutil.which('cmake') is None:
+                raise ValueError('Missing required programs: cmake')
+            source_game = Path(os.environ.get('MNM_MENU_GAME_SOURCE', root / 'working/game-nocd')).resolve()
+            if not source_game.is_relative_to(root / 'working'):
+                from check_inputs import paths
+                if paths(root).get('game') != source_game:
+                    raise ValueError('Native game source must be owned or a verified shared input')
+            if not (source_game / 'Realms/Celtic/Plains/Terrain.spr').is_file():
+                raise ValueError('Prepare the working installation with tools/prepare-working.sh --player '
+                                 '(or tools/prepare-working.sh) first')
+            campaign_cmd = [
+                str(root / 'tools/run-qt-shell.sh'),
+                '--native-campaign',
+                '--battle-assets', str(source_game),
+            ]
+            if args.campaign_saves is not None:
+                campaign_cmd += ['--campaign-saves', str(args.campaign_saves.resolve())]
+            if args.no_battle_audio:
+                campaign_cmd.append('--no-battle-audio')
+            campaign_cmd.extend(extra)
+            print('Pure-native campaign shell (zero Wine, zero intro video: '
+                  'Main Menu -> Realm Viewer -> Region Entry -> Pure-Native Battle -> Results).\n'
+                  'Assets: ' + str(source_game), flush=True)
+            return subprocess.run(campaign_cmd, env=dict(os.environ)).returncode
+        if args.campaign_saves is not None:
+            raise ValueError('--campaign-saves requires --pure-native-campaign')
         if args.pure_native or args.native_battle is not None or args.battle_realm is not None:
             if (args.prefix is not None or args.prefix_template is not None
                     or args.output_owner is not None or args.scene_session is not None

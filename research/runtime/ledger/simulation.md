@@ -3,6 +3,50 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## Pure-native campaign shell loop (`--native-campaign` / `--pure-native-campaign`), 2026-12-15
+
+Wired the full Wine-free native campaign flow directly in `mnm-qt-shell` and
+`./run-native.sh` across the installed-artwork native screens (`MainMenuWidget`,
+`RealmViewerWidget`, `RegionEntryWidget`, `GrimoireWidget`, `SpellboxWidget`,
+`CharacterScreenWidget`, `BattleResultWidget`, `SaveGameWidget`,
+`LoadGameWidget`) and `PureNativeBattleWindow` without Wine or intro videos:
+
+- **Widget-independent campaign state & JSON save store
+  (`apps/qt-shell/pure_native_campaign_state.{hpp,cpp}`):**
+  - Maps all 36 installed Realm Viewer regions (`8` Celtic, `12` Greek, `16`
+    Medieval) onto playable `PureNativeScenario` entries using installed realm
+    CFGs via `mnm-scenario-script-loader`.
+  - Tracks region unlocks, completion history, XP awards (base, difficulty, and
+    first-clear bonuses), wizard stats, progressive summon roster unlocks, and
+    talisman assignments with atomic `QSaveFile` JSON save/load/list/delete.
+- **Campaign shell orchestrator & launcher integration
+  (`apps/qt-shell/pure_native_campaign.{hpp,cpp}`,
+  `apps/qt-shell/pure_native_campaign_entry.hpp`,
+  `apps/qt-shell/pure_native_battle.{hpp,cpp}`,
+  `apps/qt-shell/pure_native_battle_entry.hpp`, `apps/qt-shell/main.cpp`,
+  `apps/qt-shell/CMakeLists.txt`, `tools/run-native-game.py`):**
+  - Decouples `PureNativeCampaignWindow` from `command_session` headers via a
+    thin `createEmbeddedPureNativeBattle` factory in
+    `pure_native_battle_entry.hpp`, preserving `QT_NO_KEYWORDS` hygiene while
+    reusing `mnm-main-menu` unchanged.
+  - Exposes `mnm-qt-shell --native-campaign [--campaign-saves DIR]` and
+    `./run-native.sh --pure-native-campaign [--campaign-saves DIR] [--no-battle-audio]`.
+- **Verification (`Clang 22.1.8`, `-Wall -Wextra -Werror -pedantic`, Xvfb software OpenGL, zero Wine):**
+  - `pure-native-campaign-test working/game-nocd`: passed end-to-end (36 region
+    discovery, progression/unlocks, atomic save/load/delete, Main Menu → Realm
+    Viewer → Grimoire/Spellbox → Region Entry → live `PureNativeBattleWindow`
+    `EncounterScene` → Victory `BattleResultWidget` `+90 XP` + Region 2/Greek
+    unlock → Character XP spend → Save/Reset/Load round-trip).
+  - `pure-native-battle-test working/game-nocd`: passed all checks.
+  - `mnm-qt-shell --native-campaign --battle-assets working/game-nocd --smoke-test`:
+    exited `0` cleanly under Xvfb.
+  - `tests/test-native-player-launcher.py`: `86/86` tests passed (`0.58 s`).
+  - `./tools/original-manifest.sh verify`: verified `2,927` original files.
+  - Scope boundary: native campaign shell progression and JSON campaign saves;
+    original PE32 campaign state machine equivalence, S7b live in-battle script
+    trigger execution, and `live_equivalence` / `live_replacement` remain
+    unpromoted.
+
 ## S7 Original Campaign Save (`.sav`) Semantic Reader & Native Importer (`MNMCAMP` v6), 2026-12-15
 
 Added a strict, read-only semantic decoder over version-20 No-CD original
