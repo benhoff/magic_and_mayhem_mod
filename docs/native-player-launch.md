@@ -104,14 +104,18 @@ On supported Linux ARM64 independent-World sessions, the public player also
 defaults to the universal native pathfinding worker
 (`MNM_NATIVE_PATHFINDING=auto`), offloading `0x54b800` (cached `0x6c4bd0` and
 fixed `0x690148` tile A* with midpoint/frontier-bbox windowing and multi-tick
-continuations), `0x53e5e0` regional A*, and strategic AI evaluator regional A*
-(`k6` `0x431ce0`, `k8` `0x434500`, `k9` `0x4369d0`, `k13` `0x43b4c0`) over the
-versioned `pathfinding_v1` channel (`mnm-pathfinding-worker`) with fail-closed
-PE32 fallback. Set `MNM_NATIVE_PATHFINDING=0` to disable native pathfinding
-takeover, `MNM_NATIVE_PATHFINDING=shadow` for live bit-for-bit parity checking,
-or `MNM_NATIVE_STRATEGIC_AI=0` to disable only the strategic AI evaluator
-regional hooks. When active, the public single-slot ordinary route default
-defers so `0x5131b3` retains one owner.
+continuations), `0x53e5e0` regional A*, strategic AI evaluator regional A*
+(`k6` `0x431ce0`, `k8` `0x434500`, `k9` `0x4369d0`, `k13` `0x43b4c0`), and
+`brain1` tactical spell stand-search / voxel & ballistic LOS (`0x42ed60` via
+`0x40b130`/`0x40b280` -> `0x40ad00`/`0x40af00` -> `0x57c730` across `LOFType`
+0/1/2 with R250 RNG parity) over the versioned `pathfinding_v1` v2 channel
+(`mnm-pathfinding-worker`) with fail-closed PE32 fallback. Set
+`MNM_NATIVE_PATHFINDING=0` to disable native pathfinding takeover,
+`MNM_NATIVE_PATHFINDING=shadow` for live bit-for-bit parity checking,
+`MNM_NATIVE_STRATEGIC_AI=0` to disable the strategic AI evaluator hooks, or
+`MNM_NATIVE_STAND_SEARCH=0` to disable only the tactical spell stand-search
+hooks. When active, the public single-slot ordinary route default defers so
+`0x5131b3` retains one owner.
 
 With normal batch stores, the public player selects native minimap composition
 on little-endian Linux. One update sends terrain, the outer diamond border,

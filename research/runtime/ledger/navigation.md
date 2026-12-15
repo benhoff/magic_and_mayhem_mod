@@ -3,6 +3,11 @@
 Record new pathfinding, tile movement, ordinary Move search, regional corridor,
 and crowd navigation milestones here (newest first).
 
+## 2026-12-15: `pathfinding_v1` v2 tactical spell stand-search (`0x42ed60`) & headless parity fixture
+
+- **Implementation**: Bumped `pathfinding_v1` to `MNM_PF_VERSION = 2` (`HEADER_WORDS = 84`, adding `stand_applied`, `stand_pending`, `stand_declined`, `stand_full_retries`), added `MNM_PF_OP_STAND_SEARCH`/`MNM_PF_OP_STAND_LOS` and 16 stand-search continuation slots (`19..34`) in `apps/live-movement-replay/pathfinding_worker.cpp` + `spell_stand_search.hpp`, and hooked `0x40b257`/`0x40b3c1` in `runtime/rts-controls/pathfinding_guest.h` with `+10/+12` wrapped cell windowing and lossless `MNM_PF_NEED_FULL_MAP` undo/retry.
+- **Verification**: `tests/test-stand-search-parity.py` (`367/367` LOS + `181/181` stand steps, zero rendering/Wine, RelWithDebInfo + ASan/UBSan), `tests/test-pathfinding-worker.py` (`4/4`), CTest `live-movement-replay` (`2/2`), `148/148` launcher/AI/owner unit tests, and `892/892` live Apple M1 OpenGL shadow matches (`0` mismatches, `0` declines, `0` full retries, `0` faults; SQLite evidence `research/runtime/native-ai-spell-stand-search-20261215.json`).
+
 ## 2026-12-15: Universal native ARM64 pathfinding takeover (`0x52a780` / `0x54b800` / `0x53e5e0`)
 
 - **Implementation**: Added versioned `pathfinding_v1` wire (`protocols/include/mnm/pathfinding_v1.h`), zero-copy ARM64 worker (`apps/live-movement-replay/pathfinding_worker.cpp`, `mnm-pathfinding-worker`), guest hooks (`runtime/rts-controls/pathfinding_guest.h`), and launcher supervision (`tools/pathfinding_launch.py`, default `MNM_NATIVE_PATHFINDING=auto` on eligible Linux ARM64 resident launches; opt-out `MNM_NATIVE_PATHFINDING=0`). Covers `0x54b800` (`0x5131b3` cached `0x6c4bd0` & `0x51284d` fixed `0x690148`) with midpoint `init == 1` windowing, frontier-bbox `init == 0` windowing + lossless undo/retry, and multi-tick `MNM_PF_PENDING` continuations; plus `0x53e5e0` regional A* (`0x512f5c`, `0x521bfd`, `0x523825`, up to 4,096 regions) with cached static graph and zero-payload `MNM_PF_RF_DYN_ZERO`/`MNM_PF_RF_DYN_CACHED` dynamic reuse.

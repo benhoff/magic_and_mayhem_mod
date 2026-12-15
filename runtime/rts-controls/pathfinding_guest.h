@@ -13,25 +13,36 @@ struct PfRegionalQueryRaw {
 typedef u32 (THIS *PfRegionalOriginal)(u8*, i32, i32, struct PfRegionalQueryRaw, i32*, i32, u32);
 typedef void* (THIS *PfRegVecEraseFn)(void*, void*, void*);
 typedef void* (THIS *PfRegVecInsertFn)(void*, void*, const void*);
+typedef u32 (THIS *PfStandOriginal)(u8*, u32, u32, const u8*, i32*);
+typedef void (THIS *PfStandVecInsertFn)(void*, void*, u32, const void*);
 
 typedef struct {
     u32 owner_ebp;
     u32 pending;
 } PfEvalSlot;
 
+typedef struct {
+    u32 ctx_ptr;
+    u32 pending;
+} PfStandSlot;
+
 static MnmPfChannelV1* pf_channel;
 static HANDLE pf_wake_handle;
 static u32 pf_deadline_ticks, pf_freq_lo;
-static u32 pf_sequence, pf_retired, pf_hooks_installed, pf_eval_hooks_installed;
+static u32 pf_sequence, pf_retired, pf_hooks_installed, pf_eval_hooks_installed, pf_stand_hooks_installed;
 static u32 pf_cached_native_pending, pf_reg_native_pending;
 static u32 pf_cached_next_left, pf_cached_next_top, pf_cached_next_side;
 static u32 pf_terrain_ptr, pf_terrain_count, pf_terrain_gen;
+static u32 pf_ext_terrain_ptr, pf_ext_terrain_count, pf_ext_terrain_gen;
+static u32 pf_stand_static_gen, pf_stand_static_sent;
 static u32 pf_graph_ptr, pf_graph_count, pf_graph_gen;
 static u32 pf_dyn_epoch, pf_dyn_cached_valid;
 static u32 pf_dyn_tick, pf_dyn_cached_epoch, pf_dyn_owner, pf_dyn_flying, pf_dyn_undead;
 static u32 pf_dyn_mr, pf_dyn_g5, pf_dyn_g6, pf_dyn_need_danger, pf_dyn_need_traffic;
 static u32 pf_dyn_reg_base, pf_dyn_reg_count;
 static PfEvalSlot pf_eval_slots[MNM_PF_CTX_EVAL_COUNT];
+static PfStandSlot pf_stand_slots[MNM_PF_CTX_STAND_COUNT];
+static MnmPfStandPathEntryV1 pf_stand_path_buf[MNM_PF_STAND_PATH_MAX];
 
 static u32 pf_eval_shadow_pending __asm__("mnm_pf_eval_shadow_pending") __attribute__((used));
 static u32 pf_eval_shadow_kind, pf_eval_shadow_ebp, pf_eval_shadow_slot;
@@ -114,6 +125,9 @@ static void pf_reset_session(void) {
     pf_reg_native_pending = 0u;
     pf_terrain_ptr = 0u;
     pf_terrain_count = 0u;
+    pf_ext_terrain_ptr = 0u;
+    pf_ext_terrain_count = 0u;
+    pf_stand_static_sent = 0u;
     pf_graph_ptr = 0u;
     pf_graph_count = 0u;
     pf_dyn_cached_valid = 0u;
@@ -122,6 +136,10 @@ static void pf_reset_session(void) {
     for (u32 i = 0; i < MNM_PF_CTX_EVAL_COUNT; ++i) {
         pf_eval_slots[i].owner_ebp = 0u;
         pf_eval_slots[i].pending = 0u;
+    }
+    for (u32 i = 0; i < MNM_PF_CTX_STAND_COUNT; ++i) {
+        pf_stand_slots[i].ctx_ptr = 0u;
+        pf_stand_slots[i].pending = 0u;
     }
 }
 
@@ -1031,6 +1049,563 @@ static void pf_install_eval_hooks(int allow_k6, int allow_k8, int allow_k9, int 
     pf_eval_hooks_installed = 1u;
 }
 
+/* Native ARM64 tactical spell stand-search bridge for 0x42ed60
+ * (0x40b257 actor-target & 0x40b3c1 position-target). */
+static int pf_stand_find_slot(u32 ctx_ptr, u32 init_in) {
+    for (u32 i = 0; i < MNM_PF_CTX_STAND_COUNT; ++i) {
+        if (pf_stand_slots[i].ctx_ptr == ctx_ptr) return (int)i;
+    }
+    if (!init_in) return -1;
+    for (u32 i = 0; i < MNM_PF_CTX_STAND_COUNT; ++i) {
+        if (!pf_stand_slots[i].pending) {
+            pf_stand_slots[i].ctx_ptr = ctx_ptr;
+            return (int)i;
+        }
+    }
+    return -1;
+}
+
+static int pf_stand_send(u32 slot, u32 init_in, i32 budget_in,
+                         u8* stand_ctx, u32 start_cell, const u8* caster,
+                         u32 spell_id, int is_actor, const u8* target_actor,
+                         i32 aim_x, i32 aim_y, i32 aim_z,
+                         u32 win_left, u32 win_top, u32 win_side) {
+    MnmPfChannelV1* ch = pf_channel;
+    MnmPfHeaderV1* h = &ch->header;
+
+    const u32 dim_x = get((const void*)0x6c5494);
+    const u32 dim_y = get((const void*)0x6c5498);
+    const u32 dim_z = get((const void*)0x6c549c);
+    const u32 plane = get((const void*)0x6c54a0);
+    const u32 cell_base = get((const void*)0x6c54dc);
+    const u32 boundary = get((const void*)0x6c5c80);
+    const u32 terrain_base = get((const void*)0x65660c);
+    const u32 default_scalar = get((const void*)0x6c007d);
+    const u32 slope_bits = get((const void*)0x5e15f0);
+    const u32 max_z_layers = get((const void*)0x5e1780);
+    const u32 max_z_px = get((const void*)0x5e1784);
+    const u32 creatures_base = get((const void*)0x6def58);
+    const u32 creature_count = get((const void*)0x6def5c);
+    const u32 effects_base = get((const void*)0x689498);
+    const u32 raw_effect_count = get((const void*)0x68949c);
+
+    if (!dim_x || !dim_y || !dim_z || dim_x > 256u || dim_y > 256u || dim_z > 64u ||
+        plane != dim_x * dim_y || !cell_base || !terrain_base || !creatures_base ||
+        creature_count > MNM_PF_MAX_CREATURES || max_z_layers != dim_z ||
+        max_z_px == 0u || max_z_px > 1024u || get((const void*)0x6e266c) == 0u) {
+        return 0;
+    }
+    if (!pf_validate_canonical_tables(dim_x, dim_y, dim_z, plane)) return 0;
+
+    const u32 total_cells = plane * dim_z;
+    if (start_cell < cell_base || (start_cell - cell_base) % 12u != 0u) return 0;
+    const u32 start_ord = (start_cell - cell_base) / 12u;
+    if (start_ord >= total_cells) return 0;
+    const i32 sx = (i32)(start_ord % dim_x);
+    const i32 sy = (i32)((start_ord % plane) / dim_x);
+    const i32 sz = (i32)(start_ord / plane);
+
+    const u32 terrain_count = pf_detect_terrain_count(terrain_base, (const u8*)cell_base, total_cells);
+    if (!terrain_count || terrain_count > MNM_PF_MAX_TERRAIN_DEFS) return 0;
+
+    const u32 species = get(caster + 0xa8u);
+    const u32 profile = get(caster + 0xacu);
+    if (species >= MNM_PF_MAX_SPECIES || !profile ||
+        !readable(caster, MNM_PF_ACTOR_BYTES) || !readable((const void*)profile, MNM_PF_SCALAR_BYTES)) {
+        return 0;
+    }
+
+    const u8* sp_ptr = (const u8*)(0x6b126cu + spell_id * 721u);
+    const i32 lof_type = (i32)get(sp_ptr + 0x155u);
+    const u32 effect_count = (lof_type == 1 && effects_base) ? raw_effect_count : 0u;
+    if (effect_count > MNM_PF_MAX_EFFECTS) return 0;
+
+    if (aim_x < 0 || aim_x >= (i32)dim_x || aim_y < 0 || aim_y >= (i32)dim_y ||
+        aim_z < 0 || aim_z >= (i32)dim_z) {
+        return 0;
+    }
+
+    MnmPfStandReqV1 req;
+    for (u32 i = 0; i < sizeof(req); ++i) ((u8*)&req)[i] = 0u;
+
+    const int send_ext_terrain = !(pf_ext_terrain_ptr == terrain_base &&
+                                   pf_ext_terrain_count == terrain_count &&
+                                   pf_ext_terrain_gen != 0u);
+    if (send_ext_terrain) {
+        if (++pf_ext_terrain_gen == 0u) pf_ext_terrain_gen = 1u;
+    }
+    const int send_static = !pf_stand_static_sent || (pf_stand_static_gen == 0u);
+    if (send_static) {
+        if (++pf_stand_static_gen == 0u) pf_stand_static_gen = 1u;
+    }
+
+    req.flags = (is_actor ? MNM_PF_SF_IS_ACTOR_TARGET : 0u) |
+                (send_ext_terrain ? MNM_PF_SF_EXT_TERRAIN_INC : 0u) |
+                (send_static ? MNM_PF_SF_STATIC_INCLUDED : 0u);
+    req.spell_id = spell_id;
+    req.stand_ctx_token = (u32)stand_ctx;
+    req.static_generation = pf_stand_static_gen;
+    req.ext_terrain_generation = pf_ext_terrain_gen;
+    req.spell_count = MNM_PF_MAX_SPELLS;
+    req.species_count = MNM_PF_MAX_SPECIES;
+    req.creature_count = creature_count;
+    req.effect_count = effect_count;
+    req.start_x = sx;
+    req.start_y = sy;
+    req.start_z = sz;
+    req.aim_x = aim_x;
+    req.aim_y = aim_y;
+    req.aim_z = aim_z;
+    req.max_z_px = (i32)max_z_px;
+    req.pad_6e267c = (i32)get((const void*)0x6e267cu);
+    req.fog_atten_6becc6 = (i32)get((const void*)0x6becc6u);
+    req.gravity_bits = slope_bits;
+
+    if (is_actor) {
+        if (!readable(target_actor, 0x178u)) return 0;
+        const u32 tprof = get(target_actor + 0xacu);
+        if (!tprof || !readable((const void*)tprof, 0x1a0u)) return 0;
+        req.target_id = (i32)get(target_actor + 0x000u);
+        req.target_flag_04 = (i32)get(target_actor + 0x004u);
+        req.target_alive_e4 = (i32)get(target_actor + 0x0e4u);
+        req.target_owner_174 = (i32)get(target_actor + 0x174u);
+        req.target_status_7c = (i32)get(target_actor + 0x07cu);
+        req.target_species_00 = (i32)get((const void*)tprof);
+        req.target_fine_x = (i32)get(target_actor + 0x014u);
+        req.target_fine_y = (i32)get(target_actor + 0x018u);
+        req.target_fine_z = (i32)get(target_actor + 0x01cu);
+        req.target_prof_198 = (i32)get((const void*)(tprof + 0x198u));
+        req.target_prof_19c = (i32)get((const void*)(tprof + 0x19cu));
+        for (u32 o = 0; o < 8u; ++o) req.target_vis[o] = get(target_actor + 0x24u + o * 4u);
+    }
+
+    for (u32 o = 0; o < 8u; ++o) {
+        const u8* op = (const u8*)(0x643a80u + o * 0x154u);
+        for (u32 b = 0; b < 8u; ++b) req.diplomacy[o][b] = op[0x18u + b];
+        req.owner_commander_id[o] = -1;
+        if (get(op + 0x00u) != 0u) {
+            const u32 cslot = get(op + 0x0cu);
+            if (cslot < creature_count) {
+                req.owner_commander_id[o] = (i32)get((const void*)(creatures_base + cslot * 0xe4bu));
+            }
+        }
+    }
+    pf_copy32(req.rng_words, (const void*)0x6a29d8u, MNM_PF_RNG_WORDS);
+
+    const u32 cell_area = win_side ? (win_side * win_side) : plane;
+    const u32 cell_count = cell_area * dim_z;
+    const u32 cell_bytes = cell_count * MNM_PF_CELL_BYTES;
+    const u32 creature_bytes = creature_count * (u32)sizeof(MnmPfStandCreatureV1);
+    const u32 effect_bytes = effect_count * (u32)sizeof(MnmPfStandEffectV1);
+    const u32 ext_terrain_bytes = send_ext_terrain ? (terrain_count * (u32)sizeof(MnmPfStandTerrainV1)) : 0u;
+    const u32 static_bytes = send_static
+        ? (MNM_PF_MAX_SPELLS * (u32)sizeof(MnmPfStandSpellV1) +
+           MNM_PF_MAX_SPECIES * (u32)sizeof(MnmPfStandSpeciesV1))
+        : 0u;
+    const u32 tcap = pf_qpc_lo();
+    const u32 total_bytes = (u32)sizeof(MnmPfStandReqV1) + MNM_PF_ACTOR_BLOCK + cell_bytes +
+                            creature_bytes + effect_bytes + ext_terrain_bytes + static_bytes;
+    if (total_bytes > MNM_PF_PAYLOAD_CAP) return 0;
+
+    u8* p = ch->payload;
+    pf_copy32(p, &req, (u32)sizeof(req) / 4u);
+    p += sizeof(req);
+
+    /* 1. Actor block */
+    pf_copy32(p, caster, MNM_PF_ACTOR_BYTES / 4u);
+    for (u32 i = (MNM_PF_ACTOR_BYTES & ~3u); i < MNM_PF_ACTOR_BYTES; ++i) p[i] = caster[i];
+    pf_copy32(p + MNM_PF_ACTOR_PADDED, (const void*)profile, MNM_PF_SCALAR_BYTES / 4u);
+    const u8* gen_src = (const u8*)(0x6a5f80u + species * 0x5c9u);
+    pf_copy32(p + MNM_PF_ACTOR_PADDED + MNM_PF_SCALAR_BYTES, gen_src, MNM_PF_GENERATOR_BYTES / 4u);
+    p[MNM_PF_ACTOR_PADDED + MNM_PF_SCALAR_BYTES + MNM_PF_GENERATOR_BYTES - 1u] =
+        gen_src[MNM_PF_GENERATOR_BYTES - 1u];
+    p += MNM_PF_ACTOR_BLOCK;
+
+    /* 2. Cells (tight wrapped window or full map) */
+    if (!win_side) {
+        pf_copy32(p, (const void*)cell_base, cell_bytes / 4u);
+    } else {
+        const u32 first_run = (win_left + win_side <= dim_x) ? win_side : (dim_x - win_left);
+        const u32 second_run = win_side - first_run;
+        u8* out_p = p;
+        for (u32 z = 0; z < dim_z; ++z) {
+            const u32 z_base = cell_base + z * plane * 12u;
+            u32 y = win_top;
+            for (u32 ly = 0; ly < win_side; ++ly) {
+                const u32 row_base = z_base + y * dim_x * 12u;
+                pf_copy32(out_p, (const void*)(row_base + win_left * 12u), first_run * 3u);
+                out_p += first_run * 12u;
+                if (second_run) {
+                    pf_copy32(out_p, (const void*)row_base, second_run * 3u);
+                    out_p += second_run * 12u;
+                }
+                if (++y == dim_y) y = 0u;
+            }
+        }
+    }
+    p += cell_bytes;
+
+    /* 3. Active creatures */
+    MnmPfStandCreatureV1* cdst = (MnmPfStandCreatureV1*)p;
+    for (u32 i = 0; i < creature_count; ++i) {
+        const u8* cr = (const u8*)(creatures_base + i * 0xe4bu);
+        const i32 alive = (i32)get(cr + 0x0e4u);
+        cdst[i].id = (i32)get(cr + 0x000u);
+        cdst[i].alive = alive;
+        cdst[i].owner = (i32)get(cr + 0x174u);
+        cdst[i].species = (i32)get(cr + 0x0a8u);
+        cdst[i].fine_x = (i32)get(cr + 0x014u);
+        cdst[i].fine_y = (i32)get(cr + 0x018u);
+        cdst[i].fine_z = (i32)get(cr + 0x01cu);
+        const u32 cp = get(cr + 0x0acu);
+        if (cp && alive > 0) {
+            cdst[i].width_08 = (i32)get((const void*)(cp + 0x08u));
+            cdst[i].height_0c = (i32)get((const void*)(cp + 0x0cu));
+        } else {
+            cdst[i].width_08 = 0;
+            cdst[i].height_0c = 0;
+        }
+        cdst[i].voxel_height_bb7 = (i32)get(cr + 0xbb7u);
+        pf_copy32(cdst[i].voxel_mask, cr + 0xb97u, 8u);
+    }
+    p += creature_bytes;
+
+    /* 4. Effects (only populated when lof_type == 1) */
+    MnmPfStandEffectV1* edst = (MnmPfStandEffectV1*)p;
+    for (u32 i = 0; i < effect_count; ++i) {
+        const u8* ef = (const u8*)(effects_base + i * 0x22eu);
+        edst[i].next = (u16)ef[0x1a0u] | ((u16)ef[0x1a1u] << 8);
+        edst[i].is_cloud = (get(ef + 0x28u) == 0x0au) ? 1u : 0u;
+        edst[i].pad = 0u;
+    }
+    p += effect_bytes;
+
+    /* 5. Extended terrain definitions (cached once per map) */
+    if (send_ext_terrain) {
+        MnmPfStandTerrainV1* tdst = (MnmPfStandTerrainV1*)p;
+        for (u32 i = 0; i < terrain_count; ++i) {
+            const u8* td = (const u8*)(terrain_base + i * 0x164u);
+            pf_copy32(tdst[i].voxels, td, 8u);
+            tdst[i].classification_94 = (i32)get(td + 0x94u);
+            tdst[i].flags_b0 = get(td + 0xb0u);
+            tdst[i].aim_ox = (i32)get(td + 0xb8u);
+            tdst[i].aim_oy = (i32)get(td + 0xbcu);
+            tdst[i].aim_oz = (i32)get(td + 0xc0u);
+        }
+        p += ext_terrain_bytes;
+    }
+
+    /* 6. Static spells + species tables (cached once per session) */
+    if (send_static) {
+        MnmPfStandSpellV1* sdst = (MnmPfStandSpellV1*)p;
+        for (u32 i = 0; i < MNM_PF_MAX_SPELLS; ++i) {
+            const u8* sp = (const u8*)(0x6b126cu + i * 721u);
+            sdst[i].range = (i32)get(sp + 0x000u);
+            sdst[i].speed = (i32)get(sp + 0x151u);
+            sdst[i].lof_type = (i32)get(sp + 0x155u);
+            sdst[i].target_mask = (u32)sp[0x150u];
+        }
+        p += MNM_PF_MAX_SPELLS * sizeof(MnmPfStandSpellV1);
+
+        MnmPfStandSpeciesV1* gdst = (MnmPfStandSpeciesV1*)p;
+        for (u32 s = 0; s < MNM_PF_MAX_SPECIES; ++s) {
+            const u8* gn = (const u8*)(0x6a5f80u + s * 0x5c9u);
+            gdst[s].off_198 = (i32)get(gn + 0x198u);
+            gdst[s].off_19c = (i32)get(gn + 0x19cu);
+            pf_copy32(gdst[s].dir_off, gn + 0x520u, 24u);
+        }
+        p += MNM_PF_MAX_SPECIES * sizeof(MnmPfStandSpeciesV1);
+    }
+
+    h->op = MNM_PF_OP_STAND_SEARCH;
+    h->context_id = MNM_PF_CTX_STAND_BASE + slot;
+    h->init = init_in;
+    h->budget = budget_in;
+    h->unknown_arg = 0u;
+    h->object_token = (u32)caster;
+    h->cell_base = cell_base;
+    h->payload_bytes = total_bytes;
+    h->dim_x = (i32)dim_x;
+    h->dim_y = (i32)dim_y;
+    h->dim_z = (i32)dim_z;
+    h->plane_stride = (i32)plane;
+    h->boundary = (i32)boundary;
+    h->default_scalar = default_scalar;
+    h->slope_bits = slope_bits;
+    h->target_x = sx;
+    h->target_y = sy;
+    h->target_z = sz;
+    h->win_left = win_left;
+    h->win_top = win_top;
+    h->win_side = win_side;
+    h->terrain_count = terrain_count;
+    h->terrain_generation = 0u;
+    h->terrain_included = 0u;
+    h->result = MNM_PF_DECLINED;
+    h->guest_capture_ticks += pf_qpc_lo() - tcap;
+
+    if (!pf_exchange()) return 0;
+    if (h->result == MNM_PF_COMPLETE || h->result == MNM_PF_PENDING ||
+        h->result == MNM_PF_NEED_FULL_MAP) {
+        if (send_ext_terrain) {
+            pf_ext_terrain_ptr = terrain_base;
+            pf_ext_terrain_count = terrain_count;
+        }
+        if (send_static) {
+            pf_stand_static_sent = 1u;
+        }
+    }
+    return 1;
+}
+
+static u32 pf_stand_dispatch(u8* stand_ctx, u32 start_cell, u32 predicate,
+                             const u8* neighbor_desc, i32* budget_ptr, int is_actor) {
+    const PfStandOriginal orig = (PfStandOriginal)0x42ed60u;
+    if (!pf_channel || pf_retired || !stand_ctx || !neighbor_desc || !budget_ptr || !owned_thread()) {
+        return orig(stand_ctx, start_cell, predicate, neighbor_desc, budget_ptr);
+    }
+
+    MnmPfHeaderV1* h = &pf_channel->header;
+    const u32 init_in = (u32)stand_ctx[0];
+    const int slot = pf_stand_find_slot((u32)stand_ctx, init_in);
+    const int apply = (h->mode == MNM_PF_MODE_APPLY);
+
+    if (slot < 0) {
+        ++h->stand_declined;
+        return orig(stand_ctx, start_cell, predicate, neighbor_desc, budget_ptr);
+    }
+    if (!init_in && !pf_stand_slots[slot].pending) {
+        ++h->stand_declined;
+        return orig(stand_ctx, start_cell, predicate, neighbor_desc, budget_ptr);
+    }
+
+    const u8* caster = (const u8*)get((const void*)(is_actor ? 0x5f7a40u : 0x5f4edcu));
+    const u32 spell_id = get((const void*)(is_actor ? 0x5f50a4u : 0x5f976cu));
+    const u8* target_actor = is_actor ? (const u8*)get((const void*)0x5f743cu) : 0;
+    const u32 expected_pred = is_actor ? 0x415030u : 0x415100u;
+
+    int valid = (predicate == expected_pred && caster != 0 && spell_id < MNM_PF_MAX_SPELLS &&
+                 get(neighbor_desc + 0u) == 0u && get(neighbor_desc + 4u) == (u32)caster &&
+                 get(neighbor_desc + 8u) == 0u && (!is_actor || target_actor != 0));
+    i32 aim_x = 0, aim_y = 0, aim_z = 0;
+    if (valid) {
+        if (is_actor) {
+            if (readable(target_actor, 0x14u)) {
+                aim_x = (i32)get(target_actor + 0x08u);
+                aim_y = (i32)get(target_actor + 0x0cu);
+                aim_z = (i32)get(target_actor + 0x10u);
+            } else {
+                valid = 0;
+            }
+        } else {
+            aim_x = (i32)get((const void*)0x5f9b08u);
+            aim_y = (i32)get((const void*)0x5f6140u);
+            aim_z = (i32)get((const void*)0x5f89fcu);
+        }
+    }
+
+    /* Compute tight wrapped cell window around [start, aim] on square maps. */
+    u32 win_left = 0u, win_top = 0u, win_side = 0u;
+    if (valid) {
+        const u32 dim_x = get((const void*)0x6c5494);
+        const u32 dim_y = get((const void*)0x6c5498);
+        const u32 plane = get((const void*)0x6c54a0);
+        const u32 cell_base = get((const void*)0x6c54dc);
+        if (dim_x && dim_x == dim_y && plane == dim_x * dim_y &&
+            start_cell >= cell_base && (start_cell - cell_base) % 12u == 0u) {
+            const u32 ord = (start_cell - cell_base) / 12u;
+            const i32 sx = (i32)(ord % dim_x);
+            const i32 sy = (i32)((ord % plane) / dim_x);
+            const i32 half = (i32)(dim_x / 2u);
+            i32 dx = aim_x - sx;
+            if (dx > half) dx -= (i32)dim_x;
+            else if (dx < -half) dx += (i32)dim_x;
+            i32 dy = aim_y - sy;
+            if (dy > half) dy -= (i32)dim_y;
+            else if (dy < -half) dy += (i32)dim_y;
+            const i32 adx = dx < 0 ? -dx : dx;
+            const i32 ady = dy < 0 ? -dy : dy;
+            const i32 margin = init_in ? 10 : 12;
+            const i32 span = (adx > ady ? adx : ady) / 2 + margin;
+            const u32 side = (u32)(span * 2 + 1);
+            if (side < dim_x) {
+                i32 cx = sx + dx / 2;
+                i32 cy = sy + dy / 2;
+                while (cx < 0) cx += (i32)dim_x;
+                while (cx >= (i32)dim_x) cx -= (i32)dim_x;
+                while (cy < 0) cy += (i32)dim_y;
+                while (cy >= (i32)dim_y) cy -= (i32)dim_y;
+                win_left = (u32)((cx + (i32)dim_x - span) % (i32)dim_x);
+                win_top = (u32)((cy + (i32)dim_y - span) % (i32)dim_y);
+                win_side = side;
+            }
+        }
+    }
+
+    int exchanged = 0;
+    if (valid) {
+        exchanged = pf_stand_send((u32)slot, init_in, *budget_ptr, stand_ctx, start_cell,
+                                  caster, spell_id, is_actor, target_actor, aim_x, aim_y, aim_z,
+                                  win_left, win_top, win_side);
+        if (exchanged && h->result == MNM_PF_NEED_FULL_MAP) {
+            ++h->stand_full_retries;
+            exchanged = pf_stand_send((u32)slot, init_in, *budget_ptr, stand_ctx, start_cell,
+                                      caster, spell_id, is_actor, target_actor, aim_x, aim_y, aim_z,
+                                      0u, 0u, 0u);
+        }
+    }
+
+    const u32 res = exchanged ? h->result : MNM_PF_DECLINED;
+    if (!exchanged || (res != MNM_PF_COMPLETE && res != MNM_PF_PENDING)) {
+        ++h->stand_declined;
+        if (apply && !init_in && pf_stand_slots[slot].pending) {
+            stand_ctx[0] = 1u;
+            ++h->fallback_resets;
+        }
+        pf_stand_slots[slot].pending = 0u;
+        return orig(stand_ctx, start_cell, predicate, neighbor_desc, budget_ptr);
+    }
+
+    MnmPfStandReplyV1 rep;
+    pf_copy32(&rep, pf_channel->payload, (u32)sizeof(rep) / 4u);
+    if (rep.path_len > MNM_PF_STAND_PATH_MAX) {
+        ++h->stand_declined;
+        if (apply && !init_in && pf_stand_slots[slot].pending) {
+            stand_ctx[0] = 1u;
+            ++h->fallback_resets;
+        }
+        pf_stand_slots[slot].pending = 0u;
+        return orig(stand_ctx, start_cell, predicate, neighbor_desc, budget_ptr);
+    }
+    if (rep.path_len > 0u) {
+        pf_copy32(pf_stand_path_buf, pf_channel->payload + sizeof(rep),
+                  rep.path_len * ((u32)sizeof(MnmPfStandPathEntryV1) / 4u));
+    }
+    const i32 nat_rem = h->remaining_budget;
+    const u32 nat_init_out = h->init_out;
+
+    if (apply) {
+        stand_ctx[0] = (u8)nat_init_out;
+        put(stand_ctx + 0x0du, (u32)rep.best_cost);
+        put(stand_ctx + 0x11u, rep.best_cell_ptr);
+        const u32 v_beg = get(stand_ctx + 0x49u);
+        put(stand_ctx + 0x4du, v_beg);
+        const PfStandVecInsertFn vec_insert = (PfStandVecInsertFn)0x431260u;
+        for (u32 i = 0; i < rep.path_len; ++i) {
+            vec_insert(stand_ctx + 0x45u, (void*)get(stand_ctx + 0x4du), 1u, &pf_stand_path_buf[i]);
+        }
+        put(stand_ctx + 0x55u, get(stand_ctx + 0x4du));
+        put(stand_ctx + 0x59u, (u32)rep.best_cost);
+        *budget_ptr = nat_rem;
+        pf_copy32((void*)0x6a29d8u, rep.rng_words, MNM_PF_RNG_WORDS);
+        pf_stand_slots[slot].pending = (nat_init_out == 0u);
+        ++h->stand_applied;
+        if (nat_init_out == 0u) ++h->stand_pending;
+        return rep.found;
+    }
+
+    /* SHADOW mode: invoke unmodified PE32 0x42ed60 and verify bit-for-bit parity. */
+    const u32 orig_found = orig(stand_ctx, start_cell, predicate, neighbor_desc, budget_ptr);
+    const u32 orig_init_out = (u32)stand_ctx[0];
+    const i32 orig_best_cost = (i32)get(stand_ctx + 0x0du);
+    const u32 orig_best_cell = get(stand_ctx + 0x11u);
+    const u32 v_beg = get(stand_ctx + 0x49u);
+    const u32 v_end = get(stand_ctx + 0x4du);
+    const u32 orig_len = (v_beg && v_end >= v_beg) ? ((v_end - v_beg) / 32u) : 0u;
+
+    u32 diff_bits = 0u;
+    if (orig_found != rep.found) diff_bits |= 1u;
+    if (*budget_ptr != nat_rem) diff_bits |= 2u;
+    if (orig_init_out != nat_init_out) diff_bits |= 4u;
+    if (orig_best_cost != rep.best_cost) diff_bits |= 8u;
+    if (orig_best_cell != rep.best_cell_ptr) diff_bits |= 16u;
+    if (orig_len != rep.path_len) diff_bits |= 32u;
+    int match = (diff_bits == 0u);
+    if (match && orig_len > 0u) {
+        for (u32 e = 0; e < orig_len; ++e) {
+            const u8* op = (const u8*)v_beg + e * 32u;
+            const u8* np = (const u8*)&pf_stand_path_buf[e];
+            const u32 ocat = get(op + 4u);
+            for (u32 b = 0; b < 32u; ++b) {
+                if (ocat == 5u && b >= 8u && b < 16u) continue;
+                if (op[b] != np[b]) { match = 0; diff_bits |= 64u; break; }
+            }
+            if (!match) break;
+        }
+    }
+    if (match) {
+        const u32* orig_rng = (const u32*)0x6a29d8u;
+        for (u32 w = 0; w < MNM_PF_RNG_WORDS; ++w) {
+            if (orig_rng[w] != rep.rng_words[w]) { match = 0; diff_bits |= 128u; break; }
+        }
+    }
+
+    if (match) {
+        ++h->shadow_matched;
+        pf_stand_slots[slot].pending = (nat_init_out == 0u);
+    } else {
+        ++h->shadow_mismatched;
+        pf_stand_slots[slot].pending = 0u;
+        pf_retired = 1u;
+    }
+    return orig_found;
+}
+
+static u32 THIS pf_stand_hook_actor(u8* stand_ctx, u32 start_cell, u32 predicate,
+                                    const u8* neighbor_desc, i32* budget_ptr) {
+    return pf_stand_dispatch(stand_ctx, start_cell, predicate, neighbor_desc, budget_ptr, 1);
+}
+
+static u32 THIS pf_stand_hook_pos(u8* stand_ctx, u32 start_cell, u32 predicate,
+                                  const u8* neighbor_desc, i32* budget_ptr) {
+    return pf_stand_dispatch(stand_ctx, start_cell, predicate, neighbor_desc, budget_ptr, 0);
+}
+
+static void pf_install_stand_hooks(void) {
+    if (!pf_channel || pf_retired || pf_stand_hooks_installed) return;
+    char opt[16];
+    u32 n = GetEnvironmentVariableA("MNM_NATIVE_STAND_SEARCH", opt, sizeof(opt));
+    if (n == 1u && opt[0] == '0') return;
+    if (!(n == 1u && opt[0] == '1')) {
+        n = GetEnvironmentVariableA("MNM_NATIVE_STRATEGIC_AI", opt, sizeof(opt));
+        if (n == 1u && opt[0] == '0') return;
+    }
+
+    struct {
+        u32 site;
+        u32 target;
+        u8 bytes[5];
+    } sites[2] = {
+        {0x40b257u, (u32)pf_stand_hook_actor, {0xe8, 0x04, 0x3b, 0x02, 0x00}},
+        {0x40b3c1u, (u32)pf_stand_hook_pos,   {0xe8, 0x9a, 0x39, 0x02, 0x00}},
+    };
+    for (u32 i = 0; i < 2u; ++i) {
+        if (!same(sites[i].site, sites[i].bytes, 5u)) return;
+    }
+    u32 old[2] = {0, 0};
+    u32 patched = 0;
+    for (u32 i = 0; i < 2u; ++i) {
+        if (!VirtualProtect((void*)sites[i].site, 5u, 0x40u, old + i)) break;
+        u8 buf[5] = {0xe8, 0, 0, 0, 0};
+        put(buf + 1, sites[i].target - sites[i].site - 5u);
+        copy((void*)sites[i].site, buf, 5u);
+        if (!FlushInstructionCache(GetCurrentProcess(), (void*)sites[i].site, 5u)) break;
+        ++patched;
+    }
+    if (patched != 2u) {
+        for (u32 i = patched; i--;) {
+            copy((void*)sites[i].site, sites[i].bytes, 5u);
+            FlushInstructionCache(GetCurrentProcess(), (void*)sites[i].site, 5u);
+        }
+    } else {
+        pf_stand_hooks_installed = 1u;
+    }
+    for (u32 i = patched; i--;) {
+        u32 restore = 0;
+        VirtualProtect((void*)sites[i].site, 5u, old[i], &restore);
+    }
+}
+
 static void pf_install_hooks(void) {
     if (!pf_channel || pf_hooks_installed) return;
     struct {
@@ -1075,5 +1650,8 @@ static void pf_install_hooks(void) {
     for (u32 i = patched; i--;) {
         u32 restore = 0;
         VirtualProtect((void*)sites[i].site, 5u, old[i], &restore);
+    }
+    if (pf_hooks_installed) {
+        pf_install_stand_hooks();
     }
 }

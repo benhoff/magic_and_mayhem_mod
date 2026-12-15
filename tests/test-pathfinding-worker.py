@@ -18,7 +18,7 @@ import pathfinding_launch
 
 WORKER = ROOT / 'working/build/live-movement-replay/mnm-pathfinding-worker'
 
-# MnmPfHeaderV1 (80 uint32 words) field offsets (in uint32 word indices)
+# MnmPfHeaderV1 (84 uint32 words) field offsets (in uint32 word indices)
 W_MAGIC = 0
 W_VERSION = 1
 W_SIZE = 2
@@ -77,6 +77,8 @@ W_REG_BEST_DANGER = 59
 OP_TILE = 1
 OP_REGIONAL = 2
 OP_EVAL_REGIONAL = 3
+OP_STAND_SEARCH = 4
+OP_STAND_LOS = 5
 
 RES_DECLINED = 0
 RES_COMPLETE = 1
@@ -86,6 +88,7 @@ RES_NEED_FULL = 3
 CTX_CACHED_TILE = 0
 CTX_REGIONAL = 2
 CTX_EVAL_BASE = 3
+CTX_STAND_BASE = 19
 
 RF_HAS_CREATURE = 1 << 0
 RF_DANGER_PENALTY = 1 << 1
@@ -364,6 +367,36 @@ class PathfindingWorkerTests(unittest.TestCase):
         set_u32(self.mm, W_INIT, 1)
         set_u32(self.mm, W_GRAPH_GEN, 999)
         set_u32(self.mm, W_REG_FLAGS, RF_HAS_CREATURE | RF_GRAPH_CACHED)
+        self._next()
+        self.assertEqual(get_u32(self.mm, W_RESULT), RES_DECLINED)
+
+    def test_stand_search_declines_bad_wire(self):
+        # Out-of-range context_id for OP_STAND_SEARCH declines cleanly.
+        set_u32(self.mm, W_OP, OP_STAND_SEARCH)
+        set_u32(self.mm, W_CTX, CTX_STAND_BASE + 16)
+        set_u32(self.mm, W_INIT, 1)
+        set_u32(self.mm, W_PAYLOAD_BYTES, 16)
+        self._next()
+        self.assertEqual(get_u32(self.mm, W_RESULT), RES_DECLINED)
+
+        # Truncated payload for OP_STAND_SEARCH / OP_STAND_LOS declines cleanly.
+        for op in (OP_STAND_SEARCH, OP_STAND_LOS):
+            set_u32(self.mm, W_OP, op)
+            set_u32(self.mm, W_CTX, CTX_STAND_BASE)
+            set_u32(self.mm, W_INIT, 1)
+            set_i32(self.mm, W_DIM_X, 16)
+            set_i32(self.mm, W_DIM_Y, 16)
+            set_i32(self.mm, W_DIM_Z, 8)
+            set_i32(self.mm, W_PLANE_STRIDE, 256)
+            set_u32(self.mm, W_TERRAIN_COUNT, 4)
+            set_u32(self.mm, W_PAYLOAD_BYTES, 128)
+            self._next()
+            self.assertEqual(get_u32(self.mm, W_RESULT), RES_DECLINED)
+
+        # Oversized payload_bytes declines cleanly without crashing worker.
+        set_u32(self.mm, W_OP, OP_STAND_SEARCH)
+        set_u32(self.mm, W_CTX, CTX_STAND_BASE)
+        set_u32(self.mm, W_PAYLOAD_BYTES, pathfinding_launch.PAYLOAD_CAP + 64)
         self._next()
         self.assertEqual(get_u32(self.mm, W_RESULT), RES_DECLINED)
 
