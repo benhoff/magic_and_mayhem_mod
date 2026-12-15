@@ -37,6 +37,7 @@ struct Blit {
 void validate(const Blit& command);
 struct Driver {std::string vendor, renderer, version;};
 struct GpuTiming {std::uint64_t sequence=0;double timelineMs=0;};
+inline constexpr std::uint64_t maxRendererSurfacePixels=64u*1024u*1024u;
 using SurfaceId=std::uint64_t;
 struct PixelFormat {unsigned bits=0;std::array<std::uint32_t,3> masks{};};
 // Value6 is reserved for the private additive-rectangle shader branch.

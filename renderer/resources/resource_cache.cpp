@@ -96,10 +96,10 @@ ResourceCache::Entry& ResourceCache::admit(const ResourceUploadRequest& request,
     if(prepared.pixels.width<0||prepared.pixels.height<0||prepared.pixels.width>2048||prepared.pixels.height>2048||pixels>limits_.pixels)
         throw std::runtime_error("Resource frame exceeds upload budget");
     const auto global=renderer_.stats();
-    if(global.surfaces-stats_.surfaces+surfaces>64||global.pixels-stats_.pixels+pixels>16777216)
+    if(global.surfaces-stats_.surfaces+surfaces>64||global.pixels-stats_.pixels+pixels>maxRendererSurfacePixels)
         throw std::runtime_error("External renderer surfaces leave insufficient upload space");
     for(auto it=entries_.begin();it!=entries_.end();){if(it->id==request.id&&it->revision!=resource.revision){const auto old=it++;erase(old);}else ++it;}
-    while(stats_.frames>=limits_.frames||stats_.pixels+pixels>limits_.pixels||renderer_.stats().surfaces+surfaces>64||renderer_.stats().pixels+pixels>16777216)erase(entries_.begin());
+    while(stats_.frames>=limits_.frames||stats_.pixels+pixels>limits_.pixels||renderer_.stats().surfaces+surfaces>64||renderer_.stats().pixels+pixels>maxRendererSurfacePixels)erase(entries_.begin());
     auto uploaded=std::make_unique<UploadedSpriteFrame>(renderer_,std::move(prepared));
     entries_.push_back({request.id,request.revision,request.frame,request.colours,request.shadow,pixels,std::move(uploaded)});
     ++stats_.frames;stats_.pixels+=pixels;stats_.surfaces+=surfaces;++stats_.uploads;

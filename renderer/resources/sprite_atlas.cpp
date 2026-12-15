@@ -74,11 +74,11 @@ void SpriteAtlas::supply(const ResourceUploadRequest& r,PreparedSpriteFrame prep
             const auto global=renderer_.stats();
             int size=2048;while(size<std::max(p.width,p.height))size*=2;
             // Small test/host budgets can choose smaller pages, without relaxing bounds.
-            while((std::uint64_t(size)*size*2>pixelLimit_||global.pixels-stats_.pixels+std::uint64_t(size)*size*2>16777216)&&size/2>=std::max(p.width,p.height))size/=2;
+            while((std::uint64_t(size)*size*2>pixelLimit_||global.pixels-stats_.pixels+std::uint64_t(size)*size*2>maxRendererSurfacePixels)&&size/2>=std::max(p.width,p.height))size/=2;
             const auto pixels=std::uint64_t(size)*size*2;
-            if(pixels>pixelLimit_||global.surfaces-stats_.surfaces+2>64||global.pixels-stats_.pixels+pixels>16777216)
+            if(pixels>pixelLimit_||global.surfaces-stats_.surfaces+2>64||global.pixels-stats_.pixels+pixels>maxRendererSurfacePixels)
                 throw std::runtime_error("Atlas page exceeds available storage");
-            while(stats_.pixels+pixels>pixelLimit_||renderer_.stats().surfaces+2>64||renderer_.stats().pixels+pixels>16777216)evict();
+            while(stats_.pixels+pixels>pixelLimit_||renderer_.stats().surfaces+2>64||renderer_.stats().pixels+pixels>maxRendererSurfacePixels)evict();
             const auto colour=renderer_.allocate(size,size,spriteFormat);SurfaceId mask=0;
             try{mask=renderer_.allocate(size,size,{8,{}});pages_.push_back({colour,mask,size,0,0,0,++clock_,0});}
             catch(...){if(mask)renderer_.destroy(mask);renderer_.destroy(colour);throw;}

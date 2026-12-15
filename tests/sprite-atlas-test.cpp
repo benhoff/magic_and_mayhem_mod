@@ -188,6 +188,17 @@ int main(int argc,char** argv)try{
         require(renderer.read(actual).pixels==oracle.pixels,"Overlapping instanced copies or nested destruction differ");
         const auto after=renderer.stats();require(after.maxCopyBatch==512&&after.copyBatches-before.copyBatches<12,"Consecutive opaque rectangles were not bounded and batched");
     }
+    // 4K canvases (2 * 3840x2160 = 16.59M pixels) must not shrink the atlas
+    // page down to 256x256 under GlBlitter's 64M global pixel ceiling.
+    {
+        auto bg4k=renderer.allocate(3840,2160,spriteFormat),canvas4k=renderer.allocate(3840,2160,spriteFormat);
+        ResourceCacheLimits limits4k=limits;limits4k.pixels=16*1024*1024;
+        ResourceCache atlas4k(renderer,resources,limits4k);
+        atlas4k.draw(indexed,0,actual,2,0);
+        require(atlas4k.stats().pixels==std::uint64_t(2048)*2048*2 && atlas4k.stats().evictions==0,
+                "4K canvases shrank sprite atlas below 2048x2048 page");
+        atlas4k.clear();renderer.destroy(canvas4k);renderer.destroy(bg4k);
+    }
     // External renderer handles are still an admission limit, even with free pixels.
     {std::vector<SurfaceId> external;for(unsigned i=0;i<61;++i)external.push_back(renderer.create({1,1,{0}},spriteFormat));
         ResourceCache atlas(renderer,resources,limits);rejected([&]{atlas.draw(indexed,0,actual,2,0);});require(!atlas.stats().frames,"External handle refusal admitted entry");

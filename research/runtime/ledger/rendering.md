@@ -3,6 +3,39 @@
 Record new rendering, `SceneSession`, World/canvas drawing, picking, and
 OpenGL/Qt presentation milestones here (newest first).
 
+## Unified 64M renderer global pixel ceiling for 4K sprite atlasing, 2026-12-14
+
+Fixed a stale `16,777,216` (16M) global surface pixel cap in
+`renderer/resources/sprite_atlas.cpp`, `renderer/resources/resource_cache.cpp`,
+and `renderer/gpu_canvas_mirror.cpp` that had not been updated when commit
+`43d47ab86` raised `GlBlitter`'s global pixel budget to 64M for 4K viewports.
+At `3840×2160`, the `background_` + `canvas_` pair (`16.59M` pixels) left only
+`188,416` pixels under the stale 16M cap, forcing `SpriteAtlas` to shrink its
+pages from `2048×2048` down to `256×256` and thrash 100+ draw/evict cycles per
+frame:
+
+- **Shared `maxRendererSurfacePixels` (`renderer/blit.hpp`, `renderer/blit.cpp`,
+  `renderer/resources/sprite_atlas.cpp`, `renderer/resources/resource_cache.cpp`,
+  `renderer/gpu_canvas_mirror.cpp`):** introduced `maxRendererSurfacePixels =
+  64u * 1024u * 1024u` and used it for all global `renderer_.stats().pixels`
+  checks while keeping existing per-atlas/per-cache `pixelLimit_` and 64-handle
+  limits intact.
+- **4K regression test (`tests/sprite-atlas-test.cpp`):** allocates two
+  `3840×2160` external surfaces (`16.59M` pixels) and asserts `SpriteAtlas`
+  still allocates a full `2048×2048` page with `0` evictions.
+
+The [observation report](../atlas-4k-pixel-budget-20261214.json)
+(`LSW.atlas-4k-pixel-budget-20261214`, SHA-256 `9bbea24f238674c1bbd2baf1d02c2f9a3c596f5d6182604699ac02e56e518a54`,
+12,868 bytes; bounded inputs archive
+`atlas-4k-pixel-budget-20261214-inputs.bin`, SHA-256 `2b3e797aea244d8bdf46a1fee05c0ae74f279a942fd4a1811ace3059b143583a`,
+3,318 bytes) records Apple M1 (`Apple M1 (G13G B1)`, Mesa
+`26.2.7`) verification: 19/19 unit tests passed and P-core pinned
+(`taskset -c 4-7`) `3840×2160` 4K ABBA benchmarks dropped from **49.0–60.1 ms**
+to **1.97–3.38 ms** (**17.8×–24.9× faster** over `b0f952dfa`; **57.4×–101.7×**
+faster over `6ed68fca8`; **296–507 FPS**; GPU `1.84–2.65 ms`) with exact
+bit-for-bit RGB565 SHA-256 matches across Camelot, Swamp, and Forest.
+`live_equivalence` and `live_replacement` remain unpromoted.
+
 ## Native-width OpenGL textures (`GL_R8UI`/`GL_R16UI`), direct `GL_R16UI` palette bank, and `SceneSession` cleanup, 2026-12-14
 
 Reduced GPU framebuffer/texture bandwidth and VRAM footprint by 2×–4× across
