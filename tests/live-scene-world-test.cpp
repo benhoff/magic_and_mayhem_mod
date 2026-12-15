@@ -220,6 +220,23 @@ static void testTerrainFootprint() {
     require(live_scene_collect_terrain_deltas(&footprint,live.data(),cached.data(),
             2,edits.data(),36,&count) && count==36,
             "View-zero mode one dropped layers above the cut");
+    // Full-map footprint and oversized wide-viewport span/diagonal scan all cells
+    // across the grid in ascending ordinal order without rejecting small maps.
+    const auto fullFp=live_scene_full_map_footprint(6,5,4,1,1);
+    Bytes fullEdits(120*MNM_LSW_EDIT_BYTES);
+    count=0;
+    require(live_scene_collect_terrain_deltas(&fullFp,live.data(),cached.data(),
+            2,fullEdits.data(),120,&count) && count==120,
+            "Full-map terrain delta scan missed cells");
+    for (unsigned i=0;i<count;++i) {
+        require(mnm_thr_word(fullEdits.data()+i*MNM_LSW_EDIT_BYTES)==i,
+                "Full-map terrain delta order not ascending");
+    }
+    LiveSceneTerrainFootprint wideFp{6,5,4,1,1,40,80,1,1};
+    count=0;
+    require(live_scene_collect_terrain_deltas(&wideFp,live.data(),cached.data(),
+            2,fullEdits.data(),120,&count) && count==120,
+            "Oversized wide-screen terrain delta footprint failed to clamp safely");
 }
 
 static void testSource(const std::filesystem::path& root,Bytes packet) {
@@ -2690,6 +2707,61 @@ int main(int argc,char** argv) try {
     }
     gl.destroy(capture);
     gl.destroy(legacy);
+    // Verify expanded native camera window & 4K ceiling (3840x2160) on small maps.
+    {
+        auto uhdInput=scene::decodeLiveSceneWorld(packet,9,3,cache,std::vector<std::int8_t>(2048,-42));
+        scene::expandLiveSceneCameraWindow(uhdInput,{3840,2160});
+        require(uhdInput.surface==std::array<int,2>{3840,2160} &&
+                uhdInput.viewport.right==3840 && uhdInput.viewport.bottom==2160 &&
+                uhdInput.traversalViewport.left==32 && uhdInput.traversalViewport.top==16 &&
+                uhdInput.traversalViewport.right==3872 && uhdInput.traversalViewport.bottom==2240 &&
+                uhdInput.camera.span==32 && uhdInput.camera.diagonal==16 &&
+                uhdInput.camera.f51==3840 && uhdInput.camera.f55==2160,
+                "Expanded 4K camera window/traversalViewport mismatch on 32x32 map");
+        // Verify wide-screen packet (>800x600, up to 4096x4096) auto-expands in decodeLiveSceneWorld.
+        auto widePkt=packet;
+        word(widePkt,MNM_LSW_SURFACE,3840);
+        word(widePkt,MNM_LSW_SURFACE+4,2160);
+        word(widePkt,MNM_LSW_VIEWPORT,32);
+        word(widePkt,MNM_LSW_VIEWPORT+4,16);
+        word(widePkt,MNM_LSW_VIEWPORT+8,3872);
+        word(widePkt,MNM_LSW_VIEWPORT+12,2240);
+        word(widePkt,MNM_LSW_CAMERA+4,20);  // old 640x480 span
+        word(widePkt,MNM_LSW_CAMERA+8,10);  // old 640x480 diagonal
+        const auto decodedWide=scene::decodeLiveSceneWorld(widePkt,9,3,cache,std::vector<std::int8_t>(2048,-42));
+        require(decodedWide.surface==std::array<int,2>{3840,2160} &&
+                decodedWide.camera.span==32 && decodedWide.camera.diagonal==16,
+                "decodeLiveSceneWorld failed to auto-expand 4K camera window");
+        // Verify >4096 is still rejected.
+        auto tooWide=widePkt;
+        word(tooWide,MNM_LSW_SURFACE,4097);
+        bool refused4097=false;
+        try {
+            (void)scene::decodeLiveSceneWorld(tooWide,9,3,cache,std::vector<std::int8_t>(2048,-42));
+        } catch (const std::invalid_argument&) {
+            refused4097=true;
+        }
+        require(refused4097,"decodeLiveSceneWorld accepted >4096 surface");
+        // Verify LiveSceneWorldPlayer::setTargetViewport renders at expanded 1280x960 and 3840x2160.
+        scene::LiveSceneWorldPlayer widePlayer(gl,store(root),manifest);
+        widePlayer.setTargetViewport(std::array<int,2>{1280,960});
+        auto wideBase=scene::decodeLiveSceneWorld(packet,9,3,cache,std::vector<std::int8_t>(2048,-42));
+        auto wideTerrain=std::make_shared<scene::LiveTerrain>(*cache);
+        wideTerrain->mapLabel="Realms\\Greek\\TestRealm";
+        wideBase.terrain=wideTerrain;
+        wideBase.entities.clear();
+        wideBase.world=203;
+        const auto wideGpu=widePlayer.drawScene(wideBase);
+        require(wideGpu.valid() && wideGpu.size()==QSize(1280,960),
+                "LiveSceneWorldPlayer::setTargetViewport did not render expanded 1280x960 frame");
+        widePlayer.setTargetViewport(std::array<int,2>{3840,2160});
+        wideBase.world=204;
+        wideBase.tick+=1;
+        const auto uhdGpu=widePlayer.drawScene(wideBase);
+        require(uhdGpu.valid() && uhdGpu.size()==QSize(3840,2160),
+                "LiveSceneWorldPlayer::setTargetViewport did not render expanded 3840x2160 frame");
+        widePlayer.retire();
+    }
     std::cout<<"Live SceneSession snapshot, draw, redraw and resync passed\n";
     return 0;
 } catch (const std::exception& e) {

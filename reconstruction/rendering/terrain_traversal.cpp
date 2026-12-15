@@ -16,10 +16,10 @@ std::int64_t wrap(std::int64_t coordinate, std::int64_t period) {
 }
 }
 TerrainViewProjection::TerrainViewProjection(std::uint32_t width,
-        std::uint32_t height, const TerrainCamera& c) : view_(c.view) {
-    if (!width || !height || width > 128 || height > 128 || c.view > 3 ||
-        c.diagonal > std::min(width,height))
+        std::uint32_t height, const TerrainCamera& inputCamera) : view_(inputCamera.view) {
+    if (!width || !height || width > 128 || height > 128 || inputCamera.view > 3)
         throw std::invalid_argument("Unsupported terrain projection domain");
+    const TerrainCamera c = clampTerrainCameraWindow(width, height, inputCamera);
 
     periodX_ = std::int32_t(width) * 32;
     periodY_ = std::int32_t(height) * 32;

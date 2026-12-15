@@ -33,7 +33,7 @@ class KnownPixels {
 public:
     KnownPixels()=default;
     KnownPixels(int width,int height):width_(width),height_(height){
-        if(width<1 || height<1 || width>2048 || height>2048)throw std::runtime_error("Invalid validity dimensions");
+        if(width<1 || height<1 || width>4096 || height>4096)throw std::runtime_error("Invalid validity dimensions");
     }
     const std::vector<std::uint8_t>& serialized() const{return known_;}
     QJsonObject diagnosticState() const {

@@ -5,6 +5,12 @@ namespace mnm::reconstruction {
 // Selected setters only; allocation/resource acquisition and lifecycle are external.
 void bindTerrainCamera(TerrainCamera&,std::uint32_t width,std::uint32_t height,std::uint32_t layers);
 void setTerrainCameraViewport(TerrainCamera&,TerrainViewport);
+// Compute traversal viewport with recovered 004fcfcc margins (+32/+16/+32/+80).
+TerrainViewport terrainTraversalViewport(TerrainViewport);
+// Expand span and diagonal natively to cover viewport across layers, clamped
+// safely to the map extent min(width, height).
+void expandTerrainCameraWindow(TerrainCamera&,std::uint32_t width,std::uint32_t height,
+    std::uint32_t layers,TerrainViewport);
 void setTerrainCameraPosition(TerrainCamera&,std::uint32_t width,std::uint32_t height,
     std::uint32_t layers,std::uint32_t x,std::uint32_t y,std::uint32_t z);
 struct TerrainCameraFocus {std::int32_t x=0,y=0,z=0;};

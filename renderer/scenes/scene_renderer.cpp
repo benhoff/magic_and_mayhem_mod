@@ -22,7 +22,7 @@ SceneRenderer::SceneRenderer(GlBlitter& renderer,assets::ResourceManager& resour
                              SurfaceId canvas,int width,int height,SceneLimits limits)
     :renderer_(renderer),resources_(resources),cache_(renderer,resources,limits.cache),limits_(limits),
      canvas_(canvas),ownsCanvas_(false),viewport_{0,0,width,height},thread_(std::this_thread::get_id()){
-    if(limits.colourRgb555||!limits.draws||limits.draws>65536||!limits.maxAdditiveSprites||limits.maxAdditiveSprites>512||!limits.maxAdditiveRectangles||limits.maxAdditiveRectangles>512||width<1||height<1||width>2048||height>2048)
+    if(limits.colourRgb555||!limits.draws||limits.draws>65536||!limits.maxAdditiveSprites||limits.maxAdditiveSprites>512||!limits.maxAdditiveRectangles||limits.maxAdditiveRectangles>512||width<1||height<1||width>4096||height>4096)
         throw std::invalid_argument("Borrowed scene limits");
     const auto frame=renderer_.presentGpu(canvas);
     if(frame.size()!=QSize(width,height))throw std::invalid_argument("Borrowed scene canvas extent");
@@ -80,7 +80,7 @@ void SceneRenderer::validate(const SceneDraw& draw,ValidateCache& vcache){
     }
     if(draw.additive){
         const auto& a=*draw.additive;
-        if(a.width<1||a.height<1||a.width>2048||a.height>2048||draw.colours||draw.composite.mode!=CompositeMode::copy||!draw.clip)
+        if(a.width<1||a.height<1||a.width>4096||a.height>4096||draw.colours||draw.composite.mode!=CompositeMode::copy||!draw.clip)
             throw std::invalid_argument("Invalid additive scene geometry/state");
         if(draw.viewport){const auto r=*draw.viewport;if(r.left<0||r.top<0||r.right<=r.left||r.bottom<=r.top||r.right>viewport_.right||r.bottom>viewport_.bottom)throw std::invalid_argument("Additive clip outside canvas");}
         return;

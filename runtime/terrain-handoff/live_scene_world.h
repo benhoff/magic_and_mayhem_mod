@@ -773,10 +773,12 @@ static u32 live_scene_inputs(u8* packet,u32 receiver,u32 viewport) {
     cached+=definitions*MNM_TH_CATALOG+before;
     const u8* cell=(const u8*)g.cells;
     if (live_scene_terrain_deltas) {
-        const LiveSceneTerrainFootprint footprint={g.width,g.height,g.layers,
-            word((void*)(receiver+0x39)),word((void*)(receiver+0x3d)),
-            word((void*)(receiver+0x5d)),word((void*)(receiver+0x59)),
-            word((void*)(receiver+0x61)),word((void*)(receiver+0x6d))};
+        /* Scan the full <=128x128 map extent so tiles visible in a wider
+         * native viewport outside PE32's 640x480 camera window still receive
+         * terrain edits in ascending cell order. */
+        const LiveSceneTerrainFootprint footprint=live_scene_full_map_footprint(
+            g.width,g.height,g.layers,
+            word((void*)(receiver+0x61)),word((void*)(receiver+0x6d)));
         if (!live_scene_collect_terrain_deltas(&footprint,cell,cached,definitions,
                                               edit,MNM_LSW_MAX_EDITS,&edits))
             return MNM_LSW_EDIT_UNAVAILABLE;

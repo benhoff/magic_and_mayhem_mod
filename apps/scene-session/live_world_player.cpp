@@ -212,6 +212,12 @@ LiveSceneWorldPlayer::LiveSceneWorldPlayer(render::GlBlitter& gl,assets::AssetSt
 }
 LiveSceneWorldPlayer::~LiveSceneWorldPlayer() {try{retire();}catch(...){}}
 
+void LiveSceneWorldPlayer::setTargetViewport(std::optional<std::array<int,2>> surface,
+        std::optional<reconstruction::TerrainViewport> viewport) {
+    targetSurface_=surface;
+    targetViewport_=surface?viewport:std::nullopt;
+}
+
 LiveSceneDrawProfile LiveSceneWorldPlayer::drawProfile() const {
     auto out=drawProfile_;
     out.cache=retiredCacheStats_;
@@ -693,8 +699,14 @@ render::GpuFrame LiveSceneWorldPlayer::draw(const LiveSceneWorldInput& input,ren
     return draw(input,legacy,nullptr,comparison,compareComposition,{},priorCanvas);
 }
 
-render::GpuFrame LiveSceneWorldPlayer::drawScene(const LiveSceneWorldInput& input,
+render::GpuFrame LiveSceneWorldPlayer::drawScene(const LiveSceneWorldInput& rawInput,
         const render::GpuFrame* priorCanvas) {
+    std::optional<LiveSceneWorldInput> expanded;
+    if (targetSurface_ && !rawInput.reference) {
+        expanded=rawInput;
+        expandLiveSceneCameraWindow(*expanded,*targetSurface_,targetViewport_);
+    }
+    const auto& input=expanded?*expanded:rawInput;
     using Clock=std::chrono::steady_clock;
     const auto t0=Clock::now();
     const auto plan=prepare(input);

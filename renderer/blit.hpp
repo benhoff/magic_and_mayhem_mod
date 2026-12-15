@@ -130,7 +130,7 @@ public:
     bool profileBatch(std::uint64_t sequence,const std::function<void()>& operations);
     std::vector<GpuTiming> pollGpuTimings();
     std::size_t pendingGpuTimings() const;
-    // Persistent, renderer-owned surfaces: max 2048x2048, 64 handles, 16M pixels.
+    // Persistent, renderer-owned surfaces: max 4096x4096, 64 handles, 64M pixels.
     // Copies retain textures; read/present are explicit synchronization points.
     SurfaceId create(const Image& image,PixelFormat format);
     // Allocate undefined native storage without a CPU fill/upload. Sampling and

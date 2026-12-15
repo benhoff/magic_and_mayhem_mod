@@ -45,5 +45,19 @@ int main()try{
  before=c;followTerrainCamera(c,0,0,0,{});check(c.column==before.column && c.f45==before.f45);
  rejected=false;try{followTerrainCamera(c,0,28,9,TerrainCameraFocus{});}catch(const std::invalid_argument&){rejected=true;}
  check(rejected && c.column==before.column && c.row==before.row && c.f45==before.f45);
+ // Native expanded traversal window & margins for wide/4K viewports and small maps.
+ {
+  const auto tv=terrainTraversalViewport({0,0,1920,1080});
+  check(tv.left==32 && tv.top==16 && tv.right==1952 && tv.bottom==1160);
+  TerrainCamera hd;hd.span=20;hd.diagonal=10;
+  expandTerrainCameraWindow(hd,128,128,12,{0,0,1920,1080});
+  check(hd.span>20 && hd.span<=128 && hd.diagonal>10 && hd.diagonal<=64);
+  TerrainCamera uhd;uhd.span=20;uhd.diagonal=10;
+  expandTerrainCameraWindow(uhd,128,128,12,{0,0,3840,2160});
+  check(uhd.span==128 && uhd.diagonal==64);
+  TerrainCamera smallMap;smallMap.span=20;smallMap.diagonal=10;
+  expandTerrainCameraWindow(smallMap,32,32,8,{0,0,1920,1080});
+  check(smallMap.span==32 && smallMap.diagonal==16);
+ }
  std::cout<<"Camera setter boundaries passed\n";
 }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}

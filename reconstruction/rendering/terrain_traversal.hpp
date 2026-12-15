@@ -44,18 +44,34 @@ struct TerrainVisit {
     std::int32_t anchorX=0,anchorY=0,priority=0;
     std::uint32_t cell=0; // Selected physical grid index may differ at recovered boundary carries.
 };
+// Clamp an expanded camera traversal window safely to the map extent so wide
+// viewports on smaller maps never throw or wrap-duplicate cells.
+inline TerrainCamera clampTerrainCameraWindow(std::uint32_t width,
+                                              std::uint32_t height,
+                                              TerrainCamera c) {
+    const std::uint32_t maxExtent = std::min(width, height);
+    if (c.span > maxExtent) {
+        c.span = maxExtent;
+        if (c.diagonal > maxExtent / 2)
+            c.diagonal = maxExtent / 2;
+    } else if (c.diagonal > maxExtent) {
+        c.diagonal = maxExtent;
+    }
+    return c;
+}
 // Reusable-buffer, inline-callable traversal avoiding std::function overhead and
 // per-frame vector allocations while preserving exact order and error checks.
 template<class Flags>
 void traverseTerrainInto(std::uint32_t width,std::uint32_t height,
-    std::uint32_t layers,const TerrainCamera& c,TerrainViewport v,
+    std::uint32_t layers,const TerrainCamera& inputCamera,TerrainViewport v,
     const Flags& flags,std::vector<TerrainVisit>& result){
     result.clear();
-    if(c.view>3 || !width || !height || !layers || width>128 || height>128 || layers>32 ||
-       !c.span || c.span>std::min(width,height) || c.diagonal>std::min(width,height) ||
-       c.column<0 || c.column>=int(width) || c.row<0 || c.row>=int(height) ||
-       !c.cutLevel || c.cutLevel>layers || c.mode>1 || v.left>=v.right || v.top>=v.bottom)
+    if(inputCamera.view>3 || !width || !height || !layers || width>128 || height>128 || layers>32 ||
+       !inputCamera.span ||
+       inputCamera.column<0 || inputCamera.column>=int(width) || inputCamera.row<0 || inputCamera.row>=int(height) ||
+       !inputCamera.cutLevel || inputCamera.cutLevel>layers || inputCamera.mode>1 || v.left>=v.right || v.top>=v.bottom)
         throw std::invalid_argument("Unsupported terrain camera/grid domain");
+    const TerrainCamera c = clampTerrainCameraWindow(width, height, inputCamera);
     const TerrainViewProjection projection(width,height,c);
     const auto [originX,originY] = projection.origin();
     const auto [startX,startY] = projection.startCell();

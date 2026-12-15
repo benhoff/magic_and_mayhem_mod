@@ -30,6 +30,25 @@ void setTerrainCameraViewport(TerrainCamera& c,TerrainViewport r){
  if(w<=0 || h<=0)throw std::invalid_argument("Camera viewport");
  c.f11=r.left;c.f15=r.top;c.f51=w;c.f55=h;
 }
+TerrainViewport terrainTraversalViewport(TerrainViewport r){
+ const auto w=checked(std::int64_t(r.right)-r.left),h=checked(std::int64_t(r.bottom)-r.top);
+ if(w<=0 || h<=0)throw std::invalid_argument("Camera viewport");
+ return {checked(std::int64_t(r.left)+32),checked(std::int64_t(r.top)+16),
+         checked(std::int64_t(r.right)+32),checked(std::int64_t(r.bottom)+80)};
+}
+void expandTerrainCameraWindow(TerrainCamera& c,std::uint32_t w,std::uint32_t h,
+ std::uint32_t l,TerrainViewport r){
+ dimensions(w,h,l);
+ const auto vpW=checked(std::int64_t(r.right)-r.left),vpH=checked(std::int64_t(r.bottom)-r.top);
+ if(vpW<=0 || vpH<=0)throw std::invalid_argument("Camera viewport");
+ const std::int64_t halfW=(std::int64_t(vpW)+1)/2+96;
+ const std::int64_t halfH=(std::int64_t(vpH)+1)/2+80+std::int64_t(l)*16;
+ const std::uint32_t neededDiagonal=std::uint32_t((halfW+63)/64+(halfH+31)/32+2);
+ const std::uint32_t neededSpan=neededDiagonal*2u+1u;
+ if(neededSpan>c.span)c.span=neededSpan;
+ if(neededDiagonal>c.diagonal)c.diagonal=neededDiagonal;
+ c=clampTerrainCameraWindow(w,h,c);
+}
 void setTerrainCameraPosition(TerrainCamera& c,std::uint32_t w,std::uint32_t h,std::uint32_t l,
  std::uint32_t x,std::uint32_t y,std::uint32_t z){
  dimensions(w,h,l);c.column=(x>>5)%w;c.row=(y>>5)%h;c.f41=std::min(z>>4,l-1);

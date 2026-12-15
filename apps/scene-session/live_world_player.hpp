@@ -77,6 +77,10 @@ class LiveSceneWorldPlayer {
 public:
     LiveSceneWorldPlayer(render::GlBlitter&,assets::AssetStore,SceneManifest);
     ~LiveSceneWorldPlayer();
+    // Optional native target surface/viewport override for wide or 4K/HiDPI rendering.
+    // Ignored during shadow-witness comparison runs.
+    void setTargetViewport(std::optional<std::array<int,2>> surface,
+                           std::optional<reconstruction::TerrainViewport> viewport={});
     render::GpuFrame draw(const LiveSceneWorldInput&,render::SurfaceId legacy,
                           LiveSceneComparison* comparison=nullptr,bool compareComposition=false,
                           const render::GpuFrame* priorCanvas=nullptr);
@@ -162,6 +166,8 @@ private:
     std::uint64_t epoch_=0, world_=0;
     std::array<int,2> surface_{};
     reconstruction::TerrainViewport viewport_;
+    std::optional<std::array<int,2>> targetSurface_;
+    std::optional<reconstruction::TerrainViewport> targetViewport_;
     reconstruction::TerrainCamera lastCamera_{};
     bool hasCamera_=false;
     LiveSceneDrawProfile drawProfile_{};

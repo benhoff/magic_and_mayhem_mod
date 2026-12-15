@@ -439,6 +439,8 @@ public:
         }
     }
     std::uint64_t terrainComparedWorlds=0, terrainAppliedWorlds=0, terrainAppliedDraws=0, compactWorlds=0;
+    std::optional<std::array<int,2>> targetSurface;
+    std::optional<mnm::reconstruction::TerrainViewport> targetViewport;
     const CompactTerrainCheck terrainCheck=compactTerrainCheck();
     std::shared_ptr<const mnm::scene::LiveSceneWorldInput> plannedInput;
     std::optional<TerrainPlacementPlan> compactPlan;
@@ -568,7 +570,7 @@ mnm::render::GpuFrame ResidentLiveScene::drawBypass(mnm::render::GlBlitter& gl,
     state.presentation.map=input->terrain->generation;
     if (input->terrain->mapLabel.empty() ||
         input->surface[0]<=0 || input->surface[1]<=0 ||
-        input->surface[0]>2048 || input->surface[1]>2048) {
+        input->surface[0]>4096 || input->surface[1]>4096) {
         retire();
         state.recordRefusal(LiveSceneRefusalReason::forestScope,"Outside live presentation realm or surface scope");
         return {};
@@ -577,10 +579,13 @@ mnm::render::GpuFrame ResidentLiveScene::drawBypass(mnm::render::GlBlitter& gl,
         if (shareContext && offscreen && !state.candidateRenderer)
             state.candidateRenderer=std::make_unique<mnm::render::GlBlitter>(shareContext,offscreen);
         auto& targetGl=state.candidateRenderer?*state.candidateRenderer:gl;
-        if (!state.player)
+        if (!state.player) {
             state.player=std::make_unique<mnm::scene::LiveSceneWorldPlayer>(targetGl,state.store,state.profile);
+            state.player->setTargetViewport(state.targetSurface,state.targetViewport);
+        }
         mnm::render::GpuFrame prior;
-        const auto [width,height]=input->surface;
+        const auto effectiveSurface=state.targetSurface.value_or(input->surface);
+        const auto [width,height]=effectiveSurface;
         if (residentSurface && gl.dimensions(residentSurface)==QSize(width,height)) {
             capturePreWorldCanvas(gl,residentSurface);
             prior=state.preWorldFrame;
@@ -588,16 +593,18 @@ mnm::render::GpuFrame ResidentLiveScene::drawBypass(mnm::render::GlBlitter& gl,
         }
         mnm::render::GpuFrame frame;
         targetGl.batch([&]{frame=state.player->drawScene(*input,prior.valid()?&prior:nullptr);});
-        const auto& v=input->viewport;
+        const auto v=state.targetSurface
+            ? state.targetViewport.value_or(mnm::reconstruction::TerrainViewport{0,0,width,height})
+            : input->viewport;
         const bool partial=v.left!=0 || v.top!=0 || v.right!=width || v.bottom!=height;
         if (partial) {
             if (!residentSurface || gl.dimensions(residentSurface)!=QSize(width,height))
                 throw std::invalid_argument("Live scene completed World destination");
-            if (state.bypassGl && (state.bypassGl!=&gl || state.bypassExtent!=input->surface))
+            if (state.bypassGl && (state.bypassGl!=&gl || state.bypassExtent!=effectiveSurface))
                 state.releaseBypassSurfaces();
             if (!state.bypassCandidate) {
                 state.bypassGl=&gl;
-                state.bypassExtent=input->surface;
+                state.bypassExtent=effectiveSurface;
                 state.bypassCandidate=gl.allocate(width,height,{16,{0xf800,0x07e0,0x001f}});
                 state.bypassCombined=gl.allocate(width,height,{16,{0xf800,0x07e0,0x001f}});
             }
@@ -649,7 +656,7 @@ void ResidentLiveScene::capturePreWorldCanvas(mnm::render::GlBlitter& gl,
     state.preWorldFrame={};
     if (!residentSurface || state.shadow) return;
     const auto dim=gl.dimensions(residentSurface);
-    if (dim.width()<=0 || dim.height()<=0 || dim.width()>2048 || dim.height()>2048) return;
+    if (dim.width()<=0 || dim.height()<=0 || dim.width()>4096 || dim.height()>4096) return;
     const std::array<int,2> extent{dim.width(),dim.height()};
     if (state.preWorldGl && (state.preWorldGl!=&gl || state.preWorldExtent!=extent)) {
         if (state.preWorldSurface) state.preWorldGl->destroy(std::exchange(state.preWorldSurface,0));
@@ -663,6 +670,20 @@ void ResidentLiveScene::capturePreWorldCanvas(mnm::render::GlBlitter& gl,
     }
     gl.restoreSurface(residentSurface,state.preWorldSurface);
     state.preWorldFrame=gl.presentGpu(state.preWorldSurface);
+}
+
+void ResidentLiveScene::setTargetViewport(std::optional<std::array<int,2>> surface,
+        std::optional<std::array<int,4>> viewport) {
+    auto& state=*impl_;
+    state.targetSurface=surface;
+    if (surface && viewport) {
+        state.targetViewport=mnm::reconstruction::TerrainViewport{
+            (*viewport)[0],(*viewport)[1],(*viewport)[2],(*viewport)[3]};
+    } else {
+        state.targetViewport.reset();
+    }
+    if (state.player)
+        state.player->setTargetViewport(state.targetSurface,state.targetViewport);
 }
 
 mnm::render::GpuFrame ResidentLiveScene::draw(mnm::render::GlBlitter& gl,
@@ -684,7 +705,7 @@ mnm::render::GpuFrame ResidentLiveScene::draw(mnm::render::GlBlitter& gl,
         state.presentation.map=input->terrain->generation;
         if (input->terrain->mapLabel.empty() ||
             input->surface[0]<=0 || input->surface[1]<=0 ||
-            input->surface[0]>2048 || input->surface[1]>2048) {
+            input->surface[0]>4096 || input->surface[1]>4096) {
             retire();
             state.recordRefusal(LiveSceneRefusalReason::forestScope,"Outside live presentation realm or surface scope");
             return legacy;

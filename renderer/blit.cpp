@@ -32,7 +32,7 @@ void validate(const Blit& c){
         if(std::any_of(i.pixels.begin(),i.pixels.end(),[maximum](auto p){return p>maximum;}))
             throw std::runtime_error("Native pixel exceeds its format");
     };
-    image(c.source,256);image(c.destination,2048);
+    image(c.source,256);image(c.destination,4096);
     const auto r=c.sourceRect;
     if(r.left<0 || r.top<0 || r.right<=r.left || r.bottom<=r.top ||
        r.right>c.source.width || r.bottom>c.source.height)
@@ -288,7 +288,7 @@ void main(){
 })";
 void validateImage(const Image& i,unsigned bits){
     if(bits!=8 && bits!=16 && bits!=24 && bits!=32)throw std::runtime_error("Unsupported native pixel size");
-    if(i.width<1 || i.height<1 || i.width>2048 || i.height>2048 ||
+    if(i.width<1 || i.height<1 || i.width>4096 || i.height>4096 ||
        i.pixels.size()!=std::size_t(i.width)*std::size_t(i.height))throw std::runtime_error("Invalid surface dimensions or pixel count");
     const auto maximum=bits==32?UINT32_MAX:((std::uint32_t{1}<<bits)-1);
     for(auto pixel:i.pixels)if(pixel>maximum)throw std::runtime_error("Native pixel exceeds its format");
@@ -1064,7 +1064,7 @@ SurfaceId GlBlitter::create(const Image& image,PixelFormat format){
     if(isolated_){const auto requested=nextId();isolated_->call(wire::message(wire::Op::create,requested,image,format),true);return requested;}
     validateFormat(format);validateImage(image,format.bits);auto& p=*impl_;p.thread();p.flushCopies();
     if(image.width>p.maxTexture || image.height>p.maxTexture)throw std::runtime_error("Surface exceeds the OpenGL texture limit");
-    if(p.surfaces.size()>=64 || image.pixels.size()>16*1024*1024-p.counters.pixels)throw std::runtime_error("Renderer surface budget exceeded: handles="+std::to_string(p.surfaces.size())+",pixels="+std::to_string(p.counters.pixels));
+    if(p.surfaces.size()>=64 || image.pixels.size()>64*1024*1024-p.counters.pixels)throw std::runtime_error("Renderer surface budget exceeded: handles="+std::to_string(p.surfaces.size())+",pixels="+std::to_string(p.counters.pixels));
     const auto id=nextId();Current current(p.context,p.surface);Impl::Surface s;s.createdSerial=DiagnosticCall::serial();s.width=image.width;s.height=image.height;s.format=format;s.validity=KnownPixels(s.width,s.height);
     if(format.bits==8){s.coverage.resize(std::size_t(s.width)*s.height);p.uploadedCoverage(s,0,0,s.width,s.height,image.pixels.data());}
     auto& g=p.gl;g.glActiveTexture(GL_TEXTURE0);
@@ -1080,10 +1080,10 @@ SurfaceId GlBlitter::allocate(int width,int height,PixelFormat format){
     DiagnosticCall diagnostic(__func__,{std::uint64_t(width),std::uint64_t(height),std::uint64_t(format.bits),std::uint64_t(format.masks[0]),std::uint64_t(format.masks[1]),std::uint64_t(format.masks[2])});
     if(isolated_){const auto requested=nextId();isolated_->call(wire::message(wire::Op::allocate,requested,width,height,format),true);return requested;}
     validateFormat(format);auto& p=*impl_;p.thread();p.flushCopies();
-    if(width<1||height<1||width>2048||height>2048||width>p.maxTexture||height>p.maxTexture)
+    if(width<1||height<1||width>4096||height>4096||width>p.maxTexture||height>p.maxTexture)
         throw std::runtime_error("Invalid allocated surface dimensions");
     const auto count=std::size_t(width)*height;
-    if(p.surfaces.size()>=64||count>16*1024*1024-p.counters.pixels)throw std::runtime_error("Renderer surface budget exceeded: handles="+std::to_string(p.surfaces.size())+",pixels="+std::to_string(p.counters.pixels));
+    if(p.surfaces.size()>=64||count>64*1024*1024-p.counters.pixels)throw std::runtime_error("Renderer surface budget exceeded: handles="+std::to_string(p.surfaces.size())+",pixels="+std::to_string(p.counters.pixels));
     const auto id=nextId();Current current(p.context,p.surface);Impl::Surface s;
     s.createdSerial=DiagnosticCall::serial();s.width=width;s.height=height;s.format=format;s.validity=KnownPixels(width,height);s.validity.invalidate();if(format.bits==8)s.coverage.resize(std::size_t(width)*height);
     auto& g=p.gl;g.glActiveTexture(GL_TEXTURE0);

@@ -92,4 +92,11 @@ private:
 
 LiveSceneWorldInput decodeLiveSceneWorld(const assets::Bytes&,std::uint64_t session,
     std::uint64_t world,std::shared_ptr<const LiveTerrain>,std::vector<std::int8_t> light);
+
+// Compute wider span, diagonal, and traversalViewport natively from the target
+// viewport dimensions (clamped safely to map bounds), allowing wide/4K rendering
+// without black borders outside PE32's 640x480/800x600 traversal window.
+void expandLiveSceneCameraWindow(LiveSceneWorldInput& input,
+    std::array<int,2> targetSurface,
+    std::optional<reconstruction::TerrainViewport> targetViewport={});
 }

@@ -48,7 +48,7 @@ SpriteVisibilityGrid::SpriteVisibilityGrid(Layout layout)
 SpriteVisibilityGrid::Layout SpriteVisibilityGrid::viewportLayout(TerrainViewport viewport) {
     const auto width = std::int64_t(viewport.right) - viewport.left;
     const auto height = std::int64_t(viewport.bottom) - viewport.top;
-    if (width < 1 || height < 1 || width > 2048 || height > 2048)
+    if (width < 1 || height < 1 || width > 4096 || height > 4096)
         throw std::invalid_argument("Sprite visibility viewport extent");
     const auto maxX = width + anchorPadding - 1;
     const auto maxY = height + anchorPadding - 1;

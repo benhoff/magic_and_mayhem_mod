@@ -212,7 +212,7 @@ SceneManifest decodeSceneManifest(const assets::Bytes &bytes,
     auto v = array(root["viewport"], 2);
     if (v.size() != 2)
       throw std::invalid_argument("Scene viewport requires width,height");
-    result.viewport = {0, 0, integer(v[0], 1, 2048), integer(v[1], 1, 2048)};
+    result.viewport = {0, 0, integer(v[0], 1, 4096), integer(v[1], 1, 4096)};
   }
   if (root.contains("camera")) {
     auto o = object(root["camera"]);

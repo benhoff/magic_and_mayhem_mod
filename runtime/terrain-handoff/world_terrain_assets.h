@@ -48,11 +48,19 @@ static void world_assets_begin(const Grid* grid,u32 receiver,u32 queue,
                                u32 frame_count,u32 table,u32 images) {
     const u32 column=word((const void*)(receiver+0x39));
     const u32 row=word((const void*)(receiver+0x3d));
-    const u32 diagonal=word((const void*)(receiver+0x5d));
-    if (column>=grid->width || row>=grid->height || diagonal>grid->width || diagonal>grid->height)
+    const u32 raw_span=word((const void*)(receiver+0x59));
+    const u32 raw_diagonal=word((const void*)(receiver+0x5d));
+    if (!grid->width || !grid->height || column>=grid->width || row>=grid->height)
         return;
-    const u32 start_x=column+(column<diagonal?grid->width:0)-diagonal;
-    const u32 start_y=row+(row<diagonal?grid->height:0)-diagonal;
+    const u32 max_extent=grid->width<grid->height?grid->width:grid->height;
+    u32 diagonal=raw_diagonal;
+    if (raw_span>max_extent) {
+        if (diagonal>max_extent/2) diagonal=max_extent/2;
+    } else if (diagonal>max_extent) {
+        diagonal=max_extent;
+    }
+    const u32 start_x=(column+grid->width-diagonal%grid->width)%grid->width;
+    const u32 start_y=(row+grid->height-diagonal%grid->height)%grid->height;
     world_assets.grid=*grid;
     world_assets.queue=queue;
     world_assets.frame_count=frame_count;

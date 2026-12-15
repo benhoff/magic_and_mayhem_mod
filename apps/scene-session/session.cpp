@@ -273,7 +273,7 @@ SceneSession::SceneSession(render::GlBlitter &gl, assets::AssetStore store,
       manifest_.viewport.left < 0 || manifest_.viewport.top < 0 ||
       manifest_.viewport.right <= manifest_.viewport.left ||
       manifest_.viewport.bottom <= manifest_.viewport.top ||
-      manifest_.viewport.right > 2048 || manifest_.viewport.bottom > 2048 ||
+      manifest_.viewport.right > 4096 || manifest_.viewport.bottom > 4096 ||
       manifest_.lightPlayer < -1 || manifest_.lightPlayer > 7)
     throw std::invalid_argument("Scene session limits/viewport");
   std::map<assets::ResourceId, assets::ResourceRecipe> bindings;
@@ -334,7 +334,7 @@ SceneSession::SceneSession(render::GlBlitter &gl, assets::AssetStore store,
   const auto [width, height] = canvasExtent.value_or(
       std::array<int, 2>{manifest_.viewport.right, manifest_.viewport.bottom});
   if (width < manifest_.viewport.right || height < manifest_.viewport.bottom ||
-      width > 2048 || height > 2048)
+      width > 4096 || height > 4096)
     throw std::invalid_argument("Scene canvas extent");
   canvasExtent_ = {width, height};
   render::Image background{width,height,
@@ -1431,9 +1431,8 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
                           row.kind, row.shade, row.paletteIndex, *clipped1,
                           isCreatureArt, false);
     }
-    const int screenH = source.highRes ? 600 : 480;
     const bool hasPass2 = row.allowTwoPass && splitY &&
-        *splitY < screenH && *splitY < viewport.bottom &&
+        *splitY < viewport.bottom &&
         row.kind != 1 && row.kind != 6 && row.kind != 7 &&
         row.kind != 8 && row.kind != 9;
     if (hasPass2) {

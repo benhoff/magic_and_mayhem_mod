@@ -32,9 +32,15 @@ static void testViewportGrid() {
                                          view.top + point[1] + shape.originY, 33, 1, {}};
         require(!grid.testAndCover(draw) && grid.data() == empty);
     }
+    {
+        SpriteVisibilityGrid uhd(TerrainViewport{0, 0, 3840, 2160});
+        SpriteVisibilityEntry draw{shape, 3839 + shape.originX, 2159 + shape.originY, 33, 1, {}};
+        require(!uhd.testAndCover(draw));
+        require(uhd.testAndCover(draw));
+    }
     bool refused = false;
     try {
-        SpriteVisibilityGrid oversized(TerrainViewport{0, 0, 2049, 1080});
+        SpriteVisibilityGrid oversized(TerrainViewport{0, 0, 4097, 1080});
     } catch (const std::invalid_argument &) {
         refused = true;
     }

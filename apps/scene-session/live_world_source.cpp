@@ -3,6 +3,7 @@
 #include "../../protocols/include/mnm/published_light_reader.hpp"
 #include "../../protocols/include/mnm/terrain_handoff_ring.h"
 #include "../../protocols/include/mnm/world_body_assets_v2.h"
+#include "../../reconstruction/rendering/terrain_camera.hpp"
 #include <atomic>
 #include <cmath>
 #include <cstring>
@@ -298,7 +299,7 @@ LiveSceneWorldInput decodeLiveSceneWorld(const assets::Bytes& bytes,std::uint64_
     // 004fcfcc copies the viewport and adds these traversal margins before
     // the four view calls. Projection needs that box, while GPU import clips
     // to the original render destination rectangle.
-    require(width>0 && height>0 && width<=2048 && height<=2048 &&
+    require(width>0 && height>0 && width<=4096 && height<=4096 &&
         box.left>=32 && box.top>=16 && box.right<=width+32 && box.bottom<=height+80 &&
         box.left<box.right && box.bottom>80 && box.top<box.bottom-64 &&
         input.terrainFrames && input.terrainFrames<=4096 && (input.terrainArt || input.committedTerrainOnly),
@@ -313,6 +314,12 @@ LiveSceneWorldInput decodeLiveSceneWorld(const assets::Bytes& bytes,std::uint64_
     camera.f41=signedWord(c+40);camera.f45=signedWord(c+44);camera.f49=signedWord(c+48);
     camera.f4d=signedWord(c+52);camera.f51=signedWord(c+56);camera.f55=signedWord(c+60);
     camera.specialLayer=word(c+64);camera.wrapColumnPriority=map.width*32;camera.wrapRowPriority=map.height*32;
+    if (!shadow && ((input.viewport.right-input.viewport.left)>800 ||
+                    (input.viewport.bottom-input.viewport.top)>600)) {
+        input.traversalViewport=reconstruction::terrainTraversalViewport(input.viewport);
+        reconstruction::setTerrainCameraViewport(camera,input.viewport);
+        reconstruction::expandTerrainCameraWindow(camera,map.width,map.height,map.layers,input.viewport);
+    }
     const auto* lighting=p+MNM_LSW_LIGHTING;
     const bool validView=(creatures || deltas)?camera.view==0:camera.view<=3;
     require(validView && input.player<=3 && word(lighting+8)<=1 && signedWord(lighting+4)>0,
@@ -627,7 +634,7 @@ LiveSceneWorldInput decodeLiveSceneWorld(const assets::Bytes& bytes,std::uint64_
             const bool extended=extensible && raster==MNM_LSW_PT_EXTENDED;
             require(fine.x>=0 && unsigned(fine.x)/32<map.width &&
                     fine.y>=0 && unsigned(fine.y)/32<map.height && fine.z>=0 && fine.z<=65535 &&
-                    w>=-2048 && w<=2048 && h>=-2048 && h<=2048 &&
+                    w>=-4096 && w<=4096 && h>=-4096 && h<=4096 &&
                     (raster<=MNM_LSW_PT_SILENT || extended ||
                      (particleRaster && (colour || additive) && w>=1 && w<=2 && h>=1 && h<=2)) && visible<=1 &&
                     (!visible || (raster==MNM_LSW_PT_FLY && flies.frames)),
@@ -745,7 +752,7 @@ LiveSceneWorldInput decodeLiveSceneWorld(const assets::Bytes& bytes,std::uint64_
         const auto flags=word(sc+4*MNM_LSW_SC_FLAGS);
         const auto padX=word(sc+4*MNM_LSW_SC_CLIP_PAD_X);
         const auto padY=word(sc+4*MNM_LSW_SC_CLIP_PAD_Y);
-        require(!(flags&~MNM_LSW_SC_ALL_FLAGS) && padX<=2048 && padY<=2048 &&
+        require(!(flags&~MNM_LSW_SC_ALL_FLAGS) && padX<=4096 && padY<=4096 &&
                 !word(sc+4*MNM_LSW_SC_RESERVED),"Live scene controls flags or padding");
         input.runVisibility=(flags&MNM_LSW_SC_RUN_VISIBILITY)!=0;
         input.clipPadX=padX;
@@ -758,6 +765,25 @@ LiveSceneWorldInput decodeLiveSceneWorld(const assets::Bytes& bytes,std::uint64_
         }
     }
     return input;
+}
+
+void expandLiveSceneCameraWindow(LiveSceneWorldInput& input,
+        std::array<int,2> targetSurface,
+        std::optional<reconstruction::TerrainViewport> targetViewport) {
+    require(input.terrain && targetSurface[0]>0 && targetSurface[1]>0 &&
+            targetSurface[0]<=4096 && targetSurface[1]<=4096,
+            "Expanded live scene target surface");
+    const auto vp=targetViewport.value_or(
+        reconstruction::TerrainViewport{0,0,targetSurface[0],targetSurface[1]});
+    require(vp.left>=0 && vp.top>=0 && vp.right>vp.left && vp.bottom>vp.top &&
+            vp.right<=targetSurface[0] && vp.bottom<=targetSurface[1],
+            "Expanded live scene target viewport");
+    const auto& map=input.terrain->geometry;
+    input.surface=targetSurface;
+    input.viewport=vp;
+    input.traversalViewport=reconstruction::terrainTraversalViewport(vp);
+    reconstruction::setTerrainCameraViewport(input.camera,vp);
+    reconstruction::expandTerrainCameraWindow(input.camera,map.width,map.height,map.layers,vp);
 }
 
 class LiveSceneWorldSource::Impl {

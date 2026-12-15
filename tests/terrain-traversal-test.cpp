@@ -41,8 +41,22 @@ int main(){
  const auto aliases=traverseTerrain(4,5,3,carry,{},flags);require(aliases.size()==18 && aliases[3].column==4 && aliases[3].row==4 && aliases[3].cell==20 && aliases[9].cell==20);
  unsigned rejected=0;const auto fails=[&](auto run){try{run();}catch(const std::exception&){++rejected;return;}require(false);};
  auto unsafe=carry;unsafe.cutLevel=1;fails([&]{traverseTerrain(4,5,1,unsafe,{},flags);});
+ // Wide viewport span/diagonal values exceeding min(width,height) clamp safely
+ // to the map extent instead of throwing, matching TerrainViewProjection.
+ {
+     TerrainCamera wide=c;wide.span=20;wide.diagonal=10;
+     const auto clamped=clampTerrainCameraWindow(4,5,wide);
+     require(clamped.span==4 && clamped.diagonal==2);
+     const TerrainViewProjection wideProj(4,5,wide);
+     const auto wideVisits=traverseTerrain(4,5,3,wide,{},flags);
+     require(wideVisits.size()==48);
+     for(const auto& tile:wideVisits){
+         const auto pt=wideProj.project(tile.column*32+16,tile.row*32+16,tile.layer*16);
+         require(pt[0]==tile.anchorX && pt[1]==tile.anchorY+16);
+     }
+ }
  auto bad=c;bad.view=4;fails([&]{traverseTerrain(4,5,3,bad,{},flags);});
- bad=c;bad.span=5;fails([&]{traverseTerrain(4,5,3,bad,{},flags);});
+ bad=c;bad.span=0;fails([&]{traverseTerrain(4,5,3,bad,{},flags);});
  bad=c;bad.cutLevel=0;fails([&]{traverseTerrain(4,5,3,bad,{},flags);});
  bad=c;bad.f11=0x7fffffff;bad.f51=100;fails([&]{traverseTerrain(4,5,3,bad,{},flags);});
  fails([&]{traverseTerrain(0,5,3,c,{},flags);});fails([&]{traverseTerrain(4,5,3,c,{0,0,0,256},flags);});fails([&]{traverseTerrain(4,5,3,c,{},{});});
