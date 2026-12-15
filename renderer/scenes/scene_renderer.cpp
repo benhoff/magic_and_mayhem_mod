@@ -182,13 +182,17 @@ void SceneRenderer::beginFrame(std::vector<SceneDraw>&& draws,SceneStart start){
     if(start==SceneStart::background&&!background_)throw std::invalid_argument("Borrowed scene has no background");
     if(start==SceneStart::retainedCanvas&&!valid_)throw std::runtime_error("No complete native canvas to retain");
     ValidateCache vcache;
-    for(const auto& draw:draws)validate(draw,vcache);
+    std::size_t smallBlendedCount=0;
+    const bool checkSmallBatch=limits_.batchSmallSprites;
+    for(const auto& draw:draws){
+        validate(draw,vcache);
+        if(checkSmallBatch&&draw.visible&&!draw.additive&&!draw.colourRectangle&&!draw.rowEffect&&!draw.wholeOpaqueRunClipping&&
+           (draw.composite.mode==CompositeMode::half||draw.composite.mode==CompositeMode::quarterSource||draw.composite.mode==CompositeMode::quarterDestination))
+            ++smallBlendedCount;
+    }
     // Sparse scenes already benefit from the texture-copy batcher. Reserve
     // pixel expansion for dense blended effects such as the Bury burst.
-    smallSpriteBatchActive_=limits_.batchSmallSprites&&std::count_if(draws.begin(),draws.end(),[](const auto& d){
-        return d.visible&&!d.additive&&!d.colourRectangle&&!d.rowEffect&&!d.wholeOpaqueRunClipping&&
-            (d.composite.mode==CompositeMode::half||d.composite.mode==CompositeMode::quarterSource||d.composite.mode==CompositeMode::quarterDestination);
-    })>=64;
+    smallSpriteBatchActive_=checkSmallBatch&&smallBlendedCount>=64;
     const auto ownerProfile=std::getenv("MNM_WORLD_OWNER_PROFILE");
     additiveProfile_={};additiveProfile_.enabled=ownerProfile&&std::strcmp(ownerProfile,"1")==0;
     // Admission errors preserve the previous completed frame. An execution error
@@ -463,6 +467,7 @@ bool SceneRenderer::drawNext(const SceneBatchBudget& budget){
         std::uint64_t lastResRev=0;
         bool lastResIndexed=false;
         while(cursor_<end && (first||(!checkClockEveryDraw&&(++clockTick&63u)!=0u)||std::chrono::steady_clock::now()<deadline)){first=false;const auto& draw=pending_[cursor_];
+            if(!draw.visible){++cursor_;need_.reset();supplied_=false;continue;}
             DiagnosticCall diagnostic("scene_draw",{std::uint64_t(cursor_),std::uint64_t(end),std::uint64_t(draw.frame),std::uint64_t(draw.anchorX),std::uint64_t(draw.anchorY),std::uint64_t(draw.composite.mode),canvas_});
             diagnostic.label(draw.resource.name);
             if((draw.additive||draw.composite.mode==CompositeMode::additive)&&drawAdditives(end,deadline,bytes))continue;

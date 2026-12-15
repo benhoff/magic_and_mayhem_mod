@@ -3,6 +3,88 @@
 Record new rendering, `SceneSession`, World/canvas drawing, picking, and
 OpenGL/Qt presentation milestones here (newest first).
 
+## `SceneFramePlan` zero-copy pass (`flatDrawsOnly` + move-render + buffer recycling), 2026-12-14
+
+Permanent native optimization eliminating `SceneFramePlan` double-storage,
+per-frame ~1.1 MB `queue`/`ordered` `mmap`/`munmap` churn, and redundant
+render-time draw copying/validation
+(`apps/scene-session/{session.{hpp,cpp},live_world_player.{hpp,cpp}}`,
+`renderer/scenes/scene_renderer.cpp`, `tests/live-scene-world-test.cpp`):
+
+- **`SceneFramePlan` & `SceneSession`:** added opt-in
+  `SceneFrameOptions::flatDrawsOnly`, `SceneFramePlan::draws` /
+  `hasFlatDraws()`, `SceneFrameEntry::forEachRasterMove`, and
+  `SceneSession::render(SceneFramePlan&&, ...)` while preserving 100% backwards
+  compatibility for `const SceneFramePlan&` callers (`pickGround`, `pickActor`,
+  `compareQueue`, `EncounterScene`, unit tests). Reused persistent
+  `unsortedEntriesScratch_`, `reclaimedPlanQueue_`, `reclaimedPlanDraws_`, and
+  `reclaimedPlanOwners_` across frames (freed in `retire()`), indexed sorted
+  `queue` directly into `unsortedEntriesScratch_` without allocating an
+  intermediate `ordered` vector, omitted occluded (`!draw.visible`) and
+  non-rasterized draws when `flatDrawsOnly` is enabled, moved `plan.draws`
+  straight into `SceneRenderer::beginFrame` (reclaiming the buffer back into
+  `reclaimedPlanDraws_`), and fail-closed refused `capturePickDraws == true` on
+  `flatDrawsOnly` plans.
+- **`LiveSceneWorldPlayer` & `SceneRenderer`:** enabled `flatDrawsOnly` +
+  `render(std::move(plan))` in `LiveSceneWorldPlayer::drawScene` (and in
+  `LiveSceneWorldPlayer::draw` when neither queue witness nor raster observer is
+  requested); merged `smallSpriteBatchActive_` counting into the single
+  `SceneRenderer::beginFrame` validation loop and short-circuited
+  `!draw.visible` at the top of `SceneRenderer::drawNext` before
+  `DiagnosticCall`.
+
+The [live observation report](../scene-session-plan-zerocopy-20261214.json)
+(`LSW.scene-session-plan-zerocopy-20261214`, SHA-256
+`a73c45c39082ea77fb5f81a606e6b79431c0d0a3c7af7e6a766969f096ad6404`, 26,940 bytes;
+bounded inputs archive `fa2e9853871d9a3d93ed062fea96ab6115087df561299c57e6e553605563e279`,
+67,826 bytes) records on Apple M1 (`Apple M1 (G13G B1)`, Mesa 26.2.7, private
+`1440x1000` KWin + rootful Xwayland, XTest `x:420 y:290` verified, `original/`
+2,927/2,927 verified, 0 game/renderer crashes):
+- **Unit tests:** **22/22 passed** (4 reconstruction CPU tests + 18 Apple M1
+  GPU/native tests including direct `SceneSession` `flatDrawsOnly` +
+  move-render parity, buffer recycling, and fail-closed `capturePickDraws`
+  refusal checks in `tests/live-scene-world-test.cpp`).
+- **3-realm opt-in live pixel-exact parity (`--scene-session host`, 32-frame
+  budget, directly exercising `flatDrawsOnly` + move-render):** **96/96
+  compared frames exact (`46,080,000` pixels, `0` differing pixels, `0` outside
+  diffs, `0` fallbacks)** across `Celtic/Forest` (`32`), `Celtic/Swamp` (`32`),
+  and `Medieval/Camelot` (`32`).
+- **P-core pinned deterministic 3-realm AB+BA benchmark (`taskset -c 4-7`,
+  `3e8b8ea9c` baseline vs candidate, 1,000 frames/arm/realm, bit-for-bit
+  identical RGB565 SHA-256 on all 3 installed maps):**
+  - `Medieval/Camelot` (`MCsec00.map`, `1,516` hits/f, `632e9c2132717ede`):
+    `prepare` `0.449 -> 0.428 ms` (-4.7%), `render` `0.481 -> 0.404 ms`
+    (**-15.9%**), `prepare + render` `0.930 -> 0.832 ms` (**-10.5%**),
+    `total` `1.078 -> 0.995 ms` (-7.7%).
+  - `Celtic/Swamp` (`CSsec00.map`, `963` hits/f, `2d106c348a8aba1e`):
+    `prepare` `0.283 -> 0.268 ms` (-5.2%), `render` `0.307 -> 0.236 ms`
+    (**-23.3%**), `prepare + render` `0.590 -> 0.504 ms` (**-14.6%**),
+    `total` `0.689 -> 0.577 ms` (-16.3%).
+  - `Celtic/Forest` (`CFsec01.map`, `1,123` hits/f, 1-layer flat sector,
+    `ba6bac6fba7c0243`): `prepare + render` `0.616 -> 0.608 ms` (-1.3%).
+- **Live matched-binary default `./run-native.sh` 3-realm runs & AB+BA
+  paired >=100-update `MNM_ENGINE_CADENCE_TRACE=1` campaign benchmarks**
+  (`Clang 22.1.8 -O3 Release`, identical `MnmScene.dll` SHA-256 across all 4
+  cadence runs, 100% full producer-bypass, `0` evictions/readbacks/fallbacks,
+  normal Quit retired):
+  - **Pair 1 (`A -> B`):** baseline (`n=731`, `2,360` sp/w, views `1/3`)
+    `prep=3.009`, `rend=3.024`, `total=6.203 ms`, `time_to_pacer_ms` median
+    `17.71` / p95 `48.79 ms`, inside pacer wait median `32.16` / p95 `38.83 ms`;
+    candidate (`n=675`, `1,479` sp/w, views `0/2`) `prep=1.994`, `rend=2.933`,
+    `total=5.091 ms`, `time_to_pacer_ms` median `22.98` / p95 `70.16 ms`,
+    inside pacer wait median `26.94` / p95 `38.59 ms`.
+  - **Pair 2 (`B -> A`):** baseline (`n=694`, `2,196` sp/w, views `1/3`)
+    `prep=3.082`, `rend=2.092`, `total=5.344 ms`, `time_to_pacer_ms` median
+    `18.33` / p95 `56.51 ms`, inside pacer wait median `31.58` / p95 `39.17 ms`;
+    candidate (`n=652`, `1,861` sp/w, views `0/2`) `prep=2.431`, `rend=3.597`,
+    `total=6.209 ms`, `time_to_pacer_ms` median `30.02` / p95 `75.08 ms`,
+    inside pacer wait median `19.81` / p95 `38.62 ms`.
+  - Across AB+BA live runs, `prepare_ms` dropped `-27.3%` (`3.045 -> 2.213 ms`)
+    while `render_ms` and `time_to_pacer_ms` remained dominated by view/minimap
+    trajectory variance (`0/2` vs `1/3`), Apple M1 P/E-core scheduling, and
+    upstream Wine/Chaos.exe simulation and IPC synchronization.
+  No `live_equivalence` or `live_replacement` status is promoted.
+
 ## Light permanent downstream `SceneSession` & `GlBlitter` optimization pass, 2026-12-14
 
 Follow-up light optimization pass targeting the remaining easy permanent native

@@ -2693,6 +2693,65 @@ int main(int argc,char** argv) try {
                                 baseFrames[i].pixels==optFrames[i].pixels,
                                 "Optimized LiveSceneWorldPlayer differed from baseline RGB565 pixels");
                     }
+                    // Direct SceneSession flatDrawsOnly + move-render parity and fail-closed checks.
+                    {
+                        auto flatCache=std::make_shared<scene::LiveTerrain>(*cache);
+                        flatCache->catalog.records.front()[0x84]=1;
+                        auto flatManifest=manifest;
+                        flatManifest.viewport={0,0,384,240};
+                        flatManifest.camera=input.camera;
+                        flatManifest.autoFocus=false;
+                        flatManifest.useLighting=false;
+                        flatManifest.visibility=true;
+                        flatManifest.assets.front().recipe.image="terrain/Terrain.spr";
+                        flatManifest.assets.front().recipe.terrainCatalog="terrain/Terrain.ttd";
+                        const std::shared_ptr<const assets::TerrainCatalog> cat(flatCache,&flatCache->catalog);
+                        render::GlBlitter flatGl;
+                        scene::SceneSession queuedSession(flatGl,store(root),flatManifest,{},
+                            flatCache->geometry,scene::SceneMapInputKind::runtimeFrames,
+                            std::array<int,2>{384,240},cat);
+                        scene::SceneSession flatSession(flatGl,store(root),flatManifest,{},
+                            flatCache->geometry,scene::SceneMapInputKind::runtimeFrames,
+                            std::array<int,2>{384,240},cat);
+                        queuedSession.setCamera(input.camera);
+                        flatSession.setCamera(input.camera);
+                        for (unsigned step=0;step<2;++step) {
+                            scene::SceneSourceSnapshot snap;
+                            snap.epoch=1;
+                            snap.revision=1+step;
+                            snap.tick=10+step;
+                            snap.dimensions={32,32,3};
+                            snap.traversalViewport=input.traversalViewport;
+                            snap.terrainCatalog=cat;
+                            snap.committedTerrain={flatCache,&flatCache->geometry};
+                            auto snapCopy=snap;
+                            auto qPlan=queuedSession.prepare(std::move(snap));
+                            require(!qPlan.hasFlatDraws() && !qPlan.queue.empty() && qPlan.draws.empty(),
+                                    "Default SceneFramePlan did not retain queue storage");
+                            if (step==0) queuedSession.render(qPlan,{},true);
+                            else queuedSession.render(std::move(qPlan),{},true);
+                            const auto qImg=queuedSession.read();
+
+                            scene::SceneFrameOptions flatOpts{};
+                            flatOpts.flatDrawsOnly=true;
+                            auto fPlan=flatSession.prepare(std::move(snapCopy),flatOpts);
+                            require(fPlan.hasFlatDraws() && fPlan.queue.empty() && !fPlan.draws.empty(),
+                                    "flatDrawsOnly SceneFramePlan did not populate flat draws without queue");
+                            // capturePickDraws=true must fail closed on both const-ref and rvalue overloads.
+                            rejected([&]{flatSession.render(fPlan,{},true);});
+                            rejected([&]{
+                                auto rejectedPlan=fPlan;
+                                flatSession.render(std::move(rejectedPlan),{},true);
+                            });
+                            flatSession.render(std::move(fPlan),{},false);
+                            const auto fImg=flatSession.read();
+                            require(qImg.width==fImg.width && qImg.height==fImg.height &&
+                                    qImg.pixels==fImg.pixels,
+                                    "flatDrawsOnly + move-render differed from standard queued SceneSession pixels");
+                        }
+                        queuedSession.retire();
+                        flatSession.retire();
+                    }
                     restoreBaseline();
                 } catch (...) {
                     restoreBaseline();

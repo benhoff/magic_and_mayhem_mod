@@ -17,6 +17,7 @@ struct SceneSessionLimits {
 };
 struct SceneFrameOptions {
   std::vector<SceneIdentity> visualTicks;
+  bool flatDrawsOnly = false;
 };
 enum class SceneParticleRngKind { none, fly, cure, subvert };
 struct SceneTrailEntry {
@@ -43,6 +44,13 @@ struct SceneFrameEntry {
     if (draw.visible)
       for (const auto& next : continuations) paint(next);
   }
+  template<class Paint> void forEachRasterMove(Paint paint) {
+    if (!rasterize) return;
+    const bool vis = draw.visible;
+    paint(std::move(draw));
+    if (vis)
+      for (auto& next : continuations) paint(std::move(next));
+  }
   using QueueRow = std::array<int, 4>;
   QueueRow queueRow() const {
     return {key, kind == 9 ? 0 : draw.anchorX, kind == 9 ? 0 : draw.anchorY, kind};
@@ -53,13 +61,16 @@ private:
   friend class SceneSession;
   std::weak_ptr<const int> owner_;
   reconstruction::TerrainCamera camera_;
+  bool flatDrawsOnly_ = false;
 
 public:
   std::uint64_t serial = 0, epoch = 0, mapRevision = 0;
   std::vector<SceneFrameEntry> queue;
+  std::vector<render::SceneDraw> draws;
   std::vector<SceneFrameEntry::QueueRow> presortRows;
   std::map<assets::ResourceId, std::uint64_t> resources;
   std::vector<reconstruction::VisibilityOwner> owners;
+  bool hasFlatDraws() const noexcept { return flatDrawsOnly_; }
 };
 // Complete application rendering owner. Simulation supplies immutable semantic
 // snapshots; preparing/presenting never steps a World or movement controller.
@@ -125,6 +136,10 @@ class SceneSession {
   std::unordered_set<std::uint64_t> activeTokensScratch_;
   std::unordered_set<std::uint64_t> activeSlotsScratch_;
   std::vector<render::SceneDraw> renderDrawsScratch_;
+  std::vector<SceneFrameEntry> unsortedEntriesScratch_;
+  std::vector<SceneFrameEntry> reclaimedPlanQueue_;
+  std::vector<render::SceneDraw> reclaimedPlanDraws_;
+  std::vector<reconstruction::VisibilityOwner> reclaimedPlanOwners_;
   assets::AssetStore store_;
   SceneManifest manifest_;
   SceneSessionLimits limits_;
@@ -142,7 +157,11 @@ class SceneSession {
   std::thread::id thread_;
   std::shared_ptr<const SceneSourceSnapshot> source_;
   SceneFramePlan compose(const SceneSourceSnapshot &, State &,
-                         SceneAnimationBindings &, const EntityMap &);
+                         SceneAnimationBindings &, const EntityMap &,
+                         bool flatDrawsOnly = false);
+  void renderDraws(const SceneFramePlan &, std::vector<render::SceneDraw> &&,
+                   std::vector<PickDraw>, render::SceneBatchBudget,
+                   render::SceneStart, std::vector<render::SceneDraw> &);
   void checkThread() const;
   void validatePlan(const SceneFramePlan &) const;
   const assets::VisualResource &load(const assets::ResourceId &);
@@ -180,6 +199,9 @@ public:
   }
   void adoptGpuCanvas(const render::GpuFrame &);
   void render(const SceneFramePlan &, render::SceneBatchBudget = {},
+              bool capturePickDraws = true,
+              render::SceneStart = render::SceneStart::background);
+  void render(SceneFramePlan &&, render::SceneBatchBudget = {},
               bool capturePickDraws = true,
               render::SceneStart = render::SceneStart::background);
   reconstruction::GroundPickingResult pickGround(const SceneFramePlan &, int x, int y) const;

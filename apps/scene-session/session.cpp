@@ -670,7 +670,8 @@ SceneFramePlan SceneSession::prepare(SceneSourceSnapshot source,
     }
   }
   candidate.refreshViews = source.sourceView != candidateCamera.view;
-  auto plan = compose(source, candidate, animation, nextMap ? *nextMap : *map_);
+  auto plan = compose(source, candidate, animation, nextMap ? *nextMap : *map_,
+                      options.flatDrawsOnly);
   auto retained =
       std::make_shared<const SceneSourceSnapshot>(std::move(source));
   animations_.publish(std::move(animation));
@@ -705,7 +706,8 @@ SceneCreatureBodyPlacement SceneSession::projectCreatureBody(
 SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
                                      State &state,
                                      SceneAnimationBindings &animation,
-                                     const EntityMap &owner) {
+                                     const EntityMap &owner,
+                                     bool flatDrawsOnly) {
   const auto &map = source.committedTerrain ? *source.committedTerrain :
       source.terrain ? *source.terrain : owner.map();
   if (map.width != owner.map().width || map.height != owner.map().height ||
@@ -774,6 +776,14 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
   plan.serial = state.serial;
   plan.epoch = state.epoch;
   plan.mapRevision = owner.revision();
+  plan.owners.swap(reclaimedPlanOwners_);
+  plan.owners.clear();
+  auto &entries = unsortedEntriesScratch_;
+  entries.clear();
+  struct EntriesReset {
+    std::vector<SceneFrameEntry> &v;
+    ~EntriesReset() { v.clear(); }
+  } entriesReset{entries};
   auto &queue = queueScratch_;
   auto &mixedBuckets = mixedBucketsScratch_;
   auto &bucketCounts = bucketCountsScratch_;
@@ -799,14 +809,14 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
       }
     }
     const reconstruction::SpriteQueueEntry qEntry{
-        entry.key, std::uint32_t(plan.queue.size())};
+        entry.key, std::uint32_t(entries.size())};
     if (activeBucket) {
       ++bucketCounts[*activeBucket];
       mixedBuckets.emplace_back(*activeBucket, qEntry);
     } else {
       queue.push_back(qEntry);
     }
-    plan.queue.push_back(std::move(entry));
+    entries.push_back(std::move(entry));
     owners.push_back(ownerIndex);
   };
   const auto &terrain = load(manifest_.terrain);
@@ -874,7 +884,7 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
     bucketCounts.assign(visits.size() * phaseCount, 0u);
     mixedBuckets.reserve(visits.size() * 2u);
   }
-  plan.queue.reserve(visits.size() * 2u);
+  entries.reserve(visits.size() * 2u);
   plan.owners.reserve(visits.size());
   owners.reserve(visits.size() * 2u);
   if (cellOwnerIndex_.size() < map.cells.size())
@@ -1849,13 +1859,11 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
   if (source.mixedCellOrder && source.capturePresortRows) {
     plan.presortRows.reserve(queue.size());
     for (const auto& item : queue)
-      plan.presortRows.push_back(plan.queue[item.payload].queueRow());
+      plan.presortRows.push_back(entries[item.payload].queueRow());
   }
   reconstruction::sortSpriteQueue(queue);
-  std::vector<SceneFrameEntry> ordered;
   auto &visibility = visibilityScratch_;
   visibility.clear();
-  ordered.reserve(queue.size());
   visibility.reserve(queue.size());
   // Cache decoded visibility shapes per (ResourceId, revision) and keep a
   // single-slot hot pointer for consecutive draws of the same resource.
@@ -1888,7 +1896,7 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
     return {lastVisRes, lastVisBank};
   };
   for (const auto &item : queue) {
-    auto entry = std::move(plan.queue[item.payload]);
+    auto &entry = entries[item.payload];
     const reconstruction::SpriteVisibilityShape *shapePtr = nullptr;
     std::uint32_t identity = 0;
     if (entry.rasterize && !entry.trail && !entry.draw.colourRectangle && !entry.draw.additive) {
@@ -1928,7 +1936,6 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
     }
     visibility.push_back({{}, entry.draw.anchorX, entry.draw.anchorY,
                           entry.kind, identity, owners[item.payload], shapePtr});
-    ordered.push_back(std::move(entry));
   }
   if (source.runVisibility.value_or(manifest_.visibility)) {
     const auto &view = manifest_.viewport;
@@ -1946,52 +1953,46 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
     }
     reconstruction::applySpriteVisibility(visibility, *visibilityGrid_, plan.owners);
   }
-  for (std::size_t i = 0; i < ordered.size(); ++i) {
-    ordered[i].kind = visibility[i].kind;
-    ordered[i].draw.visible = visibility[i].kind != -2;
-    if (ordered[i].trail && ordered[i].draw.visible && ordered[i].rasterize) {
-      const auto &tr = *ordered[i].trail;
-      const auto &trailRes = resources_.resident(tr.resource);
-      const auto *trailSprite = std::get_if<assets::Sprite>(&trailRes.image);
-      const bool indexed = trailSprite && trailSprite->storage == assets::SpriteStorage::indexed8;
-      render::SharedColourTable colours;
-      if (indexed && !trailSprite->frames.at(tr.frame).empty() && !manifest_.paletteModes.empty()) {
-        render::SceneDraw tmp{tr.resource, tr.frame, 0, 0};
-        palettes_.apply(tmp, defaultPaletteOrdinal(), tr.shade);
-        colours = tmp.colours;
-      }
-      const auto clip = ordered[i].draw.viewport.value_or(viewport);
-      std::vector<render::SceneDraw> stamps;
-      reconstruction::drawWorldTrail(
-          {tr.x1, tr.y1, tr.x2, tr.y2, tr.frame, tr.shade, tr.palette},
-          1024u, [&](const reconstruction::WorldTrailStamp &stamp) -> std::uint32_t {
-            render::SceneDraw d{tr.resource, stamp.source, stamp.x, stamp.y};
-            d.viewport = clip;
-            d.composite.mode = render::CompositeMode::additive;
-            d.colours = colours;
-            d.visible = true;
-            stamps.push_back(std::move(d));
-            return 0u;
-          });
-      if (stamps.empty()) {
-        ordered[i].rasterize = false;
-      } else {
-        if (stamps.size() - 1 > limits_.draws - drawCount)
-          throw std::length_error("Scene draw budget");
-        drawCount += stamps.size() - 1;
-        ordered[i].draw = std::move(stamps[0]);
-        ordered[i].continuations.clear();
-        ordered[i].continuations.reserve(stamps.size() - 1);
-        for (std::size_t s = 1; s < stamps.size(); ++s)
-          ordered[i].continuations.push_back(std::move(stamps[s]));
-      }
+  const auto expandTrail = [&](SceneFrameEntry &entry) {
+    if (!entry.trail || !entry.draw.visible || !entry.rasterize)
+      return;
+    const auto &tr = *entry.trail;
+    const auto &trailRes = resources_.resident(tr.resource);
+    const auto *trailSprite = std::get_if<assets::Sprite>(&trailRes.image);
+    const bool indexed = trailSprite && trailSprite->storage == assets::SpriteStorage::indexed8;
+    render::SharedColourTable colours;
+    if (indexed && !trailSprite->frames.at(tr.frame).empty() && !manifest_.paletteModes.empty()) {
+      render::SceneDraw tmp{tr.resource, tr.frame, 0, 0};
+      palettes_.apply(tmp, defaultPaletteOrdinal(), tr.shade);
+      colours = tmp.colours;
     }
-  }
-  plan.queue = std::move(ordered);
-  // SM09 post-queue vertical health bars (No-CD 0x4fd570..0x4fd59c + 0x58f890).
-  for (const auto& entry : verticalBars) {
-    if (plan.queue.size() >= limits_.draws)
-      throw std::length_error("Scene draw budget");
+    const auto clip = entry.draw.viewport.value_or(viewport);
+    std::vector<render::SceneDraw> stamps;
+    reconstruction::drawWorldTrail(
+        {tr.x1, tr.y1, tr.x2, tr.y2, tr.frame, tr.shade, tr.palette},
+        1024u, [&](const reconstruction::WorldTrailStamp &stamp) -> std::uint32_t {
+          render::SceneDraw d{tr.resource, stamp.source, stamp.x, stamp.y};
+          d.viewport = clip;
+          d.composite.mode = render::CompositeMode::additive;
+          d.colours = colours;
+          d.visible = true;
+          stamps.push_back(std::move(d));
+          return 0u;
+        });
+    if (stamps.empty()) {
+      entry.rasterize = false;
+    } else {
+      if (stamps.size() - 1 > limits_.draws - drawCount)
+        throw std::length_error("Scene draw budget");
+      drawCount += stamps.size() - 1;
+      entry.draw = std::move(stamps[0]);
+      entry.continuations.clear();
+      entry.continuations.reserve(stamps.size() - 1);
+      for (std::size_t s = 1; s < stamps.size(); ++s)
+        entry.continuations.push_back(std::move(stamps[s]));
+    }
+  };
+  const auto makeVerticalBarDraw = [&](const SceneVerticalBarDraw &entry) -> render::SceneDraw {
     render::Image barImg{int(entry.bar.width), int(entry.bar.height),
                          std::vector<std::uint32_t>(std::size_t(entry.bar.width) * entry.bar.height)};
     for (unsigned by = 0; by < entry.bar.height; ++by)
@@ -2006,7 +2007,48 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
     draw.composite.mode = render::CompositeMode::copy;
     draw.visible = true;
     draw.clip = true;
-    plan.queue.push_back({std::move(draw), 0, 31, 0, source.entities[entry.entity].identity, {}, false, true});
+    return draw;
+  };
+  if (flatDrawsOnly) {
+    plan.flatDrawsOnly_ = true;
+    plan.draws.swap(reclaimedPlanDraws_);
+    plan.draws.clear();
+    plan.draws.reserve(queue.size());
+    for (std::size_t i = 0; i < queue.size(); ++i) {
+      auto &entry = entries[queue[i].payload];
+      entry.kind = visibility[i].kind;
+      entry.draw.visible = visibility[i].kind != -2;
+      expandTrail(entry);
+      if (!entry.rasterize || !entry.draw.visible)
+        continue;
+      plan.draws.push_back(std::move(entry.draw));
+      for (auto &next : entry.continuations)
+        plan.draws.push_back(std::move(next));
+    }
+    // SM09 post-queue vertical health bars (No-CD 0x4fd570..0x4fd59c + 0x58f890).
+    for (const auto &entry : verticalBars) {
+      if (plan.draws.size() >= limits_.draws)
+        throw std::length_error("Scene draw budget");
+      plan.draws.push_back(makeVerticalBarDraw(entry));
+    }
+  } else {
+    plan.queue.swap(reclaimedPlanQueue_);
+    plan.queue.clear();
+    plan.queue.reserve(queue.size() + verticalBars.size());
+    for (std::size_t i = 0; i < queue.size(); ++i) {
+      auto &entry = entries[queue[i].payload];
+      entry.kind = visibility[i].kind;
+      entry.draw.visible = visibility[i].kind != -2;
+      expandTrail(entry);
+      plan.queue.push_back(std::move(entry));
+    }
+    // SM09 post-queue vertical health bars (No-CD 0x4fd570..0x4fd59c + 0x58f890).
+    for (const auto &entry : verticalBars) {
+      if (plan.queue.size() >= limits_.draws)
+        throw std::length_error("Scene draw budget");
+      plan.queue.push_back({makeVerticalBarDraw(entry), 0, 31, 0,
+                            source.entities[entry.entity].identity, {}, false, true});
+    }
   }
   return plan;
 }
@@ -2026,9 +2068,10 @@ SceneFramePlan SceneSession::recompose() {
 }
 void SceneSession::validatePlan(const SceneFramePlan &plan) const {
   checkThread();
+  const auto planDraws = plan.flatDrawsOnly_ ? plan.draws.size() : plan.queue.size();
   if (plan.owner_.lock() != identity_ || plan.serial != state_.serial ||
       plan.epoch != state_.epoch || plan.mapRevision != map_->revision() ||
-      plan.queue.size() > limits_.draws)
+      planDraws > limits_.draws)
     throw std::invalid_argument("Stale or oversized scene frame plan");
   for (const auto &p : plan.resources)
     if (resources_.resident(p.first).revision != p.second)
@@ -2098,35 +2141,12 @@ void SceneSession::adoptGpuCanvas(const render::GpuFrame &frame) {
   renderer_->adoptGpuCanvas(frame);
 }
 
-void SceneSession::render(const SceneFramePlan &plan,
-                          render::SceneBatchBudget budget,
-                          bool capturePickDraws,
-                          render::SceneStart start) {
-  validatePlan(plan);
-  if (!budget.draws || budget.draws > limits_.draws ||
-      budget.uploadBytes < 8192 || budget.time.count() <= 0)
-    throw std::invalid_argument("Scene frame batch budget");
-  auto &draws = renderDrawsScratch_;
-  draws.clear();
-  draws.reserve(plan.queue.size());
-  for (const auto &p : plan.queue)
-    p.forEachRaster([&](const auto &draw) { draws.push_back(draw); });
-  std::vector<PickDraw> pickDraws;
-  if (capturePickDraws &&
-      std::any_of(plan.queue.begin(), plan.queue.end(), [](const auto &entry) {
-        return entry.actor && entry.actor->family == game::Family::creature;
-      })) {
-    for (const auto &entry : plan.queue) {
-      const auto &draw = entry.draw;
-      if (entry.rasterize && draw.visible && draw.composite.mode == render::CompositeMode::copy &&
-          !draw.rowEffect && !draw.wholeOpaqueRunClipping &&
-          !draw.additive && !draw.colourRectangle &&
-          std::holds_alternative<assets::Sprite>(
-              resources_.resident(draw.resource).image))
-        pickDraws.push_back({draw.resource, draw.frame, draw.anchorX,
-                             draw.anchorY, draw.viewport, entry.actor});
-    }
-  }
+void SceneSession::renderDraws(const SceneFramePlan &plan,
+                               std::vector<render::SceneDraw> &&draws,
+                               std::vector<PickDraw> pickDraws,
+                               render::SceneBatchBudget budget,
+                               render::SceneStart start,
+                               std::vector<render::SceneDraw> &reclaimTarget) {
   auto camera = state_.camera;
   // Most frames only finish/decrement scheduling state. Copy controllers and
   // generation-bound view pools only when a queued turn has actual consumers.
@@ -2158,7 +2178,7 @@ void SceneSession::render(const SceneFramePlan &plan,
   renderer_->beginFrame(std::move(draws), start);
   for (std::size_t i = 0; i < 100000; ++i) {
     if (renderer_->drawNext(budget)) {
-      renderer_->reclaimPendingBuffer(renderDrawsScratch_);
+      renderer_->reclaimPendingBuffer(reclaimTarget);
       if (complete) {
         if (turn) {
           animations_.publish(std::move(turn->animation));
@@ -2179,6 +2199,93 @@ void SceneSession::render(const SceneFramePlan &plan,
                      resources_.resident(need->request.id), need->request));
   }
   throw std::length_error("Scene frame exceeded bounded submission iterations");
+}
+
+void SceneSession::render(const SceneFramePlan &plan,
+                          render::SceneBatchBudget budget,
+                          bool capturePickDraws,
+                          render::SceneStart start) {
+  validatePlan(plan);
+  if (plan.flatDrawsOnly_ && capturePickDraws)
+    throw std::invalid_argument("Flat draw scene plan cannot capture pick draws");
+  if (!budget.draws || budget.draws > limits_.draws ||
+      budget.uploadBytes < 8192 || budget.time.count() <= 0)
+    throw std::invalid_argument("Scene frame batch budget");
+  auto &draws = renderDrawsScratch_;
+  draws.clear();
+  if (plan.flatDrawsOnly_) {
+    draws = plan.draws;
+  } else {
+    draws.reserve(plan.queue.size());
+    for (const auto &p : plan.queue)
+      p.forEachRaster([&](const auto &draw) { draws.push_back(draw); });
+  }
+  std::vector<PickDraw> pickDraws;
+  if (capturePickDraws &&
+      std::any_of(plan.queue.begin(), plan.queue.end(), [](const auto &entry) {
+        return entry.actor && entry.actor->family == game::Family::creature;
+      })) {
+    for (const auto &entry : plan.queue) {
+      const auto &draw = entry.draw;
+      if (entry.rasterize && draw.visible && draw.composite.mode == render::CompositeMode::copy &&
+          !draw.rowEffect && !draw.wholeOpaqueRunClipping &&
+          !draw.additive && !draw.colourRectangle &&
+          std::holds_alternative<assets::Sprite>(
+              resources_.resident(draw.resource).image))
+        pickDraws.push_back({draw.resource, draw.frame, draw.anchorX,
+                             draw.anchorY, draw.viewport, entry.actor});
+    }
+  }
+  renderDraws(plan, std::move(draws), std::move(pickDraws), budget, start,
+              renderDrawsScratch_);
+}
+
+void SceneSession::render(SceneFramePlan &&plan,
+                          render::SceneBatchBudget budget,
+                          bool capturePickDraws,
+                          render::SceneStart start) {
+  validatePlan(plan);
+  if (plan.flatDrawsOnly_ && capturePickDraws)
+    throw std::invalid_argument("Flat draw scene plan cannot capture pick draws");
+  if (!budget.draws || budget.draws > limits_.draws ||
+      budget.uploadBytes < 8192 || budget.time.count() <= 0)
+    throw std::invalid_argument("Scene frame batch budget");
+  if (plan.flatDrawsOnly_) {
+    renderDraws(plan, std::move(plan.draws), {}, budget, start,
+                reclaimedPlanDraws_);
+  } else {
+    std::vector<PickDraw> pickDraws;
+    if (capturePickDraws &&
+        std::any_of(plan.queue.begin(), plan.queue.end(), [](const auto &entry) {
+          return entry.actor && entry.actor->family == game::Family::creature;
+        })) {
+      for (const auto &entry : plan.queue) {
+        const auto &draw = entry.draw;
+        if (entry.rasterize && draw.visible && draw.composite.mode == render::CompositeMode::copy &&
+            !draw.rowEffect && !draw.wholeOpaqueRunClipping &&
+            !draw.additive && !draw.colourRectangle &&
+            std::holds_alternative<assets::Sprite>(
+                resources_.resident(draw.resource).image))
+          pickDraws.push_back({draw.resource, draw.frame, draw.anchorX,
+                               draw.anchorY, draw.viewport, entry.actor});
+      }
+    }
+    auto &draws = renderDrawsScratch_;
+    draws.clear();
+    draws.reserve(plan.queue.size());
+    for (auto &p : plan.queue)
+      p.forEachRasterMove([&](render::SceneDraw &&draw) {
+        draws.push_back(std::move(draw));
+      });
+    renderDraws(plan, std::move(draws), std::move(pickDraws), budget, start,
+                renderDrawsScratch_);
+    plan.queue.clear();
+    if (plan.queue.capacity() > reclaimedPlanQueue_.capacity())
+      reclaimedPlanQueue_.swap(plan.queue);
+  }
+  plan.owners.clear();
+  if (plan.owners.capacity() > reclaimedPlanOwners_.capacity())
+    reclaimedPlanOwners_.swap(plan.owners);
 }
 render::Image SceneSession::read() {
   checkThread();
@@ -2211,6 +2318,10 @@ void SceneSession::retire() {
   activeTokensScratch_.clear();
   activeSlotsScratch_.clear();
   std::vector<render::SceneDraw>().swap(renderDrawsScratch_);
+  std::vector<SceneFrameEntry>().swap(unsortedEntriesScratch_);
+  std::vector<SceneFrameEntry>().swap(reclaimedPlanQueue_);
+  std::vector<render::SceneDraw>().swap(reclaimedPlanDraws_);
+  std::vector<reconstruction::VisibilityOwner>().swap(reclaimedPlanOwners_);
   auto map = std::make_unique<EntityMap>(*initialMap_);
   State fresh(capacity(limits_.entities), manifest_.useLighting);
   fresh.serial = state_.serial;

@@ -436,7 +436,8 @@ bool LiveSceneWorldPlayer::prepareResources(const LiveSceneWorldInput& input,boo
     return rebind;
 }
 
-SceneFramePlan LiveSceneWorldPlayer::prepare(const LiveSceneWorldInput& input,bool capturePresort) {
+SceneFramePlan LiveSceneWorldPlayer::prepare(const LiveSceneWorldInput& input,bool capturePresort,
+        bool flatDrawsOnly) {
     const bool rebind=prepareResources(input,false);
     const auto& raw=input.terrain->geometry;
     SceneSourceSnapshot source;
@@ -649,7 +650,9 @@ SceneFramePlan LiveSceneWorldPlayer::prepare(const LiveSceneWorldInput& input,bo
         lastCamera_=input.camera;
         hasCamera_=true;
     }
-    return scene_->prepare(std::move(source));
+    SceneFrameOptions options{};
+    options.flatDrawsOnly=flatDrawsOnly;
+    return scene_->prepare(std::move(source),std::move(options));
 }
 
 LiveTerrainBodyPlan LiveSceneWorldPlayer::prepareTerrain(const LiveSceneWorldInput& input) {
@@ -709,16 +712,17 @@ render::GpuFrame LiveSceneWorldPlayer::drawScene(const LiveSceneWorldInput& rawI
     const auto& input=expanded?*expanded:rawInput;
     using Clock=std::chrono::steady_clock;
     const auto t0=Clock::now();
-    const auto plan=prepare(input);
+    auto plan=prepare(input,false,!optBaseline_);
+    const auto planEpoch=plan.epoch;
     const auto t1=Clock::now();
     const render::SceneBatchBudget budget=optBaseline_
         ? render::SceneBatchBudget{}
         : render::SceneBatchBudget{16384u,16u*1024u*1024u,std::chrono::hours(1)};
     if (priorCanvas && priorCanvas->valid()) {
         scene_->adoptGpuCanvas(*priorCanvas);
-        scene_->render(plan,budget,optBaseline_,render::SceneStart::retainedCanvas);
+        scene_->render(std::move(plan),budget,optBaseline_,render::SceneStart::retainedCanvas);
     } else {
-        scene_->render(plan,budget,optBaseline_);
+        scene_->render(std::move(plan),budget,optBaseline_);
     }
     const auto t2=Clock::now();
     auto result=scene_->presentGpu();
@@ -727,7 +731,7 @@ render::GpuFrame LiveSceneWorldPlayer::drawScene(const LiveSceneWorldInput& rawI
     drawProfile_.renderMs+=std::chrono::duration<double,std::milli>(t2-t1).count();
     drawProfile_.presentMs+=std::chrono::duration<double,std::milli>(t3-t2).count();
     ++drawProfile_.frames;
-    epoch_=plan.epoch;
+    epoch_=planEpoch;
     world_=input.world;
     tick_=input.tick;
     return result;
@@ -747,7 +751,9 @@ render::GpuFrame LiveSceneWorldPlayer::draw(const LiveSceneWorldInput& input,ren
         throw std::invalid_argument("Live scene completed World destination");
     const auto& v=input.viewport;
     const bool partial=v.left!=0 || v.top!=0 || v.right!=width || v.bottom!=height;
-    const auto plan=prepare(input);
+    const bool useFlatDraws=!optBaseline_ && !(comparison && input.reference) && !observer;
+    auto plan=prepare(input,false,useFlatDraws);
+    const auto planEpoch=plan.epoch;
     LiveSceneComparison sample;
     if (comparison && input.reference)
         sample.queue=compareQueue(*scene_,plan,*input.reference);
@@ -761,9 +767,11 @@ render::GpuFrame LiveSceneWorldPlayer::draw(const LiveSceneWorldInput& input,ren
     gl_.batch([&]{
         if (priorCanvas && priorCanvas->valid()) {
             scene_->adoptGpuCanvas(*priorCanvas);
-            scene_->render(plan,budget,optBaseline_,render::SceneStart::retainedCanvas);
+            if (useFlatDraws) scene_->render(std::move(plan),budget,optBaseline_,render::SceneStart::retainedCanvas);
+            else scene_->render(plan,budget,optBaseline_,render::SceneStart::retainedCanvas);
         } else {
-            scene_->render(plan,budget,optBaseline_);
+            if (useFlatDraws) scene_->render(std::move(plan),budget,optBaseline_);
+            else scene_->render(plan,budget,optBaseline_);
         }
     });
     std::optional<render::Image> reference;
@@ -806,7 +814,7 @@ render::GpuFrame LiveSceneWorldPlayer::draw(const LiveSceneWorldInput& input,ren
     }
     if (comparison)
         *comparison=std::move(sample);
-    epoch_=plan.epoch;
+    epoch_=planEpoch;
     world_=input.world;
     tick_=input.tick;
     return result;

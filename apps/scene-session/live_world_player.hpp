@@ -106,7 +106,8 @@ private:
                           const ReferenceReader*,LiveSceneComparison*,bool,
                           const RasterObserver& observer={},
                           const render::GpuFrame* priorCanvas=nullptr);
-    SceneFramePlan prepare(const LiveSceneWorldInput&, bool capturePresort=false);
+    SceneFramePlan prepare(const LiveSceneWorldInput&, bool capturePresort=false,
+                           bool flatDrawsOnly=false);
     SceneLayerSource bind(const LiveSceneEntity&);
     struct BindKey {
         std::uint8_t family=0, width=0, flags=0;
