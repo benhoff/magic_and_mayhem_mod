@@ -6,6 +6,7 @@
 #include <QString>
 #include <array>
 #include <cstdint>
+#include <cstring>
 #include <optional>
 #include <vector>
 
@@ -17,9 +18,11 @@ struct HudActionSlot {
     std::uint32_t count = 0;
     std::uint32_t iconFrame = 0;
     std::uint32_t tooltipId = 0;
+    std::uint32_t cooldownTicks = 0;
     bool selected() const { return (flags & MNM_HUD_SLOT_FLAG_SELECTED) != 0u; }
     bool disabled() const { return (flags & MNM_HUD_SLOT_FLAG_DISABLED) != 0u; }
     bool affordable() const { return (flags & MNM_HUD_SLOT_FLAG_AFFORDABLE) != 0u; }
+    bool onCooldown() const { return (flags & MNM_HUD_SLOT_FLAG_COOLDOWN) != 0u || cooldownTicks > 0u; }
 };
 
 struct HudActionUnit {
@@ -34,6 +37,7 @@ struct HudActionUnit {
     int cellZ = 0;
     std::uint32_t owner = 0;
     std::uint32_t action = 0;
+    int controlGroup = -1; // -1=none, 0..9
     bool selected() const { return (flags & MNM_HUD_UNIT_FLAG_SELECTED) != 0u; }
     bool wizard() const { return (flags & MNM_HUD_UNIT_FLAG_WIZARD) != 0u; }
     bool producing() const { return (flags & MNM_HUD_UNIT_FLAG_PRODUCING) != 0u; }
@@ -42,6 +46,37 @@ struct HudActionUnit {
     bool shield() const { return (flags & MNM_HUD_UNIT_FLAG_SHIELD) != 0u; }
     bool invisible() const { return (flags & MNM_HUD_UNIT_FLAG_INVISIBLE) != 0u; }
     bool levitate() const { return (flags & MNM_HUD_UNIT_FLAG_LEVITATE) != 0u; }
+};
+
+struct HudActionRival {
+    std::uint32_t slot = 0;
+    std::uint32_t owner = 0;
+    std::uint32_t faction = MNM_HUD_FACTION_ENEMY;
+    bool alive = false;
+    std::uint32_t health = 0;
+    std::uint32_t maxHealth = 1;
+};
+
+struct HudActionHoverTarget {
+    std::uint32_t kind = MNM_HUD_HOVER_TARGET_NONE; // 0=none, 1=unit, 2=artifact
+    std::uint32_t slot = 0;
+    std::uint32_t type = 0;
+    std::uint32_t faction = MNM_HUD_FACTION_NEUTRAL;
+    std::uint32_t flags = 0;
+    std::uint32_t health = 0;
+    std::uint32_t maxHealth = 1;
+    std::uint32_t owner = 0;
+    std::uint32_t action = 0;
+    std::uint32_t extra = 0;
+    bool valid() const { return kind != MNM_HUD_HOVER_TARGET_NONE; }
+    bool isUnit() const { return kind == MNM_HUD_HOVER_TARGET_UNIT; }
+    bool isArtifact() const { return kind == MNM_HUD_HOVER_TARGET_ARTIFACT; }
+};
+
+struct HudActionAlert {
+    std::uint32_t sequence = 0;
+    std::uint32_t ttlTicks = 0;
+    QString text;
 };
 
 struct HudActionsState {
@@ -73,14 +108,26 @@ struct HudActionsState {
     std::uint32_t mapWidth = 0;
     std::uint32_t mapHeight = 0;
     std::uint32_t mapLayers = 0;
+    std::uint32_t stateFlags = 0;
+    std::uint32_t worldTick = 0;
     std::uint32_t bypassHudGroup1 = 0;
     std::uint32_t bypassMinimap = 0;
     std::uint32_t bypassPostQueue = 0;
+    std::uint32_t bypassCursorOverlay = 0;
+    std::array<std::uint32_t, MNM_HUD_MAX_GROUPS> groupCounts{};
+    std::uint32_t idleCount = 0;
+    std::uint32_t alertSeq = 0;
     QRect worldRect;
     std::vector<HudActionSlot> barSlots;
     std::vector<HudActionUnit> units;
+    std::vector<HudActionRival> rivals;
+    HudActionHoverTarget hoverTarget;
+    std::vector<HudActionAlert> alerts;
     bool ready = false;
     bool pending = false;
+
+    bool dialogueActive() const { return (stateFlags & MNM_HUD_STATE_FLAG_DIALOGUE_ACTIVE) != 0u; }
+    bool bannerActive() const { return (stateFlags & MNM_HUD_STATE_FLAG_BANNER_ACTIVE) != 0u; }
 };
 
 // Session-owned versioned wire for semantic HUD actions and live HUD state.
@@ -133,10 +180,11 @@ public:
         publish(alive);
     }
 
-    void setNativeHudActive(bool active) {
-        const std::uint32_t next = active
-            ? (hostFlags_ | MNM_HUD_HOST_FLAG_NATIVE_HUD_ACTIVE)
-            : (hostFlags_ & ~MNM_HUD_HOST_FLAG_NATIVE_HUD_ACTIVE);
+    void setNativeHudActive(bool active, bool nativeCursor = false) {
+        std::uint32_t next = hostFlags_ & ~(MNM_HUD_HOST_FLAG_NATIVE_HUD_ACTIVE |
+                                            MNM_HUD_HOST_FLAG_NATIVE_CURSOR_ACTIVE);
+        if (active) next |= MNM_HUD_HOST_FLAG_NATIVE_HUD_ACTIVE;
+        if (active && nativeCursor) next |= MNM_HUD_HOST_FLAG_NATIVE_CURSOR_ACTIVE;
         if (next != hostFlags_ || active) {
             hostFlags_ = next;
             publish(true);
@@ -145,6 +193,14 @@ public:
 
     bool nativeHudActive() const {
         return (hostFlags_ & MNM_HUD_HOST_FLAG_NATIVE_HUD_ACTIVE) != 0u;
+    }
+
+    bool nativeCursorActive() const {
+        return (hostFlags_ & MNM_HUD_HOST_FLAG_NATIVE_CURSOR_ACTIVE) != 0u;
+    }
+
+    void resetFreshness() const {
+        publication_.invalidate();
     }
 
     std::optional<HudActionsState> read() const {
@@ -165,8 +221,6 @@ public:
             }
         }
         if (!consistent) return std::nullopt;
-        // Validate reserved words.
-        if (row[MNM_HACT_RESERVED_49 - MNM_HACT_READY] != 0u) return std::nullopt;
         for (unsigned i = MNM_HACT_ENGINE_RES_FIRST - MNM_HACT_READY; i < kCount; ++i)
             if (row[i] != 0u) return std::nullopt;
 
@@ -176,8 +230,15 @@ public:
         const auto outcome = row[MNM_HACT_OUTCOME - MNM_HACT_READY];
         const auto slotCount = row[MNM_HACT_SPELL_SLOT_COUNT - MNM_HACT_READY];
         const auto unitCount = row[MNM_HACT_UNIT_COUNT - MNM_HACT_READY];
+        const auto stateFlags = row[MNM_HACT_STATE_FLAGS - MNM_HACT_READY];
+        const auto rivalCount = row[MNM_HACT_RIVAL_COUNT - MNM_HACT_READY];
+        const auto alertCount = row[MNM_HACT_ALERT_COUNT - MNM_HACT_READY];
+        const auto hoverValid = row[MNM_HACT_HOVER_VALID - MNM_HACT_READY];
         if (ready > 1u || outcome > MNM_HUD_OUTCOME_REFUSED ||
             slotCount > MNM_HUD_MAX_SPELL_SLOTS || unitCount > MNM_HUD_MAX_UNITS ||
+            (stateFlags & ~MNM_HUD_STATE_ALL_FLAGS) != 0u ||
+            rivalCount > MNM_HUD_MAX_RIVALS || alertCount > MNM_HUD_MAX_ALERTS ||
+            hoverValid > MNM_HUD_HOVER_TARGET_ARTIFACT ||
             (ready && (!epoch || owner >= 80u))) {
             return std::nullopt;
         }
@@ -185,11 +246,11 @@ public:
             sequence_ = seq;
             publication_.restart();
         }
-        if (!publication_.isValid() || publication_.elapsed() > 5000) return std::nullopt;
+        const bool fresh = publication_.isValid() && publication_.elapsed() <= 350;
 
         HudActionsState out;
         out.sequence = seq;
-        out.ready = ready != 0u;
+        out.ready = fresh && (ready != 0u);
         out.epoch = epoch;
         out.owner = owner;
         out.ack = row[MNM_HACT_ACK_ID - MNM_HACT_READY];
@@ -218,9 +279,17 @@ public:
         out.mapWidth = row[MNM_HACT_MAP_WIDTH - MNM_HACT_READY];
         out.mapHeight = row[MNM_HACT_MAP_HEIGHT - MNM_HACT_READY];
         out.mapLayers = row[MNM_HACT_MAP_LAYERS - MNM_HACT_READY];
+        out.stateFlags = stateFlags;
+        out.worldTick = row[MNM_HACT_WORLD_TICK - MNM_HACT_READY];
         out.bypassHudGroup1 = row[MNM_HACT_BYPASS_HUD_GROUP1 - MNM_HACT_READY];
         out.bypassMinimap = row[MNM_HACT_BYPASS_MINIMAP - MNM_HACT_READY];
         out.bypassPostQueue = row[MNM_HACT_BYPASS_POST_QUEUE - MNM_HACT_READY];
+        out.bypassCursorOverlay = row[MNM_HACT_BYPASS_CURSOR_OVERLAY - MNM_HACT_READY];
+        for (unsigned g = 0; g < MNM_HUD_MAX_GROUPS; ++g) {
+            out.groupCounts[g] = row[(MNM_HACT_GROUP_COUNTS_FIRST - MNM_HACT_READY) + g];
+        }
+        out.idleCount = row[MNM_HACT_IDLE_COUNT - MNM_HACT_READY];
+        out.alertSeq = row[MNM_HACT_ALERT_SEQ - MNM_HACT_READY];
         const int wl = int(std::int32_t(row[MNM_HACT_WORLD_LEFT - MNM_HACT_READY]));
         const int wt = int(std::int32_t(row[MNM_HACT_WORLD_TOP - MNM_HACT_READY]));
         const int wr = int(std::int32_t(row[MNM_HACT_WORLD_RIGHT - MNM_HACT_READY]));
@@ -232,6 +301,7 @@ public:
         for (unsigned s = 0; s < slotCount; ++s) {
             const unsigned base = (MNM_HACT_SLOTS_FIRST - MNM_HACT_READY) + s * MNM_HUD_SLOT_WORDS;
             const auto meta = row[base + 5u];
+            const auto cd = row[(MNM_HACT_SLOT_COOLDOWNS_FIRST - MNM_HACT_READY) + s];
             out.barSlots.push_back(HudActionSlot{
                 row[base + 0u],
                 row[base + 1u],
@@ -239,7 +309,8 @@ public:
                 row[base + 3u],
                 row[base + 4u],
                 meta & 0xffffu,
-                (meta >> 16) & 0xffffu
+                (meta >> 16) & 0xffffu,
+                cd
             });
         }
         out.units.reserve(unitCount);
@@ -251,6 +322,7 @@ public:
             const auto extra = row[base + 3u];
             const auto hp = vitals & 0xffffu;
             const auto mh = (vitals >> 16) & 0xffffu;
+            const auto gPlusOne = (extra >> 16) & 0xfu;
             out.units.push_back(HudActionUnit{
                 idWord & 0xffu,
                 (idWord >> 8) & 0xffu,
@@ -262,8 +334,60 @@ public:
                 int((cell >> 10) & 0x3ffu),
                 int((cell >> 20) & 0x3ffu),
                 extra & 0xffu,
-                (extra >> 8) & 0xffu
+                (extra >> 8) & 0xffu,
+                (gPlusOne >= 1u && gPlusOne <= MNM_HUD_MAX_GROUPS) ? int(gPlusOne - 1u) : -1
             });
+        }
+        out.rivals.reserve(rivalCount);
+        for (unsigned r = 0; r < rivalCount; ++r) {
+            const unsigned base = (MNM_HACT_RIVALS_FIRST - MNM_HACT_READY) + r * MNM_HUD_RIVAL_WORDS;
+            const auto w0 = row[base + 0u];
+            const auto w1 = row[base + 1u];
+            const auto hp = w1 & 0xffffu;
+            const auto mh = (w1 >> 16) & 0xffffu;
+            out.rivals.push_back(HudActionRival{
+                w0 & 0xffu,
+                (w0 >> 8) & 0xffu,
+                (w0 >> 16) & 0x3u,
+                ((w0 >> 18) & 0x1u) != 0u,
+                hp,
+                mh > 0u ? mh : std::max(1u, hp)
+            });
+        }
+        if (hoverValid != MNM_HUD_HOVER_TARGET_NONE) {
+            const auto hid = row[MNM_HACT_HOVER_ID - MNM_HACT_READY];
+            const auto hvit = row[MNM_HACT_HOVER_VITALS - MNM_HACT_READY];
+            const auto hmeta = row[MNM_HACT_HOVER_META - MNM_HACT_READY];
+            const auto hp = hvit & 0xffffu;
+            const auto mh = (hvit >> 16) & 0xffffu;
+            out.hoverTarget = HudActionHoverTarget{
+                hoverValid,
+                hid & 0xffu,
+                (hid >> 8) & 0xffu,
+                (hid >> 16) & 0x3u,
+                hid >> 18,
+                hp,
+                mh > 0u ? mh : std::max(1u, hp),
+                hmeta & 0xffu,
+                (hmeta >> 8) & 0xffu,
+                row[MNM_HACT_HOVER_EXTRA - MNM_HACT_READY]
+            };
+        }
+        out.alerts.reserve(alertCount);
+        for (unsigned a = 0; a < alertCount; ++a) {
+            const unsigned base = (MNM_HACT_ALERTS_FIRST - MNM_HACT_READY) + a * MNM_HUD_ALERT_WORDS;
+            const auto header = row[base + 0u];
+            char textBuf[MNM_HUD_ALERT_TEXT_BYTES + 1u];
+            std::memcpy(textBuf, &row[base + 1u], MNM_HUD_ALERT_TEXT_BYTES);
+            textBuf[MNM_HUD_ALERT_TEXT_BYTES] = '\0';
+            QString text = QString::fromLatin1(textBuf).trimmed();
+            if (!text.isEmpty()) {
+                out.alerts.push_back(HudActionAlert{
+                    header & 0xffffu,
+                    (header >> 16) & 0xffffu,
+                    std::move(text)
+                });
+            }
         }
         return out;
     }
@@ -279,6 +403,11 @@ public:
         return send(MNM_HUD_ACTION_SELECT_ACTOR, slot, toggle ? 1u : 0u, 0u);
     }
     bool selectAll() { return send(MNM_HUD_ACTION_SELECT_ALL, 0u, 0u, 0u); }
+    bool selectGroup(std::uint32_t group, bool focus = false) {
+        if (group >= MNM_HUD_MAX_GROUPS) return false;
+        return send(MNM_HUD_ACTION_SELECT_GROUP, group, focus ? 1u : 0u, 0u);
+    }
+    bool selectIdle() { return send(MNM_HUD_ACTION_SELECT_IDLE, 0u, 0u, 0u); }
     bool orderMoveCell(std::uint32_t x, std::uint32_t y, std::uint32_t z = 0u) {
         return send(MNM_HUD_ACTION_ORDER_MOVE_CELL, x, y, z);
     }

@@ -30,6 +30,8 @@ public:
     void setCreatureTitlesVisible(bool enabled);
     int loadCursorsFromDirectory(const QString& directory);
     void setNativeCursorEnabled(bool enabled);
+    bool nativeCursorActive() const { return nativeCursorEnabled_ && loadedCursors_ > 0; }
+    void setRichHoverActive(bool active);
     void setEdgeScrollDirection(int dx,int dy);
     void setPausedBannerVisible(bool visible);
     // Session supplies semantic progress; widgets never read engine storage.
@@ -68,6 +70,8 @@ private:
     void updateNativeCursor();
     NativeCursorPresenter cursorPresenter_;
     bool nativeCursorEnabled_=true;
+    int loadedCursors_=0;
+    bool richHoverActive_=false;
     std::pair<int,int> edgeScrollDirection_{0,0};
     bool startFullscreen_=false;
     Qt::WindowStates previousState_;

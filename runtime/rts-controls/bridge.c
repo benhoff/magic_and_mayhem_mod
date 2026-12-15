@@ -60,11 +60,14 @@ static void new_session(void) {
     click_valid=click_released=0;
     for(u32 i=0;i<4;++i)camera_saved[i]=0;
 }
-static int local_world(u32 context) {
+static int local_world_allowing_dialogue(u32 context) {
     return enabled&&readable((void*)0x6cbb78,0x1031b)&&
         get((void*)0x6f34e0)==0x6cbb78&&get((void*)0x6cbb7c)==2&&
         get((void*)0x689920)==context&&!get((void*)0x68991c)&&
-        !get((void*)0x6c4634)&&!*(u8*)0x6c4859;
+        !get((void*)0x6c4634)&&!*(u8*)0x6c485a;
+}
+static int local_world(u32 context) {
+    return local_world_allowing_dialogue(context)&&!*(u8*)0x6c4859;
 }
 static int world(void) { return local_world(5); }
 static int summon_quick_world(void) { return local_world(1); }

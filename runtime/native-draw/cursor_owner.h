@@ -18,7 +18,27 @@ static struct NdCursorJob nd_cursor_jobs[128];
 static const struct NdCursorJob* nd_cursor_draining;
 struct NdCursorPrimary {u32 original,clone;struct NdCursorPrimary* previous;};
 static struct NdCursorPrimary* nd_cursor_primary;
-static u32 nd_cursor_installed,nd_cursor_closing,nd_cursor_disposed,nd_cursor_sequence,nd_cursor_handle_generation,nd_cursor_native_qt;
+static u32 nd_cursor_installed,nd_cursor_closing,nd_cursor_disposed,nd_cursor_sequence,nd_cursor_handle_generation,nd_cursor_native_qt,nd_cursor_native_prev,nd_cursor_native_skipped;
+static void nd_cursor_repaint(void);
+static u32(WIN* nd_cursor_native_hud_query)(void);
+static int nd_cursor_native_hud_queried;
+static int nd_cursor_native_hud_cursor(void){
+ if(!nd_cursor_native_hud_queried){
+  void* rts=GetModuleHandleA("MnmRtsControls.dll");
+  if(rts){
+   nd_cursor_native_hud_query=(u32(WIN*)(void))GetProcAddress(rts,"RtsControlsNativeCursorActiveV1");
+   nd_cursor_native_hud_queried=1;
+  }
+ }
+ const u32 active=nd_cursor_native_hud_query?nd_cursor_native_hud_query():0u;
+ if(!active && nd_cursor_native_prev){
+  /* Leaving native HUD (e.g. opening Mini Menu): force a fresh cursor underlay
+   * capture so the legacy 800x600 menu cursor renders cleanly immediately. */
+  nd_cursor_repaint();
+ }
+ nd_cursor_native_prev=active;
+ return active!=0u;
+}
 static u32 nd_cursor_counts[16];
 static HANDLE nd_cursor_journal;
 static u32 nd_cursor_rows,nd_cursor_active;
@@ -157,9 +177,13 @@ static HANDLE nd_cursor_outer(u32* generation){
 static int nd_cursor_ready(u32 slot){
  if(slot==0 || slot==1 || slot==3)return 1;
  if(slot==2 && !*(u32*)0x642c64)return 1;
- /* When native Qt cursor presentation is active, keep nd_cursor_select (slot 2)
-  * updating 0x5e04c8 while suppressing the stretched 640x480 software blit. */
- if(nd_cursor_native_qt && (slot==4 || slot==5 || slot==6 || slot==7))return 0;
+ /* When native Qt cursor presentation is active (explicit MNM_NATIVE_QT_CURSOR=1
+  * or live native HUD ownership), keep nd_cursor_select (slot 2) updating
+  * 0x5e04c8 while suppressing the legacy 40x40 software cursor Blts. */
+ if((slot==4 || slot==5 || slot==6 || slot==7) && (nd_cursor_native_qt || nd_cursor_native_hud_cursor())){
+  __atomic_add_fetch(&nd_cursor_native_skipped,1u,__ATOMIC_RELAXED);
+  return 0;
+ }
  if(nd_cursor_disposed || !nd_cursor_roles[1].duplicate || *(HANDLE*)0x642c58!=nd_cursor_roles[1].original)return 0;
  u32 target=slot==7||slot==5?0x6a4fe0:0x6a49e0;
  const u32 wrappers[3]={slot==8?0x642000:0x641fc8,slot==4||slot==5?target:0x642000,target};
@@ -259,6 +283,9 @@ static u32 WIN nd_cursor_close(HANDLE handle){
 static void nd_cursor_patch(void* target,const void* bytes,u32 length){
  u32 old=0,ignored=0;if(!VirtualProtect(target,length,0x40,&old))nd_cursor_fail(__LINE__,0);
  nd_cursor_copy(target,bytes,length);if(!FlushInstructionCache(GetCurrentProcess(),target,length)||!VirtualProtect(target,length,old,&ignored))nd_cursor_fail(__LINE__,0);
+}
+__declspec(dllexport) u32 WIN NativeDrawCursorSkippedV1(void){
+ return __atomic_load_n(&nd_cursor_native_skipped,__ATOMIC_RELAXED);
 }
 __declspec(dllexport) u32 WIN NativeDrawCursorStopV1(void){
  if(ns_lifetime_mode!=2 || !nd_cursor_installed)return 1;

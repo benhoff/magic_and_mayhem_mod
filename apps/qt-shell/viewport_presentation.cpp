@@ -73,7 +73,12 @@ void ViewportPresentation::setCreatureTitlesVisible(bool enabled){
     creatureTitlesVisible_=enabled;resetHover();
 }
 int ViewportPresentation::loadCursorsFromDirectory(const QString& directory){
-    return cursorPresenter_.loadFromDirectory(directory);
+    loadedCursors_=cursorPresenter_.loadFromDirectory(directory);
+    return loadedCursors_;
+}
+void ViewportPresentation::setRichHoverActive(bool active){
+    richHoverActive_=active;
+    if(active && creatureLabel_)creatureLabel_->hide();
 }
 void ViewportPresentation::setNativeCursorEnabled(bool enabled){
     nativeCursorEnabled_=enabled;
@@ -97,7 +102,7 @@ void ViewportPresentation::updateHover(){
     const QPoint cursor=viewport_.mapFromGlobal(QCursor::pos());QPoint imagePoint;
     const auto hit=creatureHover?creatureHover():std::nullopt;
     const bool decoupled=decoupledHover && decoupledHover();
-    if(!creatureTitlesVisible_||!hasFrame()||!window_.isActiveWindow()||QApplication::mouseButtons()!=Qt::NoButton||
+    if(richHoverActive_||!creatureTitlesVisible_||!hasFrame()||!window_.isActiveWindow()||QApplication::mouseButtons()!=Qt::NoButton||
        !viewport_.imagePoint(cursor,imagePoint)||!hit||(!decoupled && imagePoint!=hit->point)){resetHover();return;}
     if(!hover_||!hover_->sameCreature(*hit)||(cursor-hoverOrigin_).manhattanLength()>6){
         hover_=hit;hoverOrigin_=cursor;hoverClock_.start();hoverPublication_.start();creatureLabel_->hide();

@@ -35,6 +35,7 @@ public:
     QJsonObject report() const{return status_.report;}
     std::shared_ptr<HostPickCoordinator> hostPick() const{return world_?world_->hostPick():nullptr;}
     void setNativeViewport(std::optional<QSize> size);
+    void setOverlayCaptureNeeded(bool needed){overlayCaptureNeeded_.store(needed,std::memory_order_release);}
     std::function<void()> framePresented;
     // GUI callback, delivered atomically with the picked-up image/identity.
     std::function<void(OrderLinesSnapshot)> orderLinesPresented;
@@ -45,6 +46,7 @@ private:
     friend struct NativeRenderWorkerTestAccess;
     std::atomic<std::uint64_t> pendingCpuRead_{0};
     std::atomic<bool> pendingWorldImport_{false};
+    std::atomic<bool> overlayCaptureNeeded_{false};
     void run() override;
     void join(bool producerExited,bool normalQuitAccepted=false);
     void testSurfaceLoss();
@@ -71,6 +73,7 @@ private:
     std::unique_ptr<LiveCommandSession> commands_;
     mnm::render::GpuFrame rendered_,readyFrame_;
     mnm::render::GpuFrame renderedOverlay_,readyOverlayFrame_;
+    QSize renderedOverlaySize_,readyOverlaySize_;
     mnm::render::GpuFrame nativeWorldFrame_;
     std::uint64_t nativeWorldGeneration_=0;
     bool nativeFullViewportActive_=false;

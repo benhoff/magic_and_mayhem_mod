@@ -121,6 +121,8 @@ void LiveHudAssets::clear() {
     tooltips_.clear();
     summaries_.clear();
     icons_.clear();
+    creaturePortraits_.clear();
+    wizardPortraits_.clear();
 }
 
 bool LiveHudAssets::load(const QString& gameRoot, QString* error) {
@@ -136,12 +138,31 @@ bool LiveHudAssets::load(const QString& gameRoot, QString* error) {
     }
     const auto& store = std::get<mnm::assets::AssetStore>(created);
 
-    QString tipErr, sumErr, iconErr;
+    QString tipErr, sumErr, iconErr, spotErr;
     const bool gotTips = readStringsSection(store, "CFG/battletooltip.cfg", tooltips_, &tipErr);
     const bool gotSums = readStringsSection(store, "CFG/Spell Summaries.cfg", summaries_, &sumErr);
     const bool gotIcons = loadIconAtlas(store, "Sprites/SplIcons.spr", icons_, &iconErr);
+    QVector<QImage> spotFrames;
+    if (loadIconAtlas(store, "Sprites/spotIcons.spr", spotFrames, &spotErr)) {
+        const int portraitFrames = std::min<int>(24, int(spotFrames.size()));
+        creaturePortraits_.reserve(portraitFrames);
+        for (int i = 0; i < portraitFrames; ++i) {
+            creaturePortraits_.push_back(spotFrames[i]);
+        }
+    }
+    for (int i = 0; i < 3; ++i) {
+        const std::string rel = "Interface/CharacterScreen/800x600/WizardFace" + std::to_string(i) + ".JPG";
+        auto opened = store.open(rel);
+        if (auto* file = std::get_if<std::unique_ptr<mnm::assets::AssetFile>>(&opened)) {
+            auto bytes = mnm::assets::readWhole(**file, 2 * 1024 * 1024);
+            if (const auto* data = std::get_if<std::vector<std::uint8_t>>(&bytes)) {
+                QImage img = QImage::fromData(data->data(), int(data->size()));
+                if (!img.isNull()) wizardPortraits_.push_back(std::move(img));
+            }
+        }
+    }
 
-    loaded_ = gotTips || gotSums || gotIcons;
+    loaded_ = gotTips || gotSums || gotIcons || !creaturePortraits_.isEmpty() || !wizardPortraits_.isEmpty();
     if (!loaded_ && error) {
         *error = !iconErr.isEmpty() ? iconErr : (!tipErr.isEmpty() ? tipErr : sumErr);
     }
@@ -159,6 +180,26 @@ QString LiveHudAssets::spellSummary(std::uint32_t spellId) const {
 QImage LiveHudAssets::icon(std::uint32_t iconFrame) const {
     if (iconFrame < std::uint32_t(icons_.size())) {
         return icons_[qsizetype(iconFrame)];
+    }
+    return {};
+}
+
+QImage LiveHudAssets::wizardPortrait(std::uint32_t owner) const {
+    if (!wizardPortraits_.isEmpty()) {
+        return wizardPortraits_[qsizetype(owner % std::uint32_t(wizardPortraits_.size()))];
+    }
+    if (!creaturePortraits_.isEmpty()) {
+        return creaturePortraits_[0];
+    }
+    return {};
+}
+
+QImage LiveHudAssets::creaturePortrait(std::uint32_t creatureType, std::uint32_t owner) const {
+    if (creatureType == 0u || creatureType >= 24u) {
+        return wizardPortrait(owner);
+    }
+    if (creatureType < std::uint32_t(creaturePortraits_.size()) && !creaturePortraits_[qsizetype(creatureType)].isNull()) {
+        return creaturePortraits_[qsizetype(creatureType)];
     }
     return {};
 }

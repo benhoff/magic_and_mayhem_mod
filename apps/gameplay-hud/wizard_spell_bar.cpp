@@ -183,7 +183,33 @@ void WizardSpellBar::applySnapshot(const HudWizardSnapshot &wizard,
     controlLimitLabel_->setVisible(false);
   }
 
-  if (wizard.enemyWizardMaxHealth > 0 || wizard.enemyWizardHealth > 0) {
+  if (!wizard.portrait.isNull()) {
+    wizardFocusButton_->setIcon(QIcon(QPixmap::fromImage(
+        wizard.portrait.scaled(20, 20, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation))));
+    wizardFocusButton_->setIconSize(QSize(20, 20));
+  } else {
+    wizardFocusButton_->setIcon(QIcon());
+  }
+  if (!wizard.name.isEmpty()) {
+    wizardFocusButton_->setText(wizard.name);
+  } else {
+    wizardFocusButton_->setText(QStringLiteral("Wizard"));
+  }
+
+  if (!wizard.rivals.empty()) {
+    QStringList parts;
+    for (std::size_t i = 0; i < wizard.rivals.size(); ++i) {
+      const auto &r = wizard.rivals[i];
+      const QString tag = r.name.isEmpty() ? QStringLiteral("Enemy %1").arg(i + 1) : r.name;
+      if (!r.alive || r.health == 0) {
+        parts.push_back(QStringLiteral("%1: Fallen").arg(tag));
+      } else {
+        parts.push_back(QStringLiteral("%1: %2/%3").arg(tag).arg(r.health).arg(r.maxHealth));
+      }
+    }
+    enemyHealthLabel_->setVisible(true);
+    enemyHealthLabel_->setText(parts.join(QStringLiteral("  •  ")));
+  } else if (wizard.enemyWizardMaxHealth > 0 || wizard.enemyWizardHealth > 0) {
     enemyHealthLabel_->setVisible(true);
     enemyHealthLabel_->setText(QStringLiteral("Enemy %1 HP").arg(wizard.enemyWizardHealth));
   } else {

@@ -1,17 +1,17 @@
 #ifndef MNM_HUD_ACTIONS_V1_H
 #define MNM_HUD_ACTIONS_V1_H
-/* 2048-byte LE <menu-channel>.hud-actions (V3); semantic HUD actions & read-only
+/* 4096-byte LE <menu-channel>.hud-actions (V4); semantic HUD actions & read-only
  * live HUD state snapshot. Pure numeric values, never host/PE32 pointers.
  *
  * Header words 0..3:
- *   0..1: magic ("MNMH", "UDA1"), 2: version (3), 3: bytes (2048).
+ *   0..1: magic ("MNMH", "UDA1"), 2: version (4), 3: bytes (4096).
  *
  * Host words 4..15 (only host writes, seqlock at word 4):
  *   4: host_seq, 5: alive, 6: heartbeat, 7: request_id, 8: expected_epoch,
  *   9: expected_owner, 10: action, 11: arg0, 12: arg1, 13: arg2,
  *   14: host_flags (MNM_HUD_HOST_FLAG_*), 15: reserved zero.
  *
- * Engine words 16..511 (only PE32 writes, seqlock at word 16):
+ * Engine words 16..1023 (only PE32 writes, seqlock at word 16):
  *   16: engine_seq, 17: ready, 18: epoch, 19: owner, 20: ack_id, 21: outcome,
  *   22: input_mode, 23: paused, 24: hover_kind, 25: active_spell_slot,
  *   26: spell_slot_count, 27: selected_count, 28: wizard_slot,
@@ -22,7 +22,7 @@
  *   38: enemy_wizard_health, 39: enemy_wizard_max_health,
  *   40: camera_view, 41: map_width, 42: map_height, 43: map_layers,
  *   44..47: world_rect[4] (left, top, right, bottom),
- *   48: unit_count (0..64), 49: reserved zero,
+ *   48: unit_count (0..64), 49: state_flags (MNM_HUD_STATE_FLAG_*),
  *   50..205: 26 spell/item bar slot records (6 u32 words each):
  *     +0: kind (0=spell, 1=item), +1: id, +2: flags, +3: mana_cost,
  *     +4: count, +5: (icon_frame & 0xffff) | ((tooltip_id & 0xffff) << 16),
@@ -30,15 +30,35 @@
  *     +0: (slot & 0xff) | ((type & 0xff) << 8) | ((faction & 0x3) << 16) | (uflags << 18)
  *     +1: (health & 0xffff) | ((max_health & 0xffff) << 16)
  *     +2: (cx & 0x3ff) | ((cy & 0x3ff) << 10) | ((cz & 0x3ff) << 20)
- *     +3: (owner & 0xff) | ((action & 0xff) << 8)
+ *     +3: (owner & 0xff) | ((action & 0xff) << 8) | ((group_plus_one & 0xf) << 16)
  *   462: camera_cell_x, 463: camera_cell_y,
  *   464: bypass_hud_group1, 465: bypass_minimap, 466: bypass_post_queue,
- *   467..511: reserved zero.
+ *   467: bypass_cursor_overlay,
+ *   468..477: control group counts[10] (living owned units in group 0..9),
+ *   478: idle_count (living owned idle non-producer creatures),
+ *   479: rival_count (0..7),
+ *   480..493: 7 rival wizard records (2 u32 words each):
+ *     +0: (slot & 0xff) | ((owner & 0xff) << 8) | ((faction & 0x3) << 16) | ((alive & 0x1) << 18)
+ *     +1: (health & 0xffff) | ((max_health & 0xffff) << 16)
+ *   494..499: rich hovered target snapshot (6 u32 words):
+ *     494: hover_valid (0=none, 1=unit, 2=artifact),
+ *     495: (slot & 0xff) | ((type & 0xff) << 8) | ((faction & 0x3) << 16) | (uflags << 18),
+ *     496: (health & 0xffff) | ((max_health & 0xffff) << 16),
+ *     497: (owner & 0xff) | ((action & 0xff) << 8),
+ *     498: hover_extra (group_plus_one for unit, artifact_id for artifact),
+ *     499: world_tick (live simulation tick from 0x6c4830),
+ *   500..525: 26 per-slot cooldown/expiry remaining ticks (u32 each),
+ *   526: alert_seq (monotonic counter on new in-game alert/chat message),
+ *   527: alert_count (0..4),
+ *   528..655: 4 recent alert/chat records (32 u32 words each):
+ *     +0: (seq_low16 & 0xffff) | ((ttl_ticks & 0xffff) << 16),
+ *     +1..+31: 124 bytes NUL-terminated printable ASCII text,
+ *   656..1023: reserved zero.
  */
 #define MNM_HUD_ACTIONS_SUFFIX ".hud-actions"
-#define MNM_HUD_ACTIONS_BYTES 2048u
-#define MNM_HUD_ACTIONS_WORDS 512u
-#define MNM_HUD_ACTIONS_VERSION 3u
+#define MNM_HUD_ACTIONS_BYTES 4096u
+#define MNM_HUD_ACTIONS_WORDS 1024u
+#define MNM_HUD_ACTIONS_VERSION 4u
 #define MNM_HUD_ACTIONS_MAGIC0 0x484d4e4du /* MNMH */
 #define MNM_HUD_ACTIONS_MAGIC1 0x31414455u /* UDA1 */
 #define MNM_HUD_ACTIONS_LEASE_MS 1000u
@@ -46,6 +66,12 @@
 #define MNM_HUD_SLOT_WORDS 6u
 #define MNM_HUD_MAX_UNITS 64u
 #define MNM_HUD_UNIT_WORDS 4u
+#define MNM_HUD_MAX_GROUPS 10u
+#define MNM_HUD_MAX_RIVALS 7u
+#define MNM_HUD_RIVAL_WORDS 2u
+#define MNM_HUD_MAX_ALERTS 4u
+#define MNM_HUD_ALERT_WORDS 32u
+#define MNM_HUD_ALERT_TEXT_BYTES 124u
 #define MNM_HUD_SLOT_NONE 0xffffffffu
 
 enum {
@@ -62,7 +88,9 @@ enum {
     MNM_HUD_ACTION_SELECT_WIZARD     = 10u,
     MNM_HUD_ACTION_SELECT_ALL        = 11u,
     MNM_HUD_ACTION_ORDER_MOVE_CELL   = 12u,
-    MNM_HUD_ACTION_MAX               = 12u
+    MNM_HUD_ACTION_SELECT_GROUP      = 13u,
+    MNM_HUD_ACTION_SELECT_IDLE       = 14u,
+    MNM_HUD_ACTION_MAX               = 14u
 };
 
 enum {
@@ -80,7 +108,8 @@ enum {
 enum {
     MNM_HUD_SLOT_FLAG_SELECTED   = 1u << 0,
     MNM_HUD_SLOT_FLAG_DISABLED   = 1u << 1,
-    MNM_HUD_SLOT_FLAG_AFFORDABLE = 1u << 2
+    MNM_HUD_SLOT_FLAG_AFFORDABLE = 1u << 2,
+    MNM_HUD_SLOT_FLAG_COOLDOWN   = 1u << 3
 };
 
 enum {
@@ -101,8 +130,23 @@ enum {
 };
 
 enum {
-    MNM_HUD_HOST_FLAG_NATIVE_HUD_ACTIVE = 1u << 0,
-    MNM_HUD_HOST_ALL_FLAGS              = MNM_HUD_HOST_FLAG_NATIVE_HUD_ACTIVE
+    MNM_HUD_HOST_FLAG_NATIVE_HUD_ACTIVE    = 1u << 0,
+    MNM_HUD_HOST_FLAG_NATIVE_CURSOR_ACTIVE = 1u << 1,
+    MNM_HUD_HOST_ALL_FLAGS                 = MNM_HUD_HOST_FLAG_NATIVE_HUD_ACTIVE |
+                                             MNM_HUD_HOST_FLAG_NATIVE_CURSOR_ACTIVE
+};
+
+enum {
+    MNM_HUD_STATE_FLAG_DIALOGUE_ACTIVE = 1u << 0,
+    MNM_HUD_STATE_FLAG_BANNER_ACTIVE   = 1u << 1,
+    MNM_HUD_STATE_ALL_FLAGS            = MNM_HUD_STATE_FLAG_DIALOGUE_ACTIVE |
+                                         MNM_HUD_STATE_FLAG_BANNER_ACTIVE
+};
+
+enum {
+    MNM_HUD_HOVER_TARGET_NONE     = 0u,
+    MNM_HUD_HOVER_TARGET_UNIT     = 1u,
+    MNM_HUD_HOVER_TARGET_ARTIFACT = 2u
 };
 
 enum {
@@ -150,7 +194,7 @@ enum {
     MNM_HACT_WORLD_RIGHT            = 46u,
     MNM_HACT_WORLD_BOTTOM           = 47u,
     MNM_HACT_UNIT_COUNT             = 48u,
-    MNM_HACT_RESERVED_49            = 49u,
+    MNM_HACT_STATE_FLAGS            = 49u,
     MNM_HACT_SLOTS_FIRST            = 50u,
     MNM_HACT_UNITS_FIRST            = 206u,
     MNM_HACT_CAMERA_CELL_X          = 462u,
@@ -158,7 +202,22 @@ enum {
     MNM_HACT_BYPASS_HUD_GROUP1      = 464u,
     MNM_HACT_BYPASS_MINIMAP         = 465u,
     MNM_HACT_BYPASS_POST_QUEUE      = 466u,
-    MNM_HACT_ENGINE_RES_FIRST       = 467u
+    MNM_HACT_BYPASS_CURSOR_OVERLAY  = 467u,
+    MNM_HACT_GROUP_COUNTS_FIRST     = 468u,
+    MNM_HACT_IDLE_COUNT             = 478u,
+    MNM_HACT_RIVAL_COUNT            = 479u,
+    MNM_HACT_RIVALS_FIRST           = 480u,
+    MNM_HACT_HOVER_VALID            = 494u,
+    MNM_HACT_HOVER_ID               = 495u,
+    MNM_HACT_HOVER_VITALS           = 496u,
+    MNM_HACT_HOVER_META             = 497u,
+    MNM_HACT_HOVER_EXTRA            = 498u,
+    MNM_HACT_WORLD_TICK             = 499u,
+    MNM_HACT_SLOT_COOLDOWNS_FIRST   = 500u,
+    MNM_HACT_ALERT_SEQ              = 526u,
+    MNM_HACT_ALERT_COUNT            = 527u,
+    MNM_HACT_ALERTS_FIRST           = 528u,
+    MNM_HACT_ENGINE_RES_FIRST       = 656u
 };
 
 static inline int mnm_hud_actions_header(const unsigned int* p) {

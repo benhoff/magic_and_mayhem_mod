@@ -166,9 +166,19 @@ struct HudTalismanSlot {
   std::vector<unsigned> spellIds;
 };
 
+struct HudRivalWizard {
+  std::uint32_t owner = 0;
+  QString name;
+  Faction faction = Faction::enemy;
+  bool alive = true;
+  unsigned health = 0;
+  unsigned maxHealth = 1;
+};
+
 struct HudWizardSnapshot {
   std::optional<UnitId> id;
   QString name;
+  QImage portrait;
   unsigned health = 0;
   unsigned maxHealth = 1;
   unsigned mana = 0;
@@ -180,6 +190,7 @@ struct HudWizardSnapshot {
   unsigned controlLimit = 0;
   unsigned enemyWizardHealth = 0;
   unsigned enemyWizardMaxHealth = 0;
+  std::vector<HudRivalWizard> rivals;
   std::vector<HudTalismanSlot> talismans;
   std::vector<HudSpellSlot> spells;
 };
