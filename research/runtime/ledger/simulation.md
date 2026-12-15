@@ -3,6 +3,61 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## Multi-Section Campaign Region Stitching (`MNMBAT01` flag `64u` & 1:1 `CampaignMissionSession`), 2026-12-15
+
+Stitched full multi-section campaign regions (`RegionRecipe` `Specific` +
+`Random` sections, rotations `0..3`, `WaterLevel`, shared-catalog `SpritePath`,
+combined `.mps` placements, and 1:1 `.evt` trigger boxes) into `MNMBAT01` and
+`CampaignMissionSession` using the recovered `reconstruction::generateTerrainRegion`
+pipeline (`apps/native-encounter/region_stitch.{hpp,cpp}`,
+`apps/native-encounter/{encounter.hpp,realm_battle.cpp,campaign_mission.{hpp,cpp},CMakeLists.txt}`,
+`tests/{native-region-stitch-test.cpp,native-campaign-mission-test.cpp}`):
+
+- **Multi-section region stitcher (`apps/native-encounter/region_stitch.{hpp,cpp}`):**
+  - Reuses `reconstruction::generateTerrainRegion` (`004ef6b0` section rotation
+    and `Specific`/`Random` edge-matched constraint solver) to assemble complete
+    `MapAsset` grids up to `100×100` (`5×5` sections, well inside `CMD1` v33's
+    `524,288`-cell budget).
+  - Transforms and merges section `.mps` placements (wizards, creatures,
+    artifacts, Places of Power) across single-block and multi-block sections
+    using the exact `004ef6b0` rotation transform (`rotateSectionXY`), and
+    builds exact 1:1 `ScenarioAreaIndex` trigger boxes (`buildStitchedEvtAreas`)
+    from solved `FixedRegionPlan` placements (including wildcard `-1` Specific
+    sections and non-zero rotations).
+  - Resolves shared-catalog `Terrain.ttd` paths (`Path` with `SpritePath`
+    fallback, e.g. `Medieval/Carbonek` -> `Medieval/Plains1`, `Greek/Delphi` ->
+    `Greek/Village`).
+- **Stitched `MNMBAT01` & 1:1 campaign missions (`encounter.hpp`, `realm_battle.cpp`,
+  `campaign_mission.{hpp,cpp}`):**
+  - Added opt-in `RealmBattleRequest::{regionId, regionSeed}` packed under
+    `MNMBAT01` flag bit `64u` (`stitchedRegion`) at the tail of `MNMBAT01`
+    (coexisting cleanly with `hasPlayerLoadout` bit `32u`, single-section
+    `MNMBAT01` layouts, and `navigation.cpp` offsets).
+  - Scaled `enableRegionalNavigation` node capacity (`1024` for `<=40×40`,
+    `2048` for `<=80×80`, `4096` for `>80×80`, matching `CMD1` v33's `4096`
+    bound) and exposed `Profile::{waterLevel, regionPlan}`.
+  - Updated `loadInstalledCampaignMission` (`stitchFullRegion = true` default)
+    to run campaign missions on full stitched regions with true 1:1 identity
+    coordinates (retaining `stitchFullRegion = false` single-section fallback).
+- **Headless verification (Clang 22.1.8, `-Wall -Wextra -Werror -pedantic`,
+  `original/` 2,927/2,927 verified):**
+  - `native-region-stitch-test` (Release + ASan+UBSan): rotation algebra,
+    stitched `80×80×19` **Celtic `REGION1`** (*The Forest of Pain*, `16` blocks,
+    `WaterLevel=3`, multi-section MPS, 1:1 EVT boxes, `CMD1` v33 snapshot
+    round-trip, 5 strict refusal controls), stitched `80×80` **Greek `REGION1`**
+    (*The Base of Olympus*, wildcard Specific + non-zero rotations), and
+    stitched `100×100` **Medieval `REGION1`** (*Carbonek*, `5×5 = 25` blocks,
+    shared-catalog `SpritePath`, regional graph `<= 4096`).
+  - `native-campaign-mission-test` (Release + ASan+UBSan): full `80×80×19`
+    stitched 1:1 Celtic `REGION1` playthroughs (Normal interactive dialogue
+    pause/ack + mid-mission `MNMMIS01` cold checkpoint save/resume + `50 XP` +
+    victory; Very Hard tick-1 Camulos + real `CF52` bridge collapse terrain
+    edit), plus `native-realm-battle`, `native-all-species`, and
+    `native-wizard-spellbook` Release CTests (`5/5` passed on combined tree).
+  - Scope boundary: headless multi-section stitching, navigation graph scaling,
+    and mission execution only; interactive Qt/scene stitching hookup and
+    `live_equivalence` / `live_replacement` remain unpromoted.
+
 ## Interactive Spellbox Loadout, Fog-of-War Minimap & Installed Sprite HUD Art, 2026-12-15
 
 Connected the pure-native campaign `SpellboxWidget` directly into live S5/S6

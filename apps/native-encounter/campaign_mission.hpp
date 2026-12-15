@@ -250,6 +250,10 @@ struct InstalledMissionLoadOptions {
   bool startEnemyWizardDormant = true;
   unsigned poolCapacity = 24;
   unsigned startingMana = 150;
+  // When true (default), stitches the full multi-section campaign region from
+  // RegionRecipe (Specific + Random) with 1:1 EVT coordinates.
+  bool stitchFullRegion = true;
+  std::uint32_t regionSeed = 17;
 };
 
 struct LoadedCampaignMission {

@@ -1,6 +1,7 @@
 #pragma once
 #include "../../reconstruction/creature-ai/regional_graph.hpp"
 #include "../../reconstruction/creature-ai/contribution_account.hpp"
+#include "../../reconstruction/rendering/terrain_region.hpp"
 #include "../command-session/native_providers.hpp"
 #include "../command-session/native_regional_graph.hpp"
 #include "../world-scene/map_navigation.hpp"
@@ -55,6 +56,10 @@ struct RealmBattleRequest {
   // and player control-limit override (0 = WZD default); serialized only when set (flag bit 32).
   std::optional<std::array<int, 63>> playerTalismanAssignments;
   unsigned playerControlLimit = 0;
+  // Optional multi-section campaign region stitching (e.g., realm="Celtic", regionId=1).
+  // When set, stitches the full Specific+Random RegionRecipe into MNMBAT01 (flag bit 64).
+  std::optional<unsigned> regionId;
+  std::uint32_t regionSeed = 17;
 };
 enum ArtifactUseFlag : unsigned {
   ArtifactUseEat = 1u << 0,
@@ -105,6 +110,8 @@ struct Profile {
   std::optional<MpsPlacementSummary> mps;
   std::unordered_map<unsigned, LoadedSpecies> dynamicSpecies;
   bool powerPointsOnly = false;
+  unsigned waterLevel = 0;
+  std::optional<reconstruction::FixedRegionPlan> regionPlan;
 };
 // Portable immutable inputs: encrypted CFG/HTH, ANI, MAP, TTD and crop.
 game::Bytes loadInputs(const std::filesystem::path &, scene::MapCrop,

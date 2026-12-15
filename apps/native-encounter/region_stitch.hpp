@@ -1,0 +1,95 @@
+#pragma once
+
+#include "../../assets/evt.hpp"
+#include "../../assets/map.hpp"
+#include "../../assets/mps.hpp"
+#include "../../assets/region_recipe.hpp"
+#include "../../assets/scenario_script.hpp"
+#include "../../assets/terrain_catalog.hpp"
+#include "../../game/simulation/scenario_runner.hpp"
+#include "../../reconstruction/rendering/terrain_generated.hpp"
+#include <array>
+#include <cstdint>
+#include <filesystem>
+#include <map>
+#include <optional>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+namespace mnm::encounter {
+
+struct StitchedSectionAssets {
+  unsigned sectionId = 0;
+  assets::MapAsset map;
+  std::optional<assets::MpsAsset> mps;
+  std::optional<assets::EvtAsset> evt;
+};
+
+struct StitchedRegionResult {
+  assets::MapAsset map;
+  assets::MpsAsset mps;
+  reconstruction::FixedRegionPlan plan;
+  std::uint32_t usedSeed = 0;
+  unsigned waterLevel = 0;
+  unsigned projectedObjects = 0;
+  unsigned projectedReferences = 0;
+};
+
+// Rotates a local coordinate inside a (width x height) section matching the
+// recovered 004ef6b0 copyTerrainSection transform for rotations 0..3.
+std::array<std::int32_t, 2> rotateSectionXY(std::int32_t x,
+                                            std::int32_t y,
+                                            unsigned width,
+                                            unsigned height,
+                                            unsigned rotation);
+
+// Assembles a full multi-section campaign region from a decoded RegionRecipe
+// using the recovered Specific + Random edge-matching constraint solver
+// (reconstruction::generateTerrainRegion), stitching both the terrain MapAsset
+// and all section MPS placements (wizards, creatures, artifacts, Places of Power)
+// into unified 1:1 region coordinates.
+StitchedRegionResult stitchCampaignRegion(
+    const assets::RegionRecipe &recipe,
+    const std::unordered_map<unsigned, StitchedSectionAssets> &sections,
+    const assets::TerrainCatalog &catalog,
+    std::uint32_t seed = 17,
+    unsigned waterLevel = 0,
+    unsigned maxSeedRetries = 16);
+
+// Builds a ScenarioAreaIndex from the solved FixedRegionPlan blocks and each
+// section's EVT trigger boxes in exact 1:1 stitched region coordinates
+// (including wildcard Specific placements and rotations 0..3).
+game::ScenarioAreaIndex buildStitchedEvtAreas(
+    const reconstruction::FixedRegionPlan &plan,
+    const assets::RegionRecipe &recipe,
+    const std::unordered_map<unsigned, StitchedSectionAssets> &sections);
+
+// Raw on-disk bundle for a single campaign region, suitable for packing into
+// MNMBAT01 or decoding directly.
+struct LoadedRegionBundle {
+  assets::RegionRecipe recipe;
+  std::optional<assets::RealmScenarioRegion> scenarioRegion;
+  unsigned waterLevel = 0;
+  std::string sectionDirRel;
+  std::string spriteDirRel;
+  game::Bytes realmCfgBytes;
+  game::Bytes ttdBytes;
+  // Ordered by sectionId for deterministic serialization.
+  std::map<unsigned, game::Bytes> sectionMapBytes;
+  std::map<unsigned, game::Bytes> sectionMpsBytes;
+  std::map<unsigned, game::Bytes> sectionEvtBytes;
+};
+
+LoadedRegionBundle loadInstalledRegionBundle(const std::filesystem::path &installRoot,
+                                             const std::string &realm,
+                                             unsigned regionId,
+                                             bool loadEvt = true);
+
+// Convenience helper decoding raw section bytes into StitchedSectionAssets.
+std::unordered_map<unsigned, StitchedSectionAssets> decodeRegionSectionAssets(
+    const std::map<unsigned, game::Bytes> &mapBlobs,
+    const std::map<unsigned, game::Bytes> &mpsBlobs,
+    const std::map<unsigned, game::Bytes> &evtBlobs = {});
+
+} // namespace mnm::encounter

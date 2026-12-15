@@ -308,6 +308,13 @@ void testCelticForestOfPainFullPlaythrough(const std::filesystem::path &installR
     opts.poolCapacity = 16;
 
     const auto loaded = loadInstalledCampaignMission(installRoot, opts);
+    require(loaded.profile.initial.world.dimensions.x == 80 &&
+                loaded.profile.initial.world.dimensions.y == 80 &&
+                loaded.profile.waterLevel == 3u,
+            "Forest of Pain loaded on full stitched 80x80 region map");
+    require(loaded.missionConfig.coordTransform.scriptWidth == 0 &&
+                loaded.missionConfig.coordTransform.scriptHeight == 0,
+            "stitched campaign mission uses 1:1 identity coordinates");
     require(loaded.script.events.size() >= 40, "CelticScript1.CFG decoded");
     require(loaded.areas.hasArea("CF50 Redcap1_1") && loaded.areas.hasArea("CF54 PoP") &&
                 loaded.areas.hasArea("CF52 Bridge Trigger"),
@@ -327,11 +334,20 @@ void testCelticForestOfPainFullPlaythrough(const std::filesystem::path &installR
 
     int ackedDialogues = 0;
     int fireballTrapsSeen = 0;
+    bool redcap1AliveAtSpawn = false;
     for (int stepIdx = 0; stepIdx < 520; ++stepIdx) {
       const auto rep = mission.step();
       for (const auto &act : rep.scenarioActions) {
-        if (act.eventId == 2)
+        if (act.eventId == 1) {
+          const auto *r1 = mission.findActor("Redcap1_1");
+          if (r1) {
+            const auto &a = mission.session().continuation().world.creatures[r1->slot];
+            if (r1->speciesId == 10 && a.ai.active && a.ai.health > 0)
+              redcap1AliveAtSpawn = true;
+          }
+        } else if (act.eventId == 2) {
           ++fireballTrapsSeen;
+        }
       }
       if (rep.pausedForDialogue && rep.pendingDialogueEventId) {
         require(mission.acknowledgeDialogue(*rep.pendingDialogueEventId),
@@ -343,14 +359,9 @@ void testCelticForestOfPainFullPlaythrough(const std::filesystem::path &installR
     }
 
     require(ackedDialogues >= 3, "Hermes intro dialogue chain paused and acknowledged");
-    require(mission.runner().isCompleted(1) && mission.findActor("Redcap1_1") != nullptr,
-            "EVENT_1 Redcap1_1 deployed into LiveSession");
-    {
-      const auto *r1 = mission.findActor("Redcap1_1");
-      const auto &a = mission.session().continuation().world.creatures[r1->slot];
-      require(r1->speciesId == 10 && a.ai.active && a.ai.health > 0,
-              "Redcap1_1 is active living species 10 creature in LiveSession");
-    }
+    require(mission.runner().isCompleted(1) && mission.findActor("Redcap1_1") != nullptr &&
+                redcap1AliveAtSpawn,
+            "EVENT_1 Redcap1_1 deployed as active living species 10 creature in LiveSession");
     require(fireballTrapsSeen == 2 && mission.runner().isCompleted(2),
             "EVENT_2 fired 2 Fireball traps");
     require(mission.runner().isCompleted(3) && mission.runner().isCompleted(4) &&

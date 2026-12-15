@@ -1,4 +1,5 @@
 #include "campaign_mission.hpp"
+#include "region_stitch.hpp"
 #include "../../assets/evt.hpp"
 #include "../../assets/region_recipe.hpp"
 #include "../../game/persistence/snapshot.hpp"
@@ -1610,47 +1611,8 @@ LoadedCampaignMission loadInstalledCampaignMission(const std::filesystem::path &
        "failed to decode campaign scenario script");
   const auto &script = std::get<assets::ScenarioScript>(scriptRes);
 
-  // Resolve section directory & base section prefix (e.g., "Forest", "CFsec").
-  std::string sectionDirName = "Forest";
-  std::string sectionPrefix = recipe->prefix.empty() ? "CFsec" : recipe->prefix;
-  const std::string mapPathNorm = normalizePathSlashes(recipe->path);
-  if (!mapPathNorm.empty()) {
-    const auto slash = mapPathNorm.rfind('/');
-    sectionDirName = slash == std::string::npos ? mapPathNorm : mapPathNorm.substr(slash + 1);
-  }
-  std::string battleSection = sectionPrefix + "01";
-  const std::filesystem::path sectionDir = realmDir / sectionDirName;
-  if (!std::filesystem::exists(sectionDir / (battleSection + ".map"))) {
-    battleSection = sectionPrefix + "00";
-  }
-
-  // Index all Specific=(sec,rot,col,row) .evt trigger files.
-  game::ScenarioAreaIndex areas;
-  int maxCol = std::max(0, static_cast<int>(recipe->columns) - 1);
-  int maxRow = std::max(0, static_cast<int>(recipe->rows) - 1);
-  for (const auto &spec : recipe->specific) {
-    if (spec.column < 0 || spec.row < 0)
-      continue;
-    maxCol = std::max(maxCol, spec.column);
-    maxRow = std::max(maxRow, spec.row);
-    const std::string secStr =
-        (spec.section < 10 ? "0" : "") + std::to_string(spec.section);
-    const std::filesystem::path evtPath = sectionDir / (sectionPrefix + secStr + ".evt");
-    if (std::filesystem::exists(evtPath)) {
-      const auto evtBytes = readFileCaseInsensitive(evtPath);
-      const auto evtRes = assets::decodeEvt(evtBytes);
-      if (std::holds_alternative<assets::EvtAsset>(evtRes)) {
-        areas.addEvtAsset(std::get<assets::EvtAsset>(evtRes),
-                          {spec.column * 20, spec.row * 20, 0},
-                          spec.rotation < 0 ? 0 : spec.rotation, 20, 20);
-      }
-    }
-  }
-
   // Build full-roster MNMBAT01 profile so any script-deployed species can spawn cleanly.
   RealmBattleRequest req;
-  req.realm = options.realm + "/" + sectionDirName;
-  req.section = battleSection;
   req.summonRoster = allCreatureSpecies();
   req.initialGuards = {}; // Campaign script deploys guards dynamically!
   req.poolCapacity = std::max(12u, std::min(32u, options.poolCapacity));
@@ -1659,8 +1621,69 @@ LoadedCampaignMission loadInstalledCampaignMission(const std::filesystem::path &
   req.enableFullSpellbook = true;
   req.enableStrategicAI = false;
 
-  const auto battleBytes = loadRealmBattleInputs(installRoot, req);
-  Profile profile = decodeInputs(battleBytes);
+  game::ScenarioAreaIndex areas;
+  int scriptW = 0;
+  int scriptH = 0;
+  Profile profile;
+
+  if (options.stitchFullRegion) {
+    req.realm = options.realm;
+    req.regionId = wantedRegionId;
+    req.regionSeed = options.regionSeed;
+    const auto battleBytes = loadRealmBattleInputs(installRoot, req);
+    profile = decodeInputs(battleBytes);
+    need(profile.regionPlan.has_value(), "stitched campaign mission missing region plan");
+
+    // Index all placed section .evt files using exact solved (column, row, rotation).
+    const auto bundle = loadInstalledRegionBundle(installRoot, options.realm, wantedRegionId, true);
+    const auto sectionAssets = decodeRegionSectionAssets(
+        bundle.sectionMapBytes, bundle.sectionMpsBytes, bundle.sectionEvtBytes);
+    areas = buildStitchedEvtAreas(*profile.regionPlan, *recipe, sectionAssets);
+    scriptW = profile.initial.world.dimensions.x;
+    scriptH = profile.initial.world.dimensions.y;
+  } else {
+    // Legacy single-section fallback with proportional EVT coordinate projection.
+    std::string sectionDirName = "Forest";
+    std::string sectionPrefix = recipe->prefix.empty() ? "CFsec" : recipe->prefix;
+    const std::string mapPathNorm = normalizePathSlashes(recipe->path);
+    if (!mapPathNorm.empty()) {
+      const auto slash = mapPathNorm.rfind('/');
+      sectionDirName = slash == std::string::npos ? mapPathNorm : mapPathNorm.substr(slash + 1);
+    }
+    std::string battleSection = sectionPrefix + "01";
+    const std::filesystem::path sectionDir = realmDir / sectionDirName;
+    if (!std::filesystem::exists(sectionDir / (battleSection + ".map"))) {
+      battleSection = sectionPrefix + "00";
+    }
+
+    int maxCol = std::max(0, static_cast<int>(recipe->columns) - 1);
+    int maxRow = std::max(0, static_cast<int>(recipe->rows) - 1);
+    for (const auto &spec : recipe->specific) {
+      if (spec.column < 0 || spec.row < 0)
+        continue;
+      maxCol = std::max(maxCol, spec.column);
+      maxRow = std::max(maxRow, spec.row);
+      const std::string secStr =
+          (spec.section < 10 ? "0" : "") + std::to_string(spec.section);
+      const std::filesystem::path evtPath = sectionDir / (sectionPrefix + secStr + ".evt");
+      if (std::filesystem::exists(evtPath)) {
+        const auto evtBytes = readFileCaseInsensitive(evtPath);
+        const auto evtRes = assets::decodeEvt(evtBytes);
+        if (std::holds_alternative<assets::EvtAsset>(evtRes)) {
+          areas.addEvtAsset(std::get<assets::EvtAsset>(evtRes),
+                            {spec.column * 20, spec.row * 20, 0},
+                            spec.rotation < 0 ? 0 : spec.rotation, 20, 20);
+        }
+      }
+    }
+
+    req.realm = options.realm + "/" + sectionDirName;
+    req.section = battleSection;
+    const auto battleBytes = loadRealmBattleInputs(installRoot, req);
+    profile = decodeInputs(battleBytes);
+    scriptW = (maxCol + 1) * 20;
+    scriptH = (maxRow + 1) * 20;
+  }
 
   LoadedCampaignMission loaded;
   loaded.profile = std::move(profile);
@@ -1682,10 +1705,15 @@ LoadedCampaignMission loadInstalledCampaignMission(const std::filesystem::path &
     loaded.missionConfig.rivalName = region->armies[1].name;
     loaded.missionConfig.rivalArmy = region->armies[1].name;
   }
-  loaded.missionConfig.coordTransform.scriptWidth = (maxCol + 1) * 20;
-  loaded.missionConfig.coordTransform.scriptHeight = (maxRow + 1) * 20;
-  loaded.missionConfig.coordTransform.arenaWidth = loaded.profile.initial.world.dimensions.x;
-  loaded.missionConfig.coordTransform.arenaHeight = loaded.profile.initial.world.dimensions.y;
+  if (options.stitchFullRegion) {
+    // Exact 1:1 stitched region coordinates (identity transform).
+    loaded.missionConfig.coordTransform = {};
+  } else {
+    loaded.missionConfig.coordTransform.scriptWidth = scriptW;
+    loaded.missionConfig.coordTransform.scriptHeight = scriptH;
+    loaded.missionConfig.coordTransform.arenaWidth = loaded.profile.initial.world.dimensions.x;
+    loaded.missionConfig.coordTransform.arenaHeight = loaded.profile.initial.world.dimensions.y;
+  }
 
   return loaded;
 }

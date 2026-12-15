@@ -1,4 +1,5 @@
 #include "realm_battle.hpp"
+#include "region_stitch.hpp"
 #include "species.hpp"
 #include "spell_catalog.hpp"
 #include "../../assets/dat.hpp"
@@ -309,8 +310,10 @@ bool isRealmBattle(const game::Bytes &inputs) {
 
 game::Bytes loadRealmBattleInputs(const std::filesystem::path &install,
                                   const RealmBattleRequest &request) {
-  need(!request.realm.empty() && !request.section.empty(),
-       "realm battle request requires realm and section");
+  const bool stitchedRegion = request.regionId.has_value();
+  need(!request.realm.empty(), "realm battle request requires realm");
+  if (!stitchedRegion)
+    need(!request.section.empty(), "realm battle request requires section");
   std::vector<unsigned> roster =
       request.summonRoster.empty() ? ordinaryGroundSpecies() : request.summonRoster;
   std::set<unsigned> uniqueRoster;
@@ -341,10 +344,12 @@ game::Bytes loadRealmBattleInputs(const std::filesystem::path &install,
        "realm battle pool capacity out of range");
   need(request.startingMana <= 10000, "realm battle starting mana bound");
 
-  const std::string label = request.realm + "/" + request.section;
+  const std::string label =
+      stitchedRegion
+          ? (request.realm + "/REGION" + std::to_string(*request.regionId))
+          : (request.realm + "/" + request.section);
   need(label.size() <= 256, "realm battle label too long");
 
-  const auto realmDir = install / "Realms" / request.realm;
   const auto cfgBytes = readCaseInsensitive(install / "CFG/Encrypted/creature.cfg");
   const auto hthBytes = readCaseInsensitive(install / "CFG/Encrypted/HTH.cfg");
   const auto spellsBytes = readCaseInsensitive(install / "CFG/Encrypted/spells.cfg");
@@ -354,9 +359,20 @@ game::Bytes loadRealmBattleInputs(const std::filesystem::path &install,
   const auto wizardAniBytes =
       readCaseInsensitive(install / "Creatures/Greek Male.ani");
   const auto brainDatBytes = readCaseInsensitive(install / "AI/Brain.dat");
-  const auto mapBytes = readCaseInsensitive(realmDir / (request.section + ".map"));
-  const auto ttdBytes = readCaseInsensitive(realmDir / "Terrain.ttd");
-  const auto mpsBytes = readCaseInsensitive(realmDir / (request.section + ".mps"));
+  game::Bytes mapBytes;
+  game::Bytes ttdBytes;
+  game::Bytes mpsBytes;
+  std::optional<LoadedRegionBundle> stitchedBundle;
+  if (stitchedRegion) {
+    stitchedBundle = loadInstalledRegionBundle(install, request.realm,
+                                               *request.regionId, false);
+    ttdBytes = stitchedBundle->ttdBytes;
+  } else {
+    const auto realmDir = install / "Realms" / request.realm;
+    mapBytes = readCaseInsensitive(realmDir / (request.section + ".map"));
+    ttdBytes = readCaseInsensitive(realmDir / "Terrain.ttd");
+    mpsBytes = readCaseInsensitive(realmDir / (request.section + ".mps"));
+  }
 
   const auto recipes =
       assets::readEffectAnimationRecipes(unpackConfig(effectAniCfgBytes));
@@ -378,6 +394,8 @@ game::Bytes loadRealmBattleInputs(const std::filesystem::path &install,
       request.playerTalismanAssignments.has_value() || request.playerControlLimit > 0;
   if (hasPlayerLoadout)
     flags |= 32u;
+  if (stitchedRegion)
+    flags |= 64u;
 
   game::Bytes out{'M', 'N', 'M', 'B', 'A', 'T', '0', '1'};
   putWord(out, flags);
@@ -437,6 +455,19 @@ game::Bytes loadRealmBattleInputs(const std::filesystem::path &install,
       }
     }
   }
+  if (stitchedRegion) {
+    putWord(out, *request.regionId);
+    putWord(out, request.regionSeed);
+    putWord(out, stitchedBundle->waterLevel);
+    putBlob(out, stitchedBundle->realmCfgBytes);
+    putWord(out, unsigned(stitchedBundle->sectionMapBytes.size()));
+    for (const auto &[secId, secMap] : stitchedBundle->sectionMapBytes) {
+      putWord(out, secId);
+      putBlob(out, secMap);
+      const auto mit = stitchedBundle->sectionMpsBytes.find(secId);
+      putBlob(out, mit != stitchedBundle->sectionMpsBytes.end() ? mit->second : game::Bytes{});
+    }
+  }
   return out;
 }
 
@@ -444,13 +475,14 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
   need(isRealmBattle(bytes), "realm battle input version");
   std::size_t at = 8;
   const unsigned flags = takeWord(bytes, at);
-  need((flags & ~63u) == 0, "realm battle unknown flags");
+  need((flags & ~127u) == 0, "realm battle unknown flags");
   const bool humanPlayer = (flags & 1u) != 0;
   const bool powerPointsOnly = (flags & 2u) != 0;
   const bool sealBorder = (flags & 4u) != 0;
   const bool enableFullSpellbook = (flags & 8u) != 0;
   const bool enableStrategicAI = (flags & 16u) != 0;
   const bool hasPlayerLoadout = (flags & 32u) != 0;
+  const bool stitchedRegion = (flags & 64u) != 0;
 
   const unsigned poolCapacity = takeWord(bytes, at);
   const unsigned startingMana = takeWord(bytes, at);
@@ -518,13 +550,24 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
   need(std::holds_alternative<assets::Animation>(wizardAniDecoded),
        "realm battle wizard ANI decode");
   auto brainModel = decodeOwnerModel(brainDatBytes, 6);
-  auto mapDecoded = assets::decodeMap(mapBytes);
   auto ttdDecoded = assets::decodeTerrainCatalog(ttdBytes);
-  auto mpsDecoded = assets::decodeMps(mpsBytes);
-  need(std::holds_alternative<assets::MapAsset>(mapDecoded) &&
-           std::holds_alternative<assets::TerrainCatalog>(ttdDecoded) &&
-           std::holds_alternative<assets::MpsAsset>(mpsDecoded),
-       "realm battle MAP/TTD/MPS decode");
+  need(std::holds_alternative<assets::TerrainCatalog>(ttdDecoded),
+       "realm battle TTD decode");
+  auto catalog = std::get<assets::TerrainCatalog>(std::move(ttdDecoded));
+  assets::MapAsset sourceMap;
+  assets::MpsAsset mps;
+  if (!stitchedRegion) {
+    auto mapDecoded = assets::decodeMap(mapBytes);
+    auto mpsDecoded = assets::decodeMps(mpsBytes);
+    need(std::holds_alternative<assets::MapAsset>(mapDecoded) &&
+             std::holds_alternative<assets::MpsAsset>(mpsDecoded),
+         "realm battle MAP/MPS decode");
+    sourceMap = std::get<assets::MapAsset>(std::move(mapDecoded));
+    mps = std::get<assets::MpsAsset>(std::move(mpsDecoded));
+  } else {
+    need(mapBytes.empty() && mpsBytes.empty(),
+         "stitched realm battle must leave single-section MAP/MPS empty");
+  }
 
   const unsigned effectCount = takeWord(bytes, at);
   need(effectCount == recipes.fileCount && effectCount <= 64,
@@ -611,6 +654,42 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
       playerTalismanAssignments = assign;
     }
   }
+  if (stitchedRegion) {
+    const unsigned regionId = takeWord(bytes, at);
+    const unsigned regionSeed = takeWord(bytes, at);
+    const unsigned waterLevel = takeWord(bytes, at);
+    need(waterLevel <= 32, "realm battle water level bound");
+    const auto realmCfgBlob = takeBlob(bytes, at);
+    const unsigned secCount = takeWord(bytes, at);
+    need(secCount >= 1 && secCount <= 64, "realm battle stitched section count");
+    std::map<unsigned, game::Bytes> secMaps;
+    std::map<unsigned, game::Bytes> secMps;
+    for (unsigned i = 0; i < secCount; ++i) {
+      const unsigned secId = takeWord(bytes, at);
+      need(secId <= 99 && !secMaps.count(secId),
+           "realm battle stitched section id invalid or duplicate");
+      secMaps.emplace(secId, takeBlob(bytes, at));
+      secMps.emplace(secId, takeBlob(bytes, at));
+    }
+    const auto recipesRes = assets::decodeRegionRecipes(realmCfgBlob);
+    need(std::holds_alternative<std::vector<assets::RegionRecipe>>(recipesRes),
+         "realm battle stitched region recipe decode");
+    const assets::RegionRecipe *matchedRecipe = nullptr;
+    for (const auto &rec : std::get<std::vector<assets::RegionRecipe>>(recipesRes)) {
+      if (rec.id == regionId) {
+        matchedRecipe = &rec;
+        break;
+      }
+    }
+    need(matchedRecipe != nullptr, "realm battle stitched region ID missing");
+    const auto sectionAssets = decodeRegionSectionAssets(secMaps, secMps);
+    auto stitched = stitchCampaignRegion(*matchedRecipe, sectionAssets, catalog,
+                                         regionSeed, waterLevel);
+    sourceMap = std::move(stitched.map);
+    mps = std::move(stitched.mps);
+    p.waterLevel = stitched.waterLevel;
+    p.regionPlan = std::move(stitched.plan);
+  }
   need(at == bytes.size(), "realm battle trailing data");
 
   // Wizard creature type 0 profile.
@@ -663,7 +742,6 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
 
   // MPS placement summary.
   {
-    const auto &mps = std::get<assets::MpsAsset>(mpsDecoded);
     MpsPlacementSummary summary;
     for (const auto &item : mps.placements) {
       const cs::model::Cell pos{item.position[0], item.position[1], item.position[2]};
@@ -686,8 +764,6 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
   }
 
   // Project full map navigation.
-  auto sourceMap = std::get<assets::MapAsset>(std::move(mapDecoded));
-  auto catalog = std::get<assets::TerrainCatalog>(std::move(ttdDecoded));
   auto map = scene::projectFullMapNavigation(sourceMap, catalog, sealBorder);
   p.navigationSeal = std::move(map.navigationSeal);
   p.projectedObjects = map.projectedObjects;
@@ -1010,7 +1086,11 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
   // Prepare native continuation, regional navigation, visibility, and mixed
   // wizard + dynamic summon pool planner.
   cs::prepareNativeContinuation(c, p.native);
-  enableRegionalNavigation(p, 1024);
+  const unsigned mapArea =
+      unsigned(map.geometry.width) * unsigned(map.geometry.height);
+  const unsigned regionalCapacity =
+      mapArea <= 1600u ? 1024u : (mapArea <= 6400u ? 2048u : 4096u);
+  enableRegionalNavigation(p, regionalCapacity);
   enableOwnerVisibility(p);
   cs::prepareNativeOwnerPlanner(p.initial, std::move(brainModel), 1,
                                 *aiGuardSlot, 17);

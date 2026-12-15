@@ -18030,7 +18030,9 @@
         "game/simulation/scenario_runner.hpp",
         "apps/native-encounter/campaign_mission.hpp",
         "apps/native-encounter/campaign_mission.cpp",
-        "apps/native-encounter/CMakeLists.txt"
+        "apps/native-encounter/CMakeLists.txt",
+        "apps/native-encounter/region_stitch.hpp",
+        "apps/native-encounter/region_stitch.cpp"
       ],
       "kind": "native_policy",
       "original": [],
@@ -18051,7 +18053,8 @@
         "tests/mission-objectives-test.cpp",
         "tests/test-mission-objectives.py",
         "tests/scenario-runner-test.cpp",
-        "tests/native-campaign-mission-test.cpp"
+        "tests/native-campaign-mission-test.cpp",
+        "tests/native-region-stitch-test.cpp"
       ],
       "title": "Typed mission objectives and headless Plains Last Stand campaign",
       "validation_dependencies": [

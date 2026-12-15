@@ -10,12 +10,21 @@ add_library(mnm-encounter-input-decoders STATIC
   ../../assets/creature_movement.cpp ../../assets/map.cpp ../../assets/mps.cpp
   ../../assets/evt.cpp ../../assets/region_recipe.cpp ../../assets/scenario_script.cpp
   ../../assets/terrain_catalog.cpp ../world-scene/map_navigation.cpp
-  ../../reconstruction/rendering/terrain_map.cpp)
+  ../../reconstruction/rendering/terrain_map.cpp
+  ../../reconstruction/rendering/terrain_sections.cpp
+  ../../reconstruction/rendering/terrain_region.cpp
+  ../../reconstruction/rendering/terrain_selection.cpp
+  ../../reconstruction/rendering/terrain_constraints.cpp
+  ../../reconstruction/rendering/terrain_specific.cpp
+  ../../reconstruction/rendering/terrain_solver.cpp
+  ../../reconstruction/rendering/terrain_generation.cpp
+  ../../reconstruction/rendering/terrain_catalog.cpp
+  ../../reconstruction/rendering/terrain_generated.cpp)
 target_compile_features(mnm-encounter-input-decoders PUBLIC cxx_std_17)
 target_compile_options(mnm-encounter-input-decoders PRIVATE -ffunction-sections -fdata-sections)
 target_include_directories(mnm-encounter-input-decoders PRIVATE ../../assets ../../reconstruction/rendering ../../reconstruction/pathfinding ../../reconstruction/motion)
 target_link_libraries(mnm-encounter-input-decoders PUBLIC mnm-native-command-session)
-add_library(mnm-native-encounter STATIC profile.cpp species.cpp realm_map.cpp realm_battle.cpp combat.cpp commander.cpp navigation.cpp wizards.cpp wizard_profile.cpp spell_catalog.cpp strategic_ai.cpp campaign_mission.cpp
+add_library(mnm-native-encounter STATIC profile.cpp species.cpp realm_map.cpp realm_battle.cpp region_stitch.cpp combat.cpp commander.cpp navigation.cpp wizards.cpp wizard_profile.cpp spell_catalog.cpp strategic_ai.cpp campaign_mission.cpp
   ../../game/simulation/scenario_runner.cpp
   ../../reconstruction/combat/health.cpp ../../reconstruction/casting/admission.cpp
   ../../reconstruction/creature-ai/owner_campaign_summon.cpp
@@ -51,6 +60,9 @@ target_compile_options(native-all-species-test PRIVATE -Wall -Wextra -Werror -pe
 add_executable(native-campaign-mission-test ../../tests/native-campaign-mission-test.cpp)
 target_link_libraries(native-campaign-mission-test PRIVATE mnm-native-encounter)
 target_compile_options(native-campaign-mission-test PRIVATE -Wall -Wextra -Werror -pedantic)
+add_executable(native-region-stitch-test ../../tests/native-region-stitch-test.cpp)
+target_link_libraries(native-region-stitch-test PRIVATE mnm-native-encounter)
+target_compile_options(native-region-stitch-test PRIVATE -Wall -Wextra -Werror -pedantic)
 set(MNM_ENCOUNTER_INSTALL "" CACHE PATH "Installation for bounded encounter test")
 if(MNM_ENCOUNTER_INSTALL)
   enable_testing()
@@ -61,6 +73,7 @@ if(MNM_ENCOUNTER_INSTALL)
   add_test(NAME native-wizard-spellbook COMMAND native-wizard-spellbook-test "${MNM_ENCOUNTER_INSTALL}")
   add_test(NAME native-all-species COMMAND native-all-species-test "${MNM_ENCOUNTER_INSTALL}")
   add_test(NAME native-campaign-mission COMMAND native-campaign-mission-test "${MNM_ENCOUNTER_INSTALL}")
+  add_test(NAME native-region-stitch COMMAND native-region-stitch-test "${MNM_ENCOUNTER_INSTALL}")
 endif()
 option(MNM_ENCOUNTER_ORIGINAL_REFERENCE "Build private Linux/i386 original trace oracles" OFF)
 add_executable(paired-encounter-helper-test ../../tests/paired-encounter-helper-test.cpp)
