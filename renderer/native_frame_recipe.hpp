@@ -20,6 +20,7 @@ public:
  // Last sealed GPU snapshots stay owned while a new UI transaction is partial.
  bool sealedReady() const{return sealed_ && ui_!=0;}
  bool hasWorldOutput() const{return sealedReady() && coordinates_!=0;}
+ QSize worldSize() const{return worldSize_;}
  std::uint64_t generation() const{return generation_;}
  GpuFrame render(const GpuFrame&);
  GpuFrame renderSealed(const GpuFrame&);

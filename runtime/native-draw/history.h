@@ -212,3 +212,15 @@ __declspec(dllexport) i32 WIN NativeDrawCpuLeaseMaskV1(void* object,const u32* l
 __declspec(dllexport) i32 WIN NativeDrawCpuLeaseBitmapV1(void* object,const u32* layout,u8* out,u32 bytes){
  return ns_cpu_lease_mask(object,layout,out,bytes,0,1);
 }
+
+/* Read-only physical backing query for lockless resident-World binding.
+ * Resolves the current post-Flip pixel pointer without taking Lock or opening pages. */
+__declspec(dllexport) i32 WIN NativeDrawObjectPixelsV1(const void* object,u32* out_layout){
+ struct NsLifeGuard lifetime __attribute__((cleanup(ns_life_guard_leave)))=ns_life_guard_enter();
+ struct NsState* s=0;
+ for(struct NsState* p=ns_owned;p;p=p->next_owned)for(u32 i=0;i<5;++i)if(object==&p->aliases[i])s=p;
+ if(!s || !out_layout || !s->pixels || s->bits!=16 || s->masks[0]!=0xf800 || s->masks[1]!=0x7e0 || s->masks[2]!=31)return ND_INVALID;
+ if(s->locked || s->dc || s->storage_dc || s->cpu_guard_world)return NS_BUSY;
+ out_layout[0]=(u32)s->pixels;out_layout[1]=s->width;out_layout[2]=s->height;out_layout[3]=s->pitch/2;
+ return 0;
+}

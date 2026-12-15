@@ -18,6 +18,12 @@ E(0);E(1);E(2);E(3);E(4);E(5);E(6);E(7);E(8);E(9);E(10);E(11);E(12);E(13);E(14);
 extern void producer_enter_52(void);
 E(53);E(54);E(55);E(56);E(57);E(58);E(59);E(60);
 extern void producer_leave(void);
+extern void post_queue_lockless_entry(void);
+u32 post_queue_lockless_resume = 0x4fd531u;
+u32 post_queue_lockless_skip   = 0x4fd5adu;
+static volatile u32 post_queue_lockless_busy;
+static u32 scene_post_queue_bypass_count;
+static int post_queue_lockless_installed;
 u32 producer_trampolines[HOOKS];
 /* pop is the original RET immediate, independent of compiler calling labels. */
 static struct Hook {u32 address,length,pop;u8 bytes[10];void(*entry)(void);i32 raster;} hooks[HOOKS]={
@@ -839,6 +845,124 @@ int canvas_producers_queue_continuous(u32* registers){
  SetLastError(error);
  return bypassed;
 }
+static int scene_native_hud_active(void) {
+ typedef u32 (WIN *ActiveFn)(void);
+ static ActiveFn fn;
+ if (!fn) {
+  HANDLE mod = GetModuleHandleA("MnmRtsControls.dll");
+  if (mod) fn = (ActiveFn)GetProcAddress(mod, "RtsControlsNativeHudActiveV1");
+ }
+ return fn && fn() != 0u;
+}
+int post_queue_lockless_observe(u32 queue_arg, u32 scene) {
+ const u32 error = GetLastError();
+ if (!__sync_bool_compare_and_swap(&post_queue_lockless_busy, 0, 1)) {
+  SetLastError(error);
+  return 0;
+ }
+ int bypassed = 0;
+ if (enabled && !stopped && batch_enabled && !raster_world_open &&
+     raster_first && (queue + 1u) >= raster_first && (queue + 1u) <= raster_last &&
+     continuous_resident && continuous_snapshot && continuous_public_bind &&
+     continuous_lockless_ready && continuous_lockless_bind &&
+     !producer_trace_mode && !queue_probe_mode && !caller_state_file && !pal_file &&
+     scene_native_hud_active() &&
+     readable(scene + 0x1e5u, 4u) && get((void*)(scene + 0x1e5u)) == 0u &&
+     readable(0x6a49e4u, 4u)) {
+  void* ddraw_obj = (void*)get((void*)0x6a49e4u);
+  struct Surface* s = object(0x6a49e0u);
+  if (ddraw_obj && s && s->pixels &&
+      mnm_world_batch_extent(s->width, s->height, s->stride) &&
+      live_scene_pe32_draw_bypass && live_scene_channel && live_scene_queue == queue_arg &&
+      live_scene_pe32_producer_bypass_peek(queue_arg) &&
+      readable(queue_arg + 8u, 4u) && get((void*)(queue_arg + 8u)) == 0u &&
+      readable(0x6e1f24u, 4u) && !get((void*)0x6e1f24u) &&
+      readable(0x6e1f88u, 4u) && !get((void*)0x6e1f88u) &&
+      continuous_lockless_ready(ddraw_obj, s->pixels, s->width, s->height, s->stride)) {
+   const u8* packet = live_scene_channel;
+   const u32 pserial = __atomic_load_n((const u32*)(packet + MNM_LSW_SERIAL), __ATOMIC_ACQUIRE);
+   if (pserial && !(pserial & 1u) &&
+       get(packet + 8) == MNM_LSW_EXTENSIBLE_VERSION &&
+       get(packet + MNM_LSW_STATUS) == 0u &&
+       get(packet + MNM_LSW_BYTES_AT) >= MNM_LSW_HEADER &&
+       get(packet + MNM_LSW_WORLD) == continuous_generation_low &&
+       get(packet + MNM_LSW_WORLD + 4) == continuous_generation_high) {
+    live_scene_enter_target(queue_arg, s);
+    if (live_scene_pe32_bypass_ready(queue_arg, s)) {
+     if (session_producers && queue >= limit) {
+      fail(98, queue);
+      canvas_producers_close();
+      ExitProcess(95);
+     }
+     continuous_mark_entry();
+     terrain_references_begin(queue_arg);
+     world_body_references_begin(queue_arg);
+     raster_world_open = 1;
+     ++queue;
+     drawing_update_point(1, queue_arg, 0x4fd559u);
+     boundary_trace_world(s->pixels, s->width, s->height, s->stride, queue);
+     checkpoint(s, 2);
+     u32 r[24] = {0};
+     r[2] = MNM_PRODUCER_QUEUE_ENTRY;
+     extent(r, s);
+     r[14] = queue;
+     emit(r, 0, 0);
+     if (!journal_flush()) { canvas_producers_close(); ExitProcess(95); }
+     sao_capture(queue_arg);
+     continuous_order_lines_frame();
+     const int full_bypass = live_scene_pe32_producer_bypassed(queue_arg);
+     if (!full_bypass || !batch_finish_scene_bypass_lockless(s, ddraw_obj, full_bypass)) {
+      fail(47, queue);
+      ExitProcess(95);
+     }
+     ++s->dirty;
+     checkpoint(s, 4);
+     u32 ret[24] = {0};
+     ret[2] = MNM_PRODUCER_QUEUE_RETURN;
+     extent(ret, s);
+     ret[14] = queue;
+     ret[15] = bypass_completed;
+     ret[16] = raster_preparations;
+     ret[17] = batch_transfers;
+     ret[19] = 0;
+     ret[20] = MNM_WORLD_RETURN_FULL_SCENE_BYPASS;
+     emit(ret, 0, 0);
+     if (!journal_flush()) { canvas_producers_close(); ExitProcess(95); }
+     drawing_update_point(2, queue_arg, 0x4fd559u);
+     if (!continuous_return()) { continuous_cancel(); ExitProcess(95); }
+     ++scene_post_queue_bypass_count;
+     bypassed = 1;
+    }
+   }
+  }
+ }
+ __sync_lock_release(&post_queue_lockless_busy);
+ SetLastError(error);
+ return bypassed;
+}
+static void post_queue_lockless_install(void) {
+ if (post_queue_lockless_installed || !continuous_lockless_ready || !continuous_lockless_bind ||
+     !live_scene_pe32_draw_bypass || producer_trace_mode || queue_probe_mode ||
+     caller_state_file || pal_file)
+  return;
+ static const u8 expected_lock[5] = {0xb9u, 0xe0u, 0x49u, 0x6au, 0x00u};
+ static const u8 expected_tail[5] = {0x33u, 0xdbu, 0x8bu, 0x96u, 0x29u};
+ if (!readable(0x4fd52cu, 5u) || !readable(0x4fd5adu, 5u)) return;
+ for (u32 i = 0; i < 5u; ++i)
+  if (*(const u8*)(0x4fd52cu + i) != expected_lock[i] ||
+      *(const u8*)(0x4fd5adu + i) != expected_tail[i])
+   return;
+ u32 old = 0u, unused = 0u;
+ if (!VirtualProtect((void*)0x4fd52cu, 5u, 0x40u, &old)) return;
+ *(u8*)0x4fd52cu = 0xe9u;
+ put((void*)0x4fd52du, (u32)&post_queue_lockless_entry - 0x4fd531u);
+ FlushInstructionCache(GetCurrentProcess(), (void*)0x4fd52cu, 5u);
+ VirtualProtect((void*)0x4fd52cu, 5u, old, &unused);
+ post_queue_lockless_installed = 1;
+}
+__declspec(dllexport) u32 WIN ScenePostQueueBypassCountV1(void) {
+ return scene_post_queue_bypass_count;
+}
 /* Activate only after all entry observers have finished their snapshots and
  * freed temporary process-heap buffers, immediately before original traversal. */
 void canvas_producers_protect(void){u32 error=GetLastError();if(enabled&&!stopped&&batch_enabled&&raster_active()&&!batch_start(bound())){fail(46,batch_reject);ExitProcess(95);}queue_probe_walk();terrain_profile_begin();SetLastError(error);}
@@ -942,7 +1066,7 @@ int canvas_producers_install(void){
  char name[260];u32 i=0;while(directory[i]){name[i]=directory[i];++i;}const char* suffix="\\canvas-producers.bin";while(*suffix)name[i++]=*suffix++;name[i]=0;if(!continuous_map){file=CreateFileA(name,0x40000000,3,0,1,0x80,0);if(file==(HANDLE)-1){file=0;return 0;}}
  u32 header[16]={0};copy(header,session_producers?MNM_PRODUCER_V5_MAGIC:whole_update_capture?MNM_PRODUCER_V4_MAGIC:limit>16?MNM_PRODUCER_V3_MAGIC:minimap_owned?"MNMPRO02":MNM_PRODUCER_MAGIC,8);header[2]=session_producers?5:whole_update_capture?4:limit>16?3:minimap_owned?2:1;header[3]=64;header[4]=MNM_PRODUCER_BUILD;header[5]=producer_record_budget();header[6]=limit;if(session_producers||whole_update_capture){header[7]=session_producers?MNM_PRODUCER_V5_SESSION:MNM_PRODUCER_V4_WHOLE_UPDATE;header[8]=MNM_PRODUCER_V4_MAX_BYTES;}if(!continuous_map&&!write(file,header,64))return 0;bytes=64;
  for(u32 j=0;j<HOOKS;++j){if((j>=53&&j<=56&&!producer_trace_mode)||(j>=57&&!extended_stream()))continue;struct Hook* h=hooks+j;u32 old,unused;if(!VirtualProtect((void*)h->address,h->length,0x40,&old))return 0;u8 patch[10]={0xe9};put(patch+1,(u32)h->entry-h->address-5);for(u32 k=5;k<h->length;++k)patch[k]=0x90;copy((void*)h->address,patch,h->length);FlushInstructionCache(GetCurrentProcess(),(void*)h->address,h->length);VirtualProtect((void*)h->address,h->length,old,&unused);}
- if(!publication_install()||!pal_install()||!fdc_install()||!terrain_draw_bypass_install())return 0;enabled=1;if(glyph)glyph_live_installed();return 1;
+ if(!publication_install()||!pal_install()||!fdc_install()||!terrain_draw_bypass_install())return 0;post_queue_lockless_install();enabled=1;if(glyph)glyph_live_installed();return 1;
 }
 #include "copy_caller_handoff.h"
 /* Private PE32 hook handoff to the owning native cursor adapter. Only the seven

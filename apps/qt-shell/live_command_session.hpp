@@ -37,10 +37,19 @@ public:
     bool prepareResidentFrames=false,reuseSealedUi=false;
     bool waitingForWorld() const{return renderer_ && renderer_->waitingForWorld();}
     std::uint64_t preparedGeneration() const{return renderer_?renderer_->preparedGeneration():0;}
-    bool presentPrepared(const mnm::render::GpuFrame& frame,std::uint64_t generation){return renderer_ && renderer_->presentPrepared(frame,generation);}
+    bool presentPrepared(const mnm::render::GpuFrame& frame,std::uint64_t generation){
+        if(!renderer_)return false;
+        if(renderer_->presentPrepared(frame,generation))return true;
+        return fail(renderer_->error().isEmpty()?QString("Prepared presentation failed"):renderer_->error());
+    }
     std::uint64_t sealedGeneration() const{return renderer_?renderer_->sealedGeneration():0;}
+    QSize sealedWorldSize() const{return renderer_?renderer_->sealedWorldSize():QSize{};}
     mnm::render::CommandDisplayState displayState() const{return renderer_?renderer_->displayState():mnm::render::CommandDisplayState{};}
-    bool presentSealed(const mnm::render::GpuFrame& frame,std::uint64_t generation){return renderer_ && renderer_->presentSealed(frame,generation);}
+    bool presentSealed(const mnm::render::GpuFrame& frame,std::uint64_t generation){
+        if(!renderer_)return false;
+        if(renderer_->presentSealed(frame,generation))return true;
+        return fail(renderer_->error().isEmpty()?QString("Sealed presentation failed"):renderer_->error());
+    }
     std::function<void(State)> stateChanged;
 private:
     friend struct LiveCommandSessionTestAccess;

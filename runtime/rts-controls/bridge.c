@@ -428,6 +428,7 @@ static u32 THIS reset_actor(void* actor,u32 slot) {
     if(slot<256){if(!++generations[slot])generations[slot]=1;if(!slot)new_session();}
     SetLastError(error);return original_reset(actor,slot);
 }
+static void hud_group1_bypass_install(void);
 static int install(void) {
     if(key_installed)return 0;
     char activation[16];u32 n=GetEnvironmentVariableA("MNM_RTS_CONTROLS_ACTIVE",activation,sizeof(activation));
@@ -953,6 +954,7 @@ static int install(void) {
     if (enabled) {
         summon_ready_install();
         kind6_install();
+        hud_group1_bypass_install();
         if (!summon_lineage_open())
             summon_lineage_path[0] = 0;
     }

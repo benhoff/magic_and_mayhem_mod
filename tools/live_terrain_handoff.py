@@ -372,6 +372,8 @@ def build(output, bypass=False, *, queue=False):
     subprocess.run(['lld-link', '/dll', '/machine:x86', '/entry:DllMain@12',
                     '/nodefaultlib', '/safeseh:no', '/timestamp:0', '/export:TerrainHandoffAnchor',
                     '/export:TerrainHandoffProducerBypassV1=_TerrainHandoffProducerBypassV1@4',
+                    '/export:TerrainHandoffProducerBypassPeekV1=_TerrainHandoffProducerBypassPeekV1@4',
+                    '/export:TerrainHandoffMapRevisionV1=_TerrainHandoffMapRevisionV1@0',
                     '/export:TerrainHandoffSyncHostPickV1=_TerrainHandoffSyncHostPickV1@0',
                     f'/out:{output/DLL}', obj, library], check=True)
     subprocess.run([*native_flags, *native, '-o', output/WORKER], check=True)

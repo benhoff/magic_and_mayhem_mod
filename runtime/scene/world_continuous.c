@@ -38,7 +38,11 @@ static int descriptor_crc_negotiated, descriptor_crc_compare;
 API void* WIN GetProcAddress(HANDLE,const char*);
 API u32 WIN GetCurrentThreadId(void);
 typedef int (WIN *ResidentWorldBind)(u32,u32,u32,u32,u32,u32,u32,u32);
+typedef int (WIN *ResidentWorldLocklessReady)(void*,u32,u32,u32,u32);
+typedef int (WIN *ResidentWorldLocklessBind)(void*,u32,u32,u32,u32,u32,u32,u32,u32);
 static ResidentWorldBind continuous_public_bind;
+static ResidentWorldLocklessReady continuous_lockless_ready;
+static ResidentWorldLocklessBind continuous_lockless_bind;
 static u32 continuous_written;
 static u32 continuous_generation_low = 1, continuous_generation_high,
            continuous_slot_index;
@@ -238,6 +242,8 @@ static int continuous_init(void) {
     if(public_n!=1 || public_mode[0]!='1' || !continuous_resident)return 0;
     HANDLE module=GetModuleHandleA("MnmRender.dll");
     if(!module || !(continuous_public_bind=(ResidentWorldBind)GetProcAddress(module,"RenderResidentWorldV1")))return 0;
+    continuous_lockless_ready=(ResidentWorldLocklessReady)GetProcAddress(module,"RenderResidentWorldLocklessReadyV1");
+    continuous_lockless_bind=(ResidentWorldLocklessBind)GetProcAddress(module,"RenderResidentWorldLocklessV1");
   }
   if(continuous_prefixes && !continuous_public_bind)return 0;
   continuous_packet_sse2=mnm_world_packet_sse2();
@@ -379,6 +385,50 @@ static int continuous_finish(struct Surface *s, const u32 *request) {
   put(slot + 56, continuous_time());
   /* Return records may now be appended, but the source slot stays exclusively
    * original-owned until it publishes the actual return. */
+  continuous_store(slot, 0, MNM_CONT_WRITING);
+  return 1;
+}
+static int continuous_finish_lockless(struct Surface *s, const u32 *request, void *ddraw_object) {
+  u8 *slot = continuous_slot();
+  if (continuous_load(slot, 0) != MNM_CONT_WRITING || !continuous_resident ||
+      !continuous_lockless_bind || !s || !ddraw_object || batch_guard_open)
+    return 0;
+  const u32 request_n = 64 + request[11];
+  if (bytes > MNM_CONT_SOURCE_BYTES - 192 || request_n > MNM_CONT_REQUEST_BYTES)
+    return 0;
+  u8 *source = slot + MNM_CONT_SLOT_HEADER,
+     *wire = source + MNM_CONT_SOURCE_BYTES;
+  copy(wire, request, 64);
+  if (request[11]) copy(wire + 64, batch_rows, request[11]);
+  put(slot + 16, bytes);
+  put(slot + 20, request_n);
+  put(slot + 24, mnm_cont_crc32c(source, bytes));
+  put(slot + 28, mnm_cont_crc32c(wire, request_n));
+  put(slot + 84, continuous_region_queries);
+  put(slot + 52, continuous_time());
+  continuous_store(slot, 0, MNM_CONT_REQUEST);
+  const int completed = continuous_reply_wait(slot);
+  if (!completed ||
+      get(slot + 8) != continuous_generation_low ||
+      get(slot + 12) != continuous_generation_high ||
+      get(slot + 40) != MNM_CONT_ACK_BYTES)
+    return 0;
+  u8 *reply = wire + MNM_CONT_REQUEST_BYTES;
+  if (!bypass_equal(continuous_map, continuous_prefixes && continuous_snapshot ? MNM_CONT_OWNED_PREFIX_MAGIC : continuous_prefixes ? MNM_CONT_PREFIX_MAGIC : continuous_snapshot ? MNM_CONT_SNAPSHOT_MAGIC : MNM_CONT_RESIDENT_MAGIC, 8) ||
+      get(continuous_map + 8) != (continuous_prefixes && continuous_snapshot ? MNM_CONT_OWNED_PREFIX_VERSION : continuous_prefixes ? MNM_CONT_PREFIX_VERSION : continuous_snapshot ? MNM_CONT_SNAPSHOT_VERSION : MNM_CONT_RESIDENT_VERSION) ||
+      get(continuous_map + 20) != (continuous_prefixes && continuous_snapshot ? MNM_CONT_OWNED_PREFIX_MODE : continuous_prefixes ? MNM_CONT_PREFIX_MODE : continuous_snapshot ? MNM_CONT_SNAPSHOT_MODE : MNM_CONT_RESIDENT_MODE) ||
+      get(continuous_map + 24) != continuous_nonce_low ||
+      get(continuous_map + 28) != continuous_nonce_high ||
+      mnm_cont_crc32c(reply, MNM_CONT_ACK_BYTES) != get(slot + 44) ||
+      !(continuous_snapshot ? mnm_snapshot_ack_valid : mnm_ack_valid)(reply, get(slot + 40), (const u8*)request,
+                     continuous_generation_low, continuous_generation_high,
+                     continuous_nonce_low, continuous_nonce_high))
+    return 0;
+  if (!continuous_lockless_bind(ddraw_object, s->pixels, s->width, s->height, s->stride,
+      continuous_generation_low, continuous_generation_high, continuous_nonce_low, continuous_nonce_high))
+    return 0;
+  ++batch_transfers;
+  put(slot + 56, continuous_time());
   continuous_store(slot, 0, MNM_CONT_WRITING);
   return 1;
 }

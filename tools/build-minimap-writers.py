@@ -38,7 +38,8 @@ def build(output=None, selftest=False):
                 closure.add(p.relative_to(ROOT).as_posix())
         objects.append(obj)
     dll = out/'MnmMinimapWriters.dll'
-    subprocess.run(['lld-link','/dll','/machine:x86','/entry:DllMain@12','/nodefaultlib','/safeseh:no','/timestamp:0',
+    exports = [] if selftest else ['/export:MinimapBypassCountV1=_MinimapBypassCountV1@0']
+    subprocess.run(['lld-link',*exports,'/dll','/machine:x86','/entry:DllMain@12','/nodefaultlib','/safeseh:no','/timestamp:0',
                     '/out:'+str(dll),*objects,out/'kernel32.lib'],check=True)
     (out/'manifest.json').write_text(json.dumps(dict(architecture='PE32 i386',selftest=selftest,sha256=hashlib.sha256(dll.read_bytes()).hexdigest(),
         sources={p:hashlib.sha256((ROOT/p).read_bytes()).hexdigest() for p in sorted(closure)}),indent=2)+'\n')

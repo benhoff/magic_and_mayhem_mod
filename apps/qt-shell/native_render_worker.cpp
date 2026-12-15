@@ -393,7 +393,7 @@ void NativeRenderWorker::run(){
                     deadlineProbe_.observe(state.deadline,now,RenderDeadlineProbe::Reason(reason));
                 }
                 if(!pause && !nativeFullViewportActive_ && (baselineUiClock_?(before==after && draw):nativeDisplayEligible(draw,state.replayPending,displayedCompleted,generation,state.replayGeneration))){
-                    if(generation){auto frame=world_->drawIndependent(generation);if(frame.valid()){
+                    if(generation){auto frame=world_->drawIndependent(generation);const auto expectedSize=commands_->sealedWorldSize();if(frame.valid()&&(!expectedSize.isValid()||frame.size()==expectedSize)){
                         QElapsedTimer clock;clock.start();
                         if(!(baselineUiClock_?commands_->presentPrepared(frame,generation):commands_->presentSealed(frame,generation)))throw std::runtime_error(commands_->error().toStdString());
                         if(!baselineUiClock_&&presents)++uiPublicationRedraws_;

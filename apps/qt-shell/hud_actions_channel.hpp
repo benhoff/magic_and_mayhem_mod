@@ -68,9 +68,14 @@ struct HudActionsState {
     std::uint32_t enemyWizardHealth = 0;
     std::uint32_t enemyWizardMaxHealth = 0;
     std::uint32_t cameraView = 0;
+    int cameraCellX = -1;
+    int cameraCellY = -1;
     std::uint32_t mapWidth = 0;
     std::uint32_t mapHeight = 0;
     std::uint32_t mapLayers = 0;
+    std::uint32_t bypassHudGroup1 = 0;
+    std::uint32_t bypassMinimap = 0;
+    std::uint32_t bypassPostQueue = 0;
     QRect worldRect;
     std::vector<HudActionSlot> barSlots;
     std::vector<HudActionUnit> units;
@@ -96,6 +101,7 @@ public:
         expectedEpoch_ = 0;
         expectedOwner_ = 80;
         action_ = arg0_ = arg1_ = arg2_ = 0;
+        hostFlags_ = 0;
         publication_.invalidate();
     }
 
@@ -122,8 +128,23 @@ public:
         if (!alive) {
             expectedEpoch_ = 0;
             expectedOwner_ = 80;
+            hostFlags_ = 0;
         }
         publish(alive);
+    }
+
+    void setNativeHudActive(bool active) {
+        const std::uint32_t next = active
+            ? (hostFlags_ | MNM_HUD_HOST_FLAG_NATIVE_HUD_ACTIVE)
+            : (hostFlags_ & ~MNM_HUD_HOST_FLAG_NATIVE_HUD_ACTIVE);
+        if (next != hostFlags_ || active) {
+            hostFlags_ = next;
+            publish(true);
+        }
+    }
+
+    bool nativeHudActive() const {
+        return (hostFlags_ & MNM_HUD_HOST_FLAG_NATIVE_HUD_ACTIVE) != 0u;
     }
 
     std::optional<HudActionsState> read() const {
@@ -192,9 +213,14 @@ public:
         out.enemyWizardHealth = row[MNM_HACT_ENEMY_WIZARD_HEALTH - MNM_HACT_READY];
         out.enemyWizardMaxHealth = row[MNM_HACT_ENEMY_WIZARD_MAX_HEALTH - MNM_HACT_READY];
         out.cameraView = row[MNM_HACT_CAMERA_VIEW - MNM_HACT_READY];
+        out.cameraCellX = int(std::int32_t(row[MNM_HACT_CAMERA_CELL_X - MNM_HACT_READY]));
+        out.cameraCellY = int(std::int32_t(row[MNM_HACT_CAMERA_CELL_Y - MNM_HACT_READY]));
         out.mapWidth = row[MNM_HACT_MAP_WIDTH - MNM_HACT_READY];
         out.mapHeight = row[MNM_HACT_MAP_HEIGHT - MNM_HACT_READY];
         out.mapLayers = row[MNM_HACT_MAP_LAYERS - MNM_HACT_READY];
+        out.bypassHudGroup1 = row[MNM_HACT_BYPASS_HUD_GROUP1 - MNM_HACT_READY];
+        out.bypassMinimap = row[MNM_HACT_BYPASS_MINIMAP - MNM_HACT_READY];
+        out.bypassPostQueue = row[MNM_HACT_BYPASS_POST_QUEUE - MNM_HACT_READY];
         const int wl = int(std::int32_t(row[MNM_HACT_WORLD_LEFT - MNM_HACT_READY]));
         const int wt = int(std::int32_t(row[MNM_HACT_WORLD_TOP - MNM_HACT_READY]));
         const int wr = int(std::int32_t(row[MNM_HACT_WORLD_RIGHT - MNM_HACT_READY]));
@@ -293,7 +319,7 @@ private:
         __atomic_store_n(words_ + MNM_HACT_HOST_SEQ, seq + 1u, __ATOMIC_SEQ_CST);
         const std::uint32_t row[11] = {
             alive ? 1u : 0u, ++heartbeat_, request_, expectedEpoch_, expectedOwner_,
-            action_, arg0_, arg1_, arg2_, 0u, 0u
+            action_, arg0_, arg1_, arg2_, alive ? hostFlags_ : 0u, 0u
         };
         for (unsigned i = 0; i < 11u; ++i)
             __atomic_store_n(words_ + MNM_HACT_ALIVE + i, row[i], __ATOMIC_RELAXED);
@@ -305,6 +331,7 @@ private:
     std::uint32_t request_ = 0, heartbeat_ = 0;
     std::uint32_t expectedEpoch_ = 0, expectedOwner_ = 80;
     std::uint32_t action_ = 0, arg0_ = 0, arg1_ = 0, arg2_ = 0;
+    std::uint32_t hostFlags_ = 0;
     mutable std::uint32_t sequence_ = 0;
     mutable QElapsedTimer publication_;
 };

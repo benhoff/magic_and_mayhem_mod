@@ -270,6 +270,113 @@ static const struct Site{u32 at,length,tail;u8 bytes[8],tail_bytes[8];void(*entr
 static int same(const u8* a,const u8* b,u32 n){for(u32 i=0;i<n;++i)if(a[i]!=b[i])return 0;return 1;}
 static void jump(u8* at,void* target,u32 n){at[0]=0xe9;*(u32*)(at+1)=(u32)target-(u32)at-5;for(u32 i=5;i<n;++i)at[i]=0x90;}
 #include "minimap_scalar_stores.h"
+#ifndef MNM_MINIMAP_WRITER_SELFTEST
+static u32 minimap_bypass_count;
+static int minimap_bypass_published;
+static u32 minimap_bypass_cells, minimap_bypass_w, minimap_bypass_h;
+static u32 minimap_bypass_epoch, minimap_bypass_light_gen, minimap_bypass_terrain_rev;
+static u32 minimap_call_site_installed;
+
+static int minimap_native_hud_active(void) {
+ typedef u32 (WIN *ActiveFn)(void);
+ static ActiveFn fn;
+ if (!fn) {
+  HANDLE mod = GetModuleHandleA("MnmRtsControls.dll");
+  if (mod) fn = (ActiveFn)GetProcAddress(mod, "RtsControlsNativeHudActiveV1");
+ }
+ return fn && fn() != 0u;
+}
+
+static u32 minimap_terrain_revision(void) {
+ typedef u32 (WIN *RevFn)(void);
+ static RevFn fn;
+ if (!fn) {
+  HANDLE mod = GetModuleHandleA("MnmTerrainHandoff.dll");
+  if (mod) fn = (RevFn)GetProcAddress(mod, "TerrainHandoffMapRevisionV1");
+ }
+ return fn ? fn() : 0u;
+}
+
+/* Exact state-only mirror of 0x555990..0x555ac2: updates orientation (+0xa4)
+ * and wrapped minimap camera center (+0x6180, +0x6184) without touching any
+ * DirectDraw surface, actor dot grid, or host minimap raster worker. */
+static void minimap_update_camera_state(u8* self) {
+ const u32 orient = word(0x689961u);
+ *(u32*)(self + 0xa4u) = orient;
+ const i32 half = ((i32)word(0x6e202cu)) / 2;
+ const i32 cam_x = (i32)word(0x689969u);
+ const i32 cam_y = (i32)word(0x68996du);
+ i32 cx = *(i32*)(self + 0x6180u);
+ i32 cy = *(i32*)(self + 0x6184u);
+ if (orient == 0u) { cx = cam_x + half; cy = cam_y + half; }
+ else if (orient == 1u) { cx = cam_x - half; cy = cam_y - half; }
+ else if (orient == 2u) { cx = cam_x - half; cy = cam_y + half; }
+ else if (orient == 3u) { cx = cam_x + half; cy = cam_y - half; }
+ const i32 w = (i32)word((u32)self + 0x6178u);
+ const i32 h = (i32)word((u32)self + 0x617cu);
+ if (w > 0) {
+  if (cx > w - 1) cx %= w;
+  if (cx < 0) cx = (cx % w + w) % w;
+ }
+ if (h > 0) {
+  if (cy > h - 1) cy %= h;
+  if (cy < 0) cy = (cy % h + h) % h;
+ }
+ *(i32*)(self + 0x6180u) = cx;
+ *(i32*)(self + 0x6184u) = cy;
+ *(u32*)(self + 0xa4u) = word(0x689961u);
+}
+
+static void __attribute__((thiscall)) minimap_call_bypass(void* self) {
+ const u32 incoming = GetLastError();
+ const u32 self_addr = (u32)self;
+ const u32 object = self_addr >= 0x21u ? self_addr - 0x21u : 0u;
+ u32 w = 0u, h = 0u, cells = 0u, epoch = 0u, light_gen = 0u, terrain_rev = 0u;
+ int can_inspect = 0;
+ if (object && span(object, 0x6210u, 0) && span(0x689961u, 16u, 0) && span(0x6e202cu, 4u, 0)) {
+  w = word(object + 0x6199u);
+  h = word(object + 0x619du);
+  cells = word(object + 0x29u);
+  epoch = __atomic_load_n(&mnm_map_background_epoch, __ATOMIC_RELAXED);
+  terrain_rev = minimap_terrain_revision();
+  if (map_shared_light && w && h) {
+   MnmPublishedLightSource probe = {0};
+   if (map_acquire_light && map_acquire_light(w, h, &probe)) light_gen = probe.generation;
+  }
+  can_inspect = (w >= 2u && w <= 256u && h >= 1u && h <= 256u && cells != 0u);
+ }
+ if (can_inspect && minimap_native_hud_active() && map_channel && !map_disabled &&
+     minimap_bypass_published &&
+     minimap_bypass_cells == cells && minimap_bypass_w == w && minimap_bypass_h == h &&
+     minimap_bypass_epoch == epoch && minimap_bypass_light_gen == light_gen &&
+     minimap_bypass_terrain_rev == terrain_rev &&
+     word(self_addr + 0x4u) != 0u) {
+  minimap_update_camera_state((u8*)self);
+  ++minimap_bypass_count;
+  SetLastError(incoming);
+  return;
+ }
+ SetLastError(incoming);
+ ((void (__attribute__((thiscall)) *)(void*))0x555990u)(self);
+ const u32 after_err = GetLastError();
+ if (can_inspect && map_channel && !map_disabled && map_sequence > 0u &&
+     map_channel[MNM_MAP_RESULT] == MNM_MAP_REPLY_OK &&
+     __atomic_load_n(map_channel + MNM_MAP_RESPONSE, __ATOMIC_ACQUIRE) == map_sequence) {
+  minimap_bypass_published = 1;
+  minimap_bypass_cells = cells;
+  minimap_bypass_w = w;
+  minimap_bypass_h = h;
+  minimap_bypass_epoch = epoch;
+  minimap_bypass_light_gen = map_shared_light ? map_light.generation : 0u;
+  minimap_bypass_terrain_rev = terrain_rev;
+ }
+ SetLastError(after_err);
+}
+
+__declspec(dllexport) u32 WIN MinimapBypassCountV1(void) {
+ return minimap_bypass_count;
+}
+#endif
 static int install(void){
  if(installed)return 1;char flag[4];const u32 n=GetEnvironmentVariableA("MNM_MINIMAP_TAKEOVER",flag,sizeof(flag));if(!n)return 1;
  if(n!=1 || flag[0]!='1' || (u32)GetModuleHandleA(0)!=0x400000)return 0;
@@ -337,6 +444,18 @@ static int install(void){
   jump((u8*)0x555dde,mnm_map_composition_end,sizeof(map_composition_end_bytes));
   jump((u8*)0x555c69,mnm_map_composition_creatures,sizeof(map_composition_creatures_bytes));
   jump((u8*)0x555cb2,mnm_map_composition_pings,sizeof(map_composition_pings_bytes));
+ }
+ if (map_channel && !map_compare && !map_compose_compare && !map_timing && !map_composition_timing) {
+  static const u8 minimap_call_bytes[5] = {0xe8u, 0xc7u, 0x6bu, 0x0eu, 0x00u};
+  if (span(0x46edc4u, 5u, 0) && same((const u8*)0x46edc4u, minimap_call_bytes, 5u)) {
+   u32 call_old = 0u, call_unused = 0u;
+   if (VirtualProtect((void*)0x46edc4u, 5u, 0x40u, &call_old)) {
+    *(u32*)(0x46edc5u) = (u32)&minimap_call_bypass - 0x46edc9u;
+    FlushInstructionCache(GetCurrentProcess(), (void*)0x46edc4u, 5u);
+    VirtualProtect((void*)0x46edc4u, 5u, call_old, &call_unused);
+    minimap_call_site_installed = 1u;
+   }
+  }
  }
 #endif
  while(count){--count;u32 ignored;if(!VirtualProtect((void*)pages[count],4096,protection[count],&ignored) || !FlushInstructionCache(GetCurrentProcess(),(void*)pages[count],4096))ExitProcess(123);}

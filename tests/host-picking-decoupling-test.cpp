@@ -295,6 +295,11 @@ void writeEngineHudState(const QString& path, std::uint32_t seq, std::uint32_t e
     writeUnit(2, 8u, 10u, MNM_HUD_FACTION_FRIENDLY,
               MNM_HUD_UNIT_FLAG_SELECTED,
               64u, 80u, 19u, 21u, 0u, owner);
+    words[MNM_HACT_CAMERA_CELL_X] = 11u;
+    words[MNM_HACT_CAMERA_CELL_Y] = 13u;
+    words[MNM_HACT_BYPASS_HUD_GROUP1] = 42u;
+    words[MNM_HACT_BYPASS_MINIMAP] = 41u;
+    words[MNM_HACT_BYPASS_POST_QUEUE] = 40u;
     for (unsigned i = MNM_HACT_ENGINE_RES_FIRST; i < MNM_HUD_ACTIONS_WORDS; ++i) words[i] = 0u;
     words[MNM_HACT_ENGINE_SEQ] = seq;
     f.unmap(reinterpret_cast<uchar*>(words));
@@ -424,6 +429,16 @@ void testHudActionsAndLiveHudWidget(const QTemporaryDir& dir) {
     HudActionsChannel channel;
     require(channel.create(hudPath), "create HudActionsChannel");
     channel.heartbeat(true);
+    channel.setNativeHudActive(true);
+    {
+        QFile hf(hudPath);
+        require(hf.open(QIODevice::ReadOnly), "open hud channel for host flags check");
+        const auto raw = hf.read(MNM_HUD_ACTIONS_BYTES);
+        std::array<std::uint32_t, MNM_HUD_ACTIONS_WORDS> hw{};
+        std::memcpy(hw.data(), raw.constData(), MNM_HUD_ACTIONS_BYTES);
+        require((hw[MNM_HACT_HOST_FLAGS] & MNM_HUD_HOST_FLAG_NATIVE_HUD_ACTIVE) != 0u,
+                "setNativeHudActive(true) must set MNM_HUD_HOST_FLAG_NATIVE_HUD_ACTIVE");
+    }
     writeEngineHudState(hudPath, 2u, 9u, 0u, 0u, MNM_HUD_OUTCOME_NONE, 0u, false);
 
     const auto st = channel.read();
@@ -432,9 +447,22 @@ void testHudActionsAndLiveHudWidget(const QTemporaryDir& dir) {
             st->wizardMana == 35u && st->wizardMaxMana == 60u &&
             st->controlUsed == 3u && st->controlLimit == 8u &&
             st->enemyWizardHealth == 210u && st->enemyWizardMaxHealth == 300u &&
+            st->cameraCellX == 11 && st->cameraCellY == 13 &&
+            st->bypassHudGroup1 == 42u && st->bypassMinimap == 41u && st->bypassPostQueue == 40u &&
             st->barSlots.size() == 4u && st->units.size() == 3u &&
             st->activeSpellSlot == 0u && st->worldRect == QRect(0, 0, 800, 480),
-            "HudActionsChannel V2 read state mismatch");
+            "HudActionsChannel V3 read state mismatch");
+    channel.setNativeHudActive(false);
+    {
+        QFile hf(hudPath);
+        require(hf.open(QIODevice::ReadOnly), "open hud channel for host flags clear check");
+        const auto raw = hf.read(MNM_HUD_ACTIONS_BYTES);
+        std::array<std::uint32_t, MNM_HUD_ACTIONS_WORDS> hw{};
+        std::memcpy(hw.data(), raw.constData(), MNM_HUD_ACTIONS_BYTES);
+        require((hw[MNM_HACT_HOST_FLAGS] & MNM_HUD_HOST_FLAG_NATIVE_HUD_ACTIVE) == 0u,
+                "setNativeHudActive(false) must clear MNM_HUD_HOST_FLAG_NATIVE_HUD_ACTIVE");
+    }
+    channel.setNativeHudActive(true);
 
     // Synthetic MNMMAP04 minimap terrain + fog channel verification via LiveMinimapReader.
     const QString mmDirPath = dir.filePath("mm-evidence");
@@ -481,6 +509,89 @@ void testHudActionsAndLiveHudWidget(const QTemporaryDir& dir) {
             mmSnap->terrainRgb565[0] == 0x03e0u && mmSnap->terrainRgb565[1] == 0x07e0u &&
             mmSnap->visibility[0] == 0u && mmSnap->visibility[16] == 2u,
             "LiveMinimapReader must decode exact RGB565 terrain and fog visibility");
+
+    // Synthetic MNMMAP05 + published-light.bin live fog refresh while MNM_MAP_RESPONSE stays stationary (0x555990 bypassed).
+    const QString mmV5Dir = dir.filePath("mm-v5-evidence");
+    require(QDir().mkpath(mmV5Dir), "mkdir minimap v5 dir");
+    {
+        QFile plFile(QDir(mmV5Dir).filePath("published-light.bin"));
+        require(plFile.open(QIODevice::ReadWrite | QIODevice::Truncate), "create published-light.bin");
+        require(plFile.resize(qint64(MNM_PL_BYTES)), "resize published-light.bin");
+        auto* plRaw = plFile.map(0, qint64(MNM_PL_BYTES));
+        require(plRaw != nullptr, "map published-light.bin");
+        std::memset(plRaw, 0, MNM_PL_BYTES);
+        std::memcpy(plRaw, MNM_PL_MAGIC, 8);
+        auto* pw = reinterpret_cast<std::uint32_t*>(plRaw);
+        pw[MNM_PL_SIZE] = MNM_PL_BYTES;
+        pw[MNM_PL_GENERATION] = 7u;
+        pw[MNM_PL_TICK] = 10u;
+        pw[MNM_PL_WIDTH] = 16u;
+        pw[MNM_PL_HEIGHT] = 16u;
+        pw[MNM_PL_LAYERS] = 2u;
+        auto* samples = plRaw + MNM_PL_HEADER;
+        std::memset(samples, 0x10, 256u);
+        samples[0] = 0x80u; // concealed (-128) on tick 10
+        pw[MNM_PL_SERIAL] = 2u;
+        plFile.unmap(plRaw);
+
+        QFile mmFile(QDir(mmV5Dir).filePath("minimap-terrain.bin"));
+        require(mmFile.open(QIODevice::ReadWrite | QIODevice::Truncate), "create v5 minimap-terrain.bin");
+        require(mmFile.resize(qint64(MNM_MAP_LIGHT_BYTES)), "resize v5 minimap-terrain.bin");
+        auto* raw = mmFile.map(0, qint64(MNM_MAP_LIGHT_BYTES));
+        require(raw != nullptr, "map v5 minimap-terrain.bin");
+        std::memset(raw, 0, MNM_MAP_LIGHT_BYTES);
+        std::memcpy(raw, MNM_MAP_LIGHT_MAGIC, 8);
+        auto* hw = reinterpret_cast<std::uint32_t*>(raw);
+        hw[MNM_MAP_VERSION] = MNM_MAP_LIGHT_VERSION;
+        hw[MNM_MAP_SIZE] = MNM_MAP_LIGHT_BYTES;
+        hw[MNM_MAP_READY] = 1u;
+        hw[MNM_MAP_REQUEST] = 1u;
+        hw[MNM_MAP_RESPONSE] = 1u;
+        hw[MNM_MAP_RESULT] = MNM_MAP_REPLY_OK;
+        hw[MNM_MAP_GRID_WIDTH] = 16u;
+        hw[MNM_MAP_GRID_HEIGHT] = 16u;
+        hw[MNM_MAP_CENTER_X] = 8u;
+        hw[MNM_MAP_CENTER_Y] = 8u;
+        hw[MNM_MAP_ORIENTATION] = 0u;
+        hw[MNM_MAP_FOG_ENABLED] = 1u;
+        hw[MNM_MAP_CONCEALED_SAMPLE] = std::uint32_t(-128);
+        hw[MNM_MAP_LIGHT_SERIAL] = 2u;
+        hw[MNM_MAP_LIGHT_GENERATION] = 7u;
+        hw[MNM_MAP_LIGHT_TICK] = 10u;
+        hw[MNM_MAP_LIGHT_LAYERS] = 2u;
+        auto* cells = raw + MNM_MAP_CELLS;
+        for (unsigned i = 0; i < 256u; ++i) {
+            cells[i * 2u + 0u] = 0xe0u;
+            cells[i * 2u + 1u] = 0x07u;
+        }
+        // Packed 4-bit plane indices all 0.
+        std::memset(cells + 512u, 0, 128u);
+        mmFile.unmap(raw);
+    }
+    LiveMinimapReader v5Reader;
+    require(v5Reader.open(mmV5Dir), "LiveMinimapReader open MNMMAP05");
+    const auto v5Initial = v5Reader.read();
+    require(v5Initial && v5Initial->visibility.size() == 256u &&
+            v5Initial->visibility[0] == 0u && v5Initial->visibility[1] == 2u,
+            "MNMMAP05 initial fog decode mismatch");
+    // Advance published-light.bin WITHOUT changing minimap-terrain.bin MNM_MAP_RESPONSE!
+    {
+        QFile plFile(QDir(mmV5Dir).filePath("published-light.bin"));
+        require(plFile.open(QIODevice::ReadWrite), "reopen published-light.bin");
+        auto* plRaw = plFile.map(0, qint64(MNM_PL_BYTES));
+        require(plRaw != nullptr, "remap published-light.bin");
+        auto* pw = reinterpret_cast<std::uint32_t*>(plRaw);
+        pw[MNM_PL_SERIAL] = 3u;
+        pw[MNM_PL_TICK] = 11u;
+        plRaw[MNM_PL_HEADER + 0] = 0x10u; // cell 0 revealed
+        plRaw[MNM_PL_HEADER + 1] = 0x80u; // cell 1 concealed
+        pw[MNM_PL_SERIAL] = 4u;
+        plFile.unmap(plRaw);
+    }
+    const auto v5Updated = v5Reader.read();
+    require(v5Updated && v5Updated->visibility.size() == 256u &&
+            v5Updated->visibility[0] == 2u && v5Updated->visibility[1] == 0u,
+            "LiveMinimapReader must refresh fog from published-light.bin while 0x555990 is bypassed");
 
     LiveGameplayHud hud;
     QObject::connect(&hud, &LiveGameplayHud::spellSlotRequested, [&](std::uint32_t slot) {

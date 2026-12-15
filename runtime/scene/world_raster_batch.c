@@ -90,6 +90,7 @@ static int batch_reply(struct Surface* s,const u32* request){
  HeapFree(GetProcessHeap(),0,pixels);return okay;
 }
 static int continuous_finish(struct Surface*,const u32*);
+static int continuous_finish_lockless(struct Surface*,const u32*,void*);
 static int batch_finish(struct Surface* s){
  if(!batch_guard_open||!batch_count||!batch_identity(s))return 0;
  u32 h[16];batch_header(h,s);if(continuous_map)return journal_flush()&&continuous_finish(s,h);if(!journal_flush()||!batch_restore())return 0;
@@ -101,6 +102,12 @@ static int batch_finish_scene_bypass(struct Surface* s,int full_bypass){
  if(!batch_guard_open||batch_count||!batch_identity(s)||!continuous_map||!continuous_resident)return 0;
  u32 h[16];batch_header(h,s);h[13]=full_bypass?MNM_WORLD_BATCH_FULL_SCENE_BYPASS:MNM_WORLD_BATCH_SCENE_BYPASS;
  return journal_flush()&&continuous_finish(s,h);
+}
+static int batch_finish_scene_bypass_lockless(struct Surface* s,void* ddraw_object,int full_bypass){
+ if(batch_guard_open||!s||!ddraw_object||!continuous_map||!continuous_resident)return 0;
+ batch_count=0;
+ u32 h[16];batch_header(h,s);h[13]=full_bypass?MNM_WORLD_BATCH_FULL_SCENE_BYPASS:MNM_WORLD_BATCH_SCENE_BYPASS;
+ return journal_flush()&&continuous_finish_lockless(s,h,ddraw_object);
 }
 
 #include "world_continuous.c"

@@ -36,7 +36,8 @@ def build(selftest=False):
                 '/export:SceneWorldFrameObservationV1=_SceneWorldFrameObservationV1@12',
                 '/export:SceneDisplayFadeV1=_SceneDisplayFadeV1@12',
                 '/export:SceneDisplayFadeCompareV1=_SceneDisplayFadeCompareV1@0',
-                '/export:SceneHudCopyV1=_SceneHudCopyV1@8']
+                '/export:SceneHudCopyV1=_SceneHudCopyV1@8',
+                '/export:ScenePostQueueBypassCountV1=_ScenePostQueueBypassCountV1@0']
     if selftest:
         exports += ['/export:SceneInstallForTest=_SceneInstallForTest@4','/export:GlyphAdmissionForTest=_GlyphAdmissionForTest@0','/export:GlyphProductionForTest=_GlyphProductionForTest@0']
     subprocess.run(['lld-link',*exports,'/dll','/machine:x86','/entry:DllMain@12','/nodefaultlib','/safeseh:no',

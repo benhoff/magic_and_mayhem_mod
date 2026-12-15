@@ -278,6 +278,19 @@ static void live_scene_pe32_kind8_rng(u32 queue) {
     }
 }
 
+/* Non-consuming peek to confirm SM14 zero-queue producer bypass before skipping Lock. */
+static int live_scene_pe32_producer_bypass_peek(u32 queue) {
+    typedef u32 (__attribute__((stdcall)) *ProducerBypassFn)(u32);
+    static ProducerBypassFn fn;
+    static int checked;
+    if (!checked) {
+        checked = 1;
+        HANDLE mod = GetModuleHandleA("MnmTerrainHandoff.dll");
+        if (mod) fn = (ProducerBypassFn)GetProcAddress(mod, "TerrainHandoffProducerBypassPeekV1");
+    }
+    return fn && fn(queue) ? 1 : 0;
+}
+
 /* Query MnmTerrainHandoff.dll to confirm SM14 zero-queue PE32 producer/sort/
  * sweep bypass ran for this World (returns 1 only when queue.count == 0). */
 static int live_scene_pe32_producer_bypassed(u32 queue) {
@@ -292,7 +305,7 @@ static int live_scene_pe32_producer_bypassed(u32 queue) {
     return fn && fn(queue) ? 1 : 0;
 }
 
-static void live_scene_enter(u32 queue) {
+static void live_scene_enter_target(u32 queue,struct Surface* target) {
     if (!live_scene_queue) return;
     if (queue!=live_scene_queue || live_scene_forest_present) {
         u8* packet=live_scene_channel;
@@ -300,19 +313,23 @@ static void live_scene_enter(u32 queue) {
         const u32 prior=__atomic_load_n(serial,__ATOMIC_RELAXED);
         if (!(prior&1) && prior<0xfffffffeu) {
             __atomic_store_n(serial,prior+1,__ATOMIC_SEQ_CST);
-            struct Surface* target=queue==live_scene_queue?bound():0;
-            if (!target || get(packet+8)!=MNM_LSW_EXTENSIBLE_VERSION ||
+            struct Surface* resolved=queue==live_scene_queue?target:0;
+            if (!resolved || get(packet+8)!=MNM_LSW_EXTENSIBLE_VERSION ||
                 get(packet+MNM_LSW_WORLD)!=continuous_generation_low ||
                 get(packet+MNM_LSW_WORLD+4)!=continuous_generation_high ||
                 (!get(packet+MNM_LSW_STATUS) && !live_scene_pointer_hits(packet))) {
                 put(packet+MNM_LSW_BYTES_AT,0);
                 put(packet+MNM_LSW_STATUS,MNM_LSW_QUEUE_MISMATCH);
             } else {
-                put(packet+MNM_LSW_SURFACE,target->width);
-                put(packet+MNM_LSW_SURFACE+4,target->height);
+                put(packet+MNM_LSW_SURFACE,resolved->width);
+                put(packet+MNM_LSW_SURFACE+4,resolved->height);
             }
             __atomic_store_n(serial,prior+2,__ATOMIC_RELEASE);
         }
     } else live_scene_witness(queue);
     live_scene_queue=0;
+}
+
+static void live_scene_enter(u32 queue) {
+    live_scene_enter_target(queue,bound());
 }

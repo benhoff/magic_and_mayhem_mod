@@ -413,8 +413,11 @@ public:
                 connect(hudToggle,&QPushButton::toggled,this,[this,zoomBox](bool checked){
                     nativeHudRequested_=checked;
                     zoomBox->setEnabled(checked);
-                    if(!checked&&liveHud_)liveHud_->setVisible(false);
-                    if(!checked&&presentation_)presentation_->setPausedBannerVisible(false);
+                    if(!checked){
+                        if(liveHud_)liveHud_->setVisible(false);
+                        if(presentation_)presentation_->setPausedBannerVisible(false);
+                        if(liveMenus_&&liveMenus_->hudActionsAvailable())liveMenus_->hudActions().setNativeHudActive(false);
+                    }
                     syncNativeViewport();
                 });
                 connect(liveHud_,&LiveGameplayHud::spellSlotRequested,this,[this](std::uint32_t slot){
@@ -482,6 +485,7 @@ public:
                 // Keep Native HUD stable across transient seqlock/atlas-warmup gaps while
                 // inWorld; hide immediately when leaving World or when PE32 reports !ready.
                 const bool showHud=nativeHudRequested_&&inWorld&&(hudState?hudState->ready:liveHud_->isVisible());
+                if(liveMenus_->hudActionsAvailable())liveMenus_->hudActions().setNativeHudActive(showHud);
                 if(liveHud_->isVisible()!=showHud){
                     liveHud_->setVisible(showHud);
                     syncNativeViewport();
@@ -928,6 +932,7 @@ private:
         voices_.reset();media_.reset();if(input_)input_->suspend(residentTerminal_);
         if(boxSelect_)boxSelect_->setSelectionRect(std::nullopt);
         if(liveHud_){liveHud_->setVisible(false);liveHud_->applyState(std::nullopt);}
+        if(liveMenus_&&liveMenus_->hudActionsAvailable())liveMenus_->hudActions().setNativeHudActive(false);
         if(input_)input_->setTarget(0);
         if(input_)input_->setState(nullptr);
         inputTimer_.stop();inputState_.reset();

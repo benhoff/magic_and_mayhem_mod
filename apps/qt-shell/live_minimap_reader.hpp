@@ -35,6 +35,12 @@ public:
         light_.reset();
         version_ = 0;
         lastResponse_ = 0;
+        lastLightSerial_ = 0;
+        cachedLightGen_ = 0;
+        cachedLightLayers_ = 0;
+        cachedFogEnabled_ = false;
+        cachedConcealed_ = 0;
+        cachedPackedPlanes_.clear();
         cached_.reset();
         evidenceDir_.clear();
     }
@@ -56,6 +62,7 @@ public:
         const auto response = __atomic_load_n(header + MNM_MAP_RESPONSE, __ATOMIC_ACQUIRE);
         if (!response) return cached_;
         if (response == lastResponse_ && cached_) {
+            refreshLiveLight();
             applyDynamicViewportFootprint(*cached_, nativeViewportSize, orientationOverride);
             return cached_;
         }
@@ -153,6 +160,19 @@ public:
         }
 
         lastResponse_ = response;
+        lastLightSerial_ = lightSerial;
+        cachedFogEnabled_ = fog.enabled;
+        cachedConcealed_ = fog.concealed;
+        if (lightPlane && planes > 0u) {
+            cachedLightGen_ = header[MNM_MAP_LIGHT_GENERATION];
+            cachedLightLayers_ = header[MNM_MAP_LIGHT_LAYERS];
+            const std::size_t packedBytes = (count + 1u) / 2u;
+            cachedPackedPlanes_.assign(packedPlanes, packedPlanes + packedBytes);
+        } else {
+            cachedLightGen_ = 0u;
+            cachedLightLayers_ = 0u;
+            cachedPackedPlanes_.clear();
+        }
         cached_ = std::move(snap);
         return cached_;
     }
@@ -227,12 +247,46 @@ private:
         }
     }
 
+    void refreshLiveLight() {
+        if (!light_ || !cached_ || cachedPackedPlanes_.empty() || !cachedLightGen_ || !cachedLightLayers_) {
+            return;
+        }
+        const auto cur = light_->latest();
+        if (!cur.serial || cur.serial == lastLightSerial_ ||
+            cur.generation != cachedLightGen_ ||
+            cur.width != std::uint32_t(cached_->mapWidth) ||
+            cur.height != std::uint32_t(cached_->mapHeight) ||
+            cur.layers != cachedLightLayers_) {
+            return;
+        }
+        const std::size_t count = std::size_t(cached_->mapWidth) * std::size_t(cached_->mapHeight);
+        const std::uint32_t planes = (cur.layers + 1u) / 2u;
+        if (!planes || cachedPackedPlanes_.size() < (count + 1u) / 2u) return;
+        std::vector<std::uint8_t> vis(count);
+        const mnm::reconstruction::MinimapFog fog{cachedFogEnabled_, cachedConcealed_};
+        for (std::size_t i = 0; i < count; ++i) {
+            const unsigned plane = (cachedPackedPlanes_[i / 2u] >> ((i & 1u) * 4u)) & 15u;
+            if (plane >= planes) return;
+            const std::uint8_t sample = cur.samples[std::size_t(plane) * count + i];
+            vis[i] = fog.hidden(sample) ? 0u : 2u;
+        }
+        if (!light_->current(cur.serial)) return;
+        cached_->visibility = std::move(vis);
+        lastLightSerial_ = cur.serial;
+    }
+
     QString evidenceDir_;
     const std::uint8_t* mapping_ = nullptr;
     std::size_t mappingSize_ = 0;
     std::uint32_t version_ = 0;
     std::uint32_t lastResponse_ = 0;
     QSize lastPe32Viewport_;
+    std::uint32_t lastLightSerial_ = 0;
+    std::uint32_t cachedLightGen_ = 0;
+    std::uint32_t cachedLightLayers_ = 0;
+    bool cachedFogEnabled_ = false;
+    std::int32_t cachedConcealed_ = 0;
+    std::vector<std::uint8_t> cachedPackedPlanes_;
     std::unique_ptr<mnm::protocol::PublishedLightReader> light_;
     std::optional<mnm::hud::HudMinimapSnapshot> cached_;
 };

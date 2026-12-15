@@ -308,6 +308,20 @@ void LiveGameplayHud::applyState(const std::optional<HudActionsState>& state,
     if (minimap && minimap->mapWidth > 0 && minimap->mapHeight > 0) {
         mm = *minimap;
         mm.orientation = state->cameraView & 3u;
+        if (state->cameraCellX >= 0 && state->cameraCellY >= 0 &&
+            state->cameraCellX < mm.mapWidth && state->cameraCellY < mm.mapHeight) {
+            const double dx = double(state->cameraCellX) - double(mm.cameraCenter.x);
+            const double dy = double(state->cameraCellY) - double(mm.cameraCenter.y);
+            mm.cameraCenter = mnm::hud::CellCoord{state->cameraCellX, state->cameraCellY, 0};
+            if (!mm.cameraViewportCells.isEmpty() && (dx != 0.0 || dy != 0.0)) {
+                mm.cameraViewportCells.translate(dx, dy);
+            }
+            if (mm.cameraViewportQuad && (dx != 0.0 || dy != 0.0)) {
+                for (auto& pt : *mm.cameraViewportQuad) {
+                    pt += QPointF(dx, dy);
+                }
+            }
+        }
     } else {
         mm.mapWidth = int(state->mapWidth);
         mm.mapHeight = int(state->mapHeight);

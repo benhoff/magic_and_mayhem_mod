@@ -1,18 +1,106 @@
 /* Included after idle_creatures.h in bridge.c. Executed only on the World/input
  * owner thread. Reads host semantic HUD action requests and publishes read-only
  * HUD state (vitals, mana, control limit, spell/item bar, active units) over
- * the versioned pointer-free hud_actions_v1 (V2) channel. */
+ * the versioned pointer-free hud_actions_v1 (V3) channel. Also owns the live
+ * native-HUD ownership lease and #1 post-scene HUD group bypass (0x46ecf0..0x46ed99). */
 #include "../../protocols/include/mnm/hud_actions_v1.h"
 
 static u32 hud_ack, hud_outcome, hud_heartbeat, hud_seen, hud_was_ready;
 static u32 hud_epoch = 1, hud_session, hud_owner = 80;
+static u32 hud_native_active_live, hud_bypass_disabled_checked, hud_bypass_disabled;
+static u32 hud_bypass_group1_count, hud_group1_installed;
 
-static void hud_new_epoch(void) {
-    if (!++hud_epoch) hud_epoch = 1;
+static const u32 mnm_hud_group1_resume __asm__("mnm_hud_group1_resume") __attribute__((used)) = 0x46ecf5u;
+static const u32 mnm_hud_group1_skip   __asm__("mnm_hud_group1_skip")   __attribute__((used)) = 0x46ed99u;
+
+static int hud_bypass_env_disabled(void) {
+    if (!hud_bypass_disabled_checked) {
+        hud_bypass_disabled_checked = 1u;
+        char flag[4];
+        u32 n = GetEnvironmentVariableA("MNM_NATIVE_HUD_BYPASS", flag, sizeof flag);
+        if (n == 1u && flag[0] == '0') hud_bypass_disabled = 1u;
+    }
+    return hud_bypass_disabled != 0u;
 }
 
 static int hud_any_world(void) {
     return world() || summon_quick_world();
+}
+
+static int hud_native_bypass_active(void) {
+    if (!enabled || !hud_native_active_live || hud_bypass_env_disabled() || !owned_thread())
+        return 0;
+    if ((GetTickCount() - hud_seen) > MNM_HUD_ACTIONS_LEASE_MS)
+        return 0;
+    return hud_any_world();
+}
+
+static int hud_group1_bypass_check(void) __asm__("mnm_hud_group1_bypass_check") __attribute__((used));
+static int hud_group1_bypass_check(void) {
+    const u32 error = GetLastError();
+    if (!hud_native_bypass_active()) {
+        SetLastError(error);
+        return 0;
+    }
+    /* Preserve spell/item bar non-drawing state in 0x6a2dd0:
+     * - Advance selection frame counter (+0x191c mod 12).
+     * - On rare ticks with pending cooldown/item-charge expiry (+0x183c != 0),
+     *   run original 0x4d69e0 so 0x4d53d0 updates charges/slots, while still
+     *   skipping the remaining 7 post-scene HUD draws (0x46ed03..0x46ed99). */
+    u8* bar = (u8*)0x6a2dd0u;
+    if (readable((void*)0x6a2dd4u, 4u) && get((void*)0x6a2dd4u) != 0u &&
+        readable(bar, 0x1924u) && get(bar + 0x1876u) != 0u && bar[0x1920u] == 0u) {
+        if (get(bar + 0x183cu) != 0u) {
+            typedef void (THIS *SpellBarUpdateFn)(void*);
+            ((SpellBarUpdateFn)0x4d69e0u)(bar);
+        } else {
+            u32 anim = get(bar + 0x191cu) + 1u;
+            if (anim >= 12u) anim = 0u;
+            put(bar + 0x191cu, anim);
+        }
+    }
+    ++hud_bypass_group1_count;
+    SetLastError(error);
+    return 1;
+}
+
+static void __attribute__((naked)) hud_group1_entry(void) {
+    __asm__ volatile(
+        "pushfl\n pushal\n call mnm_hud_group1_bypass_check\n"
+        "testl %eax, %eax\n jz 1f\n"
+        "popal\n popfl\n jmp *mnm_hud_group1_skip\n"
+        "1: popal\n popfl\n movl 0x6a2dd4, %eax\n jmp *mnm_hud_group1_resume\n");
+}
+
+static void hud_group1_bypass_install(void) {
+    if (hud_group1_installed || hud_bypass_env_disabled()) return;
+    static const u8 expected_entry[5] = {0xa1, 0xd4, 0x2d, 0x6a, 0x00};
+    static const u8 expected_skip[5]  = {0xa1, 0x7c, 0xdf, 0x6d, 0x00};
+    static const u8 expected_bar[5]   = {0x51, 0x53, 0x56, 0x8b, 0xf1};
+    if (!same(0x46ecf0u, expected_entry, 5u) ||
+        !same(0x46ed99u, expected_skip, 5u) ||
+        !same(0x4d69e0u, expected_bar, 5u)) {
+        return;
+    }
+    u32 old = 0u, unused = 0u;
+    if (!VirtualProtect((void*)0x46ecf0u, 5u, 0x40u, &old)) return;
+    *(u8*)0x46ecf0u = 0xe9u;
+    put((void*)0x46ecf1u, (u32)&hud_group1_entry - 0x46ecf5u);
+    FlushInstructionCache(GetCurrentProcess(), (void*)0x46ecf0u, 5u);
+    VirtualProtect((void*)0x46ecf0u, 5u, old, &unused);
+    hud_group1_installed = 1u;
+}
+
+static u32 hud_query_peer_u32(const char* dll_name, const char* proc_name) {
+    typedef u32 (WIN *CountFn)(void);
+    void* mod = GetModuleHandleA(dll_name);
+    if (!mod) return 0u;
+    CountFn fn = (CountFn)GetProcAddress(mod, proc_name);
+    return fn ? fn() : 0u;
+}
+
+static void hud_new_epoch(void) {
+    if (!++hud_epoch) hud_epoch = 1;
 }
 
 static int hud_find_wizard(u32* out_slot) {
@@ -273,7 +361,8 @@ static void hud_actions_step(u32* p) {
         host[i] = __atomic_load_n(p + MNM_HACT_ALIVE + i, __ATOMIC_RELAXED);
     __atomic_thread_fence(__ATOMIC_ACQUIRE);
     if (seq != __atomic_load_n(p + MNM_HACT_HOST_SEQ, __ATOMIC_ACQUIRE)) return;
-    if (host[0] > 1u || host[5] > MNM_HUD_ACTION_MAX || host[9] || host[10]) return;
+    if (host[0] > 1u || host[5] > MNM_HUD_ACTION_MAX ||
+        (host[9] & ~MNM_HUD_HOST_ALL_FLAGS) != 0u || host[10]) return;
 
     u32 now = GetTickCount();
     if (host[1] != hud_heartbeat) {
@@ -282,6 +371,7 @@ static void hud_actions_step(u32* p) {
     }
     int ready = host[0] && host[1] && (now - hud_seen <= MNM_HUD_ACTIONS_LEASE_MS) &&
                 hud_any_world() && capture();
+    hud_native_active_live = (ready && (host[9] & MNM_HUD_HOST_FLAG_NATIVE_HUD_ACTIVE)) ? 1u : 0u;
     if ((!ready && hud_was_ready) ||
         (ready && (snapshot.session != hud_session || snapshot.owner != hud_owner))) {
         hud_new_epoch();
@@ -362,6 +452,13 @@ static void hud_actions_step(u32* p) {
     out[MNM_HACT_OUTCOME - MNM_HACT_READY] = hud_outcome;
     out[MNM_HACT_ACTIVE_SPELL_SLOT - MNM_HACT_READY] = MNM_HUD_SLOT_NONE;
     out[MNM_HACT_WIZARD_SLOT - MNM_HACT_READY] = MNM_HUD_SLOT_NONE;
+    out[MNM_HACT_CAMERA_CELL_X - MNM_HACT_READY] = 0xffffffffu;
+    out[MNM_HACT_CAMERA_CELL_Y - MNM_HACT_READY] = 0xffffffffu;
+    out[MNM_HACT_BYPASS_HUD_GROUP1 - MNM_HACT_READY] = hud_bypass_group1_count;
+    out[MNM_HACT_BYPASS_MINIMAP - MNM_HACT_READY] =
+        hud_query_peer_u32("MnmMinimapWriters.dll", "MinimapBypassCountV1");
+    out[MNM_HACT_BYPASS_POST_QUEUE - MNM_HACT_READY] =
+        hud_query_peer_u32("MnmScene.dll", "ScenePostQueueBypassCountV1");
 
     if (ready) {
         u32 pool = get((void*)0x6def58);
@@ -427,6 +524,10 @@ static void hud_actions_step(u32* p) {
             out[MNM_HACT_MAP_WIDTH - MNM_HACT_READY] = get(map + 4u);
             out[MNM_HACT_MAP_HEIGHT - MNM_HACT_READY] = get(map + 8u);
             out[MNM_HACT_MAP_LAYERS - MNM_HACT_READY] = get(map + 12u);
+        }
+        if (readable((void*)0x689ba1u, 0x6188u)) {
+            out[MNM_HACT_CAMERA_CELL_X - MNM_HACT_READY] = get((void*)(0x689ba1u + 0x6180u));
+            out[MNM_HACT_CAMERA_CELL_Y - MNM_HACT_READY] = get((void*)(0x689ba1u + 0x6184u));
         }
 
         u8* bar = (void*)0x6a2dd0;
@@ -509,4 +610,11 @@ __declspec(dllexport) void WIN RtsHudActionsV1(u32* words, u32 bytes) {
         hud_actions_step(words);
     }
     SetLastError(error);
+}
+
+__declspec(dllexport) u32 WIN RtsControlsNativeHudActiveV1(void) {
+    u32 error = GetLastError();
+    u32 active = hud_native_bypass_active() ? 1u : 0u;
+    SetLastError(error);
+    return active;
 }

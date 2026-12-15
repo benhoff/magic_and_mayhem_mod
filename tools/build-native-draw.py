@@ -93,6 +93,7 @@ def build(output, declared=None):
                'NativeDrawCpuLeaseSnapshotV1': ('NativeDrawCpuLeaseSnapshotV1', 16),
                'NativeDrawCpuGuardWorldV1': ('NativeDrawCpuGuardWorldV1', 4),
                'NativeDrawCpuGuardWorldV2': ('NativeDrawCpuGuardWorldV2', 8),
+               'NativeDrawObjectPixelsV1': ('NativeDrawObjectPixelsV1', 8),
                'NativeDrawProducerCountV1': ('NativeDrawProducerCountV1', 12),
                'NativeDrawAnchor': ('NativeDrawAnchor', 0),
                'NativeDrawStatusStage': ('NativeDrawStatusStage', 0),

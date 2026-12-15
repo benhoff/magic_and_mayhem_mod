@@ -74,6 +74,35 @@ _terrain_draw_bypass_entry:
     popfl
     ret
 
+.globl _post_queue_lockless_entry
+_post_queue_lockless_entry:
+    pushfl
+    pushal
+    movl %esp, %ebx
+    subl $527, %esp
+    andl $-16, %esp
+    fxsave (%esp)
+    cld
+    subl $8, %esp
+    pushl %esi
+    pushl %ebp
+    call _post_queue_lockless_observe
+    addl $16, %esp
+    testl %eax, %eax
+    jnz 1f
+    fxrstor (%esp)
+    movl %ebx, %esp
+    popal
+    popfl
+    movl $0x6a49e0, %ecx
+    jmp *_post_queue_lockless_resume
+1:
+    fxrstor (%esp)
+    movl %ebx, %esp
+    popal
+    popfl
+    jmp *_post_queue_lockless_skip
+
 observe 0
 observe 1
 observe 2

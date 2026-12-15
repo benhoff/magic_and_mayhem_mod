@@ -273,6 +273,7 @@ CommandConsumerState CommandConsumer::state() const{return impl_->state;}
 const CommandResult& CommandConsumer::result() const{return impl_->output;}
 std::uint64_t CommandConsumer::preparedGeneration() const{return impl_->recipe && impl_->recipe->ready() && impl_->recipe->hasWorldOutput()?impl_->recipe->generation():0;}
 std::uint64_t CommandConsumer::sealedGeneration() const{return impl_->recipe && impl_->recipe->sealedReady() && impl_->recipe->hasWorldOutput()?impl_->recipe->generation():0;}
+QSize CommandConsumer::sealedWorldSize() const{return impl_->recipe?impl_->recipe->worldSize():QSize{};}
 CommandDisplayState CommandConsumer::displayState() const{
     const auto& p=impl_->recipe;
     return p?CommandDisplayState{p->generation(),p->sealedReady(),p->hasWorldOutput(),p->ready(),p->sealedSourceGeneration()}:CommandDisplayState{};

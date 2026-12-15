@@ -100,6 +100,7 @@ public:
     std::uint64_t preparedGeneration() const;
     void presentPrepared(const GpuFrame&,std::uint64_t generation);
     std::uint64_t sealedGeneration() const;
+    QSize sealedWorldSize() const;
     CommandDisplayState displayState() const;
     bool presentImportedSealed();
     void presentSealed(const GpuFrame&,std::uint64_t generation);

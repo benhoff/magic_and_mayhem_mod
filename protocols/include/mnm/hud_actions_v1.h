@@ -1,15 +1,15 @@
 #ifndef MNM_HUD_ACTIONS_V1_H
 #define MNM_HUD_ACTIONS_V1_H
-/* 2048-byte LE <menu-channel>.hud-actions (V2); semantic HUD actions & read-only
+/* 2048-byte LE <menu-channel>.hud-actions (V3); semantic HUD actions & read-only
  * live HUD state snapshot. Pure numeric values, never host/PE32 pointers.
  *
  * Header words 0..3:
- *   0..1: magic ("MNMH", "UDA1"), 2: version (2), 3: bytes (2048).
+ *   0..1: magic ("MNMH", "UDA1"), 2: version (3), 3: bytes (2048).
  *
  * Host words 4..15 (only host writes, seqlock at word 4):
  *   4: host_seq, 5: alive, 6: heartbeat, 7: request_id, 8: expected_epoch,
  *   9: expected_owner, 10: action, 11: arg0, 12: arg1, 13: arg2,
- *   14..15: reserved zero.
+ *   14: host_flags (MNM_HUD_HOST_FLAG_*), 15: reserved zero.
  *
  * Engine words 16..511 (only PE32 writes, seqlock at word 16):
  *   16: engine_seq, 17: ready, 18: epoch, 19: owner, 20: ack_id, 21: outcome,
@@ -31,12 +31,14 @@
  *     +1: (health & 0xffff) | ((max_health & 0xffff) << 16)
  *     +2: (cx & 0x3ff) | ((cy & 0x3ff) << 10) | ((cz & 0x3ff) << 20)
  *     +3: (owner & 0xff) | ((action & 0xff) << 8)
- *   462..511: reserved zero.
+ *   462: camera_cell_x, 463: camera_cell_y,
+ *   464: bypass_hud_group1, 465: bypass_minimap, 466: bypass_post_queue,
+ *   467..511: reserved zero.
  */
 #define MNM_HUD_ACTIONS_SUFFIX ".hud-actions"
 #define MNM_HUD_ACTIONS_BYTES 2048u
 #define MNM_HUD_ACTIONS_WORDS 512u
-#define MNM_HUD_ACTIONS_VERSION 2u
+#define MNM_HUD_ACTIONS_VERSION 3u
 #define MNM_HUD_ACTIONS_MAGIC0 0x484d4e4du /* MNMH */
 #define MNM_HUD_ACTIONS_MAGIC1 0x31414455u /* UDA1 */
 #define MNM_HUD_ACTIONS_LEASE_MS 1000u
@@ -99,6 +101,11 @@ enum {
 };
 
 enum {
+    MNM_HUD_HOST_FLAG_NATIVE_HUD_ACTIVE = 1u << 0,
+    MNM_HUD_HOST_ALL_FLAGS              = MNM_HUD_HOST_FLAG_NATIVE_HUD_ACTIVE
+};
+
+enum {
     MNM_HACT_HOST_SEQ               = 4u,
     MNM_HACT_ALIVE                  = 5u,
     MNM_HACT_HEARTBEAT              = 6u,
@@ -109,6 +116,7 @@ enum {
     MNM_HACT_ARG0                   = 11u,
     MNM_HACT_ARG1                   = 12u,
     MNM_HACT_ARG2                   = 13u,
+    MNM_HACT_HOST_FLAGS             = 14u,
     MNM_HACT_ENGINE_SEQ             = 16u,
     MNM_HACT_READY                  = 17u,
     MNM_HACT_EPOCH                  = 18u,
@@ -145,7 +153,12 @@ enum {
     MNM_HACT_RESERVED_49            = 49u,
     MNM_HACT_SLOTS_FIRST            = 50u,
     MNM_HACT_UNITS_FIRST            = 206u,
-    MNM_HACT_ENGINE_RES_FIRST       = 462u
+    MNM_HACT_CAMERA_CELL_X          = 462u,
+    MNM_HACT_CAMERA_CELL_Y          = 463u,
+    MNM_HACT_BYPASS_HUD_GROUP1      = 464u,
+    MNM_HACT_BYPASS_MINIMAP         = 465u,
+    MNM_HACT_BYPASS_POST_QUEUE      = 466u,
+    MNM_HACT_ENGINE_RES_FIRST       = 467u
 };
 
 static inline int mnm_hud_actions_header(const unsigned int* p) {

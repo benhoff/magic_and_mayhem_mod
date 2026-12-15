@@ -1024,6 +1024,20 @@ static u32 __attribute__((thiscall)) world_producer_visibility(void* queue) {
     return assembly_visibility(queue);
 }
 
+/* Non-consuming preflight for MnmScene.dll lockless post-queue bypass. */
+__attribute__((used)) u32 __attribute__((stdcall)) TerrainHandoffProducerBypassPeekV1(u32 queue) {
+    if (!wp_bypass.active || !queue || wp_bypass.queue != queue ||
+        GetCurrentThreadId() != owner || assembly_queue ||
+        world_snapshot.early_mode == MNM_WAE_CONTINUOUS)
+        return 0u;
+    return (readable(queue, 16u) && word((void*)(queue + 8u)) == 0u) ? 1u : 0u;
+}
+
+/* Monotonic terrain load/edit revision so MnmMinimapWriters.dll refreshes on map changes. */
+__attribute__((used)) u32 __attribute__((stdcall)) TerrainHandoffMapRevisionV1(void) {
+    return sequence;
+}
+
 /* Exported for MnmScene.dll to confirm zero-queue PE32 producer bypass on this World. */
 __attribute__((used)) u32 __attribute__((stdcall)) TerrainHandoffProducerBypassV1(u32 queue) {
     if (!wp_bypass.active || !queue || wp_bypass.queue != queue ||

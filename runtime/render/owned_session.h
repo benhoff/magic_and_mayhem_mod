@@ -148,6 +148,7 @@ static struct SessionSurface* session_surface(void* object,const struct Snapshot
     if(!session_record(1,fields,28,pixels->data,pixels->length))return 0;return s;
 }
 static i32 (WIN *game_cpu_history)(const void*,u32,u32,u32,u32,u32);
+static i32 (WIN *game_native_object_pixels)(const void*,u32*);
 static i32 (WIN *game_native_cpu_transfer)(void*,u32*,const u16*,u32);
 static i32 (WIN *game_native_cpu_snapshot)(void*,u32*,u8*,u32);
 static i32 (WIN *game_native_cpu_lease_snapshot)(void*,const u32*,u16*,u32);
@@ -252,6 +253,68 @@ __declspec(dllexport) int WIN RenderResidentWorldV1(u32 pixels,u32 width,u32 hei
     lock->resident=1;lock->gpu_history=1;
     struct GameSurface* owned=game_surface_find(lock->object,0);if(owned)owned->gpu_history=1;
     ok=1;lock_diagnostic("resident_world_bound",lock->object,lock->kind,generation_low,generation_high,0,0,0);
+ done:
+    if(!ok)game_session_gap(4);game_tracker_release();SetLastError(error);return ok;
+}
+static void session_done(void);
+/* Read-only preflight for lockless SM14 resident-World binding (no Lock/Unlock).
+ * Never signals game_session_gap on refusal; caller falls back to original Lock. */
+__declspec(dllexport) int WIN RenderResidentWorldLocklessReadyV1(
+    void* object,u32 pixels,u32 width,u32 height,u32 stride){
+    (void)pixels;
+    u32 error=GetLastError();int ok=0;
+    if(!game_resident_world || !object || !game_cpu_history || !game_native_object_pixels ||
+       !mnm_world_batch_extent(width,height,stride)){SetLastError(error);return 0;}
+    struct CommandLease callback __attribute__((cleanup(command_gate_leave)))=command_gate_enter();
+    if(!callback.observe){SetLastError(error);return 0;}
+    struct GameCopyLease admission __attribute__((cleanup(game_copy_leave)))=game_copy_bind_enter();
+    if(!admission.observe || !game_tracker_acquire()){SetLastError(error);return 0;}
+    game_surface_sync();
+    for(u32 i=0;i<32;++i)
+        if(game_locks[i].active && game_alias_same(game_locks[i].object,object))goto done;
+    struct GameSurface* owned=game_surface_find(object,0);
+    if(!owned || owned->dc || owned->primary)goto done;
+    struct SessionSurface* surface=session_find(object);
+    if(!surface || surface->dc_pending || surface->width!=width || surface->height!=height ||
+       surface->bits!=16 || surface->r!=0xf800 || surface->g!=0x7e0 || surface->b!=31)goto done;
+    u32 live[4]={0,0,0,0};
+    if(game_native_object_pixels(object,live) || !live[0] || live[1]!=width || live[2]!=height || live[3]!=stride)goto done;
+    ok=1;
+ done:
+    game_tracker_release();SetLastError(error);return ok;
+}
+__declspec(dllexport) int WIN RenderResidentWorldLocklessV1(
+    void* object,u32 pixels,u32 width,u32 height,u32 stride,
+    u32 generation_low,u32 generation_high,u32 nonce_low,u32 nonce_high){
+    (void)pixels;
+    u32 error=GetLastError();int ok=0;
+    if(!game_resident_world || !object || !game_cpu_history || !game_native_object_pixels ||
+       !mnm_world_batch_extent(width,height,stride) ||
+       (!generation_low&&!generation_high) || (!nonce_low&&!nonce_high)){SetLastError(error);return 0;}
+    struct CommandLease callback __attribute__((cleanup(command_gate_leave)))=command_gate_enter();
+    if(!callback.observe){SetLastError(error);return 0;}
+    struct GameCopyLease admission __attribute__((cleanup(game_copy_leave)))=game_copy_bind_enter();
+    if(!admission.observe || !game_tracker_acquire()){SetLastError(error);return 0;}
+    game_surface_sync();
+    for(u32 i=0;i<32;++i)
+        if(game_locks[i].active && game_alias_same(game_locks[i].object,object))goto done;
+    struct GameSurface* owned=game_surface_find(object,0);
+    if(!owned || owned->dc || owned->primary)goto done;
+    struct SessionSurface* surface=session_find(object);
+    if(!surface || surface->dc_pending || surface->width!=width || surface->height!=height ||
+       surface->bits!=16 || surface->r!=0xf800 || surface->g!=0x7e0 || surface->b!=31)goto done;
+    u32 live[4]={0,0,0,0};
+    if(game_native_object_pixels(object,live) || !live[0] || live[1]!=width || live[2]!=height || live[3]!=stride)goto done;
+    u32 fields[5]={surface->id,generation_low,generation_high,nonce_low,nonce_high};
+    if(!session_record(MNM_RENDER_STREAM_V4_OPERATION_WORLD,fields,20,0,0))goto done;
+    if(game_cpu_history((void*)live[0],1,generation_low,generation_high,nonce_low,nonce_high))goto done;
+    owned->gpu_history=1;
+    owned->generation=++game_surface_generation;
+    owned->generation_origin=8;
+    owned->generation_caller=0x4fd52cu;
+    owned->generation_owner=GetCurrentThreadId();
+    session_done();
+    ok=1;lock_diagnostic("resident_world_lockless",object,0,generation_low,generation_high,0,0,0);
  done:
     if(!ok)game_session_gap(4);game_tracker_release();SetLastError(error);return ok;
 }

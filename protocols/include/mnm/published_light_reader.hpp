@@ -42,6 +42,30 @@ public:
             __atomic_load_n(words_ + MNM_PL_SERIAL, __ATOMIC_ACQUIRE) == serial;
     }
 
+    struct Latest {
+        std::uint32_t serial = 0;
+        std::uint32_t generation = 0;
+        std::uint32_t width = 0;
+        std::uint32_t height = 0;
+        std::uint32_t layers = 0;
+        const std::uint8_t* samples = nullptr;
+    };
+
+    Latest latest() const noexcept {
+        const auto serial = __atomic_load_n(words_ + MNM_PL_SERIAL, __ATOMIC_ACQUIRE);
+        if (!serial || (serial & 1u)) return {};
+        const Latest out{
+            serial, read(MNM_PL_GENERATION), read(MNM_PL_WIDTH),
+            read(MNM_PL_HEIGHT), read(MNM_PL_LAYERS),
+            reinterpret_cast<const std::uint8_t*>(words_) + MNM_PL_HEADER
+        };
+        if (!out.generation || !out.width || out.width > MNM_TH_MAX_XY ||
+            !out.height || out.height > MNM_TH_MAX_XY || !out.layers || out.layers > MNM_TH_MAX_Z) {
+            return {};
+        }
+        return out;
+    }
+
     const std::uint8_t* bind(std::uint32_t serial, std::uint32_t generation, std::uint32_t tick,
                             std::uint32_t width, std::uint32_t height, std::uint32_t layers) const {
         if (!generation || !width || width > MNM_TH_MAX_XY || !height || height > MNM_TH_MAX_XY ||
