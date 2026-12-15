@@ -1,0 +1,273 @@
+#pragma once
+#include "../../assets/scenario_script.hpp"
+#include "../../game/simulation/scenario_runner.hpp"
+#include "../command-session/runtime.hpp"
+#include "encounter.hpp"
+#include <cstdint>
+#include <filesystem>
+#include <map>
+#include <optional>
+#include <set>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace mnm::encounter {
+
+enum class MissionOutcome : std::uint32_t {
+  inProgress = 0,
+  victory = 1,
+  defeat = 2,
+};
+
+// Maps between ScenarioScript/EVT region coordinates and the LiveSession map
+// dimensions. Defaults to 1:1 identity when scriptExtent is zero.
+struct MissionCoordinateTransform {
+  int scriptWidth = 0;
+  int scriptHeight = 0;
+  int arenaWidth = 0;
+  int arenaHeight = 0;
+
+  cs::model::Cell toArena(const game::Point &p, int arenaDepth) const;
+  game::Point toScript(const cs::model::Cell &c) const;
+};
+
+struct MissionActorBinding {
+  std::string name;
+  std::string army;
+  unsigned slot = 0;
+  std::uint32_t generation = 0;
+  int owner = 0;
+  std::int32_t speciesId = 0;
+  bool isWizard = false;
+  bool keyCharacter = false;
+  bool guard = false;
+  bool exited = false;
+  bool discovered = false;
+  std::vector<std::int32_t> artefacts;
+  game::Point lastScriptPosition{};
+  cs::model::Cell lastArenaPosition{};
+};
+
+struct MissionPortal {
+  std::uint32_t eventId = 0;
+  std::string locationName;
+  game::Point scriptPosition{};
+  cs::model::Cell arenaPosition{};
+  std::optional<std::int32_t> countdown;
+  bool open = true;
+};
+
+struct MissionDialogueRecord {
+  std::uint32_t eventId = 0;
+  std::uint64_t tick = 0;
+  game::ScenarioDialogueAction action;
+  bool acknowledged = false;
+};
+
+struct MissionExecutionStats {
+  std::uint32_t deploymentsExecuted = 0;
+  std::uint32_t trapsExecuted = 0;
+  std::uint32_t terrainEditsExecuted = 0;
+  std::uint32_t commandsIssued = 0;
+  std::uint32_t diplomacyUpdates = 0;
+  std::uint32_t experienceAwards = 0;
+  std::uint32_t portalsOpened = 0;
+  std::uint32_t dialoguesEmitted = 0;
+  std::uint32_t flagsSet = 0;
+};
+
+struct MissionStepReport {
+  std::uint32_t simulationTick = 0;
+  std::uint64_t scenarioTick = 0;
+  bool pausedForDialogue = false;
+  std::optional<std::uint32_t> pendingDialogueEventId;
+  std::vector<game::CreatureRuleEvent> simulationEvents;
+  std::vector<game::ScenarioAction> scenarioActions;
+  MissionOutcome outcome = MissionOutcome::inProgress;
+};
+
+struct CampaignMissionConfig {
+  std::string playerName = "Cornelius";
+  std::string playerArmy = "Cornelius";
+  std::string rivalName;
+  std::string rivalArmy;
+  bool startEnemyWizardDormant = false;
+  bool pauseSimulationOnDialogue = true;
+  MissionCoordinateTransform coordTransform{};
+  std::set<std::int32_t> completedRegions;
+};
+
+struct CampaignMissionCheckpoint {
+  game::State simulationState;
+  game::Bytes runnerSnapshot;
+  CampaignMissionConfig config;
+  std::vector<MissionActorBinding> actors;
+  std::map<std::string, int> armyOwners;
+  std::vector<MissionPortal> portals;
+  std::vector<MissionDialogueRecord> dialogues;
+  std::set<std::int32_t> gainedItems;
+  std::set<std::uint32_t> awardedIngredients;
+  std::int64_t totalExperience = 0;
+  MissionOutcome outcome = MissionOutcome::inProgress;
+  MissionExecutionStats stats;
+};
+
+game::Bytes encodeMissionCheckpoint(const CampaignMissionCheckpoint &checkpoint);
+CampaignMissionCheckpoint decodeMissionCheckpoint(const game::Bytes &bytes);
+
+// Headless S7b mission session coupling ScenarioRunner to a resident LiveSession.
+// Snapshots live actors, artefacts, and visibility into ScenarioRunner, executes
+// emitted ScenarioActions transactionally against LiveSession (CMD1 v33), and
+// supports byte-exact cold checkpoint save & resume.
+class CampaignMissionSession {
+public:
+  CampaignMissionSession(Profile profile,
+                         std::shared_ptr<const cs::Runtime> runtime,
+                         cs::LiveSession session,
+                         game::ScenarioRunner runner,
+                         CampaignMissionConfig config = {});
+
+  static CampaignMissionSession create(const Profile &profile,
+                                       unsigned seed,
+                                       game::ScenarioRunner runner,
+                                       CampaignMissionConfig config = {});
+
+  static CampaignMissionSession fromCheckpoint(
+      const Profile &profile,
+      game::ScenarioRunner runner,
+      const CampaignMissionCheckpoint &checkpoint);
+
+  static CampaignMissionSession fromCheckpointBytes(
+      const Profile &profile,
+      game::ScenarioRunner runner,
+      const game::Bytes &bytes);
+
+  MissionStepReport step(game::TickInput input = {});
+
+  // Acknowledges a paused dialogue event and unpauses simulation stepping.
+  bool acknowledgeDialogue(std::uint32_t eventId);
+
+  // Player/test command ingress forwarded cleanly to LiveSession + ScenarioWorldView.
+  void command(const game::CreatureIntent &intent);
+  void recordInterfaceCommand(std::string commandName);
+  void recordTutorialCommand(std::string commandName);
+  void setSelectedActor(std::string_view actorName);
+  void setSelectedTutorialSpell(std::optional<std::int32_t> spellId);
+  void setSelectedCreatureType(std::optional<std::int32_t> creatureType);
+  void awardIngredient(std::uint32_t ingredientId);
+
+  // Explicit actor lifecycle helpers (e.g., scripted relocation or portal exit).
+  bool relocateActor(std::string_view actorName, const game::Point &scriptPosition);
+  bool defeatActor(std::string_view actorName);
+  bool exitActorThroughPortal(std::string_view actorName);
+
+  // Cold checkpoint export.
+  CampaignMissionCheckpoint exportCheckpoint() const;
+  game::Bytes exportCheckpointBytes() const;
+
+  // Inspection accessors.
+  const cs::LiveSession &session() const { return session_; }
+  const cs::Continuation &continuation() const { return session_.continuation(); }
+  const game::ScenarioRunner &runner() const { return runner_; }
+  const Profile &profile() const { return profile_; }
+  const CampaignMissionConfig &config() const { return config_; }
+  MissionOutcome outcome() const { return outcome_; }
+  bool pausedForDialogue() const;
+  std::optional<MissionDialogueRecord> pendingDialogue() const;
+  const std::vector<MissionDialogueRecord> &dialogueHistory() const { return dialogues_; }
+  const std::vector<MissionActorBinding> &actors() const { return actors_; }
+  const MissionActorBinding *findActor(std::string_view name) const;
+  const std::vector<MissionPortal> &portals() const { return portals_; }
+  const std::set<std::int32_t> &gainedItems() const { return gainedItems_; }
+  const std::set<std::uint32_t> &awardedIngredients() const { return awardedIngredients_; }
+  std::int64_t totalExperience() const { return totalExperience_; }
+  const MissionExecutionStats &stats() const { return stats_; }
+  int ownerForArmy(std::string_view armyName) const;
+
+  game::ScenarioWorldView buildWorldView() const;
+
+private:
+  struct CheckpointRestoreTag {};
+  CampaignMissionSession(CheckpointRestoreTag,
+                         Profile profile,
+                         std::shared_ptr<const cs::Runtime> runtime,
+                         cs::LiveSession session,
+                         game::ScenarioRunner runner,
+                         CampaignMissionConfig config);
+  void initializeBindings();
+  void syncDiplomacyToSession();
+  int ensureArmyOwner(std::string_view armyName);
+  MissionActorBinding *findActorMutable(std::string_view name);
+  std::optional<cs::model::Cell> findLegalStandNear(const cs::Continuation &c,
+                                                    const cs::model::AutonomousCreature &probe,
+                                                    cs::model::Cell target,
+                                                    bool allowAir) const;
+  void applyAction(const game::ScenarioAction &action);
+  void applyDeployment(const game::ScenarioDeploymentAction &dep);
+  void applyTrap(const game::ScenarioTrapAction &trap);
+  void applyCommand(const game::ScenarioCommandAction &cmd);
+  void applyDiplomacy(const game::ScenarioDiplomacyAction &dip);
+  void applyExperience(const game::ScenarioExperienceAction &xp);
+  void applyPortal(std::uint32_t eventId, const game::ScenarioPortalAction &portal);
+  void applyDialogue(const game::ScenarioAction &action, const game::ScenarioDialogueAction &dlg);
+  void syncItemsAndPortals();
+  void updateMissionOutcome();
+
+  Profile profile_;
+  std::shared_ptr<const cs::Runtime> runtime_;
+  cs::LiveSession session_;
+  game::ScenarioRunner runner_;
+  CampaignMissionConfig config_;
+
+  std::vector<MissionActorBinding> actors_;
+  std::map<std::string, int> armyOwners_; // lowercase army name -> owner index 0..7
+  std::vector<MissionPortal> portals_;
+  std::vector<MissionDialogueRecord> dialogues_;
+  std::set<std::int32_t> gainedItems_;
+  std::set<std::uint32_t> awardedIngredients_;
+  std::int64_t totalExperience_ = 0;
+  MissionOutcome outcome_ = MissionOutcome::inProgress;
+  MissionExecutionStats stats_{};
+
+  // Transient UI/player observation inputs for ScenarioWorldView.
+  std::string selectedActorLower_;
+  std::set<std::string> observedInterfaceCommands_;
+  std::set<std::string> observedTutorialCommands_;
+  std::optional<std::int32_t> selectedTutorialSpell_;
+  std::optional<std::int32_t> selectedCreatureType_;
+};
+
+// Loads a real installed campaign mission (e.g., realm="Celtic", regionId=1 for
+// "The Forest of Pain") from the game installation into a ready-to-step
+// CampaignMissionSession backed by a full MNMBAT01 LiveSession (CMD1 v33).
+struct InstalledMissionLoadOptions {
+  std::string realm = "Celtic";
+  std::int32_t regionId = 1;
+  std::int32_t difficulty = 1;
+  unsigned seed = 17;
+  bool autoCompleteDialogue = false;
+  bool startEnemyWizardDormant = true;
+  unsigned poolCapacity = 24;
+  unsigned startingMana = 150;
+};
+
+struct LoadedCampaignMission {
+  Profile profile;
+  assets::ScenarioScript script;
+  game::ScenarioAreaIndex areas;
+  game::ScenarioDiplomacyState diplomacy;
+  game::ScenarioRunnerConfig runnerConfig;
+  CampaignMissionConfig missionConfig;
+  std::string regionName;
+  std::string scriptPath;
+
+  CampaignMissionSession start(unsigned seed) const;
+  CampaignMissionSession resume(const game::Bytes &checkpointBytes) const;
+};
+
+LoadedCampaignMission loadInstalledCampaignMission(
+    const std::filesystem::path &installRoot,
+    const InstalledMissionLoadOptions &options = {});
+
+} // namespace mnm::encounter

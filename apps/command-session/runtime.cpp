@@ -319,6 +319,40 @@ void LiveSession::command(const game::CreatureIntent &intent) {
     throw;
   }
 }
+void LiveSession::mutate(const std::function<void(Continuation &)> &edit) {
+  need(bool(edit), "live session mutation callback is missing");
+  auto backup = std::make_unique<Continuation>(*state_);
+  try {
+    edit(*state_);
+    command_session::validate(*state_);
+    if (runtime_->validateBackend_)
+      runtime_->validateBackend_(*state_);
+    runtime_->project(shell_, *state_);
+    hooks_ = runtime_->hooks_(*state_);
+  } catch (...) {
+    *state_ = std::move(*backup);
+    hooks_ = runtime_->hooks_(*state_);
+    throw;
+  }
+}
+void LiveSession::mutateWithCommands(
+    const std::function<void(Continuation &, model::OwnedCreatureCommands &)> &edit) {
+  need(bool(edit), "live session command mutation callback is missing");
+  auto backup = std::make_unique<Continuation>(*state_);
+  try {
+    auto commands = context(*state_, hooks_);
+    edit(*state_, commands);
+    command_session::validate(*state_);
+    if (runtime_->validateBackend_)
+      runtime_->validateBackend_(*state_);
+    runtime_->project(shell_, *state_);
+    hooks_ = runtime_->hooks_(*state_);
+  } catch (...) {
+    *state_ = std::move(*backup);
+    hooks_ = runtime_->hooks_(*state_);
+    throw;
+  }
+}
 game::State LiveSession::exportState() const {
   auto out = shell_;
   runtime_->publish(out, *state_);

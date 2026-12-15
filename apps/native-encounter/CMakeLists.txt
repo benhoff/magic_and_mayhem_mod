@@ -8,13 +8,15 @@ add_library(mnm-encounter-input-decoders STATIC
   ../../assets/config_loader.cpp ../../assets/packed_container.cpp ../../assets/dat.cpp
   ../../assets/wizard.cpp ../../assets/effect_animation_catalog.cpp
   ../../assets/creature_movement.cpp ../../assets/map.cpp ../../assets/mps.cpp
+  ../../assets/evt.cpp ../../assets/region_recipe.cpp ../../assets/scenario_script.cpp
   ../../assets/terrain_catalog.cpp ../world-scene/map_navigation.cpp
   ../../reconstruction/rendering/terrain_map.cpp)
 target_compile_features(mnm-encounter-input-decoders PUBLIC cxx_std_17)
 target_compile_options(mnm-encounter-input-decoders PRIVATE -ffunction-sections -fdata-sections)
 target_include_directories(mnm-encounter-input-decoders PRIVATE ../../assets ../../reconstruction/rendering ../../reconstruction/pathfinding ../../reconstruction/motion)
 target_link_libraries(mnm-encounter-input-decoders PUBLIC mnm-native-command-session)
-add_library(mnm-native-encounter STATIC profile.cpp species.cpp realm_map.cpp realm_battle.cpp combat.cpp commander.cpp navigation.cpp wizards.cpp wizard_profile.cpp spell_catalog.cpp strategic_ai.cpp
+add_library(mnm-native-encounter STATIC profile.cpp species.cpp realm_map.cpp realm_battle.cpp combat.cpp commander.cpp navigation.cpp wizards.cpp wizard_profile.cpp spell_catalog.cpp strategic_ai.cpp campaign_mission.cpp
+  ../../game/simulation/scenario_runner.cpp
   ../../reconstruction/combat/health.cpp ../../reconstruction/casting/admission.cpp
   ../../reconstruction/creature-ai/owner_campaign_summon.cpp
   ../../reconstruction/casting/cure_effect.cpp ../../reconstruction/casting/projectile.cpp
@@ -46,6 +48,9 @@ target_compile_options(native-wizard-spellbook-test PRIVATE -Wall -Wextra -Werro
 add_executable(native-all-species-test ../../tests/native-all-species-test.cpp)
 target_link_libraries(native-all-species-test PRIVATE mnm-native-encounter)
 target_compile_options(native-all-species-test PRIVATE -Wall -Wextra -Werror -pedantic)
+add_executable(native-campaign-mission-test ../../tests/native-campaign-mission-test.cpp)
+target_link_libraries(native-campaign-mission-test PRIVATE mnm-native-encounter)
+target_compile_options(native-campaign-mission-test PRIVATE -Wall -Wextra -Werror -pedantic)
 set(MNM_ENCOUNTER_INSTALL "" CACHE PATH "Installation for bounded encounter test")
 if(MNM_ENCOUNTER_INSTALL)
   enable_testing()
@@ -55,6 +60,7 @@ if(MNM_ENCOUNTER_INSTALL)
   add_test(NAME native-realm-battle COMMAND native-realm-battle-test "${MNM_ENCOUNTER_INSTALL}")
   add_test(NAME native-wizard-spellbook COMMAND native-wizard-spellbook-test "${MNM_ENCOUNTER_INSTALL}")
   add_test(NAME native-all-species COMMAND native-all-species-test "${MNM_ENCOUNTER_INSTALL}")
+  add_test(NAME native-campaign-mission COMMAND native-campaign-mission-test "${MNM_ENCOUNTER_INSTALL}")
 endif()
 option(MNM_ENCOUNTER_ORIGINAL_REFERENCE "Build private Linux/i386 original trace oracles" OFF)
 add_executable(paired-encounter-helper-test ../../tests/paired-encounter-helper-test.cpp)

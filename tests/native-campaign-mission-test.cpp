@@ -1,0 +1,468 @@
+#include "../apps/native-encounter/campaign_mission.hpp"
+#include "../apps/native-encounter/species.hpp"
+#include <algorithm>
+#include <filesystem>
+#include <iostream>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace {
+using namespace mnm::assets;
+using namespace mnm::encounter;
+using namespace mnm::game;
+
+void require(bool cond, const char *msg) {
+  if (!cond)
+    throw std::runtime_error(msg);
+}
+
+// 1. Exhaustive synthetic test exercising all 8 ScenarioAction types through
+// CampaignMissionSession -> LiveSession (CMD1 v33) plus MNMMIS01 cold resume
+// and tamper/truncation refusal controls.
+void testAllEightActionTypesAndCheckpoints(const std::filesystem::path &installRoot) {
+  RealmBattleRequest req;
+  req.realm = "Celtic/Forest";
+  req.section = "CFsec01";
+  req.summonRoster = {10, 12, 16}; // Redcap, Goblin, Elf
+  req.initialGuards = {};
+  req.poolCapacity = 12;
+  req.startingMana = 80;
+  req.humanPlayer = true;
+  req.enableFullSpellbook = true;
+  req.enableStrategicAI = false;
+
+  const Profile profile = decodeInputs(loadRealmBattleInputs(installRoot, req));
+  const auto dims = profile.initial.world.dimensions;
+  const Point mid{dims.x / 2, dims.y / 2, 2};
+  const Point nearMid{dims.x / 2 + 3, dims.y / 2, 2};
+
+  ScenarioAreaIndex areas;
+  areas.addArea("SpawnPad", {mid.x - 1, mid.y - 1, 2}, {mid.x + 1, mid.y + 1, 2});
+  areas.addArea("RallyPad", {nearMid.x - 1, nearMid.y - 1, 2}, {nearMid.x + 1, nearMid.y + 1, 2});
+  areas.addArea("TrapPad", {mid.x + 4, mid.y + 4, 2}, {mid.x + 6, mid.y + 6, 2});
+  areas.addArea("ExitPad", {mid.x - 3, mid.y - 3, 2}, {mid.x - 1, mid.y - 1, 2});
+
+  RealmScenarioRegion region;
+  region.id = 1;
+  region.armies.push_back({0, "Cornelius", 0, {ArmyRelation::self, ArmyRelation::enemy, ArmyRelation::enemy}});
+  region.armies.push_back({1, "Camulos", 2, {ArmyRelation::enemy, ArmyRelation::self, ArmyRelation::friendly}});
+  region.armies.push_back({2, "Wandering", 3, {ArmyRelation::enemy, ArmyRelation::friendly, ArmyRelation::self}});
+
+  ScenarioScript script;
+  // E1: DEPLOYMENT (Redcap + artefacts + buffs + ground artefact 98=ingredient 1)
+  {
+    ScenarioEvent ev;
+    ev.id = 1;
+    ev.type = ScenarioEventType::deployment;
+    ev.deployment.deployedCharacter = "ScoutRedcap";
+    ev.deployment.deployedArmy = "Wandering";
+    ev.deployment.deploymentLocation = "SpawnPad";
+    ev.deployment.creatureType = 10;
+    ev.deployment.initialHealth = 35;
+    ev.deployment.bloodlust = 300;
+    ev.deployment.ironSkin = 300;
+    ev.deployment.artefacts = {42};
+    ev.deployment.deployedArtefact = 98; // ingredient 1
+    script.events.push_back(ev);
+  }
+  // E2: TRAP (Fireball spell projectile)
+  {
+    ScenarioEvent ev;
+    ev.id = 2;
+    ev.type = ScenarioEventType::trap;
+    ev.completeIds = {1};
+    ev.trap.trapSpell = 71;
+    ev.trap.sourceLocation = "TrapPad";
+    ev.trap.trapTargetLocation = "SpawnPad";
+    script.events.push_back(ev);
+  }
+  // E3: TRAP (Terrain collapse edit via cs::editNativeTerrain)
+  {
+    ScenarioEvent ev;
+    ev.id = 3;
+    ev.type = ScenarioEventType::trap;
+    ev.completeIds = {2};
+    ev.trap.terrainEvent = "DESTRUCTION";
+    ev.trap.trapTargetLocation = "TrapPad";
+    script.events.push_back(ev);
+  }
+  // E4: COMMAND (ScoutRedcap moves to RallyPad and drops artefact 42)
+  {
+    ScenarioEvent ev;
+    ev.id = 4;
+    ev.type = ScenarioEventType::command;
+    ev.completeIds = {3};
+    ev.command.commandCharacter = "ScoutRedcap";
+    ev.command.destinationLocation = "RallyPad";
+    ev.command.dropArtefact = true;
+    script.events.push_back(ev);
+  }
+  // E5: DIALOGUE (pauses simulation until acknowledged)
+  {
+    ScenarioEvent ev;
+    ev.id = 5;
+    ev.type = ScenarioEventType::dialogue;
+    ev.completeIds = {4};
+    ev.dialogue.speakingCharacter = "Hermes";
+    ev.dialogue.speech = "Stand ready, Cornelius!";
+    script.events.push_back(ev);
+  }
+  // E6: DIPLOMACY (Wandering becomes friendly to Cornelius + ScoutRedcap defects to Cornelius)
+  {
+    ScenarioEvent ev;
+    ev.id = 6;
+    ev.type = ScenarioEventType::diplomacy;
+    ev.completeIds = {5};
+    ev.diplomacy.firstArmy = "Cornelius";
+    ev.diplomacy.secondArmy = "Wandering";
+    ev.diplomacy.hostile = false;
+    ev.diplomacy.diplomacyCharacter = "ScoutRedcap";
+    ev.diplomacy.newArmy = "Cornelius";
+    script.events.push_back(ev);
+  }
+  // E7: FLAG + E8: EXPERIENCE + E9: PORTAL
+  {
+    ScenarioEvent ev;
+    ev.id = 7;
+    ev.type = ScenarioEventType::flag;
+    ev.completeIds = {6};
+    ev.flag.setFlag = 3;
+    script.events.push_back(ev);
+  }
+  {
+    ScenarioEvent ev;
+    ev.id = 8;
+    ev.type = ScenarioEventType::experience;
+    ev.completeIds = {7};
+    ev.experience.experienceCharacter = "Cornelius";
+    ev.experience.experiencePoints = 35;
+    script.events.push_back(ev);
+  }
+  {
+    ScenarioEvent ev;
+    ev.id = 9;
+    ev.type = ScenarioEventType::portal;
+    ev.completeIds = {8};
+    ev.portal.portalPosition = "LOCATION";
+    ev.portal.portalLocation = "ExitPad";
+    ev.portal.portalCountdown = 200;
+    script.events.push_back(ev);
+  }
+
+  ScenarioRunnerConfig rcfg;
+  rcfg.difficulty = 1;
+  rcfg.autoCompleteDialogue = false;
+
+  CampaignMissionConfig mcfg;
+  mcfg.playerName = "Cornelius";
+  mcfg.playerArmy = "Cornelius";
+  mcfg.rivalName = "Camulos";
+  mcfg.rivalArmy = "Camulos";
+  mcfg.startEnemyWizardDormant = true;
+  mcfg.pauseSimulationOnDialogue = true;
+
+  auto makeSession = [&]() {
+    ScenarioRunner runner(script, areas, ScenarioDiplomacyState::fromRegion(region), rcfg);
+    return CampaignMissionSession::create(profile, 42u, std::move(runner), mcfg);
+  };
+
+  auto mission = makeSession();
+  // Verify initial diplomacy mirrored into LiveSession.
+  {
+    const auto &c = mission.session().continuation();
+    require(c.world.relation[0][1] == 0 && c.world.relation[0][2] == 0,
+            "initial Cornelius vs Camulos/Wandering hostile in LiveSession");
+    require(c.world.relation[1][2] == 1 && c.world.relation[2][1] == 1,
+            "initial Camulos vs Wandering friendly in LiveSession");
+    require(!c.world.creatures[1].ai.active, "rival wizard starts dormant");
+  }
+
+  // Step 1: fires E1 (deployment), E2 (projectile trap), E3 (terrain edit),
+  // E4 (command + artefact drop), E5 (dialogue -> pauses!).
+  const auto r1 = mission.step();
+  require(r1.simulationTick == 1 && r1.scenarioTick == 1, "tick 1 advanced");
+  require(r1.pausedForDialogue && r1.pendingDialogueEventId == 5, "paused for E5 dialogue");
+  require(mission.pendingDialogue().has_value() &&
+              mission.pendingDialogue()->action.speakingCharacter == "Hermes",
+          "pending dialogue accessible");
+
+  // Verify LiveSession mutations took effect.
+  {
+    const auto *redcap = mission.findActor("ScoutRedcap");
+    require(redcap != nullptr && redcap->slot >= 2 && redcap->speciesId == 10,
+            "ScoutRedcap bound to real summon pool slot");
+    const auto &c = mission.session().continuation();
+    const auto &a = c.world.creatures[redcap->slot];
+    require(a.ai.active && a.ai.health == 35 && a.ai.bloodLust && a.protection8c9 == 1u,
+            "ScoutRedcap spawned with live HP and buffs");
+    require(mission.stats().trapsExecuted == 2 && mission.stats().terrainEditsExecuted == 1,
+            "projectile and terrain traps executed");
+    require(!c.native.projectiles.empty() && c.native.projectiles.back().spell == 98u &&
+                c.native.projectiles.back().damageKind == 2u,
+            "Fireball trap projectile inserted into LiveSession");
+    require(mission.stats().commandsIssued >= 2, "drop artefact + AI move command executed");
+    require(!c.native.worldObjects.empty(), "dropped artefact spawned as world object");
+    require(c.native.wizards && !c.native.wizards->strategic.items.empty(),
+            "deployed ingredient 98 spawned as NativeMapItem");
+  }
+
+  // Stepping while paused for dialogue must NOT advance simulation or scenario ticks.
+  const auto pausedStep = mission.step();
+  require(pausedStep.pausedForDialogue && pausedStep.simulationTick == 1 &&
+              pausedStep.scenarioTick == 1,
+          "simulation remains paused while dialogue unacknowledged");
+
+  // Award an ingredient directly and verify wizard spellbook + runner gainedItems mirror.
+  mission.awardIngredient(4);
+  require(mission.awardedIngredients().count(4) == 1, "ingredient 4 recorded");
+  require(mission.session().continuation().native.wizards->controllers[0].spellbook.ingredients[4] >= 1u,
+          "ingredient 4 granted to player wizard spellbook");
+
+  // Export MNMMIS01 checkpoint mid-dialogue and cold-resume into a brand new session!
+  const Bytes cpBytes = mission.exportCheckpointBytes();
+  const auto decodedCp = decodeMissionCheckpoint(cpBytes);
+  require(encodeMissionCheckpoint(decodedCp) == cpBytes, "MNMMIS01 canonical re-encode matches");
+
+  ScenarioRunner freshRunner(script, areas, ScenarioDiplomacyState::fromRegion(region), rcfg);
+  auto resumed = CampaignMissionSession::fromCheckpointBytes(profile, std::move(freshRunner), cpBytes);
+  require(resumed.pausedForDialogue() && resumed.pendingDialogue()->eventId == 5,
+          "cold-resumed mission preserved dialogue pause");
+
+  // Acknowledge dialogue in both baseline and resumed sessions, then finish E6..E9.
+  require(mission.acknowledgeDialogue(5) && resumed.acknowledgeDialogue(5),
+          "both acknowledged E5 dialogue");
+  const auto r2Base = mission.step();
+  const auto r2Res = resumed.step();
+  require(!r2Base.pausedForDialogue && !r2Res.pausedForDialogue, "resumed ticking after ack");
+  require(r2Base.simulationTick == r2Res.simulationTick && r2Base.scenarioTick == r2Res.scenarioTick,
+          "ticks identical after cold resume");
+  require(resumed.runner().hasFlag(3), "E7 flag set");
+  require(resumed.totalExperience() == 35 && mission.totalExperience() == 35, "E8 XP awarded");
+  require(resumed.portals().size() == 1 && resumed.portals()[0].locationName == "ExitPad",
+          "E9 portal opened");
+
+  // Verify E6 diplomacy flipped LiveSession relations AND reassigned ScoutRedcap to owner 0.
+  {
+    const auto &c = resumed.session().continuation();
+    require(c.world.relation[0][2] == 1 && c.world.relation[2][0] == 1,
+            "E6 diplomacy flipped Cornelius <-> Wandering friendly in LiveSession");
+    const auto *redcap = resumed.findActor("ScoutRedcap");
+    require(redcap != nullptr && redcap->owner == 0 &&
+                c.world.creatures[redcap->slot].ai.owner == 0,
+            "E6 reassigned ScoutRedcap to Cornelius owner 0");
+    require(!c.native.observationPoints.empty(), "E9 portal added observation point");
+  }
+
+  // Exit Cornelius through the portal -> victory.
+  require(resumed.exitActorThroughPortal("Cornelius"), "Cornelius exited through portal");
+  require(resumed.outcome() == MissionOutcome::victory, "mission outcome is victory");
+
+  // Strict MNMMIS01 refusal controls (truncation sample, bad magic, bad version, trailing byte).
+  for (std::size_t cut : {std::size_t{0}, std::size_t{4}, std::size_t{8}, std::size_t{12},
+                          cpBytes.size() / 2, cpBytes.size() - 1}) {
+    Bytes trunc(cpBytes.begin(), cpBytes.begin() + static_cast<std::ptrdiff_t>(cut));
+    bool rejected = false;
+    try { (void)decodeMissionCheckpoint(trunc); }
+    catch (const std::invalid_argument &) { rejected = true; }
+    require(rejected, "truncated MNMMIS01 checkpoint rejected");
+  }
+  {
+    auto badMagic = cpBytes;
+    badMagic[0] ^= 0xffu;
+    bool rejected = false;
+    try { (void)decodeMissionCheckpoint(badMagic); }
+    catch (const std::invalid_argument &) { rejected = true; }
+    require(rejected, "bad MNMMIS01 magic rejected");
+  }
+  {
+    auto badVer = cpBytes;
+    badVer[8] = 42u;
+    bool rejected = false;
+    try { (void)decodeMissionCheckpoint(badVer); }
+    catch (const std::invalid_argument &) { rejected = true; }
+    require(rejected, "bad MNMMIS01 version rejected");
+  }
+  {
+    auto trailing = cpBytes;
+    trailing.push_back(0x7fu);
+    bool rejected = false;
+    try { (void)decodeMissionCheckpoint(trailing); }
+    catch (const std::invalid_argument &) { rejected = true; }
+    require(rejected, "trailing MNMMIS01 byte rejected");
+  }
+}
+
+// 2. Full headless playthrough of real installed Celtic REGION1 (The Forest of Pain):
+//    - Normal difficulty (1) with interactive dialogue pause/ack + mid-mission cold checkpoint
+//    - Very Hard difficulty (3) with immediate Camulos + CF52 Bridge Collapse terrain edit
+void testCelticForestOfPainFullPlaythrough(const std::filesystem::path &installRoot) {
+  // --- Playthrough A: Normal difficulty (1) with interactive dialogue pause/ack ---
+  {
+    InstalledMissionLoadOptions opts;
+    opts.realm = "Celtic";
+    opts.regionId = 1;
+    opts.difficulty = 1;
+    opts.autoCompleteDialogue = false;
+    opts.startEnemyWizardDormant = true;
+    opts.poolCapacity = 16;
+
+    const auto loaded = loadInstalledCampaignMission(installRoot, opts);
+    require(loaded.script.events.size() >= 40, "CelticScript1.CFG decoded");
+    require(loaded.areas.hasArea("CF50 Redcap1_1") && loaded.areas.hasArea("CF54 PoP") &&
+                loaded.areas.hasArea("CF52 Bridge Trigger"),
+            "Forest of Pain EVT trigger areas loaded");
+
+    auto mission = loaded.start(101u);
+    // Place Cornelius at CF50 Hermes1 starting box.
+    const auto startPos = loaded.areas.centerOf("CF50 Hermes1").value_or(Point{5, 65, 2});
+    require(mission.relocateActor("Cornelius", startPos), "Cornelius placed at start");
+
+    // Verify real Celtic REGION1 initial alliances in LiveSession.
+    {
+      const auto &c = mission.session().continuation();
+      require(c.world.relation[0][1] == 0, "Cornelius vs Camulos hostile");
+      require(c.world.relation[1][2] == 1, "Camulos vs Wandering friendly");
+    }
+
+    int ackedDialogues = 0;
+    int fireballTrapsSeen = 0;
+    for (int stepIdx = 0; stepIdx < 520; ++stepIdx) {
+      const auto rep = mission.step();
+      for (const auto &act : rep.scenarioActions) {
+        if (act.eventId == 2)
+          ++fireballTrapsSeen;
+      }
+      if (rep.pausedForDialogue && rep.pendingDialogueEventId) {
+        require(mission.acknowledgeDialogue(*rep.pendingDialogueEventId),
+                "acknowledged interactive Forest of Pain dialogue");
+        ++ackedDialogues;
+      }
+      if (mission.runner().elapsedTicks() >= 510)
+        break;
+    }
+
+    require(ackedDialogues >= 3, "Hermes intro dialogue chain paused and acknowledged");
+    require(mission.runner().isCompleted(1) && mission.findActor("Redcap1_1") != nullptr,
+            "EVENT_1 Redcap1_1 deployed into LiveSession");
+    {
+      const auto *r1 = mission.findActor("Redcap1_1");
+      const auto &a = mission.session().continuation().world.creatures[r1->slot];
+      require(r1->speciesId == 10 && a.ai.active && a.ai.health > 0,
+              "Redcap1_1 is active living species 10 creature in LiveSession");
+    }
+    require(fireballTrapsSeen == 2 && mission.runner().isCompleted(2),
+            "EVENT_2 fired 2 Fireball traps");
+    require(mission.runner().isCompleted(3) && mission.runner().isCompleted(4) &&
+                mission.runner().isCompleted(8),
+            "Hermes intro chain 3 -> 4 -> 8 completed");
+    require(mission.runner().isCompleted(5), "EVENT_5 bridge Redcap deployed");
+    require(mission.runner().isCompleted(7) && mission.findActor("Camulos") != nullptr,
+            "EVENT_7 deployed Camulos");
+    {
+      const auto *cam = mission.findActor("Camulos");
+      const auto &a = mission.session().continuation().world.creatures[cam->slot];
+      require(cam->slot == 1 && cam->isWizard && a.ai.active && a.ai.health > 0,
+              "Camulos activated in live wizard slot 1");
+    }
+    require(mission.runner().actionsExecuted(15) >= 1 && mission.stats().commandsIssued >= 1,
+            "EVENT_15 repeating hold-PoP command executed against LiveSession");
+    require(!mission.runner().isCompleted(25), "Hard-only EVENT_25 stayed inactive on difficulty 1");
+
+    // --- Mid-mission cold checkpoint save & resume before Camulos confrontation ---
+    const Bytes midCheckpoint = mission.exportCheckpointBytes();
+    auto resumed = loaded.resume(midCheckpoint);
+    require(resumed.session().tick() == mission.session().tick() &&
+                resumed.runner().elapsedTicks() == mission.runner().elapsedTicks(),
+            "Forest of Pain cold resume preserved exact tick");
+    require(resumed.findActor("Camulos") != nullptr && resumed.findActor("Redcap1_1") != nullptr,
+            "Forest of Pain cold resume preserved actor bindings");
+
+    // Move Cornelius within range 10 of Camulos's live position -> triggers confrontation dialogues 9..14 + EVENT_20 (+10 XP).
+    const auto camPos = resumed.findActor("Camulos")->lastScriptPosition;
+    require(resumed.relocateActor("Cornelius", {camPos.x - 2, camPos.y, camPos.z}),
+            "Cornelius moved to confront Camulos");
+    for (int i = 0; i < 40; ++i) {
+      const auto rep = resumed.step();
+      if (rep.pausedForDialogue && rep.pendingDialogueEventId)
+        require(resumed.acknowledgeDialogue(*rep.pendingDialogueEventId), "ack confrontation dialogue");
+      if (resumed.runner().isCompleted(20))
+        break;
+    }
+    require(resumed.runner().isCompleted(9) && resumed.runner().isCompleted(14),
+            "Camulos confrontation dialogue 9..14 completed");
+    require(resumed.runner().isCompleted(20) && resumed.totalExperience() == 10,
+            "EVENT_20 awarded +10 XP");
+
+    // Defeat Camulos in LiveSession -> DEAD_IN_BATTLE triggers EVENT_16 exit portal on Camulos.
+    require(resumed.defeatActor("Camulos"), "Camulos defeated in LiveSession");
+    (void)resumed.step();
+    require(resumed.runner().isCompleted(16) && resumed.portals().size() == 1,
+            "EVENT_16 opened exit portal on Camulos");
+
+    // Camulos retreats/exits -> EVENT_17 final threat + EVENT_21 (+40 XP, total 50 XP).
+    require(resumed.exitActorThroughPortal("Camulos"), "Camulos exited battle");
+    for (int i = 0; i < 10; ++i) {
+      const auto rep = resumed.step();
+      if (rep.pausedForDialogue && rep.pendingDialogueEventId)
+        require(resumed.acknowledgeDialogue(*rep.pendingDialogueEventId), "ack final threat");
+      if (resumed.runner().isCompleted(21))
+        break;
+    }
+    require(resumed.runner().isCompleted(17) && resumed.runner().isCompleted(21),
+            "EVENT_17 threat and EVENT_21 defeat XP fired");
+    require(resumed.totalExperience() == 50, "total 50 XP awarded across Forest of Pain");
+
+    // Cornelius enters exit portal -> MissionOutcome::victory!
+    require(resumed.exitActorThroughPortal("Cornelius"), "Cornelius exited through portal");
+    require(resumed.outcome() == MissionOutcome::victory,
+            "Celtic REGION1 Forest of Pain completed with victory");
+  }
+
+  // --- Playthrough B: Very Hard (difficulty=3) -> tick 1 Camulos + CF52 Bridge Collapse ---
+  {
+    InstalledMissionLoadOptions opts;
+    opts.realm = "Celtic";
+    opts.regionId = 1;
+    opts.difficulty = 3;
+    opts.autoCompleteDialogue = true;
+    opts.startEnemyWizardDormant = true;
+    opts.poolCapacity = 16;
+
+    const auto loaded = loadInstalledCampaignMission(installRoot, opts);
+    auto mission = loaded.start(303u);
+
+    const auto bridgePos = loaded.areas.centerOf("CF52 Bridge Trigger").value();
+    require(mission.relocateActor("Cornelius", bridgePos), "Cornelius placed on CF52 Bridge Trigger");
+
+    // Tick 1 fires EVENT_25 (immediate Camulos) and arms EVENT_18 (PrePause=600).
+    (void)mission.step();
+    require(mission.runner().isCompleted(25) && mission.findActor("Camulos") != nullptr,
+            "Very Hard EVENT_25 deployed Camulos on tick 1");
+
+    for (int t = 0; t < 610; ++t) {
+      (void)mission.step();
+      if (mission.runner().isCompleted(19))
+        break;
+    }
+    require(mission.runner().isCompleted(18) && mission.runner().isCompleted(19),
+            "EVENT_18 and EVENT_19 bridge collapse fired");
+    require(mission.stats().terrainEditsExecuted >= 1,
+            "bridge collapse executed real cs::editNativeTerrain mutation");
+  }
+}
+
+} // namespace
+
+int main(int argc, char **argv) try {
+  if (argc != 2)
+    throw std::invalid_argument("usage: native-campaign-mission-test <install-root>");
+  const std::filesystem::path installRoot(argv[1]);
+  testAllEightActionTypesAndCheckpoints(installRoot);
+  testCelticForestOfPainFullPlaythrough(installRoot);
+  std::cout << "native-campaign-mission-test: all checks passed\n";
+  return 0;
+} catch (const std::exception &error) {
+  std::cerr << "native-campaign-mission-test failed: " << error.what() << '\n';
+  return 1;
+}

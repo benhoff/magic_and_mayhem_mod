@@ -3,6 +3,58 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## S7b Headless Campaign Mission Bridge (`ScenarioRunner` -> `LiveSession`), 2026-12-15
+
+Bound `game::ScenarioRunner` to `command_session::LiveSession` (`CMD1` v33) via
+a Qt-free, Wine-free headless mission session with byte-exact cold checkpoint
+save/resume and verified full playthroughs of installed Celtic `REGION1` (*The
+Forest of Pain*):
+
+- **Deterministic `ScenarioRunner` checkpointing (`MNMSCR01` v1)
+  (`game/simulation/scenario_runner.{hpp,cpp}`, `tests/scenario-runner-test.cpp`):**
+  - Added read-only `ScenarioDiplomacyState` accessors (`armyNames`, `controlCodes`,
+    `relationMatrix`, `armyIndex`), `ScenarioRunnerSnapshot`, and strict
+    `encodeScenarioRunnerSnapshot` / `decodeScenarioRunnerSnapshot` (`MNMSCR01` v1)
+    preserving elapsed ticks, per-event execution/timer/completion slots, active
+    flags, pending dialogue pause, live diplomacy matrix, awarded XP, and opened
+    portals with exact slot-count and truncation refusal controls.
+- **Transactional live session mutation (`apps/command-session/runtime.{hpp,cpp}`):**
+  - Added `LiveSession::mutate` and `LiveSession::mutateWithCommands` applying
+    atomic continuation mutations (with `command_session::validate`, backend
+    validation, shell projection, `OwnedCreatureCommands` binding, and full
+    rollback on failure) without altering `CMD1` v33 wire layout or player-only
+    `commandContinuation` admission.
+- **Headless mission bridge & `MNMMIS01` checkpoint (`apps/native-encounter/campaign_mission.{hpp,cpp}`,
+  `apps/native-encounter/CMakeLists.txt`, `tests/native-campaign-mission-test.cpp`):**
+  - Implemented `CampaignMissionSession` bridging `LiveSession` actors,
+    visibility, ground artefacts/ingredients, and wizard alignment into
+    `game::ScenarioWorldView`, and executing all 8 emitted `ScenarioAction`
+    types (`DEPLOYMENT`, `TRAP` projectile & `cs::editNativeTerrain` hazard edit,
+    `COMMAND` move/attack/cast/artefact drop, `DIPLOMACY` alliance matrix &
+    owner transfer with `mixedSummonSources` sync, `EXPERIENCE`, `PORTAL` with
+    observation point & victory exit, interactive `DIALOGUE` pause/ack, and
+    `FLAG`).
+  - Implemented `loadInstalledCampaignMission` loading `Realms/<Realm>/<Realm>.cfg`
+    (`decodeRealmScenarioCatalog` + `decodeRegionRecipes`), `<Realm>Script<id>.CFG`
+    (`decodeScenarioScript`), all `Specific` `.evt` trigger boxes, and a full
+    23-species `MNMBAT01` profile, plus `MNMMIS01` v1 cold checkpoint encode/decode.
+- **Headless verification (Clang 22.1.8, `-Wall -Wextra -Werror -pedantic`,
+  `original/` 2,927/2,927 verified):**
+  - `game/` CTests: `30/30` Release + `native-scenario-runner` ASan+UBSan
+    (`MNMSCR01` mid-dialogue cold resume parity and every-byte truncation/tamper
+    refusal).
+  - `apps/native-encounter/` CTests: `45/45` Release + `native-campaign-mission-test`
+    ASan+UBSan covering all 8 action types, `MNMMIS01` mid-mission cold checkpoint
+    save/resume + refusal controls, and full installed Celtic `REGION1` (*The
+    Forest of Pain*) playthroughs on Normal (`difficulty=1`: interactive Hermes
+    and Camulos dialogues, Redcap spawns, Fireball trap projectiles, Camulos
+    activation + `EVENT_15` hold-PoP command, mid-mission cold resume,
+    `EVENT_16` portal, `50 XP`, victory) and Very Hard (`difficulty=3`: tick-1
+    `EVENT_25` Camulos + `CF52 Bridge Trigger` `EVENT_18`/`19` terrain edit).
+  - Scope boundary: pure-native headless mission execution and cold resume only;
+    UI/scene dialogue and portal wiring, multi-section stitched region arenas,
+    and `live_equivalence` / `live_replacement` remain unpromoted.
+
 ## Playable S5 + S6 native UI wiring (`apps/scene-session`, `apps/gameplay-hud` & `apps/qt-shell`), 2026-12-15
 
 Wired the full Stage S5 23-species roster and Stage S6 spellbook, talisman/ingredient

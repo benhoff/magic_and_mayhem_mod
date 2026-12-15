@@ -270,6 +270,134 @@ void testSpatialRangeArtefactAndOutcomePredicates() {
             "portal location resolved to ExitPad center");
 }
 
+void testSnapshotRoundTripAndRefusals() {
+    ScenarioScript script;
+    // Event 1: PrePause=2 dialogue + flag + diplomacy + delayed follow-up
+    {
+        ScenarioEvent ev;
+        ev.id = 1;
+        ev.type = ScenarioEventType::dialogue;
+        ev.prePause = 2;
+        ev.dialogue.speakingCharacter = "Hermes";
+        ev.dialogue.speech = "Checkpoint test";
+        script.events.push_back(ev);
+    }
+    {
+        ScenarioEvent ev;
+        ev.id = 2;
+        ev.type = ScenarioEventType::flag;
+        ev.completeIds = {1};
+        ev.flag.setFlag = 7;
+        script.events.push_back(ev);
+    }
+    {
+        ScenarioEvent ev;
+        ev.id = 3;
+        ev.type = ScenarioEventType::diplomacy;
+        ev.completeIds = {2};
+        ev.diplomacy.firstArmy = "Cornelius";
+        ev.diplomacy.secondArmy = "Camulos";
+        ev.diplomacy.hostile = false;
+        script.events.push_back(ev);
+    }
+    {
+        ScenarioEvent ev;
+        ev.id = 4;
+        ev.type = ScenarioEventType::experience;
+        ev.completeIds = {3};
+        ev.postPause = 3;
+        ev.numberOfActions = 2;
+        ev.experience.experiencePoints = 15;
+        script.events.push_back(ev);
+    }
+
+    RealmScenarioRegion region;
+    region.id = 1;
+    region.armies.push_back({0, "Cornelius", 0, {ArmyRelation::self, ArmyRelation::enemy}});
+    region.armies.push_back({1, "Camulos", 2, {ArmyRelation::enemy, ArmyRelation::self}});
+
+    ScenarioRunnerConfig cfg;
+    cfg.difficulty = 2;
+    cfg.autoCompleteDialogue = false;
+
+    ScenarioRunner baseline(script, {}, ScenarioDiplomacyState::fromRegion(region), cfg);
+    // Advance until event 1 dialogue fires and pauses (PrePause=2 arms on tick 1, counts down on tick 2, fires on tick 3).
+    require(baseline.step({}).empty(), "prePause tick 1 arms");
+    require(baseline.step({}).empty(), "prePause tick 2 counts down");
+    const auto d1 = baseline.step({});
+    require(d1.size() == 1 && baseline.pendingDialogueEventId() == 1, "dialogue paused on tick 3");
+
+    // Export MNMSCR01 snapshot mid-dialogue, verify round-trip and cold resume parity.
+    const auto bytes = baseline.exportSnapshot();
+    const auto decoded = decodeScenarioRunnerSnapshot(bytes);
+    require(decoded.elapsedTicks == 3 && decoded.pendingDialogueEventId == 1, "decoded mid-dialogue state");
+    require(encodeScenarioRunnerSnapshot(decoded) == bytes, "canonical MNMSCR01 re-encode matches");
+
+    ScenarioRunner resumed(script, {}, ScenarioDiplomacyState::fromRegion(region), cfg);
+    resumed.importSnapshot(bytes);
+
+    require(baseline.acknowledgeDialogue(1) && resumed.acknowledgeDialogue(1), "both acknowledge dialogue");
+    for (int t = 0; t < 10; ++t) {
+        const auto ba = baseline.step({});
+        const auto ra = resumed.step({});
+        require(ba.size() == ra.size(), "resumed runner emits identical action counts");
+        for (std::size_t i = 0; i < ba.size(); ++i)
+            require(ba[i].eventId == ra[i].eventId && ba[i].type == ra[i].type, "resumed actions match");
+    }
+    require(baseline.totalExperiencePoints() == 30 && resumed.totalExperiencePoints() == 30,
+            "repeating XP actions identical after cold resume");
+    require(resumed.hasFlag(7) && resumed.diplomacy().areFriendly("Cornelius", "Camulos"),
+            "flag and diplomacy state preserved across snapshot");
+    require(baseline.exportSnapshot() == resumed.exportSnapshot(),
+            "post-resume final snapshots are byte-identical");
+
+    // Strict refusal controls: every truncation length, bad magic, bad version, trailing byte.
+    for (std::size_t cut = 0; cut < bytes.size(); ++cut) {
+        Bytes truncated(bytes.begin(), bytes.begin() + static_cast<std::ptrdiff_t>(cut));
+        bool rejected = false;
+        try {
+            (void)decodeScenarioRunnerSnapshot(truncated);
+        } catch (const std::invalid_argument&) {
+            rejected = true;
+        }
+        require(rejected, "truncated MNMSCR01 snapshot must be rejected");
+    }
+    {
+        auto badMagic = bytes;
+        badMagic[0] ^= 0xffu;
+        bool rejected = false;
+        try { (void)decodeScenarioRunnerSnapshot(badMagic); }
+        catch (const std::invalid_argument&) { rejected = true; }
+        require(rejected, "bad magic rejected");
+    }
+    {
+        auto badVersion = bytes;
+        badVersion[8] = 99u;
+        bool rejected = false;
+        try { (void)decodeScenarioRunnerSnapshot(badVersion); }
+        catch (const std::invalid_argument&) { rejected = true; }
+        require(rejected, "bad version rejected");
+    }
+    {
+        auto trailing = bytes;
+        trailing.push_back(0x00u);
+        bool rejected = false;
+        try { (void)decodeScenarioRunnerSnapshot(trailing); }
+        catch (const std::invalid_argument&) { rejected = true; }
+        require(rejected, "trailing byte rejected");
+    }
+    {
+        // Mismatched event slot count against another script must fail closed.
+        ScenarioScript shorter;
+        shorter.events.push_back(script.events.front());
+        ScenarioRunner wrongScript(shorter, {}, ScenarioDiplomacyState::fromRegion(region), cfg);
+        bool rejected = false;
+        try { wrongScript.importSnapshot(bytes); }
+        catch (const std::invalid_argument&) { rejected = true; }
+        require(rejected, "slot count mismatch rejected");
+    }
+}
+
 } // namespace
 
 int main() try {
@@ -277,6 +405,7 @@ int main() try {
     testDiplomacyAndMutations();
     testTimersRepeatingAndOrGatesAndInteractiveDialogue();
     testSpatialRangeArtefactAndOutcomePredicates();
+    testSnapshotRoundTripAndRefusals();
     std::cout << "scenario-runner-test: all checks passed\n";
     return 0;
 } catch (const std::exception& error) {

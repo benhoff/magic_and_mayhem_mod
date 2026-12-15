@@ -96,6 +96,10 @@ public:
     bool areHostile(std::string_view armyA, std::string_view armyB) const;
     bool areFriendly(std::string_view armyA, std::string_view armyB) const;
     std::size_t armyCount() const { return armyNames_.size(); }
+    const std::vector<std::string>& armyNames() const { return armyNames_; }
+    const std::vector<std::int32_t>& controlCodes() const { return controlCodes_; }
+    const std::vector<std::vector<assets::ArmyRelation>>& relationMatrix() const { return matrix_; }
+    std::optional<std::size_t> armyIndex(std::string_view name) const { return indexOf(name); }
 
 private:
     std::optional<std::size_t> indexOf(std::string_view name) const;
@@ -245,6 +249,35 @@ struct ScenarioRunnerConfig {
     std::uint32_t maxActionsPerTick = 256;
 };
 
+struct ScenarioEventSlotSnapshot {
+    std::uint32_t actionsExecuted = 0;
+    std::int32_t prePauseRemaining = -1;
+    std::int32_t postPauseRemaining = 0;
+    bool completed = false;
+};
+
+struct ScenarioDiplomacySnapshot {
+    std::vector<std::string> armyNames;
+    std::vector<std::int32_t> controlCodes;
+    std::vector<std::vector<assets::ArmyRelation>> matrix;
+};
+
+struct ScenarioRunnerSnapshot {
+    std::uint64_t elapsedTicks = 0;
+    ScenarioRunnerConfig config;
+    std::vector<ScenarioEventSlotSnapshot> slots;
+    std::vector<std::int32_t> activeFlags;
+    std::optional<std::uint32_t> pendingDialogueEventId;
+    std::optional<std::size_t> pendingDialogueSlot;
+    ScenarioDiplomacySnapshot diplomacy;
+    std::vector<ScenarioExperienceAction> awardedExperience;
+    std::int64_t totalExperiencePoints = 0;
+    std::vector<ScenarioPortalAction> openedPortals;
+};
+
+Bytes encodeScenarioRunnerSnapshot(const ScenarioRunnerSnapshot& snapshot);
+ScenarioRunnerSnapshot decodeScenarioRunnerSnapshot(const Bytes& bytes);
+
 class ScenarioRunner {
 public:
     ScenarioRunner(assets::ScenarioScript script,
@@ -275,6 +308,12 @@ public:
     }
     std::int64_t totalExperiencePoints() const { return totalExperiencePoints_; }
     const std::vector<ScenarioPortalAction>& openedPortals() const { return openedPortals_; }
+    const ScenarioRunnerConfig& config() const { return config_; }
+
+    ScenarioRunnerSnapshot snapshot() const;
+    void restore(const ScenarioRunnerSnapshot& snapshot);
+    Bytes exportSnapshot() const;
+    void importSnapshot(const Bytes& bytes);
 
 private:
     struct EventSlotState {

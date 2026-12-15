@@ -104,6 +104,13 @@ public:
   const std::vector<game::Slot> &slots() const { return shell_.slots; }
   std::vector<game::CreatureRuleEvent> step(game::TickInput = {});
   void command(const game::CreatureIntent &);
+  // Transactionally mutates the resident Continuation with full validation and
+  // rollback on failure (used by S7b campaign mission actions).
+  void mutate(const std::function<void(Continuation &)> &edit);
+  // Transactional mutation with canonical OwnedCreatureCommands bound to the
+  // live continuation (for scenario/AI scripted orders outside player-only admission).
+  void mutateWithCommands(
+      const std::function<void(Continuation &, model::OwnedCreatureCommands &)> &edit);
   game::State exportState() const;
 };
 } // namespace mnm::command_session

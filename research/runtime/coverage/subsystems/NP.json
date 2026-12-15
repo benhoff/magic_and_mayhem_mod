@@ -18027,7 +18027,10 @@
         "apps/skirmish/CMakeLists.txt",
         "apps/skirmish/campaign_cli.cpp",
         "game/simulation/scenario_runner.cpp",
-        "game/simulation/scenario_runner.hpp"
+        "game/simulation/scenario_runner.hpp",
+        "apps/native-encounter/campaign_mission.hpp",
+        "apps/native-encounter/campaign_mission.cpp",
+        "apps/native-encounter/CMakeLists.txt"
       ],
       "kind": "native_policy",
       "original": [],
@@ -18047,7 +18050,8 @@
       "tests": [
         "tests/mission-objectives-test.cpp",
         "tests/test-mission-objectives.py",
-        "tests/scenario-runner-test.cpp"
+        "tests/scenario-runner-test.cpp",
+        "tests/native-campaign-mission-test.cpp"
       ],
       "title": "Typed mission objectives and headless Plains Last Stand campaign",
       "validation_dependencies": [
