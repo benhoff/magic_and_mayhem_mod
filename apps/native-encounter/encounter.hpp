@@ -32,6 +32,20 @@ struct SkirmishUnitSpec {
   unsigned type = 0;
   unsigned owner = 0;
 };
+struct WizardSlotSpec {
+  std::string wizardPath;
+  unsigned team = 0;
+  bool human = false;
+  bool useAuthenticSpellbook = true;
+};
+struct MultiplayerRegionInfo {
+  unsigned id = 0;
+  std::string name;
+  std::string path;
+  unsigned columns = 0;
+  unsigned rows = 0;
+  unsigned waterLevel = 0;
+};
 struct RealmBattleRequest {
   std::string realm;
   std::string section;
@@ -67,6 +81,10 @@ struct RealmBattleRequest {
   // When true and enemyWizardPath is set, Wizard 1 learns only its authentic
   // .wzd [START_SPELLS] and [START_MAGIC_ITEMS] (filtered to loaded summonRoster).
   bool useAuthenticEnemySpellbook = false;
+  // Optional multi-wizard skirmish/multiplayer configuration (2..4 wizards).
+  // When non-empty, serialized under MNMBAT01 flag bit 256 (hasMultiWizard)
+  // and overrides playerWizardPath/enemyWizardPath/useAuthenticEnemySpellbook.
+  std::vector<WizardSlotSpec> wizards;
 };
 struct CampaignWizardPaths {
   std::string playerWizardPath;
@@ -75,6 +93,8 @@ struct CampaignWizardPaths {
 CampaignWizardPaths resolveCampaignWizardPaths(const std::filesystem::path &installRoot,
                                                const std::string &realm,
                                                unsigned regionId);
+std::vector<MultiplayerRegionInfo>
+listMultiplayerRegions(const std::filesystem::path &installRoot);
 enum ArtifactUseFlag : unsigned {
   ArtifactUseEat = 1u << 0,
   ArtifactUsePickup = 1u << 1,
@@ -128,6 +148,9 @@ struct Profile {
   std::optional<reconstruction::FixedRegionPlan> regionPlan;
   std::array<std::string, 2> wizardNames{};
   std::array<std::string, 2> wizardAnimFiles{};
+  std::vector<std::string> allWizardNames;
+  std::vector<std::string> allWizardAnimFiles;
+  std::vector<unsigned> wizardTeams;
 };
 // Portable immutable inputs: encrypted CFG/HTH, ANI, MAP, TTD and crop.
 game::Bytes loadInputs(const std::filesystem::path &, scene::MapCrop,

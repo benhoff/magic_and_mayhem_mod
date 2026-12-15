@@ -360,9 +360,50 @@ CampaignWizardPaths resolveCampaignWizardPaths(const std::filesystem::path &inst
   return out;
 }
 
+std::vector<MultiplayerRegionInfo>
+listMultiplayerRegions(const std::filesystem::path &installRoot) {
+  const auto cfgBytes =
+      readCaseInsensitive(installRoot / "Realms/Multiplayer/Multiplayer.cfg");
+  const auto recipesRes = assets::decodeRegionRecipes(cfgBytes);
+  need(std::holds_alternative<std::vector<assets::RegionRecipe>>(recipesRes),
+       "multiplayer region recipes decode");
+  std::map<unsigned, unsigned> waterById;
+  if (const auto catRes = assets::decodeRealmScenarioCatalog(cfgBytes);
+      std::holds_alternative<assets::RealmScenarioCatalog>(catRes)) {
+    for (const auto &sr : std::get<assets::RealmScenarioCatalog>(catRes).regions) {
+      if (sr.waterLevel && *sr.waterLevel > 0)
+        waterById[sr.id] = unsigned(*sr.waterLevel);
+    }
+  }
+  std::vector<MultiplayerRegionInfo> out;
+  for (const auto &rec : std::get<std::vector<assets::RegionRecipe>>(recipesRes)) {
+    MultiplayerRegionInfo info;
+    info.id = rec.id;
+    info.name = rec.name;
+    info.path = rec.path;
+    for (char &ch : info.path)
+      if (ch == '\\')
+        ch = '/';
+    info.columns = rec.columns;
+    info.rows = rec.rows;
+    if (const auto it = waterById.find(rec.id); it != waterById.end())
+      info.waterLevel = it->second;
+    out.push_back(std::move(info));
+  }
+  return out;
+}
+
 game::Bytes loadRealmBattleInputs(const std::filesystem::path &install,
                                   const RealmBattleRequest &request) {
   const bool stitchedRegion = request.regionId.has_value();
+  const bool hasMultiWizard = !request.wizards.empty();
+  const unsigned wizardCount = hasMultiWizard ? unsigned(request.wizards.size()) : 2u;
+  if (hasMultiWizard) {
+    need(wizardCount >= 2u && wizardCount <= 4u,
+         "realm battle multi-wizard count must be 2..4");
+    for (const auto &spec : request.wizards)
+      need(spec.team < 8u, "realm battle wizard team out of range");
+  }
   need(!request.realm.empty(), "realm battle request requires realm");
   if (!stitchedRegion)
     need(!request.section.empty(), "realm battle request requires section");
@@ -379,19 +420,27 @@ game::Bytes loadRealmBattleInputs(const std::filesystem::path &install,
 
   std::vector<SkirmishUnitSpec> guards = request.initialGuards;
   if (guards.empty()) {
-    guards.push_back({roster.front(), 0});
-    guards.push_back({roster.back(), 1});
+    if (!hasMultiWizard) {
+      guards.push_back({roster.front(), 0});
+      guards.push_back({roster.back(), 1});
+    } else {
+      for (unsigned w = 0; w < wizardCount; ++w)
+        guards.push_back({roster[w % roster.size()], w});
+    }
   }
   bool hasAiGuard = false;
   for (const auto &g : guards) {
     need(uniqueRoster.count(g.type) == 1,
          "realm battle initial guard species must be in summon roster");
-    need(g.owner < 2, "realm battle guard owner must be 0 or 1");
-    if (g.owner == 1)
+    need(g.owner < wizardCount, "realm battle guard owner out of range");
+    const bool ownerHuman =
+        hasMultiWizard ? request.wizards[g.owner].human
+                       : (g.owner == 0 ? request.humanPlayer : false);
+    if (!ownerHuman && (hasMultiWizard || g.owner == 1))
       hasAiGuard = true;
   }
-  need(hasAiGuard, "realm battle requires at least one AI owner-1 guard");
-  need(request.poolCapacity >= 2 + guards.size() + 1 &&
+  need(hasAiGuard, "realm battle requires at least one AI guard");
+  need(request.poolCapacity >= wizardCount + guards.size() + 1 &&
            request.poolCapacity <= 32,
        "realm battle pool capacity out of range");
   need(request.startingMana <= 10000, "realm battle starting mana bound");
@@ -407,16 +456,32 @@ game::Bytes loadRealmBattleInputs(const std::filesystem::path &install,
   const auto spellsBytes = readCaseInsensitive(install / "CFG/Encrypted/spells.cfg");
   const auto effectAniCfgBytes =
       readCaseInsensitive(install / "CFG/Encrypted/effectani.cfg");
-  const bool hasWizardProfiles = !request.playerWizardPath.empty() ||
-                                 !request.enemyWizardPath.empty() ||
-                                 request.useAuthenticEnemySpellbook;
+  const bool hasWizardProfiles = !hasMultiWizard &&
+                                 (!request.playerWizardPath.empty() ||
+                                  !request.enemyWizardPath.empty() ||
+                                  request.useAuthenticEnemySpellbook);
   const std::string playerWzdRel =
-      request.playerWizardPath.empty() ? "Wizards/Greek41.wzd" : request.playerWizardPath;
+      hasMultiWizard
+          ? (request.wizards[0].wizardPath.empty() ? "Wizards/Greek41.wzd"
+                                                   : request.wizards[0].wizardPath)
+          : (request.playerWizardPath.empty() ? "Wizards/Greek41.wzd"
+                                              : request.playerWizardPath);
   const std::string enemyWzdRel =
       request.enemyWizardPath.empty() ? "Wizards/Greek41.wzd" : request.enemyWizardPath;
   const auto wzdBytes = readCaseInsensitive(install / playerWzdRel);
   const auto enemyWzdBytes =
       hasWizardProfiles ? readCaseInsensitive(install / enemyWzdRel) : game::Bytes{};
+  std::vector<game::Bytes> multiWzdBlobs;
+  if (hasMultiWizard) {
+    multiWzdBlobs.reserve(wizardCount);
+    multiWzdBlobs.push_back(wzdBytes);
+    for (unsigned w = 1; w < wizardCount; ++w) {
+      const std::string rel = request.wizards[w].wizardPath.empty()
+                                  ? "Wizards/Greek41.wzd"
+                                  : request.wizards[w].wizardPath;
+      multiWzdBlobs.push_back(readCaseInsensitive(install / rel));
+    }
+  }
   const auto wizardAniBytes =
       readCaseInsensitive(install / "Creatures/Greek Male.ani");
   const auto brainDatBytes = readCaseInsensitive(install / "AI/Brain.dat");
@@ -441,7 +506,8 @@ game::Bytes loadRealmBattleInputs(const std::filesystem::path &install,
        "realm battle effect animation count");
 
   unsigned flags = 0;
-  if (request.humanPlayer)
+  const bool slot0Human = hasMultiWizard ? request.wizards[0].human : request.humanPlayer;
+  if (slot0Human)
     flags |= 1u;
   if (request.powerPointsOnly)
     flags |= 2u;
@@ -459,6 +525,8 @@ game::Bytes loadRealmBattleInputs(const std::filesystem::path &install,
     flags |= 64u;
   if (hasWizardProfiles)
     flags |= 128u;
+  if (hasMultiWizard)
+    flags |= 256u;
 
   game::Bytes out{'M', 'N', 'M', 'B', 'A', 'T', '0', '1'};
   putWord(out, flags);
@@ -536,6 +604,20 @@ game::Bytes loadRealmBattleInputs(const std::filesystem::path &install,
     putWord(out, profileFlags);
     putBlob(out, enemyWzdBytes);
   }
+  if (hasMultiWizard) {
+    putWord(out, wizardCount);
+    for (unsigned w = 0; w < wizardCount; ++w) {
+      const auto &spec = request.wizards[w];
+      putWord(out, spec.team);
+      unsigned wFlags = 0;
+      if (spec.human)
+        wFlags |= 1u;
+      if (spec.useAuthenticSpellbook)
+        wFlags |= 2u;
+      putWord(out, wFlags);
+      putBlob(out, multiWzdBlobs[w]);
+    }
+  }
   return out;
 }
 
@@ -543,7 +625,7 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
   need(isRealmBattle(bytes), "realm battle input version");
   std::size_t at = 8;
   const unsigned flags = takeWord(bytes, at);
-  need((flags & ~255u) == 0, "realm battle unknown flags");
+  need((flags & ~511u) == 0, "realm battle unknown flags");
   const bool humanPlayer = (flags & 1u) != 0;
   const bool powerPointsOnly = (flags & 2u) != 0;
   const bool sealBorder = (flags & 4u) != 0;
@@ -552,6 +634,7 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
   const bool hasPlayerLoadout = (flags & 32u) != 0;
   const bool stitchedRegion = (flags & 64u) != 0;
   const bool hasWizardProfiles = (flags & 128u) != 0;
+  const bool hasMultiWizard = (flags & 256u) != 0;
 
   const unsigned poolCapacity = takeWord(bytes, at);
   const unsigned startingMana = takeWord(bytes, at);
@@ -582,17 +665,14 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
        "realm battle guard/pool capacity mismatch");
   std::vector<SkirmishUnitSpec> guards;
   guards.reserve(guardCount);
-  std::optional<unsigned> aiGuardSlot;
+  const unsigned maxHeaderOwner = hasMultiWizard ? 4u : 2u;
   for (unsigned i = 0; i < guardCount; ++i) {
     const unsigned type = takeWord(bytes, at);
     const unsigned owner = takeWord(bytes, at);
-    need(rosterSet.count(type) == 1 && owner < 2,
+    need(rosterSet.count(type) == 1 && owner < maxHeaderOwner,
          "realm battle guard spec invalid");
-    if (owner == 1 && !aiGuardSlot)
-      aiGuardSlot = 2u + i;
     guards.push_back({type, owner});
   }
-  need(aiGuardSlot.has_value(), "realm battle requires an owner-1 AI guard");
 
   const auto cfgBytes = takeBlob(bytes, at);
   const auto hthBytes = takeBlob(bytes, at);
@@ -771,27 +851,90 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
          "realm battle enemy WZD decode");
     enemyWizardDef = std::get<assets::WizardDefinition>(std::move(enemyWzdRes));
   }
+
+  std::vector<assets::WizardDefinition> wizardDefs;
+  std::vector<unsigned> wizardTeams;
+  std::vector<bool> wizardHumans;
+  std::vector<bool> wizardAuthenticSpellbook;
+  if (hasMultiWizard) {
+    const unsigned wc = takeWord(bytes, at);
+    need(wc >= 2u && wc <= 4u, "realm battle multi-wizard count");
+    need(poolCapacity >= wc + guardCount + 1 && poolCapacity <= 32,
+         "realm battle multi-wizard pool capacity mismatch");
+    wizardDefs.reserve(wc);
+    wizardTeams.reserve(wc);
+    wizardHumans.reserve(wc);
+    wizardAuthenticSpellbook.reserve(wc);
+    for (unsigned w = 0; w < wc; ++w) {
+      const unsigned team = takeWord(bytes, at);
+      need(team < 8u, "realm battle wizard team out of range");
+      const unsigned wFlags = takeWord(bytes, at);
+      need((wFlags & ~3u) == 0, "realm battle wizard slot flags");
+      const auto wzdBlob = takeBlob(bytes, at);
+      auto wzdRes = assets::decodeWizard(wzdBlob);
+      need(std::holds_alternative<assets::WizardDefinition>(wzdRes),
+           "realm battle multi-wizard WZD decode");
+      wizardDefs.push_back(std::get<assets::WizardDefinition>(std::move(wzdRes)));
+      wizardTeams.push_back(team);
+      wizardHumans.push_back((wFlags & 1u) != 0);
+      wizardAuthenticSpellbook.push_back((wFlags & 2u) != 0);
+    }
+  } else {
+    wizardDefs.push_back(wizardDef);
+    wizardDefs.push_back(enemyWizardDef);
+    wizardTeams = {0u, 1u};
+    wizardHumans = {humanPlayer, false};
+    wizardAuthenticSpellbook = {false, useAuthenticEnemySpellbook};
+  }
   need(at == bytes.size(), "realm battle trailing data");
 
-  const std::array<const assets::WizardDefinition *, 2> wizardDefs{{&wizardDef, &enemyWizardDef}};
-  std::array<unsigned, 2> wizardMaxHealth{};
-  std::array<unsigned, 2> wizardMaxMana{};
-  std::array<unsigned, 2> wizardStartMana{};
-  for (unsigned w = 0; w < 2; ++w) {
-    const auto &wd = *wizardDefs[w];
+  const unsigned wizardCount = unsigned(wizardDefs.size());
+  std::optional<unsigned> aiGuardSlot;
+  unsigned aiGuardOwner = 1u;
+  for (unsigned i = 0; i < guardCount; ++i) {
+    const unsigned owner = guards[i].owner;
+    need(owner < wizardCount, "realm battle guard owner exceeds wizard count");
+    const bool isAiOwner = !wizardHumans[owner] && (hasMultiWizard || owner == 1u);
+    if (isAiOwner && !aiGuardSlot) {
+      aiGuardOwner = owner;
+      aiGuardSlot = wizardCount + i;
+    }
+  }
+  need(aiGuardSlot.has_value(), "realm battle requires an AI guard");
+
+  std::vector<unsigned> wizardMaxHealth(wizardCount, 0u);
+  std::vector<unsigned> wizardMaxMana(wizardCount, 0u);
+  std::vector<unsigned> wizardStartMana(wizardCount, 0u);
+  p.allWizardNames.clear();
+  p.allWizardAnimFiles.clear();
+  p.wizardTeams = wizardTeams;
+  unsigned maxWizardHealth = 0u;
+  for (unsigned w = 0; w < wizardCount; ++w) {
+    const auto &wd = wizardDefs[w];
     const unsigned mh = unsigned(
         wd.stats.maxHealth.value_or(configInt(cfg, "CREATURE_0", "Health", 200)));
     const unsigned rawMm = unsigned(std::max(1, wd.stats.maxMana.value_or(100)));
-    const unsigned mm = (w == 1 && hasWizardProfiles) ? rawMm : std::max(startingMana, rawMm);
-    const unsigned sm = (w == 1 && hasWizardProfiles) ? std::min(startingMana, mm) : startingMana;
+    const bool respectRawMana =
+        hasMultiWizard ? (w != 0) : (w == 1 && hasWizardProfiles);
+    const unsigned mm = respectRawMana ? rawMm : std::max(startingMana, rawMm);
+    const unsigned sm = respectRawMana ? std::min(startingMana, mm) : startingMana;
     need(mh > 0 && mh <= 100000 && mm > 0 && mm <= 0x7fffff,
          "realm battle wizard stats");
     wizardMaxHealth[w] = mh;
     wizardMaxMana[w] = mm;
     wizardStartMana[w] = sm;
+    maxWizardHealth = std::max(maxWizardHealth, mh);
     p.maximum = std::max(p.maximum, mh);
-    p.wizardNames[w] = wd.stats.name.empty() ? (w == 0 ? "Player" : "Rival") : wd.stats.name;
-    p.wizardAnimFiles[w] = wd.stats.animationFile.value_or("Greek Male");
+    const std::string name =
+        wd.stats.name.empty() ? (w == 0 ? "Player" : ("Rival " + std::to_string(w)))
+                              : wd.stats.name;
+    const std::string anim = wd.stats.animationFile.value_or("Greek Male");
+    p.allWizardNames.push_back(name);
+    p.allWizardAnimFiles.push_back(anim);
+    if (w < 2) {
+      p.wizardNames[w] = name;
+      p.wizardAnimFiles[w] = anim;
+    }
   }
   p.stun[0] = matrixRow(hth, "Stun_Matrix", 0);
   {
@@ -822,7 +965,7 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
   {
     auto &wc = p.taskCredit[0];
     wc.kind = 0;
-    wc.capacity = std::max(wizardMaxHealth[0], wizardMaxHealth[1]);
+    wc.capacity = maxWizardHealth;
     wc.flag58 = 1;
     const auto lrc = matrixRow(hth, "LRC_Matrix", 0);
     const auto hth0 = matrixRow(hth, "HTH_Matrix", 0);
@@ -898,8 +1041,15 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
     rel.fill(0);
   for (unsigned i = 0; i < 8; ++i)
     c.world.relation[i][i] = 1;
-  c.world.human[0] = humanPlayer;
-  c.world.human[1] = false;
+  for (unsigned a = 0; a < wizardCount; ++a) {
+    for (unsigned b = 0; b < wizardCount; ++b) {
+      if (wizardTeams[a] == wizardTeams[b])
+        c.world.relation[a][b] = 1;
+    }
+  }
+  c.world.human.fill(false);
+  for (unsigned w = 0; w < wizardCount; ++w)
+    c.world.human[w] = wizardHumans[w];
   c.world.localOwner = 0;
 
   // Wizard state & spell catalog.
@@ -956,13 +1106,13 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
   ws.projectileAsset = firstEffect + projectile.assetIndex;
   ws.projectileSequence = projectile.sequence;
 
-  // Populate wizards (slots 0 and 1).
+  // Populate wizards (slots 0 .. wizardCount-1).
   const auto hth0 = matrixRow(hth, "HTH_Matrix", 0);
   const auto enemy0 = matrixRow(hth, "FearHate_Matrix", 0);
   const auto ally0 = matrixRow(hth, "Assist_Matrix", 0);
   const auto retal0 = matrixRow(hth, "Evasion_Matrix", 0);
   const int wizBravery = configInt(cfg, "CREATURE_0", "Bravery", 100);
-  for (unsigned w = 0; w < 2; ++w) {
+  for (unsigned w = 0; w < wizardCount; ++w) {
     auto &a = c.world.creatures[w];
     a.ai.slot = w;
     a.ai.type = 0;
@@ -986,16 +1136,16 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
     c.execution[w].roamRange = 0;
     c.execution[w].roamInterval = 0;
 
-    const auto &wd = *wizardDefs[w];
+    const auto &wd = wizardDefs[w];
     cs::NativeWizardController ctrl;
     ctrl.actor = w;
     ctrl.maximumMana = wizardMaxMana[w];
     ctrl.producing = !powerPointsOnly;
     if (enableFullSpellbook) {
-      const bool authenticEnemy =
-          (w == 1 && useAuthenticEnemySpellbook &&
-           (!wd.startSpells.empty() || !wd.startMagicItems.empty()));
-      if (authenticEnemy) {
+      const bool authenticSpellbook =
+          wizardAuthenticSpellbook[w] &&
+          (!wd.startSpells.empty() || !wd.startMagicItems.empty());
+      if (authenticSpellbook) {
         initializeWizardSpellbook(ctrl, wd, ws.ingredientRecipes, {}, {},
                                   std::nullopt, true);
         // Filter out any summon spells for species not loaded in this battle's roster.
@@ -1012,10 +1162,10 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
         innate.push_back(73u);
         for (unsigned sp : extraSpells)
           innate.push_back(sp);
+        const bool loadWzdStart = hasMultiWizard || (hasWizardProfiles && w == 0);
         initializeWizardSpellbook(ctrl, wd, ws.ingredientRecipes, innate,
-                                  grantIngredients, talismans,
-                                  hasWizardProfiles && w == 0);
-        if (hasWizardProfiles && w == 0) {
+                                  grantIngredients, talismans, loadWzdStart);
+        if (loadWzdStart) {
           for (unsigned sp = 1; sp <= 23; ++sp) {
             if (rosterSet.count(sp) == 0) {
               ctrl.spellbook.innateSpells[sp] = false;
@@ -1064,14 +1214,14 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
 
   // Populate initial active guards.
   for (unsigned i = 0; i < guardCount; ++i) {
-    const unsigned slot = 2u + i;
+    const unsigned slot = wizardCount + i;
     applySpeciesToActor(c, slot, int(guards[i].owner),
                         p.dynamicSpecies.at(guards[i].type));
     c.world.creatures[slot].ai.active = true;
   }
 
   // Populate dormant shared dynamic summon pool slots.
-  for (unsigned slot = 2u + guardCount; slot < poolCapacity; ++slot) {
+  for (unsigned slot = wizardCount + guardCount; slot < poolCapacity; ++slot) {
     applySpeciesToActor(c, slot, 0, firstSp);
     c.world.creatures[slot].ai.active = false;
     c.world.creatures[slot].ai.health = 0;
@@ -1110,12 +1260,13 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
 
   cs::model::Cell anchor = candidates.front();
   std::vector<cs::model::Cell> arena;
+  const std::size_t maxArenaCells = wizardCount > 2u ? 420u : 320u;
   const std::size_t minArenaCells = std::size_t(poolCapacity) * 4 + 16;
   for (const auto &cand : candidates) {
     auto stand = findStandNear(geometry, probe, cand, dims, 8);
     if (!stand)
       continue;
-    auto comp = collectWalkableComponent(geometry, probe, *stand, dims, 10, 320);
+    auto comp = collectWalkableComponent(geometry, probe, *stand, dims, 10, maxArenaCells);
     if (comp.size() > arena.size()) {
       anchor = *stand;
       arena = std::move(comp);
@@ -1128,11 +1279,11 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
                                        dims, std::max(dims.x, dims.y))) {
       anchor = *baseStand;
       arena = collectWalkableComponent(geometry, c.world.creatures[0], anchor,
-                                       dims, 10, 320);
+                                       dims, 10, maxArenaCells);
     }
   }
 
-  // Place Wizard 0, Wizard 1, and initial guards cleanly in the arena.
+  // Place all wizards and initial guards cleanly in the arena.
   auto placeActor = [&](unsigned slot, int offsetX, int offsetY) {
     auto &actor = c.world.creatures[slot];
     const cs::model::Cell desired{
@@ -1164,18 +1315,45 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
     geometry.reserve(actor, *found, true);
   };
 
-  placeActor(0, -4, 0);
-  placeActor(1, 4, 0);
-  std::array<unsigned, 2> guardRank{};
-  for (unsigned i = 0; i < guardCount; ++i) {
-    const unsigned slot = 2u + i;
-    const unsigned owner = guards[i].owner;
-    const unsigned rank = guardRank[owner]++;
-    const int offsetX = owner == 0 ? -2 : 2;
-    const int offsetY = int(rank) * 3 - 1;
-    placeActor(slot, offsetX, offsetY);
+  if (wizardCount == 2u) {
+    placeActor(0, -4, 0);
+    placeActor(1, 4, 0);
+    std::array<unsigned, 2> guardRank{};
+    for (unsigned i = 0; i < guardCount; ++i) {
+      const unsigned slot = wizardCount + i;
+      const unsigned owner = guards[i].owner;
+      const unsigned rank = guardRank[owner]++;
+      const int offsetX = owner == 0 ? -2 : 2;
+      const int offsetY = int(rank) * 3 - 1;
+      placeActor(slot, offsetX, offsetY);
+    }
+  } else {
+    static constexpr std::array<std::pair<int, int>, 4> kWizardOffsets{{
+        {-6, 0},
+        {6, 0},
+        {0, -6},
+        {0, 6},
+    }};
+    static constexpr std::array<std::pair<int, int>, 4> kGuardBaseOffsets{{
+        {-4, 0},
+        {4, 0},
+        {0, -4},
+        {0, 4},
+    }};
+    for (unsigned w = 0; w < wizardCount; ++w)
+      placeActor(w, kWizardOffsets[w].first, kWizardOffsets[w].second);
+    std::array<unsigned, 4> guardRank{};
+    for (unsigned i = 0; i < guardCount; ++i) {
+      const unsigned slot = wizardCount + i;
+      const unsigned owner = guards[i].owner;
+      const unsigned rank = guardRank[owner]++;
+      const int spread = rank == 0 ? 0 : (rank % 2 == 1 ? 2 : -2) * int((rank + 1) / 2);
+      const int offsetX = kGuardBaseOffsets[owner].first + (owner >= 2u ? spread : 0);
+      const int offsetY = kGuardBaseOffsets[owner].second + (owner < 2u ? spread : 0);
+      placeActor(slot, offsetX, offsetY);
+    }
   }
-  for (unsigned slot = 2u + guardCount; slot < poolCapacity; ++slot) {
+  for (unsigned slot = wizardCount + guardCount; slot < poolCapacity; ++slot) {
     auto &actor = c.world.creatures[slot];
     actor.ai.position = anchor;
     actor.destination = anchor;
@@ -1209,7 +1387,33 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
       mapArea <= 1600u ? 1024u : (mapArea <= 6400u ? 2048u : 4096u);
   enableRegionalNavigation(p, regionalCapacity);
   enableOwnerVisibility(p);
-  cs::prepareNativeOwnerPlanner(p.initial, std::move(brainModel), 1,
+  // Mirror allied team relations into owner visibility sharing and regional danger sharing.
+  if (p.initial.native.ownerVisibility) {
+    auto &vis = *p.initial.native.ownerVisibility;
+    for (unsigned a = 0; a < wizardCount; ++a) {
+      for (unsigned b = 0; b < wizardCount; ++b) {
+        if (a != b && p.initial.world.relation[a][b] != 0)
+          vis.sharing[a][b] = 1;
+      }
+    }
+    for (auto &actor : p.initial.world.creatures) {
+      const unsigned ao = unsigned(actor.ai.owner);
+      for (unsigned o = 0; o < 8; ++o) {
+        if (p.initial.world.relation[ao][o] && vis.sharing[ao][o])
+          actor.ai.visible[o] = 30;
+      }
+    }
+  }
+  if (p.initial.native.regionalDanger) {
+    auto &shared = p.initial.native.regionalDanger->inputs.shared;
+    for (unsigned a = 0; a < wizardCount; ++a) {
+      for (unsigned b = 0; b < wizardCount; ++b) {
+        if (p.initial.world.relation[a][b] != 0)
+          shared[a][b] = 1;
+      }
+    }
+  }
+  cs::prepareNativeOwnerPlanner(p.initial, std::move(brainModel), aiGuardOwner,
                                 *aiGuardSlot, 17);
   p.initial.native.wizards->mixed.emplace();
   p.initial.native.mixedSummonSources.emplace();
@@ -1217,7 +1421,7 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
       std::max<std::size_t>(8, p.initial.world.creatures.size());
   auto &generations =
       p.initial.native.worldSummonGenerations.emplace(slotCapacity, 0u);
-  for (unsigned slot = 2u + guardCount; slot < poolCapacity; ++slot)
+  for (unsigned slot = wizardCount + guardCount; slot < poolCapacity; ++slot)
     generations.at(slot) = p.initial.generations.at(slot);
   if (enableStrategicAI) {
     cs::prepareNativeMixedAutomaticSources(p.initial, true, true);

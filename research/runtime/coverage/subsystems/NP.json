@@ -21649,7 +21649,8 @@
       "confidence": "high_within_scope",
       "documents": [
         "research/runtime/native-installed-encounter.md",
-        "apps/native-encounter/README.md"
+        "apps/native-encounter/README.md",
+        "research/runtime/ledger/simulation.md"
       ],
       "evidence": [
         "NS68.installed-native-encounter"
@@ -21685,7 +21686,8 @@
         "tests/native-species-skirmish-test.cpp",
         "tests/native-full-map-test.cpp",
         "tests/native-realm-battle-test.cpp",
-        "tests/native-all-species-test.cpp"
+        "tests/native-all-species-test.cpp",
+        "tests/native-multi-wizard-test.cpp"
       ],
       "title": "Installed-data ordinary native creature encounter",
       "validation_dependencies": [

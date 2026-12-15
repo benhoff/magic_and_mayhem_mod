@@ -3,6 +3,51 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## Multi-Wizard (2..4 Wizards), FFA/Team Diplomacy & Multiplayer.cfg Regions (`MNMBAT01` Flag 256), 2026-12-15
+
+Generalized the native encounter battle loader (`MNMBAT01`) and mission bridge
+from 2 wizards (`owner 0` vs `owner 1`) to `2..4` simultaneous wizards with
+per-wizard `.wzd` profiles, team/FFA relations + shared vision, and stitched
+`Realms/Multiplayer/Multiplayer.cfg` regions:
+
+- **Multi-wizard battle serialization & region catalog (`apps/native-encounter/encounter.hpp`,
+  `apps/native-encounter/realm_battle.cpp`):**
+  - Added `WizardSlotSpec`, `RealmBattleRequest::wizards`, `MultiplayerRegionInfo`,
+    `listMultiplayerRegions(installRoot)`, and `Profile::{allWizardNames,
+    allWizardAnimFiles, wizardTeams}` while preserving `wizardNames[0..1]` and
+    `wizardAnimFiles[0..1]` for legacy callers.
+  - Extended `MNMBAT01` with opt-in flag bit `256u` (`hasMultiWizard`, valid mask
+    `0..511`) carrying `wizardCount` (`2..4`) and per-wizard `(team, flags, wzdBlob)`,
+    leaving legacy 2-wizard headers and `encounterConfig` offsets unchanged.
+  - Generalized wizard initialization, authentic per-wizard `.wzd` spellbook
+    filtering, arena placement (`(-6,0)/(+6,0)/(0,-6)/(0,+6)` for 3–4 wizards),
+    auto-spawned guards (slots `wizardCount..`), dormant summon pool (slots
+    `wizardCount+guardCount..`), `c.world.relation` team/FFA matrix, allied
+    `ownerVisibility->sharing` + `regionalDanger->inputs.shared` + tick-0 allied
+    visibility, and AI owner planner guard binding.
+- **Mission bridge slot safety (`apps/native-encounter/campaign_mission.cpp`):**
+  - Updated `CampaignMissionSession::applyDeployment` to derive `firstCreatureSlot`
+    from `c.native.wizards->controllers.size()` and match rival wizard deployments
+    to their owner's controller slot (`1..firstCreatureSlot-1`) instead of hardcoding `2`.
+- **Headless verification (Clang 22.1.8 `-Wall -Wextra -Werror -pedantic`, zero
+  Wine, `original/` 2,927/2,927 verified):**
+  - Added `tests/native-multi-wizard-test.cpp` (registered as `native-multi-wizard`
+    in `apps/native-encounter/CMakeLists.txt`): `Multiplayer.cfg` enumeration (`>= 10`
+    regions), 4-way FFA on stitched `80×80` `Multiplayer` `REGION1` (empty `Specific`
+    + `Random`, 4 distinct `.wzd` bosses: Cornelius/Camulos/Odysseus/Gurgurant) with
+    30-tick stepping and `CMD1 v33` cold snapshot round-trip, 2v2 team battle
+    (`{0,0,1,1}`) verifying allied relations and shared vision, 3-way all-AI FFA on
+    stitched `100×100` `Multiplayer` `REGION2` (`5×5 = 25` blocks, regional graph
+    `<= 4096`), and 9 strict refusal controls.
+  - Updated unknown-flag refusal bit in `tests/native-region-stitch-test.cpp` from
+    `256u` to `512u`.
+  - Release CTests (`native-multi-wizard`, `native-wizard-wzd-ai`,
+    `native-campaign-mission`, `native-region-stitch`, `native-wizard-spellbook`,
+    `native-realm-battle`, `native-all-species`) and ASan+UBSan
+    (`ASAN_OPTIONS=detect_leaks=0`) `native-multi-wizard-test` all passed cleanly.
+  - Scope boundary: pure-native headless multi-wizard simulation & region loading
+    only; `live_equivalence` and `live_replacement` remain unpromoted.
+
 ## S7b Scripted Campaign Missions Wired into Playable Native UI, 2026-12-15
 
 Connected `encounter::CampaignMissionSession` (`ScenarioRunner` -> `LiveSession`)

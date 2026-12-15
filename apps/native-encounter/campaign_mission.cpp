@@ -1031,19 +1031,33 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
     if (dep.characterName.empty() && !dep.creatureType && !dep.wizard)
       return;
 
-    // Pick slot: if wizard deployment and slot 1 is inactive/rival, prefer slot 1.
+    const unsigned firstCreatureSlot =
+        (c.native.wizards && !c.native.wizards->controllers.empty())
+            ? unsigned(c.native.wizards->controllers.size())
+            : 2u;
+    // Pick slot: if rival wizard deployment, match an existing rival controller
+    // slot (1..firstCreatureSlot-1) owned by this army, falling back to slot 1.
     if (isWiz && c.world.creatures.size() > 1 && owner != 0) {
       chosenSlot = 1u;
+      if (c.native.wizards) {
+        for (const auto &ctrl : c.native.wizards->controllers) {
+          if (ctrl.actor > 0 && ctrl.actor < c.world.creatures.size() &&
+              c.world.creatures[ctrl.actor].ai.owner == owner) {
+            chosenSlot = ctrl.actor;
+            break;
+          }
+        }
+      }
     } else {
-      // Find dormant slot >= 2 first, else recycle a dead slot >= 2.
-      for (unsigned s = 2; s < c.world.creatures.size(); ++s) {
+      // Find dormant slot >= firstCreatureSlot first, else recycle a dead slot.
+      for (unsigned s = firstCreatureSlot; s < c.world.creatures.size(); ++s) {
         if (!c.world.creatures[s].ai.active) {
           chosenSlot = s;
           break;
         }
       }
       if (chosenSlot == UINT32_MAX) {
-        for (unsigned s = 2; s < c.world.creatures.size(); ++s) {
+        for (unsigned s = firstCreatureSlot; s < c.world.creatures.size(); ++s) {
           if (c.world.creatures[s].ai.health == 0) {
             chosenSlot = s;
             break;
@@ -1059,7 +1073,7 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
     if (actor.ai.active)
       geom.reserve(actor, actor.ai.position, false);
 
-    if (chosenSlot < c.generations.size() && chosenSlot >= 2)
+    if (chosenSlot < c.generations.size() && chosenSlot >= firstCreatureSlot)
       ++c.generations[chosenSlot];
     chosenGen = chosenSlot < c.generations.size() ? c.generations[chosenSlot] : 1u;
 
@@ -1157,7 +1171,7 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
     commands.reset(actor);
     placedCell = *stand;
 
-    if (!isWiz && chosenSlot >= 2) {
+    if (!isWiz && chosenSlot >= firstCreatureSlot) {
       if (c.native.worldSummonGenerations && chosenSlot < c.native.worldSummonGenerations->size()) {
         (*c.native.worldSummonGenerations)[chosenSlot] = chosenGen;
       }
