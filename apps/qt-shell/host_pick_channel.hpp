@@ -33,6 +33,7 @@ struct HostPickPublish {
     std::int32_t boxRight = 0;
     std::int32_t boxBottom = 0;
     std::array<std::uint32_t, MNM_HOST_PICK_MASK_WORDS> boxActorMask{};
+    std::uint32_t nonWaterCount = 0;
 };
 
 struct HostPickFeedback {
@@ -45,6 +46,7 @@ struct HostPickFeedback {
     std::uint32_t inputMode = 0;
     std::uint32_t rimMaintWorlds = 0;
     std::uint32_t rimMaintCells = 0;
+    std::uint32_t directMaintWorlds = 0;
     QRect pe32Viewport;
     bool fresh = false;
 };
@@ -125,7 +127,7 @@ public:
         __atomic_thread_fence(__ATOMIC_ACQUIRE);
         if (seq != __atomic_load_n(words_ + MNM_HPK_ENGINE_SEQ, __ATOMIC_ACQUIRE))
             return std::nullopt;
-        for (unsigned i = 12u; i < 15u; ++i)
+        for (unsigned i = MNM_HPK_ENGINE_RES_FIRST - MNM_HPK_APPLIED_WORLDS; i < 15u; ++i)
             if (row[i] != 0u) return std::nullopt;
 
         if (seq != lastFeedbackSeq_) {
@@ -150,6 +152,7 @@ public:
         fb.inputMode = row[5];
         fb.rimMaintWorlds = row[10];
         fb.rimMaintCells = row[11];
+        fb.directMaintWorlds = row[12];
         fb.pe32Viewport = vp;
         fb.fresh = feedbackClock_.isValid() && feedbackClock_.elapsed() <= 1500;
         return fb;
@@ -184,6 +187,7 @@ private:
         payload[MNM_HPK_BOX_BOTTOM - MNM_HPK_ACTIVE] = std::uint32_t(state.boxBottom);
         for (unsigned i = 0; i < MNM_HOST_PICK_MASK_WORDS; ++i)
             payload[MNM_HPK_BOX_MASK_FIRST - MNM_HPK_ACTIVE + i] = state.boxActorMask[i];
+        payload[MNM_HPK_NON_WATER_COUNT - MNM_HPK_ACTIVE] = state.nonWaterCount;
 
         const auto seq = __atomic_load_n(words_ + MNM_HPK_HOST_SEQ, __ATOMIC_RELAXED);
         __atomic_store_n(words_ + MNM_HPK_HOST_SEQ, seq + 1u, __ATOMIC_SEQ_CST);

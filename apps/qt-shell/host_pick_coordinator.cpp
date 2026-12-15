@@ -65,15 +65,17 @@ struct HostPickCoordinator::Impl {
         pub.cursorY = pointerPos.y();
         pub.viewportW = worldRect.width() > 0 ? worldRect.width() : viewportSize.width();
         pub.viewportH = worldRect.height() > 0 ? worldRect.height() : viewportSize.height();
+        pub.nonWaterCount = snapshot->nonWaterCount;
 
         if (!pointerValid && !boxVp) {
-            pub.flags = 0u;
+            pub.flags = MNM_HOST_PICK_FLAG_WATER_COUNT;
         } else if (hudCaptured) {
-            pub.flags = MNM_HOST_PICK_FLAG_VALID | MNM_HOST_PICK_FLAG_HUD_CAPTURED;
+            pub.flags = MNM_HOST_PICK_FLAG_VALID | MNM_HOST_PICK_FLAG_HUD_CAPTURED |
+                        MNM_HOST_PICK_FLAG_WATER_COUNT;
         } else if (!inWorld && !boxVp) {
-            pub.flags = MNM_HOST_PICK_FLAG_HUD_CAPTURED;
+            pub.flags = MNM_HOST_PICK_FLAG_HUD_CAPTURED | MNM_HOST_PICK_FLAG_WATER_COUNT;
         } else {
-            pub.flags = MNM_HOST_PICK_FLAG_VALID;
+            pub.flags = MNM_HOST_PICK_FLAG_VALID | MNM_HOST_PICK_FLAG_WATER_COUNT;
             if (pick.ground) {
                 pub.flags |= MNM_HOST_PICK_FLAG_GROUND;
                 pub.groundX = std::int32_t(pick.ground->column);
@@ -223,6 +225,7 @@ QJsonObject HostPickCoordinator::report() const {
         out.insert("input_mode", int(fb->inputMode));
         out.insert("rim_maint_worlds", QString::number(fb->rimMaintWorlds));
         out.insert("rim_maint_cells", QString::number(fb->rimMaintCells));
+        out.insert("direct_maint_worlds", QString::number(fb->directMaintWorlds));
     }
     return out;
 }

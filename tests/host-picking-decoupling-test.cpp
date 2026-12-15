@@ -53,6 +53,7 @@ std::shared_ptr<mnm::scene::ScenePickSnapshot> makeWidescreenSnapshot() {
     snap->surface = {1280, 720};
     snap->mapGeneration = 7u;
     snap->worldGeneration = 42u;
+    snap->nonWaterCount = 37u;
     snap->depthFloor = -10000;
 
     auto bank = std::make_shared<mnm::scene::ScenePickSnapshot::MaskBank>();
@@ -388,6 +389,9 @@ void testHostPickCoordinatorAndWire(const QTemporaryDir& dir) {
     require(mnm_host_pick_header(w.data()), "Invalid host_pick_v1 header");
     require(w[MNM_HPK_ACTIVE] == 1u && (w[MNM_HPK_FLAGS] & MNM_HOST_PICK_FLAG_VALID) != 0u,
             "Host pick wire active/valid flags missing");
+    require((w[MNM_HPK_FLAGS] & MNM_HOST_PICK_FLAG_WATER_COUNT) != 0u &&
+            w[MNM_HPK_NON_WATER_COUNT] == 37u,
+            "Host pick wire must carry SceneSession nonWaterCount");
     require(w[MNM_HPK_ACTOR_SLOT] == 5u && int(w[MNM_HPK_ACTOR_DEPTH]) == 550,
             "Wire actor slot/depth mismatch");
     require(int(w[MNM_HPK_GROUND_X]) == 18 && int(w[MNM_HPK_GROUND_Y]) == 22 && int(w[MNM_HPK_GROUND_Z]) == 1,
@@ -878,9 +882,11 @@ void testRimMaintenanceWindowAllViews() {
         cam.column = 32; cam.row = 32;
         cam.nativeWidth = 800; cam.nativeHeight = 600;
         cam.pe32Width = 800; cam.pe32Height = 600;
-        MnmRimWindow w{};
+        MnmRimWindow w{}, wd{};
         require(!mnm_rim_window_init(&cam, &w) && !w.active,
                 "Rim maintenance window must stay inactive when native <= PE32 viewport");
+        require(mnm_rim_window_init_direct(&cam, &wd) && wd.active,
+                "Direct state-only window must activate even when native <= PE32 viewport");
     }
 
     // Active at 1920x1080 across all 4 camera orientations: must cover every cell
@@ -1079,6 +1085,7 @@ void testNativeViewportProjections(const QTemporaryDir& dir) {
         words[MNM_HPK_APPLIED_WORLDS] = 10u;
         words[MNM_HPK_RIM_MAINT_WORLDS] = 7u;
         words[MNM_HPK_RIM_MAINT_CELLS] = 42u;
+        words[MNM_HPK_DIRECT_MAINT_WORLDS] = 19u;
         words[MNM_HPK_PE32_VP_LEFT] = 0u;
         words[MNM_HPK_PE32_VP_TOP] = 0u;
         words[MNM_HPK_PE32_VP_RIGHT] = 800u;
@@ -1087,8 +1094,9 @@ void testNativeViewportProjections(const QTemporaryDir& dir) {
         f.unmap(reinterpret_cast<uchar*>(words));
     }
     const auto fb = ch.readFeedback();
-    require(fb.has_value() && fb->rimMaintWorlds == 7u && fb->rimMaintCells == 42u,
-            "HostPickChannel must round-trip rim maintenance telemetry words 59..60");
+    require(fb.has_value() && fb->rimMaintWorlds == 7u && fb->rimMaintCells == 42u &&
+            fb->directMaintWorlds == 19u,
+            "HostPickChannel must round-trip rim & direct maintenance telemetry words 59..61");
 
     // 5. Widescreen 1920x1080 Raise-Dead corpse + box-select outside 800x600.
     mnm::scene::ScenePickSnapshot snap;

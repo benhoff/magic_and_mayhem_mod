@@ -1439,6 +1439,14 @@ SceneFramePlan SceneSession::compose(
       add({std::move(command), draw.key, draw.kind, draw.shade, {}, visit.cell,
            !draw.role && draw.kind == 33}, index);
     }
+    // Ambient water nonWaterCount (SM10 -> 0x4ff1d0): counts every visited
+    // cell on the water layer whose terrain definition lacks the water-block
+    // bit (def+0xa8 & 0x20), independent of fog or concealment.
+    if (camera.specialLayer > 0 && visit.layer == camera.specialLayer &&
+        cell.definition < catalog.records.size() &&
+        (catalog.records[cell.definition][0xa8] & 0x20u) == 0u) {
+      ++pickSnapshot->nonWaterCount;
+    }
     // Water-surface ripple submission (0x4f8e94..0x4f8f88): at level == waterLevel (> 0),
     // submit kind-6 PRT_WATER using Terrain.ttd record 1 body[0] (offset 0x1e8) for open water.
     if (published && camera.specialLayer > 0 && visit.layer == camera.specialLayer &&

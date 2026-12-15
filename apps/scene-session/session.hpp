@@ -96,6 +96,7 @@ struct ScenePickSnapshot {
   };
   std::uint64_t epoch = 0, serial = 0, worldGeneration = 0;
   std::uint32_t mapGeneration = 0, mapWidth = 0, mapHeight = 0, mapLayers = 0;
+  std::uint32_t nonWaterCount = 0;
   std::int32_t depthFloor = 0;
   reconstruction::TerrainViewport viewport{};
   std::array<int, 2> surface{};

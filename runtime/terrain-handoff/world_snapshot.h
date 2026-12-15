@@ -61,6 +61,8 @@ static WorldSnapshot world_snapshot;
 static u32 world_tags[MNM_WT_MAX_QUEUE][3];
 static int live_scene_producer_bypass_enabled;
 static int live_scene_producer_bypass_begin(u32 receiver,u32 view,u32 scene_bytes);
+static int live_scene_producer_bypass_direct_ready(void);
+static void live_scene_producer_bypass_run_direct(u32 receiver);
 static void live_scene_producer_bypass_after_traversal(u32 receiver);
 #include "world_plan.h"
 #include "world_early_append.h"
@@ -263,7 +265,12 @@ static u32 world_traverse(void* receiver,void* viewport,u32 original,u32 view) {
     u32 start[2];
     const int timed=queue_profile_phase_begin((u32)receiver+WORLD_QUEUE,start);
     SetLastError(incoming);
-    const u32 result=((Call1)original)(receiver,(u32)viewport);
+    u32 result=0u;
+    if (producer_bypassed && live_scene_producer_bypass_direct_ready()) {
+        live_scene_producer_bypass_run_direct((u32)receiver);
+    } else {
+        result=((Call1)original)(receiver,(u32)viewport);
+    }
     const u32 outgoing=GetLastError();
     if (producer_bypassed) live_scene_producer_bypass_after_traversal((u32)receiver);
     queue_profile_phase_end(timed,start,MNM_WQA_PROFILE_TRAVERSAL);

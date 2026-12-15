@@ -44,10 +44,12 @@ typedef struct {
     u32 hover_kind;
     u32 box_commit_seq;
     u32 box_actor_mask[MNM_HOST_PICK_MASK_WORDS];
+    u32 non_water_count;
 } HostPickSnapshot;
 
 typedef struct {
     int active;
+    int direct_mode;
     int host_pick_active;
     u32 receiver;
     u32 queue;
@@ -78,9 +80,11 @@ typedef struct {
     MnmScenePickState pick;
     HostPickSnapshot host_pick;
     MnmRimWindow rim_window;
+    MnmRimWindow direct_window;
 } WorldProducerBypassState;
 
 static int live_scene_producer_bypass_installed;
+static int wp_prologues_verified;
 static WorldProducerBypassState wp_bypass;
 static u32 wp_visited_bits[(128u * 128u * 32u) / 32u];
 
@@ -95,6 +99,7 @@ static u32 host_pick_commit_ack;
 static u32 host_pick_commit_selected;
 static u32 host_pick_rim_maint_worlds;
 static u32 host_pick_rim_maint_cells;
+static u32 host_pick_direct_maint_worlds;
 
 static void host_pick_close(void) {
     if (host_pick_words) {
@@ -185,6 +190,7 @@ static int host_pick_read_raw(HostPickSnapshot* out, int require_valid_flag) {
     out->box_commit_seq = buf[MNM_HPK_BOX_COMMIT_SEQ - MNM_HPK_ACTIVE];
     for (u32 i = 0u; i < MNM_HOST_PICK_MASK_WORDS; ++i)
         out->box_actor_mask[i] = buf[MNM_HPK_BOX_MASK_FIRST - MNM_HPK_ACTIVE + i];
+    out->non_water_count = buf[MNM_HPK_NON_WATER_COUNT - MNM_HPK_ACTIVE];
     return 1;
 }
 
@@ -205,7 +211,7 @@ static void host_pick_publish_feedback(u32 receiver, u32 hover_kind) {
         host_pick_commit_ack, host_pick_commit_selected,
         hover_kind, mode, vp[0], vp[1], vp[2], vp[3],
         host_pick_rim_maint_worlds, host_pick_rim_maint_cells,
-        0u, 0u, 0u
+        host_pick_direct_maint_worlds, 0u, 0u
     };
     const u32 seq = __atomic_load_n(p + MNM_HPK_ENGINE_SEQ, __ATOMIC_RELAXED);
     __atomic_store_n(p + MNM_HPK_ENGINE_SEQ, seq + 1u, __ATOMIC_SEQ_CST);
@@ -320,6 +326,7 @@ static void host_pick_commit_box_select(const HostPickSnapshot* hp, u32 local_pl
 static void host_pick_populate_state(MnmScenePickState* dst, const HostPickSnapshot* hp,
                                      const Grid* g, u32 actor_base, u32 actor_cap,
                                      u32 art_base, u32 art_cap) {
+    zero((u8*)dst, sizeof(*dst));
     const int floor_depth = -((int)((MnmDrawU32)g->width << 6));
     dst->depthFloor = floor_depth;
     dst->groundDepth = floor_depth;
@@ -433,8 +440,10 @@ static void wp_project_delta(u32 view, int dx, int dy, int* out_x, int* out_y) {
     else { *out_x = -(dx + dy); *out_y = (dx - dy) / 2; }
 }
 
-/* Verify prologue bytes of the exact PE32 gameplay callbacks used by SM14. */
+/* Verify prologue bytes of the exact PE32 gameplay callbacks used by SM14.
+ * Cached after first verification since Chaos.exe .text is immutable. */
 static int wp_verify_prologues(void) {
+    if (wp_prologues_verified) return 1;
     static const u8 rng_prologue[10] = {0x8b,0x01,0x56,0x8b,0x14,0x85,0x40,0xb9,0x5e,0x00};
     if (!readable(0x54e200u, sizeof rng_prologue) ||
         !same((const void*)0x54e200u, rng_prologue, sizeof rng_prologue))
@@ -443,25 +452,94 @@ static int wp_verify_prologues(void) {
         !readable(0x506220u, 4u) || !readable(0x466870u, 4u) ||
         !readable(0x508ca0u, 4u))
         return 0;
+    wp_prologues_verified = 1;
     return 1;
+}
+
+static void wp_cb_unlink_effect(void* ctx, unsigned char* ep, unsigned char* cell) {
+    (void)ctx;
+    ((void (__attribute__((thiscall)) *)(u32, u32))0x49bd20u)((u32)ep, (u32)cell);
+}
+
+static int wp_cb_cut_effect(void* ctx, unsigned char* ep, unsigned char* cell) {
+    (void)ctx;
+    return ((u32 (__attribute__((thiscall)) *)(u32, u32))0x49a600u)((u32)ep, (u32)cell) != 0u;
+}
+
+static int wp_cb_is_local_actor(void* ctx, unsigned char* actor) {
+    (void)ctx;
+    return ((Call0)0x506220u)((void*)actor) != 0u;
+}
+
+static unsigned wp_cb_find_commander(void* ctx, unsigned player) {
+    (void)ctx;
+    return ((Call1)0x466870u)((void*)0x643a80u, player);
+}
+
+static void wp_cb_propagate_sight(void* ctx, unsigned char* actor, unsigned flag,
+                                  unsigned player, unsigned source) {
+    (void)ctx;
+    ((void (__attribute__((thiscall)) *)(u32, u32, u32, u32))0x508ca0u)(
+        (u32)actor, flag, player, source);
+}
+
+static void wp_cb_draw_particle_rng(void* ctx) {
+    (void)ctx;
+    ((Call0)0x54e200u)((void*)0x6574c8u);
+}
+
+static MnmDirectMaintCallbacks wp_maint_callbacks(void) {
+    MnmDirectMaintCallbacks cb;
+    cb.ctx = 0;
+    cb.unlinkEffect = wp_cb_unlink_effect;
+    cb.cutEffect = wp_cb_cut_effect;
+    cb.isLocalActor = wp_cb_is_local_actor;
+    cb.findCommander = wp_cb_find_commander;
+    cb.propagateSight = wp_cb_propagate_sight;
+    cb.drawParticleRng = wp_cb_draw_particle_rng;
+    return cb;
+}
+
+static void wp_fill_rim_camera(MnmRimCamera* rc, const Grid* g, u32 receiver,
+                               u32 view, u32 native_w, u32 native_h) {
+    const int pe_l = (int)word((void*)(receiver + 0x11u));
+    const int pe_t = (int)word((void*)(receiver + 0x15u));
+    const int pe_r = (int)word((void*)(receiver + 0x19u));
+    const int pe_b = (int)word((void*)(receiver + 0x1du));
+    rc->width = g->width;
+    rc->height = g->height;
+    rc->layers = g->layers;
+    rc->view = view;
+    rc->cutLevel = word((void*)(receiver + 0x61u));
+    rc->mode = word((void*)(receiver + 0x6du));
+    rc->column = (int)word((void*)(receiver + 0x39u));
+    rc->row = (int)word((void*)(receiver + 0x3du));
+    rc->f41 = (int)word((void*)(receiver + 0x41u));
+    rc->f45 = (int)word((void*)(receiver + 0x45u));
+    rc->f49 = (int)word((void*)(receiver + 0x49u));
+    rc->f4d = (int)word((void*)(receiver + 0x4du));
+    rc->nativeWidth = native_w;
+    rc->nativeHeight = native_h;
+    rc->pe32Width = pe_r > pe_l ? (u32)(pe_r - pe_l) : 0u;
+    rc->pe32Height = pe_b > pe_t ? (u32)(pe_b - pe_t) : 0u;
 }
 
 static int live_scene_producer_bypass_begin(u32 receiver, u32 view, u32 scene_bytes) {
     wp_bypass.active = 0;
+    wp_bypass.direct_mode = 0;
     wp_bypass.queue = 0;
+    wp_bypass.rim_window.active = 0;
+    wp_bypass.direct_window.active = 0;
     if (!live_scene_producer_bypass_enabled || !live_scene_producer_bypass_installed ||
         !scene_bytes || scene_bytes < MNM_LSW_HEADER || view >= 4u)
         return 0;
     if (GetCurrentThreadId() != owner || !active || edit_depth) return 0;
     if (!readable(0x6e1f24u, 4u) || word((void*)0x6e1f24u) ||
         !readable(0x6e1f88u, 4u) || word((void*)0x6e1f88u) ||
-        !readable(0x644520u, 4u) || !readable(0x6903e8u, 4u) ||
-        !readable(0x690438u, 16u) || !readable(0x6e9850u, 4u) ||
-        !readable(0x6e818cu, 500u * 4u) || !readable(0x643a80u, 8u * 0x154u))
+        !readable(0x644520u, 4u) || !readable(0x643a80u, 8u * 0x154u))
         return 0;
     const u32 local_player = word((void*)0x644520u);
-    const u32 art_view = word((void*)0x6e9850u);
-    if ((local_player >= 8u && local_player != ~0u) || art_view >= 4u) return 0;
+    if (local_player >= 8u && local_player != ~0u) return 0;
 
     if (!readable(receiver, 0x240u) || word((void*)(receiver + 0x21u)) != MAP ||
         word((void*)(receiver + 0x25u)) != MAP)
@@ -477,7 +555,76 @@ static int live_scene_producer_bypass_begin(u32 receiver, u32 view, u32 scene_by
     if (!terrain || terrain != sequence) return 0;
     const u8* record = ring + MNM_THR_HEADER + ((terrain - 1u) % MNM_THR_SLOTS) * MNM_THR_STRIDE;
     const u32 defs = word(record + MNM_TH_DEFINITIONS);
-    if (!defs || defs > 4096u || !readable(g.catalog, defs * CATALOG_STRIDE)) return 0;
+    if (!defs || defs > 4096u) return 0;
+
+    const u32 abase = word((void*)0x6def58u), acap = word((void*)0x6def5cu);
+    if (acap > MNM_LSW_ACTORS || (acap && (!abase || !readable(abase, acap * 0xe4bu))))
+        return 0;
+    const u32 ebase = word((void*)0x689498u), ecap = word((void*)0x68949cu);
+    if (ecap > MNM_LSW_EFFECTS || (ecap && (!ebase || !readable(ebase, ecap * 0x22eu))))
+        return 0;
+    const u32 artbase = word((void*)0x6b1248u), artcap = word((void*)0x6b124cu);
+    if (artcap > 1024u) return 0;
+
+    if (!wp_verify_prologues()) return 0;
+
+    const u32 water_enabled = word((void*)(receiver + 0x75u));
+    const u32 water_layer = word((void*)(MAP + 0x7f0u));
+
+    /* Direct state-only fast path when host SceneSession owns picking:
+     * skips PE32 0x4f83f0..0x4fc930 traversal, all 8 0x4f8960 cell-visit hooks,
+     * PE32 terrain/artifact/height picking validations, and wp_visited_bits. */
+    wp_bypass.host_pick_active = host_pick_read(&wp_bypass.host_pick);
+    if (wp_bypass.host_pick_active) {
+        MnmRimCamera rc;
+        wp_fill_rim_camera(&rc, &g, receiver, view,
+                           wp_bypass.host_pick.viewport_w,
+                           wp_bypass.host_pick.viewport_h);
+        if (mnm_rim_window_init_direct(&rc, &wp_bypass.direct_window)) {
+            const int has_host_water =
+                (wp_bypass.host_pick.flags & MNM_HOST_PICK_FLAG_WATER_COUNT) != 0u;
+            const int need_catalog = !has_host_water && water_enabled && water_layer;
+            if (!need_catalog || readable(g.catalog, defs * CATALOG_STRIDE)) {
+                zero((u8*)&wp_bypass.pick, sizeof(wp_bypass.pick));
+                wp_bypass.active = 1;
+                wp_bypass.direct_mode = 1;
+                wp_bypass.receiver = receiver;
+                wp_bypass.queue = q;
+                wp_bypass.view = view;
+                wp_bypass.local_player = local_player;
+                wp_bypass.definitions = defs;
+                wp_bypass.water_enabled = water_enabled;
+                wp_bypass.water_layer = water_layer;
+                wp_bypass.conceal_mode = word((void*)(receiver + 0x6du));
+                wp_bypass.conceal_player = word((void*)(receiver + 0x65u));
+                wp_bypass.non_water_count = 0u;
+                wp_bypass.grid = g;
+                wp_bypass.terrain_bag_hdr = 0u;
+                wp_bypass.terrain_bag_max = 0u;
+                wp_bypass.terrain_bag_tbl = 0u;
+                wp_bypass.terrain_bag_base = 0u;
+                wp_bypass.actor_base = abase;
+                wp_bypass.actor_cap = acap;
+                wp_bypass.effect_base = ebase;
+                wp_bypass.effect_cap = ecap;
+                wp_bypass.art_base = artbase;
+                wp_bypass.art_cap = artcap;
+                wp_bypass.art_view = 0u;
+                return 1;
+            }
+            wp_bypass.direct_window.active = 0;
+        }
+    }
+
+    /* Legacy guarded fallback path (used when host picking is disabled/inactive
+     * or direct window declines): validates PE32 picking tables and runs
+     * world_producer_guarded_visit across PE32 0x4f83f0..0x4fc930. */
+    if (!readable(0x6903e8u, 4u) || !readable(0x690438u, 16u) ||
+        !readable(0x6e9850u, 4u) || !readable(0x6e818cu, 500u * 4u) ||
+        !readable(g.catalog, defs * CATALOG_STRIDE))
+        return 0;
+    const u32 art_view = word((void*)0x6e9850u);
+    if (art_view >= 4u) return 0;
 
     const u32 tbag = word((void*)(receiver + 0x2du));
     if (!tbag || !readable(tbag, 16u)) return 0;
@@ -487,18 +634,7 @@ static int live_scene_producer_bypass_begin(u32 receiver, u32 view, u32 scene_by
     if (!thdr || !ttbl || !tbase || !readable(thdr, 16u)) return 0;
     const u32 tmax = word((void*)(thdr + 12u));
     if (!tmax || tmax > 4096u || !readable(ttbl, (tmax + 1u) * 4u)) return 0;
-
-    const u32 abase = word((void*)0x6def58u), acap = word((void*)0x6def5cu);
-    if (acap > MNM_LSW_ACTORS || (acap && (!abase || !readable(abase, acap * 0xe4bu))))
-        return 0;
-    const u32 ebase = word((void*)0x689498u), ecap = word((void*)0x68949cu);
-    if (ecap > MNM_LSW_EFFECTS || (ecap && (!ebase || !readable(ebase, ecap * 0x22eu))))
-        return 0;
-    const u32 artbase = word((void*)0x6b1248u), artcap = word((void*)0x6b124cu);
-    if (artcap > 1024u || (artcap && (!artbase || !readable(artbase, artcap * 0x7eu))))
-        return 0;
-
-    if (!wp_verify_prologues()) return 0;
+    if (artcap && (!artbase || !readable(artbase, artcap * 0x7eu))) return 0;
 
     if (!mnm_pick_begin(&wp_bypass.pick,
                         (int)g.width,
@@ -513,37 +649,14 @@ static int live_scene_producer_bypass_begin(u32 receiver, u32 view, u32 scene_by
         return 0;
 
     wp_bypass.active = 1;
-    wp_bypass.host_pick_active = host_pick_read(&wp_bypass.host_pick);
-    wp_bypass.rim_window.active = 0;
     {
         HostPickSnapshot vp_snap;
         const HostPickSnapshot* src = wp_bypass.host_pick_active
             ? &wp_bypass.host_pick
             : (host_pick_read_raw(&vp_snap, 0) ? &vp_snap : 0);
         if (src && src->viewport_w > 0u && src->viewport_h > 0u) {
-            const int pe_l = (int)word((void*)(receiver + 0x11u));
-            const int pe_t = (int)word((void*)(receiver + 0x15u));
-            const int pe_r = (int)word((void*)(receiver + 0x19u));
-            const int pe_b = (int)word((void*)(receiver + 0x1du));
-            const u32 pe_w = pe_r > pe_l ? (u32)(pe_r - pe_l) : 0u;
-            const u32 pe_h = pe_b > pe_t ? (u32)(pe_b - pe_t) : 0u;
             MnmRimCamera rc;
-            rc.width = g.width;
-            rc.height = g.height;
-            rc.layers = g.layers;
-            rc.view = view;
-            rc.cutLevel = word((void*)(receiver + 0x61u));
-            rc.mode = word((void*)(receiver + 0x6du));
-            rc.column = (int)word((void*)(receiver + 0x39u));
-            rc.row = (int)word((void*)(receiver + 0x3du));
-            rc.f41 = (int)word((void*)(receiver + 0x41u));
-            rc.f45 = (int)word((void*)(receiver + 0x45u));
-            rc.f49 = (int)word((void*)(receiver + 0x49u));
-            rc.f4d = (int)word((void*)(receiver + 0x4du));
-            rc.nativeWidth = src->viewport_w;
-            rc.nativeHeight = src->viewport_h;
-            rc.pe32Width = pe_w;
-            rc.pe32Height = pe_h;
+            wp_fill_rim_camera(&rc, &g, receiver, view, src->viewport_w, src->viewport_h);
             if (mnm_rim_window_init(&rc, &wp_bypass.rim_window)) {
                 const u32 total_cells = g.bytes / 12u;
                 const u32 words_needed = (total_cells + 31u) >> 5;
@@ -560,8 +673,8 @@ static int live_scene_producer_bypass_begin(u32 receiver, u32 view, u32 scene_by
     wp_bypass.view = view;
     wp_bypass.local_player = local_player;
     wp_bypass.definitions = defs;
-    wp_bypass.water_enabled = word((void*)(receiver + 0x75u));
-    wp_bypass.water_layer = word((void*)(MAP + 0x7f0u));
+    wp_bypass.water_enabled = water_enabled;
+    wp_bypass.water_layer = water_layer;
     wp_bypass.conceal_mode = word((void*)(receiver + 0x6du));
     wp_bypass.conceal_player = word((void*)(receiver + 0x65u));
     wp_bypass.non_water_count = 0u;
@@ -580,90 +693,82 @@ static int live_scene_producer_bypass_begin(u32 receiver, u32 view, u32 scene_by
     return 1;
 }
 
+static int live_scene_producer_bypass_direct_ready(void) {
+    return wp_bypass.active && wp_bypass.direct_mode && wp_bypass.direct_window.active;
+}
+
+static void live_scene_producer_bypass_run_direct(u32 receiver) {
+    if (!wp_bypass.active || !wp_bypass.direct_mode ||
+        wp_bypass.receiver != receiver || !wp_bypass.direct_window.active)
+        return;
+    const int has_host_water =
+        (wp_bypass.host_pick.flags & MNM_HOST_PICK_FLAG_WATER_COUNT) != 0u;
+    MnmDirectMaintParams params;
+    params.cells = (unsigned char*)wp_bypass.grid.cells;
+    params.totalCells = wp_bypass.grid.bytes / 12u;
+    params.catalog = has_host_water ? 0 : (const unsigned char*)wp_bypass.grid.catalog;
+    params.definitions = wp_bypass.definitions;
+    params.waterEnabled = wp_bypass.water_enabled;
+    params.waterLayer = wp_bypass.water_layer;
+    params.useHostWaterCount = has_host_water;
+    params.hostNonWaterCount = wp_bypass.host_pick.non_water_count;
+    params.concealMode = wp_bypass.conceal_mode;
+    params.concealPlayer = wp_bypass.conceal_player;
+    params.localPlayer = wp_bypass.local_player;
+    params.actorBase = (unsigned char*)wp_bypass.actor_base;
+    params.actorCap = wp_bypass.actor_cap;
+    params.effectBase = (unsigned char*)wp_bypass.effect_base;
+    params.effectCap = wp_bypass.effect_cap;
+    params.visitedBits = 0;
+    params.runJitterRng = 1;
+    const MnmDirectMaintCallbacks cb = wp_maint_callbacks();
+    MnmDirectMaintStats stats;
+    mnm_rim_maintain_window(&wp_bypass.direct_window, &params, &cb, &stats);
+    wp_bypass.non_water_count = stats.nonWaterCount;
+    ++host_pick_direct_maint_worlds;
+    host_pick_rim_maint_cells += stats.entityCells;
+}
+
 static void wp_run_rim_maintenance(void) {
     if (!wp_bypass.rim_window.active) return;
-    const MnmRimWindow* w = &wp_bypass.rim_window;
-    const Grid* g = &wp_bypass.grid;
-    const u32 total_cells = g->bytes / 12u;
-    u32 rim_cells = 0u;
-    for (u32 z = 0u; z < w->maxLayers; ++z) {
-        const u32 layer_base = z * g->height;
-        for (u32 r = 0u; r < w->span; ++r) {
-            MnmRimRowRange range;
-            if (!mnm_rim_row_range(w, z, r, &range)) continue;
-            for (u32 col = range.colBegin; col < range.colEnd; ++col) {
-                unsigned cx = 0u, cy = 0u;
-                mnm_rim_map_cell(w, r, col, &cx, &cy);
-                const u32 cell_idx = (layer_base + cy) * g->width + cx;
-                if (cell_idx >= total_cells) continue;
-                const u32 bit = 1u << (cell_idx & 31u);
-                if (wp_visited_bits[cell_idx >> 5] & bit) continue;
-                wp_visited_bits[cell_idx >> 5] |= bit;
-
-                const u32 here = g->cells + cell_idx * 12u;
-                const u32 flags8 = half((const u8*)(here + 8u));
-                const u32 flags10 = half((const u8*)(here + 10u));
-                if ((flags10 & 0x4000u) || (z != wp_bypass.water_layer && (flags8 & 0x80u)))
-                    continue;
-
-                const u32 eff_head = half((const u8*)(here + 2u));
-                const u32 actor_id = half((const u8*)(here + 4u));
-                if (eff_head == 0xffffu && actor_id == 0xffffu) continue;
-                ++rim_cells;
-
-                /* #3 Effect chain maintenance: stale-head unlink (0x49bd20) and cut (0x49a600). */
-                if (eff_head != 0xffffu && wp_bypass.effect_base && wp_bypass.effect_cap) {
-                    u32 guard = 0u;
-                    for (u32 slot = eff_head; slot != 0xffffu && slot < wp_bypass.effect_cap && guard < wp_bypass.effect_cap; ++guard) {
-                        const u32 ep = wp_bypass.effect_base + slot * 0x22eu;
-                        if (!word((void*)(ep + 4u)) || word((void*)(ep + 8u)) != cx ||
-                            word((void*)(ep + 12u)) != cy || word((void*)(ep + 16u)) != z) {
-                            ((void (__attribute__((thiscall)) *)(u32, u32))0x49bd20u)(ep, here);
-                        } else if (((u32 (__attribute__((thiscall)) *)(u32, u32))0x49a600u)(ep, here)) {
-                            break;
-                        }
-                        slot = half((const u8*)(ep + 0x1a0u));
-                    }
-                }
-
-                /* #2 Occupancy bit-0 repair & #1 local first-discovery sight propagation. */
-                if (actor_id != 0xffffu && wp_bypass.actor_base && actor_id < wp_bypass.actor_cap) {
-                    const u32 a = wp_bypass.actor_base + actor_id * 0xe4bu;
-                    if (word((void*)(a + 4u))) {
-                        const u32 ax0 = word((void*)(a + 8u));
-                        const u32 ay0 = word((void*)(a + 12u));
-                        const u32 az0 = word((void*)(a + 16u));
-                        const u32 behavior = word((void*)(a + 0x5ecu));
-                        if (ax0 < g->width && ay0 < g->height && az0 < g->layers) {
-                            const u32 occ_cell = g->cells + ((az0 * g->height + ay0) * g->width + ax0) * 12u;
-                            if (behavior == 1u && !(half((const u8*)(occ_cell + 10u)) & 1u)) {
-                                *(u16*)(occ_cell + 10u) |= 1u;
-                            }
-                        }
-                        if (wp_bypass.local_player < 8u) {
-                            const u32 sight_addr = a + 0x24u + wp_bypass.local_player * 4u;
-                            if (!word((void*)sight_addr) && ((Call0)0x506220u)((void*)a)) {
-                                const u32 src = ((Call1)0x466870u)((void*)0x643a80u, wp_bypass.local_player);
-                                ((void (__attribute__((thiscall)) *)(u32, u32, u32, u32))0x508ca0u)(
-                                    a, 1u, wp_bypass.local_player, src);
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
+    MnmDirectMaintParams params;
+    params.cells = (unsigned char*)wp_bypass.grid.cells;
+    params.totalCells = wp_bypass.grid.bytes / 12u;
+    params.catalog = 0;
+    params.definitions = 0u;
+    params.waterEnabled = 0u;
+    params.waterLayer = wp_bypass.water_layer;
+    params.useHostWaterCount = 1;
+    params.hostNonWaterCount = 0u;
+    params.concealMode = wp_bypass.conceal_mode;
+    params.concealPlayer = wp_bypass.conceal_player;
+    params.localPlayer = wp_bypass.local_player;
+    params.actorBase = (unsigned char*)wp_bypass.actor_base;
+    params.actorCap = wp_bypass.actor_cap;
+    params.effectBase = (unsigned char*)wp_bypass.effect_base;
+    params.effectCap = wp_bypass.effect_cap;
+    params.visitedBits = wp_visited_bits;
+    params.runJitterRng = 0;
+    const MnmDirectMaintCallbacks cb = wp_maint_callbacks();
+    MnmDirectMaintStats stats;
+    mnm_rim_maintain_window(&wp_bypass.rim_window, &params, &cb, &stats);
     ++host_pick_rim_maint_worlds;
-    host_pick_rim_maint_cells += rim_cells;
+    host_pick_rim_maint_cells += stats.entityCells;
 }
 
 static void live_scene_producer_bypass_after_traversal(u32 receiver) {
     if (!wp_bypass.active || wp_bypass.receiver != receiver) return;
-    wp_run_rim_maintenance();
+    if (!wp_bypass.direct_mode) wp_run_rim_maintenance();
     if (wp_bypass.host_pick_active) {
         /* Re-read latest synchronous host pick so fast pointer moves during traversal apply immediately. */
         HostPickSnapshot latest;
-        if (host_pick_read(&latest)) wp_bypass.host_pick = latest;
+        if (host_pick_read(&latest)) {
+            wp_bypass.host_pick = latest;
+            if ((wp_bypass.host_pick.flags & MNM_HOST_PICK_FLAG_WATER_COUNT) &&
+                wp_bypass.water_enabled && wp_bypass.water_layer) {
+                wp_bypass.non_water_count = wp_bypass.host_pick.non_water_count;
+            }
+        }
         host_pick_populate_state(&wp_bypass.pick, &wp_bypass.host_pick, &wp_bypass.grid,
                                  wp_bypass.actor_base, wp_bypass.actor_cap,
                                  wp_bypass.art_base, wp_bypass.art_cap);
@@ -1045,6 +1150,7 @@ __attribute__((used)) u32 __attribute__((stdcall)) TerrainHandoffProducerBypassV
         return 0u;
     const int empty = readable(queue, 16u) && word((void*)(queue + 8u)) == 0u;
     wp_bypass.active = 0;
+    wp_bypass.direct_mode = 0;
     wp_bypass.queue = 0;
     return empty ? 1u : 0u;
 }

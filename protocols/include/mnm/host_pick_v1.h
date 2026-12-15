@@ -12,13 +12,15 @@
  *   23: hover_kind (0..3), 24: box_commit_seq,
  *   25..28: box_left/top/right/bottom (i32),
  *   29..36: box_actor_mask[8] (256-bit mask of creature slots 0..255),
- *   37..47: reserved zero.
+ *   37: non_water_count (water-layer open cells for 0x4ff1d0 ambient water audio),
+ *   38..47: reserved zero.
  * Engine words 48..63 (only PE32 writes, seqlock at word 48):
  *   48: engine_seq, 49: applied_worlds, 50: sync_clicks,
  *   51: box_commit_ack, 52: box_commit_selected,
  *   53: resolved_hover_kind, 54: input_mode,
  *   55..58: pe32_viewport[4] (left, top, right, bottom),
- *   59: rim_maint_worlds, 60: rim_maint_cells, 61..63: reserved zero.
+ *   59: rim_maint_worlds, 60: rim_maint_cells, 61: direct_maint_worlds,
+ *   62..63: reserved zero.
  */
 #define MNM_HOST_PICK_SUFFIX ".pick"
 #define MNM_HOST_PICK_ENABLE "MNM_HOST_PICKING"
@@ -40,7 +42,8 @@ enum {
     MNM_HOST_PICK_FLAG_BOX_COMMIT   = 1u << 5,
     MNM_HOST_PICK_FLAG_BOX_ADDITIVE = 1u << 6,
     MNM_HOST_PICK_FLAG_HUD_CAPTURED = 1u << 7,
-    MNM_HOST_PICK_ALL_FLAGS         = 0xffu
+    MNM_HOST_PICK_FLAG_WATER_COUNT  = 1u << 8,
+    MNM_HOST_PICK_ALL_FLAGS         = 0x1ffu
 };
 
 enum {
@@ -70,7 +73,8 @@ enum {
     MNM_HPK_BOX_RIGHT       = 27u,
     MNM_HPK_BOX_BOTTOM      = 28u,
     MNM_HPK_BOX_MASK_FIRST  = 29u,
-    MNM_HPK_HOST_RES_FIRST  = 37u,
+    MNM_HPK_NON_WATER_COUNT = 37u,
+    MNM_HPK_HOST_RES_FIRST  = 38u,
     MNM_HPK_ENGINE_SEQ      = 48u,
     MNM_HPK_APPLIED_WORLDS  = 49u,
     MNM_HPK_SYNC_CLICKS     = 50u,
@@ -84,7 +88,8 @@ enum {
     MNM_HPK_PE32_VP_BOTTOM  = 58u,
     MNM_HPK_RIM_MAINT_WORLDS = 59u,
     MNM_HPK_RIM_MAINT_CELLS  = 60u,
-    MNM_HPK_ENGINE_RES_FIRST = 61u
+    MNM_HPK_DIRECT_MAINT_WORLDS = 61u,
+    MNM_HPK_ENGINE_RES_FIRST = 62u
 };
 
 static inline int mnm_host_pick_header(const unsigned int* p) {

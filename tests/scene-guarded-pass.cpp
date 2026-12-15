@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "../reconstruction/rendering/scene_guarded_pass.h"
+#include "../reconstruction/rendering/rim_maintenance_window.h"
 
 namespace {
 
@@ -368,5 +369,166 @@ int main() {
     assert(mnm_guarded_pass_finish_frame(svc, &pass, scene, actorPool, effectPool,
                                          rotHelper, 0u, 0u, 0, terrainCat, terrainBag) ==
            MNM_VISIT_REFUSED);
+
+    /* 6. Direct state-only maintenance pass (host-pick PE32 traversal bypass):
+     *    verifies mnm_rim_window_init_direct + mnm_rim_maintain_window without
+     *    PE32 0x4f83f0..0x4fc930 traversal or wp_visited_bits. */
+    {
+        const unsigned mapW = 16u, mapH = 16u, mapL = 3u;
+        const unsigned totalCells = mapW * mapH * mapL;
+        std::vector<unsigned char> cells(totalCells * 12u, 0u);
+        for (unsigned i = 0; i < totalCells; ++i) {
+            unsigned char* c = cells.data() + i * 12u;
+            c[0] = 1u; c[1] = 0u;           /* def 1 (open water) */
+            c[2] = 0xffu; c[3] = 0xffu;     /* effHead = none */
+            c[4] = 0xffu; c[5] = 0xffu;     /* actorId = none */
+            c[6] = 0xffu; c[7] = 0xffu;     /* artHead = none */
+        }
+
+        /* Terrain catalog: def 1 open (0xa8=0), def 2 blocks water (0xa8=0x20) */
+        std::vector<unsigned char> catalog(4u * 356u, 0u);
+        catalog[2u * 356u + 0xa8u] = 0x20u;
+        /* Mark one cell on waterLayer=1 as water-blocking (def 2) and one gated (flags10=0x4000) */
+        const unsigned blockIdx = (1u * mapH + 8u) * mapW + 8u;
+        cells[blockIdx * 12u + 0u] = 2u;
+        const unsigned gatedIdx = (1u * mapH + 8u) * mapW + 9u;
+        cells[gatedIdx * 12u + 11u] = 0x40u; /* flags10 |= 0x4000 */
+
+        /* Actor 0 at (7, 7, 1): behavior=1, unsighted, missing bit-0, jitter-enabled */
+        std::vector<unsigned char> actors(2u * 0xe4bu, 0u);
+        auto w32 = [](unsigned char* base, unsigned off, uint32_t v) {
+            base[off + 0] = static_cast<unsigned char>(v & 0xffu);
+            base[off + 1] = static_cast<unsigned char>((v >> 8) & 0xffu);
+            base[off + 2] = static_cast<unsigned char>((v >> 16) & 0xffu);
+            base[off + 3] = static_cast<unsigned char>((v >> 24) & 0xffu);
+        };
+        auto w16 = [](unsigned char* base, unsigned off, uint16_t v) {
+            base[off + 0] = static_cast<unsigned char>(v & 0xffu);
+            base[off + 1] = static_cast<unsigned char>((v >> 8) & 0xffu);
+        };
+        unsigned char* a0 = actors.data();
+        w32(a0, 4u, 1u);       /* active */
+        w32(a0, 8u, 7u);       /* ax0 */
+        w32(a0, 12u, 7u);      /* ay0 */
+        w32(a0, 16u, 1u);      /* az0 */
+        w32(a0, 0x5ecu, 1u);   /* behavior = 1 -> repairs bit 0 */
+        w32(a0, 0x798u, 1u);   /* particle jitter enabled */
+        w32(a0, 0xa0u, 0u);    /* != 1 */
+        w32(a0, 0x7cdu, 0u);   /* != 3 */
+
+        /* Effect 0 (stale, inactive) chained to Effect 1 (active, triggers cut) on cell (7,7,1) */
+        std::vector<unsigned char> effects(2u * 0x22eu, 0u);
+        unsigned char* e0 = effects.data();
+        w32(e0, 4u, 0u);       /* inactive -> stale unlink */
+        w16(e0, 0x1a0u, 1u);   /* next = 1 */
+        unsigned char* e1 = effects.data() + 0x22eu;
+        w32(e1, 4u, 1u);       /* active */
+        w32(e1, 8u, 7u);
+        w32(e1, 12u, 7u);
+        w32(e1, 16u, 1u);
+        w16(e1, 0x1a0u, 0xffffu);
+
+        const unsigned entIdx = (1u * mapH + 7u) * mapW + 7u;
+        w16(cells.data() + entIdx * 12u, 2u, 0u); /* effHead = 0 */
+        w16(cells.data() + entIdx * 12u, 4u, 0u); /* actorId = 0 */
+
+        struct DirectCtx {
+            int unlinks = 0, cuts = 0, sights = 0, rngs = 0;
+            unsigned char* effects = nullptr;
+        } dctx;
+        dctx.effects = effects.data();
+
+        MnmDirectMaintCallbacks dcb{};
+        dcb.ctx = &dctx;
+        dcb.unlinkEffect = [](void* c, unsigned char* ep, unsigned char* cell) {
+            auto* d = static_cast<DirectCtx*>(c);
+            d->unlinks++;
+            cell[2] = ep[0x1a0];
+            cell[3] = ep[0x1a1];
+        };
+        dcb.cutEffect = [](void* c, unsigned char*, unsigned char*) -> int {
+            auto* d = static_cast<DirectCtx*>(c);
+            d->cuts++;
+            return 1;
+        };
+        dcb.isLocalActor = [](void*, unsigned char*) -> int { return 1; };
+        dcb.findCommander = [](void*, unsigned) -> unsigned { return 0x720000u; };
+        dcb.propagateSight = [](void* c, unsigned char* a, unsigned flag, unsigned lp, unsigned) {
+            auto* d = static_cast<DirectCtx*>(c);
+            d->sights++;
+            const unsigned off = 0x24u + lp * 4u;
+            a[off + 0] = static_cast<unsigned char>(flag & 0xffu);
+            a[off + 1] = static_cast<unsigned char>((flag >> 8) & 0xffu);
+            a[off + 2] = static_cast<unsigned char>((flag >> 16) & 0xffu);
+            a[off + 3] = static_cast<unsigned char>((flag >> 24) & 0xffu);
+        };
+        dcb.drawParticleRng = [](void* c) {
+            static_cast<DirectCtx*>(c)->rngs++;
+        };
+
+        /* Direct window must activate even when native <= PE32 (800x480). */
+        MnmRimCamera cam{};
+        cam.width = mapW; cam.height = mapH; cam.layers = mapL;
+        cam.view = 0u; cam.cutLevel = mapL; cam.mode = 1u;
+        cam.column = 7; cam.row = 7;
+        cam.nativeWidth = 800u; cam.nativeHeight = 480u;
+        cam.pe32Width = 800u; cam.pe32Height = 480u;
+
+        MnmRimWindow rimOnly{}, directWin{};
+        assert(!mnm_rim_window_init(&cam, &rimOnly));
+        assert(mnm_rim_window_init_direct(&cam, &directWin) && directWin.active);
+
+        /* Run 1: Host-provided water count (catalog == nullptr, visitedBits == nullptr). */
+        MnmDirectMaintParams dp{};
+        dp.cells = cells.data();
+        dp.totalCells = totalCells;
+        dp.catalog = nullptr;
+        dp.definitions = 0u;
+        dp.waterEnabled = 1u;
+        dp.waterLayer = 1u;
+        dp.useHostWaterCount = 1;
+        dp.hostNonWaterCount = 42u;
+        dp.concealMode = 0u;
+        dp.concealPlayer = 0u;
+        dp.localPlayer = 0u;
+        dp.actorBase = actors.data();
+        dp.actorCap = 2u;
+        dp.effectBase = effects.data();
+        dp.effectCap = 2u;
+        dp.visitedBits = nullptr;
+        dp.runJitterRng = 1;
+
+        MnmDirectMaintStats st{};
+        assert(mnm_rim_maintain_window(&directWin, &dp, &dcb, &st));
+        assert(st.cellsVisited > 0u);
+        assert(st.entityCells == 1u);
+        assert(st.effectsUnlinked == 1u && dctx.unlinks == 1);
+        assert(st.effectsCut == 1u && dctx.cuts == 1);
+        assert(st.occupancyRepaired == 1u && (cells[entIdx * 12u + 10u] & 1u) == 1u);
+        assert(st.sightDiscoveries == 1u && dctx.sights == 1);
+        assert(st.jitterRngDraws == 1u && dctx.rngs == 1);
+        assert(st.nonWaterCount == 42u);
+        /* Stale effect 0 was unlinked so head now points to effect 1. */
+        assert(mnm_rim_r16(cells.data() + entIdx * 12u + 2u) == 1u);
+
+        /* Run 2: Fallback water count on waterLayer=1 excludes blockIdx (def 2) and gatedIdx. */
+        dp.useHostWaterCount = 0;
+        dp.catalog = catalog.data();
+        dp.definitions = 4u;
+        MnmDirectMaintStats st2{};
+        assert(mnm_rim_maintain_window(&directWin, &dp, &dcb, &st2));
+        /* Every visible cell on layer 1 except blockIdx & gatedIdx is open water. */
+        assert(st2.nonWaterCount > 0u && st2.nonWaterCount < mapW * mapH);
+        assert(st2.effectsUnlinked == 0u && st2.effectsCut == 1u);
+        assert(st2.occupancyRepaired == 0u && st2.sightDiscoveries == 0u);
+        assert(st2.jitterRngDraws == 1u);
+
+        /* Run 3: Water disabled yields nonWaterCount == 0 even with host count set. */
+        dp.useHostWaterCount = 1;
+        dp.waterEnabled = 0u;
+        MnmDirectMaintStats st3{};
+        assert(mnm_rim_maintain_window(&directWin, &dp, &dcb, &st3));
+        assert(st3.nonWaterCount == 0u);
+    }
     return 0;
 }
