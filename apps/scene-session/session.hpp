@@ -188,6 +188,8 @@ class SceneSession {
   std::unordered_set<std::uint64_t> activeSlotsScratch_;
   std::vector<render::SceneDraw> renderDrawsScratch_;
   std::vector<SceneFrameEntry> unsortedEntriesScratch_;
+  std::vector<std::pair<assets::ResourceId, std::uint16_t>> pickBankIndicesScratch_;
+  std::vector<ScenePickSnapshot::Entry> creaturePickEntriesScratch_;
   std::vector<SceneFrameEntry> reclaimedPlanQueue_;
   std::vector<render::SceneDraw> reclaimedPlanDraws_;
   std::vector<reconstruction::VisibilityOwner> reclaimedPlanOwners_;

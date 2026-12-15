@@ -44208,6 +44208,7 @@
         "LSW.atlas-4k-pixel-budget-20261214",
         "LSW.forest-scene-draw-perf-20261214",
         "LSW.gl-native-width-textures-20261214",
+        "LSW.live-4k-budget-pick-cleanup-20261215",
         "LSW.scene-broader-realms-20261214",
         "LSW.scene-session-downstream-perf-20261214",
         "LSW.scene-session-light-perf-20261214",
@@ -44247,11 +44248,11 @@
       "kind": "native_policy",
       "original": [],
       "remaining_gaps": [
-        "Unified maxRendererSurfacePixels (64M) across GlBlitter, SpriteAtlas, ResourceCache, and GpuCanvasMirror eliminated 4K sprite-atlas page shrinkage (256x256 thrashing): deterministic P-core pinned Apple M1 3840x2160 4K ABBA benchmarks dropped from 49.0-60.1 ms to 1.97-3.38 ms (17.8x-24.9x faster over b0f952dfa; 57.4x-101.7x faster over 6ed68fca8; 296-507 FPS; GPU 1.84-2.65 ms) with exact bit-for-bit RGB565 SHA-256 matches across Camelot, Swamp, and Forest, alongside 19/19 unit tests including a dedicated 4K SpriteAtlas regression test.",
-        "Opt-in live Apple M1 pixel-diff checks matched 559/559 frames (268.32M pixels, 0 diff px, 0 fallbacks) across Forest, Swamp, and Camelot.",
-        "No live_equivalence or live_replacement status is promoted; full live 4K windowed interactive gameplay testing remains separate from deterministic 4K SceneSession benchmarks."
+        "Live ./run-native.sh Campaign sessions with MNM_NATIVE_HUD=1 verified on Apple M1 at both 1920x1080 (4,111 live widescreen worlds, prepare 5.02 ms + render 3.20 ms + present 0.13 ms = 8.35 ms/world) and 3840x2160 (149 live 4K worlds, 2,944 total worlds, prepare 3.29 ms + render 4.02 ms + present 0.15 ms = 7.46 ms/world) with 0 fallbacks, 0 cache evictions, and 0 native readbacks, alongside 5/5 Apple M1 combined-tree unit tests including GpuFrame::compatibleSnapshot cross-owner/format regression coverage.",
+        "Unified maxRendererSurfacePixels (64M) deterministic P-core pinned Apple M1 3840x2160 4K ABBA benchmarks measured 1.97-3.38 ms (296-507 FPS; GPU 1.84-2.65 ms) with exact bit-for-bit RGB565 SHA-256 matches across Camelot, Swamp, and Forest.",
+        "No live_equivalence or live_replacement status is promoted; tools/campaign_camera_dialogue.py OCR extent checks remain scoped to 640x480/800x600."
       ],
-      "scope": "Pixel-exact performance optimization inside and downstream of SceneSession (LiveSceneWorldPlayer, SceneSession, ScenePaletteBindings, creature cell draw, sprite visibility, terrain submission/traversal & sprite queue, ResourceCache/SpriteAtlas, SceneRenderer, KnownPixels, DiagnosticCall, GlBlitter): enables indexed GPU sprite atlasing (2048x2048 single-page atlas sizing, O(1) indexedBanks lookup, atlasFrames=4096) and colour-rectangle/additive/small-sprite/flat row-tracked displacement batching, native-width GPU integer texture storage (GL_R8UI for 8-bit surfaces/atlas/masks, GL_R16UI for 16-bit RGB565/RGB555 canvases/sprites/scratch/frozen/maskedColour, GL_R32UI for 24/32-bit) and direct GL_R16UI/GL_UNSIGNED_SHORT paletteBank upload eliminating GLuint widening copies, single-pass SceneSession::render budgets, opt-in SceneFrameOptions::flatDrawsOnly + SceneSession::render(SceneFramePlan&&) zero-copy move-render eliminating SceneFramePlan double-storage and occluded draw submission with buffer recycling, on-visit terrain cell definition bounds checking eliminating the per-frame full-map 100K-260K cell validation sweep, lazy StagedAnimation skipping empty animation stage/publish and temporary map/set allocations when no ANI receivers or visualTicks are active, single-pass SceneRenderer::beginFrame validation + small-sprite count and early !draw.visible skip in drawNext, copy-on-write SharedColourTable palette sharing with globally unique immutable palette stamps, cached decoded SpriteVisibilityShape banks & reused SpriteVisibilityGrid, zero-allocation submitTerrainInto, inline traverseTerrainInto, stack-backed sortSpriteQueue, reusable SceneSession scratch buffers, pre-decoded TerrainDefinition table, flat O(1) cellOwnerIndex & cellArtifactIndex, direct kind-6 water submission, 2-way O(1) KnownPixels proof cache, zero-copy DiagnosticCall, GlBlitter 128-slot O(1) palette-stamp cache + 16-slot surface cache, cached blend/smallColour uniforms, persistent blend staging buffers, and batchDepth Current fast-path, and unified maxRendererSurfacePixels (64M pixels) global surface pixel ceiling shared across GlBlitter, SpriteAtlas, ResourceCache, and GpuCanvasMirror so 3840x2160 4K canvases (16.59M pixels) retain full 2048x2048 sprite atlas pages instead of shrinking to 256x256 and thrashing.",
+      "scope": "Pixel-exact performance optimization inside and downstream of SceneSession (LiveSceneWorldPlayer, SceneSession, ScenePaletteBindings, creature cell draw, sprite visibility, terrain submission/traversal & sprite queue, ResourceCache/SpriteAtlas, SceneRenderer, KnownPixels, DiagnosticCall, GlBlitter): enables indexed GPU sprite atlasing (2048x2048 single-page atlas sizing, O(1) indexedBanks lookup, atlasFrames=4096) and colour-rectangle/additive/small-sprite/flat row-tracked displacement batching, native-width GPU integer texture storage (GL_R8UI for 8-bit surfaces/atlas/masks, GL_R16UI for 16-bit RGB565/RGB555 canvases/sprites/scratch/frozen/maskedColour, GL_R32UI for 24/32-bit) and direct GL_R16UI/GL_UNSIGNED_SHORT paletteBank upload eliminating GLuint widening copies, single-pass SceneSession::render budgets, opt-in SceneFrameOptions::flatDrawsOnly + SceneSession::render(SceneFramePlan&&) zero-copy move-render eliminating SceneFramePlan double-storage and occluded draw submission with buffer recycling, on-visit terrain cell definition bounds checking eliminating the per-frame full-map 100K-260K cell validation sweep, lazy StagedAnimation skipping empty animation stage/publish and temporary map/set allocations when no ANI receivers or visualTicks are active, single-pass SceneRenderer::beginFrame validation + small-sprite count and early !draw.visible skip in drawNext, copy-on-write SharedColourTable palette sharing with globally unique immutable palette stamps, cached decoded SpriteVisibilityShape banks & reused SpriteVisibilityGrid, zero-allocation submitTerrainInto, inline traverseTerrainInto, stack-backed sortSpriteQueue, reusable SceneSession scratch buffers, pre-decoded TerrainDefinition table, flat O(1) cellOwnerIndex & cellArtifactIndex, direct kind-6 water submission, 2-way O(1) KnownPixels proof cache, zero-copy DiagnosticCall, GlBlitter 128-slot O(1) palette-stamp cache + 16-slot surface cache, cached blend/smallColour uniforms, persistent blend staging buffers, and batchDepth Current fast-path, and unified maxRendererSurfacePixels (64M pixels) global surface pixel ceiling shared across GlBlitter, SpriteAtlas, ResourceCache, and GpuCanvasMirror so 3840x2160 4K canvases (16.59M pixels) retain full 2048x2048 sprite atlas pages instead of shrinking to 256x256 and thrashing, raised LiveSceneWorldPlayer 4K draw/batch budgets (65,536 draws / 32 MiB when !optBaseline_), and reusable pickSnapshot scratch buffers with in-place reverse merge in SceneSession.",
       "status": {
         "comparison": "none",
         "implementation": "scoped",
@@ -109019,6 +109020,42 @@
       "scope": "Production-shared epoch dispatch/copy helpers: owner-only permission reuse, uncached background reads, epoch reset and fresh content reads; native and ASan/UBSan; production PE32 producer compiles. Remaining: Permission caching grants no source ownership. Complete producer scheduling, arbitrary concurrent mutation and all original memory permissions remain outside this bounded fixture. No stage promotion.",
       "sha256": "395b3a15078faaf0fbbd00e65c2454b9ed5381d5daea1683850c33116e677ce9",
       "sources_pointer": "/source_sha256"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_manifest_verified"
+        },
+        {
+          "equals": 5,
+          "pointer": "/unit_tests/passed"
+        },
+        {
+          "equals": 0,
+          "pointer": "/unit_tests/failed"
+        },
+        {
+          "equals": false,
+          "pointer": "/complete_replacement"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "claims_pointer": "/claims",
+      "id": "LSW.live-4k-budget-pick-cleanup-20261215",
+      "kind": "live_observation",
+      "original_hash_pointer": "/original_build_sha256",
+      "record": "research/runtime/live-4k-budget-pick-cleanup-20261215.json",
+      "recorded_inputs": [
+        "research/runtime/live-4k-budget-pick-cleanup-20261215-inputs.bin"
+      ],
+      "scope": "Apple M1 combined-tree verification of 65,536-draw / 32 MiB LiveSceneWorldPlayer 4K budgets, reusable SceneSession pickSnapshot scratch buffers, menu-session-destruction-test Qt6::Gui link fix, GpuFrame::compatibleSnapshot cross-owner/format regression coverage, and live ./run-native.sh Campaign sessions at 1920x1080 (4,111 live widescreen worlds, 8.35 ms/world) and 3840x2160 (149 live 4K worlds, 2,944 total worlds, 7.46 ms/world) with 0 fallbacks, 0 cache evictions, and 0 native readbacks. No live_equivalence or live_replacement promotion.",
+      "sha256": "871ecdb0da4132c741583781847d60eba673113cd78501cb19e3d983cba6b4bc",
+      "sources_pointer": "/sources"
     }
   ],
   "scenarios": [
@@ -117382,6 +117419,38 @@
       "tests": [
         "tools/test-world-resource-reuse.py"
       ]
+    },
+    {
+      "behaviors": [
+        "NR.scene-session-draw-perf"
+      ],
+      "evidence": [
+        "LSW.live-4k-budget-pick-cleanup-20261215"
+      ],
+      "id": "SCENE.live-4k-budget-pick-cleanup-20261215",
+      "level": "live_observation",
+      "scope": "Apple M1 combined-tree verification of 65,536 draw / 32 MiB LiveSceneWorldPlayer 4K budgets, reusable SceneSession pickSnapshot scratch buffers, menu-session-destruction-test Qt6::Gui linkage, GpuFrame::compatibleSnapshot cross-owner/format unit tests, and live ./run-native.sh 1920x1080 and 3840x2160 Campaign sessions.",
+      "tests": [
+        "tests/colour-rectangle-cache-test.cpp",
+        "tests/displacement-batch-test.cpp",
+        "tests/host-picking-decoupling-test.cpp",
+        "tests/live-scene-world-test.cpp",
+        "tests/native-frame-recipe-test.cpp",
+        "tests/native-render-worker-test.cpp",
+        "tests/palette-row-cache-test.cpp",
+        "tests/render-blit-test.cpp",
+        "tests/render-gpu-timing-test.cpp",
+        "tests/resource-cache-test.cpp",
+        "tests/scene-history-test.cpp",
+        "tests/scene-renderer-test.cpp",
+        "tests/scene-upload-test.cpp",
+        "tests/small-colour-batch-test.cpp",
+        "tests/small-sprite-batch-test.cpp",
+        "tests/sprite-atlas-test.cpp",
+        "tests/sprite-render-test.cpp",
+        "tests/world-continuous-channel-test.cpp"
+      ],
+      "title": "Live 1080p/4K Campaign smoke, 4K LiveSceneWorldPlayer draw budgets, pickSnapshot scratch reuse, and compatibleSnapshot regression"
     }
   ],
   "schema": 1,

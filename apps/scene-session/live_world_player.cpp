@@ -414,6 +414,8 @@ bool LiveSceneWorldPlayer::prepareResources(const LiveSceneWorldInput& input,boo
         for (auto& cell:base.cells) cell.flags10&=~8u;
         SceneSessionLimits limits{};
         if (!optBaseline_) {
+            limits.draws=65536u;
+            limits.rendering.draws=65536u;
             limits.rendering.cache.indexedAtlas=true;
             limits.rendering.cache.atlasFrames=4096;
             limits.rendering.cacheColourRectangles=true;
@@ -783,7 +785,7 @@ render::GpuFrame LiveSceneWorldPlayer::drawScene(const LiveSceneWorldInput& rawI
     const auto t1=Clock::now();
     const render::SceneBatchBudget budget=optBaseline_
         ? render::SceneBatchBudget{}
-        : render::SceneBatchBudget{16384u,16u*1024u*1024u,std::chrono::hours(1)};
+        : render::SceneBatchBudget{65536u,32u*1024u*1024u,std::chrono::hours(1)};
     if (priorCanvas && priorCanvas->valid()) {
         scene_->adoptGpuCanvas(*priorCanvas);
         scene_->render(std::move(plan),budget,optBaseline_,render::SceneStart::retainedCanvas);
@@ -829,7 +831,7 @@ render::GpuFrame LiveSceneWorldPlayer::draw(const LiveSceneWorldInput& input,ren
     }
     const render::SceneBatchBudget budget=optBaseline_
         ? render::SceneBatchBudget{}
-        : render::SceneBatchBudget{16384u,16u*1024u*1024u,std::chrono::hours(1)};
+        : render::SceneBatchBudget{65536u,32u*1024u*1024u,std::chrono::hours(1)};
     gl_.batch([&]{
         if (priorCanvas && priorCanvas->valid()) {
             scene_->adoptGpuCanvas(*priorCanvas);
@@ -893,7 +895,7 @@ LiveSceneComparison LiveSceneWorldPlayer::compare(const LiveSceneWorldInput& inp
     if (input.reference) sample.queue=compareQueue(*scene_,plan,*input.reference);
     const render::SceneBatchBudget budget=optBaseline_
         ? render::SceneBatchBudget{}
-        : render::SceneBatchBudget{16384u,16u*1024u*1024u,std::chrono::hours(1)};
+        : render::SceneBatchBudget{65536u,32u*1024u*1024u,std::chrono::hours(1)};
     scene_->render(plan,budget,optBaseline_);
     const auto candidate=scene_->read();
     comparePixels(sample,candidate,reference,input.viewport);

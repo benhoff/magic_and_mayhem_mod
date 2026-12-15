@@ -3,6 +3,40 @@
 Record new rendering, `SceneSession`, World/canvas drawing, picking, and
 OpenGL/Qt presentation milestones here (newest first).
 
+## 4K LiveSceneWorldPlayer budgets, pickSnapshot scratch reuse, and live 1080p/4K verification, 2026-12-15
+
+Raised `LiveSceneWorldPlayer` draw and batch budgets for dense 4K maps, removed
+per-frame `pickSnapshot` allocations in `SceneSession`, fixed a `BUILD_TESTING=ON`
+Qt6::Gui link regression on `menu-session-destruction-test`, added
+`GpuFrame::compatibleSnapshot` regression coverage, and verified live combined
+`./run-native.sh` Campaign sessions on Apple M1 at `1920×1080` and `3840×2160`:
+
+- **4K draw/batch budgets (`apps/scene-session/live_world_player.cpp`):** raised
+  `limits.draws`, `limits.rendering.draws`, and `SceneBatchBudget` from
+  `16,384` / `16 MiB` to `65,536` draws / `32 MiB` when `!optBaseline_`.
+- **`pickSnapshot` allocation cleanup (`apps/scene-session/session.hpp`,
+  `apps/scene-session/session.cpp`):** replaced per-frame `std::map` bank lookup
+  and double-buffered `cellPickEntries` copying with reusable scratch buffers
+  (`pickBankIndicesScratch_`, `creaturePickEntriesScratch_`) and an exact-order
+  in-place reverse merge directly inside `pickSnapshot->entries`.
+- **Build & snapshot regression coverage (`apps/qt-shell/CMakeLists.txt`,
+  `tests/render-blit-test.cpp`):** linked `menu-session-destruction-test` to
+  `Qt6::Gui` (required by `live_minimap_reader.hpp` → `hud_snapshot.hpp`) and
+  added cross-owner, pixel-format, and non-unique lease checks for
+  `GpuFrame::compatibleSnapshot` / `GpuFrame::snapshot`.
+- **Live Apple M1 `1920×1080` & `3840×2160` verification:** `MNM_NATIVE_HUD=1`
+  + `MNM_NATIVE_VIEWPORT` ran **4,111 live `1920×1080` worlds** (`prepare 5.02 ms`
+  + `render 3.20 ms` + `present 0.13 ms` = `8.35 ms/world`, live paint 60 FPS)
+  and **149 live `3840×2160` 4K worlds** (2,944 total worlds, `prepare 3.29 ms`
+  + `render 4.02 ms` + `present 0.15 ms` = `7.46 ms/world`) with `0` fallbacks,
+  `0` cache evictions, and `0` native readbacks.
+
+The [observation report](../live-4k-budget-pick-cleanup-20261215.json)
+(`LSW.live-4k-budget-pick-cleanup-20261215`, SHA-256 `871ecdb0da4132c741583781847d60eba673113cd78501cb19e3d983cba6b4bc`, 11059 bytes; bounded
+inputs archive `live-4k-budget-pick-cleanup-20261215-inputs.bin`, SHA-256
+`2a11f6156251a4ca2ddca6eb616b3a91df3f4786e208bf33e26a94e28113882c`, 10130 bytes) is stored in SQLite (`working/coverage/evidence-pending.sqlite3`).
+No `live_equivalence` or `live_replacement` status is promoted.
+
 ## Unified 64M renderer global pixel ceiling for 4K sprite atlasing, 2026-12-14
 
 Fixed a stale `16,777,216` (16M) global surface pixel cap in

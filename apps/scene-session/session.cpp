@@ -1229,10 +1229,13 @@ SceneFramePlan SceneSession::compose(
   pickSnapshot->depthFloor = -std::int32_t(map.width << 6);
   pickSnapshot->viewport = manifest_.viewport;
   pickSnapshot->surface = canvasExtent_;
-  std::map<assets::ResourceId, std::uint16_t> pickBankIndices;
+  pickSnapshot->maskBanks.reserve(16);
+  auto &pickBankIndices = pickBankIndicesScratch_;
+  pickBankIndices.clear();
   const auto resolvePickBank = [&](const assets::ResourceId &id) -> std::uint16_t {
-    if (const auto it = pickBankIndices.find(id); it != pickBankIndices.end())
-      return it->second;
+    for (const auto &entry : pickBankIndices)
+      if (entry.first == id)
+        return entry.second;
     const auto &res = resources_.resident(id);
     auto &cached = pickMaskCache_[id];
     if (!cached || cached->revision != res.revision) {
@@ -1247,13 +1250,14 @@ SceneFramePlan SceneSession::compose(
     }
     const auto idx = std::uint16_t(pickSnapshot->maskBanks.size());
     pickSnapshot->maskBanks.push_back(cached);
-    pickBankIndices.emplace(id, idx);
+    pickBankIndices.emplace_back(id, idx);
     return idx;
   };
   const std::uint16_t terrainPickBank = resolvePickBank(manifest_.terrain);
-  std::vector<ScenePickSnapshot::Entry> cellPickEntries;
-  cellPickEntries.reserve(visits.size());
-  std::vector<ScenePickSnapshot::Entry> creaturePickEntries;
+  auto &cellPickEntries = pickSnapshot->entries;
+  cellPickEntries.reserve(visits.size() + source.entities.size());
+  auto &creaturePickEntries = creaturePickEntriesScratch_;
+  creaturePickEntries.clear();
   const bool fogEnabled = source.creatureCells ? source.creatureCells->fog
                                                : (source.artifactLightThreshold > -129);
   std::uint32_t waterFrameCached = 0;
@@ -2104,23 +2108,24 @@ SceneFramePlan SceneSession::compose(
         entry.continuations.push_back(std::move(stamps[s]));
     }
   };
-  if (creaturePickEntries.size() > 1) {
-    std::stable_sort(creaturePickEntries.begin(), creaturePickEntries.end(),
-                     [](const auto &a, const auto &b) { return a.visit < b.visit; });
-  }
-  pickSnapshot->entries.reserve(cellPickEntries.size() + creaturePickEntries.size());
-  {
-    std::size_t ci = 0, ri = 0;
-    while (ci < cellPickEntries.size() && ri < creaturePickEntries.size()) {
-      if (cellPickEntries[ci].visit <= creaturePickEntries[ri].visit)
-        pickSnapshot->entries.push_back(cellPickEntries[ci++]);
-      else
-        pickSnapshot->entries.push_back(creaturePickEntries[ri++]);
+  if (!creaturePickEntries.empty()) {
+    if (creaturePickEntries.size() > 1) {
+      std::stable_sort(creaturePickEntries.begin(), creaturePickEntries.end(),
+                       [](const auto &a, const auto &b) { return a.visit < b.visit; });
     }
-    while (ci < cellPickEntries.size())
-      pickSnapshot->entries.push_back(cellPickEntries[ci++]);
-    while (ri < creaturePickEntries.size())
-      pickSnapshot->entries.push_back(creaturePickEntries[ri++]);
+    const std::size_t cCount = cellPickEntries.size();
+    const std::size_t rCount = creaturePickEntries.size();
+    cellPickEntries.resize(cCount + rCount);
+    std::size_t dst = cCount + rCount;
+    std::size_t ci = cCount, ri = rCount;
+    while (ci > 0 && ri > 0) {
+      if (cellPickEntries[ci - 1].visit > creaturePickEntries[ri - 1].visit)
+        cellPickEntries[--dst] = cellPickEntries[--ci];
+      else
+        cellPickEntries[--dst] = creaturePickEntries[--ri];
+    }
+    while (ri > 0)
+      cellPickEntries[--dst] = creaturePickEntries[--ri];
   }
   plan.pickSnapshot = std::move(pickSnapshot);
   const auto makeVerticalBarDraw = [&](const SceneVerticalBarDraw &entry) -> render::SceneDraw {

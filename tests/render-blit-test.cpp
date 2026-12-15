@@ -74,6 +74,40 @@ int main(int argc,char** argv){
             bad=c;bad.bits=15;reject(bad);
             // Failure must not poison the reusable context or subsequent calls.
             require(renderer.draw(c).pixels==c.source.pixels,"Draw after rejection failed");++count;
+            // Verify GpuFrame::compatibleSnapshot enforces owner, format, and extent
+            // and snapshot() still rejects cross-owner or non-unique reuse.
+            {
+                const PixelFormat fmt32{32,{0xff0000u,0x00ff00u,0x0000ffu}};
+                const PixelFormat fmt16{16,{0xf800u,0x07e0u,0x001fu}};
+                const Image blank{16,12,std::vector<std::uint32_t>(16*12,0)};
+                const auto s32=renderer.create(blank,fmt32);
+                const auto s16=renderer.create(blank,fmt16);
+                const auto f32=renderer.presentGpu(s32);
+                const auto f16=renderer.presentGpu(s16);
+                auto snap32=f32.snapshot();
+                require(snap32.compatibleSnapshot(f32),"Compatible GPU snapshot must match");
+                require(!snap32.compatibleSnapshot(f16),"Mismatched pixel-format snapshot must not match");
+                {
+                    auto alias=snap32;
+                    bool leasedRejected=false;
+                    try{f32.snapshot(snap32);}catch(const std::runtime_error&){leasedRejected=true;}
+                    require(leasedRejected,"Non-unique GPU snapshot reuse must throw");
+                }
+                {
+                    GlBlitter other;
+                    const auto otherS32=other.create(blank,fmt32);
+                    const auto otherF32=other.presentGpu(otherS32);
+                    require(!snap32.compatibleSnapshot(otherF32),"Cross-owner GPU snapshot must not match");
+                    bool crossOwnerRejected=false;
+                    try{otherF32.snapshot(snap32);}catch(const std::runtime_error&){crossOwnerRejected=true;}
+                    require(crossOwnerRejected,"Cross-owner GPU snapshot reuse must throw");
+                    other.destroy(otherS32);
+                }
+                snap32=f32.snapshot(std::move(snap32));
+                require(snap32.valid() && snap32.size()==QSize(16,12),"Compatible GPU snapshot reuse failed");
+                renderer.destroy(s16);
+                renderer.destroy(s32);
+            }
         }
         require(QOpenGLContext::currentContext()==&caller,"Destructor changed caller context");
         std::array<GLint,4> viewport{};caller.functions()->glGetIntegerv(GL_VIEWPORT,viewport.data());
