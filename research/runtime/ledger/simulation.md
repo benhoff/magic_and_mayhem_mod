@@ -3,6 +3,57 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## Long-Horizon Determinism, `MNMREP01` Replay Verification & Tick-Latency Benchmark Harness, 2026-12-15
+
+Added a Qt-free, Wine-free long-horizon determinism, cold-resume verification,
+and per-tick wall-clock latency benchmark harness
+(`tests/native-determinism-benchmark-test.cpp`, registered as
+`native-determinism-benchmark` in `apps/native-encounter/CMakeLists.txt` linking
+`mnm-native-encounter` + `mnm-battle-replay`):
+
+- **Bit-exact determinism, `MNMREP01` keyframe seek & cold-resume matrix:**
+  - **Scenario A (`ffa4-multiplayer-region1-80x80`, 4-way FFA on stitched `80×80`
+    `Multiplayer REGION1`):** steps `LiveSession`, records periodic `MNMREP01`
+    keyframe checkpoints (`BattleReplayRecorder`), round-trips the CRC32-sealed
+    binary replay (`encodeBattleReplay` / `decodeBattleReplay` /
+    `BattleReplayPlayer`), verifies bit-exact 64-bit FNV-1a checkpoint + final
+    hashes and byte-for-byte `CMD1 v33` snapshot identity against an independent
+    fresh run, verifies cold keyframe seek & mid-battle resume (`planSeek`), and
+    confirms negative-control `ReplayDesync` detection on `seed + 1`.
+  - **Scenario B (`ffa8-celtic-cfsec50-20x20`, 8-wizard FFA):** engine-maximum 8
+    simultaneous wizards + 8 auto-guards + strategic AI; verifies byte-for-byte
+    `CMD1 v33` identity across continuous, fresh rerun, and mid-battle cold resume.
+  - **Scenario C (`campaign7-dinas-emrys-100x100`, 7-wizard *Dinas Emrys*):**
+    stitched `100×100` `Medieval REGION16` (`8` armies, 4v3 alliances); verifies
+    byte-for-byte `CMD1 v33` and `MNMMIS01` identity across continuous, fresh
+    rerun, and cold mid-mission `MNMMIS01` checkpoint resume.
+  - **Scenario D (`team2v2-multiplayer-region2-100x100`, 2v2 teams on stitched
+    `100×100` `Multiplayer REGION2`):** verifies allied relations/vision sharing
+    and byte-for-byte cold mid-battle resume.
+- **Measured Release baseline (Clang 22.1.8 `-Wall -Wextra -Werror -pedantic`,
+  Apple M1 Linux aarch64, unloaded; boundary = pure-native `LiveSession::step()` /
+  `CampaignMissionSession::step()` without pacer or renderer):**
+  - `ffa4-multiplayer-region1-80x80` (`n=160`): `median=2.77 ms`, `p95=891.7 ms`,
+    `max=1975.7 ms`, `24` casts, `20` summons, `5` deaths, `hash=0x24f76dfb5cff0abb`.
+  - `ffa8-celtic-cfsec50-20x20` (`n=120`): `median=5.49 ms`, `p95=124.7 ms`,
+    `max=199.0 ms`, `34` casts, `13` summons, `13` deaths, `hash=0x08b67f900c4d1914`.
+  - `campaign7-dinas-emrys-100x100` (`n=100`): `median=1.91 ms`, `p95=230.8 ms`,
+    `max=430.1 ms`, `35` casts, `11` summons, `2` deaths, `hash=0x7f4de8cf4ba1b6c0`.
+  - `team2v2-multiplayer-region2-100x100` (`n=100`): `median=39.5 ms`,
+    `p95=1355.9 ms`, `max=2843.2 ms`, `19` casts, `16` summons, `3` deaths,
+    `hash=0x4fe875118ac4c312`.
+  - **Key performance finding:** median simulation ticks sit well within the
+    20 Hz (`50 ms`) budget (`1.9–5.5 ms` on 3 of 4 workloads), while periodic
+    `125–1356 ms` p95 spikes highlight a concrete target for pure-native
+    simulation profiling and optimization.
+- **Verification (`original/` 2,927/2,927 verified):**
+  - Release full run (`480` total profiled ticks), `--ticks 40 --json` schema
+    check, Release `ctest -R native-determinism-benchmark`, and Debug ASan+UBSan
+    (`ASAN_OPTIONS=detect_leaks=0`, `--ticks 40`) all passed with zero errors.
+  - Scope boundary: pure-native headless determinism & latency measurement only
+    (no pacer/renderer boundary); `live_equivalence` and `live_replacement`
+    remain unpromoted.
+
 ## Installed UI, Gameplay-Defaults, Cursor, Door & SpeechBox CFG Catalog (`assets/ui_config_catalog.*`), 2026-12-15
 
 Added a Qt-free, read-only catalog library (`mnm-ui-config-catalog` in

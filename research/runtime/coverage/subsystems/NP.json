@@ -21690,7 +21690,8 @@
         "tests/native-full-map-test.cpp",
         "tests/native-realm-battle-test.cpp",
         "tests/native-all-species-test.cpp",
-        "tests/native-multi-wizard-test.cpp"
+        "tests/native-multi-wizard-test.cpp",
+        "tests/native-determinism-benchmark-test.cpp"
       ],
       "title": "Installed-data ordinary native creature encounter",
       "validation_dependencies": [
