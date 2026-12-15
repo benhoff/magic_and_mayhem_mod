@@ -1,4 +1,5 @@
 #include "pure_native_scenarios.hpp"
+#include "../../assets/multiplayer_catalog.hpp"
 #include <algorithm>
 #include <cctype>
 #include <charconv>
@@ -144,6 +145,39 @@ std::vector<PureNativeScenario> discoverPureNativeScenarios(const fs::path &asse
     }
   }
 
+  // 2b. Installed Multiplayer.cfg skirmish maps (stitched multi-section arenas).
+  if (auto storeRes = assets::AssetStore::create(assetsRoot);
+      std::holds_alternative<assets::AssetStore>(storeRes)) {
+    assets::MultiplayerCatalogOptions mpOpts;
+    mpOpts.loadRegionNames = true;
+    mpOpts.loadTraining = true;
+    mpOpts.loadScripts = false;
+    mpOpts.verifySectionAssets = true;
+    if (auto catRes = assets::loadMultiplayerCatalog(std::get<assets::AssetStore>(storeRes), mpOpts);
+        std::holds_alternative<assets::MultiplayerCatalog>(catRes)) {
+      for (const auto &entry : std::get<assets::MultiplayerCatalog>(catRes).maps) {
+        if (!entry.hasTerrainAssets || entry.missingSectionAssets > 0)
+          continue;
+        const std::string fullId = "multiplayer:REGION" + std::to_string(entry.id);
+        if (!seenLowerIds.insert(lowerAscii(fullId)).second)
+          continue;
+        PureNativeScenario sc;
+        sc.id = fullId;
+        const std::string title =
+            !entry.displayName.empty() ? entry.displayName : ("Multiplayer Region " + std::to_string(entry.id));
+        const char *theme = assets::skirmishRealmThemeName(entry.realmTheme);
+        sc.displayName = "MP — " + title + " (" + std::to_string(entry.columns) + "x" +
+                         std::to_string(entry.rows) + ", " + (theme ? theme : "Realm") + ")";
+        sc.isRealmBattle = true;
+        sc.isMultiplayerMap = true;
+        sc.multiplayerRegionId = unsigned(entry.id);
+        sc.realm = "Multiplayer";
+        sc.featured = false;
+        out.push_back(std::move(sc));
+      }
+    }
+  }
+
   // 3. Legacy bounded 32x32 CPsec01 battle modes.
   struct LegacyEntry {
     const char *id;
@@ -179,7 +213,14 @@ std::optional<PureNativeScenario> findPureNativeScenario(
       return sc;
   }
   for (const auto &sc : scenarios) {
-    if (sc.isRealmBattle && !sc.fullSpellbook && lowerAscii(sc.section) == needle)
+    if (sc.isMultiplayerMap && sc.multiplayerRegionId) {
+      const std::string shortMp = "mp:" + std::to_string(*sc.multiplayerRegionId);
+      const std::string regMp = "multiplayer/region" + std::to_string(*sc.multiplayerRegionId);
+      if (needle == shortMp || needle == regMp)
+        return sc;
+    }
+    if (sc.isRealmBattle && !sc.fullSpellbook && !sc.section.empty() &&
+        lowerAscii(sc.section) == needle)
       return sc;
     if (!sc.isRealmBattle && lowerAscii(sc.id) == "legacy:" + needle)
       return sc;
@@ -233,6 +274,11 @@ encounter::RealmBattleRequest buildRealmBattleRequest(
   encounter::RealmBattleRequest req;
   req.realm = scenario.realm;
   req.section = scenario.section;
+  if (scenario.isMultiplayerMap && scenario.multiplayerRegionId) {
+    req.realm = "Multiplayer";
+    req.section.clear();
+    req.regionId = *scenario.multiplayerRegionId;
+  }
   req.summonRoster =
       !speciesOverride.empty() ? speciesOverride : scenario.summonRoster;
   req.humanPlayer = true;

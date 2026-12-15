@@ -215,6 +215,8 @@ private:
   QLineEdit *quickBattleCustomSpeciesEdit_ = nullptr;
   QComboBox *quickBattleDifficultyCombo_ = nullptr;
   QComboBox *quickBattleModeCombo_ = nullptr;
+  QSpinBox *quickBattleWizardsSpin_ = nullptr;
+  QComboBox *quickBattleTeamModeCombo_ = nullptr;
   QSpinBox *quickBattleManaSpin_ = nullptr;
   QSpinBox *quickBattleSeedSpin_ = nullptr;
   QCheckBox *quickBattleCommanderCheck_ = nullptr;

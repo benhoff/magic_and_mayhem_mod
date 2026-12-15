@@ -547,10 +547,105 @@ int main(int argc, char **argv) try {
             "mission victory not reflected in HudSnapshot");
   }
 
+  // 6. Multi-wizard (4-wizard 2v2 Teams & 8-wizard FFA) on installed stitched
+  //    Multiplayer.cfg region directly in EncounterScene + 8-faction HUD/overlays.
+  {
+    const auto mpRegions = encounter::listMultiplayerRegions(install);
+    require(!mpRegions.empty(), "Expected installed Multiplayer.cfg regions");
+    const unsigned mpId = mpRegions.front().id;
+
+    // 6a. 4-wizard 2v2 Team battle on Multiplayer/REGION<id>
+    encounter::RealmBattleRequest req4;
+    req4.realm = "Multiplayer";
+    req4.regionId = mpId;
+    req4.regionSeed = 41;
+    req4.summonRoster = {1u, 2u, 4u, 7u, 11u, 17u, 19u};
+    req4.poolCapacity = 24u;
+    req4.startingMana = 200u;
+    req4.enableFullSpellbook = true;
+    req4.enableStrategicAI = true;
+    req4.wizards = {
+        {"", 0u, true, false},
+        {"", 1u, false, false},
+        {"", 0u, false, false}, // Allied teammate on Team 0
+        {"", 1u, false, false},
+    };
+    scene::EncounterScene scene4(install, encounter::newRealmBattle(install, req4, 41u));
+    const auto st4 = scene4.battle();
+    require(st4.has_value() && st4->result == scene::BattleResult::playing &&
+                st4->wizards.size() == 4u && st4->livingWizards == 4u &&
+                st4->survivingFactions == 2u &&
+                st4->wizards[0].team == 0u && st4->wizards[1].team == 1u &&
+                st4->wizards[2].team == 0u && st4->wizards[3].team == 1u,
+            "4-wizard 2v2 Multiplayer EncounterScene status mismatch");
+
+    scene::EncounterHudViewState view4;
+    view4.revision = 1;
+    view4.mode = encounter::BattleMode::roster;
+    view4.commanderEnabled = true;
+    view4.selection = {st4->wizard};
+    const auto hud4 = scene::buildEncounterHudSnapshot(scene4, view4);
+    bool sawTeammateFriendly = false;
+    for (const auto &u : hud4.units) {
+      if (u.id.slot == 2u && u.faction == hud::Faction::friendly)
+        sawTeammateFriendly = true;
+    }
+    require(sawTeammateFriendly, "Allied teammate wizard #2 should appear friendly in HUD");
+    require(!hud4.objectives.empty() &&
+                hud4.objectives.front().text.contains(QStringLiteral("rivals")),
+            "Multi-wizard HUD primary objective should report rival count");
+
+    for (unsigned t = 0; t < 3; ++t) {
+      scene4.step();
+      ++totalFrames;
+    }
+    auto img4 = scene4.present();
+    require(nonBlackFraction(img4) > 0.15, "4-wizard stitched Multiplayer scene frame is blank");
+    {
+      QPainter painter(&img4);
+      scene::paintEncounterOverlays(painter, scene4, view4.selection, view4.mode);
+    }
+
+    // Cold-save & reopen 4-wizard stitched Multiplayer scene.
+    const auto tmpMp4 =
+        std::filesystem::temp_directory_path() / "mnm_multiplayer_4wiz_2v2.mnw";
+    require(scene4.save(tmpMp4).durable, "4-wizard Multiplayer save failed");
+    auto reopened4 = scene::EncounterScene::open(install, tmpMp4);
+    std::filesystem::remove(tmpMp4);
+    const auto reSt4 = reopened4.battle();
+    require(reSt4.has_value() && reSt4->wizards.size() == 4u &&
+                reSt4->wizards[2].team == 0u && reopened4.tick() == scene4.tick(),
+            "reopened 4-wizard Multiplayer scene diverged");
+
+    // 6b. 8-wizard FFA on Multiplayer/REGION<id>
+    encounter::RealmBattleRequest req8;
+    req8.realm = "Multiplayer";
+    req8.regionId = mpId;
+    req8.regionSeed = 88;
+    req8.summonRoster = {1u, 2u, 3u, 5u, 7u, 17u, 19u};
+    req8.poolCapacity = 32u;
+    req8.startingMana = 150u;
+    req8.enableStrategicAI = true;
+    for (unsigned w = 0u; w < 8u; ++w)
+      req8.wizards.push_back({"", w, w == 0u, false});
+    scene::EncounterScene scene8(install, encounter::newRealmBattle(install, req8, 88u));
+    const auto st8 = scene8.battle();
+    require(st8.has_value() && st8->result == scene::BattleResult::playing &&
+                st8->wizards.size() == 8u && st8->livingWizards == 8u &&
+                st8->survivingFactions == 8u,
+            "8-wizard FFA Multiplayer EncounterScene status mismatch");
+    for (unsigned t = 0; t < 2; ++t) {
+      scene8.step();
+      ++totalFrames;
+    }
+    require(nonBlackFraction(scene8.present()) > 0.15,
+            "8-wizard FFA Multiplayer scene frame is blank");
+  }
+
   const auto totalMs = std::chrono::duration_cast<std::chrono::milliseconds>(
                            std::chrono::steady_clock::now() - started)
                            .count();
-  std::cout << "realm-battle-scene-test PASS: realms=3 mnmmap01=CSsec00 battle_viewer=ok s5_s6_spellbook=ok s7b_mission=ok"
+  std::cout << "realm-battle-scene-test PASS: realms=3 mnmmap01=CSsec00 battle_viewer=ok s5_s6_spellbook=ok s7b_mission=ok multi_wizard_mp=ok"
             << " casts=" << totalCasts
             << " power_sites=" << totalPowerSites
             << " frames=" << totalFrames

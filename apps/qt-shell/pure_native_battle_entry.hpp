@@ -33,9 +33,18 @@ struct PureNativeSpellboxLoadout {
   std::optional<std::array<int, 63>> talismanAssignments;
 };
 
+struct PureNativeWizardSlot {
+  std::string wizardPath;
+  unsigned team = 0;
+  bool human = false;
+  bool useAuthenticSpellbook = false;
+};
+
 struct PureNativeEmbeddedBattleSpec {
   std::filesystem::path assetsRoot;
   std::string realmScenario;
+  std::optional<unsigned> multiplayerRegionId;
+  std::vector<PureNativeWizardSlot> wizards;
   std::vector<unsigned> summonRoster;
   PureNativeSpellboxLoadout spellbox;
   PureNativeMissionSpec mission;
@@ -67,6 +76,9 @@ struct EmbeddedPureNativeBattleSummary {
   bool spellbookEnabled = false;
   bool powerBattle = false;
   std::vector<unsigned> summonSpells;
+  unsigned wizardCount = 0;
+  unsigned survivingFactions = 0;
+  std::vector<unsigned> wizardTeams;
 };
 
 QWidget *createEmbeddedPureNativeBattle(PureNativeEmbeddedBattleSpec spec, QWidget *parent = nullptr);

@@ -1073,6 +1073,25 @@ void PureNativeBattleWindow::start(std::optional<std::filesystem::path> checkpoi
 
   auto buildRequest = [&]() {
     auto req = mnm::shell::buildRealmBattleRequest(*activeScenario_, options_.summonRoster);
+    if (options_.multiplayerRegionId) {
+      req.realm = "Multiplayer";
+      req.section.clear();
+      req.regionId = *options_.multiplayerRegionId;
+    }
+    if (req.regionId.has_value())
+      req.regionSeed = seed;
+    if (options_.wizards.size() >= 2u && options_.wizards.size() <= 8u) {
+      req.wizards.clear();
+      req.wizards.reserve(options_.wizards.size());
+      for (const auto &ws : options_.wizards) {
+        encounter::WizardSlotSpec spec;
+        spec.wizardPath = ws.wizardPath;
+        spec.team = ws.team;
+        spec.human = ws.human;
+        spec.useAuthenticSpellbook = ws.useAuthenticSpellbook;
+        req.wizards.push_back(std::move(spec));
+      }
+    }
     if (options_.spellbox.enabled) {
       req.enableFullSpellbook = true;
       req.enableStrategicAI = true;
@@ -1095,15 +1114,26 @@ void PureNativeBattleWindow::start(std::optional<std::filesystem::path> checkpoi
       req.poolCapacity = std::max(4u, *options_.poolCapacityOverride);
     if (options_.startingManaOverride)
       req.startingMana = std::clamp(*options_.startingManaOverride, 50u, 10000u);
+    const unsigned wizardCount =
+        !req.wizards.empty() ? unsigned(req.wizards.size()) : 2u;
     if (req.initialGuards.empty() && !req.summonRoster.empty()) {
-      auto isGuardable = [](unsigned sp) { return sp != 22u; };
-      const auto firstIt =
-          std::find_if(req.summonRoster.begin(), req.summonRoster.end(), isGuardable);
-      const auto lastIt =
-          std::find_if(req.summonRoster.rbegin(), req.summonRoster.rend(), isGuardable);
-      if (firstIt != req.summonRoster.end() && lastIt != req.summonRoster.rend())
-        req.initialGuards = {{*firstIt, 0u}, {*lastIt, 1u}};
+      std::vector<unsigned> guardable;
+      guardable.reserve(req.summonRoster.size());
+      for (unsigned sp : req.summonRoster)
+        if (sp != 22u)
+          guardable.push_back(sp);
+      if (!guardable.empty()) {
+        if (wizardCount <= 2u) {
+          req.initialGuards = {{guardable.front(), 0u}, {guardable.back(), 1u}};
+        } else {
+          req.initialGuards.reserve(wizardCount);
+          for (unsigned w = 0u; w < wizardCount; ++w)
+            req.initialGuards.push_back({guardable[w % guardable.size()], w});
+        }
+      }
     }
+    const unsigned minCap = wizardCount + unsigned(req.initialGuards.size()) + 1u;
+    req.poolCapacity = std::clamp(std::max(req.poolCapacity, minCap), 4u, 32u);
     return req;
   };
 
@@ -1866,6 +1896,8 @@ QWidget *createEmbeddedPureNativeBattle(PureNativeEmbeddedBattleSpec spec, QWidg
   opts.mode = encounter::BattleMode::roster;
   opts.commander = spec.commander;
   opts.realmScenario = std::move(spec.realmScenario);
+  opts.multiplayerRegionId = spec.multiplayerRegionId;
+  opts.wizards = std::move(spec.wizards);
   opts.summonRoster = std::move(spec.summonRoster);
   opts.spellbox = std::move(spec.spellbox);
   opts.mission = std::move(spec.mission);
@@ -1971,6 +2003,11 @@ EmbeddedPureNativeBattleSummary inspectEmbeddedPureNativeBattleForTests(const QW
     out.summonSpells.reserve(status->summonSpells.size());
     for (const auto &entry : status->summonSpells)
       out.summonSpells.push_back(entry.spellId);
+    out.wizardCount = unsigned(status->wizards.size());
+    out.survivingFactions = status->survivingFactions;
+    out.wizardTeams.reserve(status->wizards.size());
+    for (const auto &ws : status->wizards)
+      out.wizardTeams.push_back(ws.team);
   }
   return out;
 }

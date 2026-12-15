@@ -153,6 +153,7 @@ struct Profile {
   bool powerPointsOnly = false;
   unsigned waterLevel = 0;
   std::optional<reconstruction::FixedRegionPlan> regionPlan;
+  std::string terrainSpriteDir; // Relative asset dir for stitched regions (e.g. "Realms/Greek/Village")
   std::array<std::string, 2> wizardNames{};
   std::array<std::string, 2> wizardAnimFiles{};
   std::vector<std::string> allWizardNames;

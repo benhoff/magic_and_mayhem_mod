@@ -20,6 +20,13 @@ enum class QuickBattleRealmFilter {
   Greek = 2,
   Medieval = 3,
   Legacy = 4,
+  Multiplayer = 5,
+};
+
+enum class QuickBattleTeamMode {
+  FreeForAll = 0,
+  TwoTeams = 1,
+  PlayerVsAll = 2,
 };
 
 enum class QuickBattleRosterPreset {
@@ -46,6 +53,8 @@ struct QuickBattleMapEntry {
   QString id;
   QString displayName;
   bool isRealmBattle = true;
+  bool isMultiplayerMap = false;
+  std::optional<unsigned> multiplayerRegionId;
   QString realm;
   QString section;
   QuickBattleRealmFilter realmFilter = QuickBattleRealmFilter::All;
@@ -60,6 +69,8 @@ struct PureNativeQuickBattleConfig {
   QString customSpeciesCsv;
   int difficulty = 1; // 0 = Initiate, 1 = Apprentice, 2 = Adept, 3 = Wizard
   QuickBattleModMode modMode = QuickBattleModMode::FullSpellbook;
+  unsigned wizardCount = 2; // 2..8 wizards
+  QuickBattleTeamMode teamMode = QuickBattleTeamMode::FreeForAll;
   unsigned startingMana = 150;
   unsigned controlLimit = 12;
   unsigned magicItems = 8;
@@ -71,6 +82,7 @@ struct PureNativeQuickBattleConfig {
 
 bool isLegacyQuickBattleMode(QuickBattleModMode mode);
 QString quickBattleRealmFilterName(QuickBattleRealmFilter filter);
+QString quickBattleTeamModeName(QuickBattleTeamMode mode);
 QString quickBattleRosterPresetName(QuickBattleRosterPreset preset);
 QString quickBattleModModeName(QuickBattleModMode mode);
 QString quickBattleDifficultyName(int difficulty);

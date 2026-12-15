@@ -1062,6 +1062,69 @@ void testNativePreferencesAndOriginalSavImport(const std::filesystem::path &asse
           "corrupt .sav must be rejected cleanly");
 }
 
+void testQuickBattleMultiWizardAndMultiplayerCatalog(const std::filesystem::path &assetsRoot) {
+  const auto maps = mnm::shell::catalogQuickBattleMaps(assetsRoot);
+  const auto mpMaps =
+      mnm::shell::filterQuickBattleMaps(maps, mnm::shell::QuickBattleRealmFilter::Multiplayer);
+  require(!mpMaps.isEmpty(),
+          "Quick Battle catalog must discover installed Multiplayer.cfg maps");
+
+  QTemporaryDir tmp;
+  require(tmp.isValid(), "temp dir created for multi-wizard Quick Battle test");
+  const std::filesystem::path saveDir = tmp.path().toStdString();
+
+  PureNativeCampaignOptions opts;
+  opts.assetsRoot = assetsRoot;
+  opts.saveDir = saveDir;
+  opts.enableAudio = false;
+  opts.silentAudio = true;
+
+  PureNativeCampaignWindow window(opts);
+  QString err;
+  require(window.loadAssets(&err), "loaded campaign window for multi-wizard Quick Battle test");
+  require(window.openQuickBattleSetup(&err), "opened Quick Battle setup");
+
+  auto *realmCombo = window.findChild<QComboBox *>(QStringLiteral("quickBattleRealm"));
+  auto *wizardsSpin = window.findChild<QSpinBox *>(QStringLiteral("quickBattleWizards"));
+  auto *teamCombo = window.findChild<QComboBox *>(QStringLiteral("quickBattleTeamMode"));
+  require(realmCombo != nullptr && wizardsSpin != nullptr && teamCombo != nullptr,
+          "Quick Battle bar missing Realm, Wizards, or Teams controls");
+
+  // Select Multiplayer Maps filter -> 4 wizards -> 2 Teams (2v2).
+  realmCombo->setCurrentIndex(int(mnm::shell::QuickBattleRealmFilter::Multiplayer));
+  wizardsSpin->setValue(4);
+  teamCombo->setCurrentIndex(int(mnm::shell::QuickBattleTeamMode::TwoTeams));
+  QApplication::processEvents();
+
+  require(window.quickBattleConfig().realmFilter == mnm::shell::QuickBattleRealmFilter::Multiplayer,
+          "Quick Battle realmFilter must switch to Multiplayer");
+  require(window.quickBattleConfig().wizardCount == 4u &&
+              window.quickBattleConfig().teamMode == mnm::shell::QuickBattleTeamMode::TwoTeams,
+          "Quick Battle config must reflect 4 wizards / TwoTeams");
+  require(window.quickBattleSetupWidget()->setup().players[2].active &&
+              window.quickBattleSetupWidget()->setup().players[3].active,
+          "Setting 4 wizards must activate slots 2 and 3 in SinglePlayerBattleWidget");
+
+  // Raise to 6 wizards and verify slot count preserved, then launch 4-wizard 2v2 MP battle.
+  wizardsSpin->setValue(6);
+  QApplication::processEvents();
+  require(window.quickBattleConfig().wizardCount == 6u,
+          "Quick Battle config must support 6 wizards (up to 8)");
+  wizardsSpin->setValue(4);
+  QApplication::processEvents();
+
+  require(window.launchQuickBattle(&err),
+          "Failed to launch 4-wizard 2v2 Multiplayer Quick Battle");
+  initializeEmbeddedPureNativeBattleForTests(window.battleWindow());
+  const auto summary = inspectEmbeddedPureNativeBattleForTests(window.battleWindow());
+  require(summary.ready &&
+              summary.realmLabel.rfind("Multiplayer/REGION", 0) == 0 &&
+              summary.wizardCount == 4u &&
+              summary.survivingFactions == 2u &&
+              summary.wizardTeams == std::vector<unsigned>({0u, 1u, 0u, 1u}),
+          "Embedded 4-wizard 2v2 Multiplayer Quick Battle summary mismatch");
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -1076,6 +1139,7 @@ int main(int argc, char **argv) try {
   testQuickBattleModelAndSpecResolver(assetsRoot);
   testQuickBattleSetupAndLaunchEndToEnd(assetsRoot);
   testNativePreferencesAndOriginalSavImport(assetsRoot);
+  testQuickBattleMultiWizardAndMultiplayerCatalog(assetsRoot);
   std::cout << "pure-native-campaign-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {

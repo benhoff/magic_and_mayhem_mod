@@ -31,6 +31,33 @@ QString speciesName(unsigned type) {
   return QString::fromLatin1(encounter::creatureName(type));
 }
 
+bool ownerIsAlliedToLocal(int owner, const std::optional<BattleStatus> &status) {
+  if (owner == 0)
+    return true;
+  if (status && !status->wizards.empty() && owner > 0 &&
+      std::size_t(owner) < status->wizards.size()) {
+    return status->wizards[std::size_t(owner)].team == status->wizards[0].team;
+  }
+  return false;
+}
+
+QColor ownerFactionColor(int owner, bool alliedToLocal) {
+  if (owner <= 0)
+    return QColor(QStringLiteral("#4fcaff")); // Player Cyan-Blue
+  if (alliedToLocal)
+    return QColor(QStringLiteral("#5ee0a0")); // Allied Teammate Emerald
+  static constexpr const char *kHostilePalette[7] = {
+      "#ff675a", // Owner 1: Crimson
+      "#c678ff", // Owner 2: Violet
+      "#ffd166", // Owner 3: Gold
+      "#42d9c8", // Owner 4: Teal
+      "#ff944d", // Owner 5: Orange
+      "#d0d8e4", // Owner 6: Silver
+      "#9be043", // Owner 7: Lime
+  };
+  return QColor(QString::fromLatin1(kHostilePalette[unsigned(owner - 1) % 7u]));
+}
+
 hud::HudMinimapSnapshot buildMinimap(const EncounterScene &scene) {
   hud::HudMinimapSnapshot minimap;
   const auto &state = scene.committed();
@@ -208,8 +235,9 @@ hud::HudSnapshot buildEncounterHudSnapshot(const EncounterScene &scene,
       continue;
     if (ai.owner == 0 && encounter::isCombatCreature(ai.type))
       ++friendlyLivingCreatures;
-    // Respect fog-of-war and stealth for enemy units on the HUD & minimap.
-    if (ai.owner != 0 && state.native.ownerVisibility) {
+    // Respect fog-of-war and stealth for hostile units on the HUD & minimap.
+    const bool allied = ownerIsAlliedToLocal(ai.owner, status);
+    if (!allied && state.native.ownerVisibility) {
       bool visibleToPlayer = ai.visible[0];
       if (!visibleToPlayer && actor.specialVision == 0 &&
           !minimapVis.empty() && dims.x > 0 && dims.y > 0 &&
@@ -229,10 +257,22 @@ hud::HudSnapshot buildEncounterHudSnapshot(const EncounterScene &scene,
     u.type = ai.type;
     u.name = speciesName(ai.type);
     u.portrait = art.unitPortrait(ai.type);
-    u.faction = ai.owner == 0 ? hud::Faction::friendly : hud::Faction::enemy;
-    u.title = QStringLiteral("%1 %2 #%3")
-                  .arg(ai.owner ? QStringLiteral("Enemy") : QStringLiteral("Your"), u.name)
-                  .arg(slot);
+    u.faction = allied ? hud::Faction::friendly : hud::Faction::enemy;
+    QString ownerPrefix = ai.owner == 0 ? QStringLiteral("Your")
+                          : allied      ? QStringLiteral("Allied")
+                                        : QStringLiteral("Enemy");
+    if (status && status->wizards.size() > 2u && ai.owner > 0 &&
+        std::size_t(ai.owner) < status->wizards.size()) {
+      const auto &ws = status->wizards[std::size_t(ai.owner)];
+      if (!ws.name.empty()) {
+        ownerPrefix = allied ? QStringLiteral("Ally %1").arg(QString::fromStdString(ws.name))
+                             : QString::fromStdString(ws.name);
+      } else {
+        ownerPrefix = allied ? QStringLiteral("Ally #%1").arg(ai.owner + 1)
+                             : QStringLiteral("Rival #%1").arg(ai.owner + 1);
+      }
+    }
+    u.title = QStringLiteral("%1 %2 #%3").arg(ownerPrefix, u.name).arg(slot);
     u.isWizard = ai.type == 0;
     u.selectable = true;
     u.alive = true;
@@ -543,17 +583,23 @@ hud::HudSnapshot buildEncounterHudSnapshot(const EncounterScene &scene,
     auto appendPowerSite = [&](const BattlePower &site) {
       const bool blue = site.player >= 0;
       const bool red = site.enemy >= 0;
+      const bool contested = site.contested || (blue && red);
+      const bool ownerKnown = site.controllingOwner >= 0;
+      const bool friendlyOwned =
+          !contested && (ownerKnown ? ownerIsAlliedToLocal(site.controllingOwner, status) : blue);
+      const bool enemyOwned =
+          !contested && (ownerKnown ? !ownerIsAlliedToLocal(site.controllingOwner, status) : red);
       hud::HudPlaceOfPower pop;
       pop.cell = {site.stand.x, site.stand.y, site.stand.z};
-      pop.contested = blue && red;
-      pop.owner = pop.contested ? hud::Faction::neutral
-                  : blue        ? hud::Faction::friendly
-                  : red         ? hud::Faction::enemy
-                                : hud::Faction::neutral;
-      if (blue && !red)
+      pop.contested = contested;
+      pop.owner = contested      ? hud::Faction::neutral
+                  : friendlyOwned ? hud::Faction::friendly
+                  : enemyOwned    ? hud::Faction::enemy
+                                  : hud::Faction::neutral;
+      if (blue && !contested)
         pop.holder = hud::UnitId{static_cast<std::uint32_t>(game::Family::creature),
                                  unsigned(site.player), state.generations.at(unsigned(site.player))};
-      else if (red && !blue)
+      else if (red && !contested)
         pop.holder = hud::UnitId{static_cast<std::uint32_t>(game::Family::creature),
                                  unsigned(site.enemy), state.generations.at(unsigned(site.enemy))};
       pop.rate = site.rate;
@@ -561,7 +607,7 @@ hud::HudSnapshot buildEncounterHudSnapshot(const EncounterScene &scene,
       pop.nextPulse = site.nextPulse;
       pop.label = QStringLiteral("Place of Power");
       snap.placesOfPower.push_back(std::move(pop));
-      if (blue && !red) {
+      if (!contested && (site.controllingOwner == 0 || (!ownerKnown && blue))) {
         snap.wizard.manaRegenPerPulse += int(site.rate);
         snap.wizard.manaPulsePeriod = site.period;
         snap.wizard.nextManaPulse = site.nextPulse;
@@ -643,7 +689,30 @@ hud::HudSnapshot buildEncounterHudSnapshot(const EncounterScene &scene,
     } else {
       hud::HudObjective defeatEnemy;
       defeatEnemy.id = QStringLiteral("defeat_enemy_wizard");
-      defeatEnemy.text = QStringLiteral("Defeat the enemy wizard");
+      if (status->wizards.size() > 2u) {
+        unsigned livingHostiles = 0u;
+        unsigned livingAllies = 0u;
+        const unsigned localTeam = status->wizards[0].team;
+        for (std::size_t i = 1; i < status->wizards.size(); ++i) {
+          if (!status->wizards[i].alive)
+            continue;
+          if (status->wizards[i].team == localTeam)
+            ++livingAllies;
+          else
+            ++livingHostiles;
+        }
+        if (livingAllies > 0u) {
+          defeatEnemy.text = QStringLiteral("Defeat rival wizards (%1 rivals, %2 allies alive)")
+                                 .arg(livingHostiles)
+                                 .arg(livingAllies + (status->wizards[0].alive ? 1u : 0u));
+        } else {
+          defeatEnemy.text = QStringLiteral("Defeat rival wizards (%1 rivals alive of %2)")
+                                 .arg(livingHostiles)
+                                 .arg(status->wizards.size() - 1u);
+        }
+      } else {
+        defeatEnemy.text = QStringLiteral("Defeat the enemy wizard");
+      }
       defeatEnemy.primary = true;
       defeatEnemy.completed = status->result == BattleResult::victory;
       defeatEnemy.failed = status->result == BattleResult::defeat;
@@ -687,7 +756,14 @@ void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
 
   auto paintSite = [&](const BattlePower &site) {
     const bool blue = site.player >= 0, red = site.enemy >= 0;
-    const QColor tint(blue == red ? "#ffda82" : blue ? "#78dafa" : "#ff8e75");
+    const bool contested = site.contested || (blue && red);
+    QColor tint(QStringLiteral("#ffda82"));
+    if (!contested && site.controllingOwner >= 0) {
+      tint = ownerFactionColor(site.controllingOwner,
+                               ownerIsAlliedToLocal(site.controllingOwner, status));
+    } else if (!contested && (blue || red)) {
+      tint = blue ? QColor(QStringLiteral("#78dafa")) : QColor(QStringLiteral("#ff8e75"));
+    }
     // Use the same submitted terrain anchor as ground picking. Fine creature
     // coordinates include a half-cell offset which belongs to the sprite only.
     const auto d = committed.world.dimensions;
@@ -1127,10 +1203,22 @@ void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
       painter.restore();
     }
 
+    const QColor barColor =
+        ownerFactionColor(a.owner, ownerIsAlliedToLocal(a.owner, status));
+    if (a.type == 0 && status->wizards.size() > 2u) {
+      painter.save();
+      painter.setRenderHint(QPainter::Antialiasing);
+      painter.setPen(QPen(QColor("#101724"), 4.0));
+      painter.setBrush(Qt::NoBrush);
+      painter.drawEllipse(QPointF(bar.center().x(), top + int(frame.height) - 2), 18.0, 8.0);
+      painter.setPen(QPen(barColor, 2.0));
+      painter.drawEllipse(QPointF(bar.center().x(), top + int(frame.height) - 2), 18.0, 8.0);
+      painter.restore();
+    }
     painter.fillRect(bar.adjusted(-1, -1, 1, 1), Qt::black);
     painter.fillRect(bar.left(), bar.top(),
                      a.maximumHealth > 0 ? int(38 * a.health / a.maximumHealth) : 0,
-                     bar.height(), a.owner ? QColor("#ff675a") : QColor("#4fcaff"));
+                     bar.height(), barColor);
     if (encounter::isVeterancyBattle(mode) || !status->realmLabel.empty()) {
       const auto progress = encounter::veterancy(committed, {id->slot, id->generation});
       if (progress) {

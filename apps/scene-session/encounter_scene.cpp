@@ -74,6 +74,10 @@ SceneManifest realmSceneManifest(const encounter::Profile &profile,
     terrainRoot = explicitTerrainDir;
     while (!terrainRoot.empty() && terrainRoot.back() == '/')
       terrainRoot.pop_back();
+  } else if (!profile.terrainSpriteDir.empty()) {
+    terrainRoot = profile.terrainSpriteDir;
+    while (!terrainRoot.empty() && terrainRoot.back() == '/')
+      terrainRoot.pop_back();
   } else if (!profile.realmLabel.empty()) {
     const auto slash = profile.realmLabel.rfind('/');
     if (slash != std::string::npos && slash > 0)
@@ -656,16 +660,26 @@ void EncounterScene::updateMinimapVisibility(const command_session::Continuation
     }
   };
 
+  const auto isAlliedToLocal = [&](int owner) -> bool {
+    if (owner == 0)
+      return true;
+    if (encounterProfile_ && !encounterProfile_->wizardTeams.empty() &&
+        owner >= 0 && std::size_t(owner) < encounterProfile_->wizardTeams.size()) {
+      return encounterProfile_->wizardTeams[std::size_t(owner)] ==
+             encounterProfile_->wizardTeams[0];
+    }
+    return false;
+  };
   const auto &vis = *c.native.ownerVisibility;
   for (unsigned i = 0; i < c.world.creatures.size(); ++i) {
     const auto &a = c.world.creatures[i].ai;
-    if (!a.active || !a.health || a.owner != 0)
+    if (!a.active || !a.health || !isAlliedToLocal(a.owner))
       continue;
     const int range = i < vis.definitions.size() ? std::max(5, vis.definitions[i].range) : 8;
     revealDisk(a.position.x, a.position.y, range);
   }
   for (const auto &op : c.native.observationPoints) {
-    if (op.owner != 0 || (!op.permanent && op.remaining == 0))
+    if (!isAlliedToLocal(op.owner) || (!op.permanent && op.remaining == 0))
       continue;
     revealDisk(op.position.x, op.position.y, std::max(1, op.range));
   }
@@ -811,17 +825,55 @@ std::optional<BattleStatus> EncounterScene::battle() const {
   const auto &w = *c.native.wizards;
   const auto &campaign = simulation_.worldView().state().campaign;
   const bool realmBattle = encounter::isRealmBattle(campaign);
-  const unsigned enemyWizard = realmBattle ? 1u : 3u;
-  if (!w.mixed || !c.native.ownerPlanner || c.native.ownerPlanner->owner != 1 ||
+  const unsigned wizardCount = unsigned(w.controllers.size());
+  const unsigned defaultEnemyWizard = realmBattle ? 1u : 3u;
+  const bool plannerOwnerValid =
+      c.native.ownerPlanner &&
+      c.native.ownerPlanner->owner < wizardCount &&
+      c.native.ownerPlanner->owner < c.world.human.size() &&
+      !c.world.human[c.native.ownerPlanner->owner];
+  if (!w.mixed || !plannerOwnerValid ||
       !c.native.worldSummonGenerations || (c.native.ownerSources && !w.strategic.enabled) ||
-      c.world.human[1] || c.world.localOwner != 0 || w.controllers.size() < 2 ||
-      w.controllers.at(0).actor != 0 || w.controllers.at(1).actor != enemyWizard ||
+      c.world.localOwner != 0 || wizardCount < 2u || wizardCount > 8u ||
+      w.controllers.at(0).actor != 0 ||
+      (!realmBattle && w.controllers.at(1).actor != defaultEnemyWizard) ||
       w.controllers[0].active)
     throw std::invalid_argument("Expected a human versus AI battle");
   const auto health = [&](unsigned i) {
     const auto &a = c.world.creatures.at(i).ai;
     return a.active ? unsigned(a.health) : 0u;
   };
+  const auto teamOf = [&](unsigned owner) -> unsigned {
+    if (encounterProfile_ && owner < encounterProfile_->wizardTeams.size())
+      return encounterProfile_->wizardTeams[owner];
+    if (owner < 8u && c.world.relation[0][owner] == 0)
+      return 0u;
+    return owner;
+  };
+  const unsigned localTeam = teamOf(0u);
+  unsigned enemyWizard = defaultEnemyWizard;
+  if (realmBattle) {
+    bool foundLivingEnemy = false;
+    bool foundAnyEnemy = false;
+    for (unsigned idx = 1u; idx < wizardCount; ++idx) {
+      const unsigned actorSlot = w.controllers[idx].actor;
+      if (actorSlot >= c.world.creatures.size())
+        continue;
+      if (teamOf(idx) == localTeam)
+        continue;
+      if (!foundAnyEnemy) {
+        enemyWizard = actorSlot;
+        foundAnyEnemy = true;
+      }
+      if (health(actorSlot) > 0u) {
+        enemyWizard = actorSlot;
+        foundLivingEnemy = true;
+        break;
+      }
+    }
+    (void)foundLivingEnemy;
+  }
+  const auto outcome = encounter::evaluateBattleOutcome(c, 0);
   const auto result = [&]() {
     if (mission_) {
       switch (mission_->outcome()) {
@@ -833,6 +885,14 @@ std::optional<BattleStatus> EncounterScene::battle() const {
       default:
         return BattleResult::playing;
       }
+    }
+    if (realmBattle && wizardCount >= 2u) {
+      if (outcome.result == encounter::BattleResult::victory)
+        return BattleResult::victory;
+      if (outcome.result == encounter::BattleResult::defeat ||
+          outcome.result == encounter::BattleResult::draw)
+        return BattleResult::defeat;
+      return BattleResult::playing;
     }
     return !health(0) ? BattleResult::defeat :
            !health(enemyWizard) ? BattleResult::victory : BattleResult::playing;
@@ -849,6 +909,36 @@ std::optional<BattleStatus> EncounterScene::battle() const {
   status.cureCost = w.admission.spells.at(41).cost;
   status.sphereCost = w.admission.spells.at(73).cost;
   status.enemyWizardSlot = enemyWizard;
+  status.livingWizards = outcome.livingWizards;
+  status.survivingFactions = outcome.survivingFactions;
+  status.winningOwner = outcome.winningOwner;
+  status.wizards.reserve(wizardCount);
+  for (unsigned idx = 0u; idx < wizardCount; ++idx) {
+    const auto &ctrl = w.controllers[idx];
+    const unsigned actorSlot = ctrl.actor;
+    BattleWizardSummary ws;
+    ws.slot = actorSlot;
+    ws.team = teamOf(idx);
+    ws.human = idx < c.world.human.size() ? c.world.human[idx] : (idx == 0u);
+    if (actorSlot < c.world.creatures.size()) {
+      const auto &ai = c.world.creatures[actorSlot].ai;
+      ws.alive = ai.active && ai.health > 0;
+      ws.health = ws.alive ? unsigned(ai.health) : 0u;
+      ws.maxHealth = std::max(1u, unsigned(ai.maximumHealth));
+    }
+    if (idx < w.admission.resource.size())
+      ws.mana = w.admission.resource[idx] / 256u;
+    if (encounterProfile_ && idx < encounterProfile_->allWizardNames.size() &&
+        !encounterProfile_->allWizardNames[idx].empty()) {
+      ws.name = encounterProfile_->allWizardNames[idx];
+    } else if (encounterProfile_ && idx < 2u && !encounterProfile_->wizardNames[idx].empty()) {
+      ws.name = encounterProfile_->wizardNames[idx];
+    } else {
+      ws.name = idx == 0u ? std::string("Player Wizard")
+                          : ("Wizard " + std::to_string(idx + 1u));
+    }
+    status.wizards.push_back(std::move(ws));
+  }
   status.interruptions = w.interruptions;
   status.terrainEdits = w.terrainEdits;
   status.subversions = w.subversions;
@@ -911,7 +1001,8 @@ std::optional<BattleStatus> EncounterScene::battle() const {
     for (const auto &site : encounter::realmPowerSites(c, *encounterProfile_)) {
       BattlePower bp{{site.position.x, site.position.y, site.position.z},
                      site.player, site.enemy,
-                     regenRate, regenPeriod, nextPulse};
+                     regenRate, regenPeriod, nextPulse,
+                     site.controllingOwner, site.contested};
       const int dist = std::abs(site.position.x - wizPos.x) +
                        std::abs(site.position.y - wizPos.y);
       if (dist < bestDist) {

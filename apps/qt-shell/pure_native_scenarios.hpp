@@ -10,11 +10,13 @@
 namespace mnm::shell {
 
 struct PureNativeScenario {
-  std::string id;          // e.g. "Celtic/Forest/CFsec01" or "legacy:roster"
+  std::string id;          // e.g. "Celtic/Forest/CFsec01", "multiplayer:REGION1", or "legacy:roster"
   std::string displayName; // Human-readable picker label
   bool isRealmBattle = true;
-  std::string realm;       // e.g. "Celtic/Forest"
-  std::string section;     // e.g. "CFsec01"
+  bool isMultiplayerMap = false;
+  std::optional<unsigned> multiplayerRegionId;
+  std::string realm;       // e.g. "Celtic/Forest" or "Multiplayer"
+  std::string section;     // e.g. "CFsec01" (empty for stitched Multiplayer regions)
   std::vector<unsigned> summonRoster;
   mnm::encounter::BattleMode legacyMode = mnm::encounter::BattleMode::roster;
   bool fullSpellbook = false;

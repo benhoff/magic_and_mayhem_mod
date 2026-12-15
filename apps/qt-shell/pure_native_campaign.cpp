@@ -685,7 +685,7 @@ bool PureNativeCampaignWindow::openQuickBattleSetup(QString *error) {
     grid->addWidget(new QLabel(QStringLiteral("Realm"), bar), 0, 0);
     quickBattleRealmCombo_ = new QComboBox(bar);
     quickBattleRealmCombo_->setObjectName(QStringLiteral("quickBattleRealm"));
-    for (int i = 0; i <= 4; ++i) {
+    for (int i = 0; i <= 5; ++i) {
       const auto f = mnm::shell::QuickBattleRealmFilter(i);
       quickBattleRealmCombo_->addItem(mnm::shell::quickBattleRealmFilterName(f), i);
     }
@@ -755,6 +755,25 @@ bool PureNativeCampaignWindow::openQuickBattleSetup(QString *error) {
         QStringLiteral("Enable native formation, stance, and commander directives in battle."));
     grid->addWidget(quickBattleCommanderCheck_, 1, 5, 1, 2);
 
+    // Row 2: Multi-wizard count (2..8) and Team Mode (FFA / 2 Teams / 1 vs All).
+    grid->addWidget(new QLabel(QStringLiteral("Wizards"), bar), 2, 0);
+    quickBattleWizardsSpin_ = new QSpinBox(bar);
+    quickBattleWizardsSpin_->setObjectName(QStringLiteral("quickBattleWizards"));
+    quickBattleWizardsSpin_->setRange(2, 8);
+    quickBattleWizardsSpin_->setSuffix(QStringLiteral(" wizards"));
+    quickBattleWizardsSpin_->setToolTip(
+        QStringLiteral("Total wizards in skirmish (2..8; slots 1-4 also shown below)."));
+    grid->addWidget(quickBattleWizardsSpin_, 2, 1);
+
+    grid->addWidget(new QLabel(QStringLiteral("Teams"), bar), 2, 2);
+    quickBattleTeamModeCombo_ = new QComboBox(bar);
+    quickBattleTeamModeCombo_->setObjectName(QStringLiteral("quickBattleTeamMode"));
+    for (int tm = 0; tm <= 2; ++tm) {
+      const auto mode = mnm::shell::QuickBattleTeamMode(tm);
+      quickBattleTeamModeCombo_->addItem(mnm::shell::quickBattleTeamModeName(mode), tm);
+    }
+    grid->addWidget(quickBattleTeamModeCombo_, 2, 3, 1, 2);
+
     grid->setColumnStretch(3, 1);
     grid->setColumnStretch(4, 1);
     outer->addWidget(bar);
@@ -783,34 +802,54 @@ bool PureNativeCampaignWindow::openQuickBattleSetup(QString *error) {
             });
     connect(quickBattleSetup_, &SinglePlayerBattleWidget::playerChangeRequested, this,
             [this](int slot) {
-              if (slot >= 2) {
-                statusBar()->showMessage(QStringLiteral(
-                    "Pure-native quick battle simulates 1v1 wizard duels (Player vs AI)."));
+              if (slot < 0 || slot > 3)
                 return;
-              }
               auto setup = quickBattleSetup_->setup();
               auto &player = setup.players[std::size_t(slot)];
               const int count = std::max(1, int(quickBattleWizardNames_.size()));
-              const int next = player.active ? ((player.portraitIndex + 1) % count) : 0;
+              const int next = player.active ? ((player.portraitIndex + 1) % count)
+                                             : (slot % count);
               player.active = true;
               player.portraitIndex = next;
               player.portraitId = QStringLiteral("wizard-%1").arg(next);
               player.portraitText = QStringLiteral("W%1").arg(next + 1);
               player.name = quickBattleWizardNames_[next];
-              if (quickBattleSetup_->setSetup(setup))
+              if (player.colourText.isEmpty()) {
+                const auto colours = mnm::shell::quickBattleColourNames();
+                const int cidx = (slot + 2) % int(colours.size());
+                player.colourIndex = cidx;
+                player.colourId = QStringLiteral("colour-%1").arg(cidx);
+                player.colourText = colours[cidx];
+              }
+              if (quickBattleSetup_->setSetup(setup)) {
                 mnm::shell::syncConfigFromWidgetSetup(quickBattleConfig_, setup);
+                syncQuickBattleControlsFromConfig();
+                updateQuickBattleStatusMessage();
+              }
             });
     connect(quickBattleSetup_, &SinglePlayerBattleWidget::colourChangeRequested, this,
             [this](int slot) {
-              if (slot >= 2)
+              if (slot < 0 || slot > 3)
                 return;
               auto setup = quickBattleSetup_->setup();
               auto &player = setup.players[std::size_t(slot)];
+              if (!player.active)
+                return;
               const auto colours = mnm::shell::quickBattleColourNames();
-              const int otherIdx = setup.players[std::size_t(slot == 0 ? 1 : 0)].colourIndex;
               int next = (std::max(0, player.colourIndex) + 1) % int(colours.size());
-              if (next == otherIdx)
+              for (int tries = 0; tries < colours.size(); ++tries) {
+                bool clash = false;
+                for (int other = 0; other < 4; ++other) {
+                  if (other != slot && setup.players[std::size_t(other)].active &&
+                      setup.players[std::size_t(other)].colourIndex == next) {
+                    clash = true;
+                    break;
+                  }
+                }
+                if (!clash)
+                  break;
                 next = (next + 1) % int(colours.size());
+              }
               player.colourIndex = next;
               player.colourId = QStringLiteral("colour-%1").arg(next);
               player.colourText = colours[next];
@@ -823,8 +862,11 @@ bool PureNativeCampaignWindow::openQuickBattleSetup(QString *error) {
                 return;
               auto setup = quickBattleSetup_->setup();
               setup.players[std::size_t(slot)].active = false;
-              if (quickBattleSetup_->setSetup(setup))
+              if (quickBattleSetup_->setSetup(setup)) {
                 mnm::shell::syncConfigFromWidgetSetup(quickBattleConfig_, setup);
+                syncQuickBattleControlsFromConfig();
+                updateQuickBattleStatusMessage();
+              }
             });
 
     // Bidirectional sync for Starting Mana with SinglePlayerBattleWidget Mana slider.
@@ -845,7 +887,7 @@ bool PureNativeCampaignWindow::openQuickBattleSetup(QString *error) {
     // Wire Skirmish Configurator bar controls.
     connect(quickBattleRealmCombo_, qOverload<int>(&QComboBox::currentIndexChanged), this,
             [this](int idx) {
-              if (idx < 0 || idx > 4)
+              if (idx < 0 || idx > 5)
                 return;
               const auto filter = mnm::shell::QuickBattleRealmFilter(idx);
               quickBattleConfig_.realmFilter = filter;
@@ -959,6 +1001,21 @@ bool PureNativeCampaignWindow::openQuickBattleSetup(QString *error) {
 
     connect(quickBattleCommanderCheck_, &QCheckBox::toggled, this,
             [this](bool checked) { quickBattleConfig_.commander = checked; });
+
+    connect(quickBattleWizardsSpin_, qOverload<int>(&QSpinBox::valueChanged), this,
+            [this](int val) {
+              quickBattleConfig_.wizardCount = unsigned(std::clamp(val, 2, 8));
+              syncQuickBattleControlsFromConfig();
+              updateQuickBattleStatusMessage();
+            });
+
+    connect(quickBattleTeamModeCombo_, qOverload<int>(&QComboBox::currentIndexChanged), this,
+            [this](int idx) {
+              if (idx < 0 || idx > 2)
+                return;
+              quickBattleConfig_.teamMode = mnm::shell::QuickBattleTeamMode(idx);
+              updateQuickBattleStatusMessage();
+            });
   }
 
   if (!quickBattleSetup_->loadAssets(assetsRootQt_, error))
@@ -1012,6 +1069,14 @@ void PureNativeCampaignWindow::syncQuickBattleControlsFromConfig() {
     QSignalBlocker b(quickBattleCommanderCheck_);
     quickBattleCommanderCheck_->setChecked(quickBattleConfig_.commander);
   }
+  if (quickBattleWizardsSpin_) {
+    QSignalBlocker b(quickBattleWizardsSpin_);
+    quickBattleWizardsSpin_->setValue(int(std::clamp(quickBattleConfig_.wizardCount, 2u, 8u)));
+  }
+  if (quickBattleTeamModeCombo_) {
+    QSignalBlocker b(quickBattleTeamModeCombo_);
+    quickBattleTeamModeCombo_->setCurrentIndex(int(quickBattleConfig_.teamMode));
+  }
   if (quickBattleSetup_) {
     if (auto *manaSlider =
             quickBattleSetup_->findChild<QSlider *>(QStringLiteral("singlePlayerSlider1"))) {
@@ -1039,8 +1104,10 @@ void PureNativeCampaignWindow::updateQuickBattleStatusMessage() {
                         : QStringLiteral("Custom (%1 species)").arg(parsed->size());
   }
   statusBar()->showMessage(
-      QStringLiteral("Quick Battle: %1 • %2 • %3 • %4 • %5 MP — Click Map to pick a map, or Start.")
-          .arg(quickBattleConfig_.mapName,
+      QStringLiteral("Quick Battle: %1 • %2 wizards (%3) • %4 • %5 • %6 • %7 MP — Click Map or Start.")
+          .arg(quickBattleConfig_.mapName)
+          .arg(quickBattleConfig_.wizardCount)
+          .arg(mnm::shell::quickBattleTeamModeName(quickBattleConfig_.teamMode),
                mnm::shell::quickBattleModModeName(quickBattleConfig_.modMode),
                mnm::shell::quickBattleDifficultyName(quickBattleConfig_.difficulty), rosterSummary)
           .arg(quickBattleConfig_.startingMana));
@@ -1090,7 +1157,7 @@ bool PureNativeCampaignWindow::openQuickBattleMapSelection(QString *error) {
     row->addWidget(new QLabel(QStringLiteral("Filter Realm"), bar));
     quickBattleMapRealmCombo_ = new QComboBox(bar);
     quickBattleMapRealmCombo_->setObjectName(QStringLiteral("quickBattleMapRealmFilter"));
-    for (int i = 0; i <= 4; ++i) {
+    for (int i = 0; i <= 5; ++i) {
       const auto f = mnm::shell::QuickBattleRealmFilter(i);
       quickBattleMapRealmCombo_->addItem(mnm::shell::quickBattleRealmFilterName(f), i);
     }
@@ -1104,7 +1171,7 @@ bool PureNativeCampaignWindow::openQuickBattleMapSelection(QString *error) {
 
     connect(quickBattleMapRealmCombo_, qOverload<int>(&QComboBox::currentIndexChanged), this,
             [this](int idx) {
-              if (idx < 0 || idx > 4)
+              if (idx < 0 || idx > 5)
                 return;
               const auto filter = mnm::shell::QuickBattleRealmFilter(idx);
               QString err;

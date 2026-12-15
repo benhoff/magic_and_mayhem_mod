@@ -32,6 +32,8 @@ std::string stripSpellbookPrefix(std::string_view id) {
 QuickBattleRealmFilter classifyScenarioRealm(const PureNativeScenario &scenario) {
   if (!scenario.isRealmBattle)
     return QuickBattleRealmFilter::Legacy;
+  if (scenario.isMultiplayerMap)
+    return QuickBattleRealmFilter::Multiplayer;
   const std::string low = lowerAscii(scenario.realm);
   if (low.rfind("celtic/", 0) == 0 || low == "celtic")
     return QuickBattleRealmFilter::Celtic;
@@ -119,8 +121,22 @@ QString quickBattleRealmFilterName(QuickBattleRealmFilter filter) {
     return QStringLiteral("Medieval");
   case QuickBattleRealmFilter::Legacy:
     return QStringLiteral("Legacy 32x32");
+  case QuickBattleRealmFilter::Multiplayer:
+    return QStringLiteral("Multiplayer Maps");
   }
   return QStringLiteral("All Realms");
+}
+
+QString quickBattleTeamModeName(QuickBattleTeamMode mode) {
+  switch (mode) {
+  case QuickBattleTeamMode::FreeForAll:
+    return QStringLiteral("Free-for-All");
+  case QuickBattleTeamMode::TwoTeams:
+    return QStringLiteral("2 Teams");
+  case QuickBattleTeamMode::PlayerVsAll:
+    return QStringLiteral("1 vs All AI");
+  }
+  return QStringLiteral("Free-for-All");
 }
 
 QString quickBattleRosterPresetName(QuickBattleRosterPreset preset) {
@@ -246,6 +262,8 @@ std::vector<QuickBattleMapEntry> catalogQuickBattleMaps(const std::filesystem::p
     entry.id = QString::fromStdString(sc.id);
     entry.displayName = QString::fromStdString(sc.displayName);
     entry.isRealmBattle = sc.isRealmBattle;
+    entry.isMultiplayerMap = sc.isMultiplayerMap;
+    entry.multiplayerRegionId = sc.multiplayerRegionId;
     entry.realm = QString::fromStdString(sc.realm);
     entry.section = QString::fromStdString(sc.section);
     entry.realmFilter = classifyScenarioRealm(sc);
@@ -388,9 +406,23 @@ PureNativeQuickBattleConfig createDefaultQuickBattleConfig(
   setup.players[1].colourIndex = 1;
   setup.players[1].handicap = 0;
 
-  // Slots 2 & 3 inactive by default (native skirmish simulates 1v1 duels).
+  // Slots 2 & 3 inactive by default (1v1 duel); raise wizardCount up to 8 for multi-wizard battles.
   setup.players[2].active = false;
+  setup.players[2].name = names[2];
+  setup.players[2].portraitId = QStringLiteral("wizard-2");
+  setup.players[2].portraitText = QStringLiteral("W3");
+  setup.players[2].portraitIndex = 2;
+  setup.players[2].colourId = QStringLiteral("colour-3");
+  setup.players[2].colourText = colours[3];
+  setup.players[2].colourIndex = 3;
   setup.players[3].active = false;
+  setup.players[3].name = names[3];
+  setup.players[3].portraitId = QStringLiteral("wizard-3");
+  setup.players[3].portraitText = QStringLiteral("W4");
+  setup.players[3].portraitIndex = 3;
+  setup.players[3].colourId = QStringLiteral("colour-6");
+  setup.players[3].colourText = colours[6];
+  setup.players[3].colourIndex = 6;
 
   // Values: Mana, Health, MagicItems, SelectionTime, Law, Neutral, Chaos,
   // GameTime, Lives, PlacesOfPower, ManaSprites, Artefacts, ControlLimit.
@@ -420,9 +452,38 @@ void syncConfigFromWidgetSetup(PureNativeQuickBattleConfig &config,
       unsigned(std::clamp(setup.values[int(SinglePlayerBattleWidget::Rule::ChaosTalismans)], 0, 7));
   config.controlLimit =
       unsigned(std::clamp(setup.values[int(SinglePlayerBattleWidget::Rule::ControlLimit)], 0, 30));
+  unsigned widgetActive = 0u;
+  for (const auto &p : setup.players)
+    if (p.active)
+      ++widgetActive;
+  widgetActive = std::max(2u, widgetActive);
+  // Preserve 5..8 wizard counts when all 4 widget slots are active.
+  if (widgetActive < 4u || config.wizardCount <= 4u)
+    config.wizardCount = std::clamp(widgetActive, 2u, 8u);
 }
 
 void syncWidgetSetupFromConfig(PureNativeQuickBattleConfig &config) {
+  config.wizardCount = std::clamp(config.wizardCount, 2u, 8u);
+  const auto names = defaultWizardNames();
+  const auto colours = quickBattleColourNames();
+  const unsigned visibleActive = std::min(config.wizardCount, 4u);
+  for (unsigned i = 0u; i < 4u; ++i) {
+    auto &p = config.widgetSetup.players[i];
+    p.active = (i < visibleActive);
+    if (p.active && p.name.isEmpty()) {
+      const int idx = int(i % unsigned(names.size()));
+      p.portraitIndex = idx;
+      p.portraitId = QStringLiteral("wizard-%1").arg(idx);
+      p.portraitText = QStringLiteral("W%1").arg(idx + 1);
+      p.name = names[idx];
+    }
+    if (p.active && p.colourText.isEmpty()) {
+      const int cidx = int((i + 2u) % unsigned(colours.size()));
+      p.colourIndex = cidx;
+      p.colourId = QStringLiteral("colour-%1").arg(cidx);
+      p.colourText = colours[cidx];
+    }
+  }
   config.widgetSetup.mapId = config.mapId;
   config.widgetSetup.mapName = config.mapName;
   config.widgetSetup.values[int(SinglePlayerBattleWidget::Rule::Mana)] =
@@ -494,12 +555,39 @@ bool buildQuickBattleEmbeddedSpec(const PureNativeQuickBattleConfig &config,
 
   const int diff = std::clamp(config.difficulty, 0, 3);
   const unsigned mana = std::clamp(config.startingMana, 50u, 1000u);
+  const unsigned wizCount = std::clamp(config.wizardCount, 2u, 8u);
 
   spec.realmScenario = matched->id.toStdString();
+  spec.multiplayerRegionId = matched->multiplayerRegionId;
   spec.summonRoster = *roster;
   spec.startingManaOverride = mana;
-  spec.poolCapacityOverride = 16u + unsigned(diff) * 4u; // 16 / 20 / 24 / 28
+  const unsigned basePool = 16u + unsigned(diff) * 4u; // 16 / 20 / 24 / 28
+  const unsigned minMultiPool = wizCount * 2u + 4u;
+  spec.poolCapacityOverride = std::clamp(std::max(basePool, minMultiPool), 16u, 32u);
   spec.powerPointsOnlyOverride = (config.modMode == QuickBattleModMode::PlacesOfPower);
+
+  if (wizCount > 2u || config.teamMode != QuickBattleTeamMode::FreeForAll) {
+    spec.wizards.clear();
+    spec.wizards.reserve(wizCount);
+    const bool useAuthentic = (config.modMode != QuickBattleModMode::FullSpellbook);
+    for (unsigned i = 0u; i < wizCount; ++i) {
+      PureNativeWizardSlot ws;
+      ws.human = (i == 0u);
+      ws.useAuthenticSpellbook = (i > 0u) && useAuthentic;
+      switch (config.teamMode) {
+      case QuickBattleTeamMode::FreeForAll:
+        ws.team = i;
+        break;
+      case QuickBattleTeamMode::TwoTeams:
+        ws.team = (i % 2u);
+        break;
+      case QuickBattleTeamMode::PlayerVsAll:
+        ws.team = (i == 0u) ? 0u : 1u;
+        break;
+      }
+      spec.wizards.push_back(std::move(ws));
+    }
+  }
 
   if (config.modMode == QuickBattleModMode::FullSpellbook) {
     spec.fullSpellbookOverride = true;

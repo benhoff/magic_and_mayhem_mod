@@ -28,6 +28,18 @@ struct BattlePower {
   game::Point stand;
   int player, enemy; // Occupying slots, or -1 when absent.
   unsigned rate, period, nextPulse;
+  int controllingOwner = -1; // 0..7 when uncontested, -1 when neutral/contested.
+  bool contested = false;
+};
+struct BattleWizardSummary {
+  unsigned slot = 0;
+  unsigned team = 0;
+  bool human = false;
+  bool alive = false;
+  unsigned health = 0;
+  unsigned maxHealth = 1;
+  unsigned mana = 0;
+  std::string name;
 };
 struct BattleSummonSpell {
   unsigned spellId = 0;
@@ -80,6 +92,11 @@ struct BattleStatus {
   unsigned teleports = 0;
   unsigned dispels = 0;
   unsigned itemsCollected = 0;
+  // Multi-wizard (2..8) roster & team outcome summary.
+  std::vector<BattleWizardSummary> wizards{};
+  unsigned livingWizards = 0;
+  unsigned survivingFactions = 0;
+  int winningOwner = -1;
 };
 struct EncounterStepTiming {
   double simulationMs = 0.0;

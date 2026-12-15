@@ -3,6 +3,58 @@
 Record new PE32 observation/hook, Wine/X11 adapter, menu/resident hosting,
 input, and launcher milestones here (newest first).
 
+## Wire 2..8-Wizard Multi-Faction Skirmish & Installed Multiplayer Map Catalog into `EncounterScene`, HUD & Quick Battle, 2026-12-15
+
+Wired the 2..8-wizard FFA/team backend (`e4276867b`) and installed
+`Realms/Multiplayer/Multiplayer.cfg` catalog (`baaedec01`) end-to-end through
+`EncounterScene`, `EncounterHudAdapter`, `PureNativeBattleWindow`, and
+`PureNativeCampaignWindow` Quick Battle setup:
+
+- **Stitched Multiplayer Terrain Resolution & 2..8-Wizard `EncounterScene`
+  (`apps/native-encounter/encounter.hpp`, `apps/native-encounter/realm_battle.cpp`,
+  `apps/scene-session/encounter_scene.{hpp,cpp}`):**
+  - Populated `Profile::terrainSpriteDir` from `RegionRecipe::{spritePath,path}`
+    during `decodeRealmBattleInputs` and used it in `realmSceneManifest(...)` so
+    stitched `Multiplayer/REGION<id>` arenas (and cold-reopened checkpoints)
+    resolve their exact `Terrain.{spr,ttd}` / `terrain.ani` directories without
+    any wire-format change.
+  - Generalized `EncounterScene::battle()` from hardcoded 2-wizard checks to
+    2..8 wizards with `BattleWizardSummary` (`slot`, `team`, `human`, `alive`,
+    `health`, `maxHealth`, `mana`, `name`), `evaluateBattleOutcome(c, 0)` team
+    victory/defeat semantics, `BattlePower::{controllingOwner,contested}`, and
+    shared teammate sight in `updateMinimapVisibility(...)`.
+- **8-Faction HUD & Battlefield Overlay Coloring
+  (`apps/scene-session/encounter_hud_adapter.cpp`):**
+  - Added 8-player faction palette coloring (`#4fcaff` player, `#5ee0a0` allied
+    teammates, 7 distinct hostile colors) for unit health bars, Place of Power
+    diamonds, and multi-wizard ground rings, plus team-aware HUD visibility,
+    teammate-friendly classification, and rival/ally objective summaries.
+- **Installed Multiplayer Maps & 2..8-Wizard Quick Battle UI
+  (`apps/qt-shell/CMakeLists.txt`, `pure_native_scenarios.{hpp,cpp}`,
+  `pure_native_quick_battle.{hpp,cpp}`, `pure_native_battle_entry.hpp`,
+  `pure_native_battle.{hpp,cpp}`, `pure_native_campaign.{hpp,cpp}`):**
+  - Linked `mnm-multiplayer-catalog` into `mnm-pure-native-battle` and surfaced
+    all verified installed `Multiplayer.cfg` skirmish arenas in
+    `discoverPureNativeScenarios` / `catalogQuickBattleMaps` under a new
+    `QuickBattleRealmFilter::Multiplayer` (`"Multiplayer Maps"`) filter.
+  - Added `Wizards (2..8)` and `Teams (Free-for-All / 2 Teams / 1 vs All AI)`
+    controls to Quick Battle setup, unlocked slots 2–3 in
+    `SinglePlayerBattleWidget`, forwarded `multiplayerRegionId` and
+    `wizards` (`2..8`) into `RealmBattleRequest`, and scaled initial guards and
+    pool capacity cleanly up to 8 wizards.
+- **Headless verification (Clang 22.1.8 Release + `lld` + `ccache`, `xvfb-run` + `llvmpipe`):**
+  - `realm-battle-scene-test`: passed (`multi_wizard_mp=ok`, verified 4-wizard
+    2v2 teams with allied HUD/cold save-reopen and 8-wizard FFA on stitched
+    `Multiplayer/REGION1`).
+  - `encounter-hud-test`: passed (`3/3`).
+  - `pure-native-campaign-test` (re-run on combined tree `23e096f15`) &
+    `pure-native-battle-test`: passed (verified installed Multiplayer map
+    discovery, Quick Battle `Multiplayer` filter + `Wizards 2..8` + `Teams` UI,
+    and live embedded 4-wizard 2v2 Multiplayer battle launch).
+  - `./tools/original-manifest.sh verify`: `2,927` original files verified.
+  - Scope boundary: pure-native scene/HUD/Quick Battle integration only; PE32
+    `live_equivalence` / `live_replacement` remain unpromoted.
+
 ## Pure-native Grimoire dynamic stats, Spell Research, CampaignProgression (`MNMCAMP` v6) & FMV cutscenes, 2026-12-15
 
 Wired the headless S7 `CampaignProgression`, `GrimoireCatalog`/`GrimoireStatTable`

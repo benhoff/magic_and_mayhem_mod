@@ -857,6 +857,15 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
     mps = std::move(stitched.mps);
     p.waterLevel = stitched.waterLevel;
     p.regionPlan = std::move(stitched.plan);
+    std::string spriteDir = matchedRecipe->spritePath.empty()
+                                ? matchedRecipe->path
+                                : matchedRecipe->spritePath;
+    for (char &ch : spriteDir)
+      if (ch == '\\')
+        ch = '/';
+    while (!spriteDir.empty() && spriteDir.back() == '/')
+      spriteDir.pop_back();
+    p.terrainSpriteDir = std::move(spriteDir);
   }
   assets::WizardDefinition enemyWizardDef = wizardDef;
   bool useAuthenticEnemySpellbook = false;
