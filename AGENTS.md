@@ -23,22 +23,19 @@ Detailed procedures (authoritative when applicable):
 
 ## Goal and architecture
 
-Build a documented, reproducible reverse-engineering and modding toolkit for
-Magic & Mayhem (1998), incrementally modernizing selected engine systems.
-Offline reconstruction, synthetic tests, observation and live replacement are
-separate milestones; record evidence and remaining boundaries in the matching
+Build a documented, reproducible reverse-engineering toolkit for Magic & Mayhem
+(1998), incrementally modernizing selected engine systems. Offline
+reconstruction, synthetic tests, observation and live replacement are separate
+milestones; record evidence and remaining boundaries in the matching
 per-subsystem ledger under `research/runtime/ledger/` (indexed by
-`research/runtime/coverage-ledger.md`). Commander orders, per-creature veterancy
-and a more active mana economy remain gameplay objectives—keep engine behavior
-validation separate from balance changes.
+`research/runtime/coverage-ledger.md`).
 
 - Keep QWidget presentation separate from session orchestration/adapters; widgets
   express semantic actions while adapters/application code own addresses, wire
   offsets, Wine/X11 details and executable staging.
 - Native services must not depend on widgets or build-specific reconstruction;
   recovered contracts may use native storage/backend interfaces.
-- Keep native simulation/rules independent of Qt presentation and legacy hooks,
-  and isolate intentional gameplay policies from recovered baseline behavior.
+- Keep native simulation/rules independent of Qt presentation and legacy hooks.
 - Shared channels are versioned wire contracts, never host pointers or C++ object
   layouts.
 
