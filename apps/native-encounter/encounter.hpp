@@ -268,6 +268,10 @@ void enableMixedGeneralPlanner(Profile &, const std::filesystem::path &brain);
 void enableMixedGroupPlanner(Profile &);
 void editTerrain(game::CreatureRuleSession &, const Profile &,
                  const std::vector<cs::NativeTerrainEdit> &);
+unsigned addWorldObject(game::CreatureRuleSession &, const Profile &,
+                        cs::NativeWorldObject object);
+bool damageWorldObject(game::CreatureRuleSession &, const Profile &,
+                       unsigned objectId, unsigned amount);
 cs::NativeConsequenceFactory consequences(const Profile &);
 using WizardVerifier = std::function<void(const cs::Continuation &)>;
 std::shared_ptr<const cs::Runtime> runtime(const Profile &,cs::NativeOwnerTaskVerifier = {}, WizardVerifier = {});

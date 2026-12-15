@@ -3,6 +3,71 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## Interactive World Objects, Campaign Item Collection & Auto-Walk Mission Portal Exit, 2026-12-15
+
+Implemented automatic player portal exit, scripted reward surfacing, campaign
+ground-item pickup, and right-click interactive world-object/portal handling
+across `apps/native-encounter/` and `apps/scene-session/`:
+
+- **Auto-walk mission portal exit & scripted reward surfacing
+  (`apps/native-encounter/campaign_mission.{hpp,cpp}`):**
+  - `CampaignMissionSession::applyPortal()` snaps portal elevations to walkable
+    ground within radius 1 when available and records a `MissionRewardNotice`
+    (`portalOpened`).
+  - `CampaignMissionSession::syncItemsAndPortals()` checks whether the living
+    player wizard walks onto or immediately adjacent (`dxy <= 1 && dz <= 2`) to
+    any open `MissionPortal` and automatically invokes `exitActorThroughPortal()`
+    to complete the mission (`MissionOutcome::victory`).
+  - `CampaignMissionSession::step()` ticks active portal countdowns once per
+    non-paused tick (closing portals when countdown hits `0`) and populates
+    `MissionStepReport::{experienceGained, newlyAwardedIngredients,
+    newlyOpenedPortals, playerExitedPortal, rewards}` alongside
+    `rewardHistory()`, `latestReward()`, `playerExitedViaPortal()`,
+    `findOpenPortalNear()`, `resolvePortalEntryStand()`, `addWorldObject()`, and
+    `damageWorldObject()`.
+- **Campaign map-item pickup & world-object telemetry
+  (`apps/native-encounter/wizards.cpp`, `strategic_ai.cpp`, `combat.cpp`,
+  `encounter.hpp`, `navigation.cpp`):**
+  - Enabled `collectMapItems()` whenever `strategic.items` is non-empty even
+    when `strategic.enabled` is false (so script-deployed campaign ingredients
+    and mana shards are collectible in campaign missions), while preventing
+    wizardless wandering units from consuming quest ingredients/shards/talismans.
+  - Incremented `strategic.itemsCollected` when `advanceWorldObjects()` consumes
+    food, mana artifacts, talismans, or chests, and added `CreatureRuleSession`
+    `addWorldObject()` / `damageWorldObject()` helpers alongside `editTerrain()`.
+- **Interactive world objects, portal picking & HUD surfacing
+  (`apps/scene-session/encounter_scene.{hpp,cpp}`,
+  `apps/scene-session/encounter_hud_adapter.{hpp,cpp}`):**
+  - Added `EncounterScene::{projectCellToScreen, pickWorldObject, pickPortal,
+    spawnWorldObject}` and extended `requestGroup()` / `requestOrder()` so
+    right-clicking an open `MissionPortal` moves selected units onto the portal
+    entry stand, right-clicking a pickup/chest/map item walks onto it to
+    collect/open, and right-clicking a `destructible` world object walks
+    adjacent and melee-damages it cleanly until destroyed (spawning its drop).
+  - Exposed `awardedIngredients`, `gainedItems`, `rewardHistory`,
+    `latestReward`, and `exitedViaPortal` in `EncounterMissionStatus`; added
+    `resolveEncounterHoverHint()` (`CursorKind::{pickupObject, openChest,
+    attack, move, select}`), rendered `strategic.items` whenever non-empty, and
+    surfaced acquired ingredients, latest reward alerts, and portal-exit victory
+    details in `buildEncounterHudSnapshot()`.
+- **Combined-tree verification (Clang 22.1.8, Ninja + lld + shared `ccache`, Release/RelWithDebInfo + ASan+UBSan, Xvfb, `-Wall -Wextra -Werror -pedantic`):**
+  - `native-campaign-mission-test` (Release + ASan+UBSan): passed (all 8 action
+    types + `MNMMIS01` checkpoints, Celtic Forest of Pain playthrough,
+    auto-walk portal exit, scripted XP/ingredient reward surfacing, campaign
+    ground-ingredient pickup, non-player portal negative control, and expired
+    portal countdown negative control).
+  - `native-all-species-test`, `native-wizard-spellbook-test`, and
+    `native-multi-wizard-test` (Release): passed.
+  - `realm-battle-scene-test` (RelWithDebInfo, Xvfb software GL): passed on the
+    combined `ab1492f81` tree (including 2..8-wizard skirmishes, GPU Spell
+    VFX/FOW, `pickWorldObject`, `pickPortal`, `resolveEncounterHoverHint`,
+    right-click mana artifact pickup, chest opening, destructible crate
+    destruction + loot drop, right-click open portal walk-exit victory, and HUD
+    reward/ingredient alert surfacing).
+  - `./tools/original-manifest.sh verify`: `2,927` original files verified.
+  - Scope boundary: pure-native simulation and `apps/scene-session/` adapter
+    scope only; `live_equivalence` / `live_replacement` remain unpromoted.
+
 ## Remaining Encrypted CFG Decoders (`objects`, `ai`, `tables`, `effects`, `printfx`) & Native Difficulty/Artifact Rules (`assets/` + `game/simulation/`), 2026-12-15
 
 Decoded all 5 remaining previously unused `CFG/Encrypted/*.cfg` files and added

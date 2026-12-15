@@ -203,4 +203,28 @@ void editTerrain(game::CreatureRuleSession &session, const Profile &p,
   auto staged = game::CreatureRuleSession(std::move(world), runtime(p));
   session = std::move(staged);
 }
+unsigned addWorldObject(game::CreatureRuleSession &session, const Profile &p,
+                        cs::NativeWorldObject object) {
+  auto state = session.world().state();
+  auto c = cs::decode(state.systems);
+  const unsigned id = addWorldObject(c, std::move(object));
+  state.systems = cs::encode(c);
+  game::World world(0);
+  world.restore(std::move(state));
+  auto staged = game::CreatureRuleSession(std::move(world), runtime(p));
+  session = std::move(staged);
+  return id;
+}
+bool damageWorldObject(game::CreatureRuleSession &session, const Profile &p,
+                       unsigned objectId, unsigned amount) {
+  auto state = session.world().state();
+  auto c = cs::decode(state.systems);
+  const bool destroyed = damageWorldObject(c, objectId, amount);
+  state.systems = cs::encode(c);
+  game::World world(0);
+  world.restore(std::move(state));
+  auto staged = game::CreatureRuleSession(std::move(world), runtime(p));
+  session = std::move(staged);
+  return destroyed;
+}
 } // namespace mnm::encounter

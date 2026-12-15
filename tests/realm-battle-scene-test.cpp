@@ -1,3 +1,4 @@
+#include "../apps/command-session/native_geometry.hpp"
 #include "../apps/scene-session/battle_viewer.hpp"
 #include "../apps/scene-session/encounter_hud_adapter.hpp"
 #include "../apps/scene-session/encounter_scene.hpp"
@@ -530,21 +531,274 @@ int main(int argc, char **argv) try {
     require(reopenedMission.tick() > tickAfterAck,
             "mission tick did not advance after acknowledging dialogue");
 
-    // Render overlays & verify portal exit transitions mission + HUD to victory.
+    // Render overlays & verify interactive world objects, hover hints, and
+    // right-click open portal walk-exit + reward surfacing in HUD.
     auto mImg = reopenedMission.present();
     require(nonBlackFraction(mImg) > 0.15, "reopened mission frame is blank");
     {
       QPainter painter(&mImg);
       scene::paintEncounterOverlays(painter, reopenedMission, mView.selection, mView.mode);
     }
-    require(reopenedMission.missionSession()->exitActorThroughPortal("Cornelius"),
-            "Cornelius portal exit failed");
-    require(reopenedMission.battle()->result == scene::BattleResult::victory,
-            "mission victory not reflected in BattleStatus");
+
+    // Spawn interactive mana artifact, chest, and destructible crate near Cornelius,
+    // verify picking + cursor hover hints, and right-click each to interact/destroy.
+    {
+      // Clear any chained scripted intro dialogue (e.g. Hermes EVENT_4) before ordering movement.
+      for (unsigned d = 0; d < 8; ++d) {
+        if (const auto ms = reopenedMission.missionStatus();
+            ms && ms->pausedForDialogue && ms->pendingDialogue) {
+          reopenedMission.acknowledgeMissionDialogue(ms->pendingDialogue->eventId);
+        } else {
+          break;
+        }
+      }
+      const auto &cNow = reopenedMission.committed();
+      const auto dims = cNow.world.dimensions;
+      const auto &wizActor = cNow.world.creatures.at(0);
+      const auto wizPos = wizActor.ai.position;
+      auto mutCont = cNow;
+      command_session::NativeCreatureGeometry geom(mutCont, *reopenedMission.profile());
+      std::vector<command_session::model::Cell> openStands;
+      for (int r = 2; r <= 6 && openStands.size() < 3; ++r) {
+        for (int dy = -r; dy <= r && openStands.size() < 3; ++dy) {
+          for (int dx = -r; dx <= r && openStands.size() < 3; ++dx) {
+            if (std::max(std::abs(dx), std::abs(dy)) != r)
+              continue;
+            const int x = wizPos.x + dx;
+            const int y = wizPos.y + dy;
+            if (x < 2 || x >= dims.x - 2 || y < 2 || y >= dims.y - 2)
+              continue;
+            for (int dz : {0, 1, -1, 2, -2}) {
+              const int z = wizPos.z + dz;
+              if (z < 1 || z >= dims.z - 2)
+                continue;
+              const command_session::model::Cell q{x, y, z};
+              if (!geom.legal(wizActor, q) || !geom.ground(wizActor, q))
+                continue;
+              bool tooClose = false;
+              for (const auto &prev : openStands) {
+                if (std::max(std::abs(prev.x - x), std::abs(prev.y - y)) < 2)
+                  tooClose = true;
+              }
+              if (!tooClose)
+                openStands.push_back(q);
+              break;
+            }
+          }
+        }
+      }
+      require(openStands.size() == 3, "could not locate 3 walkable ground stands near Cornelius");
+
+      command_session::NativeWorldObject manaObj;
+      manaObj.category = command_session::NativeWorldObjectKind::manaArtifact;
+      manaObj.objectType = 19u;
+      manaObj.position = openStands[0];
+      manaObj.magnitude = 25u;
+      const unsigned manaObjId = reopenedMission.spawnWorldObject(manaObj);
+
+      command_session::NativeWorldObject chestObj;
+      chestObj.category = command_session::NativeWorldObjectKind::chest;
+      chestObj.objectType = 62u;
+      chestObj.position = openStands[1];
+      chestObj.magnitude = 20u;
+      const unsigned chestObjId = reopenedMission.spawnWorldObject(chestObj);
+
+      command_session::NativeWorldObject crateObj;
+      crateObj.category = command_session::NativeWorldObjectKind::destructible;
+      crateObj.objectType = 62u;
+      crateObj.position = openStands[2];
+      crateObj.health = 18u;
+      crateObj.maximumHealth = 18u;
+      crateObj.magnitude = 15u;
+      const unsigned crateObjId = reopenedMission.spawnWorldObject(crateObj);
+
+      reopenedMission.centerCameraOnCell({wizPos.x, wizPos.y, wizPos.z});
+
+      const auto manaScreen = reopenedMission.projectCellToScreen(
+          {manaObj.position.x, manaObj.position.y, manaObj.position.z});
+      const auto chestScreen = reopenedMission.projectCellToScreen(
+          {chestObj.position.x, chestObj.position.y, chestObj.position.z});
+      const auto crateScreen = reopenedMission.projectCellToScreen(
+          {crateObj.position.x, crateObj.position.y, crateObj.position.z});
+      require(manaScreen && chestScreen && crateScreen,
+              "failed to project spawned world objects to screen");
+
+      const int mx = int(std::round(manaScreen->x())), my = int(std::round(manaScreen->y())) - 6;
+      const int cx = int(std::round(chestScreen->x())), cy = int(std::round(chestScreen->y())) - 6;
+      const int kx = int(std::round(crateScreen->x())), ky = int(std::round(crateScreen->y())) - 6;
+
+      const auto pickedMana = reopenedMission.pickWorldObject(mx, my);
+      const auto pickedChest = reopenedMission.pickWorldObject(cx, cy);
+      const auto pickedCrate = reopenedMission.pickWorldObject(kx, ky);
+      require(pickedMana.has_value() && pickedMana->id == manaObjId &&
+                  pickedMana->category == command_session::NativeWorldObjectKind::manaArtifact,
+              "pickWorldObject failed on mana artifact");
+      require(pickedChest.has_value() && pickedChest->id == chestObjId &&
+                  pickedChest->category == command_session::NativeWorldObjectKind::chest,
+              "pickWorldObject failed on treasure chest");
+      require(pickedCrate.has_value() && pickedCrate->id == crateObjId && pickedCrate->destructible,
+              "pickWorldObject failed on destructible crate");
+
+      const auto manaHint = scene::resolveEncounterHoverHint(reopenedMission, mx, my, true);
+      const auto chestHint = scene::resolveEncounterHoverHint(reopenedMission, cx, cy, true);
+      const auto crateHint = scene::resolveEncounterHoverHint(reopenedMission, kx, ky, true);
+      require(manaHint.cursor == hud::CursorKind::pickupObject,
+              "hover hint for mana artifact should be pickupObject");
+      require(chestHint.cursor == hud::CursorKind::openChest,
+              "hover hint for treasure chest should be openChest");
+      require(crateHint.cursor == hud::CursorKind::attack,
+              "hover hint for destructible crate should be attack");
+
+      // Right-click mana artifact -> walk & collect.
+      const unsigned itemsBefore = reopenedMission.battle()->itemsCollected;
+      const auto flushMissionDialogues = [&]() {
+        for (unsigned d = 0; d < 8; ++d) {
+          if (const auto ms = reopenedMission.missionStatus();
+              ms && ms->pausedForDialogue && ms->pendingDialogue) {
+            reopenedMission.acknowledgeMissionDialogue(ms->pendingDialogue->eventId);
+          } else {
+            break;
+          }
+        }
+      };
+      flushMissionDialogues();
+      require(reopenedMission.requestOrder(mb0->wizard, mx, my).has_value(),
+              "requestOrder on mana artifact rejected");
+      for (unsigned t = 0; t < 120; ++t) {
+        reopenedMission.step();
+        ++totalFrames;
+        flushMissionDialogues();
+        if (!reopenedMission.committed().native.worldObjects.at(manaObjId).active)
+          break;
+      }
+      require(!reopenedMission.committed().native.worldObjects.at(manaObjId).active &&
+                  reopenedMission.battle()->itemsCollected > itemsBefore,
+              "right-clicking mana artifact did not collect it");
+
+      // Right-click chest -> walk & open.
+      flushMissionDialogues();
+      reopenedMission.centerCameraOnCell({chestObj.position.x, chestObj.position.y, chestObj.position.z});
+      const auto chestScreen2 = reopenedMission.projectCellToScreen(
+          {chestObj.position.x, chestObj.position.y, chestObj.position.z});
+      require(reopenedMission.requestOrder(mb0->wizard,
+                                           int(std::round(chestScreen2->x())),
+                                           int(std::round(chestScreen2->y())) - 6)
+                  .has_value(),
+              "requestOrder on treasure chest rejected");
+      for (unsigned t = 0; t < 120; ++t) {
+        reopenedMission.step();
+        ++totalFrames;
+        flushMissionDialogues();
+        if (!reopenedMission.committed().native.worldObjects.at(chestObjId).active)
+          break;
+      }
+      require(!reopenedMission.committed().native.worldObjects.at(chestObjId).active,
+              "right-clicking treasure chest did not open it");
+
+      // Right-click destructible crate -> walk adjacent, damage, destroy & spawn food drop!
+      flushMissionDialogues();
+      const std::size_t objCountBeforeBreak = reopenedMission.committed().native.worldObjects.size();
+      reopenedMission.centerCameraOnCell({crateObj.position.x, crateObj.position.y, crateObj.position.z});
+      const auto crateScreen2 = reopenedMission.projectCellToScreen(
+          {crateObj.position.x, crateObj.position.y, crateObj.position.z});
+      require(reopenedMission.requestOrder(mb0->wizard,
+                                           int(std::round(crateScreen2->x())),
+                                           int(std::round(crateScreen2->y())) - 6)
+                  .has_value(),
+              "requestOrder on destructible crate rejected");
+      for (unsigned t = 0; t < 140; ++t) {
+        reopenedMission.step();
+        ++totalFrames;
+        flushMissionDialogues();
+        if (!reopenedMission.committed().native.worldObjects.at(crateObjId).active)
+          break;
+      }
+      require(!reopenedMission.committed().native.worldObjects.at(crateObjId).active &&
+                  reopenedMission.committed().native.worldObjects.at(crateObjId).health == 0 &&
+                  reopenedMission.committed().native.worldObjects.size() > objCountBeforeBreak,
+              "right-clicking destructible crate did not break it and spawn loot drop");
+    }
+
+    // Award an ingredient + open Camulos exit portal, then verify pickPortal,
+    // portal hover hint, right-click portal walk-exit, and HUD reward surfacing!
+    reopenedMission.missionSession()->awardIngredient(4u); // Phoenix Feather
+    for (unsigned t = 0; t < 500; ++t) {
+      if (reopenedMission.missionSession()->findActor("Camulos") != nullptr)
+        break;
+      reopenedMission.step();
+      ++totalFrames;
+      if (const auto ms = reopenedMission.missionStatus();
+          ms && ms->pausedForDialogue && ms->pendingDialogue) {
+        reopenedMission.acknowledgeMissionDialogue(ms->pendingDialogue->eventId);
+      }
+    }
+    require(reopenedMission.missionSession()->findActor("Camulos") != nullptr,
+            "Camulos did not deploy before portal test");
+    require(reopenedMission.missionSession()->defeatActor("Camulos"),
+            "failed to defeat Camulos to open mission exit portal");
+    reopenedMission.step();
+    ++totalFrames;
+    for (unsigned d = 0; d < 8; ++d) {
+      if (const auto ms = reopenedMission.missionStatus();
+          ms && ms->pausedForDialogue && ms->pendingDialogue) {
+        reopenedMission.acknowledgeMissionDialogue(ms->pendingDialogue->eventId);
+      } else {
+        break;
+      }
+    }
+    const auto msOpen = reopenedMission.missionStatus();
+    require(msOpen.has_value() && !msOpen->portals.empty() && msOpen->portals.front().open,
+            "defeating Camulos did not open exit portal");
+    const auto portal = msOpen->portals.front();
+    // Place Cornelius 3 cells away from the open portal so we test real right-click walk-in.
+    const auto &pDims = reopenedMission.committed().world.dimensions;
+    const game::Point walkStart{
+        std::clamp(portal.arenaPosition.x - 3, 2, std::max(2, pDims.x - 3)),
+        portal.arenaPosition.y,
+        portal.arenaPosition.z};
+    require(reopenedMission.missionSession()->relocateActor("Cornelius", walkStart),
+            "failed to relocate Cornelius near exit portal");
+    reopenedMission.centerCameraOnCell(
+        {portal.arenaPosition.x, portal.arenaPosition.y, portal.arenaPosition.z});
+    const auto portalScreen = reopenedMission.projectCellToScreen(
+        {portal.arenaPosition.x, portal.arenaPosition.y, portal.arenaPosition.z});
+    require(portalScreen.has_value(), "failed to project open portal to screen");
+    const int px = int(std::round(portalScreen->x()));
+    const int py = int(std::round(portalScreen->y())) - 6;
+    require(reopenedMission.pickPortal(px, py).has_value(),
+            "pickPortal failed on open campaign portal");
+    const auto portalHint = scene::resolveEncounterHoverHint(reopenedMission, px, py, true);
+    require(portalHint.cursor == hud::CursorKind::move &&
+                portalHint.label.contains(QStringLiteral("Portal")),
+            "hover hint for open portal missing move cursor or Portal label");
+
+    require(reopenedMission.requestOrder(mb0->wizard, px, py).has_value(),
+            "requestOrder on open mission portal rejected");
+    for (unsigned t = 0; t < 160; ++t) {
+      reopenedMission.step();
+      ++totalFrames;
+      if (const auto ms = reopenedMission.missionStatus();
+          ms && ms->pausedForDialogue && ms->pendingDialogue) {
+        reopenedMission.acknowledgeMissionDialogue(ms->pendingDialogue->eventId);
+      }
+      if (reopenedMission.battle()->result == scene::BattleResult::victory)
+        break;
+    }
+    require(reopenedMission.battle()->result == scene::BattleResult::victory &&
+                reopenedMission.missionStatus()->exitedViaPortal,
+            "right-clicking open mission portal did not walk Cornelius into portal victory");
     const auto mHudWin = scene::buildEncounterHudSnapshot(reopenedMission, mView);
+    bool sawIngredientsObj = false;
+    for (const auto &obj : mHudWin.objectives) {
+      if (obj.id == QStringLiteral("mission_ingredients") &&
+          obj.text.contains(QStringLiteral("Phoenix Feather")))
+        sawIngredientsObj = true;
+    }
     require(mHudWin.outcome == hud::BattleOutcome::victory &&
-                mHudWin.outcomeTitle.contains(QStringLiteral("The Forest of Pain")),
-            "mission victory not reflected in HudSnapshot");
+                mHudWin.outcomeTitle.contains(QStringLiteral("The Forest of Pain")) &&
+                mHudWin.outcomeDetail.contains(QStringLiteral("exited through the portal")) &&
+                mHudWin.activeAlert.has_value() && sawIngredientsObj,
+            "mission victory, portal exit, or acquired ingredients not surfaced in HudSnapshot");
   }
 
   // 6. Multi-wizard (4-wizard 2v2 Teams & 8-wizard FFA) on installed stitched

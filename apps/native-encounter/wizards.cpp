@@ -1503,7 +1503,7 @@ public:
     }
     if (s.mixed)
       runMixed();
-    if (s.strategic.enabled)
+    if (s.strategic.enabled || !s.strategic.items.empty())
       advanceStrategicTaskFamilies(c, profile, commands, fx);
     for (auto &e : s.effects)
       if (e.active && !e.extended && e.spell == 41)

@@ -57,6 +57,16 @@ inline encounter::Directive toEncounterDirective(hud::CommanderDirective d) {
   }
 }
 
+// Read-only hover cursor and tooltip hint for a viewport pixel (actors,
+// open mission portals, chests, pickups, destructible world objects, ground).
+struct EncounterHoverHint {
+  hud::CursorKind cursor = hud::CursorKind::normal;
+  QString label;
+};
+
+EncounterHoverHint resolveEncounterHoverHint(const EncounterScene &scene, int x, int y,
+                                             bool hasFriendlySelection = false);
+
 // Build a read-only semantic HudSnapshot from the committed EncounterScene state.
 // Never mutates or steps the simulation.
 hud::HudSnapshot buildEncounterHudSnapshot(const EncounterScene &scene,

@@ -947,11 +947,15 @@ public:
               health(a, m::Entry::signedHealth, int(obj.magnitude), a.ai.owner,
                      int(a.ai.slot), false);
               obj.active = false;
+              if (c.native.wizards)
+                ++c.native.wizards->strategic.itemsCollected;
               count(5);
             } else if ((mask & ArtifactUsePickup) &&
                        addToInventory(a, obj.objectType <= 6 ? obj.objectType : 1u,
                                       obj.magnitude)) {
               obj.active = false;
+              if (c.native.wizards)
+                ++c.native.wizards->strategic.itemsCollected;
               count(5);
             }
           } else if (obj.category == cs::NativeWorldObjectKind::manaArtifact) {
@@ -959,10 +963,13 @@ public:
               if (a.ai.type == 0 && c.native.wizards) {
                 grantOwnerMana(a.ai.owner, obj.magnitude, obj.spellGrant);
                 obj.active = false;
+                ++c.native.wizards->strategic.itemsCollected;
                 count(5);
               } else if (addToInventory(a, 19u, obj.magnitude)) {
                 grantOwnerMana(a.ai.owner, obj.magnitude, obj.spellGrant);
                 obj.active = false;
+                if (c.native.wizards)
+                  ++c.native.wizards->strategic.itemsCollected;
                 count(5);
               }
             }
@@ -971,6 +978,8 @@ public:
               if (addToInventory(a, 20u, obj.spellGrant)) {
                 grantOwnerMana(a.ai.owner, obj.magnitude, obj.spellGrant);
                 obj.active = false;
+                if (c.native.wizards)
+                  ++c.native.wizards->strategic.itemsCollected;
                 count(5);
               }
             }
@@ -983,6 +992,8 @@ public:
               unlinkActionObject(c, obj.position,
                                  obj.objectType ? obj.objectType : 62u);
               obj.active = false;
+              if (c.native.wizards)
+                ++c.native.wizards->strategic.itemsCollected;
               count(5);
             }
           }

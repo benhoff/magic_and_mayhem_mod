@@ -7,7 +7,9 @@
 #include "../../game/persistence/snapshot.hpp"
 #include "../../game/simulation/creature_rules_session.hpp"
 #include <QImage>
+#include <QPointF>
 #include <map>
+#include <set>
 #include <variant>
 #include <vector>
 
@@ -115,6 +117,11 @@ struct EncounterMissionStatus {
   std::optional<encounter::MissionDialogueRecord> pendingDialogue;
   std::vector<encounter::MissionPortal> portals;
   std::int64_t totalExperience = 0;
+  std::set<std::uint32_t> awardedIngredients;
+  std::set<std::int32_t> gainedItems;
+  std::vector<encounter::MissionRewardNotice> rewardHistory;
+  std::optional<encounter::MissionRewardNotice> latestReward;
+  bool exitedViaPortal = false;
   std::string playerName;
   std::string rivalName;
   bool rivalActivated = false;
@@ -122,6 +129,24 @@ struct EncounterMissionStatus {
   encounter::MissionOutcome outcome = encounter::MissionOutcome::inProgress;
   encounter::MissionExecutionStats stats{};
   std::uint64_t scenarioTick = 0;
+};
+enum class EncounterWorldObjectSource : std::uint8_t {
+  worldObject = 0,
+  mapItem = 1,
+};
+struct PickedWorldObject {
+  EncounterWorldObjectSource source = EncounterWorldObjectSource::worldObject;
+  unsigned id = 0;
+  command_session::NativeWorldObjectKind category =
+      command_session::NativeWorldObjectKind::food;
+  command_session::NativeMapItemKind mapItemKind =
+      command_session::NativeMapItemKind::manaShard;
+  unsigned itemId = 0;
+  game::Point position{};
+  unsigned health = 0;
+  unsigned maximumHealth = 0;
+  bool destructible = false;
+  std::string label;
 };
 // Read-only presentation atlas decoded from installed Sprites/*.spr and portraits.
 struct EncounterArtAtlas {
@@ -170,6 +195,11 @@ class EncounterScene {
   bool inWorldFogOfWar_ = true;
   std::size_t sceneDrawLimit_ = 24576;
   EncounterVfxFowStats lastVfxStats_{};
+  struct PendingDestructibleTarget {
+    unsigned objectId = 0;
+    unsigned cooldown = 0;
+  };
+  std::map<unsigned, PendingDestructibleTarget> pendingDestructibleTargets_;
 
   struct MissionTag {};
   EncounterScene(MissionTag, const std::filesystem::path &install,
@@ -184,6 +214,12 @@ class EncounterScene {
   void redraw(SceneFramePlan, const command_session::Continuation *stateOverride = nullptr);
   std::optional<game::Point> pickedStand(int x, int y) const;
   std::optional<game::Point> resolveStandAtColumn(int column, int row) const;
+  std::optional<game::Point> resolveInteractionStand(const command_session::Continuation &state,
+                                                     unsigned actorSlot,
+                                                     game::Point targetCell,
+                                                     bool preferAdjacent) const;
+  void clearDestructibleTargets(const std::vector<SceneIdentity> &members);
+  bool advancePendingDestructibleTargets();
   bool orderAttack(SceneIdentity attacker, SceneIdentity target, bool queued);
 
 public:
@@ -248,6 +284,10 @@ public:
   bool stopGroup(const std::vector<SceneIdentity> &);
   std::optional<SceneIdentity> pickActor(int x, int y) const;
   std::optional<game::Point> pickGround(int x, int y) const;
+  std::optional<QPointF> projectCellToScreen(game::Point cell) const;
+  std::optional<PickedWorldObject> pickWorldObject(int x, int y) const;
+  std::optional<encounter::MissionPortal> pickPortal(int x, int y) const;
+  unsigned spawnWorldObject(command_session::NativeWorldObject object);
 
   const game::World &world() const { return simulation_.world(); }
   const std::shared_ptr<const command_session::NativeCreatureProfile> &profile() const {

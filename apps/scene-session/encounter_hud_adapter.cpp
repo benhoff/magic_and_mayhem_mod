@@ -145,6 +145,58 @@ hud::HudMinimapSnapshot buildMinimap(const EncounterScene &scene) {
 
 } // namespace
 
+EncounterHoverHint resolveEncounterHoverHint(const EncounterScene &scene, int x, int y,
+                                             bool hasFriendlySelection) {
+  EncounterHoverHint hint;
+  if (const auto actor = scene.pickActor(x, y)) {
+    const auto &creatures = scene.committed().world.creatures;
+    if (actor->slot < creatures.size()) {
+      const auto &ai = creatures[actor->slot].ai;
+      const QString name = speciesName(ai.type);
+      if (ai.owner != 0 && hasFriendlySelection) {
+        hint.cursor = hud::CursorKind::attack;
+        hint.label = QStringLiteral("Attack Enemy %1").arg(name);
+      } else {
+        hint.cursor = hud::CursorKind::select;
+        hint.label = QStringLiteral("%1 %2")
+                         .arg(ai.owner ? QStringLiteral("Enemy") : QStringLiteral("Your"), name);
+      }
+      return hint;
+    }
+  }
+  if (const auto portal = scene.pickPortal(x, y)) {
+    hint.cursor = hasFriendlySelection ? hud::CursorKind::move : hud::CursorKind::select;
+    hint.label = portal->locationName.empty()
+                     ? QStringLiteral("Enter Open Mission Portal")
+                     : QStringLiteral("Enter Open Portal (%1)")
+                           .arg(QString::fromStdString(portal->locationName));
+    return hint;
+  }
+  if (const auto obj = scene.pickWorldObject(x, y)) {
+    if (obj->destructible) {
+      hint.cursor = hud::CursorKind::attack;
+      hint.label = obj->maximumHealth > 0
+                       ? QStringLiteral("Attack %1 (%2/%3 HP)")
+                             .arg(QString::fromStdString(obj->label))
+                             .arg(obj->health)
+                             .arg(obj->maximumHealth)
+                       : QStringLiteral("Attack %1").arg(QString::fromStdString(obj->label));
+    } else if (obj->category == command_session::NativeWorldObjectKind::chest) {
+      hint.cursor = hud::CursorKind::openChest;
+      hint.label = QStringLiteral("Open %1").arg(QString::fromStdString(obj->label));
+    } else {
+      hint.cursor = hud::CursorKind::pickupObject;
+      hint.label = QStringLiteral("Collect %1").arg(QString::fromStdString(obj->label));
+    }
+    return hint;
+  }
+  if (hasFriendlySelection && scene.pickGround(x, y).has_value()) {
+    hint.cursor = hud::CursorKind::move;
+    hint.label = QStringLiteral("Move");
+  }
+  return hint;
+}
+
 hud::HudSnapshot buildEncounterHudSnapshot(const EncounterScene &scene,
                                            const EncounterHudViewState &view) {
   hud::HudSnapshot snap;
@@ -193,6 +245,15 @@ hud::HudSnapshot buildEncounterHudSnapshot(const EncounterScene &scene,
           mission->pendingDialogue ? mission->pendingDialogue->eventId : 1u,
           QStringLiteral("Mission dialogue active • Click Skip or press Space to continue"),
           hud::AlertSeverity::info};
+    } else if (mission->latestReward) {
+      const auto &rew = *mission->latestReward;
+      const auto sev = rew.kind == encounter::MissionRewardKind::portalExited
+                           ? hud::AlertSeverity::victory
+                           : hud::AlertSeverity::info;
+      snap.activeAlert = hud::HudAlert{
+          std::uint64_t(mission->rewardHistory.size()),
+          QString::fromStdString(rew.label),
+          sev};
     }
   } else if (status && !status->realmLabel.empty()) {
     snap.missionTitle =
@@ -673,13 +734,37 @@ hud::HudSnapshot buildEncounterHudSnapshot(const EncounterScene &scene,
       xpObj.completed = mission->totalExperience > 0;
       snap.objectives.push_back(std::move(xpObj));
 
+      if (!mission->awardedIngredients.empty()) {
+        QStringList ingNames;
+        for (std::uint32_t ingId : mission->awardedIngredients)
+          ingNames.push_back(QString::fromLatin1(ingredientName(ingId)));
+        hud::HudObjective ingObj;
+        ingObj.id = QStringLiteral("mission_ingredients");
+        ingObj.text = QStringLiteral("Acquired Ingredients: %1").arg(ingNames.join(QStringLiteral(", ")));
+        ingObj.primary = false;
+        ingObj.completed = true;
+        snap.objectives.push_back(std::move(ingObj));
+      }
+
       if (mission->outcome == encounter::MissionOutcome::victory) {
         snap.outcome = hud::BattleOutcome::victory;
         snap.outcomeTitle = QStringLiteral("Mission Complete — %1")
                                 .arg(QString::fromStdString(mission->regionName));
-        snap.outcomeDetail = QStringLiteral("%1 completed the mission (+%2 scripted XP).")
-                                 .arg(heroName)
-                                 .arg(qint64(mission->totalExperience));
+        if (mission->exitedViaPortal) {
+          snap.outcomeDetail =
+              mission->awardedIngredients.empty()
+                  ? QStringLiteral("%1 exited through the portal (+%2 scripted XP).")
+                        .arg(heroName)
+                        .arg(qint64(mission->totalExperience))
+                  : QStringLiteral("%1 exited through the portal (+%2 scripted XP, %3 ingredient(s)).")
+                        .arg(heroName)
+                        .arg(qint64(mission->totalExperience))
+                        .arg(mission->awardedIngredients.size());
+        } else {
+          snap.outcomeDetail = QStringLiteral("%1 completed the mission (+%2 scripted XP).")
+                                   .arg(heroName)
+                                   .arg(qint64(mission->totalExperience));
+        }
       } else if (mission->outcome == encounter::MissionOutcome::defeat) {
         snap.outcome = hud::BattleOutcome::defeat;
         snap.outcomeTitle = QStringLiteral("Mission Failed — %1")
@@ -856,7 +941,7 @@ void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
 
     // 1. Stage S6 map items (mana shards, ingredients, talismans, food) using
     //    real installed Sprites/manayellow.spr & Sprites/magico64.spr with fallback.
-    if (committed.native.wizards && committed.native.wizards->strategic.enabled) {
+    if (committed.native.wizards && !committed.native.wizards->strategic.items.empty()) {
       for (const auto &item : committed.native.wizards->strategic.items) {
         if (!item.active)
           continue;

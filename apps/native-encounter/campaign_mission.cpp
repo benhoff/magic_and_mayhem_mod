@@ -83,6 +83,17 @@ bool isLiving(const cs::model::AutonomousCreature &a) {
   return a.ai.active && a.ai.health > 0;
 }
 
+const char *missionIngredientName(std::uint32_t ingredientId) {
+  static constexpr const char *kNames[21] = {
+      "Ginseng Root",     "Brimstone",       "Mandrake Root",   "Dragon Scale",
+      "Phoenix Feather",  "Bat Wing",        "Eye of Newt",     "Unicorn Horn",
+      "Basilisk Fang",    "Spider Silk",     "Vampire Blood",   "Wraith Ectoplasm",
+      "Manticore Quill",  "Troll Hide",      "Elf Leaf",        "Faun Pipe",
+      "Skeleton Bone",    "Meteorite Shard", "Lightning Stone", "Sacred Amber",
+      "Chaos Crystal"};
+  return ingredientId < 21u ? kNames[ingredientId] : "Ingredient";
+}
+
 void syncMixedSummonSource(cs::Continuation &c, unsigned slot) {
   if (!c.native.mixedSummonSources || !c.native.wizards ||
       slot >= c.world.creatures.size())
@@ -943,8 +954,14 @@ void CampaignMissionSession::setSelectedCreatureType(std::optional<std::int32_t>
 
 void CampaignMissionSession::awardIngredient(std::uint32_t ingredientId) {
   need(ingredientId < 21u, "ingredient ID out of range (0..20)");
-  awardedIngredients_.insert(ingredientId);
+  const bool newlyAwarded = awardedIngredients_.insert(ingredientId).second;
   gainedItems_.insert(static_cast<std::int32_t>(ingredientId));
+  if (newlyAwarded) {
+    rewardHistory_.push_back(
+        {runner_.elapsedTicks(), MissionRewardKind::ingredient,
+         static_cast<std::int64_t>(ingredientId),
+         std::string("Ingredient acquired: ") + missionIngredientName(ingredientId)});
+  }
   session_.mutate([&](cs::Continuation &c) {
     if (c.native.wizards && !c.native.wizards->controllers.empty()) {
       auto &ctrl = c.native.wizards->controllers[0];
@@ -1028,9 +1045,69 @@ bool CampaignMissionSession::exitActorThroughPortal(std::string_view actorName) 
       syncMixedSummonSource(c, binding->slot);
     }
   });
-  if (eqIgnoreCase(binding->name, config_.playerName))
+  if (eqIgnoreCase(binding->name, config_.playerName)) {
     outcome_ = MissionOutcome::victory;
+    rewardHistory_.push_back(
+        {runner_.elapsedTicks(), MissionRewardKind::portalExited, 0,
+         binding->name + " exited through the mission portal"});
+  }
   return true;
+}
+
+unsigned CampaignMissionSession::addWorldObject(cs::NativeWorldObject object) {
+  unsigned id = 0;
+  session_.mutate([&](cs::Continuation &c) {
+    id = encounter::addWorldObject(c, std::move(object));
+  });
+  return id;
+}
+
+bool CampaignMissionSession::damageWorldObject(unsigned objectId, unsigned amount) {
+  bool destroyed = false;
+  session_.mutate([&](cs::Continuation &c) {
+    destroyed = encounter::damageWorldObject(c, objectId, amount);
+  });
+  return destroyed;
+}
+
+std::optional<MissionRewardNotice> CampaignMissionSession::latestReward() const {
+  if (rewardHistory_.empty())
+    return std::nullopt;
+  return rewardHistory_.back();
+}
+
+bool CampaignMissionSession::playerExitedViaPortal() const {
+  const auto *player = findActor(config_.playerName);
+  return player != nullptr && player->exited;
+}
+
+const MissionPortal *CampaignMissionSession::findOpenPortalNear(cs::model::Cell arenaCell,
+                                                                int maxChebyshevXY,
+                                                                int maxDeltaZ) const {
+  for (const auto &portal : portals_) {
+    if (!portal.open)
+      continue;
+    const int dxy = std::max(std::abs(arenaCell.x - portal.arenaPosition.x),
+                             std::abs(arenaCell.y - portal.arenaPosition.y));
+    const int dz = std::abs(arenaCell.z - portal.arenaPosition.z);
+    if (dxy <= maxChebyshevXY && dz <= maxDeltaZ)
+      return &portal;
+  }
+  return nullptr;
+}
+
+std::optional<cs::model::Cell>
+CampaignMissionSession::resolvePortalEntryStand(const MissionPortal &portal) const {
+  const auto &c = session_.continuation();
+  if (c.world.creatures.empty())
+    return std::nullopt;
+  unsigned probeSlot = 0u;
+  if (const auto *player = findActor(config_.playerName);
+      player && player->slot < c.world.creatures.size()) {
+    probeSlot = player->slot;
+  }
+  const auto &probe = c.world.creatures[probeSlot];
+  return findLegalStandNear(c, probe, portal.arenaPosition, probe.ai.flying != 0);
 }
 
 void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentAction &dep) {
@@ -1072,7 +1149,7 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
         obj.category = cs::NativeWorldObjectKind::manaArtifact;
         obj.position = arenaPos;
         obj.owner = owner;
-        addWorldObject(c, obj);
+        encounter::addWorldObject(c, obj);
       }
     }
 
@@ -1451,7 +1528,7 @@ void CampaignMissionSession::applyCommand(const game::ScenarioCommandAction &cmd
       obj.category = cs::NativeWorldObjectKind::manaArtifact;
       obj.position = cont.world.creatures[actor->slot].ai.position;
       obj.owner = -1;
-      addWorldObject(cont, obj);
+      encounter::addWorldObject(cont, obj);
     });
     ++stats_.commandsIssued;
   }
@@ -1579,6 +1656,11 @@ void CampaignMissionSession::applyDiplomacy(const game::ScenarioDiplomacyAction 
 void CampaignMissionSession::applyExperience(const game::ScenarioExperienceAction &xp) {
   ++stats_.experienceAwards;
   totalExperience_ += xp.points;
+  if (xp.points != 0) {
+    rewardHistory_.push_back(
+        {runner_.elapsedTicks(), MissionRewardKind::experience, xp.points,
+         (xp.points > 0 ? "+" : "") + std::to_string(xp.points) + " XP"});
+  }
 }
 
 void CampaignMissionSession::applyPortal(std::uint32_t eventId,
@@ -1595,9 +1677,26 @@ void CampaignMissionSession::applyPortal(std::uint32_t eventId,
     if (const auto *a = findActor(portal.portalCharacter))
       mp.scriptPosition = a->lastScriptPosition;
   }
+  const auto &cont = session_.continuation();
   mp.arenaPosition = config_.coordTransform.toArena(
-      mp.scriptPosition, session_.continuation().world.dimensions.z);
+      mp.scriptPosition, cont.world.dimensions.z);
+  // Snap portal elevation to walkable ground when a legal stand exists at or
+  // immediately beside the projected column so visuals and auto-exit align.
+  if (!cont.world.creatures.empty()) {
+    if (const auto stand = findLegalStandNear(cont, cont.world.creatures[0], mp.arenaPosition, false)) {
+      const int dxy = std::max(std::abs(stand->x - mp.arenaPosition.x),
+                               std::abs(stand->y - mp.arenaPosition.y));
+      if (dxy <= 1)
+        mp.arenaPosition = *stand;
+    }
+  }
   portals_.push_back(mp);
+  rewardHistory_.push_back(
+      {runner_.elapsedTicks(), MissionRewardKind::portalOpened,
+       static_cast<std::int64_t>(eventId),
+       mp.locationName.empty()
+           ? std::string("Exit portal opened")
+           : ("Exit portal opened at " + mp.locationName)});
 
   // Add an observation point at the portal so the player can see the exit portal.
   session_.mutate([&](cs::Continuation &c) {
@@ -1658,7 +1757,12 @@ void CampaignMissionSession::syncItemsAndPortals() {
     const auto &inv = c.native.wizards->controllers[0].spellbook.ingredients;
     for (std::uint32_t id = 0; id < 21u; ++id) {
       if (inv[id] > 0u) {
-        awardedIngredients_.insert(id);
+        if (awardedIngredients_.insert(id).second) {
+          rewardHistory_.push_back(
+              {runner_.elapsedTicks(), MissionRewardKind::ingredient,
+               static_cast<std::int64_t>(id),
+               std::string("Ingredient acquired: ") + missionIngredientName(id)});
+        }
         gainedItems_.insert(static_cast<std::int32_t>(id));
       }
     }
@@ -1676,6 +1780,17 @@ void CampaignMissionSession::syncItemsAndPortals() {
       }
       if (a.ai.visible[0] != 0)
         b.discovered = true;
+    }
+  }
+
+  // Automatically complete portal exit when the living player wizard walks onto
+  // (or immediately beside) an open MissionPortal cell.
+  if (outcome_ == MissionOutcome::inProgress && !portals_.empty()) {
+    const auto *player = findActor(config_.playerName);
+    if (player && !player->exited && player->slot < c.world.creatures.size()) {
+      const auto &a = c.world.creatures[player->slot];
+      if (isLiving(a) && findOpenPortalNear(a.ai.position, 1, 2) != nullptr)
+        exitActorThroughPortal(config_.playerName);
     }
   }
 }
@@ -1706,6 +1821,21 @@ MissionStepReport CampaignMissionSession::step(game::TickInput input) {
     return report;
   }
 
+  const std::int64_t expBefore = totalExperience_;
+  const std::set<std::uint32_t> ingBefore = awardedIngredients_;
+  const std::size_t portalsBefore = portals_.size();
+  const bool exitedBefore = playerExitedViaPortal();
+  const std::size_t rewardsBefore = rewardHistory_.size();
+
+  // Advance active portal countdown timers once per non-paused simulation tick.
+  for (auto &portal : portals_) {
+    if (portal.open && portal.countdown && *portal.countdown > 0) {
+      --(*portal.countdown);
+      if (*portal.countdown == 0)
+        portal.open = false;
+    }
+  }
+
   // 1. Advance live native simulation by one tick.
   report.simulationEvents = session_.step(input);
   syncItemsAndPortals();
@@ -1723,6 +1853,16 @@ MissionStepReport CampaignMissionSession::step(game::TickInput input) {
   report.scenarioTick = runner_.elapsedTicks();
   report.pausedForDialogue = pausedForDialogue();
   report.pendingDialogueEventId = runner_.pendingDialogueEventId();
+  report.experienceGained = totalExperience_ - expBefore;
+  for (std::uint32_t id : awardedIngredients_) {
+    if (ingBefore.count(id) == 0)
+      report.newlyAwardedIngredients.push_back(id);
+  }
+  for (std::size_t i = portalsBefore; i < portals_.size(); ++i)
+    report.newlyOpenedPortals.push_back(portals_[i].eventId);
+  report.playerExitedPortal = !exitedBefore && playerExitedViaPortal();
+  for (std::size_t i = rewardsBefore; i < rewardHistory_.size(); ++i)
+    report.rewards.push_back(rewardHistory_[i]);
   report.outcome = outcome_;
   return report;
 }

@@ -468,6 +468,170 @@ void testCelticForestOfPainFullPlaythrough(const std::filesystem::path &installR
   }
 }
 
+// 3. Auto-walk mission portal exit, scripted reward surfacing, countdown
+//    expiration negative control, non-player portal negative control, and
+//    campaign ingredient pickup when strategic AI planning is disabled.
+void testAutoWalkPortalExitAndRewards(const std::filesystem::path &installRoot) {
+  RealmBattleRequest req;
+  req.realm = "Celtic/Forest";
+  req.section = "CFsec01";
+  req.summonRoster = {10u, 17u};
+  req.initialGuards = {};
+  req.poolCapacity = 16;
+  req.startingMana = 120;
+  req.humanPlayer = true;
+  req.enableFullSpellbook = true;
+  req.enableStrategicAI = false;
+  const auto battleBytes = loadRealmBattleInputs(installRoot, req);
+  const Profile profile = decodeInputs(battleBytes);
+
+  const auto wizStart = profile.initial.world.creatures[0].ai.position;
+  const auto dims = profile.initial.world.dimensions;
+  const Point portalCell{
+      std::clamp(wizStart.x + 3, 2, std::max(2, dims.x - 3)),
+      wizStart.y,
+      wizStart.z};
+  const Point ingredientCell{
+      std::clamp(wizStart.x + 2, 2, std::max(2, dims.x - 3)),
+      wizStart.y,
+      wizStart.z};
+
+  RealmScenarioRegion region;
+  region.id = 88;
+  region.name = "Portal Walk Test";
+  region.armies.push_back({0, "Cornelius", 0, {ArmyRelation::self, ArmyRelation::enemy}});
+  region.armies.push_back({1, "Camulos", 2, {ArmyRelation::enemy, ArmyRelation::self}});
+
+  ScenarioAreaIndex areas;
+  areas.addArea("ExitPad", portalCell, portalCell);
+  areas.addArea("IngSpot", ingredientCell, ingredientCell);
+
+  ScenarioScript script;
+  // E1: Deploy friendly Redcap at ExitPad + ingredient 98 (Brimstone, ID 1) at ExitPad.
+  {
+    ScenarioEvent ev;
+    ev.id = 1;
+    ev.type = ScenarioEventType::deployment;
+    ev.deployment.deployedCharacter = "HelperRedcap";
+    ev.deployment.deployedArmy = "Cornelius";
+    ev.deployment.deploymentLocation = "ExitPad";
+    ev.deployment.creatureType = 10;
+    ev.deployment.deployedArtefact = 98; // Ingredient 1 (Brimstone)
+    script.events.push_back(ev);
+  }
+  // E2: Award +25 XP on tick 1.
+  {
+    ScenarioEvent ev;
+    ev.id = 2;
+    ev.type = ScenarioEventType::experience;
+    ev.experience.experienceCharacter = "Cornelius";
+    ev.experience.experiencePoints = 25;
+    script.events.push_back(ev);
+  }
+  // E3: Open ExitPad portal on tick 1 with countdown 120.
+  {
+    ScenarioEvent ev;
+    ev.id = 3;
+    ev.type = ScenarioEventType::portal;
+    ev.portal.portalPosition = "LOCATION";
+    ev.portal.portalLocation = "ExitPad";
+    ev.portal.portalCountdown = 120;
+    script.events.push_back(ev);
+  }
+
+  ScenarioRunnerConfig rcfg;
+  rcfg.difficulty = 1;
+  rcfg.autoCompleteDialogue = true;
+
+  CampaignMissionConfig mcfg;
+  mcfg.playerName = "Cornelius";
+  mcfg.playerArmy = "Cornelius";
+  mcfg.rivalName = "Camulos";
+  mcfg.rivalArmy = "Camulos";
+  mcfg.startEnemyWizardDormant = true;
+
+  // --- Subtest A: Non-player on portal does not win; Cornelius walks to portal & wins ---
+  {
+    ScenarioRunner runner(script, areas, ScenarioDiplomacyState::fromRegion(region), rcfg);
+    auto mission = CampaignMissionSession::create(profile, 77u, std::move(runner), mcfg);
+
+    const auto r1 = mission.step();
+    require(r1.experienceGained == 25, "step report did not surface +25 scripted XP");
+    require(r1.newlyOpenedPortals.size() == 1 && r1.newlyOpenedPortals[0] == 3u,
+            "step report did not surface newly opened portal event 3");
+    require(r1.rewards.size() >= 2, "step report missing XP and portal-opened reward notices");
+    require(!r1.playerExitedPortal && mission.outcome() == MissionOutcome::inProgress,
+            "HelperRedcap standing on portal must not trigger player victory");
+
+    // Step 2 ticks while Cornelius stays at wizStart (distance 3 > 1) -> still inProgress,
+    // and countdown decrements deterministically.
+    const auto cdBefore = mission.portals()[0].countdown.value();
+    (void)mission.step();
+    (void)mission.step();
+    require(mission.outcome() == MissionOutcome::inProgress,
+            "Cornelius far from portal must stay inProgress");
+    require(mission.portals()[0].countdown.value() == cdBefore - 2,
+            "portal countdown did not decrement once per step");
+
+    // Order Cornelius to walk onto the open portal stand using real native movement!
+    const auto portalStand = mission.resolvePortalEntryStand(mission.portals()[0]);
+    require(portalStand.has_value(), "failed to resolve standable portal entry cell");
+    const Handle wizHandle{0u, mission.continuation().generations.at(0)};
+    require(mission.movePlayerGroup({wizHandle},
+                                    Point{portalStand->x, portalStand->y, portalStand->z},
+                                    Formation::line, false, false),
+            "failed to issue move order for Cornelius toward portal");
+
+    bool sawAutoExitReport = false;
+    bool sawIngredientReport = false;
+    for (int t = 0; t < 180; ++t) {
+      const auto rep = mission.step();
+      if (!rep.newlyAwardedIngredients.empty())
+        sawIngredientReport = true;
+      if (rep.playerExitedPortal) {
+        sawAutoExitReport = true;
+        break;
+      }
+    }
+    require(sawAutoExitReport, "Cornelius did not auto-exit after walking onto open portal");
+    require(mission.playerExitedViaPortal() && mission.outcome() == MissionOutcome::victory,
+            "auto-walk portal exit did not transition mission to victory");
+    require(mission.latestReward().has_value() &&
+                mission.latestReward()->kind == MissionRewardKind::portalExited,
+            "latest mission reward did not record portal exit");
+    require(sawIngredientReport || mission.awardedIngredients().count(1u) == 1u,
+            "campaign ingredient dropped along portal path was not collected and mirrored");
+  }
+
+  // --- Subtest B: Expired portal countdown closes portal -> walking onto it does NOT win ---
+  {
+    ScenarioScript shortScript;
+    ScenarioEvent ev;
+    ev.id = 10;
+    ev.type = ScenarioEventType::portal;
+    ev.portal.portalPosition = "LOCATION";
+    ev.portal.portalLocation = "ExitPad";
+    ev.portal.portalCountdown = 2;
+    shortScript.events.push_back(ev);
+
+    ScenarioRunner runner(shortScript, areas, ScenarioDiplomacyState::fromRegion(region), rcfg);
+    auto mission = CampaignMissionSession::create(profile, 88u, std::move(runner), mcfg);
+
+    (void)mission.step(); // Opens portal with countdown=2
+    require(mission.portals().size() == 1 && mission.portals()[0].open,
+            "short-countdown portal did not open");
+    (void)mission.step(); // countdown -> 1
+    (void)mission.step(); // countdown -> 0 -> closes
+    require(!mission.portals()[0].open, "portal did not close when countdown reached 0");
+
+    // Relocate Cornelius directly onto the closed portal cell and step -> must NOT win!
+    require(mission.relocateActor("Cornelius", portalCell), "relocated Cornelius onto closed portal");
+    const auto rClosed = mission.step();
+    require(!rClosed.playerExitedPortal && mission.outcome() == MissionOutcome::inProgress,
+            "closed portal must not trigger auto-exit victory");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -476,6 +640,7 @@ int main(int argc, char **argv) try {
   const std::filesystem::path installRoot(argv[1]);
   testAllEightActionTypesAndCheckpoints(installRoot);
   testCelticForestOfPainFullPlaythrough(installRoot);
+  testAutoWalkPortalExitAndRewards(installRoot);
   std::cout << "native-campaign-mission-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {

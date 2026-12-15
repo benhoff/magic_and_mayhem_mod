@@ -80,6 +80,20 @@ struct MissionExecutionStats {
   std::uint32_t flagsSet = 0;
 };
 
+enum class MissionRewardKind : std::uint8_t {
+  experience = 0,
+  ingredient = 1,
+  portalOpened = 2,
+  portalExited = 3,
+};
+
+struct MissionRewardNotice {
+  std::uint64_t scenarioTick = 0;
+  MissionRewardKind kind = MissionRewardKind::experience;
+  std::int64_t amount = 0;
+  std::string label;
+};
+
 struct MissionStepReport {
   std::uint32_t simulationTick = 0;
   std::uint64_t scenarioTick = 0;
@@ -87,6 +101,11 @@ struct MissionStepReport {
   std::optional<std::uint32_t> pendingDialogueEventId;
   std::vector<game::CreatureRuleEvent> simulationEvents;
   std::vector<game::ScenarioAction> scenarioActions;
+  std::int64_t experienceGained = 0;
+  std::vector<std::uint32_t> newlyAwardedIngredients;
+  std::vector<std::uint32_t> newlyOpenedPortals;
+  bool playerExitedPortal = false;
+  std::vector<MissionRewardNotice> rewards;
   MissionOutcome outcome = MissionOutcome::inProgress;
 };
 
@@ -169,10 +188,15 @@ public:
   void setSelectedCreatureType(std::optional<std::int32_t> creatureType);
   void awardIngredient(std::uint32_t ingredientId);
 
-  // Explicit actor lifecycle helpers (e.g., scripted relocation or portal exit).
+  // Explicit actor lifecycle & world-object helpers (e.g., scripted relocation, portal exit, destructibles).
   bool relocateActor(std::string_view actorName, const game::Point &scriptPosition);
   bool defeatActor(std::string_view actorName);
   bool exitActorThroughPortal(std::string_view actorName);
+  unsigned addWorldObject(cs::NativeWorldObject object);
+  bool damageWorldObject(unsigned objectId, unsigned amount);
+  const MissionPortal *findOpenPortalNear(cs::model::Cell arenaCell, int maxChebyshevXY = 1,
+                                          int maxDeltaZ = 2) const;
+  std::optional<cs::model::Cell> resolvePortalEntryStand(const MissionPortal &portal) const;
 
   // Cold checkpoint export.
   CampaignMissionCheckpoint exportCheckpoint() const;
@@ -191,6 +215,9 @@ public:
   const std::vector<MissionActorBinding> &actors() const { return actors_; }
   const MissionActorBinding *findActor(std::string_view name) const;
   const std::vector<MissionPortal> &portals() const { return portals_; }
+  const std::vector<MissionRewardNotice> &rewardHistory() const { return rewardHistory_; }
+  std::optional<MissionRewardNotice> latestReward() const;
+  bool playerExitedViaPortal() const;
   const std::set<std::int32_t> &gainedItems() const { return gainedItems_; }
   const std::set<std::uint32_t> &awardedIngredients() const { return awardedIngredients_; }
   std::int64_t totalExperience() const { return totalExperience_; }
@@ -236,6 +263,7 @@ private:
   std::map<std::string, int> armyOwners_; // lowercase army name -> owner index 0..7
   std::vector<MissionPortal> portals_;
   std::vector<MissionDialogueRecord> dialogues_;
+  std::vector<MissionRewardNotice> rewardHistory_;
   std::set<std::int32_t> gainedItems_;
   std::set<std::uint32_t> awardedIngredients_;
   std::int64_t totalExperience_ = 0;

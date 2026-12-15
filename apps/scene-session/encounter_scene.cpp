@@ -1,4 +1,5 @@
 #include "encounter_scene.hpp"
+#include "../command-session/native_geometry.hpp"
 #include "../native-encounter/encounter.hpp"
 #include "../native-encounter/spell_catalog.hpp"
 #include "../../assets/sprite_loader.hpp"
@@ -6,6 +7,7 @@
 #include <algorithm>
 #include <cctype>
 #include <chrono>
+#include <cmath>
 #include <iterator>
 #include <stdexcept>
 #include <unordered_map>
@@ -785,6 +787,11 @@ std::optional<EncounterMissionStatus> EncounterScene::missionStatus() const {
   out.pendingDialogue = mission_->pendingDialogue();
   out.portals = mission_->portals();
   out.totalExperience = mission_->totalExperience();
+  out.awardedIngredients = mission_->awardedIngredients();
+  out.gainedItems = mission_->gainedItems();
+  out.rewardHistory = mission_->rewardHistory();
+  out.latestReward = mission_->latestReward();
+  out.exitedViaPortal = mission_->playerExitedViaPortal();
   out.playerName = mission_->config().playerName;
   out.rivalName = mission_->config().rivalName;
   out.outcome = mission_->outcome();
@@ -1097,6 +1104,7 @@ void EncounterScene::step() {
   // If a previous step committed but presentation failed, the scene must
   // recover that tick before another simulation step can be admitted.
   const auto before = committed().native.tick;
+  bool destructibleMutated = false;
   if (before == tick_) {
     const auto simStart = std::chrono::steady_clock::now();
     if (mission_) {
@@ -1105,12 +1113,13 @@ void EncounterScene::step() {
       simulation_.step();
       current_.reset();
     }
+    destructibleMutated = advancePendingDestructibleTargets();
     lastStepTiming_.simulationMs =
         std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - simStart)
             .count();
   }
   const auto &c = committed();
-  if (preparedTick_ == c.native.tick && !mission_) {
+  if (preparedTick_ == c.native.tick && !mission_ && !destructibleMutated) {
     ++revision_;
     redraw(scene_->recompose(), &c);
     tick_ = c.native.tick;
@@ -1227,6 +1236,7 @@ std::optional<game::Point> EncounterScene::requestMove(SceneIdentity identity,
   const auto point = pickedStand(x, y);
   if (!point || !selectable(identity))
     return {};
+  clearDestructibleTargets({identity});
   if (mission_) {
     if (!mission_->movePlayerGroup({{identity.slot, identity.generation}}, *point,
                                    encounter::Formation::line, false, false))
@@ -1273,6 +1283,8 @@ bool EncounterScene::orderAttack(SceneIdentity attacker, SceneIdentity target,
                                  bool queued) {
   if (!selectable(attacker) || !selectable(target) || committed().native.tick != tick_)
     return false;
+  if (!queued)
+    clearDestructibleTargets({attacker});
   if (mission_) {
     return mission_->targetPlayerGroup({{attacker.slot, attacker.generation}},
                                        {target.slot, target.generation}, queued, false);
@@ -1295,7 +1307,8 @@ EncounterScene::requestGroup(const std::vector<SceneIdentity> &members, int x, i
                              encounter::Formation formation, encounter::Directive directive,
                              bool queued) {
   using encounter::Directive;
-  if (members.empty() || committed().native.tick != tick_)
+  const auto &state = committed();
+  if (members.empty() || state.native.tick != tick_)
     return {};
   std::vector<game::Handle> group;
   for (auto id : members) {
@@ -1306,6 +1319,8 @@ EncounterScene::requestGroup(const std::vector<SceneIdentity> &members, int x, i
   if (const auto target = scene_->pickActor(frame_, x, y)) {
     if (directive == Directive::patrol || !selectable(*target))
       return {};
+    if (!queued)
+      clearDestructibleTargets(members);
     if (mission_) {
       if (!mission_->targetPlayerGroup(group, {target->slot, target->generation}, queued,
                                        directive == Directive::guard))
@@ -1318,9 +1333,72 @@ EncounterScene::requestGroup(const std::vector<SceneIdentity> &members, int x, i
     current_.reset();
     return *target;
   }
+
+  // Interactive open mission portal click: move selected unit(s) onto the
+  // portal stand so Cornelius walks into it and completes the mission.
+  if (directive != Directive::guard && directive != Directive::patrol) {
+    if (const auto portal = pickPortal(x, y)) {
+      game::Point goal{portal->arenaPosition.x, portal->arenaPosition.y, portal->arenaPosition.z};
+      if (mission_) {
+        if (const auto entry = mission_->resolvePortalEntryStand(*portal))
+          goal = {entry->x, entry->y, entry->z};
+        else if (const auto stand = resolveStandAtColumn(goal.x, goal.y))
+          goal = *stand;
+        if (!queued)
+          clearDestructibleTargets(members);
+        if (!mission_->movePlayerGroup(std::move(group), goal, formation, queued, false))
+          return {};
+        return goal;
+      }
+    }
+
+    // Interactive world object or map item click (chest, mana shard, ingredient,
+    // talisman, food, or destructible crate/barrel).
+    if (const auto obj = pickWorldObject(x, y)) {
+      const auto resolved =
+          resolveInteractionStand(state, members.front().slot, obj->position, obj->destructible);
+      const game::Point goal = resolved ? *resolved : obj->position;
+      if (!queued)
+        clearDestructibleTargets(members);
+
+      bool anyAlreadyAdjacent = false;
+      if (obj->destructible && obj->source == EncounterWorldObjectSource::worldObject) {
+        for (const auto &id : members) {
+          if (id.slot < state.world.creatures.size()) {
+            const auto &pos = state.world.creatures[id.slot].ai.position;
+            const int dxy = std::max(std::abs(pos.x - obj->position.x),
+                                     std::abs(pos.y - obj->position.y));
+            const int dz = std::abs(pos.z - obj->position.z);
+            if (dxy <= 1 && dz <= 2)
+              anyAlreadyAdjacent = true;
+          }
+        }
+      }
+
+      bool moved = false;
+      if (mission_) {
+        moved = mission_->movePlayerGroup(std::move(group), goal, formation, queued, false);
+      } else {
+        moved = encounter::moveGroup(simulation_, *profile_, std::move(group), goal, formation,
+                                     queued, false);
+        if (moved)
+          current_.reset();
+      }
+      if (!moved && !anyAlreadyAdjacent)
+        return {};
+      if (obj->destructible && obj->source == EncounterWorldObjectSource::worldObject) {
+        for (const auto &id : members)
+          pendingDestructibleTargets_[id.slot] = PendingDestructibleTarget{obj->id, 0u};
+      }
+      return goal;
+    }
+  }
+
   const auto point = pickedStand(x, y);
   if (!point || directive == Directive::guard)
     return {};
+  if (!queued)
+    clearDestructibleTargets(members);
   if (mission_) {
     if (!mission_->movePlayerGroup(std::move(group), *point, formation, queued,
                                    directive == Directive::patrol))
@@ -1366,6 +1444,8 @@ std::optional<game::Point> EncounterScene::requestGroupAtCell(
   }
   const auto stand = resolveStandAtColumn(cell.x, cell.y);
   const auto target = stand ? *stand : cell;
+  if (!queued)
+    clearDestructibleTargets(members);
   if (mission_) {
     if (!mission_->movePlayerGroup(std::move(group), target, formation, queued,
                                    directive == Directive::patrol))
@@ -1382,6 +1462,7 @@ std::optional<game::Point> EncounterScene::requestGroupAtCell(
 bool EncounterScene::stopGroup(const std::vector<SceneIdentity> &members) {
   if (members.empty() || committed().native.tick != tick_)
     return false;
+  clearDestructibleTargets(members);
   if (mission_) {
     std::vector<game::Handle> group;
     group.reserve(members.size());
@@ -1408,5 +1489,303 @@ std::optional<SceneIdentity> EncounterScene::pickActor(int x, int y) const {
 
 std::optional<game::Point> EncounterScene::pickGround(int x, int y) const {
   return pickedStand(x, y);
+}
+
+std::optional<QPointF> EncounterScene::projectCellToScreen(game::Point cell) const {
+  const auto &state = committed();
+  const auto dims = state.world.dimensions;
+  if (dims.x <= 0 || dims.x > 128 || dims.y <= 0 || dims.y > 128 || dims.z <= 0 || dims.z > 32)
+    return {};
+  const reconstruction::TerrainViewProjection proj(unsigned(dims.x), unsigned(dims.y),
+                                                   scene_->camera());
+  const auto p = proj.project(cell.x * 32 + 16, cell.y * 32 + 16, cell.z * 16);
+  return QPointF(double(p[0]), double(p[1]));
+}
+
+std::optional<PickedWorldObject> EncounterScene::pickWorldObject(int x, int y) const {
+  if (x < manifest_.viewport.left || x >= manifest_.viewport.right ||
+      y < manifest_.viewport.top || y >= manifest_.viewport.bottom)
+    return {};
+  const auto &state = committed();
+  if (state.native.tick != tick_)
+    return {};
+  const auto dims = state.world.dimensions;
+  if (dims.x <= 0 || dims.x > 128 || dims.y <= 0 || dims.y > 128 || dims.z <= 0 || dims.z > 32)
+    return {};
+
+  const reconstruction::TerrainViewProjection proj(unsigned(dims.x), unsigned(dims.y),
+                                                   scene_->camera());
+  const auto ground = pickedStand(x, y);
+
+  std::optional<PickedWorldObject> best;
+  double bestDistSq = 22.0 * 22.0;
+
+  auto consider = [&](const PickedWorldObject &cand, double iconOffsetY) {
+    const auto p =
+        proj.project(cand.position.x * 32 + 16, cand.position.y * 32 + 16, cand.position.z * 16);
+    const double dx = double(x) - double(p[0]);
+    const double dy = double(y) - (double(p[1]) + iconOffsetY);
+    double distSq = dx * dx + dy * dy;
+    const bool exactColumn =
+        ground.has_value() && ground->x == cand.position.x && ground->y == cand.position.y;
+    if (exactColumn)
+      distSq = std::min(distSq, 1.0);
+    if (distSq <= bestDistSq) {
+      bestDistSq = distSq;
+      best = cand;
+    }
+  };
+
+  for (const auto &obj : state.native.worldObjects) {
+    if (!obj.active)
+      continue;
+    PickedWorldObject cand;
+    cand.source = EncounterWorldObjectSource::worldObject;
+    cand.id = obj.id;
+    cand.category = obj.category;
+    cand.itemId = obj.objectType;
+    cand.position = {obj.position.x, obj.position.y, obj.position.z};
+    cand.health = obj.health;
+    cand.maximumHealth = obj.maximumHealth;
+    cand.destructible = (obj.category == command_session::NativeWorldObjectKind::destructible);
+    switch (obj.category) {
+    case command_session::NativeWorldObjectKind::food:
+      cand.label = "Food";
+      break;
+    case command_session::NativeWorldObjectKind::manaArtifact:
+      cand.label = "Mana Artifact";
+      break;
+    case command_session::NativeWorldObjectKind::talisman:
+      cand.label = "Talisman";
+      break;
+    case command_session::NativeWorldObjectKind::chest:
+      cand.label = "Treasure Chest";
+      break;
+    case command_session::NativeWorldObjectKind::destructible:
+      cand.label = "Destructible Object";
+      break;
+    }
+    consider(cand, -6.0);
+  }
+
+  if (state.native.wizards) {
+    const auto &items = state.native.wizards->strategic.items;
+    for (unsigned idx = 0; idx < items.size(); ++idx) {
+      const auto &item = items[idx];
+      if (!item.active)
+        continue;
+      PickedWorldObject cand;
+      cand.source = EncounterWorldObjectSource::mapItem;
+      cand.id = idx;
+      cand.mapItemKind = item.kind;
+      cand.itemId = item.itemId;
+      cand.position = {item.position.x, item.position.y, item.position.z};
+      cand.destructible = false;
+      switch (item.kind) {
+      case command_session::NativeMapItemKind::manaShard:
+        cand.category = command_session::NativeWorldObjectKind::manaArtifact;
+        cand.label = "Mana Shard";
+        break;
+      case command_session::NativeMapItemKind::ingredient:
+        cand.category = command_session::NativeWorldObjectKind::manaArtifact;
+        cand.label = std::string("Ingredient: ") + ingredientName(item.itemId);
+        break;
+      case command_session::NativeMapItemKind::talisman:
+        cand.category = command_session::NativeWorldObjectKind::talisman;
+        cand.label = item.itemId == 0u   ? "Talisman of Law"
+                     : item.itemId == 2u ? "Talisman of Chaos"
+                                         : "Talisman of Neutrality";
+        break;
+      case command_session::NativeMapItemKind::food:
+        cand.category = command_session::NativeWorldObjectKind::food;
+        cand.label = "Food";
+        break;
+      }
+      consider(cand, -8.0);
+    }
+  }
+
+  return best;
+}
+
+std::optional<encounter::MissionPortal> EncounterScene::pickPortal(int x, int y) const {
+  if (!mission_ || x < manifest_.viewport.left || x >= manifest_.viewport.right ||
+      y < manifest_.viewport.top || y >= manifest_.viewport.bottom)
+    return {};
+  const auto &state = committed();
+  if (state.native.tick != tick_)
+    return {};
+  const auto dims = state.world.dimensions;
+  if (dims.x <= 0 || dims.x > 128 || dims.y <= 0 || dims.y > 128 || dims.z <= 0 || dims.z > 32)
+    return {};
+
+  const reconstruction::TerrainViewProjection proj(unsigned(dims.x), unsigned(dims.y),
+                                                   scene_->camera());
+  const auto ground = pickedStand(x, y);
+  std::optional<encounter::MissionPortal> best;
+  double bestDistSq = 32.0 * 32.0;
+
+  for (const auto &portal : mission_->portals()) {
+    if (!portal.open)
+      continue;
+    const auto p = proj.project(portal.arenaPosition.x * 32 + 16,
+                                portal.arenaPosition.y * 32 + 16,
+                                portal.arenaPosition.z * 16);
+    const double dx = double(x) - double(p[0]);
+    const double dy = double(y) - (double(p[1]) - 6.0);
+    double distSq = dx * dx + dy * dy;
+    if (ground.has_value() &&
+        std::max(std::abs(ground->x - portal.arenaPosition.x),
+                 std::abs(ground->y - portal.arenaPosition.y)) <= 1) {
+      distSq = std::min(distSq, 1.0);
+    }
+    if (distSq <= bestDistSq) {
+      bestDistSq = distSq;
+      best = portal;
+    }
+  }
+  return best;
+}
+
+unsigned EncounterScene::spawnWorldObject(command_session::NativeWorldObject object) {
+  if (mission_) {
+    const unsigned id = mission_->addWorldObject(std::move(object));
+    publishState(mission_->continuation());
+    return id;
+  }
+  if (!encounterProfile_)
+    throw std::invalid_argument("EncounterScene cannot spawn world objects without encounter profile");
+  const unsigned id = encounter::addWorldObject(simulation_, *encounterProfile_, std::move(object));
+  current_.reset();
+  publishState(committed());
+  return id;
+}
+
+std::optional<game::Point> EncounterScene::resolveInteractionStand(
+    const command_session::Continuation &state, unsigned actorSlot, game::Point targetCell,
+    bool preferAdjacent) const {
+  if (!profile_ || actorSlot >= state.world.creatures.size())
+    return resolveStandAtColumn(targetCell.x, targetCell.y);
+  const auto &probe = state.world.creatures[actorSlot];
+  const auto dims = state.world.dimensions;
+  auto mutState = state;
+  command_session::NativeCreatureGeometry geom(mutState, *profile_);
+  const bool allowAir = probe.ai.flying != 0;
+
+  auto legalAt = [&](int cx, int cy) -> std::optional<game::Point> {
+    if (cx < 1 || cx >= dims.x - 1 || cy < 1 || cy >= dims.y - 1)
+      return {};
+    for (int dz : {0, 1, -1, 2, -2}) {
+      const int cz = targetCell.z + dz;
+      if (cz < 1 || cz >= dims.z - 1)
+        continue;
+      const command_session::model::Cell q{cx, cy, cz};
+      if (geom.legal(probe, q) && (allowAir || geom.ground(probe, q)))
+        return game::Point{q.x, q.y, q.z};
+    }
+    if (const auto col = resolveStandAtColumn(cx, cy)) {
+      const command_session::model::Cell q{col->x, col->y, col->z};
+      if (geom.legal(probe, q) && (allowAir || geom.ground(probe, q)))
+        return col;
+    }
+    return {};
+  };
+
+  if (!preferAdjacent) {
+    if (const auto exact = legalAt(targetCell.x, targetCell.y))
+      return exact;
+  }
+
+  // Pick the closest legal adjacent cell (radius 1) to the actor's current cell.
+  std::optional<game::Point> bestAdj;
+  int bestScore = 1'000'000;
+  for (int dy = -1; dy <= 1; ++dy) {
+    for (int dx = -1; dx <= 1; ++dx) {
+      if (dx == 0 && dy == 0)
+        continue;
+      if (const auto cand = legalAt(targetCell.x + dx, targetCell.y + dy)) {
+        const int score = std::abs(cand->x - probe.ai.position.x) +
+                          std::abs(cand->y - probe.ai.position.y);
+        if (score < bestScore) {
+          bestScore = score;
+          bestAdj = cand;
+        }
+      }
+    }
+  }
+  if (bestAdj)
+    return bestAdj;
+  if (preferAdjacent) {
+    if (const auto exact = legalAt(targetCell.x, targetCell.y))
+      return exact;
+  }
+  return resolveStandAtColumn(targetCell.x, targetCell.y);
+}
+
+void EncounterScene::clearDestructibleTargets(const std::vector<SceneIdentity> &members) {
+  for (const auto &id : members)
+    pendingDestructibleTargets_.erase(id.slot);
+}
+
+bool EncounterScene::advancePendingDestructibleTargets() {
+  if (pendingDestructibleTargets_.empty())
+    return false;
+  bool mutated = false;
+  std::vector<std::pair<unsigned, unsigned>> strikes; // (objectId, damage)
+
+  {
+    const auto &state = committed();
+    for (auto it = pendingDestructibleTargets_.begin(); it != pendingDestructibleTargets_.end();) {
+      const unsigned slot = it->first;
+      auto &entry = it->second;
+      if (slot >= state.world.creatures.size() ||
+          entry.objectId >= state.native.worldObjects.size()) {
+        it = pendingDestructibleTargets_.erase(it);
+        continue;
+      }
+      const auto &actor = state.world.creatures[slot];
+      const auto &obj = state.native.worldObjects[entry.objectId];
+      if (!actor.ai.active || actor.ai.health == 0 || actor.ai.owner != 0 ||
+          !obj.active || obj.category != command_session::NativeWorldObjectKind::destructible) {
+        it = pendingDestructibleTargets_.erase(it);
+        continue;
+      }
+      const int dxy = std::max(std::abs(actor.ai.position.x - obj.position.x),
+                               std::abs(actor.ai.position.y - obj.position.y));
+      const int dz = std::abs(actor.ai.position.z - obj.position.z);
+      if (dxy <= 1 && dz <= 2) {
+        if (entry.cooldown == 0) {
+          const int hth = actor.ai.type < actor.ai.hth.size() ? actor.ai.hth[actor.ai.type] : 0;
+          const unsigned dmg = unsigned(hth > 0 ? hth : 10);
+          strikes.emplace_back(entry.objectId, dmg);
+          entry.cooldown = 3u;
+        } else {
+          --entry.cooldown;
+        }
+      }
+      ++it;
+    }
+  }
+
+  for (const auto &[objId, dmg] : strikes) {
+    bool destroyed = false;
+    if (mission_) {
+      destroyed = mission_->damageWorldObject(objId, dmg);
+      mutated = true;
+    } else if (encounterProfile_) {
+      destroyed = encounter::damageWorldObject(simulation_, *encounterProfile_, objId, dmg);
+      current_.reset();
+      mutated = true;
+    }
+    if (destroyed) {
+      for (auto it = pendingDestructibleTargets_.begin(); it != pendingDestructibleTargets_.end();) {
+        if (it->second.objectId == objId)
+          it = pendingDestructibleTargets_.erase(it);
+        else
+          ++it;
+      }
+    }
+  }
+  return mutated;
 }
 } // namespace mnm::scene

@@ -90,7 +90,7 @@ const cs::NativeWizardController *findOwnerWizardConst(const cs::Continuation &c
 }
 
 void collectMapItems(cs::Continuation &c, const cs::NativeConsequences &fx) {
-  if (!c.native.wizards || !c.native.wizards->strategic.enabled)
+  if (!c.native.wizards || c.native.wizards->strategic.items.empty())
     return;
   auto &ws = *c.native.wizards;
   auto &strat = ws.strategic;
@@ -103,9 +103,13 @@ void collectMapItems(cs::Continuation &c, const cs::NativeConsequences &fx) {
       if (cellChebyshev(a.ai.position, item.position) > 1 ||
           std::abs(a.ai.position.z - item.position.z) > 1)
         continue;
+      auto *wiz = findOwnerWizard(c, a.ai.owner);
+      if (item.kind != cs::NativeMapItemKind::food && !wiz)
+        continue;
+      if (item.kind == cs::NativeMapItemKind::food && a.ai.health >= a.ai.maximumHealth)
+        continue;
       item.active = false;
       ++strat.itemsCollected;
-      auto *wiz = findOwnerWizard(c, a.ai.owner);
       switch (item.kind) {
       case cs::NativeMapItemKind::manaShard:
         if (wiz) {
@@ -212,8 +216,15 @@ bool hasPendingTargetedSpell(const cs::NativeWizardState &s, unsigned spell,
 void advanceStrategicTaskFamilies(cs::Continuation &c, const Profile &profile,
                                   m::OwnedCreatureCommands &commands,
                                   const cs::NativeConsequences &fx) {
-  if (!c.native.wizards || !c.native.wizards->strategic.enabled)
+  if (!c.native.wizards)
     return;
+  if (!c.native.wizards->strategic.enabled) {
+    // Allow map items (e.g., campaign script-deployed ingredients and mana
+    // shards) to be collected even when strategic AI planning is disabled.
+    if (!c.native.wizards->strategic.items.empty())
+      collectMapItems(c, fx);
+    return;
+  }
   auto &ws = *c.native.wizards;
   auto &strat = ws.strategic;
 
