@@ -70,7 +70,14 @@ void GlViewport::paintRaster(QPainter& painter){
     painter.fillRect(rect(),Qt::black);
     if(frameSize().isEmpty())return;
     painter.setRenderHint(QPainter::SmoothPixmapTransform,scaling_==Scaling::Smooth);
-    painter.drawImage(imageRect(),gpuFrame_.valid()?gpuFrame_.raster():frame_);
+    const auto dst=imageRect();
+    painter.drawImage(dst,gpuFrame_.valid()?gpuFrame_.raster():frame_);
+    if(overlayFrame_.valid() && !overlaySourceRect_.isEmpty() && !overlayDestRect_.isEmpty()){
+        const double sx=dst.width()/frameSize().width(),sy=dst.height()/frameSize().height();
+        const QRectF target(dst.left()+overlayDestRect_.x()*sx,dst.top()+overlayDestRect_.y()*sy,
+                            overlayDestRect_.width()*sx,overlayDestRect_.height()*sy);
+        painter.drawImage(target,overlayFrame_.raster(),overlaySourceRect_);
+    }
     if(frameOverlay && acceptanceGeneration_ && frameNonce_)frameOverlay(painter);
 }
 void GlViewport::paintEvent(QPaintEvent* event){
@@ -99,6 +106,17 @@ void GlViewport::setFrame(QImage image,std::uint64_t generation,std::uint64_t no
     if(canvas_)canvas_->update();else update();
 }
 void GlViewport::setGpuFrame(mnm::render::GpuFrame frame,std::uint64_t serial,std::uint64_t generation,std::uint64_t nonce){frameNonce_=nonce;acceptanceLease_=serial;acceptanceGeneration_=generation;if(frame.valid() && raster_!=frame.hasRaster())throw std::runtime_error("Frame transport does not match viewport");if(ready_)error_.clear();gpuFrame_=std::move(frame);frame_={};dirty_=false;if(canvas_)canvas_->update();else update();}
+void GlViewport::setOverlayFrame(mnm::render::GpuFrame frame){
+    if(frame.valid() && raster_!=frame.hasRaster())return;
+    overlayFrame_=std::move(frame);
+    if(!overlaySourceRect_.isEmpty() && !overlayDestRect_.isEmpty()){if(canvas_)canvas_->update();else update();}
+}
+void GlViewport::setOverlayRegion(QRect sourceRect,QRectF destRectInFrame){
+    if(overlaySourceRect_==sourceRect && overlayDestRect_==destRectInFrame)return;
+    overlaySourceRect_=sourceRect;
+    overlayDestRect_=destRectInFrame;
+    if(canvas_)canvas_->update();else update();
+}
 QRect GlViewport::physicalImageRect() const{
     if(frameSize().isEmpty())return {};
     const double ratio=devicePixelRatioF();
@@ -155,12 +173,12 @@ void GlViewport::initializeGL(){
        !gpuShader_.addShaderFromSourceCode(QOpenGLShader::Fragment,
         // Integer textures cannot use GL_LINEAR; filter in the presentation shader only.
         "#version 330 core\nin vec2 texcoord;out vec4 color;uniform usampler2D frame;uniform bool smoothScaling;"
-        "uniform ivec2 imageOrigin;uniform ivec2 imageExtent;"
-        "vec4 pixel(ivec2 p){return vec4(texelFetch(frame,clamp(p,ivec2(0),textureSize(frame,0)-1),0))/255.0;}"
+        "uniform ivec2 imageOrigin;uniform ivec2 imageExtent;uniform ivec2 sourceOrigin;uniform ivec2 sourceExtent;"
+        "vec4 pixel(ivec2 p){return vec4(texelFetch(frame,clamp(p,sourceOrigin,sourceOrigin+sourceExtent-1),0))/255.0;}"
         "ivec2 nearestPixel(){uvec2 p=uvec2(ivec2(gl_FragCoord.xy)-imageOrigin);p.y=uint(imageExtent.y)-1u-p.y;"
-        "return ivec2(((2u*p+1u)*uvec2(textureSize(frame,0)))/(2u*uvec2(imageExtent)));}"
+        "return sourceOrigin+ivec2(((2u*p+1u)*uvec2(sourceExtent))/(2u*uvec2(imageExtent)));}"
         "void main(){if(!smoothScaling){color=pixel(nearestPixel());return;}"
-        "vec2 p=texcoord*vec2(textureSize(frame,0))-0.5;ivec2 lo=ivec2(floor(p));vec2 f=fract(p);"
+        "vec2 p=vec2(sourceOrigin)+texcoord*vec2(sourceExtent)-0.5;ivec2 lo=ivec2(floor(p));vec2 f=fract(p);"
         "color=mix(mix(pixel(lo),pixel(lo+ivec2(1,0)),f.x),mix(pixel(lo+ivec2(0,1)),pixel(lo+ivec2(1,1)),f.x),f.y);}") || !gpuShader_.link()){
         error_=gpuShader_.log();return;
     }
@@ -197,9 +215,36 @@ void GlViewport::paintGL(){
     shader.bind();shader.setUniformValue("frame",0);shader.setUniformValue("smoothScaling",scaling_==Scaling::Smooth);
     glUniform2i(shader.uniformLocation("imageOrigin"),rect.x(),height-rect.y()-rect.height());
     glUniform2i(shader.uniformLocation("imageExtent"),rect.width(),rect.height());
+    if(gpuFrame_.valid()){
+        glUniform2i(shader.uniformLocation("sourceOrigin"),0,0);
+        glUniform2i(shader.uniformLocation("sourceExtent"),frameSize().width(),frameSize().height());
+    }
     vao_.bind();glDrawArrays(GL_TRIANGLE_STRIP,0,4);vao_.release();shader.release();
     if(gpuFrame_.valid())try {gpuFrame_.samplingComplete();}
     catch(const std::exception& e){acceptance_.fail("GPU paint failed");error_=QString::fromUtf8(e.what());if(recoverGraphics && recoverGraphics())error_.clear();return;}
+    if(gpuFrame_.valid() && overlayFrame_.valid() && !overlaySourceRect_.isEmpty() && !overlayDestRect_.isEmpty()){
+        const QRect clippedSrc=overlaySourceRect_.intersected(QRect(QPoint(0,0),overlayFrame_.size()));
+        if(!clippedSrc.isEmpty()){
+            const double sx=double(rect.width())/double(frameSize().width());
+            const double sy=double(rect.height())/double(frameSize().height());
+            const int dx=rect.x()+qRound(overlayDestRect_.x()*sx);
+            const int dyTop=rect.y()+qRound(overlayDestRect_.y()*sy);
+            const int dw=qMax(1,qRound(overlayDestRect_.width()*sx));
+            const int dh=qMax(1,qRound(overlayDestRect_.height()*sy));
+            const int glY=height-dyTop-dh;
+            try {
+                glBindTexture(GL_TEXTURE_2D,overlayFrame_.textureForCurrentContext());
+                glViewport(dx,glY,dw,dh);
+                gpuShader_.bind();gpuShader_.setUniformValue("frame",0);gpuShader_.setUniformValue("smoothScaling",scaling_==Scaling::Smooth);
+                glUniform2i(gpuShader_.uniformLocation("imageOrigin"),dx,glY);
+                glUniform2i(gpuShader_.uniformLocation("imageExtent"),dw,dh);
+                glUniform2i(gpuShader_.uniformLocation("sourceOrigin"),clippedSrc.x(),clippedSrc.y());
+                glUniform2i(gpuShader_.uniformLocation("sourceExtent"),clippedSrc.width(),clippedSrc.height());
+                vao_.bind();glDrawArrays(GL_TRIANGLE_STRIP,0,4);vao_.release();gpuShader_.release();
+                overlayFrame_.samplingComplete();
+            } catch(const std::exception&){}
+        }
+    }
     if(frameOverlay && acceptanceGeneration_ && frameNonce_){QPainter painter(canvas_);frameOverlay(painter);}
     const bool referenceSample=acceptanceGeneration_ && acceptanceGeneration_<=referenceWorldLimit_ &&
         acceptanceGeneration_>lastReferenceHashGeneration_;

@@ -447,6 +447,7 @@ public:
     std::uint64_t terrainComparedWorlds=0, terrainAppliedWorlds=0, terrainAppliedDraws=0, compactWorlds=0;
     std::optional<std::array<int,2>> targetSurface;
     std::optional<mnm::reconstruction::TerrainViewport> targetViewport;
+    std::uint64_t nativeViewportWorlds=0;
     const CompactTerrainCheck terrainCheck=compactTerrainCheck();
     std::shared_ptr<const mnm::scene::LiveSceneWorldInput> plannedInput;
     std::optional<TerrainPlacementPlan> compactPlan;
@@ -595,7 +596,12 @@ mnm::render::GpuFrame ResidentLiveScene::drawBypass(mnm::render::GlBlitter& gl,
         mnm::render::GpuFrame prior;
         const auto effectiveSurface=state.targetSurface.value_or(input->surface);
         const auto [width,height]=effectiveSurface;
-        if (residentSurface && gl.dimensions(residentSurface)==QSize(width,height)) {
+        const auto v=state.targetSurface
+            ? state.targetViewport.value_or(mnm::reconstruction::TerrainViewport{0,0,width,height})
+            : input->viewport;
+        const bool partial=v.left!=0 || v.top!=0 || v.right!=width || v.bottom!=height;
+        const bool nativeFullViewport=state.targetSurface.has_value() && !partial;
+        if (!nativeFullViewport && residentSurface && gl.dimensions(residentSurface)==QSize(width,height)) {
             capturePreWorldCanvas(gl,residentSurface);
             prior=state.preWorldFrame;
             state.preWorldFrame={};
@@ -605,10 +611,6 @@ mnm::render::GpuFrame ResidentLiveScene::drawBypass(mnm::render::GlBlitter& gl,
         targetGl.batch([&]{frame=state.player->drawScene(*input,prior.valid()?&prior:nullptr,
             hostOverride.active?&hostOverride:nullptr);});
         if (state.hostPick) state.hostPick->updateSnapshot(state.player->lastPickSnapshot());
-        const auto v=state.targetSurface
-            ? state.targetViewport.value_or(mnm::reconstruction::TerrainViewport{0,0,width,height})
-            : input->viewport;
-        const bool partial=v.left!=0 || v.top!=0 || v.right!=width || v.bottom!=height;
         if (partial) {
             if (!residentSurface || gl.dimensions(residentSurface)!=QSize(width,height))
                 throw std::invalid_argument("Live scene completed World destination");
@@ -625,10 +627,11 @@ mnm::render::GpuFrame ResidentLiveScene::drawBypass(mnm::render::GlBlitter& gl,
             gl.copy(state.bypassCandidate,state.bypassCombined,{v.left,v.top,v.right,v.bottom},v.left,v.top);
             gl.copy(state.bypassCandidate,residentSurface,{v.left,v.top,v.right,v.bottom},v.left,v.top);
             frame=gl.presentGpu(state.bypassCombined);
-        } else if (residentSurface && gl.dimensions(residentSurface)==QSize(width,height)) {
+        } else if (!nativeFullViewport && residentSurface && gl.dimensions(residentSurface)==QSize(width,height)) {
             gl.importGpu565(residentSurface,frame);
             frame=gl.presentGpu(residentSurface);
         }
+        if (nativeFullViewport) ++state.nativeViewportWorlds;
         state.presentation.native=true;
         state.presentation.bypassed=true;
         state.noteSceneObservation(*input);
@@ -1151,6 +1154,8 @@ QJsonObject ResidentLiveScene::report() const {
         result.insert("forest_presentation",QJsonObject{
             {"host_bypass",state.compareBudget==0},
             {"host_bypass_worlds",QString::number(state.hostBypassWorlds)},
+            {"native_viewport_worlds",QString::number(state.nativeViewportWorlds)},
+            {"target_surface",state.targetSurface?QJsonValue(QJsonArray{(*state.targetSurface)[0],(*state.targetSurface)[1]}):QJsonValue(QJsonValue::Null)},
             {"pe32_draw_bypass",state.pe32DrawBypass},
             {"pe32_producer_bypass",state.pe32ProducerBypass},
             {"diagnostic_pixel_diff",state.compareBudget>0},

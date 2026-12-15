@@ -63,8 +63,8 @@ struct HostPickCoordinator::Impl {
         pub.worldGeneration = snapshot->worldGeneration;
         pub.cursorX = pointerPos.x();
         pub.cursorY = pointerPos.y();
-        pub.viewportW = viewportSize.width() > 0 ? viewportSize.width() : worldRect.width();
-        pub.viewportH = viewportSize.height() > 0 ? viewportSize.height() : worldRect.height();
+        pub.viewportW = worldRect.width() > 0 ? worldRect.width() : viewportSize.width();
+        pub.viewportH = worldRect.height() > 0 ? worldRect.height() : viewportSize.height();
 
         if (!pointerValid && !boxVp) {
             pub.flags = 0u;
@@ -221,6 +221,8 @@ QJsonObject HostPickCoordinator::report() const {
         out.insert("box_commit_selected", QString::number(fb->boxCommitSelected));
         out.insert("resolved_hover_kind", int(fb->resolvedHoverKind));
         out.insert("input_mode", int(fb->inputMode));
+        out.insert("rim_maint_worlds", QString::number(fb->rimMaintWorlds));
+        out.insert("rim_maint_cells", QString::number(fb->rimMaintCells));
     }
     return out;
 }

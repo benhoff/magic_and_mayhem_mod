@@ -253,8 +253,11 @@ struct CommandConsumer::Impl {
             }
             measure(3,[&]{
                 auto frame=options.residentWorld(admission.worldGeneration,admission.worldNonce);
-                renderer.importGpu565(handles.at(w[0]),frame);
-                if(options.reuseSealedUi)importedFrame=std::move(frame);
+                const auto surfaceId=handles.at(w[0]);
+                if(frame.valid() && renderer.dimensions(surfaceId)==frame.size()){
+                    renderer.importGpu565(surfaceId,frame);
+                    if(options.reuseSealedUi)importedFrame=std::move(frame);
+                }
             });
             ++output.residentWorldImports;break;
         default:throw std::runtime_error("Unsupported replay command");

@@ -30,6 +30,10 @@ Q_SIGNALS:
 public:
     void setFrame(QImage image,std::uint64_t generation=0,std::uint64_t nonce=0);
     void setGpuFrame(mnm::render::GpuFrame frame,std::uint64_t serial=0,std::uint64_t generation=0,std::uint64_t nonce=0);
+    // Optional PE32 UI overlay source + sub-rectangle (e.g. dialogue parchment)
+    // composited onto the native viewport without CPU readback.
+    void setOverlayFrame(mnm::render::GpuFrame frame);
+    void setOverlayRegion(QRect sourceRect,QRectF destRectInFrame);
     std::uint64_t frameGeneration() const{return acceptanceGeneration_;}
     std::uint64_t frameNonce() const{return frameNonce_;}
     std::function<void(QPainter&)> frameOverlay;
@@ -37,6 +41,7 @@ public:
     std::uint64_t swappedPaint() const{return acceptanceLastSwappedPaint_;}
     std::uint64_t imageUploads() const{return imageUploads_;}
     QSize frameSize() const{return gpuFrame_.valid()?gpuFrame_.size():frame_.size();}
+    QSize overlayFrameSize() const{return overlayFrame_.valid()?overlayFrame_.size():QSize{};}
     QRectF imageRect() const;
     void setScaling(Scaling scaling){scaling_=scaling;update();}
     Scaling scaling() const{return scaling_;}
@@ -91,6 +96,9 @@ private:
     Scaling scaling_=Scaling::Sharp;
     void release();
     mnm::render::GpuFrame gpuFrame_;std::uint64_t imageUploads_=0;
+    mnm::render::GpuFrame overlayFrame_;
+    QRect overlaySourceRect_;
+    QRectF overlayDestRect_;
     QImage frame_;QSize textureSize_;bool dirty_=false,ready_=false;QString error_;
     QOpenGLShaderProgram shader_,gpuShader_;QOpenGLBuffer vertices_{QOpenGLBuffer::VertexBuffer};
     QOpenGLVertexArrayObject vao_;GLuint texture_=0;

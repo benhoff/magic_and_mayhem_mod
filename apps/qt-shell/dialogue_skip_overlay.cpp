@@ -1,5 +1,6 @@
 #include "dialogue_skip_overlay.hpp"
 #include "gl_viewport.hpp"
+#include "native_viewport_projection.hpp"
 #include "menu_assets.hpp"
 #include "menu_fonts.hpp"
 #include <QApplication>
@@ -51,7 +52,7 @@ DialogueSkipOverlay::DialogueSkipOverlay(GlViewport& viewport):QObject(&viewport
     viewport_.installEventFilter(this);timer_.setInterval(33);
     connect(&timer_,&QTimer::timeout,this,&DialogueSkipOverlay::refresh);timer_.start();
 }
-DialogueSkipOverlay::~DialogueSkipOverlay(){delete button_;}
+DialogueSkipOverlay::~DialogueSkipOverlay(){viewport_.setOverlayRegion({},{});delete button_;}
 bool DialogueSkipOverlay::loadAssets(const QString& root,QString* error){
     layouts_.clear();button_->hide();previous_.reset();dismissed_=0;
     try{
@@ -82,23 +83,40 @@ bool DialogueSkipOverlay::loadAssets(const QString& root,QString* error){
 }
 void DialogueSkipOverlay::refresh(){
     const auto current=card?card():std::nullopt;
-    if(!current){previous_.reset();button_->hide();return;}
+    if(!current){previous_.reset();viewport_.setOverlayRegion({},{});button_->hide();return;}
     if(!previous_||previous_->sequence!=current->sequence){publication_.restart();previous_=current;}
+    const QSize frameSize=viewport_.frameSize();
     if(!viewport_.isVisible()||!viewport_.ready()||!viewport_.error().isEmpty()||
        !publication_.isValid()||publication_.elapsed()>250||current->conversation==dismissed_||
-       current->page<1||current->page>2||viewport_.frameSize()!=current->canvas){button_->hide();return;}
+       current->page<1||current->page>2||frameSize.isEmpty()){
+        viewport_.setOverlayRegion({},{});button_->hide();return;
+    }
     const auto layout=std::find_if(layouts_.begin(),layouts_.end(),[&](const Layout& l){return l.panel==current->panel.size()&&l.canvas==current->canvas;});
-    if(layout==layouts_.end()){button_->hide();return;}
-    const auto image=viewport_.imageRect();const double sx=image.width()/current->canvas.width(),sy=image.height()/current->canvas.height();
-    const auto logical=layout->button.translated(current->panel.topLeft());
-    const QRect position(qRound(image.x()+logical.x()*sx),qRound(image.y()+logical.y()*sy),qRound(logical.width()*sx),qRound(logical.height()*sy));
+    if(layout==layouts_.end()){viewport_.setOverlayRegion({},{});button_->hide();return;}
+    const QRectF projectedPanel=projectDialoguePanelRect(current->panel,current->canvas,frameSize);
+    if(projectedPanel.isEmpty()){viewport_.setOverlayRegion({},{});button_->hide();return;}
+    if(frameSize!=current->canvas){
+        viewport_.setOverlayRegion(current->panel,projectedPanel);
+    }else{
+        viewport_.setOverlayRegion({},{});
+    }
+    const auto image=viewport_.imageRect();
+    const double sx=image.width()/frameSize.width(),sy=image.height()/frameSize.height();
+    const double panelSx=projectedPanel.width()/double(current->panel.width());
+    const double panelSy=projectedPanel.height()/double(current->panel.height());
+    const QRectF logical(projectedPanel.x()+layout->button.x()*panelSx,
+                         projectedPanel.y()+layout->button.y()*panelSy,
+                         layout->button.width()*panelSx,
+                         layout->button.height()*panelSy);
+    const QRect position(qRound(image.x()+logical.x()*sx),qRound(image.y()+logical.y()*sy),
+                         qRound(logical.width()*sx),qRound(logical.height()*sy));
     if(position.width()<44||position.height()<16){button_->hide();return;}
     button_->setFont(mnm::ui::menuFont(button_,mnm::ui::MenuFontRole::Body,0.78*position.height()/24.0));
     button_->setGeometry(position);button_->show();button_->raise();
 }
 bool DialogueSkipOverlay::eventFilter(QObject* object,QEvent* event){
     if(object==&viewport_){
-        if(event->type()==QEvent::Hide){button_->hide();previous_.reset();}
+        if(event->type()==QEvent::Hide){viewport_.setOverlayRegion({},{});button_->hide();previous_.reset();}
         else if(event->type()==QEvent::Resize||event->type()==QEvent::Show)QTimer::singleShot(0,this,&DialogueSkipOverlay::refresh);
     }
     return QObject::eventFilter(object,event);

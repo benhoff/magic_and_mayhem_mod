@@ -18,7 +18,7 @@
  *   51: box_commit_ack, 52: box_commit_selected,
  *   53: resolved_hover_kind, 54: input_mode,
  *   55..58: pe32_viewport[4] (left, top, right, bottom),
- *   59..63: reserved zero.
+ *   59: rim_maint_worlds, 60: rim_maint_cells, 61..63: reserved zero.
  */
 #define MNM_HOST_PICK_SUFFIX ".pick"
 #define MNM_HOST_PICK_ENABLE "MNM_HOST_PICKING"
@@ -82,7 +82,9 @@ enum {
     MNM_HPK_PE32_VP_TOP     = 56u,
     MNM_HPK_PE32_VP_RIGHT   = 57u,
     MNM_HPK_PE32_VP_BOTTOM  = 58u,
-    MNM_HPK_ENGINE_RES_FIRST = 59u
+    MNM_HPK_RIM_MAINT_WORLDS = 59u,
+    MNM_HPK_RIM_MAINT_CELLS  = 60u,
+    MNM_HPK_ENGINE_RES_FIRST = 61u
 };
 
 static inline int mnm_host_pick_header(const unsigned int* p) {

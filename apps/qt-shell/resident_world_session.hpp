@@ -58,6 +58,8 @@ public:
     void saveReport(const QString&);
     QJsonArray ackTimingReport() const;
     std::shared_ptr<HostPickCoordinator> hostPick() const;
+    void setNativeViewport(std::optional<std::array<int,2>> surface);
+    bool nativeViewportActive() const;
 private:
     static bool productionRetired(bool asynchronous,std::uint64_t completed,const mnm::render::GpuProductionQueue::Stats& p){
         return !asynchronous || (p.error.empty() && p.submitted==completed && p.produced==completed && p.taken==completed && !p.outstanding);

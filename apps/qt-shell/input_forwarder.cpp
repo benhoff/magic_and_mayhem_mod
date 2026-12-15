@@ -57,7 +57,8 @@ void InputForwarder::modifiers(Qt::KeyboardModifiers modifiers,int key){
         state_->key(vk,virtualKeys_.values().contains(vk) || (key!=qtKeys[i] && bool(modifiers&flags[i])));}
 }
 void InputForwarder::constrainPosition(){
-    const auto size=viewport_.frameSize();
+    const auto pe32=viewport_.overlayFrameSize();
+    const auto size=!pe32.isEmpty()?pe32:viewport_.frameSize();
     if(size.isEmpty())return;
     position_.setX(qBound(0,position_.x(),size.width()-1));
     position_.setY(qBound(0,position_.y(),size.height()-1));
@@ -157,11 +158,32 @@ void InputForwarder::release(){
     edgeScrollKeys_.clear();edgeScrollVks_.clear();
     const bool hadEdge=edgeScrollDx_!=0 || edgeScrollDy_!=0;
     edgeScrollDx_=0;edgeScrollDy_=0;
-    virtualKeys_.clear();if(state_){constrainPosition();state_->clear();state_->publish(false,position_,viewport_.frameSize());}
+    virtualKeys_.clear();
+    if(state_){
+        constrainPosition();
+        const auto pe32=viewport_.overlayFrameSize();
+        QSize stateSize=!pe32.isEmpty()?pe32:viewport_.frameSize();
+        QPoint statePos=position_;
+        if(stateSize.width()>2048 || stateSize.height()>2048){
+            stateSize=QSize(qMin(stateSize.width(),2048),qMin(stateSize.height(),2048));
+            statePos=QPoint(qBound(0,statePos.x(),stateSize.width()-1),qBound(0,statePos.y(),stateSize.height()-1));
+        }
+        state_->clear();state_->publish(false,statePos,stateSize);
+    }
     if(hadEdge && edgeScrollChanged)edgeScrollChanged(0,0);
 }
 void InputForwarder::heartbeat(){
-    if(state_){constrainPosition();state_->publish(!suspended_ && target_ && viewport_.hasFocus() && viewport_.isVisible(),position_,viewport_.frameSize());}
+    if(state_){
+        constrainPosition();
+        const auto pe32=viewport_.overlayFrameSize();
+        QSize stateSize=!pe32.isEmpty()?pe32:viewport_.frameSize();
+        QPoint statePos=position_;
+        if(stateSize.width()>2048 || stateSize.height()>2048){
+            stateSize=QSize(qMin(stateSize.width(),2048),qMin(stateSize.height(),2048));
+            statePos=QPoint(qBound(0,statePos.x(),stateSize.width()-1),qBound(0,statePos.y(),stateSize.height()-1));
+        }
+        state_->publish(!suspended_ && target_ && viewport_.hasFocus() && viewport_.isVisible(),statePos,stateSize);
+    }
     if(hostPick_.heartbeat)hostPick_.heartbeat(!suspended_ && target_ && viewport_.isVisible());
 }
 bool InputForwarder::skipDialogue(){

@@ -817,6 +817,7 @@ void expandLiveSceneCameraWindow(LiveSceneWorldInput& input,
     input.surface=targetSurface;
     input.viewport=vp;
     input.traversalViewport=reconstruction::terrainTraversalViewport(vp);
+    if (input.particles) input.particles->clip=vp;
     reconstruction::setTerrainCameraViewport(input.camera,vp);
     reconstruction::expandTerrainCameraWindow(input.camera,map.width,map.height,map.layers,vp);
 }

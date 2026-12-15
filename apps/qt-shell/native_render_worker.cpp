@@ -34,8 +34,17 @@ NativeRenderWorker::NativeRenderWorker(GlViewport& v,const QString& path,const Q
             // import another World while this image waits for a GUI lease.
             renderedGeneration_=frame.valid()&&commands_?commands_->presentationGeneration():0;
             renderedNonce_=renderedGeneration_&&world_?world_->nonce():0;
+            const bool useNativeWorld=nativeFullViewportActive_ && nativeWorldFrame_.valid() &&
+                renderedGeneration_!=0 && renderedGeneration_==nativeWorldGeneration_;
+            if(useNativeWorld){
+                renderedOverlay_=std::move(frame);
+                frame=nativeWorldFrame_;
+            }else{
+                renderedOverlay_={};
+            }
             if(renderedGeneration_&&renderedNonce_&&!orderCapture_&&!orderLinesPath_.isEmpty())orderCapture_=std::make_unique<OrderLinesFrameCapture>(orderLinesPath_);
-            renderedOrders_=orderCapture_?orderCapture_->capture(renderedGeneration_,renderedNonce_,frame.size()):OrderLinesSnapshot{};
+            const QSize orderCanvas=(useNativeWorld && renderedOverlay_.valid())?renderedOverlay_.size():frame.size();
+            renderedOrders_=orderCapture_?orderCapture_->capture(renderedGeneration_,renderedNonce_,orderCanvas):OrderLinesSnapshot{};
             rendered_=std::move(frame);frameChanged_=rendered_.valid();
         },[]{return QString();},&surface_,&worldSurface_};
     world_=std::make_unique<ResidentWorldSession>(target,path,game,true);
@@ -44,7 +53,17 @@ NativeRenderWorker::NativeRenderWorker(GlViewport& v,const QString& path,const Q
     commands_=std::make_unique<LiveCommandSession>(target);
     commands_->cpuReadPending=[this](auto ticket){pendingCpuRead_.store(ticket,std::memory_order_release);};
     commands_->cpuReadQueued=[this](const auto& command,const auto& result){if(cpuReadQueued)cpuReadQueued(command,result);};
-    commands_->residentWorld=[this](auto g,auto n){return world_->import(g,n);};
+    commands_->residentWorld=[this](auto g,auto n){
+        auto frame=world_->import(g,n);
+        if(nativeFullViewportActive_ && frame.valid()){
+            nativeWorldFrame_=frame;
+            nativeWorldGeneration_=g;
+        }else{
+            nativeWorldFrame_={};
+            nativeWorldGeneration_=0;
+        }
+        return frame;
+    };
     commands_->residentReady=[this](auto g,auto n){return world_->ready(g,n);};
     commands_->prepareResidentFrames=true;
     commands_->reuseSealedUi=!baselineUiClock_ && qEnvironmentVariableIntValue("MNM_WORLD_FIRST_SEAL_BASELINE")!=1;
@@ -89,14 +108,24 @@ bool NativeRenderWorker::create(const QString& path,quint32 session,quint32 vers
     }
     return true;
 }
+void NativeRenderWorker::setNativeViewport(std::optional<QSize> size){
+    if(size && (size->width()<320 || size->height()<240 || size->width()>4096 || size->height()>4096))
+        size.reset();
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if(desiredNativeViewport_==size)return;
+        desiredNativeViewport_=size;
+    }
+    wake_.notify_one();
+}
 bool NativeRenderWorker::poll(bool normalQuit,bool drawAllowed,bool paused){
-    mnm::render::GpuFrame frame;OrderLinesSnapshot orders;
+    mnm::render::GpuFrame frame,overlay;OrderLinesSnapshot orders;
     std::uint64_t serial=0,generation=0,nonce=0;bool recovering=false;
     {GlViewport::ActivityScope pickup(&viewport_,GlViewport::Activity::RenderStatusPickup);
      {
         std::lock_guard<std::mutex> lock(mutex_);
         normalQuit_=normalQuit;drawAllowed_=drawAllowed;paused_=paused;if(!drawAllowed||paused)performancePreviousPaint_=0;
-        status_=published_;frame=std::move(readyFrame_);orders=std::move(readyOrders_);
+        status_=published_;frame=std::move(readyFrame_);overlay=std::move(readyOverlayFrame_);orders=std::move(readyOrders_);
         serial=readySerial_;generation=readyGeneration_;nonce=readyNonce_;
         recovering=graphicsRecoveryPending_;
      }
@@ -116,6 +145,7 @@ bool NativeRenderWorker::poll(bool normalQuit,bool drawAllowed,bool paused){
     }
     if(!status_.error.isEmpty())return false;
     if(frame.valid() && !paused && !recovering){
+        viewport_.setOverlayFrame(std::move(overlay));
         viewport_.setGpuFrame(std::move(frame),serial,generation,nonce);
         if(orderLinesPresented)orderLinesPresented(std::move(orders));
         if(frameTrace_.enabled()||(performance_&&performance_->enabled())){
@@ -132,13 +162,14 @@ bool NativeRenderWorker::requestGraphicsRecovery(){
     if(!durableGraphics_ || !started_)return false;
     std::lock_guard<std::mutex> lock(mutex_);
     if(stop_ || graphicsRecoveries_>=3 || !viewport_.ready() || !viewport_.context())return false;
-    viewport_.setGpuFrame({});readyFrame_={};readyOrders_.reset();recoveryShare_=viewport_.context();graphicsRecoveryPending_=true;wake_.notify_one();return true;
+    viewport_.setOverlayFrame({});viewport_.setGpuFrame({});readyFrame_={};readyOverlayFrame_={};readyOrders_.reset();recoveryShare_=viewport_.context();graphicsRecoveryPending_=true;wake_.notify_one();return true;
 }
 void NativeRenderWorker::abort(){join(false);}
 bool NativeRenderWorker::finishProducer(bool normalQuitAccepted){join(true,normalQuitAccepted);return status_.error.isEmpty()&&ended();}
 void NativeRenderWorker::join(bool producerExited,bool normalQuitAccepted){
     // Return the GUI lease before joining. The worker retains every exported
     // texture until its last consumer lease is gone, and destroys it itself.
+    viewport_.setOverlayFrame({});
     viewport_.setGpuFrame({});
     // On failure the worker parks before cleanup. Recreate a destroyed GUI
     // platform target solely for GL deletion; the old session remains failed.
@@ -148,7 +179,7 @@ void NativeRenderWorker::join(bool producerExited,bool normalQuitAccepted){
         surface_.create();
         std::lock_guard<std::mutex> lock(mutex_);surfaceLossTargetRestored_=surface_.isValid();
     }
-    {std::lock_guard<std::mutex> lock(mutex_);if(normalQuitAccepted)normalQuit_=true;stop_=true;producerExited_=producerExited;readyFrame_={};readyOrders_.reset();}
+    {std::lock_guard<std::mutex> lock(mutex_);if(normalQuitAccepted)normalQuit_=true;stop_=true;producerExited_=producerExited;readyFrame_={};readyOverlayFrame_={};readyOrders_.reset();}
     wake_.notify_one();
     if(started_){wait();std::lock_guard<std::mutex> lock(mutex_);status_=published_;}
     else{commands_.reset();world_.reset();}
@@ -196,7 +227,7 @@ void NativeRenderWorker::testSurfaceLoss(){
 }
 void NativeRenderWorker::run(){
     mnm::render::DiagnosticCall::reset();
-    std::vector<mnm::render::GpuFrame> leases;
+    std::vector<mnm::render::GpuFrame> leases,overlayLeases;
     bool mediaPaused=false;
     NativeWorkerStatusGate statusGate(statusEveryTurn_);
     WorldImportWait importWait;
@@ -265,11 +296,23 @@ void NativeRenderWorker::run(){
             NativeFrameTrace::Turn trace;trace.begin=frameTrace_.stamp();trace.turn=turns_;
             bool stop,exited,quit,draw,pause,request,recover;
             QOpenGLContext* recoveryShare=nullptr;
-            {std::lock_guard<std::mutex> lock(mutex_);stop=stop_;exited=producerExited_;quit=normalQuit_;draw=drawAllowed_;pause=paused_;request=requestStop_;requestStop_=false;recover=graphicsRecoveryPending_;recoveryShare=recoveryShare_;}
+            std::optional<QSize> desiredNativeViewport;
+            {std::lock_guard<std::mutex> lock(mutex_);stop=stop_;exited=producerExited_;quit=normalQuit_;draw=drawAllowed_;pause=paused_;request=requestStop_;requestStop_=false;recover=graphicsRecoveryPending_;recoveryShare=recoveryShare_;desiredNativeViewport=desiredNativeViewport_;}
             if(stop){
                 if(exited){world_->poll(quit);commands_->finishProducer();}
                 else{world_->abort("Render owner cancelled");commands_->abort();}
                 updateStatus();save();break;
+            }
+            if(desiredNativeViewport!=appliedNativeViewport_){
+                appliedNativeViewport_=desiredNativeViewport;
+                const bool active=appliedNativeViewport_.has_value() && world_->nativeViewportActive();
+                nativeFullViewportActive_=active;
+                if(active){
+                    world_->setNativeViewport(std::array<int,2>{appliedNativeViewport_->width(),appliedNativeViewport_->height()});
+                }else{
+                    world_->setNativeViewport(std::nullopt);
+                    nativeWorldFrame_={};nativeWorldGeneration_=0;
+                }
             }
             if(recover){
                 share_=recoveryShare;world_->recoverGraphics();commands_->recoverGraphics();frameChanged_=rendered_.valid();
@@ -349,7 +392,7 @@ void NativeRenderWorker::run(){
                         !generation?RenderDeadlineProbe::IncompleteUi:(baselineUiClock_&&presents)?RenderDeadlineProbe::UiPublication:RenderDeadlineProbe::RenderAttempt;
                     deadlineProbe_.observe(state.deadline,now,RenderDeadlineProbe::Reason(reason));
                 }
-                if(!pause && (baselineUiClock_?(before==after && draw):nativeDisplayEligible(draw,state.replayPending,displayedCompleted,generation,state.replayGeneration))){
+                if(!pause && !nativeFullViewportActive_ && (baselineUiClock_?(before==after && draw):nativeDisplayEligible(draw,state.replayPending,displayedCompleted,generation,state.replayGeneration))){
                     if(generation){auto frame=world_->drawIndependent(generation);if(frame.valid()){
                         QElapsedTimer clock;clock.start();
                         if(!(baselineUiClock_?commands_->presentPrepared(frame,generation):commands_->presentSealed(frame,generation)))throw std::runtime_error(commands_->error().toStdString());
@@ -381,7 +424,16 @@ void NativeRenderWorker::run(){
                             {"commands",int(result?result->commands:0)},{"mode",int(result?result->displayMode:0)},
                             {"surface",int(result?result->displaySurface:0)},{"sealed_world",QString::number(result?result->displaySealedGeneration:0)},
                             {"width",frozen.size().width()},{"height",frozen.size().height()}});
-                        std::lock_guard<std::mutex> lock(mutex_);trace.published=frameTrace_.stamp();readyFrame_=std::move(frozen);readySerial_=exports_;readyGeneration_=renderedGeneration_;readyNonce_=renderedNonce_;readyOrders_=renderedOrders_;
+                        mnm::render::GpuFrame frozenOverlay;
+                        if(renderedOverlay_.valid()){
+                            overlayLeases.erase(std::remove_if(overlayLeases.begin(),overlayLeases.end(),[&](const auto& f){
+                                return f.unique() && f.size()!=renderedOverlay_.size();
+                            }),overlayLeases.end());
+                            auto ovAvail=std::find_if(overlayLeases.begin(),overlayLeases.end(),[&](const auto& f){return f.unique() && f.size()==renderedOverlay_.size();});
+                            if(ovAvail!=overlayLeases.end()){frozenOverlay=renderedOverlay_.snapshot(std::move(*ovAvail));*ovAvail=frozenOverlay;}
+                            else if(overlayLeases.size()<2){frozenOverlay=renderedOverlay_.snapshot();overlayLeases.push_back(frozenOverlay);}
+                        }
+                        std::lock_guard<std::mutex> lock(mutex_);trace.published=frameTrace_.stamp();readyFrame_=std::move(frozen);readyOverlayFrame_=std::move(frozenOverlay);readySerial_=exports_;readyGeneration_=renderedGeneration_;readyNonce_=renderedNonce_;readyOrders_=renderedOrders_;
                         frameChanged_=false;
                     }else{
                         // Keep the latest completed image pending. A GUI lease
@@ -430,10 +482,10 @@ void NativeRenderWorker::run(){
         catch(const std::exception& cleanup){std::lock_guard<std::mutex> lock(mutex_);published_.error=failure+"; cleanup: "+QString::fromUtf8(cleanup.what());}
         {std::lock_guard<std::mutex> lock(mutex_);if(published_.error.isEmpty())published_.error=failure;}
     }
-    {std::lock_guard<std::mutex> lock(mutex_);readyFrame_={};readyOrders_.reset();}
+    {std::lock_guard<std::mutex> lock(mutex_);readyFrame_={};readyOverlayFrame_={};readyOrders_.reset();}
     const auto* result=commands_->result();
     const auto commandSurfaces=result?result->liveSurfaces:0,rendererSurfaces=result?result->stats.surfaces:0;
-    rendered_={};renderedOrders_.reset();orderCapture_.reset();leases.clear();commands_.reset();world_.reset();
+    rendered_={};renderedOverlay_={};nativeWorldFrame_={};renderedOrders_.reset();orderCapture_.reset();leases.clear();overlayLeases.clear();commands_.reset();world_.reset();
     if(surfaceLossProbe_)surfaceLossProbe_->retired(surfaceLossTargetRestored_,commandSurfaces,rendererSurfaces,bool(commands_),bool(world_),rendered_.valid()||readyFrame_.valid()||!leases.empty());
     acceptance_.append("retired",QJsonObject{{"export_leases",0},{"command_owner",false},{"world_owner",false}});acceptance_.finish();
 }

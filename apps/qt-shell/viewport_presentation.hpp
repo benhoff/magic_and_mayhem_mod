@@ -34,6 +34,7 @@ public:
     // Session supplies semantic progress; widgets never read engine storage.
     std::function<std::optional<GameplayFpsProgress>()> gameplayProgress;
     std::function<std::optional<CreatureHover>()> creatureHover;
+    std::function<bool()> decoupledHover;
     std::function<std::optional<CursorShapeState>()> cursorShape;
     void show();
 protected:

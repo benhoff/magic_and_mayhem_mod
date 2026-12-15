@@ -73,8 +73,9 @@ void ViewportPresentation::updateHover(){
     updateNativeCursor();
     const QPoint cursor=viewport_.mapFromGlobal(QCursor::pos());QPoint imagePoint;
     const auto hit=creatureHover?creatureHover():std::nullopt;
+    const bool decoupled=decoupledHover && decoupledHover();
     if(!creatureTitlesVisible_||!hasFrame()||!window_.isActiveWindow()||QApplication::mouseButtons()!=Qt::NoButton||
-       !viewport_.imagePoint(cursor,imagePoint)||!hit||imagePoint!=hit->point){resetHover();return;}
+       !viewport_.imagePoint(cursor,imagePoint)||!hit||(!decoupled && imagePoint!=hit->point)){resetHover();return;}
     if(!hover_||!hover_->sameCreature(*hit)||(cursor-hoverOrigin_).manhattanLength()>6){
         hover_=hit;hoverOrigin_=cursor;hoverClock_.start();hoverPublication_.start();creatureLabel_->hide();
     }else if(hit->sequence!=hover_->sequence){hover_=hit;hoverPublication_.restart();}

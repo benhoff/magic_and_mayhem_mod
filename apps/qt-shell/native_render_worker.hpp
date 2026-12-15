@@ -34,6 +34,7 @@ public:
     const mnm::render::CommandResult* result() const{return status_.hasResult?&status_.result:nullptr;}
     QJsonObject report() const{return status_.report;}
     std::shared_ptr<HostPickCoordinator> hostPick() const{return world_?world_->hostPick():nullptr;}
+    void setNativeViewport(std::optional<QSize> size);
     std::function<void()> framePresented;
     // GUI callback, delivered atomically with the picked-up image/identity.
     std::function<void(OrderLinesSnapshot)> orderLinesPresented;
@@ -69,6 +70,11 @@ private:
     std::unique_ptr<ResidentWorldSession> world_;
     std::unique_ptr<LiveCommandSession> commands_;
     mnm::render::GpuFrame rendered_,readyFrame_;
+    mnm::render::GpuFrame renderedOverlay_,readyOverlayFrame_;
+    mnm::render::GpuFrame nativeWorldFrame_;
+    std::uint64_t nativeWorldGeneration_=0;
+    bool nativeFullViewportActive_=false;
+    std::optional<QSize> desiredNativeViewport_,appliedNativeViewport_;
     std::uint64_t renderedGeneration_=0,renderedNonce_=0;
     std::mutex mutex_;
     std::condition_variable wake_;

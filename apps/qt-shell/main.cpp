@@ -16,6 +16,7 @@
 #include "box_select_overlay.hpp"
 #include "host_pick_coordinator.hpp"
 #include "live_gameplay_hud.hpp"
+#include "native_viewport_projection.hpp"
 #include "audio_cli.hpp"
 #include "voice_bridge.hpp"
 #include "music_bridge.hpp"
@@ -345,6 +346,10 @@ public:
             presentation_=std::make_unique<ViewportPresentation>(*this,*gl_,presentation);
             presentation_->gameplayProgress=[this]{return liveMenus_?liveMenus_->gameplayProgress():std::nullopt;};
             presentation_->creatureHover=[this]{return liveMenus_?liveMenus_->creatureHover():std::nullopt;};
+            presentation_->decoupledHover=[this]{
+                auto hp=renderWorker_?renderWorker_->hostPick():(residentWorld_?residentWorld_->hostPick():nullptr);
+                return hp && hp->active();
+            };
             presentation_->cursorShape=[this]{return liveMenus_?liveMenus_->cursorShape():std::nullopt;};
             presentation_->loadCursorsFromDirectory(QDir(repo_).filePath("working/game-nocd/Cursors"));
             if(input_){
@@ -375,7 +380,10 @@ public:
                 auto* hudToggle=new QPushButton("Native HUD",this);
                 hudToggle->setObjectName("toggleNativeHud");hudToggle->setCheckable(true);
                 hudToggle->setChecked(liveHud_->isVisible());
-                connect(hudToggle,&QPushButton::toggled,liveHud_,&QWidget::setVisible);
+                connect(hudToggle,&QPushButton::toggled,this,[this](bool on){
+                    liveHud_->setVisible(on);
+                    syncNativeViewport();
+                });
                 toolbar->addWidget(hudToggle);
                 connect(liveHud_,&LiveGameplayHud::spellSlotRequested,this,[this](std::uint32_t slot){
                     if(liveMenus_&&liveMenus_->hudActionsAvailable())liveMenus_->hudActions().selectSpellSlot(slot);
@@ -438,6 +446,7 @@ public:
         const auto pollFrame=[this]{
             if(!stream_)return;
             if(renderWorker_){
+                syncNativeViewport();
                 GlViewport::ActivityScope guiActivity(gl_,GlViewport::Activity::PresentationPoll);
                 if(liveMenus_)liveMenus_->renderingProgress(renderWorker_->pendingCpuRead(),renderWorker_->pendingWorldImport());
                 if(!renderWorker_->poll(liveMenus_&&liveMenus_->normalQuitAccepted(),gl_->isVisible()&&(!menuStack_||menuStack_->currentWidget()==viewport_),media_&&media_->movieActive()) || !gl_->error().isEmpty()){
@@ -632,6 +641,7 @@ private:
                     // Repeated copied status does not re-run widget transitions.
                     renderWorker_->stateChanged=[this,stateChanged](auto state){if(state!=lastRenderState_){lastRenderState_=state;stateChanged(state);}};
                     if(!renderWorker_->create(commandPath,session,wireVersion,120000)){statusBar()->showMessage(renderWorker_->error());return false;}
+                    syncNativeViewport();
                     frames_.setInterval(1);
                 }else{
                     commands_=std::make_unique<LiveCommandSession>(*gl_);
@@ -663,6 +673,15 @@ private:
             }
         if(nativeCommands_)gl_->show();
         return true;
+    }
+    void syncNativeViewport(){
+        if(!renderWorker_ || !gl_)return;
+        if(!liveHud_ || !liveHud_->isVisible()){
+            renderWorker_->setNativeViewport(std::nullopt);
+            return;
+        }
+        renderWorker_->setNativeViewport(
+            computeNativeWorldViewportSize(gl_->size(),qEnvironmentVariable("MNM_NATIVE_VIEWPORT")));
     }
     void start(bool check){
         if(restarting_||process_.state()!=QProcess::NotRunning||(liveMenus_&&liveMenus_->running()))return;
@@ -800,7 +819,11 @@ private:
         if(opengl_ && !nativeFallback_){
             xcb_window_t target=0;
             const bool desktopCoordinates=inputState_&&inputState_->desktopCoordinates();
-            if(candidates.size()==1){host_.lowerDesktop(candidates.front());if(!gl_->frameSize().isEmpty())target=desktopCoordinates?host_.desktopInputWindow(candidates.front(),gl_->frameSize()):host_.inputWindow(candidates.front(),gl_->frameSize());}
+            if(candidates.size()==1){
+                host_.lowerDesktop(candidates.front());
+                const QSize pe32Size=!gl_->overlayFrameSize().isEmpty()?gl_->overlayFrameSize():gl_->frameSize();
+                if(!pe32Size.isEmpty())target=desktopCoordinates?host_.desktopInputWindow(candidates.front(),pe32Size):host_.inputWindow(candidates.front(),pe32Size);
+            }
             input_->setTarget(target,desktopCoordinates&&target?candidates.front():0);return;
         }
         if(candidates.size()==1 && attach(candidates.front()))return;

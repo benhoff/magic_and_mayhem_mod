@@ -161,6 +161,17 @@ ResidentWorldSession::~ResidentWorldSession(){if(snapshotQueue_)snapshotQueue_->
 std::shared_ptr<HostPickCoordinator> ResidentWorldSession::hostPick() const {
     return liveScene_?liveScene_->hostPick():nullptr;
 }
+void ResidentWorldSession::setNativeViewport(std::optional<std::array<int,2>> surface) {
+    if (!liveScene_) return;
+    if (surface && (*surface)[0]>=320 && (*surface)[1]>=240 && (*surface)[0]<=4096 && (*surface)[1]<=4096) {
+        liveScene_->setTargetViewport(surface,std::array<int,4>{0,0,(*surface)[0],(*surface)[1]});
+    } else {
+        liveScene_->setTargetViewport(std::nullopt,std::nullopt);
+    }
+}
+bool ResidentWorldSession::nativeViewportActive() const {
+    return liveScene_ && !liveSceneTerrainBatch_ && liveScene_->hostBypassActive();
+}
 void ResidentWorldSession::abort(const QString& error){error_=error;channel_.cancel();}
 void ResidentWorldSession::checkpointGraphics(){if(renderer_ && !renderer_->hasRecoveryCheckpoint())renderer_->checkpointRecovery();}
 void ResidentWorldSession::recoverGraphics(){

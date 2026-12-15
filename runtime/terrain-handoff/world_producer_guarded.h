@@ -29,11 +29,14 @@
  * producer/sort/sweep path.
  */
 #include "../../reconstruction/rendering/scene_picking_state.h"
+#include "../../reconstruction/rendering/rim_maintenance_window.h"
 #include "../../protocols/include/mnm/host_pick_v1.h"
 
 typedef struct {
     u32 flags;
     u32 map_generation;
+    u32 viewport_w;
+    u32 viewport_h;
     int ground_x, ground_y, ground_z;
     int ground_depth, actor_depth, artifact_depth;
     u32 actor_slot;
@@ -74,10 +77,12 @@ typedef struct {
 
     MnmScenePickState pick;
     HostPickSnapshot host_pick;
+    MnmRimWindow rim_window;
 } WorldProducerBypassState;
 
 static int live_scene_producer_bypass_installed;
 static WorldProducerBypassState wp_bypass;
+static u32 wp_visited_bits[(128u * 128u * 32u) / 32u];
 
 static u32* host_pick_words;
 static int host_pick_opened;
@@ -88,6 +93,8 @@ static u32 host_pick_applied_worlds;
 static u32 host_pick_sync_clicks;
 static u32 host_pick_commit_ack;
 static u32 host_pick_commit_selected;
+static u32 host_pick_rim_maint_worlds;
+static u32 host_pick_rim_maint_cells;
 
 static void host_pick_close(void) {
     if (host_pick_words) {
@@ -134,7 +141,7 @@ static void host_pick_open(void) {
     host_pick_words = p;
 }
 
-static int host_pick_read(HostPickSnapshot* out) {
+static int host_pick_read_raw(HostPickSnapshot* out, int require_valid_flag) {
     if (!host_pick_words) host_pick_open();
     if (!host_pick_words || !out) return 0;
     u32* p = host_pick_words;
@@ -160,9 +167,12 @@ static int host_pick_read(HostPickSnapshot* out) {
     if (is_active != 1u || !hb || (flags & ~MNM_HOST_PICK_ALL_FLAGS) != 0u ||
         (now - host_pick_seen_tick) > MNM_HOST_PICK_LEASE_MS)
         return 0;
-    if (!(flags & MNM_HOST_PICK_FLAG_VALID) || map_gen != generation) return 0;
+    if (map_gen != generation) return 0;
+    if (require_valid_flag && !(flags & MNM_HOST_PICK_FLAG_VALID)) return 0;
     out->flags = flags;
     out->map_generation = map_gen;
+    out->viewport_w = buf[MNM_HPK_VIEWPORT_W - MNM_HPK_ACTIVE];
+    out->viewport_h = buf[MNM_HPK_VIEWPORT_H - MNM_HPK_ACTIVE];
     out->ground_x = (int)buf[MNM_HPK_GROUND_X - MNM_HPK_ACTIVE];
     out->ground_y = (int)buf[MNM_HPK_GROUND_Y - MNM_HPK_ACTIVE];
     out->ground_z = (int)buf[MNM_HPK_GROUND_Z - MNM_HPK_ACTIVE];
@@ -178,6 +188,10 @@ static int host_pick_read(HostPickSnapshot* out) {
     return 1;
 }
 
+static int host_pick_read(HostPickSnapshot* out) {
+    return host_pick_read_raw(out, 1);
+}
+
 static void host_pick_publish_feedback(u32 receiver, u32 hover_kind) {
     if (!host_pick_words) return;
     u32* p = host_pick_words;
@@ -190,7 +204,8 @@ static void host_pick_publish_feedback(u32 receiver, u32 hover_kind) {
         host_pick_applied_worlds, host_pick_sync_clicks,
         host_pick_commit_ack, host_pick_commit_selected,
         hover_kind, mode, vp[0], vp[1], vp[2], vp[3],
-        0u, 0u, 0u, 0u, 0u
+        host_pick_rim_maint_worlds, host_pick_rim_maint_cells,
+        0u, 0u, 0u
     };
     const u32 seq = __atomic_load_n(p + MNM_HPK_ENGINE_SEQ, __ATOMIC_RELAXED);
     __atomic_store_n(p + MNM_HPK_ENGINE_SEQ, seq + 1u, __ATOMIC_SEQ_CST);
@@ -499,6 +514,47 @@ static int live_scene_producer_bypass_begin(u32 receiver, u32 view, u32 scene_by
 
     wp_bypass.active = 1;
     wp_bypass.host_pick_active = host_pick_read(&wp_bypass.host_pick);
+    wp_bypass.rim_window.active = 0;
+    {
+        HostPickSnapshot vp_snap;
+        const HostPickSnapshot* src = wp_bypass.host_pick_active
+            ? &wp_bypass.host_pick
+            : (host_pick_read_raw(&vp_snap, 0) ? &vp_snap : 0);
+        if (src && src->viewport_w > 0u && src->viewport_h > 0u) {
+            const int pe_l = (int)word((void*)(receiver + 0x11u));
+            const int pe_t = (int)word((void*)(receiver + 0x15u));
+            const int pe_r = (int)word((void*)(receiver + 0x19u));
+            const int pe_b = (int)word((void*)(receiver + 0x1du));
+            const u32 pe_w = pe_r > pe_l ? (u32)(pe_r - pe_l) : 0u;
+            const u32 pe_h = pe_b > pe_t ? (u32)(pe_b - pe_t) : 0u;
+            MnmRimCamera rc;
+            rc.width = g.width;
+            rc.height = g.height;
+            rc.layers = g.layers;
+            rc.view = view;
+            rc.cutLevel = word((void*)(receiver + 0x61u));
+            rc.mode = word((void*)(receiver + 0x6du));
+            rc.column = (int)word((void*)(receiver + 0x39u));
+            rc.row = (int)word((void*)(receiver + 0x3du));
+            rc.f41 = (int)word((void*)(receiver + 0x41u));
+            rc.f45 = (int)word((void*)(receiver + 0x45u));
+            rc.f49 = (int)word((void*)(receiver + 0x49u));
+            rc.f4d = (int)word((void*)(receiver + 0x4du));
+            rc.nativeWidth = src->viewport_w;
+            rc.nativeHeight = src->viewport_h;
+            rc.pe32Width = pe_w;
+            rc.pe32Height = pe_h;
+            if (mnm_rim_window_init(&rc, &wp_bypass.rim_window)) {
+                const u32 total_cells = g.bytes / 12u;
+                const u32 words_needed = (total_cells + 31u) >> 5;
+                if (words_needed <= (sizeof(wp_visited_bits) / sizeof(wp_visited_bits[0]))) {
+                    zero((u8*)wp_visited_bits, words_needed * 4u);
+                } else {
+                    wp_bypass.rim_window.active = 0;
+                }
+            }
+        }
+    }
     wp_bypass.receiver = receiver;
     wp_bypass.queue = q;
     wp_bypass.view = view;
@@ -524,8 +580,86 @@ static int live_scene_producer_bypass_begin(u32 receiver, u32 view, u32 scene_by
     return 1;
 }
 
+static void wp_run_rim_maintenance(void) {
+    if (!wp_bypass.rim_window.active) return;
+    const MnmRimWindow* w = &wp_bypass.rim_window;
+    const Grid* g = &wp_bypass.grid;
+    const u32 total_cells = g->bytes / 12u;
+    u32 rim_cells = 0u;
+    for (u32 z = 0u; z < w->maxLayers; ++z) {
+        const u32 layer_base = z * g->height;
+        for (u32 r = 0u; r < w->span; ++r) {
+            MnmRimRowRange range;
+            if (!mnm_rim_row_range(w, z, r, &range)) continue;
+            for (u32 col = range.colBegin; col < range.colEnd; ++col) {
+                unsigned cx = 0u, cy = 0u;
+                mnm_rim_map_cell(w, r, col, &cx, &cy);
+                const u32 cell_idx = (layer_base + cy) * g->width + cx;
+                if (cell_idx >= total_cells) continue;
+                const u32 bit = 1u << (cell_idx & 31u);
+                if (wp_visited_bits[cell_idx >> 5] & bit) continue;
+                wp_visited_bits[cell_idx >> 5] |= bit;
+
+                const u32 here = g->cells + cell_idx * 12u;
+                const u32 flags8 = half((const u8*)(here + 8u));
+                const u32 flags10 = half((const u8*)(here + 10u));
+                if ((flags10 & 0x4000u) || (z != wp_bypass.water_layer && (flags8 & 0x80u)))
+                    continue;
+
+                const u32 eff_head = half((const u8*)(here + 2u));
+                const u32 actor_id = half((const u8*)(here + 4u));
+                if (eff_head == 0xffffu && actor_id == 0xffffu) continue;
+                ++rim_cells;
+
+                /* #3 Effect chain maintenance: stale-head unlink (0x49bd20) and cut (0x49a600). */
+                if (eff_head != 0xffffu && wp_bypass.effect_base && wp_bypass.effect_cap) {
+                    u32 guard = 0u;
+                    for (u32 slot = eff_head; slot != 0xffffu && slot < wp_bypass.effect_cap && guard < wp_bypass.effect_cap; ++guard) {
+                        const u32 ep = wp_bypass.effect_base + slot * 0x22eu;
+                        if (!word((void*)(ep + 4u)) || word((void*)(ep + 8u)) != cx ||
+                            word((void*)(ep + 12u)) != cy || word((void*)(ep + 16u)) != z) {
+                            ((void (__attribute__((thiscall)) *)(u32, u32))0x49bd20u)(ep, here);
+                        } else if (((u32 (__attribute__((thiscall)) *)(u32, u32))0x49a600u)(ep, here)) {
+                            break;
+                        }
+                        slot = half((const u8*)(ep + 0x1a0u));
+                    }
+                }
+
+                /* #2 Occupancy bit-0 repair & #1 local first-discovery sight propagation. */
+                if (actor_id != 0xffffu && wp_bypass.actor_base && actor_id < wp_bypass.actor_cap) {
+                    const u32 a = wp_bypass.actor_base + actor_id * 0xe4bu;
+                    if (word((void*)(a + 4u))) {
+                        const u32 ax0 = word((void*)(a + 8u));
+                        const u32 ay0 = word((void*)(a + 12u));
+                        const u32 az0 = word((void*)(a + 16u));
+                        const u32 behavior = word((void*)(a + 0x5ecu));
+                        if (ax0 < g->width && ay0 < g->height && az0 < g->layers) {
+                            const u32 occ_cell = g->cells + ((az0 * g->height + ay0) * g->width + ax0) * 12u;
+                            if (behavior == 1u && !(half((const u8*)(occ_cell + 10u)) & 1u)) {
+                                *(u16*)(occ_cell + 10u) |= 1u;
+                            }
+                        }
+                        if (wp_bypass.local_player < 8u) {
+                            const u32 sight_addr = a + 0x24u + wp_bypass.local_player * 4u;
+                            if (!word((void*)sight_addr) && ((Call0)0x506220u)((void*)a)) {
+                                const u32 src = ((Call1)0x466870u)((void*)0x643a80u, wp_bypass.local_player);
+                                ((void (__attribute__((thiscall)) *)(u32, u32, u32, u32))0x508ca0u)(
+                                    a, 1u, wp_bypass.local_player, src);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    ++host_pick_rim_maint_worlds;
+    host_pick_rim_maint_cells += rim_cells;
+}
+
 static void live_scene_producer_bypass_after_traversal(u32 receiver) {
     if (!wp_bypass.active || wp_bypass.receiver != receiver) return;
+    wp_run_rim_maintenance();
     if (wp_bypass.host_pick_active) {
         /* Re-read latest synchronous host pick so fast pointer moves during traversal apply immediately. */
         HostPickSnapshot latest;
@@ -617,6 +751,10 @@ static void wp_visit_cell(u32 receiver) {
     const Grid* g = &wp_bypass.grid;
     if (here < g->cells || here >= g->cells + g->bytes || (here - g->cells) % 12u != 0u)
         return;
+    if (wp_bypass.rim_window.active) {
+        const u32 cell_idx = (here - g->cells) / 12u;
+        wp_visited_bits[cell_idx >> 5] |= (1u << (cell_idx & 31u));
+    }
 
     const u32 cx = word((void*)(receiver + 0x7du));
     const u32 cy = word((void*)(receiver + 0x81u));

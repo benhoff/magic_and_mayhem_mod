@@ -1,5 +1,6 @@
 #include "order_lines_overlay.hpp"
 #include "gl_viewport.hpp"
+#include "native_viewport_projection.hpp"
 #include <QPainter>
 #include <QPainterPath>
 #include "creature_hover.hpp"
@@ -54,12 +55,17 @@ void OrderLinesOverlay::setFrame(OrderLinesSnapshot frame){
 void OrderLinesOverlay::paint(QPainter& painter){
  const auto current=frame_;
  if(enabled&&!enabled())return;
- if(!current||current->generation!=viewport_.frameGeneration()||current->nonce!=viewport_.frameNonce()||(current->lines.empty()&&current->statuses.empty())||!viewport_.window()->isActiveWindow()||viewport_.frameSize()!=current->canvas)return;
+ const QSize frameSize=viewport_.frameSize();
+ if(!current||current->generation!=viewport_.frameGeneration()||current->nonce!=viewport_.frameNonce()||(current->lines.empty()&&current->statuses.empty())||!viewport_.window()->isActiveWindow()||frameSize.isEmpty())return;
  const auto image=viewport_.imageRect();if(image.isEmpty())return;
- const double sx=image.width()/current->canvas.width(),sy=image.height()/current->canvas.height();
- const auto point=[&](QPointF p){return QPointF(image.left()+p.x()*sx,image.top()+p.y()*sy);};
+ const double sx=image.width()/frameSize.width(),sy=image.height()/frameSize.height();
+ const auto point=[&](QPointF p){
+  const auto np=projectOrderPointToNativeViewport(p,current->viewport,current->canvas,frameSize);
+  return QPointF(image.left()+np.x()*sx,image.top()+np.y()*sy);
+ };
  painter.save();painter.setRenderHint(QPainter::Antialiasing);
- const auto world=current->viewport;painter.setClipRect(QRectF(point(world.topLeft()),QSizeF(world.width()*sx,world.height()*sy)).intersected(image));
+ const auto world=nativeOrderClipRect(current->viewport,current->canvas,frameSize);
+ painter.setClipRect(QRectF(image.left()+world.x()*sx,image.top()+world.y()*sy,world.width()*sx,world.height()*sy).intersected(image));
  for(const auto& line:groups_){
   const QPointF a=point(line.from),b=point(line.to);QPainterPath path;path.moveTo(a);path.lineTo(b);
   const QColor colour=line.kind==MNM_ORDER_LINE_MOVE?QColor(90,215,255,230):line.kind==MNM_ORDER_LINE_ATTACK?QColor(255,110,100,230):QColor(145,235,140,230);
@@ -78,12 +84,15 @@ void OrderLinesOverlay::paint(QPainter& painter){
 }
 
 void OrderLinesOverlay::paintStatuses(QPainter& painter,const OrderLines& frame,const QRectF& image,double sx,double sy){
- const QRectF world(image.left()+frame.viewport.x()*sx,image.top()+frame.viewport.y()*sy,frame.viewport.width()*sx,frame.viewport.height()*sy);
+ const QSize frameSize=viewport_.frameSize();
+ const QRect clipWorld=nativeOrderClipRect(frame.viewport,frame.canvas,frameSize);
+ const QRectF world(image.left()+clipWorld.x()*sx,image.top()+clipWorld.y()*sy,clipWorld.width()*sx,clipWorld.height()*sy);
  if(world.width()<18||world.height()<18)return;
  const auto cursor=viewport_.mapFromGlobal(QCursor::pos());
  for(const auto& status:frame.statuses){
-  if(!frame.viewport.contains(status.point))continue;
-  QPointF center(image.left()+status.point.x()*sx,image.top()+(status.point.y()-32)*sy);
+  const QPointF projected=projectOrderPointToNativeViewport(QPointF(status.point),frame.viewport,frame.canvas,frameSize);
+  if(!QRectF(clipWorld).contains(projected))continue;
+  QPointF center(image.left()+projected.x()*sx,image.top()+(projected.y()-32)*sy);
   center.setX(qBound(world.left()+9,center.x(),world.right()-9));
   center.setY(qBound(world.top()+9,center.y(),world.bottom()-9));
   const bool returning=status.kind==MNM_CREATURE_RETURN;

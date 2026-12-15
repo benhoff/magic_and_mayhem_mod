@@ -43,6 +43,8 @@ struct HostPickFeedback {
     std::uint32_t boxCommitSelected = 0;
     std::uint32_t resolvedHoverKind = 0;
     std::uint32_t inputMode = 0;
+    std::uint32_t rimMaintWorlds = 0;
+    std::uint32_t rimMaintCells = 0;
     QRect pe32Viewport;
     bool fresh = false;
 };
@@ -123,7 +125,7 @@ public:
         __atomic_thread_fence(__ATOMIC_ACQUIRE);
         if (seq != __atomic_load_n(words_ + MNM_HPK_ENGINE_SEQ, __ATOMIC_ACQUIRE))
             return std::nullopt;
-        for (unsigned i = 10u; i < 15u; ++i)
+        for (unsigned i = 12u; i < 15u; ++i)
             if (row[i] != 0u) return std::nullopt;
 
         if (seq != lastFeedbackSeq_) {
@@ -146,6 +148,8 @@ public:
         fb.boxCommitSelected = row[3];
         fb.resolvedHoverKind = row[4];
         fb.inputMode = row[5];
+        fb.rimMaintWorlds = row[10];
+        fb.rimMaintCells = row[11];
         fb.pe32Viewport = vp;
         fb.fresh = feedbackClock_.isValid() && feedbackClock_.elapsed() <= 1500;
         return fb;

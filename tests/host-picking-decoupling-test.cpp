@@ -5,7 +5,13 @@
 #include "hud_actions_channel.hpp"
 #include "input_forwarder.hpp"
 #include "live_gameplay_hud.hpp"
+#include "native_viewport_projection.hpp"
 #include "../apps/scene-session/live_world_player.hpp"
+#include "../reconstruction/rendering/rim_maintenance_window.h"
+#include "../reconstruction/rendering/terrain_camera.hpp"
+#include "../reconstruction/rendering/terrain_traversal.hpp"
+#include "../protocols/include/mnm/input_v1.h"
+#include <set>
 #include <QApplication>
 #include <QFile>
 #include <QMouseEvent>
@@ -576,6 +582,201 @@ void testInputForwarderDecoupling(const QTemporaryDir& dir) {
     xcb_disconnect(connection);
 }
 
+void testRimMaintenanceWindowAllViews() {
+    // Inactive when native viewport is not larger than PE32 viewport.
+    {
+        MnmRimCamera cam{};
+        cam.width = 64; cam.height = 64; cam.layers = 6;
+        cam.view = 0; cam.cutLevel = 6; cam.mode = 1;
+        cam.column = 32; cam.row = 32;
+        cam.nativeWidth = 800; cam.nativeHeight = 600;
+        cam.pe32Width = 800; cam.pe32Height = 600;
+        MnmRimWindow w{};
+        require(!mnm_rim_window_init(&cam, &w) && !w.active,
+                "Rim maintenance window must stay inactive when native <= PE32 viewport");
+    }
+
+    // Active at 1920x1080 across all 4 camera orientations: must cover every cell
+    // visited by traverseTerrainInto on the expanded native viewport while skipping
+    // far offscreen cells on a large 128x128 map.
+    for (unsigned view = 0; view < 4; ++view) {
+        const unsigned mapW = 128, mapH = 128, mapL = 4;
+        mnm::reconstruction::TerrainCamera tc{};
+        tc.view = view;
+        tc.column = 60;
+        tc.row = 64;
+        tc.f41 = 2;
+        tc.f45 = 11;
+        tc.f49 = 19;
+        tc.f4d = 5;
+        tc.cutLevel = 4;
+        tc.mode = 1;
+        tc.span = 20;
+        tc.diagonal = 10;
+        const mnm::reconstruction::TerrainViewport nativeVp{0, 0, 1920, 1080};
+        mnm::reconstruction::setTerrainCameraViewport(tc, nativeVp);
+        mnm::reconstruction::expandTerrainCameraWindow(tc, mapW, mapH, mapL, nativeVp);
+
+        std::vector<mnm::reconstruction::TerrainVisit> visits;
+        mnm::reconstruction::traverseTerrainInto(
+            mapW, mapH, mapL, tc,
+            mnm::reconstruction::terrainTraversalViewport(nativeVp),
+            [](unsigned, unsigned, unsigned) { return std::array<std::uint16_t, 2>{0u, 0u}; },
+            visits);
+        require(!visits.empty(), "Expanded 1080p traversal must visit cells");
+
+        MnmRimCamera rc{};
+        rc.width = mapW; rc.height = mapH; rc.layers = mapL;
+        rc.view = view; rc.cutLevel = 4; rc.mode = 1;
+        rc.column = tc.column; rc.row = tc.row;
+        rc.f41 = tc.f41; rc.f45 = tc.f45; rc.f49 = tc.f49; rc.f4d = tc.f4d;
+        rc.nativeWidth = 1920; rc.nativeHeight = 1080;
+        rc.pe32Width = 800; rc.pe32Height = 448;
+        MnmRimWindow w{};
+        require(mnm_rim_window_init(&rc, &w) && w.active,
+                "Rim maintenance window must activate at 1920x1080");
+
+        std::set<std::uint32_t> rimCells;
+        for (unsigned z = 0; z < w.maxLayers; ++z) {
+            for (unsigned r = 0; r < w.span; ++r) {
+                MnmRimRowRange range{};
+                if (!mnm_rim_row_range(&w, z, r, &range)) continue;
+                for (unsigned col = range.colBegin; col < range.colEnd; ++col) {
+                    unsigned cx = 0, cy = 0;
+                    mnm_rim_map_cell(&w, r, col, &cx, &cy);
+                    rimCells.insert((z * mapH + cy) * mapW + cx);
+                }
+            }
+        }
+        require(rimCells.size() < mapW * mapH * mapL / 2u,
+                "1080p rim window on 128x128 map must clip far offscreen cells");
+        for (const auto& v : visits) {
+            if (v.anchorX < -32 || v.anchorX >= 1920 + 32 ||
+                v.anchorY < -32 || v.anchorY >= 1080 + 80)
+                continue;
+            const std::uint32_t idx = (v.layer * mapH + v.row) * mapW + v.column;
+            require(rimCells.count(idx) != 0u,
+                    "Rim maintenance window must cover every visible native 1080p cell");
+        }
+    }
+
+    // Small 32x32 map at 1920x1080 must clamp cleanly without overflow.
+    {
+        MnmRimCamera rc{};
+        rc.width = 32; rc.height = 32; rc.layers = 6;
+        rc.view = 2; rc.cutLevel = 6; rc.mode = 1;
+        rc.column = 5; rc.row = 7;
+        rc.nativeWidth = 1920; rc.nativeHeight = 1080;
+        rc.pe32Width = 800; rc.pe32Height = 448;
+        MnmRimWindow w{};
+        require(mnm_rim_window_init(&rc, &w) && w.active && w.span == 32u && w.diagonal <= 16u,
+                "Rim window must clamp cleanly to small 32x32 map extent");
+    }
+}
+
+void testNativeViewportProjections(const QTemporaryDir& dir) {
+    // 1. Order-line projection parity with TerrainViewProjection across all 4 views!
+    const QSize pe32Canvas(800, 600);
+    const QRect pe32Vp(0, 0, 800, 448);
+    const QSize nativeFrame(1920, 1080);
+    for (unsigned view = 0; view < 4; ++view) {
+        mnm::reconstruction::TerrainCamera cPe32{};
+        cPe32.view = view; cPe32.column = 40; cPe32.row = 40;
+        cPe32.span = 20; cPe32.diagonal = 10; cPe32.cutLevel = 4; cPe32.mode = 1;
+        cPe32.f41 = 1; cPe32.f45 = 7; cPe32.f49 = 13; cPe32.f4d = 3;
+        mnm::reconstruction::setTerrainCameraViewport(
+            cPe32, {pe32Vp.left(), pe32Vp.top(), pe32Vp.right() + 1, pe32Vp.bottom() + 1});
+
+        mnm::reconstruction::TerrainCamera cNative = cPe32;
+        const mnm::reconstruction::TerrainViewport natVp{0, 0, nativeFrame.width(), nativeFrame.height()};
+        mnm::reconstruction::setTerrainCameraViewport(cNative, natVp);
+        mnm::reconstruction::expandTerrainCameraWindow(cNative, 96, 96, 4, natVp);
+
+        const mnm::reconstruction::TerrainViewProjection pPe32(96, 96, cPe32);
+        const mnm::reconstruction::TerrainViewProjection pNative(96, 96, cNative);
+
+        const auto ptPe32 = pPe32.project(42 * 32 + 16, 39 * 32 + 16, 16);
+        const auto ptNative = pNative.project(42 * 32 + 16, 39 * 32 + 16, 16);
+        const QPointF projected = projectOrderPointToNativeViewport(
+            QPointF(ptPe32[0], ptPe32[1]), pe32Vp, pe32Canvas, nativeFrame);
+        require(std::abs(projected.x() - double(ptNative[0])) <= 1.0 &&
+                std::abs(projected.y() - double(ptNative[1])) <= 1.0,
+                "Order-line projection must match expanded TerrainViewProjection");
+    }
+
+    // Identity at 800x600.
+    require(projectOrderPointToNativeViewport(QPointF(123, 234), pe32Vp, pe32Canvas, pe32Canvas) ==
+                QPointF(123, 234),
+            "Order-line projection at native==PE32 canvas must be identity");
+    require(nativeOrderClipRect(pe32Vp, pe32Canvas, nativeFrame) == QRect(0, 0, 1920, 1080),
+            "Native order clip rect must span full native viewport");
+
+    // 2. Dialogue panel projection: identity at 800x600, centered 1:1 at 1920x1080, scaled when tiny.
+    const QRect panel(150, 120, 500, 260);
+    require(projectDialoguePanelRect(panel, pe32Canvas, pe32Canvas) == QRectF(panel),
+            "Dialogue panel at 800x600 must be unchanged");
+    const QRectF natPanel = projectDialoguePanelRect(panel, pe32Canvas, nativeFrame);
+    require(natPanel.width() == 500.0 && natPanel.height() == 260.0 &&
+            natPanel.x() == 150.0 + 560.0 && natPanel.y() == 120.0 + 240.0,
+            "Dialogue panel at 1920x1080 must stay crisp 1:1 centered relative to viewport center");
+    const QRectF tinyPanel = projectDialoguePanelRect(panel, pe32Canvas, QSize(400, 300));
+    require(tinyPanel.width() <= 400.0 && tinyPanel.height() <= 300.0 && !tinyPanel.isEmpty(),
+            "Dialogue panel must scale down cleanly if native viewport is smaller");
+
+    // 3. computeNativeWorldViewportSize rules.
+    require(!computeNativeWorldViewportSize(QSize(1920, 1080), "0").has_value(),
+            "MNM_NATIVE_VIEWPORT=0 must opt out cleanly");
+    require(computeNativeWorldViewportSize(QSize(800, 600), "1920x1080") == QSize(1920, 1080),
+            "Explicit MNM_NATIVE_VIEWPORT=1920x1080 must override widget size");
+    require(computeNativeWorldViewportSize(QSize(1441, 901), "") == QSize(1440, 900),
+            "Auto native viewport must round down to even pixels");
+
+    // 4. HostPickChannel rim maintenance feedback telemetry (words 59..60).
+    const QString pickPath = dir.filePath("rim-telemetry.pick");
+    HostPickChannel ch;
+    require(ch.create(pickPath), "HostPickChannel create failed");
+    {
+        QFile f(pickPath);
+        require(f.open(QIODevice::ReadWrite), "Cannot open pick file");
+        auto* words = reinterpret_cast<std::uint32_t*>(f.map(0, MNM_HOST_PICK_BYTES));
+        require(words != nullptr, "Cannot map pick file");
+        words[MNM_HPK_APPLIED_WORLDS] = 10u;
+        words[MNM_HPK_RIM_MAINT_WORLDS] = 7u;
+        words[MNM_HPK_RIM_MAINT_CELLS] = 42u;
+        words[MNM_HPK_PE32_VP_LEFT] = 0u;
+        words[MNM_HPK_PE32_VP_TOP] = 0u;
+        words[MNM_HPK_PE32_VP_RIGHT] = 800u;
+        words[MNM_HPK_PE32_VP_BOTTOM] = 448u;
+        words[MNM_HPK_ENGINE_SEQ] = 2u;
+        f.unmap(reinterpret_cast<uchar*>(words));
+    }
+    const auto fb = ch.readFeedback();
+    require(fb.has_value() && fb->rimMaintWorlds == 7u && fb->rimMaintCells == 42u,
+            "HostPickChannel must round-trip rim maintenance telemetry words 59..60");
+
+    // 5. Widescreen 1920x1080 Raise-Dead corpse + box-select outside 800x600.
+    mnm::scene::ScenePickSnapshot snap;
+    snap.viewport = {0, 0, 1920, 1080};
+    snap.depthFloor = -4096;
+    auto bank = std::make_shared<mnm::scene::ScenePickSnapshot::MaskBank>();
+    bank->frames.push_back(makeSolidMask(40, 60, 20, 50));
+    snap.maskBanks.push_back(bank);
+    // Corpse at (1650, 920): Raise-Dead eligible (flag=true) vs non-eligible (flag=false).
+    snap.entries.push_back({mnm::scene::ScenePickSnapshot::EntryKind::creature, false,
+                            0u, 0u, 0u, ~0u, ~0u, 1500, 920, 500, 11u, 1u, 1u});
+    snap.entries.push_back({mnm::scene::ScenePickSnapshot::EntryKind::creature, true,
+                            0u, 1u, 0u, ~0u, ~0u, 1650, 920, 510, 12u, 2u, 1u});
+    const auto missCorpse = snap.pick(1500, 900);
+    require(!missCorpse.actor.has_value(), "Ineligible corpse must not be picked");
+    const auto hitRaiseDead = snap.pick(1650, 900);
+    require(hitRaiseDead.actor.has_value() && hitRaiseDead.actor->slot == 12u &&
+            hitRaiseDead.hoverKind == mnm::reconstruction::WorldHitClass::actor,
+            "Raise-Dead eligible corpse at 1080p rim (1650, 900) must be picked");
+    const auto rimBox = snap.pick(1700, 950, mnm::reconstruction::TerrainViewport{1600, 860, 1700, 960});
+    require(rimBox.boxSelectedActorSlots.size() == 1u && rimBox.boxSelectedActorSlots[0] == 12u,
+            "Box-select at 1080p rim (1600..1700, 860..960) must capture rim actor");
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -587,6 +788,8 @@ int main(int argc, char** argv) {
         testHostPickCoordinatorAndWire(dir);
         testHudActionsAndLiveHudWidget(dir);
         testInputForwarderDecoupling(dir);
+        testRimMaintenanceWindowAllViews();
+        testNativeViewportProjections(dir);
     } catch (const std::exception& e) {
         std::fprintf(stderr, "FAIL: %s\n", e.what());
         return 1;
