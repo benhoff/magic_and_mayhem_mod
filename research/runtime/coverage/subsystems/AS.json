@@ -359,7 +359,9 @@
       "id": "AS.region_recipe",
       "implementation": [
         "assets/region_recipe.cpp",
-        "assets/region_recipe.hpp"
+        "assets/region_recipe.hpp",
+        "assets/multiplayer_catalog.cpp",
+        "assets/multiplayer_catalog.hpp"
       ],
       "kind": "native_policy",
       "original": [],
@@ -374,7 +376,8 @@
       "subsystem": "assets",
       "tests": [
         "tests/region-recipe-test.cpp",
-        "tools/test-engine-foundations.py"
+        "tools/test-engine-foundations.py",
+        "tests/multiplayer-catalog-test.cpp"
       ],
       "title": "Region recipe admission",
       "validation_dependencies": [

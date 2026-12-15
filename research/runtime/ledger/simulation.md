@@ -3,6 +3,49 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## Installed Multiplayer Map & Script Catalog (`assets/multiplayer_catalog.*`), 2026-12-15
+
+Added a Qt-free, read-only skirmish map and script catalog library
+(`mnm-multiplayer-catalog` in `assets/multiplayer_catalog.{hpp,cpp}`, linking
+`PUBLIC mnm-region-recipe-loader mnm-scenario-script-loader`) parsing the
+installed `Realms/Multiplayer/` offline skirmish/Quick Battle corpus:
+
+- **Catalog loader (`loadMultiplayerCatalog`, `decodeRegionNamesList`, lookup &
+  filter helpers):**
+  - Parses `Realms/Multiplayer/Multiplayer.cfg` (`decodeRegionRecipes` +
+    `decodeRealmScenarioCatalog`, preserving the shipped 1998 `REGION38`
+    `SpritPath = Realms\Greek\Labyrinth` typo alias and `Path` vs `SpritePath`
+    fallback across regions `18`, `22`, `40`, `41`).
+  - Parses `Realms/Multiplayer/MultiplayerregionNames.txt` (UTF-8 BOM/CRLF
+    trimming, fail-closed on NUL/empty/oversized input, optional fallback to
+    CFG `Name` if absent) and `Realms/Multiplayer/Training.cfg` (per-region AI
+    training tuning).
+  - Parses all matching `Realms/Multiplayer/MultiplayerScript<id>.CFG` files via
+    `decodeScenarioScript`, summarizes `TRAP` / `DESTRUCTION` / `CREATION`
+    events and target locations, validates event dependencies, verifies terrain
+    (`Terrain.{spr,ttd}` + `terrain.ani`) and stitched `.map`/`.mps` section
+    presence, and optionally cross-checks script location references against
+    binary section `.evt` assets.
+  - Exposes `findSkirmishMapById`, `findSkirmishMapByName`,
+    `filterSkirmishMaps`, `classifySkirmishRealmTheme`, and
+    `skirmishSectionAssetPath` for pure-native Quick Battle map selection.
+- **Headless verification (Clang 22.1.8, Release + Debug ASan+UBSan,
+  `-Wall -Wextra -Werror -pedantic`):**
+  - `ctest -R "multiplayer-catalog-loader|region-recipe-owned|scenario-script-loader"`
+    (Release): 3/3 passed (`0.18s`).
+  - `multiplayer-catalog-test working/game-clean` (Release and Debug
+    ASan+UBSan): passed — verified all `45` installed `Multiplayer.cfg` regions
+    (`12` Celtic, `14` Greek, `19` Medieval), all `45` `MultiplayerregionNames.txt`
+    display names, all `45` `Training.cfg` rows, all `23` `MultiplayerScript*.CFG`
+    files (`170` total event sections: `168` `TRAP` events + `2` trailing empty
+    designer stubs in `MultiplayerScript10.CFG [EVENT_2]` and
+    `MultiplayerScript32.CFG [EVENT_4]`), zero malformed/unrecognized
+    diagnostics, and `199/243` binary `.evt` location cross-check hits.
+  - `./tools/original-manifest.sh verify`: `2,927` original files verified.
+  - Scope boundary: read-only `assets/` parser and tests for offline skirmish
+    data only (no networked multiplayer, UI wiring, or `live_equivalence` /
+    `live_replacement` status promotion).
+
 ## 2..8 Multi-Wizard Campaigns, 8-Owner Places of Power & FFA/Team Outcome Rules, 2026-12-15
 
 Lifted native multi-wizard support from `2..4` to the engine's full `2..8`
