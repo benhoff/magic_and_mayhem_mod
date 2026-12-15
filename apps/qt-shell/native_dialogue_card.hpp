@@ -1,5 +1,5 @@
 #pragma once
-#include "hud_actions_channel.hpp"
+#include "native_overlay_types.hpp"
 #include <QHash>
 #include <QImage>
 #include <QRect>

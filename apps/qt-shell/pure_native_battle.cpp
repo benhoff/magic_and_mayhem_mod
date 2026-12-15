@@ -146,6 +146,32 @@ PureNativeBattleWindow::PureNativeBattleWindow(PureNativeBattleOptions options, 
   hud_ = new hud::GameplayHudWidget(viewport_, this);
   layout->addWidget(hud_);
 
+  const QString installQt = QString::fromStdString(install_.string());
+  hudAssets_.load(installQt);
+
+  dialogueCard_ = new NativeDialogueCardWidget(viewport_);
+  dialogueCard_->loadAssets(installQt);
+  viewport_->installEventFilter(this);
+  connect(dialogueCard_, &NativeDialogueCardWidget::advanceRequested, this,
+          [this](std::uint32_t) { clearDialogueCard(); });
+  connect(dialogueCard_, &NativeDialogueCardWidget::skipRequested, this,
+          [this] { clearDialogueCard(); });
+
+  confirmModal_ = new NativeConfirmModal(this);
+  confirmModal_->loadAssets(installQt);
+  connect(confirmModal_, &NativeConfirmModal::answerRequested, this,
+          [this](std::uint32_t answer, std::uint32_t seq) {
+            if (seq != confirmModalSeq_)
+              return;
+            auto cb = std::move(pendingConfirmYes_);
+            pendingConfirmYes_ = {};
+            confirmModal_->clearModal();
+            if (router_)
+              router_->setSuspended(nativeDialogue_.has_value());
+            if (answer == 0u && cb)
+              cb();
+          });
+
   // Realm/scenario picker, legacy mode selector, Seed, New battle, and Audio toggle.
   auto *leading = hud_->missionOverlay()->leadingControlsLayout();
 
@@ -404,11 +430,19 @@ PureNativeBattleWindow::PureNativeBattleWindow(PureNativeBattleOptions options, 
   connect(router_, &hud::NativeInputRouter::toggleCommanderRequested, this,
           [this] { setCommander(!commanderEnabled_); });
   connect(router_, &hud::NativeInputRouter::spaceActionRequested, this, [this] {
+    if (nativeDialogue_ && nativeDialogue_->active) {
+      clearDialogueCard();
+      return;
+    }
     if (hud_->triggerDialogueSkip())
       return;
     action([this] { togglePlayPause(); });
   });
   connect(router_, &hud::NativeInputRouter::cancelRequested, this, [this] {
+    if (nativeDialogue_ && nativeDialogue_->active) {
+      clearDialogueCard();
+      return;
+    }
     cancel();
     refreshHudOnly();
   });
@@ -420,8 +454,22 @@ PureNativeBattleWindow::PureNativeBattleWindow(PureNativeBattleOptions options, 
           [this] { action([this] { stepSession(); }); });
   connect(hud_, &hud::GameplayHudWidget::speedChanged, this,
           [this](double mult) { action([&] { setSpeed(mult); }); });
-  connect(hud_, &hud::GameplayHudWidget::restartRequested, this,
-          [this] { action([this] { start({}, session_->committed().seed); }); });
+  connect(hud_, &hud::GameplayHudWidget::restartRequested, this, [this] {
+    if (!session_)
+      return;
+    const auto status = session_->battle();
+    const bool inProgress = status && status->result == BattleResult::playing &&
+                            session_->tick() > 0 && !options_.smokeTest &&
+                            !options_.benchmarkReport;
+    if (inProgress) {
+      requestConfirm(QStringLiteral("Restart this battle from tick 0?"), QStringLiteral("Yes"),
+                     QStringLiteral("No"), [this] {
+                       action([this] { start({}, session_->committed().seed); });
+                     });
+      return;
+    }
+    action([this] { start({}, session_->committed().seed); });
+  });
   connect(hud_, &hud::GameplayHudWidget::saveRequested, this,
           [this] { action([this] { file(true); }); });
   connect(hud_, &hud::GameplayHudWidget::loadRequested, this,
@@ -605,6 +653,73 @@ void PureNativeBattleWindow::showEvent(QShowEvent *event) {
   QWidget::showEvent(event);
   if (!session_ && !initTimer_->isActive())
     initTimer_->start(16);
+  syncNativeDialogueOverlay();
+}
+
+bool PureNativeBattleWindow::eventFilter(QObject *watched, QEvent *event) {
+  if (watched == viewport_ && event->type() == QEvent::Resize)
+    syncNativeDialogueOverlay();
+  return QWidget::eventFilter(watched, event);
+}
+
+void PureNativeBattleWindow::showDialogueCard(const HudDialogueCardSnapshot &card) {
+  if (!card.active) {
+    clearDialogueCard();
+    return;
+  }
+  pause();
+  nativeDialogue_ = card;
+  if (nativeDialogue_->eventId == 0u)
+    nativeDialogue_->eventId = 1u;
+  if (router_)
+    router_->setSuspended(true);
+  syncNativeDialogueOverlay();
+  refreshHudOnly();
+}
+
+void PureNativeBattleWindow::clearDialogueCard() {
+  if (!nativeDialogue_ && (!dialogueCard_ || dialogueCard_->isHidden()))
+    return;
+  nativeDialogue_.reset();
+  if (dialogueCard_)
+    dialogueCard_->clearCard();
+  if (router_)
+    router_->setSuspended(confirmModal_ && confirmModal_->modalActive());
+  refreshHudOnly();
+}
+
+void PureNativeBattleWindow::syncNativeDialogueOverlay() {
+  if (!dialogueCard_ || !viewport_)
+    return;
+  if (!nativeDialogue_ || !nativeDialogue_->active) {
+    dialogueCard_->clearCard();
+    return;
+  }
+  QRectF imgRect = viewport_->imageRect();
+  if (imgRect.isEmpty())
+    imgRect = QRectF(viewport_->rect());
+  QSize frameSz = viewport_->frameSize();
+  if (!frameSz.isValid() || frameSz.isEmpty())
+    frameSz = QSize(800, 600);
+  dialogueCard_->applyCard(*nativeDialogue_, imgRect, frameSz);
+}
+
+void PureNativeBattleWindow::requestConfirm(const QString &prompt, const QString &yesLabel,
+                                            const QString &noLabel, std::function<void()> onYes) {
+  if (!confirmModal_)
+    return;
+  pause();
+  if (router_)
+    router_->setSuspended(true);
+  pendingConfirmYes_ = std::move(onYes);
+  HudConfirmModalSnapshot modal;
+  modal.active = true;
+  modal.sequence = ++confirmModalSeq_;
+  modal.buttonCount = noLabel.isEmpty() ? 1u : 2u;
+  modal.prompt = prompt;
+  modal.button0 = yesLabel.isEmpty() ? QStringLiteral("Yes") : yesLabel;
+  modal.button1 = noLabel;
+  confirmModal_->applyModal(modal);
 }
 
 void PureNativeBattleWindow::initializeForTests() {
@@ -772,7 +887,25 @@ void PureNativeBattleWindow::start(std::optional<std::filesystem::path> checkpoi
   members_ = {status->wizard};
   hovered_.reset();
   dialogue_.reset();
+  nativeDialogue_.reset();
+  if (dialogueCard_)
+    dialogueCard_->clearCard();
+  if (confirmModal_) {
+    pendingConfirmYes_ = {};
+    confirmModal_->clearModal();
+  }
+  if (router_)
+    router_->setSuspended(false);
   cancel();
+  if (!checkpoint && options_.openingDialogue && options_.openingDialogue->active &&
+      !options_.smokeTest && !options_.benchmarkReport) {
+    nativeDialogue_ = *options_.openingDialogue;
+    options_.openingDialogue.reset();
+    if (nativeDialogue_->eventId == 0u)
+      nativeDialogue_->eventId = 1u;
+    if (router_)
+      router_->setSuspended(true);
+  }
   feedback_ = checkpoint
                   ? QStringLiteral("Battle loaded (pure native)")
                   : QStringLiteral("Pure native • Defeat the red wizard. Protect your blue wizard.");
@@ -1116,8 +1249,34 @@ void PureNativeBattleWindow::refreshHudOnly() {
   state.hoveredUnit = hovered_;
   state.hoverScreenPos = hoverPos_;
   state.feedbackMessage = feedback_;
-  state.dialogue = dialogue_;
-  hud_->applySnapshot(buildEncounterHudSnapshot(*session_, state));
+  if (!(nativeDialogue_ && nativeDialogue_->active))
+    state.dialogue = dialogue_;
+  auto snap = buildEncounterHudSnapshot(*session_, state);
+  if (hudAssets_.loaded()) {
+    const QImage wizPortrait = hudAssets_.wizardPortrait(0u);
+    if (!wizPortrait.isNull())
+      snap.wizard.portrait = wizPortrait;
+    for (auto &u : snap.units) {
+      if (u.portrait.isNull()) {
+        const std::uint32_t ownerIdx = (u.faction == hud::Faction::friendly) ? 0u : 1u;
+        u.portrait = hudAssets_.creaturePortrait(u.type, ownerIdx);
+      }
+    }
+    if (snap.hoveredUnit && snap.hoveredUnit->portrait.isNull()) {
+      const std::uint32_t ownerIdx =
+          (snap.hoveredUnit->faction == hud::Faction::friendly) ? 0u : 1u;
+      snap.hoveredUnit->portrait = hudAssets_.creaturePortrait(snap.hoveredUnit->type, ownerIdx);
+    }
+    for (auto &sp : snap.wizard.spells) {
+      if (sp.icon.isNull())
+        sp.icon = hudAssets_.icon(sp.spellId + 2u);
+      const QString summary = hudAssets_.spellSummary(sp.spellId);
+      if (!summary.isEmpty())
+        sp.description = summary;
+    }
+  }
+  hud_->applySnapshot(snap);
+  syncNativeDialogueOverlay();
 }
 
 void PureNativeBattleWindow::display() {
@@ -1348,6 +1507,7 @@ QWidget *createEmbeddedPureNativeBattle(PureNativeEmbeddedBattleSpec spec, QWidg
   opts.silentAudio = spec.silentAudio;
   opts.scaling = spec.scaling;
   opts.campaignEmbedded = true;
+  opts.openingDialogue = std::move(spec.openingDialogue);
 
   auto *window = new PureNativeBattleWindow(std::move(opts), parent);
   if (spec.onOutcomeContinued) {

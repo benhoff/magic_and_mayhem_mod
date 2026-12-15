@@ -5,6 +5,7 @@
 #include "grimoire_widget.hpp"
 #include "load_game_widget.hpp"
 #include "main_menu_widget.hpp"
+#include "native_confirm_modal.hpp"
 #include "pure_native_battle_entry.hpp"
 #include "pure_native_campaign_state.hpp"
 #include "pure_native_music_host.hpp"
@@ -17,6 +18,7 @@
 #include <QStackedWidget>
 #include <QString>
 #include <filesystem>
+#include <functional>
 #include <optional>
 #include <vector>
 
@@ -75,6 +77,7 @@ public:
   BattleResultWidget *battleResultWidget() const { return battleResult_; }
   SaveGameWidget *saveGameWidget() const { return saveGame_; }
   LoadGameWidget *loadGameWidget() const { return loadGame_; }
+  NativeConfirmModal *confirmModalWidget() const { return confirmModal_; }
 
   // Semantic transition entry points (also drive deterministic integration tests).
   void showMainMenu();
@@ -100,6 +103,9 @@ private:
   void returnFromAuxiliary();
   void setActiveScreen(Screen screen, QWidget *widget, const QString &title);
   void updateStatusChrome();
+  void requestConfirm(const QString &prompt, const QString &yesLabel, const QString &noLabel,
+                      std::function<void()> onYes);
+  void performSaveCampaign(const QString &targetName);
 
   PureNativeCampaignOptions options_;
   QString assetsRootQt_;
@@ -125,4 +131,7 @@ private:
   std::unique_ptr<mnm::shell::PureNativeMusicHost> music_;
   QPushButton *quickSaveButton_ = nullptr;
   QPushButton *musicToggleButton_ = nullptr;
+  NativeConfirmModal *confirmModal_ = nullptr;
+  std::uint32_t confirmModalSeq_ = 0;
+  std::function<void()> pendingConfirmYes_;
 };

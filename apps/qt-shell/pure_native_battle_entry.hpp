@@ -1,6 +1,7 @@
 #pragma once
 
 #include "gl_viewport.hpp"
+#include "native_overlay_types.hpp"
 #include <QString>
 #include <array>
 #include <cstdint>
@@ -33,6 +34,7 @@ struct PureNativeEmbeddedBattleSpec {
   bool enableAudio = true;
   bool silentAudio = false;
   GlViewport::Scaling scaling = GlViewport::Scaling::Sharp;
+  std::optional<HudDialogueCardSnapshot> openingDialogue;
   std::function<void(bool victory, std::uint32_t ticksElapsed)> onOutcomeContinued;
   std::function<void()> onExitRequested;
 };

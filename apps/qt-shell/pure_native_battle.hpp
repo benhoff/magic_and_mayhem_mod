@@ -1,6 +1,9 @@
 #pragma once
 
 #include "gl_viewport.hpp"
+#include "live_hud_assets.hpp"
+#include "native_confirm_modal.hpp"
+#include "native_dialogue_card.hpp"
 #include "pure_native_battle_audio.hpp"
 #include "pure_native_battle_entry.hpp"
 #include "pure_native_music_host.hpp"
@@ -45,6 +48,7 @@ struct PureNativeBattleOptions {
   bool smokeTest = false;
   bool campaignEmbedded = false;
   PureNativeSpellboxLoadout spellbox;
+  std::optional<HudDialogueCardSnapshot> openingDialogue;
 };
 
 std::optional<mnm::encounter::BattleMode> parseNativeBattleMode(const QString &name);
@@ -74,6 +78,13 @@ public:
   }
   const mnm::shell::PureNativeBattleAudio *battleAudio() const { return audio_.get(); }
   const mnm::shell::PureNativeMusicHost *battleMusic() const { return music_.get(); }
+  const LiveHudAssets &hudAssets() const { return hudAssets_; }
+  NativeDialogueCardWidget *dialogueCardWidget() const { return dialogueCard_; }
+  NativeConfirmModal *confirmModalWidget() const { return confirmModal_; }
+  void showDialogueCard(const HudDialogueCardSnapshot &card);
+  void clearDialogueCard();
+  void requestConfirm(const QString &prompt, const QString &yesLabel, const QString &noLabel,
+                      std::function<void()> onYes);
   bool selectScenarioById(const QString &scenarioId);
   std::optional<mnm::scene::SceneIdentity> selection() const {
     return members_.empty() ? std::nullopt : std::optional{members_.front()};
@@ -91,6 +102,7 @@ Q_SIGNALS:
 
 protected:
   void showEvent(QShowEvent *event) override;
+  bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
   struct BenchmarkSample {
@@ -113,6 +125,7 @@ private:
   void setSpeed(double multiplier);
   void display();
   void refreshHudOnly();
+  void syncNativeDialogueOverlay();
   void action(const std::function<void()> &run);
   bool friendlyCreature(mnm::scene::SceneIdentity id) const;
   std::vector<mnm::hud::UnitId> pickBoxFriendly(const QRect &widgetBounds) const;
@@ -147,6 +160,12 @@ private:
   QPoint hoverPos_;
   QString feedback_;
   std::optional<mnm::hud::HudDialogueCard> dialogue_;
+  std::optional<HudDialogueCardSnapshot> nativeDialogue_;
+  LiveHudAssets hudAssets_;
+  NativeDialogueCardWidget *dialogueCard_ = nullptr;
+  NativeConfirmModal *confirmModal_ = nullptr;
+  std::uint32_t confirmModalSeq_ = 0;
+  std::function<void()> pendingConfirmYes_;
   bool commanderEnabled_ = false;
   double speedMultiplier_ = 1.0;
   std::uint64_t hudRevision_ = 0;

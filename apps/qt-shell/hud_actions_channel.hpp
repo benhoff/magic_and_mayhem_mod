@@ -1,4 +1,5 @@
 #pragma once
+#include "native_overlay_types.hpp"
 #include "../../protocols/include/mnm/hud_actions_v1.h"
 #include <QElapsedTimer>
 #include <QFile>
@@ -77,27 +78,6 @@ struct HudActionAlert {
     std::uint32_t sequence = 0;
     std::uint32_t ttlTicks = 0;
     QString text;
-};
-
-struct HudDialogueCardSnapshot {
-    bool active = false;
-    std::uint32_t eventId = 0;
-    std::uint32_t style = 0;
-    QRect panel;
-    QSize canvas;
-    QString heading;
-    QString portrait;
-    QString body;
-};
-
-struct HudConfirmModalSnapshot {
-    bool active = false;
-    std::uint32_t sequence = 0;
-    std::uint32_t buttonCount = 0;
-    std::uint32_t ownerScreen = 0;
-    QString prompt;
-    QString button0;
-    QString button1;
 };
 
 struct HudActionsState {

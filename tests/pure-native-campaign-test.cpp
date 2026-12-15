@@ -191,6 +191,32 @@ void testCampaignWindowEndToEnd(const std::filesystem::path &assetsRoot) {
           window.battleWindow()->findChild<QLabel *>(QStringLiteral("talisman_chaos")) != nullptr,
           "Spellbox battle HUD missing S6 alignment balance or Law/Neutral/Chaos talisman badges");
 
+  // 3b. Verify authentic Hermes opening briefing card appeared and dismisses cleanly.
+  auto *dlgCard = window.battleWindow()->findChild<QWidget *>("nativeDialogueCard");
+  auto *dlgContinue =
+      window.battleWindow()->findChild<QPushButton *>("nativeDialogueContinue");
+  require(dlgCard != nullptr && !dlgCard->isHidden() && dlgContinue != nullptr,
+          "Campaign region battle must show opening Hermes NativeDialogueCardWidget");
+  dlgContinue->click();
+  QApplication::processEvents();
+  require(dlgCard->isHidden(), "Clicking Continue must dismiss Hermes briefing card");
+
+  // 3c. Verify Return to Realm triggers NativeConfirmModal ("No" stays in battle).
+  auto *retreatBtn = window.battleWindow()->findChild<QPushButton *>("returnToRealm");
+  require(retreatBtn != nullptr, "returnToRealm button missing in embedded campaign battle");
+  retreatBtn->click();
+  QApplication::processEvents();
+  require(window.confirmModalWidget() != nullptr && window.confirmModalWidget()->modalActive(),
+          "Return to Realm must open NativeConfirmModal");
+  auto *modalNo = window.confirmModalWidget()->findChild<QPushButton *>("nativeModalButton1");
+  auto *modalYes = window.confirmModalWidget()->findChild<QPushButton *>("nativeModalButton0");
+  require(modalYes != nullptr && modalNo != nullptr, "Campaign confirm modal buttons missing");
+  modalNo->click();
+  QApplication::processEvents();
+  require(!window.confirmModalWidget()->modalActive() &&
+              window.currentScreen() == PureNativeCampaignWindow::Screen::Battle,
+          "Answering No on retreat confirm must stay in battle");
+
   // 4. Finish battle as Victory -> BattleResultWidget -> Continue -> Realm Viewer unlocked!
   window.finishActiveBattle(true, 180);
   require(window.currentScreen() == PureNativeCampaignWindow::Screen::BattleResult,
@@ -247,6 +273,52 @@ void testCampaignWindowEndToEnd(const std::filesystem::path &assetsRoot) {
   require(window.state().experiencePoints == 80 && window.state().stats[0] == 55 &&
               window.state().isRegionUnlocked(0, 2) && window.state().isRealmUnlocked(1),
           "loaded campaign restored XP, upgraded Mana, and unlocks");
+
+  // 7. Verify Save overwrite confirm, Delete confirm, and Main Menu Quit confirm modals.
+  require(window.openSaveGame(&err), "re-opened Save Game screen");
+  Q_EMIT window.saveGameWidget()->saveRequested(QStringLiteral("forest-victory"), {});
+  QApplication::processEvents();
+  require(window.confirmModalWidget()->modalActive(),
+          "Saving over an existing campaign save must open NativeConfirmModal");
+  modalNo->click();
+  QApplication::processEvents();
+  require(!window.confirmModalWidget()->modalActive() &&
+              window.currentScreen() == PureNativeCampaignWindow::Screen::SaveGame,
+          "Answering No on overwrite confirm keeps Save Game screen open");
+  Q_EMIT window.saveGameWidget()->saveRequested(QStringLiteral("forest-victory"), {});
+  QApplication::processEvents();
+  modalYes->click();
+  QApplication::processEvents();
+  require(!window.confirmModalWidget()->modalActive() &&
+              window.currentScreen() == PureNativeCampaignWindow::Screen::RealmViewer,
+          "Answering Yes on overwrite confirm saves and returns to Realm Viewer");
+
+  require(window.openSaveGame(&err), "opened Save Game screen for delete confirm");
+  Q_EMIT window.saveGameWidget()->deleteRequested(QStringLiteral("forest-victory"));
+  QApplication::processEvents();
+  require(window.confirmModalWidget()->modalActive(),
+          "Delete save must open NativeConfirmModal");
+  modalNo->click();
+  QApplication::processEvents();
+  require(mnm::shell::listPureNativeCampaignSaves(tmp.path().toStdString()).size() == 1,
+          "Answering No on delete confirm preserves save");
+  Q_EMIT window.saveGameWidget()->deleteRequested(QStringLiteral("forest-victory"));
+  QApplication::processEvents();
+  modalYes->click();
+  QApplication::processEvents();
+  require(mnm::shell::listPureNativeCampaignSaves(tmp.path().toStdString()).empty(),
+          "Answering Yes on delete confirm removes save");
+
+  window.showMainMenu();
+  Q_EMIT window.mainMenuWidget()->actionRequested(MainMenuWidget::Action::Quit);
+  QApplication::processEvents();
+  require(window.confirmModalWidget()->modalActive(),
+          "Main Menu Quit must open NativeConfirmModal");
+  modalNo->click();
+  QApplication::processEvents();
+  require(!window.confirmModalWidget()->modalActive() &&
+              window.currentScreen() == PureNativeCampaignWindow::Screen::MainMenu,
+          "Answering No on Quit confirm stays on Main Menu");
 }
 
 } // namespace

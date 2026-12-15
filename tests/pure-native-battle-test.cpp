@@ -291,13 +291,71 @@ void testWindowIntegrationAndCoordinateMapping(const fs::path &install) {
   const auto timing = window.session()->lastStepTiming();
   check(timing.tick == tickBefore + 1 && timing.totalMs >= 0.0, "step timing invalid");
 
+  // Verify installed LiveHudAssets portraits & SplIcons spell icons are wired into GameplayHudWidget.
+  check(window.hudAssets().loaded() && window.hudAssets().iconCount() >= 80 &&
+            window.hudAssets().portraitCount() >= 24,
+        "LiveHudAssets must load SplIcons, spotIcons, and WizardFace portraits");
+  auto *wizardFocusBtn = window.findChild<QPushButton *>("hudFocusWizard");
+  check(wizardFocusBtn != nullptr && !wizardFocusBtn->icon().isNull(),
+        "Wizard focus button must display installed WizardFace portrait");
+  auto *unitPortraitLbl = window.findChild<QLabel *>("hudUnitPortrait");
+  check(unitPortraitLbl != nullptr && !unitPortraitLbl->pixmap().isNull(),
+        "Selection panel must display installed unit portrait pixmap");
+
   // Verify Summon Crocodile via HUD button deducts mana and adds a friendly creature.
   const unsigned manaBefore = window.session()->battle()->mana;
   auto *summonBtn = window.findChild<QPushButton *>("Summon Crocodile");
-  check(summonBtn != nullptr, "Summon Crocodile button missing");
+  check(summonBtn != nullptr && !summonBtn->icon().isNull(),
+        "Summon Crocodile button missing or lacks installed SplIcons icon");
   summonBtn->click();
   QApplication::processEvents();
   check(window.session()->battle()->mana < manaBefore, "Summon Crocodile did not deduct mana");
+
+  // Verify pure-Qt NativeDialogueCardWidget overlay opens, displays buttons, and dismisses cleanly.
+  HudDialogueCardSnapshot dlg;
+  dlg.active = true;
+  dlg.eventId = 42u;
+  dlg.style = 2u;
+  dlg.panel = QRect(145, 210, 510, 180);
+  dlg.canvas = QSize(800, 600);
+  dlg.heading = QStringLiteral("Hermes");
+  dlg.portrait = QStringLiteral("Hermes");
+  dlg.body = QStringLiteral("Pure-native parchment dialogue card test.");
+  window.showDialogueCard(dlg);
+  QApplication::processEvents();
+  check(window.dialogueCardWidget() != nullptr &&
+            window.dialogueCardWidget()->activeEventId() == 42u &&
+            !window.dialogueCardWidget()->isHidden(),
+        "NativeDialogueCardWidget must activate in PureNativeBattleWindow");
+  auto *contBtn = window.dialogueCardWidget()->findChild<QPushButton *>("nativeDialogueContinue");
+  check(contBtn != nullptr, "nativeDialogueContinue button missing");
+  contBtn->click();
+  QApplication::processEvents();
+  check(window.dialogueCardWidget()->activeEventId() == 0u &&
+            window.dialogueCardWidget()->isHidden(),
+        "Clicking Continue must dismiss NativeDialogueCardWidget");
+
+  // Verify pure-Qt NativeConfirmModal opens on Restart in progress ("No" cancels, "Yes" restarts).
+  auto *restartBtn = window.findChild<QPushButton *>("Restart");
+  check(restartBtn != nullptr, "Restart button missing");
+  restartBtn->click();
+  QApplication::processEvents();
+  check(window.confirmModalWidget() != nullptr && window.confirmModalWidget()->modalActive(),
+        "Restart during active battle must open NativeConfirmModal");
+  auto *noBtn = window.confirmModalWidget()->findChild<QPushButton *>("nativeModalButton1");
+  auto *yesBtn = window.confirmModalWidget()->findChild<QPushButton *>("nativeModalButton0");
+  check(yesBtn != nullptr && noBtn != nullptr && noBtn->x() > yesBtn->geometry().right(),
+        "NativeConfirmModal Yes/No buttons must be laid out side-by-side");
+  noBtn->click();
+  QApplication::processEvents();
+  check(!window.confirmModalWidget()->modalActive() && window.session()->tick() == tickBefore + 1,
+        "Answering No on Restart modal must preserve battle tick");
+  restartBtn->click();
+  QApplication::processEvents();
+  yesBtn->click();
+  QApplication::processEvents();
+  check(!window.confirmModalWidget()->modalActive() && window.session()->tick() == 0,
+        "Answering Yes on Restart modal must restart battle to tick 0");
 
   // Verify Mode selector switches to Power mode cleanly without crashing or leaking GPU leases.
   auto *modeBox = window.findChild<QComboBox *>("modeSelector");

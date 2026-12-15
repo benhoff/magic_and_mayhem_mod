@@ -3,6 +3,32 @@
 Record new PE32 observation/hook, Wine/X11 adapter, menu/resident hosting,
 input, and launcher milestones here (newest first).
 
+## Pure-native shell integration of LiveHudAssets, NativeDialogueCardWidget & NativeConfirmModal, 2026-12-15
+
+Decoupled pure-Qt overlay value types (`HudDialogueCardSnapshot`,
+`HudConfirmModalSnapshot`) into `apps/qt-shell/native_overlay_types.hpp`, moved
+`LiveHudAssets`, `NativeDialogueCardWidget`, and `NativeConfirmModal` into the
+PE32-free `mnm-main-menu` library, and wired all three into the zero-Wine
+pure-native battle and campaign shells (`PureNativeBattleWindow`,
+`PureNativeCampaignWindow`):
+
+- **Installed HUD artwork in pure-native battles:** `PureNativeBattleWindow`
+  now loads `LiveHudAssets` (`Sprites/SplIcons.spr`, `Sprites/spotIcons.spr`,
+  `Interface/CharacterScreen/800x600/WizardFace0..2.JPG`,
+  `CFG/Spell Summaries.cfg`) and populates real wizard portraits, 23-species
+  unit portraits, RGB565 spell icons, and authentic spell summaries in
+  `GameplayHudWidget`.
+- **Authentic parchment dialogue cards & `dlgback` confirm modals:**
+  `PureNativeBattleWindow` hosts `NativeDialogueCardWidget` (with Hermes
+  opening briefings on campaign region launches) and `NativeConfirmModal` (on
+  in-progress battle restarts). `PureNativeCampaignWindow` hosts
+  `NativeConfirmModal` for Main Menu Quit, Save overwrite, Save delete, and
+  Return-to-Realm / Quick Battle retreat confirmations.
+- **Verification:** `pure-native-battle-test`, `pure-native-campaign-test`,
+  `host-picking-decoupling-test`, `tests/test-native-player-launcher.py`
+  (86/86), and both `mnm-qt-shell --native-battle spellbook --smoke-test` and
+  `--native-campaign --smoke-test` all passed on combined `master`.
+
 ## Native Qt dialogue card & universal confirmation modal overlays (hud_actions_v1 V5), 2026-12-15
 
 Upgraded `protocols/include/mnm/hud_actions_v1.h` to V5 (`4096` bytes, reusing

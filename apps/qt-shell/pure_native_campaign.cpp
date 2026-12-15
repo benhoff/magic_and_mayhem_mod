@@ -95,11 +95,24 @@ PureNativeCampaignWindow::PureNativeCampaignWindow(PureNativeCampaignOptions opt
                   QStringLiteral("Pure-native audio can be toggled in-battle via SFX On/Off."));
               break;
             case MainMenuWidget::Action::Quit:
-              close();
+              requestConfirm(QStringLiteral("Are you sure you want to quit?"),
+                             QStringLiteral("Yes"), QStringLiteral("No"), [this] { close(); });
               break;
             case MainMenuWidget::Action::CommandLineBattle:
               break;
             }
+          });
+
+  confirmModal_ = new NativeConfirmModal(this);
+  connect(confirmModal_, &NativeConfirmModal::answerRequested, this,
+          [this](std::uint32_t answer, std::uint32_t seq) {
+            if (seq != confirmModalSeq_)
+              return;
+            auto cb = std::move(pendingConfirmYes_);
+            pendingConfirmYes_ = {};
+            confirmModal_->clearModal();
+            if (answer == 0u && cb)
+              cb();
           });
 }
 
@@ -112,6 +125,8 @@ PureNativeCampaignWindow::~PureNativeCampaignWindow() {
 bool PureNativeCampaignWindow::loadAssets(QString *error) {
   if (!mainMenu_->loadAssets(assetsRootQt_, error))
     return false;
+  if (confirmModal_)
+    confirmModal_->loadAssets(assetsRootQt_);
   try {
     regions_ = mnm::shell::discoverCampaignRegions(options_.assetsRoot);
     state_ = mnm::shell::createNewPureNativeCampaign(regions_);
@@ -156,6 +171,32 @@ void PureNativeCampaignWindow::updateStatusChrome() {
   } else {
     statusBar()->setVisible(true);
   }
+}
+
+void PureNativeCampaignWindow::requestConfirm(const QString &prompt, const QString &yesLabel,
+                                              const QString &noLabel,
+                                              std::function<void()> onYes) {
+  if (!confirmModal_)
+    return;
+  pendingConfirmYes_ = std::move(onYes);
+  HudConfirmModalSnapshot modal;
+  modal.active = true;
+  modal.sequence = ++confirmModalSeq_;
+  modal.buttonCount = noLabel.isEmpty() ? 1u : 2u;
+  modal.prompt = prompt;
+  modal.button0 = yesLabel.isEmpty() ? QStringLiteral("Yes") : yesLabel;
+  modal.button1 = noLabel;
+  confirmModal_->applyModal(modal);
+}
+
+void PureNativeCampaignWindow::performSaveCampaign(const QString &targetName) {
+  QString savedId, err;
+  if (!mnm::shell::savePureNativeCampaign(options_.saveDir, targetName, state_, &savedId, &err)) {
+    statusBar()->showMessage(QStringLiteral("Save failed: %1").arg(err));
+    return;
+  }
+  returnFromAuxiliary();
+  statusBar()->showMessage(QStringLiteral("Saved campaign '%1' cleanly.").arg(savedId));
 }
 
 void PureNativeCampaignWindow::showMainMenu() {
@@ -405,12 +446,31 @@ bool PureNativeCampaignWindow::launchRegionBattle(const QString &regionId,
   spec.enableAudio = options_.enableAudio;
   spec.silentAudio = options_.silentAudio;
   spec.scaling = options_.scaling;
+  if (!options_.smokeTest) {
+    HudDialogueCardSnapshot card;
+    card.active = true;
+    card.eventId = std::uint32_t(std::max(1, rec->regionNumber));
+    card.style = 2u;
+    card.panel = QRect(145, 210, 510, 180);
+    card.canvas = QSize(800, 600);
+    card.heading = QStringLiteral("Hermes");
+    card.portrait = QStringLiteral("Hermes");
+    card.body = QStringLiteral(
+                    "Welcome to %1 (%2), %3. Defeat the rival wizard and claim the Place of "
+                    "Power to advance your quest.")
+                    .arg(rec->name, difficultyDisplayName(activeBattleDifficulty_),
+                         state_.wizardName);
+    spec.openingDialogue = std::move(card);
+  }
   spec.onOutcomeContinued = [this](bool victory, std::uint32_t ticksElapsed) {
     finishActiveBattle(victory, ticksElapsed);
   };
   spec.onExitRequested = [this] {
-    QString err;
-    openRealmViewer(&err);
+    requestConfirm(QStringLiteral("Abandon this battle and return to the Realm Viewer?"),
+                   QStringLiteral("Yes"), QStringLiteral("No"), [this] {
+                     QString err;
+                     openRealmViewer(&err);
+                   });
   };
 
   try {
@@ -444,7 +504,10 @@ bool PureNativeCampaignWindow::launchQuickBattle(QString *error) {
   spec.silentAudio = options_.silentAudio;
   spec.scaling = options_.scaling;
   spec.onOutcomeContinued = [this](bool, std::uint32_t) { showMainMenu(); };
-  spec.onExitRequested = [this] { showMainMenu(); };
+  spec.onExitRequested = [this] {
+    requestConfirm(QStringLiteral("Abandon this Quick Battle and return to the Main Menu?"),
+                   QStringLiteral("Yes"), QStringLiteral("No"), [this] { showMainMenu(); });
+  };
 
   try {
     battle_ = createEmbeddedPureNativeBattle(std::move(spec), stack_);
@@ -706,25 +769,36 @@ bool PureNativeCampaignWindow::openSaveGame(QString *error) {
     connect(saveGame_, &SaveGameWidget::saveRequested, this,
             [this](const QString &fileName, const QString &existingId) {
               const QString targetName = fileName.trimmed().isEmpty() ? existingId : fileName;
-              QString savedId, err;
-              if (!mnm::shell::savePureNativeCampaign(options_.saveDir, targetName, state_,
-                                                      &savedId, &err)) {
-                statusBar()->showMessage(QStringLiteral("Save failed: %1").arg(err));
+              const auto saves = mnm::shell::listPureNativeCampaignSaves(options_.saveDir);
+              bool exists = false;
+              const QString trimmed = targetName.trimmed();
+              for (const auto &entry : saves) {
+                if (entry.id.compare(trimmed, Qt::CaseInsensitive) == 0 ||
+                    entry.fileName.compare(trimmed, Qt::CaseInsensitive) == 0) {
+                  exists = true;
+                  break;
+                }
+              }
+              if (exists) {
+                requestConfirm(QStringLiteral("Overwrite saved campaign '%1'?").arg(trimmed),
+                               QStringLiteral("Yes"), QStringLiteral("No"),
+                               [this, targetName] { performSaveCampaign(targetName); });
                 return;
               }
-              returnFromAuxiliary();
-              statusBar()->showMessage(
-                  QStringLiteral("Saved campaign '%1' cleanly.").arg(savedId));
+              performSaveCampaign(targetName);
             });
     connect(saveGame_, &SaveGameWidget::deleteRequested, this, [this](const QString &id) {
-      QString err;
-      if (!mnm::shell::deletePureNativeCampaignSave(options_.saveDir, id, &err)) {
-        statusBar()->showMessage(QStringLiteral("Delete failed: %1").arg(err));
-        return;
-      }
-      QString refreshErr;
-      openSaveGame(&refreshErr);
-      statusBar()->showMessage(QStringLiteral("Deleted campaign save '%1'.").arg(id));
+      requestConfirm(QStringLiteral("Delete saved campaign '%1'?").arg(id),
+                     QStringLiteral("Yes"), QStringLiteral("No"), [this, id] {
+                       QString err;
+                       if (!mnm::shell::deletePureNativeCampaignSave(options_.saveDir, id, &err)) {
+                         statusBar()->showMessage(QStringLiteral("Delete failed: %1").arg(err));
+                         return;
+                       }
+                       QString refreshErr;
+                       openSaveGame(&refreshErr);
+                       statusBar()->showMessage(QStringLiteral("Deleted campaign save '%1'.").arg(id));
+                     });
     });
   }
 

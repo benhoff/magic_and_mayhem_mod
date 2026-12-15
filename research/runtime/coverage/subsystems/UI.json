@@ -776,8 +776,14 @@
         "apps/qt-shell/native_confirm_modal.hpp",
         "apps/qt-shell/native_dialogue_card.cpp",
         "apps/qt-shell/native_dialogue_card.hpp",
+        "apps/qt-shell/native_overlay_types.hpp",
         "apps/qt-shell/native_render_worker.cpp",
         "apps/qt-shell/native_render_worker.hpp",
+        "apps/qt-shell/pure_native_battle.cpp",
+        "apps/qt-shell/pure_native_battle.hpp",
+        "apps/qt-shell/pure_native_battle_entry.hpp",
+        "apps/qt-shell/pure_native_campaign.cpp",
+        "apps/qt-shell/pure_native_campaign.hpp",
         "apps/qt-shell/viewport_presentation.cpp",
         "apps/qt-shell/viewport_presentation.hpp",
         "apps/scene-session/encounter_hud_adapter.cpp",
@@ -790,10 +796,10 @@
       "kind": "native_policy",
       "original": [],
       "remaining_gaps": [
-        "Native composable Qt6 gameplay HUD and live Qt shell dock (hud_actions_v1 V5) now drive real portraits (Sprites/spotIcons.spr, WizardFace0..2.JPG), multi-wizard rivals, control-group/idle selectors, rich hover tooltips, live 0x4d86e0 alerts, native #1 item-charge cooldown tick decrement, native Qt dialogue cards (CFG/speechbox.cfg styles 1..33 + chroma-keyed Speech800x600/Portraits) bypassing 0x5746b0 speech blits and 800x600 overlay FBO capture, universal native Qt ConfirmDialog modals (0x4cf3b0/0x4cefa0/0x4cfa70 + Bitmaps/dlgback 800x600.bmp) bypassing legacy 800x600 viewport drops on Quit/Storage confirms, and #6 legacy cursor/overlay blit + FBO snapshot bypasses on live Apple M1 OpenGL runs.",
+        "Native composable Qt6 gameplay HUD, live Qt shell dock (hud_actions_v1 V5), and pure-native battle/campaign shell (PureNativeBattleWindow + PureNativeCampaignWindow) now share pure-Qt LiveHudAssets (Sprites/SplIcons.spr, Sprites/spotIcons.spr, WizardFace0..2.JPG, Spell Summaries.cfg), NativeDialogueCardWidget (CFG/speechbox.cfg styles 1..33 + chroma-keyed Speech800x600/Portraits), and NativeConfirmModal (Bitmaps/dlgback 800x600.bmp) with zero PE32 header dependencies.",
         "Full pixel-level visual equivalence against legacy HUD chrome and multiplayer chat send/input remain open; no live_equivalence or live_replacement status is promoted here."
       ],
-      "scope": "Composable Qt6 in-world gameplay HUD (minimap, wizard/spell/item bar with real portraits and rivals, selection/unit/commander panel, control groups, rich hover tooltip, dialogue/objectives/alerts/outcome overlays), native Qt dialogue card and universal ConfirmDialog modal overlays, and native Qt cursor/input router driven by read-only semantic HudSnapshot/hud_actions_v1 V5 values, integrated with EncounterScene/BattleViewer and the default live Qt shell dock (LiveGameplayHud + LiveHudAssets + LiveMinimapReader + NativeDialogueCardWidget + NativeConfirmModal + hud_actions_v1 V5 + #1/#3/#5/#6 HUD/overlay bypasses).",
+      "scope": "Composable Qt6 in-world gameplay HUD (minimap, wizard/spell/item bar with real portraits and rivals, selection/unit/commander panel, control groups, rich hover tooltip, dialogue/objectives/alerts/outcome overlays), shared pure-Qt dialogue card and confirmation modal overlays, and native Qt cursor/input router driven by read-only semantic values across both pure-native (PureNativeBattleWindow/PureNativeCampaignWindow) and live-hybrid (LiveGameplayHud + hud_actions_v1 V5) shells.",
       "status": {
         "comparison": "none",
         "implementation": "partial",
@@ -805,7 +811,9 @@
       "tests": [
         "tests/gameplay-hud-test.cpp",
         "tests/encounter-hud-test.cpp",
-        "tests/host-picking-decoupling-test.cpp"
+        "tests/host-picking-decoupling-test.cpp",
+        "tests/pure-native-battle-test.cpp",
+        "tests/pure-native-campaign-test.cpp"
       ],
       "title": "Native in-world gameplay HUD and input router"
     }
