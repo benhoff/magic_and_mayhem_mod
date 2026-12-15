@@ -23,6 +23,7 @@ class BattleViewer final : public QWidget {
   std::unique_ptr<EncounterScene> session_;
   std::vector<SceneIdentity> members_;
   encounter::BattleMode mode_;
+  std::optional<encounter::RealmBattleRequest> realmRequest_;
   hud::Formation formation_ = hud::Formation::line;
   hud::Stance stance_ = hud::Stance::aggressive;
   hud::CommanderDirective directive_ = hud::CommanderDirective::none;
@@ -65,7 +66,8 @@ public:
   explicit BattleViewer(std::filesystem::path install,
                         std::optional<std::filesystem::path> checkpoint = {},
                         encounter::BattleMode = encounter::BattleMode::standard,
-                        std::uint32_t seed = 17);
+                        std::uint32_t seed = 17,
+                        std::optional<encounter::RealmBattleRequest> realmRequest = {});
   const EncounterScene &session() const { return *session_; }
   const hud::GameplayHudWidget &hud() const { return *hud_; }
   const hud::NativeInputRouter &inputRouter() const { return *router_; }

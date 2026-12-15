@@ -3,6 +3,48 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## Interactive full-realm `EncounterScene`, HUD & `BattleViewer` wiring (`--realm-battle`), 2026-12-15
+
+Wired Slice 1–3 pure-native formats (`MNMBAT01`, `MNMMAP01`, `MNMSPC01`) into
+`apps/scene-session` (`EncounterScene`, `EncounterHudAdapter`, `BattleViewer`,
+and `native-encounter-viewer`) so any installed realm map and all 9 ordinary
+ground species can be rendered, commanded, and played natively:
+
+- **Dynamic multi-realm `EncounterScene` & `BattleStatus`
+  (`apps/native-encounter/{encounter.hpp,realm_battle.cpp}`,
+  `apps/scene-session/{encounter_scene.{hpp,cpp},encounter_hud_adapter.cpp}`):**
+  - Added `encounter::newRealmBattle(install, request, seed)` and dynamic
+    `realmSceneManifest(profile)` resolving installed `Realms/<realm>/Terrain.{spr,ttd}`,
+    `terrain.ani`, wizard, effect, and loaded species `.spr`/`.ani` resources by
+    profile animation index.
+  - Extended `BattleStatus` with `enemyWizardSlot`, `realmLabel`,
+    `summonSpells` (all learned ground species summon spells with CFG costs),
+    and `realmPowerSites` (all `.mps` `kind == 6` power points); wired all
+    three into `buildEncounterHudSnapshot` and `paintEncounterOverlays`.
+  - Preserved legacy `MNMWIZ01` / `MNMROS01` / `MNMVAL01` / `MNMENC01` scene
+    handling unchanged.
+- **Interactive `--realm-battle` viewer
+  (`apps/scene-session/{battle_viewer.{hpp,cpp},encounter_viewer.cpp,CMakeLists.txt}`):**
+  - Added optional `RealmBattleRequest` support to `BattleViewer`, generalized
+    `BattleViewer::choose(spell)` via `command_session::isSummonSpell(spell)`
+    for all 9 ground summons, and added
+    `native-encounter-viewer --realm-battle ASSET_ROOT REALM SECTION [SPECIES_CSV|all] [--seed N]`.
+- **Verification (Clang 22.1.8, `xvfb-run` software OpenGL, zero Wine):**
+  - `realm-battle-scene-test` (`3.83 s`): rendered non-blank `1120×640` frames,
+    rotated camera, cast `9` dynamic multi-species summons (`Brownie`, `Centaur`,
+    `Hero`, `Unicorn`, `Troll`, `Basilisk`, `Faun`), verified dynamic HUD spell
+    slots & `48` `.mps` Places of Power, painted overlays, and verified
+    save/reopen via `EncounterScene::open` across Celtic (`CFsec01`), Greek
+    (`GPsec01`), and Medieval (`MCsec00`); opened & stepped `MNMMAP01`
+    (`CSsec00`); verified `BattleViewer` initialization on both `MNMBAT01` and
+    legacy `BattleMode::roster`.
+  - Regression checks: `native-realm-battle-test` (`7.97 s`),
+    `native-full-map-test` (`441 ms`, `100×100×23` at `51,200 ticks/sec`), and
+    `./tools/original-manifest.sh verify` (`2,927` files) all passed.
+  - Scope boundary: ordinary living physical ground melee species and native
+    scene presentation; flying/ranged/undead species, wider spellbook, and
+    `live_equivalence` / `live_replacement` remain unpromoted.
+
 ## Dynamic multi-species summon pool & full-realm wizard battles (`MNMBAT01`), 2026-12-15
 
 Added dynamic multi-species summon pool allocation/recycling across all 9

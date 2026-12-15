@@ -135,20 +135,25 @@ hud::HudSnapshot buildEncounterHudSnapshot(const EncounterScene &scene,
   const auto &state = scene.committed();
   const auto status = scene.battle();
 
-  switch (view.mode) {
-  case encounter::BattleMode::roster:
-    snap.missionTitle = QStringLiteral("Celtic Plains • Multi-species roster");
-    break;
-  case encounter::BattleMode::veterancy:
-    snap.missionTitle = QStringLiteral("Celtic Plains • Creature veterancy");
-    break;
-  case encounter::BattleMode::power:
-    snap.missionTitle = QStringLiteral("Celtic Plains • Place of Power");
-    break;
-  case encounter::BattleMode::standard:
-  default:
-    snap.missionTitle = QStringLiteral("Celtic Plains • Wizard battle");
-    break;
+  if (status && !status->realmLabel.empty()) {
+    snap.missionTitle =
+        QStringLiteral("%1 • Realm battle").arg(QString::fromStdString(status->realmLabel));
+  } else {
+    switch (view.mode) {
+    case encounter::BattleMode::roster:
+      snap.missionTitle = QStringLiteral("Celtic Plains • Multi-species roster");
+      break;
+    case encounter::BattleMode::veterancy:
+      snap.missionTitle = QStringLiteral("Celtic Plains • Creature veterancy");
+      break;
+    case encounter::BattleMode::power:
+      snap.missionTitle = QStringLiteral("Celtic Plains • Place of Power");
+      break;
+    case encounter::BattleMode::standard:
+    default:
+      snap.missionTitle = QStringLiteral("Celtic Plains • Wizard battle");
+      break;
+    }
   }
 
   for (const auto &sel : view.selection) {
@@ -239,18 +244,28 @@ hud::HudSnapshot buildEncounterHudSnapshot(const EncounterScene &scene,
     snap.wizard.maxMana = std::max(1u, status->maximumMana);
     snap.wizard.enemyWizardHealth = status->enemyHealth;
     snap.wizard.enemyWizardMaxHealth =
-        std::max(1u, unsigned(state.world.creatures.at(3).ai.maximumHealth));
+        std::max(1u, unsigned(state.world.creatures.at(status->enemyWizardSlot).ai.maximumHealth));
     snap.wizard.controlledCreatures = friendlyLivingCreatures;
     snap.wizard.controlLimit = std::max(friendlyLivingCreatures, friendlyCreatureCapacity);
 
     // Equipped talismans reflecting the active battle spells.
+    std::vector<unsigned> summonIds;
+    if (!status->summonSpells.empty()) {
+      for (const auto &sp : status->summonSpells)
+        summonIds.push_back(sp.spellId);
+    } else if (status->roster) {
+      summonIds = {17, 19};
+    } else {
+      summonIds = {17};
+    }
     snap.wizard.talismans.push_back({QStringLiteral("neutral_summon"),
                                      QStringLiteral("Talisman of Neutrality"),
-                                     status->roster ? QStringLiteral("Summon & Beasts")
-                                                    : QStringLiteral("Reptile Tooth"),
+                                     !status->summonSpells.empty()
+                                         ? QStringLiteral("Realm Bestiary")
+                                         : status->roster ? QStringLiteral("Summon & Beasts")
+                                                          : QStringLiteral("Reptile Tooth"),
                                      hud::SpellAlignment::neutral,
-                                     status->roster ? std::vector<unsigned>{17, 19}
-                                                    : std::vector<unsigned>{17}});
+                                     std::move(summonIds)});
     snap.wizard.talismans.push_back({QStringLiteral("law_cure"),
                                      QStringLiteral("Talisman of Law"),
                                      QStringLiteral("Ginseng Root"),
@@ -264,13 +279,14 @@ hud::HudSnapshot buildEncounterHudSnapshot(const EncounterScene &scene,
                                      status->roster ? std::vector<unsigned>{42, 73}
                                                     : std::vector<unsigned>{73}});
 
-    auto addSpell = [&](unsigned id, const char *name, const char *hotkey,
+    auto addSpell = [&](unsigned id, const QString &name, const QString &hotkey,
                         hud::SpellAlignment align, const char *talisman, unsigned cost,
-                        bool visible, bool requiresTarget, const char *prompt, const char *desc) {
+                        bool visible, bool requiresTarget, const char *prompt,
+                        const QString &desc) {
       hud::HudSpellSlot slot;
       slot.spellId = id;
-      slot.name = QString::fromLatin1(name);
-      slot.hotkey = QString::fromLatin1(hotkey);
+      slot.name = name;
+      slot.hotkey = hotkey;
       slot.alignment = align;
       slot.talismanName = QString::fromLatin1(talisman);
       slot.manaCost = cost;
@@ -280,26 +296,57 @@ hud::HudSnapshot buildEncounterHudSnapshot(const EncounterScene &scene,
       slot.hasEnoughMana = status->mana >= cost;
       slot.requiresTarget = requiresTarget;
       slot.targetPrompt = QString::fromLatin1(prompt);
-      slot.description = QString::fromLatin1(desc);
+      slot.description = desc;
       snap.wizard.spells.push_back(std::move(slot));
     };
 
-    addSpell(17, "Summon Crocodile", "1", hud::SpellAlignment::neutral, "Talisman of Neutrality",
-             status->summonCost, true, false, "", "Summon an allied Crocodile beside your wizard.");
-    addSpell(19, "Summon Faun", "2", hud::SpellAlignment::neutral, "Talisman of Neutrality",
-             status->faunCost, status->roster, false, "",
-             "Summon an allied Faun beside your wizard.");
-    addSpell(42, "Blood Lust", "3", hud::SpellAlignment::chaos, "Talisman of Chaos",
-             status->bloodLustCost, status->roster, true, "Blood Lust • Click a friendly creature",
-             "Enrage a friendly creature to deal extra melee damage.");
-    addSpell(41, "Cure", "4", hud::SpellAlignment::law, "Talisman of Law", status->cureCost, true,
-             true, "Cure • Click an injured ally", "Restore health to an allied unit.");
-    addSpell(73, "Magic Sphere", "5", hud::SpellAlignment::chaos, "Talisman of Chaos",
-             status->sphereCost, true, true, "Magic Sphere • Click an enemy",
-             "Launch an arcane missile at an enemy target.");
+    if (!status->summonSpells.empty()) {
+      unsigned keyIndex = 1;
+      for (const auto &sp : status->summonSpells) {
+        const auto cname = QString::fromStdString(sp.name);
+        const auto hk = keyIndex <= 9 ? QString::number(keyIndex++) : QString();
+        addSpell(sp.spellId, QStringLiteral("Summon %1").arg(cname), hk,
+                 hud::SpellAlignment::neutral, "Talisman of Neutrality", sp.cost,
+                 true, false, "",
+                 QStringLiteral("Summon an allied %1 beside your wizard.").arg(cname));
+      }
+      addSpell(42, QStringLiteral("Blood Lust"), QStringLiteral("B"),
+               hud::SpellAlignment::chaos, "Talisman of Chaos", status->bloodLustCost,
+               true, true, "Blood Lust • Click a friendly creature",
+               QStringLiteral("Enrage a friendly creature to deal extra melee damage."));
+      addSpell(41, QStringLiteral("Cure"), QStringLiteral("C"),
+               hud::SpellAlignment::law, "Talisman of Law", status->cureCost, true,
+               true, "Cure • Click an injured ally",
+               QStringLiteral("Restore health to an allied unit."));
+      addSpell(73, QStringLiteral("Magic Sphere"), QStringLiteral("M"),
+               hud::SpellAlignment::chaos, "Talisman of Chaos", status->sphereCost,
+               true, true, "Magic Sphere • Click an enemy",
+               QStringLiteral("Launch an arcane missile at an enemy target."));
+    } else {
+      addSpell(17, QStringLiteral("Summon Crocodile"), QStringLiteral("1"),
+               hud::SpellAlignment::neutral, "Talisman of Neutrality",
+               status->summonCost, true, false, "",
+               QStringLiteral("Summon an allied Crocodile beside your wizard."));
+      addSpell(19, QStringLiteral("Summon Faun"), QStringLiteral("2"),
+               hud::SpellAlignment::neutral, "Talisman of Neutrality",
+               status->faunCost, status->roster, false, "",
+               QStringLiteral("Summon an allied Faun beside your wizard."));
+      addSpell(42, QStringLiteral("Blood Lust"), QStringLiteral("3"),
+               hud::SpellAlignment::chaos, "Talisman of Chaos",
+               status->bloodLustCost, status->roster, true,
+               "Blood Lust • Click a friendly creature",
+               QStringLiteral("Enrage a friendly creature to deal extra melee damage."));
+      addSpell(41, QStringLiteral("Cure"), QStringLiteral("4"),
+               hud::SpellAlignment::law, "Talisman of Law", status->cureCost, true,
+               true, "Cure • Click an injured ally",
+               QStringLiteral("Restore health to an allied unit."));
+      addSpell(73, QStringLiteral("Magic Sphere"), QStringLiteral("5"),
+               hud::SpellAlignment::chaos, "Talisman of Chaos",
+               status->sphereCost, true, true, "Magic Sphere • Click an enemy",
+               QStringLiteral("Launch an arcane missile at an enemy target."));
+    }
 
-    if (status->power) {
-      const auto &site = *status->power;
+    auto appendPowerSite = [&](const BattlePower &site) {
       const bool blue = site.player >= 0;
       const bool red = site.enemy >= 0;
       hud::HudPlaceOfPower pop;
@@ -320,12 +367,17 @@ hud::HudSnapshot buildEncounterHudSnapshot(const EncounterScene &scene,
       pop.nextPulse = site.nextPulse;
       pop.label = QStringLiteral("Place of Power");
       snap.placesOfPower.push_back(std::move(pop));
-
       if (blue && !red) {
-        snap.wizard.manaRegenPerPulse = int(site.rate);
+        snap.wizard.manaRegenPerPulse += int(site.rate);
         snap.wizard.manaPulsePeriod = site.period;
         snap.wizard.nextManaPulse = site.nextPulse;
       }
+    };
+    if (!status->realmPowerSites.empty()) {
+      for (const auto &site : status->realmPowerSites)
+        appendPowerSite(site);
+    } else if (status->power) {
+      appendPowerSite(*status->power);
     }
 
     // Mission objectives readout.
@@ -372,13 +424,15 @@ void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
     painter.scale(targetRect.width() / sceneW, targetRect.height() / sceneH);
   }
 
-  if (status->power) {
-    const auto &site = *status->power;
+  auto paintSite = [&](const BattlePower &site) {
     const bool blue = site.player >= 0, red = site.enemy >= 0;
     const QColor tint(blue == red ? "#ffda82" : blue ? "#78dafa" : "#ff8e75");
     // Use the same submitted terrain anchor as ground picking. Fine creature
     // coordinates include a half-cell offset which belongs to the sprite only.
     const auto d = committed.world.dimensions;
+    if (site.stand.x < 0 || site.stand.x >= d.x || site.stand.y < 0 || site.stand.y >= d.y ||
+        site.stand.z < 0 || site.stand.z >= d.z)
+      return;
     const auto cell = std::size_t((site.stand.z * d.y + site.stand.y) * d.x + site.stand.x);
     for (const auto &row : scene.frame().queue) {
       if (!row.ordinaryTerrainBody || row.cell != cell || !row.draw.visible)
@@ -397,6 +451,12 @@ void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
       }
       painter.restore();
     }
+  };
+  if (!status->realmPowerSites.empty()) {
+    for (const auto &site : status->realmPowerSites)
+      paintSite(site);
+  } else if (status->power) {
+    paintSite(*status->power);
   }
 
   for (const auto &entry : scene.frame().queue) {
@@ -414,7 +474,7 @@ void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
     painter.fillRect(bar.left(), bar.top(),
                      a.maximumHealth > 0 ? int(38 * a.health / a.maximumHealth) : 0,
                      bar.height(), a.owner ? QColor("#ff675a") : QColor("#4fcaff"));
-    if (encounter::isVeterancyBattle(mode)) {
+    if (encounter::isVeterancyBattle(mode) || !status->realmLabel.empty()) {
       const auto progress = encounter::veterancy(committed, {id->slot, id->generation});
       if (progress) {
         painter.save();

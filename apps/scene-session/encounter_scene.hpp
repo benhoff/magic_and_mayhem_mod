@@ -7,6 +7,10 @@
 #include <variant>
 #include <vector>
 
+namespace mnm::encounter {
+struct Profile;
+}
+
 namespace mnm::scene {
 using EncounterOrderTarget = std::variant<game::Point, SceneIdentity>;
 struct EncounterOrders {
@@ -21,6 +25,11 @@ struct BattlePower {
   int player, enemy; // Occupying slots, or -1 when absent.
   unsigned rate, period, nextPulse;
 };
+struct BattleSummonSpell {
+  unsigned spellId = 0;
+  unsigned cost = 0;
+  std::string name;
+};
 struct BattleStatus {
   BattleResult result;
   SceneIdentity wizard;
@@ -29,6 +38,10 @@ struct BattleStatus {
   std::optional<BattlePower> power{};
   bool roster = false;
   unsigned faunCost = 0, bloodLustCost = 0;
+  unsigned enemyWizardSlot = 3;
+  std::string realmLabel{};
+  std::vector<BattleSummonSpell> summonSpells{};
+  std::vector<BattlePower> realmPowerSites{};
 };
 struct EncounterStepTiming {
   double simulationMs = 0.0;
@@ -43,6 +56,7 @@ class EncounterScene {
   SceneManifest manifest_;
   std::uint64_t revision_ = 0;
   NativeSceneSourceBindings bindings_;
+  std::shared_ptr<const encounter::Profile> encounterProfile_;
   std::shared_ptr<const command_session::NativeCreatureProfile> profile_;
   game::CreatureRuleSession simulation_;
   // Read-only view shared by rendering, input and HUD until the next commit.

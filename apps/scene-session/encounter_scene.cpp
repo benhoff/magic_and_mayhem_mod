@@ -2,9 +2,11 @@
 #include "../native-encounter/encounter.hpp"
 #include "../../reconstruction/rendering/terrain_camera.hpp"
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <iterator>
 #include <stdexcept>
+#include <unordered_map>
 
 namespace mnm::scene {
 namespace {
@@ -45,6 +47,89 @@ SceneManifest plainsManifest(std::size_t animations, bool roster) {
   return manifest;
 }
 
+std::string lowerAscii(std::string text) {
+  for (char &ch : text)
+    ch = char(std::tolower(static_cast<unsigned char>(ch)));
+  return text;
+}
+
+std::string spritePathForAnimation(const char *animationPath) {
+  std::string path(animationPath);
+  if (path.size() >= 4 && lowerAscii(path.substr(path.size() - 4)) == ".ani")
+    path.replace(path.size() - 4, 4, ".spr");
+  return path;
+}
+
+SceneManifest realmSceneManifest(const encounter::Profile &profile) {
+  std::string realmDir = "Celtic/Plains";
+  if (!profile.realmLabel.empty()) {
+    const auto slash = profile.realmLabel.rfind('/');
+    if (slash != std::string::npos && slash > 0)
+      realmDir = profile.realmLabel.substr(0, slash);
+  }
+  SceneManifest manifest;
+  manifest.terrain = {assets::ResourceKind::terrain, lowerAscii(realmDir)};
+  manifest.assets.push_back(
+      {manifest.terrain,
+       {assets::ResourceImageFormat::sprite, "Realms/" + realmDir + "/Terrain.spr",
+        {}, "Realms/" + realmDir + "/Terrain.ttd", {}}});
+  manifest.terrainAnimation = "Realms/" + realmDir + "/terrain.ani";
+  manifest.viewport = {0, 0, 1120, 640};
+
+  std::unordered_map<unsigned, unsigned> assetToSpecies;
+  if (encounter::isRealmBattle(profile.bytes)) {
+    for (const auto &[typeId, sp] : profile.dynamicSpecies)
+      assetToSpecies[sp.nativeType.bodyAsset] = typeId;
+  } else {
+    for (unsigned typeId : encounter::ordinaryGroundSpecies()) {
+      const auto &nt = profile.native.types[typeId];
+      if (nt.width > 0 && nt.bodyAsset < profile.native.animation.size())
+        assetToSpecies[nt.bodyAsset] = typeId;
+    }
+  }
+
+  for (unsigned i = 0; i < profile.native.animation.size(); ++i) {
+    if (encounter::isRealmBattle(profile.bytes) && i == 0) {
+      const assets::ResourceId id{assets::ResourceKind::creature, "greek-male"};
+      manifest.nativeAnimations.push_back(id);
+      manifest.assets.push_back(
+          {id, {assets::ResourceImageFormat::sprite, "Creatures/Greek Male.spr",
+                "Creatures/Greek Male.ani", {}, {}}});
+      continue;
+    }
+    if (const auto it = assetToSpecies.find(i); it != assetToSpecies.end()) {
+      const auto meta = encounter::speciesMetadata(it->second);
+      if (!meta)
+        throw std::invalid_argument("Missing species metadata for scene animation");
+      const assets::ResourceId id{assets::ResourceKind::creature,
+                                  lowerAscii(meta->name)};
+      manifest.nativeAnimations.push_back(id);
+      manifest.assets.push_back(
+          {id, {assets::ResourceImageFormat::sprite,
+                spritePathForAnimation(meta->animationPath),
+                meta->animationPath, {}, {}}});
+      continue;
+    }
+    if (encounter::isRealmBattle(profile.bytes)) {
+      const unsigned effectIndex = i - 1;
+      const assets::ResourceId id{assets::ResourceKind::effect,
+                                  "effects" + std::to_string(effectIndex)};
+      const std::string base = "Sprites/Effects" + std::to_string(effectIndex);
+      manifest.nativeAnimations.push_back(id);
+      manifest.assets.push_back(
+          {id, {assets::ResourceImageFormat::sprite, base + ".spr",
+                base + ".ani", {}, {}}});
+      continue;
+    }
+    throw std::invalid_argument("Unmapped scene animation asset index");
+  }
+
+  manifest.autoFocus = false;
+  manifest.lightPlayer = -1;
+  manifest.admission.forceVisible = true;
+  return manifest;
+}
+
 game::CreatureRuleSession restore(game::State saved,
                                   const encounter::Profile &profile) {
   game::World world(0);
@@ -81,6 +166,22 @@ EncounterScene::EncounterScene(const std::filesystem::path &install,
                                QOpenGLContext *shareContext,
                                QOffscreenSurface *externalSurface)
     : simulation_([&] {
+        const bool realmBattle = encounter::isRealmBattle(saved.campaign);
+        const bool realmMap = encounter::isRealmMapSkirmish(saved.campaign);
+        const bool speciesSkirmish = encounter::isSpeciesSkirmish(saved.campaign);
+        if (realmBattle || realmMap || speciesSkirmish) {
+          auto profile = encounter::decodeInputs(saved.campaign);
+          manifest_ = realmSceneManifest(profile);
+          bindings_ = nativeSceneBindings(profile.native, manifest_.nativeAnimations,
+                                          profile.initial.native.profileStamp);
+          bindings_.crocodileViewZero = false;
+          bindings_.navigationSeal = profile.navigationSeal;
+          encounterProfile_ = std::make_shared<const encounter::Profile>(std::move(profile));
+          auto session = restore(std::move(saved), *encounterProfile_);
+          profile_ = std::make_shared<const command_session::NativeCreatureProfile>(
+              encounterProfile_->native);
+          return session;
+        }
         const bool mana = encounter::isManaBattle(saved.campaign);
         const bool mixed = mana || (saved.campaign.size() >= 8 &&
             std::equal(saved.campaign.begin(), saved.campaign.begin() + 8, "MNMWIZ01"));
@@ -108,10 +209,17 @@ EncounterScene::EncounterScene(const std::filesystem::path &install,
   const auto &c = committed();
   auto source = nativeSceneSnapshot(c, bindings_, 1, ++revision_);
   const auto &d = source.dimensions;
-  reconstruction::setTerrainCameraCellPosition(
-      manifest.camera, d.x, d.y, d.z, c.native.wizards ? 5 : d.x / 2, c.native.wizards ? 4 : d.y / 2, 3);
+  if (encounterProfile_ && !c.world.creatures.empty()) {
+    const auto focus = c.world.creatures.at(0).ai.position;
+    reconstruction::setTerrainCameraCellPosition(
+        manifest.camera, d.x, d.y, d.z, focus.x, focus.y, focus.z);
+  } else {
+    reconstruction::setTerrainCameraCellPosition(
+        manifest.camera, d.x, d.y, d.z, c.native.wizards ? 5 : d.x / 2,
+        c.native.wizards ? 4 : d.y / 2, 3);
+  }
   SceneSessionLimits limits;
-  limits.rendering.cache.indexedAtlas = bool(c.native.wizards);
+  limits.rendering.cache.indexedAtlas = bool(c.native.wizards) || bool(encounterProfile_);
   scene_ = std::make_unique<SceneSession>(
       gl_, assetStore(install), manifest, limits,
       source.terrain, SceneMapInputKind::assetSequences);
@@ -167,27 +275,64 @@ std::optional<BattleStatus> EncounterScene::battle() const {
   if (!c.native.wizards || !c.world.human[0])
     return {};
   const auto &w = *c.native.wizards;
+  const auto &campaign = simulation_.worldView().state().campaign;
+  const bool realmBattle = encounter::isRealmBattle(campaign);
+  const unsigned enemyWizard = realmBattle ? 1u : 3u;
   if (!w.mixed || !c.native.ownerPlanner || c.native.ownerPlanner->owner != 1 ||
       !c.native.worldSummonGenerations || c.native.ownerSources || c.world.human[1] ||
-      c.world.localOwner != 0 || w.controllers.at(0).actor != 0 || w.controllers.at(1).actor != 3 ||
+      c.world.localOwner != 0 || w.controllers.size() < 2 ||
+      w.controllers.at(0).actor != 0 || w.controllers.at(1).actor != enemyWizard ||
       w.controllers[0].active)
-    throw std::invalid_argument("Expected a human versus AI Plains battle");
+    throw std::invalid_argument("Expected a human versus AI battle");
   const auto health = [&](unsigned i) {
     const auto &a = c.world.creatures.at(i).ai;
     return a.active ? unsigned(a.health) : 0u;
   };
   const auto result = !health(0) ? BattleResult::defeat :
-                      !health(3) ? BattleResult::victory : BattleResult::playing;
-  BattleStatus status{result, {game::Family::creature, 0, c.generations.at(0)},
-                      health(0), health(3), w.admission.resource.at(0) / 256u,
-                      w.controllers[0].maximumMana, w.admission.spells.at(17).cost,
-                      w.admission.spells.at(41).cost, w.admission.spells.at(73).cost};
-  if (encounter::isRosterBattle(simulation_.worldView().state().campaign)) {
+                      !health(enemyWizard) ? BattleResult::victory : BattleResult::playing;
+  BattleStatus status{};
+  status.result = result;
+  status.wizard = {game::Family::creature, 0, c.generations.at(0)};
+  status.health = health(0);
+  status.enemyHealth = health(enemyWizard);
+  status.mana = w.admission.resource.at(0) / 256u;
+  status.maximumMana = w.controllers[0].maximumMana;
+  status.summonCost = w.admission.spells.at(17).cost;
+  status.cureCost = w.admission.spells.at(41).cost;
+  status.sphereCost = w.admission.spells.at(73).cost;
+  status.enemyWizardSlot = enemyWizard;
+  if (realmBattle && encounterProfile_) {
+    status.roster = true;
+    status.faunCost = w.admission.spells.at(19).cost;
+    status.bloodLustCost = w.admission.spells.at(42).cost;
+    status.realmLabel = encounterProfile_->realmLabel;
+    for (unsigned sp : encounter::ordinaryGroundSpecies()) {
+      if (w.controllers[0].learned[sp]) {
+        status.summonSpells.push_back(
+            {sp, w.admission.spells.at(sp).cost, encounter::creatureName(sp)});
+      }
+    }
+    const unsigned nextPulse = w.regenerationPeriod - w.tick % w.regenerationPeriod;
+    const auto wizPos = c.world.creatures.at(0).ai.position;
+    int bestDist = 1 << 30;
+    for (const auto &site : encounter::realmPowerSites(c, *encounterProfile_)) {
+      BattlePower bp{{site.position.x, site.position.y, site.position.z},
+                     site.player, site.enemy,
+                     w.regenerationRate, w.regenerationPeriod, nextPulse};
+      const int dist = std::abs(site.position.x - wizPos.x) +
+                       std::abs(site.position.y - wizPos.y);
+      if (dist < bestDist) {
+        bestDist = dist;
+        status.power = bp;
+      }
+      status.realmPowerSites.push_back(bp);
+    }
+  } else if (encounter::isRosterBattle(campaign)) {
     status.roster = true;
     status.faunCost = w.admission.spells.at(19).cost;
     status.bloodLustCost = w.admission.spells.at(42).cost;
   }
-  if (encounter::isManaBattle(simulation_.worldView().state().campaign)) {
+  if (!realmBattle && encounter::isManaBattle(campaign)) {
     const auto site = encounter::manaSite(c);
     const auto point = site.center;
     status.power = BattlePower{{point.x, point.y, point.z}, site.player, site.enemy,

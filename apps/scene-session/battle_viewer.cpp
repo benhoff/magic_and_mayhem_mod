@@ -32,8 +32,10 @@ int timerIntervalMs(double speedMultiplier) {
 BattleViewer::BattleViewer(std::filesystem::path install,
                            std::optional<std::filesystem::path> checkpoint,
                            encounter::BattleMode mode,
-                           std::uint32_t seed)
-    : install_(std::move(install)), mode_(mode), timer_(new QTimer(this)) {
+                           std::uint32_t seed,
+                           std::optional<encounter::RealmBattleRequest> realmRequest)
+    : install_(std::move(install)), mode_(mode), realmRequest_(std::move(realmRequest)),
+      timer_(new QTimer(this)) {
   auto *layout = new QVBoxLayout(this);
   layout->setContentsMargins(0, 0, 0, 0);
   layout->setSpacing(0);
@@ -297,17 +299,23 @@ void BattleViewer::setDialogue(std::optional<hud::HudDialogueCard> card) {
 void BattleViewer::start(std::optional<std::filesystem::path> checkpoint, std::uint32_t seed) {
   pause();
   auto next = std::make_unique<EncounterScene>(
-      install_, checkpoint ? game::readSnapshot(*checkpoint)
-                           : encounter::newBattle(install_, mode_, seed));
+      install_, checkpoint      ? game::readSnapshot(*checkpoint)
+                : realmRequest_ ? encounter::newRealmBattle(install_, *realmRequest_, seed)
+                                : encounter::newBattle(install_, mode_, seed));
   const auto status = next->battle();
   if (!status)
     throw std::invalid_argument("Load a human versus AI battle save");
   mode_ = encounter::battleMode(next->world().state().campaign);
-  setWindowTitle(mode_ == encounter::BattleMode::roster
-                     ? QStringLiteral("Celtic Plains • Multi-species roster")
-                     : mode_ == encounter::BattleMode::veterancy
-                           ? QStringLiteral("Celtic Plains • Creature veterancy")
-                           : QStringLiteral("Celtic Plains • Wizard battle"));
+  if (!status->realmLabel.empty()) {
+    setWindowTitle(QStringLiteral("%1 • Realm battle")
+                       .arg(QString::fromStdString(status->realmLabel)));
+  } else {
+    setWindowTitle(mode_ == encounter::BattleMode::roster
+                       ? QStringLiteral("Celtic Plains • Multi-species roster")
+                       : mode_ == encounter::BattleMode::veterancy
+                             ? QStringLiteral("Celtic Plains • Creature veterancy")
+                             : QStringLiteral("Celtic Plains • Wizard battle"));
+  }
   session_ = std::move(next);
   seed_->setText(QString::number(session_->committed().seed));
   seed_->clearFocus();
@@ -357,15 +365,15 @@ void BattleViewer::choose(unsigned spell) {
   const auto wizard = session_->battle()->wizard;
   members_ = {wizard};
   cancel();
-  if (spell == 17 || spell == 19) {
+  if (command_session::isSummonSpell(spell)) {
     try {
       session_->cast(wizard, spell);
     } catch (const std::invalid_argument &error) {
       feedback_ = QString::fromUtf8(error.what());
       return;
     }
-    feedback_ = spell == 19 ? QStringLiteral("Faun summoned beside your wizard")
-                            : QStringLiteral("Crocodile summoned beside your wizard");
+    feedback_ = QStringLiteral("%1 summoned beside your wizard")
+                    .arg(QString::fromLatin1(encounter::creatureName(spell)));
   } else {
     aiming_ = spell;
     feedback_ = spell == 41 ? QStringLiteral("Cure • Click an injured ally")

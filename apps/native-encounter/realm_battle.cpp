@@ -899,4 +899,11 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
   return p;
 }
 
+game::State newRealmBattle(const std::filesystem::path &install,
+                           const RealmBattleRequest &request,
+                           std::uint32_t seed) {
+  auto profile = decodeInputs(loadRealmBattleInputs(install, request));
+  return createLive(profile, seed).exportState();
+}
+
 } // namespace mnm::encounter

@@ -139,6 +139,9 @@ game::Bytes loadRealmMapSkirmishInputs(const std::filesystem::path &install,
                                        const std::vector<SkirmishUnitSpec> &units);
 game::Bytes loadRealmBattleInputs(const std::filesystem::path &install,
                                   const RealmBattleRequest &request);
+game::State newRealmBattle(const std::filesystem::path &install,
+                           const RealmBattleRequest &request,
+                           std::uint32_t seed = 17);
 
 struct Veterancy {
   unsigned xp, rank, next; // Next threshold is zero at the highest rank.

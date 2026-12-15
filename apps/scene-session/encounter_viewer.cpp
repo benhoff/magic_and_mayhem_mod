@@ -199,6 +199,47 @@ int main(int argc, char **argv) try {
     viewer->show();
     return app.exec();
   }
+  if (argc >= 5 && std::string_view(argv[1]) == "--realm-battle") {
+    mnm::encounter::RealmBattleRequest req;
+    req.realm = argv[3];
+    req.section = argv[4];
+    req.humanPlayer = true;
+    std::uint32_t seed = 17;
+    for (int i = 5; i < argc; ++i) {
+      const std::string_view arg(argv[i]);
+      if (arg == "--seed") {
+        if (i + 1 >= argc)
+          throw std::invalid_argument("Expected integer after --seed");
+        const std::string_view input(argv[++i]);
+        const auto parsed = std::from_chars(input.begin(), input.end(), seed);
+        if (parsed.ec != std::errc{} || parsed.ptr != input.end())
+          throw std::invalid_argument("Expected --seed and an integer from 0 to 4294967295");
+      } else if (arg != "all") {
+        std::string spec(arg);
+        std::size_t pos = 0;
+        while (pos <= spec.size()) {
+          const auto comma = spec.find(',', pos);
+          const auto token =
+              spec.substr(pos, comma == std::string::npos ? comma : comma - pos);
+          unsigned sp = 0;
+          const auto parsed =
+              std::from_chars(token.data(), token.data() + token.size(), sp);
+          if (token.empty() || parsed.ec != std::errc{} ||
+              parsed.ptr != token.data() + token.size())
+            throw std::invalid_argument("Invalid species id in --realm-battle roster");
+          req.summonRoster.push_back(sp);
+          if (comma == std::string::npos)
+            break;
+          pos = comma + 1;
+        }
+      }
+    }
+    mnm::scene::BattleViewer viewer(
+        argv[2], {}, mnm::encounter::BattleMode::roster, seed, std::move(req));
+    viewer.setCommander(true);
+    viewer.show();
+    return app.exec();
+  }
   if ((argc == 3 || argc == 4 || argc == 5) && (std::string_view(argv[1]) == "--battle" ||
                                   std::string_view(argv[1]) == "--mana-battle" ||
                                   std::string_view(argv[1]) == "--commander-battle" ||
@@ -226,6 +267,7 @@ int main(int argc, char **argv) try {
   }
   if (argc != 3) {
     std::cerr << "Usage: native-encounter-viewer ASSET_ROOT ENCOUNTER_CHECKPOINT\n"
+                 "       native-encounter-viewer --realm-battle ASSET_ROOT REALM SECTION [SPECIES_CSV|all] [--seed N]\n"
                  "       native-encounter-viewer --battle|--mana-battle|--veterancy-battle|--commander-battle|--roster-battle ASSET_ROOT [BATTLE_SAVE | --seed N]\n"
                  "       native-encounter-viewer --greenhenge ASSET_ROOT [PREPARED_TERRAIN]\n";
     return 2;

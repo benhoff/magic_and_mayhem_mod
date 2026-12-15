@@ -43006,7 +43006,8 @@
         "tests/native-wizard-encounter-test.cpp",
         "tests/skirmish-policy.hpp",
         "tests/skirmish-player.cpp",
-        "tests/run-skirmishes.py"
+        "tests/run-skirmishes.py",
+        "tests/realm-battle-scene-test.cpp"
       ],
       "title": "Playable native Celtic Plains wizard battle and deterministic viewer replay",
       "validation_dependencies": [
