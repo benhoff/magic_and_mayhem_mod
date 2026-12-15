@@ -2,8 +2,10 @@
 
 #include "gl_viewport.hpp"
 #include "live_hud_assets.hpp"
+#include "mini_menu_widget.hpp"
 #include "native_confirm_modal.hpp"
 #include "native_dialogue_card.hpp"
+#include "preferences_widget.hpp"
 #include "pure_native_battle_audio.hpp"
 #include "pure_native_battle_entry.hpp"
 #include "pure_native_music_host.hpp"
@@ -50,6 +52,8 @@ struct PureNativeBattleOptions {
   PureNativeSpellboxLoadout spellbox;
   std::optional<HudDialogueCardSnapshot> openingDialogue;
   PureNativeMissionSpec mission;
+  std::optional<PreferencesWidget::Settings> initialPreferences;
+  bool creatureTitlesVisible = true;
 };
 
 std::optional<mnm::encounter::BattleMode> parseNativeBattleMode(const QString &name);
@@ -82,6 +86,13 @@ public:
   const LiveHudAssets &hudAssets() const { return hudAssets_; }
   NativeDialogueCardWidget *dialogueCardWidget() const { return dialogueCard_; }
   NativeConfirmModal *confirmModalWidget() const { return confirmModal_; }
+  MiniMenuWidget *miniMenuWidget() const { return miniMenu_; }
+  PreferencesWidget *preferencesWidget() const { return preferencesOverlay_; }
+  const PreferencesWidget::Settings &preferences() const { return preferences_; }
+  void applyPreferences(const PreferencesWidget::Settings &settings, bool creatureTitles = true);
+  void previewAudioLevel(int channel, int value);
+  void openInBattleMenu();
+  void closeInBattleMenu();
   void showDialogueCard(const HudDialogueCardSnapshot &card);
   void clearDialogueCard();
   void requestConfirm(const QString &prompt, const QString &yesLabel, const QString &noLabel,
@@ -103,9 +114,11 @@ public:
 Q_SIGNALS:
   void battleOutcomeContinued(bool victory, std::uint32_t ticksElapsed);
   void exitBattleRequested();
+  void menuRequested();
 
 protected:
   void showEvent(QShowEvent *event) override;
+  void resizeEvent(QResizeEvent *event) override;
   bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
@@ -130,6 +143,8 @@ private:
   void display();
   void refreshHudOnly();
   void syncNativeDialogueOverlay();
+  void openStandalonePreferences();
+  void syncRouterSuspension();
   void action(const std::function<void()> &run);
   bool friendlyCreature(mnm::scene::SceneIdentity id) const;
   std::vector<mnm::hud::UnitId> pickBoxFriendly(const QRect &widgetBounds) const;
@@ -168,6 +183,10 @@ private:
   LiveHudAssets hudAssets_;
   NativeDialogueCardWidget *dialogueCard_ = nullptr;
   NativeConfirmModal *confirmModal_ = nullptr;
+  MiniMenuWidget *miniMenu_ = nullptr;
+  PreferencesWidget *preferencesOverlay_ = nullptr;
+  PreferencesWidget::Settings preferences_;
+  bool creatureTitlesVisible_ = true;
   std::uint32_t confirmModalSeq_ = 0;
   std::function<void()> pendingConfirmYes_;
   bool resumeAfterDialogue_ = false;

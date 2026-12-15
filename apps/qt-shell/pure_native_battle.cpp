@@ -166,11 +166,14 @@ PureNativeBattleWindow::PureNativeBattleWindow(PureNativeBattleOptions options, 
             auto cb = std::move(pendingConfirmYes_);
             pendingConfirmYes_ = {};
             confirmModal_->clearModal();
-            if (router_)
-              router_->setSuspended(nativeDialogue_.has_value());
+            syncRouterSuspension();
             if (answer == 0u && cb)
               cb();
           });
+
+  if (options_.initialPreferences)
+    preferences_ = *options_.initialPreferences;
+  creatureTitlesVisible_ = options_.creatureTitlesVisible;
 
   // Realm/scenario picker, legacy mode selector, Seed, New battle, and Audio toggle.
   auto *leading = hud_->missionOverlay()->leadingControlsLayout();
@@ -292,6 +295,13 @@ PureNativeBattleWindow::PureNativeBattleWindow(PureNativeBattleOptions options, 
     leading->addWidget(musicToggle_);
   }
 
+  auto *menuButton = new QPushButton(QStringLiteral("Menu"));
+  menuButton->setObjectName(QStringLiteral("battleMenuButton"));
+  menuButton->setFocusPolicy(Qt::NoFocus);
+  menuButton->setToolTip(QStringLiteral("Open battle menu (Escape)."));
+  connect(menuButton, &QPushButton::clicked, this, [this] { openInBattleMenu(); });
+  leading->addWidget(menuButton);
+
   if (options_.campaignEmbedded) {
     auto *retreatButton = new QPushButton(QStringLiteral("Return to Realm"));
     retreatButton->setObjectName(QStringLiteral("returnToRealm"));
@@ -308,12 +318,15 @@ PureNativeBattleWindow::PureNativeBattleWindow(PureNativeBattleOptions options, 
     const bool preferSilent =
         options_.silentAudio || options_.smokeTest || options_.benchmarkReport.has_value();
     audio_ = std::make_unique<mnm::shell::PureNativeBattleAudio>(this);
+    audio_->setMasterVolume(preferences_.soundLevel);
     audio_->start(install_, preferSilent);
     if (!options_.campaignEmbedded) {
       music_ = std::make_unique<mnm::shell::PureNativeMusicHost>(this);
+      music_->setMasterVolumeAttenuation(preferences_.musicLevel);
       music_->start(install_, {}, preferSilent);
     }
   }
+  applyPreferences(preferences_, creatureTitlesVisible_);
   syncScenarioControls();
 
   fullscreenShortcut_ = new QShortcut(QKeySequence(Qt::Key_F9), this);
@@ -443,6 +456,15 @@ PureNativeBattleWindow::PureNativeBattleWindow(PureNativeBattleOptions options, 
   connect(router_, &hud::NativeInputRouter::cancelRequested, this, [this] {
     if (nativeDialogue_ && nativeDialogue_->active) {
       clearDialogueCard();
+      return;
+    }
+    if (aiming_.has_value() || directive_ != hud::CommanderDirective::none) {
+      cancel();
+      refreshHudOnly();
+      return;
+    }
+    if (!options_.smokeTest && !options_.benchmarkReport) {
+      openInBattleMenu();
       return;
     }
     cancel();
@@ -686,10 +708,158 @@ void PureNativeBattleWindow::showEvent(QShowEvent *event) {
   syncNativeDialogueOverlay();
 }
 
+void PureNativeBattleWindow::resizeEvent(QResizeEvent *event) {
+  QWidget::resizeEvent(event);
+  if (miniMenu_)
+    miniMenu_->setGeometry(rect());
+  if (preferencesOverlay_)
+    preferencesOverlay_->setGeometry(rect());
+}
+
 bool PureNativeBattleWindow::eventFilter(QObject *watched, QEvent *event) {
   if (watched == viewport_ && event->type() == QEvent::Resize)
     syncNativeDialogueOverlay();
   return QWidget::eventFilter(watched, event);
+}
+
+void PureNativeBattleWindow::syncRouterSuspension() {
+  if (!router_)
+    return;
+  const bool blocked =
+      (nativeDialogue_ && nativeDialogue_->active) ||
+      (confirmModal_ && confirmModal_->modalActive()) ||
+      (miniMenu_ && !miniMenu_->isHidden()) ||
+      (preferencesOverlay_ && !preferencesOverlay_->isHidden());
+  router_->setSuspended(blocked);
+}
+
+void PureNativeBattleWindow::applyPreferences(const PreferencesWidget::Settings &settings,
+                                              bool creatureTitles) {
+  preferences_ = settings;
+  creatureTitlesVisible_ = creatureTitles;
+  if (audio_)
+    audio_->setMasterVolume(preferences_.soundLevel);
+  if (music_)
+    music_->setMasterVolumeAttenuation(preferences_.musicLevel);
+  const double speed = preferences_.gameSpeed == PreferencesWidget::Speed::Fast   ? 1.5
+                       : preferences_.gameSpeed == PreferencesWidget::Speed::Slow ? 0.75
+                                                                                  : 1.0;
+  setSpeed(speed);
+  if (session_)
+    refreshHudOnly();
+}
+
+void PureNativeBattleWindow::previewAudioLevel(int channel, int value) {
+  if (channel == 0) {
+    if (music_)
+      music_->setMasterVolumeAttenuation(value);
+  } else if (channel == 1) {
+    if (audio_)
+      audio_->setMasterVolume(value);
+  }
+}
+
+void PureNativeBattleWindow::openInBattleMenu() {
+  pause();
+  if (options_.campaignEmbedded) {
+    Q_EMIT menuRequested();
+    return;
+  }
+  if (!miniMenu_) {
+    miniMenu_ = new MiniMenuWidget(this);
+    miniMenu_->setMode(MiniMenuWidget::Mode::Battle);
+    miniMenu_->setRestartAvailable(true, true);
+    miniMenu_->loadAssets(QString::fromStdString(install_.string()));
+    connect(miniMenu_, &MiniMenuWidget::actionRequested, this,
+            [this](MiniMenuWidget::Action act) {
+              switch (act) {
+              case MiniMenuWidget::Action::Cancel:
+                closeInBattleMenu();
+                break;
+              case MiniMenuWidget::Action::SaveGame:
+                closeInBattleMenu();
+                action([this] { file(true); });
+                break;
+              case MiniMenuWidget::Action::LoadGame:
+                closeInBattleMenu();
+                action([this] { file(false); });
+                break;
+              case MiniMenuWidget::Action::Preferences:
+                openStandalonePreferences();
+                break;
+              case MiniMenuWidget::Action::RestartLevel:
+                closeInBattleMenu();
+                requestConfirm(QStringLiteral("Restart this battle from tick 0?"),
+                               QStringLiteral("Yes"), QStringLiteral("No"), [this] {
+                                 action([this] { start({}, session_->committed().seed); });
+                               });
+                break;
+              case MiniMenuWidget::Action::QuitBattle:
+              case MiniMenuWidget::Action::QuitGame:
+                requestConfirm(QStringLiteral("Are you sure you want to quit?"),
+                               QStringLiteral("Yes"), QStringLiteral("No"), [this] {
+                                 closeInBattleMenu();
+                                 close();
+                               });
+                break;
+              }
+            });
+  }
+  miniMenu_->setGeometry(rect());
+  miniMenu_->show();
+  miniMenu_->raise();
+  miniMenu_->focusFirstAction();
+  syncRouterSuspension();
+}
+
+void PureNativeBattleWindow::openStandalonePreferences() {
+  if (!preferencesOverlay_) {
+    preferencesOverlay_ = new PreferencesWidget(this);
+    preferencesOverlay_->loadAssets(QString::fromStdString(install_.string()));
+    connect(preferencesOverlay_, &PreferencesWidget::audioLevelChanged, this,
+            [this](int ch, int value) { previewAudioLevel(ch, value); });
+    connect(preferencesOverlay_, &PreferencesWidget::settingsApplied, this,
+            [this](const PreferencesWidget::Settings &settings) {
+              const bool titles = preferencesOverlay_->creatureTitlesVisible();
+              preferencesOverlay_->hide();
+              applyPreferences(settings, titles);
+              if (miniMenu_) {
+                miniMenu_->setGeometry(rect());
+                miniMenu_->show();
+                miniMenu_->raise();
+                miniMenu_->focusFirstAction();
+              }
+              syncRouterSuspension();
+            });
+    connect(preferencesOverlay_, &PreferencesWidget::cancelled, this, [this] {
+      preferencesOverlay_->hide();
+      applyPreferences(preferences_, creatureTitlesVisible_);
+      if (miniMenu_) {
+        miniMenu_->setGeometry(rect());
+        miniMenu_->show();
+        miniMenu_->raise();
+        miniMenu_->focusFirstAction();
+      }
+      syncRouterSuspension();
+    });
+  }
+  preferencesOverlay_->setSettings(preferences_);
+  preferencesOverlay_->setCreatureTitlesVisible(creatureTitlesVisible_);
+  if (miniMenu_)
+    miniMenu_->hide();
+  preferencesOverlay_->setGeometry(rect());
+  preferencesOverlay_->show();
+  preferencesOverlay_->raise();
+  preferencesOverlay_->focusFirstControl();
+  syncRouterSuspension();
+}
+
+void PureNativeBattleWindow::closeInBattleMenu() {
+  if (preferencesOverlay_)
+    preferencesOverlay_->hide();
+  if (miniMenu_)
+    miniMenu_->hide();
+  syncRouterSuspension();
 }
 
 void PureNativeBattleWindow::showDialogueCard(const HudDialogueCardSnapshot &card) {
@@ -713,8 +883,7 @@ void PureNativeBattleWindow::clearDialogueCard() {
   nativeDialogue_.reset();
   if (dialogueCard_)
     dialogueCard_->clearCard();
-  if (router_)
-    router_->setSuspended(confirmModal_ && confirmModal_->modalActive());
+  syncRouterSuspension();
   refreshHudOnly();
 }
 
@@ -1631,6 +1800,8 @@ QWidget *createEmbeddedPureNativeBattle(PureNativeEmbeddedBattleSpec spec, QWidg
   opts.scaling = spec.scaling;
   opts.campaignEmbedded = true;
   opts.openingDialogue = std::move(spec.openingDialogue);
+  opts.initialPreferences = spec.initialPreferences;
+  opts.creatureTitlesVisible = spec.creatureTitlesVisible;
 
   auto *window = new PureNativeBattleWindow(std::move(opts), parent);
   if (spec.onOutcomeContinued) {
@@ -1644,6 +1815,10 @@ QWidget *createEmbeddedPureNativeBattle(PureNativeEmbeddedBattleSpec spec, QWidg
     QObject::connect(window, &PureNativeBattleWindow::exitBattleRequested, window,
                      [cb = std::move(spec.onExitRequested)] { cb(); });
   }
+  if (spec.onMenuRequested) {
+    QObject::connect(window, &PureNativeBattleWindow::menuRequested, window,
+                     [cb = std::move(spec.onMenuRequested)] { cb(); });
+  }
   return window;
 }
 
@@ -1655,6 +1830,18 @@ void initializeEmbeddedPureNativeBattleForTests(QWidget *battleWidget) {
 bool isEmbeddedPureNativeBattleReady(const QWidget *battleWidget) {
   const auto *w = qobject_cast<const PureNativeBattleWindow *>(battleWidget);
   return w && w->isSessionReady();
+}
+
+void applyEmbeddedPureNativeBattlePreferences(QWidget *battleWidget,
+                                              const PreferencesWidget::Settings &settings,
+                                              bool creatureTitles) {
+  if (auto *w = qobject_cast<PureNativeBattleWindow *>(battleWidget))
+    w->applyPreferences(settings, creatureTitles);
+}
+
+void previewEmbeddedPureNativeBattleAudio(QWidget *battleWidget, int channel, int value) {
+  if (auto *w = qobject_cast<PureNativeBattleWindow *>(battleWidget))
+    w->previewAudioLevel(channel, value);
 }
 
 int runPureNativeBattle(QApplication &app, const QString &modeName, const QString &assetsRoot,

@@ -203,7 +203,40 @@ void testCampaignWindowEndToEnd(const std::filesystem::path &assetsRoot) {
   QApplication::processEvents();
   require(dlgCard->isHidden(), "Clicking Continue must dismiss Hermes briefing card");
 
-  // 3c. Verify Return to Realm triggers NativeConfirmModal ("No" stays in battle).
+  // 3c. Verify in-battle Menu button opens MiniMenuWidget (Campaign mode), supports
+  // Preferences + SaveGame round-trips, and resumes battle cleanly on Cancel.
+  auto *battleMenuBtn = window.battleWindow()->findChild<QPushButton *>("battleMenuButton");
+  require(battleMenuBtn != nullptr, "battleMenuButton missing in embedded campaign battle");
+  battleMenuBtn->click();
+  QApplication::processEvents();
+  require(window.currentScreen() == PureNativeCampaignWindow::Screen::MiniMenu &&
+              window.miniMenuWidget() != nullptr &&
+              window.miniMenuWidget()->mode() == MiniMenuWidget::Mode::Campaign,
+          "Menu button during campaign battle must open MiniMenuWidget in Campaign mode");
+  Q_EMIT window.miniMenuWidget()->actionRequested(MiniMenuWidget::Action::Preferences);
+  QApplication::processEvents();
+  require(window.currentScreen() == PureNativeCampaignWindow::Screen::Preferences &&
+              window.preferencesWidget() != nullptr,
+          "MiniMenu Preferences must open PreferencesWidget");
+  Q_EMIT window.preferencesWidget()->cancelled();
+  QApplication::processEvents();
+  require(window.currentScreen() == PureNativeCampaignWindow::Screen::MiniMenu,
+          "Canceling Preferences from MiniMenu must return to MiniMenu");
+  Q_EMIT window.miniMenuWidget()->actionRequested(MiniMenuWidget::Action::SaveGame);
+  QApplication::processEvents();
+  require(window.currentScreen() == PureNativeCampaignWindow::Screen::SaveGame,
+          "MiniMenu SaveGame must open SaveGameWidget");
+  Q_EMIT window.saveGameWidget()->cancelled();
+  QApplication::processEvents();
+  require(window.currentScreen() == PureNativeCampaignWindow::Screen::MiniMenu,
+          "Canceling SaveGame from MiniMenu must return to MiniMenu");
+  Q_EMIT window.miniMenuWidget()->actionRequested(MiniMenuWidget::Action::Cancel);
+  QApplication::processEvents();
+  require(window.currentScreen() == PureNativeCampaignWindow::Screen::Battle &&
+              window.battleWindow() != nullptr,
+          "MiniMenu Cancel must resume active battle without teardown");
+
+  // 3d. Verify Return to Realm triggers NativeConfirmModal ("No" stays in battle).
   auto *retreatBtn = window.battleWindow()->findChild<QPushButton *>("returnToRealm");
   require(retreatBtn != nullptr, "returnToRealm button missing in embedded campaign battle");
   retreatBtn->click();
@@ -312,6 +345,45 @@ void testCampaignWindowEndToEnd(const std::filesystem::path &assetsRoot) {
           "Answering Yes on delete confirm removes save");
 
   window.showMainMenu();
+  // 8. Verify Main Menu Preferences screen, live music preview, JSON persistence & reload.
+  Q_EMIT window.mainMenuWidget()->actionRequested(MainMenuWidget::Action::Preferences);
+  QApplication::processEvents();
+  require(window.currentScreen() == PureNativeCampaignWindow::Screen::Preferences &&
+              window.preferencesWidget() != nullptr,
+          "Main Menu Preferences must open PreferencesWidget");
+  Q_EMIT window.preferencesWidget()->audioLevelChanged(0, -3200);
+  require(window.campaignMusic() != nullptr &&
+              window.campaignMusic()->masterVolumeAttenuation() == -3200,
+          "Preferences music slider preview must update campaign music attenuation");
+  PreferencesWidget::Settings newPrefs = window.preferences();
+  newPrefs.musicLevel = -900;
+  newPrefs.soundLevel = -700;
+  newPrefs.gameSpeed = PreferencesWidget::Speed::Fast;
+  require(window.preferencesWidget()->setSettings(newPrefs, &err),
+          "setSettings failed on campaign PreferencesWidget");
+  auto *prefsOk = window.preferencesWidget()->findChild<QPushButton *>("preferencesOk");
+  require(prefsOk != nullptr, "preferencesOk button missing");
+  prefsOk->click();
+  QApplication::processEvents();
+  require(window.currentScreen() == PureNativeCampaignWindow::Screen::MainMenu &&
+              window.preferences().musicLevel == -900 &&
+              window.preferences().soundLevel == -700 &&
+              window.campaignMusic()->masterVolumeAttenuation() == -900,
+          "Applying Main Menu Preferences must save, apply, and return to Main Menu");
+
+  // Reload a fresh PureNativeCampaignWindow from the same saveDir and verify preferences persisted.
+  {
+    PureNativeCampaignWindow reloaded(opts);
+    QString reloadErr;
+    require(reloaded.loadAssets(&reloadErr), "reloaded campaign window failed loadAssets");
+    require(reloaded.preferences().musicLevel == -900 &&
+                reloaded.preferences().soundLevel == -700 &&
+                reloaded.preferences().gameSpeed == PreferencesWidget::Speed::Fast &&
+                reloaded.campaignMusic() != nullptr &&
+                reloaded.campaignMusic()->masterVolumeAttenuation() == -900,
+            "Saved preferences.json must be restored on next campaign launch");
+  }
+
   Q_EMIT window.mainMenuWidget()->actionRequested(MainMenuWidget::Action::Quit);
   QApplication::processEvents();
   require(window.confirmModalWidget()->modalActive(),

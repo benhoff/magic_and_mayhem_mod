@@ -222,6 +222,9 @@ bool PureNativeBattleAudio::start(const std::filesystem::path &assetsRoot,
     return false;
   }
 
+  player_->setMuted(muted_);
+  player_->setMasterVolume(masterVolume_);
+
   output_ = std::make_unique<mnm::audio::QtOutput>(player_->device(), this);
   if (preferSilent || audioDevice.isNull() || !output_->start(audioDevice)) {
     output_->startSilent();
@@ -252,6 +255,12 @@ void PureNativeBattleAudio::setMuted(bool muted) {
   muted_ = muted;
   if (player_)
     player_->setMuted(muted_);
+}
+
+void PureNativeBattleAudio::setMasterVolume(std::int32_t attenuation) {
+  masterVolume_ = std::clamp<std::int32_t>(attenuation, -10000, 0);
+  if (player_)
+    player_->setMasterVolume(masterVolume_);
 }
 
 std::size_t PureNativeBattleAudio::loadedCueCount() const {

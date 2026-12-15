@@ -5,7 +5,9 @@
 #include "grimoire_widget.hpp"
 #include "load_game_widget.hpp"
 #include "main_menu_widget.hpp"
+#include "mini_menu_widget.hpp"
 #include "native_confirm_modal.hpp"
+#include "preferences_widget.hpp"
 #include "pure_native_battle_entry.hpp"
 #include "pure_native_campaign_state.hpp"
 #include "pure_native_music_host.hpp"
@@ -53,6 +55,8 @@ public:
     Grimoire,
     SaveGame,
     LoadGame,
+    Preferences,
+    MiniMenu,
   };
   Q_ENUM(Screen)
 
@@ -77,7 +81,11 @@ public:
   BattleResultWidget *battleResultWidget() const { return battleResult_; }
   SaveGameWidget *saveGameWidget() const { return saveGame_; }
   LoadGameWidget *loadGameWidget() const { return loadGame_; }
+  PreferencesWidget *preferencesWidget() const { return preferencesWidget_; }
+  MiniMenuWidget *miniMenuWidget() const { return miniMenu_; }
   NativeConfirmModal *confirmModalWidget() const { return confirmModal_; }
+  const PreferencesWidget::Settings &preferences() const { return preferences_; }
+  bool creatureTitlesVisible() const { return creatureTitlesVisible_; }
 
   // Semantic transition entry points (also drive deterministic integration tests).
   void showMainMenu();
@@ -91,6 +99,9 @@ public:
   bool openGrimoire(QString *error = nullptr);
   bool openSaveGame(QString *error = nullptr);
   bool openLoadGame(QString *error = nullptr);
+  bool openPreferences(QString *error = nullptr);
+  bool openMiniMenu(QString *error = nullptr);
+  void resumeActiveBattle();
   void finishActiveBattle(bool victory, std::uint32_t ticksElapsed);
 
 private:
@@ -106,6 +117,9 @@ private:
   void requestConfirm(const QString &prompt, const QString &yesLabel, const QString &noLabel,
                       std::function<void()> onYes);
   void performSaveCampaign(const QString &targetName);
+  void loadSavedPreferences();
+  void savePreferences() const;
+  void applyCurrentPreferences();
 
   PureNativeCampaignOptions options_;
   QString assetsRootQt_;
@@ -127,6 +141,8 @@ private:
   GrimoireWidget *grimoire_ = nullptr;
   SaveGameWidget *saveGame_ = nullptr;
   LoadGameWidget *loadGame_ = nullptr;
+  PreferencesWidget *preferencesWidget_ = nullptr;
+  MiniMenuWidget *miniMenu_ = nullptr;
   QPointer<QWidget> battle_;
   std::unique_ptr<mnm::shell::PureNativeMusicHost> music_;
   QPushButton *quickSaveButton_ = nullptr;
@@ -134,4 +150,6 @@ private:
   NativeConfirmModal *confirmModal_ = nullptr;
   std::uint32_t confirmModalSeq_ = 0;
   std::function<void()> pendingConfirmYes_;
+  PreferencesWidget::Settings preferences_;
+  bool creatureTitlesVisible_ = true;
 };

@@ -2,6 +2,7 @@
 
 #include "gl_viewport.hpp"
 #include "native_overlay_types.hpp"
+#include "preferences_widget.hpp"
 #include <QString>
 #include <array>
 #include <cstdint>
@@ -43,13 +44,20 @@ struct PureNativeEmbeddedBattleSpec {
   bool silentAudio = false;
   GlViewport::Scaling scaling = GlViewport::Scaling::Sharp;
   std::optional<HudDialogueCardSnapshot> openingDialogue;
+  std::optional<PreferencesWidget::Settings> initialPreferences;
+  bool creatureTitlesVisible = true;
   std::function<void(bool victory, std::uint32_t ticksElapsed)> onOutcomeContinued;
   std::function<void()> onExitRequested;
+  std::function<void()> onMenuRequested;
 };
 
 QWidget *createEmbeddedPureNativeBattle(PureNativeEmbeddedBattleSpec spec, QWidget *parent = nullptr);
 void initializeEmbeddedPureNativeBattleForTests(QWidget *battleWidget);
 bool isEmbeddedPureNativeBattleReady(const QWidget *battleWidget);
+void applyEmbeddedPureNativeBattlePreferences(QWidget *battleWidget,
+                                              const PreferencesWidget::Settings &settings,
+                                              bool creatureTitles = true);
+void previewEmbeddedPureNativeBattleAudio(QWidget *battleWidget, int channel, int value);
 
 int runPureNativeBattle(QApplication &app, const QString &modeName, const QString &assetsRoot,
                         std::uint32_t seed, const QString &checkpoint, bool commander,

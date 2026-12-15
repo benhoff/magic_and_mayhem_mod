@@ -1,11 +1,20 @@
 #include "pure_native_music_host.hpp"
 #include <QAudioDevice>
 #include <QMediaDevices>
+#include <algorithm>
 #include <stdexcept>
 #include <vector>
 
 namespace mnm::shell {
 namespace {
+
+std::uint16_t attenuationToMusicLevel(int attenuation) {
+  if (attenuation <= -4950)
+    return 0u;
+  if (attenuation >= 0)
+    return 65535u;
+  return std::uint16_t((std::int64_t(attenuation + 5000) * 65535) / 5000);
+}
 
 // Deterministic silent transport advertising standard Magic & Mayhem CD tracks
 // (2..13) when prepared CD WAV files are absent or headless testing is active.
@@ -114,6 +123,7 @@ bool PureNativeMusicHost::start(const std::filesystem::path &assetsRoot,
 
   controller_ = std::make_unique<mnm::audio::RealmMusicController>(
       std::move(config), std::move(transport), 17u);
+  controller_->setMasterVolume(attenuationToMusicLevel(masterVolumeAttenuation_));
   controller_->setMuted(muted_);
   fadeTimer_->start();
   return true;
@@ -163,6 +173,12 @@ void PureNativeMusicHost::setMuted(bool muted) {
   muted_ = muted;
   if (controller_)
     controller_->setMuted(muted_);
+}
+
+void PureNativeMusicHost::setMasterVolumeAttenuation(int attenuation) {
+  masterVolumeAttenuation_ = std::clamp(attenuation, -5000, 0);
+  if (controller_)
+    controller_->setMasterVolume(attenuationToMusicLevel(masterVolumeAttenuation_));
 }
 
 bool PureNativeMusicHost::muted() const {

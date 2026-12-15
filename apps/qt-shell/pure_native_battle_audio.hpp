@@ -109,6 +109,8 @@ public:
 
   void setMuted(bool muted);
   bool muted() const { return muted_; }
+  void setMasterVolume(std::int32_t attenuation);
+  std::int32_t masterVolume() const { return masterVolume_; }
   bool running() const { return output_ && output_->running(); }
   bool silent() const { return output_ && output_->silent(); }
   std::size_t loadedCueCount() const;
@@ -127,6 +129,7 @@ private:
   std::unique_ptr<mnm::audio::QtOutput> output_;
   QElapsedTimer clock_;
   bool muted_ = false;
+  std::int32_t masterVolume_ = -200;
   std::optional<BattleAudioCue> lastCue_;
   QString error_;
 };

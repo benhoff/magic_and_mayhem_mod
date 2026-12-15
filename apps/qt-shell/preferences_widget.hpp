@@ -47,7 +47,7 @@ public:
     void focusFirstControl();
     void setCreatureTitlesVisible(bool enabled);
     bool creatureTitlesVisible() const { return acceptedCreatureTitles_; }
-signals:
+Q_SIGNALS:
     void settingsApplied(const PreferencesWidget::Settings& settings);
     void cancelled();
     void audioLevelChanged(int channel,int value);

@@ -18,7 +18,7 @@ public:
     QRect contentRect() const;
     void focusFirstAction();
     void setRestartAvailable(bool available, bool visible = true);
-signals:
+Q_SIGNALS:
     void actionRequested(MiniMenuWidget::Action action);
 protected:
     void paintEvent(QPaintEvent*) override;

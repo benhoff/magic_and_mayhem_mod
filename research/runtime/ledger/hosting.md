@@ -3,6 +3,32 @@
 Record new PE32 observation/hook, Wine/X11 adapter, menu/resident hosting,
 input, and launcher milestones here (newest first).
 
+## Pure-native PreferencesWidget & in-battle MiniMenuWidget wiring, 2026-12-15
+
+Wired authentic installed-artwork `PreferencesWidget` and `MiniMenuWidget`
+directly into `PureNativeCampaignWindow` and `PureNativeBattleWindow` (plus
+`Q_SIGNALS` compatibility for `-DQT_NO_KEYWORDS` targets):
+
+- **Real audio volume controls & JSON persistence:** Added master volume
+  attenuation controls (`[-5000..0]` hundredths-of-dB matching
+  `Interface/BattleOptionsScreen/screen (Battle Options).cfg`) to
+  `PureNativeBattleAudio` (`SoundCatalogPlayer::setMasterVolume`) and
+  `PureNativeMusicHost` (`RealmMusicController::setMasterVolume`). Replaced the
+  Main Menu Preferences stub with `PreferencesWidget`, live slider audio
+  preview, battle speed mapping (`Slow=0.75x`, `Medium=1.0x`, `Fast=1.5x`),
+  cancel rollback, and atomic `preferences.json` save/reload.
+- **In-battle Escape / Menu flow:** Added `battleMenuButton` ("Menu") and
+  Escape-to-Menu handling (after clearing active dialogue/aiming/directives).
+  In campaign/quick battles, opens `Screen::MiniMenu` (`Mode::Campaign` or
+  `Mode::Battle`) supporting Resume (`Cancel`), Preferences, Save Game, Load
+  Game, Restart Level, Quit Battle, and Quit Game (guarded by
+  `NativeConfirmModal`); in standalone `--native-battle`, opens overlay
+  `MiniMenuWidget` + `PreferencesWidget` directly over the battle window.
+- **Verification:** `pure-native-battle-test`, `pure-native-campaign-test`,
+  `tests/test-native-player-launcher.py` (86/86), and both
+  `mnm-qt-shell --native-battle spellbook --smoke-test` and
+  `--native-campaign --smoke-test` all passed on combined `master`.
+
 ## Pure-native shell integration of LiveHudAssets, NativeDialogueCardWidget & NativeConfirmModal, 2026-12-15
 
 Decoupled pure-Qt overlay value types (`HudDialogueCardSnapshot`,

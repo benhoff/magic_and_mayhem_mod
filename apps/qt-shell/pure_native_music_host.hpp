@@ -33,6 +33,8 @@ public:
 
   void setMuted(bool muted);
   bool muted() const;
+  void setMasterVolumeAttenuation(int attenuation);
+  int masterVolumeAttenuation() const { return masterVolumeAttenuation_; }
   bool active() const { return bool(controller_); }
   bool audible() const { return audible_; }
   bool hasPreparedTracks() const { return hasPreparedTracks_; }
@@ -51,6 +53,7 @@ private:
   bool audible_ = false;
   bool hasPreparedTracks_ = false;
   bool muted_ = false;
+  int masterVolumeAttenuation_ = -1500;
   QString error_;
 };
 

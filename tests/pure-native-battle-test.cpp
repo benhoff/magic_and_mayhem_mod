@@ -432,6 +432,48 @@ void testWindowIntegrationAndCoordinateMapping(const fs::path &install) {
   check(!window.confirmModalWidget()->modalActive() && window.session()->tick() == 0,
         "Answering Yes on Restart modal must restart battle to tick 0");
 
+  // Verify standalone in-battle MiniMenuWidget + PreferencesWidget live preview & apply/cancel.
+  auto *menuBtn = window.findChild<QPushButton *>("battleMenuButton");
+  check(menuBtn != nullptr, "battleMenuButton missing from PureNativeBattleWindow");
+  menuBtn->click();
+  QApplication::processEvents();
+  check(window.miniMenuWidget() != nullptr && !window.miniMenuWidget()->isHidden(),
+        "Clicking Menu must open standalone MiniMenuWidget");
+  Q_EMIT window.miniMenuWidget()->actionRequested(MiniMenuWidget::Action::Preferences);
+  QApplication::processEvents();
+  check(window.preferencesWidget() != nullptr && !window.preferencesWidget()->isHidden(),
+        "Choosing Preferences from MiniMenuWidget must open PreferencesWidget");
+  const int origSfx = window.preferences().soundLevel;
+  Q_EMIT window.preferencesWidget()->audioLevelChanged(1, -2400);
+  check(window.battleAudio() != nullptr && window.battleAudio()->masterVolume() == -2400,
+        "Preferences slider preview must update PureNativeBattleAudio master volume");
+  auto *prefsCancel = window.preferencesWidget()->findChild<QPushButton *>("preferencesCancel");
+  check(prefsCancel != nullptr, "preferencesCancel button missing");
+  prefsCancel->click();
+  QApplication::processEvents();
+  check(window.preferencesWidget()->isHidden() && !window.miniMenuWidget()->isHidden() &&
+            window.battleAudio()->masterVolume() == origSfx,
+        "Canceling Preferences must restore audio level and return to MiniMenuWidget");
+  Q_EMIT window.miniMenuWidget()->actionRequested(MiniMenuWidget::Action::Preferences);
+  QApplication::processEvents();
+  PreferencesWidget::Settings custom = window.preferences();
+  custom.musicLevel = -800;
+  custom.soundLevel = -600;
+  custom.gameSpeed = PreferencesWidget::Speed::Fast;
+  check(window.preferencesWidget()->setSettings(custom), "setSettings failed");
+  auto *prefsOk = window.preferencesWidget()->findChild<QPushButton *>("preferencesOk");
+  check(prefsOk != nullptr, "preferencesOk button missing");
+  prefsOk->click();
+  QApplication::processEvents();
+  check(window.preferences().musicLevel == -800 && window.preferences().soundLevel == -600 &&
+            window.preferences().gameSpeed == PreferencesWidget::Speed::Fast &&
+            window.battleAudio()->masterVolume() == -600 &&
+            window.battleMusic()->masterVolumeAttenuation() == -800,
+        "Applying Preferences must persist settings to battle audio and music");
+  Q_EMIT window.miniMenuWidget()->actionRequested(MiniMenuWidget::Action::Cancel);
+  QApplication::processEvents();
+  check(window.miniMenuWidget()->isHidden(), "MiniMenu Cancel must resume battle");
+
   // Verify Mode selector switches to Power mode cleanly without crashing or leaking GPU leases.
   auto *modeBox = window.findChild<QComboBox *>("modeSelector");
   modeBox->setCurrentIndex(1);

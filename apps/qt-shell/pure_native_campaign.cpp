@@ -3,7 +3,11 @@
 #include <QApplication>
 #include <QCoreApplication>
 #include <QDir>
+#include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QPushButton>
+#include <QSaveFile>
 #include <QStatusBar>
 #include <QTimer>
 #include <algorithm>
@@ -91,8 +95,9 @@ PureNativeCampaignWindow::PureNativeCampaignWindow(PureNativeCampaignOptions opt
                 statusBar()->showMessage(QStringLiteral("Quick Battle failed: %1").arg(err));
               break;
             case MainMenuWidget::Action::Preferences:
-              statusBar()->showMessage(
-                  QStringLiteral("Pure-native audio can be toggled in-battle via SFX On/Off."));
+              auxiliaryReturnScreen_ = Screen::MainMenu;
+              if (!openPreferences(&err))
+                statusBar()->showMessage(QStringLiteral("Preferences failed: %1").arg(err));
               break;
             case MainMenuWidget::Action::Quit:
               requestConfirm(QStringLiteral("Are you sure you want to quit?"),
@@ -135,13 +140,75 @@ bool PureNativeCampaignWindow::loadAssets(QString *error) {
       *error = QString::fromUtf8(e.what());
     return false;
   }
+  loadSavedPreferences();
   if (options_.enableAudio) {
     music_ = std::make_unique<mnm::shell::PureNativeMusicHost>(this);
+    music_->setMasterVolumeAttenuation(preferences_.musicLevel);
     music_->start(options_.assetsRoot, {}, options_.silentAudio || options_.smokeTest);
     music_->setMuted(musicToggleButton_ && !musicToggleButton_->isChecked());
   }
   showMainMenu();
   return true;
+}
+
+void PureNativeCampaignWindow::loadSavedPreferences() {
+  const auto path = options_.saveDir / "preferences.json";
+  QFile file(QString::fromStdString(path.string()));
+  if (!file.open(QIODevice::ReadOnly))
+    return;
+  const auto doc = QJsonDocument::fromJson(file.readAll());
+  if (!doc.isObject())
+    return;
+  const auto obj = doc.object();
+  PreferencesWidget::Settings loaded = preferences_;
+  if (obj.contains(QStringLiteral("musicLevel")))
+    loaded.musicLevel = std::clamp(obj.value(QStringLiteral("musicLevel")).toInt(loaded.musicLevel), -5000, 0);
+  if (obj.contains(QStringLiteral("soundLevel")))
+    loaded.soundLevel = std::clamp(obj.value(QStringLiteral("soundLevel")).toInt(loaded.soundLevel), -5000, 0);
+  if (obj.contains(QStringLiteral("resolution")))
+    loaded.resolution = PreferencesWidget::Resolution(
+        std::clamp(obj.value(QStringLiteral("resolution")).toInt(0), 0, 1));
+  if (obj.contains(QStringLiteral("animation")))
+    loaded.animation = PreferencesWidget::Animation(
+        std::clamp(obj.value(QStringLiteral("animation")).toInt(0), 0, 1));
+  if (obj.contains(QStringLiteral("dialogueSpeed")))
+    loaded.dialogueSpeed = PreferencesWidget::Speed(
+        std::clamp(obj.value(QStringLiteral("dialogueSpeed")).toInt(1), 0, 2));
+  if (obj.contains(QStringLiteral("gameSpeed")))
+    loaded.gameSpeed = PreferencesWidget::Speed(
+        std::clamp(obj.value(QStringLiteral("gameSpeed")).toInt(1), 0, 2));
+  if (obj.contains(QStringLiteral("borderPicture")))
+    loaded.borderPicture = obj.value(QStringLiteral("borderPicture")).toBool(true);
+  creatureTitlesVisible_ = obj.value(QStringLiteral("creatureTitles")).toBool(true);
+  preferences_ = loaded;
+}
+
+void PureNativeCampaignWindow::savePreferences() const {
+  std::error_code ec;
+  std::filesystem::create_directories(options_.saveDir, ec);
+  QJsonObject obj;
+  obj[QStringLiteral("schema")] = 1;
+  obj[QStringLiteral("musicLevel")] = preferences_.musicLevel;
+  obj[QStringLiteral("soundLevel")] = preferences_.soundLevel;
+  obj[QStringLiteral("resolution")] = int(preferences_.resolution);
+  obj[QStringLiteral("animation")] = int(preferences_.animation);
+  obj[QStringLiteral("dialogueSpeed")] = int(preferences_.dialogueSpeed);
+  obj[QStringLiteral("gameSpeed")] = int(preferences_.gameSpeed);
+  obj[QStringLiteral("borderPicture")] = preferences_.borderPicture;
+  obj[QStringLiteral("creatureTitles")] = creatureTitlesVisible_;
+  const auto path = options_.saveDir / "preferences.json";
+  QSaveFile out(QString::fromStdString(path.string()));
+  if (out.open(QIODevice::WriteOnly)) {
+    out.write(QJsonDocument(obj).toJson(QJsonDocument::Indented));
+    out.commit();
+  }
+}
+
+void PureNativeCampaignWindow::applyCurrentPreferences() {
+  if (music_)
+    music_->setMasterVolumeAttenuation(preferences_.musicLevel);
+  if (battle_)
+    applyEmbeddedPureNativeBattlePreferences(battle_, preferences_, creatureTitlesVisible_);
 }
 
 const mnm::shell::CampaignRegionRecord *PureNativeCampaignWindow::findRegion(
@@ -453,6 +520,8 @@ bool PureNativeCampaignWindow::launchRegionBattle(const QString &regionId,
   spec.enableAudio = options_.enableAudio;
   spec.silentAudio = options_.silentAudio;
   spec.scaling = options_.scaling;
+  spec.initialPreferences = preferences_;
+  spec.creatureTitlesVisible = creatureTitlesVisible_;
   if (!options_.smokeTest) {
     HudDialogueCardSnapshot card;
     card.active = true;
@@ -478,6 +547,11 @@ bool PureNativeCampaignWindow::launchRegionBattle(const QString &regionId,
                      QString err;
                      openRealmViewer(&err);
                    });
+  };
+  spec.onMenuRequested = [this] {
+    QString err;
+    if (!openMiniMenu(&err))
+      statusBar()->showMessage(QStringLiteral("Battle menu failed: %1").arg(err));
   };
 
   try {
@@ -510,10 +584,17 @@ bool PureNativeCampaignWindow::launchQuickBattle(QString *error) {
   spec.enableAudio = options_.enableAudio;
   spec.silentAudio = options_.silentAudio;
   spec.scaling = options_.scaling;
+  spec.initialPreferences = preferences_;
+  spec.creatureTitlesVisible = creatureTitlesVisible_;
   spec.onOutcomeContinued = [this](bool, std::uint32_t) { showMainMenu(); };
   spec.onExitRequested = [this] {
     requestConfirm(QStringLiteral("Abandon this Quick Battle and return to the Main Menu?"),
                    QStringLiteral("Yes"), QStringLiteral("No"), [this] { showMainMenu(); });
+  };
+  spec.onMenuRequested = [this] {
+    QString err;
+    if (!openMiniMenu(&err))
+      statusBar()->showMessage(QStringLiteral("Battle menu failed: %1").arg(err));
   };
 
   try {
@@ -822,8 +903,11 @@ bool PureNativeCampaignWindow::openSaveGame(QString *error) {
   else
     saveGame_->setSaveDetails(QStringLiteral("No campaign saves yet. Enter a name and click Save."));
 
-  auxiliaryReturnScreen_ =
-      (screen_ == Screen::RegionEntry) ? Screen::RegionEntry : Screen::RealmViewer;
+  if (screen_ == Screen::MiniMenu)
+    auxiliaryReturnScreen_ = Screen::MiniMenu;
+  else
+    auxiliaryReturnScreen_ =
+        (screen_ == Screen::RegionEntry) ? Screen::RegionEntry : Screen::RealmViewer;
   setActiveScreen(Screen::SaveGame, saveGame_, QStringLiteral("Magic & Mayhem • Save Campaign"));
   saveGame_->focusSelection();
   return true;
@@ -833,7 +917,13 @@ bool PureNativeCampaignWindow::openLoadGame(QString *error) {
   if (!loadGame_) {
     loadGame_ = new LoadGameWidget(stack_);
     stack_->addWidget(loadGame_);
-    connect(loadGame_, &LoadGameWidget::cancelled, this, &PureNativeCampaignWindow::showMainMenu);
+    connect(loadGame_, &LoadGameWidget::cancelled, this, [this] {
+      if (auxiliaryReturnScreen_ == Screen::MiniMenu && miniMenu_ && battle_) {
+        returnFromAuxiliary();
+      } else {
+        showMainMenu();
+      }
+    });
     connect(loadGame_, &LoadGameWidget::saveSelected, this, [this](const QString &id) {
       const auto saves = mnm::shell::listPureNativeCampaignSaves(options_.saveDir);
       for (const auto &entry : saves) {
@@ -876,12 +966,150 @@ bool PureNativeCampaignWindow::openLoadGame(QString *error) {
   else
     loadGame_->setSaveDetails(QStringLiteral("No pure-native campaign saves found yet."));
 
+  if (screen_ == Screen::MiniMenu)
+    auxiliaryReturnScreen_ = Screen::MiniMenu;
+  else
+    auxiliaryReturnScreen_ = Screen::MainMenu;
   setActiveScreen(Screen::LoadGame, loadGame_, QStringLiteral("Magic & Mayhem • Load Campaign"));
   loadGame_->focusSelection();
   return true;
 }
 
+bool PureNativeCampaignWindow::openPreferences(QString *error) {
+  if (!preferencesWidget_) {
+    preferencesWidget_ = new PreferencesWidget(stack_);
+    stack_->addWidget(preferencesWidget_);
+    connect(preferencesWidget_, &PreferencesWidget::audioLevelChanged, this,
+            [this](int channel, int value) {
+              if (channel == 0 && music_)
+                music_->setMasterVolumeAttenuation(value);
+              if (battle_)
+                previewEmbeddedPureNativeBattleAudio(battle_, channel, value);
+            });
+    connect(preferencesWidget_, &PreferencesWidget::settingsApplied, this,
+            [this](const PreferencesWidget::Settings &settings) {
+              preferences_ = settings;
+              creatureTitlesVisible_ = preferencesWidget_->creatureTitlesVisible();
+              savePreferences();
+              applyCurrentPreferences();
+              returnFromAuxiliary();
+              statusBar()->showMessage(QStringLiteral("Saved pure-native preferences."));
+            });
+    connect(preferencesWidget_, &PreferencesWidget::cancelled, this, [this] {
+      applyCurrentPreferences();
+      returnFromAuxiliary();
+    });
+  }
+  if (!preferencesWidget_->loadAssets(assetsRootQt_, error))
+    return false;
+  if (!preferencesWidget_->setSettings(preferences_, error))
+    return false;
+  preferencesWidget_->setCreatureTitlesVisible(creatureTitlesVisible_);
+  setActiveScreen(Screen::Preferences, preferencesWidget_,
+                  QStringLiteral("Magic & Mayhem • Preferences"));
+  preferencesWidget_->focusFirstControl();
+  statusBar()->showMessage(
+      QStringLiteral("Adjust Music/SFX levels and battle speed, then press OK to save."));
+  return true;
+}
+
+bool PureNativeCampaignWindow::openMiniMenu(QString *error) {
+  if (!battle_) {
+    if (error)
+      *error = QStringLiteral("No active battle for Mini Menu");
+    return false;
+  }
+  if (!miniMenu_) {
+    miniMenu_ = new MiniMenuWidget(stack_);
+    stack_->addWidget(miniMenu_);
+    connect(miniMenu_, &MiniMenuWidget::actionRequested, this,
+            [this](MiniMenuWidget::Action act) {
+              QString err;
+              switch (act) {
+              case MiniMenuWidget::Action::Cancel:
+                resumeActiveBattle();
+                break;
+              case MiniMenuWidget::Action::Preferences:
+                auxiliaryReturnScreen_ = Screen::MiniMenu;
+                if (!openPreferences(&err))
+                  statusBar()->showMessage(QStringLiteral("Preferences failed: %1").arg(err));
+                break;
+              case MiniMenuWidget::Action::SaveGame:
+                if (!openSaveGame(&err))
+                  statusBar()->showMessage(QStringLiteral("Save Game failed: %1").arg(err));
+                break;
+              case MiniMenuWidget::Action::LoadGame:
+                if (!openLoadGame(&err))
+                  statusBar()->showMessage(QStringLiteral("Load Game failed: %1").arg(err));
+                break;
+              case MiniMenuWidget::Action::RestartLevel:
+                requestConfirm(
+                    QStringLiteral("Restart this battle from tick 0?"), QStringLiteral("Yes"),
+                    QStringLiteral("No"), [this] {
+                      QString restartErr;
+                      if (quickBattleActive_) {
+                        launchQuickBattle(&restartErr);
+                      } else if (activeBattleRegion_) {
+                        const QString rid = activeBattleRegion_->id;
+                        const int diff = activeBattleDifficulty_;
+                        launchRegionBattle(rid, diff, &restartErr);
+                      }
+                    });
+                break;
+              case MiniMenuWidget::Action::QuitBattle:
+                if (quickBattleActive_) {
+                  requestConfirm(
+                      QStringLiteral("Abandon this Quick Battle and return to the Main Menu?"),
+                      QStringLiteral("Yes"), QStringLiteral("No"), [this] { showMainMenu(); });
+                } else {
+                  requestConfirm(
+                      QStringLiteral("Abandon this battle and return to the Realm Viewer?"),
+                      QStringLiteral("Yes"), QStringLiteral("No"), [this] {
+                        QString retErr;
+                        openRealmViewer(&retErr);
+                      });
+                }
+                break;
+              case MiniMenuWidget::Action::QuitGame:
+                requestConfirm(QStringLiteral("Are you sure you want to quit?"),
+                               QStringLiteral("Yes"), QStringLiteral("No"), [this] { close(); });
+                break;
+              }
+            });
+  }
+  if (!miniMenu_->loadAssets(assetsRootQt_, error))
+    return false;
+  miniMenu_->setMode(quickBattleActive_ ? MiniMenuWidget::Mode::Battle
+                                        : MiniMenuWidget::Mode::Campaign);
+  miniMenu_->setRestartAvailable(true, true);
+  setActiveScreen(Screen::MiniMenu, miniMenu_, QStringLiteral("Magic & Mayhem • Battle Menu"));
+  miniMenu_->focusFirstAction();
+  return true;
+}
+
+void PureNativeCampaignWindow::resumeActiveBattle() {
+  if (!battle_) {
+    showMainMenu();
+    return;
+  }
+  const QString title =
+      (!quickBattleActive_ && activeBattleRegion_)
+          ? QStringLiteral("Magic & Mayhem • %1 (%2)")
+                .arg(activeBattleRegion_->name, difficultyDisplayName(activeBattleDifficulty_))
+          : QStringLiteral("Magic & Mayhem • Pure Native Quick Battle");
+  setActiveScreen(Screen::Battle, battle_, title);
+}
+
 void PureNativeCampaignWindow::returnFromAuxiliary() {
+  if (auxiliaryReturnScreen_ == Screen::MainMenu) {
+    showMainMenu();
+    return;
+  }
+  if (auxiliaryReturnScreen_ == Screen::MiniMenu && miniMenu_ && battle_) {
+    setActiveScreen(Screen::MiniMenu, miniMenu_, QStringLiteral("Magic & Mayhem • Battle Menu"));
+    miniMenu_->focusFirstAction();
+    return;
+  }
   if (auxiliaryReturnScreen_ == Screen::RegionEntry && regionEntry_) {
     setActiveScreen(Screen::RegionEntry, regionEntry_,
                     QStringLiteral("Magic & Mayhem • %1").arg(regionEntry_->region().name));
