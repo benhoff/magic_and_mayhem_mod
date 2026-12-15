@@ -3,6 +3,45 @@
 Record new rendering, `SceneSession`, World/canvas drawing, picking, and
 OpenGL/Qt presentation milestones here (newest first).
 
+## Native Sprite PrintFX, Palette Colour-LUT (`tables.cfg`) & FXA Dynamic Light Engine (`renderer/scenes/`), 2026-12-15
+
+Implemented a pure-native, Qt-free sprite PrintFX, palette Colour-LUT, and FXA
+lighting engine inside `mnm-scene-renderer` (`renderer/scenes/sprite_printfx.{hpp,cpp}`),
+consuming the decoded `CFG/Encrypted/{tables,printfx,effects}.cfg` data structs
+without adding asset-I/O dependencies to the renderer library:
+
+- **Palette & pixel Colour-LUT processor (`tables.cfg`):**
+  - Implemented `ColorLutEffect` (`normal`, `stone`, `metal`, `redTint`, `pale`, `blue`),
+    `ColorLutConfig` (`colorLutConfigFromCatalog` + `canonicalInstalledColorLutConfig`),
+    deterministic `transformColorLut`, 256-entry `buildPaletteRgb565Lut`, and in-place
+    `applyColorLutToRgb565Image` (preserving color-key transparent pixels bit-for-bit).
+- **Multi-step PrintFX state machine & 4-pass RGB565 compositor (`printfx.cfg` `PRINTFX_0..16`):**
+  - Implemented `canonicalInstalledPrintFxCatalog()` (verified field-for-field against
+    all `17/17` shipped `CFG/Encrypted/printfx.cfg` programs: Normal, FadeIn/FadeOut,
+    Trans25/50, Blue/Pink/Gold Outlines, Summon/SummonWraith, Flash, Illusion
+    Normal/Wraith, Unsummon, Teleport Disappear/Reappear, Subvert).
+  - Implemented `startPrintFx`, `currentPrintFxStep`, and `advancePrintFx` handling
+    `FrameSteps == 0` steady-state loops, `LOOP` wraparound, `END` terminal hold, and
+    `CALLBACK` completion signaling.
+  - Implemented `compositeSpriteWithPrintFx` (offset shadow pass + Passes 1..3 covering
+    `PRT_NORMAL`, `PRT_TRANS25/50/75`, `PRT_OUTLINE_BLUE/GOLD/PINK`,
+    `PRT_SHIMMER_2/3/6/8`, `PRT_WATER` sinusoidal ripple, `PRT_INC`, `PRT_SHADOW`,
+    `CFX_BLUE`, and `LightAdjuster` brightening) plus `emitPrintFxSpriteDraws` producing
+    `<= 64x64` `ColourRectangle` `SceneDraw` tiles compatible with `SceneRenderer`.
+- **FXA lighting & height-clip metadata (`effects.cfg` `FXA_0..88`):**
+  - Added `resolveEffectRenderMetadata` and radial quadratic-falloff
+    `applyDynamicPointLight` over RGB565 canvases.
+- **Verification (Clang 22.1.8 + Ninja + lld + shared `ccache`, `RelWithDebInfo` + `ASan+UBSan`, `-Wall -Wextra -Werror -pedantic`):**
+  - `renderer-printfx-lut-test working/game-nocd` (RelWithDebInfo & ASan+UBSan):
+    **all passed** (`tables.cfg` parity, **17/17** `printfx.cfg` step-by-step parity,
+    **89/89** `effects.cfg` FXA resolution, LUTs, state machine, compositor, `SceneDraw`
+    tile emission, and point lights).
+  - `renderer-spell-vfx-test` (RelWithDebInfo & ASan+UBSan): **all passed**.
+  - `./tools/original-manifest.sh verify`: **2,927/2,927** verified.
+- **Scope boundary:** Headless pure-native `renderer/scenes/` PrintFX/Colour-LUT
+  pipeline only; live `EncounterScene` actor-status/spell-cast binding and
+  `live_equivalence` / `live_replacement` remain unpromoted.
+
 ## Wire GPU-direct additive Spell VFX & feathered isometric Fog-of-War into `SceneSession` / `EncounterScene`, 2026-12-15
 
 Wired the pure-native spell VFX rasterizer and a new GPU-direct isometric

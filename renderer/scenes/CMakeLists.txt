@@ -7,7 +7,7 @@ find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui)
 if(NOT TARGET mnm-resource-renderer)
     add_subdirectory(../resources "${CMAKE_CURRENT_BINARY_DIR}/resources")
 endif()
-add_library(mnm-scene-renderer STATIC scene_renderer.cpp scene_history.cpp spell_vfx.cpp)
+add_library(mnm-scene-renderer STATIC scene_renderer.cpp scene_history.cpp spell_vfx.cpp sprite_printfx.cpp)
 target_include_directories(mnm-scene-renderer PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(mnm-scene-renderer PUBLIC mnm-resource-renderer)
 target_compile_options(mnm-scene-renderer PRIVATE -Wall -Wextra -Werror -pedantic)
@@ -60,4 +60,15 @@ if(BUILD_TESTING)
     target_link_libraries(renderer-spell-vfx-test PRIVATE mnm-scene-renderer)
     target_compile_options(renderer-spell-vfx-test PRIVATE -Wall -Wextra -Werror -pedantic)
     add_test(NAME native-spell-vfx-and-fow COMMAND renderer-spell-vfx-test)
+    add_executable(renderer-printfx-lut-test
+        ../../tests/renderer-printfx-lut-test.cpp
+        ../../assets/encrypted_cfg_catalog.cpp
+        ../../assets/config_loader.cpp
+        ../../assets/packed_container.cpp
+        ../../assets/asset_file.cpp
+        ../../assets/path_resolver.cpp)
+    target_include_directories(renderer-printfx-lut-test PRIVATE ../../assets)
+    target_link_libraries(renderer-printfx-lut-test PRIVATE mnm-scene-renderer)
+    target_compile_options(renderer-printfx-lut-test PRIVATE -Wall -Wextra -Werror -pedantic)
+    add_test(NAME native-sprite-printfx-and-lut COMMAND renderer-printfx-lut-test)
 endif()
