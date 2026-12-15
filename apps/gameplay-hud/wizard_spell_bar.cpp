@@ -5,6 +5,7 @@
 #include <QPixmap>
 #include <QProgressBar>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QVBoxLayout>
 #include <algorithm>
 
@@ -116,6 +117,11 @@ WizardSpellBar::WizardSpellBar(QWidget *parent) : QWidget(parent) {
       "padding:2px 6px; font-weight:600;"));
   vitals->addWidget(controlLimitLabel_);
 
+  alignmentLabel_ = new QLabel;
+  alignmentLabel_->setObjectName(QStringLiteral("hudAlignmentBalance"));
+  alignmentLabel_->hide();
+  vitals->addWidget(alignmentLabel_);
+
   enemyHealthLabel_ = new QLabel;
   enemyHealthLabel_->setObjectName(QStringLiteral("hudEnemyWizardHp"));
   enemyHealthLabel_->setStyleSheet(QStringLiteral(
@@ -135,6 +141,27 @@ WizardSpellBar::WizardSpellBar(QWidget *parent) : QWidget(parent) {
 
   root->addLayout(vitals);
 
+  // Interruptible cast windup indicator row.
+  windupContainer_ = new QWidget;
+  windupContainer_->setObjectName(QStringLiteral("hudCastWindup"));
+  auto *windupLayout = new QHBoxLayout(windupContainer_);
+  windupLayout->setContentsMargins(0, 0, 0, 0);
+  windupLayout->setSpacing(6);
+  windupLabel_ = new QLabel;
+  windupLabel_->setObjectName(QStringLiteral("hudCastWindupLabel"));
+  windupLabel_->setStyleSheet(QStringLiteral("color:#ffe086; font-weight:700;"));
+  windupLayout->addWidget(windupLabel_);
+  windupBar_ = new QProgressBar;
+  windupBar_->setObjectName(QStringLiteral("hudCastWindupBar"));
+  windupBar_->setTextVisible(false);
+  windupBar_->setFixedHeight(10);
+  windupBar_->setStyleSheet(QStringLiteral(
+      "QProgressBar { background:#10151f; border:1px solid #8a6c2f; border-radius:2px; }"
+      "QProgressBar::chunk { background:#f5c542; }"));
+  windupLayout->addWidget(windupBar_, 1);
+  windupContainer_->hide();
+  root->addWidget(windupContainer_);
+
   // Place of Power / Mana regeneration indicator row.
   manaSourceLabel_ = new QLabel;
   manaSourceLabel_->setObjectName(QStringLiteral("manaSource"));
@@ -142,14 +169,28 @@ WizardSpellBar::WizardSpellBar(QWidget *parent) : QWidget(parent) {
   manaSourceLabel_->hide();
   root->addWidget(manaSourceLabel_);
 
-  // Spell bar row.
+  // Spell bar row inside a compact horizontal scroll area for full S5+S6 spellbooks.
+  spellScroll_ = new QScrollArea;
+  spellScroll_->setObjectName(QStringLiteral("hudSpellScroll"));
+  spellScroll_->setFrameShape(QFrame::NoFrame);
+  spellScroll_->setWidgetResizable(true);
+  spellScroll_->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  spellScroll_->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+  spellScroll_->setStyleSheet(QStringLiteral(
+      "QScrollArea { background:transparent; }"
+      "QScrollBar:horizontal { height:8px; background:#10151f; border:none; }"
+      "QScrollBar::handle:horizontal { background:#45556e; border-radius:4px; min-width:24px; }"
+      "QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal { width:0px; }"));
   spellContainer_ = new QWidget;
   spellContainer_->setObjectName(QStringLiteral("hudSpellRow"));
+  spellContainer_->setStyleSheet(QStringLiteral("background:transparent;"));
   spellLayout_ = new QHBoxLayout(spellContainer_);
   spellLayout_->setContentsMargins(0, 0, 0, 0);
   spellLayout_->setSpacing(6);
   spellLayout_->addStretch();
-  root->addWidget(spellContainer_);
+  spellScroll_->setWidget(spellContainer_);
+  spellScroll_->setFixedHeight(44);
+  root->addWidget(spellScroll_);
 }
 
 void WizardSpellBar::applySnapshot(const HudWizardSnapshot &wizard,
@@ -181,6 +222,47 @@ void WizardSpellBar::applySnapshot(const HudWizardSnapshot &wizard,
         QStringLiteral("Units %1 / %2").arg(wizard.controlledCreatures).arg(wizard.controlLimit));
   } else {
     controlLimitLabel_->setVisible(false);
+  }
+
+  if (wizard.spellbookEnabled) {
+    const int bal = wizard.alignmentBalance;
+    const SpellAlignment align = bal > 15 ? SpellAlignment::law
+                                 : bal < -15 ? SpellAlignment::chaos
+                                             : SpellAlignment::neutral;
+    const QString accent = alignmentColorHex(align);
+    const QString text = bal > 0
+                             ? QStringLiteral("Law +%1").arg(bal)
+                             : bal < 0 ? QStringLiteral("Chaos %1").arg(bal)
+                                       : QStringLiteral("Neutral 0");
+    const QString style = QStringLiteral(
+                              "background:#151d2b; color:%1; border:1px solid %1; "
+                              "border-radius:3px; padding:2px 6px; font-weight:700;")
+                              .arg(accent);
+    if (alignmentLabel_->styleSheet() != style)
+      alignmentLabel_->setStyleSheet(style);
+    alignmentLabel_->setText(text);
+    alignmentLabel_->setToolTip(
+        QStringLiteral("Wizard alignment balance (%1) • Cast interruptions: %2")
+            .arg(bal)
+            .arg(wizard.castInterruptions));
+    alignmentLabel_->setVisible(true);
+  } else {
+    alignmentLabel_->setVisible(false);
+  }
+
+  if (wizard.pendingCast) {
+    const auto &pc = *wizard.pendingCast;
+    const unsigned total = std::max(1u, pc.totalTicks);
+    const unsigned done = total > pc.remainingTicks ? total - pc.remainingTicks : 0u;
+    windupBar_->setRange(0, int(total));
+    windupBar_->setValue(int(std::min(done, total)));
+    windupLabel_->setText(QStringLiteral("Channeling %1 (%2 / %3t)")
+                              .arg(pc.spellName)
+                              .arg(pc.remainingTicks)
+                              .arg(total));
+    windupContainer_->setVisible(true);
+  } else {
+    windupContainer_->setVisible(false);
   }
 
   if (!wizard.portrait.isNull()) {

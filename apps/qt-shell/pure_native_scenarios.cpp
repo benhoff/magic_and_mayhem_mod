@@ -42,20 +42,31 @@ bool realmAssetsPresent(const fs::path &assetsRoot, std::string_view realm,
 }
 
 struct FeaturedPreset {
+  const char *customId; // nullptr -> "<realm>/<section>"
   const char *realm;
   const char *section;
   const char *title;
   std::vector<unsigned> roster;
+  bool fullSpellbook;
 };
 
 const std::vector<FeaturedPreset> &featuredPresets() {
   static const std::vector<FeaturedPreset> kPresets = {
-      {"Celtic/Forest", "CFsec01", "Celtic Forest — Corned Woods (All 9 Species)", {}},
-      {"Celtic/Plains", "CPsec01", "Celtic Plains — Standing Stones (All 9 Species)", {}},
-      {"Celtic/Swamp", "CSsec00", "Celtic Swamp — Mire Crossing", {3, 16, 17, 19, 21}},
-      {"Greek/Plains", "GPsec01", "Greek Plains — Sunlit Steppe", {2, 5, 7, 16, 19}},
-      {"Medieval/Camelot", "MCsec00", "Medieval Camelot — Citadel Approach", {1, 2, 5, 7, 21}},
-      {"Medieval/Forest", "MFsec01", "Medieval Forest — Sherwood Glade", {1, 3, 5, 16, 19}},
+      {"spellbook:CFsec01", "Celtic/Forest", "CFsec01",
+       "Celtic Forest — Full S5+S6 Spellbook (All 23 Species)",
+       encounter::allCreatureSpecies(), true},
+      {"spellbook:GPsec01", "Greek/Plains", "GPsec01",
+       "Greek Plains — Full S5+S6 Spellbook",
+       {1, 2, 4, 6, 8, 11, 12, 13, 18, 20, 22, 23}, true},
+      {"spellbook:MCsec00", "Medieval/Camelot", "MCsec00",
+       "Medieval Camelot — Full S5+S6 Spellbook",
+       {1, 2, 4, 5, 6, 12, 18, 20, 21, 23}, true},
+      {nullptr, "Celtic/Forest", "CFsec01", "Celtic Forest — Corned Woods (All 9 Species)", {}, false},
+      {nullptr, "Celtic/Plains", "CPsec01", "Celtic Plains — Standing Stones (All 9 Species)", {}, false},
+      {nullptr, "Celtic/Swamp", "CSsec00", "Celtic Swamp — Mire Crossing", {3, 16, 17, 19, 21}, false},
+      {nullptr, "Greek/Plains", "GPsec01", "Greek Plains — Sunlit Steppe", {2, 5, 7, 16, 19}, false},
+      {nullptr, "Medieval/Camelot", "MCsec00", "Medieval Camelot — Citadel Approach", {1, 2, 5, 7, 21}, false},
+      {nullptr, "Medieval/Forest", "MFsec01", "Medieval Forest — Sherwood Glade", {1, 3, 5, 16, 19}, false},
   };
   return kPresets;
 }
@@ -71,12 +82,14 @@ std::vector<PureNativeScenario> discoverPureNativeScenarios(const fs::path &asse
     if (!realmAssetsPresent(assetsRoot, preset.realm, preset.section))
       continue;
     PureNativeScenario sc;
-    sc.id = std::string(preset.realm) + "/" + preset.section;
+    sc.id = preset.customId ? std::string(preset.customId)
+                            : std::string(preset.realm) + "/" + preset.section;
     sc.displayName = preset.title;
     sc.isRealmBattle = true;
     sc.realm = preset.realm;
     sc.section = preset.section;
     sc.summonRoster = preset.roster;
+    sc.fullSpellbook = preset.fullSpellbook;
     sc.featured = true;
     seenLowerIds.insert(lowerAscii(sc.id));
     out.push_back(std::move(sc));
@@ -166,9 +179,13 @@ std::optional<PureNativeScenario> findPureNativeScenario(
       return sc;
   }
   for (const auto &sc : scenarios) {
-    if (sc.isRealmBattle && lowerAscii(sc.section) == needle)
+    if (sc.isRealmBattle && !sc.fullSpellbook && lowerAscii(sc.section) == needle)
       return sc;
     if (!sc.isRealmBattle && lowerAscii(sc.id) == "legacy:" + needle)
+      return sc;
+  }
+  for (const auto &sc : scenarios) {
+    if (sc.isRealmBattle && lowerAscii(sc.section) == needle)
       return sc;
   }
   if (needle == "mana") {
@@ -184,6 +201,8 @@ std::optional<std::vector<unsigned>> parseBattleSpeciesCsv(std::string_view spec
   const std::string folded = lowerAscii(spec);
   if (folded.empty() || folded == "all")
     return std::vector<unsigned>{};
+  if (folded == "all23")
+    return encounter::allCreatureSpecies();
   std::vector<unsigned> out;
   std::set<unsigned> seen;
   std::size_t pos = 0;
@@ -197,7 +216,7 @@ std::optional<std::vector<unsigned>> parseBattleSpeciesCsv(std::string_view spec
     const auto res = std::from_chars(token.data(), token.data() + token.size(), id);
     if (res.ec != std::errc{} || res.ptr != token.data() + token.size())
       return std::nullopt;
-    if (!encounter::isOrdinaryGroundSpecies(id))
+    if (!encounter::isSupportedSpecies(id))
       return std::nullopt;
     if (seen.insert(id).second)
       out.push_back(id);
@@ -216,9 +235,21 @@ encounter::RealmBattleRequest buildRealmBattleRequest(
   req.section = scenario.section;
   req.summonRoster =
       !speciesOverride.empty() ? speciesOverride : scenario.summonRoster;
-  req.poolCapacity = 12;
-  req.startingMana = 120;
   req.humanPlayer = true;
+  if (scenario.fullSpellbook) {
+    req.enableFullSpellbook = true;
+    req.enableStrategicAI = true;
+    req.poolCapacity = 24;
+    req.startingMana = 300;
+    req.defaultCastWindup = 4;
+    req.talismans = {5u, 5u, 5u};
+    req.grantIngredients = {1, 2, 5, 6, 7, 8, 12, 13, 14, 15, 16, 17, 18};
+    req.extraSpells = {33, 34, 38, 43, 46, 52, 54, 55, 58, 65, 69, 70,
+                       71, 72, 74, 78, 80, 82, 83, 84, 85, 86, 87, 88, 91};
+  } else {
+    req.poolCapacity = 12;
+    req.startingMana = 120;
+  }
   return req;
 }
 

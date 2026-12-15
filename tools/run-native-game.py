@@ -28,7 +28,7 @@ PLAYER_SETUP_MARKER = Path('working/manifests/player-setup.json')
 DEFAULT_SCENE_MANIFEST = Path('apps/scene-session/profiles/forest-quick-battle.json')
 SCENE_SESSION_MODE = 'MNM_SCENE_SESSION'
 SCENE_SESSION_MODES = ('auto', 'full-bypass', 'draw-bypass', 'host', 'off')
-NATIVE_BATTLE_MODES = ('realm', 'standard', 'power', 'veterancy', 'roster')
+NATIVE_BATTLE_MODES = ('spellbook', 'realm', 'standard', 'power', 'veterancy', 'roster')
 _MANUAL_SCENE_KEYS = (
     'MNM_LIVE_SCENE_MANIFEST', 'MNM_LIVE_SCENE_FOREST_PRESENT',
     'MNM_LIVE_SCENE_PE32_DRAW_BYPASS', 'MNM_LIVE_SCENE_PE32_PRODUCER_BYPASS',
@@ -238,7 +238,7 @@ def main(argv=None, root=ROOT):
                         help='Directory for pure-native campaign JSON saves (requires --pure-native-campaign)')
     parser.add_argument('--native-battle', choices=NATIVE_BATTLE_MODES, default=None,
                         help='Launch a pure-native playable battle directly without Wine '
-                             '(realm, standard, power, veterancy, or roster)')
+                             '(spellbook, realm, standard, power, veterancy, or roster)')
     parser.add_argument('--battle-realm', default=None,
                         help='Launch a pure-native full-realm battle without Wine '
                              '(e.g. Celtic/Forest/CFsec01 or CFsec01)')

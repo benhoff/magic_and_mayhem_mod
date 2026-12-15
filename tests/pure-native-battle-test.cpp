@@ -1,6 +1,7 @@
 #include "../apps/qt-shell/pure_native_battle.hpp"
 #include <QApplication>
 #include <QComboBox>
+#include <QLabel>
 #include <QPushButton>
 #include <filesystem>
 #include <iostream>
@@ -30,10 +31,12 @@ void testModeParsing() {
 
   const auto allSpecies = mnm::shell::parseBattleSpeciesCsv("all");
   check(allSpecies.has_value() && allSpecies->empty(), "parse 'all' species");
-  const auto subset = mnm::shell::parseBattleSpeciesCsv("1,5,19,21");
-  check(subset.has_value() && subset->size() == 4, "parse 4 species");
-  check(!mnm::shell::parseBattleSpeciesCsv("4").has_value(), "reject flyer species 4");
-  check(!mnm::shell::parseBattleSpeciesCsv("11").has_value(), "reject undead species 11");
+  const auto all23 = mnm::shell::parseBattleSpeciesCsv("all23");
+  check(all23.has_value() && all23->size() == 23, "parse 'all23' species");
+  const auto subset = mnm::shell::parseBattleSpeciesCsv("1,4,11,18,22");
+  check(subset.has_value() && subset->size() == 5, "parse 5 S5 species including flyer/undead");
+  check(!mnm::shell::parseBattleSpeciesCsv("0").has_value(), "reject species 0");
+  check(!mnm::shell::parseBattleSpeciesCsv("24").has_value(), "reject out-of-range species 24");
   check(!mnm::shell::parseBattleSpeciesCsv("bad").has_value(), "reject non-numeric species");
 }
 
@@ -55,10 +58,19 @@ void testScenarioCatalogAndNativeAudio(const fs::path &install) {
   mnm::shell::PureNativeBattleAudio audio;
   check(audio.start(install, true), "native battle audio failed to start in silent mode");
   check(audio.running() && audio.silent(), "audio should run on silent clock");
-  check(audio.loadedCueCount() >= 10, "expected >= 10 installed Sounds/*.wav cues loaded");
+  check(audio.loadedCueCount() >= 24, "expected >= 24 installed Sounds/*.wav cues loaded (base + S5/S6)");
   check(audio.play(mnm::shell::BattleAudioCue::summon), "play summon cue");
   check(audio.playedCount() == 1 && audio.lastCue() == mnm::shell::BattleAudioCue::summon,
         "summon cue telemetry");
+  check(mnm::shell::audioCueForSpell(38) == mnm::shell::BattleAudioCue::bury, "spell 38 -> bury cue");
+  check(mnm::shell::audioCueForSpell(87) == mnm::shell::BattleAudioCue::lightning,
+        "spell 87 -> lightning cue");
+  check(mnm::shell::audioCueForSpell(85) == mnm::shell::BattleAudioCue::invisibility,
+        "spell 85 -> invisibility cue");
+  check(mnm::shell::audioCueForSpell(46) == mnm::shell::BattleAudioCue::gorgonStare,
+        "spell 46 -> gorgonStare cue");
+  check(mnm::shell::audioCueForSpell(80) == mnm::shell::BattleAudioCue::levitate,
+        "spell 80 -> levitate cue");
   audio.setMuted(true);
   check(audio.muted(), "mute toggle");
   audio.setMuted(false);
@@ -68,8 +80,13 @@ void testScenarioCatalogAndNativeAudio(const fs::path &install) {
   after.hits = 1;
   after.deaths = 1;
   after.regeneration = 1;
+  after.terrainEdits = 1;
+  after.extendedLightningActive = 1;
+  after.itemsCollected = 1;
+  after.interruptions = 1;
   audio.observeTransition(before, after);
-  check(audio.playedCount() >= 4, "transition observer should trigger hit/death/mana cues");
+  check(audio.playedCount() >= 8,
+        "transition observer should trigger hit/death/mana + S6 bury/lightning/item/interrupt cues");
   audio.stop();
   check(!audio.running(), "audio stop");
 }
@@ -126,6 +143,67 @@ void testRealmPickerWindowAndAudio(const fs::path &install) {
   QApplication::processEvents();
   check(window.battleAudio()->muted() && audioBtn->text() == QStringLiteral("SFX Off"),
         "audioToggle did not mute battle audio");
+}
+
+void testSpellbookWindowS5S6(const fs::path &install) {
+  PureNativeBattleOptions opts;
+  opts.assetsRoot = install;
+  opts.mode = encounter::BattleMode::roster;
+  opts.realmScenario = "spellbook:CFsec01";
+  opts.seed = 19;
+  opts.commander = true;
+  opts.enableAudio = true;
+  opts.silentAudio = true;
+
+  PureNativeBattleWindow window(opts);
+  window.resize(1280, 760);
+  window.show();
+  window.initializeForTests();
+  QApplication::processEvents();
+
+  check(window.isSessionReady(), "spellbook window session failed to initialize");
+  const auto st0 = window.session()->battle();
+  check(st0.has_value() && st0->spellbookEnabled && st0->summonSpells.size() == 23 &&
+            st0->learnedSpells.size() >= 45,
+        "spellbook window should expose S5 23 species and full S6 spellbook");
+
+  auto *alignLabel = window.findChild<QLabel *>("hudAlignmentBalance");
+  check(alignLabel != nullptr && alignLabel->isVisible(),
+        "hudAlignmentBalance label missing or hidden in S6 spellbook mode");
+  check(window.findChild<QLabel *>("talisman_law") != nullptr &&
+            window.findChild<QLabel *>("talisman_neutral") != nullptr &&
+            window.findChild<QLabel *>("talisman_chaos") != nullptr,
+        "real S6 talisman badges missing from WizardSpellBar");
+  check(window.findChild<QPushButton *>("Summon Griffin") != nullptr &&
+            window.findChild<QPushButton *>("Summon Dragon") != nullptr &&
+            window.findChild<QPushButton *>("Bury") != nullptr &&
+            window.findChild<QPushButton *>("Chain Lightning") != nullptr &&
+            window.findChild<QPushButton *>("Totem of Life") != nullptr &&
+            window.findChild<QPushButton *>("Invisibility") != nullptr &&
+            window.findChild<QPushButton *>("Gorgon Stare") != nullptr &&
+            window.findChild<QPushButton *>("Levitate") != nullptr,
+        "expected S5+S6 spell buttons missing from PureNativeBattleWindow HUD");
+
+  // Click Summon Griffin -> enters 4-tick cast windup & displays hudCastWindup.
+  auto *griffinBtn = window.findChild<QPushButton *>("Summon Griffin");
+  griffinBtn->click();
+  QApplication::processEvents();
+  auto *windupWidget = window.findChild<QWidget *>("hudCastWindup");
+  check(windupWidget != nullptr && windupWidget->isVisible(),
+        "hudCastWindup did not appear during S6 cast windup");
+  check(window.session()->battle()->pendingCast.has_value(),
+        "pendingCast missing after clicking Summon Griffin");
+
+  // Step 5 ticks via HUD Step button to complete windup.
+  auto *stepBtn = window.findChild<QPushButton *>("Step");
+  check(stepBtn != nullptr, "Step button missing");
+  for (int t = 0; t < 5; ++t) {
+    stepBtn->click();
+    QApplication::processEvents();
+  }
+  check(!window.session()->battle()->pendingCast.has_value(),
+        "pendingCast did not complete after stepping past windup");
+  check(!windupWidget->isVisible(), "hudCastWindup did not hide after cast completion");
 }
 
 void testWindowIntegrationAndCoordinateMapping(const fs::path &install) {
@@ -206,6 +284,7 @@ int main(int argc, char **argv) try {
     testScenarioCatalogAndNativeAudio(fs::path(argv[1]));
     testWindowIntegrationAndCoordinateMapping(fs::path(argv[1]));
     testRealmPickerWindowAndAudio(fs::path(argv[1]));
+    testSpellbookWindowS5S6(fs::path(argv[1]));
   } else if (argc > 2) {
     std::cerr << "Usage: pure-native-battle-test [INSTALLED_GAME_ROOT]\n";
     return 2;

@@ -992,7 +992,9 @@ class WizardFrame {
   }
   void planMixedWizard(unsigned actor, int &budget) {
     auto &v = controller(actor);
-    if (!v.active && s.tick >= v.nextThink && living(c.world.creatures.at(actor)))
+    const auto &a = c.world.creatures.at(actor);
+    if (!v.active && s.tick >= v.nextThink && living(a) &&
+        !c.world.human.at(unsigned(a.ai.owner)))
       select(v, budget);
   }
   std::vector<unsigned> mixedWizardTasks() const {

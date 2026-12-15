@@ -152,6 +152,7 @@ struct HudSpellSlot {
   bool ready = true;
   bool hasEnoughMana = true;
   bool requiresTarget = true;
+  bool targetsGround = false;
   QString targetPrompt;
   QImage icon;
   bool isItem = false;
@@ -175,6 +176,13 @@ struct HudRivalWizard {
   unsigned maxHealth = 1;
 };
 
+struct HudPendingCast {
+  unsigned spellId = 0;
+  QString spellName;
+  unsigned remainingTicks = 0;
+  unsigned totalTicks = 0;
+};
+
 struct HudWizardSnapshot {
   std::optional<UnitId> id;
   QString name;
@@ -190,6 +198,10 @@ struct HudWizardSnapshot {
   unsigned controlLimit = 0;
   unsigned enemyWizardHealth = 0;
   unsigned enemyWizardMaxHealth = 0;
+  bool spellbookEnabled = false;
+  int alignmentBalance = 0; // [-1000, 1000]: >0 Law, 0 Neutral, <0 Chaos
+  std::optional<HudPendingCast> pendingCast;
+  unsigned castInterruptions = 0;
   std::vector<HudRivalWizard> rivals;
   std::vector<HudTalismanSlot> talismans;
   std::vector<HudSpellSlot> spells;

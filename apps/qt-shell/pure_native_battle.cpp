@@ -529,9 +529,12 @@ void PureNativeBattleWindow::stepSession() {
     return;
   const auto before = lastAudioSnapshot_;
   session_->step();
+  const auto status = session_->battle();
   const auto after =
-      mnm::shell::captureBattleAudioSnapshot(session_->committed(), session_->battle());
+      mnm::shell::captureBattleAudioSnapshot(session_->committed(), status);
   lastAudioSnapshot_ = after;
+  if (after.interruptions > before.interruptions)
+    feedback_ = QStringLiteral("Cast interrupted!");
   if (audio_)
     audio_->observeTransition(before, after);
 }
@@ -675,8 +678,23 @@ void PureNativeBattleWindow::start(std::optional<std::filesystem::path> checkpoi
     throw std::invalid_argument("Load a human versus AI battle save");
   mode_ = encounter::battleMode(next->world().state().campaign);
   if (!status->realmLabel.empty()) {
-    if (auto matched = mnm::shell::findPureNativeScenario(scenarios_, status->realmLabel))
-      activeScenario_ = *matched;
+    if (!activeScenario_ || !activeScenario_->isRealmBattle ||
+        (activeScenario_->realm + "/" + activeScenario_->section) != status->realmLabel) {
+      if (status->spellbookEnabled) {
+        for (const auto &sc : scenarios_) {
+          if (sc.isRealmBattle && sc.fullSpellbook &&
+              (sc.realm + "/" + sc.section) == status->realmLabel) {
+            activeScenario_ = sc;
+            break;
+          }
+        }
+      }
+      if (!activeScenario_ ||
+          (activeScenario_->realm + "/" + activeScenario_->section) != status->realmLabel) {
+        if (auto matched = mnm::shell::findPureNativeScenario(scenarios_, status->realmLabel))
+          activeScenario_ = *matched;
+      }
+    }
   } else {
     activeScenario_.reset();
   }
@@ -755,7 +773,8 @@ void PureNativeBattleWindow::file(bool save) {
 void PureNativeBattleWindow::choose(unsigned spell) {
   if (!session_)
     return;
-  const auto wizard = session_->battle()->wizard;
+  const auto status = *session_->battle();
+  const auto wizard = status.wizard;
   members_ = {wizard};
   cancel();
   if (command_session::isSummonSpell(spell)) {
@@ -767,19 +786,41 @@ void PureNativeBattleWindow::choose(unsigned spell) {
         audio_->play(mnm::shell::BattleAudioCue::castFail, -500);
       return;
     }
-    feedback_ = QStringLiteral("%1 summoned beside your wizard")
-                    .arg(QString::fromLatin1(encounter::creatureName(spell)));
+    const auto after = session_->battle();
+    if (after && after->pendingCast && after->pendingCast->spellId == spell) {
+      feedback_ = QStringLiteral("Channeling Summon %1 (%2t)...")
+                      .arg(QString::fromLatin1(encounter::creatureName(spell)))
+                      .arg(after->pendingCast->remainingTicks);
+    } else {
+      feedback_ = QStringLiteral("%1 summoned beside your wizard")
+                      .arg(QString::fromLatin1(encounter::creatureName(spell)));
+    }
     lastAudioSnapshot_ =
-        mnm::shell::captureBattleAudioSnapshot(session_->committed(), session_->battle());
+        mnm::shell::captureBattleAudioSnapshot(session_->committed(), after);
     if (audio_)
       audio_->play(mnm::shell::BattleAudioCue::summon, -400);
   } else {
     aiming_ = spell;
     if (audio_)
       audio_->play(mnm::shell::BattleAudioCue::orderClick, -800);
-    feedback_ = spell == 41 ? QStringLiteral("Cure • Click an injured ally")
-                : spell == 42 ? QStringLiteral("Blood Lust • Click a friendly creature")
-                              : QStringLiteral("Magic Sphere • Click an enemy");
+    const QString sname = QString::fromLatin1(spellName(spell));
+    if (command_session::spellTargetsGround(spell)) {
+      feedback_ = QStringLiteral("%1 • Click ground target").arg(sname);
+    } else if (spell == 41) {
+      feedback_ = QStringLiteral("Cure • Click an injured ally");
+    } else if (spell == 42) {
+      feedback_ = QStringLiteral("Blood Lust • Click a friendly creature");
+    } else {
+      bool hostile = true;
+      for (const auto &entry : status.learnedSpells) {
+        if (entry.spellId == spell) {
+          hostile = entry.hostile;
+          break;
+        }
+      }
+      feedback_ = hostile ? QStringLiteral("%1 • Click an enemy").arg(sname)
+                          : QStringLiteral("%1 • Click a friendly unit").arg(sname);
+    }
   }
 }
 
@@ -926,26 +967,32 @@ void PureNativeBattleWindow::handleAimClick(unsigned spell, const QPoint &widget
   const auto scenePos = toScenePoint(widgetPos);
   if (!scenePos)
     return;
-  const auto hit = session_->pickActor(scenePos->x(), scenePos->y());
   try {
-    session_->cast(status.wizard, spell, hit);
+    if (command_session::spellTargetsGround(spell)) {
+      session_->castAtGround(status.wizard, spell, scenePos->x(), scenePos->y());
+    } else {
+      const auto hit = session_->pickActor(scenePos->x(), scenePos->y());
+      session_->cast(status.wizard, spell, hit);
+    }
   } catch (const std::invalid_argument &error) {
     feedback_ = QString::fromUtf8(error.what());
     if (audio_)
       audio_->play(mnm::shell::BattleAudioCue::castFail, -500);
     return;
   }
+  const auto after = session_->battle();
   lastAudioSnapshot_ =
-      mnm::shell::captureBattleAudioSnapshot(session_->committed(), session_->battle());
-  if (audio_) {
-    audio_->play(spell == 41   ? mnm::shell::BattleAudioCue::cure
-                 : spell == 42 ? mnm::shell::BattleAudioCue::bloodLust
-                               : mnm::shell::BattleAudioCue::magicSphere,
-                 -400);
+      mnm::shell::captureBattleAudioSnapshot(session_->committed(), after);
+  if (audio_)
+    audio_->play(mnm::shell::audioCueForSpell(spell), -400);
+  const QString sname = QString::fromLatin1(spellName(spell));
+  if (after && after->pendingCast && after->pendingCast->spellId == spell) {
+    feedback_ = QStringLiteral("Channeling %1 (%2t)...")
+                    .arg(sname)
+                    .arg(after->pendingCast->remainingTicks);
+  } else {
+    feedback_ = QStringLiteral("%1 cast").arg(sname);
   }
-  feedback_ = spell == 41 ? QStringLiteral("Cure cast")
-              : spell == 42 ? QStringLiteral("Blood Lust cast")
-                            : QStringLiteral("Magic Sphere cast");
 }
 
 void PureNativeBattleWindow::handleDirectiveClick(hud::CommanderDirective directive,
@@ -1299,7 +1346,13 @@ int runPureNativeBattle(QApplication &app, const QString &modeName, const QStrin
     battleOpts.benchmarkReport = benchmarkReport.toStdString();
 
   const auto lowerMode = modeName.trimmed().toLower();
-  if (lowerMode == QStringLiteral("realm") || !realmScenario.isEmpty()) {
+  if (lowerMode == QStringLiteral("spellbook")) {
+    battleOpts.mode = encounter::BattleMode::roster;
+    battleOpts.commander = true;
+    battleOpts.realmScenario =
+        realmScenario.isEmpty() ? std::string("spellbook:CFsec01")
+                                : realmScenario.toStdString();
+  } else if (lowerMode == QStringLiteral("realm") || !realmScenario.isEmpty()) {
     battleOpts.mode = encounter::BattleMode::roster;
     battleOpts.commander = true;
     battleOpts.realmScenario =
@@ -1308,7 +1361,7 @@ int runPureNativeBattle(QApplication &app, const QString &modeName, const QStrin
   } else {
     const auto mode = parseNativeBattleMode(modeName);
     if (!mode) {
-      std::fputs("--native-battle must be realm, standard, power, veterancy, or roster\n", stderr);
+      std::fputs("--native-battle must be spellbook, realm, standard, power, veterancy, or roster\n", stderr);
       return 2;
     }
     battleOpts.mode = *mode;
@@ -1316,7 +1369,7 @@ int runPureNativeBattle(QApplication &app, const QString &modeName, const QStrin
   if (!speciesCsv.isEmpty()) {
     const auto parsed = mnm::shell::parseBattleSpeciesCsv(speciesCsv.toStdString());
     if (!parsed) {
-      std::fputs("--battle-species must be 'all' or comma-separated ordinary ground species IDs\n",
+      std::fputs("--battle-species must be 'all', 'all23', or comma-separated species IDs (1..23)\n",
                  stderr);
       return 2;
     }

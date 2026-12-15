@@ -30,6 +30,25 @@ struct BattleSummonSpell {
   unsigned cost = 0;
   std::string name;
 };
+struct BattleSpellEntry {
+  unsigned spellId = 0;
+  unsigned cost = 0;
+  unsigned alignment = 1; // 0=Law, 1=Neutral, 2=Chaos
+  unsigned category = 0;  // command_session::NativeSpellCategory
+  unsigned castWindup = 0;
+  bool targetsActor = false;
+  bool targetsGround = false;
+  bool hostile = false;
+  std::string name;
+};
+struct BattlePendingCast {
+  unsigned spellId = 0;
+  unsigned remainingTicks = 0;
+  unsigned totalTicks = 0;
+  std::string name;
+};
+const char *spellName(unsigned spellId);
+const char *ingredientName(unsigned ingredientId);
 struct BattleStatus {
   BattleResult result;
   SceneIdentity wizard;
@@ -42,6 +61,21 @@ struct BattleStatus {
   std::string realmLabel{};
   std::vector<BattleSummonSpell> summonSpells{};
   std::vector<BattlePower> realmPowerSites{};
+  // Stage S6 full spellbook, talismans, alignment balance, windup & telemetry.
+  bool spellbookEnabled = false;
+  int alignmentBalance = 0;
+  unsigned controlLimit = 0;
+  std::array<unsigned, 3> talismanCounts{};
+  std::array<unsigned, 21> ingredients{};
+  std::array<int, 63> talismanAssignments{};
+  std::vector<BattleSpellEntry> learnedSpells{};
+  std::optional<BattlePendingCast> pendingCast{};
+  unsigned interruptions = 0;
+  unsigned terrainEdits = 0;
+  unsigned subversions = 0;
+  unsigned teleports = 0;
+  unsigned dispels = 0;
+  unsigned itemsCollected = 0;
 };
 struct EncounterStepTiming {
   double simulationMs = 0.0;
@@ -85,6 +119,8 @@ public:
   std::optional<BattleStatus> battle() const;
   // A rejected request leaves both the displayed frame and the World unchanged.
   void cast(SceneIdentity wizard, unsigned spell, std::optional<SceneIdentity> target = {});
+  void castAtCell(SceneIdentity wizard, unsigned spell, game::Point cell);
+  void castAtGround(SceneIdentity wizard, unsigned spell, int x, int y);
   void step();
   void pan(int horizontal, int vertical);
   void centerCameraOnCell(game::Point cell);

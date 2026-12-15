@@ -3,6 +3,78 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## Playable S5 + S6 native UI wiring (`apps/scene-session`, `apps/gameplay-hud` & `apps/qt-shell`), 2026-12-15
+
+Wired the full Stage S5 23-species roster and Stage S6 spellbook, talisman/ingredient
+slots, alignment balance, interruptible cast windup, ground-targeted casting,
+extended effect visuals, and native WAV audio cues into `EncounterScene`,
+`BattleViewer`, `WizardSpellBar`, `PureNativeBattleWindow`, and `./run-native.sh`:
+
+- **Pure semantic HUD & `WizardSpellBar` (`apps/gameplay-hud/{hud_snapshot.hpp,wizard_spell_bar.{hpp,cpp}}`):**
+  - Added `HudPendingCast`, `HudWizardSnapshot::{spellbookEnabled, alignmentBalance,
+    pendingCast, castInterruptions}`, and `HudSpellSlot::targetsGround`.
+  - Added `hudAlignmentBalance` badge (`Law +N` / `Neutral 0` / `Chaos -N`),
+    `hudCastWindup` progress bar (`Channeling <Spell> (<rem>/<total>t)`), and
+    compact horizontal scrolling (`hudSpellScroll`) so 45+ learned spells remain
+    cleanly playable at 1280×760.
+- **Full S5 + S6 `EncounterScene` & `BattleViewer` (`apps/scene-session/{encounter_scene.{hpp,cpp},native_source.cpp,battle_viewer.cpp}`,
+  `apps/command-session/native_owner_sources.cpp`, `apps/native-encounter/wizards.cpp`):**
+  - Extended `BattleStatus` with all 23 species summons, full S6 `learnedSpells`,
+    `talismanCounts`, `ingredients`, `talismanAssignments`, `alignmentBalance`,
+    `controlLimit`, `pendingCast`, and telemetry counters (`interruptions`,
+    `terrainEdits`, `subversions`, `teleports`, `dispels`, `itemsCollected`);
+    added `EncounterScene::castAtCell` and `castAtGround` for ground-targeted
+    S6 spells (`Bury`, `Fire`, `Meteor Shower`, `Totems`, `Teleport`, `Disenchant`,
+    `Raise Dead`).
+  - Normalized multi-word species names (`Black Dog`, `Champ of Law`, `Champ of
+    Chaos`) to canonical lowercase ASCII resource slugs in `realmSceneManifest`,
+    guarded S6 `effect.extended` and S5 `worldObjects` in `nativeSceneSnapshot`,
+    and fixed human-player wizard gating in `native_owner_sources.cpp` and
+    `wizards.cpp` so Stage S6 strategic-AI `ownerSources` never hijacks the
+    human wizard (`c.world.human[0]`).
+- **Extended S5 + S6 battlefield overlays & status readouts (`apps/scene-session/encounter_hud_adapter.cpp`):**
+  - Exposed all S5 + S6 unit statuses (`Blood Lust`, `Iron Skin`, `Haste`,
+    `Excalibur`, `Scythian Bow`, `Ornithopter`, `Invisibility`, `Gorgon Stare`,
+    `Levitate`, `Poison`, `Bound`, `Flying`, `Illusion`) in `HudUnitSnapshot`.
+  - Projected and rendered S6 extended effects (`areaProjectile`, `lightning` /
+    `Chain Lightning` trails, `bombardment`, `persistentZone` AoE hazards,
+    `totem` pillars & auras, `Bury`/`Disenchant` rings, `targetedBuff`/`Debuff`
+    pulses), S5 creature projectiles (`SPELL_93..100`), S6 map items (`manaShard`,
+    `ingredient`, `talisman`, `food`), S5 world objects, cast windup arc around
+    the wizard, and visual unit auras for `Invisibility`, `Gorgon Stare`, and
+    `Levitate` via `TerrainViewProjection` (with live `Bury` terrain edits
+    propagating automatically into both 3D scene frames and minimap).
+- **Playable shell scenarios & S5 + S6 WAV audio cues (`apps/qt-shell/{pure_native_scenarios.{hpp,cpp},pure_native_battle_audio.{hpp,cpp},pure_native_battle.cpp}`, `tools/run-native-game.py`):**
+  - Added featured `spellbook:CFsec01` (all 23 species + full S6 spellbook +
+    4-tick windup), `spellbook:GPsec01`, and `spellbook:MCsec00` presets,
+    widened `parseBattleSpeciesCsv` to `1..23` + `all23`, and added
+    `--native-battle spellbook` to `mnm-qt-shell` and `./run-native.sh`.
+  - Added 16 S5 + S6 `BattleAudioCue` mappings to real installed `Sounds/*.wav`
+    files (`Fireball`, `Ball lightning`, `Meteor strike`, `Fire`, `Totem of life`,
+    `Bury`, `Disbelieve`, `Teleport`, `Invisibility`, `Gorgon stare`, `Levitate`,
+    `Subversion`, `Iron skin`, `Ranged combat`, `Pick up`, `Spell fail 2`),
+    wired `audioCueForSpell(spell)` and `observeTransition` telemetry, and
+    handled ground-target casting and windup/interruption feedback in
+    `PureNativeBattleWindow`.
+- **Headless verification (Clang 22.1.8, `xvfb-run` software GL, zero Wine):**
+  - `realm-battle-scene-test` (`4,269 ms`): verified 3 realms + `MNMMAP01` +
+    `BattleViewer` + full S5/S6 23-species spellbook (`45+` spells, 3 talismans,
+    `Summon Griffin` 3-tick windup in `BattleStatus`/`HudSnapshot`, `Invisibility`
+    status, ground-targeted `Fire`/`Totem of Life`/`Bury` incrementing
+    `terrainEdits`, overlay painting, and cold save/reopen).
+  - `pure-native-battle-test`: passed all checks including `1..23`/`all23`
+    parsing, `>= 24` loaded WAV cues + S6 transition triggers, `spellbook:CFsec01`
+    window with `hudAlignmentBalance`, real talisman badges, `hudCastWindup`
+    appearance and completion across 5 ticks.
+  - `mnm-qt-shell --native-battle spellbook --smoke-test`: exited `0` cleanly.
+  - Regressions: `native-all-species-test` (`1,135 ms`),
+    `native-wizard-spellbook-test` (`4,442 ms`), `native-realm-battle-test`
+    (`5,876 ms`), `tests/test-native-player-launcher.py` (`86/86`, `0.691 s`),
+    and `./tools/original-manifest.sh verify` (`2,927` files) all passed.
+  - Scope boundary: pure-native playable UI presentation and native WAV preview
+    audio; campaign progression/scripted scenario UI (Stage S7) and
+    `live_equivalence` / `live_replacement` remain unpromoted.
+
 ## Pure-native campaign shell loop (`--native-campaign` / `--pure-native-campaign`), 2026-12-15
 
 Wired the full Wine-free native campaign flow directly in `mnm-qt-shell` and

@@ -217,7 +217,7 @@ SceneSourceSnapshot nativeSceneSnapshot(const command_session::Continuation &c,
       throw std::length_error("Native scene effect pool bound");
     for (unsigned i = 0; i < c.native.wizards->effects.size(); ++i) {
       const auto &effect = c.native.wizards->effects[i];
-      if (!effect.active)
+      if (!effect.active || effect.extended.has_value())
         continue;
       if (!effect.generation || effect.animationAsset >= b.animations.size())
         throw std::invalid_argument("Native scene effect generation/asset");
@@ -285,7 +285,8 @@ SceneSourceSnapshot nativeSceneSnapshot(const command_session::Continuation &c,
     }
   }
   const auto &objects = c.actions.objects;
-  if (!objects.objects.empty()) {
+  if (!objects.objects.empty() &&
+      (!b.objectGenerations.empty() || c.native.worldObjects.empty())) {
     if (objects.objects.size() > 65536 ||
         b.objectGenerations.size() != objects.objects.size() ||
         objects.heads.size() != c.native.cells.size())

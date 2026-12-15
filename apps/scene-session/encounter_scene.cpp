@@ -1,5 +1,6 @@
 #include "encounter_scene.hpp"
 #include "../native-encounter/encounter.hpp"
+#include "../native-encounter/spell_catalog.hpp"
 #include "../../reconstruction/rendering/terrain_camera.hpp"
 #include <algorithm>
 #include <cctype>
@@ -47,15 +48,20 @@ SceneManifest plainsManifest(std::size_t animations, bool roster) {
   return manifest;
 }
 
-std::string lowerAscii(std::string text) {
-  for (char &ch : text)
-    ch = char(std::tolower(static_cast<unsigned char>(ch)));
+std::string canonicalResourceName(std::string text) {
+  for (char &ch : text) {
+    if (ch >= 'A' && ch <= 'Z')
+      ch = char(ch - 'A' + 'a');
+    else if (!((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch == '/' || ch == '-' || ch == '_'))
+      ch = '-';
+  }
   return text;
 }
 
 std::string spritePathForAnimation(const char *animationPath) {
   std::string path(animationPath);
-  if (path.size() >= 4 && lowerAscii(path.substr(path.size() - 4)) == ".ani")
+  if (path.size() >= 4 &&
+      canonicalResourceName(path.substr(path.size() - 4)) == "-ani")
     path.replace(path.size() - 4, 4, ".spr");
   return path;
 }
@@ -68,7 +74,7 @@ SceneManifest realmSceneManifest(const encounter::Profile &profile) {
       realmDir = profile.realmLabel.substr(0, slash);
   }
   SceneManifest manifest;
-  manifest.terrain = {assets::ResourceKind::terrain, lowerAscii(realmDir)};
+  manifest.terrain = {assets::ResourceKind::terrain, canonicalResourceName(realmDir)};
   manifest.assets.push_back(
       {manifest.terrain,
        {assets::ResourceImageFormat::sprite, "Realms/" + realmDir + "/Terrain.spr",
@@ -81,7 +87,7 @@ SceneManifest realmSceneManifest(const encounter::Profile &profile) {
     for (const auto &[typeId, sp] : profile.dynamicSpecies)
       assetToSpecies[sp.nativeType.bodyAsset] = typeId;
   } else {
-    for (unsigned typeId : encounter::ordinaryGroundSpecies()) {
+    for (unsigned typeId : encounter::allCreatureSpecies()) {
       const auto &nt = profile.native.types[typeId];
       if (nt.width > 0 && nt.bodyAsset < profile.native.animation.size())
         assetToSpecies[nt.bodyAsset] = typeId;
@@ -102,7 +108,7 @@ SceneManifest realmSceneManifest(const encounter::Profile &profile) {
       if (!meta)
         throw std::invalid_argument("Missing species metadata for scene animation");
       const assets::ResourceId id{assets::ResourceKind::creature,
-                                  lowerAscii(meta->name)};
+                                  canonicalResourceName(meta->name)};
       manifest.nativeAnimations.push_back(id);
       manifest.assets.push_back(
           {id, {assets::ResourceImageFormat::sprite,
@@ -155,6 +161,75 @@ assets::AssetStore assetStore(const std::filesystem::path &root) {
   return std::get<assets::AssetStore>(std::move(result));
 }
 } // namespace
+
+const char *spellName(unsigned spellId) {
+  if (command_session::isAnySummonSpell(spellId))
+    return encounter::creatureName(spellId);
+  switch (spellId) {
+  case 33: return "Gooey Blob";
+  case 34: return "Meteor Shower";
+  case 35: return "Tangle Vine";
+  case 38: return "Bury";
+  case 41: return "Cure";
+  case 42: return "Blood Lust";
+  case 43: return "Disenchant";
+  case 44: return "Earthbind";
+  case 46: return "Gorgon Stare";
+  case 50: return "Lure";
+  case 52: return "Raise Dead";
+  case 54: return "Subversion";
+  case 55: return "Teleport";
+  case 58: return "Fire";
+  case 60: return "Unsummon";
+  case 62: return "Super Fireball";
+  case 65: return "Pestilence";
+  case 68: return "Sloth";
+  case 69: return "Totem of Life";
+  case 70: return "Guardian";
+  case 71: return "Fireball";
+  case 72: return "Lightning";
+  case 73: return "Magic Sphere";
+  case 74: return "Iron Skin";
+  case 75: return "Tornado";
+  case 76: return "Terror";
+  case 77: return "Magic Mist";
+  case 78: return "Scythian Bow";
+  case 79: return "Lucifer's Farewell";
+  case 80: return "Levitate";
+  case 81: return "Judgement";
+  case 82: return "Haste";
+  case 83: return "Excalibur";
+  case 84: return "Ornithopter";
+  case 85: return "Invisibility";
+  case 86: return "Illusion";
+  case 87: return "Chain Lightning";
+  case 88: return "Storm Lightning";
+  case 89: return "Super Fireball";
+  case 90: return "Creature Explode";
+  case 91: return "Totem of Fear";
+  case 92: return "Lorelei";
+  case 93: return "Arrow";
+  case 94: return "Stone";
+  case 95: return "Spear";
+  case 96: return "Quill";
+  case 97: return "Hypnotic Gaze";
+  case 98: return "Magic Arrow";
+  case 99: return "Fire Attack";
+  case 100: return "Bolt Lightning";
+  default: return "Spell";
+  }
+}
+
+const char *ingredientName(unsigned ingredientId) {
+  static constexpr const char *kNames[21] = {
+      "Ginseng Root",     "Brimstone",       "Mandrake Root",   "Dragon Scale",
+      "Phoenix Feather",  "Bat Wing",        "Eye of Newt",     "Unicorn Horn",
+      "Basilisk Fang",    "Spider Silk",     "Vampire Blood",   "Wraith Ectoplasm",
+      "Manticore Quill",  "Troll Hide",      "Elf Leaf",        "Faun Pipe",
+      "Skeleton Bone",    "Meteorite Shard", "Lightning Stone", "Sacred Amber",
+      "Chaos Crystal"};
+  return ingredientId < 21u ? kNames[ingredientId] : "Ingredient";
+}
 
 EncounterScene EncounterScene::open(const std::filesystem::path &install,
                                     const std::filesystem::path &checkpoint) {
@@ -279,8 +354,8 @@ std::optional<BattleStatus> EncounterScene::battle() const {
   const bool realmBattle = encounter::isRealmBattle(campaign);
   const unsigned enemyWizard = realmBattle ? 1u : 3u;
   if (!w.mixed || !c.native.ownerPlanner || c.native.ownerPlanner->owner != 1 ||
-      !c.native.worldSummonGenerations || c.native.ownerSources || c.world.human[1] ||
-      c.world.localOwner != 0 || w.controllers.size() < 2 ||
+      !c.native.worldSummonGenerations || (c.native.ownerSources && !w.strategic.enabled) ||
+      c.world.human[1] || c.world.localOwner != 0 || w.controllers.size() < 2 ||
       w.controllers.at(0).actor != 0 || w.controllers.at(1).actor != enemyWizard ||
       w.controllers[0].active)
     throw std::invalid_argument("Expected a human versus AI battle");
@@ -291,6 +366,7 @@ std::optional<BattleStatus> EncounterScene::battle() const {
   const auto result = !health(0) ? BattleResult::defeat :
                       !health(enemyWizard) ? BattleResult::victory : BattleResult::playing;
   BattleStatus status{};
+  status.talismanAssignments.fill(-1);
   status.result = result;
   status.wizard = {game::Family::creature, 0, c.generations.at(0)};
   status.health = health(0);
@@ -301,24 +377,69 @@ std::optional<BattleStatus> EncounterScene::battle() const {
   status.cureCost = w.admission.spells.at(41).cost;
   status.sphereCost = w.admission.spells.at(73).cost;
   status.enemyWizardSlot = enemyWizard;
+  status.interruptions = w.interruptions;
+  status.terrainEdits = w.terrainEdits;
+  status.subversions = w.subversions;
+  status.teleports = w.teleports;
+  status.dispels = w.dispels;
+  status.itemsCollected = w.strategic.itemsCollected;
+  const auto &ctrl0 = w.controllers[0];
+  status.spellbookEnabled = ctrl0.spellbook.enabled || !w.spellMeta.empty();
+  status.alignmentBalance = ctrl0.spellbook.alignmentBalance;
+  status.controlLimit = ctrl0.spellbook.enabled ? ctrl0.spellbook.controlLimit : 0u;
+  status.talismanCounts = ctrl0.spellbook.talismanCounts;
+  status.ingredients = ctrl0.spellbook.ingredients;
+  status.talismanAssignments = ctrl0.spellbook.assignments;
+  if (ctrl0.pendingCast) {
+    const auto &pc = *ctrl0.pendingCast;
+    status.pendingCast = BattlePendingCast{
+        pc.spell, pc.remainingTicks, pc.totalTicks, spellName(pc.spell)};
+  }
+  const unsigned regenRate =
+      w.economy.originalRules ? w.economy.manaRecovery : w.regenerationRate;
+  const unsigned regenPeriod = std::max(
+      1u, w.economy.originalRules ? w.economy.manaRecoveryDelay : w.regenerationPeriod);
   if (realmBattle && encounterProfile_) {
     status.roster = true;
     status.faunCost = w.admission.spells.at(19).cost;
     status.bloodLustCost = w.admission.spells.at(42).cost;
     status.realmLabel = encounterProfile_->realmLabel;
-    for (unsigned sp : encounter::ordinaryGroundSpecies()) {
-      if (w.controllers[0].learned[sp]) {
+    for (unsigned sp : encounter::allCreatureSpecies()) {
+      if (ctrl0.learned[sp]) {
         status.summonSpells.push_back(
             {sp, w.admission.spells.at(sp).cost, encounter::creatureName(sp)});
       }
     }
-    const unsigned nextPulse = w.regenerationPeriod - w.tick % w.regenerationPeriod;
+    if (status.spellbookEnabled) {
+      for (unsigned sp = 1; sp < ctrl0.learned.size(); ++sp) {
+        if (!ctrl0.learned[sp] || !command_session::isWizardSpell(sp))
+          continue;
+        BattleSpellEntry entry;
+        entry.spellId = sp;
+        entry.cost = w.admission.spells.at(sp).cost;
+        entry.category = unsigned(command_session::classifyWizardSpell(sp));
+        entry.targetsActor = command_session::spellTargetsActor(sp);
+        entry.targetsGround = command_session::spellTargetsGround(sp);
+        entry.hostile = encounter::spellIsHostileActorTarget(sp);
+        entry.name = command_session::isAnySummonSpell(sp)
+                         ? std::string("Summon ") + encounter::creatureName(sp)
+                         : std::string(spellName(sp));
+        if (sp < w.spellMeta.size()) {
+          entry.alignment = w.spellMeta[sp].alignment;
+          entry.castWindup = w.spellMeta[sp].castWindup;
+        } else {
+          entry.alignment = sp == 41 ? 0u : (sp == 42 || sp == 73) ? 2u : 1u;
+        }
+        status.learnedSpells.push_back(std::move(entry));
+      }
+    }
+    const unsigned nextPulse = regenPeriod - w.tick % regenPeriod;
     const auto wizPos = c.world.creatures.at(0).ai.position;
     int bestDist = 1 << 30;
     for (const auto &site : encounter::realmPowerSites(c, *encounterProfile_)) {
       BattlePower bp{{site.position.x, site.position.y, site.position.z},
                      site.player, site.enemy,
-                     w.regenerationRate, w.regenerationPeriod, nextPulse};
+                     regenRate, regenPeriod, nextPulse};
       const int dist = std::abs(site.position.x - wizPos.x) +
                        std::abs(site.position.y - wizPos.y);
       if (dist < bestDist) {
@@ -336,8 +457,8 @@ std::optional<BattleStatus> EncounterScene::battle() const {
     const auto site = encounter::manaSite(c);
     const auto point = site.center;
     status.power = BattlePower{{point.x, point.y, point.z}, site.player, site.enemy,
-                                w.regenerationRate, w.regenerationPeriod,
-                                w.regenerationPeriod - w.tick % w.regenerationPeriod};
+                                regenRate, regenPeriod,
+                                regenPeriod - w.tick % regenPeriod};
   }
   return status;
 }
@@ -361,6 +482,31 @@ void EncounterScene::cast(SceneIdentity wizard, unsigned spell,
   publishState(*state);
   simulation_ = std::move(candidate);
   current_ = std::move(state);
+}
+
+void EncounterScene::castAtCell(SceneIdentity wizard, unsigned spell, game::Point cell) {
+  const auto status = battle();
+  if (!status || status->result != BattleResult::playing || !(wizard == status->wizard) ||
+      tick_ != simulation_.worldView().state().tick)
+    throw std::invalid_argument("Ground cast requires a live wizard");
+  game::CreatureIntent intent{{wizard.slot, wizard.generation}, game::CreatureOrderKind::cast, cell, {}};
+  intent.spell = spell;
+  auto candidate = simulation_;
+  candidate.command(intent);
+  auto state = command_session::sharedContinuation(candidate);
+  if (!state)
+    state = std::make_shared<const command_session::Continuation>(
+        command_session::decode(candidate.world().state().systems));
+  publishState(*state);
+  simulation_ = std::move(candidate);
+  current_ = std::move(state);
+}
+
+void EncounterScene::castAtGround(SceneIdentity wizard, unsigned spell, int x, int y) {
+  const auto point = pickedStand(x, y);
+  if (!point)
+    throw std::invalid_argument("Click on valid terrain to cast this spell");
+  castAtCell(wizard, spell, *point);
 }
 
 void EncounterScene::step() {

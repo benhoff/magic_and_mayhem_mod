@@ -17,6 +17,7 @@ struct PureNativeScenario {
   std::string section;     // e.g. "CFsec01"
   std::vector<unsigned> summonRoster;
   mnm::encounter::BattleMode legacyMode = mnm::encounter::BattleMode::roster;
+  bool fullSpellbook = false;
   bool featured = false;
 };
 
@@ -31,8 +32,8 @@ std::optional<PureNativeScenario> findPureNativeScenario(
     const std::vector<PureNativeScenario> &scenarios,
     std::string_view selector);
 
-// Parse "all" (returns empty vector -> all 9 ground species) or a CSV of
-// ordinary ground species IDs (e.g. "1,5,19,21"). Returns nullopt on invalid input.
+// Parse "all" (returns empty vector -> default roster), "all23" (all 23
+// species), or a CSV of supported species IDs (1..23). Returns nullopt on invalid input.
 std::optional<std::vector<unsigned>> parseBattleSpeciesCsv(std::string_view spec);
 
 // Build a RealmBattleRequest from a realm scenario and optional species override.

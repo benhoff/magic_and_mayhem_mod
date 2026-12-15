@@ -178,10 +178,154 @@ int main(int argc, char **argv) try {
             "legacy BattleViewer roster regression");
   }
 
+  // 4. Stage S5 + S6 full spellbook, all 23 species, alignment balance,
+  //    cast windup/interruption, ground-targeted casts, extended effects
+  //    (Fireball, Chain Lightning, Fire hazard, Totem, Meteor Shower, Bury
+  //    terrain update, Invisibility, Gorgon Stare, Levitate), and map items.
+  {
+    encounter::RealmBattleRequest req;
+    req.realm = "Celtic/Forest";
+    req.section = "CFsec01";
+    req.summonRoster = encounter::allCreatureSpecies();
+    req.poolCapacity = 24;
+    req.startingMana = 600;
+    req.humanPlayer = true;
+    req.enableFullSpellbook = true;
+    req.enableStrategicAI = true;
+    req.defaultCastWindup = 3;
+    req.talismans = {5u, 5u, 5u};
+    req.grantIngredients = {1, 2, 5, 6, 7, 8, 12, 13, 14, 15, 16, 17, 18};
+    req.extraSpells = {33, 34, 38, 43, 46, 52, 54, 55, 58, 65, 69, 70,
+                       71, 72, 74, 78, 80, 82, 83, 84, 85, 86, 87, 88, 91};
+    auto state = encounter::newRealmBattle(install, req, 19);
+    scene::EncounterScene s6Scene(install, std::move(state));
+
+    const auto st0 = s6Scene.battle();
+    require(st0.has_value() && st0->spellbookEnabled,
+            "S6 scene missing spellbookEnabled in BattleStatus");
+    require(st0->summonSpells.size() == 23,
+            "S5+S6 scene should expose all 23 creature summons");
+    require(st0->learnedSpells.size() >= 45,
+            "S5+S6 scene should expose full learned spellbook");
+    require(st0->talismanCounts[0] == 5 && st0->talismanCounts[1] == 5 &&
+                st0->talismanCounts[2] == 5,
+            "S6 talisman counts mismatch");
+
+    // Verify HUD snapshot exposes spellbook, talismans, alignment, ground targets.
+    scene::EncounterHudViewState view;
+    view.revision = 1;
+    view.mode = encounter::BattleMode::roster;
+    view.commanderEnabled = true;
+    view.selection = {st0->wizard};
+    const auto hud0 = scene::buildEncounterHudSnapshot(s6Scene, view);
+    require(hud0.wizard.spellbookEnabled, "HUD snapshot missing spellbookEnabled");
+    require(hud0.wizard.talismans.size() == 3, "HUD snapshot missing 3 talismans");
+    bool sawBuryGround = false, sawDragon = false;
+    for (const auto &sp : hud0.wizard.spells) {
+      if (sp.spellId == 38 && sp.targetsGround)
+        sawBuryGround = true;
+      if (sp.spellId == 18)
+        sawDragon = true;
+    }
+    require(sawBuryGround && sawDragon,
+            "HUD spellbook missing Bury ground-target or Summon Dragon");
+
+    // Cast Summon Griffin (4) with 3-tick windup -> verify pendingCast visible in HUD,
+    // then step until cast completes.
+    s6Scene.cast(st0->wizard, 4);
+    const auto stWindup = s6Scene.battle();
+    require(stWindup.has_value() && stWindup->pendingCast.has_value() &&
+                stWindup->pendingCast->spellId == 4 &&
+                stWindup->pendingCast->remainingTicks == 3,
+            "pending cast windup not exposed in BattleStatus");
+    const auto hudWindup = scene::buildEncounterHudSnapshot(s6Scene, view);
+    require(hudWindup.wizard.pendingCast.has_value() &&
+                hudWindup.wizard.pendingCast->spellId == 4,
+            "pending cast windup not exposed in HudSnapshot");
+    for (unsigned t = 0; t < 4; ++t) {
+      s6Scene.step();
+      ++totalFrames;
+    }
+    require(!s6Scene.battle()->pendingCast.has_value(),
+            "Summon Griffin windup did not finish");
+
+    // Cast Invisibility (85) on our wizard and step through windup -> check status in HUD.
+    s6Scene.cast(st0->wizard, 85, st0->wizard);
+    for (unsigned t = 0; t < 4; ++t) {
+      s6Scene.step();
+      ++totalFrames;
+    }
+    const auto hudInvis = scene::buildEncounterHudSnapshot(s6Scene, view);
+    bool sawInvisStatus = false;
+    for (const auto &u : hudInvis.units) {
+      if (u.id.slot == 0) {
+        for (const auto &s : u.statuses)
+          if (s.id == QStringLiteral("invisibility"))
+            sawInvisStatus = true;
+      }
+    }
+    require(sawInvisStatus, "Invisibility status not exposed on wizard in HUD");
+
+    // Cast ground-targeted Fire (58), Totem of Life (69), and Bury (38) near wizard.
+    const auto wizPos = s6Scene.committed().world.creatures.at(0).ai.position;
+    const auto dims = s6Scene.committed().world.dimensions;
+    const game::Point nearGround{
+        std::clamp(wizPos.x + 2, 1, std::max(1, dims.x - 2)),
+        std::clamp(wizPos.y, 1, std::max(1, dims.y - 2)),
+        wizPos.z};
+    s6Scene.castAtCell(st0->wizard, 58, nearGround);
+    for (unsigned t = 0; t < 4; ++t) {
+      s6Scene.step();
+      ++totalFrames;
+    }
+    const game::Point totemCell{
+        std::clamp(wizPos.x, 1, std::max(1, dims.x - 2)),
+        std::clamp(wizPos.y + 2, 1, std::max(1, dims.y - 2)),
+        wizPos.z};
+    s6Scene.castAtCell(st0->wizard, 69, totemCell);
+    for (unsigned t = 0; t < 4; ++t) {
+      s6Scene.step();
+      ++totalFrames;
+    }
+    const game::Point buryCell{
+        std::clamp(wizPos.x + 1, 1, std::max(1, dims.x - 2)),
+        std::clamp(wizPos.y + 1, 1, std::max(1, dims.y - 2)),
+        wizPos.z};
+    const unsigned editsBefore = s6Scene.battle()->terrainEdits;
+    s6Scene.castAtCell(st0->wizard, 38, buryCell);
+    for (unsigned t = 0; t < 5; ++t) {
+      s6Scene.step();
+      ++totalFrames;
+    }
+    require(s6Scene.battle()->terrainEdits > editsBefore,
+            "Bury ground cast did not increment terrainEdits");
+
+    // Render frame & paint full S5+S6 overlays (hazards, totems, items, statuses).
+    auto imgS6 = s6Scene.present();
+    require(nonBlackFraction(imgS6) > 0.15, "S5+S6 spellbook scene frame is blank");
+    {
+      QPainter painter(&imgS6);
+      scene::paintEncounterOverlays(painter, s6Scene, view.selection, view.mode);
+    }
+
+    // Cold-save & reopen S5+S6 spellbook scene cleanly.
+    const auto tmpS6 =
+        std::filesystem::temp_directory_path() / "mnm_realm_s5s6_spellbook.mnw";
+    require(s6Scene.save(tmpS6).durable, "S5+S6 spellbook save failed");
+    auto reopenedS6 = scene::EncounterScene::open(install, tmpS6);
+    std::filesystem::remove(tmpS6);
+    require(reopenedS6.battle().has_value() && reopenedS6.battle()->spellbookEnabled &&
+                reopenedS6.tick() == s6Scene.tick(),
+            "reopened S5+S6 spellbook scene diverged");
+    reopenedS6.step();
+    require(nonBlackFraction(reopenedS6.present()) > 0.15,
+            "reopened S5+S6 spellbook frame is blank");
+  }
+
   const auto totalMs = std::chrono::duration_cast<std::chrono::milliseconds>(
                            std::chrono::steady_clock::now() - started)
                            .count();
-  std::cout << "realm-battle-scene-test PASS: realms=3 mnmmap01=CSsec00 battle_viewer=ok"
+  std::cout << "realm-battle-scene-test PASS: realms=3 mnmmap01=CSsec00 battle_viewer=ok s5_s6_spellbook=ok"
             << " casts=" << totalCasts
             << " power_sites=" << totalPowerSites
             << " frames=" << totalFrames

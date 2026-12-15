@@ -1,8 +1,10 @@
 #include "encounter_hud_adapter.hpp"
+#include "../native-encounter/spell_catalog.hpp"
 #include "../../reconstruction/rendering/terrain_camera.hpp"
 #include <QPainter>
 #include <QPen>
 #include <QPolygon>
+#include <QStringList>
 #include <algorithm>
 #include <cmath>
 
@@ -192,10 +194,60 @@ hud::HudSnapshot buildEncounterHudSnapshot(const EncounterScene &scene,
     u.stance = view.stance;
 
     if (slot < state.maintenance.size()) {
-      const auto timer = state.maintenance[slot].timer94;
-      if (ai.bloodLust && timer) {
-        u.statuses.push_back({QStringLiteral("blood_lust"), QStringLiteral("Blood Lust"), timer,
-                              true, QColor(QStringLiteral("#ff5b52"))});
+      const auto &maint = state.maintenance[slot];
+      const auto &exec = state.execution.at(slot);
+      if (ai.bloodLust && maint.timer94) {
+        u.statuses.push_back({QStringLiteral("blood_lust"), QStringLiteral("Blood Lust"),
+                              maint.timer94, true, QColor(QStringLiteral("#ff5b52"))});
+      }
+      if (exec.mitigation90 > 0) {
+        u.statuses.push_back({QStringLiteral("iron_skin"), QStringLiteral("Iron Skin"),
+                              exec.mitigation90, true, QColor(QStringLiteral("#8eb8d9"))});
+      }
+      if (maint.status780 > 0) {
+        u.statuses.push_back({QStringLiteral("haste"), QStringLiteral("Haste"),
+                              maint.status780, true, QColor(QStringLiteral("#ffd166"))});
+      }
+      if (exec.valueScale8ed > 0) {
+        u.statuses.push_back({QStringLiteral("excalibur"), QStringLiteral("Excalibur"),
+                              maint.status821, true, QColor(QStringLiteral("#ffe086"))});
+      }
+      if (maint.status8c5 > 0) {
+        u.statuses.push_back({QStringLiteral("scythian_bow"), QStringLiteral("Scythian Bow"),
+                              maint.status8c5, true, QColor(QStringLiteral("#5ee0a0"))});
+      }
+      if (maint.flight809 > 0 || actor.flag104) {
+        u.statuses.push_back({QStringLiteral("ornithopter"), QStringLiteral("Ornithopter"),
+                              maint.flight809, true, QColor(QStringLiteral("#78dafa"))});
+      }
+      if (actor.specialVision > 0) {
+        u.statuses.push_back({QStringLiteral("invisibility"), QStringLiteral("Invisibility"),
+                              maint.status78c, true, QColor(QStringLiteral("#b5e8ff"))});
+      }
+      if (maint.status744 > 0) {
+        u.statuses.push_back({QStringLiteral("gorgon_stare"), QStringLiteral("Gorgon Stare"),
+                              maint.status744, false, QColor(QStringLiteral("#b0a89f"))});
+      }
+      if (maint.status819 > 0) {
+        u.statuses.push_back({QStringLiteral("levitate"), QStringLiteral("Levitate"),
+                              maint.status819, false, QColor(QStringLiteral("#c894ff"))});
+      }
+      if (maint.status8d5 > 0) {
+        u.statuses.push_back({QStringLiteral("poison"), QStringLiteral("Poison"),
+                              maint.status8d5, false, QColor(QStringLiteral("#7ae556"))});
+      }
+      if (maint.status114 > 0) {
+        u.statuses.push_back({QStringLiteral("bound"), QStringLiteral("Bound"),
+                              maint.status114, false, QColor(QStringLiteral("#e09b52"))});
+      }
+      if (ai.flying > 0) {
+        u.statuses.push_back({QStringLiteral("flying"), QStringLiteral("Flying"),
+                              0, true, QColor(QStringLiteral("#90d4ff"))});
+      }
+      if (maint.lifespan > 0) {
+        u.statuses.push_back({QStringLiteral("illusion"), QStringLiteral("Illusion"),
+                              std::uint32_t(maint.lifespan), true,
+                              QColor(QStringLiteral("#d6b8ff"))});
       }
     }
 
@@ -246,43 +298,92 @@ hud::HudSnapshot buildEncounterHudSnapshot(const EncounterScene &scene,
     snap.wizard.enemyWizardMaxHealth =
         std::max(1u, unsigned(state.world.creatures.at(status->enemyWizardSlot).ai.maximumHealth));
     snap.wizard.controlledCreatures = friendlyLivingCreatures;
-    snap.wizard.controlLimit = std::max(friendlyLivingCreatures, friendlyCreatureCapacity);
-
-    // Equipped talismans reflecting the active battle spells.
-    std::vector<unsigned> summonIds;
-    if (!status->summonSpells.empty()) {
-      for (const auto &sp : status->summonSpells)
-        summonIds.push_back(sp.spellId);
-    } else if (status->roster) {
-      summonIds = {17, 19};
-    } else {
-      summonIds = {17};
+    snap.wizard.controlLimit = status->controlLimit > 0
+                                   ? status->controlLimit
+                                   : std::max(friendlyLivingCreatures, friendlyCreatureCapacity);
+    snap.wizard.spellbookEnabled = status->spellbookEnabled;
+    snap.wizard.alignmentBalance = status->alignmentBalance;
+    snap.wizard.castInterruptions = status->interruptions;
+    if (status->pendingCast) {
+      snap.wizard.pendingCast = hud::HudPendingCast{
+          status->pendingCast->spellId,
+          QString::fromStdString(status->pendingCast->name),
+          status->pendingCast->remainingTicks,
+          status->pendingCast->totalTicks};
     }
-    snap.wizard.talismans.push_back({QStringLiteral("neutral_summon"),
-                                     QStringLiteral("Talisman of Neutrality"),
-                                     !status->summonSpells.empty()
-                                         ? QStringLiteral("Realm Bestiary")
-                                         : status->roster ? QStringLiteral("Summon & Beasts")
-                                                          : QStringLiteral("Reptile Tooth"),
-                                     hud::SpellAlignment::neutral,
-                                     std::move(summonIds)});
-    snap.wizard.talismans.push_back({QStringLiteral("law_cure"),
-                                     QStringLiteral("Talisman of Law"),
-                                     QStringLiteral("Ginseng Root"),
-                                     hud::SpellAlignment::law,
-                                     {41}});
-    snap.wizard.talismans.push_back({QStringLiteral("chaos_arcane"),
-                                     QStringLiteral("Talisman of Chaos"),
-                                     status->roster ? QStringLiteral("Brimstone & Fury")
-                                                    : QStringLiteral("Brimstone"),
-                                     hud::SpellAlignment::chaos,
-                                     status->roster ? std::vector<unsigned>{42, 73}
-                                                    : std::vector<unsigned>{73}});
+
+    // Equipped talismans & slotted ingredients.
+    if (status->spellbookEnabled) {
+      static constexpr const char *kIds[3] = {"law", "neutral", "chaos"};
+      static constexpr const char *kTitles[3] = {
+          "Talisman of Law", "Talisman of Neutrality", "Talisman of Chaos"};
+      static constexpr hud::SpellAlignment kAligns[3] = {
+          hud::SpellAlignment::law, hud::SpellAlignment::neutral, hud::SpellAlignment::chaos};
+      for (unsigned a = 0; a < 3; ++a) {
+        QStringList slottedNames;
+        for (unsigned s = 0; s < 21; ++s) {
+          const int ing = status->talismanAssignments[a * 21u + s];
+          if (ing >= 0 && ing < 21)
+            slottedNames.push_back(QString::fromLatin1(ingredientName(unsigned(ing))));
+        }
+        std::vector<unsigned> alignSpells;
+        for (const auto &sp : status->learnedSpells) {
+          if (sp.alignment == a)
+            alignSpells.push_back(sp.spellId);
+        }
+        QString label;
+        if (slottedNames.isEmpty()) {
+          label = QStringLiteral("×%1").arg(status->talismanCounts[a]);
+        } else if (slottedNames.size() == 1) {
+          label = QStringLiteral("%1 (×%2)").arg(slottedNames.front()).arg(status->talismanCounts[a]);
+        } else {
+          label = QStringLiteral("%1 +%2 (×%3)")
+                      .arg(slottedNames.front())
+                      .arg(slottedNames.size() - 1)
+                      .arg(status->talismanCounts[a]);
+        }
+        snap.wizard.talismans.push_back({QString::fromLatin1(kIds[a]),
+                                         QString::fromLatin1(kTitles[a]),
+                                         label,
+                                         kAligns[a],
+                                         std::move(alignSpells)});
+      }
+    } else {
+      std::vector<unsigned> summonIds;
+      if (!status->summonSpells.empty()) {
+        for (const auto &sp : status->summonSpells)
+          summonIds.push_back(sp.spellId);
+      } else if (status->roster) {
+        summonIds = {17, 19};
+      } else {
+        summonIds = {17};
+      }
+      snap.wizard.talismans.push_back({QStringLiteral("neutral_summon"),
+                                       QStringLiteral("Talisman of Neutrality"),
+                                       !status->summonSpells.empty()
+                                           ? QStringLiteral("Realm Bestiary")
+                                           : status->roster ? QStringLiteral("Summon & Beasts")
+                                                            : QStringLiteral("Reptile Tooth"),
+                                       hud::SpellAlignment::neutral,
+                                       std::move(summonIds)});
+      snap.wizard.talismans.push_back({QStringLiteral("law_cure"),
+                                       QStringLiteral("Talisman of Law"),
+                                       QStringLiteral("Ginseng Root"),
+                                       hud::SpellAlignment::law,
+                                       {41}});
+      snap.wizard.talismans.push_back({QStringLiteral("chaos_arcane"),
+                                       QStringLiteral("Talisman of Chaos"),
+                                       status->roster ? QStringLiteral("Brimstone & Fury")
+                                                      : QStringLiteral("Brimstone"),
+                                       hud::SpellAlignment::chaos,
+                                       status->roster ? std::vector<unsigned>{42, 73}
+                                                      : std::vector<unsigned>{73}});
+    }
 
     auto addSpell = [&](unsigned id, const QString &name, const QString &hotkey,
                         hud::SpellAlignment align, const char *talisman, unsigned cost,
-                        bool visible, bool requiresTarget, const char *prompt,
-                        const QString &desc) {
+                        bool visible, bool requiresTarget, bool targetsGround,
+                        const QString &prompt, const QString &desc) {
       hud::HudSpellSlot slot;
       slot.spellId = id;
       slot.name = name;
@@ -292,57 +393,99 @@ hud::HudSnapshot buildEncounterHudSnapshot(const EncounterScene &scene,
       slot.manaCost = cost;
       slot.visible = visible;
       slot.unlocked = visible;
-      slot.ready = true;
+      slot.ready = !status->pendingCast.has_value();
       slot.hasEnoughMana = status->mana >= cost;
       slot.requiresTarget = requiresTarget;
-      slot.targetPrompt = QString::fromLatin1(prompt);
+      slot.targetsGround = targetsGround;
+      slot.targetPrompt = prompt;
       slot.description = desc;
       snap.wizard.spells.push_back(std::move(slot));
     };
 
-    if (!status->summonSpells.empty()) {
+    if (status->spellbookEnabled && !status->learnedSpells.empty()) {
+      unsigned keyIndex = 1;
+      for (const auto &sp : status->learnedSpells) {
+        const auto sname = QString::fromStdString(sp.name);
+        QString hk;
+        if (sp.spellId == 41)
+          hk = QStringLiteral("C");
+        else if (sp.spellId == 42)
+          hk = QStringLiteral("B");
+        else if (sp.spellId == 73)
+          hk = QStringLiteral("M");
+        else if (keyIndex <= 9)
+          hk = QString::number(keyIndex++);
+        const hud::SpellAlignment align =
+            sp.alignment == 0u   ? hud::SpellAlignment::law
+            : sp.alignment == 2u ? hud::SpellAlignment::chaos
+                                 : hud::SpellAlignment::neutral;
+        const char *talName = sp.alignment == 0u   ? "Talisman of Law"
+                              : sp.alignment == 2u ? "Talisman of Chaos"
+                                                   : "Talisman of Neutrality";
+        const bool needsTarget = sp.targetsActor || sp.targetsGround;
+        QString prompt;
+        if (sp.targetsGround)
+          prompt = QStringLiteral("%1 • Click ground target").arg(sname);
+        else if (sp.targetsActor)
+          prompt = sp.hostile ? QStringLiteral("%1 • Click an enemy").arg(sname)
+                              : QStringLiteral("%1 • Click a friendly unit").arg(sname);
+        QString desc = sp.targetsGround
+                           ? QStringLiteral("Cast %1 at a ground location.").arg(sname)
+                           : sp.targetsActor
+                                 ? (sp.hostile
+                                        ? QStringLiteral("Cast %1 on an enemy target.").arg(sname)
+                                        : QStringLiteral("Cast %1 on a friendly target.").arg(sname))
+                                 : QStringLiteral("Summon an allied %1 beside your wizard.")
+                                       .arg(QString::fromLatin1(encounter::creatureName(sp.spellId)));
+        if (sp.castWindup > 0)
+          desc += QStringLiteral(" (Windup: %1t)").arg(sp.castWindup);
+        addSpell(sp.spellId, sname, hk, align, talName, sp.cost, true, needsTarget,
+                 sp.targetsGround, prompt, desc);
+      }
+    } else if (!status->summonSpells.empty()) {
       unsigned keyIndex = 1;
       for (const auto &sp : status->summonSpells) {
         const auto cname = QString::fromStdString(sp.name);
         const auto hk = keyIndex <= 9 ? QString::number(keyIndex++) : QString();
         addSpell(sp.spellId, QStringLiteral("Summon %1").arg(cname), hk,
                  hud::SpellAlignment::neutral, "Talisman of Neutrality", sp.cost,
-                 true, false, "",
+                 true, false, false, QString(),
                  QStringLiteral("Summon an allied %1 beside your wizard.").arg(cname));
       }
       addSpell(42, QStringLiteral("Blood Lust"), QStringLiteral("B"),
                hud::SpellAlignment::chaos, "Talisman of Chaos", status->bloodLustCost,
-               true, true, "Blood Lust • Click a friendly creature",
+               true, true, false, QStringLiteral("Blood Lust • Click a friendly creature"),
                QStringLiteral("Enrage a friendly creature to deal extra melee damage."));
       addSpell(41, QStringLiteral("Cure"), QStringLiteral("C"),
                hud::SpellAlignment::law, "Talisman of Law", status->cureCost, true,
-               true, "Cure • Click an injured ally",
+               true, false, QStringLiteral("Cure • Click an injured ally"),
                QStringLiteral("Restore health to an allied unit."));
       addSpell(73, QStringLiteral("Magic Sphere"), QStringLiteral("M"),
                hud::SpellAlignment::chaos, "Talisman of Chaos", status->sphereCost,
-               true, true, "Magic Sphere • Click an enemy",
+               true, true, false, QStringLiteral("Magic Sphere • Click an enemy"),
                QStringLiteral("Launch an arcane missile at an enemy target."));
     } else {
       addSpell(17, QStringLiteral("Summon Crocodile"), QStringLiteral("1"),
                hud::SpellAlignment::neutral, "Talisman of Neutrality",
-               status->summonCost, true, false, "",
+               status->summonCost, true, false, false, QString(),
                QStringLiteral("Summon an allied Crocodile beside your wizard."));
       addSpell(19, QStringLiteral("Summon Faun"), QStringLiteral("2"),
                hud::SpellAlignment::neutral, "Talisman of Neutrality",
-               status->faunCost, status->roster, false, "",
+               status->faunCost, status->roster, false, false, QString(),
                QStringLiteral("Summon an allied Faun beside your wizard."));
       addSpell(42, QStringLiteral("Blood Lust"), QStringLiteral("3"),
                hud::SpellAlignment::chaos, "Talisman of Chaos",
-               status->bloodLustCost, status->roster, true,
-               "Blood Lust • Click a friendly creature",
+               status->bloodLustCost, status->roster, true, false,
+               QStringLiteral("Blood Lust • Click a friendly creature"),
                QStringLiteral("Enrage a friendly creature to deal extra melee damage."));
       addSpell(41, QStringLiteral("Cure"), QStringLiteral("4"),
                hud::SpellAlignment::law, "Talisman of Law", status->cureCost, true,
-               true, "Cure • Click an injured ally",
+               true, false, QStringLiteral("Cure • Click an injured ally"),
                QStringLiteral("Restore health to an allied unit."));
       addSpell(73, QStringLiteral("Magic Sphere"), QStringLiteral("5"),
                hud::SpellAlignment::chaos, "Talisman of Chaos",
-               status->sphereCost, true, true, "Magic Sphere • Click an enemy",
+               status->sphereCost, true, true, false,
+               QStringLiteral("Magic Sphere • Click an enemy"),
                QStringLiteral("Launch an arcane missile at an enemy target."));
     }
 
@@ -459,17 +602,327 @@ void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
     paintSite(*status->power);
   }
 
+  // Project S5 + S6 battlefield visuals (extended wizard effects, creature
+  // projectiles, map items, world objects) using the exact scene camera.
+  const auto dims = committed.world.dimensions;
+  const bool canProject = dims.x > 0 && dims.x <= 128 && dims.y > 0 && dims.y <= 128 &&
+                          dims.z > 0 && dims.z <= 32;
+  if (canProject) {
+    const reconstruction::TerrainViewProjection proj(unsigned(dims.x), unsigned(dims.y),
+                                                     scene.scene().camera());
+    const auto projectFine = [&](int fx, int fy, int fz) -> QPointF {
+      const auto p = proj.project(fx, fy, fz);
+      return QPointF(double(p[0]), double(p[1]));
+    };
+    const auto projectCell = [&](command_session::model::Cell cell) -> QPointF {
+      return projectFine(cell.x * 32 + 16, cell.y * 32 + 16, cell.z * 16);
+    };
+    const auto onScreen = [&](QPointF pt) {
+      return pt.x() >= -96.0 && pt.x() <= sceneW + 96.0 &&
+             pt.y() >= -96.0 && pt.y() <= sceneH + 96.0;
+    };
+
+    painter.save();
+    painter.setRenderHint(QPainter::Antialiasing);
+
+    // 1. Stage S6 map items (mana shards, ingredients, talismans, food).
+    if (committed.native.wizards && committed.native.wizards->strategic.enabled) {
+      for (const auto &item : committed.native.wizards->strategic.items) {
+        if (!item.active)
+          continue;
+        const QPointF pt = projectCell(item.position);
+        if (!onScreen(pt))
+          continue;
+        QColor fill("#4fcaff");
+        QColor border("#d8f6ff");
+        switch (item.kind) {
+        case command_session::NativeMapItemKind::manaShard:
+          fill = QColor("#45d4ff");
+          border = QColor("#dffaff");
+          break;
+        case command_session::NativeMapItemKind::ingredient:
+          fill = QColor("#4ce08a");
+          border = QColor("#e0ffec");
+          break;
+        case command_session::NativeMapItemKind::talisman:
+          fill = item.itemId == 0u   ? QColor("#7cc6ff")
+                 : item.itemId == 2u ? QColor("#f26d7d")
+                                     : QColor("#f5d162");
+          border = QColor("#fff7d6");
+          break;
+        case command_session::NativeMapItemKind::food:
+          fill = QColor("#f5a642");
+          border = QColor("#fff0d4");
+          break;
+        }
+        const int x = int(std::round(pt.x())), y = int(std::round(pt.y())) - 6;
+        const QPolygon diamond{{x, y - 9}, {x + 8, y}, {x, y + 9}, {x - 8, y}};
+        painter.setPen(QPen(QColor("#101724"), 3));
+        painter.setBrush(fill);
+        painter.drawPolygon(diamond);
+        painter.setPen(QPen(border, 1.5));
+        painter.drawPolygon(diamond);
+      }
+    }
+
+    // 2. Stage S5 interactive/destructible world objects.
+    for (const auto &obj : committed.native.worldObjects) {
+      if (!obj.active)
+        continue;
+      const QPointF pt = projectCell(obj.position);
+      if (!onScreen(pt))
+        continue;
+      const int x = int(std::round(pt.x())), y = int(std::round(pt.y())) - 6;
+      QColor fill("#f0b84c");
+      switch (obj.category) {
+      case command_session::NativeWorldObjectKind::food: fill = QColor("#f5a642"); break;
+      case command_session::NativeWorldObjectKind::manaArtifact: fill = QColor("#45d4ff"); break;
+      case command_session::NativeWorldObjectKind::talisman: fill = QColor("#ffe086"); break;
+      case command_session::NativeWorldObjectKind::chest: fill = QColor("#d99a36"); break;
+      case command_session::NativeWorldObjectKind::destructible: fill = QColor("#a67c52"); break;
+      }
+      painter.setPen(QPen(QColor("#101724"), 2));
+      painter.setBrush(fill);
+      painter.drawRoundedRect(QRect(x - 7, y - 7, 14, 14), 3, 3);
+      if (obj.category == command_session::NativeWorldObjectKind::destructible &&
+          obj.maximumHealth > 0 && obj.health < obj.maximumHealth) {
+        const QRect obar(x - 12, y - 14, 24, 4);
+        painter.fillRect(obar.adjusted(-1, -1, 1, 1), Qt::black);
+        painter.fillRect(obar.left(), obar.top(),
+                         int(24 * obj.health / obj.maximumHealth), 4, QColor("#e8a848"));
+      }
+    }
+
+    // 3. Stage S6 extended wizard effects (projectiles, lightning/Chain Lightning
+    //    trails, persistent AoE hazards, bombardment, totems, Bury/Disenchant).
+    if (committed.native.wizards) {
+      for (const auto &e : committed.native.wizards->effects) {
+        if (!e.active || !e.extended)
+          continue;
+        const auto &ex = *e.extended;
+        const unsigned pulse = committed.native.tick & 7u;
+        switch (ex.kind) {
+        case command_session::NativeExtendedEffectKind::persistentZone: {
+          const QPointF center = projectCell(ex.aim);
+          if (!onScreen(center))
+            break;
+          QColor stroke("#ff7a33");
+          QColor fill(255, 110, 40, 58);
+          switch (e.spell) {
+          case 33: stroke = QColor("#7be64c"); fill = QColor(110, 220, 70, 58); break; // Gooey Blob
+          case 35: stroke = QColor("#4cc96a"); fill = QColor(65, 185, 95, 58); break; // Tangle Vine
+          case 58: stroke = QColor("#ff6e2e"); fill = QColor(255, 95, 35, 64); break; // Fire
+          case 65: stroke = QColor("#9be043"); fill = QColor(135, 200, 50, 58); break; // Pestilence
+          case 68: stroke = QColor("#8f94d6"); fill = QColor(125, 130, 210, 55); break; // Sloth
+          case 75: stroke = QColor("#bfe6ff"); fill = QColor(175, 225, 255, 58); break; // Tornado
+          case 76: stroke = QColor("#d46bff"); fill = QColor(195, 90, 255, 55); break; // Terror
+          case 77: stroke = QColor("#7fe0f5"); fill = QColor(110, 210, 235, 55); break; // Magic Mist
+          case 81: stroke = QColor("#ffe27a"); fill = QColor(255, 220, 110, 62); break; // Judgement
+          default: break;
+          }
+          const double rx = std::clamp(double(ex.radius) * 18.0 + double(pulse), 24.0, 160.0);
+          const double ry = rx * 0.5;
+          painter.setBrush(fill);
+          painter.setPen(QPen(stroke, 2.0, Qt::DashLine));
+          painter.drawEllipse(center, rx, ry);
+          painter.setBrush(stroke);
+          painter.drawEllipse(center, 4.0, 4.0);
+          break;
+        }
+        case command_session::NativeExtendedEffectKind::totem: {
+          const QPointF base = projectCell(ex.aim);
+          if (!onScreen(base))
+            break;
+          const QColor tint = e.spell == 69   ? QColor("#6cf2a8")
+                              : e.spell == 70 ? QColor("#7cc6ff")
+                              : e.spell == 91 ? QColor("#f26d7d")
+                                              : QColor("#e396ff");
+          const double rx = std::clamp(double(ex.radius) * 16.0, 22.0, 140.0);
+          painter.setBrush(QColor(tint.red(), tint.green(), tint.blue(), 42));
+          painter.setPen(QPen(tint, 1.8, Qt::DotLine));
+          painter.drawEllipse(base, rx, rx * 0.5);
+          // Standing totem pillar & glowing capstone.
+          const int x = int(std::round(base.x())), y = int(std::round(base.y()));
+          painter.setPen(QPen(QColor("#101724"), 2));
+          painter.setBrush(tint);
+          painter.drawRoundedRect(QRect(x - 5, y - 28, 10, 28), 3, 3);
+          painter.setBrush(QColor("#fff8d6"));
+          painter.drawEllipse(QPointF(x, y - 30), 6.0, 6.0);
+          break;
+        }
+        case command_session::NativeExtendedEffectKind::lightning: {
+          std::vector<QPointF> pts;
+          pts.push_back(projectCell(ex.origin));
+          for (const auto &tc : ex.trailCells)
+            pts.push_back(projectCell(tc));
+          if (pts.size() == 1)
+            pts.push_back(projectCell(ex.aim));
+          for (std::size_t k = 1; k < pts.size(); ++k) {
+            const QPointF a = pts[k - 1], b = pts[k];
+            const QPointF mid((a.x() + b.x()) * 0.5 + ((k + pulse) & 1u ? 7.0 : -7.0),
+                              (a.y() + b.y()) * 0.5 - 6.0);
+            painter.setPen(QPen(QColor(90, 200, 255, 190), 5.0, Qt::SolidLine, Qt::RoundCap));
+            painter.drawLine(a, mid);
+            painter.drawLine(mid, b);
+            painter.setPen(QPen(QColor("#ffffff"), 2.0, Qt::SolidLine, Qt::RoundCap));
+            painter.drawLine(a, mid);
+            painter.drawLine(mid, b);
+          }
+          break;
+        }
+        case command_session::NativeExtendedEffectKind::areaProjectile: {
+          const QPointF pt = e.placement.active
+                                 ? projectFine(int(e.placement.units[0]),
+                                               int(e.placement.units[1]),
+                                               int(e.placement.units[2]))
+                                 : projectCell(ex.aim);
+          if (!onScreen(pt))
+            break;
+          const QColor core = e.spell == 73 ? QColor("#89dcff") : QColor("#ff9b3d");
+          const QColor halo = e.spell == 73 ? QColor(80, 190, 255, 110)
+                                            : QColor(255, 95, 30, 120);
+          painter.setPen(Qt::NoPen);
+          painter.setBrush(halo);
+          painter.drawEllipse(pt, 12.0, 12.0);
+          painter.setPen(QPen(QColor("#fff7d6"), 1.5));
+          painter.setBrush(core);
+          painter.drawEllipse(pt, 6.0, 6.0);
+          break;
+        }
+        case command_session::NativeExtendedEffectKind::bombardment: {
+          const QPointF center = projectCell(ex.aim);
+          if (!onScreen(center))
+            break;
+          const bool storm = e.spell == 88;
+          const QColor tint = storm ? QColor("#7ce2ff") : QColor("#ff6b2e");
+          const double rx = std::clamp(double(ex.radius) * 18.0, 28.0, 150.0);
+          painter.setBrush(QColor(tint.red(), tint.green(), tint.blue(), 46));
+          painter.setPen(QPen(tint, 2.0));
+          painter.drawEllipse(center, rx, rx * 0.5);
+          // Falling meteor / lightning streak.
+          const QPointF sky(center.x() - 24.0 + double(pulse) * 3.0, center.y() - 72.0);
+          painter.setPen(QPen(QColor("#fff3c4"), 3.0, Qt::SolidLine, Qt::RoundCap));
+          painter.drawLine(sky, center);
+          break;
+        }
+        case command_session::NativeExtendedEffectKind::terrainEdit: {
+          const QPointF center = projectCell(ex.aim);
+          if (!onScreen(center))
+            break;
+          const bool bury = e.spell == 38;
+          const QColor tint = bury ? QColor("#d9a05b") : QColor("#ffe086");
+          const double rx = std::clamp(double(ex.radius) * 16.0, 24.0, 120.0);
+          painter.setBrush(QColor(tint.red(), tint.green(), tint.blue(), 52));
+          painter.setPen(QPen(tint, 2.2));
+          painter.drawEllipse(center, rx, rx * 0.5);
+          break;
+        }
+        case command_session::NativeExtendedEffectKind::targetedBuff:
+        case command_session::NativeExtendedEffectKind::targetedDebuff: {
+          const QPointF center = projectCell(ex.aim);
+          if (!onScreen(center))
+            break;
+          const QColor tint =
+              ex.kind == command_session::NativeExtendedEffectKind::targetedBuff
+                  ? QColor("#7cc6ff")
+                  : QColor("#e070ff");
+          painter.setBrush(Qt::NoBrush);
+          painter.setPen(QPen(tint, 2.2));
+          painter.drawEllipse(center, 18.0 + double(pulse), 10.0 + double(pulse) * 0.5);
+          break;
+        }
+        case command_session::NativeExtendedEffectKind::none:
+        default:
+          break;
+        }
+      }
+    }
+
+    // 4. Stage S5 creature ranged projectiles (SPELL_93..100).
+    for (const auto &pr : committed.native.projectiles) {
+      if (!pr.active || !pr.placement.active)
+        continue;
+      const QPointF pt = projectFine(int(pr.placement.units[0]),
+                                     int(pr.placement.units[1]),
+                                     int(pr.placement.units[2]));
+      if (!onScreen(pt))
+        continue;
+      QColor tint("#ffd875");
+      switch (pr.spell) {
+      case 93: tint = QColor("#f5d76e"); break; // Arrow
+      case 94: tint = QColor("#c8c2b8"); break; // Stone
+      case 95: tint = QColor("#e0e6ef"); break; // Spear
+      case 96: tint = QColor("#8be356"); break; // Quill
+      case 97: tint = QColor("#d48cff"); break; // Hypnotic Gaze
+      case 98: tint = QColor("#78dcff"); break; // Magic Arrow
+      case 99: tint = QColor("#ff7b33"); break; // Fire Attack
+      case 100: tint = QColor("#a8f0ff"); break; // Bolt Lightning
+      default: break;
+      }
+      painter.setPen(QPen(QColor("#101724"), 2.0));
+      painter.setBrush(tint);
+      painter.drawEllipse(pt, 5.0, 5.0);
+    }
+
+    painter.restore();
+  }
+
   for (const auto &entry : scene.frame().queue) {
     const auto &id = entry.actor;
     if (!id || id->family != game::Family::creature || !entry.draw.visible ||
         !scene.selectable(*id))
       continue;
-    const auto &a = actors.at(id->slot).ai;
+    const auto &actor = actors.at(id->slot);
+    const auto &a = actor.ai;
     const auto &resource = scene.scene().resources().resident(entry.draw.resource);
     const auto &frame = std::get<assets::Sprite>(resource.image).frames.at(entry.draw.frame);
     const auto left = entry.draw.anchorX - frame.originX;
     const auto top = entry.draw.anchorY - frame.originY;
     const QRect bar(left + int(frame.width) / 2 - 19, top - 10, 38, 5);
+
+    // Visual status auras for Invisibility, Gorgon Stare, Levitate, and Windup.
+    const auto &maint = committed.maintenance.at(id->slot);
+    const auto &exec = committed.execution.at(id->slot);
+    if (actor.specialVision > 0) {
+      painter.save();
+      painter.setRenderHint(QPainter::Antialiasing);
+      painter.setPen(QPen(QColor("#b5e8ff"), 2.0, Qt::DashLine));
+      painter.setBrush(QColor(160, 230, 255, 36));
+      painter.drawEllipse(QRect(left - 2, top, int(frame.width) + 4, int(frame.height)));
+      painter.restore();
+    }
+    if (maint.status744 > 0) {
+      painter.save();
+      painter.setRenderHint(QPainter::Antialiasing);
+      painter.setPen(QPen(QColor("#b8b2a8"), 2.5));
+      painter.setBrush(QColor(150, 145, 138, 65));
+      painter.drawEllipse(QRect(left - 3, top - 2, int(frame.width) + 6, int(frame.height) + 4));
+      painter.restore();
+    }
+    if (maint.status819 > 0) {
+      painter.save();
+      painter.setRenderHint(QPainter::Antialiasing);
+      painter.setPen(QPen(QColor("#c894ff"), 2.0));
+      painter.drawEllipse(QPointF(bar.center().x(), top + int(frame.height) + 2), 18.0, 6.0);
+      painter.drawEllipse(QPointF(bar.center().x(), top + int(frame.height) - 3), 13.0, 4.0);
+      painter.restore();
+    }
+    if (id->slot == status->wizard.slot && status->pendingCast) {
+      const unsigned total = std::max(1u, status->pendingCast->totalTicks);
+      const unsigned done = total > status->pendingCast->remainingTicks
+                                ? total - status->pendingCast->remainingTicks
+                                : 0u;
+      const int spanAngle = int(360.0 * 16.0 * double(done) / double(total));
+      painter.save();
+      painter.setRenderHint(QPainter::Antialiasing);
+      const QRect arcRect(bar.center().x() - 22, top - 20, 44, 44);
+      painter.setPen(QPen(QColor("#101724"), 4.0));
+      painter.drawEllipse(arcRect);
+      painter.setPen(QPen(QColor("#ffe086"), 2.5));
+      painter.drawArc(arcRect, 90 * 16, -spanAngle);
+      painter.restore();
+    }
+
     painter.fillRect(bar.adjusted(-1, -1, 1, 1), Qt::black);
     painter.fillRect(bar.left(), bar.top(),
                      a.maximumHealth > 0 ? int(38 * a.health / a.maximumHealth) : 0,
@@ -487,14 +940,30 @@ void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
         painter.restore();
       }
     }
-    if (a.bloodLust) {
+    int pipX = bar.right() + 8;
+    auto drawStatusPip = [&](const QColor &color) {
       painter.save();
       painter.setPen(QPen(Qt::black, 1));
-      painter.setBrush(QColor("#ff3b30"));
-      const int x = bar.right() + 8, y = bar.center().y();
-      painter.drawPolygon(QPolygon{{x, y - 4}, {x + 4, y}, {x, y + 4}, {x - 4, y}});
+      painter.setBrush(color);
+      const int y = bar.center().y();
+      painter.drawPolygon(QPolygon{{pipX, y - 4}, {pipX + 4, y}, {pipX, y + 4}, {pipX - 4, y}});
       painter.restore();
-    }
+      pipX += 8;
+    };
+    if (a.bloodLust)
+      drawStatusPip(QColor("#ff3b30"));
+    if (exec.mitigation90 > 0)
+      drawStatusPip(QColor("#8eb8d9"));
+    if (maint.status780 > 0)
+      drawStatusPip(QColor("#ffd166"));
+    if (exec.valueScale8ed > 0)
+      drawStatusPip(QColor("#ffe086"));
+    if (maint.status8c5 > 0)
+      drawStatusPip(QColor("#5ee0a0"));
+    if (maint.status8d5 > 0)
+      drawStatusPip(QColor("#7ae556"));
+    if (a.flying > 0)
+      drawStatusPip(QColor("#90d4ff"));
     if (std::find(selection.begin(), selection.end(), *id) != selection.end()) {
       painter.setPen(QPen(QColor("#ffe086"), 2));
       painter.drawRect(bar.adjusted(-2, -2, 2, 2));

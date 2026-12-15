@@ -10,6 +10,7 @@ class QHBoxLayout;
 class QLabel;
 class QProgressBar;
 class QPushButton;
+class QScrollArea;
 
 namespace mnm::hud {
 
@@ -55,9 +56,14 @@ private:
   QLabel *manaValue_ = nullptr;
   QLabel *enemyHealthLabel_ = nullptr;
   QLabel *controlLimitLabel_ = nullptr;
+  QLabel *alignmentLabel_ = nullptr;
+  QWidget *windupContainer_ = nullptr;
+  QLabel *windupLabel_ = nullptr;
+  QProgressBar *windupBar_ = nullptr;
   QLabel *manaSourceLabel_ = nullptr;
   QWidget *talismanContainer_ = nullptr;
   QHBoxLayout *talismanLayout_ = nullptr;
+  QScrollArea *spellScroll_ = nullptr;
   QWidget *spellContainer_ = nullptr;
   QHBoxLayout *spellLayout_ = nullptr;
 

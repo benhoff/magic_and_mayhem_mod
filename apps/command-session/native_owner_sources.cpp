@@ -412,7 +412,7 @@ void refreshMixedSourceStorage(Continuation &c) {
         std::any_of(c.native.wizards->controllers.begin(),
                     c.native.wizards->controllers.end(),
                     [&](const auto &v) { return v.actor == *leaf.actor; })) {
-      leaf.activity = living(a) ? 3 : 0;
+      leaf.activity = (living(a) && !c.world.human.at(unsigned(a.owner))) ? 3 : 0;
     } else {
       const bool keepLeaf = living(a) && !c.world.human.at(unsigned(a.owner));
       leaf.activity = keepLeaf ? 3 : 0;

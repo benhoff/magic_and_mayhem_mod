@@ -31,7 +31,26 @@ enum class BattleAudioCue {
   manaPulse,
   victory,
   defeat,
+  // Stage S5 + S6 extended effect & map-item cues.
+  rangedShot,
+  fireball,
+  lightning,
+  meteor,
+  areaHazard,
+  totem,
+  bury,
+  disenchant,
+  teleport,
+  invisibility,
+  gorgonStare,
+  levitate,
+  subversion,
+  buff,
+  itemPickup,
+  castInterrupt,
 };
+
+BattleAudioCue audioCueForSpell(unsigned spellId);
 
 struct BattleAudioSnapshot {
   unsigned hits = 0;
@@ -41,6 +60,19 @@ struct BattleAudioSnapshot {
   unsigned impacts = 0;
   unsigned summons = 0;
   unsigned regeneration = 0;
+  unsigned interruptions = 0;
+  unsigned subversions = 0;
+  unsigned teleports = 0;
+  unsigned terrainEdits = 0;
+  unsigned dispels = 0;
+  unsigned itemsCollected = 0;
+  unsigned creatureProjectilesActive = 0;
+  unsigned extendedProjectileActive = 0;
+  unsigned extendedLightningActive = 0;
+  unsigned extendedBombardmentActive = 0;
+  unsigned extendedHazardActive = 0;
+  unsigned extendedTotemActive = 0;
+  unsigned worldObjectsActive = 0;
   mnm::scene::BattleResult result = mnm::scene::BattleResult::playing;
 };
 

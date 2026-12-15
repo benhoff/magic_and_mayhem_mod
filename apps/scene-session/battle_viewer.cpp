@@ -362,7 +362,8 @@ void BattleViewer::file(bool save) {
 }
 
 void BattleViewer::choose(unsigned spell) {
-  const auto wizard = session_->battle()->wizard;
+  const auto status = *session_->battle();
+  const auto wizard = status.wizard;
   members_ = {wizard};
   cancel();
   if (command_session::isSummonSpell(spell)) {
@@ -372,13 +373,35 @@ void BattleViewer::choose(unsigned spell) {
       feedback_ = QString::fromUtf8(error.what());
       return;
     }
-    feedback_ = QStringLiteral("%1 summoned beside your wizard")
-                    .arg(QString::fromLatin1(encounter::creatureName(spell)));
+    const auto after = session_->battle();
+    if (after && after->pendingCast && after->pendingCast->spellId == spell) {
+      feedback_ = QStringLiteral("Channeling Summon %1 (%2t)...")
+                      .arg(QString::fromLatin1(encounter::creatureName(spell)))
+                      .arg(after->pendingCast->remainingTicks);
+    } else {
+      feedback_ = QStringLiteral("%1 summoned beside your wizard")
+                      .arg(QString::fromLatin1(encounter::creatureName(spell)));
+    }
   } else {
     aiming_ = spell;
-    feedback_ = spell == 41 ? QStringLiteral("Cure • Click an injured ally")
-                : spell == 42 ? QStringLiteral("Blood Lust • Click a friendly creature")
-                              : QStringLiteral("Magic Sphere • Click an enemy");
+    const QString sname = QString::fromLatin1(spellName(spell));
+    if (command_session::spellTargetsGround(spell)) {
+      feedback_ = QStringLiteral("%1 • Click ground target").arg(sname);
+    } else if (spell == 41) {
+      feedback_ = QStringLiteral("Cure • Click an injured ally");
+    } else if (spell == 42) {
+      feedback_ = QStringLiteral("Blood Lust • Click a friendly creature");
+    } else {
+      bool hostile = true;
+      for (const auto &entry : status.learnedSpells) {
+        if (entry.spellId == spell) {
+          hostile = entry.hostile;
+          break;
+        }
+      }
+      feedback_ = hostile ? QStringLiteral("%1 • Click an enemy").arg(sname)
+                          : QStringLiteral("%1 • Click a friendly unit").arg(sname);
+    }
   }
 }
 
@@ -509,16 +532,26 @@ void BattleViewer::handleAimClick(unsigned spell, const QPoint &pos) {
   if (status.result != BattleResult::playing)
     return;
   aiming_.reset();
-  const auto hit = session_->pickActor(pos.x(), pos.y());
   try {
-    session_->cast(status.wizard, spell, hit);
+    if (command_session::spellTargetsGround(spell)) {
+      session_->castAtGround(status.wizard, spell, pos.x(), pos.y());
+    } else {
+      const auto hit = session_->pickActor(pos.x(), pos.y());
+      session_->cast(status.wizard, spell, hit);
+    }
   } catch (const std::invalid_argument &error) {
     feedback_ = QString::fromUtf8(error.what());
     return;
   }
-  feedback_ = spell == 41 ? QStringLiteral("Cure cast")
-              : spell == 42 ? QStringLiteral("Blood Lust cast")
-                            : QStringLiteral("Magic Sphere cast");
+  const auto after = session_->battle();
+  const QString sname = QString::fromLatin1(spellName(spell));
+  if (after && after->pendingCast && after->pendingCast->spellId == spell) {
+    feedback_ = QStringLiteral("Channeling %1 (%2t)...")
+                    .arg(sname)
+                    .arg(after->pendingCast->remainingTicks);
+  } else {
+    feedback_ = QStringLiteral("%1 cast").arg(sname);
+  }
 }
 
 void BattleViewer::handleDirectiveClick(hud::CommanderDirective directive, const QPoint &pos) {
