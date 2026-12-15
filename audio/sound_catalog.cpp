@@ -1,0 +1,871 @@
+#include "sound_catalog.hpp"
+#include "../assets/persistence.hpp"
+#include "wave_loader.hpp"
+#include <algorithm>
+#include <cctype>
+#include <cstring>
+#include <stdexcept>
+#include <string_view>
+
+namespace mnm::audio {
+namespace {
+
+constexpr std::int64_t kMaxSoundsIniBytes = 2 * 1024 * 1024;
+constexpr std::int32_t kMissingSoundSentinel = 9999;
+constexpr std::int32_t kBlankSoundId = 1000;
+
+std::string trim(std::string_view sv) {
+    std::size_t start = 0;
+    while (start < sv.size() && std::isspace(static_cast<unsigned char>(sv[start])))
+        ++start;
+    std::size_t end = sv.size();
+    while (end > start && std::isspace(static_cast<unsigned char>(sv[end - 1])))
+        --end;
+    return std::string(sv.substr(start, end - start));
+}
+
+std::string toLowerAscii(std::string_view sv) {
+    std::string out(sv.size(), '\0');
+    for (std::size_t i = 0; i < sv.size(); ++i)
+        out[i] = static_cast<char>(std::tolower(static_cast<unsigned char>(sv[i])));
+    return out;
+}
+
+std::optional<std::int32_t> parseInt32(std::string_view sv) {
+    const std::string s = trim(sv);
+    if (s.empty())
+        return std::nullopt;
+    std::size_t pos = 0;
+    bool neg = false;
+    if (s[pos] == '-') {
+        neg = true;
+        ++pos;
+    } else if (s[pos] == '+') {
+        ++pos;
+    }
+    if (pos >= s.size())
+        return std::nullopt;
+    std::int64_t acc = 0;
+    for (; pos < s.size(); ++pos) {
+        if (!std::isdigit(static_cast<unsigned char>(s[pos])))
+            return std::nullopt;
+        acc = acc * 10 + (s[pos] - '0');
+        if (acc > 2147483648LL)
+            return std::nullopt;
+    }
+    const std::int64_t val = neg ? -acc : acc;
+    if (val < -2147483648LL || val > 2147483647LL)
+        return std::nullopt;
+    return static_cast<std::int32_t>(val);
+}
+
+std::string stripComment(std::string_view line) {
+    const std::size_t semi = line.find(';');
+    if (semi == std::string_view::npos)
+        return std::string(line);
+    return std::string(line.substr(0, semi));
+}
+
+std::string stripSingleQuotes(std::string_view value) {
+    std::string s = trim(value);
+    if (s.size() >= 2 && s.front() == '\'' && s.back() == '\'')
+        s = s.substr(1, s.size() - 2);
+    return s;
+}
+
+std::optional<std::string> resolveInstalledWave(const mnm::assets::AssetStore& store,
+                                                const std::string& rawName) {
+    if (rawName.empty())
+        return std::nullopt;
+    // Literal-first probe, followed by dequoted leaf probe for commented names
+    // (such as 'Death', 'Ranged combat', 'Picview1', 'Picview2' in Sounds.ini).
+    const std::string literalPath = "Sounds/" + rawName + ".wav";
+    if (auto opened = store.open(literalPath);
+        std::holds_alternative<std::unique_ptr<mnm::assets::AssetFile>>(opened)) {
+        return literalPath;
+    }
+    const std::string dequoted = stripSingleQuotes(rawName);
+    if (dequoted != rawName && !dequoted.empty()) {
+        const std::string altPath = "Sounds/" + dequoted + ".wav";
+        if (auto opened = store.open(altPath);
+            std::holds_alternative<std::unique_ptr<mnm::assets::AssetFile>>(opened)) {
+            return altPath;
+        }
+    }
+    return std::nullopt;
+}
+
+// Complete data-driven species table mapping all 23 creature species + wizards
+// directly to Sounds/Sounds.ini IDs (including [Randomised] groups).
+const std::vector<SpeciesSoundProfile>& builtinSpeciesProfiles() {
+    static const std::vector<SpeciesSoundProfile> kTable = {
+        // speciesId, name, meleeAttack, rangedAttack, death, flinch, summonAck, idle, movement
+        {0, "Player Wizard", 1200, 701, 1202, 1201, 726, 452, 501},
+        {1, "Brownie", 211, 211, 214, 211, 212, 212, 501},
+        {2, "Centaur", 71, 71, 76, 72, 75, 74, 509},
+        {3, "Elf", 404, 415, 232, 231, 231, 231, 501},
+        {4, "Griffin", 141, 143, 142, 144, 144, 143, 515},
+        {5, "Hero", 279, 279, 273, 271, 284, 286, 502},
+        {6, "Phoenix", 332, 332, 333, 331, 331, 331, 525},
+        {7, "Unicorn", 21, 21, 23, 22, 24, 24, 509},
+        {8, "Black Dog", 1, 6, 5, 2, 9, 4, 505},
+        {9, "Manticore", 91, 95, 97, 92, 103, 98, 505},
+        {10, "Redcap", 51, 51, 55, 52, 53, 54, 501},
+        {11, "Skeleton", 404, 404, 371, 414, 371, 522, 522},
+        {12, "Vampire", 312, 311, 314, 311, 311, 311, 501},
+        {13, "Wraith", 417, 417, 351, 350, 351, 416, 416},
+        {14, "Zombie", 121, 121, 125, 122, 123, 123, 503},
+        {15, "Bat", 171, 173, 172, 171, 172, 173, 526},
+        {16, "Basilisk", 291, 291, 294, 292, 291, 292, 505},
+        {17, "Crocodile", 111, 111, 1017, 112, 112, 112, 529},
+        {18, "Dragon", 31, 35, 36, 32, 34, 33, 519},
+        {19, "Faun", 252, 266, 253, 251, 254, 255, 501},
+        {20, "Champion of Law", 380, 384, 383, 382, 385, 381, 502},
+        {21, "Troll", 195, 402, 196, 198, 194, 197, 502},
+        {22, "Eye", 749, 1018, 1017, 749, 728, 749, 749},
+        {23, "Champion of Chaos", 390, 394, 393, 392, 395, 391, 502},
+    };
+    return kTable;
+}
+
+SpeciesSoundProfile enemyWizardProfile(std::uint32_t speciesId) {
+    return {speciesId, "Enemy Wizard", 1100, 701, 1102, 1101, 726, 482, 501};
+}
+
+SpellSoundFamily classifySpellSoundFamily(std::uint32_t spellId) {
+    if (spellId >= 1 && spellId <= 23)
+        return SpellSoundFamily::summon;
+    switch (spellId) {
+    case 41:
+    case 42:
+    case 74:
+    case 78:
+    case 82:
+    case 83:
+    case 84:
+    case 85:
+    case 86:
+        return SpellSoundFamily::targetedBuff;
+    case 44:
+    case 46:
+    case 50:
+    case 54:
+    case 68:
+    case 80:
+    case 97:
+        return SpellSoundFamily::targetedDebuff;
+    case 62:
+    case 71:
+    case 73:
+    case 89:
+    case 93:
+    case 94:
+    case 95:
+    case 96:
+    case 98:
+    case 99:
+        return SpellSoundFamily::projectile;
+    case 72:
+    case 87:
+    case 88:
+    case 100:
+        return SpellSoundFamily::lightning;
+    case 33:
+    case 34:
+    case 35:
+    case 58:
+    case 65:
+    case 75:
+    case 76:
+    case 77:
+    case 81:
+        return SpellSoundFamily::hazard;
+    case 69:
+    case 70:
+    case 91:
+    case 92:
+        return SpellSoundFamily::totem;
+    case 55:
+        return SpellSoundFamily::teleport;
+    case 36:
+    case 52:
+    case 60:
+    case 79:
+    case 90:
+        return SpellSoundFamily::sacrifice;
+    case 38:
+        return SpellSoundFamily::terrainEdit;
+    case 43:
+        return SpellSoundFamily::dispel;
+    default:
+        return SpellSoundFamily::unknown;
+    }
+}
+
+SpellSoundProfile buildSpellSoundProfile(std::uint32_t spellId, std::int32_t cfgSpellBoxSound) {
+    SpellSoundProfile p;
+    p.spellId = spellId;
+    p.family = classifySpellSoundFamily(spellId);
+    p.spellBoxSound = cfgSpellBoxSound;
+    p.interrupt = 1011; // Spell fail 1
+
+    const bool validBox =
+        cfgSpellBoxSound > 0 && cfgSpellBoxSound != kMissingSoundSentinel &&
+        cfgSpellBoxSound != kBlankSoundId;
+
+    // Default cast cue comes directly from CFG/Encrypted/spells.cfg SpellBoxSound when valid.
+    p.cast = validBox ? cfgSpellBoxSound : 701;
+
+    switch (p.family) {
+    case SpellSoundFamily::summon:
+        p.cast = 726; // Summon creature
+        p.impact = validBox ? cfgSpellBoxSound : 726;
+        p.expire = 728; // Unsummon
+        break;
+    case SpellSoundFamily::targetedBuff:
+        if (!validBox) {
+            switch (spellId) {
+            case 41: p.cast = 732; break; // Cure
+            case 42: p.cast = 705; break; // Bloodlust
+            case 74: p.cast = 714; break; // Iron skin
+            case 78: p.cast = 1031; break; // Magic bow shoot
+            case 82: p.cast = 718; break; // Haste
+            case 83: p.cast = 748; break; // Magic sword
+            case 84: p.cast = 750; break; // Magic wings
+            case 85: p.cast = 712; break; // Invisibility
+            case 86: p.cast = 726; break; // Illusion (Summon creature)
+            default: p.cast = 701; break;
+            }
+        }
+        p.impact = (spellId == 78) ? 751 : p.cast; // Magic bow on buff / cast cue otherwise
+        p.expire = (spellId == 86) ? 733 : 0;      // Disbelieve on illusion expiry
+        break;
+    case SpellSoundFamily::targetedDebuff:
+        if (!validBox) {
+            switch (spellId) {
+            case 44: p.cast = 734; break; // Earthbind
+            case 46: p.cast = 735; break; // Gorgon stare
+            case 50: p.cast = 730; break; // Lure
+            case 54: p.cast = 737; break; // Subversion
+            case 68: p.cast = 729; break; // Winds of justice / Sloth
+            case 80: p.cast = 716; break; // Levitate
+            case 97: p.cast = 713; break; // Pestilence / Poison debuff
+            default: p.cast = 701; break;
+            }
+        }
+        p.impact = p.cast;
+        break;
+    case SpellSoundFamily::projectile:
+        if (!validBox) {
+            switch (spellId) {
+            case 62: p.cast = 1026; break; // Super Fireball / Explode
+            case 71: p.cast = 708; break;  // Fireball
+            case 73: p.cast = 710; break;  // Magic Sphere
+            case 89: p.cast = 1013; break; // Explode 1
+            case 93:
+            case 98: p.cast = 1031; break; // Magic bow shoot
+            case 99: p.cast = 721; break;  // Fire
+            default: p.cast = 749; break;  // Particle
+            }
+        }
+        p.impact = (spellId == 62 || spellId == 71 || spellId == 89 || spellId == 99)
+                       ? 1026 // Explode group (1013, 1014)
+                       : (spellId == 73 ? 749 : 410);
+        p.loop = (spellId == 73) ? 710 : 0;
+        break;
+    case SpellSoundFamily::lightning:
+        if (!validBox)
+            p.cast = 903; // Thunder group (910..913)
+        p.impact = (spellId == 87) ? 743 : 903; // Shocker / Thunder
+        break;
+    case SpellSoundFamily::hazard:
+        if (!validBox) {
+            switch (spellId) {
+            case 33: p.cast = 702; break; // Gooey blob group (760..762)
+            case 34: p.cast = 720; break; // Meteor strike
+            case 35: p.cast = 704; break; // Tanglevine
+            case 58: p.cast = 721; break; // Fire
+            case 65: p.cast = 713; break; // Pestilence
+            case 75: p.cast = 729; break; // Winds of justice (Tornado)
+            case 76: p.cast = 724; break; // Terror
+            case 77: p.cast = 739; break; // Magic mist
+            case 81: p.cast = 715; break; // Judgement
+            default: p.cast = 701; break;
+            }
+        }
+        p.impact = (spellId == 33) ? 703 : (spellId == 34 ? 1026 : p.cast);
+        p.loop = (spellId == 33 || spellId == 58 || spellId == 75 || spellId == 77) ? p.cast : 0;
+        break;
+    case SpellSoundFamily::totem:
+        if (!validBox) {
+            switch (spellId) {
+            case 69: p.cast = 754; break; // Totem of life
+            case 70: p.cast = 743; break; // Guardian / Shocker
+            case 91: p.cast = 727; break; // Totem of fear
+            case 92: p.cast = 717; break; // Lorelei
+            default: p.cast = 727; break;
+            }
+        }
+        p.impact = (spellId == 70) ? 743 : p.cast;
+        p.loop = p.cast;
+        p.expire = 728; // Unsummon
+        break;
+    case SpellSoundFamily::teleport:
+        p.cast = validBox ? cfgSpellBoxSound : 738; // Teleport
+        p.impact = 738;
+        break;
+    case SpellSoundFamily::sacrifice:
+        if (spellId == 52) { // Raise Dead
+            p.cast = validBox ? cfgSpellBoxSound : 736;
+            p.impact = 736;
+        } else if (spellId == 79) { // Lucifer's Farewell
+            p.cast = 719; // Lucifers farewell
+            p.impact = 1026;
+        } else if (spellId == 90) { // Creature Explode
+            p.cast = 1023; // Creature explode
+            p.impact = 1026;
+        } else { // 36 Unsummon, 60 Sacrifice
+            p.cast = validBox ? cfgSpellBoxSound : 728;
+            p.impact = 728;
+        }
+        break;
+    case SpellSoundFamily::terrainEdit:
+        p.cast = validBox ? cfgSpellBoxSound : 731; // Bury
+        p.impact = 1002;                            // Rock hit grass
+        break;
+    case SpellSoundFamily::dispel:
+        p.cast = validBox ? cfgSpellBoxSound : 733; // Disbelieve / Disenchant
+        p.impact = 733;
+        break;
+    case SpellSoundFamily::unknown:
+        p.impact = p.cast;
+        break;
+    }
+    return p;
+}
+
+} // namespace
+
+SoundCatalog SoundCatalog::load(const std::filesystem::path& assetsRoot) {
+    auto created = mnm::assets::AssetStore::create(assetsRoot);
+    if (const auto* err = std::get_if<mnm::assets::Error>(&created))
+        throw std::runtime_error("Invalid audio assets root: " + err->detail);
+    const auto store = std::get<mnm::assets::AssetStore>(std::move(created));
+
+    auto iniOpened = store.open("Sounds/Sounds.ini");
+    if (const auto* err = std::get_if<mnm::assets::Error>(&iniOpened))
+        throw std::runtime_error("Cannot open Sounds/Sounds.ini: " + err->detail);
+    auto& iniFile = *std::get<std::unique_ptr<mnm::assets::AssetFile>>(iniOpened);
+
+    auto iniBytesRes = mnm::assets::readWhole(iniFile, kMaxSoundsIniBytes);
+    if (const auto* err = std::get_if<mnm::assets::Error>(&iniBytesRes))
+        throw std::runtime_error("Cannot read Sounds/Sounds.ini: " + err->detail);
+    const auto& iniBytes = std::get<std::vector<std::uint8_t>>(iniBytesRes);
+
+    SoundCatalog catalog;
+    catalog.root_ = store.root();
+
+    const std::string text(reinterpret_cast<const char*>(iniBytes.data()), iniBytes.size());
+    std::string section;
+    std::size_t lineStart = 0;
+    while (lineStart <= text.size()) {
+        const std::size_t nl = text.find('\n', lineStart);
+        const std::size_t lineEnd = (nl == std::string::npos) ? text.size() : nl;
+        std::string line = stripComment(std::string_view(text).substr(lineStart, lineEnd - lineStart));
+        line = trim(line);
+        lineStart = (nl == std::string::npos) ? text.size() + 1 : nl + 1;
+
+        if (line.empty())
+            continue;
+        if (line.front() == '[' && line.back() == ']') {
+            section = toLowerAscii(trim(std::string_view(line).substr(1, line.size() - 2)));
+            continue;
+        }
+        const std::size_t eq = line.find('=');
+        if (eq == std::string::npos)
+            continue;
+        const std::string key = trim(std::string_view(line).substr(0, eq));
+        const std::string val = trim(std::string_view(line).substr(eq + 1));
+        if (key.empty() || val.empty())
+            continue;
+
+        if (section == "tuning") {
+            const std::string lk = toLowerAscii(key);
+            if (auto n = parseInt32(val)) {
+                if (lk == "maxsounddistance" && *n > 0)
+                    catalog.tuning_.maxSoundDistance = static_cast<std::uint32_t>(*n);
+                else if (lk == "maxpandistance" && *n > 0)
+                    catalog.tuning_.maxPanDistance = static_cast<std::uint32_t>(*n);
+                else if (lk == "soundsindarkness")
+                    catalog.tuning_.soundsInDarkness = *n;
+                else if (lk == "singlesounddistance" && *n > 0)
+                    catalog.tuning_.singleSoundDistance = static_cast<std::uint32_t>(*n);
+            }
+        } else if (section == "optimisation") {
+            if (toLowerAscii(key) == "maxsimultaneoussounds") {
+                if (auto n = parseInt32(val); n && *n > 0 && *n <= 128)
+                    catalog.tuning_.maxSimultaneousSounds = static_cast<std::uint32_t>(*n);
+            }
+        } else if (section == "sounds") {
+            auto id = parseInt32(key);
+            if (!id || *id <= 0)
+                continue;
+            const std::string cleanedName = stripSingleQuotes(val);
+            SoundEntry entry;
+            entry.id = *id;
+            entry.name = cleanedName;
+            if (auto resolved = resolveInstalledWave(store, cleanedName)) {
+                entry.relativePath = *resolved;
+                entry.playable = true;
+            }
+            catalog.entries_[entry.id] = std::move(entry);
+        } else if (section == "randomised") {
+            auto groupId = parseInt32(key);
+            if (!groupId || *groupId <= 0)
+                continue;
+            std::vector<std::int32_t> members;
+            std::size_t pos = 0;
+            while (pos <= val.size()) {
+                const std::size_t comma = val.find(',', pos);
+                const std::string_view token =
+                    std::string_view(val).substr(pos, comma == std::string::npos ? comma : comma - pos);
+                if (auto m = parseInt32(token); m && *m > 0)
+                    members.push_back(*m);
+                if (comma == std::string::npos)
+                    break;
+                pos = comma + 1;
+            }
+            if (members.empty())
+                continue;
+            auto& entry = catalog.entries_[*groupId];
+            entry.id = *groupId;
+            entry.isRandomGroup = true;
+            entry.members = std::move(members);
+        }
+    }
+
+    if (catalog.entries_.empty())
+        throw std::runtime_error("Sounds/Sounds.ini contains no valid sound entries");
+
+    // Mark randomised groups as playable whenever at least one concrete member is playable.
+    for (auto& [id, entry] : catalog.entries_) {
+        if (!entry.isRandomGroup)
+            continue;
+        bool anyMemberPlayable = false;
+        for (std::int32_t memberId : entry.members) {
+            const auto it = catalog.entries_.find(memberId);
+            if (it != catalog.entries_.end() && !it->second.isRandomGroup && it->second.playable) {
+                anyMemberPlayable = true;
+                break;
+            }
+        }
+        entry.playable = anyMemberPlayable || !entry.relativePath.empty();
+    }
+
+    // Parse CFG/Encrypted/spells.cfg when present to ingest authoritative SpellBoxSound IDs.
+    std::map<std::uint32_t, std::int32_t> cfgSpellBoxSounds;
+    if (auto spOpened = store.open("CFG/Encrypted/spells.cfg");
+        std::holds_alternative<std::unique_ptr<mnm::assets::AssetFile>>(spOpened)) {
+        auto& spFile = *std::get<std::unique_ptr<mnm::assets::AssetFile>>(spOpened);
+        auto cfgRes = mnm::assets::loadConfig(spFile, true);
+        if (const auto* cfg = std::get_if<mnm::assets::Config>(&cfgRes)) {
+            catalog.hasSpellsCfg_ = true;
+            for (const auto& [secName, kv] : cfg->sections) {
+                const std::string lower = toLowerAscii(secName);
+                if (lower.rfind("spell_", 0) != 0)
+                    continue;
+                auto spId = parseInt32(std::string_view(lower).substr(6));
+                if (!spId || *spId < 0 || *spId > 255)
+                    continue;
+                const auto it = kv.find("spellboxsound");
+                if (it != kv.end()) {
+                    if (auto snd = parseInt32(it->second))
+                        cfgSpellBoxSounds[static_cast<std::uint32_t>(*spId)] = *snd;
+                }
+            }
+        }
+    }
+
+    // Build spell sound profiles for every spell in spells.cfg and every S6 catalog spell.
+    for (std::uint32_t spellId = 1; spellId <= 103; ++spellId) {
+        const auto cfgIt = cfgSpellBoxSounds.find(spellId);
+        const std::int32_t boxSound = (cfgIt != cfgSpellBoxSounds.end()) ? cfgIt->second : 0;
+        if (classifySpellSoundFamily(spellId) == SpellSoundFamily::unknown &&
+            (boxSound <= 0 || boxSound == kMissingSoundSentinel || boxSound == kBlankSoundId)) {
+            continue;
+        }
+        catalog.spells_[spellId] = buildSpellSoundProfile(spellId, boxSound);
+    }
+
+    return catalog;
+}
+
+const SoundEntry* SoundCatalog::entry(std::int32_t soundId) const {
+    const auto it = entries_.find(soundId);
+    return (it != entries_.end()) ? &it->second : nullptr;
+}
+
+std::optional<std::int32_t> SoundCatalog::resolveSoundId(std::int32_t soundId,
+                                                         std::uint32_t selectionSeed) const {
+    const SoundEntry* e = entry(soundId);
+    if (!e || !e->playable)
+        return std::nullopt;
+    if (e->isRandomGroup && !e->members.empty()) {
+        std::vector<std::int32_t> playableMembers;
+        playableMembers.reserve(e->members.size());
+        for (std::int32_t m : e->members) {
+            const SoundEntry* me = entry(m);
+            if (me && !me->isRandomGroup && me->playable && !me->relativePath.empty())
+                playableMembers.push_back(m);
+        }
+        if (!playableMembers.empty())
+            return playableMembers[selectionSeed % playableMembers.size()];
+    }
+    if (!e->relativePath.empty())
+        return e->id;
+    return std::nullopt;
+}
+
+std::optional<std::string> SoundCatalog::resolveWavePath(std::int32_t soundId,
+                                                         std::uint32_t selectionSeed) const {
+    const auto resolved = resolveSoundId(soundId, selectionSeed);
+    if (!resolved)
+        return std::nullopt;
+    const SoundEntry* e = entry(*resolved);
+    if (!e || e->relativePath.empty())
+        return std::nullopt;
+    return e->relativePath;
+}
+
+std::optional<SpeciesSoundProfile> SoundCatalog::speciesProfile(std::uint32_t speciesId,
+                                                                bool enemyWizard) const {
+    if (speciesId == 0 || (speciesId >= 24 && speciesId <= 27)) {
+        if (enemyWizard)
+            return enemyWizardProfile(speciesId);
+        auto p = builtinSpeciesProfiles().front();
+        p.speciesId = speciesId;
+        return p;
+    }
+    const auto& table = builtinSpeciesProfiles();
+    for (const auto& row : table) {
+        if (row.speciesId == speciesId)
+            return row;
+    }
+    return std::nullopt;
+}
+
+std::optional<std::int32_t> SoundCatalog::speciesSoundId(std::uint32_t speciesId,
+                                                         SpeciesSoundAction action,
+                                                         bool enemyWizard) const {
+    const auto profile = speciesProfile(speciesId, enemyWizard);
+    if (!profile)
+        return std::nullopt;
+    std::int32_t id = 0;
+    switch (action) {
+    case SpeciesSoundAction::meleeAttack: id = profile->meleeAttack; break;
+    case SpeciesSoundAction::rangedAttack: id = profile->rangedAttack; break;
+    case SpeciesSoundAction::death: id = profile->death; break;
+    case SpeciesSoundAction::flinch: id = profile->flinch; break;
+    case SpeciesSoundAction::summonAck: id = profile->summonAck; break;
+    case SpeciesSoundAction::idle: id = profile->idle; break;
+    case SpeciesSoundAction::movement: id = profile->movement; break;
+    }
+    if (id <= 0)
+        return std::nullopt;
+    const SoundEntry* e = entry(id);
+    if (!e || !e->playable)
+        return std::nullopt;
+    return id;
+}
+
+std::optional<SpellSoundProfile> SoundCatalog::spellProfile(std::uint32_t spellId) const {
+    const auto it = spells_.find(spellId);
+    if (it == spells_.end())
+        return std::nullopt;
+    return it->second;
+}
+
+std::optional<std::int32_t> SoundCatalog::spellSoundId(std::uint32_t spellId,
+                                                       SpellSoundPhase phase) const {
+    const auto profile = spellProfile(spellId);
+    if (!profile)
+        return std::nullopt;
+    std::int32_t id = 0;
+    switch (phase) {
+    case SpellSoundPhase::cast: id = profile->cast; break;
+    case SpellSoundPhase::impact: id = profile->impact; break;
+    case SpellSoundPhase::loop: id = profile->loop; break;
+    case SpellSoundPhase::expire: id = profile->expire; break;
+    case SpellSoundPhase::interrupt: id = profile->interrupt; break;
+    }
+    if (id <= 0)
+        return std::nullopt;
+    const SoundEntry* e = entry(id);
+    if (!e || !e->playable)
+        return std::nullopt;
+    return id;
+}
+
+std::int32_t SoundCatalog::systemCueSoundId(SystemSoundCue cue,
+                                            std::uint32_t selectionSeed) const {
+    switch (cue) {
+    case SystemSoundCue::orderClick: return 822;          // Default click
+    case SystemSoundCue::spellClick: return 820;          // Spell click
+    case SystemSoundCue::scannerClick: return 821;        // Scanner click
+    case SystemSoundCue::pageTurn: return 808;            // Page turn group (830..833)
+    case SystemSoundCue::interfaceEnter: return 804;      // Interface start-enter
+    case SystemSoundCue::castGeneric: return 701;         // Generic spell cast
+    case SystemSoundCue::castFail: return (selectionSeed % 2u == 0u) ? 1011 : 1012;
+    case SystemSoundCue::castInterrupt: return (selectionSeed % 2u == 0u) ? 1012 : 1011;
+    case SystemSoundCue::summonCast: return 726;          // Summon creature
+    case SystemSoundCue::manaRecharge: return 1029;       // Mana recharge
+    case SystemSoundCue::manaSprite: return 1025;         // Mana sprite
+    case SystemSoundCue::itemPickup: return 1022;         // Pick up
+    case SystemSoundCue::eatFood: return 1027;            // Eat food
+    case SystemSoundCue::drink: return 1028;              // Drink
+    case SystemSoundCue::portalOpen: return 1044;         // Portal open
+    case SystemSoundCue::switchToggle: return 1045;       // Switch
+    case SystemSoundCue::doorOpen: return 1046;           // Door open 1
+    case SystemSoundCue::doorClose: return 1020;          // Door close 1
+    case SystemSoundCue::bridgeCollapse: return 1047;     // Bridge Collapse
+    case SystemSoundCue::buildingFall: return 1030;       // Building fall
+    case SystemSoundCue::genericMeleeHit: return 410;     // Generic impact
+    case SystemSoundCue::creatureExplode: return 1023;    // Creature explode
+    case SystemSoundCue::friendlyWizardDeath: return 1202;// Fwiz die
+    case SystemSoundCue::enemyWizardDeath: return 1102;   // Ewiz die
+    case SystemSoundCue::victorySting: return 745;        // Campaniform bell
+    case SystemSoundCue::defeatSting: return 1202;        // Fwiz die
+    }
+    return 701;
+}
+
+std::size_t SoundCatalog::playableEntryCount() const {
+    std::size_t n = 0;
+    for (const auto& [id, e] : entries_) {
+        if (e.playable)
+            ++n;
+    }
+    return n;
+}
+
+std::size_t SoundCatalog::groupCount() const {
+    std::size_t n = 0;
+    for (const auto& [id, e] : entries_) {
+        if (e.isRandomGroup)
+            ++n;
+    }
+    return n;
+}
+
+std::vector<std::int32_t> SoundCatalog::missingSoundIds() const {
+    std::vector<std::int32_t> out;
+    for (const auto& [id, e] : entries_) {
+        if (!e.playable)
+            out.push_back(id);
+    }
+    return out;
+}
+
+std::vector<std::uint32_t> SoundCatalog::supportedSpeciesIds() const {
+    std::vector<std::uint32_t> out;
+    out.reserve(23);
+    for (const auto& row : builtinSpeciesProfiles()) {
+        if (row.speciesId >= 1 && row.speciesId <= 23)
+            out.push_back(row.speciesId);
+    }
+    return out;
+}
+
+std::vector<std::uint32_t> SoundCatalog::supportedSpellIds() const {
+    std::vector<std::uint32_t> out;
+    out.reserve(spells_.size());
+    for (const auto& [id, prof] : spells_)
+        out.push_back(id);
+    return out;
+}
+
+SoundCatalogPlayer::SoundCatalogPlayer(SoundCatalog catalog,
+                                       mnm::assets::AssetStore store,
+                                       std::uint32_t outputRate,
+                                       std::uint32_t memoryBudgetBytes)
+    : catalog_(std::move(catalog)),
+      store_(std::move(store)),
+      device_(memoryBudgetBytes, 256, outputRate) {
+    if (device_.createPrimary(0x81u, primary_) != Error::ok)
+        throw std::runtime_error("Cannot initialize native audio primary buffer");
+    device_.setPrimaryVolume(masterVolume_);
+    device_.playPrimary(1u);
+}
+
+std::optional<BufferId> SoundCatalogPlayer::ensureBufferLoaded(std::int32_t concreteSoundId) {
+    const auto it = bufferCache_.find(concreteSoundId);
+    if (it != bufferCache_.end())
+        return it->second;
+
+    const SoundEntry* e = catalog_.entry(concreteSoundId);
+    if (!e || !e->playable || e->relativePath.empty())
+        return std::nullopt;
+
+    auto opened = store_.open(e->relativePath);
+    auto* filePtr = std::get_if<std::unique_ptr<mnm::assets::AssetFile>>(&opened);
+    if (!filePtr || !*filePtr)
+        return std::nullopt;
+
+    Wave wave;
+    try {
+        wave = loadWave(**filePtr);
+    } catch (const std::exception&) {
+        return std::nullopt;
+    }
+    if (wave.samples.empty())
+        return std::nullopt;
+
+    BufferId id = 0;
+    if (device_.createStatic(0xeau, wave.format, wave.samples.size(), id) != Error::ok)
+        return std::nullopt;
+    WriteLock lock;
+    if (device_.lock(id, 0, wave.samples.size(), 0, lock) != Error::ok) {
+        device_.release(id);
+        return std::nullopt;
+    }
+    std::memcpy(lock.first.data, wave.samples.data(), wave.samples.size());
+    if (device_.unlock(lock, wave.samples.size(), 0) != Error::ok) {
+        device_.release(id);
+        return std::nullopt;
+    }
+    bufferCache_[concreteSoundId] = id;
+    return id;
+}
+
+bool SoundCatalogPlayer::preloadSoundId(std::int32_t soundId) {
+    const SoundEntry* e = catalog_.entry(soundId);
+    if (!e || !e->playable)
+        return false;
+    if (e->isRandomGroup) {
+        bool anyLoaded = false;
+        for (std::int32_t m : e->members) {
+            if (ensureBufferLoaded(m).has_value())
+                anyLoaded = true;
+        }
+        return anyLoaded;
+    }
+    return ensureBufferLoaded(e->id).has_value();
+}
+
+void SoundCatalogPlayer::setMuted(bool muted) {
+    muted_ = muted;
+    device_.setPrimaryVolume(muted_ ? -10000 : masterVolume_);
+}
+
+void SoundCatalogPlayer::setMasterVolume(std::int32_t attenuation) {
+    masterVolume_ = std::clamp(attenuation, -10000, 0);
+    if (!muted_)
+        device_.setPrimaryVolume(masterVolume_);
+}
+
+void SoundCatalogPlayer::reapCompleted() {
+    auto it = activeVoices_.begin();
+    while (it != activeVoices_.end()) {
+        const auto voice = device_.voice(*it);
+        if (!voice || voice->playback != Playback::playing) {
+            device_.release(*it);
+            it = activeVoices_.erase(it);
+        } else {
+            ++it;
+        }
+    }
+}
+
+void SoundCatalogPlayer::stopAll() {
+    for (BufferId id : activeVoices_) {
+        device_.stop(id);
+        device_.release(id);
+    }
+    activeVoices_.clear();
+}
+
+Error SoundCatalogPlayer::mixStereo(std::size_t frames, std::vector<std::int16_t>& output) {
+    const Error err = device_.mixStereo(frames, output);
+    reapCompleted();
+    return err;
+}
+
+bool SoundCatalogPlayer::playSoundId(std::int32_t soundId,
+                                     std::uint64_t nowMs,
+                                     std::int32_t volumeAttenuation,
+                                     std::int32_t pan,
+                                     std::uint64_t cooldownMs) {
+    const auto lastIt = lastPlayedMs_.find(soundId);
+    if (cooldownMs > 0 && lastIt != lastPlayedMs_.end() &&
+        nowMs >= lastIt->second && (nowMs - lastIt->second) < cooldownMs) {
+        return false;
+    }
+
+    const auto concreteId = catalog_.resolveSoundId(soundId, selectionCounter_++);
+    if (!concreteId)
+        return false;
+
+    const auto templateBuf = ensureBufferLoaded(*concreteId);
+    if (!templateBuf)
+        return false;
+
+    reapCompleted();
+    const std::size_t voiceCap =
+        std::max<std::size_t>(1, catalog_.tuning().maxSimultaneousSounds);
+    while (activeVoices_.size() >= voiceCap) {
+        device_.stop(activeVoices_.front());
+        device_.release(activeVoices_.front());
+        activeVoices_.erase(activeVoices_.begin());
+    }
+
+    BufferId voiceId = 0;
+    if (device_.duplicate(*templateBuf, voiceId) != Error::ok)
+        return false;
+    device_.setVolume(voiceId, std::clamp(volumeAttenuation, -10000, 0));
+    device_.setPan(voiceId, std::clamp(pan, -10000, 10000));
+    if (device_.play(voiceId, 0) != Error::ok) {
+        device_.release(voiceId);
+        return false;
+    }
+    activeVoices_.push_back(voiceId);
+    lastPlayedMs_[soundId] = nowMs;
+    lastSoundId_ = *concreteId;
+    ++playedCount_;
+    return true;
+}
+
+bool SoundCatalogPlayer::playSpecies(std::uint32_t speciesId,
+                                     SpeciesSoundAction action,
+                                     std::uint64_t nowMs,
+                                     std::int32_t volumeAttenuation,
+                                     std::int32_t pan,
+                                     bool enemyWizard,
+                                     std::uint64_t cooldownMs) {
+    const auto id = catalog_.speciesSoundId(speciesId, action, enemyWizard);
+    if (!id)
+        return false;
+    return playSoundId(*id, nowMs, volumeAttenuation, pan, cooldownMs);
+}
+
+bool SoundCatalogPlayer::playSpell(std::uint32_t spellId,
+                                   SpellSoundPhase phase,
+                                   std::uint64_t nowMs,
+                                   std::int32_t volumeAttenuation,
+                                   std::int32_t pan,
+                                   std::uint64_t cooldownMs) {
+    const auto id = catalog_.spellSoundId(spellId, phase);
+    if (!id)
+        return false;
+    return playSoundId(*id, nowMs, volumeAttenuation, pan, cooldownMs);
+}
+
+bool SoundCatalogPlayer::playSystem(SystemSoundCue cue,
+                                    std::uint64_t nowMs,
+                                    std::int32_t volumeAttenuation,
+                                    std::int32_t pan,
+                                    std::uint64_t cooldownMs) {
+    const std::int32_t id = catalog_.systemCueSoundId(cue, selectionCounter_);
+    return playSoundId(id, nowMs, volumeAttenuation, pan, cooldownMs);
+}
+
+} // namespace mnm::audio

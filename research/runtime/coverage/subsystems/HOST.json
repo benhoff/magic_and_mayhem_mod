@@ -4458,7 +4458,9 @@
         "audio/music_catalog.cpp",
         "audio/music_service.hpp",
         "audio/music_service.cpp",
-        "audio/music_output.cpp"
+        "audio/music_output.cpp",
+        "audio/realm_music_controller.hpp",
+        "audio/realm_music_controller.cpp"
       ],
       "kind": "native_policy",
       "original": [],
@@ -4473,7 +4475,8 @@
       "subsystem": "audio_contracts",
       "tests": [
         "tests/music-service-test.cpp",
-        "tools/test-native-music-service.py"
+        "tools/test-native-music-service.py",
+        "tests/audio-realm-music-controller-test.cpp"
       ],
       "title": "Owned native CD music catalog and playback service",
       "validation_dependencies": [

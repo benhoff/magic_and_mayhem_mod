@@ -205,7 +205,9 @@
         "audio/wave_loader.cpp",
         "audio/wave_loader.hpp",
         "audio/buffers.cpp",
-        "audio/buffers.hpp"
+        "audio/buffers.hpp",
+        "audio/sound_catalog.hpp",
+        "audio/sound_catalog.cpp"
       ],
       "kind": "native_policy",
       "original": [],
@@ -221,7 +223,8 @@
       "tests": [
         "tests/test-audio-asset-input.py",
         "tests/audio-boundaries-test.cpp",
-        "tools/test-native-audio-boundaries.py"
+        "tools/test-native-audio-boundaries.py",
+        "tests/audio-sound-catalog-test.cpp"
       ],
       "title": "Strict WAV loading"
     },
