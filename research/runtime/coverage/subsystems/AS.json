@@ -838,7 +838,9 @@
         "assets/text.cpp",
         "assets/text.hpp",
         "assets/wbt.cpp",
-        "assets/wbt.hpp"
+        "assets/wbt.hpp",
+        "assets/grimoire_catalog.hpp",
+        "assets/grimoire_catalog.cpp"
       ],
       "kind": "native_policy",
       "original": [],
@@ -852,7 +854,8 @@
       },
       "subsystem": "assets",
       "tests": [
-        "tests/text-loader-test.cpp"
+        "tests/text-loader-test.cpp",
+        "tests/grimoire-catalog-test.cpp"
       ],
       "title": "Text and WBT records"
     },

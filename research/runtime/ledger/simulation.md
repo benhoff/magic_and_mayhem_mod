@@ -3,6 +3,62 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## Native Grimoire Knowledge, Dynamic Stat Resolution & Spell Research Engine (`MNMCAMP` v6), 2026-12-15
+
+Added a Qt-free, Wine-free Grimoire & spell-recipe asset loader (`assets/grimoire_catalog.{hpp,cpp}`)
+and native Grimoire knowledge + Spell Research progression engine (`game/simulation/grimoire_research.{hpp,cpp}`)
+integrated directly into `CampaignProgression` and persisted via `MNMCAMP` v6:
+
+- **Qt-free Grimoire & Spell Recipe Catalog (`assets/grimoire_catalog.{hpp,cpp}`,
+  `assets/CMakeLists.txt` target `mnm-grimoire-catalog`):**
+  - Decodes `Interface/Grimoire/Grimoire.txt` + `Grimoire.cfg` into an owned
+    8-chapter, 148-section `GrimoireCatalog` preserving flat indices
+    `chapter * 124 + section` (`0..1239`), levels `0..4`, pages, and all `321`
+    structured `~D` dynamic stat directives across all `13` tokens (`MANA_COST`,
+    `SPELL_RANGE`, `HEALTH`, `HTH`, `LRC`, `FIRE_RANGE`, `MAGIC_RESIST`,
+    `INTELLIGENCE`, `BRAVERY`, `VIEW_RANGE`, `WEIGHT`, `GROUND_SPEED`,
+    `FLYING_SPEED`), with strict NUL, comment-nesting, directive, and size
+    refusals.
+  - Resolves all `321/321` installed `~D` directives against real
+    `CFG/Encrypted/{spells,creature,HTH}.cfg` via `loadGrimoireStatTable` /
+    `resolveGrimoireDynamicValue`.
+  - Decodes `CFG/Encrypted/mitems.cfg` + `spells.cfg` + `CFG/Spell Summaries.cfg`
+    into `SpellRecipeCatalog` (all `21` ingredients × `3` Law/Neutral/Chaos
+    talismans = `63` campaign spell recipes with mana cost, range, alignment,
+    balance amount, and summary text).
+- **Grimoire Knowledge & Spell Research Progression (`game/simulation/grimoire_research.{hpp,cpp}`,
+  `game/simulation/campaign_progression.{hpp,cpp}`, `game/CMakeLists.txt` target
+  `mnm-grimoire-research`):**
+  - Implemented `GrimoireKnowledgeBook` backed directly by strictly-ascending
+    `MNMCAMP` v6 `CampaignGrimoireEntry` records (`index < 1240`, monotonic
+    levels `1..4`), with exact chapter mapping (Ch 1–3 realms/regions, Ch 4
+    species `1..21, 23`, Ch 5 `S022` Spying Eye + `S001` Creature Summon +
+    non-summon spells, Ch 6 `ingredientId + 1`, Ch 7 artifacts `1..122`) and
+    per-chapter catalog progress summaries.
+  - Wired automatic monotonic Grimoire unlocking into `CampaignProgression`:
+    starter seeding (`Celtic 1`, starter ingredients/spells), conquered +
+    adjacent region discovery on `settleMission` victory (mirroring `0x00550e10`),
+    realm-entry discovery on `advanceToNextRealm`, and live battle sightings via
+    `recordBattleObservations`.
+  - Implemented `resolveEquippedRecipeSpells`, `syncEquippedTalismanRecipes`,
+    `listSpellResearchCandidates`, `canResearchSpell`, and `researchSpell`
+    (explicit native XP research policy gated on ingredient ownership, alignment
+    talisman availability, unlearned status, and XP; atomic deduction and
+    Grimoire unlock, persisted losslessly through `MNMCAMP` v6).
+- **Headless verification (Clang 22.1.8, `-Wall -Wextra -Werror -pedantic`,
+  `original/` 2,927/2,927 verified, zero Wine/Qt UI):**
+  - `game/` CTest: `32/32` Release + ASan+UBSan (`grimoire-research-test`,
+    `campaign-progression-test`).
+  - `assets/`: `grimoire-catalog-test working/game-nocd` (Release + ASan+UBSan,
+    re-verified on combined `6c59c34f1`): all `8` chapters, `148` sections,
+    `321/321` dynamic `~D` stats resolved, `63/63` `mitems.cfg` recipes verified
+    against `canonicalInstalledSpellRecipes()`, plus `scenario-script-replay-test
+    working/game-nocd` regression passed.
+  - Scope boundary: Qt-free Grimoire/recipe parsing and native Grimoire/Spell
+    Research progression policy only; `GrimoireWidget` / `SpellResearchWidget`
+    UI wiring, original PE32 research cost recovery, and `live_equivalence` /
+    `live_replacement` remain unpromoted.
+
 ## Per-Wizard `.wzd` Profiles, Rival Boss Personalities & Scripted AI Directives (`MNMBAT01` flag `128u`), 2026-12-15
 
 Replaced hardcoded `Wizards/Greek41.wzd` dual-wizard initialization with real

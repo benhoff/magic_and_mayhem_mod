@@ -201,6 +201,14 @@ public:
     bool equipIngredient(std::uint32_t alignment, std::uint32_t slot, std::uint32_t ingredientId);
     bool unequipIngredient(std::uint32_t alignment, std::uint32_t slot);
 
+    // Monotonic Grimoire knowledge & Spell Research state transitions (persisted in MNMCAMP v6).
+    bool unlockGrimoireFlat(std::uint16_t flatIndex, std::uint8_t minLevel = 1);
+    std::uint8_t grimoireLevel(std::uint16_t flatIndex) const;
+    std::size_t recordBattleObservations(const std::vector<std::uint32_t>& observedSpecies,
+                                         const std::vector<std::uint32_t>& observedSpells,
+                                         const std::vector<std::uint32_t>& observedArtifacts);
+    bool unlockSpell(std::uint32_t spellId, std::uint64_t xpCost = 0);
+
     // Lossless MNMCAMP v6 serialization.
     CampaignState toCampaignState() const;
     Bytes exportBytes(const CampaignLimits& limits = {}) const;

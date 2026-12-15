@@ -407,6 +407,8 @@ void CampaignProgression::syncSpellbookRealmMeta() {
 void CampaignProgression::addOwnedIngredient(std::uint32_t ingredientId) {
     if (ingredientId >= 21u)
         return;
+    // Chapter 6 (Magic Items) section = ingredientId + 1 (1..21).
+    (void)unlockGrimoireFlat(static_cast<std::uint16_t>(6u * 124u + (ingredientId + 1u)), 1u);
     if (std::find(spellbook_.ownedIngredients.begin(), spellbook_.ownedIngredients.end(),
                   ingredientId) != spellbook_.ownedIngredients.end()) {
         return;
@@ -425,6 +427,90 @@ void CampaignProgression::addOwnedIngredient(std::uint32_t ingredientId) {
         spellbook_.shelfIngredients.push_back(ingredientId);
         ensureUniqueSorted(spellbook_.shelfIngredients);
     }
+}
+
+bool CampaignProgression::unlockGrimoireFlat(std::uint16_t flatIndex, std::uint8_t minLevel) {
+    if (flatIndex >= 1240u || minLevel == 0u)
+        return false;
+    const std::uint8_t clamped = std::min<std::uint8_t>(minLevel, 4u);
+    auto it = std::lower_bound(
+        spellbook_.grimoire.begin(), spellbook_.grimoire.end(), flatIndex,
+        [](const CampaignGrimoireEntry& e, std::uint16_t idx) { return e.index < idx; });
+    if (it != spellbook_.grimoire.end() && it->index == flatIndex) {
+        if (it->level >= clamped)
+            return false;
+        it->level = clamped;
+        return true;
+    }
+    spellbook_.grimoire.insert(it, CampaignGrimoireEntry{flatIndex, clamped});
+    return true;
+}
+
+std::uint8_t CampaignProgression::grimoireLevel(std::uint16_t flatIndex) const {
+    if (flatIndex >= 1240u)
+        return 0u;
+    const auto it = std::lower_bound(
+        spellbook_.grimoire.begin(), spellbook_.grimoire.end(), flatIndex,
+        [](const CampaignGrimoireEntry& e, std::uint16_t idx) { return e.index < idx; });
+    if (it != spellbook_.grimoire.end() && it->index == flatIndex)
+        return it->level;
+    return 0u;
+}
+
+std::size_t CampaignProgression::recordBattleObservations(
+    const std::vector<std::uint32_t>& observedSpecies,
+    const std::vector<std::uint32_t>& observedSpells,
+    const std::vector<std::uint32_t>& observedArtifacts) {
+    std::size_t newlyUnlocked = 0;
+    for (std::uint32_t sp : observedSpecies) {
+        if (sp == 22u) {
+            if (unlockGrimoireFlat(static_cast<std::uint16_t>(5u * 124u + 22u), 1u))
+                ++newlyUnlocked;
+        } else if (sp >= 1u && sp <= 23u) {
+            if (unlockGrimoireFlat(static_cast<std::uint16_t>(4u * 124u + sp), 1u))
+                ++newlyUnlocked;
+        }
+    }
+    for (std::uint32_t spellId : observedSpells) {
+        if (spellId >= 1u && spellId <= 23u) {
+            if (spellId == 22u) {
+                if (unlockGrimoireFlat(static_cast<std::uint16_t>(5u * 124u + 22u), 1u))
+                    ++newlyUnlocked;
+            } else {
+                if (unlockGrimoireFlat(static_cast<std::uint16_t>(4u * 124u + spellId), 1u))
+                    ++newlyUnlocked;
+                if (unlockGrimoireFlat(static_cast<std::uint16_t>(5u * 124u + 1u), 1u))
+                    ++newlyUnlocked;
+            }
+        } else if (spellId > 23u && spellId <= 103u) {
+            if (unlockGrimoireFlat(static_cast<std::uint16_t>(5u * 124u + spellId), 1u))
+                ++newlyUnlocked;
+        }
+    }
+    for (std::uint32_t artId : observedArtifacts) {
+        if (artId >= 1u && artId <= 122u) {
+            if (unlockGrimoireFlat(static_cast<std::uint16_t>(7u * 124u + artId), 1u))
+                ++newlyUnlocked;
+        }
+    }
+    return newlyUnlocked;
+}
+
+bool CampaignProgression::unlockSpell(std::uint32_t spellId, std::uint64_t xpCost) {
+    if (spellId == 0u || spellId > 103u)
+        return false;
+    if (std::find(spellbook_.unlockedSpells.begin(), spellbook_.unlockedSpells.end(), spellId) !=
+        spellbook_.unlockedSpells.end()) {
+        return false;
+    }
+    if (xpCost > experience_)
+        return false;
+    experience_ -= xpCost;
+    spellbook_.unlockedSpells.push_back(spellId);
+    ensureUniqueSorted(spellbook_.unlockedSpells);
+    (void)recordBattleObservations({}, {spellId}, {});
+    syncSpellbookRealmMeta();
+    return true;
 }
 
 CampaignProgression CampaignProgression::startNew(std::array<RealmTopology, 3> topology,
@@ -461,6 +547,9 @@ CampaignProgression CampaignProgression::startNew(std::array<RealmTopology, 3> t
             prog.spellbook_.unlockedSpells.push_back(sp);
     }
     ensureUniqueSorted(prog.spellbook_.unlockedSpells);
+    (void)prog.recordBattleObservations({}, prog.spellbook_.unlockedSpells, {});
+    // Seed Chapter 1 (Celtic) Region 1 Grimoire knowledge at campaign start.
+    (void)prog.unlockGrimoireFlat(static_cast<std::uint16_t>(1u * 124u + 1u), 1u);
 
     for (std::uint32_t rIdx = 0; rIdx < 3; ++rIdx) {
         for (const auto& reg : prog.topology_[rIdx].regions) {
@@ -551,6 +640,8 @@ bool CampaignProgression::advanceToNextRealm() {
     unlockedRealmMax_ = std::max(unlockedRealmMax_, activeRealm_);
     playerLocation_ = topology_[activeRealm_].startLocation;
     selectedLocalRegion_ = 1u;
+    // Unlock the new realm's Region 1 Grimoire entry (Chapter 2 = Greek, Chapter 3 = Medieval).
+    (void)unlockGrimoireFlat(static_cast<std::uint16_t>((activeRealm_ + 1u) * 124u + 1u), 1u);
     ++transition_;
     syncSpellbookRealmMeta();
     return true;
@@ -631,6 +722,8 @@ CampaignSettlementReceipt CampaignProgression::settleMission(
             }
         } else if (item >= 21 && spellbook_.otherInventory.size() < 25u) {
             spellbook_.otherInventory.push_back(static_cast<std::uint32_t>(item));
+            if (item <= 122)
+                (void)unlockGrimoireFlat(static_cast<std::uint16_t>(7u * 124u + static_cast<std::uint32_t>(item)), 1u);
         }
     }
 
@@ -643,6 +736,18 @@ CampaignSettlementReceipt CampaignProgression::settleMission(
         }
     }
     ensureUniqueSorted(spellbook_.unlockedSpells);
+    (void)recordBattleObservations({}, receipt.newSpells, {});
+
+    // Mark conquered region and adjacent playable regions in the realm's Grimoire chapter
+    // (mirrors 0x00550e10 adjacency-knowledge progression in persistence-progression.md).
+    const std::uint32_t realmChapter = outcome.realmIndex + 1u;
+    (void)unlockGrimoireFlat(static_cast<std::uint16_t>(realmChapter * 124u + outcome.localRegionId), 1u);
+    for (std::uint32_t nb : node->adjacentLocalIds) {
+        if (const auto* nbNode = topology_[outcome.realmIndex].findRegion(nb);
+            nbNode && nbNode->globalId.has_value()) {
+            (void)unlockGrimoireFlat(static_cast<std::uint16_t>(realmChapter * 124u + nb), 1u);
+        }
+    }
 
     if (outcome.realmIndex == activeRealm_) {
         playerLocation_ = outcome.localRegionId;

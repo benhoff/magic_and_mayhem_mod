@@ -142,6 +142,9 @@ target_compile_options(mnm-dat-inspect PRIVATE -Wall -Wextra -Werror -pedantic)
 add_library(mnm-scenario-script-loader STATIC scenario_script.cpp)
 target_link_libraries(mnm-scenario-script-loader PUBLIC mnm-mps-loader mnm-evt-loader)
 target_compile_options(mnm-scenario-script-loader PRIVATE -Wall -Wextra -Werror -pedantic)
+add_library(mnm-grimoire-catalog STATIC grimoire_catalog.cpp)
+target_link_libraries(mnm-grimoire-catalog PUBLIC mnm-persistence-loader)
+target_compile_options(mnm-grimoire-catalog PRIVATE -Wall -Wextra -Werror -pedantic)
 add_executable(mnm-scenario-inspect scenario_script_inspect_main.cpp)
 target_link_libraries(mnm-scenario-inspect PRIVATE mnm-scenario-script-loader Qt6::Core)
 target_compile_options(mnm-scenario-inspect PRIVATE -Wall -Wextra -Werror -pedantic)
@@ -151,6 +154,21 @@ if(BUILD_TESTING)
     target_link_libraries(scenario-script-loader-test PRIVATE mnm-scenario-script-loader)
     target_compile_options(scenario-script-loader-test PRIVATE -Wall -Wextra -Werror -pedantic)
     add_test(NAME scenario-script-loader COMMAND scenario-script-loader-test)
+    add_executable(grimoire-catalog-test
+        ../tests/grimoire-catalog-test.cpp
+        ../game/simulation/grimoire_research.cpp
+        ../game/simulation/campaign_progression.cpp
+        ../game/persistence/campaign.cpp
+        ../game/persistence/snapshot.cpp
+        ../game/persistence/store_posix.cpp
+        ../game/simulation/world.cpp
+        ../game/simulation/tick_clock.cpp
+        ../game/simulation/movement.cpp
+        ../game/simulation/occupancy.cpp)
+    target_include_directories(grimoire-catalog-test PRIVATE ../game)
+    target_link_libraries(grimoire-catalog-test PRIVATE mnm-grimoire-catalog)
+    target_compile_options(grimoire-catalog-test PRIVATE -Wall -Wextra -Werror -pedantic)
+    add_test(NAME grimoire-catalog-loader COMMAND grimoire-catalog-test)
     add_executable(scenario-script-replay-test
         ../tests/scenario-script-replay-test.cpp
         ../game/simulation/scenario_runner.cpp
