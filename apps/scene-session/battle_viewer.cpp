@@ -588,7 +588,6 @@ void BattleViewer::refreshHudOnly() {
 
 void BattleViewer::display() {
   const auto status = *session_->battle();
-  const auto &actors = session_->committed().world.creatures;
   const bool playing = status.result == BattleResult::playing;
   if (!playing) {
     pause();
@@ -605,74 +604,10 @@ void BattleViewer::display() {
     hovered_.reset();
 
   auto image = session_->present();
-  QPainter painter(&image);
-  if (status.power) {
-    const auto &site = *status.power;
-    const bool blue = site.player >= 0, red = site.enemy >= 0;
-    const QColor tint(blue == red ? "#ffda82" : blue ? "#78dafa" : "#ff8e75");
-    // Use the same submitted terrain anchor as ground picking. Fine creature
-    // coordinates include a half-cell offset which belongs to the sprite only.
-    const auto d = session_->committed().world.dimensions;
-    const auto cell = std::size_t((site.stand.z * d.y + site.stand.y) * d.x + site.stand.x);
-    for (const auto &row : session_->frame().queue) {
-      if (!row.ordinaryTerrainBody || row.cell != cell || !row.draw.visible)
-        continue;
-      const int x = row.draw.anchorX, y = row.draw.anchorY;
-      const QPolygon diamond{{x, y - 15}, {x + 30, y}, {x, y + 15}, {x - 30, y}};
-      painter.save();
-      painter.setRenderHint(QPainter::Antialiasing);
-      painter.setPen(QPen(QColor("#101724"), 5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-      painter.drawPolygon(diamond);
-      painter.setPen(QPen(tint, 2, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-      painter.drawPolygon(diamond);
-      if (!blue && !red) {
-        painter.setBrush(tint);
-        painter.drawPolygon(QPolygon{{x, y - 6}, {x + 7, y}, {x, y + 6}, {x - 7, y}});
-      }
-      painter.restore();
-    }
+  {
+    QPainter painter(&image);
+    paintEncounterOverlays(painter, *session_, members_, mode_);
   }
-  for (const auto &entry : session_->frame().queue) {
-    const auto &id = entry.actor;
-    if (!id || id->family != game::Family::creature || !entry.draw.visible ||
-        !session_->selectable(*id))
-      continue;
-    const auto &a = actors.at(id->slot).ai;
-    const auto &resource = session_->scene().resources().resident(entry.draw.resource);
-    const auto &frame = std::get<assets::Sprite>(resource.image).frames.at(entry.draw.frame);
-    const auto left = entry.draw.anchorX - frame.originX;
-    const auto top = entry.draw.anchorY - frame.originY;
-    const QRect bar(left + int(frame.width) / 2 - 19, top - 10, 38, 5);
-    painter.fillRect(bar.adjusted(-1, -1, 1, 1), Qt::black);
-    painter.fillRect(bar.left(), bar.top(), int(38 * a.health / a.maximumHealth), bar.height(),
-                     a.owner ? QColor("#ff675a") : QColor("#4fcaff"));
-    if (encounter::isVeterancyBattle(mode_)) {
-      const auto progress = encounter::veterancy(session_->committed(), {id->slot, id->generation});
-      if (progress) {
-        painter.save();
-        painter.setPen(QPen(Qt::black, 1));
-        painter.setBrush(QColor("#ffda82"));
-        for (unsigned i = 0; i < progress->rank; ++i) {
-          const int x = bar.left() - 8 - int(i) * 8, y = bar.center().y();
-          painter.drawPolygon(QPolygon{{x, y - 4}, {x + 4, y}, {x, y + 4}, {x - 4, y}});
-        }
-        painter.restore();
-      }
-    }
-    if (a.bloodLust) {
-      painter.save();
-      painter.setPen(QPen(Qt::black, 1));
-      painter.setBrush(QColor("#ff3b30"));
-      const int x = bar.right() + 8, y = bar.center().y();
-      painter.drawPolygon(QPolygon{{x, y - 4}, {x + 4, y}, {x, y + 4}, {x - 4, y}});
-      painter.restore();
-    }
-    if (std::find(members_.begin(), members_.end(), *id) != members_.end()) {
-      painter.setPen(QPen(QColor("#ffe086"), 2));
-      painter.drawRect(bar.adjusted(-2, -2, 2, 2));
-    }
-  }
-  painter.end();
   canvas_->setFixedSize(image.size());
   canvas_->setPixmap(QPixmap::fromImage(image));
 

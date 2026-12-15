@@ -53,6 +53,7 @@
 #include "media_cli.hpp"
 #include "media_broker.hpp"
 #include "gl_viewport.hpp"
+#include "pure_native_battle_entry.hpp"
 #include "viewport_presentation.hpp"
 #include "dialogue_skip_overlay.hpp"
 #include "frame_stream.hpp"
@@ -1035,6 +1036,13 @@ int main(int argc,char** argv){
                     "  --menu-command-line   Show the conditional CommandLine Battle preview button\n"
                     "  --media FILE          Preview AVI/WAV media without the game\n"
                     "  --media-test          Decode a preview silently and write --media-report FILE\n"
+                    "  --native-battle MODE  Launch a pure-native playable battle without Wine (standard|power|veterancy|roster)\n"
+                    "  --battle-assets DIR   Installed game assets root for --native-battle (default: working/game-nocd)\n"
+                    "  --battle-seed N       Random seed for --native-battle (default: 17)\n"
+                    "  --battle-save FILE    Load a saved .mnw battle checkpoint in --native-battle\n"
+                    "  --battle-commander    Start --native-battle with multi-unit commander controls enabled\n"
+                    "  --native-battle-report FILE  Run automated pure-native live verification/benchmark and write JSON\n"
+                    "  --native-battle-ticks N      Tick count for --native-battle-report (default: 120)\n"
                     "  --software-rendering  Use Mesa software rendering for Qt and Wine\n"
                     "  --resident-world      Resident GPU World with --live-menus --native-commands\n"
                     "  --native-commands     Native command/GPU presentation (default for game launches)\n"
@@ -1097,6 +1105,13 @@ int main(int argc,char** argv){
     parser.addOption({"battle-results","Preview battle results: victory or defeat.","mode"});
     parser.addOption({"menu-assets","Installation root for main-menu assets.","directory"});
     parser.addOption({"menu-command-line","Show CommandLine Battle in the menu preview."});
+    parser.addOption({"native-battle","Launch a pure-native playable battle without Wine: standard, power, veterancy, or roster.","mode"});
+    parser.addOption({"battle-assets","Installed game assets root for --native-battle.","directory"});
+    parser.addOption({"battle-seed","Random seed for --native-battle.","seed","17"});
+    parser.addOption({"battle-save","Saved .mnw checkpoint to resume in --native-battle.","file"});
+    parser.addOption({"battle-commander","Enable multi-unit commander controls in --native-battle."});
+    parser.addOption({"native-battle-report","Run bounded pure-native verification/benchmark and write JSON.","file"});
+    parser.addOption({"native-battle-ticks","Tick count for --native-battle-report.","ticks","120"});
     parser.addOption({"software-rendering","Use Mesa software rendering for this shell and its Wine child."});
     parser.addOption({"renderer","Presentation backend: opengl or native.","backend","opengl"});
     parser.addOption({"fullscreen","Start the OpenGL viewport fullscreen; F9 toggles."});
@@ -1157,6 +1172,26 @@ int main(int argc,char** argv){
     if(parser.isSet("audio-preflight") || parser.isSet("audio-path-policy") || parser.isSet("audio-map") || parser.isSet("audio-sound") || parser.isSet("audio-report"))parser.showHelp(2);
     if(parser.isSet("media") || parser.isSet("media-server-test"))return runMedia(app,parser);
     if(parser.isSet("media-test") || parser.isSet("media-probe"))parser.showHelp(2);
+    if(parser.isSet("native-battle")){
+        bool seedOk=false;
+        const auto seed=parser.value("battle-seed").toUInt(&seedOk);
+        if(!seedOk){std::fputs("--battle-seed must be an unsigned 32-bit integer\n",stderr);return 2;}
+        bool ticksOk=false;
+        const auto bTicks=parser.value("native-battle-ticks").toUInt(&ticksOk);
+        if(!ticksOk || bTicks==0){std::fputs("--native-battle-ticks must be a positive integer\n",stderr);return 2;}
+        const QString assets=parser.isSet("battle-assets")
+            ? parser.value("battle-assets")
+            : QDir(parser.value("repo")).filePath("working/game-nocd");
+        return runPureNativeBattle(
+            app, parser.value("native-battle"), assets, seed,
+            parser.isSet("battle-save") ? parser.value("battle-save") : QString{},
+            parser.isSet("battle-commander"), presentation.fullscreen, presentation.scaling,
+            parser.isSet("native-battle-report") ? parser.value("native-battle-report") : QString{},
+            bTicks, parser.isSet("smoke-test"));
+    }
+    if(parser.isSet("battle-assets") || parser.isSet("battle-seed") || parser.isSet("battle-save") ||
+       parser.isSet("battle-commander") || parser.isSet("native-battle-report") || parser.isSet("native-battle-ticks"))
+        parser.showHelp(2);
     if(parser.isSet("live-menu-test")&&(!parser.isSet("live-menus")||parser.isSet("smoke-test")||QFileInfo::exists(parser.value("live-menu-test"))))parser.showHelp(2);
     const bool menuPreview=parser.isSet("main-menu") || parser.isSet("quick-battle-menu") || parser.isSet("mini-menu") || parser.isSet("battle-results") || parser.isSet("quick-battle-results") || parser.isSet("map-selection") || parser.isSet("load-game") || parser.isSet("save-game") || parser.isSet("preferences") || parser.isSet("join-multiplayer") || parser.isSet("create-multiplayer") || parser.isSet("multiplayer-game-selection") || parser.isSet("single-player-battle") || parser.isSet("multiplayer-lobby") || parser.isSet("region-entry") || parser.isSet("character-screen") || parser.isSet("grimoire") || parser.isSet("spellbox") || parser.isSet("spell-research") || parser.isSet("realm-viewer");
     if(displayOptions && menuPreview){std::fputs("Fullscreen/scaling options apply to the OpenGL viewport.\n",stderr);return 2;}

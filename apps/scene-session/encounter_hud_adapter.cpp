@@ -1,5 +1,8 @@
 #include "encounter_hud_adapter.hpp"
 #include "../../reconstruction/rendering/terrain_camera.hpp"
+#include <QPainter>
+#include <QPen>
+#include <QPolygon>
 #include <algorithm>
 #include <cmath>
 
@@ -347,6 +350,97 @@ hud::HudSnapshot buildEncounterHudSnapshot(const EncounterScene &scene,
   }
 
   return snap;
+}
+
+void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
+                            const std::vector<SceneIdentity> &selection,
+                            encounter::BattleMode mode,
+                            const QRectF &targetRect) {
+  const auto status = scene.battle();
+  if (!status)
+    return;
+  const auto &committed = scene.committed();
+  const auto &actors = committed.world.creatures;
+  const auto &vp = scene.viewport();
+  const double sceneW = double(vp.right - vp.left);
+  const double sceneH = double(vp.bottom - vp.top);
+
+  painter.save();
+  if (!targetRect.isEmpty() && sceneW > 0.0 && sceneH > 0.0) {
+    painter.setClipRect(targetRect);
+    painter.translate(targetRect.topLeft());
+    painter.scale(targetRect.width() / sceneW, targetRect.height() / sceneH);
+  }
+
+  if (status->power) {
+    const auto &site = *status->power;
+    const bool blue = site.player >= 0, red = site.enemy >= 0;
+    const QColor tint(blue == red ? "#ffda82" : blue ? "#78dafa" : "#ff8e75");
+    // Use the same submitted terrain anchor as ground picking. Fine creature
+    // coordinates include a half-cell offset which belongs to the sprite only.
+    const auto d = committed.world.dimensions;
+    const auto cell = std::size_t((site.stand.z * d.y + site.stand.y) * d.x + site.stand.x);
+    for (const auto &row : scene.frame().queue) {
+      if (!row.ordinaryTerrainBody || row.cell != cell || !row.draw.visible)
+        continue;
+      const int x = row.draw.anchorX, y = row.draw.anchorY;
+      const QPolygon diamond{{x, y - 15}, {x + 30, y}, {x, y + 15}, {x - 30, y}};
+      painter.save();
+      painter.setRenderHint(QPainter::Antialiasing);
+      painter.setPen(QPen(QColor("#101724"), 5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+      painter.drawPolygon(diamond);
+      painter.setPen(QPen(tint, 2, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+      painter.drawPolygon(diamond);
+      if (!blue && !red) {
+        painter.setBrush(tint);
+        painter.drawPolygon(QPolygon{{x, y - 6}, {x + 7, y}, {x, y + 6}, {x - 7, y}});
+      }
+      painter.restore();
+    }
+  }
+
+  for (const auto &entry : scene.frame().queue) {
+    const auto &id = entry.actor;
+    if (!id || id->family != game::Family::creature || !entry.draw.visible ||
+        !scene.selectable(*id))
+      continue;
+    const auto &a = actors.at(id->slot).ai;
+    const auto &resource = scene.scene().resources().resident(entry.draw.resource);
+    const auto &frame = std::get<assets::Sprite>(resource.image).frames.at(entry.draw.frame);
+    const auto left = entry.draw.anchorX - frame.originX;
+    const auto top = entry.draw.anchorY - frame.originY;
+    const QRect bar(left + int(frame.width) / 2 - 19, top - 10, 38, 5);
+    painter.fillRect(bar.adjusted(-1, -1, 1, 1), Qt::black);
+    painter.fillRect(bar.left(), bar.top(),
+                     a.maximumHealth > 0 ? int(38 * a.health / a.maximumHealth) : 0,
+                     bar.height(), a.owner ? QColor("#ff675a") : QColor("#4fcaff"));
+    if (encounter::isVeterancyBattle(mode)) {
+      const auto progress = encounter::veterancy(committed, {id->slot, id->generation});
+      if (progress) {
+        painter.save();
+        painter.setPen(QPen(Qt::black, 1));
+        painter.setBrush(QColor("#ffda82"));
+        for (unsigned i = 0; i < progress->rank; ++i) {
+          const int x = bar.left() - 8 - int(i) * 8, y = bar.center().y();
+          painter.drawPolygon(QPolygon{{x, y - 4}, {x + 4, y}, {x, y + 4}, {x - 4, y}});
+        }
+        painter.restore();
+      }
+    }
+    if (a.bloodLust) {
+      painter.save();
+      painter.setPen(QPen(Qt::black, 1));
+      painter.setBrush(QColor("#ff3b30"));
+      const int x = bar.right() + 8, y = bar.center().y();
+      painter.drawPolygon(QPolygon{{x, y - 4}, {x + 4, y}, {x, y + 4}, {x - 4, y}});
+      painter.restore();
+    }
+    if (std::find(selection.begin(), selection.end(), *id) != selection.end()) {
+      painter.setPen(QPen(QColor("#ffe086"), 2));
+      painter.drawRect(bar.adjusted(-2, -2, 2, 2));
+    }
+  }
+  painter.restore();
 }
 
 } // namespace mnm::scene

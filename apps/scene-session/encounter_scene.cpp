@@ -2,6 +2,7 @@
 #include "../native-encounter/encounter.hpp"
 #include "../../reconstruction/rendering/terrain_camera.hpp"
 #include <algorithm>
+#include <chrono>
 #include <iterator>
 #include <stdexcept>
 
@@ -76,7 +77,9 @@ EncounterScene EncounterScene::open(const std::filesystem::path &install,
 }
 
 EncounterScene::EncounterScene(const std::filesystem::path &install,
-                               game::State saved)
+                               game::State saved,
+                               QOpenGLContext *shareContext,
+                               QOffscreenSurface *externalSurface)
     : simulation_([&] {
         const bool mana = encounter::isManaBattle(saved.campaign);
         const bool mixed = mana || (saved.campaign.size() >= 8 &&
@@ -99,7 +102,8 @@ EncounterScene::EncounterScene(const std::filesystem::path &install,
         profile_ = std::make_shared<const command_session::NativeCreatureProfile>(
             std::move(profile.native));
         return session;
-      }()) {
+      }()),
+      gl_(shareContext, externalSurface) {
   auto &manifest = manifest_;
   const auto &c = committed();
   auto source = nativeSceneSnapshot(c, bindings_, 1, ++revision_);
@@ -115,6 +119,7 @@ EncounterScene::EncounterScene(const std::filesystem::path &install,
 }
 
 void EncounterScene::redraw(SceneFramePlan next) {
+  const auto renderStart = std::chrono::steady_clock::now();
   render::SceneBatchBudget budget;
   if (bindings_.animations.size() > 1) {
     budget.draws = 4096;
@@ -122,11 +127,18 @@ void EncounterScene::redraw(SceneFramePlan next) {
   }
   scene_->render(next, budget);
   frame_ = std::move(next);
+  lastStepTiming_.renderMs =
+      std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - renderStart)
+          .count();
 }
 
 void EncounterScene::publish(SceneSourceSnapshot source) {
   const auto tick = source.tick;
+  const auto prepareStart = std::chrono::steady_clock::now();
   auto next = scene_->prepare(std::move(source));
+  lastStepTiming_.prepareMs =
+      std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - prepareStart)
+          .count();
   preparedTick_ = tick;
   redraw(std::move(next));
   tick_ = tick;
@@ -204,12 +216,18 @@ void EncounterScene::step() {
   if (auto status = battle(); status && status->result != BattleResult::playing &&
       committed().native.tick == tick_)
     return;
+  const auto totalStart = std::chrono::steady_clock::now();
+  lastStepTiming_ = {};
   // If a previous step committed but presentation failed, the scene must
   // recover that tick before another simulation step can be admitted.
   const auto before = committed().native.tick;
   if (before == tick_) {
+    const auto simStart = std::chrono::steady_clock::now();
     simulation_.step();
     current_.reset();
+    lastStepTiming_.simulationMs =
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - simStart)
+            .count();
   }
   const auto &c = committed();
   if (preparedTick_ == c.native.tick) {
@@ -219,6 +237,10 @@ void EncounterScene::step() {
   } else {
     publishState(c);
   }
+  lastStepTiming_.tick = tick_;
+  lastStepTiming_.totalMs =
+      std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - totalStart)
+          .count();
 }
 
 void EncounterScene::pan(int horizontal, int vertical) {

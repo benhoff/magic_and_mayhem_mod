@@ -4,9 +4,12 @@
 #include "../gameplay-hud/hud_snapshot.hpp"
 #include "../native-encounter/encounter.hpp"
 #include <QPoint>
+#include <QRectF>
 #include <QString>
 #include <optional>
 #include <vector>
+
+class QPainter;
 
 namespace mnm::scene {
 
@@ -58,5 +61,13 @@ inline encounter::Directive toEncounterDirective(hud::CommanderDirective d) {
 // Never mutates or steps the simulation.
 hud::HudSnapshot buildEncounterHudSnapshot(const EncounterScene &scene,
                                            const EncounterHudViewState &view);
+
+// Draw battlefield unit health bars, power-site diamond, veterancy/Blood Lust pips,
+// and selection rings over either native scene coordinates (empty targetRect) or
+// a scaled viewport imageRect.
+void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
+                            const std::vector<SceneIdentity> &selection,
+                            encounter::BattleMode mode,
+                            const QRectF &targetRect = {});
 
 } // namespace mnm::scene

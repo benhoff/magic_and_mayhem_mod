@@ -1,0 +1,1104 @@
+#include "pure_native_battle.hpp"
+#include "pure_native_battle_entry.hpp"
+#include <QApplication>
+#include <QComboBox>
+#include <QCoreApplication>
+#include <QFileDialog>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QLabel>
+#include <QLineEdit>
+#include <QPushButton>
+#include <QRegularExpressionValidator>
+#include <QSaveFile>
+#include <QShortcut>
+#include <QShowEvent>
+#include <QTimer>
+#include <QVBoxLayout>
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <numeric>
+#include <stdexcept>
+#include <utility>
+
+namespace {
+using namespace mnm;
+using namespace mnm::scene;
+
+QString describeOrder(const EncounterOrderTarget &order) {
+  if (const auto *actor = std::get_if<SceneIdentity>(&order))
+    return QStringLiteral("Attack #%1").arg(actor->slot);
+  const auto p = std::get<game::Point>(order);
+  return QStringLiteral("Move (%1, %2)").arg(p.x).arg(p.y);
+}
+
+int timerIntervalMs(double speedMultiplier) {
+  const double clamped = std::clamp(speedMultiplier, 0.25, 4.0);
+  return std::max(10, int(std::round(50.0 / clamped)));
+}
+
+QJsonObject summarizeSeries(std::vector<double> values) {
+  QJsonObject obj;
+  obj["count"] = qint64(values.size());
+  if (values.empty())
+    return obj;
+  std::sort(values.begin(), values.end());
+  const auto percentile = [&](double p) {
+    const double idx = p * double(values.size() - 1);
+    const std::size_t lo = std::size_t(std::floor(idx));
+    const std::size_t hi = std::min(values.size() - 1, lo + 1);
+    const double frac = idx - double(lo);
+    return values[lo] * (1.0 - frac) + values[hi] * frac;
+  };
+  const double sum = std::accumulate(values.begin(), values.end(), 0.0);
+  obj["min"] = values.front();
+  obj["median"] = percentile(0.5);
+  obj["p95"] = percentile(0.95);
+  obj["max"] = values.back();
+  obj["mean"] = sum / double(values.size());
+  return obj;
+}
+
+int modeComboIndex(encounter::BattleMode mode) {
+  switch (mode) {
+  case encounter::BattleMode::standard:
+    return 0;
+  case encounter::BattleMode::power:
+    return 1;
+  case encounter::BattleMode::veterancy:
+    return 2;
+  case encounter::BattleMode::roster:
+    return 3;
+  }
+  return 3;
+}
+
+encounter::BattleMode modeFromComboIndex(int index) {
+  switch (index) {
+  case 0:
+    return encounter::BattleMode::standard;
+  case 1:
+    return encounter::BattleMode::power;
+  case 2:
+    return encounter::BattleMode::veterancy;
+  case 3:
+  default:
+    return encounter::BattleMode::roster;
+  }
+}
+
+} // namespace
+
+std::optional<mnm::encounter::BattleMode> parseNativeBattleMode(const QString &name) {
+  const auto lower = name.trimmed().toLower();
+  if (lower == QStringLiteral("standard"))
+    return encounter::BattleMode::standard;
+  if (lower == QStringLiteral("power") || lower == QStringLiteral("mana"))
+    return encounter::BattleMode::power;
+  if (lower == QStringLiteral("veterancy"))
+    return encounter::BattleMode::veterancy;
+  if (lower == QStringLiteral("roster"))
+    return encounter::BattleMode::roster;
+  return std::nullopt;
+}
+
+QString nativeBattleModeName(mnm::encounter::BattleMode mode) {
+  switch (mode) {
+  case encounter::BattleMode::standard:
+    return QStringLiteral("standard");
+  case encounter::BattleMode::power:
+    return QStringLiteral("power");
+  case encounter::BattleMode::veterancy:
+    return QStringLiteral("veterancy");
+  case encounter::BattleMode::roster:
+    return QStringLiteral("roster");
+  }
+  return QStringLiteral("roster");
+}
+
+PureNativeBattleWindow::PureNativeBattleWindow(PureNativeBattleOptions options, QWidget *parent)
+    : QWidget(parent),
+      options_(std::move(options)),
+      install_(options_.assetsRoot),
+      mode_(options_.mode),
+      commanderEnabled_(options_.commander),
+      timer_(new QTimer(this)),
+      initTimer_(new QTimer(this)),
+      benchmarkTimer_(new QTimer(this)) {
+  auto *layout = new QVBoxLayout(this);
+  layout->setContentsMargins(0, 0, 0, 0);
+  layout->setSpacing(0);
+
+  viewport_ = new GlViewport(this);
+  viewport_->setObjectName(QStringLiteral("battlefield"));
+  viewport_->setScaling(options_.scaling);
+  viewport_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+  viewport_->setMinimumSize(640, 384);
+  viewport_->frameOverlay = [this](QPainter &painter) {
+    if (!session_)
+      return;
+    paintEncounterOverlays(painter, *session_, members_, mode_, viewport_->imageRect());
+  };
+
+  hud_ = new hud::GameplayHudWidget(viewport_, this);
+  layout->addWidget(hud_);
+
+  // Mode selector, Seed, and New battle controls in the mission bar.
+  auto *leading = hud_->missionOverlay()->leadingControlsLayout();
+
+  auto *modeLabel = new QLabel(QStringLiteral("Mode"));
+  modeLabel->setStyleSheet(QStringLiteral("color:#cfc6b0; font-weight:600;"));
+  leading->addWidget(modeLabel);
+
+  modeCombo_ = new QComboBox;
+  modeCombo_->setObjectName(QStringLiteral("modeSelector"));
+  modeCombo_->setFocusPolicy(Qt::ClickFocus);
+  modeCombo_->addItems({QStringLiteral("Standard"), QStringLiteral("Power"),
+                        QStringLiteral("Veterancy"), QStringLiteral("Roster")});
+  modeCombo_->setCurrentIndex(modeComboIndex(mode_));
+  connect(modeCombo_, qOverload<int>(&QComboBox::activated), this, [this](int idx) {
+    action([this, idx] {
+      mode_ = modeFromComboIndex(idx);
+      bool ok = false;
+      const auto value = seed_->text().toUInt(&ok);
+      start({}, ok ? value : options_.seed);
+    });
+  });
+  leading->addWidget(modeCombo_);
+
+  auto *seedLabel = new QLabel(QStringLiteral("Seed"));
+  seedLabel->setStyleSheet(QStringLiteral("color:#cfc6b0; font-weight:600;"));
+  leading->addWidget(seedLabel);
+
+  seed_ = new QLineEdit(QString::number(options_.seed));
+  seed_->setObjectName(QStringLiteral("seed"));
+  seed_->setFocusPolicy(Qt::ClickFocus);
+  seed_->setAccessibleName(QStringLiteral("New battle seed"));
+  seed_->setValidator(new QRegularExpressionValidator(QRegularExpression("[0-9]{1,10}"), seed_));
+  seed_->setFixedWidth(seed_->fontMetrics().horizontalAdvance(QStringLiteral("0000000000")) + 20);
+  seed_->setToolTip(QStringLiteral("New battle uses this seed. Restart repeats the current battle."));
+  leading->addWidget(seed_);
+
+  auto *newBattle = new QPushButton(QStringLiteral("New battle"));
+  newBattle->setObjectName(QStringLiteral("New battle"));
+  newBattle->setFocusPolicy(Qt::NoFocus);
+  connect(newBattle, &QPushButton::clicked, this, [this] {
+    action([this] {
+      bool ok = false;
+      const auto value = seed_->text().toUInt(&ok);
+      if (!ok)
+        throw std::invalid_argument("Enter a seed from 0 to 4294967295");
+      start({}, value);
+    });
+  });
+  leading->addWidget(newBattle);
+
+  fullscreenShortcut_ = new QShortcut(QKeySequence(Qt::Key_F9), this);
+  fullscreenShortcut_->setContext(Qt::ApplicationShortcut);
+  connect(fullscreenShortcut_, &QShortcut::activated, this, [this] {
+    if (isFullScreen())
+      showNormal();
+    else
+      showFullScreen();
+  });
+
+  // Direct native Qt cursor & input router mapped through GlViewport::imagePoint.
+  router_ = new hud::NativeInputRouter(viewport_, this, this);
+  router_->loadCursorsFromDirectory(install_ / "Cursors");
+
+  hud::ViewportPickAdapter pickAdapter;
+  pickAdapter.pickActor = [this](QPoint widgetPos) -> std::optional<hud::UnitId> {
+    if (!session_)
+      return std::nullopt;
+    const auto scenePos = toScenePoint(widgetPos);
+    if (!scenePos)
+      return std::nullopt;
+    const auto hit = session_->pickActor(scenePos->x(), scenePos->y());
+    return hit ? std::optional{toHudUnitId(*hit)} : std::nullopt;
+  };
+  pickAdapter.pickGround = [this](QPoint widgetPos) -> std::optional<hud::CellCoord> {
+    if (!session_)
+      return std::nullopt;
+    const auto scenePos = toScenePoint(widgetPos);
+    if (!scenePos)
+      return std::nullopt;
+    const auto ground = session_->pickGround(scenePos->x(), scenePos->y());
+    return ground ? std::optional{hud::CellCoord{ground->x, ground->y, ground->z}} : std::nullopt;
+  };
+  pickAdapter.pickBoxActors = [this](QRect widgetBounds) -> std::vector<hud::UnitId> {
+    return pickBoxFriendly(widgetBounds);
+  };
+  pickAdapter.isFriendly = [this](hud::UnitId id) -> bool {
+    if (!session_)
+      return false;
+    const auto sid = fromHudUnitId(id);
+    if (!session_->selectable(sid))
+      return false;
+    return session_->committed().world.creatures.at(sid.slot).ai.owner == 0;
+  };
+  pickAdapter.isEnemy = [this](hud::UnitId id) -> bool {
+    if (!session_)
+      return false;
+    const auto sid = fromHudUnitId(id);
+    if (!session_->selectable(sid))
+      return false;
+    return session_->committed().world.creatures.at(sid.slot).ai.owner != 0;
+  };
+  pickAdapter.hasOrderableSelection = [this]() -> bool {
+    const auto sel = selection();
+    return session_ && sel && session_->selectable(*sel) &&
+           session_->committed().world.creatures.at(sel->slot).ai.owner == 0;
+  };
+  pickAdapter.isPlaying = [this]() -> bool {
+    return session_ && session_->battle() && session_->battle()->result == BattleResult::playing;
+  };
+  pickAdapter.isCommanderEnabled = [this]() -> bool { return commanderEnabled_; };
+  pickAdapter.aimingSpellId = [this]() -> std::optional<unsigned> { return aiming_; };
+  pickAdapter.activeDirective = [this]() -> hud::CommanderDirective { return directive_; };
+  router_->setPickAdapter(std::move(pickAdapter));
+
+  // Connect NativeInputRouter semantic signals.
+  connect(router_, &hud::NativeInputRouter::actorClickRequested, this,
+          [this](QPoint pos, bool shift) { action([&] { handleActorClick(pos, shift); }); });
+  connect(router_, &hud::NativeInputRouter::boxSelectionRequested, this,
+          [this](std::vector<hud::UnitId> picked) {
+            action([&] {
+              cancel();
+              members_.clear();
+              for (const auto &uid : picked)
+                members_.push_back(fromHudUnitId(uid));
+            });
+          });
+  connect(router_, &hud::NativeInputRouter::orderClickRequested, this,
+          [this](QPoint pos, bool queued) { action([&] { handleOrderClick(pos, queued); }); });
+  connect(router_, &hud::NativeInputRouter::aimClickRequested, this,
+          [this](unsigned spell, QPoint pos) { action([&] { handleAimClick(spell, pos); }); });
+  connect(router_, &hud::NativeInputRouter::directiveClickRequested, this,
+          [this](hud::CommanderDirective directive, QPoint pos) {
+            action([&] { handleDirectiveClick(directive, pos); });
+          });
+  connect(router_, &hud::NativeInputRouter::hoverChanged, this,
+          [this](std::optional<hud::UnitId> unit, QPoint pos) {
+            hovered_ = unit ? std::optional{fromHudUnitId(*unit)} : std::nullopt;
+            hoverPos_ = pos;
+            refreshHudOnly();
+          });
+  connect(router_, &hud::NativeInputRouter::cameraPanRequested, this,
+          [this](int dx, int dy) { action([&] { session_->pan(dx, dy); }); });
+  connect(router_, &hud::NativeInputRouter::cameraRotateRequested, this,
+          [this](bool clockwise) { action([&] { session_->rotateCamera(clockwise); }); });
+  connect(router_, &hud::NativeInputRouter::spellHotkeyRequested, this,
+          [this](const QString &hotkey) { hud_->triggerSpellHotkey(hotkey); });
+  connect(router_, &hud::NativeInputRouter::directiveHotkeyRequested, this,
+          [this](hud::CommanderDirective directive) {
+            action([&] {
+              if (directive == hud::CommanderDirective::stop) {
+                if (session_->stopGroup(members_))
+                  feedback_ = QStringLiteral("Stopped selected units");
+                else
+                  feedback_ = QStringLiteral("Select one of your blue units first");
+              } else {
+                cancel();
+                directive_ = directive;
+                feedback_ = directive == hud::CommanderDirective::guard
+                                ? QStringLiteral("Guard • Click another blue unit to protect")
+                                : QStringLiteral("Patrol • Click ground for the turnaround point");
+              }
+            });
+          });
+  connect(router_, &hud::NativeInputRouter::toggleCommanderRequested, this,
+          [this] { setCommander(!commanderEnabled_); });
+  connect(router_, &hud::NativeInputRouter::spaceActionRequested, this, [this] {
+    if (hud_->triggerDialogueSkip())
+      return;
+    action([this] { togglePlayPause(); });
+  });
+  connect(router_, &hud::NativeInputRouter::cancelRequested, this, [this] {
+    cancel();
+    refreshHudOnly();
+  });
+
+  // Connect GameplayHudWidget semantic signals.
+  connect(hud_, &hud::GameplayHudWidget::playPauseToggled, this,
+          [this] { action([this] { togglePlayPause(); }); });
+  connect(hud_, &hud::GameplayHudWidget::stepRequested, this,
+          [this] { action([this] { session_->step(); }); });
+  connect(hud_, &hud::GameplayHudWidget::speedChanged, this,
+          [this](double mult) { action([&] { setSpeed(mult); }); });
+  connect(hud_, &hud::GameplayHudWidget::restartRequested, this,
+          [this] { action([this] { start({}, session_->committed().seed); }); });
+  connect(hud_, &hud::GameplayHudWidget::saveRequested, this,
+          [this] { action([this] { file(true); }); });
+  connect(hud_, &hud::GameplayHudWidget::loadRequested, this,
+          [this] { action([this] { file(false); }); });
+  connect(hud_, &hud::GameplayHudWidget::outcomeContinueRequested, this, [this] {
+    feedback_ = QStringLiteral("Battle complete • Use Restart or Load to play again");
+    refreshHudOnly();
+  });
+  connect(hud_, &hud::GameplayHudWidget::dialogueSkipRequested, this,
+          [this](std::uint32_t, std::uint32_t, std::uint32_t) {
+            dialogue_.reset();
+            refreshHudOnly();
+          });
+  connect(hud_, &hud::GameplayHudWidget::cameraMoveToCellRequested, this,
+          [this](hud::CellCoord cell) {
+            action([&] { session_->centerCameraOnCell({cell.x, cell.y, cell.z}); });
+          });
+  connect(hud_, &hud::GameplayHudWidget::minimapOrderRequested, this,
+          [this](hud::CellCoord cell, bool queued) {
+            action([&] { handleMinimapOrder(cell, queued); });
+          });
+  connect(hud_, &hud::GameplayHudWidget::spellCastRequested, this,
+          [this](unsigned spellId) { action([&] { choose(spellId); }); });
+  connect(hud_, &hud::GameplayHudWidget::focusWizardRequested, this, [this] {
+    action([this] {
+      const auto status = session_->battle();
+      if (!status || !session_->selectable(status->wizard))
+        return;
+      cancel();
+      members_ = {status->wizard};
+      const auto pos = session_->committed().world.creatures.at(status->wizard.slot).ai.position;
+      session_->centerCameraOnCell({pos.x, pos.y, pos.z});
+    });
+  });
+  connect(hud_, &hud::GameplayHudWidget::selectAllRequested, this,
+          [this] { action([this] { selectGroup({}); }); });
+  connect(hud_, &hud::GameplayHudWidget::rosterUnitClicked, this,
+          [this](hud::UnitId uid, bool toggle) {
+            action([&] {
+              const auto sid = fromHudUnitId(uid);
+              if (!session_->selectable(sid))
+                return;
+              if (toggle) {
+                const auto it = std::find(members_.begin(), members_.end(), sid);
+                if (it != members_.end())
+                  members_.erase(it);
+                else if (friendlyCreature(sid))
+                  members_.push_back(sid);
+              } else {
+                members_ = {sid};
+              }
+            });
+          });
+  connect(hud_, &hud::GameplayHudWidget::formationSelected, this,
+          [this](hud::Formation f) { action([&] { formation_ = f; }); });
+  connect(hud_, &hud::GameplayHudWidget::stanceSelected, this,
+          [this](hud::Stance s) { action([&] { stance_ = s; }); });
+  connect(hud_, &hud::GameplayHudWidget::directiveSelected, this,
+          [this](hud::CommanderDirective directive) {
+            action([&] {
+              if (directive == hud::CommanderDirective::stop) {
+                if (session_->stopGroup(members_))
+                  feedback_ = QStringLiteral("Stopped selected units");
+                else
+                  feedback_ = QStringLiteral("Select one of your blue units first");
+              } else {
+                cancel();
+                directive_ = directive;
+                feedback_ = directive == hud::CommanderDirective::guard
+                                ? QStringLiteral("Guard • Click another blue unit to protect")
+                                : QStringLiteral("Patrol • Click ground for the turnaround point");
+              }
+            });
+          });
+
+  connect(timer_, &QTimer::timeout, this, [this] { action([this] { session_->step(); }); });
+  connect(viewport_, &GlViewport::frameSwapped, this, [this] {
+    if (benchmarkStarted_ && !benchmarkDone_)
+      ++benchmarkSwaps_;
+    if (!session_)
+      ensureSessionInitialized(false);
+  });
+
+  connect(initTimer_, &QTimer::timeout, this, [this] {
+    if (session_) {
+      initTimer_->stop();
+      return;
+    }
+    ++initAttempts_;
+    ensureSessionInitialized(initAttempts_ >= 25);
+  });
+
+  connect(benchmarkTimer_, &QTimer::timeout, this, [this] { stepBenchmarkTick(); });
+
+  resize(1280, 920);
+  setWindowTitle(QStringLiteral("Magic & Mayhem • Pure Native Battle"));
+
+  if (viewport_->ready())
+    ensureSessionInitialized(false);
+}
+
+PureNativeBattleWindow::~PureNativeBattleWindow() {
+  timer_->stop();
+  initTimer_->stop();
+  benchmarkTimer_->stop();
+  if (viewport_) {
+    viewport_->frameOverlay = {};
+    viewport_->setGpuFrame({});
+  }
+  session_.reset();
+}
+
+void PureNativeBattleWindow::showEvent(QShowEvent *event) {
+  QWidget::showEvent(event);
+  if (!session_ && !initTimer_->isActive())
+    initTimer_->start(16);
+}
+
+void PureNativeBattleWindow::initializeForTests() {
+  if (!session_)
+    ensureSessionInitialized(true);
+}
+
+void PureNativeBattleWindow::ensureSessionInitialized(bool allowFallback) {
+  if (session_)
+    return;
+  const bool rasterMode = mnm::render::GlBlitter::isolatedRecoveryEnabled();
+  const bool glReady = !rasterMode && viewport_->ready() && viewport_->context() != nullptr;
+  if (!glReady && !rasterMode && !allowFallback)
+    return;
+  initTimer_->stop();
+  try {
+    start(options_.checkpoint, options_.seed);
+    display();
+    if (options_.smokeTest && !options_.benchmarkReport) {
+      QTimer::singleShot(150, qApp, &QCoreApplication::quit);
+    } else if (options_.benchmarkReport) {
+      QTimer::singleShot(50, this, [this] { beginBenchmarkIfConfigured(); });
+    }
+  } catch (const std::exception &error) {
+    feedback_ = QString::fromUtf8(error.what());
+    std::fprintf(stderr, "Pure-native battle initialization failed: %s\n", error.what());
+    if (options_.benchmarkReport)
+      finishBenchmark(false, feedback_);
+    else if (options_.smokeTest)
+      QCoreApplication::exit(9);
+  }
+}
+
+std::optional<QPoint> PureNativeBattleWindow::toScenePoint(const QPoint &widgetPos) const {
+  if (!viewport_ || !session_)
+    return std::nullopt;
+  QPoint scenePt;
+  if (!viewport_->imagePoint(QPointF(widgetPos), scenePt, false))
+    return std::nullopt;
+  return scenePt;
+}
+
+QRect PureNativeBattleWindow::toSceneRect(const QRect &widgetRect) const {
+  if (!viewport_ || !session_)
+    return {};
+  const QRectF imgRect = viewport_->imageRect();
+  if (imgRect.isEmpty())
+    return {};
+  const QRectF clipped = QRectF(widgetRect.normalized()).intersected(imgRect);
+  if (clipped.isEmpty())
+    return {};
+  QPoint tl, br;
+  if (!viewport_->imagePoint(clipped.topLeft(), tl, true) ||
+      !viewport_->imagePoint(clipped.bottomRight(), br, true))
+    return {};
+  const auto &vp = session_->viewport();
+  const QRect sceneBounds(vp.left, vp.top, vp.right - vp.left, vp.bottom - vp.top);
+  return QRect(tl, br).normalized().intersected(sceneBounds);
+}
+
+void PureNativeBattleWindow::pause() { timer_->stop(); }
+
+void PureNativeBattleWindow::togglePlayPause() {
+  if (!session_)
+    return;
+  if (timer_->isActive()) {
+    pause();
+  } else if (session_->battle() && session_->battle()->result == BattleResult::playing) {
+    timer_->start(timerIntervalMs(speedMultiplier_));
+  }
+}
+
+void PureNativeBattleWindow::setSpeed(double multiplier) {
+  speedMultiplier_ = std::clamp(multiplier, 0.25, 4.0);
+  if (timer_->isActive())
+    timer_->start(timerIntervalMs(speedMultiplier_));
+}
+
+void PureNativeBattleWindow::start(std::optional<std::filesystem::path> checkpoint,
+                                   std::uint32_t seed) {
+  pause();
+  const bool rasterMode = mnm::render::GlBlitter::isolatedRecoveryEnabled();
+  const bool useSharedGl = !rasterMode && viewport_->ready() && viewport_->context() != nullptr;
+  QOpenGLContext *shareContext = useSharedGl ? viewport_->context() : nullptr;
+
+  auto next = std::make_unique<EncounterScene>(
+      install_,
+      checkpoint ? game::readSnapshot(*checkpoint)
+                 : encounter::newBattle(install_, mode_, seed),
+      shareContext);
+  const auto status = next->battle();
+  if (!status)
+    throw std::invalid_argument("Load a human versus AI battle save");
+  mode_ = encounter::battleMode(next->world().state().campaign);
+  if (modeCombo_)
+    modeCombo_->setCurrentIndex(modeComboIndex(mode_));
+
+  const QString titleSuffix =
+      mode_ == encounter::BattleMode::roster
+          ? QStringLiteral("Celtic Plains • Multi-species roster")
+          : mode_ == encounter::BattleMode::veterancy
+                ? QStringLiteral("Celtic Plains • Creature veterancy")
+                : mode_ == encounter::BattleMode::power
+                      ? QStringLiteral("Celtic Plains • Place of Power")
+                      : QStringLiteral("Celtic Plains • Wizard battle");
+  setWindowTitle(QStringLiteral("Magic & Mayhem (Pure Native) — %1").arg(titleSuffix));
+
+  // Release any previous GPU frame lease before destroying the previous GlBlitter.
+  viewport_->setGpuFrame({});
+  session_ = std::move(next);
+  gpuDirect_ = useSharedGl;
+
+  seed_->setText(QString::number(session_->committed().seed));
+  seed_->clearFocus();
+  members_ = {status->wizard};
+  hovered_.reset();
+  dialogue_.reset();
+  cancel();
+  feedback_ = checkpoint
+                  ? QStringLiteral("Battle loaded (pure native)")
+                  : QStringLiteral("Pure native • Defeat the red wizard. Protect your blue wizard.");
+}
+
+void PureNativeBattleWindow::action(const std::function<void()> &run) {
+  if (!session_)
+    return;
+  try {
+    run();
+    display();
+  } catch (const std::exception &error) {
+    pause();
+    feedback_ = QString::fromUtf8(error.what());
+    refreshHudOnly();
+  }
+}
+
+void PureNativeBattleWindow::file(bool save) {
+  if (!session_)
+    return;
+  pause();
+  router_->setSuspended(true);
+  QFileDialog dialog(this, save ? QStringLiteral("Save battle") : QStringLiteral("Load battle"));
+  dialog.setOption(QFileDialog::DontUseNativeDialog);
+  dialog.setAcceptMode(save ? QFileDialog::AcceptSave : QFileDialog::AcceptOpen);
+  dialog.setFileMode(save ? QFileDialog::AnyFile : QFileDialog::ExistingFile);
+  dialog.setNameFilter(QStringLiteral("Native battle (*.mnw)"));
+  dialog.setDefaultSuffix(QStringLiteral("mnw"));
+  const int accepted = dialog.exec();
+  router_->setSuspended(false);
+  if (!accepted)
+    return;
+  const auto path = dialog.selectedFiles().first().toStdString();
+  if (!save) {
+    start(path, 0);
+    return;
+  }
+  const auto result = game::writeSnapshot(path, session_->world().state(), true);
+  feedback_ = result.durable ? QStringLiteral("Saved tick %1").arg(session_->tick())
+                             : QString::fromStdString(result.detail);
+}
+
+void PureNativeBattleWindow::choose(unsigned spell) {
+  if (!session_)
+    return;
+  const auto wizard = session_->battle()->wizard;
+  members_ = {wizard};
+  cancel();
+  if (spell == 17 || spell == 19) {
+    try {
+      session_->cast(wizard, spell);
+    } catch (const std::invalid_argument &error) {
+      feedback_ = QString::fromUtf8(error.what());
+      return;
+    }
+    feedback_ = spell == 19 ? QStringLiteral("Faun summoned beside your wizard")
+                            : QStringLiteral("Crocodile summoned beside your wizard");
+  } else {
+    aiming_ = spell;
+    feedback_ = spell == 41 ? QStringLiteral("Cure • Click an injured ally")
+                : spell == 42 ? QStringLiteral("Blood Lust • Click a friendly creature")
+                              : QStringLiteral("Magic Sphere • Click an enemy");
+  }
+}
+
+void PureNativeBattleWindow::cancel() {
+  aiming_.reset();
+  directive_ = hud::CommanderDirective::none;
+  if (router_)
+    router_->resetTransientState();
+  feedback_.clear();
+}
+
+void PureNativeBattleWindow::setCommander(bool enabled) {
+  cancel();
+  commanderEnabled_ = enabled;
+  if (!enabled && members_.size() > 1)
+    members_.resize(1);
+  if (session_)
+    display();
+}
+
+bool PureNativeBattleWindow::friendlyCreature(SceneIdentity id) const {
+  if (!session_ || !session_->selectable(id))
+    return false;
+  const auto &a = session_->committed().world.creatures.at(id.slot).ai;
+  return !a.owner && encounter::isCombatCreature(a.type);
+}
+
+std::vector<hud::UnitId> PureNativeBattleWindow::pickBoxFriendly(const QRect &widgetBounds) const {
+  std::vector<hud::UnitId> result;
+  if (!session_)
+    return result;
+  const QRect area = toSceneRect(widgetBounds);
+  if (area.isEmpty())
+    return result;
+  for (const auto &entry : session_->frame().queue) {
+    const auto &id = entry.actor;
+    if (!id || !entry.draw.visible || !friendlyCreature(*id))
+      continue;
+    const auto uid = toHudUnitId(*id);
+    if (std::find(result.begin(), result.end(), uid) != result.end())
+      continue;
+    const auto &art = session_->scene().resources().resident(entry.draw.resource);
+    const auto &f = std::get<assets::Sprite>(art.image).frames.at(entry.draw.frame);
+    const int left = entry.draw.anchorX - f.originX;
+    const auto exposed = [&](const auto &run) {
+      const int y = entry.draw.anchorY - f.originY + int(run.row);
+      if (y < area.top() || y > area.bottom())
+        return false;
+      for (int x = std::max(left + int(run.left), area.left());
+           x < left + int(run.right) && x <= area.right(); ++x)
+        if (session_->pickActor(x, y) == id)
+          return true;
+      return false;
+    };
+    if (std::any_of(f.opaqueRuns.begin(), f.opaqueRuns.end(), exposed))
+      result.push_back(uid);
+  }
+  return result;
+}
+
+void PureNativeBattleWindow::selectGroup(std::optional<QRect> widgetBounds) {
+  if (!session_)
+    return;
+  cancel();
+  members_.clear();
+  if (!widgetBounds) {
+    const auto &state = session_->committed();
+    for (unsigned slot = 0; slot < state.world.creatures.size(); ++slot) {
+      const SceneIdentity id{game::Family::creature, slot, state.generations.at(slot)};
+      if (friendlyCreature(id))
+        members_.push_back(id);
+    }
+    return;
+  }
+  for (const auto &uid : pickBoxFriendly(*widgetBounds))
+    members_.push_back(fromHudUnitId(uid));
+}
+
+void PureNativeBattleWindow::handleActorClick(const QPoint &widgetPos, bool shiftToggle) {
+  const auto status = *session_->battle();
+  if (status.result != BattleResult::playing)
+    return;
+  const auto scenePos = toScenePoint(widgetPos);
+  if (!scenePos)
+    return;
+  const auto hit = session_->pickActor(scenePos->x(), scenePos->y());
+  const auto selected = selection();
+  if (shiftToggle && commanderEnabled_) {
+    if (!hit || !friendlyCreature(*hit))
+      return;
+    if (selected && !friendlyCreature(*selected))
+      members_.clear();
+    const auto it = std::find(members_.begin(), members_.end(), *hit);
+    if (it == members_.end())
+      members_.push_back(*hit);
+    else
+      members_.erase(it);
+  } else {
+    members_.clear();
+    if (hit)
+      members_.push_back(*hit);
+  }
+  feedback_.clear();
+}
+
+void PureNativeBattleWindow::handleOrderClick(const QPoint &widgetPos, bool queued) {
+  const auto status = *session_->battle();
+  if (status.result != BattleResult::playing)
+    return;
+  const auto scenePos = toScenePoint(widgetPos);
+  if (!scenePos)
+    return;
+  const auto selected = selection();
+  const auto directive = std::exchange(directive_, hud::CommanderDirective::none);
+  aiming_.reset();
+  if (!selected || !session_->selectable(*selected) ||
+      session_->committed().world.creatures.at(selected->slot).ai.owner != 0) {
+    feedback_ = QStringLiteral("Select one of your blue units first");
+    return;
+  }
+  const auto order = session_->requestGroup(members_, scenePos->x(), scenePos->y(),
+                                            toEncounterFormation(formation_),
+                                            toEncounterDirective(directive), queued);
+  if (!order)
+    feedback_ = QStringLiteral("Order unavailable here");
+  else if (directive == hud::CommanderDirective::guard)
+    feedback_ = QStringLiteral("Guarding #%1").arg(std::get<SceneIdentity>(*order).slot);
+  else if (directive == hud::CommanderDirective::patrol)
+    feedback_ = QStringLiteral("Patrol ordered");
+  else
+    feedback_ = (queued ? QStringLiteral("Queued ") : QStringLiteral("Ordered ")) +
+                describeOrder(*order);
+}
+
+void PureNativeBattleWindow::handleAimClick(unsigned spell, const QPoint &widgetPos) {
+  const auto status = *session_->battle();
+  if (status.result != BattleResult::playing)
+    return;
+  aiming_.reset();
+  const auto scenePos = toScenePoint(widgetPos);
+  if (!scenePos)
+    return;
+  const auto hit = session_->pickActor(scenePos->x(), scenePos->y());
+  try {
+    session_->cast(status.wizard, spell, hit);
+  } catch (const std::invalid_argument &error) {
+    feedback_ = QString::fromUtf8(error.what());
+    return;
+  }
+  feedback_ = spell == 41 ? QStringLiteral("Cure cast")
+              : spell == 42 ? QStringLiteral("Blood Lust cast")
+                            : QStringLiteral("Magic Sphere cast");
+}
+
+void PureNativeBattleWindow::handleDirectiveClick(hud::CommanderDirective directive,
+                                                  const QPoint &widgetPos) {
+  const auto status = *session_->battle();
+  if (status.result != BattleResult::playing)
+    return;
+  directive_ = hud::CommanderDirective::none;
+  aiming_.reset();
+  const auto scenePos = toScenePoint(widgetPos);
+  if (!scenePos)
+    return;
+  const auto selected = selection();
+  if (!selected || !session_->selectable(*selected) ||
+      session_->committed().world.creatures.at(selected->slot).ai.owner != 0) {
+    feedback_ = QStringLiteral("Select one of your blue units first");
+    return;
+  }
+  const auto order = session_->requestGroup(members_, scenePos->x(), scenePos->y(),
+                                            toEncounterFormation(formation_),
+                                            toEncounterDirective(directive), false);
+  if (!order)
+    feedback_ = QStringLiteral("Order unavailable here");
+  else if (directive == hud::CommanderDirective::guard)
+    feedback_ = QStringLiteral("Guarding #%1").arg(std::get<SceneIdentity>(*order).slot);
+  else if (directive == hud::CommanderDirective::patrol)
+    feedback_ = QStringLiteral("Patrol ordered");
+  else
+    feedback_ = QStringLiteral("Ordered ") + describeOrder(*order);
+}
+
+void PureNativeBattleWindow::handleMinimapOrder(hud::CellCoord cell, bool queued) {
+  const auto status = *session_->battle();
+  if (status.result != BattleResult::playing)
+    return;
+  const auto selected = selection();
+  const auto directive = std::exchange(directive_, hud::CommanderDirective::none);
+  aiming_.reset();
+  if (!selected || !session_->selectable(*selected) ||
+      session_->committed().world.creatures.at(selected->slot).ai.owner != 0) {
+    feedback_ = QStringLiteral("Select one of your blue units first");
+    return;
+  }
+  const auto ordered = session_->requestGroupAtCell(
+      members_, {cell.x, cell.y, cell.z}, toEncounterFormation(formation_),
+      toEncounterDirective(directive), queued);
+  if (!ordered) {
+    feedback_ = QStringLiteral("Order unavailable here");
+  } else if (directive == hud::CommanderDirective::patrol) {
+    feedback_ = QStringLiteral("Patrol ordered");
+  } else {
+    feedback_ = QStringLiteral("%1 Move (%2, %3)")
+                    .arg(queued ? QStringLiteral("Queued") : QStringLiteral("Ordered"))
+                    .arg(ordered->x)
+                    .arg(ordered->y);
+  }
+}
+
+void PureNativeBattleWindow::refreshHudOnly() {
+  if (!session_)
+    return;
+  EncounterHudViewState state;
+  state.revision = ++hudRevision_;
+  state.mode = mode_;
+  state.paused = !timer_->isActive();
+  state.speedMultiplier = speedMultiplier_;
+  state.commanderEnabled = commanderEnabled_;
+  state.formation = formation_;
+  state.stance = stance_;
+  state.directive = directive_;
+  state.aimingSpellId = aiming_;
+  state.selection = members_;
+  state.hoveredUnit = hovered_;
+  state.hoverScreenPos = hoverPos_;
+  state.feedbackMessage = feedback_;
+  state.dialogue = dialogue_;
+  hud_->applySnapshot(buildEncounterHudSnapshot(*session_, state));
+}
+
+void PureNativeBattleWindow::display() {
+  if (!session_)
+    return;
+  const auto status = *session_->battle();
+  const bool playing = status.result == BattleResult::playing;
+  if (!playing) {
+    pause();
+    cancel();
+    feedback_ = status.result == BattleResult::victory
+                    ? QStringLiteral("Victory • The enemy wizard has fallen")
+                    : QStringLiteral("Defeat • Your wizard has fallen");
+  }
+
+  members_.erase(std::remove_if(members_.begin(), members_.end(),
+                                [this](auto id) { return !session_->selectable(id); }),
+                 members_.end());
+  if (hovered_ && !session_->selectable(*hovered_))
+    hovered_.reset();
+
+  if (gpuDirect_) {
+    auto gpu = session_->presentGpu();
+    viewport_->setGpuFrame(std::move(gpu), ++frameSerial_, ++frameGeneration_, frameNonce_);
+  } else {
+    viewport_->setFrame(session_->present(), ++frameGeneration_, frameNonce_);
+  }
+
+  refreshHudOnly();
+  if (router_)
+    router_->refreshCursor();
+}
+
+void PureNativeBattleWindow::beginBenchmarkIfConfigured() {
+  if (!options_.benchmarkReport || benchmarkStarted_ || !session_)
+    return;
+  benchmarkStarted_ = true;
+  benchmarkSamples_.clear();
+  benchmarkSamples_.reserve(options_.benchmarkTicks);
+  benchmarkSwaps_ = 0;
+
+  // Verify live interactive controls (spell cast, camera rotate, group order)
+  // before entering the steady-state tick + GPU present benchmark loop.
+  try {
+    const auto statusBefore = session_->battle();
+    if (!statusBefore || statusBefore->result != BattleResult::playing)
+      throw std::runtime_error("Initial battle state is not playing");
+    const unsigned manaBefore = statusBefore->mana;
+    choose(17); // Summon Crocodile
+    const auto statusAfterCast = session_->battle();
+    if (!statusAfterCast || statusAfterCast->mana >= manaBefore)
+      throw std::runtime_error("Summon Crocodile did not deduct mana");
+
+    const unsigned viewBefore = session_->scene().camera().view & 3u;
+    session_->rotateCamera(true);
+    if ((session_->scene().camera().view & 3u) != ((viewBefore + 1u) & 3u))
+      throw std::runtime_error("Camera clockwise rotation failed");
+    session_->rotateCamera(false);
+    if ((session_->scene().camera().view & 3u) != viewBefore)
+      throw std::runtime_error("Camera counter-clockwise rotation failed");
+
+    selectGroup(std::nullopt);
+    if (members_.empty())
+      throw std::runtime_error("Select-all returned no friendly creatures");
+    const auto ordered = session_->requestGroupAtCell(
+        members_, {5, 2, 3}, encounter::Formation::line, encounter::Directive::automatic, false);
+    if (!ordered)
+      throw std::runtime_error("Group move order failed");
+
+    display();
+    benchmarkControlsOk_ = true;
+  } catch (const std::exception &error) {
+    benchmarkControlsOk_ = false;
+    benchmarkControlError_ = QString::fromUtf8(error.what());
+    finishBenchmark(false, benchmarkControlError_);
+    return;
+  }
+
+  benchmarkWallClock_.start();
+  benchmarkTimer_->start(0);
+}
+
+void PureNativeBattleWindow::stepBenchmarkTick() {
+  if (benchmarkDone_ || !session_)
+    return;
+  if (benchmarkSamples_.size() >= options_.benchmarkTicks ||
+      (session_->battle() && session_->battle()->result != BattleResult::playing)) {
+    benchmarkTimer_->stop();
+    // Allow final frame paint/swap to settle before writing report.
+    QTimer::singleShot(100, this, [this] { finishBenchmark(true); });
+    return;
+  }
+
+  const auto tickStart = std::chrono::steady_clock::now();
+  session_->step();
+  const auto timing = session_->lastStepTiming();
+
+  const auto presentStart = std::chrono::steady_clock::now();
+  if (gpuDirect_) {
+    auto gpu = session_->presentGpu();
+    viewport_->setGpuFrame(std::move(gpu), ++frameSerial_, ++frameGeneration_, frameNonce_);
+  } else {
+    viewport_->setFrame(session_->present(), ++frameGeneration_, frameNonce_);
+  }
+  const double presentMs =
+      std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - presentStart)
+          .count();
+
+  const auto hudStart = std::chrono::steady_clock::now();
+  refreshHudOnly();
+  if (router_)
+    router_->refreshCursor();
+  const double hudMs =
+      std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - hudStart)
+          .count();
+
+  const double totalTickMs =
+      std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - tickStart)
+          .count();
+
+  benchmarkSamples_.push_back({timing.tick, timing.simulationMs, timing.prepareMs, timing.renderMs,
+                               timing.totalMs, presentMs, hudMs, totalTickMs});
+}
+
+void PureNativeBattleWindow::finishBenchmark(bool ok, const QString &errorMessage) {
+  if (benchmarkDone_)
+    return;
+  benchmarkDone_ = true;
+  benchmarkTimer_->stop();
+
+  std::vector<double> simMs, prepMs, renMs, sceneMs, presMs, hudMs, totMs;
+  simMs.reserve(benchmarkSamples_.size());
+  prepMs.reserve(benchmarkSamples_.size());
+  renMs.reserve(benchmarkSamples_.size());
+  sceneMs.reserve(benchmarkSamples_.size());
+  presMs.reserve(benchmarkSamples_.size());
+  hudMs.reserve(benchmarkSamples_.size());
+  totMs.reserve(benchmarkSamples_.size());
+  for (const auto &s : benchmarkSamples_) {
+    simMs.push_back(s.simulationMs);
+    prepMs.push_back(s.prepareMs);
+    renMs.push_back(s.renderMs);
+    sceneMs.push_back(s.sceneTotalMs);
+    presMs.push_back(s.presentMs);
+    hudMs.push_back(s.hudMs);
+    totMs.push_back(s.totalTickMs);
+  }
+
+  QJsonObject report;
+  report["schema"] = 1;
+  report["mode"] = nativeBattleModeName(mode_);
+  report["seed"] = qint64(options_.seed);
+  report["ok"] = ok;
+  if (!errorMessage.isEmpty())
+    report["error"] = errorMessage;
+  report["controls_verified"] = benchmarkControlsOk_;
+  report["wine_processes_spawned"] = 0;
+  report["gpu_direct"] = gpuDirect_;
+  report["viewport_width"] = viewport_ ? viewport_->width() : 0;
+  report["viewport_height"] = viewport_ ? viewport_->height() : 0;
+  report["benchmark_swaps"] = qint64(benchmarkSwaps_);
+  report["wall_ms"] = benchmarkWallClock_.isValid() ? qint64(benchmarkWallClock_.elapsed()) : 0;
+
+  if (session_) {
+    const auto &vp = session_->viewport();
+    const auto stats = session_->renderStats();
+    const auto drv = session_->driver();
+    report["scene_width"] = vp.right - vp.left;
+    report["scene_height"] = vp.bottom - vp.top;
+    report["final_tick"] = qint64(session_->tick());
+    report["driver"] = QJsonObject{
+        {"vendor", QString::fromStdString(drv.vendor)},
+        {"renderer", QString::fromStdString(drv.renderer)},
+        {"version", QString::fromStdString(drv.version)},
+    };
+    report["render_stats"] = QJsonObject{
+        {"gpu_presentations", qint64(stats.gpuPresentations)},
+        {"rgba_readbacks", qint64(stats.rgbaReadbacks)},
+        {"native_readbacks", qint64(stats.nativeReadbacks)},
+        {"draw_calls", qint64(stats.drawCalls)},
+        {"draw_instances", qint64(stats.drawInstances)},
+        {"uploads", qint64(stats.uploads)},
+        {"palette_updates", qint64(stats.paletteUpdates)},
+    };
+    if (gpuDirect_ && stats.rgbaReadbacks != 0) {
+      report["ok"] = false;
+      report["error"] = QStringLiteral("Unexpected CPU rgbaReadbacks in GPU-direct mode");
+      ok = false;
+    }
+  }
+
+  report["timings_ms"] = QJsonObject{
+      {"simulation", summarizeSeries(std::move(simMs))},
+      {"prepare", summarizeSeries(std::move(prepMs))},
+      {"render", summarizeSeries(std::move(renMs))},
+      {"scene_total", summarizeSeries(std::move(sceneMs))},
+      {"present", summarizeSeries(std::move(presMs))},
+      {"hud", summarizeSeries(std::move(hudMs))},
+      {"total_tick", summarizeSeries(std::move(totMs))},
+  };
+
+  if (options_.benchmarkReport) {
+    QSaveFile out(QString::fromStdString(options_.benchmarkReport->string()));
+    if (out.open(QIODevice::WriteOnly)) {
+      out.write(QJsonDocument(report).toJson(QJsonDocument::Indented));
+      if (!out.commit()) {
+        std::fprintf(stderr, "Failed to commit benchmark report\n");
+        ok = false;
+      }
+    } else {
+      std::fprintf(stderr, "Failed to open benchmark report for write\n");
+      ok = false;
+    }
+  }
+  QCoreApplication::exit(ok ? 0 : 1);
+}
+
+int runPureNativeBattle(QApplication &app, const QString &modeName, const QString &assetsRoot,
+                        std::uint32_t seed, const QString &checkpoint, bool commander,
+                        bool fullscreen, GlViewport::Scaling scaling,
+                        const QString &benchmarkReport, unsigned benchmarkTicks, bool smokeTest) {
+  const auto mode = parseNativeBattleMode(modeName);
+  if (!mode) {
+    std::fputs("--native-battle must be standard, power, veterancy, or roster\n", stderr);
+    return 2;
+  }
+  PureNativeBattleOptions battleOpts;
+  battleOpts.assetsRoot = assetsRoot.toStdString();
+  battleOpts.mode = *mode;
+  battleOpts.seed = seed;
+  battleOpts.commander = commander;
+  battleOpts.fullscreen = fullscreen;
+  battleOpts.scaling = scaling;
+  battleOpts.benchmarkTicks = benchmarkTicks;
+  battleOpts.smokeTest = smokeTest;
+  if (!checkpoint.isEmpty())
+    battleOpts.checkpoint = checkpoint.toStdString();
+  if (!benchmarkReport.isEmpty())
+    battleOpts.benchmarkReport = benchmarkReport.toStdString();
+  PureNativeBattleWindow window(std::move(battleOpts));
+  if (fullscreen)
+    window.showFullScreen();
+  else
+    window.show();
+  return app.exec();
+}

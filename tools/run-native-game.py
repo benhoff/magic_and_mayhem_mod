@@ -28,6 +28,7 @@ PLAYER_SETUP_MARKER = Path('working/manifests/player-setup.json')
 DEFAULT_SCENE_MANIFEST = Path('apps/scene-session/profiles/forest-quick-battle.json')
 SCENE_SESSION_MODE = 'MNM_SCENE_SESSION'
 SCENE_SESSION_MODES = ('auto', 'full-bypass', 'draw-bypass', 'host', 'off')
+NATIVE_BATTLE_MODES = ('standard', 'power', 'veterancy', 'roster')
 _MANUAL_SCENE_KEYS = (
     'MNM_LIVE_SCENE_MANIFEST', 'MNM_LIVE_SCENE_FOREST_PRESENT',
     'MNM_LIVE_SCENE_PE32_DRAW_BYPASS', 'MNM_LIVE_SCENE_PE32_PRODUCER_BYPASS',
@@ -225,13 +226,61 @@ def main(argv=None, root=ROOT):
                         help='World delivery: auto selects independent rendering on Linux ARM64; '
                              'synchronous retains the original launch policy')
     parser.add_argument('--scene-session', choices=SCENE_SESSION_MODES, default=None,
-                        help='SceneSession presentation profile: auto enables full PE32 draw/producer bypass '
+                        help='SceneSession presentation profile: auto enables full PE32 draw+producer bypass '
                              'on eligible little-endian Linux launches; off keeps the legacy resident path')
+    parser.add_argument('--pure-native', action='store_true',
+                        help='Launch the pure-native playable battle directly in mnm-qt-shell without Wine '
+                             '(defaults to roster mode; combine with --native-battle to choose mode)')
+    parser.add_argument('--native-battle', choices=NATIVE_BATTLE_MODES, default=None,
+                        help='Launch a pure-native playable battle directly without Wine '
+                             '(standard, power, veterancy, or roster)')
+    parser.add_argument('--battle-seed', type=int, default=None,
+                        help='Random seed for --pure-native / --native-battle (default: 17)')
+    parser.add_argument('--battle-commander', action='store_true',
+                        help='Enable multi-unit commander controls in --pure-native / --native-battle')
+    parser.add_argument('--battle-save', type=Path, default=None,
+                        help='Saved .mnw battle checkpoint to load in --pure-native / --native-battle')
     parser.add_argument('arguments', nargs=argparse.REMAINDER,
                         help='Native presentation options after --, e.g. -- --skip-movies --no-native-music')
     args = parser.parse_args(argv)
     extra = args.arguments[1:] if args.arguments[:1] == ['--'] else args.arguments
     try:
+        if args.pure_native or args.native_battle is not None:
+            if (args.prefix is not None or args.prefix_template is not None
+                    or args.output_owner is not None or args.scene_session is not None
+                    or args.world_delivery != 'auto'):
+                raise ValueError('--pure-native / --native-battle runs without Wine and cannot be combined '
+                                 'with --prefix, --prefix-template, --output-owner, --scene-session, or --world-delivery')
+            mode = args.native_battle or 'roster'
+            if args.battle_seed is not None and (args.battle_seed < 0 or args.battle_seed > 0xFFFFFFFF):
+                raise ValueError('--battle-seed must be an unsigned 32-bit integer')
+            if shutil.which('cmake') is None:
+                raise ValueError('Missing required programs: cmake')
+            source_game = Path(os.environ.get('MNM_MENU_GAME_SOURCE', root / 'working/game-nocd')).resolve()
+            if not source_game.is_relative_to(root / 'working'):
+                from check_inputs import paths
+                if paths(root).get('game') != source_game:
+                    raise ValueError('Native game source must be owned or a verified shared input')
+            if not (source_game / 'Realms/Celtic/Plains/Terrain.spr').is_file():
+                raise ValueError('Prepare the working installation with tools/prepare-working.sh --player '
+                                 '(or tools/prepare-working.sh) first')
+            battle_cmd = [
+                str(root / 'tools/run-qt-shell.sh'),
+                '--native-battle', mode,
+                '--battle-assets', str(source_game),
+            ]
+            if args.battle_seed is not None:
+                battle_cmd += ['--battle-seed', str(args.battle_seed)]
+            if args.battle_commander:
+                battle_cmd.append('--battle-commander')
+            if args.battle_save is not None:
+                battle_cmd += ['--battle-save', str(args.battle_save.resolve())]
+            battle_cmd.extend(extra)
+            print('Pure-native battle mode: ' + mode + ' (zero Wine, direct EncounterScene -> SceneSession -> GlViewport).\n'
+                  'Assets: ' + str(source_game), flush=True)
+            return subprocess.run(battle_cmd, env=dict(os.environ)).returncode
+        if args.battle_seed is not None or args.battle_commander or args.battle_save is not None:
+            raise ValueError('--battle-seed, --battle-commander, and --battle-save require --pure-native or --native-battle')
         settings = player_settings(root)
         if args.world_delivery == 'synchronous' and '--independent-world' in extra:
             raise ValueError('--world-delivery synchronous conflicts with --independent-world')

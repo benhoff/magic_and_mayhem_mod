@@ -1046,6 +1046,39 @@ class PlayerLaunch(unittest.TestCase):
             self.assertEqual(player.configure_scene_session(tmp, env_optout, 'full-bypass'), 'full-bypass')
             self.assertEqual(env_optout.get('MNM_NATIVE_HUD'), '0')
 
+    def test_pure_native_battle_skips_wine_and_launches_qt_shell_directly(self):
+        with self.launch() as (prepare, flock, run):
+            with patch.object(player.shutil, 'which', side_effect=lambda name: '/usr/bin/cmake' if name == 'cmake' else None):
+                self.assertEqual(player.main(['--pure-native', '--battle-seed', '42', '--battle-commander', '--', '--fullscreen']), 0)
+            prepare.assert_not_called()
+            flock.assert_not_called()
+            run.assert_called_once()
+            command = run.call_args.args[0]
+            self.assertEqual(command[0], str(ROOT / 'tools/run-qt-shell.sh'))
+            self.assertEqual(command[1:], [
+                '--native-battle', 'roster',
+                '--battle-assets', str((ROOT / 'working/player-launch-fixture-game').resolve()),
+                '--battle-seed', '42',
+                '--battle-commander',
+                '--fullscreen',
+            ])
+
+    def test_native_battle_mode_selection_and_conflict_refusal(self):
+        for mode in ('standard', 'power', 'veterancy', 'roster'):
+            with self.subTest(mode=mode), self.launch() as (prepare, _, run):
+                self.assertEqual(player.main(['--native-battle', mode]), 0)
+                prepare.assert_not_called()
+                self.assertEqual(run.call_args.args[0][1:3], ['--native-battle', mode])
+        for conflict in (['--pure-native', '--prefix', 'working/custom'],
+                         ['--native-battle', 'power', '--scene-session', 'off'],
+                         ['--native-battle', 'standard', '--world-delivery', 'synchronous'],
+                         ['--battle-seed', '5'],
+                         ['--battle-commander']):
+            with self.subTest(conflict=conflict), self.launch() as (prepare, _, run):
+                self.assertEqual(player.main(conflict), 1)
+                prepare.assert_not_called()
+                run.assert_not_called()
+
 
 class PlayerSettings(unittest.TestCase):
     def test_absent_settings_preserve_default(self):

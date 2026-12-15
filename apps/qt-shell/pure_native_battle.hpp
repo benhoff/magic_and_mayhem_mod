@@ -1,0 +1,147 @@
+#pragma once
+
+#include "gl_viewport.hpp"
+#include "../gameplay-hud/gameplay_hud.hpp"
+#include "../gameplay-hud/native_input_router.hpp"
+#include "../native-encounter/encounter.hpp"
+#include "../scene-session/encounter_hud_adapter.hpp"
+#include "../scene-session/encounter_scene.hpp"
+#include <QElapsedTimer>
+#include <QPoint>
+#include <QRect>
+#include <QString>
+#include <QWidget>
+#include <cstdint>
+#include <filesystem>
+#include <functional>
+#include <memory>
+#include <optional>
+#include <vector>
+
+class QComboBox;
+class QLineEdit;
+class QShortcut;
+class QTimer;
+
+struct PureNativeBattleOptions {
+  std::filesystem::path assetsRoot;
+  mnm::encounter::BattleMode mode = mnm::encounter::BattleMode::roster;
+  std::uint32_t seed = 17;
+  std::optional<std::filesystem::path> checkpoint;
+  bool commander = false;
+  bool fullscreen = false;
+  GlViewport::Scaling scaling = GlViewport::Scaling::Sharp;
+  std::optional<std::filesystem::path> benchmarkReport;
+  unsigned benchmarkTicks = 120;
+  bool smokeTest = false;
+};
+
+std::optional<mnm::encounter::BattleMode> parseNativeBattleMode(const QString &name);
+QString nativeBattleModeName(mnm::encounter::BattleMode mode);
+
+// Direct pure-native playable battle window inside mnm-qt-shell:
+// EncounterScene -> SceneSession -> zero-readback GPU GlViewport + GameplayHudWidget.
+// Runs without Wine, Chaos.exe, or any PE32 bridge DLLs.
+class PureNativeBattleWindow final : public QWidget {
+  Q_OBJECT
+
+public:
+  explicit PureNativeBattleWindow(PureNativeBattleOptions options, QWidget *parent = nullptr);
+  ~PureNativeBattleWindow() override;
+
+  bool isSessionReady() const { return bool(session_); }
+  bool isGpuDirect() const { return gpuDirect_; }
+  const mnm::scene::EncounterScene *session() const { return session_.get(); }
+  GlViewport &viewport() { return *viewport_; }
+  const GlViewport &viewport() const { return *viewport_; }
+  const mnm::hud::GameplayHudWidget &hud() const { return *hud_; }
+  const mnm::hud::NativeInputRouter &inputRouter() const { return *router_; }
+  const std::vector<mnm::scene::SceneIdentity> &members() const { return members_; }
+  std::optional<mnm::scene::SceneIdentity> selection() const {
+    return members_.empty() ? std::nullopt : std::optional{members_.front()};
+  }
+
+  std::optional<QPoint> toScenePoint(const QPoint &widgetPos) const;
+  QRect toSceneRect(const QRect &widgetRect) const;
+
+  void setCommander(bool enabled);
+  void initializeForTests();
+
+protected:
+  void showEvent(QShowEvent *event) override;
+
+private:
+  struct BenchmarkSample {
+    std::uint32_t tick = 0;
+    double simulationMs = 0.0;
+    double prepareMs = 0.0;
+    double renderMs = 0.0;
+    double sceneTotalMs = 0.0;
+    double presentMs = 0.0;
+    double hudMs = 0.0;
+    double totalTickMs = 0.0;
+  };
+
+  void ensureSessionInitialized(bool allowFallback);
+  void start(std::optional<std::filesystem::path> checkpoint, std::uint32_t seed);
+  void pause();
+  void togglePlayPause();
+  void setSpeed(double multiplier);
+  void display();
+  void refreshHudOnly();
+  void action(const std::function<void()> &run);
+  bool friendlyCreature(mnm::scene::SceneIdentity id) const;
+  std::vector<mnm::hud::UnitId> pickBoxFriendly(const QRect &widgetBounds) const;
+  void selectGroup(std::optional<QRect> widgetBounds);
+  void cancel();
+  void handleActorClick(const QPoint &widgetPos, bool shiftToggle);
+  void handleOrderClick(const QPoint &widgetPos, bool queued);
+  void handleAimClick(unsigned spell, const QPoint &widgetPos);
+  void handleDirectiveClick(mnm::hud::CommanderDirective directive, const QPoint &widgetPos);
+  void handleMinimapOrder(mnm::hud::CellCoord cell, bool queued);
+  void choose(unsigned spell);
+  void file(bool save);
+  void beginBenchmarkIfConfigured();
+  void stepBenchmarkTick();
+  void finishBenchmark(bool ok, const QString &errorMessage = {});
+
+  PureNativeBattleOptions options_;
+  std::filesystem::path install_;
+  mnm::encounter::BattleMode mode_;
+  std::unique_ptr<mnm::scene::EncounterScene> session_;
+  std::vector<mnm::scene::SceneIdentity> members_;
+  mnm::hud::Formation formation_ = mnm::hud::Formation::line;
+  mnm::hud::Stance stance_ = mnm::hud::Stance::aggressive;
+  mnm::hud::CommanderDirective directive_ = mnm::hud::CommanderDirective::none;
+  std::optional<unsigned> aiming_;
+  std::optional<mnm::scene::SceneIdentity> hovered_;
+  QPoint hoverPos_;
+  QString feedback_;
+  std::optional<mnm::hud::HudDialogueCard> dialogue_;
+  bool commanderEnabled_ = false;
+  double speedMultiplier_ = 1.0;
+  std::uint64_t hudRevision_ = 0;
+  std::uint64_t frameSerial_ = 0;
+  std::uint64_t frameGeneration_ = 0;
+  std::uint64_t frameNonce_ = 1;
+  bool gpuDirect_ = false;
+  int initAttempts_ = 0;
+
+  GlViewport *viewport_ = nullptr;
+  mnm::hud::GameplayHudWidget *hud_ = nullptr;
+  mnm::hud::NativeInputRouter *router_ = nullptr;
+  QTimer *timer_ = nullptr;
+  QTimer *initTimer_ = nullptr;
+  QTimer *benchmarkTimer_ = nullptr;
+  QLineEdit *seed_ = nullptr;
+  QComboBox *modeCombo_ = nullptr;
+  QShortcut *fullscreenShortcut_ = nullptr;
+
+  bool benchmarkStarted_ = false;
+  bool benchmarkDone_ = false;
+  bool benchmarkControlsOk_ = false;
+  QString benchmarkControlError_;
+  std::uint64_t benchmarkSwaps_ = 0;
+  QElapsedTimer benchmarkWallClock_;
+  std::vector<BenchmarkSample> benchmarkSamples_;
+};

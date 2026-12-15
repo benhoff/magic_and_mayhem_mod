@@ -30,6 +30,13 @@ struct BattleStatus {
   bool roster = false;
   unsigned faunCost = 0, bloodLustCost = 0;
 };
+struct EncounterStepTiming {
+  double simulationMs = 0.0;
+  double prepareMs = 0.0;
+  double renderMs = 0.0;
+  double totalMs = 0.0;
+  std::uint32_t tick = 0;
+};
 // Installed Celtic Plains checkpoint and its view-zero scene.
 // The native session owns the tick and continuation. The scene owns the camera.
 class EncounterScene {
@@ -44,6 +51,7 @@ class EncounterScene {
   std::unique_ptr<SceneSession> scene_;
   SceneFramePlan frame_;
   std::uint32_t tick_ = 0, preparedTick_ = 0;
+  EncounterStepTiming lastStepTiming_{};
 
   void publish(SceneSourceSnapshot);
   void publishState(const command_session::Continuation &);
@@ -53,7 +61,9 @@ class EncounterScene {
   bool orderAttack(SceneIdentity attacker, SceneIdentity target, bool queued);
 
 public:
-  EncounterScene(const std::filesystem::path &install, game::State);
+  EncounterScene(const std::filesystem::path &install, game::State,
+                 QOpenGLContext *shareContext = nullptr,
+                 QOffscreenSurface *externalSurface = nullptr);
   static EncounterScene open(const std::filesystem::path &install,
                              const std::filesystem::path &checkpoint);
 
@@ -94,7 +104,10 @@ public:
   const SceneFramePlan &frame() const { return frame_; }
   const SceneSession &scene() const { return *scene_; }
   QImage present() const { return scene_->present(); }
+  render::GpuFrame presentGpu() { return scene_->presentGpu(); }
   render::Image read() { return scene_->read(); }
   render::Driver driver() const { return gl_.driver(); }
+  render::RenderStats renderStats() const { return gl_.stats(); }
+  const EncounterStepTiming &lastStepTiming() const { return lastStepTiming_; }
 };
 } // namespace mnm::scene

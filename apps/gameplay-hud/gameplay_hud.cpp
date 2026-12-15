@@ -28,11 +28,22 @@ GameplayHudWidget::GameplayHudWidget(QWidget *viewport, QWidget *parent)
   stageLayout->setSpacing(0);
   if (viewport_) {
     viewport_->setParent(viewportStage_);
-    stageLayout->addWidget(viewport_, 0, Qt::AlignLeft | Qt::AlignTop);
+    if (viewport_->sizePolicy().horizontalPolicy() == QSizePolicy::Expanding ||
+        viewport_->sizePolicy().verticalPolicy() == QSizePolicy::Expanding) {
+      stageLayout->addWidget(viewport_, 1);
+    } else {
+      stageLayout->addWidget(viewport_, 0, Qt::AlignLeft | Qt::AlignTop);
+    }
     viewport_->installEventFilter(this);
   }
   viewportStage_->installEventFilter(this);
-  root->addWidget(viewportStage_, 0, Qt::AlignLeft);
+  if (viewport_ && (viewport_->sizePolicy().horizontalPolicy() == QSizePolicy::Expanding ||
+                    viewport_->sizePolicy().verticalPolicy() == QSizePolicy::Expanding)) {
+    viewportStage_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    root->addWidget(viewportStage_, 1);
+  } else {
+    root->addWidget(viewportStage_, 0, Qt::AlignLeft);
+  }
 
   dialogueCard_ = new DialogueCardWidget(viewportStage_);
   outcomeBanner_ = new OutcomeBannerWidget(viewportStage_);
