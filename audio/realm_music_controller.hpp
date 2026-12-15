@@ -76,6 +76,8 @@ struct RealmMusicState {
     bool looping = false;
     bool paused = false;
     bool muted = false;
+    bool ducked = false;
+    std::uint16_t duckPermille = 1000;
     bool stingCompleted = false;
     bool fadingOut = false;
     bool fadingIn = false;
@@ -110,7 +112,9 @@ public:
     void onTrackCompleted();
 
     void setMasterVolume(std::uint16_t level);
+    void setMasterVolumePercent(unsigned percent);
     void setMuted(bool muted);
+    void setDucked(bool ducked, std::uint16_t duckPermille = 400);
     void advanceFade(std::uint32_t elapsedMs);
 
     const MusicConfig& config() const { return config_; }

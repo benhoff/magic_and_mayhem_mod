@@ -3,6 +3,56 @@
 Record new PCM decoding, audio playback, sound effects, and music milestones
 here (newest first).
 
+## Pure-native 2D spatial audio, managed looping cues, channel mix controls & music ducking, 2026-12-15
+
+Extended `SoundCatalogPlayer` (`audio/sound_catalog.{hpp,cpp}`) and
+`RealmMusicController` (`audio/realm_music_controller.{hpp,cpp}`) with
+pure-native 2D spatialization, persistent looping cue handles, per-channel
+volume/mute groups, and non-destructive music ducking (zero Qt widget, Wine,
+DirectSound, or `reconstruction/` dependencies):
+
+- **2D spatial distance rolloff, stereo pan & FOW darkness attenuation
+  (`audio/sound_catalog.{hpp,cpp}`):**
+  - Added `SpatialListener2D`, `SpatialEmitter2D`, `SpatialMixResult`, and
+    `computeSpatialMix(tuning, listener, emitter)` driven directly by installed
+    `Sounds/Sounds.ini` `[Tuning]` (`MaxSoundDistance=60`, `MaxPanDistance=20`,
+    `SingleSoundDistance=5`, `SoundsInDarkness=-65`). Supports planar and
+    4-quadrant isometric lateral pan, culls emitters at `>= MaxSoundDistance` or
+    below the `-5000` hundredths-dB silence floor, applies darkness attenuation
+    (and full mute at `SoundsInDarkness <= -100`), and fails closed on
+    non-finite coordinates or zero `MaxSoundDistance`.
+  - Added `setListener(...)`, `playSoundIdAt(...)`, `playSpeciesAt(...)`,
+    `playSpellAt(...)`, and `culledDistanceCount()` on `SoundCatalogPlayer`.
+- **Managed looping cues & per-channel mixing (`audio/sound_catalog.{hpp,cpp}`):**
+  - Added `LoopHandle`, `startLoopSoundId(...)`, `startSpellLoop(...)`,
+    `updateLoop(...)`, `stopLoop(...)`, `stopAllLoops()`, `isLoopActive(...)`,
+    `loopVoiceInfo(...)`, `activeLoopCount()`, and `audibleLoopCount()`.
+  - Positional loops automatically suspend and free their `Device` voice slot
+    when the listener moves out of range (or when their channel is muted) and
+    resume seamlessly when back in range. FIFO one-shot eviction under
+    `MaxSimultaneousSounds` preserves active looping cues.
+  - Added `AudioChannel` (`ui`, `spells`, `creatures`, `ambient`) with live
+    `setChannelVolume(...)` and `setChannelMuted(...)` updating active voices
+    and loops immediately.
+- **Music ducking & percent master volume (`audio/realm_music_controller.{hpp,cpp}`):**
+  - Added `setDucked(bool, duckPermille)` (preserving `masterVolume`, composing
+    cleanly with mute and fade ramps) and `setMasterVolumePercent(0..100)` with
+    `ducked` / `duckPermille` telemetry in `RealmMusicState`.
+- **Headless verification (Clang 22.1.8, Release + ASan+UBSan, zero Wine/hardware audio):**
+  - `audio-sound-catalog-test working/game-nocd` (Release & ASan+UBSan): passed
+    (spatial rolloff, hard-right/hard-left stereo PCM energy asymmetry,
+    isometric quadrant flip, FOW darkness dampening, `NaN`/`Inf`/`0`-range
+    negative controls, Totem of Life `69` looping cue suspension/resumption,
+    voice-cap loop preservation, and per-channel mute/volume).
+  - `audio-realm-music-controller-test working/game-nocd working/assets/native-cd-audio-20261012`
+    (Release & ASan+UBSan): passed (ducking, mute-while-ducked restoration,
+    percent volume clamping, and live `MusicService` integration).
+  - `ctest -R "audio-sound-catalog|audio-realm-music-controller"`: `2/2` passed
+    (`0.06s`); `./tools/original-manifest.sh verify`: `2,927` files verified.
+  - Scope boundary: pure-native `audio/` services only; `apps/qt-shell`
+    spatial emitter wiring and `live_equivalence` / `live_replacement` remain
+    unpromoted.
+
 ## Pure-native Qt battle & campaign wiring for SoundCatalogPlayer and RealmMusicController, 2026-12-15
 
 Wired `mnm::audio::SoundCatalogPlayer` and `mnm::audio::RealmMusicController`

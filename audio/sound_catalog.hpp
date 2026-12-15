@@ -2,6 +2,7 @@
 
 #include "asset_file.hpp"
 #include "buffers.hpp"
+#include <array>
 #include <cstdint>
 #include <filesystem>
 #include <map>
@@ -21,6 +22,45 @@ struct SoundTuning {
     std::uint32_t singleSoundDistance = 5;
     std::uint32_t maxSimultaneousSounds = 12;
 };
+
+// Per-category SFX channel volume & mute groups for pure-native mixing.
+enum class AudioChannel : std::uint8_t {
+    ui = 0,
+    spells = 1,
+    creatures = 2,
+    ambient = 3,
+};
+
+// Listener (camera/focus) in world/grid coordinates for 2D spatial audio.
+struct SpatialListener2D {
+    float x = 0.0f;
+    float y = 0.0f;
+    std::uint8_t orientation = 0; // 0..3 isometric camera quadrant (used when isometric == true).
+    bool isometric = false;
+};
+
+// Emitter (spell, creature, totem, hazard, world object) in world/grid coordinates.
+struct SpatialEmitter2D {
+    float x = 0.0f;
+    float y = 0.0f;
+    bool inDarkness = false;
+    std::int32_t baseAttenuation = -200; // Hundredths of a decibel [-10000, 0].
+};
+
+// Result of pure-native 2D spatialization derived from Sounds.ini [Tuning].
+struct SpatialMixResult {
+    bool audible = false;
+    std::int32_t volumeAttenuation = -10000; // [-10000, 0] hundredths of a dB.
+    std::int32_t pan = 0;                    // [-10000, 10000] left..right.
+    float distance = 0.0f;
+};
+
+// Computes distance rolloff, stereo pan, and fog-of-war darkness attenuation
+// using Sounds.ini [Tuning] parameters. Fails closed (audible == false) on
+// non-finite coordinates or zero MaxSoundDistance.
+SpatialMixResult computeSpatialMix(const SoundTuning& tuning,
+                                   const SpatialListener2D& listener,
+                                   const SpatialEmitter2D& emitter);
 
 // One entry from [Sounds] or [Randomised] in Sounds/Sounds.ini.
 struct SoundEntry {
@@ -163,10 +203,14 @@ private:
 };
 
 // Headless pure-C++ sound player driving mnm::audio::Device from SoundCatalog.
-// Enforces Sounds.ini MaxSimultaneousSounds, per-ID cooldowns, lazy PCM buffer
-// caching, mute attenuation, and stereo mixing without opening hardware audio.
+// Enforces Sounds.ini MaxSimultaneousSounds, per-ID cooldowns, 2D spatial
+// attenuation/panning, fog-of-war darkness dampening, active looping cues,
+// per-channel volume/mute groups, lazy PCM buffer caching, and stereo mixing
+// without opening hardware audio.
 class SoundCatalogPlayer final {
 public:
+    using LoopHandle = std::uint64_t;
+
     SoundCatalogPlayer(SoundCatalog catalog,
                        mnm::assets::AssetStore store,
                        std::uint32_t outputRate = 48000,
@@ -176,7 +220,8 @@ public:
                      std::uint64_t nowMs,
                      std::int32_t volumeAttenuation = -400,
                      std::int32_t pan = 0,
-                     std::uint64_t cooldownMs = 50);
+                     std::uint64_t cooldownMs = 50,
+                     AudioChannel channel = AudioChannel::spells);
 
     bool playSpecies(std::uint32_t speciesId,
                      SpeciesSoundAction action,
@@ -199,11 +244,58 @@ public:
                     std::int32_t pan = 0,
                     std::uint64_t cooldownMs = 60);
 
+    // 2D spatial listener & positional one-shot playback using Sounds.ini [Tuning].
+    void setListener(const SpatialListener2D& listener);
+    SpatialListener2D listener() const { return listener_; }
+
+    bool playSoundIdAt(std::int32_t soundId,
+                       const SpatialEmitter2D& emitter,
+                       std::uint64_t nowMs,
+                       AudioChannel channel = AudioChannel::spells,
+                       std::uint64_t cooldownMs = 50);
+
+    bool playSpeciesAt(std::uint32_t speciesId,
+                       SpeciesSoundAction action,
+                       const SpatialEmitter2D& emitter,
+                       std::uint64_t nowMs,
+                       bool enemyWizard = false,
+                       std::uint64_t cooldownMs = 80);
+
+    bool playSpellAt(std::uint32_t spellId,
+                     SpellSoundPhase phase,
+                     const SpatialEmitter2D& emitter,
+                     std::uint64_t nowMs,
+                     std::uint64_t cooldownMs = 90);
+
+    // Managed looping cues (e.g. spell hazards, totems, ambient loops).
+    // Returns 0 on failure (unknown/unplayable sound ID).
+    LoopHandle startLoopSoundId(std::int32_t soundId,
+                                std::optional<SpatialEmitter2D> emitter = std::nullopt,
+                                AudioChannel channel = AudioChannel::ambient,
+                                std::int32_t volumeAttenuation = -400,
+                                std::int32_t pan = 0);
+
+    LoopHandle startSpellLoop(std::uint32_t spellId,
+                              std::optional<SpatialEmitter2D> emitter = std::nullopt);
+
+    bool updateLoop(LoopHandle handle, const SpatialEmitter2D& emitter);
+    bool stopLoop(LoopHandle handle);
+    void stopAllLoops();
+    bool isLoopActive(LoopHandle handle) const;
+    std::optional<VoiceInfo> loopVoiceInfo(LoopHandle handle) const;
+    std::size_t activeLoopCount() const { return activeLoops_.size(); }
+    std::size_t audibleLoopCount() const;
+
+    // Master & per-channel mixing controls.
     bool preloadSoundId(std::int32_t soundId);
     void setMuted(bool muted);
     bool muted() const { return muted_; }
     void setMasterVolume(std::int32_t attenuation);
     std::int32_t masterVolume() const { return masterVolume_; }
+    void setChannelVolume(AudioChannel channel, std::int32_t attenuation);
+    std::int32_t channelVolume(AudioChannel channel) const;
+    void setChannelMuted(AudioChannel channel, bool muted);
+    bool channelMuted(AudioChannel channel) const;
 
     void reapCompleted();
     void stopAll();
@@ -214,11 +306,35 @@ public:
     const SoundCatalog& catalog() const { return catalog_; }
 
     std::size_t cachedBufferCount() const { return bufferCache_.size(); }
-    std::size_t activeVoiceCount() const { return activeVoices_.size(); }
+    std::size_t activeVoiceCount() const;
     std::uint64_t playedCount() const { return playedCount_; }
+    std::uint64_t culledDistanceCount() const { return culledDistanceCount_; }
     std::optional<std::int32_t> lastPlayedSoundId() const { return lastSoundId_; }
 
 private:
+    struct ActiveVoice {
+        BufferId id = 0;
+        AudioChannel channel = AudioChannel::spells;
+        std::int32_t baseVolume = -400;
+    };
+
+    struct ActiveLoop {
+        LoopHandle handle = 0;
+        std::int32_t concreteSoundId = 0;
+        BufferId templateBuffer = 0;
+        BufferId voiceId = 0; // 0 when suspended out of range or channel-muted.
+        AudioChannel channel = AudioChannel::ambient;
+        std::int32_t baseVolume = -400;
+        std::int32_t pan = 0;
+        std::optional<SpatialEmitter2D> emitter;
+        bool audible = false;
+    };
+
+    static std::size_t channelIndex(AudioChannel channel);
+    std::int32_t effectiveChannelVolume(AudioChannel channel, std::int32_t baseVolume) const;
+    bool makeRoomForVoice(bool allowEvictingLoop);
+    void applyLoopState(ActiveLoop& loop);
+    void refreshChannelVolumes(AudioChannel channel);
     std::optional<BufferId> ensureBufferLoaded(std::int32_t concreteSoundId);
 
     SoundCatalog catalog_;
@@ -227,9 +343,15 @@ private:
     BufferId primary_ = 0;
     std::unordered_map<std::int32_t, BufferId> bufferCache_;
     std::unordered_map<std::int32_t, std::uint64_t> lastPlayedMs_;
-    std::vector<BufferId> activeVoices_;
+    std::vector<ActiveVoice> activeVoices_;
+    std::vector<ActiveLoop> activeLoops_;
+    LoopHandle nextLoopHandle_ = 1;
+    SpatialListener2D listener_{};
+    std::array<std::int32_t, 4> channelVolumes_{0, 0, 0, 0};
+    std::array<bool, 4> channelMuted_{false, false, false, false};
     std::uint32_t selectionCounter_ = 0;
     std::uint64_t playedCount_ = 0;
+    std::uint64_t culledDistanceCount_ = 0;
     std::optional<std::int32_t> lastSoundId_;
     std::int32_t masterVolume_ = -200;
     bool muted_ = false;

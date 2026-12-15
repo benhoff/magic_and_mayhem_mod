@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <limits>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -177,6 +178,177 @@ void testSyntheticCatalogAndNegativeControls() {
     std::filesystem::remove_all(tmpRoot);
 }
 
+void testSpatialMixAndNegativeControls() {
+    mnm::audio::SoundTuning tuning;
+    tuning.maxSoundDistance = 60;
+    tuning.maxPanDistance = 20;
+    tuning.soundsInDarkness = -65;
+    tuning.singleSoundDistance = 5;
+    tuning.maxSimultaneousSounds = 12;
+
+    const mnm::audio::SpatialListener2D origin{0.0f, 0.0f, 0, false};
+
+    // 1. Center emitter: zero rolloff, centered pan.
+    const auto center = mnm::audio::computeSpatialMix(tuning, origin, {0.0f, 0.0f, false, -200});
+    require(center.audible && center.volumeAttenuation == -200 && center.pan == 0,
+            "Center spatial mix");
+
+    // 2. Near-field within singleSoundDistance (5): zero distance rolloff, gentle right pan.
+    const auto nearRight = mnm::audio::computeSpatialMix(tuning, origin, {4.0f, 0.0f, false, -200});
+    require(nearRight.audible && nearRight.volumeAttenuation == -200 && nearRight.pan == 2000,
+            "Near-field zero rolloff + proportional pan");
+
+    // 3. Mid-field distance rolloff and hard stereo pan clamping at maxPanDistance (20).
+    const auto midRight = mnm::audio::computeSpatialMix(tuning, origin, {25.0f, 0.0f, false, -200});
+    require(midRight.audible && midRight.volumeAttenuation < -200 &&
+                midRight.volumeAttenuation > -5000 && midRight.pan == 10000,
+            "Mid-field right rolloff & hard-right pan clamp");
+    const auto midLeft = mnm::audio::computeSpatialMix(tuning, origin, {-25.0f, 0.0f, false, -200});
+    require(midLeft.audible && midLeft.volumeAttenuation == midRight.volumeAttenuation &&
+                midLeft.pan == -10000,
+            "Mid-field left symmetry & hard-left pan clamp");
+
+    // 4. Beyond maxSoundDistance (60): culled cleanly.
+    const auto tooFar = mnm::audio::computeSpatialMix(tuning, origin, {60.0f, 0.0f, false, -200});
+    require(!tooFar.audible && tooFar.volumeAttenuation == -10000, "Distance >= 60 culled");
+
+    // 5. Isometric camera orientation quadrants flip lateral pan cleanly.
+    const mnm::audio::SpatialListener2D iso0{0.0f, 0.0f, 0, true};
+    const mnm::audio::SpatialListener2D iso2{0.0f, 0.0f, 2, true};
+    const auto p0 = mnm::audio::computeSpatialMix(tuning, iso0, {10.0f, -10.0f, false, -200});
+    const auto p2 = mnm::audio::computeSpatialMix(tuning, iso2, {10.0f, -10.0f, false, -200});
+    require(p0.audible && p2.audible && p0.pan > 0 && p2.pan == -p0.pan,
+            "Isometric quadrant rotation flips lateral pan");
+
+    // 6. Fog-of-war darkness attenuation (-65 -> audible close, muffled, culled when far or -100).
+    const auto darkClose = mnm::audio::computeSpatialMix(tuning, origin, {2.0f, 0.0f, true, -200});
+    require(darkClose.audible && darkClose.volumeAttenuation < center.volumeAttenuation - 1500,
+            "FOW darkness attenuates close emitter");
+    const auto darkFar = mnm::audio::computeSpatialMix(tuning, origin, {45.0f, 0.0f, true, -200});
+    require(!darkFar.audible, "FOW darkness pushes distant emitter below -5000 silence floor");
+    auto fullDarkTuning = tuning;
+    fullDarkTuning.soundsInDarkness = -100;
+    require(!mnm::audio::computeSpatialMix(fullDarkTuning, origin, {0.0f, 0.0f, true, 0}).audible,
+            "soundsInDarkness=-100 fully mutes dark emitters");
+
+    // 7. Negative controls: NaN / Inf / maxSoundDistance == 0 fail closed.
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    const float inf = std::numeric_limits<float>::infinity();
+    require(!mnm::audio::computeSpatialMix(tuning, origin, {nan, 0.0f, false, -200}).audible,
+            "NaN emitter fails closed");
+    require(!mnm::audio::computeSpatialMix(tuning, {inf, 0.0f, 0, false}, {0.0f, 0.0f, false, -200}).audible,
+            "Inf listener fails closed");
+    auto zeroDist = tuning;
+    zeroDist.maxSoundDistance = 0;
+    require(!mnm::audio::computeSpatialMix(zeroDist, origin, {0.0f, 0.0f, false, 0}).audible,
+            "maxSoundDistance=0 fails closed");
+}
+
+void testSpatialLoopsAndChannels(const std::filesystem::path& gameRoot,
+                                 const mnm::audio::SoundCatalog& cat) {
+    auto store = std::get<mnm::assets::AssetStore>(mnm::assets::AssetStore::create(gameRoot));
+    mnm::audio::SoundCatalogPlayer player(cat, std::move(store), 48000);
+    player.setListener({0.0f, 0.0f, 0, false});
+
+    auto channelEnergies = [](const std::vector<std::int16_t>& stereo) {
+        std::uint64_t left = 0, right = 0;
+        for (std::size_t i = 0; i + 1 < stereo.size(); i += 2) {
+            left += static_cast<std::uint64_t>(std::abs(static_cast<int>(stereo[i])));
+            right += static_cast<std::uint64_t>(std::abs(static_cast<int>(stereo[i + 1])));
+        }
+        return std::pair<std::uint64_t, std::uint64_t>{left, right};
+    };
+
+    // 1. Real stereo PCM pan energy check (hard right vs hard left).
+    require(player.playSpellAt(71u, mnm::audio::SpellSoundPhase::cast, {20.0f, 0.0f, false, -100}, 1000, 0),
+            "Positional Fireball right");
+    std::vector<std::int16_t> pcm;
+    require(player.mixStereo(1024, pcm) == mnm::audio::Error::ok, "Mix hard-right");
+    const auto [lRight, rRight] = channelEnergies(pcm);
+    require(rRight > 0 && rRight > lRight * 4, "Hard-right emitter concentrates energy in right channel");
+
+    player.stopAll();
+    require(player.playSpellAt(71u, mnm::audio::SpellSoundPhase::cast, {-20.0f, 0.0f, false, -100}, 2000, 0),
+            "Positional Fireball left");
+    pcm.clear();
+    require(player.mixStereo(1024, pcm) == mnm::audio::Error::ok, "Mix hard-left");
+    const auto [lLeft, rLeft] = channelEnergies(pcm);
+    require(lLeft > 0 && lLeft > rLeft * 4, "Hard-left emitter concentrates energy in left channel");
+    player.stopAll();
+
+    // 2. Out-of-range positional one-shots are culled and do not allocate voices.
+    require(!player.playSpeciesAt(21u, mnm::audio::SpeciesSoundAction::death,
+                                  {75.0f, 0.0f, false, -200}, 3000, false, 0),
+            "Out-of-range positional species sound culled");
+    require(player.culledDistanceCount() == 1 && player.activeVoiceCount() == 0,
+            "Culled sound increments counter without allocating a voice");
+
+    // 3. Managed looping cue: Totem of Life (69) loop with dynamic listener suspension/resumption.
+    require(player.startSpellLoop(41u, mnm::audio::SpatialEmitter2D{0.0f, 0.0f}) == 0,
+            "Spell without loop phase (Cure 41) returns invalid LoopHandle 0");
+    require(!player.stopLoop(999999u), "Unknown LoopHandle stop returns false");
+
+    const auto loopH = player.startSpellLoop(69u, mnm::audio::SpatialEmitter2D{5.0f, 0.0f, false, -200});
+    require(loopH != 0 && player.isLoopActive(loopH) && player.activeLoopCount() == 1 &&
+                player.audibleLoopCount() == 1,
+            "Totem of Life spatial loop started");
+    const auto infoNear = player.loopVoiceInfo(loopH);
+    require(infoNear.has_value() && infoNear->looping && infoNear->playback == mnm::audio::Playback::playing,
+            "Loop voice is actively looping");
+
+    // Move listener out of range -> loop automatically suspends and releases its Device voice!
+    player.setListener({120.0f, 0.0f, 0, false});
+    require(player.isLoopActive(loopH) && player.activeLoopCount() == 1 &&
+                player.audibleLoopCount() == 0 && !player.loopVoiceInfo(loopH).has_value() &&
+                player.activeVoiceCount() == 0,
+            "Out-of-range loop suspends voice slot while staying registered");
+
+    // Move listener back in range -> loop automatically resumes!
+    player.setListener({0.0f, 0.0f, 0, false});
+    require(player.audibleLoopCount() == 1 && player.loopVoiceInfo(loopH).has_value() &&
+                player.loopVoiceInfo(loopH)->looping,
+            "In-range listener automatically resumes suspended loop");
+
+    // Update loop position + FOW darkness in place.
+    require(player.updateLoop(loopH, {18.0f, 0.0f, true, -200}), "updateLoop in-place");
+    const auto infoDark = player.loopVoiceInfo(loopH);
+    require(infoDark.has_value() && infoDark->pan > 8000 && infoDark->volume < infoNear->volume,
+            "updateLoop applies new pan and darkness attenuation in-place");
+
+    // 4. Voice-cap loop preservation: flooding > MaxSimultaneousSounds one-shots preserves the loop!
+    require(player.updateLoop(loopH, {2.0f, 0.0f, false, -200}), "Recenter loop");
+    for (int i = 0; i < 16; ++i) {
+        require(player.playSystem(mnm::audio::SystemSoundCue::orderClick, 4000u + std::uint64_t(i) * 100u,
+                                  -400, 0, 0),
+                "Flood one-shot");
+    }
+    require(player.activeVoiceCount() <= cat.tuning().maxSimultaneousSounds &&
+                player.isLoopActive(loopH) && player.audibleLoopCount() == 1,
+            "FIFO one-shot eviction preserves active loops within MaxSimultaneousSounds");
+
+    // 5. Per-channel mute & volume controls.
+    player.setChannelMuted(mnm::audio::AudioChannel::spells, true);
+    require(player.channelMuted(mnm::audio::AudioChannel::spells), "Spells channel muted");
+    require(!player.playSpell(71u, mnm::audio::SpellSoundPhase::cast, 9000, -300, 0, 0),
+            "Muted spells channel blocks spell one-shots");
+    require(player.audibleLoopCount() == 0, "Muted spells channel suspends spell loop");
+    require(player.playSystem(mnm::audio::SystemSoundCue::orderClick, 9100, -300, 0, 0),
+            "UI channel remains audible while spells channel is muted");
+
+    player.setChannelMuted(mnm::audio::AudioChannel::spells, false);
+    require(player.audibleLoopCount() == 1, "Unmuting spells channel resumes spell loop");
+    const auto volBefore = player.loopVoiceInfo(loopH)->volume;
+    player.setChannelVolume(mnm::audio::AudioChannel::spells, -1000);
+    require(player.channelVolume(mnm::audio::AudioChannel::spells) == -1000 &&
+                player.loopVoiceInfo(loopH)->volume == volBefore - 1000,
+            "Channel volume adjustment updates active loop immediately");
+
+    require(player.stopLoop(loopH) && !player.isLoopActive(loopH) && player.activeLoopCount() == 0,
+            "stopLoop cleans up active loop");
+    player.stopAll();
+    require(player.activeVoiceCount() == 0, "Final stopAll clean");
+}
+
 void testInstalledGameCatalog(const std::filesystem::path& gameRoot) {
     const auto cat = mnm::audio::SoundCatalog::load(gameRoot);
     require(cat.hasSpellsCfg(), "Installed game must decode CFG/Encrypted/spells.cfg");
@@ -346,6 +518,8 @@ void testInstalledGameCatalog(const std::filesystem::path& gameRoot) {
               << " species=23 spells=" << kStageS6Spells.size()
               << " cached_wavs=" << player.cachedBufferCount()
               << " played=" << player.playedCount() << '\n';
+
+    testSpatialLoopsAndChannels(gameRoot, cat);
 }
 
 } // namespace
@@ -353,6 +527,7 @@ void testInstalledGameCatalog(const std::filesystem::path& gameRoot) {
 int main(int argc, char** argv) {
     try {
         testSyntheticCatalogAndNegativeControls();
+        testSpatialMixAndNegativeControls();
         std::filesystem::path installedRoot;
         if (argc >= 2) {
             installedRoot = argv[1];

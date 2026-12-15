@@ -294,6 +294,10 @@ std::uint32_t RealmMusicController::nextRng() {
 
 void RealmMusicController::applyEffectiveVolume() {
     std::uint16_t level = state_.muted ? 0u : state_.masterVolume;
+    if (state_.ducked && level > 0) {
+        level = static_cast<std::uint16_t>(
+            (std::uint64_t(level) * state_.duckPermille) / 1000u);
+    }
     if (state_.fadingOut && fadeDurationMs_ > 0) {
         const std::uint32_t rem =
             (fadeElapsedMs_ >= fadeDurationMs_) ? 0u : (fadeDurationMs_ - fadeElapsedMs_);
@@ -540,8 +544,20 @@ void RealmMusicController::setMasterVolume(std::uint16_t level) {
     applyEffectiveVolume();
 }
 
+void RealmMusicController::setMasterVolumePercent(unsigned percent) {
+    const unsigned clamped = std::min(percent, 100u);
+    state_.masterVolume = static_cast<std::uint16_t>((std::uint64_t(clamped) * 65535u) / 100u);
+    applyEffectiveVolume();
+}
+
 void RealmMusicController::setMuted(bool muted) {
     state_.muted = muted;
+    applyEffectiveVolume();
+}
+
+void RealmMusicController::setDucked(bool ducked, std::uint16_t duckPermille) {
+    state_.ducked = ducked;
+    state_.duckPermille = ducked ? std::min<std::uint16_t>(duckPermille, 1000u) : 1000u;
     applyEffectiveVolume();
 }
 

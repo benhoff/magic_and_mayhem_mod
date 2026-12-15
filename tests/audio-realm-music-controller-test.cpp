@@ -257,15 +257,31 @@ void testControllerStateMachine(const mnm::audio::MusicConfig& cfg) {
     require(ctrl.enterBattle(mnm::audio::MusicRealm::chaos), "enterBattle Chaos (-1)");
     require(ctrl.state().playlist.size() == 12, "Chaos wildcard expands to all 12 CD tracks");
 
-    // 6. Pause / resume / mute
+    // 6. Pause / resume / mute / volume percent / ducking
     require(ctrl.pause() && ctrl.state().paused, "Pause");
     require(ctrl.resume() && !ctrl.state().paused, "Resume");
     ctrl.setMasterVolume(40000);
     require(ctrl.state().effectiveVolume == 40000, "Master volume 40000");
+    ctrl.setDucked(true, 400);
+    require(ctrl.state().ducked && ctrl.state().duckPermille == 400 &&
+                ctrl.state().effectiveVolume == 16000 && rawTransport->volume == 16000,
+            "Ducking scales effective volume to 40% without mutating masterVolume");
+    require(ctrl.state().masterVolume == 40000, "Ducking preserves masterVolume");
     ctrl.setMuted(true);
     require(ctrl.state().effectiveVolume == 0 && rawTransport->volume == 0, "Muted volume 0");
     ctrl.setMuted(false);
-    require(ctrl.state().effectiveVolume == 40000 && rawTransport->volume == 40000, "Unmuted volume restored");
+    require(ctrl.state().effectiveVolume == 16000 && rawTransport->volume == 16000,
+            "Unmuting while ducked restores ducked volume");
+    ctrl.setDucked(false);
+    require(!ctrl.state().ducked && ctrl.state().effectiveVolume == 40000 &&
+                rawTransport->volume == 40000,
+            "Unducking restores full master volume");
+    ctrl.setMasterVolumePercent(50);
+    require(ctrl.state().masterVolume == 32767 && ctrl.state().effectiveVolume == 32767,
+            "setMasterVolumePercent(50) maps cleanly");
+    ctrl.setMasterVolumePercent(150);
+    require(ctrl.state().masterVolume == 65535, "setMasterVolumePercent clamps >100");
+    ctrl.setMasterVolume(40000);
 
     // 7. Victory & Defeat one-shot stings (track 13, non-looping) + callback
     std::vector<mnm::audio::MusicContext> finishedStings;

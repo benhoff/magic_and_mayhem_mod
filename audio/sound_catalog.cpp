@@ -3,6 +3,7 @@
 #include "wave_loader.hpp"
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstring>
 #include <stdexcept>
 #include <string_view>
@@ -752,6 +753,74 @@ bool SoundCatalogPlayer::preloadSoundId(std::int32_t soundId) {
     return ensureBufferLoaded(e->id).has_value();
 }
 
+SpatialMixResult computeSpatialMix(const SoundTuning& tuning,
+                                   const SpatialListener2D& listener,
+                                   const SpatialEmitter2D& emitter) {
+    SpatialMixResult out;
+    if (!std::isfinite(listener.x) || !std::isfinite(listener.y) ||
+        !std::isfinite(emitter.x) || !std::isfinite(emitter.y)) {
+        return out;
+    }
+    if (tuning.maxSoundDistance == 0) {
+        return out;
+    }
+
+    const float dx = emitter.x - listener.x;
+    const float dy = emitter.y - listener.y;
+    const float dist = std::hypot(dx, dy);
+    out.distance = dist;
+    if (!std::isfinite(dist) || dist >= static_cast<float>(tuning.maxSoundDistance)) {
+        return out;
+    }
+
+    const float maxDist = static_cast<float>(tuning.maxSoundDistance);
+    const float singleDist = std::min<float>(static_cast<float>(tuning.singleSoundDistance), maxDist);
+    std::int32_t distAtten = 0;
+    if (dist > singleDist && maxDist > singleDist) {
+        const float ratio = (dist - singleDist) / (maxDist - singleDist);
+        distAtten = -static_cast<std::int32_t>(std::lround(ratio * 5000.0f));
+    }
+
+    std::int32_t totalAtten = std::clamp(emitter.baseAttenuation, -10000, 0) + distAtten;
+    if (emitter.inDarkness) {
+        if (tuning.soundsInDarkness <= -100) {
+            return out;
+        }
+        if (tuning.soundsInDarkness < 0) {
+            const float darkFraction = static_cast<float>(-tuning.soundsInDarkness) / 100.0f;
+            const std::int32_t darkPenalty =
+                -static_cast<std::int32_t>(std::lround(darkFraction * 3000.0f));
+            totalAtten += darkPenalty;
+        }
+    }
+
+    if (totalAtten <= -5000) {
+        return out;
+    }
+
+    float lateral = dx;
+    if (listener.isometric) {
+        switch (listener.orientation & 3u) {
+        case 0: lateral = (dx - dy) * 0.5f; break;
+        case 1: lateral = (dx + dy) * 0.5f; break;
+        case 2: lateral = -(dx - dy) * 0.5f; break;
+        case 3: lateral = -(dx + dy) * 0.5f; break;
+        }
+    }
+
+    std::int32_t pan = 0;
+    if (tuning.maxPanDistance > 0) {
+        const float norm =
+            std::clamp(lateral / static_cast<float>(tuning.maxPanDistance), -1.0f, 1.0f);
+        pan = static_cast<std::int32_t>(std::lround(norm * 10000.0f));
+    }
+
+    out.audible = true;
+    out.volumeAttenuation = std::clamp(totalAtten, -10000, 0);
+    out.pan = std::clamp(pan, -10000, 10000);
+    return out;
+}
+
 void SoundCatalogPlayer::setMuted(bool muted) {
     muted_ = muted;
     device_.setPrimaryVolume(muted_ ? -10000 : masterVolume_);
@@ -763,12 +832,161 @@ void SoundCatalogPlayer::setMasterVolume(std::int32_t attenuation) {
         device_.setPrimaryVolume(masterVolume_);
 }
 
+std::size_t SoundCatalogPlayer::channelIndex(AudioChannel channel) {
+    const auto idx = static_cast<std::size_t>(channel);
+    return idx < 4 ? idx : 1;
+}
+
+std::int32_t SoundCatalogPlayer::effectiveChannelVolume(AudioChannel channel,
+                                                        std::int32_t baseVolume) const {
+    const std::size_t idx = channelIndex(channel);
+    if (channelMuted_[idx])
+        return -10000;
+    const std::int64_t combined =
+        std::int64_t(std::clamp(baseVolume, -10000, 0)) + std::int64_t(channelVolumes_[idx]);
+    return static_cast<std::int32_t>(std::clamp<std::int64_t>(combined, -10000, 0));
+}
+
+void SoundCatalogPlayer::setChannelVolume(AudioChannel channel, std::int32_t attenuation) {
+    channelVolumes_[channelIndex(channel)] = std::clamp(attenuation, -10000, 0);
+    refreshChannelVolumes(channel);
+}
+
+std::int32_t SoundCatalogPlayer::channelVolume(AudioChannel channel) const {
+    return channelVolumes_[channelIndex(channel)];
+}
+
+void SoundCatalogPlayer::setChannelMuted(AudioChannel channel, bool muted) {
+    channelMuted_[channelIndex(channel)] = muted;
+    refreshChannelVolumes(channel);
+}
+
+bool SoundCatalogPlayer::channelMuted(AudioChannel channel) const {
+    return channelMuted_[channelIndex(channel)];
+}
+
+void SoundCatalogPlayer::refreshChannelVolumes(AudioChannel channel) {
+    for (const auto& v : activeVoices_) {
+        if (v.channel == channel) {
+            device_.setVolume(v.id, effectiveChannelVolume(channel, v.baseVolume));
+        }
+    }
+    for (auto& loop : activeLoops_) {
+        if (loop.channel == channel) {
+            applyLoopState(loop);
+        }
+    }
+}
+
+std::size_t SoundCatalogPlayer::audibleLoopCount() const {
+    std::size_t count = 0;
+    for (const auto& loop : activeLoops_) {
+        if (loop.voiceId != 0)
+            ++count;
+    }
+    return count;
+}
+
+std::size_t SoundCatalogPlayer::activeVoiceCount() const {
+    return activeVoices_.size() + audibleLoopCount();
+}
+
+bool SoundCatalogPlayer::makeRoomForVoice(bool allowEvictingLoop) {
+    reapCompleted();
+    const std::size_t voiceCap =
+        std::max<std::size_t>(1, catalog_.tuning().maxSimultaneousSounds);
+    while (activeVoiceCount() >= voiceCap) {
+        if (!activeVoices_.empty()) {
+            device_.stop(activeVoices_.front().id);
+            device_.release(activeVoices_.front().id);
+            activeVoices_.erase(activeVoices_.begin());
+            continue;
+        }
+        if (!allowEvictingLoop)
+            return false;
+        bool evicted = false;
+        for (auto& loop : activeLoops_) {
+            if (loop.voiceId != 0) {
+                device_.stop(loop.voiceId);
+                device_.release(loop.voiceId);
+                loop.voiceId = 0;
+                loop.audible = false;
+                evicted = true;
+                break;
+            }
+        }
+        if (!evicted)
+            return false;
+    }
+    return true;
+}
+
+void SoundCatalogPlayer::applyLoopState(ActiveLoop& loop) {
+    bool shouldBeAudible = !channelMuted(loop.channel);
+    std::int32_t targetVol = loop.baseVolume;
+    std::int32_t targetPan = loop.pan;
+
+    if (shouldBeAudible && loop.emitter.has_value()) {
+        const auto mix = computeSpatialMix(catalog_.tuning(), listener_, *loop.emitter);
+        if (!mix.audible) {
+            shouldBeAudible = false;
+        } else {
+            targetVol = mix.volumeAttenuation;
+            targetPan = mix.pan;
+        }
+    }
+
+    const std::int32_t finalVol = effectiveChannelVolume(loop.channel, targetVol);
+    if (!shouldBeAudible || finalVol <= -10000) {
+        if (loop.voiceId != 0) {
+            device_.stop(loop.voiceId);
+            device_.release(loop.voiceId);
+            loop.voiceId = 0;
+        }
+        loop.audible = false;
+        return;
+    }
+
+    if (loop.voiceId == 0) {
+        if (!makeRoomForVoice(false)) {
+            loop.audible = false;
+            return;
+        }
+        BufferId voiceId = 0;
+        if (device_.duplicate(loop.templateBuffer, voiceId) != Error::ok) {
+            loop.audible = false;
+            return;
+        }
+        device_.setVolume(voiceId, finalVol);
+        device_.setPan(voiceId, std::clamp(targetPan, -10000, 10000));
+        if (device_.play(voiceId, 1) != Error::ok) {
+            device_.release(voiceId);
+            loop.audible = false;
+            return;
+        }
+        loop.voiceId = voiceId;
+        loop.audible = true;
+    } else {
+        device_.setVolume(loop.voiceId, finalVol);
+        device_.setPan(loop.voiceId, std::clamp(targetPan, -10000, 10000));
+        loop.audible = true;
+    }
+}
+
+void SoundCatalogPlayer::setListener(const SpatialListener2D& listener) {
+    listener_ = listener;
+    for (auto& loop : activeLoops_) {
+        if (loop.emitter.has_value())
+            applyLoopState(loop);
+    }
+}
+
 void SoundCatalogPlayer::reapCompleted() {
     auto it = activeVoices_.begin();
     while (it != activeVoices_.end()) {
-        const auto voice = device_.voice(*it);
+        const auto voice = device_.voice(it->id);
         if (!voice || voice->playback != Playback::playing) {
-            device_.release(*it);
+            device_.release(it->id);
             it = activeVoices_.erase(it);
         } else {
             ++it;
@@ -776,12 +994,24 @@ void SoundCatalogPlayer::reapCompleted() {
     }
 }
 
+void SoundCatalogPlayer::stopAllLoops() {
+    for (auto& loop : activeLoops_) {
+        if (loop.voiceId != 0) {
+            device_.stop(loop.voiceId);
+            device_.release(loop.voiceId);
+            loop.voiceId = 0;
+        }
+    }
+    activeLoops_.clear();
+}
+
 void SoundCatalogPlayer::stopAll() {
-    for (BufferId id : activeVoices_) {
-        device_.stop(id);
-        device_.release(id);
+    for (const auto& v : activeVoices_) {
+        device_.stop(v.id);
+        device_.release(v.id);
     }
     activeVoices_.clear();
+    stopAllLoops();
 }
 
 Error SoundCatalogPlayer::mixStereo(std::size_t frames, std::vector<std::int16_t>& output) {
@@ -794,7 +1024,11 @@ bool SoundCatalogPlayer::playSoundId(std::int32_t soundId,
                                      std::uint64_t nowMs,
                                      std::int32_t volumeAttenuation,
                                      std::int32_t pan,
-                                     std::uint64_t cooldownMs) {
+                                     std::uint64_t cooldownMs,
+                                     AudioChannel channel) {
+    if (channelMuted(channel))
+        return false;
+
     const auto lastIt = lastPlayedMs_.find(soundId);
     if (cooldownMs > 0 && lastIt != lastPlayedMs_.end() &&
         nowMs >= lastIt->second && (nowMs - lastIt->second) < cooldownMs) {
@@ -809,25 +1043,20 @@ bool SoundCatalogPlayer::playSoundId(std::int32_t soundId,
     if (!templateBuf)
         return false;
 
-    reapCompleted();
-    const std::size_t voiceCap =
-        std::max<std::size_t>(1, catalog_.tuning().maxSimultaneousSounds);
-    while (activeVoices_.size() >= voiceCap) {
-        device_.stop(activeVoices_.front());
-        device_.release(activeVoices_.front());
-        activeVoices_.erase(activeVoices_.begin());
-    }
+    if (!makeRoomForVoice(false))
+        return false;
 
     BufferId voiceId = 0;
     if (device_.duplicate(*templateBuf, voiceId) != Error::ok)
         return false;
-    device_.setVolume(voiceId, std::clamp(volumeAttenuation, -10000, 0));
+    const std::int32_t clampedBase = std::clamp(volumeAttenuation, -10000, 0);
+    device_.setVolume(voiceId, effectiveChannelVolume(channel, clampedBase));
     device_.setPan(voiceId, std::clamp(pan, -10000, 10000));
     if (device_.play(voiceId, 0) != Error::ok) {
         device_.release(voiceId);
         return false;
     }
-    activeVoices_.push_back(voiceId);
+    activeVoices_.push_back(ActiveVoice{voiceId, channel, clampedBase});
     lastPlayedMs_[soundId] = nowMs;
     lastSoundId_ = *concreteId;
     ++playedCount_;
@@ -844,7 +1073,7 @@ bool SoundCatalogPlayer::playSpecies(std::uint32_t speciesId,
     const auto id = catalog_.speciesSoundId(speciesId, action, enemyWizard);
     if (!id)
         return false;
-    return playSoundId(*id, nowMs, volumeAttenuation, pan, cooldownMs);
+    return playSoundId(*id, nowMs, volumeAttenuation, pan, cooldownMs, AudioChannel::creatures);
 }
 
 bool SoundCatalogPlayer::playSpell(std::uint32_t spellId,
@@ -856,7 +1085,7 @@ bool SoundCatalogPlayer::playSpell(std::uint32_t spellId,
     const auto id = catalog_.spellSoundId(spellId, phase);
     if (!id)
         return false;
-    return playSoundId(*id, nowMs, volumeAttenuation, pan, cooldownMs);
+    return playSoundId(*id, nowMs, volumeAttenuation, pan, cooldownMs, AudioChannel::spells);
 }
 
 bool SoundCatalogPlayer::playSystem(SystemSoundCue cue,
@@ -865,7 +1094,127 @@ bool SoundCatalogPlayer::playSystem(SystemSoundCue cue,
                                     std::int32_t pan,
                                     std::uint64_t cooldownMs) {
     const std::int32_t id = catalog_.systemCueSoundId(cue, selectionCounter_);
-    return playSoundId(id, nowMs, volumeAttenuation, pan, cooldownMs);
+    return playSoundId(id, nowMs, volumeAttenuation, pan, cooldownMs, AudioChannel::ui);
+}
+
+bool SoundCatalogPlayer::playSoundIdAt(std::int32_t soundId,
+                                       const SpatialEmitter2D& emitter,
+                                       std::uint64_t nowMs,
+                                       AudioChannel channel,
+                                       std::uint64_t cooldownMs) {
+    const auto mix = computeSpatialMix(catalog_.tuning(), listener_, emitter);
+    if (!mix.audible) {
+        ++culledDistanceCount_;
+        return false;
+    }
+    return playSoundId(soundId, nowMs, mix.volumeAttenuation, mix.pan, cooldownMs, channel);
+}
+
+bool SoundCatalogPlayer::playSpeciesAt(std::uint32_t speciesId,
+                                       SpeciesSoundAction action,
+                                       const SpatialEmitter2D& emitter,
+                                       std::uint64_t nowMs,
+                                       bool enemyWizard,
+                                       std::uint64_t cooldownMs) {
+    const auto id = catalog_.speciesSoundId(speciesId, action, enemyWizard);
+    if (!id)
+        return false;
+    return playSoundIdAt(*id, emitter, nowMs, AudioChannel::creatures, cooldownMs);
+}
+
+bool SoundCatalogPlayer::playSpellAt(std::uint32_t spellId,
+                                     SpellSoundPhase phase,
+                                     const SpatialEmitter2D& emitter,
+                                     std::uint64_t nowMs,
+                                     std::uint64_t cooldownMs) {
+    const auto id = catalog_.spellSoundId(spellId, phase);
+    if (!id)
+        return false;
+    return playSoundIdAt(*id, emitter, nowMs, AudioChannel::spells, cooldownMs);
+}
+
+SoundCatalogPlayer::LoopHandle SoundCatalogPlayer::startLoopSoundId(
+    std::int32_t soundId,
+    std::optional<SpatialEmitter2D> emitter,
+    AudioChannel channel,
+    std::int32_t volumeAttenuation,
+    std::int32_t pan) {
+    const auto concreteId = catalog_.resolveSoundId(soundId, selectionCounter_++);
+    if (!concreteId)
+        return 0;
+    const auto templateBuf = ensureBufferLoaded(*concreteId);
+    if (!templateBuf)
+        return 0;
+
+    ActiveLoop loop;
+    loop.handle = nextLoopHandle_++;
+    loop.concreteSoundId = *concreteId;
+    loop.templateBuffer = *templateBuf;
+    loop.channel = channel;
+    loop.baseVolume = std::clamp(volumeAttenuation, -10000, 0);
+    loop.pan = std::clamp(pan, -10000, 10000);
+    loop.emitter = emitter;
+
+    activeLoops_.push_back(loop);
+    applyLoopState(activeLoops_.back());
+    lastSoundId_ = *concreteId;
+    ++playedCount_;
+    return loop.handle;
+}
+
+SoundCatalogPlayer::LoopHandle SoundCatalogPlayer::startSpellLoop(
+    std::uint32_t spellId,
+    std::optional<SpatialEmitter2D> emitter) {
+    const auto id = catalog_.spellSoundId(spellId, SpellSoundPhase::loop);
+    if (!id)
+        return 0;
+    return startLoopSoundId(*id, emitter, AudioChannel::spells,
+                            emitter ? emitter->baseAttenuation : -400, 0);
+}
+
+bool SoundCatalogPlayer::updateLoop(LoopHandle handle, const SpatialEmitter2D& emitter) {
+    for (auto& loop : activeLoops_) {
+        if (loop.handle == handle) {
+            loop.emitter = emitter;
+            applyLoopState(loop);
+            return true;
+        }
+    }
+    return false;
+}
+
+bool SoundCatalogPlayer::stopLoop(LoopHandle handle) {
+    for (auto it = activeLoops_.begin(); it != activeLoops_.end(); ++it) {
+        if (it->handle == handle) {
+            if (it->voiceId != 0) {
+                device_.stop(it->voiceId);
+                device_.release(it->voiceId);
+                it->voiceId = 0;
+            }
+            activeLoops_.erase(it);
+            return true;
+        }
+    }
+    return false;
+}
+
+bool SoundCatalogPlayer::isLoopActive(LoopHandle handle) const {
+    for (const auto& loop : activeLoops_) {
+        if (loop.handle == handle)
+            return true;
+    }
+    return false;
+}
+
+std::optional<VoiceInfo> SoundCatalogPlayer::loopVoiceInfo(LoopHandle handle) const {
+    for (const auto& loop : activeLoops_) {
+        if (loop.handle == handle) {
+            if (loop.voiceId == 0)
+                return std::nullopt;
+            return device_.voice(loop.voiceId);
+        }
+    }
+    return std::nullopt;
 }
 
 } // namespace mnm::audio
