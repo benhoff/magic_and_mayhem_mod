@@ -763,6 +763,8 @@
       "id": "UI.gameplay_hud",
       "implementation": [
         "apps/gameplay-hud/CMakeLists.txt",
+        "apps/gameplay-hud/control_groups.cpp",
+        "apps/gameplay-hud/control_groups.hpp",
         "apps/gameplay-hud/gameplay_hud.cpp",
         "apps/gameplay-hud/gameplay_hud.hpp",
         "apps/gameplay-hud/hud_snapshot.hpp",
@@ -794,6 +796,8 @@
         "apps/qt-shell/pure_native_battle_entry.hpp",
         "apps/qt-shell/pure_native_campaign.cpp",
         "apps/qt-shell/pure_native_campaign.hpp",
+        "apps/qt-shell/pure_native_quick_battle.cpp",
+        "apps/qt-shell/pure_native_quick_battle.hpp",
         "apps/qt-shell/viewport_presentation.cpp",
         "apps/qt-shell/viewport_presentation.hpp",
         "apps/scene-session/encounter_hud_adapter.cpp",
@@ -801,9 +805,7 @@
         "protocols/include/mnm/hud_actions_v1.h",
         "runtime/native-draw/cursor_owner.h",
         "runtime/rts-controls/bridge.c",
-        "runtime/rts-controls/hud_actions.h",
-        "apps/gameplay-hud/control_groups.hpp",
-        "apps/gameplay-hud/control_groups.cpp"
+        "runtime/rts-controls/hud_actions.h"
       ],
       "kind": "native_policy",
       "original": [],

@@ -1,15 +1,26 @@
 #include "pure_native_campaign.hpp"
 #include "pure_native_campaign_entry.hpp"
 #include <QApplication>
+#include <QCheckBox>
+#include <QComboBox>
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
+#include <QFrame>
+#include <QGridLayout>
+#include <QHBoxLayout>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLabel>
+#include <QLineEdit>
 #include <QPushButton>
 #include <QSaveFile>
+#include <QSignalBlocker>
+#include <QSlider>
+#include <QSpinBox>
 #include <QStatusBar>
 #include <QTimer>
+#include <QVBoxLayout>
 #include <algorithm>
 #include <cstdio>
 #include <stdexcept>
@@ -91,8 +102,8 @@ PureNativeCampaignWindow::PureNativeCampaignWindow(PureNativeCampaignOptions opt
                 statusBar()->showMessage(QStringLiteral("Load Game failed: %1").arg(err));
               break;
             case MainMenuWidget::Action::QuickBattle:
-              if (!launchQuickBattle(&err))
-                statusBar()->showMessage(QStringLiteral("Quick Battle failed: %1").arg(err));
+              if (!openQuickBattleSetup(&err))
+                statusBar()->showMessage(QStringLiteral("Quick Battle setup failed: %1").arg(err));
               break;
             case MainMenuWidget::Action::Preferences:
               auxiliaryReturnScreen_ = Screen::MainMenu;
@@ -135,6 +146,12 @@ bool PureNativeCampaignWindow::loadAssets(QString *error) {
   try {
     regions_ = mnm::shell::discoverCampaignRegions(options_.assetsRoot);
     state_ = mnm::shell::createNewPureNativeCampaign(regions_);
+    quickBattleMaps_ = mnm::shell::catalogQuickBattleMaps(options_.assetsRoot);
+    quickBattleWizardNames_ = mnm::shell::loadQuickBattleWizardNames(options_.assetsRoot);
+    quickBattleConfig_ =
+        mnm::shell::createDefaultQuickBattleConfig(quickBattleMaps_, quickBattleWizardNames_);
+    if (!mnm::shell::isLegacyQuickBattleMode(quickBattleConfig_.modMode))
+      lastRealmQuickBattleMapId_ = quickBattleConfig_.mapId;
   } catch (const std::exception &e) {
     if (error)
       *error = QString::fromUtf8(e.what());
@@ -573,23 +590,560 @@ bool PureNativeCampaignWindow::launchRegionBattle(const QString &regionId,
   return true;
 }
 
-bool PureNativeCampaignWindow::launchQuickBattle(QString *error) {
+bool PureNativeCampaignWindow::openQuickBattleSetup(QString *error) {
   teardownActiveBattle();
+  if (!quickBattleSetupContainer_) {
+    quickBattleSetupContainer_ = new QWidget(stack_);
+    auto *outer = new QVBoxLayout(quickBattleSetupContainer_);
+    outer->setContentsMargins(0, 0, 0, 0);
+    outer->setSpacing(0);
+
+    auto *bar = new QFrame(quickBattleSetupContainer_);
+    bar->setObjectName(QStringLiteral("quickBattleSkirmishBar"));
+    bar->setStyleSheet(QStringLiteral(
+        "QFrame#quickBattleSkirmishBar { background:#231b13; border-bottom:1px solid #8a6f42; }"
+        "QFrame#quickBattleSkirmishBar QLabel { color:#f2e4c4; font-weight:600; }"
+        "QFrame#quickBattleSkirmishBar QCheckBox { color:#f2e4c4; font-weight:600; }"
+        "QFrame#quickBattleSkirmishBar QComboBox, QFrame#quickBattleSkirmishBar QSpinBox,"
+        "QFrame#quickBattleSkirmishBar QLineEdit {"
+        "  background:#36291c; color:#fff5d6; border:1px solid #8a6f42; padding:2px 6px; }"));
+    auto *grid = new QGridLayout(bar);
+    grid->setContentsMargins(10, 6, 10, 6);
+    grid->setHorizontalSpacing(10);
+    grid->setVerticalSpacing(4);
+
+    // Row 0: Realm filter, Species Roster (+ custom CSV), Difficulty.
+    grid->addWidget(new QLabel(QStringLiteral("Realm"), bar), 0, 0);
+    quickBattleRealmCombo_ = new QComboBox(bar);
+    quickBattleRealmCombo_->setObjectName(QStringLiteral("quickBattleRealm"));
+    for (int i = 0; i <= 4; ++i) {
+      const auto f = mnm::shell::QuickBattleRealmFilter(i);
+      quickBattleRealmCombo_->addItem(mnm::shell::quickBattleRealmFilterName(f), i);
+    }
+    grid->addWidget(quickBattleRealmCombo_, 0, 1);
+
+    grid->addWidget(new QLabel(QStringLiteral("Roster"), bar), 0, 2);
+    quickBattleRosterCombo_ = new QComboBox(bar);
+    quickBattleRosterCombo_->setObjectName(QStringLiteral("quickBattleRoster"));
+    for (int i = 0; i <= 6; ++i) {
+      const auto p = mnm::shell::QuickBattleRosterPreset(i);
+      quickBattleRosterCombo_->addItem(mnm::shell::quickBattleRosterPresetName(p), i);
+    }
+    grid->addWidget(quickBattleRosterCombo_, 0, 3);
+
+    quickBattleCustomSpeciesEdit_ = new QLineEdit(bar);
+    quickBattleCustomSpeciesEdit_->setObjectName(QStringLiteral("quickBattleCustomSpecies"));
+    quickBattleCustomSpeciesEdit_->setPlaceholderText(QStringLiteral("Species IDs e.g. 1,4,11,18"));
+    quickBattleCustomSpeciesEdit_->setToolTip(
+        QStringLiteral("Comma-separated species IDs (1..23), 'all', or 'all23'."));
+    quickBattleCustomSpeciesEdit_->setVisible(false);
+    grid->addWidget(quickBattleCustomSpeciesEdit_, 0, 4);
+
+    grid->addWidget(new QLabel(QStringLiteral("Difficulty"), bar), 0, 5);
+    quickBattleDifficultyCombo_ = new QComboBox(bar);
+    quickBattleDifficultyCombo_->setObjectName(QStringLiteral("quickBattleDifficulty"));
+    for (int d = 0; d <= 3; ++d)
+      quickBattleDifficultyCombo_->addItem(mnm::shell::quickBattleDifficultyName(d), d);
+    grid->addWidget(quickBattleDifficultyCombo_, 0, 6);
+
+    // Row 1: Mode / Spellbook, Starting Mana, Seed, Commander Orders.
+    grid->addWidget(new QLabel(QStringLiteral("Mode"), bar), 1, 0);
+    quickBattleModeCombo_ = new QComboBox(bar);
+    quickBattleModeCombo_->setObjectName(QStringLiteral("quickBattleMode"));
+    for (int m = 0; m <= 6; ++m) {
+      const auto mode = mnm::shell::QuickBattleModMode(m);
+      quickBattleModeCombo_->addItem(mnm::shell::quickBattleModModeName(mode), m);
+    }
+    grid->addWidget(quickBattleModeCombo_, 1, 1, 1, 2);
+
+    auto *manaRow = new QHBoxLayout;
+    manaRow->setContentsMargins(0, 0, 0, 0);
+    manaRow->setSpacing(6);
+    manaRow->addWidget(new QLabel(QStringLiteral("Starting Mana"), bar));
+    quickBattleManaSpin_ = new QSpinBox(bar);
+    quickBattleManaSpin_->setObjectName(QStringLiteral("quickBattleStartingMana"));
+    quickBattleManaSpin_->setRange(50, 1000);
+    quickBattleManaSpin_->setSingleStep(10);
+    quickBattleManaSpin_->setSuffix(QStringLiteral(" MP"));
+    quickBattleManaSpin_->setToolTip(
+        QStringLiteral("Starting mana for both wizards (synced with the Mana slider below)."));
+    manaRow->addWidget(quickBattleManaSpin_);
+    grid->addLayout(manaRow, 1, 3);
+
+    auto *seedRow = new QHBoxLayout;
+    seedRow->setContentsMargins(0, 0, 0, 0);
+    seedRow->setSpacing(6);
+    seedRow->addWidget(new QLabel(QStringLiteral("Seed"), bar));
+    quickBattleSeedSpin_ = new QSpinBox(bar);
+    quickBattleSeedSpin_->setObjectName(QStringLiteral("quickBattleSeed"));
+    quickBattleSeedSpin_->setRange(0, 999999);
+    seedRow->addWidget(quickBattleSeedSpin_);
+    grid->addLayout(seedRow, 1, 4);
+
+    quickBattleCommanderCheck_ = new QCheckBox(QStringLiteral("Commander Orders"), bar);
+    quickBattleCommanderCheck_->setObjectName(QStringLiteral("quickBattleCommander"));
+    quickBattleCommanderCheck_->setToolTip(
+        QStringLiteral("Enable native formation, stance, and commander directives in battle."));
+    grid->addWidget(quickBattleCommanderCheck_, 1, 5, 1, 2);
+
+    grid->setColumnStretch(3, 1);
+    grid->setColumnStretch(4, 1);
+    outer->addWidget(bar);
+
+    quickBattleSetup_ = new SinglePlayerBattleWidget(quickBattleSetupContainer_);
+    outer->addWidget(quickBattleSetup_, 1);
+    stack_->addWidget(quickBattleSetupContainer_);
+
+    // Wire SinglePlayerBattleWidget semantic signals.
+    connect(quickBattleSetup_, &SinglePlayerBattleWidget::cancelled, this, [this] {
+      mnm::shell::syncConfigFromWidgetSetup(quickBattleConfig_, quickBattleSetup_->setup());
+      showMainMenu();
+    });
+    connect(quickBattleSetup_, &SinglePlayerBattleWidget::mapRequested, this, [this] {
+      mnm::shell::syncConfigFromWidgetSetup(quickBattleConfig_, quickBattleSetup_->setup());
+      QString err;
+      if (!openQuickBattleMapSelection(&err))
+        statusBar()->showMessage(QStringLiteral("Map Selection failed: %1").arg(err));
+    });
+    connect(quickBattleSetup_, &SinglePlayerBattleWidget::startRequested, this,
+            [this](const SinglePlayerBattleWidget::Setup &setup) {
+              mnm::shell::syncConfigFromWidgetSetup(quickBattleConfig_, setup);
+              QString err;
+              if (!launchQuickBattle(quickBattleConfig_, &err))
+                statusBar()->showMessage(QStringLiteral("Quick Battle launch failed: %1").arg(err));
+            });
+    connect(quickBattleSetup_, &SinglePlayerBattleWidget::playerChangeRequested, this,
+            [this](int slot) {
+              if (slot >= 2) {
+                statusBar()->showMessage(QStringLiteral(
+                    "Pure-native quick battle simulates 1v1 wizard duels (Player vs AI)."));
+                return;
+              }
+              auto setup = quickBattleSetup_->setup();
+              auto &player = setup.players[std::size_t(slot)];
+              const int count = std::max(1, int(quickBattleWizardNames_.size()));
+              const int next = player.active ? ((player.portraitIndex + 1) % count) : 0;
+              player.active = true;
+              player.portraitIndex = next;
+              player.portraitId = QStringLiteral("wizard-%1").arg(next);
+              player.portraitText = QStringLiteral("W%1").arg(next + 1);
+              player.name = quickBattleWizardNames_[next];
+              if (quickBattleSetup_->setSetup(setup))
+                mnm::shell::syncConfigFromWidgetSetup(quickBattleConfig_, setup);
+            });
+    connect(quickBattleSetup_, &SinglePlayerBattleWidget::colourChangeRequested, this,
+            [this](int slot) {
+              if (slot >= 2)
+                return;
+              auto setup = quickBattleSetup_->setup();
+              auto &player = setup.players[std::size_t(slot)];
+              const auto colours = mnm::shell::quickBattleColourNames();
+              const int otherIdx = setup.players[std::size_t(slot == 0 ? 1 : 0)].colourIndex;
+              int next = (std::max(0, player.colourIndex) + 1) % int(colours.size());
+              if (next == otherIdx)
+                next = (next + 1) % int(colours.size());
+              player.colourIndex = next;
+              player.colourId = QStringLiteral("colour-%1").arg(next);
+              player.colourText = colours[next];
+              if (quickBattleSetup_->setSetup(setup))
+                mnm::shell::syncConfigFromWidgetSetup(quickBattleConfig_, setup);
+            });
+    connect(quickBattleSetup_, &SinglePlayerBattleWidget::playerRemovalRequested, this,
+            [this](int slot) {
+              if (slot < 2 || slot > 3)
+                return;
+              auto setup = quickBattleSetup_->setup();
+              setup.players[std::size_t(slot)].active = false;
+              if (quickBattleSetup_->setSetup(setup))
+                mnm::shell::syncConfigFromWidgetSetup(quickBattleConfig_, setup);
+            });
+
+    // Bidirectional sync for Starting Mana with SinglePlayerBattleWidget Mana slider.
+    if (auto *manaSlider =
+            quickBattleSetup_->findChild<QSlider *>(QStringLiteral("singlePlayerSlider1"))) {
+      connect(manaSlider, &QSlider::valueChanged, this, [this](int) {
+        const int snapped =
+            quickBattleSetup_->setup().values[int(SinglePlayerBattleWidget::Rule::Mana)];
+        quickBattleConfig_.startingMana = unsigned(std::clamp(snapped, 50, 1000));
+        if (quickBattleManaSpin_) {
+          QSignalBlocker block(quickBattleManaSpin_);
+          quickBattleManaSpin_->setValue(int(quickBattleConfig_.startingMana));
+        }
+        updateQuickBattleStatusMessage();
+      });
+    }
+
+    // Wire Skirmish Configurator bar controls.
+    connect(quickBattleRealmCombo_, qOverload<int>(&QComboBox::currentIndexChanged), this,
+            [this](int idx) {
+              if (idx < 0 || idx > 4)
+                return;
+              const auto filter = mnm::shell::QuickBattleRealmFilter(idx);
+              quickBattleConfig_.realmFilter = filter;
+              const auto filtered = mnm::shell::filterQuickBattleMaps(quickBattleMaps_, filter);
+              bool currentMatches = false;
+              for (const auto &m : filtered) {
+                if (m.id == quickBattleConfig_.mapId) {
+                  currentMatches = true;
+                  break;
+                }
+              }
+              if (!currentMatches && !filtered.isEmpty()) {
+                quickBattleConfig_.mapId = filtered.front().id;
+                quickBattleConfig_.mapName = filtered.front().name;
+                if (const auto sc =
+                        mnm::shell::findQuickBattleMap(quickBattleMaps_, quickBattleConfig_.mapId)) {
+                  if (sc->legacyMode) {
+                    quickBattleConfig_.modMode = *sc->legacyMode;
+                  } else {
+                    lastRealmQuickBattleMapId_ = quickBattleConfig_.mapId;
+                    if (mnm::shell::isLegacyQuickBattleMode(quickBattleConfig_.modMode))
+                      quickBattleConfig_.modMode = mnm::shell::QuickBattleModMode::FullSpellbook;
+                  }
+                }
+              }
+              syncQuickBattleControlsFromConfig();
+              updateQuickBattleStatusMessage();
+            });
+
+    connect(quickBattleRosterCombo_, qOverload<int>(&QComboBox::currentIndexChanged), this,
+            [this](int idx) {
+              if (idx < 0 || idx > 6)
+                return;
+              quickBattleConfig_.rosterPreset = mnm::shell::QuickBattleRosterPreset(idx);
+              const bool custom =
+                  (quickBattleConfig_.rosterPreset == mnm::shell::QuickBattleRosterPreset::Custom);
+              quickBattleCustomSpeciesEdit_->setVisible(custom);
+              updateQuickBattleStatusMessage();
+            });
+
+    connect(quickBattleCustomSpeciesEdit_, &QLineEdit::textChanged, this,
+            [this](const QString &text) {
+              quickBattleConfig_.customSpeciesCsv = text;
+              updateQuickBattleStatusMessage();
+            });
+
+    connect(quickBattleDifficultyCombo_, qOverload<int>(&QComboBox::currentIndexChanged), this,
+            [this](int idx) {
+              quickBattleConfig_.difficulty = std::clamp(idx, 0, 3);
+              updateQuickBattleStatusMessage();
+            });
+
+    connect(quickBattleModeCombo_, qOverload<int>(&QComboBox::currentIndexChanged), this,
+            [this](int idx) {
+              if (idx < 0 || idx > 6)
+                return;
+              const auto mode = mnm::shell::QuickBattleModMode(idx);
+              quickBattleConfig_.modMode = mode;
+              if (mnm::shell::isLegacyQuickBattleMode(mode)) {
+                const QString legacyId =
+                    QString::fromStdString(mnm::shell::legacyScenarioIdForMode(mode));
+                if (const auto sc = mnm::shell::findQuickBattleMap(quickBattleMaps_, legacyId)) {
+                  quickBattleConfig_.mapId = sc->id;
+                  quickBattleConfig_.mapName = sc->displayName;
+                }
+              } else {
+                const auto cur =
+                    mnm::shell::findQuickBattleMap(quickBattleMaps_, quickBattleConfig_.mapId);
+                if (!cur || !cur->isRealmBattle) {
+                  auto restored =
+                      mnm::shell::findQuickBattleMap(quickBattleMaps_, lastRealmQuickBattleMapId_);
+                  if (!restored || !restored->isRealmBattle) {
+                    for (const auto &sc : quickBattleMaps_) {
+                      if (sc.isRealmBattle) {
+                        restored = sc;
+                        break;
+                      }
+                    }
+                  }
+                  if (restored) {
+                    quickBattleConfig_.mapId = restored->id;
+                    quickBattleConfig_.mapName = restored->displayName;
+                    lastRealmQuickBattleMapId_ = quickBattleConfig_.mapId;
+                    if (quickBattleConfig_.realmFilter == mnm::shell::QuickBattleRealmFilter::Legacy)
+                      quickBattleConfig_.realmFilter = mnm::shell::QuickBattleRealmFilter::All;
+                  }
+                }
+              }
+              syncQuickBattleControlsFromConfig();
+              updateQuickBattleStatusMessage();
+            });
+
+    connect(quickBattleManaSpin_, qOverload<int>(&QSpinBox::valueChanged), this, [this](int val) {
+      quickBattleConfig_.startingMana = unsigned(std::clamp(val, 50, 1000));
+      mnm::shell::syncWidgetSetupFromConfig(quickBattleConfig_);
+      if (quickBattleSetup_) {
+        QSignalBlocker block(quickBattleSetup_);
+        if (auto *manaSlider =
+                quickBattleSetup_->findChild<QSlider *>(QStringLiteral("singlePlayerSlider1"))) {
+          QSignalBlocker sblock(manaSlider);
+          quickBattleSetup_->setSetup(quickBattleConfig_.widgetSetup);
+        } else {
+          quickBattleSetup_->setSetup(quickBattleConfig_.widgetSetup);
+        }
+      }
+      updateQuickBattleStatusMessage();
+    });
+
+    connect(quickBattleSeedSpin_, qOverload<int>(&QSpinBox::valueChanged), this,
+            [this](int val) { quickBattleConfig_.seed = std::uint32_t(std::max(0, val)); });
+
+    connect(quickBattleCommanderCheck_, &QCheckBox::toggled, this,
+            [this](bool checked) { quickBattleConfig_.commander = checked; });
+  }
+
+  if (!quickBattleSetup_->loadAssets(assetsRootQt_, error))
+    return false;
+  syncQuickBattleControlsFromConfig();
+  if (!quickBattleSetup_->setSetup(quickBattleConfig_.widgetSetup, error))
+    return false;
+
+  if (music_)
+    music_->enterMainMenu(150);
+  setActiveScreen(Screen::QuickBattleSetup, quickBattleSetupContainer_,
+                  QStringLiteral("Magic & Mayhem • Pure Native Quick Battle Setup"));
+  quickBattleSetup_->focusFirstControl();
+  updateQuickBattleStatusMessage();
+  return true;
+}
+
+void PureNativeCampaignWindow::syncQuickBattleControlsFromConfig() {
+  mnm::shell::syncWidgetSetupFromConfig(quickBattleConfig_);
+  if (quickBattleRealmCombo_) {
+    QSignalBlocker b(quickBattleRealmCombo_);
+    quickBattleRealmCombo_->setCurrentIndex(int(quickBattleConfig_.realmFilter));
+  }
+  if (quickBattleRosterCombo_) {
+    QSignalBlocker b(quickBattleRosterCombo_);
+    quickBattleRosterCombo_->setCurrentIndex(int(quickBattleConfig_.rosterPreset));
+  }
+  if (quickBattleCustomSpeciesEdit_) {
+    QSignalBlocker b(quickBattleCustomSpeciesEdit_);
+    quickBattleCustomSpeciesEdit_->setText(quickBattleConfig_.customSpeciesCsv);
+    quickBattleCustomSpeciesEdit_->setVisible(
+        quickBattleConfig_.rosterPreset == mnm::shell::QuickBattleRosterPreset::Custom);
+  }
+  if (quickBattleDifficultyCombo_) {
+    QSignalBlocker b(quickBattleDifficultyCombo_);
+    quickBattleDifficultyCombo_->setCurrentIndex(std::clamp(quickBattleConfig_.difficulty, 0, 3));
+  }
+  if (quickBattleModeCombo_) {
+    QSignalBlocker b(quickBattleModeCombo_);
+    quickBattleModeCombo_->setCurrentIndex(int(quickBattleConfig_.modMode));
+  }
+  if (quickBattleManaSpin_) {
+    QSignalBlocker b(quickBattleManaSpin_);
+    quickBattleManaSpin_->setValue(int(std::clamp(quickBattleConfig_.startingMana, 50u, 1000u)));
+  }
+  if (quickBattleSeedSpin_) {
+    QSignalBlocker b(quickBattleSeedSpin_);
+    quickBattleSeedSpin_->setValue(int(std::min<std::uint32_t>(quickBattleConfig_.seed, 999999u)));
+  }
+  if (quickBattleCommanderCheck_) {
+    QSignalBlocker b(quickBattleCommanderCheck_);
+    quickBattleCommanderCheck_->setChecked(quickBattleConfig_.commander);
+  }
+  if (quickBattleSetup_) {
+    if (auto *manaSlider =
+            quickBattleSetup_->findChild<QSlider *>(QStringLiteral("singlePlayerSlider1"))) {
+      QSignalBlocker sb(manaSlider);
+      quickBattleSetup_->setSetup(quickBattleConfig_.widgetSetup);
+    } else {
+      quickBattleSetup_->setSetup(quickBattleConfig_.widgetSetup);
+    }
+  }
+}
+
+void PureNativeCampaignWindow::updateQuickBattleStatusMessage() {
+  QString rosterSummary = mnm::shell::quickBattleRosterPresetName(quickBattleConfig_.rosterPreset);
+  if (quickBattleConfig_.rosterPreset == mnm::shell::QuickBattleRosterPreset::Custom) {
+    QString err;
+    const auto parsed = mnm::shell::resolveQuickBattleRoster(quickBattleConfig_.rosterPreset,
+                                                             quickBattleConfig_.customSpeciesCsv,
+                                                             &err);
+    if (!parsed) {
+      statusBar()->showMessage(err);
+      return;
+    }
+    rosterSummary = parsed->empty()
+                        ? QStringLiteral("Custom (Default 9)")
+                        : QStringLiteral("Custom (%1 species)").arg(parsed->size());
+  }
+  statusBar()->showMessage(
+      QStringLiteral("Quick Battle: %1 • %2 • %3 • %4 • %5 MP — Click Map to pick a map, or Start.")
+          .arg(quickBattleConfig_.mapName,
+               mnm::shell::quickBattleModModeName(quickBattleConfig_.modMode),
+               mnm::shell::quickBattleDifficultyName(quickBattleConfig_.difficulty), rosterSummary)
+          .arg(quickBattleConfig_.startingMana));
+}
+
+void PureNativeCampaignWindow::populateQuickBattleMapList(
+    mnm::shell::QuickBattleRealmFilter filter, QString *error) {
+  if (!quickBattleMapSelection_)
+    return;
+  auto filtered = mnm::shell::filterQuickBattleMaps(quickBattleMaps_, filter);
+  if (filtered.isEmpty())
+    filtered = mnm::shell::filterQuickBattleMaps(quickBattleMaps_,
+                                                 mnm::shell::QuickBattleRealmFilter::All);
+  QString selectedId = quickBattleConfig_.mapId;
+  bool found = false;
+  for (const auto &m : filtered) {
+    if (m.id == selectedId) {
+      found = true;
+      break;
+    }
+  }
+  if (!found && !filtered.isEmpty())
+    selectedId = filtered.front().id;
+  quickBattleMapSelection_->setMaps(filtered, selectedId, error);
+}
+
+bool PureNativeCampaignWindow::openQuickBattleMapSelection(QString *error) {
+  if (!quickBattleSetupContainer_ && !openQuickBattleSetup(error))
+    return false;
+
+  if (!quickBattleMapContainer_) {
+    quickBattleMapContainer_ = new QWidget(stack_);
+    auto *outer = new QVBoxLayout(quickBattleMapContainer_);
+    outer->setContentsMargins(0, 0, 0, 0);
+    outer->setSpacing(0);
+
+    auto *bar = new QFrame(quickBattleMapContainer_);
+    bar->setObjectName(QStringLiteral("quickBattleMapFilterBar"));
+    bar->setStyleSheet(QStringLiteral(
+        "QFrame#quickBattleMapFilterBar { background:#231b13; border-bottom:1px solid #8a6f42; }"
+        "QFrame#quickBattleMapFilterBar QLabel { color:#f2e4c4; font-weight:600; }"
+        "QFrame#quickBattleMapFilterBar QComboBox {"
+        "  background:#36291c; color:#fff5d6; border:1px solid #8a6f42; padding:2px 6px; }"));
+    auto *row = new QHBoxLayout(bar);
+    row->setContentsMargins(10, 6, 10, 6);
+    row->setSpacing(10);
+    row->addWidget(new QLabel(QStringLiteral("Filter Realm"), bar));
+    quickBattleMapRealmCombo_ = new QComboBox(bar);
+    quickBattleMapRealmCombo_->setObjectName(QStringLiteral("quickBattleMapRealmFilter"));
+    for (int i = 0; i <= 4; ++i) {
+      const auto f = mnm::shell::QuickBattleRealmFilter(i);
+      quickBattleMapRealmCombo_->addItem(mnm::shell::quickBattleRealmFilterName(f), i);
+    }
+    row->addWidget(quickBattleMapRealmCombo_);
+    row->addStretch(1);
+    outer->addWidget(bar);
+
+    quickBattleMapSelection_ = new MapSelectionWidget(quickBattleMapContainer_);
+    outer->addWidget(quickBattleMapSelection_, 1);
+    stack_->addWidget(quickBattleMapContainer_);
+
+    connect(quickBattleMapRealmCombo_, qOverload<int>(&QComboBox::currentIndexChanged), this,
+            [this](int idx) {
+              if (idx < 0 || idx > 4)
+                return;
+              const auto filter = mnm::shell::QuickBattleRealmFilter(idx);
+              QString err;
+              populateQuickBattleMapList(filter, &err);
+              statusBar()->showMessage(
+                  QStringLiteral("Choose a realm map or legacy skirmish mode (%1 shown). OK confirms; Cancel returns.")
+                      .arg(mnm::shell::filterQuickBattleMaps(quickBattleMaps_, filter).size()));
+            });
+
+    connect(quickBattleMapSelection_, &MapSelectionWidget::cancelled, this, [this] {
+      syncQuickBattleControlsFromConfig();
+      setActiveScreen(Screen::QuickBattleSetup, quickBattleSetupContainer_,
+                      QStringLiteral("Magic & Mayhem • Pure Native Quick Battle Setup"));
+      if (auto *mapBtn =
+              quickBattleSetup_->findChild<QPushButton *>(QStringLiteral("singlePlayerMap"))) {
+        mapBtn->setFocus(Qt::OtherFocusReason);
+      }
+      updateQuickBattleStatusMessage();
+    });
+
+    connect(quickBattleMapSelection_, &MapSelectionWidget::mapSelected, this,
+            [this](const QString &id) {
+              if (quickBattleMapRealmCombo_) {
+                quickBattleConfig_.realmFilter =
+                    mnm::shell::QuickBattleRealmFilter(quickBattleMapRealmCombo_->currentIndex());
+              }
+              if (const auto sc = mnm::shell::findQuickBattleMap(quickBattleMaps_, id)) {
+                quickBattleConfig_.mapId = sc->id;
+                quickBattleConfig_.mapName = sc->displayName;
+                if (sc->legacyMode) {
+                  quickBattleConfig_.modMode = *sc->legacyMode;
+                } else {
+                  lastRealmQuickBattleMapId_ = quickBattleConfig_.mapId;
+                  if (mnm::shell::isLegacyQuickBattleMode(quickBattleConfig_.modMode))
+                    quickBattleConfig_.modMode = mnm::shell::QuickBattleModMode::FullSpellbook;
+                }
+              }
+              syncQuickBattleControlsFromConfig();
+              setActiveScreen(Screen::QuickBattleSetup, quickBattleSetupContainer_,
+                              QStringLiteral("Magic & Mayhem • Pure Native Quick Battle Setup"));
+              if (auto *mapBtn =
+                      quickBattleSetup_->findChild<QPushButton *>(QStringLiteral("singlePlayerMap"))) {
+                mapBtn->setFocus(Qt::OtherFocusReason);
+              }
+              updateQuickBattleStatusMessage();
+            });
+  }
+
+  if (!quickBattleMapSelection_->loadAssets(assetsRootQt_, error))
+    return false;
+  if (quickBattleMapRealmCombo_) {
+    QSignalBlocker b(quickBattleMapRealmCombo_);
+    quickBattleMapRealmCombo_->setCurrentIndex(int(quickBattleConfig_.realmFilter));
+  }
+  QString mapErr;
+  populateQuickBattleMapList(quickBattleConfig_.realmFilter, &mapErr);
+  if (!mapErr.isEmpty()) {
+    if (error)
+      *error = mapErr;
+    return false;
+  }
+
+  setActiveScreen(Screen::QuickBattleMapSelection, quickBattleMapContainer_,
+                  QStringLiteral("Magic & Mayhem • Quick Battle Map Selection"));
+  quickBattleMapSelection_->focusSelection();
+  statusBar()->showMessage(
+      QStringLiteral("Choose a realm map or legacy skirmish mode (%1 shown). OK confirms; Cancel returns.")
+          .arg(mnm::shell::filterQuickBattleMaps(quickBattleMaps_, quickBattleConfig_.realmFilter)
+                   .size()));
+  return true;
+}
+
+bool PureNativeCampaignWindow::launchQuickBattle(QString *error) {
+  if (quickBattleSetup_)
+    mnm::shell::syncConfigFromWidgetSetup(quickBattleConfig_, quickBattleSetup_->setup());
+  return launchQuickBattle(quickBattleConfig_, error);
+}
+
+bool PureNativeCampaignWindow::launchQuickBattle(
+    const mnm::shell::PureNativeQuickBattleConfig &config, QString *error) {
+  PureNativeEmbeddedBattleSpec spec;
+  if (!mnm::shell::buildQuickBattleEmbeddedSpec(config, quickBattleMaps_, options_.assetsRoot,
+                                                options_.enableAudio, options_.silentAudio,
+                                                options_.scaling, &spec, error)) {
+    return false;
+  }
+
+  teardownActiveBattle();
+  quickBattleConfig_ = config;
+  if (!mnm::shell::isLegacyQuickBattleMode(quickBattleConfig_.modMode) &&
+      !quickBattleConfig_.mapId.isEmpty()) {
+    lastRealmQuickBattleMapId_ = quickBattleConfig_.mapId;
+  }
   quickBattleActive_ = true;
 
-  PureNativeEmbeddedBattleSpec spec;
-  spec.assetsRoot = options_.assetsRoot;
-  spec.realmScenario = std::string("Celtic/Forest/CFsec01");
-  spec.seed = 17;
-  spec.enableAudio = options_.enableAudio;
-  spec.silentAudio = options_.silentAudio;
-  spec.scaling = options_.scaling;
+  const std::string musicLabel = spec.realmScenario;
   spec.initialPreferences = preferences_;
   spec.creatureTitlesVisible = creatureTitlesVisible_;
-  spec.onOutcomeContinued = [this](bool, std::uint32_t) { showMainMenu(); };
+  spec.onOutcomeContinued = [this](bool victory, std::uint32_t ticksElapsed) {
+    finishActiveBattle(victory, ticksElapsed);
+  };
   spec.onExitRequested = [this] {
-    requestConfirm(QStringLiteral("Abandon this Quick Battle and return to the Main Menu?"),
-                   QStringLiteral("Yes"), QStringLiteral("No"), [this] { showMainMenu(); });
+    requestConfirm(QStringLiteral("Abandon this Quick Battle and return to Quick Battle Setup?"),
+                   QStringLiteral("Yes"), QStringLiteral("No"), [this] {
+                     QString err;
+                     if (!openQuickBattleSetup(&err))
+                       showMainMenu();
+                   });
   };
   spec.onMenuRequested = [this] {
     QString err;
@@ -608,15 +1162,92 @@ bool PureNativeCampaignWindow::launchQuickBattle(QString *error) {
 
   stack_->addWidget(battle_);
   if (music_)
-    music_->enterBattleForLabel("Celtic/Forest/CFsec01", 150);
+    music_->enterBattleForLabel(musicLabel, 150);
 
-  setActiveScreen(Screen::Battle, battle_,
-                  QStringLiteral("Magic & Mayhem • Pure Native Quick Battle"));
+  setActiveScreen(
+      Screen::Battle, battle_,
+      QStringLiteral("Magic & Mayhem • Quick Battle — %1 (%2, %3)")
+          .arg(quickBattleConfig_.mapName,
+               mnm::shell::quickBattleDifficultyName(quickBattleConfig_.difficulty),
+               mnm::shell::quickBattleModModeName(quickBattleConfig_.modMode)));
   return true;
 }
 
+void PureNativeCampaignWindow::showQuickBattleResult(bool victory, std::uint32_t ticksElapsed) {
+  teardownActiveBattle();
+  if (!quickBattleResult_) {
+    quickBattleResult_ = new QuickBattleResultWidget(stack_);
+    stack_->addWidget(quickBattleResult_);
+    connect(quickBattleResult_, &QuickBattleResultWidget::actionRequested, this,
+            [this](QuickBattleResultWidget::Action action) {
+              if (action == QuickBattleResultWidget::Action::Continue) {
+                QString err;
+                if (!openQuickBattleSetup(&err))
+                  showMainMenu();
+                return;
+              }
+              if (action == QuickBattleResultWidget::Action::Quit) {
+                showMainMenu();
+              }
+            });
+  }
+
+  QString err;
+  if (!quickBattleResult_->loadAssets(assetsRootQt_, &err)) {
+    if (!openQuickBattleSetup(&err))
+      showMainMenu();
+    return;
+  }
+
+  QuickBattleResultWidget::Results display;
+  display.primaryAction = QuickBattleResultWidget::PrimaryAction::Continue;
+  display.canQuit = true;
+
+  const auto &p0 = quickBattleConfig_.widgetSetup.players[0];
+  const auto &p1 = quickBattleConfig_.widgetSetup.players[1];
+  const int diffBonus = std::clamp(quickBattleConfig_.difficulty, 0, 3) * 25;
+  const int speedBonus = victory ? int(std::max<std::uint32_t>(10u, 200u - std::min<std::uint32_t>(ticksElapsed / 5u, 190u))) : 0;
+
+  display.players[0].active = true;
+  display.players[0].name = p0.name.isEmpty() ? QStringLiteral("Player") : p0.name;
+  display.players[0].portraitText = p0.portraitText.isEmpty() ? QStringLiteral("P1") : p0.portraitText;
+  display.players[0].kills = victory ? QStringLiteral("1") : QStringLiteral("0");
+  display.players[0].deaths = victory ? QStringLiteral("0") : QStringLiteral("1");
+  display.players[0].handicapBonus = QString::number(p0.handicap);
+  display.players[0].score = QString::number(victory ? (100 + diffBonus + speedBonus + p0.handicap) : p0.handicap);
+
+  display.players[1].active = true;
+  display.players[1].name = p1.name.isEmpty() ? QStringLiteral("AI Wizard") : p1.name;
+  display.players[1].portraitText = p1.portraitText.isEmpty() ? QStringLiteral("AI") : p1.portraitText;
+  display.players[1].kills = victory ? QStringLiteral("0") : QStringLiteral("1");
+  display.players[1].deaths = victory ? QStringLiteral("1") : QStringLiteral("0");
+  display.players[1].handicapBonus = QString::number(p1.handicap);
+  display.players[1].score = QString::number(victory ? p1.handicap : (100 + p1.handicap));
+
+  quickBattleResult_->setResults(display);
+  if (music_) {
+    if (victory)
+      music_->enterVictory(100);
+    else
+      music_->enterDefeat(100);
+  }
+  setActiveScreen(Screen::QuickBattleResult, quickBattleResult_,
+                  victory ? QStringLiteral("Magic & Mayhem • Quick Battle Victory")
+                          : QStringLiteral("Magic & Mayhem • Quick Battle Defeat"));
+  quickBattleResult_->focusFirstAction();
+  statusBar()->showMessage(
+      QStringLiteral("Quick Battle %1 on %2 (%3 ticks). Continue returns to Setup; Quit returns to Main Menu.")
+          .arg(victory ? QStringLiteral("Victory") : QStringLiteral("Defeat"),
+               quickBattleConfig_.mapName)
+          .arg(ticksElapsed));
+}
+
 void PureNativeCampaignWindow::finishActiveBattle(bool victory, std::uint32_t ticksElapsed) {
-  if (quickBattleActive_ || !activeBattleRegion_) {
+  if (quickBattleActive_) {
+    showQuickBattleResult(victory, ticksElapsed);
+    return;
+  }
+  if (!activeBattleRegion_) {
     showMainMenu();
     return;
   }

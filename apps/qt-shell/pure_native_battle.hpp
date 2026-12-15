@@ -54,6 +54,12 @@ struct PureNativeBattleOptions {
   PureNativeMissionSpec mission;
   std::optional<PreferencesWidget::Settings> initialPreferences;
   bool creatureTitlesVisible = true;
+  std::optional<unsigned> startingManaOverride;
+  std::optional<unsigned> poolCapacityOverride;
+  std::optional<bool> fullSpellbookOverride;
+  std::optional<bool> strategicAiOverride;
+  std::optional<bool> powerPointsOnlyOverride;
+  QString exitButtonText;
 };
 
 std::optional<mnm::encounter::BattleMode> parseNativeBattleMode(const QString &name);

@@ -303,10 +303,12 @@ PureNativeBattleWindow::PureNativeBattleWindow(PureNativeBattleOptions options, 
   leading->addWidget(menuButton);
 
   if (options_.campaignEmbedded) {
-    auto *retreatButton = new QPushButton(QStringLiteral("Return to Realm"));
+    const QString label = options_.exitButtonText.isEmpty() ? QStringLiteral("Return to Realm")
+                                                            : options_.exitButtonText;
+    auto *retreatButton = new QPushButton(label);
     retreatButton->setObjectName(QStringLiteral("returnToRealm"));
     retreatButton->setFocusPolicy(Qt::NoFocus);
-    retreatButton->setToolTip(QStringLiteral("Leave this battle and return to the campaign shell."));
+    retreatButton->setToolTip(QStringLiteral("Leave this battle and return to the pure-native shell."));
     connect(retreatButton, &QPushButton::clicked, this, [this] {
       pause();
       Q_EMIT exitBattleRequested();
@@ -1053,6 +1055,25 @@ void PureNativeBattleWindow::start(std::optional<std::filesystem::path> checkpoi
       req.playerTalismanAssignments = options_.spellbox.talismanAssignments;
       req.playerControlLimit = options_.spellbox.controlLimit;
     }
+    if (options_.fullSpellbookOverride)
+      req.enableFullSpellbook = *options_.fullSpellbookOverride;
+    if (options_.strategicAiOverride)
+      req.enableStrategicAI = *options_.strategicAiOverride;
+    if (options_.powerPointsOnlyOverride)
+      req.powerPointsOnly = *options_.powerPointsOnlyOverride;
+    if (options_.poolCapacityOverride)
+      req.poolCapacity = std::max(4u, *options_.poolCapacityOverride);
+    if (options_.startingManaOverride)
+      req.startingMana = std::clamp(*options_.startingManaOverride, 50u, 10000u);
+    if (req.initialGuards.empty() && !req.summonRoster.empty()) {
+      auto isGuardable = [](unsigned sp) { return sp != 22u; };
+      const auto firstIt =
+          std::find_if(req.summonRoster.begin(), req.summonRoster.end(), isGuardable);
+      const auto lastIt =
+          std::find_if(req.summonRoster.rbegin(), req.summonRoster.rend(), isGuardable);
+      if (firstIt != req.summonRoster.end() && lastIt != req.summonRoster.rend())
+        req.initialGuards = {{*firstIt, 0u}, {*lastIt, 1u}};
+    }
     return req;
   };
 
@@ -1789,11 +1810,17 @@ QWidget *createEmbeddedPureNativeBattle(PureNativeEmbeddedBattleSpec spec, QWidg
   PureNativeBattleOptions opts;
   opts.assetsRoot = std::move(spec.assetsRoot);
   opts.mode = encounter::BattleMode::roster;
-  opts.commander = true;
+  opts.commander = spec.commander;
   opts.realmScenario = std::move(spec.realmScenario);
   opts.summonRoster = std::move(spec.summonRoster);
   opts.spellbox = std::move(spec.spellbox);
   opts.mission = std::move(spec.mission);
+  opts.startingManaOverride = spec.startingManaOverride;
+  opts.poolCapacityOverride = spec.poolCapacityOverride;
+  opts.fullSpellbookOverride = spec.fullSpellbookOverride;
+  opts.strategicAiOverride = spec.strategicAiOverride;
+  opts.powerPointsOnlyOverride = spec.powerPointsOnlyOverride;
+  opts.exitButtonText = std::move(spec.exitButtonText);
   opts.seed = spec.seed;
   opts.enableAudio = spec.enableAudio;
   opts.silentAudio = spec.silentAudio;
@@ -1842,6 +1869,25 @@ void applyEmbeddedPureNativeBattlePreferences(QWidget *battleWidget,
 void previewEmbeddedPureNativeBattleAudio(QWidget *battleWidget, int channel, int value) {
   if (auto *w = qobject_cast<PureNativeBattleWindow *>(battleWidget))
     w->previewAudioLevel(channel, value);
+}
+
+EmbeddedPureNativeBattleSummary inspectEmbeddedPureNativeBattleForTests(const QWidget *battleWidget) {
+  EmbeddedPureNativeBattleSummary out;
+  const auto *w = qobject_cast<const PureNativeBattleWindow *>(battleWidget);
+  if (!w || !w->isSessionReady() || !w->session())
+    return out;
+  out.ready = true;
+  out.seed = w->session()->committed().seed;
+  if (const auto status = w->session()->battle()) {
+    out.realmLabel = status->realmLabel;
+    out.mana = status->mana;
+    out.spellbookEnabled = status->spellbookEnabled;
+    out.powerBattle = status->power.has_value();
+    out.summonSpells.reserve(status->summonSpells.size());
+    for (const auto &entry : status->summonSpells)
+      out.summonSpells.push_back(entry.spellId);
+  }
+  return out;
 }
 
 int runPureNativeBattle(QApplication &app, const QString &modeName, const QString &assetsRoot,

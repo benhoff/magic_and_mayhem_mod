@@ -1,0 +1,125 @@
+#pragma once
+
+#include "map_selection_widget.hpp"
+#include "pure_native_battle_entry.hpp"
+#include "single_player_battle_widget.hpp"
+#include <QString>
+#include <QVector>
+#include <array>
+#include <cstdint>
+#include <filesystem>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace mnm::shell {
+
+enum class QuickBattleRealmFilter {
+  All = 0,
+  Celtic = 1,
+  Greek = 2,
+  Medieval = 3,
+  Legacy = 4,
+};
+
+enum class QuickBattleRosterPreset {
+  MapDefault = 0,
+  All23 = 1,
+  Classic9 = 2,
+  CelticWoodland = 3,
+  MythicFlyers = 4,
+  UndeadLegion = 5,
+  Custom = 6,
+};
+
+enum class QuickBattleModMode {
+  FullSpellbook = 0,
+  ClassicRealm = 1,
+  PlacesOfPower = 2,
+  LegacyRoster = 3,
+  LegacyVeterancy = 4,
+  LegacyPower = 5,
+  LegacyStandard = 6,
+};
+
+struct QuickBattleMapEntry {
+  QString id;
+  QString displayName;
+  bool isRealmBattle = true;
+  QString realm;
+  QString section;
+  QuickBattleRealmFilter realmFilter = QuickBattleRealmFilter::All;
+  std::optional<QuickBattleModMode> legacyMode;
+};
+
+struct PureNativeQuickBattleConfig {
+  QuickBattleRealmFilter realmFilter = QuickBattleRealmFilter::All;
+  QString mapId;
+  QString mapName;
+  QuickBattleRosterPreset rosterPreset = QuickBattleRosterPreset::All23;
+  QString customSpeciesCsv;
+  int difficulty = 1; // 0 = Initiate, 1 = Apprentice, 2 = Adept, 3 = Wizard
+  QuickBattleModMode modMode = QuickBattleModMode::FullSpellbook;
+  unsigned startingMana = 150;
+  unsigned controlLimit = 12;
+  unsigned magicItems = 8;
+  std::array<unsigned, 3> talismans{3u, 3u, 3u}; // Law, Neutral, Chaos
+  std::uint32_t seed = 17;
+  bool commander = true;
+  SinglePlayerBattleWidget::Setup widgetSetup;
+};
+
+bool isLegacyQuickBattleMode(QuickBattleModMode mode);
+QString quickBattleRealmFilterName(QuickBattleRealmFilter filter);
+QString quickBattleRosterPresetName(QuickBattleRosterPreset preset);
+QString quickBattleModModeName(QuickBattleModMode mode);
+QString quickBattleDifficultyName(int difficulty);
+std::string legacyScenarioIdForMode(QuickBattleModMode mode);
+
+// Load the 12 wizard names from Interface/SinglePlayerBattle/wizardnames.cfg,
+// falling back to the built-in names if the file is absent.
+QVector<QString> loadQuickBattleWizardNames(const std::filesystem::path &assetsRoot);
+
+// Built-in 8 player colours matching MultiPBattle Screen buttons 800-600.spr indices 0..7.
+QVector<QString> quickBattleColourNames();
+
+// Discover playable Quick Battle maps (featured realm maps first, then other installed
+// realm sections, then legacy 32x32 modes), deduplicating spellbook:* aliases so each
+// physical map appears once while ModMode controls Full Spellbook vs Classic Realm.
+std::vector<QuickBattleMapEntry> catalogQuickBattleMaps(const std::filesystem::path &assetsRoot);
+
+// Find a map entry in the catalog (also matches spellbook:* or short section IDs).
+std::optional<QuickBattleMapEntry> findQuickBattleMap(
+    const std::vector<QuickBattleMapEntry> &maps, const QString &mapId);
+
+// Filter catalog maps for MapSelectionWidget under the requested realm filter.
+QVector<MapSelectionWidget::Map> filterQuickBattleMaps(
+    const std::vector<QuickBattleMapEntry> &maps, QuickBattleRealmFilter filter);
+
+// Resolve a species roster preset (or custom CSV) into supported species IDs (1..23).
+// Returns an empty vector for MapDefault (meaning use scenario/default 9 ground species).
+std::optional<std::vector<unsigned>> resolveQuickBattleRoster(
+    QuickBattleRosterPreset preset, const QString &customCsv, QString *errorOut = nullptr);
+
+// Construct a valid default skirmish configuration grounded in discovered installed maps.
+PureNativeQuickBattleConfig createDefaultQuickBattleConfig(
+    const std::vector<QuickBattleMapEntry> &maps, const QVector<QString> &wizardNames);
+
+// Synchronize SinglePlayerBattleWidget rule/player edits into PureNativeQuickBattleConfig.
+void syncConfigFromWidgetSetup(PureNativeQuickBattleConfig &config,
+                               const SinglePlayerBattleWidget::Setup &setup);
+
+// Synchronize PureNativeQuickBattleConfig fields back into widgetSetup (clamping to widget bounds).
+void syncWidgetSetupFromConfig(PureNativeQuickBattleConfig &config);
+
+// Translate a PureNativeQuickBattleConfig into an executable PureNativeEmbeddedBattleSpec.
+bool buildQuickBattleEmbeddedSpec(const PureNativeQuickBattleConfig &config,
+                                  const std::vector<QuickBattleMapEntry> &maps,
+                                  const std::filesystem::path &assetsRoot,
+                                  bool enableAudio,
+                                  bool silentAudio,
+                                  GlViewport::Scaling scaling,
+                                  PureNativeEmbeddedBattleSpec *specOut,
+                                  QString *errorOut = nullptr);
+
+} // namespace mnm::shell

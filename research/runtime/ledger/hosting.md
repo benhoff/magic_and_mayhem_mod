@@ -3,6 +3,42 @@
 Record new PE32 observation/hook, Wine/X11 adapter, menu/resident hosting,
 input, and launcher milestones here (newest first).
 
+## Pure-native Quick Battle setup screen & skirmish configurator, 2026-12-15
+
+Replaced the immediate hardcoded Quick Battle jump in
+`apps/qt-shell/pure_native_campaign.cpp` with a full pure-native Quick Battle
+setup flow reusing the installed-artwork `SinglePlayerBattleWidget`,
+`MapSelectionWidget`, and `QuickBattleResultWidget` screens alongside a
+dedicated pure-native skirmish model (`apps/qt-shell/pure_native_quick_battle.{hpp,cpp}`):
+
+- **Realm & map selection:** `SinglePlayerBattleWidget`'s Map button opens
+  `MapSelectionWidget` populated from `catalogQuickBattleMaps` across Celtic,
+  Greek, Medieval, and Legacy 32x32 modes with transactional realm filtering
+  and draft preservation on Cancel.
+- **Skirmish configurator & live spec wiring:** Added controls for Realm
+  filter, Species Roster presets (`Map Default`, `All 23 Species`,
+  `Classic 9 Ground`, `Celtic Woodland`, `Mythic Flyers & Giants`,
+  `Undead Legion`, and validated `Custom CSV`), Difficulty (`Initiate`..`Wizard`),
+  Spellbook/Mod-Mode (`Full Spellbook`, `Classic Realm`, `Places of Power`, and
+  Legacy 32x32 modes), Starting Mana (bidirectionally synced with the
+  `SinglePlayerBattleWidget` Mana slider with extended 200..1000 MP support),
+  Seed, Commander Orders toggle, wizard portraits/colours from installed
+  `wizardnames.cfg` + SPR sheets, and Law/Neutral/Chaos talisman + magic item +
+  control-limit sliders.
+- **Battle spec overrides & results loop:** Extended
+  `PureNativeEmbeddedBattleSpec` / `PureNativeBattleOptions` with explicit
+  overrides (`startingManaOverride`, `poolCapacityOverride`,
+  `fullSpellbookOverride`, `strategicAiOverride`, `powerPointsOnlyOverride`,
+  `commander`, `exitButtonText`), guarded custom-roster initial spawns against
+  non-combat scout species `22` (Eye), wired `NativeConfirmModal` on Return to
+  Setup, and routed Quick Battle completion to `QuickBattleResultWidget`
+  (`Continue` back to Setup preserving draft, `Quit` back to Main Menu).
+- **Verification:** `pure-native-campaign-test`, `pure-native-battle-test`,
+  `single-player-battle-test`, `map-selection-test`, `quick-battle-result-test`,
+  and `mnm-qt-shell --native-campaign --smoke-test` all passed on combined
+  `master` (Apple M1 OpenGL G13G B1 on private 1440x1000 KWin + rootful
+  Xwayland, zero crashes).
+
 ## Pure-native HUD control groups / idle cycling and launcher `.sav` importer + `--doctor` preflight, 2026-12-15
 
 Closed the remaining pure-native RTS HUD gaps in `apps/gameplay-hud/` and added

@@ -1,8 +1,15 @@
 #include "pure_native_campaign.hpp"
 #include "pure_native_campaign_state.hpp"
+#include "pure_native_quick_battle.hpp"
 #include <QApplication>
+#include <QCheckBox>
+#include <QComboBox>
 #include <QLabel>
+#include <QLineEdit>
+#include <QListWidget>
 #include <QPushButton>
+#include <QSlider>
+#include <QSpinBox>
 #include <QTemporaryDir>
 #include <algorithm>
 #include <filesystem>
@@ -395,6 +402,287 @@ void testCampaignWindowEndToEnd(const std::filesystem::path &assetsRoot) {
           "Answering No on Quit confirm stays on Main Menu");
 }
 
+void testQuickBattleModelAndSpecResolver(const std::filesystem::path &assetsRoot) {
+  const auto maps = mnm::shell::catalogQuickBattleMaps(assetsRoot);
+  require(maps.size() >= 10, "expected >= 10 deduplicated quick battle maps");
+  for (const auto &m : maps) {
+    require(!m.id.startsWith(QStringLiteral("spellbook:"), Qt::CaseInsensitive),
+            "quick battle map catalog should deduplicate spellbook:* aliases");
+  }
+  const auto celtic = mnm::shell::filterQuickBattleMaps(maps, mnm::shell::QuickBattleRealmFilter::Celtic);
+  const auto greek = mnm::shell::filterQuickBattleMaps(maps, mnm::shell::QuickBattleRealmFilter::Greek);
+  const auto medieval = mnm::shell::filterQuickBattleMaps(maps, mnm::shell::QuickBattleRealmFilter::Medieval);
+  const auto legacy = mnm::shell::filterQuickBattleMaps(maps, mnm::shell::QuickBattleRealmFilter::Legacy);
+  require(!celtic.isEmpty() && !greek.isEmpty() && !medieval.isEmpty() && legacy.size() == 4,
+          "expected maps across Celtic, Greek, Medieval, and 4 Legacy 32x32 modes");
+
+  const auto names = mnm::shell::loadQuickBattleWizardNames(assetsRoot);
+  require(names.size() == 12 && names[0] == QStringLiteral("The Initiate") &&
+              names[11] == QStringLiteral("The Warlock"),
+          "expected 12 installed wizard names from wizardnames.cfg");
+
+  QString err;
+  const auto all23 = mnm::shell::resolveQuickBattleRoster(mnm::shell::QuickBattleRosterPreset::All23, {}, &err);
+  require(all23.has_value() && all23->size() == 23, "All23 roster should resolve 23 species");
+  const auto customOk = mnm::shell::resolveQuickBattleRoster(
+      mnm::shell::QuickBattleRosterPreset::Custom, QStringLiteral("1,4,11,18,22"), &err);
+  require(customOk.has_value() && customOk->size() == 5, "Custom CSV roster should resolve 5 species");
+  const auto customBad = mnm::shell::resolveQuickBattleRoster(
+      mnm::shell::QuickBattleRosterPreset::Custom, QStringLiteral("99,bad"), &err);
+  require(!customBad.has_value() && !err.isEmpty(), "invalid custom species CSV must be rejected");
+
+  auto cfg = mnm::shell::createDefaultQuickBattleConfig(maps, names);
+  cfg.mapId = QStringLiteral("Greek/Plains/GPsec01");
+  cfg.mapName = QStringLiteral("Greek Plains — Sunlit Steppe");
+  cfg.difficulty = 3; // Wizard
+  cfg.modMode = mnm::shell::QuickBattleModMode::FullSpellbook;
+  cfg.rosterPreset = mnm::shell::QuickBattleRosterPreset::Custom;
+  cfg.customSpeciesCsv = QStringLiteral("1,4,11,18,22");
+  cfg.startingMana = 260;
+  cfg.controlLimit = 15;
+  cfg.magicItems = 10;
+  cfg.talismans = {4u, 2u, 5u};
+  cfg.seed = 42;
+  cfg.commander = true;
+
+  PureNativeEmbeddedBattleSpec spec;
+  require(mnm::shell::buildQuickBattleEmbeddedSpec(cfg, maps, assetsRoot, true, true,
+                                                   GlViewport::Scaling::Sharp, &spec, &err),
+          "buildQuickBattleEmbeddedSpec failed for FullSpellbook");
+  require(spec.realmScenario == "Greek/Plains/GPsec01" && spec.seed == 42 && spec.commander &&
+              spec.startingManaOverride == 260u && spec.poolCapacityOverride == 28u &&
+              spec.fullSpellbookOverride == true && spec.strategicAiOverride == true &&
+              spec.powerPointsOnlyOverride == false && spec.spellbox.enabled &&
+              spec.spellbox.controlLimit == 15u && spec.spellbox.defaultCastWindup == 2u &&
+              spec.spellbox.talismans == std::array<unsigned, 3>{4u, 2u, 5u} &&
+              spec.spellbox.grantIngredients.size() == 10 && spec.summonRoster.size() == 5,
+          "FullSpellbook embedded battle spec mismatch");
+
+  cfg.modMode = mnm::shell::QuickBattleModMode::PlacesOfPower;
+  cfg.startingMana = 80;
+  cfg.difficulty = 0; // Initiate
+  require(mnm::shell::buildQuickBattleEmbeddedSpec(cfg, maps, assetsRoot, true, true,
+                                                   GlViewport::Scaling::Sharp, &spec, &err),
+          "buildQuickBattleEmbeddedSpec failed for PlacesOfPower");
+  require(spec.fullSpellbookOverride == false && spec.powerPointsOnlyOverride == true &&
+              spec.strategicAiOverride == false && spec.startingManaOverride == 80u &&
+              spec.poolCapacityOverride == 16u && !spec.spellbox.enabled,
+          "PlacesOfPower embedded battle spec mismatch");
+
+  cfg.modMode = mnm::shell::QuickBattleModMode::LegacyPower;
+  require(mnm::shell::buildQuickBattleEmbeddedSpec(cfg, maps, assetsRoot, true, true,
+                                                   GlViewport::Scaling::Sharp, &spec, &err),
+          "buildQuickBattleEmbeddedSpec failed for LegacyPower");
+  require(spec.realmScenario == "legacy:power" && !spec.spellbox.enabled,
+          "LegacyPower embedded battle spec mismatch");
+}
+
+void testQuickBattleSetupAndLaunchEndToEnd(const std::filesystem::path &assetsRoot) {
+  QTemporaryDir tmp;
+  require(tmp.isValid(), "temp dir created for quick battle test");
+
+  PureNativeCampaignOptions opts;
+  opts.assetsRoot = assetsRoot;
+  opts.saveDir = tmp.path().toStdString();
+  opts.enableAudio = true;
+  opts.silentAudio = true;
+
+  PureNativeCampaignWindow window(opts);
+  QString err;
+  require(window.loadAssets(&err), "window loaded installed assets for quick battle test");
+  require(window.currentScreen() == PureNativeCampaignWindow::Screen::MainMenu,
+          "starts on Main Menu");
+
+  // 1. Clicking Quick Battle on Main Menu opens SinglePlayerBattleWidget setup (NOT immediate battle).
+  auto *quickBtn = window.mainMenuWidget()->findChild<QPushButton *>(QStringLiteral("mainMenuAction2"));
+  require(quickBtn != nullptr, "mainMenuAction2 (Quick Battle) button missing");
+  quickBtn->click();
+  QApplication::processEvents();
+  require(window.currentScreen() == PureNativeCampaignWindow::Screen::QuickBattleSetup,
+          "Quick Battle menu button should open QuickBattleSetup screen");
+  require(window.battleWindow() == nullptr, "should not launch battle before Start is clicked");
+  require(window.quickBattleSetupWidget() != nullptr, "SinglePlayerBattleWidget should exist");
+
+  auto *sp = window.quickBattleSetupWidget();
+  auto *startBtn = sp->findChild<QPushButton *>(QStringLiteral("singlePlayerStart"));
+  auto *mapBtn = sp->findChild<QPushButton *>(QStringLiteral("singlePlayerMap"));
+  auto *manaSlider = sp->findChild<QSlider *>(QStringLiteral("singlePlayerSlider1"));
+  auto *lawSlider = sp->findChild<QSlider *>(QStringLiteral("singlePlayerSlider5"));
+  auto *neutralSlider = sp->findChild<QSlider *>(QStringLiteral("singlePlayerSlider6"));
+  auto *chaosSlider = sp->findChild<QSlider *>(QStringLiteral("singlePlayerSlider7"));
+  auto *controlSlider = sp->findChild<QSlider *>(QStringLiteral("singlePlayerSlider13"));
+  require(startBtn && startBtn->isEnabled() && mapBtn && manaSlider && lawSlider && neutralSlider &&
+              chaosSlider && controlSlider,
+          "SinglePlayerBattleWidget controls missing or Start disabled");
+
+  // Cycle wizard portrait & colour.
+  const int initialPortrait = sp->setup().players[0].portraitIndex;
+  const int initialColour = sp->setup().players[0].colourIndex;
+  sp->findChild<QPushButton *>(QStringLiteral("singlePlayerPortrait0"))->click();
+  sp->findChild<QPushButton *>(QStringLiteral("singlePlayerColour0"))->click();
+  require(sp->setup().players[0].portraitIndex != initialPortrait &&
+              sp->setup().players[0].colourIndex != initialColour,
+          "portrait and colour buttons should cycle player 0 selections");
+
+  // 2. Open MapSelectionWidget -> filter Greek -> Cancel preserves previous map & filter.
+  const QString beforeMapId = window.quickBattleConfig().mapId;
+  mapBtn->click();
+  QApplication::processEvents();
+  require(window.currentScreen() == PureNativeCampaignWindow::Screen::QuickBattleMapSelection,
+          "Map button should open QuickBattleMapSelection");
+  require(window.quickBattleMapSelectionWidget() != nullptr, "MapSelectionWidget missing");
+  auto *mapFilter = window.findChild<QComboBox *>(QStringLiteral("quickBattleMapRealmFilter"));
+  require(mapFilter != nullptr, "quickBattleMapRealmFilter missing");
+  mapFilter->setCurrentIndex(int(mnm::shell::QuickBattleRealmFilter::Greek));
+  window.quickBattleMapSelectionWidget()
+      ->findChild<QPushButton *>(QStringLiteral("mapSelectionCancel"))
+      ->click();
+  QApplication::processEvents();
+  require(window.currentScreen() == PureNativeCampaignWindow::Screen::QuickBattleSetup &&
+              window.quickBattleConfig().mapId == beforeMapId &&
+              window.quickBattleConfig().realmFilter == mnm::shell::QuickBattleRealmFilter::All,
+          "Cancelling MapSelectionWidget must preserve prior map and realm filter");
+
+  // 3. Reopen MapSelectionWidget -> filter Greek -> select Greek/Plains/GPsec01 -> OK.
+  mapBtn->click();
+  QApplication::processEvents();
+  mapFilter->setCurrentIndex(int(mnm::shell::QuickBattleRealmFilter::Greek));
+  auto *mapList = window.quickBattleMapSelectionWidget()->findChild<QListWidget *>(
+      QStringLiteral("mapSelectionList"));
+  require(mapList != nullptr && mapList->count() > 0, "Greek map list should be non-empty");
+  int gpRow = -1;
+  for (int i = 0; i < mapList->count(); ++i) {
+    if (mapList->item(i)->data(Qt::UserRole).toString() == QStringLiteral("Greek/Plains/GPsec01")) {
+      gpRow = i;
+      break;
+    }
+  }
+  require(gpRow >= 0, "Greek/Plains/GPsec01 missing from Greek map list");
+  mapList->setCurrentRow(gpRow);
+  window.quickBattleMapSelectionWidget()
+      ->findChild<QPushButton *>(QStringLiteral("mapSelectionOk"))
+      ->click();
+  QApplication::processEvents();
+  require(window.currentScreen() == PureNativeCampaignWindow::Screen::QuickBattleSetup &&
+              window.quickBattleConfig().mapId == QStringLiteral("Greek/Plains/GPsec01") &&
+              sp->setup().mapId == QStringLiteral("Greek/Plains/GPsec01"),
+          "MapSelectionWidget OK should update Quick Battle map to Greek/Plains/GPsec01");
+
+  // 4. Configure Roster, Difficulty, Mode, Starting Mana (slider + spinbox), Talismans, Control, Seed.
+  auto *rosterCombo = window.findChild<QComboBox *>(QStringLiteral("quickBattleRoster"));
+  auto *customEdit = window.findChild<QLineEdit *>(QStringLiteral("quickBattleCustomSpecies"));
+  auto *diffCombo = window.findChild<QComboBox *>(QStringLiteral("quickBattleDifficulty"));
+  auto *modeCombo = window.findChild<QComboBox *>(QStringLiteral("quickBattleMode"));
+  auto *manaSpin = window.findChild<QSpinBox *>(QStringLiteral("quickBattleStartingMana"));
+  auto *seedSpin = window.findChild<QSpinBox *>(QStringLiteral("quickBattleSeed"));
+  auto *commanderCheck = window.findChild<QCheckBox *>(QStringLiteral("quickBattleCommander"));
+  require(rosterCombo && customEdit && diffCombo && modeCombo && manaSpin && seedSpin &&
+              commanderCheck,
+          "skirmish configurator controls missing");
+
+  rosterCombo->setCurrentIndex(int(mnm::shell::QuickBattleRosterPreset::Custom));
+  customEdit->setText(QStringLiteral("1,4,11,18,22"));
+  diffCombo->setCurrentIndex(3); // Wizard
+  modeCombo->setCurrentIndex(int(mnm::shell::QuickBattleModMode::FullSpellbook));
+  manaSlider->setValue(180);
+  require(manaSpin->value() == 180 && window.quickBattleConfig().startingMana == 180u,
+          "Mana slider should sync starting mana spinbox to 180");
+  manaSpin->setValue(260);
+  require(manaSlider->value() == 200 && window.quickBattleConfig().startingMana == 260u,
+          "Starting mana spinbox >200 should pin slider at 200 while keeping 260 MP");
+  lawSlider->setValue(4);
+  neutralSlider->setValue(2);
+  chaosSlider->setValue(5);
+  controlSlider->setValue(15);
+  seedSpin->setValue(42);
+  commanderCheck->setChecked(true);
+
+  // 5. Click Start -> verify live PureNativeBattleWindow receives all configured parameters!
+  startBtn->click();
+  QApplication::processEvents();
+  require(window.currentScreen() == PureNativeCampaignWindow::Screen::Battle &&
+              window.battleWindow() != nullptr,
+          "Start button should launch live Quick Battle");
+  initializeEmbeddedPureNativeBattleForTests(window.battleWindow());
+  const auto st1 = inspectEmbeddedPureNativeBattleForTests(window.battleWindow());
+  require(st1.ready, "Quick Battle EncounterScene failed to initialize");
+  require(st1.realmLabel == "Greek/Plains/GPsec01", "live battle map mismatch");
+  require(st1.spellbookEnabled, "Full Spellbook mode did not enable spellbook in live battle");
+  require(st1.mana == 260u, "Starting Mana (260 MP) did not flow into live battle");
+  require(st1.summonSpells.size() == 5 &&
+              std::find(st1.summonSpells.begin(), st1.summonSpells.end(), 4u) !=
+                  st1.summonSpells.end() &&
+              std::find(st1.summonSpells.begin(), st1.summonSpells.end(), 18u) !=
+                  st1.summonSpells.end(),
+          "Custom species roster (1,4,11,18,22) did not flow into live battle");
+  require(st1.seed == 42u, "Quick Battle seed 42 mismatch");
+  require(window.campaignMusic()->state().realm == mnm::audio::MusicRealm::greek,
+          "Quick Battle on Greek map should switch music to Greek realm");
+
+  auto *returnBtn = window.battleWindow()->findChild<QPushButton *>(QStringLiteral("returnToRealm"));
+  require(returnBtn != nullptr && returnBtn->text() == QStringLiteral("Return to Setup"),
+          "Quick Battle return button should read 'Return to Setup'");
+  returnBtn->click();
+  QApplication::processEvents();
+  require(window.confirmModalWidget() != nullptr && window.confirmModalWidget()->modalActive(),
+          "Return to Setup should open NativeConfirmModal");
+  window.confirmModalWidget()->findChild<QPushButton *>(QStringLiteral("nativeModalButton0"))->click();
+  QApplication::processEvents();
+  require(window.currentScreen() == PureNativeCampaignWindow::Screen::QuickBattleSetup &&
+              window.battleWindow() == nullptr &&
+              window.quickBattleConfig().mapId == QStringLiteral("Greek/Plains/GPsec01") &&
+              window.quickBattleConfig().startingMana == 260u,
+          "Confirming Return to Setup should tear down battle and restore Quick Battle draft");
+
+  // 6. Switch to Classic Realm Skirmish with 80 MP via Mana slider & Classic 9 roster -> verify!
+  modeCombo->setCurrentIndex(int(mnm::shell::QuickBattleModMode::ClassicRealm));
+  rosterCombo->setCurrentIndex(int(mnm::shell::QuickBattleRosterPreset::Classic9));
+  manaSlider->setValue(80);
+  require(manaSpin->value() == 80 && window.quickBattleConfig().startingMana == 80u,
+          "Mana slider 80 should update startingMana to 80");
+  startBtn->click();
+  QApplication::processEvents();
+  initializeEmbeddedPureNativeBattleForTests(window.battleWindow());
+  const auto st2 = inspectEmbeddedPureNativeBattleForTests(window.battleWindow());
+  require(st2.ready, "Classic Realm battle session missing");
+  require(!st2.spellbookEnabled && st2.mana == 80u && st2.summonSpells.size() == 9,
+          "Classic Realm mode should disable spellbook, use 80 MP, and expose 9 ground summons");
+
+  // 7. Finish Quick Battle -> QuickBattleResultWidget -> Continue back to Setup -> Legacy Power -> Quit.
+  window.finishActiveBattle(true, 110);
+  require(window.currentScreen() == PureNativeCampaignWindow::Screen::QuickBattleResult &&
+              window.quickBattleResultWidget() != nullptr && window.battleWindow() == nullptr,
+          "Quick Battle completion should show QuickBattleResultWidget");
+  require(window.campaignMusic()->state().context == mnm::audio::MusicContext::victory,
+          "Quick Battle victory should play victory music context");
+  window.quickBattleResultWidget()
+      ->findChild<QPushButton *>(QStringLiteral("quickResultAction1"))
+      ->click();
+  QApplication::processEvents();
+  require(window.currentScreen() == PureNativeCampaignWindow::Screen::QuickBattleSetup,
+          "QuickBattleResult Continue should return to QuickBattleSetup");
+
+  // Switch to Legacy 32x32 Place of Power mode and launch!
+  modeCombo->setCurrentIndex(int(mnm::shell::QuickBattleModMode::LegacyPower));
+  startBtn->click();
+  QApplication::processEvents();
+  initializeEmbeddedPureNativeBattleForTests(window.battleWindow());
+  const auto st3 = inspectEmbeddedPureNativeBattleForTests(window.battleWindow());
+  require(st3.ready && st3.powerBattle,
+          "Legacy Power mode should launch Place of Power battle");
+
+  window.finishActiveBattle(false, 95);
+  require(window.currentScreen() == PureNativeCampaignWindow::Screen::QuickBattleResult &&
+              window.campaignMusic()->state().context == mnm::audio::MusicContext::defeat,
+          "Quick Battle defeat should show QuickBattleResultWidget with defeat music");
+  window.quickBattleResultWidget()
+      ->findChild<QPushButton *>(QStringLiteral("quickResultAction2"))
+      ->click();
+  QApplication::processEvents();
+  require(window.currentScreen() == PureNativeCampaignWindow::Screen::MainMenu,
+          "QuickBattleResult Quit should return to Main Menu");
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -406,6 +694,8 @@ int main(int argc, char **argv) try {
   const std::filesystem::path assetsRoot(argv[1]);
   testStateProgressionAndPersistence(assetsRoot);
   testCampaignWindowEndToEnd(assetsRoot);
+  testQuickBattleModelAndSpecResolver(assetsRoot);
+  testQuickBattleSetupAndLaunchEndToEnd(assetsRoot);
   std::cout << "pure-native-campaign-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {

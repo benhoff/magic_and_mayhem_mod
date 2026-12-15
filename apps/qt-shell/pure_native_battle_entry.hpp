@@ -40,6 +40,13 @@ struct PureNativeEmbeddedBattleSpec {
   PureNativeSpellboxLoadout spellbox;
   PureNativeMissionSpec mission;
   std::uint32_t seed = 17;
+  bool commander = true;
+  std::optional<unsigned> startingManaOverride;
+  std::optional<unsigned> poolCapacityOverride;
+  std::optional<bool> fullSpellbookOverride;
+  std::optional<bool> strategicAiOverride;
+  std::optional<bool> powerPointsOnlyOverride;
+  QString exitButtonText;
   bool enableAudio = true;
   bool silentAudio = false;
   GlViewport::Scaling scaling = GlViewport::Scaling::Sharp;
@@ -51,6 +58,16 @@ struct PureNativeEmbeddedBattleSpec {
   std::function<void()> onMenuRequested;
 };
 
+struct EmbeddedPureNativeBattleSummary {
+  bool ready = false;
+  std::string realmLabel;
+  std::uint32_t seed = 0;
+  unsigned mana = 0;
+  bool spellbookEnabled = false;
+  bool powerBattle = false;
+  std::vector<unsigned> summonSpells;
+};
+
 QWidget *createEmbeddedPureNativeBattle(PureNativeEmbeddedBattleSpec spec, QWidget *parent = nullptr);
 void initializeEmbeddedPureNativeBattleForTests(QWidget *battleWidget);
 bool isEmbeddedPureNativeBattleReady(const QWidget *battleWidget);
@@ -58,6 +75,7 @@ void applyEmbeddedPureNativeBattlePreferences(QWidget *battleWidget,
                                               const PreferencesWidget::Settings &settings,
                                               bool creatureTitles = true);
 void previewEmbeddedPureNativeBattleAudio(QWidget *battleWidget, int channel, int value);
+EmbeddedPureNativeBattleSummary inspectEmbeddedPureNativeBattleForTests(const QWidget *battleWidget);
 
 int runPureNativeBattle(QApplication &app, const QString &modeName, const QString &assetsRoot,
                         std::uint32_t seed, const QString &checkpoint, bool commander,

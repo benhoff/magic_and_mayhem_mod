@@ -5,26 +5,35 @@
 #include "grimoire_widget.hpp"
 #include "load_game_widget.hpp"
 #include "main_menu_widget.hpp"
+#include "map_selection_widget.hpp"
 #include "mini_menu_widget.hpp"
 #include "native_confirm_modal.hpp"
 #include "preferences_widget.hpp"
 #include "pure_native_battle_entry.hpp"
 #include "pure_native_campaign_state.hpp"
 #include "pure_native_music_host.hpp"
+#include "pure_native_quick_battle.hpp"
+#include "quick_battle_result_widget.hpp"
 #include "realm_viewer_widget.hpp"
 #include "region_entry_widget.hpp"
 #include "save_game_widget.hpp"
+#include "single_player_battle_widget.hpp"
 #include "spellbox_widget.hpp"
 #include <QMainWindow>
 #include <QPointer>
 #include <QStackedWidget>
 #include <QString>
+#include <QVector>
 #include <filesystem>
 #include <functional>
 #include <optional>
 #include <vector>
 
+class QCheckBox;
+class QComboBox;
+class QLineEdit;
 class QPushButton;
+class QSpinBox;
 
 struct PureNativeCampaignOptions {
   std::filesystem::path assetsRoot;
@@ -37,7 +46,8 @@ struct PureNativeCampaignOptions {
 };
 
 // Pure-native campaign shell orchestrating existing installed-artwork Qt screens
-// (MainMenu -> RealmViewer -> RegionEntry -> PureNativeBattleWindow -> BattleResult)
+// (MainMenu -> RealmViewer -> RegionEntry -> PureNativeBattleWindow -> BattleResult,
+// and MainMenu -> QuickBattleSetup / MapSelection -> PureNativeBattleWindow -> QuickBattleResult)
 // with Character/Spellbox/Grimoire progression and atomic JSON save/load.
 // Runs without Wine, Chaos.exe, or intro videos.
 class PureNativeCampaignWindow final : public QMainWindow {
@@ -57,6 +67,9 @@ public:
     LoadGame,
     Preferences,
     MiniMenu,
+    QuickBattleSetup,
+    QuickBattleMapSelection,
+    QuickBattleResult,
   };
   Q_ENUM(Screen)
 
@@ -69,6 +82,12 @@ public:
   const mnm::shell::PureNativeCampaignState &state() const { return state_; }
   const std::array<std::vector<mnm::shell::CampaignRegionRecord>, 3> &regions() const {
     return regions_;
+  }
+  const mnm::shell::PureNativeQuickBattleConfig &quickBattleConfig() const {
+    return quickBattleConfig_;
+  }
+  const std::vector<mnm::shell::QuickBattleMapEntry> &quickBattleMaps() const {
+    return quickBattleMaps_;
   }
   QWidget *battleWindow() const { return battle_; }
   const mnm::shell::PureNativeMusicHost *campaignMusic() const { return music_.get(); }
@@ -86,6 +105,9 @@ public:
   NativeConfirmModal *confirmModalWidget() const { return confirmModal_; }
   const PreferencesWidget::Settings &preferences() const { return preferences_; }
   bool creatureTitlesVisible() const { return creatureTitlesVisible_; }
+  SinglePlayerBattleWidget *quickBattleSetupWidget() const { return quickBattleSetup_; }
+  MapSelectionWidget *quickBattleMapSelectionWidget() const { return quickBattleMapSelection_; }
+  QuickBattleResultWidget *quickBattleResultWidget() const { return quickBattleResult_; }
 
   // Semantic transition entry points (also drive deterministic integration tests).
   void showMainMenu();
@@ -93,7 +115,11 @@ public:
   bool openRealmViewer(QString *error = nullptr);
   bool openRegionEntry(const QString &regionId, QString *error = nullptr);
   bool launchRegionBattle(const QString &regionId, int difficulty, QString *error = nullptr);
+  bool openQuickBattleSetup(QString *error = nullptr);
+  bool openQuickBattleMapSelection(QString *error = nullptr);
   bool launchQuickBattle(QString *error = nullptr);
+  bool launchQuickBattle(const mnm::shell::PureNativeQuickBattleConfig &config,
+                         QString *error = nullptr);
   bool openCharacterScreen(QString *error = nullptr);
   bool openSpellbox(QString *error = nullptr);
   bool openGrimoire(QString *error = nullptr);
@@ -110,6 +136,11 @@ private:
   CharacterScreenWidget::Character buildCharacterModel() const;
   SpellboxWidget::Inventory buildSpellboxModel() const;
   void refreshRealmViewerModel();
+  void syncQuickBattleControlsFromConfig();
+  void populateQuickBattleMapList(mnm::shell::QuickBattleRealmFilter filter,
+                                  QString *error = nullptr);
+  void updateQuickBattleStatusMessage();
+  void showQuickBattleResult(bool victory, std::uint32_t ticksElapsed);
   void teardownActiveBattle();
   void returnFromAuxiliary();
   void setActiveScreen(Screen screen, QWidget *widget, const QString &title);
@@ -125,6 +156,10 @@ private:
   QString assetsRootQt_;
   std::array<std::vector<mnm::shell::CampaignRegionRecord>, 3> regions_;
   mnm::shell::PureNativeCampaignState state_;
+  std::vector<mnm::shell::QuickBattleMapEntry> quickBattleMaps_;
+  QVector<QString> quickBattleWizardNames_;
+  mnm::shell::PureNativeQuickBattleConfig quickBattleConfig_;
+  QString lastRealmQuickBattleMapId_;
   std::optional<mnm::shell::CampaignRegionRecord> activeBattleRegion_;
   int activeBattleDifficulty_ = 0;
   bool quickBattleActive_ = false;
@@ -143,6 +178,20 @@ private:
   LoadGameWidget *loadGame_ = nullptr;
   PreferencesWidget *preferencesWidget_ = nullptr;
   MiniMenuWidget *miniMenu_ = nullptr;
+  QWidget *quickBattleSetupContainer_ = nullptr;
+  SinglePlayerBattleWidget *quickBattleSetup_ = nullptr;
+  QComboBox *quickBattleRealmCombo_ = nullptr;
+  QComboBox *quickBattleRosterCombo_ = nullptr;
+  QLineEdit *quickBattleCustomSpeciesEdit_ = nullptr;
+  QComboBox *quickBattleDifficultyCombo_ = nullptr;
+  QComboBox *quickBattleModeCombo_ = nullptr;
+  QSpinBox *quickBattleManaSpin_ = nullptr;
+  QSpinBox *quickBattleSeedSpin_ = nullptr;
+  QCheckBox *quickBattleCommanderCheck_ = nullptr;
+  QWidget *quickBattleMapContainer_ = nullptr;
+  QComboBox *quickBattleMapRealmCombo_ = nullptr;
+  MapSelectionWidget *quickBattleMapSelection_ = nullptr;
+  QuickBattleResultWidget *quickBattleResult_ = nullptr;
   QPointer<QWidget> battle_;
   std::unique_ptr<mnm::shell::PureNativeMusicHost> music_;
   QPushButton *quickSaveButton_ = nullptr;
