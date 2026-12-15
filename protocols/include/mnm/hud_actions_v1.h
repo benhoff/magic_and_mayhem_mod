@@ -1,29 +1,49 @@
 #ifndef MNM_HUD_ACTIONS_V1_H
 #define MNM_HUD_ACTIONS_V1_H
-/* 512-byte LE <menu-channel>.hud-actions; semantic HUD actions & read-only HUD
- * state snapshot. Pure numeric values, never host/PE32 pointers.
- * Header words 0..3: magic[2], version, bytes.
- * Host words 4..15 (seqlock at word 4):
+/* 2048-byte LE <menu-channel>.hud-actions (V2); semantic HUD actions & read-only
+ * live HUD state snapshot. Pure numeric values, never host/PE32 pointers.
+ *
+ * Header words 0..3:
+ *   0..1: magic ("MNMH", "UDA1"), 2: version (2), 3: bytes (2048).
+ *
+ * Host words 4..15 (only host writes, seqlock at word 4):
  *   4: host_seq, 5: alive, 6: heartbeat, 7: request_id, 8: expected_epoch,
- *   9: expected_owner, 10: action, 11: arg0, 12: arg1, 13: arg2, 14..15: reserved 0.
- * Engine words 16..127 (seqlock at word 16):
+ *   9: expected_owner, 10: action, 11: arg0, 12: arg1, 13: arg2,
+ *   14..15: reserved zero.
+ *
+ * Engine words 16..511 (only PE32 writes, seqlock at word 16):
  *   16: engine_seq, 17: ready, 18: epoch, 19: owner, 20: ack_id, 21: outcome,
  *   22: input_mode, 23: paused, 24: hover_kind, 25: active_spell_slot,
- *   26: spell_slot_count, 27: selected_count, 28: wizard_slot, 29: wizard_health,
- *   30: camera_view, 31: map_width, 32: map_height, 33: map_layers,
- *   34..37: world_rect[4] (left, top, right, bottom), 38..39: reserved 0,
- *   40..117: 26 spell/item bar slot records (3 u32 words each: kind, id, flags),
- *   118..127: reserved 0.
+ *   26: spell_slot_count, 27: selected_count, 28: wizard_slot,
+ *   29: wizard_health, 30: wizard_max_health,
+ *   31: wizard_mana, 32: wizard_max_mana,
+ *   33: control_used, 34: control_limit,
+ *   35: mana_rate, 36: mana_period, 37: mana_producers,
+ *   38: enemy_wizard_health, 39: enemy_wizard_max_health,
+ *   40: camera_view, 41: map_width, 42: map_height, 43: map_layers,
+ *   44..47: world_rect[4] (left, top, right, bottom),
+ *   48: unit_count (0..64), 49: reserved zero,
+ *   50..205: 26 spell/item bar slot records (6 u32 words each):
+ *     +0: kind (0=spell, 1=item), +1: id, +2: flags, +3: mana_cost,
+ *     +4: count, +5: (icon_frame & 0xffff) | ((tooltip_id & 0xffff) << 16),
+ *   206..461: 64 active unit records (4 u32 words each):
+ *     +0: (slot & 0xff) | ((type & 0xff) << 8) | ((faction & 0x3) << 16) | (uflags << 18)
+ *     +1: (health & 0xffff) | ((max_health & 0xffff) << 16)
+ *     +2: (cx & 0x3ff) | ((cy & 0x3ff) << 10) | ((cz & 0x3ff) << 20)
+ *     +3: (owner & 0xff) | ((action & 0xff) << 8)
+ *   462..511: reserved zero.
  */
 #define MNM_HUD_ACTIONS_SUFFIX ".hud-actions"
-#define MNM_HUD_ACTIONS_BYTES 512u
-#define MNM_HUD_ACTIONS_WORDS 128u
-#define MNM_HUD_ACTIONS_VERSION 1u
+#define MNM_HUD_ACTIONS_BYTES 2048u
+#define MNM_HUD_ACTIONS_WORDS 512u
+#define MNM_HUD_ACTIONS_VERSION 2u
 #define MNM_HUD_ACTIONS_MAGIC0 0x484d4e4du /* MNMH */
 #define MNM_HUD_ACTIONS_MAGIC1 0x31414455u /* UDA1 */
 #define MNM_HUD_ACTIONS_LEASE_MS 1000u
 #define MNM_HUD_MAX_SPELL_SLOTS 26u
-#define MNM_HUD_SLOT_WORDS 3u
+#define MNM_HUD_SLOT_WORDS 6u
+#define MNM_HUD_MAX_UNITS 64u
+#define MNM_HUD_UNIT_WORDS 4u
 #define MNM_HUD_SLOT_NONE 0xffffffffu
 
 enum {
@@ -38,7 +58,9 @@ enum {
     MNM_HUD_ACTION_TOGGLE_PAUSE      = 8u,
     MNM_HUD_ACTION_OPEN_MENU         = 9u,
     MNM_HUD_ACTION_SELECT_WIZARD     = 10u,
-    MNM_HUD_ACTION_MAX               = 10u
+    MNM_HUD_ACTION_SELECT_ALL        = 11u,
+    MNM_HUD_ACTION_ORDER_MOVE_CELL   = 12u,
+    MNM_HUD_ACTION_MAX               = 12u
 };
 
 enum {
@@ -54,43 +76,76 @@ enum {
 };
 
 enum {
-    MNM_HUD_SLOT_FLAG_SELECTED = 1u
+    MNM_HUD_SLOT_FLAG_SELECTED   = 1u << 0,
+    MNM_HUD_SLOT_FLAG_DISABLED   = 1u << 1,
+    MNM_HUD_SLOT_FLAG_AFFORDABLE = 1u << 2
 };
 
 enum {
-    MNM_HACT_HOST_SEQ          = 4u,
-    MNM_HACT_ALIVE             = 5u,
-    MNM_HACT_HEARTBEAT         = 6u,
-    MNM_HACT_REQUEST_ID        = 7u,
-    MNM_HACT_EXPECTED_EPOCH    = 8u,
-    MNM_HACT_EXPECTED_OWNER    = 9u,
-    MNM_HACT_ACTION            = 10u,
-    MNM_HACT_ARG0              = 11u,
-    MNM_HACT_ARG1              = 12u,
-    MNM_HACT_ARG2              = 13u,
-    MNM_HACT_ENGINE_SEQ        = 16u,
-    MNM_HACT_READY             = 17u,
-    MNM_HACT_EPOCH             = 18u,
-    MNM_HACT_OWNER             = 19u,
-    MNM_HACT_ACK_ID            = 20u,
-    MNM_HACT_OUTCOME           = 21u,
-    MNM_HACT_INPUT_MODE        = 22u,
-    MNM_HACT_PAUSED            = 23u,
-    MNM_HACT_HOVER_KIND        = 24u,
-    MNM_HACT_ACTIVE_SPELL_SLOT = 25u,
-    MNM_HACT_SPELL_SLOT_COUNT  = 26u,
-    MNM_HACT_SELECTED_COUNT    = 27u,
-    MNM_HACT_WIZARD_SLOT       = 28u,
-    MNM_HACT_WIZARD_HEALTH     = 29u,
-    MNM_HACT_CAMERA_VIEW       = 30u,
-    MNM_HACT_MAP_WIDTH         = 31u,
-    MNM_HACT_MAP_HEIGHT        = 32u,
-    MNM_HACT_MAP_LAYERS        = 33u,
-    MNM_HACT_WORLD_LEFT        = 34u,
-    MNM_HACT_WORLD_TOP         = 35u,
-    MNM_HACT_WORLD_RIGHT       = 36u,
-    MNM_HACT_WORLD_BOTTOM      = 37u,
-    MNM_HACT_SLOTS_FIRST       = 40u
+    MNM_HUD_FACTION_FRIENDLY = 0u,
+    MNM_HUD_FACTION_ENEMY    = 1u,
+    MNM_HUD_FACTION_NEUTRAL  = 2u
+};
+
+enum {
+    MNM_HUD_UNIT_FLAG_SELECTED  = 1u << 0,
+    MNM_HUD_UNIT_FLAG_WIZARD    = 1u << 1,
+    MNM_HUD_UNIT_FLAG_PRODUCING = 1u << 2,
+    MNM_HUD_UNIT_FLAG_HASTE     = 1u << 3,
+    MNM_HUD_UNIT_FLAG_POISON    = 1u << 4,
+    MNM_HUD_UNIT_FLAG_SHIELD    = 1u << 5,
+    MNM_HUD_UNIT_FLAG_INVISIBLE = 1u << 6,
+    MNM_HUD_UNIT_FLAG_LEVITATE  = 1u << 7
+};
+
+enum {
+    MNM_HACT_HOST_SEQ               = 4u,
+    MNM_HACT_ALIVE                  = 5u,
+    MNM_HACT_HEARTBEAT              = 6u,
+    MNM_HACT_REQUEST_ID             = 7u,
+    MNM_HACT_EXPECTED_EPOCH         = 8u,
+    MNM_HACT_EXPECTED_OWNER         = 9u,
+    MNM_HACT_ACTION                 = 10u,
+    MNM_HACT_ARG0                   = 11u,
+    MNM_HACT_ARG1                   = 12u,
+    MNM_HACT_ARG2                   = 13u,
+    MNM_HACT_ENGINE_SEQ             = 16u,
+    MNM_HACT_READY                  = 17u,
+    MNM_HACT_EPOCH                  = 18u,
+    MNM_HACT_OWNER                  = 19u,
+    MNM_HACT_ACK_ID                 = 20u,
+    MNM_HACT_OUTCOME                = 21u,
+    MNM_HACT_INPUT_MODE             = 22u,
+    MNM_HACT_PAUSED                 = 23u,
+    MNM_HACT_HOVER_KIND             = 24u,
+    MNM_HACT_ACTIVE_SPELL_SLOT      = 25u,
+    MNM_HACT_SPELL_SLOT_COUNT       = 26u,
+    MNM_HACT_SELECTED_COUNT         = 27u,
+    MNM_HACT_WIZARD_SLOT            = 28u,
+    MNM_HACT_WIZARD_HEALTH          = 29u,
+    MNM_HACT_WIZARD_MAX_HEALTH      = 30u,
+    MNM_HACT_WIZARD_MANA            = 31u,
+    MNM_HACT_WIZARD_MAX_MANA        = 32u,
+    MNM_HACT_CONTROL_USED           = 33u,
+    MNM_HACT_CONTROL_LIMIT          = 34u,
+    MNM_HACT_MANA_RATE              = 35u,
+    MNM_HACT_MANA_PERIOD            = 36u,
+    MNM_HACT_MANA_PRODUCERS         = 37u,
+    MNM_HACT_ENEMY_WIZARD_HEALTH    = 38u,
+    MNM_HACT_ENEMY_WIZARD_MAX_HEALTH = 39u,
+    MNM_HACT_CAMERA_VIEW            = 40u,
+    MNM_HACT_MAP_WIDTH              = 41u,
+    MNM_HACT_MAP_HEIGHT             = 42u,
+    MNM_HACT_MAP_LAYERS             = 43u,
+    MNM_HACT_WORLD_LEFT             = 44u,
+    MNM_HACT_WORLD_TOP              = 45u,
+    MNM_HACT_WORLD_RIGHT            = 46u,
+    MNM_HACT_WORLD_BOTTOM           = 47u,
+    MNM_HACT_UNIT_COUNT             = 48u,
+    MNM_HACT_RESERVED_49            = 49u,
+    MNM_HACT_SLOTS_FIRST            = 50u,
+    MNM_HACT_UNITS_FIRST            = 206u,
+    MNM_HACT_ENGINE_RES_FIRST       = 462u
 };
 
 static inline int mnm_hud_actions_header(const unsigned int* p) {

@@ -212,6 +212,8 @@ public:
                 menuAssetsLoaded_=false;QString error;QElapsedTimer assetClock;assetClock.start();
                     if((liveMenus_->realmMenusEnabled&&!realmMenus_->loadAssets(root,&error))||(liveMenus_->characterMenusEnabled&&!liveCharacter_->loadAssets(root,&error))||!liveHostLobby_->loadAssets(root,&error)||!liveSessions_->loadAssets(root,&error)||!liveCreate_->loadAssets(root,&error)||!liveJoin_->loadAssets(root,&error)||!liveGrimoire_->loadAssets(root,&error)||!liveLoad_->loadAssets(root,&error)||!liveSave_->loadAssets(root,&error)||!defeatMenus_->loadAssets(root,&error)||!liveRegion_->loadAssets(root,&error)||!livePreferences_->loadAssets(root,&error)||!liveResults_->loadAssets(root,&error)||!liveMain_->loadAssets(root,&error)||!liveQuick_->loadAssets(root,&error)||!battleMenus_->loadAssets(root,&error)||!liveSpells_->loadAssets(root,&error)){log_->appendPlainText(error);return false;}
                     if(liveMini_&&!liveMini_->loadAssets(root,&error)){log_->appendPlainText(error);return false;}
+                    QString hudAssetError;
+                    if(liveHudAssets_.load(root,&hudAssetError)&&liveHud_)liveHud_->setAssets(&liveHudAssets_);
                     for(int i=0;i<6;++i)if(i!=0&&i!=1&&i!=2&&i!=3&&i!=4)liveMain_->findChild<QPushButton*>(QString("mainMenuAction%1").arg(i))->setEnabled(false);
                     liveMain_->findChild<QPushButton*>("mainMenuAction1")->setEnabled(liveMenus_->storageMenusEnabled&&liveMenus_->campaignPreferencesEnabled);
                     for(int i=0;i<2;++i)liveQuick_->findChild<QPushButton*>(QString("quickBattleAction%1").arg(i))->setEnabled(liveMenus_->multiplayerMenusEnabled&&liveMenus_->grimoireMenusEnabled);
@@ -375,13 +377,16 @@ public:
                 dialogueSkip_->card=[this]{return !residentTerminal_&&menuStack_->currentWidget()==viewport_?liveMenus_->dialogueCard():std::nullopt;};
                 dialogueSkip_->skip=[this]{return !residentTerminal_&&liveMenus_->running()&&menuStack_->currentWidget()==viewport_&&!(media_&&media_->movieActive())&&input_->skipDialogue();};
                 liveHud_=new LiveGameplayHud(viewport_);
+                if(liveHudAssets_.loaded())liveHud_->setAssets(&liveHudAssets_);
                 layout_->addWidget(liveHud_);
-                liveHud_->setVisible(qEnvironmentVariable("MNM_NATIVE_HUD")=="1");
+                nativeHudRequested_=qEnvironmentVariable("MNM_NATIVE_HUD")=="1";
+                liveHud_->setVisible(false);
                 auto* hudToggle=new QPushButton("Native HUD",this);
                 hudToggle->setObjectName("toggleNativeHud");hudToggle->setCheckable(true);
-                hudToggle->setChecked(liveHud_->isVisible());
-                connect(hudToggle,&QPushButton::toggled,this,[this](bool on){
-                    liveHud_->setVisible(on);
+                hudToggle->setChecked(nativeHudRequested_);
+                connect(hudToggle,&QPushButton::toggled,this,[this](bool checked){
+                    nativeHudRequested_=checked;
+                    if(!checked&&liveHud_)liveHud_->setVisible(false);
                     syncNativeViewport();
                 });
                 toolbar->addWidget(hudToggle);
@@ -398,11 +403,21 @@ public:
                     if(liveMenus_&&liveMenus_->hudActionsAvailable()&&cell.x>=0&&cell.y>=0)
                         liveMenus_->hudActions().moveCameraToCell(std::uint32_t(cell.x),std::uint32_t(cell.y),cell.z>=0?std::uint32_t(cell.z):0u);
                 });
+                connect(liveHud_,&LiveGameplayHud::minimapOrderRequested,this,[this](mnm::hud::CellCoord cell){
+                    if(liveMenus_&&liveMenus_->hudActionsAvailable()&&cell.x>=0&&cell.y>=0)
+                        liveMenus_->hudActions().orderMoveCell(std::uint32_t(cell.x),std::uint32_t(cell.y),cell.z>=0?std::uint32_t(cell.z):0u);
+                });
                 connect(liveHud_,&LiveGameplayHud::cameraRotateRequested,this,[this](bool cw){
                     if(liveMenus_&&liveMenus_->hudActionsAvailable())liveMenus_->hudActions().rotateCamera(cw);
                 });
                 connect(liveHud_,&LiveGameplayHud::stopSelectionRequested,this,[this]{
                     if(liveMenus_&&liveMenus_->hudActionsAvailable())liveMenus_->hudActions().stopSelection();
+                });
+                connect(liveHud_,&LiveGameplayHud::selectAllRequested,this,[this]{
+                    if(liveMenus_&&liveMenus_->hudActionsAvailable())liveMenus_->hudActions().selectAll();
+                });
+                connect(liveHud_,&LiveGameplayHud::rosterUnitClicked,this,[this](std::uint32_t slot,bool toggle){
+                    if(liveMenus_&&liveMenus_->hudActionsAvailable())liveMenus_->hudActions().selectActor(slot,toggle);
                 });
                 connect(liveHud_,&LiveGameplayHud::togglePauseRequested,this,[this]{
                     if(liveMenus_&&liveMenus_->hudActionsAvailable())liveMenus_->hudActions().togglePause();
@@ -434,11 +449,18 @@ public:
         });
         poll_.setInterval(250);connect(&poll_,&QTimer::timeout,this,[this]{GlViewport::ActivityScope activity(gl_,GlViewport::Activity::WindowDiscovery);discover();});
         inputTimer_.setInterval(50);connect(&inputTimer_,&QTimer::timeout,this,[this]{GlViewport::ActivityScope activity(gl_,GlViewport::Activity::InputHeartbeat);if(input_)input_->heartbeat();
-            if(liveHud_&&liveHud_->isVisible()&&liveMenus_){
+            if(liveHud_&&liveMenus_){
                 const bool inWorld=!residentTerminal_&&(!menuStack_||menuStack_->currentWidget()==viewport_)&&!(media_&&media_->movieActive());
-                liveHud_->applyState(inWorld?liveMenus_->hudActionsState():std::nullopt,
-                                     inWorld?liveMenus_->creatureHover():std::nullopt,
-                                     inWorld?liveMenus_->gameplayProgress():std::nullopt);
+                const auto hudState=inWorld?liveMenus_->hudActionsState():std::nullopt;
+                const bool showHud=nativeHudRequested_&&inWorld&&hudState&&hudState->ready;
+                if(liveHud_->isVisible()!=showHud){
+                    liveHud_->setVisible(showHud);
+                    syncNativeViewport();
+                }
+                if(showHud){
+                    liveHud_->applyState(hudState,liveMenus_->creatureHover(),liveMenus_->gameplayProgress(),
+                                         liveMenus_->liveMinimap(),liveMenus_->dialogueCard());
+                }
             }
         });
         frames_.setObjectName("native-frame-poll");commandDrain_.setObjectName("native-command-drain");poll_.setObjectName("legacy-window-discovery");inputTimer_.setObjectName("native-input-heartbeat");
@@ -874,7 +896,7 @@ private:
         residentWorld_.reset();
         voices_.reset();media_.reset();if(input_)input_->suspend(residentTerminal_);
         if(boxSelect_)boxSelect_->setSelectionRect(std::nullopt);
-        if(liveHud_)liveHud_->applyState(std::nullopt);
+        if(liveHud_){liveHud_->setVisible(false);liveHud_->applyState(std::nullopt);}
         if(input_)input_->setTarget(0);
         if(input_)input_->setState(nullptr);
         inputTimer_.stop();inputState_.reset();
@@ -924,6 +946,8 @@ private:
     std::unique_ptr<OrderLinesOverlay> orderLines_;
     std::unique_ptr<BoxSelectOverlay> boxSelect_;
     LiveGameplayHud* liveHud_=nullptr;
+    LiveHudAssets liveHudAssets_;
+    bool nativeHudRequested_=false;
     std::unique_ptr<IdleCreaturesOverlay> idleCreatures_;
     std::unique_ptr<DialogueSkipOverlay> dialogueSkip_;
     std::unique_ptr<GameRestartAction> restartAction_;

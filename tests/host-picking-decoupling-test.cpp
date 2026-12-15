@@ -5,6 +5,8 @@
 #include "hud_actions_channel.hpp"
 #include "input_forwarder.hpp"
 #include "live_gameplay_hud.hpp"
+#include "live_hud_assets.hpp"
+#include "live_minimap_reader.hpp"
 #include "native_viewport_projection.hpp"
 #include "../apps/scene-session/live_world_player.hpp"
 #include "../reconstruction/rendering/rim_maintenance_window.h"
@@ -14,6 +16,7 @@
 #include <set>
 #include <QApplication>
 #include <QFile>
+#include <QLabel>
 #include <QMouseEvent>
 #include <QPushButton>
 #include <QTemporaryDir>
@@ -226,10 +229,20 @@ void writeEngineHudState(const QString& path, std::uint32_t seq, std::uint32_t e
     words[MNM_HACT_PAUSED] = paused ? 1u : 0u;
     words[MNM_HACT_HOVER_KIND] = 2u;
     words[MNM_HACT_ACTIVE_SPELL_SLOT] = activeSpellSlot;
-    words[MNM_HACT_SPELL_SLOT_COUNT] = 3u;
+    words[MNM_HACT_SPELL_SLOT_COUNT] = 4u;
     words[MNM_HACT_SELECTED_COUNT] = 2u;
     words[MNM_HACT_WIZARD_SLOT] = 0u;
     words[MNM_HACT_WIZARD_HEALTH] = 420u;
+    words[MNM_HACT_WIZARD_MAX_HEALTH] = 500u;
+    words[MNM_HACT_WIZARD_MANA] = 35u;
+    words[MNM_HACT_WIZARD_MAX_MANA] = 60u;
+    words[MNM_HACT_CONTROL_USED] = 3u;
+    words[MNM_HACT_CONTROL_LIMIT] = 8u;
+    words[MNM_HACT_MANA_RATE] = 5u;
+    words[MNM_HACT_MANA_PERIOD] = 20u;
+    words[MNM_HACT_MANA_PRODUCERS] = 1u;
+    words[MNM_HACT_ENEMY_WIZARD_HEALTH] = 210u;
+    words[MNM_HACT_ENEMY_WIZARD_MAX_HEALTH] = 300u;
     words[MNM_HACT_CAMERA_VIEW] = 1u;
     words[MNM_HACT_MAP_WIDTH] = 48u;
     words[MNM_HACT_MAP_HEIGHT] = 48u;
@@ -238,17 +251,50 @@ void writeEngineHudState(const QString& path, std::uint32_t seq, std::uint32_t e
     words[MNM_HACT_WORLD_TOP] = 0u;
     words[MNM_HACT_WORLD_RIGHT] = 800u;
     words[MNM_HACT_WORLD_BOTTOM] = 480u;
-    // Slot 0: spell 17, Slot 1: item 5, Slot 2: spell 73
-    words[MNM_HACT_SLOTS_FIRST + 0] = MNM_HUD_SLOT_KIND_SPELL;
-    words[MNM_HACT_SLOTS_FIRST + 1] = 17u;
-    words[MNM_HACT_SLOTS_FIRST + 2] = activeSpellSlot == 0u ? std::uint32_t(MNM_HUD_SLOT_FLAG_SELECTED) : 0u;
-    words[MNM_HACT_SLOTS_FIRST + 3] = MNM_HUD_SLOT_KIND_ITEM;
-    words[MNM_HACT_SLOTS_FIRST + 4] = 5u;
-    words[MNM_HACT_SLOTS_FIRST + 5] = 0u;
-    words[MNM_HACT_SLOTS_FIRST + 6] = MNM_HUD_SLOT_KIND_SPELL;
-    words[MNM_HACT_SLOTS_FIRST + 7] = 73u;
-    words[MNM_HACT_SLOTS_FIRST + 8] = activeSpellSlot == 2u ? std::uint32_t(MNM_HUD_SLOT_FLAG_SELECTED) : 0u;
-    for (unsigned i = 118u; i < MNM_HUD_ACTIONS_WORDS; ++i) words[i] = 0u;
+    words[MNM_HACT_UNIT_COUNT] = 3u;
+    words[MNM_HACT_RESERVED_49] = 0u;
+    auto writeSlot = [&](unsigned s, std::uint32_t kind, std::uint32_t id, std::uint32_t flags,
+                         std::uint32_t cost, std::uint32_t count, std::uint32_t frame, std::uint32_t tip) {
+        const unsigned base = MNM_HACT_SLOTS_FIRST + s * MNM_HUD_SLOT_WORDS;
+        words[base + 0] = kind;
+        words[base + 1] = id;
+        words[base + 2] = flags;
+        words[base + 3] = cost;
+        words[base + 4] = count;
+        words[base + 5] = (frame & 0xffffu) | ((tip & 0xffffu) << 16);
+    };
+    // Slot 0: spell 17 (Crocodile, cost 20, affordable)
+    writeSlot(0, MNM_HUD_SLOT_KIND_SPELL, 17u,
+              MNM_HUD_SLOT_FLAG_AFFORDABLE | (activeSpellSlot == 0u ? std::uint32_t(MNM_HUD_SLOT_FLAG_SELECTED) : 0u),
+              20u, 1u, 19u, 22u);
+    // Slot 1: item 0 (Meat, count 2)
+    writeSlot(1, MNM_HUD_SLOT_KIND_ITEM, 0u, MNM_HUD_SLOT_FLAG_AFFORDABLE, 0u, 2u, 0x86u, 0x62u);
+    // Slot 2: spell 73 (Magic Sphere, cost 25, affordable)
+    writeSlot(2, MNM_HUD_SLOT_KIND_SPELL, 73u,
+              MNM_HUD_SLOT_FLAG_AFFORDABLE | (activeSpellSlot == 2u ? std::uint32_t(MNM_HUD_SLOT_FLAG_SELECTED) : 0u),
+              25u, 1u, 75u, 78u);
+    // Slot 3: spell 71 (Fireball, cost 50, NOT affordable at mana 35)
+    writeSlot(3, MNM_HUD_SLOT_KIND_SPELL, 71u, 0u, 50u, 1u, 73u, 76u);
+
+    auto writeUnit = [&](unsigned u, std::uint32_t slot, std::uint32_t type, std::uint32_t faction,
+                         std::uint32_t uflags, std::uint32_t hp, std::uint32_t maxHp,
+                         std::uint32_t cx, std::uint32_t cy, std::uint32_t cz, std::uint32_t uOwner) {
+        const unsigned base = MNM_HACT_UNITS_FIRST + u * MNM_HUD_UNIT_WORDS;
+        words[base + 0] = (slot & 0xffu) | ((type & 0xffu) << 8) | ((faction & 0x3u) << 16) | (uflags << 18);
+        words[base + 1] = (hp & 0xffffu) | ((maxHp & 0xffffu) << 16);
+        words[base + 2] = (cx & 0x3ffu) | ((cy & 0x3ffu) << 10) | ((cz & 0x3ffu) << 20);
+        words[base + 3] = (uOwner & 0xffu);
+    };
+    writeUnit(0, 0u, 0u, MNM_HUD_FACTION_FRIENDLY,
+              MNM_HUD_UNIT_FLAG_WIZARD | MNM_HUD_UNIT_FLAG_PRODUCING,
+              420u, 500u, 12u, 14u, 0u, owner);
+    writeUnit(1, 5u, 17u, MNM_HUD_FACTION_FRIENDLY,
+              MNM_HUD_UNIT_FLAG_SELECTED | MNM_HUD_UNIT_FLAG_HASTE | MNM_HUD_UNIT_FLAG_SHIELD,
+              110u, 150u, 18u, 20u, 0u, owner);
+    writeUnit(2, 8u, 10u, MNM_HUD_FACTION_FRIENDLY,
+              MNM_HUD_UNIT_FLAG_SELECTED,
+              64u, 80u, 19u, 21u, 0u, owner);
+    for (unsigned i = MNM_HACT_ENGINE_RES_FIRST; i < MNM_HUD_ACTIONS_WORDS; ++i) words[i] = 0u;
     words[MNM_HACT_ENGINE_SEQ] = seq;
     f.unmap(reinterpret_cast<uchar*>(words));
 }
@@ -381,9 +427,59 @@ void testHudActionsAndLiveHudWidget(const QTemporaryDir& dir) {
 
     const auto st = channel.read();
     require(st && st->ready && st->epoch == 9u && st->owner == 0u &&
-            st->wizardHealth == 420u && st->barSlots.size() == 3u &&
+            st->wizardHealth == 420u && st->wizardMaxHealth == 500u &&
+            st->wizardMana == 35u && st->wizardMaxMana == 60u &&
+            st->controlUsed == 3u && st->controlLimit == 8u &&
+            st->enemyWizardHealth == 210u && st->enemyWizardMaxHealth == 300u &&
+            st->barSlots.size() == 4u && st->units.size() == 3u &&
             st->activeSpellSlot == 0u && st->worldRect == QRect(0, 0, 800, 480),
-            "HudActionsChannel read state mismatch");
+            "HudActionsChannel V2 read state mismatch");
+
+    // Synthetic MNMMAP04 minimap terrain + fog channel verification via LiveMinimapReader.
+    const QString mmDirPath = dir.filePath("mm-evidence");
+    require(QDir().mkpath(mmDirPath), "mkdir minimap evidence dir");
+    {
+        QFile mmFile(QDir(mmDirPath).filePath("minimap-terrain.bin"));
+        require(mmFile.open(QIODevice::ReadWrite | QIODevice::Truncate), "create minimap-terrain.bin");
+        require(mmFile.resize(qint64(MNM_MAP_VISIBILITY_BYTES)), "resize minimap-terrain.bin");
+        auto* raw = mmFile.map(0, qint64(MNM_MAP_VISIBILITY_BYTES));
+        require(raw != nullptr, "map minimap-terrain.bin");
+        std::memset(raw, 0, MNM_MAP_VISIBILITY_BYTES);
+        std::memcpy(raw, MNM_MAP_VISIBILITY_MAGIC, 8);
+        auto* hw = reinterpret_cast<std::uint32_t*>(raw);
+        hw[MNM_MAP_VERSION] = MNM_MAP_VISIBILITY_VERSION;
+        hw[MNM_MAP_SIZE] = MNM_MAP_VISIBILITY_BYTES;
+        hw[MNM_MAP_READY] = 1u;
+        hw[MNM_MAP_REQUEST] = 1u;
+        hw[MNM_MAP_RESPONSE] = 1u;
+        hw[MNM_MAP_RESULT] = MNM_MAP_REPLY_OK;
+        hw[MNM_MAP_GRID_WIDTH] = 16u;
+        hw[MNM_MAP_GRID_HEIGHT] = 16u;
+        hw[MNM_MAP_CENTER_X] = 8u;
+        hw[MNM_MAP_CENTER_Y] = 8u;
+        hw[MNM_MAP_ORIENTATION] = 1u;
+        hw[MNM_MAP_FOG_ENABLED] = 1u;
+        hw[MNM_MAP_CONCEALED_SAMPLE] = std::uint32_t(-128);
+        auto* comp = hw + MNM_MAP_COMPOSITION_OFFSET / 4u;
+        comp[MNM_MAP_VIEWPORT_WIDTH] = 800u;
+        comp[MNM_MAP_VIEWPORT_HEIGHT] = 480u;
+        auto* cells = raw + MNM_MAP_CELLS;
+        for (unsigned i = 0; i < 16u * 16u; ++i) {
+            const std::uint16_t color = (i & 1u) ? 0x07e0u : 0x03e0u;
+            cells[i * 3u + 0u] = std::uint8_t(color & 0xffu);
+            cells[i * 3u + 1u] = std::uint8_t(color >> 8);
+            cells[i * 3u + 2u] = (i < 16u) ? std::uint8_t(0x80u) : std::uint8_t(0x10u); // row 0 concealed (-128)
+        }
+        mmFile.unmap(raw);
+    }
+    LiveMinimapReader minimapReader;
+    require(minimapReader.open(mmDirPath), "LiveMinimapReader open MNMMAP04");
+    const auto mmSnap = minimapReader.read();
+    require(mmSnap && mmSnap->mapWidth == 16 && mmSnap->mapHeight == 16 &&
+            mmSnap->terrainRgb565.size() == 256u && mmSnap->visibility.size() == 256u &&
+            mmSnap->terrainRgb565[0] == 0x03e0u && mmSnap->terrainRgb565[1] == 0x07e0u &&
+            mmSnap->visibility[0] == 0u && mmSnap->visibility[16] == 2u,
+            "LiveMinimapReader must decode exact RGB565 terrain and fog visibility");
 
     LiveGameplayHud hud;
     QObject::connect(&hud, &LiveGameplayHud::spellSlotRequested, [&](std::uint32_t slot) {
@@ -401,6 +497,16 @@ void testHudActionsAndLiveHudWidget(const QTemporaryDir& dir) {
     QObject::connect(&hud, &LiveGameplayHud::stopSelectionRequested, [&] {
         require(channel.stopSelection(), "stopSelection failed");
     });
+    QObject::connect(&hud, &LiveGameplayHud::selectAllRequested, [&] {
+        require(channel.selectAll(), "selectAll failed");
+    });
+    QObject::connect(&hud, &LiveGameplayHud::rosterUnitClicked, [&](std::uint32_t slot, bool toggle) {
+        require(channel.selectActor(slot, toggle), "selectActor failed");
+    });
+    QObject::connect(&hud, &LiveGameplayHud::minimapOrderRequested, [&](mnm::hud::CellCoord cell) {
+        require(channel.orderMoveCell(std::uint32_t(cell.x), std::uint32_t(cell.y), std::uint32_t(cell.z)),
+                "orderMoveCell failed");
+    });
     QObject::connect(&hud, &LiveGameplayHud::togglePauseRequested, [&] {
         require(channel.togglePause(), "togglePause failed");
     });
@@ -408,23 +514,58 @@ void testHudActionsAndLiveHudWidget(const QTemporaryDir& dir) {
         require(channel.openMenu(), "openMenu failed");
     });
 
-    hud.applyState(st);
+    hud.applyState(st, std::nullopt, std::nullopt, mmSnap);
+
+    // Verify real wizard HP, Mana, Control Limit, and Enemy Wizard HP readouts.
+    auto* hpLbl = hud.findChild<QLabel*>(QStringLiteral("hudWizardHp"));
+    auto* manaLbl = hud.findChild<QLabel*>(QStringLiteral("hudWizardMana"));
+    auto* ctrlLbl = hud.findChild<QLabel*>(QStringLiteral("hudControlLimit"));
+    auto* enemyLbl = hud.findChild<QLabel*>(QStringLiteral("hudEnemyWizardHp"));
+    require(hpLbl && hpLbl->text() == QStringLiteral("420 / 500 HP"), "Real wizard HP readout mismatch");
+    require(manaLbl && manaLbl->text().startsWith(QStringLiteral("35 / 60 Mana")), "Real wizard Mana readout mismatch");
+    require(ctrlLbl && ctrlLbl->text() == QStringLiteral("Units 3 / 8"), "Real control limit readout mismatch");
+    require(enemyLbl && enemyLbl->text() == QStringLiteral("Enemy 210 HP"), "Real enemy wizard HP readout mismatch");
+
+    // Verify unaffordable spell slot 3 ("Spell #71", cost 50 > mana 35) is disabled!
+    auto* expensiveBtn = hud.findChild<QPushButton*>(QStringLiteral("Spell #71"));
+    require(expensiveBtn != nullptr && !expensiveBtn->isEnabled(),
+            "Unaffordable spell must be disabled on native WizardSpellBar");
 
     // Click spell slot 2 ("Spell #73") inside WizardSpellBar -> semantic SELECT_SPELL_SLOT(2)
     auto* spellBtn = hud.findChild<QPushButton*>(QStringLiteral("Spell #73"));
-    require(spellBtn != nullptr, "LiveGameplayHud must expose native spell button for slot 2");
+    require(spellBtn != nullptr && spellBtn->isEnabled(),
+            "LiveGameplayHud must expose enabled native spell button for slot 2");
     spellBtn->click();
     std::uint32_t req = 0, act = 0, a0 = 0, a1 = 0, a2 = 0;
     readHostHudRequest(hudPath, req, act, a0, a1, a2);
     require(req == 1u && act == MNM_HUD_ACTION_SELECT_SPELL_SLOT && a0 == 2u && a1 == 0u,
             "Clicking native spell button must emit SELECT_SPELL_SLOT(2)");
 
+    // Click item slot 1 ("Item #0", count 2) -> emits SELECT_SPELL_SLOT(1) and shows ×2 without mana cost!
+    auto* itemBtn = hud.findChild<QPushButton*>(QStringLiteral("Item #0"));
+    require(itemBtn != nullptr && itemBtn->isEnabled() &&
+            itemBtn->text().contains(QStringLiteral("×2")) &&
+            !itemBtn->text().contains(QStringLiteral("·")),
+            "Native item slot must display charge count without mana cost");
+    itemBtn->click();
+    readHostHudRequest(hudPath, req, act, a0, a1, a2);
+    require(req == 2u && act == MNM_HUD_ACTION_SELECT_SPELL_SLOT && a0 == 1u && a1 == 0u,
+            "Clicking native item slot must emit SELECT_SPELL_SLOT(1)");
+
+    // Click roster chip for unit slot 5 inside mounted SelectionPanel -> SELECT_ACTOR(5, false)
+    auto* rosterBtn = hud.findChild<QPushButton*>(QStringLiteral("rosterUnit_5"));
+    require(rosterBtn != nullptr, "LiveGameplayHud must mount SelectionPanel with live multi-unit roster");
+    rosterBtn->click();
+    readHostHudRequest(hudPath, req, act, a0, a1, a2);
+    require(req == 3u && act == MNM_HUD_ACTION_SELECT_ACTOR && a0 == 5u && a1 == 0u,
+            "Clicking roster unit chip must emit SELECT_ACTOR(5)");
+
     // Click Pause -> TOGGLE_PAUSE
     auto* pauseBtn = hud.findChild<QPushButton*>(QStringLiteral("liveHudPause"));
     require(pauseBtn != nullptr, "Pause button missing");
     pauseBtn->click();
     readHostHudRequest(hudPath, req, act, a0, a1, a2);
-    require(req == 2u && act == MNM_HUD_ACTION_TOGGLE_PAUSE,
+    require(req == 4u && act == MNM_HUD_ACTION_TOGGLE_PAUSE,
             "Clicking native Pause button must emit TOGGLE_PAUSE");
 
     // Click Stop -> STOP_SELECTION
@@ -432,7 +573,7 @@ void testHudActionsAndLiveHudWidget(const QTemporaryDir& dir) {
     require(stopBtn != nullptr && stopBtn->isEnabled(), "Stop button missing/disabled");
     stopBtn->click();
     readHostHudRequest(hudPath, req, act, a0, a1, a2);
-    require(req == 3u && act == MNM_HUD_ACTION_STOP_SELECTION,
+    require(req == 5u && act == MNM_HUD_ACTION_STOP_SELECTION,
             "Clicking native Stop button must emit STOP_SELECTION");
 
     // Click Focus Wizard -> SELECT_WIZARD(focus=1)
@@ -440,7 +581,7 @@ void testHudActionsAndLiveHudWidget(const QTemporaryDir& dir) {
     require(wizBtn != nullptr, "Focus wizard button missing");
     wizBtn->click();
     readHostHudRequest(hudPath, req, act, a0, a1, a2);
-    require(req == 4u && act == MNM_HUD_ACTION_SELECT_WIZARD && a0 == 1u,
+    require(req == 6u && act == MNM_HUD_ACTION_SELECT_WIZARD && a0 == 1u,
             "Clicking native Focus Wizard button must emit SELECT_WIZARD(1)");
 
     // Click Rotate CW -> ROTATE_CAMERA(1)
@@ -448,8 +589,42 @@ void testHudActionsAndLiveHudWidget(const QTemporaryDir& dir) {
     require(rotCwBtn != nullptr, "Rotate CW button missing");
     rotCwBtn->click();
     readHostHudRequest(hudPath, req, act, a0, a1, a2);
-    require(req == 5u && act == MNM_HUD_ACTION_ROTATE_CAMERA && a0 == 1u,
+    require(req == 7u && act == MNM_HUD_ACTION_ROTATE_CAMERA && a0 == 1u,
             "Clicking native Rotate CW button must emit ROTATE_CAMERA(1)");
+
+    // Right-click MinimapWidget -> ORDER_MOVE_CELL
+    auto* mmWidget = hud.findChild<mnm::hud::MinimapWidget*>(QStringLiteral("hudMinimap"));
+    require(mmWidget != nullptr, "MinimapWidget missing");
+    const QPoint mmCenter = mmWidget->rect().center();
+    QMouseEvent mmRight(QEvent::MouseButtonPress, QPointF(mmCenter), QPointF(mmCenter),
+                        Qt::RightButton, Qt::RightButton, Qt::NoModifier);
+    QApplication::sendEvent(mmWidget, &mmRight);
+    readHostHudRequest(hudPath, req, act, a0, a1, a2);
+    require(req == 8u && act == MNM_HUD_ACTION_ORDER_MOVE_CELL && a0 < 16u && a1 < 16u,
+            "Right-clicking MinimapWidget must emit ORDER_MOVE_CELL within map bounds");
+
+    // Verify LiveHudAssets loads real installed names, summaries, and RGB565 icons when available.
+    const QString installedRoot = QString::fromUtf8(qgetenv("MNM_INSTALLED_GAME_ROOT"));
+    if (!installedRoot.isEmpty()) {
+        LiveHudAssets assets;
+        QString err;
+        require(assets.load(installedRoot, &err), "LiveHudAssets failed to load installed root");
+        require(assets.tooltipName(46u) == QStringLiteral("Cure") &&
+                assets.tooltipName(76u) == QStringLiteral("Fireball") &&
+                assets.tooltipName(98u) == QStringLiteral("Meat"),
+                "Installed battletooltip.cfg STR_46/76/98 mismatch");
+        require(!assets.spellSummary(17u).isEmpty(), "Installed Spell Summaries.cfg missing Crocodile");
+        require(!assets.icon(19u).isNull() && !assets.icon(0x86u).isNull(),
+                "Installed SplIcons.spr missing spell/item icon frames");
+        hud.setAssets(&assets);
+        hud.applyState(st, std::nullopt, std::nullopt, mmSnap);
+        auto* namedBtn = hud.findChild<QPushButton*>(QStringLiteral("Magic Sphere"));
+        require(namedBtn != nullptr && !namedBtn->icon().isNull(),
+                "With installed LiveHudAssets, spell button must show real name and RGB565 icon");
+        auto* meatBtn = hud.findChild<QPushButton*>(QStringLiteral("Meat"));
+        require(meatBtn != nullptr && !meatBtn->icon().isNull(),
+                "With installed LiveHudAssets, item button must show real name and RGB565 icon");
+    }
 }
 
 void testInputForwarderDecoupling(const QTemporaryDir& dir) {

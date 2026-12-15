@@ -1,6 +1,8 @@
 #include "wizard_spell_bar.hpp"
 #include <QHBoxLayout>
+#include <QIcon>
 #include <QLabel>
+#include <QPixmap>
 #include <QProgressBar>
 #include <QPushButton>
 #include <QVBoxLayout>
@@ -285,7 +287,8 @@ void WizardSpellBar::syncSpells(const std::vector<HudSpellSlot> &spells,
   bool structureChanged = spells.size() != lastSpells_.size();
   if (!structureChanged) {
     for (std::size_t i = 0; i < spells.size(); ++i) {
-      if (spells[i].spellId != lastSpells_[i].spellId || spells[i].name != lastSpells_[i].name) {
+      if (spells[i].spellId != lastSpells_[i].spellId || spells[i].name != lastSpells_[i].name ||
+          spells[i].isItem != lastSpells_[i].isItem) {
         structureChanged = true;
         break;
       }
@@ -323,10 +326,29 @@ void WizardSpellBar::syncSpells(const std::vector<HudSpellSlot> &spells,
     const bool castable = playing && spell.unlocked && spell.ready && !onCooldown && spell.hasEnoughMana;
     const bool aiming = aimingSpellId && *aimingSpellId == spell.spellId;
 
+    if (!spell.icon.isNull()) {
+      const qint64 prevKey = btn->property("mnmIconKey").toLongLong();
+      if (prevKey != spell.icon.cacheKey()) {
+        btn->setIcon(QIcon(QPixmap::fromImage(spell.icon)));
+        btn->setIconSize(QSize(24, 24));
+        btn->setProperty("mnmIconKey", spell.icon.cacheKey());
+      }
+    } else if (!btn->icon().isNull()) {
+      btn->setIcon(QIcon());
+      btn->setProperty("mnmIconKey", 0);
+    }
+
     QString label = spell.name;
     if (!spell.hotkey.isEmpty())
       label = QStringLiteral("[%1] %2").arg(spell.hotkey, label);
-    label += QStringLiteral("  ·  %1").arg(spell.manaCost);
+    if (spell.isItem) {
+      if (spell.chargeCount > 1u)
+        label += QStringLiteral("  ×%1").arg(spell.chargeCount);
+    } else {
+      label += QStringLiteral("  ·  %1").arg(spell.manaCost);
+      if (spell.chargeCount > 1u)
+        label += QStringLiteral("  ×%1").arg(spell.chargeCount);
+    }
     if (onCooldown)
       label += QStringLiteral("  (%1t)").arg(spell.cooldownTicks);
     btn->setText(label);
@@ -335,7 +357,15 @@ void WizardSpellBar::syncSpells(const std::vector<HudSpellSlot> &spells,
     QString tip = spell.name;
     if (!spell.talismanName.isEmpty())
       tip += QStringLiteral(" (%1)").arg(spell.talismanName);
-    tip += QStringLiteral("\nCost: %1 mana").arg(spell.manaCost);
+    if (spell.isItem) {
+      tip += spell.chargeCount > 1u
+                 ? QStringLiteral("\nItem (×%1)").arg(spell.chargeCount)
+                 : QStringLiteral("\nItem");
+    } else {
+      tip += QStringLiteral("\nCost: %1 mana").arg(spell.manaCost);
+      if (spell.chargeCount > 1u)
+        tip += QStringLiteral(" • Charges: %1").arg(spell.chargeCount);
+    }
     if (onCooldown)
       tip += QStringLiteral("\nCooldown: %1 ticks remaining").arg(spell.cooldownTicks);
     else if (!spell.hasEnoughMana)

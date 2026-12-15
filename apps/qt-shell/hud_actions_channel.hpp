@@ -13,7 +13,35 @@ struct HudActionSlot {
     std::uint32_t kind = 0;  // MNM_HUD_SLOT_KIND_SPELL / ITEM
     std::uint32_t id = 0;
     std::uint32_t flags = 0;
+    std::uint32_t manaCost = 0;
+    std::uint32_t count = 0;
+    std::uint32_t iconFrame = 0;
+    std::uint32_t tooltipId = 0;
     bool selected() const { return (flags & MNM_HUD_SLOT_FLAG_SELECTED) != 0u; }
+    bool disabled() const { return (flags & MNM_HUD_SLOT_FLAG_DISABLED) != 0u; }
+    bool affordable() const { return (flags & MNM_HUD_SLOT_FLAG_AFFORDABLE) != 0u; }
+};
+
+struct HudActionUnit {
+    std::uint32_t slot = 0;
+    std::uint32_t type = 0;
+    std::uint32_t faction = 0; // MNM_HUD_FACTION_*
+    std::uint32_t flags = 0;   // MNM_HUD_UNIT_FLAG_*
+    std::uint32_t health = 0;
+    std::uint32_t maxHealth = 1;
+    int cellX = 0;
+    int cellY = 0;
+    int cellZ = 0;
+    std::uint32_t owner = 0;
+    std::uint32_t action = 0;
+    bool selected() const { return (flags & MNM_HUD_UNIT_FLAG_SELECTED) != 0u; }
+    bool wizard() const { return (flags & MNM_HUD_UNIT_FLAG_WIZARD) != 0u; }
+    bool producing() const { return (flags & MNM_HUD_UNIT_FLAG_PRODUCING) != 0u; }
+    bool haste() const { return (flags & MNM_HUD_UNIT_FLAG_HASTE) != 0u; }
+    bool poison() const { return (flags & MNM_HUD_UNIT_FLAG_POISON) != 0u; }
+    bool shield() const { return (flags & MNM_HUD_UNIT_FLAG_SHIELD) != 0u; }
+    bool invisible() const { return (flags & MNM_HUD_UNIT_FLAG_INVISIBLE) != 0u; }
+    bool levitate() const { return (flags & MNM_HUD_UNIT_FLAG_LEVITATE) != 0u; }
 };
 
 struct HudActionsState {
@@ -29,12 +57,23 @@ struct HudActionsState {
     std::uint32_t selectedCount = 0;
     std::uint32_t wizardSlot = MNM_HUD_SLOT_NONE;
     std::uint32_t wizardHealth = 0;
+    std::uint32_t wizardMaxHealth = 0;
+    std::uint32_t wizardMana = 0;
+    std::uint32_t wizardMaxMana = 0;
+    std::uint32_t controlUsed = 0;
+    std::uint32_t controlLimit = 0;
+    std::uint32_t manaRate = 0;
+    std::uint32_t manaPeriod = 0;
+    std::uint32_t manaProducers = 0;
+    std::uint32_t enemyWizardHealth = 0;
+    std::uint32_t enemyWizardMaxHealth = 0;
     std::uint32_t cameraView = 0;
     std::uint32_t mapWidth = 0;
     std::uint32_t mapHeight = 0;
     std::uint32_t mapLayers = 0;
     QRect worldRect;
     std::vector<HudActionSlot> barSlots;
+    std::vector<HudActionUnit> units;
     bool ready = false;
     bool pending = false;
 };
@@ -98,8 +137,9 @@ public:
         __atomic_thread_fence(__ATOMIC_ACQUIRE);
         if (seq != __atomic_load_n(words_ + MNM_HACT_ENGINE_SEQ, __ATOMIC_ACQUIRE))
             return std::nullopt;
-        // Validate reserved trailing engine words.
-        for (unsigned i = 118u - MNM_HACT_READY; i < kCount; ++i)
+        // Validate reserved words.
+        if (row[MNM_HACT_RESERVED_49 - MNM_HACT_READY] != 0u) return std::nullopt;
+        for (unsigned i = MNM_HACT_ENGINE_RES_FIRST - MNM_HACT_READY; i < kCount; ++i)
             if (row[i] != 0u) return std::nullopt;
 
         const auto ready = row[MNM_HACT_READY - MNM_HACT_READY];
@@ -107,7 +147,9 @@ public:
         const auto owner = row[MNM_HACT_OWNER - MNM_HACT_READY];
         const auto outcome = row[MNM_HACT_OUTCOME - MNM_HACT_READY];
         const auto slotCount = row[MNM_HACT_SPELL_SLOT_COUNT - MNM_HACT_READY];
-        if (ready > 1u || outcome > MNM_HUD_OUTCOME_REFUSED || slotCount > MNM_HUD_MAX_SPELL_SLOTS ||
+        const auto unitCount = row[MNM_HACT_UNIT_COUNT - MNM_HACT_READY];
+        if (ready > 1u || outcome > MNM_HUD_OUTCOME_REFUSED ||
+            slotCount > MNM_HUD_MAX_SPELL_SLOTS || unitCount > MNM_HUD_MAX_UNITS ||
             (ready && (!epoch || owner >= 80u))) {
             return std::nullopt;
         }
@@ -132,6 +174,16 @@ public:
         out.selectedCount = row[MNM_HACT_SELECTED_COUNT - MNM_HACT_READY];
         out.wizardSlot = row[MNM_HACT_WIZARD_SLOT - MNM_HACT_READY];
         out.wizardHealth = row[MNM_HACT_WIZARD_HEALTH - MNM_HACT_READY];
+        out.wizardMaxHealth = row[MNM_HACT_WIZARD_MAX_HEALTH - MNM_HACT_READY];
+        out.wizardMana = row[MNM_HACT_WIZARD_MANA - MNM_HACT_READY];
+        out.wizardMaxMana = row[MNM_HACT_WIZARD_MAX_MANA - MNM_HACT_READY];
+        out.controlUsed = row[MNM_HACT_CONTROL_USED - MNM_HACT_READY];
+        out.controlLimit = row[MNM_HACT_CONTROL_LIMIT - MNM_HACT_READY];
+        out.manaRate = row[MNM_HACT_MANA_RATE - MNM_HACT_READY];
+        out.manaPeriod = row[MNM_HACT_MANA_PERIOD - MNM_HACT_READY];
+        out.manaProducers = row[MNM_HACT_MANA_PRODUCERS - MNM_HACT_READY];
+        out.enemyWizardHealth = row[MNM_HACT_ENEMY_WIZARD_HEALTH - MNM_HACT_READY];
+        out.enemyWizardMaxHealth = row[MNM_HACT_ENEMY_WIZARD_MAX_HEALTH - MNM_HACT_READY];
         out.cameraView = row[MNM_HACT_CAMERA_VIEW - MNM_HACT_READY];
         out.mapWidth = row[MNM_HACT_MAP_WIDTH - MNM_HACT_READY];
         out.mapHeight = row[MNM_HACT_MAP_HEIGHT - MNM_HACT_READY];
@@ -146,7 +198,39 @@ public:
         out.barSlots.reserve(slotCount);
         for (unsigned s = 0; s < slotCount; ++s) {
             const unsigned base = (MNM_HACT_SLOTS_FIRST - MNM_HACT_READY) + s * MNM_HUD_SLOT_WORDS;
-            out.barSlots.push_back(HudActionSlot{row[base + 0u], row[base + 1u], row[base + 2u]});
+            const auto meta = row[base + 5u];
+            out.barSlots.push_back(HudActionSlot{
+                row[base + 0u],
+                row[base + 1u],
+                row[base + 2u],
+                row[base + 3u],
+                row[base + 4u],
+                meta & 0xffffu,
+                (meta >> 16) & 0xffffu
+            });
+        }
+        out.units.reserve(unitCount);
+        for (unsigned u = 0; u < unitCount; ++u) {
+            const unsigned base = (MNM_HACT_UNITS_FIRST - MNM_HACT_READY) + u * MNM_HUD_UNIT_WORDS;
+            const auto idWord = row[base + 0u];
+            const auto vitals = row[base + 1u];
+            const auto cell = row[base + 2u];
+            const auto extra = row[base + 3u];
+            const auto hp = vitals & 0xffffu;
+            const auto mh = (vitals >> 16) & 0xffffu;
+            out.units.push_back(HudActionUnit{
+                idWord & 0xffu,
+                (idWord >> 8) & 0xffu,
+                (idWord >> 16) & 0x3u,
+                idWord >> 18,
+                hp,
+                mh > 0u ? mh : std::max(1u, hp),
+                int(cell & 0x3ffu),
+                int((cell >> 10) & 0x3ffu),
+                int((cell >> 20) & 0x3ffu),
+                extra & 0xffu,
+                (extra >> 8) & 0xffu
+            });
         }
         return out;
     }
@@ -160,6 +244,10 @@ public:
     bool cancelSpell() { return send(MNM_HUD_ACTION_CANCEL_SPELL, 0u, 0u, 0u); }
     bool selectActor(std::uint32_t slot, bool toggle) {
         return send(MNM_HUD_ACTION_SELECT_ACTOR, slot, toggle ? 1u : 0u, 0u);
+    }
+    bool selectAll() { return send(MNM_HUD_ACTION_SELECT_ALL, 0u, 0u, 0u); }
+    bool orderMoveCell(std::uint32_t x, std::uint32_t y, std::uint32_t z = 0u) {
+        return send(MNM_HUD_ACTION_ORDER_MOVE_CELL, x, y, z);
     }
     bool focusActor(std::uint32_t slot = MNM_HUD_SLOT_NONE) {
         return send(MNM_HUD_ACTION_FOCUS_ACTOR, slot, 0u, 0u);

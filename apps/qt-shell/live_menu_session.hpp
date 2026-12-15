@@ -9,6 +9,7 @@
 #include "creature_hover_channel.hpp"
 #include "idle_creatures_channel.hpp"
 #include "hud_actions_channel.hpp"
+#include "live_minimap_reader.hpp"
 #include "order_lines_channel.hpp"
 #include "dialogue_card_channel.hpp"
 #include "cursor_shape_channel.hpp"
@@ -80,6 +81,9 @@ public:
     std::optional<HudActionsState> hudActionsState() const {
         return active_&&inBattle_&&!mediaActive_&&!quitting_?hudActions_.read():std::nullopt;
     }
+    std::optional<mnm::hud::HudMinimapSnapshot> liveMinimap() {
+        return active_&&inBattle_&&!mediaActive_&&!quitting_?liveMinimap_.read():std::nullopt;
+    }
     HudActionsChannel& hudActions() { return hudActions_; }
     bool hudActionsAvailable() const { return active_&&inBattle_&&!mediaActive_&&!quitting_; }
     bool orderLinesEnabled() const {return active_&&inBattle_&&!mediaActive_&&!quitting_;}
@@ -137,6 +141,7 @@ private:
     OrderLinesChannel orderLines_;
     DialogueCardChannel dialogueCard_;
     CursorShapeChannel cursorShape_;
+    LiveMinimapReader liveMinimap_;
     EnginePreferencesPersistence preferencesStore_;
     bool preferencesToSave_=false;
     std::array<int,7> acceptedPreferences_{};

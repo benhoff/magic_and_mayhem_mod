@@ -766,16 +766,24 @@
         "apps/gameplay-hud/selection_panel.hpp",
         "apps/gameplay-hud/wizard_spell_bar.cpp",
         "apps/gameplay-hud/wizard_spell_bar.hpp",
+        "apps/qt-shell/hud_actions_channel.hpp",
+        "apps/qt-shell/live_gameplay_hud.cpp",
+        "apps/qt-shell/live_gameplay_hud.hpp",
+        "apps/qt-shell/live_hud_assets.cpp",
+        "apps/qt-shell/live_hud_assets.hpp",
+        "apps/qt-shell/live_minimap_reader.hpp",
         "apps/scene-session/encounter_hud_adapter.cpp",
-        "apps/scene-session/encounter_hud_adapter.hpp"
+        "apps/scene-session/encounter_hud_adapter.hpp",
+        "protocols/include/mnm/hud_actions_v1.h",
+        "runtime/rts-controls/hud_actions.h"
       ],
       "kind": "native_policy",
       "original": [],
       "remaining_gaps": [
-        "Native composable Qt6 gameplay HUD and direct Qt input router for native simulation sessions; does not replace Chaos.exe legacy in-world HUD on the Wine campaign path.",
-        "Original creature portrait sprite sheets, live campaign dialogue feeds, and full spell cooldown/talisman persistence remain to be wired when native single-player campaign ownership expands beyond Celtic Plains encounters."
+        "Native composable Qt6 gameplay HUD and direct Qt input router for native simulation sessions; live Qt dock (MNM_NATIVE_HUD=1) now consumes real V2 hud_actions vitals, spell/item bar with installed icons/names, active unit roster, and read-only minimap terrain/fog, but does not yet replace Chaos.exe legacy in-world HUD by default.",
+        "Original creature portrait sprite sheets, full live campaign dialogue/chat feeds, and full spell cooldown/talisman persistence remain to be wired; Part 2 full-viewport HUD replacement and default flip remain separate."
       ],
-      "scope": "Composable Qt6 in-world gameplay HUD (minimap, wizard/spell/talisman bar, selection/unit/commander panel, dialogue/objectives/alerts/outcome overlays) and native Qt cursor/input router driven by read-only semantic HudSnapshot values, integrated with EncounterScene and BattleViewer.",
+      "scope": "Composable Qt6 in-world gameplay HUD (minimap, wizard/spell/item bar, selection/unit/commander panel, dialogue/objectives/alerts/outcome overlays) and native Qt cursor/input router driven by read-only semantic HudSnapshot values, integrated with EncounterScene/BattleViewer and opt-in live Qt shell dock (LiveGameplayHud + LiveHudAssets + LiveMinimapReader + hud_actions_v1 V2).",
       "status": {
         "comparison": "none",
         "implementation": "partial",
@@ -786,7 +794,8 @@
       "subsystem": "qt_menus",
       "tests": [
         "tests/gameplay-hud-test.cpp",
-        "tests/encounter-hud-test.cpp"
+        "tests/encounter-hud-test.cpp",
+        "tests/host-picking-decoupling-test.cpp"
       ],
       "title": "Native in-world gameplay HUD and input router"
     }

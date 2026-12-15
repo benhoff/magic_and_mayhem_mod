@@ -53,6 +53,7 @@ LiveMenuSession::LiveMenuSession(QString repository,QObject* parent,EnginePrefer
             creatureHover_.create(channel_+".hover");
             idleCreatures_.create(channel_+".idle");
             hudActions_.create(channel_+MNM_HUD_ACTIONS_SUFFIX);
+            liveMinimap_.open(root_);
             orderLines_.create(channel_+".orders");
             dialogueCard_.create(channel_+".dialogue");
             cursorShape_.create(channel_+".cursor");
@@ -66,7 +67,7 @@ LiveMenuSession::LiveMenuSession(QString repository,QObject* parent,EnginePrefer
             process_.start(QDir(repo_).filePath("tools/run-menu-observer.py"),arguments);
             if(launched)launched();
         }else{
-            timer_.stop();active_=false;if(bridge_)retireBridge();bridge_.reset();gameplayFps_.close();creatureHover_.close();idleCreatures_.close();hudActions_.close();orderLines_.close();dialogueCard_.close();cursorShape_.close();
+            timer_.stop();active_=false;if(bridge_)retireBridge();bridge_.reset();gameplayFps_.close();creatureHover_.close();idleCreatures_.close();hudActions_.close();liveMinimap_.close();orderLines_.close();dialogueCard_.close();cursorShape_.close();
             if(output)output(QString("Menu launcher exited with status %1. Evidence: %2\n").arg(code).arg(root_));
             if(finished)finished();
         }

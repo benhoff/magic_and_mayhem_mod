@@ -1,6 +1,7 @@
 /* Included after idle_creatures.h in bridge.c. Executed only on the World/input
  * owner thread. Reads host semantic HUD action requests and publishes read-only
- * HUD state over the versioned pointer-free hud_actions_v1 channel. */
+ * HUD state (vitals, mana, control limit, spell/item bar, active units) over
+ * the versioned pointer-free hud_actions_v1 (V2) channel. */
 #include "../../protocols/include/mnm/hud_actions_v1.h"
 
 static u32 hud_ack, hud_outcome, hud_heartbeat, hud_seen, hud_was_ready;
@@ -23,6 +24,27 @@ static int hud_find_wizard(u32* out_slot) {
         }
     }
     return 0;
+}
+
+static u32 hud_actor_max_health(u8* actor, u32 fallback_hp) {
+    static const u8 max_hp_prologue[7] = {0x56, 0x8b, 0xb1, 0xac, 0x00, 0x00, 0x00};
+    u8* profile = (void*)get(actor + 0xac);
+    if (readable(profile, 0x20) && same(0x5075f0, max_hp_prologue, 7)) {
+        typedef int (THIS *MaxHpFn)(void*);
+        int mh = ((MaxHpFn)0x5075f0)(actor);
+        if (mh > 0 && mh < 65536) return (u32)mh;
+    }
+    return fallback_hp > 0 ? fallback_hp : 1u;
+}
+
+static u32 hud_actor_faction(u32 owner, u32 local_owner) {
+    if (owner == local_owner) return MNM_HUD_FACTION_FRIENDLY;
+    if (owner < 8u && local_owner < 8u && readable((void*)0x643a80, 8u * 0x154u)) {
+        u8 rel = *(const u8*)(0x643a80u + owner * 0x154u + 0x18u + local_owner);
+        if (rel != 0u) return MNM_HUD_FACTION_FRIENDLY;
+        return MNM_HUD_FACTION_ENEMY;
+    }
+    return MNM_HUD_FACTION_NEUTRAL;
 }
 
 static int hud_cancel_spell(void) {
@@ -65,6 +87,83 @@ static int hud_select_actor_slot(u32 slot, int toggle) {
     return 1;
 }
 
+static int hud_select_all_friendly(void) {
+    for (u32 i = 0; i < 256; ++i) {
+        result.selection[i] = 0;
+        result.group_write[i] = 0;
+        result.groups[i] = 0;
+    }
+    u32 chosen = 0u;
+    for (u32 i = 0; i < snapshot.count; ++i) {
+        const MnmRtsActor* a = snapshot.actors + i;
+        if (a->active && a->health > 0 && a->owner == snapshot.owner && !a->wizard) {
+            result.selection[i] = 1;
+            ++chosen;
+        }
+    }
+    if (!chosen) {
+        u32 wiz_slot = 0u;
+        if (!hud_find_wizard(&wiz_slot)) return 0;
+        result.selection[wiz_slot] = 1;
+    }
+    result.accepted = 1;
+    result.selection_write = 1;
+    result.focus_slot = UINT32_MAX;
+    if (!publish_result()) return 0;
+    policy.cycle_valid = 0;
+    policy.last_valid = 0;
+    click_valid = click_released = 0;
+    return 1;
+}
+
+static int hud_order_move_cell(u32 cx, u32 cy, u32 cz) {
+    if (!camera_ready()) return 0;
+    u8* map = (void*)get((void*)0x689955);
+    u32 mw = get(map + 4u), mh = get(map + 8u), ml = get(map + 12u);
+    if (cx >= mw || cy >= mh) return 0;
+    u32 z = cz < ml ? cz : 0u;
+    if (cx > 65535u || cy > 65535u || z > 65535u) return 0;
+
+    u32 selected = 0u;
+    for (u32 i = 0; i < snapshot.count; ++i) {
+        const MnmRtsActor* a = snapshot.actors + i;
+        if (a->active && a->health > 0 && a->owner == snapshot.owner && a->selected) {
+            ++selected;
+        }
+    }
+    if (!selected) return 0;
+
+    u8* manager = (void*)0x6a2898;
+    u32 capacity = get(manager + 0x28u), cursor = get(manager + 0x30u), base = get(manager + 0x24u);
+    if (!get(manager + 0x34u) || !capacity || capacity > 65536u || cursor > capacity) return 0;
+    u32 index = (cursor ? cursor : capacity) - 1u;
+    if (index > (UINT32_MAX - base) / 21u) return 0;
+    u8* node = (void*)(base + index * 21u);
+    if (!readable(node, 21u) || get(node + 12u) > get(node + 4u) ||
+        get(node + 4u) - get(node + 12u) < selected * 21u ||
+        !readable((void*)get(node + 8u), selected * 21u) ||
+        !readable((void*)get(node), 20u)) {
+        return 0;
+    }
+
+    typedef void (THIS *SubmitFn)(void*, const void*);
+    for (u32 i = 0; i < snapshot.count; ++i) {
+        const MnmRtsActor* a = snapshot.actors + i;
+        if (!a->active || a->health <= 0 || a->owner != snapshot.owner || !a->selected) continue;
+        u8 command[21] = {0};
+        put(command + 4u, 5u);
+        put(command + 8u, sizeof(command));
+        command[12] = (u8)i;
+        command[13] = (u8)cx; command[14] = (u8)(cx >> 8);
+        command[15] = (u8)cy; command[16] = (u8)(cy >> 8);
+        command[17] = (u8)z;  command[18] = (u8)(z >> 8);
+        command[19] = 0u;
+        command[20] = 0u;
+        ((SubmitFn)0x537bd0)((void*)0x6a2898, command);
+    }
+    return 1;
+}
+
 static int hud_focus_actor_slot(u32 slot) {
     if (slot == MNM_HUD_SLOT_NONE) {
         if (!hud_find_wizard(&slot)) return 0;
@@ -97,19 +196,72 @@ static int hud_rotate_camera(u32 clockwise) {
     return 1;
 }
 
-static int hud_select_spell_action(u32 arg0, u32 by_id) {
-    if (!by_id) return spell_slot(arg0);
+/* Activate either a spell slot (kind == 0) or an item slot (kind == 1) on the
+ * live bar via the verified 0x4d4d60 handler. */
+static int hud_activate_bar_slot(u32 slot) {
+    static const u8 slot_prologue[8] = {0x83, 0xec, 0x14, 0x55, 0x56, 0x8b, 0xf1, 0x57};
     u8* bar = (void*)0x6a2dd0;
-    if (!readable(bar, 0x1925)) return 0;
-    u32 count = get(bar + 0x1518);
+    if (!readable(bar, 0x1925u) || !same(0x4d4d60, slot_prologue, 8)) return 0;
+    u32 count = get(bar + 0x1518u);
+    if (count > MNM_HUD_MAX_SPELL_SLOTS || slot >= count) return 0;
+    u8* actor = (void*)get(bar + 0x18ecu);
+    u32 pool = get((void*)0x6def58);
+    if (!readable(actor, 0xe4bu)) return 0;
+    u32 index = get(actor);
+    if (index >= snapshot.count || actor != (u8*)(pool + index * 0xe4bu) ||
+        !snapshot.actors[index].active || snapshot.actors[index].health <= 0 ||
+        !snapshot.actors[index].wizard || snapshot.actors[index].owner != snapshot.owner) {
+        return 0;
+    }
+    u32 kind = get(bar + slot * 0xc6u + 0x1b5u);
+    if (kind > MNM_HUD_SLOT_KIND_ITEM) return 0;
+    if (kind == MNM_HUD_SLOT_KIND_SPELL && get(bar + 0x1908u) == slot) return 1;
+    typedef u32 (THIS *SlotFn)(void*, u32);
+    ((SlotFn)0x4d4d60)(bar, slot);
+    return 1;
+}
+
+static int hud_select_spell_action(u32 arg0, u32 by_id) {
+    if (!by_id) return hud_activate_bar_slot(arg0);
+    u8* bar = (void*)0x6a2dd0;
+    if (!readable(bar, 0x1925u)) return 0;
+    u32 count = get(bar + 0x1518u);
     if (count > MNM_HUD_MAX_SPELL_SLOTS) return 0;
     for (u32 s = 0; s < count; ++s) {
         if (get(bar + s * 0xc6u + 0x1b5u) == MNM_HUD_SLOT_KIND_SPELL &&
             get(bar + s * 0xc6u + 0x1b1u) == arg0) {
-            return spell_slot(s);
+            return hud_activate_bar_slot(s);
         }
     }
     return 0;
+}
+
+static void hud_pack_unit(u32* dst, u32 slot, u8* p, const MnmRtsActor* a, u32 faction) {
+    u32 uflags = 0u;
+    if (a->selected) uflags |= MNM_HUD_UNIT_FLAG_SELECTED;
+    if (a->wizard) uflags |= MNM_HUD_UNIT_FLAG_WIZARD;
+    if (get(p + 0xfcu) != 0u) uflags |= MNM_HUD_UNIT_FLAG_PRODUCING;
+    if (get(p + 0x8d1u) != 0u) uflags |= MNM_HUD_UNIT_FLAG_HASTE;
+    if (get(p + 0x8d5u) != 0u) uflags |= MNM_HUD_UNIT_FLAG_POISON;
+    if (get(p + 0x744u) != 0u) uflags |= MNM_HUD_UNIT_FLAG_SHIELD;
+    if (get(p + 0x798u) != 0u) uflags |= MNM_HUD_UNIT_FLAG_INVISIBLE;
+    if (get(p + 0x108u) != 0u) uflags |= MNM_HUD_UNIT_FLAG_LEVITATE;
+
+    u32 hp = a->health > 0 ? (u32)a->health : 0u;
+    u32 mh = hud_actor_max_health(p, hp);
+    if (hp > 65535u) hp = 65535u;
+    if (mh > 65535u) mh = 65535u;
+    if (mh < hp) mh = hp;
+
+    u32 cx = get(p + 8u) & 0x3ffu;
+    u32 cy = get(p + 12u) & 0x3ffu;
+    u32 cz = get(p + 16u) & 0x3ffu;
+    u32 action = get(p + 0x5fcu) & 0xffu;
+
+    dst[0] = (slot & 0xffu) | ((a->type & 0xffu) << 8) | ((faction & 0x3u) << 16) | (uflags << 18);
+    dst[1] = (hp & 0xffffu) | ((mh & 0xffffu) << 16);
+    dst[2] = cx | (cy << 10) | (cz << 20);
+    dst[3] = (a->owner & 0xffu) | (action << 8);
 }
 
 static void hud_actions_step(u32* p) {
@@ -121,9 +273,6 @@ static void hud_actions_step(u32* p) {
         host[i] = __atomic_load_n(p + MNM_HACT_ALIVE + i, __ATOMIC_RELAXED);
     __atomic_thread_fence(__ATOMIC_ACQUIRE);
     if (seq != __atomic_load_n(p + MNM_HACT_HOST_SEQ, __ATOMIC_ACQUIRE)) return;
-    /* host[0]=alive, [1]=heartbeat, [2]=request_id, [3]=expected_epoch,
-     * [4]=expected_owner, [5]=action, [6]=arg0, [7]=arg1, [8]=arg2,
-     * [9..10]=reserved zero. */
     if (host[0] > 1u || host[5] > MNM_HUD_ACTION_MAX || host[9] || host[10]) return;
 
     u32 now = GetTickCount();
@@ -189,12 +338,17 @@ static void hud_actions_step(u32* p) {
                     }
                     break;
                 }
+                case MNM_HUD_ACTION_SELECT_ALL:
+                    ok = hud_select_all_friendly();
+                    break;
+                case MNM_HUD_ACTION_ORDER_MOVE_CELL:
+                    ok = hud_order_move_cell(host[6], host[7], host[8]);
+                    break;
                 default:
                     ok = 0;
                     break;
             }
             hud_outcome = ok ? MNM_HUD_OUTCOME_APPLIED : MNM_HUD_OUTCOME_REFUSED;
-            /* Refresh snapshot after any selection/spell action for immediate state readout. */
             if (ok) capture();
         }
     }
@@ -210,6 +364,7 @@ static void hud_actions_step(u32* p) {
     out[MNM_HACT_WIZARD_SLOT - MNM_HACT_READY] = MNM_HUD_SLOT_NONE;
 
     if (ready) {
+        u32 pool = get((void*)0x6def58);
         out[MNM_HACT_INPUT_MODE - MNM_HACT_READY] = get((void*)0x6903e8);
         out[MNM_HACT_PAUSED - MNM_HACT_READY] = readable((void*)0x6cbb78, 0xfd5bu)
             ? (u32)(*((u8*)0x6cbb78 + 0xfd5au) != 0u) : 0u;
@@ -217,19 +372,47 @@ static void hud_actions_step(u32* p) {
 
         u32 selected_count = 0u;
         u32 wiz_slot = MNM_HUD_SLOT_NONE;
-        u32 wiz_hp = 0u;
+        u32 wiz_hp = 0u, wiz_max_hp = 0u, wiz_mana = 0u, wiz_max_mana = 0u;
+        u32 control_used = 0u, control_limit = 0u, mana_producers = 0u;
+        u32 enemy_wiz_hp = 0u, enemy_wiz_max_hp = 0u;
         for (u32 i = 0; i < snapshot.count; ++i) {
             const MnmRtsActor* a = snapshot.actors + i;
-            if (!a->active || a->health <= 0 || a->owner != snapshot.owner) continue;
-            if (a->selected) ++selected_count;
-            if (a->wizard && wiz_slot == MNM_HUD_SLOT_NONE) {
-                wiz_slot = i;
-                wiz_hp = (u32)a->health;
+            if (!a->active || a->health <= 0) continue;
+            u8* ap = (void*)(pool + i * 0xe4bu);
+            if (a->owner == snapshot.owner) {
+                if (a->selected) ++selected_count;
+                if (get(ap + 0xfcu) != 0u) ++mana_producers;
+                if (a->wizard && wiz_slot == MNM_HUD_SLOT_NONE) {
+                    wiz_slot = i;
+                    wiz_hp = (u32)a->health;
+                    wiz_max_hp = hud_actor_max_health(ap, wiz_hp);
+                    u32 raw_mana = get(ap + 0xe8u);
+                    wiz_mana = ((int)raw_mana > 0) ? (raw_mana >> 8) : 0u;
+                    wiz_max_mana = get(ap + 0xecu);
+                    control_used = get(ap + 0x8f5u);
+                    control_limit = get(ap + 0x8f1u);
+                }
+            } else if (a->wizard && enemy_wiz_max_hp == 0u &&
+                       hud_actor_faction(a->owner, snapshot.owner) == MNM_HUD_FACTION_ENEMY) {
+                enemy_wiz_hp = (u32)a->health;
+                enemy_wiz_max_hp = hud_actor_max_health(ap, enemy_wiz_hp);
             }
         }
         out[MNM_HACT_SELECTED_COUNT - MNM_HACT_READY] = selected_count;
         out[MNM_HACT_WIZARD_SLOT - MNM_HACT_READY] = wiz_slot;
         out[MNM_HACT_WIZARD_HEALTH - MNM_HACT_READY] = wiz_hp;
+        out[MNM_HACT_WIZARD_MAX_HEALTH - MNM_HACT_READY] = wiz_max_hp;
+        out[MNM_HACT_WIZARD_MANA - MNM_HACT_READY] = wiz_mana;
+        out[MNM_HACT_WIZARD_MAX_MANA - MNM_HACT_READY] = wiz_max_mana;
+        out[MNM_HACT_CONTROL_USED - MNM_HACT_READY] = control_used;
+        out[MNM_HACT_CONTROL_LIMIT - MNM_HACT_READY] = control_limit;
+        if (readable((void*)0x5e1904, 8u)) {
+            out[MNM_HACT_MANA_PERIOD - MNM_HACT_READY] = get((void*)0x5e1904);
+            out[MNM_HACT_MANA_RATE - MNM_HACT_READY] = get((void*)0x5e1908);
+        }
+        out[MNM_HACT_MANA_PRODUCERS - MNM_HACT_READY] = mana_producers;
+        out[MNM_HACT_ENEMY_WIZARD_HEALTH - MNM_HACT_READY] = enemy_wiz_hp;
+        out[MNM_HACT_ENEMY_WIZARD_MAX_HEALTH - MNM_HACT_READY] = enemy_wiz_max_hp;
 
         u8* cam = (void*)0x689930;
         if (readable(cam, 0x35u)) {
@@ -256,11 +439,61 @@ static void hud_actions_step(u32* p) {
             out[MNM_HACT_ACTIVE_SPELL_SLOT - MNM_HACT_READY] = active_slot;
             for (u32 s = 0; s < count; ++s) {
                 u32 base = (MNM_HACT_SLOTS_FIRST - MNM_HACT_READY) + s * MNM_HUD_SLOT_WORDS;
-                out[base + 0u] = get(bar + s * 0xc6u + 0x1b5u);
-                out[base + 1u] = get(bar + s * 0xc6u + 0x1b1u);
-                out[base + 2u] = (s == active_slot) ? MNM_HUD_SLOT_FLAG_SELECTED : 0u;
+                u32 kind = get(bar + s * 0xc6u + 0x1b5u);
+                u32 id = get(bar + s * 0xc6u + 0x1b1u);
+                u32 overlay = get(bar + s * 0xc6u + 0x139u);
+                u32 slot_count = get(bar + s * 0xc6u + 0x176u);
+                u32 icon_frame = get(bar + s * 0xc6u + 0x155u);
+                u32 tooltip_id = get(bar + s * 0xc6u + 0x131u);
+                u32 mana_cost = 0u;
+                if (kind == MNM_HUD_SLOT_KIND_SPELL && id < 103u &&
+                    readable((void*)(0x6b1270u + id * 0x2d1u), 4u)) {
+                    mana_cost = get((void*)(0x6b1270u + id * 0x2d1u));
+                }
+                u32 flags = 0u;
+                if (s == active_slot) flags |= MNM_HUD_SLOT_FLAG_SELECTED;
+                if (overlay == 2u) flags |= MNM_HUD_SLOT_FLAG_DISABLED;
+                if (kind == MNM_HUD_SLOT_KIND_ITEM || wiz_mana >= mana_cost) {
+                    flags |= MNM_HUD_SLOT_FLAG_AFFORDABLE;
+                }
+                out[base + 0u] = kind;
+                out[base + 1u] = id;
+                out[base + 2u] = flags;
+                out[base + 3u] = mana_cost;
+                out[base + 4u] = slot_count;
+                out[base + 5u] = (icon_frame & 0xffffu) | ((tooltip_id & 0xffffu) << 16);
             }
         }
+
+        /* Pack up to 64 active living units in priority order:
+         * 0=local wizard, 1=selected friendly, 2=other friendly, 3=visible hostile/neutral. */
+        u32 unit_count = 0u;
+        for (u32 pass = 0; pass < 4u && unit_count < MNM_HUD_MAX_UNITS; ++pass) {
+            for (u32 i = 0; i < snapshot.count && unit_count < MNM_HUD_MAX_UNITS; ++i) {
+                const MnmRtsActor* a = snapshot.actors + i;
+                if (!a->active || a->health <= 0) continue;
+                u8* ap = (void*)(pool + i * 0xe4bu);
+                u32 faction = hud_actor_faction(a->owner, snapshot.owner);
+                int match = 0;
+                if (pass == 0u) {
+                    match = (a->owner == snapshot.owner && a->wizard);
+                } else if (pass == 1u) {
+                    match = (a->owner == snapshot.owner && !a->wizard && a->selected);
+                } else if (pass == 2u) {
+                    match = (a->owner == snapshot.owner && !a->wizard && !a->selected);
+                } else {
+                    if (a->owner == snapshot.owner) continue;
+                    /* Only publish non-owned units sighted by the local player. */
+                    if (snapshot.owner < 8u && !get(ap + 0x24u + snapshot.owner * 4u)) continue;
+                    match = 1;
+                }
+                if (!match) continue;
+                u32 ubase = (MNM_HACT_UNITS_FIRST - MNM_HACT_READY) + unit_count * MNM_HUD_UNIT_WORDS;
+                hud_pack_unit(out + ubase, i, ap, a, faction);
+                ++unit_count;
+            }
+        }
+        out[MNM_HACT_UNIT_COUNT - MNM_HACT_READY] = unit_count;
     }
 
     u32 eseq = __atomic_load_n(p + MNM_HACT_ENGINE_SEQ, __ATOMIC_RELAXED);

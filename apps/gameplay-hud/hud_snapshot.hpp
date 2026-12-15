@@ -154,6 +154,8 @@ struct HudSpellSlot {
   bool requiresTarget = true;
   QString targetPrompt;
   QImage icon;
+  bool isItem = false;
+  unsigned chargeCount = 0;
 };
 
 struct HudTalismanSlot {
