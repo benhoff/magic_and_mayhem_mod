@@ -53,6 +53,8 @@ def selection(meta, env):
     if resume not in (None, '1') or (resume == '1' and request != '1'):
         raise ValueError('Ordinary continuation delivery requires the route worker')
     if request == 'auto' or (request is None and env.get(PUBLIC) == '1'):
+        if request is None and env.get('MNM_NATIVE_PATHFINDING', '0') not in ('', '0'):
+            return None
         if (meta.get('origin') == 'menu_action_bridge' and
                 meta.get('source_sha256') == '40209ca76705b5db04ea1974543bdec1739c68acdebdbefe2537ed025b8b7168' and
                 meta.get('resident_world') is True and meta.get('rts_controls') is True and

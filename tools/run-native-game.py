@@ -19,6 +19,7 @@ from minimap_host_launch import selection as minimap_selection, supported_host a
 from native_only_contract import configure
 from native_prefix_template import clone
 from primary_ai_launch import MODE as PRIMARY_AI_MODE
+from pathfinding_launch import MODE as PATHFINDING_MODE
 from terrain_light_session import selection as lighting_selection
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -208,6 +209,7 @@ def main(argv=None, root=ROOT):
         'Set MNM_MINIMAP_HOST=off for the PE32 writer. '
         'Linux ARM64 independent World delivery defaults to guarded sleep; set MNM_CAMPAIGN_PACER_DEADLINE=0 for polling. '
         'Eligible Linux ARM64 sessions use the native primary AI evaluator; set MNM_PRIMARY_AI_NATIVE=0 for in-process SSE2. '
+        'Eligible Linux ARM64 sessions use the native pathfinding scheduler; set MNM_NATIVE_PATHFINDING=0 for PE32 pathfinding. '
         'Eligible little-endian Linux sessions default to SceneSession with full PE32 draw/producer bypass; '
         'use --scene-session off (or MNM_SCENE_SESSION=off) for the legacy resident path. '
         'Eligible view-zero Worlds use one-way native terrain; set MNM_NATIVE_TERRAIN_ONE_WAY=0 to use the original planner path. '
@@ -269,6 +271,7 @@ def main(argv=None, root=ROOT):
         if linux_arm and '--independent-world' in extra:
             environment.setdefault('MNM_CAMPAIGN_PACER_DEADLINE', 'auto')
             environment.setdefault(PRIMARY_AI_MODE, 'auto')
+            environment.setdefault(PATHFINDING_MODE, 'auto')
             # Replay lists omit native surface writes between World subqueues.
             # Preserve the completed World for presentations between updates.
             environment.setdefault('MNM_WORLD_IMAGE_REUSE', '1')

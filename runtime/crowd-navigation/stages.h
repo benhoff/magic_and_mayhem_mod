@@ -120,11 +120,12 @@ static const struct {u32 site,size,opcode;u8 bytes[10];} nav_detail_sites[]={
     {0x4768f7,6,0xe9,{0x33,0xdb,0x33,0xff,0x3b,0xf3}},
     {0x476a99,6,0xe9,{0xd9,0x05,0xb0,0x5b,0x5c,0x00}},
     {0x476b15,7,0xe9,{0x8b,0x8c,0x24,0xd4,0,0,0}},
+    {0x477060,7,0xe9,{0x6a,0xff,0x68,0xa8,0xf8,0x5b,0x00}},
 #endif
 };
 enum { NAV_DETAIL_COUNT=sizeof(nav_detail_sites)/sizeof(nav_detail_sites[0]),
 #ifdef _WIN32
-       NAV_ENERGY_EVALUATOR_FIRST=NAV_DETAIL_COUNT-3,
+       NAV_ENERGY_EVALUATOR_FIRST=NAV_DETAIL_COUNT-4,
 #else
        NAV_ENERGY_EVALUATOR_FIRST=NAV_DETAIL_COUNT,
 #endif
@@ -144,7 +145,7 @@ static int nav_detail_enabled(u32 i){
 #ifdef _WIN32
     if(i>=NAV_ENERGY_EVALUATOR_FIRST)return nav_energy_host_evaluator!=0;
     if(nav_energy_host&&(i==NAV_EARLY_DETAIL_FIRST+9||i==NAV_EARLY_DETAIL_FIRST+10||
-                        i==NAV_EARLY_DETAIL_FIRST+15))return 1;
+                        i==NAV_EARLY_DETAIL_FIRST+11||i==NAV_EARLY_DETAIL_FIRST+15))return 1;
 #endif
     return i>=nav_detail_begin()&&i<nav_detail_end();
 }
@@ -158,10 +159,10 @@ static int nav_stage_guards(void){
 static void nav_stage_observe(u32 kind){
 #ifdef _WIN32
     if(nav_energy_host){
-        if(kind==36){
+        if(kind==36||kind==37){
             nav_energy_host_thread=get((void*)0x6e1f64)==0?GetCurrentThreadId():0;
             nav_energy_host_skip_slice=0;
-        }else if(kind==37||kind==42)nav_energy_host_thread=0;
+        }else if(kind==38||kind==42)nav_energy_host_thread=0;
     }
 #endif
     if(!nav_perf_file)return;
@@ -331,6 +332,7 @@ static void(*const nav_detail_entries[NAV_DETAIL_COUNT])(void)={
     nav_entry_energy_row,nav_entry_energy_row_end,
 #ifdef _WIN32
     nav_entry_energy_eval,nav_entry_energy_eval_normalize,nav_entry_energy_eval_return,
+    nav_entry_energy_eval_train,
 #endif
 };
 #undef NAV_STAGE

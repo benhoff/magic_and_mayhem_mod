@@ -21,3 +21,8 @@ add_executable(mnm-ordinary-route-worker ordinary_worker.cpp route_terrain_cache
 target_link_libraries(mnm-ordinary-route-worker PRIVATE mnm_pathfinding)
 target_include_directories(mnm-ordinary-route-worker PRIVATE ../../protocols/include)
 target_compile_options(mnm-ordinary-route-worker PRIVATE -Wall -Wextra -Werror -pedantic)
+
+add_executable(mnm-pathfinding-worker pathfinding_worker.cpp)
+target_link_libraries(mnm-pathfinding-worker PRIVATE mnm_pathfinding)
+target_include_directories(mnm-pathfinding-worker PRIVATE ../../protocols/include)
+target_compile_options(mnm-pathfinding-worker PRIVATE -O3 -Wall -Wextra -Werror -pedantic)

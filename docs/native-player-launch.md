@@ -93,10 +93,25 @@ simulation timing are unchanged. Other hosts retain synchronous delivery.
 
 On supported Linux ARM64 independent-World sessions, the public player
 defaults to the native primary AI score evaluator with blocking request
-notification. The scorer is portable C++17. The notification transport uses
-Linux and Wine APIs. Set `MNM_PRIMARY_AI_NATIVE=0 ./run-native.sh` to use the
-in-process SSE2 scorer.
+notification (`MNM_PRIMARY_AI_NATIVE=auto`), covering both strategic AI brains
+(`0x690600` and `0x644550`) with a `0x477060` training-epoch model cache so
+reused layers skip repeated weight scans. The scorer is portable C++17. The
+notification transport uses Linux and Wine APIs. Set
+`MNM_PRIMARY_AI_NATIVE=0 ./run-native.sh` to use the in-process SSE2 scorer.
 [Eligibility and live replay](../research/runtime/primary-ai-native-scoring.md#public-arm64-default)
+
+On supported Linux ARM64 independent-World sessions, the public player also
+defaults to the universal native pathfinding worker
+(`MNM_NATIVE_PATHFINDING=auto`), offloading `0x54b800` (cached `0x6c4bd0` and
+fixed `0x690148` tile A* with midpoint/frontier-bbox windowing and multi-tick
+continuations), `0x53e5e0` regional A*, and strategic AI evaluator regional A*
+(`k6` `0x431ce0`, `k8` `0x434500`, `k9` `0x4369d0`, `k13` `0x43b4c0`) over the
+versioned `pathfinding_v1` channel (`mnm-pathfinding-worker`) with fail-closed
+PE32 fallback. Set `MNM_NATIVE_PATHFINDING=0` to disable native pathfinding
+takeover, `MNM_NATIVE_PATHFINDING=shadow` for live bit-for-bit parity checking,
+or `MNM_NATIVE_STRATEGIC_AI=0` to disable only the strategic AI evaluator
+regional hooks. When active, the public single-slot ordinary route default
+defers so `0x5131b3` retains one owner.
 
 With normal batch stores, the public player selects native minimap composition
 on little-endian Linux. One update sends terrain, the outer diamond border,

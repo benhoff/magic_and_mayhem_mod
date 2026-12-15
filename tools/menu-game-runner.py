@@ -53,6 +53,8 @@ authorize_rts(root,metadata,os.environ)
 authorize_campaign_ai(root,metadata,os.environ,platform.machine())
 from primary_ai_launch import authorize as authorize_primary_ai
 authorize_primary_ai(root,metadata,os.environ)
+from pathfinding_launch import authorize as authorize_pathfinding
+authorize_pathfinding(root,metadata,os.environ)
 from owner_count_slice_launch import authorize as authorize_owner_count_slice
 authorize_owner_count_slice(root,metadata,os.environ)
 from owner_kind6_launch import authorize as authorize_owner_kind6

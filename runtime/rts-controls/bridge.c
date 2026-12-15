@@ -52,8 +52,9 @@ static int same(u32 at,const u8* bytes,u32 n) {
 }
 static void crowd_forget(void);
 static void yield_reset(void);
+static void pf_reset_session(void);
 static void new_session(void) {
-    crowd_forget();yield_reset();
+    crowd_forget();yield_reset();pf_reset_session();
     if(!++session)session=1;
     mnm_rts_reset(&policy);
     click_valid=click_released=0;
@@ -203,6 +204,7 @@ static int viewport(u32 x,u32 y) {
 #include "summon_lineage.h"
 #include "task_valuation.h"
 #include "group_task_execution.h"
+#include "pathfinding_guest.h"
 static int clicked_actor(u32 x,u32 y,u32* slot,int host_synced) {
     u8* camera=(void*)0x689930;
     /* Picking globals are render-owned: require the callback's current point,
@@ -955,6 +957,12 @@ static int install(void) {
         summon_ready_install();
         kind6_install();
         hud_group1_bypass_install();
+        pf_open();
+        pf_install_hooks();
+        pf_install_eval_hooks(!kind6_installed && !hostile_probes_enabled,
+                              !kind8_candidate_enabled,
+                              !kind9_candidate_enabled,
+                              !kind13_candidate_enabled);
         if (!summon_lineage_open())
             summon_lineage_path[0] = 0;
     }
@@ -1010,6 +1018,7 @@ int WIN DllMain(void* dll,u32 reason,void* reserved) {
     if(reason==0){
 #ifdef _WIN32
         nav_energy_host_close();
+        pf_close();
 #endif
         crowd_close();nav_perf_close();nav_energy_close_live();selector_close();owner_task_close();hostile_features_close();hostile_candidate_close();hostile_preparation_close();hostile_grouping_close();hostile_winner_close();hostile_replacement_close();hostile_probes_close();hostile_install_close();hostile_initial_groups_close();hostile_execution_close();hostile_retirement_close();creature_memory_close();owner_scheduler_close();task_target_refresh_close();spell_readiness_close();wizard_availability_close();kind13_candidate_close();source_queue_close();friendly_commit_close();friendly_formation_close();friendly_proposals_close();general_evaluator_close();wizard_candidates_close();wizard_features_close();general_candidates_close();wizard_execution_close();regional_threat_close();candidate_scoring_close();summon_lineage_close();kind6_close();summon_ready_close();summon_cast_close();summon_candidate_close();task_valuation_close();group_execution_close();actor_support_close();owner_snapshot_close();}
     int ok=reason!=1||install();SetLastError(error);return ok;

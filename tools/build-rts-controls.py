@@ -82,6 +82,8 @@ def build(output=None, config=DEFAULT):
                 'protocols/include/mnm/summon_readiness_v1.h', 'protocols/include/mnm/summon_readiness_v2.h', 'protocols/include/mnm/summon_lineage_v2.h', 'protocols/include/mnm/summon_lineage_v3.h',
                 'runtime/rts-controls/task_valuation.h',
                 'runtime/rts-controls/group_task_execution.h',
+                'runtime/rts-controls/pathfinding_guest.h',
+                'protocols/include/mnm/pathfinding_v1.h',
                 'runtime/rts-controls/friendly_source_commit.h',
                 'runtime/rts-controls/friendly_source_formation.h',
                 'runtime/rts-controls/friendly_source_proposals.h',

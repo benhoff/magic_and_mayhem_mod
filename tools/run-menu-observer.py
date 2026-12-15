@@ -58,6 +58,7 @@ def main():
         from terrain_light_session import supervise as lighting_session
         from combat_approach_launch import supervise as combat_approach_session
         from ordinary_route_launch import supervise as ordinary_route_session
+        from pathfinding_launch import supervise as pathfinding_session
         from primary_ai_launch import supervise as primary_ai_session
         from owner_count_slice_launch import supervise as owner_count_slice_session
         from owner_kind6_launch import supervise as owner_kind6_session
@@ -69,7 +70,8 @@ def main():
         from live_terrain_handoff import supervise as terrain_handoff_session
         from control_limit_launch import supervise as control_limit_session
         with (lighting_session(root,metadata,env), combat_approach_session(root,metadata,env),
-              ordinary_route_session(root,metadata,env), minimap_host_session(root,metadata,env),
+              ordinary_route_session(root,metadata,env), pathfinding_session(root,metadata,env),
+              minimap_host_session(root,metadata,env),
               terrain_handoff_session(root,metadata,env), control_limit_session(root,metadata,env),
               primary_ai_session(root,metadata,env), owner_count_slice_session(root,metadata,env),
               summon_score_session(root,metadata,env), summon_cast_session(root,metadata,env),

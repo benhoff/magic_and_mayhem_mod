@@ -1,7 +1,18 @@
 /* No-CD evaluator after model lookup. Guest addresses are only private slot
- * hints. Every reuse rechecks the active numeric bytes before publication. */
+ * hints. Every reuse verifies the training epoch, session, and layer headers
+ * before reusing uploaded numeric weights, or re-uploads on any change. */
 typedef struct {u32 begin,end;} NavEnergyWindow;
-static u32 nav_eval_descriptors[MNM_AI_EVAL_SLOTS],nav_eval_next;
+typedef struct {
+    u32 descriptor,session,train_epoch,dimension,layers,begin,end;
+    u32 observations[MNM_AI_EVAL_LAYERS];
+    u32 outside[MNM_AI_EVAL_LAYERS];
+    u32 nodes[MNM_AI_EVAL_LAYERS];
+    u32 rows[MNM_AI_EVAL_LAYERS];
+    u32 first_weight[MNM_AI_EVAL_LAYERS];
+} NavEvalSlotCache;
+static NavEvalSlotCache nav_eval_cache[MNM_AI_EVAL_SLOTS];
+static u32 nav_eval_next;
+static u32 nav_eval_train_epoch __asm__("mnm_energy_eval_train_epoch") __attribute__((used));
 static u32 nav_eval_pending_output,nav_eval_pending_layers,nav_eval_expected_flags;
 static u32 nav_eval_normalized,nav_eval_energy[MNM_AI_EVAL_LAYERS],nav_eval_prob[MNM_AI_EVAL_LAYERS];
 static u32 nav_eval_minimum;
@@ -74,8 +85,9 @@ static int nav_eval_span(NavEnergyWindow* window,u32 address,u32 bytes,int writa
 }
 
 static void nav_eval_copy_words(u32* dest,u32 source,u32 words,u32* changed){
+    const u32* src=(const u32*)source;
     for(u32 i=0;i<words;++i){
-        const u32 value=get((const void*)(source+i*4));
+        const u32 value=src[i];
         if(dest[i]!=value){dest[i]=value;*changed=1;}
     }
 }
@@ -92,11 +104,50 @@ static int nav_eval_prepare(MnmAiEvaluatorV1* eval,u32 frame,u32 layers){
        get((const void*)(input+8))-features!=dimension*4||
        !nav_eval_span(&window,begin,layers*40,0)||!nav_eval_span(&window,features,dimension*4,0))return 0;
     u32 slot=0;
-    while(slot<MNM_AI_EVAL_SLOTS&&nav_eval_descriptors[slot]!=descriptor)++slot;
+    while(slot<MNM_AI_EVAL_SLOTS&&nav_eval_cache[slot].descriptor!=descriptor)++slot;
     const int new_slot=slot==MNM_AI_EVAL_SLOTS;
     if(new_slot)slot=nav_eval_next;
+    NavEvalSlotCache* cache=nav_eval_cache+slot;
     MnmAiEvalModelV1* model=eval->models+slot;
+    if(!new_slot&&cache->session==session&&cache->train_epoch==nav_eval_train_epoch&&
+       cache->dimension==dimension&&cache->layers==layers&&
+       cache->begin==begin&&cache->end==end&&
+       model->dimension==dimension&&model->layers==layers){
+        int fast_hit=1;
+        for(u32 i=0;i<layers;++i){
+            const u32 entry=begin+40*i;
+            const u32 observations=get((const void*)entry);
+            if(observations<0x00800000u||observations>=0x7f800000u){return 0;}
+            const u32 nodes=get((const void*)(entry+8)),rows=get((const void*)(entry+28));
+            const u32 outside=get((const void*)(entry+20));
+            if(observations!=cache->observations[i]||outside!=cache->outside[i]||
+               nodes!=cache->nodes[i]||rows!=cache->rows[i]){
+                fast_hit=0;
+                break;
+            }
+            const u32 first_weight=nav_eval_span(&window,rows,8,0)?get((const void*)(rows+4)):0u;
+            if(!first_weight||first_weight!=cache->first_weight[i]){
+                fast_hit=0;
+                break;
+            }
+        }
+        if(fast_hit){
+            const u32* fsrc=(const u32*)features;
+            for(u32 i=0;i<dimension;++i)eval->features[i]=fsrc[i];
+            eval->slot=slot;
+            ++eval->reused;
+            return 1;
+        }
+    }
     u32 changed=new_slot||model->dimension!=dimension||model->layers!=layers;
+    NavEvalSlotCache next_cache;
+    next_cache.descriptor=descriptor;
+    next_cache.session=session;
+    next_cache.train_epoch=nav_eval_train_epoch;
+    next_cache.dimension=dimension;
+    next_cache.layers=layers;
+    next_cache.begin=begin;
+    next_cache.end=end;
     for(u32 i=0;i<layers;++i){
         const u32 entry=begin+40*i;
         const u32 observations=get((const void*)entry);
@@ -109,6 +160,11 @@ static int nav_eval_prepare(MnmAiEvaluatorV1* eval,u32 frame,u32 layers){
            !nav_eval_span(&window,nodes,node_bytes,0)||!nav_eval_span(&window,rows,dimension*16,0))return 0;
         nav_eval_copy_words(&layer->outside,entry+20,1,&changed);
         nav_eval_copy_words(layer->nodes,nodes,dimension*MNM_AI_EVAL_NODE_WORDS,&changed);
+        next_cache.observations[i]=observations;
+        next_cache.outside[i]=layer->outside;
+        next_cache.nodes[i]=nodes;
+        next_cache.rows[i]=rows;
+        next_cache.first_weight[i]=get((const void*)(rows+4));
         for(u32 row=0;row<dimension;++row){
             const u32 weight=get((const void*)(rows+row*16+4));
             if(get((const void*)(rows+row*16+8))-weight!=dimension*4||
@@ -116,15 +172,13 @@ static int nav_eval_prepare(MnmAiEvaluatorV1* eval,u32 frame,u32 layers){
             nav_eval_copy_words(layer->weights+row*dimension,weight,dimension,&changed);
         }
     }
-    u32 ignored=0;
-    nav_eval_copy_words(eval->features,features,dimension,&ignored);
+    const u32* fsrc=(const u32*)features;
+    for(u32 i=0;i<dimension;++i)eval->features[i]=fsrc[i];
     model->dimension=dimension;
     model->layers=layers;
+    *cache=next_cache;
     eval->slot=slot;
-    if(new_slot){
-        nav_eval_descriptors[slot]=descriptor;
-        nav_eval_next=(slot+1)%MNM_AI_EVAL_SLOTS;
-    }
+    if(new_slot)nav_eval_next=(slot+1)%MNM_AI_EVAL_SLOTS;
     if(changed)++eval->uploaded;
     else ++eval->reused;
     return 1;
@@ -235,6 +289,13 @@ static const u32 nav_eval_normalize __asm__("mnm_energy_eval_normalize") __attri
 static const u32 nav_eval_cleanup __asm__("mnm_energy_eval_cleanup") __attribute__((used))=0x476a92;
 static const u32 nav_eval_normalize_resume __asm__("mnm_energy_eval_normalize_resume") __attribute__((used))=0x476a9f;
 static const u32 nav_eval_return_resume __asm__("mnm_energy_eval_return_resume") __attribute__((used))=0x476b1c;
+static const u32 nav_eval_train_resume __asm__("mnm_energy_eval_train_resume") __attribute__((used))=0x477067;
+
+static void __attribute__((naked)) nav_entry_energy_eval_train(void){
+    __asm__ volatile(
+        "pushfl\n incl mnm_energy_eval_train_epoch\n popfl\n"
+        "pushl $-1\n pushl $0x5bf8a8\n jmp *mnm_energy_eval_train_resume\n");
+}
 
 static void __attribute__((naked)) nav_entry_energy_eval(void){
     __asm__ volatile(
