@@ -3,6 +3,84 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## Stage S6: Full wizard spellbook, talisman/mana economy & strategic AI task families (`CMD1 v32`), 2026-12-15
+
+Expanded the headless native wizard engine beyond the initial 5-spell subset
+(Cure, Blood Lust, Magic Sphere, Crocodile/Faun summons) and Task 0/6 planner
+to cover the full `spells.cfg` / `mitems.cfg` / `chaos.cfg` spellbook,
+interruptible cast windup, original mana economy, dual-brain strategic task
+families (Kinds 8, 9, 11, 12, 13, 14), multi-unit source split/merge, and
+full-spellbook wizard tactical AI:
+
+- **Spellbook state, economy, expanded source pools & `CMD1 v32`
+  (`apps/command-session/{native_wizard_state.{hpp,cpp},native_state.hpp,codec.cpp,native_owner_sources.{hpp,cpp},native_owner_planner.cpp,native_owner_group_planner.cpp}`):**
+  - Added `NativeSpellMetadata`, `NativeIngredientRecipe` (21 ingredients ×
+    3 alignments from `mitems.cfg`), `NativeWizardSpellbook` (talisman slots,
+    ingredient counts, innate spells, alignment balance, control limit, MR/IT,
+    personality weights), `NativePendingCast` (interruptible windup with
+    save-during-cast persistence), `NativeManaEconomy` (`chaos.cfg [MANA_SYSTEM]`),
+    `NativeMapItem`, `NativeStrategicOrder` / `NativeStrategicState`, and
+    `NativeExtendedEffect`.
+  - Bumped `CMD1` continuation wire format to `v32` with strict fail-closed
+    validation and full backward compatibility for `v1..v31`.
+  - Added `expandedPool` to `prepareNativeMixedAutomaticSources` (raising
+    multi-unit army caps to `32` actors while preserving the pinned `<= 3`
+    per-squad merge cap in `source_decision.cpp`) and handled Subversion-driven
+    actor ownership transfers across source pools and planners.
+- **Full spell catalog & combat lifecycle
+  (`apps/native-encounter/{spell_catalog.{hpp,cpp},combat.cpp,wizards.cpp}`):**
+  - Loaded `spells.cfg`, `chaos.cfg`, and `mitems.cfg` into `MNMBAT01` (opt-in
+    flags bits 3–4, backward compatible with legacy `MNMBAT01` and
+    `navigation.cpp`) and implemented targeted buffs (`74, 78, 82–85`, including
+    Iron Skin mitigation, Scythian Bow ranged wiring, Invisibility with attack
+    break, Ornithopter flight/protection), targeted debuffs (`44, 46, 50, 54,
+    68, 80, 97`, including Subversion ownership transfer, Gorgon Stare freeze,
+    Levitate drop damage), Teleport (`55`), Raise Dead (`52`) & Illusion (`86`
+    finite lifespan), sacrifice/explosion (`60, 79, 90`), projectiles & AoE
+    (`62, 71, 89, 93–99` on type3 `EffectPlacementPool`), lightning & multi-hop
+    Chain Lightning trails (`72, 87, 100`), bombardment (`34, 88`), persistent
+    hazards (`33, 35, 58, 65, 68, 75, 76, 77, 81`), totems (`69, 70, 91, 92`),
+    terrain-modifying `Bury` (`38` via `editNativeTerrain` with safe
+    post-move-assign reference re-acquisition), and `Disenchant` (`43`).
+  - Wired original mana economy regeneration (`ManaRecoveryDelay` /
+    `ManaRecovery`) and creature-death summon cost refund (`ManaGeneration%`),
+    plus interruptible cast windup (interrupted by damage/stun/movement/target
+    loss) and byte-exact save-during-cast resumption.
+- **Strategic task families & wizard tactical AI
+  (`apps/native-encounter/{strategic_ai.{hpp,cpp},encounter.hpp,realm_battle.cpp,main.cpp,CMakeLists.txt}`):**
+  - Implemented remaining strategic task families (`Kind 8` occupy power point,
+    `Kind 9` collect map items — mana shards, ingredients, talismans, food —
+    `Kind 11` scout unseen regions, `Kind 12` retreat, `Kind 13` effect response
+    for hazard evacuation and Totem of Life healing, `Kind 14` guard wizard),
+    full-spellbook wizard tactical AI (`selectFullWizardTacticalPlan`), and
+    `native-encounter run-spellbook-battle`.
+- **Headless verification (Clang 22.1.8, zero Qt/OpenGL/Wine):**
+  - `native-wizard-spellbook-test` (Release, `9.72 s`): full spell catalog
+    (`spells=catalog_all`), talismans/ingredients (`talismans=ok`), cast windup
+    interruption (`windup_interrupt=ok`), save-during-cast byte-exact resume
+    (`save_during_cast=ok`), original mana death refund (`mana_refund=ok`),
+    AI wizard multi-spell battle (`ai_casts=25`), multi-unit source split/merge
+    (`merges=12, splits=7`), all strategic task families (`k8=25, k9=2, k11=2,
+    k12=4, k13=5, k14=27`), and item collection (`items=9`).
+  - ASan + UBSan: caught and fixed a `heap-use-after-free` across
+    `editNativeTerrain` move-assignment in `advanceExtendedWizardEffects`;
+    re-verified `native-wizard-spellbook-test` (`25.95 s`),
+    `native-realm-battle-test` (`36.19 s`), `native-command-session-test`, and
+    `native-creature-providers-test` with zero sanitizer errors.
+  - Regression & downstream checks on combined tree with `master` `c1faa52bd`:
+    Release CTest `10/10` (`native-installed-encounter`, `native-species-skirmish`,
+    `native-full-map`, `native-realm-battle`, `native-wizard-spellbook`, and all
+    5 `command-session` suites), `native-owner-skirmish-test` (`28,149` checks,
+    `2,306` frames), `native-wizard-encounter-test` (`426,277` checks, `5,120`
+    frames), CLI `native-encounter run-spellbook-battle` -> `resume`, and
+    `apps/scene-session` (`mnm-encounter-scene`, `mnm-battle-viewer`,
+    `native-encounter-viewer`, `encounter-scene-test`, `realm-battle-scene-test`)
+    all passed cleanly.
+  - Scope boundary: native headless simulation and opt-in Stage S6 policies;
+    original-binary execution comparison for `GP.cast` / `AI.wizard-controller`,
+    live Wine/X11 parity, visual/audio effect rendering, and `live_equivalence`
+    / `live_replacement` remain unpromoted.
+
 ## Pure-native launcher realm/scenario picker & native battle audio cues, 2026-12-15
 
 Wired full-realm `MNMBAT01` scenarios, an in-window realm/scenario picker, and

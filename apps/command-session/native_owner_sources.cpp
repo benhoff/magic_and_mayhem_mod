@@ -93,12 +93,15 @@ void synchronize(Continuation &c) {
           unsigned(c.world.creatures.at(members.front()).ai.owner);
       if (s.driver)
         at->planner->grouped->perMember = true;
-    } else if (at->planner->members != members) {
+    } else if (at->planner->members != members ||
+               at->planner->owner !=
+                   unsigned(c.world.creatures.at(members.front()).ai.owner)) {
       // Native origin/member-epoch restart. Keep installed task accounting;
       // discard only an incomplete candidate made from a different source.
       auto &p = *at->planner;
       p.members = members;
       p.actor = members.front();
+      p.owner = unsigned(c.world.creatures.at(members.front()).ai.owner);
       restartGroupPlanning(p);
       if (c.native.wizards) {
         p.grouped->memberCursor = 0;
@@ -122,9 +125,19 @@ void automatic(Continuation &c, const NativeCreatureProfile &profile,
     auto &v = *s.search;
     auto *current = context(v.source);
     auto *other = v.hasOther ? context(v.other) : nullptr;
+    auto sameOwner = [&](const std::vector<unsigned> &members, unsigned expectedOwner) {
+      return std::all_of(members.begin(), members.end(), [&](unsigned slot) {
+        const auto &a = c.world.creatures.at(slot).ai;
+        return a.active && a.health && a.owner == int(expectedOwner);
+      });
+    };
     if (!current || current->members != v.inputs.members ||
+        current->owner != v.scratch.owner ||
+        !sameOwner(v.inputs.members, v.scratch.owner) ||
         current->activeSerial != v.currentSerial ||
         (v.hasOther && (!other || other->members != v.inputs.otherMembers ||
+                        other->owner != v.scratch.owner ||
+                        !sameOwner(v.inputs.otherMembers, v.scratch.owner) ||
                         other->activeSerial != v.otherSerial)))
       s.search.reset();
   }
@@ -395,9 +408,30 @@ void refreshMixedSourceStorage(Continuation &c) {
     if (!leaf.actor)
       continue;
     const auto &a = c.world.creatures.at(*leaf.actor).ai;
-    leaf.activity = living(a) ? 3 : 0;
-    if (!leaf.activity && leaf.parent)
-      model::detachSourceChild(sources.graph, *leaf.parent, node);
+    if (c.native.wizards &&
+        std::any_of(c.native.wizards->controllers.begin(),
+                    c.native.wizards->controllers.end(),
+                    [&](const auto &v) { return v.actor == *leaf.actor; })) {
+      leaf.activity = living(a) ? 3 : 0;
+    } else {
+      const bool keepLeaf = living(a) && !c.world.human.at(unsigned(a.owner));
+      leaf.activity = keepLeaf ? 3 : 0;
+    }
+    if (leaf.parent) {
+      // Detach dead leaves, human-captured leaves, or subverted leaves whose
+      // owner no longer matches their sibling members.
+      bool ownerMismatch = false;
+      if (leaf.activity) {
+        for (auto sib : model::ownerSourceMembers(sources.graph, *leaf.parent, 3))
+          if (sib != *leaf.actor &&
+              c.world.creatures.at(sib).ai.owner != a.owner) {
+            ownerMismatch = true;
+            break;
+          }
+      }
+      if (!leaf.activity || ownerMismatch)
+        model::detachSourceChild(sources.graph, *leaf.parent, node);
+    }
   }
   maintainOwnerBrainSources(c);
   auto &generations = *c.native.worldSummonGenerations;
@@ -515,12 +549,21 @@ bool nativeWorldSummonAvailable(const Continuation &c, unsigned slot) {
     for (const auto *p : {&v.candidate, &v.best, &v.active})
       if (*p && (*p)->target == slot)
         return false;
+    if (v.pendingCast && v.pendingCast->target == slot)
+      return false;
   }
   for (const auto &e : wizard.effects)
-    if (e.active && ((e.spell == 41 || e.spell == 42)
-                         ? e.cure.target == slot || e.cure.cachedActor == slot
-                         : e.projectile.target == slot || e.projectile.cachedActor == slot))
-      return false;
+    if (e.active) {
+      if (e.extended) {
+        const auto &ex = *e.extended;
+        if (ex.target == slot || ex.source == slot)
+          return false;
+      } else if ((e.spell == 41 || e.spell == 42)
+                     ? e.cure.target == slot || e.cure.cachedActor == slot
+                     : e.projectile.target == slot || e.projectile.cachedActor == slot) {
+        return false;
+      }
+    }
   for (const auto &peer : c.execution)
     if (std::any_of(peer.orders.begin(), peer.orders.end(),
                     [&](const auto &order) { return order.target == int(slot); }))
@@ -628,7 +671,8 @@ void prepareNativeOwnerSources(Continuation &c, bool allOwners) {
   validate(staged);
   c = std::move(staged);
 }
-void prepareNativeMixedAutomaticSources(Continuation &c, bool allowSplits) {
+void prepareNativeMixedAutomaticSources(Continuation &c, bool allowSplits,
+                                        bool expandedPool) {
   need(c.native.ownerPlanner && c.native.wizards && c.native.wizards->mixed &&
            c.native.worldSummonGenerations && !c.native.mixedGroupBase &&
            !c.native.ownerSources && !c.native.tick,
@@ -638,6 +682,7 @@ void prepareNativeMixedAutomaticSources(Continuation &c, bool allowSplits) {
   auto &s = staged.native.ownerSources.emplace();
   s.driver.emplace();
   s.automatic = true;
+  s.expandedPool = expandedPool;
   auto &source = s.storage.sources;
   source.roots.resize(staged.world.creatures.size());
   source.actorFlag8e5.assign(staged.world.creatures.size(), 1);
@@ -702,7 +747,8 @@ void validateNativeOwnerSources(const Continuation &c, bool advancing) {
     for (const auto &row : s.planners)
       if (row.planner)
         count += row.planner->members.size();
-    need(count <= (s.driver ? 8u : 2u), "automatic source member bound");
+    const unsigned maxAutomatic = s.expandedPool ? 32u : (s.driver ? 8u : 2u);
+    need(count <= maxAutomatic, "automatic source member bound");
   }
   if (s.search) {
     const auto &v = *s.search;
@@ -719,10 +765,10 @@ void validateNativeOwnerSources(const Continuation &c, bool advancing) {
              v.scratch.members == expected && v.scratch.random == random &&
              v.scratch.selection.weighted == v.inputs.weighted,
          "automatic source proposal continuation");
+    const unsigned maxMerged = s.expandedPool ? 32u : (s.driver ? 8u : 2u);
     need(!v.decision.reset && v.decision.stage < 5 &&
              !v.inputs.members.empty() &&
-             v.inputs.members.size() + v.inputs.otherMembers.size() <=
-                 (s.driver ? 8u : 2u) &&
+             v.inputs.members.size() + v.inputs.otherMembers.size() <= maxMerged &&
              v.inputs.speeds.size() == v.inputs.members.size() &&
              v.inputs.members == model::ownerSourceMembers(
                                      s.storage.sources.graph, v.source, 3) &&
@@ -763,8 +809,9 @@ void validateNativeOwnerSources(const Continuation &c, bool advancing) {
         need(!p.selection.weighted,
              "ordinary native driver uses maximum selection");
       }
+    const unsigned maxFaction = s.expandedPool ? 32u : 3u;
     for (auto count : population)
-      need(count <= 3, "ordinary native faction member bound");
+      need(count <= maxFaction, "ordinary native faction member bound");
     need(!s.search || !s.search->inputs.weighted,
          "ordinary native pending weighted decision");
     need(s.retirements < s.nextSerial && s.fallbacks < s.nextSerial,
@@ -953,9 +1000,18 @@ void maintainOwnerBrainSources(Continuation &c) {
     const auto &v = *s.search;
     const auto current =
         model::ownerSourceMembers(storage.sources.graph, v.source, 3);
+    auto sameOwner = [&](const std::vector<unsigned> &members, unsigned expectedOwner) {
+      return std::all_of(members.begin(), members.end(), [&](unsigned slot) {
+        const auto &a = c.world.creatures.at(slot).ai;
+        return a.active && a.health && a.owner == int(expectedOwner);
+      });
+    };
     if (current != v.inputs.members ||
-        (v.hasOther && model::ownerSourceMembers(storage.sources.graph, v.other,
-                                                 3) != v.inputs.otherMembers))
+        !sameOwner(v.inputs.members, v.scratch.owner) ||
+        (v.hasOther &&
+         (model::ownerSourceMembers(storage.sources.graph, v.other, 3) !=
+              v.inputs.otherMembers ||
+          !sameOwner(v.inputs.otherMembers, v.scratch.owner))))
       s.search.reset();
   }
   if (s.driver->current &&

@@ -1,4 +1,6 @@
 #include "wizards.hpp"
+#include "spell_catalog.hpp"
+#include "strategic_ai.hpp"
 #include "../../reconstruction/creature-ai/ownership_helpers.hpp"
 #include "../../reconstruction/creature-ai/owner_campaign_summon.hpp"
 #include "../../reconstruction/creature-ai/wizard_spell_control.hpp"
@@ -491,6 +493,11 @@ class WizardFrame {
   }
   void createEffect(unsigned slot, unsigned type,
                     const cast::CastEffectDescriptor &d) {
+    const unsigned spell = d[8];
+    if (spell != 41 && spell != 42 && spell != 73) {
+      createExtendedSpellEffect(c, profile, commands, fx, slot, type, d);
+      return;
+    }
     auto &e = s.effects.at(slot);
     need(!e.active, "wizard effect already active");
     const unsigned generation = e.generation;
@@ -498,7 +505,7 @@ class WizardFrame {
     e.generation = generation;
     increment(e.generation);
     e.active = true;
-    e.spell = d[8];
+    e.spell = spell;
     if (e.spell == 41 || e.spell == 42) {
       need(type == 11, e.spell == 41 ? "wizard Cure delivery family"
                                      : "wizard Blood Lust delivery family");
@@ -526,17 +533,20 @@ class WizardFrame {
     launch(e, d, pool);
     startAnimation(e, s.projectileAsset, s.projectileSequence);
   }
-  void castSpell(unsigned actor, unsigned spell, unsigned target, m::Cell aim) {
+  void castSpellImmediate(unsigned actor, unsigned spell, unsigned target, m::Cell aim) {
     const auto before = s.casts;
     if (spell == 73 && !clearShot(actor,target)) {
       increment(s.refusedCasts);
       return;
     }
+    const bool isGround = cs::spellTargetsGround(spell);
+    const bool isSummon = cs::isSummonSpell(spell);
+    const bool isSpecialSummon = (spell == 52 || spell == 86);
     s.admission.direction.at(actor) = c.actions.motion.at(actor).direction;
     cast::CastDescriptor descriptor{};
     descriptor[0] = spell;
     descriptor[7] = actor;
-    descriptor[8] = cs::isSummonSpell(spell) ? UINT32_MAX : target;
+    descriptor[8] = (isSummon || (isGround && spell != 52)) ? UINT32_MAX : target;
     descriptor[4] = unsigned(aim.x * 32 + 16);
     descriptor[5] = unsigned(aim.y * 32 + 16);
     descriptor[6] = unsigned(aim.z * 16 + 8);
@@ -562,33 +572,127 @@ class WizardFrame {
     lower.cue = [](unsigned, auto) {};
     lower.castCue = [](unsigned, auto, unsigned) {};
     lower.path = [&](auto, auto, auto &) {
+      if (isGround || target >= c.world.creatures.size()) {
+        const auto &w = c.world.creatures.at(actor);
+        return unsigned(m::creatureDistance(w.ai.position, aim, c.world.dimensions)) <=
+               unsigned(s.spells.at(spell).range);
+      }
       return inRange(actor, spell, target);
     };
     lower.secondary = [&](unsigned slot, unsigned type, const auto &effect) {
-      if (cs::isSummonSpell(spell)) {
+      if (isSummon) {
         if (!summon(actor, spell, aim)) {
           mana(actor, costs[spell] * 256u);
           return;
         }
-      } else
+        applySpellAlignmentBalance(s, actor, spell);
+      } else if (isSpecialSummon) {
+        if (!performSpecialSummon(c, profile, commands, actor, spell, target, aim)) {
+          mana(actor, costs[spell] * 256u);
+          return;
+        }
+        applySpellAlignmentBalance(s, actor, spell);
+      } else {
         createEffect(slot, type, effect);
+      }
       increment(s.casts);
     };
-    lower.adjust = [](unsigned, const auto &, auto &) {
-      throw std::invalid_argument("wizard relocation unsupported");
-      return false;
+    lower.adjust = [&](unsigned slot, const auto &, auto &dest) {
+      return adjustTeleportDestination(c, profile, slot, dest);
     };
-    lower.relocate = [](auto &, auto, bool) {
-      throw std::invalid_argument("wizard relocation unsupported");
+    lower.relocate = [&](auto &a, auto dest, bool) {
+      if (!performTeleport(c, profile, commands, a.ai.slot, dest)) {
+        mana(actor, costs[spell] * 256u);
+        return;
+      }
+      applySpellAlignmentBalance(s, actor, spell);
+      increment(s.casts);
     };
-    lower.areaEffect = [](auto &, unsigned, unsigned) {
-      throw std::invalid_argument("wizard area effect unsupported");
+    lower.areaEffect = [&](auto &victim, unsigned, unsigned) {
+      const int dmg = spell < s.spellMeta.size() && s.spellMeta[spell].damage > 0
+                          ? s.spellMeta[spell].damage
+                          : 50;
+      const unsigned rad = spell < s.spellMeta.size() && s.spellMeta[spell].radius > 0
+                               ? s.spellMeta[spell].radius
+                               : 3u;
+      performCreatureExplosion(c, profile, fx, actor, victim.ai.slot, dmg, rad);
+      applySpellAlignmentBalance(s, actor, spell);
+      increment(s.casts);
     };
     cast::admitCast(descriptor, c.world, s.admission, lower);
     if (s.casts == before)
       increment(s.refusedCasts);
   }
+  void castSpell(unsigned actor, unsigned spell, unsigned target, m::Cell aim) {
+    // Support interruptible cast windup when spellMeta[spell].castWindup > 0.
+    if (spell < s.spellMeta.size() && s.spellMeta[spell].castWindup > 0) {
+      auto &ctrl = controller(actor);
+      if (ctrl.pendingCast) {
+        increment(s.refusedCasts);
+        return;
+      }
+      const unsigned costFixed = costs.at(spell) * 256u;
+      if (s.admission.resource.at(actor) < costFixed) {
+        increment(s.refusedCasts);
+        return;
+      }
+      cs::NativePendingCast pc;
+      pc.spell = spell;
+      pc.target = (cs::isSummonSpell(spell) || cs::spellTargetsGround(spell))
+                      ? UINT32_MAX
+                      : target;
+      pc.aim = aim;
+      pc.startedTick = s.tick;
+      pc.remainingTicks = s.spellMeta[spell].castWindup;
+      pc.totalTicks = s.spellMeta[spell].castWindup;
+      pc.casterHealthAtStart = c.world.creatures.at(actor).ai.health;
+      pc.reservedManaFixed = 0;
+      pc.targetIsActor = cs::spellTargetsActor(spell);
+      ctrl.pendingCast = pc;
+      return;
+    }
+    castSpellImmediate(actor, spell, target, aim);
+  }
   void select(cs::NativeWizardController &v, int &budget) {
+    if (v.pendingCast)
+      return;
+    // Stage S6 full spellbook tactical AI when extended spell metadata is present.
+    if (!s.spellMeta.empty()) {
+      if (budget <= 0)
+        return;
+      --budget;
+      increment(s.decisions);
+      auto chosen = selectFullWizardTacticalPlan(
+          c, profile, v,
+          [&](unsigned a, unsigned sp, unsigned cnt) { return wait(a, sp, cnt); },
+          [&](unsigned src, unsigned tgt) { return clearShot(src, tgt); });
+      if (chosen) {
+        auto p = *chosen;
+        int life = 15;
+        if (s.mixed && cs::isSummonSpell(p.spell))
+          life = m::campaignSummonLifetime({p.spell, p.summonWait}, s.random);
+        else if (p.spell == 73)
+          life = unsigned(s.spells[73].duration) / 2u + 8u;
+        auto &serial = !s.mixed ? s.nextSerial
+                                : c.native.ownerSources
+                                      ? c.native.ownerSources->nextSerial
+                                      : c.native.ownerPlanner->nextSerial;
+        const auto installed = m::installOwnerTask(
+            serial, int(s.tick), life, p.score, false, {});
+        if (s.mixed)
+          increment(s.nextSerial);
+        p.serial = installed.serial;
+        p.started = unsigned(installed.task.started);
+        p.expires = unsigned(installed.task.expires);
+        v.active = p;
+      }
+      v.best.reset();
+      v.candidate.reset();
+      v.cursor = 0;
+      v.selection = {};
+      v.nextThink = s.tick + 1;
+      return;
+    }
     m::OwnerTaskSelectionServices lower;
     lower.root = true;
     lower.count = s.mixed ? unsigned(cs::MixedEvaluatorCount) : 4u;
@@ -819,7 +923,7 @@ class WizardFrame {
               commands.move(a, after.destination);
           });
       p.issued = task.cast.issued;
-    } else if (s.mixed && !p.issued) {
+    } else if (s.mixed && cs::isSummonSpell(p.spell) && !p.issued) {
       m::CampaignSummonTask task;
       task.caster = v.actor;
       task.winner = m::CampaignSummonChoice{p.spell, p.summonWait};
@@ -847,12 +951,28 @@ class WizardFrame {
       continuing = m::executeCampaignSummonTask(task, execution, int(s.tick),
                                                 summonServices);
       p.issued = task.issued;
-    } else if (!p.issued && wait(v.actor, p.spell, 1) == 0 &&
-               prepare(v.actor, p.spell, v.actor) == 0) {
-      castSpell(v.actor, p.spell, v.actor, p.aim);
-      p.issued = true;
+    } else if (!p.issued) {
+      const unsigned ready = unsigned(wait(v.actor, p.spell, 1));
+      if (ready == 0) {
+        if (s.admission.resource.at(v.actor) < costs.at(p.spell) * 256u)
+          useMana(v.actor);
+        const bool isGround = cs::spellTargetsGround(p.spell);
+        const unsigned prepTarget =
+            (cs::isSummonSpell(p.spell) || isGround) ? v.actor : p.target;
+        if (prepare(v.actor, p.spell, prepTarget) == 0) {
+          const m::Cell aim =
+              (!isGround && !cs::isSummonSpell(p.spell) &&
+               p.target < c.world.creatures.size())
+                  ? c.world.creatures.at(p.target).ai.position
+                  : p.aim;
+          castSpell(v.actor, p.spell, p.target, aim);
+          p.issued = true;
+          continuing = false;
+        }
+      }
     }
-    return continuing && (!cs::isSummonSpell(p.spell) || !p.issued);
+    return continuing && (!cs::isSummonSpell(p.spell) || !p.issued) &&
+           (!(!s.spellMeta.empty()) || !p.issued);
   }
   void retire(cs::NativeWizardController &v) {
     v.active.reset();
@@ -1186,7 +1306,7 @@ public:
         geometry(c, p.native) {
     for (const auto &v : s.admission.spells)
       costs.push_back(v.cost);
-    for (const auto &e : s.effects) if (e.active) {
+    for (const auto &e : s.effects) if (e.active && !e.extended) {
       r::NoCdAnimationController player(sequence(e.animationAsset,e.animationSequence));
       player.restore(e.animation);
     }
@@ -1200,23 +1320,57 @@ public:
              controller(actor).learned[spell],
          "Select your living wizard first");
     const bool summoning = cs::isSummonSpell(spell);
-    need(summoning != intent.target.has_value(), "Choose a spell target");
+    const bool groundTargeted = cs::spellTargetsGround(spell);
+    if (summoning) {
+      need(!intent.target.has_value(), "Choose a spell target");
+    } else if (!groundTargeted) {
+      need(intent.target.has_value(), "Choose a spell target");
+    }
     const auto target = intent.target ? intent.target->slot : actor;
-    const auto &recipient = c.world.creatures.at(target).ai;
-    need(recipient.active && recipient.health && ((spell == 73) != (recipient.owner == 0)),
-         spell == 42 ? "Blood Lust needs a living ally"
-                     : "Cure needs an ally and Magic Sphere needs an enemy");
-    need(spell != 41 || recipient.health < recipient.maximumHealth, "Ally already at full health");
-    need(spell != 42 || isCombatCreature(recipient.type), "Blood Lust targets a friendly creature");
-    need(spell != 42 || (!c.maintenance.at(target).timer94 && !hasPendingBloodLust(target)),
-         "Ally already has Blood Lust");
+    const m::Cell aim =
+        intent.target ? c.world.creatures.at(target).ai.position
+        : groundTargeted ? m::Cell{intent.position.x, intent.position.y, intent.position.z}
+                         : caster.ai.position;
+    if (!summoning && !groundTargeted) {
+      const auto &recipient = c.world.creatures.at(target).ai;
+      const bool hostile = spellIsHostileActorTarget(spell);
+      need(recipient.active && recipient.health && (hostile != (recipient.owner == 0)),
+           spell == 42 ? "Blood Lust needs a living ally"
+                       : hostile ? "Hostile spell needs a living enemy"
+                                 : "Friendly spell needs a living ally");
+      need(spell != 41 || recipient.health < recipient.maximumHealth ||
+               c.maintenance.at(target).status8d5 > 0 ||
+               c.maintenance.at(target).status114 > 0,
+           "Ally already at full health");
+      need(spell != 42 || isCombatCreature(recipient.type), "Blood Lust targets a friendly creature");
+      need(spell != 42 || (!c.maintenance.at(target).timer94 && !hasPendingBloodLust(target)),
+           "Ally already has Blood Lust");
+    }
+    if (groundTargeted) {
+      const auto d = c.world.dimensions;
+      need(aim.x >= 0 && aim.x < d.x && aim.y >= 0 && aim.y < d.y &&
+               aim.z >= 0 && aim.z < d.z,
+           "Ground spell aim out of bounds");
+    }
     need(s.admission.resource.at(actor) >= costs.at(spell) * 256u, "Insufficient mana");
-    need(inRange(actor, spell, target), "Target out of range");
-    need(!prepare(actor, spell, target), "Wizard busy");
+    if (groundTargeted) {
+      const unsigned dist =
+          unsigned(m::creatureDistance(caster.ai.position, aim, c.world.dimensions));
+      need(dist <= unsigned(s.spells.at(spell).range), "Target out of range");
+      need(!prepare(actor, spell, actor), "Wizard busy");
+    } else {
+      need(inRange(actor, spell, target), "Target out of range");
+      need(!prepare(actor, spell, target), "Wizard busy");
+    }
+    const bool hasWindup = spell < s.spellMeta.size() && s.spellMeta[spell].castWindup > 0;
     const auto before = s.casts;
-    castSpell(actor, spell, target, recipient.position);
+    castSpell(actor, spell, target, aim);
+    if (hasWindup) {
+      need(controller(actor).pendingCast.has_value(), "Cast windup blocked");
+      return;
+    }
     need(s.casts != before, summoning ? "Summon unavailable" : "Cast blocked");
-    if (summoning)
+    if (summoning || spell == 52 || spell == 86 || spell == 54)
       cs::updateNativeWorldPlannerSources(c);
   }
   void run() {
@@ -1227,19 +1381,33 @@ public:
       guardAllies();
     if (isManaBattle(profile.bytes) && s.tick % 20 == 1)
       contest(manaSite(c));
+    advancePendingWizardCasts(
+        c, profile,
+        [&](unsigned actor, unsigned spell, unsigned target, m::Cell aim) {
+          castSpellImmediate(actor, spell, target, aim);
+          if (cs::isSummonSpell(spell) || spell == 52 || spell == 86 || spell == 54)
+            cs::updateNativeWorldPlannerSources(c);
+        });
     for (auto &v : s.controllers) {
       auto &a = c.world.creatures.at(v.actor);
       if (!living(a)) {
         if (!s.mixed && v.active)
           retire(v);
+        v.pendingCast.reset();
         clearSelection(v);
         continue;
       }
-      if (s.tick % s.regenerationPeriod == 0) {
+      const unsigned regenPeriod =
+          s.economy.originalRules ? s.economy.manaRecoveryDelay : s.regenerationPeriod;
+      const unsigned regenRate =
+          s.economy.originalRules ? s.economy.manaRecovery : s.regenerationRate;
+      if (s.tick % regenPeriod == 0) {
         const unsigned producers = ownerManaProducers(a.ai.owner);
         if (producers) {
-          mana(v.actor, s.regenerationRate * producers * 256u);
+          mana(v.actor, regenRate * producers * 256u);
           increment(s.regeneration);
+          if (s.economy.originalRules)
+            ++s.economy.powerPointTicks;
         }
       }
       if (s.mixed)
@@ -1257,14 +1425,20 @@ public:
     }
     if (s.mixed)
       runMixed();
+    if (s.strategic.enabled)
+      advanceStrategicTaskFamilies(c, profile, commands, fx);
     for (auto &e : s.effects)
-      if (e.active && e.spell == 41)
+      if (e.active && !e.extended && e.spell == 41)
         cure(e);
-      else if (e.active && e.spell == 42)
+      else if (e.active && !e.extended && e.spell == 42)
         bloodLust(e);
     if (std::any_of(s.effects.begin(), s.effects.end(),
-                    [](const auto &e) { return e.active && e.spell == 73; }))
+                    [](const auto &e) { return e.active && !e.extended && e.spell == 73; }))
       projectiles();
+    if (!s.spellMeta.empty() ||
+        std::any_of(s.effects.begin(), s.effects.end(),
+                    [](const auto &e) { return e.active && e.extended.has_value(); }))
+      advanceExtendedWizardEffects(c, profile, commands, fx);
   }
 };
 } // namespace

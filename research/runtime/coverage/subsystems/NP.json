@@ -27835,7 +27835,11 @@
         "apps/native-encounter/combat.cpp",
         "apps/native-encounter/encounter.hpp",
         "apps/native-encounter/main.cpp",
-        "apps/native-encounter/CMakeLists.txt"
+        "apps/native-encounter/CMakeLists.txt",
+        "apps/native-encounter/spell_catalog.hpp",
+        "apps/native-encounter/spell_catalog.cpp",
+        "apps/native-encounter/strategic_ai.hpp",
+        "apps/native-encounter/strategic_ai.cpp"
       ],
       "kind": "native_policy",
       "original": [],
@@ -27850,7 +27854,8 @@
       "subsystem": "native_simulation",
       "tests": [
         "tests/native-wizard-encounter-test.cpp",
-        "tools/test-wizard-ai-integration.py"
+        "tools/test-wizard-ai-integration.py",
+        "tests/native-wizard-spellbook-test.cpp"
       ],
       "title": "Native wizard spell-to-effect combat and continuation",
       "validation_dependencies": [
@@ -80582,7 +80587,9 @@
         "apps/command-session/native_owner_sources.hpp",
         "apps/command-session/native_owner_retreat.cpp",
         "apps/command-session/native_owner_retreat.hpp",
-        "apps/command-session/native_owner_retreat_state.hpp"
+        "apps/command-session/native_owner_retreat_state.hpp",
+        "apps/native-encounter/strategic_ai.hpp",
+        "apps/native-encounter/strategic_ai.cpp"
       ],
       "kind": "native_policy",
       "original": [],
@@ -80601,7 +80608,8 @@
       "tests": [
         "tools/test-combined-planner.py",
         "tests/native-owner-skirmish-test.cpp",
-        "tests/native-wizard-encounter-test.cpp"
+        "tests/native-wizard-encounter-test.cpp",
+        "tests/native-wizard-spellbook-test.cpp"
       ],
       "title": "Combined ordinary kind 6 and wizard planning in a native World",
       "validation_dependencies": [

@@ -7,10 +7,28 @@
 #include "../../reconstruction/creature-ai/owner_brain_driver.hpp"
 #include "../../reconstruction/creature-ai/wizard_projectile_task.hpp"
 #include "../../reconstruction/rendering/effect_creature_collision.hpp"
+#include <array>
+#include <optional>
+#include <vector>
 namespace mnm::command_session {
 enum NativeMixedEvaluator : unsigned {
   MixedFallback, MixedHostile, MixedCure, MixedSphere, MixedSummon,
   MixedEvaluatorCount
+};
+enum class NativeSpellCategory : unsigned {
+  none = 0,
+  summon = 1,
+  allyBuff = 2,
+  enemyDebuff = 3,
+  sacrifice = 4,
+  projectile = 5,
+  lightning = 6,
+  bombardment = 7,
+  areaHazard = 8,
+  totem = 9,
+  terrain = 10,
+  relocate = 11,
+  specialSummon = 12
 };
 inline bool isOrdinaryCombatType(unsigned type) {
   switch (type) {
@@ -31,8 +49,101 @@ inline bool isOrdinaryCombatType(unsigned type) {
 inline bool isSummonSpell(unsigned spell) {
   return isOrdinaryCombatType(spell);
 }
+inline bool isAnySummonSpell(unsigned spell) {
+  return spell >= 1 && spell <= 23;
+}
+inline NativeSpellCategory classifyWizardSpell(unsigned spell) {
+  if (spell >= 1 && spell <= 23)
+    return NativeSpellCategory::summon;
+  switch (spell) {
+  case 41: // Cure
+  case 42: // Blood Lust
+  case 74: // Iron Skin
+  case 78: // Scythian Bow
+  case 82: // Haste
+  case 83: // Excalibur
+  case 84: // Ornithopter
+  case 85: // Invisibility
+    return NativeSpellCategory::allyBuff;
+  case 44: // Earthbind
+  case 46: // Gorgon Stare
+  case 50: // Lure
+  case 54: // Subversion
+  case 80: // Levitate
+  case 97: // Hypnotic Gaze
+    return NativeSpellCategory::enemyDebuff;
+  case 60: // Unsummon
+  case 79: // Lucifers Farewell
+  case 90: // Creature Explode
+    return NativeSpellCategory::sacrifice;
+  case 62: // Super Fireball (lobbed)
+  case 71: // Fireball
+  case 73: // Magic Sphere
+  case 89: // Super Fireball (straight)
+  case 93: // Arrow
+  case 94: // Stone
+  case 95: // Spear
+  case 96: // Quill
+  case 98: // Magic Arrow
+  case 99: // Fire Attack
+    return NativeSpellCategory::projectile;
+  case 72:  // Lightning
+  case 87:  // Chain Lightning
+  case 100: // Bolt Lightning
+    return NativeSpellCategory::lightning;
+  case 34: // Meteor Shower
+  case 88: // Storm Lightning
+    return NativeSpellCategory::bombardment;
+  case 33: // Gooey Blob
+  case 35: // Tangle Vine
+  case 58: // Fire
+  case 65: // Pestilence
+  case 68: // Sloth
+  case 75: // Tornado
+  case 76: // Terror
+  case 77: // Magic Mist
+  case 81: // Judgement
+    return NativeSpellCategory::areaHazard;
+  case 69: // Totem of Life
+  case 70: // Guardian
+  case 91: // Totem of Fear
+  case 92: // Lorelei
+    return NativeSpellCategory::totem;
+  case 38: // Bury
+  case 43: // Disenchant
+    return NativeSpellCategory::terrain;
+  case 55: // Teleport
+    return NativeSpellCategory::relocate;
+  case 52: // Raise Dead
+  case 86: // Illusion
+    return NativeSpellCategory::specialSummon;
+  default:
+    return NativeSpellCategory::none;
+  }
+}
+inline bool isCatalogSpell(unsigned spell) {
+  return classifyWizardSpell(spell) != NativeSpellCategory::none;
+}
 inline bool isWizardSpell(unsigned spell) {
-  return isSummonSpell(spell) || spell == 41 || spell == 42 || spell == 73;
+  return isCatalogSpell(spell);
+}
+inline bool spellTargetsActor(unsigned spell) {
+  const auto cat = classifyWizardSpell(spell);
+  return cat == NativeSpellCategory::allyBuff ||
+         cat == NativeSpellCategory::enemyDebuff ||
+         cat == NativeSpellCategory::sacrifice ||
+         cat == NativeSpellCategory::projectile ||
+         cat == NativeSpellCategory::lightning ||
+         spell == 86;
+}
+inline bool spellTargetsGround(unsigned spell) {
+  const auto cat = classifyWizardSpell(spell);
+  return cat == NativeSpellCategory::bombardment ||
+         cat == NativeSpellCategory::areaHazard ||
+         cat == NativeSpellCategory::totem ||
+         cat == NativeSpellCategory::terrain ||
+         cat == NativeSpellCategory::relocate ||
+         spell == 52;
 }
 struct NativeMixedTaskDriver {
   reconstruction::combat::OwnerBrainDriver driver;
@@ -40,6 +151,128 @@ struct NativeMixedTaskDriver {
 };
 struct NativeWizardSpell {
   int magnitude = 0, duration = 0, range = 0, speed = 0;
+};
+// Extended per-spell metadata from CFG/Encrypted/spells.cfg (CMD1 v32+).
+struct NativeSpellMetadata {
+  int damage = 0, strength = 0;
+  unsigned radius = 3; // 3=SMALL, 5=MEDIUM, 7=LARGE (chaos.cfg EffectRadius)
+  unsigned allowedTargets = 0;
+  unsigned alignment = 1; // 0=LAW, 1=NEUTRAL, 2=CHAOS
+  unsigned balanceAmount = 0;
+  bool checkMR = false, checkIT = false, checkBR = false;
+  unsigned castWindup = 0; // Interruptible cast windup ticks (0 = immediate)
+};
+// Magic ingredient recipe from CFG/Encrypted/mitems.cfg (items 0..20).
+struct NativeIngredientRecipe {
+  std::array<unsigned, 3> spell{}; // [0]=Law, [1]=Neutral, [2]=Chaos
+  unsigned weight = 0;
+};
+// Per-wizard talisman & ingredient spellbook (original Magic & Mayhem Spellbox).
+struct NativeWizardSpellbook {
+  bool enabled = false;
+  std::array<unsigned, 3> talismanCounts{}; // Law(0), Neutral(1), Chaos(2)
+  std::array<unsigned, 21> ingredients{};   // Quantities for items 0..20
+  // Slotted ingredient per talisman slot (0..20 = ingredient ID, -1 = empty).
+  // Index = alignment * 21 + slotIndex (63 slots total).
+  std::array<int, 63> assignments{};
+  std::array<bool, 104> innateSpells{};
+  int alignmentBalance = 0; // [-1000, 1000]: >0 Law, 0 Neutral, <0 Chaos
+  unsigned controlLimit = 8;
+  unsigned magicResistance = 25;
+  unsigned intelligence = 25;
+  int aggressiveAttack = 100, cautiousAttack = 0, occupyPowerPoint = 120,
+      collectMana = 120, evadeDetection = 0, scout = 90, retreat = 100,
+      collectFood = 90, protectWizard = 90;
+  NativeWizardSpellbook() { assignments.fill(-1); }
+};
+// Interruptible cast windup state on a wizard controller (save-during-cast).
+struct NativePendingCast {
+  unsigned spell = 0;
+  unsigned target = UINT32_MAX;
+  reconstruction::combat::Cell aim;
+  unsigned startedTick = 0;
+  unsigned remainingTicks = 0;
+  unsigned totalTicks = 0;
+  unsigned casterHealthAtStart = 0;
+  unsigned reservedManaFixed = 0;
+  bool targetIsActor = false;
+};
+// Original mana & power-point economy parameters from chaos.cfg [MANA_SYSTEM].
+struct NativeManaEconomy {
+  bool originalRules = false;
+  unsigned manaGenerationPercent = 20;
+  unsigned manaRecoveryDelay = 30;
+  unsigned manaRecovery = 1;
+  unsigned healthReductionPercent = 0;
+  unsigned alignDrift = 128;
+  unsigned creatureDeathsRefunded = 0;
+  unsigned manaRefundedFixed = 0;
+  unsigned powerPointTicks = 0;
+};
+// Collectible map item / artifact / mana shard / ingredient (Kind 9 strategic AI).
+enum class NativeMapItemKind : unsigned {
+  manaShard = 0,
+  ingredient = 1,
+  talisman = 2,
+  food = 3
+};
+struct NativeMapItem {
+  reconstruction::combat::Cell position;
+  bool active = true;
+  NativeMapItemKind kind = NativeMapItemKind::manaShard;
+  unsigned itemId = 0;    // ingredient 0..20 or talisman alignment 0..2
+  unsigned magnitude = 25; // mana or health amount
+};
+// Per-source strategic task assignment (Kinds 8, 9, 11, 12, 13, 14).
+struct NativeStrategicOrder {
+  unsigned source = 0; // ownerSources root node or actor slot
+  unsigned owner = 0;
+  unsigned kind = 0; // 8=powerPoint, 9=item, 11=scout, 12=retreat, 13=effect, 14=guard
+  unsigned serial = 0;
+  unsigned started = 0, expires = 0;
+  unsigned targetIndex = 0; // powerPoint idx, item idx, effect idx, or actor slot
+  reconstruction::combat::Cell destination;
+  std::vector<unsigned> members;
+  bool complete = false;
+};
+struct NativeStrategicState {
+  bool enabled = false;
+  std::vector<reconstruction::combat::Cell> powerPoints;
+  std::vector<NativeMapItem> items;
+  std::vector<NativeStrategicOrder> orders;
+  unsigned kind8Installs = 0, kind9Installs = 0, kind11Installs = 0,
+           kind12Installs = 0, kind13Installs = 0, kind14Installs = 0;
+  unsigned itemsCollected = 0, powerPointsCaptured = 0;
+};
+enum class NativeExtendedEffectKind : unsigned {
+  none = 0,
+  targetedBuff = 1,
+  targetedDebuff = 2,
+  lightning = 3,
+  areaProjectile = 4,
+  bombardment = 5,
+  persistentZone = 6,
+  totem = 7,
+  terrainEdit = 8
+};
+struct NativeExtendedEffect {
+  NativeExtendedEffectKind kind = NativeExtendedEffectKind::none;
+  unsigned source = 0;
+  unsigned target = UINT32_MAX;
+  unsigned owner = 0;
+  reconstruction::combat::Cell origin;
+  reconstruction::combat::Cell aim;
+  unsigned radius = 3;
+  int damage = 0;
+  int strength = 0;
+  unsigned remainingTicks = 0;
+  unsigned pulseInterval = 1;
+  unsigned pulseCounter = 0;
+  unsigned hopsRemaining = 0;
+  unsigned appliedCount = 0;
+  bool resolved = false;
+  std::vector<unsigned> visitedActors;
+  std::vector<reconstruction::combat::Cell> trailCells;
 };
 struct NativeWizardPlan {
   unsigned spell = 0, target = 0, serial = 0, started = 0, expires = 0;
@@ -55,6 +288,9 @@ struct NativeWizardController {
   reconstruction::combat::OwnerTaskSelection selection;
   std::optional<NativeWizardPlan> candidate, best, active;
   bool executionComplete = false;
+  // v32+: talisman/ingredient spellbook & interruptible cast windup.
+  NativeWizardSpellbook spellbook;
+  std::optional<NativePendingCast> pendingCast;
 };
 struct NativeWizardEffect {
   bool active = false;
@@ -64,6 +300,8 @@ struct NativeWizardEffect {
   reconstruction::EffectPlacementRecord placement;
   reconstruction::EffectCreatureTransitionState movement;
   reconstruction::AnimationControllerState animation;
+  // v32+: full spell catalog effect continuation.
+  std::optional<NativeExtendedEffect> extended;
 };
 struct NativeWizardState {
   // In the mixed bank this still counts wizard installations. The ordinary
@@ -87,5 +325,21 @@ struct NativeWizardState {
   // as a shared multi-species dynamic summon pool rather than fixed per-species
   // pre-allocated slots.
   bool dynamicSummonPool = false;
+  // v32+: full spellbook, ingredient catalog, mana economy, strategic AI, and
+  // extended spell lifecycle counters.
+  std::vector<NativeSpellMetadata> spellMeta;
+  std::vector<NativeIngredientRecipe> ingredientRecipes;
+  NativeManaEconomy economy;
+  NativeStrategicState strategic;
+  unsigned interruptions = 0, subversions = 0, teleports = 0,
+           terrainEdits = 0, dispels = 0;
 };
+// Derive controller.learned from controller.spellbook + ingredientRecipes.
+void recomputeWizardSpellbook(NativeWizardController &controller,
+                              const std::vector<NativeIngredientRecipe> &recipes);
+// Slot an ingredient (0..20) or empty (-1) into talisman (alignment 0..2, slotIndex).
+bool assignWizardTalisman(NativeWizardController &controller,
+                          const std::vector<NativeIngredientRecipe> &recipes,
+                          unsigned alignment, unsigned slotIndex,
+                          int ingredientId);
 } // namespace mnm::command_session

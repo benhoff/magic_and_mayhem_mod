@@ -153,13 +153,25 @@ auto fields(reconstruction::EffectTransitionState &v){return std::tie(v.motion,v
 auto fields(reconstruction::EffectCreatureTransitionState &v){return std::tie(v.movement,v.candidate);}
 auto fields(reconstruction::EffectPlacementRecord &v){return std::tie(v.active,v.type,v.parameters,v.position,v.units,v.initialPosition,v.sentinels,v.next,v.cell,v.initialized);}
 auto fields(NativeWizardSpell &v){return std::tie(v.magnitude,v.duration,v.range,v.speed);}
+auto fields(NativeSpellMetadata &v){return std::tie(v.damage,v.strength,v.radius,v.allowedTargets,v.alignment,v.balanceAmount,v.checkMR,v.checkIT,v.checkBR,v.castWindup);}
+auto fields(NativeIngredientRecipe &v){return std::tie(v.spell,v.weight);}
+auto fields(NativeWizardSpellbook &v){return std::tie(v.enabled,v.talismanCounts,v.ingredients,v.assignments,v.innateSpells,v.alignmentBalance,v.controlLimit,v.magicResistance,v.intelligence,v.aggressiveAttack,v.cautiousAttack,v.occupyPowerPoint,v.collectMana,v.evadeDetection,v.scout,v.retreat,v.collectFood,v.protectWizard);}
+auto fields(NativePendingCast &v){return std::tie(v.spell,v.target,v.aim,v.startedTick,v.remainingTicks,v.totalTicks,v.casterHealthAtStart,v.reservedManaFixed,v.targetIsActor);}
+auto fields(NativeManaEconomy &v){return std::tie(v.originalRules,v.manaGenerationPercent,v.manaRecoveryDelay,v.manaRecovery,v.healthReductionPercent,v.alignDrift,v.creatureDeathsRefunded,v.manaRefundedFixed,v.powerPointTicks);}
+auto fields(NativeMapItem &v){return std::tie(v.position,v.active,v.kind,v.itemId,v.magnitude);}
+auto fields(NativeStrategicOrder &v){return std::tie(v.source,v.owner,v.kind,v.serial,v.started,v.expires,v.targetIndex,v.destination,v.members,v.complete);}
+auto fields(NativeStrategicState &v){return std::tie(v.enabled,v.powerPoints,v.items,v.orders,v.kind8Installs,v.kind9Installs,v.kind11Installs,v.kind12Installs,v.kind13Installs,v.kind14Installs,v.itemsCollected,v.powerPointsCaptured);}
+auto fields(NativeExtendedEffect &v){return std::tie(v.kind,v.source,v.target,v.owner,v.origin,v.aim,v.radius,v.damage,v.strength,v.remainingTicks,v.pulseInterval,v.pulseCounter,v.hopsRemaining,v.appliedCount,v.resolved,v.visitedActors,v.trailCells);}
 auto fieldsV20(NativeWizardPlan &v){return std::tie(v.spell,v.target,v.serial,v.started,v.expires,v.stand,v.aim,v.score,v.issued);}
 auto fieldsV20(NativeWizardController &v){return std::tie(v.actor,v.maximumMana,v.cursor,v.nextThink,v.producing,v.learned,v.selection,v.candidate,v.best,v.active);}
-auto fields(NativeWizardEffect &v){return std::tie(v.active,v.generation,v.spell,v.animationAsset,v.animationSequence,v.cure,v.projectile,v.placement,v.movement,v.animation);}
+auto fieldsV20(NativeWizardEffect &v){return std::tie(v.active,v.generation,v.spell,v.animationAsset,v.animationSequence,v.cure,v.projectile,v.placement,v.movement,v.animation);}
+auto fields(NativeWizardEffect &v){return std::tuple_cat(fieldsV20(v),std::tie(v.extended));}
 auto fieldsV20(NativeWizardState &v){return std::tie(v.tick,v.nextSerial,v.casts,v.heals,v.impacts,v.summons,v.retirements,v.decisions,v.manaUses,v.regeneration,v.refusedCasts,v.bounces,v.expirations,v.planningAllocation,v.regenerationRate,v.regenerationPeriod,v.effectCapacity,v.controllers,v.spells,v.admission,v.random,v.effects);}
 auto fieldsV20Tail(NativeWizardState &v){return std::tie(v.cureAsset,v.cureSequence,v.projectileAsset,v.projectileSequence);}
+auto fieldsV32Tail(NativeWizardState &v){return std::tie(v.spellMeta,v.ingredientRecipes,v.economy,v.strategic,v.interruptions,v.subversions,v.teleports,v.terrainEdits,v.dispels);}
 auto fields(NativeWizardPlan &v){return std::tuple_cat(fieldsV20(v),std::tie(v.summonWait));}
-auto fields(NativeWizardController &v){return std::tuple_cat(fieldsV20(v),std::tie(v.executionComplete));}
+auto fieldsV21(NativeWizardController &v){return std::tuple_cat(fieldsV20(v),std::tie(v.executionComplete));}
+auto fields(NativeWizardController &v){return std::tuple_cat(fieldsV21(v),std::tie(v.spellbook,v.pendingCast));}
 auto fields(NativeMixedTaskDriver &v){return std::tie(v.driver,v.pendingRoots);}
 auto fieldsV19(NativeProviderState &v){return std::tuple_cat(fieldsV16(v),std::tie(v.ownerSources));}
 auto fields(NativeProviderState &v){return std::tuple_cat(fieldsV19(v),std::tie(v.wizards));}
@@ -207,8 +219,11 @@ struct Writer {
       std::apply([&](auto &...x){(value(x),...);},fieldsV20Tail(v));
       if(version>=21)value(v.mixed);
       if(version>=31){value(v.bloodLustAsset);value(v.bloodLustSequence);}
+      if(version>=32)std::apply([&](auto &...x){(value(x),...);},fieldsV32Tail(v));
     }
-    else if constexpr(std::is_same_v<T,NativeWizardPlan> || std::is_same_v<T,NativeWizardController>){if(version<21)std::apply([&](auto &...x){(value(x),...);},fieldsV20(v));else std::apply([&](auto &...x){(value(x),...);},fields(v));}
+    else if constexpr(std::is_same_v<T,NativeWizardEffect>){if(version<32)std::apply([&](auto &...x){(value(x),...);},fieldsV20(v));else std::apply([&](auto &...x){(value(x),...);},fields(v));}
+    else if constexpr(std::is_same_v<T,NativeWizardPlan>){if(version<21)std::apply([&](auto &...x){(value(x),...);},fieldsV20(v));else std::apply([&](auto &...x){(value(x),...);},fields(v));}
+    else if constexpr(std::is_same_v<T,NativeWizardController>){if(version<21)std::apply([&](auto &...x){(value(x),...);},fieldsV20(v));else if(version<32)std::apply([&](auto &...x){(value(x),...);},fieldsV21(v));else std::apply([&](auto &...x){(value(x),...);},fields(v));}
     else if constexpr(std::is_same_v<T,NativeOwnerReplanning>){if(version<15)std::apply([&](auto &...x){(value(x),...);},fieldsV14(v));else std::apply([&](auto &...x){(value(x),...);},fields(v));}
     else if constexpr (std::is_same_v<T, NativeOwnerSources>) {
       if (version < 18)
@@ -232,6 +247,8 @@ struct Writer {
           value(v.defence->interaction);
         if (version >= 30 && v.defence)
           value(v.defence->bank);
+        if (version >= 32)
+          value(v.expandedPool);
       }
     }
     else if constexpr(std::is_same_v<T,NativeOwnerGroupPlanner>){if(version<14)std::apply([&](auto &...x){(value(x),...);},fieldsV13(v));else if(version<16)std::apply([&](auto &...x){(value(x),...);},fieldsV15(v));else if(version<18)std::apply([&](auto &...x){(value(x),...);},fieldsV17(v));else if(version<19)std::apply([&](auto &...x){(value(x),...);},fieldsV18(v));else std::apply([&](auto &...x){(value(x),...);},fields(v));}
@@ -287,8 +304,11 @@ struct Reader {
       if(version>=21)value(v.mixed);
       if(version>=31){value(v.bloodLustAsset);value(v.bloodLustSequence);}
       else{v.bloodLustAsset=0;v.bloodLustSequence=0;}
+      if(version>=32)std::apply([&](auto &...x){(value(x),...);},fieldsV32Tail(v));
     }
-    else if constexpr(std::is_same_v<T,NativeWizardPlan> || std::is_same_v<T,NativeWizardController>){if(version<21)std::apply([&](auto &...x){(value(x),...);},fieldsV20(v));else std::apply([&](auto &...x){(value(x),...);},fields(v));}
+    else if constexpr(std::is_same_v<T,NativeWizardEffect>){if(version<32)std::apply([&](auto &...x){(value(x),...);},fieldsV20(v));else std::apply([&](auto &...x){(value(x),...);},fields(v));}
+    else if constexpr(std::is_same_v<T,NativeWizardPlan>){if(version<21)std::apply([&](auto &...x){(value(x),...);},fieldsV20(v));else std::apply([&](auto &...x){(value(x),...);},fields(v));}
+    else if constexpr(std::is_same_v<T,NativeWizardController>){if(version<21)std::apply([&](auto &...x){(value(x),...);},fieldsV20(v));else if(version<32)std::apply([&](auto &...x){(value(x),...);},fieldsV21(v));else std::apply([&](auto &...x){(value(x),...);},fields(v));}
     else if constexpr(std::is_same_v<T,NativeOwnerReplanning>){if(version<15)std::apply([&](auto &...x){(value(x),...);},fieldsV14(v));else std::apply([&](auto &...x){(value(x),...);},fields(v));}
     else if constexpr (std::is_same_v<T, NativeOwnerSources>) {
       if (version < 18)
@@ -312,6 +332,8 @@ struct Reader {
           value(v.defence->interaction);
         if (version >= 30 && v.defence)
           value(v.defence->bank);
+        if (version >= 32)
+          value(v.expandedPool);
       }
     }
     else if constexpr(std::is_same_v<T,NativeOwnerGroupPlanner>){if(version<14)std::apply([&](auto &...x){(value(x),...);},fieldsV13(v));else if(version<16)std::apply([&](auto &...x){(value(x),...);},fieldsV15(v));else if(version<18)std::apply([&](auto &...x){(value(x),...);},fieldsV17(v));else if(version<19)std::apply([&](auto &...x){(value(x),...);},fieldsV18(v));else std::apply([&](auto &...x){(value(x),...);},fields(v));}
@@ -475,6 +497,25 @@ game::Bytes encode(const Continuation &input, unsigned version){
                                 input.native.wizards->bloodLustAsset ||
                                 input.native.wizards->bloodLustSequence)) ||
       (input.native.worldSummonGenerations && input.native.worldSummonGenerations->size()!=8);
+  const bool stageS6=
+      (input.native.wizards &&
+       (!input.native.wizards->spellMeta.empty() ||
+        !input.native.wizards->ingredientRecipes.empty() ||
+        input.native.wizards->economy.originalRules ||
+        input.native.wizards->interruptions != 0 ||
+        input.native.wizards->subversions != 0 ||
+        input.native.wizards->teleports != 0 ||
+        input.native.wizards->terrainEdits != 0 ||
+        input.native.wizards->dispels != 0 ||
+        input.native.wizards->strategic.enabled ||
+        std::any_of(input.native.wizards->controllers.begin(),
+                    input.native.wizards->controllers.end(),
+                    [](const auto &v){return v.spellbook.enabled || v.pendingCast.has_value();}) ||
+        std::any_of(input.native.wizards->effects.begin(),
+                    input.native.wizards->effects.end(),
+                    [](const auto &e){return e.extended.has_value();}))) ||
+      (input.native.ownerSources && input.native.ownerSources->expandedPool);
+  if(!version && stageS6)version=32;
   if(!version && extendedRoster)version=31;
   if(!version && bank)version=30;
   if(!version && interaction)version=29;
@@ -489,7 +530,8 @@ game::Bytes encode(const Continuation &input, unsigned version){
   if(!version && driver)version=19;
   if(!version && extended)version=18;
   if(!version)version=input.native.ownerSources || (input.native.ownerPlanner && !input.native.ownerPlanner->members.empty())?17:16;
-  validate(input);need(version>=1&&version<=31,"unsupported native command write version");
+  validate(input);need(version>=1&&version<=32,"unsupported native command write version");
+  if(version<32)need(!stageS6,"legacy command write loses Stage S6 wizard/strategic state");
   if(version<4)need(!input.native.present,"legacy command write loses native providers");
   if(version<3)need(!input.originalBehaviorBindings&&input.actions.callbacks.empty(),"legacy command write loses action state");
   if(version==1)need(input.maintenance.empty()&&input.movement.empty(),"legacy command write loses behavior state");
@@ -534,7 +576,7 @@ game::Bytes encode(const Continuation &input, unsigned version){
 }
 Continuation decode(const game::Bytes &bytes){
   need(bytes.size()>=8&&bytes.size()<=16*1024*1024&&game::Bytes(bytes.begin(),bytes.begin()+4)==game::Bytes{'C','M','D','1'},"unknown native command continuation");
-  Reader r{bytes,4};const auto version=r.word();need(version>=1&&version<=31,"unsupported native command continuation version");Continuation c;r.version=version;
+  Reader r{bytes,4};const auto version=r.word();need(version>=1&&version<=32,"unsupported native command continuation version");Continuation c;r.version=version;
   if(version==1)std::apply([&](auto &...x){(r.value(x),...);},fieldsV1(c));
   else if(version==2)std::apply([&](auto &...x){(r.value(x),...);},fieldsV2(c));
   else if(version==3)std::apply([&](auto &...x){(r.value(x),...);},fieldsV3(c));

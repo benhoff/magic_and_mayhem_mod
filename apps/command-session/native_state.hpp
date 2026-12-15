@@ -134,6 +134,9 @@ struct NativeOwnerSources {
   // v26: the detached source is due its first independent task visit.
   std::optional<unsigned> splitReplanRoot;
   std::optional<NativeOwnerDefence> defence;
+  // v32: allow full-realm multi-unit armies (>3 per faction, up to 32 total)
+  // in automatic split/merge source scheduling.
+  bool expandedPool = false;
 };
 struct NativeProviderState {
   bool present=false,randomSeeded=false,alternate=false;

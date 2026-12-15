@@ -1,0 +1,900 @@
+#include "strategic_ai.hpp"
+#include "spell_catalog.hpp"
+#include "../../reconstruction/creature-ai/regional_danger.hpp"
+#include "../command-session/native_geometry.hpp"
+#include "../command-session/native_owner_sources.hpp"
+#include <algorithm>
+#include <climits>
+#include <cmath>
+#include <stdexcept>
+
+namespace mnm::encounter {
+namespace {
+namespace m = cs::model;
+
+bool living(const m::AutonomousCreature &a) {
+  return a.ai.active && a.ai.health != 0;
+}
+
+bool isAllied(const cs::Continuation &c, int ownerA, int ownerB) {
+  if (ownerA < 0 || ownerA >= 8 || ownerB < 0 || ownerB >= 8)
+    return false;
+  return c.world.relation[unsigned(ownerA)][unsigned(ownerB)] != 0;
+}
+
+unsigned cellChebyshev(m::Cell a, m::Cell b) {
+  return unsigned(std::max(std::abs(a.x - b.x), std::abs(a.y - b.y)));
+}
+
+bool withinRadius(m::Cell a, m::Cell b, unsigned radius) {
+  const int dx = a.x - b.x;
+  const int dy = a.y - b.y;
+  return dx * dx + dy * dy <= int(radius * radius) && std::abs(a.z - b.z) <= 3;
+}
+
+bool actorBusyOrLocked(const m::AutonomousCreature &a) {
+  return !living(a) || a.ai.motion || a.mode || a.form || a.ai.behavior == 8 ||
+         a.block7c || a.blockDE3 || a.block71c || a.block723;
+}
+
+std::optional<m::Cell> findStandNear(cs::NativeCreatureGeometry &geometry,
+                                     const m::AutonomousCreature &probe,
+                                     m::Cell target, m::Extent dims,
+                                     int maxRadius) {
+  const int maxX = std::max(1, dims.x - int(probe.width));
+  const int maxY = std::max(1, dims.y - int(probe.width));
+  for (int radius = 0; radius <= maxRadius; ++radius) {
+    for (int dy = -radius; dy <= radius; ++dy) {
+      for (int dx = -radius; dx <= radius; ++dx) {
+        if (std::max(std::abs(dx), std::abs(dy)) != radius)
+          continue;
+        const int nx = target.x + dx;
+        const int ny = target.y + dy;
+        if (nx < 1 || nx > maxX || ny < 1 || ny > maxY)
+          continue;
+        for (int dz : {0, 1, -1}) {
+          const int nz = target.z + dz;
+          if (nz < 1 || nz >= dims.z - 1)
+            continue;
+          const m::Cell q{nx, ny, nz};
+          if (geometry.legal(probe, q) && geometry.ground(probe, q))
+            return q;
+        }
+      }
+    }
+  }
+  return std::nullopt;
+}
+
+cs::NativeWizardController *findOwnerWizard(cs::Continuation &c, int owner) {
+  if (!c.native.wizards)
+    return nullptr;
+  for (auto &ctrl : c.native.wizards->controllers) {
+    const auto &w = c.world.creatures.at(ctrl.actor);
+    if (living(w) && w.ai.owner == owner)
+      return &ctrl;
+  }
+  return nullptr;
+}
+
+const cs::NativeWizardController *findOwnerWizardConst(const cs::Continuation &c,
+                                                       int owner) {
+  if (!c.native.wizards)
+    return nullptr;
+  for (const auto &ctrl : c.native.wizards->controllers) {
+    const auto &w = c.world.creatures.at(ctrl.actor);
+    if (living(w) && w.ai.owner == owner)
+      return &ctrl;
+  }
+  return nullptr;
+}
+
+void collectMapItems(cs::Continuation &c, const cs::NativeConsequences &fx) {
+  if (!c.native.wizards || !c.native.wizards->strategic.enabled)
+    return;
+  auto &ws = *c.native.wizards;
+  auto &strat = ws.strategic;
+  for (auto &item : strat.items) {
+    if (!item.active)
+      continue;
+    for (auto &a : c.world.creatures) {
+      if (!living(a))
+        continue;
+      if (cellChebyshev(a.ai.position, item.position) > 1 ||
+          std::abs(a.ai.position.z - item.position.z) > 1)
+        continue;
+      item.active = false;
+      ++strat.itemsCollected;
+      auto *wiz = findOwnerWizard(c, a.ai.owner);
+      switch (item.kind) {
+      case cs::NativeMapItemKind::manaShard:
+        if (wiz) {
+          auto &res = ws.admission.resource.at(wiz->actor);
+          const unsigned maxMana = wiz->maximumMana * 256u;
+          const unsigned gain = item.magnitude * 256u;
+          if (res + gain <= maxMana) {
+            res += gain;
+          } else {
+            res = maxMana;
+            // Store excess mana shard in wizard inventory (kind 19) for later useMana.
+            auto &inv = c.world.creatures.at(wiz->actor).inventory;
+            for (auto &slot : inv) {
+              if (!slot.available || slot.count == 0) {
+                slot = {19u, item.magnitude, 1u, 1u};
+                break;
+              }
+            }
+          }
+        }
+        break;
+      case cs::NativeMapItemKind::ingredient:
+        if (wiz && wiz->spellbook.enabled && item.itemId < 21) {
+          wiz->spellbook.ingredients[item.itemId] =
+              std::min(99u, wiz->spellbook.ingredients[item.itemId] + 1u);
+          // Auto-slot into first open talisman if available.
+          for (unsigned align = 0; align < 3; ++align) {
+            const unsigned cap = std::min(wiz->spellbook.talismanCounts[align], 21u);
+            bool slotted = false;
+            for (unsigned slot = 0; slot < cap; ++slot) {
+              if (wiz->spellbook.assignments[align * 21u + slot] < 0) {
+                if (cs::assignWizardTalisman(*wiz, ws.ingredientRecipes, align,
+                                             slot, int(item.itemId))) {
+                  slotted = true;
+                  break;
+                }
+              }
+            }
+            if (slotted)
+              break;
+          }
+        }
+        break;
+      case cs::NativeMapItemKind::talisman:
+        if (wiz && wiz->spellbook.enabled && item.itemId < 3) {
+          wiz->spellbook.talismanCounts[item.itemId] =
+              std::min(21u, wiz->spellbook.talismanCounts[item.itemId] + 1u);
+        }
+        break;
+      case cs::NativeMapItemKind::food:
+        if (a.ai.health < a.ai.maximumHealth)
+          fx.maintenance.health(a, int(item.magnitude), a.ai.owner, true);
+        break;
+      }
+      break;
+    }
+  }
+}
+
+void issueSquadMove(cs::Continuation &c, const Profile &profile,
+                    m::OwnedCreatureCommands &commands,
+                    const std::vector<unsigned> &members, m::Cell dest) {
+  cs::NativeCreatureGeometry geometry(c, profile.native);
+  for (unsigned slot : members) {
+    auto &a = c.world.creatures.at(slot);
+    if (actorBusyOrLocked(a))
+      continue;
+    if (cellChebyshev(a.ai.position, dest) <= 1 &&
+        std::abs(a.ai.position.z - dest.z) <= 1)
+      continue;
+    if (a.ai.behavior == 2 && cellChebyshev(a.destination, dest) <= 2)
+      continue;
+    if (auto stand = findStandNear(geometry, a, dest, c.world.dimensions, 4))
+      commands.move(a, *stand);
+  }
+}
+
+bool hasActiveEffectForSpell(const cs::NativeWizardState &s, unsigned spell,
+                             unsigned owner, m::Cell near, unsigned radius) {
+  for (const auto &e : s.effects) {
+    if (!e.active || e.spell != spell || !e.extended)
+      continue;
+    if (e.extended->owner == owner && withinRadius(e.extended->aim, near, radius))
+      return true;
+  }
+  return false;
+}
+
+bool hasPendingTargetedSpell(const cs::NativeWizardState &s, unsigned spell,
+                             unsigned target) {
+  for (const auto &e : s.effects) {
+    if (!e.active || e.spell != spell)
+      continue;
+    if (e.extended && e.extended->target == target)
+      return true;
+    if (!e.extended && (spell == 41 || spell == 42) && e.cure.target == target)
+      return true;
+  }
+  return false;
+}
+
+} // namespace
+
+void advanceStrategicTaskFamilies(cs::Continuation &c, const Profile &profile,
+                                  m::OwnedCreatureCommands &commands,
+                                  const cs::NativeConsequences &fx) {
+  if (!c.native.wizards || !c.native.wizards->strategic.enabled)
+    return;
+  auto &ws = *c.native.wizards;
+  auto &strat = ws.strategic;
+
+  // 1. Always process map item pickup first (for both human & AI actors).
+  collectMapItems(c, fx);
+
+  // 2. Track power-point ownership transitions for telemetry.
+  for (const auto &pt : strat.powerPoints) {
+    int ownerPresent = -1;
+    bool contested = false;
+    for (const auto &a : c.world.creatures) {
+      if (!living(a))
+        continue;
+      if (cellChebyshev(a.ai.position, pt) <= 1 &&
+          std::abs(a.ai.position.z - pt.z) <= 1) {
+        if (ownerPresent < 0)
+          ownerPresent = a.ai.owner;
+        else if (ownerPresent != a.ai.owner)
+          contested = true;
+      }
+    }
+    if (!contested && ownerPresent >= 0 && ws.tick % 20 == 0)
+      ++strat.powerPointsCaptured;
+  }
+
+  // 3. Retire completed/expired/dead strategic orders and execute continuing ones.
+  for (auto it = strat.orders.begin(); it != strat.orders.end();) {
+    auto &ord = *it;
+    ord.members.erase(
+        std::remove_if(ord.members.begin(), ord.members.end(),
+                       [&](unsigned slot) {
+                         return slot >= c.world.creatures.size() ||
+                                !living(c.world.creatures.at(slot)) ||
+                                c.world.creatures.at(slot).ai.owner != int(ord.owner);
+                       }),
+        ord.members.end());
+    bool done = ord.complete || ord.members.empty() || ws.tick >= ord.expires;
+    if (!done && ord.kind == 9) {
+      if (ord.targetIndex >= strat.items.size() || !strat.items[ord.targetIndex].active)
+        done = true;
+    } else if (!done && ord.kind == 8) {
+      if (ord.targetIndex >= strat.powerPoints.size())
+        done = true;
+    } else if (!done && ord.kind == 14) {
+      if (ord.targetIndex >= c.world.creatures.size() ||
+          !living(c.world.creatures.at(ord.targetIndex)))
+        done = true;
+    }
+    if (done) {
+      it = strat.orders.erase(it);
+      continue;
+    }
+    // Execute active strategic order.
+    if (ord.kind == 14) {
+      // Guard wizard: engage attacker if visible, else rally to wizard.
+      const auto &attacker = c.world.creatures.at(ord.targetIndex);
+      if (living(attacker) && !isAllied(c, int(ord.owner), attacker.ai.owner)) {
+        for (unsigned slot : ord.members) {
+          auto &a = c.world.creatures.at(slot);
+          if (!actorBusyOrLocked(a) && a.ai.target != int(ord.targetIndex))
+            commands.target(a, int(ord.targetIndex));
+        }
+      } else {
+        issueSquadMove(c, profile, commands, ord.members, ord.destination);
+      }
+    } else {
+      issueSquadMove(c, profile, commands, ord.members, ord.destination);
+      // Mark arrival completion for scout (11) / retreat (12) / effect (13).
+      if (ord.kind == 11 || ord.kind == 12 || ord.kind == 13) {
+        const bool allNear = std::all_of(
+            ord.members.begin(), ord.members.end(), [&](unsigned slot) {
+              return cellChebyshev(c.world.creatures.at(slot).ai.position,
+                                   ord.destination) <= 2;
+            });
+        if (allNear)
+          ord.complete = true;
+      }
+    }
+    ++it;
+  }
+
+  // Run strategic assignment on a light cadence to cooperate with Kind 6 / split-merge.
+  if (ws.tick % 4 != 1)
+    return;
+
+  // Build list of candidate AI sources (each source root from ownerSources or individual AI units).
+  struct CandidateSource {
+    unsigned id = 0;
+    unsigned owner = 0;
+    std::vector<unsigned> members;
+  };
+  std::vector<CandidateSource> candidates;
+  if (c.native.ownerSources) {
+    for (const auto &row : c.native.ownerSources->planners) {
+      if (!row.planner || row.planner->members.empty())
+        continue;
+      if (c.world.human.at(row.planner->owner))
+        continue;
+      candidates.push_back({row.source, row.planner->owner, row.planner->members});
+    }
+  } else {
+    for (const auto &a : c.world.creatures) {
+      if (!living(a) || !isCombatCreature(a.ai.type) ||
+          c.world.human.at(unsigned(a.ai.owner)))
+        continue;
+      candidates.push_back({a.ai.slot, unsigned(a.ai.owner), {a.ai.slot}});
+    }
+  }
+
+  auto hasStrategicOrder = [&](unsigned sourceId) {
+    return std::any_of(strat.orders.begin(), strat.orders.end(),
+                       [sourceId](const auto &o) { return o.source == sourceId; });
+  };
+  auto powerPointClaimed = [&](unsigned owner, unsigned ptIdx) {
+    return std::any_of(strat.orders.begin(), strat.orders.end(), [&](const auto &o) {
+      return o.owner == owner && o.kind == 8 && o.targetIndex == ptIdx;
+    });
+  };
+  auto itemClaimed = [&](unsigned owner, unsigned itemIdx) {
+    return std::any_of(strat.orders.begin(), strat.orders.end(), [&](const auto &o) {
+      return o.owner == owner && o.kind == 9 && o.targetIndex == itemIdx;
+    });
+  };
+
+  auto installOrder = [&](const CandidateSource &src, unsigned kind,
+                          unsigned targetIndex, m::Cell dest, unsigned duration) {
+    if (strat.orders.size() >= 128)
+      return;
+    cs::NativeStrategicOrder ord;
+    ord.source = src.id;
+    ord.owner = src.owner;
+    ord.kind = kind;
+    ord.serial = ws.tick * 16u + unsigned(strat.orders.size()) + 1u;
+    ord.started = ws.tick;
+    ord.expires = ws.tick + duration;
+    ord.targetIndex = targetIndex;
+    ord.destination = dest;
+    ord.members = src.members;
+    strat.orders.push_back(ord);
+    switch (kind) {
+    case 8: ++strat.kind8Installs; break;
+    case 9: ++strat.kind9Installs; break;
+    case 11: ++strat.kind11Installs; break;
+    case 12: ++strat.kind12Installs; break;
+    case 13: ++strat.kind13Installs; break;
+    case 14: ++strat.kind14Installs; break;
+    default: break;
+    }
+    if (kind == 14 && targetIndex < c.world.creatures.size() &&
+        !isAllied(c, int(src.owner), c.world.creatures.at(targetIndex).ai.owner)) {
+      for (unsigned slot : src.members) {
+        auto &a = c.world.creatures.at(slot);
+        if (!actorBusyOrLocked(a))
+          commands.target(a, int(targetIndex));
+      }
+    } else {
+      issueSquadMove(c, profile, commands, src.members, dest);
+    }
+  };
+
+  cs::NativeCreatureGeometry geometry(c, profile.native);
+  const auto dims = c.world.dimensions;
+
+  for (const auto &src : candidates) {
+    if (hasStrategicOrder(src.id))
+      continue;
+    const auto &lead = c.world.creatures.at(src.members.front());
+    if (!living(lead))
+      continue;
+    const auto *wizCtrl = findOwnerWizardConst(c, int(src.owner));
+    const int pOccupy = wizCtrl && wizCtrl->spellbook.enabled ? wizCtrl->spellbook.occupyPowerPoint : 120;
+    const int pCollect = wizCtrl && wizCtrl->spellbook.enabled ? wizCtrl->spellbook.collectMana : 120;
+    const int pScout = wizCtrl && wizCtrl->spellbook.enabled ? wizCtrl->spellbook.scout : 90;
+    const int pRetreat = wizCtrl && wizCtrl->spellbook.enabled ? wizCtrl->spellbook.retreat : 100;
+    const int pProtect = wizCtrl && wizCtrl->spellbook.enabled ? wizCtrl->spellbook.protectWizard : 90;
+
+    // --- Kind 13: Effect Response (evacuate hostile AoE hazard or seek friendly Totem of Life) ---
+    if (isActorInsideHostileHazard(c, lead.ai.slot, lead.ai.position)) {
+      m::Cell escape = lead.ai.position;
+      for (int dx : {-5, 5, 0}) {
+        for (int dy : {-5, 5, 0}) {
+          if (dx == 0 && dy == 0)
+            continue;
+          const m::Cell cand{
+              std::clamp(lead.ai.position.x + dx, 1, std::max(1, dims.x - 2)),
+              std::clamp(lead.ai.position.y + dy, 1, std::max(1, dims.y - 2)),
+              lead.ai.position.z};
+          if (!isActorInsideHostileHazard(c, lead.ai.slot, cand)) {
+            if (auto stand = findStandNear(geometry, lead, cand, dims, 3)) {
+              escape = *stand;
+              break;
+            }
+          }
+        }
+      }
+      if (!(escape == lead.ai.position)) {
+        installOrder(src, 13, 0, escape, 40);
+        continue;
+      }
+    }
+    if (lead.ai.health * 4 < lead.ai.maximumHealth * 3) {
+      std::optional<unsigned> bestTotem;
+      unsigned bestDist = 20;
+      for (unsigned ei = 0; ei < ws.effects.size(); ++ei) {
+        const auto &e = ws.effects[ei];
+        if (!e.active || e.spell != 69 || !e.extended ||
+            !isAllied(c, int(src.owner), int(e.extended->owner)))
+          continue;
+        const unsigned d = cellChebyshev(lead.ai.position, e.extended->aim);
+        if (d > 2 && d < bestDist) {
+          bestDist = d;
+          bestTotem = ei;
+        }
+      }
+      if (bestTotem) {
+        installOrder(src, 13, *bestTotem, ws.effects[*bestTotem].extended->aim, 60);
+        continue;
+      }
+    }
+
+    // --- Kind 12: Retreat when critically injured and threatened ---
+    if (pRetreat > 0 && lead.ai.health * 3 < lead.ai.maximumHealth) {
+      const m::AutonomousCreature *threat = nullptr;
+      unsigned nearDist = 9;
+      for (const auto &other : c.world.creatures) {
+        if (!living(other) || isAllied(c, int(src.owner), other.ai.owner))
+          continue;
+        const unsigned d = cellChebyshev(lead.ai.position, other.ai.position);
+        if (d < nearDist) {
+          nearDist = d;
+          threat = &other;
+        }
+      }
+      if (threat) {
+        const int rx = lead.ai.position.x + (lead.ai.position.x >= threat->ai.position.x ? 7 : -7);
+        const int ry = lead.ai.position.y + (lead.ai.position.y >= threat->ai.position.y ? 7 : -7);
+        const m::Cell safe{std::clamp(rx, 1, std::max(1, dims.x - 2)),
+                           std::clamp(ry, 1, std::max(1, dims.y - 2)),
+                           lead.ai.position.z};
+        if (auto stand = findStandNear(geometry, lead, safe, dims, 4)) {
+          installOrder(src, 12, threat->ai.slot, *stand, 50);
+          continue;
+        }
+      }
+    }
+
+    // --- Kind 14: Guard Wizard when commander is threatened ---
+    if (pProtect > 0 && wizCtrl) {
+      const auto &wiz = c.world.creatures.at(wizCtrl->actor);
+      if (living(wiz)) {
+        std::optional<unsigned> attacker;
+        unsigned bestDist = 7;
+        for (const auto &other : c.world.creatures) {
+          if (!living(other) || isAllied(c, int(src.owner), other.ai.owner))
+            continue;
+          const unsigned d = cellChebyshev(wiz.ai.position, other.ai.position);
+          if (d < bestDist && other.ai.visible[src.owner]) {
+            bestDist = d;
+            attacker = other.ai.slot;
+          }
+        }
+        if (attacker) {
+          installOrder(src, 14, *attacker, wiz.ai.position, 50);
+          continue;
+        }
+      }
+    }
+
+    // Don't interrupt a squad currently actively engaged in melee for passive tasks.
+    if (lead.ai.engaged || lead.ai.behavior == 3)
+      continue;
+
+    // --- Kind 8: Occupy unowned / contested / enemy Power Point ---
+    if (pOccupy > 0 && !strat.powerPoints.empty()) {
+      std::optional<unsigned> bestPt;
+      unsigned bestDist = 28;
+      for (unsigned pi = 0; pi < strat.powerPoints.size(); ++pi) {
+        if (powerPointClaimed(src.owner, pi))
+          continue;
+        const auto &pt = strat.powerPoints[pi];
+        bool friendlyHeld = false;
+        bool enemyHeld = false;
+        for (const auto &a : c.world.creatures) {
+          if (!living(a))
+            continue;
+          if (cellChebyshev(a.ai.position, pt) <= 1 &&
+              std::abs(a.ai.position.z - pt.z) <= 1) {
+            if (a.ai.owner == int(src.owner))
+              friendlyHeld = true;
+            else
+              enemyHeld = true;
+          }
+        }
+        if (friendlyHeld && !enemyHeld)
+          continue;
+        const unsigned d = cellChebyshev(lead.ai.position, pt);
+        if (d < bestDist) {
+          bestDist = d;
+          bestPt = pi;
+        }
+      }
+      if (bestPt) {
+        installOrder(src, 8, *bestPt, strat.powerPoints[*bestPt], 90);
+        continue;
+      }
+    }
+
+    // --- Kind 9: Collect active Map Item / Mana Shard / Ingredient ---
+    if (pCollect > 0 && !strat.items.empty()) {
+      std::optional<unsigned> bestItem;
+      unsigned bestDist = 24;
+      for (unsigned ii = 0; ii < strat.items.size(); ++ii) {
+        if (!strat.items[ii].active || itemClaimed(src.owner, ii))
+          continue;
+        const unsigned d = cellChebyshev(lead.ai.position, strat.items[ii].position);
+        if (d < bestDist) {
+          bestDist = d;
+          bestItem = ii;
+        }
+      }
+      if (bestItem) {
+        installOrder(src, 9, *bestItem, strat.items[*bestItem].position, 80);
+        continue;
+      }
+    }
+
+    // --- Kind 11: Scout unexplored regions when no enemies are sighted ---
+    if (pScout > 0 && !c.native.regions.empty()) {
+      bool anyEnemyVisible = false;
+      for (const auto &other : c.world.creatures) {
+        if (living(other) && !isAllied(c, int(src.owner), other.ai.owner) &&
+            other.ai.visible[src.owner]) {
+          anyEnemyVisible = true;
+          break;
+        }
+      }
+      if (!anyEnemyVisible) {
+        const unsigned regionIdx =
+            unsigned(m::nextRandom(ws.random) % c.native.regions.size());
+        const m::Cell goal = c.native.regions[regionIdx].position;
+        if (auto stand = findStandNear(geometry, lead, goal, dims, 4)) {
+          installOrder(src, 11, regionIdx, *stand, 70);
+          continue;
+        }
+      }
+    }
+  }
+}
+
+std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
+    const cs::Continuation &c, const Profile &profile,
+    const cs::NativeWizardController &v,
+    const std::function<int(unsigned actor, unsigned spell, unsigned count)> &waitFn,
+    const std::function<bool(unsigned source, unsigned target)> &clearShotFn) {
+  const auto &s = *c.native.wizards;
+  const auto &wizard = c.world.creatures.at(v.actor);
+  if (!living(wizard))
+    return std::nullopt;
+  const int owner = wizard.ai.owner;
+
+  std::optional<cs::NativeWizardPlan> best;
+  auto consider = [&](unsigned spell, unsigned target, m::Cell aim, float score,
+                      int summonWait = 0) {
+    if (!best || score > best->score) {
+      cs::NativeWizardPlan p;
+      p.spell = spell;
+      p.target = target;
+      p.stand = wizard.ai.position;
+      p.aim = aim;
+      p.score = score;
+      p.summonWait = summonWait;
+      best = p;
+    }
+  };
+
+  auto readyNow = [&](unsigned spell) -> bool {
+    return spell < 104 && v.learned[spell] && waitFn(v.actor, spell, 1) == 0;
+  };
+  auto inRangeCell = [&](unsigned spell, m::Cell targetPos) -> bool {
+    const unsigned rng = unsigned(std::max(1, s.spells.at(spell).range));
+    return cellChebyshev(wizard.ai.position, targetPos) <= rng;
+  };
+
+  // Gather living allies & visible enemies.
+  std::vector<unsigned> allies, enemies;
+  unsigned ownedCombatCount = 0;
+  for (const auto &a : c.world.creatures) {
+    if (!living(a))
+      continue;
+    if (isAllied(c, owner, a.ai.owner)) {
+      allies.push_back(a.ai.slot);
+      if (a.ai.owner == owner && isCombatCreature(a.ai.type))
+        ++ownedCombatCount;
+    } else if (a.ai.visible[unsigned(owner)] && a.specialVision == 0) {
+      enemies.push_back(a.ai.slot);
+    }
+  }
+
+  // 1. Emergency Wizard Survival: Self-Cure (41), Teleport (55), Invisibility (85)
+  if (readyNow(41) && wizard.ai.health * 2 < wizard.ai.maximumHealth &&
+      !hasPendingTargetedSpell(s, 41, v.actor)) {
+    consider(41, v.actor, wizard.ai.position, 0.99f);
+  }
+  if (!enemies.empty()) {
+    unsigned closestEnemyDist = UINT32_MAX;
+    m::Cell closestEnemyPos = wizard.ai.position;
+    for (unsigned eid : enemies) {
+      const unsigned d = cellChebyshev(wizard.ai.position, c.world.creatures[eid].ai.position);
+      if (d < closestEnemyDist) {
+        closestEnemyDist = d;
+        closestEnemyPos = c.world.creatures[eid].ai.position;
+      }
+    }
+    if (readyNow(55) && wizard.ai.health * 2 < wizard.ai.maximumHealth &&
+        closestEnemyDist <= 4) {
+      const auto dims = c.world.dimensions;
+      m::Cell escape{
+          std::clamp(wizard.ai.position.x +
+                         (wizard.ai.position.x >= closestEnemyPos.x ? 8 : -8),
+                     1, std::max(1, dims.x - 2)),
+          std::clamp(wizard.ai.position.y +
+                         (wizard.ai.position.y >= closestEnemyPos.y ? 8 : -8),
+                     1, std::max(1, dims.y - 2)),
+          wizard.ai.position.z};
+      if (adjustTeleportDestination(c, profile, v.actor, escape) &&
+          inRangeCell(55, escape)) {
+        consider(55, v.actor, escape, 0.97f);
+      }
+    }
+    if (readyNow(85) && wizard.ai.health * 3 < wizard.ai.maximumHealth * 2 &&
+        closestEnemyDist <= 6 && wizard.specialVision == 0 &&
+        !hasPendingTargetedSpell(s, 85, v.actor)) {
+      consider(85, v.actor, wizard.ai.position, 0.91f);
+    }
+  }
+
+  // 2. Ally Healing & Disenchant (41 Cure, 69 Totem of Life, 43 Disenchant)
+  unsigned hurtAllies = 0;
+  for (unsigned aid : allies) {
+    const auto &a = c.world.creatures[aid];
+    const auto &maint = c.maintenance.at(aid);
+    if (a.ai.health < a.ai.maximumHealth || maint.status8d5 > 0 || maint.status114 > 0)
+      ++hurtAllies;
+    if (readyNow(41) && inRangeCell(41, a.ai.position) && !a.block7c &&
+        !hasPendingTargetedSpell(s, 41, aid) &&
+        (a.ai.health * 2 < a.ai.maximumHealth || maint.status8d5 > 0 ||
+         maint.status114 > 0 ||
+         a.ai.maximumHealth - a.ai.health >= unsigned(std::max(1, s.spells[41].magnitude)))) {
+      const float urgency =
+          (maint.status114 > 0 || maint.status8d5 > 0)
+              ? 0.92f
+              : std::min(0.95f, float(a.ai.maximumHealth - a.ai.health) /
+                                    float(std::max(1u, a.ai.maximumHealth)));
+      consider(41, aid, a.ai.position, urgency);
+    }
+  }
+  if (readyNow(69) && hurtAllies >= 2 &&
+      !hasActiveEffectForSpell(s, 69, unsigned(owner), wizard.ai.position, 8u)) {
+    consider(69, v.actor, wizard.ai.position, 0.88f);
+  }
+  if (readyNow(43)) {
+    // Disenchant active hostile persistent effects or buffed enemies.
+    for (const auto &e : s.effects) {
+      if (!e.active || !e.extended || isAllied(c, owner, int(e.extended->owner)))
+        continue;
+      if ((e.extended->kind == cs::NativeExtendedEffectKind::totem ||
+           e.extended->kind == cs::NativeExtendedEffectKind::persistentZone ||
+           e.extended->kind == cs::NativeExtendedEffectKind::bombardment) &&
+          inRangeCell(43, e.extended->aim)) {
+        consider(43, v.actor, e.extended->aim, 0.87f);
+      }
+    }
+    for (unsigned eid : enemies) {
+      const auto &e = c.world.creatures[eid];
+      const auto &em = c.maintenance.at(eid);
+      const auto &ee = c.execution.at(eid);
+      if (inRangeCell(43, e.ai.position) &&
+          (ee.mitigation90 > 0 || em.timer94 > 0 || em.status77c > 0 ||
+           em.lifespan > 0)) {
+        consider(43, eid, e.ai.position, 0.84f);
+      }
+    }
+  }
+
+  // 3. Ally Buffs (74 Iron Skin, 42 Blood Lust, 82 Haste, 83 Excalibur, 78 Scythian Bow, 84 Ornithopter)
+  if (!enemies.empty()) {
+    for (unsigned aid : allies) {
+      const auto &a = c.world.creatures[aid];
+      if (a.block7c)
+        continue;
+      const auto &am = c.maintenance.at(aid);
+      const auto &ae = c.execution.at(aid);
+      const bool combatAlly = isCombatCreature(a.ai.type);
+      if (readyNow(74) && ae.mitigation90 == 0 && inRangeCell(74, a.ai.position) &&
+          !hasPendingTargetedSpell(s, 74, aid)) {
+        consider(74, aid, a.ai.position, m::isWizardKind(a.ai.kind) ? 0.78f : 0.74f);
+      }
+      if (combatAlly && readyNow(42) && am.timer94 == 0 &&
+          inRangeCell(42, a.ai.position) && !hasPendingTargetedSpell(s, 42, aid)) {
+        consider(42, aid, a.ai.position, 0.73f);
+      }
+      if (combatAlly && readyNow(82) && am.status77c == 0 &&
+          inRangeCell(82, a.ai.position) && !hasPendingTargetedSpell(s, 82, aid)) {
+        consider(82, aid, a.ai.position, 0.71f);
+      }
+      if (combatAlly && readyNow(83) && am.status821 == 0 &&
+          inRangeCell(83, a.ai.position) && !hasPendingTargetedSpell(s, 83, aid)) {
+        consider(83, aid, a.ai.position, 0.70f);
+      }
+      if (readyNow(78) && am.status8c5 == 0 && inRangeCell(78, a.ai.position) &&
+          !hasPendingTargetedSpell(s, 78, aid)) {
+        consider(78, aid, a.ai.position, 0.66f);
+      }
+      if (readyNow(84) && am.flight809 == 0 && inRangeCell(84, a.ai.position) &&
+          !hasPendingTargetedSpell(s, 84, aid)) {
+        consider(84, aid, a.ai.position, 0.64f);
+      }
+    }
+  }
+
+  // 4. Offensive Spells, Crowd Control, Lightning, AoE, Hazards, Totems, Terrain
+  for (unsigned eid : enemies) {
+    const auto &e = c.world.creatures[eid];
+    const auto &em = c.maintenance.at(eid);
+    const unsigned dist = cellChebyshev(wizard.ai.position, e.ai.position);
+    const bool enemyWizard = m::isWizardKind(e.ai.kind);
+
+    // Count nearby enemies & allies around e.ai.position for AoE/cluster scoring.
+    unsigned clusterEnemies = 0, clusterAllies = 0;
+    for (unsigned other : enemies)
+      if (withinRadius(c.world.creatures[other].ai.position, e.ai.position, 4u))
+        ++clusterEnemies;
+    for (unsigned ally : allies)
+      if (withinRadius(c.world.creatures[ally].ai.position, e.ai.position, 3u))
+        ++clusterAllies;
+
+    // Control / Debuffs
+    if (!enemyWizard && readyNow(54) && inRangeCell(54, e.ai.position) &&
+        !hasPendingTargetedSpell(s, 54, eid) &&
+        ownedCombatCount < v.spellbook.controlLimit) {
+      consider(54, eid, e.ai.position, 0.86f);
+    }
+    if (!enemyWizard && readyNow(46) && em.status114 == 0 &&
+        inRangeCell(46, e.ai.position) && !hasPendingTargetedSpell(s, 46, eid)) {
+      consider(46, eid, e.ai.position, 0.81f);
+    }
+    if (readyNow(44) && (e.flag104 || e.ai.flying || em.status819 > 0) &&
+        inRangeCell(44, e.ai.position) && !hasPendingTargetedSpell(s, 44, eid)) {
+      consider(44, eid, e.ai.position, 0.83f);
+    }
+    if (!enemyWizard && readyNow(80) && em.status819 == 0 && !e.block723 &&
+        inRangeCell(80, e.ai.position) && !hasPendingTargetedSpell(s, 80, eid)) {
+      consider(80, eid, e.ai.position, 0.72f);
+    }
+    if (!enemyWizard && readyNow(50) && em.status780 == 0 &&
+        inRangeCell(50, e.ai.position) && !hasPendingTargetedSpell(s, 50, eid)) {
+      consider(50, eid, e.ai.position, 0.62f);
+    }
+
+    // Lightning & Chain Lightning
+    if (readyNow(87) && inRangeCell(87, e.ai.position)) {
+      const float chainScore = 0.76f + 0.06f * float(std::min(clusterEnemies, 3u)) -
+                               0.08f * float(clusterAllies);
+      consider(87, eid, e.ai.position, std::clamp(chainScore, 0.3f, 0.94f));
+    }
+    if (readyNow(72) && inRangeCell(72, e.ai.position)) {
+      consider(72, eid, e.ai.position, enemyWizard ? 0.89f : 0.79f);
+    }
+
+    // Direct Projectiles (Super Fireball 89/62, Fireball 71, Magic Sphere 73)
+    for (unsigned projSpell : {89u, 62u, 71u, 73u}) {
+      if (!readyNow(projSpell) || !inRangeCell(projSpell, e.ai.position))
+        continue;
+      if ((projSpell == 73 || projSpell == 71 || projSpell == 89) &&
+          !clearShotFn(v.actor, eid))
+        continue;
+      const float base = (projSpell == 89 || projSpell == 62) ? 0.77f
+                         : projSpell == 71                    ? 0.68f
+                                                              : 0.52f;
+      const float sc = base + (enemyWizard ? 0.10f : 0.0f) +
+                       0.18f / (1.0f + float(dist));
+      consider(projSpell, eid, e.ai.position, std::min(0.92f, sc));
+    }
+
+    // Bombardment, Persistent AoE, Hazards, & Terrain-Modifying Spells
+    if (clusterAllies == 0) {
+      for (unsigned aoeSpell : {34u, 88u, 58u, 65u, 33u, 35u, 68u, 75u, 76u, 77u, 81u, 38u}) {
+        if (!readyNow(aoeSpell) || !inRangeCell(aoeSpell, e.ai.position))
+          continue;
+        if (hasActiveEffectForSpell(s, aoeSpell, unsigned(owner), e.ai.position, 4u))
+          continue;
+        if (aoeSpell == 81 && enemyWizard)
+          continue;
+        const float base = (aoeSpell == 34 || aoeSpell == 88 || aoeSpell == 81) ? 0.78f
+                           : (aoeSpell == 58 || aoeSpell == 65 || aoeSpell == 38) ? 0.74f
+                                                                                  : 0.67f;
+        const float bonus = 0.05f * float(std::min(clusterEnemies, 3u));
+        consider(aoeSpell, eid, e.ai.position, std::min(0.90f, base + bonus));
+      }
+    }
+
+    // Offensive/Defensive Totems (70 Guardian, 91 Totem of Fear, 92 Lorelei)
+    for (unsigned totemSpell : {70u, 91u, 92u}) {
+      if (!readyNow(totemSpell) || !inRangeCell(totemSpell, e.ai.position))
+        continue;
+      if (hasActiveEffectForSpell(s, totemSpell, unsigned(owner), e.ai.position, 6u))
+        continue;
+      const m::Cell mid{(wizard.ai.position.x + e.ai.position.x) / 2,
+                        (wizard.ai.position.y + e.ai.position.y) / 2,
+                        wizard.ai.position.z};
+      if (inRangeCell(totemSpell, mid))
+        consider(totemSpell, v.actor, mid, 0.69f);
+    }
+  }
+
+  // 5. Sacrifice Spells (79 Lucifer's Farewell, 60 Unsummon)
+  if (readyNow(79) && !enemies.empty()) {
+    for (unsigned aid : allies) {
+      const auto &a = c.world.creatures[aid];
+      if (m::isWizardKind(a.ai.kind) || a.ai.owner != owner ||
+          a.ai.health * 3 >= a.ai.maximumHealth || !inRangeCell(79, a.ai.position))
+        continue;
+      unsigned adjEnemies = 0;
+      for (unsigned eid : enemies)
+        if (withinRadius(c.world.creatures[eid].ai.position, a.ai.position, 3u))
+          ++adjEnemies;
+      if (adjEnemies >= 1)
+        consider(79, aid, a.ai.position, 0.85f);
+    }
+  }
+  if (readyNow(60) && ownedCombatCount >= 2 &&
+      s.admission.resource.at(v.actor) * 4 < v.maximumMana * 256u) {
+    for (unsigned aid : allies) {
+      const auto &a = c.world.creatures[aid];
+      if (!m::isWizardKind(a.ai.kind) && a.ai.owner == owner &&
+          a.ai.health * 4 < a.ai.maximumHealth) {
+        consider(60, aid, a.ai.position, 0.65f);
+        break;
+      }
+    }
+  }
+
+  // 6. Summoning (1..23 dynamic species, 52 Raise Dead, 86 Illusion)
+  const unsigned summonCap =
+      v.spellbook.enabled ? std::min(v.spellbook.controlLimit, 6u) : 4u;
+  if (!enemies.empty() && ownedCombatCount < summonCap && !profile.dynamicSpecies.empty()) {
+    unsigned freeSlots = 0;
+    for (const auto &member : c.world.creatures)
+      if (cs::nativeWorldSummonAvailable(c, member.ai.slot))
+        ++freeSlots;
+    if (freeSlots > 0) {
+      std::vector<unsigned> learnedSpecies;
+      for (unsigned sp : ordinaryGroundSpecies())
+        if (v.learned[sp] && profile.dynamicSpecies.count(sp) != 0)
+          learnedSpecies.push_back(sp);
+      if (!learnedSpecies.empty()) {
+        const unsigned start = (s.summons + v.actor) % unsigned(learnedSpecies.size());
+        for (unsigned k = 0; k < learnedSpecies.size(); ++k) {
+          const unsigned cand = learnedSpecies[(start + k) % learnedSpecies.size()];
+          const int w = waitFn(v.actor, cand, 1);
+          if (w == 0) {
+            consider(cand, v.actor, wizard.ai.position, 0.82f, 0);
+            break;
+          }
+        }
+      }
+      if (readyNow(52))
+        consider(52, v.actor, wizard.ai.position, 0.76f);
+      if (readyNow(86) && allies.size() >= 2) {
+        for (unsigned aid : allies) {
+          const auto &a = c.world.creatures[aid];
+          if (!m::isWizardKind(a.ai.kind) && inRangeCell(86, a.ai.position)) {
+            consider(86, aid, a.ai.position, 0.68f);
+            break;
+          }
+        }
+      }
+    }
+  }
+
+  return best;
+}
+
+} // namespace mnm::encounter

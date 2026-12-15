@@ -43,6 +43,14 @@ struct RealmBattleRequest {
   bool humanPlayer = true;
   bool powerPointsOnly = false;
   bool sealBorder = false;
+  // Stage S6 opt-in flags (default false preserves legacy MNMBAT01 layout).
+  bool enableFullSpellbook = false;
+  bool enableStrategicAI = false;
+  // Optional Stage S6 overrides when enableFullSpellbook is true.
+  std::vector<unsigned> extraSpells;
+  std::vector<unsigned> grantIngredients;
+  std::array<unsigned, 3> talismans{4, 4, 4};
+  unsigned defaultCastWindup = 0; // Optional windup ticks for interruptible cast testing
 };
 struct LoadedSpecies {
   unsigned type = 0;

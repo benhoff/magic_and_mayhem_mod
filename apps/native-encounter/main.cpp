@@ -110,7 +110,20 @@ void result(const mnm::game::CreatureRuleSession &s) {
   }
   if(c.native.wizards){const auto &w=*c.native.wizards;
     std::cout<<",\"wizard\":{\"casts\":"<<w.casts<<",\"heals\":"<<w.heals<<",\"impacts\":"<<w.impacts<<",\"bounces\":"<<w.bounces<<",\"expirations\":"<<w.expirations
-             <<",\"summons\":"<<w.summons<<",\"decisions\":"<<w.decisions<<",\"refusals\":"<<w.refusedCasts<<",\"mana\":[";
+             <<",\"summons\":"<<w.summons<<",\"decisions\":"<<w.decisions<<",\"refusals\":"<<w.refusedCasts;
+    if(!w.spellMeta.empty() || w.economy.originalRules || w.strategic.enabled){
+      std::cout<<",\"interruptions\":"<<w.interruptions<<",\"subversions\":"<<w.subversions
+               <<",\"teleports\":"<<w.teleports<<",\"terrain_edits\":"<<w.terrainEdits
+               <<",\"dispels\":"<<w.dispels<<",\"mana_refunded\":"<<w.economy.manaRefundedFixed;
+      if(w.strategic.enabled){
+        std::cout<<",\"strategic\":{\"k8\":"<<w.strategic.kind8Installs
+                 <<",\"k9\":"<<w.strategic.kind9Installs<<",\"k11\":"<<w.strategic.kind11Installs
+                 <<",\"k12\":"<<w.strategic.kind12Installs<<",\"k13\":"<<w.strategic.kind13Installs
+                 <<",\"k14\":"<<w.strategic.kind14Installs
+                 <<",\"items_collected\":"<<w.strategic.itemsCollected<<"}";
+      }
+    }
+    std::cout<<",\"mana\":[";
     for(unsigned i=0;i<w.controllers.size();++i){if(i)std::cout<<',';std::cout<<w.admission.resource[w.controllers[i].actor];}
     std::cout<<"]}";
   }
@@ -149,11 +162,17 @@ int main(int argc, char **argv) try {
     auto s=encounter::create(p,number(argv[7]));advance(s,number(argv[8]));
     game::writeSnapshot(argv[9],s.world().state());result(s);return 0;
   }
-  if (argc == 9 && command == "run-battle") {
+  if (argc == 9 && (command == "run-battle" || command == "run-spellbook-battle")) {
     encounter::RealmBattleRequest req;
     req.realm = argv[3];
     req.section = argv[4];
     req.humanPlayer = false;
+    if (command == "run-spellbook-battle") {
+      req.enableFullSpellbook = true;
+      req.enableStrategicAI = true;
+      req.grantIngredients = {1, 2, 5, 6, 7, 8, 12, 13, 14, 15, 16, 17, 18};
+      req.talismans = {5, 5, 5};
+    }
     std::string spec(argv[5]);
     if (spec != "all") {
       std::size_t pos = 0;

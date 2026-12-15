@@ -302,11 +302,64 @@ public:
     input.creditAvailable = {false, false};
     input.status = 0;
     input.blocked = a.block7c;
+    // Iron Skin (spell 74, mitigation90 > 0) reduces incoming combat/spell damage
+    // by SpellStrength% (default 66% from spells.cfg) when Stage S6 metadata is loaded.
+    int effectiveAmount = amount;
+    const bool isDamage = (entry == m::Entry::defendedDamage && amount > 0) ||
+                          (entry == m::Entry::signedHealth && amount < 0);
+    if (isDamage && c.execution.at(a.ai.slot).mitigation90 > 0 &&
+        c.native.wizards && !c.native.wizards->spellMeta.empty()) {
+      const int pct = std::clamp(c.native.wizards->spellMeta[74].strength, 0, 95);
+      const int mag = std::abs(effectiveAmount);
+      const int reduced = std::max(1, (mag * (100 - pct) + 50) / 100);
+      effectiveAmount = effectiveAmount < 0 ? -reduced : reduced;
+    }
     auto before = a.ai.health;
-    auto r = m::apply(healthState(a), input, entry, amount);
+    auto r = m::apply(healthState(a), input, entry, effectiveAmount);
     store(a, r.state);
-    if (before && !a.ai.health)
+    // Interrupt pending cast windup if the casting wizard takes damage.
+    if (a.ai.health < before && c.native.wizards) {
+      auto &ws = *c.native.wizards;
+      for (auto &ctrl : ws.controllers) {
+        if (ctrl.actor == a.ai.slot && ctrl.pendingCast) {
+          ctrl.pendingCast.reset();
+          ++ws.interruptions;
+          break;
+        }
+      }
+    }
+    if (before && !a.ai.health) {
       repairPeers(a.ai.slot);
+      // Original mana economy (chaos.cfg [MANA_SYSTEM]): refund ManaGeneration%
+      // of summon cost on creature death to its owner's living wizard.
+      if (isCombatCreature(a.ai.type) && c.native.wizards &&
+          c.native.wizards->economy.originalRules) {
+        auto &ws = *c.native.wizards;
+        const unsigned cost =
+            a.ai.type < ws.admission.spells.size() ? ws.admission.spells[a.ai.type].cost : 0u;
+        const unsigned refundWhole = (cost * ws.economy.manaGenerationPercent) / 100u;
+        const unsigned refundFixed = refundWhole * 256u;
+        for (const auto &ctrl : ws.controllers) {
+          const auto &wiz = c.world.creatures.at(ctrl.actor);
+          if (wiz.ai.active && wiz.ai.health && wiz.ai.owner == a.ai.owner) {
+            if (refundFixed > 0) {
+              auto &res = ws.admission.resource.at(ctrl.actor);
+              const unsigned maxMana = ctrl.maximumMana * 256u;
+              const unsigned added = std::min(maxMana - std::min(res, maxMana), refundFixed);
+              res = std::min(maxMana, res + refundFixed);
+              ws.economy.manaRefundedFixed += added;
+              ++ws.economy.creatureDeathsRefunded;
+            }
+            if (ws.economy.healthReductionPercent > 0 && a.ai.maximumHealth > 0) {
+              const int loss = int((a.ai.maximumHealth * ws.economy.healthReductionPercent) / 100u);
+              if (loss > 0)
+                health(c.world.creatures.at(ctrl.actor), m::Entry::signedHealth, -loss, -1, -1, false);
+            }
+            break;
+          }
+        }
+      }
+    }
     count(1, before >= a.ai.health ? before - a.ai.health : 0);
     for (auto event : r.events) {
       if (event.kind == m::Effect::feedback && isCombatCreature(a.ai.type) &&
@@ -342,8 +395,19 @@ public:
       return e.kind == m::ControlEffect::behavior && e.argument == 8;
     });
     applyControl(a, r);
-    if (admitted)
+    if (admitted) {
       count(2);
+      if (c.native.wizards) {
+        auto &ws = *c.native.wizards;
+        for (auto &ctrl : ws.controllers) {
+          if (ctrl.actor == a.ai.slot && ctrl.pendingCast) {
+            ctrl.pendingCast.reset();
+            ++ws.interruptions;
+            break;
+          }
+        }
+      }
+    }
   }
   void hit(m::AutonomousCreature &a) {
     need(a.ai.target >= 0, "encounter hit target");
@@ -355,6 +419,9 @@ public:
     }
     auto &e = c.execution.at(a.ai.slot);
     need(!a.block7c && !b.block7c, "encounter no evasion domain");
+    // Attacking breaks Invisibility (spell 85).
+    if (a.specialVision > 0)
+      a.specialVision = 0;
     parameters.charge = e.previousMove != 0;
     parameters.chargeScalar = int(e.previousMoveVariant);
     e.previousMove = 0;
@@ -428,8 +495,28 @@ public:
     f.callbacks.releaseEffect = [](unsigned) {
       throw std::invalid_argument("encounter effect token unavailable");
     };
-    f.callbacks.interactionHit = [](auto &) {
-      throw std::invalid_argument("encounter spell unavailable");
+    f.callbacks.interactionHit = [self](auto &a) {
+      if (a.ai.target >= 0 && unsigned(a.ai.target) < self->c.world.creatures.size()) {
+        auto &b = self->c.world.creatures.at(unsigned(a.ai.target));
+        if (b.ai.active && b.ai.health)
+          self->health(b, m::Entry::defendedDamage, 9, a.ai.owner, int(a.ai.slot));
+      }
+    };
+    f.ranged.blocked = no;
+    f.ranged.prepareResponse = no;
+    f.ranged.inRange = [](auto &a, const auto &b, unsigned d) {
+      return unsigned(std::max(std::abs(a.ai.position.x - b.ai.position.x),
+                               std::abs(a.ai.position.y - b.ai.position.y))) <= d;
+    };
+    f.ranged.closeResponse = [](auto &, auto, auto) { return false; };
+    f.flight.fallDamage = [self](auto &a, unsigned amount, int owner) -> unsigned {
+      if (amount > 0)
+        self->health(a, m::Entry::signedHealth, -int(amount), owner, -1, true);
+      return a.ai.health;
+    };
+    f.flight.defended = [self](auto &a, unsigned amount, int owner, bool notify) {
+      if (amount > 0)
+        self->health(a, m::Entry::defendedDamage, int(amount), owner, -1, notify);
     };
     f.behavior.blocked = no;
     f.behavior.rangedOpponent = no;
@@ -462,10 +549,36 @@ public:
     f.movement.remove = [self](auto &a) { self->remove(a); };
     f.maintenance.repairAnimation = noop;
     f.maintenance.refresh = noop;
+    f.maintenance.expireStatus = [self](auto &a) {
+      auto &m = self->c.maintenance.at(a.ai.slot);
+      m.status114 = 0;
+      m.status118 = 0;
+      if (!m.status819 && !m.status744)
+        a.block723 = 0;
+      if (!m.flight110)
+        a.block71c = 0;
+      self->c.execution.at(a.ai.slot).dirtyValue = 1;
+    };
+    f.maintenance.bonusWork = noop;
+    f.maintenance.expireForm = noop;
+    f.maintenance.repairStatus = noop;
+    f.maintenance.repairFlight = noop;
+    f.maintenance.activate = noop;
+    f.maintenance.diagnostic = noop;
     f.maintenance.color = [](auto &, auto, unsigned) {};
     f.maintenance.upkeep = noop;
     f.maintenance.health = [self](auto &a, int n, int owner, bool notify) {
       self->health(a, m::Entry::signedHealth, n, owner, -1, notify);
+    };
+    f.maintenance.drain = [](auto &, unsigned) {};
+    f.maintenance.restoreMode = [](auto &, unsigned) {};
+    f.maintenance.ownerEvent = [](auto &, unsigned) {};
+    f.maintenance.effect = [self](auto &, std::optional<unsigned> &, unsigned) {
+      self->count(5);
+    };
+    f.maintenance.releaseEffect = [](unsigned) {};
+    f.maintenance.repairReference = [self](unsigned slot) {
+      self->repairPeers(slot);
     };
     f.maintenance.remove = [self](auto &a) { self->remove(a); };
     f.maintenance.removeFromWorld = noop;
@@ -493,6 +606,14 @@ public:
       return false;
     };
     f.autonomy.prepareInteraction = noop;
+    f.autonomy.rangedAttack = [self](auto &a) {
+      if (a.ai.target >= 0 && unsigned(a.ai.target) < self->c.world.creatures.size()) {
+        auto &b = self->c.world.creatures.at(unsigned(a.ai.target));
+        if (b.ai.active && b.ai.health)
+          self->health(b, m::Entry::defendedDamage, 9, a.ai.owner, int(a.ai.slot));
+      }
+    };
+    f.behavior.ranged = f.autonomy.rangedAttack;
     f.autonomy.useInventory = [](auto &, auto &) {
       throw std::invalid_argument("encounter inventory unavailable");
     };
@@ -569,7 +690,10 @@ std::shared_ptr<const cs::Runtime> runtime(const Profile &p,cs::NativeOwnerTaskV
         auto hooks = providers(c);
         if (c.native.wizards && c.world.human[0])
           hooks.cast = [&c, owned, lower](auto &commands, const auto &intent) {
-            castPlayerSpell(c, *owned, commands, lower(c), intent);
+            auto fx = lower(c);
+            if (fx.bindCommands)
+              fx.bindCommands(commands);
+            castPlayerSpell(c, *owned, commands, fx, intent);
           };
         return hooks;
       }, [enabled = isVeterancyBattle(p.bytes), owned](const auto &c) {

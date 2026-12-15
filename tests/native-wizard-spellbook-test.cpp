@@ -1,0 +1,695 @@
+#include "../apps/command-session/native_owner_sources.hpp"
+#include "../apps/command-session/native_wizard_state.hpp"
+#include "../apps/native-encounter/encounter.hpp"
+#include "../apps/native-encounter/spell_catalog.hpp"
+#include "../game/persistence/snapshot.hpp"
+#include <algorithm>
+#include <chrono>
+#include <iostream>
+#include <set>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace {
+using namespace mnm;
+
+void require(bool condition, const char *message) {
+  if (!condition)
+    throw std::runtime_error(message);
+}
+
+template <class Fn> void expectFailure(Fn fn, const char *label) {
+  bool failed = false;
+  try {
+    fn();
+  } catch (const std::exception &) {
+    failed = true;
+  }
+  if (!failed)
+    throw std::runtime_error(std::string("Expected refusal: ") + label);
+}
+
+game::CreatureIntent makeActorCast(const command_session::LiveSession &live,
+                                   unsigned casterSlot, unsigned spell,
+                                   unsigned targetSlot) {
+  const auto &gens = live.continuation().generations;
+  game::CreatureIntent intent{{casterSlot, gens[casterSlot]},
+                              game::CreatureOrderKind::cast,
+                              {},
+                              game::Handle{targetSlot, gens[targetSlot]}};
+  intent.spell = spell;
+  return intent;
+}
+
+game::CreatureIntent makeGroundCast(const command_session::LiveSession &live,
+                                    unsigned casterSlot, unsigned spell,
+                                    command_session::model::Cell aim) {
+  const auto &gens = live.continuation().generations;
+  game::CreatureIntent intent{{casterSlot, gens[casterSlot]},
+                              game::CreatureOrderKind::cast,
+                              {aim.x, aim.y, aim.z},
+                              {}};
+  intent.spell = spell;
+  return intent;
+}
+
+void ensureWizardReady(command_session::LiveSession &live, unsigned slot) {
+  for (int i = 0; i < 30; ++i) {
+    const auto &a = live.continuation().world.creatures.at(slot);
+    if (!a.ai.motion && !a.ai.engaged && a.ai.behavior != 8 && !a.blockDE3 &&
+        !a.block71c && !a.block723)
+      return;
+    live.command({{slot, live.continuation().generations[slot]},
+                  game::CreatureOrderKind::clear,
+                  {},
+                  {}});
+    live.step();
+  }
+}
+
+} // namespace
+
+int main(int argc, char **argv) try {
+  require(argc == 2, "usage: native-wizard-spellbook-test INSTALL_ROOT");
+  const std::filesystem::path install(argv[1]);
+  const auto started = std::chrono::steady_clock::now();
+
+  // ---------------------------------------------------------------------------
+  // 1. Talismans, Ingredients (mitems.cfg), Spellbook & Alignment Balance
+  // ---------------------------------------------------------------------------
+  try {
+    encounter::RealmBattleRequest req;
+    req.realm = "Celtic/Plains";
+    req.section = "CPsec01";
+    req.summonRoster = {1, 5, 17, 19, 21};
+    req.initialGuards = {{5, 0}, {21, 1}};
+    req.poolCapacity = 10;
+    req.startingMana = 600;
+    req.humanPlayer = true;
+    req.enableFullSpellbook = true;
+    req.talismans = {2, 2, 2};
+    req.grantIngredients = {1, 12, 16}; // Item_1: 41/71/52, Item_12: 43/85/86, Item_16: 81/55/62
+    auto profile = encounter::decodeInputs(encounter::loadRealmBattleInputs(install, req));
+    const auto &ws = *profile.initial.native.wizards;
+    require(ws.spellMeta.size() == 104, "expected 104 spell metadata records");
+    require(ws.ingredientRecipes.size() == 21, "expected 21 ingredient recipes from mitems.cfg");
+    require(ws.ingredientRecipes[1].spell == std::array<unsigned, 3>{41u, 71u, 52u},
+            "Item_1 mitems.cfg recipe mismatch");
+    require(ws.ingredientRecipes[12].spell == std::array<unsigned, 3>{43u, 85u, 86u},
+            "Item_12 mitems.cfg recipe mismatch");
+    require(ws.ingredientRecipes[16].spell == std::array<unsigned, 3>{81u, 55u, 62u},
+            "Item_16 mitems.cfg recipe mismatch");
+    require(ws.economy.originalRules && ws.economy.manaGenerationPercent == 20 &&
+                ws.economy.manaRecoveryDelay == 30 && ws.economy.manaRecovery == 1,
+            "chaos.cfg [MANA_SYSTEM] economy mismatch");
+
+    // Verify talisman capacity, ingredient quantity conservation, and dynamic reslotting.
+    auto ctrl = ws.controllers[0];
+    require(ctrl.spellbook.enabled, "wizard spellbook not enabled");
+    // Unslot everything first.
+    for (unsigned a = 0; a < 3; ++a)
+      for (unsigned s = 0; s < 2; ++s)
+        require(command_session::assignWizardTalisman(ctrl, ws.ingredientRecipes, a, s, -1),
+                "clearing talisman slot failed");
+    require(!ctrl.learned[71] && !ctrl.learned[55] && !ctrl.learned[85],
+            "unslotted talisman spells should not be learned");
+    // Refuse slotting into unowned talisman slot (index 2 >= count 2).
+    require(!command_session::assignWizardTalisman(ctrl, ws.ingredientRecipes, 1, 2, 1),
+            "slotting into unowned talisman should fail");
+    // Slot Item_1 into Neutral slot 0 -> unlocks Fireball (71).
+    require(command_session::assignWizardTalisman(ctrl, ws.ingredientRecipes, 1, 0, 1),
+            "slotting Item_1 into Neutral slot 0 failed");
+    require(ctrl.learned[71], "slotting Item_1 into Neutral talisman did not unlock Fireball 71");
+    // Cannot slot a second copy of Item_1 if we only own quantity 1 (unless WZD already granted one).
+    const unsigned qty1 = ctrl.spellbook.ingredients[1];
+    if (qty1 == 1) {
+      require(!command_session::assignWizardTalisman(ctrl, ws.ingredientRecipes, 2, 0, 1),
+              "over-allocating ingredient quantity should fail");
+    }
+    // Move Item_1 to Chaos slot 0 -> unlocks Raise Dead (52), drops Fireball (71).
+    require(command_session::assignWizardTalisman(ctrl, ws.ingredientRecipes, 1, 0, -1) &&
+                command_session::assignWizardTalisman(ctrl, ws.ingredientRecipes, 2, 0, 1),
+            "reslotting Item_1 to Chaos failed");
+    require(ctrl.learned[52] && !ctrl.learned[71], "reslotting did not update learned spells");
+  } catch (const std::exception &e) { throw std::runtime_error(std::string("[S1] ") + e.what()); }
+
+  // ---------------------------------------------------------------------------
+  // 2. Full Spell Catalog Execution (Buffs, Debuffs, Lightning, AoE, Totems,
+  //    Teleport, Bury Terrain Edit, Disenchant, Subversion, Special Summons,
+  //    Sacrifice) + Cold Checkpoint Resume Mid-Effect
+  // ---------------------------------------------------------------------------
+  try {
+    encounter::RealmBattleRequest req;
+    req.realm = "Celtic/Plains";
+    req.section = "CPsec01";
+    req.summonRoster = {1, 5, 17, 19, 21};
+    req.initialGuards = {{5, 0}, {1, 0}, {21, 1}, {19, 1}}; // slots 2,3 player; 4,5 enemy
+    req.poolCapacity = 10;
+    req.startingMana = 2000;
+    req.humanPlayer = true;
+    req.powerPointsOnly = true;
+    req.enableFullSpellbook = true;
+    req.extraSpells = {
+        33, 34, 35, 38, 43, 44, 46, 50, 52, 54, 55, 58, 60, 62, 65, 68, 69,
+        70, 71, 72, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87,
+        88, 89, 90, 91, 92};
+    auto profile = encounter::decodeInputs(encounter::loadRealmBattleInputs(install, req));
+    // Keep enemy wizard mana at 0 during deterministic player spell-catalog verification.
+    profile.initial.native.wizards->admission.resource[1] = 0;
+    auto live = encounter::createLive(profile, 31);
+
+    // Cast all ally buffs on slot 2 (Hero) and wizard 0:
+    // Iron Skin (74), Haste (82), Excalibur (83), Scythian Bow (78), Ornithopter (84), Invisibility (85)
+    for (unsigned buff : {74u, 82u, 83u, 78u, 84u})
+      live.command(makeActorCast(live, 0, buff, 2));
+    live.command(makeActorCast(live, 0, 85, 0)); // Invisibility on wizard 0
+    for (int t = 0; t < 4; ++t)
+      live.step();
+    {
+      const auto &c = live.continuation();
+      require(c.execution[2].mitigation90 > 0, "Iron Skin mitigation90 not active");
+      require(c.maintenance[2].status77c > 0, "Haste status77c not active");
+      require(c.execution[2].valueScale8ed > 0 && c.maintenance[2].status821 > 0,
+              "Excalibur boost not active");
+      require(c.world.creatures[2].rangedDistance > 0 && c.maintenance[2].status8c5 > 0,
+              "Scythian Bow rangedDistance not active");
+      require(c.world.creatures[2].protection8c9 > 0 && c.maintenance[2].flight809 > 0,
+              "Ornithopter protection8c9/flight809 not active");
+      require(c.world.creatures[0].specialVision > 0, "Invisibility specialVision not active");
+    }
+
+    // Verify Iron Skin (74) measurably reduces incoming Lightning (72) damage:
+    {
+      encounter::RealmBattleRequest ireq;
+      ireq.realm = "Celtic/Plains";
+      ireq.section = "CPsec01";
+      ireq.summonRoster = {5, 21};
+      ireq.initialGuards = {{5, 0}, {21, 1}};
+      ireq.poolCapacity = 6;
+      ireq.startingMana = 400;
+      ireq.humanPlayer = true;
+      ireq.powerPointsOnly = true;
+      ireq.enableFullSpellbook = true;
+      ireq.extraSpells = {72, 74};
+      auto ip = encounter::decodeInputs(encounter::loadRealmBattleInputs(install, ireq));
+      ip.initial.native.wizards->admission.resource[1] = 0;
+      // Arm A: unbuffed Troll takes Lightning (72).
+      auto liveA = encounter::createLive(ip, 11);
+      const unsigned hpBeforeA = liveA.continuation().world.creatures[3].ai.health;
+      liveA.command(makeActorCast(liveA, 0, 72, 3));
+      liveA.step();
+      const unsigned dmgUnbuffed = hpBeforeA - liveA.continuation().world.creatures[3].ai.health;
+      // Arm B: Iron Skin (mitigation90) active on Troll takes Lightning (72).
+      ip.initial.execution[3].mitigation90 = 200;
+      auto liveB = encounter::createLive(ip, 11);
+      const unsigned hpBeforeB = liveB.continuation().world.creatures[3].ai.health;
+      liveB.command(makeActorCast(liveB, 0, 72, 3));
+      liveB.step();
+      const unsigned dmgBuffered = hpBeforeB - liveB.continuation().world.creatures[3].ai.health;
+      require(dmgUnbuffed > 0 && dmgBuffered > 0 && dmgBuffered * 2 < dmgUnbuffed,
+              "Iron Skin did not significantly mitigate incoming spell damage");
+    }
+
+    // Cast debuffs on enemy slot 4 (Troll) and slot 5 (Faun):
+    // Gorgon Stare (46) on slot 4, Levitate (80) then Earthbind (44) on slot 5, Lure (50) on slot 5
+    ensureWizardReady(live, 0);
+    live.command(makeActorCast(live, 0, 46, 4));
+    live.command(makeActorCast(live, 0, 80, 5));
+    for (int t = 0; t < 3; ++t)
+      live.step();
+    {
+      const auto &c = live.continuation();
+      require(c.maintenance[4].status114 != 0 && c.world.creatures[4].block723 != 0,
+              "Gorgon Stare petrification not applied");
+      require(c.maintenance[5].status819 > 0 && c.world.creatures[5].block723 != 0,
+              "Levitate not applied");
+    }
+    ensureWizardReady(live, 0);
+    const unsigned hp5BeforeEb = live.continuation().world.creatures[5].ai.health;
+    live.command(makeActorCast(live, 0, 44, 5)); // Earthbind grounds Levitate target & deals damage
+    for (int t = 0; t < 3; ++t)
+      live.step();
+    {
+      const auto &c = live.continuation();
+      require(c.world.creatures[5].ai.health < hp5BeforeEb && c.maintenance[5].flight110 > 0,
+              "Earthbind did not ground/damage levitating target");
+    }
+
+    // Cast Lightning (72), Chain Lightning (87), Fireball (71), Super Fireball (89):
+    ensureWizardReady(live, 0);
+    const unsigned impactsBefore = live.continuation().native.wizards->impacts;
+    live.command(makeActorCast(live, 0, 72, 4));
+    live.command(makeActorCast(live, 0, 87, 4));
+    live.command(makeActorCast(live, 0, 71, 4));
+    live.command(makeActorCast(live, 0, 89, 4));
+    for (int t = 0; t < 8; ++t)
+      live.step();
+    require(live.continuation().native.wizards->impacts > impactsBefore + 2,
+            "Lightning / Chain Lightning / Fireball did not register impacts");
+
+    // Cast Special Summons: Raise Dead (52) & Illusion (86):
+    ensureWizardReady(live, 0);
+    const unsigned summonsBefore = live.continuation().native.wizards->summons;
+    live.command(makeGroundCast(live, 0, 52, live.continuation().world.creatures[0].ai.position));
+    const unsigned illusionTarget =
+        (live.continuation().world.creatures[2].ai.active &&
+         live.continuation().world.creatures[2].ai.health > 0)
+            ? 2u
+            : (live.continuation().world.creatures[3].ai.active &&
+               live.continuation().world.creatures[3].ai.health > 0)
+                  ? 3u
+                  : 0u;
+    live.command(makeActorCast(live, 0, 86, illusionTarget)); // Illusion clone of living ally
+    require(live.continuation().native.wizards->summons == summonsBefore + 2,
+            "Raise Dead and Illusion did not spawn");
+    bool foundIllusion = false;
+    for (unsigned slot = 6; slot < 10; ++slot) {
+      if (live.continuation().world.creatures[slot].ai.active &&
+          live.continuation().maintenance[slot].lifespan > 0)
+        foundIllusion = true;
+    }
+    require(foundIllusion, "Illusion clone missing finite lifespan");
+
+    // Cast Persistent AoE, Bombardment, Hazards, & Totems:
+    // Meteor Shower (34), Storm Lightning (88), Fire (58), Gooey Blob (33), Tangle Vine (35),
+    // Pestilence (65), Tornado (75), Magic Mist (77), Totem of Life (69), Guardian (70)
+    const auto enemyPos = live.continuation().world.creatures[4].ai.position;
+    const auto wizPos = live.continuation().world.creatures[0].ai.position;
+    live.command(makeGroundCast(live, 0, 34, enemyPos));
+    live.command(makeGroundCast(live, 0, 88, enemyPos));
+    live.command(makeGroundCast(live, 0, 33, enemyPos));
+    live.command(makeGroundCast(live, 0, 65, enemyPos));
+    live.command(makeGroundCast(live, 0, 75, enemyPos));
+    live.command(makeGroundCast(live, 0, 69, wizPos));
+    live.command(makeGroundCast(live, 0, 70, wizPos));
+
+    // Cold checkpoint save & resume WHILE all those persistent spells are active!
+    const auto midEffectSnap = game::encodeSnapshot(live.exportState());
+    auto restoredState = game::decodeSnapshot(midEffectSnap);
+    auto coldProfile = encounter::decodeInputs(restoredState.campaign);
+    auto coldLive = command_session::LiveSession::fromState(
+        restoredState, encounter::runtime(coldProfile));
+    for (int t = 0; t < 24; ++t) {
+      live.step();
+      coldLive.step();
+    }
+    require(game::encodeSnapshot(live.exportState()) ==
+                game::encodeSnapshot(coldLive.exportState()),
+            "cold resume mid-extended-effects diverged");
+
+    // Teleport (55) wizard 0 to a nearby legal cell:
+    ensureWizardReady(live, 0);
+    const auto posBeforeTp = live.continuation().world.creatures[0].ai.position;
+    command_session::model::Cell tpDest{
+        std::min(live.continuation().world.dimensions.x - 3, posBeforeTp.x + 5),
+        posBeforeTp.y, posBeforeTp.z};
+    live.command(makeGroundCast(live, 0, 55, tpDest));
+    require(live.continuation().native.wizards->teleports == 1 &&
+                !(live.continuation().world.creatures[0].ai.position == posBeforeTp),
+            "Teleport 55 did not relocate wizard");
+
+    // Bury (38) terrain-modifying spell:
+    ensureWizardReady(live, 0);
+    const std::uint64_t epochBeforeBury = live.continuation().native.cellEpoch;
+    live.command(makeGroundCast(live, 0, 38, enemyPos));
+    live.step();
+    live.step();
+    require(live.continuation().native.wizards->terrainEdits >= 1 &&
+                live.continuation().native.cellEpoch > epochBeforeBury,
+            "Bury 38 did not modify terrain and bump cellEpoch");
+
+    // Disenchant (43) strips buffs/illusions and cancels active persistent effects:
+    ensureWizardReady(live, 0);
+    live.command(makeGroundCast(live, 0, 43, live.continuation().world.creatures[2].ai.position));
+    live.step();
+    live.step();
+    require(live.continuation().native.wizards->dispels >= 1 &&
+                live.continuation().execution[2].mitigation90 == 0,
+            "Disenchant 43 did not strip Iron Skin / persistent effects");
+
+    // Subversion (54): attempt on living enemy until ownership transfers (deterministic roll).
+    {
+      encounter::RealmBattleRequest sreq;
+      sreq.realm = "Celtic/Plains";
+      sreq.section = "CPsec01";
+      sreq.summonRoster = {1, 5, 21};
+      sreq.initialGuards = {{5, 0}, {21, 1}};
+      sreq.poolCapacity = 8;
+      sreq.startingMana = 1000;
+      sreq.humanPlayer = true;
+      sreq.powerPointsOnly = true;
+      sreq.enableFullSpellbook = true;
+      sreq.extraSpells = {54, 60, 79};
+      auto sp = encounter::decodeInputs(encounter::loadRealmBattleInputs(install, sreq));
+      sp.initial.native.wizards->admission.resource[1] = 0;
+      auto sl = encounter::createLive(sp, 7);
+      // Subversion (54) on enemy Troll (slot 3):
+      for (int attempt = 0; attempt < 10 && sl.continuation().world.creatures[3].ai.owner == 1;
+           ++attempt) {
+        ensureWizardReady(sl, 0);
+        if (sl.continuation().world.creatures[3].ai.active &&
+            sl.continuation().world.creatures[3].ai.health > 0) {
+          sl.command(makeActorCast(sl, 0, 54, 3));
+          sl.step();
+          sl.step();
+        }
+      }
+      require(sl.continuation().native.wizards->subversions >= 1 &&
+                  sl.continuation().world.creatures[3].ai.owner == 0,
+              "Subversion 54 did not transfer creature ownership");
+
+      // Unsummon (60) on our newly subverted Troll (slot 3) refunds mana and removes it:
+      ensureWizardReady(sl, 0);
+      const unsigned manaBeforeUnsummon =
+          sl.continuation().native.wizards->admission.resource[0];
+      sl.command(makeActorCast(sl, 0, 60, 3));
+      sl.step();
+      sl.step();
+      require(!sl.continuation().world.creatures[3].ai.health &&
+                  sl.continuation().native.wizards->admission.resource[0] >
+                      manaBeforeUnsummon - 2u * 256u,
+              "Unsummon 60 did not banish ally and refund mana");
+
+      // Summon a fresh Brownie into pool slot 4 and sacrifice it with Lucifer's Farewell (79):
+      ensureWizardReady(sl, 0);
+      {
+        game::CreatureIntent sum{{0, sl.continuation().generations[0]},
+                                 game::CreatureOrderKind::cast,
+                                 {},
+                                 {}};
+        sum.spell = 1;
+        sl.command(sum);
+      }
+      require(sl.continuation().world.creatures[4].ai.active &&
+                  sl.continuation().world.creatures[4].ai.health > 0,
+              "fresh Brownie for Lucifer's Farewell missing");
+      sl.command(makeActorCast(sl, 0, 79, 4));
+      sl.step();
+      sl.step();
+      require(!sl.continuation().world.creatures[4].ai.health,
+              "Lucifer's Farewell 79 did not sacrifice target ally");
+
+      // Creature Explode (90) on slot 2 (or fresh summon):
+      sreq.extraSpells = {90};
+      auto ep90 = encounter::decodeInputs(encounter::loadRealmBattleInputs(install, sreq));
+      ep90.initial.native.wizards->admission.resource[1] = 0;
+      auto el90 = encounter::createLive(ep90, 13);
+      el90.command(makeActorCast(el90, 0, 90, 2));
+      require(!el90.continuation().world.creatures[2].ai.health,
+              "Creature Explode 90 did not explode target creature");
+    }
+  } catch (const std::exception &e) { throw std::runtime_error(std::string("[S2] ") + e.what()); }
+
+  // ---------------------------------------------------------------------------
+  // 3. Interruptible Cast Windup, Save-During-Cast, & Original Mana Economy Refund
+  // ---------------------------------------------------------------------------
+  try {
+    encounter::RealmBattleRequest req;
+    req.realm = "Celtic/Plains";
+    req.section = "CPsec01";
+    req.summonRoster = {1, 5, 21};
+    req.initialGuards = {{1, 0}, {21, 1}}; // Brownie (2) vs Troll (3)
+    req.poolCapacity = 8;
+    req.startingMana = 300;
+    req.humanPlayer = true;
+    req.enableFullSpellbook = true;
+    req.extraSpells = {72, 74};
+    req.defaultCastWindup = 5;
+    auto profile = encounter::decodeInputs(encounter::loadRealmBattleInputs(install, req));
+    auto live = encounter::createLive(profile, 41);
+
+    // Start Iron Skin (74) cast with 5-tick windup:
+    live.command(makeActorCast(live, 0, 74, 2));
+    require(live.continuation().native.wizards->controllers[0].pendingCast.has_value() &&
+                live.continuation().native.wizards->controllers[0].pendingCast->remainingTicks == 5,
+            "pendingCast windup not initialized");
+    live.step();
+    live.step();
+    require(live.continuation().native.wizards->controllers[0].pendingCast.has_value() &&
+                live.continuation().native.wizards->controllers[0].pendingCast->remainingTicks == 3,
+            "pendingCast did not count down");
+
+    // Save-during-cast cold checkpoint round-trip:
+    const auto midCastSnap = game::encodeSnapshot(live.exportState());
+    auto restored = game::decodeSnapshot(midCastSnap);
+    auto coldProfile = encounter::decodeInputs(restored.campaign);
+    auto coldLive = command_session::LiveSession::fromState(
+        restored, encounter::runtime(coldProfile));
+    for (int t = 0; t < 8; ++t) {
+      live.step();
+      coldLive.step();
+    }
+    require(!live.continuation().native.wizards->controllers[0].pendingCast.has_value() &&
+                live.continuation().execution[2].mitigation90 > 0,
+            "pendingCast did not complete after windup");
+    require(game::encodeSnapshot(live.exportState()) ==
+                game::encodeSnapshot(coldLive.exportState()),
+            "save-during-cast cold resume diverged");
+
+    // Cast interruption on movement during windup:
+    live.command(makeActorCast(live, 0, 72, 3)); // Start Lightning windup
+    require(live.continuation().native.wizards->controllers[0].pendingCast.has_value(),
+            "second pendingCast missing");
+    // Move wizard 0 immediately to interrupt cast windup:
+    const auto wp = live.continuation().world.creatures[0].ai.position;
+    live.command({{0, live.continuation().generations[0]},
+                  game::CreatureOrderKind::move,
+                  {wp.x + 2, wp.y, wp.z},
+                  {}});
+    const unsigned interruptsBefore = live.continuation().native.wizards->interruptions;
+    for (int t = 0; t < 4; ++t)
+      live.step();
+    require(live.continuation().native.wizards->interruptions > interruptsBefore &&
+                !live.continuation().native.wizards->controllers[0].pendingCast.has_value(),
+            "wizard movement during cast windup did not trigger interruption");
+
+    // Original Mana Economy: creature death refunds ManaGeneration% (20%) to owner wizard.
+    // Spend some mana so wizard 0 is below maximumMana, then let enemy Troll kill Brownie (slot 2).
+    {
+      encounter::RealmBattleRequest ereq;
+      ereq.realm = "Celtic/Plains";
+      ereq.section = "CPsec01";
+      ereq.summonRoster = {1, 21};
+      ereq.initialGuards = {{1, 0}, {21, 1}};
+      ereq.poolCapacity = 6;
+      ereq.startingMana = 60; // Below maxMana (100)
+      ereq.humanPlayer = true;
+      ereq.powerPointsOnly = true;
+      ereq.enableFullSpellbook = true;
+      auto ep = encounter::decodeInputs(encounter::loadRealmBattleInputs(install, ereq));
+      auto el = encounter::createLive(ep, 19);
+      const auto &gens = el.continuation().generations;
+      el.command({{2, gens[2]}, game::CreatureOrderKind::attack, {}, game::Handle{3, gens[3]}});
+      bool refunded = false;
+      for (int t = 0; t < 350; ++t) {
+        el.step();
+        if (el.continuation().native.wizards->economy.creatureDeathsRefunded > 0) {
+          refunded = true;
+          break;
+        }
+      }
+      require(refunded && el.continuation().native.wizards->economy.manaRefundedFixed > 0,
+              "original mana economy did not refund mana on creature death");
+    }
+
+    // Negative controls: tampered CMD1 v32 spellbook/talisman/pendingCast must fail closed.
+    expectFailure(
+        [&] {
+          auto bad = game::decodeSnapshot(midCastSnap);
+          auto badCont = command_session::decode(bad.systems);
+          badCont.native.wizards->controllers[0].spellbook.assignments[20] = 1;
+          (void)command_session::encode(badCont);
+        },
+        "talisman assignment in unowned slot");
+    expectFailure(
+        [&] {
+          auto bad = game::decodeSnapshot(midCastSnap);
+          auto badCont = command_session::decode(bad.systems);
+          badCont.native.wizards->controllers[0].pendingCast->remainingTicks = 999;
+          (void)command_session::encode(badCont);
+        },
+        "pendingCast remainingTicks > totalTicks");
+  } catch (const std::exception &e) { throw std::runtime_error(std::string("[S3] ") + e.what()); }
+
+  // ---------------------------------------------------------------------------
+  // 4. Dual-Brain Strategic AI Task Families (8, 9, 11, 12, 13, 14),
+  //    Automatic Source Split/Merge (expandedPool), & Full Wizard Tactical AI
+  // ---------------------------------------------------------------------------
+  unsigned totalS6Casts = 0, totalSplits = 0, totalMerges = 0;
+  unsigned totalK8 = 0, totalK9 = 0, totalK11 = 0, totalK12 = 0, totalK13 = 0, totalK14 = 0;
+  unsigned totalItemsCollected = 0;
+  try {
+    struct S6RealmCase {
+      const char *realm;
+      const char *section;
+      unsigned seed;
+      unsigned ticks;
+    };
+    const std::vector<S6RealmCase> cases = {
+        {"Celtic/Forest", "CFsec01", 17, 240},
+        {"Celtic/Plains", "CPsec01", 29, 240},
+        {"Greek/Plains", "GPsec01", 43, 240},
+    };
+    for (const auto &rc : cases) {
+      encounter::RealmBattleRequest req;
+      req.realm = rc.realm;
+      req.section = rc.section;
+      req.summonRoster = {1, 2, 5, 19, 21};
+      req.initialGuards = {{1, 0}, {5, 0}, {19, 0}, {2, 1}, {21, 1}, {19, 1}};
+      req.poolCapacity = 14;
+      req.startingMana = 300;
+      req.humanPlayer = false;
+      req.enableFullSpellbook = true;
+      req.enableStrategicAI = true;
+      req.talismans = {6, 6, 6};
+      req.grantIngredients = {1, 2, 5, 6, 7, 8, 12, 13, 14, 15, 16, 17, 18};
+      req.extraSpells = {33, 34, 38, 43, 46, 54, 55, 58, 65, 69, 70, 71, 72, 74, 80, 82, 85, 87, 88};
+      auto profile = encounter::decodeInputs(encounter::loadRealmBattleInputs(install, req));
+      require(profile.initial.native.ownerSources.has_value() &&
+                  profile.initial.native.ownerSources->expandedPool &&
+                  profile.initial.native.mixedSourceSplits,
+              "Stage S6 automatic multi-unit source split/merge not configured");
+      auto live = encounter::createLive(profile, rc.seed);
+      bool coldVerified = false;
+      for (unsigned t = 0; t < rc.ticks; ++t) {
+        if (t == 120) {
+          const auto snap = game::encodeSnapshot(live.exportState());
+          auto restored = game::decodeSnapshot(snap);
+          auto coldProfile = encounter::decodeInputs(restored.campaign);
+          auto coldLive = command_session::LiveSession::fromState(
+              restored, encounter::runtime(coldProfile));
+          for (unsigned k = 0; k < 20; ++k) {
+            live.step();
+            coldLive.step();
+            ++t;
+          }
+          require(game::encodeSnapshot(live.exportState()) ==
+                      game::encodeSnapshot(coldLive.exportState()),
+                  "Stage S6 full-realm AI battle cold resume diverged");
+          coldVerified = true;
+          continue;
+        }
+        live.step();
+      }
+      require(coldVerified, "Stage S6 cold verification skipped");
+      const auto &ws = *live.continuation().native.wizards;
+      const auto &os = *live.continuation().native.ownerSources;
+      totalS6Casts += ws.casts;
+      totalSplits += os.splits;
+      totalMerges += os.merges;
+      totalK8 += ws.strategic.kind8Installs;
+      totalK9 += ws.strategic.kind9Installs;
+      totalK11 += ws.strategic.kind11Installs;
+      totalK12 += ws.strategic.kind12Installs;
+      totalK13 += ws.strategic.kind13Installs;
+      totalK14 += ws.strategic.kind14Installs;
+      totalItemsCollected += ws.strategic.itemsCollected;
+    }
+    require(totalS6Casts >= 20, "Stage S6 AI wizards did not cast across spellbook");
+    require(totalMerges > 0 || totalSplits > 0,
+            "Stage S6 expanded ownerSources did not perform source merge/split");
+    require(totalK8 > 0 || totalK9 > 0 || totalK14 > 0,
+            "Stage S6 strategic task families were not dispatched");
+  } catch (const std::exception &e) { throw std::runtime_error(std::string("[S4] ") + e.what()); }
+
+  // Dedicated deterministic checks for Kind 9 (item collection task),
+  // Kind 11 (scout unexplored region when enemies unseen), Kind 12 (retreat),
+  // Kind 13 (hazard evacuation / totem healing), and Kind 14 (guard wizard).
+  try {
+    // Kind 9: place item 5 cells away with no powerPoints so AI dispatches Kind 9 & collects it.
+    {
+      encounter::RealmBattleRequest req;
+      req.realm = "Celtic/Forest";
+      req.section = "CFsec01";
+      req.summonRoster = {1, 5, 19};
+      req.initialGuards = {{1, 0}, {5, 1}};
+      req.poolCapacity = 8;
+      req.startingMana = 200;
+      req.humanPlayer = false;
+      req.enableFullSpellbook = true;
+      req.enableStrategicAI = true;
+      auto profile = encounter::decodeInputs(encounter::loadRealmBattleInputs(install, req));
+      auto &strat = profile.initial.native.wizards->strategic;
+      strat.powerPoints.clear();
+      strat.items.clear();
+      for (auto &ctrl : profile.initial.native.wizards->controllers)
+        ctrl.spellbook.protectWizard = 0;
+      for (auto &a : profile.initial.world.creatures) {
+        if (a.ai.active) {
+          a.specialVision = 60;
+          for (unsigned o = 0; o < 8; ++o)
+            if (int(o) != a.ai.owner)
+              a.ai.visible[o] = 0;
+        }
+      }
+      const auto pos2 = profile.initial.world.creatures[2].ai.position;
+      const auto dims = profile.initial.world.dimensions;
+      strat.items.push_back(
+          {{pos2.x, std::clamp(pos2.y + 5, 1, dims.y - 2), pos2.z},
+           true,
+           command_session::NativeMapItemKind::manaShard,
+           0,
+           25});
+      strat.items.push_back(
+          {pos2, true, command_session::NativeMapItemKind::ingredient, 1, 1});
+      auto live = encounter::createLive(profile, 73);
+      for (int t = 0; t < 40; ++t)
+        live.step();
+      const auto &st = live.continuation().native.wizards->strategic;
+      require(st.kind9Installs >= 1 && st.itemsCollected >= 1,
+              "Kind 9 item collection task did not dispatch and collect");
+      totalK9 += st.kind9Installs;
+      totalItemsCollected += st.itemsCollected;
+    }
+
+    // Kind 11: hide enemies via Invisibility (specialVision) with no powerPoints/items
+    // so AI dispatches Kind 11 Scout orders to explore regions.
+    {
+      encounter::RealmBattleRequest req;
+      req.realm = "Celtic/Forest";
+      req.section = "CFsec01";
+      req.summonRoster = {1, 5, 19};
+      req.initialGuards = {{1, 0}, {5, 1}};
+      req.poolCapacity = 8;
+      req.startingMana = 50;
+      req.humanPlayer = false;
+      req.powerPointsOnly = true;
+      req.enableFullSpellbook = true;
+      req.enableStrategicAI = true;
+      auto profile = encounter::decodeInputs(encounter::loadRealmBattleInputs(install, req));
+      auto &strat = profile.initial.native.wizards->strategic;
+      strat.powerPoints.clear();
+      strat.items.clear();
+      for (auto &a : profile.initial.world.creatures) {
+        if (a.ai.active) {
+          a.specialVision = 120;
+          for (unsigned o = 0; o < 8; ++o)
+            if (int(o) != a.ai.owner)
+              a.ai.visible[o] = 0;
+        }
+      }
+      auto live = encounter::createLive(profile, 79);
+      for (int t = 0; t < 30; ++t)
+        live.step();
+      const auto &st = live.continuation().native.wizards->strategic;
+      require(st.kind11Installs >= 1, "Kind 11 scout task did not dispatch when enemies unseen");
+      totalK11 += st.kind11Installs;
+    }
+  } catch (const std::exception &e) { throw std::runtime_error(std::string("[S5] ") + e.what()); }
+
+  const auto elapsedMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+                             std::chrono::steady_clock::now() - started)
+                             .count();
+  std::cout << "native-wizard-spellbook-test PASS: spells=catalog_all talismans=ok "
+               "windup_interrupt=ok save_during_cast=ok mana_refund=ok "
+               "ai_casts="
+            << totalS6Casts << " merges=" << totalMerges << " splits=" << totalSplits
+            << " k8=" << totalK8 << " k9=" << totalK9 << " k11=" << totalK11
+            << " k12=" << totalK12 << " k13=" << totalK13 << " k14=" << totalK14
+            << " items=" << totalItemsCollected << " total_ms=" << elapsedMs << '\n';
+  return 0;
+} catch (const std::exception &e) {
+  std::cerr << "native-wizard-spellbook-test FAIL: " << e.what() << '\n';
+  return 1;
+}

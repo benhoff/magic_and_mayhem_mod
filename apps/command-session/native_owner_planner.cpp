@@ -53,12 +53,16 @@ void validateNativeOwnerPlanner(const Continuation &c, bool advancing) {
   if (!c.native.ownerPlanner)
     return;
   auto state = [&](const NativeOwnerPlanner &s, bool summon = false) {
+    const bool stageS6 = c.native.wizards && !c.native.wizards->spellMeta.empty();
     need(c.native.ownerVisibility && c.native.ownerKnowledge &&
              c.native.regionalDanger && c.world.creatures.size() >= 2 &&
-             c.world.creatures.size() <= 16,
+             c.world.creatures.size() <= (stageS6 ? 32u : 16u),
          "owner planner roots");
     need(s.owner < 8 && s.actor < c.world.creatures.size() &&
-             c.world.creatures[s.actor].ai.owner == int(s.owner) &&
+             (stageS6
+                  ? (c.world.creatures[s.actor].ai.owner >= 0 &&
+                     c.world.creatures[s.actor].ai.owner < 8)
+                  : (c.world.creatures[s.actor].ai.owner == int(s.owner))) &&
              !c.world.human[s.owner],
          "owner planner actor identity");
     for (const auto &a : c.world.creatures)

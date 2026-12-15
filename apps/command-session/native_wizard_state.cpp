@@ -6,6 +6,54 @@
 #include <set>
 #include <stdexcept>
 namespace mnm::command_session {
+void recomputeWizardSpellbook(
+    NativeWizardController &controller,
+    const std::vector<NativeIngredientRecipe> &recipes) {
+  if (!controller.spellbook.enabled)
+    return;
+  controller.learned = controller.spellbook.innateSpells;
+  if (recipes.size() != 21)
+    return;
+  std::array<unsigned, 21> used{};
+  for (unsigned a = 0; a < 3; ++a) {
+    const unsigned cap = std::min(controller.spellbook.talismanCounts[a], 21u);
+    for (unsigned slot = 0; slot < cap; ++slot) {
+      const int item = controller.spellbook.assignments[a * 21u + slot];
+      if (item < 0 || item >= 21)
+        continue;
+      if (used[unsigned(item)] >= controller.spellbook.ingredients[unsigned(item)])
+        continue;
+      ++used[unsigned(item)];
+      const unsigned spell = recipes[unsigned(item)].spell[a];
+      if (spell > 0 && spell < 104 && isCatalogSpell(spell))
+        controller.learned[spell] = true;
+    }
+  }
+}
+
+bool assignWizardTalisman(NativeWizardController &controller,
+                          const std::vector<NativeIngredientRecipe> &recipes,
+                          unsigned alignment, unsigned slotIndex,
+                          int ingredientId) {
+  if (!controller.spellbook.enabled || alignment >= 3 ||
+      slotIndex >= controller.spellbook.talismanCounts[alignment] ||
+      slotIndex >= 21 || ingredientId < -1 || ingredientId >= 21)
+    return false;
+  const unsigned idx = alignment * 21u + slotIndex;
+  if (ingredientId >= 0) {
+    unsigned used = 0;
+    for (unsigned i = 0; i < 63; ++i) {
+      if (i != idx && controller.spellbook.assignments[i] == ingredientId)
+        ++used;
+    }
+    if (used >= controller.spellbook.ingredients[unsigned(ingredientId)])
+      return false;
+  }
+  controller.spellbook.assignments[idx] = ingredientId;
+  recomputeWizardSpellbook(controller, recipes);
+  return true;
+}
+
 void validateNativeWizards(const Continuation &c) {
   auto need = [](bool b, const char *why) {
     if (!b)
@@ -158,9 +206,84 @@ void validateNativeWizards(const Continuation &c) {
         need(!p->serial && !p->started && !p->expires && !p->issued,
              "native wizard unsaved task identity");
     };
-    plan(v.candidate, false);
-    plan(v.best, false);
-    plan(v.active, true);
+    for (auto &p : {&v.candidate, &v.best, &v.active})
+      plan(*p, p == &v.active);
+    if (v.spellbook.enabled) {
+      need(s.ingredientRecipes.size() == 21,
+           "wizard spellbook requires 21 ingredient recipes");
+      need(v.spellbook.alignmentBalance >= -1000 &&
+               v.spellbook.alignmentBalance <= 1000 &&
+               v.spellbook.controlLimit >= 1 && v.spellbook.controlLimit <= 32 &&
+               v.spellbook.magicResistance <= 1000 &&
+               v.spellbook.intelligence <= 1000,
+           "wizard spellbook stats out of bounds");
+      std::array<unsigned, 21> used{};
+      for (unsigned a = 0; a < 3; ++a) {
+        need(v.spellbook.talismanCounts[a] <= 21,
+             "wizard talisman alignment count bound");
+        for (unsigned slot = 0; slot < 21; ++slot) {
+          const int item = v.spellbook.assignments[a * 21u + slot];
+          need(item >= -1 && item < 21, "wizard talisman ingredient id");
+          if (slot >= v.spellbook.talismanCounts[a])
+            need(item == -1, "ingredient assigned to unowned talisman slot");
+          else if (item >= 0)
+            ++used[unsigned(item)];
+        }
+      }
+      for (unsigned i = 0; i < 21; ++i)
+        need(v.spellbook.ingredients[i] <= 99 &&
+                 used[i] <= v.spellbook.ingredients[i],
+             "wizard ingredient quantity exceeded");
+    }
+    if (v.pendingCast) {
+      const auto &pc = *v.pendingCast;
+      need(isCatalogSpell(pc.spell) && v.learned[pc.spell] &&
+               (pc.target == UINT32_MAX || pc.target < n) && cell(pc.aim) &&
+               pc.startedTick <= s.tick && pc.remainingTicks <= pc.totalTicks &&
+               pc.totalTicks <= 1000 &&
+               pc.reservedManaFixed <= v.maximumMana * 256u,
+           "native wizard pending cast state");
+    }
+  }
+  need(s.spellMeta.empty() || s.spellMeta.size() == 104,
+       "native wizard extended spell metadata size");
+  for (const auto &meta : s.spellMeta)
+    need(meta.damage >= 0 && meta.damage <= 100000 &&
+             meta.strength >= 0 && meta.strength <= 100000 &&
+             meta.radius <= 32 && meta.alignment <= 2 &&
+             meta.balanceAmount <= 10000 && meta.castWindup <= 1000,
+         "native wizard spell metadata bounds");
+  need(s.ingredientRecipes.empty() || s.ingredientRecipes.size() == 21,
+       "native wizard ingredient recipes size");
+  for (const auto &r : s.ingredientRecipes)
+    for (unsigned sp : r.spell)
+      need(sp < 104, "native wizard ingredient recipe spell id");
+  need(s.economy.manaGenerationPercent <= 200 &&
+           s.economy.manaRecoveryDelay >= 1 &&
+           s.economy.manaRecoveryDelay <= 10000 &&
+           s.economy.manaRecovery <= 1024 &&
+           s.economy.healthReductionPercent <= 100,
+       "native wizard mana economy bounds");
+  if (s.strategic.enabled) {
+    need(s.strategic.powerPoints.size() <= 128 &&
+             s.strategic.items.size() <= 128 &&
+             s.strategic.orders.size() <= 128,
+         "native strategic state bounds");
+    for (const auto &pt : s.strategic.powerPoints)
+      need(cell(pt), "native strategic power point out of bounds");
+    for (const auto &it : s.strategic.items)
+      need(cell(it.position) && unsigned(it.kind) <= 3 &&
+               it.itemId < 104 && it.magnitude <= 10000,
+           "native strategic map item bounds");
+    for (const auto &ord : s.strategic.orders) {
+      need(ord.owner < 8 && ord.kind <= 14 && cell(ord.destination) &&
+               ord.started <= s.tick && ord.expires >= ord.started &&
+               ord.expires - ord.started <= 1000000 &&
+               !ord.members.empty() && ord.members.size() <= n,
+           "native strategic order bounds");
+      for (unsigned m : ord.members)
+        need(m < n, "native strategic order member out of bounds");
+    }
   }
   need(s.retirements + serials.size() == s.nextSerial - 1,
        "native wizard task conservation");
@@ -216,6 +339,44 @@ void validateNativeWizards(const Continuation &c) {
          "mixed defence task serial collision");
   for (const auto &e : s.effects)
     if (e.active) {
+      if (e.extended) {
+        const auto &ex = *e.extended;
+        need(e.generation && isCatalogSpell(e.spell) &&
+                 ex.kind != NativeExtendedEffectKind::none &&
+                 unsigned(ex.kind) <= unsigned(NativeExtendedEffectKind::terrainEdit) &&
+                 ex.source < n &&
+                 (ex.target == UINT32_MAX || ex.target < n) &&
+                 ex.owner < 8 && cell(ex.origin) && cell(ex.aim) &&
+                 ex.radius <= 32 && ex.damage >= 0 && ex.damage <= 100000 &&
+                 ex.strength >= 0 && ex.strength <= 100000 &&
+                 ex.remainingTicks <= 1000000 &&
+                 ex.pulseInterval >= 1 && ex.pulseInterval <= 10000 &&
+                 ex.hopsRemaining <= 64 &&
+                 ex.visitedActors.size() <= 128 &&
+                 ex.trailCells.size() <= 128,
+             "native wizard extended effect state");
+        for (unsigned actorId : ex.visitedActors)
+          need(actorId < n, "native wizard extended effect visited actor");
+        for (const auto &tc : ex.trailCells)
+          need(cell(tc), "native wizard extended effect trail cell");
+        if (ex.kind == NativeExtendedEffectKind::areaProjectile) {
+          const auto &p = e.placement;
+          need(p.active && p.initialized &&
+                   p.units[0] < unsigned(c.world.dimensions.x) * 32u &&
+                   p.units[1] < unsigned(c.world.dimensions.y) * 32u &&
+                   p.units[2] < unsigned(c.world.dimensions.z) * 16u &&
+                   p.position == std::array<unsigned, 3>{p.units[0] >> 5,
+                                                         p.units[1] >> 5,
+                                                         p.units[2] >> 4} &&
+                   p.cell == (p.position[2] * unsigned(c.world.dimensions.y) +
+                              p.position[1]) *
+                                     unsigned(c.world.dimensions.x) +
+                                 p.position[0] &&
+                   e.movement.movement.motion.changes <= 8192,
+               "native wizard area projectile placement");
+        }
+        continue;
+      }
       need(e.generation && (e.spell == 41 || e.spell == 42 || e.spell == 73),
            "native wizard effect kind");
       const unsigned expectedAsset = e.spell == 41 ? s.cureAsset : e.spell == 42 ? s.bloodLustAsset : s.projectileAsset;
@@ -296,15 +457,38 @@ void validateNativeWizardConfiguration(const Continuation &c, const Continuation
            x.aimXY == (x.width == 1 ? 16 : 32) && x.aimZ == int(x.height) * 8 &&
            x.movementKind >= 1 && x.movementKind <= 3);
     } else {
-      need(x.ai.type==y.ai.type && x.ai.kind==y.ai.kind && x.ai.owner==y.ai.owner &&
+      // Subversion (spell 54) may legally transfer creature ownership between owners.
+      const bool ownerMutable = !b.spellMeta.empty() && x.ai.kind == 1;
+      need(x.ai.type==y.ai.type && x.ai.kind==y.ai.kind &&
+           (ownerMutable ? (x.ai.owner >= 0 && x.ai.owner < 8) : (x.ai.owner == y.ai.owner)) &&
            x.ai.maximumHealth==y.ai.maximumHealth && x.width==y.width && x.height==y.height &&
            x.aimXY==y.aimXY && x.aimZ==y.aimZ && x.movementKind==y.movementKind && x.ai.hth==y.ai.hth);
     }
   }
   for(unsigned i=0;i<a.controllers.size();++i){
     const auto &x=a.controllers[i], &y=b.controllers[i];
-    need(x.actor==y.actor && x.maximumMana==y.maximumMana && x.producing==y.producing && x.learned==y.learned);
+    // When spellbooks are enabled, learned spells dynamically reflect talisman/ingredient changes.
+    need(x.actor==y.actor && x.maximumMana==y.maximumMana && x.producing==y.producing &&
+         (y.spellbook.enabled ? x.spellbook.enabled : (x.learned==y.learned)));
   }
+  need(a.spellMeta.size()==b.spellMeta.size() &&
+       a.ingredientRecipes.size()==b.ingredientRecipes.size());
+  for(unsigned i=0;i<a.spellMeta.size();++i){
+    const auto &x=a.spellMeta[i], &y=b.spellMeta[i];
+    need(x.damage==y.damage && x.strength==y.strength && x.radius==y.radius &&
+         x.allowedTargets==y.allowedTargets && x.alignment==y.alignment &&
+         x.balanceAmount==y.balanceAmount && x.checkMR==y.checkMR &&
+         x.checkIT==y.checkIT && x.checkBR==y.checkBR && x.castWindup==y.castWindup);
+  }
+  for(unsigned i=0;i<a.ingredientRecipes.size();++i)
+    need(a.ingredientRecipes[i].spell==b.ingredientRecipes[i].spell &&
+         a.ingredientRecipes[i].weight==b.ingredientRecipes[i].weight);
+  need(a.economy.originalRules==b.economy.originalRules &&
+       a.economy.manaGenerationPercent==b.economy.manaGenerationPercent &&
+       a.economy.manaRecoveryDelay==b.economy.manaRecoveryDelay &&
+       a.economy.manaRecovery==b.economy.manaRecovery &&
+       a.economy.healthReductionPercent==b.economy.healthReductionPercent &&
+       a.economy.alignDrift==b.economy.alignDrift);
   for(unsigned i=0;i<a.spells.size();++i){
     const auto &x=a.spells[i], &y=b.spells[i];
     need(x.magnitude==y.magnitude && x.duration==y.duration && x.range==y.range && x.speed==y.speed);

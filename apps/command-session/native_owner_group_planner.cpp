@@ -186,7 +186,8 @@ void updateNativeOwnerGroupPlanner(Continuation &c,
       const auto members = nativeOwnerSourceActors(s);
       for (auto slot : members)
         if (!c.world.creatures.at(slot).ai.active ||
-            !c.world.creatures.at(slot).ai.health)
+            !c.world.creatures.at(slot).ai.health ||
+            c.world.creatures.at(slot).ai.owner != int(s.owner))
           return false;
       std::vector<int> raw, net, threat;
       for (auto slot : members) {
@@ -259,7 +260,7 @@ void updateNativeOwnerGroupPlanner(Continuation &c,
     return false;
   };
   auto plan = [&](int &budget) {
-    if (!actor.ai.active || !actor.ai.health)
+    if (!actor.ai.active || !actor.ai.health || actor.ai.owner != int(s.owner))
       return;
     if (executeOnly)
       return;

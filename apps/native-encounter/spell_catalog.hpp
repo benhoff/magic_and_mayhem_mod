@@ -1,0 +1,76 @@
+#pragma once
+#include "../../assets/persistence.hpp"
+#include "../../assets/wizard.hpp"
+#include "../../reconstruction/casting/admission.hpp"
+#include "encounter.hpp"
+#include <array>
+#include <functional>
+#include <optional>
+#include <vector>
+
+namespace mnm::encounter {
+
+// Parse full CFG/Encrypted/spells.cfg, chaos.cfg, and mitems.cfg into NativeWizardState.
+void loadSpellCatalogMetadata(const assets::Config &spellsCfg,
+                              const assets::Config &chaosCfg,
+                              const assets::Config &mitemsCfg,
+                              cs::NativeWizardState &state);
+
+// Initialize a wizard's talisman/ingredient spellbook from WizardDefinition + recipes.
+void initializeWizardSpellbook(
+    cs::NativeWizardController &controller,
+    const assets::WizardDefinition &wzd,
+    const std::vector<cs::NativeIngredientRecipe> &recipes,
+    const std::vector<unsigned> &innateSpells,
+    const std::vector<unsigned> &grantIngredients = {},
+    const std::optional<std::array<unsigned, 3>> &overrideTalismans = std::nullopt);
+
+// Update a wizard's alignment balance on cast and drift toward neutral per tick.
+void applySpellAlignmentBalance(cs::NativeWizardState &state, unsigned actor,
+                                unsigned spell);
+
+// Adjust a Teleport destination cell to a legal ground stand near aim.
+bool adjustTeleportDestination(const cs::Continuation &c, const Profile &profile,
+                               unsigned actor, cs::model::Cell &destination);
+
+// Execute Teleport (spell 55) relocation with occupancy/route/region cleanup.
+bool performTeleport(cs::Continuation &c, const Profile &profile,
+                     cs::model::OwnedCreatureCommands &commands, unsigned actor,
+                     cs::model::Cell destination);
+
+// Execute Creature Explode (spell 90) / Lucifer's Farewell (spell 79) AoE blast.
+void performCreatureExplosion(cs::Continuation &c, const Profile &profile,
+                              const cs::NativeConsequences &fx, unsigned source,
+                              unsigned victim, int damage, unsigned radius);
+
+// Execute Raise Dead (spell 52) or Illusion (spell 86) into dynamic summon pool.
+bool performSpecialSummon(cs::Continuation &c, const Profile &profile,
+                          cs::model::OwnedCreatureCommands &commands,
+                          unsigned actor, unsigned spell, unsigned target,
+                          cs::model::Cell aim);
+
+// Create an extended spell effect record in slot from cast::admitCast secondary.
+void createExtendedSpellEffect(cs::Continuation &c, const Profile &profile,
+                               cs::model::OwnedCreatureCommands &commands,
+                               const cs::NativeConsequences &fx, unsigned slot,
+                               unsigned deliveryType,
+                               const reconstruction::casting::CastEffectDescriptor &d);
+
+// Advance all active extended effects and secondary status expirations by 1 tick.
+void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
+                                  cs::model::OwnedCreatureCommands &commands,
+                                  const cs::NativeConsequences &fx);
+
+// Advance interruptible pending cast windups; invokes commitCast on completion.
+void advancePendingWizardCasts(
+    cs::Continuation &c, const Profile &profile,
+    const std::function<void(unsigned actor, unsigned spell, unsigned target,
+                             cs::model::Cell aim)> &commitCast);
+
+// Check whether a spell requires an enemy actor, friendly actor, or ground aim.
+bool spellIsHostileActorTarget(unsigned spell);
+bool spellIsFriendlyActorTarget(unsigned spell);
+bool isActorInsideHostileHazard(const cs::Continuation &c, unsigned actor,
+                                cs::model::Cell pos);
+
+} // namespace mnm::encounter

@@ -1,5 +1,6 @@
 #include "realm_battle.hpp"
 #include "species.hpp"
+#include "spell_catalog.hpp"
 #include "../../assets/dat.hpp"
 #include "../../assets/effect_animation_catalog.hpp"
 #include "../../assets/mps.hpp"
@@ -387,6 +388,10 @@ game::Bytes loadRealmBattleInputs(const std::filesystem::path &install,
     flags |= 2u;
   if (request.sealBorder)
     flags |= 4u;
+  if (request.enableFullSpellbook)
+    flags |= 8u;
+  if (request.enableStrategicAI)
+    flags |= 16u;
 
   game::Bytes out{'M', 'N', 'M', 'B', 'A', 'T', '0', '1'};
   putWord(out, flags);
@@ -423,6 +428,19 @@ game::Bytes loadRealmBattleInputs(const std::filesystem::path &install,
     putWord(out, sp);
     putBlob(out, readCaseInsensitive(install / meta->animationPath));
   }
+  if (request.enableFullSpellbook || request.enableStrategicAI) {
+    putBlob(out, readCaseInsensitive(install / "CFG/Encrypted/chaos.cfg"));
+    putBlob(out, readCaseInsensitive(install / "CFG/Encrypted/mitems.cfg"));
+    putWord(out, request.defaultCastWindup);
+    for (unsigned a = 0; a < 3; ++a)
+      putWord(out, request.talismans[a]);
+    putWord(out, unsigned(request.extraSpells.size()));
+    for (unsigned sp : request.extraSpells)
+      putWord(out, sp);
+    putWord(out, unsigned(request.grantIngredients.size()));
+    for (unsigned item : request.grantIngredients)
+      putWord(out, item);
+  }
   return out;
 }
 
@@ -430,10 +448,12 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
   need(isRealmBattle(bytes), "realm battle input version");
   std::size_t at = 8;
   const unsigned flags = takeWord(bytes, at);
-  need((flags & ~7u) == 0, "realm battle unknown flags");
+  need((flags & ~31u) == 0, "realm battle unknown flags");
   const bool humanPlayer = (flags & 1u) != 0;
   const bool powerPointsOnly = (flags & 2u) != 0;
   const bool sealBorder = (flags & 4u) != 0;
+  const bool enableFullSpellbook = (flags & 8u) != 0;
+  const bool enableStrategicAI = (flags & 16u) != 0;
 
   const unsigned poolCapacity = takeWord(bytes, at);
   const unsigned startingMana = takeWord(bytes, at);
@@ -547,6 +567,36 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
     p.maximum = std::max(p.maximum, loaded.maximumHealth);
     p.dynamicSpecies.emplace(spType, std::move(loaded));
   }
+  std::optional<assets::Config> chaosCfg, mitemsCfg;
+  unsigned defaultCastWindup = 0;
+  std::array<unsigned, 3> talismans{{4u, 4u, 4u}};
+  std::vector<unsigned> extraSpells, grantIngredients;
+  if (enableFullSpellbook || enableStrategicAI) {
+    chaosCfg = unpackConfig(takeBlob(bytes, at));
+    mitemsCfg = unpackConfig(takeBlob(bytes, at));
+    defaultCastWindup = takeWord(bytes, at);
+    need(defaultCastWindup <= 1000, "realm battle cast windup bound");
+    for (unsigned a = 0; a < 3; ++a) {
+      talismans[a] = takeWord(bytes, at);
+      need(talismans[a] <= 21, "realm battle talisman count bound");
+    }
+    const unsigned extraCount = takeWord(bytes, at);
+    need(extraCount <= 104, "realm battle extra spell count bound");
+    extraSpells.reserve(extraCount);
+    for (unsigned i = 0; i < extraCount; ++i) {
+      const unsigned sp = takeWord(bytes, at);
+      need(sp < 104 && cs::isCatalogSpell(sp), "realm battle extra spell id");
+      extraSpells.push_back(sp);
+    }
+    const unsigned grantCount = takeWord(bytes, at);
+    need(grantCount <= 64, "realm battle grant ingredient count bound");
+    grantIngredients.reserve(grantCount);
+    for (unsigned i = 0; i < grantCount; ++i) {
+      const unsigned item = takeWord(bytes, at);
+      need(item < 21, "realm battle grant ingredient id");
+      grantIngredients.push_back(item);
+    }
+  }
   need(at == bytes.size(), "realm battle trailing data");
 
   // Wizard creature type 0 profile.
@@ -630,6 +680,13 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
   }
   p.native.maintenance.localOwner = 0;
   p.native.maintenance.drainDivisor = 1;
+  if (enableFullSpellbook || enableStrategicAI) {
+    p.native.maintenance.poisonInterval =
+        unsigned(std::max(1, configInt(*chaosCfg, "POISON_POINTS", "PoisonDelay", 4)));
+    p.native.maintenance.statusInterval = 10;
+    p.native.maintenance.statusDamage = 10;
+    p.native.maintenance.effectDamage = 4;
+  }
 
   const auto &firstSp = p.dynamicSpecies.at(roster.front());
   p.melee.base = firstSp.hth[roster.front()];
@@ -687,6 +744,14 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
   }
   for (unsigned sp : {41u, 42u, 73u})
     need(ws.admission.spells[sp].cost > 0, "realm battle utility spell cost");
+  if (enableFullSpellbook) {
+    loadSpellCatalogMetadata(spells, *chaosCfg, *mitemsCfg, ws);
+    if (defaultCastWindup > 0) {
+      for (unsigned sp = 1; sp < 104; ++sp)
+        if (cs::isCatalogSpell(sp))
+          ws.spellMeta[sp].castWindup = defaultCastWindup;
+    }
+  }
 
   const auto cure = recipes.entries.at(
       reconstruction::selectEffectAnimation(77, 41, {}, UINT32_MAX, {}));
@@ -733,10 +798,21 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
     ctrl.actor = w;
     ctrl.maximumMana = wizardMaxMana;
     ctrl.producing = !powerPointsOnly;
-    for (unsigned sp : roster)
-      ctrl.learned[sp] = true;
-    for (unsigned sp : {41u, 42u, 73u})
-      ctrl.learned[sp] = true;
+    if (enableFullSpellbook) {
+      std::vector<unsigned> innate = roster;
+      innate.push_back(41u);
+      innate.push_back(42u);
+      innate.push_back(73u);
+      for (unsigned sp : extraSpells)
+        innate.push_back(sp);
+      initializeWizardSpellbook(ctrl, wizardDef, ws.ingredientRecipes, innate,
+                                grantIngredients, talismans);
+    } else {
+      for (unsigned sp : roster)
+        ctrl.learned[sp] = true;
+      for (unsigned sp : {41u, 42u, 73u})
+        ctrl.learned[sp] = true;
+    }
     ws.controllers.push_back(ctrl);
     ws.admission.resource[w] = startingMana * 256u;
   }
@@ -894,6 +970,51 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
       p.initial.native.worldSummonGenerations.emplace(slotCapacity, 0u);
   for (unsigned slot = 2u + guardCount; slot < poolCapacity; ++slot)
     generations.at(slot) = p.initial.generations.at(slot);
+  if (enableStrategicAI) {
+    cs::prepareNativeMixedAutomaticSources(p.initial, true, true);
+    auto &strat = p.initial.native.wizards->strategic;
+    strat.enabled = true;
+    if (p.mps) {
+      for (const auto &pt : p.mps->powerPoints) {
+        if (pt.x >= 0 && pt.x < dims.x && pt.y >= 0 && pt.y < dims.y &&
+            pt.z >= 0 && pt.z < dims.z && strat.powerPoints.size() < 128)
+          strat.powerPoints.push_back(pt);
+      }
+      unsigned idx = 0;
+      for (const auto &art : p.mps->artifacts) {
+        if (art.x >= 0 && art.x < dims.x && art.y >= 0 && art.y < dims.y &&
+            art.z >= 0 && art.z < dims.z && strat.items.size() < 128) {
+          cs::NativeMapItem item;
+          item.position = art;
+          item.active = true;
+          item.kind = (idx % 2 == 0) ? cs::NativeMapItemKind::manaShard
+                                     : cs::NativeMapItemKind::ingredient;
+          item.itemId = idx % 21u;
+          item.magnitude = 30u;
+          strat.items.push_back(item);
+          ++idx;
+        }
+      }
+    }
+    // Ensure at least one nearby collectible mana shard & ingredient inside the arena
+    // if the section MPS has no artifacts near the battle arena.
+    if (strat.items.empty() && arena.size() >= 6) {
+      cs::NativeMapItem shard;
+      shard.position = arena[arena.size() / 3];
+      shard.active = true;
+      shard.kind = cs::NativeMapItemKind::manaShard;
+      shard.magnitude = 35u;
+      strat.items.push_back(shard);
+
+      cs::NativeMapItem ing;
+      ing.position = arena[(arena.size() * 2) / 3];
+      ing.active = true;
+      ing.kind = cs::NativeMapItemKind::ingredient;
+      ing.itemId = 1u; // Cure / Fireball / Raise Dead ingredient
+      ing.magnitude = 1u;
+      strat.items.push_back(ing);
+    }
+  }
   cs::updateNativeWorldPlannerSources(p.initial);
   cs::validate(p.initial);
   return p;
