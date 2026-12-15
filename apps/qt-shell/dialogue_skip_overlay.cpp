@@ -87,19 +87,21 @@ void DialogueSkipOverlay::refresh(){
     if(!previous_||previous_->sequence!=current->sequence){publication_.restart();previous_=current;}
     const QSize frameSize=viewport_.frameSize();
     if(!viewport_.isVisible()||!viewport_.ready()||!viewport_.error().isEmpty()||
-       !publication_.isValid()||publication_.elapsed()>250||current->conversation==dismissed_||
-       current->page<1||current->page>2||frameSize.isEmpty()){
+       !publication_.isValid()||publication_.elapsed()>250||frameSize.isEmpty()){
         viewport_.setOverlayRegion({},{});button_->hide();return;
     }
-    const auto layout=std::find_if(layouts_.begin(),layouts_.end(),[&](const Layout& l){return l.panel==current->panel.size()&&l.canvas==current->canvas;});
-    if(layout==layouts_.end()){viewport_.setOverlayRegion({},{});button_->hide();return;}
     const QRectF projectedPanel=projectDialoguePanelRect(current->panel,current->canvas,frameSize);
     if(projectedPanel.isEmpty()){viewport_.setOverlayRegion({},{});button_->hide();return;}
+    // Composite ALL active PE32 dialogue cards and dynamic speech bubbles onto
+    // expanded native viewports, even when the Skip button layout is not shown.
     if(frameSize!=current->canvas){
         viewport_.setOverlayRegion(current->panel,projectedPanel);
     }else{
         viewport_.setOverlayRegion({},{});
     }
+    if(current->conversation==dismissed_||current->page<1||current->page>2){button_->hide();return;}
+    const auto layout=std::find_if(layouts_.begin(),layouts_.end(),[&](const Layout& l){return l.panel==current->panel.size()&&l.canvas==current->canvas;});
+    if(layout==layouts_.end()){button_->hide();return;}
     const auto image=viewport_.imageRect();
     const double sx=image.width()/frameSize.width(),sy=image.height()/frameSize.height();
     const double panelSx=projectedPanel.width()/double(current->panel.width());

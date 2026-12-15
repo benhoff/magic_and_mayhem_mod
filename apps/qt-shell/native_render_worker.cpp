@@ -410,9 +410,9 @@ void NativeRenderWorker::run(){
                     // Retire idle leases from an earlier display resolution so
                     // switching between 800x600 and 640x480 never starves export.
                     leases.erase(std::remove_if(leases.begin(),leases.end(),[&](const auto& f){
-                        return f.unique() && f.size()!=rendered_.size();
+                        return f.unique() && !f.compatibleSnapshot(rendered_);
                     }),leases.end());
-                    auto available=std::find_if(leases.begin(),leases.end(),[&](const auto& f){return f.unique() && f.size()==rendered_.size();});
+                    auto available=std::find_if(leases.begin(),leases.end(),[&](const auto& f){return f.unique() && f.compatibleSnapshot(rendered_);});
                     if(available!=leases.end() || leases.size()<2){
                         mnm::render::GpuFrame frozen;
                         if(available!=leases.end()){frozen=rendered_.snapshot(std::move(*available));*available=frozen;}
@@ -427,9 +427,9 @@ void NativeRenderWorker::run(){
                         mnm::render::GpuFrame frozenOverlay;
                         if(renderedOverlay_.valid()){
                             overlayLeases.erase(std::remove_if(overlayLeases.begin(),overlayLeases.end(),[&](const auto& f){
-                                return f.unique() && f.size()!=renderedOverlay_.size();
+                                return f.unique() && !f.compatibleSnapshot(renderedOverlay_);
                             }),overlayLeases.end());
-                            auto ovAvail=std::find_if(overlayLeases.begin(),overlayLeases.end(),[&](const auto& f){return f.unique() && f.size()==renderedOverlay_.size();});
+                            auto ovAvail=std::find_if(overlayLeases.begin(),overlayLeases.end(),[&](const auto& f){return f.unique() && f.compatibleSnapshot(renderedOverlay_);});
                             if(ovAvail!=overlayLeases.end()){frozenOverlay=renderedOverlay_.snapshot(std::move(*ovAvail));*ovAvail=frozenOverlay;}
                             else if(overlayLeases.size()<2){frozenOverlay=renderedOverlay_.snapshot();overlayLeases.push_back(frozenOverlay);}
                         }

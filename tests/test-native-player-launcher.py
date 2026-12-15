@@ -1039,6 +1039,12 @@ class PlayerLaunch(unittest.TestCase):
             link = tmp / 'link.json'; link.symlink_to(real)
             with self.assertRaisesRegex(ValueError, 'Missing or symlinked SceneSession manifest'):
                 player.configure_scene_session(tmp, {'MNM_LIVE_SCENE_MANIFEST': str(link)}, 'full-bypass')
+            env_default = {'MNM_LIVE_SCENE_MANIFEST': str(real)}
+            self.assertEqual(player.configure_scene_session(tmp, env_default, 'full-bypass'), 'full-bypass')
+            self.assertEqual(env_default.get('MNM_NATIVE_HUD'), '1')
+            env_optout = {'MNM_LIVE_SCENE_MANIFEST': str(real), 'MNM_NATIVE_HUD': '0'}
+            self.assertEqual(player.configure_scene_session(tmp, env_optout, 'full-bypass'), 'full-bypass')
+            self.assertEqual(env_optout.get('MNM_NATIVE_HUD'), '0')
 
 
 class PlayerSettings(unittest.TestCase):

@@ -96,6 +96,7 @@ def configure_scene_session(root, environment, requested=None):
     else:
         environment['MNM_LIVE_SCENE_PE32_DRAW_BYPASS'] = '1'
         environment['MNM_LIVE_SCENE_PE32_PRODUCER_BYPASS'] = '1'
+        environment.setdefault('MNM_NATIVE_HUD', '1')
     return mode
 
 

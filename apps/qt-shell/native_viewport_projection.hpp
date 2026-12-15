@@ -5,7 +5,9 @@
 #include <QSize>
 #include <QString>
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <limits>
 #include <optional>
 
 // Pure geometry helpers mapping PE32 640x480 / 800x600 overlay coordinates into
@@ -58,8 +60,69 @@ inline QRectF projectDialoguePanelRect(const QRect& panel,
     return QRectF(std::round(dstX), std::round(dstY), std::round(dstW), std::round(dstH));
 }
 
+struct NativeMinimapFootprint {
+    std::array<QPointF, 4> quad{};
+    QRectF bounds;
+    bool valid = false;
+};
+
+// Exact isometric viewport corner projection (TL, TR, BR, BL) into fractional
+// map cells, matching mnm::reconstruction::terrainViewportFootprint.
+inline NativeMinimapFootprint computeMinimapViewportFootprint(int mapWidth,
+                                                              int mapHeight,
+                                                              unsigned orientation,
+                                                              double centerX,
+                                                              double centerY,
+                                                              QSize viewportSize) {
+    NativeMinimapFootprint out{};
+    if (mapWidth <= 0 || mapHeight <= 0 || mapWidth > 256 || mapHeight > 256 ||
+        viewportSize.width() <= 0 || viewportSize.height() <= 0) {
+        return out;
+    }
+    const double halfW = double(viewportSize.width()) * 0.5;
+    const double halfH = double(viewportSize.height()) * 0.5;
+    const std::array<std::array<double, 2>, 4> screenOffsets{{
+        {-halfW, -halfH}, {halfW, -halfH}, {halfW, halfH}, {-halfW, halfH}
+    }};
+    double minX = std::numeric_limits<double>::infinity();
+    double minY = std::numeric_limits<double>::infinity();
+    double maxX = -std::numeric_limits<double>::infinity();
+    double maxY = -std::numeric_limits<double>::infinity();
+    const unsigned view = orientation & 3u;
+    for (std::size_t i = 0; i < 4; ++i) {
+        const double sx = screenOffsets[i][0];
+        const double sy = screenOffsets[i][1];
+        const double du = (sy + 0.5 * sx) / 32.0;
+        const double dv = (sy - 0.5 * sx) / 32.0;
+        double dx = 0.0, dy = 0.0;
+        switch (view) {
+        case 0: dx = du;  dy = dv;  break;
+        case 1: dx = -dv; dy = du;  break;
+        case 2: dx = -du; dy = -dv; break;
+        default: dx = dv; dy = -du; break;
+        }
+        const double cellX = std::clamp(centerX + dx, 0.0, double(mapWidth));
+        const double cellY = std::clamp(centerY + dy, 0.0, double(mapHeight));
+        out.quad[i] = QPointF(cellX, cellY);
+        minX = std::min(minX, cellX);
+        minY = std::min(minY, cellY);
+        maxX = std::max(maxX, cellX);
+        maxY = std::max(maxY, cellY);
+    }
+    out.bounds = QRectF(minX, minY, std::max(0.0, maxX - minX), std::max(0.0, maxY - minY));
+    out.valid = true;
+    return out;
+}
+
+inline int normalizeNativeZoomPercent(int zoomPercent) {
+    if (zoomPercent >= 175) return 200;
+    if (zoomPercent >= 125) return 150;
+    return 100;
+}
+
 inline std::optional<QSize> computeNativeWorldViewportSize(QSize widgetLogicalSize,
-                                                           const QString& envOverride) {
+                                                           const QString& envOverride,
+                                                           int zoomPercent = 100) {
     const QString trimmed = envOverride.trimmed();
     if (trimmed == QStringLiteral("0"))
         return std::nullopt;
@@ -75,7 +138,28 @@ inline std::optional<QSize> computeNativeWorldViewportSize(QSize widgetLogicalSi
     }
     if (widgetLogicalSize.width() < 320 || widgetLogicalSize.height() < 240)
         return std::nullopt;
-    const int w = std::clamp(widgetLogicalSize.width(), 320, 4096) & ~1;
-    const int h = std::clamp(widgetLogicalSize.height(), 240, 4096) & ~1;
+    const int clampedZoom = std::clamp(zoomPercent, 100, 400);
+    const double scale = double(clampedZoom) / 100.0;
+    const int scaledW = int(std::round(double(widgetLogicalSize.width()) / scale));
+    const int scaledH = int(std::round(double(widgetLogicalSize.height()) / scale));
+    const int w = std::clamp(scaledW, 320, 4096) & ~1;
+    const int h = std::clamp(scaledH, 240, 4096) & ~1;
     return QSize(w, h);
+}
+
+inline bool defaultNativeHudEnabled(const QString& explicitHud,
+                                    const QString& producerBypass,
+                                    const QString& compareFrames,
+                                    const QString& acceptanceImages,
+                                    const QString& captureReferences,
+                                    const QString& terrainAppend) {
+    const QString hud = explicitHud.trimmed();
+    if (hud == QStringLiteral("0")) return false;
+    if (hud == QStringLiteral("1")) return true;
+    const bool fullBypass = producerBypass.trimmed() == QStringLiteral("1");
+    const bool comparing = !compareFrames.trimmed().isEmpty() && compareFrames.trimmed() != QStringLiteral("0");
+    const bool capturing = acceptanceImages.trimmed() == QStringLiteral("1") ||
+                           captureReferences.trimmed() == QStringLiteral("1") ||
+                           (!terrainAppend.trimmed().isEmpty() && terrainAppend.trimmed() != QStringLiteral("0"));
+    return fullBypass && !comparing && !capturing;
 }

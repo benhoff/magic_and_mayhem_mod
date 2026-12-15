@@ -1,5 +1,6 @@
 #pragma once
 #include "../gameplay-hud/hud_snapshot.hpp"
+#include "native_viewport_projection.hpp"
 #include "../../protocols/include/mnm/minimap_visibility_v4.h"
 #include "../../protocols/include/mnm/published_light_reader.hpp"
 #include "../../reconstruction/rendering/published_visibility.hpp"
@@ -44,7 +45,8 @@ public:
         return tryAttach();
     }
 
-    std::optional<mnm::hud::HudMinimapSnapshot> read() {
+    std::optional<mnm::hud::HudMinimapSnapshot> read(QSize nativeViewportSize = {},
+                                                     std::optional<unsigned> orientationOverride = std::nullopt) {
         if (!mapping_ && !evidenceDir_.isEmpty()) {
             tryAttach();
         }
@@ -53,7 +55,10 @@ public:
         const auto* header = reinterpret_cast<const std::uint32_t*>(mapping_);
         const auto response = __atomic_load_n(header + MNM_MAP_RESPONSE, __ATOMIC_ACQUIRE);
         if (!response) return cached_;
-        if (response == lastResponse_ && cached_) return cached_;
+        if (response == lastResponse_ && cached_) {
+            applyDynamicViewportFootprint(*cached_, nativeViewportSize, orientationOverride);
+            return cached_;
+        }
 
         // If a new request is actively being written by PE32, keep the prior clean snapshot.
         const auto requestBefore = __atomic_load_n(header + MNM_MAP_REQUEST, __ATOMIC_ACQUIRE);
@@ -122,22 +127,22 @@ public:
             }
         }
 
-        // Derive approximate camera footprint in cells from V4/V5 viewport dimensions.
-        double spanW = 16.0;
-        double spanH = 16.0;
-        if (version_ >= 4u && mappingSize_ >= MNM_MAP_COMPOSITION_BYTES) {
-            const auto* comp = header + MNM_MAP_COMPOSITION_OFFSET / 4u;
-            const auto vw = comp[MNM_MAP_VIEWPORT_WIDTH];
-            const auto vh = comp[MNM_MAP_VIEWPORT_HEIGHT];
-            if (vw >= 160u && vw <= 8192u && vh >= 120u && vh <= 8192u) {
-                // Isometric tiles span ~45 px horizontally / ~22.5 px vertically along map axes.
-                spanW = std::clamp(double(vw) / 48.0, 6.0, double(width));
-                spanH = std::clamp(double(vh) / 36.0, 6.0, double(height));
+        QSize effectiveVp = nativeViewportSize;
+        if (effectiveVp.width() < 160 || effectiveVp.height() < 120) {
+            if (version_ >= 4u && mappingSize_ >= MNM_MAP_COMPOSITION_BYTES) {
+                const auto* comp = header + MNM_MAP_COMPOSITION_OFFSET / 4u;
+                const auto vw = comp[MNM_MAP_VIEWPORT_WIDTH];
+                const auto vh = comp[MNM_MAP_VIEWPORT_HEIGHT];
+                if (vw >= 160u && vw <= 8192u && vh >= 120u && vh <= 8192u) {
+                    effectiveVp = QSize(int(vw), int(vh));
+                }
             }
         }
-        snap.cameraViewportCells = QRectF(double(centerX) - spanW * 0.5,
-                                          double(centerY) - spanH * 0.5,
-                                          spanW, spanH);
+        if (effectiveVp.width() < 160 || effectiveVp.height() < 120) {
+            effectiveVp = QSize(800, 448);
+        }
+        lastPe32Viewport_ = effectiveVp;
+        applyDynamicViewportFootprint(snap, nativeViewportSize, orientationOverride);
 
         // Verify no torn read against published light or incoming request.
         if (lightPlane && !light_->current(lightSerial)) return cached_;
@@ -204,11 +209,30 @@ private:
         return true;
     }
 
+    void applyDynamicViewportFootprint(mnm::hud::HudMinimapSnapshot& snap,
+                                       QSize nativeViewportSize,
+                                       std::optional<unsigned> orientationOverride) const {
+        if (orientationOverride) {
+            snap.orientation = (*orientationOverride) & 3u;
+        }
+        const QSize vp = (nativeViewportSize.width() >= 160 && nativeViewportSize.height() >= 120)
+            ? nativeViewportSize
+            : (lastPe32Viewport_.isValid() ? lastPe32Viewport_ : QSize(800, 448));
+        const auto fp = computeMinimapViewportFootprint(
+            snap.mapWidth, snap.mapHeight, snap.orientation,
+            double(snap.cameraCenter.x) + 0.5, double(snap.cameraCenter.y) + 0.5, vp);
+        if (fp.valid) {
+            snap.cameraViewportQuad = fp.quad;
+            snap.cameraViewportCells = fp.bounds;
+        }
+    }
+
     QString evidenceDir_;
     const std::uint8_t* mapping_ = nullptr;
     std::size_t mappingSize_ = 0;
     std::uint32_t version_ = 0;
     std::uint32_t lastResponse_ = 0;
+    QSize lastPe32Viewport_;
     std::unique_ptr<mnm::protocol::PublishedLightReader> light_;
     std::optional<mnm::hud::HudMinimapSnapshot> cached_;
 };

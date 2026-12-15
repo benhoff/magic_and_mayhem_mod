@@ -71,6 +71,7 @@
 #include <QApplication>
 #include "game_restart_action.hpp"
 #include <QCloseEvent>
+#include <QComboBox>
 #include <QCommandLineParser>
 #include <QDir>
 #include <QDockWidget>
@@ -379,17 +380,43 @@ public:
                 liveHud_=new LiveGameplayHud(viewport_);
                 if(liveHudAssets_.loaded())liveHud_->setAssets(&liveHudAssets_);
                 layout_->addWidget(liveHud_);
-                nativeHudRequested_=qEnvironmentVariable("MNM_NATIVE_HUD")=="1";
+                nativeHudRequested_=defaultNativeHudEnabled(
+                    qEnvironmentVariable("MNM_NATIVE_HUD"),
+                    qEnvironmentVariable("MNM_LIVE_SCENE_PE32_PRODUCER_BYPASS"),
+                    qEnvironmentVariable("MNM_LIVE_SCENE_COMPARE_FRAMES"),
+                    qEnvironmentVariable("MNM_ACCEPTANCE_IMAGES"),
+                    qEnvironmentVariable("MNM_RESIDENT_CAPTURE_REFERENCES"),
+                    qEnvironmentVariable("MNM_NATIVE_TERRAIN_APPEND"));
+                nativeZoomPercent_=mnm::host::nativeZoomPercent(titleSettings);
                 liveHud_->setVisible(false);
                 auto* hudToggle=new QPushButton("Native HUD",this);
                 hudToggle->setObjectName("toggleNativeHud");hudToggle->setCheckable(true);
                 hudToggle->setChecked(nativeHudRequested_);
-                connect(hudToggle,&QPushButton::toggled,this,[this](bool checked){
-                    nativeHudRequested_=checked;
-                    if(!checked&&liveHud_)liveHud_->setVisible(false);
+                toolbar->addWidget(hudToggle);
+                toolbar->addWidget(new QLabel(" Zoom: ",this));
+                auto* zoomBox=new QComboBox(this);
+                zoomBox->setObjectName("viewportZoom");
+                zoomBox->addItem("1x",100);
+                zoomBox->addItem("1.5x",150);
+                zoomBox->addItem("2x",200);
+                const int zoomIdx=zoomBox->findData(nativeZoomPercent_);
+                if(zoomIdx>=0)zoomBox->setCurrentIndex(zoomIdx);
+                zoomBox->setEnabled(nativeHudRequested_);
+                zoomBox->setToolTip("Native viewport render scale (1x = native pixels, 1.5x/2x = larger tiles on HiDPI/4K).");
+                connect(zoomBox,&QComboBox::currentIndexChanged,this,[this,zoomBox]{
+                    nativeZoomPercent_=normalizeNativeZoomPercent(zoomBox->currentData().toInt());
+                    QSettings settings(QSettings::IniFormat,QSettings::UserScope,"MagicAndMayhemMod","QtShell");
+                    mnm::host::saveNativeZoomPercent(settings,nativeZoomPercent_);
                     syncNativeViewport();
                 });
-                toolbar->addWidget(hudToggle);
+                toolbar->addWidget(zoomBox);
+                connect(hudToggle,&QPushButton::toggled,this,[this,zoomBox](bool checked){
+                    nativeHudRequested_=checked;
+                    zoomBox->setEnabled(checked);
+                    if(!checked&&liveHud_)liveHud_->setVisible(false);
+                    if(!checked&&presentation_)presentation_->setPausedBannerVisible(false);
+                    syncNativeViewport();
+                });
                 connect(liveHud_,&LiveGameplayHud::spellSlotRequested,this,[this](std::uint32_t slot){
                     if(liveMenus_&&liveMenus_->hudActionsAvailable())liveMenus_->hudActions().selectSpellSlot(slot);
                 });
@@ -452,15 +479,19 @@ public:
             if(liveHud_&&liveMenus_){
                 const bool inWorld=!residentTerminal_&&(!menuStack_||menuStack_->currentWidget()==viewport_)&&!(media_&&media_->movieActive());
                 const auto hudState=inWorld?liveMenus_->hudActionsState():std::nullopt;
-                const bool showHud=nativeHudRequested_&&inWorld&&hudState&&hudState->ready;
+                // Keep Native HUD stable across transient seqlock/atlas-warmup gaps while
+                // inWorld; hide immediately when leaving World or when PE32 reports !ready.
+                const bool showHud=nativeHudRequested_&&inWorld&&(hudState?hudState->ready:liveHud_->isVisible());
                 if(liveHud_->isVisible()!=showHud){
                     liveHud_->setVisible(showHud);
                     syncNativeViewport();
                 }
-                if(showHud){
+                if(showHud&&hudState&&hudState->ready){
                     liveHud_->applyState(hudState,liveMenus_->creatureHover(),liveMenus_->gameplayProgress(),
-                                         liveMenus_->liveMinimap(),liveMenus_->dialogueCard());
+                                         liveMenus_->liveMinimap(gl_?gl_->frameSize():QSize{},hudState->cameraView),
+                                         liveMenus_->dialogueCard());
                 }
+                if(presentation_)presentation_->setPausedBannerVisible(showHud&&hudState&&hudState->paused);
             }
         });
         frames_.setObjectName("native-frame-poll");commandDrain_.setObjectName("native-command-drain");poll_.setObjectName("legacy-window-discovery");inputTimer_.setObjectName("native-input-heartbeat");
@@ -703,7 +734,7 @@ private:
             return;
         }
         renderWorker_->setNativeViewport(
-            computeNativeWorldViewportSize(gl_->size(),qEnvironmentVariable("MNM_NATIVE_VIEWPORT")));
+            computeNativeWorldViewportSize(gl_->size(),qEnvironmentVariable("MNM_NATIVE_VIEWPORT"),nativeZoomPercent_));
     }
     void start(bool check){
         if(restarting_||process_.state()!=QProcess::NotRunning||(liveMenus_&&liveMenus_->running()))return;
@@ -948,6 +979,7 @@ private:
     LiveGameplayHud* liveHud_=nullptr;
     LiveHudAssets liveHudAssets_;
     bool nativeHudRequested_=false;
+    int nativeZoomPercent_=100;
     std::unique_ptr<IdleCreaturesOverlay> idleCreatures_;
     std::unique_ptr<DialogueSkipOverlay> dialogueSkip_;
     std::unique_ptr<GameRestartAction> restartAction_;

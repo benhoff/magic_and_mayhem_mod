@@ -31,6 +31,13 @@ ViewportPresentation::ViewportPresentation(QWidget& window,GlViewport& viewport,
     creatureLabel_->setFocusPolicy(Qt::NoFocus);
     creatureLabel_->setStyleSheet("QLabel { color: #fff5d6; background: rgba(18, 14, 10, 220); border: 1px solid #8c7955; border-radius: 3px; padding: 3px 6px; font-size: 12px; }");
     creatureLabel_->hide();hoverTimer_.setInterval(50);
+    pausedLabel_=new QLabel("PAUSED",&viewport_);
+    pausedLabel_->setObjectName("viewportPausedBanner");
+    pausedLabel_->setTextFormat(Qt::PlainText);
+    pausedLabel_->setAttribute(Qt::WA_TransparentForMouseEvents);
+    pausedLabel_->setFocusPolicy(Qt::NoFocus);
+    pausedLabel_->setStyleSheet("QLabel { color: #ffe8a3; background: rgba(16, 18, 26, 215); border: 1px solid #bd9954; border-radius: 5px; padding: 6px 18px; font-size: 15px; font-weight: 700; letter-spacing: 2px; }");
+    pausedLabel_->hide();
     connect(&hoverTimer_,&QTimer::timeout,this,&ViewportPresentation::updateHover);hoverTimer_.start();
     // Application filters run before InputForwarder, including its ShortcutOverride handling.
     qApp->installEventFilter(this);
@@ -42,7 +49,23 @@ ViewportPresentation::ViewportPresentation(QWidget& window,GlViewport& viewport,
         if(fullscreenActive_)scheduleChromeUpdate();
     });
 }
-ViewportPresentation::~ViewportPresentation(){qApp->removeEventFilter(this);delete fpsLabel_;delete creatureLabel_;}
+ViewportPresentation::~ViewportPresentation(){qApp->removeEventFilter(this);delete fpsLabel_;delete creatureLabel_;delete pausedLabel_;}
+void ViewportPresentation::layoutPausedBanner(){
+    if(!pausedLabel_)return;
+    if(!pausedBannerVisible_||!hasFrame()){pausedLabel_->hide();return;}
+    pausedLabel_->adjustSize();
+    const QRectF img=viewport_.imageRect();
+    const int cx=img.isEmpty()?viewport_.width()/2:qRound(img.center().x());
+    const int top=img.isEmpty()?18:qRound(img.top())+18;
+    const int x=qBound(0,cx-pausedLabel_->width()/2,qMax(0,viewport_.width()-pausedLabel_->width()));
+    const int y=qBound(0,top,qMax(0,viewport_.height()-pausedLabel_->height()));
+    pausedLabel_->move(x,y);pausedLabel_->show();pausedLabel_->raise();
+}
+void ViewportPresentation::setPausedBannerVisible(bool visible){
+    if(pausedBannerVisible_==visible && (!visible || (pausedLabel_ && pausedLabel_->isVisible())))return;
+    pausedBannerVisible_=visible;
+    layoutPausedBanner();
+}
 void ViewportPresentation::resetHover(){
     hover_.reset();hoverClock_.invalidate();hoverPublication_.invalidate();creatureLabel_->hide();
 }
@@ -199,6 +222,7 @@ bool ViewportPresentation::eventFilter(QObject* object,QEvent* event){
             edgeScrollDirection_={0,0};
             cursorPresenter_.reset(viewport_);
         }
+        if(object==&viewport_ && (event->type()==QEvent::Resize || event->type()==QEvent::Hide))layoutPausedBanner();
     }
     if(object==&viewport_ && (event->type()==QEvent::Show || event->type()==QEvent::Hide)){
         scheduleChromeUpdate();

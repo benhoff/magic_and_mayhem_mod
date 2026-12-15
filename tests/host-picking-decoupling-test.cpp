@@ -7,6 +7,7 @@
 #include "live_gameplay_hud.hpp"
 #include "live_hud_assets.hpp"
 #include "live_minimap_reader.hpp"
+#include "creature_title_preference.hpp"
 #include "native_viewport_projection.hpp"
 #include "../apps/scene-session/live_world_player.hpp"
 #include "../reconstruction/rendering/rim_maintenance_window.h"
@@ -898,13 +899,62 @@ void testNativeViewportProjections(const QTemporaryDir& dir) {
     require(tinyPanel.width() <= 400.0 && tinyPanel.height() <= 300.0 && !tinyPanel.isEmpty(),
             "Dialogue panel must scale down cleanly if native viewport is smaller");
 
-    // 3. computeNativeWorldViewportSize rules.
+    // 3. computeNativeWorldViewportSize + zoom + defaultNativeHudEnabled + QSettings persistence.
     require(!computeNativeWorldViewportSize(QSize(1920, 1080), "0").has_value(),
             "MNM_NATIVE_VIEWPORT=0 must opt out cleanly");
-    require(computeNativeWorldViewportSize(QSize(800, 600), "1920x1080") == QSize(1920, 1080),
-            "Explicit MNM_NATIVE_VIEWPORT=1920x1080 must override widget size");
+    require(computeNativeWorldViewportSize(QSize(800, 600), "1920x1080", 200) == QSize(1920, 1080),
+            "Explicit MNM_NATIVE_VIEWPORT=1920x1080 must override widget size and zoom");
     require(computeNativeWorldViewportSize(QSize(1441, 901), "") == QSize(1440, 900),
             "Auto native viewport must round down to even pixels");
+    require(computeNativeWorldViewportSize(QSize(2560, 1440), "", 150) == QSize(1706, 960),
+            "1.5x zoom on 2560x1440 must produce 1706x960");
+    require(computeNativeWorldViewportSize(QSize(3840, 2160), "", 200) == QSize(1920, 1080),
+            "2x zoom on 4K must produce 1920x1080");
+    {
+        QSettings s(dir.filePath("zoom-prefs.ini"), QSettings::IniFormat);
+        require(mnm::host::nativeZoomPercent(s) == 100, "Default zoom must be 100%");
+        require(mnm::host::saveNativeZoomPercent(s, 150) && mnm::host::nativeZoomPercent(s) == 150,
+                "150% zoom must persist cleanly");
+        require(mnm::host::saveNativeZoomPercent(s, 200) && mnm::host::nativeZoomPercent(s) == 200,
+                "200% zoom must persist cleanly");
+    }
+    require(defaultNativeHudEnabled("", "1", "", "", "", ""),
+            "Native HUD must default ON under full-bypass without compare/capture flags");
+    require(!defaultNativeHudEnabled("0", "1", "", "", "", ""),
+            "Explicit MNM_NATIVE_HUD=0 must opt out cleanly");
+    require(defaultNativeHudEnabled("1", "0", "8", "1", "1", "1"),
+            "Explicit MNM_NATIVE_HUD=1 must opt in cleanly");
+    require(!defaultNativeHudEnabled("", "1", "8", "", "", ""),
+            "Diagnostic compare frames must keep native HUD off by default");
+    require(!defaultNativeHudEnabled("", "1", "", "1", "", ""),
+            "Acceptance image capture must keep native HUD off by default");
+    require(!defaultNativeHudEnabled("", "0", "", "", "", ""),
+            "Non-full-bypass must keep native HUD off by default");
+
+    // 3b. Dynamic minimap viewport quad exact parity with terrainViewportFootprint across all 4 views.
+    for (unsigned view = 0; view < 4; ++view) {
+        mnm::reconstruction::TerrainCamera cam{};
+        cam.view = view;
+        cam.column = 40;
+        cam.row = 36;
+        cam.f45 = 16;
+        cam.f49 = 16;
+        const auto ref = mnm::reconstruction::terrainViewportFootprint(
+            80, 80, cam, {0, 0, 1920, 1080});
+        const auto got = computeMinimapViewportFootprint(
+            80, 80, view, 40.5, 36.5, QSize(1920, 1080));
+        require(got.valid, "Dynamic minimap viewport footprint must be valid");
+        for (std::size_t i = 0; i < 4; ++i) {
+            require(std::abs(got.quad[i].x() - ref.corners[i][0]) < 1e-6 &&
+                    std::abs(got.quad[i].y() - ref.corners[i][1]) < 1e-6,
+                    "Minimap viewport quad must match terrainViewportFootprint across all 4 views");
+        }
+        const auto small = computeMinimapViewportFootprint(
+            80, 80, view, 40.5, 36.5, QSize(800, 448));
+        require(got.bounds.width() > small.bounds.width() &&
+                got.bounds.height() > small.bounds.height(),
+                "1920x1080 minimap viewport box must be strictly larger than 800x448");
+    }
 
     // 4. HostPickChannel rim maintenance feedback telemetry (words 59..60).
     const QString pickPath = dir.filePath("rim-telemetry.pick");

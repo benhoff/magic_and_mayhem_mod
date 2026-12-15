@@ -882,6 +882,12 @@ void GpuFrame::samplingComplete() const{
     if(!data_->consumed)throw GraphicsFailure("Cannot fence GPU sampling");
     g->glFlush();
 }
+bool GpuFrame::compatibleSnapshot(const GpuFrame& other) const{
+    if(!data_ || !other.data_)return false;
+    if(hasRaster()!=other.hasRaster())return false;
+    if(size()!=other.size() || data_->format.bits!=other.data_->format.bits || data_->format.masks!=other.data_->format.masks)return false;
+    return hasRaster() || data_->owner==other.data_->owner;
+}
 GpuFrame GpuFrame::snapshot(GpuFrame reusable) const{
     if(!data_)throw std::runtime_error("Empty GPU snapshot");
     if(hasRaster()){

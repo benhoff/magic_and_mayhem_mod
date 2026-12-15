@@ -128,15 +128,22 @@ public:
 
     std::optional<HudActionsState> read() const {
         if (!words_ || !mnm_hud_actions_header(words_)) return std::nullopt;
-        const auto seq = __atomic_load_n(words_ + MNM_HACT_ENGINE_SEQ, __ATOMIC_ACQUIRE);
-        if (!seq || (seq & 1u)) return std::nullopt;
         constexpr unsigned kCount = MNM_HUD_ACTIONS_WORDS - MNM_HACT_READY;
         std::uint32_t row[kCount];
-        for (unsigned i = 0; i < kCount; ++i)
-            row[i] = __atomic_load_n(words_ + MNM_HACT_READY + i, __ATOMIC_RELAXED);
-        __atomic_thread_fence(__ATOMIC_ACQUIRE);
-        if (seq != __atomic_load_n(words_ + MNM_HACT_ENGINE_SEQ, __ATOMIC_ACQUIRE))
-            return std::nullopt;
+        std::uint32_t seq = 0u;
+        bool consistent = false;
+        for (int attempt = 0; attempt < 4; ++attempt) {
+            seq = __atomic_load_n(words_ + MNM_HACT_ENGINE_SEQ, __ATOMIC_ACQUIRE);
+            if (!seq || (seq & 1u)) continue;
+            for (unsigned i = 0; i < kCount; ++i)
+                row[i] = __atomic_load_n(words_ + MNM_HACT_READY + i, __ATOMIC_RELAXED);
+            __atomic_thread_fence(__ATOMIC_ACQUIRE);
+            if (seq == __atomic_load_n(words_ + MNM_HACT_ENGINE_SEQ, __ATOMIC_ACQUIRE)) {
+                consistent = true;
+                break;
+            }
+        }
+        if (!consistent) return std::nullopt;
         // Validate reserved words.
         if (row[MNM_HACT_RESERVED_49 - MNM_HACT_READY] != 0u) return std::nullopt;
         for (unsigned i = MNM_HACT_ENGINE_RES_FIRST - MNM_HACT_READY; i < kCount; ++i)
@@ -157,7 +164,7 @@ public:
             sequence_ = seq;
             publication_.restart();
         }
-        if (!publication_.isValid() || publication_.elapsed() > 1000) return std::nullopt;
+        if (!publication_.isValid() || publication_.elapsed() > 5000) return std::nullopt;
 
         HudActionsState out;
         out.sequence = seq;

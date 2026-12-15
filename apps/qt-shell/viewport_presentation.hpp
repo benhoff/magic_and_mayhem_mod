@@ -31,6 +31,7 @@ public:
     int loadCursorsFromDirectory(const QString& directory);
     void setNativeCursorEnabled(bool enabled);
     void setEdgeScrollDirection(int dx,int dy);
+    void setPausedBannerVisible(bool visible);
     // Session supplies semantic progress; widgets never read engine storage.
     std::function<std::optional<GameplayFpsProgress>()> gameplayProgress;
     std::function<std::optional<CreatureHover>()> creatureHover;
@@ -54,6 +55,9 @@ private:
     void resetFps();
     void updateFps();
     QPointer<QLabel> creatureLabel_;
+    QPointer<QLabel> pausedLabel_;
+    bool pausedBannerVisible_=false;
+    void layoutPausedBanner();
     QTimer hoverTimer_;
     bool creatureTitlesVisible_=true;
     QElapsedTimer hoverClock_,hoverPublication_;

@@ -73,6 +73,7 @@ public:
     QSize size() const;
     bool valid() const {return bool(data_);}
     bool unique() const {return data_ && data_.use_count()==1;}
+    bool compatibleSnapshot(const GpuFrame& other) const;
     // Immutable presentation copy. Keep a lease on the render owner until all
     // consumer leases return; final destruction must occur on that owner.
     GpuFrame snapshot(GpuFrame reusable={}) const;

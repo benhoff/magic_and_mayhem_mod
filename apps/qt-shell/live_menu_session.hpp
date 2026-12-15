@@ -81,8 +81,8 @@ public:
     std::optional<HudActionsState> hudActionsState() const {
         return active_&&inBattle_&&!mediaActive_&&!quitting_?hudActions_.read():std::nullopt;
     }
-    std::optional<mnm::hud::HudMinimapSnapshot> liveMinimap() {
-        return active_&&inBattle_&&!mediaActive_&&!quitting_?liveMinimap_.read():std::nullopt;
+    std::optional<mnm::hud::HudMinimapSnapshot> liveMinimap(QSize nativeViewportSize={},std::optional<unsigned> orientationOverride=std::nullopt) {
+        return active_&&inBattle_&&!mediaActive_&&!quitting_?liveMinimap_.read(nativeViewportSize,orientationOverride):std::nullopt;
     }
     HudActionsChannel& hudActions() { return hudActions_; }
     bool hudActionsAvailable() const { return active_&&inBattle_&&!mediaActive_&&!quitting_; }
