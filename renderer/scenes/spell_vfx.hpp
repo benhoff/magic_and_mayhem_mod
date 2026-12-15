@@ -1,0 +1,152 @@
+#pragma once
+
+#include "scene_renderer.hpp"
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <vector>
+
+namespace mnm::render {
+
+struct Rgb8 {
+    std::uint8_t r = 0;
+    std::uint8_t g = 0;
+    std::uint8_t b = 0;
+};
+
+std::uint16_t packRgb565(Rgb8 color);
+Rgb8 unpackRgb565(std::uint32_t pixel);
+std::uint16_t blendRgb565Alpha(std::uint32_t dstPixel, Rgb8 src, std::uint8_t alpha);
+std::uint16_t blendRgb565Additive(std::uint32_t dstPixel, Rgb8 src, std::uint8_t intensity);
+
+enum class VfxRingStyle : std::uint8_t {
+    solid = 0,
+    dashed = 1,
+    pulsingAura = 2,
+    hazardFill = 3,
+};
+
+// Isometric-friendly ground ellipse for persistent hazards, totems, portals,
+// and cast-windup auras.
+struct VfxGroundRing {
+    float centerX = 0.0f;
+    float centerY = 0.0f;
+    float radiusX = 32.0f;
+    float radiusY = 16.0f;
+    float thickness = 2.0f;
+    Rgb8 rimColor{255, 192, 80};
+    Rgb8 fillColor{220, 96, 24};
+    std::uint8_t rimAlpha = 220;
+    std::uint8_t fillAlpha = 64;
+    bool additive = true;
+    VfxRingStyle style = VfxRingStyle::solid;
+    float phase = 0.0f; // Normalized animation phase [0, 1).
+};
+
+// Deterministic midpoint-jittered lightning bolt or magic beam with additive bloom.
+struct VfxBeam {
+    float x0 = 0.0f;
+    float y0 = 0.0f;
+    float x1 = 0.0f;
+    float y1 = 0.0f;
+    Rgb8 coreColor{235, 248, 255};
+    Rgb8 glowColor{80, 175, 255};
+    float coreRadius = 1.4f;
+    float glowRadius = 4.2f;
+    float jaggedness = 9.0f;
+    std::uint32_t segments = 8;
+    std::uint32_t seed = 17;
+    std::uint8_t intensity = 255;
+};
+
+// Tapered glowing projectile (Fireball, Magic Sphere, Ice/Poison bolt) with spark tail.
+struct VfxProjectileTrail {
+    float tailX = 0.0f;
+    float tailY = 0.0f;
+    float headX = 0.0f;
+    float headY = 0.0f;
+    Rgb8 headColor{255, 244, 196};
+    Rgb8 tailColor{255, 92, 20};
+    float headRadius = 5.0f;
+    float tailRadius = 1.2f;
+    std::uint8_t intensity = 255;
+    std::uint32_t seed = 31;
+    bool sparks = true;
+};
+
+struct SpellVfxFrame {
+    std::vector<VfxGroundRing> groundRings;
+    std::vector<VfxProjectileTrail> projectiles;
+    std::vector<VfxBeam> beams;
+};
+
+// Convenience style presets for Magic & Mayhem Stage S6 spells.
+VfxGroundRing makeHazardRing(float cx, float cy, float rx, float ry, Rgb8 rim, Rgb8 fill,
+                             float phase = 0.0f);
+VfxGroundRing makeTotemRing(float cx, float cy, float rx, float ry, Rgb8 rim, float phase = 0.0f);
+VfxGroundRing makeCastWindupRing(float cx, float cy, float rx, float ry, float progress,
+                                 Rgb8 auraColor = {120, 210, 255});
+
+// Direct RGB565 Image rasterizers (bounds-checked, no-op on invalid/non-finite inputs).
+// Return number of pixels modified.
+std::size_t drawGroundRing(Image& canvas,
+                           const VfxGroundRing& ring,
+                           const std::optional<Rect>& clip = std::nullopt);
+std::size_t drawLightningArc(Image& canvas,
+                             const VfxBeam& beam,
+                             const std::optional<Rect>& clip = std::nullopt);
+std::size_t drawProjectileTrail(Image& canvas,
+                                const VfxProjectileTrail& trail,
+                                const std::optional<Rect>& clip = std::nullopt);
+std::size_t renderSpellVfx(Image& canvas,
+                           const SpellVfxFrame& frame,
+                           const std::optional<Rect>& clip = std::nullopt);
+
+// Rasterizes SpellVfxFrame into tightly clipped <=64x64 ColourRectangle SceneDraw tiles
+// compatible with SceneRenderer::validate() and GlBlitter compositing.
+std::vector<SceneDraw> emitSpellVfxDraws(const SpellVfxFrame& frame,
+                                         Rect viewport,
+                                         CompositeMode mode = CompositeMode::half);
+
+enum class FogCellState : std::uint8_t {
+    unexplored = 0,
+    explored = 1,
+    visible = 2,
+};
+
+struct FogOfWarGrid {
+    int width = 0;
+    int height = 0;
+    // Continuous per-cell visibility in [0, 255]: 0=unexplored, 128=explored shroud, 255=visible.
+    std::vector<std::uint8_t> visibility;
+    float originX = 0.0f;
+    float originY = 0.0f;
+    float cellWidth = 32.0f;
+    float cellHeight = 32.0f;
+
+    static FogOfWarGrid fromStates(int w,
+                                   int h,
+                                   const std::vector<FogCellState>& states,
+                                   float cellW = 32.0f,
+                                   float cellH = 32.0f,
+                                   float originX = 0.0f,
+                                   float originY = 0.0f);
+};
+
+struct FogOfWarStyle {
+    Rgb8 unexploredTint{8, 10, 18};
+    Rgb8 shroudTint{28, 36, 56};
+    std::uint8_t unexploredBrightness = 24; // 0..255 multiplier on original pixel
+    std::uint8_t shroudBrightness = 116;    // 0..255 multiplier on explored shroud
+    bool bilinearFeather = true;
+};
+
+// Applies smooth bilinear-feathered (or stepped) fog-of-war darkening onto an RGB565 canvas.
+// Fully visible pixels (sampled visibility == 255) are preserved bit-for-bit untouched.
+// Returns number of pixels darkened.
+std::size_t applyFeatheredFogOfWar(Image& canvas,
+                                   const FogOfWarGrid& grid,
+                                   const FogOfWarStyle& style = {},
+                                   const std::optional<Rect>& clip = std::nullopt);
+
+} // namespace mnm::render

@@ -1,0 +1,688 @@
+#include "spell_vfx.hpp"
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <utility>
+
+namespace mnm::render {
+namespace {
+
+constexpr float kPi = 3.14159265358979323846f;
+constexpr float kTwoPi = 6.28318530717958647692f;
+constexpr int kMaxColourTileSize = 64;
+
+bool validCanvas(const Image& canvas) {
+    if (canvas.width <= 0 || canvas.height <= 0)
+        return false;
+    const auto expected = static_cast<std::size_t>(canvas.width) * static_cast<std::size_t>(canvas.height);
+    return canvas.pixels.size() == expected;
+}
+
+Rect resolveClip(const Image& canvas, const std::optional<Rect>& clip) {
+    Rect bounds{0, 0, canvas.width, canvas.height};
+    if (!clip)
+        return bounds;
+    bounds.left = std::max(bounds.left, clip->left);
+    bounds.top = std::max(bounds.top, clip->top);
+    bounds.right = std::min(bounds.right, clip->right);
+    bounds.bottom = std::min(bounds.bottom, clip->bottom);
+    return bounds;
+}
+
+bool emptyRect(const Rect& r) {
+    return r.left >= r.right || r.top >= r.bottom;
+}
+
+std::uint32_t nextXorshift(std::uint32_t& state) {
+    std::uint32_t x = state ? state : 0x9e3779b9u;
+    x ^= x << 13;
+    x ^= x >> 17;
+    x ^= x << 5;
+    state = x ? x : 1u;
+    return state;
+}
+
+float randSigned(std::uint32_t& state) {
+    const std::uint32_t bits = nextXorshift(state) & 0x00ffffffu;
+    return (static_cast<float>(bits) / static_cast<float>(0x00800000u)) - 1.0f;
+}
+
+Rgb8 lerpRgb(Rgb8 a, Rgb8 b, float t) {
+    const float u = std::clamp(t, 0.0f, 1.0f);
+    return Rgb8{
+        static_cast<std::uint8_t>(std::lround(static_cast<float>(a.r) + (static_cast<float>(b.r) - static_cast<float>(a.r)) * u)),
+        static_cast<std::uint8_t>(std::lround(static_cast<float>(a.g) + (static_cast<float>(b.g) - static_cast<float>(a.g)) * u)),
+        static_cast<std::uint8_t>(std::lround(static_cast<float>(a.b) + (static_cast<float>(b.b) - static_cast<float>(a.b)) * u)),
+    };
+}
+
+float pointToSegmentDistance(float px, float py, float ax, float ay, float bx, float by, float& outT) {
+    const float abx = bx - ax;
+    const float aby = by - ay;
+    const float lenSq = abx * abx + aby * aby;
+    if (lenSq <= 1e-6f) {
+        outT = 0.0f;
+        return std::hypot(px - ax, py - ay);
+    }
+    const float t = std::clamp(((px - ax) * abx + (py - ay) * aby) / lenSq, 0.0f, 1.0f);
+    outT = t;
+    const float cx = ax + abx * t;
+    const float cy = ay + aby * t;
+    return std::hypot(px - cx, py - cy);
+}
+
+void writePixel(Image& canvas, int x, int y, Rgb8 src, std::uint8_t weight, bool additive, std::size_t& touched) {
+    if (weight == 0)
+        return;
+    auto& dst = canvas.pixels[static_cast<std::size_t>(y) * static_cast<std::size_t>(canvas.width) + static_cast<std::size_t>(x)];
+    const std::uint32_t next = additive ? blendRgb565Additive(dst, src, weight)
+                                        : blendRgb565Alpha(dst, src, weight);
+    if (next != (dst & 0xffffu)) {
+        dst = next;
+        ++touched;
+    }
+}
+
+void drawSoftDisc(Image& canvas,
+                  const Rect& bounds,
+                  float cx,
+                  float cy,
+                  float radius,
+                  Rgb8 color,
+                  std::uint8_t intensity,
+                  bool additive,
+                  std::size_t& touched) {
+    if (!std::isfinite(cx) || !std::isfinite(cy) || !std::isfinite(radius) || radius <= 0.0f || intensity == 0)
+        return;
+    const int minX = std::max(bounds.left, static_cast<int>(std::floor(cx - radius - 1.0f)));
+    const int maxX = std::min(bounds.right - 1, static_cast<int>(std::ceil(cx + radius + 1.0f)));
+    const int minY = std::max(bounds.top, static_cast<int>(std::floor(cy - radius - 1.0f)));
+    const int maxY = std::min(bounds.bottom - 1, static_cast<int>(std::ceil(cy + radius + 1.0f)));
+    for (int y = minY; y <= maxY; ++y) {
+        const float dy = (static_cast<float>(y) + 0.5f) - cy;
+        for (int x = minX; x <= maxX; ++x) {
+            const float dx = (static_cast<float>(x) + 0.5f) - cx;
+            const float d = std::hypot(dx, dy);
+            if (d >= radius)
+                continue;
+            const float falloff = 1.0f - (d / radius);
+            const auto weight = static_cast<std::uint8_t>(
+                std::clamp<long>(std::lround(falloff * falloff * static_cast<float>(intensity)), 0L, 255L));
+            writePixel(canvas, x, y, color, weight, additive, touched);
+        }
+    }
+}
+
+} // namespace
+
+std::uint16_t packRgb565(Rgb8 color) {
+    const auto r = static_cast<std::uint16_t>((color.r >> 3) & 0x1fu);
+    const auto g = static_cast<std::uint16_t>((color.g >> 2) & 0x3fu);
+    const auto b = static_cast<std::uint16_t>((color.b >> 3) & 0x1fu);
+    return static_cast<std::uint16_t>((r << 11) | (g << 5) | b);
+}
+
+Rgb8 unpackRgb565(std::uint32_t pixel) {
+    const auto r5 = static_cast<std::uint8_t>((pixel >> 11) & 0x1fu);
+    const auto g6 = static_cast<std::uint8_t>((pixel >> 5) & 0x3fu);
+    const auto b5 = static_cast<std::uint8_t>(pixel & 0x1fu);
+    return Rgb8{
+        static_cast<std::uint8_t>((r5 << 3) | (r5 >> 2)),
+        static_cast<std::uint8_t>((g6 << 2) | (g6 >> 4)),
+        static_cast<std::uint8_t>((b5 << 3) | (b5 >> 2)),
+    };
+}
+
+std::uint16_t blendRgb565Alpha(std::uint32_t dstPixel, Rgb8 src, std::uint8_t alpha) {
+    if (alpha == 0)
+        return static_cast<std::uint16_t>(dstPixel & 0xffffu);
+    if (alpha == 255)
+        return packRgb565(src);
+    const Rgb8 dst = unpackRgb565(dstPixel);
+    const unsigned a = alpha;
+    const unsigned inv = 255u - a;
+    return packRgb565(Rgb8{
+        static_cast<std::uint8_t>((unsigned(src.r) * a + unsigned(dst.r) * inv + 127u) / 255u),
+        static_cast<std::uint8_t>((unsigned(src.g) * a + unsigned(dst.g) * inv + 127u) / 255u),
+        static_cast<std::uint8_t>((unsigned(src.b) * a + unsigned(dst.b) * inv + 127u) / 255u),
+    });
+}
+
+std::uint16_t blendRgb565Additive(std::uint32_t dstPixel, Rgb8 src, std::uint8_t intensity) {
+    if (intensity == 0)
+        return static_cast<std::uint16_t>(dstPixel & 0xffffu);
+    const Rgb8 dst = unpackRgb565(dstPixel);
+    const unsigned addR = (unsigned(src.r) * unsigned(intensity) + 127u) / 255u;
+    const unsigned addG = (unsigned(src.g) * unsigned(intensity) + 127u) / 255u;
+    const unsigned addB = (unsigned(src.b) * unsigned(intensity) + 127u) / 255u;
+    return packRgb565(Rgb8{
+        static_cast<std::uint8_t>(std::min(255u, unsigned(dst.r) + addR)),
+        static_cast<std::uint8_t>(std::min(255u, unsigned(dst.g) + addG)),
+        static_cast<std::uint8_t>(std::min(255u, unsigned(dst.b) + addB)),
+    });
+}
+
+VfxGroundRing makeHazardRing(float cx, float cy, float rx, float ry, Rgb8 rim, Rgb8 fill, float phase) {
+    VfxGroundRing r;
+    r.centerX = cx;
+    r.centerY = cy;
+    r.radiusX = rx;
+    r.radiusY = ry;
+    r.thickness = 2.5f;
+    r.rimColor = rim;
+    r.fillColor = fill;
+    r.rimAlpha = 215;
+    r.fillAlpha = 96;
+    r.additive = true;
+    r.style = VfxRingStyle::hazardFill;
+    r.phase = phase;
+    return r;
+}
+
+VfxGroundRing makeTotemRing(float cx, float cy, float rx, float ry, Rgb8 rim, float phase) {
+    VfxGroundRing r;
+    r.centerX = cx;
+    r.centerY = cy;
+    r.radiusX = rx;
+    r.radiusY = ry;
+    r.thickness = 2.0f;
+    r.rimColor = rim;
+    r.fillColor = rim;
+    r.rimAlpha = 210;
+    r.fillAlpha = 44;
+    r.additive = true;
+    r.style = VfxRingStyle::dashed;
+    r.phase = phase;
+    return r;
+}
+
+VfxGroundRing makeCastWindupRing(float cx, float cy, float rx, float ry, float progress, Rgb8 auraColor) {
+    const float p = std::clamp(progress, 0.0f, 1.0f);
+    VfxGroundRing r;
+    r.centerX = cx;
+    r.centerY = cy;
+    r.radiusX = rx * (0.65f + 0.35f * p);
+    r.radiusY = ry * (0.65f + 0.35f * p);
+    r.thickness = 2.0f + 1.5f * p;
+    r.rimColor = auraColor;
+    r.fillColor = auraColor;
+    r.rimAlpha = static_cast<std::uint8_t>(140 + std::lround(115.0f * p));
+    r.fillAlpha = static_cast<std::uint8_t>(24 + std::lround(56.0f * p));
+    r.additive = true;
+    r.style = VfxRingStyle::pulsingAura;
+    r.phase = p;
+    return r;
+}
+
+std::size_t drawGroundRing(Image& canvas,
+                           const VfxGroundRing& ring,
+                           const std::optional<Rect>& clip) {
+    if (!validCanvas(canvas))
+        return 0;
+    if (!std::isfinite(ring.centerX) || !std::isfinite(ring.centerY) ||
+        !std::isfinite(ring.radiusX) || !std::isfinite(ring.radiusY) ||
+        !std::isfinite(ring.thickness) || !std::isfinite(ring.phase) ||
+        ring.radiusX <= 0.5f || ring.radiusY <= 0.5f || ring.thickness <= 0.0f) {
+        return 0;
+    }
+
+    const Rect bounds = resolveClip(canvas, clip);
+    if (emptyRect(bounds))
+        return 0;
+
+    const float pad = ring.thickness + 2.0f;
+    const int minX = std::max(bounds.left, static_cast<int>(std::floor(ring.centerX - ring.radiusX - pad)));
+    const int maxX = std::min(bounds.right - 1, static_cast<int>(std::ceil(ring.centerX + ring.radiusX + pad)));
+    const int minY = std::max(bounds.top, static_cast<int>(std::floor(ring.centerY - ring.radiusY - pad)));
+    const int maxY = std::min(bounds.bottom - 1, static_cast<int>(std::ceil(ring.centerY + ring.radiusY + pad)));
+
+    const float minRadius = std::min(ring.radiusX, ring.radiusY);
+    const float normHalfThick = std::clamp((ring.thickness * 0.5f) / minRadius, 0.01f, 0.5f);
+    const float pulse = (ring.style == VfxRingStyle::pulsingAura || ring.style == VfxRingStyle::hazardFill)
+                            ? (0.82f + 0.18f * std::sin(ring.phase * kTwoPi))
+                            : 1.0f;
+
+    std::size_t touched = 0;
+    for (int y = minY; y <= maxY; ++y) {
+        const float ny = ((static_cast<float>(y) + 0.5f) - ring.centerY) / ring.radiusY;
+        const float ny2 = ny * ny;
+        for (int x = minX; x <= maxX; ++x) {
+            const float nx = ((static_cast<float>(x) + 0.5f) - ring.centerX) / ring.radiusX;
+            const float rNorm = std::sqrt(nx * nx + ny2);
+            if (rNorm > 1.0f + normHalfThick * 1.5f)
+                continue;
+
+            // Soft interior fill.
+            if (ring.fillAlpha > 0 && rNorm < 1.0f) {
+                float fillScale = 1.0f;
+                if (ring.style == VfxRingStyle::hazardFill) {
+                    const float ripple = 0.72f + 0.28f * std::sin((rNorm * 3.0f - ring.phase * 2.0f) * kTwoPi);
+                    fillScale = (1.0f - 0.35f * rNorm) * ripple;
+                } else if (ring.style == VfxRingStyle::pulsingAura) {
+                    fillScale = (1.0f - rNorm) * pulse;
+                } else {
+                    fillScale = 1.0f - 0.5f * rNorm;
+                }
+                const auto fAlpha = static_cast<std::uint8_t>(
+                    std::clamp<long>(std::lround(static_cast<float>(ring.fillAlpha) * fillScale), 0L, 255L));
+                writePixel(canvas, x, y, ring.fillColor, fAlpha, ring.additive, touched);
+            }
+
+            // Anti-aliased rim band.
+            if (ring.rimAlpha > 0) {
+                const float distToRim = std::abs(rNorm - 1.0f);
+                const float outerBand = normHalfThick * 1.5f;
+                if (distToRim <= outerBand) {
+                    float rimCoverage = 1.0f;
+                    if (distToRim > normHalfThick) {
+                        rimCoverage = 1.0f - ((distToRim - normHalfThick) / (outerBand - normHalfThick));
+                    }
+                    if (ring.style == VfxRingStyle::dashed) {
+                        float angle = std::atan2(ny, nx);
+                        if (angle < 0.0f)
+                            angle += kTwoPi;
+                        const float cycles = (angle / kTwoPi + ring.phase) * 12.0f;
+                        const float frac = cycles - std::floor(cycles);
+                        if (frac > 0.58f)
+                            rimCoverage = 0.0f;
+                    }
+                    const auto rAlpha = static_cast<std::uint8_t>(
+                        std::clamp<long>(std::lround(static_cast<float>(ring.rimAlpha) * rimCoverage * pulse), 0L, 255L));
+                    writePixel(canvas, x, y, ring.rimColor, rAlpha, ring.additive, touched);
+                }
+            }
+        }
+    }
+    return touched;
+}
+
+std::size_t drawLightningArc(Image& canvas,
+                             const VfxBeam& beam,
+                             const std::optional<Rect>& clip) {
+    if (!validCanvas(canvas))
+        return 0;
+    if (!std::isfinite(beam.x0) || !std::isfinite(beam.y0) ||
+        !std::isfinite(beam.x1) || !std::isfinite(beam.y1) ||
+        !std::isfinite(beam.coreRadius) || !std::isfinite(beam.glowRadius) ||
+        !std::isfinite(beam.jaggedness) || beam.intensity == 0) {
+        return 0;
+    }
+
+    const Rect bounds = resolveClip(canvas, clip);
+    if (emptyRect(bounds))
+        return 0;
+
+    const float dx = beam.x1 - beam.x0;
+    const float dy = beam.y1 - beam.y0;
+    const float length = std::hypot(dx, dy);
+    if (!std::isfinite(length) || length < 1e-3f)
+        return 0;
+
+    const std::uint32_t segCount = std::clamp<std::uint32_t>(beam.segments, 1u, 64u);
+    const float perpX = -dy / length;
+    const float perpY = dx / length;
+
+    std::vector<std::pair<float, float>> pts;
+    pts.reserve(segCount + 1);
+    pts.emplace_back(beam.x0, beam.y0);
+    std::uint32_t rng = beam.seed ? beam.seed : 17u;
+    for (std::uint32_t i = 1; i < segCount; ++i) {
+        const float t = static_cast<float>(i) / static_cast<float>(segCount);
+        const float envelope = std::sin(t * kPi); // Zero at endpoints so anchor pins exactly.
+        const float jitter = randSigned(rng) * beam.jaggedness * envelope;
+        pts.emplace_back(beam.x0 + dx * t + perpX * jitter,
+                         beam.y0 + dy * t + perpY * jitter);
+    }
+    pts.emplace_back(beam.x1, beam.y1);
+
+    const float coreR = std::max(0.5f, beam.coreRadius);
+    const float glowR = std::max(coreR + 0.5f, beam.glowRadius);
+    const float intensityScale = static_cast<float>(beam.intensity) / 255.0f;
+
+    std::size_t touched = 0;
+    for (std::size_t s = 0; s + 1 < pts.size(); ++s) {
+        const auto [ax, ay] = pts[s];
+        const auto [bx, by] = pts[s + 1];
+        const int minX = std::max(bounds.left, static_cast<int>(std::floor(std::min(ax, bx) - glowR - 1.0f)));
+        const int maxX = std::min(bounds.right - 1, static_cast<int>(std::ceil(std::max(ax, bx) + glowR + 1.0f)));
+        const int minY = std::max(bounds.top, static_cast<int>(std::floor(std::min(ay, by) - glowR - 1.0f)));
+        const int maxY = std::min(bounds.bottom - 1, static_cast<int>(std::ceil(std::max(ay, by) + glowR + 1.0f)));
+
+        for (int y = minY; y <= maxY; ++y) {
+            const float py = static_cast<float>(y) + 0.5f;
+            for (int x = minX; x <= maxX; ++x) {
+                const float px = static_cast<float>(x) + 0.5f;
+                float segT = 0.0f;
+                const float d = pointToSegmentDistance(px, py, ax, ay, bx, by, segT);
+                if (d >= glowR)
+                    continue;
+                if (d <= coreR) {
+                    const float cFall = 1.0f - (d / (coreR + 0.5f));
+                    const auto w = static_cast<std::uint8_t>(
+                        std::clamp<long>(std::lround(255.0f * cFall * intensityScale), 0L, 255L));
+                    writePixel(canvas, x, y, beam.coreColor, w, true, touched);
+                } else {
+                    const float gFall = 1.0f - ((d - coreR) / (glowR - coreR));
+                    const auto w = static_cast<std::uint8_t>(
+                        std::clamp<long>(std::lround(190.0f * gFall * gFall * intensityScale), 0L, 255L));
+                    writePixel(canvas, x, y, beam.glowColor, w, true, touched);
+                }
+            }
+        }
+    }
+
+    // Endpoint discharge flashes.
+    drawSoftDisc(canvas, bounds, beam.x0, beam.y0, glowR * 1.15f, beam.glowColor,
+                 static_cast<std::uint8_t>(std::lround(180.0f * intensityScale)), true, touched);
+    drawSoftDisc(canvas, bounds, beam.x1, beam.y1, glowR * 1.25f, beam.coreColor,
+                 static_cast<std::uint8_t>(std::lround(220.0f * intensityScale)), true, touched);
+    return touched;
+}
+
+std::size_t drawProjectileTrail(Image& canvas,
+                                const VfxProjectileTrail& trail,
+                                const std::optional<Rect>& clip) {
+    if (!validCanvas(canvas))
+        return 0;
+    if (!std::isfinite(trail.tailX) || !std::isfinite(trail.tailY) ||
+        !std::isfinite(trail.headX) || !std::isfinite(trail.headY) ||
+        !std::isfinite(trail.headRadius) || !std::isfinite(trail.tailRadius) ||
+        trail.headRadius <= 0.0f || trail.intensity == 0) {
+        return 0;
+    }
+
+    const Rect bounds = resolveClip(canvas, clip);
+    if (emptyRect(bounds))
+        return 0;
+
+    const float maxR = std::max(trail.headRadius, std::max(0.5f, trail.tailRadius)) * 1.5f;
+    const int minX = std::max(bounds.left, static_cast<int>(std::floor(std::min(trail.tailX, trail.headX) - maxR - 1.0f)));
+    const int maxX = std::min(bounds.right - 1, static_cast<int>(std::ceil(std::max(trail.tailX, trail.headX) + maxR + 1.0f)));
+    const int minY = std::max(bounds.top, static_cast<int>(std::floor(std::min(trail.tailY, trail.headY) - maxR - 1.0f)));
+    const int maxY = std::min(bounds.bottom - 1, static_cast<int>(std::ceil(std::max(trail.tailY, trail.headY) + maxR + 1.0f)));
+
+    const float intensityScale = static_cast<float>(trail.intensity) / 255.0f;
+    std::size_t touched = 0;
+
+    for (int y = minY; y <= maxY; ++y) {
+        const float py = static_cast<float>(y) + 0.5f;
+        for (int x = minX; x <= maxX; ++x) {
+            const float px = static_cast<float>(x) + 0.5f;
+            float t = 0.0f;
+            const float d = pointToSegmentDistance(px, py, trail.tailX, trail.tailY,
+                                                   trail.headX, trail.headY, t);
+            const float localRadius = trail.tailRadius + (trail.headRadius - trail.tailRadius) * t;
+            if (localRadius <= 0.1f || d >= localRadius)
+                continue;
+            const float radial = 1.0f - (d / localRadius);
+            const float longitudinal = 0.25f + 0.75f * t;
+            const Rgb8 col = lerpRgb(trail.tailColor, trail.headColor, t * t);
+            const auto weight = static_cast<std::uint8_t>(
+                std::clamp<long>(std::lround(radial * radial * longitudinal * 240.0f * intensityScale), 0L, 255L));
+            writePixel(canvas, x, y, col, weight, true, touched);
+        }
+    }
+
+    // Bright projectile head core.
+    drawSoftDisc(canvas, bounds, trail.headX, trail.headY, trail.headRadius * 1.25f,
+                 trail.headColor, trail.intensity, true, touched);
+
+    // Deterministic trailing spark flecks.
+    if (trail.sparks) {
+        const float dx = trail.headX - trail.tailX;
+        const float dy = trail.headY - trail.tailY;
+        const float len = std::hypot(dx, dy);
+        if (len >= 4.0f) {
+            const float perpX = -dy / len;
+            const float perpY = dx / len;
+            std::uint32_t rng = trail.seed ? trail.seed : 31u;
+            for (int i = 0; i < 6; ++i) {
+                const float t = 0.12f + 0.72f * (static_cast<float>(i) / 6.0f);
+                const float offset = randSigned(rng) * (trail.headRadius * 1.15f);
+                const float sx = trail.tailX + dx * t + perpX * offset;
+                const float sy = trail.tailY + dy * t + perpY * offset;
+                drawSoftDisc(canvas, bounds, sx, sy, 1.8f, trail.tailColor,
+                             static_cast<std::uint8_t>(std::lround(170.0f * t * intensityScale)), true, touched);
+            }
+        }
+    }
+    return touched;
+}
+
+std::size_t renderSpellVfx(Image& canvas,
+                           const SpellVfxFrame& frame,
+                           const std::optional<Rect>& clip) {
+    if (!validCanvas(canvas))
+        return 0;
+    std::size_t total = 0;
+    for (const auto& ring : frame.groundRings)
+        total += drawGroundRing(canvas, ring, clip);
+    for (const auto& proj : frame.projectiles)
+        total += drawProjectileTrail(canvas, proj, clip);
+    for (const auto& beam : frame.beams)
+        total += drawLightningArc(canvas, beam, clip);
+    return total;
+}
+
+std::vector<SceneDraw> emitSpellVfxDraws(const SpellVfxFrame& frame,
+                                         Rect viewport,
+                                         CompositeMode mode) {
+    std::vector<SceneDraw> draws;
+    if (viewport.left < 0 || viewport.top < 0 || viewport.right <= viewport.left || viewport.bottom <= viewport.top)
+        return draws;
+    if (mode != CompositeMode::copy && mode != CompositeMode::half &&
+        mode != CompositeMode::quarterSource && mode != CompositeMode::quarterDestination) {
+        mode = CompositeMode::half;
+    }
+
+    const int width = viewport.right - viewport.left;
+    const int height = viewport.bottom - viewport.top;
+    if (width <= 0 || height <= 0 ||
+        static_cast<std::uint64_t>(width) * static_cast<std::uint64_t>(height) > maxRendererSurfacePixels) {
+        return draws;
+    }
+
+    // Shift VFX into local viewport-relative coordinates on a clean black RGB565 scratch surface.
+    SpellVfxFrame local = frame;
+    const float ox = static_cast<float>(viewport.left);
+    const float oy = static_cast<float>(viewport.top);
+    for (auto& r : local.groundRings) {
+        r.centerX -= ox;
+        r.centerY -= oy;
+    }
+    for (auto& p : local.projectiles) {
+        p.tailX -= ox;
+        p.tailY -= oy;
+        p.headX -= ox;
+        p.headY -= oy;
+    }
+    for (auto& b : local.beams) {
+        b.x0 -= ox;
+        b.y0 -= oy;
+        b.x1 -= ox;
+        b.y1 -= oy;
+    }
+
+    Image scratch;
+    scratch.width = width;
+    scratch.height = height;
+    scratch.pixels.assign(static_cast<std::size_t>(width) * static_cast<std::size_t>(height), 0u);
+    if (renderSpellVfx(scratch, local) == 0)
+        return draws;
+
+    // Partition non-empty pixels into <=64x64 ColourRectangle tiles validated by SceneRenderer.
+    for (int ty = 0; ty < height; ty += kMaxColourTileSize) {
+        const int th = std::min(kMaxColourTileSize, height - ty);
+        for (int tx = 0; tx < width; tx += kMaxColourTileSize) {
+            const int tw = std::min(kMaxColourTileSize, width - tx);
+            int minX = tw, maxX = -1, minY = th, maxY = -1;
+            for (int y = 0; y < th; ++y) {
+                const auto rowBase = static_cast<std::size_t>(ty + y) * static_cast<std::size_t>(width) + static_cast<std::size_t>(tx);
+                for (int x = 0; x < tw; ++x) {
+                    if (scratch.pixels[rowBase + static_cast<std::size_t>(x)] != 0u) {
+                        minX = std::min(minX, x);
+                        maxX = std::max(maxX, x);
+                        minY = std::min(minY, y);
+                        maxY = std::max(maxY, y);
+                    }
+                }
+            }
+            if (maxX < minX || maxY < minY)
+                continue;
+
+            const int cw = maxX - minX + 1;
+            const int ch = maxY - minY + 1;
+            Image tile;
+            tile.width = cw;
+            tile.height = ch;
+            tile.pixels.resize(static_cast<std::size_t>(cw) * static_cast<std::size_t>(ch), 0u);
+            for (int y = 0; y < ch; ++y) {
+                const auto srcRow = static_cast<std::size_t>(ty + minY + y) * static_cast<std::size_t>(width) +
+                                    static_cast<std::size_t>(tx + minX);
+                const auto dstRow = static_cast<std::size_t>(y) * static_cast<std::size_t>(cw);
+                std::copy_n(scratch.pixels.begin() + static_cast<std::ptrdiff_t>(srcRow), cw,
+                            tile.pixels.begin() + static_cast<std::ptrdiff_t>(dstRow));
+            }
+
+            SceneDraw draw;
+            draw.anchorX = viewport.left + tx + minX;
+            draw.anchorY = viewport.top + ty + minY;
+            draw.visible = true;
+            draw.clip = true;
+            draw.viewport = viewport;
+            draw.composite.mode = mode;
+            draw.colourRectangle = ColourRectangle{std::move(tile)};
+            draws.push_back(std::move(draw));
+        }
+    }
+    return draws;
+}
+
+FogOfWarGrid FogOfWarGrid::fromStates(int w,
+                                      int h,
+                                      const std::vector<FogCellState>& states,
+                                      float cellW,
+                                      float cellH,
+                                      float originX,
+                                      float originY) {
+    FogOfWarGrid grid;
+    grid.width = w;
+    grid.height = h;
+    grid.cellWidth = cellW;
+    grid.cellHeight = cellH;
+    grid.originX = originX;
+    grid.originY = originY;
+    if (w <= 0 || h <= 0)
+        return grid;
+    const auto expected = static_cast<std::size_t>(w) * static_cast<std::size_t>(h);
+    if (states.size() != expected)
+        return grid;
+    grid.visibility.resize(expected);
+    for (std::size_t i = 0; i < expected; ++i) {
+        switch (states[i]) {
+        case FogCellState::unexplored: grid.visibility[i] = 0u; break;
+        case FogCellState::explored: grid.visibility[i] = 128u; break;
+        case FogCellState::visible: grid.visibility[i] = 255u; break;
+        }
+    }
+    return grid;
+}
+
+std::size_t applyFeatheredFogOfWar(Image& canvas,
+                                   const FogOfWarGrid& grid,
+                                   const FogOfWarStyle& style,
+                                   const std::optional<Rect>& clip) {
+    if (!validCanvas(canvas))
+        return 0;
+    if (grid.width <= 0 || grid.height <= 0 ||
+        !std::isfinite(grid.cellWidth) || !std::isfinite(grid.cellHeight) ||
+        !std::isfinite(grid.originX) || !std::isfinite(grid.originY) ||
+        grid.cellWidth <= 0.0f || grid.cellHeight <= 0.0f) {
+        return 0;
+    }
+    const auto expectedCells = static_cast<std::size_t>(grid.width) * static_cast<std::size_t>(grid.height);
+    if (grid.visibility.size() != expectedCells)
+        return 0;
+
+    const Rect bounds = resolveClip(canvas, clip);
+    if (emptyRect(bounds))
+        return 0;
+
+    auto sampleCell = [&grid](int cx, int cy) -> float {
+        const int x = std::clamp(cx, 0, grid.width - 1);
+        const int y = std::clamp(cy, 0, grid.height - 1);
+        return static_cast<float>(grid.visibility[static_cast<std::size_t>(y) * static_cast<std::size_t>(grid.width) + static_cast<std::size_t>(x)]);
+    };
+
+    const float invCellW = 1.0f / grid.cellWidth;
+    const float invCellH = 1.0f / grid.cellHeight;
+    std::size_t darkened = 0;
+
+    for (int y = bounds.top; y < bounds.bottom; ++y) {
+        const float gy = ((static_cast<float>(y) + 0.5f) - grid.originY) * invCellH - 0.5f;
+        const int y0 = static_cast<int>(std::floor(gy));
+        const float fy = gy - static_cast<float>(y0);
+        const int nearestY = static_cast<int>(std::floor(((static_cast<float>(y) + 0.5f) - grid.originY) * invCellH));
+        const auto rowOffset = static_cast<std::size_t>(y) * static_cast<std::size_t>(canvas.width);
+
+        for (int x = bounds.left; x < bounds.right; ++x) {
+            float vis = 0.0f;
+            if (style.bilinearFeather) {
+                const float gx = ((static_cast<float>(x) + 0.5f) - grid.originX) * invCellW - 0.5f;
+                const int x0 = static_cast<int>(std::floor(gx));
+                const float fx = gx - static_cast<float>(x0);
+                const float v00 = sampleCell(x0, y0);
+                const float v10 = sampleCell(x0 + 1, y0);
+                const float v01 = sampleCell(x0, y0 + 1);
+                const float v11 = sampleCell(x0 + 1, y0 + 1);
+                const float top = v00 + (v10 - v00) * fx;
+                const float bot = v01 + (v11 - v01) * fx;
+                vis = top + (bot - top) * fy;
+            } else {
+                const int nearestX = static_cast<int>(std::floor(((static_cast<float>(x) + 0.5f) - grid.originX) * invCellW));
+                vis = sampleCell(nearestX, nearestY);
+            }
+
+            const auto visByte = static_cast<std::uint8_t>(std::clamp<long>(std::lround(vis), 0L, 255L));
+            if (visByte == 255u) {
+                // Zero-loss fast path: fully visible pixels remain bit-for-bit untouched.
+                continue;
+            }
+
+            float brightness = 255.0f;
+            Rgb8 tint = style.unexploredTint;
+            float tintMix = 0.0f;
+
+            if (visByte >= 128u) {
+                // Smooth transition between explored shroud (128) and visible (255).
+                const float t = static_cast<float>(visByte - 128u) / 127.0f;
+                brightness = static_cast<float>(style.shroudBrightness) +
+                             (255.0f - static_cast<float>(style.shroudBrightness)) * t;
+                tint = style.shroudTint;
+                tintMix = 0.25f * (1.0f - t);
+            } else {
+                // Smooth transition between unexplored (0) and explored shroud (128).
+                const float t = static_cast<float>(visByte) / 128.0f;
+                brightness = static_cast<float>(style.unexploredBrightness) +
+                             (static_cast<float>(style.shroudBrightness) - static_cast<float>(style.unexploredBrightness)) * t;
+                tint = lerpRgb(style.unexploredTint, style.shroudTint, t);
+                tintMix = 0.65f - 0.40f * t;
+            }
+
+            auto& dstRef = canvas.pixels[rowOffset + static_cast<std::size_t>(x)];
+            const Rgb8 dst = unpackRgb565(dstRef);
+            const float scale = brightness / 255.0f;
+            const Rgb8 scaled{
+                static_cast<std::uint8_t>(std::clamp<long>(std::lround(static_cast<float>(dst.r) * scale), 0L, 255L)),
+                static_cast<std::uint8_t>(std::clamp<long>(std::lround(static_cast<float>(dst.g) * scale), 0L, 255L)),
+                static_cast<std::uint8_t>(std::clamp<long>(std::lround(static_cast<float>(dst.b) * scale), 0L, 255L)),
+            };
+            const Rgb8 finalColor = lerpRgb(scaled, tint, tintMix);
+            dstRef = packRgb565(finalColor);
+            ++darkened;
+        }
+    }
+    return darkened;
+}
+
+} // namespace mnm::render

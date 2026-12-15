@@ -1,0 +1,274 @@
+#include "spell_vfx.hpp"
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <iostream>
+#include <limits>
+#include <set>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace {
+
+void require(bool condition, const std::string& message) {
+    if (!condition)
+        throw std::runtime_error("FAILED: " + message);
+}
+
+mnm::render::Image makeSolidImage(int w, int h, mnm::render::Rgb8 fill) {
+    mnm::render::Image img;
+    img.width = w;
+    img.height = h;
+    img.pixels.assign(static_cast<std::size_t>(w) * static_cast<std::size_t>(h),
+                      mnm::render::packRgb565(fill));
+    return img;
+}
+
+int lumaOf(std::uint32_t pixel) {
+    const auto c = mnm::render::unpackRgb565(pixel);
+    return static_cast<int>(c.r) * 3 + static_cast<int>(c.g) * 6 + static_cast<int>(c.b);
+}
+
+std::uint32_t pixelAt(const mnm::render::Image& img, int x, int y) {
+    return img.pixels[static_cast<std::size_t>(y) * static_cast<std::size_t>(img.width) +
+                      static_cast<std::size_t>(x)];
+}
+
+void testRgb565Helpers() {
+    using namespace mnm::render;
+    const auto red = packRgb565({255, 0, 0});
+    const auto green = packRgb565({0, 255, 0});
+    const auto blue = packRgb565({0, 0, 255});
+    require(red == 0xf800u && green == 0x07e0u && blue == 0x001fu, "RGB565 primary masks");
+
+    const auto ur = unpackRgb565(red);
+    require(ur.r == 255 && ur.g == 0 && ur.b == 0, "Unpack red saturates cleanly");
+
+    // Additive blend must saturate at 255, never wrap around.
+    const auto sat = blendRgb565Additive(packRgb565({220, 220, 220}), {200, 200, 200}, 255);
+    require(sat == 0xffffu, "Additive blend saturates to pure white without wrap");
+
+    // Zero alpha/intensity leaves destination untouched.
+    const auto orig = packRgb565({80, 120, 160});
+    require(blendRgb565Alpha(orig, {255, 0, 0}, 0) == orig, "Alpha 0 preserves dst");
+    require(blendRgb565Additive(orig, {255, 255, 255}, 0) == orig, "Additive 0 preserves dst");
+    require(blendRgb565Alpha(orig, {255, 0, 0}, 255) == red, "Alpha 255 replaces dst");
+}
+
+void testGroundRingsAndClipping() {
+    using namespace mnm::render;
+    auto canvas = makeSolidImage(160, 120, {24, 32, 24});
+    const auto bgPixel = pixelAt(canvas, 0, 0);
+
+    const auto hazard = makeHazardRing(80.0f, 60.0f, 40.0f, 20.0f, {255, 160, 40}, {220, 64, 16}, 0.25f);
+    const std::size_t touched = drawGroundRing(canvas, hazard);
+    require(touched > 400, "Hazard ground ring should rasterize >400 pixels");
+    require(pixelAt(canvas, 0, 0) == bgPixel && pixelAt(canvas, 159, 119) == bgPixel,
+            "Pixels outside ground ring bounding box stay untouched");
+    require(lumaOf(pixelAt(canvas, 120, 60)) > lumaOf(bgPixel),
+            "Right rim pixel of isometric ellipse should brighten");
+    require(lumaOf(pixelAt(canvas, 80, 40)) > lumaOf(bgPixel),
+            "Top rim pixel of isometric ellipse should brighten");
+    require(lumaOf(pixelAt(canvas, 80, 60)) > lumaOf(bgPixel),
+            "Hazard fill interior should brighten");
+
+    // Clipping test: restrict writes strictly to right half [80, 160).
+    auto clipped = makeSolidImage(160, 120, {16, 16, 16});
+    const auto clipBg = pixelAt(clipped, 0, 0);
+    const auto totem = makeTotemRing(80.0f, 60.0f, 36.0f, 18.0f, {80, 240, 160}, 0.1f);
+    require(drawGroundRing(clipped, totem, Rect{80, 0, 160, 120}) > 100, "Clipped totem ring writes right half");
+    for (int y = 0; y < 120; ++y) {
+        for (int x = 0; x < 80; ++x) {
+            require(pixelAt(clipped, x, y) == clipBg, "Clip rect must prevent writes outside left boundary");
+        }
+    }
+
+    // Cast-windup preset grows/brightens with progress.
+    auto windup0 = makeSolidImage(120, 80, {10, 10, 10});
+    auto windup1 = makeSolidImage(120, 80, {10, 10, 10});
+    const std::size_t t0 = drawGroundRing(windup0, makeCastWindupRing(60.0f, 40.0f, 32.0f, 16.0f, 0.0f));
+    const std::size_t t1 = drawGroundRing(windup1, makeCastWindupRing(60.0f, 40.0f, 32.0f, 16.0f, 1.0f));
+    require(t1 > t0, "Cast windup aura expands from progress 0.0 to 1.0");
+
+    // Negative controls: NaN, zero radius, mismatched canvas fail closed.
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    auto badRing = hazard;
+    badRing.centerX = nan;
+    require(drawGroundRing(canvas, badRing) == 0, "NaN ring fails closed");
+    badRing = hazard;
+    badRing.radiusX = 0.0f;
+    require(drawGroundRing(canvas, badRing) == 0, "Zero radius ring fails closed");
+    Image malformed{10, 10, {}};
+    require(drawGroundRing(malformed, hazard) == 0, "Malformed canvas fails closed");
+}
+
+void testLightningArcsAndProjectiles() {
+    using namespace mnm::render;
+    VfxBeam bolt;
+    bolt.x0 = 16.0f;
+    bolt.y0 = 60.0f;
+    bolt.x1 = 144.0f;
+    bolt.y1 = 60.0f;
+    bolt.jaggedness = 12.0f;
+    bolt.segments = 10;
+    bolt.seed = 42u;
+
+    auto c1 = makeSolidImage(160, 120, {8, 8, 12});
+    auto c2 = makeSolidImage(160, 120, {8, 8, 12});
+    require(drawLightningArc(c1, bolt) > 300, "Lightning bolt draws substantial pixels");
+    require(drawLightningArc(c2, bolt) > 300, "Second draw with same seed");
+    require(c1.pixels == c2.pixels, "Lightning arc rasterization must be deterministic for fixed seed");
+    require(lumaOf(pixelAt(c1, 16, 60)) > 1000 && lumaOf(pixelAt(c1, 144, 60)) > 1000,
+            "Lightning endpoints are anchored and illuminated");
+
+    // Different seed changes interior jitter path.
+    auto c3 = makeSolidImage(160, 120, {8, 8, 12});
+    bolt.seed = 99u;
+    require(drawLightningArc(c3, bolt) > 300, "Different seed draws bolt");
+    require(c3.pixels != c1.pixels, "Distinct seed yields distinct lightning path");
+
+    // Out-of-bounds endpoints clip safely without UB.
+    auto clippedCanvas = makeSolidImage(64, 64, {0, 0, 0});
+    VfxBeam offscreen = bolt;
+    offscreen.x0 = -40.0f;
+    offscreen.y0 = -20.0f;
+    offscreen.x1 = 100.0f;
+    offscreen.y1 = 90.0f;
+    require(drawLightningArc(clippedCanvas, offscreen) > 50, "Offscreen endpoints clip safely onto canvas");
+
+    // Projectile trail taper: head brighter than midpoint, midpoint brighter than tail.
+    auto projCanvas = makeSolidImage(160, 80, {0, 0, 0});
+    VfxProjectileTrail fireball;
+    fireball.tailX = 24.0f;
+    fireball.tailY = 40.0f;
+    fireball.headX = 124.0f;
+    fireball.headY = 40.0f;
+    fireball.headRadius = 6.0f;
+    fireball.tailRadius = 1.5f;
+    fireball.sparks = false;
+    require(drawProjectileTrail(projCanvas, fireball) > 250, "Projectile trail rasterized");
+    const int headLuma = lumaOf(pixelAt(projCanvas, 124, 40));
+    const int midLuma = lumaOf(pixelAt(projCanvas, 74, 40));
+    const int tailLuma = lumaOf(pixelAt(projCanvas, 26, 40));
+    require(headLuma > midLuma && midLuma > tailLuma && tailLuma > 0,
+            "Projectile trail tapers monotonically from bright head to dimmer tail");
+
+    // Spark toggle adds trailing spark pixels.
+    auto sparkCanvas = makeSolidImage(160, 80, {0, 0, 0});
+    fireball.sparks = true;
+    require(drawProjectileTrail(sparkCanvas, fireball) > 250, "Projectile with sparks");
+    require(sparkCanvas.pixels != projCanvas.pixels, "Sparks toggle modifies output");
+}
+
+void testSceneDrawTileEmission() {
+    using namespace mnm::render;
+    SpellVfxFrame frame;
+    frame.groundRings.push_back(makeHazardRing(110.0f, 70.0f, 52.0f, 24.0f, {255, 140, 40}, {200, 48, 12}, 0.5f));
+    frame.beams.push_back(VfxBeam{20.0f, 30.0f, 200.0f, 100.0f});
+    frame.projectiles.push_back(VfxProjectileTrail{40.0f, 95.0f, 150.0f, 45.0f});
+
+    const Rect vp{0, 0, 220, 120};
+    const auto draws = emitSpellVfxDraws(frame, vp, CompositeMode::half);
+    require(draws.size() >= 2, "Wide VFX scene should split into multiple <=64x64 SceneDraw tiles");
+    for (const auto& d : draws) {
+        require(d.visible && d.clip && d.colourRectangle.has_value(), "Emitted draw is clipped ColourRectangle");
+        const auto& p = d.colourRectangle->pixels;
+        require(p.width >= 1 && p.width <= 64 && p.height >= 1 && p.height <= 64,
+                "Tile dimensions strictly satisfy SceneRenderer <=64x64 contract");
+        require(p.pixels.size() == static_cast<std::size_t>(p.width) * static_cast<std::size_t>(p.height),
+                "Tile pixel count matches dimensions");
+        bool anyNonZero = false;
+        for (std::uint32_t v : p.pixels) {
+            require(v <= 65535u, "RGB565 pixel <= 65535");
+            if (v != 0u)
+                anyNonZero = true;
+        }
+        require(anyNonZero, "Empty tiles must be omitted");
+        require(d.anchorX >= vp.left && d.anchorY >= vp.top &&
+                    d.anchorX + p.width <= vp.right && d.anchorY + p.height <= vp.bottom,
+                "Tile bounds lie inside viewport");
+    }
+
+    // Empty frame / invalid viewport emit zero draws.
+    require(emitSpellVfxDraws(SpellVfxFrame{}, vp).empty(), "Empty frame emits 0 draws");
+    require(emitSpellVfxDraws(frame, Rect{10, 10, 10, 20}).empty(), "Empty viewport emits 0 draws");
+}
+
+void testFeatheredFogOfWar() {
+    using namespace mnm::render;
+    // 3x1 grid: [unexplored, explored, visible], each cell 32px wide -> 96x32 canvas.
+    const std::vector<FogCellState> states = {
+        FogCellState::unexplored,
+        FogCellState::explored,
+        FogCellState::visible,
+    };
+    const auto grid = FogOfWarGrid::fromStates(3, 1, states, 32.0f, 32.0f, 0.0f, 0.0f);
+    const Rgb8 terrainColor{168, 200, 144};
+    const std::uint16_t rawTerrain = packRgb565(terrainColor);
+
+    auto smoothCanvas = makeSolidImage(96, 32, terrainColor);
+    const std::size_t smoothDarkened = applyFeatheredFogOfWar(smoothCanvas, grid);
+    require(smoothDarkened > 0 && smoothDarkened < 96u * 32u,
+            "Feathered FOW darkens shrouded/unexplored pixels while leaving deep visible pixels intact");
+
+    // Deep inside the visible cell (x >= 80, right of center 80): must be bit-for-bit untouched!
+    for (int x = 80; x < 96; ++x) {
+        require(pixelAt(smoothCanvas, x, 16) == rawTerrain,
+                "Fully visible interior pixels must remain bit-for-bit untouched");
+    }
+
+    // Luminance ordering: unexplored center (x=8) < explored center (x=48) < visible center (x=88).
+    const int lUnexp = lumaOf(pixelAt(smoothCanvas, 8, 16));
+    const int lExpl = lumaOf(pixelAt(smoothCanvas, 48, 16));
+    const int lVis = lumaOf(pixelAt(smoothCanvas, 88, 16));
+    require(lUnexp < lExpl && lExpl < lVis, "FOW luminance strictly increases unexplored < explored < visible");
+
+    // Verify bilinear feathering creates multiple smooth intermediate brightness steps across x=16..80!
+    std::set<int> smoothLevels;
+    int prevLuma = lumaOf(pixelAt(smoothCanvas, 16, 16));
+    for (int x = 16; x <= 80; ++x) {
+        const int cur = lumaOf(pixelAt(smoothCanvas, x, 16));
+        require(cur >= prevLuma, "Feathered FOW luminance increases monotonically left-to-right");
+        smoothLevels.insert(cur);
+        prevLuma = cur;
+    }
+    require(smoothLevels.size() >= 12,
+            "Bilinear feathering must produce smooth multi-step gradient across cell borders");
+
+    // Stepped mode (bilinearFeather = false) has exactly 3 discrete luminance levels.
+    auto steppedCanvas = makeSolidImage(96, 32, terrainColor);
+    FogOfWarStyle steppedStyle;
+    steppedStyle.bilinearFeather = false;
+    require(applyFeatheredFogOfWar(steppedCanvas, grid, steppedStyle) == 64u * 32u,
+            "Stepped FOW darkens exact 2 non-visible cells");
+    std::set<int> steppedLevels;
+    for (int x = 0; x < 96; ++x)
+        steppedLevels.insert(lumaOf(pixelAt(steppedCanvas, x, 16)));
+    require(steppedLevels.size() == 3, "Stepped FOW has exactly 3 discrete levels");
+
+    // Negative controls fail closed.
+    auto badGrid = grid;
+    badGrid.cellWidth = 0.0f;
+    require(applyFeatheredFogOfWar(steppedCanvas, badGrid) == 0, "Zero cellWidth fails closed");
+    badGrid = grid;
+    badGrid.visibility.pop_back();
+    require(applyFeatheredFogOfWar(steppedCanvas, badGrid) == 0, "Mismatched grid size fails closed");
+}
+
+} // namespace
+
+int main() {
+    try {
+        testRgb565Helpers();
+        testGroundRingsAndClipping();
+        testLightningArcsAndProjectiles();
+        testSceneDrawTileEmission();
+        testFeatheredFogOfWar();
+        std::cout << "renderer-spell-vfx-test: all checks passed\n";
+        return 0;
+    } catch (const std::exception& ex) {
+        std::cerr << ex.what() << '\n';
+        return 1;
+    }
+}

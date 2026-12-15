@@ -3235,7 +3235,9 @@
       "implementation": [
         "renderer/scenes/scene_renderer.hpp",
         "renderer/scenes/scene_renderer.cpp",
-        "renderer/scenes/CMakeLists.txt"
+        "renderer/scenes/CMakeLists.txt",
+        "renderer/scenes/spell_vfx.hpp",
+        "renderer/scenes/spell_vfx.cpp"
       ],
       "kind": "native_policy",
       "original": [],
@@ -3252,7 +3254,8 @@
         "tests/scene-renderer-test.cpp",
         "tests/scene-resource-fixtures.hpp",
         "tests/resource-fixtures.hpp",
-        "tools/test-native-scene-service.py"
+        "tools/test-native-scene-service.py",
+        "tests/renderer-spell-vfx-test.cpp"
       ],
       "title": "Shared resource-backed ordered scene service"
     },

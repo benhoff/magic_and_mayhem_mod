@@ -3,6 +3,46 @@
 Record new rendering, `SceneSession`, World/canvas drawing, picking, and
 OpenGL/Qt presentation milestones here (newest first).
 
+## Pure-native RGB565 spell VFX rasterizer, `SceneDraw` tile emitter & feathered FOW (`renderer/scenes/spell_vfx.*`), 2026-12-15
+
+Added a standalone pure-C++ spell VFX and fog-of-war post-processing module in
+`renderer/scenes/spell_vfx.{hpp,cpp}` (compiled into `mnm-scene-renderer` with
+zero Qt widget, Wine, or DirectDraw dependencies):
+
+- **RGB565 spell VFX rasterizers (`renderer/scenes/spell_vfx.{hpp,cpp}`):**
+  - `packRgb565`, `unpackRgb565`, `blendRgb565Alpha`, and saturating
+    `blendRgb565Additive` (zero wraparound).
+  - `drawGroundRing(...)` plus presets (`makeHazardRing`, `makeTotemRing`,
+    `makeCastWindupRing`) for isometric-foreshortened AoE/hazard/totem/cast-windup
+    ellipses with solid, dashed, pulsing-aura, and rippled hazard-fill modes.
+  - `drawLightningArc(...)` for deterministic seeded midpoint-jittered
+    chain-lightning and magic beams with hot core, additive bloom halo, and
+    endpoint flashes.
+  - `drawProjectileTrail(...)` for tapered fireball/missile motion trails with
+    bright spherical heads and deterministic spark flecks.
+  - `renderSpellVfx(...)` and `emitSpellVfxDraws(...)`, tiling non-empty VFX
+    regions into tightly cropped `<= 64x64` clipped `ColourRectangle`
+    `SceneDraw` entries strictly compliant with `SceneRenderer::validate(...)`.
+- **Smooth bilinear-feathered Fog-of-War (`applyFeatheredFogOfWar`):**
+  - `FogOfWarGrid` (`fromStates` helper for `unexplored`/`explored`/`visible`
+    or continuous `0..255` visibility grids) and `FogOfWarStyle` (bilinear
+    feathering or discrete stepped mode).
+  - Preserves fully visible pixels (`visibility == 255`) bit-for-bit untouched
+    via a zero-loss fast path while smoothly interpolating brightness and tint
+    across visible → explored shroud → unexplored boundaries.
+- **Headless verification (Clang 22.1.8, Release + ASan+UBSan, `-Wall -Wextra -Werror -pedantic`):**
+  - `renderer-spell-vfx-test` (Release via `ctest -R native-spell-vfx-and-fow`
+    and Debug ASan+UBSan): passed (`RGB565` saturation, isometric ellipse rim &
+    clipping isolation, cast-windup growth, seeded lightning determinism &
+    offscreen clipping, monotonic projectile trail taper & sparks, `<= 64x64`
+    `SceneDraw` tile bounds/non-empty checks, bilinear-feathered FOW monotonic
+    multi-step gradient + zero-loss visible preservation, and `NaN`/zero-size
+    negative controls).
+  - `./tools/original-manifest.sh verify`: `2,927` original files verified.
+  - Scope boundary: pure-native `renderer/scenes/` VFX/FOW primitives only;
+    `EncounterScene` integration and `live_equivalence` / `live_replacement`
+    remain unpromoted.
+
 ## Clean resident RGB565 Unlock fast path for post-queue scene cleanup (`0x4fd5a7`), 2026-12-15
 
 Eliminated the redundant per-tick 960 KiB snapshot allocation/copy, 960 KiB
