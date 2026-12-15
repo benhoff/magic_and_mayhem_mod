@@ -5,6 +5,7 @@
 #include <array>
 class QButtonGroup;
 class QCheckBox;
+class QComboBox;
 class QLabel;
 class QPushButton;
 class QRadioButton;
@@ -18,6 +19,16 @@ public:
     Q_ENUM(Animation)
     enum class Speed { Fast, Medium, Slow };
     Q_ENUM(Speed)
+    enum class Scaling { Sharp, Smooth, Integer };
+    Q_ENUM(Scaling)
+    struct NativeOptions {
+        Scaling scaling = Scaling::Sharp;
+        bool fullscreen = false;
+        int difficulty = 0; // 0=Initiate, 1=Apprentice, 2=Adept, 3=Wizard
+        bool operator==(const NativeOptions& other) const {
+            return scaling==other.scaling && fullscreen==other.fullscreen && difficulty==other.difficulty;
+        }
+    };
     struct Settings {
         int musicLevel = -1500;
         int soundLevel = -1000;
@@ -47,11 +58,17 @@ public:
     void focusFirstControl();
     void setCreatureTitlesVisible(bool enabled);
     bool creatureTitlesVisible() const { return acceptedCreatureTitles_; }
+    void setNativeOptionsVisible(bool visible);
+    bool nativeOptionsVisible() const { return nativeOptionsVisible_; }
+    void setNativeOptions(const NativeOptions& options);
+    NativeOptions nativeOptions() const { return acceptedNative_; }
+    NativeOptions draftNativeOptions() const;
 Q_SIGNALS:
     void settingsApplied(const PreferencesWidget::Settings& settings);
     void cancelled();
     void audioLevelChanged(int channel,int value);
     void creatureTitlesApplied(bool enabled);
+    void nativeOptionsApplied(const PreferencesWidget::NativeOptions& options);
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
     void paintEvent(QPaintEvent*) override;
@@ -64,8 +81,15 @@ private:
     void cancel();
     void arrange();
     Settings accepted_;
+    NativeOptions acceptedNative_;
     QCheckBox* creatureTitles_=nullptr;
+    QCheckBox* fullscreen_=nullptr;
+    QLabel* scalingLabel_=nullptr;
+    QComboBox* scaling_=nullptr;
+    QLabel* difficultyLabel_=nullptr;
+    QComboBox* difficulty_=nullptr;
     bool acceptedCreatureTitles_=true;
+    bool nativeOptionsVisible_=false;
     bool populating_=false,engineMode_=false;
     QImage background_;
     std::array<QLabel*,11> labels_{};
@@ -81,3 +105,4 @@ private:
     QRect okRectangle_,cancelRectangle_;
 };
 Q_DECLARE_METATYPE(PreferencesWidget::Settings)
+Q_DECLARE_METATYPE(PreferencesWidget::NativeOptions)

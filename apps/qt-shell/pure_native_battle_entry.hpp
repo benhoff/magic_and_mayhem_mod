@@ -76,6 +76,12 @@ void applyEmbeddedPureNativeBattlePreferences(QWidget *battleWidget,
                                               bool creatureTitles = true);
 void previewEmbeddedPureNativeBattleAudio(QWidget *battleWidget, int channel, int value);
 EmbeddedPureNativeBattleSummary inspectEmbeddedPureNativeBattleForTests(const QWidget *battleWidget);
+void setEmbeddedPureNativeBattleScaling(QWidget *battleWidget, GlViewport::Scaling scaling);
+GlViewport::Scaling embeddedPureNativeBattleScaling(const QWidget *battleWidget);
+void pauseEmbeddedPureNativeBattle(QWidget *battleWidget);
+void resumeEmbeddedPureNativeBattle(QWidget *battleWidget);
+bool isEmbeddedPureNativeBattleRunning(const QWidget *battleWidget);
+void setEmbeddedPureNativeBattleInputSuspended(QWidget *battleWidget, bool suspended);
 
 int runPureNativeBattle(QApplication &app, const QString &modeName, const QString &assetsRoot,
                         std::uint32_t seed, const QString &checkpoint, bool commander,

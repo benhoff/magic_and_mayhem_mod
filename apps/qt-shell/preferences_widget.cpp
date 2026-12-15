@@ -2,12 +2,14 @@
 #include "menu_assets.hpp"
 #include <QButtonGroup>
 #include <QCheckBox>
+#include <QComboBox>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QPainter>
 #include <QPushButton>
 #include <QRadioButton>
 #include <QSlider>
+#include <algorithm>
 #include <stdexcept>
 namespace {
 int alignment(const QString& value) {
@@ -52,12 +54,43 @@ PreferencesWidget::PreferencesWidget(QWidget* parent) : QWidget(parent) {
     creatureTitles_->setToolTip("Show a small creature-type label after hovering for one second.");
     creatureTitles_->setStyleSheet("QCheckBox { color: #3e2313; background: transparent; }");
     creatureTitles_->installEventFilter(this);
+    const char* comboStyle =
+        "QComboBox { color: #3e2313; background: #dfd0ae; border: 1px solid #ac915a; padding: 1px 6px; }"
+        "QComboBox QAbstractItemView { color: #3e2313; background: #e8d9b8; selection-color: #fff5d6; selection-background-color: #302719; }";
+    fullscreen_=new QCheckBox("Fullscreen",this);
+    fullscreen_->setObjectName("preferencesFullscreen");
+    fullscreen_->setToolTip("Toggle fullscreen presentation for the pure-native campaign window.");
+    fullscreen_->setStyleSheet("QCheckBox { color: #3e2313; background: transparent; }");
+    fullscreen_->installEventFilter(this);
+    fullscreen_->hide();
+    scalingLabel_=new QLabel("Scaling",this);
+    scalingLabel_->setObjectName("preferencesScalingLabel");
+    scalingLabel_->setStyleSheet("color: #3e2313; background: transparent;");
+    scalingLabel_->hide();
+    scaling_=new QComboBox(this);
+    scaling_->setObjectName("preferencesScaling");
+    scaling_->addItems({"Sharp","Smooth","Integer"});
+    scaling_->setStyleSheet(comboStyle);
+    scaling_->installEventFilter(this);
+    scaling_->hide();
+    difficultyLabel_=new QLabel("Difficulty",this);
+    difficultyLabel_->setObjectName("preferencesDifficultyLabel");
+    difficultyLabel_->setStyleSheet("color: #3e2313; background: transparent;");
+    difficultyLabel_->hide();
+    difficulty_=new QComboBox(this);
+    difficulty_->setObjectName("preferencesDifficulty");
+    difficulty_->addItems({"Initiate","Apprentice","Adept","Wizard"});
+    difficulty_->setStyleSheet(comboStyle);
+    difficulty_->installEventFilter(this);
+    difficulty_->hide();
     for (auto* button:{ok_,cancel_}) { button->setStyleSheet(mnm::ui::menuButtonStyle()); button->setCursor(Qt::PointingHandCursor); button->installEventFilter(this); }
     connect(ok_,&QPushButton::clicked,this,&PreferencesWidget::apply);
     connect(cancel_,&QPushButton::clicked,this,&PreferencesWidget::cancel);
     QWidget::setTabOrder(sliders_[0],sliders_[1]); QWidget::setTabOrder(sliders_[1],radios_[0]);
     for (int i=0;i<11;++i) QWidget::setTabOrder(radios_[i],radios_[i+1]);
-    QWidget::setTabOrder(radios_[11],creatureTitles_); QWidget::setTabOrder(creatureTitles_,ok_); QWidget::setTabOrder(ok_,cancel_);
+    QWidget::setTabOrder(radios_[11],creatureTitles_); QWidget::setTabOrder(creatureTitles_,fullscreen_);
+    QWidget::setTabOrder(fullscreen_,scaling_); QWidget::setTabOrder(scaling_,difficulty_);
+    QWidget::setTabOrder(difficulty_,ok_); QWidget::setTabOrder(ok_,cancel_);
     populate(accepted_);
 }
 bool PreferencesWidget::loadAssets(const QString& root, QString* error) {
@@ -121,9 +154,38 @@ void PreferencesWidget::setControlAvailability(const ControlPolicy& policy){
     for(int i=0;i<2;++i)sliders_[i]->setEnabled(policy.sliders[i]);
     ok_->setEnabled(policy.canApply);cancel_->setEnabled(policy.canCancel);
     creatureTitles_->setEnabled(policy.canApply);
+    fullscreen_->setEnabled(policy.canApply);
+    scaling_->setEnabled(policy.canApply);
+    difficulty_->setEnabled(policy.canApply);
 }
 void PreferencesWidget::setCreatureTitlesVisible(bool enabled){
     acceptedCreatureTitles_=enabled;creatureTitles_->setChecked(enabled);
+}
+void PreferencesWidget::setNativeOptionsVisible(bool visible){
+    nativeOptionsVisible_=visible;
+    fullscreen_->setVisible(visible);
+    scalingLabel_->setVisible(visible);
+    scaling_->setVisible(visible);
+    difficultyLabel_->setVisible(visible);
+    difficulty_->setVisible(visible);
+    arrange();
+}
+void PreferencesWidget::setNativeOptions(const NativeOptions& options){
+    acceptedNative_.scaling=options.scaling;
+    acceptedNative_.fullscreen=options.fullscreen;
+    acceptedNative_.difficulty=std::clamp(options.difficulty,0,3);
+    populating_=true;
+    fullscreen_->setChecked(acceptedNative_.fullscreen);
+    scaling_->setCurrentIndex(std::clamp(int(acceptedNative_.scaling),0,2));
+    difficulty_->setCurrentIndex(acceptedNative_.difficulty);
+    populating_=false;
+}
+PreferencesWidget::NativeOptions PreferencesWidget::draftNativeOptions() const {
+    NativeOptions opts;
+    opts.scaling=Scaling(std::clamp(scaling_->currentIndex(),0,2));
+    opts.fullscreen=fullscreen_->isChecked();
+    opts.difficulty=std::clamp(difficulty_->currentIndex(),0,3);
+    return opts;
 }
 void PreferencesWidget::populate(const Settings& settings) {
     populating_=true;
@@ -132,6 +194,9 @@ void PreferencesWidget::populate(const Settings& settings) {
     groups_[2]->button(int(settings.dialogueSpeed))->setChecked(true); groups_[3]->button(int(settings.gameSpeed))->setChecked(true);
     groups_[4]->button(settings.borderPicture?0:1)->setChecked(true);
     creatureTitles_->setChecked(acceptedCreatureTitles_);
+    fullscreen_->setChecked(acceptedNative_.fullscreen);
+    scaling_->setCurrentIndex(std::clamp(int(acceptedNative_.scaling),0,2));
+    difficulty_->setCurrentIndex(std::clamp(acceptedNative_.difficulty,0,3));
     populating_=false;
 }
 PreferencesWidget::Settings PreferencesWidget::draftSettings() const {
@@ -143,7 +208,10 @@ PreferencesWidget::Settings PreferencesWidget::draftSettings() const {
 void PreferencesWidget::apply() {
     if(!ok_->isEnabled())return;
     accepted_=draftSettings();acceptedCreatureTitles_=creatureTitles_->isChecked();
-    emit creatureTitlesApplied(acceptedCreatureTitles_);emit settingsApplied(accepted_);
+    acceptedNative_=draftNativeOptions();
+    emit creatureTitlesApplied(acceptedCreatureTitles_);
+    if(nativeOptionsVisible_)emit nativeOptionsApplied(acceptedNative_);
+    emit settingsApplied(accepted_);
 }
 void PreferencesWidget::cancel() { if(!cancel_->isEnabled())return;populate(accepted_); emit cancelled(); }
 void PreferencesWidget::focusFirstControl() {
@@ -158,7 +226,16 @@ void PreferencesWidget::arrange() {
     auto font=mnm::ui::menuFont(this,mnm::ui::MenuFontRole::Body,scale);
     for (int i=0;i<11;++i) { labels_[i]->setGeometry(map(labelRectangles_[i])); labels_[i]->setFont(font); }
     for (int i=0;i<12;++i) { radios_[i]->setGeometry(map(radioRectangles_[i])); radios_[i]->setFont(font); }
-    creatureTitles_->setGeometry(map(QRect(100,475,360,30)));creatureTitles_->setFont(font);
+    if (nativeOptionsVisible_) {
+        creatureTitles_->setGeometry(map(QRect(100,456,220,28))); creatureTitles_->setFont(font);
+        fullscreen_->setGeometry(map(QRect(330,456,155,28))); fullscreen_->setFont(font);
+        scalingLabel_->setGeometry(map(QRect(100,490,85,26))); scalingLabel_->setFont(font);
+        scaling_->setGeometry(map(QRect(190,488,150,28))); scaling_->setFont(font);
+        difficultyLabel_->setGeometry(map(QRect(420,490,95,26))); difficultyLabel_->setFont(font);
+        difficulty_->setGeometry(map(QRect(520,488,180,28))); difficulty_->setFont(font);
+    } else {
+        creatureTitles_->setGeometry(map(QRect(100,475,360,30))); creatureTitles_->setFont(font);
+    }
     for (int i=0;i<2;++i) sliders_[i]->setGeometry(map(sliderRectangles_[i]));
     font=mnm::ui::menuFont(this,mnm::ui::MenuFontRole::Heading,scale); labels_[0]->setFont(font); ok_->setFont(font); cancel_->setFont(font);
     ok_->setGeometry(map(okRectangle_)); cancel_->setGeometry(map(cancelRectangle_));

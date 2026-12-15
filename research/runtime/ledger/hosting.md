@@ -3,6 +3,40 @@
 Record new PE32 observation/hook, Wine/X11 adapter, menu/resident hosting,
 input, and launcher milestones here (newest first).
 
+## Pure-native LoadGame Original .sav Importer (MNMCAMP v6), Native Preferences & Mini-Menu Pause/Suspend, 2026-12-15
+
+Completed pure-native campaign wiring on top of `PureNativeCampaignWindow`
+(`apps/qt-shell/load_game_widget.*`, `preferences_widget.*`,
+`pure_native_campaign.*`, `pure_native_campaign_state.*`,
+`pure_native_battle.*`, `pure_native_battle_entry.hpp`):
+
+- **Original `.sav` / MNMCAMP v6 Importer (`LoadGameWidget`):** Added opt-in
+  `"Import Original .sav"` button (`loadGameImportSav`) in `LoadGameWidget`
+  and wired `importOriginalCampaignSaveFile` +
+  `savePureNativeCampaignWithMnmcamp` in `PureNativeCampaignWindow` (decoding
+  packed `.sav` and unpacked `.vas` via `decodePackedContainer(noCdSave)` ->
+  `decodeSavedGame` -> `decodeSavedCampaign` -> `game::importOriginalCampaign`
+  with MNMCAMP v6 round-trip verification and `.mnmc` sidecar persistence).
+  Active-battle `.sav` files fail closed by default and surface a
+  `NativeConfirmModal` prompt to strip active battle state and import campaign
+  progress only.
+- **Native Preferences Controls (`PreferencesWidget`):** Added opt-in
+  pure-native controls for Scaling (`Sharp`/`Smooth`/`Integer`), Fullscreen,
+  and Campaign Difficulty (`0..3`), persisted atomically in
+  `<saveDir>/preferences.json` (excluded from `listPureNativeCampaignSaves`),
+  inherited by `RegionEntryWidget` and newly launched battles, and applied
+  live to mounted `PureNativeBattleWindow` viewports and window fullscreen
+  state.
+- **In-battle Pause & Input Suspension (`MiniMenuWidget`):** Opening
+  `MiniMenuWidget` from an active pure-native battle now pauses the battle
+  clock and suspends `NativeInputRouter` input, restoring both cleanly on
+  `resumeActiveBattle()`, and preserves `auxiliaryReturnScreen_` across
+  in-battle Save/Delete/Load refreshes.
+- **Verification:** Combined-tree `pure-native-campaign-test`,
+  `pure-native-battle-test`, `menu-preferences-controller-test`,
+  and `menu-storage-bridge-test` passed on `master` (`3118cc7e0`). No PE32
+  `live_equivalence` or `live_replacement` status was promoted.
+
 ## Pure-native Quick Battle setup screen & skirmish configurator, 2026-12-15
 
 Replaced the immediate hardcoded Quick Battle jump in

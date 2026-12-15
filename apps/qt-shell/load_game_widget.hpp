@@ -15,11 +15,14 @@ public:
     bool setSaves(const QVector<Save>& saves, const QString& selectedId = QString(), QString* error = nullptr);
     QString selectedSaveId() const;
     void setSaveDetails(const QString& details);
+    void setImportOriginalVisible(bool visible);
+    bool importOriginalVisible() const { return importVisible_; }
     QRect contentRect() const;
     void focusSelection();
 signals:
     void saveSelected(const QString& id);
     void loadRequested(const QString& id);
+    void importOriginalRequested();
     void cancelled();
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
@@ -36,6 +39,8 @@ private:
     QListWidget* saves_ = nullptr;
     QLineEdit* fileName_ = nullptr;
     QPushButton* load_ = nullptr;
+    QPushButton* importSav_ = nullptr;
     QPushButton* cancel_ = nullptr;
+    bool importVisible_ = false;
     QRect headingRectangle_, listRectangle_, editRectangle_, loadRectangle_, cancelRectangle_;
 };

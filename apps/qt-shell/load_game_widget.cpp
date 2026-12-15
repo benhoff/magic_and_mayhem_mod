@@ -28,8 +28,11 @@ LoadGameWidget::LoadGameWidget(QWidget* parent) : QWidget(parent) {
                          "QListWidget::item:selected { color: #fff5d6; background: #302719; }"
                          "QListWidget::item { padding: 4px; }");
     load_=new QPushButton("Load",this); load_->setObjectName("loadGameLoad"); load_->setEnabled(false);
+    importSav_=new QPushButton("Import Original .sav",this); importSav_->setObjectName("loadGameImportSav");
+    importSav_->setToolTip("Import an original Magic & Mayhem campaign .sav file via MNMCAMP v6.");
+    importSav_->hide();
     cancel_=new QPushButton("Cancel",this); cancel_->setObjectName("loadGameCancel");
-    for (auto* button:{load_,cancel_}) { button->setStyleSheet(mnm::ui::menuButtonStyle()); button->setCursor(Qt::PointingHandCursor); }
+    for (auto* button:{load_,importSav_,cancel_}) { button->setStyleSheet(mnm::ui::menuButtonStyle()); button->setCursor(Qt::PointingHandCursor); }
     saves_->installEventFilter(this); fileName_->installEventFilter(this);
     connect(saves_,&QListWidget::itemSelectionChanged,this,[this] {
         QSignalBlocker blocker(fileName_); const auto selected=saves_->selectedItems();
@@ -38,8 +41,10 @@ LoadGameWidget::LoadGameWidget(QWidget* parent) : QWidget(parent) {
     connect(fileName_,&QLineEdit::textChanged,this,&LoadGameWidget::selectFileName);
     connect(saves_,&QListWidget::itemActivated,this,[this]{confirmSelection();});
     connect(load_,&QPushButton::clicked,this,&LoadGameWidget::confirmSelection);
+    connect(importSav_,&QPushButton::clicked,this,&LoadGameWidget::importOriginalRequested);
     connect(cancel_,&QPushButton::clicked,this,&LoadGameWidget::cancelled);
-    QWidget::setTabOrder(saves_,fileName_); QWidget::setTabOrder(fileName_,load_); QWidget::setTabOrder(load_,cancel_);
+    QWidget::setTabOrder(saves_,fileName_); QWidget::setTabOrder(fileName_,load_);
+    QWidget::setTabOrder(load_,importSav_); QWidget::setTabOrder(importSav_,cancel_);
 }
 bool LoadGameWidget::loadAssets(const QString& root, QString* error) {
     if (error) error->clear();
@@ -91,13 +96,22 @@ void LoadGameWidget::setSaveDetails(const QString& details) {
     details_->setText(details.isEmpty()?QString("Select a save to view its location and progress."):details);
     details_->setToolTip(details_->text());
 }
+void LoadGameWidget::setImportOriginalVisible(bool visible) {
+    importVisible_ = visible;
+    importSav_->setVisible(visible);
+    arrange();
+}
 void LoadGameWidget::focusSelection() { (saves_->count()?static_cast<QWidget*>(saves_):static_cast<QWidget*>(cancel_))->setFocus(Qt::OtherFocusReason); }
 QRect LoadGameWidget::contentRect() const { return mnm::ui::menuContentRect(size()); }
 void LoadGameWidget::arrange() {
     const auto canvas=contentRect(); const double scale=canvas.width()/800.0;
     auto map=[&](const QRect& r){return QRect(canvas.x()+qRound(r.x()*scale),canvas.y()+qRound(r.y()*scale),qRound(r.width()*scale),qRound(r.height()*scale));};
     heading_->setGeometry(map(headingRectangle_)); saves_->setGeometry(map(QRect(listRectangle_.x(),listRectangle_.y(),190,listRectangle_.height()))); details_->setGeometry(map(QRect(listRectangle_.x()+200,listRectangle_.y(),listRectangle_.width()-200,listRectangle_.height()))); fileName_->setGeometry(map(editRectangle_)); load_->setGeometry(map(loadRectangle_)); cancel_->setGeometry(map(cancelRectangle_));
+    const int importLeft = loadRectangle_.right() + 20;
+    const int importWidth = qMax(180, cancelRectangle_.left() - importLeft - 20);
+    importSav_->setGeometry(map(QRect(importLeft, loadRectangle_.y(), importWidth, loadRectangle_.height())));
     auto font=mnm::ui::menuFont(this,mnm::ui::MenuFontRole::Heading,scale); heading_->setFont(font); load_->setFont(font); cancel_->setFont(font);
+    auto importFont=mnm::ui::menuFont(this,mnm::ui::MenuFontRole::Heading,scale*0.72); importSav_->setFont(importFont);
     font=mnm::ui::menuFont(this,mnm::ui::MenuFontRole::Body,scale); saves_->setFont(font); fileName_->setFont(font);
     font.setPixelSize(qMax(9,qRound(font.pixelSize()*0.8))); details_->setFont(font); details_->setMargin(qMax(4,qRound(10*scale)));
 }

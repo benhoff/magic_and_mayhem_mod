@@ -6,6 +6,7 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
+#include <QFileDialog>
 #include <QFrame>
 #include <QGridLayout>
 #include <QHBoxLayout>
@@ -51,6 +52,10 @@ PureNativeCampaignWindow::PureNativeCampaignWindow(PureNativeCampaignOptions opt
       assetsRootQt_(QString::fromStdString(options_.assetsRoot.string())) {
   if (options_.saveDir.empty())
     options_.saveDir = std::filesystem::path("working/pure-native-saves");
+
+  nativeOptions_.scaling = PreferencesWidget::Scaling(std::clamp(int(options_.scaling), 0, 2));
+  nativeOptions_.fullscreen = options_.fullscreen;
+  nativeOptions_.difficulty = 0;
 
   stack_ = new QStackedWidget(this);
   setCentralWidget(stack_);
@@ -124,11 +129,17 @@ PureNativeCampaignWindow::PureNativeCampaignWindow(PureNativeCampaignOptions opt
           [this](std::uint32_t answer, std::uint32_t seq) {
             if (seq != confirmModalSeq_)
               return;
-            auto cb = std::move(pendingConfirmYes_);
+            auto onYes = std::move(pendingConfirmYes_);
+            auto onNo = std::move(pendingConfirmNo_);
             pendingConfirmYes_ = {};
+            pendingConfirmNo_ = {};
             confirmModal_->clearModal();
-            if (answer == 0u && cb)
-              cb();
+            if (answer == 0u) {
+              if (onYes)
+                onYes();
+            } else if (onNo) {
+              onNo();
+            }
           });
 }
 
@@ -158,6 +169,7 @@ bool PureNativeCampaignWindow::loadAssets(QString *error) {
     return false;
   }
   loadSavedPreferences();
+  applyCurrentPreferences();
   if (options_.enableAudio) {
     music_ = std::make_unique<mnm::shell::PureNativeMusicHost>(this);
     music_->setMasterVolumeAttenuation(preferences_.musicLevel);
@@ -197,7 +209,18 @@ void PureNativeCampaignWindow::loadSavedPreferences() {
   if (obj.contains(QStringLiteral("borderPicture")))
     loaded.borderPicture = obj.value(QStringLiteral("borderPicture")).toBool(true);
   creatureTitlesVisible_ = obj.value(QStringLiteral("creatureTitles")).toBool(true);
+  if (obj.contains(QStringLiteral("scaling")))
+    nativeOptions_.scaling = PreferencesWidget::Scaling(
+        std::clamp(obj.value(QStringLiteral("scaling")).toInt(int(nativeOptions_.scaling)), 0, 2));
+  if (obj.contains(QStringLiteral("fullscreen")))
+    nativeOptions_.fullscreen = obj.value(QStringLiteral("fullscreen")).toBool(nativeOptions_.fullscreen);
+  if (obj.contains(QStringLiteral("difficulty")))
+    nativeOptions_.difficulty =
+        std::clamp(obj.value(QStringLiteral("difficulty")).toInt(nativeOptions_.difficulty), 0, 3);
   preferences_ = loaded;
+  options_.scaling = GlViewport::Scaling(std::clamp(int(nativeOptions_.scaling), 0, 2));
+  options_.fullscreen = nativeOptions_.fullscreen;
+  state_.defaultDifficulty = nativeOptions_.difficulty;
 }
 
 void PureNativeCampaignWindow::savePreferences() const {
@@ -213,6 +236,9 @@ void PureNativeCampaignWindow::savePreferences() const {
   obj[QStringLiteral("gameSpeed")] = int(preferences_.gameSpeed);
   obj[QStringLiteral("borderPicture")] = preferences_.borderPicture;
   obj[QStringLiteral("creatureTitles")] = creatureTitlesVisible_;
+  obj[QStringLiteral("scaling")] = int(nativeOptions_.scaling);
+  obj[QStringLiteral("fullscreen")] = nativeOptions_.fullscreen;
+  obj[QStringLiteral("difficulty")] = std::clamp(nativeOptions_.difficulty, 0, 3);
   const auto path = options_.saveDir / "preferences.json";
   QSaveFile out(QString::fromStdString(path.string()));
   if (out.open(QIODevice::WriteOnly)) {
@@ -222,10 +248,26 @@ void PureNativeCampaignWindow::savePreferences() const {
 }
 
 void PureNativeCampaignWindow::applyCurrentPreferences() {
+  options_.scaling = GlViewport::Scaling(std::clamp(int(nativeOptions_.scaling), 0, 2));
+  options_.fullscreen = nativeOptions_.fullscreen;
+  state_.defaultDifficulty = std::clamp(nativeOptions_.difficulty, 0, 3);
   if (music_)
     music_->setMasterVolumeAttenuation(preferences_.musicLevel);
-  if (battle_)
+  if (battle_) {
     applyEmbeddedPureNativeBattlePreferences(battle_, preferences_, creatureTitlesVisible_);
+    setEmbeddedPureNativeBattleScaling(battle_, options_.scaling);
+  }
+  if (isVisible()) {
+    if (options_.fullscreen && !isFullScreen())
+      showFullScreen();
+    else if (!options_.fullscreen && isFullScreen())
+      showNormal();
+  } else {
+    if (options_.fullscreen)
+      setWindowState(windowState() | Qt::WindowFullScreen);
+    else
+      setWindowState(windowState() & ~Qt::WindowFullScreen);
+  }
 }
 
 const mnm::shell::CampaignRegionRecord *PureNativeCampaignWindow::findRegion(
@@ -259,10 +301,12 @@ void PureNativeCampaignWindow::updateStatusChrome() {
 
 void PureNativeCampaignWindow::requestConfirm(const QString &prompt, const QString &yesLabel,
                                               const QString &noLabel,
-                                              std::function<void()> onYes) {
+                                              std::function<void()> onYes,
+                                              std::function<void()> onNo) {
   if (!confirmModal_)
     return;
   pendingConfirmYes_ = std::move(onYes);
+  pendingConfirmNo_ = std::move(onNo);
   HudConfirmModalSnapshot modal;
   modal.active = true;
   modal.sequence = ++confirmModalSeq_;
@@ -296,6 +340,7 @@ void PureNativeCampaignWindow::showMainMenu() {
 bool PureNativeCampaignWindow::startNewCampaign(QString *error) {
   teardownActiveBattle();
   state_ = mnm::shell::createNewPureNativeCampaign(regions_);
+  state_.defaultDifficulty = std::clamp(nativeOptions_.difficulty, 0, 3);
   return openRealmViewer(error);
 }
 
@@ -468,8 +513,8 @@ bool PureNativeCampaignWindow::openRegionEntry(const QString &regionId, QString 
   uiRegion.artworkRealm = RegionEntryWidget::Realm(rec->realmIndex);
   uiRegion.artworkNumber = rec->regionNumber;
   const auto diffIt = state_.regionDifficulties.find(rec->id);
-  uiRegion.difficulty =
-      RegionEntryWidget::Difficulty(diffIt != state_.regionDifficulties.end() ? diffIt->second : 0);
+  uiRegion.difficulty = RegionEntryWidget::Difficulty(
+      diffIt != state_.regionDifficulties.end() ? diffIt->second : state_.defaultDifficulty);
   uiRegion.enterAvailable = true;
   uiRegion.auxiliaryAvailable = {true, true, true};
 
@@ -1534,11 +1579,13 @@ bool PureNativeCampaignWindow::openSaveGame(QString *error) {
   else
     saveGame_->setSaveDetails(QStringLiteral("No campaign saves yet. Enter a name and click Save."));
 
-  if (screen_ == Screen::MiniMenu)
-    auxiliaryReturnScreen_ = Screen::MiniMenu;
-  else
-    auxiliaryReturnScreen_ =
-        (screen_ == Screen::RegionEntry) ? Screen::RegionEntry : Screen::RealmViewer;
+  if (screen_ != Screen::SaveGame) {
+    if (screen_ == Screen::MiniMenu)
+      auxiliaryReturnScreen_ = Screen::MiniMenu;
+    else
+      auxiliaryReturnScreen_ =
+          (screen_ == Screen::RegionEntry) ? Screen::RegionEntry : Screen::RealmViewer;
+  }
   setActiveScreen(Screen::SaveGame, saveGame_, QStringLiteral("Magic & Mayhem • Save Campaign"));
   saveGame_->focusSelection();
   return true;
@@ -1547,6 +1594,7 @@ bool PureNativeCampaignWindow::openSaveGame(QString *error) {
 bool PureNativeCampaignWindow::openLoadGame(QString *error) {
   if (!loadGame_) {
     loadGame_ = new LoadGameWidget(stack_);
+    loadGame_->setImportOriginalVisible(true);
     stack_->addWidget(loadGame_);
     connect(loadGame_, &LoadGameWidget::cancelled, this, [this] {
       if (auxiliaryReturnScreen_ == Screen::MiniMenu && miniMenu_ && battle_) {
@@ -1555,6 +1603,8 @@ bool PureNativeCampaignWindow::openLoadGame(QString *error) {
         showMainMenu();
       }
     });
+    connect(loadGame_, &LoadGameWidget::importOriginalRequested, this,
+            &PureNativeCampaignWindow::browseAndImportOriginalSave);
     connect(loadGame_, &LoadGameWidget::saveSelected, this, [this](const QString &id) {
       const auto saves = mnm::shell::listPureNativeCampaignSaves(options_.saveDir);
       for (const auto &entry : saves) {
@@ -1572,7 +1622,9 @@ bool PureNativeCampaignWindow::openLoadGame(QString *error) {
         statusBar()->showMessage(QStringLiteral("Load failed: %1").arg(err));
         return;
       }
+      teardownActiveBattle();
       state_ = *loaded;
+      nativeOptions_.difficulty = std::clamp(state_.defaultDifficulty, 0, 3);
       if (!openRealmViewer(&err)) {
         statusBar()->showMessage(QStringLiteral("Failed to open loaded campaign: %1").arg(err));
         return;
@@ -1595,20 +1647,112 @@ bool PureNativeCampaignWindow::openLoadGame(QString *error) {
   if (!saves.empty())
     loadGame_->setSaveDetails(saves.front().summary);
   else
-    loadGame_->setSaveDetails(QStringLiteral("No pure-native campaign saves found yet."));
+    loadGame_->setSaveDetails(
+        QStringLiteral("No pure-native campaign saves yet. Click 'Import Original .sav' to import an original save."));
 
-  if (screen_ == Screen::MiniMenu)
-    auxiliaryReturnScreen_ = Screen::MiniMenu;
-  else
-    auxiliaryReturnScreen_ = Screen::MainMenu;
+  if (screen_ != Screen::LoadGame) {
+    if (screen_ == Screen::MiniMenu)
+      auxiliaryReturnScreen_ = Screen::MiniMenu;
+    else
+      auxiliaryReturnScreen_ = Screen::MainMenu;
+  }
   setActiveScreen(Screen::LoadGame, loadGame_, QStringLiteral("Magic & Mayhem • Load Campaign"));
   loadGame_->focusSelection();
+  return true;
+}
+
+void PureNativeCampaignWindow::browseAndImportOriginalSave() {
+  QFileDialog dialog(this, QStringLiteral("Import Original Magic & Mayhem Campaign Save"));
+  dialog.setOption(QFileDialog::DontUseNativeDialog);
+  dialog.setAcceptMode(QFileDialog::AcceptOpen);
+  dialog.setFileMode(QFileDialog::ExistingFile);
+  dialog.setNameFilter(
+      QStringLiteral("Original Magic & Mayhem saves (*.sav *.vas);;All files (*)"));
+  std::error_code ec;
+  const auto savesSubdir = options_.assetsRoot / "Saves";
+  if (std::filesystem::is_directory(savesSubdir, ec))
+    dialog.setDirectory(QString::fromStdString(savesSubdir.string()));
+  else if (std::filesystem::is_directory(options_.assetsRoot, ec))
+    dialog.setDirectory(assetsRootQt_);
+  if (!dialog.exec())
+    return;
+  const auto files = dialog.selectedFiles();
+  if (files.isEmpty())
+    return;
+  QString err;
+  importOriginalSave(std::filesystem::path(files.first().toStdString()), false, &err);
+}
+
+bool PureNativeCampaignWindow::importOriginalSave(const std::filesystem::path &savPath,
+                                                  bool allowStripActiveBattle,
+                                                  QString *error) {
+  if (error)
+    error->clear();
+  const auto imported =
+      mnm::shell::importOriginalCampaignSaveFile(savPath, regions_, allowStripActiveBattle);
+  if (imported.status == mnm::shell::OriginalSaveImportStatus::ActiveBattleRefused) {
+    pendingImportSavPath_ = savPath;
+    if (error)
+      *error = imported.error;
+    const QString mapLabel = imported.activeBattleMapPath.isEmpty()
+                                 ? QStringLiteral("unknown map")
+                                 : imported.activeBattleMapPath;
+    requestConfirm(
+        QStringLiteral("Original save was captured mid-battle (%1).\n"
+                       "Strip active battle and import campaign progress only?")
+            .arg(mapLabel),
+        QStringLiteral("Import"), QStringLiteral("Cancel"),
+        [this] {
+          const auto path = std::move(pendingImportSavPath_);
+          pendingImportSavPath_.clear();
+          QString importErr;
+          if (!importOriginalSave(path, true, &importErr))
+            statusBar()->showMessage(QStringLiteral("Import failed: %1").arg(importErr));
+        },
+        [this] {
+          pendingImportSavPath_.clear();
+          statusBar()->showMessage(QStringLiteral("Cancelled import of active-battle original save."));
+        });
+    statusBar()->showMessage(
+        QStringLiteral("Active-battle .sav refused by default — confirm modal to import campaign progress only."));
+    return false;
+  }
+  if (imported.status != mnm::shell::OriginalSaveImportStatus::Ok) {
+    if (error)
+      *error = imported.error;
+    statusBar()->showMessage(QStringLiteral("Original .sav import failed: %1").arg(imported.error));
+    return false;
+  }
+
+  QString savedId, saveErr;
+  if (!mnm::shell::savePureNativeCampaignWithMnmcamp(options_.saveDir, imported.suggestedSaveId,
+                                                     imported.state, imported.encodedMnmcamp,
+                                                     &savedId, &saveErr)) {
+    if (error)
+      *error = saveErr;
+    statusBar()->showMessage(QStringLiteral("Failed to save imported campaign: %1").arg(saveErr));
+    return false;
+  }
+
+  teardownActiveBattle();
+  state_ = imported.state;
+  nativeOptions_.difficulty = std::clamp(state_.defaultDifficulty, 0, 3);
+  QString openErr;
+  if (!openRealmViewer(&openErr)) {
+    if (error)
+      *error = openErr;
+    statusBar()->showMessage(
+        QStringLiteral("Imported '%1', but failed to open Realm Viewer: %2").arg(savedId, openErr));
+    return false;
+  }
+  statusBar()->showMessage(QStringLiteral("Imported '%1' • %2").arg(savedId, imported.summary));
   return true;
 }
 
 bool PureNativeCampaignWindow::openPreferences(QString *error) {
   if (!preferencesWidget_) {
     preferencesWidget_ = new PreferencesWidget(stack_);
+    preferencesWidget_->setNativeOptionsVisible(true);
     stack_->addWidget(preferencesWidget_);
     connect(preferencesWidget_, &PreferencesWidget::audioLevelChanged, this,
             [this](int channel, int value) {
@@ -1621,6 +1765,7 @@ bool PureNativeCampaignWindow::openPreferences(QString *error) {
             [this](const PreferencesWidget::Settings &settings) {
               preferences_ = settings;
               creatureTitlesVisible_ = preferencesWidget_->creatureTitlesVisible();
+              nativeOptions_ = preferencesWidget_->nativeOptions();
               savePreferences();
               applyCurrentPreferences();
               returnFromAuxiliary();
@@ -1636,11 +1781,12 @@ bool PureNativeCampaignWindow::openPreferences(QString *error) {
   if (!preferencesWidget_->setSettings(preferences_, error))
     return false;
   preferencesWidget_->setCreatureTitlesVisible(creatureTitlesVisible_);
+  preferencesWidget_->setNativeOptions(nativeOptions_);
   setActiveScreen(Screen::Preferences, preferencesWidget_,
                   QStringLiteral("Magic & Mayhem • Preferences"));
   preferencesWidget_->focusFirstControl();
   statusBar()->showMessage(
-      QStringLiteral("Adjust Music/SFX levels and battle speed, then press OK to save."));
+      QStringLiteral("Adjust Music/SFX levels, Scaling, Fullscreen, and Campaign Difficulty, then press OK to save."));
   return true;
 }
 
@@ -1649,6 +1795,11 @@ bool PureNativeCampaignWindow::openMiniMenu(QString *error) {
     if (error)
       *error = QStringLiteral("No active battle for Mini Menu");
     return false;
+  }
+  if (screen_ == Screen::Battle) {
+    battleWasRunningBeforeMenu_ = isEmbeddedPureNativeBattleRunning(battle_);
+    pauseEmbeddedPureNativeBattle(battle_);
+    setEmbeddedPureNativeBattleInputSuspended(battle_, true);
   }
   if (!miniMenu_) {
     miniMenu_ = new MiniMenuWidget(stack_);
@@ -1729,6 +1880,10 @@ void PureNativeCampaignWindow::resumeActiveBattle() {
                 .arg(activeBattleRegion_->name, difficultyDisplayName(activeBattleDifficulty_))
           : QStringLiteral("Magic & Mayhem • Pure Native Quick Battle");
   setActiveScreen(Screen::Battle, battle_, title);
+  setEmbeddedPureNativeBattleInputSuspended(battle_, false);
+  if (battleWasRunningBeforeMenu_)
+    resumeEmbeddedPureNativeBattle(battle_);
+  battleWasRunningBeforeMenu_ = false;
 }
 
 void PureNativeCampaignWindow::returnFromAuxiliary() {

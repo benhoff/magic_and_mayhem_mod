@@ -116,6 +116,11 @@ public:
   bool acknowledgeActiveMissionDialogue();
   bool saveMissionCheckpointTo(const std::filesystem::path &path);
   bool loadMissionCheckpointFrom(const std::filesystem::path &path);
+  void pauseBattle();
+  void resumeBattle();
+  bool isBattleRunning() const;
+  void setInputSuspended(bool suspended);
+  void setViewportScaling(GlViewport::Scaling scaling);
 
 Q_SIGNALS:
   void battleOutcomeContinued(bool victory, std::uint32_t ticksElapsed);

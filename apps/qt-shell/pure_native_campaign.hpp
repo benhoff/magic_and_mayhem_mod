@@ -104,6 +104,8 @@ public:
   MiniMenuWidget *miniMenuWidget() const { return miniMenu_; }
   NativeConfirmModal *confirmModalWidget() const { return confirmModal_; }
   const PreferencesWidget::Settings &preferences() const { return preferences_; }
+  const PreferencesWidget::NativeOptions &nativeOptions() const { return nativeOptions_; }
+  const PureNativeCampaignOptions &options() const { return options_; }
   bool creatureTitlesVisible() const { return creatureTitlesVisible_; }
   SinglePlayerBattleWidget *quickBattleSetupWidget() const { return quickBattleSetup_; }
   MapSelectionWidget *quickBattleMapSelectionWidget() const { return quickBattleMapSelection_; }
@@ -128,6 +130,9 @@ public:
   bool openPreferences(QString *error = nullptr);
   bool openMiniMenu(QString *error = nullptr);
   void resumeActiveBattle();
+  bool importOriginalSave(const std::filesystem::path &savPath,
+                          bool allowStripActiveBattle = false,
+                          QString *error = nullptr);
   void finishActiveBattle(bool victory, std::uint32_t ticksElapsed);
 
 private:
@@ -146,8 +151,9 @@ private:
   void setActiveScreen(Screen screen, QWidget *widget, const QString &title);
   void updateStatusChrome();
   void requestConfirm(const QString &prompt, const QString &yesLabel, const QString &noLabel,
-                      std::function<void()> onYes);
+                      std::function<void()> onYes, std::function<void()> onNo = {});
   void performSaveCampaign(const QString &targetName);
+  void browseAndImportOriginalSave();
   void loadSavedPreferences();
   void savePreferences() const;
   void applyCurrentPreferences();
@@ -163,8 +169,10 @@ private:
   std::optional<mnm::shell::CampaignRegionRecord> activeBattleRegion_;
   int activeBattleDifficulty_ = 0;
   bool quickBattleActive_ = false;
+  bool battleWasRunningBeforeMenu_ = false;
   Screen screen_ = Screen::MainMenu;
   Screen auxiliaryReturnScreen_ = Screen::RealmViewer;
+  std::filesystem::path pendingImportSavPath_;
 
   QStackedWidget *stack_ = nullptr;
   MainMenuWidget *mainMenu_ = nullptr;
@@ -199,6 +207,8 @@ private:
   NativeConfirmModal *confirmModal_ = nullptr;
   std::uint32_t confirmModalSeq_ = 0;
   std::function<void()> pendingConfirmYes_;
+  std::function<void()> pendingConfirmNo_;
   PreferencesWidget::Settings preferences_;
+  PreferencesWidget::NativeOptions nativeOptions_;
   bool creatureTitlesVisible_ = true;
 };

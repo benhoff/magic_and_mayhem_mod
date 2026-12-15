@@ -1859,6 +1859,33 @@ bool isEmbeddedPureNativeBattleReady(const QWidget *battleWidget) {
   return w && w->isSessionReady();
 }
 
+void PureNativeBattleWindow::pauseBattle() {
+  pause();
+  refreshHudOnly();
+}
+
+void PureNativeBattleWindow::resumeBattle() {
+  if (!session_)
+    return;
+  if (session_->battle() && session_->battle()->result == BattleResult::playing) {
+    timer_->start(timerIntervalMs(speedMultiplier_));
+    refreshHudOnly();
+  }
+}
+
+bool PureNativeBattleWindow::isBattleRunning() const { return timer_ && timer_->isActive(); }
+
+void PureNativeBattleWindow::setInputSuspended(bool suspended) {
+  if (router_)
+    router_->setSuspended(suspended);
+}
+
+void PureNativeBattleWindow::setViewportScaling(GlViewport::Scaling scaling) {
+  options_.scaling = scaling;
+  if (viewport_)
+    viewport_->setScaling(scaling);
+}
+
 void applyEmbeddedPureNativeBattlePreferences(QWidget *battleWidget,
                                               const PreferencesWidget::Settings &settings,
                                               bool creatureTitles) {
@@ -1888,6 +1915,36 @@ EmbeddedPureNativeBattleSummary inspectEmbeddedPureNativeBattleForTests(const QW
       out.summonSpells.push_back(entry.spellId);
   }
   return out;
+}
+
+void setEmbeddedPureNativeBattleScaling(QWidget *battleWidget, GlViewport::Scaling scaling) {
+  if (auto *w = qobject_cast<PureNativeBattleWindow *>(battleWidget))
+    w->setViewportScaling(scaling);
+}
+
+GlViewport::Scaling embeddedPureNativeBattleScaling(const QWidget *battleWidget) {
+  const auto *w = qobject_cast<const PureNativeBattleWindow *>(battleWidget);
+  return w ? w->viewport().scaling() : GlViewport::Scaling::Sharp;
+}
+
+void pauseEmbeddedPureNativeBattle(QWidget *battleWidget) {
+  if (auto *w = qobject_cast<PureNativeBattleWindow *>(battleWidget))
+    w->pauseBattle();
+}
+
+void resumeEmbeddedPureNativeBattle(QWidget *battleWidget) {
+  if (auto *w = qobject_cast<PureNativeBattleWindow *>(battleWidget))
+    w->resumeBattle();
+}
+
+bool isEmbeddedPureNativeBattleRunning(const QWidget *battleWidget) {
+  const auto *w = qobject_cast<const PureNativeBattleWindow *>(battleWidget);
+  return w && w->isBattleRunning();
+}
+
+void setEmbeddedPureNativeBattleInputSuspended(QWidget *battleWidget, bool suspended) {
+  if (auto *w = qobject_cast<PureNativeBattleWindow *>(battleWidget))
+    w->setInputSuspended(suspended);
 }
 
 int runPureNativeBattle(QApplication &app, const QString &modeName, const QString &assetsRoot,

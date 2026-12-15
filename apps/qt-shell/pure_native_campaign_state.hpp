@@ -82,6 +82,7 @@ struct PureNativeCampaignState {
   QString campaignId = QStringLiteral("pure-native-campaign");
   QString wizardName = QStringLiteral("Cornelius");
   int activeRealm = 0; // 0 = Celtic, 1 = Greek, 2 = Medieval
+  int defaultDifficulty = 0; // 0 = Initiate, 1 = Apprentice, 2 = Adept, 3 = Wizard
   std::array<QString, 3> selectedRegionIds{};
   int experiencePoints = 0;
   std::uint64_t totalExperienceEarned = 0;
@@ -90,6 +91,8 @@ struct PureNativeCampaignState {
   std::map<QString, int> regionDifficulties;
   std::map<QString, CompletedRegionStats> regionProgress;
   QVector<CampaignTalismanAssignment> talismanLoadout;
+  std::vector<unsigned> importedOwnedIngredients;
+  std::vector<unsigned> importedUnlockedSpells;
   QString savedTimestampUtc;
 
   bool isRegionCompleted(const QString &regionId) const;
@@ -142,8 +145,69 @@ std::optional<PureNativeCampaignState> loadPureNativeCampaign(
 
 std::vector<CampaignSaveEntry> listPureNativeCampaignSaves(const std::filesystem::path &saveDir);
 
+struct PureNativeCampaignPreferences {
+  static constexpr int kSchemaVersion = 1;
+
+  int musicLevel = -1500;   // -5000..0
+  int soundLevel = -1000;   // -5000..0
+  int scaling = 0;          // 0=Sharp, 1=Smooth, 2=Integer
+  bool fullscreen = false;
+  int difficulty = 0;       // 0..3
+  int resolution = 0;       // 0=High, 1=Low
+  int animation = 0;        // 0=Full, 1=Cut
+  int dialogueSpeed = 1;    // 0=Fast, 1=Medium, 2=Slow
+  int gameSpeed = 1;        // 0=Fast, 1=Medium, 2=Slow
+  bool borderPicture = true;
+  bool creatureTitles = true;
+};
+
+enum class OriginalSaveImportStatus {
+  Ok,
+  ActiveBattleRefused,
+  Error,
+};
+
+struct OriginalSaveImportResult {
+  OriginalSaveImportStatus status = OriginalSaveImportStatus::Error;
+  PureNativeCampaignState state;
+  std::vector<std::uint8_t> encodedMnmcamp; // Validated MNMCAMP v6 payload
+  QString suggestedSaveId;
+  QString summary;
+  QString error;
+  bool hadActiveBattle = false;
+  QString activeBattleMapPath;
+  std::uint32_t controlledRegions = 0;
+  std::uint32_t totalRegions = 0;
+  std::uint32_t grimoireEntries = 0;
+};
+
 bool deletePureNativeCampaignSave(const std::filesystem::path &saveDir,
                                   const QString &saveId,
                                   QString *errorOut = nullptr);
+
+// Decode an original Magic & Mayhem .sav (packed) or .vas (unpacked) through
+// assets::decodeSavedCampaign + game::importOriginalCampaign (MNMCAMP v6) and
+// map validated progress into PureNativeCampaignState.
+OriginalSaveImportResult importOriginalCampaignSaveFile(
+    const std::filesystem::path &savPath,
+    const std::array<std::vector<CampaignRegionRecord>, 3> &regions,
+    bool allowStripActiveBattle = false);
+
+// Persist both the atomic JSON campaign save and its validated MNMCAMP v6 binary sidecar.
+bool savePureNativeCampaignWithMnmcamp(const std::filesystem::path &saveDir,
+                                       const QString &saveName,
+                                       const PureNativeCampaignState &state,
+                                       const std::vector<std::uint8_t> &encodedMnmcamp,
+                                       QString *savedIdOut = nullptr,
+                                       QString *errorOut = nullptr);
+
+// Atomic JSON persistence for pure-native campaign preferences under saveDir.
+std::optional<PureNativeCampaignPreferences> loadPureNativeCampaignPreferences(
+    const std::filesystem::path &saveDir,
+    QString *errorOut = nullptr);
+
+bool savePureNativeCampaignPreferences(const std::filesystem::path &saveDir,
+                                       const PureNativeCampaignPreferences &prefs,
+                                       QString *errorOut = nullptr);
 
 } // namespace mnm::shell

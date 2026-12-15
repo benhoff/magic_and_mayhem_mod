@@ -1,3 +1,4 @@
+#include "../game/persistence/campaign.hpp"
 #include "pure_native_campaign.hpp"
 #include "pure_native_campaign_state.hpp"
 #include "pure_native_quick_battle.hpp"
@@ -12,10 +13,13 @@
 #include <QSpinBox>
 #include <QTemporaryDir>
 #include <algorithm>
+#include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -683,6 +687,377 @@ void testQuickBattleSetupAndLaunchEndToEnd(const std::filesystem::path &assetsRo
           "QuickBattleResult Quit should return to Main Menu");
 }
 
+void appendU32(std::vector<std::uint8_t> &out, std::uint32_t v) {
+  for (unsigned i = 0; i < 4; ++i)
+    out.push_back(static_cast<std::uint8_t>((v >> (8 * i)) & 0xffu));
+}
+
+void putU32(std::vector<std::uint8_t> &buf, std::size_t off, std::uint32_t v) {
+  for (unsigned i = 0; i < 4; ++i)
+    buf.at(off + i) = static_cast<std::uint8_t>((v >> (8 * i)) & 0xffu);
+}
+
+void putI32(std::vector<std::uint8_t> &buf, std::size_t off, std::int32_t v) {
+  putU32(buf, off, static_cast<std::uint32_t>(v));
+}
+
+void putStr(std::vector<std::uint8_t> &buf, std::size_t off, std::size_t cap,
+            const std::string &s) {
+  std::fill(buf.begin() + static_cast<std::ptrdiff_t>(off),
+            buf.begin() + static_cast<std::ptrdiff_t>(off + cap), 0);
+  const std::size_t n = std::min(cap, s.size());
+  std::memcpy(buf.data() + off, s.data(), n);
+}
+
+std::uint32_t packChecksum(const std::vector<std::uint8_t> &b) {
+  std::uint32_t v = 0;
+  for (std::size_t p = 0; p + 4 <= b.size(); p += 4) {
+    std::uint32_t w = 0;
+    for (unsigned i = 0; i < 4; ++i)
+      w |= std::uint32_t(b[p + i]) << (8 * i);
+    if ((p / 4) & 1)
+      v += w;
+    else
+      v ^= w;
+  }
+  return v;
+}
+
+std::vector<std::uint8_t> packNoCdContainer(const std::vector<std::uint8_t> &decoded,
+                                            std::uint32_t seed) {
+  std::vector<std::uint8_t> clear;
+  clear.reserve(20 + decoded.size());
+  appendU32(clear, seed);
+  appendU32(clear, std::uint32_t(decoded.size()));
+  const std::uint32_t csum = packChecksum(decoded);
+  appendU32(clear, csum);
+  appendU32(clear, csum);
+  appendU32(clear, 0u);
+  clear.insert(clear.end(), decoded.begin(), decoded.end());
+
+  std::array<std::uint32_t, 250> state{};
+  std::uint32_t s = seed;
+  for (std::size_t i = 250; i-- > 0;) {
+    const std::uint64_t product = std::uint64_t(s) * 0x41c64e6dULL;
+    const auto old = static_cast<std::uint32_t>(product);
+    s = old + 0x3039U;
+    const auto high = static_cast<std::uint32_t>((product >> 32) << 16) + 0xffffU +
+                      std::uint32_t(s < old);
+    state[i] = (s >> 16) | (high & 0xffff0000U);
+  }
+  std::uint32_t bit = 0x80000000U, keep = 0xffffffffU;
+  for (std::size_t i = 3; i < 224; i += 7) {
+    state[i] = (state[i] & keep) | bit;
+    bit >>= 1;
+    keep >>= 1;
+  }
+  std::size_t left = 0, right = 103;
+  auto nextRng = [&]() {
+    const auto v = state[left] ^ state[right];
+    state[left] = v;
+    left = (left + 1) % 250;
+    right = (right + 1) % 250;
+    return v;
+  };
+  std::size_t p = 4;
+  for (; p + 4 <= clear.size(); p += 4) {
+    std::uint32_t w = 0;
+    for (unsigned i = 0; i < 4; ++i)
+      w |= std::uint32_t(clear[p + i]) << (8 * i);
+    w ^= nextRng();
+    for (unsigned i = 0; i < 4; ++i)
+      clear[p + i] = static_cast<std::uint8_t>(w >> (8 * i));
+  }
+  const std::size_t rem = clear.size() - p;
+  for (std::size_t i = 0; i < rem; ++i)
+    clear[p] ^= static_cast<std::uint8_t>(nextRng());
+  return clear;
+}
+
+std::vector<std::uint8_t> buildSyntheticGreekSavBytes(bool withActiveBattle) {
+  std::vector<std::uint8_t> raw;
+  appendU32(raw, 0x00564153u);
+  appendU32(raw, 20u);
+  appendU32(raw, 42u);
+
+  std::vector<std::uint8_t> paths(0x200, 0);
+  putStr(paths, 0, 256, "realms\\Greek\\Greek.CFG");
+  putStr(paths, 256, 256, "greek");
+  raw.insert(raw.end(), paths.begin(), paths.end());
+
+  for (unsigned w = 0; w < 80; ++w) {
+    std::vector<std::uint8_t> prefix(0x14a, 0);
+    for (unsigned s = 0; s < 25; ++s)
+      putU32(prefix, 0x8c + s * 4, 0xffffffffu);
+    putStr(prefix, 0x104, 0x46, "noname");
+
+    std::vector<std::uint32_t> spellList(30, 0u);
+    std::array<std::uint32_t, 2> listHeader{0u, 0u};
+    bool hasExt = false;
+
+    if (w == 0) {
+      putU32(prefix, 0x00, 1u);
+      putU32(prefix, 0x04, 1u);
+      putU32(prefix, 0x08, 0u);
+      putStr(prefix, 0x0c, 16, "Cornelius");
+      putI32(prefix, 0x3c, 125);
+      putI32(prefix, 0x40, 460);
+      putI32(prefix, 0x44, 22);
+      putI32(prefix, 0x48, 45);
+      putI32(prefix, 0x4c, 45);
+      putU32(prefix, 0x58, 208);
+      const std::vector<std::uint32_t> inv = {0, 1, 2, 3, 4, 5, 7, 13};
+      for (std::size_t i = 0; i < inv.size(); ++i)
+        putU32(prefix, 0x8c + i * 4, inv[i]);
+      putU32(prefix, 0xf0, 2u);
+      putU32(prefix, 0xf4, 2u);
+      putU32(prefix, 0xf8, 1u);
+      putU32(prefix, 0xfc, 4u);
+      putU32(prefix, 0x100, 15u);
+      const std::vector<std::uint32_t> spells = {1, 3, 18, 38, 41, 71};
+      listHeader = {std::uint32_t(spells.size()), std::uint32_t(spells.size())};
+      for (std::size_t i = 0; i < spells.size(); ++i)
+        spellList[i] = spells[i];
+      hasExt = true;
+    }
+
+    raw.insert(raw.end(), prefix.begin(), prefix.end());
+    appendU32(raw, 0u);
+    raw.insert(raw.end(), 1000, 0u);
+    appendU32(raw, listHeader[0]);
+    appendU32(raw, listHeader[1]);
+    appendU32(raw, std::uint32_t(spellList.size()));
+    for (auto v : spellList)
+      appendU32(raw, v);
+    raw.push_back(hasExt ? 1u : 0u);
+    if (hasExt) {
+      std::vector<std::uint8_t> ext(0x57c, 0);
+      ext[12] = 2;
+      ext[400] = 4;
+      raw.insert(raw.end(), ext.begin(), ext.end());
+    }
+  }
+
+  std::vector<std::uint8_t> realm(0x13dc, 0);
+  putStr(realm, 0x00, 256, "Greek");
+  putI32(realm, 0x100, 0);
+  putI32(realm, 0x104, 13);
+  putI32(realm, 0x108, 14);
+  putStr(realm, 0x10c, 256, "realms\\medieval\\medieval.cfg");
+  for (std::int32_t i = 0; i < 13; ++i) {
+    putStr(realm, 0x84c + std::size_t(i) * 16, 16, "<_wizard_name_>");
+    putI32(realm, 0xd4c + std::size_t(i) * 4, 1);
+    putI32(realm, 0xe8c + std::size_t(i) * 4, i == 0 ? 1 : 5);
+    putI32(realm, 0xfcc + std::size_t(i) * 4, i == 0 ? 8 : i);
+    putI32(realm, 0x110c + std::size_t(i) * 4, i == 0 ? 8 : i);
+    putI32(realm, 0x124c + std::size_t(i) * 4, i);
+  }
+  const std::vector<std::int32_t> owners = {0, 0, 0, 0, 0, 0, 0, 8, 9, 10, 11, 12, 0, 12};
+  for (std::size_t i = 0; i < owners.size(); ++i)
+    putI32(realm, 0x138c + i * 4, owners[i]);
+  raw.insert(raw.end(), realm.begin(), realm.end());
+
+  std::vector<std::uint8_t> ctrl(0x16c, 0);
+  for (std::size_t i = 0; i < 63 + 25; ++i)
+    putI32(ctrl, 12 + i * 4, -1);
+  putU32(ctrl, 0, 2u);
+  putU32(ctrl, 4, 2u);
+  putU32(ctrl, 8, 1u);
+  putI32(ctrl, 12 + 0 * 4, 2);
+  putI32(ctrl, 12 + 1 * 4, 0);
+  putI32(ctrl, 12 + 21 * 4, 5);
+  putI32(ctrl, 12 + 22 * 4, 7);
+  putI32(ctrl, 12 + 42 * 4, 3);
+  putI32(ctrl, 12 + 63 * 4 + 0, 1);
+  putI32(ctrl, 12 + 63 * 4 + 4, 4);
+  putI32(ctrl, 12 + 63 * 4 + 8, 13);
+  raw.insert(raw.end(), ctrl.begin(), ctrl.end());
+
+  std::vector<std::uint8_t> globals(0x18, 0);
+  putU32(globals, 0x14, 2u);
+  raw.insert(raw.end(), globals.begin(), globals.end());
+
+  raw.insert(raw.end(), 0x3268, 0u);
+  appendU32(raw, 100u);
+  appendU32(raw, 200u);
+
+  if (withActiveBattle) {
+    appendU32(raw, 0x17u);
+    raw.insert(raw.end(), 0x18, 0u);
+    std::vector<std::uint8_t> tail(264, 0);
+    putStr(tail, 0, 256, "Realms\\Greek\\Plains");
+    raw.insert(raw.end(), tail.begin(), tail.end());
+  } else {
+    appendU32(raw, 0u);
+  }
+  return raw;
+}
+
+void writeBytes(const std::filesystem::path &path, const std::vector<std::uint8_t> &bytes) {
+  std::ofstream out(path, std::ios::binary | std::ios::trunc);
+  require(out.good(), "failed to open temp file for writing");
+  out.write(reinterpret_cast<const char *>(bytes.data()), std::streamsize(bytes.size()));
+  require(out.good(), "failed to write temp bytes");
+}
+
+void testNativePreferencesAndOriginalSavImport(const std::filesystem::path &assetsRoot) {
+  QTemporaryDir tmp;
+  require(tmp.isValid(), "temp dir created for native preferences and .sav import");
+  const std::filesystem::path saveDir = tmp.path().toStdString();
+
+  PureNativeCampaignOptions opts;
+  opts.assetsRoot = assetsRoot;
+  opts.saveDir = saveDir;
+  opts.enableAudio = true;
+  opts.silentAudio = true;
+
+  PureNativeCampaignWindow window(opts);
+  QString err;
+  require(window.loadAssets(&err), "campaign window loaded assets");
+
+  // 1. Native Preferences controls: Scaling, Fullscreen, Campaign Difficulty + persistence.
+  Q_EMIT window.mainMenuWidget()->actionRequested(MainMenuWidget::Action::Preferences);
+  QApplication::processEvents();
+  auto *prefsWidget = window.preferencesWidget();
+  require(prefsWidget != nullptr && prefsWidget->nativeOptionsVisible(),
+          "PreferencesWidget must display pure-native Scaling/Fullscreen/Difficulty controls");
+  auto *fullscreenCheck = prefsWidget->findChild<QCheckBox *>(QStringLiteral("preferencesFullscreen"));
+  auto *scalingCombo = prefsWidget->findChild<QComboBox *>(QStringLiteral("preferencesScaling"));
+  auto *diffCombo = prefsWidget->findChild<QComboBox *>(QStringLiteral("preferencesDifficulty"));
+  auto *prefsOk = prefsWidget->findChild<QPushButton *>(QStringLiteral("preferencesOk"));
+  auto *prefsCancel = prefsWidget->findChild<QPushButton *>(QStringLiteral("preferencesCancel"));
+  require(fullscreenCheck && scalingCombo && diffCombo && prefsOk && prefsCancel,
+          "native Preferences controls missing");
+
+  // Cancel reverts draft native options.
+  scalingCombo->setCurrentIndex(int(PreferencesWidget::Scaling::Smooth));
+  fullscreenCheck->setChecked(true);
+  diffCombo->setCurrentIndex(3);
+  prefsCancel->click();
+  QApplication::processEvents();
+  require(window.options().scaling == GlViewport::Scaling::Sharp &&
+              !window.options().fullscreen && window.nativeOptions().difficulty == 0,
+          "Preferences Cancel must revert Scaling, Fullscreen, and Difficulty");
+
+  // Apply Integer scaling, Fullscreen, and Adept (2) difficulty.
+  Q_EMIT window.mainMenuWidget()->actionRequested(MainMenuWidget::Action::Preferences);
+  QApplication::processEvents();
+  scalingCombo->setCurrentIndex(int(PreferencesWidget::Scaling::Integer));
+  fullscreenCheck->setChecked(true);
+  diffCombo->setCurrentIndex(2);
+  prefsOk->click();
+  QApplication::processEvents();
+  require(window.options().scaling == GlViewport::Scaling::Integer &&
+              window.options().fullscreen && window.isFullScreen() &&
+              window.nativeOptions().difficulty == 2 && window.state().defaultDifficulty == 2,
+          "Preferences OK must apply Scaling, Fullscreen, and Difficulty");
+  require(mnm::shell::listPureNativeCampaignSaves(saveDir).empty(),
+          "preferences.json must be excluded from campaign save list");
+
+  // Reload in a fresh window and verify native options restored.
+  {
+    PureNativeCampaignWindow reloaded(opts);
+    QString reloadErr;
+    require(reloaded.loadAssets(&reloadErr), "reloaded campaign window loaded assets");
+    require(reloaded.options().scaling == GlViewport::Scaling::Integer &&
+                reloaded.options().fullscreen && reloaded.nativeOptions().difficulty == 2 &&
+                reloaded.state().defaultDifficulty == 2,
+            "fresh PureNativeCampaignWindow must restore Scaling, Fullscreen, and Difficulty");
+  }
+
+  // Verify RegionEntry inherits defaultDifficulty and mounted battle inherits & live-updates Scaling.
+  require(window.startNewCampaign(&err), "started new campaign");
+  require(window.openRegionEntry(QStringLiteral("celtic-region-1"), &err), "opened Region Entry");
+  require(window.regionEntryWidget()->region().difficulty == RegionEntryWidget::Difficulty::Adept,
+          "Region Entry must inherit defaultDifficulty from Preferences");
+  require(window.launchRegionBattle(QStringLiteral("celtic-region-1"), 2, &err),
+          "launched campaign battle");
+  initializeEmbeddedPureNativeBattleForTests(window.battleWindow());
+  require(embeddedPureNativeBattleScaling(window.battleWindow()) == GlViewport::Scaling::Integer,
+          "mounted battle must inherit Integer scaling from Preferences");
+
+  // Open MiniMenu -> battle pauses -> change Scaling to Smooth & disable Fullscreen -> live applied.
+  require(window.openMiniMenu(&err), "opened in-battle MiniMenu");
+  require(!isEmbeddedPureNativeBattleRunning(window.battleWindow()),
+          "battle must be paused while MiniMenu is open");
+  Q_EMIT window.miniMenuWidget()->actionRequested(MiniMenuWidget::Action::Preferences);
+  QApplication::processEvents();
+  scalingCombo->setCurrentIndex(int(PreferencesWidget::Scaling::Smooth));
+  fullscreenCheck->setChecked(false);
+  prefsOk->click();
+  QApplication::processEvents();
+  require(window.currentScreen() == PureNativeCampaignWindow::Screen::MiniMenu &&
+              embeddedPureNativeBattleScaling(window.battleWindow()) == GlViewport::Scaling::Smooth &&
+              !window.isFullScreen(),
+          "in-battle Preferences must update mounted battle scaling and fullscreen live");
+  window.resumeActiveBattle();
+  require(window.currentScreen() == PureNativeCampaignWindow::Screen::Battle,
+          "resumeActiveBattle returned to Battle");
+
+  // 2. Original .sav / MNMCAMP v6 Importer surfaced in LoadGameWidget.
+  window.showMainMenu();
+  require(window.openLoadGame(&err), "opened Load Game screen");
+  auto *importBtn =
+      window.loadGameWidget()->findChild<QPushButton *>(QStringLiteral("loadGameImportSav"));
+  require(importBtn != nullptr && window.loadGameWidget()->importOriginalVisible(),
+          "LoadGameWidget must surface 'Import Original .sav' button");
+
+  const auto greekCampaignRaw = buildSyntheticGreekSavBytes(false);
+  const auto greekCampaignPacked = packNoCdContainer(greekCampaignRaw, 0x12345678u);
+  const std::filesystem::path campaignSavPath = saveDir / "greek_hero.sav";
+  writeBytes(campaignSavPath, greekCampaignPacked);
+
+  require(window.importOriginalSave(campaignSavPath, false, &err),
+          "imported packed original campaign .sav via MNMCAMP v6");
+  require(window.currentScreen() == PureNativeCampaignWindow::Screen::RealmViewer,
+          "original .sav import must open Realm Viewer");
+  require(window.state().wizardName == QStringLiteral("Cornelius") &&
+              window.state().activeRealm == 1 && window.state().experiencePoints == 208 &&
+              window.state().defaultDifficulty == 2 && window.state().stats[0] == 125 &&
+              window.state().stats[1] == 460 && window.state().stats[2] == 22 &&
+              window.state().isRealmUnlocked(1) && window.state().completedRegionCount() >= 8 &&
+              window.state().talismanLoadout.size() == 5,
+          "imported original .sav must map wizard, Greek realm, XP, stats, regions, and talismans");
+
+  const std::filesystem::path mnmcPath = saveDir / "greek_hero.mnmc";
+  require(std::filesystem::is_regular_file(mnmcPath), "MNMCAMP v6 .mnmc sidecar persisted");
+  {
+    std::ifstream in(mnmcPath, std::ios::binary);
+    std::vector<std::uint8_t> mnmcBytes((std::istreambuf_iterator<char>(in)),
+                                        std::istreambuf_iterator<char>());
+    const auto decoded = mnm::game::decodeCampaign(mnmcBytes);
+    require(decoded.player == "Cornelius" && decoded.realm == "Greek" && decoded.difficulty == 2 &&
+                decoded.spellbook.has_value() && decoded.spellbook->equippedTalismans.size() == 5,
+            "persisted MNMCAMP v6 sidecar must decode cleanly with S7 spellbook state");
+  }
+
+  // Active-battle .sav fails closed by default and opens NativeConfirmModal to strip battle.
+  const auto activeBattleRaw = buildSyntheticGreekSavBytes(true);
+  const auto activeBattlePacked = packNoCdContainer(activeBattleRaw, 0x87654321u);
+  const std::filesystem::path activeBattleSavPath = saveDir / "greek_midbattle.sav";
+  writeBytes(activeBattleSavPath, activeBattlePacked);
+
+  window.showMainMenu();
+  require(window.openLoadGame(&err), "re-opened Load Game screen");
+  require(!window.importOriginalSave(activeBattleSavPath, false, &err),
+          "active-battle .sav must be refused fail-closed by default");
+  require(window.confirmModalWidget() != nullptr && window.confirmModalWidget()->modalActive(),
+          "active-battle .sav must open NativeConfirmModal to confirm stripping active battle");
+  Q_EMIT window.confirmModalWidget()->answerRequested(
+      0u, window.confirmModalWidget()->modalSequence());
+  QApplication::processEvents();
+  require(!window.confirmModalWidget()->modalActive() &&
+              window.currentScreen() == PureNativeCampaignWindow::Screen::RealmViewer &&
+              std::filesystem::is_regular_file(saveDir / "greek_midbattle.mnmc"),
+          "confirmed strip-active-battle import must succeed and persist MNMCAMP v6 sidecar");
+
+  // Corrupt .sav is rejected cleanly without mutating state.
+  const std::filesystem::path corruptPath = saveDir / "corrupt.sav";
+  writeBytes(corruptPath, {0x01, 0x02, 0x03, 0x04});
+  require(!window.importOriginalSave(corruptPath, false, &err) && !err.isEmpty(),
+          "corrupt .sav must be rejected cleanly");
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -696,6 +1071,7 @@ int main(int argc, char **argv) try {
   testCampaignWindowEndToEnd(assetsRoot);
   testQuickBattleModelAndSpecResolver(assetsRoot);
   testQuickBattleSetupAndLaunchEndToEnd(assetsRoot);
+  testNativePreferencesAndOriginalSavImport(assetsRoot);
   std::cout << "pure-native-campaign-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {

@@ -2,7 +2,11 @@
 #include "pure_native_scenarios.hpp"
 #include "realm_viewer_assets.hpp"
 #include "../../assets/asset_file.hpp"
+#include "../../assets/persistence.hpp"
+#include "../../assets/save_world.hpp"
 #include "../../assets/scenario_script.hpp"
+#include "../../game/persistence/campaign.hpp"
+#include "../../game/persistence/campaign_import.hpp"
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -13,6 +17,9 @@
 #include <QSaveFile>
 #include <algorithm>
 #include <cctype>
+#include <fstream>
+#include <limits>
+#include <stdexcept>
 
 namespace mnm::shell {
 namespace {
@@ -138,11 +145,20 @@ QJsonObject stateToJson(const PureNativeCampaignState &state) {
                                 ? QDateTime::currentDateTimeUtc().toString(Qt::ISODate)
                                 : state.savedTimestampUtc;
 
-  return QJsonObject{
+  QJsonArray importedIngredientsJson;
+  for (unsigned ing : state.importedOwnedIngredients)
+    importedIngredientsJson.append(qint64(ing));
+
+  QJsonArray importedSpellsJson;
+  for (unsigned sp : state.importedUnlockedSpells)
+    importedSpellsJson.append(qint64(sp));
+
+  QJsonObject obj{
       {"schema", PureNativeCampaignState::kSchemaVersion},
       {"campaign_id", state.campaignId},
       {"wizard_name", state.wizardName},
       {"active_realm", state.activeRealm},
+      {"default_difficulty", std::clamp(state.defaultDifficulty, 0, 3)},
       {"selected_regions", selectedJson},
       {"experience_points", state.experiencePoints},
       {"total_experience_earned", qint64(state.totalExperienceEarned)},
@@ -152,6 +168,11 @@ QJsonObject stateToJson(const PureNativeCampaignState &state) {
       {"talisman_loadout", loadoutJson},
       {"saved_utc", timestamp},
   };
+  if (!importedIngredientsJson.isEmpty())
+    obj["imported_ingredients"] = importedIngredientsJson;
+  if (!importedSpellsJson.isEmpty())
+    obj["imported_spells"] = importedSpellsJson;
+  return obj;
 }
 
 std::optional<PureNativeCampaignState> stateFromJson(const QJsonObject &obj, QString *errorOut) {
@@ -167,6 +188,8 @@ std::optional<PureNativeCampaignState> stateFromJson(const QJsonObject &obj, QSt
   state.wizardName =
       obj.value(QStringLiteral("wizard_name")).toString(QStringLiteral("Cornelius"));
   state.activeRealm = std::clamp(obj.value(QStringLiteral("active_realm")).toInt(0), 0, 2);
+  state.defaultDifficulty =
+      std::clamp(obj.value(QStringLiteral("default_difficulty")).toInt(0), 0, 3);
   state.experiencePoints = std::max(0, obj.value(QStringLiteral("experience_points")).toInt(0));
   state.totalExperienceEarned =
       std::uint64_t(std::max<qint64>(0, obj.value(QStringLiteral("total_experience_earned")).toInteger(0)));
@@ -211,6 +234,17 @@ std::optional<PureNativeCampaignState> stateFromJson(const QJsonObject &obj, QSt
     a.alignment = std::clamp(itemObj.value(QStringLiteral("alignment")).toInt(0), 0, 2);
     if (!a.talismanId.isEmpty())
       state.talismanLoadout.push_back(std::move(a));
+  }
+
+  for (const auto &v : obj.value(QStringLiteral("imported_ingredients")).toArray()) {
+    const int id = v.toInt(-1);
+    if (id >= 0 && id < 21)
+      state.importedOwnedIngredients.push_back(unsigned(id));
+  }
+  for (const auto &v : obj.value(QStringLiteral("imported_spells")).toArray()) {
+    const int id = v.toInt(-1);
+    if (id > 0 && id <= 103)
+      state.importedUnlockedSpells.push_back(unsigned(id));
   }
 
   return state;
@@ -353,6 +387,16 @@ CampaignResolvedSpellboxLoadout PureNativeCampaignState::resolveBattleLoadout() 
     } else if (spellId > 0u) {
       addUnique(out.extraSpells, spellId);
     }
+  }
+  for (unsigned ing : importedOwnedIngredients) {
+    if (ing < 21u)
+      addUnique(out.grantIngredients, ing);
+  }
+  for (unsigned sp : importedUnlockedSpells) {
+    if (sp >= 1u && sp <= 23u)
+      addUnique(out.summonRoster, sp);
+    else if (sp > 23u && sp <= 103u)
+      addUnique(out.extraSpells, sp);
   }
   return out;
 }
@@ -560,6 +604,8 @@ std::vector<CampaignSaveEntry> listPureNativeCampaignSaves(const std::filesystem
       continue;
     if (item.path().extension() != ".json")
       continue;
+    if (item.path().filename() == "preferences.json")
+      continue;
     const QString id = QString::fromStdString(item.path().stem().string());
     const auto loaded = loadPureNativeCampaign(saveDir, id);
     if (!loaded)
@@ -598,6 +644,335 @@ bool deletePureNativeCampaignSave(const std::filesystem::path &saveDir,
     if (errorOut)
       *errorOut = QStringLiteral("Failed to remove save file: %1")
                       .arg(QString::fromStdString(ec.message()));
+    return false;
+  }
+  std::error_code sidecarEc;
+  std::filesystem::remove(saveDir / (id.toStdString() + ".mnmc"), sidecarEc);
+  return true;
+}
+
+OriginalSaveImportResult importOriginalCampaignSaveFile(
+    const std::filesystem::path &savPath,
+    const std::array<std::vector<CampaignRegionRecord>, 3> &regions,
+    bool allowStripActiveBattle) {
+  OriginalSaveImportResult out;
+  std::error_code ec;
+  if (!std::filesystem::is_regular_file(savPath, ec)) {
+    out.error = QStringLiteral("Original save file does not exist: %1")
+                    .arg(QString::fromStdString(savPath.string()));
+    return out;
+  }
+
+  const mnm::assets::PersistenceLimits limits;
+  const auto fileSize = std::filesystem::file_size(savPath, ec);
+  if (ec || fileSize == 0u || fileSize > limits.inputBytes) {
+    out.error = QStringLiteral("Original save file size is invalid or exceeds %1 bytes")
+                    .arg(limits.inputBytes);
+    return out;
+  }
+
+  std::ifstream in(savPath, std::ios::binary);
+  if (!in) {
+    out.error = QStringLiteral("Cannot open original save file: %1")
+                    .arg(QString::fromStdString(savPath.string()));
+    return out;
+  }
+  mnm::assets::Bytes raw(static_cast<std::size_t>(fileSize));
+  if (!in.read(reinterpret_cast<char *>(raw.data()), static_cast<std::streamsize>(raw.size()))) {
+    out.error = QStringLiteral("Failed to read original save file");
+    return out;
+  }
+
+  const std::string extLow = toLowerAscii(savPath.extension().string());
+  const bool unpacked = (extLow == ".vas");
+
+  mnm::assets::Bytes decodedBytes;
+  if (unpacked) {
+    decodedBytes = std::move(raw);
+  } else {
+    auto container = mnm::assets::decodePackedContainer(
+        raw, limits, mnm::assets::ContainerTransform::noCdSave);
+    if (const auto *err = std::get_if<mnm::assets::PersistenceError>(&container)) {
+      out.error = QStringLiteral("Invalid packed .sav container: %1")
+                      .arg(QString::fromStdString(err->detail));
+      return out;
+    }
+    decodedBytes = std::move(std::get<mnm::assets::PackedContainer>(container).decoded);
+  }
+
+  auto savedGameRes = mnm::assets::decodeSavedGame(decodedBytes, limits);
+  if (const auto *err = std::get_if<mnm::assets::PersistenceError>(&savedGameRes)) {
+    out.error = QStringLiteral("Invalid original save structure: %1")
+                    .arg(QString::fromStdString(err->detail));
+    return out;
+  }
+
+  auto campaignRes = mnm::assets::decodeSavedCampaign(
+      std::get<mnm::assets::SavedGame>(savedGameRes));
+  if (const auto *err = std::get_if<mnm::assets::PersistenceError>(&campaignRes)) {
+    out.error = QStringLiteral("Original campaign save validation failed: %1")
+                    .arg(QString::fromStdString(err->detail));
+    return out;
+  }
+  const auto &saved = std::get<mnm::assets::SavedCampaignProgress>(campaignRes);
+
+  const QString stem = sanitizeSaveId(QString::fromStdString(savPath.stem().string()));
+  const QString suggestedId = stem.isEmpty() ? QStringLiteral("imported-save") : stem;
+
+  mnm::game::CampaignImportOptions importOpts;
+  importOpts.identity = {"import-" + suggestedId.toStdString(), "nocd-v20"};
+  importOpts.activeBattlePolicy = allowStripActiveBattle
+                                      ? mnm::game::ActiveBattleImportPolicy::stripActiveBattle
+                                      : mnm::game::ActiveBattleImportPolicy::refuse;
+
+  mnm::game::CampaignImportResult imported;
+  try {
+    imported = mnm::game::importOriginalCampaign(saved, importOpts);
+  } catch (const std::exception &e) {
+    if (saved.hasActiveBattle && !allowStripActiveBattle) {
+      out.status = OriginalSaveImportStatus::ActiveBattleRefused;
+      out.hadActiveBattle = true;
+      if (saved.activeBattleMapPath)
+        out.activeBattleMapPath = QString::fromStdString(*saved.activeBattleMapPath);
+      out.error = QString::fromUtf8(e.what());
+      return out;
+    }
+    out.error = QStringLiteral("MNMCAMP v6 campaign import failed: %1")
+                    .arg(QString::fromUtf8(e.what()));
+    return out;
+  }
+
+  try {
+    out.encodedMnmcamp = mnm::game::encodeCampaign(imported.state, importOpts.limits);
+    (void)mnm::game::decodeCampaign(out.encodedMnmcamp, importOpts.limits);
+  } catch (const std::exception &e) {
+    out.error = QStringLiteral("MNMCAMP v6 round-trip verification failed: %1")
+                    .arg(QString::fromUtf8(e.what()));
+    return out;
+  }
+
+  // Map validated MNMCAMP v6 CampaignState into PureNativeCampaignState.
+  PureNativeCampaignState state = createNewPureNativeCampaign(regions);
+  state.campaignId = QString::fromStdString(imported.state.identity.id);
+  state.wizardName = QString::fromStdString(imported.state.player);
+  state.defaultDifficulty = std::clamp(int(imported.state.difficulty), 0, 3);
+
+  const std::string realmLow = toLowerAscii(imported.state.realm);
+  int realmIndex = 0;
+  if (realmLow == "greek")
+    realmIndex = 1;
+  else if (realmLow == "medieval")
+    realmIndex = 2;
+  state.activeRealm = realmIndex;
+
+  // Ensure prior realms are marked unlocked so the imported realm is accessible.
+  if (realmIndex >= 1 && !regions[0].empty()) {
+    auto &celticFirst = state.regionProgress[regions[0][0].id];
+    celticFirst.victories = std::max(1u, celticFirst.victories);
+    celticFirst.attempts = std::max(1u, celticFirst.attempts);
+  }
+  if (realmIndex >= 2 && !regions[1].empty()) {
+    auto &greekFirst = state.regionProgress[regions[1][0].id];
+    greekFirst.victories = std::max(1u, greekFirst.victories);
+    greekFirst.attempts = std::max(1u, greekFirst.attempts);
+  }
+
+  if (!imported.state.realms.empty()) {
+    const auto &srcRegions = imported.state.realms.front().regions;
+    const auto &uiRegions = regions[std::size_t(realmIndex)];
+    const std::size_t count = std::min(srcRegions.size(), uiRegions.size());
+    for (std::size_t i = 0; i < count; ++i) {
+      state.regionDifficulties[uiRegions[i].id] = state.defaultDifficulty;
+      if (srcRegions[i].completed) {
+        CompletedRegionStats rec;
+        rec.victories = 1u;
+        rec.attempts = 1u;
+        rec.highestDifficulty = state.defaultDifficulty;
+        state.regionProgress[uiRegions[i].id] = rec;
+      }
+    }
+  }
+
+  // Map player wizard stats, experience, and spellbox loadout.
+  const mnm::game::CampaignWizard *playerWiz = nullptr;
+  for (const auto &w : imported.state.wizards) {
+    if (w.id == imported.state.player) {
+      playerWiz = &w;
+      break;
+    }
+  }
+  if (playerWiz) {
+    state.experiencePoints =
+        int(std::min<std::uint64_t>(playerWiz->experience,
+                                    std::uint64_t(std::numeric_limits<int>::max())));
+    state.totalExperienceEarned = playerWiz->experience;
+    for (std::size_t i = 0; i < 6; ++i)
+      state.stats[i] = playerWiz->attributes[i];
+  }
+
+  if (imported.state.spellbook) {
+    const auto &sb = *imported.state.spellbook;
+    const auto &uiRegions = regions[std::size_t(realmIndex)];
+    if (!uiRegions.empty() && sb.playerLocation >= 1u) {
+      const std::size_t idx =
+          std::min<std::size_t>(uiRegions.size() - 1u, std::size_t(sb.playerLocation - 1u));
+      state.selectedRegionIds[std::size_t(realmIndex)] = uiRegions[idx].id;
+    }
+    state.importedOwnedIngredients.assign(sb.ownedIngredients.begin(), sb.ownedIngredients.end());
+    state.importedUnlockedSpells.assign(sb.unlockedSpells.begin(), sb.unlockedSpells.end());
+    for (const auto &eq : sb.equippedTalismans) {
+      if (eq.alignment >= 3u)
+        continue;
+      const CampaignSpellboxIngredientSpec *matched = nullptr;
+      for (const auto &spec : campaignSpellboxCatalog()) {
+        if (spec.mitemId == eq.ingredient) {
+          matched = &spec;
+          break;
+        }
+      }
+      if (!matched)
+        continue;
+      CampaignTalismanAssignment assign;
+      assign.talismanId = QStringLiteral("talisman-%1-%2").arg(eq.alignment).arg(eq.slot);
+      assign.itemId = QLatin1String(matched->id);
+      assign.spellId = QStringLiteral("%1-a%2").arg(assign.itemId).arg(eq.alignment);
+      assign.alignment = int(eq.alignment);
+      state.talismanLoadout.push_back(std::move(assign));
+    }
+  }
+
+  state.savedTimestampUtc = QDateTime::currentDateTimeUtc().toString(Qt::ISODate);
+
+  out.status = OriginalSaveImportStatus::Ok;
+  out.state = std::move(state);
+  out.suggestedSaveId = suggestedId;
+  out.hadActiveBattle = imported.hadActiveBattle;
+  if (imported.activeBattleMapPath)
+    out.activeBattleMapPath = QString::fromStdString(*imported.activeBattleMapPath);
+  out.controlledRegions = imported.controlledRegions;
+  out.totalRegions = imported.totalRegions;
+  out.grimoireEntries = imported.grimoireEntries;
+  out.summary =
+      QStringLiteral("%1 • %2 Realm • %3/%4 regions controlled • %5 XP • MNMCAMP v6 (%6 bytes)")
+          .arg(out.state.wizardName, QString::fromStdString(imported.state.realm))
+          .arg(out.controlledRegions)
+          .arg(out.totalRegions)
+          .arg(out.state.experiencePoints)
+          .arg(qulonglong(out.encodedMnmcamp.size()));
+  return out;
+}
+
+bool savePureNativeCampaignWithMnmcamp(const std::filesystem::path &saveDir,
+                                       const QString &saveName,
+                                       const PureNativeCampaignState &state,
+                                       const std::vector<std::uint8_t> &encodedMnmcamp,
+                                       QString *savedIdOut,
+                                       QString *errorOut) {
+  QString savedId;
+  if (!savePureNativeCampaign(saveDir, saveName, state, &savedId, errorOut))
+    return false;
+
+  if (!encodedMnmcamp.empty()) {
+    const auto mnmcPath = saveDir / (savedId.toStdString() + ".mnmc");
+    QSaveFile out(QString::fromStdString(mnmcPath.string()));
+    if (!out.open(QIODevice::WriteOnly)) {
+      if (errorOut)
+        *errorOut = QStringLiteral("Cannot open MNMCAMP v6 file for writing: %1")
+                        .arg(out.errorString());
+      return false;
+    }
+    const auto written = out.write(reinterpret_cast<const char *>(encodedMnmcamp.data()),
+                                   qsizetype(encodedMnmcamp.size()));
+    if (written != qsizetype(encodedMnmcamp.size()) || !out.commit()) {
+      if (errorOut)
+        *errorOut = QStringLiteral("Failed to commit MNMCAMP v6 file: %1").arg(out.errorString());
+      return false;
+    }
+  }
+  if (savedIdOut)
+    *savedIdOut = savedId;
+  return true;
+}
+
+std::optional<PureNativeCampaignPreferences> loadPureNativeCampaignPreferences(
+    const std::filesystem::path &saveDir,
+    QString *errorOut) {
+  const auto filePath = saveDir / "preferences.json";
+  std::error_code ec;
+  if (!std::filesystem::is_regular_file(filePath, ec))
+    return std::nullopt;
+  QFile in(QString::fromStdString(filePath.string()));
+  if (!in.open(QIODevice::ReadOnly)) {
+    if (errorOut)
+      *errorOut = QStringLiteral("Cannot open preferences file: %1").arg(in.errorString());
+    return std::nullopt;
+  }
+  QJsonParseError parseErr{};
+  const auto doc = QJsonDocument::fromJson(in.read(256 * 1024), &parseErr);
+  if (parseErr.error != QJsonParseError::NoError || !doc.isObject()) {
+    if (errorOut)
+      *errorOut = QStringLiteral("Corrupt preferences JSON: %1").arg(parseErr.errorString());
+    return std::nullopt;
+  }
+  const auto obj = doc.object();
+  if (obj.value(QStringLiteral("schema")).toInt(-1) !=
+      PureNativeCampaignPreferences::kSchemaVersion) {
+    if (errorOut)
+      *errorOut = QStringLiteral("Unsupported preferences schema");
+    return std::nullopt;
+  }
+  PureNativeCampaignPreferences prefs;
+  prefs.musicLevel = std::clamp(obj.value(QStringLiteral("music_level")).toInt(-1500), -5000, 0);
+  prefs.soundLevel = std::clamp(obj.value(QStringLiteral("sound_level")).toInt(-1000), -5000, 0);
+  prefs.scaling = std::clamp(obj.value(QStringLiteral("scaling")).toInt(0), 0, 2);
+  prefs.fullscreen = obj.value(QStringLiteral("fullscreen")).toBool(false);
+  prefs.difficulty = std::clamp(obj.value(QStringLiteral("difficulty")).toInt(0), 0, 3);
+  prefs.resolution = std::clamp(obj.value(QStringLiteral("resolution")).toInt(0), 0, 1);
+  prefs.animation = std::clamp(obj.value(QStringLiteral("animation")).toInt(0), 0, 1);
+  prefs.dialogueSpeed = std::clamp(obj.value(QStringLiteral("dialogue_speed")).toInt(1), 0, 2);
+  prefs.gameSpeed = std::clamp(obj.value(QStringLiteral("game_speed")).toInt(1), 0, 2);
+  prefs.borderPicture = obj.value(QStringLiteral("border_picture")).toBool(true);
+  prefs.creatureTitles = obj.value(QStringLiteral("creature_titles")).toBool(true);
+  return prefs;
+}
+
+bool savePureNativeCampaignPreferences(const std::filesystem::path &saveDir,
+                                       const PureNativeCampaignPreferences &prefs,
+                                       QString *errorOut) {
+  std::error_code ec;
+  std::filesystem::create_directories(saveDir, ec);
+  if (ec) {
+    if (errorOut)
+      *errorOut = QStringLiteral("Failed to create save directory: %1")
+                      .arg(QString::fromStdString(ec.message()));
+    return false;
+  }
+  const auto filePath = saveDir / "preferences.json";
+  QSaveFile out(QString::fromStdString(filePath.string()));
+  if (!out.open(QIODevice::WriteOnly)) {
+    if (errorOut)
+      *errorOut = QStringLiteral("Cannot open preferences file for writing: %1")
+                      .arg(out.errorString());
+    return false;
+  }
+  const QJsonObject obj{
+      {"schema", PureNativeCampaignPreferences::kSchemaVersion},
+      {"music_level", std::clamp(prefs.musicLevel, -5000, 0)},
+      {"sound_level", std::clamp(prefs.soundLevel, -5000, 0)},
+      {"scaling", std::clamp(prefs.scaling, 0, 2)},
+      {"fullscreen", prefs.fullscreen},
+      {"difficulty", std::clamp(prefs.difficulty, 0, 3)},
+      {"resolution", std::clamp(prefs.resolution, 0, 1)},
+      {"animation", std::clamp(prefs.animation, 0, 1)},
+      {"dialogue_speed", std::clamp(prefs.dialogueSpeed, 0, 2)},
+      {"game_speed", std::clamp(prefs.gameSpeed, 0, 2)},
+      {"border_picture", prefs.borderPicture},
+      {"creature_titles", prefs.creatureTitles},
+  };
+  const QByteArray payload = QJsonDocument(obj).toJson(QJsonDocument::Indented);
+  if (out.write(payload) != payload.size() || !out.commit()) {
+    if (errorOut)
+      *errorOut = QStringLiteral("Failed to commit preferences file: %1").arg(out.errorString());
     return false;
   }
   return true;
