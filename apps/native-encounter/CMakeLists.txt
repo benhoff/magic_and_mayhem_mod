@@ -14,7 +14,7 @@ target_compile_features(mnm-encounter-input-decoders PUBLIC cxx_std_17)
 target_compile_options(mnm-encounter-input-decoders PRIVATE -ffunction-sections -fdata-sections)
 target_include_directories(mnm-encounter-input-decoders PRIVATE ../../assets ../../reconstruction/rendering ../../reconstruction/pathfinding ../../reconstruction/motion)
 target_link_libraries(mnm-encounter-input-decoders PUBLIC mnm-native-command-session)
-add_library(mnm-native-encounter STATIC profile.cpp species.cpp realm_map.cpp combat.cpp commander.cpp navigation.cpp wizards.cpp wizard_profile.cpp
+add_library(mnm-native-encounter STATIC profile.cpp species.cpp realm_map.cpp realm_battle.cpp combat.cpp commander.cpp navigation.cpp wizards.cpp wizard_profile.cpp
   ../../reconstruction/combat/health.cpp ../../reconstruction/casting/admission.cpp
   ../../reconstruction/creature-ai/owner_campaign_summon.cpp
   ../../reconstruction/casting/cure_effect.cpp ../../reconstruction/casting/projectile.cpp
@@ -37,12 +37,16 @@ target_compile_options(native-species-skirmish-test PRIVATE -Wall -Wextra -Werro
 add_executable(native-full-map-test ../../tests/native-full-map-test.cpp)
 target_link_libraries(native-full-map-test PRIVATE mnm-native-encounter)
 target_compile_options(native-full-map-test PRIVATE -Wall -Wextra -Werror -pedantic)
+add_executable(native-realm-battle-test ../../tests/native-realm-battle-test.cpp)
+target_link_libraries(native-realm-battle-test PRIVATE mnm-native-encounter)
+target_compile_options(native-realm-battle-test PRIVATE -Wall -Wextra -Werror -pedantic)
 set(MNM_ENCOUNTER_INSTALL "" CACHE PATH "Installation for bounded encounter test")
 if(MNM_ENCOUNTER_INSTALL)
   enable_testing()
   add_test(NAME native-installed-encounter COMMAND native-encounter-test "${MNM_ENCOUNTER_INSTALL}")
   add_test(NAME native-species-skirmish COMMAND native-species-skirmish-test "${MNM_ENCOUNTER_INSTALL}")
   add_test(NAME native-full-map COMMAND native-full-map-test "${MNM_ENCOUNTER_INSTALL}")
+  add_test(NAME native-realm-battle COMMAND native-realm-battle-test "${MNM_ENCOUNTER_INSTALL}")
 endif()
 option(MNM_ENCOUNTER_ORIGINAL_REFERENCE "Build private Linux/i386 original trace oracles" OFF)
 add_executable(paired-encounter-helper-test ../../tests/paired-encounter-helper-test.cpp)

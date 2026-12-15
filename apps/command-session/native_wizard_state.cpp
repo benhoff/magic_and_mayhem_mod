@@ -41,7 +41,7 @@ void validateNativeWizards(const Continuation &c) {
     }
   const auto slotCapacity = std::max<std::size_t>(8, n);
   need(c.native.present && s.tick == c.native.tick &&
-           s.tick <= INT32_MAX && s.controllers.size() >= 1 && s.controllers.size() <= 8 && n <= 16 &&
+           s.tick <= INT32_MAX && s.controllers.size() >= 1 && s.controllers.size() <= 8 && n <= 32 &&
            s.usedSummonSlots.size() == slotCapacity &&
            (!generations || generations->size() == slotCapacity),
        "native wizard host identity");
@@ -284,11 +284,22 @@ void validateNativeWizardConfiguration(const Continuation &c, const Continuation
        a.controllers.size()==b.controllers.size() && a.spells.size()==b.spells.size() &&
        a.admission.spells.size()==b.admission.spells.size() && a.admission.specialValue==b.admission.specialValue);
   need(c.world.creatures.size()==initial.world.creatures.size());
+  const bool dynamicPool = b.dynamicSummonPool;
   for(unsigned i=0;i<c.world.creatures.size();++i){
     const auto &x=c.world.creatures[i], &y=initial.world.creatures[i];
-    need(x.ai.type==y.ai.type && x.ai.kind==y.ai.kind && x.ai.owner==y.ai.owner &&
-         x.ai.maximumHealth==y.ai.maximumHealth && x.width==y.width && x.height==y.height &&
-         x.aimXY==y.aimXY && x.aimZ==y.aimZ && x.movementKind==y.movementKind && x.ai.hth==y.ai.hth);
+    if (dynamicPool && c.native.worldSummonGenerations &&
+        (*c.native.worldSummonGenerations)[i]) {
+      need(x.ai.kind == 1 && isOrdinaryCombatType(x.ai.type) &&
+           x.ai.owner >= 0 && x.ai.owner < 8 &&
+           x.ai.maximumHealth > 0 && x.ai.maximumHealth <= 100000 &&
+           (x.width == 1 || x.width == 2) && x.height >= 1 && x.height <= 5 &&
+           x.aimXY == (x.width == 1 ? 16 : 32) && x.aimZ == int(x.height) * 8 &&
+           x.movementKind >= 1 && x.movementKind <= 3);
+    } else {
+      need(x.ai.type==y.ai.type && x.ai.kind==y.ai.kind && x.ai.owner==y.ai.owner &&
+           x.ai.maximumHealth==y.ai.maximumHealth && x.width==y.width && x.height==y.height &&
+           x.aimXY==y.aimXY && x.aimZ==y.aimZ && x.movementKind==y.movementKind && x.ai.hth==y.ai.hth);
+    }
   }
   for(unsigned i=0;i<a.controllers.size();++i){
     const auto &x=a.controllers[i], &y=b.controllers[i];

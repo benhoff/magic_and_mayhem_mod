@@ -240,6 +240,31 @@ LoadedSpecies loadOrdinarySpeciesProfile(const assets::Config &cfg,
   nt.scalar.default_scalar = defaultScalar;
   nt.routeCostFactor = std::max(1, int(nt.scalar.type_3c));
 
+  out.sight.range = parseInt(requireField(cfg, section, "ViewRange"));
+  out.sight.aimXY = movement.width == 1 ? 16 : 32;
+  out.sight.aimZ = int(movement.height) * 8;
+  {
+    std::istringstream offsetsStream(requireField(cfg, section, "LRCOffsets"));
+    std::string token;
+    unsigned count = 0;
+    while (std::getline(offsetsStream, token, ',')) {
+      need(count < 24, "species sight offset extent");
+      const auto first = token.find_first_not_of(" \t");
+      const auto last = token.find_last_not_of(" \t");
+      need(first != std::string::npos, "species sight offset value");
+      const int val = parseInt(token.substr(first, last - first + 1));
+      auto &offset = out.sight.offsets[count / 3];
+      if (count % 3 == 0)
+        offset.x = val;
+      else if (count % 3 == 1)
+        offset.y = val;
+      else
+        offset.z = val;
+      ++count;
+    }
+    need(count == 24, "species sight offset count");
+  }
+
   out.hth = matrixRow(hth, "HTH_Matrix", type);
   out.stun = matrixRow(hth, "Stun_Matrix", type);
   out.enemyRadius = matrixRow(hth, "FearHate_Matrix", type);

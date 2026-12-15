@@ -30,7 +30,16 @@ assets::Config encounterConfig(const Profile &p) {
     end = begin + length;
   }
   std::size_t at = 0;
-  if (isRealmMapSkirmish(b)) {
+  if (isRealmBattle(b)) {
+    const unsigned labelLen = word(20, end);
+    if (labelLen > 256 || 24 + std::size_t(labelLen) > end)
+      throw std::invalid_argument("regional realm battle label extent");
+    const std::size_t rosterAt = 24 + std::size_t(labelLen);
+    const unsigned rosterCount = word(rosterAt, end);
+    const std::size_t guardAt = rosterAt + 4 + std::size_t(rosterCount) * 4;
+    const unsigned guardCount = word(guardAt, end);
+    at = guardAt + 4 + std::size_t(guardCount) * 8;
+  } else if (isRealmMapSkirmish(b)) {
     const unsigned labelLen = word(36, end);
     if (labelLen > 256 || 40 + std::size_t(labelLen) > end)
       throw std::invalid_argument("regional realm map label extent");

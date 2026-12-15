@@ -149,6 +149,42 @@ int main(int argc, char **argv) try {
     auto s=encounter::create(p,number(argv[7]));advance(s,number(argv[8]));
     game::writeSnapshot(argv[9],s.world().state());result(s);return 0;
   }
+  if (argc == 9 && command == "run-battle") {
+    encounter::RealmBattleRequest req;
+    req.realm = argv[3];
+    req.section = argv[4];
+    req.humanPlayer = false;
+    std::string spec(argv[5]);
+    if (spec != "all") {
+      std::size_t pos = 0;
+      while (pos <= spec.size()) {
+        const auto comma = spec.find(',', pos);
+        const auto token =
+            spec.substr(pos, comma == std::string::npos ? comma : comma - pos);
+        if (token.empty())
+          throw std::invalid_argument("empty species id");
+        req.summonRoster.push_back(number(token.c_str()));
+        if (comma == std::string::npos)
+          break;
+        pos = comma + 1;
+      }
+    }
+    auto p = encounter::decodeInputs(
+        encounter::loadRealmBattleInputs(argv[2], req));
+    auto live = encounter::createLive(p, number(argv[6]));
+    const unsigned ticks = number(argv[7]);
+    if (ticks > 8192)
+      throw std::invalid_argument("encounter tick bound");
+    for (unsigned i = 0; i < ticks; ++i)
+      live.step();
+    auto state = live.exportState();
+    game::writeSnapshot(argv[8], state);
+    game::World world(0);
+    world.restore(std::move(state));
+    game::CreatureRuleSession s(std::move(world), encounter::runtime(p));
+    result(s);
+    return 0;
+  }
   if (argc == 10 && command == "run-map") {
     auto parseTeam = [](const char *spec, unsigned owner,
                         std::vector<encounter::SkirmishUnitSpec> &out) {

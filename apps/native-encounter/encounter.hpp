@@ -5,6 +5,7 @@
 #include "../command-session/native_regional_graph.hpp"
 #include "../world-scene/map_navigation.hpp"
 #include <filesystem>
+#include <unordered_map>
 namespace mnm::encounter {
 namespace cs = command_session;
 struct MpsCreatureSpawn {
@@ -26,6 +27,38 @@ struct RealmMapRequest {
   bool sealBorder = false;
   bool loadMps = true;
 };
+struct SkirmishUnitSpec {
+  unsigned type = 0;
+  unsigned owner = 0;
+};
+struct RealmBattleRequest {
+  std::string realm;
+  std::string section;
+  // Subset of ordinaryGroundSpecies(); empty defaults to all 9 ground species.
+  std::vector<unsigned> summonRoster;
+  // Optional initial guards; empty spawns one guard per wizard from summonRoster.
+  std::vector<SkirmishUnitSpec> initialGuards;
+  unsigned poolCapacity = 12;
+  unsigned startingMana = 100;
+  bool humanPlayer = true;
+  bool powerPointsOnly = false;
+  bool sealBorder = false;
+};
+struct LoadedSpecies {
+  unsigned type = 0;
+  unsigned maximumHealth = 0;
+  int bravery = 0;
+  int roamRange = 0;
+  int roamInterval = 0;
+  cs::NativeCreatureType nativeType;
+  cs::model::SightDefinition sight;
+  std::array<int, 28> hth{};
+  std::array<int, 28> stun{};
+  std::array<int, 28> enemyRadius{};
+  std::array<int, 28> allyRadius{};
+  std::array<int, 28> retaliateThreshold{};
+  reconstruction::combat::ContributionProfile credit;
+};
 struct Profile {
   game::Bytes bytes;
   cs::NativeCreatureProfile native;
@@ -39,6 +72,8 @@ struct Profile {
   std::array<std::array<int,28>,28> stun{};
   std::string realmLabel;
   std::optional<MpsPlacementSummary> mps;
+  std::unordered_map<unsigned, LoadedSpecies> dynamicSpecies;
+  bool powerPointsOnly = false;
 };
 // Portable immutable inputs: encrypted CFG/HTH, ANI, MAP, TTD and crop.
 game::Bytes loadInputs(const std::filesystem::path &, scene::MapCrop,
@@ -61,16 +96,23 @@ struct ManaSite {
   int player = -1, enemy = -1;
 };
 ManaSite manaSite(const cs::Continuation &);
+struct RealmPowerSite {
+  cs::model::Cell position;
+  ManaControl control = ManaControl::neutral;
+  int player = -1, enemy = -1;
+};
+std::vector<RealmPowerSite> realmPowerSites(const cs::Continuation &, const Profile &);
 bool clearSpellShot(const cs::Continuation &, const Profile &, unsigned source,
                     unsigned target);
 enum class BattleMode { standard, power, veterancy, roster };
 BattleMode battleMode(const game::Bytes &inputs);
 bool isManaBattle(const game::Bytes &inputs);
+bool isRealmBattle(const game::Bytes &inputs);
 inline bool isVeterancyBattle(BattleMode mode) {
   return mode == BattleMode::veterancy || mode == BattleMode::roster;
 }
 inline bool isVeterancyBattle(const game::Bytes &inputs) {
-  return isVeterancyBattle(battleMode(inputs));
+  return isRealmBattle(inputs) || isVeterancyBattle(battleMode(inputs));
 }
 inline bool isRosterBattle(const game::Bytes &inputs) {
   return battleMode(inputs) == BattleMode::roster;
@@ -79,10 +121,6 @@ struct SpeciesMetadata {
   unsigned type = 0;
   const char *name = "";
   const char *animationPath = "";
-};
-struct SkirmishUnitSpec {
-  unsigned type = 0;
-  unsigned owner = 0;
 };
 std::optional<SpeciesMetadata> speciesMetadata(unsigned type);
 inline bool isCombatCreature(unsigned type) {
@@ -99,12 +137,15 @@ game::Bytes loadSpeciesSkirmishInputs(const std::filesystem::path &install,
 game::Bytes loadRealmMapSkirmishInputs(const std::filesystem::path &install,
                                        const RealmMapRequest &request,
                                        const std::vector<SkirmishUnitSpec> &units);
+game::Bytes loadRealmBattleInputs(const std::filesystem::path &install,
+                                  const RealmBattleRequest &request);
 
 struct Veterancy {
   unsigned xp, rank, next; // Next threshold is zero at the highest rank.
 };
 void initializeVeterancy(cs::Continuation &);
 void resetVeterancy(cs::Continuation &, unsigned slot);
+void resetCombatSlot(cs::Continuation &, unsigned slot, unsigned maxHealth);
 std::optional<Veterancy> veterancy(const cs::Continuation &, game::Handle);
 
 game::Bytes battleInputs(const std::filesystem::path &install, BattleMode);

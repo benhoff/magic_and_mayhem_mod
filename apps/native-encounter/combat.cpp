@@ -255,13 +255,19 @@ public:
   Combat(cs::Continuation &state, std::shared_ptr<const Profile> profile)
       : c(state), p(std::move(profile)) {
     checkBackend(c, isVeterancyBattle(p->bytes));
-    need(c.world.creatures.size() == p->initial.world.creatures.size() && c.world.creatures.size()<=16, "encounter fixed actor pool");
-    const bool multiSpecies = isSpeciesSkirmish(p->bytes) || isRealmMapSkirmish(p->bytes);
+    need(c.world.creatures.size() == p->initial.world.creatures.size() &&
+             c.world.creatures.size() <= (isRealmBattle(p->bytes) ? 32u : 16u),
+         "encounter fixed actor pool");
+    const bool realmBattle = isRealmBattle(p->bytes);
+    const bool multiSpecies =
+        isSpeciesSkirmish(p->bytes) || isRealmMapSkirmish(p->bytes) || realmBattle;
     for (const auto &a : c.world.creatures) {
       bool admitted = false;
       if (multiSpecies) {
         const auto &nt = p->native.types.at(a.ai.type);
-        admitted = isOrdinaryGroundSpecies(a.ai.type) && a.ai.kind == 1 &&
+        const bool isWizard = realmBattle && a.ai.type == 0 && a.ai.kind == 0;
+        const bool isGround = isOrdinaryGroundSpecies(a.ai.type) && a.ai.kind == 1;
+        admitted = (isWizard || isGround) &&
                    int(a.width) == nt.width && int(a.height) == nt.height &&
                    int(a.movementKind) == nt.movementKind;
       } else {
@@ -506,6 +512,16 @@ void resetVeterancy(cs::Continuation &c, unsigned slot) {
   put(c.backend, at, c.generations.at(slot));
   put(c.backend, at + 4, 0);
 }
+void resetCombatSlot(cs::Continuation &c, unsigned slot, unsigned maxHealth) {
+  const auto base = 8 + slot * healthWords * 4;
+  for (unsigned w = 0; w < healthWords; ++w)
+    put(c.backend, base + w * 4, 0u);
+  put(c.backend, base, maxHealth);
+  put(c.backend, base + 4, 14u);
+  put(c.backend, base + 16, 255u);
+  if (c.backend.size() >= 8 && std::equal(c.backend.begin(), c.backend.begin() + 8, "MNMECB02"))
+    resetVeterancy(c, slot);
+}
 void initializeVeterancy(cs::Continuation &c) {
   checkBackend(c, false);
   std::copy_n("MNMECB02", 8, c.backend.begin());
@@ -556,8 +572,25 @@ std::shared_ptr<const cs::Runtime> runtime(const Profile &p,cs::NativeOwnerTaskV
             castPlayerSpell(c, *owned, commands, lower(c), intent);
           };
         return hooks;
-      }, [enabled = isVeterancyBattle(p.bytes)](const auto &c) {
+      }, [enabled = isVeterancyBattle(p.bytes), owned](const auto &c) {
         checkBackend(c, enabled);
+        if (!owned->dynamicSpecies.empty() && c.native.worldSummonGenerations) {
+          for (unsigned i = 0; i < c.world.creatures.size(); ++i) {
+            if (!(*c.native.worldSummonGenerations)[i])
+              continue;
+            const auto &a = c.world.creatures[i];
+            const auto it = owned->dynamicSpecies.find(a.ai.type);
+            need(it != owned->dynamicSpecies.end(),
+                 "dynamic summon species not in battle roster");
+            const auto &sp = it->second;
+            need(a.ai.maximumHealth == sp.maximumHealth &&
+                     a.width == unsigned(sp.nativeType.width) &&
+                     a.height == unsigned(sp.nativeType.height) &&
+                     a.movementKind == unsigned(sp.nativeType.movementKind) &&
+                     a.ai.hth == sp.hth,
+                 "dynamic summon slot profile mismatch");
+          }
+        }
       });
 }
 game::CreatureRuleSession create(const Profile &p, unsigned seed,cs::NativeOwnerTaskVerifier verifier, WizardVerifier wizardVerifier) {

@@ -52,6 +52,36 @@ ManaSite manaSite(const cs::Continuation &c) {
   return site;
 }
 
+std::vector<RealmPowerSite> realmPowerSites(const cs::Continuation &c,
+                                            const Profile &profile) {
+  std::vector<RealmPowerSite> out;
+  if (!profile.mps)
+    return out;
+  out.reserve(profile.mps->powerPoints.size());
+  for (const auto &pt : profile.mps->powerPoints) {
+    RealmPowerSite site;
+    site.position = pt;
+    for (const auto &a : c.world.creatures) {
+      if (!living(a))
+        continue;
+      const auto p = a.ai.position;
+      if (std::max(std::abs(p.x - pt.x), std::abs(p.y - pt.y)) <= 1 &&
+          std::abs(p.z - pt.z) <= 1) {
+        if (a.ai.owner == 0 && site.player < 0)
+          site.player = int(a.ai.slot);
+        else if (a.ai.owner == 1 && site.enemy < 0)
+          site.enemy = int(a.ai.slot);
+      }
+    }
+    if (site.player >= 0)
+      site.control = site.enemy >= 0 ? ManaControl::contested : ManaControl::player;
+    else if (site.enemy >= 0)
+      site.control = ManaControl::enemy;
+    out.push_back(site);
+  }
+  return out;
+}
+
 namespace {
 class WizardFrame {
   cs::Continuation &c;
@@ -176,16 +206,47 @@ class WizardFrame {
     }
   }
 
+  unsigned ownerManaProducers(int owner) const {
+    if (isRealmBattle(profile.bytes)) {
+      unsigned count = 0;
+      for (const auto &site : realmPowerSites(c, profile)) {
+        if ((owner == 0 && site.control == ManaControl::player) ||
+            (owner == 1 && site.control == ManaControl::enemy))
+          ++count;
+      }
+      if (!profile.powerPointsOnly) {
+        for (const auto &other : s.controllers) {
+          if (other.producing && living(c.world.creatures.at(other.actor)) &&
+              c.world.creatures.at(other.actor).ai.owner == owner)
+            ++count;
+        }
+      }
+      return count;
+    }
+    unsigned count = 0;
+    for (const auto &other : s.controllers) {
+      if (produces(other) && living(c.world.creatures.at(other.actor)) &&
+          c.world.creatures.at(other.actor).ai.owner == owner)
+        ++count;
+    }
+    return count;
+  }
   int wait(unsigned actor, unsigned spell, unsigned count) {
     const auto &a = c.world.creatures.at(actor);
     m::WizardMana input{a.ai.kind, unsigned(a.ai.owner),
                         s.admission.resource.at(actor),
                         controller(actor).maximumMana, a.inventory};
     std::vector<m::WizardManaProducer> producers;
-    for (const auto &v : s.controllers) {
-      const auto &p = c.world.creatures.at(v.actor);
-      producers.push_back(
-          {unsigned(p.ai.owner), p.ai.active, living(p), produces(v)});
+    if (isRealmBattle(profile.bytes)) {
+      const unsigned total = ownerManaProducers(a.ai.owner);
+      for (unsigned i = 0; i < total; ++i)
+        producers.push_back({unsigned(a.ai.owner), true, true, true});
+    } else {
+      for (const auto &v : s.controllers) {
+        const auto &p = c.world.creatures.at(v.actor);
+        producers.push_back(
+            {unsigned(p.ai.owner), p.ai.active, living(p), produces(v)});
+      }
     }
     return m::wizardSpellWait(input, costs.at(spell), count, producers,
                               int(s.regenerationRate),
@@ -227,8 +288,34 @@ class WizardFrame {
       commands.move(a, c.world.creatures.at(target).ai.position);
     return 1;
   }
-  std::optional<m::Cell> summonPoint(unsigned actor, unsigned slot) {
+  std::optional<m::Cell> summonPoint(unsigned actor, const m::AutonomousCreature &probe) {
     const auto origin = c.world.creatures.at(actor).ai.position;
+    if (isRealmBattle(profile.bytes)) {
+      const auto dims = c.world.dimensions;
+      const int maxX = std::max(1, dims.x - int(probe.width));
+      const int maxY = std::max(1, dims.y - int(probe.width));
+      for (int radius = 1; radius <= 6; ++radius) {
+        for (int dy = -radius; dy <= radius; ++dy) {
+          for (int dx = -radius; dx <= radius; ++dx) {
+            if (std::max(std::abs(dx), std::abs(dy)) != radius)
+              continue;
+            const int nx = origin.x + dx;
+            const int ny = origin.y + dy;
+            if (nx < 1 || nx > maxX || ny < 1 || ny > maxY)
+              continue;
+            for (int dz : {0, 1, -1}) {
+              const int nz = origin.z + dz;
+              if (nz < 1 || nz >= dims.z - 1)
+                continue;
+              const m::Cell q{nx, ny, nz};
+              if (geometry.legal(probe, q) && geometry.ground(probe, q))
+                return q;
+            }
+          }
+        }
+      }
+      return std::nullopt;
+    }
     const bool sealed = isRosterBattle(profile.bytes);
     for (int radius = 2; radius <= 5; ++radius)
       for (int x = -radius; x <= radius; ++x)
@@ -241,14 +328,84 @@ class WizardFrame {
             continue;
           m::Cell q{wrap(nx, c.world.dimensions.x),
                     wrap(ny, c.world.dimensions.y), origin.z};
-          const auto &a = c.world.creatures.at(slot);
-          if (geometry.legal(a, q) && geometry.ground(a, q))
+          if (geometry.legal(probe, q) && geometry.ground(probe, q))
             return q;
         }
     return std::nullopt;
   }
   bool summon(unsigned actor, unsigned spell, m::Cell aim) {
     const auto owner = c.world.creatures.at(actor).ai.owner;
+    if (!profile.dynamicSpecies.empty()) {
+      const auto spIt = profile.dynamicSpecies.find(spell);
+      if (spIt == profile.dynamicSpecies.end())
+        return false;
+      const auto &sp = spIt->second;
+      auto at = std::find_if(
+          c.world.creatures.begin(), c.world.creatures.end(), [&](const auto &a) {
+            return cs::nativeWorldSummonAvailable(c, a.ai.slot);
+          });
+      if (at == c.world.creatures.end())
+        return false;
+      const unsigned slot = at->ai.slot;
+      const auto savedDormant = *at;
+      at->ai.slot = slot;
+      at->ai.type = sp.type;
+      at->ai.kind = 1;
+      at->ai.owner = owner;
+      at->width = unsigned(sp.nativeType.width);
+      at->height = unsigned(sp.nativeType.height);
+      at->movementKind = unsigned(sp.nativeType.movementKind);
+      const auto point = summonPoint(actor, *at);
+      *at = savedDormant;
+      if (!point)
+        return false;
+      (void)aim;
+      cs::reuseNativeWorldSummon(c, profile.initial, slot);
+      at = c.world.creatures.begin() + std::ptrdiff_t(slot);
+      at->ai.slot = slot;
+      at->ai.type = sp.type;
+      at->ai.kind = 1;
+      at->ai.owner = owner;
+      at->width = unsigned(sp.nativeType.width);
+      at->height = unsigned(sp.nativeType.height);
+      at->movementKind = unsigned(sp.nativeType.movementKind);
+      at->aimXY = at->width == 1 ? 16 : 32;
+      at->aimZ = int(at->height) * 8;
+      at->ai.health = at->ai.maximumHealth = sp.maximumHealth;
+      at->ai.bravery = sp.bravery;
+      at->ai.hth = sp.hth;
+      at->ai.enemyRadius = sp.enemyRadius;
+      at->ai.allyRadius = sp.allyRadius;
+      at->ai.retaliateThreshold = sp.retaliateThreshold;
+      c.execution.at(slot).roamRange = sp.roamRange;
+      c.execution.at(slot).roamInterval = sp.roamInterval;
+      if (c.native.ownerVisibility) {
+        c.native.ownerVisibility->definitions.at(slot) = sp.sight;
+        const auto &sharing = c.native.ownerVisibility->sharing;
+        const unsigned actorOwner = unsigned(owner);
+        for (unsigned observer = 0; observer < 8; ++observer) {
+          at->ai.visible[observer] =
+              (observer == actorOwner ||
+               (c.world.relation[actorOwner][observer] &&
+                sharing[actorOwner][observer]))
+                  ? 30
+                  : 0;
+        }
+      }
+      if (c.native.worldSummonGenerations)
+        c.native.worldSummonGenerations->at(slot) = c.generations.at(slot);
+      resetCombatSlot(c, slot, sp.maximumHealth);
+      at->ai.active = true;
+      s.usedSummonSlots.at(slot) = 1;
+      at->ai.position = *point;
+      at->ai.home = at->destination = *point;
+      c.execution.at(slot).roamHome = *point;
+      geometry.snap(*at, *point);
+      geometry.reserve(*at, *point, true);
+      commands.reset(*at);
+      increment(s.summons);
+      return true;
+    }
     auto at = std::find_if(
         c.world.creatures.begin(), c.world.creatures.end(), [&](const auto &a) {
           return a.ai.owner == owner && a.ai.type == spell &&
@@ -256,7 +413,7 @@ class WizardFrame {
         });
     if (at == c.world.creatures.end())
       return false;
-    const auto point = summonPoint(actor, at->ai.slot);
+    const auto point = summonPoint(actor, *at);
     if (!point)
       return false;
     (void)aim;
@@ -450,13 +607,15 @@ class WizardFrame {
       const unsigned cure = s.mixed ? unsigned(cs::MixedCure) : 1u;
       const unsigned sphere = s.mixed ? unsigned(cs::MixedSphere) : 2u;
       const unsigned spell = family == cure ? 41 : family == sphere ? 73 : 17;
+      const bool dynamicSummon =
+          family != cure && family != sphere && !profile.dynamicSpecies.empty();
       const bool canBloodLust = family == cure && v.learned[42] && wait(v.actor, 42, 1) == 0;
-      const bool canFaun = family != cure && family != sphere && v.learned[19];
-      if (!v.learned[spell] && !canBloodLust && !canFaun)
+      const bool canFaun = family != cure && family != sphere && !dynamicSummon && v.learned[19];
+      if (!dynamicSummon && !v.learned[spell] && !canBloodLust && !canFaun)
         return std::nullopt;
-      const int ready = v.learned[spell] ? wait(v.actor, spell, 1) : INT_MAX;
+      const int ready = (!dynamicSummon && v.learned[spell]) ? wait(v.actor, spell, 1) : INT_MAX;
       const int faunReady = canFaun ? wait(v.actor, 19, 1) : INT_MAX;
-      if (ready == INT_MAX && !canBloodLust && faunReady == INT_MAX)
+      if (!dynamicSummon && ready == INT_MAX && !canBloodLust && faunReady == INT_MAX)
         return std::nullopt;
       while (remaining > 0 && v.cursor < c.world.creatures.size()) {
         const unsigned id = v.cursor++;
@@ -495,6 +654,46 @@ class WizardFrame {
           if (allied || !clearShot(v.actor,id))
             continue;
           p.score = .45f + .25f / (1.f + float(distance(v.actor, id)));
+        } else if (dynamicSummon) {
+          if (id != v.actor)
+            continue;
+          unsigned population = 0, enemies = 0, freeSlots = 0;
+          for (const auto &member : c.world.creatures) {
+            if (member.ai.owner == wizard.ai.owner && isCombatCreature(member.ai.type))
+              population += living(member);
+            else if (member.ai.owner != wizard.ai.owner && living(member))
+              ++enemies;
+            if (cs::nativeWorldSummonAvailable(c, member.ai.slot))
+              ++freeSlots;
+          }
+          if (!enemies || !freeSlots || population >= 4u)
+            continue;
+          std::vector<unsigned> learnedSpecies;
+          for (unsigned sp : ordinaryGroundSpecies()) {
+            if (v.learned[sp] && profile.dynamicSpecies.count(sp) != 0)
+              learnedSpecies.push_back(sp);
+          }
+          if (learnedSpecies.empty())
+            continue;
+          const unsigned start = (s.summons + v.actor) % unsigned(learnedSpecies.size());
+          unsigned chosen = 0;
+          int bestWait = INT_MAX;
+          for (unsigned k = 0; k < learnedSpecies.size(); ++k) {
+            const unsigned candidate = learnedSpecies[(start + k) % learnedSpecies.size()];
+            const int w = wait(v.actor, candidate, 1);
+            if (w < bestWait) {
+              bestWait = w;
+              chosen = candidate;
+              if (w == 0)
+                break;
+            }
+          }
+          if (!chosen || bestWait == INT_MAX)
+            continue;
+          p.spell = chosen;
+          p.score = .8f;
+          if (s.mixed)
+            p.summonWait = bestWait;
         } else {
           if (id != v.actor)
             continue;
@@ -1037,11 +1236,7 @@ public:
         continue;
       }
       if (s.tick % s.regenerationPeriod == 0) {
-        unsigned producers = 0;
-        for (const auto &other : s.controllers)
-          if (produces(other) && living(c.world.creatures.at(other.actor)) &&
-              c.world.creatures.at(other.actor).ai.owner == a.ai.owner)
-            ++producers;
+        const unsigned producers = ownerManaProducers(a.ai.owner);
         if (producers) {
           mana(v.actor, s.regenerationRate * producers * 256u);
           increment(s.regeneration);

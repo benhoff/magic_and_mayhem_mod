@@ -1,0 +1,398 @@
+#include "../apps/native-encounter/encounter.hpp"
+#include "../apps/command-session/native_owner_sources.hpp"
+#include "../game/persistence/snapshot.hpp"
+#include <algorithm>
+#include <chrono>
+#include <iostream>
+#include <set>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace {
+using namespace mnm;
+
+void require(bool condition, const char *message) {
+  if (!condition)
+    throw std::runtime_error(message);
+}
+
+template <class Fn> void expectFailure(Fn fn, const char *label) {
+  bool failed = false;
+  try {
+    fn();
+  } catch (const std::exception &) {
+    failed = true;
+  }
+  if (!failed)
+    throw std::runtime_error(std::string("Expected refusal: ") + label);
+}
+
+} // namespace
+
+int main(int argc, char **argv) try {
+  require(argc == 2, "usage: native-realm-battle-test INSTALL_ROOT");
+  const std::filesystem::path install(argv[1]);
+  const auto started = std::chrono::steady_clock::now();
+
+  // 1. Dynamic multi-species summon pool allocation, pool exhaustion refusal
+  //    + mana preservation, death recycling into a DIFFERENT species/footprint
+  //    (Brownie 1x3 -> Troll 2x4), generation bump, stale handle refusal,
+  //    utility spells (Blood Lust / Cure), and cold checkpoint round-trip.
+  {
+    encounter::RealmBattleRequest req;
+    req.realm = "Celtic/Plains";
+    req.section = "CPsec01";
+    req.summonRoster = encounter::ordinaryGroundSpecies();
+    req.initialGuards = {{1, 0}, {21, 1}}; // Brownie vs Troll
+    req.poolCapacity = 6; // slots 0,1 wizards; 2,3 guards; 4,5 dynamic pool
+    req.startingMana = 400;
+    req.humanPlayer = true;
+    const auto bytes = encounter::loadRealmBattleInputs(install, req);
+    require(encounter::isRealmBattle(bytes), "MNMBAT01 magic missing");
+    auto profile = encounter::decodeInputs(bytes);
+    require(profile.dynamicSpecies.size() == 9, "expected all 9 dynamic species");
+    auto live = encounter::createLive(profile, 17);
+
+    const game::Handle wiz0{0, live.continuation().generations[0]};
+    // Summon Brownie (1, 1x3) into pool slot 4.
+    {
+      game::CreatureIntent cast{wiz0, game::CreatureOrderKind::cast, {}, {}};
+      cast.spell = 1;
+      live.command(cast);
+    }
+    const auto &afterFirst = live.continuation();
+    require(afterFirst.world.creatures[4].ai.active &&
+                afterFirst.world.creatures[4].ai.type == 1 &&
+                afterFirst.world.creatures[4].ai.owner == 0 &&
+                afterFirst.world.creatures[4].width == 1 &&
+                afterFirst.world.creatures[4].height == 3 &&
+                afterFirst.generations[4] == 1,
+            "first dynamic summon did not bind Brownie in slot 4");
+
+    // Summon Faun (19, 1x4) into pool slot 5.
+    {
+      game::CreatureIntent cast{wiz0, game::CreatureOrderKind::cast, {}, {}};
+      cast.spell = 19;
+      live.command(cast);
+    }
+    require(live.continuation().world.creatures[5].ai.active &&
+                live.continuation().world.creatures[5].ai.type == 19 &&
+                live.continuation().world.creatures[5].width == 1 &&
+                live.continuation().world.creatures[5].height == 4,
+            "second dynamic summon did not bind Faun in slot 5");
+
+    // Pool is now full (slots 4 and 5 active): 3rd summon must fail cleanly
+    // with zero state/mana mutation.
+    const auto fullSnap = game::encodeSnapshot(live.exportState());
+    expectFailure(
+        [&] {
+          game::CreatureIntent cast{wiz0, game::CreatureOrderKind::cast, {}, {}};
+          cast.spell = 21;
+          live.command(cast);
+        },
+        "summon when dynamic pool is full");
+    require(game::encodeSnapshot(live.exportState()) == fullSnap,
+            "failed pool-full summon mutated state or mana");
+
+    // Send Brownie (slot 4, gen 1) to attack enemy Troll (slot 3) until slot 4
+    // dies and finishes removal so it becomes recyclable.
+    const game::Handle brownieOld{4, live.continuation().generations[4]};
+    const game::Handle enemyGuard{3, live.continuation().generations[3]};
+    live.command({brownieOld, game::CreatureOrderKind::attack, {}, enemyGuard});
+    // Hold player guard (slot 2) and Faun (slot 5) back so enemy Troll kills Brownie quickly.
+    live.command({{2, live.continuation().generations[2]},
+                  game::CreatureOrderKind::clear,
+                  {},
+                  {}});
+    live.command({{5, live.continuation().generations[5]},
+                  game::CreatureOrderKind::clear,
+                  {},
+                  {}});
+
+    bool recyclable = false;
+    for (unsigned t = 0; t < 400; ++t) {
+      live.step();
+      if (command_session::nativeWorldSummonAvailable(live.continuation(), 4)) {
+        recyclable = true;
+        break;
+      }
+    }
+    require(recyclable, "slot 4 Brownie never died and became recyclable");
+
+    // Recycle slot 4 as a Centaur (2, 2x4) — different species & larger footprint!
+    {
+      game::CreatureIntent cast{wiz0, game::CreatureOrderKind::cast, {}, {}};
+      cast.spell = 2;
+      live.command(cast);
+    }
+    const auto &recycled = live.continuation();
+    require(recycled.world.creatures[4].ai.active &&
+                recycled.world.creatures[4].ai.type == 2 &&
+                recycled.world.creatures[4].ai.owner == 0 &&
+                recycled.world.creatures[4].width == 2 &&
+                recycled.world.creatures[4].height == 4 &&
+                recycled.world.creatures[4].ai.maximumHealth ==
+                    profile.dynamicSpecies.at(2).maximumHealth &&
+                recycled.generations[4] == 2,
+            "recycled slot 4 did not re-bind as Centaur (2x4) with generation 2");
+
+    // Stale handle {4, 1} MUST be rejected!
+    expectFailure(
+        [&] {
+          live.command({brownieOld, game::CreatureOrderKind::clear, {}, {}});
+        },
+        "stale handle on recycled summon slot");
+
+    // Fresh handle {4, 2} MUST accept commands AND Blood Lust (spell 42)!
+    const game::Handle trollNew{4, recycled.generations[4]};
+    live.command({trollNew, game::CreatureOrderKind::attack, {}, enemyGuard});
+    {
+      game::CreatureIntent bl{wiz0, game::CreatureOrderKind::cast, {}, trollNew};
+      bl.spell = 42;
+      live.command(bl);
+    }
+
+    // Cold checkpoint round-trip with recycled slot 4 + active Blood Lust effect.
+    const auto savedRecycled = game::encodeSnapshot(live.exportState());
+    auto restoredState = game::decodeSnapshot(savedRecycled);
+    auto coldProfile = encounter::decodeInputs(restoredState.campaign);
+    auto coldLive = command_session::LiveSession::fromState(
+        restoredState, encounter::runtime(coldProfile));
+    for (unsigned t = 0; t < 32; ++t) {
+      live.step();
+      coldLive.step();
+    }
+    require(game::encodeSnapshot(live.exportState()) ==
+                game::encodeSnapshot(coldLive.exportState()),
+            "post-recycle cold resume diverged");
+
+    // Negative control: tampered dynamic pool slot profile in snapshot must fail closed.
+    auto tamperedState = game::decodeSnapshot(savedRecycled);
+    auto tamperedCont = command_session::decode(tamperedState.systems);
+    tamperedCont.world.creatures[4].ai.maximumHealth += 77;
+    tamperedState.systems = command_session::encode(tamperedCont);
+    expectFailure(
+        [&] {
+          (void)command_session::LiveSession::fromState(
+              tamperedState, encounter::runtime(coldProfile));
+        },
+        "tampered dynamic summon slot maximumHealth");
+  }
+
+  // 2. All 9 ordinary ground species dynamically summoned in one battle.
+  {
+    encounter::RealmBattleRequest req;
+    req.realm = "Celtic/Plains";
+    req.section = "CPsec01";
+    req.summonRoster = encounter::ordinaryGroundSpecies();
+    req.initialGuards = {{5, 0}, {17, 1}};
+    req.poolCapacity = 14; // 2 wizards + 2 guards + 10 dynamic pool slots
+    req.startingMana = 800;
+    req.humanPlayer = true;
+    auto profile = encounter::decodeInputs(encounter::loadRealmBattleInputs(install, req));
+    auto live = encounter::createLive(profile, 29);
+    const game::Handle wiz0{0, live.continuation().generations[0]};
+    std::set<unsigned> summonedTypes;
+    for (unsigned sp : encounter::ordinaryGroundSpecies()) {
+      game::CreatureIntent cast{wiz0, game::CreatureOrderKind::cast, {}, {}};
+      cast.spell = sp;
+      live.command(cast);
+      summonedTypes.insert(sp);
+    }
+    require(summonedTypes.size() == 9, "expected all 9 summon spells");
+    std::set<unsigned> livePoolTypes;
+    for (unsigned slot = 4; slot < 13; ++slot) {
+      const auto &a = live.continuation().world.creatures[slot];
+      require(a.ai.active && a.ai.health == profile.dynamicSpecies.at(a.ai.type).maximumHealth,
+              "summoned species missing active health");
+      livePoolTypes.insert(a.ai.type);
+    }
+    require(livePoolTypes == summonedTypes, "all 9 species not live in pool");
+    for (unsigned t = 0; t < 64; ++t)
+      live.step();
+  }
+
+  // 3. Real MPS power-point mana control (powerPointsOnly = true on CFsec01).
+  {
+    encounter::RealmBattleRequest req;
+    req.realm = "Celtic/Forest";
+    req.section = "CFsec01";
+    req.summonRoster = {1, 5, 19, 21};
+    req.initialGuards = {{5, 0}, {19, 1}};
+    req.poolCapacity = 8;
+    req.startingMana = 50; // Below wizard maxMana (100) so regeneration is observable.
+    req.humanPlayer = true;
+    req.powerPointsOnly = true;
+    auto profile = encounter::decodeInputs(encounter::loadRealmBattleInputs(install, req));
+    auto live = encounter::createLive(profile, 17);
+    const auto sites = encounter::realmPowerSites(live.continuation(), profile);
+    require(!sites.empty(), "CFsec01 should expose MPS power points");
+
+    // Pick the nearest MPS power point to Wizard 0.
+    const auto wizPos = live.continuation().world.creatures[0].ai.position;
+    auto bestSite = sites.front().position;
+    int bestDist = 1 << 30;
+    for (const auto &site : sites) {
+      const int d = std::abs(site.position.x - wizPos.x) +
+                    std::abs(site.position.y - wizPos.y);
+      if (d < bestDist) {
+        bestDist = d;
+        bestSite = site.position;
+      }
+    }
+
+    // Move Wizard 0 toward the MPS power point and confirm mana increases once
+    // player 0 controls an uncontested MPS power point.
+    const unsigned initialMana = live.continuation().native.wizards->admission.resource[0];
+    live.command({{0, live.continuation().generations[0]},
+                  game::CreatureOrderKind::move,
+                  {bestSite.x, bestSite.y, bestSite.z},
+                  {}});
+    bool heldPowerSite = false;
+    bool regenerated = false;
+    for (unsigned t = 0; t < 300; ++t) {
+      live.step();
+      for (const auto &site : encounter::realmPowerSites(live.continuation(), profile)) {
+        if (site.control == encounter::ManaControl::player)
+          heldPowerSite = true;
+      }
+      if (live.continuation().native.wizards->admission.resource[0] > initialMana) {
+        regenerated = true;
+        break;
+      }
+    }
+    require(heldPowerSite && regenerated,
+            "controlling real MPS power point did not regenerate wizard mana");
+  }
+
+  // 4. Cross-realm AI-vs-AI Wizard Battles across 6 installed realms via LiveSession.
+  struct BattleRealmCase {
+    const char *realm;
+    const char *section;
+    std::vector<unsigned> roster;
+    unsigned seed;
+    unsigned ticks;
+  };
+  const std::vector<BattleRealmCase> battleRealms = {
+      {"Celtic/Forest", "CFsec01", {1, 5, 19, 21}, 17, 256},
+      {"Celtic/Plains", "CPsec01", {2, 7, 17, 19}, 23, 256},
+      {"Celtic/Swamp", "CSsec00", {3, 16, 17, 21}, 31, 256},
+      {"Greek/Plains", "GPsec01", {2, 5, 16, 19}, 41, 256},
+      {"Medieval/Camelot", "MCsec00", {1, 5, 7, 21}, 53, 256},
+      {"Medieval/Forest", "MFsec01", {1, 3, 16, 19}, 67, 256},
+  };
+  unsigned totalBattleTicks = 0, totalCasts = 0, totalSummons = 0, totalHits = 0;
+  for (const auto &bc : battleRealms) {
+    encounter::RealmBattleRequest req;
+    req.realm = bc.realm;
+    req.section = bc.section;
+    req.summonRoster = bc.roster;
+    req.poolCapacity = 10;
+    req.startingMana = 120;
+    req.humanPlayer = false;
+    const auto bytes = encounter::loadRealmBattleInputs(install, req);
+    auto profile = encounter::decodeInputs(bytes);
+    auto live = encounter::createLive(profile, bc.seed);
+    bool checkedCold = false;
+    for (unsigned t = 0; t < bc.ticks; ++t) {
+      if (t == 128) {
+        const auto saved = game::encodeSnapshot(live.exportState());
+        auto restored = game::decodeSnapshot(saved);
+        auto coldProfile = encounter::decodeInputs(restored.campaign);
+        auto coldLive = command_session::LiveSession::fromState(
+            restored, encounter::runtime(coldProfile));
+        live.step();
+        coldLive.step();
+        require(game::encodeSnapshot(live.exportState()) ==
+                    game::encodeSnapshot(coldLive.exportState()),
+                "AI realm battle cold resume diverged");
+        checkedCold = true;
+      } else {
+        live.step();
+      }
+      ++totalBattleTicks;
+    }
+    require(checkedCold, bc.section);
+    const auto &w = *live.continuation().native.wizards;
+    require(w.casts > 0 && w.summons > 0, bc.section);
+    totalCasts += w.casts;
+    totalSummons += w.summons;
+    totalHits += encounter::statistics(live.continuation()).hits;
+  }
+
+  // 5. Negative controls.
+  expectFailure(
+      [&] {
+        encounter::RealmBattleRequest bad;
+        bad.realm = "Celtic/Plains";
+        bad.section = "CPsec01";
+        bad.summonRoster = {4}; // Griffin (flyer) unsupported
+        (void)encounter::loadRealmBattleInputs(install, bad);
+      },
+      "flyer species in realm battle roster");
+  expectFailure(
+      [&] {
+        encounter::RealmBattleRequest bad;
+        bad.realm = "Celtic/Plains";
+        bad.section = "CPsec01";
+        bad.summonRoster = {11}; // Skeleton (undead) unsupported
+        (void)encounter::loadRealmBattleInputs(install, bad);
+      },
+      "undead species in realm battle roster");
+  expectFailure(
+      [&] {
+        encounter::RealmBattleRequest bad;
+        bad.realm = "Celtic/Plains";
+        bad.section = "CPsec01";
+        bad.summonRoster = {17};
+        bad.initialGuards = {{17, 0}}; // missing owner-1 AI guard
+        (void)encounter::loadRealmBattleInputs(install, bad);
+      },
+      "missing AI owner-1 guard");
+  expectFailure(
+      [&] {
+        encounter::RealmBattleRequest bad;
+        bad.realm = "Celtic/Plains";
+        bad.section = "CPsec01";
+        bad.summonRoster = {17};
+        bad.poolCapacity = 4; // too small for 2 wizards + 2 guards + >=1 pool slot
+        (void)encounter::loadRealmBattleInputs(install, bad);
+      },
+      "poolCapacity too small");
+  expectFailure(
+      [&] {
+        encounter::RealmBattleRequest req;
+        req.realm = "Celtic/Plains";
+        req.section = "CPsec01";
+        req.summonRoster = {17}; // only Crocodile learned
+        req.poolCapacity = 8;
+        auto profile = encounter::decodeInputs(encounter::loadRealmBattleInputs(install, req));
+        auto live = encounter::createLive(profile, 17);
+        game::CreatureIntent unlearned{{0, live.continuation().generations[0]},
+                                       game::CreatureOrderKind::cast,
+                                       {},
+                                       {}};
+        unlearned.spell = 21; // Troll not learned
+        live.command(unlearned);
+      },
+      "unlearned summon spell");
+
+  const auto totalMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+                           std::chrono::steady_clock::now() - started)
+                           .count();
+  std::cout << "native-realm-battle-test PASS:"
+            << " recycle=Brownie(1x3)->Centaur(2x4,gen2)"
+            << " all_species=9/9"
+            << " mps_power_regen=ok"
+            << " battle_realms=6"
+            << " battle_ticks=" << totalBattleTicks
+            << " ai_casts=" << totalCasts
+            << " ai_summons=" << totalSummons
+            << " hits=" << totalHits
+            << " total_ms=" << totalMs << '\n';
+  return 0;
+} catch (const std::exception &error) {
+  std::cerr << "native-realm-battle-test FAIL: " << error.what() << '\n';
+  return 1;
+}

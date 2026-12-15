@@ -3,6 +3,62 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## Dynamic multi-species summon pool & full-realm wizard battles (`MNMBAT01`), 2026-12-15
+
+Added dynamic multi-species summon pool allocation/recycling across all 9
+installed ordinary living physical ground melee species, real `.mps`
+power-point mana economy, and self-contained full-realm wizard battles
+(`MNMBAT01`) running on resident `LiveSession`:
+
+- **Dynamic summon pool & generation-safe slot recycling
+  (`apps/command-session/native_wizard_state.{hpp,cpp}`,
+  `apps/native-encounter/{encounter.hpp,species.{hpp,cpp},combat.cpp,wizards.cpp}`):**
+  - Widened `isSummonSpell` to all 9 ordinary ground combatant species
+    (`1, 2, 3, 5, 7, 16, 17, 19, 21`) and wizard pool validation cap from `16`
+    to `32` actors, adding a transient profile-only `dynamicSummonPool` flag
+    (preserving `CMD1` wire compatibility and strict legacy validation for
+    `MNMWIZ01` / `MNMROS01` / `MNMVAL01`).
+  - Added `resetCombatSlot` and dynamic species re-binding in `wizards.cpp`:
+    any unreferenced dead pool slot can be recycled into any learned roster
+    species (switching footprint/height/sight/stats/owner cleanly with
+    generation increment, footprint-aware `summonPoint` placement before
+    mutation, fail-closed `runtime()` profile cross-checks on checkpoint
+    restore, and zero mana/state mutation on pool exhaustion).
+- **Full-realm wizard battles & real `.mps` power-point mana sites
+  (`apps/native-encounter/{realm_battle.{hpp,cpp},profile.cpp,navigation.cpp,main.cpp,CMakeLists.txt}`):**
+  - Added self-contained `MNMBAT01` input pack bundling realm `.map`/`.ttd`/`.mps`,
+    `creature.cfg`, `HTH.cfg`, `spells.cfg`, `effectani.cfg`, `Wizards/Greek41.wzd`,
+    `Creatures/Greek Male.ani`, `AI/Brain.dat`, `Sprites/EFFECTS*.ani`, and
+    roster species `.ani`s for installation-free cold resume.
+  - Added `realmPowerSites(c, profile)` reading real `.mps` `kind == 6` power
+    points for uncontested/contested mana generation (replacing hardcoded
+    `CPsec01` coordinates in realm battles), multi-species AI wizard summon
+    selection, and `native-encounter run-battle`.
+- **Headless verification (Clang 22.1.8, zero Qt/OpenGL/Wine):**
+  - `native-realm-battle-test` (Release, `10.1 s`): dynamic pool exhaustion +
+    zero mana mutation, `Brownie (1×3)` death -> recycled as `Centaur (2×4)`
+    in the same slot (`generation = 2`) with stale-handle rejection, Blood Lust,
+    cold resume, and fail-closed tampered-slot rejection; all `9/9` ordinary
+    ground species summoned in one battle; real `.mps` power-point mana regen
+    on `CFsec01` (`powerPointsOnly = true`); `6/6` full-realm AI-vs-AI wizard
+    battles (`CFsec01`, `CPsec01`, `CSsec00`, `GPsec01`, `MCsec00`, `MFsec01`,
+    `1,536` ticks, `80` AI casts, `38` AI summons, `54` hits, byte-for-byte
+    cold resume); `5` negative controls.
+  - ASan + UBSan: `native-realm-battle-test`, `native-full-map-test`,
+    `native-command-session-test`, and `native-creature-providers-test` all
+    passed cleanly.
+  - Regression & downstream checks: `native-full-map-test`,
+    `native-species-skirmish-test`, `native-encounter-test`,
+    `native-owner-skirmish-test` (`28,149` checks), `native-wizard-encounter-test`
+    (`426,277` checks), all 5 `command-session` unit suites,
+    `native-encounter run-battle` -> `resume`, and `apps/scene-session`
+    (`mnm-encounter-scene`, `mnm-battle-viewer`, `native-encounter-viewer`,
+    `348/348`) all passed.
+  - Scope boundary: ordinary living physical ground melee species and headless
+    native sessions; flying/ranged/undead species, wider spellbook effects,
+    `EncounterScene` `LiveSession` / `MNMBAT01` viewer wiring, and
+    `live_equivalence` / `live_replacement` remain unpromoted.
+
 ## Full installed map + MPS loader & resident `LiveSession` hot-path removal, 2026-12-15
 
 Removed the `32×32` `CPsec01` crop lock, added full installed multi-realm `.map` +

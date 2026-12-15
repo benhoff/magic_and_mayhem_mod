@@ -29,7 +29,7 @@ inline bool isOrdinaryCombatType(unsigned type) {
   }
 }
 inline bool isSummonSpell(unsigned spell) {
-  return spell == 17 || spell == 19;
+  return isOrdinaryCombatType(spell);
 }
 inline bool isWizardSpell(unsigned spell) {
   return isSummonSpell(spell) || spell == 41 || spell == 42 || spell == 73;
@@ -82,5 +82,10 @@ struct NativeWizardState {
   unsigned cureAsset = 0, cureSequence = 0, projectileAsset = 0,
            projectileSequence = 0, bloodLustAsset = 0, bloodLustSequence = 0;
   std::optional<NativeMixedTaskDriver> mixed;
+  // Transient profile-only flag (not persisted in CMD1): when true on the
+  // runtime's immutable initial continuation, worldSummonGenerations slots act
+  // as a shared multi-species dynamic summon pool rather than fixed per-species
+  // pre-allocated slots.
+  bool dynamicSummonPool = false;
 };
 } // namespace mnm::command_session
