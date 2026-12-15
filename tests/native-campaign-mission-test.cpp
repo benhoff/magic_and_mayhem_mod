@@ -308,6 +308,11 @@ void testCelticForestOfPainFullPlaythrough(const std::filesystem::path &installR
     opts.poolCapacity = 16;
 
     const auto loaded = loadInstalledCampaignMission(installRoot, opts);
+    require(loaded.profile.wizardNames[0] == "Cornelius" &&
+                loaded.profile.wizardNames[1] == "Camulos" &&
+                loaded.profile.initial.native.wizards->controllers[1].maximumMana == 45u &&
+                loaded.profile.initial.native.wizards->controllers[1].spellbook.controlLimit == 4u,
+            "Forest of Pain loaded authentic Cornelius (_start.wzd) and Camulos (Celtic11.wzd) profiles");
     require(loaded.profile.initial.world.dimensions.x == 80 &&
                 loaded.profile.initial.world.dimensions.y == 80 &&
                 loaded.profile.waterLevel == 3u,

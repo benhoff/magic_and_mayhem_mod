@@ -384,11 +384,14 @@ void advanceStrategicTaskFamilies(cs::Continuation &c, const Profile &profile,
     if (!living(lead))
       continue;
     const auto *wizCtrl = findOwnerWizardConst(c, int(src.owner));
-    const int pOccupy = wizCtrl && wizCtrl->spellbook.enabled ? wizCtrl->spellbook.occupyPowerPoint : 120;
-    const int pCollect = wizCtrl && wizCtrl->spellbook.enabled ? wizCtrl->spellbook.collectMana : 120;
-    const int pScout = wizCtrl && wizCtrl->spellbook.enabled ? wizCtrl->spellbook.scout : 90;
-    const int pRetreat = wizCtrl && wizCtrl->spellbook.enabled ? wizCtrl->spellbook.retreat : 100;
-    const int pProtect = wizCtrl && wizCtrl->spellbook.enabled ? wizCtrl->spellbook.protectWizard : 90;
+    const bool hasSb = wizCtrl && wizCtrl->spellbook.enabled;
+    const int pOccupy = hasSb ? std::max(0, wizCtrl->spellbook.occupyPowerPoint) : 120;
+    const int pCollect = hasSb ? std::max(0, wizCtrl->spellbook.collectMana) : 120;
+    const int pFood = hasSb ? std::max(0, wizCtrl->spellbook.collectFood) : 90;
+    const int pScout = hasSb ? std::max(0, wizCtrl->spellbook.scout) : 90;
+    const int pRetreat = hasSb ? std::max(0, wizCtrl->spellbook.retreat) : 100;
+    const int pProtect = hasSb ? std::max(0, wizCtrl->spellbook.protectWizard) : 90;
+    const int pEvade = hasSb ? std::max(0, wizCtrl->spellbook.evadeDetection) : 0;
 
     // --- Kind 13: Effect Response (evacuate hostile AoE hazard or seek friendly Totem of Life) ---
     if (isActorInsideHostileHazard(c, lead.ai.slot, lead.ai.position)) {
@@ -434,10 +437,16 @@ void advanceStrategicTaskFamilies(cs::Continuation &c, const Profile &profile,
       }
     }
 
-    // --- Kind 12: Retreat when critically injured and threatened ---
-    if (pRetreat > 0 && lead.ai.health * 3 < lead.ai.maximumHealth) {
+    // --- Kind 12: Retreat when injured/threatened (threshold scaled by WZD retreat & evadeDetection) ---
+    const int effectiveRetreat = std::max(pRetreat, pEvade);
+    const unsigned retreatPct =
+        effectiveRetreat <= 0
+            ? 0u
+            : static_cast<unsigned>(std::clamp(18 + effectiveRetreat / 6, 20, 60));
+    if (retreatPct > 0u &&
+        lead.ai.health * 100u < lead.ai.maximumHealth * retreatPct) {
       const m::AutonomousCreature *threat = nullptr;
-      unsigned nearDist = 9;
+      unsigned nearDist = pEvade > 0 ? 12u : 9u;
       for (const auto &other : c.world.creatures) {
         if (!living(other) || isAllied(c, int(src.owner), other.ai.owner))
           continue;
@@ -460,12 +469,12 @@ void advanceStrategicTaskFamilies(cs::Continuation &c, const Profile &profile,
       }
     }
 
-    // --- Kind 14: Guard Wizard when commander is threatened ---
+    // --- Kind 14: Guard Wizard when commander is threatened (radius scaled by WZD protectWizard) ---
     if (pProtect > 0 && wizCtrl) {
       const auto &wiz = c.world.creatures.at(wizCtrl->actor);
       if (living(wiz)) {
         std::optional<unsigned> attacker;
-        unsigned bestDist = 7;
+        unsigned bestDist = 5u + static_cast<unsigned>(std::clamp(pProtect / 30, 1, 7));
         for (const auto &other : c.world.creatures) {
           if (!living(other) || isAllied(c, int(src.owner), other.ai.owner))
             continue;
@@ -486,10 +495,24 @@ void advanceStrategicTaskFamilies(cs::Continuation &c, const Profile &profile,
     if (lead.ai.engaged || lead.ai.behavior == 3)
       continue;
 
+    // Score-weighted selection across Kind 8 (Occupy PoP), Kind 9 (Collect Mana/Item/Food),
+    // and Kind 11 (Scout) driven directly by the wizard's .wzd personality weights.
+    struct StrategicChoice {
+      unsigned kind = 0;
+      unsigned targetIndex = 0;
+      m::Cell dest{};
+      unsigned duration = 70;
+      float score = 0.0f;
+    };
+    std::optional<StrategicChoice> bestChoice;
+    auto considerChoice = [&](unsigned kind, unsigned targetIdx, m::Cell dest,
+                              unsigned duration, float score) {
+      if (score > 0.0f && (!bestChoice || score > bestChoice->score))
+        bestChoice = StrategicChoice{kind, targetIdx, dest, duration, score};
+    };
+
     // --- Kind 8: Occupy unowned / contested / enemy Power Point ---
     if (pOccupy > 0 && !strat.powerPoints.empty()) {
-      std::optional<unsigned> bestPt;
-      unsigned bestDist = 28;
       for (unsigned pi = 0; pi < strat.powerPoints.size(); ++pi) {
         if (powerPointClaimed(src.owner, pi))
           continue;
@@ -510,33 +533,34 @@ void advanceStrategicTaskFamilies(cs::Continuation &c, const Profile &profile,
         if (friendlyHeld && !enemyHeld)
           continue;
         const unsigned d = cellChebyshev(lead.ai.position, pt);
-        if (d < bestDist) {
-          bestDist = d;
-          bestPt = pi;
+        if (d < 28u) {
+          const float contestBonus = enemyHeld ? 1.15f : 1.0f;
+          const float score = (float(pOccupy) * contestBonus) / (1.0f + 0.10f * float(d));
+          considerChoice(8u, pi, pt, 90u, score);
         }
-      }
-      if (bestPt) {
-        installOrder(src, 8, *bestPt, strat.powerPoints[*bestPt], 90);
-        continue;
       }
     }
 
-    // --- Kind 9: Collect active Map Item / Mana Shard / Ingredient ---
-    if (pCollect > 0 && !strat.items.empty()) {
-      std::optional<unsigned> bestItem;
-      unsigned bestDist = 24;
+    // --- Kind 9: Collect active Map Item (Mana Shard / Ingredient / Talisman via collectMana,
+    //             Food via collectFood) ---
+    if ((pCollect > 0 || pFood > 0) && !strat.items.empty()) {
+      const bool injured = lead.ai.health * 5u < lead.ai.maximumHealth * 4u;
       for (unsigned ii = 0; ii < strat.items.size(); ++ii) {
-        if (!strat.items[ii].active || itemClaimed(src.owner, ii))
+        const auto &item = strat.items[ii];
+        if (!item.active || itemClaimed(src.owner, ii))
           continue;
-        const unsigned d = cellChebyshev(lead.ai.position, strat.items[ii].position);
-        if (d < bestDist) {
-          bestDist = d;
-          bestItem = ii;
+        const bool isFood = item.kind == cs::NativeMapItemKind::food;
+        const int weight = isFood ? pFood : pCollect;
+        if (weight <= 0)
+          continue;
+        if (isFood && !injured && pCollect > 0)
+          continue; // Healthy units only chase food when injured or no mana priority
+        const unsigned d = cellChebyshev(lead.ai.position, item.position);
+        if (d < 24u) {
+          const float needBoost = (isFood && injured) ? 1.35f : 1.0f;
+          const float score = (float(weight) * needBoost) / (1.0f + 0.10f * float(d));
+          considerChoice(9u, ii, item.position, 80u, score);
         }
-      }
-      if (bestItem) {
-        installOrder(src, 9, *bestItem, strat.items[*bestItem].position, 80);
-        continue;
       }
     }
 
@@ -555,10 +579,14 @@ void advanceStrategicTaskFamilies(cs::Continuation &c, const Profile &profile,
             unsigned(m::nextRandom(ws.random) % c.native.regions.size());
         const m::Cell goal = c.native.regions[regionIdx].position;
         if (auto stand = findStandNear(geometry, lead, goal, dims, 4)) {
-          installOrder(src, 11, regionIdx, *stand, 70);
-          continue;
+          considerChoice(11u, regionIdx, *stand, 70u, float(pScout) * 0.40f);
         }
       }
+    }
+
+    if (bestChoice) {
+      installOrder(src, bestChoice->kind, bestChoice->targetIndex,
+                   bestChoice->dest, bestChoice->duration);
     }
   }
 }
@@ -612,10 +640,24 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
     }
   }
 
+  // Derive bounded personality multipliers from WZD AI weights (default 1.0 when
+  // aggressiveAttack=100, cautiousAttack=0, evadeDetection=0, retreat=100, protectWizard=90).
+  const int wAgg = v.spellbook.enabled ? std::max(0, v.spellbook.aggressiveAttack) : 100;
+  const int wCaut = v.spellbook.enabled ? std::max(0, v.spellbook.cautiousAttack) : 0;
+  const int wEvade = v.spellbook.enabled ? std::max(0, v.spellbook.evadeDetection) : 0;
+  const int wRetreat = v.spellbook.enabled ? std::max(0, v.spellbook.retreat) : 100;
+  const int wProtect = v.spellbook.enabled ? std::max(0, v.spellbook.protectWizard) : 90;
+  const float offenseBias =
+      std::clamp(0.60f + 0.004f * float(wAgg) - 0.002f * float(wCaut), 0.25f, 1.45f);
+  const float defenseBias =
+      std::clamp(0.73f + 0.003f * float(std::max(wProtect, wCaut)), 0.35f, 1.45f);
+  const float evadeBias =
+      std::clamp(0.60f + 0.004f * float(std::max(wEvade, wRetreat)), 0.25f, 1.50f);
+
   // 1. Emergency Wizard Survival: Self-Cure (41), Teleport (55), Invisibility (85)
   if (readyNow(41) && wizard.ai.health * 2 < wizard.ai.maximumHealth &&
       !hasPendingTargetedSpell(s, 41, v.actor)) {
-    consider(41, v.actor, wizard.ai.position, 0.99f);
+    consider(41, v.actor, wizard.ai.position, 0.99f * defenseBias);
   }
   if (!enemies.empty()) {
     unsigned closestEnemyDist = UINT32_MAX;
@@ -640,13 +682,15 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
           wizard.ai.position.z};
       if (adjustTeleportDestination(c, profile, v.actor, escape) &&
           inRangeCell(55, escape)) {
-        consider(55, v.actor, escape, 0.97f);
+        consider(55, v.actor, escape, 0.97f * evadeBias);
       }
     }
-    if (readyNow(85) && wizard.ai.health * 3 < wizard.ai.maximumHealth * 2 &&
-        closestEnemyDist <= 6 && wizard.specialVision == 0 &&
+    const bool wantsInvis =
+        (wEvade >= 60 && closestEnemyDist <= 8) ||
+        (wizard.ai.health * 3 < wizard.ai.maximumHealth * 2 && closestEnemyDist <= 6);
+    if (readyNow(85) && wantsInvis && wizard.specialVision == 0 &&
         !hasPendingTargetedSpell(s, 85, v.actor)) {
-      consider(85, v.actor, wizard.ai.position, 0.91f);
+      consider(85, v.actor, wizard.ai.position, 0.91f * evadeBias);
     }
   }
 
@@ -709,27 +753,28 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
       const bool combatAlly = isCombatCreature(a.ai.type);
       if (readyNow(74) && ae.mitigation90 == 0 && inRangeCell(74, a.ai.position) &&
           !hasPendingTargetedSpell(s, 74, aid)) {
-        consider(74, aid, a.ai.position, m::isWizardKind(a.ai.kind) ? 0.78f : 0.74f);
+        consider(74, aid, a.ai.position,
+                 (m::isWizardKind(a.ai.kind) ? 0.78f : 0.74f) * defenseBias);
       }
       if (combatAlly && readyNow(42) && am.timer94 == 0 &&
           inRangeCell(42, a.ai.position) && !hasPendingTargetedSpell(s, 42, aid)) {
-        consider(42, aid, a.ai.position, 0.73f);
+        consider(42, aid, a.ai.position, 0.73f * offenseBias);
       }
       if (combatAlly && readyNow(82) && am.status77c == 0 &&
           inRangeCell(82, a.ai.position) && !hasPendingTargetedSpell(s, 82, aid)) {
-        consider(82, aid, a.ai.position, 0.71f);
+        consider(82, aid, a.ai.position, 0.71f * defenseBias);
       }
       if (combatAlly && readyNow(83) && am.status821 == 0 &&
           inRangeCell(83, a.ai.position) && !hasPendingTargetedSpell(s, 83, aid)) {
-        consider(83, aid, a.ai.position, 0.70f);
+        consider(83, aid, a.ai.position, 0.70f * offenseBias);
       }
       if (readyNow(78) && am.status8c5 == 0 && inRangeCell(78, a.ai.position) &&
           !hasPendingTargetedSpell(s, 78, aid)) {
-        consider(78, aid, a.ai.position, 0.66f);
+        consider(78, aid, a.ai.position, 0.66f * defenseBias);
       }
       if (readyNow(84) && am.flight809 == 0 && inRangeCell(84, a.ai.position) &&
           !hasPendingTargetedSpell(s, 84, aid)) {
-        consider(84, aid, a.ai.position, 0.64f);
+        consider(84, aid, a.ai.position, 0.64f * defenseBias);
       }
     }
   }
@@ -777,10 +822,10 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
     if (readyNow(87) && inRangeCell(87, e.ai.position)) {
       const float chainScore = 0.76f + 0.06f * float(std::min(clusterEnemies, 3u)) -
                                0.08f * float(clusterAllies);
-      consider(87, eid, e.ai.position, std::clamp(chainScore, 0.3f, 0.94f));
+      consider(87, eid, e.ai.position, std::clamp(chainScore, 0.3f, 0.94f) * offenseBias);
     }
     if (readyNow(72) && inRangeCell(72, e.ai.position)) {
-      consider(72, eid, e.ai.position, enemyWizard ? 0.89f : 0.79f);
+      consider(72, eid, e.ai.position, (enemyWizard ? 0.89f : 0.79f) * offenseBias);
     }
 
     // Direct Projectiles (Super Fireball 89/62, Fireball 71, Magic Sphere 73)
@@ -795,7 +840,7 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
                                                               : 0.52f;
       const float sc = base + (enemyWizard ? 0.10f : 0.0f) +
                        0.18f / (1.0f + float(dist));
-      consider(projSpell, eid, e.ai.position, std::min(0.92f, sc));
+      consider(projSpell, eid, e.ai.position, std::min(0.92f, sc) * offenseBias);
     }
 
     // Bombardment, Persistent AoE, Hazards, & Terrain-Modifying Spells
@@ -811,7 +856,7 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
                            : (aoeSpell == 58 || aoeSpell == 65 || aoeSpell == 38) ? 0.74f
                                                                                   : 0.67f;
         const float bonus = 0.05f * float(std::min(clusterEnemies, 3u));
-        consider(aoeSpell, eid, e.ai.position, std::min(0.90f, base + bonus));
+        consider(aoeSpell, eid, e.ai.position, std::min(0.90f, base + bonus) * offenseBias);
       }
     }
 
@@ -825,7 +870,7 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
                         (wizard.ai.position.y + e.ai.position.y) / 2,
                         wizard.ai.position.z};
       if (inRangeCell(totemSpell, mid))
-        consider(totemSpell, v.actor, mid, 0.69f);
+        consider(totemSpell, v.actor, mid, 0.69f * defenseBias);
     }
   }
 
@@ -856,9 +901,9 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
     }
   }
 
-  // 6. Summoning (1..23 dynamic species, 52 Raise Dead, 86 Illusion)
+  // 6. Summoning (all 23 dynamic species, 52 Raise Dead, 86 Illusion)
   const unsigned summonCap =
-      v.spellbook.enabled ? std::min(v.spellbook.controlLimit, 6u) : 4u;
+      v.spellbook.enabled ? v.spellbook.controlLimit : 4u;
   if (!enemies.empty() && ownedCombatCount < summonCap && !profile.dynamicSpecies.empty()) {
     unsigned freeSlots = 0;
     for (const auto &member : c.world.creatures)
@@ -866,7 +911,7 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
         ++freeSlots;
     if (freeSlots > 0) {
       std::vector<unsigned> learnedSpecies;
-      for (unsigned sp : ordinaryGroundSpecies())
+      for (unsigned sp : allCreatureSpecies())
         if (v.learned[sp] && profile.dynamicSpecies.count(sp) != 0)
           learnedSpecies.push_back(sp);
       if (!learnedSpecies.empty()) {

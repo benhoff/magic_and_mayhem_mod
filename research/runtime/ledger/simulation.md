@@ -3,6 +3,56 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## Per-Wizard `.wzd` Profiles, Rival Boss Personalities & Scripted AI Directives (`MNMBAT01` flag `128u`), 2026-12-15
+
+Replaced hardcoded `Wizards/Greek41.wzd` dual-wizard initialization with real
+installed per-wizard `.wzd` profiles, wired all 9 `.wzd` AI personality weights
+quantitatively into tactical/strategic AI, fixed 23-species AI summoning, and
+applied scripted deployment AI directives (`apps/native-encounter/{encounter.hpp,realm_battle.cpp,spell_catalog.{hpp,cpp},strategic_ai.cpp,campaign_mission.{hpp,cpp},CMakeLists.txt}`,
+`tests/{native-wizard-wzd-ai-test.cpp,native-campaign-mission-test.cpp,native-region-stitch-test.cpp}`):
+
+- **Per-wizard `.wzd` profile loading & `MNMBAT01` flag `128u` (`encounter.hpp`,
+  `realm_battle.cpp`, `spell_catalog.{hpp,cpp}`):**
+  - Added `resolveCampaignWizardPaths(installRoot, realm, regionId)` resolving
+    player starter `.wzd` (`_start.wzd`, `_startGREEK.wzd`, `_startMEDIEVAL.wzd`)
+    and campaign boss `.wzd` (`Wizards/<Realm><regionId>1.wzd`, e.g. `Celtic11.wzd`
+    Camulos, `Greek11.wzd` Odysseus, `Medieval11.wzd` Gurgurant).
+  - Added `RealmBattleRequest::{playerWizardPath, enemyWizardPath, useAuthenticEnemySpellbook}`
+    serialized under `MNMBAT01` flag bit `128u` (`hasWizardProfiles`),
+    initializing per-wizard `maximumHealth`, `maximumMana`, starting mana,
+    `controlLimit`, `magicResistance`, `intelligence`, `Profile::{wizardNames, wizardAnimFiles}`,
+    and authentic `.wzd` `[START_SPELLS]` (filtered against loaded `summonRoster`).
+- **Quantitative 9-weight `.wzd` personality AI & 23-species summoning (`strategic_ai.cpp`):**
+  - Upgraded `advanceStrategicTaskFamilies` from fixed PoP > Item > Scout
+    precedence to weight-scored selection across `occupyPowerPoint` (Kind 8),
+    `collectMana` (Kind 9 mana/ingredient/talisman), `collectFood` (Kind 9 food
+    items boosted when injured), and `scout` (Kind 11), with `retreat`/`evadeDetection`-scaled
+    Kind 12 retreat thresholds and `protectWizard`-scaled Kind 14 guard radius.
+  - Added bounded `offenseBias` (`aggressiveAttack`/`cautiousAttack`),
+    `defenseBias` (`protectWizard`/`cautiousAttack`), and `evadeBias`
+    (`evadeDetection`/`retreat`) multipliers in `selectFullWizardTacticalPlan`
+    and widened AI summoning from `ordinaryGroundSpecies()` (9) to
+    `allCreatureSpecies()` (all 23) up to `v.spellbook.controlLimit`.
+- **Scripted deployment AI directives & campaign mission wiring (`campaign_mission.{hpp,cpp}`):**
+  - Applied `ScenarioDeploymentAction::{guard, wanderRange, wanderDistance, wanderDelay, aggression}`
+    to deployed actors (`roamRange`, `roamInterval`, `enemyRadius`, `bravery`),
+    and enabled automatic campaign `.wzd` profile resolution in
+    `loadInstalledCampaignMission` (`loadCampaignWizardProfiles = true` default).
+- **Headless verification (Clang 22.1.8, `-Wall -Wextra -Werror -pedantic`,
+  `original/` 2,927/2,927 verified):**
+  - `apps/native-encounter/` Release CTests (`6/6` passed + combined-tree `3/3`
+    on `4594bf71e`): `native-wizard-wzd-ai`, `native-campaign-mission` (Celtic
+    `REGION1` on stitched `80×80` with real Cornelius `_start.wzd` + Camulos
+    `Celtic11.wzd`), `native-region-stitch`, `native-wizard-spellbook`,
+    `native-realm-battle`, `native-all-species`.
+  - ASan+UBSan: `native-wizard-wzd-ai-test` passed cleanly (96 installed `.wzd`
+    decode sweep, Camulos/Odysseus/Gurgurant authentic profiles + 23-species
+    summoning + refusals, Aggressive vs Cautious vs Evasive casting, PoP vs
+    Mana vs Food vs Retreat strategic arms, and scripted deployment directives).
+  - Scope boundary: headless per-wizard `.wzd` profiles, AI personality weights,
+    and deployment directives only; per-wizard distinct `.ani` asset loading in
+    rendering and `live_equivalence` / `live_replacement` remain unpromoted.
+
 ## S7 All-37-Script Semantic Sweep & 36-Region Native Campaign Progression, 2026-12-15
 
 Swept all 37 installed single-player scenario scripts (`CelticScript1..9`,

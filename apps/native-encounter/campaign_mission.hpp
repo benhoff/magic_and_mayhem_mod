@@ -254,6 +254,9 @@ struct InstalledMissionLoadOptions {
   // RegionRecipe (Specific + Random) with 1:1 EVT coordinates.
   bool stitchFullRegion = true;
   std::uint32_t regionSeed = 17;
+  // When true (default), resolves and loads authentic per-wizard .wzd profiles
+  // (Cornelius _start*.wzd + rival boss <Realm><regionId>1.wzd).
+  bool loadCampaignWizardProfiles = true;
 };
 
 struct LoadedCampaignMission {

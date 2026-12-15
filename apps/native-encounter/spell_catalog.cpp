@@ -672,7 +672,8 @@ void initializeWizardSpellbook(
     const std::vector<cs::NativeIngredientRecipe> &recipes,
     const std::vector<unsigned> &innateSpells,
     const std::vector<unsigned> &grantIngredients,
-    const std::optional<std::array<unsigned, 3>> &overrideTalismans) {
+    const std::optional<std::array<unsigned, 3>> &overrideTalismans,
+    bool includeWzdStartSpells) {
   auto &sb = controller.spellbook;
   sb = cs::NativeWizardSpellbook{};
   sb.enabled = true;
@@ -705,6 +706,11 @@ void initializeWizardSpellbook(
   for (unsigned sp : innateSpells)
     if (sp < 104 && cs::isCatalogSpell(sp))
       sb.innateSpells[sp] = true;
+  if (includeWzdStartSpells) {
+    for (const auto &[sp, present] : wzd.startSpells)
+      if (present && sp < 104 && cs::isCatalogSpell(sp))
+        sb.innateSpells[sp] = true;
+  }
 
   // Populate starting ingredients from WZD startMagicItems and explicit grants.
   for (const auto &[id, present] : wzd.startMagicItems)

@@ -1072,6 +1072,34 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
     if (dep.undead)
       actor.ai.physical = 0u;
 
+    // Apply scripted deployment AI directives (guard, wander range/delay, aggression).
+    if (chosenSlot < c.execution.size()) {
+      auto &exec = c.execution[chosenSlot];
+      if (dep.guard && !dep.wanderRange && !dep.wanderDistance) {
+        exec.roamRange = 0;
+      } else if (dep.wanderRange || dep.wanderDistance) {
+        const int range = dep.wanderRange ? *dep.wanderRange : *dep.wanderDistance;
+        exec.roamRange = std::clamp(range, 0, 64);
+      }
+      if (dep.wanderDelay) {
+        exec.roamInterval = std::clamp(*dep.wanderDelay, 0, 1000);
+      }
+    }
+    if (dep.aggression) {
+      const int agg = *dep.aggression;
+      if (agg <= 0) {
+        actor.ai.enemyRadius.fill(0);
+        actor.ai.bravery = std::min(actor.ai.bravery, 10);
+      } else {
+        const int pct = std::clamp(agg, 10, 200);
+        actor.ai.bravery = std::clamp((actor.ai.bravery * pct) / 100, 1, 200);
+        for (int &r : actor.ai.enemyRadius) {
+          if (r > 0)
+            r = std::clamp((r * pct) / 100, 1, 32);
+        }
+      }
+    }
+
     const auto arenaTarget = config_.coordTransform.toArena(scriptPos, c.world.dimensions.z);
     const auto stand = findLegalStandNear(c, actor, arenaTarget, actor.ai.flying != 0);
     if (!stand) {
@@ -1620,6 +1648,12 @@ LoadedCampaignMission loadInstalledCampaignMission(const std::filesystem::path &
   req.humanPlayer = true;
   req.enableFullSpellbook = true;
   req.enableStrategicAI = false;
+  if (options.loadCampaignWizardProfiles) {
+    const auto wizPaths = resolveCampaignWizardPaths(installRoot, options.realm, wantedRegionId);
+    req.playerWizardPath = wizPaths.playerWizardPath;
+    req.enemyWizardPath = wizPaths.enemyWizardPath;
+    req.useAuthenticEnemySpellbook = true;
+  }
 
   game::ScenarioAreaIndex areas;
   int scriptW = 0;

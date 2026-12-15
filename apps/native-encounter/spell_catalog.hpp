@@ -23,7 +23,8 @@ void initializeWizardSpellbook(
     const std::vector<cs::NativeIngredientRecipe> &recipes,
     const std::vector<unsigned> &innateSpells,
     const std::vector<unsigned> &grantIngredients = {},
-    const std::optional<std::array<unsigned, 3>> &overrideTalismans = std::nullopt);
+    const std::optional<std::array<unsigned, 3>> &overrideTalismans = std::nullopt,
+    bool includeWzdStartSpells = false);
 
 // Update a wizard's alignment balance on cast and drift toward neutral per tick.
 void applySpellAlignmentBalance(cs::NativeWizardState &state, unsigned actor,

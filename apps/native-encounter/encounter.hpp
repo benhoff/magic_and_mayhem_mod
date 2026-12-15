@@ -60,7 +60,21 @@ struct RealmBattleRequest {
   // When set, stitches the full Specific+Random RegionRecipe into MNMBAT01 (flag bit 64).
   std::optional<unsigned> regionId;
   std::uint32_t regionSeed = 17;
+  // Optional per-wizard installed .wzd profile paths relative to install root
+  // (e.g., "Wizards/_start.wzd", "Wizards/Celtic11.wzd"); serialized under flag bit 128.
+  std::string playerWizardPath;
+  std::string enemyWizardPath;
+  // When true and enemyWizardPath is set, Wizard 1 learns only its authentic
+  // .wzd [START_SPELLS] and [START_MAGIC_ITEMS] (filtered to loaded summonRoster).
+  bool useAuthenticEnemySpellbook = false;
 };
+struct CampaignWizardPaths {
+  std::string playerWizardPath;
+  std::string enemyWizardPath;
+};
+CampaignWizardPaths resolveCampaignWizardPaths(const std::filesystem::path &installRoot,
+                                               const std::string &realm,
+                                               unsigned regionId);
 enum ArtifactUseFlag : unsigned {
   ArtifactUseEat = 1u << 0,
   ArtifactUsePickup = 1u << 1,
@@ -112,6 +126,8 @@ struct Profile {
   bool powerPointsOnly = false;
   unsigned waterLevel = 0;
   std::optional<reconstruction::FixedRegionPlan> regionPlan;
+  std::array<std::string, 2> wizardNames{};
+  std::array<std::string, 2> wizardAnimFiles{};
 };
 // Portable immutable inputs: encrypted CFG/HTH, ANI, MAP, TTD and crop.
 game::Bytes loadInputs(const std::filesystem::path &, scene::MapCrop,

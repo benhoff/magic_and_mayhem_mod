@@ -308,6 +308,58 @@ bool isRealmBattle(const game::Bytes &inputs) {
          std::equal(inputs.begin(), inputs.begin() + 8, "MNMBAT01");
 }
 
+namespace {
+bool hasCaseInsensitiveFile(const std::filesystem::path &requested) {
+  if (std::filesystem::exists(requested))
+    return true;
+  const auto parent = requested.parent_path();
+  if (!std::filesystem::exists(parent))
+    return false;
+  auto fold = [](std::string text) {
+    for (auto &ch : text)
+      if (ch >= 'A' && ch <= 'Z')
+        ch = char(ch - 'A' + 'a');
+    return text;
+  };
+  const std::string target = fold(requested.filename().string());
+  unsigned matches = 0;
+  for (const auto &entry : std::filesystem::directory_iterator(parent)) {
+    if (fold(entry.path().filename().string()) == target)
+      ++matches;
+  }
+  return matches == 1;
+}
+} // namespace
+
+CampaignWizardPaths resolveCampaignWizardPaths(const std::filesystem::path &installRoot,
+                                               const std::string &realm,
+                                               unsigned regionId) {
+  auto lower = [](std::string s) {
+    for (char &c : s)
+      if (c >= 'A' && c <= 'Z')
+        c = char(c - 'A' + 'a');
+    return s;
+  };
+  const std::string rlow = lower(realm);
+  CampaignWizardPaths out;
+  if (rlow == "greek" && hasCaseInsensitiveFile(installRoot / "Wizards/_startGREEK.wzd"))
+    out.playerWizardPath = "Wizards/_startGREEK.wzd";
+  else if (rlow == "medieval" && hasCaseInsensitiveFile(installRoot / "Wizards/_startMEDIEVAL.wzd"))
+    out.playerWizardPath = "Wizards/_startMEDIEVAL.wzd";
+  else if (hasCaseInsensitiveFile(installRoot / "Wizards/_start.wzd"))
+    out.playerWizardPath = "Wizards/_start.wzd";
+  else
+    out.playerWizardPath = "Wizards/Greek41.wzd";
+
+  const std::string bossRel =
+      "Wizards/" + realm + std::to_string(regionId) + "1.wzd";
+  if (hasCaseInsensitiveFile(installRoot / bossRel))
+    out.enemyWizardPath = bossRel;
+  else
+    out.enemyWizardPath = "Wizards/Greek41.wzd";
+  return out;
+}
+
 game::Bytes loadRealmBattleInputs(const std::filesystem::path &install,
                                   const RealmBattleRequest &request) {
   const bool stitchedRegion = request.regionId.has_value();
@@ -355,7 +407,16 @@ game::Bytes loadRealmBattleInputs(const std::filesystem::path &install,
   const auto spellsBytes = readCaseInsensitive(install / "CFG/Encrypted/spells.cfg");
   const auto effectAniCfgBytes =
       readCaseInsensitive(install / "CFG/Encrypted/effectani.cfg");
-  const auto wzdBytes = readCaseInsensitive(install / "Wizards/Greek41.wzd");
+  const bool hasWizardProfiles = !request.playerWizardPath.empty() ||
+                                 !request.enemyWizardPath.empty() ||
+                                 request.useAuthenticEnemySpellbook;
+  const std::string playerWzdRel =
+      request.playerWizardPath.empty() ? "Wizards/Greek41.wzd" : request.playerWizardPath;
+  const std::string enemyWzdRel =
+      request.enemyWizardPath.empty() ? "Wizards/Greek41.wzd" : request.enemyWizardPath;
+  const auto wzdBytes = readCaseInsensitive(install / playerWzdRel);
+  const auto enemyWzdBytes =
+      hasWizardProfiles ? readCaseInsensitive(install / enemyWzdRel) : game::Bytes{};
   const auto wizardAniBytes =
       readCaseInsensitive(install / "Creatures/Greek Male.ani");
   const auto brainDatBytes = readCaseInsensitive(install / "AI/Brain.dat");
@@ -396,6 +457,8 @@ game::Bytes loadRealmBattleInputs(const std::filesystem::path &install,
     flags |= 32u;
   if (stitchedRegion)
     flags |= 64u;
+  if (hasWizardProfiles)
+    flags |= 128u;
 
   game::Bytes out{'M', 'N', 'M', 'B', 'A', 'T', '0', '1'};
   putWord(out, flags);
@@ -468,6 +531,11 @@ game::Bytes loadRealmBattleInputs(const std::filesystem::path &install,
       putBlob(out, mit != stitchedBundle->sectionMpsBytes.end() ? mit->second : game::Bytes{});
     }
   }
+  if (hasWizardProfiles) {
+    const unsigned profileFlags = request.useAuthenticEnemySpellbook ? 1u : 0u;
+    putWord(out, profileFlags);
+    putBlob(out, enemyWzdBytes);
+  }
   return out;
 }
 
@@ -475,7 +543,7 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
   need(isRealmBattle(bytes), "realm battle input version");
   std::size_t at = 8;
   const unsigned flags = takeWord(bytes, at);
-  need((flags & ~127u) == 0, "realm battle unknown flags");
+  need((flags & ~255u) == 0, "realm battle unknown flags");
   const bool humanPlayer = (flags & 1u) != 0;
   const bool powerPointsOnly = (flags & 2u) != 0;
   const bool sealBorder = (flags & 4u) != 0;
@@ -483,6 +551,7 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
   const bool enableStrategicAI = (flags & 16u) != 0;
   const bool hasPlayerLoadout = (flags & 32u) != 0;
   const bool stitchedRegion = (flags & 64u) != 0;
+  const bool hasWizardProfiles = (flags & 128u) != 0;
 
   const unsigned poolCapacity = takeWord(bytes, at);
   const unsigned startingMana = takeWord(bytes, at);
@@ -690,17 +759,40 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
     p.waterLevel = stitched.waterLevel;
     p.regionPlan = std::move(stitched.plan);
   }
+  assets::WizardDefinition enemyWizardDef = wizardDef;
+  bool useAuthenticEnemySpellbook = false;
+  if (hasWizardProfiles) {
+    const unsigned profileFlags = takeWord(bytes, at);
+    need((profileFlags & ~1u) == 0, "realm battle wizard profile flags");
+    useAuthenticEnemySpellbook = (profileFlags & 1u) != 0;
+    const auto enemyWzdBlob = takeBlob(bytes, at);
+    auto enemyWzdRes = assets::decodeWizard(enemyWzdBlob);
+    need(std::holds_alternative<assets::WizardDefinition>(enemyWzdRes),
+         "realm battle enemy WZD decode");
+    enemyWizardDef = std::get<assets::WizardDefinition>(std::move(enemyWzdRes));
+  }
   need(at == bytes.size(), "realm battle trailing data");
 
-  // Wizard creature type 0 profile.
-  const unsigned wizardMaxHealth = unsigned(
-      wizardDef.stats.maxHealth.value_or(configInt(cfg, "CREATURE_0", "Health", 200)));
-  const unsigned wizardMaxMana =
-      std::max(startingMana, unsigned(wizardDef.stats.maxMana.value_or(100)));
-  need(wizardMaxHealth > 0 && wizardMaxHealth <= 100000 &&
-           wizardMaxMana > 0 && wizardMaxMana <= 0x7fffff,
-       "realm battle wizard stats");
-  p.maximum = std::max(p.maximum, wizardMaxHealth);
+  const std::array<const assets::WizardDefinition *, 2> wizardDefs{{&wizardDef, &enemyWizardDef}};
+  std::array<unsigned, 2> wizardMaxHealth{};
+  std::array<unsigned, 2> wizardMaxMana{};
+  std::array<unsigned, 2> wizardStartMana{};
+  for (unsigned w = 0; w < 2; ++w) {
+    const auto &wd = *wizardDefs[w];
+    const unsigned mh = unsigned(
+        wd.stats.maxHealth.value_or(configInt(cfg, "CREATURE_0", "Health", 200)));
+    const unsigned rawMm = unsigned(std::max(1, wd.stats.maxMana.value_or(100)));
+    const unsigned mm = (w == 1 && hasWizardProfiles) ? rawMm : std::max(startingMana, rawMm);
+    const unsigned sm = (w == 1 && hasWizardProfiles) ? std::min(startingMana, mm) : startingMana;
+    need(mh > 0 && mh <= 100000 && mm > 0 && mm <= 0x7fffff,
+         "realm battle wizard stats");
+    wizardMaxHealth[w] = mh;
+    wizardMaxMana[w] = mm;
+    wizardStartMana[w] = sm;
+    p.maximum = std::max(p.maximum, mh);
+    p.wizardNames[w] = wd.stats.name.empty() ? (w == 0 ? "Player" : "Rival") : wd.stats.name;
+    p.wizardAnimFiles[w] = wd.stats.animationFile.value_or("Greek Male");
+  }
   p.stun[0] = matrixRow(hth, "Stun_Matrix", 0);
   {
     auto &wt = p.native.types[0];
@@ -730,7 +822,7 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
   {
     auto &wc = p.taskCredit[0];
     wc.kind = 0;
-    wc.capacity = wizardMaxHealth;
+    wc.capacity = std::max(wizardMaxHealth[0], wizardMaxHealth[1]);
     wc.flag58 = 1;
     const auto lrc = matrixRow(hth, "LRC_Matrix", 0);
     const auto hth0 = matrixRow(hth, "HTH_Matrix", 0);
@@ -882,7 +974,7 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
     a.movementKind = unsigned(p.native.types[0].movementKind);
     a.aimXY = a.width == 1 ? 16 : 32;
     a.aimZ = int(a.height) * 8;
-    a.ai.health = a.ai.maximumHealth = wizardMaxHealth;
+    a.ai.health = a.ai.maximumHealth = wizardMaxHealth[w];
     a.ai.bravery = wizBravery;
     a.ai.physical = 1;
     a.configFlags |= 4u;
@@ -894,19 +986,44 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
     c.execution[w].roamRange = 0;
     c.execution[w].roamInterval = 0;
 
+    const auto &wd = *wizardDefs[w];
     cs::NativeWizardController ctrl;
     ctrl.actor = w;
-    ctrl.maximumMana = wizardMaxMana;
+    ctrl.maximumMana = wizardMaxMana[w];
     ctrl.producing = !powerPointsOnly;
     if (enableFullSpellbook) {
-      std::vector<unsigned> innate = roster;
-      innate.push_back(41u);
-      innate.push_back(42u);
-      innate.push_back(73u);
-      for (unsigned sp : extraSpells)
-        innate.push_back(sp);
-      initializeWizardSpellbook(ctrl, wizardDef, ws.ingredientRecipes, innate,
-                                grantIngredients, talismans);
+      const bool authenticEnemy =
+          (w == 1 && useAuthenticEnemySpellbook &&
+           (!wd.startSpells.empty() || !wd.startMagicItems.empty()));
+      if (authenticEnemy) {
+        initializeWizardSpellbook(ctrl, wd, ws.ingredientRecipes, {}, {},
+                                  std::nullopt, true);
+        // Filter out any summon spells for species not loaded in this battle's roster.
+        for (unsigned sp = 1; sp <= 23; ++sp) {
+          if (rosterSet.count(sp) == 0) {
+            ctrl.spellbook.innateSpells[sp] = false;
+            ctrl.learned[sp] = false;
+          }
+        }
+      } else {
+        std::vector<unsigned> innate = roster;
+        innate.push_back(41u);
+        innate.push_back(42u);
+        innate.push_back(73u);
+        for (unsigned sp : extraSpells)
+          innate.push_back(sp);
+        initializeWizardSpellbook(ctrl, wd, ws.ingredientRecipes, innate,
+                                  grantIngredients, talismans,
+                                  hasWizardProfiles && w == 0);
+        if (hasWizardProfiles && w == 0) {
+          for (unsigned sp = 1; sp <= 23; ++sp) {
+            if (rosterSet.count(sp) == 0) {
+              ctrl.spellbook.innateSpells[sp] = false;
+              ctrl.learned[sp] = false;
+            }
+          }
+        }
+      }
       if (w == 0 && hasPlayerLoadout) {
         if (playerControlLimit > 0)
           ctrl.spellbook.controlLimit = playerControlLimit;
@@ -942,7 +1059,7 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
         ctrl.learned[sp] = true;
     }
     ws.controllers.push_back(ctrl);
-    ws.admission.resource[w] = startingMana * 256u;
+    ws.admission.resource[w] = wizardStartMana[w] * 256u;
   }
 
   // Populate initial active guards.
