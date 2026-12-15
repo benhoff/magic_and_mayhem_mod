@@ -29,10 +29,16 @@ assets::Config encounterConfig(const Profile &p) {
       throw std::invalid_argument("regional wizard base input extent");
     end = begin + length;
   }
-  if (end - begin < 8 || !std::equal(b.begin() + begin, b.begin() + begin + 7, "MNMENC0") ||
-      (b[begin + 7] != '1' && b[begin + 7] != '2'))
-    throw std::invalid_argument("regional encounter input version");
-  const std::size_t at = begin + (b[begin + 7] == '2' ? 28 : 24);
+  std::size_t at = 0;
+  if (isSpeciesSkirmish(b)) {
+    const unsigned unitCount = word(24, end);
+    at = 28 + std::size_t(unitCount) * 8;
+  } else {
+    if (end - begin < 8 || !std::equal(b.begin() + begin, b.begin() + begin + 7, "MNMENC0") ||
+        (b[begin + 7] != '1' && b[begin + 7] != '2'))
+      throw std::invalid_argument("regional encounter input version");
+    at = begin + (b[begin + 7] == '2' ? 28 : 24);
+  }
   const auto n = word(at, end);
   if (n > end - at - 4)
     throw std::invalid_argument("regional CFG blob extent");

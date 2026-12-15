@@ -13,7 +13,20 @@ enum NativeMixedEvaluator : unsigned {
   MixedEvaluatorCount
 };
 inline bool isOrdinaryCombatType(unsigned type) {
-  return type == 17 || type == 19;
+  switch (type) {
+  case 1:  // Brownie
+  case 2:  // Centaur
+  case 3:  // Elf
+  case 5:  // Hero
+  case 7:  // Unicorn
+  case 16: // Basilisk
+  case 17: // Crocodile
+  case 19: // Faun
+  case 21: // Troll
+    return true;
+  default:
+    return false;
+  }
 }
 inline bool isSummonSpell(unsigned spell) {
   return spell == 17 || spell == 19;

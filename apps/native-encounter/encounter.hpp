@@ -54,12 +54,26 @@ inline bool isVeterancyBattle(const game::Bytes &inputs) {
 inline bool isRosterBattle(const game::Bytes &inputs) {
   return battleMode(inputs) == BattleMode::roster;
 }
+struct SpeciesMetadata {
+  unsigned type = 0;
+  const char *name = "";
+  const char *animationPath = "";
+};
+struct SkirmishUnitSpec {
+  unsigned type = 0;
+  unsigned owner = 0;
+};
+std::optional<SpeciesMetadata> speciesMetadata(unsigned type);
 inline bool isCombatCreature(unsigned type) {
   return cs::isOrdinaryCombatType(type);
 }
-inline const char *creatureName(unsigned type) {
-  return type == 0 ? "wizard" : type == 19 ? "Faun" : "Crocodile";
-}
+bool isOrdinaryGroundSpecies(unsigned type);
+std::vector<unsigned> ordinaryGroundSpecies();
+const char *creatureName(unsigned type);
+bool isSpeciesSkirmish(const game::Bytes &inputs);
+game::Bytes loadSpeciesSkirmishInputs(const std::filesystem::path &install,
+                                      scene::MapCrop crop,
+                                      const std::vector<SkirmishUnitSpec> &units);
 
 struct Veterancy {
   unsigned xp, rank, next; // Next threshold is zero at the highest rank.

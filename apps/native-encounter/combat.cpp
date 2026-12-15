@@ -256,19 +256,29 @@ public:
       : c(state), p(std::move(profile)) {
     checkBackend(c, isVeterancyBattle(p->bytes));
     need(c.world.creatures.size() == p->initial.world.creatures.size() && c.world.creatures.size()<=16, "encounter fixed actor pool");
-    for (const auto &a : c.world.creatures)
-      need(((a.ai.type == 17 && a.ai.kind == 1 && a.width == 2 && a.height == 2) ||
-            (isRosterBattle(p->bytes) && a.ai.type == 19 && a.ai.kind == 1 && a.width == 1 && a.height == 4) ||
-            (p->scenario == 10 && a.ai.type == 0 && a.ai.kind == 0 && a.width == 1 && a.height == 4)) &&
-               !a.form && !a.mode && !a.ai.flying &&
+    for (const auto &a : c.world.creatures) {
+      bool admitted = false;
+      if (isSpeciesSkirmish(p->bytes)) {
+        const auto &nt = p->native.types.at(a.ai.type);
+        admitted = isOrdinaryGroundSpecies(a.ai.type) && a.ai.kind == 1 &&
+                   int(a.width) == nt.width && int(a.height) == nt.height &&
+                   int(a.movementKind) == nt.movementKind;
+      } else {
+        admitted = (a.ai.type == 17 && a.ai.kind == 1 && a.width == 2 && a.height == 2) ||
+                   (isRosterBattle(p->bytes) && a.ai.type == 19 && a.ai.kind == 1 && a.width == 1 && a.height == 4) ||
+                   (p->scenario == 10 && a.ai.type == 0 && a.ai.kind == 0 && a.width == 1 && a.height == 4);
+      }
+      need(admitted && !a.form && !a.mode && !a.ai.flying &&
                !c.execution.at(a.ai.slot).bonusMode124,
            "encounter ordinary actor domain");
+    }
   }
   void health(m::AutonomousCreature &a, m::Entry entry, int amount,
               int source = -1, int sourceSlot = -1, bool notify = true) {
     need(commands != nullptr, "encounter operation context missing");
     m::Inputs input;
-    input.baseMaximum = p->scenario == 10 ? a.ai.maximumHealth : p->maximum;
+    input.baseMaximum =
+        (p->scenario == 10 || isSpeciesSkirmish(p->bytes)) ? a.ai.maximumHealth : p->maximum;
     input.slot = a.ai.slot;
     input.owner = unsigned(a.ai.owner);
     input.selectedOwner = 0;
@@ -330,7 +340,10 @@ public:
     need(a.ai.target >= 0, "encounter hit target");
     auto &b = c.world.creatures.at(unsigned(a.ai.target));
     auto parameters = p->melee;
-    if(p->scenario == 10){parameters.base=a.ai.hth.at(b.ai.type);parameters.stunThreshold=p->stun.at(a.ai.type).at(b.ai.type);}
+    if (p->scenario == 10 || isSpeciesSkirmish(p->bytes)) {
+      parameters.base = a.ai.hth.at(b.ai.type);
+      parameters.stunThreshold = p->stun.at(a.ai.type).at(b.ai.type);
+    }
     auto &e = c.execution.at(a.ai.slot);
     need(!a.block7c && !b.block7c, "encounter no evasion domain");
     parameters.charge = e.previousMove != 0;

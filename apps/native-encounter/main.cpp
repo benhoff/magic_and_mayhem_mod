@@ -149,6 +149,37 @@ int main(int argc, char **argv) try {
     auto s=encounter::create(p,number(argv[7]));advance(s,number(argv[8]));
     game::writeSnapshot(argv[9],s.world().state());result(s);return 0;
   }
+  if (argc == 12 && command == "run-species") {
+    auto parseTeam = [](const char *spec, unsigned owner,
+                        std::vector<encounter::SkirmishUnitSpec> &out) {
+      std::string text(spec);
+      if (text.empty())
+        throw std::invalid_argument("empty species team");
+      std::size_t pos = 0;
+      while (pos <= text.size()) {
+        const auto comma = text.find(',', pos);
+        const auto token =
+            text.substr(pos, comma == std::string::npos ? comma : comma - pos);
+        if (token.empty())
+          throw std::invalid_argument("empty species id");
+        out.push_back({number(token.c_str()), owner});
+        if (comma == std::string::npos)
+          break;
+        pos = comma + 1;
+      }
+    };
+    std::vector<encounter::SkirmishUnitSpec> units;
+    parseTeam(argv[7], 0, units);
+    parseTeam(argv[8], 1, units);
+    auto p = encounter::decodeInputs(encounter::loadSpeciesSkirmishInputs(
+        argv[2], {number(argv[3]), number(argv[4]), number(argv[5]), number(argv[6])},
+        units));
+    auto s = encounter::create(p, number(argv[9]));
+    advance(s, number(argv[10]));
+    game::writeSnapshot(argv[11], s.world().state());
+    result(s);
+    return 0;
+  }
   if (argc == 5 && std::string(argv[1]) == "resume") {
     auto saved = game::readSnapshot(argv[2]);
     auto p = encounter::decodeInputs(saved.campaign);
@@ -183,7 +214,9 @@ int main(int argc, char **argv) try {
   std::cerr << "Usage: native-encounter run|run-regional|run-danger|run-knowledge|run-visibility|run-planner|run-sources|run-autogroups|run-skirmish|run-wizards|run-combined-planner|run-combined-group-planner|run-combined-auto-planner|run-combined-retreat-planner|run-combined-guard-planner|run-combined-interaction-planner|run-combined-general-planner INSTALL X "
                "Y WIDTH "
                "HEIGHT SEED "
-               "TICKS NEW_SNAPSHOT\n       native-encounter resume SNAPSHOT "
+               "TICKS NEW_SNAPSHOT\n"
+               "       native-encounter run-species INSTALL X Y WIDTH HEIGHT TEAM_A TEAM_B SEED TICKS NEW_SNAPSHOT\n"
+               "       native-encounter resume SNAPSHOT "
                "TICKS NEW_SNAPSHOT\n       native-encounter edit-terrain "
                "SNAPSHOT X Y Z KIND MASK VALUE NEW_SNAPSHOT\n";
   return 2;

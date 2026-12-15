@@ -21640,7 +21640,9 @@
         "apps/native-encounter/profile.cpp",
         "apps/native-encounter/combat.cpp",
         "apps/native-encounter/main.cpp",
-        "apps/native-encounter/CMakeLists.txt"
+        "apps/native-encounter/CMakeLists.txt",
+        "apps/native-encounter/species.hpp",
+        "apps/native-encounter/species.cpp"
       ],
       "kind": "native_policy",
       "original": [],
@@ -21655,7 +21657,8 @@
       "subsystem": "native-simulation",
       "tests": [
         "tests/native-encounter-test.cpp",
-        "tools/test-installed-encounter.py"
+        "tools/test-installed-encounter.py",
+        "tests/native-species-skirmish-test.cpp"
       ],
       "title": "Installed-data ordinary native creature encounter",
       "validation_dependencies": [
