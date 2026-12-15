@@ -355,9 +355,28 @@ CampaignWizardPaths resolveCampaignWizardPaths(const std::filesystem::path &inst
       "Wizards/" + realm + std::to_string(regionId) + "1.wzd";
   if (hasCaseInsensitiveFile(installRoot / bossRel))
     out.enemyWizardPath = bossRel;
+  else if (regionId == 0 && hasCaseInsensitiveFile(installRoot / "Wizards/_tutwiz.wzd"))
+    out.enemyWizardPath = "Wizards/_tutwiz.wzd";
   else
     out.enemyWizardPath = "Wizards/Greek41.wzd";
   return out;
+}
+
+CampaignWizardRoster resolveCampaignWizardRoster(const std::filesystem::path &installRoot,
+                                                 const std::string &realm,
+                                                 unsigned regionId) {
+  CampaignWizardRoster roster;
+  const auto base = resolveCampaignWizardPaths(installRoot, realm, regionId);
+  roster.playerWizardPath = base.playerWizardPath;
+  for (unsigned k = 1u; k <= 7u; ++k) {
+    const std::string rel =
+        "Wizards/" + realm + std::to_string(regionId) + std::to_string(k) + ".wzd";
+    if (hasCaseInsensitiveFile(installRoot / rel))
+      roster.npcWizardPaths.push_back(rel);
+  }
+  if (roster.npcWizardPaths.empty())
+    roster.npcWizardPaths.push_back(base.enemyWizardPath);
+  return roster;
 }
 
 std::vector<MultiplayerRegionInfo>
@@ -399,8 +418,8 @@ game::Bytes loadRealmBattleInputs(const std::filesystem::path &install,
   const bool hasMultiWizard = !request.wizards.empty();
   const unsigned wizardCount = hasMultiWizard ? unsigned(request.wizards.size()) : 2u;
   if (hasMultiWizard) {
-    need(wizardCount >= 2u && wizardCount <= 4u,
-         "realm battle multi-wizard count must be 2..4");
+    need(wizardCount >= 2u && wizardCount <= 8u,
+         "realm battle multi-wizard count must be 2..8");
     for (const auto &spec : request.wizards)
       need(spec.team < 8u, "realm battle wizard team out of range");
   }
@@ -665,7 +684,7 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
        "realm battle guard/pool capacity mismatch");
   std::vector<SkirmishUnitSpec> guards;
   guards.reserve(guardCount);
-  const unsigned maxHeaderOwner = hasMultiWizard ? 4u : 2u;
+  const unsigned maxHeaderOwner = hasMultiWizard ? 8u : 2u;
   for (unsigned i = 0; i < guardCount; ++i) {
     const unsigned type = takeWord(bytes, at);
     const unsigned owner = takeWord(bytes, at);
@@ -858,7 +877,7 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
   std::vector<bool> wizardAuthenticSpellbook;
   if (hasMultiWizard) {
     const unsigned wc = takeWord(bytes, at);
-    need(wc >= 2u && wc <= 4u, "realm battle multi-wizard count");
+    need(wc >= 2u && wc <= 8u, "realm battle multi-wizard count");
     need(poolCapacity >= wc + guardCount + 1 && poolCapacity <= 32,
          "realm battle multi-wizard pool capacity mismatch");
     wizardDefs.reserve(wc);
@@ -1260,7 +1279,7 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
 
   cs::model::Cell anchor = candidates.front();
   std::vector<cs::model::Cell> arena;
-  const std::size_t maxArenaCells = wizardCount > 2u ? 420u : 320u;
+  const std::size_t maxArenaCells = wizardCount > 2u ? 480u : 320u;
   const std::size_t minArenaCells = std::size_t(poolCapacity) * 4 + 16;
   for (const auto &cand : candidates) {
     auto stand = findStandNear(geometry, probe, cand, dims, 8);
@@ -1328,28 +1347,36 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
       placeActor(slot, offsetX, offsetY);
     }
   } else {
-    static constexpr std::array<std::pair<int, int>, 4> kWizardOffsets{{
+    static constexpr std::array<std::pair<int, int>, 8> kWizardOffsets{{
         {-6, 0},
         {6, 0},
         {0, -6},
         {0, 6},
+        {-5, -5},
+        {5, -5},
+        {5, 5},
+        {-5, 5},
     }};
-    static constexpr std::array<std::pair<int, int>, 4> kGuardBaseOffsets{{
+    static constexpr std::array<std::pair<int, int>, 8> kGuardBaseOffsets{{
         {-4, 0},
         {4, 0},
         {0, -4},
         {0, 4},
+        {-3, -3},
+        {3, -3},
+        {3, 3},
+        {-3, 3},
     }};
     for (unsigned w = 0; w < wizardCount; ++w)
       placeActor(w, kWizardOffsets[w].first, kWizardOffsets[w].second);
-    std::array<unsigned, 4> guardRank{};
+    std::array<unsigned, 8> guardRank{};
     for (unsigned i = 0; i < guardCount; ++i) {
       const unsigned slot = wizardCount + i;
       const unsigned owner = guards[i].owner;
       const unsigned rank = guardRank[owner]++;
       const int spread = rank == 0 ? 0 : (rank % 2 == 1 ? 2 : -2) * int((rank + 1) / 2);
-      const int offsetX = kGuardBaseOffsets[owner].first + (owner >= 2u ? spread : 0);
-      const int offsetY = kGuardBaseOffsets[owner].second + (owner < 2u ? spread : 0);
+      const int offsetX = kGuardBaseOffsets[owner].first + ((owner == 2u || owner == 3u) ? spread : 0);
+      const int offsetY = kGuardBaseOffsets[owner].second + ((owner != 2u && owner != 3u) ? spread : 0);
       placeActor(slot, offsetX, offsetY);
     }
   }

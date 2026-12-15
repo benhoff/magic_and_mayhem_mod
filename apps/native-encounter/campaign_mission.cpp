@@ -553,12 +553,32 @@ int CampaignMissionSession::ownerForArmy(std::string_view armyName) const {
 
 void CampaignMissionSession::initializeBindings() {
   // Bind armies from ScenarioDiplomacyState in deterministic order:
-  // playerArmy -> 0, rivalArmy -> 1, remaining armies -> 2..7.
+  // playerArmy -> 0; for multi-wizard profiles (>2 controllers), bind each
+  // controller's .wzd name directly to its owner slot 1..wizardCount-1 so
+  // scripted deployments activate the matching controller; otherwise rivalArmy -> 1;
+  // remaining armies -> next unused slots up to 7.
   armyOwners_.clear();
-  if (!config_.playerArmy.empty())
-    armyOwners_[asciiLower(trim(config_.playerArmy))] = 0;
-  if (!config_.rivalArmy.empty())
-    armyOwners_[asciiLower(trim(config_.rivalArmy))] = 1;
+  const std::string playerKey = asciiLower(trim(config_.playerArmy));
+  if (!playerKey.empty())
+    armyOwners_[playerKey] = 0;
+  if (profile_.allWizardNames.size() > 2u) {
+    for (std::size_t w = 1; w < profile_.allWizardNames.size() && w < 8u; ++w) {
+      const std::string key = asciiLower(trim(profile_.allWizardNames[w]));
+      if (!key.empty() && key != playerKey && !armyOwners_.count(key))
+        armyOwners_[key] = static_cast<int>(w);
+    }
+  }
+  const std::string rivalKey = asciiLower(trim(config_.rivalArmy));
+  if (!rivalKey.empty() && !armyOwners_.count(rivalKey)) {
+    bool slot1Taken = false;
+    for (const auto &[k, v] : armyOwners_) {
+      (void)k;
+      if (v == 1)
+        slot1Taken = true;
+    }
+    if (!slot1Taken)
+      armyOwners_[rivalKey] = 1;
+  }
   for (const auto &army : runner_.diplomacy().armyNames())
     (void)ensureArmyOwner(army);
 
@@ -584,33 +604,56 @@ void CampaignMissionSession::initializeBindings() {
     actors_.push_back(std::move(b));
   }
 
-  // Optionally put slot 1 (rival wizard) dormant until script DEPLOYMENT fires,
-  // or bind it immediately if rivalName is configured and not dormant.
-  if (c.world.creatures.size() > 1) {
+  const std::size_t wizardCount =
+      (c.native.wizards && !c.native.wizards->controllers.empty())
+          ? std::min(c.native.wizards->controllers.size(), c.world.creatures.size())
+          : std::min<std::size_t>(2u, c.world.creatures.size());
+
+  // Optionally put all NPC wizard slots (1..wizardCount-1) dormant until script
+  // DEPLOYMENT fires, or bind them immediately.
+  if (wizardCount > 1u) {
     if (config_.startEnemyWizardDormant) {
       session_.mutate([&](cs::Continuation &cont) {
-        auto &w1 = cont.world.creatures[1];
-        if (w1.ai.active) {
-          cs::NativeCreatureGeometry geom(cont, profile_.native);
-          geom.reserve(w1, w1.ai.position, false);
-          w1.ai.active = false;
-          w1.ai.health = 0;
+        cs::NativeCreatureGeometry geom(cont, profile_.native);
+        for (std::size_t w = 1; w < wizardCount; ++w) {
+          auto &wiz = cont.world.creatures[w];
+          if (wiz.ai.active) {
+            geom.reserve(wiz, wiz.ai.position, false);
+            wiz.ai.active = false;
+            wiz.ai.health = 0;
+          }
         }
       });
-    } else if (!config_.rivalName.empty()) {
-      const auto &a1 = c.world.creatures[1];
-      MissionActorBinding b;
-      b.name = config_.rivalName;
-      b.army = config_.rivalArmy.empty() ? config_.rivalName : config_.rivalArmy;
-      b.slot = 1;
-      b.generation = c.generations.size() > 1 ? c.generations[1] : 1u;
-      b.owner = a1.ai.owner;
-      b.speciesId = static_cast<std::int32_t>(a1.ai.type);
-      b.isWizard = (a1.ai.type == 0);
-      b.keyCharacter = true;
-      b.lastArenaPosition = a1.ai.position;
-      b.lastScriptPosition = config_.coordTransform.toScript(a1.ai.position);
-      actors_.push_back(std::move(b));
+    } else {
+      for (std::size_t w = 1; w < wizardCount; ++w) {
+        std::string wName;
+        std::string wArmy;
+        if (w == 1u && profile_.allWizardNames.size() <= 2u) {
+          if (config_.rivalName.empty())
+            continue;
+          wName = config_.rivalName;
+          wArmy = config_.rivalArmy.empty() ? config_.rivalName : config_.rivalArmy;
+        } else {
+          wName = w < profile_.allWizardNames.size() ? profile_.allWizardNames[w] : "";
+          if (wName.empty())
+            wName = (w == 1u && !config_.rivalName.empty()) ? config_.rivalName
+                                                            : ("Wizard_" + std::to_string(w));
+          wArmy = wName;
+        }
+        const auto &aw = c.world.creatures[w];
+        MissionActorBinding b;
+        b.name = std::move(wName);
+        b.army = std::move(wArmy);
+        b.slot = static_cast<unsigned>(w);
+        b.generation = c.generations.size() > w ? c.generations[w] : 1u;
+        b.owner = aw.ai.owner;
+        b.speciesId = static_cast<std::int32_t>(aw.ai.type);
+        b.isWizard = (aw.ai.type == 0);
+        b.keyCharacter = true;
+        b.lastArenaPosition = aw.ai.position;
+        b.lastScriptPosition = config_.coordTransform.toScript(aw.ai.position);
+        actors_.push_back(std::move(b));
+      }
     }
   }
 }
@@ -640,6 +683,11 @@ void CampaignMissionSession::syncDiplomacyToSession() {
         if (c.native.ownerVisibility) {
           c.native.ownerVisibility->sharing[static_cast<std::size_t>(ownerA)]
                                            [static_cast<std::size_t>(ownerB)] = friendly;
+        }
+        if (c.native.regionalDanger) {
+          c.native.regionalDanger->inputs.shared[static_cast<std::size_t>(ownerA)]
+                                                [static_cast<std::size_t>(ownerB)] =
+              friendly ? 1 : 0;
         }
       }
     }
@@ -1051,6 +1099,15 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
             !c.world.creatures[ctrl.actor].ai.active) {
           chosenSlot = ctrl.actor;
           break;
+        }
+      }
+      if (chosenSlot == UINT32_MAX && !dep.characterName.empty()) {
+        if (const auto *existing = findActor(dep.characterName);
+            existing && existing->isWizard && existing->slot > 0 &&
+            existing->slot < firstCreatureSlot &&
+            existing->slot < c.world.creatures.size() &&
+            c.world.creatures[existing->slot].ai.owner == owner) {
+          chosenSlot = existing->slot;
         }
       }
     }
@@ -1803,10 +1860,24 @@ LoadedCampaignMission loadInstalledCampaignMission(const std::filesystem::path &
   req.enableFullSpellbook = true;
   req.enableStrategicAI = false;
   if (options.loadCampaignWizardProfiles) {
-    const auto wizPaths = resolveCampaignWizardPaths(installRoot, options.realm, wantedRegionId);
-    req.playerWizardPath = wizPaths.playerWizardPath;
-    req.enemyWizardPath = wizPaths.enemyWizardPath;
-    req.useAuthenticEnemySpellbook = true;
+    const auto wizRoster = resolveCampaignWizardRoster(installRoot, options.realm, wantedRegionId);
+    if (wizRoster.npcWizardPaths.size() >= 2u) {
+      req.wizards.push_back({wizRoster.playerWizardPath, 0u, true, false});
+      for (std::size_t i = 0; i < wizRoster.npcWizardPaths.size() && req.wizards.size() < 8u; ++i) {
+        req.wizards.push_back(
+            {wizRoster.npcWizardPaths[i], static_cast<unsigned>(i + 1u), false, true});
+      }
+      // Single minimal AI guard keeps the owner planner valid while preserving
+      // maximum dynamic creature/summon pool headroom for campaign scripts.
+      req.initialGuards = {{10u, 1u}};
+      req.poolCapacity = std::max(
+          req.poolCapacity,
+          std::min(32u, static_cast<unsigned>(req.wizards.size()) + 12u));
+    } else {
+      req.playerWizardPath = wizRoster.playerWizardPath;
+      req.enemyWizardPath = wizRoster.npcWizardPaths.front();
+      req.useAuthenticEnemySpellbook = true;
+    }
   }
   req.defaultCastWindup = options.defaultCastWindup;
   if (options.talismans)
@@ -1902,12 +1973,53 @@ LoadedCampaignMission loadInstalledCampaignMission(const std::filesystem::path &
   loaded.missionConfig.startEnemyWizardDormant = options.startEnemyWizardDormant;
   loaded.missionConfig.pauseSimulationOnDialogue = !options.autoCompleteDialogue;
   if (!region->armies.empty()) {
-    loaded.missionConfig.playerName = region->armies[0].name;
-    loaded.missionConfig.playerArmy = region->armies[0].name;
-  }
-  if (region->armies.size() > 1) {
-    loaded.missionConfig.rivalName = region->armies[1].name;
-    loaded.missionConfig.rivalArmy = region->armies[1].name;
+    // Prefer "Cornelius", then first non-NULL controlCode==0 army, else Army_0.
+    const assets::RealmArmy *playerArmy = nullptr;
+    for (const auto &a : region->armies) {
+      if (eqIgnoreCase(a.name, "Cornelius")) {
+        playerArmy = &a;
+        break;
+      }
+    }
+    if (!playerArmy) {
+      for (const auto &a : region->armies) {
+        if (a.controlCode == 0 && !eqIgnoreCase(a.name, "NULL")) {
+          playerArmy = &a;
+          break;
+        }
+      }
+    }
+    if (!playerArmy)
+      playerArmy = &region->armies[0];
+    loaded.missionConfig.playerName = playerArmy->name;
+    loaded.missionConfig.playerArmy = playerArmy->name;
+
+    // Pick slot 1 rival army: prefer the decoded slot-1 WZD name when present in
+    // region->armies, else the first non-player/non-Wandering/non-NULL army.
+    std::string chosenRival;
+    if (loaded.profile.allWizardNames.size() > 1u) {
+      const auto &w1Name = loaded.profile.allWizardNames[1];
+      for (const auto &a : region->armies) {
+        if (eqIgnoreCase(a.name, w1Name)) {
+          chosenRival = a.name;
+          break;
+        }
+      }
+    }
+    if (chosenRival.empty()) {
+      for (const auto &a : region->armies) {
+        if (!eqIgnoreCase(a.name, playerArmy->name) &&
+            !eqIgnoreCase(a.name, "Wandering") &&
+            !eqIgnoreCase(a.name, "NULL")) {
+          chosenRival = a.name;
+          break;
+        }
+      }
+    }
+    if (!chosenRival.empty()) {
+      loaded.missionConfig.rivalName = chosenRival;
+      loaded.missionConfig.rivalArmy = chosenRival;
+    }
   }
   if (options.stitchFullRegion) {
     // Exact 1:1 stitched region coordinates (identity transform).

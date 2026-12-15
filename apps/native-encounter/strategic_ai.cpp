@@ -939,6 +939,8 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
     }
   }
 
+  if (best)
+    best->score = std::clamp(best->score, -1.0f, 1.0f);
   return best;
 }
 

@@ -64,23 +64,105 @@ std::vector<RealmPowerSite> realmPowerSites(const cs::Continuation &c,
   for (const auto &pt : profile.mps->powerPoints) {
     RealmPowerSite site;
     site.position = pt;
+    int firstOwner = -1;
+    int firstActor = -1;
     for (const auto &a : c.world.creatures) {
-      if (!living(a))
+      if (!living(a) || a.ai.owner < 0 || a.ai.owner >= 8)
         continue;
       const auto p = a.ai.position;
       if (std::max(std::abs(p.x - pt.x), std::abs(p.y - pt.y)) <= 1 &&
           std::abs(p.z - pt.z) <= 1) {
-        if (a.ai.owner == 0 && site.player < 0)
+        const unsigned o = unsigned(a.ai.owner);
+        site.ownerMask |= std::uint8_t(1u << o);
+        if (firstOwner < 0) {
+          firstOwner = int(o);
+          firstActor = int(a.ai.slot);
+        }
+        if (o == 0u && site.player < 0)
           site.player = int(a.ai.slot);
-        else if (a.ai.owner == 1 && site.enemy < 0)
+        else if (o != 0u && c.world.relation[0][o] == 0 && site.enemy < 0)
           site.enemy = int(a.ai.slot);
       }
     }
-    if (site.player >= 0)
-      site.control = site.enemy >= 0 ? ManaControl::contested : ManaControl::player;
-    else if (site.enemy >= 0)
-      site.control = ManaControl::enemy;
+    if (site.ownerMask != 0u) {
+      bool hostile = false;
+      for (unsigned a = 0; a < 8u && !hostile; ++a) {
+        if ((site.ownerMask & (1u << a)) == 0u)
+          continue;
+        for (unsigned b = a + 1u; b < 8u; ++b) {
+          if ((site.ownerMask & (1u << b)) == 0u)
+            continue;
+          if (c.world.relation[a][b] == 0 || c.world.relation[b][a] == 0) {
+            hostile = true;
+            break;
+          }
+        }
+      }
+      if (hostile) {
+        site.contested = true;
+        site.control = ManaControl::contested;
+      } else {
+        site.controllingOwner = firstOwner;
+        site.controllingActor = firstActor;
+        site.control =
+            (firstOwner >= 0 && c.world.relation[0][unsigned(firstOwner)] != 0)
+                ? ManaControl::player
+                : ManaControl::enemy;
+      }
+    }
     out.push_back(site);
+  }
+  return out;
+}
+
+BattleOutcome evaluateBattleOutcome(const cs::Continuation &c, int localOwner) {
+  BattleOutcome out;
+  if (!c.native.wizards || c.native.wizards->controllers.empty())
+    return out;
+  std::vector<int> livingOwners;
+  for (const auto &ctrl : c.native.wizards->controllers) {
+    if (ctrl.actor >= c.world.creatures.size())
+      continue;
+    const auto &a = c.world.creatures[ctrl.actor];
+    if (living(a) && a.ai.owner >= 0 && a.ai.owner < 8)
+      livingOwners.push_back(a.ai.owner);
+  }
+  out.livingWizards = unsigned(livingOwners.size());
+  if (livingOwners.empty()) {
+    out.result = BattleResult::draw;
+    return out;
+  }
+  std::vector<int> factionReps;
+  for (int o : livingOwners) {
+    bool merged = false;
+    for (int rep : factionReps) {
+      if (c.world.relation[unsigned(o)][unsigned(rep)] != 0 &&
+          c.world.relation[unsigned(rep)][unsigned(o)] != 0) {
+        merged = true;
+        break;
+      }
+    }
+    if (!merged)
+      factionReps.push_back(o);
+  }
+  out.survivingFactions = unsigned(factionReps.size());
+  const bool checkLocal = (localOwner >= 0 && localOwner < 8);
+  bool localFactionAlive = false;
+  if (checkLocal) {
+    for (int o : livingOwners) {
+      if (c.world.relation[unsigned(localOwner)][unsigned(o)] != 0) {
+        localFactionAlive = true;
+        break;
+      }
+    }
+  }
+  if (out.survivingFactions == 1u) {
+    out.winningOwner = factionReps.front();
+    out.result = (!checkLocal || localFactionAlive) ? BattleResult::victory
+                                                    : BattleResult::defeat;
+  } else {
+    out.result = (!checkLocal || localFactionAlive) ? BattleResult::ongoing
+                                                    : BattleResult::defeat;
   }
   return out;
 }
@@ -212,10 +294,12 @@ class WizardFrame {
   unsigned ownerManaProducers(int owner) const {
     if (isRealmBattle(profile.bytes)) {
       unsigned count = 0;
-      for (const auto &site : realmPowerSites(c, profile)) {
-        if ((owner == 0 && site.control == ManaControl::player) ||
-            (owner == 1 && site.control == ManaControl::enemy))
-          ++count;
+      if (owner >= 0 && owner < 8) {
+        const std::uint8_t bit = std::uint8_t(1u << unsigned(owner));
+        for (const auto &site : realmPowerSites(c, profile)) {
+          if (!site.contested && (site.ownerMask & bit) != 0u)
+            ++count;
+        }
       }
       if (!profile.powerPointsOnly) {
         for (const auto &other : s.controllers) {
@@ -662,6 +746,7 @@ class WizardFrame {
                                 : c.native.ownerSources
                                       ? c.native.ownerSources->nextSerial
                                       : c.native.ownerPlanner->nextSerial;
+        p.score = std::clamp(p.score, -1.0f, 1.0f);
         const auto installed = m::installOwnerTask(
             serial, int(s.tick), life, p.score, false, {});
         if (s.mixed)
@@ -952,6 +1037,8 @@ class WizardFrame {
                   ? c.world.creatures.at(p.target).ai.position
                   : p.aim;
           castSpell(v.actor, p.spell, p.target, aim);
+          if (c.native.ownerSources && !s.spellMeta.empty())
+            cs::updateNativeWorldPlannerSources(c);
           p.issued = true;
           continuing = false;
         }

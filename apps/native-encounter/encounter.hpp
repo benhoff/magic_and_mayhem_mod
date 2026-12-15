@@ -81,7 +81,7 @@ struct RealmBattleRequest {
   // When true and enemyWizardPath is set, Wizard 1 learns only its authentic
   // .wzd [START_SPELLS] and [START_MAGIC_ITEMS] (filtered to loaded summonRoster).
   bool useAuthenticEnemySpellbook = false;
-  // Optional multi-wizard skirmish/multiplayer configuration (2..4 wizards).
+  // Optional multi-wizard skirmish/campaign configuration (2..8 wizards).
   // When non-empty, serialized under MNMBAT01 flag bit 256 (hasMultiWizard)
   // and overrides playerWizardPath/enemyWizardPath/useAuthenticEnemySpellbook.
   std::vector<WizardSlotSpec> wizards;
@@ -90,9 +90,16 @@ struct CampaignWizardPaths {
   std::string playerWizardPath;
   std::string enemyWizardPath;
 };
+struct CampaignWizardRoster {
+  std::string playerWizardPath;
+  std::vector<std::string> npcWizardPaths;
+};
 CampaignWizardPaths resolveCampaignWizardPaths(const std::filesystem::path &installRoot,
                                                const std::string &realm,
                                                unsigned regionId);
+CampaignWizardRoster resolveCampaignWizardRoster(const std::filesystem::path &installRoot,
+                                                 const std::string &realm,
+                                                 unsigned regionId);
 std::vector<MultiplayerRegionInfo>
 listMultiplayerRegions(const std::filesystem::path &installRoot);
 enum ArtifactUseFlag : unsigned {
@@ -177,8 +184,20 @@ struct RealmPowerSite {
   cs::model::Cell position;
   ManaControl control = ManaControl::neutral;
   int player = -1, enemy = -1;
+  int controllingOwner = -1;
+  int controllingActor = -1;
+  bool contested = false;
+  std::uint8_t ownerMask = 0;
 };
 std::vector<RealmPowerSite> realmPowerSites(const cs::Continuation &, const Profile &);
+enum class BattleResult { ongoing, victory, defeat, draw };
+struct BattleOutcome {
+  BattleResult result = BattleResult::ongoing;
+  int winningOwner = -1;
+  unsigned livingWizards = 0;
+  unsigned survivingFactions = 0;
+};
+BattleOutcome evaluateBattleOutcome(const cs::Continuation &, int localOwner = 0);
 bool clearSpellShot(const cs::Continuation &, const Profile &, unsigned source,
                     unsigned target);
 bool hasClearProjectileShot(const cs::Continuation &, const Profile &,

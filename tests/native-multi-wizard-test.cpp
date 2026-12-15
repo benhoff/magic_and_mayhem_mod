@@ -1,3 +1,4 @@
+#include "../apps/native-encounter/campaign_mission.hpp"
 #include "../apps/native-encounter/encounter.hpp"
 #include "../game/persistence/snapshot.hpp"
 #include <algorithm>
@@ -326,7 +327,11 @@ void testStrictRefusals(const std::filesystem::path &installRoot) {
     auto r = base;
     r.wizards.push_back({"Wizards/Medieval11.wzd", 3u, false, true});
     r.wizards.push_back({"Wizards/Greek41.wzd", 4u, false, true});
-    expectLoadReject(r, "5-wizard request rejected (max 4)");
+    r.wizards.push_back({"Wizards/Celtic81.wzd", 5u, false, true});
+    r.wizards.push_back({"Wizards/Celtic82.wzd", 6u, false, true});
+    r.wizards.push_back({"Wizards/Celtic83.wzd", 7u, false, true});
+    r.wizards.push_back({"Wizards/Celtic84.wzd", 0u, false, true});
+    expectLoadReject(r, "9-wizard request rejected (max 8)");
   }
   {
     auto r = base;
@@ -365,17 +370,281 @@ void testStrictRefusals(const std::filesystem::path &installRoot) {
   }
 }
 
+void testEightWizardFfaAndPoPAndOutcome(const std::filesystem::path &installRoot) {
+  // 1. 8-wizard FFA (engine maximum: 8 controllers + 8 auto-guards + 8 summon slots = 24).
+  {
+    RealmBattleRequest req;
+    req.realm = "Celtic/Forest";
+    req.section = "CFsec50";
+    req.summonRoster = {1u, 3u, 10u, 11u, 15u, 16u};
+    req.poolCapacity = 24u;
+    req.startingMana = 100u;
+    req.enableFullSpellbook = true;
+    req.enableStrategicAI = true;
+    req.wizards = {
+        {"Wizards/_start.wzd", 0u, true, true},
+        {"Wizards/Celtic11.wzd", 1u, false, true},
+        {"Wizards/Greek11.wzd", 2u, false, true},
+        {"Wizards/Medieval11.wzd", 3u, false, true},
+        {"Wizards/Celtic81.wzd", 4u, false, true},
+        {"Wizards/Celtic82.wzd", 5u, false, true},
+        {"Wizards/Celtic83.wzd", 6u, false, true},
+        {"Wizards/Medieval165.wzd", 7u, false, true},
+    };
+
+    const Profile p = decodeInputs(loadRealmBattleInputs(installRoot, req));
+    require(p.allWizardNames.size() == 8u &&
+                p.initial.native.wizards->controllers.size() == 8u,
+            "8-wizard FFA initialized all 8 controllers");
+    for (unsigned w = 0; w < 8u; ++w) {
+      require(p.initial.world.creatures[w].ai.active &&
+                  p.initial.world.creatures[w].ai.type == 0u &&
+                  p.initial.world.creatures[w].ai.owner == int(w),
+              "all 8 wizard actors active with owner 0..7");
+      require(p.initial.world.creatures[8u + w].ai.active &&
+                  p.initial.world.creatures[8u + w].ai.owner == int(w),
+              "all 8 auto-spawned guards active in slots 8..15");
+    }
+    auto live = createLive(p, 91u);
+    for (int t = 0; t < 15; ++t)
+      (void)live.step();
+    require(live.tick() == 15u &&
+                live.continuation().native.wizards->controllers.size() == 8u,
+            "8-wizard FFA stepped 15 ticks cleanly");
+    Limits lim;
+    lim.bytes = 16u * 1024u * 1024u;
+    const State decoded = decodeSnapshot(encodeSnapshot(live.exportState(), lim), lim);
+    auto resumed = cs::LiveSession::fromState(decoded, runtime(p));
+    require(resumed.tick() == 15u &&
+                resumed.continuation().native.wizards->controllers.size() == 8u,
+            "8-wizard FFA CMD1 v33 snapshot round-trip succeeded");
+  }
+
+  // 2. 8-owner Places of Power capture/co-occupation/contest + evaluateBattleOutcome.
+  {
+    RealmBattleRequest req;
+    req.realm = "Celtic/Forest";
+    req.section = "CFsec01"; // Contains real MPS Places of Power!
+    req.summonRoster = {10u, 11u};
+    req.poolCapacity = 16u;
+    req.startingMana = 20u;
+    req.powerPointsOnly = true;
+    req.enableFullSpellbook = true;
+    req.wizards = {
+        {"Wizards/_start.wzd", 0u, true, false},
+        {"Wizards/Greek11.wzd", 0u, false, true},
+        {"Wizards/Celtic11.wzd", 1u, false, true},
+        {"Wizards/Medieval11.wzd", 1u, false, true},
+    };
+    Profile p = decodeInputs(loadRealmBattleInputs(installRoot, req));
+    require(p.mps.has_value() && !p.mps->powerPoints.empty(),
+            "CFsec54 exposes at least one MPS Place of Power");
+    const auto pop = p.mps->powerPoints.front();
+
+    // Move everyone far from PoP, then place Owner 2's wizard on the PoP with 0 mana
+    // (so neither AI wizard can cast) and step past chaos.cfg ManaRecoveryDelay (30 ticks).
+    auto live = createLive(p, 55u);
+    live.mutate([&](cs::Continuation &c) {
+      for (auto &a : c.world.creatures) {
+        if (a.ai.active)
+          a.ai.position = {1, 1, a.ai.position.z};
+      }
+      c.world.creatures[2].ai.position = pop;
+      c.native.wizards->admission.resource[2] = 0u;
+      c.native.wizards->admission.resource[3] = 0u;
+    });
+    const auto sitesOwner2 = realmPowerSites(live.continuation(), p);
+    require(!sitesOwner2.empty() && !sitesOwner2[0].contested &&
+                sitesOwner2[0].controllingOwner == 2 &&
+                sitesOwner2[0].control == ManaControl::enemy &&
+                (sitesOwner2[0].ownerMask & (1u << 2u)) != 0u,
+            "Owner 2 captures Place of Power uncontested");
+    const unsigned mana2Before = live.continuation().native.wizards->admission.resource[2];
+    const unsigned mana3Before = live.continuation().native.wizards->admission.resource[3];
+    for (int t = 0; t < 35; ++t) {
+      live.mutate([&](cs::Continuation &c) { c.world.creatures[2].ai.position = pop; });
+      (void)live.step();
+    }
+    const unsigned mana2After = live.continuation().native.wizards->admission.resource[2];
+    const unsigned mana3After = live.continuation().native.wizards->admission.resource[3];
+    require(mana2After > mana2Before && mana3After == mana3Before,
+            "Owner 2 earns PoP mana while non-occupying Owner 3 earns none in powerPointsOnly");
+
+    // Allied co-occupation (Owners 0 & 1 on Team 0): NOT contested!
+    live.mutate([&](cs::Continuation &c) {
+      c.world.creatures[2].ai.position = {1, 1, c.world.creatures[2].ai.position.z};
+      c.world.creatures[0].ai.position = pop;
+      c.world.creatures[1].ai.position = pop;
+    });
+    const auto sitesAllied = realmPowerSites(live.continuation(), p);
+    require(!sitesAllied[0].contested &&
+                sitesAllied[0].control == ManaControl::player &&
+                (sitesAllied[0].ownerMask & 0x03u) == 0x03u,
+            "Allied 2v2 teammates co-occupy Place of Power without contesting");
+
+    // Hostile Owner 2 joins -> CONTESTED!
+    live.mutate([&](cs::Continuation &c) { c.world.creatures[2].ai.position = pop; });
+    const auto sitesContested = realmPowerSites(live.continuation(), p);
+    require(sitesContested[0].contested &&
+                sitesContested[0].control == ManaControl::contested &&
+                sitesContested[0].controllingOwner == -1,
+            "Hostile owner entering allied PoP marks it contested");
+
+    // evaluateBattleOutcome for 2v2 teams:
+    auto out = evaluateBattleOutcome(live.continuation(), 0);
+    require(out.result == BattleResult::ongoing && out.livingWizards == 4u &&
+                out.survivingFactions == 2u,
+            "2v2 battle with 4 living wizards is ongoing across 2 factions");
+    live.mutate([&](cs::Continuation &c) { c.world.creatures[0].ai.health = 0; });
+    out = evaluateBattleOutcome(live.continuation(), 0);
+    require(out.result == BattleResult::ongoing && out.livingWizards == 3u &&
+                out.survivingFactions == 2u,
+            "2v2 stays ongoing when Owner 0 falls while allied Owner 1 still fights");
+    live.mutate([&](cs::Continuation &c) {
+      c.world.creatures[2].ai.health = 0;
+      c.world.creatures[3].ai.health = 0;
+    });
+    out = evaluateBattleOutcome(live.continuation(), 0);
+    require(out.result == BattleResult::victory && out.winningOwner == 1 &&
+                out.survivingFactions == 1u,
+            "2v2 yields team victory when allied Owner 1 is last faction standing");
+    live.mutate([&](cs::Continuation &c) { c.world.creatures[1].ai.health = 0; });
+    out = evaluateBattleOutcome(live.continuation(), 0);
+    require(out.result == BattleResult::draw && out.livingWizards == 0u,
+            "all wizards fallen yields draw");
+  }
+}
+
+void testSevenWizardCampaignMissions(const std::filesystem::path &installRoot) {
+  // 1. Medieval REGION16 (Dinas Emrys): 7 simultaneous wizards + 8 armies!
+  {
+    const auto roster = resolveCampaignWizardRoster(installRoot, "Medieval", 16u);
+    require(roster.playerWizardPath == "Wizards/_startMEDIEVAL.wzd" &&
+                roster.npcWizardPaths.size() == 6u,
+            "Medieval REGION16 resolves player + 6 NPC WZD profiles (7 wizards total)");
+
+    InstalledMissionLoadOptions opts;
+    opts.realm = "Medieval";
+    opts.regionId = 16;
+    opts.poolCapacity = 24u;
+    opts.stitchFullRegion = true;
+    opts.startEnemyWizardDormant = false;
+    opts.loadCampaignWizardProfiles = true;
+    opts.autoCompleteDialogue = true;
+
+    const auto loaded = loadInstalledCampaignMission(installRoot, opts);
+    require(loaded.profile.initial.world.dimensions.x == 100 &&
+                loaded.profile.initial.world.dimensions.y == 100,
+            "Medieval REGION16 (Dinas Emrys, empty Random) stitched to 100x100");
+    require(loaded.profile.allWizardNames.size() == 7u &&
+                loaded.profile.initial.native.wizards->controllers.size() == 7u,
+            "Medieval REGION16 initialized all 7 simultaneous wizard controllers");
+    require(loaded.missionConfig.playerName == "Cornelius",
+            "Medieval REGION16 player is Cornelius");
+    // Verify authentic Boss/Ally stats from Medieval161..166.wzd:
+    require(loaded.profile.allWizardNames[1] == "ChaosOverlord" &&
+                loaded.profile.initial.world.creatures[1].ai.maximumHealth == 2000u &&
+                loaded.profile.allWizardNames[2] == "NeutralOverlord" &&
+                loaded.profile.initial.world.creatures[2].ai.maximumHealth == 2500u &&
+                loaded.profile.allWizardNames[3] == "LawOverlord" &&
+                loaded.profile.initial.world.creatures[3].ai.maximumHealth == 3000u &&
+                loaded.profile.allWizardNames[4] == "Lucan" &&
+                loaded.profile.allWizardNames[5] == "Ariadne" &&
+                loaded.profile.allWizardNames[6] == "Percival",
+            "Medieval REGION16 loaded all 6 authentic NPC wizards with exact HP");
+
+    auto mission = loaded.start(17u);
+    require(mission.ownerForArmy("Cornelius") == 0 &&
+                mission.ownerForArmy("ChaosOverlord") == 1 &&
+                mission.ownerForArmy("NeutralOverlord") == 2 &&
+                mission.ownerForArmy("LawOverlord") == 3 &&
+                mission.ownerForArmy("Lucan") == 4 &&
+                mission.ownerForArmy("Ariadne") == 5 &&
+                mission.ownerForArmy("Percival") == 6 &&
+                mission.ownerForArmy("Wandering") == 7,
+            "Medieval REGION16 mapped all 8 armies cleanly to owners 0..7");
+
+    // Verify authentic F/E diplomacy synced into LiveSession:
+    const auto &rel = mission.session().continuation().world.relation;
+    require(rel[0][4] == 1 && rel[0][5] == 1 && rel[0][6] == 1 &&
+                rel[1][2] == 1 && rel[2][3] == 1 &&
+                rel[0][1] == 0 && rel[0][2] == 0 && rel[0][3] == 0,
+            "Medieval REGION16 synced 4v3 wizard alliance (Cornelius/Lucan/Ariadne/Percival vs 3 Overlords)");
+
+    for (int t = 0; t < 15; ++t)
+      (void)mission.step();
+    require(mission.session().tick() == 15u,
+            "Medieval REGION16 7-wizard campaign mission stepped 15 ticks cleanly");
+
+    const Bytes cpBytes = mission.exportCheckpointBytes();
+    auto resumed = loaded.resume(cpBytes);
+    require(resumed.session().tick() == 15u &&
+                resumed.session().continuation().native.wizards->controllers.size() == 7u &&
+                resumed.ownerForArmy("Ariadne") == 5 &&
+                resumed.ownerForArmy("LawOverlord") == 3,
+            "Medieval REGION16 MNMMIS01 checkpoint preserved all 7 controllers & 8-army owners");
+  }
+
+  // 2. Celtic REGION8 (Army_0 = WANDERING, Army_1 = Cornelius; 5 wizards, dormant NPCs):
+  {
+    InstalledMissionLoadOptions opts;
+    opts.realm = "Celtic";
+    opts.regionId = 8;
+    opts.poolCapacity = 24u;
+    opts.stitchFullRegion = true;
+    opts.startEnemyWizardDormant = true;
+    opts.loadCampaignWizardProfiles = true;
+    opts.autoCompleteDialogue = true;
+
+    const auto loaded = loadInstalledCampaignMission(installRoot, opts);
+    require(loaded.missionConfig.playerName == "Cornelius",
+            "Celtic REGION8 resolves Cornelius as player even when Army_0 is WANDERING");
+    require(loaded.profile.allWizardNames.size() == 5u &&
+                loaded.profile.allWizardNames[1] == "Bertilak" &&
+                loaded.profile.allWizardNames[2] == "Percival" &&
+                loaded.profile.allWizardNames[3] == "Lucan" &&
+                loaded.profile.allWizardNames[4] == "Overlord" &&
+                loaded.profile.initial.world.creatures[4].ai.maximumHealth == 10000u,
+            "Celtic REGION8 loaded all 5 authentic wizard profiles including 10000-HP Overlord");
+
+    auto mission = loaded.start(23u);
+    const auto &c = mission.session().continuation();
+    require(c.world.creatures[0].ai.active, "Cornelius starts active");
+    for (unsigned w = 1u; w < 5u; ++w) {
+      require(!c.world.creatures[w].ai.active,
+              "Celtic REGION8 dormant NPC wizards 1..4 start inactive until script deployment");
+    }
+    require(c.world.relation[0][2] == 1 && c.world.relation[0][3] == 1 &&
+                c.world.relation[0][1] == 0 && c.world.relation[0][4] == 0,
+            "Celtic REGION8 synced Cornelius/Percival/Lucan vs Bertilak/Overlord diplomacy");
+
+    for (int t = 0; t < 15; ++t)
+      (void)mission.step();
+    require(mission.session().tick() == 15u,
+            "Celtic REGION8 5-wizard campaign mission stepped 15 ticks cleanly");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
   if (argc != 2)
     throw std::invalid_argument("usage: native-multi-wizard-test <install-root>");
   const std::filesystem::path installRoot(argv[1]);
-  testMultiplayerRegionEnumeration(installRoot);
-  testFourWayFfaMultiplayerRegion1(installRoot);
-  testTwoVsTwoTeamBattle(installRoot);
-  testThreeWayFfaLargeMultiplayerRegion2(installRoot);
-  testStrictRefusals(installRoot);
+  auto run = [](const char *name, auto fn) {
+    try {
+      fn();
+    } catch (const std::exception &e) {
+      throw std::runtime_error(std::string(name) + ": " + e.what());
+    }
+  };
+  run("enumeration", [&] { testMultiplayerRegionEnumeration(installRoot); });
+  run("4way-ffa-region1", [&] { testFourWayFfaMultiplayerRegion1(installRoot); });
+  run("2v2-teams", [&] { testTwoVsTwoTeamBattle(installRoot); });
+  run("3way-ffa-region2", [&] { testThreeWayFfaLargeMultiplayerRegion2(installRoot); });
+  run("8way-pop-outcome", [&] { testEightWizardFfaAndPoPAndOutcome(installRoot); });
+  run("7wiz-campaign", [&] { testSevenWizardCampaignMissions(installRoot); });
+  run("refusals", [&] { testStrictRefusals(installRoot); });
   std::cout << "native-multi-wizard-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {

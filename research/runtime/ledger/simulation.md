@@ -3,6 +3,63 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## 2..8 Multi-Wizard Campaigns, 8-Owner Places of Power & FFA/Team Outcome Rules, 2026-12-15
+
+Lifted native multi-wizard support from `2..4` to the engine's full `2..8`
+controller capacity, generalized Places of Power and victory evaluation across
+all `0..7` owners and allied teams, and wired full `<Realm><RegionId>1..7.wzd`
+multi-wizard campaign rosters:
+
+- **2..8 wizards & full campaign `.wzd` discovery (`apps/native-encounter/encounter.hpp`,
+  `apps/native-encounter/realm_battle.cpp`):**
+  - Raised `MNMBAT01` flag `256u` (`hasMultiWizard`) capacity from `2..4` to `2..8`
+    simultaneous wizards with an 8-point arena placement ring and `owner < 8`
+    guard validation.
+  - Added `CampaignWizardRoster` and `resolveCampaignWizardRoster(installRoot,
+    realm, regionId)` discovering all installed `Wizards/<Realm><regionId>1..7.wzd`
+    profiles (e.g., `Medieval161..166.wzd` for 7-wizard *Dinas Emrys*,
+    `Celtic81..84.wzd` for 5-wizard `Celtic REGION8`, `Greek101..105.wzd` for
+    6-wizard `Greek REGION10`, plus `_tutwiz.wzd` fallback for region 0).
+- **8-owner Places of Power, battle outcome rules & mid-brain summon sync
+  (`apps/native-encounter/wizards.cpp`, `apps/native-encounter/encounter.hpp`):**
+  - Generalized `realmPowerSites` and `ownerManaProducers` across all `0..7`
+    owners using `c.world.relation` and `RealmPowerSite::{controllingOwner,
+    controllingActor, contested, ownerMask}`: any owner `0..7` captures uncontested
+    Places of Power and earns PoP mana, allied teammates co-occupy without
+    contesting, and hostile entry contests the site.
+  - Added `evaluateBattleOutcome(c, localOwner)` returning `BattleResult::{ongoing,
+    victory, defeat, draw}`, `winningOwner`, `livingWizards`, and
+    `survivingFactions` for 2–8 wizard FFA and allied-team battles.
+  - Fixed two multi-wizard brain-driver invariant bugs: synchronized
+    `cs::updateNativeWorldPlannerSources(c)` after mid-driver AI wizard casts in
+    `WizardFrame::execute` (`c.native.ownerSources && !s.spellMeta.empty()`), and
+    clamped personality-biased tactical spell scores to `[-1.0f, 1.0f]` in
+    `selectFullWizardTacticalPlan` (`apps/native-encounter/strategic_ai.cpp`) and
+    `WizardFrame::select` before `installOwnerTask` so high-aggression bosses
+    never trip `validateOwnerPreviousTask`.
+- **Multi-wizard campaign mission loading (`apps/native-encounter/campaign_mission.cpp`):**
+  - Updated `loadInstalledCampaignMission` to pack multi-wizard campaign rosters
+    (`>= 2` NPC `.wzd` files) under `MNMBAT01` flag `256u`, pick the authentic
+    player army (`Cornelius` / `controlCode == 0`) even when `Army_0` is
+    `WANDERING` (e.g., `Celtic REGION8`), bind every controller slot `1..N-1` to
+    its `.wzd` army name in `initializeBindings`, honor `startEnemyWizardDormant`
+    across all NPC wizard slots `1..N-1`, and mirror `F`/`E` diplomacy into
+    `regionalDanger->inputs.shared`.
+- **Headless verification (Clang 22.1.8 `-Wall -Wextra -Werror -pedantic`, zero
+  Wine, `original/` 2,927/2,927 verified):**
+  - Extended `tests/native-multi-wizard-test.cpp` with 8-wizard FFA (15 ticks +
+    `CMD1 v33` snapshot round-trip), 8-owner PoP capture/mana/co-occupation/contest
+    and `evaluateBattleOutcome` checks, full 7-wizard stitched `100×100`
+    `Medieval REGION16` (*Dinas Emrys*, 8 armies + 4v3 alliances + `MNMMIS01`
+    checkpoint round-trip), 5-wizard `Celtic REGION8` (`Army_0=WANDERING`, dormant
+    NPCs 1..4), and 9-wizard refusal.
+  - Release CTests (`native-multi-wizard`, `native-campaign-mission`,
+    `native-wizard-wzd-ai`, `native-region-stitch`, `native-wizard-spellbook`,
+    `native-realm-battle`), ASan+UBSan (`ASAN_OPTIONS=detect_leaks=0`)
+    `native-multi-wizard-test`, and combined-tree checks on `c8ce8009f` all passed.
+  - Scope boundary: pure-native headless multi-wizard & campaign simulation only;
+    `live_equivalence` and `live_replacement` remain unpromoted.
+
 ## Deterministic battle replay format (`MNMREP01`), recorder, keyframe seek planner & CRC32 verifier (`game/persistence/battle_replay.*`), 2026-12-15
 
 Added a standalone, Qt-free binary battle replay persistence and playback
