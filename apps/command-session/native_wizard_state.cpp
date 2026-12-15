@@ -455,7 +455,7 @@ void validateNativeWizardConfiguration(const Continuation &c, const Continuation
            x.ai.maximumHealth > 0 && x.ai.maximumHealth <= 100000 &&
            (x.width == 1 || x.width == 2) && x.height >= 1 && x.height <= 5 &&
            x.aimXY == (x.width == 1 ? 16 : 32) && x.aimZ == int(x.height) * 8 &&
-           x.movementKind >= 1 && x.movementKind <= 3);
+           x.movementKind <= 3);
     } else {
       // Subversion (spell 54) may legally transfer creature ownership between owners.
       const bool ownerMutable = !b.spellMeta.empty() && x.ai.kind == 1;
@@ -467,9 +467,17 @@ void validateNativeWizardConfiguration(const Continuation &c, const Continuation
   }
   for(unsigned i=0;i<a.controllers.size();++i){
     const auto &x=a.controllers[i], &y=b.controllers[i];
-    // When spellbooks are enabled, learned spells dynamically reflect talisman/ingredient changes.
-    need(x.actor==y.actor && x.maximumMana==y.maximumMana && x.producing==y.producing &&
-         (y.spellbook.enabled ? x.spellbook.enabled : (x.learned==y.learned)));
+    // When spellbooks are enabled or world-object talisman learning is active,
+    // learned spells dynamically reflect talisman/ingredient changes.
+    need(x.actor==y.actor && x.maximumMana==y.maximumMana && x.producing==y.producing);
+    if (y.spellbook.enabled) {
+      need(x.spellbook.enabled);
+    } else if (dynamicPool && !c.native.worldObjects.empty()) {
+      for (unsigned sp = 0; sp < 104; ++sp)
+        need(!y.learned[sp] || x.learned[sp]);
+    } else {
+      need(x.learned==y.learned);
+    }
   }
   need(a.spellMeta.size()==b.spellMeta.size() &&
        a.ingredientRecipes.size()==b.ingredientRecipes.size());

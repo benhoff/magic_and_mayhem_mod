@@ -113,6 +113,39 @@ int optionalFieldInt(const assets::Config &cfg,
   return found ? parseInt(*found) : fallback;
 }
 
+bool parseBoolField(const std::string &text) {
+  std::string upper = text;
+  for (auto &ch : upper)
+    if (ch >= 'a' && ch <= 'z')
+      ch = char(ch - 'a' + 'A');
+  if (upper == "TRUE" || upper == "1")
+    return true;
+  if (upper == "FALSE" || upper == "0")
+    return false;
+  throw std::invalid_argument("species CFG boolean");
+}
+
+unsigned parseArtifactUseMask(const assets::Config &cfg,
+                              const std::string &section) {
+  const auto *found = cfg.find(section, "ArtifactUse");
+  if (!found)
+    return 0;
+  std::string upper = *found;
+  for (auto &ch : upper)
+    if (ch >= 'a' && ch <= 'z')
+      ch = char(ch - 'a' + 'A');
+  unsigned mask = 0;
+  if (upper.find("EAT") != std::string::npos)
+    mask |= ArtifactUseEat;
+  if (upper.find("PICKUP") != std::string::npos)
+    mask |= ArtifactUsePickup;
+  if (upper.find("COLLECT") != std::string::npos)
+    mask |= ArtifactUseCollect;
+  if (upper.find("OPENCHEST") != std::string::npos)
+    mask |= ArtifactUseOpenChest;
+  return mask;
+}
+
 std::array<int, 28> matrixRow(const assets::Config &hth,
                               const char *section,
                               unsigned type) {
@@ -182,11 +215,47 @@ const char *creatureName(unsigned type) {
 }
 
 bool isOrdinaryGroundSpecies(unsigned type) {
-  return cs::isOrdinaryCombatType(type);
+  return cs::isOrdinaryGroundCombatType(type);
 }
 
 std::vector<unsigned> ordinaryGroundSpecies() {
   return {1u, 2u, 3u, 5u, 7u, 16u, 17u, 19u, 21u};
+}
+
+bool isSupportedSpecies(unsigned type) {
+  return cs::isOrdinaryCombatType(type);
+}
+
+std::vector<unsigned> allCreatureSpecies() {
+  std::vector<unsigned> out;
+  out.reserve(23);
+  for (unsigned i = 1; i <= 23; ++i)
+    out.push_back(i);
+  return out;
+}
+
+unsigned speciesRangedSpell(unsigned type) {
+  switch (type) {
+  case 1:  // Brownie -> Stone
+    return 94;
+  case 2:  // Centaur -> Arrow
+  case 3:  // Elf -> Arrow
+    return 93;
+  case 8:  // Black Dog -> Hypnotic Gaze
+    return 97;
+  case 9:  // Manticore -> Quill
+    return 96;
+  case 10: // Redcap -> Spear
+    return 95;
+  case 18: // Dragon -> Fire Attack
+    return 99;
+  case 20: // Champion of Law -> Magic Arrow / Lightning
+    return 98;
+  case 23: // Champion of Chaos -> Bolt Lightning
+    return 100;
+  default:
+    return 0;
+  }
 }
 
 bool isSpeciesSkirmish(const game::Bytes &inputs) {
@@ -194,27 +263,38 @@ bool isSpeciesSkirmish(const game::Bytes &inputs) {
          std::equal(inputs.begin(), inputs.begin() + 8, "MNMSPC01");
 }
 
-LoadedSpecies loadOrdinarySpeciesProfile(const assets::Config &cfg,
-                                         const assets::Config &hth,
-                                         unsigned type,
-                                         unsigned assetIndex,
-                                         const assets::Animation &animation,
-                                         unsigned defaultScalar) {
-  need(isOrdinaryGroundSpecies(type), "species is not an ordinary ground combatant");
+LoadedSpecies loadSpeciesProfile(const assets::Config &cfg,
+                                 const assets::Config &hth,
+                                 unsigned type,
+                                 unsigned assetIndex,
+                                 const assets::Animation &animation,
+                                 unsigned defaultScalar) {
+  need(isSupportedSpecies(type), "species is not a supported combatant (1..23)");
   const auto section = "CREATURE_" + std::to_string(type);
   const auto rawMovement = assets::creatureMovementConfig(cfg, type);
   const auto movement = reconstruction::normalizeCreatureMovementConfig(rawMovement);
-  need(!movement.canFly &&
-           (movement.width == 1 || movement.width == 2) &&
+  need((movement.width == 1 || movement.width == 2) &&
            movement.height >= 1 && movement.height <= 5 &&
-           movement.swimming >= 1 && movement.swimming <= 3,
-       "species movement profile outside ordinary ground domain");
+           movement.swimming >= 0 && movement.swimming <= 3,
+       "species movement profile outside supported domain");
   const auto maxHealth = unsigned(parseInt(requireField(cfg, section, "Health")));
   need(maxHealth > 0 && maxHealth <= 100000, "species health limit");
-  need(requireField(cfg, section, "IsPhysical") == "TRUE" &&
-           requireField(cfg, section, "IsUndead") == "FALSE" &&
-           parseInt(requireField(cfg, section, "FireRate")) == 0,
-       "species physical melee profile mismatch");
+  const bool isPhysical = parseBoolField(requireField(cfg, section, "IsPhysical"));
+  const bool isUndead = parseBoolField(requireField(cfg, section, "IsUndead"));
+  const int fireRate = std::max(0, optionalFieldInt(cfg, section, "FireRate", 0));
+  const int fireRange = std::max(0, optionalFieldInt(cfg, section, "FireRange", 0));
+  const unsigned rangedSpell = fireRange > 0 ? speciesRangedSpell(type) : 0u;
+  const unsigned magicResist =
+      unsigned(std::clamp(optionalFieldInt(cfg, section, "MagicResist", 0), 0, 100));
+  const unsigned burnTime =
+      unsigned(std::max(0, optionalFieldInt(cfg, section, "BurnTime", 0)));
+  const unsigned burnDamage =
+      unsigned(std::max(0, optionalFieldInt(cfg, section, "BurnDamage", 0)));
+  const unsigned weight =
+      unsigned(std::clamp(optionalFieldInt(cfg, section, "Weight", 1), 1, 100));
+  const unsigned flyingHeight =
+      unsigned(std::clamp(optionalFieldInt(cfg, section, "FlyingHeight", 6), 1, 16));
+  const unsigned artifactUseMask = parseArtifactUseMask(cfg, section);
 
   LoadedSpecies out;
   out.type = type;
@@ -222,6 +302,18 @@ LoadedSpecies loadOrdinarySpeciesProfile(const assets::Config &cfg,
   out.bravery = parseInt(requireField(cfg, section, "Bravery"));
   out.roamRange = parseInt(requireField(cfg, section, "WanderDist"));
   out.roamInterval = parseInt(requireField(cfg, section, "WanderDelay"));
+  out.canFly = movement.canFly;
+  out.flyingHeight = flyingHeight;
+  out.fireRate = unsigned(fireRate);
+  out.fireRange = fireRange;
+  out.rangedSpell = rangedSpell;
+  out.isPhysical = isPhysical;
+  out.isUndead = isUndead;
+  out.magicResist = magicResist;
+  out.burnTime = burnTime;
+  out.burnDamage = burnDamage;
+  out.weight = weight;
+  out.artifactUseMask = artifactUseMask;
 
   auto &nt = out.nativeType;
   nt.bodyAsset = assetIndex;
@@ -235,10 +327,21 @@ LoadedSpecies loadOrdinarySpeciesProfile(const assets::Config &cfg,
   // Pinned original initial slope coefficient at 0x5e15f0 (float bits).
   const unsigned slopeBits = 0x3f781062u;
   std::memcpy(&nt.scalar.slope_global, &slopeBits, 4);
-  nt.scalar.type_d8 = reconstruction::groundMovementSamples(animation);
-  nt.scalar.type_3c = reconstruction::groundMovementMaximum(nt.scalar.type_d8);
+  nt.scalar.type_d8 = reconstruction::creatureMovementSamples(animation, movement.canFly);
+  nt.scalar.type_3c = reconstruction::creatureMovementMaximum(nt.scalar.type_d8, movement.canFly);
   nt.scalar.default_scalar = defaultScalar;
   nt.routeCostFactor = std::max(1, int(nt.scalar.type_3c));
+  nt.regionalFlightClearance = movement.canFly ? flyingHeight : 0u;
+  nt.canFly = movement.canFly;
+  nt.isUndead = isUndead;
+  nt.isPhysical = isPhysical;
+  nt.rangedSpell = rangedSpell;
+  nt.rangedRecovery = unsigned(fireRate);
+  nt.magicResist = magicResist;
+  nt.burnTime = burnTime;
+  nt.burnDamage = burnDamage;
+  nt.weight = weight;
+  nt.artifactUseMask = artifactUseMask;
 
   out.sight.range = parseInt(requireField(cfg, section, "ViewRange"));
   out.sight.aimXY = movement.width == 1 ? 16 : 32;
@@ -264,22 +367,70 @@ LoadedSpecies loadOrdinarySpeciesProfile(const assets::Config &cfg,
     }
     need(count == 24, "species sight offset count");
   }
+  nt.muzzleOffsets = out.sight.offsets;
 
   out.hth = matrixRow(hth, "HTH_Matrix", type);
+  out.lrc = matrixRow(hth, "LRC_Matrix", type);
   out.stun = matrixRow(hth, "Stun_Matrix", type);
   out.enemyRadius = matrixRow(hth, "FearHate_Matrix", type);
   out.allyRadius = matrixRow(hth, "Assist_Matrix", type);
   out.retaliateThreshold = matrixRow(hth, "Evasion_Matrix", type);
+  nt.lrc = out.lrc;
 
   out.credit.kind = 1;
   out.credit.capacity = maxHealth;
   out.credit.flag58 = 1;
-  const auto lrc = matrixRow(hth, "LRC_Matrix", type);
   for (unsigned i = 0; i < 28; ++i) {
-    out.credit.first[i] = unsigned(lrc[i]);
-    out.credit.second[i] = unsigned(out.hth[i]);
+    out.credit.first[i] = unsigned(std::max(0, out.lrc[i]));
+    out.credit.second[i] = unsigned(std::max(0, out.hth[i]));
   }
   return out;
+}
+
+LoadedSpecies loadOrdinarySpeciesProfile(const assets::Config &cfg,
+                                         const assets::Config &hth,
+                                         unsigned type,
+                                         unsigned assetIndex,
+                                         const assets::Animation &animation,
+                                         unsigned defaultScalar) {
+  need(isOrdinaryGroundSpecies(type), "species is not an ordinary ground combatant");
+  return loadSpeciesProfile(cfg, hth, type, assetIndex, animation, defaultScalar);
+}
+
+void applyLoadedSpeciesToActor(cs::Continuation &c,
+                               unsigned slot,
+                               int owner,
+                               const LoadedSpecies &sp) {
+  auto &actor = c.world.creatures.at(slot);
+  actor.ai.slot = slot;
+  actor.ai.type = sp.type;
+  actor.ai.kind = 1;
+  actor.ai.owner = owner;
+  actor.width = unsigned(sp.nativeType.width);
+  actor.height = unsigned(sp.nativeType.height);
+  actor.movementKind = unsigned(sp.nativeType.movementKind);
+  actor.aimXY = actor.width == 1 ? 16 : 32;
+  actor.aimZ = int(actor.height) * 8;
+  actor.ai.health = actor.ai.maximumHealth = sp.maximumHealth;
+  actor.ai.bravery = sp.bravery;
+  actor.ai.physical = sp.isPhysical ? 1u : 0u;
+  actor.ai.ranged = sp.rangedSpell != 0 ? 1u : 0u;
+  actor.rangedDistance = sp.rangedSpell != 0 ? sp.fireRange : 0;
+  actor.flag104 = sp.canFly ? 1u : 0u;
+  actor.formCapability = sp.canFly ? 1u : 0u;
+  actor.ai.flying = 0;
+  actor.specialVision = sp.type == 13 ? 255u : 0u;
+  if (sp.artifactUseMask != 0)
+    actor.configFlags |= 4u;
+  else
+    actor.configFlags &= ~4u;
+  actor.ai.hth = sp.hth;
+  actor.ai.enemyRadius = sp.enemyRadius;
+  actor.ai.allyRadius = sp.allyRadius;
+  actor.ai.retaliateThreshold = sp.retaliateThreshold;
+  c.execution.at(slot).actionCallback = 15;
+  c.execution.at(slot).roamRange = sp.roamRange;
+  c.execution.at(slot).roamInterval = sp.roamInterval;
 }
 
 game::Bytes loadSpeciesSkirmishInputs(const std::filesystem::path &install,
@@ -288,7 +439,7 @@ game::Bytes loadSpeciesSkirmishInputs(const std::filesystem::path &install,
   need(units.size() >= 2 && units.size() <= 16, "species skirmish actor count");
   std::set<unsigned> uniqueSpecies;
   for (const auto &unit : units) {
-    need(isOrdinaryGroundSpecies(unit.type), "unsupported species in skirmish");
+    need(isSupportedSpecies(unit.type), "unsupported species in skirmish");
     need(unit.owner < 8, "species skirmish owner out of range");
     uniqueSpecies.insert(unit.type);
   }
@@ -331,7 +482,7 @@ Profile decodeSpeciesSkirmishInputs(game::Bytes bytes) {
   for (unsigned i = 0; i < unitCount; ++i) {
     const unsigned type = takeWord(bytes, at);
     const unsigned owner = takeWord(bytes, at);
-    need(isOrdinaryGroundSpecies(type), "species skirmish unsupported type");
+    need(isSupportedSpecies(type), "species skirmish unsupported type");
     need(owner < 8, "species skirmish owner out of range");
     units.push_back({type, owner});
     expectedSpecies.insert(type);
@@ -366,9 +517,9 @@ Profile decodeSpeciesSkirmishInputs(game::Bytes bytes) {
          "species skirmish ANI decode");
     const unsigned assetIndex = unsigned(p.native.animation.size());
     p.native.animation.push_back(std::get<assets::Animation>(std::move(aniDecoded)));
-    auto sp = loadOrdinarySpeciesProfile(cfg, hth, type, assetIndex,
-                                         p.native.animation.back(),
-                                         p.native.defaultScalar);
+    auto sp = loadSpeciesProfile(cfg, hth, type, assetIndex,
+                                 p.native.animation.back(),
+                                 p.native.defaultScalar);
     p.native.types[type] = sp.nativeType;
     p.stun[type] = sp.stun;
     p.taskCredit[type] = sp.credit;
@@ -418,25 +569,7 @@ Profile decodeSpeciesSkirmishInputs(game::Bytes bytes) {
   for (unsigned i = 0; i < unitCount; ++i) {
     const auto &spec = units[i];
     const auto &sp = loaded.at(spec.type);
-    auto &actor = c.world.creatures[i];
-    actor.ai.slot = i;
-    actor.ai.type = spec.type;
-    actor.ai.kind = 1;
-    actor.ai.owner = int(spec.owner);
-    actor.width = unsigned(sp.nativeType.width);
-    actor.height = unsigned(sp.nativeType.height);
-    actor.movementKind = unsigned(sp.nativeType.movementKind);
-    actor.aimXY = actor.width == 1 ? 16 : 32;
-    actor.aimZ = int(actor.height) * 8;
-    actor.ai.health = actor.ai.maximumHealth = sp.maximumHealth;
-    actor.ai.bravery = sp.bravery;
-    actor.ai.hth = sp.hth;
-    actor.ai.enemyRadius = sp.enemyRadius;
-    actor.ai.allyRadius = sp.allyRadius;
-    actor.ai.retaliateThreshold = sp.retaliateThreshold;
-    c.execution[i].actionCallback = 15;
-    c.execution[i].roamRange = sp.roamRange;
-    c.execution[i].roamInterval = sp.roamInterval;
+    applyLoadedSpeciesToActor(c, i, int(spec.owner), sp);
   }
 
   // Place each actor on a legal ground stand for its exact footprint, keeping

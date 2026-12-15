@@ -52,15 +52,34 @@ struct RealmBattleRequest {
   std::array<unsigned, 3> talismans{4, 4, 4};
   unsigned defaultCastWindup = 0; // Optional windup ticks for interruptible cast testing
 };
+enum ArtifactUseFlag : unsigned {
+  ArtifactUseEat = 1u << 0,
+  ArtifactUsePickup = 1u << 1,
+  ArtifactUseCollect = 1u << 2,
+  ArtifactUseOpenChest = 1u << 3,
+};
 struct LoadedSpecies {
   unsigned type = 0;
   unsigned maximumHealth = 0;
   int bravery = 0;
   int roamRange = 0;
   int roamInterval = 0;
+  bool canFly = false;
+  unsigned flyingHeight = 6;
+  unsigned fireRate = 0;
+  int fireRange = 0;
+  unsigned rangedSpell = 0;
+  bool isPhysical = true;
+  bool isUndead = false;
+  unsigned magicResist = 0;
+  unsigned burnTime = 0;
+  unsigned burnDamage = 0;
+  unsigned weight = 1;
+  unsigned artifactUseMask = 0;
   cs::NativeCreatureType nativeType;
   cs::model::SightDefinition sight;
   std::array<int, 28> hth{};
+  std::array<int, 28> lrc{};
   std::array<int, 28> stun{};
   std::array<int, 28> enemyRadius{};
   std::array<int, 28> allyRadius{};
@@ -112,6 +131,13 @@ struct RealmPowerSite {
 std::vector<RealmPowerSite> realmPowerSites(const cs::Continuation &, const Profile &);
 bool clearSpellShot(const cs::Continuation &, const Profile &, unsigned source,
                     unsigned target);
+bool hasClearProjectileShot(const cs::Continuation &, const Profile &,
+                            unsigned source, unsigned target, unsigned spell);
+unsigned addWorldObject(cs::Continuation &, cs::NativeWorldObject object);
+bool damageWorldObject(cs::Continuation &, unsigned objectId, unsigned amount);
+void addObservationPoint(cs::Continuation &, const cs::NativeObservationPoint &point);
+bool cellObservedByOwner(const cs::Continuation &, const Profile &, int owner,
+                         cs::model::Cell cell);
 enum class BattleMode { standard, power, veterancy, roster };
 BattleMode battleMode(const game::Bytes &inputs);
 bool isManaBattle(const game::Bytes &inputs);
@@ -136,6 +162,9 @@ inline bool isCombatCreature(unsigned type) {
 }
 bool isOrdinaryGroundSpecies(unsigned type);
 std::vector<unsigned> ordinaryGroundSpecies();
+bool isSupportedSpecies(unsigned type);
+std::vector<unsigned> allCreatureSpecies();
+unsigned speciesRangedSpell(unsigned type);
 const char *creatureName(unsigned type);
 bool isSpeciesSkirmish(const game::Bytes &inputs);
 bool isRealmMapSkirmish(const game::Bytes &inputs);

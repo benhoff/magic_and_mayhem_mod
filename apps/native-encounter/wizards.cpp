@@ -1,6 +1,7 @@
 #include "wizards.hpp"
 #include "spell_catalog.hpp"
 #include "strategic_ai.hpp"
+#include "species.hpp"
 #include "../../reconstruction/creature-ai/ownership_helpers.hpp"
 #include "../../reconstruction/creature-ai/owner_campaign_summon.hpp"
 #include "../../reconstruction/creature-ai/wizard_spell_control.hpp"
@@ -364,23 +365,7 @@ class WizardFrame {
       (void)aim;
       cs::reuseNativeWorldSummon(c, profile.initial, slot);
       at = c.world.creatures.begin() + std::ptrdiff_t(slot);
-      at->ai.slot = slot;
-      at->ai.type = sp.type;
-      at->ai.kind = 1;
-      at->ai.owner = owner;
-      at->width = unsigned(sp.nativeType.width);
-      at->height = unsigned(sp.nativeType.height);
-      at->movementKind = unsigned(sp.nativeType.movementKind);
-      at->aimXY = at->width == 1 ? 16 : 32;
-      at->aimZ = int(at->height) * 8;
-      at->ai.health = at->ai.maximumHealth = sp.maximumHealth;
-      at->ai.bravery = sp.bravery;
-      at->ai.hth = sp.hth;
-      at->ai.enemyRadius = sp.enemyRadius;
-      at->ai.allyRadius = sp.allyRadius;
-      at->ai.retaliateThreshold = sp.retaliateThreshold;
-      c.execution.at(slot).roamRange = sp.roamRange;
-      c.execution.at(slot).roamInterval = sp.roamInterval;
+      applyLoadedSpeciesToActor(c, slot, owner, sp);
       if (c.native.ownerVisibility) {
         c.native.ownerVisibility->definitions.at(slot) = sp.sight;
         const auto &sharing = c.native.ownerVisibility->sharing;
@@ -736,7 +721,8 @@ class WizardFrame {
         p.stand = wizard.ai.position;
         p.aim = a.ai.position;
         if (spell == 41) {
-          const bool needsCure = ready != INT_MAX && allied && !a.block7c &&
+          const bool undeadTarget = profile.native.types.at(a.ai.type).isUndead;
+          const bool needsCure = ready != INT_MAX && allied && !undeadTarget && !a.block7c &&
               a.ai.health < a.ai.maximumHealth &&
               (a.ai.health < a.ai.maximumHealth / 2 ||
                a.ai.maximumHealth - a.ai.health >= unsigned(s.spells[41].magnitude));
@@ -773,7 +759,7 @@ class WizardFrame {
           if (!enemies || !freeSlots || population >= 4u)
             continue;
           std::vector<unsigned> learnedSpecies;
-          for (unsigned sp : ordinaryGroundSpecies()) {
+          for (unsigned sp : allCreatureSpecies()) {
             if (v.learned[sp] && profile.dynamicSpecies.count(sp) != 0)
               learnedSpecies.push_back(sp);
           }
@@ -1271,9 +1257,11 @@ class WizardFrame {
       };
       lower.damage = [&](auto &a, int amount, unsigned owner, const auto &) {
         const auto id = unsigned(&a - targets.data());
-        fx.damage(c.world.creatures.at(id), amount, int(owner),
-                  e.projectile.attacker);
-        a.health = c.world.creatures.at(id).ai.health;
+        auto &targetActor = c.world.creatures.at(id);
+        const auto mr = std::min(90u, profile.native.types.at(targetActor.ai.type).magicResist);
+        const int resisted = mr ? std::max(1, (amount * int(100u - mr)) / 100) : amount;
+        fx.damage(targetActor, resisted, int(owner), e.projectile.attacker);
+        a.health = targetActor.ai.health;
         increment(s.impacts);
       };
       lower.bounce = [&](auto &, bool) { e.active = false; increment(s.bounces); };
@@ -1338,10 +1326,11 @@ public:
            spell == 42 ? "Blood Lust needs a living ally"
                        : hostile ? "Hostile spell needs a living enemy"
                                  : "Friendly spell needs a living ally");
-      need(spell != 41 || recipient.health < recipient.maximumHealth ||
-               c.maintenance.at(target).status8d5 > 0 ||
-               c.maintenance.at(target).status114 > 0,
-           "Ally already at full health");
+      need(spell != 41 || (!profile.native.types.at(recipient.type).isUndead &&
+                           (recipient.health < recipient.maximumHealth ||
+                            c.maintenance.at(target).status8d5 > 0 ||
+                            c.maintenance.at(target).status114 > 0)),
+           "Ally cannot be cured");
       need(spell != 42 || isCombatCreature(recipient.type), "Blood Lust targets a friendly creature");
       need(spell != 42 || (!c.maintenance.at(target).timer94 && !hasPendingBloodLust(target)),
            "Ally already has Blood Lust");
@@ -1452,13 +1441,29 @@ void advanceWizardWorld(cs::Continuation &c, const Profile &p,
                         const cs::NativeConsequences &fx) {
   WizardFrame(c, p, commands, fx).run();
 }
-bool clearSpellShot(const cs::Continuation &c, const Profile &profile,
-                    unsigned source, unsigned target) {
-  if (!c.native.wizards)
+bool hasClearProjectileShot(const cs::Continuation &c, const Profile &profile,
+                            unsigned source, unsigned target, unsigned spell) {
+  if (source >= c.world.creatures.size() || target >= c.world.creatures.size() ||
+      source == target)
     return false;
-  const auto &s = *c.native.wizards;
   const auto &a = c.world.creatures.at(source), &b = c.world.creatures.at(target);
-  const auto offset = s.admission.muzzle.at(a.ai.type).at(c.actions.motion.at(source).direction);
+  if (!living(a) || !living(b))
+    return false;
+  const unsigned dir = c.actions.motion.at(source).direction & 7u;
+  m::Cell offset{};
+  if (c.native.wizards && spell == 73)
+    offset = c.native.wizards->admission.muzzle.at(a.ai.type).at(dir);
+  else
+    offset = profile.native.types.at(a.ai.type).muzzleOffsets.at(dir);
+  const unsigned speed =
+      (c.native.wizards && spell < c.native.wizards->spells.size() &&
+       c.native.wizards->spells[spell].speed > 0)
+          ? unsigned(c.native.wizards->spells[spell].speed)
+          : (spell == 94 ? 16u : 28u);
+  const unsigned maxFrames =
+      (c.native.wizards && spell == 73 && c.native.wizards->spells[73].duration > 0)
+          ? unsigned(c.native.wizards->spells[73].duration)
+          : 48u;
   cast::CastEffectDescriptor d{};
   d[0] = unsigned(a.finePosition.x + a.aimXY + offset.x);
   d[1] = unsigned(a.finePosition.y + a.aimXY + offset.y);
@@ -1468,8 +1473,18 @@ bool clearSpellShot(const cs::Continuation &c, const Profile &profile,
   d[5] = unsigned(b.finePosition.z + b.aimZ);
   d[6] = source;
   d[7] = target;
-  d[8] = 73;
+  d[8] = 73; // Type-3 projectile collision kind in transitionEffectCreatureCatalog.
   const auto dims = c.world.dimensions;
+  if (d[0] >= unsigned(dims.x) * 32u || d[1] >= unsigned(dims.y) * 32u ||
+      d[2] >= unsigned(dims.z) * 16u || d[3] >= unsigned(dims.x) * 32u ||
+      d[4] >= unsigned(dims.y) * 32u || d[5] >= unsigned(dims.z) * 16u)
+    return false;
+  const std::size_t startIdx =
+      (std::size_t(d[2] >> 4) * std::size_t(dims.y) + std::size_t(d[1] >> 5)) *
+          std::size_t(dims.x) +
+      std::size_t(d[0] >> 5);
+  if (c.native.cells.at(startIdx).flags & 0x4000u)
+    return false;
   r::EffectPlacementPool pool(unsigned(dims.x), unsigned(dims.y), unsigned(dims.z), 1);
   for (unsigned i = 0; i < pool.cells().size(); ++i) {
     pool.cells()[i].terrain = c.native.cells[i].kind;
@@ -1477,7 +1492,7 @@ bool clearSpellShot(const cs::Continuation &c, const Profile &profile,
   }
   auto input = d;
   input[6] = UINT32_MAX;
-  input[9] = unsigned(s.spells.at(73).speed);
+  input[9] = speed;
   pool.place(0, 3, input);
   cs::NativeWizardEffect e;
   e.placement = pool.records()[0];
@@ -1508,7 +1523,7 @@ bool clearSpellShot(const cs::Continuation &c, const Profile &profile,
     out.footprint = r::initializeCreatureFootprint(actor.height, actor.width == 2);
     world.creatures.push_back(out);
   }
-  for (unsigned frame = 0; frame < unsigned(s.spells[73].duration); ++frame) {
+  for (unsigned frame = 0; frame < maxFrames; ++frame) {
     const auto code = r::transitionEffectCreatureCatalog(pool, 0, e.movement, unsigned(dims.x),
         unsigned(dims.y), unsigned(dims.z), world, {}, true, catalog);
     if (code == 0)
@@ -1517,5 +1532,11 @@ bool clearSpellShot(const cs::Continuation &c, const Profile &profile,
       return false;
   }
   return false;
+}
+bool clearSpellShot(const cs::Continuation &c, const Profile &profile,
+                    unsigned source, unsigned target) {
+  if (!c.native.wizards)
+    return false;
+  return hasClearProjectileShot(c, profile, source, target, 73);
 }
 } // namespace mnm::encounter

@@ -30,7 +30,7 @@ std::array<unsigned,2> stamp(const NativeCreatureProfile &p){
   word(p.cameraTurn);word(p.defaultScalar);word(p.boundary);word(p.recovery);
   word(p.animation.size());word(p.terrain.size());word(p.terrainPropertyA0.size());for(bool v:p.terrainPropertyA0)word(v);
   for(const auto &a:p.animation){word(a.version);word(a.opaqueHeader);for(auto v:a.spriteName)word(v);word(a.starts.size());word(a.records.size());for(auto v:a.starts)word(v);for(const auto &v:a.records){word(v.opcode);word(v.argument);for(auto m:v.metadata)word(m);}}
-  for(const auto &t:p.types){if(t.regionalFlightClearance){word(0x5245474eu);word(t.regionalFlightClearance);}word(t.bodyAsset);word(t.regularOverlayAsset);word(t.meleeOverlayAsset);word(t.width);word(t.height);word(t.movementKind);word(t.scalar.type_3c);word(t.scalar.type_10);word(t.periodicResistance);word(t.routeCostFactor);word(t.routeFlagPenalty);for(auto v:t.gestureScores)word(v);for(auto v:t.scalar.type_d8)word(v);unsigned bits;std::memcpy(&bits,&t.scalar.slope_global,4);word(bits);}
+  for(const auto &t:p.types){if(t.regionalFlightClearance){word(0x5245474eu);word(t.regionalFlightClearance);}if(t.canFly||t.isUndead||!t.isPhysical||t.rangedRecovery||t.rangedSpell||t.magicResist||t.burnTime||t.burnDamage||t.weight||t.artifactUseMask){word(0x53355350u);word(t.rangedRecovery);word(t.rangedSpell);word(t.magicResist);word(t.burnTime);word(t.burnDamage);word(t.weight);word(t.artifactUseMask);word(t.canFly);word(t.isUndead);word(t.isPhysical);for(auto v:t.lrc)word(unsigned(v));for(auto m:t.muzzleOffsets){word(unsigned(m.x));word(unsigned(m.y));word(unsigned(m.z));}}word(t.bodyAsset);word(t.regularOverlayAsset);word(t.meleeOverlayAsset);word(t.width);word(t.height);word(t.movementKind);word(t.scalar.type_3c);word(t.scalar.type_10);word(t.periodicResistance);word(t.routeCostFactor);word(t.routeFlagPenalty);for(auto v:t.gestureScores)word(v);for(auto v:t.scalar.type_d8)word(v);unsigned bits;std::memcpy(&bits,&t.scalar.slope_global,4);word(bits);}
   for(const auto &v:p.terrain){for(auto b:v.unknown_00)word(std::to_integer<unsigned>(b));word(v.classification_94);for(auto b:v.unknown_98)word(std::to_integer<unsigned>(b));word(v.flags_b0);for(auto b:v.unknown_b1)word(std::to_integer<unsigned>(b));}
   const auto &m=p.maintenance;
   for(auto v:{m.tick,m.upkeepInterval,m.upkeepCost,m.statusDamage,m.statusInterval,m.poisonInterval,m.powerInterval,m.powerMaximum,m.restoreMode,m.drainQuantity,unsigned(m.localOwner),unsigned(m.drainDivisor),unsigned(m.effectDamage),unsigned(m.diagnostic)})word(v);
@@ -65,7 +65,17 @@ class NativeContext {
     const auto event=player.tick();v.state=player.state();return event;
   }
   int poll(model::AutonomousCreature &a,bool overlay){auto &v=channel(a,overlay);auto &state=c_.actions.callbacks.at(a.ai.slot);const auto event=poll(v,!overlay&&state.animationBreak);if(!overlay){state.animationBreak=v.state.forward.breakFlag!=0;state.sequence=v.sequence;}return event;}
-  void play(model::AutonomousCreature &a,unsigned sequence,unsigned reverse){start(channel(a,false),p_->types.at(a.ai.type).bodyAsset,sequence,reverse);c_.actions.callbacks.at(a.ai.slot).sequence=sequence;c_.actions.callbacks.at(a.ai.slot).animationBreak=false;}
+  void play(model::AutonomousCreature &a,unsigned sequence,unsigned reverse){
+    const auto asset=p_->types.at(a.ai.type).bodyAsset;
+    const auto &ani=p_->animation.at(asset);
+    if(sequence+1>=ani.starts.size()){
+      const unsigned fallback=0x120+(sequence&7u);
+      sequence=(fallback+1<ani.starts.size())?fallback:0u;
+    }
+    start(channel(a,false),asset,sequence,reverse);
+    c_.actions.callbacks.at(a.ai.slot).sequence=sequence;
+    c_.actions.callbacks.at(a.ai.slot).animationBreak=false;
+  }
   void rewind(model::AutonomousCreature &a){auto &v=channel(a,false);if(!v.bound)return;r::NoCdAnimationController player(records(*p_,v.asset,v.sequence));player.restore(v.state);player.rewind();v.state=player.state();}
   unsigned random(){return model::nextRandom(c_.native.random);}
   model::AiGeometry aiGeometry(){auto g=fx_.autonomy.geometry;
@@ -100,7 +110,15 @@ class NativeContext {
   void complete(model::AutonomousCreature &a,model::OwnedCreatureCommands &commands){
     auto slot=a.ai.slot;auto s=fx_.completion;
     s.stopOverlay=[this](auto &actor){channel(actor,true)={};};s.releaseOverlay=fx_.callbacks.releaseEffect;
-    s.fallDamage=fx_.flight.fallDamage;s.defended=fx_.flight.defended;
+    s.fallDamage=fx_.flight.fallDamage?fx_.flight.fallDamage:[this](auto &actor,unsigned startZ,int landZ){
+      const int drop=int(startZ)-landZ;
+      if(drop<=2)return 0u;
+      const unsigned w=std::max(1u,p_->types.at(actor.ai.type).weight);
+      return unsigned(drop-2)*std::max(10u,w*8u);
+    };
+    s.defended=fx_.flight.defended?fx_.flight.defended:[this](auto &actor,unsigned dmg,int owner,bool){
+      if(dmg&&fx_.damage)fx_.damage(actor,int(dmg),owner,actor.ai.slot);
+    };
     s.snap=[this](auto &actor,model::Cell p,unsigned){geometry_.snap(actor,p);};
     s.reset=[&commands](auto &actor){commands.reset(actor);};
     if(c_.native.ownerPlanner&&c_.native.ownerPlanner->grouped&&
@@ -257,8 +275,28 @@ class NativeContext {
   }
   model::AutonomousServices autonomy(model::OwnedCreatureCommands &commands){
     auto s=fx_.autonomy;s.geometry=aiGeometry();s.random=[this]{return random();};
+    if(!c_.native.worldObjects.empty()){
+      for(const auto &o:c_.native.worldObjects){
+        if(!o.active)continue;
+        if(o.category==NativeWorldObjectKind::food)
+          s.objects.push_back({o.position,o.objectType<=6?o.objectType:0u});
+        else if(o.category==NativeWorldObjectKind::manaArtifact)
+          s.objects.push_back({o.position,19u});
+        else if(o.category==NativeWorldObjectKind::talisman||o.category==NativeWorldObjectKind::chest)
+          s.objects.push_back({o.position,61u});
+      }
+    }
     s.action=[&commands](auto &a,unsigned n){commands.action(a,n);};s.behavior=[&commands](auto &a,unsigned n){commands.transition(a,n);};s.reset=[&commands](auto &a){commands.reset(a);};
     s.beginMotion=[this,&commands](auto &a){begin(a,commands);};s.faceTarget=[this](auto &a,const auto &b){facingOpponent(a,b);};s.move=[&commands](auto &a,model::Cell p){commands.move(a,p);};
+    s.rangedAttack=[this,&commands](auto &a){
+      if(a.ai.target<0||unsigned(a.ai.target)>=c_.world.creatures.size())return;
+      auto bs=behavior(commands);
+      auto rs=fx_.ranged;
+      rs.orient=[this](auto &actor,model::Cell point){fineFacing(actor,point);};
+      rs.action=[&commands](auto &actor,unsigned n){commands.action(actor,n);};
+      rs.maintainTarget=[this,bs](auto &actor){model::maintainTargetBehavior(actor,c_.execution.at(actor.ai.slot),c_.world,p_->maintenance.restoreMode,bs);};
+      model::rangedTactic(a,c_.execution.at(a.ai.slot),c_.world,model::rangedStyle(a.ai.kind),c_.native.tick,rs);
+    };
     s.routeMove=[this](auto &a,model::Cell p){return immediateNativeRoute(c_,*p_,a,normalized(p),a.routeMode);};return s;
   }
   model::BehaviorExecutionServices behavior(model::OwnedCreatureCommands &commands){
@@ -292,19 +330,65 @@ public:
       s.repairOverlay=[](auto &a){need(a.animationKind!=1,"native configured repair-overlay profile unavailable");};return s;};
     p.animation=[this](unsigned){model::AnimationActionServices s;s.poll=[this](auto &a,bool overlay){return poll(a,overlay);};s.animation=[this](auto &a,unsigned seq,unsigned rev){play(a,seq,rev);};s.cast=fx_.callbacks.interactionHit;s.restoreForm=fx_.behavior.restoreForm;return s;};return p;
   }
-  void action(model::AutonomousCreature &a,unsigned kind,model::OwnedCreatureCommands &commands){bind(commands);auto p=selection();const auto &t=p_->types.at(a.ai.type);model::OwnedCommandActions actions(c_.world,c_.execution,commands,{{t.regularOverlayAsset,64,t.meleeOverlayAsset,32},c_.native.tick,p_->recovery,p_->maintenance.restoreMode},p);actions.transition(a,kind);}
-  void tickAction(model::AutonomousCreature &a,model::OwnedCreatureCommands &commands){bind(commands);auto p=selection();p.remaining=[this](auto &actor,unsigned handler,auto &context){auto body=bodyProviders(context);model::OwnedCommandActionBodies bodies(c_.world,c_.execution,c_.maintenance,c_.movement,c_.actions,context,{{0,false},{c_.world.dimensions,unsigned(p_->environment.waterline),false}},body);bodies.tick(actor,handler);};const auto &t=p_->types.at(a.ai.type);model::OwnedCommandActions actions(c_.world,c_.execution,commands,{{t.regularOverlayAsset,64,t.meleeOverlayAsset,32},c_.native.tick,p_->recovery,p_->maintenance.restoreMode},p);actions.tick(a);}
+  void action(model::AutonomousCreature &a,unsigned kind,model::OwnedCreatureCommands &commands){bind(commands);auto p=selection();const auto &t=p_->types.at(a.ai.type);const unsigned rec=t.rangedRecovery?t.rangedRecovery:p_->recovery;model::OwnedCommandActions actions(c_.world,c_.execution,commands,{{t.regularOverlayAsset,64,t.meleeOverlayAsset,32},c_.native.tick,rec,p_->maintenance.restoreMode},p);actions.transition(a,kind);}
+  void tickAction(model::AutonomousCreature &a,model::OwnedCreatureCommands &commands){bind(commands);auto p=selection();p.remaining=[this](auto &actor,unsigned handler,auto &context){auto body=bodyProviders(context);model::OwnedCommandActionBodies bodies(c_.world,c_.execution,c_.maintenance,c_.movement,c_.actions,context,{{0,false},{c_.world.dimensions,unsigned(p_->environment.waterline),false}},body);bodies.tick(actor,handler);};const auto &t=p_->types.at(a.ai.type);const unsigned rec=t.rangedRecovery?t.rangedRecovery:p_->recovery;model::OwnedCommandActions actions(c_.world,c_.execution,commands,{{t.regularOverlayAsset,64,t.meleeOverlayAsset,32},c_.native.tick,rec,p_->maintenance.restoreMode},p);actions.tick(a);}
   model::CommandActionBodyProviders bodyProviders(model::OwnedCreatureCommands &commands){model::CommandActionBodyProviders p;
     p.callbacks=[this](unsigned){auto s=fx_.callbacks;s.immediate=[this](auto &a){return model::immediateOpponent(a,c_.world,aiGeometry(),[this]{return random();});};s.poll=[this](auto &a,bool overlay){return poll(a,overlay);};s.random=[this]{return random();};s.rewind=[this](auto &a){rewind(a);};return s;};
     p.motion=[this,&commands](unsigned){auto s=fx_.motion;s.response=[this](auto &a){return model::motionOpponentResponse(a,c_.world,aiGeometry());};s.poll=[this](auto &a,bool overlay){return poll(a,overlay);};s.rewind=[this](auto &a){rewind(a);};s.completeSegment=[this,&commands](auto &a){complete(a,commands);};s.updateOrders=fx_.callbacks.updateOrders;s.legal=[this](const auto &a,model::Cell p){return geometry_.legal(a,normalized(p));};s.stun=fx_.callbacks.stun;s.effect=fx_.callbacks.effect;s.releaseEffect=fx_.callbacks.releaseEffect;s.cameraTurn=p_->cameraTurn;return s;};
-    p.flight=[this,&commands](unsigned){auto s=fx_.flight;s.poll=[this](auto &a,bool overlay){return poll(a,overlay);};s.rewind=[this](auto &a){rewind(a);};s.completeSegment=[this,&commands](auto &a){complete(a,commands);};s.animation=[this](auto &a,unsigned seq,unsigned rev){play(a,seq,rev);};s.occupied=[this](const auto &a,model::Cell p){return !geometry_.cell(a,normalized(p));};s.passable=[this](const auto &a,model::Cell p){return geometry_.legal(a,normalized(p));};s.ground=[this](const auto &a,model::Cell p){return geometry_.ground(a,normalized(p));};s.random=[this]{return random();};s.release=[this](auto &a,model::Cell p){geometry_.reserve(a,normalized(p),false);};s.reserve=[this](auto &a,model::Cell p){geometry_.reserve(a,normalized(p),true);};s.snap=[this](auto &a,model::Cell p,unsigned){geometry_.snap(a,normalized(p));};s.relocateDead=[this](auto &a,model::Cell p){geometry_.snap(a,normalized(p));};return s;};
+    p.flight=[this,&commands](unsigned){
+      auto s=fx_.flight;
+      s.poll=[this](auto &a,bool overlay){return poll(a,overlay);};
+      s.rewind=[this](auto &a){rewind(a);};
+      s.completeSegment=[this,&commands](auto &a){complete(a,commands);};
+      s.animation=[this](auto &a,unsigned seq,unsigned rev){play(a,seq,rev);};
+      s.occupied=[this](const auto &a,model::Cell p){return !geometry_.cell(a,normalized(p));};
+      s.passable=[this](const auto &a,model::Cell p){return geometry_.legal(a,normalized(p));};
+      s.ground=[this](const auto &a,model::Cell p){return geometry_.ground(a,normalized(p));};
+      s.random=[this]{return random();};
+      s.release=[this](auto &a,model::Cell p){geometry_.reserve(a,normalized(p),false);};
+      s.reserve=[this](auto &a,model::Cell p){geometry_.reserve(a,normalized(p),true);};
+      s.snap=[this](auto &a,model::Cell p,unsigned){geometry_.snap(a,normalized(p));};
+      s.relocateDead=[this](auto &a,model::Cell p){geometry_.snap(a,normalized(p));};
+      if(!s.facing)s.facing=[this](auto &a){auto &e=c_.execution.at(a.ai.slot);const auto dir=c_.actions.motion.at(a.ai.slot).direction;e.animationFacing=(dir-2*p_->cameraTurn-(e.block722?4:0))&7;};
+      if(!s.environment)s.environment=[](auto &){};
+      if(!s.animationUpdate)s.animationUpdate=[](auto &){};
+      if(!s.terrain)s.terrain=[](auto &){};
+      if(!s.stun)s.stun=[this](auto &a,unsigned dur,unsigned mode,unsigned){if(fx_.callbacks.stun)fx_.callbacks.stun(a,dur,mode);};
+      if(!s.regionAt)s.regionAt=[this](const auto &a,model::Cell p){if(!c_.native.route.useRegions||c_.native.regions.empty())return -1;return model::lookupNavigationRegion(c_.native.regions,normalized(p),nativeRegionalQuery(geometry_,a,{a.ai.slot,a.ai.owner,0,0}),c_.world.dimensions,p_->boundary,0,0,nativeRegionalServices(c_,*p_,geometry_,a));};
+      if(!s.regionRoute)s.regionRoute=[this](const auto &a,int from,int to){if(!c_.native.route.useRegions||c_.native.regions.empty())return true;std::array<int,50> path{};path.fill(-1);int budget=32;auto copy=c_.native.regionalSearch;return model::searchNavigationRegions(c_.native.regions,from,to,nativeRegionalQuery(geometry_,a,{a.ai.slot,a.ai.owner,0,0}),c_.world.dimensions,path,budget,true,copy,nativeRegionalServices(c_,*p_,geometry_,a))==1;};
+      if(!s.diagnostic)s.diagnostic=[](unsigned){};
+      if(!s.adjustedLanding)s.adjustedLanding=[this](const auto &a,model::Cell &cand,unsigned radius,bool){
+        for(int r=0;r<=int(radius);++r){
+          for(int dy=-r;dy<=r;++dy){
+            for(int dx=-r;dx<=r;++dx){
+              if(std::max(std::abs(dx),std::abs(dy))!=r)continue;
+              model::Cell q=normalized({cand.x+dx,cand.y+dy,cand.z});
+              for(int z=q.z;z>=0;--z){
+                model::Cell test{q.x,q.y,z};
+                if(geometry_.legal(a,test)&&geometry_.ground(a,test)){cand=test;return true;}
+              }
+            }
+          }
+        }
+        return false;
+      };
+      if(!s.response)s.response=[this](auto &a){return model::motionOpponentResponse(a,c_.world,aiGeometry());};
+      if(!s.fallDamage)s.fallDamage=[this](auto &a,unsigned startZ,int landZ){
+        const int drop=int(startZ)-landZ;
+        if(drop<=2)return 0u;
+        const unsigned w=std::max(1u,p_->types.at(a.ai.type).weight);
+        return unsigned(drop-2)*std::max(10u,w*8u);
+      };
+      if(!s.defended)s.defended=[this](auto &a,unsigned dmg,int owner,bool){if(dmg&&fx_.damage)fx_.damage(a,int(dmg),owner,a.ai.slot);};
+      return s;
+    };
     p.objects=[this](unsigned slot){model::ObjectActionServices s;s.poll=[this](auto &a,bool overlay){return poll(a,overlay);};s.cue=[this,slot](unsigned cue,model::Cell p){auto &a=c_.world.creatures.at(slot);fx_.callbacks.effect(a,cue,p);};return s;};return p;
   }
   void body(model::AutonomousCreature &a,unsigned kind,model::OwnedCreatureCommands &commands){bind(commands);
     auto s=behavior(commands);model::CommandBehaviorProviders p;
     p.behavior=[s](unsigned){return s;};
     p.ranged=[this,s,&commands](unsigned){auto out=fx_.ranged;out.orient=[this](auto &actor,model::Cell point){fineFacing(actor,point);};out.action=[&commands](auto &actor,unsigned n){commands.action(actor,n);};out.maintainTarget=[this,s](auto &actor){model::maintainTargetBehavior(actor,c_.execution.at(actor.ai.slot),c_.world,p_->maintenance.restoreMode,s);};return out;};
-    p.movement=[this,&commands](unsigned){auto out=fx_.movement;out.beginMotion=[this,&commands](auto &actor){begin(actor,commands);};out.move=[&commands](auto &actor,model::Cell point){commands.move(actor,point);};out.relocate=[this](auto &actor,model::Cell point){geometry_.snap(actor,normalized(point));};out.releaseOccupancy=[this](auto &actor,model::Cell point){geometry_.reserve(actor,normalized(point),false);};out.adjust=[this](const auto &actor,model::Cell &point){point=normalized(point);return geometry_.legal(actor,point);};return out;};
+    p.movement=[this,&commands](unsigned){auto out=fx_.movement;out.beginMotion=[this,&commands](auto &actor){begin(actor,commands);};out.move=[&commands](auto &actor,model::Cell point){commands.move(actor,point);};out.relocate=[this](auto &actor,model::Cell point){geometry_.snap(actor,normalized(point));};out.releaseOccupancy=[this](auto &actor,model::Cell point){geometry_.reserve(actor,normalized(point),false);};out.adjust=[this](const auto &actor,model::Cell &point){point=normalized(point);return geometry_.legal(actor,point);};if(!out.landingHealth)out.landingHealth=[this](auto &actor,unsigned startZ,int landZ){const int drop=int(startZ)-landZ;if(drop<=2)return 0u;const unsigned w=std::max(1u,p_->types.at(actor.ai.type).weight);return unsigned(drop-2)*std::max(10u,w*8u);};if(!out.setHealth)out.setHealth=[this](auto &actor,unsigned dmg){if(dmg&&fx_.damage)fx_.damage(actor,int(dmg),-1,actor.ai.slot);};return out;};
     if(kind>=2&&kind<=4){model::OwnedCommandBehaviors bodies(c_.world,c_.execution,c_.maintenance,c_.movement,commands,{c_.native.tick,p_->maintenance.restoreMode},p);bodies.dispatch(a,kind);}
     else if(kind==5){auto d=fx_.death;d.action=[&commands](auto &actor,unsigned n){commands.action(actor,n);};model::deathBehavior(a,c_.maintenance.at(a.ai.slot),c_.movement.at(a.ai.slot),{},d);}
     else if(kind==9)model::immediateAttackBehavior(a,c_.world,s);

@@ -174,7 +174,9 @@ int main(int argc, char **argv) try {
       req.talismans = {5, 5, 5};
     }
     std::string spec(argv[5]);
-    if (spec != "all") {
+    if (spec == "all23") {
+      req.summonRoster = encounter::allCreatureSpecies();
+    } else if (spec != "all") {
       std::size_t pos = 0;
       while (pos <= spec.size()) {
         const auto comma = spec.find(',', pos);

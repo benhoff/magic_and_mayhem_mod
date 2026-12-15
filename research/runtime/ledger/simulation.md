@@ -3,6 +3,103 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## Full 23-species creature roster, ranged/flight/undead combat, world objects & observation-point fog (Stage S5, `CMD1 v33`), 2026-12-15
+
+Expanded the pure-native simulation roster from 9 ordinary ground species to all
+23 installed combat creature species (`1..23`) and wired ranged execution,
+flight/landing/fall damage, undead/non-physical immunities & species abilities,
+interactive/destructible world objects & artifacts, and observation-point
+fog-of-war in `CMD1` v33 (layered cleanly on top of Stage S6 `CMD1` v32):
+
+- **All 23 species loader & flight ANI motion banks
+  (`reconstruction/motion/creature_profile.{hpp,cpp}`,
+  `apps/command-session/{native_wizard_state.{hpp,cpp},native_owner_planner.cpp,native_owner_group_planner.cpp,native_providers.{hpp,cpp}}`,
+  `apps/native-encounter/{encounter.hpp,species.{hpp,cpp},realm_map.cpp,realm_battle.cpp,wizards.cpp,spell_catalog.cpp,main.cpp}`):**
+  - Extended `creature_profile` to accept wingflap event `6` alongside footstep
+    event `5` and extract flight movement sample banks (`0xb0`/`0xb1` ->
+    `type_d8[24..47]`) for all 5 true flyers (`4` Griffin, `6` Phoenix, `12`
+    Vampire, `15` Bat, `18` Dragon).
+  - Widened `isOrdinaryCombatType`, `isSummonSpell`, `isSupportedSpecies`,
+    `MNMSPC01`, `MNMMAP01`, and `MNMBAT01` (with `native-encounter run-battle ... all23`)
+    to all 23 species (`1..23`) via shared `loadSpeciesProfile` and
+    `applyLoadedSpeciesToActor`, parsing case-insensitive `CanFly`, `IsPhysical`,
+    `IsUndead`, `FireRate`, `FireRange`, `MagicResist`, `BurnTime`, `BurnDamage`,
+    `Weight`, `FlyingHeight`, `ArtifactUse`, and `LRC_Matrix` from installed
+    `creature.cfg` / `HTH.cfg`.
+  - Guarded missing high ANI sequence indices (e.g., `Eye` 296 seqs, `Wraith`
+    299 seqs, `Black Dog` 301 seqs), raised `native_owner_planner` actor cap
+    to `32` so all 23 species can be dynamically summoned in one battle, and
+    preserved natural CFG `FireRange` across Stage S6 `Scythian Bow` expiration
+    / `Disenchant`.
+- **Ranged combat, general projectile pool & 3D LOS (`apps/native-encounter/{combat.cpp,wizards.cpp}`,
+  `apps/command-session/{native_state.hpp,codec.cpp,native_providers.cpp}`):**
+  - Wired `ranged_execution.cpp` (`rangedTactic`) into both ordered attacks and
+    autonomous combat (`f.autonomy.rangedAttack`, `f.ranged.*`, `f.behavior.rangedOpponent`,
+    `f.callbacks.rangedOpponent`, per-species `rangedRecovery`, and
+    `f.callbacks.interactionHit`), covering all 9 ranged species across
+    `SPELL_93..100` (Arrow, Stone, Spear, Quill, Hypnotic Gaze, Magic Arrow,
+    Fire Attack, Bolt Lightning).
+  - Added bounded `CMD1` v33 `NativeCreatureProjectile` pool (`projectiles`,
+    max 64) stepping through recovered `EffectPlacementPool` +
+    `transitionEffectCreatureCatalog` with 3D `hasClearProjectileShot` LOS and
+    `0x4000` solid-cell muzzle/chain guards.
+- **Flyers, 3D air occupancy, landing & fall damage (`apps/command-session/native_providers.cpp`,
+  `apps/native-encounter/combat.cpp`):**
+  - Wired remaining `SpecialFlightServices` (`facing`, `stun`, `regionAt`,
+    `regionRoute`, `adjustedLanding`, `response`, `fallDamage`, `defended`) and
+    `MovementBehaviorServices` (`landingHealth`, `setHealth`) for
+    `tickAscendingAction` / `tickDescendingAction` and forced landings, preserving
+    Bat (`15`) instant lethal fall and Dragon (`18`) airborne fire-breath gating.
+- **Undead, non-physical magic-only immunity, resistances & species abilities (`apps/native-encounter/{combat.cpp,wizards.cpp}`):**
+  - Added typed damage resolution (`physical`, `magic`, `fire`, `gaze`, `poison`,
+    `fall`): non-physical (`8` Black Dog, `11` Skeleton, `22` Eye) mundane missile
+    immunity, `MagicResist` mitigation, fire immunity (`6` Phoenix, `13` Wraith),
+    undead poison/gaze/Cure immunity, Champion of Law (`20`) undead smite bonus,
+    Vampire (`12`) melee life drain, Basilisk (`16`) living-only venom, Black Dog
+    (`8`) death explosion (`f.death.explode`), Phoenix (`6`) fiery death burst
+    (`f.death.specialRemoval`), and Wraith (`13`) permanent stealth vs Eye (`22`)
+    true sight.
+- **World objects, artifacts & observation-point fog-of-war (`apps/command-session/{native_state.hpp,codec.cpp,native_owner_visibility.{hpp,cpp},native_providers.cpp}`,
+  `apps/native-encounter/combat.cpp`):**
+  - Added `CMD1` v33 `NativeWorldObject` (`food`, `manaArtifact`, `talisman`,
+    `chest`, `destructible`) linked into `ObjectActionWorld` (`c.actions.objects`)
+    and `AutonomyServices` (`objects`, `objectReachable`, `useInventory`), honoring
+    species `ArtifactUse` masks (`EAT`, `PICKUP`, `COLLECT`, `OPENCHEST`),
+    monotonic wizard spell learning on talisman/chest use, and destructible crate
+    damage -> loot drop.
+  - Added `CMD1` v33 `NativeObservationPoint` fog-of-war sources in
+    `updateNativeOwnerVisibility` and `nativeCellObservedByOwner` /
+    `cellObservedByOwner` supporting permanent and timed observation points plus
+    `trueSight` reveal beyond creature sight range.
+- **Headless verification (Clang 22.1.8, zero Qt/OpenGL/Wine):**
+  - `native-all-species-test` (Release + ASan/UBSan): `23/23` species decoded &
+    dynamically summoned in one `MNMBAT01` battle; all `9/9` ranged species
+    (`SPELL_93..100`) with mid-flight `CMD1` v33 cold checkpoint resume (`9`
+    active projectiles observed); Griffin 3D ascent/air occupancy/mid-descent
+    cold resume/landing/fall damage, Bat lethal fall, and Dragon airborne gate;
+    magic-only immunity, fire immunity, undead Cure refusal, Vampire drain,
+    Basilisk venom, Black Dog explosion, Phoenix burst, Wraith stealth vs Eye
+    true sight; food/mana/talisman/chest/destructible-crate loot drop & Bat
+    non-collector refusal; observation-point fog reveal, timed expiry, and
+    `trueSight` vs stealth; determinism & `CMD1` v32/v33 negative controls
+    (`1,285` ticks).
+  - Combined-tree regression & ASan+UBSan checks (including Stage S6
+    `native-wizard-spellbook-test`): `native-species-skirmish-test` (`9/9`,
+    `4,017` ticks, `134` hits), `native-full-map-test` (`6/6` realms, `2,304`
+    ticks), `native-realm-battle-test` (`6/6` battles, `1,536` ticks, `82` AI
+    casts, `38` summons), `native-wizard-spellbook-test`, `native-encounter-test`
+    (`3,072` ticks, unchanged digest `13775549735521413483`),
+    `native-owner-skirmish-test` (`28,149` checks, unchanged digest
+    `16472071058111086154`), `native-wizard-encounter-test` (`426,277` checks,
+    unchanged digest `8970651110462864530`), all 5 `command-session` unit suites,
+    `native-encounter run-battle ... all23` -> `resume`, downstream
+    `mnm-qt-shell` / `mnm-battle-viewer` / `mnm-encounter-scene`, and
+    `./tools/original-manifest.sh verify` (`2,927` files) all passed cleanly.
+  - Scope boundary: pure-native headless simulation breadth across all 23
+    species, world objects/artifacts, and observation-point fog; campaign
+    progression/trigger runtime (Stage S7) and `live_equivalence` /
+    `live_replacement` remain unpromoted.
+
 ## S7a: Headless scenario/trigger runner (`mnm-scenario-runner`) & real campaign script replay, 2026-12-15
 
 Built a pure-C++17, Qt-free deterministic scenario/trigger runner on top of
@@ -161,7 +258,6 @@ full-spellbook wizard tactical AI:
     original-binary execution comparison for `GP.cast` / `AI.wizard-controller`,
     live Wine/X11 parity, visual/audio effect rendering, and `live_equivalence`
     / `live_replacement` remain unpromoted.
-
 ## Pure-native launcher realm/scenario picker & native battle audio cues, 2026-12-15
 
 Wired full-realm `MNMBAT01` scenarios, an in-window realm/scenario picker, and

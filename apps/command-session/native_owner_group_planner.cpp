@@ -209,8 +209,18 @@ void updateNativeOwnerGroupPlanner(Continuation &c,
                               ? std::optional<model::OwnerGroupTask>(*g.active)
                               : std::nullopt;
       const int initialBudget = budget;
+      const bool hasRanged = std::any_of(
+          c.world.creatures.begin(), c.world.creatures.end(),
+          [](const auto &cr) { return cr.ai.ranged != 0; });
+      std::optional<model::AutonomousWorld> groupWorld;
+      if (hasRanged) {
+        groupWorld = c.world;
+        for (auto &cr : groupWorld->creatures)
+          cr.ai.ranged = 0;
+      }
+      const auto &evalWorld = groupWorld ? *groupWorld : c.world;
       const auto out = model::executeOwnerSourceGroupTask(
-          *g.active, *c.native.ownerKnowledge, tick, s.owner, members, c.world,
+          *g.active, *c.native.ownerKnowledge, tick, s.owner, members, evalWorld,
           raw, net, g.excessPercent, threat, budget, c.native.wizards.has_value());
       if (verify)
         (*visit->verifier)({*before, *g.active, *c.native.ownerKnowledge,

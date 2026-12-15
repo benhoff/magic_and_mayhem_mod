@@ -257,10 +257,9 @@ int main(int argc, char **argv) try {
   require(repeat.digest == repeatAgain.digest, "non-deterministic skirmish replay");
   totalTicks += repeat.ticks + repeatAgain.ticks;
 
-  // 4. Fail-closed negative controls: flyers, ranged, undead/non-physical,
-  // wizard, invalid counts/owners, and truncated blobs must refuse.
-  for (unsigned rejected : {0u, 4u, 6u, 8u, 9u, 10u, 11u, 12u, 13u, 14u, 15u,
-                            18u, 20u, 22u, 23u, 99u}) {
+  // 4. Fail-closed negative controls: wizard/invalid species IDs,
+  // invalid counts/owners, and truncated blobs must refuse.
+  for (unsigned rejected : {0u, 24u, 25u, 26u, 27u, 99u}) {
     expectFailure(
         [&] {
           encounter::loadSpeciesSkirmishInputs(

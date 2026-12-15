@@ -174,6 +174,9 @@ auto fieldsV21(NativeWizardController &v){return std::tuple_cat(fieldsV20(v),std
 auto fields(NativeWizardController &v){return std::tuple_cat(fieldsV21(v),std::tie(v.spellbook,v.pendingCast));}
 auto fields(NativeMixedTaskDriver &v){return std::tie(v.driver,v.pendingRoots);}
 auto fieldsV19(NativeProviderState &v){return std::tuple_cat(fieldsV16(v),std::tie(v.ownerSources));}
+auto fields(NativeCreatureProjectile &v){return std::tie(v.active,v.generation,v.spell,v.attacker,v.target,v.owner,v.damage,v.damageKind,v.remaining,v.placement,v.movement);}
+auto fields(NativeWorldObject &v){return std::tie(v.active,v.id,v.objectType,v.category,v.position,v.health,v.maximumHealth,v.magnitude,v.spellGrant,v.owner);}
+auto fields(NativeObservationPoint &v){return std::tie(v.position,v.owner,v.range,v.remaining,v.permanent,v.trueSight);}
 auto fields(NativeProviderState &v){return std::tuple_cat(fieldsV19(v),std::tie(v.wizards));}
 auto fieldsV1(Continuation &v){return std::tie(v.world,v.execution,v.bindings,v.generations,v.scheduler,v.environment,v.seed,v.backend);}
 auto fieldsV2(Continuation &v){return std::tie(v.world,v.execution,v.bindings,v.generations,v.scheduler,v.environment,v.seed,v.backend,v.maintenance,v.movement);}
@@ -209,6 +212,7 @@ struct Writer {
       }
       if(version>=24)value(v.mixedGroupBase);
       if(version>=26)value(v.mixedSourceSplits);
+      if(version>=33){value(v.projectiles);value(v.worldObjects);value(v.observationPoints);}
     }}}
     else if constexpr(std::is_same_v<T,NativeWizardState>){
       std::apply([&](auto &...x){(value(x),...);},fieldsV20(v));
@@ -290,6 +294,7 @@ struct Reader {
       }
       if(version>=24)value(v.mixedGroupBase);
       if(version>=26)value(v.mixedSourceSplits);
+      if(version>=33){value(v.projectiles);value(v.worldObjects);value(v.observationPoints);}
     }}}
     else if constexpr(std::is_same_v<T,NativeWizardState>){
       std::apply([&](auto &...x){(value(x),...);},fieldsV20(v));
@@ -433,7 +438,7 @@ void validate(const Continuation &c){
     }
     if(native.ownerVisibility){
       const auto &v=*native.ownerVisibility;
-      need(native.ownerKnowledge.has_value()&&c.actions.objects.objects.empty()&&n<=125&&v.scan.capacity==125&&v.scan.phase<12&&v.definitions.size()==n&&v.observers.size()==n,"native visibility roots/cadence");
+      need(native.ownerKnowledge.has_value()&&n<=125&&v.scan.capacity==125&&v.scan.phase<12&&v.definitions.size()==n&&v.observers.size()==n,"native visibility roots/cadence");
       for(unsigned i=0;i<n;++i){const auto &d=v.definitions[i];
         need(d.range>=0&&d.range<=128&&d.aimXY>=0&&d.aimXY<=64&&d.aimZ>=0&&d.aimZ<=128,"native visibility definition");
         for(const auto &offset:d.offsets)need(offset.x>=-128&&offset.x<=128&&offset.y>=-128&&offset.y<=128&&offset.z>=-128&&offset.z<=128,"native visibility eye offset");
@@ -462,7 +467,34 @@ void validate(const Continuation &c){
     auto channel=[](const NativeAnimationChannel &ch){const auto &s=ch.state;need(s.forward.pc<=65536&&s.forward.elapsed<=s.forward.delay&&s.forward.breakFlag<=1&&s.reverseCursor<=s.reverseLength&&s.reverseLength<=65536,"native ANI continuation differs");};
     for(const auto &ani:native.animation){channel(ani.body);channel(ani.overlay);for(const auto &aux:ani.auxiliary)channel(aux);}
     for(const auto &ch:native.worldAnimation)channel(ch);
-  }else need(native.animation.empty()&&native.cells.empty()&&native.search.empty()&&native.initialization.empty()&&native.regions.empty()&&!native.regionalSearch.initialized&&native.regionalSearch.open.empty()&&native.regionalSearch.records.empty()&&native.regionalRiskPowers==std::array<unsigned,2>{}&&!native.regionalMaintenance&&!native.regionalDanger&&!native.ownerKnowledge&&!native.ownerVisibility&&!native.ownerPlanner&&!native.ownerSources,"absent native provider roots differ");
+    need(native.projectiles.size()<=64,"native creature projectile pool limit");
+    for(const auto &pr:native.projectiles)if(pr.active){
+      need(pr.generation&&pr.spell>=93&&pr.spell<=100&&pr.attacker<n&&
+           (pr.target==UINT32_MAX||pr.target<n)&&pr.owner>=0&&pr.owner<8&&
+           pr.damage>=0&&pr.damage<=100000&&pr.damageKind<=3&&pr.remaining<=1024&&
+           pr.placement.active&&pr.placement.initialized&&pr.placement.type==3&&
+           pr.placement.units[0]<unsigned(d.x)*32u&&pr.placement.units[1]<unsigned(d.y)*32u&&
+           pr.placement.units[2]<unsigned(d.z)*16u&&
+           pr.movement.movement.motion.changes<=8192&&
+           (pr.movement.candidate==reconstruction::NoCreature||pr.movement.candidate<n),
+           "native creature projectile state");
+    }
+    need(native.worldObjects.size()<=128,"native world objects limit");
+    for(const auto &o:native.worldObjects)if(o.active){
+      need(unsigned(o.category)<=4&&o.position.x>=0&&o.position.x<d.x&&
+           o.position.y>=0&&o.position.y<d.y&&o.position.z>=0&&o.position.z<d.z&&
+           o.health<=o.maximumHealth&&o.maximumHealth<=100000&&o.magnitude<=100000&&
+           o.spellGrant<104&&o.owner>=-1&&o.owner<8,
+           "native world object state");
+    }
+    need(native.observationPoints.size()<=64,"native observation points limit");
+    for(const auto &op:native.observationPoints){
+      need(op.position.x>=0&&op.position.x<d.x&&op.position.y>=0&&op.position.y<d.y&&
+           op.position.z>=0&&op.position.z<d.z&&op.owner>=0&&op.owner<8&&
+           op.range>=0&&op.range<=128&&op.remaining<=1000000,
+           "native observation point state");
+    }
+  }else need(native.animation.empty()&&native.cells.empty()&&native.search.empty()&&native.initialization.empty()&&native.regions.empty()&&!native.regionalSearch.initialized&&native.regionalSearch.open.empty()&&native.regionalSearch.records.empty()&&native.regionalRiskPowers==std::array<unsigned,2>{}&&!native.regionalMaintenance&&!native.regionalDanger&&!native.ownerKnowledge&&!native.ownerVisibility&&!native.ownerPlanner&&!native.ownerSources&&native.projectiles.empty()&&native.worldObjects.empty()&&native.observationPoints.empty(),"absent native provider roots differ");
   validateNativeOwnerPlanner(c);
   need(c.scheduler.cursor>=0&&unsigned(c.scheduler.cursor)<n&&c.scheduler.phase20>=0&&c.scheduler.phase20<20&&c.scheduler.phase90>=0&&c.scheduler.phase90<90,"native command scheduler out of bounds");
   need(c.backend.size()<=65536,"native command backend continuation limit");
@@ -515,6 +547,9 @@ game::Bytes encode(const Continuation &input, unsigned version){
                     input.native.wizards->effects.end(),
                     [](const auto &e){return e.extended.has_value();}))) ||
       (input.native.ownerSources && input.native.ownerSources->expandedPool);
+  const bool stageS5=!input.native.projectiles.empty() ||
+      !input.native.worldObjects.empty() || !input.native.observationPoints.empty();
+  if(!version && stageS5)version=33;
   if(!version && stageS6)version=32;
   if(!version && extendedRoster)version=31;
   if(!version && bank)version=30;
@@ -530,7 +565,8 @@ game::Bytes encode(const Continuation &input, unsigned version){
   if(!version && driver)version=19;
   if(!version && extended)version=18;
   if(!version)version=input.native.ownerSources || (input.native.ownerPlanner && !input.native.ownerPlanner->members.empty())?17:16;
-  validate(input);need(version>=1&&version<=32,"unsupported native command write version");
+  validate(input);need(version>=1&&version<=33,"unsupported native command write version");
+  if(version<33)need(!stageS5,"legacy command write loses S5 projectiles/objects/observation points");
   if(version<32)need(!stageS6,"legacy command write loses Stage S6 wizard/strategic state");
   if(version<4)need(!input.native.present,"legacy command write loses native providers");
   if(version<3)need(!input.originalBehaviorBindings&&input.actions.callbacks.empty(),"legacy command write loses action state");
@@ -576,7 +612,7 @@ game::Bytes encode(const Continuation &input, unsigned version){
 }
 Continuation decode(const game::Bytes &bytes){
   need(bytes.size()>=8&&bytes.size()<=16*1024*1024&&game::Bytes(bytes.begin(),bytes.begin()+4)==game::Bytes{'C','M','D','1'},"unknown native command continuation");
-  Reader r{bytes,4};const auto version=r.word();need(version>=1&&version<=32,"unsupported native command continuation version");Continuation c;r.version=version;
+  Reader r{bytes,4};const auto version=r.word();need(version>=1&&version<=33,"unsupported native command continuation version");Continuation c;r.version=version;
   if(version==1)std::apply([&](auto &...x){(r.value(x),...);},fieldsV1(c));
   else if(version==2)std::apply([&](auto &...x){(r.value(x),...);},fieldsV2(c));
   else if(version==3)std::apply([&](auto &...x){(r.value(x),...);},fieldsV3(c));

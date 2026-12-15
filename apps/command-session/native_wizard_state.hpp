@@ -31,6 +31,9 @@ enum class NativeSpellCategory : unsigned {
   specialSummon = 12
 };
 inline bool isOrdinaryCombatType(unsigned type) {
+  return type >= 1u && type <= 23u;
+}
+inline bool isOrdinaryGroundCombatType(unsigned type) {
   switch (type) {
   case 1:  // Brownie
   case 2:  // Centaur

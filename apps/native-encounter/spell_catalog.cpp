@@ -253,7 +253,7 @@ void applyDisenchant(cs::Continuation &c, const cs::NativeConsequences &fx,
     clearU(maint.flight110);
     clearU(maint.flight809);
     clearU(maint.status819);
-    if (a.specialVision) {
+    if (a.specialVision && a.ai.type != 13) {
       a.specialVision = 0;
       stripped = true;
     }
@@ -273,7 +273,7 @@ void applyDisenchant(cs::Continuation &c, const cs::NativeConsequences &fx,
       exec.valueScale8ed = 0;
       stripped = true;
     }
-    if (a.rangedDistance) {
+    if (!a.ai.ranged && a.rangedDistance) {
       a.rangedDistance = 0;
       stripped = true;
     }
@@ -1068,7 +1068,7 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
       exec.valueScale8ed = 0;
       exec.dirtyValue = 1;
     }
-    if (maint.status8c5 == 0 && a.rangedDistance != 0) {
+    if (maint.status8c5 == 0 && !a.ai.ranged && a.rangedDistance != 0) {
       a.rangedDistance = 0;
       exec.dirtyValue = 1;
     }

@@ -12,11 +12,9 @@ void need(bool b, const char *s) {
     throw std::invalid_argument(s);
 }
 void actorDomain(const model::AutonomousCreature &a) {
-  need(isOrdinaryCombatType(a.ai.type) && a.ai.kind == 1 && !a.ai.ranged && !a.ai.flying &&
-           !a.block7c && !a.inventoryCount && !a.form,
+  need(isOrdinaryCombatType(a.ai.type) && a.ai.kind == 1 &&
+           !a.block7c && !a.form,
        "owner planner ordinary actor domain");
-  for (const auto &v : a.inventory)
-    need(!v.count && !v.available, "owner planner empty inventory domain");
 }
 } // namespace
 model::OwnerPlannerActor nativeOwnerPlannerActor(const Continuation &c,
@@ -56,7 +54,7 @@ void validateNativeOwnerPlanner(const Continuation &c, bool advancing) {
     const bool stageS6 = c.native.wizards && !c.native.wizards->spellMeta.empty();
     need(c.native.ownerVisibility && c.native.ownerKnowledge &&
              c.native.regionalDanger && c.world.creatures.size() >= 2 &&
-             c.world.creatures.size() <= (stageS6 ? 32u : 16u),
+             c.world.creatures.size() <= 32u,
          "owner planner roots");
     need(s.owner < 8 && s.actor < c.world.creatures.size() &&
              (stageS6

@@ -138,6 +138,38 @@ struct NativeOwnerSources {
   // in automatic split/merge source scheduling.
   bool expandedPool = false;
 };
+struct NativeCreatureProjectile {
+  bool active = false;
+  unsigned generation = 0, spell = 0, attacker = 0, target = UINT32_MAX;
+  int owner = 0, damage = 0;
+  unsigned damageKind = 0; // 0=physical, 1=magic, 2=fire, 3=gaze
+  unsigned remaining = 0;
+  reconstruction::EffectPlacementRecord placement;
+  reconstruction::EffectCreatureTransitionState movement;
+};
+enum class NativeWorldObjectKind : unsigned {
+  food = 0,
+  manaArtifact = 1,
+  talisman = 2,
+  chest = 3,
+  destructible = 4
+};
+struct NativeWorldObject {
+  bool active = false;
+  unsigned id = 0, objectType = 0;
+  NativeWorldObjectKind category = NativeWorldObjectKind::food;
+  reconstruction::combat::Cell position;
+  unsigned health = 0, maximumHealth = 0, magnitude = 0, spellGrant = 0;
+  int owner = -1;
+};
+struct NativeObservationPoint {
+  reconstruction::combat::Cell position;
+  int owner = 0;
+  int range = 10;
+  unsigned remaining = 0;
+  bool permanent = true;
+  bool trueSight = false;
+};
 struct NativeProviderState {
   bool present=false,randomSeeded=false,alternate=false;
   std::array<std::uint32_t,2> profileStamp{};
@@ -172,6 +204,11 @@ struct NativeProviderState {
   std::optional<std::array<unsigned, 2>> mixedGroupBase;
   // v26: admit split-first decisions in the shared mixed source graph.
   bool mixedSourceSplits = false;
+  // v32: creature ranged projectile pool, world objects/artifacts, and
+  // observation-point fog-of-war sources.
+  std::vector<NativeCreatureProjectile> projectiles;
+  std::vector<NativeWorldObject> worldObjects;
+  std::vector<NativeObservationPoint> observationPoints;
   // Transient in-memory cache coherence stamp for NativeCreatureGeometry (not
   // persisted in CMD1). Incremented whenever cells[] is mutated.
   std::uint64_t cellEpoch = 0;

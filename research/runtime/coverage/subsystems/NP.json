@@ -21667,7 +21667,8 @@
         "tools/test-installed-encounter.py",
         "tests/native-species-skirmish-test.cpp",
         "tests/native-full-map-test.cpp",
-        "tests/native-realm-battle-test.cpp"
+        "tests/native-realm-battle-test.cpp",
+        "tests/native-all-species-test.cpp"
       ],
       "title": "Installed-data ordinary native creature encounter",
       "validation_dependencies": [

@@ -55,20 +55,21 @@ int main(int argc, char **argv) try {
     auto live = encounter::createLive(profile, 17);
 
     const game::Handle wiz0{0, live.continuation().generations[0]};
-    // Summon Brownie (1, 1x3) into pool slot 4.
+    // Summon Basilisk (16, 1x3 melee) into pool slot 4 so it charges directly
+    // into enemy Troll melee and dies cleanly to exercise slot recycling.
     {
       game::CreatureIntent cast{wiz0, game::CreatureOrderKind::cast, {}, {}};
-      cast.spell = 1;
+      cast.spell = 16;
       live.command(cast);
     }
     const auto &afterFirst = live.continuation();
     require(afterFirst.world.creatures[4].ai.active &&
-                afterFirst.world.creatures[4].ai.type == 1 &&
+                afterFirst.world.creatures[4].ai.type == 16 &&
                 afterFirst.world.creatures[4].ai.owner == 0 &&
                 afterFirst.world.creatures[4].width == 1 &&
                 afterFirst.world.creatures[4].height == 3 &&
                 afterFirst.generations[4] == 1,
-            "first dynamic summon did not bind Brownie in slot 4");
+            "first dynamic summon did not bind Basilisk in slot 4");
 
     // Summon Faun (19, 1x4) into pool slot 5.
     {
@@ -327,19 +328,19 @@ int main(int argc, char **argv) try {
         encounter::RealmBattleRequest bad;
         bad.realm = "Celtic/Plains";
         bad.section = "CPsec01";
-        bad.summonRoster = {4}; // Griffin (flyer) unsupported
+        bad.summonRoster = {0}; // Wizard (0) is not a summon species
         (void)encounter::loadRealmBattleInputs(install, bad);
       },
-      "flyer species in realm battle roster");
+      "wizard species in realm battle roster");
   expectFailure(
       [&] {
         encounter::RealmBattleRequest bad;
         bad.realm = "Celtic/Plains";
         bad.section = "CPsec01";
-        bad.summonRoster = {11}; // Skeleton (undead) unsupported
+        bad.summonRoster = {24}; // Wizard1 (24) unsupported
         (void)encounter::loadRealmBattleInputs(install, bad);
       },
-      "undead species in realm battle roster");
+      "invalid species in realm battle roster");
   expectFailure(
       [&] {
         encounter::RealmBattleRequest bad;
@@ -382,7 +383,7 @@ int main(int argc, char **argv) try {
                            std::chrono::steady_clock::now() - started)
                            .count();
   std::cout << "native-realm-battle-test PASS:"
-            << " recycle=Brownie(1x3)->Centaur(2x4,gen2)"
+            << " recycle=Basilisk(1x3)->Centaur(2x4,gen2)"
             << " all_species=9/9"
             << " mps_power_regen=ok"
             << " battle_realms=6"

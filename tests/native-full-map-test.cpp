@@ -273,9 +273,9 @@ int main(int argc, char **argv) try {
         encounter::RealmMapRequest bad;
         bad.realm = "Celtic/Plains";
         bad.section = "CPsec01";
-        encounter::loadRealmMapSkirmishInputs(install, bad, {{18, 0}, {21, 1}});
+        encounter::loadRealmMapSkirmishInputs(install, bad, {{0, 0}, {21, 1}});
       },
-      "flyer species in realm map");
+      "invalid wizard species in realm map");
   auto validMapBytes =
       encounter::loadRealmMapSkirmishInputs(install, eqReq, {{5, 0}, {21, 1}});
   auto truncated = validMapBytes;

@@ -74,23 +74,158 @@ bool nativePointSight(const Continuation &c,
   return model::pointSight(projection(c, observer), target, c.world.dimensions,
                            0, sampler(c, profile));
 }
+bool nativeCellObservedByOwner(const Continuation &c,
+                               const NativeCreatureProfile &profile, int owner,
+                               model::Cell target) {
+  if (owner < 0 || owner >= 8)
+    return false;
+  const auto d = c.world.dimensions;
+  if (target.x < 0 || target.x >= d.x || target.y < 0 || target.y >= d.y ||
+      target.z < 0 || target.z >= d.z)
+    return false;
+  const model::Cell targetFine{target.x * 32 + 16, target.y * 32 + 16,
+                               target.z * 16 + 8};
+  const auto sample = sampler(c, profile);
+  // 1. Check active observation points belonging to owner (or allied sharing).
+  for (const auto &op : c.native.observationPoints) {
+    const bool belongs =
+        op.owner == owner ||
+        (c.native.ownerVisibility &&
+         c.world.relation.at(unsigned(op.owner)).at(unsigned(owner)) &&
+         c.native.ownerVisibility->sharing.at(unsigned(op.owner))
+             .at(unsigned(owner)));
+    if (!belongs || (!op.permanent && op.remaining == 0))
+      continue;
+    const int dx = std::abs(op.position.x - target.x);
+    const int dy = std::abs(op.position.y - target.y);
+    if (dx > op.range || dy > op.range)
+      continue;
+    const model::Cell fromFine{op.position.x * 32 + 16, op.position.y * 32 + 16,
+                               op.position.z * 16 + 8};
+    if (model::sightRay(fromFine, targetFine, op.range, op.trueSight, d, 0,
+                        sample))
+      return true;
+  }
+  // 2. Check living creatures belonging to owner (or allied sharing).
+  if (c.native.ownerVisibility) {
+    for (unsigned i = 0; i < c.world.creatures.size(); ++i) {
+      const auto &a = c.world.creatures[i];
+      if (!a.ai.active || !a.ai.health)
+        continue;
+      const bool belongs =
+          a.ai.owner == owner ||
+          (c.world.relation.at(unsigned(a.ai.owner)).at(unsigned(owner)) &&
+           c.native.ownerVisibility->sharing.at(unsigned(a.ai.owner))
+               .at(unsigned(owner)));
+      if (!belongs)
+        continue;
+      if (nativePointSight(c, profile, i, targetFine))
+        return true;
+    }
+  }
+  return false;
+}
 void updateNativeOwnerVisibility(Continuation &c,
                                  const NativeCreatureProfile &profile) {
-  if (!c.native.ownerVisibility)
+  // Advance timed observation points regardless of whether full ownerVisibility
+  // is active, then apply observation-point reveal beyond creature sight.
+  auto &obsPoints = c.native.observationPoints;
+  for (auto it = obsPoints.begin(); it != obsPoints.end();) {
+    if (!it->permanent) {
+      if (it->remaining == 0) {
+        it = obsPoints.erase(it);
+        continue;
+      }
+      --it->remaining;
+      if (it->remaining == 0) {
+        it = obsPoints.erase(it);
+        continue;
+      }
+    }
+    ++it;
+  }
+  if (!c.native.ownerVisibility) {
+    if (!obsPoints.empty()) {
+      const auto d = c.world.dimensions;
+      const auto sample = sampler(c, profile);
+      for (const auto &op : obsPoints) {
+        if (op.owner < 0 || op.owner >= 8)
+          continue;
+        const model::Cell fromFine{op.position.x * 32 + 16,
+                                   op.position.y * 32 + 16,
+                                   op.position.z * 16 + 8};
+        for (auto &b : c.world.creatures) {
+          if (!b.ai.active || b.ai.owner == op.owner || b.ai.type == 27)
+            continue;
+          if (b.specialVision && !b.ai.engaged && !b.ai.incoming &&
+              !b.ai.readiness && !op.trueSight)
+            continue;
+          if (std::abs(op.position.x - b.ai.position.x) > op.range ||
+              std::abs(op.position.y - b.ai.position.y) > op.range)
+            continue;
+          const model::Cell toFine{b.finePosition.x + b.aimXY,
+                                   b.finePosition.y + b.aimXY,
+                                   b.finePosition.z + b.aimZ};
+          if (model::sightRay(fromFine, toFine, op.range, op.trueSight, d, 0,
+                              sample))
+            b.ai.visible[unsigned(op.owner)] = 30;
+        }
+      }
+    }
     return;
+  }
   std::vector<model::VisibilityActor> actors;
   for (unsigned i = 0; i < c.world.creatures.size(); ++i)
     actors.push_back(projection(c, i));
   auto &v = *c.native.ownerVisibility;
+  const auto sample = sampler(c, profile);
   model::updateOwnerVisibility(v.scan, actors, c.world.relation, v.sharing,
                                [&](const auto &a, const auto &b) {
                                  return model::creatureSight(
-                                     a, b, c.world.dimensions, 0,
-                                     sampler(c, profile));
+                                     a, b, c.world.dimensions, 0, sample);
                                });
   for (unsigned i = 0; i < actors.size(); ++i) {
     c.world.creatures[i].ai.visible = actors[i].visible;
     v.observers[i] = actors[i].observer;
+  }
+  // Apply observation-point fog-of-war reveals beyond creature sight.
+  if (!obsPoints.empty()) {
+    const auto d = c.world.dimensions;
+    for (const auto &op : obsPoints) {
+      if (op.owner < 0 || op.owner >= 8)
+        continue;
+      const unsigned opOwner = unsigned(op.owner);
+      const model::Cell fromFine{op.position.x * 32 + 16,
+                                 op.position.y * 32 + 16,
+                                 op.position.z * 16 + 8};
+      for (unsigned i = 0; i < c.world.creatures.size(); ++i) {
+        auto &b = c.world.creatures[i];
+        if (!b.ai.active || b.ai.owner == op.owner || b.ai.type == 27 ||
+            int(b.ai.visible[opOwner]) > 15)
+          continue;
+        if (b.specialVision && !b.ai.engaged && !b.ai.incoming &&
+            !b.ai.readiness && !op.trueSight)
+          continue;
+        if (std::abs(op.position.x - b.ai.position.x) > op.range ||
+            std::abs(op.position.y - b.ai.position.y) > op.range)
+          continue;
+        const model::Cell toFine{b.finePosition.x + b.aimXY,
+                                 b.finePosition.y + b.aimXY,
+                                 b.finePosition.z + b.aimZ};
+        if (!model::sightRay(fromFine, toFine, op.range, op.trueSight, d, 0,
+                             sample))
+          continue;
+        b.ai.visible[opOwner] = 30;
+        v.observers[i][opOwner] = -1;
+        for (unsigned sharedOwner = 0; sharedOwner < 8; ++sharedOwner) {
+          if (c.world.relation[opOwner][sharedOwner] &&
+              v.sharing[opOwner][sharedOwner]) {
+            b.ai.visible[sharedOwner] = 30;
+            v.observers[i][sharedOwner] = -1;
+          }
+        }
+      }
+    }
   }
 }
 } // namespace mnm::command_session

@@ -238,7 +238,7 @@ game::Bytes loadRealmMapSkirmishInputs(const std::filesystem::path &install,
 
   std::set<unsigned> uniqueSpecies;
   for (const auto &unit : units) {
-    need(isOrdinaryGroundSpecies(unit.type), "unsupported species in realm map skirmish");
+    need(isSupportedSpecies(unit.type), "unsupported species in realm map skirmish");
     need(unit.owner < 8, "realm map skirmish owner out of range");
     uniqueSpecies.insert(unit.type);
   }
@@ -327,7 +327,7 @@ Profile decodeRealmMapSkirmishInputs(game::Bytes bytes) {
   for (unsigned i = 0; i < unitCount; ++i) {
     const unsigned type = takeWord(bytes, at);
     const unsigned owner = takeWord(bytes, at);
-    need(isOrdinaryGroundSpecies(type), "realm map unsupported species");
+    need(isSupportedSpecies(type), "realm map unsupported species");
     need(owner < 8, "realm map skirmish owner out of range");
     units.push_back({type, owner});
     expectedSpecies.insert(type);
@@ -393,9 +393,9 @@ Profile decodeRealmMapSkirmishInputs(game::Bytes bytes) {
          "realm map ANI decode");
     const unsigned assetIndex = unsigned(p.native.animation.size());
     p.native.animation.push_back(std::get<assets::Animation>(std::move(aniDecoded)));
-    auto sp = loadOrdinarySpeciesProfile(cfg, hth, type, assetIndex,
-                                         p.native.animation.back(),
-                                         p.native.defaultScalar);
+    auto sp = loadSpeciesProfile(cfg, hth, type, assetIndex,
+                                 p.native.animation.back(),
+                                 p.native.defaultScalar);
     p.native.types[type] = sp.nativeType;
     p.stun[type] = sp.stun;
     p.taskCredit[type] = sp.credit;
@@ -450,25 +450,7 @@ Profile decodeRealmMapSkirmishInputs(game::Bytes bytes) {
   for (unsigned i = 0; i < unitCount; ++i) {
     const auto &spec = units[i];
     const auto &sp = loaded.at(spec.type);
-    auto &actor = c.world.creatures[i];
-    actor.ai.slot = i;
-    actor.ai.type = spec.type;
-    actor.ai.kind = 1;
-    actor.ai.owner = int(spec.owner);
-    actor.width = unsigned(sp.nativeType.width);
-    actor.height = unsigned(sp.nativeType.height);
-    actor.movementKind = unsigned(sp.nativeType.movementKind);
-    actor.aimXY = actor.width == 1 ? 16 : 32;
-    actor.aimZ = int(actor.height) * 8;
-    actor.ai.health = actor.ai.maximumHealth = sp.maximumHealth;
-    actor.ai.bravery = sp.bravery;
-    actor.ai.hth = sp.hth;
-    actor.ai.enemyRadius = sp.enemyRadius;
-    actor.ai.allyRadius = sp.allyRadius;
-    actor.ai.retaliateThreshold = sp.retaliateThreshold;
-    c.execution[i].actionCallback = 15;
-    c.execution[i].roamRange = sp.roamRange;
-    c.execution[i].roamInterval = sp.roamInterval;
+    applyLoadedSpeciesToActor(c, i, int(spec.owner), sp);
   }
 
   // Pick a battle anchor from MPS wizard/power-point placements when available,
@@ -478,6 +460,10 @@ Profile decodeRealmMapSkirmishInputs(game::Bytes bytes) {
   cs::NativeCreatureGeometry geometry(c, p.native);
   const auto dims = c.world.dimensions;
   cs::model::AutonomousCreature probe = c.world.creatures[0];
+  for (const auto &actor : c.world.creatures) {
+    if (probe.ai.type == 22 && actor.ai.type != 22)
+      probe = actor;
+  }
   for (const auto &actor : c.world.creatures) {
     probe.width = std::max(probe.width, actor.width);
     probe.height = std::max(probe.height, actor.height);

@@ -16,6 +16,12 @@ struct NativeCreatureType {
   std::array<int,28> gestureScores{};
   reconstruction::CreatureScalarState scalar;
   unsigned regionalFlightClearance=0;
+  // Extended S5 species attributes (hashed into profileStamp only when non-default).
+  unsigned rangedRecovery=0,rangedSpell=0,magicResist=0,burnTime=0,burnDamage=0,weight=0;
+  unsigned artifactUseMask=0; // bit 0=EAT, 1=PICKUP, 2=COLLECT, 3=OPENCHEST
+  bool canFly=false,isUndead=false,isPhysical=true;
+  std::array<int,28> lrc{};
+  std::array<model::Cell,8> muzzleOffsets{};
 };
 // Immutable decoded inputs. Applications may load actual ANI/CFG/MAP assets;
 // profile construction/import and complete campaign construction are separate.

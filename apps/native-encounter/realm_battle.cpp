@@ -297,25 +297,7 @@ std::vector<cs::model::Cell> collectWalkableComponent(
 
 void applySpeciesToActor(cs::Continuation &c, unsigned slot, int owner,
                          const LoadedSpecies &sp) {
-  auto &a = c.world.creatures.at(slot);
-  a.ai.slot = slot;
-  a.ai.type = sp.type;
-  a.ai.kind = 1;
-  a.ai.owner = owner;
-  a.width = unsigned(sp.nativeType.width);
-  a.height = unsigned(sp.nativeType.height);
-  a.movementKind = unsigned(sp.nativeType.movementKind);
-  a.aimXY = a.width == 1 ? 16 : 32;
-  a.aimZ = int(a.height) * 8;
-  a.ai.health = a.ai.maximumHealth = sp.maximumHealth;
-  a.ai.bravery = sp.bravery;
-  a.ai.hth = sp.hth;
-  a.ai.enemyRadius = sp.enemyRadius;
-  a.ai.allyRadius = sp.allyRadius;
-  a.ai.retaliateThreshold = sp.retaliateThreshold;
-  c.execution.at(slot).actionCallback = 15;
-  c.execution.at(slot).roamRange = sp.roamRange;
-  c.execution.at(slot).roamInterval = sp.roamInterval;
+  applyLoadedSpeciesToActor(c, slot, owner, sp);
 }
 
 } // namespace
@@ -333,10 +315,10 @@ game::Bytes loadRealmBattleInputs(const std::filesystem::path &install,
       request.summonRoster.empty() ? ordinaryGroundSpecies() : request.summonRoster;
   std::set<unsigned> uniqueRoster;
   for (unsigned sp : roster) {
-    need(isOrdinaryGroundSpecies(sp), "unsupported species in realm battle roster");
+    need(isSupportedSpecies(sp), "unsupported species in realm battle roster");
     uniqueRoster.insert(sp);
   }
-  need(!uniqueRoster.empty() && uniqueRoster.size() <= 9,
+  need(!uniqueRoster.empty() && uniqueRoster.size() <= 23,
        "realm battle summon roster count");
   roster.assign(uniqueRoster.begin(), uniqueRoster.end());
 
@@ -467,13 +449,13 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
   at += labelLen;
 
   const unsigned rosterCount = takeWord(bytes, at);
-  need(rosterCount >= 1 && rosterCount <= 9, "realm battle roster count");
+  need(rosterCount >= 1 && rosterCount <= 23, "realm battle roster count");
   std::vector<unsigned> roster;
   roster.reserve(rosterCount);
   std::set<unsigned> rosterSet;
   for (unsigned i = 0; i < rosterCount; ++i) {
     const unsigned sp = takeWord(bytes, at);
-    need(isOrdinaryGroundSpecies(sp) && rosterSet.insert(sp).second,
+    need(isSupportedSpecies(sp) && rosterSet.insert(sp).second,
          "realm battle roster species invalid or duplicate");
     roster.push_back(sp);
   }
@@ -558,9 +540,9 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
          "realm battle species ANI decode");
     const unsigned assetIndex = unsigned(p.native.animation.size());
     p.native.animation.push_back(std::get<assets::Animation>(std::move(ani)));
-    auto loaded = loadOrdinarySpeciesProfile(cfg, hth, spType, assetIndex,
-                                             p.native.animation.back(),
-                                             p.native.defaultScalar);
+    auto loaded = loadSpeciesProfile(cfg, hth, spType, assetIndex,
+                                     p.native.animation.back(),
+                                     p.native.defaultScalar);
     p.native.types[spType] = loaded.nativeType;
     p.stun[spType] = loaded.stun;
     p.taskCredit[spType] = loaded.credit;
@@ -625,6 +607,14 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
     wt.scalar.type_3c = reconstruction::groundMovementMaximum(wt.scalar.type_d8);
     wt.scalar.default_scalar = p.native.defaultScalar;
     wt.routeCostFactor = std::max(1, int(wt.scalar.type_3c));
+    wt.magicResist = unsigned(std::clamp(configInt(cfg, "CREATURE_0", "MagicResist", 50), 0, 100));
+    wt.burnTime = unsigned(std::max(0, configInt(cfg, "CREATURE_0", "BurnTime", 100)));
+    wt.burnDamage = unsigned(std::max(0, configInt(cfg, "CREATURE_0", "BurnDamage", 9)));
+    wt.weight = unsigned(std::clamp(configInt(cfg, "CREATURE_0", "Weight", 4), 1, 100));
+    wt.artifactUseMask =
+        ArtifactUseEat | ArtifactUsePickup | ArtifactUseCollect | ArtifactUseOpenChest;
+    wt.isPhysical = true;
+    wt.isUndead = false;
   }
   {
     auto &wc = p.taskCredit[0];
@@ -786,6 +776,8 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
     a.aimZ = int(a.height) * 8;
     a.ai.health = a.ai.maximumHealth = wizardMaxHealth;
     a.ai.bravery = wizBravery;
+    a.ai.physical = 1;
+    a.configFlags |= 4u;
     a.ai.hth = hth0;
     a.ai.enemyRadius = enemy0;
     a.ai.allyRadius = ally0;
@@ -835,7 +827,7 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
   // Pick a connected walkable arena near an MPS wizard anchor / power point.
   cs::NativeCreatureGeometry geometry(c, p.native);
   const auto dims = c.world.dimensions;
-  cs::model::AutonomousCreature probe = c.world.creatures[2];
+  cs::model::AutonomousCreature probe = c.world.creatures[0];
   for (const auto &[typeId, sp] : p.dynamicSpecies) {
     (void)typeId;
     probe.width = std::max(probe.width, unsigned(sp.nativeType.width));
