@@ -401,3 +401,18 @@ adds ten scoped input domains to the existing decoder: indexed1/4/8, RGB555,
 BGRX32, 16/32-bit masks, RLE4/8 and the core header. ResourceManager and the
 renderer consume the same owned RGB result; no additional loader path is needed.
 These native policies expand support beyond the observed installed24-bit set.
+
+## Scenario scripts, realm diplomacy and MPS/EVT cross-checks
+
+`mnm-scenario-script-loader` provides `decodeScenarioScript`/`loadScenarioScript`,
+`decodeRealmScenarioCatalog`/`loadRealmScenarioCatalog`,
+`collectScenarioLocationRefs`, `validateScenarioDependencies`,
+`crossCheckScenarioLocations`, `classifyMpsPlacement`, and `summarizeMpsAsset`
+in `scenario_script.hpp`. It parses all 60 installed `*Script*.CFG` files
+(4,055 `[EVENT_N]` sections across all 9 event types, including multi-line
+speech/comment continuations and structured diagnostics for shipped typos),
+extracts realm army diplomacy matrices and deploy offsets from the 4 realm
+`.cfg` catalogs (85 regions, 203 army rows), and classifies decoded MPS records
+including kind 6 (`place_of_power`). `mnm-scenario-inspect script|realm|inventory`
+emits deterministic JSON without executing scripts or modifying runtime state.
+See [format spec and installed corpus inventory](../research/formats/scenario-scripts-and-triggers.md).

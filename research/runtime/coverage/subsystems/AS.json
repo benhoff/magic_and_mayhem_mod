@@ -573,7 +573,8 @@
       "confidence": "provisional",
       "documents": [
         "research/formats/mps-native-loading.md",
-        "assets/README.md"
+        "assets/README.md",
+        "research/formats/scenario-scripts-and-triggers.md"
       ],
       "evidence": [
         "REVIEW.AS.mps"
@@ -581,7 +582,10 @@
       "id": "AS.mps",
       "implementation": [
         "assets/mps.cpp",
-        "assets/mps.hpp"
+        "assets/mps.hpp",
+        "assets/scenario_script.cpp",
+        "assets/scenario_script.hpp",
+        "assets/scenario_script_inspect_main.cpp"
       ],
       "kind": "recovered",
       "original": [
@@ -601,7 +605,9 @@
       },
       "subsystem": "assets",
       "tests": [
-        "tests/mps-loader-test.cpp"
+        "tests/mps-loader-test.cpp",
+        "tests/scenario-script-loader-test.cpp",
+        "tests/test-scenario-inventory.py"
       ],
       "title": "Placement records"
     },
@@ -609,7 +615,8 @@
       "confidence": "provisional",
       "documents": [
         "research/formats/evt-native-loading.md",
-        "assets/README.md"
+        "assets/README.md",
+        "research/formats/scenario-scripts-and-triggers.md"
       ],
       "evidence": [
         "REVIEW.AS.evt"

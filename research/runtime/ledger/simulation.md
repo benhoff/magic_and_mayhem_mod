@@ -3,6 +3,46 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## S7 prep: scenario script (`*Script*.CFG`), realm diplomacy & MPS/EVT trigger inventory, 2026-12-15
+
+Added a pure-`assets/` native parser, cross-reference inspector, and verified
+installed-corpus inventory preparing S7 mission/trigger execution without
+touching combat, scene, or existing binary MPS/EVT loaders:
+
+- **Scenario script & realm metadata library (`assets/scenario_script.{hpp,cpp}`,
+  `mnm-scenario-script-loader`):**
+  - Parses all 60 installed `Realms/*/*Script*.CFG` files (`4,055` `[EVENT_N]`
+    sections across all 9 `EventType`s: `DIALOGUE`, `DEPLOYMENT`, `TRAP`,
+    `NULL`, `COMMAND`, `DIPLOMACY`, `EXPERIENCE`, `PORTAL`, `FLAG`), preserving
+    lossless `rawFields`, joining 527 multi-line `Speech`/`COMMENT`/`Comments`
+    continuations, normalizing shipped key/enum typos with structured
+    `ScenarioDiagnostic` records, and validating `Complete*`/`Incomplete*` event
+    DAG references and `.evt` trigger-area cross-references.
+  - Parses realm scenario/diplomacy metadata from `Celtic.cfg`, `Greek.cfg`,
+    `Medieval.cfg`, and `Multiplayer.cfg` (`85` `[REGIONN]` entries, `203`
+    `Army_N` alliance rows, water/wind/mana/deploy-offset fields, including
+    leading `+` integers and `SptitePath`/`SpritPath` typos).
+  - Adds read-only semantic classification (`classifyMpsPlacement`,
+    `summarizeMpsAsset`) over decoded `MpsPlacement` records naming kind 6
+    (`place_of_power`) and projecting species/artifact/chance/wander parameters.
+- **CLI inspector, format spec & tests (`assets/scenario_script_inspect_main.cpp`,
+  `research/formats/scenario-scripts-and-triggers.md`,
+  `tests/scenario-script-loader-test.cpp`, `tests/test-scenario-inventory.py`):**
+  - `ctest` (`scenario-script-loader`, `scenario-inventory-comparison`,
+    `mps-loader`, `evt-loader`, `region-recipe-owned`): all passed (`Clang 22.1.8`,
+    `-Wall -Wextra -Werror -pedantic`).
+  - Full-corpus C++ and independent Python audits matched across all `683` `.mps`
+    files (`9,464` placements, `3,301` Places of Power, `19` creature species
+    IDs, `88` artifact IDs), `685` `.evt` files (`2,020` areas, `1,606` unique
+    names), `60` `*Script*.CFG` files (`4,055` events, `0` unrecognized keys,
+    `0` dependency issues, `2,612/2,624` `.evt` location refs resolved with all
+    `12` shipped missing-area references cataloged), and `4` realm `.cfg` files
+    (`85` regions, `203` armies, `0` malformed values).
+  - `./tools/original-manifest.sh verify`: verified `2,927` original files.
+  - Scope boundary: offline read-only parsing and installed corpus inventory;
+    original PE32 script VM execution, runtime trigger evaluation, and
+    `live_equivalence` / `live_replacement` remain unpromoted.
+
 ## Stage S6: Full wizard spellbook, talisman/mana economy & strategic AI task families (`CMD1 v32`), 2026-12-15
 
 Expanded the headless native wizard engine beyond the initial 5-spell subset
