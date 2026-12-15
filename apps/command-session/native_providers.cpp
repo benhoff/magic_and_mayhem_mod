@@ -271,8 +271,8 @@ class NativeContext {
     return s;
   }
 public:
-  NativeContext(Continuation &c,std::shared_ptr<const NativeCreatureProfile> p,NativeConsequences fx):c_(c),p_(std::move(p)),fx_(std::move(fx)),geometry_(c_,*p_){
-    need(c_.native.present&&c_.native.profileStamp==stamp(*p_),"native immutable profile differs");
+  NativeContext(Continuation &c,std::shared_ptr<const NativeCreatureProfile> p,std::array<unsigned,2> expectedStamp,NativeConsequences fx):c_(c),p_(std::move(p)),fx_(std::move(fx)),geometry_(c_,*p_){
+    need(c_.native.present&&c_.native.profileStamp==expectedStamp,"native immutable profile differs");
     if(!c_.native.randomSeeded){c_.native.random=model::seedRandom(c_.seed);c_.native.randomSeeded=true;}
   }
   void release(unsigned value){need(bool(fx_.callbacks.releaseEffect),"native release service unavailable");fx_.callbacks.releaseEffect(value);}
@@ -359,7 +359,8 @@ void prepareNativeContinuation(Continuation &c,const NativeCreatureProfile &p){
 }
 HookFactory nativeProviders(NativeCreatureProfile profile,NativeConsequenceFactory lower){
   need(bool(lower),"native consequence factory missing");auto p=std::make_shared<const NativeCreatureProfile>(std::move(profile));
-  return [p,lower](Continuation &c){auto context=std::make_shared<NativeContext>(c,p,lower(c));Hooks h;h.originalBehaviorBindings=true;
+  const auto expectedStamp=stamp(*p);
+  return [p,expectedStamp,lower](Continuation &c){auto context=std::make_shared<NativeContext>(c,p,expectedStamp,lower(c));Hooks h;h.originalBehaviorBindings=true;
     h.execution=[context](unsigned){return context->execution();};h.queue=[](unsigned){return model::ExecutionServices{};};h.idle=[context](unsigned){return context->idle();};h.follow=[context](unsigned){return context->follow();};
     h.commandBodies=[context](auto &a,unsigned kind,auto &commands){context->body(a,kind,commands);};h.actionTransition=[context](auto &a,unsigned kind,auto &commands){context->action(a,kind,commands);};h.actionTick=[context](auto &a,auto &commands){context->tickAction(a,commands);};
     h.supplied=[](auto &){throw std::invalid_argument("native supplied behavior descriptor unavailable");};h.release=[context](unsigned value){context->release(value);};h.peer=[](auto &a,bool){if(a.ai.incoming)--a.ai.incoming;};h.advance=[context](auto &,auto &commands,game::TickInput){return context->frame(commands);};return h;};

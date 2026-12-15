@@ -48,6 +48,15 @@ using HookFactory = std::function<Hooks(Continuation &)>;
 game::Bytes encode(const Continuation &, unsigned version = 0);
 Continuation decode(const game::Bytes &);
 void validate(const Continuation &);
+struct LiveContinuation final : game::LiveRuleState {
+  Continuation continuation;
+  explicit LiveContinuation(Continuation c) : continuation(std::move(c)) {}
+  std::unique_ptr<game::LiveRuleState> clone() const override {
+    return std::make_unique<LiveContinuation>(continuation);
+  }
+};
+const Continuation *liveContinuation(const game::CreatureRuleSession &);
+std::shared_ptr<const Continuation> sharedContinuation(const game::CreatureRuleSession &);
 class Runtime final : public game::CreatureRuleRuntime {
   Continuation initial_;
   game::Bytes profile_;
@@ -68,6 +77,12 @@ public:
   void validate(const game::State &) const override;
   std::vector<game::CreatureRuleEvent> step(game::State &, game::TickInput) const override;
   void command(game::State &, const game::CreatureIntent &) const override;
+  std::unique_ptr<game::LiveRuleState> hydrate(const game::State &) const override;
+  void materialize(const game::LiveRuleState &, game::Bytes &) const override;
+  std::vector<game::CreatureRuleEvent> stepLive(
+      game::State &, game::LiveRuleState &, game::TickInput) const override;
+  void commandLive(
+      game::State &, game::LiveRuleState &, const game::CreatureIntent &) const override;
 };
 
 // In-memory simulation session backed by Runtime. Keeps Continuation and bound

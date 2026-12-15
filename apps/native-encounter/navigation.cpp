@@ -122,6 +122,8 @@ void placeOwnerPlannerEncounter(Profile &p) {
   if(p.scenario==9){
     if(staged.native.regions.empty() || staged.native.tick)throw std::invalid_argument("skirmish setup requires fresh regions");
     for(auto &cell:staged.native.cells)cell.occupant=0xffff;
+  ++staged.native.cellEpoch;
+  staged.native.geometryCache.reset();
     cs::NativeCreatureGeometry geometry(staged,p.native);
     std::vector<cs::model::Cell> points;
     for(const auto &region:staged.native.regions){
@@ -144,6 +146,8 @@ void placeOwnerPlannerEncounter(Profile &p) {
   if((staged.world.creatures.size()!=2&&staged.world.creatures.size()!=3)||staged.native.regions.empty()||staged.native.tick)
     throw std::invalid_argument("owner planner encounter setup domain");
   for(auto &cell:staged.native.cells)cell.occupant=0xffff;
+  ++staged.native.cellEpoch;
+  staged.native.geometryCache.reset();
   cs::NativeCreatureGeometry geometry(staged,p.native);
   auto &a=staged.world.creatures[0];
   const auto query=cs::nativeRegionalQuery(geometry,a,{0,0,0,0});

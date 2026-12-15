@@ -1,5 +1,7 @@
 #pragma once
 #include "native_owner_retreat_state.hpp"
+#include "../../reconstruction/pathfinding/route_world.hpp"
+#include <memory>
 #include "../../reconstruction/animation/controller.hpp"
 #include "../../reconstruction/creature-ai/actor_route_request.hpp"
 #include "../../reconstruction/combat/melee.hpp"
@@ -170,5 +172,16 @@ struct NativeProviderState {
   // Transient in-memory cache coherence stamp for NativeCreatureGeometry (not
   // persisted in CMD1). Incremented whenever cells[] is mutated.
   std::uint64_t cellEpoch = 0;
+  struct NativeOccupancyCache {
+    std::vector<reconstruction::OccupancyCell> cells;
+    std::vector<int> rows;
+    std::vector<int> layers;
+    int dx = 0;
+    int dy = 0;
+    int dz = 0;
+    std::uint64_t cellEpoch = 0;
+    bool valid = false;
+  };
+  std::shared_ptr<NativeOccupancyCache> geometryCache;
 };
 } // namespace mnm::command_session

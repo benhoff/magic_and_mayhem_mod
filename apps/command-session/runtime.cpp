@@ -203,6 +203,49 @@ void Runtime::command(game::State &s, const game::CreatureIntent &intent) const 
   commandContinuation(c, h, intent);
   publish(s, c);
 }
+const Continuation *liveContinuation(const game::CreatureRuleSession &session) {
+  const auto *live = dynamic_cast<const LiveContinuation *>(session.liveState());
+  return live ? &live->continuation : nullptr;
+}
+std::shared_ptr<const Continuation> sharedContinuation(const game::CreatureRuleSession &session) {
+  auto base = session.sharedLiveState();
+  auto live = std::dynamic_pointer_cast<const LiveContinuation>(base);
+  if (!live) return {};
+  return std::shared_ptr<const Continuation>(std::move(live), &live->continuation);
+}
+std::unique_ptr<game::LiveRuleState> Runtime::hydrate(const game::State &s) const {
+  return std::make_unique<LiveContinuation>(read(s));
+}
+void Runtime::materialize(const game::LiveRuleState &live, game::Bytes &systems) const {
+  const auto *typed = dynamic_cast<const LiveContinuation *>(&live);
+  need(typed != nullptr, "native command live continuation type mismatch");
+  systems = encode(typed->continuation);
+}
+std::vector<game::CreatureRuleEvent> Runtime::stepLive(
+    game::State &s, game::LiveRuleState &live, game::TickInput input) const {
+  auto *typed = dynamic_cast<LiveContinuation *>(&live);
+  need(typed != nullptr, "native command live continuation type mismatch");
+  auto &c = typed->continuation;
+  auto h = hooks_(c);
+  auto events = stepContinuation(c, h, input);
+  command_session::validate(c);
+  if (validateBackend_)
+    validateBackend_(c);
+  project(s, c);
+  return events;
+}
+void Runtime::commandLive(
+    game::State &s, game::LiveRuleState &live, const game::CreatureIntent &intent) const {
+  auto *typed = dynamic_cast<LiveContinuation *>(&live);
+  need(typed != nullptr, "native command live continuation type mismatch");
+  auto &c = typed->continuation;
+  auto h = hooks_(c);
+  commandContinuation(c, h, intent);
+  command_session::validate(c);
+  if (validateBackend_)
+    validateBackend_(c);
+  project(s, c);
+}
 
 LiveSession::LiveSession(std::shared_ptr<const Runtime> runtime,
                          game::State shell,

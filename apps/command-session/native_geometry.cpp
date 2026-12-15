@@ -12,31 +12,44 @@ reconstruction::Coordinates coordinates(model::Cell p){return {p.x,p.y,p.z};}
 std::size_t index(const Continuation &s,model::Cell p){auto d=s.world.dimensions;if(p.x<0||p.x>=d.x||p.y<0||p.y>=d.y||p.z<0||p.z>=d.z)throw std::invalid_argument("native geometry coordinates");return (std::size_t(p.z)*d.y+p.y)*d.x+p.x;}
 template<class T>void put(void *p,unsigned at,T value){std::memcpy(static_cast<unsigned char*>(p)+at,&value,sizeof(value));}
 }
-NativeCreatureGeometry::NativeCreatureGeometry(Continuation &s,const NativeCreatureProfile &p):state_(s),profile_(p),cells_(s.native.cells.size()){
-  const auto d=s.world.dimensions;rows_.resize(d.y);layers_.resize(d.z);
-  for(int y=0;y<d.y;++y)rows_[y]=y*d.x;
-  for(int z=0;z<d.z;++z)layers_[z]=z*d.x*d.y;
-}
-void NativeCreatureGeometry::syncCell(std::size_t idx){
+NativeCreatureGeometry::NativeCreatureGeometry(Continuation &s,const NativeCreatureProfile &p):state_(s),profile_(p){}
+void NativeCreatureGeometry::syncCell(NativeProviderState::NativeOccupancyCache &cache, std::size_t idx){
   const auto &v=state_.native.cells[idx];
-  auto &c=cells_[idx];
+  auto &c=cache.cells[idx];
   put(&c,0,v.kind);
   c.occupant_04=v.occupant;
   put(&c,8,v.links);
   c.flags_0a=v.flags&255;
   c.unknown_0b=std::byte(v.flags>>8);
 }
-void NativeCreatureGeometry::refresh(){
-  if(cells_.size()!=state_.native.cells.size())throw std::invalid_argument("native geometry backing changed");
-  for(std::size_t i=0;i<cells_.size();++i)syncCell(i);
-  synced_=true;
-  syncedEpoch_=state_.native.cellEpoch;
+NativeProviderState::NativeOccupancyCache &NativeCreatureGeometry::ensureCache(){
+  const auto d=state_.world.dimensions;
+  auto &slot=state_.native.geometryCache;
+  if(slot && slot->valid && slot->cellEpoch==state_.native.cellEpoch &&
+     slot->dx==d.x && slot->dy==d.y && slot->dz==d.z &&
+     slot->cells.size()==state_.native.cells.size())
+    return *slot;
+  if(!slot || slot.use_count()>1)
+    slot=std::make_shared<NativeProviderState::NativeOccupancyCache>();
+  auto &cache=*slot;
+  if(cache.dx!=d.x || cache.dy!=d.y || cache.dz!=d.z){
+    cache.rows.resize(d.y);
+    cache.layers.resize(d.z);
+    for(int y=0;y<d.y;++y)cache.rows[y]=y*d.x;
+    for(int z=0;z<d.z;++z)cache.layers[z]=z*d.x*d.y;
+    cache.dx=d.x; cache.dy=d.y; cache.dz=d.z;
+  }
+  cache.cells.resize(state_.native.cells.size());
+  for(std::size_t i=0;i<cache.cells.size();++i)syncCell(cache,i);
+  cache.cellEpoch=state_.native.cellEpoch;
+  cache.valid=true;
+  return cache;
 }
-void NativeCreatureGeometry::sync(){
-  if(!synced_ || syncedEpoch_!=state_.native.cellEpoch || cells_.size()!=state_.native.cells.size())
-    refresh();
+reconstruction::CellValidityMapView NativeCreatureGeometry::view(){
+  auto &cache=ensureCache();
+  auto d=state_.world.dimensions;
+  return {{ {d.x,d.y,d.z},cache.cells.data(),cache.cells.size(),cache.rows.data(),cache.rows.size(),cache.layers.data(),cache.layers.size(),d.x*d.y,d.z},profile_.terrain.data(),profile_.terrain.size()};
 }
-reconstruction::CellValidityMapView NativeCreatureGeometry::view(){sync();auto d=state_.world.dimensions;return {{ {d.x,d.y,d.z},cells_.data(),cells_.size(),rows_.data(),rows_.size(),layers_.data(),layers_.size(),d.x*d.y,d.z},profile_.terrain.data(),profile_.terrain.size()};}
 reconstruction::CreatureAcceptanceState NativeCreatureGeometry::actor(unsigned slot) const{
   const auto &a=state_.world.creatures.at(slot);const auto &t=profile_.types.at(a.ai.type);
   if(a.width!=unsigned(t.width)||a.height!=unsigned(t.height))throw std::invalid_argument("native actor definition shape differs");
@@ -102,27 +115,32 @@ bool NativeCreatureGeometry::reach(const model::AutonomousCreature &a,const mode
 }
 void NativeCreatureGeometry::reserve(const model::AutonomousCreature &a,model::Cell p,bool add){
   auto d=state_.world.dimensions;
-  const bool keepSynced=synced_ && syncedEpoch_==state_.native.cellEpoch && cells_.size()==state_.native.cells.size();
+  auto &slot=state_.native.geometryCache;
+  const bool keepSynced=slot && slot.use_count()==1 && slot->valid &&
+      slot->cellEpoch==state_.native.cellEpoch &&
+      slot->dx==d.x && slot->dy==d.y && slot->dz==d.z &&
+      slot->cells.size()==state_.native.cells.size();
+  if(!keepSynced)slot.reset();
   for(unsigned y=0;y<a.width;++y)for(unsigned x=0;x<a.width;++x)for(unsigned z=0;z<a.height&&p.z+int(z)<d.z;++z){
     auto q=p;q.x=(p.x+int(x))%d.x;q.y=(p.y+int(y))%d.y;q.z+=z;
     const auto idx=index(state_,q);
     auto &c=state_.native.cells.at(idx);
     if(add){if((c.flags&3)&&c.occupant!=0xffff&&c.occupant!=a.ai.slot+1)throw std::invalid_argument("native occupancy reservation conflicts");c.flags|=(x==0&&y==0&&z==0)?1u:2u;c.occupant=a.ai.slot+1;}
     else if(c.occupant==a.ai.slot+1){c.flags&=std::uint16_t(~3u);c.occupant=0xffff;if(y==0&&c.kind&&profile_.terrain.at(c.kind).classification_94==16)c.flags|=1;}
-    if(keepSynced)syncCell(idx);
+    if(keepSynced)syncCell(*slot,idx);
   }
   const auto baseIdx=index(state_,p);
   auto &base=state_.native.cells.at(baseIdx);
   if(add)base.links&=0xff7f;
   // 0x5095ec..0x50961f, admitted empty auxiliary references/object columns.
   else if(!base.kind&&base.occupant==0xffff&&!(base.flags&0x2000)&&state_.actions.objects.heads.at(baseIdx)==0xffff)base.links|=0x80;
-  if(keepSynced)syncCell(baseIdx);
+  if(keepSynced)syncCell(*slot,baseIdx);
   ++state_.native.cellEpoch;
-  if(keepSynced)syncedEpoch_=state_.native.cellEpoch;
+  if(keepSynced)slot->cellEpoch=state_.native.cellEpoch;
 }
 void NativeCreatureGeometry::snap(model::AutonomousCreature &a,model::Cell p){model::snapCreaturePosition(a,p,unsigned(profile_.types.at(a.ai.type).width),{[this](auto q){return state_.native.cells.at(index(state_,q)).kind;},[this](unsigned kind){return profile_.terrain.at(kind).classification_94;},[this](auto q){return height(q,2);}});}
 std::shared_ptr<reconstruction::RouteWorldSnapshot> NativeCreatureGeometry::snapshot(const model::AutonomousCreature &a,model::Cell target){
-  sync();auto s=std::make_shared<reconstruction::RouteWorldSnapshot>();auto d=state_.world.dimensions;const auto &t=profile_.types.at(a.ai.type);s->dimensions={d.x,d.y,d.z};s->rows=rows_;s->layers=layers_;s->plane_stride=d.x*d.y;s->boundary=profile_.boundary;s->object_token=a.ai.slot+1;s->cell_base=0x20000000;s->default_scalar=profile_.defaultScalar;s->slope_global=t.scalar.slope_global;s->target=coordinates(target);s->cells=cells_;s->terrain=profile_.terrain;
+  auto &cache=ensureCache();auto s=std::make_shared<reconstruction::RouteWorldSnapshot>();auto d=state_.world.dimensions;const auto &t=profile_.types.at(a.ai.type);s->dimensions={d.x,d.y,d.z};s->rows=cache.rows;s->layers=cache.layers;s->plane_stride=d.x*d.y;s->boundary=profile_.boundary;s->object_token=a.ai.slot+1;s->cell_base=0x20000000;s->default_scalar=profile_.defaultScalar;s->slope_global=t.scalar.slope_global;s->target=coordinates(target);s->cells=cache.cells;s->terrain=profile_.terrain;
   put(&s->object,0,int(a.ai.slot+1));put(&s->object,8,a.ai.position.x);put(&s->object,12,a.ai.position.y);put(&s->object,16,a.ai.position.z);put(&s->object,0xa8,a.ai.type);put(&s->object,0x104,a.flag104);put(&s->object,0x5ec,a.ai.behavior);put(&s->object,0x723,std::uint8_t(a.block723));put(&s->object,0x608,state_.actions.motion.at(a.ai.slot).direction);put(&s->object,0x778,state_.maintenance.at(a.ai.slot).status778);put(&s->object,0x77c,state_.maintenance.at(a.ai.slot).status77c);
   put(s->scalar_type.data(),8,t.width);put(s->scalar_type.data(),12,t.height);put(s->scalar_type.data(),0x44,t.movementKind);put(s->scalar_type.data(),0x3c,t.scalar.type_3c);put(s->scalar_type.data(),0x10,t.scalar.type_10);std::memcpy(s->scalar_type.data()+0xd8,t.scalar.type_d8.data(),48*4);
   put(s->generator_type.data(),0x589,t.routeCostFactor);put(s->generator_type.data(),0x5ad,unsigned(t.routeFlagPenalty));return s;

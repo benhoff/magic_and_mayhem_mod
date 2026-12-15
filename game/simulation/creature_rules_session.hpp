@@ -17,6 +17,13 @@ struct CreatureRuleEvent {
   std::optional<Handle> target;
   std::int32_t value = 0;
 };
+// Opaque in-memory continuation owned by CreatureRuleSession between ticks.
+// Enables zero-serialization stepping while preserving copy/rollback semantics
+// and lazy materialization of State::systems on snapshot/save.
+struct LiveRuleState {
+  virtual ~LiveRuleState() = default;
+  virtual std::unique_ptr<LiveRuleState> clone() const = 0;
+};
 // Rules own a versioned, portable State.systems continuation. The game service
 // owns admission, entity generations and atomic publication, independently of
 // Qt, reconstructed builds, asset paths and legacy runtime adapters.
@@ -27,16 +34,30 @@ public:
   virtual void validate(const State &) const = 0;
   virtual std::vector<CreatureRuleEvent> step(State &, TickInput) const = 0;
   virtual void command(State &, const CreatureIntent &) const = 0;
+
+  // Optional live in-memory hooks. Returning nullptr from hydrate() retains
+  // the baseline per-tick State::systems serialization path.
+  virtual std::unique_ptr<LiveRuleState> hydrate(const State &) const { return {}; }
+  virtual void materialize(const LiveRuleState &, Bytes &) const {}
+  virtual std::vector<CreatureRuleEvent> stepLive(State &, LiveRuleState &, TickInput) const;
+  virtual void commandLive(State &, LiveRuleState &, const CreatureIntent &) const;
 };
 class CreatureRuleSession {
-  World world_;
+  mutable World world_;
   std::shared_ptr<const CreatureRuleRuntime> rules_;
+  std::shared_ptr<const LiveRuleState> live_;
+  mutable bool systemsMaterialized_ = true;
 
 public:
   CreatureRuleSession(std::shared_ptr<const CreatureRuleRuntime>, Bytes profile,
                       std::uint32_t seed = 1, std::uint32_t capacity = 64);
   CreatureRuleSession(World, std::shared_ptr<const CreatureRuleRuntime>);
-  const World &world() const { return world_; }
+  // Materializes State::systems lazily if a live in-memory continuation is active.
+  const World &world() const;
+  // Lightweight view for entity/tick/campaign inspection without encoding State::systems.
+  const World &worldView() const { return world_; }
+  const LiveRuleState *liveState() const { return live_.get(); }
+  std::shared_ptr<const LiveRuleState> sharedLiveState() const { return live_; }
   std::vector<CreatureRuleEvent> step(TickInput = {});
   void command(const CreatureIntent &);
 };

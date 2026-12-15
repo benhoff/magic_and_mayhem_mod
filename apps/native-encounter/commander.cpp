@@ -10,8 +10,14 @@ using namespace cs::model;
 using Session = game::CreatureRuleSession;
 using Kind = game::CreatureOrderKind;
 
+std::shared_ptr<const cs::Continuation> readContinuation(const Session &session) {
+  if (auto live = cs::sharedContinuation(session))
+    return live;
+  return std::make_shared<const cs::Continuation>(cs::decode(session.world().state().systems));
+}
+
 bool live(const Session &session, const cs::Continuation &c, game::Handle h) {
-  const auto *entity = session.world().find(h);
+  const auto *entity = session.worldView().find(h);
   if (!entity || entity->family != game::Family::creature)
     return false;
   const auto &a = c.world.creatures.at(h.slot).ai;
@@ -68,7 +74,8 @@ bool moveOne(Session &candidate, const cs::Continuation &state, game::Handle han
     return false;
   const game::Point destination{cell.x, cell.y, cell.z};
   candidate.command({handle, Kind::move, destination, {}, queued});
-  const auto accepted = cs::decode(candidate.world().state().systems);
+  const auto acceptedPtr = readContinuation(candidate);
+  const auto &accepted = *acceptedPtr;
   const auto &mover = accepted.world.creatures.at(handle.slot);
   const auto &execution = accepted.execution.at(handle.slot);
   if (queued) {
@@ -95,8 +102,8 @@ bool moveOne(Session &candidate, const cs::Continuation &state, game::Handle han
     const auto origin = actor.ai.position;
     candidate.command({handle, Kind::move, {origin.x, origin.y, origin.z}, {}, true});
     candidate.command({handle, Kind::move, destination, {}, true});
-    const auto cycling = cs::decode(candidate.world().state().systems);
-    const auto &q = cycling.execution.at(handle.slot);
+    const auto cyclingPtr = readContinuation(candidate);
+    const auto &q = cyclingPtr->execution.at(handle.slot);
     if (q.orders.size() != 2 || !q.orders.front().repeat ||
         q.orderCursor != q.orders.front().serial || !(q.orders.back().destination == origin))
       return false;
@@ -111,7 +118,8 @@ bool attackOne(Session &candidate, const cs::Continuation &state, game::Handle h
   if (queued && !canQueueAttack(from, before))
     return false;
   candidate.command({handle, Kind::attack, {}, target, queued});
-  const auto accepted = cs::decode(candidate.world().state().systems);
+  const auto acceptedPtr = readContinuation(candidate);
+  const auto &accepted = *acceptedPtr;
   const auto &actor = accepted.world.creatures.at(handle.slot).ai;
   if (queued) {
     const auto &execution = accepted.execution.at(handle.slot);
@@ -143,7 +151,8 @@ bool attackOne(Session &candidate, const cs::Continuation &state, game::Handle h
 bool moveGroup(Session &session, const cs::NativeCreatureProfile &profile,
                std::vector<game::Handle> group, game::Point anchor, Formation formation,
                bool queued, bool patrol) {
-  auto state = cs::decode(session.world().state().systems);
+  auto statePtr = readContinuation(session);
+  auto state = *statePtr;
   if ((queued && patrol) || !admitted(session, state, group, patrol))
     return false;
   const auto d = state.world.dimensions;
@@ -190,7 +199,8 @@ bool moveGroup(Session &session, const cs::NativeCreatureProfile &profile,
 
 bool targetGroup(Session &session, const std::vector<game::Handle> &group,
                  game::Handle target, bool queued, bool guard) {
-  const auto state = cs::decode(session.world().state().systems);
+  const auto statePtr = readContinuation(session);
+  const auto &state = *statePtr;
   if ((guard && queued) || !admitted(session, state, group, guard) || !live(session, state, target))
     return false;
   const auto &recipient = state.world.creatures.at(target.slot).ai;
@@ -204,8 +214,8 @@ bool targetGroup(Session &session, const std::vector<game::Handle> &group,
         return false;
       candidate.command({handle, Kind::clear, {}, {}});
       candidate.command({handle, Kind::follow, {}, target});
-      const auto after = cs::decode(candidate.world().state().systems);
-      if (after.execution.at(handle.slot).follow != int(target.slot))
+      const auto afterPtr = readContinuation(candidate);
+      if (afterPtr->execution.at(handle.slot).follow != int(target.slot))
         return false;
     } else if (!attackOne(candidate, state, handle, target, queued))
       return false;

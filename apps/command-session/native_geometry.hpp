@@ -6,14 +6,9 @@ namespace mnm::command_session {
 class NativeCreatureGeometry {
   Continuation &state_;
   const NativeCreatureProfile &profile_;
-  std::vector<reconstruction::OccupancyCell> cells_;
-  std::vector<int> rows_,layers_;
-  std::uint64_t syncedEpoch_=0;
-  bool synced_=false;
   reconstruction::CellValidityMapView view();
-  void refresh();
-  void sync();
-  void syncCell(std::size_t idx);
+  NativeProviderState::NativeOccupancyCache &ensureCache();
+  void syncCell(NativeProviderState::NativeOccupancyCache &cache, std::size_t idx);
 public:
   NativeCreatureGeometry(Continuation &,const NativeCreatureProfile &);
   reconstruction::CreatureAcceptanceState actor(unsigned) const;

@@ -121,10 +121,12 @@ struct TickReport {bool advanced=false; std::uint32_t applied=0,rejected=0; std:
 // A system reads staged state and emits explicit operations. External side effects
 // cannot be rolled back; keep this callback deterministic and state in State.
 using System = std::function<void(Phase,const State&,std::vector<Command>&)>;
+class CreatureRuleSession;
 class World {
     State state_;
     Limits limits_;
     bool stepping_=false;
+    friend class CreatureRuleSession;
 public:
     explicit World(std::uint32_t capacity=128, Limits limits={});
     const State& state() const {return state_;}

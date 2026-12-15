@@ -4,7 +4,16 @@
 #include <stdexcept>
 namespace mnm::reconstruction::combat {
 namespace {
-long double exponential(long double value) {
+#if defined(__i386__) || defined(__x86_64__)
+using InferenceReal = long double;
+#else
+// On non-x86 targets such as Linux ARM64, long double is software-emulated
+// IEEE-754 binary128. Hardware binary64 holds every float32*float32 product
+// exactly (48 <= 53 significand bits) and avoids soft-float emulation in the
+// quadratic energy loop while preserving exact per-step float32 rounding.
+using InferenceReal = double;
+#endif
+InferenceReal exponential(InferenceReal value) {
 #if defined(__i386__) || defined(__x86_64__)
   // Same x87 exp reduction as the original (rounding mode is round-to-nearest).
   long double out;
@@ -52,41 +61,49 @@ std::vector<float> inferOwnerTask(const BrainInferenceModel &m,
   for (const auto &l : m.layers) {
     for (unsigned i = 0; i < m.dimension; ++i) {
       const auto &n = l.nodes[i];
-      const long double scaled =
-          (static_cast<long double>(features[i]) - n[0]) / n[1] * 10.L;
+      const InferenceReal scaled =
+          (static_cast<InferenceReal>(features[i]) - n[0]) / n[1] * InferenceReal(10);
       // 59bee0 truncates to a signed64 result, returning its low signed DWORD.
       // Native admission rejects ranges that cannot be interpreted safely.
-      if (!std::isfinite(scaled) || scaled <= -0x1p31L || scaled >= 0x1p31L)
+      if (!std::isfinite(scaled) || scaled <= InferenceReal(-0x1p31) ||
+          scaled >= InferenceReal(0x1p31))
         throw std::invalid_argument("owner brain feature conversion bound");
       int bin = int(scaled);
       values[i] = bin < 0     ? -l.outside
                   : bin >= 10 ? l.outside
                               : n[unsigned(bin) + 2];
     }
+#if defined(__i386__) || defined(__x86_64__)
     volatile float score = 0;
-    for (unsigned row = 0; row < m.dimension; ++row)
+#else
+    float score = 0;
+#endif
+    for (unsigned row = 0; row < m.dimension; ++row) {
+      const InferenceReal rowValue = values[row];
+      const float *matrixRow = l.matrix.data() + row * m.dimension;
       for (unsigned column = 0; column < m.dimension; ++column)
         score = float(
-            static_cast<long double>(l.matrix[row * m.dimension + column]) *
-                values[column] * values[row] +
-            score);
+            static_cast<InferenceReal>(matrixRow[column]) *
+                static_cast<InferenceReal>(values[column]) * rowValue +
+            static_cast<InferenceReal>(score));
+    }
     if (!std::isfinite(float(score)))
       throw std::invalid_argument("owner brain energy overflow");
     minimum = std::min(minimum, float(score));
     scores.push_back(float(score));
   }
-  long double sum = 0;
+  InferenceReal sum = 0;
   for (auto &score : scores) {
-    const long double shifted =
-        (static_cast<long double>(score) - minimum) * .5L;
-    const long double exp = shifted >= 20.L ? 0 : exponential(-shifted);
+    const InferenceReal shifted =
+        (static_cast<InferenceReal>(score) - minimum) * InferenceReal(0.5);
+    const InferenceReal exp = shifted >= InferenceReal(20) ? 0 : exponential(-shifted);
     score = float(exp);
     sum += exp;
   }
   if (!std::isfinite(sum) || sum <= 0)
     throw std::invalid_argument("owner brain normalization");
   for (auto &score : scores)
-    score = float(static_cast<long double>(score) / sum);
+    score = float(static_cast<InferenceReal>(score) / sum);
   return scores;
 }
 float ownerTaskValue(const std::array<float, 3> &p,

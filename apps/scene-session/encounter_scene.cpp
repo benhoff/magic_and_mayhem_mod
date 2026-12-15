@@ -152,9 +152,13 @@ void EncounterScene::publishState(const command_session::Continuation &state) {
 }
 
 const command_session::Continuation &EncounterScene::committed() const {
-  if (!current_)
-    current_ = std::make_shared<const command_session::Continuation>(
-        command_session::decode(world().state().systems));
+  if (!current_) {
+    if (auto live = command_session::sharedContinuation(simulation_))
+      current_ = std::move(live);
+    else
+      current_ = std::make_shared<const command_session::Continuation>(
+          command_session::decode(world().state().systems));
+  }
   return *current_;
 }
 
@@ -178,12 +182,12 @@ std::optional<BattleStatus> EncounterScene::battle() const {
                       health(0), health(3), w.admission.resource.at(0) / 256u,
                       w.controllers[0].maximumMana, w.admission.spells.at(17).cost,
                       w.admission.spells.at(41).cost, w.admission.spells.at(73).cost};
-  if (encounter::isRosterBattle(world().state().campaign)) {
+  if (encounter::isRosterBattle(simulation_.worldView().state().campaign)) {
     status.roster = true;
     status.faunCost = w.admission.spells.at(19).cost;
     status.bloodLustCost = w.admission.spells.at(42).cost;
   }
-  if (encounter::isManaBattle(world().state().campaign)) {
+  if (encounter::isManaBattle(simulation_.worldView().state().campaign)) {
     const auto site = encounter::manaSite(c);
     const auto point = site.center;
     status.power = BattlePower{{point.x, point.y, point.z}, site.player, site.enemy,
@@ -197,7 +201,7 @@ void EncounterScene::cast(SceneIdentity wizard, unsigned spell,
                           std::optional<SceneIdentity> target) {
   const auto status = battle();
   if (!status || status->result != BattleResult::playing || !(wizard == status->wizard) ||
-      (target && !selectable(*target)) || tick_ != world().state().tick)
+      (target && !selectable(*target)) || tick_ != simulation_.worldView().state().tick)
     throw std::invalid_argument("Cast requires a live wizard and current target");
   game::CreatureIntent intent{{wizard.slot, wizard.generation}, game::CreatureOrderKind::cast, {}, {}};
   intent.spell = spell;
@@ -205,8 +209,10 @@ void EncounterScene::cast(SceneIdentity wizard, unsigned spell,
     intent.target = game::Handle{target->slot, target->generation};
   auto candidate = simulation_;
   candidate.command(intent);
-  auto state = std::make_shared<const command_session::Continuation>(
-      command_session::decode(candidate.world().state().systems));
+  auto state = command_session::sharedContinuation(candidate);
+  if (!state)
+    state = std::make_shared<const command_session::Continuation>(
+        command_session::decode(candidate.world().state().systems));
   publishState(*state);
   simulation_ = std::move(candidate);
   current_ = std::move(state);
@@ -278,12 +284,12 @@ game::CommitResult EncounterScene::save(const std::filesystem::path &path) const
 
 bool EncounterScene::selectable(SceneIdentity identity) const {
   const auto &state = committed();
-  return liveCreature(world(), state, identity) != nullptr;
+  return liveCreature(simulation_.worldView(), state, identity) != nullptr;
 }
 
 std::optional<EncounterOrders> EncounterScene::ordersFor(SceneIdentity identity) const {
   const auto &state = committed();
-  const auto *actor = liveCreature(world(), state, identity);
+  const auto *actor = liveCreature(simulation_.worldView(), state, identity);
   if (!actor || state.native.tick != tick_)
     return {};
 
@@ -293,7 +299,7 @@ std::optional<EncounterOrders> EncounterScene::ordersFor(SceneIdentity identity)
       return game::Point{cell.x, cell.y, cell.z};
     if (kind == 3 && target >= 0 && std::size_t(target) < state.generations.size()) {
       const game::Handle handle{unsigned(target), state.generations.at(target)};
-      const auto *entity = world().find(handle);
+      const auto *entity = simulation_.worldView().find(handle);
       if (entity && entity->family == game::Family::creature)
         return SceneIdentity{entity->family, handle.slot, handle.generation};
     }

@@ -156,6 +156,26 @@ int main() try {
     faults->topology=faults->reentry=false;
     intent(bad,game::CreatureOrderKind::clear);need(command_session::decode(bad.world().state().systems).execution[0].orders.empty(),"clear did not recover refused queue");
   }
+  // Verify lazy live-continuation stepping stays unmaterialized across ticks
+  // and matches per-tick snapshot/reload bit-for-bit when materialized.
+  {
+    game::CreatureRuleSession liveOnly(rules,profile,23,3);
+    game::CreatureRuleSession roundTrip(rules,profile,23,3);
+    need(command_session::liveContinuation(liveOnly)!=nullptr,"live continuation missing");
+    intent(liveOnly,game::CreatureOrderKind::move,{4,2,0});
+    intent(roundTrip,game::CreatureOrderKind::move,{4,2,0});
+    need(liveOnly.worldView().state().systems.empty(),"command eagerly serialized systems");
+    for(unsigned i=0;i<40;++i){
+      game::TickInput input{true,i%7==0,i%5==0};
+      liveOnly.step(input);
+      need(liveOnly.worldView().state().systems.empty(),"live step eagerly serialized systems");
+      roundTrip.step(input);
+      game::World reloaded(0);reloaded.restore(game::decodeSnapshot(snapshot(roundTrip)));
+      roundTrip=game::CreatureRuleSession(std::move(reloaded),rules);
+    }
+    need(snapshot(liveOnly)==snapshot(roundTrip),"live continuation diverged from per-tick serialized stepping");
+    need(!liveOnly.worldView().state().systems.empty(),"world() did not cache materialized systems");
+  }
   std::uint64_t digest=1469598103934665603ull;
   for(auto byte:snapshot(resumed))digest=(digest^byte)*1099511628211ull;
   std::cout<<"{\"success\":true,\"snapshot_digest\":"<<digest<<",\"restored_ticks\":80,\"semantic_commands\":5,\"unsafe_queue_rollbacks\":3,\"generation_guards\":true,\"portable_continuation\":true,\"no_wine\":true}\n";
