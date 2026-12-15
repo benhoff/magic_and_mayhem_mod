@@ -210,9 +210,13 @@ void testCampaignWindowEndToEnd(const std::filesystem::path &assetsRoot) {
       window.battleWindow()->findChild<QPushButton *>("nativeDialogueContinue");
   require(dlgCard != nullptr && !dlgCard->isHidden() && dlgContinue != nullptr,
           "Campaign region battle must show opening Hermes NativeDialogueCardWidget");
+  require(window.campaignMusic() != nullptr && window.campaignMusic()->ducked(),
+          "Opening Hermes briefing card must duck campaign battle music");
   dlgContinue->click();
   QApplication::processEvents();
   require(dlgCard->isHidden(), "Clicking Continue must dismiss Hermes briefing card");
+  require(window.campaignMusic() != nullptr && !window.campaignMusic()->ducked(),
+          "Dismissing Hermes briefing card must restore unducked campaign battle music");
 
   // 3c. Verify in-battle Menu button opens MiniMenuWidget (Campaign mode), supports
   // Preferences + SaveGame round-trips, and resumes battle cleanly on Cancel.

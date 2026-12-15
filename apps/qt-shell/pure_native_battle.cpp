@@ -641,8 +641,9 @@ void PureNativeBattleWindow::stepSession() {
   const auto before = lastAudioSnapshot_;
   session_->step();
   const auto status = session_->battle();
+  const auto vis = session_->minimapVisibility();
   const auto after =
-      mnm::shell::captureBattleAudioSnapshot(session_->committed(), status);
+      mnm::shell::captureBattleAudioSnapshot(session_->committed(), status, &vis);
   lastAudioSnapshot_ = after;
   if (const auto m = session_->missionStatus(); m && m->pausedForDialogue) {
     if (timer_->isActive()) {
@@ -658,6 +659,8 @@ void PureNativeBattleWindow::stepSession() {
   } else if (after.interruptions > before.interruptions) {
     feedback_ = QStringLiteral("Cast interrupted!");
   }
+  syncAudioListener();
+  syncDialogueMusicDucking();
   if (audio_)
     audio_->observeTransition(before, after);
   if (music_ && before.result == BattleResult::playing && after.result != BattleResult::playing) {
@@ -876,6 +879,7 @@ void PureNativeBattleWindow::showDialogueCard(const HudDialogueCardSnapshot &car
   if (router_)
     router_->setSuspended(true);
   syncNativeDialogueOverlay();
+  syncDialogueMusicDucking();
   refreshHudOnly();
 }
 
@@ -886,7 +890,32 @@ void PureNativeBattleWindow::clearDialogueCard() {
   if (dialogueCard_)
     dialogueCard_->clearCard();
   syncRouterSuspension();
+  syncDialogueMusicDucking();
   refreshHudOnly();
+}
+
+void PureNativeBattleWindow::syncAudioListener() {
+  if (!audio_ || !session_)
+    return;
+  const auto &cam = session_->scene().camera();
+  mnm::audio::SpatialListener2D listener;
+  listener.x = float(cam.column);
+  listener.y = float(cam.row);
+  listener.orientation = std::uint8_t(cam.view & 3u);
+  listener.isometric = true;
+  audio_->setListener(listener);
+}
+
+void PureNativeBattleWindow::syncDialogueMusicDucking() {
+  const bool missionDlg =
+      session_ && session_->missionStatus() && session_->missionStatus()->pausedForDialogue;
+  const bool active = (nativeDialogue_ && nativeDialogue_->active) || missionDlg;
+  if (active == dialogueDucked_)
+    return;
+  dialogueDucked_ = active;
+  if (music_)
+    music_->setDucked(active);
+  Q_EMIT dialogueActiveChanged(active);
 }
 
 void PureNativeBattleWindow::syncNativeDialogueOverlay() {
@@ -938,6 +967,7 @@ bool PureNativeBattleWindow::acknowledgeActiveMissionDialogue() {
   if (ok) {
     dialogue_.reset();
     feedback_ = QStringLiteral("Dialogue acknowledged");
+    syncDialogueMusicDucking();
     display();
   }
   return ok;
@@ -1170,10 +1200,14 @@ void PureNativeBattleWindow::start(std::optional<std::filesystem::path> checkpoi
 
   // Release any previous GPU frame lease before destroying the previous GlBlitter.
   viewport_->setGpuFrame({});
+  if (audio_)
+    audio_->clearLoops();
   session_ = std::move(next);
   gpuDirect_ = useSharedGl;
+  syncAudioListener();
+  const auto vis = session_->minimapVisibility();
   lastAudioSnapshot_ =
-      mnm::shell::captureBattleAudioSnapshot(session_->committed(), session_->battle());
+      mnm::shell::captureBattleAudioSnapshot(session_->committed(), session_->battle(), &vis);
   if (music_) {
     const std::string musicLabel =
         !status->realmLabel.empty() ? status->realmLabel : std::string("Celtic/Plains");
@@ -1205,6 +1239,7 @@ void PureNativeBattleWindow::start(std::optional<std::filesystem::path> checkpoi
     if (router_)
       router_->setSuspended(true);
   }
+  syncDialogueMusicDucking();
   if (missionInfo) {
     feedback_ = checkpoint
                     ? QStringLiteral("Mission checkpoint resumed (%1, tick %2)")
@@ -1472,11 +1507,28 @@ void PureNativeBattleWindow::handleAimClick(unsigned spell, const QPoint &widget
     return;
   }
   const auto after = session_->battle();
+  const auto vis = session_->minimapVisibility();
   lastAudioSnapshot_ =
-      mnm::shell::captureBattleAudioSnapshot(session_->committed(), after);
+      mnm::shell::captureBattleAudioSnapshot(session_->committed(), after, &vis);
   if (audio_) {
-    if (!audio_->playSpell(spell, mnm::audio::SpellSoundPhase::cast, -400))
+    mnm::audio::SpatialEmitter2D em;
+    em.baseAttenuation = -400;
+    bool hasPos = false;
+    if (const auto ground = session_->pickGround(scenePos->x(), scenePos->y())) {
+      em.x = float(ground->x);
+      em.y = float(ground->y);
+      hasPos = true;
+    } else if (status.wizard.slot < session_->committed().world.creatures.size()) {
+      const auto wp = session_->committed().world.creatures[status.wizard.slot].ai.position;
+      em.x = float(wp.x);
+      em.y = float(wp.y);
+      hasPos = true;
+    }
+    const bool played = hasPos ? audio_->playSpellAt(spell, mnm::audio::SpellSoundPhase::cast, em)
+                               : audio_->playSpell(spell, mnm::audio::SpellSoundPhase::cast, -400);
+    if (!played)
       audio_->play(mnm::shell::audioCueForSpell(spell), -400);
+    audio_->syncLoops(lastAudioSnapshot_.activeLoopEmitters);
   }
   const QString sname = QString::fromLatin1(spellName(spell));
   if (after && after->pendingCast && after->pendingCast->spellId == spell) {
@@ -1617,6 +1669,7 @@ void PureNativeBattleWindow::display() {
     viewport_->setFrame(session_->present(), ++frameGeneration_, frameNonce_);
   }
 
+  syncAudioListener();
   refreshHudOnly();
   if (router_)
     router_->refreshCursor();
@@ -1698,6 +1751,7 @@ void PureNativeBattleWindow::stepBenchmarkTick() {
           .count();
 
   const auto hudStart = std::chrono::steady_clock::now();
+  syncAudioListener();
   refreshHudOnly();
   if (router_)
     router_->refreshCursor();
@@ -1845,6 +1899,10 @@ QWidget *createEmbeddedPureNativeBattle(PureNativeEmbeddedBattleSpec spec, QWidg
   if (spec.onMenuRequested) {
     QObject::connect(window, &PureNativeBattleWindow::menuRequested, window,
                      [cb = std::move(spec.onMenuRequested)] { cb(); });
+  }
+  if (spec.onDialogueActiveChanged) {
+    QObject::connect(window, &PureNativeBattleWindow::dialogueActiveChanged, window,
+                     [cb = std::move(spec.onDialogueActiveChanged)](bool active) { cb(active); });
   }
   return window;
 }

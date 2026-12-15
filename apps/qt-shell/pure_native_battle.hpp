@@ -126,6 +126,7 @@ Q_SIGNALS:
   void battleOutcomeContinued(bool victory, std::uint32_t ticksElapsed);
   void exitBattleRequested();
   void menuRequested();
+  void dialogueActiveChanged(bool active);
 
 protected:
   void showEvent(QShowEvent *event) override;
@@ -154,6 +155,8 @@ private:
   void display();
   void refreshHudOnly();
   void syncNativeDialogueOverlay();
+  void syncAudioListener();
+  void syncDialogueMusicDucking();
   void openStandalonePreferences();
   void syncRouterSuspension();
   void action(const std::function<void()> &run);
@@ -198,6 +201,7 @@ private:
   PreferencesWidget *preferencesOverlay_ = nullptr;
   PreferencesWidget::Settings preferences_;
   bool creatureTitlesVisible_ = true;
+  bool dialogueDucked_ = false;
   std::uint32_t confirmModalSeq_ = 0;
   std::function<void()> pendingConfirmYes_;
   bool resumeAfterDialogue_ = false;

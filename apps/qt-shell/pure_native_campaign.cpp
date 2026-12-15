@@ -551,6 +551,8 @@ bool PureNativeCampaignWindow::openRegionEntry(const QString &regionId, QString 
 }
 
 void PureNativeCampaignWindow::teardownActiveBattle() {
+  if (music_)
+    music_->setDucked(false);
   if (battle_) {
     stack_->removeWidget(battle_);
     delete battle_;
@@ -632,6 +634,10 @@ bool PureNativeCampaignWindow::launchRegionBattle(const QString &regionId,
     QString err;
     if (!openMiniMenu(&err))
       statusBar()->showMessage(QStringLiteral("Battle menu failed: %1").arg(err));
+  };
+  spec.onDialogueActiveChanged = [this](bool active) {
+    if (music_)
+      music_->setDucked(active);
   };
 
   try {
@@ -1212,6 +1218,10 @@ bool PureNativeCampaignWindow::launchQuickBattle(
     QString err;
     if (!openMiniMenu(&err))
       statusBar()->showMessage(QStringLiteral("Battle menu failed: %1").arg(err));
+  };
+  spec.onDialogueActiveChanged = [this](bool active) {
+    if (music_)
+      music_->setDucked(active);
   };
 
   try {

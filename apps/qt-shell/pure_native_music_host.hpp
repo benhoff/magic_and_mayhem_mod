@@ -35,6 +35,8 @@ public:
   bool muted() const;
   void setMasterVolumeAttenuation(int attenuation);
   int masterVolumeAttenuation() const { return masterVolumeAttenuation_; }
+  void setDucked(bool ducked, std::uint16_t duckPermille = 400);
+  bool ducked() const;
   bool active() const { return bool(controller_); }
   bool audible() const { return audible_; }
   bool hasPreparedTracks() const { return hasPreparedTracks_; }
@@ -53,6 +55,8 @@ private:
   bool audible_ = false;
   bool hasPreparedTracks_ = false;
   bool muted_ = false;
+  bool ducked_ = false;
+  std::uint16_t duckPermille_ = 400;
   int masterVolumeAttenuation_ = -1500;
   QString error_;
 };

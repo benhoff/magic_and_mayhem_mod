@@ -56,6 +56,7 @@ struct PureNativeEmbeddedBattleSpec {
   std::function<void(bool victory, std::uint32_t ticksElapsed)> onOutcomeContinued;
   std::function<void()> onExitRequested;
   std::function<void()> onMenuRequested;
+  std::function<void(bool active)> onDialogueActiveChanged;
 };
 
 struct EmbeddedPureNativeBattleSummary {

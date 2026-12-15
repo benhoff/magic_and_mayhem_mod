@@ -98,6 +98,31 @@ void testScenarioCatalogAndNativeAudio(const fs::path &install) {
   audio.observeTransition(before, after);
   check(audio.playedCount() >= 10,
         "transition observer should trigger species death/hit/mana + S6 bury/lightning/item/interrupt cues");
+
+  // Verify 2D spatial audio distance culling + managed spell loop lifecycle.
+  audio.setListener({10.0f, 10.0f, 0u, true});
+  check(audio.playSpellAt(41u, mnm::audio::SpellSoundPhase::cast, {12.0f, 10.0f, false, -400}),
+        "near spatial spell should play");
+  const auto culledBefore = audio.culledDistanceCount();
+  check(!audio.playSpellAt(41u, mnm::audio::SpellSoundPhase::cast, {200.0f, 200.0f, false, -400}),
+        "out-of-range spatial spell must be culled");
+  check(audio.culledDistanceCount() == culledBefore + 1u,
+        "culled spatial spell must increment culledDistanceCount");
+
+  // Totem of Life (spell 69) managed loop: audible near listener, suspended far away, stopped on sync({}).
+  audio.syncLoops({{1u, 69u, 11.0f, 10.0f, false}});
+  check(audio.activeLoopCount() == 1u && audio.audibleLoopCount() == 1u,
+        "nearby Totem of Life must start an audible managed loop");
+  audio.setListener({180.0f, 180.0f, 0u, true});
+  check(audio.activeLoopCount() == 1u && audio.audibleLoopCount() == 0u,
+        "moving listener out of range must suspend managed loop voice");
+  audio.setListener({10.0f, 10.0f, 0u, true});
+  check(audio.activeLoopCount() == 1u && audio.audibleLoopCount() == 1u,
+        "moving listener back in range must resume managed loop voice");
+  audio.syncLoops({});
+  check(audio.activeLoopCount() == 0u && audio.audibleLoopCount() == 0u,
+        "empty emitter list must stop and retire managed loop");
+
   audio.stop();
   check(!audio.running(), "audio stop");
 }
@@ -402,6 +427,12 @@ void testWindowIntegrationAndCoordinateMapping(const fs::path &install) {
             window.dialogueCardWidget()->activeEventId() == 42u &&
             !window.dialogueCardWidget()->isHidden(),
         "NativeDialogueCardWidget must activate in PureNativeBattleWindow");
+  check(window.battleAudio() != nullptr && window.battleAudio()->listener().isometric &&
+            int(window.battleAudio()->listener().x) == int(window.session()->scene().camera().column) &&
+            int(window.battleAudio()->listener().y) == int(window.session()->scene().camera().row),
+        "PureNativeBattleWindow must keep 2D audio listener synced to isometric camera");
+  check(window.battleMusic() != nullptr && window.battleMusic()->ducked(),
+        "Opening dialogue card must duck standalone battle music");
   auto *contBtn = window.dialogueCardWidget()->findChild<QPushButton *>("nativeDialogueContinue");
   check(contBtn != nullptr, "nativeDialogueContinue button missing");
   contBtn->click();
@@ -409,6 +440,8 @@ void testWindowIntegrationAndCoordinateMapping(const fs::path &install) {
   check(window.dialogueCardWidget()->activeEventId() == 0u &&
             window.dialogueCardWidget()->isHidden(),
         "Clicking Continue must dismiss NativeDialogueCardWidget");
+  check(window.battleMusic() != nullptr && !window.battleMusic()->ducked(),
+        "Dismissing dialogue card must restore unducked battle music");
 
   // Verify pure-Qt NativeConfirmModal opens on Restart in progress ("No" cancels, "Yes" restarts).
   auto *restartBtn = window.findChild<QPushButton *>("Restart");

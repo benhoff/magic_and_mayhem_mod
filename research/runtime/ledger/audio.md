@@ -3,6 +3,53 @@
 Record new PCM decoding, audio playback, sound effects, and music milestones
 here (newest first).
 
+## Pure-native battle 2D spatial audio, managed hazard/totem loops & dialogue music ducking, 2026-12-15
+
+Wired the pure-native `SoundCatalogPlayer` 2D spatialization/loop APIs and
+`RealmMusicController` music ducking into the live Qt battle and campaign
+shells (`apps/qt-shell/`):
+
+- **Camera-synced 2D spatial battle SFX & fog-of-war awareness
+  (`apps/qt-shell/pure_native_battle_audio.{hpp,cpp}`,
+  `apps/qt-shell/pure_native_battle.{hpp,cpp}`):**
+  - Extended `BattleAudioSnapshot` / `captureBattleAudioSnapshot(..., minimapVisibility)`
+    with emitter cell coordinates and fog-of-war `inDarkness` flags for wizards,
+    species summons/deaths, projectiles (fireball/lightning/bombardment),
+    persistent hazards, and totems.
+  - Added `setListener`, `listener`, `playSpellAt`, `playSpeciesAt`,
+    `syncLoops`, `clearLoops`, `activeLoopCount`, `audibleLoopCount`, and
+    `culledDistanceCount` on `PureNativeBattleAudio`, syncing the 4-quadrant
+    isometric listener to `session_->scene().camera()` on start, tick, display,
+    and aim casts.
+  - Managed persistent spell loops (`persistentZone` + `totem`) are reconciled
+    against active scene emitters each tick, automatically suspending out-of-range
+    voices, resuming when back in range, and clearing on battle restart/end.
+- **Dialogue music ducking (`apps/qt-shell/pure_native_music_host.{hpp,cpp}`,
+  `apps/qt-shell/pure_native_battle_entry.hpp`,
+  `apps/qt-shell/pure_native_battle.{hpp,cpp}`,
+  `apps/qt-shell/pure_native_campaign.cpp`):**
+  - Exposed `PureNativeMusicHost::setDucked(bool, uint16_t)` / `ducked()`
+    forwarding to `RealmMusicController::setDucked` and preserving state across
+    host restarts.
+  - Automatically ducks battle/campaign music whenever Hermes
+    (`NativeDialogueCardWidget`) or scripted mission dialogue is active, and
+    restores full volume cleanly on dismissal or embedded battle teardown.
+- **Combined-tree Xvfb verification (Clang 22.1.8 on `7c1c93afc`, zero Wine/hardware audio):**
+  - `pure-native-battle-test working/game-nocd`: passed (2D spatial near play,
+    out-of-range culling + `culledDistanceCount`, Totem of Life `69` managed
+    loop near/far suspend/resume/stop, isometric camera listener sync, and
+    standalone dialogue card music duck/unduck).
+  - `pure-native-campaign-test working/game-nocd`: passed (embedded campaign
+    Hermes dialogue music duck/unduck + existing campaign/preferences/mini-menu
+    flows).
+  - `mnm-qt-shell --native-battle spellbook --smoke-test` and
+    `mnm-qt-shell --native-campaign --smoke-test`: both exited 0 under Xvfb.
+  - `python3 -B tests/test-native-player-launcher.py`: `89/89` passed;
+    `./tools/original-manifest.sh verify`: `2,927` files verified.
+  - Scope boundary: pure-native Qt shell wiring only; live speaker audibility,
+    original DirectSound/MCI parity, and `live_equivalence` / `live_replacement`
+    remain unpromoted.
+
 ## Pure-native 2D spatial audio, managed looping cues, channel mix controls & music ducking, 2026-12-15
 
 Extended `SoundCatalogPlayer` (`audio/sound_catalog.{hpp,cpp}`) and

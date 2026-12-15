@@ -124,6 +124,7 @@ bool PureNativeMusicHost::start(const std::filesystem::path &assetsRoot,
   controller_ = std::make_unique<mnm::audio::RealmMusicController>(
       std::move(config), std::move(transport), 17u);
   controller_->setMasterVolume(attenuationToMusicLevel(masterVolumeAttenuation_));
+  controller_->setDucked(ducked_, duckPermille_);
   controller_->setMuted(muted_);
   fadeTimer_->start();
   return true;
@@ -179,6 +180,17 @@ void PureNativeMusicHost::setMasterVolumeAttenuation(int attenuation) {
   masterVolumeAttenuation_ = std::clamp(attenuation, -5000, 0);
   if (controller_)
     controller_->setMasterVolume(attenuationToMusicLevel(masterVolumeAttenuation_));
+}
+
+void PureNativeMusicHost::setDucked(bool ducked, std::uint16_t duckPermille) {
+  ducked_ = ducked;
+  duckPermille_ = std::clamp<std::uint16_t>(duckPermille, 0u, 1000u);
+  if (controller_)
+    controller_->setDucked(ducked_, duckPermille_);
+}
+
+bool PureNativeMusicHost::ducked() const {
+  return controller_ ? controller_->state().ducked : ducked_;
 }
 
 bool PureNativeMusicHost::muted() const {

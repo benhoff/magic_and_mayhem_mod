@@ -13,6 +13,8 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <unordered_map>
+#include <vector>
 
 namespace mnm::shell {
 
@@ -77,11 +79,36 @@ struct BattleAudioSnapshot {
   bool enemyWizardAlive = true;
   std::array<std::uint16_t, 32> aliveBySpecies{};
   mnm::scene::BattleResult result = mnm::scene::BattleResult::playing;
+
+  struct ActiveEventAnchor {
+    float x = 0.0f;
+    float y = 0.0f;
+    bool inDarkness = false;
+    bool valid = false;
+  };
+  struct ActiveLoopEmitter {
+    std::uint32_t key = 0;
+    std::uint32_t spellId = 0;
+    float x = 0.0f;
+    float y = 0.0f;
+    bool inDarkness = false;
+  };
+
+  ActiveEventAnchor playerWizardPos;
+  ActiveEventAnchor enemyWizardPos;
+  std::array<ActiveEventAnchor, 32> lastSpeciesPos{};
+  ActiveEventAnchor lastFireballEmitter;
+  ActiveEventAnchor lastLightningEmitter;
+  ActiveEventAnchor lastBombardmentEmitter;
+  ActiveEventAnchor lastHazardEmitter;
+  ActiveEventAnchor lastTotemEmitter;
+  std::vector<ActiveLoopEmitter> activeLoopEmitters;
 };
 
 BattleAudioSnapshot captureBattleAudioSnapshot(
     const mnm::command_session::Continuation &c,
-    const std::optional<mnm::scene::BattleStatus> &status);
+    const std::optional<mnm::scene::BattleStatus> &status,
+    const std::vector<std::uint8_t> *minimapVisibility = nullptr);
 
 // Application-layer audio adapter owning mnm::audio::SoundCatalogPlayer + QtOutput.
 // Falls back cleanly to QtOutput::startSilent() when no hardware sink exists.
@@ -104,6 +131,18 @@ public:
   bool playSystem(mnm::audio::SystemSoundCue cue,
                   std::int32_t volumeAttenuation = -450);
 
+  void setListener(const mnm::audio::SpatialListener2D &listener);
+  mnm::audio::SpatialListener2D listener() const { return listener_; }
+  bool playSpellAt(std::uint32_t spellId,
+                   mnm::audio::SpellSoundPhase phase,
+                   const mnm::audio::SpatialEmitter2D &emitter);
+  bool playSpeciesAt(std::uint32_t speciesId,
+                     mnm::audio::SpeciesSoundAction action,
+                     const mnm::audio::SpatialEmitter2D &emitter,
+                     bool enemyWizard = false);
+  void syncLoops(const std::vector<BattleAudioSnapshot::ActiveLoopEmitter> &emitters);
+  void clearLoops();
+
   void observeTransition(const BattleAudioSnapshot &before,
                          const BattleAudioSnapshot &after);
 
@@ -117,7 +156,10 @@ public:
   std::size_t catalogEntryCount() const;
   std::size_t playableEntryCount() const;
   std::size_t spellProfileCount() const;
+  std::size_t activeLoopCount() const;
+  std::size_t audibleLoopCount() const;
   std::uint64_t playedCount() const;
+  std::uint64_t culledDistanceCount() const;
   std::optional<BattleAudioCue> lastCue() const { return lastCue_; }
   std::optional<std::int32_t> lastSoundId() const;
   QString lastError() const { return error_; }
@@ -130,6 +172,8 @@ private:
   QElapsedTimer clock_;
   bool muted_ = false;
   std::int32_t masterVolume_ = -200;
+  mnm::audio::SpatialListener2D listener_{};
+  std::unordered_map<std::uint64_t, mnm::audio::SoundCatalogPlayer::LoopHandle> managedLoops_;
   std::optional<BattleAudioCue> lastCue_;
   QString error_;
 };
