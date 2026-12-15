@@ -3,6 +3,7 @@
 #include <QComboBox>
 #include <QLabel>
 #include <QPushButton>
+#include <algorithm>
 #include <filesystem>
 #include <iostream>
 #include <stdexcept>
@@ -206,8 +207,18 @@ void testSpellbookWindowS5S6(const fs::path &install) {
             window.findChild<QPushButton *>("Levitate") != nullptr,
         "expected S5+S6 spell buttons missing from PureNativeBattleWindow HUD");
 
-  // Click Summon Griffin -> enters 4-tick cast windup & displays hudCastWindup.
+  // Verify real installed SplIcons.spr icons on spell buttons and live FoW visibility.
   auto *griffinBtn = window.findChild<QPushButton *>("Summon Griffin");
+  auto *buryBtn = window.findChild<QPushButton *>("Bury");
+  check(!griffinBtn->icon().isNull() && !buryBtn->icon().isNull(),
+        "S5+S6 spell buttons missing real installed SplIcons.spr icons");
+  const auto &fow = window.session()->minimapVisibility();
+  check(!fow.empty() &&
+            std::find(fow.begin(), fow.end(), std::uint8_t(2)) != fow.end() &&
+            std::find(fow.begin(), fow.end(), std::uint8_t(0)) != fow.end(),
+        "PureNativeBattleWindow session missing fog-of-war minimap visibility");
+
+  // Click Summon Griffin -> enters 4-tick cast windup & displays hudCastWindup.
   griffinBtn->click();
   QApplication::processEvents();
   auto *windupWidget = window.findChild<QWidget *>("hudCastWindup");

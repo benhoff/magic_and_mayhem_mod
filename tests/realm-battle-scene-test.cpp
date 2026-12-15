@@ -4,6 +4,7 @@
 #include "../apps/native-encounter/encounter.hpp"
 #include <QApplication>
 #include <QPainter>
+#include <array>
 #include <chrono>
 #include <filesystem>
 #include <iostream>
@@ -194,7 +195,14 @@ int main(int argc, char **argv) try {
     req.enableStrategicAI = true;
     req.defaultCastWindup = 3;
     req.talismans = {5u, 5u, 5u};
-    req.grantIngredients = {1, 2, 5, 6, 7, 8, 12, 13, 14, 15, 16, 17, 18};
+    req.playerControlLimit = 14u;
+    std::array<int, 63> customAssign{};
+    customAssign.fill(-1);
+    customAssign[0] = 2;  // Law slot 0 -> Mandrake
+    customAssign[21] = 5; // Neutral slot 0 -> Bat Wing
+    customAssign[42] = 3; // Chaos slot 0 -> Dragon Scale
+    req.playerTalismanAssignments = customAssign;
+    req.grantIngredients = {1, 2, 3, 5, 6, 7, 8, 12, 13, 14, 15, 16, 17, 18};
     req.extraSpells = {33, 34, 38, 43, 46, 52, 54, 55, 58, 65, 69, 70,
                        71, 72, 74, 78, 80, 82, 83, 84, 85, 86, 87, 88, 91};
     auto state = encounter::newRealmBattle(install, req, 19);
@@ -203,6 +211,9 @@ int main(int argc, char **argv) try {
     const auto st0 = s6Scene.battle();
     require(st0.has_value() && st0->spellbookEnabled,
             "S6 scene missing spellbookEnabled in BattleStatus");
+    require(st0->controlLimit == 14u && st0->talismanAssignments[0] == 2 &&
+                st0->talismanAssignments[21] == 5 && st0->talismanAssignments[42] == 3,
+            "MNMBAT01 custom playerControlLimit/playerTalismanAssignments not applied");
     require(st0->summonSpells.size() == 23,
             "S5+S6 scene should expose all 23 creature summons");
     require(st0->learnedSpells.size() >= 45,
@@ -211,7 +222,15 @@ int main(int argc, char **argv) try {
                 st0->talismanCounts[2] == 5,
             "S6 talisman counts mismatch");
 
-    // Verify HUD snapshot exposes spellbook, talismans, alignment, ground targets.
+    // Verify real installed sprite art atlas decoded cleanly from Sprites/*.spr + portraits.
+    const auto &art = s6Scene.artAtlas();
+    require(!art.spellIcons.empty() && !art.creaturePortraits.empty() &&
+                !art.wizardPortrait.isNull() && !art.manaShardFrames.empty() &&
+                !art.magicItemFrames.empty(),
+            "EncounterArtAtlas failed to decode installed Sprites/*.spr / WizardFace0.JPG");
+
+    // Verify HUD snapshot exposes spellbook, talismans, alignment, ground targets,
+    // real sprite portraits/icons, and fog-of-war minimap visibility.
     scene::EncounterHudViewState view;
     view.revision = 1;
     view.mode = encounter::BattleMode::roster;
@@ -220,15 +239,47 @@ int main(int argc, char **argv) try {
     const auto hud0 = scene::buildEncounterHudSnapshot(s6Scene, view);
     require(hud0.wizard.spellbookEnabled, "HUD snapshot missing spellbookEnabled");
     require(hud0.wizard.talismans.size() == 3, "HUD snapshot missing 3 talismans");
-    bool sawBuryGround = false, sawDragon = false;
+    require(!hud0.wizard.portrait.isNull(), "HUD wizard portrait missing WizardFace0.JPG");
+    const auto mapDims = s6Scene.committed().world.dimensions;
+    require(hud0.minimap.visibility.size() == std::size_t(mapDims.x) * std::size_t(mapDims.y),
+            "HUD minimap FoW visibility grid size mismatch");
+    std::size_t visCells = 0, unexploredCells = 0;
+    for (std::uint8_t v : hud0.minimap.visibility) {
+      if (v == 2u)
+        ++visCells;
+      else if (v == 0u)
+        ++unexploredCells;
+    }
+    require(visCells > 20 && unexploredCells > 20,
+            "HUD minimap FoW should have both visible cells near wizard and unexplored cells");
+    bool sawPlayerUnitPortrait = false;
+    bool leakedHiddenEnemy = false;
+    for (const auto &u : hud0.units) {
+      if (u.id.slot == 0 && !u.portrait.isNull())
+        sawPlayerUnitPortrait = true;
+      if (u.id.slot == 1) {
+        const auto &enemyAi = s6Scene.committed().world.creatures.at(1).ai;
+        const std::size_t eIdx =
+            std::size_t(enemyAi.position.y) * std::size_t(mapDims.x) + std::size_t(enemyAi.position.x);
+        const bool enemyCellVisible =
+            eIdx < hud0.minimap.visibility.size() && hud0.minimap.visibility[eIdx] == 2u;
+        if (!enemyAi.visible[0] && !enemyCellVisible)
+          leakedHiddenEnemy = true;
+      }
+    }
+    require(sawPlayerUnitPortrait, "HUD player wizard unit missing portrait");
+    require(!leakedHiddenEnemy, "HUD leaked hidden enemy wizard outside fog of war");
+    bool sawBuryGround = false, sawDragon = false, sawSpellIcon = false;
     for (const auto &sp : hud0.wizard.spells) {
+      if (!sp.icon.isNull())
+        sawSpellIcon = true;
       if (sp.spellId == 38 && sp.targetsGround)
         sawBuryGround = true;
       if (sp.spellId == 18)
         sawDragon = true;
     }
-    require(sawBuryGround && sawDragon,
-            "HUD spellbook missing Bury ground-target or Summon Dragon");
+    require(sawBuryGround && sawDragon && sawSpellIcon,
+            "HUD spellbook missing Bury ground-target, Summon Dragon, or SplIcons.spr icon");
 
     // Cast Summon Griffin (4) with 3-tick windup -> verify pendingCast visible in HUD,
     // then step until cast completes.
@@ -315,6 +366,10 @@ int main(int argc, char **argv) try {
     auto reopenedS6 = scene::EncounterScene::open(install, tmpS6);
     std::filesystem::remove(tmpS6);
     require(reopenedS6.battle().has_value() && reopenedS6.battle()->spellbookEnabled &&
+                reopenedS6.battle()->controlLimit == 14u &&
+                reopenedS6.battle()->talismanAssignments[0] == 2 &&
+                reopenedS6.battle()->talismanAssignments[21] == 5 &&
+                reopenedS6.battle()->talismanAssignments[42] == 3 &&
                 reopenedS6.tick() == s6Scene.tick(),
             "reopened S5+S6 spellbook scene diverged");
     reopenedS6.step();

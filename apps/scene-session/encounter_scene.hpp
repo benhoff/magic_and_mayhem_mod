@@ -4,6 +4,7 @@
 #include "../native-encounter/commander.hpp"
 #include "../../game/persistence/snapshot.hpp"
 #include "../../game/simulation/creature_rules_session.hpp"
+#include <QImage>
 #include <variant>
 #include <vector>
 
@@ -84,6 +85,25 @@ struct EncounterStepTiming {
   double totalMs = 0.0;
   std::uint32_t tick = 0;
 };
+// Read-only presentation atlas decoded from installed Sprites/*.spr and portraits.
+struct EncounterArtAtlas {
+  std::vector<QImage> spellIcons;
+  std::vector<QImage> creaturePortraits;
+  QImage wizardPortrait;
+  std::vector<QImage> manaShardFrames;
+  std::vector<QImage> magicItemFrames;
+  std::vector<QImage> cureFrames;
+  std::vector<QImage> subvertFrames;
+  std::vector<QImage> projectileFrames;
+  std::vector<QImage> hazardFrames;
+  std::vector<QImage> totemFrames;
+  std::vector<QImage> lightningFrames;
+
+  QImage spellIcon(unsigned spellId) const;
+  QImage unitPortrait(unsigned type) const;
+  QImage mapItemSprite(unsigned kind, unsigned itemId, unsigned tick) const;
+  QImage effectSprite(unsigned extendedKind, unsigned spellId, unsigned tick) const;
+};
 // Installed Celtic Plains checkpoint and its view-zero scene.
 // The native session owns the tick and continuation. The scene owns the camera.
 class EncounterScene {
@@ -100,9 +120,13 @@ class EncounterScene {
   SceneFramePlan frame_;
   std::uint32_t tick_ = 0, preparedTick_ = 0;
   EncounterStepTiming lastStepTiming_{};
+  std::vector<std::uint8_t> exploredVisibility_;
+  std::vector<std::uint8_t> currentVisibility_;
+  EncounterArtAtlas art_;
 
   void publish(SceneSourceSnapshot);
   void publishState(const command_session::Continuation &);
+  void updateMinimapVisibility(const command_session::Continuation &);
   void redraw(SceneFramePlan);
   std::optional<game::Point> pickedStand(int x, int y) const;
   std::optional<game::Point> resolveStandAtColumn(int column, int row) const;
@@ -159,5 +183,7 @@ public:
   render::Driver driver() const { return gl_.driver(); }
   render::RenderStats renderStats() const { return gl_.stats(); }
   const EncounterStepTiming &lastStepTiming() const { return lastStepTiming_; }
+  const std::vector<std::uint8_t> &minimapVisibility() const { return currentVisibility_; }
+  const EncounterArtAtlas &artAtlas() const { return art_; }
 };
 } // namespace mnm::scene

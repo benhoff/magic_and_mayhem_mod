@@ -690,14 +690,27 @@ void PureNativeBattleWindow::start(std::optional<std::filesystem::path> checkpoi
   const bool useSharedGl = !rasterMode && viewport_->ready() && viewport_->context() != nullptr;
   QOpenGLContext *shareContext = useSharedGl ? viewport_->context() : nullptr;
 
+  auto buildRequest = [&]() {
+    auto req = mnm::shell::buildRealmBattleRequest(*activeScenario_, options_.summonRoster);
+    if (options_.spellbox.enabled) {
+      req.enableFullSpellbook = true;
+      req.enableStrategicAI = true;
+      req.poolCapacity = std::max(req.poolCapacity, 20u);
+      req.startingMana = std::max(100u, options_.spellbox.startingMana);
+      req.defaultCastWindup = options_.spellbox.defaultCastWindup;
+      req.talismans = options_.spellbox.talismans;
+      req.grantIngredients = options_.spellbox.grantIngredients;
+      req.extraSpells = options_.spellbox.extraSpells;
+      req.playerTalismanAssignments = options_.spellbox.talismanAssignments;
+      req.playerControlLimit = options_.spellbox.controlLimit;
+    }
+    return req;
+  };
+
   game::State initialState =
       checkpoint ? game::readSnapshot(*checkpoint)
                  : (activeScenario_ && activeScenario_->isRealmBattle)
-                       ? encounter::newRealmBattle(
-                             install_,
-                             mnm::shell::buildRealmBattleRequest(*activeScenario_,
-                                                                 options_.summonRoster),
-                             seed)
+                       ? encounter::newRealmBattle(install_, buildRequest(), seed)
                        : encounter::newBattle(install_, mode_, seed);
 
   auto next = std::make_unique<EncounterScene>(install_, std::move(initialState), shareContext);
@@ -1329,6 +1342,7 @@ QWidget *createEmbeddedPureNativeBattle(PureNativeEmbeddedBattleSpec spec, QWidg
   opts.commander = true;
   opts.realmScenario = std::move(spec.realmScenario);
   opts.summonRoster = std::move(spec.summonRoster);
+  opts.spellbox = std::move(spec.spellbox);
   opts.seed = spec.seed;
   opts.enableAudio = spec.enableAudio;
   opts.silentAudio = spec.silentAudio;

@@ -2,6 +2,7 @@
 
 #include "gl_viewport.hpp"
 #include "pure_native_battle_audio.hpp"
+#include "pure_native_battle_entry.hpp"
 #include "pure_native_music_host.hpp"
 #include "pure_native_scenarios.hpp"
 #include "../gameplay-hud/gameplay_hud.hpp"
@@ -43,6 +44,7 @@ struct PureNativeBattleOptions {
   unsigned benchmarkTicks = 120;
   bool smokeTest = false;
   bool campaignEmbedded = false;
+  PureNativeSpellboxLoadout spellbox;
 };
 
 std::optional<mnm::encounter::BattleMode> parseNativeBattleMode(const QString &name);

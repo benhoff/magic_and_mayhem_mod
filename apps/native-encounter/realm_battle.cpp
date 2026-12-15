@@ -374,6 +374,10 @@ game::Bytes loadRealmBattleInputs(const std::filesystem::path &install,
     flags |= 8u;
   if (request.enableStrategicAI)
     flags |= 16u;
+  const bool hasPlayerLoadout =
+      request.playerTalismanAssignments.has_value() || request.playerControlLimit > 0;
+  if (hasPlayerLoadout)
+    flags |= 32u;
 
   game::Bytes out{'M', 'N', 'M', 'B', 'A', 'T', '0', '1'};
   putWord(out, flags);
@@ -423,6 +427,16 @@ game::Bytes loadRealmBattleInputs(const std::filesystem::path &install,
     for (unsigned item : request.grantIngredients)
       putWord(out, item);
   }
+  if (hasPlayerLoadout) {
+    putWord(out, request.playerControlLimit);
+    putWord(out, request.playerTalismanAssignments.has_value() ? 1u : 0u);
+    if (request.playerTalismanAssignments) {
+      for (int ing : *request.playerTalismanAssignments) {
+        need(ing >= -1 && ing < 21, "realm battle talisman assignment out of range");
+        putWord(out, unsigned(ing + 1));
+      }
+    }
+  }
   return out;
 }
 
@@ -430,12 +444,13 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
   need(isRealmBattle(bytes), "realm battle input version");
   std::size_t at = 8;
   const unsigned flags = takeWord(bytes, at);
-  need((flags & ~31u) == 0, "realm battle unknown flags");
+  need((flags & ~63u) == 0, "realm battle unknown flags");
   const bool humanPlayer = (flags & 1u) != 0;
   const bool powerPointsOnly = (flags & 2u) != 0;
   const bool sealBorder = (flags & 4u) != 0;
   const bool enableFullSpellbook = (flags & 8u) != 0;
   const bool enableStrategicAI = (flags & 16u) != 0;
+  const bool hasPlayerLoadout = (flags & 32u) != 0;
 
   const unsigned poolCapacity = takeWord(bytes, at);
   const unsigned startingMana = takeWord(bytes, at);
@@ -553,6 +568,8 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
   unsigned defaultCastWindup = 0;
   std::array<unsigned, 3> talismans{{4u, 4u, 4u}};
   std::vector<unsigned> extraSpells, grantIngredients;
+  std::optional<std::array<int, 63>> playerTalismanAssignments;
+  unsigned playerControlLimit = 0;
   if (enableFullSpellbook || enableStrategicAI) {
     chaosCfg = unpackConfig(takeBlob(bytes, at));
     mitemsCfg = unpackConfig(takeBlob(bytes, at));
@@ -577,6 +594,21 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
       const unsigned item = takeWord(bytes, at);
       need(item < 21, "realm battle grant ingredient id");
       grantIngredients.push_back(item);
+    }
+  }
+  if (hasPlayerLoadout) {
+    playerControlLimit = takeWord(bytes, at);
+    need(playerControlLimit <= 32, "realm battle player control limit bound");
+    const unsigned hasAssignments = takeWord(bytes, at);
+    need(hasAssignments <= 1, "realm battle talisman assignment flag");
+    if (hasAssignments) {
+      std::array<int, 63> assign{};
+      for (unsigned i = 0; i < 63; ++i) {
+        const unsigned encoded = takeWord(bytes, at);
+        need(encoded <= 21, "realm battle talisman assignment value");
+        assign[i] = int(encoded) - 1;
+      }
+      playerTalismanAssignments = assign;
     }
   }
   need(at == bytes.size(), "realm battle trailing data");
@@ -799,6 +831,34 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
         innate.push_back(sp);
       initializeWizardSpellbook(ctrl, wizardDef, ws.ingredientRecipes, innate,
                                 grantIngredients, talismans);
+      if (w == 0 && hasPlayerLoadout) {
+        if (playerControlLimit > 0)
+          ctrl.spellbook.controlLimit = playerControlLimit;
+        if (playerTalismanAssignments) {
+          ctrl.spellbook.assignments = *playerTalismanAssignments;
+          // Ensure every explicitly slotted ingredient is counted and its
+          // alignment-matched recipe spell is learned.
+          for (unsigned align = 0; align < 3; ++align) {
+            const unsigned slots = std::min(ctrl.spellbook.talismanCounts[align], 21u);
+            for (unsigned s = 0; s < 21; ++s) {
+              if (s >= slots) {
+                ctrl.spellbook.assignments[align * 21u + s] = -1;
+                continue;
+              }
+              const int ing = ctrl.spellbook.assignments[align * 21u + s];
+              if (ing >= 0 && ing < 21) {
+                ctrl.spellbook.ingredients[unsigned(ing)] =
+                    std::max(1u, ctrl.spellbook.ingredients[unsigned(ing)]);
+                if (unsigned(ing) < ws.ingredientRecipes.size()) {
+                  const unsigned sp = ws.ingredientRecipes[unsigned(ing)].spell[align];
+                  if (sp > 0 && sp < 104 && cs::isWizardSpell(sp))
+                    ctrl.learned[sp] = true;
+                }
+              }
+            }
+          }
+        }
+      }
     } else {
       for (unsigned sp : roster)
         ctrl.learned[sp] = true;

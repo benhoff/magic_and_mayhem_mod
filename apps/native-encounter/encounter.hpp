@@ -51,6 +51,10 @@ struct RealmBattleRequest {
   std::vector<unsigned> grantIngredients;
   std::array<unsigned, 3> talismans{4, 4, 4};
   unsigned defaultCastWindup = 0; // Optional windup ticks for interruptible cast testing
+  // Optional explicit player talisman slot assignments (alignment*21 + slot -> ingredientId, -1=empty)
+  // and player control-limit override (0 = WZD default); serialized only when set (flag bit 32).
+  std::optional<std::array<int, 63>> playerTalismanAssignments;
+  unsigned playerControlLimit = 0;
 };
 enum ArtifactUseFlag : unsigned {
   ArtifactUseEat = 1u << 0,

@@ -2,19 +2,33 @@
 
 #include "gl_viewport.hpp"
 #include <QString>
+#include <array>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 
 class QApplication;
 class QWidget;
 
+struct PureNativeSpellboxLoadout {
+  bool enabled = false;
+  unsigned startingMana = 150;
+  unsigned controlLimit = 10;
+  unsigned defaultCastWindup = 4;
+  std::array<unsigned, 3> talismans{1u, 1u, 1u};
+  std::vector<unsigned> grantIngredients;
+  std::vector<unsigned> extraSpells;
+  std::optional<std::array<int, 63>> talismanAssignments;
+};
+
 struct PureNativeEmbeddedBattleSpec {
   std::filesystem::path assetsRoot;
   std::string realmScenario;
   std::vector<unsigned> summonRoster;
+  PureNativeSpellboxLoadout spellbox;
   std::uint32_t seed = 17;
   bool enableAudio = true;
   bool silentAudio = false;

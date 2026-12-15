@@ -3,6 +3,48 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## Interactive Spellbox Loadout, Fog-of-War Minimap & Installed Sprite HUD Art, 2026-12-15
+
+Connected the pure-native campaign `SpellboxWidget` directly into live S5/S6
+battles, enabled fog-of-war minimap exploration and enemy visibility gating, and
+replaced placeholder HUD/battlefield art with real decoded installed sprites:
+
+- **Spellbox -> Live Battle Talisman Slotting (`apps/native-encounter/encounter.hpp`,
+  `apps/native-encounter/realm_battle.cpp`, `apps/qt-shell/pure_native_campaign_state.{hpp,cpp}`,
+  `apps/qt-shell/pure_native_campaign.cpp`, `apps/qt-shell/pure_native_battle*.{hpp,cpp}`):**
+  - Added backward-compatible `MNMBAT01` flag bit `32u` (`hasPlayerLoadout`) carrying
+    optional `playerControlLimit` and `playerTalismanAssignments[63]` into
+    `ws.controllers[0].spellbook` and surviving cold `EncounterScene::save`/`open`.
+  - Added `campaignSpellboxCatalog()` and `PureNativeCampaignState::resolveBattleLoadout()`
+    mapping campaign `SpellboxWidget` ingredients (including Mandrake, Ginseng, Unicorn
+    Horn, Phoenix Feather, Troll Hide, Brimstone, Dragon Scale, Bat Wing) and wizard
+    `Mana`/`ControlLimit`/`Law/Neutral/Chaos` talisman counts directly into
+    `PureNativeEmbeddedBattleSpec::spellbox` -> `RealmBattleRequest`.
+- **Fog-of-War Minimap & Visibility-Aware HUD (`apps/scene-session/encounter_scene.{hpp,cpp}`,
+  `apps/scene-session/encounter_hud_adapter.cpp`):**
+  - Populated `HudMinimapSnapshot::visibility` (`0=unexplored`, `1=explored`,
+    `2=visible`) from living owner-0 units and active owner-0 `NativeObservationPoint`s
+    with persistent explored-cell memory in `EncounterScene`.
+  - Gated enemy HUD/minimap entries on `ai.visible[0]` or live-visible non-stealthed
+    cells, and painted owner-0 observation-point sight beacons in `paintEncounterOverlays`.
+- **Installed Sprite Atlas in HUD & Battlefield Overlays (`apps/scene-session/encounter_scene.{hpp,cpp}`,
+  `apps/scene-session/encounter_hud_adapter.cpp`):**
+  - Added read-only `EncounterArtAtlas` decoding `Sprites/SplIcons.spr`,
+    `Sprites/spotIcons.spr`, `Interface/CharacterScreen/800x600/WizardFace0.JPG`,
+    `Sprites/manayellow.spr`, `Sprites/magico64.spr`, `Sprites/Cure.spr`,
+    `Sprites/Subvert.spr`, and `Sprites/effects0/4/6/7.spr` with graceful fallback.
+  - Populated `HudSpellSlot::icon`, `HudWizardSnapshot::portrait`, and
+    `HudUnitSnapshot::portrait`, and painted decoded sprites for S6 map items and
+    extended effects.
+- **Headless verification (GCC 16.2.1 `-Wall -Wextra -Werror -pedantic`, `xvfb-run`
+  software GL, zero Wine, `original/` 2,927/2,927 verified):**
+  - `realm-battle-scene-test`, `pure-native-battle-test`, `pure-native-campaign-test`,
+    `mnm-qt-shell --native-campaign --smoke-test`, `native-all-species-test`,
+    `native-wizard-spellbook-test`, `native-realm-battle-test`, and
+    `tests/test-native-player-launcher.py` (86/86) all passed.
+  - Scope boundary: presentation/slotting integration only; `live_equivalence` and
+    `live_replacement` remain unpromoted.
+
 ## S7b Headless Campaign Mission Bridge (`ScenarioRunner` -> `LiveSession`), 2026-12-15
 
 Bound `game::ScenarioRunner` to `command_session::LiveSession` (`CMD1` v33) via

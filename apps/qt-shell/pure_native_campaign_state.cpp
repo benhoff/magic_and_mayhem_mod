@@ -268,6 +268,36 @@ QString PureNativeCampaignState::wizardRating() const {
   return QStringLiteral("Initiate");
 }
 
+const std::vector<CampaignSpellboxIngredientSpec> &campaignSpellboxCatalog() {
+  static const std::vector<CampaignSpellboxIngredientSpec> kCatalog{
+      {"ingredient-mandrake", "Mandrake Root", 2u, 0,
+       {1u, 41u, 10u}, {"Summon Brownie", "Cure", "Summon Redcap"}, {3, 17, 10}},
+      {"ingredient-mistletoe", "Ginseng Root", 0u, 1,
+       {3u, 73u, 17u}, {"Summon Elf", "Magic Sphere", "Summon Crocodile"}, {4, 18, 11}},
+      {"ingredient-silver", "Unicorn Horn", 7u, 2,
+       {2u, 42u, 16u}, {"Summon Centaur", "Blood Lust", "Summon Basilisk"}, {5, 19, 12}},
+      {"ingredient-feather", "Phoenix Feather", 4u, 3,
+       {7u, 82u, 6u}, {"Summon Unicorn", "Haste", "Summon Phoenix"}, {6, 20, 13}},
+      {"ingredient-iron", "Troll Hide", 13u, 4,
+       {5u, 74u, 21u}, {"Summon Hero", "Iron Skin", "Summon Troll"}, {7, 21, 14}},
+      {"ingredient-sulfur", "Brimstone", 1u, 5,
+       {72u, 55u, 71u}, {"Lightning", "Teleport", "Fireball"}, {8, 23, 15}},
+      {"ingredient-dragonscale", "Dragon Scale", 3u, 6,
+       {87u, 85u, 18u}, {"Chain Lightning", "Invisibility", "Summon Dragon"}, {9, 24, 16}},
+      {"ingredient-batwing", "Bat Wing", 5u, 7,
+       {69u, 38u, 4u}, {"Totem of Life", "Bury", "Summon Griffin"}, {10, 25, 17}},
+  };
+  return kCatalog;
+}
+
+const CampaignSpellboxIngredientSpec *findCampaignSpellboxIngredient(const QString &itemId) {
+  for (const auto &spec : campaignSpellboxCatalog()) {
+    if (itemId == QLatin1String(spec.id))
+      return &spec;
+  }
+  return nullptr;
+}
+
 std::vector<unsigned> PureNativeCampaignState::unlockedSummonRoster() const {
   // Progressive ground melee roster across all 9 supported species:
   // Start with Brownie (1), Elf (3), Crocodile (17), Faun (19).
@@ -278,6 +308,53 @@ std::vector<unsigned> PureNativeCampaignState::unlockedSummonRoster() const {
   if (clears >= 1)
     return {1u, 2u, 3u, 5u, 17u, 19u};
   return {1u, 3u, 17u, 19u};
+}
+
+CampaignResolvedSpellboxLoadout PureNativeCampaignState::resolveBattleLoadout() const {
+  CampaignResolvedSpellboxLoadout out;
+  out.talismanAssignments.fill(-1);
+  out.startingMana = std::max(120u, unsigned(std::max(0, stats[0])) * 3u);
+  out.controlLimit = unsigned(std::clamp(stats[2], 4, 24));
+  for (unsigned a = 0; a < 3; ++a)
+    out.talismans[a] = unsigned(std::clamp(stats[std::size_t(3 + a)], 1, 7));
+
+  out.summonRoster = unlockedSummonRoster();
+  if (out.summonRoster.empty())
+    out.summonRoster = {1u, 2u, 3u, 5u, 7u, 16u, 17u, 19u, 21u};
+
+  auto addUnique = [](std::vector<unsigned> &vec, unsigned v) {
+    if (std::find(vec.begin(), vec.end(), v) == vec.end())
+      vec.push_back(v);
+  };
+
+  std::array<unsigned, 3> nextSlot{0u, 0u, 0u};
+  for (const auto &entry : talismanLoadout) {
+    const auto *spec = findCampaignSpellboxIngredient(entry.itemId);
+    if (!spec)
+      continue;
+    const unsigned align = unsigned(std::clamp(entry.alignment, 0, 2));
+    // Parse explicit slot index from "talisman-<align>-<slot>" when available.
+    unsigned slotIdx = nextSlot[align];
+    const auto parts = entry.talismanId.split(QLatin1Char('-'));
+    if (parts.size() == 3) {
+      bool ok = false;
+      const unsigned parsed = parts[2].toUInt(&ok);
+      if (ok && parsed < out.talismans[align])
+        slotIdx = parsed;
+    }
+    if (slotIdx < out.talismans[align] && slotIdx < 21u) {
+      out.talismanAssignments[align * 21u + slotIdx] = int(spec->mitemId);
+      nextSlot[align] = std::max(nextSlot[align], slotIdx + 1u);
+    }
+    addUnique(out.grantIngredients, spec->mitemId);
+    const unsigned spellId = spec->spellIds[align];
+    if (spellId >= 1u && spellId <= 23u) {
+      addUnique(out.summonRoster, spellId);
+    } else if (spellId > 0u) {
+      addUnique(out.extraSpells, spellId);
+    }
+  }
+  return out;
 }
 
 CampaignBattleSummary PureNativeCampaignState::recordBattleOutcome(

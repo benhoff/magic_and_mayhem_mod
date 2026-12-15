@@ -388,10 +388,19 @@ bool PureNativeCampaignWindow::launchRegionBattle(const QString &regionId,
   quickBattleActive_ = false;
   state_.regionDifficulties[rec->id] = activeBattleDifficulty_;
 
+  const auto loadout = state_.resolveBattleLoadout();
   PureNativeEmbeddedBattleSpec spec;
   spec.assetsRoot = options_.assetsRoot;
   spec.realmScenario = rec->scenarioId;
-  spec.summonRoster = state_.unlockedSummonRoster();
+  spec.summonRoster = loadout.summonRoster;
+  spec.spellbox.enabled = true;
+  spec.spellbox.startingMana = loadout.startingMana;
+  spec.spellbox.controlLimit = loadout.controlLimit;
+  spec.spellbox.defaultCastWindup = 3;
+  spec.spellbox.talismans = loadout.talismans;
+  spec.spellbox.grantIngredients = loadout.grantIngredients;
+  spec.spellbox.extraSpells = loadout.extraSpells;
+  spec.spellbox.talismanAssignments = loadout.talismanAssignments;
   spec.seed = deterministicRegionSeed(*rec, activeBattleDifficulty_);
   spec.enableAudio = options_.enableAudio;
   spec.silentAudio = options_.silentAudio;
@@ -600,27 +609,11 @@ SpellboxWidget::Inventory PureNativeCampaignWindow::buildSpellboxModel() const {
   SpellboxWidget::Inventory inv;
   inv.ownerId = QStringLiteral("cornelius");
 
-  struct IngredientSpec {
-    const char *id;
-    const char *name;
-    int artIdx;
-    std::array<const char *, 3> spellNames;
-    std::array<int, 3> spellArt;
-  };
-  static const std::array<IngredientSpec, 6> kIngredients{{
-      {"ingredient-mandrake", "Mandrake", 0, {"Summon Brownie", "Cure", "Summon Redcap"}, {3, 17, 10}},
-      {"ingredient-mistletoe", "Mistletoe", 1, {"Summon Elf", "Magic Sphere", "Summon Crocodile"}, {4, 18, 11}},
-      {"ingredient-silver", "Silver", 2, {"Summon Centaur", "Blood Lust", "Summon Basilisk"}, {5, 19, 12}},
-      {"ingredient-feather", "Phoenix Feather", 3, {"Summon Unicorn", "Haste", "Summon Faun"}, {6, 20, 13}},
-      {"ingredient-iron", "Cold Iron", 4, {"Summon Hero", "Iron Skin", "Summon Troll"}, {7, 21, 14}},
-      {"ingredient-sulfur", "Brimstone", 5, {"Lightning", "Teleport", "Fireball"}, {8, 23, 15}},
-  }};
-
-  for (const auto &spec : kIngredients) {
+  for (const auto &spec : mnm::shell::campaignSpellboxCatalog()) {
     SpellboxWidget::Item item;
     item.id = QLatin1String(spec.id);
     item.name = QLatin1String(spec.name);
-    item.artworkIndex = spec.artIdx;
+    item.artworkIndex = spec.artIndex;
     item.quantity = 2;
     for (int a = 0; a < 3; ++a) {
       item.spells[std::size_t(a)] = {

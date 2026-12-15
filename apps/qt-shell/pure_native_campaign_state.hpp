@@ -39,6 +39,29 @@ struct CampaignTalismanAssignment {
   int alignment = 0; // 0 = Law, 1 = Neutral, 2 = Chaos
 };
 
+struct CampaignSpellboxIngredientSpec {
+  const char *id = "";
+  const char *name = "";
+  unsigned mitemId = 0;
+  int artIndex = 0;
+  std::array<unsigned, 3> spellIds{}; // [0]=Law, [1]=Neutral, [2]=Chaos
+  std::array<const char *, 3> spellNames{};
+  std::array<int, 3> spellArt{};
+};
+
+const std::vector<CampaignSpellboxIngredientSpec> &campaignSpellboxCatalog();
+const CampaignSpellboxIngredientSpec *findCampaignSpellboxIngredient(const QString &itemId);
+
+struct CampaignResolvedSpellboxLoadout {
+  unsigned startingMana = 150;
+  unsigned controlLimit = 10;
+  std::array<unsigned, 3> talismans{1u, 1u, 1u};
+  std::vector<unsigned> summonRoster;
+  std::vector<unsigned> grantIngredients;
+  std::vector<unsigned> extraSpells;
+  std::array<int, 63> talismanAssignments{};
+};
+
 struct CampaignBattleSummary {
   QString regionId;
   QString regionName;
@@ -75,6 +98,7 @@ struct PureNativeCampaignState {
   std::size_t completedRegionCount() const;
   QString wizardRating() const;
   std::vector<unsigned> unlockedSummonRoster() const;
+  CampaignResolvedSpellboxLoadout resolveBattleLoadout() const;
 
   CampaignBattleSummary recordBattleOutcome(const QString &regionId,
                                             const QString &regionName,

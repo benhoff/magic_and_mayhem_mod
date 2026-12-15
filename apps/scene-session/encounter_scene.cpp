@@ -1,6 +1,7 @@
 #include "encounter_scene.hpp"
 #include "../native-encounter/encounter.hpp"
 #include "../native-encounter/spell_catalog.hpp"
+#include "../../assets/sprite_loader.hpp"
 #include "../../reconstruction/rendering/terrain_camera.hpp"
 #include <algorithm>
 #include <cctype>
@@ -160,7 +161,160 @@ assets::AssetStore assetStore(const std::filesystem::path &root) {
     throw std::runtime_error(error->detail);
   return std::get<assets::AssetStore>(std::move(result));
 }
+
+std::vector<QImage> loadSpriteImages(const assets::AssetStore &store,
+                                     const std::string &relativePath,
+                                     unsigned maxFrames = 256) {
+  std::vector<QImage> out;
+  auto opened = store.open(relativePath);
+  auto *filePtr = std::get_if<std::unique_ptr<assets::AssetFile>>(&opened);
+  if (!filePtr || !*filePtr)
+    return out;
+  assets::SpriteLimits limits;
+  limits.inputBytes = 8 * 1024 * 1024;
+  limits.frames = 512;
+  limits.width = 256;
+  limits.height = 256;
+  limits.pixels = 4 * 1024 * 1024;
+  limits.decodedBytes = 12 * 1024 * 1024;
+  limits.scannedBytes = 12 * 1024 * 1024;
+  auto decoded = assets::loadSprite(**filePtr, limits);
+  const auto *sprite = std::get_if<assets::Sprite>(&decoded);
+  if (!sprite)
+    return out;
+  const std::size_t count = std::min<std::size_t>(sprite->frames.size(), maxFrames);
+  out.reserve(count);
+  for (std::size_t i = 0; i < count; ++i) {
+    const auto &frame = sprite->frames[i];
+    if (frame.empty()) {
+      out.emplace_back();
+      continue;
+    }
+    QImage img(int(frame.width), int(frame.height), QImage::Format_ARGB32);
+    if (img.isNull()) {
+      out.emplace_back();
+      continue;
+    }
+    for (unsigned y = 0; y < frame.height; ++y) {
+      auto *row = reinterpret_cast<QRgb *>(img.scanLine(int(y)));
+      for (unsigned x = 0; x < frame.width; ++x) {
+        const std::size_t n = std::size_t(y) * frame.width + x;
+        if (!frame.opaqueMask[n]) {
+          row[x] = 0;
+          continue;
+        }
+        if (sprite->storage == assets::SpriteStorage::rgb565) {
+          const auto word = std::get<std::vector<std::uint16_t>>(frame.pixels)[n];
+          const unsigned r = word >> 11;
+          const unsigned g = (word >> 5) & 63u;
+          const unsigned b = word & 31u;
+          row[x] = qRgb((r << 3) | (r >> 2), (g << 2) | (g >> 4), (b << 3) | (b >> 2));
+        } else if (frame.paletteIndex && *frame.paletteIndex < sprite->palettes.size()) {
+          const auto idx = std::get<std::vector<std::uint8_t>>(frame.pixels)[n];
+          const auto rgb = sprite->palettes[*frame.paletteIndex][idx];
+          row[x] = qRgb(rgb.red, rgb.green, rgb.blue);
+        } else {
+          row[x] = 0;
+        }
+      }
+    }
+    out.push_back(std::move(img));
+  }
+  return out;
+}
+
+std::vector<QImage> nonEmptyFrames(std::vector<QImage> frames, std::size_t cap = 16) {
+  std::vector<QImage> out;
+  for (auto &img : frames) {
+    if (!img.isNull()) {
+      out.push_back(std::move(img));
+      if (out.size() >= cap)
+        break;
+    }
+  }
+  return out;
+}
+
+EncounterArtAtlas loadEncounterArtAtlas(const std::filesystem::path &install) {
+  EncounterArtAtlas atlas;
+  auto storeRes = assets::AssetStore::create(install);
+  const auto *store = std::get_if<assets::AssetStore>(&storeRes);
+  if (!store)
+    return atlas;
+  atlas.spellIcons = loadSpriteImages(*store, "Sprites/SplIcons.spr", 160);
+  atlas.creaturePortraits = loadSpriteImages(*store, "Sprites/spotIcons.spr", 32);
+  if (auto opened = store->open("Interface/CharacterScreen/800x600/WizardFace0.JPG");
+      auto *f = std::get_if<std::unique_ptr<assets::AssetFile>>(&opened)) {
+    if (auto bytes = assets::readWhole(**f, 2 * 1024 * 1024);
+        const auto *data = std::get_if<std::vector<std::uint8_t>>(&bytes)) {
+      atlas.wizardPortrait = QImage::fromData(data->data(), int(data->size()));
+    }
+  }
+  atlas.manaShardFrames = nonEmptyFrames(loadSpriteImages(*store, "Sprites/manayellow.spr", 32), 16);
+  atlas.magicItemFrames = nonEmptyFrames(loadSpriteImages(*store, "Sprites/magico64.spr", 64), 32);
+  atlas.cureFrames = nonEmptyFrames(loadSpriteImages(*store, "Sprites/Cure.spr", 16), 8);
+  atlas.subvertFrames = nonEmptyFrames(loadSpriteImages(*store, "Sprites/Subvert.spr", 16), 8);
+  atlas.projectileFrames = nonEmptyFrames(loadSpriteImages(*store, "Sprites/effects0.spr", 24), 12);
+  atlas.hazardFrames = nonEmptyFrames(loadSpriteImages(*store, "Sprites/effects4.spr", 24), 12);
+  atlas.totemFrames = nonEmptyFrames(loadSpriteImages(*store, "Sprites/Effects6.spr", 24), 12);
+  atlas.lightningFrames = nonEmptyFrames(loadSpriteImages(*store, "Sprites/effects7.spr", 24), 12);
+  return atlas;
+}
 } // namespace
+
+QImage EncounterArtAtlas::spellIcon(unsigned spellId) const {
+  if (spellIcons.empty())
+    return {};
+  if (spellId < spellIcons.size() && !spellIcons[spellId].isNull())
+    return spellIcons[spellId];
+  const std::size_t idx = spellId % spellIcons.size();
+  return spellIcons[idx];
+}
+
+QImage EncounterArtAtlas::unitPortrait(unsigned type) const {
+  if (type == 0)
+    return wizardPortrait;
+  if (type < creaturePortraits.size() && !creaturePortraits[type].isNull())
+    return creaturePortraits[type];
+  return {};
+}
+
+QImage EncounterArtAtlas::mapItemSprite(unsigned kind, unsigned itemId, unsigned tick) const {
+  if (kind == 0u && !manaShardFrames.empty())
+    return manaShardFrames[(tick / 2u) % manaShardFrames.size()];
+  if (!magicItemFrames.empty())
+    return magicItemFrames[(itemId + kind * 5u) % magicItemFrames.size()];
+  return {};
+}
+
+QImage EncounterArtAtlas::effectSprite(unsigned extendedKind, unsigned spellId, unsigned tick) const {
+  const auto pick = [tick](const std::vector<QImage> &frames) -> QImage {
+    if (frames.empty())
+      return {};
+    return frames[(tick / 2u) % frames.size()];
+  };
+  if (spellId == 41 && !cureFrames.empty())
+    return pick(cureFrames);
+  if (spellId == 54 && !subvertFrames.empty())
+    return pick(subvertFrames);
+  switch (extendedKind) {
+  case unsigned(command_session::NativeExtendedEffectKind::areaProjectile):
+  case unsigned(command_session::NativeExtendedEffectKind::bombardment):
+    return pick(projectileFrames);
+  case unsigned(command_session::NativeExtendedEffectKind::persistentZone):
+    return pick(hazardFrames);
+  case unsigned(command_session::NativeExtendedEffectKind::totem):
+    return pick(totemFrames);
+  case unsigned(command_session::NativeExtendedEffectKind::lightning):
+    return pick(lightningFrames);
+  case unsigned(command_session::NativeExtendedEffectKind::targetedBuff):
+    return pick(cureFrames);
+  case unsigned(command_session::NativeExtendedEffectKind::targetedDebuff):
+    return pick(subvertFrames);
+  default:
+    return {};
+  }
+}
 
 const char *spellName(unsigned spellId) {
   if (command_session::isAnySummonSpell(spellId))
@@ -298,7 +452,56 @@ EncounterScene::EncounterScene(const std::filesystem::path &install,
   scene_ = std::make_unique<SceneSession>(
       gl_, assetStore(install), manifest, limits,
       source.terrain, SceneMapInputKind::assetSequences);
+  art_ = loadEncounterArtAtlas(install);
+  updateMinimapVisibility(c);
   publish(std::move(source));
+}
+
+void EncounterScene::updateMinimapVisibility(const command_session::Continuation &c) {
+  const auto d = c.world.dimensions;
+  if (!c.native.ownerVisibility || d.x <= 0 || d.y <= 0) {
+    currentVisibility_.clear();
+    return;
+  }
+  const std::size_t area = std::size_t(d.x) * std::size_t(d.y);
+  if (exploredVisibility_.size() != area)
+    exploredVisibility_.assign(area, 0u);
+  currentVisibility_ = exploredVisibility_;
+
+  auto revealDisk = [&](int cx, int cy, int radius) {
+    const int r = std::clamp(radius, 1, 48);
+    const int r2 = r * r;
+    const int x0 = std::max(0, cx - r);
+    const int x1 = std::min(d.x - 1, cx + r);
+    const int y0 = std::max(0, cy - r);
+    const int y1 = std::min(d.y - 1, cy + r);
+    for (int y = y0; y <= y1; ++y) {
+      const int dy = y - cy;
+      const std::size_t rowOff = std::size_t(y) * std::size_t(d.x);
+      for (int x = x0; x <= x1; ++x) {
+        const int dx = x - cx;
+        if (dx * dx + dy * dy <= r2) {
+          const std::size_t idx = rowOff + std::size_t(x);
+          currentVisibility_[idx] = 2u;
+          exploredVisibility_[idx] = 1u;
+        }
+      }
+    }
+  };
+
+  const auto &vis = *c.native.ownerVisibility;
+  for (unsigned i = 0; i < c.world.creatures.size(); ++i) {
+    const auto &a = c.world.creatures[i].ai;
+    if (!a.active || !a.health || a.owner != 0)
+      continue;
+    const int range = i < vis.definitions.size() ? std::max(5, vis.definitions[i].range) : 8;
+    revealDisk(a.position.x, a.position.y, range);
+  }
+  for (const auto &op : c.native.observationPoints) {
+    if (op.owner != 0 || (!op.permanent && op.remaining == 0))
+      continue;
+    revealDisk(op.position.x, op.position.y, std::max(1, op.range));
+  }
 }
 
 void EncounterScene::redraw(SceneFramePlan next) {
@@ -328,6 +531,7 @@ void EncounterScene::publish(SceneSourceSnapshot source) {
 }
 
 void EncounterScene::publishState(const command_session::Continuation &state) {
+  updateMinimapVisibility(state);
   const unsigned view = scene_->camera().view & 3u;
   auto activeBindings = bindings_;
   activeBindings.crocodileViewZero = bindings_.crocodileViewZero && view == 0;

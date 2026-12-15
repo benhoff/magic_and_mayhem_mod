@@ -1,8 +1,10 @@
 #include "pure_native_campaign.hpp"
 #include "pure_native_campaign_state.hpp"
 #include <QApplication>
+#include <QLabel>
 #include <QPushButton>
 #include <QTemporaryDir>
+#include <algorithm>
 #include <filesystem>
 #include <iostream>
 #include <stdexcept>
@@ -50,13 +52,34 @@ void testStateProgressionAndPersistence(const std::filesystem::path &assetsRoot)
           "Greek Realm Region 1 unlocked");
   require(state.unlockedSummonRoster().size() == 6, "roster expanded after 1 clear");
 
-  // Atomic JSON save/load/list/delete round-trip.
+  // Atomic JSON save/load/list/delete round-trip + Spellbox battle loadout resolution.
   QTemporaryDir tmp;
   require(tmp.isValid(), "temp dir created");
   const std::filesystem::path saveDir = tmp.path().toStdString();
+  state.stats[0] = 75; // Mana -> 225 starting mana
+  state.stats[2] = 14; // Control limit
   state.talismanLoadout.push_back(
       {QStringLiteral("talisman-0-0"), QStringLiteral("ingredient-mandrake"),
        QStringLiteral("ingredient-mandrake-a0"), 0});
+  state.talismanLoadout.push_back(
+      {QStringLiteral("talisman-1-0"), QStringLiteral("ingredient-batwing"),
+       QStringLiteral("ingredient-batwing-a1"), 1});
+  state.talismanLoadout.push_back(
+      {QStringLiteral("talisman-2-0"), QStringLiteral("ingredient-dragonscale"),
+       QStringLiteral("ingredient-dragonscale-a2"), 2});
+
+  const auto resolved = state.resolveBattleLoadout();
+  require(resolved.startingMana == 225 && resolved.controlLimit == 14,
+          "resolved loadout mana/controlLimit mismatch");
+  require(resolved.talismanAssignments[0] == 2 && resolved.talismanAssignments[21] == 5 &&
+              resolved.talismanAssignments[42] == 3,
+          "resolved talismanAssignments mitem IDs mismatch");
+  require(std::find(resolved.extraSpells.begin(), resolved.extraSpells.end(), 38u) !=
+              resolved.extraSpells.end(),
+          "Bat Wing Neutral should unlock Bury (38) in extraSpells");
+  require(std::find(resolved.summonRoster.begin(), resolved.summonRoster.end(), 18u) !=
+              resolved.summonRoster.end(),
+          "Dragon Scale Chaos should unlock Summon Dragon (18) in summonRoster");
 
   QString savedId, err;
   require(mnm::shell::savePureNativeCampaign(saveDir, QStringLiteral("Hero Run"), state, &savedId,
@@ -71,8 +94,12 @@ void testStateProgressionAndPersistence(const std::filesystem::path &assetsRoot)
   require(loaded.has_value(), "loaded saved campaign");
   require(loaded->experiencePoints == 105 && loaded->completedRegionCount() == 1 &&
               loaded->isRegionUnlocked(0, 2) && loaded->isRealmUnlocked(1) &&
-              loaded->talismanLoadout.size() == 1,
+              loaded->talismanLoadout.size() == 3,
           "loaded campaign matches saved progression");
+  const auto loadedResolved = loaded->resolveBattleLoadout();
+  require(loadedResolved.talismanAssignments == resolved.talismanAssignments &&
+              loadedResolved.controlLimit == 14,
+          "loaded campaign resolved loadout matches pre-save loadout");
 
   require(mnm::shell::deletePureNativeCampaignSave(saveDir, savedId, &err),
           "delete campaign save succeeded");
@@ -118,11 +145,17 @@ void testCampaignWindowEndToEnd(const std::filesystem::path &assetsRoot) {
   require(window.spellboxWidget()->assignItem(QStringLiteral("ingredient-mandrake"),
                                               QStringLiteral("talisman-0-0"), &err),
           "assigned Mandrake to Law talisman");
+  require(window.spellboxWidget()->assignItem(QStringLiteral("ingredient-batwing"),
+                                              QStringLiteral("talisman-1-0"), &err),
+          "assigned Bat Wing to Neutral talisman");
+  require(window.spellboxWidget()->assignItem(QStringLiteral("ingredient-dragonscale"),
+                                              QStringLiteral("talisman-2-0"), &err),
+          "assigned Dragon Scale to Chaos talisman");
   const auto draftLoadout = window.spellboxWidget()->draftRequest();
   Q_EMIT window.spellboxWidget()->loadoutAccepted(draftLoadout);
   require(window.currentScreen() == PureNativeCampaignWindow::Screen::RealmViewer,
           "returned from Spellbox to Realm Viewer");
-  require(!window.state().talismanLoadout.isEmpty(), "talisman loadout persisted");
+  require(window.state().talismanLoadout.size() == 3, "all 3 talisman assignments persisted");
 
   // 3. Open Region Entry on Celtic Region 1 -> launch live PureNativeBattleWindow
   require(!window.openRegionEntry(QStringLiteral("celtic-region-2"), &err),
@@ -142,6 +175,21 @@ void testCampaignWindowEndToEnd(const std::filesystem::path &assetsRoot) {
   initializeEmbeddedPureNativeBattleForTests(window.battleWindow());
   require(isEmbeddedPureNativeBattleReady(window.battleWindow()),
           "live EncounterScene initialized in campaign");
+  // Verify Spellbox talisman loadout flowed live into the mounted battle HUD!
+  auto *buryBtn = window.battleWindow()->findChild<QPushButton *>(QStringLiteral("Bury"));
+  auto *dragonBtn =
+      window.battleWindow()->findChild<QPushButton *>(QStringLiteral("Summon Dragon"));
+  require(buryBtn != nullptr && dragonBtn != nullptr,
+          "Spellbox Neutral Bat Wing (Bury) & Chaos Dragon Scale (Summon Dragon) missing in battle HUD");
+  require(!buryBtn->icon().isNull() && !dragonBtn->icon().isNull(),
+          "Spellbox battle spell buttons missing real installed SplIcons.spr art");
+  require(window.battleWindow()->findChild<QLabel *>(QStringLiteral("hudAlignmentBalance")) !=
+              nullptr &&
+          window.battleWindow()->findChild<QLabel *>(QStringLiteral("talisman_law")) != nullptr &&
+          window.battleWindow()->findChild<QLabel *>(QStringLiteral("talisman_neutral")) !=
+              nullptr &&
+          window.battleWindow()->findChild<QLabel *>(QStringLiteral("talisman_chaos")) != nullptr,
+          "Spellbox battle HUD missing S6 alignment balance or Law/Neutral/Chaos talisman badges");
 
   // 4. Finish battle as Victory -> BattleResultWidget -> Continue -> Realm Viewer unlocked!
   window.finishActiveBattle(true, 180);

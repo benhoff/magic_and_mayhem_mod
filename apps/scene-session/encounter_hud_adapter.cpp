@@ -95,6 +95,7 @@ hud::HudMinimapSnapshot buildMinimap(const EncounterScene &scene) {
   const int camCellY = std::clamp(int(cam.row), 0, d.y - 1);
   const int camCellZ = std::clamp(int(cam.cutLevel), 0, d.z - 1);
   minimap.cameraCenter = {camCellX, camCellY, camCellZ};
+  minimap.visibility = scene.minimapVisibility();
 
   // Compute exact visible viewport cell footprint from the active viewport
   // dimensions and camera orientation instead of a hardcoded 640x480 box.
@@ -163,6 +164,9 @@ hud::HudSnapshot buildEncounterHudSnapshot(const EncounterScene &scene,
       snap.selection.push_back(toHudUnitId(sel));
   }
 
+  const auto &art = scene.artAtlas();
+  const auto &minimapVis = scene.minimapVisibility();
+  const auto dims = state.world.dimensions;
   unsigned friendlyLivingCreatures = 0;
   unsigned friendlyCreatureCapacity = 0;
   for (unsigned slot = 0; slot < state.world.creatures.size(); ++slot) {
@@ -175,11 +179,27 @@ hud::HudSnapshot buildEncounterHudSnapshot(const EncounterScene &scene,
       continue;
     if (ai.owner == 0 && encounter::isCombatCreature(ai.type))
       ++friendlyLivingCreatures;
+    // Respect fog-of-war and stealth for enemy units on the HUD & minimap.
+    if (ai.owner != 0 && state.native.ownerVisibility) {
+      bool visibleToPlayer = ai.visible[0];
+      if (!visibleToPlayer && actor.specialVision == 0 &&
+          !minimapVis.empty() && dims.x > 0 && dims.y > 0 &&
+          ai.position.x >= 0 && ai.position.x < dims.x &&
+          ai.position.y >= 0 && ai.position.y < dims.y) {
+        const std::size_t idx =
+            std::size_t(ai.position.y) * std::size_t(dims.x) + std::size_t(ai.position.x);
+        if (idx < minimapVis.size() && minimapVis[idx] == 2u)
+          visibleToPlayer = true;
+      }
+      if (!visibleToPlayer)
+        continue;
+    }
 
     hud::HudUnitSnapshot u;
     u.id = toHudUnitId(sid);
     u.type = ai.type;
     u.name = speciesName(ai.type);
+    u.portrait = art.unitPortrait(ai.type);
     u.faction = ai.owner == 0 ? hud::Faction::friendly : hud::Faction::enemy;
     u.title = QStringLiteral("%1 %2 #%3")
                   .arg(ai.owner ? QStringLiteral("Enemy") : QStringLiteral("Your"), u.name)
@@ -290,6 +310,7 @@ hud::HudSnapshot buildEncounterHudSnapshot(const EncounterScene &scene,
 
     snap.wizard.id = toHudUnitId(status->wizard);
     snap.wizard.name = QStringLiteral("Wizard");
+    snap.wizard.portrait = art.unitPortrait(0);
     snap.wizard.health = status->health;
     snap.wizard.maxHealth = std::max(1u, unsigned(state.world.creatures.at(0).ai.maximumHealth));
     snap.wizard.mana = status->mana;
@@ -399,6 +420,7 @@ hud::HudSnapshot buildEncounterHudSnapshot(const EncounterScene &scene,
       slot.targetsGround = targetsGround;
       slot.targetPrompt = prompt;
       slot.description = desc;
+      slot.icon = art.spellIcon(id);
       snap.wizard.spells.push_back(std::move(slot));
     };
 
@@ -624,14 +646,50 @@ void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
 
     painter.save();
     painter.setRenderHint(QPainter::Antialiasing);
+    const auto &art = scene.artAtlas();
+    auto drawCenteredSprite = [&](const QImage &sprite, QPointF pt, int maxDim) -> bool {
+      if (sprite.isNull())
+        return false;
+      int w = sprite.width();
+      int h = sprite.height();
+      if (w > maxDim || h > maxDim) {
+        const double scale = double(maxDim) / double(std::max(w, h));
+        w = std::max(8, int(std::round(double(w) * scale)));
+        h = std::max(8, int(std::round(double(h) * scale)));
+      }
+      painter.drawImage(QRectF(pt.x() - double(w) * 0.5, pt.y() - double(h) * 0.5, w, h), sprite);
+      return true;
+    };
 
-    // 1. Stage S6 map items (mana shards, ingredients, talismans, food).
+    // 0. Owner-0 observation-point fog beacons (trueSight in gold, standard in teal).
+    for (const auto &op : committed.native.observationPoints) {
+      if (op.owner != 0 || (!op.permanent && op.remaining == 0))
+        continue;
+      const QPointF center = projectCell(op.position);
+      if (!onScreen(center))
+        continue;
+      const QColor tint = op.trueSight ? QColor("#ffe086") : QColor("#68e0d8");
+      const double rx = std::clamp(double(op.range) * 14.0, 20.0, 140.0);
+      painter.setBrush(QColor(tint.red(), tint.green(), tint.blue(), 22));
+      painter.setPen(QPen(tint, 1.5, Qt::DotLine));
+      painter.drawEllipse(center, rx, rx * 0.5);
+      painter.setBrush(tint);
+      painter.drawEllipse(center, 3.5, 3.5);
+    }
+
+    // 1. Stage S6 map items (mana shards, ingredients, talismans, food) using
+    //    real installed Sprites/manayellow.spr & Sprites/magico64.spr with fallback.
     if (committed.native.wizards && committed.native.wizards->strategic.enabled) {
       for (const auto &item : committed.native.wizards->strategic.items) {
         if (!item.active)
           continue;
         const QPointF pt = projectCell(item.position);
         if (!onScreen(pt))
+          continue;
+        const QPointF iconPt(pt.x(), pt.y() - 8.0);
+        const QImage sprite =
+            art.mapItemSprite(unsigned(item.kind), item.itemId, committed.native.tick);
+        if (drawCenteredSprite(sprite, iconPt, 26))
           continue;
         QColor fill("#4fcaff");
         QColor border("#d8f6ff");
@@ -725,8 +783,11 @@ void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
           painter.setBrush(fill);
           painter.setPen(QPen(stroke, 2.0, Qt::DashLine));
           painter.drawEllipse(center, rx, ry);
-          painter.setBrush(stroke);
-          painter.drawEllipse(center, 4.0, 4.0);
+          const QImage hzSprite = art.effectSprite(unsigned(ex.kind), e.spell, committed.native.tick);
+          if (!drawCenteredSprite(hzSprite, QPointF(center.x(), center.y() - 10.0), 38)) {
+            painter.setBrush(stroke);
+            painter.drawEllipse(center, 4.0, 4.0);
+          }
           break;
         }
         case command_session::NativeExtendedEffectKind::totem: {
@@ -741,13 +802,15 @@ void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
           painter.setBrush(QColor(tint.red(), tint.green(), tint.blue(), 42));
           painter.setPen(QPen(tint, 1.8, Qt::DotLine));
           painter.drawEllipse(base, rx, rx * 0.5);
-          // Standing totem pillar & glowing capstone.
-          const int x = int(std::round(base.x())), y = int(std::round(base.y()));
-          painter.setPen(QPen(QColor("#101724"), 2));
-          painter.setBrush(tint);
-          painter.drawRoundedRect(QRect(x - 5, y - 28, 10, 28), 3, 3);
-          painter.setBrush(QColor("#fff8d6"));
-          painter.drawEllipse(QPointF(x, y - 30), 6.0, 6.0);
+          const QImage totSprite = art.effectSprite(unsigned(ex.kind), e.spell, committed.native.tick);
+          if (!drawCenteredSprite(totSprite, QPointF(base.x(), base.y() - 18.0), 42)) {
+            const int x = int(std::round(base.x())), y = int(std::round(base.y()));
+            painter.setPen(QPen(QColor("#101724"), 2));
+            painter.setBrush(tint);
+            painter.drawRoundedRect(QRect(x - 5, y - 28, 10, 28), 3, 3);
+            painter.setBrush(QColor("#fff8d6"));
+            painter.drawEllipse(QPointF(x, y - 30), 6.0, 6.0);
+          }
           break;
         }
         case command_session::NativeExtendedEffectKind::lightning: {
@@ -778,15 +841,18 @@ void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
                                  : projectCell(ex.aim);
           if (!onScreen(pt))
             break;
-          const QColor core = e.spell == 73 ? QColor("#89dcff") : QColor("#ff9b3d");
-          const QColor halo = e.spell == 73 ? QColor(80, 190, 255, 110)
-                                            : QColor(255, 95, 30, 120);
-          painter.setPen(Qt::NoPen);
-          painter.setBrush(halo);
-          painter.drawEllipse(pt, 12.0, 12.0);
-          painter.setPen(QPen(QColor("#fff7d6"), 1.5));
-          painter.setBrush(core);
-          painter.drawEllipse(pt, 6.0, 6.0);
+          const QImage projSprite = art.effectSprite(unsigned(ex.kind), e.spell, committed.native.tick);
+          if (!drawCenteredSprite(projSprite, pt, 32)) {
+            const QColor core = e.spell == 73 ? QColor("#89dcff") : QColor("#ff9b3d");
+            const QColor halo = e.spell == 73 ? QColor(80, 190, 255, 110)
+                                              : QColor(255, 95, 30, 120);
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(halo);
+            painter.drawEllipse(pt, 12.0, 12.0);
+            painter.setPen(QPen(QColor("#fff7d6"), 1.5));
+            painter.setBrush(core);
+            painter.drawEllipse(pt, 6.0, 6.0);
+          }
           break;
         }
         case command_session::NativeExtendedEffectKind::bombardment: {
