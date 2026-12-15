@@ -7,6 +7,25 @@
 #include <filesystem>
 namespace mnm::encounter {
 namespace cs = command_session;
+struct MpsCreatureSpawn {
+  cs::model::Cell position;
+  unsigned type = 0, chance = 0, owner = 0;
+};
+struct MpsPlacementSummary {
+  std::vector<cs::model::Cell> wizardAnchors;
+  std::vector<MpsCreatureSpawn> creatures;
+  std::vector<cs::model::Cell> artifacts;
+  std::vector<cs::model::Cell> powerPoints;
+};
+struct RealmMapRequest {
+  std::string realm;
+  std::string section;
+  std::optional<scene::MapCrop> crop;
+  unsigned targetWidth = 0;
+  unsigned targetHeight = 0;
+  bool sealBorder = false;
+  bool loadMps = true;
+};
 struct Profile {
   game::Bytes bytes;
   cs::NativeCreatureProfile native;
@@ -18,6 +37,8 @@ struct Profile {
   unsigned projectedObjects = 0, projectedReferences = 0;
   // Opt-in mixed wizard encounter; older ordinary profiles retain their input.
   std::array<std::array<int,28>,28> stun{};
+  std::string realmLabel;
+  std::optional<MpsPlacementSummary> mps;
 };
 // Portable immutable inputs: encrypted CFG/HTH, ANI, MAP, TTD and crop.
 game::Bytes loadInputs(const std::filesystem::path &, scene::MapCrop,
@@ -71,9 +92,13 @@ bool isOrdinaryGroundSpecies(unsigned type);
 std::vector<unsigned> ordinaryGroundSpecies();
 const char *creatureName(unsigned type);
 bool isSpeciesSkirmish(const game::Bytes &inputs);
+bool isRealmMapSkirmish(const game::Bytes &inputs);
 game::Bytes loadSpeciesSkirmishInputs(const std::filesystem::path &install,
                                       scene::MapCrop crop,
                                       const std::vector<SkirmishUnitSpec> &units);
+game::Bytes loadRealmMapSkirmishInputs(const std::filesystem::path &install,
+                                       const RealmMapRequest &request,
+                                       const std::vector<SkirmishUnitSpec> &units);
 
 struct Veterancy {
   unsigned xp, rank, next; // Next threshold is zero at the highest rank.
@@ -96,6 +121,7 @@ cs::NativeConsequenceFactory consequences(const Profile &);
 using WizardVerifier = std::function<void(const cs::Continuation &)>;
 std::shared_ptr<const cs::Runtime> runtime(const Profile &,cs::NativeOwnerTaskVerifier = {}, WizardVerifier = {});
 game::CreatureRuleSession create(const Profile &, unsigned seed,cs::NativeOwnerTaskVerifier = {}, WizardVerifier = {});
+cs::LiveSession createLive(const Profile &, unsigned seed,cs::NativeOwnerTaskVerifier = {}, WizardVerifier = {});
 struct Statistics {
   unsigned hits = 0, damage = 0, stuns = 0, knockbacks = 0, deaths = 0,
            cues = 0;

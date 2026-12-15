@@ -7,6 +7,7 @@
 #include "../command-session/native_owner_retreat.hpp"
 #include "../command-session/native_regional.hpp"
 #include "encounter.hpp"
+#include "realm_map.hpp"
 #include "species.hpp"
 #include "wizards.hpp"
 #include <algorithm>
@@ -289,6 +290,8 @@ game::Bytes loadInputs(const std::filesystem::path &root, scene::MapCrop crop,
   return scenario==10 ? loadWizardInputs(std::move(b),root) : b;
 }
 Profile decodeInputs(game::Bytes bytes) {
+  if (isRealmMapSkirmish(bytes))
+    return decodeRealmMapSkirmishInputs(std::move(bytes));
   if (isSpeciesSkirmish(bytes))
     return decodeSpeciesSkirmishInputs(std::move(bytes));
   if (isManaBattle(bytes) ||

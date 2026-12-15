@@ -256,9 +256,10 @@ public:
       : c(state), p(std::move(profile)) {
     checkBackend(c, isVeterancyBattle(p->bytes));
     need(c.world.creatures.size() == p->initial.world.creatures.size() && c.world.creatures.size()<=16, "encounter fixed actor pool");
+    const bool multiSpecies = isSpeciesSkirmish(p->bytes) || isRealmMapSkirmish(p->bytes);
     for (const auto &a : c.world.creatures) {
       bool admitted = false;
-      if (isSpeciesSkirmish(p->bytes)) {
+      if (multiSpecies) {
         const auto &nt = p->native.types.at(a.ai.type);
         admitted = isOrdinaryGroundSpecies(a.ai.type) && a.ai.kind == 1 &&
                    int(a.width) == nt.width && int(a.height) == nt.height &&
@@ -278,7 +279,9 @@ public:
     need(commands != nullptr, "encounter operation context missing");
     m::Inputs input;
     input.baseMaximum =
-        (p->scenario == 10 || isSpeciesSkirmish(p->bytes)) ? a.ai.maximumHealth : p->maximum;
+        (p->scenario == 10 || isSpeciesSkirmish(p->bytes) || isRealmMapSkirmish(p->bytes))
+            ? a.ai.maximumHealth
+            : p->maximum;
     input.slot = a.ai.slot;
     input.owner = unsigned(a.ai.owner);
     input.selectedOwner = 0;
@@ -340,7 +343,7 @@ public:
     need(a.ai.target >= 0, "encounter hit target");
     auto &b = c.world.creatures.at(unsigned(a.ai.target));
     auto parameters = p->melee;
-    if (p->scenario == 10 || isSpeciesSkirmish(p->bytes)) {
+    if (p->scenario == 10 || isSpeciesSkirmish(p->bytes) || isRealmMapSkirmish(p->bytes)) {
       parameters.base = a.ai.hth.at(b.ai.type);
       parameters.stunThreshold = p->stun.at(a.ai.type).at(b.ai.type);
     }
@@ -559,5 +562,8 @@ std::shared_ptr<const cs::Runtime> runtime(const Profile &p,cs::NativeOwnerTaskV
 }
 game::CreatureRuleSession create(const Profile &p, unsigned seed,cs::NativeOwnerTaskVerifier verifier, WizardVerifier wizardVerifier) {
   return {runtime(p,std::move(verifier),std::move(wizardVerifier)), p.bytes, seed, unsigned(p.initial.world.creatures.size())};
+}
+cs::LiveSession createLive(const Profile &p, unsigned seed,cs::NativeOwnerTaskVerifier verifier, WizardVerifier wizardVerifier) {
+  return {runtime(p,std::move(verifier),std::move(wizardVerifier)), seed};
 }
 } // namespace mnm::encounter

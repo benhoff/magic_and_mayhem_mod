@@ -30,7 +30,14 @@ assets::Config encounterConfig(const Profile &p) {
     end = begin + length;
   }
   std::size_t at = 0;
-  if (isSpeciesSkirmish(b)) {
+  if (isRealmMapSkirmish(b)) {
+    const unsigned labelLen = word(36, end);
+    if (labelLen > 256 || 40 + std::size_t(labelLen) > end)
+      throw std::invalid_argument("regional realm map label extent");
+    const std::size_t unitsAt = 40 + std::size_t(labelLen);
+    const unsigned unitCount = word(unitsAt, end);
+    at = unitsAt + 4 + std::size_t(unitCount) * 8;
+  } else if (isSpeciesSkirmish(b)) {
     const unsigned unitCount = word(24, end);
     at = 28 + std::size_t(unitCount) * 8;
   } else {

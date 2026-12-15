@@ -90,10 +90,7 @@ Continuation Runtime::read(const game::State &s) const {
   return c;
 }
 void Runtime::validate(const game::State &s) const { (void)read(s); }
-void Runtime::publish(game::State &s, const Continuation &c) const {
-  command_session::validate(c);
-  if (validateBackend_)
-    validateBackend_(c);
+void Runtime::project(game::State &s, const Continuation &c) const {
   need(c.world.creatures.size() == s.slots.size(), "native command publication capacity differs");
   for (unsigned i = 0; i < s.slots.size(); ++i) {
     auto &slot = s.slots[i]; const auto &a = c.world.creatures[i];
@@ -109,10 +106,17 @@ void Runtime::publish(game::State &s, const Continuation &c) const {
     e.target = a.ai.target < 0 ? std::optional<game::Handle>{} :
         std::optional<game::Handle>{{unsigned(a.ai.target), c.generations.at(unsigned(a.ai.target))}};
   }
+}
+void Runtime::publish(game::State &s, const Continuation &c) const {
+  command_session::validate(c);
+  if (validateBackend_)
+    validateBackend_(c);
+  project(s, c);
   s.systems = encode(c);
 }
-std::vector<game::CreatureRuleEvent> Runtime::step(game::State &s, game::TickInput input) const {
-  auto c = read(s); auto h = hooks_(c); auto commands = context(c, h);
+std::vector<game::CreatureRuleEvent> Runtime::stepContinuation(
+    Continuation &c, const Hooks &h, game::TickInput input) const {
+  auto commands = context(c, h);
   need(bool(h.advance), "native command frame provider is missing");
   auto events = h.advance(c, commands, input);
   for (const auto &event : events) {
@@ -121,11 +125,16 @@ std::vector<game::CreatureRuleEvent> Runtime::step(game::State &s, game::TickInp
     if (event.target) need(event.target->slot < c.generations.size() &&
         event.target->generation == c.generations[event.target->slot], "native command event target is stale");
   }
+  return events;
+}
+std::vector<game::CreatureRuleEvent> Runtime::step(game::State &s, game::TickInput input) const {
+  auto c = read(s); auto h = hooks_(c);
+  auto events = stepContinuation(c, h, input);
   publish(s, c);
   return events;
 }
-void Runtime::command(game::State &s, const game::CreatureIntent &intent) const {
-  auto c = read(s);
+void Runtime::commandContinuation(Continuation &c, const Hooks &h,
+                                  const game::CreatureIntent &intent) const {
   need(intent.actor.slot < c.generations.size() && c.generations[intent.actor.slot] == intent.actor.generation,
        "native command actor is stale");
   if (intent.target) need(intent.target->slot < c.generations.size() &&
@@ -138,7 +147,7 @@ void Runtime::command(game::State &s, const game::CreatureIntent &intent) const 
     need(available(intent.actor.slot) && (!intent.target || available(intent.target->slot)),
          "native command refers to a dormant summon slot");
   }
-  auto h = hooks_(c); auto commands = context(c, h);
+  auto commands = context(c, h);
   auto &a = c.world.creatures.at(intent.actor.slot);
   if (c.native.wizards && c.world.human[0]) {
     need(a.ai.owner == 0 && a.ai.active && a.ai.health, "battle actor is not under player control");
@@ -188,6 +197,88 @@ void Runtime::command(game::State &s, const game::CreatureIntent &intent) const 
     default: throw std::invalid_argument("unknown native command");
     }
   }
+}
+void Runtime::command(game::State &s, const game::CreatureIntent &intent) const {
+  auto c = read(s); auto h = hooks_(c);
+  commandContinuation(c, h, intent);
   publish(s, c);
+}
+
+LiveSession::LiveSession(std::shared_ptr<const Runtime> runtime,
+                         game::State shell,
+                         std::unique_ptr<Continuation> state)
+    : runtime_(std::move(runtime)), shell_(std::move(shell)),
+      state_(std::move(state)), hooks_(runtime_->hooks_(*state_)) {
+  shell_.systems.clear();
+}
+LiveSession::LiveSession(std::shared_ptr<const Runtime> runtime, std::uint32_t seed) {
+  need(bool(runtime), "live session runtime is missing");
+  runtime_ = std::move(runtime);
+  state_ = std::make_unique<Continuation>(runtime_->initial_);
+  const auto n = state_->world.creatures.size();
+  shell_ = game::World(std::uint32_t(n)).state();
+  shell_.campaign = runtime_->profile_;
+  shell_.map = "native-command-session-v1";
+  state_->generations.clear();
+  for (auto &slot : shell_.slots) {
+    state_->generations.push_back(slot.generation);
+    slot.entity = game::Entity{};
+  }
+  state_->seed = seed;
+  if (state_->native.wizards)
+    state_->native.wizards->random = model::seedRandom(seed);
+  command_session::validate(*state_);
+  if (runtime_->validateBackend_)
+    runtime_->validateBackend_(*state_);
+  runtime_->project(shell_, *state_);
+  hooks_ = runtime_->hooks_(*state_);
+}
+LiveSession LiveSession::fromState(const game::State &saved,
+                                   std::shared_ptr<const Runtime> runtime) {
+  need(bool(runtime), "live session runtime is missing");
+  auto state = std::make_unique<Continuation>(runtime->read(saved));
+  auto shell = saved;
+  shell.systems.clear();
+  return {std::move(runtime), std::move(shell), std::move(state)};
+}
+std::vector<game::CreatureRuleEvent> LiveSession::step(game::TickInput input) {
+  if (!input.admitted)
+    return {};
+  auto events = runtime_->stepContinuation(*state_, hooks_, input);
+  ++shell_.sequence;
+  if (!input.alternateMode) {
+    ++shell_.tick;
+    shell_.expansionBudget = input.suppressSearch ? 0 : 53;
+    shell_.phase20 = (shell_.phase20 + 1) % 20;
+    shell_.phase90 = (shell_.phase90 + 1) % 90;
+  }
+  runtime_->project(shell_, *state_);
+  return events;
+}
+void LiveSession::command(const game::CreatureIntent &intent) {
+  need(unsigned(intent.kind) <= unsigned(game::CreatureOrderKind::cast),
+       "unknown creature command");
+  need((intent.kind == game::CreatureOrderKind::cast) == (intent.spell != 0),
+       "spell requires a cast command");
+  if (intent.kind == game::CreatureOrderKind::attack ||
+      intent.kind == game::CreatureOrderKind::follow)
+    need(intent.target.has_value(), "creature command requires a target");
+  auto backup = std::make_unique<Continuation>(*state_);
+  try {
+    runtime_->commandContinuation(*state_, hooks_, intent);
+    command_session::validate(*state_);
+    if (runtime_->validateBackend_)
+      runtime_->validateBackend_(*state_);
+    runtime_->project(shell_, *state_);
+  } catch (...) {
+    *state_ = std::move(*backup);
+    hooks_ = runtime_->hooks_(*state_);
+    throw;
+  }
+}
+game::State LiveSession::exportState() const {
+  auto out = shell_;
+  runtime_->publish(out, *state_);
+  return out;
 }
 } // namespace mnm::command_session

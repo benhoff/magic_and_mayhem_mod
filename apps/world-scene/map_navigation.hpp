@@ -18,6 +18,10 @@ struct MapNavigation {
 // Native policy: ordinary full-source geometry, then crop all layers and seal
 // its perimeter. Explicit synthetic one-cell creature profile; no entity load.
 MapNavigation projectMapNavigation(const assets::MapAsset&,const assets::TerrainCatalog&,MapCrop);
+// Full-map projection without the 64x64 / 65536-cell crop cap (up to 524,288
+// cells, covering 40x40 sections and full 100x100x25 worlds). Leaves outer
+// wrapping edges unsealed unless sealBorder is explicitly requested.
+MapNavigation projectFullMapNavigation(const assets::MapAsset&,const assets::TerrainCatalog&,bool sealBorder=false);
 MapNavigation projectCreatureMapNavigation(const assets::MapAsset&,const assets::TerrainCatalog&,MapCrop,const assets::CreatureMovementConfig&,const assets::Animation&);
 assets::Bytes mapPayload(const assets::MapAsset&);
 // Exact dimension, cell and TTD byte agreement with the owned frozen input.

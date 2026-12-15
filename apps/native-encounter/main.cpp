@@ -149,6 +149,47 @@ int main(int argc, char **argv) try {
     auto s=encounter::create(p,number(argv[7]));advance(s,number(argv[8]));
     game::writeSnapshot(argv[9],s.world().state());result(s);return 0;
   }
+  if (argc == 10 && command == "run-map") {
+    auto parseTeam = [](const char *spec, unsigned owner,
+                        std::vector<encounter::SkirmishUnitSpec> &out) {
+      std::string text(spec);
+      if (text.empty())
+        throw std::invalid_argument("empty species team");
+      std::size_t pos = 0;
+      while (pos <= text.size()) {
+        const auto comma = text.find(',', pos);
+        const auto token =
+            text.substr(pos, comma == std::string::npos ? comma : comma - pos);
+        if (token.empty())
+          throw std::invalid_argument("empty species id");
+        out.push_back({number(token.c_str()), owner});
+        if (comma == std::string::npos)
+          break;
+        pos = comma + 1;
+      }
+    };
+    std::vector<encounter::SkirmishUnitSpec> units;
+    parseTeam(argv[5], 0, units);
+    parseTeam(argv[6], 1, units);
+    encounter::RealmMapRequest req;
+    req.realm = argv[3];
+    req.section = argv[4];
+    auto p = encounter::decodeInputs(
+        encounter::loadRealmMapSkirmishInputs(argv[2], req, units));
+    auto live = encounter::createLive(p, number(argv[7]));
+    const unsigned ticks = number(argv[8]);
+    if (ticks > 8192)
+      throw std::invalid_argument("encounter tick bound");
+    for (unsigned i = 0; i < ticks; ++i)
+      live.step();
+    auto state = live.exportState();
+    game::writeSnapshot(argv[9], state);
+    game::World world(0);
+    world.restore(std::move(state));
+    game::CreatureRuleSession s(std::move(world), encounter::runtime(p));
+    result(s);
+    return 0;
+  }
   if (argc == 12 && command == "run-species") {
     auto parseTeam = [](const char *spec, unsigned owner,
                         std::vector<encounter::SkirmishUnitSpec> &out) {
@@ -216,6 +257,7 @@ int main(int argc, char **argv) try {
                "HEIGHT SEED "
                "TICKS NEW_SNAPSHOT\n"
                "       native-encounter run-species INSTALL X Y WIDTH HEIGHT TEAM_A TEAM_B SEED TICKS NEW_SNAPSHOT\n"
+               "       native-encounter run-map INSTALL REALM SECTION TEAM_A TEAM_B SEED TICKS NEW_SNAPSHOT\n"
                "       native-encounter resume SNAPSHOT "
                "TICKS NEW_SNAPSHOT\n       native-encounter edit-terrain "
                "SNAPSHOT X Y Z KIND MASK VALUE NEW_SNAPSHOT\n";

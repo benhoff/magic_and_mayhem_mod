@@ -55,7 +55,12 @@ class Runtime final : public game::CreatureRuleRuntime {
   // Only the provider knows the format of its opaque backend bytes.
   std::function<void(const Continuation &)> validateBackend_;
   Continuation read(const game::State &) const;
+  void project(game::State &, const Continuation &) const;
   void publish(game::State &, const Continuation &) const;
+  std::vector<game::CreatureRuleEvent> stepContinuation(Continuation &, const Hooks &,
+                                                        game::TickInput) const;
+  void commandContinuation(Continuation &, const Hooks &, const game::CreatureIntent &) const;
+  friend class LiveSession;
 public:
   Runtime(Continuation initial, game::Bytes profile, HookFactory,
           std::function<void(const Continuation &)> validateBackend = {});
@@ -63,5 +68,27 @@ public:
   void validate(const game::State &) const override;
   std::vector<game::CreatureRuleEvent> step(game::State &, game::TickInput) const override;
   void command(game::State &, const game::CreatureIntent &) const override;
+};
+
+// In-memory simulation session backed by Runtime. Keeps Continuation and bound
+// Hooks resident across ticks (zero per-tick CMD1 encode/decode or full-map
+// geometry mirror copies) while exporting byte-identical game::State snapshots
+// on demand.
+class LiveSession {
+  std::shared_ptr<const Runtime> runtime_;
+  game::State shell_;
+  std::unique_ptr<Continuation> state_;
+  Hooks hooks_;
+  LiveSession(std::shared_ptr<const Runtime>, game::State, std::unique_ptr<Continuation>);
+public:
+  LiveSession(std::shared_ptr<const Runtime>, std::uint32_t seed = 1);
+  static LiveSession fromState(const game::State &, std::shared_ptr<const Runtime>);
+  const Continuation &continuation() const { return *state_; }
+  std::uint32_t tick() const { return shell_.tick; }
+  std::uint32_t sequence() const { return shell_.sequence; }
+  const std::vector<game::Slot> &slots() const { return shell_.slots; }
+  std::vector<game::CreatureRuleEvent> step(game::TickInput = {});
+  void command(const game::CreatureIntent &);
+  game::State exportState() const;
 };
 } // namespace mnm::command_session

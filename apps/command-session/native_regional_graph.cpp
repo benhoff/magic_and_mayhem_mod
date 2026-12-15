@@ -174,6 +174,7 @@ void editNativeTerrain(Continuation &c, const NativeCreatureProfile &p,
     cell.kind = edit.kind;
     cell.flags =
         std::uint16_t((cell.flags & ~edit.flagsMask) | edit.flagsValue);
+    ++staged.native.cellEpoch;
     const auto after = signature(edit.position);
     model::enqueueNavigationRepair(staged.native.regions, edit.position,
                                    model::navigationChangeMode(before, after),

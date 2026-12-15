@@ -96,6 +96,31 @@ MapNavigation projectMapNavigation(const assets::MapAsset& source,const assets::
     }
     validateMapGeometry(m,t,result.frozen);return result;
 }
+MapNavigation projectFullMapNavigation(const assets::MapAsset& source,const assets::TerrainCatalog& t,bool sealBorder){
+    if(source.width<4 || source.height<4 || source.width>256 || source.height>256 ||
+       source.layers<2 || source.layers>32 ||
+       std::uint64_t(source.width)*source.height*source.layers>524288 ||
+       source.cells.size()!=std::size_t(source.width)*source.height*source.layers)
+        throw std::invalid_argument("Full MAP dimensions outside navigation budget");
+    const auto prepared=reconstruction::prepareTerrainGeometry(source,t);
+    MapNavigation result;
+    result.projectedObjects=prepared.projectedObjects;
+    result.projectedReferences=prepared.projectedReferences;
+    result.geometry=prepared.map;
+    if(sealBorder){
+        auto& m=result.geometry;
+        for(unsigned z=0;z<m.layers;++z)for(unsigned y=0;y<m.height;++y)for(unsigned x=0;x<m.width;++x){
+            if(!x || !y || x+1==m.width || y+1==m.height){
+                const std::size_t idx=(std::size_t(z)*m.height+y)*m.width+x;
+                auto& c=m.cells[idx];
+                if(!(c.flags10&0x4000))result.navigationSeal.push_back(idx);
+                c.flags10|=0x4000;
+                ++result.sealedCells;
+            }
+        }
+    }
+    return result;
+}
 MapNavigation projectCreatureMapNavigation(const assets::MapAsset& source,const assets::TerrainCatalog& t,MapCrop crop,const assets::CreatureMovementConfig& c,const assets::Animation& ani){
     if(c.type!=10 || c.width!=1 || c.canFly || c.swimming!=1 || c.height<1 || c.height>5 || c.acceleration<0 || c.acceleration>1000000)
         throw std::invalid_argument("Configured navigation currently admits ordinary ground Redcap only");

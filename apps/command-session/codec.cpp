@@ -340,8 +340,8 @@ struct Reader {
       constexpr unsigned limit=std::is_same_v<typename T::value_type,model::OwnerMemoryGroupNode>?251:
           std::is_same_v<typename T::value_type,float>?16384:
           std::is_same_v<typename T::value_type,std::uint8_t>?65536:
-          std::is_same_v<typename T::value_type,std::uint16_t>?65536:
-          (std::is_same_v<typename T::value_type,NativeGeometryCell> || std::is_same_v<typename T::value_type,NativeOpenNode> || std::is_same_v<typename T::value_type,NativeSearchNode> || std::is_same_v<typename T::value_type,model::NavigationProbeOpen> || std::is_same_v<typename T::value_type,model::NavigationProbeNode>)?65536:
+          (std::is_same_v<typename T::value_type,std::uint16_t> || std::is_same_v<typename T::value_type,NativeGeometryCell>)?524288:
+          (std::is_same_v<typename T::value_type,NativeOpenNode> || std::is_same_v<typename T::value_type,NativeSearchNode> || std::is_same_v<typename T::value_type,model::NavigationProbeOpen> || std::is_same_v<typename T::value_type,model::NavigationProbeNode>)?65536:
           (std::is_same_v<typename T::value_type,model::DangerRow> || std::is_same_v<typename T::value_type,model::NavigationRegion> || std::is_same_v<typename T::value_type,model::RegionalOpenNode> || std::is_same_v<typename T::value_type,model::RegionalSearchRecord>)?4096:
           std::is_same_v<typename T::value_type,model::CreatureOrder>?15:128;
       need(count<=limit,"native command continuation vector limit");v.resize(count);for(auto &x:v)value(x);
@@ -364,7 +364,7 @@ void validate(const Continuation &c){
        "native command action continuation pool differs");
   if(!a.callbacks.empty()) {
     need(a.objects.dimensions.x==d.x&&a.objects.dimensions.y==d.y&&a.objects.dimensions.z==d.z&&
-         a.objects.heads.size()==std::uint64_t(d.x)*d.y*d.z&&a.objects.heads.size()<=65536&&a.objects.objects.size()<=128,
+         a.objects.heads.size()==std::uint64_t(d.x)*d.y*d.z&&a.objects.heads.size()<=524288&&a.objects.objects.size()<=128,
          "native command object action world differs");
     for(auto h:a.objects.heads)need(h==0xffff||h<a.objects.objects.size(),"native command object head differs");
     for(const auto &o:a.objects.objects)need(o.next==0xffff||o.next<a.objects.objects.size(),"native command object link differs");
@@ -375,7 +375,7 @@ void validate(const Continuation &c){
   if(native.present){
     need(c.originalBehaviorBindings&&a.callbacks.size()==n&&native.animation.size()==n&&native.search.size()==n&&native.initialization.size()==n,
          "native provider actor roots differ");
-    need(native.cells.size()==std::uint64_t(d.x)*d.y*d.z&&native.cells.size()<=65536&&native.random.left<250&&native.random.right<250,
+    need(native.cells.size()==std::uint64_t(d.x)*d.y*d.z&&native.cells.size()<=524288&&native.random.left<250&&native.random.right<250,
          "native provider geometry/random roots differ");
     need(native.displacementOwners.size()==n,"native displacement owner storage differs");for(auto owner:native.displacementOwners)need(owner>=0&&unsigned(owner)<n,"native displacement owner reference differs");
     need(native.routeMetadata.empty()||native.routeMetadata.size()==n,"native actor route metadata differs");
@@ -530,10 +530,10 @@ game::Bytes encode(const Continuation &input, unsigned version){
   else if(version==2)std::apply([&](auto &...x){(w.value(x),...);},fieldsV2(c));
   else if(version==3)std::apply([&](auto &...x){(w.value(x),...);},fieldsV3(c));
   else w.value(c);
-  need(w.bytes.size()<=1024*1024,"native command encoded continuation limit");return w.bytes;
+  need(w.bytes.size()<=16*1024*1024,"native command encoded continuation limit");return w.bytes;
 }
 Continuation decode(const game::Bytes &bytes){
-  need(bytes.size()>=8&&bytes.size()<=1024*1024&&game::Bytes(bytes.begin(),bytes.begin()+4)==game::Bytes{'C','M','D','1'},"unknown native command continuation");
+  need(bytes.size()>=8&&bytes.size()<=16*1024*1024&&game::Bytes(bytes.begin(),bytes.begin()+4)==game::Bytes{'C','M','D','1'},"unknown native command continuation");
   Reader r{bytes,4};const auto version=r.word();need(version>=1&&version<=31,"unsupported native command continuation version");Continuation c;r.version=version;
   if(version==1)std::apply([&](auto &...x){(r.value(x),...);},fieldsV1(c));
   else if(version==2)std::apply([&](auto &...x){(r.value(x),...);},fieldsV2(c));

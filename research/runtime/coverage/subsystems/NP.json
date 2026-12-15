@@ -21642,7 +21642,9 @@
         "apps/native-encounter/main.cpp",
         "apps/native-encounter/CMakeLists.txt",
         "apps/native-encounter/species.hpp",
-        "apps/native-encounter/species.cpp"
+        "apps/native-encounter/species.cpp",
+        "apps/native-encounter/realm_map.hpp",
+        "apps/native-encounter/realm_map.cpp"
       ],
       "kind": "native_policy",
       "original": [],
@@ -21658,7 +21660,8 @@
       "tests": [
         "tests/native-encounter-test.cpp",
         "tools/test-installed-encounter.py",
-        "tests/native-species-skirmish-test.cpp"
+        "tests/native-species-skirmish-test.cpp",
+        "tests/native-full-map-test.cpp"
       ],
       "title": "Installed-data ordinary native creature encounter",
       "validation_dependencies": [

@@ -167,5 +167,8 @@ struct NativeProviderState {
   std::optional<std::array<unsigned, 2>> mixedGroupBase;
   // v26: admit split-first decisions in the shared mixed source graph.
   bool mixedSourceSplits = false;
+  // Transient in-memory cache coherence stamp for NativeCreatureGeometry (not
+  // persisted in CMD1). Incremented whenever cells[] is mutated.
+  std::uint64_t cellEpoch = 0;
 };
 } // namespace mnm::command_session
