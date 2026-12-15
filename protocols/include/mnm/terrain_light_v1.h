@@ -11,4 +11,12 @@
 #define MNM_LIGHT_V1_MAX_BYTES (8u*1024u*1024u)
 #define MNM_LIGHT_V1_MAX_SOURCES 65536u
 #define MNM_LIGHT_V1_BUILD 0x40209ca7u
-static inline unsigned int mnm_light_checksum(const unsigned char* p,unsigned int n){unsigned int h=2166136261u;for(unsigned int i=0;i<n;++i){unsigned char v=(i>=120 && i<124)?0:p[i];h=(h^v)*16777619u;}return h;}
+static inline unsigned int mnm_light_checksum(const unsigned char* p,unsigned int n){
+ unsigned int h=2166136261u;
+ unsigned int a=n<120u?n:120u;
+ for(unsigned int i=0;i<a;++i)h=(h^p[i])*16777619u;
+ unsigned int b=n<124u?n:124u;
+ for(unsigned int i=a;i<b;++i)h=h*16777619u;
+ for(unsigned int i=b;i<n;++i)h=(h^p[i])*16777619u;
+ return h;
+}

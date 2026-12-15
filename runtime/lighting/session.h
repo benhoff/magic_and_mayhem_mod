@@ -4,9 +4,14 @@ API u32 WIN GetFileSize(HANDLE,u32*);
 API HANDLE WIN CreateFileMappingA(HANDLE,void*,u32,u32,u32,const char*);
 API void* WIN MapViewOfFile(HANDLE,u32,u32,u32,u32);
 API int WIN UnmapViewOfFile(const void*);
+API int WIN QueryPerformanceCounter(void*);
+API int WIN QueryPerformanceFrequency(void*);
+API int WIN SwitchToThread(void);
 static u32* session;static HANDLE session_file,session_mapping;
 static int session_delta;
 static u32* publication_shadow;
+static u32 qpc_spin_ticks,qpc_yield_ticks;
+static u32 sessionQpcLo(void){u32 q[2]={0,0};QueryPerformanceCounter(q);return q[0];}
 static u32 sessionPhase(void){return __atomic_load_n(session+MNM_LS_PHASE,__ATOMIC_ACQUIRE);}
 static void sessionPublish(u32 value){__atomic_store_n(session+MNM_LS_PHASE,value,__ATOMIC_RELEASE);}
 static void sessionCount(u32 word){if(session[word]!=0xffffffffu)++session[word];}
@@ -26,13 +31,29 @@ static int sessionStart(const char* name){
   u32* shadow=(u32*)((u8*)session+MNM_LPS_OFFSET);
   if (shadow[0]==MNM_LPS_MAGIC) publication_shadow=shadow;
  }
- nonce[0]=session[9];nonce[1]=session[10];replace_mode=session[11];return 1;
+ nonce[0]=session[9];nonce[1]=session[10];replace_mode=session[11];
+ {u32 f[2]={0,0};if(QueryPerformanceFrequency(f)&&f[0]){qpc_spin_ticks=f[0]/4000u;qpc_yield_ticks=f[0]/1000u;if(!qpc_spin_ticks)qpc_spin_ticks=1u;if(!qpc_yield_ticks)qpc_yield_ticks=1u;}}
+ return 1;
 refused:UnmapViewOfFile(session);session=0;CloseHandle(session_mapping);CloseHandle(session_file);return 0;
 }
 static void sessionDisable(void){session[MNM_LS_DISABLED]=1;sessionPublish(MNM_LS_CLOSED);}
 static int sessionWait(u32 wanted){
- u32 start=GetTickCount();
+ u32 start=GetTickCount(),q0=qpc_spin_ticks?sessionQpcLo():0u,spin=0;
+ if(qpc_spin_ticks){
+  for(;;){
+   u32 phase=sessionPhase();
+   if(phase==wanted){u32 n=GetTickCount()-start;if(n>session[MNM_LS_MAX_WAIT])session[MNM_LS_MAX_WAIT]=n;return 1;}
+   if(phase==MNM_LS_DECLINED||phase==MNM_LS_CLOSED)goto closed;
+   if((++spin&63u)==0u){
+    u32 dq=sessionQpcLo()-q0;
+    if(dq>=qpc_yield_ticks)break;
+    if(dq>=qpc_spin_ticks)SwitchToThread();
+   }
+   __asm__ volatile("pause");
+  }
+ }
  do{u32 phase=sessionPhase();if(phase==wanted){u32 n=GetTickCount()-start;if(n>session[MNM_LS_MAX_WAIT])session[MNM_LS_MAX_WAIT]=n;return 1;}if(phase==MNM_LS_DECLINED||phase==MNM_LS_CLOSED)break;Sleep(1);}while(GetTickCount()-start<MNM_LS_WAIT_MS);
+closed:
  u32 n=GetTickCount()-start;if(n>session[MNM_LS_MAX_WAIT])session[MNM_LS_MAX_WAIT]=n;sessionDisable();return 0;
 }
 static int sessionReplyIdentity(const u8* reply, const u8* input, u32 size) {

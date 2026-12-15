@@ -49,6 +49,24 @@ static u32 deltaPublish(u8* request, u32 prefix, u32 count,
 }
 
 static u32 deltaWait(u32 start) {
+    if (qpc_spin_ticks) {
+        u32 q0 = sessionQpcLo(), spin = 0;
+        for (;;) {
+            u32 phase = sessionPhase();
+            if (phase == MNM_LS_REPLY || phase == MNM_LS_RESEED) {
+                u32 elapsed = GetTickCount() - start;
+                if (elapsed > session[MNM_LS_MAX_WAIT]) session[MNM_LS_MAX_WAIT] = elapsed;
+                return phase;
+            }
+            if (phase == MNM_LS_DECLINED || phase == MNM_LS_CLOSED) goto closed;
+            if ((++spin & 63u) == 0u) {
+                u32 dq = sessionQpcLo() - q0;
+                if (dq >= qpc_yield_ticks) break;
+                if (dq >= qpc_spin_ticks) SwitchToThread();
+            }
+            __asm__ volatile("pause");
+        }
+    }
     do {
         u32 phase = sessionPhase(), elapsed = GetTickCount() - start;
         if (elapsed >= MNM_LS_WAIT_MS) break;
@@ -59,6 +77,7 @@ static u32 deltaWait(u32 start) {
         if (phase == MNM_LS_DECLINED || phase == MNM_LS_CLOSED) break;
         Sleep(1);
     } while (GetTickCount() - start < MNM_LS_WAIT_MS);
+closed:
     u32 elapsed = GetTickCount() - start;
     if (elapsed > session[MNM_LS_MAX_WAIT]) session[MNM_LS_MAX_WAIT] = elapsed;
     sessionDisable();
@@ -90,23 +109,24 @@ static int deltaApply(const u8* request, u32 prefix, u32 sent, u32 map,
 
 static int sessionDeltaStep(u32 map, u32 caller) {
     u32 fields[MNM_LD_FIELDS], prefix = 0;
-    u8* input = captureInput(map, caller, &prefix, fields, 0);
-    if (!input) {
+    if (sessionPhase() != MNM_LS_IDLE) {
+        sessionCount(MNM_LS_REFUSED);
+        sessionDisable();
+        return 0;
+    }
+    u8* request = (u8*)session + 128;
+    if (!captureInputInto(map, caller, request, MNM_LIGHT_V1_MAX_BYTES, &prefix, fields, 0, 1)) {
         --sequence;
         delta_sequence = 0;
         sessionCount(MNM_LS_REFUSED);
         return 0;
     }
-    if (sessionPhase() != MNM_LS_IDLE || !deltaPrepare(input, caller, fields)) {
-        HeapFree(GetProcessHeap(), 0, input);
+    if (!deltaPrepare(request, caller, fields)) {
         sessionCount(MNM_LS_REFUSED);
         sessionDisable();
         return 0;
     }
-    u32 count = get(input + 44);
-    u8* request = (u8*)session + 128;
-    copy(request, input, prefix);
-    HeapFree(GetProcessHeap(), 0, input);
+    u32 count = get(request + 44);
     u8* live[MNM_LD_FIELDS];
     const u8* source[MNM_LD_FIELDS];
     for (u32 i = 0; i < MNM_LD_FIELDS; ++i) live[i] = (u8*)fields[i], source[i] = live[i];

@@ -22,6 +22,8 @@ public:
  // published is the creature updater's +642e flag, not a static output flag.
  void step(TerrainLightField&,const std::vector<TerrainLightObject>&,
            unsigned scanCount,TerrainLightView,bool published,int changed=0,bool enabled=true);
+ static void validate(const TerrainLightField&,const std::vector<TerrainLightObject>&,
+                      unsigned scanCount,TerrainLightView,bool enabled=true);
  const TerrainStaticLightState& state() const{return state_;}
  void restore(TerrainStaticLightState);
 private:

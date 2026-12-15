@@ -39,6 +39,11 @@ static inline void mnm_ld_copy(unsigned char* dst, const unsigned char* src, uns
 #ifdef __cplusplus
     __builtin_memcpy(dst, src, size);
 #else
+    for (; size >= 4u; size -= 4u, dst += 4, src += 4) {
+        unsigned int v;
+        __builtin_memcpy(&v, src, 4);
+        __builtin_memcpy(dst, &v, 4);
+    }
     for (unsigned int i = 0; i < size; ++i) dst[i] = src[i];
 #endif
 }
@@ -47,7 +52,19 @@ static inline int mnm_ld_equal(const unsigned char* a, const unsigned char* b, u
 #ifdef __cplusplus
     return __builtin_memcmp(a, b, size) == 0;
 #else
-    for (; size >= 4; size -= 4, a += 4, b += 4) {
+    for (; size >= 16u; size -= 16u, a += 16, b += 16) {
+        unsigned int x0, y0, x1, y1, x2, y2, x3, y3;
+        __builtin_memcpy(&x0, a, 4);
+        __builtin_memcpy(&y0, b, 4);
+        __builtin_memcpy(&x1, a + 4, 4);
+        __builtin_memcpy(&y1, b + 4, 4);
+        __builtin_memcpy(&x2, a + 8, 4);
+        __builtin_memcpy(&y2, b + 8, 4);
+        __builtin_memcpy(&x3, a + 12, 4);
+        __builtin_memcpy(&y3, b + 12, 4);
+        if ((x0 ^ y0) | (x1 ^ y1) | (x2 ^ y2) | (x3 ^ y3)) return 0;
+    }
+    for (; size >= 4u; size -= 4u, a += 4, b += 4) {
         unsigned int x, y;
         __builtin_memcpy(&x, a, 4);
         __builtin_memcpy(&y, b, 4);
@@ -131,9 +148,10 @@ static inline void mnm_ld_apply(const unsigned char* src, unsigned int size,
 
 static inline unsigned int mnm_ld_reply_checksum(const unsigned char* data, unsigned int size) {
     unsigned int hash = 2166136261u;
-    for (unsigned int i = 0; i < size; ++i) {
-        unsigned char value = i >= MNM_LD_REPLY_CHECKSUM && i < MNM_LD_REPLY_PREFIX ? 0 : data[i];
-        hash = (hash ^ value) * 16777619u;
-    }
+    unsigned int a = size < MNM_LD_REPLY_CHECKSUM ? size : MNM_LD_REPLY_CHECKSUM;
+    for (unsigned int i = 0; i < a; ++i) hash = (hash ^ data[i]) * 16777619u;
+    unsigned int b = size < MNM_LD_REPLY_PREFIX ? size : MNM_LD_REPLY_PREFIX;
+    for (unsigned int i = a; i < b; ++i) hash = hash * 16777619u;
+    for (unsigned int i = b; i < size; ++i) hash = (hash ^ data[i]) * 16777619u;
     return hash;
 }

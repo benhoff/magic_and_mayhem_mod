@@ -39,32 +39,42 @@ static int serveSession(const char* filename,const char* corpus){
  auto publish=[&](U expected,U value){return __atomic_compare_exchange_n(p+MNM_LS_PHASE,&expected,value,false,__ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE);};
  if(!publish(MNM_LS_BOOT,MNM_LS_IDLE))throw std::runtime_error("Session already started");
  std::signal(SIGTERM,lightStop);std::signal(SIGINT,lightStop);
+ auto lastActivity=std::chrono::steady_clock::now()-std::chrono::seconds(1);
  while(lightRunning && load()!=MNM_LS_CLOSED){
   U phase=load();
   if(phase==MNM_LS_REQUEST){
    auto start=std::chrono::steady_clock::now();
+   lastActivity=start;
    try{
     const U n=p[MNM_LS_INPUT_LENGTH],seq=p[MNM_LS_SEQUENCE];
     if(n<300||n>MNM_LIGHT_V1_MAX_BYTES||!seq||seq!=last+1||p[9]!=low||p[10]!=high||p[11]!=mode||p[12]!=trace||p[13]>1||p[31])throw std::runtime_error("Session request identity");
     input.assign(bytes+128,bytes+128+n);
     U words[8];std::memcpy(words,input.data(),32);
     if(words[5]!=seq||words[6]!=low||words[7]!=high||input.size()<116||std::memcmp(input.data()+112,&mode,4))throw std::runtime_error("Session request nonce/sequence");
-    reply = delta ? deltaSession.step(input, last) : evaluateLighting(input);
-    if (delta && reply.empty()) {
-     publish(MNM_LS_REQUEST, MNM_LS_RESEED);
-     continue;
+    const Bytes* outReply=nullptr;
+    if(delta){
+     outReply=&deltaSession.step(input,last);
+     if(outReply->empty()){
+      publish(MNM_LS_REQUEST,MNM_LS_RESEED);
+      continue;
+     }
+    }else{
+     reply=evaluateLighting(input);
+     outReply=&reply;
     }
-    if(reply.size()>MNM_LIGHT_V1_MAX_BYTES)throw std::runtime_error("Session reply extent");
+    if(outReply->size()>MNM_LIGHT_V1_MAX_BYTES)throw std::runtime_error("Session reply extent");
     if (observePublication) deltaSession.observe_publication(shadow, input, seq);
-    std::memcpy(bytes+128+MNM_LIGHT_V1_MAX_BYTES,reply.data(),reply.size());p[MNM_LS_REPLY_LENGTH]=U(reply.size());last=seq;++p[MNM_LS_PROCESSED];
+    std::memcpy(bytes+128+MNM_LIGHT_V1_MAX_BYTES,outReply->data(),outReply->size());p[MNM_LS_REPLY_LENGTH]=U(outReply->size());last=seq;++p[MNM_LS_PROCESSED];
     auto elapsed=std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-start).count();p[MNM_LS_MAX_COMPUTE]=std::max(p[MNM_LS_MAX_COMPUTE],U(std::min<std::int64_t>(elapsed,0xffffffffu)));
     // A timed-out guest closes permanently. Never publish over that latch.
     publish(MNM_LS_REQUEST,MNM_LS_REPLY);
    }catch(const std::exception&){++p[MNM_LS_REJECTED];p[MNM_LS_ERROR]=1;publish(MNM_LS_REQUEST,MNM_LS_DECLINED);}
   }else if(observePublication&&phase==MNM_LPS_DIALOGUE_REQUEST){
+   lastActivity=std::chrono::steady_clock::now();
    deltaSession.observe_dialogue(shadow,last);
    publish(MNM_LPS_DIALOGUE_REQUEST,MNM_LPS_DIALOGUE_REPLY);
   }else if(!delta&&phase==MNM_LS_RESULT){
+   lastActivity=std::chrono::steady_clock::now();
    U n=p[MNM_LS_RESULT_LENGTH];
    if(p[MNM_LS_SEQUENCE]!=last||n<48||n>MNM_LIGHT_V1_MAX_BYTES||reply.size()!=n+32){p[MNM_LS_ERROR]=2;publish(MNM_LS_RESULT,MNM_LS_DECLINED);continue;}
    auto* result=bytes+128+2*MNM_LIGHT_V1_MAX_BYTES;++p[MNM_LS_COMPARED];
@@ -74,7 +84,12 @@ static int serveSession(const char* filename,const char* corpus){
     U lens[3]={U(input.size()),U(reply.size()),n};lightWrite(resource.trace,lens,12);lightWrite(resource.trace,input.data(),input.size());lightWrite(resource.trace,reply.data(),reply.size());lightWrite(resource.trace,result,n);traceBytes+=size;++p[MNM_LS_RECORDS];
    }
    publish(MNM_LS_RESULT,MNM_LS_ACK);
-  }else if(phase==MNM_LS_IDLE||phase==MNM_LS_REPLY||phase==MNM_LS_ACK||phase==MNM_LS_DECLINED||(delta&&phase==MNM_LS_RESEED)||(observePublication&&phase==MNM_LPS_DIALOGUE_REPLY)){std::this_thread::sleep_for(std::chrono::microseconds(200));}
+  }else if(phase==MNM_LS_IDLE||phase==MNM_LS_REPLY||phase==MNM_LS_ACK||phase==MNM_LS_DECLINED||(delta&&phase==MNM_LS_RESEED)||(observePublication&&phase==MNM_LPS_DIALOGUE_REPLY)){
+   const auto idleUs=std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-lastActivity).count();
+   if(idleUs<2000)std::this_thread::yield();
+   else if(idleUs<250000)std::this_thread::sleep_for(std::chrono::microseconds(25));
+   else std::this_thread::sleep_for(std::chrono::microseconds(500));
+  }
   else{p[MNM_LS_ERROR]=4;__atomic_store_n(p+MNM_LS_PHASE,MNM_LS_CLOSED,__ATOMIC_RELEASE);break;}
  }
  __atomic_store_n(p+MNM_LS_PHASE,MNM_LS_CLOSED,__ATOMIC_RELEASE);

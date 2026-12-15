@@ -8,7 +8,7 @@ def build_session_bridge(out):
  out.mkdir(parents=True,exist_ok=False)
  imported={n:hashlib.sha256((ROOT/n).read_bytes()).hexdigest() for n in ['tools/build-shadow-bridge.py','tools/build-terrain-light-session.py']}
  spec=importlib.util.spec_from_file_location('session_kernel_build',ROOT/'tools/build-shadow-bridge.py');mod=importlib.util.module_from_spec(spec);spec.loader.exec_module(mod)
- imports={**mod.IMPORTS,'ReadFile':20,'Sleep':4,'GetTickCount':0,'GetFileSize':8,'CreateFileMappingA':24,'MapViewOfFile':20,'UnmapViewOfFile':4,'GetCurrentThreadId':0}
+ imports={**mod.IMPORTS,'ReadFile':20,'Sleep':4,'GetTickCount':0,'GetFileSize':8,'CreateFileMappingA':24,'MapViewOfFile':20,'UnmapViewOfFile':4,'GetCurrentThreadId':0,'QueryPerformanceCounter':4,'QueryPerformanceFrequency':4,'SwitchToThread':0}
  definition=out/'kernel32.def';definition.write_text('LIBRARY KERNEL32.dll\nEXPORTS\n'+''.join(f'{k}@{v}\n' for k,v in imports.items()))
  subprocess.run(['llvm-dlltool','-m','i386','-D','KERNEL32.dll','-d',definition,'-l',out/'kernel32.lib','--kill-at'],check=True)
  flags=['clang','--target=i686-pc-windows-msvc','-O2','-ffreestanding','-fno-builtin','-fno-stack-protector','-mno-sse','-mno-mmx','-Wall','-Wextra','-Werror']
@@ -30,7 +30,7 @@ def build_session_bridge(out):
 def build(out):
  out.mkdir(parents=True,exist_ok=False)
  dll=build_session_bridge(out/'bridge')
- worker=out/'mnm-terrain-light-session';units=[ROOT/'tools/terrain-light-session-worker.cpp',*[ROOT/'reconstruction/rendering'/n for n in MODELS]];flags=['g++','-std=c++17','-O2','-DMNM_LIGHT_SESSION','-pthread']
+ worker=out/'mnm-terrain-light-session';units=[ROOT/'tools/terrain-light-session-worker.cpp',*[ROOT/'reconstruction/rendering'/n for n in MODELS]];flags=['g++','-std=c++17','-O3','-DMNM_LIGHT_SESSION','-pthread']
  sources=set(json.loads((dll.parent/'manifest.json').read_text())['sources'])
  for unit in units:
   text=subprocess.check_output([*flags,'-MM',unit],text=True).replace('\\\n',' ')

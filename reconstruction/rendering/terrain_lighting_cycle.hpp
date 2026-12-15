@@ -20,6 +20,8 @@ public:
  // intact. The input changed flag is consumed by both subcycles in order.
  void step(const TerrainLightingSnapshot&);
  void restore(const std::array<std::vector<std::int8_t>,5>&,TerrainCreatureLightState,TerrainStaticLightState);
+ void restoreStates(TerrainCreatureLightState,TerrainStaticLightState);
+ std::array<std::vector<std::int8_t>,5>& mutableBuffers(){return field_.buffers_;}
  const TerrainLightField& field() const{return field_;}
  const TerrainCreatureLightState& creatures() const{return creatures_.state();}
  const TerrainStaticLightState& objects() const{return objects_.state();}

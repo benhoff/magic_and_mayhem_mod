@@ -24,11 +24,12 @@ TerrainLightField::TerrainLightField(unsigned width,unsigned height,unsigned lay
  if(!width || !height || !layers || width>128 || height>128 || layers>32 || c.ambient< -127 || c.ambient>127 || c.ramp< -127 || c.ramp>127 || c.singleCell< -128 || c.singleCell>127)throw std::invalid_argument("Unsupported terrain light field configuration");
  const auto count=std::size_t(width)*height*((layers+1)/2);
  for(auto& buffer:buffers_)buffer.assign(count,-127);
+ auto kernels=std::make_shared<std::array<std::vector<std::int8_t>,18>>();
  // Size-one kernel is inherited storage in the original. Owned native default
  // is zero; explicit signed-byte input can preserve an observed inherited value.
- kernels_[1]={std::int8_t(c.singleCell)};
+ (*kernels)[1]={std::int8_t(c.singleCell)};
  // The original truncates the first 2D distance before forming the 3D distance.
- for(unsigned n=2;n<=17;++n){auto& kernel=kernels_[n];kernel.resize(n*n*n);
+ for(unsigned n=2;n<=17;++n){auto& kernel=(*kernels)[n];kernel.resize(n*n*n);
   for(unsigned z=0;z<n;++z)for(unsigned y=0;y<n;++y)for(unsigned x=0;x<n;++x){
    const auto a=int(x)*c.ramp,b=int(y)*c.ramp,d=int(z)*c.ramp;
    const auto plane=truncatedDistance(a,b);
@@ -36,6 +37,7 @@ TerrainLightField::TerrainLightField(unsigned width,unsigned height,unsigned lay
    kernel[(z*n+y)*n+x]=std::int8_t(-std::clamp(distance+127-c.ramp*int(n),0,127));
   }
  }
+ kernels_=std::move(kernels);
 }
 void TerrainLightField::validateSource(TerrainLightSource s) const{
  if(s.column>=width_ || s.row>=height_ || s.layer>=mapLayers_ || s.size<1 || s.size>17 || width_<s.size || height_<s.size)
@@ -49,14 +51,52 @@ void TerrainLightField::stamp(TerrainLightSource s){
  validateSource(s);
  const auto wrap=[](int v,unsigned limit){if(v<0)v+=int(limit);else if(v>=int(limit))v-=int(limit);return unsigned(v);};
  const auto n=s.size;
- for(unsigned dz=0;dz<n;++dz)for(unsigned dy=0;dy<n;++dy)for(unsigned dx=0;dx<n;++dx){
-  const auto value=kernels_[n][(dz*n+dy)*n+dx];
-  for(int zs:{-1,1}){const int z=int(s.layer/2)+zs*int(dz);if(z<0 || 2*z>=int(mapLayers_))continue;
-   for(int ys:{-1,1})for(int xs:{-1,1}){
-    const auto x=wrap(int(s.column)+xs*int(dx),width_),y=wrap(int(s.row)+ys*int(dy),height_);
-    const auto index=(std::size_t(z)*height_+y)*width_+x;
-    buffers_[3][index]=std::max(buffers_[3][index],value);
-    buffers_[4][index]=std::max(buffers_[4][index],std::int8_t(std::min(int(value),config_.ambient)));
+ const auto& kernel=(*kernels_)[n];
+ auto* b3=buffers_[3].data();
+ auto* b4=buffers_[4].data();
+ const int ambient=config_.ambient;
+ const int zCenter=int(s.layer/2);
+ const int yCenter=int(s.row);
+ const int xCenter=int(s.column);
+ const unsigned w=width_,h=height_,planeSize=w*h;
+ unsigned xPos[17],xNeg[17];
+ for(unsigned dx=0;dx<n;++dx){
+  xPos[dx]=wrap(xCenter+int(dx),w);
+  xNeg[dx]=wrap(xCenter-int(dx),w);
+ }
+ for(unsigned dz=0;dz<n;++dz){
+  int zList[2];unsigned zCount=0;
+  const int zp=zCenter+int(dz);
+  if(zp>=0 && 2*zp<int(mapLayers_))zList[zCount++]=zp;
+  if(dz){const int zn=zCenter-int(dz);if(zn>=0 && 2*zn<int(mapLayers_))zList[zCount++]=zn;}
+  if(!zCount)continue;
+  const std::int8_t* kPlane=kernel.data()+dz*n*n;
+  for(unsigned dy=0;dy<n;++dy){
+   unsigned yList[2];unsigned yCount=0;
+   yList[yCount++]=wrap(yCenter+int(dy),h);
+   if(dy)yList[yCount++]=wrap(yCenter-int(dy),h);
+   const std::int8_t* kRow=kPlane+dy*n;
+   for(unsigned zi=0;zi<zCount;++zi){
+    const std::size_t zOff=std::size_t(zList[zi])*planeSize;
+    for(unsigned yi=0;yi<yCount;++yi){
+     const std::size_t rowOff=zOff+std::size_t(yList[yi])*w;
+     auto* r3=b3+rowOff;
+     auto* r4=b4+rowOff;
+     const auto v0=kRow[0];
+     const auto a0=std::int8_t(std::min(int(v0),ambient));
+     const unsigned x0=xPos[0];
+     if(v0>r3[x0])r3[x0]=v0;
+     if(a0>r4[x0])r4[x0]=a0;
+     for(unsigned dx=1;dx<n;++dx){
+      const auto v=kRow[dx];
+      const auto a=std::int8_t(std::min(int(v),ambient));
+      const unsigned xp=xPos[dx],xn=xNeg[dx];
+      if(v>r3[xp])r3[xp]=v;
+      if(a>r4[xp])r4[xp]=a;
+      if(v>r3[xn])r3[xn]=v;
+      if(a>r4[xn])r4[xn]=a;
+     }
+    }
    }
   }
  }
@@ -65,21 +105,53 @@ void TerrainLightField::stampStatic(TerrainLightSource s){
  validateSource(s);
  const auto wrap=[](int v,unsigned limit){if(v<0)v+=int(limit);else if(v>=int(limit))v-=int(limit);return unsigned(v);};
  const auto n=s.size;
- for(unsigned dz=0;dz<n;++dz)for(unsigned dy=0;dy<n;++dy)for(unsigned dx=0;dx<n;++dx){
-  const auto value=kernels_[n][(dz*n+dy)*n+dx];
-  const auto add=[&](int z,int ys,int xs){
-   if(z<0 || 2*z>=int(mapLayers_))return;
-   const auto x=wrap(int(s.column)+xs*int(dx),width_),y=wrap(int(s.row)+ys*int(dy),height_);
-   auto& cell=buffers_[1][(std::size_t(z)*height_+y)*width_+x];
-   cell=std::int8_t(std::clamp(int(cell)+int(value)+127,-127,0));
-  };
-  // Original always adds the two diagonal signs, aliasing twice at dx=dy=0.
-  // Cross signs require both dx and dy nonzero; negative Z excludes dz=0.
-  const int positive=int(s.layer/2)+int(dz),negative=int(s.layer/2)-int(dz);
-  add(positive,1,1);add(positive,-1,-1);
-  if(dx && dy){add(positive,-1,1);add(positive,1,-1);}
-  if(dz){add(negative,1,1);add(negative,-1,-1);
-   if(dx && dy){add(negative,-1,1);add(negative,1,-1);}
+ const auto& kernel=(*kernels_)[n];
+ auto* b1=buffers_[1].data();
+ const int zCenter=int(s.layer/2);
+ const int yCenter=int(s.row);
+ const int xCenter=int(s.column);
+ const unsigned w=width_,h=height_,planeSize=w*h;
+ unsigned xPos[17],xNeg[17];
+ for(unsigned dx=0;dx<n;++dx){
+  xPos[dx]=wrap(xCenter+int(dx),w);
+  xNeg[dx]=wrap(xCenter-int(dx),w);
+ }
+ const auto addCell=[](std::int8_t& cell,int delta){
+  int v=int(cell)+delta;
+  if(v<-127)v=-127;else if(v>0)v=0;
+  cell=std::int8_t(v);
+ };
+ for(unsigned dz=0;dz<n;++dz){
+  int zList[2];unsigned zCount=0;
+  const int zp=zCenter+int(dz);
+  if(zp>=0 && 2*zp<int(mapLayers_))zList[zCount++]=zp;
+  if(dz){const int zn=zCenter-int(dz);if(zn>=0 && 2*zn<int(mapLayers_))zList[zCount++]=zn;}
+  if(!zCount)continue;
+  const std::int8_t* kPlane=kernel.data()+dz*n*n;
+  for(unsigned dy=0;dy<n;++dy){
+   const unsigned yp=wrap(yCenter+int(dy),h);
+   const unsigned yn=wrap(yCenter-int(dy),h);
+   const std::int8_t* kRow=kPlane+dy*n;
+   for(unsigned zi=0;zi<zCount;++zi){
+    const std::size_t zOff=std::size_t(zList[zi])*planeSize;
+    auto* rp=b1+zOff+std::size_t(yp)*w;
+    auto* rn=b1+zOff+std::size_t(yn)*w;
+    // Original always adds the two diagonal signs, aliasing twice at dx=dy=0.
+    // Cross signs require both dx and dy nonzero; negative Z excludes dz=0.
+    const int d0=int(kRow[0])+127;
+    addCell(rp[xPos[0]],d0);
+    addCell(rn[xNeg[0]],d0);
+    for(unsigned dx=1;dx<n;++dx){
+     const int d=int(kRow[dx])+127;
+     const unsigned xp=xPos[dx],xn=xNeg[dx];
+     addCell(rp[xp],d);
+     addCell(rn[xn],d);
+     if(dy){
+      addCell(rn[xp],d);
+      addCell(rp[xn],d);
+     }
+    }
+   }
   }
  }
 }
