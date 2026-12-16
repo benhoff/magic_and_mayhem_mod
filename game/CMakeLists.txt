@@ -261,4 +261,12 @@ if(BUILD_TESTING)
   target_link_libraries(pe32-lockstep-test PRIVATE mnm-pe32-lockstep mnm-world)
   target_compile_options(pe32-lockstep-test PRIVATE -Wall -Wextra -Werror -pedantic)
   add_test(NAME native-pe32-lockstep COMMAND pe32-lockstep-test)
+  add_executable(pe32-differential-native ../tests/pe32-differential-native.cpp ../audio/pe32_spatial_math.cpp)
+  target_link_libraries(pe32-differential-native PRIVATE
+      mnm-pe32-progression-rules
+      mnm-pe32-gameplay-rules
+      mnm-pe32-spell-handlers
+      mnm-pe32-evt-vm
+      mnm-pe32-doors-traps-ai)
+  target_compile_options(pe32-differential-native PRIVATE -Wall -Wextra -Werror -pedantic)
 endif()

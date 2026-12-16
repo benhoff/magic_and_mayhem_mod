@@ -543,7 +543,14 @@ double pe32AiScoreSpellCast(const Pe32AiSpellCastInput& input,
 double pe32AiApplyPersonalityBias(double score, std::int32_t preferencePct) noexcept {
     if (preferencePct == 100)
         return score;
-    return (score + 1.0) * static_cast<double>(preferencePct) * 0.01 - 1.0;
+    const double adjusted = (score + 1.0) * static_cast<double>(preferencePct) * 0.01 - 1.0;
+    // Exact 0x0040EE61..0x0040EE88 bounds: > 1.0 -> 0.999f (0x3f7fbe77), < -1.0 -> -1.0f.
+    // (Strict > matches Chaos.exe fmuls 0x5c53b4 where 200 * 0.01f - 1.0 = 0.99999994f < 1.0.)
+    if (adjusted > 1.0)
+        return 0.999;
+    if (adjusted < -1.0)
+        return -1.0;
+    return adjusted;
 }
 
 } // namespace mnm::game

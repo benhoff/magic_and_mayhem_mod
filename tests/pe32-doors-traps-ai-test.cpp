@@ -216,10 +216,12 @@ void testPe32AiUtilityFusion() {
                 "AiScoreSpellCast RNG jitter bounds [-0.050, +0.049] mismatch");
     }
 
-    // 0x0040EE3C wizard personality bias scaling.
+    // 0x0040EE3C..0x0040EE89 wizard personality bias scaling & [-1.0, 0.999] clamp.
     require(nearEq(pe32AiApplyPersonalityBias(0.5, 100), 0.5), "pref=100 must be exact identity");
     require(nearEq(pe32AiApplyPersonalityBias(0.0, 50), -0.5), "s=0, pref=50 => -0.5");
     require(nearEq(pe32AiApplyPersonalityBias(0.5, 120), 0.8), "s=0.5, pref=120 => 1.5*1.2-1=0.8");
+    require(nearEq(pe32AiApplyPersonalityBias(0.8, 150), 0.999), "upper clamp >= 1.0 => 0.999");
+    require(nearEq(pe32AiApplyPersonalityBias(0.2, -50), -1.0), "lower clamp < -1.0 => -1.0");
 }
 
 } // namespace

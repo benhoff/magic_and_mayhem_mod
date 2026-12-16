@@ -77,9 +77,9 @@ class TestPe32EvtVm(unittest.TestCase):
         self.assertTrue(V.evt_should_enter_pre_pause(V.EVENT_TYPE_ENUM["DIALOGUE"], 40))
         self.assertFalse(V.evt_should_enter_pre_pause(V.EVENT_TYPE_ENUM["DIALOGUE"], 0))
 
-        # PostPause / SoundDelay defers completion into state 3
-        self.assertEqual(V.evt_complete_event_transition(1, post_pause=10), (3, 1))
-        self.assertEqual(V.evt_complete_event_transition(1, sound_delay=5), (3, 1))
+        # PostPause / SoundDelay defers completion into state 1 (0x00564e82)
+        self.assertEqual(V.evt_complete_event_transition(1, post_pause=10), (1, 1))
+        self.assertEqual(V.evt_complete_event_transition(1, sound_delay=5), (1, 1))
         # Infinite repeat (-1) resets to state 0 with -1 preserved
         self.assertEqual(V.evt_complete_event_transition(-1), (0, -1))
         # Multi-shot decrements and re-arms until 0 -> COMPLETED (2)

@@ -242,7 +242,7 @@ def evt_complete_event_transition(
 ) -> tuple[int, int]:
     """Exact 0x00564d60..0x00564e89 CompleteEvent state/count transition -> (new_state, new_remaining)."""
     if post_pause != 0 or sound_delay != 0:
-        return (3, remaining_actions)  # POST_PAUSE / SOUND_DELAY wait
+        return (1, remaining_actions)  # POST_PAUSE / SOUND_DELAY wait (0x00564e82: movl $1, 8(%eax))
     if remaining_actions == -1:
         return (0, -1)  # Infinite repeat: reset to IDLE/READY and reload timers
     if remaining_actions == 0:

@@ -17,7 +17,7 @@ Each loaded event occupies **`0x47c` (`1,148`) bytes** (indexed via `(9*idx << 5
 | --- | --- | --- |
 | `+0x000` | `valid` | Non-zero if `Valid = True` |
 | `+0x004` | `eventType` | `EventType` enum (`0..9`, note **`7` is an unassigned gap**) |
-| `+0x008` | `state` | `0 = IDLE/READY`, `1 = PRE_PAUSE`, `2 = COMPLETED`, `3 = POST_PAUSE/SOUND_DELAY` |
+| `+0x008` | `state` | `0 = IDLE/READY`, `1 = PAUSED/ACTIVE` (used by both `PrePause` at `0x00566d9e` and `PostPause`/`SoundDelay` at `0x00564e82`), `2 = COMPLETED` |
 | `+0x00c` | `remainingActions` | `NumberOfActions` (`-1 = 0xffffffff` means **infinite repeat**; `> 0` decrements on each completion) |
 | `+0x010` / `+0x014` | `prePause` / `initPrePause` | Pre-action delay timer and reload value |
 | `+0x018` / `+0x01c` | `postPause` / `initPostPause` | Post-action delay timer and reload value |
@@ -86,7 +86,7 @@ Conditions are checked in strict short-circuit order:
 
 ## 4. Event Lifecycle & Repeat Semantics (`CompleteEvent`, `0x00564d60..0x00564e89`)
 
-1. If `postPause (0x18) != 0` or `soundDelay (0x30) != 0`, transitions `state = 3` (`POST_PAUSE`) and returns without decrementing `remainingActions`.
+1. If `postPause (0x18) != 0` or `soundDelay (0x30) != 0`, transitions `state = 1` (`PAUSED/ACTIVE`, `0x00564e82: movl $0x1, 0x8(%eax)`) and returns without decrementing `remainingActions`.
 2. If `remainingActions (0x0c) == -1` (**infinite repeat**), resets `state = 0`, reloads `prePause = initPrePause`, `postPause = initPostPause`, `soundDelay = initSoundDelay`, and keeps the event eligible to re-fire.
 3. If `remainingActions > 0`, decrements `remainingActions`:
    - If the decremented count is still `> 0`, resets `state = 0` and reloads timers (`0x00564e16`).

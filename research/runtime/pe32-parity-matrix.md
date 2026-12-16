@@ -31,6 +31,18 @@
 
 ---
 
+## 1.5 Paired Original-x86 vs. Native-ARM64 Differential Equivalence Harness
+
+- **Harness & runners:** `tools/pe32-differential-harness.py`, `tests/pe32_differential_vectors.h`, `tests/pe32-differential-probe.c` (freestanding static i386 binary mapping unmodified `Chaos.exe` `40209ca7` at `0x00400000` under `muvm`/`FEXInterpreter`), and `tests/pe32-differential-native.cpp` (pure-native ARM64 C++ runner linking `mnm-pe32-progression-rules`, `mnm-pe32-gameplay-rules`, `mnm-pe32-spell-handlers`, `mnm-pe32-evt-vm`, `mnm-pe32-doors-traps-ai`, and `audio/pe32_spatial_math.cpp`).
+- **Unit test:** `tests/test-pe32-differential-harness.py` (plus `--negative-control` fault-injection check).
+- **Recorded SQLite evidence:** `research/runtime/pe32-differential-equivalence-20261216.json` (`eb0a836f5c301af2432ef2b8e1aaeafc1e17ec9e68c4306eb9d7ae7a56c9e3a8`, **162/162 vectors passed**, `0` mismatches, negative control PASS):
+  - **Exact integer match (130/130):** `0x00593A90` Wizard Level (16/16), `0x004B5D10` Upgrade Pricing (18/18), `0x00507F00` `AddMana` 24.8 fp (16/16), `0x0048EC30` + `0x0054E170`/`0x0054E200` `CheckSpellResist` & R250 PRNG (24/24 bit-exact words + bypass non-consumption), `0x00564D60` EVT `CompleteEvent` (12/12), `0x005654E0` EVT `CheckEventConditions` (20/20), `0x005715B0` 3D Audio volume/FOW/4-quadrant pan (24/24).
+  - **Bounded float match (32/32, `max_abs_diff = 5.96e-08`, 1 float32 ULP):** `0x0040EA00` `AiCombineFactor` (18/18) and `0x0040EDB0` `AiApplyWizardPersonalityBias` (14/14).
+- **Discrepancies caught & fixed on first paired run:** `0x00564E82` (`CompleteEvent` writes `state = 1`, not `3`, on `PostPause`/`SoundDelay`) and `0x0040EE61..0x0040EE88` (`AiApplyWizardPersonalityBias` clamps `[-1.0, 0.999]` with strict `> 1.0` matching float32 `0.01f`).
+- **Scope boundary:** Establishes **headless paired binary-vs-native formula equivalence**; live Wine/Win32 gameplay `live_equivalence` and `live_replacement` remain unpromoted milestones below.
+
+---
+
 ## 2. Explicit `live_equivalence` & `live_replacement` Promotion Checklist
 
 Per `AGENTS.md` and `research/runtime/coverage/README.md`, static verification (`verify-pe32-all.py`) establishes **binary-anchored specification fidelity** only. Promoting any subsystem to `live_equivalence` or `live_replacement` requires:
