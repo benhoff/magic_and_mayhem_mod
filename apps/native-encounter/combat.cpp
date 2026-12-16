@@ -1419,7 +1419,42 @@ public:
         game::tickActiveArtifactEffects(effects, 1u);
     }
   }
+  void advanceCreatureDrowning() {
+    if (p->waterLevel == 0u || p->pe32WaterDrowning.rateOfDrowning <= 0)
+      return;
+    const std::int32_t waterLevel = static_cast<std::int32_t>(p->waterLevel);
+    const std::int32_t rate = p->pe32WaterDrowning.rateOfDrowning;
+    const auto dims = c.world.dimensions;
+    const bool hasCells =
+        dims.x > 0 && dims.y > 0 && dims.z > 0 &&
+        c.native.cells.size() ==
+            std::size_t(dims.x) * std::size_t(dims.y) * std::size_t(dims.z);
+    auto hasSurfaceSupport = [&](const auto &pos) -> bool {
+      if (!hasCells || pos.x < 0 || pos.x >= dims.x || pos.y < 0 ||
+          pos.y >= dims.y)
+        return false;
+      const int checkZ = pos.z - 1;
+      if (checkZ < 0 || checkZ >= dims.z)
+        return false;
+      const auto &cell =
+          c.native.cells[cellIndex(dims, {pos.x, pos.y, checkZ})];
+      return cell.kind != 0u;
+    };
+    for (auto &a : c.world.creatures) {
+      if (!a.ai.active || !a.ai.health || a.ai.flying)
+        continue;
+      const std::int32_t height =
+          static_cast<std::int32_t>(std::max(1u, a.height));
+      const std::int32_t swim = static_cast<std::int32_t>(a.movementKind);
+      const std::int32_t delta = game::pe32ComputeDrowningHealthDelta(
+          a.ai.position.z, height, waterLevel, swim,
+          hasSurfaceSupport(a.ai.position), rate);
+      if (delta < 0)
+        health(a, m::Entry::signedHealth, delta, -1, -1, true);
+    }
+  }
   void advancePostCreatureSystems() {
+    advanceCreatureDrowning();
     advanceCreatureProjectiles();
     advanceWorldObjects();
   }

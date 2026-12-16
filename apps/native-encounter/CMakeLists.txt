@@ -35,7 +35,7 @@ add_library(mnm-native-encounter STATIC profile.cpp species.cpp realm_map.cpp re
 target_compile_features(mnm-native-encounter PUBLIC cxx_std_17)
 target_compile_options(mnm-native-encounter PRIVATE -Wall -Wextra -Werror -pedantic)
 target_link_options(mnm-native-encounter INTERFACE -Wl,--gc-sections)
-target_link_libraries(mnm-native-encounter PUBLIC mnm-encounter-input-decoders mnm-effect-creature mnm-ai-decision-profile mnm-doors-gates mnm-pe32-spell-handlers)
+target_link_libraries(mnm-native-encounter PUBLIC mnm-encounter-input-decoders mnm-effect-creature mnm-ai-decision-profile mnm-doors-gates mnm-pe32-spell-handlers mnm-pe32-iso-drowning-speech)
 add_executable(native-encounter main.cpp)
 target_link_libraries(native-encounter PRIVATE mnm-native-encounter)
 target_compile_options(native-encounter PRIVATE -Wall -Wextra -Werror -pedantic)
