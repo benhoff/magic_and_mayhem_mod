@@ -3,6 +3,7 @@
 #include "../native-encounter/encounter.hpp"
 #include "pure_native_scenarios.hpp"
 
+#include "../../assets/asset_file.hpp"
 #include "pure_native_quick_battle.hpp"
 #include <QFile>
 #include <QRegularExpression>
@@ -179,8 +180,15 @@ QString quickBattleModModeName(QuickBattleModMode mode) {
   return QStringLiteral("Full Spellbook (S5+S6)");
 }
 
-QString quickBattleDifficultyName(int difficulty) {
-  switch (std::clamp(difficulty, 0, 3)) {
+QString quickBattleDifficultyName(int difficulty,
+                                  const assets::CfgStringTable *interfaceStrings) {
+  const int clamped = std::clamp(difficulty, 0, 3);
+  if (interfaceStrings) {
+    // CFG/interface screens text.cfg STR_79..STR_82: Initiate, Apprentice, Adept, Wizard.
+    if (const auto *s = interfaceStrings->find(79u + std::uint32_t(clamped)); s && !s->empty())
+      return QString::fromStdString(*s);
+  }
+  switch (clamped) {
   case 0:
     return QStringLiteral("Initiate");
   case 1:
@@ -192,6 +200,17 @@ QString quickBattleDifficultyName(int difficulty) {
   default:
     return QStringLiteral("Apprentice");
   }
+}
+
+std::optional<assets::QuickBattleSetupConfig> loadQuickBattleSetupDefaults(
+    const std::filesystem::path &assetsRoot) {
+  auto storeRes = assets::AssetStore::create(assetsRoot);
+  if (!std::holds_alternative<assets::AssetStore>(storeRes))
+    return std::nullopt;
+  auto cfgRes = assets::loadQuickBattleSetupConfig(std::get<assets::AssetStore>(storeRes));
+  if (auto *cfg = std::get_if<assets::QuickBattleSetupConfig>(&cfgRes))
+    return *cfg;
+  return std::nullopt;
 }
 
 std::string legacyScenarioIdForMode(QuickBattleModMode mode) {
@@ -344,7 +363,8 @@ std::optional<std::vector<unsigned>> resolveQuickBattleRoster(
 }
 
 PureNativeQuickBattleConfig createDefaultQuickBattleConfig(
-    const std::vector<QuickBattleMapEntry> &maps, const QVector<QString> &wizardNames) {
+    const std::vector<QuickBattleMapEntry> &maps, const QVector<QString> &wizardNames,
+    const assets::QuickBattleDefaults *defaults) {
   PureNativeQuickBattleConfig cfg;
   const auto names = wizardNames.size() >= 12 ? wizardNames : defaultWizardNames();
   const auto colours = quickBattleColourNames();
@@ -374,10 +394,15 @@ PureNativeQuickBattleConfig createDefaultQuickBattleConfig(
 
   cfg.rosterPreset = QuickBattleRosterPreset::All23;
   cfg.difficulty = 1; // Apprentice
-  cfg.startingMana = 150;
-  cfg.controlLimit = 12;
-  cfg.magicItems = 8;
-  cfg.talismans = {3u, 3u, 3u};
+  const assets::QuickBattleDefaults qb = defaults ? *defaults : assets::QuickBattleDefaults{};
+  cfg.startingMana = unsigned(std::clamp(int(qb.mana), 50, 1000));
+  cfg.controlLimit = unsigned(std::clamp(int(qb.controlLimit), 0, 30));
+  cfg.magicItems = unsigned(std::clamp(int(qb.magicItems), 0, 21));
+  cfg.talismans = {
+      unsigned(std::clamp(int(qb.lawTalisman), 0, 7)),
+      unsigned(std::clamp(int(qb.neutralTalisman), 0, 7)),
+      unsigned(std::clamp(int(qb.chaosTalisman), 0, 7)),
+  };
   cfg.seed = 17;
   cfg.commander = true;
 
@@ -426,7 +451,22 @@ PureNativeQuickBattleConfig createDefaultQuickBattleConfig(
 
   // Values: Mana, Health, MagicItems, SelectionTime, Law, Neutral, Chaos,
   // GameTime, Lives, PlacesOfPower, ManaSprites, Artefacts, ControlLimit.
-  setup.values = {150, 200, 8, 60, 3, 3, 3, 0, 1, 3, 10, 10, 12};
+  // Snapped to installed screen (Single Player Battle).cfg slider ranges & steps.
+  setup.values = {
+      snapToRange(int(std::min(cfg.startingMana, 200u)), 50, 200, 10),
+      snapToRange(int(qb.health), 100, 800, 20),
+      std::clamp(int(cfg.magicItems), 0, 21),
+      snapToRange(int(qb.selectionTime), 30, 3000, 10),
+      std::clamp(int(cfg.talismans[0]), 0, 7),
+      std::clamp(int(cfg.talismans[1]), 0, 7),
+      std::clamp(int(cfg.talismans[2]), 0, 7),
+      snapToRange(int(qb.gameTime), 0, 240, 5),
+      std::clamp(int(qb.lives), 1, 20),
+      std::clamp(int(qb.placesOfPower), 0, 15),
+      std::clamp(int(qb.manaSprites), 0, 50),
+      snapToRange(int(qb.artefacts), 0, 50, 5),
+      std::clamp(int(cfg.controlLimit), 0, 30),
+  };
   cfg.widgetSetup = std::move(setup);
   return cfg;
 }
@@ -602,7 +642,15 @@ bool buildQuickBattleEmbeddedSpec(const PureNativeQuickBattleConfig &config,
         std::clamp(config.talismans[2], 0u, 7u),
     };
     const auto &order = fullSpellbookIngredientOrder();
-    const std::size_t grantCount = std::min<std::size_t>(config.magicItems, order.size());
+    // First 13 entries in fullSpellbookIngredientOrder() are non-summon ingredients;
+    // when the player selected a restricted/custom creature roster, avoid silently
+    // adding extra summon-producing ingredients beyond the requested roster.
+    const bool restrictedRoster =
+        config.rosterPreset != QuickBattleRosterPreset::All23 &&
+        config.rosterPreset != QuickBattleRosterPreset::MapDefault;
+    const std::size_t maxGrant = restrictedRoster ? std::min<std::size_t>(13u, order.size())
+                                                  : order.size();
+    const std::size_t grantCount = std::min<std::size_t>(config.magicItems, maxGrant);
     spec.spellbox.grantIngredients.assign(order.begin(), order.begin() + std::ptrdiff_t(grantCount));
     spec.spellbox.extraSpells = fullSpellbookExtraSpells();
   } else {

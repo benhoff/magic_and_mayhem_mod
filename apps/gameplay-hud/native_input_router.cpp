@@ -208,8 +208,39 @@ int NativeCursorSet::loadFromDirectory(const std::filesystem::path &directory) {
   return loaded;
 }
 
-QCursor NativeCursorSet::cursorFor(CursorKind kind) const {
+void NativeCursorSet::setAnimatedCursor(CursorKind kind, std::vector<QCursor> frames,
+                                        int delayTicks) {
+  if (frames.empty())
+    return;
+  cursors_.insert(int(kind), frames.front());
+  loadedAssets_.insert(int(kind));
+  if (frames.size() > 1u) {
+    animatedCursors_.insert(int(kind), AnimatedEntry{std::move(frames), std::max(0, delayTicks)});
+  } else {
+    animatedCursors_.remove(int(kind));
+  }
+}
+
+QCursor NativeCursorSet::cursorFor(CursorKind kind, std::size_t frameIndex) const {
+  if (const auto it = animatedCursors_.constFind(int(kind));
+      it != animatedCursors_.cend() && !it->frames.empty()) {
+    return it->frames[frameIndex % it->frames.size()];
+  }
   return cursors_.value(int(kind), QCursor(Qt::ArrowCursor));
+}
+
+std::size_t NativeCursorSet::frameCount(CursorKind kind) const {
+  if (const auto it = animatedCursors_.constFind(int(kind));
+      it != animatedCursors_.cend() && !it->frames.empty()) {
+    return it->frames.size();
+  }
+  return cursors_.contains(int(kind)) ? 1u : 0u;
+}
+
+int NativeCursorSet::delayTicks(CursorKind kind) const {
+  if (const auto it = animatedCursors_.constFind(int(kind)); it != animatedCursors_.cend())
+    return it->delayTicks;
+  return 0;
 }
 
 bool NativeCursorSet::hasLoadedAsset(CursorKind kind) const {
@@ -231,6 +262,7 @@ NativeInputRouter::NativeInputRouter(QWidget *viewport, QWidget *keyScope, QObje
     }
     Q_EMIT cameraPanRequested(edgeScrollDx_ * edgeScrollStep_, edgeScrollDy_ * edgeScrollStep_);
   });
+  connect(&cursorAnimTimer_, &QTimer::timeout, this, &NativeInputRouter::advanceCursorAnimation);
   if (viewport_) {
     viewport_->setMouseTracking(true);
     viewport_->installEventFilter(this);
@@ -256,15 +288,49 @@ void NativeInputRouter::setPickAdapter(ViewportPickAdapter adapter) {
 
 void NativeInputRouter::setCursorSet(NativeCursorSet cursors) {
   cursors_ = std::move(cursors);
+  cursorAnimFrame_ = 0u;
   if (viewport_)
-    viewport_->setCursor(cursors_.cursorFor(currentCursor_));
+    viewport_->setCursor(cursors_.cursorFor(currentCursor_, cursorAnimFrame_));
+  syncCursorAnimationTimer();
 }
 
 int NativeInputRouter::loadCursorsFromDirectory(const std::filesystem::path &directory) {
   const int loaded = cursors_.loadFromDirectory(directory);
+  cursorAnimFrame_ = 0u;
   if (viewport_)
-    viewport_->setCursor(cursors_.cursorFor(currentCursor_));
+    viewport_->setCursor(cursors_.cursorFor(currentCursor_, cursorAnimFrame_));
+  syncCursorAnimationTimer();
   return loaded;
+}
+
+void NativeInputRouter::advanceCursorAnimation() {
+  if (suspended_ || !viewport_) {
+    cursorAnimTimer_.stop();
+    return;
+  }
+  const std::size_t count = cursors_.frameCount(currentCursor_);
+  if (count <= 1u) {
+    cursorAnimTimer_.stop();
+    return;
+  }
+  cursorAnimFrame_ = (cursorAnimFrame_ + 1u) % count;
+  viewport_->setCursor(cursors_.cursorFor(currentCursor_, cursorAnimFrame_));
+}
+
+void NativeInputRouter::syncCursorAnimationTimer() {
+  if (suspended_ || !viewport_) {
+    cursorAnimTimer_.stop();
+    return;
+  }
+  const std::size_t count = cursors_.frameCount(currentCursor_);
+  if (count <= 1u) {
+    cursorAnimTimer_.stop();
+    return;
+  }
+  // CFG/cursors.cfg Delay is in 20 Hz game ticks (50 ms per tick).
+  const int intervalMs = std::max(1, cursors_.delayTicks(currentCursor_)) * 50;
+  if (!cursorAnimTimer_.isActive() || cursorAnimTimer_.interval() != intervalMs)
+    cursorAnimTimer_.start(intervalMs);
 }
 
 void NativeInputRouter::setSuspended(bool suspended) {
@@ -715,8 +781,10 @@ void NativeInputRouter::applyCursor(CursorKind kind) {
   if (currentCursor_ == kind)
     return;
   currentCursor_ = kind;
+  cursorAnimFrame_ = 0u;
   if (viewport_)
-    viewport_->setCursor(cursors_.cursorFor(kind));
+    viewport_->setCursor(cursors_.cursorFor(kind, 0u));
+  syncCursorAnimationTimer();
   Q_EMIT cursorKindChanged(kind);
 }
 

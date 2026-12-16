@@ -1,3 +1,4 @@
+#include "../../assets/asset_file.hpp"
 #include "pure_native_campaign.hpp"
 #include "pure_native_campaign_entry.hpp"
 #include <QApplication>
@@ -179,14 +180,24 @@ bool PureNativeCampaignWindow::loadAssets(QString *error) {
     return false;
   if (confirmModal_)
     confirmModal_->loadAssets(assetsRootQt_);
+  uiConfig_.reset();
+  if (auto storeRes = mnm::assets::AssetStore::create(options_.assetsRoot);
+      std::holds_alternative<mnm::assets::AssetStore>(storeRes)) {
+    if (auto bundleRes =
+            mnm::assets::loadUiConfigBundle(std::get<mnm::assets::AssetStore>(storeRes));
+        std::holds_alternative<mnm::assets::UiConfigBundle>(bundleRes)) {
+      uiConfig_ = std::move(std::get<mnm::assets::UiConfigBundle>(bundleRes));
+    }
+  }
   try {
     regions_ = mnm::shell::discoverCampaignRegions(options_.assetsRoot);
     pe32ManaRules_ = mnm::shell::loadPe32ManaSystemRulesFromAssets(options_.assetsRoot);
     state_ = mnm::shell::createNewPureNativeCampaign(regions_, pe32ManaRules_);
     quickBattleMaps_ = mnm::shell::catalogQuickBattleMaps(options_.assetsRoot);
     quickBattleWizardNames_ = mnm::shell::loadQuickBattleWizardNames(options_.assetsRoot);
-    quickBattleConfig_ =
-        mnm::shell::createDefaultQuickBattleConfig(quickBattleMaps_, quickBattleWizardNames_);
+    quickBattleConfig_ = mnm::shell::createDefaultQuickBattleConfig(
+        quickBattleMaps_, quickBattleWizardNames_,
+        uiConfig_ ? &uiConfig_->quickBattle.singlePlayer : nullptr);
     if (!mnm::shell::isLegacyQuickBattleMode(quickBattleConfig_.modMode))
       lastRealmQuickBattleMapId_ = quickBattleConfig_.mapId;
   } catch (const std::exception &e) {
@@ -375,8 +386,8 @@ void PureNativeCampaignWindow::requestConfirm(const QString &prompt, const QStri
   modal.active = true;
   modal.sequence = ++confirmModalSeq_;
   modal.buttonCount = noLabel.isEmpty() ? 1u : 2u;
-  modal.prompt = prompt;
-  modal.button0 = yesLabel.isEmpty() ? QStringLiteral("Yes") : yesLabel;
+  modal.prompt = prompt.isEmpty() ? confirmModal_->defaultConfirmPrompt() : prompt;
+  modal.button0 = yesLabel.isEmpty() ? confirmModal_->defaultYesLabel() : yesLabel;
   modal.button1 = noLabel;
   confirmModal_->applyModal(modal);
 }
@@ -783,8 +794,11 @@ bool PureNativeCampaignWindow::openQuickBattleSetup(QString *error) {
     grid->addWidget(new QLabel(QStringLiteral("Difficulty"), bar), 0, 5);
     quickBattleDifficultyCombo_ = new QComboBox(bar);
     quickBattleDifficultyCombo_->setObjectName(QStringLiteral("quickBattleDifficulty"));
+    const mnm::assets::CfgStringTable *ifaceStrings =
+        uiConfig_ ? &uiConfig_->interfaceScreensText : nullptr;
     for (int d = 0; d <= 3; ++d)
-      quickBattleDifficultyCombo_->addItem(mnm::shell::quickBattleDifficultyName(d), d);
+      quickBattleDifficultyCombo_->addItem(
+          mnm::shell::quickBattleDifficultyName(d, ifaceStrings), d);
     grid->addWidget(quickBattleDifficultyCombo_, 0, 6);
 
     // Row 1: Mode / Spellbook, Starting Mana, Seed, Commander Orders.
@@ -1607,6 +1621,13 @@ void PureNativeCampaignWindow::finishActiveBattle(
             .arg(qulonglong(state_.progression.spellbook().unlockedSpells.size()));
     display.rating = QStringLiteral("Master of Magic & Mayhem");
   } else {
+    QString defeatReason;
+    if (!victory && uiConfig_) {
+      const std::string formatted = mnm::assets::formatBattleDefeatMessage(
+          uiConfig_->battleDefeatMessages, 1u, state_.wizardName.toStdString());
+      if (!formatted.empty())
+        defeatReason = QString::fromStdString(formatted) + QLatin1Char(' ');
+    }
     display.summary =
         victory
             ? (summary.exitedViaPortal
@@ -1618,9 +1639,9 @@ void PureNativeCampaignWindow::finishActiveBattle(
                          .arg(state_.wizardName)
                          .arg(state_.experiencePoints)
                          .arg(state_.wizardRating()))
-            : QStringLiteral("%1 withdrew from %2 with +%3 XP earned. "
+            : QStringLiteral("%1%2 withdrew from %3 with +%4 XP earned. "
                              "Return to Realm Viewer to regroup or retry.")
-                  .arg(state_.wizardName, region.name)
+                  .arg(defeatReason, state_.wizardName, region.name)
                   .arg(summary.totalAwarded);
     display.rating = state_.wizardRating();
   }

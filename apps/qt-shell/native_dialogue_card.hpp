@@ -23,6 +23,9 @@ public:
                    const QSize& frameSize);
     void clearCard();
     std::uint32_t activeEventId() const { return active_ ? current_.eventId : 0u; }
+    int styleCount() const { return int(styles_.size()); }
+    QPoint speechBoxPos(int styleId) const;
+    int speechBoxStrLen(int styleId) const;
 
 Q_SIGNALS:
     void advanceRequested(std::uint32_t eventId);
@@ -39,8 +42,11 @@ private:
         QRect heading;
         QRect body;
         QPoint picturePos;
+        QPoint boxPos;
         QSize size800;
         QSize size640;
+        int strLen = 0;
+        int titleStrLen = 0;
     };
 
     const BoxStyle* matchStyle(const HudDialogueCardSnapshot& card) const;

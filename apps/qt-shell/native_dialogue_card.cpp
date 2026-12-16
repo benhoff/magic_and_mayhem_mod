@@ -1,4 +1,6 @@
 #include "native_dialogue_card.hpp"
+#include "../../assets/asset_file.hpp"
+#include "../../assets/ui_config_catalog.hpp"
 #include "menu_assets.hpp"
 #include "menu_fonts.hpp"
 #include "native_viewport_projection.hpp"
@@ -9,28 +11,10 @@
 #include <QPushButton>
 #include <algorithm>
 #include <cmath>
+#include <filesystem>
 #include <stdexcept>
 
 namespace {
-QPoint parsePair(const QString& text) {
-    const auto fields = text.split(',');
-    if (fields.size() != 2) throw std::runtime_error("Invalid speechbox pair");
-    auto parseLeadingInt = [](const QString& raw, bool& ok) -> int {
-        const QString s = raw.trimmed();
-        int len = 0;
-        while (len < s.size() && s[len].isDigit()) ++len;
-        if (len == 0) { ok = false; return 0; }
-        return s.left(len).toInt(&ok);
-    };
-    bool okA = false, okB = false;
-    const int x = parseLeadingInt(fields.value(0), okA);
-    const int y = parseLeadingInt(fields.value(1), okB);
-    if (!okA || !okB || x < 0 || y < 0 || x > 800 || y > 600) {
-        throw std::runtime_error("Invalid speechbox pair");
-    }
-    return {x, y};
-}
-
 // Speechbox JPEGs use pure blue (0,0,255) chroma key for curved scroll edges.
 QImage stripBlueChromaKey(const QImage& src) {
     if (src.isNull()) return {};
@@ -100,33 +84,47 @@ bool NativeDialogueCardWidget::loadAssets(const QString& installationRoot, QStri
     assetsRoot_ = installationRoot;
     assetsLoaded_ = false;
     try {
-        const auto cfg = mnm::ui::loadMenuLayout(installationRoot, QStringLiteral("CFG"), QStringLiteral("speechbox.cfg"));
-        for (int id = 1; id <= 33; ++id) {
-            const auto key = QStringLiteral("SPEECHBOX_%1").arg(id);
-            if (!cfg.contains(key)) continue;
-            const auto section = cfg.value(key);
-            if (!section.contains(QStringLiteral("Heading")) ||
-                !section.contains(QStringLiteral("Body")) ||
-                !section.contains(QStringLiteral("Size800"))) {
-                continue;
-            }
+        auto storeResult = mnm::assets::AssetStore::create(
+            std::filesystem::path(installationRoot.toStdString()));
+        if (auto* err = std::get_if<mnm::assets::Error>(&storeResult)) {
+            if (error) *error = QString::fromStdString(err->detail);
+            return false;
+        }
+        const auto& store = std::get<mnm::assets::AssetStore>(storeResult);
+
+        auto catalogResult = mnm::assets::loadSpeechBoxCatalog(store);
+        if (auto* err = std::get_if<mnm::assets::UiConfigError>(&catalogResult)) {
+            if (error) *error = QString::fromStdString(err->detail);
+            return false;
+        }
+        const auto& catalog = std::get<mnm::assets::SpeechBoxCatalog>(catalogResult);
+        styles_.reserve(catalog.boxes.size());
+        for (const auto& box : catalog.boxes) {
             BoxStyle s;
-            s.id = id;
-            s.heading = mnm::ui::rectangle(section.value(QStringLiteral("Heading")));
-            s.body = mnm::ui::rectangle(section.value(QStringLiteral("Body")));
-            if (section.contains(QStringLiteral("PicturePos"))) {
-                s.picturePos = parsePair(section.value(QStringLiteral("PicturePos")));
-            }
-            const auto s800 = parsePair(section.value(QStringLiteral("Size800")));
-            s.size800 = QSize(s800.x(), s800.y());
-            if (section.contains(QStringLiteral("Size640"))) {
-                const auto s640 = parsePair(section.value(QStringLiteral("Size640")));
-                s.size640 = QSize(s640.x(), s640.y());
-            } else {
-                s.size640 = QSize(qRound(s800.x() * 0.8), qRound(s800.y() * 0.8));
-            }
+            s.id = int(box.id);
+            s.heading = QRect(box.heading.left, box.heading.top,
+                              std::max(0, box.heading.right - box.heading.left),
+                              std::max(0, box.heading.bottom - box.heading.top));
+            s.body = QRect(box.body.left, box.body.top,
+                           std::max(0, box.body.right - box.body.left),
+                           std::max(0, box.body.bottom - box.body.top));
+            s.picturePos = QPoint(box.picturePos.x, box.picturePos.y);
+            s.boxPos = QPoint(box.boxPos.x, box.boxPos.y);
+            s.size800 = QSize(box.size800.width, box.size800.height);
+            s.size640 = QSize(box.size640.width, box.size640.height);
+            s.strLen = box.strLen;
+            s.titleStrLen = box.titleStrLen.value_or(0);
             styles_.push_back(s);
         }
+
+        if (auto iface = mnm::assets::loadCfgStringTable(store, "CFG/interface screens text.cfg");
+            std::holds_alternative<mnm::assets::CfgStringTable>(iface)) {
+            const auto& strings = std::get<mnm::assets::CfgStringTable>(iface);
+            if (const auto* cont = strings.find(68u); cont && !cont->empty() && continueButton_) {
+                continueButton_->setText(QString::fromStdString(*cont));
+            }
+        }
+
         mnm::ui::installMenuFonts(this, mnm::ui::loadMenuFonts(installationRoot));
         assetsLoaded_ = !styles_.empty();
         return assetsLoaded_;
@@ -136,6 +134,20 @@ bool NativeDialogueCardWidget::loadAssets(const QString& installationRoot, QStri
         assetsLoaded_ = false;
         return false;
     }
+}
+
+QPoint NativeDialogueCardWidget::speechBoxPos(int styleId) const {
+    for (const auto& s : styles_) {
+        if (s.id == styleId) return s.boxPos;
+    }
+    return {};
+}
+
+int NativeDialogueCardWidget::speechBoxStrLen(int styleId) const {
+    for (const auto& s : styles_) {
+        if (s.id == styleId) return s.strLen;
+    }
+    return 0;
 }
 
 const NativeDialogueCardWidget::BoxStyle* NativeDialogueCardWidget::matchStyle(const HudDialogueCardSnapshot& card) const {

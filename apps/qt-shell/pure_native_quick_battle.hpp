@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../../assets/ui_config_catalog.hpp"
 #include "map_selection_widget.hpp"
 #include "pure_native_battle_entry.hpp"
 #include "single_player_battle_widget.hpp"
@@ -85,8 +86,13 @@ QString quickBattleRealmFilterName(QuickBattleRealmFilter filter);
 QString quickBattleTeamModeName(QuickBattleTeamMode mode);
 QString quickBattleRosterPresetName(QuickBattleRosterPreset preset);
 QString quickBattleModModeName(QuickBattleModMode mode);
-QString quickBattleDifficultyName(int difficulty);
+QString quickBattleDifficultyName(int difficulty,
+                                  const assets::CfgStringTable *interfaceStrings = nullptr);
 std::string legacyScenarioIdForMode(QuickBattleModMode mode);
+
+// Load CFG/QuickBattleSetup.cfg default single-player / multiplayer rulesets.
+std::optional<assets::QuickBattleSetupConfig> loadQuickBattleSetupDefaults(
+    const std::filesystem::path &assetsRoot);
 
 // Load the 12 wizard names from Interface/SinglePlayerBattle/wizardnames.cfg,
 // falling back to the built-in names if the file is absent.
@@ -113,9 +119,11 @@ QVector<MapSelectionWidget::Map> filterQuickBattleMaps(
 std::optional<std::vector<unsigned>> resolveQuickBattleRoster(
     QuickBattleRosterPreset preset, const QString &customCsv, QString *errorOut = nullptr);
 
-// Construct a valid default skirmish configuration grounded in discovered installed maps.
+// Construct a valid default skirmish configuration grounded in discovered installed maps
+// and optional CFG/QuickBattleSetup.cfg defaults.
 PureNativeQuickBattleConfig createDefaultQuickBattleConfig(
-    const std::vector<QuickBattleMapEntry> &maps, const QVector<QString> &wizardNames);
+    const std::vector<QuickBattleMapEntry> &maps, const QVector<QString> &wizardNames,
+    const assets::QuickBattleDefaults *defaults = nullptr);
 
 // Synchronize SinglePlayerBattleWidget rule/player edits into PureNativeQuickBattleConfig.
 void syncConfigFromWidgetSetup(PureNativeQuickBattleConfig &config,

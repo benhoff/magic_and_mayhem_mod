@@ -3,6 +3,60 @@
 Record new PE32 observation/hook, Wine/X11 adapter, menu/resident hosting,
 input, and launcher milestones here (newest first).
 
+## Pure-native Installed UI Config Catalog (`UiConfigBundle`) Wiring, 2026-12-16
+
+Wired `mnm-ui-config-catalog` (`assets/ui_config_catalog.{hpp,cpp}`) end-to-end
+into the pure-native Qt shell (`apps/qt-shell/`) and animated cursor router
+(`apps/gameplay-hud/`):
+
+- **Build & Unified Asset Loader (`apps/qt-shell/CMakeLists.txt`,
+  `apps/qt-shell/live_hud_assets.{hpp,cpp}`):**
+  - Linked `mnm-ui-config-catalog` publicly into `mnm-main-menu`.
+  - Replaced `LiveHudAssets`'s ad-hoc regex CFG parser with
+    `mnm::assets::loadUiConfigBundle(store)` (with individual-CFG fallback for
+    partial synthetic test roots), exposing `battletooltip.cfg`,
+    `Spell Summaries.cfg`, `messages.cfg`, `battle defeat messages.cfg`
+    (`formatBattleDefeatMessage`), `interface screens text.cfg`,
+    `common dialog text.cfg`, `wizardface.cfg`, `mitt.cfg`, and `cursors.cfg`.
+  - Added 40×40 tile slicing of installed `Bitmaps/cursors.bmp` (blue
+    chroma-keyed) guided by `CFG/cursors.cfg` frames, hotspots, and delays.
+- **Animated Cursors, Speechbox Geometry & Common Dialog Defaults
+  (`apps/gameplay-hud/native_input_router.{hpp,cpp}`,
+  `apps/qt-shell/native_dialogue_card.{hpp,cpp}`,
+  `apps/qt-shell/native_confirm_modal.{hpp,cpp}`):**
+  - Extended `NativeCursorSet` and `NativeInputRouter` with pure-Qt animated
+    cursor frame sequences and 20 Hz tick-interval cycling (`delayTicks * 50 ms`).
+  - Routed `NativeDialogueCardWidget::loadAssets` through
+    `mnm::assets::loadSpeechBoxCatalog(store)` (all 33 boxes + `boxPos`/`strLen`)
+    and `CFG/interface screens text.cfg` `STR_68` (`"Continue"`).
+  - Routed `NativeConfirmModal::loadAssets` through
+    `CFG/common dialog text.cfg` (`STR_00..03`, `STR_07`).
+- **Quick Battle Defaults, Grimoire Ingredient Names & Battle/Campaign Strings
+  (`apps/qt-shell/pure_native_quick_battle.{hpp,cpp}`,
+  `apps/qt-shell/pure_native_grimoire_adapter.{hpp,cpp}`,
+  `apps/qt-shell/pure_native_battle.{hpp,cpp}`,
+  `apps/qt-shell/pure_native_campaign.{hpp,cpp}`):**
+  - Grounded `createDefaultQuickBattleConfig` in installed
+    `CFG/QuickBattleSetup.cfg` (`[DEFAULTS-SINGLE]`: mana 120, health 400,
+    magicItems 15, selectionTime 200, talismans 3/3/3, gameTime 45, lives 1,
+    placesOfPower 4, manaSprites 5, artefacts 5, controlLimit 20).
+  - Wired `CFG/cursors.cfg` animated cursors, `CFG/messages.cfg` door/lock
+    feedback, `CFG/battle defeat messages.cfg` defeat strings (`STR_00`/`STR_01`),
+    `CFG/interface screens text.cfg` difficulty labels (`STR_79..82`), and
+    `CFG/mitt.cfg` / `CFG/Spell Summaries.cfg` in `PureNativeGrimoireAdapter`.
+- **Combined-tree verification (Clang RelWithDebInfo on `e389f7402`, Xvfb + `llvmpipe`, zero Wine):**
+  - `pure-native-battle-test working/game-nocd`: passed (including
+    `testUiConfigCatalogCursorsDialogueAndMessages`).
+  - `pure-native-campaign-test working/game-nocd`: passed (including
+    `testUiConfigBundleQuickBattleDefaultsAndDefeatText` and
+    `testPe32ProgressionCharacterUpgradesRatingAndPortmanteau`).
+  - `gameplay-hud-test` & `mnm-qt-shell`: built and passed cleanly.
+  - `tools/audit-s8-readiness.py --media working/game-nocd --binary mnm-qt-shell --strict`:
+    `PASS` (`0` Wine/PE32 violations); `./tools/original-manifest.sh verify`:
+    `2,927` files verified.
+  - Scope boundary: pure-native Qt shell UI config wiring only; no
+    `live_equivalence` or `live_replacement` stage promotions claimed.
+
 ## Wire Exact PE32 Upgrade Curves, Campaign Rating, Wizard Level & Portmanteau Mode into Pure-Native Campaign UI, 2026-12-16
 
 Replaced placeholder upgrade costs and rating tiers in the pure-native campaign

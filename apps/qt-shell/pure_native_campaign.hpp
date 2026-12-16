@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../../assets/ui_config_catalog.hpp"
 #include "battle_result_widget.hpp"
 #include "character_screen_widget.hpp"
 #include "grimoire_widget.hpp"
@@ -111,6 +112,9 @@ public:
   mnm::shell::PureNativeFmvWidget *fmvWidget() const { return fmvWidget_; }
   const mnm::shell::PureNativeGrimoireAdapter &grimoireAdapter() const {
     return grimoireAdapter_;
+  }
+  const mnm::assets::UiConfigBundle *uiConfig() const {
+    return uiConfig_ ? &*uiConfig_ : nullptr;
   }
   BattleResultWidget *battleResultWidget() const { return battleResult_; }
   SaveGameWidget *saveGameWidget() const { return saveGame_; }
@@ -265,6 +269,7 @@ private:
   QPointer<QWidget> battle_;
   std::unique_ptr<mnm::shell::PureNativeMusicHost> music_;
   mnm::shell::PureNativeGrimoireAdapter grimoireAdapter_;
+  std::optional<mnm::assets::UiConfigBundle> uiConfig_;
   std::function<void()> pendingCutsceneFinished_;
   bool musicWasMutedBeforeCutscene_ = false;
   std::optional<int> pendingRealmCutscene_;

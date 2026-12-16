@@ -1,56 +1,116 @@
 #include "live_hud_assets.hpp"
 #include "../../assets/asset_file.hpp"
+#include "../../assets/bmp.hpp"
 #include "../../assets/sprite_loader.hpp"
 #include <QByteArray>
-#include <QRegularExpression>
+#include <QPixmap>
+#include <algorithm>
 #include <filesystem>
 #include <stdexcept>
 
 namespace {
 
-bool readStringsSection(const mnm::assets::AssetStore& store, const std::string& relativePath,
-                        QHash<std::uint32_t, QString>& out, QString* error) {
-    auto opened = store.open(relativePath);
-    if (auto* err = std::get_if<mnm::assets::Error>(&opened)) {
-        if (error) *error = QString::fromStdString(err->detail);
-        return false;
-    }
-    auto bytes = mnm::assets::readWhole(*std::get<std::unique_ptr<mnm::assets::AssetFile>>(opened),
-                                        256 * 1024);
-    if (auto* err = std::get_if<mnm::assets::Error>(&bytes)) {
-        if (error) *error = QString::fromStdString(err->detail);
-        return false;
-    }
-    const auto& data = std::get<std::vector<std::uint8_t>>(bytes);
-    const QString text = QString::fromLatin1(reinterpret_cast<const char*>(data.data()),
-                                             qsizetype(data.size()));
-    const QRegularExpression keyRx(QStringLiteral("^STR_([0-9]+)$"),
-                                   QRegularExpression::CaseInsensitiveOption);
-    bool inStrings = false;
-    for (const QString& rawLine : text.split(QLatin1Char('\n'))) {
-        const QString line = rawLine.trimmed();
-        if (line.isEmpty() || line.startsWith(QLatin1Char(';'))) continue;
-        if (line.startsWith(QLatin1Char('[')) && line.endsWith(QLatin1Char(']'))) {
-            inStrings = line.mid(1, line.size() - 2).trimmed().compare(
-                            QStringLiteral("STRINGS"), Qt::CaseInsensitive) == 0;
+void populateStringHash(const mnm::assets::CfgStringTable& table,
+                        QHash<std::uint32_t, QString>& out,
+                        bool filterPlaceholders) {
+    out.clear();
+    for (const auto& [id, raw] : table.strings) {
+        const QString value = QString::fromStdString(raw).trimmed();
+        if (value.isEmpty()) continue;
+        if (filterPlaceholders &&
+            (value.compare(QStringLiteral("Unused"), Qt::CaseInsensitive) == 0 ||
+             value.compare(QStringLiteral("NA"), Qt::CaseInsensitive) == 0)) {
             continue;
         }
-        if (!inStrings) continue;
-        const int eq = line.indexOf(QLatin1Char('='));
-        if (eq <= 0) continue;
-        const QString key = line.left(eq).trimmed();
-        const auto match = keyRx.match(key);
-        if (!match.hasMatch()) continue;
-        bool ok = false;
-        const std::uint32_t index = match.captured(1).toUInt(&ok);
-        if (!ok) continue;
-        const QString value = line.mid(eq + 1).trimmed();
-        if (!value.isEmpty() && value.compare(QStringLiteral("Unused"), Qt::CaseInsensitive) != 0 &&
-            value.compare(QStringLiteral("NA"), Qt::CaseInsensitive) != 0) {
-            out.insert(index, value);
+        out.insert(id, value);
+    }
+}
+
+void buildAnimatedCursorsFromBmp(const mnm::assets::AssetStore& store,
+                                 const mnm::assets::CursorConfigCatalog& catalog,
+                                 QHash<std::uint32_t, std::vector<QCursor>>& framesOut,
+                                 QHash<std::uint32_t, int>& delaysOut) {
+    framesOut.clear();
+    delaysOut.clear();
+    if (catalog.bitmapWidth <= 0 || catalog.bitmapHeight <= 0 || catalog.cursors.empty())
+        return;
+
+    auto opened = store.open("Bitmaps/cursors.bmp");
+    if (!std::holds_alternative<std::unique_ptr<mnm::assets::AssetFile>>(opened))
+        return;
+
+    mnm::assets::BmpLimits limits;
+    limits.inputBytes = 4 * 1024 * 1024;
+    limits.width = std::uint32_t(catalog.bitmapWidth);
+    limits.height = std::uint32_t(catalog.bitmapHeight);
+    limits.pixels = std::uint64_t(catalog.bitmapWidth) * std::uint64_t(catalog.bitmapHeight);
+    limits.decodedBytes = limits.pixels * 3u;
+
+    auto decoded = mnm::assets::loadBmp(
+        *std::get<std::unique_ptr<mnm::assets::AssetFile>>(opened), limits);
+    if (!std::holds_alternative<mnm::assets::BmpImage>(decoded))
+        return;
+
+    const auto& bmp = std::get<mnm::assets::BmpImage>(decoded);
+    if (int(bmp.width) != catalog.bitmapWidth || int(bmp.height) != catalog.bitmapHeight)
+        return;
+
+    // CFG/cursors.cfg sheet is a 10x7 grid of 40x40 tiles (400x280) with pure-blue (0,0,255) key.
+    constexpr int kTile = 40;
+    const int cols = int(bmp.width) / kTile;
+    const int rows = int(bmp.height) / kTile;
+    if (cols <= 0 || rows <= 0)
+        return;
+    const int totalCells = cols * rows;
+
+    QHash<int, QImage> tileCache;
+    auto sliceTile = [&](int frameIndex) -> QImage {
+        if (frameIndex < 0 || frameIndex >= totalCells)
+            return {};
+        if (auto it = tileCache.constFind(frameIndex); it != tileCache.cend())
+            return *it;
+        const int col = frameIndex % cols;
+        const int row = frameIndex / cols;
+        const int ox = col * kTile;
+        const int oy = row * kTile;
+        QImage tile(kTile, kTile, QImage::Format_ARGB32);
+        tile.fill(Qt::transparent);
+        for (int y = 0; y < kTile; ++y) {
+            auto* dst = reinterpret_cast<QRgb*>(tile.scanLine(y));
+            const std::size_t rowOff = std::size_t(oy + y) * bmp.width * 3u;
+            for (int x = 0; x < kTile; ++x) {
+                const std::size_t off = rowOff + std::size_t(ox + x) * 3u;
+                const std::uint8_t r = bmp.rgb[off + 0];
+                const std::uint8_t g = bmp.rgb[off + 1];
+                const std::uint8_t b = bmp.rgb[off + 2];
+                if (r == 0u && g == 0u && b == 255u) {
+                    dst[x] = qRgba(0, 0, 0, 0);
+                } else {
+                    dst[x] = qRgba(r, g, b, 255);
+                }
+            }
+        }
+        tileCache.insert(frameIndex, tile);
+        return tile;
+    };
+
+    for (const auto& def : catalog.cursors) {
+        if (def.frames.empty())
+            continue;
+        const int hotX = std::clamp(int(def.hotspot.x), 0, kTile - 1);
+        const int hotY = std::clamp(int(def.hotspot.y), 0, kTile - 1);
+        std::vector<QCursor> seq;
+        seq.reserve(def.frames.size());
+        for (const std::int32_t frameIdx : def.frames) {
+            const QImage tile = sliceTile(frameIdx);
+            if (!tile.isNull())
+                seq.emplace_back(QPixmap::fromImage(tile), hotX, hotY);
+        }
+        if (!seq.empty()) {
+            framesOut.insert(def.id, std::move(seq));
+            delaysOut.insert(def.id, std::max(0, int(def.delay)));
         }
     }
-    return true;
 }
 
 bool loadIconAtlas(const mnm::assets::AssetStore& store, const std::string& relativePath,
@@ -118,8 +178,18 @@ bool loadIconAtlas(const mnm::assets::AssetStore& store, const std::string& rela
 
 void LiveHudAssets::clear() {
     loaded_ = false;
+    uiConfigBundle_.reset();
+    cursorCatalog_.reset();
     tooltips_.clear();
     summaries_.clear();
+    messages_.clear();
+    defeatMessages_ = {};
+    interfaceStrings_.clear();
+    commonDialogStrings_.clear();
+    wizardFaceStrings_.clear();
+    magicItemNames_.clear();
+    cursorFrames_.clear();
+    cursorDelays_.clear();
     icons_.clear();
     creaturePortraits_.clear();
     wizardPortraits_.clear();
@@ -139,8 +209,73 @@ bool LiveHudAssets::load(const QString& gameRoot, QString* error) {
     const auto& store = std::get<mnm::assets::AssetStore>(created);
 
     QString tipErr, sumErr, iconErr, spotErr;
-    const bool gotTips = readStringsSection(store, "CFG/battletooltip.cfg", tooltips_, &tipErr);
-    const bool gotSums = readStringsSection(store, "CFG/Spell Summaries.cfg", summaries_, &sumErr);
+    bool gotTips = false;
+    bool gotSums = false;
+
+    if (auto bundleRes = mnm::assets::loadUiConfigBundle(store);
+        std::holds_alternative<mnm::assets::UiConfigBundle>(bundleRes)) {
+        uiConfigBundle_ = std::move(std::get<mnm::assets::UiConfigBundle>(bundleRes));
+        cursorCatalog_ = uiConfigBundle_->cursors;
+        populateStringHash(uiConfigBundle_->battleTooltips, tooltips_, true);
+        populateStringHash(uiConfigBundle_->spellSummaries, summaries_, true);
+        populateStringHash(uiConfigBundle_->messages, messages_, true);
+        defeatMessages_ = uiConfigBundle_->battleDefeatMessages;
+        populateStringHash(uiConfigBundle_->interfaceScreensText, interfaceStrings_, false);
+        populateStringHash(uiConfigBundle_->commonDialogText, commonDialogStrings_, false);
+        populateStringHash(uiConfigBundle_->wizardFace, wizardFaceStrings_, true);
+        populateStringHash(uiConfigBundle_->magicItems, magicItemNames_, true);
+        gotTips = !tooltips_.isEmpty();
+        gotSums = !summaries_.isEmpty();
+    } else {
+        // Partial / synthetic asset root fallback: load whichever individual CFGs exist.
+        if (auto res = mnm::assets::loadCfgStringTable(store, "CFG/battletooltip.cfg");
+            std::holds_alternative<mnm::assets::CfgStringTable>(res)) {
+            populateStringHash(std::get<mnm::assets::CfgStringTable>(res), tooltips_, true);
+            gotTips = true;
+        } else {
+            tipErr = QString::fromStdString(std::get<mnm::assets::UiConfigError>(res).detail);
+        }
+        if (auto res = mnm::assets::loadCfgStringTable(store, "CFG/Spell Summaries.cfg");
+            std::holds_alternative<mnm::assets::CfgStringTable>(res)) {
+            populateStringHash(std::get<mnm::assets::CfgStringTable>(res), summaries_, true);
+            gotSums = true;
+        } else {
+            sumErr = QString::fromStdString(std::get<mnm::assets::UiConfigError>(res).detail);
+        }
+        if (auto res = mnm::assets::loadCfgStringTable(store, "CFG/messages.cfg");
+            std::holds_alternative<mnm::assets::CfgStringTable>(res)) {
+            populateStringHash(std::get<mnm::assets::CfgStringTable>(res), messages_, true);
+        }
+        if (auto res = mnm::assets::loadCfgStringTable(store, "CFG/battle defeat messages.cfg");
+            std::holds_alternative<mnm::assets::CfgStringTable>(res)) {
+            defeatMessages_ = std::get<mnm::assets::CfgStringTable>(res);
+        }
+        if (auto res = mnm::assets::loadCfgStringTable(store, "CFG/interface screens text.cfg");
+            std::holds_alternative<mnm::assets::CfgStringTable>(res)) {
+            populateStringHash(std::get<mnm::assets::CfgStringTable>(res), interfaceStrings_, false);
+        }
+        if (auto res = mnm::assets::loadCfgStringTable(store, "CFG/common dialog text.cfg");
+            std::holds_alternative<mnm::assets::CfgStringTable>(res)) {
+            populateStringHash(std::get<mnm::assets::CfgStringTable>(res), commonDialogStrings_, false);
+        }
+        if (auto res = mnm::assets::loadCfgStringTable(store, "CFG/wizardface.cfg");
+            std::holds_alternative<mnm::assets::CfgStringTable>(res)) {
+            populateStringHash(std::get<mnm::assets::CfgStringTable>(res), wizardFaceStrings_, true);
+        }
+        if (auto res = mnm::assets::loadCfgStringTable(store, "CFG/mitt.cfg");
+            std::holds_alternative<mnm::assets::CfgStringTable>(res)) {
+            populateStringHash(std::get<mnm::assets::CfgStringTable>(res), magicItemNames_, true);
+        }
+        if (auto res = mnm::assets::loadCursorConfigCatalog(store);
+            std::holds_alternative<mnm::assets::CursorConfigCatalog>(res)) {
+            cursorCatalog_ = std::get<mnm::assets::CursorConfigCatalog>(res);
+        }
+    }
+
+    if (cursorCatalog_) {
+        buildAnimatedCursorsFromBmp(store, *cursorCatalog_, cursorFrames_, cursorDelays_);
+    }
+
     const bool gotIcons = loadIconAtlas(store, "Sprites/SplIcons.spr", icons_, &iconErr);
     QVector<QImage> spotFrames;
     if (loadIconAtlas(store, "Sprites/spotIcons.spr", spotFrames, &spotErr)) {
@@ -162,7 +297,8 @@ bool LiveHudAssets::load(const QString& gameRoot, QString* error) {
         }
     }
 
-    loaded_ = gotTips || gotSums || gotIcons || !creaturePortraits_.isEmpty() || !wizardPortraits_.isEmpty();
+    loaded_ = uiConfigBundle_.has_value() || gotTips || gotSums || gotIcons ||
+              !creaturePortraits_.isEmpty() || !wizardPortraits_.isEmpty();
     if (!loaded_ && error) {
         *error = !iconErr.isEmpty() ? iconErr : (!tipErr.isEmpty() ? tipErr : sumErr);
     }
@@ -175,6 +311,40 @@ QString LiveHudAssets::tooltipName(std::uint32_t tooltipId) const {
 
 QString LiveHudAssets::spellSummary(std::uint32_t spellId) const {
     return summaries_.value(spellId);
+}
+
+QString LiveHudAssets::messageText(std::uint32_t messageId) const {
+    return messages_.value(messageId);
+}
+
+QString LiveHudAssets::battleDefeatMessage(std::uint32_t defeatId, const QString& wizardName) const {
+    const std::string formatted = mnm::assets::formatBattleDefeatMessage(
+        defeatMessages_, defeatId, wizardName.toStdString());
+    return QString::fromStdString(formatted);
+}
+
+QString LiveHudAssets::interfaceText(std::uint32_t stringId) const {
+    return interfaceStrings_.value(stringId);
+}
+
+QString LiveHudAssets::commonDialogText(std::uint32_t stringId) const {
+    return commonDialogStrings_.value(stringId);
+}
+
+QString LiveHudAssets::wizardFaceLabel(std::uint32_t stringId) const {
+    return wizardFaceStrings_.value(stringId);
+}
+
+QString LiveHudAssets::magicItemName(std::uint32_t itemId) const {
+    return magicItemNames_.value(itemId);
+}
+
+std::vector<QCursor> LiveHudAssets::cursorFrames(std::uint32_t cursorId) const {
+    return cursorFrames_.value(cursorId);
+}
+
+int LiveHudAssets::cursorDelayTicks(std::uint32_t cursorId) const {
+    return cursorDelays_.value(cursorId, 0);
 }
 
 QImage LiveHudAssets::icon(std::uint32_t iconFrame) const {

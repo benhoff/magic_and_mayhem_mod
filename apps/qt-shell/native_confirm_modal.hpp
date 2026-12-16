@@ -18,6 +18,11 @@ public:
     void clearModal();
     bool modalActive() const { return active_; }
     std::uint32_t modalSequence() const { return active_ ? current_.sequence : 0u; }
+    QString defaultYesLabel() const { return defaultYes_; }
+    QString defaultNoLabel() const { return defaultNo_; }
+    QString defaultOkLabel() const { return defaultOk_; }
+    QString defaultCancelLabel() const { return defaultCancel_; }
+    QString defaultConfirmPrompt() const { return defaultPrompt_; }
 
 Q_SIGNALS:
     void answerRequested(std::uint32_t answer, std::uint32_t sequence);
@@ -39,4 +44,9 @@ private:
     std::uint32_t answeredSequence_ = 0;
     QPushButton* button0_ = nullptr;
     QPushButton* button1_ = nullptr;
+    QString defaultYes_ = QStringLiteral("Yes");
+    QString defaultNo_ = QStringLiteral("No");
+    QString defaultOk_ = QStringLiteral("OK");
+    QString defaultCancel_ = QStringLiteral("Cancel");
+    QString defaultPrompt_ = QStringLiteral("Are you sure?");
 };

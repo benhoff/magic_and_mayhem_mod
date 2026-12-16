@@ -1,4 +1,6 @@
 #include "native_confirm_modal.hpp"
+#include "../../assets/asset_file.hpp"
+#include "../../assets/ui_config_catalog.hpp"
 #include "menu_assets.hpp"
 #include "menu_fonts.hpp"
 #include <QEvent>
@@ -7,6 +9,7 @@
 #include <QPainter>
 #include <QPushButton>
 #include <algorithm>
+#include <filesystem>
 #include <stdexcept>
 
 NativeConfirmModal::NativeConfirmModal(QWidget* parent) : QWidget(parent) {
@@ -33,7 +36,32 @@ NativeConfirmModal::NativeConfirmModal(QWidget* parent) : QWidget(parent) {
 bool NativeConfirmModal::loadAssets(const QString& installationRoot, QString* error) {
     if (error) error->clear();
     background_ = QImage{};
+    defaultYes_ = QStringLiteral("Yes");
+    defaultNo_ = QStringLiteral("No");
+    defaultOk_ = QStringLiteral("OK");
+    defaultCancel_ = QStringLiteral("Cancel");
+    defaultPrompt_ = QStringLiteral("Are you sure?");
     try {
+        if (auto storeRes = mnm::assets::AssetStore::create(
+                std::filesystem::path(installationRoot.toStdString()));
+            std::holds_alternative<mnm::assets::AssetStore>(storeRes)) {
+            const auto& store = std::get<mnm::assets::AssetStore>(storeRes);
+            if (auto dlg = mnm::assets::loadCfgStringTable(store, "CFG/common dialog text.cfg");
+                std::holds_alternative<mnm::assets::CfgStringTable>(dlg)) {
+                const auto& tbl = std::get<mnm::assets::CfgStringTable>(dlg);
+                auto assign = [&tbl](std::uint32_t id, QString& dst) {
+                    if (const auto* s = tbl.find(id); s && !s->empty())
+                        dst = QString::fromStdString(*s);
+                };
+                assign(0u, defaultYes_);
+                assign(1u, defaultNo_);
+                assign(2u, defaultOk_);
+                assign(3u, defaultCancel_);
+                assign(7u, defaultPrompt_);
+            }
+        }
+        if (button0_) button0_->setText(defaultYes_);
+        if (button1_) button1_->setText(defaultNo_);
         mnm::ui::installMenuFonts(this, mnm::ui::loadMenuFonts(installationRoot));
         background_ = mnm::ui::loadMenuImage(installationRoot, QStringLiteral("Bitmaps/dlgback 800x600.bmp"), QSize(416, 280));
         arrange();
@@ -68,12 +96,13 @@ void NativeConfirmModal::applyModal(const HudConfirmModalSnapshot& modal) {
         setGeometry(parentWidget()->rect());
     }
     const bool waiting = (answeredSequence_ == current_.sequence);
-    button0_->setText(current_.button0.isEmpty() ? QStringLiteral("OK") : current_.button0);
+    const bool twoButtons = current_.buttonCount >= 2u;
+    button0_->setText(current_.button0.isEmpty() ? (twoButtons ? defaultYes_ : defaultOk_) : current_.button0);
     button0_->setVisible(true);
     button0_->setEnabled(!waiting);
 
-    const bool twoButtons = current_.buttonCount >= 2u && !current_.button1.isEmpty();
-    button1_->setText(twoButtons ? current_.button1 : QString{});
+    const QString resolvedBtn1 = current_.button1.isEmpty() ? defaultNo_ : current_.button1;
+    button1_->setText(twoButtons ? resolvedBtn1 : QString{});
     button1_->setVisible(twoButtons);
     button1_->setEnabled(!waiting && twoButtons);
 
@@ -194,5 +223,5 @@ void NativeConfirmModal::paintEvent(QPaintEvent*) {
     p.setFont(mnm::ui::menuFont(this, mnm::ui::MenuFontRole::Heading, 0.95 * scale));
     p.setPen(QColor("#241406"));
     p.drawText(textRect, Qt::AlignCenter | Qt::TextWordWrap,
-               current_.prompt.isEmpty() ? QStringLiteral("Are you sure?") : current_.prompt);
+               current_.prompt.isEmpty() ? defaultPrompt_ : current_.prompt);
 }

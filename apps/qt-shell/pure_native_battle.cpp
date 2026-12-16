@@ -503,6 +503,28 @@ PureNativeBattleWindow::PureNativeBattleWindow(PureNativeBattleOptions options, 
   // Direct native Qt cursor & input router mapped through GlViewport::imagePoint.
   router_ = new hud::NativeInputRouter(viewport_, this, this);
   router_->loadCursorsFromDirectory(install_ / "Cursors");
+  if (hudAssets_.animatedCursorCount() > 0) {
+    auto cset = router_->cursorSet();
+    static constexpr std::pair<hud::CursorKind, std::uint32_t> kCatalogCursors[] = {
+        {hud::CursorKind::attack, 0u},        {hud::CursorKind::move, 1u},
+        {hud::CursorKind::noFire, 3u},        {hud::CursorKind::select, 4u},
+        {hud::CursorKind::cast, 5u},          {hud::CursorKind::scrollUp, 6u},
+        {hud::CursorKind::scrollRight, 7u},   {hud::CursorKind::scrollDown, 8u},
+        {hud::CursorKind::scrollLeft, 9u},    {hud::CursorKind::scrollUpLeft, 10u},
+        {hud::CursorKind::scrollUpRight, 11u},{hud::CursorKind::scrollDownLeft, 12u},
+        {hud::CursorKind::scrollDownRight, 13u}, {hud::CursorKind::dragBox, 14u},
+        {hud::CursorKind::invalidTarget, 15u},{hud::CursorKind::normal, 16u},
+        {hud::CursorKind::pickupObject, 17u}, {hud::CursorKind::openChest, 18u},
+        {hud::CursorKind::noMana, 19u},       {hud::CursorKind::guard, 21u},
+        {hud::CursorKind::patrol, 1u},
+    };
+    for (const auto &[kind, id] : kCatalogCursors) {
+      auto frames = hudAssets_.cursorFrames(id);
+      if (!frames.empty())
+        cset.setAnimatedCursor(kind, std::move(frames), hudAssets_.cursorDelayTicks(id));
+    }
+    router_->setCursorSet(std::move(cset));
+  }
 
   hud::ViewportPickAdapter pickAdapter;
   pickAdapter.pickActor = [this](QPoint widgetPos) -> std::optional<hud::UnitId> {
@@ -676,8 +698,10 @@ PureNativeBattleWindow::PureNativeBattleWindow(PureNativeBattleOptions options, 
                             session_->tick() > 0 && !options_.smokeTest &&
                             !options_.benchmarkReport;
     if (inProgress) {
-      requestConfirm(QStringLiteral("Restart this battle from tick 0?"), QStringLiteral("Yes"),
-                     QStringLiteral("No"), [this] {
+      const QString yesLbl = confirmModal_ ? confirmModal_->defaultYesLabel() : QStringLiteral("Yes");
+      const QString noLbl = confirmModal_ ? confirmModal_->defaultNoLabel() : QStringLiteral("No");
+      requestConfirm(QStringLiteral("Restart this battle from tick 0?"), yesLbl,
+                     noLbl, [this] {
                        action([this] { start({}, session_->committed().seed); });
                      });
       return;
@@ -2609,8 +2633,11 @@ void PureNativeBattleWindow::syncMissionDoorEvents() {
                               : QStringLiteral("Gate");
     switch (ev.kind) {
     case mnm::game::DoorEventKind::unlocked:
-      if (!pausedDlg)
-        feedback_ = QStringLiteral("Unlocked %1").arg(label);
+      if (!pausedDlg) {
+        const QString msg = hudAssets_.messageText(0u);
+        feedback_ = msg.isEmpty() ? QStringLiteral("Unlocked %1").arg(label)
+                                  : QStringLiteral("Unlocked %1 • %2").arg(label, msg);
+      }
       if (audio_)
         audio_->play(mnm::shell::BattleAudioCue::itemPickup, -450);
       break;
@@ -2642,11 +2669,14 @@ void PureNativeBattleWindow::syncMissionDoorEvents() {
       break;
     case mnm::game::DoorEventKind::blockedMissingKey:
       if (!pausedDlg) {
+        const QString lockedMsg = hudAssets_.messageText(1u);
+        const QString lockedPrefix =
+            lockedMsg.isEmpty() ? QStringLiteral("locked") : lockedMsg;
         feedback_ = ev.objectId
-                        ? QStringLiteral("%1 is locked (requires key #%2)")
-                              .arg(label)
+                        ? QStringLiteral("%1: %2 (requires key #%3)")
+                              .arg(label, lockedPrefix)
                               .arg(*ev.objectId)
-                        : QStringLiteral("%1 is locked — key required").arg(label);
+                        : QStringLiteral("%1: %2 — key required").arg(label, lockedPrefix);
       }
       if (audio_)
         audio_->play(mnm::shell::BattleAudioCue::castFail, -450);
@@ -2878,6 +2908,18 @@ void PureNativeBattleWindow::refreshHudOnly() {
     const QImage wizPortrait = hudAssets_.wizardPortrait(0u);
     if (!wizPortrait.isNull())
       snap.wizard.portrait = wizPortrait;
+    if (snap.wizard.name.isEmpty()) {
+      const QString wizTitle = hudAssets_.tooltipName(5u);
+      if (!wizTitle.isEmpty())
+        snap.wizard.name = wizTitle;
+    }
+    if (snap.outcome == hud::BattleOutcome::defeat) {
+      const QString defeatMsg = hudAssets_.battleDefeatMessage(0u, snap.wizard.name);
+      if (!defeatMsg.isEmpty()) {
+        snap.outcomeDetail =
+            QStringLiteral("%1 (tick %2)").arg(defeatMsg).arg(session_->tick());
+      }
+    }
     for (auto &u : snap.units) {
       if (u.portrait.isNull()) {
         const std::uint32_t ownerIdx = (u.faction == hud::Faction::friendly) ? 0u : 1u;
@@ -2917,10 +2959,15 @@ void PureNativeBattleWindow::display() {
                m && status.result == BattleResult::victory) {
       feedback_ =
           QStringLiteral("Mission Complete • %1").arg(QString::fromStdString(m->regionName));
+    } else if (status.result == BattleResult::victory) {
+      feedback_ = QStringLiteral("Victory • The enemy wizard has fallen");
     } else {
-      feedback_ = status.result == BattleResult::victory
-                      ? QStringLiteral("Victory • The enemy wizard has fallen")
-                      : QStringLiteral("Defeat • Your wizard has fallen");
+      const QString defeatMsg = hudAssets_.battleDefeatMessage(0u);
+      const QString deathMsg = hudAssets_.messageText(5u);
+      feedback_ = !defeatMsg.isEmpty()
+                      ? QStringLiteral("Defeat • %1").arg(defeatMsg)
+                      : (!deathMsg.isEmpty() ? QStringLiteral("Defeat • %1").arg(deathMsg)
+                                             : QStringLiteral("Defeat • Your wizard has fallen"));
     }
   }
 

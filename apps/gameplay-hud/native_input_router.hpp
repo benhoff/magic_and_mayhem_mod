@@ -31,14 +31,24 @@ public:
   // Missing files retain their clean Qt fallback cursors; returns count loaded.
   int loadFromDirectory(const std::filesystem::path &directory);
 
+  // Register a multi-frame animated cursor (e.g. sliced from CFG/cursors.cfg + cursors.bmp).
+  void setAnimatedCursor(CursorKind kind, std::vector<QCursor> frames, int delayTicks);
+
   // Decode a single Windows .cur file buffer into a QCursor.
   static std::optional<QCursor> decodeCurBytes(const std::vector<std::uint8_t> &bytes);
 
-  QCursor cursorFor(CursorKind kind) const;
+  QCursor cursorFor(CursorKind kind, std::size_t frameIndex = 0u) const;
+  std::size_t frameCount(CursorKind kind) const;
+  int delayTicks(CursorKind kind) const;
   bool hasLoadedAsset(CursorKind kind) const;
 
 private:
+  struct AnimatedEntry {
+    std::vector<QCursor> frames;
+    int delayTicks = 0;
+  };
   QHash<int, QCursor> cursors_;
+  QHash<int, AnimatedEntry> animatedCursors_;
   QSet<int> loadedAssets_;
 };
 
@@ -71,7 +81,10 @@ public:
 
   void setPickAdapter(ViewportPickAdapter adapter);
   void setCursorSet(NativeCursorSet cursors);
+  const NativeCursorSet &cursorSet() const { return cursors_; }
   int loadCursorsFromDirectory(const std::filesystem::path &directory);
+  void advanceCursorAnimation();
+  std::size_t currentCursorFrame() const { return cursorAnimFrame_; }
 
   void setSuspended(bool suspended);
   bool isSuspended() const { return suspended_; }
@@ -144,6 +157,7 @@ private:
   static CursorKind scrollCursorFor(int dx, int dy);
   CursorKind resolveCursorKind(const QPoint &pos, const std::optional<UnitId> &hit) const;
   void applyCursor(CursorKind kind);
+  void syncCursorAnimationTimer();
   static bool textInputHasFocus();
 
   QPointer<QWidget> viewport_;
@@ -152,6 +166,8 @@ private:
   ViewportPickAdapter adapter_;
   NativeCursorSet cursors_;
   QTimer edgeScrollTimer_;
+  QTimer cursorAnimTimer_;
+  std::size_t cursorAnimFrame_ = 0u;
 
   bool suspended_ = false;
   bool wasdPanning_ = true;

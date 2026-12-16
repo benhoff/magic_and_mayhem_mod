@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../../assets/grimoire_catalog.hpp"
+#include "../../assets/ui_config_catalog.hpp"
 #pragma push_macro("slots")
 #undef slots
 #include "../../game/simulation/campaign_progression.hpp"
@@ -66,6 +67,8 @@ private:
   assets::GrimoireCatalog grimoireCatalog_{};
   assets::GrimoireStatTable statTable_{};
   assets::SpellRecipeCatalog recipeCatalog_{};
+  assets::CfgStringTable magicItemNames_{};
+  assets::CfgStringTable spellSummaries_{};
   QMap<QString, QStringList> dynamicStatValues_;
 };
 

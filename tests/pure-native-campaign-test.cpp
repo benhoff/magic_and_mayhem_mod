@@ -1579,6 +1579,85 @@ void testPe32ProgressionCharacterUpgradesRatingAndPortmanteau(
           "4 conquered regions must advance PE32 Wizard Level to 2 (SPUpgradeLevel[0]=4)");
 }
 
+void testUiConfigBundleQuickBattleDefaultsAndDefeatText(const std::filesystem::path &assetsRoot) {
+  const auto tempRoot = std::filesystem::temp_directory_path() /
+                        ("mnm-pure-campaign-uicfg-" +
+                         std::to_string(QCoreApplication::applicationPid()));
+  std::error_code ec;
+  std::filesystem::remove_all(tempRoot, ec);
+  std::filesystem::create_directories(tempRoot, ec);
+  struct Guard {
+    std::filesystem::path p;
+    ~Guard() {
+      std::error_code e;
+      std::filesystem::remove_all(p, e);
+    }
+  } guard{tempRoot};
+
+  PureNativeCampaignOptions opts;
+  opts.assetsRoot = assetsRoot;
+  opts.saveDir = tempRoot / "saves";
+  opts.enableAudio = false;
+  opts.silentAudio = true;
+  opts.enableCutscenes = false;
+
+  PureNativeCampaignWindow window(opts);
+  QString err;
+  require(window.loadAssets(&err), "PureNativeCampaignWindow::loadAssets failed");
+  require(window.uiConfig() != nullptr, "PureNativeCampaignWindow must load UiConfigBundle");
+
+  // Verify Quick Battle defaults flow from installed CFG/QuickBattleSetup.cfg [DEFAULTS-SINGLE].
+  const auto &qb = window.quickBattleConfig();
+  require(qb.startingMana == 120u && qb.controlLimit == 20u && qb.magicItems == 15u &&
+              qb.talismans == std::array<unsigned, 3>{3u, 3u, 3u},
+          "QuickBattle config must apply CFG/QuickBattleSetup.cfg [DEFAULTS-SINGLE]");
+  const auto &vals = qb.widgetSetup.values;
+  require(vals[int(SinglePlayerBattleWidget::Rule::Mana)] == 120 &&
+              vals[int(SinglePlayerBattleWidget::Rule::Health)] == 400 &&
+              vals[int(SinglePlayerBattleWidget::Rule::MagicItems)] == 15 &&
+              vals[int(SinglePlayerBattleWidget::Rule::SelectionTime)] == 200 &&
+              vals[int(SinglePlayerBattleWidget::Rule::GameTime)] == 45 &&
+              vals[int(SinglePlayerBattleWidget::Rule::Lives)] == 1 &&
+              vals[int(SinglePlayerBattleWidget::Rule::PlacesOfPower)] == 4 &&
+              vals[int(SinglePlayerBattleWidget::Rule::ManaSprites)] == 5 &&
+              vals[int(SinglePlayerBattleWidget::Rule::Artefacts)] == 5 &&
+              vals[int(SinglePlayerBattleWidget::Rule::ControlLimit)] == 20,
+          "SinglePlayerBattleWidget setup values must match CFG/QuickBattleSetup.cfg");
+
+  // Verify CFG/mitt.cfg ingredient names via PureNativeGrimoireAdapter.
+  require(window.grimoireAdapter().ingredientName(0u) == QStringLiteral("Alectorius"),
+          "PureNativeGrimoireAdapter::ingredientName(0) must use CFG/mitt.cfg");
+
+  // Verify CFG/interface screens text.cfg STR_79..82 in Quick Battle difficulty dropdown.
+  require(window.openQuickBattleSetup(&err), "openQuickBattleSetup failed");
+  auto *diffCombo = window.findChild<QComboBox *>(QStringLiteral("quickBattleDifficulty"));
+  require(diffCombo != nullptr && diffCombo->count() == 4 &&
+              diffCombo->itemText(0) == QStringLiteral("Initiate") &&
+              diffCombo->itemText(3) == QStringLiteral("Wizard"),
+          "Quick Battle difficulty labels must come from CFG/interface screens text.cfg");
+
+  // Verify CFG/battle defeat messages.cfg STR_01 formatted into BattleResultWidget defeat summary.
+  require(window.startNewCampaign(&err), "startNewCampaign failed");
+  require(!window.regions()[0].empty(), "Celtic regions missing");
+  require(window.launchRegionBattle(window.regions()[0].front().id, 1, &err),
+          "launchRegionBattle failed");
+  QApplication::processEvents();
+  window.finishActiveBattle(false, 42);
+  QApplication::processEvents();
+  require(window.currentScreen() == PureNativeCampaignWindow::Screen::BattleResult &&
+              window.battleResultWidget() != nullptr,
+          "defeat must transition to BattleResultWidget");
+  bool foundDefeatSummary = false;
+  for (const auto *lbl : window.battleResultWidget()->findChildren<QLabel *>()) {
+    if (lbl->text().contains(QStringLiteral("You let Cornelius die."))) {
+      foundDefeatSummary = true;
+      break;
+    }
+  }
+  require(foundDefeatSummary,
+          "BattleResultWidget defeat summary must include formatted CFG/battle defeat messages.cfg STR_01");
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -1598,6 +1677,7 @@ int main(int argc, char **argv) try {
   testMissionLootAndPortalCarryover(assetsRoot);
   testUnifiedSaveLibraryAutosavesAndCheckpoints(assetsRoot);
   testPe32ProgressionCharacterUpgradesRatingAndPortmanteau(assetsRoot);
+  testUiConfigBundleQuickBattleDefaultsAndDefeatText(assetsRoot);
   std::cout << "pure-native-campaign-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {

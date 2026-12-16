@@ -1188,6 +1188,75 @@ void testQuickSaveLoadAndCheckpointValidation(const fs::path &assetsRoot) {
         "corrupt mission checkpoint rejection must report Invalid feedback");
 }
 
+void testUiConfigCatalogCursorsDialogueAndMessages(const fs::path &assetsRoot) {
+  PureNativeBattleOptions opts;
+  opts.assetsRoot = assetsRoot;
+  opts.mode = encounter::BattleMode::roster;
+  opts.seed = 29u;
+  opts.enableAudio = false;
+  opts.silentAudio = true;
+
+  PureNativeBattleWindow window(opts);
+  window.resize(1280, 760);
+  window.show();
+  window.initializeForTests();
+  QApplication::processEvents();
+
+  const auto &assets = window.hudAssets();
+  check(assets.hasUiConfigBundle(), "LiveHudAssets must load full UiConfigBundle on installed media");
+  check(assets.animatedCursorCount() >= 22,
+        "LiveHudAssets must decode all 22 animated cursor definitions from CFG/cursors.cfg + cursors.bmp");
+  check(assets.messageText(1u) == QStringLiteral("Door Locked"),
+        "CFG/messages.cfg STR_01 mismatch");
+  check(assets.battleDefeatMessage(0u) == QStringLiteral("You were killed."),
+        "CFG/battle defeat messages.cfg STR_00 mismatch");
+  check(assets.battleDefeatMessage(1u, QStringLiteral("Cornelius")) ==
+            QStringLiteral("You let Cornelius die."),
+        "CFG/battle defeat messages.cfg STR_01 formatting mismatch");
+  check(assets.wizardFaceLabel(0u) == QStringLiteral("Health") &&
+            assets.wizardFaceLabel(1u) == QStringLiteral("Maximum Mana") &&
+            assets.wizardFaceLabel(3u) == QStringLiteral("Current Mana"),
+        "CFG/wizardface.cfg labels mismatch");
+  check(assets.magicItemName(0u) == QStringLiteral("Alectorius"),
+        "CFG/mitt.cfg STR_00 mismatch");
+  check(assets.tooltipName(2u) == QStringLiteral("Rotate Map Left") &&
+            assets.tooltipName(3u) == QStringLiteral("Rotate Map Right"),
+        "CFG/battletooltip.cfg STR_02/STR_03 mismatch");
+  check(assets.interfaceText(68u) == QStringLiteral("Continue") &&
+            assets.commonDialogText(0u) == QStringLiteral("Yes") &&
+            assets.commonDialogText(1u) == QStringLiteral("No"),
+        "interface/common dialog string tables mismatch");
+
+  // Verify animated cursor frames & exact CFG/cursors.cfg hotspots & delays in NativeInputRouter.
+  const auto &cset = window.inputRouter().cursorSet();
+  check(cset.frameCount(hud::CursorKind::attack) == 12u &&
+            cset.delayTicks(hud::CursorKind::attack) == 2,
+        "CURSOR_0 (attack) must expose 12 animated frames with delay=2");
+  check(cset.frameCount(hud::CursorKind::move) == 12u &&
+            cset.frameCount(hud::CursorKind::cast) == 12u &&
+            cset.frameCount(hud::CursorKind::guard) == 4u,
+        "animated move/cast/guard frame counts from CFG/cursors.cfg mismatch");
+  const QCursor rightCur = cset.cursorFor(hud::CursorKind::scrollRight);
+  check(rightCur.hotSpot() == QPoint(39, 19),
+        "CURSOR_7 (scrollRight) must preserve exact (39, 19) hotspot from CFG/cursors.cfg");
+
+  // Verify NativeDialogueCardWidget loads all 33 speechbox styles from CFG/speechbox.cfg.
+  auto *dlg = window.findChild<NativeDialogueCardWidget *>(QStringLiteral("nativeDialogueCard"));
+  check(dlg != nullptr && dlg->styleCount() == 33,
+        "NativeDialogueCardWidget must load all 33 boxes via loadSpeechBoxCatalog");
+  check(dlg->speechBoxPos(1) == QPoint(215, 220) && dlg->speechBoxStrLen(1) == 110,
+        "SPEECHBOX_1 boxPos/strLen from CFG/speechbox.cfg mismatch");
+
+  // Verify NativeConfirmModal loads CFG/common dialog text.cfg defaults.
+  auto *modal = window.findChild<NativeConfirmModal *>(QStringLiteral("nativeConfirmModal"));
+  check(modal != nullptr && modal->defaultYesLabel() == QStringLiteral("Yes") &&
+            modal->defaultNoLabel() == QStringLiteral("No") &&
+            modal->defaultOkLabel() == QStringLiteral("OK") &&
+            modal->defaultCancelLabel() == QStringLiteral("Cancel") &&
+            modal->defaultConfirmPrompt() == QStringLiteral("Are you sure?"),
+        "NativeConfirmModal must load CFG/common dialog text.cfg defaults");
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -1205,6 +1274,7 @@ int main(int argc, char **argv) try {
     testInteractiveDoorCursorsFeedbackAndAudio(fs::path(argv[1]));
     testDecoupledDisplayRatePresentation(fs::path(argv[1]));
     testQuickSaveLoadAndCheckpointValidation(fs::path(argv[1]));
+    testUiConfigCatalogCursorsDialogueAndMessages(fs::path(argv[1]));
   } else if (argc > 2) {
     std::cerr << "Usage: pure-native-battle-test [INSTALLED_GAME_ROOT]\n";
     return 2;

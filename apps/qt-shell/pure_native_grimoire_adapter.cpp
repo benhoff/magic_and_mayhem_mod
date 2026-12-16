@@ -64,6 +64,17 @@ bool PureNativeGrimoireAdapter::load(const std::filesystem::path &assetsRoot, QS
     recipeCatalog_ = game::canonicalInstalledSpellRecipes();
   }
 
+  magicItemNames_ = {};
+  if (auto mittRes = assets::loadCfgStringTable(store, "CFG/mitt.cfg");
+      std::holds_alternative<assets::CfgStringTable>(mittRes)) {
+    magicItemNames_ = std::move(std::get<assets::CfgStringTable>(mittRes));
+  }
+  spellSummaries_ = {};
+  if (auto sumRes = assets::loadCfgStringTable(store, "CFG/Spell Summaries.cfg");
+      std::holds_alternative<assets::CfgStringTable>(sumRes)) {
+    spellSummaries_ = std::move(std::get<assets::CfgStringTable>(sumRes));
+  }
+
   rebuildDynamicStatValues();
   loaded_ = true;
   return true;
@@ -190,9 +201,19 @@ SpellResearchWidget::Catalog PureNativeGrimoireAdapter::buildSpellResearchCatalo
       lines.push_back(QStringLiteral("Requirements: %1").arg(missing.join(QStringLiteral(", "))));
     }
 
+    QString resolvedSummary;
     if (!c.summary.empty()) {
+      resolvedSummary = QString::fromStdString(c.summary);
+    } else if (const auto *cfgSum = spellSummaries_.find(c.spellId); cfgSum && !cfgSum->empty()) {
+      const QString text = QString::fromStdString(*cfgSum).trimmed();
+      if (text.compare(QStringLiteral("Unused"), Qt::CaseInsensitive) != 0 &&
+          text.compare(QStringLiteral("NA"), Qt::CaseInsensitive) != 0) {
+        resolvedSummary = text;
+      }
+    }
+    if (!resolvedSummary.isEmpty()) {
       lines.push_back(QString());
-      lines.push_back(QString::fromStdString(c.summary));
+      lines.push_back(resolvedSummary);
     }
 
     if (loaded_) {
@@ -251,6 +272,9 @@ game::SpellResearchReceipt PureNativeGrimoireAdapter::performResearch(
 }
 
 QString PureNativeGrimoireAdapter::ingredientName(std::uint32_t ingredientId) const {
+  if (const auto *cfgName = magicItemNames_.find(ingredientId); cfgName && !cfgName->empty()) {
+    return QString::fromStdString(*cfgName);
+  }
   if (ingredientId < assets::kIngredientCount &&
       !recipeCatalog_.ingredients[ingredientId].name.empty()) {
     return QString::fromStdString(recipeCatalog_.ingredients[ingredientId].name);
