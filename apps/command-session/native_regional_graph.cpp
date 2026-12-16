@@ -152,42 +152,58 @@ void editNativeTerrain(Continuation &c, const NativeCreatureProfile &p,
         "terrain edit requires configured native regional graph");
   if (edits.size() > 4096)
     throw std::invalid_argument("native terrain edit bound");
-  auto staged = c;
-  const auto d = staged.world.dimensions;
+  const auto d = c.world.dimensions;
   const auto index = [&](model::Cell q) {
     if (q.x < 0 || q.x >= d.x || q.y < 0 || q.y >= d.y || q.z < 0 || q.z >= d.z)
       throw std::invalid_argument("terrain edit coordinate");
     return unsigned((q.z * d.y + q.y) * d.x + q.x);
   };
-  const auto signature = [&](model::Cell q) {
-    NativeCreatureGeometry geometry(staged, p);
-    auto services = nativeRegionalGraphServices(staged, p, geometry);
-    return model::navigationChangeSignature(q, services);
-  };
   for (const auto &edit : edits) {
-    const auto at = index(edit.position);
+    (void)index(edit.position);
     if (edit.kind >= p.terrain.size() || (edit.flagsMask & 3) ||
         (edit.flagsValue & ~edit.flagsMask))
       throw std::invalid_argument("terrain edit descriptor");
-    const auto before = signature(edit.position);
-    auto &cell = staged.native.cells.at(at);
-    cell.kind = edit.kind;
-    cell.flags =
-        std::uint16_t((cell.flags & ~edit.flagsMask) | edit.flagsValue);
-    if (cell.kind != 0) {
-      cell.links &= std::uint16_t(~0x80u);
-    } else if (cell.occupant == 0xffff && !(cell.flags & 0x2000u) &&
-               (staged.actions.objects.heads.empty() ||
-                staged.actions.objects.heads.at(at) == 0xffff)) {
-      cell.links |= 0x80u;
-    }
-    ++staged.native.cellEpoch;
-    const auto after = signature(edit.position);
-    model::enqueueNavigationRepair(staged.native.regions, edit.position,
-                                   model::navigationChangeMode(before, after),
-                                   d, staged.native.regionalMaintenance->state);
   }
-  validate(staged);
-  c = std::move(staged);
+  std::vector<std::pair<unsigned, decltype(c.native.cells)::value_type>> savedCells;
+  savedCells.reserve(edits.size());
+  const auto savedMaintenance = c.native.regionalMaintenance;
+  const auto savedEpoch = c.native.cellEpoch;
+  try {
+    NativeCreatureGeometry geometry(c, p);
+    const auto signature = [&](model::Cell q) {
+      auto services = nativeRegionalGraphServices(c, p, geometry);
+      return model::navigationChangeSignature(q, services);
+    };
+    for (const auto &edit : edits) {
+      const auto at = index(edit.position);
+      const auto before = signature(edit.position);
+      auto &cell = c.native.cells.at(at);
+      savedCells.emplace_back(at, cell);
+      cell.kind = edit.kind;
+      cell.flags =
+          std::uint16_t((cell.flags & ~edit.flagsMask) | edit.flagsValue);
+      if (cell.kind != 0) {
+        cell.links &= std::uint16_t(~0x80u);
+      } else if (cell.occupant == 0xffff && !(cell.flags & 0x2000u) &&
+                 (c.actions.objects.heads.empty() ||
+                  c.actions.objects.heads.at(at) == 0xffff)) {
+        cell.links |= 0x80u;
+      }
+      ++c.native.cellEpoch;
+      geometry.syncEditedCell(at);
+      const auto after = signature(edit.position);
+      model::enqueueNavigationRepair(c.native.regions, edit.position,
+                                     model::navigationChangeMode(before, after),
+                                     d, c.native.regionalMaintenance->state);
+    }
+    validate(c);
+  } catch (...) {
+    for (auto it = savedCells.rbegin(); it != savedCells.rend(); ++it)
+      c.native.cells.at(it->first) = it->second;
+    c.native.regionalMaintenance = savedMaintenance;
+    c.native.cellEpoch = savedEpoch;
+    c.native.geometryCache.reset();
+    throw;
+  }
 }
 } // namespace mnm::command_session

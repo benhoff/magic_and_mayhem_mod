@@ -756,10 +756,6 @@ public:
     slotPtr->damageKind = unsigned(kind);
     slotPtr->remaining = 48u;
 
-    r::EffectPlacementPool pool(unsigned(dims.x), unsigned(dims.y),
-                                unsigned(dims.z), 1);
-    for (unsigned i = 0; i < pool.cells().size(); ++i)
-      pool.cells()[i].terrain = c.native.cells.at(i).kind;
     std::array<std::uint32_t, 63> input{};
     input[0] = sx;
     input[1] = sy;
@@ -767,59 +763,20 @@ public:
     input[3] = tx;
     input[4] = ty;
     input[5] = tz;
-    input[6] = UINT32_MAX;
+    input[6] = a.ai.slot;
     input[7] = targetSlot;
     input[8] = 73; // Type-3 projectile collision kind in transitionEffectCreatureCatalog.
     input[9] = nt.rangedSpell == 94 ? 16u : 28u;
-    pool.place(0, 3, input);
-    slotPtr->placement = pool.records()[0];
-    slotPtr->placement.parameters[6] = a.ai.slot;
-    const auto &norm = slotPtr->placement.parameters;
-    const std::array<unsigned, 3> from{norm[0], norm[1], norm[2]},
-                                  to{norm[3], norm[4], norm[5]};
-    std::array<unsigned, 3> startup{};
-    r::initializeEffectMotionRecord(slotPtr->placement, slotPtr->movement.movement,
-                                    startup, from, to, unsigned(dims.x),
-                                    unsigned(dims.y), unsigned(dims.z),
-                                    pool.cells());
-    slotPtr->movement.movement.previousPosition = slotPtr->placement.position;
+    initializeType3Projectile(c, input, slotPtr->placement,
+                              slotPtr->movement.movement);
     count(5);
   }
   void advanceCreatureProjectiles() {
     if (std::none_of(c.native.projectiles.begin(), c.native.projectiles.end(),
                      [](const auto &pr) { return pr.active; }))
       return;
-    const auto dims = c.world.dimensions;
-    r::EffectTerrainCatalog catalog;
-    catalog.reserve(p->native.terrain.size());
-    for (const auto &t : p->native.terrain) {
-      std::array<std::uint8_t, 32> bitmap{};
-      std::memcpy(bitmap.data(), &t, 32);
-      catalog.push_back(bitmap);
-    }
-    r::EffectCreatureWorld actors;
-    actors.cells.reserve(c.native.cells.size());
-    for (const auto &cell : c.native.cells)
-      actors.cells.push_back(cell.occupant == 0xffff ? r::NoEffect
-                                                     : unsigned(cell.occupant - 1));
-    actors.creatures.reserve(c.world.creatures.size());
-    for (const auto &a : c.world.creatures) {
-      r::EffectCollisionCreature out;
-      out.id = a.ai.slot;
-      out.status = (a.ai.active && a.ai.health) ? a.ai.type : 27;
-      out.units = {unsigned(a.finePosition.x), unsigned(a.finePosition.y),
-                   unsigned(a.finePosition.z)};
-      out.footprint = r::initializeCreatureFootprint(a.height, a.width == 2);
-      actors.creatures.push_back(out);
-    }
     const unsigned cap = unsigned(c.native.projectiles.size());
-    r::EffectPlacementPool pool(unsigned(dims.x), unsigned(dims.y),
-                                unsigned(dims.z), cap);
-    for (unsigned i = 0; i < pool.cells().size(); ++i) {
-      pool.cells()[i].terrain = c.native.cells[i].kind;
-      pool.cells()[i].flags = unsigned(c.native.cells[i].links) |
-                              (unsigned(c.native.cells[i].flags) << 16);
-    }
+    SparseType3ProjectilePool pool(c, cap);
     for (unsigned i = 0; i < cap; ++i) {
       if (!c.native.projectiles[i].active)
         continue;
@@ -829,22 +786,13 @@ public:
         c.native.projectiles[i].active = false;
         continue;
       }
-      auto input = saved.parameters;
-      input[6] = UINT32_MAX;
-      for (unsigned k = 0; k < 3; ++k)
-        input[k] = input[k + 3] = saved.units[k];
-      pool.place(i, 3, input);
-      const auto next = pool.records()[i].next;
-      pool.records()[i] = saved;
-      pool.records()[i].next = next;
+      pool.addSlot(i, saved, c);
     }
     for (unsigned i = 0; i < cap; ++i) {
       auto &pr = c.native.projectiles[i];
       if (!pr.active)
         continue;
-      const auto code = r::transitionEffectCreatureCatalog(
-          pool, i, pr.movement, unsigned(dims.x), unsigned(dims.y),
-          unsigned(dims.z), actors, {}, true, catalog);
+      const auto code = pool.step(i, pr.movement, c, *p);
       pr.placement = pool.records()[i];
       if (pr.remaining)
         --pr.remaining;

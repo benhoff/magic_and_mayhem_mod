@@ -221,6 +221,7 @@ struct NativeProviderState {
     int dz = 0;
     std::uint64_t cellEpoch = 0;
     bool valid = false;
+    bool terrainValid = false;
   };
   std::shared_ptr<NativeOccupancyCache> geometryCache;
 };

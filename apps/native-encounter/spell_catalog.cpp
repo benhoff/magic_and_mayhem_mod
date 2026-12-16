@@ -129,36 +129,6 @@ std::optional<m::Cell> findLegalStandNear(cs::NativeCreatureGeometry &geometry,
   return std::nullopt;
 }
 
-r::EffectTerrainCatalog buildTerrainCatalog(const Profile &profile) {
-  r::EffectTerrainCatalog catalog;
-  catalog.reserve(profile.native.terrain.size());
-  for (const auto &t : profile.native.terrain) {
-    std::array<std::uint8_t, 32> bitmap{};
-    std::memcpy(bitmap.data(), &t, 32);
-    catalog.push_back(bitmap);
-  }
-  return catalog;
-}
-
-r::EffectCreatureWorld buildCollisionWorld(const cs::Continuation &c) {
-  r::EffectCreatureWorld world;
-  world.cells.reserve(c.native.cells.size());
-  for (const auto &cell : c.native.cells)
-    world.cells.push_back(cell.occupant == 0xffff ? r::NoEffect
-                                                  : unsigned(cell.occupant - 1));
-  world.creatures.reserve(c.world.creatures.size());
-  for (const auto &a : c.world.creatures) {
-    r::EffectCollisionCreature out;
-    out.id = a.ai.slot;
-    out.status = living(a) ? a.ai.type : 27;
-    out.units = {unsigned(a.finePosition.x), unsigned(a.finePosition.y),
-                 unsigned(a.finePosition.z)};
-    out.footprint = r::initializeCreatureFootprint(a.height, a.width == 2);
-    world.creatures.push_back(out);
-  }
-  return world;
-}
-
 void applyAreaDamage(cs::Continuation &c, const cs::NativeConsequences &fx,
                      cs::NativeWizardState &s, unsigned source, unsigned owner,
                      m::Cell center, unsigned radius, int damage,
@@ -1112,26 +1082,10 @@ void createExtendedSpellEffect(cs::Continuation &c, const Profile &profile,
     ex.kind = cs::NativeExtendedEffectKind::areaProjectile;
     ex.remainingTicks = unsigned(std::max(12, sp.duration > 0 ? sp.duration : 60));
     ex.pulseInterval = 1;
-    r::EffectPlacementPool pool(unsigned(dims.x), unsigned(dims.y),
-                                unsigned(dims.z), 1);
-    for (unsigned i = 0; i < pool.cells().size(); ++i)
-      pool.cells()[i].terrain = c.native.cells.at(i).kind;
     auto input = d;
-    input[6] = UINT32_MAX;
     input[8] = 73u; // Reuse recovered type3 projectile creature-collision kernel.
     input[9] = unsigned(std::clamp(sp.speed > 0 ? sp.speed : 24, 4, 64));
-    pool.place(0, 3, input);
-    e.placement = pool.records()[0];
-    e.placement.parameters[6] = d[6];
-    const auto &norm = e.placement.parameters;
-    const std::array<unsigned, 3> from{norm[0], norm[1], norm[2]};
-    const std::array<unsigned, 3> to{norm[3], norm[4], norm[5]};
-    std::array<unsigned, 3> startup{};
-    r::initializeEffectMotionRecord(e.placement, e.movement.movement, startup,
-                                    from, to, unsigned(dims.x),
-                                    unsigned(dims.y), unsigned(dims.z),
-                                    pool.cells());
-    e.movement.movement.previousPosition = e.placement.position;
+    initializeType3Projectile(c, input, e.placement, e.movement.movement);
     e.extended = std::move(ex);
     applySpellAlignmentBalance(s, source, spell);
     return;
@@ -1258,33 +1212,15 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
         return e.active && e.extended &&
                e.extended->kind == cs::NativeExtendedEffectKind::areaProjectile;
       });
-  std::optional<r::EffectPlacementPool> pool;
-  std::optional<r::EffectTerrainCatalog> catalog;
-  std::optional<r::EffectCreatureWorld> actors;
+  std::optional<SparseType3ProjectilePool> pool;
   if (hasProj) {
     const auto &sInit = *c.native.wizards;
-    catalog = buildTerrainCatalog(profile);
-    actors = buildCollisionWorld(c);
-    pool.emplace(unsigned(dims.x), unsigned(dims.y), unsigned(dims.z),
-                 sInit.effectCapacity);
-    for (unsigned i = 0; i < pool->cells().size(); ++i) {
-      pool->cells()[i].terrain = c.native.cells[i].kind;
-      pool->cells()[i].flags = unsigned(c.native.cells[i].links) |
-                               (unsigned(c.native.cells[i].flags) << 16);
-    }
+    pool.emplace(c, sInit.effectCapacity);
     for (unsigned i = 0; i < sInit.effects.size(); ++i) {
       if (sInit.effects[i].active && sInit.effects[i].extended &&
           sInit.effects[i].extended->kind ==
               cs::NativeExtendedEffectKind::areaProjectile) {
-        const auto &saved = sInit.effects[i].placement;
-        auto input = saved.parameters;
-        input[6] = UINT32_MAX;
-        for (unsigned k = 0; k < 3; ++k)
-          input[k] = input[k + 3] = saved.units[k];
-        pool->place(i, 3, input);
-        const auto next = pool->records()[i].next;
-        pool->records()[i] = saved;
-        pool->records()[i].next = next;
+        pool->addSlot(i, sInit.effects[i].placement, c);
       }
     }
   }
@@ -1330,9 +1266,7 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
       break;
 
     case cs::NativeExtendedEffectKind::areaProjectile: {
-      const auto result = r::transitionEffectCreatureCatalog(
-          *pool, i, e.movement, unsigned(dims.x), unsigned(dims.y),
-          unsigned(dims.z), *actors, {}, true, *catalog);
+      const auto result = pool->step(i, e.movement, c, profile);
       e.placement = pool->records()[i];
       const m::Cell curCell{int(e.placement.position[0]),
                             int(e.placement.position[1]),
@@ -1592,20 +1526,6 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
           const int dmg = std::max(1, ex.damage);
           auto edited = applyBuryTerrainEdit(c, profile, fx, source, owner, aim,
                                              radius, dmg);
-          if (pool) {
-            for (const auto &cell : edited) {
-              const std::size_t idx =
-                  (std::size_t(cell.z) * unsigned(dims.y) + unsigned(cell.y)) *
-                      unsigned(dims.x) +
-                  unsigned(cell.x);
-              if (idx < pool->cells().size() && idx < c.native.cells.size()) {
-                pool->cells()[idx].terrain = c.native.cells[idx].kind;
-                pool->cells()[idx].flags =
-                    unsigned(c.native.cells[idx].links) |
-                    (unsigned(c.native.cells[idx].flags) << 16);
-              }
-            }
-          }
           // Re-acquire references after editNativeTerrain move-assigned c.
           auto &eAfter = c.native.wizards->effects[i];
           if (eAfter.extended) {

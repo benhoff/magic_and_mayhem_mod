@@ -40,11 +40,11 @@ model::RegionalServices nativeRegionalServices(Continuation &c,const NativeCreat
   s.line=[&g,&a](auto from,auto to){return g.line(a,from,to);};
   s.danger=[&c,&a](int id){return model::regionDanger(a,c.native.regions.at(unsigned(id)),c.native.regionalRiskPowers);};
   s.boundedRoute=[&g,&a](auto from,auto to){
-    auto snapshot=g.snapshot(a,to);std::memcpy(reinterpret_cast<unsigned char *>(&snapshot->object)+8,&from.x,4);std::memcpy(reinterpret_cast<unsigned char *>(&snapshot->object)+12,&from.y,4);std::memcpy(reinterpret_cast<unsigned char *>(&snapshot->object)+16,&from.z,4);
-    auto neighbors=r::snapshot_neighbors(snapshot);auto world=r::neighbor_search_world(neighbors,{to.x,to.y,to.z},a.ai.slot+1);
+    auto object=g.routeObject(a);std::memcpy(reinterpret_cast<unsigned char *>(&object)+8,&from.x,4);std::memcpy(reinterpret_cast<unsigned char *>(&object)+12,&from.y,4);std::memcpy(reinterpret_cast<unsigned char *>(&object)+16,&from.z,4);
+    auto neighbors=g.neighbors(a);auto world=r::neighbor_search_world(neighbors,{to.x,to.y,to.z},a.ai.slot+1);
     world.expand=[neighbors,from,to,token=a.ai.slot+1](auto current,const auto &prior,const auto &object,unsigned){auto desc=r::creature_descriptor(object,token,0,{to.x,to.y,to.z});desc.start={from.x,from.y,from.z};return r::generate_neighbors(current,prior,desc,neighbors);};
     r::RouteContextPrefix context{};context.unknown_route_flag=1;r::SearchState state;int budget=12;
-    const auto result=r::route_search(context,snapshot->object,0,{to.x,to.y,to.z},budget,state,world);
+    const auto result=r::route_search(context,object,0,{to.x,to.y,to.z},budget,state,world);
     const auto endpoint=world.node_at({to.x,to.y,to.z});return std::find(result.path.begin(),result.path.end(),endpoint)!=result.path.end();
   };
   return s;

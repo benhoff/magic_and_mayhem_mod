@@ -1474,11 +1474,6 @@ void CampaignMissionSession::applyTrap(const game::ScenarioTrapAction &trap) {
       pr.remaining = 24u;
       pr.movement.candidate = reconstruction::NoCreature;
 
-      reconstruction::EffectPlacementPool pool(
-          static_cast<unsigned>(dims.x), static_cast<unsigned>(dims.y),
-          static_cast<unsigned>(dims.z), 1u);
-      for (unsigned i = 0; i < pool.cells().size() && i < c.native.cells.size(); ++i)
-        pool.cells()[i].terrain = c.native.cells[i].kind;
       std::array<std::uint32_t, 63> input{};
       input[0] = static_cast<std::uint32_t>(srcCell.x * 32 + 16);
       input[1] = static_cast<std::uint32_t>(srcCell.y * 32 + 16);
@@ -1486,22 +1481,11 @@ void CampaignMissionSession::applyTrap(const game::ScenarioTrapAction &trap) {
       input[3] = static_cast<std::uint32_t>(targetCell.x * 32 + 16);
       input[4] = static_cast<std::uint32_t>(targetCell.y * 32 + 16);
       input[5] = static_cast<std::uint32_t>(targetCell.z * 16 + 16);
-      input[6] = UINT32_MAX;
+      input[6] = pr.attacker;
       input[7] = pr.target;
       input[8] = 73u; // Type-3 projectile collision kind
       input[9] = 28u;
-      pool.place(0u, 3u, input);
-      pr.placement = pool.records()[0];
-      pr.placement.parameters[6] = pr.attacker;
-      const auto &norm = pr.placement.parameters;
-      const std::array<unsigned, 3> from{norm[0], norm[1], norm[2]};
-      const std::array<unsigned, 3> to{norm[3], norm[4], norm[5]};
-      std::array<unsigned, 3> startup{};
-      reconstruction::initializeEffectMotionRecord(
-          pr.placement, pr.movement.movement, startup, from, to,
-          static_cast<unsigned>(dims.x), static_cast<unsigned>(dims.y),
-          static_cast<unsigned>(dims.z), pool.cells());
-      pr.movement.movement.previousPosition = pr.placement.position;
+      initializeType3Projectile(c, input, pr.placement, pr.movement.movement);
       c.native.projectiles.push_back(pr);
     }
   });

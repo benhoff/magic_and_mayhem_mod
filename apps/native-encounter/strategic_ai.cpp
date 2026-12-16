@@ -840,12 +840,16 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
     }
 
     // Direct Projectiles (Super Fireball 89/62, Fireball 71, Magic Sphere 73)
+    std::optional<bool> clearShotCached;
     for (unsigned projSpell : {89u, 62u, 71u, 73u}) {
       if (!readyNow(projSpell) || !inRangeCell(projSpell, e.ai.position))
         continue;
-      if ((projSpell == 73 || projSpell == 71 || projSpell == 89) &&
-          !clearShotFn(v.actor, eid))
-        continue;
+      if (projSpell == 73 || projSpell == 71 || projSpell == 89) {
+        if (!clearShotCached)
+          clearShotCached = clearShotFn(v.actor, eid);
+        if (!*clearShotCached)
+          continue;
+      }
       const float base = (projSpell == 89 || projSpell == 62) ? 0.77f
                          : projSpell == 71                    ? 0.68f
                                                               : 0.52f;

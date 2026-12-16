@@ -24,7 +24,10 @@ public:
   bool terrainMove(const model::AutonomousCreature &,model::Cell,model::Cell,unsigned &);
   int height(model::Cell,unsigned width=1);
   void reserve(const model::AutonomousCreature &,model::Cell,bool);
+  void syncEditedCell(std::size_t idx);
   void snap(model::AutonomousCreature &,model::Cell);
+  reconstruction::ObjectPrefix routeObject(const model::AutonomousCreature &) const;
+  reconstruction::NeighborHelpers neighbors(const model::AutonomousCreature &);
   std::shared_ptr<reconstruction::RouteWorldSnapshot> snapshot(const model::AutonomousCreature &,model::Cell);
 };
 } // namespace mnm::command_session

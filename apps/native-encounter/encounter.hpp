@@ -203,6 +203,33 @@ bool clearSpellShot(const cs::Continuation &, const Profile &, unsigned source,
                     unsigned target);
 bool hasClearProjectileShot(const cs::Continuation &, const Profile &,
                             unsigned source, unsigned target, unsigned spell);
+void initializeType3Projectile(
+    const cs::Continuation &, const std::array<std::uint32_t, 63> &input,
+    reconstruction::EffectPlacementRecord &placement,
+    reconstruction::EffectTransitionState &movement);
+class SparseType3ProjectilePool {
+public:
+  SparseType3ProjectilePool(const cs::Continuation &c, unsigned capacity);
+  void addSlot(unsigned slot,
+               const reconstruction::EffectPlacementRecord &saved,
+               const cs::Continuation &c);
+  unsigned step(unsigned slot,
+                reconstruction::EffectCreatureTransitionState &state,
+                const cs::Continuation &c, const Profile &profile);
+  const std::vector<reconstruction::EffectPlacementRecord> &records() const {
+    return records_;
+  }
+
+private:
+  struct CellHead {
+    unsigned cell = 0;
+    std::uint16_t head = reconstruction::NoEffect;
+  };
+  unsigned width_ = 0, height_ = 0, layers_ = 0;
+  std::vector<reconstruction::EffectPlacementRecord> records_;
+  std::vector<CellHead> cellHeads_;
+  std::vector<reconstruction::EffectCollisionCreature> creatures_;
+};
 unsigned addWorldObject(cs::Continuation &, cs::NativeWorldObject object);
 bool damageWorldObject(cs::Continuation &, unsigned objectId, unsigned amount);
 void addObservationPoint(cs::Continuation &, const cs::NativeObservationPoint &point);

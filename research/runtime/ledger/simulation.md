@@ -3,6 +3,82 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## Pure-Native Tick-Latency Optimization (Sparse Projectile Pool, Zero-Copy Route Neighbors & Incremental Terrain Edit Sync), 2026-12-15
+
+Eliminated the `125–1,356 ms` P95 (up to `2,843 ms` max) pure-native simulation
+tick spikes across `apps/native-encounter/` and `apps/command-session/` while
+preserving **100% bit-exact determinism** across all 4 scenarios in
+`tests/native-determinism-benchmark-test.cpp`:
+
+- **Root Cause #1 — O(map cells) per-call projectile LOS & pool allocations
+  (`apps/native-encounter/encounter.hpp`, `wizards.cpp`, `combat.cpp`,
+  `spell_catalog.cpp`, `campaign_mission.cpp`, `strategic_ai.cpp`):**
+  - Previously every `hasClearProjectileShot()`, projectile spawn, and active
+    projectile tick allocated full `dims.x × dims.y × dims.z` (`121k–190k`-cell)
+    `EffectPlacementPool`, `EffectTerrainCatalog`, and `EffectCreatureWorld`
+    buffers, and `transitionEffectCreatureCatalog` / `transitionEffectCatalog`
+    deep-copied the `1.52 MB` pool on every substep (`up to 48 frames × 29
+    calls`).
+  - Added zero-allocation `initializeType3Projectile()`, stack-only
+    `hasClearProjectileShot()` reading `c.native.cells` and
+    `profile.native.terrain` occupancy bitmaps directly, and
+    `SparseType3ProjectilePool` tracking only active projectile slots (`<= 64`)
+    with identical cell-chain (`next`) and strong-exception-safety semantics,
+    plus early return in `WizardFrame::projectiles()` when no spell-73
+    projectile is active and deduplicated `clearShotFn` caching per enemy in
+    `strategic_ai.cpp`.
+- **Root Cause #2 — `2.7 MB` `RouteWorldSnapshot` copies + 190k-cell validation
+  per route search (`apps/command-session/native_geometry.{hpp,cpp}`,
+  `native_state.hpp`, `native_providers.cpp`, `native_regional.cpp`,
+  `native_route.cpp`):**
+  - Added zero-copy `NativeCreatureGeometry::routeObject()` and `neighbors()`
+    backed directly by `NativeOccupancyCache` (with cached `terrainValid`
+    coherence) and `profile_.terrain`, eliminating `2.7 MB` copies and
+    `190k`-cell validation loops on every `request()`, `boundedRoute()`, and
+    `immediateNativeRoute()` call.
+- **Root Cause #3 — Full `Continuation` copies and per-edit cache invalidation
+  (`apps/command-session/native_regional_graph.cpp`, `native_geometry.{hpp,cpp}`,
+  `runtime.cpp`):**
+  - Updated `editNativeTerrain()` to validate edits upfront, snapshot only
+    touched cells and `regionalMaintenance` for atomic rollback, and sync each
+    edited cell incrementally via `NativeCreatureGeometry::syncEditedCell()`
+    instead of copying the full `Continuation` and rebuilding `190k` cells twice
+    per edited tile.
+  - Preserved `geometryCache` ownership across transactional backups in
+    `LiveSession::{command,mutate,mutateWithCommands}` so `use_count()` stays 1.
+- **Combined-tree `5bf1f2c38` flight-bank reconciliation
+  (`apps/command-session/native_providers.cpp`):**
+  - Reconciled with `2128be975` (which preserves `flag104=1` on native flyers):
+    tiled forward diagonal-flight bank `0x168` (`base == 36`) from index `0`
+    (symmetric to the existing reverse bank-0 tiling) so consecutive flight
+    segments stay periodic and never step to `samples.at(48)`.
+- **Unloaded Release Benchmark Comparison (`tests/native-determinism-benchmark-test`, Clang 22.1.8, Apple M1 aarch64, pure-native `LiveSession::step()` / `CampaignMissionSession::step()`, no pacer/renderer):**
+
+  | Scenario | Baseline `93a0b34ce` (`med / p95 / max`) | Optimized on `22b04f9a9` (`med / p95 / max`, **bit-exact hash**) | Combined `5bf1f2c38` (`med / p95 / max`, `headroom@20Hz`) |
+  | --- | --- | --- | --- |
+  | `ffa4-multiplayer-region1-80x80` (`n=160`) | `2.77 / 891.7 / 1975.7 ms` | `0.76 / 1.30 / 1.62 ms` (`0x24f76dfb5cff0abb`) | `0.29 / 1.02 / 1.62 ms` (`48.9x`, `0x19fee3d46bff7f9c`) |
+  | `ffa8-celtic-cfsec50-20x20` (`n=120`) | `5.49 / 124.7 / 199.0 ms` | `1.44 / 2.10 / 2.44 ms` (`0x08b67f900c4d1914`) | `1.43 / 2.01 / 2.38 ms` (`24.8x`, `0x5b7a99d33062b48d`) |
+  | `campaign7-dinas-emrys-100x100` (`n=100`) | `1.91 / 230.8 / 430.1 ms` | `0.54 / 1.49 / 9.63 ms` (`0x7f4de8cf4ba1b6c0`) | `0.30 / 1.20 / 9.58 ms` (`41.5x`, `0xb867e56a6d1ef94d`) |
+  | `team2v2-multiplayer-region2-100x100` (`n=100`) | `39.5 / 1355.9 / 2843.2 ms` | `0.44 / 0.79 / 0.96 ms` (`0x4fe875118ac4c312`) | `0.31 / 0.82 / 1.09 ms` (`61.0x`, `0x0c8e5a464d273c87`) |
+
+  - Bit-exact verification on `22b04f9a9` (same simulation rules as baseline
+    `93a0b34ce`): all 4 final `CMD1 v33` hashes matched `93a0b34ce` bit-for-bit
+    (`59×–1,707×` P95 reduction, `45×–2,947×` max reduction). Combined
+    `5bf1f2c38` reflects the intentional Bury 3D mound & native-flyer `flag104`
+    behavior from `2128be975` with full deterministic replay parity.
+  - Measurement boundary: pure-native `LiveSession::step()` /
+    `CampaignMissionSession::step()` wall time without presentation pacer, Qt
+    shell, or OpenGL rendering; no engine-loop pacer claim or `live_equivalence`
+    / `live_replacement` promotion.
+- **Validation (Clang 22.1.8, Ninja + lld + shared `ccache`, `-Wall -Wextra -Werror -pedantic`):**
+  - Release CTest on combined `5bf1f2c38`: `55/55` passed (`native-installed-encounter`,
+    `native-determinism-benchmark`, `native-multi-wizard`, `native-wizard-spellbook`,
+    `native-campaign-mission`, `native-creature-providers`, `effect-creature-collision`, etc.).
+  - Debug ASan+UBSan (`ASAN_OPTIONS=detect_leaks=0`): `native-determinism-benchmark-test --ticks 40`,
+    `native-multi-wizard-test`, `native-wizard-spellbook-test`, and
+    `native-campaign-mission-test` passed with zero errors.
+  - `./tools/original-manifest.sh verify`: `2,927` original files verified.
+
 ## Interactive Doors, Gates & Key Objects Simulation (`game/simulation/doors_gates.*`), 2026-12-15
 
 Added a Qt-free, Wine-free native door, gate, and key-lock simulation library

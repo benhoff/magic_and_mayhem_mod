@@ -40,9 +40,15 @@ NativeProviderState::NativeOccupancyCache &NativeCreatureGeometry::ensureCache()
     cache.dx=d.x; cache.dy=d.y; cache.dz=d.z;
   }
   cache.cells.resize(state_.native.cells.size());
-  for(std::size_t i=0;i<cache.cells.size();++i)syncCell(cache,i);
+  bool allTerrainValid = !profile_.terrain.empty();
+  const auto terrainCount = profile_.terrain.size();
+  for(std::size_t i=0;i<cache.cells.size();++i){
+    syncCell(cache,i);
+    if(state_.native.cells[i].kind>=terrainCount)allTerrainValid=false;
+  }
   cache.cellEpoch=state_.native.cellEpoch;
   cache.valid=true;
+  cache.terrainValid=allTerrainValid;
   return cache;
 }
 reconstruction::CellValidityMapView NativeCreatureGeometry::view(){
@@ -134,11 +140,143 @@ void NativeCreatureGeometry::reserve(const model::AutonomousCreature &a,model::C
   if(add)base.links&=0xff7f;
   // 0x5095ec..0x50961f, admitted empty auxiliary references/object columns.
   else if(!base.kind&&base.occupant==0xffff&&!(base.flags&0x2000)&&state_.actions.objects.heads.at(baseIdx)==0xffff)base.links|=0x80;
-  if(keepSynced)syncCell(*slot,baseIdx);
+  if(keepSynced){
+    syncCell(*slot,baseIdx);
+    if(base.kind>=profile_.terrain.size())slot->terrainValid=false;
+  }
   ++state_.native.cellEpoch;
   if(keepSynced)slot->cellEpoch=state_.native.cellEpoch;
 }
+void NativeCreatureGeometry::syncEditedCell(std::size_t idx){
+  auto &slot=state_.native.geometryCache;
+  const auto d=state_.world.dimensions;
+  if(slot && slot.use_count()==1 && slot->valid &&
+     slot->cellEpoch+1==state_.native.cellEpoch &&
+     slot->dx==d.x && slot->dy==d.y && slot->dz==d.z &&
+     slot->cells.size()==state_.native.cells.size() &&
+     idx<slot->cells.size()){
+    syncCell(*slot,idx);
+    if(state_.native.cells[idx].kind>=profile_.terrain.size())slot->terrainValid=false;
+    slot->cellEpoch=state_.native.cellEpoch;
+  } else {
+    slot.reset();
+  }
+}
 void NativeCreatureGeometry::snap(model::AutonomousCreature &a,model::Cell p){model::snapCreaturePosition(a,p,unsigned(profile_.types.at(a.ai.type).width),{[this](auto q){return state_.native.cells.at(index(state_,q)).kind;},[this](unsigned kind){return profile_.terrain.at(kind).classification_94;},[this](auto q){return height(q,2);}});}
+reconstruction::ObjectPrefix NativeCreatureGeometry::routeObject(const model::AutonomousCreature &a) const{
+  reconstruction::ObjectPrefix obj{};
+  put(&obj,0,int(a.ai.slot+1));
+  put(&obj,8,a.ai.position.x);
+  put(&obj,12,a.ai.position.y);
+  put(&obj,16,a.ai.position.z);
+  put(&obj,0xa8,a.ai.type);
+  put(&obj,0x104,a.flag104);
+  put(&obj,0x5ec,a.ai.behavior);
+  put(&obj,0x723,std::uint8_t(a.block723));
+  put(&obj,0x608,state_.actions.motion.at(a.ai.slot).direction);
+  put(&obj,0x778,state_.maintenance.at(a.ai.slot).status778);
+  put(&obj,0x77c,state_.maintenance.at(a.ai.slot).status77c);
+  return obj;
+}
+reconstruction::NeighborHelpers NativeCreatureGeometry::neighbors(const model::AutonomousCreature &a){
+  auto &cache=ensureCache();
+  const auto d=state_.world.dimensions;
+  const reconstruction::MapDimensions dims{d.x,d.y,d.z};
+  const int plane=dims.x*dims.y;
+  const auto count=static_cast<std::size_t>(plane)*dims.z;
+  constexpr std::uint32_t cellBase=0x20000000u;
+  if(dims.x<=0||dims.x>1024||dims.y<=0||dims.y>1024||dims.z<=0||dims.z>32)
+    throw std::invalid_argument("snapshot dimensions exceed table bounds");
+  if(cache.rows.size()!=std::size_t(dims.y)||cache.layers.size()!=std::size_t(dims.z)||
+     plane<=0||cache.cells.empty()||profile_.terrain.empty())
+    throw std::invalid_argument("snapshot tables incomplete");
+  if(std::uint64_t(cellBase)+cache.cells.size()*12>0x100000000ULL)
+    throw std::invalid_argument("snapshot tokens out of range");
+  if(!cache.terrainValid)
+    throw std::invalid_argument("snapshot terrain index out of bounds");
+  const auto objectToken=static_cast<std::uint32_t>(a.ai.slot+1);
+  const auto &t=profile_.types.at(a.ai.type);
+  const auto acceptState=actor(a.ai.slot);
+  const auto boundary=profile_.boundary;
+  const auto routeCostFactor=t.routeCostFactor;
+  const bool routeFlagPenalty=t.routeFlagPenalty!=0;
+  reconstruction::CreatureScalarState scalarState{};
+  scalarState.type_3c=t.scalar.type_3c;
+  scalarState.type_10=t.scalar.type_10;
+  scalarState.type_d8=t.scalar.type_d8;
+  scalarState.object_778=state_.maintenance.at(a.ai.slot).status778;
+  scalarState.object_77c=state_.maintenance.at(a.ai.slot).status77c;
+  scalarState.default_scalar=profile_.defaultScalar;
+  scalarState.slope_global=t.scalar.slope_global;
+  const reconstruction::OccupancyMapView map{
+      dims,cache.cells.data(),cache.cells.size(),
+      cache.rows.data(),cache.rows.size(),
+      cache.layers.data(),cache.layers.size(),
+      plane,dims.z};
+  const reconstruction::CellValidityMapView v{map,profile_.terrain.data(),profile_.terrain.size()};
+  reconstruction::MovementHelpers m;
+  m.dimensions=dims;
+  m.boundary=[boundary]{return boundary;};
+  m.layer_count=[layers=dims.z]{return layers;};
+  reconstruction::RecordQueryHelpers q;
+  q.dimensions=dims;
+  q.boundary=m.boundary;
+  m=reconstruction::with_clearance_tests(m,v);
+  m=reconstruction::with_record_query(m,reconstruction::with_cell_support(q,v));
+  reconstruction::ValidityHelpers valid;
+  valid.dimensions=dims;
+  m=reconstruction::with_validity_test(m,reconstruction::with_cell_validity_test(valid,v));
+  m=reconstruction::with_boundary_test(m);
+  reconstruction::CreatureAcceptanceHelpers acc;
+  acc.dimensions=dims;
+  acc.object_state=[objectToken,acceptState](std::uint32_t token){
+    if(token!=objectToken)throw std::invalid_argument("snapshot contains only one creature");
+    return acceptState;
+  };
+  acc=reconstruction::with_movement_test(acc,m);
+  reconstruction::CellHelpers ch;
+  ch.dimensions=dims;
+  acc=reconstruction::with_cell_test(acc,reconstruction::with_occupancy_test(ch,map));
+  reconstruction::NeighborHelpers n;
+  n.dimensions=dims;
+  n.node_at=[dims,plane,count](reconstruction::Coordinates p){
+    if(p.x<0||p.x>=dims.x||p.y<0||p.y>=dims.y||p.z<0||p.z>=dims.z)
+      throw std::invalid_argument("snapshot coordinates out of bounds");
+    const auto idx=static_cast<std::size_t>(p.z)*plane+static_cast<std::size_t>(p.y)*dims.x+static_cast<std::size_t>(p.x);
+    if(idx>=count)throw std::invalid_argument("snapshot cell offset out of bounds");
+    return static_cast<reconstruction::NodeId>(cellBase+idx*12);
+  };
+  n.coordinates=[count,plane,width=dims.x](reconstruction::NodeId token){
+    if(token<cellBase||(token-cellBase)%12||(token-cellBase)/12>=count)
+      throw std::out_of_range("invalid snapshot coordinate token");
+    const int offset=static_cast<int>((token-cellBase)/12);
+    return reconstruction::Coordinates{offset%width,(offset%plane)/width,offset/plane};
+  };
+  n.cell=[map](reconstruction::NodeId token){
+    if(token<cellBase||(token-cellBase)%12!=0)
+      throw std::invalid_argument("invalid snapshot cell token");
+    const auto &cell=reconstruction::occupancy_cell(map,(token-cellBase)/12);
+    std::uint16_t terrainKind=0,cellLinks=0;
+    std::memcpy(&terrainKind,reinterpret_cast<const unsigned char*>(&cell),2);
+    std::memcpy(&cellLinks,reinterpret_cast<const unsigned char*>(&cell)+8,2);
+    return reconstruction::NeighborCell{terrainKind,cellLinks,cell.flags_0a};
+  };
+  n.record=[objectToken,routeCostFactor,routeFlagPenalty](const reconstruction::NeighborDescriptor &desc,reconstruction::Coordinates){
+    if(desc.mode||desc.object!=objectToken)
+      throw std::invalid_argument("snapshot supports creature descriptor only");
+    return reconstruction::NeighborRecord{routeCostFactor,routeFlagPenalty,0};
+  };
+  n.object_d03=[objectToken](std::uint32_t token){
+    if(token!=objectToken)throw std::invalid_argument("unknown snapshot creature token");
+    return 0;
+  };
+  n=reconstruction::with_creature_acceptance(n,acc);
+  n=reconstruction::with_creature_scalar(n,[objectToken,scalarState](std::uint32_t token){
+    if(token!=objectToken)throw std::invalid_argument("unknown scalar creature token");
+    return scalarState;
+  });
+  return n;
+}
 std::shared_ptr<reconstruction::RouteWorldSnapshot> NativeCreatureGeometry::snapshot(const model::AutonomousCreature &a,model::Cell target){
   auto &cache=ensureCache();auto s=std::make_shared<reconstruction::RouteWorldSnapshot>();auto d=state_.world.dimensions;const auto &t=profile_.types.at(a.ai.type);s->dimensions={d.x,d.y,d.z};s->rows=cache.rows;s->layers=cache.layers;s->plane_stride=d.x*d.y;s->boundary=profile_.boundary;s->object_token=a.ai.slot+1;s->cell_base=0x20000000;s->default_scalar=profile_.defaultScalar;s->slope_global=t.scalar.slope_global;s->target=coordinates(target);s->cells=cache.cells;s->terrain=profile_.terrain;
   put(&s->object,0,int(a.ai.slot+1));put(&s->object,8,a.ai.position.x);put(&s->object,12,a.ai.position.y);put(&s->object,16,a.ai.position.z);put(&s->object,0xa8,a.ai.type);put(&s->object,0x104,a.flag104);put(&s->object,0x5ec,a.ai.behavior);put(&s->object,0x723,std::uint8_t(a.block723));put(&s->object,0x608,state_.actions.motion.at(a.ai.slot).direction);put(&s->object,0x778,state_.maintenance.at(a.ai.slot).status778);put(&s->object,0x77c,state_.maintenance.at(a.ai.slot).status77c);

@@ -6,7 +6,7 @@
 #include "../../reconstruction/creature-ai/owner_campaign_summon.hpp"
 #include "../../reconstruction/creature-ai/wizard_spell_control.hpp"
 #include "../../reconstruction/rendering/creature_footprint.hpp"
-#include "../../reconstruction/rendering/effect_motion_initializer.hpp"
+#include "../../reconstruction/rendering/effect_trajectory_initializer.hpp"
 #include "../command-session/native_geometry.hpp"
 #include "../command-session/native_owner_planner.hpp"
 #include "../command-session/native_owner_sources.hpp"
@@ -513,46 +513,10 @@ class WizardFrame {
     increment(s.summons);
     return true;
   }
-  r::EffectTerrainCatalog terrainCatalog() const {
-    r::EffectTerrainCatalog catalog;
-    for (const auto &t : profile.native.terrain) {
-      std::array<std::uint8_t,32> bitmap{};
-      std::memcpy(bitmap.data(), &t, 32);
-      catalog.push_back(bitmap);
-    }
-    return catalog;
-  }
-  r::EffectCreatureWorld collisionWorld() const {
-    r::EffectCreatureWorld world;
-    for (const auto &cell : c.native.cells)
-      world.cells.push_back(cell.occupant == 0xffff ? r::NoEffect : unsigned(cell.occupant-1));
-    for (const auto &a : c.world.creatures) {
-      r::EffectCollisionCreature out;
-      out.id=a.ai.slot;
-      out.status=living(a)?a.ai.type:27;
-      out.units={unsigned(a.finePosition.x),unsigned(a.finePosition.y),unsigned(a.finePosition.z)};
-      out.footprint=r::initializeCreatureFootprint(a.height,a.width==2);
-      world.creatures.push_back(out);
-    }
-    return world;
-  }
-  void launch(cs::NativeWizardEffect &e, const cast::CastEffectDescriptor &d,
-              r::EffectPlacementPool &pool) {
-    const auto dims=c.world.dimensions;
-    auto input=d;
-    input[6]=UINT32_MAX;
-    input[9]=unsigned(s.spells.at(73).speed);
-    pool.place(0,3,input);
-    e.placement=pool.records()[0];
-    e.placement.parameters[6]=d[6];
-    const auto &normalized=e.placement.parameters;
-    const std::array<unsigned,3> from{normalized[0],normalized[1],normalized[2]},
-                                 to{normalized[3],normalized[4],normalized[5]};
-    std::array<unsigned,3> startup{};
-    r::initializeEffectMotionRecord(e.placement,e.movement.movement,startup,from,to,
-        unsigned(dims.x),unsigned(dims.y),unsigned(dims.z),pool.cells());
-    e.movement.movement.previousPosition=e.placement.position;
-    pool.records()[0]=e.placement;
+  void launch(cs::NativeWizardEffect &e, const cast::CastEffectDescriptor &d) {
+    auto input = d;
+    input[9] = unsigned(s.spells.at(73).speed);
+    initializeType3Projectile(c, input, e.placement, e.movement.movement);
   }
   // Native policy: only spend on a current-position shot whose first physical
   // collision is its intended opponent. Original44a500 scoring/prediction is
@@ -594,12 +558,7 @@ class WizardFrame {
     e.projectile.target = d[7];
     e.projectile.attribution = unsigned(c.world.creatures.at(d[6]).ai.owner);
     e.projectile.remaining = unsigned(s.spells.at(73).duration);
-    const auto dims = c.world.dimensions;
-    r::EffectPlacementPool pool(unsigned(dims.x), unsigned(dims.y),
-                                unsigned(dims.z), 1);
-    for (unsigned i = 0; i < pool.cells().size(); ++i)
-      pool.cells()[i].terrain = c.native.cells.at(i).kind;
-    launch(e, d, pool);
+    launch(e, d);
     startAnimation(e, s.projectileAsset, s.projectileSequence);
   }
   void castSpellImmediate(unsigned actor, unsigned spell, unsigned target, m::Cell aim) {
@@ -1304,41 +1263,27 @@ class WizardFrame {
     }
   }
   void projectiles() {
-    const auto dims = c.world.dimensions;
-    const auto catalog = terrainCatalog();
-    const auto actors = collisionWorld();
-    r::EffectPlacementPool pool(unsigned(dims.x), unsigned(dims.y),
-                                unsigned(dims.z), s.effectCapacity);
-    for (unsigned i = 0; i < pool.cells().size(); ++i) {
-      pool.cells()[i].terrain = c.native.cells[i].kind;
-      pool.cells()[i].flags = unsigned(c.native.cells[i].links) |
-                              (unsigned(c.native.cells[i].flags) << 16);
-    }
+    const bool hasProj = std::any_of(
+        s.effects.begin(), s.effects.end(),
+        [](const auto &e) { return e.active && e.spell == 73; });
+    if (!hasProj)
+      return;
+    SparseType3ProjectilePool pool(c, s.effectCapacity);
     for (unsigned i = 0; i < s.effects.size(); ++i)
-      if (s.effects[i].active && s.effects[i].spell == 73) {
-        const auto &saved = s.effects[i].placement;
-        auto input = saved.parameters;
-        input[6] = UINT32_MAX;
-        for (unsigned k = 0; k < 3; ++k)
-          input[k] = input[k + 3] = saved.units[k];
-        pool.place(i, 3, input);
-        const auto next = pool.records()[i].next;
-        pool.records()[i] = saved;
-        pool.records()[i].next = next;
-      }
+      if (s.effects[i].active && s.effects[i].spell == 73)
+        pool.addSlot(i, s.effects[i].placement, c);
     for (unsigned i = 0; i < s.effects.size(); ++i) {
       auto &e = s.effects[i];
       if (!e.active || e.spell != 73)
         continue;
       std::vector<cast::ProjectileActor> targets;
+      targets.reserve(c.world.creatures.size());
       for (const auto &a : c.world.creatures)
         targets.push_back(
             {a.ai.health, a.ai.recent, unsigned(a.ai.age), a.ai.visible});
       cast::ProjectileServices lower;
       lower.motion = [&](auto &effect) {
-        const auto result = r::transitionEffectCreatureCatalog(
-            pool, i, e.movement, unsigned(dims.x), unsigned(dims.y),
-            unsigned(dims.z), actors, {}, true, catalog);
+        const auto result = pool.step(i, e.movement, c, profile);
         e.placement = pool.records()[i];
         if (result == 0)
           effect.target = e.placement.parameters[7];
@@ -1530,6 +1475,342 @@ void advanceWizardWorld(cs::Continuation &c, const Profile &p,
                         const cs::NativeConsequences &fx) {
   WizardFrame(c, p, commands, fx).run();
 }
+namespace {
+constexpr int kCollisionNeighbors[27][3] = {
+    {0, 0, 0},   {0, -1, 0},  {1, -1, 0},  {1, 0, 0},   {1, 1, 0},   {0, 1, 0},
+    {-1, 1, 0},  {-1, 0, 0},  {-1, -1, 0}, {0, 0, 1},   {0, -1, 1},  {1, -1, 1},
+    {1, 0, 1},   {1, 1, 1},   {0, 1, 1},   {-1, 1, 1},  {-1, 0, 1},  {-1, -1, 1},
+    {0, 0, -1},  {0, -1, -1}, {1, -1, -1}, {1, 0, -1},  {1, 1, -1},  {0, 1, -1},
+    {-1, 1, -1}, {-1, 0, -1}, {-1, -1, -1}};
+
+std::int64_t signedEffectWord(std::uint32_t n) {
+  return n <= 0x7fffffffu ? std::int64_t(n) : std::int64_t(n) - 0x100000000ll;
+}
+std::int32_t signedEffectBits(std::uint32_t n) {
+  return n < 0x80000000u ? std::int32_t(n)
+                         : std::int32_t(std::int64_t(n) - 0x100000000ll);
+}
+unsigned wrapEffectCoord(std::uint32_t n, unsigned period, const char *why) {
+  auto value = signedEffectWord(n);
+  if (value < -std::int64_t(period) || value >= 2 * std::int64_t(period))
+    throw std::invalid_argument(why);
+  if (value < 0)
+    value += period;
+  if (value >= period)
+    value -= period;
+  return unsigned(value);
+}
+bool nearEffectCell(std::array<unsigned, 3> a, std::array<unsigned, 3> b,
+                    unsigned w, unsigned h) {
+  auto delta = [](unsigned x, unsigned y) { return x > y ? x - y : y - x; };
+  const auto dx = delta(a[0], b[0]), dy = delta(a[1], b[1]);
+  return std::min(dx, w - dx) <= 1 && std::min(dy, h - dy) <= 1 &&
+         delta(a[2], b[2]) <= 1;
+}
+bool terrainSubcellOccupied(const Profile &profile, unsigned terrain,
+                            std::array<unsigned, 3> local) {
+  const auto byte = std::to_integer<std::uint8_t>(
+      profile.native.terrain[terrain].unknown_00[local[1] + local[2] * 8]);
+  return (byte & (0x80u >> local[0])) != 0;
+}
+} // namespace
+
+void initializeType3Projectile(
+    const cs::Continuation &c, const std::array<std::uint32_t, 63> &input,
+    r::EffectPlacementRecord &placement, r::EffectTransitionState &movement) {
+  const auto dims = c.world.dimensions;
+  const unsigned w = unsigned(dims.x), h = unsigned(dims.y),
+                 l = unsigned(dims.z);
+  if (!w || !h || !l || w > 128 || h > 128 || l > 32 ||
+      c.native.cells.size() != std::size_t(w) * h * l)
+    throw std::invalid_argument("Effect placement exceeds owned bounds");
+  r::EffectPlacementRecord candidate{};
+  candidate.parameters = input;
+  for (unsigned at : {0u, 3u}) {
+    candidate.parameters[at] = wrapEffectCoord(
+        input[at], w * 32u,
+        "Effect coordinate exceeds one-period wrapping scope");
+    candidate.parameters[at + 1] = wrapEffectCoord(
+        input[at + 1], h * 32u,
+        "Effect coordinate exceeds one-period wrapping scope");
+    if (signedEffectWord(input[at + 2]) < 0)
+      throw std::invalid_argument("Negative effect height");
+    candidate.parameters[at + 2] = std::min(input[at + 2], l * 16u - 1u);
+  }
+  const std::array<std::uint32_t, 3> from{
+      candidate.parameters[0], candidate.parameters[1], candidate.parameters[2]};
+  const std::array<std::uint32_t, 3> to{
+      candidate.parameters[3], candidate.parameters[4], candidate.parameters[5]};
+  candidate.units = from;
+  candidate.position = {from[0] >> 5, from[1] >> 5, from[2] >> 4};
+  candidate.initialPosition = candidate.position;
+  candidate.sentinels.fill(0xffffffffu);
+  candidate.cell =
+      (candidate.position[2] * h + candidate.position[1]) * w +
+      candidate.position[0];
+  candidate.active = true;
+  candidate.initialized = true;
+  candidate.type = 3;
+  candidate.next = r::NoEffect;
+
+  r::EffectTrajectory trajectory{};
+  std::uint32_t changes = 0;
+  r::initializeEffectTrajectory(trajectory, from, to, {w, h}, 32, changes);
+  placement = candidate;
+  movement.motion.trajectory = trajectory;
+  movement.motion.changes = changes;
+  movement.terrain = c.native.cells[candidate.cell].kind;
+  movement.previousPosition = candidate.position;
+}
+
+SparseType3ProjectilePool::SparseType3ProjectilePool(const cs::Continuation &c,
+                                                     unsigned capacity)
+    : width_(unsigned(c.world.dimensions.x)),
+      height_(unsigned(c.world.dimensions.y)),
+      layers_(unsigned(c.world.dimensions.z)) {
+  if (!width_ || !height_ || !layers_ || width_ > 128 || height_ > 128 ||
+      layers_ > 32 || capacity > 65535 ||
+      c.native.cells.size() != std::size_t(width_) * height_ * layers_)
+    throw std::invalid_argument("Effect placement exceeds owned bounds");
+  records_.resize(capacity);
+  creatures_.reserve(c.world.creatures.size());
+  for (const auto &a : c.world.creatures) {
+    r::EffectCollisionCreature out;
+    out.id = a.ai.slot;
+    out.status = living(a) ? a.ai.type : 27;
+    out.units = {unsigned(a.finePosition.x), unsigned(a.finePosition.y),
+                 unsigned(a.finePosition.z)};
+    out.footprint = r::initializeCreatureFootprint(a.height, a.width == 2);
+    creatures_.push_back(out);
+  }
+}
+
+void SparseType3ProjectilePool::addSlot(
+    unsigned slot, const r::EffectPlacementRecord &saved,
+    const cs::Continuation &c) {
+  if (slot >= records_.size() || records_[slot].active)
+    throw std::invalid_argument("Effect slot unavailable");
+  const unsigned x = wrapEffectCoord(
+      saved.units[0], width_ * 32u,
+      "Effect coordinate exceeds one-period wrapping scope");
+  const unsigned y = wrapEffectCoord(
+      saved.units[1], height_ * 32u,
+      "Effect coordinate exceeds one-period wrapping scope");
+  if (signedEffectWord(saved.units[2]) < 0)
+    throw std::invalid_argument("Negative effect height");
+  const unsigned z = std::min(saved.units[2], layers_ * 16u - 1u);
+  const unsigned cell =
+      ((z >> 4) * height_ + (y >> 5)) * width_ + (x >> 5);
+  records_[slot] = saved;
+  records_[slot].next = r::NoEffect;
+  if (!(c.native.cells[cell].flags & 0x4000u)) {
+    auto it = std::find_if(cellHeads_.begin(), cellHeads_.end(),
+                           [cell](const CellHead &h) { return h.cell == cell; });
+    if (it == cellHeads_.end()) {
+      cellHeads_.push_back({cell, std::uint16_t(slot)});
+    } else {
+      unsigned at = it->head, steps = 0;
+      while (true) {
+        if (at >= records_.size() || at == slot || ++steps > records_.size())
+          throw std::invalid_argument("Invalid effect cell chain");
+        if (records_[at].next == r::NoEffect) {
+          records_[at].next = std::uint16_t(slot);
+          break;
+        }
+        at = records_[at].next;
+      }
+    }
+  }
+}
+
+unsigned SparseType3ProjectilePool::step(
+    unsigned slot, r::EffectCreatureTransitionState &state,
+    const cs::Continuation &c, const Profile &profile) {
+  const auto terrainCount = profile.native.terrain.size();
+  if (terrainCount == 0 || terrainCount > 4096)
+    throw std::invalid_argument("Effect terrain catalog bound");
+  if (c.native.cells.size() != std::size_t(width_) * height_ * layers_ ||
+      slot >= records_.size() || creatures_.size() > 65535 ||
+      (state.candidate != r::NoCreature && state.candidate >= creatures_.size()))
+    throw std::invalid_argument("Creature collision world outside owned bounds");
+  const auto &rec = records_[slot];
+  const auto creator = rec.parameters[6];
+  const auto iterations = rec.parameters[9];
+  const auto kind = rec.parameters[8];
+  if (kind != 73)
+    throw std::invalid_argument("Unsupported creature collision kind");
+  if (!rec.active || !rec.initialized || rec.type != 3 || iterations > 64 ||
+      state.movement.motion.changes > 8192)
+    throw std::invalid_argument("Effect projection outside empty-cell movement scope");
+  if (rec.units[0] >= width_ * 32u || rec.units[1] >= height_ * 32u ||
+      rec.units[2] >= layers_ * 16u ||
+      rec.position != std::array<unsigned, 3>{rec.units[0] >> 5,
+                                              rec.units[1] >> 5,
+                                              rec.units[2] >> 4} ||
+      !std::equal(rec.units.begin(), rec.units.end(), rec.parameters.begin()) ||
+      rec.cell != (rec.position[2] * height_ + rec.position[1]) * width_ +
+                      rec.position[0])
+    throw std::invalid_argument("Inconsistent effect projection positions");
+  for (auto pos : {rec.initialPosition, state.movement.previousPosition})
+    if (pos[0] >= width_ || pos[1] >= height_ || pos[2] >= layers_)
+      throw std::invalid_argument("Effect transition cache outside dimensions");
+  if (c.native.cells[rec.cell].kind >= terrainCount)
+    throw std::invalid_argument("Effect transition terrain outside owned catalog");
+  if (state.movement.terrain != c.native.cells[rec.cell].kind)
+    throw std::invalid_argument("Effect transition terrain reference mismatch");
+
+  // Verify sparse membership chains (matches transitionEffectCatalog).
+  std::vector<bool> seen(records_.size(), false);
+  for (const auto &ch : cellHeads_) {
+    for (unsigned at = ch.head; at != r::NoEffect; at = records_[at].next) {
+      if (at >= seen.size() || seen[at] || !records_[at].active ||
+          records_[at].cell != ch.cell)
+        throw std::invalid_argument("Invalid or duplicate effect membership chain");
+      seen[at] = true;
+    }
+  }
+  if (!seen[slot])
+    throw std::invalid_argument("Moving effect is absent from its cell chain");
+
+  auto candidateRecords = records_;
+  auto candidateHeads = cellHeads_;
+  auto next = state;
+  auto &cur = candidateRecords[slot];
+
+  std::array<unsigned, 27> candidates;
+  auto gather = [&]() {
+    candidates.fill(r::NoCreature);
+    for (unsigned i = 0; i < 27; ++i) {
+      int x = int(cur.position[0]) + kCollisionNeighbors[i][0];
+      int y = int(cur.position[1]) + kCollisionNeighbors[i][1];
+      int z = int(cur.position[2]) + kCollisionNeighbors[i][2];
+      if (z < 0 || z >= int(layers_))
+        continue;
+      x = (x + int(width_)) % int(width_);
+      y = (y + int(height_)) % int(height_);
+      const auto occ =
+          c.native.cells[(unsigned(z) * height_ + unsigned(y)) * width_ +
+                         unsigned(x)]
+              .occupant;
+      const auto ordinal = occ == 0xffff ? r::NoEffect : unsigned(occ - 1);
+      if (ordinal != r::NoEffect && ordinal < creatures_.size() &&
+          ordinal != creator)
+        candidates[i] = ordinal;
+    }
+  };
+  gather();
+
+  unsigned result = 3;
+  for (unsigned stepIdx = 0; stepIdx < iterations; ++stepIdx) {
+    if (next.movement.motion.changes > 8192)
+      throw std::invalid_argument("Effect projection outside empty-cell movement scope");
+    const auto previousCell = cur.position;
+    next.movement.motion.previousUnits = cur.units;
+    std::array<std::uint32_t, 3> units{cur.parameters[0], cur.parameters[1],
+                                       cur.parameters[2]};
+    next.movement.motion.trajectory.step(units, next.movement.motion.changes);
+    if (units[2] >= layers_ * 16u) {
+      std::copy(units.begin(), units.end(), cur.parameters.begin());
+      result = 2;
+      break;
+    }
+    units[0] = wrapEffectCoord(
+        units[0], width_ * 32u,
+        "Effect transition exceeds one-period wrapping scope");
+    units[1] = wrapEffectCoord(
+        units[1], height_ * 32u,
+        "Effect transition exceeds one-period wrapping scope");
+    const std::array<unsigned, 3> position{units[0] >> 5, units[1] >> 5,
+                                           units[2] >> 4};
+    cur.units = units;
+    std::copy(units.begin(), units.end(), cur.parameters.begin());
+    for (unsigned k = 0; k < 3; ++k)
+      cur.sentinels[6 + k] = position[k];
+    if (position != cur.position) {
+      const auto destination =
+          (position[2] * height_ + position[1]) * width_ + position[0];
+      if (c.native.cells[destination].kind >= terrainCount)
+        throw std::invalid_argument(
+            "Effect transition terrain outside owned catalog");
+      // Detach from old cell chain.
+      auto oldIt = std::find_if(
+          candidateHeads.begin(), candidateHeads.end(),
+          [oldCell = cur.cell](const CellHead &h) { return h.cell == oldCell; });
+      if (oldIt != candidateHeads.end()) {
+        if (oldIt->head == slot) {
+          if (cur.next == r::NoEffect)
+            candidateHeads.erase(oldIt);
+          else
+            oldIt->head = cur.next;
+        } else {
+          unsigned before = oldIt->head;
+          while (candidateRecords[before].next != slot)
+            before = candidateRecords[before].next;
+          candidateRecords[before].next = cur.next;
+        }
+      }
+      cur.next = r::NoEffect;
+      next.movement.previousPosition = cur.position;
+      cur.position = position;
+      cur.cell = destination;
+      const bool blocked = (c.native.cells[destination].flags & 0x4000u) != 0;
+      if (!blocked) {
+        auto newIt = std::find_if(
+            candidateHeads.begin(), candidateHeads.end(),
+            [destination](const CellHead &h) { return h.cell == destination; });
+        if (newIt == candidateHeads.end()) {
+          candidateHeads.push_back({destination, std::uint16_t(slot)});
+        } else {
+          unsigned tail = newIt->head;
+          while (candidateRecords[tail].next != r::NoEffect)
+            tail = candidateRecords[tail].next;
+          candidateRecords[tail].next = std::uint16_t(slot);
+        }
+      }
+      next.movement.terrain = c.native.cells[destination].kind;
+      if (!nearEffectCell(cur.position, cur.initialPosition, width_, height_))
+        cur.initialPosition = next.movement.previousPosition;
+      if (blocked) {
+        cur.parameters[7] = 0xffffffffu;
+        result = 1;
+        break;
+      }
+    }
+    const std::array<unsigned, 3> local{(units[0] >> 2) & 7,
+                                        (units[1] >> 2) & 7,
+                                        (units[2] >> 2) & 3};
+    if (!std::equal(local.begin(), local.end(), cur.sentinels.begin())) {
+      if (terrainSubcellOccupied(profile, next.movement.terrain, local)) {
+        cur.parameters[7] = 0xffffffffu;
+        result = 1;
+        break;
+      }
+      std::copy(local.begin(), local.end(), cur.sentinels.begin());
+    }
+    if (previousCell != cur.position)
+      gather();
+    for (auto ordinal : candidates) {
+      next.candidate = ordinal;
+      if (ordinal == r::NoCreature)
+        continue;
+      const auto &actor = creatures_[ordinal];
+      if (actor.status == 27)
+        continue;
+      if (!actor.footprint.occupied(signedEffectBits(cur.units[0] - actor.units[0]),
+                                    signedEffectBits(cur.units[1] - actor.units[1]),
+                                    signedEffectBits(cur.units[2] - actor.units[2])))
+        continue;
+      cur.parameters[7] = actor.id;
+      result = 0;
+      break;
+    }
+  }
+  records_ = std::move(candidateRecords);
+  cellHeads_ = std::move(candidateHeads);
+  state = std::move(next);
+  return result;
+}
+
 bool hasClearProjectileShot(const cs::Continuation &c, const Profile &profile,
                             unsigned source, unsigned target, unsigned spell) {
   if (source >= c.world.creatures.size() || target >= c.world.creatures.size() ||
@@ -1563,61 +1844,136 @@ bool hasClearProjectileShot(const cs::Continuation &c, const Profile &profile,
   d[6] = source;
   d[7] = target;
   d[8] = 73; // Type-3 projectile collision kind in transitionEffectCreatureCatalog.
+  d[9] = speed;
   const auto dims = c.world.dimensions;
-  if (d[0] >= unsigned(dims.x) * 32u || d[1] >= unsigned(dims.y) * 32u ||
-      d[2] >= unsigned(dims.z) * 16u || d[3] >= unsigned(dims.x) * 32u ||
-      d[4] >= unsigned(dims.y) * 32u || d[5] >= unsigned(dims.z) * 16u)
+  const unsigned w = unsigned(dims.x), h = unsigned(dims.y), l = unsigned(dims.z);
+  if (d[0] >= w * 32u || d[1] >= h * 32u || d[2] >= l * 16u ||
+      d[3] >= w * 32u || d[4] >= h * 32u || d[5] >= l * 16u)
     return false;
   const std::size_t startIdx =
-      (std::size_t(d[2] >> 4) * std::size_t(dims.y) + std::size_t(d[1] >> 5)) *
-          std::size_t(dims.x) +
+      (std::size_t(d[2] >> 4) * std::size_t(h) + std::size_t(d[1] >> 5)) *
+          std::size_t(w) +
       std::size_t(d[0] >> 5);
   if (c.native.cells.at(startIdx).flags & 0x4000u)
     return false;
-  r::EffectPlacementPool pool(unsigned(dims.x), unsigned(dims.y), unsigned(dims.z), 1);
-  for (unsigned i = 0; i < pool.cells().size(); ++i) {
-    pool.cells()[i].terrain = c.native.cells[i].kind;
-    pool.cells()[i].flags = unsigned(c.native.cells[i].links) | (unsigned(c.native.cells[i].flags) << 16);
-  }
-  auto input = d;
-  input[6] = UINT32_MAX;
-  input[9] = speed;
-  pool.place(0, 3, input);
-  cs::NativeWizardEffect e;
-  e.placement = pool.records()[0];
-  e.placement.parameters[6] = d[6];
-  const auto &normalized = e.placement.parameters;
-  const std::array<unsigned, 3> from{normalized[0], normalized[1], normalized[2]},
-                                to{normalized[3], normalized[4], normalized[5]};
-  std::array<unsigned, 3> startup{};
-  r::initializeEffectMotionRecord(e.placement, e.movement.movement, startup, from, to,
-      unsigned(dims.x), unsigned(dims.y), unsigned(dims.z), pool.cells());
-  e.movement.movement.previousPosition = e.placement.position;
-  pool.records()[0] = e.placement;
-  r::EffectTerrainCatalog catalog;
-  for (const auto &t : profile.native.terrain) {
-    std::array<std::uint8_t, 32> bitmap{};
-    std::memcpy(bitmap.data(), &t, 32);
-    catalog.push_back(bitmap);
-  }
-  r::EffectCreatureWorld world;
-  for (const auto &cell : c.native.cells)
-    world.cells.push_back(cell.occupant == 0xffff ? r::NoEffect : unsigned(cell.occupant - 1));
-  for (const auto &actor : c.world.creatures) {
-    r::EffectCollisionCreature out;
-    out.id = actor.ai.slot;
-    out.status = living(actor) ? actor.ai.type : 27;
-    out.units = {unsigned(actor.finePosition.x), unsigned(actor.finePosition.y),
-                 unsigned(actor.finePosition.z)};
-    out.footprint = r::initializeCreatureFootprint(actor.height, actor.width == 2);
-    world.creatures.push_back(out);
-  }
+  const auto terrainCount = profile.native.terrain.size();
+  if (terrainCount == 0 || terrainCount > 4096)
+    throw std::invalid_argument("Effect terrain catalog bound");
+
+  r::EffectPlacementRecord cur{};
+  r::EffectTransitionState mov{};
+  initializeType3Projectile(c, d, cur, mov);
+  if (c.native.cells[cur.cell].kind >= terrainCount)
+    throw std::invalid_argument("Effect transition terrain outside owned catalog");
+
+  const unsigned iterations = cur.parameters[9];
+  if (iterations > 64)
+    throw std::invalid_argument("Creature collision iteration bound exceeded");
+
+  std::array<unsigned, 27> candidates;
+  auto gather = [&]() {
+    candidates.fill(r::NoCreature);
+    for (unsigned i = 0; i < 27; ++i) {
+      int x = int(cur.position[0]) + kCollisionNeighbors[i][0];
+      int y = int(cur.position[1]) + kCollisionNeighbors[i][1];
+      int z = int(cur.position[2]) + kCollisionNeighbors[i][2];
+      if (z < 0 || z >= int(l))
+        continue;
+      x = (x + int(w)) % int(w);
+      y = (y + int(h)) % int(h);
+      const auto occ =
+          c.native.cells[(unsigned(z) * h + unsigned(y)) * w + unsigned(x)]
+              .occupant;
+      const auto ordinal = occ == 0xffff ? r::NoEffect : unsigned(occ - 1);
+      if (ordinal != r::NoEffect && ordinal < c.world.creatures.size() &&
+          ordinal != source)
+        candidates[i] = ordinal;
+    }
+  };
+  gather();
+
   for (unsigned frame = 0; frame < maxFrames; ++frame) {
-    const auto code = r::transitionEffectCreatureCatalog(pool, 0, e.movement, unsigned(dims.x),
-        unsigned(dims.y), unsigned(dims.z), world, {}, true, catalog);
-    if (code == 0)
-      return pool.records()[0].parameters[7] == target;
-    if (code != 3)
+    unsigned result = 3;
+    for (unsigned stepIdx = 0; stepIdx < iterations; ++stepIdx) {
+      if (mov.motion.changes > 8192)
+        throw std::invalid_argument(
+            "Effect projection outside empty-cell movement scope");
+      const auto previousCell = cur.position;
+      mov.motion.previousUnits = cur.units;
+      std::array<std::uint32_t, 3> units{cur.parameters[0], cur.parameters[1],
+                                         cur.parameters[2]};
+      mov.motion.trajectory.step(units, mov.motion.changes);
+      if (units[2] >= l * 16u) {
+        std::copy(units.begin(), units.end(), cur.parameters.begin());
+        result = 2;
+        break;
+      }
+      units[0] = wrapEffectCoord(
+          units[0], w * 32u,
+          "Effect transition exceeds one-period wrapping scope");
+      units[1] = wrapEffectCoord(
+          units[1], h * 32u,
+          "Effect transition exceeds one-period wrapping scope");
+      const std::array<unsigned, 3> position{units[0] >> 5, units[1] >> 5,
+                                             units[2] >> 4};
+      cur.units = units;
+      std::copy(units.begin(), units.end(), cur.parameters.begin());
+      for (unsigned k = 0; k < 3; ++k)
+        cur.sentinels[6 + k] = position[k];
+      if (position != cur.position) {
+        const auto destination = (position[2] * h + position[1]) * w + position[0];
+        if (c.native.cells[destination].kind >= terrainCount)
+          throw std::invalid_argument(
+              "Effect transition terrain outside owned catalog");
+        mov.previousPosition = cur.position;
+        cur.position = position;
+        cur.cell = destination;
+        mov.terrain = c.native.cells[destination].kind;
+        if (!nearEffectCell(cur.position, cur.initialPosition, w, h))
+          cur.initialPosition = mov.previousPosition;
+        if (c.native.cells[destination].flags & 0x4000u) {
+          cur.parameters[7] = 0xffffffffu;
+          result = 1;
+          break;
+        }
+      }
+      const std::array<unsigned, 3> local{(units[0] >> 2) & 7,
+                                          (units[1] >> 2) & 7,
+                                          (units[2] >> 2) & 3};
+      if (!std::equal(local.begin(), local.end(), cur.sentinels.begin())) {
+        if (terrainSubcellOccupied(profile, mov.terrain, local)) {
+          cur.parameters[7] = 0xffffffffu;
+          result = 1;
+          break;
+        }
+        std::copy(local.begin(), local.end(), cur.sentinels.begin());
+      }
+      if (previousCell != cur.position)
+        gather();
+      for (auto ordinal : candidates) {
+        if (ordinal == r::NoCreature)
+          continue;
+        const auto &actor = c.world.creatures[ordinal];
+        if (!living(actor) || actor.ai.type == 27)
+          continue;
+        const auto dx = signedEffectBits(cur.units[0] - unsigned(actor.finePosition.x));
+        const auto dy = signedEffectBits(cur.units[1] - unsigned(actor.finePosition.y));
+        const auto dz = signedEffectBits(cur.units[2] - unsigned(actor.finePosition.z));
+        if (dx < 0 || dx >= 64 || dy < 0 || dy >= 64 || dz < 0 ||
+            std::uint32_t(dz) >= (actor.height << 4))
+          continue;
+        const auto footprint =
+            r::initializeCreatureFootprint(actor.height, actor.width == 2);
+        if (!footprint.occupied(dx, dy, dz))
+          continue;
+        cur.parameters[7] = actor.ai.slot;
+        result = 0;
+        break;
+      }
+    }
+    if (result == 0)
+      return cur.parameters[7] == target;
+    if (result != 3)
       return false;
   }
   return false;

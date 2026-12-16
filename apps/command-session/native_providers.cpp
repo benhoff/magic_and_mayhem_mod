@@ -168,6 +168,12 @@ class NativeContext {
       if(c_.execution.at(slot).block722 && base==0 && span<192u){
         for(unsigned i=0;i<48;++i)motion.samples[i]=int(values[i%12]);
         motion.sampleCursor+=24;motion.initialCursor+=24;
+      }else if(!c_.execution.at(slot).block722 && base==36){
+        // Forward diagonal flight (bank 0x168 -> base 36) can advance past
+        // index 47 before the flight ANI emits event 2 across consecutive
+        // segments; tile the 12 bank samples from index 0 so forward
+        // increments stay periodic and in bounds.
+        for(unsigned i=0;i<48;++i)motion.samples[i]=int(values[36+(i%12)]);
       }else{motion.sampleCursor+=base;motion.initialCursor+=base;}}
   }
   model::ActorRouteSnapshot actorSnapshot(const model::AutonomousCreature &a){
@@ -201,9 +207,9 @@ class NativeContext {
       auto &saved=c_.native.search.at(0);r::SearchState search;r::RouteContextPrefix context{};
       if(!request.scratchDirty){need(saved.initialized,"native shared search absent");for(auto v:saved.open)search.open.emplace(v.priority,v.node);for(auto v:saved.records)search.records.emplace(v.node,v.record);search.best_node=saved.bestNode;search.best_heuristic=saved.bestHeuristic;search.initialized=true;std::memcpy(&context,saved.context.data(),sizeof(context));}
       else {saved={};context.unknown_route_flag=1;}
-      auto snapshot=geometry_.snapshot(actor,target);auto words=routeWords(actorSnapshot(actor));std::memcpy(&snapshot->object.route,words.data(),sizeof(snapshot->object.route));
-      auto neighbors=r::snapshot_neighbors(snapshot);auto world=r::neighbor_search_world(neighbors,{target.x,target.y,target.z},actor.ai.slot+1);
-      r::route_search(context,snapshot->object,mode,{target.x,target.y,target.z},budget,search,world);
+      auto object=geometry_.routeObject(actor);auto words=routeWords(actorSnapshot(actor));std::memcpy(&object.route,words.data(),sizeof(object.route));
+      auto neighbors=geometry_.neighbors(actor);auto world=r::neighbor_search_world(neighbors,{target.x,target.y,target.z},actor.ai.slot+1);
+      r::route_search(context,object,mode,{target.x,target.y,target.z},budget,search,world);
       saved.open.clear();saved.records.clear();for(auto v:search.open)saved.open.push_back({v.first,v.second});for(auto v:search.records)saved.records.push_back({v.first,v.second});saved.bestNode=search.best_node;saved.bestHeuristic=search.best_heuristic;saved.initialized=search.initialized;saved.destination=target;std::memcpy(saved.context.data(),&context,sizeof(context));
       request.scratchDirty=context.unknown_route_flag!=0;request.scratch=routeSnapshot(context.route);
     };

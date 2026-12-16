@@ -306,7 +306,9 @@ void LiveSession::command(const game::CreatureIntent &intent) {
   if (intent.kind == game::CreatureOrderKind::attack ||
       intent.kind == game::CreatureOrderKind::follow)
     need(intent.target.has_value(), "creature command requires a target");
+  auto savedCache = std::move(state_->native.geometryCache);
   auto backup = std::make_unique<Continuation>(*state_);
+  state_->native.geometryCache = std::move(savedCache);
   try {
     runtime_->commandContinuation(*state_, hooks_, intent);
     command_session::validate(*state_);
@@ -321,7 +323,9 @@ void LiveSession::command(const game::CreatureIntent &intent) {
 }
 void LiveSession::mutate(const std::function<void(Continuation &)> &edit) {
   need(bool(edit), "live session mutation callback is missing");
+  auto savedCache = std::move(state_->native.geometryCache);
   auto backup = std::make_unique<Continuation>(*state_);
+  state_->native.geometryCache = std::move(savedCache);
   try {
     edit(*state_);
     command_session::validate(*state_);
@@ -338,7 +342,9 @@ void LiveSession::mutate(const std::function<void(Continuation &)> &edit) {
 void LiveSession::mutateWithCommands(
     const std::function<void(Continuation &, model::OwnedCreatureCommands &)> &edit) {
   need(bool(edit), "live session command mutation callback is missing");
+  auto savedCache = std::move(state_->native.geometryCache);
   auto backup = std::make_unique<Continuation>(*state_);
+  state_->native.geometryCache = std::move(savedCache);
   try {
     auto commands = context(*state_, hooks_);
     edit(*state_, commands);

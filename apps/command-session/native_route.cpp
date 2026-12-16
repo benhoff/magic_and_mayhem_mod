@@ -35,17 +35,16 @@ bool immediateNativeRoute(Continuation &c, const NativeCreatureProfile &p,
       e.routeChanged,           e.markerB73};
   std::copy(motion.begin(), motion.end(), words.begin() + 117);
   NativeCreatureGeometry geometry(c, p);
-  auto snapshot = geometry.snapshot(a, target);
-  std::memcpy(&snapshot->object.route, words.data(),
-              sizeof(snapshot->object.route));
-  auto neighbors = reconstruction::snapshot_neighbors(snapshot);
+  auto object = geometry.routeObject(a);
+  std::memcpy(&object.route, words.data(), sizeof(object.route));
+  auto neighbors = geometry.neighbors(a);
   auto world = reconstruction::neighbor_search_world(
       neighbors, {target.x, target.y, target.z}, a.ai.slot + 1);
   reconstruction::RouteContextPrefix context{};
   context.unknown_route_flag = 1;
   reconstruction::SearchState search;
   int budget = 250;
-  reconstruction::route_search(context, snapshot->object, mode,
+  reconstruction::route_search(context, object, mode,
                                {target.x, target.y, target.z}, budget, search,
                                world);
   std::memcpy(words.data(), &context.route, sizeof(context.route));
