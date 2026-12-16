@@ -148,21 +148,25 @@ void testInstalledEncryptedCfgs(const std::filesystem::path& assetsRoot) {
     require(bundle.objects.find(62) && std::abs(bundle.objects.find(62)->data[0] - 15.6666666666667) < 1e-6,
             "OBJECT_62 float Data1 matched");
 
-    // Cross-check built ArtifactCatalog against canonicalInstalledArtifactCatalog()
+    // Cross-check ALL 123 entries of built ArtifactCatalog against canonicalInstalledArtifactCatalog()
     const auto liveArtifacts = mnm::game::buildArtifactCatalog(bundle.objects);
     const auto canonical = mnm::game::canonicalInstalledArtifactCatalog();
     require(liveArtifacts.artifacts.size() == canonical.artifacts.size() &&
                 liveArtifacts.artifacts.size() == 123u,
             "live and canonical artifact catalogs have 123 entries");
-    for (std::uint32_t id : {0u, 1u, 6u, 7u, 8u, 9u, 10u, 15u, 18u, 19u, 21u, 22u, 24u, 26u, 120u, 121u, 122u}) {
+    for (std::uint32_t id = 0; id < 123u; ++id) {
         const auto* a = liveArtifacts.find(id);
         const auto* b = canonical.find(id);
         require(a && b && a->name == b->name && a->category == b->category &&
+                    a->dispatchKind == b->dispatchKind &&
+                    a->data1 == b->data1 && a->data2 == b->data2 && a->data3 == b->data3 &&
+                    a->initialCharges == b->initialCharges &&
+                    a->animNum == b->animNum && a->weighting == b->weighting &&
                     a->healthRestore == b->healthRestore && a->manaRestore == b->manaRestore &&
                     a->durationTicks == b->durationTicks && a->directDamage == b->directDamage &&
                     a->effectRadius == b->effectRadius && a->usableByWizard == b->usableByWizard &&
                     a->usableByCreature == b->usableByCreature,
-                "canonical artifact rules match installed objects.cfg");
+                "canonical artifact rules match installed objects.cfg across all 123 objects");
     }
 
     // 2. ai.cfg (130 parameters)
