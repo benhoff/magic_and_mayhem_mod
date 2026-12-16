@@ -3,6 +3,66 @@
 Record new rendering, `SceneSession`, World/canvas drawing, picking, and
 OpenGL/Qt presentation milestones here (newest first).
 
+## Decoupled 20 Hz Sim / 60–120 Hz Render Benchmark Mode & Refreshed Apple M1 Stage S8 Acceptance (`mnm-native` + 37/37 Regions), 2026-12-16
+
+Added a decoupled fixed-rate simulation + interpolated render benchmark mode
+(`--sim-hz` / `--render-hz`) to `apps/scene-session/native_engine_loop_benchmark.cpp`
+and `tools/benchmark-native-engine-loop.py`, added the standalone Wine-free
+`mnm-native` binary (`7` compiled ELF binaries total) and decoupled 60/120 Hz
+hardware benchmark gates to `tools/run-m1-s8-acceptance.py`, and executed the
+full **13-gate** Stage S8 acceptance suite on real **Apple M1 (G13G B1)**
+hardware OpenGL (`Mesa 26.2.7`, `direct rendering: Yes`, `Accelerated: yes`,
+`0` CPU `rgba_readbacks`):
+
+- **All 13 Stage S8 Apple M1 Hardware Acceptance Gates (`Overall verdict: PASS`):**
+  - `s8_readiness_audit`: **PASS** across **7 compiled ELF binaries**
+    (`all-regions-scene-sweep-test`, `realm-battle-scene-test`,
+    `native-engine-loop-benchmark`, `pure-native-battle-test`,
+    `pure-native-campaign-test`, `mnm-native`, `mnm-qt-shell`; `0` Wine/Win32
+    linkage violations).
+  - `mnm_native_cli_help`: **PASS** (`97.3 ms`).
+  - `all_regions_scene_sweep_37`: **PASS** (**37/37**, `failed=0`, `60.2s` —
+    down from `106.8s` prior to tile-atlas optimization).
+  - `realm_battle_scene_test`: **PASS** (`19.2s`, down from `45.3s`).
+  - `pure_native_battle_test`: **PASS** (`26.5s`, down from `34.6s`, including
+    60 Hz edge-scroll, creature titles, `F3` FPS HUD, `Home` snap, fullscreen
+    sync).
+  - `pure_native_campaign_test`: **PASS** (`47.7s`).
+  - `original_manifest_verify`: **PASS** (`2,927/2,927` verified).
+- **Decoupled 20 Hz Sim + 60/120 Hz Interpolated Render & Coupled Paced M1
+  Hardware Benchmarks (`celtic_forest_full_vfx` with Spell VFX + FXA lights +
+  FoW + ambient weather, `0` CPU `rgba_readbacks`):**
+  - `decoupled_20sim_60render_uncapped` (`n=72` frames = 24 sim ticks × 3
+    subframes, boundary `decoupled_sim20hz_render60hz_frame_entry_to_pacer_entry_offscreen_gl`):
+    time-to-pacer p50/p95 **5.91 / 8.22 ms**, pacer wait **0.00 / 0.00 ms**,
+    sim p50 **0.00 ms** (1 sim tick per 3 frames), prep p50 **0.70 ms**, render
+    p50/p95 **4.59 / 6.54 ms**, presentGpu p50 **0.21 ms**.
+  - `decoupled_20sim_60render_paced` (`n=60` frames = 20 sim ticks × 3
+    subframes at 60 Hz): time-to-pacer p50/p95 **6.20 / 11.25 ms** (both under
+    16.67 ms), pacer wait p50/p95 **10.47 / 12.50 ms** (reported separately),
+    prep p50 **0.73 ms**, render p50/p95 **5.02 / 8.22 ms**, presentGpu p50
+    **0.26 ms**.
+  - `decoupled_20sim_120render_uncapped` (`n=90` frames = 15 sim ticks × 6
+    subframes, boundary `decoupled_sim20hz_render120hz_frame_entry_to_pacer_entry_offscreen_gl`):
+    time-to-pacer p50/p95 **5.00 / 7.87 ms** (both under 8.33 ms / 120 Hz),
+    pacer wait **0.00 / 0.00 ms**, prep p50 **0.70 ms**, render p50/p95 **3.80
+    / 6.40 ms**, presentGpu p50 **0.19 ms**.
+  - `paced_20hz` (`n=20`, coupled): time-to-pacer p50/p95 **10.21 / 19.44 ms**,
+    pacer wait **40.59 / 44.12 ms**, sim **0.58 ms**, prep **1.56 ms**, render
+    **7.90 / 14.40 ms**, presentGpu **0.39 ms**.
+  - `paced_60hz` (`n=30`, coupled): time-to-pacer p50/p95 **6.81 / 9.64 ms**,
+    pacer wait **9.86 / 11.43 ms**, sim **0.35 ms**, prep **0.71 ms**, render
+    **5.42 / 7.38 ms**, presentGpu **0.23 ms**.
+  - `uncapped_4arm` (`n=36` per arm, coupled; transient concurrent host build
+    CPU contention affected the 3 full-VFX arms during this sweep while
+    `celtic_forest_vfx_off` ran at **4.60 / 9.23 ms**; full-VFX arms ran
+    27.79/51.42, 18.42/25.16, 31.50/46.47 ms under that contention).
+- **Scope limitations:** Offscreen GPU-direct `EncounterScene` / `SceneSession`
+  single-thread timings exclude compositor swap-buffer wait and QWidget HUD
+  paint; decoupled arms step `stepSimulationOnly()` once per `3` (60 Hz) or
+  `6` (120 Hz) interpolated frames; original `Chaos.exe` `live_equivalence` and
+  `live_replacement` remain unpromoted.
+
 ## Ambient Weather, Spell VFX, Water & FoW Tile-Atlas Optimization for Sustained 60 Hz on Apple M1 GPU (`renderer/scenes/` + `apps/scene-session/`), 2026-12-16
 
 Eliminated per-frame 64-slot `SceneRenderer::colourTiles_` atlas thrashing and

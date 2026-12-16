@@ -153,6 +153,7 @@ def run_inside_session(args: argparse.Namespace) -> int:
             scene_build / "native-engine-loop-benchmark",
             qt_build / "pure-native-battle-test",
             qt_build / "pure-native-campaign-test",
+            qt_build / "mnm-native",
             qt_build / "mnm-qt-shell",
         ]
         for b in binaries:
@@ -175,9 +176,20 @@ def run_inside_session(args: argparse.Namespace) -> int:
         bench_uncapped_json = out_dir / "bench_uncapped.json"
         bench_20hz_json = out_dir / "bench_20hz.json"
         bench_60hz_json = out_dir / "bench_60hz.json"
+        bench_decoupled_60_uncapped_json = out_dir / "bench_decoupled_60_uncapped.json"
+        bench_decoupled_60_paced_json = out_dir / "bench_decoupled_60_paced.json"
+        bench_decoupled_120_uncapped_json = out_dir / "bench_decoupled_120_uncapped.json"
 
         steps: list[dict[str, Any]] = []
         steps.append(run_step("s8_readiness_audit", s8_cmd, env, repo_root))
+        steps.append(
+            run_step(
+                "mnm_native_cli_help",
+                [str(qt_build / "mnm-native"), "--help"],
+                env,
+                repo_root,
+            )
+        )
         steps.append(
             run_step(
                 "all_regions_scene_sweep_37",
@@ -289,6 +301,99 @@ def run_inside_session(args: argparse.Namespace) -> int:
                 repo_root,
             )
         )
+        steps.append(
+            run_step(
+                "benchmark_decoupled_20sim_60render_uncapped",
+                [
+                    sys.executable,
+                    "-B",
+                    str(repo_root / "tools/benchmark-native-engine-loop.py"),
+                    "--binary",
+                    str(scene_build / "native-engine-loop-benchmark"),
+                    "--install-root",
+                    str(media),
+                    "--ticks",
+                    "24",
+                    "--warmup",
+                    "3",
+                    "--sim-hz",
+                    "20",
+                    "--render-hz",
+                    "60",
+                    "--pace-hz",
+                    "0",
+                    "--arm",
+                    "celtic_forest_full_vfx",
+                    "--use-current-display",
+                    "--json-out",
+                    str(bench_decoupled_60_uncapped_json),
+                ],
+                env,
+                repo_root,
+            )
+        )
+        steps.append(
+            run_step(
+                "benchmark_decoupled_20sim_60render_paced",
+                [
+                    sys.executable,
+                    "-B",
+                    str(repo_root / "tools/benchmark-native-engine-loop.py"),
+                    "--binary",
+                    str(scene_build / "native-engine-loop-benchmark"),
+                    "--install-root",
+                    str(media),
+                    "--ticks",
+                    "20",
+                    "--warmup",
+                    "2",
+                    "--sim-hz",
+                    "20",
+                    "--render-hz",
+                    "60",
+                    "--pace-hz",
+                    "60",
+                    "--arm",
+                    "celtic_forest_full_vfx",
+                    "--use-current-display",
+                    "--json-out",
+                    str(bench_decoupled_60_paced_json),
+                ],
+                env,
+                repo_root,
+            )
+        )
+        steps.append(
+            run_step(
+                "benchmark_decoupled_20sim_120render_uncapped",
+                [
+                    sys.executable,
+                    "-B",
+                    str(repo_root / "tools/benchmark-native-engine-loop.py"),
+                    "--binary",
+                    str(scene_build / "native-engine-loop-benchmark"),
+                    "--install-root",
+                    str(media),
+                    "--ticks",
+                    "15",
+                    "--warmup",
+                    "2",
+                    "--sim-hz",
+                    "20",
+                    "--render-hz",
+                    "120",
+                    "--pace-hz",
+                    "0",
+                    "--arm",
+                    "celtic_forest_full_vfx",
+                    "--use-current-display",
+                    "--json-out",
+                    str(bench_decoupled_120_uncapped_json),
+                ],
+                env,
+                repo_root,
+            )
+        )
         manifest_root = resolve_manifest_root(repo_root)
         steps.append(
             run_step(
@@ -304,6 +409,9 @@ def run_inside_session(args: argparse.Namespace) -> int:
             ("uncapped_4arm", bench_uncapped_json),
             ("paced_20hz", bench_20hz_json),
             ("paced_60hz", bench_60hz_json),
+            ("decoupled_20sim_60render_uncapped", bench_decoupled_60_uncapped_json),
+            ("decoupled_20sim_60render_paced", bench_decoupled_60_paced_json),
+            ("decoupled_20sim_120render_uncapped", bench_decoupled_120_uncapped_json),
         ):
             if path.is_file():
                 benchmarks[key] = json.loads(path.read_text(encoding="utf-8"))

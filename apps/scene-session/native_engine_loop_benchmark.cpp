@@ -4,6 +4,7 @@
 #include <QGuiApplication>
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -114,7 +115,9 @@ render::EngineLoopArmSummary runArm(const std::filesystem::path &install,
                                     const ArmSpec &spec,
                                     unsigned measuredTicks,
                                     unsigned warmupTicks,
-                                    double paceHz) {
+                                    double paceHz,
+                                    double simHz,
+                                    double renderHz) {
   auto req = buildRequest(spec);
   auto state = encounter::newRealmBattle(install, req, spec.seed);
   scene::EncounterScene scene(install, std::move(state));
@@ -122,71 +125,143 @@ render::EngineLoopArmSummary runArm(const std::filesystem::path &install,
   scene.setInWorldFogOfWar(spec.inWorldFogOfWar);
   scene.setInWorldAmbientEnvironment(spec.inWorldSpellVfx);
 
+  const bool decoupled = simHz > 0.0;
+  const double effectiveRenderHz =
+      decoupled ? (renderHz > 0.0 ? renderHz : (paceHz > 0.0 ? paceHz : simHz)) : 0.0;
+  const unsigned subframesPerTick =
+      decoupled ? std::max(1u, static_cast<unsigned>(std::lround(effectiveRenderHz / simHz))) : 1u;
+
   const double targetPeriodMs = paceHz > 0.0 ? (1000.0 / paceHz) : 0.0;
   render::FixedStepFramePacer pacer(targetPeriodMs);
 
   std::vector<render::EngineLoopFrameSample> samples;
-  samples.reserve(measuredTicks);
+  samples.reserve(std::size_t(measuredTicks) * std::size_t(subframesPerTick));
 
   const unsigned totalSteps = warmupTicks + measuredTicks;
   for (unsigned step = 0u; step < totalSteps; ++step) {
     if (spec.scriptShowcaseSpells)
       triggerDeterministicShowcaseSpell(scene, step);
 
-    const std::uint32_t tickBefore = scene.tick();
-    const auto statsBefore = scene.renderStats();
+    if (!decoupled) {
+      const std::uint32_t tickBefore = scene.tick();
+      const auto statsBefore = scene.renderStats();
 
-    pacer.beginWorldUpdate();
-    scene.step();
+      pacer.beginWorldUpdate();
+      scene.step();
 
-    const auto presentStart = std::chrono::steady_clock::now();
-    auto gpuFrame = scene.presentGpu();
-    const double presentGpuMs =
-        std::chrono::duration<double, std::milli>(
-            std::chrono::steady_clock::now() - presentStart)
-            .count();
-    require(!gpuFrame.size().isEmpty(), "EncounterScene::presentGpu returned empty frame");
+      const auto presentStart = std::chrono::steady_clock::now();
+      auto gpuFrame = scene.presentGpu();
+      const double presentGpuMs =
+          std::chrono::duration<double, std::milli>(
+              std::chrono::steady_clock::now() - presentStart)
+              .count();
+      require(!gpuFrame.size().isEmpty(), "EncounterScene::presentGpu returned empty frame");
 
-    const std::uint32_t tickAfter = scene.tick();
-    const bool acceptedAdvancing = (tickAfter > tickBefore);
-    const auto paced = pacer.enterAndPace(acceptedAdvancing);
+      const std::uint32_t tickAfter = scene.tick();
+      const bool acceptedAdvancing = (tickAfter > tickBefore);
+      const auto paced = pacer.enterAndPace(acceptedAdvancing);
 
-    if (step < warmupTicks)
+      if (step < warmupTicks)
+        continue;
+
+      const auto statsAfter = scene.renderStats();
+      const auto timing = scene.lastStepTiming();
+      const auto vfx = scene.lastVfxStats();
+
+      render::EngineLoopFrameSample sample;
+      sample.tick = tickAfter;
+      sample.acceptedAdvancing = acceptedAdvancing;
+      sample.timeToPacerMs = paced.timeToPacerMs;
+      sample.pacerWaitMs = paced.pacerWaitMs;
+      sample.simulationMs = timing.simulationMs;
+      sample.prepareMs = timing.prepareMs;
+      sample.renderMs = timing.renderMs;
+      sample.presentGpuMs = presentGpuMs;
+      sample.vfxDraws = vfx.vfxDraws;
+      sample.dynamicLights = vfx.dynamicLights;
+      sample.dynamicLightDraws = vfx.dynamicLightDraws;
+      sample.fowDraws = vfx.fowDraws;
+      sample.colorLutActors = scene.lastColorLutActorCount();
+      sample.printFxActors = scene.lastPrintFxActorCount();
+      sample.drawCalls = statsAfter.drawCalls - statsBefore.drawCalls;
+      sample.drawInstances = statsAfter.drawInstances - statsBefore.drawInstances;
+      sample.uploads = statsAfter.uploads - statsBefore.uploads;
+      sample.paletteUpdates = statsAfter.paletteUpdates - statsBefore.paletteUpdates;
+      sample.rgbaReadbacks = statsAfter.rgbaReadbacks - statsBefore.rgbaReadbacks;
+      samples.push_back(sample);
       continue;
+    }
 
-    const auto statsAfter = scene.renderStats();
-    const auto timing = scene.lastStepTiming();
-    const auto vfx = scene.lastVfxStats();
+    // Decoupled fixed-rate simulation (simHz) + interpolated render frames (effectiveRenderHz).
+    for (unsigned sub = 0u; sub < subframesPerTick; ++sub) {
+      const bool didSimStep = (sub == 0u);
+      const double alpha = double(sub + 1u) / double(subframesPerTick);
+      const std::uint32_t tickBefore = scene.tick();
+      const std::uint64_t renderedBefore = scene.renderedFrameCount();
+      const auto statsBefore = scene.renderStats();
 
-    render::EngineLoopFrameSample sample;
-    sample.tick = tickAfter;
-    sample.acceptedAdvancing = acceptedAdvancing;
-    sample.timeToPacerMs = paced.timeToPacerMs;
-    sample.pacerWaitMs = paced.pacerWaitMs;
-    sample.simulationMs = timing.simulationMs;
-    sample.prepareMs = timing.prepareMs;
-    sample.renderMs = timing.renderMs;
-    sample.presentGpuMs = presentGpuMs;
-    sample.vfxDraws = vfx.vfxDraws;
-    sample.dynamicLights = vfx.dynamicLights;
-    sample.dynamicLightDraws = vfx.dynamicLightDraws;
-    sample.fowDraws = vfx.fowDraws;
-    sample.colorLutActors = scene.lastColorLutActorCount();
-    sample.printFxActors = scene.lastPrintFxActorCount();
-    sample.drawCalls = statsAfter.drawCalls - statsBefore.drawCalls;
-    sample.drawInstances = statsAfter.drawInstances - statsBefore.drawInstances;
-    sample.uploads = statsAfter.uploads - statsBefore.uploads;
-    sample.paletteUpdates = statsAfter.paletteUpdates - statsBefore.paletteUpdates;
-    sample.rgbaReadbacks = statsAfter.rgbaReadbacks - statsBefore.rgbaReadbacks;
-    samples.push_back(sample);
+      pacer.beginWorldUpdate();
+      if (didSimStep)
+        (void)scene.stepSimulationOnly();
+      scene.renderInterpolated(alpha);
+
+      const auto presentStart = std::chrono::steady_clock::now();
+      auto gpuFrame = scene.presentGpu();
+      const double presentGpuMs =
+          std::chrono::duration<double, std::milli>(
+              std::chrono::steady_clock::now() - presentStart)
+              .count();
+      require(!gpuFrame.size().isEmpty(), "EncounterScene::presentGpu returned empty frame");
+
+      const std::uint32_t tickAfter = scene.tick();
+      const bool acceptedAdvancing =
+          didSimStep ? (tickAfter > tickBefore) : (scene.renderedFrameCount() > renderedBefore);
+      const auto paced = pacer.enterAndPace(acceptedAdvancing);
+
+      if (step < warmupTicks)
+        continue;
+
+      const auto statsAfter = scene.renderStats();
+      const auto timing = scene.lastStepTiming();
+      const auto vfx = scene.lastVfxStats();
+
+      render::EngineLoopFrameSample sample;
+      sample.tick = tickAfter;
+      sample.acceptedAdvancing = acceptedAdvancing;
+      sample.timeToPacerMs = paced.timeToPacerMs;
+      sample.pacerWaitMs = paced.pacerWaitMs;
+      sample.simulationMs = didSimStep ? timing.simulationMs : 0.0;
+      sample.prepareMs = timing.prepareMs;
+      sample.renderMs = timing.renderMs;
+      sample.presentGpuMs = presentGpuMs;
+      sample.vfxDraws = vfx.vfxDraws;
+      sample.dynamicLights = vfx.dynamicLights;
+      sample.dynamicLightDraws = vfx.dynamicLightDraws;
+      sample.fowDraws = vfx.fowDraws;
+      sample.colorLutActors = scene.lastColorLutActorCount();
+      sample.printFxActors = scene.lastPrintFxActorCount();
+      sample.drawCalls = statsAfter.drawCalls - statsBefore.drawCalls;
+      sample.drawInstances = statsAfter.drawInstances - statsBefore.drawInstances;
+      sample.uploads = statsAfter.uploads - statsBefore.uploads;
+      sample.paletteUpdates = statsAfter.paletteUpdates - statsBefore.paletteUpdates;
+      sample.rgbaReadbacks = statsAfter.rgbaReadbacks - statsBefore.rgbaReadbacks;
+      samples.push_back(sample);
+    }
   }
 
   const auto drv = scene.driver();
   render::EngineLoopArmMetadata meta;
   meta.armId = spec.armId;
   meta.workloadId = spec.workloadTag + "_t" + std::to_string(measuredTicks) +
-                    "_w" + std::to_string(warmupTicks);
-  meta.boundaryId = "world_update_entry_to_pacer_entry_offscreen_gl";
+                    "_w" + std::to_string(warmupTicks) +
+                    (decoupled ? ("_s" + std::to_string(int(std::lround(simHz))) +
+                                  "_r" + std::to_string(int(std::lround(effectiveRenderHz))))
+                               : "");
+  meta.boundaryId = decoupled
+                        ? ("decoupled_sim" + std::to_string(int(std::lround(simHz))) +
+                           "hz_render" + std::to_string(int(std::lround(effectiveRenderHz))) +
+                           "hz_frame_entry_to_pacer_entry_offscreen_gl")
+                        : "world_update_entry_to_pacer_entry_offscreen_gl";
   meta.realm = spec.realm + "/" + spec.section;
   meta.seed = spec.seed;
   meta.wizards = spec.wizardCount;
@@ -201,6 +276,13 @@ render::EngineLoopArmSummary runArm(const std::filesystem::path &install,
       "Measures pure-native EncounterScene World update + SceneSession prepare/render + offscreen presentGpu on one engine thread; excludes window-system compositor swap-buffer wait and QWidget HUD paint.",
       "Pure-native benchmark only; does not assert original PE32 live_equivalence or live_replacement.",
   };
+  if (decoupled) {
+    meta.scopeLimitations.push_back(
+        "Decoupled presentation mode: 1 fixed-" + std::to_string(int(std::lround(simHz))) +
+        "Hz stepSimulationOnly() tick per " + std::to_string(subframesPerTick) +
+        " renderInterpolated(alpha) frames (" + std::to_string(int(std::lround(effectiveRenderHz))) +
+        "Hz nominal render cadence); simulationMs is 0.0 on intermediate interpolated frames.");
+  }
   if (drv.renderer.find("llvmpipe") != std::string::npos ||
       drv.renderer.find("softpipe") != std::string::npos) {
     meta.scopeLimitations.push_back(
@@ -217,14 +299,16 @@ int main(int argc, char **argv) try {
   if (argc < 2) {
     throw std::invalid_argument(
         "usage: native-engine-loop-benchmark <install-root> "
-        "[--ticks N] [--warmup N] [--pace-hz HZ] [--arm ID] "
-        "[--json [PATH|-]] [--allow-readbacks]");
+        "[--ticks N] [--warmup N] [--pace-hz HZ] [--sim-hz HZ] [--render-hz HZ] "
+        "[--arm ID] [--json [PATH|-]] [--allow-readbacks]");
   }
 
   const std::filesystem::path install(argv[1]);
   unsigned ticks = 36u;
   unsigned warmup = 4u;
   double paceHz = 0.0;
+  double simHz = 0.0;
+  double renderHz = 0.0;
   std::string armFilter;
   bool emitJson = false;
   std::string jsonPath;
@@ -243,6 +327,12 @@ int main(int argc, char **argv) try {
     } else if (arg == "--pace-hz" && i + 1 < argc) {
       paceHz = std::stod(argv[++i]);
       require(paceHz >= 0.0 && paceHz <= 240.0, "--pace-hz must be in [0, 240]");
+    } else if (arg == "--sim-hz" && i + 1 < argc) {
+      simHz = std::stod(argv[++i]);
+      require(simHz >= 0.0 && simHz <= 120.0, "--sim-hz must be in [0, 120]");
+    } else if (arg == "--render-hz" && i + 1 < argc) {
+      renderHz = std::stod(argv[++i]);
+      require(renderHz >= 0.0 && renderHz <= 240.0, "--render-hz must be in [0, 240]");
     } else if (arg == "--arm" && i + 1 < argc) {
       armFilter = argv[++i];
     } else if (arg == "--json") {
@@ -271,7 +361,7 @@ int main(int argc, char **argv) try {
   for (const auto &spec : allSpecs) {
     if (!armFilter.empty() && spec.armId != armFilter)
       continue;
-    auto summary = runArm(install, spec, ticks, warmup, paceHz);
+    auto summary = runArm(install, spec, ticks, warmup, paceHz, simHz, renderHz);
     if (requireZeroReadbacks) {
       require(summary.totalRgbaReadbacks == 0u,
               "GPU-direct benchmark arm triggered unexpected CPU rgbaReadbacks");

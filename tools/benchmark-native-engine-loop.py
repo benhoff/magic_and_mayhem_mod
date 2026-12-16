@@ -138,6 +138,8 @@ def main() -> int:
     parser.add_argument("--ticks", type=int, default=36, help="Measured ticks per arm")
     parser.add_argument("--warmup", type=int, default=4, help="Warmup ticks per arm")
     parser.add_argument("--pace-hz", type=float, default=0.0, help="Target pacer frequency (0=uncapped)")
+    parser.add_argument("--sim-hz", type=float, default=0.0, help="Decoupled fixed simulation Hz (0=coupled 1:1)")
+    parser.add_argument("--render-hz", type=float, default=0.0, help="Decoupled render cadence Hz when --sim-hz > 0")
     parser.add_argument("--arm", type=str, default="", help="Optional single arm_id filter")
     parser.add_argument("--json-out", type=Path, default=None, help="Optional JSON report output path")
     parser.add_argument("--markdown-out", type=Path, default=None, help="Optional Markdown summary path")
@@ -184,6 +186,10 @@ def main() -> int:
             "--json",
             str(json_tmp),
         ]
+        if args.sim_hz > 0.0:
+            cmd += ["--sim-hz", str(args.sim_hz)]
+        if args.render_hz > 0.0:
+            cmd += ["--render-hz", str(args.render_hz)]
         if args.arm:
             cmd += ["--arm", args.arm]
         if args.allow_readbacks:
