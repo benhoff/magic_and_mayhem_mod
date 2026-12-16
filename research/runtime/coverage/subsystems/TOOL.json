@@ -8,7 +8,8 @@
         "research/runtime/coverage/audit-performance-20261008.json",
         "research/runtime/coverage/submission-performance-20261019.json",
         "research/runtime/pe32-difficulty-research-upgrade-formulas.md",
-        "research/runtime/pe32-combat-spell-rank-formulas.md"
+        "research/runtime/pe32-combat-spell-rank-formulas.md",
+        "research/runtime/pe32-ai-mana-formulas.md"
       ],
       "evidence": [
         "REVIEW.TOOL.traceability",
@@ -26,7 +27,8 @@
         "tools/s8_readiness_audit.py",
         "tools/audit-s8-readiness.py",
         "tools/verify-pe32-progression-formulas.py",
-        "tools/verify-pe32-combat-formulas.py"
+        "tools/verify-pe32-combat-formulas.py",
+        "tools/verify-pe32-ai-mana-formulas.py"
       ],
       "kind": "native_policy",
       "original": [],
@@ -44,7 +46,8 @@
         "tests/test-tooling.sh",
         "tests/test-s8-readiness-audit.py",
         "tests/test-pe32-progression-formulas.py",
-        "tests/test-pe32-combat-formulas.py"
+        "tests/test-pe32-combat-formulas.py",
+        "tests/test-pe32-ai-mana-formulas.py"
       ],
       "title": "Binary inventory, source census and traceability audit"
     },
