@@ -800,7 +800,23 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
   std::optional<std::array<int, 63>> playerTalismanAssignments;
   unsigned playerControlLimit = 0;
   if (enableFullSpellbook || enableStrategicAI) {
-    chaosCfg = unpackConfig(takeBlob(bytes, at));
+    const auto chaosBlob = takeBlob(bytes, at);
+    auto chaosPacked = assets::decodePackedContainer(chaosBlob);
+    need(std::holds_alternative<assets::PackedContainer>(chaosPacked),
+         "realm battle packed chaos.cfg");
+    const auto &chaosDecoded =
+        std::get<assets::PackedContainer>(chaosPacked).decoded;
+    const std::string_view chaosIniText(
+        reinterpret_cast<const char *>(chaosDecoded.data()),
+        chaosDecoded.size());
+    p.pe32DifficultyTable =
+        game::parsePe32DifficultyTableFromChaosCfg(chaosIniText);
+    p.pe32ManaSystemRules =
+        game::parsePe32ManaSystemRulesFromChaosCfg(chaosIniText);
+    auto chaosParsed = assets::decodeConfig(chaosDecoded);
+    need(std::holds_alternative<assets::Config>(chaosParsed),
+         "realm battle chaos.cfg");
+    chaosCfg = std::get<assets::Config>(std::move(chaosParsed));
     mitemsCfg = unpackConfig(takeBlob(bytes, at));
     defaultCastWindup = takeWord(bytes, at);
     need(defaultCastWindup <= 1000, "realm battle cast windup bound");
@@ -977,13 +993,34 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
   p.allWizardNames.clear();
   p.allWizardAnimFiles.clear();
   p.wizardTeams = wizardTeams;
+  p.wizardPe32ScaledStats.clear();
+  p.wizardDifficultyModifiers.clear();
+  p.wizardPe32ScaledStats.reserve(wizardCount);
+  p.wizardDifficultyModifiers.reserve(wizardCount);
   unsigned maxWizardHealth = 0u;
   const auto diffMods = game::difficultyModifiers(p.difficulty);
   for (unsigned w = 0; w < wizardCount; ++w) {
     const auto &wd = wizardDefs[w];
-    const unsigned mh = unsigned(
-        wd.stats.maxHealth.value_or(configInt(cfg, "CREATURE_0", "Health", 200)));
-    const unsigned rawMm = unsigned(std::max(1, wd.stats.maxMana.value_or(100)));
+    const std::int32_t diffMod = wd.stats.difficultyModifier.value_or(0);
+    game::Pe32WizardStats baseStats;
+    baseStats.health =
+        wd.stats.maxHealth.value_or(configInt(cfg, "CREATURE_0", "Health", 200));
+    baseStats.mana = std::max(1, wd.stats.maxMana.value_or(100));
+    baseStats.controlLimit = std::clamp(wd.stats.controlLimit.value_or(8), 1, 40);
+    baseStats.magicResist = std::clamp(wd.stats.magicResistance.value_or(25), 0, 1000);
+    baseStats.intelligence = std::clamp(wd.stats.intelligence.value_or(25), 0, 1000);
+    baseStats.combatRating = wd.stats.combatModifier.value_or(0);
+    // Exact Chaos.exe (40209ca7) 0x005929ae..0x00592b33 6-stat difficulty scaling:
+    //   diffMod == 0 (player/fixed) -> unchanged; +100 (enemy AI) -> +table[d];
+    //   -50 (allied AI) -> inverted -50% of table[d] (stronger on Initiate, weaker on Adept/Wizard).
+    const auto scaledStats = game::applyPe32DifficultyStats(
+        baseStats, static_cast<std::uint32_t>(p.difficulty), diffMod,
+        /*gameMode=*/0, p.pe32DifficultyTable);
+    p.wizardDifficultyModifiers.push_back(diffMod);
+    p.wizardPe32ScaledStats.push_back(scaledStats);
+
+    const unsigned mh = unsigned(std::max(1, scaledStats.health));
+    const unsigned rawMm = unsigned(std::max(1, scaledStats.mana));
     const bool respectRawMana =
         hasMultiWizard ? (w != 0) : (w == 1 && hasWizardProfiles);
     const unsigned mm = respectRawMana ? rawMm : std::max(startingMana, rawMm);
@@ -1249,6 +1286,15 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
             }
           }
         }
+      }
+      if (p.wizardDifficultyModifiers[w] != 0) {
+        const auto &sc = p.wizardPe32ScaledStats[w];
+        ctrl.spellbook.controlLimit =
+            unsigned(std::clamp(sc.controlLimit, 1, 40));
+        ctrl.spellbook.magicResistance =
+            unsigned(std::clamp(sc.magicResist, 0, 1000));
+        ctrl.spellbook.intelligence =
+            unsigned(std::clamp(sc.intelligence, 0, 1000));
       }
       if (w == 0 && hasPlayerLoadout) {
         if (playerControlLimit > 0)

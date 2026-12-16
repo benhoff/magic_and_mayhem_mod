@@ -368,6 +368,21 @@ public:
     int effectiveAmount = amount;
     const bool isDamage = (entry == m::Entry::defendedDamage && amount > 0) ||
                           (entry == m::Entry::signedHealth && amount < 0);
+    if (isDamage && sourceSlot >= 0 &&
+        unsigned(sourceSlot) < c.world.creatures.size() &&
+        c.native.wizards && c.native.wizards->economy.originalRules &&
+        c.backend.size() > xpOffset(c, 0)) {
+      const auto &srcActor = c.world.creatures[unsigned(sourceSlot)];
+      if (isCombatCreature(srcActor.ai.type)) {
+        const auto vet = veterancy(c, {srcActor.ai.slot, c.generations.at(srcActor.ai.slot)});
+        if (vet && vet->rank > 0u) {
+          const int mag = std::abs(effectiveAmount);
+          const int boosted = game::pe32ApplyCreatureRankBooster(
+              mag, std::min(vet->rank, 2u), p->pe32ManaSystemRules);
+          effectiveAmount = effectiveAmount < 0 ? -boosted : boosted;
+        }
+      }
+    }
     if (isDamage && isEnemyOwner(source) &&
         p->difficulty != game::CampaignDifficulty::apprentice) {
       const int dmgPct = game::difficultyModifiers(p->difficulty).enemyDamagePct;
@@ -409,8 +424,8 @@ public:
         auto &ws = *c.native.wizards;
         const unsigned cost =
             a.ai.type < ws.admission.spells.size() ? ws.admission.spells[a.ai.type].cost : 0u;
-        const unsigned refundWhole = (cost * ws.economy.manaGenerationPercent) / 100u;
-        const unsigned refundFixed = refundWhole * 256u;
+        const unsigned refundFixed = unsigned(std::max(
+            0, game::pe32DeathManaRefundFp8(int(cost), p->pe32ManaSystemRules)));
         for (const auto &ctrl : ws.controllers) {
           const auto &wiz = c.world.creatures.at(ctrl.actor);
           if (wiz.ai.active && wiz.ai.health && wiz.ai.owner == a.ai.owner) {

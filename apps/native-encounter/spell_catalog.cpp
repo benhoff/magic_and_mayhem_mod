@@ -766,16 +766,16 @@ void loadSpellCatalogMetadata(const assets::Config &spellsCfg,
     r.weight = unsigned(std::max(0, cfgInt(mitemsCfg, sec, "SelectionWeight", 50)));
   }
 
-  // Parse chaos.cfg [MANA_SYSTEM] & [GLOBAL_OPTIONS] AlignDrift
+  // Parse chaos.cfg [MANA_SYSTEM] (0x004e59c0..0x004e5fe5, clamped [1, 100]) & [GLOBAL_OPTIONS] AlignDrift.
+  // HealthReduction is write-only in Chaos.exe (zero runtime readers), so keep healthReductionPercent = 0.
   state.economy.originalRules = true;
   state.economy.manaGenerationPercent =
-      unsigned(std::clamp(cfgInt(chaosCfg, "MANA_SYSTEM", "ManaGeneration", 20), 0, 200));
+      unsigned(std::clamp(cfgInt(chaosCfg, "MANA_SYSTEM", "ManaGeneration", 20), 1, 100));
   state.economy.manaRecoveryDelay =
-      unsigned(std::clamp(cfgInt(chaosCfg, "MANA_SYSTEM", "ManaRecoveryDelay", 30), 1, 10000));
+      unsigned(std::clamp(cfgInt(chaosCfg, "MANA_SYSTEM", "ManaRecoveryDelay", 30), 1, 100));
   state.economy.manaRecovery =
-      unsigned(std::clamp(cfgInt(chaosCfg, "MANA_SYSTEM", "ManaRecovery", 1), 1, 1024));
-  state.economy.healthReductionPercent =
-      unsigned(std::clamp(cfgInt(chaosCfg, "MANA_SYSTEM", "HealthReduction", 0), 0, 100));
+      unsigned(std::clamp(cfgInt(chaosCfg, "MANA_SYSTEM", "ManaRecovery", 1), 1, 100));
+  state.economy.healthReductionPercent = 0u;
   state.economy.alignDrift =
       unsigned(std::clamp(cfgInt(chaosCfg, "GLOBAL_OPTIONS", "AlignDrift", 128), 0, 10000));
 }

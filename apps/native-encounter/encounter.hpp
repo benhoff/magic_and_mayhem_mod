@@ -2,6 +2,7 @@
 #include "../../assets/encrypted_cfg_catalog.hpp"
 #include "../../game/simulation/ai_decision_profile.hpp"
 #include "../../game/simulation/difficulty_artifacts.hpp"
+#include "../../game/simulation/pe32_progression_rules.hpp"
 #include "../../reconstruction/creature-ai/regional_graph.hpp"
 #include "../../reconstruction/creature-ai/contribution_account.hpp"
 #include "../../reconstruction/rendering/terrain_region.hpp"
@@ -168,7 +169,16 @@ struct Profile {
   game::CampaignDifficulty difficulty = game::CampaignDifficulty::apprentice;
   game::ArtifactCatalog artifactCatalog = game::canonicalInstalledArtifactCatalog();
   game::AiDecisionProfile aiDecisionProfile = game::canonicalInstalledAiDecisionProfile();
+  game::Pe32DifficultyTable pe32DifficultyTable = game::canonicalPe32DifficultyTable();
+  game::Pe32ManaSystemRules pe32ManaSystemRules = game::canonicalPe32ManaSystemRules();
+  std::vector<game::Pe32WizardStats> wizardPe32ScaledStats;
+  std::vector<std::int32_t> wizardDifficultyModifiers;
 };
+// Deterministic per-tick, per-actor PRNG word used for PE32 AIRandomness rolls
+// (0x00423a21..0x00423a5c).
+std::uint32_t deterministicAiRollSeed(std::uint32_t worldSeed,
+                                      std::uint64_t tick,
+                                      unsigned actorSlot);
 // Portable immutable inputs: encrypted CFG/HTH, ANI, MAP, TTD and crop.
 game::Bytes loadInputs(const std::filesystem::path &, scene::MapCrop,
                        unsigned scenario = 0);

@@ -255,6 +255,20 @@ game::AiWizardArmySnapshot buildAiArmySnapshot(const cs::Continuation &c, int ow
 
 } // namespace
 
+std::uint32_t deterministicAiRollSeed(std::uint32_t worldSeed,
+                                      std::uint64_t tick,
+                                      unsigned actorSlot) {
+  std::uint64_t x = (static_cast<std::uint64_t>(worldSeed) << 32u) ^
+                    (tick * 0x9e3779b97f4a7c15ull) ^
+                    (static_cast<std::uint64_t>(actorSlot) * 0xbf58476d1ce4e5b9ull);
+  x ^= x >> 30u;
+  x *= 0xbf58476d1ce4e5b9ull;
+  x ^= x >> 27u;
+  x *= 0x94d049bb133111ebull;
+  x ^= x >> 31u;
+  return static_cast<std::uint32_t>(x & 0xffffffffu);
+}
+
 void advanceStrategicTaskFamilies(cs::Continuation &c, const Profile &profile,
                                   m::OwnedCreatureCommands &commands,
                                   const cs::NativeConsequences &fx) {
@@ -578,11 +592,11 @@ void advanceStrategicTaskFamilies(cs::Continuation &c, const Profile &profile,
       unsigned duration = 70;
       float score = 0.0f;
     };
-    std::optional<StrategicChoice> bestChoice;
+    std::vector<StrategicChoice> choices;
     auto considerChoice = [&](unsigned kind, unsigned targetIdx, m::Cell dest,
                               unsigned duration, float score) {
-      if (score > 0.0f && (!bestChoice || score > bestChoice->score))
-        bestChoice = StrategicChoice{kind, targetIdx, dest, duration, score};
+      if (score > 0.0f)
+        choices.push_back(StrategicChoice{kind, targetIdx, dest, duration, score});
     };
 
     // --- Kind 8: Occupy unowned / contested / enemy Power Point ---
@@ -658,9 +672,21 @@ void advanceStrategicTaskFamilies(cs::Continuation &c, const Profile &profile,
       }
     }
 
-    if (bestChoice) {
-      installOrder(src, bestChoice->kind, bestChoice->targetIndex,
-                   bestChoice->dest, bestChoice->duration);
+    if (!choices.empty()) {
+      std::stable_sort(choices.begin(), choices.end(),
+                       [](const StrategicChoice &a, const StrategicChoice &b) {
+                         return a.score > b.score;
+                       });
+      std::size_t picked = 0u;
+      const std::uint32_t rollWord = deterministicAiRollSeed(c.seed, ws.tick, src.id);
+      if (choices.size() > 1u &&
+          game::pe32ShouldUseRandomAiDecision(
+              rollWord, static_cast<std::uint32_t>(profile.difficulty),
+              profile.pe32DifficultyTable)) {
+        picked = 1u + (static_cast<std::size_t>(rollWord >> 8u) % (choices.size() - 1u));
+      }
+      const auto &choice = choices[picked];
+      installOrder(src, choice.kind, choice.targetIndex, choice.dest, choice.duration);
     }
   }
 }
@@ -680,6 +706,7 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
   const double currentManaWhole = double(s.admission.resource.at(v.actor)) / 256.0;
 
   std::optional<cs::NativeWizardPlan> best;
+  std::optional<cs::NativeWizardPlan> runnerUp;
   auto consider = [&](unsigned spell, unsigned target, m::Cell aim, float score,
                       int summonWait = 0) {
     float adjusted = score;
@@ -703,15 +730,19 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
         adjusted += std::clamp(float(scEval.totalScore) * 0.04f, -0.04f, 0.04f);
       }
     }
+    cs::NativeWizardPlan p;
+    p.spell = spell;
+    p.target = target;
+    p.stand = wizard.ai.position;
+    p.aim = aim;
+    p.score = adjusted;
+    p.summonWait = summonWait;
     if (!best || adjusted > best->score) {
-      cs::NativeWizardPlan p;
-      p.spell = spell;
-      p.target = target;
-      p.stand = wizard.ai.position;
-      p.aim = aim;
-      p.score = adjusted;
-      p.summonWait = summonWait;
+      if (best)
+        runnerUp = best;
       best = p;
+    } else if (!runnerUp || adjusted > runnerUp->score) {
+      runnerUp = p;
     }
   };
 
@@ -1045,6 +1076,22 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
     }
   }
 
+  if (best && runnerUp) {
+    // Exact PE32 AIRandomness (0x00423a21..0x00423a5c): on Initiate (60%) / Apprentice (15%),
+    // non-emergency casts may select the runner-up tactical branch; Adept/Wizard stay 100% optimal.
+    const bool isEmergencySelfSave =
+        best->target == v.actor &&
+        (best->spell == 41u || best->spell == 55u || best->spell == 85u) &&
+        wizard.ai.health * 2u < wizard.ai.maximumHealth;
+    const std::uint32_t rollWord =
+        deterministicAiRollSeed(c.seed, s.tick, v.actor ^ 0x55aau);
+    if (!isEmergencySelfSave &&
+        game::pe32ShouldUseRandomAiDecision(
+            rollWord, static_cast<std::uint32_t>(profile.difficulty),
+            profile.pe32DifficultyTable)) {
+      best = runnerUp;
+    }
+  }
   if (best)
     best->score = std::clamp(best->score, -1.0f, 1.0f);
   return best;

@@ -327,6 +327,7 @@ public:
     bool hasFlag(std::int32_t flagId) const;
 
     std::uint64_t elapsedTicks() const { return elapsedTicks_; }
+    const assets::ScenarioScript& script() const { return script_; }
     std::size_t eventCount() const { return script_.events.size(); }
     std::size_t completedEventCount() const;
     bool isCompleted(std::uint32_t eventId) const;

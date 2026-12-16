@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <cmath>
 #include <fstream>
+#include <limits>
 #include <stdexcept>
 
 namespace mnm::encounter {
@@ -1960,6 +1961,41 @@ std::int64_t CampaignMissionSession::scaledTotalExperience() const {
     return totalExperience_;
   return static_cast<std::int64_t>(game::scaleExperienceReward(
       static_cast<std::uint64_t>(totalExperience_), profile_.difficulty));
+}
+
+std::int64_t CampaignMissionSession::maxRegionExperience() const {
+  const auto diff = static_cast<std::uint32_t>(profile_.difficulty);
+  std::int64_t total = 0;
+  for (const auto &ev : runner_.script().events) {
+    if (!ev.valid || ev.type != assets::ScenarioEventType::experience)
+      continue;
+    if (!game::pe32ScenarioDifficultyAllows(
+            diff, ev.minimumDifficulty.value_or(-1),
+            ev.maximumDifficulty.value_or(-1))) {
+      continue;
+    }
+    const std::int32_t pts = ev.experience.experiencePoints.value_or(0);
+    if (pts > 0)
+      total += static_cast<std::int64_t>(pts);
+  }
+  return total;
+}
+
+game::Pe32CampaignRating CampaignMissionSession::pe32MissionRating() const {
+  game::Pe32CampaignRating rating;
+  if (outcome_ != MissionOutcome::victory)
+    return rating;
+  const auto clampI32 = [](std::int64_t v) -> std::int32_t {
+    if (v <= 0)
+      return 0;
+    if (v > static_cast<std::int64_t>(std::numeric_limits<std::int32_t>::max()))
+      return std::numeric_limits<std::int32_t>::max();
+    return static_cast<std::int32_t>(v);
+  };
+  rating.recordVictory(clampI32(maxRegionExperience()),
+                       clampI32(totalExperience_),
+                       static_cast<std::uint32_t>(profile_.difficulty));
+  return rating;
 }
 
 void CampaignMissionSession::applyExperience(const game::ScenarioExperienceAction &xp) {

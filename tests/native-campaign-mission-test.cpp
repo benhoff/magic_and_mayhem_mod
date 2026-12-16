@@ -847,6 +847,167 @@ void testInteractiveDoorsGatesAndCheckpoints(const std::filesystem::path &instal
           "stats.doorsTriggered must count opened and destroyed doors");
 }
 
+// ---------------------------------------------------------------------------
+// Test 6: Exact Static PE32 Battle Rules (chaos.cfg [DIFFICULTY], -50 Ally /
+//         +100 Enemy 6-Stat Scaling, AIRandomness, Mana/Rank Rules & Rating)
+// ---------------------------------------------------------------------------
+void testPe32BattleRulesWiring(const std::filesystem::path &installRoot) {
+  auto loadThreeWizardProfile = [&](std::uint32_t diff) {
+    RealmBattleRequest req;
+    req.realm = "Celtic/Forest";
+    req.section = "CFsec01";
+    req.summonRoster = {10u};
+    req.initialGuards = {{10u, 0u}, {10u, 1u}, {10u, 2u}};
+    req.poolCapacity = 10u;
+    req.enableFullSpellbook = true;
+    req.enableStrategicAI = true;
+    req.difficulty = diff;
+    req.wizards = {
+        {"Wizards/_start.wzd", 0u, true, false},    // Player (DifficultyModifier = 0)
+        {"Wizards/Celtic11.wzd", 1u, false, true},  // Enemy AI (DifficultyModifier = +100)
+        {"Wizards/Celtic52.wzd", 0u, false, true},  // Allied AI (DifficultyModifier = -50)
+    };
+    return decodeInputs(loadRealmBattleInputs(installRoot, req));
+  };
+
+  const auto pInit = loadThreeWizardProfile(0u);
+  const auto pApp = loadThreeWizardProfile(1u);
+  const auto pWiz = loadThreeWizardProfile(3u);
+
+  // 1. Installed chaos.cfg [DIFFICULTY] & [MANA_SYSTEM] decoded into Profile.
+  require(pApp.pe32DifficultyTable.healthModify == std::array<std::int32_t, 4>{-5, 0, 25, 55},
+          "chaos.cfg HealthModify parsed");
+  require(pApp.pe32DifficultyTable.aiRandomness == std::array<std::int32_t, 4>{60, 15, 0, 0},
+          "chaos.cfg AIRandomness parsed");
+  require(pApp.pe32ManaSystemRules.manaGeneration == 20 &&
+              pApp.pe32ManaSystemRules.lordBooster == 50 &&
+              pApp.pe32ManaSystemRules.kingBooster == 100,
+          "chaos.cfg [MANA_SYSTEM] parsed");
+  require(pApp.pe32ManaSystemRules.spUpgradeLevels == std::array<std::int32_t, 5>{4, 8, 14, 20, 28},
+          "chaos.cfg SPUpgradeLevel parsed");
+
+  // 2. Installed .wzd DifficultyModifier values: 0 (player), +100 (enemy), -50 (ally).
+  require(pApp.wizardDifficultyModifiers.size() == 3u, "3 wizard difficulty modifiers");
+  require(pApp.wizardDifficultyModifiers[0] == 0, "_start.wzd DifficultyModifier == 0");
+  require(pApp.wizardDifficultyModifiers[1] == 100, "Celtic11.wzd DifficultyModifier == +100");
+  require(pApp.wizardDifficultyModifiers[2] == -50, "Celtic52.wzd DifficultyModifier == -50");
+
+  // 3. Player wizard stats stay invariant across Initiate / Apprentice / Wizard.
+  require(pInit.wizardPe32ScaledStats[0] == pApp.wizardPe32ScaledStats[0] &&
+              pWiz.wizardPe32ScaledStats[0] == pApp.wizardPe32ScaledStats[0],
+          "player wizard (DifficultyModifier=0) stats invariant across difficulties");
+
+  // 4. Enemy (+100, Celtic11.wzd: HP=100, Mana=45, Control=4, MR=40, Int=30):
+  //    exact PE32 C truncation toward zero across Initiate / Apprentice / Wizard.
+  const auto &eBase = pApp.wizardPe32ScaledStats[1];
+  const auto &eInit = pInit.wizardPe32ScaledStats[1];
+  const auto &eWiz = pWiz.wizardPe32ScaledStats[1];
+  require(eBase.health == 100 && eInit.health == 95 && eWiz.health == 155,
+          "enemy +100 exact PE32 health (95 / 100 / 155)");
+  require(eBase.mana == 45 && eInit.mana == 34 && eWiz.mana == 67,
+          "enemy +100 exact PE32 mana (34 / 45 / 67)");
+  require(eBase.controlLimit == 4 && eInit.controlLimit == 3 && eWiz.controlLimit == 4,
+          "enemy +100 exact PE32 controlLimit trunc toward 0 (3 / 4 / 4)");
+  require(eBase.magicResist == 40 && eInit.magicResist == 32 && eWiz.magicResist == 60,
+          "enemy +100 exact PE32 magicResist (32 / 40 / 60)");
+  require(eBase.intelligence == 30 && eInit.intelligence == 24 && eWiz.intelligence == 45,
+          "enemy +100 exact PE32 intelligence (24 / 30 / 45)");
+  require(pWiz.initial.world.creatures[1].ai.maximumHealth == 155u &&
+              pWiz.initial.native.wizards->controllers[1].maximumMana == 67u &&
+              pWiz.initial.native.wizards->controllers[1].spellbook.controlLimit == 4u &&
+              pWiz.initial.native.wizards->controllers[1].spellbook.magicResistance == 60u &&
+              pWiz.initial.native.wizards->controllers[1].spellbook.intelligence == 45u,
+          "live enemy actor & controller reflect exact PE32 scaled stats");
+
+  // 5. Ally (-50, Celtic52.wzd: HP=600, Mana=120, MR=40, Int=20):
+  //    STRONGER on Initiate (+2% HP, +12% Mana, +10% MR/Int), WEAKER on Wizard (-27% HP, -25% Mana/MR/Int).
+  const auto &aBase = pApp.wizardPe32ScaledStats[2];
+  const auto &aInit = pInit.wizardPe32ScaledStats[2];
+  const auto &aWiz = pWiz.wizardPe32ScaledStats[2];
+  require(aBase.health == 600 && aInit.health == 612 && aWiz.health == 438,
+          "ally -50 exact PE32 health (612 / 600 / 438)");
+  require(aBase.mana == 120 && aInit.mana == 134 && aWiz.mana == 90,
+          "ally -50 exact PE32 mana (134 / 120 / 90)");
+  require(aBase.magicResist == 40 && aInit.magicResist == 44 && aWiz.magicResist == 30,
+          "ally -50 exact PE32 magicResist (44 / 40 / 30)");
+  require(aBase.intelligence == 20 && aInit.intelligence == 22 && aWiz.intelligence == 15,
+          "ally -50 exact PE32 intelligence (22 / 20 / 15)");
+  require(pWiz.initial.world.creatures[2].ai.maximumHealth == 438u &&
+              pWiz.initial.native.wizards->controllers[2].maximumMana == 90u &&
+              pWiz.initial.native.wizards->controllers[2].spellbook.magicResistance == 30u &&
+              pWiz.initial.native.wizards->controllers[2].spellbook.intelligence == 15u,
+          "live allied AI actor & controller reflect exact PE32 -50 scaled stats");
+
+  // 6. Deterministic AIRandomness roll rates across 1000 ticks:
+  //    Initiate ~60%, Apprentice ~15%, Adept == 0%, Wizard == 0%.
+  unsigned initRand = 0, appRand = 0, adeptRand = 0, wizRand = 0;
+  for (std::uint64_t t = 0; t < 1000u; ++t) {
+    const auto roll = deterministicAiRollSeed(42u, t, 1u);
+    if (mnm::game::pe32ShouldUseRandomAiDecision(roll, 0u, pApp.pe32DifficultyTable)) ++initRand;
+    if (mnm::game::pe32ShouldUseRandomAiDecision(roll, 1u, pApp.pe32DifficultyTable)) ++appRand;
+    if (mnm::game::pe32ShouldUseRandomAiDecision(roll, 2u, pApp.pe32DifficultyTable)) ++adeptRand;
+    if (mnm::game::pe32ShouldUseRandomAiDecision(roll, 3u, pApp.pe32DifficultyTable)) ++wizRand;
+  }
+  require(initRand > 500u && initRand < 700u, "Initiate AIRandomness near 60%");
+  require(appRand > 80u && appRand < 230u, "Apprentice AIRandomness near 15%");
+  require(adeptRand == 0u && wizRand == 0u, "Adept & Wizard AIRandomness strictly 0%");
+
+  // 7. CampaignMissionSession maxRegionExperience() + unscaled pe32SpendableExperience() +
+  //    pe32MissionRating() with difficulty-gated experience events.
+  auto loadTwoWizardMissionProfile = [&](std::uint32_t diff) {
+    RealmBattleRequest req;
+    req.realm = "Celtic/Forest";
+    req.section = "CFsec01";
+    req.summonRoster = {10u};
+    req.initialGuards = {{10u, 0u}, {10u, 1u}};
+    req.poolCapacity = 8u;
+    req.enableFullSpellbook = true;
+    req.difficulty = diff;
+    return decodeInputs(loadRealmBattleInputs(installRoot, req));
+  };
+  const auto mProfInit = loadTwoWizardMissionProfile(0u);
+  const auto mProfWiz = loadTwoWizardMissionProfile(3u);
+
+  ScenarioScript script;
+  ScenarioEvent evAll;
+  evAll.id = 1;
+  evAll.type = ScenarioEventType::experience;
+  evAll.experience.experienceCharacter = "Cornelius";
+  evAll.experience.experiencePoints = 100;
+  script.events.push_back(evAll);
+
+  ScenarioEvent evHardOnly;
+  evHardOnly.id = 2;
+  evHardOnly.type = ScenarioEventType::experience;
+  evHardOnly.minimumDifficulty = 2;
+  evHardOnly.experience.experienceCharacter = "Cornelius";
+  evHardOnly.experience.experiencePoints = 50;
+  script.events.push_back(evHardOnly);
+
+  ScenarioRunnerConfig rcfgInit;
+  rcfgInit.difficulty = 0;
+  auto mInit = CampaignMissionSession::create(
+      mProfInit, 77u, ScenarioRunner(script, ScenarioAreaIndex{}, ScenarioDiplomacyState{}, rcfgInit));
+  require(mInit.maxRegionExperience() == 100,
+          "Initiate maxRegionExperience excludes minDifficulty=2 event");
+
+  ScenarioRunnerConfig rcfgWiz;
+  rcfgWiz.difficulty = 3;
+  auto mWiz = CampaignMissionSession::create(
+      mProfWiz, 77u, ScenarioRunner(script, ScenarioAreaIndex{}, ScenarioDiplomacyState{}, rcfgWiz));
+  require(mWiz.maxRegionExperience() == 150,
+          "Wizard maxRegionExperience includes both experience events");
+  (void)mWiz.step();
+  require(mWiz.pe32SpendableExperience() == 150,
+          "PE32 spendable XP remains unscaled (150)");
+  require(mWiz.exitActorThroughPortal("Cornelius"), "Cornelius exits through portal for victory");
+  require(mWiz.outcome() == MissionOutcome::victory, "mission must reach victory");
+  const auto rating = mWiz.pe32MissionRating();
+  require(rating.ratingMax == 600 && rating.ratingEarned == 600 &&
+              rating.evaluate().formattedLabel == "Rating: Wizard (100%)",
+          "Wizard full-XP mission yields exact Rating: Wizard (100%)");
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -858,6 +1019,7 @@ int main(int argc, char **argv) try {
   testAutoWalkPortalExitAndRewards(installRoot);
   testGreekRegion6InitialManaClampAndDifficultyXp(installRoot);
   testInteractiveDoorsGatesAndCheckpoints(installRoot);
+  testPe32BattleRulesWiring(installRoot);
   std::cout << "native-campaign-mission-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {

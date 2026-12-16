@@ -3,6 +3,60 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## Wire Exact Static PE32 Battle & Mission Rules into `apps/native-encounter/`, 2026-12-16
+
+Wired `game/simulation/pe32_progression_rules.{hpp,cpp}` directly into
+`RealmBattle`, `Combat`, `StrategicAI`, `SpellCatalog`, and
+`CampaignMissionSession` across `apps/native-encounter/`:
+
+- **`chaos.cfg` `[DIFFICULTY]` & `[MANA_SYSTEM]` parsing + 6-stat PE32 wizard scaling
+  (`apps/native-encounter/{encounter.hpp,realm_battle.cpp,spell_catalog.cpp}`):**
+  - Parsed `Pe32DifficultyTable` (`HealthModify`, `ManaModify`, `ControlModify`,
+    `MagicResistModify`, `IntelligenceModify`, `CombatModify`, `AIRandomness`)
+    and `Pe32ManaSystemRules` (`ManaGeneration`, `ManaRecoveryDelay`,
+    `ManaRecovery`, `LordBooster`, `KingBooster`, `SPUpgradeLevel`) from
+    installed `CFG/Encrypted/chaos.cfg` into `Profile`.
+  - Applied exact `0x005929ae..0x00592b33` signed truncation-toward-zero scaling
+    using each wizard's `.wzd` `DifficultyModifier` (`0` player/fixed unchanged,
+    `+100` enemy AI scaled directly, `-50` allied AI inverted: stronger on
+    Initiate, weaker on Adept/Wizard), propagating scaled health, mana, control
+    limit, magic resistance, and intelligence to live wizard actors and
+    spellbook controllers.
+  - Clamped `[MANA_SYSTEM]` scalars to `[1, 100]` and zeroed write-only
+    `HealthReduction` in `loadSpellCatalogMetadata`.
+- **Death mana refund & Lord/King creature rank boosters (`apps/native-encounter/combat.cpp`):**
+  - Routed creature-death mana refunds through `pe32DeathManaRefundFp8`
+    (`((cost * ManaGeneration) / 100) << 8`) and applied `pe32ApplyCreatureRankBooster`
+    (`+50%` Lord / `+100%` King) to combat damage dealt by promoted creatures
+    under original economy rules.
+- **Deterministic `AIRandomness` decision rolls (`apps/native-encounter/strategic_ai.cpp`):**
+  - Added deterministic `deterministicAiRollSeed(seed, tick, actorSlot)` feeding
+    `pe32ShouldUseRandomAiDecision` (`[60, 15, 0, 0]`) in both
+    `advanceStrategicTaskFamilies` (multi-candidate order selection) and
+    `selectFullWizardTacticalPlan` (non-emergency runner-up spell selection;
+    Adept/Wizard stay 100% optimal).
+- **Mission `maxRegionExperience`, unscaled spendable XP & `Pe32CampaignRating`
+  (`apps/native-encounter/campaign_mission.{hpp,cpp}`, `game/simulation/scenario_runner.hpp`):**
+  - Exposed `ScenarioRunner::script()` and added
+    `CampaignMissionSession::maxRegionExperience()` (filtered via
+    `pe32ScenarioDifficultyAllows`), `pe32SpendableExperience()`, and
+    `pe32MissionRating()` while preserving `scaledTotalExperience()`.
+- **Tests & verification (Clang 22.1.8, Ninja + `lld` + shared `ccache`, `-Wall -Wextra -Werror -pedantic`):**
+  - Added Test 6 (`testPe32BattleRulesWiring`) to `tests/native-campaign-mission-test.cpp`
+    verifying exact `Celtic11.wzd` (`+100`) and `Celtic52.wzd` (`-50`) scaling,
+    1,000-tick `AIRandomness` rates, and difficulty-gated `Pe32CampaignRating`;
+    updated `tests/native-region-stitch-test.cpp` unknown `MNMBAT01` flag check
+    from bit 512 (now valid `hasRulesCfg`) to bit 1024.
+  - `apps/native-encounter/` `RelWithDebInfo` CTest: **11/11** installed
+    encounter tests + `native-scenario-runner` + `native-pe32-progression-rules`
+    passed (`native-determinism-benchmark` bit-exact).
+  - `Debug` ASan+UBSan (`native-campaign-mission`, `native-region-stitch`):
+    **2/2 passed** with zero sanitizer errors.
+  - `./tools/original-manifest.sh verify`: `2,927` original files verified.
+  - Scope boundary: static PE32 formula wiring in pure-native
+    `apps/native-encounter/` only; `live_equivalence` and `live_replacement`
+    remain unpromoted.
+
 ## Wire `DoorGateSystem` (`MNMDR01`) End-to-End into `CampaignMissionSession` & `EncounterScene`, 2026-12-16
 
 Wired the standalone `DoorGateSystem` (`game/simulation/doors_gates.{hpp,cpp}`)

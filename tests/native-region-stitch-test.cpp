@@ -141,7 +141,7 @@ void testStitchedCelticRegion1AndRefusals(const std::filesystem::path &installRo
   }
   {
     Bytes badFlag = batBytes;
-    badFlag[9] |= 2u; // bit 512 (outside defined MNMBAT01 flags 0..511)
+    badFlag[9] |= 4u; // bit 1024 (outside defined MNMBAT01 flags 0..1023)
     bool rejected = false;
     try { (void)decodeInputs(badFlag); }
     catch (const std::invalid_argument &) { rejected = true; }

@@ -247,6 +247,12 @@ public:
   const std::set<std::uint32_t> &awardedIngredients() const { return awardedIngredients_; }
   std::int64_t totalExperience() const { return totalExperience_; }
   std::int64_t scaledTotalExperience() const;
+  // Exact PE32 (0x00474571..0x0047459a): spendable XP is unscaled, while
+  // maxRegionExperience() (sum of difficulty-allowed type-8 experience events)
+  // feeds Pe32CampaignRating (ratingMax += 4 * maxRegionXp, ratingEarned += (d+1) * xp).
+  std::int64_t pe32SpendableExperience() const { return totalExperience_; }
+  std::int64_t maxRegionExperience() const;
+  game::Pe32CampaignRating pe32MissionRating() const;
   const MissionExecutionStats &stats() const { return stats_; }
   int ownerForArmy(std::string_view armyName) const;
 
