@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../../renderer/scenes/spell_vfx.hpp"
+#include "../../renderer/scenes/sprite_printfx.hpp"
 #include "native_source.hpp"
 #include "../native-encounter/campaign_mission.hpp"
 #include "../../reconstruction/rendering/terrain_traversal.hpp"
@@ -16,6 +17,8 @@ struct EncounterVfxFowStats {
   std::size_t projectiles = 0;
   std::size_t beams = 0;
   std::size_t vfxDraws = 0;
+  std::size_t dynamicLights = 0;
+  std::size_t dynamicLightDraws = 0;
   std::size_t fowDraws = 0;
 };
 
@@ -36,9 +39,18 @@ render::IsometricFogTransform buildEncounterFogTransform(
     int mapLayers,
     const reconstruction::TerrainCamera &camera);
 
+// Builds FXA dynamic point lights for active spells, projectiles, cast windups,
+// observation beacons, and open mission portals using effects.cfg metadata.
+std::vector<render::DynamicPointLight> buildEncounterDynamicLights(
+    const command_session::Continuation &state,
+    const reconstruction::TerrainCamera &camera,
+    render::Rect viewport,
+    const assets::EffectTypeCatalog *effectCatalog = nullptr,
+    const std::vector<encounter::MissionPortal> *missionPortals = nullptr);
+
 // Emits GPU-ready <=64x64 ColourRectangle SceneDraws for in-world spell VFX
-// (additive RGB565 glow) followed by feathered isometric Fog-of-War shroud tiles
-// (quarterSource / half / quarterDestination). Zero CPU readbacks.
+// (additive RGB565 glow), FXA dynamic point lights (additive RGB565 falloff),
+// followed by feathered isometric Fog-of-War shroud tiles. Zero CPU readbacks.
 std::vector<render::SceneDraw> buildEncounterPostDraws(
     const command_session::Continuation &state,
     const reconstruction::TerrainCamera &camera,
@@ -48,6 +60,7 @@ std::vector<render::SceneDraw> buildEncounterPostDraws(
     const std::vector<std::uint8_t> &visibilityStates,
     const std::vector<encounter::MissionPortal> *missionPortals,
     std::size_t maxAdditionalDraws,
-    EncounterVfxFowStats *outStats = nullptr);
+    EncounterVfxFowStats *outStats = nullptr,
+    const assets::EffectTypeCatalog *effectCatalog = nullptr);
 
 } // namespace mnm::scene

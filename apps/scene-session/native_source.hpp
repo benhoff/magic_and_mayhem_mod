@@ -11,6 +11,9 @@ struct NativeSceneSourceBindings {
   std::vector<std::size_t> navigationSeal;
   bool crocodileViewZero = false;
   bool visualElevationAndShadows = false;
+  bool enableStatusPrintFx = false;
+  render::ColorLutConfig colorLutConfig = render::canonicalInstalledColorLutConfig();
+  std::map<SceneIdentity, assets::PrintFxStep> activePrintFxSteps;
   std::array<unsigned, 28> bodyAssets{}, fallbackBases{};
   std::array<unsigned, 28> flyingHeights{};
   std::vector<std::int16_t> terrainHeights;

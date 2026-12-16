@@ -1700,25 +1700,194 @@ SceneFramePlan SceneSession::compose(
         }
         add(std::move(entry), {});
       } else {
+        const auto *sprite = std::get_if<assets::Sprite>(&resource.image);
+        const bool indexed = sprite && sprite->storage == assets::SpriteStorage::indexed8 &&
+                             frame < sprite->frames.size() && !sprite->frames[frame].empty();
+        const bool hasCustomFx = layer.colorLut != render::ColorLutEffect::normal ||
+                                 layer.printFxStep.has_value();
+
+        auto resolveStatusPalette = [&](render::ColorLutEffect lut, bool blueFx,
+                                        std::int32_t lightAdjuster) -> render::SharedColourTable {
+          const std::uint32_t palIdx =
+              sprite->frames[frame].paletteIndex.value_or(0u);
+          const StatusLutKey cacheKey{resourceId, resource.revision, palIdx,
+                                      static_cast<std::uint8_t>(lut), blueFx, lightAdjuster};
+          if (const auto it = statusLutCache_.find(cacheKey); it != statusLutCache_.end())
+            return it->second;
+          if (statusLutCache_.size() >= 256u)
+            statusLutCache_.clear();
+
+          std::array<std::uint16_t, 256> lut565{};
+          if (palIdx < sprite->palettes.size()) {
+            const auto &srcPal = sprite->palettes[palIdx];
+            for (std::size_t idx = 0; idx < 256u; ++idx) {
+              render::Rgb8 c{srcPal[idx].red, srcPal[idx].green, srcPal[idx].blue};
+              const std::uint32_t seed = static_cast<std::uint32_t>(idx * 2654435761u);
+              if (lut != render::ColorLutEffect::normal)
+                c = render::transformColorLut(c, lut, source.colorLutConfig, seed);
+              if (blueFx)
+                c = render::transformColorLut(c, render::ColorLutEffect::blue,
+                                              source.colorLutConfig, seed);
+              if (lightAdjuster != 0) {
+                const int boost = lightAdjuster * 2;
+                c.r = static_cast<std::uint8_t>(std::clamp(int(c.r) + boost, 0, 255));
+                c.g = static_cast<std::uint8_t>(std::clamp(int(c.g) + boost, 0, 255));
+                c.b = static_cast<std::uint8_t>(std::clamp(int(c.b) + boost, 0, 255));
+              }
+              lut565[idx] = render::packRgb565(c);
+            }
+          }
+          auto shared = render::SharedColourTable::immutable(lut565);
+          statusLutCache_.emplace(cacheKey, shared);
+          return shared;
+        };
+
+        auto applyLayerPalette = [&](render::SceneDraw &d, render::ColorLutEffect lut,
+                                     bool blueFx, std::int32_t lightAdjuster) {
+          if (!indexed)
+            return;
+          if (lut != render::ColorLutEffect::normal || blueFx || lightAdjuster != 0) {
+            d.colours = resolveStatusPalette(lut, blueFx, lightAdjuster);
+          } else if (!manifest_.paletteModes.empty()) {
+            palettes_.apply(d, defaultPaletteOrdinal(), shade);
+          }
+        };
+
         render::SceneDraw draw{resourceId, frame, drawX, drawY};
         draw.viewport = viewport;
         draw.composite = layer.composite;
-        if (const auto *sprite = std::get_if<assets::Sprite>(&resource.image);
-            sprite && sprite->storage == assets::SpriteStorage::indexed8 &&
-            !sprite->frames[frame].empty() && !manifest_.paletteModes.empty())
-          palettes_.apply(draw, defaultPaletteOrdinal(), shade);
-        SceneFrameEntry entry{draw, key, layer.kind, shade, entity.identity, {}};
-        if (entity.projectEffectFromCell && layer.kind == 2) {
-          std::vector<render::SceneDraw> passes;
-          appendPrinterPasses(passes, resourceId, frame, drawX, drawY,
-                              2, shade, 0u, viewport, false, false);
-          if (!passes.empty()) {
-            entry.draw = std::move(passes[0]);
-            for (std::size_t p = 1; p < passes.size(); ++p)
-              entry.continuations.push_back(std::move(passes[p]));
+
+        std::vector<render::SceneDraw> fxPasses;
+        if (hasCustomFx && layer.printFxStep.has_value()) {
+          const auto &step = *layer.printFxStep;
+          const bool blueFx = step.colorFx == assets::PrintFxColorMode::blue;
+          const std::array<assets::SpritePrintType, 3> passTypes{
+              step.pass1, step.pass2, step.pass3};
+          for (const auto pt : passTypes) {
+            if (pt == assets::SpritePrintType::none || pt == assets::SpritePrintType::shadow)
+              continue;
+            render::SceneDraw pass{resourceId, frame, drawX, drawY};
+            pass.viewport = viewport;
+            pass.clip = true;
+            switch (pt) {
+            case assets::SpritePrintType::normal:
+              pass.composite.mode = render::CompositeMode::copy;
+              applyLayerPalette(pass, layer.colorLut, blueFx, step.lightAdjuster);
+              fxPasses.push_back(std::move(pass));
+              break;
+            case assets::SpritePrintType::trans25:
+              pass.composite.mode = render::CompositeMode::quarterSource;
+              applyLayerPalette(pass, layer.colorLut, blueFx, step.lightAdjuster);
+              fxPasses.push_back(std::move(pass));
+              break;
+            case assets::SpritePrintType::trans50:
+              pass.composite.mode = render::CompositeMode::half;
+              applyLayerPalette(pass, layer.colorLut, blueFx, step.lightAdjuster);
+              fxPasses.push_back(std::move(pass));
+              break;
+            case assets::SpritePrintType::trans75:
+              pass.composite.mode = render::CompositeMode::quarterDestination;
+              applyLayerPalette(pass, layer.colorLut, blueFx, step.lightAdjuster);
+              fxPasses.push_back(std::move(pass));
+              break;
+            case assets::SpritePrintType::inc:
+              pass.composite.mode = render::CompositeMode::additive;
+              applyLayerPalette(pass, layer.colorLut, blueFx, step.lightAdjuster);
+              fxPasses.push_back(std::move(pass));
+              break;
+            case assets::SpritePrintType::outlineGold:
+            case assets::SpritePrintType::outlineBlue:
+            case assets::SpritePrintType::outlinePink: {
+              if (!indexed)
+                break;
+              const auto &art = sprite->frames[frame];
+              const auto left = std::int64_t(drawX) - art.originX;
+              if (art.opaqueRuns.empty() || left < viewport.left ||
+                  left + art.width > viewport.right) {
+                break;
+              }
+              std::array<std::uint32_t, 3> rgb{244u, 198u, 13u};
+              if (pt == assets::SpritePrintType::outlineBlue)
+                rgb = {10u, 10u, 255u};
+              else if (pt == assets::SpritePrintType::outlinePink)
+                rgb = {214u, 95u, 172u};
+              const auto word =
+                  render::tintColour565(rgb[0], rgb[1], rgb[2], std::clamp(shade, -127, 127));
+              pass.composite.mode = render::CompositeMode::tintOutline;
+              pass.colours.emplace().fill(word);
+              fxPasses.push_back(std::move(pass));
+              break;
+            }
+            case assets::SpritePrintType::shimmer2:
+            case assets::SpritePrintType::shimmer3:
+            case assets::SpritePrintType::shimmer6:
+            case assets::SpritePrintType::shimmer8: {
+              if (!sprite || frame >= sprite->frames.size() || sprite->frames[frame].empty())
+                break;
+              const auto &art = sprite->frames[frame];
+              const auto left = std::int64_t(drawX) - art.originX;
+              const auto top = std::int64_t(drawY) - art.originY;
+              const bool clipped = left < viewport.left || left + art.width > viewport.right;
+              const auto &st = shimmerWaveTable();
+              render::SpriteRowEffect effect;
+              effect.kind = render::RowEffectKind::placeSource;
+              effect.wholeRunClip = false;
+              effect.offsets.resize(art.height);
+              for (unsigned r = 0; r < art.height; ++r) {
+                const auto sum = std::uint32_t(source.tick + std::uint32_t(top) + r);
+                effect.offsets[r] = clipped ? std::abs(3 - int(sum % 6u)) : st[sum % 6u];
+              }
+              pass.composite.mode = render::CompositeMode::copy;
+              applyLayerPalette(pass, layer.colorLut, blueFx, step.lightAdjuster);
+              pass.rowEffect = std::move(effect);
+              fxPasses.push_back(std::move(pass));
+              break;
+            }
+            case assets::SpritePrintType::water: {
+              if (!sprite || frame >= sprite->frames.size() || sprite->frames[frame].empty())
+                break;
+              const auto &art = sprite->frames[frame];
+              const auto left = std::int64_t(drawX) - art.originX;
+              const auto top = std::int64_t(drawY) - art.originY;
+              if (left < viewport.left || left + art.width >= viewport.right)
+                break;
+              const auto skip = top < viewport.top ? std::uint32_t(viewport.top - top) : 0u;
+              const auto &wt = waterWaveTable();
+              pass.composite.mode = render::CompositeMode::displace;
+              pass.composite.retainOutsideDisplacement = true;
+              pass.composite.rowPeriod = 16;
+              for (unsigned j = 0; j < 16; ++j)
+                pass.composite.rowOffsets[j] = wt[(j + source.tick + 1u - skip) & 15u];
+              fxPasses.push_back(std::move(pass));
+              break;
+            }
+            case assets::SpritePrintType::none:
+            case assets::SpritePrintType::shadow:
+              break;
+            }
           }
         }
-        add(std::move(entry), {});
+
+        if (!fxPasses.empty()) {
+          SceneFrameEntry entry{std::move(fxPasses[0]), key, layer.kind, shade, entity.identity, {}};
+          for (std::size_t p = 1; p < fxPasses.size(); ++p)
+            entry.continuations.push_back(std::move(fxPasses[p]));
+          add(std::move(entry), {});
+        } else {
+          applyLayerPalette(draw, layer.colorLut, false, 0);
+          SceneFrameEntry entry{draw, key, layer.kind, shade, entity.identity, {}};
+          if (entity.projectEffectFromCell && layer.kind == 2) {
+            std::vector<render::SceneDraw> passes;
+            appendPrinterPasses(passes, resourceId, frame, drawX, drawY,
+                                2, shade, 0u, viewport, false, false);
+            if (!passes.empty()) {
+              entry.draw = std::move(passes[0]);
+              for (std::size_t p = 1; p < passes.size(); ++p)
+                entry.continuations.push_back(std::move(passes[p]));
+            }
+          }
+          add(std::move(entry), {});
+        }
         if (layer.emitGroundShadow && entity.health > 0) {
           if (const auto *sprite = std::get_if<assets::Sprite>(&resource.image);
               sprite && frame < sprite->frames.size() && !sprite->frames[frame].empty()) {

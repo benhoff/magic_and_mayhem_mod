@@ -195,6 +195,20 @@ class EncounterScene {
   bool inWorldFogOfWar_ = true;
   std::size_t sceneDrawLimit_ = 24576;
   EncounterVfxFowStats lastVfxStats_{};
+  assets::PrintFxCatalog printFxCatalog_{};
+  render::ColorLutConfig colorLutConfig_{};
+  assets::EffectTypeCatalog effectTypeCatalog_{};
+  struct TrackedActorVisual {
+    bool active = false;
+    unsigned health = 0;
+    int owner = -1;
+    game::Point position{};
+  };
+  std::map<unsigned, TrackedActorVisual> trackedActors_;
+  std::map<SceneIdentity, render::PrintFxPlaybackState> activePrintFx_;
+  std::uint32_t lastPrintFxTick_ = 0;
+  std::size_t lastColorLutActors_ = 0;
+  std::size_t lastPrintFxActors_ = 0;
   struct PendingDestructibleTarget {
     unsigned objectId = 0;
     unsigned cooldown = 0;
@@ -210,6 +224,9 @@ class EncounterScene {
 
   void publish(SceneSourceSnapshot, const command_session::Continuation *stateOverride = nullptr);
   void publishState(const command_session::Continuation &);
+  void loadVisualFxCatalogs(const std::filesystem::path &install);
+  void seedPrintFxTracker(const command_session::Continuation &);
+  void updatePrintFxTracker(const command_session::Continuation &);
   void updateMinimapVisibility(const command_session::Continuation &);
   void redraw(SceneFramePlan, const command_session::Continuation *stateOverride = nullptr);
   std::optional<game::Point> pickedStand(int x, int y) const;
@@ -320,5 +337,10 @@ public:
   void setInWorldFogOfWar(bool enabled);
   bool inWorldFogOfWar() const { return inWorldFogOfWar_; }
   const EncounterVfxFowStats &lastVfxStats() const { return lastVfxStats_; }
+  std::size_t activePrintFxCount() const { return activePrintFx_.size(); }
+  std::size_t lastColorLutActorCount() const { return lastColorLutActors_; }
+  std::size_t lastPrintFxActorCount() const { return lastPrintFxActors_; }
+  const assets::PrintFxCatalog &printFxCatalog() const { return printFxCatalog_; }
+  const assets::EffectTypeCatalog &effectTypeCatalog() const { return effectTypeCatalog_; }
 };
 } // namespace mnm::scene

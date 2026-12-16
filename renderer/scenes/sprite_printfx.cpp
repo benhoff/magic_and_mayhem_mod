@@ -689,4 +689,117 @@ std::size_t applyDynamicPointLight(Image& canvas,
     return modified;
 }
 
+std::vector<SceneDraw> emitDynamicPointLightDraws(const std::vector<DynamicPointLight>& lights,
+                                                  Rect viewport,
+                                                  std::size_t maxDraws) {
+    std::vector<SceneDraw> draws;
+    if (lights.empty() || maxDraws == 0u || viewport.right <= viewport.left ||
+        viewport.bottom <= viewport.top) {
+        return draws;
+    }
+
+    int unionX0 = viewport.right;
+    int unionY0 = viewport.bottom;
+    int unionX1 = viewport.left;
+    int unionY1 = viewport.top;
+    std::vector<DynamicPointLight> visibleLights;
+    visibleLights.reserve(lights.size());
+    for (const auto& light : lights) {
+        if (light.radiusPixels <= 0 || light.intensity == 0u)
+            continue;
+        const int r = std::min<int>(light.radiusPixels, 256);
+        const int lx0 = std::max(viewport.left, light.centerX - r);
+        const int ly0 = std::max(viewport.top, light.centerY - r);
+        const int lx1 = std::min(viewport.right, light.centerX + r + 1);
+        const int ly1 = std::min(viewport.bottom, light.centerY + r + 1);
+        if (lx1 <= lx0 || ly1 <= ly0)
+            continue;
+        DynamicPointLight clamped = light;
+        clamped.radiusPixels = r;
+        visibleLights.push_back(clamped);
+        unionX0 = std::min(unionX0, lx0);
+        unionY0 = std::min(unionY0, ly0);
+        unionX1 = std::max(unionX1, lx1);
+        unionY1 = std::max(unionY1, ly1);
+    }
+    if (visibleLights.empty() || unionX1 <= unionX0 || unionY1 <= unionY0)
+        return draws;
+
+    constexpr int kTile = 64;
+    Image scratch;
+    scratch.pixels.reserve(static_cast<std::size_t>(kTile) * static_cast<std::size_t>(kTile));
+
+    for (int ty = unionY0; ty < unionY1 && draws.size() < maxDraws; ty += kTile) {
+        const int th = std::min(kTile, unionY1 - ty);
+        for (int tx = unionX0; tx < unionX1 && draws.size() < maxDraws; tx += kTile) {
+            const int tw = std::min(kTile, unionX1 - tx);
+
+            bool anyOverlap = false;
+            for (const auto& l : visibleLights) {
+                if (l.centerX + l.radiusPixels + 1 > tx && l.centerX - l.radiusPixels < tx + tw &&
+                    l.centerY + l.radiusPixels + 1 > ty && l.centerY - l.radiusPixels < ty + th) {
+                    anyOverlap = true;
+                    break;
+                }
+            }
+            if (!anyOverlap)
+                continue;
+
+            scratch.width = tw;
+            scratch.height = th;
+            scratch.pixels.assign(static_cast<std::size_t>(tw) * static_cast<std::size_t>(th), 0u);
+            std::size_t modified = 0;
+            for (const auto& l : visibleLights) {
+                if (l.centerX + l.radiusPixels + 1 <= tx || l.centerX - l.radiusPixels >= tx + tw ||
+                    l.centerY + l.radiusPixels + 1 <= ty || l.centerY - l.radiusPixels >= ty + th) {
+                    continue;
+                }
+                modified += applyDynamicPointLight(
+                    scratch, l.centerX - tx, l.centerY - ty, l.radiusPixels, l.color, l.intensity);
+            }
+            if (modified == 0u)
+                continue;
+
+            int minX = tw, maxX = -1, minY = th, maxY = -1;
+            for (int row = 0; row < th; ++row) {
+                for (int col = 0; col < tw; ++col) {
+                    if (readPixel(scratch, col, row) != 0u) {
+                        minX = std::min(minX, col);
+                        maxX = std::max(maxX, col);
+                        minY = std::min(minY, row);
+                        maxY = std::max(maxY, row);
+                    }
+                }
+            }
+            if (maxX < minX || maxY < minY)
+                continue;
+
+            const int cw = maxX - minX + 1;
+            const int ch = maxY - minY + 1;
+            Image tile;
+            tile.width = cw;
+            tile.height = ch;
+            tile.pixels.resize(static_cast<std::size_t>(cw) * static_cast<std::size_t>(ch), 0u);
+            for (int row = 0; row < ch; ++row) {
+                for (int col = 0; col < cw; ++col) {
+                    tile.pixels[static_cast<std::size_t>(row) * static_cast<std::size_t>(cw) +
+                                static_cast<std::size_t>(col)] =
+                        readPixel(scratch, minX + col, minY + row);
+                }
+            }
+
+            SceneDraw draw;
+            draw.anchorX = tx + minX;
+            draw.anchorY = ty + minY;
+            draw.visible = true;
+            draw.clip = true;
+            draw.viewport = viewport;
+            draw.composite.mode = CompositeMode::additive;
+            draw.colourRectangle = ColourRectangle{std::move(tile)};
+            draws.push_back(std::move(draw));
+        }
+    }
+    return draws;
+}
+
 } // namespace mnm::render

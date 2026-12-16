@@ -209,6 +209,11 @@ int main(int argc, char **argv) try {
     auto state = encounter::newRealmBattle(install, req, 19);
     scene::EncounterScene s6Scene(install, std::move(state));
 
+    require(s6Scene.printFxCatalog().programs.size() == 17u,
+            "EncounterScene failed to load all 17 PrintFX programs from CFG/Encrypted/printfx.cfg");
+    require(s6Scene.effectTypeCatalog().effects.size() == 89u,
+            "EncounterScene failed to load all 89 FXA effects from CFG/Encrypted/effects.cfg");
+
     const auto st0 = s6Scene.battle();
     require(st0.has_value() && st0->spellbookEnabled,
             "S6 scene missing spellbookEnabled in BattleStatus");
@@ -300,6 +305,8 @@ int main(int argc, char **argv) try {
     }
     require(!s6Scene.battle()->pendingCast.has_value(),
             "Summon Griffin windup did not finish");
+    require(s6Scene.activePrintFxCount() > 0u && s6Scene.lastPrintFxActorCount() > 0u,
+            "Newly summoned Griffin did not trigger PrintFX summon playback");
 
     // Verify flying Griffin visual altitude lift & GPU projected ground shadow,
     // plus grounded wizard projected shadow.
@@ -386,6 +393,17 @@ int main(int argc, char **argv) try {
       }
     }
     require(sawInvisStatus, "Invisibility status not exposed on wizard in HUD");
+    require(s6Scene.lastPrintFxActorCount() > 0u,
+            "Invisibility status did not bind PrintFX trans25 step on wizard");
+
+    // Cast Iron Skin (74) on our wizard to verify Colour-LUT (metal) GPU palette swap.
+    s6Scene.cast(st0->wizard, 74, st0->wizard);
+    for (unsigned t = 0; t < 4; ++t) {
+      s6Scene.step();
+      ++totalFrames;
+    }
+    require(s6Scene.lastColorLutActorCount() > 0u,
+            "Iron Skin status did not bind metal Colour-LUT on wizard");
 
     // Cast ground-targeted Fire (58), Totem of Life (69), and Bury (38) near wizard.
     const auto wizPos = s6Scene.committed().world.creatures.at(0).ai.position;
@@ -496,6 +514,8 @@ int main(int argc, char **argv) try {
     const auto vfxStats = s6Scene.lastVfxStats();
     require(vfxStats.groundRings >= 2u && vfxStats.vfxDraws > 0u,
             "Active Fire/Totem spells did not emit GPU Spell VFX draws");
+    require(vfxStats.dynamicLights > 0u && vfxStats.dynamicLightDraws > 0u,
+            "Active Fire/Totem spells did not emit FXA GPU dynamic point light draws");
     require(vfxStats.fowDraws > 0u,
             "Active ownerVisibility did not emit GPU in-world Fog-of-War draws");
 
@@ -505,8 +525,9 @@ int main(int argc, char **argv) try {
     require(nonBlackFraction(imgVfxOn) > 0.15, "S5+S6 spellbook scene frame is blank");
     s6Scene.setInWorldSpellVfx(false);
     const auto imgVfxOff = s6Scene.present();
-    require(s6Scene.lastVfxStats().vfxDraws == 0u,
-            "Disabling inWorldSpellVfx should emit 0 VFX draws");
+    require(s6Scene.lastVfxStats().vfxDraws == 0u &&
+                s6Scene.lastVfxStats().dynamicLightDraws == 0u,
+            "Disabling inWorldSpellVfx should emit 0 VFX and 0 dynamic light draws");
     std::size_t brightenedByVfx = 0;
     for (int y = 0; y < imgVfxOn.height(); ++y) {
       const auto *rowOn = reinterpret_cast<const QRgb *>(imgVfxOn.constScanLine(y));

@@ -229,6 +229,37 @@ void testSpriteCompositorAndSceneDraws() {
         require(pixelAt(canvas, 0, 0) == mnm::render::packRgb565({20, 20, 20}),
                 "pixels outside light radius untouched");
     }
+
+    // 7. GPU-direct dynamic point light SceneDraw tile emitter.
+    {
+        const std::vector<mnm::render::DynamicPointLight> lights = {
+            {64, 64, 48, {255, 160, 64}, 200u},
+            {92, 64, 36, {120, 190, 255}, 180u},
+            {500, 500, 32, {255, 255, 255}, 255u}, // outside viewport -> culled
+        };
+        const auto draws = mnm::render::emitDynamicPointLightDraws(
+            lights, {0, 0, 160, 160}, 64u);
+        require(!draws.empty() && draws.size() <= 64u,
+                "emitDynamicPointLightDraws produced bounded additive tile draws");
+        bool sawNonZeroPixel = false;
+        for (const auto& d : draws) {
+            require(d.colourRectangle.has_value() && d.visible && d.clip &&
+                        d.composite.mode == mnm::render::CompositeMode::additive &&
+                        d.colourRectangle->pixels.width > 0 && d.colourRectangle->pixels.width <= 64 &&
+                        d.colourRectangle->pixels.height > 0 && d.colourRectangle->pixels.height <= 64,
+                    "dynamic light tile draw satisfies additive <=64x64 ColourRectangle contract");
+            for (const std::uint32_t px : d.colourRectangle->pixels.pixels) {
+                if (px != 0u) {
+                    sawNonZeroPixel = true;
+                    break;
+                }
+            }
+        }
+        require(sawNonZeroPixel, "dynamic light tiles contain non-zero RGB565 light energy");
+        const auto capped = mnm::render::emitDynamicPointLightDraws(
+            lights, {0, 0, 160, 160}, 2u);
+        require(capped.size() <= 2u, "emitDynamicPointLightDraws respects maxDraws cap");
+    }
 }
 
 void testInstalledParity(const std::filesystem::path& assetsRoot) {

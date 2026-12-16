@@ -203,6 +203,28 @@ class SceneSession {
   assets::ResourceManager resources_;
   SceneAnimationBindings animations_;
   ScenePaletteBindings palettes_;
+  struct StatusLutKey {
+    assets::ResourceId resource;
+    std::uint64_t revision = 0;
+    std::uint32_t paletteIndex = 0;
+    std::uint8_t colorLut = 0;
+    bool blueFx = false;
+    std::int32_t lightAdjuster = 0;
+    bool operator<(const StatusLutKey &o) const {
+      if (!(resource == o.resource))
+        return resource < o.resource;
+      if (revision != o.revision)
+        return revision < o.revision;
+      if (paletteIndex != o.paletteIndex)
+        return paletteIndex < o.paletteIndex;
+      if (colorLut != o.colorLut)
+        return colorLut < o.colorLut;
+      if (blueFx != o.blueFx)
+        return blueFx < o.blueFx;
+      return lightAdjuster < o.lightAdjuster;
+    }
+  };
+  std::map<StatusLutKey, render::SharedColourTable> statusLutCache_;
   std::map<assets::ResourceId, std::array<double,3>> boundBlueTint_;
   std::unique_ptr<EntityMap> map_;
   std::unique_ptr<const EntityMap> initialMap_;

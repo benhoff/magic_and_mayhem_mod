@@ -118,6 +118,7 @@ SceneSourceSnapshot nativeSceneSnapshot(const command_session::Continuation &c,
   result.effectViews.width = unsigned(dimensions.x);
   result.effectViews.height = unsigned(dimensions.y);
   result.specialCatalog = b.specialCatalog;
+  result.colorLutConfig = b.colorLutConfig;
   assets::MapAsset map;
   map.width = unsigned(dimensions.x);
   map.height = unsigned(dimensions.y);
@@ -210,6 +211,61 @@ SceneSourceSnapshot nativeSceneSnapshot(const command_session::Continuation &c,
     if (emitShadow) {
       main.emitGroundShadow = true;
       main.shadowOffsetY = shadowOffsetY;
+    }
+    if (b.enableStatusPrintFx && a.ai.health > 0) {
+      const bool hasMaint = i < c.maintenance.size();
+      if (hasMaint && c.maintenance[i].status744 > 0) {
+        main.colorLut = render::ColorLutEffect::stone;
+      } else if (execution.mitigation90 > 0) {
+        main.colorLut = render::ColorLutEffect::metal;
+      } else if (a.ai.bloodLust && hasMaint && c.maintenance[i].timer94 > 0) {
+        main.colorLut = render::ColorLutEffect::redTint;
+      } else if (hasMaint && c.maintenance[i].lifespan > 0) {
+        main.colorLut = render::ColorLutEffect::pale;
+      } else if (hasMaint && c.maintenance[i].status819 > 0) {
+        main.colorLut = render::ColorLutEffect::blue;
+      }
+
+      if (const auto fxIt = b.activePrintFxSteps.find(entity.identity);
+          fxIt != b.activePrintFxSteps.end()) {
+        main.printFxStep = fxIt->second;
+      } else if (a.specialVision > 0) {
+        assets::PrintFxStep step;
+        step.pass1 = assets::SpritePrintType::trans25;
+        step.shadow = assets::SpritePrintType::shadow;
+        main.printFxStep = step;
+      } else if (hasMaint && c.maintenance[i].lifespan > 0) {
+        assets::PrintFxStep step;
+        step.pass1 = assets::SpritePrintType::trans50;
+        step.pass2 = assets::SpritePrintType::shimmer2;
+        step.shadow = assets::SpritePrintType::shadow;
+        main.printFxStep = step;
+      } else if (execution.valueScale8ed > 0) {
+        assets::PrintFxStep step;
+        step.pass1 = assets::SpritePrintType::normal;
+        step.pass2 = assets::SpritePrintType::outlineGold;
+        step.shadow = assets::SpritePrintType::shadow;
+        main.printFxStep = step;
+      } else if (hasMaint && c.maintenance[i].status8d5 > 0) {
+        assets::PrintFxStep step;
+        step.pass1 = assets::SpritePrintType::normal;
+        step.pass2 = assets::SpritePrintType::outlinePink;
+        step.shadow = assets::SpritePrintType::shadow;
+        main.printFxStep = step;
+      } else if (hasMaint && c.maintenance[i].status819 > 0) {
+        assets::PrintFxStep step;
+        step.pass1 = assets::SpritePrintType::normal;
+        step.pass2 = assets::SpritePrintType::outlineBlue;
+        step.colorFx = assets::PrintFxColorMode::blue;
+        step.shadow = assets::SpritePrintType::shadow;
+        main.printFxStep = step;
+      } else if (hasMaint && c.maintenance[i].status780 > 0) {
+        assets::PrintFxStep step;
+        step.pass1 = assets::SpritePrintType::normal;
+        step.pass2 = assets::SpritePrintType::outlineGold;
+        step.shadow = assets::SpritePrintType::shadow;
+        main.printFxStep = step;
+      }
     }
     entity.layers.push_back(std::move(main));
     if (animation.overlay.bound) {

@@ -3,6 +3,73 @@
 Record new rendering, `SceneSession`, World/canvas drawing, picking, and
 OpenGL/Qt presentation milestones here (newest first).
 
+## Native Sprite PrintFX, Colour-LUT Palettes & FXA Dynamic Point Lights (`SceneSession` / `EncounterScene`), 2026-12-15
+
+Wired the offline `sprite_printfx` Colour-LUT processor, 17-program `PrintFX`
+state machine (`CFG/Encrypted/printfx.cfg`), and `CFG/Encrypted/effects.cfg`
+(`FXA`) dynamic point-light metadata into the live GPU-direct `SceneSession` and
+`EncounterScene` rendering pipeline with zero GPU-to-CPU readbacks
+(`rgbaReadbacks == 0` on `presentGpu()`):
+
+- **GPU-direct dynamic point-light tile emitter
+  (`renderer/scenes/sprite_printfx.{hpp,cpp}`):**
+  - Added `DynamicPointLight` and `emitDynamicPointLightDraws(...)` rendering
+    radial RGB565 point lights via `applyDynamicPointLight` into bounded
+    `<=64x64` cropped additive `ColourRectangle` `SceneDraw` tiles compatible
+    with `SceneRenderer::validate()`.
+- **Status Colour-LUT & multi-pass PrintFX pipeline
+  (`apps/scene-session/{source_snapshot.hpp,native_source.{hpp,cpp},session.{hpp,cpp}}`):**
+  - Extended `SceneLayerSource` with `colorLut` and `printFxStep`,
+    `SceneSourceSnapshot` with `colorLutConfig`, and `NativeSceneSourceBindings`
+    with opt-in `enableStatusPrintFx`, `colorLutConfig`, and
+    `activePrintFxSteps` (leaving legacy `crocodileViewZero` parity scenes
+    untouched).
+  - Mapped live creature status effects in `nativeSceneSnapshot` to Colour-LUTs
+    (`stone` for Gorgon Stare `status744`, `metal` for Iron Skin `mitigation90`,
+    `redTint` for Blood Lust `bloodLust && timer94`, `pale` for Illusion
+    `lifespan`, `blue` for Levitate `status819`) and steady-state/transition
+    `PrintFxStep` passes (`trans25` Invisibility, `trans50+shimmer2` Illusion,
+    `outlineGold`/`outlinePink`/`outlineBlue` for Excalibur/Poison/Levitate/Haste).
+  - Added a bounded 256-entry RGB565 `statusLutCache_` in `SceneSession` to
+    transform indexed sprite palettes (`transformColorLut` + `CFX_BLUE` +
+    `lightAdjuster`) on the GPU with zero readbacks, and emitted multi-pass
+    GPU `SceneDraw` continuations for `trans25/50/75`, `inc`, horizontally
+    unclipped `tintOutline` (`outlineGold`/`outlineBlue`/`outlinePink`),
+    `SpriteRowEffect` (`shimmer2..8`), and `displace` (`water`).
+- **Live catalog loading, transition PrintFX tracker & FXA lighting
+  (`apps/scene-session/{CMakeLists.txt,encounter_vfx_fow.{hpp,cpp},encounter_scene.{hpp,cpp}}`):**
+  - Linked `mnm-encrypted-cfg-catalog` into `mnm-encounter-scene` and loaded
+    installed `CFG/Encrypted/{tables,printfx,effects}.cfg` in `EncounterScene`
+    (with canonical fallbacks).
+  - Tracked per-actor spawn (`PrintFxId::summon`), subversion
+    (`PrintFxId::subvert`), teleport (`PrintFxId::reappearTeleport`), and hit
+    damage (`PrintFxId::flash`, 5-tick finite cycle) transitions across ticks
+    via `render::advancePrintFx`, exposing telemetry accessors
+    (`activePrintFxCount()`, `lastColorLutActorCount()`,
+    `lastPrintFxActorCount()`, `printFxCatalog()`, `effectTypeCatalog()`).
+  - Implemented `buildEncounterDynamicLights(...)` in `encounter_vfx_fow.cpp`
+    using `render::resolveEffectRenderMetadata(..., effectCatalog)` for active
+    spell projectiles/hazards/totems, cast windups, observation beacons, and
+    open mission portals; submitted additive light tiles before Fog-of-War so
+    unexplored shroud masks light bleed cleanly.
+- **Verification (Clang 22.1.8 + Ninja + lld + shared `ccache`, `RelWithDebInfo`,
+  `-Wall -Wextra -Werror -pedantic`):**
+  - `renderer-printfx-lut-test working/game-nocd`: **PASS** (including new
+    `emitDynamicPointLightDraws` contract, 17/17 `printfx.cfg` & 89/89
+    `effects.cfg` parity).
+  - `renderer-spell-vfx-test`: **PASS**.
+  - `realm-battle-scene-test working/game-nocd` (isolated `xvfb-run` +
+    `llvmpipe`): **PASS** (`frames=576`, verifying installed 17 PrintFX + 89
+    FXA catalogs, Summon transition PrintFX, Invisibility `trans25`, Iron Skin
+    `metal` Colour-LUT, FXA dynamic light emission & toggling, and
+    `rgbaReadbacks == 0` on `presentGpu()`).
+  - `pure-native-battle-test working/game-nocd` (isolated `xvfb-run` +
+    `llvmpipe`): **PASS** (`mnm-qt-shell` also built cleanly).
+  - `./tools/original-manifest.sh verify`: **2,927/2,927** verified.
+- **Scope boundary:** Native `SceneSession` / `EncounterScene` rendering and
+  offline/unit renderer tests only; `live_equivalence` and `live_replacement`
+  remain unpromoted.
+
 ## Live 3D Bury Terrain Deformation, Flying Elevation & GPU Projected Ground Shadows (`SceneSession` / `EncounterScene`), 2026-12-15
 
 Implemented live visible 3D terrain raising for Bury (spell 38) and GPU-direct

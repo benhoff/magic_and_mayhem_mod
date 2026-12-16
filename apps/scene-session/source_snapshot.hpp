@@ -4,6 +4,7 @@
 #include "../../game/simulation/creature_encounter.hpp"
 #include "../../reconstruction/animation/placement.hpp"
 #include "../../reconstruction/rendering/terrain_lighting_cycle.hpp"
+#include "../../renderer/scenes/sprite_printfx.hpp"
 #include "../../renderer/sprites/sprite.hpp"
 #include "camera_binding.hpp"
 namespace mnm::scene {
@@ -109,6 +110,8 @@ struct SceneLayerSource {
   render::SpriteComposite composite;
   bool emitGroundShadow = false;
   int shadowOffsetY = 0;
+  render::ColorLutEffect colorLut = render::ColorLutEffect::normal;
+  std::optional<assets::PrintFxStep> printFxStep;
 };
 // View-zero placement from the producer's committed footprint and fine pose.
 struct SceneViewZeroBody {
@@ -229,6 +232,7 @@ struct SceneSourceSnapshot {
   unsigned clipPadX = 0, clipPadY = 0;
   bool highRes = true;
   std::optional<reconstruction::TerrainViewport> boxSelectRect;
+  render::ColorLutConfig colorLutConfig = render::canonicalInstalledColorLutConfig();
 };
 struct SceneTypeProfile {
   game::Family family = game::Family::creature;

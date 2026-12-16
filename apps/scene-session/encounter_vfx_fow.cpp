@@ -424,6 +424,164 @@ render::IsometricFogTransform buildEncounterFogTransform(
   return t;
 }
 
+std::vector<render::DynamicPointLight> buildEncounterDynamicLights(
+    const command_session::Continuation &state,
+    const reconstruction::TerrainCamera &camera,
+    render::Rect viewport,
+    const assets::EffectTypeCatalog *effectCatalog,
+    const std::vector<encounter::MissionPortal> *missionPortals) {
+  std::vector<render::DynamicPointLight> lights;
+  const auto dims = state.world.dimensions;
+  if (dims.x <= 0 || dims.x > 128 || dims.y <= 0 || dims.y > 128 ||
+      dims.z <= 0 || dims.z > 32) {
+    return lights;
+  }
+
+  const reconstruction::TerrainViewProjection proj(
+      static_cast<std::uint32_t>(dims.x),
+      static_cast<std::uint32_t>(dims.y),
+      camera);
+  auto projectFine = [&](int fx, int fy, int fz) -> std::pair<int, int> {
+    const auto p = proj.project(fx, fy, fz);
+    return {static_cast<int>(std::lround(p[0])), static_cast<int>(std::lround(p[1]))};
+  };
+  auto projectCell = [&](command_session::model::Cell c) -> std::pair<int, int> {
+    return projectFine(c.x * 32 + 16, c.y * 32 + 16, c.z * 16);
+  };
+  auto resolveRadius = [&](std::uint32_t effectId, std::int32_t fallbackRadius) -> std::int32_t {
+    if (effectCatalog && !effectCatalog->effects.empty()) {
+      const auto meta = render::resolveEffectRenderMetadata(effectId, *effectCatalog, 16);
+      if (meta.lightRadiusPixels > 0)
+        return std::clamp<std::int32_t>(meta.lightRadiusPixels, 24, 160);
+    }
+    return fallbackRadius;
+  };
+
+  auto pushLight = [&](int cx, int cy, std::int32_t radius, render::Rgb8 color,
+                       std::uint8_t intensity) {
+    if (lights.size() >= 24u || radius <= 0 || intensity == 0u)
+      return;
+    if (!pointNearViewport(float(cx), float(cy), viewport, float(radius)))
+      return;
+    lights.push_back({cx, cy, radius, color, intensity});
+  };
+
+  // 1. Active wizard spell effects (using effects.cfg light diameters when available).
+  if (state.native.wizards) {
+    const auto &wiz = *state.native.wizards;
+    for (const auto &e : wiz.effects) {
+      if (!e.active)
+        continue;
+      if (e.extended) {
+        const auto &ex = *e.extended;
+        const std::uint32_t fxaId = e.placement.type;
+        switch (ex.kind) {
+        case command_session::NativeExtendedEffectKind::areaProjectile: {
+          const auto [hx, hy] = e.placement.active
+                                    ? projectFine(static_cast<int>(e.placement.units[0]),
+                                                  static_cast<int>(e.placement.units[1]),
+                                                  static_cast<int>(e.placement.units[2]))
+                                    : projectCell(ex.aim);
+          const bool arcane = e.spell == 73u || e.spell == 83u || e.spell == 86u;
+          const render::Rgb8 col = arcane ? render::Rgb8{92, 192, 255}
+                                          : render::Rgb8{255, 136, 48};
+          pushLight(hx, hy, resolveRadius(fxaId, 56), col, 88u);
+          break;
+        }
+        case command_session::NativeExtendedEffectKind::lightning: {
+          const auto [ax, ay] = projectCell(ex.aim);
+          pushLight(ax, ay - 10, resolveRadius(fxaId, 68), render::Rgb8{120, 212, 255}, 102u);
+          break;
+        }
+        case command_session::NativeExtendedEffectKind::bombardment: {
+          const auto [cx, cy] = projectCell(ex.aim);
+          const bool storm = e.spell == 88u;
+          pushLight(cx, cy, resolveRadius(fxaId, 76),
+                    storm ? render::Rgb8{112, 210, 255} : render::Rgb8{255, 110, 38}, 96u);
+          break;
+        }
+        case command_session::NativeExtendedEffectKind::persistentZone: {
+          const auto [cx, cy] = projectCell(ex.aim);
+          const auto [rim, _fill] = hazardColors(e.spell);
+          pushLight(cx, cy, resolveRadius(fxaId, 64), rim, 68u);
+          break;
+        }
+        case command_session::NativeExtendedEffectKind::totem: {
+          const auto [cx, cy] = projectCell(ex.aim);
+          pushLight(cx, cy, resolveRadius(fxaId, 52), totemColor(e.spell), 64u);
+          break;
+        }
+        case command_session::NativeExtendedEffectKind::targetedBuff:
+        case command_session::NativeExtendedEffectKind::targetedDebuff: {
+          const auto [cx, cy] = projectCell(ex.aim);
+          const bool isBuff = ex.kind == command_session::NativeExtendedEffectKind::targetedBuff;
+          pushLight(cx, cy, resolveRadius(fxaId, 44),
+                    isBuff ? render::Rgb8{120, 200, 255} : render::Rgb8{220, 112, 255}, 64u);
+          break;
+        }
+        case command_session::NativeExtendedEffectKind::terrainEdit: {
+          const auto [cx, cy] = projectCell(ex.aim);
+          pushLight(cx, cy, resolveRadius(fxaId, 52), render::Rgb8{235, 186, 108}, 58u);
+          break;
+        }
+        case command_session::NativeExtendedEffectKind::none:
+        default:
+          break;
+        }
+      } else if (e.placement.active) {
+        // Classic non-extended missile/spell effect (e.g. Magic Sphere / Cure / Blood Lust).
+        const auto [hx, hy] = projectFine(static_cast<int>(e.placement.units[0]),
+                                          static_cast<int>(e.placement.units[1]),
+                                          static_cast<int>(e.placement.units[2]));
+        const render::Rgb8 col = e.spell == 42u   ? render::Rgb8{255, 92, 72}
+                                 : e.spell == 41u ? render::Rgb8{140, 245, 178}
+                                                  : render::Rgb8{130, 215, 255};
+        pushLight(hx, hy, resolveRadius(e.placement.type, 48), col, 72u);
+      }
+    }
+
+    // 2. Active cast-windup wizard aura lights.
+    for (const auto &ctrl : wiz.controllers) {
+      if (!ctrl.pendingCast || ctrl.actor >= state.world.creatures.size())
+        continue;
+      const auto &ai = state.world.creatures[ctrl.actor].ai;
+      if (!ai.active || ai.health <= 0)
+        continue;
+      if (ai.owner != 0 && state.native.ownerVisibility && !ai.visible[0])
+        continue;
+      const auto [cx, cy] = projectCell(ai.position);
+      render::Rgb8 aura{255, 220, 128};
+      if (ctrl.pendingCast->spell < wiz.spellMeta.size()) {
+        const unsigned align = wiz.spellMeta[ctrl.pendingCast->spell].alignment;
+        if (align == 0u)
+          aura = render::Rgb8{118, 202, 255};
+        else if (align == 2u)
+          aura = render::Rgb8{255, 108, 126};
+      }
+      pushLight(cx, cy - 12, 46, aura, 62u);
+    }
+  }
+
+  // 3. Observation beacons & open scripted mission portals.
+  for (const auto &op : state.native.observationPoints) {
+    if (op.owner != 0 || (!op.permanent && op.remaining == 0))
+      continue;
+    const auto [cx, cy] = projectCell(op.position);
+    pushLight(cx, cy, 48,
+              op.trueSight ? render::Rgb8{255, 224, 134} : render::Rgb8{104, 224, 216}, 54u);
+  }
+  if (missionPortals) {
+    for (const auto &portal : *missionPortals) {
+      if (!portal.open)
+        continue;
+      const auto [cx, cy] = projectCell(portal.arenaPosition);
+      pushLight(cx, cy - 6, 68, render::Rgb8{120, 228, 255}, 86u);
+    }
+  }
+
+  return lights;
+}
+
 std::vector<render::SceneDraw> buildEncounterPostDraws(
     const command_session::Continuation &state,
     const reconstruction::TerrainCamera &camera,
@@ -433,7 +591,8 @@ std::vector<render::SceneDraw> buildEncounterPostDraws(
     const std::vector<std::uint8_t> &visibilityStates,
     const std::vector<encounter::MissionPortal> *missionPortals,
     std::size_t maxAdditionalDraws,
-    EncounterVfxFowStats *outStats) {
+    EncounterVfxFowStats *outStats,
+    const assets::EffectTypeCatalog *effectCatalog) {
   EncounterVfxFowStats stats{};
   std::vector<render::SceneDraw> post;
   if (maxAdditionalDraws == 0 ||
@@ -443,8 +602,8 @@ std::vector<render::SceneDraw> buildEncounterPostDraws(
     return post;
   }
 
-  // 1. In-world additive RGB565 Spell VFX (submitted first so visible spells glow
-  //    at full brightness while unexplored/shrouded regions are veiled by FOW).
+  // 1. In-world additive RGB565 Spell VFX + FXA dynamic point lights
+  //    (submitted before FOW so unexplored darkness masks lights cleanly).
   if (enableSpellVfx) {
     const auto vfxFrame = buildEncounterSpellVfxFrame(state, camera, viewport, missionPortals);
     stats.groundRings = vfxFrame.groundRings.size();
@@ -459,6 +618,22 @@ std::vector<render::SceneDraw> buildEncounterPostDraws(
       post.reserve(take);
       for (std::size_t i = 0; i < take; ++i)
         post.push_back(std::move(vfxDraws[i]));
+    }
+
+    const std::size_t remForLights =
+        maxAdditionalDraws > post.size() ? (maxAdditionalDraws - post.size()) : 0u;
+    if (remForLights > 0u) {
+      const auto lights = buildEncounterDynamicLights(
+          state, camera, viewport, effectCatalog, missionPortals);
+      stats.dynamicLights = lights.size();
+      if (!lights.empty()) {
+        auto lightDraws = render::emitDynamicPointLightDraws(
+            lights, viewport, std::min<std::size_t>(remForLights, 128u));
+        stats.dynamicLightDraws = lightDraws.size();
+        post.reserve(post.size() + lightDraws.size());
+        for (auto &d : lightDraws)
+          post.push_back(std::move(d));
+      }
     }
   }
 

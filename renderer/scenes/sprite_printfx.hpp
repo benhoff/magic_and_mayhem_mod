@@ -157,4 +157,18 @@ std::size_t applyDynamicPointLight(Image& canvas,
                                    std::uint8_t intensity,
                                    const std::optional<Rect>& clip = std::nullopt);
 
+struct DynamicPointLight {
+    int centerX = 0;
+    int centerY = 0;
+    std::int32_t radiusPixels = 0;
+    Rgb8 color{};
+    std::uint8_t intensity = 0;
+};
+
+// Rasterizes one or more radial FXA point lights into bounded <=64x64 additive
+// RGB565 ColourRectangle SceneDraw tiles compatible with SceneRenderer::validate().
+std::vector<SceneDraw> emitDynamicPointLightDraws(const std::vector<DynamicPointLight>& lights,
+                                                  Rect viewport,
+                                                  std::size_t maxDraws = 256);
+
 } // namespace mnm::render

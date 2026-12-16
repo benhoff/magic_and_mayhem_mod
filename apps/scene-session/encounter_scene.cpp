@@ -542,6 +542,7 @@ EncounterScene::EncounterScene(MissionTag, const std::filesystem::path &install,
                                         loaded.profile.initial.native.profileStamp);
         bindings_.crocodileViewZero = false;
         bindings_.visualElevationAndShadows = true;
+        bindings_.enableStatusPrintFx = true;
         bindings_.navigationSeal = loaded.profile.navigationSeal;
         encounterProfile_ = std::make_shared<const encounter::Profile>(loaded.profile);
         profile_ = std::make_shared<const command_session::NativeCreatureProfile>(
@@ -553,6 +554,8 @@ EncounterScene::EncounterScene(MissionTag, const std::filesystem::path &install,
       gl_(shareContext, externalSurface) {
   auto &manifest = manifest_;
   const auto &c = committed();
+  loadVisualFxCatalogs(install);
+  seedPrintFxTracker(c);
   auto source = nativeSceneSnapshot(c, bindings_, 1, ++revision_);
   const auto &d = source.dimensions;
   if (!c.world.creatures.empty()) {
@@ -588,6 +591,7 @@ EncounterScene::EncounterScene(const std::filesystem::path &install,
                                           profile.initial.native.profileStamp);
           bindings_.crocodileViewZero = false;
           bindings_.visualElevationAndShadows = true;
+          bindings_.enableStatusPrintFx = true;
           bindings_.navigationSeal = profile.navigationSeal;
           encounterProfile_ = std::make_shared<const encounter::Profile>(std::move(profile));
           auto session = restore(std::move(saved), *encounterProfile_);
@@ -620,6 +624,8 @@ EncounterScene::EncounterScene(const std::filesystem::path &install,
       gl_(shareContext, externalSurface) {
   auto &manifest = manifest_;
   const auto &c = committed();
+  loadVisualFxCatalogs(install);
+  seedPrintFxTracker(c);
   auto source = nativeSceneSnapshot(c, bindings_, 1, ++revision_);
   const auto &d = source.dimensions;
   if (encounterProfile_ && !c.world.creatures.empty()) {
@@ -642,6 +648,97 @@ EncounterScene::EncounterScene(const std::filesystem::path &install,
   art_ = loadEncounterArtAtlas(install);
   updateMinimapVisibility(c);
   publish(std::move(source), &c);
+}
+
+void EncounterScene::loadVisualFxCatalogs(const std::filesystem::path &install) {
+  printFxCatalog_ = render::canonicalInstalledPrintFxCatalog();
+  colorLutConfig_ = render::canonicalInstalledColorLutConfig();
+  effectTypeCatalog_ = {};
+  if (!install.empty()) {
+    auto storeRes = assets::AssetStore::create(install);
+    if (const auto *store = std::get_if<assets::AssetStore>(&storeRes)) {
+      auto bundleRes = assets::loadEncryptedGameDataBundle(*store);
+      if (const auto *bundle = std::get_if<assets::EncryptedGameDataBundle>(&bundleRes)) {
+        if (!bundle->printFx.programs.empty())
+          printFxCatalog_ = bundle->printFx;
+        colorLutConfig_ = render::colorLutConfigFromCatalog(bundle->colorTables);
+        effectTypeCatalog_ = bundle->effects;
+      }
+    }
+  }
+  bindings_.colorLutConfig = colorLutConfig_;
+}
+
+void EncounterScene::seedPrintFxTracker(const command_session::Continuation &state) {
+  trackedActors_.clear();
+  activePrintFx_.clear();
+  lastPrintFxTick_ = state.native.tick;
+  for (unsigned i = 0; i < state.world.creatures.size(); ++i) {
+    const auto &a = state.world.creatures[i].ai;
+    trackedActors_[i] = TrackedActorVisual{
+        a.active && a.health > 0, a.health, a.owner,
+        game::Point{a.position.x, a.position.y, a.position.z}};
+  }
+}
+
+void EncounterScene::updatePrintFxTracker(const command_session::Continuation &state) {
+  if (!bindings_.enableStatusPrintFx) {
+    activePrintFx_.clear();
+    return;
+  }
+  const std::uint32_t dt =
+      state.native.tick > lastPrintFxTick_
+          ? std::min<std::uint32_t>(state.native.tick - lastPrintFxTick_, 64u)
+          : 0u;
+  lastPrintFxTick_ = state.native.tick;
+
+  for (auto it = activePrintFx_.begin(); it != activePrintFx_.end();) {
+    const unsigned slot = it->first.slot;
+    const bool stillAlive =
+        slot < state.world.creatures.size() &&
+        slot < state.generations.size() &&
+        state.generations[slot] == it->first.generation &&
+        state.world.creatures[slot].ai.active &&
+        state.world.creatures[slot].ai.health > 0;
+    if (!stillAlive) {
+      it = activePrintFx_.erase(it);
+      continue;
+    }
+    if (dt > 0u)
+      render::advancePrintFx(it->second, printFxCatalog_, dt);
+    const bool expiredFlash =
+        it->second.programId == static_cast<std::uint32_t>(render::PrintFxId::flash) &&
+        it->second.totalTicks >= 5u;
+    if (it->second.finished || expiredFlash)
+      it = activePrintFx_.erase(it);
+    else
+      ++it;
+  }
+
+  for (unsigned i = 0; i < state.world.creatures.size(); ++i) {
+    const auto &a = state.world.creatures[i].ai;
+    const bool nowAlive = a.active && a.health > 0;
+    auto prevIt = trackedActors_.find(i);
+    const TrackedActorVisual prev =
+        prevIt != trackedActors_.end() ? prevIt->second : TrackedActorVisual{};
+    if (nowAlive && i < state.generations.size() && state.generations[i] != 0u) {
+      const SceneIdentity id{game::Family::creature, i, state.generations[i]};
+      if (!prev.active) {
+        activePrintFx_[id] = render::startPrintFx(render::PrintFxId::summon);
+      } else if (prev.owner >= 0 && prev.owner != a.owner) {
+        activePrintFx_[id] = render::startPrintFx(render::PrintFxId::subvert);
+      } else if (std::abs(a.position.x - prev.position.x) +
+                     std::abs(a.position.y - prev.position.y) >= 4) {
+        activePrintFx_[id] = render::startPrintFx(render::PrintFxId::reappearTeleport);
+      } else if (a.health < prev.health &&
+                 activePrintFx_.find(id) == activePrintFx_.end()) {
+        activePrintFx_[id] = render::startPrintFx(render::PrintFxId::flash);
+      }
+    }
+    trackedActors_[i] = TrackedActorVisual{
+        nowAlive, a.health, a.owner,
+        game::Point{a.position.x, a.position.y, a.position.z}};
+  }
 }
 
 void EncounterScene::updateMinimapVisibility(const command_session::Continuation &c) {
@@ -727,7 +824,8 @@ void EncounterScene::redraw(SceneFramePlan next,
       manifest_.viewport.right, manifest_.viewport.bottom};
   next.postDraws = buildEncounterPostDraws(
       state, scene_->camera(), vp, inWorldSpellVfx_, inWorldFogOfWar_,
-      currentVisibility_, portals ? &*portals : nullptr, maxExtra, &lastVfxStats_);
+      currentVisibility_, portals ? &*portals : nullptr, maxExtra, &lastVfxStats_,
+      bindings_.enableStatusPrintFx ? &effectTypeCatalog_ : nullptr);
 
   render::SceneBatchBudget budget;
   if (bindings_.animations.size() > 1) {
@@ -757,6 +855,24 @@ void EncounterScene::setInWorldFogOfWar(bool enabled) {
 
 void EncounterScene::publish(SceneSourceSnapshot source,
                              const command_session::Continuation *stateOverride) {
+  std::size_t lutActors = 0;
+  std::size_t pfxActors = 0;
+  for (const auto &entity : source.entities) {
+    bool hasLut = false;
+    bool hasPfx = false;
+    for (const auto &layer : entity.layers) {
+      if (layer.colorLut != render::ColorLutEffect::normal)
+        hasLut = true;
+      if (layer.printFxStep.has_value())
+        hasPfx = true;
+    }
+    if (hasLut)
+      ++lutActors;
+    if (hasPfx)
+      ++pfxActors;
+  }
+  lastColorLutActors_ = lutActors;
+  lastPrintFxActors_ = pfxActors;
   const auto tick = source.tick;
   const auto prepareStart = std::chrono::steady_clock::now();
   auto next = scene_->prepare(std::move(source));
@@ -770,9 +886,17 @@ void EncounterScene::publish(SceneSourceSnapshot source,
 
 void EncounterScene::publishState(const command_session::Continuation &state) {
   updateMinimapVisibility(state);
+  updatePrintFxTracker(state);
   const unsigned view = scene_->camera().view & 3u;
   auto activeBindings = bindings_;
   activeBindings.crocodileViewZero = bindings_.crocodileViewZero && view == 0;
+  activeBindings.activePrintFxSteps.clear();
+  if (activeBindings.enableStatusPrintFx) {
+    for (const auto &[id, playback] : activePrintFx_) {
+      if (const auto *step = render::currentPrintFxStep(playback, printFxCatalog_))
+        activeBindings.activePrintFxSteps[id] = *step;
+    }
+  }
   publish(nativeSceneSnapshot(state, activeBindings, 1, ++revision_, view), &state);
 }
 
