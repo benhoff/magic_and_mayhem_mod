@@ -1,4 +1,5 @@
 #include "native_regional_graph.hpp"
+#include "../../game/simulation/pe32_pathfinding_scheduler.hpp"
 #include <algorithm>
 #include <cstring>
 #include <stdexcept>
@@ -132,17 +133,36 @@ void prepareNativeRegionalGraph(
   c.native.regionalSearch = {};
   c.native.route.useRegions = true;
 }
-void maintainNativeRegionalGraph(Continuation &c,
-                                 const NativeCreatureProfile &p, bool blocked) {
-  if (!c.native.regionalMaintenance)
-    return;
+std::uint32_t maintainNativeRegionalGraphSteps(Continuation &c,
+                                               const NativeCreatureProfile &p,
+                                               bool simPaused,
+                                               bool regionalEnabled,
+                                               bool pausedCatchup,
+                                               bool blocked) {
+  if (!c.native.regionalMaintenance || blocked)
+    return 0u;
   auto &m = *c.native.regionalMaintenance;
-  if (!model::navigationMaintenancePending(m.state) || blocked)
-    return;
+  const std::uint32_t maxSteps = game::simulation::pe32WorldCorridorStepCount(
+      simPaused, regionalEnabled, pausedCatchup);
+  if (maxSteps == 0u || !model::navigationMaintenancePending(m.state))
+    return 0u;
   NativeCreatureGeometry geometry(c, p);
   auto services = nativeRegionalGraphServices(c, p, geometry);
-  model::maintainNavigationGraph(c.native.regions, m.shapes, m.state, false,
-                                 services);
+  std::uint32_t executed = 0u;
+  for (std::uint32_t i = 0u; i < maxSteps; ++i) {
+    if (!model::navigationMaintenancePending(m.state))
+      break;
+    model::maintainNavigationGraph(c.native.regions, m.shapes, m.state, false,
+                                   services);
+    ++executed;
+  }
+  return executed;
+}
+void maintainNativeRegionalGraph(Continuation &c,
+                                 const NativeCreatureProfile &p, bool blocked) {
+  (void)maintainNativeRegionalGraphSteps(c, p, /*simPaused=*/false,
+                                         /*regionalEnabled=*/true,
+                                         /*pausedCatchup=*/false, blocked);
 }
 void editNativeTerrain(Continuation &c, const NativeCreatureProfile &p,
                        const std::vector<NativeTerrainEdit> &edits) {

@@ -405,7 +405,16 @@ public:
   }
   std::vector<game::CreatureRuleEvent> frame(model::OwnedCreatureCommands &commands){
     bind(commands);
-    ++c_.native.sequence;if(c_.native.alternate)return {};++c_.native.tick;
+    ++c_.native.sequence;
+    if (c_.native.alternate) {
+      if (c_.native.regionalMaintenance && c_.native.regionalMaintenance->pausedCatchup) {
+        (void)maintainNativeRegionalGraphSteps(
+            c_, *p_, /*simPaused=*/true, /*regionalEnabled=*/false,
+            /*pausedCatchup=*/true);
+      }
+      return {};
+    }
+    ++c_.native.tick;
     updateNativeOwnerVisibility(c_, *p_);
     updateNativeRegionalDanger(c_, *p_);
     if (!c_.native.wizards || !c_.native.wizards->mixed)
@@ -432,7 +441,9 @@ public:
     // Scheduling may clear it after a non-yielding or removed actor.
     c_.native.route.active=c_.scheduler.continuation?1u:0u;
     model::creatureEnvironmentPass(c_.world,c_.native.environment,p_->environment,{[this](const auto &,model::Cell p){auto point=normalized(p);const auto d=c_.world.dimensions;auto kind=c_.native.cells.at((std::size_t(point.z)*d.y+point.y)*d.x+point.x).kind;return kind&&(p_->terrain.at(kind).flags_b0&2);},fx_.maintenance.health});
-    maintainNativeRegionalGraph(c_, *p_);
+    (void)maintainNativeRegionalGraphSteps(
+        c_, *p_, /*simPaused=*/false, /*regionalEnabled=*/c_.native.route.useRegions,
+        /*pausedCatchup=*/false);
     updateNativeWorldPlannerSources(c_);
     return {{{0,c_.generations[0]},"native-creature-frame",{},std::int32_t(c_.native.tick)}};
   }

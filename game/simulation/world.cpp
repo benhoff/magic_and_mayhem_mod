@@ -1,5 +1,6 @@
 #include "world.hpp"
 #include "movement.hpp"
+#include "pe32_pathfinding_scheduler.hpp"
 #include <limits>
 #include <algorithm>
 #include <stdexcept>
@@ -75,7 +76,10 @@ World::World(std::uint32_t capacity,Limits limits):limits_(limits) {
 }
 const Entity* World::find(Handle h) const {return resolve(state_,h);}
 void World::validate(const State& s,const Limits& l) {
-    if(s.slots.size()>l.slots || s.pending.size()>l.commands || s.phase20>=20 || s.phase90>=90 || s.expansionBudget>53)
+    if(s.slots.size()>l.slots || s.pending.size()>l.commands ||
+       s.phase20>=simulation::kPe32PeriodicModFast ||
+       s.phase90>=simulation::kPe32PeriodicModSlow ||
+       s.expansionBudget>simulation::kPe32TickRouteBudget)
         throw std::invalid_argument("invalid world bounds or scheduler fields");
     std::uint64_t size=s.map.size()+std::uint64_t(s.campaign.size())+s.systems.size();
     auto charge=[&](std::uint64_t n) {if(size>l.bytes || n>l.bytes-size) throw std::invalid_argument("world byte budget exceeded");size+=n;};
@@ -175,9 +179,10 @@ TickReport World::step(TickInput input,const System& system) {
     };
     if(!input.alternateMode) {
         phase(Phase::maintenance);
-        next.expansionBudget=input.suppressSearch?0:53;
+        next.expansionBudget=simulation::pe32SchedTickRouteBudget(input.suppressSearch);
         phase(Phase::decisions);
-        next.phase20=(next.phase20+1)%20;next.phase90=(next.phase90+1)%90;
+        next.phase20=simulation::pe32SchedAdvancePhase20(next.phase20);
+        next.phase90=simulation::pe32SchedAdvancePhase90(next.phase90);
         phase(Phase::secondaryCreatures);
     }
     phase(Phase::effects);phase(Phase::map);phase(Phase::queuedMap);phase(Phase::audio);

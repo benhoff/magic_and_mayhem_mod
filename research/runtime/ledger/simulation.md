@@ -3,6 +3,55 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## Wire Exact Static PE32 Pathfinding Scheduler (`0x0052a780`), Continuation State (`0x006df184`) & 1/10-Step Corridor Obstacles (`0x005404a0`) (`game/simulation/pe32_pathfinding_scheduler.*`, `game/simulation/world.cpp`, `apps/command-session/`), 2026-12-16
+
+Added the Qt-free, Wine-free static PE32 pathfinding scheduler library
+`mnm-pe32-pathfinding-scheduler` (`game/simulation/pe32_pathfinding_scheduler.{hpp,cpp}`)
+from `research/runtime/pe32-pathfinding-scheduler.md` (`e354e530e`), wired its
+recovered `Chaos.exe` (`40209ca7`) scheduling and corridor-repair rules into
+`game/simulation/world.cpp` and `apps/command-session/`, and marked Row 13
+**Wired** in `research/runtime/pe32-parity-matrix.md`:
+
+- **Pure-native PE32 pathfinding scheduler library (`game/simulation/pe32_pathfinding_scheduler.{hpp,cpp}`, `tests/pe32-pathfinding-scheduler-test.cpp`):**
+  - Exact constants (`kPe32TickRouteBudget = 53`, `kPe32ReqBudgetLong = 210`,
+    `kPe32ReqBudgetShort = 70`, `kPe32PeriodicModFast = 20`,
+    `kPe32PeriodicModSlow = 90`, `kPe32CorridorRingCapacity = 1345`,
+    `kPe32CorridorPerCallBudget = 10`, `kPe32CorridorActiveCalls = 1`,
+    `kPe32CorridorPausedCalls = 10`, `kPe32CorridorMaxOctDist = 8`,
+    `kPe32CorridorMixedPassMaxDist = 5`, `kPe32CorridorMaxNeighbors = 18`).
+  - Route budget & round-robin scheduler (`0x0052a780`): `pe32SchedTickRouteBudget`,
+    `pe32SchedPeriodicHits`, `pe32SchedAdvancePhase20`/`90`, and
+    `pe32SchedRunRoundRobinPass` (cursor hold on continuation suspend, single-pass
+    wrap, clear stale active flag on `rc == 0`).
+  - Continuation state machine (`0x006df184..0x006df1ac`, `0x005128a0`,
+    `0x0051a600`): 7-field key match `pe32ContPrepareSearch`, dual budget
+    deduction & `RETURN_CONTINUE = 2` suspension `pe32ContStepTransition` /
+    `pe32ContApplyStepResult`, and `pe32ContGuardBlocks` (`active && !deferred`).
+  - Corridor obstacle scheduler (`0x0046b7ae..0x0046b7da`, `0x005404a0`):
+    `pe32WorldCorridorStepCount` (1-step unpaused vs 10-step paused catch-up),
+    `Pe32CorridorRingQueue` (1,345-slot ring buffer), `pe32CorridorOctagonalDistance`
+    (torus-wrapped octagonal metric), and `pe32CorridorPairAllowed` (`<= 8` and
+    mixed-passability `<= 5`).
+- **Native world & command-session wiring:**
+  - Wired `game/simulation/world.cpp` and `apps/command-session/runtime.cpp` to
+    `pe32SchedTickRouteBudget`, `pe32SchedAdvancePhase20`, and
+    `pe32SchedAdvancePhase90` (linked via `mnm-world PUBLIC mnm-pe32-pathfinding-scheduler`).
+  - Wired `apps/command-session/native_regional_graph.{hpp,cpp}`,
+    `native_state.hpp`, and `native_providers.cpp` to
+    `maintainNativeRegionalGraphSteps` using `pe32WorldCorridorStepCount` for
+    exact 1-step unpaused vs 10-step paused (`alternate` + `pausedCatchup`)
+    corridor maintenance.
+- **Verification (Clang 22.1.8 RelWithDebInfo, Ninja + `lld`, `-Wall -Wextra -Werror -pedantic`):**
+  - `game/` CTest: **43/43 passed** (including `native-pe32-pathfinding-scheduler`,
+    `native-world-wire`, `native-movement-process`, `native-multi-movement-process`).
+  - `apps/native-encounter/` + `apps/command-session/` against `working/game-nocd`:
+    `native-realm-battle-test`, `native-all-species-test`,
+    `native-campaign-mission-test`, and `native-determinism-benchmark-test --ticks 40`
+    **4/4 passed**.
+  - `./tools/original-manifest.sh verify`: **2,927/2,927**.
+  - Scope boundary: static PE32 formula implementation and pure-native headless
+    verification only; `live_equivalence` and `live_replacement` remain unpromoted.
+
 ## Wire Exact Static PE32 Doors, Scenario Traps & Empirical `ai.cfg` Utility Fusion (`game/simulation/pe32_doors_traps_ai.*`, `doors_gates.*`, `ai_decision_profile.*`, `scenario_runner.*`, `apps/native-encounter/`), 2026-12-16
 
 Added the Qt-free, Wine-free static PE32 rules library `mnm-pe32-doors-traps-ai`
